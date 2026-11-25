@@ -222,18 +222,19 @@ the prepass. `Portal::carry` maps what goes through, for gameplay.
 **Probe GI** (built, on from High quality; engine-design/dynamic-gi.md, world-gi-on.md):
 `RenderSettings::probe_gi` (`ENGINE_PROBE_GI=on|off` overrides it) lights the main view with
 DDGI probes (`probe_gi/`): a grid that scrolls with the camera, as many probes traced each
-frame as fit `gi_budget_ms` of GPU time, in compute against a software BVH of the
+frame as fit `gi_budget_ms` of GPU time, in compute against the frame's ray scene (below)
+where the GPU holds it, elsewhere against the probes' own scene, a software BVH of the
 `MeshRenderer`s near it (one per mesh, large ones built on workers; one over the instances,
 gathered again only when an entity, asset or the snapped region changes). Probes with nothing
 near sleep and trace one turn in eight. With `trial_cut_more::RAY_PROBES` (off by default),
-where the rays trace on ray-tracing hardware, four times the probes are traced a frame within
+where the rays trace the frame's ray scene, four times the probes are traced a frame within
 1.6 times the budget, and probes stuck inside something sleep too; `render.gi.probes_awake`
 and `probes_traced` count, read back some frames late, what the update did. Hits are lit by
 the sun and the nearest point lights through shadow rays, glowing materials and last frame's
 probes. `probe_gi` in lib_frame.wgsl (frame binding 23, the atlas) gives every lit surface
 the probes' irradiance where the grid covers it, so other modules' shaders that call
 `shade_surface` get it too; their reflected sky dims with it. Terrain, foliage, water and
-skinned meshes are not in this scene (the frame's ray scene, below, holds the first three),
+skinned meshes are not in the probes' own scene (the frame's ray scene, below, has the first three),
 extra views go without, and rays that miss see the environment map. Textured surfaces show to the rays in their texture's mean color. The same
 scene gives **world reflections** (`RenderSettings::world_reflections`, engine-design/
 lighting-round-reflections.md): `cs_reflect` traces one ray a texel at half resolution along
@@ -241,11 +242,11 @@ each smooth surface's reflection, lights the hit like a probe ray's, and ssr.wgs
 blurred over the reflection lobe, under its own reflection wherever the screen can't see what
 the surface reflects.
 
-**The frame's ray scene** (on by default since step 10 of the ray-traced lighting round;
-`ray_scene/`, engine-design/
-rt-lighting-round.md): with `trial_cut_more::RAY_WORLD` on a GPU with ray queries, every ray of
-the main view's frame (probe light, world reflections, `RenderSettings::ray_sun_shadows`)
-traces one scene instead of the one the probes gather. Features fill it on the render thread
+**The frame's ray scene** (`trial_cut_more::RAY_WORLD`, on by default since step 10 of the
+ray-traced lighting round; `ray_scene/`, engine-design/rt-lighting-round.md): on a GPU with ray
+queries, every ray of the main view's frame (probe light, world reflections,
+`RenderSettings::ray_sun_shadows`) traces one scene, and the probes gather none of their own
+(their own hardware scene of before is gone). Features fill it on the render thread
 through `RenderFeature::ray_scene`, after the main view's `prepare_frame`: geometries (triangle
 ranges of the feature's own GPU buffers, which then carry `BLAS_INPUT`, or triangles on the
 CPU) and instances (a geometry, a place, a `RayClass` and a `RayLook`). Each geometry gets a
@@ -303,7 +304,10 @@ A feature's own draw may trace the scene too: `GpuShared::ray_group_layout` for 
 `FrameContext::ray_group` to bind (main view only, from `before_scene` on), and
 `ray_scene::water_reflection_lib` with its stub `WATER_REFLECTION_STUB` for the water's
 reflection ray (`trial_cut_more::RAY_WATER`, group 3 of the water bodies' pipeline).
-Without ray queries, or with the switch off, nothing of it is made and the probes gather their own scene as before. `render.ray.*` and
+Without ray queries or two structures in a shader stage, with the switch, `probe_gi` or
+`gi_hardware_rays` off, or after the scene was lost three times in a run (`RAY_LOSSES_MOST`),
+nothing of it is made, and the probes and the half-size world reflections walk the probes' own
+scene in software. `render.ray.*` and
 `render.meshes.ray_*` count it. With `trial_cut_more::RAY_SUN` as well (off by default;
 `ray_scene/sun.rs`, `ray_sun.wgsl`), the sun's trace takes the measuring rays' place in that
 pass: a ray toward a point of the sun's disc from each prepass pixel within

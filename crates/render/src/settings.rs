@@ -467,15 +467,16 @@ pub mod trial_cut_more {
     /// probe light, world reflections and the sun's measuring rays, in one compute pass after
     /// the prepass. The features fill the scene on the render thread
     /// (`RenderFeature::ray_scene`): what holds still in one structure built at most every
-    /// fourth frame, what moves in a small one built when a member changed, where probe GI
-    /// gathered a scene of its own on the main thread and built one structure of everything
-    /// whenever anything changed. On by default since step 10 of the ray-traced lighting
-    /// round; off, the rays trace the probes' own scene as before. Needs `probe_gi` with
-    /// `gi_hardware_rays` on a device with ray queries that takes two structures in a
-    /// shader stage; without, nothing changes.
+    /// fourth frame, what moves in a small one built when a member changed. (Probe GI's own
+    /// hardware scene, gathered on the main thread and built as one structure of everything
+    /// whenever anything changed, is gone since step 10.) On by default since step 10 of the
+    /// ray-traced lighting round. Needs `probe_gi` with `gi_hardware_rays` on a device with
+    /// ray queries that takes two structures in a shader stage. Off, without those, or after
+    /// the scene was lost `RAY_LOSSES_MOST` times (3) in a run, the probes and the half-size
+    /// world reflections walk the probes' own scene in software.
     pub const RAY_WORLD: u32 = 16;
-    /// Light probes four times as often where their rays trace on ray-tracing hardware (the
-    /// probes' own scene or, with [`RAY_WORLD`], the frame's): four times
+    /// Light probes four times as often where their rays trace the frame's ray scene
+    /// ([`RAY_WORLD`], on ray-tracing hardware): four times
     /// `gi_probes_per_frame` (8,192 of the default 2,048: each probe of the default grid
     /// every other frame, not every eighth) within 1.6 times `gi_budget_ms` (2.4 ms of 1.5,
     /// 3.0 at Ultra), so a change of light reaches them in a quarter of the time. And a
@@ -734,9 +735,10 @@ pub struct RenderSettings {
     /// Surfaces rougher than this (perceptual roughness) reflect only the sky.
     pub ssr_max_roughness: f32,
     /// World reflections: while probe GI is on, what screen-space reflections can't see (off
-    /// screen, or hidden behind something) is traced against the probes' scene at half
-    /// resolution and lit like a probe ray's hit (sun and lamps through shadow rays, glow,
-    /// bounce light from the probes), instead of reflecting the sky. Needs
+    /// screen, or hidden behind something) is traced at half resolution, through the frame's
+    /// ray scene (`trial_cut_more::RAY_WORLD`) or, where that is not held, in software through
+    /// the probes' own scene, and lit like a probe ray's hit (sun and lamps through shadow
+    /// rays, glow, bounce light from the probes), instead of reflecting the sky. Needs
     /// `screen_space_reflections` and `probe_gi`. With `trial_cut_more::RAY_REFLECTIONS`
     /// they are every pixel's own ray; off, neither is traced, and screen-space reflections
     /// over the sky stand.
@@ -772,22 +774,21 @@ pub struct RenderSettings {
     pub gi_hysteresis: f32,
     /// Point lights (the nearest first) the probes' rays see, through shadow rays.
     pub gi_shadowed_lights: u32,
-    /// Probe GI's and world reflections' rays trace on the GPU's ray-tracing hardware where it
-    /// has ray queries (`render.gi.hardware_rays`): the GPU builds and walks the meshes'
-    /// structures, instead of software hierarchies built on the CPU and walked in a shader. The
-    /// same scene and the same light; off traces in software everywhere
-    /// (`ENGINE_RAY_QUERIES=off` leaves the device without ray queries).
+    /// Probe GI's and world reflections' rays trace the frame's ray scene on the GPU's
+    /// ray-tracing hardware where the device can hold it (`trial_cut_more::RAY_WORLD`;
+    /// `render.gi.hardware_rays`), instead of walking the probes' own scene, software
+    /// hierarchies built on the CPU, in a shader. Off, the frame's ray scene is not made and the
+    /// rays walk in software everywhere (`ENGINE_RAY_QUERIES=off` leaves the device without ray
+    /// queries).
     pub gi_hardware_rays: bool,
-    /// A measurement, 0 (off) by default: this many more instances in the rays' scene on the
-    /// hardware path, copies of the instances there spread 256 m each way around them, and the
-    /// instances' structure built again every frame. What a ray scene with the ground, the
-    /// leaves and the water in it costs to build and to trace through before those are in it
-    /// (`gpu_sweep` rows `ray_scene_10k`, `_20k`, `_40k`; passes "probe gi build", "probe gi",
-    /// "world reflections", "ray shadows"). The copies show in the probes' light and in
-    /// reflections while it is on. With the frame's ray scene on
-    /// (`trial_cut_more::RAY_WORLD`) the copies go into it instead, as many as fit in the still
-    /// structure holding still and the rest moving, and both of its structures are built every
-    /// frame (`render.ray.copies`; row `ray_world_full`, 18,432 fills both).
+    /// A measurement, 0 (off) by default: this many more instances in the frame's ray scene
+    /// (`trial_cut_more::RAY_WORLD`), copies of the instances there spread 256 m each way
+    /// around them, as many as fit in the still structure holding still and the rest moving,
+    /// and both of its structures built again every frame (`render.ray.copies`; 18,432 fills
+    /// both). What a full rebuild at the caps costs to build and to trace through
+    /// (`gpu_sweep` rows `ray_scene_10k`, `_20k`, `_40k`; passes "ray scene build", "probe
+    /// gi", "world reflections", "ray shadows"). The copies show in the probes' light and in
+    /// reflections while it is on. Without the frame's ray scene it does nothing.
     pub ray_scene_stress: u32,
     /// Meters from the camera within which the frame's ray scene holds everything that casts
     /// a shadow, whatever its size, and what casts none from 0.3 m in radius (160 by default).

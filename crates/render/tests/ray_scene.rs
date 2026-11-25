@@ -1,27 +1,26 @@
-//! The frame's ray scene (`trial_cut_more::RAY_WORLD`, `ray_scene/mod.rs`): on ray-tracing
-//! hardware every ray of the frame (probe light, world reflections, the sun's measuring rays)
-//! traces one scene that the features fill on the render thread, instead of the scene probe GI
-//! gathers for itself. The same triangles, so each scene of `probe_gi.rs` is lit as before; a
-//! mirror shows a smooth ball round and a wall in its vertex paint (the triangle records), and
-//! a checkered wall in its checks, as bright as its colour (the tiles); a thing that moves is in the rays where it went and one that leaves is gone; the sun's rays
-//! are stopped where the shadow falls, by what casts it or by its stand-in, and pass what
-//! casts none; a thing inside its stand-in is not shaded by it; a dense mesh is in the rays at
-//! a coarse level of detail that casts its shadow; a mesh drawn only as clusters is in the
-//! rays; the scene follows the camera as
-//! it walks and when it jumps; a world shift leaves the structures as built, whatever is
-//! turned, stretched or hangs on another thing; more movers than the moving structure holds
-//! wait their turn, and so do more things at rest than the still one holds; a mesh that takes
-//! another's handle is a geometry of its own; things that keep moving are lit as things at
-//! rest; a mirror keeps up while the probe grid scrolls; the switch can be thrown while the
-//! game runs; a mirror shows the wall behind a cut-out card through the card's holes; each
-//! kind of thing is in the rays as its class; the reaches are settings; each row of a
-//! `MeshInstances` slot is an instance of its own; the measuring fill fills both
-//! structures to their caps; a ground another feature brings through the hook stops the
-//! probes' rays at its front, is lit from above, hides the sky where it rises, and lets the
-//! sun's rays out through its back; and a ground that draws the ground colour map lights with
-//! the map's colour where it painted it, also on rows placed before it drew, and the map is
-//! drawn again only when it changes. Needs a GPU with ray queries (lavapipe has them); passes
-//! with a note without.
+//! The frame's ray scene (`trial_cut_more::RAY_WORLD`, `ray_scene/mod.rs`): on ray-tracing hardware
+//! every ray of the frame (probe light, world reflections, the sun's measuring rays) traces one
+//! scene that the features fill on the render thread; without it the probes walk the scene they
+//! gather themselves in software. The same triangles, so each scene of `probe_gi.rs` is lit as the
+//! software walk lights it; a mirror shows a smooth ball round and a wall in its vertex paint (the
+//! triangle records), and a checkered wall in its checks, as bright as its colour (the tiles); a
+//! thing that moves is in the rays where it went and one that leaves is gone; the sun's rays are
+//! stopped where the shadow falls, by what casts it or by its stand-in, and pass what casts none; a
+//! thing inside its stand-in is not shaded by it; a dense mesh is in the rays at a coarse level of
+//! detail that casts its shadow; a mesh drawn only as clusters is in the rays; the scene follows
+//! the camera as it walks and when it jumps; a world shift leaves the structures as built, whatever
+//! is turned, stretched or hangs on another thing; more movers than the moving structure holds wait
+//! their turn, and so do more things at rest than the still one holds; a mesh that takes another's
+//! handle is a geometry of its own; things that keep moving are lit as things at rest; a mirror
+//! keeps up while the probe grid scrolls; the ray scene's switch and the hardware rays' can be
+//! thrown while the game runs; a mirror shows the wall behind a cut-out card through the card's
+//! holes; each kind of thing is in the rays as its class; the reaches are settings; each row of a
+//! `MeshInstances` slot is an instance of its own; the measuring fill fills both structures to
+//! their caps; a ground another feature brings through the hook stops the probes' rays at its
+//! front, is lit from above, hides the sky where it rises, and lets the sun's rays out through its
+//! back; and a ground that draws the ground colour map lights with the map's colour where it
+//! painted it, also on rows placed before it drew, and the map is drawn again only when it changes.
+//! Needs a GPU with ray queries (lavapipe has them); passes with a note without.
 
 use engine_assets::{Assets, Handle};
 use engine_core::prelude::*;
@@ -43,8 +42,8 @@ const HALF: f64 = 3.0;
 const HEIGHT: f64 = 3.0;
 const THICK: f64 = 0.3;
 
-/// Probe GI on ray-tracing hardware, its rays through the frame's ray scene (`ray_world`) or
-/// through the scene the probes gather themselves.
+/// Probe GI with its rays on ray-tracing hardware through the frame's ray scene (`ray_world`),
+/// or, the scene off, walking the scene the probes gather themselves in software.
 fn app(ray_world: bool) -> App {
     engine_core::log::init("error");
     let mut app = App::new();
@@ -102,6 +101,12 @@ fn set_ray_world(app: &mut App, on: bool) {
     }
 }
 
+/// Probe GI's rays on the hardware or in software (`RenderSettings::gi_hardware_rays`): off, the
+/// frame's ray scene is not made either.
+fn set_hardware_rays(app: &mut App, on: bool) {
+    app.world.resource_mut::<RenderSettings>().gi_hardware_rays = on;
+}
+
 fn diag(app: &App, name: &str) -> f64 {
     app.world
         .resource::<Diagnostics>()
@@ -130,11 +135,6 @@ fn assert_in_ray_scene(app: &App, what: &str) {
         0.0,
         "{what}: the GPU lost the ray scene"
     );
-    assert_eq!(
-        diag(app, "render.gi.rt_losses"),
-        0.0,
-        "{what}: the GPU lost the probes' structures"
-    );
     assert_eq!(diag(app, "render.ray.on"), 1.0, "{what}: no ray scene");
     assert_eq!(
         diag(app, "render.gi.ray_world"),
@@ -148,12 +148,21 @@ fn assert_in_ray_scene(app: &App, what: &str) {
     );
 }
 
-/// The rays traced the probes' own scene on the hardware, and no ray scene was made.
-fn assert_in_own_scene(app: &App, what: &str) {
-    assert_eq!(diag(app, "render.gi.rt_losses"), 0.0, "{what}");
+/// The rays walked the probes' own scene in software, no ray scene was made, and none was
+/// lost before (a loss shows in the diagnostics the frame after it).
+fn assert_in_software_walk(app: &App, what: &str) {
+    assert_eq!(
+        diag(app, "render.ray.losses"),
+        0.0,
+        "{what}: the GPU lost the ray scene"
+    );
     assert_eq!(diag(app, "render.ray.on"), 0.0, "{what}: a ray scene");
     assert_eq!(diag(app, "render.gi.ray_world"), 0.0, "{what}");
-    assert_eq!(diag(app, "render.gi.hardware_rays"), 1.0, "{what}");
+    assert_eq!(
+        diag(app, "render.gi.hardware_rays"),
+        0.0,
+        "{what}: the rays traced on the hardware"
+    );
 }
 
 fn slab(w: &mut World, center: DVec3, size: DVec3, albedo: f32) -> Entity {
@@ -333,10 +342,10 @@ fn brightness(app: &mut App, name: &str, rect: [f32; 4]) -> f32 {
 /// Two pictures of one scene are this far apart (of 255) where only the output's dither
 /// differs (post.wgsl's dither moves each pixel a level either way, seeded by the clock).
 const DITHER: u8 = 2;
-/// How far the ray scene's pictures may be from those of the probes' own scene: the share of
-/// pixels apart by more than the dither, the most any is, and the mean (the limits the
-/// hardware rays' pictures are held to against the software walk's in `probe_gi.rs`: a wrong
-/// face, side, transform or look moves whole regions by tens of levels).
+/// How far the ray scene's pictures may be from those of the software walk: the share of
+/// pixels apart by more than the dither, the most any is, and the mean (the limits the probes'
+/// own hardware scene was held to against the software walk until step 10; a wrong face, side,
+/// transform or look moves whole regions by tens of levels).
 const APART_SHARE: f32 = 0.005;
 const APART_MOST: u8 = 32;
 const APART_MEAN: f32 = 1.0;
@@ -500,11 +509,14 @@ fn turned_boxes_on(w: &mut World, ground_y: f64) {
 
 /// The scenes of `probe_gi.rs` (a closed room at noon, one lit by a sunlit patch on its
 /// floor, one by a lamp at night, a mirror's world reflections, and boxes turned, stretched
-/// and mirrored) are lit through the frame's ray scene as through the probes' own: the same
-/// triangles with the same looks, found by the same hardware, so the same pictures but for
-/// the output's dither and a ray through a triangle's very edge.
+/// and mirrored) are lit through the frame's ray scene as the software walk of the probes' own
+/// scene lights them: the same triangles with the same looks, so the same pictures but for the
+/// output's dither and a ray through a triangle's very edge (which the hardware's watertight
+/// test and the software's Möller-Trumbore split differently). (`probe_gi.rs` held the probes'
+/// own hardware scene to the software walk so until step 10, when that scene went: this is the
+/// one comparison of the hardware rays with the software walk now.)
 #[test]
-fn the_ray_scene_lights_each_scene_as_the_probes_own_scene_does() {
+fn the_ray_scene_lights_each_scene_as_the_software_walk_does() {
     type Build = fn(&mut World);
     let scenes: [(&str, usize, Build); 5] = [
         ("closed", 12, |w| {
@@ -521,15 +533,15 @@ fn the_ray_scene_lights_each_scene_as_the_probes_own_scene_does() {
         ("boxes", 16, turned_boxes),
     ];
     for (name, frames, scene) in scenes {
-        let mut own = app(false);
-        scene(&mut own.world);
-        own.update_n(frames);
-        if !can_run(&own) {
+        let mut walk = app(false);
+        scene(&mut walk.world);
+        walk.update_n(frames);
+        if !can_run(&walk) {
             return;
         }
-        assert_in_own_scene(&own, name);
-        let own_instances = diag(&own, "render.gi.instances");
-        let own_picture = picture(&mut own, &format!("{name}_own.png"));
+        assert_in_software_walk(&walk, name);
+        let walk_instances = diag(&walk, "render.gi.instances");
+        let walk_picture = picture(&mut walk, &format!("{name}_walk.png"));
 
         let mut world = app(true);
         scene(&mut world.world);
@@ -541,19 +553,23 @@ fn the_ray_scene_lights_each_scene_as_the_probes_own_scene_does() {
             diag(&world, "render.ray.moving_instances"),
         );
         let world_picture = picture(&mut world, &format!("{name}_world.png"));
-        let (share, most, mean) = apart(&own_picture, &world_picture);
+        let (share, most, mean) = apart(&walk_picture, &world_picture);
         eprintln!(
-            "{name}: {own_instances} instances in the probes' own scene, {instances} in the ray \
-             scene ({still} still, {moving} moving); the pictures {:.3}% apart by more than the \
-             dither, at most {most}, mean {mean:.3}",
+            "{name}: {walk_instances} instances in the software walk's scene, {instances} in the \
+             ray scene ({still} still, {moving} moving); the pictures {:.3}% apart by more than \
+             the dither, at most {most}, mean {mean:.3}",
             share * 100.0
         );
-        assert!(own_instances > 0.0, "{name}: nothing in the probes' scene");
+        assert!(
+            walk_instances > 0.0,
+            "{name}: nothing in the software walk's scene"
+        );
         // Everything here is in reach, and the ray scene takes a thing by its bounding
         // sphere where the probes' gather takes its box.
         assert!(
-            instances >= own_instances,
-            "{name}: {instances} instances in the ray scene, {own_instances} in the probes' own"
+            instances >= walk_instances,
+            "{name}: {instances} instances in the ray scene, {walk_instances} in the software \
+             walk's"
         );
         assert_eq!(
             (still, moving),
@@ -571,8 +587,8 @@ fn the_ray_scene_lights_each_scene_as_the_probes_own_scene_does() {
         }
         assert!(
             share <= APART_SHARE && most <= APART_MOST && mean <= APART_MEAN,
-            "{name}: the ray scene's picture is {:.3}% apart from the probes' own scene's by \
-             more than the dither, at most {most}, mean {mean:.3}",
+            "{name}: the ray scene's picture is {:.3}% apart from the software walk's by more \
+             than the dither, at most {most}, mean {mean:.3}",
             share * 100.0
         );
     }
@@ -2047,17 +2063,18 @@ fn a_reused_mesh_handle_is_another_geometry_and_an_edited_mesh_the_same() {
 
 /// A thing that moves is in the structure that is built every frame, and a ray that meets it
 /// reads its look from the rows past the still structure's. Boxes that keep shifting are lit
-/// as the probes' own scene lights them, within the limits a scene at rest is held to.
+/// as the software walk of the probes' own scene lights them, within the limits a scene at
+/// rest is held to.
 ///
 /// The ground lies 5 cm under the room's floor here, not against its underside as in the
 /// other scenes. Of two surfaces in one plane a ray reports the one its structure comes to
-/// first, which is the same in both scenes while they hold the same instances in one
-/// structure each. Here the ray scene holds them in two: the probes on the floor, whose
-/// downward rays end on that plane, took the floor's underside (the inside of something) in
-/// one scene and the ground in the other, and lit 14 pixels between the boxes differently
-/// with nothing moving at all.
+/// first. Here the ray scene holds the boxes and the room in two structures, the software walk
+/// in one hierarchy: the probes on the floor, whose downward rays end on that plane, may take
+/// the floor's underside (the inside of something) in one and the ground in the other (against
+/// the probes' own hardware scene, one structure, that lit 14 pixels between the boxes
+/// differently with nothing moving at all).
 #[test]
-fn things_that_keep_moving_are_lit_as_the_probes_own_scene_lights_them() {
+fn things_that_keep_moving_are_lit_as_the_software_walk_lights_them() {
     let run = |ray_world: bool| {
         let mut app = app(ray_world);
         turned_boxes_on(&mut app.world, -THICK - 0.05);
@@ -2085,12 +2102,12 @@ fn things_that_keep_moving_are_lit_as_the_probes_own_scene_lights_them() {
         }
         app
     };
-    let mut own = run(false);
-    if !can_run(&own) {
+    let mut walk = run(false);
+    if !can_run(&walk) {
         return;
     }
-    assert_in_own_scene(&own, "moving boxes");
-    let own_picture = picture(&mut own, "moving_own.png");
+    assert_in_software_walk(&walk, "moving boxes");
+    let walk_picture = picture(&mut walk, "moving_walk.png");
     let mut world = run(true);
     assert_in_ray_scene(&world, "moving boxes");
     let (instances, still, moving) = (
@@ -2104,7 +2121,7 @@ fn things_that_keep_moving_are_lit_as_the_probes_own_scene_lights_them() {
         "the boxes are in the moving structure, the room in the still one"
     );
     let world_picture = picture(&mut world, "moving_world.png");
-    let (share, most, mean) = apart(&own_picture, &world_picture);
+    let (share, most, mean) = apart(&walk_picture, &world_picture);
     eprintln!(
         "{moving} moving and {still} still: the pictures {:.3}% apart by more than the dither, \
          at most {most}, mean {mean:.3}",
@@ -2112,7 +2129,7 @@ fn things_that_keep_moving_are_lit_as_the_probes_own_scene_lights_them() {
     );
     assert!(
         share <= APART_SHARE && most <= APART_MOST && mean <= APART_MEAN,
-        "moving boxes: the ray scene's picture is {:.3}% apart from the probes' own scene's by \
+        "moving boxes: the ray scene's picture is {:.3}% apart from the software walk's by \
          more than the dither, at most {most}, mean {mean:.3}",
         share * 100.0
     );
@@ -2174,20 +2191,31 @@ fn a_mirror_keeps_up_while_the_probe_grid_scrolls() {
     );
 }
 
-/// The switch is thrown while the game runs (as the GPU sweep's `ray_world` row does at every
-/// stop): the rays go back to the probes' own scene and the ray scene is dropped, then a new
-/// one is made and filled, with nothing lost, and each lights the room and the mirror as
-/// before. In between, a switch every frame, each dropping a scene the GPU may still trace.
+/// The rays change paths while the game runs: the frame's ray scene is switched off and on
+/// (`trial_cut_more::RAY_WORLD`, as the GPU sweep's `ray_world` row does at every stop) for the
+/// room, and the hardware rays are (`RenderSettings::gi_hardware_rays`, as its `software_rays`
+/// row does) for the mirror. Either way the rays go to the software walk of the probes' own
+/// scene and the ray scene is dropped, then a new one is made and filled, with nothing lost,
+/// and each lights the room and the mirror as before, to within what the probes' light moves
+/// while it settles. In between, a switch every frame, each dropping a scene the GPU may still
+/// trace. (The hardware rays' switch was `probe_gi.rs`'s
+/// `the_rays_change_paths_while_the_game_runs` until step 10, between the probes' own hardware
+/// scene and the software walk; with that scene gone the two tests were one.)
 #[test]
 fn the_ray_scene_is_switched_while_the_game_runs() {
     type Build = fn(&mut World);
-    let scenes: [(&str, Build); 2] = [
-        ("patch", |w| {
-            sunlit_room(w);
-        }),
-        ("mirror", mirror),
+    type Switch = fn(&mut App, bool);
+    let scenes: [(&str, Build, Switch); 2] = [
+        (
+            "patch",
+            |w| {
+                sunlit_room(w);
+            },
+            set_ray_world,
+        ),
+        ("mirror", mirror, set_hardware_rays),
     ];
-    for (name, scene) in scenes {
+    for (name, scene, set) in scenes {
         let mut app = app(true);
         scene(&mut app.world);
         app.update_n(16);
@@ -2197,9 +2225,9 @@ fn the_ray_scene_is_switched_while_the_game_runs() {
         assert_in_ray_scene(&app, name);
         let instances = diag(&app, "render.ray.instances");
         let world = brightness(&mut app, &format!("switch_{name}_world.png"), WHOLE);
-        set_ray_world(&mut app, false);
+        set(&mut app, false);
         app.update_n(16);
-        assert_in_own_scene(&app, name);
+        assert_in_software_walk(&app, name);
         assert_eq!(
             (
                 diag(&app, "render.ray.instances"),
@@ -2208,12 +2236,12 @@ fn the_ray_scene_is_switched_while_the_game_runs() {
             (0.0, 0.0),
             "{name}: the dropped scene's numbers do not stand beside `render.ray.on` 0"
         );
-        let own = brightness(&mut app, &format!("switch_{name}_own.png"), WHOLE);
+        let walk = brightness(&mut app, &format!("switch_{name}_walk.png"), WHOLE);
         for frame in 0..6 {
-            set_ray_world(&mut app, frame % 2 == 0);
+            set(&mut app, frame % 2 == 0);
             app.update();
         }
-        set_ray_world(&mut app, true);
+        set(&mut app, true);
         app.update_n(16);
         assert_in_ray_scene(&app, name);
         assert_eq!(
@@ -2223,7 +2251,7 @@ fn the_ray_scene_is_switched_while_the_game_runs() {
         );
         let again = brightness(&mut app, &format!("switch_{name}_world_again.png"), WHOLE);
         eprintln!(
-            "{name}: ray scene {world:.2}, the probes' own {own:.2}, ray scene again {again:.2}"
+            "{name}: ray scene {world:.2}, the software walk {walk:.2}, ray scene again {again:.2}"
         );
         assert!(
             world > 3.0,
@@ -2231,8 +2259,8 @@ fn the_ray_scene_is_switched_while_the_game_runs() {
         );
         let near = |a: f32| (a - world).abs() <= world * 0.06 + 1.0;
         assert!(
-            near(own) && near(again),
-            "{name}: ray scene {world:.2}, the probes' own {own:.2}, ray scene again {again:.2}"
+            near(walk) && near(again),
+            "{name}: ray scene {world:.2}, the software walk {walk:.2}, ray scene again {again:.2}"
         );
     }
 }

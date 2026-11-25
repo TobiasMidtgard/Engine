@@ -42,8 +42,8 @@ use crate::texture::Image;
 
 /// Index of the far shadow map's view buffer and bind group (after the sky occlusion map's).
 const FAR_SHADOW_VIEW: usize = FAR_SHADOW_MAP;
-/// Ray scenes lost to a failed submission before the rays keep to the probes' own scene for
-/// the rest of the run.
+/// Ray scenes lost to a failed submission before the probes and the half-size world
+/// reflections walk the probes' own scene in software for the rest of the run.
 const RAY_LOSSES_MOST: u32 = 3;
 use crate::targets::{Targets, Tex};
 
@@ -742,12 +742,13 @@ pub struct Renderer {
     /// The main view's world reflections target holds a trace (clear it when they stop).
     world_reflection_written: bool,
     /// The frame's ray scene (ray_scene/mod.rs): the main view's, while
-    /// `trial_cut_more::RAY_WORLD` is on, probe GI traces on ray-tracing hardware and the
-    /// device takes the scene's two structures.
+    /// `trial_cut_more::RAY_WORLD` (on by default), probe GI and
+    /// `RenderSettings::gi_hardware_rays` are on and the device takes the scene's two
+    /// structures.
     ray_scene: Option<crate::ray_scene::RayScene>,
     /// The last epoch a ray scene told the features (a new scene starts past it), and the
-    /// scenes lost to a submission that failed: after [`RAY_LOSSES_MOST`] the rays keep to
-    /// the probes' own scene.
+    /// scenes lost to a submission that failed: after [`RAY_LOSSES_MOST`] the rays walk the
+    /// probes' own scene in software.
     ray_epoch: u32,
     ray_losses: u32,
     /// A ray scene's numbers stand in the diagnostics (`render.ray.*`).
@@ -2507,7 +2508,6 @@ impl Renderer {
         if !is_extra {
             self.probe_gi.ensure_query(world);
             // Here, as no other thread submits until the prepare threads start.
-            self.probe_gi.swap_compacted(&self.shared.queue);
             self.extract_ray_scene(world, &settings);
             // The mirrors' pictures this frame's rays trace, for the features to sample.
             let placed = std::mem::take(&mut self.mirrors_placed);
@@ -2800,11 +2800,11 @@ impl Renderer {
                     .store(true, std::sync::atomic::Ordering::Relaxed);
             }
             tracing::warn!(
-                "ray scene: a submission holding its builds failed; starting it over{}",
+                "ray scene: a submission holding its builds failed; {}",
                 if given_up {
-                    " as the probes' own scene for the rest of the run"
+                    "the rays walk the probes' own scene in software for the rest of the run"
                 } else {
-                    ""
+                    "starting it over"
                 }
             );
         }
@@ -3345,12 +3345,6 @@ impl Renderer {
         // (While the rays trace the frame's ray scene, the probes' are in the one ray pass
         // after the prepass.)
         if !extra && !self.probe_gi.traces_ray_world() {
-            // On ray-tracing hardware, the GPU builds the rays' structures first (the meshes'
-            // new ones, the instances' when they changed).
-            if self.probe_gi.hardware_rays() {
-                self.perf.pass(&mut cpu, &mut encoder, "probe gi build");
-                self.probe_gi.encode_scene(&mut encoder);
-            }
             self.perf.pass(&mut cpu, &mut encoder, "probe gi");
             self.probe_gi.encode(&mut encoder, frame_group);
         }
@@ -3629,20 +3623,9 @@ impl Renderer {
                 }
             }
         }
-        // One ray toward the sun from every pixel of that depth (a measurement for now:
-        // `RenderSettings::ray_sun_shadows`), against the probes' own scene.
-        let mut measured_sun = ray_work.sun;
-        if !extra && settings.ray_sun_shadows && !traced_sun && !self.probe_gi.traces_ray_world() {
-            self.perf.pass(&mut cpu, &mut encoder, "ray shadows");
-            measured_sun = self.probe_gi.encode_sun(
-                &self.shared.device,
-                &mut encoder,
-                frame_group,
-                &self.targets,
-                count_sun,
-            );
-        }
-        if !extra && !measured_sun {
+        // (The sun's measuring rays, `RenderSettings::ray_sun_shadows`, are shot in the frame's
+        // ray pass or not at all; a frame without them lets their counts go.)
+        if !extra && !ray_work.sun {
             self.probe_gi.forget_sun_counts();
         }
         // The sun's trace kept over the frames, for the screen light pass to join with the
@@ -4146,9 +4129,9 @@ impl Renderer {
         cpu.step("submit");
         let submitting = Instant::now();
         let side = self.shared.take_side_commands();
-        // Whether wgpu rejects the submission (none of its work runs then): probe GI's
-        // hardware rays build their scene in it, and start that over if it's lost. The scopes
-        // take the error from the device's handler, so it's logged here.
+        // Whether wgpu rejects the submission (none of its work runs then): the frame's ray
+        // scene builds in it, and starts over if it's lost. The scopes take the error from the
+        // device's handler, so it's logged here.
         let out_of_memory = self
             .shared
             .device
@@ -4181,8 +4164,6 @@ impl Renderer {
         self.meter.after_submit();
         self.perf.after_submit();
         self.lens.after_submit();
-        self.probe_gi
-            .after_submit(&self.shared.queue, submit_failed);
         // (The scene's builds are in the main view's submission.)
         if !extra && let Some(ray) = &mut self.ray_scene {
             ray.after_submit(submit_failed);
@@ -4301,8 +4282,8 @@ impl Renderer {
                 "render.backend",
                 self.shared.adapter_info.backend as u8 as f64,
             );
-            // Whether the device has ray queries (what probe GI's hardware rays need), so a
-            // test can tell a device without them from rays that fell back to software.
+            // Whether the device has ray queries (what the frame's ray scene needs), so a test
+            // can tell a device without them from rays that fell back to software.
             d.set("render.ray_queries", self.shared.ray_queries() as u8 as f64);
             // And whether it can hold the frame's ray scene (`trial_cut_more::RAY_WORLD`).
             d.set(

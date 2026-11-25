@@ -1,23 +1,25 @@
 //! Probe GI (`RenderSettings::probe_gi`): a closed room keeps the noon sky out, a sunlit patch
 //! on the floor lights the room around it, a torch's light bounces off the walls of its room at
-//! night, and none of it leaks through a wall into the room next door; meshes far from the probe
-//! grid are not built for its rays; an indoor volume's closed faces stop the probes' rays where
-//! no mesh does (rock drawn by another feature); a mirror reflects what is behind the camera
-//! through world reflections; a still scene isn't gathered again every frame, moving entities
-//! far from the grid don't gather it again, a near one moving updates only its own instance and
-//! the rays see it where it went, a large mesh builds on a worker before the rays see it, a
-//! world shift moves the gather without reading every entity again, and walking with a budget
-//! smaller than a plane of probes never starts them all over. On a GPU with ray queries
-//! (lavapipe has them) the rays trace through the GPU's acceleration structures, lighting each
-//! scene as the software walk does, and a large mesh is in them the frame it shows up, its
-//! structure compacted once built. Two measurements for the ray-traced lighting round ride on
-//! that path: a ray toward the sun from every pixel is stopped where the shadow maps' shadow
-//! falls (`ray_sun_shadows`), and the copies that stand in for a full ray scene are in the rays
-//! while asked for and gone after (`ray_scene_stress`). Needs a GPU or lavapipe; passes with a
-//! note when neither is available.
+//! night, and none of it leaks through a wall into the room next door; an indoor volume's closed
+//! faces stop the probes' rays where no mesh does (rock drawn by another feature); a mirror
+//! reflects what is behind the camera through world reflections; and walking with a budget
+//! smaller than a plane of probes never starts them all over. On a GPU that holds the frame's
+//! ray scene (lavapipe does) the rays trace it (`trial_cut_more::RAY_WORLD`, the one part of the
+//! ray-traced lighting on here), and a large mesh is in it within a few frames, its structure
+//! compacted; elsewhere they walk the probes' own scene in software. The software walk's gather
+//! is tested on that walk alone: meshes far from the probe grid are not built for its rays, a
+//! still scene isn't gathered again every frame, moving entities far from the grid don't gather
+//! it again, a near one moving updates only its own instance and the rays see it where it went,
+//! a large mesh builds on a worker before the rays see it, and a world shift moves the gather
+//! without reading every entity again (tests/ray_scene.rs holds the frame's ray scene to the
+//! same, and its pictures to the software walk's). With `trial_cut_more::RAY_PROBES` on the
+//! frame's ray scene a change of light reaches the probes four times sooner and the probes
+//! inside the ground sleep. Needs a GPU or lavapipe; passes with a note when neither is
+//! available.
 
 use engine_core::prelude::*;
 use engine_render::prelude::*;
+use engine_render::settings::trial_cut_more::{RAY_WORLD, RAYS};
 use engine_render::{RenderDisabled, capture_now};
 
 const W: u32 = 160;
@@ -53,9 +55,11 @@ fn app(probe_gi: bool) -> App {
         s.gi_probe_grid = [16, 8, 16];
         s.gi_probes_per_frame = 16 * 8 * 16;
         s.gi_hysteresis = 0.5;
-        // The ray-traced lighting's parts are off here whatever the defaults hold: a test
-        // that wants one sets it.
-        s.trial_cuts_more &= !engine_render::settings::trial_cut_more::RAYS;
+        // The ray-traced lighting's parts are off here whatever the defaults hold, but for
+        // the frame's ray scene, which the probes trace where the GPU holds it: a test that
+        // wants another part sets it, one that wants the software walk asks for it
+        // (`app_rays(false)`).
+        s.trial_cuts_more = (s.trial_cuts_more & !RAYS) | RAY_WORLD;
     }
     app
 }
@@ -182,9 +186,10 @@ fn shoot(mut app: App, frames: usize, name: &str, rect: [f32; 4]) -> Option<f32>
     let mean = brightness(&mut app, name, rect);
     let d = app.world.resource::<Diagnostics>();
     eprintln!(
-        "{name}: {mean:.1} (probes {:?}, instances {:?})",
+        "{name}: {mean:.1} (probes {:?}, instances {:?} gathered, {:?} in the ray scene)",
         d.get("render.gi.probes_updated"),
-        d.get("render.gi.instances")
+        d.get("render.gi.instances"),
+        d.get("render.ray.instances")
     );
     Some(mean)
 }
@@ -305,28 +310,14 @@ fn a_lamp_lights_its_room_by_bounce_and_nothing_leaks_next_door() {
     );
 }
 
-/// The paths the rays trace on, for the tests that check what each does on its own (the
-/// gather's reuse, refits, world shifts, the far meshes): the software walk, then the
-/// hardware's where the GPU has ray queries ([`skip_path`]). Lavapipe has them, so the tests on
-/// [`app`] alone take the hardware path.
-const PATHS: [bool; 2] = [false, true];
-
-/// On the hardware pass of a test run on both [`PATHS`], whether the GPU has no ray queries
-/// (the rays traced in software again: nothing new to check). See [`on_hardware`].
-fn skip_path(app: &App, hardware: bool) -> bool {
-    let skip = on_hardware(app) != hardware;
-    if skip {
-        eprintln!("skipping the hardware pass: the GPU has no ray queries");
-    }
-    skip
-}
-
-/// Whether the rays traced on the GPU's ray-tracing hardware. Where the settings ask for it
-/// and the device has ray queries (`render.ray_queries`), they must have, with no structure
-/// lost: a hardware path that fell back to software fails here instead of passing as a device
-/// without ray queries. Where the settings ask for the software walk, they must not have.
+/// Whether the rays traced on the GPU's ray-tracing hardware: the frame's ray scene. Where the
+/// settings ask for it (`gi_hardware_rays` and `trial_cut_more::RAY_WORLD`) and the device can
+/// hold the scene (`render.ray.supported`), they must have, with nothing lost: rays that fell
+/// back to software fail here instead of passing as a device that cannot hold the scene. Where
+/// the settings ask for the software walk, they must not have.
 fn on_hardware(app: &App) -> bool {
-    let wanted = app.world.resource::<RenderSettings>().gi_hardware_rays;
+    let s = app.world.resource::<RenderSettings>();
+    let wanted = s.gi_hardware_rays && s.trial_cuts_more & RAY_WORLD != 0;
     let d = app.world.resource::<Diagnostics>();
     let hardware = d.get("render.gi.hardware_rays") == Some(1.0);
     if !wanted {
@@ -336,60 +327,69 @@ fn on_hardware(app: &App) -> bool {
         );
         return false;
     }
-    if d.get("render.ray_queries") != Some(1.0) {
+    if d.get("render.ray.supported") != Some(1.0) {
         return false;
     }
     assert_eq!(
-        d.get("render.gi.rt_losses"),
+        d.get("render.ray.losses"),
         Some(0.0),
-        "the GPU lost the hardware rays' structures"
+        "the GPU lost the frame's ray scene"
     );
     assert!(hardware, "the hardware rays fell back to software");
+    assert_eq!(
+        d.get("render.gi.ray_world"),
+        Some(1.0),
+        "the probes traced a scene of their own"
+    );
     true
 }
 
-/// The path's name, for messages; `shot` is the suffix of its screenshots (the hardware's keep
-/// the plain names).
-fn path_name(hardware: bool) -> &'static str {
-    if hardware { "hardware" } else { "software" }
-}
-fn shot(hardware: bool) -> &'static str {
-    if hardware { "" } else { "_sw" }
+/// The rays walked the probes' own scene in software, as the tests of its gather ask
+/// (`app_rays(false)`): they read `render.gi.meshes`, `gathered`, `full_gather`, `instances` and
+/// the like, which only that walk's gather sets. (The frame's ray scene has no gather of the
+/// probes'; each of those tests names its twin on the frame's ray scene in tests/ray_scene.rs.)
+fn software_walk(app: &App) {
+    assert!(!on_hardware(app), "the software walk was asked for");
+    assert_eq!(
+        app.world
+            .resource::<Diagnostics>()
+            .get("render.gi.ray_world"),
+        Some(0.0),
+        "the probes traced the frame's ray scene"
+    );
 }
 
+/// The software walk builds a hierarchy only for the meshes near the probe grid: a mesh 2 km
+/// away is not built (`render.gi.meshes` counts those built). (The frame's ray scene holds what
+/// is within its reaches of the camera: tests/ray_scene.rs, `the_scene_follows_the_camera`.)
 #[test]
 fn meshes_far_from_the_grid_are_not_built_for_its_rays() {
-    for hardware in PATHS {
-        let meshes = |far: bool| {
-            let mut app = app_rays(hardware);
-            let w = &mut app.world;
-            room(w, DVec3::ZERO, 0.7, 0.5, None);
-            ground(w);
-            sun(w, 110_000.0, DVec3::new(0.3, -1.0, -0.4));
-            camera(w, EYE, TARGET, 12.0);
-            if far {
-                // Its own mesh (no other cuboid has this size), 2 km away.
-                slab(w, DVec3::new(2000.0, 4.0, 0.0), DVec3::splat(7.7), 0.5);
-            }
-            app.update_n(4);
-            if app.world.get_resource::<RenderDisabled>().is_some() {
-                eprintln!("skipping: no GPU");
-                return None;
-            }
-            if skip_path(&app, hardware) {
-                return None;
-            }
-            app.world.resource::<Diagnostics>().get("render.gi.meshes")
-        };
-        let Some(near) = meshes(false) else {
-            return;
-        };
-        let with_far = meshes(true).expect("GPU");
-        let path = path_name(hardware);
-        eprintln!("{path}: meshes built: {near} near the room, {with_far} with a far one");
-        assert!(near > 0.0, "{path}");
-        assert_eq!(with_far, near, "{path}: the far mesh was built");
-    }
+    let meshes = |far: bool| {
+        let mut app = app_rays(false);
+        let w = &mut app.world;
+        room(w, DVec3::ZERO, 0.7, 0.5, None);
+        ground(w);
+        sun(w, 110_000.0, DVec3::new(0.3, -1.0, -0.4));
+        camera(w, EYE, TARGET, 12.0);
+        if far {
+            // Its own mesh (no other cuboid has this size), 2 km away.
+            slab(w, DVec3::new(2000.0, 4.0, 0.0), DVec3::splat(7.7), 0.5);
+        }
+        app.update_n(4);
+        if app.world.get_resource::<RenderDisabled>().is_some() {
+            eprintln!("skipping: no GPU");
+            return None;
+        }
+        software_walk(&app);
+        app.world.resource::<Diagnostics>().get("render.gi.meshes")
+    };
+    let Some(near) = meshes(false) else {
+        return;
+    };
+    let with_far = meshes(true).expect("GPU");
+    eprintln!("meshes built: {near} near the room, {with_far} with a far one");
+    assert!(near > 0.0);
+    assert_eq!(with_far, near, "the far mesh was built");
 }
 
 #[test]
@@ -489,7 +489,7 @@ fn probes_outside_a_closed_volume_do_not_light_its_walls() {
 }
 
 /// A mirror facing the camera reflects a sunlit red wall behind the camera: off screen, so
-/// screen-space reflections can't see it, but world reflections trace it in probe GI's scene.
+/// screen-space reflections can't see it, but world reflections trace it in the rays' scene.
 #[test]
 fn a_mirror_reflects_a_wall_behind_the_camera() {
     let scene = |world_reflections: bool| {
@@ -574,69 +574,68 @@ fn red_share(mut app: App, name: &str) -> Option<f32> {
     Some(share)
 }
 
-/// The instance gather runs again only when the scene changes: a still room is gathered in the
-/// first frames and then left alone, and a wall that moves is gathered again the next frame.
+/// The software walk's instance gather runs again only when the scene changes: a still room is
+/// gathered in the first frames and then left alone, and a wall that moves is gathered again
+/// the next frame. (The frame's ray scene builds nothing for a scene at rest and puts what moves
+/// in its moving structure: tests/ray_scene.rs, `a_lid_that_slides_or_leaves_lets_the_sun_in`.)
 #[test]
 fn a_still_scene_is_not_gathered_again_every_frame() {
-    for hardware in PATHS {
-        let mut app = app_rays(hardware);
-        let w = &mut app.world;
-        room(w, DVec3::ZERO, 0.7, 0.5, None);
-        sun(w, 110_000.0, DVec3::new(0.3, -1.0, -0.4));
-        camera(w, EYE, TARGET, 12.0);
-        let block = w
-            .spawn((
-                Transform::from_translation(DVec3::new(0.0, 0.5, 0.0)),
-                MeshRenderer::new(
-                    Shape::Cuboid {
-                        size: [0.5, 1.0, 0.5],
-                    },
-                    StandardMaterial::color(0.5, 0.5, 0.5),
-                ),
-            ))
-            .id();
-        app.update_n(6);
-        if app.world.get_resource::<RenderDisabled>().is_some() {
-            eprintln!("skipping: no GPU");
-            return;
-        }
-        if skip_path(&app, hardware) {
-            continue;
-        }
-        let gathered = |app: &App| {
-            let d = app.world.resource::<Diagnostics>();
-            (
-                d.get("render.gi.gathered").unwrap_or(-1.0),
-                d.get("render.gi.instances").unwrap_or(-1.0),
-                d.get("render.gi.full_gather").unwrap_or(-1.0),
-            )
-        };
-        let still = gathered(&app);
-        app.world
-            .get_mut::<Transform>(block)
-            .expect("block")
-            .translation
-            .x = 1.0;
-        app.update();
-        let moved = gathered(&app);
-        let path = path_name(hardware);
-        eprintln!("{path}: still: {still:?}, after a move: {moved:?}");
-        assert_eq!(
-            still,
-            (0.0, 7.0, 0.0),
-            "{path}: a still room's gather (gathered, instances, all read again)"
-        );
-        // Only the block's instance is read and written again.
-        assert_eq!(moved, (1.0, 7.0, 0.0), "{path}: after the block moved");
+    let mut app = app_rays(false);
+    let w = &mut app.world;
+    room(w, DVec3::ZERO, 0.7, 0.5, None);
+    sun(w, 110_000.0, DVec3::new(0.3, -1.0, -0.4));
+    camera(w, EYE, TARGET, 12.0);
+    let block = w
+        .spawn((
+            Transform::from_translation(DVec3::new(0.0, 0.5, 0.0)),
+            MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [0.5, 1.0, 0.5],
+                },
+                StandardMaterial::color(0.5, 0.5, 0.5),
+            ),
+        ))
+        .id();
+    app.update_n(6);
+    if app.world.get_resource::<RenderDisabled>().is_some() {
+        eprintln!("skipping: no GPU");
+        return;
     }
+    software_walk(&app);
+    let gathered = |app: &App| {
+        let d = app.world.resource::<Diagnostics>();
+        (
+            d.get("render.gi.gathered").unwrap_or(-1.0),
+            d.get("render.gi.instances").unwrap_or(-1.0),
+            d.get("render.gi.full_gather").unwrap_or(-1.0),
+        )
+    };
+    let still = gathered(&app);
+    app.world
+        .get_mut::<Transform>(block)
+        .expect("block")
+        .translation
+        .x = 1.0;
+    app.update();
+    let moved = gathered(&app);
+    eprintln!("still: {still:?}, after a move: {moved:?}");
+    assert_eq!(
+        still,
+        (0.0, 7.0, 0.0),
+        "a still room's gather (gathered, instances, all read again)"
+    );
+    // Only the block's instance is read and written again.
+    assert_eq!(moved, (1.0, 7.0, 0.0), "after the block moved");
 }
 
-/// A crowd far from the probe grid costs the gather nothing: moving one of them doesn't gather
-/// the instances again, moving or removing one near the grid does, and the gather reads only
-/// the entities near the grid (`render.gi.build_ms` stays small with thousands far away).
+/// A crowd far from the probe grid costs the software walk's gather nothing: moving one of them
+/// doesn't gather the instances again, moving or removing one near the grid does, and the gather
+/// reads only the entities near the grid (`render.gi.build_ms` stays small with thousands far
+/// away). (The frame's ray scene leaves out what is past its reaches, tests/ray_scene.rs,
+/// `the_scene_follows_the_camera`; what far movers cost its features is not tested there.)
 #[test]
 fn far_entities_moving_leave_the_gather_alone() {
-    let mut app = app(true);
+    let mut app = app_rays(false);
     let w = &mut app.world;
     room(w, DVec3::ZERO, 0.7, 0.5, None);
     sun(w, 110_000.0, DVec3::new(0.3, -1.0, -0.4));
@@ -665,6 +664,7 @@ fn far_entities_moving_leave_the_gather_alone() {
         eprintln!("skipping: no GPU");
         return;
     }
+    software_walk(&app);
     let diag = |app: &App, name: &str| {
         app.world
             .resource::<Diagnostics>()
@@ -717,76 +717,72 @@ fn far_entities_moving_leave_the_gather_alone() {
     );
 }
 
-/// A lid over the roof's opening slides aside while the scene runs: only its instance is
-/// updated (the instance hierarchy refit, nothing read again), and the room lights up as much
-/// as a room whose lid lay aside from the start.
+/// A lid over the roof's opening slides aside while the scene runs: on the software walk only
+/// its instance is updated (the instance hierarchy refit, nothing read again), and the room
+/// lights up as much as a room whose lid lay aside from the start. (On the frame's ray scene:
+/// tests/ray_scene.rs, `a_lid_that_slides_or_leaves_lets_the_sun_in`.)
 #[test]
 fn a_lid_slid_aside_lets_the_sun_in_like_one_that_was_never_on() {
     let lid_over = DVec3::new(0.0, HEIGHT + THICK * 1.5, -0.5);
     let lid_aside = DVec3::new(2.2, HEIGHT + THICK * 1.5, -0.5);
-    for hardware in PATHS {
-        let scene = |lid_at: DVec3| {
-            let mut app = app_rays(hardware);
-            let w = &mut app.world;
-            room(w, DVec3::ZERO, 0.7, 0.8, Some((1.4, -0.5)));
-            ground(w);
-            sun(w, 110_000.0, DVec3::new(0.05, -1.0, -0.1));
-            camera(w, EYE, TARGET, 12.0);
-            let lid = w
-                .spawn((
-                    Transform::from_translation(lid_at),
-                    MeshRenderer::new(
-                        Shape::Cuboid {
-                            size: [1.8, THICK as f32, 2.0],
-                        },
-                        StandardMaterial::color(0.7, 0.7, 0.7).with_roughness(0.9),
-                    ),
-                ))
-                .id();
-            (app, lid)
-        };
-        let (mut slid, lid) = scene(lid_over);
-        slid.update_n(16);
-        if slid.world.get_resource::<RenderDisabled>().is_some() {
-            eprintln!("skipping: no GPU");
-            return;
-        }
-        if skip_path(&slid, hardware) {
-            continue;
-        }
-        let (path, tag) = (path_name(hardware), shot(hardware));
-        let (closed, _) = scene(lid_over);
-        let closed = shoot(closed, 16, &format!("lid_closed{tag}.png"), UPPER).expect("GPU");
-        // Slide it aside over a few frames.
-        let mut full_gathers = 0.0;
-        for step in 1..=4 {
-            slid.world
-                .get_mut::<Transform>(lid)
-                .expect("lid")
-                .translation = lid_over.lerp(lid_aside, step as f64 / 4.0);
-            slid.update();
-            full_gathers += slid
-                .world
-                .resource::<Diagnostics>()
-                .get("render.gi.full_gather")
-                .unwrap_or(-1.0);
-        }
-        assert_eq!(
-            full_gathers, 0.0,
-            "{path}: sliding the lid read every instance again"
-        );
-        let slid = shoot(slid, 16, &format!("lid_slid{tag}.png"), UPPER).expect("GPU");
-        let (open, _) = scene(lid_aside);
-        let open = shoot(open, 20, &format!("lid_open{tag}.png"), UPPER).expect("GPU");
-        assert!(
-            open > closed * 1.3 + 3.0,
-            "{path}: the opening should light the room: lid on {closed:.1}, never on {open:.1}"
-        );
-        assert!(
-            (slid - open).abs() < (open - closed) * 0.15 + 1.0,
-            "{path}: lid slid aside {slid:.1}, never on {open:.1}, on {closed:.1}"
-        );
+    let scene = |lid_at: DVec3| {
+        let mut app = app_rays(false);
+        let w = &mut app.world;
+        room(w, DVec3::ZERO, 0.7, 0.8, Some((1.4, -0.5)));
+        ground(w);
+        sun(w, 110_000.0, DVec3::new(0.05, -1.0, -0.1));
+        camera(w, EYE, TARGET, 12.0);
+        let lid = w
+            .spawn((
+                Transform::from_translation(lid_at),
+                MeshRenderer::new(
+                    Shape::Cuboid {
+                        size: [1.8, THICK as f32, 2.0],
+                    },
+                    StandardMaterial::color(0.7, 0.7, 0.7).with_roughness(0.9),
+                ),
+            ))
+            .id();
+        (app, lid)
+    };
+    let (mut slid, lid) = scene(lid_over);
+    slid.update_n(16);
+    if slid.world.get_resource::<RenderDisabled>().is_some() {
+        eprintln!("skipping: no GPU");
+        return;
     }
+    software_walk(&slid);
+    let (closed, _) = scene(lid_over);
+    let closed = shoot(closed, 16, "lid_closed_sw.png", UPPER).expect("GPU");
+    // Slide it aside over a few frames.
+    let mut full_gathers = 0.0;
+    for step in 1..=4 {
+        slid.world
+            .get_mut::<Transform>(lid)
+            .expect("lid")
+            .translation = lid_over.lerp(lid_aside, step as f64 / 4.0);
+        slid.update();
+        full_gathers += slid
+            .world
+            .resource::<Diagnostics>()
+            .get("render.gi.full_gather")
+            .unwrap_or(-1.0);
+    }
+    assert_eq!(
+        full_gathers, 0.0,
+        "sliding the lid read every instance again"
+    );
+    let slid = shoot(slid, 16, "lid_slid_sw.png", UPPER).expect("GPU");
+    let (open, _) = scene(lid_aside);
+    let open = shoot(open, 20, "lid_open_sw.png", UPPER).expect("GPU");
+    assert!(
+        open > closed * 1.3 + 3.0,
+        "the opening should light the room: lid on {closed:.1}, never on {open:.1}"
+    );
+    assert!(
+        (slid - open).abs() < (open - closed) * 0.15 + 1.0,
+        "lid slid aside {slid:.1}, never on {open:.1}, on {closed:.1}"
+    );
 }
 
 /// A closed sphere of 66k triangles around the camera (inside the probe grid, 8 m high around
@@ -858,11 +854,11 @@ fn a_large_mesh_builds_on_a_worker_and_then_blocks_the_sky() {
 
 /// A [`WorldShift`](engine_world::WorldShift) (a floating-origin move, or a jump that
 /// re-anchors the world) moves every root transform, so every mesh entity's change ticks move.
-/// The gather moves its cached boxes with the shift instead of reading them all again: only an
-/// entity that also moved on its own is refreshed. Transforms written without a change aren't
-/// refreshed either. After the shift the closed room still keeps
-/// the noon sky out, as before it. Run for a plain move and for one that also turns the world
-/// (re-homing on a planet).
+/// The software walk's gather moves its cached boxes with the shift instead of reading them all
+/// again: only an entity that also moved on its own is refreshed. Transforms written without a
+/// change aren't refreshed either. After the shift the closed room still keeps the noon sky
+/// out, as before it. Run for a plain move and for one that also turns the world (re-homing on a
+/// planet). (The frame's ray scene: tests/ray_scene.rs, `a_world_shift_moves_the_scene_along`.)
 #[test]
 fn a_world_shift_moves_the_gather_without_reading_every_entity() {
     // Whole meters and a quarter turn: the walls stay on whole meters, between the probes.
@@ -880,126 +876,105 @@ fn a_world_shift_moves_the_gather_without_reading_every_entity() {
             },
         ),
     ];
-    'paths: for hardware in PATHS {
-        for (name, shift) in shifts {
-            let (path, tag) = (path_name(hardware), shot(hardware));
-            let mut app = app_rays(hardware);
-            app.add_message::<engine_world::WorldShift>();
-            let w = &mut app.world;
-            room(w, DVec3::ZERO, 0.7, 0.5, None);
-            sun(w, 110_000.0, DVec3::new(0.3, -1.0, -0.4));
-            camera(w, EYE, TARGET, 12.0);
-            let crate_at = |w: &mut World, at: DVec3| {
-                w.spawn((
-                    Transform::from_translation(at),
-                    MeshRenderer::new(
-                        Shape::Cuboid {
-                            size: [0.5, 1.0, 0.5],
-                        },
-                        StandardMaterial::color(0.5, 0.5, 0.5),
-                    ),
-                ))
-                .id()
-            };
-            // 2000 crates 1-2 km away, and one that also moves on the shift's frame.
-            let far: Vec<Entity> = (0..2000)
-                .map(|i| {
-                    let (x, z) = ((i % 50) as f64, (i / 50) as f64);
-                    crate_at(w, DVec3::new(1000.0 + 20.0 * x, 0.5, 20.0 * z))
-                })
-                .collect();
-            app.update_n(16);
-            if app.world.get_resource::<RenderDisabled>().is_some() {
-                eprintln!("skipping: no GPU");
-                return;
-            }
-            if skip_path(&app, hardware) {
-                continue 'paths;
-            }
-            let diag = |app: &App, name: &str| {
-                app.world
-                    .resource::<Diagnostics>()
-                    .get(name)
-                    .unwrap_or(-1.0)
-            };
-            let instances = diag(&app, "render.gi.instances");
-            let before = brightness(&mut app, &format!("shift_{name}_before{tag}.png"), UPPER);
-
-            // Transforms written without changing (as some systems do every frame): nothing to
-            // refresh either.
-            for &e in &far {
-                app.world
-                    .get_mut::<GlobalTransform>(e)
-                    .expect("crate")
-                    .set_changed();
-            }
-            app.update();
-            assert_eq!(
-                (
-                    diag(&app, "render.gi.unchanged"),
-                    diag(&app, "render.gi.changed")
+    for (name, shift) in shifts {
+        let mut app = app_rays(false);
+        app.add_message::<engine_world::WorldShift>();
+        let w = &mut app.world;
+        room(w, DVec3::ZERO, 0.7, 0.5, None);
+        sun(w, 110_000.0, DVec3::new(0.3, -1.0, -0.4));
+        camera(w, EYE, TARGET, 12.0);
+        let crate_at = |w: &mut World, at: DVec3| {
+            w.spawn((
+                Transform::from_translation(at),
+                MeshRenderer::new(
+                    Shape::Cuboid {
+                        size: [0.5, 1.0, 0.5],
+                    },
+                    StandardMaterial::color(0.5, 0.5, 0.5),
                 ),
-                (2000.0, 0.0),
-                "{path} {name}: transforms written unchanged"
-            );
-
-            // The shift, as `engine_world` applies it: every root transform moves.
-            let mut roots = app.world.query::<&mut Transform>();
-            for mut t in roots.iter_mut(&mut app.world) {
-                *t = shift.transform(&t);
-            }
-            app.world
-                .get_mut::<Transform>(far[7])
-                .expect("crate")
-                .translation
-                .y += 1.0;
-            app.world.write_message(shift);
-            app.update();
-            let (shifted, changed) = (
-                diag(&app, "render.gi.shifted"),
-                diag(&app, "render.gi.changed"),
-            );
-            eprintln!(
-                "{path} {name}: shifted {shifted}, changed {changed}, extract {:.2} ms",
-                diag(&app, "render.gi.extract_ms")
-            );
-            assert!(
-                shifted >= 2000.0,
-                "{path} {name}: {shifted} mesh entities taken as moved by the shift"
-            );
-            assert_eq!(
-                changed, 1.0,
-                "{path} {name}: only the crate that moved itself"
-            );
-            assert_eq!(diag(&app, "render.gi.full_gather"), 1.0);
-            assert_eq!(
-                diag(&app, "render.gi.instances"),
-                instances,
-                "{path} {name}"
-            );
-
-            // The probes start over after the jump; light that came in through the first frames'
-            // guesses bounces out over a few dozen frames (as after any jump).
-            app.update_n(60);
-            // The shift's frame and those after it went through with nothing lost (a loss
-            // shows in the diagnostics the frame after it).
-            assert_eq!(
-                on_hardware(&app),
-                hardware,
-                "{path} {name}: after the shift"
-            );
-            assert_eq!(
-                diag(&app, "render.gi.instances"),
-                instances,
-                "{path} {name}"
-            );
-            let after = brightness(&mut app, &format!("shift_{name}_after{tag}.png"), UPPER);
-            eprintln!("{path} {name}: the room {before:.1} before the shift, {after:.1} after");
-            assert!(
-                (after - before).abs() <= before * 0.15 + 2.0,
-                "{path} {name}: the room {before:.1} before the shift, {after:.1} after"
-            );
+            ))
+            .id()
+        };
+        // 2000 crates 1-2 km away, and one that also moves on the shift's frame.
+        let far: Vec<Entity> = (0..2000)
+            .map(|i| {
+                let (x, z) = ((i % 50) as f64, (i / 50) as f64);
+                crate_at(w, DVec3::new(1000.0 + 20.0 * x, 0.5, 20.0 * z))
+            })
+            .collect();
+        app.update_n(16);
+        if app.world.get_resource::<RenderDisabled>().is_some() {
+            eprintln!("skipping: no GPU");
+            return;
         }
+        software_walk(&app);
+        let diag = |app: &App, name: &str| {
+            app.world
+                .resource::<Diagnostics>()
+                .get(name)
+                .unwrap_or(-1.0)
+        };
+        let instances = diag(&app, "render.gi.instances");
+        let before = brightness(&mut app, &format!("shift_{name}_before_sw.png"), UPPER);
+
+        // Transforms written without changing (as some systems do every frame): nothing to
+        // refresh either.
+        for &e in &far {
+            app.world
+                .get_mut::<GlobalTransform>(e)
+                .expect("crate")
+                .set_changed();
+        }
+        app.update();
+        assert_eq!(
+            (
+                diag(&app, "render.gi.unchanged"),
+                diag(&app, "render.gi.changed")
+            ),
+            (2000.0, 0.0),
+            "{name}: transforms written unchanged"
+        );
+
+        // The shift, as `engine_world` applies it: every root transform moves.
+        let mut roots = app.world.query::<&mut Transform>();
+        for mut t in roots.iter_mut(&mut app.world) {
+            *t = shift.transform(&t);
+        }
+        app.world
+            .get_mut::<Transform>(far[7])
+            .expect("crate")
+            .translation
+            .y += 1.0;
+        app.world.write_message(shift);
+        app.update();
+        let (shifted, changed) = (
+            diag(&app, "render.gi.shifted"),
+            diag(&app, "render.gi.changed"),
+        );
+        eprintln!(
+            "{name}: shifted {shifted}, changed {changed}, extract {:.2} ms",
+            diag(&app, "render.gi.extract_ms")
+        );
+        assert!(
+            shifted >= 2000.0,
+            "{name}: {shifted} mesh entities taken as moved by the shift"
+        );
+        assert_eq!(changed, 1.0, "{name}: only the crate that moved itself");
+        assert_eq!(diag(&app, "render.gi.full_gather"), 1.0);
+        assert_eq!(diag(&app, "render.gi.instances"), instances, "{name}");
+
+        // The probes start over after the jump; light that came in through the first frames'
+        // guesses bounces out over a few dozen frames (as after any jump).
+        app.update_n(60);
+        // The shift's frame and those after it went through on the software walk.
+        software_walk(&app);
+        assert_eq!(diag(&app, "render.gi.instances"), instances, "{name}");
+        let after = brightness(&mut app, &format!("shift_{name}_after_sw.png"), UPPER);
+        eprintln!("{name}: the room {before:.1} before the shift, {after:.1} after");
+        assert!(
+            (after - before).abs() <= before * 0.15 + 2.0,
+            "{name}: the room {before:.1} before the shift, {after:.1} after"
+        );
     }
 }
 
@@ -1079,237 +1054,40 @@ fn walking_with_a_small_budget_never_relights_the_room_in_rows() {
     );
 }
 
-/// [`app`] with probe GI on and its rays on the GPU's ray-tracing hardware or in software
-/// (`RenderSettings::gi_hardware_rays`; the hardware needs a device with ray queries).
+/// [`app`] with probe GI on and its rays on the GPU's ray-tracing hardware, through the frame's
+/// ray scene, or walking the probes' own scene in software (`RenderSettings::gi_hardware_rays`;
+/// the hardware needs a device that can hold the frame's ray scene).
 fn app_rays(hardware: bool) -> App {
     let mut app = app(true);
     app.world.resource_mut::<RenderSettings>().gi_hardware_rays = hardware;
     app
 }
 
-/// The picture after `frames` frames, and whether the rays traced on the hardware
-/// ([`on_hardware`]); `None` without a GPU.
-fn picture(mut app: App, frames: usize, name: &str) -> Option<(image::RgbImage, bool)> {
-    app.update_n(frames);
-    if let Some(d) = app.world.get_resource::<RenderDisabled>() {
-        eprintln!("skipping: no GPU ({})", d.0);
-        return None;
-    }
-    let hardware = on_hardware(&app);
-    let dir = std::env::temp_dir().join("engine-probe-gi");
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join(name);
-    capture_now(&mut app.world, &path).expect("screenshot");
-    if let Ok(out) = std::env::var("ENGINE_SHOTS") {
-        let _ = std::fs::copy(&path, std::path::Path::new(&out).join(name));
-    }
-    Some((
-        image::open(&path).expect("read the shot").to_rgb8(),
-        hardware,
-    ))
-}
-
-/// Boxes turned, stretched unevenly and mirrored (an odd number of negative scales), every
-/// other one single-sided, in the room with the opening in its roof: the rays must find each
-/// box's faces, and which side of a one-sided face they hit, as the software walk does.
-fn turned_boxes(w: &mut World) {
-    room(w, DVec3::ZERO, 0.6, 0.7, Some((1.4, -0.5)));
-    ground(w);
-    sun(w, 110_000.0, DVec3::new(0.05, -1.0, -0.1));
-    camera(w, EYE, TARGET, 12.0);
-    for i in 0..24 {
-        let f = i as f32;
-        let at = DVec3::new(
-            -2.4 + (i % 6) as f64 * 0.95,
-            0.4 + (i / 12) as f64 * 1.6,
-            -2.2 + ((i / 6) % 2) as f64 * 2.4,
-        );
-        let mirror = if i % 3 == 0 { -1.0 } else { 1.0 };
-        let scale = Vec3::new(
-            mirror * (0.5 + 0.35 * (f * 1.7).sin().abs()),
-            0.4 + 0.5 * (f * 0.9).cos().abs(),
-            0.3 + 0.6 * (f * 2.3).sin().abs(),
-        );
-        let rotation = Quat::from_euler(EulerRot::YXZ, f * 0.61, f * 0.37 - 1.0, f * 0.23);
-        let tint = 0.3 + 0.6 * (f * 0.5).sin().abs();
-        w.spawn((
-            Transform::from_translation(at)
-                .with_rotation(rotation)
-                .with_scale(scale),
-            MeshRenderer::new(
-                Shape::Cuboid {
-                    size: [1.0, 1.0, 1.0],
-                },
-                StandardMaterial {
-                    double_sided: i % 2 == 0,
-                    ..StandardMaterial::color(tint, 0.9 - tint * 0.5, 0.5).with_roughness(0.8)
-                },
-            ),
-        ));
-    }
-}
-
-/// A scene drawn on both paths: its name, the frames before its picture, and the app with the
-/// rays on the hardware (`true`) or in software.
-type Scene = (&'static str, usize, fn(bool) -> App);
-
-/// On a GPU with ray queries (lavapipe has them) the rays trace through the GPU's acceleration
-/// structures (`rt.rs`) instead of the software walk: the same triangles, so the same light,
-/// pixel for pixel but for the output's dither and a ray through a triangle's very edge (which
-/// the hardware's watertight test and the software's Möller-Trumbore split differently). A room
-/// at noon, one lit by a sunlit patch on its floor, one by a lamp at night, a mirror's world
-/// reflections, and boxes turned, stretched and mirrored.
-#[test]
-fn the_hardware_rays_light_each_scene_as_the_software_walk_does() {
-    let scenes: [Scene; 5] = [
-        ("closed", 12, |hardware| {
-            let mut app = app_rays(hardware);
-            let w = &mut app.world;
-            room(w, DVec3::ZERO, 0.7, 0.5, None);
-            ground(w);
-            sun(w, 110_000.0, DVec3::new(0.3, -1.0, -0.4));
-            camera(w, EYE, TARGET, 12.0);
-            app
-        }),
-        ("patch", 16, |hardware| {
-            let mut app = app_rays(hardware);
-            let w = &mut app.world;
-            room(w, DVec3::ZERO, 0.7, 0.8, Some((1.4, -0.5)));
-            ground(w);
-            sun(w, 110_000.0, DVec3::new(0.05, -1.0, -0.1));
-            camera(w, EYE, TARGET, 12.0);
-            app
-        }),
-        ("night", 16, |hardware| {
-            let mut app = night(true, false);
-            app.world.resource_mut::<RenderSettings>().gi_hardware_rays = hardware;
-            app
-        }),
-        ("mirror", 12, |hardware| {
-            let mut app = app_rays(hardware);
-            mirror(&mut app.world);
-            app
-        }),
-        ("boxes", 16, |hardware| {
-            let mut app = app_rays(hardware);
-            turned_boxes(&mut app.world);
-            app
-        }),
-    ];
-    for (name, frames, scene) in scenes {
-        let Some((soft, _)) = picture(scene(false), frames, &format!("rays_{name}_sw.png")) else {
-            return;
-        };
-        let (hard, hardware) =
-            picture(scene(true), frames, &format!("rays_{name}_hw.png")).expect("GPU");
-        if !hardware {
-            eprintln!("skipping: the GPU has no ray queries");
-            return;
-        }
-        let (mut over, mut most, mut sum) = (0u32, 0u8, 0u64);
-        for (a, b) in soft.pixels().zip(hard.pixels()) {
-            let d = (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0);
-            over += (d > DITHER) as u32;
-            most = most.max(d);
-            sum += d as u64;
-        }
-        let pixels = (W * H) as f32;
-        let share = over as f32 / pixels;
-        let mean = sum as f32 / pixels;
-        eprintln!(
-            "{name}: {over} pixels apart by more than the dither ({:.3}%), at most {most}, \
-             mean {mean:.3}",
-            share * 100.0,
-        );
-        assert!(
-            share <= HW_APART_SHARE && most <= HW_APART_MOST && mean <= HW_APART_MEAN,
-            "{name}: the hardware rays' picture is {:.3}% apart by more than the dither, at most \
-             {most}, mean {mean:.3}",
-            share * 100.0
-        );
-    }
-}
-
 /// Two pictures of one scene are this far apart (of 255) where only the output's dither
 /// differs: post.wgsl's dither moves each pixel a level either way, seeded by the clock, so two
 /// runs of the same path are as far apart.
 const DITHER: u8 = 2;
-/// How far the hardware rays' pictures may be from the software walk's: the share of pixels
-/// apart by more than the dither, the most any is, and the mean. On lavapipe (15 Nov) only the
-/// boxes had any: 5 to 7 pixels of 19 200, at most 9 levels, all on the nearest box at the
-/// picture's bottom edge (most likely a probe's ray through a box's very edge, which hits on one
-/// path and not the other). The means, 0.50 to 0.62, are the dither's (two runs of one path
-/// differ as much). A wrong face, side or transform moves whole regions by tens of levels.
-const HW_APART_SHARE: f32 = 0.005;
-const HW_APART_MOST: u8 = 32;
-const HW_APART_MEAN: f32 = 1.0;
+/// How far apart two pictures of one scene may be where nothing should show (the share of
+/// pixels apart by more than the dither, the most any is, and the mean): the limits
+/// tests/ray_scene.rs holds the frame's ray scene's pictures to against the software walk's. A
+/// wrong face, side or transform moves whole regions by tens of levels.
+const APART_SHARE: f32 = 0.005;
+const APART_MOST: u8 = 32;
+const APART_MEAN: f32 = 1.0;
 
-/// The rays change paths while the game runs (`RenderSettings::gi_hardware_rays`, as the GPU
-/// sweep's `software_rays` row does at every stop): the scene starts over on the other path,
-/// nothing is lost, and each path lights the room and the mirror as before the switch, to
-/// within what the probes' light moves from frame to frame while it settles (the two paths
-/// started fresh are the same frame for frame: 145.21, 146.57, 144.70, 145.78 and 147.95 of
-/// 255 at frames 16, 24, 32, 48 and 80 on both; 16 frames after a switch the software walk
-/// read 141.37, and 148.63 after 48). In between, a switch every frame, each dropping a scene
-/// the GPU may still be tracing.
-#[test]
-fn the_rays_change_paths_while_the_game_runs() {
-    type Build = fn(&mut World);
-    let scenes: [(&str, Build); 2] = [
-        ("patch", |w| {
-            room(w, DVec3::ZERO, 0.7, 0.8, Some((1.4, -0.5)));
-            ground(w);
-            sun(w, 110_000.0, DVec3::new(0.05, -1.0, -0.1));
-            camera(w, EYE, TARGET, 12.0);
-        }),
-        ("mirror", mirror),
-    ];
-    for (name, scene) in scenes {
-        let mut app = app_rays(true);
-        scene(&mut app.world);
-        app.update_n(16);
-        if app.world.get_resource::<RenderDisabled>().is_some() {
-            eprintln!("skipping: no GPU");
-            return;
-        }
-        if !on_hardware(&app) {
-            eprintln!("skipping: the GPU has no ray queries");
-            return;
-        }
-        let set = |app: &mut App, hardware: bool| {
-            app.world.resource_mut::<RenderSettings>().gi_hardware_rays = hardware;
-        };
-        let whole = [0.0, 0.0, 1.0, 1.0];
-        let hard = brightness(&mut app, &format!("switch_{name}_hw.png"), whole);
-        set(&mut app, false);
-        app.update_n(16);
-        assert!(!on_hardware(&app));
-        let soft = brightness(&mut app, &format!("switch_{name}_sw.png"), whole);
-        for frame in 0..6 {
-            set(&mut app, frame % 2 == 0);
-            app.update();
-        }
-        set(&mut app, true);
-        app.update_n(16);
-        assert!(on_hardware(&app), "{name}: back on the hardware");
-        let again = brightness(&mut app, &format!("switch_{name}_hw_again.png"), whole);
-        eprintln!("{name}: hardware {hard:.2}, software {soft:.2}, hardware again {again:.2}");
-        assert!(
-            hard > 3.0,
-            "{name}: the picture is dark ({hard:.2}): nothing to compare"
-        );
-        let near = |a: f32| (a - hard).abs() <= hard * 0.06 + 1.0;
-        assert!(
-            near(soft) && near(again),
-            "{name}: hardware {hard:.2}, software {soft:.2}, hardware again {again:.2}"
-        );
-    }
-}
+/// Frames between two builds of the frame's ray scene's still structure at most
+/// (`ray_scene/tlas.rs`, `STILL_EVERY`).
+const STILL_EVERY: usize = 4;
+/// Probes a frame for frames that only wait (most of a frame's time on a software GPU is the
+/// probes' rays).
+const FEW_PROBES: u32 = 16;
 
-/// On ray-tracing hardware a scene starts with an empty structure (built before any ray reads
-/// it: a frame with no mesh near the grid traces nothing), a large mesh is in the rays the frame
-/// it shows up (the GPU builds it, no worker), its structure is compacted once built, and the
-/// rays see it: the sphere keeps most of the noon sky out.
+/// On the frame's ray scene a scene starts empty (a frame with no mesh near traces nothing), and
+/// a large mesh is in the rays within `STILL_EVERY` frames of showing up: the GPU builds its
+/// structure (no worker of the probes' gather builds anything), compacts it once it has served
+/// a while (`render.ray.compacted`), and loses nothing; the rays see it: the sphere keeps most
+/// of the noon sky out. (The software walk's worker build is
+/// `a_large_mesh_builds_on_a_worker_and_then_blocks_the_sky`.)
 #[test]
 fn on_ray_tracing_hardware_a_large_mesh_is_in_the_rays_at_once() {
     let mut app = app_rays(true);
@@ -1330,41 +1108,55 @@ fn on_ray_tracing_hardware_a_large_mesh_is_in_the_rays_at_once() {
             .unwrap_or(-1.0)
     };
     if !on_hardware(&app) {
-        eprintln!("skipping: the GPU has no ray queries");
+        eprintln!("skipping: the GPU cannot hold the frame's ray scene");
         return;
     }
-    assert_eq!(diag(&app, "render.gi.instances"), 0.0);
+    // In the rays: in one of the structures as last built.
+    let built = |app: &App| {
+        diag(app, "render.ray.still_instances") + diag(app, "render.ray.moving_instances")
+    };
+    assert_eq!(built(&app), 0.0, "nothing near the camera");
+    let compacted = diag(&app, "render.ray.compacted");
     large_sphere(&mut app.world);
-    app.update();
-    assert_eq!(
-        diag(&app, "render.gi.instances"),
-        1.0,
-        "the sphere is in the rays the frame it shows up"
+    let mut seen_after = None;
+    for frame in 1..=STILL_EVERY {
+        app.update();
+        if built(&app) == 1.0 {
+            seen_after = Some(frame);
+            break;
+        }
+    }
+    eprintln!("the sphere is in the rays after {seen_after:?} frames");
+    assert!(
+        seen_after.is_some(),
+        "the sphere is not in the rays {STILL_EVERY} frames after it showed up"
     );
     assert_eq!(diag(&app, "render.gi.building"), 0.0, "no worker builds");
-    assert_eq!(diag(&app, "render.gi.rt_built"), 1.0);
+    // A structure is compacted once it has served a while (`COMPACT_AFTER_FRAMES` in
+    // ray_scene/blas.rs, 120): frames of few probes until it is.
+    app.world
+        .resource_mut::<RenderSettings>()
+        .gi_probes_per_frame = FEW_PROBES;
     let mut compacted_after = None;
-    for frame in 1..60 {
-        if diag(&app, "render.gi.rt_compacted") == 1.0 {
+    for frame in 1..400 {
+        app.update();
+        if diag(&app, "render.ray.compacted") > compacted {
             compacted_after = Some(frame);
             break;
         }
-        app.update();
     }
-    eprintln!("compacted after {compacted_after:?} frames");
+    eprintln!("compacted after {compacted_after:?} more frames");
     assert!(
         compacted_after.is_some(),
         "the sphere's structure was never compacted"
     );
-    // The frames after the swap (its top-level build ordered after the copy by the fence, as
-    // nothing else is built) went through with nothing lost.
+    // The frames after the swap went through with nothing lost, the sphere still in the rays.
+    app.world
+        .resource_mut::<RenderSettings>()
+        .gi_probes_per_frame = 16 * 8 * 16;
     app.update_n(2);
     assert!(on_hardware(&app));
-    assert_eq!(
-        diag(&app, "render.gi.rt_fences"),
-        1.0,
-        "the fence built for the swap"
-    );
+    assert_eq!(built(&app), 1.0, "the compacted sphere is in the rays");
     let on = shoot(app, 12, "rt_large_sphere.png", UPPER).expect("GPU");
     let off = {
         let mut app = crate::app(false);
@@ -1380,164 +1172,11 @@ fn on_ray_tracing_hardware_a_large_mesh_is_in_the_rays_at_once() {
     );
 }
 
-/// The ground seen from above with no sky in view, the sun from the side, and (`roof`) a thin
-/// roof 3 m square 2 m up whose shadow falls beside it. The sun's rays on, and counted.
-fn under_the_sun(roof: bool) -> App {
-    let mut app = app_rays(true);
-    {
-        let mut s = app.world.resource_mut::<RenderSettings>();
-        s.ray_sun_shadows = true;
-        s.debug_skip = engine_render::settings::shade_skip::COUNT_MESH_RUNS;
-    }
-    let w = &mut app.world;
-    ground(w);
-    sun(w, 110_000.0, DVec3::new(1.0, -1.0, 0.0));
-    camera(w, DVec3::new(0.0, 7.0, 5.0), DVec3::ZERO, 14.0);
-    if roof {
-        slab(w, DVec3::new(0.0, 2.0, 0.0), DVec3::new(3.0, 0.1, 3.0), 0.3);
-    }
-    app
-}
-
-/// The sun's rays counted in a frame of the scene as it stands: rays shot, rays stopped. A
-/// count is read back frames after it was taken, sooner or later with the machine's speed, so
-/// four pictures are taken first: each waits for the GPU, and by the fourth the count read is
-/// one taken since the first (the rays' structures were built long before).
-fn sun_counts(app: &mut App) -> (u32, u32) {
-    let dir = std::env::temp_dir().join("engine-probe-gi");
-    let _ = std::fs::create_dir_all(&dir);
-    for _ in 0..4 {
-        capture_now(&mut app.world, dir.join("rt_sun_count.png")).expect("screenshot");
-    }
-    let d = app.world.resource::<Diagnostics>();
-    let count = |name: &str| {
-        d.get(name)
-            .filter(|n| *n >= 0.0)
-            .expect("the rays are counted") as u32
-    };
-    (count("render.gi.sun_rays"), count("render.gi.sun_hits"))
-}
-
-/// `RenderSettings::ray_sun_shadows` (a measurement for the ray-traced lighting round): every
-/// pixel the prepass drew shoots one ray toward the sun through the hardware rays' scene. Over
-/// open ground none is stopped; under a roof the rays stopped are the pixels the shadow maps
-/// leave dark, the same shadow found two ways.
-#[test]
-fn the_suns_rays_are_stopped_where_the_shadow_falls() {
-    let mut open = under_the_sun(false);
-    open.update_n(8);
-    if open.world.get_resource::<RenderDisabled>().is_some() {
-        eprintln!("skipping: no GPU");
-        return;
-    }
-    if !on_hardware(&open) {
-        eprintln!("skipping: the GPU has no ray queries");
-        return;
-    }
-    let (rays, hits) = sun_counts(&mut open);
-    assert_eq!(
-        rays,
-        W * H,
-        "a ray from every pixel: the ground fills the view"
-    );
-    assert_eq!(hits, 0, "nothing stands between open ground and the sun");
-
-    let mut roofed = under_the_sun(true);
-    roofed.update_n(8);
-    assert!(on_hardware(&roofed));
-    let (rays, hits) = sun_counts(&mut roofed);
-    assert_eq!(rays, W * H);
-    // The pixels the frame draws in shadow: under half the open ground's brightness.
-    let lit = brightness(&mut open, "rt_sun_open.png", [0.0, 0.0, 1.0, 1.0]);
-    let dir = std::env::temp_dir().join("engine-probe-gi");
-    let path = dir.join("rt_sun_roof.png");
-    capture_now(&mut roofed.world, &path).expect("screenshot");
-    if let Ok(out) = std::env::var("ENGINE_SHOTS") {
-        let _ = std::fs::copy(&path, std::path::Path::new(&out).join("rt_sun_roof.png"));
-    }
-    let image = image::open(&path).expect("read the shot").to_rgb8();
-    let dark = image
-        .pixels()
-        .filter(|p| (p[0] as f32 + p[1] as f32 + p[2] as f32) / 3.0 < lit * 0.5)
-        .count() as u32;
-    eprintln!(
-        "{hits} of {rays} rays stopped; {dark} pixels drawn in shadow (open ground {lit:.1})"
-    );
-    assert!(
-        dark > 300,
-        "the roof's shadow is in view: {dark} dark pixels"
-    );
-    assert!(
-        hits.abs_diff(dark) * 8 <= dark,
-        "the rays stopped ({hits}) are the pixels in shadow ({dark})"
-    );
-}
-
-/// `RenderSettings::ray_scene_stress` (a measurement): that many copies of the instances join
-/// the hardware rays' scene and its top-level structure is built again every frame, through a
-/// structure with more room when they don't fit the first; switched off, they are gone, the
-/// structure is no longer built each frame and the room is lit as it was.
-#[test]
-fn the_ray_scenes_stand_in_copies_come_and_go() {
-    let mut app = app_rays(true);
-    {
-        let w = &mut app.world;
-        room(w, DVec3::ZERO, 0.6, 0.7, Some((1.4, -0.5)));
-        ground(w);
-        sun(w, 110_000.0, DVec3::new(0.05, -1.0, -0.1));
-        camera(w, EYE, TARGET, 12.0);
-    }
-    app.update_n(12);
-    if app.world.get_resource::<RenderDisabled>().is_some() {
-        eprintln!("skipping: no GPU");
-        return;
-    }
-    if !on_hardware(&app) {
-        eprintln!("skipping: the GPU has no ray queries");
-        return;
-    }
-    let diag = |app: &App, name: &str| {
-        app.world
-            .resource::<Diagnostics>()
-            .get(name)
-            .unwrap_or(-1.0)
-    };
-    let own = diag(&app, "render.gi.rt_instances");
-    assert!(own >= 9.0, "the room and the ground are in the rays: {own}");
-    assert_eq!(diag(&app, "render.gi.rt_tlas_built"), 0.0, "a still scene");
-    let before = brightness(&mut app, "rt_stress_before.png", UPPER);
-    // More than the first structure holds (1024).
-    for copies in [300u32, 3000] {
-        app.world.resource_mut::<RenderSettings>().ray_scene_stress = copies;
-        for _ in 0..3 {
-            app.update();
-            assert_eq!(diag(&app, "render.gi.rt_instances"), own + copies as f64);
-            assert_eq!(
-                diag(&app, "render.gi.rt_tlas_built"),
-                1.0,
-                "built again every frame"
-            );
-        }
-        assert!(on_hardware(&app));
-    }
-    app.world.resource_mut::<RenderSettings>().ray_scene_stress = 0;
-    app.update_n(2);
-    assert_eq!(diag(&app, "render.gi.rt_instances"), own);
-    assert_eq!(diag(&app, "render.gi.rt_tlas_built"), 0.0, "and left alone");
-    app.update_n(12);
-    assert!(on_hardware(&app));
-    let after = brightness(&mut app, "rt_stress_after.png", UPPER);
-    eprintln!("the room's upper part: {before:.1} before the copies, {after:.1} after");
-    assert!(
-        (after - before).abs() <= before * 0.05 + 1.0,
-        "the room is lit as before the copies: {before:.1}, {after:.1}"
-    );
-}
-
 /// What the probes' update did in a frame of the scene as it stands, as
-/// `render.gi.probes_counted`, `probes_traced` and `probes_awake` read it back (frames after
-/// it was taken, as [`sun_counts`]): the probes it was given, those that traced, those awake
-/// after.
+/// `render.gi.probes_counted`, `probes_traced` and `probes_awake` read it back: the probes it
+/// was given, those that traced, those awake after. A count is read back frames after it was
+/// taken, sooner or later with the machine's speed, so four pictures are taken first: each
+/// waits for the GPU, and by the fourth the count read is one taken since the first.
 fn probe_counts(app: &mut App) -> [f64; 3] {
     let dir = std::env::temp_dir().join("engine-probe-gi");
     let _ = std::fs::create_dir_all(&dir);
@@ -1552,8 +1191,8 @@ fn probe_counts(app: &mut App) -> [f64; 3] {
     })
 }
 
-/// `trial_cut_more::RAY_PROBES` (step 6 of the ray-traced lighting round): on ray-tracing
-/// hardware a frame traces four times the probes, so a change of light reaches them in a
+/// `trial_cut_more::RAY_PROBES` (step 6 of the ray-traced lighting round): on the frame's ray
+/// scene a frame traces four times the probes, so a change of light reaches them in a
 /// quarter of the frames. The lid of [`a_lid_slid_aside_lets_the_sun_in_like_one_that_was_never_on`]
 /// slides off the roof's opening, and the far wall and the ceiling, lit only by the probes,
 /// are timed to 63% of the way to the light they settle at: with an eighth of the grid
@@ -1608,7 +1247,8 @@ fn a_change_of_light_reaches_the_probes_four_times_sooner() {
         eprintln!("skipping: no GPU");
         return;
     }
-    if skip_path(&app, true) {
+    if !on_hardware(&app) {
+        eprintln!("skipping: the GPU cannot hold the frame's ray scene");
         return;
     }
     let open = brightness(&mut app, "sooner_open.png", UPPER);
@@ -1683,15 +1323,14 @@ fn a_change_of_light_reaches_the_probes_four_times_sooner() {
     );
 }
 
-/// `trial_cut_more::RAY_PROBES`: on ray-tracing hardware a probe whose rays mostly meet the
+/// `trial_cut_more::RAY_PROBES`: on the frame's ray scene a probe whose rays mostly meet the
 /// inside of something sleeps, as one with nothing near does: it traces one turn in eight.
 /// Under open ground (a single-sided plane 0.3 m down) the grid's three lowest layers, 768
 /// probes, see its back and light nothing. They are awake without the switch and asleep with
-/// it, on the probes' own scene and on the frame's ray scene, and the picture stays the same.
-/// The software walk keeps them awake.
+/// it, and the picture stays the same. The software walk keeps them awake.
 #[test]
 fn probes_inside_the_ground_sleep() {
-    use engine_render::settings::trial_cut_more::{RAY_PROBES, RAY_WORLD};
+    use engine_render::settings::trial_cut_more::RAY_PROBES;
     const GRID: f64 = (16 * 8 * 16) as f64;
     const UNDER: f64 = (3 * 16 * 16) as f64;
     // The scene with `bits` on, some frames in: what the update counted, and the picture.
@@ -1717,14 +1356,10 @@ fn probes_inside_the_ground_sleep() {
             return None;
         }
         if on_hardware(&app) != hardware {
-            eprintln!("skipping {name}: the GPU has no ray queries");
+            eprintln!("skipping {name}: the GPU cannot hold the frame's ray scene");
             return None;
         }
         let diag = |app: &App, n: &str| app.world.resource::<Diagnostics>().get(n).unwrap_or(-1.0);
-        if bits & RAY_WORLD != 0 && diag(&app, "render.ray.supported") != 1.0 {
-            eprintln!("skipping {name}: the GPU cannot hold the ray scene");
-            return None;
-        }
         let counts = probe_counts(&mut app);
         let raised = hardware && bits & RAY_PROBES != 0;
         assert_eq!(
@@ -1734,7 +1369,7 @@ fn probes_inside_the_ground_sleep() {
         );
         assert_eq!(
             diag(&app, "render.gi.ray_world"),
-            (bits & RAY_WORLD != 0) as u8 as f64,
+            hardware as u8 as f64,
             "{name}"
         );
         assert_eq!(counts[0], GRID, "{name}: every probe each frame");
@@ -1780,32 +1415,28 @@ fn probes_inside_the_ground_sleep() {
         sw_off[2],
         sw_on[2]
     );
-    // Ray-tracing hardware, on the probes' own scene and on the frame's.
-    for (scene, bits) in [("own", 0), ("ray_world", RAY_WORLD)] {
-        let Some((off, before)) = run(true, bits, &format!("stuck_{scene}_off.png")) else {
-            continue;
-        };
-        let (on, after) =
-            run(true, bits | RAY_PROBES, &format!("stuck_{scene}_on.png")).expect("GPU");
-        let asleep = off[2] - on[2];
-        assert!(
-            (UNDER * 0.8..=UNDER + 64.0).contains(&asleep),
-            "{scene}: the {UNDER} probes under the ground sleep: awake {} without the switch, \
-             {} with it",
-            off[2],
-            on[2]
-        );
-        assert!(
-            on[2] >= 2.0 * 16.0 * 16.0,
-            "{scene}: the probes above the ground stay awake: {}",
-            on[2]
-        );
-        let (share, most, mean) = apart(&before, &after);
-        eprintln!("{scene}: {share:.4} of the pixels apart, at most {most}, mean {mean:.2}");
-        assert!(
-            share <= HW_APART_SHARE && most <= HW_APART_MOST && mean <= HW_APART_MEAN,
-            "{scene}: the sleeping probes changed the picture: {share:.4} apart, at most \
-             {most}, mean {mean:.2}"
-        );
-    }
+    // On the frame's ray scene.
+    let Some((off, before)) = run(true, 0, "stuck_ray_world_off.png") else {
+        return;
+    };
+    let (on, after) = run(true, RAY_PROBES, "stuck_ray_world_on.png").expect("GPU");
+    let asleep = off[2] - on[2];
+    assert!(
+        (UNDER * 0.8..=UNDER + 64.0).contains(&asleep),
+        "the {UNDER} probes under the ground sleep: awake {} without the switch, {} with it",
+        off[2],
+        on[2]
+    );
+    assert!(
+        on[2] >= 2.0 * 16.0 * 16.0,
+        "the probes above the ground stay awake: {}",
+        on[2]
+    );
+    let (share, most, mean) = apart(&before, &after);
+    eprintln!("{share:.4} of the pixels apart, at most {most}, mean {mean:.2}");
+    assert!(
+        share <= APART_SHARE && most <= APART_MOST && mean <= APART_MEAN,
+        "the sleeping probes changed the picture: {share:.4} apart, at most {most}, mean \
+         {mean:.2}"
+    );
 }

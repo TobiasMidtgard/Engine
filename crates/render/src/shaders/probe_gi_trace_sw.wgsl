@@ -1,6 +1,6 @@
 // Probe GI's rays walked in software (probe_gi.wgsl composes after this): the meshes'
 // hierarchies (probe_gi/bvh.rs) packed one after another, and one over the instances near the
-// grid. The software path for GPUs without ray queries (probe_gi_trace_hw.wgsl).
+// grid. The path for GPUs without ray queries, and wherever the frame's ray scene is not traced.
 
 struct BvhNode {
     min: vec3<f32>,

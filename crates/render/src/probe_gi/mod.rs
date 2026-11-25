@@ -1,10 +1,11 @@
 //! Probe GI: dynamic diffuse global illumination (DDGI, Majercik et al. 2019). A grid of probes
-//! scrolls with the camera; each frame a share of them shoots rays against the meshes around. On
-//! a GPU with ray queries ([`GpuShared::ray_queries`], `RenderSettings::gi_hardware_rays`) the
-//! GPU builds a structure per mesh and one over the instances near the grid, and its
-//! ray-tracing cores walk them (`rt.rs`). Elsewhere the rays walk a software hierarchy
-//! (`bvh.rs`): one per mesh, built when it first shows up (large meshes on a worker thread), and
-//! one over the instances near the grid. Both paths see the same triangles. A hit
+//! scrolls with the camera; each frame a share of them shoots rays against the meshes around.
+//! Where the frame's ray scene is held ([`crate::ray_scene`]: a GPU with ray queries,
+//! `RenderSettings::gi_hardware_rays` and `trial_cut_more::RAY_WORLD`, on by default) the rays
+//! trace it on the ray-tracing cores and the probes gather nothing themselves. Elsewhere (no ray
+//! queries, either switch off, or the ray scene lost `RAY_LOSSES_MOST` times) the rays walk the
+//! probes' own scene in software (`bvh.rs`): a hierarchy per mesh, built when it first shows up
+//! (large meshes on a worker thread), and one over the instances near the grid. A hit
 //! is lit by the sun and the point lights through shadow rays, by its own glow and by last
 //! frame's probes (so light bounces more than once over frames); a miss sees the environment
 //! map. `cs_update` blends the rays into each probe's octahedral irradiance and distance maps
@@ -12,10 +13,11 @@
 //! the eight probes around it, with DDGI's visibility weights so light doesn't leak through
 //! walls. See /engine-design/dynamic-gi.md in the project files for the research behind it.
 //!
-//! Made cheap enough to be on by default (/engine-design/world-gi-on.md): every mesh entity's
-//! world box is cached and updated only when its change ticks moved (a share of the cache is
-//! checked again each frame for meshes edited in place and entities gone), so a frame reads
-//! the components of only what changed, never the whole world. The instances near the grid are
+//! The probes' own scene is gathered cheaply, as it was made to be when probe GI went on by
+//! default (/engine-design/world-gi-on.md): every mesh entity's world box is cached and updated
+//! only when its change ticks moved (a share of the cache is checked again each frame for meshes
+//! edited in place and entities gone), so a frame reads the components of only what changed,
+//! never the whole world. The instances near the grid are
 //! kept the same way, one per entity: a frame updates only the instances of entities that
 //! changed, entered or left the snapped region, or whose mesh or material asset changed (Unreal
 //! updates only dirty ray-tracing instances too), refits the instance hierarchy when only boxes
@@ -36,11 +38,11 @@
 //! lit like a probe ray's hit (see /engine-design/lighting-round-reflections.md). Rays see a
 //! textured surface in its texture's mean color once the texture was uploaded.
 //!
-//! Meshes only for now ([`crate::MeshRenderer`]); terrain, foliage and water are not in the
-//! rays' scene yet, and rays that miss see the environment map's ground below the horizon.
+//! The probes' own scene holds meshes only ([`crate::MeshRenderer`]): terrain, foliage and water
+//! are not in it, and its rays that miss see the environment map's ground below the horizon.
+//! What the frame's ray scene holds, the features say ([`crate::RenderFeature::ray_scene`]).
 
 mod bvh;
-mod rt;
 mod schedule;
 
 use crate::gpu_counts::{GpuCounts, GpuReadback};
@@ -74,13 +76,13 @@ const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// What the sun's rays found, a texel a pixel (`cs_sun`'s `sun_out`): a format a compute pass
 /// may write on every GPU.
 const SUN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-/// `trial_cut_more::RAY_PROBES` where the rays trace on ray-tracing hardware: the most probes
-/// a frame and the GPU time they may take, times these (8,192 of the default 2,048 within
-/// 2.4 ms of 1.5).
+/// `trial_cut_more::RAY_PROBES` where the rays trace the frame's ray scene: the most probes a
+/// frame and the GPU time they may take, times these (8,192 of the default 2,048 within 2.4 ms
+/// of 1.5).
 const RAISED_PROBES: u32 = 4;
 const RAISED_BUDGET: f32 = 1.6;
 /// `GiPass::world_origin`'s w, flags: a probe stuck inside something sleeps
-/// (`GI_STUCK_SLEEP` in probe_gi.wgsl; `trial_cut_more::RAY_PROBES` on ray-tracing hardware).
+/// (`GI_STUCK_SLEEP` in probe_gi.wgsl; `trial_cut_more::RAY_PROBES` on the frame's ray scene).
 const GI_STUCK_SLEEP: i32 = 1;
 /// Triangles whose hierarchies may be built per frame where the gather runs (at least one mesh
 /// is).
@@ -115,9 +117,6 @@ const UNMEASURED_PROBES_PER_FRAME: u32 = 512;
 const REBUILD_AFTER_FRAMES: u64 = 30;
 /// Frames a mesh's hierarchy stays after its last use.
 const KEEP_UNUSED_FRAMES: u64 = 600;
-/// Losses of the hardware rays' scene after which the rays trace in software
-/// (`ProbeGi::hw_losses`).
-const HW_LOSSES_MAX: u32 = 3;
 /// The extract's parts, timed as `render.gi.ms_<part>`: placing the grid, collecting the
 /// workers' builds, following shifts and reading change ticks; refreshing the changed entities'
 /// boxes and checking a share again; the region, entity count, asset and recheck lists; reading
@@ -143,13 +142,14 @@ const UPLOAD_BYTES_PER_FRAME: usize = 4 << 20;
 /// differently).
 const UNMOVED: f64 = 1e-6;
 
-/// What the probes' rays, the world reflections' and the sun's trace.
+/// What the probes' rays and the world reflections' trace.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Rays {
-    /// The probes' own scene, walked in software (GPUs without ray queries).
+    /// The probes' own scene, walked in software: GPUs without ray queries, and wherever the
+    /// frame's ray scene is not held (`trial_cut_more::RAY_WORLD` or
+    /// `RenderSettings::gi_hardware_rays` off, too few structures a stage, or given up after
+    /// `RAY_LOSSES_MOST` losses).
     Software,
-    /// The probes' own scene in acceleration structures of its own (`rt.rs`).
-    Hardware,
     /// The frame's ray scene, which every feature fills ([`crate::ray_scene`]): the probes
     /// gather nothing themselves.
     World,
@@ -163,10 +163,6 @@ fn shader_source(rays: Rays) -> String {
         Rays::Software => format!(
             "{}\n{own}\n{body}",
             include_str!("../shaders/probe_gi_trace_sw.wgsl")
-        ),
-        Rays::Hardware => format!(
-            "{}\n{own}\n{body}",
-            include_str!("../shaders/probe_gi_trace_hw.wgsl")
         ),
         // (Every pixel's reflection is a dispatch of this program too, after the probes', and
         // so are the mirrors' pictures and Rendering's check of the probes; their hits are lit
@@ -368,23 +364,12 @@ struct Record {
     instance: GpuInstance,
     /// Anchor-relative world box.
     bounds: (Vec3, Vec3),
-    /// Mesh -> anchor-relative world, rows of a 3x4 (the hardware structure's instance; zeros
-    /// on the software walk).
-    to_world: [f32; 12],
 }
 
 impl PartialEq for Record {
     fn eq(&self, other: &Self) -> bool {
         bytemuck::bytes_of(&self.instance) == bytemuck::bytes_of(&other.instance)
             && self.bounds == other.bounds
-            && bytemuck::bytes_of(&self.to_world) == bytemuck::bytes_of(&other.to_world)
-    }
-}
-
-impl Record {
-    /// Its mesh and placement in the hardware structure.
-    fn placement(&self) -> (u32, [f32; 12]) {
-        (self.instance.mesh[3], self.to_world)
     }
 }
 
@@ -398,18 +383,12 @@ struct Entry {
     record: Option<Record>,
 }
 
-/// The instances on the GPU, in the instance hierarchy's order, and that hierarchy (the
-/// software walk's; the hardware's takes them in entity order).
+/// The instances on the GPU, in the instance hierarchy's order, and that hierarchy.
 #[derive(Default)]
 struct Placed {
     entities: Vec<Entity>,
     instances: Vec<GpuInstance>,
     boxes: Vec<(Vec3, Vec3)>,
-    /// Each instance's mesh and placement, for the hardware structure.
-    placements: Vec<(u32, [f32; 12])>,
-    /// An instance's placement changed in place since the hardware structure last took them
-    /// (one whose material alone changed leaves the structure as it is).
-    placements_changed: bool,
     slot_of: EntityHashMap<u32>,
     tlas: Vec<bvh::Node>,
     /// Refits since it was built.
@@ -418,9 +397,8 @@ struct Placed {
 
 /// What the rays have of an instance's mesh ([`ProbeGi::read`]).
 enum Have {
-    /// Something to hit: its first node and first triangle in the software store (zeros for a
-    /// hardware structure), and whether to read the entity again next frame (an older version's
-    /// serves while the mesh's waits).
+    /// Something to hit: its first node and first triangle in the software store, and whether
+    /// to read the entity again next frame (an older version's serves while the mesh's waits).
     At([u32; 2], bool),
     /// Nothing to hit (yet, when `true`: read the entity again next frame).
     Nothing(bool),
@@ -606,7 +584,8 @@ struct Active {
     next_view: wgpu::TextureView,
     uniform: wgpu::Buffer,
     probe_state: wgpu::Buffer,
-    /// The software walk's hierarchies (unused, and empty, on the hardware path).
+    /// The software walk's hierarchies (unused, and empty, while the rays trace the frame's
+    /// ray scene).
     tlas: GrowBuffer,
     instances: GrowBuffer,
     blas: GrowBuffer,
@@ -614,8 +593,6 @@ struct Active {
     rays: GrowBuffer,
     updates: GrowBuffer,
     group: Option<wgpu::BindGroup>,
-    /// The rays' scene in the GPU's acceleration structures, on the hardware path.
-    hw: Option<rt::HwScene>,
     /// The sun's rays (`RenderSettings::ray_sun_shadows`), on ray-tracing hardware.
     sun: Option<SunRays>,
     /// Every pixel's reflection (`trial_cut_more::RAY_REFLECTIONS`), on the frame's ray scene.
@@ -913,9 +890,6 @@ pub(crate) struct ProbeGi {
     /// probe starts over (`light_jumped`).
     light: Option<(Vec3, f32)>,
     frame: u64,
-    /// Times the hardware rays' scene was lost (a submission holding its builds failed) and
-    /// started over; after `HW_LOSSES_MAX` the rays trace in software for the rest of the run.
-    hw_losses: u32,
     work: Option<Work>,
     stats: Stats,
     /// Last frame's world reflections, for the texels this frame doesn't trace
@@ -928,7 +902,7 @@ struct Stats {
     probes: u32,
     /// Probes the time budget held back this frame (0: none).
     budget_cut: u32,
-    /// `trial_cut_more::RAY_PROBES` acts: the rays trace on ray-tracing hardware.
+    /// `trial_cut_more::RAY_PROBES` acts: the rays trace the frame's ray scene.
     raised: bool,
     /// Probes that scrolled in this frame, and those cleared to wait for their first trace.
     scrolled_in: u32,
@@ -1132,7 +1106,6 @@ impl ProbeGi {
             reflect_last: None,
             light: None,
             frame: 0,
-            hw_losses: 0,
             work: None,
             stats: Stats::default(),
         }
@@ -1145,7 +1118,6 @@ impl ProbeGi {
 
     /// Make the GPU resources for rays that trace `rays`.
     fn activate(&mut self, shared: &GpuShared, rays: Rays) {
-        let hardware = rays == Rays::Hardware;
         let world = rays == Rays::World;
         let device = &shared.device;
         let size = TILE * TILES_X;
@@ -1202,20 +1174,9 @@ impl ProbeGi {
                 layout_entry(9, S::COMPUTE, storage(false)),
             ]
         };
-        if world {
-            // (The scene is the ray scene's group.)
-        } else if hardware {
-            // The instances' acceleration structure (probe_gi_trace_hw.wgsl `scene`).
-            entries.push(layout_entry(
-                1,
-                S::COMPUTE,
-                wgpu::BindingType::AccelerationStructure {
-                    vertex_return: true,
-                },
-            ));
-        } else {
+        if !world {
             // The instance hierarchy, the meshes' and their triangles
-            // (probe_gi_trace_sw.wgsl).
+            // (probe_gi_trace_sw.wgsl). (On the frame's ray scene the scene is its group.)
             for binding in [1, 3, 4] {
                 entries.push(layout_entry(binding, S::COMPUTE, storage(true)));
             }
@@ -1278,7 +1239,6 @@ impl ProbeGi {
         });
         let module = match rays {
             Rays::World => shared.shader("probe gi rays", &shader_source(rays), true),
-            Rays::Hardware => shared.shader("probe gi rt", &shader_source(rays), true),
             Rays::Software => shared.shader("probe gi", &shader_source(rays), true),
         };
         // Group 1 is what the rays trace: the ray scene, or the probes' own scene with their
@@ -1574,7 +1534,6 @@ impl ProbeGi {
             rays: GrowBuffer::new(device, "probe gi rays", usage, 1 << 20),
             updates: GrowBuffer::new(device, "probe gi updates", usage, 4096),
             group: None,
-            hw: hardware.then(|| rt::HwScene::new(device)),
             sun,
             full,
             mirrors,
@@ -1608,7 +1567,7 @@ impl ProbeGi {
     /// Probes to trace this frame, and those the time budget held back: what fits
     /// `gi_budget_ms` at the measured cost, up to `gi_probes_per_frame` (always that many
     /// without a budget, timestamps or a GPU that is not a CPU). `raised`
-    /// (`trial_cut_more::RAY_PROBES` on ray-tracing hardware): [`RAISED_PROBES`] times as many
+    /// (`trial_cut_more::RAY_PROBES` on the frame's ray scene): [`RAISED_PROBES`] times as many
     /// within [`RAISED_BUDGET`] times the time. `share` is the frame's
     /// [`crate::FramePacing::share`]: the settings come paced already, and the floor and the
     /// count before a measurement are paced the same way, so a second holds as many probes
@@ -1815,8 +1774,8 @@ impl ProbeGi {
         }
     }
 
-    /// Forget the hierarchies (or structures) of meshes no instance used in a while, and close
-    /// the store's gaps once they're most of it.
+    /// Forget the hierarchies of meshes no instance used in a while, and close the store's gaps
+    /// once they're most of it.
     fn forget_unused(&mut self) {
         let frame = self.frame;
         let used: HashSet<u32> = self.placed.instances.iter().map(|i| i.mesh[3]).collect();
@@ -1835,16 +1794,9 @@ impl ProbeGi {
         if store.dead_nodes > 4096 && store.dead_nodes * 2 > store.nodes.len() {
             self.store.compact(&mut self.meshes);
         }
-        let hw = self.active.as_mut().and_then(|a| a.hw.as_mut());
-        if let Some(hw) = hw {
-            hw.forget_unused(frame, &used);
-        }
-        let hw = self.active.as_ref().and_then(|a| a.hw.as_ref());
-        let known = hw.map_or(self.meshes.len(), |hw| hw.len());
-        if self.bounds.len() > 4 * known + 1024 {
+        if self.bounds.len() > 4 * self.meshes.len() + 1024 {
             let meshes = &self.meshes;
-            self.bounds
-                .retain(|k, _| hw.map_or_else(|| meshes.contains_key(k), |hw| hw.has(*k)));
+            self.bounds.retain(|k, _| meshes.contains_key(k));
         }
         if self.texture_means.len() > 8192 {
             self.texture_means.clear();
@@ -1888,15 +1840,10 @@ impl ProbeGi {
         match (old.and_then(|e| e.record), new) {
             (None, None) => false,
             (Some(a), Some(b)) if a == b => false,
-            (Some(a), Some(b)) => match self.placed.slot_of.get(&entity) {
+            (Some(_), Some(b)) => match self.placed.slot_of.get(&entity) {
                 Some(&slot) => {
                     self.placed.instances[slot as usize] = b.instance;
                     self.placed.boxes[slot as usize] = b.bounds;
-                    let ((mesh_a, at_a), (mesh_b, at_b)) = (a.placement(), b.placement());
-                    if mesh_a != mesh_b || bytemuck::bytes_of(&at_a) != bytemuck::bytes_of(&at_b) {
-                        self.placed.placements[slot as usize] = (mesh_b, at_b);
-                        self.placed.placements_changed = true;
-                    }
                     moved.push(slot);
                     false
                 }
@@ -1951,24 +1898,7 @@ impl ProbeGi {
             // Not loaded: its version changes when it is.
             return Some((entry, false));
         };
-        let hardware = self.active.as_ref().is_some_and(|a| a.hw.is_some());
-        let have = match self.active.as_mut().and_then(|a| a.hw.as_mut()) {
-            // Built now if the frame's budget allows (before the instances' structure, in the
-            // same build).
-            Some(hw) => match hw.want(
-                &look.shared.device,
-                key,
-                version,
-                meshes.get(handle),
-                self.frame,
-            ) {
-                rt::Want::Ready => Have::At([0, 0], false),
-                rt::Want::Older => Have::At([0, 0], true),
-                rt::Want::Waiting => Have::Nothing(true),
-                rt::Want::Empty => Have::Nothing(false),
-            },
-            None => self.software_mesh(meshes, handle, key, version, builds),
-        };
+        let have = self.software_mesh(meshes, handle, key, version, builds);
         let ([root, first_triangle], waiting) = match have {
             Have::At(at, waiting) => (at, waiting),
             Have::Nothing(waiting) => return Some((entry, waiting)),
@@ -1979,7 +1909,7 @@ impl ProbeGi {
                 return Some((entry, true));
             }
         };
-        // Anchor-relative -> mesh, and back.
+        // Anchor-relative -> mesh.
         let mut rel = transform.0;
         rel.translation -= look.anchor;
         // The means of its base colour image and of its metal-and-roughness image, which
@@ -2012,13 +1942,6 @@ impl ProbeGi {
                 emissive: emissive.extend(0.0).to_array(),
             },
             bounds: world_box(local, &transform.0, look.anchor),
-            // Only the hardware's structure takes it (so the software walk's records compare as
-            // they did without it).
-            to_world: if hardware {
-                bytemuck::cast(affine_rows(&rel))
-            } else {
-                [0.0; 12]
-            },
         });
         Some((entry, waiting))
     }
@@ -2103,9 +2026,9 @@ impl ProbeGi {
         }
     }
 
-    /// Gather the probes' own scene (the software walk's, or the hardware structures of
-    /// `rt.rs`): read the mesh entities that changed around `grid`, build what their meshes
-    /// need and place their instances. Not while the rays trace the frame's ray scene.
+    /// Gather the probes' own scene, the one the software walk traces: read the mesh entities
+    /// that changed around `grid`, build what their meshes need and place their instances. Not
+    /// while the rays trace the frame's ray scene.
     #[allow(clippy::too_many_arguments)]
     fn gather(
         &mut self,
@@ -2366,16 +2289,11 @@ impl ProbeGi {
         let active = self.active.as_mut().expect("activated before the gather");
         let device = &shared.device;
         let queue = &shared.queue;
-        let hardware = active.hw.is_some();
-        let mut regroup = false;
-        if !hardware {
-            regroup |= self.store.upload(active, device, queue);
-        }
+        let mut regroup = self.store.upload(active, device, queue);
         part(5);
         let placed = &mut self.placed;
-        // (A refit hierarchy slows the software walk; the hardware's is built new each time.)
-        let rebuild = membership
-            || (!hardware && !moved.is_empty() && placed.refits >= REFITS_BEFORE_REBUILD);
+        // (A refit hierarchy slows the walk.)
+        let rebuild = membership || (!moved.is_empty() && placed.refits >= REFITS_BEFORE_REBUILD);
         if rebuild {
             // Sorted, so the same scene builds the same hierarchy.
             let mut list: Vec<(Entity, Record)> = self
@@ -2385,20 +2303,11 @@ impl ProbeGi {
                 .collect();
             list.sort_unstable_by_key(|(e, _)| *e);
             let boxes: Vec<(Vec3, Vec3)> = list.iter().map(|(_, r)| r.bounds).collect();
-            // The software walk takes the instances in its hierarchy's order; the GPU builds
-            // its own over them as they come.
-            let (tlas, order) = if hardware {
-                (Vec::new(), (0..list.len() as u32).collect())
-            } else {
-                bvh::build(&boxes)
-            };
+            // The walk takes the instances in its hierarchy's order.
+            let (tlas, order) = bvh::build(&boxes);
             placed.entities = order.iter().map(|&i| list[i as usize].0).collect();
             placed.instances = order.iter().map(|&i| list[i as usize].1.instance).collect();
             placed.boxes = order.iter().map(|&i| boxes[i as usize]).collect();
-            placed.placements = order
-                .iter()
-                .map(|&i| list[i as usize].1.placement())
-                .collect();
             placed.slot_of = placed
                 .entities
                 .iter()
@@ -2407,11 +2316,9 @@ impl ProbeGi {
                 .collect();
             placed.tlas = tlas;
             placed.refits = 0;
-            if !hardware {
-                regroup |= active
-                    .tlas
-                    .write(device, queue, bytemuck::cast_slice(&placed.tlas));
-            }
+            regroup |= active
+                .tlas
+                .write(device, queue, bytemuck::cast_slice(&placed.tlas));
             let none = [GpuInstance::zeroed()];
             let instances = if placed.instances.is_empty() {
                 &none[..]
@@ -2424,13 +2331,11 @@ impl ProbeGi {
         } else if !moved.is_empty() {
             // Same instances, some moved or changed: fit the hierarchy around them again and
             // write only what changed.
-            if !hardware {
-                bvh::refit(&mut placed.tlas, &placed.boxes);
-                placed.refits += 1;
-                regroup |= active
-                    .tlas
-                    .write(device, queue, bytemuck::cast_slice(&placed.tlas));
-            }
+            bvh::refit(&mut placed.tlas, &placed.boxes);
+            placed.refits += 1;
+            regroup |= active
+                .tlas
+                .write(device, queue, bytemuck::cast_slice(&placed.tlas));
             moved.sort_unstable();
             moved.dedup();
             if moved.len() * 4 > placed.instances.len() {
@@ -2450,17 +2355,6 @@ impl ProbeGi {
             }
         }
         let gathered = rebuild || !moved.is_empty();
-        let placements_changed = std::mem::take(&mut placed.placements_changed) || rebuild;
-        if let Some(hw) = active.hw.as_mut() {
-            // The instances' structure, when they came, went or moved, or a mesh's structure
-            // they point at changed (built again, compacted); the GPU builds it in
-            // `encode_scene`.
-            // (And every frame while a measurement adds its copies, and once more after it.)
-            let stress = settings.ray_scene_stress;
-            if placements_changed || hw.tlas_dirty() || stress != 0 || hw.stress() != 0 {
-                regroup |= hw.place(device, &placed.placements, stress);
-            }
-        }
         part(6);
         // (A recreated scene's group is made by the caller.)
         let _ = recreated;
@@ -2496,60 +2390,35 @@ impl ProbeGi {
     ) -> bool {
         self.work = None;
         self.frame += 1;
-        let lost = self
-            .active
-            .as_ref()
-            .and_then(|a| a.hw.as_ref())
-            .is_some_and(|hw| hw.lost());
-        let losses = self.hw_losses + lost as u32;
-        if lost {
-            tracing::warn!(
-                "probe GI: a submission holding the ray-tracing structures' builds failed; \
-                 starting the scene over{}",
-                if losses >= HW_LOSSES_MAX {
-                    " in software for the rest of the run"
-                } else {
-                    ""
-                }
-            );
-        }
         if !settings.probe_gi {
             if self.active.is_some() {
-                // Off: free the GPU memory, keep a one-tile stand-in (and the count of losses,
-                // which holds for the rest of the run).
+                // Off: free the GPU memory, keep a one-tile stand-in.
                 *self = Self::new(&shared.device);
-                self.hw_losses = losses;
                 return true;
             }
             return false;
         }
         let started = std::time::Instant::now();
         let mut recreated = false;
+        // The frame's ray scene where the renderer made it, else the software walk.
         let rays_trace = if ray_world {
             Rays::World
-        } else if settings.gi_hardware_rays && shared.ray_queries() && losses < HW_LOSSES_MAX {
-            Rays::Hardware
         } else {
             Rays::Software
         };
-        if lost
-            || self
-                .active
-                .as_ref()
-                .is_some_and(|a| a.rays_trace != rays_trace)
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|a| a.rays_trace != rays_trace)
         {
-            // The rays switched paths, or the GPU's copy of the scene is unknown: start over.
+            // The rays switched paths: start over.
             let frame = self.frame;
             *self = Self::new(&shared.device);
             self.frame = frame;
         }
-        self.hw_losses = losses;
         if self.active.is_none() {
             self.activate(shared, rays_trace);
             recreated = true;
-        }
-        if let Some(hw) = self.active.as_mut().and_then(|a| a.hw.as_mut()) {
-            hw.begin_frame();
         }
 
         // The grid, centered on the camera and snapped to whole probes.
@@ -2570,9 +2439,9 @@ impl ProbeGi {
             .get_resource::<crate::FramePacing>()
             .map_or(1.0, |p| p.share);
         // `trial_cut_more::RAY_PROBES`: four times the probes, and stuck ones asleep, where the
-        // rays trace on ray-tracing hardware.
+        // rays trace the frame's ray scene.
         let raised = settings.trial_cuts_more & crate::settings::trial_cut_more::RAY_PROBES != 0
-            && rays_trace != Rays::Software;
+            && rays_trace == Rays::World;
         let (per_frame, budget_cut) =
             self.probes_this_frame(shared, settings, count, share, raised);
         let rays = settings.gi_rays_per_probe.clamp(16, MAX_RAYS);
@@ -2672,14 +2541,14 @@ impl ProbeGi {
                     entry(9, buffer(&active.probe_counts.counts)),
                 ]
             };
-            match (&active.hw, active.rays_trace) {
-                (Some(hw), _) => entries.push(entry(1, hw.binding())),
-                (None, Rays::World) => {}
-                (None, _) => entries.extend([
+            if active.rays_trace != Rays::World {
+                // The software walk's hierarchies (on the frame's ray scene the scene is its
+                // group).
+                entries.extend([
                     entry(1, buffer(&active.tlas.buffer)),
                     entry(3, buffer(&active.blas.buffer)),
                     entry(4, buffer(&active.triangles.buffer)),
-                ]),
+                ]);
             }
             entries.sort_by_key(|e| e.binding);
             active.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -2723,7 +2592,6 @@ impl ProbeGi {
         } else {
             rays_now
         };
-        let hw = self.active.as_ref().and_then(|a| a.hw.as_ref());
         self.stats = Stats {
             probes: traced,
             budget_cut,
@@ -2731,8 +2599,8 @@ impl ProbeGi {
             scrolled_in: plan.scrolled_in,
             cleared,
             instances: instance_count,
-            meshes: hw.map_or(self.meshes.len(), |hw| hw.len()) as u32,
-            built_triangles: hw.map_or(own.built, |hw| hw.stats().built_triangles),
+            meshes: self.meshes.len() as u32,
+            built_triangles: own.built,
             building: self.jobs.len() as u32,
             gathered: own.gathered,
             full: own.full,
@@ -2771,37 +2639,8 @@ impl ProbeGi {
         recreated
     }
 
-    /// Build this frame's acceleration structures on the hardware path (before
-    /// [`encode`](Self::encode) and [`encode_reflections`](Self::encode_reflections) trace
-    /// through them): the meshes' new ones, and the instances' when they changed. Nothing on
-    /// the software path.
-    pub fn encode_scene(&mut self, encoder: &mut wgpu::CommandEncoder) {
-        if let Some(hw) = self.active.as_mut().and_then(|a| a.hw.as_mut()) {
-            hw.encode(encoder);
-        }
-    }
-
-    /// On the hardware path, swap the structures whose compaction is ready for their compacted
-    /// copies. Before [`extract`](Self::extract), while no other thread submits: wgpu's
-    /// compaction and a submit on another thread can deadlock (`rt::HwScene::swap_compacted`),
-    /// and the prepare threads that run the extract submit buffer copies.
-    pub fn swap_compacted(&mut self, queue: &wgpu::Queue) {
-        if let Some(hw) = self.active.as_mut().and_then(|a| a.hw.as_mut()) {
-            hw.swap_compacted(queue);
-        }
-    }
-
-    /// After a submit (`failed`: wgpu rejected it): the hardware path counts it (structures it
-    /// retired are freed once the GPU is past it), asks for its new structures' compaction (only
-    /// possible once their builds were submitted), and starts its scene over next frame if the
-    /// submission held its builds and failed.
-    pub fn after_submit(&mut self, queue: &wgpu::Queue, failed: bool) {
-        if let Some(hw) = self.active.as_mut().and_then(|a| a.hw.as_mut()) {
-            hw.after_submit(queue, failed);
-        }
-    }
-
-    /// Whether the rays trace on the GPU's ray-tracing hardware.
+    /// Whether the rays trace on the GPU's ray-tracing hardware: the frame's ray scene, as
+    /// [`traces_ray_world`](Self::traces_ray_world) says (`render.gi.hardware_rays`).
     pub fn hardware_rays(&self) -> bool {
         self.active
             .as_ref()
@@ -2810,9 +2649,8 @@ impl ProbeGi {
 
     /// Whether the rays trace the frame's ray scene (as the last extract was told): they are
     /// then recorded by [`begin_rays`](Self::begin_rays), the three `dispatch_` calls and
-    /// [`end_rays`](Self::end_rays) in the frame's one ray pass, and [`encode`](Self::encode),
-    /// [`encode_reflections`](Self::encode_reflections) and [`encode_sun`](Self::encode_sun)
-    /// record nothing.
+    /// [`end_rays`](Self::end_rays) in the frame's one ray pass, and [`encode`](Self::encode)
+    /// and [`encode_reflections`](Self::encode_reflections) record nothing.
     pub fn traces_ray_world(&self) -> bool {
         self.active
             .as_ref()
@@ -2956,54 +2794,14 @@ impl ProbeGi {
         Some(inputs)
     }
 
-    /// The sun's measuring rays are not shot this frame (neither [`begin_rays`](Self::begin_rays)
-    /// nor [`encode_sun`](Self::encode_sun) took them): `render.gi.sun_rays` and `sun_hits`
-    /// read -1, not the last frame that shot them, and a copy still on its way is let go.
+    /// The sun's measuring rays are not shot this frame ([`begin_rays`](Self::begin_rays) did
+    /// not take them): `render.gi.sun_rays` and `sun_hits` read -1, not the last frame that
+    /// shot them, and a copy still on its way is let go.
     pub fn forget_sun_counts(&mut self) {
         if let Some(sun) = self.active.as_mut().and_then(|a| a.sun.as_mut()) {
             sun.counts.take();
             sun.counts.latest = None;
         }
-    }
-
-    /// Shoot one ray toward the sun from every pixel the prepass drew
-    /// (`RenderSettings::ray_sun_shadows`, a measurement: nothing reads what they find), after
-    /// the prepass's depth was copied. `count` (`shade_skip::COUNT_MESH_RUNS`): the pass counts
-    /// its rays and those stopped, for `render.gi.sun_rays` and `sun_hits` a few frames on.
-    /// False, recording nothing, off the hardware path or before the scene's first frame.
-    pub fn encode_sun(
-        &mut self,
-        device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
-        frame_group: &wgpu::BindGroup,
-        targets: &crate::targets::Targets,
-        count: bool,
-    ) -> bool {
-        if self.traces_ray_world() {
-            return false;
-        }
-        let Some(inputs) = self.sun_inputs(device, encoder, targets, count) else {
-            return false;
-        };
-        let Some(active) = self.active.as_mut() else {
-            return false;
-        };
-        let (Some(group), Some(sun)) = (&active.group, active.sun.as_mut()) else {
-            return false;
-        };
-        {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("ray shadows"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&sun.pipeline);
-            pass.set_bind_group(0, frame_group, &[]);
-            pass.set_bind_group(1, group, &[]);
-            pass.set_bind_group(2, &inputs, &[]);
-            pass.dispatch_workgroups(targets.width.div_ceil(8), targets.height.div_ceil(8), 1);
-        }
-        sun.counts.copy(encoder, count);
-        true
     }
 
     /// The sun's rays' inputs and output for this frame (group 2 of `cs_sun`), with the
@@ -3132,7 +2930,10 @@ impl ProbeGi {
     /// Before the frame's ray pass, while the rays trace the frame's ray scene: make what
     /// its dispatches bind. `reflections`: trace world reflections at half size into
     /// `targets.world_reflection`, or every pixel's reflection ([`ReflectionRays`]); `sun`:
-    /// shoot the sun's rays (its value: count them), see [`encode_sun`](Self::encode_sun);
+    /// shoot one ray toward the sun from every pixel the prepass drew
+    /// (`RenderSettings::ray_sun_shadows`, a measurement: nothing reads what they find), its
+    /// value: count them and those stopped (`shade_skip::COUNT_MESH_RUNS`, for
+    /// `render.gi.sun_rays` and `sun_hits` a few frames on; [`dispatch_sun`](Self::dispatch_sun));
     /// `check`: Rendering's check of the probes ([`dispatch_check`](Self::dispatch_check)).
     /// Says which the pass holds.
     pub fn begin_rays(
@@ -3468,34 +3269,8 @@ impl ProbeGi {
             d.set(&format!("render.gi.ms_{name}"), ms as f64);
         }
         d.set("render.gi.extract_ms", s.extract_ms as f64);
-        let hw = self.active.as_ref().and_then(|a| a.hw.as_ref());
         d.set("render.gi.hardware_rays", self.hardware_rays() as u8 as f64);
         d.set("render.gi.ray_world", self.traces_ray_world() as u8 as f64);
-        if let Some(hw) = hw {
-            let h = hw.stats();
-            d.set("render.gi.rt_triangles", h.triangles as f64);
-            d.set("render.gi.rt_built", h.built as f64);
-            d.set("render.gi.rt_instances", h.instances as f64);
-            d.set("render.gi.rt_tlas_built", h.tlas_built as u8 as f64);
-            d.set("render.gi.rt_compacted", hw.compacted() as f64);
-            d.set("render.gi.rt_retired", hw.retired() as f64);
-            d.set("render.gi.rt_fences", hw.fences() as f64);
-        } else {
-            // No structures of the probes' own (the rays trace the frame's ray scene, or
-            // walk in software): the rows of an earlier scene would stand otherwise.
-            for row in [
-                "triangles",
-                "built",
-                "instances",
-                "tlas_built",
-                "compacted",
-                "retired",
-                "fences",
-            ] {
-                d.set(&format!("render.gi.rt_{row}"), 0.0);
-            }
-        }
-        d.set("render.gi.rt_losses", self.hw_losses as f64);
         // The sun's rays counted in the latest frame read back (-1: not counted now).
         if let Some(sun) = self.active.as_ref().and_then(|a| a.sun.as_ref()) {
             let [rays, hits] = sun
@@ -3619,7 +3394,7 @@ mod tests {
 
     #[test]
     fn shader_validates() {
-        for rays in [Rays::Software, Rays::Hardware, Rays::World] {
+        for rays in [Rays::Software, Rays::World] {
             let code = crate::features::compose_shader(&shader_source(rays), true);
             crate::features::validate_wgsl(&format!("probe gi ({rays:?})"), &code).unwrap();
         }
@@ -3650,9 +3425,10 @@ mod tests {
         ));
     }
 
-    /// The hardware structure's instance (mesh -> anchor-relative world) and the row the
-    /// shading reads (back to the mesh) undo each other, turned, stretched unevenly or
-    /// mirrored, as the software walk's row alone did.
+    /// The row the shading reads (`GpuInstance::to_local`, anchor-relative world -> mesh) is
+    /// the inverse of the transform it was made from, turned, stretched unevenly or mirrored:
+    /// `affine_rows` of a transform and of its inverse undo each other, rows of a row-major 3x4
+    /// with the translation last.
     #[test]
     fn an_instances_two_transforms_undo_each_other() {
         let transforms = [

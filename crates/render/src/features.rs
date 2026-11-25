@@ -137,14 +137,15 @@ impl GpuShared {
     /// Whether the device traces rays on its own hardware: ray queries with the hit
     /// triangle's corners (`Features::EXPERIMENTAL_RAY_QUERY` and
     /// `EXPERIMENTAL_RAY_HIT_VERTEX_RETURN`, both or neither, see `gpu.rs`). Probe GI and world
-    /// reflections trace their rays that way when they can (`probe_gi/rt.rs`).
+    /// reflections trace their rays that way when they can, through the frame's ray scene
+    /// (`crate::ray_scene`, which also needs two structures in a stage).
     pub fn ray_queries(&self) -> bool {
         self.features.contains(crate::gpu::RAY_QUERY_FEATURES)
     }
 
     /// Whether the renderer gave the frame's ray scene up for the rest of the run: its
-    /// builds failed too often, so the rays keep to the probes' own scene and no feature is
-    /// asked for its part any more (`ray_scene::wanted`).
+    /// builds failed too often, so the rays walk the probes' own scene in software and no
+    /// feature is asked for its part any more (`ray_scene::wanted`).
     pub fn ray_scene_given_up(&self) -> bool {
         self.ray_scene_off
             .load(std::sync::atomic::Ordering::Relaxed)

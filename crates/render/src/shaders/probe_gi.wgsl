@@ -3,16 +3,16 @@
 // them into the probe's irradiance and distance maps, which `probe_gi` in lib_frame.wgsl samples.
 // Positions are camera-relative, as everywhere.
 //
-// What the rays trace comes first, composed before this file, one of three ways
-// (`probe_gi::shader_source`). All give the probes' buffers (`pass_`, `rays`, `probe_state`,
+// What the rays trace comes first, composed before this file, one of two ways
+// (`probe_gi::shader_source`). Both give the probes' buffers (`pass_`, `rays`, `probe_state`,
 // `atlas_out`, `updates`, `probe_counts`), `trace_scene`, `trace_reflect` (a world
 // reflection's ray), `trace_sun` (a sun's measuring ray) and `shade_hit`:
 // * the frame's ray scene: lib_ray.wgsl and probe_gi_rays.wgsl (ray queries against the scene
 //   every feature fills, ray_scene/mod.rs);
-// * the probes' own scene on ray-tracing hardware: probe_gi_trace_hw.wgsl and
-//   probe_gi_scene_old.wgsl (ray queries against the structures of probe_gi/rt.rs);
-// * the probes' own scene elsewhere: probe_gi_trace_sw.wgsl and probe_gi_scene_old.wgsl (a
-//   software walk of the meshes' hierarchies, probe_gi/bvh.rs).
+// * the probes' own scene, wherever the frame's ray scene is not traced (no ray queries,
+//   `trial_cut_more::RAY_WORLD` or `gi_hardware_rays` off, the scene given up):
+//   probe_gi_trace_sw.wgsl and probe_gi_scene_old.wgsl (a software walk of the meshes'
+//   hierarchies, probe_gi/bvh.rs).
 //
 // Probes with nothing within `SLEEP_REACH` probe spacings sleep (Majercik et al. 2021, section
 // 6): they light no surface, so they trace one turn in `SLEEP_TURNS` and keep their light the
@@ -49,7 +49,7 @@ const SLEEP_REACH: f32 = 2.0;
 // A sleeping probe traces one of this many turns.
 const SLEEP_TURNS: i32 = 8;
 // `GiPass::world_origin.w`: a probe stuck inside something sleeps as well
-// (`trial_cut_more::RAY_PROBES` on ray-tracing hardware; the software walk never has it).
+// (`trial_cut_more::RAY_PROBES` on the frame's ray scene; the software walk never has it).
 const GI_STUCK_SLEEP: i32 = 1;
 
 struct Hit {
@@ -58,9 +58,8 @@ struct Hit {
     instance: u32,
     // The triangle (the software walk's index, `hit_normal_local` reads its corners).
     triangle: u32,
-    // The triangle's normal, unnormalized: in the mesh's space on the probes' own hardware
-    // scene, in the scene's space on the ray scene (the software walk leaves it zero and
-    // `hit_normal_local` works it out).
+    // The triangle's normal, unnormalized, in the scene's space on the ray scene (the software
+    // walk leaves it zero and `hit_normal_local` works it out).
     local_n: vec3<f32>,
 };
 

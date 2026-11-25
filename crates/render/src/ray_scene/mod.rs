@@ -97,9 +97,9 @@ const FLAG_REFLECT_RAYS_ONLY: u32 = 2;
 /// Frames between two sweeps for geometries nothing uses any more.
 const FORGET_EVERY: u64 = 64;
 
-/// How far the measurement's copies (`RenderSettings::ray_scene_stress`, in this scene or the
-/// probes' own) spread from what they copy, meters each way along x and z (512 m across: about
-/// what sun shadows and reflections will want of a ray scene), and along y.
+/// How far the measurement's copies (`RenderSettings::ray_scene_stress`) spread from what they
+/// copy, meters each way along x and z (512 m across: about what sun shadows and reflections
+/// will want of a ray scene), and along y.
 pub(crate) const STRESS_REACH: [f32; 3] = [256.0, 3.0, 256.0];
 
 /// Where copy `k` of the measurement's stands, from the instance it copies (meters): the R2
