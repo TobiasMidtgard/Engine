@@ -244,8 +244,8 @@ the surface reflects.
 
 **The frame's ray scene** (`trial_cut_more::RAY_WORLD`, on by default since step 10 of the
 ray-traced lighting round; `ray_scene/`, engine-design/rt-lighting-round.md): on a GPU with ray
-queries, every ray of the main view's frame (probe light, world reflections,
-`RenderSettings::ray_sun_shadows`) traces one scene, and the probes gather none of their own
+queries, every ray of the main view's frame (probe light, world reflections, and the sun's
+trace with `trial_cut_more::RAY_SUN`) traces one scene, and the probes gather none of their own
 (their own hardware scene of before is gone). Features fill it on the render thread
 through `RenderFeature::ray_scene`, after the main view's `prepare_frame`: geometries (triangle
 ranges of the feature's own GPU buffers, which then carry `BLAS_INPUT`, or triangles on the
@@ -265,8 +265,9 @@ drawn from one side (`ray_nearest` in lib_ray.wgsl); a shadow ray from a hit wha
 or more (and the leaves while the canopy map holds no crown), a cut-out through its holes at
 either face as the shadow maps draw it, and the `ShadowOnly` stand-ins that cast for things
 that do not (a stand-in stops light where it goes in, not where it leaves, so the thing inside
-one is not shaded by it); the sun's measuring rays what casts at any size and the leaves
-through their holes. The mesh feature brings its `MeshRenderer`s, each row of a `MeshInstances` slot an
+one is not shaded by it); the sun's trace, in the still structure alone, what casts at any size
+(the ground at its front), the swaying plants past the cascades that draw them moving, and the
+stand-ins. The mesh feature brings its `MeshRenderer`s, each row of a `MeshInstances` slot an
 instance of its own, as their class: `Leaf` where it is a swaying card cut out by its texture
 (and a crown's stand-in, the crown's one place in the rays), `Sway` where it otherwise moves in
 the wind, `Small` for a caster under 0.3 m, else `Solid` (a cut-out that holds still, such as a
@@ -309,15 +310,18 @@ Without ray queries or two structures in a shader stage, with the switch, `probe
 nothing of it is made, and the probes and the half-size world reflections walk the probes' own
 scene in software. `render.ray.*` and
 `render.meshes.ray_*` count it. With `trial_cut_more::RAY_SUN` as well (off by default;
-`ray_scene/sun.rs`, `ray_sun.wgsl`), the sun's trace takes the measuring rays' place in that
-pass: a ray toward a point of the sun's disc from each prepass pixel within
-`RenderSettings::ray_sun_reach` (80 m) that faces the sun (thin sheets and skin whichever way
-they face), 64 m long, against the still structure alone, past the swaying plants where the
-shadow maps draw them moving (`RayUniform.sun`), its answer in a texture of its own that
-nothing reads yet. A swaying mesh's pixels are left to the maps: while the bit is on the
-prepass writes 0.9 (3.9 for a thin sheet) in place of 1 (3) in the normal's w
-(`prepass_sway_mark` in lib_frame.wgsl), which every other reader takes as before. Counted, the
-trace is compared with the shadow maps' still images (`render.ray.sun_missed`, `sun_false`).
+`ray_scene/sun.rs`, `ray_sun.wgsl`), the sun's trace is a dispatch of that pass: a ray toward
+a point of the sun's disc from each prepass pixel within `RenderSettings::ray_sun_reach` (80 m)
+that faces the sun (skin takes none, nor, with `trial_cut::THIN_OWN_SUN`, on by default, does
+a thin sheet, which reads the shadow maps itself; without that bit a thin sheet takes one
+whichever way it faces), 64 m long, against the still structure alone, past the swaying plants
+where the shadow maps draw them moving
+(`RayUniform.sun`); a filter keeps its answer over the frames, and the screen light pass joins it
+with the shadow maps (`sun_joined` in screen_light.wgsl). A swaying mesh's pixels are left to the
+maps: while the bit is on the prepass writes 0.9 (3.9 for a thin sheet) in place of 1 (3) in the
+normal's w (`prepass_sway_mark` in lib_frame.wgsl), which every other reader takes as before.
+Counted, the trace is compared with the shadow maps' still images (`render.ray.sun_missed`,
+`sun_false`).
 
 **GPU skinning** (built; `skinning.rs`): a module that poses a mesh puts `GpuSkin` (per-vertex
 bones and weights in an `Arc<SkinWeights>`, each bone's `SkinBone` dual quaternion from the

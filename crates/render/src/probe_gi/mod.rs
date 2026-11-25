@@ -73,9 +73,6 @@ pub(crate) const MAX_PROBES: u32 = TILES_X * TILES_X;
 /// Rays per probe at most (`MAX_RAYS` in probe_gi.wgsl).
 const MAX_RAYS: u32 = 256;
 const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// What the sun's rays found, a texel a pixel (`cs_sun`'s `sun_out`): a format a compute pass
-/// may write on every GPU.
-const SUN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// `trial_cut_more::RAY_PROBES` where the rays trace the frame's ray scene: the most probes a
 /// frame and the GPU time they may take, times these (8,192 of the default 2,048 within 2.4 ms
 /// of 1.5).
@@ -593,8 +590,6 @@ struct Active {
     rays: GrowBuffer,
     updates: GrowBuffer,
     group: Option<wgpu::BindGroup>,
-    /// The sun's rays (`RenderSettings::ray_sun_shadows`), on ray-tracing hardware.
-    sun: Option<SunRays>,
     /// Every pixel's reflection (`trial_cut_more::RAY_REFLECTIONS`), on the frame's ray scene.
     full: Option<FullReflections>,
     /// The mirrors' pictures (`trial_cut_more::RAY_MIRROR_PICTURES`), on the frame's ray scene.
@@ -602,12 +597,9 @@ struct Active {
     /// Rendering's check of the probes (`RenderSettings::ray_probe_check`), on the frame's
     /// ray scene.
     check: Option<ProbeCheck>,
-    /// This frame's inputs of the world reflections and of the sun's rays (group 2), made by
-    /// [`ProbeGi::begin_rays`] for the dispatches in the frame's ray pass.
+    /// This frame's inputs of the world reflections (group 2), made by
+    /// [`ProbeGi::begin_rays`] for their dispatch in the frame's ray pass.
     reflect_inputs: Option<wgpu::BindGroup>,
-    sun_inputs: Option<wgpu::BindGroup>,
-    /// This frame's sun rays are counted.
-    sun_counted: bool,
     /// `cs_update`'s count of the probes it updated: planned, traced (the rest slept through
     /// their turn), awake after (`render.gi.probes_counted`, `probes_traced`, `probes_awake`).
     probe_counts: GpuCounts,
@@ -624,8 +616,6 @@ pub(crate) struct RayWork {
     pub reflections: bool,
     /// Every pixel's reflection ([`ProbeGi::full_reflections`]), in place of those.
     pub full_reflections: bool,
-    /// The sun's rays.
-    pub sun: bool,
     /// Rendering's check of the probes ([`ProbeGi::dispatch_check`]).
     pub check: bool,
     /// The probe grid scrolled this frame: the reflections must not read the atlas before
@@ -637,7 +627,7 @@ pub(crate) struct RayWork {
 impl RayWork {
     /// Whether the pass holds anything.
     pub fn any(&self) -> bool {
-        self.probes || self.reflections || self.full_reflections || self.sun || self.check
+        self.probes || self.reflections || self.full_reflections || self.check
     }
 
     /// Whether the pass holds reflections, of either kind.
@@ -813,20 +803,6 @@ impl CheckedProbe {
 /// Luminance of a linear rgb.
 fn luma(c: [f64; 3]) -> f64 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-}
-
-/// One ray toward the sun from every pixel (`cs_sun`, a measurement for now): its program, its
-/// output and the count of its rays.
-struct SunRays {
-    pipeline: wgpu::ComputePipeline,
-    /// Group 2: the prepass's normals and depth, `out`, `counts`.
-    layout: wgpu::BindGroupLayout,
-    /// What each pixel's ray found (r: 1 the sun, 0 something in the way), made at first use
-    /// and again when the view's size changes. 4 bytes a pixel, 14.7 MB at 2560x1440.
-    out: Option<crate::targets::Tex>,
-    /// The rays shot and those stopped, counted by the pass while
-    /// `shade_skip::COUNT_MESH_RUNS` is set.
-    counts: GpuCounts,
 }
 
 /// Probe GI's state, owned by the renderer for the main view (extra views go without).
@@ -1281,58 +1257,6 @@ impl ProbeGi {
                 cache: None,
             })
         };
-        // The sun's rays: the prepass's normals and depth as the reflections read them, what
-        // the rays found, and their count.
-        let sun = (rays != Rays::Software).then(|| {
-            let inputs = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("ray shadow inputs"),
-                entries: &[
-                    layout_entry(
-                        0,
-                        S::COMPUTE,
-                        wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            multisampled: false,
-                        },
-                    ),
-                    layout_entry(
-                        1,
-                        S::COMPUTE,
-                        wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Depth,
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            multisampled: false,
-                        },
-                    ),
-                    layout_entry(
-                        5,
-                        S::COMPUTE,
-                        wgpu::BindingType::StorageTexture {
-                            access: wgpu::StorageTextureAccess::WriteOnly,
-                            format: SUN_FORMAT,
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                        },
-                    ),
-                    layout_entry(6, S::COMPUTE, storage(false)),
-                ],
-            });
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("ray shadows"),
-                bind_group_layouts: &[
-                    Some(&shared.frame_layout),
-                    Some(scene_layout),
-                    Some(&inputs),
-                ],
-                immediate_size: 0,
-            });
-            SunRays {
-                pipeline: pipeline("cs_sun", &pipeline_layout),
-                layout: inputs,
-                out: None,
-                counts: GpuCounts::new(device, "ray shadow counts"),
-            }
-        });
         // Every pixel's reflection: the prepass's normals and depth, the motion, last frame's
         // picture (sampled between its texels), what the reflections found, and their count.
         let full = world.then(|| {
@@ -1534,13 +1458,10 @@ impl ProbeGi {
             rays: GrowBuffer::new(device, "probe gi rays", usage, 1 << 20),
             updates: GrowBuffer::new(device, "probe gi updates", usage, 4096),
             group: None,
-            sun,
             full,
             mirrors,
             check,
             reflect_inputs: None,
-            sun_inputs: None,
-            sun_counted: false,
             probe_counts: GpuCounts::new(device, "probe gi counts"),
             probes_counting: false,
         });
@@ -2648,7 +2569,7 @@ impl ProbeGi {
     }
 
     /// Whether the rays trace the frame's ray scene (as the last extract was told): they are
-    /// then recorded by [`begin_rays`](Self::begin_rays), the three `dispatch_` calls and
+    /// then recorded by [`begin_rays`](Self::begin_rays), the `dispatch_` calls and
     /// [`end_rays`](Self::end_rays) in the frame's one ray pass, and [`encode`](Self::encode)
     /// and [`encode_reflections`](Self::encode_reflections) record nothing.
     pub fn traces_ray_world(&self) -> bool {
@@ -2794,73 +2715,6 @@ impl ProbeGi {
         Some(inputs)
     }
 
-    /// The sun's measuring rays are not shot this frame ([`begin_rays`](Self::begin_rays) did
-    /// not take them): `render.gi.sun_rays` and `sun_hits` read -1, not the last frame that
-    /// shot them, and a copy still on its way is let go.
-    pub fn forget_sun_counts(&mut self) {
-        if let Some(sun) = self.active.as_mut().and_then(|a| a.sun.as_mut()) {
-            sun.counts.take();
-            sun.counts.latest = None;
-        }
-    }
-
-    /// The sun's rays' inputs and output for this frame (group 2 of `cs_sun`), with the
-    /// counts that arrived taken in and this frame's cleared when `count` asks for them.
-    /// `None` off ray-tracing hardware or before the probes have a scene.
-    fn sun_inputs(
-        &mut self,
-        device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
-        targets: &crate::targets::Targets,
-        count: bool,
-    ) -> Option<wgpu::BindGroup> {
-        let active = self.active.as_mut()?;
-        active.group.as_ref()?;
-        let sun = active.sun.as_mut()?;
-        sun.counts.take();
-        if !count {
-            sun.counts.latest = None;
-        }
-        let size = (targets.width, targets.height);
-        let out = match &mut sun.out {
-            Some(t) if (t.width, t.height) == size => t,
-            slot => slot.insert(crate::targets::Tex::new(
-                device,
-                "ray shadows",
-                size.0,
-                size.1,
-                SUN_FORMAT,
-                wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
-            )),
-        };
-        let inputs = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("ray shadow inputs"),
-            layout: &sun.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&targets.prepass_normal.view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&targets.prepass_depth.view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::TextureView(&out.view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: sun.counts.counts.as_entire_binding(),
-                },
-            ],
-        });
-        if count {
-            sun.counts.clear(encoder);
-        }
-        Some(inputs)
-    }
-
     /// Every pixel's reflection's inputs and output for this frame (group 2 of
     /// `cs_reflect_full`), its count cleared when `count` asks for it. `None` without the
     /// frame's ray scene or before the probes have a scene.
@@ -2929,20 +2783,15 @@ impl ProbeGi {
 
     /// Before the frame's ray pass, while the rays trace the frame's ray scene: make what
     /// its dispatches bind. `reflections`: trace world reflections at half size into
-    /// `targets.world_reflection`, or every pixel's reflection ([`ReflectionRays`]); `sun`:
-    /// shoot one ray toward the sun from every pixel the prepass drew
-    /// (`RenderSettings::ray_sun_shadows`, a measurement: nothing reads what they find), its
-    /// value: count them and those stopped (`shade_skip::COUNT_MESH_RUNS`, for
-    /// `render.gi.sun_rays` and `sun_hits` a few frames on; [`dispatch_sun`](Self::dispatch_sun));
-    /// `check`: Rendering's check of the probes ([`dispatch_check`](Self::dispatch_check)).
-    /// Says which the pass holds.
+    /// `targets.world_reflection`, or every pixel's reflection ([`ReflectionRays`]); `check`:
+    /// Rendering's check of the probes ([`dispatch_check`](Self::dispatch_check)). Says which
+    /// the pass holds.
     pub fn begin_rays(
         &mut self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         targets: &crate::targets::Targets,
         reflections: Option<ReflectionRays<'_>>,
-        sun: Option<bool>,
         check: bool,
     ) -> RayWork {
         let mut work = RayWork::default();
@@ -2961,10 +2810,8 @@ impl ProbeGi {
             }
             None => {}
         }
-        let sun_inputs = sun.and_then(|count| self.sun_inputs(device, encoder, targets, count));
         work.reflections = reflect_inputs.is_some();
         work.full_reflections = full_inputs.is_some();
-        work.sun = sun_inputs.is_some();
         if let Some(active) = self.active.as_mut() {
             if let Some(full) = active.full.as_mut() {
                 full.traced = work.full_reflections;
@@ -2988,8 +2835,6 @@ impl ProbeGi {
                 work.check = check;
             }
             active.reflect_inputs = reflect_inputs;
-            active.sun_inputs = sun_inputs;
-            active.sun_counted = sun == Some(true);
             // The probes' update counts what it did (`end_rays` copies the counts out).
             active.probe_counts.take();
             active.probes_counting = work.probes;
@@ -3028,23 +2873,6 @@ impl ProbeGi {
         pass.set_bind_group(2, &probe_check.group, &[]);
         pass.set_pipeline(&probe_check.pipeline);
         pass.dispatch_workgroups(6 * CHECK_GROUPS as u32, 1, 1);
-    }
-
-    /// In the frame's ray pass: the sun's rays ([`begin_rays`](Self::begin_rays) said so).
-    pub fn dispatch_sun(
-        &self,
-        pass: &mut wgpu::ComputePass<'_>,
-        targets: &crate::targets::Targets,
-    ) {
-        let Some(active) = &self.active else {
-            return;
-        };
-        let (Some(sun), Some(inputs)) = (&active.sun, &active.sun_inputs) else {
-            return;
-        };
-        pass.set_bind_group(2, inputs, &[]);
-        pass.set_pipeline(&sun.pipeline);
-        pass.dispatch_workgroups(targets.width.div_ceil(8), targets.height.div_ceil(8), 1);
     }
 
     /// World reflections ([`begin_rays`](Self::begin_rays) said so), once a frame: in the
@@ -3198,8 +3026,8 @@ impl ProbeGi {
     }
 
     /// After the frame's ray pass: copy the atlas rows the probes' update wrote into the
-    /// atlas the frame samples, and the probes' and the sun's counts out. (The reflections'
-    /// inputs stay for a pass that follows these copies:
+    /// atlas the frame samples, and the probes' counts out. (The reflections' inputs stay for
+    /// a pass that follows these copies:
     /// [`dispatch_reflections`](Self::dispatch_reflections) takes them.)
     pub fn end_rays(&mut self, encoder: &mut wgpu::CommandEncoder) {
         let work = self.work.take();
@@ -3217,11 +3045,6 @@ impl ProbeGi {
             && std::mem::take(&mut probe_check.ran)
         {
             probe_check.out.copy(encoder);
-        }
-        if active.sun_inputs.take().is_some()
-            && let Some(sun) = active.sun.as_mut()
-        {
-            sun.counts.copy(encoder, active.sun_counted);
         }
     }
 
@@ -3271,15 +3094,6 @@ impl ProbeGi {
         d.set("render.gi.extract_ms", s.extract_ms as f64);
         d.set("render.gi.hardware_rays", self.hardware_rays() as u8 as f64);
         d.set("render.gi.ray_world", self.traces_ray_world() as u8 as f64);
-        // The sun's rays counted in the latest frame read back (-1: not counted now).
-        if let Some(sun) = self.active.as_ref().and_then(|a| a.sun.as_ref()) {
-            let [rays, hits] = sun
-                .counts
-                .latest
-                .map_or([-1.0; 2], |n| [n[0], n[1]].map(f64::from));
-            d.set("render.gi.sun_rays", rays);
-            d.set("render.gi.sun_hits", hits);
-        }
         // Every pixel's reflection (while the frame's ray scene is traced): whether the last
         // frame traced them, and their counts in the latest frame read back (-1: not counted
         // now): the pixels under the roughness limit, those the screen answered, the rays

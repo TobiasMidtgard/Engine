@@ -1,6 +1,6 @@
 //! Four counters a compute pass adds to on the GPU (`array<atomic<u32>, 4>`), read back for
-//! the CPU some frames later: probe GI's update and the sun's measuring rays (probe_gi), the
-//! sun's trace (ray_scene/sun.rs).
+//! the CPU some frames later: probe GI's update, every pixel's reflection and the mirrors'
+//! pictures (probe_gi), the sun's trace (ray_scene/sun.rs).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};

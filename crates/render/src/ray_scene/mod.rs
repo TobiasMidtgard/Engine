@@ -143,8 +143,8 @@ struct RayUniform {
     /// The sun's trace ([`sun`]): the reach of the pixels that get a ray, the rays' length,
     /// the distance from which they meet the swaying plants (meters: the end of the last
     /// cascade that draws them moving, `shadows::sway_moves`; 0 when none does, `f32::MAX`
-    /// when all do), the tangent of the sun's disc's radius as the shadow maps size it. (The
-    /// measuring rays have a length of their own.) Filled every frame, traced or not.
+    /// when all do), the tangent of the sun's disc's radius as the shadow maps size it. Filled
+    /// every frame, traced or not.
     sun: [f32; 4],
     /// Caster reach, far reach (meters), the cut.
     reach: [f32; 4],

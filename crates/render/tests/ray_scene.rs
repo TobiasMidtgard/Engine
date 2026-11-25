@@ -1,25 +1,26 @@
 //! The frame's ray scene (`trial_cut_more::RAY_WORLD`, `ray_scene/mod.rs`): on ray-tracing hardware
-//! every ray of the frame (probe light, world reflections, the sun's measuring rays) traces one
-//! scene that the features fill on the render thread; without it the probes walk the scene they
-//! gather themselves in software. The same triangles, so each scene of `probe_gi.rs` is lit as the
+//! every ray of the frame (probe light, world reflections, the sun's trace) traces one scene that
+//! the features fill on the render thread; without it the probes walk the scene they gather
+//! themselves in software. The same triangles, so each scene of `probe_gi.rs` is lit as the
 //! software walk lights it; a mirror shows a smooth ball round and a wall in its vertex paint (the
 //! triangle records), and a checkered wall in its checks, as bright as its colour (the tiles); a
-//! thing that moves is in the rays where it went and one that leaves is gone; the sun's rays are
-//! stopped where the shadow falls, by what casts it or by its stand-in, and pass what casts none; a
-//! thing inside its stand-in is not shaded by it; a dense mesh is in the rays at a coarse level of
-//! detail that casts its shadow; a mesh drawn only as clusters is in the rays; the scene follows
-//! the camera as it walks and when it jumps; a world shift leaves the structures as built, whatever
-//! is turned, stretched or hangs on another thing; more movers than the moving structure holds wait
-//! their turn, and so do more things at rest than the still one holds; a mesh that takes another's
-//! handle is a geometry of its own; things that keep moving are lit as things at rest; a mirror
-//! keeps up while the probe grid scrolls; the ray scene's switch and the hardware rays' can be
-//! thrown while the game runs; a mirror shows the wall behind a cut-out card through the card's
-//! holes; each kind of thing is in the rays as its class; the reaches are settings; each row of a
-//! `MeshInstances` slot is an instance of its own; the measuring fill fills both structures to
-//! their caps; a ground another feature brings through the hook stops the probes' rays at its
-//! front, is lit from above, hides the sky where it rises, and lets the sun's rays out through its
-//! back; and a ground that draws the ground colour map lights with the map's colour where it
-//! painted it, also on rows placed before it drew, and the map is drawn again only when it changes.
+//! thing that moves is in the rays where it went and one that leaves is gone; the sun's trace is
+//! stopped where the shadow falls, by what casts it or by its stand-in, and passes what casts
+//! none; a thing inside its stand-in is not shaded by it; a dense mesh is in the rays at a coarse
+//! level of detail that casts its shadow; a mesh drawn only as clusters is in the rays; the scene
+//! follows the camera as it walks and when it jumps; a world shift leaves the structures as built,
+//! whatever is turned, stretched or hangs on another thing; more movers than the moving structure
+//! holds wait their turn, and so do more things at rest than the still one holds; a mesh that
+//! takes another's handle is a geometry of its own; things that keep moving are lit as things at
+//! rest; a mirror keeps up while the probe grid scrolls; the ray scene's switch and the hardware
+//! rays' can be thrown while the game runs; a mirror shows the wall behind a cut-out card through
+//! the card's holes; each kind of thing is in the rays as its class; the reaches are settings;
+//! each row of a `MeshInstances` slot is an instance of its own; the measuring fill fills both
+//! structures to their caps; a ground another feature brings through the hook stops the probes'
+//! rays at its front, is lit from above, hides the sky where it rises, and lets the sun's trace
+//! out through its back; and a ground that draws the ground colour map lights with the map's
+//! colour where it painted it, also on rows placed before it drew, and the map is drawn again only
+//! when it changes.
 //! Needs a GPU with ray queries (lavapipe has them); passes with a note without.
 
 use engine_assets::{Assets, Handle};
@@ -27,7 +28,7 @@ use engine_core::prelude::*;
 use engine_render::prelude::*;
 use engine_render::rock::rock;
 use engine_render::settings::shade_skip;
-use engine_render::settings::trial_cut_more::{RAY_GROUND_MAP, RAY_WORLD, RAYS};
+use engine_render::settings::trial_cut_more::{RAY_GROUND_MAP, RAY_SUN, RAY_WORLD, RAYS};
 use engine_render::{
     FrameContext, GpuShared, GroundAlbedoView, RayClass, RayGeometryState, RayKey, RayLook,
     RaySceneOut, RaySource, RaySphere, RayView, RenderDisabled, capture_now, wgpu,
@@ -1022,12 +1023,15 @@ fn a_lid_that_slides_or_leaves_lets_the_sun_in() {
 }
 
 /// The ground seen from above with no sky in view, the sun from the side, and (`roof`) a thin
-/// roof 3 m square 2 m up whose shadow falls beside it. The sun's rays on, and counted.
+/// roof 3 m square 2 m up whose shadow falls beside it. The sun's trace on
+/// (`trial_cut_more::RAY_SUN`: a ray toward the sun's disc from each pixel within its reach that
+/// faces the sun, through the still structure), joined with the shadow maps as the frame draws
+/// it, and counted.
 fn under_the_sun(roof: bool) -> App {
     let mut app = app(true);
     {
         let mut s = app.world.resource_mut::<RenderSettings>();
-        s.ray_sun_shadows = true;
+        s.trial_cuts_more |= RAY_SUN;
         s.debug_skip = engine_render::settings::shade_skip::COUNT_MESH_RUNS;
     }
     let w = &mut app.world;
@@ -1040,24 +1044,42 @@ fn under_the_sun(roof: bool) -> App {
     app
 }
 
-/// The sun's rays counted in a frame of the scene as it stands: rays shot, rays stopped. A
-/// count is read back frames after it was taken, so four pictures are taken first: each waits
-/// for the GPU, and by the fourth the count read is one taken since the first.
-fn sun_counts(app: &mut App) -> (u32, u32) {
+/// What the sun's trace counted in a frame of the scene as it stands, as ray_sun.rs reads it
+/// (ray_sun.wgsl; `render.ray.sun_rays`, `sun_hits`, `sun_missed`, `sun_false`): rays, rays
+/// stopped, "missed" and "false" (where the shadow maps' still images are sure of a caster, or
+/// of none, and a ray toward the sun's center says otherwise). A count is read back frames
+/// after it was taken, so four pictures are taken first: each waits for the GPU, and by the
+/// fourth the count read is one taken since the first.
+fn sun_counts(app: &mut App) -> [u32; 4] {
     for _ in 0..4 {
         picture(app, "sun_count.png");
     }
-    let count = |name: &str| {
-        let n = diag(app, name);
-        assert!(n >= 0.0, "{name}: the rays are counted");
+    ["sun_rays", "sun_hits", "sun_missed", "sun_false"].map(|row| {
+        let name = format!("render.ray.{row}");
+        let n = diag(app, &name);
+        assert!(n >= 0.0, "{name}: the trace is counted");
         n as u32
-    };
-    (count("render.gi.sun_rays"), count("render.gi.sun_hits"))
+    })
 }
 
-/// `RenderSettings::ray_sun_shadows` in the frame's one ray pass: every pixel the prepass drew
-/// shoots a ray toward the sun through the ray scene. Over open ground none is stopped; under
-/// a roof the rays stopped are the pixels the shadow maps leave dark.
+/// The pixels of `image` drawn in shadow: under half the open ground's brightness `lit`.
+fn shadowed(image: &image::RgbImage, lit: f32) -> u32 {
+    image
+        .pixels()
+        .filter(|p| (p[0] as f32 + p[1] as f32 + p[2] as f32) / 3.0 < lit * 0.5)
+        .count() as u32
+}
+
+/// The sun's trace (`trial_cut_more::RAY_SUN`) through the frame's ray scene, by what each thing
+/// is to it. Over open ground none of its rays is stopped; under a roof those stopped are the
+/// pixels the frame draws in shadow. A roof that casts no shadow is in no class the trace asks
+/// and in no shadow map: the rays pass it, and the frame draws no shadow under it. A stand-in
+/// that casts for that roof (`ShadowOnly`) is in none of the trace's classes either
+/// (`SUN_TRACE_CASTS`), but a ray that met no caster asks the still structure's stand-ins
+/// (`ray_stopped` in lib_ray.wgsl): the stand-in stops the rays where its shadow falls, and the
+/// frame draws that shadow. (A pixel that faces away from the sun, or lies past the trace's
+/// reach, takes no ray, so the rays are counted as shares of the view. The trace's own tests,
+/// the open ground and the roof among them, are in ray_sun.rs.)
 #[test]
 fn the_suns_rays_are_stopped_where_the_shadow_falls() {
     let mut open = under_the_sun(false);
@@ -1066,40 +1088,41 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
         return;
     }
     assert_in_ray_scene(&open, "open ground");
-    let (rays, hits) = sun_counts(&mut open);
-    assert_eq!(
-        rays,
-        W * H,
-        "a ray from every pixel: the ground fills the view"
+    let [rays, hits, missed, wrong] = sun_counts(&mut open);
+    eprintln!("open ground: {hits} of {rays} rays stopped, {missed} missed, {wrong} false");
+    assert!(
+        rays > W * H * 9 / 10,
+        "the ground fills the view, faces the sun and lies within reach: {rays} rays"
     );
     assert_eq!(hits, 0, "nothing stands between open ground and the sun");
 
     let mut roofed = under_the_sun(true);
     roofed.update_n(8);
     assert_in_ray_scene(&roofed, "under the roof");
-    let (rays, hits) = sun_counts(&mut roofed);
-    assert_eq!(rays, W * H);
-    // The pixels the frame draws in shadow: under half the open ground's brightness.
+    let [rays, hits, missed, wrong] = sun_counts(&mut roofed);
+    // (The roof's sides away from the sun take no ray.)
+    assert!(
+        rays > W * H * 9 / 10,
+        "the ground and the roof's top shoot their rays ({rays})"
+    );
     let lit = brightness(&mut open, "sun_open.png", WHOLE);
-    let image = picture(&mut roofed, "sun_roof.png");
-    let dark = image
-        .pixels()
-        .filter(|p| (p[0] as f32 + p[1] as f32 + p[2] as f32) / 3.0 < lit * 0.5)
-        .count() as u32;
+    let roof_dark = shadowed(&picture(&mut roofed, "sun_roof.png"), lit);
     eprintln!(
-        "{hits} of {rays} rays stopped; {dark} pixels drawn in shadow (open ground {lit:.1})"
+        "under the roof: {hits} of {rays} rays stopped, {missed} missed, {wrong} false; \
+         {roof_dark} pixels drawn in shadow (open ground {lit:.1})"
     );
     assert!(
-        dark > 300,
-        "the roof's shadow is in view: {dark} dark pixels"
+        roof_dark > 300,
+        "the roof's shadow is in view: {roof_dark} dark pixels"
     );
     assert!(
-        hits.abs_diff(dark) * 8 <= dark,
-        "the rays stopped ({hits}) are the pixels in shadow ({dark})"
+        hits.abs_diff(roof_dark) * 8 <= roof_dark,
+        "the rays stopped ({hits}) are the pixels in shadow ({roof_dark})"
     );
 
     // The same roof casting no shadow (`MeshRenderer::without_shadows`): it is in the scene,
-    // for the rays that ask what they meet, and the sun's rays pass it as the shadow maps do.
+    // for the rays that ask what they meet; the sun's trace passes it, and no shadow map draws
+    // it (the pixels left dark are the roof's own sides that the sun does not light).
     let mut unshadowed = under_the_sun(false);
     unshadowed.world.spawn((
         Transform::from_translation(DVec3::new(0.0, 2.0, 0.0)),
@@ -1118,12 +1141,33 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
         2.0,
         "the ground and the roof are both in the scene"
     );
-    let (rays, hits) = sun_counts(&mut unshadowed);
-    assert_eq!(rays, W * H);
-    assert_eq!(hits, 0, "the sun's rays pass a roof that casts no shadow");
+    let [rays, hits, missed, wrong] = sun_counts(&mut unshadowed);
+    let dark = shadowed(&picture(&mut unshadowed, "sun_no_shadow.png"), lit);
+    eprintln!(
+        "a roof that casts no shadow: {hits} of {rays} rays stopped, {missed} missed, {wrong} \
+         false; {dark} pixels drawn in shadow"
+    );
+    assert!(
+        rays > W * H * 9 / 10,
+        "the ground and the roof's top shoot their rays ({rays})"
+    );
+    assert_eq!(
+        hits, 0,
+        "the sun's trace passes a roof that casts no shadow"
+    );
+    assert_eq!(
+        missed + wrong,
+        0,
+        "the shadow maps' still images hold no roof either"
+    );
+    assert!(
+        dark * 4 < roof_dark,
+        "no shadow is drawn under it: {dark} dark pixels, {roof_dark} under the roof that casts"
+    );
 
     // That roof with a stand-in that casts for it (`ShadowOnly`, a little smaller, inside
-    // it): the shadow maps draw the stand-in's shadow, and the stand-in stops the sun's rays.
+    // it): the shadow maps draw the stand-in's shadow, and the stand-in, at rest in the still
+    // structure, stops the trace's rays where that shadow falls.
     unshadowed.world.spawn((
         Transform::from_translation(DVec3::new(0.0, 2.0, 0.0)),
         MeshRenderer::new(
@@ -1141,14 +1185,29 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
         3.0,
         "the ground, the roof and its stand-in are in the scene"
     );
-    let (rays, hits) = sun_counts(&mut unshadowed);
-    assert_eq!(rays, W * H);
-    let image = picture(&mut unshadowed, "sun_stand_in.png");
-    let dark = image
-        .pixels()
-        .filter(|p| (p[0] as f32 + p[1] as f32 + p[2] as f32) / 3.0 < lit * 0.5)
-        .count() as u32;
-    eprintln!("with a stand-in: {hits} rays stopped; {dark} pixels drawn in shadow");
+    assert_eq!(
+        diag(&unshadowed, "render.ray.stand_ins"),
+        1.0,
+        "the stand-in is in the scene, counted as one"
+    );
+    assert_eq!(
+        (
+            diag(&unshadowed, "render.ray.moving_instances"),
+            diag(&unshadowed, "render.ray.still_instances")
+        ),
+        (0.0, 3.0),
+        "all three at rest in the still structure, the one the trace asks"
+    );
+    let [rays, hits, missed, wrong] = sun_counts(&mut unshadowed);
+    let dark = shadowed(&picture(&mut unshadowed, "sun_stand_in.png"), lit);
+    eprintln!(
+        "with a stand-in: {hits} of {rays} rays stopped, {missed} missed, {wrong} false; {dark} \
+         pixels drawn in shadow"
+    );
+    assert!(
+        rays > W * H * 9 / 10,
+        "the ground and the roof's top shoot their rays ({rays})"
+    );
     assert!(
         dark > 300,
         "the stand-in's shadow is in view: {dark} dark pixels"
@@ -1263,8 +1322,11 @@ fn a_dense_mesh_is_in_the_rays_at_a_coarse_level() {
     full.update_n(8);
     assert_in_ray_scene(&full, "the stone, whole");
     assert_eq!(diag(&full, "render.ray.triangles"), ground + whole);
-    let (rays, hits_full) = sun_counts(&mut full);
-    assert_eq!(rays, W * H, "the stone is not in view");
+    let [rays, hits_full, ..] = sun_counts(&mut full);
+    assert!(
+        rays > W * H * 9 / 10,
+        "the stone is not in view, the open ground is: {rays} rays"
+    );
     assert!(hits_full > 100, "its shadow is: {hits_full} rays stopped");
     drop(full);
 
@@ -1324,8 +1386,8 @@ fn a_dense_mesh_is_in_the_rays_at_a_coarse_level() {
         diag(&app, "render.ray.blas_mb") > 0.0,
         "the structures' memory is read"
     );
-    let (rays, hits) = sun_counts(&mut app);
-    assert_eq!(rays, W * H);
+    let [rays, hits, ..] = sun_counts(&mut app);
+    assert!(rays > W * H * 9 / 10, "the open ground: {rays} rays");
     assert!(
         hits.abs_diff(hits_full) * 8 <= hits_full,
         "the coarse stone casts the whole stone's shadow: {hits} rays stopped, {hits_full}"
@@ -2801,9 +2863,9 @@ fn channel_mean(image: &image::RgbImage, [x0, y0, x1, y1]: [u32; 4], c: usize) -
 /// lit by the sun from above, so a white wall standing on a red ground takes red light from
 /// it, where without it the rays below the horizon saw the sky's ground colour; a cliff of it
 /// behind the camera, stood on end facing the wall and lit by no sun, hides the sky the wall
-/// faces, so less of the sky's blue reaches the wall. And the sun's rays leave through its
+/// faces, so less of the sky's blue reaches the wall. And the sun's trace leaves through its
 /// back: a pixel drawn a little below it is lit (a footprint, a patch that morphs), while its
-/// front, turned down over the ground as a roof, stops them.
+/// front, turned down over the ground as a roof, stops the trace's rays.
 #[test]
 fn a_hooked_ground_blocks_the_sky_and_is_lit_from_above() {
     let level = DQuat::IDENTITY;
@@ -2856,8 +2918,9 @@ fn a_hooked_ground_blocks_the_sky_and_is_lit_from_above() {
         blue[1]
     );
 
-    // The sun's rays: the ground drawn 5 cm under a hooked one is lit (none stopped), and a
-    // hooked one turned down 2 m over it, as a roof, stops those its shadow falls on.
+    // The sun's trace (`trial_cut_more::RAY_SUN`, which a ground stops at its front only): the
+    // ground drawn 5 cm under a hooked one is lit (none of its rays stopped), and a hooked one
+    // turned down 2 m over it, as a roof, stops those its shadow falls on.
     let turned_down = DQuat::from_rotation_x(std::f64::consts::PI);
     let hooked = [
         (
@@ -2880,19 +2943,22 @@ fn a_hooked_ground_blocks_the_sky_and_is_lit_from_above() {
         app.add_render_feature(HookedGround(vec![square]));
         app.update_n(8);
         assert_in_ray_scene(&app, name);
-        let (rays, hits) = sun_counts(&mut app);
-        eprintln!("{name}: {hits} of {rays} sun rays stopped");
-        assert!(rays > 1000, "{name}: the sun's rays were shot ({rays})");
+        let [rays, hits, missed, wrong] = sun_counts(&mut app);
+        eprintln!("{name}: {hits} of {rays} rays stopped, {missed} missed, {wrong} false");
+        assert!(
+            rays > 1000,
+            "{name}: the sun's trace shot its rays ({rays})"
+        );
         stopped.push(hits as f32 / rays as f32);
     }
     assert!(
         stopped[0] < 0.001,
-        "the ground under a hooked one is lit: {:.4} of the sun's rays stopped",
+        "the ground under a hooked one is lit: {:.4} of the trace's rays stopped",
         stopped[0]
     );
     assert!(
         stopped[1] > 0.01,
-        "a hooked ground's front stops the sun's rays: {:.4} stopped under the roof",
+        "a hooked ground's front stops the trace's rays: {:.4} stopped under the roof",
         stopped[1]
     );
 }

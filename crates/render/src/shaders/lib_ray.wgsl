@@ -23,7 +23,7 @@ struct RayUniform {
     // the sun's trace (ray_sun.wgsl; filled whether or not it runs): the reach of the pixels
     // that get a ray, the rays' length (meters), the distance from which they meet swaying
     // plants (meters; 0 at every distance, the largest float never), the tangent of the sun's
-    // disc's radius (the measuring rays have a length of their own)
+    // disc's radius
     sun: vec4<f32>,
     // caster reach, far reach (meters), the cut
     reach: vec4<f32>,
@@ -93,11 +93,6 @@ const RAY_SEES_SHAPES: u32 = 55u; // SOLID | GROUND | SWAY | WATER | NOCAST
 // the stand-ins that cast for things that cast none; the rules are `SHADOW_RULES` in
 // ray_hit_light.wgsl).
 const RAY_CASTS: u32 = 7u; // SOLID | GROUND | SWAY
-// What the sun's measuring rays see (`trace_sun` in probe_gi_rays.wgsl): what casts at any
-// size, and the leaves (a crown's stand-in, swaying cards that cast) through the holes of
-// their texture, which prices the leaves' candidates in the sun's trace. Not the `Sway` of
-// trunks and branches: within the cascades the shadow maps draw them moving.
-const RAY_SUN_CASTS: u32 = 75u; // SOLID | GROUND | LEAF | SMALL
 // Every class a view draws: all but `RAY_SHADOW_ONLY` (world reflections).
 const RAY_DRAWN: u32 = 127u;
 
@@ -335,11 +330,11 @@ fn ray_whole(origin: vec3<f32>, dir: vec3<f32>, t_max: f32, classes: u32) -> Ray
 
 // What stops light on its way along a camera-relative ray within `t_max` (a shadow ray, toward
 // the sun or a lamp): its row, `RAY_NONE` when the light arrives. Light is stopped by the
-// instances of `classes` (what casts a shadow: `RAY_CASTS`, `RAY_SUN_CASTS`), their triangles
-// that are asked asked by `rules` (`ray_first`; 0: any face stops it), and by a stand-in that
-// casts for a thing that casts none itself (`RAY_SHADOW_ONLY`) where the ray goes into it: at a
-// face whose corners run counter-clockwise as the ray sees them, the outside of a closed
-// shape. A stand-in is such a shape around the thing it casts for or within it, and the
+// instances of `classes` (what casts a shadow: `RAY_CASTS`, ray_sun.wgsl's `SUN_TRACE_CASTS`),
+// their triangles that are asked asked by `rules` (`ray_first`; 0: any face stops it), and by a
+// stand-in that casts for a thing that casts none itself (`RAY_SHADOW_ONLY`) where the ray goes
+// into it: at a face whose corners run counter-clockwise as the ray sees them, the outside of a
+// closed shape. A stand-in is such a shape around the thing it casts for or within it, and the
 // thing's own surface may lie inside it (a far wall's core 8 cm inside the block that casts
 // for the wall): light that leaves a stand-in is not stopped by it, else such a thing were
 // shaded by its own stand-in at every hit. (The shadow maps hide that with their bias; a ray

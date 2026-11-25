@@ -1,10 +1,10 @@
 //! The ray-traced lighting round's switches on a GPU without ray queries
 //! (`ENGINE_RAY_QUERIES=off` leaves the device without them, as a GPU that has none is): the
 //! frame's ray scene (`trial_cut_more::RAY_WORLD`) is not made, nothing prepares for it, the
-//! sun's measuring rays are not shot nor its trace (`trial_cut_more::RAY_SUN`; its mark of
-//! what sways is still written, and every other reader takes it as before), so the light pass
-//! joins nothing with the shadow maps (`shade_skip::RAY_SUN_TRACE_ONLY` or not), the probes
-//! are not traced more often nor put to sleep when stuck (`trial_cut_more::RAY_PROBES`), no
+//! sun's trace is not shot (`trial_cut_more::RAY_SUN`; its mark of what sways is still written,
+//! and every other reader takes it as before), so the light pass joins nothing with the shadow
+//! maps (`shade_skip::RAY_SUN_TRACE_ONLY` or not), the probes are not traced more often nor put
+//! to sleep when stuck (`trial_cut_more::RAY_PROBES`), no
 //! pixel's reflection is traced (`trial_cut_more::RAY_REFLECTIONS`, with
 //! `shade_skip::RAY_REFLECT_RAYS_ONLY` or not: screen-space reflections over world reflections
 //! draw the mirror as before), no ground colour map is made or drawn
@@ -57,7 +57,6 @@ fn app(switches: bool) -> App {
         s.trial_cuts_more &= !RAYS;
         if switches {
             s.trial_cuts_more |= RAYS;
-            s.ray_sun_shadows = true;
             s.ray_ground_every_frame = true;
             s.debug_skip |= engine_render::settings::shade_skip::RAY_LEAVES_SOLID
                 | engine_render::settings::shade_skip::COUNT_MESH_RUNS
@@ -233,7 +232,6 @@ fn without_ray_queries_the_switches_change_nothing() {
             ("render.ray.sun_false", -1.0),
             ("render.ray.sun_joined", -1.0),
             ("render.ray.sun_history", -1.0),
-            ("render.gi.sun_rays", -1.0),
             ("render.ray.reflect_full", -1.0),
             ("render.ray.reflect_pixels", -1.0),
             ("render.ray.reflect_screen", -1.0),

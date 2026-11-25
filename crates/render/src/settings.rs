@@ -208,9 +208,7 @@ pub mod shade_skip {
     /// Not a skip: count the meshes' and the grass's vertex runs, triangles and fragment runs
     /// in the prepass and the scene pass of the main view (mesh_counts.rs; `render.stats`, the
     /// meshes' `mesh_runs` and the grass's `grass_runs`; needs pipeline statistics queries),
-    /// the fog's froxels lit (volumetrics.rs) and the sun's rays and those stopped
-    /// (`RenderSettings::ray_sun_shadows`; `render.gi.sun_rays`, `render.gi.sun_hits`; read in
-    /// probe_gi.wgsl `cs_sun`), the sun's trace against the still shadow images
+    /// the fog's froxels lit (volumetrics.rs), the sun's trace against the still shadow images
     /// (`trial_cut_more::RAY_SUN`; `render.ray.sun_*`; read in ray_sun.wgsl), every pixel's
     /// reflection (`trial_cut_more::RAY_REFLECTIONS`; `render.ray.reflect_*`; ray_reflect.wgsl)
     /// and the traced mirror pictures (`trial_cut_more::RAY_MIRROR_PICTURES`;
@@ -464,8 +462,8 @@ pub mod trial_cut_more {
     /// without history, as one that enters at the screen's edge does.
     pub const FOG_REACH: u32 = 8;
     /// Every ray of the frame traces one scene (ray_scene/mod.rs) on ray-tracing hardware:
-    /// probe light, world reflections and the sun's measuring rays, in one compute pass after
-    /// the prepass. The features fill the scene on the render thread
+    /// probe light, world reflections and the sun's trace ([`RAY_SUN`]), in one compute pass
+    /// after the prepass. The features fill the scene on the render thread
     /// (`RenderFeature::ray_scene`): what holds still in one structure built at most every
     /// fourth frame, what moves in a small one built when a member changed. (Probe GI's own
     /// hardware scene, gathered on the main thread and built as one structure of everything
@@ -505,8 +503,7 @@ pub mod trial_cut_more {
     /// still shadow images (`render.ray.sun_rays`, `sun_hits`, `sun_missed`, `sun_false`),
     /// and `shade_skip::RAY_SUN_TRACE_ONLY` measures the trace without its filter and join.
     /// While it is on, swaying meshes mark their prepass pixels (`prepass_sway_mark` in
-    /// lib_frame.wgsl), and the sun's measuring rays (`RenderSettings::ray_sun_shadows`) give
-    /// way to it. Off by default.
+    /// lib_frame.wgsl). Off by default.
     pub const RAY_SUN: u32 = 128;
     /// A reflection for every pixel up to `RenderSettings::ssr_max_roughness`, with
     /// [`RAY_WORLD`] and `RenderSettings::world_reflections`, in place of screen-space
@@ -798,12 +795,6 @@ pub struct RenderSettings {
     /// least 0.0175 times its distance across (0.05 while the still structure would be past
     /// its cap, `render.ray.valve`). 384 by default.
     pub ray_far_reach: f32,
-    /// A measurement, off by default: one ray toward the sun from every pixel the prepass drew,
-    /// against the rays' scene on the hardware path (pass "ray shadows", `gpu_sweep` row
-    /// `ray_sun`; with `shade_skip::COUNT_MESH_RUNS` the rays and their hits are counted,
-    /// `render.gi.sun_rays` and `render.gi.sun_hits`). Nothing reads what the rays find yet.
-    /// Under `trial_cut_more::RAY_SUN` the sun's trace runs in their place.
-    pub ray_sun_shadows: bool,
     /// Meters from the camera within which a pixel gets a ray toward the sun under
     /// `trial_cut_more::RAY_SUN` (80 by default); farther ones keep the shadow maps.
     pub ray_sun_reach: f32,
@@ -1126,7 +1117,6 @@ impl Default for RenderSettings {
             ray_scene_stress: 0,
             ray_caster_reach: 160.0,
             ray_far_reach: 384.0,
-            ray_sun_shadows: false,
             ray_sun_reach: 80.0,
             ray_probe_check: false,
             ray_ground_every_frame: false,

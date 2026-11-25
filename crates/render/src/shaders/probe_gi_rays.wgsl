@@ -1,7 +1,7 @@
 // Probe GI's rays against the ray scene (lib_ray.wgsl composes before this, probe_gi.wgsl
-// after): the probes, world reflections and the sun's rays trace the frame's one ray scene
+// after): the probes and world reflections trace the frame's one ray scene
 // (`trial_cut_more::RAY_WORLD`), bound at group 1, so the probes' own buffers are group 2
-// here, numbered past the reflection's and the sun's inputs.
+// here, numbered past the world reflections' inputs.
 @group(2) @binding(10) var<uniform> pass_: GiPass;
 @group(2) @binding(15) var<storage, read_write> rays: array<vec4<f32>>;
 @group(2) @binding(16) var<storage, read_write> probe_state: array<vec4<i32>>;
@@ -67,18 +67,6 @@ fn trace_reflect(origin: vec3<f32>, dir: vec3<f32>, t_max: f32) -> Hit {
     hit.triangle = 0u;
     hit.local_n = found.n;
     return hit;
-}
-
-// What the sun's measuring rays ask: a cut-out card's texture for the first 4 cards a ray
-// meets, then its coverage, at either face, as the shadow maps draw it; and the ground only at
-// its front.
-const SUN_RULES: u32 = RULE_GROUND_FRONT | RULE_LEAF_TEXTURE | (4u << RULE_TESTS_SHIFT);
-
-// Whether something stops a sun's measuring ray (`cs_sun`) from camera-relative `origin`
-// along `dir` within `t_max`: what casts at any size and the leaves, cut-outs through the
-// holes of their texture (`RAY_SUN_CASTS`), and the stand-ins where the ray goes into one.
-fn trace_sun(origin: vec3<f32>, dir: vec3<f32>, t_max: f32) -> bool {
-    return ray_stopped(origin, dir, t_max, RAY_SUN_CASTS, SUN_RULES) != RAY_NONE;
 }
 
 // Light leaving the surface a ray from `origin` along `dir` hit (`hit`, not a miss), toward

@@ -11,7 +11,7 @@ pub struct RayKey(pub u64, pub u64);
 /// What an instance is to a ray: a ray names the classes it sees (an instance's class is its
 /// mask in the top-level structures).
 ///
-/// The frame's rays name these sets (lib_ray.wgsl, probe_gi_rays.wgsl):
+/// The frame's rays name these sets (lib_ray.wgsl, probe_gi_rays.wgsl, ray_sun.wgsl):
 /// * probe light sees what holds its shape and is 0.3 m or more: `Solid`, `Ground`, `Sway`,
 ///   `Water` and `NoCast`, every triangle whole (a tree's trunk at every level of detail:
 ///   `Sway` where it casts, `NoCast` where a stand-in casts for it). The leaves reach the
@@ -25,12 +25,13 @@ pub struct RayKey(pub u64, pub u64);
 ///   triangles of a card cut out by its texture one by one (a ray passes where the texture is
 ///   clear, and the back of a card drawn from one side) and the `Ground`'s (a ray passes its
 ///   back);
-/// * the sun's measuring rays (`RenderSettings::ray_sun_shadows`) see `Solid`, `Ground`,
-///   `Small` and `Leaf`, cut-outs through their holes at either face, and the stand-ins.
+/// * the sun's trace (`trial_cut_more::RAY_SUN`) asks the still structure alone: `Solid`,
+///   `Ground` (at its front) and `Small`, and past the cascades that draw the plants swaying
+///   `Sway` and `Leaf` as well, a card cut out by its texture where the texture is opaque, and
+///   the `ShadowOnly` stand-ins where it goes into one.
 ///
 /// A card cut out by its texture is a `Leaf` where it sways; one that holds still (a fence)
-/// keeps the class of its size, its triangles asked as a leaf's. The sun's own rays (a later
-/// step) add `Sway` where the shadow maps draw no swaying plants.
+/// keeps the class of its size, its triangles asked as a leaf's.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(u8)]
 pub enum RayClass {

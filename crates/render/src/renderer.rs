@@ -3460,17 +3460,14 @@ impl Renderer {
         // the frame in one compute pass, the frame's group and the scene's set once (binding
         // a structure costs the submit a walk of its instances): the probes', the sun's trace
         // (`trial_cut_more::RAY_SUN`: a ray toward the sun's disc from the prepass's pixels
-        // that want one; else, with `ray_sun_shadows`, the measuring rays, one toward the sun
-        // from every pixel of the prepass's depth), world reflections. Reflections are lit by
-        // the probes as the frame before left them: the atlas rows this pass's probes wrote
-        // are copied after it. Except in a frame whose probe grid scrolled (once a probe
-        // spacing travelled): the atlas then still holds, in the slots of the probes that came
-        // in, those that left at the far side, so that frame's reflections wait for the
-        // copies, in a pass of their own.
+        // that want one), world reflections. Reflections are lit by the probes as the frame
+        // before left them: the atlas rows this pass's probes wrote are copied after it. Except
+        // in a frame whose probe grid scrolled (once a probe spacing travelled): the atlas then
+        // still holds, in the slots of the probes that came in, those that left at the far
+        // side, so that frame's reflections wait for the copies, in a pass of their own.
         let mut ray_work = crate::probe_gi::RayWork::default();
         let count_sun = settings.debug_skip & crate::settings::shade_skip::COUNT_MESH_RUNS != 0;
         let sun_trace = settings.trial_cuts_more & crate::settings::trial_cut_more::RAY_SUN != 0;
-        // (The sun's trace takes the measuring rays' place: never both in one frame.)
         let mut traced_sun = false;
         if !extra && let Some(ray) = &mut self.ray_scene {
             self.perf.pass(&mut cpu, &mut encoder, "ray scene build");
@@ -3514,7 +3511,6 @@ impl Renderer {
                 &mut encoder,
                 &self.targets,
                 reflections,
-                (settings.ray_sun_shadows && !sun_trace).then_some(count_sun),
                 settings.ray_probe_check,
             );
             let traces_sun = ray.begin_sun(
@@ -3562,13 +3558,9 @@ impl Renderer {
                         self.perf.pass_inside(&mut cpu, &mut pass, "probe check");
                         self.probe_gi.dispatch_check(&mut pass);
                     }
-                    // (The trace and the measuring rays never run in one frame: one mark.)
                     if traces_sun {
                         self.perf.pass_inside(&mut cpu, &mut pass, "ray shadows");
                         ray.dispatch_sun(&mut pass, &self.targets);
-                    } else if ray_work.sun {
-                        self.perf.pass_inside(&mut cpu, &mut pass, "ray shadows");
-                        self.probe_gi.dispatch_sun(&mut pass, &self.targets);
                     }
                     if ray_work.any_reflections() && !reflections_last {
                         self.perf.pass_inside(&mut cpu, &mut pass, reflections_mark);
@@ -3622,11 +3614,6 @@ impl Renderer {
                     self.probe_gi.end_mirrors(&mut encoder);
                 }
             }
-        }
-        // (The sun's measuring rays, `RenderSettings::ray_sun_shadows`, are shot in the frame's
-        // ray pass or not at all; a frame without them lets their counts go.)
-        if !extra && !ray_work.sun {
-            self.probe_gi.forget_sun_counts();
         }
         // The sun's trace kept over the frames, for the screen light pass to join with the
         // shadow maps (`trial_cut_more::RAY_SUN`, ray_filters.wgsl): in a frame it ran, the light

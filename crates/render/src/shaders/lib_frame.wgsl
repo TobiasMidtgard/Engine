@@ -408,7 +408,8 @@ const SKIP_SHOW_GROUND_ONCE: u32 = 65536u;
 // With `CUT_MESHES_ONCE`: the pixels lit from the stored material are drawn magenta.
 const SKIP_SHOW_MESHES_ONCE: u32 = 131072u;
 // (262144 to 2097152 are read on the CPU: settings.rs `shade_skip`. 262144, the counts, is
-// also read by probe_gi.wgsl's `cs_sun` and ray_sun.wgsl's `cs_sun_trace`.)
+// also read by ray_sun.wgsl's `cs_sun_trace`, and by ray_reflect.wgsl and ray_mirror.wgsl
+// (`COUNT_REFLECTIONS`).)
 // Hair and fur points take a flat color instead of their light (strands_raster.wgsl): what
 // lighting them costs, apart from placing, sorting and drawing them.
 const SKIP_STRAND_LIGHT: u32 = 4194304u;
