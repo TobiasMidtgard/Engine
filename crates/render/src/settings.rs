@@ -432,7 +432,7 @@ pub mod trial_cut {
 /// Bits of [`RenderSettings::trial_cuts_more`]: cuts past the 24 of [`trial_cut`].
 pub mod trial_cut_more {
     /// Those that are how the frame is drawn (see [`super::trial_cut::DEFAULT`]).
-    pub const DEFAULT: u32 = AERIAL_STEPWISE | GROUND_STILL | SHADOW_TILES | FOG_REACH;
+    pub const DEFAULT: u32 = AERIAL_STEPWISE | GROUND_STILL | SHADOW_TILES | FOG_REACH | RAY_WORLD;
     /// The haze table (aerial.rs) carries the atmosphere on from depth slice to depth slice,
     /// one step across each slice, where it marched every slice's whole ray from the camera
     /// in 8 steps: 64 atmosphere steps a column, not 512. Both are estimates of the same
@@ -469,8 +469,8 @@ pub mod trial_cut_more {
     /// (`RenderFeature::ray_scene`): what holds still in one structure built at most every
     /// fourth frame, what moves in a small one built when a member changed, where probe GI
     /// gathered a scene of its own on the main thread and built one structure of everything
-    /// whenever anything changed. Off by default until its pictures and timings are in: the
-    /// rays then trace the probes' own scene as before. Needs `probe_gi` with
+    /// whenever anything changed. On by default since step 10 of the ray-traced lighting
+    /// round; off, the rays trace the probes' own scene as before. Needs `probe_gi` with
     /// `gi_hardware_rays` on a device with ray queries that takes two structures in a
     /// shader stage; without, nothing changes.
     pub const RAY_WORLD: u32 = 16;

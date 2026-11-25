@@ -1,8 +1,10 @@
 //! GPU cost of the lighting each opaque pixel pays: a field of boxes on a ground slab under a
 //! sun, rendered at a small size with the default settings, then again with one lighting part
-//! turned off at a time. Prints the GPU passes (`render.gpu.*`, averaged) for each, so the share
-//! of each part in `scene: meshes` shows. Under lavapipe (a CPU rasterizer) pass times follow
-//! shader work closely; on a GPU they are the real thing. Needs a GPU or lavapipe.
+//! turned off at a time ("no probe gi" takes the frame's ray scene and every `trial_cut_more`
+//! ray part on it away too, as they need probe GI). Prints the GPU passes (`render.gpu.*`,
+//! averaged) for each, so the share of each part in `scene: meshes` shows. Under lavapipe (a
+//! CPU rasterizer) pass times follow shader work closely; on a GPU they are the real thing.
+//! Needs a GPU or lavapipe.
 //!
 //! ```sh
 //! cargo run -p engine_render --release --example lighting_cost -- 30

@@ -241,7 +241,8 @@ each smooth surface's reflection, lights the hit like a probe ray's, and ssr.wgs
 blurred over the reflection lobe, under its own reflection wherever the screen can't see what
 the surface reflects.
 
-**The frame's ray scene** (a trial switch, off by default; `ray_scene/`, engine-design/
+**The frame's ray scene** (on by default since step 10 of the ray-traced lighting round;
+`ray_scene/`, engine-design/
 rt-lighting-round.md): with `trial_cut_more::RAY_WORLD` on a GPU with ray queries, every ray of
 the main view's frame (probe light, world reflections, `RenderSettings::ray_sun_shadows`)
 traces one scene instead of the one the probes gather. Features fill it on the render thread
@@ -351,7 +352,9 @@ The settings are the look at High; `render_scale` renders the scene smaller and 
 upscales it into the viewport (filtered, then sharpened); `shadows` scales shadow map size and
 shadow distances; `view_distance` the pixel thresholds of levels of detail, impostors and
 culling; `density` grass; `effects` turns off volumetric fog and screen-space reflections below
-0.75, screen-space GI below 1 and ambient occlusion below 0.5, and thins point lights. Nothing
+0.75, screen-space and probe GI below 1 (and with probe GI the frame's ray scene and every
+`trial_cut_more` ray part on it: Medium and Low draw without them) and ambient occlusion below
+0.5, and thins point lights. Nothing
 the game turned off comes back on. Features get the scaled settings in `prepare` and `ctx`.
 
 **Sun shadows** (built): four cascades out to `RenderSettings::shadow_distance` (squares

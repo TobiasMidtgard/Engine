@@ -21,12 +21,20 @@
 //! next to `NAME-<stop>-paused.png`, so two of them differ only by what the switch does.
 //! `--shots-only` takes the pictures without the readings (a software GPU's times say nothing).
 //!
-//! The cuts of `RenderSettings::trial_cuts` are on by default. `--old-way` takes them all off
-//! for the sweep (and puts probe GI's rays back in software), so the baseline is the frame as it
-//! was before them, each `cut_*` row reads
-//! what that cut saves by itself and `cut_all` what the default frame saves. Without it the
-//! baseline is the default frame: `old_way` is the whole before and after, the cuts that are
-//! on change nothing, and those that are off (the trades) are added.
+//! The cuts of `RenderSettings::trial_cuts` and `trial_cuts_more` are on by default, and so are
+//! the parts of the ray-traced lighting round (`trial_cut_more::RAYS`) that step 10 has turned
+//! on. It turns them on one commit each, the frame's ray scene (`RAY_WORLD`) first: until a
+//! part's commit lands its bit is off by default, and a row's note that reads "once step 10
+//! lands" means once that part is on. A row's bits are added to those on before it, or taken
+//! away (`{"clear": N}`, with `"set": M` beside it or not: `(on | M) & !N`), and the value read
+//! is put back after it. `--old-way` takes them all off for the sweep (and puts probe GI's rays
+//! back in software), so the baseline is the frame as it was before them: each `cut_*` row reads
+//! what that cut saves by itself and `cut_all` what the default frame saves, each `ray_*` row
+//! what its parts of the round add, and a `no_ray_*` row is the baseline. Without it the
+//! baseline is the default frame: `old_way` is the whole before and after, the cuts that are on
+//! change nothing (nor do a `ray_*` row's bits once they are on), those that are off (the
+//! trades) are added, and a `no_ray_*` row switches its part off where it is on: what that part
+//! costs. A `no_ray_*` row whose part is not on by default yet is the baseline.
 //!
 //! `--skip a,b` leaves those switches out (one the game cannot take on a machine). The files are
 //! written after every stop, so a sweep that dies keeps the stops it finished.
@@ -56,7 +64,7 @@ use serde_json::{Map, Value, json};
 struct Variant {
     name: &'static str,
     resource: &'static str,
-    /// Values to set.
+    /// Values to set; the cuts' bits are added or taken away ([`patch_against`]).
     patch: Value,
     /// Numbers to multiply instead: (key, factor) of the resource's value at the time.
     times: &'static [(&'static str, f64)],
@@ -83,15 +91,17 @@ impl Variant {
 }
 
 /// The patch to send to a resource as it stands, `current`: `patch` plus the `times` keys (their
-/// values in `current` multiplied). The cuts' bits (`trial_cuts`, `trial_cuts_more`) are added
-/// to those already on, so a row means the same against the default frame and against the old
-/// way (`--old-way`).
+/// values in `current` multiplied). The cuts' bits (`trial_cuts`, `trial_cuts_more`) are taken
+/// against those already on ([`cut_bits`]): a number's are added to them, so a row means the
+/// same against the default frame and against the old way (`--old-way`), and
+/// `{"clear": N, "set": M}` sends `(on | M) & !N`, so a row can switch off a part that is on
+/// by default.
 fn patch_against(patch: &Value, times: &[(&str, f64)], current: &Value) -> Value {
     let mut out = patch.as_object().cloned().unwrap_or_default();
     for key in ["trial_cuts", "trial_cuts_more"] {
         let on = current.get(key).and_then(Value::as_u64).unwrap_or(0);
-        if let Some(bits) = out.get(key).and_then(Value::as_u64) {
-            out.insert(key.to_string(), json!(on | bits));
+        if let Some((set, clear)) = out.get(key).and_then(cut_bits) {
+            out.insert(key.to_string(), json!((on | set) & !clear));
         }
     }
     for (key, factor) in times {
@@ -110,6 +120,22 @@ fn patch_against(patch: &Value, times: &[(&str, f64)], current: &Value) -> Value
         );
     }
     Value::Object(out)
+}
+
+/// A row's bits for `trial_cuts` or `trial_cuts_more`, as (to set, to clear): a number sets its
+/// bits; `{"clear": N}` clears those of N, and `"set": M` beside it sets M's first. `None` for
+/// anything else (a form without `"clear"`, `{}` among them, or with another key), which is
+/// sent as it stands (the game refuses it, and the row is skipped).
+fn cut_bits(value: &Value) -> Option<(u64, u64)> {
+    if let Some(bits) = value.as_u64() {
+        return Some((bits, 0));
+    }
+    let form = value.as_object()?;
+    if !form.contains_key("clear") || !form.keys().all(|key| key == "set" || key == "clear") {
+        return None;
+    }
+    let bits = |key: &str| form.get(key).map_or(Some(0), Value::as_u64);
+    Some((bits("set")?, bits("clear")?))
 }
 
 fn variants() -> Vec<Variant> {
@@ -148,13 +174,13 @@ fn variants() -> Vec<Variant> {
             "no_probe_gi",
             r,
             json!({"probe_gi": false}),
-            "probe tracing and the eight probe lookups a pixel",
+            "probe tracing and the eight probe lookups a pixel, and with them the world reflections (probe GI traces them) and the frame's ray scene (it needs probe GI), so every part of the ray-traced lighting round",
         ),
         v(
             "software_rays",
             r,
             json!({"gi_hardware_rays": false}),
-            "probe GI's and world reflections' rays walk the software hierarchy in a compute shader instead of the RT cores (as before 15 Nov; the same on a GPU without ray queries)",
+            "probe GI's and world reflections' rays walk the software hierarchy in a compute shader instead of the RT cores (as before 15 Nov; the same on a GPU without ray queries); with `gi_hardware_rays` false every part of the ray-traced lighting round is off too, as each needs the frame's ray scene (no_ray_world draws the same frame)",
         ),
         v(
             "no_ssgi",
@@ -166,7 +192,7 @@ fn variants() -> Vec<Variant> {
             "no_ssr",
             r,
             json!({"screen_space_reflections": false, "world_reflections": false}),
-            "screen-space and world reflections",
+            "screen-space and world reflections; once step 10 lands, every pixel's reflection too, which needs both (`trial_cut_more::RAY_REFLECTIONS`: passes `ray reflections` and `ray reflections resolve`)",
         ),
         v(
             "no_ao",
@@ -316,96 +342,93 @@ fn variants() -> Vec<Variant> {
             "ray_scene_10k",
             r,
             json!({"ray_scene_stress": 10_000}),
-            "a measurement, not a cut (the frame costs MORE): 10,000 more instances in the rays' scene, copies of those there spread 256 m each way, and the instances' structure built again every frame. Read `probe gi build` (the build), `probe gi` and `world reflections` (tracing through it), and in the json rows the CPU's part: `render.cpu.probe gi build`, `render.cpu.submit`, `render.gi.ms_instances`, `render.cpu_ms`",
+            "a measurement, not a cut (the frame costs MORE): 10,000 more instances in the frame's ray scene, copies of those there spread 256 m each way, as many as the still structure has room for holding still and the rest moving, and both structures built again every frame, each whole. Read `ray scene build` (the builds) and the passes of the rays that trace it (`probe gi`, `ray shadows`, `ray reflections` or `world reflections`), and in the json rows the CPU's part: `render.cpu.ray scene build`, `render.cpu.submit` (wgpu walks the structures' instances again), `render.cpu_ms`; `--stats render.ray.` keeps `copies` (those in the scene), `parked` (those waiting for room) and `ms_gather` (the render thread's fill). Without the scene (under `--old-way`) the row is the baseline",
         ),
         v(
             "ray_scene_20k",
             r,
             json!({"ray_scene_stress": 20_000}),
-            "the same with 20,000",
+            "the same with 20,000: both structures full (16,384 holding still, 2,048 moving), the rest waiting for room",
         ),
         v(
             "ray_scene_40k",
             r,
             json!({"ray_scene_stress": 40_000}),
-            "the same with 40,000",
+            "the same with 40,000: as full as ray_scene_20k, with more waiting",
+        ),
+        // The parts of the ray-traced lighting round, one at a time off: each row clears its bit
+        // from those on. Step 10 turns them on by default, one commit each (`RAY_WORLD` first);
+        // a part not on yet, and every part under `--old-way`, is off already: the row is the
+        // baseline.
+        v(
+            "no_ray_world",
+            r,
+            json!({"trial_cuts_more": {"clear": 16}}),
+            "the frame's ray scene off (`trial_cut_more::RAY_WORLD`): probe GI's rays and the world reflections at half size walk the software hierarchy, and every other part of the round is off with it, as each needs the scene (the probes four times as often, the sun's trace, every pixel's reflection, the ground colour map, the water's own ray, the traced mirror pictures: the lake mirror's view is drawn again); software_rays draws the same frame. Read the whole frame against the baseline, which has the scene and its parts on once step 10 lands; under `--old-way` the bits are already 0 and the row is the baseline. After the switch back the scene is built again within its per-frame build allowance, so read it with `--settle 8` at the large stops",
         ),
         v(
-            "ray_sun",
+            "no_ray_probes",
             r,
-            json!({"ray_sun_shadows": true}),
-            "a measurement, not a cut: one ray toward the sun from every pixel the prepass drew, against the rays' scene as it is today (pass `ray shadows`; nothing reads what the rays find)",
+            json!({"trial_cuts_more": {"clear": 32}}),
+            "the probes at the base rate through the frame's ray scene (`trial_cut_more::RAY_PROBES` off: `gi_probes_per_frame` within `gi_budget_ms`, not four times as many within 1.6 times it) and probes stuck inside something awake: read `probe gi` and `probe gi copies` against the baseline, which has the bit on once step 10 lands (`--stats render.gi.` keeps `probes_updated`, `probes_budget_cut`, `probes_traced` and `probes_awake`); under `--old-way` the bit is already 0 and the row is the baseline",
         ),
         v(
-            "ray_sun_10k",
+            "no_ray_reflections",
             r,
-            json!({"ray_sun_shadows": true, "ray_scene_stress": 10_000}),
-            "the sun's rays through the scene of ray_scene_10k (read `ray shadows` against that row)",
+            json!({"trial_cuts_more": {"clear": 64}}),
+            "screen-space reflections over world reflections at half size through the frame's ray scene, in place of a reflection for every pixel (`trial_cut_more::RAY_REFLECTIONS` off): read `world reflections` and `reflections` against the baseline's `ray reflections` and `ray reflections resolve`, the baseline having the bit on once step 10 lands; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
         v(
-            "ray_sun_40k",
+            "no_ray_sun",
             r,
-            json!({"ray_sun_shadows": true, "ray_scene_stress": 40_000}),
-            "the sun's rays through the scene of ray_scene_40k",
+            json!({"trial_cuts_more": {"clear": 128}}),
+            "the sun from the shadow maps alone (`trial_cut_more::RAY_SUN` off): no trace (pass `ray shadows`), no filter (`ray shadows filter`), no join in `screen light`, and swaying meshes no longer mark their prepass pixels; read those against the baseline, which has the trace on once step 10 lands; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
         v(
-            "count_ray_sun",
+            "no_ray_water",
             r,
-            json!({"ray_sun_shadows": true, "debug_skip": 262_144}),
-            "a count: the sun's rays shot and those stopped (in the json state as render.gi.sun_rays and render.gi.sun_hits)",
+            json!({"trial_cuts_more": {"clear": 256}}),
+            "the water's own reflection ray off (`trial_cut_more::RAY_WATER`): a calm body reflects what the lake mirror and the screen's march find, and the sky where they find nothing (water.ray 0): what the ray costs in the water's draw (pass `transparent`) and in render.cpu.submit, against the baseline, which has it on once step 10 lands; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
         v(
-            "count_ray_sun_40k",
+            "no_ray_ground_map",
             r,
-            json!({"ray_sun_shadows": true, "ray_scene_stress": 40_000, "debug_skip": 262_144}),
-            "the count through the scene of ray_scene_40k",
+            json!({"trial_cuts_more": {"clear": 512}}),
+            "the ground colour map off (`trial_cut_more::RAY_GROUND_MAP`): the rays' ground hits take the air's one ground colour in place of the map's, and the map is not drawn: read pass `ray ground map` (0 in the frames that do not draw it; ray_ground_map_every_frame prices one draw) and `--stats render.ray.ground_` against the baseline, which has it on once step 10 lands; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
+        v(
+            "no_ray_mirror_pictures",
+            r,
+            json!({"trial_cuts_more": {"clear": 1024}}),
+            "the lake mirror's picture drawn by its extra view again, in place of the one the frame's rays trace (`trial_cut_more::RAY_MIRROR_PICTURES` off): its view, copy and levels (`render.extra_views_gpu_ms`, which the GPU column counts; render.extra_views counts it again) against the traced picture's passes `ray mirror pictures` and `ray mirror levels` in the baseline, which has the bit on once step 10 lands: at the lake, what the traced picture saves; under `--old-way` the bit is already 0 and the row is the baseline",
+        ),
+        // The round's parts added to those on: what they add under `--old-way`. Once step 10 has
+        // turned a row's bits on by default they change nothing, so a row of bits alone is the
+        // baseline (the `no_ray_*` rows above read each part there) and the others are the
+        // baseline with what else they set (a count, a measurement, a check).
         v(
             "ray_world",
             r,
             json!({"trial_cuts_more": 16, "gi_hardware_rays": true}),
-            "every ray of the frame traces one scene the features fill on the render thread (what holds still in one structure, what moves in a small one), in one pass after the prepass: read `ray scene build`, `ray inputs`, `probe gi`, `world reflections` and `probe gi copies` against the baseline's `probe gi build`, `probe gi` and `world reflections`; `--stats render.ray.,render.meshes.ray_` keeps what the scene holds while the row is on (under the row's `stats`)",
-        ),
-        v(
-            "ray_world_sun",
-            r,
-            json!({"trial_cuts_more": 16, "gi_hardware_rays": true, "ray_sun_shadows": true}),
-            "ray_world with the sun's measuring rays in its pass (`ray shadows`; read against ray_sun)",
-        ),
-        v(
-            "count_ray_world_sun",
-            r,
-            json!({
-                "trial_cuts_more": 16,
-                "gi_hardware_rays": true,
-                "ray_sun_shadows": true,
-                "debug_skip": 262_144
-            }),
-            "the count of the sun's rays through the frame's ray scene (against count_ray_sun)",
-        ),
-        v(
-            "ray_probes",
-            r,
-            json!({"trial_cuts_more": 32, "gi_hardware_rays": true}),
-            "light probes four times as often on ray-tracing hardware (8,192 a frame within 1.6 times `gi_budget_ms`, 3.0 ms at Ultra) and probes stuck inside something asleep, on the probes' own scene: read `probe gi` against the baseline's; `--stats render.gi.` keeps `probes_updated`, `probes_budget_cut`, `probes_traced` and `probes_awake` (under the row's `stats`)",
+            "every ray of the frame traces one scene the features fill on the render thread (what holds still in one structure, what moves in a small one), in one pass after the prepass: read `ray scene build`, `ray inputs`, `probe gi`, `world reflections` and `probe gi copies` against the baseline's `probe gi` and `world reflections` (the software walk); `--stats render.ray.,render.meshes.ray_` keeps what the scene holds while the row is on (under the row's `stats`). Once step 10 lands it equals the baseline, and it means this under `--old-way` (no_ray_world takes the scene and its parts away from the default frame)",
         ),
         v(
             "ray_world_probes",
             r,
             json!({"trial_cuts_more": 48, "gi_hardware_rays": true}),
-            "ray_world with ray_probes: four times the probes' rays through the frame's ray scene (read `probe gi` and `probe gi copies` against ray_world)",
+            "ray_world with light probes four times as often (`trial_cut_more::RAY_PROBES`: 8,192 a frame within 1.6 times `gi_budget_ms`, 3.0 ms at Ultra) and probes stuck inside something asleep, through the frame's ray scene: read `probe gi` and `probe gi copies` against ray_world; `--stats render.gi.` keeps `probes_updated`, `probes_budget_cut`, `probes_traced` and `probes_awake` (under the row's `stats`)",
         ),
         v(
             "ray_sun_trace",
             r,
             json!({"trial_cuts_more": 144, "gi_hardware_rays": true}),
-            "ray_world with the sun's trace (in place of the measuring rays) joined with the shadow maps: a ray toward the sun's disc from each pixel within 80 m that faces the sun and does not sway, 64 m long, against the still structure (pass `ray shadows`, read against ray_world_sun), kept over the frames (pass `ray shadows filter`) and joined in the screen light pass with what the maps hold that the rays don't (read `ray shadows filter` and `screen light` against ray_sun_trace_only)",
+            "ray_world with the sun's trace joined with the shadow maps: a ray toward the sun's disc from each pixel within 80 m that faces the sun and does not sway, 64 m long, against the still structure (pass `ray shadows`: read against no_ray_sun, or against ray_world under `--old-way`), kept over the frames (pass `ray shadows filter`) and joined in the screen light pass with what the maps hold that the rays don't (read `ray shadows filter` and `screen light` against ray_sun_trace_only)",
         ),
         v(
             "ray_sun_trace_only",
             r,
             json!({"trial_cuts_more": 144, "gi_hardware_rays": true, "debug_skip": 1_073_741_824}),
-            "ray_sun_trace without the filter and the join: the trace alone, which nothing reads (the light pass takes the shadow maps alone, as at the baseline)",
+            "ray_sun_trace without the filter and the join: the trace alone, which nothing reads (the light pass takes the shadow maps alone, as without the trace)",
         ),
         v(
             "ray_sun_reach_160",
@@ -452,13 +475,13 @@ fn variants() -> Vec<Variant> {
             "ray_round",
             r,
             json!({"trial_cuts_more": 240, "gi_hardware_rays": true}),
-            "every built step of the ray-traced lighting round at once: ray_world with the probes four times as often, the sun's trace joined with the shadow maps and a reflection for every pixel (what step 10 is to turn on by default; read the whole frame against the baseline)",
+            "the parts of steps 2 to 9 of the ray-traced lighting round at once: ray_world with the probes four times as often, the sun's trace joined with the shadow maps and a reflection for every pixel (bits 16, 32, 64 and 128). Once step 10 lands it equals the baseline, and it means this under `--old-way`: read the whole frame against the baseline there",
         ),
         v(
             "ray_all",
             r,
             json!({"trial_cuts_more": 4080, "gi_hardware_rays": true}),
-            "every bit of the ray-traced lighting round at once (`trial_cut_more::RAYS`): ray_round with the ground colour map, the water's own reflection ray and the lake mirror's picture traced in place of its extra view, with its far view. What step 10 turns on by default if all eight join; read the whole frame against the baseline",
+            "every bit of the ray-traced lighting round at once (`trial_cut_more::RAYS`): ray_round with the ground colour map, the water's own reflection ray and the lake mirror's picture traced in place of its extra view, with its far view. Step 10 turns all of it on by default but the far view (that too if run E bears it out), so once it lands this is the baseline with the far view, and under `--old-way` the whole round: read the whole frame against the baseline there (on the default frame, no_ray_world takes the whole round away)",
         ),
         v(
             "ray_ground_map",
@@ -500,7 +523,7 @@ fn variants() -> Vec<Variant> {
             "water_no_mirror",
             "WaterSettings",
             json!({"mirror_reflections": false}),
-            "a control, not a cut: no lake mirror, the water's screen-space reflections alone (on every water pixel, so the main view gets dearer); its saves are what the drawn mirror costs, its view, copy and levels (`render.extra_views_gpu_ms`, which the GPU column counts; extra_views_ms its CPU), less the water's own reflections in its place",
+            "a control, not a cut: no lake mirror, the water's own reflections alone (its screen-space march on every water pixel, so the main view gets dearer, and its ray where `trial_cut_more::RAY_WATER` is on); its saves are what the mirror costs less those reflections in its place: the drawn mirror's view, copy and levels (`render.extra_views_gpu_ms`, which the GPU column counts; extra_views_ms its CPU), or with `trial_cut_more::RAY_MIRROR_PICTURES` on, as once step 10 lands, the traced picture's passes `ray mirror pictures` and `ray mirror levels`",
         ),
         v(
             "ray_water",
@@ -525,8 +548,12 @@ fn variants() -> Vec<Variant> {
         v(
             "check_ray_probe_world",
             r,
-            json!({"trial_cuts_more": 16, "gi_hardware_rays": true, "ray_probe_check": true}),
-            "check_ray_probe with the probes' own count of rays (ray_world without ray_probes)",
+            json!({
+                "trial_cuts_more": {"set": 16, "clear": 32},
+                "gi_hardware_rays": true,
+                "ray_probe_check": true
+            }),
+            "check_ray_probe with the probes at the base rate: the frame's ray scene set and `trial_cut_more::RAY_PROBES` cleared (ray_world's probes, not ray_world_probes')",
         ),
         v(
             "skip_lighting",
@@ -1341,8 +1368,10 @@ fn shot(bridge: &mut Bridge, path: &str) -> Result<(), String> {
 }
 
 /// What the rows are read against that is not a pass: whether the device has ray queries, probe
-/// GI's numbers (`render.gi.*`: the path its rays trace on, its structures, what was lost) and
-/// the GPU memory in use and reserved.
+/// GI's numbers (`render.gi.*`: the path its rays trace on, what their update did, the software
+/// walk's scene), the frame's ray scene's (`render.ray.`: whether it is on, how often it was
+/// lost, and while it is on its instances, its structures' triangles, those compacted and those
+/// waiting to be freed) and the GPU memory in use and reserved.
 fn gi_and_memory(bridge: &mut Bridge) -> Option<Value> {
     let stats = bridge
         .call("engine.stats", json!({"prefix": "render."}))
@@ -1356,6 +1385,12 @@ fn gi_and_memory(bridge: &mut Bridge) -> Option<Value> {
                 || matches!(
                     key.as_str(),
                     "render.ray_queries"
+                        | "render.ray.on"
+                        | "render.ray.losses"
+                        | "render.ray.instances"
+                        | "render.ray.triangles"
+                        | "render.ray.compacted"
+                        | "render.ray.retired"
                         | "render.backend"
                         | "render.gpu_memory_mb"
                         | "render.gpu_reserved_mb"
@@ -1467,14 +1502,14 @@ fn round3(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
 }
 
-/// What a reading keeps besides the passes' GPU times: the CPU time of recording the rays'
-/// structures' builds and the sun's rays, of placing the instances and of the gather as a
-/// whole, of finishing and submitting the frame's commands (wgpu walks a top-level structure's
-/// instances again there), the render's CPU time in all, the probes planned and what a
-/// thousand of their rays cost, and what their update did (the budget's cut, the probes that
-/// traced and those awake after, of those counted).
+/// What a reading keeps besides the passes' GPU times: the CPU time of recording the frame's ray
+/// scene's builds and the sun's trace, of the probes' extract (with the gather and the placing
+/// of its instances where their rays walk in software), of finishing and submitting the frame's
+/// commands (wgpu walks a top-level structure's instances again there), the render's CPU time
+/// in all, the probes planned and what a thousand of their rays cost, and what their update did
+/// (the budget's cut, the probes that traced and those awake after, of those counted).
 const RAY_ROWS: [&str; 14] = [
-    "render.cpu.probe gi build",
+    "render.cpu.ray scene build",
     "render.cpu.ray shadows",
     "render.cpu.finish commands",
     "render.cpu.wait for the finishing threads",
@@ -1507,8 +1542,9 @@ fn sample(bridge: &mut Bridge, secs: f32) -> Result<Sample, String> {
         out.frame_ms += stats.get("frame_ms").and_then(Value::as_f64).unwrap_or(0.0);
         if let Some(metrics) = stats.get("metrics").and_then(Value::as_object) {
             for (key, value) in metrics {
-                // (The last line: the CPU's part of the rays' scene and how the probes' rays
-                // went, for the `ray_scene_*` rows. Not passes: no table or sum takes them.)
+                // (The last line: the CPU's part of the frame's ray scene and how the probes'
+                // rays went, for the `ray_*`, `no_ray_*` and `ray_scene_*` rows. Not passes: no
+                // table or sum takes them.)
                 let wanted = key.starts_with("render.gpu")
                     || key.starts_with("render.extra_views_gpu")
                     || key == "render.extra_views_ms"
@@ -1906,19 +1942,27 @@ fn run(args: &Args) -> Result<(), String> {
         }
         if let Some(state) = &base_state {
             let n = |key: &str| state.get(key).and_then(Value::as_f64).unwrap_or(-1.0);
+            // (The frame's ray scene's own numbers stand only while it is on.)
+            let scene = if n("render.ray.on") == 1.0 {
+                format!(
+                    "holds {} instances over {} triangles in its structures, {} compacted, {} waiting to be freed",
+                    n("render.ray.instances"),
+                    n("render.ray.triangles"),
+                    n("render.ray.compacted"),
+                    n("render.ray.retired"),
+                )
+            } else {
+                "is off".to_string()
+            };
             md.push_str(&format!(
-                "Probe GI's rays: {} (device ray queries {}, lost {} times); {} instances over {} triangles in structures, {} compacted, {} waiting to be freed. GPU memory: {:.0} MB in use, {:.0} MB reserved.\n\n",
+                "Probe GI's rays: {} (device ray queries {}); the frame's ray scene {scene}, lost {} times. GPU memory: {:.0} MB in use, {:.0} MB reserved.\n\n",
                 if n("render.gi.hardware_rays") == 1.0 {
                     "on the RT cores"
                 } else {
                     "in software"
                 },
                 n("render.ray_queries"),
-                n("render.gi.rt_losses"),
-                n("render.gi.rt_instances"),
-                n("render.gi.rt_triangles"),
-                n("render.gi.rt_compacted"),
-                n("render.gi.rt_retired"),
+                n("render.ray.losses"),
                 n("render.gpu_memory_mb"),
                 n("render.gpu_reserved_mb"),
             ));
@@ -2270,6 +2314,87 @@ mod tests {
         assert_eq!(switch_on(&mut game, &v).err().unwrap(), "no W");
         assert_eq!(game.sets, ["R", "R"]);
         assert_eq!(game.resources["R"], before[0].1);
+    }
+
+    #[test]
+    fn a_row_that_clears_bits_sends_the_rest_and_puts_back_what_was_on() {
+        let v = Variant {
+            name: "off",
+            resource: "R",
+            patch: json!({"trial_cuts_more": {"clear": 16}}),
+            times: &[],
+            also: Vec::new(),
+            note: "",
+        };
+        let before = json!({"trial_cuts_more": 2047, "trial_cuts": 5, "other": 3});
+        let mut game = Game {
+            resources: BTreeMap::from([("R".to_string(), before.clone())]),
+            ..Default::default()
+        };
+        let on = switch_on(&mut game, &v).unwrap();
+        assert_eq!(on.patch, json!({"trial_cuts_more": 2031}));
+        assert_eq!(
+            game.resources["R"],
+            json!({"trial_cuts_more": 2031, "trial_cuts": 5, "other": 3})
+        );
+        // The restore sends the value read before the row.
+        assert_eq!(on.back, [("R", json!({"trial_cuts_more": 2047}))]);
+        switch_back(&mut game, &on).unwrap();
+        assert_eq!(game.sets, ["R", "R"]);
+        assert_eq!(game.resources["R"], before);
+
+        // With bits to set beside, for either key: (on | set) & !clear.
+        let both = json!({
+            "trial_cuts_more": {"set": 16, "clear": 32},
+            "trial_cuts": {"clear": 1, "set": 2}
+        });
+        assert_eq!(
+            patch_against(
+                &both,
+                &[],
+                &json!({"trial_cuts_more": 2047, "trial_cuts": 5})
+            ),
+            json!({"trial_cuts_more": 2015, "trial_cuts": 6})
+        );
+        // Against the old way's bits, all 0: those set alone, and nothing for a clear alone.
+        assert_eq!(
+            patch_against(&both, &[], &json!({"trial_cuts_more": 0, "trial_cuts": 0})),
+            json!({"trial_cuts_more": 16, "trial_cuts": 2})
+        );
+        assert_eq!(
+            patch_against(&v.patch, &[], &json!({"trial_cuts_more": 0})),
+            json!({"trial_cuts_more": 0})
+        );
+        // Anything else goes as it stands, for the game to refuse: a key misspelled, a form
+        // with nothing to clear (it would send the value read, the baseline under the row's
+        // name), and one that only sets (a number says that).
+        for other in [
+            json!({"trial_cuts_more": {"clr": 16}}),
+            json!({"trial_cuts_more": {}}),
+            json!({"trial_cuts_more": {"set": 16}}),
+        ] {
+            assert_eq!(
+                patch_against(&other, &[], &json!({"trial_cuts_more": 2047})),
+                other
+            );
+        }
+    }
+
+    #[test]
+    fn every_rows_cut_bits_are_a_number_or_a_clearing_form() {
+        for v in variants() {
+            for (resource, patch, _) in v.parts() {
+                for key in ["trial_cuts", "trial_cuts_more"] {
+                    if let Some(bits) = patch.get(key) {
+                        assert!(
+                            cut_bits(bits).is_some(),
+                            "{} ({resource}): {key} {bits}",
+                            v.name
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
