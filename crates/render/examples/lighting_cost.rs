@@ -12,9 +12,12 @@
 //!
 //! The first number is the frames averaged per run (30); `--small` renders 480x270 instead of
 //! 1600x900 (lavapipe). Lavapipe's ratios are not a GPU's (its rasterizer and compute run on the
-//! CPU): read the shares on a real GPU. The last two runs add a lake-sized mirror
-//! (`PlanarReflection`) in front of the camera and print its view's cost (`render.extra_views*`)
-//! with its own shadow maps and with the main view's (`mirror_shares_lighting`).
+//! CPU): read the shares on a real GPU. The last three runs add a lake-sized mirror
+//! (`PlanarReflection`) in front of the camera: two draw its view, without
+//! `trial_cut_more::RAY_MIRROR_PICTURES`, and print the view's cost (`render.extra_views*`) with
+//! its own shadow maps and with the main view's (`mirror_shares_lighting`); the third prints
+//! the passes of its picture traced in the frame's ray pass, as the defaults draw it where the
+//! device holds the frame's ray scene.
 
 use std::collections::BTreeMap;
 
@@ -22,6 +25,7 @@ use engine_core::prelude::*;
 use engine_core::time::TimeSource;
 use engine_render::RenderDisabled;
 use engine_render::prelude::*;
+use engine_render::settings::trial_cut_more::RAY_MIRROR_PICTURES;
 
 type Tweak = fn(&mut RenderSettings);
 
@@ -172,9 +176,17 @@ fn main() {
             base = Some(m);
         }
     }
-    let mirrors: [(&str, Tweak); 2] = [
-        ("mirror, own maps", |s| s.mirror_shares_lighting = false),
-        ("mirror, main view's", |_| {}),
+    // The first two draw the mirror's view; the third keeps the defaults, which trace its
+    // picture in the frame's ray pass where the device holds the frame's ray scene.
+    let mirrors: [(&str, Tweak); 3] = [
+        ("mirror, own maps", |s| {
+            s.mirror_shares_lighting = false;
+            s.trial_cuts_more &= !RAY_MIRROR_PICTURES;
+        }),
+        ("mirror, main view's", |s| {
+            s.trial_cuts_more &= !RAY_MIRROR_PICTURES
+        }),
+        ("mirror, traced", |_| {}),
     ];
     for (name, tweak) in mirrors {
         let Some(m) = measure(frames, tweak, true) else {
@@ -182,11 +194,13 @@ fn main() {
         };
         let get = |k: &str| m.get(k).copied().unwrap_or(0.0);
         println!(
-            "{name:<22} extra view CPU {:6.2} ms  GPU {:6.2} ms  (views {:.0}, sharing {:.0})",
+            "{name:<22} extra view CPU {:6.2} ms  GPU {:6.2} ms  (views {:.0}, sharing {:.0})  \
+             traced {:6.2} ms",
             get("render.extra_views_ms"),
             get("render.extra_views_gpu_ms"),
             get("render.extra_views"),
             get("render.extra_views_shared_lighting"),
+            get("ray mirror pictures") + get("ray mirror levels"),
         );
     }
 }

@@ -593,16 +593,21 @@ pub struct WaterSettings {
     /// headless server whose boats should ride the same Kelvin wakes, a gallery that
     /// simulates without drawing. A few milliseconds a step; off by default.
     pub cpu_surface: bool,
-    /// Calm lakes and pools near the camera reflect through a planar reflection (an extra view
-    /// of the scene mirrored in the water: off-screen mountains, boats' undersides), not
-    /// screen-space reflections alone ([`crate::mirror`]).
+    /// Calm lakes and pools near the camera reflect through a planar reflection (the scene
+    /// mirrored in the water, drawn by an extra view or, where the frame's ray scene is held,
+    /// traced by the frame's rays: off-screen mountains, boats' undersides), not screen-space
+    /// reflections alone ([`crate::mirror`]). A traced picture shows off the screen only what
+    /// the frame's ray scene holds within its rays' 384 m (a mountain farther off that the
+    /// screen doesn't show reflects as sky), unless `trial_cut_more::RAY_MIRROR_FAR` gives it a
+    /// far view: the mirror's view drawn again at a quarter of its size for what lies past them.
     pub mirror_reflections: bool,
     /// The mirror's picture against the pixels the water covers on screen (0.05..2).
     pub mirror_resolution: f32,
-    /// The most the mirror's reflected view draws at (a game at a lower preset keeps its own;
-    /// `None`: the game's): the reflection, seen blurred and through the waves, skips the
-    /// costliest Ultra effects, as Unreal's planar reflections render with their own
-    /// show-flags and HDRP's planar probes with their own frame settings.
+    /// The most the mirror's reflected view draws at, where it is drawn (a traced picture has
+    /// no view; a game at a lower preset keeps its own; `None`: the game's): the reflection,
+    /// seen blurred and through the waves, skips the costliest Ultra effects, as Unreal's
+    /// planar reflections render with their own show-flags and HDRP's planar probes with their
+    /// own frame settings.
     pub mirror_quality: Option<engine_world::QualityPreset>,
     /// The wind roughens a lake only where it reaches the water: calm in the lee of banks and
     /// crags, rougher downwind ([`crate::shelter`]).

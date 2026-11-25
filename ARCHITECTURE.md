@@ -244,8 +244,9 @@ the surface reflects.
 
 **The frame's ray scene** (`trial_cut_more::RAY_WORLD`, on by default since step 10 of the
 ray-traced lighting round; `ray_scene/`, engine-design/rt-lighting-round.md): on a GPU with ray
-queries, every ray of the main view's frame (probe light, world reflections, and the sun's
-trace with `trial_cut_more::RAY_SUN`) traces one scene, and the probes gather none of their own
+queries, every ray of the main view's frame (probe light, reflections, the sun's trace with
+`trial_cut_more::RAY_SUN` and the lake mirror's picture with `RAY_MIRROR_PICTURES`) traces one
+scene, and the probes gather none of their own
 (their own hardware scene of before is gone). Features fill it on the render thread
 through `RenderFeature::ray_scene`, after the main view's `prepare_frame`: geometries (triangle
 ranges of the feature's own GPU buffers, which then carry `BLAS_INPUT`, or triangles on the
@@ -308,6 +309,9 @@ A feature's own draw may trace the scene too: `GpuShared::ray_group_layout` for 
 `FrameContext::ray_group` to bind (main view only, from `before_scene` on), and
 `ray_scene::water_reflection_lib` with its stub `WATER_REFLECTION_STUB` for the water's
 reflection ray (`trial_cut_more::RAY_WATER`, group 3 of the water bodies' pipeline).
+With `trial_cut_more::RAY_MIRROR_PICTURES` (on by default since step 10; `ray_mirror.rs`,
+ray_mirror.wgsl) a `PlanarReflection`'s picture is traced in the ray pass (passes "ray mirror
+pictures" and "ray mirror levels"): its camera is placed, its extra view not drawn.
 Without ray queries or two structures in a shader stage, with the switch, `probe_gi` or
 `gi_hardware_rays` off, or after the scene was lost three times in a run (`RAY_LOSSES_MOST`),
 nothing of it is made, and the probes and the half-size world reflections walk the probes' own

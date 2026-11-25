@@ -436,7 +436,8 @@ pub mod trial_cut_more {
         | FOG_REACH
         | RAY_WORLD
         | RAY_PROBES
-        | RAY_GROUND_MAP;
+        | RAY_GROUND_MAP
+        | RAY_MIRROR_PICTURES;
     /// The haze table (aerial.rs) carries the atmosphere on from depth slice to depth slice,
     /// one step across each slice, where it marched every slice's whole ray from the camera
     /// in 8 steps: 64 atmosphere steps a column, not 512. Both are estimates of the same
@@ -514,7 +515,8 @@ pub mod trial_cut_more {
     /// A reflection for every pixel up to `RenderSettings::ssr_max_roughness`, with
     /// [`RAY_WORLD`] and `RenderSettings::world_reflections`, in place of screen-space
     /// reflections over world reflections at half size
-    /// (ray_reflect.wgsl; pass "ray reflections", the last of the frame's ray pass; `gpu_sweep`
+    /// (ray_reflect.wgsl; pass "ray reflections", in the frame's ray pass after the sun's trace
+    /// and before the mirror pictures; `gpu_sweep`
     /// rows `ray_reflections`, `ray_reflections_rays_only`, `count_ray_reflections`). Each
     /// pixel's reflection marches the screen first, as screen-space reflections did, and takes
     /// what it meets from last frame's picture; otherwise a ray through the frame's ray scene,
@@ -562,8 +564,9 @@ pub mod trial_cut_more {
     /// Every [`crate::PlanarReflection`]'s picture (a lake mirror's) traced in the frame's ray
     /// pass in place of the extra view that draws it, with [`RAY_WORLD`] (ray_mirror.rs,
     /// ray_mirror.wgsl; passes "ray mirror pictures", in the ray pass after the reflections,
-    /// and "ray mirror levels"; `gpu_sweep` rows `ray_mirror_pictures`,
-    /// `count_ray_mirror_pictures`, read against `ray_world` and `water_no_mirror`): the
+    /// and "ray mirror levels"; `gpu_sweep` rows `no_ray_mirror_pictures` and
+    /// `water_no_mirror` against the baseline, `ray_mirror_pictures` against `ray_world` under
+    /// `--old-way`, and `count_ray_mirror_pictures`): the
     /// mirror's view camera is placed as before but not drawn, and each texel's ray from the
     /// mirrored eye meets the plane and goes on from there as the main view's ray reflected in
     /// it, traced as every pixel's reflection traces one at roughness 0 ([`RAY_REFLECTIONS`]:
@@ -579,8 +582,8 @@ pub mod trial_cut_more {
     /// while on: about 26 MB at the lake);
     /// with `shade_skip::COUNT_MESH_RUNS` they are counted (`render.ray.mirror_screen`,
     /// `mirror_rays`, `mirror_reused`). A mirror drawn again after its traced pictures keeps
-    /// no picture for a frame, so its readers start over (the water's settling frames). Off by
-    /// default.
+    /// no picture for a frame, so its readers start over (the water's settling frames). On by
+    /// default since step 10 of the ray-traced lighting round.
     pub const RAY_MIRROR_PICTURES: u32 = 1024;
     /// What a traced mirror picture ([`RAY_MIRROR_PICTURES`]) shows past its rays' reach where the
     /// screen doesn't show it (a ridge above the top edge, seen only in a calm lake): the mirror's
@@ -794,8 +797,9 @@ pub struct RenderSettings {
     /// and both of its structures built again every frame (`render.ray.copies`; 18,432 fills
     /// both). What a full rebuild at the caps costs to build and to trace through
     /// (`gpu_sweep` rows `ray_scene_10k`, `_20k`, `_40k`; passes "ray scene build", "probe
-    /// gi", "world reflections", "ray shadows"). The copies show in the probes' light and in
-    /// reflections while it is on. Without the frame's ray scene it does nothing.
+    /// gi", "ray reflections" ("world reflections" with `trial_cut_more::RAY_REFLECTIONS`
+    /// cleared), "ray shadows", "ray mirror pictures"). The copies show in the probes' light
+    /// and in reflections while it is on. Without the frame's ray scene it does nothing.
     pub ray_scene_stress: u32,
     /// Meters from the camera within which the frame's ray scene holds everything that casts
     /// a shadow, whatever its size, and what casts none from 0.3 m in radius (160 by default).

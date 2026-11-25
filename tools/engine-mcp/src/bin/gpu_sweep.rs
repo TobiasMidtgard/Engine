@@ -1304,8 +1304,9 @@ impl Sample {
     /// The frame's GPU time: the main view's (the profiler's own total where it reports one,
     /// else its passes summed; a split pass's parts, "scene: meshes", are inside "scene") and
     /// the extra views' drawn before it (`render.extra_views_gpu_ms`, 0 without: the lake
-    /// mirror's view, its copy and levels included, which `ray_mirror_pictures` and
-    /// `water_no_mirror` take away).
+    /// mirror's view, its copy and levels included, where it is drawn: `no_ray_mirror_pictures`
+    /// puts it back on the default frame, `ray_mirror_pictures` and `water_no_mirror` take it away
+    /// under `--old-way`).
     fn gpu_ms(&self) -> f64 {
         let extra = self.mean("render.extra_views_gpu_ms");
         if self.sums.contains_key("render.gpu_ms") {

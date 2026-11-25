@@ -52,9 +52,10 @@ use crate::frame::{RenderingExtraView, perspective_infinite_reverse};
 /// meters across (X by Z, scaled by the transform), centered on the entity.
 ///
 /// Costs an extra view of the scene while the main camera sees it from above, at about the
-/// pixels it covers on screen times `resolution` (none while the frame's rays trace its picture,
-/// `trial_cut_more::RAY_MIRROR_PICTURES`; a small one of what lies past them with
-/// `trial_cut_more::RAY_MIRROR_FAR`).
+/// pixels it covers on screen times `resolution`. Where the frame's ray scene is held,
+/// `trial_cut_more::RAY_MIRROR_PICTURES` (on by default) traces that picture in the frame's ray
+/// pass instead (passes "ray mirror pictures", "ray mirror levels"), and `quality` does nothing;
+/// `trial_cut_more::RAY_MIRROR_FAR` then draws a small view of what lies past its rays.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[require(Transform)]
 #[serde(default)]
