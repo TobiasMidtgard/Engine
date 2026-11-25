@@ -544,6 +544,9 @@ fn the_ray_scene_lights_each_scene_as_the_software_walk_does() {
         assert_in_software_walk(&walk, name);
         let walk_instances = diag(&walk, "render.gi.instances");
         let walk_picture = picture(&mut walk, &format!("{name}_walk.png"));
+        // One app at a time: each holds a device's worth of memory, and four of these tests
+        // run side by side.
+        drop(walk);
 
         let mut world = app(true);
         scene(&mut world.world);
@@ -1100,6 +1103,9 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
         "a ray from every pixel: the ground fills the view, faces the sun and lies within reach"
     );
     assert_eq!(hits, 0, "nothing stands between open ground and the sun");
+    let lit = brightness(&mut open, "sun_open.png", WHOLE);
+    // One app at a time (see `the_ray_scene_lights_each_scene_as_the_software_walk_does`).
+    drop(open);
 
     // (The picture with the shadow maps alone: the rays are compared with the maps.)
     let mut roofed = under_the_sun(true);
@@ -1112,7 +1118,6 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
         rays > W * H * 9 / 10,
         "the ground and the roof's top shoot their rays ({rays})"
     );
-    let lit = brightness(&mut open, "sun_open.png", WHOLE);
     let roof_dark = shadowed(&picture(&mut roofed, "sun_roof.png"), lit);
     eprintln!(
         "under the roof: {hits} of {rays} rays stopped, {missed} missed, {wrong} false; \
@@ -1131,6 +1136,7 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
         "the still images agree with the rays where they are sure: {missed} missed, {wrong} \
          false of {rays}"
     );
+    drop(roofed);
 
     // The same roof casting no shadow (`MeshRenderer::without_shadows`): it is in the scene,
     // for the rays that ask what they meet; the sun's trace passes it, and no shadow map draws
@@ -1269,6 +1275,7 @@ fn a_thing_inside_its_shadow_stand_in_is_lit() {
     assert_in_ray_scene(&plain, "the wall that casts for itself");
     assert_eq!(diag(&plain, "render.ray.stand_ins"), 0.0);
     let plain_picture = picture(&mut plain, "stand_in_plain.png");
+    drop(plain);
     let mut inside = run(true);
     assert_in_ray_scene(&inside, "the wall inside its stand-in");
     assert_eq!(
@@ -2189,6 +2196,7 @@ fn things_that_keep_moving_are_lit_as_the_software_walk_lights_them() {
     }
     assert_in_software_walk(&walk, "moving boxes");
     let walk_picture = picture(&mut walk, "moving_walk.png");
+    drop(walk);
     let mut world = run(true);
     assert_in_ray_scene(&world, "moving boxes");
     let (instances, still, moving) = (
