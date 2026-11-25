@@ -513,9 +513,10 @@ fn turned_boxes_on(w: &mut World, ground_y: f64) {
 /// and mirrored) are lit through the frame's ray scene as the software walk of the probes' own
 /// scene lights them: the same triangles with the same looks, so the same pictures but for the
 /// output's dither and a ray through a triangle's very edge (which the hardware's watertight
-/// test and the software's Möller-Trumbore split differently). (`probe_gi.rs` held the probes'
-/// own hardware scene to the software walk so until step 10, when that scene went: this is the
-/// one comparison of the hardware rays with the software walk now.)
+/// test and the software's Möller-Trumbore split differently). (Until step 10 `probe_gi.rs` held
+/// the probes' own hardware scene to the software walk so; with that scene gone, the hardware
+/// rays' pictures are held to the software walk's here and in
+/// `things_that_keep_moving_are_lit_as_the_software_walk_lights_them`.)
 #[test]
 fn the_ray_scene_lights_each_scene_as_the_software_walk_does() {
     type Build = fn(&mut World);
@@ -1071,15 +1072,18 @@ fn shadowed(image: &image::RgbImage, lit: f32) -> u32 {
 }
 
 /// The sun's trace (`trial_cut_more::RAY_SUN`) through the frame's ray scene, by what each thing
-/// is to it. Over open ground none of its rays is stopped; under a roof those stopped are the
-/// pixels the frame draws in shadow. A roof that casts no shadow is in no class the trace asks
-/// and in no shadow map: the rays pass it, and the frame draws no shadow under it. A stand-in
-/// that casts for that roof (`ShadowOnly`) is in none of the trace's classes either
-/// (`SUN_TRACE_CASTS`), but a ray that met no caster asks the still structure's stand-ins
-/// (`ray_stopped` in lib_ray.wgsl): the stand-in stops the rays where its shadow falls, and the
-/// frame draws that shadow. (A pixel that faces away from the sun, or lies past the trace's
-/// reach, takes no ray, so the rays are counted as shares of the view. The trace's own tests,
-/// the open ground and the roof among them, are in ray_sun.rs.)
+/// is to it. Over open ground every pixel shoots a ray and none is stopped. Under a roof those
+/// stopped are the pixels the shadow maps draw in shadow, and where the maps' still images are
+/// sure of a pixel a ray toward the sun's center says the same: the roof's picture is taken with
+/// the maps alone (`shade_skip::RAY_SUN_TRACE_ONLY`: the trace runs and is counted, and the light
+/// pass takes no part of it), so the rays are held to a shadow they did not draw. A roof that
+/// casts no shadow is in no class the trace asks and in no shadow map: the rays pass it, and the
+/// frame, joined with the trace, draws no shadow under it. A stand-in that casts for that roof
+/// (`ShadowOnly`) is in none of the trace's classes either (`SUN_TRACE_CASTS`), but a ray that
+/// met no caster asks the still structure's stand-ins (`ray_stopped` in lib_ray.wgsl): the
+/// stand-in stops the rays where the maps, alone again, draw its shadow. (Under a roof a pixel
+/// that faces away from the sun takes no ray, so there the rays are counted as a share of the
+/// view. The trace's own tests, the open ground and the roof among them, are in ray_sun.rs.)
 #[test]
 fn the_suns_rays_are_stopped_where_the_shadow_falls() {
     let mut open = under_the_sun(false);
@@ -1090,13 +1094,16 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
     assert_in_ray_scene(&open, "open ground");
     let [rays, hits, missed, wrong] = sun_counts(&mut open);
     eprintln!("open ground: {hits} of {rays} rays stopped, {missed} missed, {wrong} false");
-    assert!(
-        rays > W * H * 9 / 10,
-        "the ground fills the view, faces the sun and lies within reach: {rays} rays"
+    assert_eq!(
+        rays,
+        W * H,
+        "a ray from every pixel: the ground fills the view, faces the sun and lies within reach"
     );
     assert_eq!(hits, 0, "nothing stands between open ground and the sun");
 
+    // (The picture with the shadow maps alone: the rays are compared with the maps.)
     let mut roofed = under_the_sun(true);
+    roofed.world.resource_mut::<RenderSettings>().debug_skip |= shade_skip::RAY_SUN_TRACE_ONLY;
     roofed.update_n(8);
     assert_in_ray_scene(&roofed, "under the roof");
     let [rays, hits, missed, wrong] = sun_counts(&mut roofed);
@@ -1109,7 +1116,7 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
     let roof_dark = shadowed(&picture(&mut roofed, "sun_roof.png"), lit);
     eprintln!(
         "under the roof: {hits} of {rays} rays stopped, {missed} missed, {wrong} false; \
-         {roof_dark} pixels drawn in shadow (open ground {lit:.1})"
+         {roof_dark} pixels the shadow maps draw in shadow (open ground {lit:.1})"
     );
     assert!(
         roof_dark > 300,
@@ -1117,7 +1124,12 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
     );
     assert!(
         hits.abs_diff(roof_dark) * 8 <= roof_dark,
-        "the rays stopped ({hits}) are the pixels in shadow ({roof_dark})"
+        "the rays stopped ({hits}) are the pixels the shadow maps draw in shadow ({roof_dark})"
+    );
+    assert!(
+        (missed + wrong) * 200 <= rays,
+        "the still images agree with the rays where they are sure: {missed} missed, {wrong} \
+         false of {rays}"
     );
 
     // The same roof casting no shadow (`MeshRenderer::without_shadows`): it is in the scene,
@@ -1167,7 +1179,9 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
 
     // That roof with a stand-in that casts for it (`ShadowOnly`, a little smaller, inside
     // it): the shadow maps draw the stand-in's shadow, and the stand-in, at rest in the still
-    // structure, stops the trace's rays where that shadow falls.
+    // structure, stops the trace's rays where that shadow falls. (The picture with the shadow
+    // maps alone again.)
+    unshadowed.world.resource_mut::<RenderSettings>().debug_skip |= shade_skip::RAY_SUN_TRACE_ONLY;
     unshadowed.world.spawn((
         Transform::from_translation(DVec3::new(0.0, 2.0, 0.0)),
         MeshRenderer::new(
@@ -1202,7 +1216,7 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
     let dark = shadowed(&picture(&mut unshadowed, "sun_stand_in.png"), lit);
     eprintln!(
         "with a stand-in: {hits} of {rays} rays stopped, {missed} missed, {wrong} false; {dark} \
-         pixels drawn in shadow"
+         pixels the shadow maps draw in shadow"
     );
     assert!(
         rays > W * H * 9 / 10,
@@ -1214,7 +1228,13 @@ fn the_suns_rays_are_stopped_where_the_shadow_falls() {
     );
     assert!(
         hits.abs_diff(dark) * 8 <= dark,
-        "the rays the stand-in stops ({hits}) are the pixels in its shadow ({dark})"
+        "the rays the stand-in stops ({hits}) are the pixels the shadow maps draw in its shadow \
+         ({dark})"
+    );
+    assert!(
+        (missed + wrong) * 200 <= rays,
+        "the still images agree with the rays where they are sure: {missed} missed, {wrong} \
+         false of {rays}"
     );
 }
 
@@ -1323,9 +1343,10 @@ fn a_dense_mesh_is_in_the_rays_at_a_coarse_level() {
     assert_in_ray_scene(&full, "the stone, whole");
     assert_eq!(diag(&full, "render.ray.triangles"), ground + whole);
     let [rays, hits_full, ..] = sun_counts(&mut full);
-    assert!(
-        rays > W * H * 9 / 10,
-        "the stone is not in view, the open ground is: {rays} rays"
+    assert_eq!(
+        rays,
+        W * H,
+        "a ray from every pixel: the stone is not in view, the open ground is"
     );
     assert!(hits_full > 100, "its shadow is: {hits_full} rays stopped");
     drop(full);
@@ -1387,7 +1408,7 @@ fn a_dense_mesh_is_in_the_rays_at_a_coarse_level() {
         "the structures' memory is read"
     );
     let [rays, hits, ..] = sun_counts(&mut app);
-    assert!(rays > W * H * 9 / 10, "the open ground: {rays} rays");
+    assert_eq!(rays, W * H, "a ray from every pixel of the open ground");
     assert!(
         hits.abs_diff(hits_full) * 8 <= hits_full,
         "the coarse stone casts the whole stone's shadow: {hits} rays stopped, {hits_full}"
@@ -2132,9 +2153,7 @@ fn a_reused_mesh_handle_is_another_geometry_and_an_edited_mesh_the_same() {
 /// other scenes. Of two surfaces in one plane a ray reports the one its structure comes to
 /// first. Here the ray scene holds the boxes and the room in two structures, the software walk
 /// in one hierarchy: the probes on the floor, whose downward rays end on that plane, may take
-/// the floor's underside (the inside of something) in one and the ground in the other (against
-/// the probes' own hardware scene, one structure, that lit 14 pixels between the boxes
-/// differently with nothing moving at all).
+/// the floor's underside (the inside of something) in one and the ground in the other.
 #[test]
 fn things_that_keep_moving_are_lit_as_the_software_walk_lights_them() {
     let run = |ray_world: bool| {
@@ -2254,15 +2273,16 @@ fn a_mirror_keeps_up_while_the_probe_grid_scrolls() {
 }
 
 /// The rays change paths while the game runs: the frame's ray scene is switched off and on
-/// (`trial_cut_more::RAY_WORLD`, as the GPU sweep's `ray_world` row does at every stop) for the
-/// room, and the hardware rays are (`RenderSettings::gi_hardware_rays`, as its `software_rays`
-/// row does) for the mirror. Either way the rays go to the software walk of the probes' own
-/// scene and the ray scene is dropped, then a new one is made and filled, with nothing lost,
-/// and each lights the room and the mirror as before, to within what the probes' light moves
-/// while it settles. In between, a switch every frame, each dropping a scene the GPU may still
-/// trace. (The hardware rays' switch was `probe_gi.rs`'s
-/// `the_rays_change_paths_while_the_game_runs` until step 10, between the probes' own hardware
-/// scene and the software walk; with that scene gone the two tests were one.)
+/// (`trial_cut_more::RAY_WORLD`, as the GPU sweep's `no_ray_world` row does at every stop, and
+/// its `ray_world` row under `--old-way`) for the room, and the hardware rays are
+/// (`RenderSettings::gi_hardware_rays`, as its `software_rays` row does) for the mirror. Either
+/// way the rays go to the software walk of the probes' own scene and the ray scene is dropped,
+/// then a new one is made and filled, with nothing lost, and each lights the room and the mirror
+/// as before, to within what the probes' light moves while it settles. In between, a switch
+/// every frame, each dropping a scene the GPU may still trace. (The hardware rays' switch was
+/// `probe_gi.rs`'s `the_rays_change_paths_while_the_game_runs` until step 10, between the
+/// probes' own hardware scene and the software walk; with that scene gone the two tests were
+/// one.)
 #[test]
 fn the_ray_scene_is_switched_while_the_game_runs() {
     type Build = fn(&mut World);
@@ -2719,7 +2739,8 @@ fn each_row_of_mesh_instances_is_in_the_rays() {
 
 /// The measuring fill (`RenderSettings::ray_scene_stress`) fills both structures to their caps
 /// with copies of what is there, each built in full every frame; it leaves the class counts,
-/// the still set and the valve alone, and its copies go at 0.
+/// the still set and the valve alone, and its copies go at 0, after which the structures are
+/// left alone again (nothing is built for a scene at rest).
 #[test]
 fn the_ray_scene_fills_to_its_caps_for_a_measurement() {
     const STILL: f64 = 16_384.0;
@@ -2777,6 +2798,15 @@ fn the_ray_scene_fills_to_its_caps_for_a_measurement() {
     assert_eq!(diag(&app, "render.ray.copies"), 0.0);
     assert_eq!(counts(&app), (2.0, 0.0, 0.0), "the copies are gone");
     assert_in_ray_scene(&app, "the copies gone");
+    // Gone, they leave the structures alone: a scene at rest builds nothing.
+    for frame in 0..3 {
+        app.update();
+        assert_eq!(
+            diag(&app, "render.ray.structures_built"),
+            0.0,
+            "frame {frame} after the copies went: no structure is built for a scene at rest"
+        );
+    }
 }
 
 /// A ground another feature brings through the hook as `RayClass::Ground`, as the terrain

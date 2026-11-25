@@ -14,16 +14,16 @@
 use engine_core::prelude::*;
 use engine_render::RenderDisabled;
 use engine_render::prelude::*;
-use engine_render::settings::trial_cut_more::{RAY_PROBES, RAY_WORLD};
+use engine_render::settings::trial_cut_more::{RAY_PROBES, RAY_WORLD, RAYS};
 
 const W: u32 = 160;
 const H: u32 = 120;
 /// The six axis directions, as the diagnostics name them (+x, -x, +y, -y, +z, -z).
 const AXES: [&str; 6] = ["px", "nx", "py", "ny", "pz", "nz"];
 
-/// Probe GI through the frame's ray scene (`bits`: `RAY_WORLD`, with `RAY_PROBES` or not), a
-/// small grid (8 x 4 x 8 probes 1.5 m apart, a quarter of them a frame without `RAY_PROBES`),
-/// quick to settle.
+/// Probe GI through the frame's ray scene (`bits`: `RAY_WORLD`, with `RAY_PROBES` or not; the
+/// round's other parts off whatever the defaults hold), a small grid (8 x 4 x 8 probes 1.5 m
+/// apart, a quarter of them a frame without `RAY_PROBES`), quick to settle.
 fn app(bits: u32) -> App {
     engine_core::log::init("error");
     let mut app = App::new();
@@ -46,7 +46,7 @@ fn app(bits: u32) -> App {
         s.gi_probe_grid = [8, 4, 8];
         s.gi_probes_per_frame = 64;
         s.gi_hysteresis = 0.5;
-        s.trial_cuts_more |= bits;
+        s.trial_cuts_more = (s.trial_cuts_more & !RAYS) | bits;
     }
     app
 }

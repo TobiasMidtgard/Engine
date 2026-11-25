@@ -3,9 +3,10 @@
 //! Where the frame's ray scene is held ([`crate::ray_scene`]: a GPU with ray queries,
 //! `RenderSettings::gi_hardware_rays` and `trial_cut_more::RAY_WORLD`, on by default) the rays
 //! trace it on the ray-tracing cores and the probes gather nothing themselves. Elsewhere (no ray
-//! queries, either switch off, or the ray scene lost `RAY_LOSSES_MOST` times) the rays walk the
-//! probes' own scene in software (`bvh.rs`): a hierarchy per mesh, built when it first shows up
-//! (large meshes on a worker thread), and one over the instances near the grid. A hit
+//! queries, too few structures a stage, either switch off, or the ray scene lost
+//! `RAY_LOSSES_MOST` times) the rays walk the probes' own scene in software (`bvh.rs`): a
+//! hierarchy per mesh, built when it first shows up (large meshes on a worker thread), and one
+//! over the instances near the grid. A hit
 //! is lit by the sun and the point lights through shadow rays, by its own glow and by last
 //! frame's probes (so light bounces more than once over frames); a miss sees the environment
 //! map. `cs_update` blends the rays into each probe's octahedral irradiance and distance maps

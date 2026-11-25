@@ -247,12 +247,16 @@ fn main() {
             ));
             capture_now(&mut app.world, &path).expect("screenshot");
             let d = app.world.resource::<Diagnostics>();
+            // (The instances the probes gathered for the software walk, and those in the frame's
+            // ray scene where the rays trace that instead.)
             println!(
-                "{} ({:.1} s for {FRAMES} frames; {} probes traced a frame, {} instances, gpu {:.1} ms)",
+                "{} ({:.1} s for {FRAMES} frames; {} probes traced a frame, instances {} gathered \
+                 and {} in the ray scene, gpu {:.1} ms)",
                 path.display(),
                 started.elapsed().as_secs_f32(),
                 d.get("render.gi.probes_updated").unwrap_or(0.0),
                 d.get("render.gi.instances").unwrap_or(0.0),
+                d.get("render.ray.instances").unwrap_or(0.0),
                 d.get("render.gpu_ms").unwrap_or(0.0),
             );
         }

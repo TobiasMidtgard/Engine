@@ -9,10 +9,10 @@
 // reflection's ray) and `shade_hit`:
 // * the frame's ray scene: lib_ray.wgsl and probe_gi_rays.wgsl (ray queries against the scene
 //   every feature fills, ray_scene/mod.rs);
-// * the probes' own scene, wherever the frame's ray scene is not traced (no ray queries,
-//   `trial_cut_more::RAY_WORLD` or `gi_hardware_rays` off, the scene given up):
-//   probe_gi_trace_sw.wgsl and probe_gi_scene_old.wgsl (a software walk of the meshes'
-//   hierarchies, probe_gi/bvh.rs).
+// * the probes' own scene, wherever the frame's ray scene is not traced (no ray queries, too
+//   few structures a stage, `trial_cut_more::RAY_WORLD` or `gi_hardware_rays` off, the scene
+//   given up): probe_gi_trace_sw.wgsl and probe_gi_scene_old.wgsl (a software walk of the
+//   meshes' hierarchies, probe_gi/bvh.rs).
 //
 // Probes with nothing within `SLEEP_REACH` probe spacings sleep (Majercik et al. 2021, section
 // 6): they light no surface, so they trace one turn in `SLEEP_TURNS` and keep their light the

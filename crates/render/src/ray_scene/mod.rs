@@ -104,7 +104,7 @@ pub(crate) const STRESS_REACH: [f32; 3] = [256.0, 3.0, 256.0];
 
 /// Where copy `k` of the measurement's stands, from the instance it copies (meters): the R2
 /// sequence over the reach, so any number of copies covers it evenly and none stand in rows.
-pub(crate) fn stress_offset(k: u32) -> [f32; 3] {
+fn stress_offset(k: u32) -> [f32; 3] {
     // 1/g, 1/g^2, 1/g^3 of the plastic number's three-dimensional cousin (g^4 = g + 1).
     const STEP: [f64; 3] = [
         0.819_172_513_396_164_4,

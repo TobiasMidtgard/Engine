@@ -1084,9 +1084,10 @@ const FEW_PROBES: u32 = 16;
 
 /// On the frame's ray scene a scene starts empty (a frame with no mesh near traces nothing), and
 /// a large mesh is in the rays within `STILL_EVERY` frames of showing up: the GPU builds its
-/// structure (no worker of the probes' gather builds anything), compacts it once it has served
-/// a while (`render.ray.compacted`), and loses nothing; the rays see it: the sphere keeps most
-/// of the noon sky out. (The software walk's worker build is
+/// structure (the probes gather nothing, so no worker of theirs builds anything), compacts it
+/// once it has served a while (`render.ray.compacted`), builds the fence that orders the next
+/// top-level build after the compaction's copy (`render.ray.fences`), and loses nothing; the
+/// rays see it: the sphere keeps most of the noon sky out. (The software walk's worker build is
 /// `a_large_mesh_builds_on_a_worker_and_then_blocks_the_sky`.)
 #[test]
 fn on_ray_tracing_hardware_a_large_mesh_is_in_the_rays_at_once() {
@@ -1116,7 +1117,10 @@ fn on_ray_tracing_hardware_a_large_mesh_is_in_the_rays_at_once() {
         diag(app, "render.ray.still_instances") + diag(app, "render.ray.moving_instances")
     };
     assert_eq!(built(&app), 0.0, "nothing near the camera");
-    let compacted = diag(&app, "render.ray.compacted");
+    let (compacted, fences) = (
+        diag(&app, "render.ray.compacted"),
+        diag(&app, "render.ray.fences"),
+    );
     large_sphere(&mut app.world);
     let mut seen_after = None;
     for frame in 1..=STILL_EVERY {
@@ -1131,7 +1135,16 @@ fn on_ray_tracing_hardware_a_large_mesh_is_in_the_rays_at_once() {
         seen_after.is_some(),
         "the sphere is not in the rays {STILL_EVERY} frames after it showed up"
     );
-    assert_eq!(diag(&app, "render.gi.building"), 0.0, "no worker builds");
+    // The probes gather nothing on the frame's ray scene: no instance of theirs, and no
+    // hierarchy of the sphere built on a worker for the software walk.
+    assert_eq!(
+        (
+            diag(&app, "render.gi.instances"),
+            diag(&app, "render.gi.meshes")
+        ),
+        (0.0, 0.0),
+        "the probes gathered the sphere into a scene of their own"
+    );
     // A structure is compacted once it has served a while (`COMPACT_AFTER_FRAMES` in
     // ray_scene/blas.rs, 120): frames of few probes until it is.
     app.world
@@ -1150,13 +1163,18 @@ fn on_ray_tracing_hardware_a_large_mesh_is_in_the_rays_at_once() {
         compacted_after.is_some(),
         "the sphere's structure was never compacted"
     );
-    // The frames after the swap went through with nothing lost, the sphere still in the rays.
+    // The frames after the swap (the still structure's next build, within `STILL_EVERY` frames,
+    // its top-level build ordered after the copy by the fence, as nothing else is built) went
+    // through with nothing lost, the sphere still in the rays.
     app.world
         .resource_mut::<RenderSettings>()
         .gi_probes_per_frame = 16 * 8 * 16;
-    app.update_n(2);
+    app.update_n(STILL_EVERY);
     assert!(on_hardware(&app));
     assert_eq!(built(&app), 1.0, "the compacted sphere is in the rays");
+    let fenced = diag(&app, "render.ray.fences");
+    eprintln!("fences built: {fenced}, {fences} before the sphere");
+    assert!(fenced > fences, "the fence built for the swap");
     let on = shoot(app, 12, "rt_large_sphere.png", UPPER).expect("GPU");
     let off = {
         let mut app = crate::app(false);

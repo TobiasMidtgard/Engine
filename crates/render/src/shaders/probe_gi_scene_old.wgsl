@@ -1,9 +1,9 @@
 // Probe GI's own scene (probe_gi.wgsl composes after this, the rays' walk before it): the
 // meshes around the grid as the probes gather them themselves, for the software walk
-// (probe_gi_trace_sw.wgsl), wherever the frame's ray scene is not traced (no ray queries,
-// `trial_cut_more::RAY_WORLD` or `gi_hardware_rays` off, the scene given up). The instances
-// are relative to an anchor that moves in 64 m steps (`GiPass::anchor`), so they stay put
-// while the camera moves.
+// (probe_gi_trace_sw.wgsl), wherever the frame's ray scene is not traced (no ray queries, too
+// few structures a stage, `trial_cut_more::RAY_WORLD` or `gi_hardware_rays` off, the scene
+// given up). The instances are relative to an anchor that moves in 64 m steps
+// (`GiPass::anchor`), so they stay put while the camera moves.
 struct Instance {
     // rows of the anchor-relative -> mesh transform
     to_local_x: vec4<f32>,
