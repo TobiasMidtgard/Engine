@@ -25,6 +25,14 @@ env:
   # linking wgpu, naga and bevy_ecs) filled the runner's disk and the linker died with
   # "signal 7 [Bus error]". Panic messages still name the file and line.
   CARGO_PROFILE_DEV_DEBUG: "0"
+  # On lavapipe, a CPU adapter, the probes' time budget is never timed, so with
+  # `trial_cut_more::RAY_PROBES` (on by default since step 10 of the ray-traced lighting round)
+  # every frame traced four times `gi_probes_per_frame`, 8,192 probes, where a GPU's budget holds
+  # them to what fits: with every part of the round on, the four render test binaries that grew
+  # most took 669 s, against 613 s with this cap and 580 s with the ray scene alone (24 Nov). The
+  # cap holds the raised count at the default 2,048 (crates/render/src/settings.rs,
+  # `gi_probes_cap`); the probes' own test of the raised rate sets fewer.
+  ENGINE_GI_PROBES_PER_FRAME: "2048"
 
 jobs:
   check:

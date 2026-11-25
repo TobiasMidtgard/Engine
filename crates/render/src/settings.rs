@@ -430,7 +430,8 @@ pub mod trial_cut {
 /// Bits of [`RenderSettings::trial_cuts_more`]: cuts past the 24 of [`trial_cut`].
 pub mod trial_cut_more {
     /// Those that are how the frame is drawn (see [`super::trial_cut::DEFAULT`]).
-    pub const DEFAULT: u32 = AERIAL_STEPWISE | GROUND_STILL | SHADOW_TILES | FOG_REACH | RAY_WORLD;
+    pub const DEFAULT: u32 =
+        AERIAL_STEPWISE | GROUND_STILL | SHADOW_TILES | FOG_REACH | RAY_WORLD | RAY_PROBES;
     /// The haze table (aerial.rs) carries the atmosphere on from depth slice to depth slice,
     /// one step across each slice, where it marched every slice's whole ray from the camera
     /// in 8 steps: 64 atmosphere steps a column, not 512. Both are estimates of the same
@@ -481,8 +482,8 @@ pub mod trial_cut_more {
     /// probe whose rays mostly meet the inside of something (one stuck in the ground, a rock
     /// or a wall, which lights nothing) sleeps as one with nothing near does: it traces one
     /// turn in eight. The probes' work a frame is `render.gi.probes_budget_cut` (what the
-    /// budget held back), `probes_traced` and `probes_awake`. Off by default until its
-    /// pictures and timings are in. The software walk does as before.
+    /// budget held back), `probes_traced` and `probes_awake`. On by default since step 10 of
+    /// the ray-traced lighting round. The software walk does as before.
     pub const RAY_PROBES: u32 = 32;
     /// The sun's rays from the prepass's pixels, with [`RAY_WORLD`] (ray_scene/sun.rs,
     /// ray_sun.wgsl; pass "ray shadows", in the frame's ray pass after the probes; `gpu_sweep`
@@ -758,11 +759,14 @@ pub struct RenderSettings {
     /// Probes along x, y and z (at most 16 384 in all).
     pub gi_probe_grid: [u32; 3],
     /// Probes traced per frame at most (probes the camera's move brings in first, then the rest
-    /// in turn).
+    /// in turn); four times this where the probes trace the frame's ray scene with
+    /// `trial_cut_more::RAY_PROBES` (on by default).
     pub gi_probes_per_frame: u32,
     /// GPU milliseconds a frame the probes may take: timestamps measure their cost per ray and
-    /// each frame traces the probes that fit, up to `gi_probes_per_frame`. 0, a software GPU or
-    /// a GPU without timestamps: always `gi_probes_per_frame`.
+    /// each frame traces the probes that fit, up to the most a frame (`gi_probes_per_frame`, or
+    /// four times it within 1.6 times this budget with `trial_cut_more::RAY_PROBES` on the
+    /// frame's ray scene). 0, a software GPU or a GPU without timestamps: always that most
+    /// (`ENGINE_GI_PROBES_PER_FRAME` caps it, as a budget would).
     pub gi_budget_ms: f32,
     /// Rays per traced probe, 16..256.
     pub gi_rays_per_probe: u32,

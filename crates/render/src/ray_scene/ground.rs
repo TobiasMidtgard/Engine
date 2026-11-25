@@ -25,8 +25,10 @@ const CELL_M: f64 = 64.0;
 /// where it keeps its row's colour. (While a draw waits for the throttle, the rays read the
 /// centre last drawn, which can be farther off.)
 const REACH_M: f64 = 40.0;
-/// Frames from one draw to the next, at least (the default probe update reaches each probe
-/// every eighth frame, so a map this old adds at most one update's lag to the light).
+/// Frames from one draw to the next, at least. (The map is made only with the frame's ray
+/// scene, where `trial_cut_more::RAY_PROBES`, on by default, reaches each probe of the default
+/// grid every other frame: a map this old adds up to four updates' lag to the probes' light;
+/// at the base rate, every eighth frame, it was one.)
 pub(super) const REDRAW_FRAMES: u64 = 8;
 /// Height of the slab the map sees, centred on the camera (meters).
 const DEPTH_M: f32 = 8192.0;

@@ -226,7 +226,7 @@ frame as fit `gi_budget_ms` of GPU time, in compute against the frame's ray scen
 where the GPU holds it, elsewhere against the probes' own scene, a software BVH of the
 `MeshRenderer`s near it (one per mesh, large ones built on workers; one over the instances,
 gathered again only when an entity, asset or the snapped region changes). Probes with nothing
-near sleep and trace one turn in eight. With `trial_cut_more::RAY_PROBES` (off by default),
+near sleep and trace one turn in eight. With `trial_cut_more::RAY_PROBES` (on by default since step 10),
 where the rays trace the frame's ray scene, four times the probes are traced a frame within
 1.6 times the budget, and probes stuck inside something sleep too; `render.gi.probes_awake`
 and `probes_traced` count, read back some frames late, what the update did. Hits are lit by
