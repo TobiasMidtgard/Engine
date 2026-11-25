@@ -299,7 +299,10 @@ chambers and forest floors, and the terrain the patches a walk of its own picks 
 the camera looks, at the view's detail within 144 m and none smaller than a third of its
 distance beyond, out to `ray_far_reach` (the nearest 512, `RayView::ground_patches`, of
 its terrains that cast), each built from its slot of the vertex pages with its skirts and
-placed as `Ground` in the `Atmosphere`'s ground colour;
+placed as `Ground` in the `Atmosphere`'s ground colour, which a hit gives up for the ground
+colour map's (`trial_cut_more::RAY_GROUND_MAP`, on by default since step 10;
+`ray_scene/ground.rs`: the terrain draws its albedo from above into a map 768 m across around
+the camera, pass "ray ground map");
 `ray_scene::wanted` tells a feature in its main view's prepare whether the scene will ask.
 A feature's own draw may trace the scene too: `GpuShared::ray_group_layout` for its pipeline,
 `FrameContext::ray_group` to bind (main view only, from `before_scene` on), and

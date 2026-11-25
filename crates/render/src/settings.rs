@@ -430,8 +430,13 @@ pub mod trial_cut {
 /// Bits of [`RenderSettings::trial_cuts_more`]: cuts past the 24 of [`trial_cut`].
 pub mod trial_cut_more {
     /// Those that are how the frame is drawn (see [`super::trial_cut::DEFAULT`]).
-    pub const DEFAULT: u32 =
-        AERIAL_STEPWISE | GROUND_STILL | SHADOW_TILES | FOG_REACH | RAY_WORLD | RAY_PROBES;
+    pub const DEFAULT: u32 = AERIAL_STEPWISE
+        | GROUND_STILL
+        | SHADOW_TILES
+        | FOG_REACH
+        | RAY_WORLD
+        | RAY_PROBES
+        | RAY_GROUND_MAP;
     /// The haze table (aerial.rs) carries the atmosphere on from depth slice to depth slice,
     /// one step across each slice, where it marched every slice's whole ray from the camera
     /// in 8 steps: 64 atmosphere steps a column, not 512. Both are estimates of the same
@@ -539,7 +544,8 @@ pub mod trial_cut_more {
     /// row's one colour, which it keeps outside the map and gives way to over the outer 32 m.
     /// Main view only. `render.ray.ground_map`, `ground_draws`, `ground_drawers`, `ground_mb`
     /// (9.3 MiB while on, with its depth); `RenderSettings::ray_ground_every_frame` draws it
-    /// every frame for a measurement. Off by default.
+    /// every frame for a measurement. On by default since step 10 of the ray-traced lighting
+    /// round.
     pub const RAY_GROUND_MAP: u32 = 512;
     /// The water's own reflection ray, with [`RAY_WORLD`] (ray_water.wgsl,
     /// [`crate::ray_scene::water_reflection_lib`]; `gpu_sweep` row `ray_water`, read against
