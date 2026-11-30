@@ -311,7 +311,10 @@ A feature's own draw may trace the scene too: `GpuShared::ray_group_layout` for 
 reflection ray (`trial_cut_more::RAY_WATER`, group 3 of the water bodies' pipeline).
 With `trial_cut_more::RAY_MIRROR_PICTURES` (on by default since step 10; `ray_mirror.rs`,
 ray_mirror.wgsl) a `PlanarReflection`'s picture is traced in the ray pass (passes "ray mirror
-pictures" and "ray mirror levels"): its camera is placed, its extra view not drawn.
+pictures" and "ray mirror levels"): its camera is placed, its extra view not drawn, except
+as the picture's far view (`RAY_MIRROR_FAR`, on by default too: the view again at a quarter
+of the picture's size each way, drawing only what lies past the rays' reach, such as a ridge
+above the top edge).
 Without ray queries or two structures in a shader stage, with the switch, `probe_gi` or
 `gi_hardware_rays` off, or after the scene was lost three times in a run (`RAY_LOSSES_MOST`),
 nothing of it is made, and the probes and the half-size world reflections walk the probes' own

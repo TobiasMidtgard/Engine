@@ -437,7 +437,8 @@ pub mod trial_cut_more {
         | RAY_WORLD
         | RAY_PROBES
         | RAY_GROUND_MAP
-        | RAY_MIRROR_PICTURES;
+        | RAY_MIRROR_PICTURES
+        | RAY_MIRROR_FAR;
     /// The haze table (aerial.rs) carries the atmosphere on from depth slice to depth slice,
     /// one step across each slice, where it marched every slice's whole ray from the camera
     /// in 8 steps: 64 atmosphere steps a column, not 512. Both are estimates of the same
@@ -610,7 +611,8 @@ pub mod trial_cut_more {
     /// is an extra view (`render.extra_views`, `extra_views_gpu_ms`);
     /// `render.ray.mirror_far` (views drawn for traced pictures this frame), `mirror_far_texels`
     /// (their texels). `gpu_sweep` rows `ray_mirror_far` and `ray_mirror_far_half` against
-    /// `ray_mirror_pictures`. Main view only. Off by default.
+    /// `ray_mirror_pictures`. Main view only. On by default since step 10 of the ray-traced
+    /// lighting round.
     pub const RAY_MIRROR_FAR: u32 = 2048;
     /// Every bit of the ray-traced lighting round: [`RAY_WORLD`] and the parts that need it.
     /// A test about one part, or about the frame without the rays, clears these from the
