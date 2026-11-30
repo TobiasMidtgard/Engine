@@ -810,6 +810,13 @@ impl Region {
             1.0 - under
         }
     }
+
+    /// How many hairs a lock of the region's hanging hair has, against a full head's. The
+    /// hair left loose under a half-up style is a thin sheet with nothing lying over it:
+    /// thrown over a shoulder in full-sized locks it lay there as a few ribbons.
+    fn lock(self) -> f32 {
+        if self == Region::Under { 0.5 } else { 1.0 }
+    }
 }
 
 /// Where the hair left loose under a half-up style begins, round the head from the front (rad:
@@ -1014,7 +1021,7 @@ fn grow_scalp_as(
     // Guides first: one per clump, grown in full; then the hairs that follow them.
     // Long hair gathers into fewer, bigger locks.
     let per_guide = if g.gravity > 0.5 {
-        (HANGING_PER_GUIDE * BUNCHED_DENSITY) as usize
+        (HANGING_PER_GUIDE * BUNCHED_DENSITY * region.lock()) as usize
     } else {
         65
     };
