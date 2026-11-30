@@ -22,6 +22,19 @@ Background research: `game-engine-research/graphics.md` in the project files.
   the physics scene, patch by patch) raises it, so the stream parts and piles up round it, and
   terrain edits re-read the ground under it. Fixed scenery that stood there when the stream
   was made is left out (the stream was laid round it).
+- **Surf and swash** (`swash`): where a body meets a beach the shallow-water equations take
+  over from its waves (finite volumes, HLL fluxes, hydrostatic reconstruction, on the GPU, in
+  a 64 m window round the camera). The surf zone lies inside a strip set by the waves coming in
+  (`Strip::for_waves`: free from where the water is twice as deep as they are high), so a swell
+  shoals, steepens and breaks into bores that cross the shallows, run up the sand and drain
+  back; a lake's ripples and wakes still break on the last meter. Rocks standing in it
+  (`ShoreRock`) are raised in its bed: the water piles up on their weather side, wraps round
+  and leaves a wake. Where it breaks (a bore's front, sheets meeting, water thrown at rock) it
+  foams, drives air under that rises as a pale cloud for a second or two, stirs sand off the
+  bed and throws spray (`render/spray.rs`: clumps flown on the CPU, drawn with the falls'
+  cards). `WaterSettings::sim_quality` (console: `water.quality`) sets its cells: 25, 12.5, 8
+  or 6 cm; unset it follows the game's quality preset one step under the top, and it can
+  change while the game runs.
 - **Interaction**: a fluid field follows the camera (or the first `SimulationFocus`) over the
   nearest interactive body, or the stream beside it (where rings, wakes and foam drift
   downstream with the current): shallow water on a staggered grid, so pushes make ripples that
@@ -110,6 +123,7 @@ while it loads (`WaterLoading::is_ready` waits for them), so the spawn itself on
 | Crag across the tarn: a spring cascading down a crevice into a cove | Falls in tiers: a free fall onto a ledge pool, rapids down a slab, a curtain sliding down a face, a last fall into the lake that parts round a boss into two tongues |
 | Pond, spill ditch and culvert | Water pooling at the foot of the stream, a drain |
 | Two rain showers | Raindrop rings on water, puddles filling in hollows |
+| Sea cove west of the hill: a sandy bay, a half-meter swell, boulders in the surf (`demo::cove`) | The surf zone: the swell breaking into bores, white water and the air under it, spray, wash round the boulders, run-up and backwash on the sand |
 
 `tests/demo_area.rs` runs the area for 12 s without drawing and checks each case: floating order
 by density, the ice block's freeboard, the concrete block on the bed, the stream running and the
@@ -122,8 +136,12 @@ cargo run -p engine_water --example water_gallery --release -- <out_dir> [second
 ```
 
 Views: overview, falls, shore, under, pond, wake, aerial, swirl (looking down on the
-motorboat's wake), ditch, cascade, crevice, ford (a wader in the stream). Asked for one
-view, it simulates from there, so a stream's interactive water is live in it.
+motorboat's wake), ditch, cascade, crevice, ford (a wader in the stream), cove, cove_surf,
+cove_rocks, cove_air. Asked for one view, it simulates from there, so a stream's interactive
+water is live in it. The surf only runs while frames are drawn: `GALLERY_FRAMES=170` draws that
+many at each view first (small ones until the last few), `GALLERY_SIZE=2560x1440` sets the
+pictures' size, and `ENGINE_WATER_OLD_SURF=1` runs the shallows as before the surf zone, to
+compare.
 
 To try shader changes without rebuilding, point `ENGINE_WATER_SHADER` at a copy of
 `src/render/water.wgsl`; the gallery and the showcase then load the shader from that file.
@@ -144,7 +162,8 @@ ask the core owner to add it rather than depending on another module's crate.
 - Oceans: an FFT spectrum, horizon LOD and a showcase coast; planet oceans (spherical surface,
   per-planet gravity and optics).
 - Boats beyond the fine level (32 m from the camera) float on the coarse level's waves too.
-- Wave shoaling and shore breakers from a depth map of the ground under each body.
+- Plunging breakers as geometry (the swash's bores are spilling breakers: a height field cannot
+  curl over).
 
 ## Checklist
 

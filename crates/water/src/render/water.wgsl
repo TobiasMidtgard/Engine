@@ -83,6 +83,7 @@ struct WaterUniform {
 @group(1) @binding(11) var shelter_tex: texture_2d<f32>;    // wind exposure over the nearest lake: 0 lee .. 1 open
 @group(1) @binding(12) var swash_a: texture_2d<f32>;        // the swash: level drawn (m over its datum; below -1e3 none), depth (m), strip weight, foam
 @group(1) @binding(13) var swash_b: texture_2d<f32>;
+@group(1) @binding(15) var swash_c: texture_2d<f32>;        // what breaking leaves: air under the surface, breaking now, sand stirred up, the wall's share
 @group(1) @binding(14) var trail_tex: texture_2d<f32>;       // foam and bubbles the ripple grid's wakes left, 4 times wider        // what its sand remembers: sheen, damp, mark, bed (m over the datum)
 
 // The body being shaded reflects through the lake mirror (set by fs_body).
@@ -628,6 +629,26 @@ fn swash_sand(rel_xz: vec2<f32>) -> vec4<f32> {
     if (any(uv <= vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0))) { return vec4<f32>(0.0, 0.0, 0.0, -1e9); }
     let t = textureSampleLevel(swash_b, linear_clamp, uv, 0.0);
     return vec4<f32>(t.xyz * grid_fade(uv), water.g.swash2.x + t.w);
+}
+
+// What breaking has left in the swash at a camera-relative x/z: (air under the surface,
+// breaking now, sand stirred up, the share of it that is water thrown against rock).
+fn froth_at(rel_xz: vec2<f32>) -> vec4<f32> {
+    if (water.g.swash.w < 0.5) { return vec4<f32>(0.0); }
+    let uv = (rel_xz - water.g.swash.xy) / water.g.swash.z;
+    if (any(uv <= vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0))) { return vec4<f32>(0.0); }
+    return textureSampleLevel(swash_c, linear_clamp, uv, 0.0) * grid_fade(uv);
+}
+
+// Sand a breaker has stirred off the bed (`silt` 0..1): the water turns milky and sand-colored
+// and hides the bottom, as a surf zone's does between sets.
+fn stirred(look: WaterLook, silt: f32) -> WaterLook {
+    if (silt < 0.004) { return look; }
+    let sand = vec3<f32>(0.62, 0.53, 0.37);
+    return WaterLook(look.absorb + vec3<f32>(0.25, 0.12, 0.08) * silt,
+                     look.scattering + 1.6 * silt,
+                     mix(look.scatter_color, sand, saturate(silt * 1.3)), look.roughness,
+                     look.foam, look.caustics * (1.0 - 0.7 * silt), look.refraction);
 }
 
 // The swash's slope at a camera-relative x/z (d level/dx, d level/dz).
@@ -1649,7 +1670,10 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         given_fog_in = in.fog_in;
         given_fog_t = in.fog_t;
     }
-    let look = flood_plume(body_look(bi), in.rel);
+    // What the breakers have left here: air, white water, sand off the bed.
+    var froth = vec4<f32>(0.0);
+    if (sw.w > 0.0) { froth = froth_at(in.rest) * sw.w; }
+    let look = stirred(flood_plume(body_look(bi), in.rel), froth.z);
     let dist = length(in.rel);
     // Size of a pixel here, meters: drop detail finer than that.
     let pixel = pixel_footprint(in.rel);
@@ -1743,7 +1767,14 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // The swash's foam is a thin film riding sheets of water centimeters deep: lace
         // and streaks, never a white sheet, however much the bores have churned (a sheet
         // only where it is fresh and thick, which the lake's own breaking draws).
-        foam += min(sw.foam, 0.6) * sw.w * 1.1;
+        // What a bore leaves thins fast behind it, from a packed white to open lace.
+        let left = mix(sw.foam, sw.foam * sw.foam, 0.8);
+        foam += min(left, 0.6) * sw.w * 1.1;
+        // Where it is breaking this moment (a bore's front, water thrown on a rock, two
+        // sheets meeting) the white is fresh and packed; behind it the air it drove under
+        // rises as a pale cloud for a couple of seconds.
+        foam += froth.y * 1.3 + smoothstep(0.1, 0.8, froth.x) * 0.55;
+        bubbles += froth.x * 0.9;
     }
     var color: vec3<f32>;
     // Seen from below when the camera is under the water (at the waterline, where it is).
@@ -2059,7 +2090,11 @@ fn vs_falls(v: FallIn, @builtin(instance_index) layer: u32) -> FallOut {
     out.kind = v.uv_speed.w;
     out.edge = v.edge.x;
     out.jet = v.edge.yzw;
-    if (out.kind > 1.5) {
+    if (out.kind > 2.5) {
+        // The surf's spray, flown on the CPU (`spray.rs`): how far through its flight it is
+        // comes with it.
+        out.look = vec4<f32>(v.across_side.w, v.normal_frac.w, 0.0, 0.0);
+    } else if (out.kind > 1.5) {
         // A splash clump flies on its arc and falls back, over and over (`splash_crown`):
         // thrown at `across_side.xyz` m/s, landing again after `uv_speed.y` seconds, each at
         // its own point of the cycle (`across_side.w`). Its height is v t (1 - t / T), so it

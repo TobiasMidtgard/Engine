@@ -149,7 +149,16 @@ pub const BED_POINTS: usize = 512;
 impl BedCache {
     /// Read the ground under a body with its still surface at `center`, turned by `yaw`, over
     /// `half` m round it (goes wide on the pool it is called from).
-    pub fn build(center: DVec3, yaw: f32, half: f32, ground: &Ground) -> Self {
+    ///
+    /// `beaches` is the ground drawn by meshes the world's ground query doesn't know
+    /// ([`crate::swash::BeachGround`]): where one covers a point, the bed is its height.
+    pub fn build(
+        center: DVec3,
+        yaw: f32,
+        half: f32,
+        ground: &Ground,
+        beaches: &[(DVec3, crate::swash::BeachGround)],
+    ) -> Self {
         let cell = (2.0 * half / (BED_POINTS - 1) as f32).max(BED_CELL_M);
         let n = ((2.0 * half / cell).ceil() as usize + 1).max(2);
         let mut rel = vec![f32::NAN; n * n];
@@ -165,8 +174,8 @@ impl BedCache {
                 // The inverse of `BodyState::local`.
                 let (dx, dz) = (c * lx + s * lz, -s * lx + c * lz);
                 let probe = DVec3::new(center.x + dx as f64, center.y + 0.05, center.z + dz as f64);
-                *r = ground
-                    .height(probe)
+                *r = crate::swash::beach_height(beaches, probe.x, probe.z)
+                    .or_else(|| ground.height(probe))
                     .map_or(f32::NAN, |h| (h - center.y) as f32);
             }
         });
@@ -196,7 +205,15 @@ impl BedCache {
 
     /// Read the ground again at the points within `radius` m of body-local `local` (a terrain
     /// edit).
-    pub fn reread(&mut self, center: DVec3, yaw: f32, local: Vec2, radius: f32, ground: &Ground) {
+    pub fn reread(
+        &mut self,
+        center: DVec3,
+        yaw: f32,
+        local: Vec2,
+        radius: f32,
+        ground: &Ground,
+        beaches: &[(DVec3, crate::swash::BeachGround)],
+    ) {
         let (s, c) = yaw.sin_cos();
         let lo = ((local - Vec2::splat(radius) + Vec2::splat(self.half)) / self.cell)
             .floor()
@@ -212,8 +229,8 @@ impl BedCache {
                 );
                 let (dx, dz) = (c * lx + s * lz, -s * lx + c * lz);
                 let probe = DVec3::new(center.x + dx as f64, center.y + 0.05, center.z + dz as f64);
-                self.rel[j * self.n + i] = ground
-                    .height(probe)
+                self.rel[j * self.n + i] = crate::swash::beach_height(beaches, probe.x, probe.z)
+                    .or_else(|| ground.height(probe))
                     .map_or(f32::NAN, |h| (h - center.y) as f32);
             }
         }
@@ -238,6 +255,8 @@ pub struct WaterState {
     /// Ground drawn by meshes the world's ground query doesn't know (`swash::BeachGround`),
     /// at their places.
     pub beaches: Vec<(DVec3, crate::swash::BeachGround)>,
+    /// The rocks standing in the shallows and on the beaches (`swash::ShoreRock`).
+    pub rocks: std::sync::Arc<Vec<crate::swash::RockShape>>,
 }
 
 /// A moving interactor's own dip ([`WaterState::hulls`]): round, or a capsule along a long
@@ -263,6 +282,7 @@ impl WaterState {
             shifts: 0,
             hulls: Vec::new(),
             beaches: Vec::new(),
+            rocks: std::sync::Arc::default(),
         }
     }
 
@@ -455,6 +475,7 @@ mod tests {
                     yaw,
                     45.0,
                     ground,
+                    &[],
                 )),
                 rev: 0,
             }),
@@ -493,7 +514,7 @@ mod tests {
                 yaw.sin() * 20.0 + yaw.cos() * 5.0,
             );
             let (c, y) = (r.center, r.yaw);
-            Arc::make_mut(&mut r.grid).reread(c, y, local, 4.0, &edited);
+            Arc::make_mut(&mut r.grid).reread(c, y, local, 4.0, &edited, &[]);
             let after = b.depth_at(at, &edited).unwrap();
             assert!((before - after - 1.5).abs() < 0.05, "{before} -> {after}");
         }

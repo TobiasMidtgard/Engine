@@ -1365,7 +1365,29 @@ pub fn demo_views(z: &Zone) -> Vec<View> {
             }
             views
         }
-        "water" => engine_water::demo::VIEWS.iter().map(water_view).collect(),
+        "water" => {
+            let mut views: Vec<View> = engine_water::demo::VIEWS.iter().map(water_view).collect();
+            // The cove's beach again with the shallows at their finest (`water.quality`):
+            // 6 cm cells in place of the preset's, back to the preset on leaving.
+            if let Some(v) = engine_water::demo::VIEWS
+                .iter()
+                .find(|v| v.key == "water_cove")
+            {
+                views.push(
+                    View::new(
+                        "water_cove_ultra",
+                        "Sea cove: the same beach with the surf simulated at its finest",
+                        v.eye,
+                        v.target,
+                        v.hour,
+                    )
+                    .warmup(v.warmup_secs)
+                    .on_arrive("water.quality", r#"{"level": "ultra"}"#)
+                    .on_leave("water.quality", r#"{"level": null}"#),
+                );
+            }
+            views
+        }
         "yard" => vec![
             View::new(
                 "yard_banners",

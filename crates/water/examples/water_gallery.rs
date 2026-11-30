@@ -7,7 +7,10 @@
 //! `seconds` of simulation run before the first picture (default 12); `views` is a
 //! comma-separated subset of: overview, falls, shore, under, pond, wake, aerial, swirl, ditch,
 //! swash, beach, paddler, waterline, surfacing, cascade, crevice, ford, brook, pools, pools_near,
-//! pools_dark, jetty, grazing, low_pass.
+//! pools_dark, jetty, grazing, low_pass, cove, cove_surf, cove_rocks. `GALLERY_SIZE=2560x1440`
+//! sets the pictures' size; `GALLERY_FRAMES=n` draws n frames at each view before its picture
+//! (the surf only runs while frames are drawn); `GALLERY_SERIES=n,step` takes n more pictures of
+//! each view, `step` frames apart; `GALLERY_WATER_QUALITY=ultra` sets how fine the shallows run.
 //!
 //! The dispersive ripples run on the CPU while the simulation runs without drawing, and the
 //! GPU picks them up for the pictures (`ENGINE_WATER_CPU_RIPPLES=1` draws the ripple grid's
@@ -188,6 +191,12 @@ const VIEWS: &[(&str, [f64; 3], [f64; 3])] = &[
     // Low over the tarn as a craft flies it, the ripple grid round the camera: its edge must
     // not show as a block of detailed water (playtest 2026-10-29 item 7).
     ("low_pass", [-10.0, 22.0, 34.0], [-4.0, 5.5, -6.0]),
+    // The sea cove: over the surf from seaward, along the beach at head height, and close on
+    // the boulders the bores break round.
+    ("cove", [-79.0, 11.3, -9.0], [-56.0, 3.8, 5.0]),
+    ("cove_surf", [-54.5, 5.8, -13.0], [-58.5, 3.9, 8.0]),
+    ("cove_rocks", [-67.5, 6.2, 0.0], [-56.5, 3.8, 2.5]),
+    ("cove_air", [-70.0, 46.0, 4.1], [-66.0, 3.8, 4.0]),
 ];
 
 fn main() {
@@ -204,10 +213,18 @@ fn main() {
 
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
+    // `GALLERY_SIZE=2560x1440`: the pictures' size (1280x720 without it).
+    let size: [u32; 2] = std::env::var("GALLERY_SIZE")
+        .ok()
+        .and_then(|v| {
+            let (w, h) = v.split_once('x')?;
+            Some([w.parse().ok()?, h.parse().ok()?])
+        })
+        .unwrap_or([1280, 720]);
     {
         let mut w = app.world.resource_mut::<Window>();
-        w.width = 1280;
-        w.height = 720;
+        w.width = size[0];
+        w.height = size[1];
     }
     app.world
         .resource_mut::<Time>()
@@ -232,6 +249,16 @@ fn main() {
     app.world
         .resource_mut::<engine_water::WaterSettings>()
         .cpu_surface = true;
+    // `GALLERY_WATER_QUALITY=low|medium|high|ultra`: how fine the shallows are simulated
+    // (`WaterSettings::sim_quality`; unset: as the game's quality preset has it).
+    if let Some(q) = std::env::var("GALLERY_WATER_QUALITY")
+        .ok()
+        .and_then(|v| engine_world::QualityPreset::parse(&v))
+    {
+        app.world
+            .resource_mut::<engine_water::WaterSettings>()
+            .sim_quality = Some(q);
+    }
 
     let w = &mut app.world;
     w.spawn((
@@ -459,6 +486,17 @@ fn main() {
             *app.world.get_mut::<Transform>(camera).expect("camera") =
                 Transform::from_translation(eye).looking_at(target, Vec3::Y);
             app.update_n(up);
+        } else if frames > 12 {
+            // A long run at the view (the surf's bores take seconds to form, and only run
+            // while frames are drawn): small frames until the last few.
+            let set = |app: &mut App, w: u32, h: u32| {
+                let mut win = app.world.resource_mut::<Window>();
+                (win.width, win.height) = (w, h);
+            };
+            set(&mut app, size[0] / 8, size[1] / 8);
+            app.update_n(frames - 6);
+            set(&mut app, size[0], size[1]);
+            app.update_n(6);
         } else {
             app.update_n(frames);
         }
@@ -473,6 +511,27 @@ fn main() {
                 started.elapsed().as_secs_f32()
             ),
             Err(e) => eprintln!("{path}: {e}"),
+        }
+        // `GALLERY_SERIES=n,step`: n more pictures of the view, `step` frames apart (a wave
+        // coming in, breaking and running back).
+        let series = std::env::var("GALLERY_SERIES").ok().and_then(|v| {
+            let (n, step) = v.split_once(',')?;
+            Some((n.parse::<usize>().ok()?, step.parse::<usize>().ok()?))
+        });
+        if let Some((n, step)) = series {
+            for k in 1..=n {
+                let mut win = app.world.resource_mut::<Window>();
+                (win.width, win.height) = (size[0] / 8, size[1] / 8);
+                app.update_n(step.max(7) - 6);
+                let mut win = app.world.resource_mut::<Window>();
+                (win.width, win.height) = (size[0], size[1]);
+                app.update_n(6);
+                let path = format!("{out}/{key}_{k}.png");
+                match capture_now(&mut app.world, &path) {
+                    Ok(_) => eprintln!("{path}"),
+                    Err(e) => eprintln!("{path}: {e}"),
+                }
+            }
         }
     }
     {

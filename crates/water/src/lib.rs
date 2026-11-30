@@ -42,6 +42,7 @@ pub use render::WaterFeature;
 pub use shore::ShoreCover;
 pub use sim::WaterLoading;
 pub use state::{SharedWater, WaterState};
+pub use swash::{BeachGround, ShoreRock, SurfSpot};
 
 use std::sync::Arc;
 
@@ -97,7 +98,8 @@ impl Plugin for WaterPlugin {
                 "Water quality and behavior: ripple grid size (cells, meters), ripple speed (m/s) \
                  and damping (1/s), foam life (s), raindrops per m² per mm/h, puddles on/off, \
                  wet shores on/off, mirror reflections on calm lakes on/off and their \
-                 resolution.",
+                 resolution, and how finely the shallows are simulated (sim_quality: low, \
+                 medium, high, ultra; null follows the game's preset).",
             )
             .register_component::<WaterBody>(
                 "A body of water (ocean, lake, pool): extent around the entity, bed (terrain, \

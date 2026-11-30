@@ -211,6 +211,38 @@ pub fn register(app: &mut App) {
         },
     )
     .register_api(
+        "water.quality",
+        "How fine the shallows (surf, run-up, water round rocks) are simulated: `level` \"low\" \
+         25 cm cells, \"medium\" 12.5 cm, \"high\" 8 cm, \"ultra\" 6 cm; each step costs about \
+         three times the one before. `{\"level\": null}` follows the game's quality preset \
+         again. Takes effect within two seconds, the shallows starting again from rest.",
+        r#"{"level": "ultra"}"#,
+        |world, args| {
+            let level = match args.get("level") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_str()
+                        .and_then(engine_world::QualityPreset::parse)
+                        .ok_or("\"level\" is \"low\", \"medium\", \"high\", \"ultra\" or null.")?,
+                ),
+            };
+            world
+                .resource_mut::<crate::body::WaterSettings>()
+                .sim_quality = level;
+            let game = world.get_resource::<engine_world::Scalability>();
+            let tier = world
+                .resource::<crate::body::WaterSettings>()
+                .sim_tier(game);
+            let cell = crate::swash::cell_for(tier);
+            Ok(json!({
+                "ok": true,
+                "follows_preset": level.is_none(),
+                "tier": format!("{tier:?}").to_lowercase(),
+                "cell_m": cell,
+            }))
+        },
+    )
+    .register_api(
         "water.calm",
         "Remove every ripple, wake and splash (the surface keeps its wind waves).",
         "{}",

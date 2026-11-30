@@ -28,6 +28,8 @@ pub struct SimBook {
     pub rebuilds: u64,
     /// Ripple grid settings in use (cells, cell size).
     pub ripple_dims: (u32, f32),
+    /// The wave height the surf zone was last laid out for, m (`swash::Strip::step_for`).
+    pub surf_hs: f32,
 }
 
 fn typical_depth(body: &WaterBody, center: DVec3, ground: &Ground) -> f32 {
@@ -60,6 +62,7 @@ pub fn sync_bodies_system(
         &WaterBody,
     )>,
     beaches: Query<(Entity, &GlobalTransform, &crate::swash::BeachGround)>,
+    rocks: Query<(&GlobalTransform, &crate::swash::ShoreRock)>,
     mut book: ResMut<SimBook>,
     config: Res<EngineConfig>,
     mut beds: ResMut<BedJobs>,
@@ -150,6 +153,28 @@ pub fn sync_bodies_system(
         }
         state.beaches.push((at, beach.clone()));
     }
+    // The rocks in the shallows (the swash lays its bed again when they change).
+    let mut shore_rocks: Vec<crate::swash::RockShape> = rocks
+        .iter()
+        .map(|(gt, rock)| {
+            let at = gt.translation();
+            crate::swash::RockShape {
+                center: DVec2::new(at.x, at.z),
+                foot: at.y,
+                half_m: rock.half_m,
+                top_m: rock.top_m,
+                yaw: gt.rotation().to_euler(EulerRot::YXZ).0,
+            }
+        })
+        .collect();
+    shore_rocks.sort_by(|a, b| {
+        (a.center.x, a.center.y)
+            .partial_cmp(&(b.center.x, b.center.y))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    if *state.rocks != shore_rocks {
+        state.rocks = std::sync::Arc::new(shore_rocks);
+    }
     let changes: Vec<_> = changes.read().copied().collect();
     let span = tracing::info_span!("water", name = "bodies: keep beds").entered();
     let builds = keep_beds(&mut state, &mut beds, &changes);
@@ -169,6 +194,7 @@ pub fn sync_bodies_system(
     }
     // Read with the water unlocked (AGENTS.md, "Performance rules"): the read goes wide.
     let ground = state.ground.clone();
+    let beaches = state.beaches.clone();
     drop(state);
     // Headless runs (tests, tours) read the lakes near a focus there and then, so they see
     // the same water; lakes far off are read on workers as in a game (`flow_system`).
@@ -181,7 +207,12 @@ pub fn sync_bodies_system(
         let _span = tracing::info_span!("water", name = "bodies: read beds here").entered();
         let made: Vec<_> = now
             .into_iter()
-            .map(|b| (b, BedCache::build(b.center, b.yaw, b.half, &ground)))
+            .map(|b| {
+                (
+                    b,
+                    BedCache::build(b.center, b.yaw, b.half, &ground, &beaches),
+                )
+            })
             .collect();
         let mut state = shared.0.write();
         for (b, grid) in made {
@@ -191,9 +222,9 @@ pub fn sync_bodies_system(
     if !later.is_empty() {
         engine_core::tasks::init_task_pools();
         for b in later {
-            let ground = ground.clone();
+            let (ground, beaches) = (ground.clone(), beaches.clone());
             let task = AsyncComputeTaskPool::get()
-                .spawn(async move { BedCache::build(b.center, b.yaw, b.half, &ground) });
+                .spawn(async move { BedCache::build(b.center, b.yaw, b.half, &ground, &beaches) });
             beds.jobs.push((b, task));
         }
     }
@@ -290,7 +321,16 @@ fn keep_beds(
     // keep the old LOD showing until the new one is in. Edits come with their own
     // `TerrainChanged`, read into the grids below; a new provider with none is read again
     // in the background, and only a read that comes back different replaces the old.
-    let ground = std::sync::Arc::as_ptr(&state.ground.0) as *const () as usize;
+    // The drawn ground (`BeachGround`) counts as part of the provider: a beach that came or
+    // moved reads the beds under it again.
+    let mut drawn = std::collections::hash_map::DefaultHasher::new();
+    for (at, beach) in &state.beaches {
+        for v in [at.x, at.y, at.z, beach.half_size as f64] {
+            v.to_bits().hash(&mut drawn);
+        }
+    }
+    let ground =
+        (std::sync::Arc::as_ptr(&state.ground.0) as *const () as usize) ^ (drawn.finish() as usize);
     if beds.ground != ground {
         beds.ground = ground;
         if changes.is_empty() {
@@ -315,6 +355,7 @@ fn keep_beds(
     }
     let mut builds = Vec::new();
     let ground = state.ground.clone();
+    let beaches = state.beaches.clone();
     for b in &mut state.bodies {
         let half = b.body.extent.bounding_radius();
         let ask = BedAsk {
@@ -342,7 +383,8 @@ fn keep_beds(
             if let Some(r) = &mut b.bed {
                 let local = b_local(r.center, r.yaw, c.center);
                 let (center, yaw, reach) = (r.center, r.yaw, c.radius + r.grid.cell);
-                std::sync::Arc::make_mut(&mut r.grid).reread(center, yaw, local, reach, &ground);
+                std::sync::Arc::make_mut(&mut r.grid)
+                    .reread(center, yaw, local, reach, &ground, &beaches);
             }
             // A read under way missed it: ask again.
             beds.jobs.retain(|(j, _)| j.entity != b.entity);
@@ -826,6 +868,7 @@ pub fn ripple_system(
     mut swash: Local<crate::swash::SwashReader>,
     mut streams: Local<StreamCells>,
     config: Res<EngineConfig>,
+    scalability: Option<Res<engine_world::Scalability>>,
 ) {
     let dt = time.delta_secs();
     let off_frame = config.off_frame();
@@ -925,6 +968,30 @@ pub fn ripple_system(
             .collect();
         let ground = state.ground.clone();
         let beaches = state.beaches.clone();
+        // How fine the swash runs, how far out (by the waves coming in over the grid) and
+        // round which rocks.
+        let reach = field.size() * std::f64::consts::FRAC_1_SQRT_2;
+        let mid = field.origin + DVec2::splat(field.size() * 0.5);
+        let hs = bodies
+            .iter()
+            .filter(|b| {
+                DVec2::new(b.center.x - mid.x, b.center.z - mid.y).length()
+                    < b.body.extent.bounding_radius() as f64 + reach
+            })
+            .map(|b| b.waves.significant_height())
+            .fold(0.0f32, f32::max);
+        let setup = if crate::swash::old_surf() {
+            crate::swash::SwashSetup::default()
+        } else {
+            crate::swash::SwashSetup {
+                cell: crate::swash::cell_for(settings.sim_tier(scalability.as_deref())),
+                strip: {
+                    book.surf_hs = crate::swash::Strip::step_for(hs, book.surf_hs);
+                    crate::swash::Strip::for_waves(book.surf_hs)
+                },
+                rocks: state.rocks.clone(),
+            }
+        };
         drop(state);
         // Each part of a rebuild under its own span, for the PC profiles.
         let part = tracing::info_span!("water", name = "ripples: depths").entered();
@@ -975,6 +1042,7 @@ pub fn ripple_system(
                     &ground,
                     f,
                     mask,
+                    &setup,
                 ) {
                     field.swash = bed.any().then_some(bed);
                 }
@@ -1045,6 +1113,7 @@ pub fn ripple_system(
                 &ground,
                 f,
                 &streams.mask,
+                &setup,
             ) {
                 field.swash = bed.any().then_some(bed);
             }

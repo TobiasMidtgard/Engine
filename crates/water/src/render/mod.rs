@@ -27,6 +27,7 @@ use crate::waves::MAX_WAVES;
 
 mod detail;
 mod ray;
+mod spray;
 mod surface;
 mod swash;
 mod waterline;
@@ -859,8 +860,12 @@ struct Gpu {
     detail: detail::DetailGpu,
     /// The dispersive ripples over the ripple grid.
     surface: surface::SurfaceGpu,
-    /// The swash over the beaches under it.
+    /// The swash over the beaches under it, and the count of its grids when group 1 was last
+    /// bound (its textures are made again when the simulation's quality changes).
     swash: swash::SwashGpu,
+    swash_generation: u32,
+    /// Spray the surf has thrown, in the air.
+    spray: spray::Spray,
 }
 
 /// What the puddle window holds.
@@ -1284,6 +1289,7 @@ impl WaterFeature {
                 tex(12, wgpu::TextureSampleType::Float { filterable: true }),
                 tex(13, wgpu::TextureSampleType::Float { filterable: true }),
                 tex(14, wgpu::TextureSampleType::Float { filterable: true }),
+                tex(15, wgpu::TextureSampleType::Float { filterable: true }),
             ],
         });
         let group2_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -1669,6 +1675,8 @@ impl WaterFeature {
             detail,
             surface,
             swash,
+            swash_generation: 0,
+            spray: spray::Spray::default(),
         }
     }
 
@@ -1804,6 +1812,13 @@ impl WaterFeature {
                 }
             }
         }
+        // The surf's spray, flown on the CPU.
+        gpu.spray.cards(
+            |p| view.relative(p),
+            view.rotation * Vec3::X,
+            view.rotation * Vec3::Y,
+            &mut puffs,
+        );
         let count = strips.len() + puffs.len();
         gpu.fall_count = count as u32;
         if count == 0 {
@@ -2785,8 +2800,14 @@ impl RenderFeature for WaterFeature {
                         };
                         d(a).total_cmp(&d(b))
                     })
-                    .map(|b| (DVec2::new(b.center.x, b.center.z), &b.waves.waves[..]))
+                    .map(|b| (b, DVec2::new(b.center.x, b.center.z), &b.waves.waves[..]))
             });
+            // Foam on the sea outlasts a lake's: salt keeps its bubbles from merging, so they
+            // stay small and burst slowly (Monahan & Zietlow 1969 on whitecaps in salt and
+            // fresh water). A body with swell is a sea.
+            let salt = lake.is_some_and(|(b, ..)| b.body.waves.swell_height_m > 0.0);
+            let foam_life = if salt { foam_life * 1.8 } else { foam_life };
+            let lake = lake.map(|(_, at, waves)| (at, waves));
             gpu.swash.update(
                 shared,
                 bed,
@@ -2798,12 +2819,19 @@ impl RenderFeature for WaterFeature {
                 view.delta,
                 foam_life,
             );
+            if gpu.swash_generation != gpu.swash.generation() {
+                gpu.swash_generation = gpu.swash.generation();
+                gpu.group1.clear();
+            }
+            // What is breaking throws spray (drawn with the falls' cards the frame after).
+            let surf = gpu.swash.surf().clone();
+            gpu.spray.step(&surf, view.origin, view.delta);
         }
         if let Some(f) = gpu.swash.frame() {
             let rel = view.relative(DVec3::new(f.origin.x, f.datum, f.origin.y));
             g.swash = [rel.x, rel.z, f.size, 1.0];
             let debug = if swash_debug() { 1.0 } else { 0.0 };
-            g.swash2 = [rel.y, f.size / crate::swash::N as f32, debug, 0.0];
+            g.swash2 = [rel.y, f.cell, debug, 0.0];
         }
         g.swash2[3] = if reflect_debug() { 1.0 } else { 0.0 };
         // The ripples' heights come from the dispersive surface while it runs.
@@ -3091,6 +3119,10 @@ impl RenderFeature for WaterFeature {
                     wgpu::BindGroupEntry {
                         binding: 14,
                         resource: wgpu::BindingResource::TextureView(&trail),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 15,
+                        resource: wgpu::BindingResource::TextureView(gpu.swash.view_c()),
                     },
                 ],
             });

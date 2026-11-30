@@ -20,6 +20,7 @@
 //! [`crate::WaterPlugin`]) drives it.
 
 pub mod art;
+pub mod cove;
 pub mod crag;
 pub mod creeks;
 pub mod materials;
@@ -701,6 +702,34 @@ pub const VIEWS: &[DemoView] = &[
         warmup_secs: 3.0,
         quick_warmup: false,
     },
+    // The sea cove. Long enough for the first bores to cross the shallows.
+    DemoView {
+        key: "water_cove",
+        name: "Sea cove: the swell breaking into bores along the beach",
+        eye: [-54.5, 5.8, -13.0],
+        target: [-58.5, 3.9, 8.0],
+        hour: 15.0,
+        warmup_secs: 12.0,
+        quick_warmup: false,
+    },
+    DemoView {
+        key: "water_cove_rocks",
+        name: "Sea cove: white water washing round the boulders",
+        eye: [-67.5, 6.2, 0.0],
+        target: [-56.5, 3.8, 2.5],
+        hour: 15.0,
+        warmup_secs: 10.0,
+        quick_warmup: false,
+    },
+    DemoView {
+        key: "water_cove_bay",
+        name: "Sea cove: the whole bay from over the sea",
+        eye: [-79.0, 11.3, -9.0],
+        target: [-56.0, 3.8, 5.0],
+        hour: 15.0,
+        warmup_secs: 10.0,
+        quick_warmup: false,
+    },
 ];
 
 /// Build the water test area with its center at `origin` (on the ground).
@@ -730,13 +759,15 @@ pub const AREA_HALF_SIZE: f32 = 66.0;
 /// the hill, the tarn's bed, the ravine and the pond; 0 on the plain around it. A world's
 /// terrain can add this to its own ground at the zone (and pass `ground_mesh: false`).
 pub fn area_height(x: f32, z: f32) -> f32 {
+    // The sea cove lies against the hill's west foot and out over the plain.
+    let cove = cove::height(x, z).max(0.0);
     if x.abs() > AREA_HALF_SIZE || z.abs() > AREA_HALF_SIZE {
-        return 0.0;
+        return cove;
     }
     // The hill fades out over the last few meters of the square.
     let edge = 1.0 - smooth(AREA_HALF_SIZE - 6.0, AREA_HALF_SIZE, x.abs().max(z.abs()));
     let h = tarn_height(x, z);
-    (h * smooth(0.0, 0.12, h)).max(0.0) * edge
+    ((h * smooth(0.0, 0.12, h)).max(0.0) * edge).max(cove)
 }
 
 /// What the area's ground is at `x`, `z` (meters from its center), for footstep sounds,
@@ -876,6 +907,29 @@ pub(crate) struct Boulder {
     pub at: Vec3,
     pub yaw: f32,
     pub parts: Vec<Part>,
+    /// What the swash is told of it, for those standing in the shallows.
+    pub rock: Option<crate::swash::ShoreRock>,
+}
+
+/// A rock's size for the swash ([`crate::swash::ShoreRock`]), from its mesh: its half length
+/// and width where it is widest above its bed (a little in from the outermost points, the
+/// dome being rounder than the rock), and its top.
+pub(crate) fn shore_rock(parts: &[Part]) -> crate::swash::ShoreRock {
+    let (mut half, mut top) = (Vec2::ZERO, 0.0f32);
+    for part in parts {
+        for v in &part.mesh.vertices {
+            let [x, y, z] = v.position;
+            // The rock at the water's height, not the skirt of its bed.
+            if y > 0.0 {
+                half = half.max(Vec2::new(x.abs(), z.abs()));
+            }
+            top = top.max(y);
+        }
+    }
+    crate::swash::ShoreRock {
+        half_m: half * 0.94,
+        top_m: top,
+    }
 }
 
 /// The test area's boulders, from [`ROCKS`] (`rocks`): by the falls and down the ravine, on
@@ -917,12 +971,14 @@ fn boulder_layout(rocks: &[Vec<Part>]) -> Vec<Boulder> {
             rng.range(0.8, 1.1),
             rng.range(0.85, 1.15),
         ) * (size / built);
-        let parts = rocks[shape].clone();
+        let parts = merged([(rocks[shape].clone(), Mat4::from_scale(stretch))]);
         out.push(Boulder {
             // Half buried: the flat bed goes into the ground.
             at: Vec3::new(p.x, tarn_height(p.x, p.y) - size * 0.05, p.y),
             yaw: rng.range(0.0, TAU),
-            parts: merged([(parts, Mat4::from_scale(stretch))]),
+            // Those in the shallows part the wakes that run up the shore.
+            rock: (k >= 22).then(|| shore_rock(&parts)),
+            parts,
         });
     }
     out
@@ -982,6 +1038,9 @@ pub fn spawn_demo_with(commands: &mut Commands, origin: DVec3, options: DemoOpti
     // The row of pools, one per water color.
     pools::spawn_pools(commands, origin);
 
+    // The sea cove west of the hill: swell, surf and boulders in it.
+    cove::spawn(commands, origin, options.ground_mesh);
+
     // The outlet stream, falls and pond: fed by the tarn through the notch in its rim.
     let bed = art::stream_bed();
     let pond = OUTLET * POND_AT;
@@ -1039,6 +1098,9 @@ pub fn spawn_demo_with(commands: &mut Commands, origin: DVec3, options: DemoOpti
             b.parts,
         );
         commands.entity(boulder).insert(FitCollider::new(Fit::Hull));
+        if let Some(rock) = b.rock {
+            commands.entity(boulder).insert(rock);
+        }
     }
 
     // The jetty: decking on piles, from the bank out over the deep water.

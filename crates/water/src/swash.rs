@@ -96,6 +96,154 @@ pub const MAX_PRESS_M: f32 = 1.0;
 /// Cells of the swash per cell of [`SwashReach`] (1 m).
 pub const REACH_BLOCK: usize = 8;
 
+/// Cell size by simulation quality, meters: a quarter meter, [`CELL_M`], a twelfth of a meter
+/// and a sixteenth (256, 512, 768 and 1024 cells across the 64 m window). The step shortens
+/// with the cell, so a tier up costs about three times the last on the same shore.
+pub fn cell_for(quality: engine_world::QualityPreset) -> f32 {
+    use engine_world::QualityPreset as Q;
+    match quality {
+        Q::Low => 0.25,
+        Q::Medium => CELL_M,
+        Q::High => 1.0 / 12.0,
+        Q::Ultra => 0.0625,
+    }
+}
+
+/// Most cells per side (the finest tier).
+pub const MAX_N: usize = 1024;
+
+/// Most steps a frame takes on cells of `cell` m (a frame of 1/30 s wants 6 at [`CELL_M`],
+/// 12 at half of it).
+pub fn max_steps(cell: f32) -> u32 {
+    ((MAX_STEPS as f32 * CELL_M / cell).ceil() as u32).clamp(MAX_STEPS / 2, 2 * MAX_STEPS)
+}
+
+/// Cells per cell of [`SwashReach`] (1 m) on a grid of `cell` m cells.
+pub fn reach_block(cell: f32) -> usize {
+    ((1.0 / cell).round() as usize).max(1)
+}
+
+/// Where the swash takes over from the surface's waves, by how high they come in.
+///
+/// Waves break where the water is little deeper than they are high (H/d ≈ 0.78, McCowan
+/// 1894; 0.55 to 0.8 on beaches, Battjes 1974), and it is the shallow-water equations that
+/// turn a wave into a bore there: the strip that feeds them the surface's waves has to lie
+/// outside the breakers. A boat's wake on a lake breaks on the last meter of sand (the
+/// default); a half-meter swell needs the strip a meter and more deep, and the whole of the
+/// surf zone inside it runs free: shoaling, breaking, the bores crossing the shallows,
+/// washing round rocks, up the sand and back.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Strip {
+    /// Still water this deep or less runs free, meters.
+    pub from_m: f32,
+    /// Still water this deep or more is the surface's own waves, meters.
+    pub to_m: f32,
+    /// Ground higher than this over the still level never takes part, meters.
+    pub rise_m: f32,
+}
+
+impl Default for Strip {
+    fn default() -> Self {
+        Self {
+            from_m: RELAX_FROM_M,
+            to_m: RELAX_TO_M,
+            rise_m: BAND_RISE_M,
+        }
+    }
+}
+
+impl Strip {
+    /// The strip for waves of significant height `hs` m: free from where the water is twice
+    /// as deep as they are high (outside the break point of the highest, which run to 1.5 to
+    /// 2 Hs), in quarter-meter steps so a gust doesn't move it.
+    pub fn for_waves(hs: f32) -> Self {
+        let hs = (hs.max(0.0) / 0.25).ceil() * 0.25;
+        let from = (2.0 * hs).clamp(RELAX_FROM_M, 3.0);
+        Self {
+            from_m: from,
+            to_m: 2.0 * from,
+            // Run-up on a beach is about the wave's height (Hunt 1959), twice it up a rock.
+            rise_m: (2.0 * hs).clamp(BAND_RISE_M, 3.0),
+        }
+    }
+
+    /// The wave height to lay the strip out for, from the waves' height now (`hs`) and the
+    /// height it is laid out for (`laid`): the next quarter meter up, kept until the waves
+    /// outgrow it by 6 cm or fall 40 cm under it. A sea hovering about a step would
+    /// otherwise lay the shallows out again every few seconds, and each time they start
+    /// from rest.
+    pub fn step_for(hs: f32, laid: f32) -> f32 {
+        if hs <= laid + 0.06 && hs > laid - 0.4 {
+            laid
+        } else {
+            (hs.max(0.0) / 0.25).ceil() * 0.25
+        }
+    }
+
+    /// How much of the surface's waves water `depth` deep (still) takes: Jacobsen's
+    /// exponential ramp, 0 at `from_m` and shallower, 1 at `to_m`.
+    pub fn weight(&self, depth: f32) -> f32 {
+        let s = ((depth - self.from_m) / (self.to_m - self.from_m)).clamp(0.0, 1.0);
+        ((s.powf(3.5)).exp() - 1.0) / (std::f32::consts::E - 1.0)
+    }
+
+    /// Whether a cell of still depth `depth` (negative: ground over the still level) takes
+    /// part.
+    pub fn holds(&self, depth: f32) -> bool {
+        depth < self.to_m && depth > -self.rise_m
+    }
+
+    /// The fastest a wave runs in the band, m/s: over the strip's depth with a crest on it.
+    pub fn wave_speed(&self) -> f32 {
+        (G * (self.to_m + 0.6)).sqrt()
+    }
+}
+
+/// A rock standing in the shallows or on a beach: the swash runs round it, piles up against
+/// its weather side and leaves a wake behind (the shallow-water equations over a bed that
+/// rises out of the water, Audusse's reconstruction keeping the water off it). On an entity
+/// at the rock's foot: an ellipse on the ground, domed.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[require(Transform)]
+pub struct ShoreRock {
+    /// Half its length and width on the ground, world meters (along the entity's x and z;
+    /// the entity's scale is not applied).
+    pub half_m: Vec2,
+    /// How far its top stands over the entity, world meters.
+    pub top_m: f32,
+}
+
+/// A [`ShoreRock`] in the world.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RockShape {
+    /// World x/z of its middle.
+    pub center: DVec2,
+    /// World height of its foot.
+    pub foot: f64,
+    pub half_m: Vec2,
+    pub top_m: f32,
+    /// Turn about the vertical, radians.
+    pub yaw: f32,
+}
+
+impl RockShape {
+    /// World height of the rock's surface at world x/z `p` (`None` beside it): a dome that
+    /// keeps two thirds of its height to the rim, so its sides are walls to the water.
+    pub fn height(&self, p: DVec2) -> Option<f64> {
+        let d = (p - self.center).as_vec2();
+        let (s, c) = self.yaw.sin_cos();
+        let l =
+            Vec2::new(c * d.x - s * d.y, s * d.x + c * d.y) / self.half_m.max(Vec2::splat(0.05));
+        let r2 = l.length_squared();
+        (r2 < 1.0).then_some(self.foot + (self.top_m * (1.0 - 0.35 * r2)) as f64)
+    }
+
+    /// Its reach from its middle, meters.
+    pub fn radius(&self) -> f64 {
+        self.half_m.max_element() as f64
+    }
+}
+
 /// A bore front steeper than this foams.
 pub const BORE_SLOPE: f32 = 0.3;
 /// Foam a bore front makes per second.
@@ -104,7 +252,65 @@ const BORE_FOAM: f32 = 4.0;
 const TIP_DEPTH_M: f32 = 0.02;
 const TIP_SPEED_MS: f32 = 0.4;
 const TIP_FOAM: f32 = 2.0;
+/// Foam a breaking crest of energy 1 makes per second.
+const CREST_FOAM: f32 = 8.0;
+/// Air a breaking crest of energy 1 drives under the surface per second (0..1 of a full
+/// plume), and how long the plume takes to rise out, seconds: the white water left behind a
+/// bore is bubbles under the surface for a second or two after the foam on it has thinned
+/// (Deane & Stokes 2002: the plume's large bubbles are gone within a second, the small ones
+/// stay for tens).
+const AIR_RATE: f32 = 5.0;
+pub const AIR_LIFE_S: f32 = 2.6;
+/// Sand stirred up: water whose speed² over depth^⅓ (what the bed's drag goes with, Manning)
+/// passes [`SILT_FROM`] m^(5/3)/s² starts to carry it, and is full of it at [`SILT_FULL`];
+/// it comes up in under a second and settles in a few.
+const SILT_FROM: f32 = 0.3;
+const SILT_FULL: f32 = 3.0;
+const SILT_UP_S: f32 = 0.4;
+pub const SILT_DOWN_S: f32 = 2.5;
+/// A dry neighbour whose ground stands this far over the water is a wall to it (a rock, a
+/// quay), not sand it will climb, meters.
+const WALL_M: f32 = 0.05;
 const G: f32 = 9.81;
+
+/// Hermite step from 0 at `e0` to 1 at `e1`.
+#[inline]
+fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
+    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// What breaking leaves in a cell besides the foam riding on it (each 0..1 but `crest`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Froth {
+    /// Air under the surface: the pale plume behind a bore.
+    pub air: f32,
+    /// How hard the water is breaking here now (0 calm, 1 a bore's front, up to 2 where it
+    /// hits a rock): what throws spray.
+    pub crest: f32,
+    /// Sand in suspension.
+    pub silt: f32,
+}
+
+/// How hard water is breaking in a cell (see [`Froth::crest`]): `h` deep, moving at `v`,
+/// its surface sloping by `grad`, its velocity diverging by `div` (1/s), and running at
+/// `into_wall` m/s into ground that stands over it.
+#[inline]
+pub fn crest_energy(h: f32, v: Vec2, grad: Vec2, div: f32, into_wall: f32) -> f32 {
+    let speed = v.length();
+    let deep = smooth(0.03, 0.12, h);
+    // A bore's front: steep, and the water running up it.
+    let front = if grad.dot(v) < 0.0 {
+        smooth(0.6 * BORE_SLOPE, 1.6 * BORE_SLOPE, grad.length()) * smooth(0.3, 1.2, speed)
+    } else {
+        0.0
+    };
+    // Water piling into itself: a plunging crest, two washes meeting.
+    let meet = ((-div - 1.1) * 0.22).clamp(0.0, 1.0);
+    // Thrown against a rock.
+    let wall = 1.5 * smooth(0.4, 2.0, into_wall);
+    ((front + meet + wall) * deep).min(2.0)
+}
 
 /// A cell's water: depth (m) and discharge (m²/s) along x and z, and foam carried along
 /// (concentration × depth, m).
@@ -259,6 +465,10 @@ pub struct SwashField {
     pub steps: u32,
     /// Whether the bed drags on the water (off for the analytic tests).
     pub friction: bool,
+    /// Where the surface's waves come in.
+    pub strip: Strip,
+    /// What breaking leaves per cell.
+    pub froth: Vec<Froth>,
     // Scratch: the state at the start of the step, the change, and limited slopes per cell
     // ((depth, level, u, v) along x, then along z).
     start: Vec<Cell>,
@@ -291,6 +501,8 @@ impl SwashField {
             band: vec![false; tiles],
             steps: 0,
             friction: true,
+            strip: Strip::default(),
+            froth: vec![Froth::default(); cells],
             start: vec![Cell::default(); cells],
             change: vec![Cell::default(); cells],
             slopes: vec![[[0.0; 4]; 2]; cells],
@@ -304,11 +516,10 @@ impl SwashField {
         self.origin + DVec2::new(i as f64 + 0.5, j as f64 + 0.5) * self.cell as f64
     }
 
-    /// How much of the surface's waves water `depth` deep (still) takes: Jacobsen's
-    /// exponential ramp, 0 at [`RELAX_FROM_M`] and shallower, 1 at [`RELAX_TO_M`].
+    /// How much of the surface's waves water `depth` deep (still) takes under the default
+    /// [`Strip`]: 0 at [`RELAX_FROM_M`] and shallower, 1 at [`RELAX_TO_M`].
     pub fn relax_weight(depth: f32) -> f32 {
-        let s = ((depth - RELAX_FROM_M) / (RELAX_TO_M - RELAX_FROM_M)).clamp(0.0, 1.0);
-        ((s.powf(3.5)).exp() - 1.0) / (std::f32::consts::E - 1.0)
+        Strip::default().weight(depth)
     }
 
     /// Lay the field over the ground: `ground` and `still` per cell (world heights at world
@@ -347,18 +558,19 @@ impl SwashField {
             self.relax[k] = if s.is_nan() {
                 0.0
             } else {
-                Self::relax_weight(depth)
+                self.strip.weight(depth)
             };
             self.water[k] = Cell {
                 h: depth.max(0.0),
                 ..Cell::default()
             };
-            if !s.is_nan() && depth < RELAX_TO_M && depth > -BAND_RISE_M {
+            if !s.is_nan() && self.strip.holds(depth) {
                 let (i, j) = (k % n, k / n);
                 self.band[(j / TILE) * t + i / TILE] = true;
             }
         }
         self.sand.fill(Sand::default());
+        self.froth.fill(Froth::default());
         self.reach.fill(f32::NEG_INFINITY);
         self.target.fill(Target::default());
         self.mark_reach_tiles();
@@ -424,7 +636,8 @@ impl SwashField {
         let band = self.cells_of(&self.band.clone());
         let mut left = dt;
         self.steps = 0;
-        while left > 1e-6 && self.steps < MAX_STEPS {
+        let most = max_steps(self.cell);
+        while left > 1e-6 && self.steps < most {
             let mut fastest = 0.0f32;
             for &k in &band {
                 let c = self.water[k];
@@ -658,6 +871,40 @@ impl SwashField {
                 if grad.length() > BORE_SLOPE && grad.dot(v) < 0.0 {
                     make += BORE_FOAM * dt;
                 }
+                // Breaking: the front of a bore, water piling into itself, water thrown at a
+                // rock. It foams, drives air under and stirs the sand up.
+                let level = self.level(k);
+                let mut into_wall = 0.0f32;
+                let mut vel = [v; 4];
+                let around = [
+                    (ip, j, Vec2::X),
+                    (im, j, -Vec2::X),
+                    (i, jp, Vec2::Y),
+                    (i, jm, -Vec2::Y),
+                ];
+                for (m, &(ii, jj, dir)) in around.iter().enumerate() {
+                    let o = jj * n + ii;
+                    let w = self.water[o];
+                    if w.h > DRY_M {
+                        vel[m] = Vec2::new(velocity(w.h, w.hu), velocity(w.h, w.hv));
+                    } else if o != k && self.bed[o] > level + WALL_M {
+                        into_wall = into_wall.max(v.dot(dir));
+                    }
+                }
+                let div = (vel[0].x - vel[1].x + vel[2].y - vel[3].y) * inv_2dx;
+                let crest = crest_energy(c.h, v, grad, div, into_wall);
+                make += CREST_FOAM * crest * dt;
+                let fr = &mut self.froth[k];
+                fr.crest = crest;
+                fr.air = (fr.air * (-dt / AIR_LIFE_S).exp() + AIR_RATE * crest * dt).min(1.0);
+                let stir = v.length_squared() / c.h.max(0.02).cbrt();
+                let want = smooth(SILT_FROM, SILT_FULL, stir).max(0.5 * crest.min(1.0));
+                let rate = if want > fr.silt {
+                    SILT_UP_S
+                } else {
+                    SILT_DOWN_S
+                };
+                fr.silt += (want - fr.silt) * (1.0 - (-dt / rate).exp());
                 // The tip of the uprush: thin, fast, toward dry sand.
                 let dry_ahead = {
                     let ahead = Vec2::new(v.x.signum(), v.y.signum());
@@ -684,6 +931,7 @@ impl SwashField {
                 }
                 sd.foam = 0.0;
                 self.water[k].hc = 0.0;
+                self.froth[k] = Froth::default();
                 let table = !self.still[k].is_nan() && self.bed[k] <= self.still[k] + TABLE_M;
                 sd.sheen *= sheen;
                 if !table {
@@ -750,6 +998,26 @@ pub struct BeachGround {
     pub height: Arc<dyn Fn(f32, f32) -> f32 + Send + Sync>,
 }
 
+/// `ENGINE_WATER_OLD_SURF` set: the shallows as before round 67 (a narrow strip at the
+/// waterline in 12.5 cm cells, no rocks, no breaking energy), for before shots.
+pub fn old_surf() -> bool {
+    static OLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OLD.get_or_init(|| std::env::var_os("ENGINE_WATER_OLD_SURF").is_some())
+}
+
+/// The drawn ground at world x/z (world height) where a [`BeachGround`] covers it: the
+/// highest of those that do (a cove's sand lying against a hill's foot).
+pub fn beach_height(beaches: &[(DVec3, BeachGround)], x: f64, z: f64) -> Option<f64> {
+    beaches
+        .iter()
+        .filter_map(|(c, g)| {
+            let (lx, lz) = ((x - c.x) as f32, (z - c.z) as f32);
+            (lx.abs() <= g.half_size && lz.abs() <= g.half_size)
+                .then(|| c.y + (g.height)(lx, lz) as f64)
+        })
+        .reduce(f64::max)
+}
+
 /// What the swash and the rest of the water hand each other across the simulation and the
 /// renderer ([`crate::ripples::RippleField::swash_link`]): the pushes of the latest step, and
 /// how wet the swash has left the sand.
@@ -793,6 +1061,27 @@ pub struct SwashReach {
     pub n: usize,
     /// Damp 0..1 per cell (row-major).
     pub damp: Vec<f32>,
+    /// Where the water is breaking.
+    pub surf: Arc<Vec<SurfSpot>>,
+}
+
+/// A meter of the swash where the water is breaking: what throws spray, and what a listener
+/// hears as surf.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SurfSpot {
+    /// World position, on the water.
+    pub at: DVec3,
+    /// The water's velocity there, m/s (world x/z).
+    pub vel: Vec2,
+    /// How hard it breaks ([`Froth::crest`]).
+    pub energy: f32,
+    /// How much of that is water thrown against a rock or a wall (0..1).
+    pub wall: f32,
+}
+
+impl SurfSpot {
+    /// Breaking weaker than this is not worth a spot.
+    pub const LEAST: f32 = 0.25;
 }
 
 impl SwashReach {
@@ -819,6 +1108,7 @@ impl SwashReach {
             cell: field.cell as f64 * REACH_BLOCK as f64,
             n: m,
             damp,
+            surf: Arc::default(),
         }
     }
 }
@@ -841,13 +1131,17 @@ pub struct SwashBed {
     pub still: Vec<f32>,
     /// Tiles the shore runs through ([`TILE`]² cells each, row-major).
     pub band: Vec<bool>,
+    /// Where the surface's waves come in.
+    pub strip: Strip,
     /// Counts up whenever any of it changes.
     pub version: u64,
 }
 
+/// A still level the GPU reads as none ([`SwashBed::packed`]).
+pub const NO_LEVEL: f32 = -1e4;
+
 impl SwashBed {
-    /// Whether tile `t`, by its cells, lies in the band: still water under [`RELAX_TO_M`]
-    /// or ground less than [`BAND_RISE_M`] over it.
+    /// Whether tile `t`, by its cells, lies in the band ([`Strip::holds`]).
     fn tile_in_band(&self, t: usize) -> bool {
         let tiles = self.n / TILE;
         let (ti, tj) = (t % tiles, t / tiles);
@@ -855,9 +1149,25 @@ impl SwashBed {
             (ti * TILE..(ti + 1) * TILE).any(|i| {
                 let k = j * self.n + i;
                 let depth = self.still[k] - self.bed[k];
-                !depth.is_nan() && depth < RELAX_TO_M && depth > -BAND_RISE_M
+                !depth.is_nan() && self.strip.holds(depth)
             })
         })
+    }
+
+    /// Per cell as the GPU takes it: the bed, the still level ([`NO_LEVEL`]: none), the
+    /// strip's weight, 0.
+    pub fn packed(&self) -> Vec<[f32; 4]> {
+        self.bed
+            .iter()
+            .zip(&self.still)
+            .map(|(&b, &s)| {
+                if s.is_nan() {
+                    [b, NO_LEVEL, 0.0, 0.0]
+                } else {
+                    [b, s, self.strip.weight(s - b), 0.0]
+                }
+            })
+            .collect()
     }
 
     /// Any tile in the band.
@@ -874,6 +1184,45 @@ pub const SAMPLE_M: f32 = 0.5;
 /// Ground samples read per step after a jump. A step of the grid (8 m of 0.5 m samples across a
 /// 64 m window, about 2 100) is read in one go: ~0.2 ms on the VM, under the grid's ground cache.
 const SAMPLE_READS: usize = 8192;
+
+/// How the swash is laid out besides the ground under it: how fine, how far out, and the
+/// rocks standing in it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwashSetup {
+    /// Cell size, meters ([`cell_for`]).
+    pub cell: f32,
+    pub strip: Strip,
+    pub rocks: Arc<Vec<RockShape>>,
+}
+
+impl Default for SwashSetup {
+    fn default() -> Self {
+        Self {
+            cell: CELL_M,
+            strip: Strip::default(),
+            rocks: Arc::default(),
+        }
+    }
+}
+
+impl SwashSetup {
+    /// Changes when any of it does.
+    fn key(&self) -> u64 {
+        let mut h = engine_core::math::hash_u64(self.cell.to_bits() as u64);
+        let mut mix = |v: u64| h = engine_core::math::hash_u64(h ^ v);
+        mix(self.strip.from_m.to_bits() as u64);
+        mix(self.strip.to_m.to_bits() as u64);
+        mix(self.strip.rise_m.to_bits() as u64);
+        for r in self.rocks.iter() {
+            mix(r.center.x.to_bits());
+            mix(r.center.y.to_bits());
+            mix(r.foot.to_bits());
+            mix(r.half_m.x.to_bits() as u64 | (r.half_m.y.to_bits() as u64) << 32);
+            mix(r.top_m.to_bits() as u64 | (r.yaw.to_bits() as u64) << 32);
+        }
+        h
+    }
+}
 
 /// Where streams run under the ripple grid (no swash there): its corner, cells per side, cell
 /// size, and per cell whether a stream runs there. Empty: none known.
@@ -905,14 +1254,14 @@ pub struct SwashReader {
     /// Per sample: (ground, still) world heights (`NAN` none); `INFINITY` ground unread.
     samples: Vec<(f64, f64)>,
     unread: usize,
-    /// What was last handed out.
-    built: Option<(DVec2, u64, usize)>,
+    /// What was last handed out: (window corner, layout, samples unread then, setup).
+    built: Option<(DVec2, u64, usize, u64)>,
     version: u64,
     /// Beds are built on a worker (a 512² bed took 15 ms on the VM, at every step of the grid),
     /// from ground read there too: off in headless runs, which read and build them in place.
     pub off_frame: bool,
-    /// The bed being built, for (window corner, layout).
-    job: Option<((DVec2, u64), Task<ReadOut>)>,
+    /// The bed being built, for (window corner, layout, setup).
+    job: Option<((DVec2, u64, u64), Task<ReadOut>)>,
 }
 
 impl SwashReader {
@@ -939,7 +1288,9 @@ impl SwashReader {
         ground: &Ground,
         focus: DVec3,
         stream: &StreamMask,
+        setup: &SwashSetup,
     ) -> Option<Arc<SwashBed>> {
+        let setup_key = setup.key();
         let m = (size / SAMPLE_M as f64).round() as usize + 1;
         let at = (origin, m, layout);
         let mut budget = SAMPLE_READS;
@@ -965,8 +1316,9 @@ impl SwashReader {
             self.at = Some(at);
         }
         if self.off_frame {
-            return self
-                .read_off_frame(origin, size, layout, bodies, beaches, ground, focus, stream);
+            return self.read_off_frame(
+                origin, size, layout, bodies, beaches, ground, focus, stream, setup,
+            );
         }
         if self.unread > 0 {
             let _part = tracing::info_span!("water", name = "swash: ground").entered();
@@ -988,11 +1340,10 @@ impl SwashReader {
             }
         }
         // Hand out a bed once the samples near the focus are in, and again when all are.
-        let key = (origin, layout, self.unread);
-        if !self
-            .built
-            .is_some_and(|b| b.0 == origin && b.1 == layout && (b.2 == 0 || self.unread > 0))
-        {
+        let key = (origin, layout, self.unread, setup_key);
+        if !self.built.is_some_and(|b| {
+            b.0 == origin && b.1 == layout && b.3 == setup_key && (b.2 == 0 || self.unread > 0)
+        }) {
             self.built = Some(key);
             self.version += 1;
             let job = BedJob {
@@ -1003,6 +1354,7 @@ impl SwashReader {
                 level_y: focus.y,
                 stream: stream.clone(),
                 version: self.version,
+                setup: setup.clone(),
             };
             let _part = tracing::info_span!("water", name = "swash: bed").entered();
             self.job = None;
@@ -1025,13 +1377,15 @@ impl SwashReader {
         ground: &Ground,
         focus: DVec3,
         stream: &StreamMask,
+        setup: &SwashSetup,
     ) -> Option<Arc<SwashBed>> {
         let m = (size / SAMPLE_M as f64).round() as usize + 1;
+        let setup_key = setup.key();
         if !self
             .built
-            .is_some_and(|b| b.0 == origin && b.1 == layout && b.2 == 0)
+            .is_some_and(|b| b.0 == origin && b.1 == layout && b.2 == 0 && b.3 == setup_key)
         {
-            self.built = Some((origin, layout, 0));
+            self.built = Some((origin, layout, 0, setup_key));
             self.version += 1;
             let job = ReadJob {
                 bed: BedJob {
@@ -1042,6 +1396,7 @@ impl SwashReader {
                     level_y: focus.y,
                     stream: stream.clone(),
                     version: self.version,
+                    setup: setup.clone(),
                 },
                 bodies: bodies.to_vec(),
                 beaches: beaches.to_vec(),
@@ -1049,13 +1404,13 @@ impl SwashReader {
             };
             // (Replacing a job still running drops it: its window is gone.)
             let task = AsyncComputeTaskPool::get().spawn(async move { job.run() });
-            self.job = Some(((origin, layout), task));
+            self.job = Some(((origin, layout, setup_key), task));
         }
         let (at, task) = self.job.as_mut()?;
         let (samples, bed) = check_ready(task)?;
         let at = *at;
         self.job = None;
-        if at != (origin, layout) || self.at != Some((origin, m, layout)) {
+        if at != (origin, layout, setup_key) || self.at != Some((origin, m, layout)) {
             return None;
         }
         self.samples = samples;
@@ -1104,6 +1459,7 @@ struct BedJob {
     level_y: f64,
     stream: StreamMask,
     version: u64,
+    setup: SwashSetup,
 }
 
 impl BedJob {
@@ -1116,9 +1472,10 @@ impl BedJob {
             level_y,
             stream,
             version,
+            setup,
         } = self;
         let (origin, size, m, level_y, version) = (*origin, *size, *m, *level_y, *version);
-        let n = ((size / CELL_M as f64).round() as usize).max(TILE) / TILE * TILE;
+        let n = ((size / setup.cell as f64).round() as usize).clamp(TILE, MAX_N) / TILE * TILE;
         let cell = (size / n as f64) as f32;
         let datum = level_y.round();
         let mut bed = vec![0.0f32; n * n];
@@ -1155,6 +1512,23 @@ impl BedJob {
                 }
             }
         }
+        // The rocks standing in it, at the grid's own grain (the samples are too far apart
+        // for them): each raises the bed under it.
+        for rock in setup.rocks.iter() {
+            let reach = rock.radius();
+            let lo = ((rock.center - DVec2::splat(reach) - origin) / cell as f64).floor();
+            let hi = ((rock.center + DVec2::splat(reach) - origin) / cell as f64).ceil();
+            let span = |a: f64, b: f64| (a.max(0.0) as usize)..(b.min(n as f64).max(0.0) as usize);
+            for j in span(lo.y, hi.y) {
+                for i in span(lo.x, hi.x) {
+                    let p = origin + DVec2::new(i as f64 + 0.5, j as f64 + 0.5) * cell as f64;
+                    if let Some(top) = rock.height(p) {
+                        let k = j * n + i;
+                        bed[k] = bed[k].max((top - datum) as f32);
+                    }
+                }
+            }
+        }
         let tiles = n / TILE;
         let mut out = SwashBed {
             origin,
@@ -1164,6 +1538,7 @@ impl BedJob {
             bed,
             still,
             band: vec![false; tiles * tiles],
+            strip: setup.strip,
             version,
         };
         out.band = (0..tiles * tiles).map(|t| out.tile_in_band(t)).collect();
@@ -1197,10 +1572,7 @@ fn sample(
             }
         }
     }
-    let beach = beaches.iter().find_map(|(c, g)| {
-        let (x, z) = ((p.x - c.x) as f32, (p.y - c.z) as f32);
-        (x.abs() <= g.half_size && z.abs() <= g.half_size).then(|| c.y + (g.height)(x, z) as f64)
-    });
+    let beach = beach_height(beaches, p.x, p.y);
     // Far from any lake and off the beaches the swash never runs: a dry bank stands there
     // instead of asking the terrain (16 000 samples over a fresh window, 0.25 s on the VM).
     if still.is_nan() && beach.is_none() {
@@ -1549,5 +1921,108 @@ mod tests {
         assert_eq!(r.damp_at(DVec2::new(4.5, 3.0)), Some(1.0));
         assert_eq!(r.damp_at(DVec2::new(6.5, 3.0)), Some(0.0));
         assert_eq!(r.damp_at(DVec2::new(-1.0, 3.0)), None);
+    }
+    #[test]
+    fn the_strip_moves_out_with_the_waves() {
+        // A lake's ripples and wakes: the strip where it always was.
+        assert_eq!(Strip::for_waves(0.0), Strip::default());
+        assert_eq!(Strip::for_waves(0.1).from_m, 0.5);
+        // A half-meter swell breaks in about 0.7 m of water: free from 1 m in.
+        let surf = Strip::for_waves(0.45);
+        assert_eq!((surf.from_m, surf.to_m), (1.0, 2.0));
+        assert!(surf.holds(1.9) && !surf.holds(2.1));
+        assert!(surf.weight(1.0) == 0.0 && (surf.weight(2.0) - 1.0).abs() < 1e-5);
+        // Never deeper than the shallow-water equations hold for.
+        assert_eq!(Strip::for_waves(4.0).from_m, 3.0);
+        // The height it is laid out for holds while the sea hovers about a step.
+        let laid = Strip::step_for(0.48, 0.0);
+        assert_eq!(laid, 0.5);
+        assert_eq!(Strip::step_for(0.54, laid), 0.5);
+        assert_eq!(Strip::step_for(0.3, laid), 0.5);
+        assert_eq!(Strip::step_for(0.6, laid), 0.75);
+        assert_eq!(Strip::step_for(0.05, laid), 0.25);
+    }
+
+    #[test]
+    fn each_quality_step_halves_the_cell_or_nearly() {
+        use engine_world::QualityPreset as Q;
+        let cells: Vec<f32> = Q::ALL.iter().map(|q| cell_for(*q)).collect();
+        assert_eq!(cell_for(Q::Medium), CELL_M);
+        for pair in cells.windows(2) {
+            assert!(pair[1] < pair[0]);
+        }
+        for cell in cells {
+            // The 64 m window in whole tiles, within the GPU's grid.
+            let n = (64.0 / cell).round() as usize;
+            assert!(
+                n <= MAX_N && n.is_multiple_of(TILE),
+                "{n} cells of {cell} m"
+            );
+            // A frame's steps keep the fastest wave under a cell a step.
+            let dt = 1.0 / 30.0 / max_steps(cell) as f32;
+            let surf = Strip::for_waves(0.5);
+            assert!(surf.wave_speed() * dt < cell, "{cell} m cells");
+            assert!((reach_block(cell) as f32 * cell - 1.0).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn a_rock_is_a_dome_on_its_ellipse() {
+        let rock = RockShape {
+            center: DVec2::new(10.0, -4.0),
+            foot: 2.0,
+            half_m: Vec2::new(1.5, 0.8),
+            top_m: 1.0,
+            yaw: 0.0,
+        };
+        assert_eq!(rock.height(DVec2::new(10.0, -4.0)), Some(3.0));
+        // Lower toward its edge, nothing past it; longer along its x.
+        let side = rock.height(DVec2::new(11.2, -4.0)).unwrap();
+        assert!(side > 2.6 && side < 3.0, "{side}");
+        assert!(rock.height(DVec2::new(10.0, -3.0)).is_none());
+        assert!(rock.height(DVec2::new(11.7, -4.0)).is_none());
+        // Turned a quarter, it is long along z.
+        let turned = RockShape {
+            yaw: std::f32::consts::FRAC_PI_2,
+            ..rock
+        };
+        assert!(turned.height(DVec2::new(10.0, -2.8)).is_some());
+        assert!(turned.height(DVec2::new(11.2, -4.0)).is_none());
+    }
+
+    #[test]
+    fn breaking_is_a_steep_front_a_meeting_or_a_wall() {
+        // Still water, and a smooth swell passing: nothing.
+        assert_eq!(crest_energy(0.5, Vec2::ZERO, Vec2::ZERO, 0.0, 0.0), 0.0);
+        assert_eq!(
+            crest_energy(0.5, Vec2::new(0.5, 0.0), Vec2::new(-0.02, 0.0), 0.0, 0.0),
+            0.0
+        );
+        // A bore: water running at its own steep front (the surface falls ahead of it).
+        let bore = crest_energy(
+            0.4,
+            Vec2::new(2.0, 0.0),
+            Vec2::new(-2.0 * BORE_SLOPE, 0.0),
+            0.0,
+            0.0,
+        );
+        assert!(bore > 0.8, "a bore's front: {bore}");
+        // The same slope with the water running the other way is its back: nothing.
+        let back = crest_energy(
+            0.4,
+            Vec2::new(-2.0, 0.0),
+            Vec2::new(-2.0 * BORE_SLOPE, 0.0),
+            0.0,
+            0.0,
+        );
+        assert_eq!(back, 0.0);
+        // Two sheets running into each other, and water thrown at a rock.
+        assert!(crest_energy(0.3, Vec2::ZERO, Vec2::ZERO, -4.0, 0.0) > 0.4);
+        assert!(crest_energy(0.3, Vec2::new(2.0, 0.0), Vec2::ZERO, 0.0, 2.0) > 1.0);
+        // A film a centimeter deep doesn't break, whatever it does.
+        assert_eq!(
+            crest_energy(0.01, Vec2::new(2.0, 0.0), Vec2::ZERO, 0.0, 2.0),
+            0.0
+        );
     }
 }

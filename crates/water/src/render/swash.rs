@@ -10,18 +10,21 @@ use engine_core::math::DVec2;
 use engine_render::features::GpuShared;
 
 use crate::swash::{
-    CELL_M, MAX_PUSHES, N, REACH_BLOCK, SwashBed, SwashField, SwashLink, SwashReach, TILE,
+    MAX_N, MAX_PUSHES, Strip, SurfSpot, SwashBed, SwashLink, SwashReach, TILE, reach_block,
 };
 
 const SHADER: &str = include_str!("swash.wgsl");
 
-/// Longest step the GPU takes, seconds: Courant 0.4 for water at the fastest speed allowed in
-/// the band's depth (5 m/s over 1.5 m).
-const MAX_STEP_S: f32 = 0.4 * CELL_M / (crate::swash::MAX_SPEED + 3.84);
+/// Longest step the GPU takes on cells of `cell` m, seconds: Courant 0.4 for water at the
+/// fastest speed allowed under the fastest wave of the band (5 m/s over 1.5 m by default).
+fn max_step_s(cell: f32, strip: &Strip) -> f32 {
+    0.4 * cell / (crate::swash::MAX_SPEED + strip.wave_speed())
+}
 /// The surface's levels, cells per side (`crate::surface::N`).
 const SURFACE_N: f32 = crate::surface::N as f32;
-/// A still level below this is none (`swash.wgsl`'s NONE).
-const NONE: f32 = -1e4;
+/// Cells per side before any bed is laid (the textures are bound whether the swash runs or
+/// not).
+const IDLE_N: usize = TILE;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, Default)]
@@ -32,6 +35,7 @@ struct Params {
     coarse: [f32; 4],
     ripple: [f32; 4],
     shift: [i32; 4],
+    more: [f32; 4],
 }
 
 /// What the frame does before stepping.
@@ -44,21 +48,105 @@ enum Lay {
     Shift([i32; 2]),
 }
 
-/// The damp sand read back for the shore ([`SwashLink::set_reach`]), copied every this many
-/// frames.
-const REACH_EVERY: u32 = 20;
-/// Reach cells per side.
-const REACH_N: usize = N / REACH_BLOCK;
+/// The damp sand and the breaking water read back per meter ([`SwashLink::set_reach`], the
+/// spray), copied every this many frames: spray has to keep up with a bore, which crosses a
+/// meter in a fifth of a second.
+const REACH_EVERY: u32 = 3;
+/// Most reach cells per side (a 64 m window of 1 m blocks, or the coarsest grid's cells).
+const REACH_MAX: usize = MAX_N / 4;
+/// Floats per reach cell (`swash.wgsl`'s `reach_damp`).
+const REACH_FLOATS: usize = 8;
 
 /// Where the reach read back stands.
 #[derive(Debug, Clone, Default)]
 enum ReachRead {
     #[default]
     Idle,
-    /// Copied this frame (grid corner then); mapped once that is submitted.
-    Copied(DVec2),
+    /// Copied this frame (where the grid lay then); mapped once that is submitted.
+    Copied(ReachAt),
     /// Waiting on the map.
-    Mapping(DVec2, Arc<std::sync::atomic::AtomicBool>),
+    Mapping(ReachAt, Arc<std::sync::atomic::AtomicBool>),
+}
+
+/// Where the grid lay when its reach was copied: its corner, datum, the reach's cell (m) and
+/// its cells per side.
+#[derive(Debug, Clone, Copy)]
+struct ReachAt {
+    origin: DVec2,
+    datum: f64,
+    cell: f64,
+    n: usize,
+}
+
+/// What is sized by the grid: made again when the simulation's quality changes.
+struct Grid {
+    /// Cells per side.
+    n: usize,
+    water: wgpu::Buffer,
+    slopes: wgpu::Buffer,
+    ground: wgpu::Buffer,
+    sand: wgpu::Buffer,
+    targets: wgpu::Buffer,
+    /// Pressure head of what stands in the water, per cell.
+    press: wgpu::Buffer,
+    /// What breaking leaves per cell: air under the surface, how hard it breaks, sand stirred up.
+    froth: wgpu::Buffer,
+    view_a: wgpu::TextureView,
+    view_b: wgpu::TextureView,
+    view_c: wgpu::TextureView,
+}
+
+impl Grid {
+    fn new(device: &wgpu::Device, n: usize) -> Self {
+        let cells = (n * n) as u64;
+        let buffer = |label: &str, size: u64, usage: wgpu::BufferUsages| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let storage_dst = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
+        // Read back by the debug probe.
+        let storage_src = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
+        let tex = |label: &str| {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d {
+                        width: n as u32,
+                        height: n as u32,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba16Float,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::STORAGE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        };
+        Self {
+            n,
+            water: buffer("water swash", cells * 32, storage_src),
+            slopes: buffer(
+                "water swash slopes",
+                cells * 32,
+                wgpu::BufferUsages::STORAGE,
+            ),
+            ground: buffer("water swash ground", cells * 16, storage_dst),
+            sand: buffer("water swash sand", cells * 16, storage_src),
+            targets: buffer("water swash targets", cells * 16, storage_src),
+            press: buffer("water swash press", cells * 4, wgpu::BufferUsages::STORAGE),
+            froth: buffer("water swash froth", cells * 16, wgpu::BufferUsages::STORAGE),
+            view_a: tex("water swash"),
+            view_b: tex("water swash sand"),
+            view_c: tex("water swash froth"),
+        }
+    }
 }
 
 /// Where the swash lies this frame, for the water shader.
@@ -70,23 +158,22 @@ pub struct SwashFrame {
     pub size: f32,
     /// World height its levels are measured from.
     pub datum: f64,
+    /// Its cell, meters.
+    pub cell: f32,
 }
 
 pub struct SwashGpu {
     layout: wgpu::BindGroupLayout,
     pipelines: [wgpu::ComputePipeline; 11],
     params: wgpu::Buffer,
-    water: wgpu::Buffer,
-    slopes: wgpu::Buffer,
-    ground: wgpu::Buffer,
-    sand: wgpu::Buffer,
-    targets: wgpu::Buffer,
+    grid: Grid,
+    /// Counts the grids made: whoever binds its textures binds them again when it changes.
+    generation: u32,
     tiles: wgpu::Buffer,
     /// The lake's long waves over the band: (dir x, z, k, amp), (ω, phase at the grid's
     /// corner, 0, 0) each.
     waves: wgpu::Buffer,
-    /// What stands in the water: its pressure per cell, and the pushes (see `swash.wgsl`).
-    press: wgpu::Buffer,
+    /// What stands in the water (see `swash.wgsl`).
     pushes: wgpu::Buffer,
     push_count: u32,
     /// The damp sand per meter, and its copy read back.
@@ -94,8 +181,8 @@ pub struct SwashGpu {
     reach_read: wgpu::Buffer,
     reach_state: ReachRead,
     reach_frames: u32,
-    view_a: wgpu::TextureView,
-    view_b: wgpu::TextureView,
+    /// Where the water breaks, from the last reach read back.
+    surf: Arc<Vec<SurfSpot>>,
     /// The bed laid: (version, corner, cell size).
     laid: Option<(u64, DVec2, f32)>,
     frame: Option<SwashFrame>,
@@ -169,7 +256,7 @@ fn storage_texture() -> wgpu::BindingType {
 
 /// The tiles the GPU works on: the band's (top bit set) and the ones round it it reads.
 fn tile_list(band: &[bool]) -> Vec<u32> {
-    let t = N / TILE;
+    let t = band.len().isqrt();
     let mut out = Vec::new();
     for tj in 0..t {
         for ti in 0..t {
@@ -224,6 +311,8 @@ impl SwashGpu {
                 entry(14, storage(false)),
                 entry(15, storage(true)),
                 entry(16, storage(false)),
+                entry(17, storage(false)),
+                entry(18, storage_texture()),
             ],
         });
         let module = gpu.shader("water swash", SHADER, false);
@@ -242,7 +331,6 @@ impl SwashGpu {
                 cache: None,
             })
         });
-        let cells = (N * N) as u64;
         let buffer = |label: &str, size: u64, usage: wgpu::BufferUsages| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -252,28 +340,9 @@ impl SwashGpu {
             })
         };
         let storage_dst = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
-        // Read back by the debug probe.
         let storage_src = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
-        let tex = |label: &str| {
-            device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width: N as u32,
-                        height: N as u32,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba16Float,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::STORAGE_BINDING,
-                    view_formats: &[],
-                })
-                .create_view(&Default::default())
-        };
-        let tiles_max = ((N / TILE) * (N / TILE)) as u64;
+        let tiles_max = ((MAX_N / TILE) * (MAX_N / TILE)) as u64;
+        let reach_bytes = (REACH_MAX * REACH_MAX * REACH_FLOATS * 4) as u64;
         Self {
             layout,
             pipelines,
@@ -282,38 +351,25 @@ impl SwashGpu {
                 std::mem::size_of::<Params>() as u64,
                 wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             ),
-            water: buffer("water swash", cells * 32, storage_src),
-            slopes: buffer(
-                "water swash slopes",
-                cells * 32,
-                wgpu::BufferUsages::STORAGE,
-            ),
-            ground: buffer("water swash ground", cells * 16, storage_dst),
-            sand: buffer("water swash sand", cells * 16, storage_src),
-            targets: buffer("water swash targets", cells * 16, storage_src),
+            grid: Grid::new(device, IDLE_N),
+            generation: 0,
             tiles: buffer("water swash tiles", tiles_max * 4, storage_dst),
             waves: buffer(
                 "water swash waves",
                 (crate::waves::MAX_WAVES * 32) as u64,
                 storage_dst,
             ),
-            press: buffer("water swash press", cells * 4, wgpu::BufferUsages::STORAGE),
             pushes: buffer("water swash pushes", (MAX_PUSHES * 32) as u64, storage_dst),
             push_count: 0,
-            reach: buffer(
-                "water swash reach",
-                (REACH_N * REACH_N * 4) as u64,
-                storage_src,
-            ),
+            reach: buffer("water swash reach", reach_bytes, storage_src),
             reach_read: buffer(
                 "water swash reach read",
-                (REACH_N * REACH_N * 4) as u64,
+                reach_bytes,
                 wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             ),
             reach_state: ReachRead::Idle,
             reach_frames: 0,
-            view_a: tex("water swash"),
-            view_b: tex("water swash sand"),
+            surf: Arc::default(),
             laid: None,
             frame: None,
             tile_count: 0,
@@ -322,7 +378,7 @@ impl SwashGpu {
             probe: std::env::var_os("ENGINE_WATER_SWASH_DEBUG").map(|_| {
                 let probe = gpu.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("water swash probe"),
-                    size: (3 * N * N * 16) as u64,
+                    size: (3 * MAX_N * MAX_N * 16) as u64,
                     usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                     mapped_at_creation: false,
                 });
@@ -334,12 +390,28 @@ impl SwashGpu {
 
     /// The water over the sand (level, depth, strip weight, foam).
     pub fn view_a(&self) -> &wgpu::TextureView {
-        &self.view_a
+        &self.grid.view_a
     }
 
     /// What the sand remembers (sheen, damp, mark, bed).
     pub fn view_b(&self) -> &wgpu::TextureView {
-        &self.view_b
+        &self.grid.view_b
+    }
+
+    /// What breaking leaves (air under the surface, how hard it breaks, sand stirred up).
+    pub fn view_c(&self) -> &wgpu::TextureView {
+        &self.grid.view_c
+    }
+
+    /// Counts the times the textures were made again (the simulation's quality changed):
+    /// whoever holds them in a bind group makes it again.
+    pub fn generation(&self) -> u32 {
+        self.generation
+    }
+
+    /// Where the water breaks, as last read back.
+    pub fn surf(&self) -> &Arc<Vec<SurfSpot>> {
+        &self.surf
     }
 
     /// Where the swash lies this frame, while it runs.
@@ -370,12 +442,23 @@ impl SwashGpu {
             self.read_probe(shared, bed);
         }
         self.read_reach(shared, link);
-        let Some(bed) = bed.filter(|b| b.n == N && dt > 0.0) else {
+        let Some(bed) =
+            bed.filter(|b| b.n >= TILE && b.n <= MAX_N && b.n.is_multiple_of(TILE) && dt > 0.0)
+        else {
             if self.laid.take().is_some() {
                 link.set_reach(None);
+                self.surf = Arc::default();
             }
             return;
         };
+        let n = bed.n;
+        if self.grid.n != n {
+            // The simulation's quality changed: a grid of the new size, the water at rest.
+            self.grid = Grid::new(&shared.device, n);
+            self.generation += 1;
+            self.laid = None;
+            self.reach_state = ReachRead::Idle;
+        }
         // What stands in the water, from the grid's corner.
         let mut pushes = [[[0.0f32; 4]; 2]; MAX_PUSHES];
         let latest = link.pushes();
@@ -395,18 +478,9 @@ impl SwashGpu {
             .laid
             .is_none_or(|l| l.0 != bed.version || l.1 != bed.origin)
         {
-            let mut ground = vec![[0.0f32; 4]; N * N];
-            for (k, g) in ground.iter_mut().enumerate() {
-                let (b, s) = (bed.bed[k], bed.still[k]);
-                *g = if s.is_nan() {
-                    [b, NONE, 0.0, 0.0]
-                } else {
-                    [b, s, SwashField::relax_weight(s - b), 0.0]
-                };
-            }
             shared
                 .queue
-                .write_buffer(&self.ground, 0, bytemuck::cast_slice(&ground));
+                .write_buffer(&self.grid.ground, 0, bytemuck::cast_slice(&bed.packed()));
             let tiles = tile_list(&bed.band);
             shared
                 .queue
@@ -423,7 +497,7 @@ impl SwashGpu {
             self.lay = match self.laid {
                 Some((_, origin, cell)) if cell == bed.cell => {
                     let step = ((bed.origin - origin) / cell as f64).round();
-                    if step.x.abs() < N as f64 && step.y.abs() < N as f64 {
+                    if step.x.abs() < n as f64 && step.y.abs() < n as f64 {
                         if step == DVec2::ZERO {
                             Lay::Nothing
                         } else {
@@ -440,7 +514,8 @@ impl SwashGpu {
         // Steps of at most MAX_STEP_S (a long frame is cut short: the water slows down
         // rather than blowing up).
         let dt = dt.min(1.0 / 15.0);
-        self.steps = ((dt / MAX_STEP_S).ceil() as u32).clamp(1, crate::swash::MAX_STEPS);
+        self.steps = ((dt / max_step_s(bed.cell, &bed.strip)).ceil() as u32)
+            .clamp(1, crate::swash::max_steps(bed.cell));
         let step = dt / self.steps as f32;
         let rel = |corner: DVec2| (corner - bed.origin).as_vec2();
         let fine = surface.level_at(0);
@@ -473,7 +548,7 @@ impl SwashGpu {
             .queue
             .write_buffer(&self.waves, 0, bytemuck::cast_slice(&waves));
         let params = Params {
-            grid: [N as f32, bed.cell, step, dt],
+            grid: [n as f32, bed.cell, step, dt],
             look: [
                 foam_life_s,
                 count as f32,
@@ -487,6 +562,12 @@ impl SwashGpu {
                 Lay::Shift(s) => [s[0], s[1], self.push_count as i32, 0],
                 _ => [0, 0, self.push_count as i32, 0],
             },
+            more: [
+                reach_block(bed.cell) as f32,
+                if crate::swash::old_surf() { 0.0 } else { 1.0 },
+                0.0,
+                0.0,
+            ],
         };
         shared
             .queue
@@ -502,11 +583,11 @@ impl SwashGpu {
             layout: &self.layout,
             entries: &[
                 res(&self.params, 0),
-                res(&self.water, 1),
-                res(&self.slopes, 2),
-                res(&self.ground, 3),
-                res(&self.sand, 4),
-                res(&self.targets, 5),
+                res(&self.grid.water, 1),
+                res(&self.grid.slopes, 2),
+                res(&self.grid.ground, 3),
+                res(&self.grid.sand, 4),
+                res(&self.grid.targets, 5),
                 res(&self.tiles, 6),
                 res(surface.level_buffer(0), 7),
                 res(surface.level_buffer(1), 8),
@@ -520,22 +601,28 @@ impl SwashGpu {
                 },
                 wgpu::BindGroupEntry {
                     binding: 11,
-                    resource: wgpu::BindingResource::TextureView(&self.view_a),
+                    resource: wgpu::BindingResource::TextureView(&self.grid.view_a),
                 },
                 wgpu::BindGroupEntry {
                     binding: 12,
-                    resource: wgpu::BindingResource::TextureView(&self.view_b),
+                    resource: wgpu::BindingResource::TextureView(&self.grid.view_b),
                 },
                 res(&self.waves, 13),
-                res(&self.press, 14),
+                res(&self.grid.press, 14),
                 res(&self.pushes, 15),
                 res(&self.reach, 16),
+                res(&self.grid.froth, 17),
+                wgpu::BindGroupEntry {
+                    binding: 18,
+                    resource: wgpu::BindingResource::TextureView(&self.grid.view_c),
+                },
             ],
         }));
         self.frame = Some(SwashFrame {
             origin: bed.origin,
-            size: bed.cell * N as f32,
+            size: bed.cell * n as f32,
             datum: bed.datum,
+            cell: bed.cell,
         });
     }
 
@@ -543,7 +630,7 @@ impl SwashGpu {
     fn read_reach(&mut self, shared: &GpuShared, link: &SwashLink) {
         match std::mem::take(&mut self.reach_state) {
             ReachRead::Idle => {}
-            ReachRead::Copied(origin) => {
+            ReachRead::Copied(at) => {
                 let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
                 let flag = done.clone();
                 self.reach_read
@@ -553,20 +640,42 @@ impl SwashGpu {
                             flag.store(true, std::sync::atomic::Ordering::Release);
                         }
                     });
-                self.reach_state = ReachRead::Mapping(origin, done);
+                self.reach_state = ReachRead::Mapping(at, done);
             }
-            ReachRead::Mapping(origin, done) => {
+            ReachRead::Mapping(at, done) => {
                 let _ = shared.device.poll(wgpu::PollType::Poll);
                 if !done.load(std::sync::atomic::Ordering::Acquire) {
-                    self.reach_state = ReachRead::Mapping(origin, done);
+                    self.reach_state = ReachRead::Mapping(at, done);
                     return;
                 }
                 if let Ok(data) = self.reach_read.slice(..).get_mapped_range() {
+                    let cells: &[[f32; REACH_FLOATS]] =
+                        bytemuck::cast_slice(&data[..at.n * at.n * REACH_FLOATS * 4]);
+                    // The damp sand for the shore; where the water breaks for the spray.
+                    let mut surf = Vec::new();
+                    for (k, c) in cells.iter().enumerate() {
+                        if c[1] > SurfSpot::LEAST {
+                            let (i, j) = ((k % at.n) as f64, (k / at.n) as f64);
+                            let xz = at.origin + DVec2::new(i + 0.5, j + 0.5) * at.cell;
+                            surf.push(SurfSpot {
+                                at: engine_core::math::DVec3::new(
+                                    xz.x,
+                                    at.datum + c[2] as f64,
+                                    xz.y,
+                                ),
+                                vel: engine_core::math::Vec2::new(c[4], c[5]),
+                                energy: c[1],
+                                wall: c[3],
+                            });
+                        }
+                    }
+                    self.surf = Arc::new(surf);
                     link.set_reach(Some(SwashReach {
-                        origin,
-                        cell: CELL_M as f64 * REACH_BLOCK as f64,
-                        n: REACH_N,
-                        damp: bytemuck::cast_slice(&data).to_vec(),
+                        origin: at.origin,
+                        cell: at.cell,
+                        n: at.n,
+                        damp: cells.iter().map(|c| c[0]).collect(),
+                        surf: self.surf.clone(),
                     }));
                 }
                 self.reach_read.unmap();
@@ -583,13 +692,14 @@ impl SwashGpu {
         probe.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let _ = shared.device.poll(wgpu::PollType::wait_indefinitely());
         if let Ok(data) = probe.slice(..).get_mapped_range() {
-            let all: &[[f32; 4]] = bytemuck::cast_slice(&data);
-            let (water, rest) = all.split_at(N * N);
-            let (sand, targets) = rest.split_at(N * N);
+            let n = bed.n;
+            let all: &[[f32; 4]] = bytemuck::cast_slice(&data[..3 * n * n * 16]);
+            let (water, rest) = all.split_at(n * n);
+            let (sand, targets) = rest.split_at(n * n);
             let (mut up, mut up_max, mut damp, mut sheen, mut lo, mut hi) =
                 (0, 0.0f32, 0.0f32, 0.0f32, f32::MAX, f32::MIN);
             let mut volume = 0.0f64;
-            for k in 0..N * N {
+            for k in 0..n * n {
                 let (b, still) = (bed.bed[k], bed.still[k]);
                 if still.is_nan() {
                     continue;
@@ -602,8 +712,8 @@ impl SwashGpu {
                 }
                 damp = damp.max(sand[k][1]);
                 sheen = sheen.max(sand[k][0]);
-                let ti = (k % N) / TILE + (k / N) / TILE * (N / TILE);
-                if bed.band[ti] && still - b > crate::swash::RELAX_FROM_M {
+                let ti = (k % n) / TILE + (k / n) / TILE * (n / TILE);
+                if bed.band[ti] && still - b > bed.strip.from_m {
                     lo = lo.min(targets[k][0]);
                     hi = hi.max(targets[k][0]);
                 }
@@ -636,7 +746,8 @@ impl SwashGpu {
             timestamp_writes: None,
         });
         pass.set_bind_group(0, group, &[]);
-        let all = (N / 16) as u32;
+        let n = self.grid.n;
+        let all = (n / 16) as u32;
         let mut run = |p: usize, groups: (u32, u32)| {
             pass.set_pipeline(&self.pipelines[p]);
             pass.dispatch_workgroups(groups.0, groups.1, 1);
@@ -667,8 +778,10 @@ impl SwashGpu {
         let copy_reach = self.reach_frames >= REACH_EVERY
             && matches!(self.reach_state, ReachRead::Idle)
             && self.frame.is_some();
+        let block = self.frame.map_or(1, |f| reach_block(f.cell));
+        let reach_n = n / block;
         if copy_reach {
-            let groups = (REACH_N as u32).div_ceil(8);
+            let groups = (reach_n as u32).div_ceil(8);
             run(REACH, (groups, groups));
         }
         drop(pass);
@@ -679,19 +792,24 @@ impl SwashGpu {
                 0,
                 &self.reach_read,
                 0,
-                (REACH_N * REACH_N * 4) as u64,
+                (reach_n * reach_n * REACH_FLOATS * 4) as u64,
             );
-            self.reach_state = ReachRead::Copied(f.origin);
+            self.reach_state = ReachRead::Copied(ReachAt {
+                origin: f.origin,
+                datum: f.datum,
+                cell: f.cell as f64 * block as f64,
+                n: reach_n,
+            });
         }
         if let Some((probe, frames, pending)) = &mut self.probe {
             *frames += 1;
             if *frames >= 30 && !*pending {
                 *frames = 0;
                 *pending = true;
-                let size = (N * N * 16) as u64;
-                encoder.copy_buffer_to_buffer(&self.water, 0, probe, 0, size);
-                encoder.copy_buffer_to_buffer(&self.sand, 0, probe, size, size);
-                encoder.copy_buffer_to_buffer(&self.targets, 0, probe, 2 * size, size);
+                let size = (n * n * 16) as u64;
+                encoder.copy_buffer_to_buffer(&self.grid.water, 0, probe, 0, size);
+                encoder.copy_buffer_to_buffer(&self.grid.sand, 0, probe, size, size);
+                encoder.copy_buffer_to_buffer(&self.grid.targets, 0, probe, 2 * size, size);
             }
         }
     }
@@ -709,12 +827,12 @@ mod tests {
 
     #[test]
     fn params_match_the_shader() {
-        assert_eq!(std::mem::size_of::<Params>(), 6 * 16);
+        assert_eq!(std::mem::size_of::<Params>(), 7 * 16);
     }
 
     #[test]
     fn the_band_brings_its_neighbours_along() {
-        let t = N / TILE;
+        let t = crate::swash::N / TILE;
         let mut band = vec![false; t * t];
         band[5 * t + 5] = true;
         let list = tile_list(&band);

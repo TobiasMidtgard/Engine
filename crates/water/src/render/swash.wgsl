@@ -22,6 +22,7 @@ struct Params {
     coarse: vec4<f32>,  // its coarse level, the same
     ripple: vec4<f32>,  // the ripple grid, the same
     shift: vec4<i32>,   // cells this grid moved by since the last frame (x, z), pushes, unused
+    more: vec4<f32>,    // cells per reach cell (1 m), breaking energy on (1/0), unused
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -40,9 +41,14 @@ struct Params {
 @group(0) @binding(13) var<storage, read> waves: array<vec4<f32>>;        // per wave: (dir x, z, k, amp), (ω, phase at the corner, 0, 0)
 @group(0) @binding(14) var<storage, read_write> press: array<f32>;        // pressure head of what stands in the water (m)
 @group(0) @binding(15) var<storage, read> pushes: array<vec4<f32>>;      // per push: (x, z from the corner, radius, depth), (stir x, z, foam, stirs 1/0)
-@group(0) @binding(16) var<storage, read_write> reach: array<f32>;       // damp per REACH_BLOCK² cells
+@group(0) @binding(16) var<storage, read_write> reach: array<vec4<f32>>; // per meter: (damp, breaking, its level, its wall share), (its velocity x, z, 0, 0)
+@group(0) @binding(17) var<storage, read_write> froth: array<vec4<f32>>; // air under the surface, breaking now, sand stirred up, unused
+@group(0) @binding(18) var out_c: texture_storage_2d<rgba16float, write>; // the same, for the water shader
 
-const N: u32 = 512u;
+// Cells per side (256 to 1024 by the simulation quality: `crate::swash::cell_for`).
+fn gn() -> u32 {
+    return u32(params.grid.x);
+}
 const TILE: u32 = 16u;
 const G: f32 = 9.81;
 // `swash::` constants.
@@ -64,7 +70,30 @@ const TIP_FOAM: f32 = 2.0;
 const NONE: f32 = -1e4;
 const STIR_RATE: f32 = 8.0;
 const MAX_PRESS_M: f32 = 1.0;
-const REACH_BLOCK: u32 = 8u;
+const CREST_FOAM: f32 = 8.0;
+const AIR_RATE: f32 = 5.0;
+const AIR_LIFE_S: f32 = 2.6;
+const SILT_FROM: f32 = 0.3;
+const SILT_FULL: f32 = 3.0;
+const SILT_UP_S: f32 = 0.4;
+const SILT_DOWN_S: f32 = 2.5;
+const WALL_M: f32 = 0.05;
+
+// `swash::crest_energy`: how hard water `h` deep is breaking, moving at `v`, its surface
+// sloping by `grad`, its velocity diverging by `div`, running at `into_wall` into ground that
+// stands over it. y: the wall's share.
+fn crest_energy(h: f32, v: vec2<f32>, grad: vec2<f32>, div: f32, into_wall: f32) -> vec2<f32> {
+    let speed = length(v);
+    let deep = smoothstep(0.03, 0.12, h);
+    var front = 0.0;
+    if (dot(grad, v) < 0.0) {
+        front = smoothstep(0.6 * BORE_SLOPE, 1.6 * BORE_SLOPE, length(grad)) * smoothstep(0.3, 1.2, speed);
+    }
+    let meet = clamp((-div - 1.1) * 0.22, 0.0, 1.0);
+    let wall = 1.5 * smoothstep(0.4, 2.0, into_wall);
+    let e = min((front + meet + wall) * deep, 2.0) * params.more.y;
+    return vec2<f32>(e, wall * deep / max(front + meet + wall, 1e-3) * step(1e-3, e));
+}
 
 fn velocity(h: f32, q: f32) -> f32 {
     let h4 = h * h * h * h;
@@ -85,8 +114,8 @@ fn slope(l: f32, c: f32, r: f32) -> f32 {
 }
 
 fn at(i: i32, j: i32) -> u32 {
-    let m = i32(N) - 1;
-    return u32(clamp(j, 0, m)) * N + u32(clamp(i, 0, m));
+    let m = i32(gn()) - 1;
+    return u32(clamp(j, 0, m)) * gn() + u32(clamp(i, 0, m));
 }
 
 // The cell this invocation steps, and whether its tile is in the band.
@@ -100,10 +129,10 @@ struct Work {
 fn work(wg: u32, local: vec2<u32>) -> Work {
     let t = tiles[wg];
     let tile = t & 0x7fffffffu;
-    let per_row = N / TILE;
+    let per_row = gn() / TILE;
     let i = (tile % per_row) * TILE + local.x;
     let j = (tile / per_row) * TILE + local.y;
-    return Work(j * N + i, i32(i), i32(j), (t >> 31u) != 0u);
+    return Work(j * gn() + i, i32(i), i32(j), (t >> 31u) != 0u);
 }
 
 // The bed the water flows over: the ground, and the pressure of what stands on the water.
@@ -152,7 +181,7 @@ fn prep_a(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l:
 
 @compute @workgroup_size(16, 16)
 fn prep_b(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
-    prep(N * N, wg.x, l.xy);
+    prep(gn() * gn(), wg.x, l.xy);
 }
 
 // One side of cell k's face along `axis` (0 x, 1 z), `sign` +1 the far face: depth, bed,
@@ -233,12 +262,12 @@ fn rate(base: u32, w: Work) -> vec4<f32> {
             lo = at(w.i - 1, w.j);
             hi = at(w.i + 1, w.j);
             first = w.i == 0;
-            last = w.i == i32(N) - 1;
+            last = w.i == i32(gn()) - 1;
         } else {
             lo = at(w.i, w.j - 1);
             hi = at(w.i, w.j + 1);
             first = w.j == 0;
-            last = w.j == i32(N) - 1;
+            last = w.j == i32(gn()) - 1;
         }
         let near = side(base, k, axis, -1.0);
         let far = side(base, k, axis, 1.0);
@@ -273,10 +302,10 @@ fn clamp_cell(c: vec4<f32>) -> vec4<f32> {
 fn stage1(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let w = work(wg.x, l.xy);
     if (!w.band) {
-        water[N * N + w.k] = water[w.k];
+        water[gn() * gn() + w.k] = water[w.k];
         return;
     }
-    water[N * N + w.k] = clamp_cell(water[w.k] + params.grid.z * rate(0u, w));
+    water[gn() * gn() + w.k] = clamp_cell(water[w.k] + params.grid.z * rate(0u, w));
 }
 
 @compute @workgroup_size(16, 16)
@@ -285,7 +314,7 @@ fn stage2(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l:
     if (!w.band) { return; }
     let k = w.k;
     let dt = params.grid.z;
-    let euler = water[N * N + k] + dt * rate(N * N, w);
+    let euler = water[gn() * gn() + k] + dt * rate(gn() * gn(), w);
     var c = clamp_cell(0.5 * (water[k] + euler));
     let g = ground[k];
     // Friction, and the sand soaking water up.
@@ -395,6 +424,7 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
     let c = water[k];
     let g = ground[k];
     var s = sand[k];
+    var fr = froth[k];
     let fade = exp(-dt / max(params.look.x, 1e-3));
     var level = c.x + g.x;
     var foam = 0.0;
@@ -411,6 +441,30 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
         let grad = vec2<f32>(lv[0] - lv[1], lv[2] - lv[3]) * (0.5 / params.grid.y);
         var make = 0.0;
         if (length(grad) > BORE_SLOPE && dot(grad, v) < 0.0) { make += BORE_FOAM * dt; }
+        // Breaking: the front of a bore, water piling into itself, water thrown at a rock. It
+        // foams, drives air under and stirs the sand up.
+        let dirs = array<vec2<f32>, 4>(vec2<f32>(1.0, 0.0), vec2<f32>(-1.0, 0.0), vec2<f32>(0.0, 1.0), vec2<f32>(0.0, -1.0));
+        var into_wall = 0.0;
+        var vel: array<vec2<f32>, 4>;
+        for (var m = 0; m < 4; m++) {
+            let o = water[nb[m]];
+            vel[m] = v;
+            if (o.x > DRY_M) {
+                vel[m] = vec2<f32>(velocity(o.x, o.y), velocity(o.x, o.z));
+            } else if (nb[m] != k && ground[nb[m]].x > level + WALL_M) {
+                into_wall = max(into_wall, dot(v, dirs[m]));
+            }
+        }
+        let div = (vel[0].x - vel[1].x + vel[2].y - vel[3].y) * (0.5 / params.grid.y);
+        let crest = crest_energy(c.x, v, grad, div, into_wall);
+        make += CREST_FOAM * crest.x * dt;
+        fr.x = min(fr.x * exp(-dt / AIR_LIFE_S) + AIR_RATE * crest.x * dt, 1.0);
+        fr.y = crest.x;
+        fr.w = crest.y;
+        let stir = dot(v, v) / pow(max(c.x, 0.02), 1.0 / 3.0);
+        let want = max(smoothstep(SILT_FROM, SILT_FULL, stir), 0.5 * min(crest.x, 1.0));
+        let rate = select(SILT_DOWN_S, SILT_UP_S, want > fr.z);
+        fr.z += (want - fr.z) * (1.0 - exp(-dt / rate));
         // The tip of the uprush: thin, fast, toward dry sand.
         let ahead = at(w.i + i32(sign(v.x)), w.j + i32(sign(v.y)));
         if (c.x < TIP_DEPTH_M && length(v) > TIP_SPEED_MS && water[ahead].x <= DRY_M) {
@@ -424,6 +478,7 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
         if (s.x >= 1.0) { s.z = max(s.z, s.w); }
         s.w = 0.0;
         water[k].w = 0.0;
+        fr = vec4<f32>(0.0);
         s.x *= exp(-dt / SHEEN_S);
         let table = g.y > NONE && g.x <= g.y + TABLE_M;
         if (!table) { s.y *= exp(-dt / DAMP_S); }
@@ -447,9 +502,11 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
         level = select(dry, best - 0.01, best > NONE);
     }
     sand[k] = s;
+    froth[k] = fr;
     let p = vec2<i32>(w.i, w.j);
     textureStore(out_a, p, vec4<f32>(level, c.x, g.z, foam));
     textureStore(out_b, p, vec4<f32>(s.x, s.y, s.z, g.x));
+    textureStore(out_c, p, fr);
 }
 
 // What stands in the water this frame (`crate::swash::SwashField::push`): its pressure, over
@@ -482,60 +539,81 @@ fn push(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: v
     if (w.band) { water[k] = c; }
 }
 
-// How damp the sand is per meter, for the shore's wetness (read back now and then).
+// Per meter, for the shore's wetness and the spray (read back every few frames): how damp
+// the sand is, and where the water breaks hardest, how hard, its level there and its velocity.
 @compute @workgroup_size(8, 8)
 fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
-    let m = N / REACH_BLOCK;
+    let block = u32(params.more.x);
+    let m = gn() / block;
     if (id.x >= m || id.y >= m) { return; }
     var d = 0.0;
-    for (var j = 0u; j < REACH_BLOCK; j++) {
-        for (var i = 0u; i < REACH_BLOCK; i++) {
-            d = max(d, sand[(id.y * REACH_BLOCK + j) * N + id.x * REACH_BLOCK + i].y);
+    var best = vec4<f32>(0.0);
+    var at = 0u;
+    for (var j = 0u; j < block; j++) {
+        for (var i = 0u; i < block; i++) {
+            let k = (id.y * block + j) * gn() + id.x * block + i;
+            d = max(d, sand[k].y);
+            // For the spray: water deep enough to throw some (a run-up's tip is a film), or
+            // thrown against rock.
+            var f = froth[k];
+            f.y *= max(smoothstep(0.08, 0.3, water[k].x), f.w);
+            if (f.y > best.y) {
+                best = f;
+                at = k;
+            }
         }
     }
-    reach[id.y * m + id.x] = d;
+    let c = water[at];
+    let o = 2u * (id.y * m + id.x);
+    reach[o] = vec4<f32>(d, best.y, c.x + ground[at].x, best.w);
+    reach[o + 1u] = vec4<f32>(velocity(c.x, c.y), velocity(c.x, c.z), 0.0, 0.0);
 }
 
 // A fresh bed: the water at rest, the sand dry, nothing drawn.
 @compute @workgroup_size(16, 16)
 fn rest(@builtin(global_invocation_id) id: vec3<u32>) {
-    let k = id.y * N + id.x;
+    let k = id.y * gn() + id.x;
     let g = ground[k];
     var h = 0.0;
     if (g.y > NONE) { h = max(g.y - g.x, 0.0); }
     water[k] = vec4<f32>(h, 0.0, 0.0, 0.0);
     sand[k] = vec4<f32>(0.0);
+    froth[k] = vec4<f32>(0.0);
     targets[k] = vec4<f32>(0.0);
     textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
     textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, g.x));
+    textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
 }
 
 // The grid moved by `params.shift` cells: carry the water and the sand along (into the
 // scratch halves), new cells at rest.
 @compute @workgroup_size(16, 16)
 fn shift_out(@builtin(global_invocation_id) id: vec3<u32>) {
-    let k = id.y * N + id.x;
+    let k = id.y * gn() + id.x;
     let src = vec2<i32>(id.xy) + params.shift.xy;
     let g = ground[k];
     var c = vec4<f32>(0.0);
     var s = vec4<f32>(0.0);
-    if (all(src >= vec2<i32>(0)) && all(src < vec2<i32>(i32(N)))) {
-        let o = u32(src.y) * N + u32(src.x);
+    if (all(src >= vec2<i32>(0)) && all(src < vec2<i32>(i32(gn())))) {
+        let o = u32(src.y) * gn() + u32(src.x);
         c = water[o];
         s = sand[o];
     } else if (g.y > NONE) {
         c = vec4<f32>(max(g.y - g.x, 0.0), 0.0, 0.0, 0.0);
     }
-    water[N * N + k] = c;
+    water[gn() * gn() + k] = c;
     slopes[k] = s;
 }
 
 @compute @workgroup_size(16, 16)
 fn shift_in(@builtin(global_invocation_id) id: vec3<u32>) {
-    let k = id.y * N + id.x;
-    water[k] = water[N * N + k];
+    let k = id.y * gn() + id.x;
+    water[k] = water[gn() * gn() + k];
     sand[k] = slopes[k];
+    // (What breaking left is gone with the move: a second or two of it.)
+    froth[k] = vec4<f32>(0.0);
     targets[k] = vec4<f32>(0.0);
+    textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
     textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
     textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(sand[k].xyz, ground[k].x));
 }

@@ -612,6 +612,31 @@ pub struct WaterSettings {
     /// its fog unless asked not to): about a third less GPU time for a lake filling the view,
     /// the reflections' and the fog's gradients a little coarser far off. Off by default.
     pub vertex_sky_and_fog: bool,
+    /// How finely the shallows are simulated ([`crate::swash`]: the surf, the wash round rocks
+    /// and up the sand): cells of 25 cm (Low), 12.5 cm (Medium), 8 cm (High) or 6 cm (Ultra)
+    /// across the 64 m round the camera. Finer cells take shorter steps too, so each tier
+    /// costs about three times the one before on the same shore. `None` follows the game's
+    /// quality preset ([`WaterSettings::sim_tier`]). It can change while the game runs
+    /// (`water.quality`): the shallows start again from rest.
+    pub sim_quality: Option<engine_world::QualityPreset>,
+}
+
+impl WaterSettings {
+    /// The simulation's tier: [`sim_quality`](Self::sim_quality) when set, else the game's
+    /// preset held one step under its top (Ultra games run the shallows at High: the finest
+    /// tier is asked for by name until it is measured on more than one machine).
+    pub fn sim_tier(
+        &self,
+        game: Option<&engine_world::Scalability>,
+    ) -> engine_world::QualityPreset {
+        use engine_world::QualityPreset as Q;
+        self.sim_quality
+            .unwrap_or(match game.map_or(Q::default(), |s| s.preset) {
+                Q::Low => Q::Low,
+                Q::Medium | Q::High => Q::Medium,
+                Q::Ultra => Q::High,
+            })
+    }
 }
 
 impl Default for WaterSettings {
@@ -639,6 +664,7 @@ impl Default for WaterSettings {
             mirror_quality: Some(engine_world::QualityPreset::High),
             wind_shelter: lake,
             vertex_sky_and_fog: false,
+            sim_quality: None,
         }
     }
 }
