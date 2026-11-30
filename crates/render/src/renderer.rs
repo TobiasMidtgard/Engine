@@ -2542,7 +2542,12 @@ impl Renderer {
                 last_ms: self.gi_ms,
                 ray_world: self.ray_scene.is_some(),
             }),
-            borrowed.is_none().then_some(crate::prepare::SurfaceJob {
+            borrowed.is_none().then(|| crate::prepare::SurfaceJob {
+                last_ms: if self.surface_weather.due(world, real_dt) {
+                    self.surface_weather.upload_ms
+                } else {
+                    0.0
+                },
                 map: &mut self.surface_weather,
                 real_dt,
                 resized: &mut surface_resized,

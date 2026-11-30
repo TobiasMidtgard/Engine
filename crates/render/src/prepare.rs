@@ -78,6 +78,9 @@ pub(crate) struct GiJob<'a> {
 pub(crate) struct SurfaceJob<'a> {
     pub map: &'a mut crate::surface_weather::SurfaceWeatherMap,
     pub real_dt: f32,
+    /// Its place in line (ms): the last upload's time when one is due this frame, else 0 (it
+    /// has nothing to do and goes last).
+    pub last_ms: f32,
     /// Set to whether the map's texture was recreated.
     pub resized: &'a mut bool,
 }
@@ -157,12 +160,13 @@ pub(crate) fn run(
         if let Some(SurfaceJob {
             map,
             real_dt,
+            last_ms,
             resized,
         }) = surface
         {
-            // Usually nothing to do (the grid changed or not); last in line.
+            // Usually nothing to do (last in line); an upload starts with the long jobs.
             jobs.push((
-                0.0,
+                last_ms,
                 Box::new(move || {
                     let _span = tracing::info_span!(
                         target: "engine_render",

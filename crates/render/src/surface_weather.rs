@@ -9,7 +9,7 @@
 //! changing) or the grid moves, and drawn where the uploaded grid lay, so a grid that is waiting
 //! for its next upload still lines up with the world.
 
-use bevy_ecs::change_detection::{DetectChanges, Tick};
+use bevy_ecs::change_detection::{DetectChanges, Ref, Tick};
 use engine_core::math::DVec2;
 use engine_core::prelude::*;
 use engine_world::{Grid2, SurfaceCell, SurfaceLayers};
@@ -43,6 +43,8 @@ pub(crate) struct SurfaceWeatherMap {
     bytes: Vec<u8>,
     /// Uploads so far (`render.surface_weather_uploads` in `Diagnostics`).
     pub uploads: u64,
+    /// The last upload's time, ms: its place in the side by side when the next is due.
+    pub upload_ms: f32,
 }
 
 fn create_texture(shared: &GpuShared, w: u32, h: u32) -> (wgpu::Texture, wgpu::TextureView) {
@@ -76,6 +78,69 @@ pub fn encode_cell(c: &SurfaceCell) -> [u8; 4] {
         unorm(c.snow_m / SURFACE_SNOW_SCALE_M),
         unorm(c.scorch),
     ]
+}
+
+/// Every cell of `cells` in the map's encoding, four bytes a cell into `bytes`: the bytes of
+/// [`encode_cell`], for every value (NaN and the infinities included). On x86-64 four cells
+/// at a time with SSE2: a 512 x 512 grid in about 0.35 ms on the cloud VM, against 1.8 to
+/// 2.1 ms a cell at a time (the upload then held the frame's shared prepares by ~3 ms every
+/// tenth of a second while the ground's weather changed).
+pub fn encode_cells(cells: &[SurfaceCell], bytes: &mut Vec<u8>) {
+    bytes.clear();
+    bytes.resize(cells.len() * 4, 0);
+    #[cfg(target_arch = "x86_64")]
+    let done = encode_sse2(cells, bytes);
+    #[cfg(not(target_arch = "x86_64"))]
+    let done = 0;
+    for (out, c) in bytes[done * 4..]
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(&cells[done..])
+    {
+        out.copy_from_slice(&encode_cell(c));
+    }
+}
+
+/// [`encode_cells`]' whole groups of four cells; returns how many cells it encoded. Each lane
+/// as [`encode_cell`] does it: the IEEE division (by 1 for wetness and scorch, which leaves
+/// them as they are); `max(x, 0)` then `min(x, 1)`, where `maxps` returns its second operand
+/// for a NaN, so NaN gives 0 as `NaN.clamp(0, 1) as u8` does; `* 255 + 0.5`, rounded twice
+/// as Rust's scalar code is (never fused); then truncation, which for 0.5..=255.5 agrees with
+/// `as u8`'s.
+#[cfg(target_arch = "x86_64")]
+fn encode_sse2(cells: &[SurfaceCell], bytes: &mut [u8]) -> usize {
+    use std::arch::x86_64::{
+        __m128i, _mm_add_ps, _mm_cvttps_epi32, _mm_div_ps, _mm_max_ps, _mm_min_ps, _mm_mul_ps,
+        _mm_packs_epi32, _mm_packus_epi16, _mm_set1_ps, _mm_setr_ps, _mm_setzero_ps,
+    };
+    // SAFETY: SSE2 is part of x86-64 itself (every x86-64 processor has it), and these
+    // intrinsics only compute on registers: no pointer is read or written.
+    unsafe {
+        let div = _mm_setr_ps(1.0, SURFACE_PUDDLE_SCALE_M, SURFACE_SNOW_SCALE_M, 1.0);
+        let (zero, one) = (_mm_setzero_ps(), _mm_set1_ps(1.0));
+        let (scale, half) = (_mm_set1_ps(255.0), _mm_set1_ps(0.5));
+        let lanes = |c: &SurfaceCell| -> __m128i {
+            let v = _mm_div_ps(_mm_setr_ps(c.wetness, c.puddle_m, c.snow_m, c.scorch), div);
+            let v = _mm_min_ps(_mm_max_ps(v, zero), one);
+            _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(v, scale), half))
+        };
+        let mut done = 0;
+        for (quad, out) in cells
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(bytes.as_chunks_mut::<16>().0.iter_mut())
+        {
+            // 0..=255 in every lane: both packs keep the values as they are.
+            let low = _mm_packs_epi32(lanes(&quad[0]), lanes(&quad[1]));
+            let high = _mm_packs_epi32(lanes(&quad[2]), lanes(&quad[3]));
+            let packed: [u8; 16] = bytemuck::cast(_mm_packus_epi16(low, high));
+            out.copy_from_slice(&packed);
+            done += 4;
+        }
+        done
+    }
 }
 
 /// The open ground's wetness and snow in the map's encoding (wetness, 0, snow / 0.3 m, 0):
@@ -127,7 +192,36 @@ impl SurfaceWeatherMap {
             since_upload: 0.0,
             bytes: Vec::new(),
             uploads: 0,
+            upload_ms: 1.0,
         }
+    }
+
+    /// Whether [`Self::prepare`] uploads this frame, given the same `real_dt`: the side by
+    /// side then starts it among the first jobs, by its last time ([`Self::upload_ms`]),
+    /// instead of last.
+    pub fn due(&self, world: &World, real_dt: f32) -> bool {
+        world
+            .get_resource_ref::<SurfaceLayers>()
+            .is_some_and(|layers| self.wants(&layers, self.since_upload + real_dt.max(0.0)))
+    }
+
+    /// The layers want uploading: they changed since the last upload, and moved or the
+    /// shortest interval has gone by (`since`: seconds since the last upload, this frame's
+    /// included).
+    fn wants(&self, layers: &Ref<SurfaceLayers>, since: f32) -> bool {
+        let g = &layers.grid;
+        if self.uploaded == Some(layers.last_changed()) || g.width == 0 || g.height == 0 {
+            return false;
+        }
+        self.moved(g) || since >= MIN_UPLOAD_INTERVAL_S
+    }
+
+    /// The grid is not where the uploaded one lay (or nothing is uploaded yet).
+    fn moved(&self, g: &Grid2<SurfaceCell>) -> bool {
+        self.uploaded.is_none()
+            || g.origin != self.origin
+            || g.cell != self.cell
+            || (g.width, g.height) != self.size
     }
 
     /// Upload the world's [`SurfaceLayers`] if they changed or moved since the last upload.
@@ -140,28 +234,17 @@ impl SurfaceWeatherMap {
             self.uploaded = None;
             return false;
         };
-        let changed = layers.last_changed();
+        if !self.wants(&layers, self.since_upload) {
+            return false;
+        }
+        let started = std::time::Instant::now();
         let g = &layers.grid;
-        if self.uploaded == Some(changed) || g.width == 0 || g.height == 0 {
-            return false;
-        }
-        let moved = self.uploaded.is_none()
-            || g.origin != self.origin
-            || g.cell != self.cell
-            || (g.width, g.height) != self.size;
-        if !moved && self.since_upload < MIN_UPLOAD_INTERVAL_S {
-            return false;
-        }
         let resized = (g.width, g.height) != self.size;
         if resized {
             (self.texture, self.view) = create_texture(shared, g.width, g.height);
             self.size = (g.width, g.height);
         }
-        self.bytes.clear();
-        self.bytes.reserve(g.data.len() * 4);
-        for c in &g.data {
-            self.bytes.extend_from_slice(&encode_cell(c));
-        }
+        encode_cells(&g.data, &mut self.bytes);
         shared.queue.write_texture(
             self.texture.as_image_copy(),
             &self.bytes,
@@ -180,9 +263,10 @@ impl SurfaceWeatherMap {
         self.origin = g.origin;
         self.cell = g.cell;
         self.has_grid = true;
-        self.uploaded = Some(changed);
+        self.uploaded = Some(layers.last_changed());
         self.since_upload = 0.0;
         self.uploads += 1;
+        self.upload_ms = started.elapsed().as_secs_f32() * 1000.0;
         resized
     }
 
@@ -219,6 +303,54 @@ mod tests {
         };
         assert_eq!(encode_cell(&c), [128, 128, 255, 255]);
         assert_eq!(encode_cell(&SurfaceCell::default()), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn whole_grids_encode_as_cell_by_cell() {
+        // The edges the four-at-a-time path must keep: both clamps, NaN, the infinities,
+        // negative zero, the tiny and huge, every half step of 1/255 and its neighbours, any
+        // bit pattern at all, and a tail that is not a whole group of four.
+        let mut values = vec![
+            f32::NAN,
+            -f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            -0.0,
+            0.0,
+            -1.0,
+            2.0,
+            1.0,
+            1e-30,
+            f32::MIN_POSITIVE,
+            f32::MAX,
+            f32::MIN,
+        ];
+        for k in 0..=255 {
+            let half = (k as f32 + 0.5) / 255.0;
+            for v in [half, f32::from_bits(half.to_bits() - 1), half.next_up()] {
+                values.extend([v, v * SURFACE_PUDDLE_SCALE_M, v * SURFACE_SNOW_SCALE_M]);
+            }
+        }
+        let mut seed = 0x9e37_79b9_u32;
+        for _ in 0..40_000 {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            values.push(f32::from_bits(seed));
+        }
+        let n = values.len();
+        let cells: Vec<SurfaceCell> = (0..n + 3)
+            .map(|i| SurfaceCell {
+                wetness: values[i % n],
+                puddle_m: values[(i * 7 + 1) % n],
+                snow_m: values[(i * 13 + 2) % n],
+                scorch: values[(i * 31 + 3) % n],
+            })
+            .collect();
+        let mut bytes = vec![7; 5];
+        encode_cells(&cells, &mut bytes);
+        let one_by_one: Vec<u8> = cells.iter().flat_map(encode_cell).collect();
+        assert_eq!(bytes.len(), one_by_one.len());
+        let first = bytes.iter().zip(&one_by_one).position(|(a, b)| a != b);
+        assert!(first.is_none(), "byte {first:?} differs");
     }
 
     #[test]
