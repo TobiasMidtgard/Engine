@@ -32,8 +32,8 @@ use engine_render::shadows::{MAX_CASCADES, SKY_OCCLUSION_VIEW};
 use engine_render::wgpu;
 use engine_render::{
     AlphaMode, FeatureStats, FrameContext, GpuShared, GrowBuffer, Image, InstanceRow,
-    MaxDrawDistance, Mesh, MeshInstances, MeshRenderer, RayClass, RayGeometryState, RayKey,
-    RayLook, RaySceneOut, RaySource, RaySphere, RayView, RenderFeature, RenderPhase,
+    MaxDrawDistance, Mesh, MeshInstances, MeshRenderer, PrepareOut, RayClass, RayGeometryState,
+    RayKey, RayLook, RaySceneOut, RaySource, RaySphere, RayView, RenderFeature, RenderPhase,
     RenderSettings, StandardMaterial, ViewData,
 };
 use engine_world::Ground;
@@ -4697,9 +4697,30 @@ fn ground_layers() -> &'static [LayerTexture] {
     GROUND_LAYERS.get_or_init(|| paint_layers(LAYER_SIZE))
 }
 
+/// Any ground cover, rock or cave chamber.
+type AnyScenery = Or<(
+    With<GroundSurface>,
+    With<Rock>,
+    With<crate::cave::CaveChamber>,
+)>;
+
+/// What the scenery's `prepare_shared` reads of the world, made in `prepare_serial`.
+struct SceneryQueries {
+    any: QueryState<(), AnyScenery>,
+    covers: QueryState<(Entity, &'static GroundSurface, &'static GlobalTransform)>,
+    rocks: QueryState<(Entity, &'static Rock, &'static GlobalTransform)>,
+    chambers: QueryState<(
+        Entity,
+        &'static crate::cave::CaveChamber,
+        &'static GlobalTransform,
+    )>,
+}
+
 /// Draws [`GroundSurface`]s and [`Rock`]s (added by `FoliagePlugin`).
 #[derive(Default)]
 pub struct SceneryFeature {
+    /// Its queries (`prepare_serial`).
+    queries: Option<SceneryQueries>,
     ground_pipeline: Option<wgpu::RenderPipeline>,
     ground_prepass_pipeline: Option<wgpu::RenderPipeline>,
     rock_pipeline: Option<wgpu::RenderPipeline>,
@@ -4862,7 +4883,13 @@ impl SceneryFeature {
         }
     }
 
-    fn prepare_covers(&mut self, world: &mut World, gpu: &GpuShared, view: &ViewData) {
+    fn prepare_covers(
+        &mut self,
+        world: &World,
+        q: &mut QueryState<(Entity, &'static GroundSurface, &'static GlobalTransform)>,
+        gpu: &GpuShared,
+        view: &ViewData,
+    ) {
         let (Some(layout), true) = (&self.cover_layout, self.textures.is_some()) else {
             return;
         };
@@ -4885,7 +4912,6 @@ impl SceneryFeature {
             })
             .unwrap_or(0.0)
             .max(0.0);
-        let mut q = world.query::<(Entity, &GroundSurface, &GlobalTransform)>();
         for (e, surface, t) in q.iter(world) {
             let offset = (t.translation() - view.origin).as_vec3();
             if self
@@ -5002,16 +5028,22 @@ impl SceneryFeature {
         }
     }
 
-    fn prepare_rocks(&mut self, world: &mut World, gpu: &GpuShared, view: &ViewData) {
+    fn prepare_rocks(
+        &mut self,
+        world: &World,
+        queries: &mut SceneryQueries,
+        gpu: &GpuShared,
+        view: &ViewData,
+    ) {
         self.items.clear();
         let main = !view.extra_view;
         if main {
             self.ray_rocks.clear();
         }
         let mut state = 0;
-        self.prepare_chambers(world, gpu, view, &mut state);
+        self.prepare_chambers(world, &mut queries.chambers, gpu, view, &mut state);
         let means = self.textures.is_some().then(layer_means);
-        let mut q = world.query::<(Entity, &Rock, &GlobalTransform)>();
+        let q = &mut queries.rocks;
         let shadows = view.sun_shadows || view.sky_occlusion.enabled;
         // The shadow maps whose static image is drawn again this frame.
         let cascades = if view.sun_shadows {
@@ -5214,14 +5246,18 @@ impl SceneryFeature {
     /// first time each recipe is seen.
     fn prepare_chambers(
         &mut self,
-        world: &mut World,
+        world: &World,
+        q: &mut QueryState<(
+            Entity,
+            &'static crate::cave::CaveChamber,
+            &'static GlobalTransform,
+        )>,
         gpu: &GpuShared,
         view: &ViewData,
         state: &mut u64,
     ) {
         use std::hash::{Hash, Hasher};
         let means = self.textures.is_some().then(layer_means);
-        let mut q = world.query::<(Entity, &crate::cave::CaveChamber, &GlobalTransform)>();
         for (entity, chamber, t) in q.iter(world) {
             let mut h = std::collections::hash_map::DefaultHasher::new();
             format!("{chamber:?}").hash(&mut h);
@@ -5498,6 +5534,58 @@ impl SceneryFeature {
     }
 }
 
+impl SceneryFeature {
+    /// The scenery's prepare (`prepare_shared`).
+    fn prepare_scenery(
+        &mut self,
+        world: &World,
+        gpu: &GpuShared,
+        view: &ViewData,
+        queries: &mut SceneryQueries,
+    ) {
+        self.frame += 1;
+        let any = queries.any.iter(world).next().is_some();
+        if !any {
+            self.covers.clear();
+            self.items.clear();
+            self.rock_draws.clear();
+            self.shadow_draws.clear();
+            if !view.extra_view {
+                self.rocks_changed = self.rock_state != 0;
+                self.rock_state = 0;
+                self.ray_rocks.clear();
+            }
+            self.stats = FeatureStats::default();
+            return;
+        }
+        self.ensure_textures(gpu);
+        self.ensure_rock_meshes(gpu);
+        self.prepare_covers(world, &mut queries.covers, gpu, view);
+        self.prepare_rocks(world, queries, gpu, view);
+        if let Some(buf) = &mut self.instances {
+            buf.write(&gpu.device, &gpu.queue, &self.instance_bytes);
+        }
+        let mut stats = FeatureStats::default();
+        for c in self.covers.values() {
+            stats.draw_calls += 1;
+            stats.instances += 1;
+            stats.triangles += (c.index_count / 3) as u64;
+        }
+        for b in &self.rock_draws {
+            stats.draw_calls += 1;
+            stats.instances += b.count;
+            stats.triangles +=
+                (self.rock_meshes[b.mesh as usize].index_count / 3) as u64 * b.count as u64;
+        }
+        stats.draw_calls += self
+            .shadow_draws
+            .iter()
+            .map(|d| d.len() as u32)
+            .sum::<u32>();
+        self.stats = stats;
+    }
+}
+
 impl RenderFeature for SceneryFeature {
     fn name(&self) -> &str {
         "foliage scenery"
@@ -5738,64 +5826,45 @@ impl RenderFeature for SceneryFeature {
         self.cover_layout = Some(cover_layout);
     }
 
-    fn prepare(
+    fn prepares_shared(&self) -> bool {
+        true
+    }
+
+    fn prepare_serial(
         &mut self,
         world: &mut World,
+        _gpu: &GpuShared,
+        _view: &ViewData,
+        _settings: &RenderSettings,
+    ) {
+        if self.queries.is_none() {
+            self.queries = Some(SceneryQueries {
+                any: world.query_filtered(),
+                covers: world.query(),
+                rocks: world.query(),
+                chambers: world.query(),
+            });
+        }
+    }
+
+    // (Beside the other shared prepares since 30 Nov 2026, the same work: until then it ran on
+    // the main thread after them, 0.14 ms at the PC's plaza. It only reads the world.)
+    fn prepare_shared(
+        &mut self,
+        world: &World,
         gpu: &GpuShared,
         view: &ViewData,
         _settings: &RenderSettings,
+        _out: &mut PrepareOut,
     ) {
         if self.ground_pipeline.is_none() {
             return;
         }
-        self.frame += 1;
-        let any = world
-            .query_filtered::<(), Or<(
-                With<GroundSurface>,
-                With<Rock>,
-                With<crate::cave::CaveChamber>,
-            )>>()
-            .iter(world)
-            .next()
-            .is_some();
-        if !any {
-            self.covers.clear();
-            self.items.clear();
-            self.rock_draws.clear();
-            self.shadow_draws.clear();
-            if !view.extra_view {
-                self.rocks_changed = self.rock_state != 0;
-                self.rock_state = 0;
-                self.ray_rocks.clear();
-            }
-            self.stats = FeatureStats::default();
+        let Some(mut queries) = self.queries.take() else {
             return;
-        }
-        self.ensure_textures(gpu);
-        self.ensure_rock_meshes(gpu);
-        self.prepare_covers(world, gpu, view);
-        self.prepare_rocks(world, gpu, view);
-        if let Some(buf) = &mut self.instances {
-            buf.write(&gpu.device, &gpu.queue, &self.instance_bytes);
-        }
-        let mut stats = FeatureStats::default();
-        for c in self.covers.values() {
-            stats.draw_calls += 1;
-            stats.instances += 1;
-            stats.triangles += (c.index_count / 3) as u64;
-        }
-        for b in &self.rock_draws {
-            stats.draw_calls += 1;
-            stats.instances += b.count;
-            stats.triangles +=
-                (self.rock_meshes[b.mesh as usize].index_count / 3) as u64 * b.count as u64;
-        }
-        stats.draw_calls += self
-            .shadow_draws
-            .iter()
-            .map(|d| d.len() as u32)
-            .sum::<u32>();
-        self.stats = stats;
+        };
+        self.prepare_scenery(world, gpu, view, &mut queries);
+        self.queries = Some(queries);
     }
 
     fn draw_prepass(&self, pass: &mut wgpu::RenderPass<'_>, _ctx: &FrameContext) {

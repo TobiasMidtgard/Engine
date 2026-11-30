@@ -7,8 +7,8 @@ use bytemuck::{Pod, Zeroable};
 use engine_core::math::{DVec2, Vec3, smoothstep};
 use engine_core::prelude::*;
 use engine_render::{
-    Atmosphere, CLOUD_SHADOW_FORMAT, CloudShadowRequest, FrameContext, GpuShared, RenderFeature,
-    RenderPhase, RenderSettings, ViewData, wgpu,
+    Atmosphere, CLOUD_SHADOW_FORMAT, CloudShadowRequest, FrameContext, GpuShared, PrepareOut,
+    RenderFeature, RenderPhase, RenderSettings, ViewData, wgpu,
 };
 use engine_world::{FarCloudLayer, WeatherState};
 use serde_json::json;
@@ -1057,12 +1057,20 @@ impl RenderFeature for CloudFeature {
         self.map_revision = 0;
     }
 
-    fn prepare(
+    fn prepares_shared(&self) -> bool {
+        true
+    }
+
+    // (Beside the other shared prepares since 30 Nov 2026, the same work: until then it ran on
+    // the main thread after them. It only reads the world's resources; the cloud shadows'
+    // request is still asked for after every prepare.)
+    fn prepare_shared(
         &mut self,
-        world: &mut World,
+        world: &World,
         gpu: &GpuShared,
         view: &ViewData,
         _settings: &RenderSettings,
+        _out: &mut PrepareOut,
     ) {
         let settings = world
             .get_resource::<CloudSettings>()

@@ -69,7 +69,7 @@ use engine_core::off_frame::OffFrameSettings;
 use engine_core::prelude::*;
 use engine_core::tasks::AsyncComputeTaskPool;
 use engine_render::features::{
-    FeatureStats, FrameContext, GpuShared, GrowBuffer, RenderFeature, RenderPhase,
+    FeatureStats, FrameContext, GpuShared, GrowBuffer, PrepareOut, RenderFeature, RenderPhase,
 };
 use engine_render::frame::ViewData;
 use engine_render::mesh_feature::MeshInstance;
@@ -1640,20 +1640,38 @@ impl RenderFeature for SkinningFeature {
         self.pack(device, &gpu.queue, None);
     }
 
-    fn prepare(
+    fn prepares_shared(&self) -> bool {
+        true
+    }
+
+    fn prepare_serial(
         &mut self,
         world: &mut World,
+        _gpu: &GpuShared,
+        _view: &ViewData,
+        _settings: &RenderSettings,
+    ) {
+        if self.query.is_none() {
+            self.query = Some(world.query::<SkinQuery>());
+        }
+    }
+
+    // (Beside the other shared prepares since 30 Nov 2026, the same work: until then it ran on
+    // the main thread after them, 0.11 ms at the PC's plaza. It only reads the world.)
+    fn prepare_shared(
+        &mut self,
+        world: &World,
         gpu: &GpuShared,
         view: &ViewData,
         _settings: &RenderSettings,
+        _out: &mut PrepareOut,
     ) {
         if self.pipelines.is_none() {
             return;
         }
-        let mut query = self
-            .query
-            .take()
-            .unwrap_or_else(|| world.query::<SkinQuery>());
+        let Some(mut query) = self.query.take() else {
+            return;
+        };
         let world_ref: &World = world;
         self.items.clear();
         self.job_data.clear();
