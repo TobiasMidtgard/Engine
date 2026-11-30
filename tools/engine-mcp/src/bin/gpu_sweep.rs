@@ -22,10 +22,12 @@
 //! `--shots-only` takes the pictures without the readings (a software GPU's times say nothing).
 //!
 //! The cuts of `RenderSettings::trial_cuts` and `trial_cuts_more` are on by default, and so are
-//! the parts of the ray-traced lighting round (`trial_cut_more::RAYS`) that step 10 has turned
-//! on. It turns them on one commit each, the frame's ray scene (`RAY_WORLD`) first: until a
-//! part's commit lands its bit is off by default, and a row's note that reads "once step 10
-//! lands" means once that part is on. A row's bits are added to those on before it, or taken
+//! the parts of the ray-traced lighting round (`trial_cut_more::RAYS`) that step 10 turned on
+//! (30 Nov 2026, Tobias's choice after run E): the frame's ray scene (`RAY_WORLD`), the probes
+//! four times as often (`RAY_PROBES`), the ground colour map (`RAY_GROUND_MAP`) and the traced
+//! lake mirror with its far view (`RAY_MIRROR_PICTURES`, `RAY_MIRROR_FAR`). The sun's trace
+//! (`RAY_SUN`), every pixel's reflection (`RAY_REFLECTIONS`) and the water's own ray
+//! (`RAY_WATER`) stay off by default: their `ray_*` rows add them. A row's bits are added to those on before it, or taken
 //! away (`{"clear": N}`, with `"set": M` beside it or not: `(on | M) & !N`), and the value read
 //! is put back after it. `--old-way` takes them all off for the sweep (and puts probe GI's rays
 //! back in software), so the baseline is the frame as it was before them: each `cut_*` row reads
@@ -192,7 +194,7 @@ fn variants() -> Vec<Variant> {
             "no_ssr",
             r,
             json!({"screen_space_reflections": false, "world_reflections": false}),
-            "screen-space and world reflections; once step 10 lands, every pixel's reflection too, which needs both (`trial_cut_more::RAY_REFLECTIONS`: passes `ray reflections` and `ray reflections resolve`)",
+            "screen-space and world reflections; with `trial_cut_more::RAY_REFLECTIONS` on (ray_reflections), every pixel's reflection too, which needs both (`trial_cut_more::RAY_REFLECTIONS`: passes `ray reflections` and `ray reflections resolve`)",
         ),
         v(
             "no_ao",
@@ -357,60 +359,60 @@ fn variants() -> Vec<Variant> {
             "the same with 40,000: as full as ray_scene_20k, with more waiting",
         ),
         // The parts of the ray-traced lighting round, one at a time off: each row clears its bit
-        // from those on. Step 10 turns them on by default, one commit each (`RAY_WORLD` first);
-        // a part not on yet, and every part under `--old-way`, is off already: the row is the
-        // baseline.
+        // from those on. Step 10 turned five of them on by default (see the top); a part it left
+        // off (`RAY_SUN`, `RAY_REFLECTIONS`, `RAY_WATER`), and every part under `--old-way`, is
+        // off already: the row is the baseline.
         v(
             "no_ray_world",
             r,
             json!({"trial_cuts_more": {"clear": 16}}),
-            "the frame's ray scene off (`trial_cut_more::RAY_WORLD`): probe GI's rays and the world reflections at half size walk the software hierarchy, and every other part of the round is off with it, as each needs the scene (the probes four times as often, the sun's trace, every pixel's reflection, the ground colour map, the water's own ray, the traced mirror pictures: the lake mirror's view is drawn again); software_rays draws the same frame. Read the whole frame against the baseline, which has the scene and its parts on once step 10 lands; under `--old-way` the bits are already 0 and the row is the baseline. After the switch back the scene is built again within its per-frame build allowance, so read it with `--settle 8` at the large stops",
+            "the frame's ray scene off (`trial_cut_more::RAY_WORLD`): probe GI's rays and the world reflections at half size walk the software hierarchy, and every other part of the round is off with it, as each needs the scene (the probes four times as often, the sun's trace, every pixel's reflection, the ground colour map, the water's own ray, the traced mirror pictures: the lake mirror's view is drawn again); software_rays draws the same frame. Read the whole frame against the baseline, which has the scene and its default parts on; under `--old-way` the bits are already 0 and the row is the baseline. After the switch back the scene is built again within its per-frame build allowance, so read it with `--settle 8` at the large stops",
         ),
         v(
             "no_ray_probes",
             r,
             json!({"trial_cuts_more": {"clear": 32}}),
-            "the probes at the base rate through the frame's ray scene (`trial_cut_more::RAY_PROBES` off: `gi_probes_per_frame` within `gi_budget_ms`, not four times as many within 1.6 times it) and probes stuck inside something awake: read `probe gi` and `probe gi copies` against the baseline, which has the bit on once step 10 lands (`--stats render.gi.` keeps `probes_updated`, `probes_budget_cut`, `probes_traced` and `probes_awake`); under `--old-way` the bit is already 0 and the row is the baseline",
+            "the probes at the base rate through the frame's ray scene (`trial_cut_more::RAY_PROBES` off: `gi_probes_per_frame` within `gi_budget_ms`, not four times as many within 1.6 times it) and probes stuck inside something awake: read `probe gi` and `probe gi copies` against the baseline, which has the bit on (`--stats render.gi.` keeps `probes_updated`, `probes_budget_cut`, `probes_traced` and `probes_awake`); under `--old-way` the bit is already 0 and the row is the baseline",
         ),
         v(
             "no_ray_reflections",
             r,
             json!({"trial_cuts_more": {"clear": 64}}),
-            "screen-space reflections over world reflections at half size through the frame's ray scene, in place of a reflection for every pixel (`trial_cut_more::RAY_REFLECTIONS` off): read `world reflections` and `reflections` against the baseline's `ray reflections` and `ray reflections resolve`, the baseline having the bit on once step 10 lands; under `--old-way` the bit is already 0 and the row is the baseline",
+            "screen-space reflections over world reflections at half size through the frame's ray scene, in place of a reflection for every pixel (`trial_cut_more::RAY_REFLECTIONS` off): read `world reflections` and `reflections` against `ray reflections` and `ray reflections resolve` with the bit on (ray_reflections); the bit is off by default (step 10 left it off), so on the default frame and under `--old-way` the row is the baseline",
         ),
         v(
             "no_ray_sun",
             r,
             json!({"trial_cuts_more": {"clear": 128}}),
-            "the sun from the shadow maps alone (`trial_cut_more::RAY_SUN` off): no trace (pass `ray shadows`), no filter (`ray shadows filter`), no join in `screen light`, and swaying meshes no longer mark their prepass pixels; read those against the baseline, which has the trace on once step 10 lands; under `--old-way` the bit is already 0 and the row is the baseline",
+            "the sun from the shadow maps alone (`trial_cut_more::RAY_SUN` off): no trace (pass `ray shadows`), no filter (`ray shadows filter`), no join in `screen light`, and swaying meshes no longer mark their prepass pixels; read those against ray_sun_trace, which has the trace on; the bit is off by default (step 10 left it off), so on the default frame and under `--old-way` the row is the baseline",
         ),
         v(
             "no_ray_water",
             r,
             json!({"trial_cuts_more": {"clear": 256}}),
-            "the water's own reflection ray off (`trial_cut_more::RAY_WATER`): a calm body reflects what the lake mirror and the screen's march find, and the sky where they find nothing (water.ray 0): what the ray costs in the water's draw (pass `transparent`) and in render.cpu.submit, against the baseline, which has it on once step 10 lands; under `--old-way` the bit is already 0 and the row is the baseline",
+            "the water's own reflection ray off (`trial_cut_more::RAY_WATER`): a calm body reflects what the lake mirror and the screen's march find, and the sky where they find nothing (water.ray 0): what the ray costs in the water's draw (pass `transparent`) and in render.cpu.submit, against ray_water, which has it on; the bit is off by default (step 10 left it off), so on the default frame and under `--old-way` the row is the baseline",
         ),
         v(
             "no_ray_ground_map",
             r,
             json!({"trial_cuts_more": {"clear": 512}}),
-            "the ground colour map off (`trial_cut_more::RAY_GROUND_MAP`): the rays' ground hits take the air's one ground colour in place of the map's, and the map is not drawn: read pass `ray ground map` (0 in the frames that do not draw it; ray_ground_map_every_frame prices one draw) and `--stats render.ray.ground_` against the baseline, which has it on once step 10 lands; under `--old-way` the bit is already 0 and the row is the baseline",
+            "the ground colour map off (`trial_cut_more::RAY_GROUND_MAP`): the rays' ground hits take the air's one ground colour in place of the map's, and the map is not drawn: read pass `ray ground map` (0 in the frames that do not draw it; ray_ground_map_every_frame prices one draw) and `--stats render.ray.ground_` against the baseline, which has it on; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
         v(
             "no_ray_mirror_pictures",
             r,
             json!({"trial_cuts_more": {"clear": 1024}}),
-            "the lake mirror's picture drawn by its extra view again, in place of the one the frame's rays trace (`trial_cut_more::RAY_MIRROR_PICTURES` off): its view, copy and levels (`render.extra_views_gpu_ms`, which the GPU column counts; render.extra_views counts it again) against the traced picture's passes `ray mirror pictures` and `ray mirror levels` in the baseline, which has the bit on once step 10 lands: at the lake, what the traced picture saves; under `--old-way` the bit is already 0 and the row is the baseline",
+            "the lake mirror's picture drawn by its extra view again, in place of the one the frame's rays trace (`trial_cut_more::RAY_MIRROR_PICTURES` off): its view, copy and levels (`render.extra_views_gpu_ms`, which the GPU column counts; render.extra_views counts it again) against the traced picture's passes `ray mirror pictures` and `ray mirror levels` in the baseline, which has the bit on: at the lake, what the traced picture saves; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
-        // The round's parts added to those on: what they add under `--old-way`. Once step 10 has
-        // turned a row's bits on by default they change nothing, so a row of bits alone is the
+        // The round's parts added to those on: what they add under `--old-way`. Where step 10
+        // turned a row's bits on by default they change nothing, so a row of those bits alone is the
         // baseline (the `no_ray_*` rows above read each part there) and the others are the
         // baseline with what else they set (a count, a measurement, a check).
         v(
             "ray_world",
             r,
             json!({"trial_cuts_more": 16, "gi_hardware_rays": true}),
-            "every ray of the frame traces one scene the features fill on the render thread (what holds still in one structure, what moves in a small one), in one pass after the prepass: read `ray scene build`, `ray inputs`, `probe gi`, `world reflections` and `probe gi copies` against the baseline's `probe gi` and `world reflections` (the software walk); `--stats render.ray.,render.meshes.ray_` keeps what the scene holds while the row is on (under the row's `stats`). Once step 10 lands it equals the baseline, and it means this under `--old-way` (no_ray_world takes the scene and its parts away from the default frame)",
+            "every ray of the frame traces one scene the features fill on the render thread (what holds still in one structure, what moves in a small one), in one pass after the prepass: read `ray scene build`, `ray inputs`, `probe gi`, `world reflections` and `probe gi copies` against the baseline's `probe gi` and `world reflections` (the software walk); `--stats render.ray.,render.meshes.ray_` keeps what the scene holds while the row is on (under the row's `stats`). On the default frame (since step 10) it equals the baseline, and it means this under `--old-way` (no_ray_world takes the scene and its parts away from the default frame)",
         ),
         v(
             "ray_world_probes",
@@ -475,13 +477,13 @@ fn variants() -> Vec<Variant> {
             "ray_round",
             r,
             json!({"trial_cuts_more": 240, "gi_hardware_rays": true}),
-            "the parts of steps 2 to 9 of the ray-traced lighting round at once: ray_world with the probes four times as often, the sun's trace joined with the shadow maps and a reflection for every pixel (bits 16, 32, 64 and 128). Once step 10 lands it equals the baseline, and it means this under `--old-way`: read the whole frame against the baseline there",
+            "the parts of steps 2 to 9 of the ray-traced lighting round at once: ray_world with the probes four times as often, the sun's trace joined with the shadow maps and a reflection for every pixel (bits 16, 32, 64 and 128). On the default frame it is the baseline with the sun's trace and every pixel's reflection (the bits step 10 left off), and under `--old-way` what its note says: read the whole frame against the baseline there",
         ),
         v(
             "ray_all",
             r,
             json!({"trial_cuts_more": 4080, "gi_hardware_rays": true}),
-            "every bit of the ray-traced lighting round at once (`trial_cut_more::RAYS`): ray_round with the ground colour map, the water's own reflection ray and the lake mirror's picture traced in place of its extra view, with its far view. Step 10 turns all of it on by default but the far view (that too if run E bears it out), so once it lands this is the baseline with the far view, and under `--old-way` the whole round: read the whole frame against the baseline there (on the default frame, no_ray_world takes the whole round away)",
+            "every bit of the ray-traced lighting round at once (`trial_cut_more::RAYS`): ray_round with the ground colour map, the water's own reflection ray and the lake mirror's picture traced in place of its extra view, with its far view. On the default frame this is the baseline with the three parts step 10 left off (the sun's trace, every pixel's reflection, the water's ray), and under `--old-way` the whole round: read the whole frame against the baseline there (on the default frame, no_ray_world takes the whole round away)",
         ),
         v(
             "ray_ground_map",
@@ -523,7 +525,7 @@ fn variants() -> Vec<Variant> {
             "water_no_mirror",
             "WaterSettings",
             json!({"mirror_reflections": false}),
-            "a control, not a cut: no lake mirror, the water's own reflections alone (its screen-space march on every water pixel, so the main view gets dearer, and its ray where `trial_cut_more::RAY_WATER` is on); its saves are what the mirror costs less those reflections in its place: the drawn mirror's view, copy and levels (`render.extra_views_gpu_ms`, which the GPU column counts; extra_views_ms its CPU), or with `trial_cut_more::RAY_MIRROR_PICTURES` on, as once step 10 lands, the traced picture's passes `ray mirror pictures` and `ray mirror levels`",
+            "a control, not a cut: no lake mirror, the water's own reflections alone (its screen-space march on every water pixel, so the main view gets dearer, and its ray where `trial_cut_more::RAY_WATER` is on); its saves are what the mirror costs less those reflections in its place: the drawn mirror's view, copy and levels (`render.extra_views_gpu_ms`, which the GPU column counts; extra_views_ms its CPU), or with `trial_cut_more::RAY_MIRROR_PICTURES` on, as by default since step 10, the traced picture's passes `ray mirror pictures` and `ray mirror levels`",
         ),
         v(
             "ray_water",
