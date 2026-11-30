@@ -279,8 +279,10 @@ impl ExposureMeter {
     }
 
     /// Collect finished readbacks (non-blocking) and update `measured_ev100`.
-    pub fn collect(&mut self, device: &wgpu::Device) {
-        let _ = device.poll(wgpu::PollType::Poll);
+    /// (The device is polled once a frame by the thread that submits, after the present. Until
+    /// 30 Nov 2026 it was polled here, at the main thread's frame setup, where it waited on
+    /// the render thread's submit: 0.3 ms at the PC's plaza, 0.7 to 2 ms on streaming laps.)
+    pub fn collect(&mut self) {
         for rb in &self.readbacks {
             match rb.state.load(Ordering::Acquire) {
                 MAPPED => {

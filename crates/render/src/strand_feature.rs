@@ -643,7 +643,21 @@ pub(crate) struct StrandFeature {
     /// Warned once of a groom whose arrays do not agree, and once of one without room.
     warned: bool,
     warned_no_room: bool,
+    /// The instances, made in `prepare_serial`.
+    query: Option<QueryState<StrandItem>>,
 }
+
+/// What `prepare_shared` reads of a strand instance.
+type StrandItem = (
+    Entity,
+    &'static StrandInstance,
+    &'static GlobalTransform,
+    Option<&'static HairGuidesPosed>,
+    Option<&'static StrandGuidesWhenDrawn>,
+    Option<&'static StrandKeptOutWhenDrawn>,
+    Option<&'static StrandBodyWhenDrawn>,
+    Option<&'static StrandStateWhenDrawn>,
+);
 
 /// The length of the line through `points` (their first three numbers).
 fn polyline_length<'a, const N: usize>(points: impl Iterator<Item = &'a [f32; N]>) -> f32 {
@@ -1577,12 +1591,32 @@ impl RenderFeature for StrandFeature {
         }
     }
 
-    fn prepare(
+    fn prepares_shared(&self) -> bool {
+        true
+    }
+
+    fn prepare_serial(
         &mut self,
         world: &mut World,
+        _gpu: &GpuShared,
+        _view: &ViewData,
+        _settings: &RenderSettings,
+    ) {
+        if self.query.is_none() {
+            self.query = Some(world.query());
+        }
+    }
+
+    // (Beside the other shared prepares since 30 Nov 2026: until then it ran on the main
+    // thread after them, 0.85 to 1.8 ms at the PC's stops with coats in view, 17 Nov. It only
+    // ever read the world after making its query.)
+    fn prepare_shared(
+        &mut self,
+        world: &World,
         gpu: &GpuShared,
         view: &ViewData,
         settings: &RenderSettings,
+        _out: &mut crate::features::PrepareOut,
     ) {
         if view.extra_view {
             return;
@@ -1605,16 +1639,9 @@ impl RenderFeature for StrandFeature {
         } else {
             STRANDS_PER_PX2
         };
-        let mut q = world.query::<(
-            Entity,
-            &StrandInstance,
-            &GlobalTransform,
-            Option<&HairGuidesPosed>,
-            Option<&StrandGuidesWhenDrawn>,
-            Option<&StrandKeptOutWhenDrawn>,
-            Option<&StrandBodyWhenDrawn>,
-            Option<&StrandStateWhenDrawn>,
-        )>();
+        let Some(q) = self.query.as_mut() else {
+            return;
+        };
         let Some(assets) = world.get_resource::<Assets<StrandGroom>>() else {
             return;
         };
@@ -1885,7 +1912,6 @@ impl RenderFeature for StrandFeature {
         self.pack_ms = packing_since.elapsed().as_secs_f32() * 1000.0;
         // Guides posed when drawn: only now, for what the frame draws, side by side (a coat
         // out of view costs nothing; one in view the same skinning it cost every frame).
-        let world: &World = world;
         crate::mesh_feature::run_jobs(draws.iter_mut().filter(|d| d.pose.is_some()).map(|d| {
             move || {
                 let Some((pose, points)) = d.pose else {

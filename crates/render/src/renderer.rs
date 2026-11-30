@@ -1862,7 +1862,7 @@ impl Renderer {
     fn settle_exposure(&mut self) {
         if self.exposure.snap && self.meter.measured_ev100.is_none() && self.meter.in_flight() {
             let _ = self.shared.device.poll(wgpu::PollType::wait_indefinitely());
-            self.meter.collect(&self.shared.device);
+            self.meter.collect();
         }
     }
 
@@ -2345,7 +2345,7 @@ impl Renderer {
         }
 
         // Metered exposure from earlier frames (non-blocking readback).
-        self.meter.collect(&self.shared.device);
+        self.meter.collect();
         self.lens.collect();
         self.exposure.measured_ev100 = self.meter.measured_ev100;
         self.exposure.measured_highlights_ev100 = self.meter.measured_highlights_ev100;
@@ -4194,6 +4194,11 @@ impl Renderer {
             self.shared.queue.present(t);
             present_ms = presenting.elapsed().as_secs_f64() * 1000.0;
         }
+        // The readbacks' callbacks (exposure, lens, timers, probes, strands), here after the
+        // frame's own submit rather than at the main thread's next frame setup, where the poll
+        // waited on this submit.
+        cpu.step("poll");
+        let _ = self.shared.device.poll(wgpu::PollType::Poll);
         if reconfigure && let Some(s) = &mut self.surface {
             let (w, h) = (s.config.width, s.config.height);
             s.resize(&self.shared.device, w, h);
