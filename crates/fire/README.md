@@ -36,7 +36,8 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   `ContainedFire` is a campfire, brazier or torch that never spreads; `perpetual` keeps it lit.
 - **Embers** are lofted by the plume, carried by the wind and can start spot fires where they
   land, which is how fires jump roads.
-- **Flame volumes** (`volume.rs`; `FireSettings::volumes`): the compact burning things (a
+- **Flame volumes** (`volume.rs`; `FireSettings::volumes`, off by default): the compact
+  burning things (a
   campfire, a torch, a crate, a bale, a trunk: flames up to `volume_widest_m` in radius)
   that show largest near the camera burn as gas. Each gets a box of cells (96 × 64 × 96,
   sized to its flames, up to `volume_slots` at once) in which fuel gas comes off the burning
@@ -164,6 +165,9 @@ the sprites alone.
 
 - Slope within a tile: each 16 m tile uses one fitted slope, so a ridge inside a tile counts
   as flat.
+- Flame volumes on by default. In pictures their flames are softer than the sprites', with
+  none of the fine wisps, and a crate's is smaller: judged worse than the sprites (30 Nov
+  2026). They need detail finer than their cells before they replace the sprites.
 - Gas flames for wide fires (crowns, roofs, a whole grass front): they are sprites. It
   takes finer cells than a box of this size has, or detail added below the cells.
 - Flame volumes do not yet cast their own light (the fire's point lights do), throw the
