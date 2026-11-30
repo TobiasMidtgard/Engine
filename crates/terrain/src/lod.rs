@@ -6,7 +6,7 @@
 //! frustum or behind the planet's horizon are skipped. The walk is cheap (a few hundred
 //! nodes); building patches happens elsewhere, in parallel.
 
-use std::collections::HashMap;
+use bevy_platform::collections::HashMap;
 
 use engine_core::math::DVec3;
 
@@ -20,6 +20,13 @@ pub struct NodeBounds {
     /// Bounding sphere, terrain-local.
     pub center: DVec3,
     pub radius: f64,
+    /// The unit directions of its corners on a sphere, in order around it, which the horizon
+    /// test reckons by ([`Lod::behind_horizon_from`]). They depend on the patch alone, so
+    /// they are worked out once, with its first bounds.
+    corners: [DVec3; 4],
+    /// The horizon test's answer for these bounds from the view's camera, and that camera's
+    /// number ([`HorizonCamera`]; 0: not reckoned).
+    horizon: (u64, bool),
     /// Whether a mesh for this patch exists.
     pub built: bool,
     /// Frame this patch was last visited.
@@ -78,6 +85,28 @@ pub struct Lod {
     pub height_range: (f64, f64),
     /// Lowest point of the whole planet, for horizon culling.
     pub frame: u64,
+    /// The camera of the last [`Lod::select`], which the frame's other walks mostly share.
+    horizon: HorizonCamera,
+}
+
+/// A camera the horizon is reckoned from, numbered: its terrain-local position and the radii
+/// the test takes (the map's and the occluder's), as bits. Each new one gets the next number,
+/// and a patch's remembered horizon test holds while its number is the current one: the test
+/// depends on nothing else but the patch's own corners and top, which are fixed while its
+/// bounds are.
+#[derive(Debug, Clone, Copy, Default)]
+struct HorizonCamera {
+    bits: [u64; 5],
+    number: u64,
+}
+
+/// What a walk's horizon tests share: its camera, the camera's direction and the occluder's
+/// radius, and the view's camera number when the walk looks from there.
+struct WalkHorizon {
+    cam: DVec3,
+    eye: Option<DVec3>,
+    occluder: f64,
+    remember: Option<u64>,
 }
 
 impl Lod {
@@ -94,6 +123,7 @@ impl Lod {
             nodes: HashMap::new(),
             height_range,
             frame: 0,
+            horizon: HorizonCamera::default(),
         }
     }
 
@@ -101,14 +131,17 @@ impl Lod {
     pub fn estimate(&self, key: NodeKey, min_h: f64, max_h: f64) -> NodeBounds {
         let (lo, size) = key.face_rect();
         let mut pts = [DVec3::ZERO; 18];
-        let mut k = 0;
+        let mut ups = [DVec3::ZERO; 9];
         for j in 0..3 {
             for i in 0..3 {
                 let a = lo.x + size * i as f64 * 0.5;
                 let b = lo.y + size * j as f64 * 0.5;
-                pts[k] = self.map.position(key.face, a, b, min_h);
-                pts[k + 1] = self.map.position(key.face, a, b, max_h);
-                k += 2;
+                // (`SurfaceMap::position` at both heights, from one base.)
+                let (base, up, _) = self.map.base(key.face, a, b);
+                let k = j * 3 + i;
+                pts[2 * k] = base + up * min_h;
+                pts[2 * k + 1] = base + up * max_h;
+                ups[k] = up;
             }
         }
         let center = pts.iter().copied().sum::<DVec3>() / pts.len() as f64;
@@ -126,6 +159,9 @@ impl Lod {
             max_height: max_h,
             center,
             radius: r,
+            // The corners `patch_corners` gives: face coordinates 0 and 1 patch sizes in.
+            corners: [ups[0], ups[2], ups[8], ups[6]],
+            horizon: (0, false),
             built: false,
             last_seen: 0,
             split: false,
@@ -142,6 +178,8 @@ impl Lod {
                 max_height: max_h,
                 center,
                 radius,
+                corners: patch_corners(&self.map, key),
+                horizon: (0, false),
                 built: true,
                 last_seen: frame,
                 split: false,
@@ -156,16 +194,19 @@ impl Lod {
         }
     }
 
-    fn bounds(&mut self, key: NodeKey) -> NodeBounds {
-        if let Some(b) = self.nodes.get(&key) {
-            return *b;
+    /// Patch `key`'s bounds, stamped as seen this frame: those known, else estimated from the
+    /// height range `heights` (its parent's, or the planet's for a root) and kept. A patch seen
+    /// before costs one lookup.
+    fn visit(&mut self, key: NodeKey, heights: (f64, f64)) -> NodeBounds {
+        let frame = self.frame;
+        if let Some(n) = self.nodes.get_mut(&key) {
+            n.last_seen = frame;
+            return *n;
         }
-        let (lo, hi) = key
-            .parent()
-            .and_then(|p| self.nodes.get(&p))
-            .map(|p| (p.min_height, p.max_height))
-            .unwrap_or(self.height_range);
-        let b = self.estimate(key, lo, hi);
+        let b = NodeBounds {
+            last_seen: frame,
+            ..self.estimate(key, heights.0, heights.1)
+        };
         self.nodes.insert(key, b);
         b
     }
@@ -200,13 +241,57 @@ impl Lod {
     /// of km across, even the one the eye stands on.) Never on flat terrain, nor for levels 0
     /// to 2.
     fn horizon_culled(&self, key: NodeKey, b: &NodeBounds, cam: DVec3, occluder: f64) -> bool {
+        self.culled_from(key, b, cam.try_normalize(), cam, occluder)
+    }
+
+    /// [`Self::horizon_culled`] for a walk: remembered in the patch's bounds while the walk's
+    /// camera is the view's (`remember`: its number, [`HorizonCamera`]), as the view's walk,
+    /// the shadow maps' and the rays' all look from there.
+    fn behind(&mut self, key: NodeKey, b: &NodeBounds, horizon: &WalkHorizon) -> bool {
         if !self.map.is_sphere() || key.level < 3 {
             return false;
         }
-        let Some(eye) = cam.try_normalize() else {
+        if let Some(number) = horizon.remember
+            && b.horizon.0 == number
+        {
+            return b.horizon.1;
+        }
+        let culled = self.culled_from(key, b, horizon.eye, horizon.cam, horizon.occluder);
+        if let Some(number) = horizon.remember
+            && let Some(n) = self.nodes.get_mut(&key)
+        {
+            n.horizon = (number, culled);
+        }
+        culled
+    }
+
+    /// The horizon camera's bits for `cam` ([`HorizonCamera`]).
+    fn horizon_bits(&self, cam: DVec3) -> [u64; 5] {
+        [
+            cam.x.to_bits(),
+            cam.y.to_bits(),
+            cam.z.to_bits(),
+            self.map.radius.to_bits(),
+            self.occluder().to_bits(),
+        ]
+    }
+
+    /// [`Self::horizon_culled`] with the eye's direction (`cam` normalized, once for a walk).
+    fn culled_from(
+        &self,
+        key: NodeKey,
+        b: &NodeBounds,
+        eye: Option<DVec3>,
+        cam: DVec3,
+        occluder: f64,
+    ) -> bool {
+        if !self.map.is_sphere() || key.level < 3 {
+            return false;
+        }
+        let Some(eye) = eye else {
             return false;
         };
-        let dir = nearest_on_patch(eye, &patch_corners(&self.map, key));
+        let dir = nearest_on_patch(eye, &b.corners);
         Self::behind_horizon(cam, dir * (self.map.radius + b.max_height), occluder)
     }
 
@@ -225,6 +310,13 @@ impl Lod {
     /// Walk the quadtree for a new frame.
     pub fn select(&mut self, input: &SelectInput) -> Selection {
         self.frame += 1;
+        let bits = self.horizon_bits(input.camera);
+        if self.horizon.number == 0 || self.horizon.bits != bits {
+            self.horizon = HorizonCamera {
+                bits,
+                number: self.horizon.number + 1,
+            };
+        }
         self.walk(input)
     }
 
@@ -232,27 +324,34 @@ impl Lod {
     /// Patches it visits count as seen this frame.
     pub fn walk(&mut self, input: &SelectInput) -> Selection {
         let mut out = Selection::default();
-        let occluder = self.occluder();
+        let cam = input.camera;
+        let horizon = WalkHorizon {
+            cam,
+            eye: cam.try_normalize(),
+            occluder: self.occluder(),
+            remember: (self.horizon.number > 0 && self.horizon.bits == self.horizon_bits(cam))
+                .then_some(self.horizon.number),
+        };
         let mut stack: Vec<NodeKey> = (0..self.map.roots()).map(NodeKey::root).collect();
         while let Some(key) = stack.pop() {
             out.visited += 1;
-            let b = self.bounds(key);
-            if let Some(n) = self.nodes.get_mut(&key) {
-                n.last_seen = self.frame;
-            }
-            if !(input.visible)(b.center, b.radius)
-                || self.horizon_culled(key, &b, input.camera, occluder)
-            {
+            // (A child is known by now: its parent's split looked it up.)
+            let b = self.visit(key, self.height_range);
+            if !(input.visible)(b.center, b.radius) || self.behind(key, &b, &horizon) {
                 continue;
             }
-            let dist = ((input.camera - b.center).length() - b.radius).max(0.0);
+            let dist = ((cam - b.center).length() - b.radius).max(0.0);
             if !b.built {
                 // Only roots get here unbuilt (children are checked before splitting).
                 out.missing.push((dist, key));
                 continue;
             }
             let size = self.map.node_size(key.level);
-            let detail = input.detail.map_or(1.0, |d| d(dist, b.center));
+            // (Unused at the finest level, which neither splits nor counts it.)
+            let detail = match input.detail {
+                Some(d) if key.level < self.max_level => d(dist, b.center),
+                _ => 1.0,
+            };
             let factor = match input.merge_factor {
                 Some(m) if b.split => m.max(input.split_factor),
                 _ => input.split_factor,
@@ -261,39 +360,29 @@ impl Lod {
                 key.level < self.max_level && dist < factor * size && size * 0.5 >= input.min_size;
             if split {
                 let children = key.children();
+                let heights = (b.min_height, b.max_height);
                 let mut ready = true;
                 for c in children {
-                    let cb = self.bounds(c);
-                    if let Some(n) = self.nodes.get_mut(&c) {
-                        n.last_seen = self.frame;
-                    }
+                    let cb = self.visit(c, heights);
                     if cb.built {
                         continue;
                     }
                     // Children behind the horizon don't hold the split back. Children outside
                     // the frustum do, so turning the camera never reveals a hole.
-                    if self.horizon_culled(c, &cb, input.camera, occluder) {
+                    if self.behind(c, &cb, &horizon) {
                         continue;
                     }
                     ready = false;
-                    let cd = ((input.camera - cb.center).length() - cb.radius).max(0.0);
+                    let cd = ((cam - cb.center).length() - cb.radius).max(0.0);
                     out.missing.push((cd, c));
                 }
                 if ready {
                     stack.extend(children);
-                    if input.merge_factor.is_some()
-                        && let Some(n) = self.nodes.get_mut(&key)
-                    {
-                        n.split = true;
-                    }
+                    self.remember_split(key, &b, input, true);
                     continue;
                 }
             }
-            if input.merge_factor.is_some()
-                && let Some(n) = self.nodes.get_mut(&key)
-            {
-                n.split = false;
-            }
+            self.remember_split(key, &b, input, false);
             out.draw.push(key);
             out.clear_count += if key.level < self.max_level {
                 1.0 / detail.max(0.03)
@@ -305,6 +394,17 @@ impl Lod {
             .sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.level.cmp(&b.1.level)));
         out.missing.dedup_by_key(|m| m.1);
         out
+    }
+
+    /// The view's walk remembers whether it split patch `key` (bounds `b`), for its merge
+    /// hysteresis; other walks leave the flags as they are.
+    fn remember_split(&mut self, key: NodeKey, b: &NodeBounds, input: &SelectInput, split: bool) {
+        if input.merge_factor.is_some()
+            && b.split != split
+            && let Some(n) = self.nodes.get_mut(&key)
+        {
+            n.split = split;
+        }
     }
 
     /// Drop bounds of patches not visited for `frames` frames that have no mesh. Returns built
@@ -674,5 +774,576 @@ mod tests {
         // Much less: it merges.
         let coarser = walk(&mut lod, 3.0 / 1.5);
         assert!(coarser.draw.len() < near.draw.len());
+    }
+
+    /// The walk as it was before a patch cost it one lookup (27 Nov 2026), for
+    /// [`the_walk_selects_as_it_did_before_its_cuts`]: a lookup for a patch's bounds and another
+    /// to stamp it, the corners worked out again at every horizon test, the eye's direction at
+    /// every patch, and the bounds estimated from two positions a point.
+    mod before {
+        use super::super::{Lod, NodeBounds, NodeKey, SelectInput, Selection};
+        use super::super::{nearest_on_patch, patch_corners};
+        use engine_core::math::DVec3;
+
+        pub fn estimate(lod: &Lod, key: NodeKey, min_h: f64, max_h: f64) -> NodeBounds {
+            let (lo, size) = key.face_rect();
+            let mut pts = [DVec3::ZERO; 18];
+            let mut k = 0;
+            for j in 0..3 {
+                for i in 0..3 {
+                    let a = lo.x + size * i as f64 * 0.5;
+                    let b = lo.y + size * j as f64 * 0.5;
+                    pts[k] = lod.map.position(key.face, a, b, min_h);
+                    pts[k + 1] = lod.map.position(key.face, a, b, max_h);
+                    k += 2;
+                }
+            }
+            let center = pts.iter().copied().sum::<DVec3>() / pts.len() as f64;
+            let mut r = pts
+                .iter()
+                .map(|p| (*p - center).length())
+                .fold(0.0, f64::max);
+            if lod.map.is_sphere() {
+                let half_angle = size * std::f64::consts::FRAC_PI_4;
+                r += (lod.map.radius + max_h.max(0.0)) * (1.0 - half_angle.cos()) + 1.0;
+            }
+            NodeBounds {
+                min_height: min_h,
+                max_height: max_h,
+                center,
+                radius: r,
+                corners: patch_corners(&lod.map, key),
+                horizon: (0, false),
+                built: false,
+                last_seen: 0,
+                split: false,
+            }
+        }
+
+        fn bounds(lod: &mut Lod, key: NodeKey) -> NodeBounds {
+            if let Some(b) = lod.nodes.get(&key) {
+                return *b;
+            }
+            let (lo, hi) = key
+                .parent()
+                .and_then(|p| lod.nodes.get(&p))
+                .map(|p| (p.min_height, p.max_height))
+                .unwrap_or(lod.height_range);
+            let b = estimate(lod, key, lo, hi);
+            lod.nodes.insert(key, b);
+            b
+        }
+
+        fn horizon_culled(lod: &Lod, key: NodeKey, b: &NodeBounds, cam: DVec3, occ: f64) -> bool {
+            if !lod.map.is_sphere() || key.level < 3 {
+                return false;
+            }
+            let Some(eye) = cam.try_normalize() else {
+                return false;
+            };
+            let dir = nearest_on_patch(eye, &patch_corners(&lod.map, key));
+            Lod::behind_horizon(cam, dir * (lod.map.radius + b.max_height), occ)
+        }
+
+        pub fn select(lod: &mut Lod, input: &SelectInput) -> Selection {
+            lod.frame += 1;
+            walk(lod, input)
+        }
+
+        pub fn walk(lod: &mut Lod, input: &SelectInput) -> Selection {
+            let mut out = Selection::default();
+            let occluder = lod.occluder();
+            let mut stack: Vec<NodeKey> = (0..lod.map.roots()).map(NodeKey::root).collect();
+            while let Some(key) = stack.pop() {
+                out.visited += 1;
+                let b = bounds(lod, key);
+                if let Some(n) = lod.nodes.get_mut(&key) {
+                    n.last_seen = lod.frame;
+                }
+                if !(input.visible)(b.center, b.radius)
+                    || horizon_culled(lod, key, &b, input.camera, occluder)
+                {
+                    continue;
+                }
+                let dist = ((input.camera - b.center).length() - b.radius).max(0.0);
+                if !b.built {
+                    out.missing.push((dist, key));
+                    continue;
+                }
+                let size = lod.map.node_size(key.level);
+                let detail = input.detail.map_or(1.0, |d| d(dist, b.center));
+                let factor = match input.merge_factor {
+                    Some(m) if b.split => m.max(input.split_factor),
+                    _ => input.split_factor,
+                } * detail;
+                let split = key.level < lod.max_level
+                    && dist < factor * size
+                    && size * 0.5 >= input.min_size;
+                if split {
+                    let children = key.children();
+                    let mut ready = true;
+                    for c in children {
+                        let cb = bounds(lod, c);
+                        if let Some(n) = lod.nodes.get_mut(&c) {
+                            n.last_seen = lod.frame;
+                        }
+                        if cb.built {
+                            continue;
+                        }
+                        if horizon_culled(lod, c, &cb, input.camera, occluder) {
+                            continue;
+                        }
+                        ready = false;
+                        let cd = ((input.camera - cb.center).length() - cb.radius).max(0.0);
+                        out.missing.push((cd, c));
+                    }
+                    if ready {
+                        stack.extend(children);
+                        if input.merge_factor.is_some()
+                            && let Some(n) = lod.nodes.get_mut(&key)
+                        {
+                            n.split = true;
+                        }
+                        continue;
+                    }
+                }
+                if input.merge_factor.is_some()
+                    && let Some(n) = lod.nodes.get_mut(&key)
+                {
+                    n.split = false;
+                }
+                out.draw.push(key);
+                out.clear_count += if key.level < lod.max_level {
+                    1.0 / detail.max(0.03)
+                } else {
+                    1.0
+                };
+            }
+            out.missing
+                .sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.level.cmp(&b.1.level)));
+            out.missing.dedup_by_key(|m| m.1);
+            out
+        }
+    }
+
+    /// A patch's bounds as bits, every field but the remembered horizon test (today's walk
+    /// alone keeps it).
+    fn bits(n: &NodeBounds) -> [u64; 21] {
+        let mut v = [0; 21];
+        let c = n.corners;
+        let f = [
+            n.min_height,
+            n.max_height,
+            n.center.x,
+            n.center.y,
+            n.center.z,
+            n.radius,
+            c[0].x,
+            c[0].y,
+            c[0].z,
+            c[1].x,
+            c[1].y,
+            c[1].z,
+            c[2].x,
+            c[2].y,
+            c[2].z,
+            c[3].x,
+            c[3].y,
+            c[3].z,
+        ];
+        for (o, x) in v.iter_mut().zip(f) {
+            *o = x.to_bits();
+        }
+        v[18] = n.built as u64;
+        v[19] = n.last_seen;
+        v[20] = n.split as u64;
+        v
+    }
+
+    fn same_tree(a: &Lod, b: &Lod, what: &str) {
+        assert_eq!(a.frame, b.frame, "{what}: frame");
+        assert_eq!(a.nodes.len(), b.nodes.len(), "{what}: patches known");
+        for (k, n) in a.nodes.iter() {
+            let m = b
+                .nodes
+                .get(k)
+                .unwrap_or_else(|| panic!("{what}: {k:?} only in one"));
+            assert_eq!(bits(n), bits(m), "{what}: {k:?}");
+        }
+    }
+
+    fn same_selection(a: &Selection, b: &Selection, what: &str) {
+        assert_eq!(a.draw, b.draw, "{what}: draw");
+        assert_eq!(a.missing.len(), b.missing.len(), "{what}: missing");
+        for (x, y) in a.missing.iter().zip(&b.missing) {
+            assert!(
+                x.0.to_bits() == y.0.to_bits() && x.1 == y.1,
+                "{what}: missing {x:?} against {y:?}"
+            );
+        }
+        assert_eq!(a.visited, b.visited, "{what}: visited");
+        assert_eq!(
+            a.clear_count.to_bits(),
+            b.clear_count.to_bits(),
+            "{what}: clear count"
+        );
+    }
+
+    /// One frame of a scripted flight: the eye, where it looks, and how fast it moves (m/s).
+    struct Shot {
+        eye: DVec3,
+        look: DVec3,
+        velocity: DVec3,
+    }
+
+    /// A tree walked by today's walk and one by the walk before its cuts, in lockstep: the view's
+    /// walk (frustum, haze-like detail, merge hysteresis, a split factor that breathes), a
+    /// look-ahead walk 2 s along the flight and a shadow-like one that stops at 200 m, then
+    /// builds of what they ask for (bounds unlike the estimates), patches dropped and the stale
+    /// ones recycled. Every selection and every patch's bounds must match bit for bit.
+    fn lockstep(map: SurfaceMap, heights: (f64, f64), shots: &[Shot]) -> (u32, usize) {
+        let mut new = Lod::new(map, heights, 0.5);
+        let mut old = new.clone();
+        let (mut visits, mut built) = (0u32, 0usize);
+        let hash = |k: NodeKey| {
+            let mut h =
+                (k.face as u64) << 56 ^ (k.level as u64) << 48 ^ (k.x as u64) << 24 ^ k.y as u64;
+            h ^= h >> 31;
+            h = h.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            h ^ h >> 29
+        };
+        let (mut t_new, mut t_old) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+        for (f, shot) in shots.iter().enumerate() {
+            let cam = shot.eye;
+            let look = shot.look;
+            let visible = move |c: DVec3, r: f64| {
+                let v = c - cam;
+                let d = v.length();
+                if d <= r {
+                    return true;
+                }
+                let angle = (v.dot(look) / d).clamp(-1.0, 1.0).acos();
+                angle <= 0.9 + (r / d).min(1.0).asin()
+            };
+            let all = |_: DVec3, _: f64| true;
+            let r0 = map.radius;
+            let haze = move |dist: f64, center: DVec3| {
+                let hidden = 1.0 - (-dist / 30_000.0 - (center.length() - r0).abs() / 1e6).exp();
+                1.0 / (1.0 + 2.0 * hidden * hidden)
+            };
+            let split = 3.0 * (1.0 + 0.2 * (f as f64 * 0.11).sin());
+            let view = SelectInput {
+                camera: cam,
+                split_factor: split,
+                merge_factor: Some(split * 1.15),
+                visible: &visible,
+                min_size: 0.0,
+                detail: Some(&haze),
+            };
+            let ahead = SelectInput {
+                camera: cam + shot.velocity * 2.0,
+                merge_factor: None,
+                visible: &all,
+                ..view
+            };
+            let shadow = SelectInput {
+                camera: cam,
+                split_factor: split,
+                merge_factor: None,
+                visible: &all,
+                min_size: 200.0,
+                detail: None,
+            };
+            let what = format!("frame {f}");
+            let mut today = || {
+                let at = std::time::Instant::now();
+                let s = [new.select(&view), new.walk(&ahead), new.walk(&shadow)];
+                (s, at.elapsed())
+            };
+            let mut then = || {
+                let at = std::time::Instant::now();
+                let s = [
+                    before::select(&mut old, &view),
+                    before::walk(&mut old, &ahead),
+                    before::walk(&mut old, &shadow),
+                ];
+                (s, at.elapsed())
+            };
+            // (Each goes first every other frame, so neither finds the caches warmer.)
+            let ((a, ta), (b, tb)) = if f % 2 == 0 {
+                let x = today();
+                (x, then())
+            } else {
+                let y = then();
+                (today(), y)
+            };
+            t_new += ta;
+            t_old += tb;
+            for (i, (x, y)) in a.iter().zip(&b).enumerate() {
+                same_selection(x, y, &format!("{what}, walk {i}"));
+                visits += x.visited;
+            }
+            same_tree(&new, &old, &what);
+
+            // Build what was asked for, nearest first (some of it each frame), with bounds
+            // unlike the estimates', as meshes have.
+            let asked: Vec<NodeKey> = a
+                .iter()
+                .flat_map(|s| s.missing.iter().map(|m| m.1))
+                .collect();
+            for &k in asked.iter().take(70) {
+                let h = hash(k);
+                let lo = (h % 400) as f64 - 100.0;
+                let hi = lo + 5.0 + (h >> 20 & 63) as f64;
+                let e = new.estimate(k, lo, hi);
+                assert_eq!(
+                    bits(&e),
+                    bits(&before::estimate(&old, k, lo, hi)),
+                    "{what}: {k:?}"
+                );
+                let center = e.center + DVec3::new(0.25, -0.5, 0.125);
+                let radius = e.radius * 0.97;
+                new.set_built(k, lo, hi, center, radius);
+                old.set_built(k, lo, hi, center, radius);
+                built += 1;
+            }
+            // Drop a few drawn patches now and then, and recycle the stale ones.
+            if f % 9 == 4 {
+                let draw = &a[0].draw;
+                for i in 0..draw.len().min(5) {
+                    let k = draw[(i * 7 + f) % draw.len()];
+                    new.unbuild(k);
+                    old.unbuild(k);
+                }
+            }
+            if f % 30 == 29 {
+                let mut s_new = new.stale(40);
+                let mut s_old = old.stale(40);
+                s_new.sort();
+                s_old.sort();
+                assert_eq!(s_new, s_old, "{what}: stale");
+                for k in s_new {
+                    new.unbuild(k);
+                    old.unbuild(k);
+                }
+                same_tree(&new, &old, &format!("{what}, recycled"));
+            }
+        }
+        println!(
+            "{} frames, {visits} visits: today's walks {:.1} ms, before {:.1} ms",
+            shots.len(),
+            t_new.as_secs_f64() * 1e3,
+            t_old.as_secs_f64() * 1e3
+        );
+        (visits, built)
+    }
+
+    #[test]
+    fn the_walk_selects_as_it_did_before_its_cuts() {
+        let (map, lod) = earth();
+        let r = map.radius;
+        // On the ground by a level-3 patch's edge (as the_ground_under_an_eye_near_a_large_...),
+        // then walking, flying fast and climbing, out in orbit, and down by a cube corner.
+        let start = map.position(2, 0.255, 0.375, 0.0).normalize();
+        let east = start.cross(DVec3::Z).normalize();
+        let north = east.cross(start);
+        let corner = map.position(4, 0.995, 0.99, 0.0).normalize();
+        let mut shots = Vec::new();
+        let mut last: Option<DVec3> = None;
+        for f in 0..330 {
+            let t = f as f64;
+            let (eye, look) = match f {
+                0..80 => {
+                    // (Still for 40 frames, so the horizon tests are remembered from frame to
+                    // frame across builds, then swaying.)
+                    let yaw = (t - 40.0).max(0.0) * 0.05;
+                    let sway = if f < 40 { 0.0 } else { 0.01 * (t * 0.7).sin() };
+                    (
+                        start * (r + 2.0 + sway),
+                        east * yaw.cos() + north * yaw.sin(),
+                    )
+                }
+                80..160 => {
+                    let d = (t - 80.0) * 1.5 / 60.0 * 40.0;
+                    let eye = (start + east * (d / r)).normalize() * (r + 2.0);
+                    (eye, east)
+                }
+                160..240 => {
+                    let d = 4800.0 + (t - 160.0) * 300.0;
+                    let alt = 2.0 + (t - 160.0) * 37.0;
+                    let eye = (start + east * (d / r)).normalize() * (r + alt);
+                    (eye, (east - start * 0.2).normalize())
+                }
+                240..280 => {
+                    let a = (t - 240.0) * 0.01;
+                    let eye = (start * a.cos() + north * a.sin()) * (2.0 * r);
+                    (eye, -eye.normalize())
+                }
+                _ => {
+                    let up = corner;
+                    let side = up.cross(DVec3::X).normalize();
+                    let eye = (up + side * ((t - 280.0) * 20.0 / r)).normalize() * (r + 50.0);
+                    let yaw = t * 0.13;
+                    (eye, side * yaw.cos() + up.cross(side) * yaw.sin())
+                }
+            };
+            let velocity = last.map_or(DVec3::ZERO, |l| (eye - l) * 60.0);
+            last = Some(eye);
+            shots.push(Shot {
+                eye,
+                look,
+                velocity,
+            });
+        }
+        let (visits, built) = lockstep(map, lod.height_range, &shots);
+        assert!(
+            visits > 300_000 && built > 5_000,
+            "{visits} visits, {built} built"
+        );
+
+        // A flat square: no horizon, its own mapping.
+        let flat = SurfaceMap::new(
+            TerrainDomain::Flat {
+                size_m: 16384.0,
+                lat_deg: 10.0,
+                lon_deg: 20.0,
+            },
+            6.371e6,
+        );
+        let shots: Vec<Shot> = (0..120)
+            .map(|f| {
+                let t = f as f64;
+                let eye = DVec3::new(-6000.0 + t * 90.0, 3.0 + t * t * 0.05, 200.0 - t * 30.0);
+                let look = DVec3::new((t * 0.07).cos(), -0.1, (t * 0.07).sin()).normalize();
+                Shot {
+                    eye,
+                    look,
+                    velocity: DVec3::new(90.0, t * 0.1, -30.0) * 60.0,
+                }
+            })
+            .collect();
+        let (visits, built) = lockstep(flat, (-50.0, 400.0), &shots);
+        assert!(
+            visits > 20_000 && built > 500,
+            "flat: {visits} visits, {built} built"
+        );
+    }
+
+    /// Times today's walk and the one before its cuts over a settled tree, many times (run by
+    /// hand: `cargo test -p engine_terrain --lib walk_timing -- --ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn walk_timing() {
+        for (name, map, heights, cam) in [
+            {
+                let (map, lod) = earth();
+                let cam = map.position(2, 0.255, 0.375, 2.0);
+                ("planet", map, lod.height_range, cam)
+            },
+            {
+                let flat = SurfaceMap::new(
+                    TerrainDomain::Flat {
+                        size_m: 16384.0,
+                        lat_deg: 10.0,
+                        lon_deg: 20.0,
+                    },
+                    6.371e6,
+                );
+                ("flat", flat, (-50.0, 400.0), DVec3::new(300.0, 2.0, -200.0))
+            },
+        ] {
+            let mut new = Lod::new(map, heights, 0.5);
+            let visible = |_: DVec3, _: f64| true;
+            let input = SelectInput {
+                camera: cam,
+                split_factor: 3.0,
+                merge_factor: Some(3.45),
+                visible: &visible,
+                min_size: 0.0,
+                detail: None,
+            };
+            for _ in 0..64 {
+                let sel = new.select(&input);
+                if sel.missing.is_empty() {
+                    break;
+                }
+                for (_, k) in sel.missing {
+                    let b = new.estimate(k, 0.0, 10.0);
+                    new.set_built(k, 0.0, 10.0, b.center, b.radius);
+                }
+            }
+            let mut old = new.clone();
+            let n = 400;
+            let (mut ta, mut tb) = (0.0, 0.0);
+            let mut visits = 0;
+            for i in 0..n {
+                let at = std::time::Instant::now();
+                let x = if i % 2 == 0 {
+                    new.select(&input)
+                } else {
+                    before::select(&mut old, &input)
+                };
+                let t = at.elapsed().as_secs_f64();
+                let at = std::time::Instant::now();
+                let y = if i % 2 == 0 {
+                    before::select(&mut old, &input)
+                } else {
+                    new.select(&input)
+                };
+                let u = at.elapsed().as_secs_f64();
+                let (tn, to) = if i % 2 == 0 { (t, u) } else { (u, t) };
+                ta += tn;
+                tb += to;
+                visits = x.visited;
+                same_selection(&x, &y, name);
+            }
+            // Parts: a lookup, the horizon test and the old corners, over every patch known.
+            let keys: Vec<NodeKey> = new.nodes.keys().copied().collect();
+            let eye = cam.try_normalize();
+            let occ = new.occluder();
+            let at = std::time::Instant::now();
+            let mut hits = 0u64;
+            for _ in 0..20 {
+                for k in &keys {
+                    if let Some(n) = new.nodes.get_mut(k) {
+                        n.last_seen = new.frame;
+                        hits += n.built as u64;
+                    }
+                }
+            }
+            let t_look = at.elapsed().as_secs_f64() / (20 * keys.len()) as f64;
+            let at = std::time::Instant::now();
+            let mut culled = 0u64;
+            for _ in 0..20 {
+                for k in &keys {
+                    let b = new.nodes[k];
+                    culled += new.culled_from(*k, &b, eye, cam, occ) as u64;
+                }
+            }
+            let t_cull = at.elapsed().as_secs_f64() / (20 * keys.len()) as f64;
+            let at = std::time::Instant::now();
+            let mut sum = DVec3::ZERO;
+            for _ in 0..20 {
+                for k in &keys {
+                    sum += patch_corners(&new.map, *k)[2];
+                }
+            }
+            let t_corners = at.elapsed().as_secs_f64() / (20 * keys.len()) as f64;
+            println!(
+                "{name}: {} patches, a lookup {:.0} ns, the horizon test {:.0} ns, corners {:.0} ns ({hits} {culled} {})",
+                keys.len(),
+                t_look * 1e9,
+                t_cull * 1e9,
+                t_corners * 1e9,
+                sum.x
+            );
+            println!(
+                "{name}: {visits} visits a walk, today's {:.1} us, before {:.1} us ({:.0} and {:.0} ns a visit)",
+                ta / n as f64 * 1e6,
+                tb / n as f64 * 1e6,
+                ta / n as f64 / visits as f64 * 1e9,
+                tb / n as f64 / visits as f64 * 1e9
+            );
+        }
     }
 }

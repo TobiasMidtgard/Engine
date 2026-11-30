@@ -1,11 +1,13 @@
 //! Drawing terrains: quadtree selection, parallel patch building, a pool of GPU vertex
 //! slots, shadows, and the ground maps (footprints, wetness, puddles, snow) the shader reads.
 
-use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
 
+// (Fixed-seed foldhash: the patches' and still images' maps are looked up thousands of times a
+// frame, and SipHash dominated those lookups.)
+use bevy_platform::collections::{HashMap, HashSet};
 use bytemuck::{Pod, Zeroable};
 use engine_core::math::{DAffine3, DQuat, DVec2, DVec3, IVec2, Mat3, UVec2, Vec3};
 use engine_core::prelude::*;
@@ -469,6 +471,8 @@ struct GroundStill {
     /// The terrains' places last frame, and the terrains with patches in the map then.
     poses: HashMap<Entity, u64>,
     casters: HashSet<Entity>,
+    /// The terrain last put in `casters` this frame (each terrain's patches come together).
+    last_caster: Option<Entity>,
     /// This frame: the map's patches, those of them drawn on top, an edited one seen.
     all: usize,
     top: usize,
@@ -515,6 +519,7 @@ impl GroundStill {
         self.wanted = on && !moved;
         self.poses.clone_from(poses);
         self.casters.clear();
+        self.last_caster = None;
         self.into_image = self.wanted && redraw;
         self.drawn += self.into_image as u32;
         if redraw {
@@ -532,7 +537,10 @@ impl GroundStill {
     /// image on the frames the image is drawn and on top of it on the others.
     fn patch(&mut self, id: (Entity, NodeKey), stamp: u32) -> bool {
         self.all += 1;
-        self.casters.insert(id.0);
+        if self.last_caster != Some(id.0) {
+            self.casters.insert(id.0);
+            self.last_caster = Some(id.0);
+        }
         let held = match &mut self.image {
             Some((held, _)) if self.wanted => held,
             _ => return true,
@@ -1117,6 +1125,11 @@ struct SurfaceUpload {
     base: UVec2,
     /// The half floats in the texture, texel by texel (4 a texel).
     sent: Vec<u16>,
+    /// The bits of the four `f32`s each texel's halves were converted from, texel by texel.
+    /// `sent[4 t..4 t + 4]` is always their `f16_bits` (all zero to begin with: +0.0, whose
+    /// halves are 0), so a cell whose bits are still these needs no conversion: on dry or
+    /// settled ground a band of 86 x 512 cells is a compare a cell instead of four conversions.
+    src: Vec<[u32; 4]>,
     /// The next band's first texel row.
     row: u32,
     /// Wetness and snow depth beyond the grid (see [`beyond_grid`]).
@@ -1230,6 +1243,8 @@ impl SurfaceUpload {
                 self.row = 0;
                 self.sent.clear();
                 self.sent.resize(n, 0);
+                self.src.clear();
+                self.src.resize(n / 4, [0; 4]);
                 self.convert(g, [0, 0, w, h]);
                 rects.push([0, 0, w, h]);
                 self.far = beyond_grid(g);
@@ -1239,26 +1254,49 @@ impl SurfaceUpload {
     }
 
     /// Convert the grid's cells in a rectangle of texels (it may wrap around) into `sent`.
-    /// True when any changed.
+    /// True when any changed. A cell with the bits its texel was last converted from (`src`)
+    /// is skipped: the same bits give the same halves, which `sent` holds already.
     fn convert(&mut self, g: &Grid2<SurfaceCell>, [x0, y0, cw, ch]: [u32; 4]) -> bool {
         let (w, h) = (g.width, g.height);
+        let base = self.base;
         let mut changed = false;
         for ty in (y0..y0 + ch).map(|y| y % h) {
-            let gy = (ty + h - self.base.y) % h;
+            let gy = (ty + h - base.y) % h;
             let row = &g.data[(gy * w) as usize..((gy + 1) * w) as usize];
-            for tx in (x0..x0 + cw).map(|x| x % w) {
-                let c = &row[((tx + w - self.base.x) % w) as usize];
-                let half = [
-                    f16_bits(c.wetness),
-                    f16_bits(c.puddle_m),
-                    f16_bits(c.snow_m),
-                    f16_bits(c.scorch),
-                ];
-                let at = ((ty * w + tx) * 4) as usize;
-                if self.sent[at..at + 4] != half {
-                    self.sent[at..at + 4].copy_from_slice(&half);
-                    changed = true;
+            // The texel columns x0.. (wrapping at w) in runs that are runs of grid columns
+            // too: texel tx holds grid column (tx + w - base.x) % w.
+            let (mut tx, mut left) = (x0 % w, cw);
+            while left > 0 {
+                let gx = (tx + w - base.x) % w;
+                let run = left.min(w - tx).min(w - gx);
+                let at = (ty * w + tx) as usize;
+                let cells = &row[gx as usize..(gx + run) as usize];
+                let srcs = &mut self.src[at..at + run as usize];
+                let sent = &mut self.sent[at * 4..(at + run as usize) * 4];
+                for ((c, src), out) in cells.iter().zip(srcs).zip(sent.as_chunks_mut::<4>().0) {
+                    let bits = [
+                        c.wetness.to_bits(),
+                        c.puddle_m.to_bits(),
+                        c.snow_m.to_bits(),
+                        c.scorch.to_bits(),
+                    ];
+                    if *src == bits {
+                        continue;
+                    }
+                    *src = bits;
+                    let half = [
+                        f16_bits(c.wetness),
+                        f16_bits(c.puddle_m),
+                        f16_bits(c.snow_m),
+                        f16_bits(c.scorch),
+                    ];
+                    if *out != half {
+                        out.copy_from_slice(&half);
+                        changed = true;
+                    }
                 }
+                tx = (tx + run) % w;
+                left -= run;
             }
         }
         changed
@@ -2913,13 +2951,9 @@ impl RenderFeature for TerrainFeature {
             let radius = src.map.radius;
             let cam_alt = cam_local.length() - radius;
             let haze_fn = haze.map(|h| {
+                let h = h.seen_from(cam_alt);
                 move |dist: f64, center: DVec3| {
-                    h.detail(
-                        cam_alt,
-                        center.length() - radius,
-                        dist,
-                        settings.haze_detail,
-                    )
+                    h.detail(center.length() - radius, dist, settings.haze_detail)
                 }
             });
             let haze_detail = haze_fn.as_ref().map(|f| f as &dyn Fn(f64, DVec3) -> f64);
@@ -3338,7 +3372,13 @@ impl RenderFeature for TerrainFeature {
                     }
                 }
             }
-            for key in square_sel.iter().flat_map(|s| &s.draw) {
+            // (Only on the frames a cascade's image is drawn.)
+            let into_image = (0..cascades).any(|i| self.stills[i].into_image);
+            for key in square_sel
+                .iter()
+                .filter(|_| into_image)
+                .flat_map(|s| &s.draw)
+            {
                 let Some(c) = state.chunks.get(key) else {
                     continue;
                 };
@@ -3507,8 +3547,12 @@ impl RenderFeature for TerrainFeature {
         // nearest first within it, so the prepass's early depth test rejects most of what is
         // behind (the scene pass then shades only what the prepass left: an equal test).
         let page = |d: &Draw| d.slot / SLOTS_PER_PAGE;
-        let near =
-            |d: &Draw| Vec3::from_array(instances[d.instance as usize].origin).length_squared();
+        // (Each instance's once, not at every comparison.)
+        let nears: Vec<f32> = instances
+            .iter()
+            .map(|i| Vec3::from_array(i.origin).length_squared())
+            .collect();
+        let near = |d: &Draw| nears[d.instance as usize];
         let front_to_back =
             |a: &Draw, b: &Draw| page(a).cmp(&page(b)).then(near(a).total_cmp(&near(b)));
         self.draws.sort_by(front_to_back);
@@ -4362,34 +4406,74 @@ impl Haze {
         })
     }
 
-    /// Optical depth of layer `i` along `len` meters from height `h0` to `h1`.
-    fn depth(&self, i: usize, h0: f64, h1: f64, len: f64) -> f64 {
-        let (beta, scale, base) = self.layers[i];
+    /// Layer `i`'s density at height `h` against its density at its base.
+    fn density(&self, i: usize, h: f64) -> f64 {
+        let (_, scale, base) = self.layers[i];
+        (-((h - base).max(-100.0)) / scale).exp()
+    }
+
+    /// Optical depth of layer `i` along `len` meters from height `h0` to `h1`, with its
+    /// density at `h0` (`e0`).
+    fn depth(&self, i: usize, e0: f64, h0: f64, h1: f64, len: f64) -> f64 {
+        let (beta, scale, _) = self.layers[i];
         if beta <= 0.0 {
             return 0.0;
         }
-        let e = |h: f64| (-((h - base).max(-100.0)) / scale).exp();
         let dh = h1 - h0;
         let mean = if dh.abs() > 0.01 {
-            scale * (e(h0) - e(h1)) / dh
+            scale * (e0 - self.density(i, h1)) / dh
         } else {
-            e(h0)
+            e0
         };
         beta * len * mean
     }
 
+    /// The haze seen from height `h0`, each layer's density there worked out once (for a
+    /// walk's many patches, all seen from the camera's height).
+    fn seen_from(self, h0: f64) -> HazeFrom {
+        HazeFrom {
+            haze: self,
+            h0,
+            e0: [0, 1, 2].map(|i| self.density(i, h0)),
+        }
+    }
+
     /// The air's transmittance from the camera at height `h0` to land at `h1`, `len` away.
+    #[cfg(test)]
     fn transmittance(&self, h0: f64, h1: f64, len: f64) -> f64 {
-        let air = (-(self.depth(0, h0, h1, len) + self.depth(1, h0, h1, len))).exp();
-        let fog = (-self.depth(2, h0, h1, len)).exp().max(self.fog_floor);
-        air * fog
+        self.seen_from(h0).transmittance(h1, len)
     }
 
     /// The share of the split distance that holds there: 1 in clear air, 1 / (1 + k) where
-    /// the haze hides everything. The haze's share is squared, as Cesium's fog factor
-    /// `1 - exp(-(d ρ)²)` is, so land the air only veils keeps its detail.
+    /// the haze hides everything (see [`HazeFrom::detail`]).
+    #[cfg(test)]
     fn detail(&self, h0: f64, h1: f64, len: f64, k: f64) -> f64 {
-        let hidden = 1.0 - self.transmittance(h0, h1, len);
+        self.seen_from(h0).detail(h1, len, k)
+    }
+}
+
+/// [`Haze`] from one height, `h0`, with each layer's density there (`e0`).
+#[derive(Clone, Copy, Debug)]
+struct HazeFrom {
+    haze: Haze,
+    h0: f64,
+    e0: [f64; 3],
+}
+
+impl HazeFrom {
+    /// The air's transmittance to land at `h1`, `len` away.
+    fn transmittance(&self, h1: f64, len: f64) -> f64 {
+        let (h, h0, e0) = (&self.haze, self.h0, self.e0);
+        let air = (-(h.depth(0, e0[0], h0, h1, len) + h.depth(1, e0[1], h0, h1, len))).exp();
+        let fog = (-h.depth(2, e0[2], h0, h1, len)).exp().max(h.fog_floor);
+        air * fog
+    }
+
+    /// The share of the split distance that holds at land at `h1`, `len` away: 1 in clear
+    /// air, 1 / (1 + k) where the haze hides everything. The haze's share is squared, as
+    /// Cesium's fog factor `1 - exp(-(d ρ)²)` is, so land the air only veils keeps its detail.
+    fn detail(&self, h1: f64, len: f64, k: f64) -> f64 {
+        let hidden = 1.0 - self.transmittance(h1, len);
         1.0 / (1.0 + k * hidden * hidden)
     }
 }
@@ -4906,6 +4990,203 @@ mod tests {
         assert_eq!(up.origin, origin);
     }
 
+    /// The weather band as it was before cells with unchanged bits were skipped: every
+    /// texel of a rectangle converted, a modulo a texel. The lockstep test below runs it
+    /// beside [`SurfaceUpload`].
+    #[derive(Default)]
+    struct OldSurfaceUpload {
+        origin: Option<DVec2>,
+        base: UVec2,
+        sent: Vec<u16>,
+        row: u32,
+        far: [f32; 2],
+    }
+
+    impl OldSurfaceUpload {
+        fn refresh(&mut self, g: &Grid2<SurfaceCell>, fresh: bool) -> Vec<[u32; 4]> {
+            let (w, h) = (g.width, g.height);
+            if w == 0 || h == 0 {
+                return Vec::new();
+            }
+            let shift = self.origin.and_then(|o| {
+                let s = (g.origin - o) / g.cell as f64;
+                let r = s.round();
+                ((s - r).abs().max_element() < 1e-3 && r.x.abs() < w as f64 && r.y.abs() < h as f64)
+                    .then(|| IVec2::new(r.x as i32, r.y as i32))
+            });
+            let n = (w * h) as usize * 4;
+            let mut rects: Vec<[u32; 4]> = Vec::new();
+            match shift {
+                Some(d) if !fresh && self.sent.len() == n => {
+                    if d != IVec2::ZERO {
+                        self.base = UVec2::new(
+                            (self.base.x as i32 + d.x).rem_euclid(w as i32) as u32,
+                            (self.base.y as i32 + d.y).rem_euclid(h as i32) as u32,
+                        );
+                        self.origin = Some(g.origin);
+                        let span = |d: i32, size: u32, base: u32| -> Option<(u32, u32)> {
+                            let (from, len) = if d > 0 {
+                                (size - d as u32, d as u32)
+                            } else if d < 0 {
+                                (0, (-d) as u32)
+                            } else {
+                                return None;
+                            };
+                            Some(((from + base) % size, len))
+                        };
+                        if let Some((x0, len)) = span(d.x, w, self.base.x) {
+                            self.convert(g, [x0, 0, len, h]);
+                            split_wrap(x0, len, w, |x, cw| rects.push([x, 0, cw, h]));
+                        }
+                        if let Some((y0, len)) = span(d.y, h, self.base.y) {
+                            self.convert(g, [0, y0, w, len]);
+                            split_wrap(y0, len, h, |y, ch| rects.push([0, y, w, ch]));
+                        }
+                    }
+                    let band = h.div_ceil(SURFACE_UPLOAD_FRAMES);
+                    let (y0, y1) = (self.row, (self.row + band).min(h));
+                    self.row = if y1 >= h { 0 } else { y1 };
+                    if self.convert(g, [0, y0, w, y1 - y0]) {
+                        rects.push([0, y0, w, y1 - y0]);
+                    }
+                    if self.row == 0 {
+                        self.far = beyond_grid(g);
+                    }
+                }
+                _ => {
+                    self.origin = Some(g.origin);
+                    self.base = UVec2::ZERO;
+                    self.row = 0;
+                    self.sent.clear();
+                    self.sent.resize(n, 0);
+                    self.convert(g, [0, 0, w, h]);
+                    rects.push([0, 0, w, h]);
+                    self.far = beyond_grid(g);
+                }
+            }
+            rects
+        }
+
+        fn convert(&mut self, g: &Grid2<SurfaceCell>, [x0, y0, cw, ch]: [u32; 4]) -> bool {
+            let (w, h) = (g.width, g.height);
+            let mut changed = false;
+            for ty in (y0..y0 + ch).map(|y| y % h) {
+                let gy = (ty + h - self.base.y) % h;
+                let row = &g.data[(gy * w) as usize..((gy + 1) * w) as usize];
+                for tx in (x0..x0 + cw).map(|x| x % w) {
+                    let c = &row[((tx + w - self.base.x) % w) as usize];
+                    let half = [
+                        f16_bits(c.wetness),
+                        f16_bits(c.puddle_m),
+                        f16_bits(c.snow_m),
+                        f16_bits(c.scorch),
+                    ];
+                    let at = ((ty * w + tx) * 4) as usize;
+                    if self.sent[at..at + 4] != half {
+                        self.sent[at..at + 4].copy_from_slice(&half);
+                        changed = true;
+                    }
+                }
+            }
+            changed
+        }
+    }
+
+    /// Skipping the cells whose bits are unchanged sends exactly what converting every cell
+    /// sent: the same halves, rectangles, base, band row and far values, frame by frame,
+    /// through changes too small for a half, -0/+0 and NaN flips, subnormals, moves of whole
+    /// cells both ways (wrapping), moves of part of a cell and past the grid, fresh textures
+    /// and world shifts that only move. And every texel's halves are its source bits'.
+    #[test]
+    fn the_weather_band_skips_unchanged_cells_and_sends_what_it_sent() {
+        use engine_core::math::DVec2;
+        let (w, h) = (24u32, 18u32);
+        let mut g = Grid2::new(DVec2::new(-24.0, -18.0), 2.0, w, h, SurfaceCell::default());
+        let mut new = SurfaceUpload::default();
+        let mut old = OldSurfaceUpload::default();
+        let mut seed = 0x2545_f491_u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        let specials = [
+            0.0,
+            -0.0,
+            f32::NAN,
+            f32::INFINITY,
+            1e-40,
+            -1e-40,
+            6.1e-5,
+            0.5,
+            0.5 + 1e-6,
+            70000.0,
+        ];
+        let mut sends = 0;
+        for frame in 0..3000 {
+            // Some cells change: by a random value, a special one, or less than a half's step.
+            for _ in 0..(next() % 40) {
+                let i = (next() % (w * h)) as usize;
+                let c = &mut g.data[i];
+                let v = match next() % 4 {
+                    0 => specials[(next() % specials.len() as u32) as usize],
+                    1 => f32::from_bits(next()),
+                    2 => f32::from_bits(c.wetness.to_bits() ^ 1),
+                    _ => (next() % 1000) as f32 / 999.0,
+                };
+                match next() % 4 {
+                    0 => c.wetness = v,
+                    1 => c.puddle_m = v,
+                    2 => c.snow_m = v,
+                    _ => c.scorch = v,
+                }
+            }
+            // Now and then the grid moves: whole cells either way, part of a cell, past it.
+            let fresh = next() % 97 == 0;
+            match next() % 23 {
+                0 => {
+                    let d = DVec2::new((next() % 9) as f64 - 4.0, (next() % 7) as f64 - 3.0);
+                    g.origin += d * g.cell as f64;
+                }
+                1 => g.origin += DVec2::new(0.37, -0.11),
+                2 => g.origin += DVec2::new(w as f64 * 3.0, 0.0),
+                3 => {
+                    let shift = engine_world::WorldShift::translate(DVec3::new(-64.0, 3.0, 22.0));
+                    new.follow(&shift);
+                    let o = old.origin.as_mut();
+                    if let Some(o) = o {
+                        *o += DVec2::new(shift.translation.x, shift.translation.z);
+                    }
+                    g.origin += DVec2::new(shift.translation.x, shift.translation.z);
+                }
+                _ => {}
+            }
+            let a = new.refresh(&g, fresh);
+            let b = old.refresh(&g, fresh);
+            assert_eq!(a, b, "frame {frame}: rectangles");
+            sends += a.len();
+            assert_eq!(new.sent, old.sent, "frame {frame}: halves");
+            assert_eq!((new.base, new.row), (old.base, old.row), "frame {frame}");
+            assert_eq!(new.origin, old.origin, "frame {frame}");
+            assert_eq!(
+                new.far.map(f32::to_bits),
+                old.far.map(f32::to_bits),
+                "frame {frame}"
+            );
+            for (t, bits) in new.src.iter().enumerate() {
+                let halves = bits.map(|b| f16_bits(f32::from_bits(b)));
+                assert_eq!(
+                    new.sent[t * 4..t * 4 + 4],
+                    halves,
+                    "frame {frame}: texel {t}"
+                );
+            }
+        }
+        // (The run sent every kind of rectangle many times.)
+        assert!(sends > 2000, "{sends}");
+    }
+
     #[test]
     fn haze_coarsens_only_land_the_air_hides() {
         let radius = 6.36e6;
@@ -4944,6 +5225,74 @@ mod tests {
             h.transmittance(2.0, 0.0, 1e5),
         );
         assert!(deep >= air_only * 0.2 * (1.0 - 1e-6), "{deep} {air_only}");
+    }
+
+    /// The haze's detail with each layer's density at the camera's height worked out once
+    /// is the detail as it was worked out before (27 Nov 2026), bit for bit: clear air, fog,
+    /// fog under the camera and above it, nearly level and steep, near and far.
+    #[test]
+    fn the_haze_seen_from_one_height_is_the_haze_as_before() {
+        fn depth(h: &Haze, i: usize, h0: f64, h1: f64, len: f64) -> f64 {
+            let (beta, scale, base) = h.layers[i];
+            if beta <= 0.0 {
+                return 0.0;
+            }
+            let e = |h: f64| (-((h - base).max(-100.0)) / scale).exp();
+            let dh = h1 - h0;
+            let mean = if dh.abs() > 0.01 {
+                scale * (e(h0) - e(h1)) / dh
+            } else {
+                e(h0)
+            };
+            beta * len * mean
+        }
+        fn detail(h: &Haze, h0: f64, h1: f64, len: f64, k: f64) -> f64 {
+            let air = (-(depth(h, 0, h0, h1, len) + depth(h, 1, h0, h1, len))).exp();
+            let fog = (-depth(h, 2, h0, h1, len)).exp().max(h.fog_floor);
+            let hidden = 1.0 - air * fog;
+            1.0 / (1.0 + k * hidden * hidden)
+        }
+        let radius = 6.36e6;
+        let mut air = engine_render::Atmosphere::earth();
+        air.planet_center = DVec3::ZERO;
+        air.planet_radius = radius;
+        let fogs = [
+            engine_render::FogSettings {
+                density: 0.0,
+                ..Default::default()
+            },
+            engine_render::FogSettings {
+                density: 0.002,
+                max_opacity: 0.8,
+                ..Default::default()
+            },
+            engine_render::FogSettings {
+                density: 0.01,
+                base_height: 120.0,
+                height_falloff: 0.02,
+                max_opacity: 1.0,
+                ..Default::default()
+            },
+        ];
+        let mut n = 0;
+        for fog in &fogs {
+            let h = Haze::new(Some(&air), Some(fog), DVec3::ZERO, radius).unwrap();
+            for h0 in [-300.0, -0.004, 0.0, 2.0, 2.005, 119.99, 1500.0, 3e4, 4e5] {
+                let from = h.seen_from(h0);
+                for h1 in [
+                    -5075.0, -80.0, 0.0, 1.995, 2.0, 2.009, 2.011, 121.0, 900.0, 8848.0,
+                ] {
+                    for len in [0.0, 0.5, 40.0, 3000.0, 2.5e4, 3e5, 4e6] {
+                        for k in [0.0, 1.0, 3.0] {
+                            let (a, b) = (from.detail(h1, len, k), detail(&h, h0, h1, len, k));
+                            assert_eq!(a.to_bits(), b.to_bits(), "{h0} {h1} {len} {k}: {a} {b}");
+                            n += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(n, 3 * 9 * 10 * 7 * 3);
     }
 
     /// The ground colour map's walk on a planet the size of the Earth, its lowest point 5 km

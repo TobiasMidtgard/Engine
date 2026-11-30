@@ -1728,6 +1728,7 @@ name = "engine_terrain"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "bevy_platform",
  "bytemuck",
  "engine_assets",
  "engine_core",
