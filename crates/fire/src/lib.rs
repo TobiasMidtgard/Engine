@@ -13,7 +13,9 @@ pub mod render;
 pub mod settings;
 mod shift;
 pub mod sim;
+pub mod spectrum;
 pub mod textures;
+pub mod volume;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
@@ -52,6 +54,7 @@ impl Plugin for FirePlugin {
         app.insert_resource(settings)
             .insert_resource(field)
             .init_resource::<Embers>()
+            .init_resource::<volume::WorldMoves>()
             .init_resource::<sim::FirePatches>()
             .init_resource::<sim::FireCommands>()
             .init_resource::<sim::FireClock>()

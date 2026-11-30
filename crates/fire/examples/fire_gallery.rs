@@ -158,6 +158,16 @@ fn main() {
             step_secs: 1.0 / 30.0,
         });
     app.add_plugins((RenderPlugin, WorldPlugin, FirePlugin));
+    // `FLAME_SET='{"volumes": false}'` patches `FireSettings` (here: the flame sprites alone).
+    if let Ok(patch) = std::env::var("FLAME_SET") {
+        let mut settings = app.world.resource_mut::<engine_fire::FireSettings>();
+        let mut v = serde_json::to_value(&*settings).expect("settings");
+        let p: serde_json::Value = serde_json::from_str(&patch).expect("FLAME_SET is JSON");
+        for (k, val) in p.as_object().expect("FLAME_SET is an object") {
+            v[k] = val.clone();
+        }
+        *settings = serde_json::from_value(v).expect("FLAME_SET names settings");
+    }
     // The showcase's default weather: 5 m/s from 250° (blowing toward −X, a little +Z).
     let from = 250.0f32.to_radians();
     app.world.resource_mut::<WeatherState>().wind = Vec3::new(from.sin(), 0.0, -from.cos()) * 5.0;
@@ -353,8 +363,9 @@ fn main() {
         *app.world.get_mut::<Transform>(camera).expect("camera") =
             Transform::from_translation(eye).looking_at(target, Vec3::Y);
 
-        // Draw a few frames for exposure, shadows and the environment map to settle.
-        app.update_n(6);
+        // Draw a few frames for exposure, shadows and the environment map to settle, and for
+        // the flame volumes nearest this viewpoint to be handed out and stand up.
+        app.update_n(12);
         if let Some(d) = app.world.get_resource::<RenderDisabled>() {
             eprintln!("no GPU: {}", d.0);
             return;

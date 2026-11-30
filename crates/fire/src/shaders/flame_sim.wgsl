@@ -1,0 +1,445 @@
+// The burning gas of a flame volume: a box of cells round a fire, each holding the gas's
+// velocity and how hot, how rich in unburnt fuel, how short of oxygen and how sooty it is. A
+// step moves the gas along itself, feeds fuel in where the fire burns, burns it where it meets
+// air and is hot enough, lets the heat lift it, and keeps the flow from piling up
+// (volume.rs runs the passes in that order). Requires lib_types.
+//
+// The gas solver is the usual one for smoke and fire on a grid (Stam's stable fluids with
+// Fedkiw, Stam and Jensen's vorticity confinement, and Selle et al.'s corrected advection for
+// what the gas carries); the burning follows the fire triangle: fuel, oxygen and heat, each
+// of which can be what holds a flame back.
+
+struct Sim {
+    dims: vec4<u32>,      // cells along x, y, z; 1 when the box starts afresh
+    shift_dt: vec4<f32>,  // cells the box moved since the last step (xyz), the step (s)
+    voxel: vec4<f32>,     // cell size (m), box width (m), time (s), seed
+    wind: vec4<f32>,      // wind (m/s) xyz, the air's temperature (K)
+    tune: vec4<f32>,      // sootiness of the fuel, buoyancy, swirl kept, gusting of the flames
+};
+
+@group(0) @binding(0) var<uniform> sim: Sim;
+
+// Moving the gas, and burning it.
+@group(1) @binding(0) var a_vel: texture_3d<f32>;
+@group(1) @binding(1) var a_state: texture_3d<f32>;
+@group(1) @binding(2) var a_curl: texture_3d<f32>;
+@group(1) @binding(3) var samp: sampler;
+@group(1) @binding(4) var out_vel: texture_storage_3d<rgba16float, write>;
+@group(1) @binding(5) var out_state: texture_storage_3d<rgba16float, write>;
+@group(1) @binding(6) var b_pred: texture_3d<f32>;
+@group(1) @binding(7) var b_source: texture_2d<f32>;
+// The passes that only read cells and their neighbours.
+@group(1) @binding(8) var g_a: texture_3d<f32>;
+@group(1) @binding(9) var g_b: texture_3d<f32>;
+@group(1) @binding(10) var g_c: texture_3d<f32>;
+@group(1) @binding(11) var g_out16: texture_storage_3d<rgba16float, write>;
+@group(1) @binding(12) var g_out32: texture_storage_3d<r32float, write>;
+
+// What a cell carries (`state`): x how hot (thousands of kelvin above the air), y unburnt
+// fuel gas, z oxygen used up (0 fresh air .. 1 none left), w soot. All zero is still, fresh air.
+
+// Fuel gas needs this many times its own share of air to burn out: the richer the gas a fire
+// gives off, the farther it rises before it has found its air, and the taller the flame.
+const AIR_PER_FUEL: f32 = 3.0;
+// Below this share of its oxygen, air smothers a flame.
+const LEAST_AIR: f32 = 0.3;
+// Fuel gas catches from here up (K), fully 250 K above.
+const CATCH_K: f32 = 590.0;
+// Wood gas burning in air gets no hotter than this (K).
+const HOTTEST_K: f32 = 2090.0;
+// The fire's bed holds the gas above it at least this hot (thousands of kelvin above the air).
+const BED_HEAT: f32 = 0.78;
+// The share of its oxygen the air in the fire's bed keeps.
+const BED_AIR: f32 = 0.7;
+// Cells on a side of an occupancy brick (flame_volume.wgsl BRICK).
+const BRICK: i32 = 4;
+
+fn cells() -> vec3<i32> { return vec3<i32>(sim.dims.xyz); }
+
+fn in_box(c: vec3<i32>) -> bool {
+    return all(c >= vec3<i32>(0)) && all(c < cells());
+}
+
+// A value kept within bounds, and `otherwise` when it isn't a number.
+fn kept(x: f32, lo: f32, hi: f32, otherwise: f32) -> f32 {
+    if (x >= lo && x <= hi) { return x; }
+    if (x > hi) { return hi; }
+    if (x < lo) { return lo; }
+    return otherwise;
+}
+
+// Where the gas now in cell `src` of the box (as it stood last step) was a step ago, in cells:
+// back along the velocity halfway there (the midpoint rule keeps eddies round).
+fn came_from(src: vec3<i32>) -> vec3<f32> {
+    let k = sim.shift_dt.w / sim.voxel.x;
+    let x = vec3<f32>(src) + 0.5;
+    let v0 = textureLoad(a_vel, src, 0).xyz;
+    let mid = x - clamp(v0 * (0.5 * k), vec3<f32>(-3.0), vec3<f32>(3.0));
+    let v1 = textureSampleLevel(a_vel, samp, mid / vec3<f32>(cells()), 0.0).xyz;
+    var back = x - clamp(v1 * k, vec3<f32>(-6.0), vec3<f32>(6.0));
+    // Nothing comes up through the ground.
+    back.y = max(back.y, 0.5);
+    return back;
+}
+
+// The air outside the box: the wind, along the ground.
+fn outside_air() -> vec3<f32> {
+    return vec3<f32>(sim.wind.x, 0.0, sim.wind.z);
+}
+
+// Pass 1: carry the velocity and what the gas holds along the flow (a first guess for the
+// latter, which pass 2 corrects), then push the gas: heat lifts it, eddies are kept spinning,
+// the wind leans on it.
+@compute @workgroup_size(4, 4, 4)
+fn cs_advect(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (any(id >= sim.dims.xyz)) { return; }
+    let c = vec3<i32>(id);
+    let n = cells();
+    let nf = vec3<f32>(n);
+    let src = c + vec3<i32>(sim.shift_dt.xyz);
+    if (!in_box(src) || sim.dims.w == 1u) {
+        // The box moved over fresh air here.
+        textureStore(out_vel, c, vec4<f32>(select(outside_air(), vec3<f32>(0.0), c.y == 0), 0.0));
+        textureStore(out_state, c, vec4<f32>(0.0));
+        return;
+    }
+    let dt = sim.shift_dt.w;
+    let back = came_from(src);
+    var v = outside_air();
+    var s = vec4<f32>(0.0);
+    if (all(back >= vec3<f32>(0.0)) && all(back <= nf)) {
+        let uvw = back / nf;
+        v = textureSampleLevel(a_vel, samp, uvw, 0.0).xyz;
+        s = textureSampleLevel(a_state, samp, uvw, 0.0);
+    }
+
+    // Hot gas is light: it rises as its temperature stands above the air's. Soot that has
+    // cooled weighs a little.
+    let warm = s.x * 1000.0 / sim.wind.w;
+    let cool = 1.0 - smoothstep(0.3, 0.9, s.x);
+    v.y += (sim.tune.y * min(warm, 6.5) - 0.5 * s.w * cool) * dt;
+
+    // Where the gas is hot or sooty, keep its eddies: the grid smears small swirls away, so
+    // push each back up toward where the spinning is strongest (vorticity confinement).
+    let plume = saturate(smoothstep(0.04, 0.33, s.x) + smoothstep(0.03, 0.3, s.w));
+    let w = textureLoad(a_curl, src, 0);
+    if (plume > 0.0 && w.w > 1e-3) {
+        let hi = n - vec3<i32>(1);
+        let g = vec3<f32>(
+            textureLoad(a_curl, clamp(src + vec3<i32>(1, 0, 0), vec3<i32>(0), hi), 0).w
+                - textureLoad(a_curl, clamp(src - vec3<i32>(1, 0, 0), vec3<i32>(0), hi), 0).w,
+            textureLoad(a_curl, clamp(src + vec3<i32>(0, 1, 0), vec3<i32>(0), hi), 0).w
+                - textureLoad(a_curl, clamp(src - vec3<i32>(0, 1, 0), vec3<i32>(0), hi), 0).w,
+            textureLoad(a_curl, clamp(src + vec3<i32>(0, 0, 1), vec3<i32>(0), hi), 0).w
+                - textureLoad(a_curl, clamp(src - vec3<i32>(0, 0, 1), vec3<i32>(0), hi), 0).w,
+        );
+        let gl = length(g);
+        if (gl > 1e-4) {
+            let f = cross(g / gl, w.xyz) * (sim.tune.z * sim.voxel.x * plume * dt);
+            v += clamp(f, vec3<f32>(-2.0), vec3<f32>(2.0));
+        }
+    }
+
+    // Flames gust sideways as the air they draw in stumbles over itself: a slow wandering
+    // push on the hot gas, sized to the fire.
+    let hot = saturate((s.x - 0.15) / 0.9);
+    if (hot > 0.0) {
+        let q = (vec3<f32>(src) + 0.5) * sim.voxel.x * (9.0 / sim.voxel.y) + vec3<f32>(sim.voxel.w);
+        let t = sim.voxel.z;
+        let p1 = 2.6 * q.x + 1.8 * q.z + 1.4 * q.y + 4.6 * t;
+        let p2 = 2.8 * q.z - 1.9 * q.x + 1.2 * q.y - 5.3 * t;
+        let p3 = 1.4 * q.x - 1.6 * q.z - 1.7 * q.y + 3.1 * t;
+        let push = vec2<f32>(
+            sin(p1) * cos(p2) + 0.45 * sin(p3),
+            cos(p1) * sin(p2 + 1.3) + 0.45 * cos(p3 + 0.7),
+        );
+        let gust = push * (sim.tune.w * hot * sqrt(sim.voxel.y / 3.0) * dt);
+        v.x += gust.x;
+        v.z += gust.y;
+    }
+
+    // The wind carries the air in the box with it. Not the hot gas: a flame's column stands
+    // in the wind like a post, and leans only as the air it draws in pushes it over.
+    let lean = min(dt * 1.2, 0.5) * (1.0 - smoothstep(0.08, 0.4, s.x));
+    v.x += (sim.wind.x - v.x) * lean;
+    v.z += (sim.wind.z - v.z) * lean;
+    v *= exp(-0.6 * dt);
+    // The ground.
+    if (c.y == 0) { v = vec3<f32>(0.0); }
+    let speed = length(v);
+    if (speed > 30.0) { v *= 30.0 / speed; }
+    v = vec3<f32>(kept(v.x, -30.0, 30.0, 0.0), kept(v.y, -30.0, 30.0, 0.0), kept(v.z, -30.0, 30.0, 0.0));
+    textureStore(out_vel, c, vec4<f32>(v, 0.0));
+    textureStore(out_state, c, s);
+}
+
+// Fuel coming off the fire's bed in column (x, z) at height y (cells): how rich, and how tall
+// the flame over it should stand (cells, 0 none).
+struct Feed {
+    rich: f32,
+    tall: f32,
+    from_y: f32,
+};
+
+fn feed_at(c: vec3<i32>) -> Feed {
+    // strength, from height (cells), to height (cells), flame height (cells)
+    let t = textureLoad(b_source, c.xz, 0);
+    var f: Feed;
+    // Fuel comes off in patches that wander over the bed: tongues, not one dome.
+    // They come and go faster than the gas takes to rise through the flame, so a tongue
+    // is a puff of fuel with a beginning and an end, not a streak from foot to tip.
+    let p = (vec3<f32>(vec3<i32>(c.x, 0, c.z)) + 0.5) * sim.voxel.x * (14.0 / sim.voxel.y);
+    let wander = sim.voxel.z * 2.6 / sqrt(sim.voxel.y / 3.0);
+    // No two tongues reach the same height: a wide fire has a ragged top, not a flat one.
+    let lick = value_noise3(vec3<f32>(p.x * 2.7 + 11.0, wander * 1.4 + 3.0, p.z * 2.7 - sim.voxel.w));
+    f.tall = t.w * (0.6 + 0.9 * lick);
+    f.from_y = t.y;
+    f.rich = 0.0;
+    let y = f32(c.y) + 0.5;
+    if (t.x > 0.0 && y >= t.y && y <= t.z) {
+        // (Up through a deep bed the patches are later ones: puffs that rise through it.)
+        let up = (y - t.y) * sim.voxel.x * (14.0 / sim.voxel.y);
+        let tongue = value_noise3(vec3<f32>(p.x + sim.voxel.w + 0.37 * up, wander - 0.9 * up, p.z - 0.21 * up))
+            * 0.65 + value_noise3(vec3<f32>(p.x * 2.3 - 0.5 * up, wander * 1.7 + 7.0 - 1.9 * up, p.z * 2.3 + sim.voxel.w)) * 0.35;
+        f.rich = t.x * (0.06 + 1.6 * smoothstep(0.3, 0.72, tongue));
+    }
+    return f;
+}
+
+// Pass 2: correct the first guess of what the gas carries (the guess, carried back again,
+// should give what was there: half the miss is added, within what the cells it came from
+// held), then feed the fire and burn.
+@compute @workgroup_size(4, 4, 4)
+fn cs_burn(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (any(id >= sim.dims.xyz)) { return; }
+    let c = vec3<i32>(id);
+    let n = cells();
+    let nf = vec3<f32>(n);
+    let dt = sim.shift_dt.w;
+    let src = c + vec3<i32>(sim.shift_dt.xyz);
+    var s = textureLoad(b_pred, c, 0);
+    if (in_box(src) && sim.dims.w != 1u) {
+        let back = came_from(src);
+        if (all(back >= vec3<f32>(0.5)) && all(back <= nf - 0.5)) {
+            let ahead = vec3<f32>(c) + 0.5 + (vec3<f32>(src) + 0.5 - back);
+            let again = textureSampleLevel(b_pred, samp, ahead / nf, 0.0);
+            let was = textureLoad(a_state, src, 0);
+            let fixed = s + 0.5 * (was - again);
+            let b0 = vec3<i32>(floor(back - 0.5));
+            var lo = vec4<f32>(1e9);
+            var hi = vec4<f32>(-1e9);
+            for (var k = 0; k < 8; k++) {
+                let o = vec3<i32>(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+                let t = textureLoad(a_state, clamp(b0 + o, vec3<i32>(0), n - vec3<i32>(1)), 0);
+                lo = min(lo, t);
+                hi = max(hi, t);
+            }
+            s = clamp(fixed, lo, hi);
+        }
+    }
+    var heat = s.x;
+    var fuel = s.y;
+    var air = 1.0 - s.z;
+    var soot = s.w;
+    let amb = sim.wind.w;
+
+    let feed = feed_at(c);
+    if (feed.rich > 0.0) {
+        fuel = max(fuel, feed.rich);
+        // (The bed between two tongues is no hotter than its embers.)
+        heat = max(heat, BED_HEAT * smoothstep(0.02, 0.3, feed.rich));
+        // Air is drawn in through the bed (between the logs, the stems): the gas starts
+        // out part mixed, and the heart of the flame burns too.
+        air = max(air, BED_AIR);
+    }
+
+    // Burning: as fast as the scarcer of fuel and air allows, faster the hotter it is, and
+    // not at all below the temperature fuel gas catches at or in air that is spent.
+    var k = amb + heat * 1000.0;
+    var burnt = 0.0;
+    if (fuel > 1e-4 && air > LEAST_AIR && k > CATCH_K) {
+        let hot_enough = smoothstep(CATCH_K, CATCH_K + 250.0, k);
+        let air_enough = smoothstep(LEAST_AIR, LEAST_AIR + 0.35, air);
+        // Arrhenius' law, as 1 at 1600 K.
+        let quick = clamp(exp(-2600.0 / k) / exp(-2600.0 / 1600.0), 0.05, 3.2);
+        let can = min(fuel, air / AIR_PER_FUEL);
+        burnt = min(17.5 * can * hot_enough * air_enough * quick * dt, can * 0.9);
+        // The heat takes the gas toward the hottest this fuel burns in air, slower as it nears.
+        let room = pow(saturate((HOTTEST_K - k) / (HOTTEST_K - amb)), 0.55);
+        heat += burnt * 7.2 * (0.14 + 0.86 * room);
+        heat = min(heat, (HOTTEST_K - amb) / 1000.0 + 0.1);
+        fuel -= burnt;
+        air -= burnt * AIR_PER_FUEL;
+        k = amb + heat * 1000.0;
+    }
+    let rate = burnt / max(dt, 1e-4);
+
+    // Soot forms where hot gas has more fuel than its air can burn, burns away where it is
+    // very hot and has air, and thins as it leaves (the smoke proper is the smoke module's).
+    let rich = clamp(fuel * AIR_PER_FUEL / max(air, 1e-3), 0.0, 5.0);
+    if (k > 740.0 && (fuel > 0.004 || rate > 0.04)) {
+        soot += sim.tune.x * (1.3 * fuel + 0.16 * rate) * (0.3 + 1.25 * smoothstep(0.65, 1.85, rich))
+            * smoothstep(740.0, 1280.0, k) * 2.2 * dt;
+    }
+    if (k > 1120.0) {
+        soot -= soot * smoothstep(1120.0, 1800.0, k) * smoothstep(0.35, 2.1, air) * 2.1 * dt;
+    }
+    soot *= 1.0 - 0.45 * dt;
+
+    // A flame taller than its fire should stand runs out of fuel: what gas is left that far
+    // up has found its air off the grid, in eddies smaller than a cell.
+    // And its heat goes the same way, into the air those eddies fold in: the flame's tip is
+    // where the fire says it is, with what soot is left trailing off above it as smoke.
+    if (feed.tall > 0.0) {
+        let up = (f32(c.y) + 0.5 - feed.from_y) / feed.tall;
+        let over = smoothstep(0.75, 1.3, up);
+        fuel *= exp(-dt * 14.0 * over);
+        heat *= exp(-dt * 10.0 * over);
+        // (Most of a flame's soot burns up at its tip; a wisp gets away.)
+        soot *= exp(-dt * 7.0 * over);
+    }
+
+    // Cooling: glowing soot radiates its heat away (as the fourth power of temperature), and
+    // the air around takes the rest.
+    let glow = clamp(0.14 + 0.72 * (0.28 + 0.85 * soot), 0.1, 1.45);
+    let k4 = pow(min(k / 1520.0, 2.5), 4.0) - pow(amb / 1520.0, 4.0);
+    heat -= (glow * max(k4, 0.0) * 420.0 + (k - amb) * 0.44) * dt / 1000.0;
+
+    // Fresh air finds its way back into gas that isn't burning.
+    if (rate < 0.01 && k < 560.0) { air += (1.0 - air) * min(2.6 * dt, 0.28); }
+
+    // What reaches the box's top and sides leaves: it fades out there instead of piling up
+    // against a wall that isn't in the world.
+    let f = (vec3<f32>(c) + 0.5) / nf;
+    let side = min(min(f.x, 1.0 - f.x), min(f.z, 1.0 - f.z));
+    let leave = max(smoothstep(0.88, 1.0, f.y), 1.0 - smoothstep(0.0, 0.07, side));
+    fuel *= 1.0 - min(12.0 * leave * dt, 1.0);
+    soot *= 1.0 - min(7.0 * leave * dt, 1.0);
+    heat *= 1.0 - min(5.0 * leave * dt, 1.0);
+    air += (1.0 - air) * min(4.0 * leave * dt, 1.0);
+
+    textureStore(out_state, c, vec4<f32>(
+        kept(heat, 0.0, 3.0, 0.0),
+        kept(fuel, 0.0, 2.0, 0.0),
+        kept(1.0 - air, 0.0, 1.0, 0.0),
+        kept(soot, 0.0, 4.0, 0.0),
+    ));
+}
+
+// Velocity of the cell at `c` for the pressure passes: the ground stands still, and past the
+// open sides and top the gas moves as the last cell inside does.
+fn vel_at(c: vec3<i32>) -> vec3<f32> {
+    if (c.y < 0) { return vec3<f32>(0.0); }
+    return textureLoad(g_a, clamp(c, vec3<i32>(0), cells() - vec3<i32>(1)), 0).xyz;
+}
+
+// Pass 3: how much the flow piles up in each cell (its divergence, times the cell's area),
+// less the swelling burning gas is owed: gas that heats up takes more room.
+// g_a: velocity after pass 1; g_b: what the gas carries after pass 2; g_c: before it burnt.
+@compute @workgroup_size(4, 4, 4)
+fn cs_divergence(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (any(id >= sim.dims.xyz)) { return; }
+    let c = vec3<i32>(id);
+    let h = sim.voxel.x;
+    let d = vel_at(c + vec3<i32>(1, 0, 0)).x - vel_at(c - vec3<i32>(1, 0, 0)).x
+        + vel_at(c + vec3<i32>(0, 1, 0)).y - vel_at(c - vec3<i32>(0, 1, 0)).y
+        + vel_at(c + vec3<i32>(0, 0, 1)).z - vel_at(c - vec3<i32>(0, 0, 1)).z;
+    let now = textureLoad(g_b, c, 0).x;
+    let before = textureLoad(g_c, c, 0).x;
+    let k = sim.wind.w + now * 1000.0;
+    let swell = min(0.3 * max(now - before, 0.0) * 1000.0 / k / max(sim.shift_dt.w, 1e-4), 8.0);
+    textureStore(g_out32, c, vec4<f32>(h * h * (d * 0.5 / h - swell), 0.0, 0.0, 0.0));
+}
+
+// Pressure of the cell at `c`, seen from the cell `seen`: the ground pushes back as hard as
+// it is pushed, and the open air past the sides and top doesn't push at all.
+fn pressure_at(c: vec3<i32>, seen: vec3<i32>) -> f32 {
+    if (c.y < 0) { return textureLoad(g_a, seen, 0).x; }
+    if (!in_box(c)) { return 0.0; }
+    return textureLoad(g_a, c, 0).x;
+}
+
+// Pass 4, run several times: relax the pressure toward the one that would undo the piling up
+// (Jacobi's iteration; it starts from the last step's answer, which is nearly this one's).
+// g_a: pressure; g_b: pass 3's result.
+@compute @workgroup_size(4, 4, 4)
+fn cs_pressure(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (any(id >= sim.dims.xyz)) { return; }
+    let c = vec3<i32>(id);
+    if (sim.dims.w == 1u) {
+        textureStore(g_out32, c, vec4<f32>(0.0));
+        return;
+    }
+    let sum = pressure_at(c + vec3<i32>(1, 0, 0), c) + pressure_at(c - vec3<i32>(1, 0, 0), c)
+        + pressure_at(c + vec3<i32>(0, 1, 0), c) + pressure_at(c - vec3<i32>(0, 1, 0), c)
+        + pressure_at(c + vec3<i32>(0, 0, 1), c) + pressure_at(c - vec3<i32>(0, 0, 1), c);
+    let p = (sum - textureLoad(g_b, c, 0).x) / 6.0;
+    textureStore(g_out32, c, vec4<f32>(kept(p, -1e4, 1e4, 0.0), 0.0, 0.0, 0.0));
+}
+
+fn pressure_b(c: vec3<i32>, seen: vec3<i32>) -> f32 {
+    if (c.y < 0) { return textureLoad(g_b, seen, 0).x; }
+    if (!in_box(c)) { return 0.0; }
+    return textureLoad(g_b, c, 0).x;
+}
+
+// Pass 5: let the pressure push the gas out of where it piles up.
+// g_a: velocity after pass 1; g_b: the pressure.
+@compute @workgroup_size(4, 4, 4)
+fn cs_project(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (any(id >= sim.dims.xyz)) { return; }
+    let c = vec3<i32>(id);
+    var v = textureLoad(g_a, c, 0).xyz;
+    let g = vec3<f32>(
+        pressure_b(c + vec3<i32>(1, 0, 0), c) - pressure_b(c - vec3<i32>(1, 0, 0), c),
+        pressure_b(c + vec3<i32>(0, 1, 0), c) - pressure_b(c - vec3<i32>(0, 1, 0), c),
+        pressure_b(c + vec3<i32>(0, 0, 1), c) - pressure_b(c - vec3<i32>(0, 0, 1), c),
+    );
+    v -= g * (0.5 / sim.voxel.x);
+    if (c.y == 0) { v = vec3<f32>(0.0); }
+    v = vec3<f32>(kept(v.x, -30.0, 30.0, 0.0), kept(v.y, -30.0, 30.0, 0.0), kept(v.z, -30.0, 30.0, 0.0));
+    textureStore(g_out16, c, vec4<f32>(v, 0.0));
+}
+
+// Pass 6: how the gas spins in each cell (its curl, and the curl's length), for the next
+// step's pass 1. g_a: the step's final velocity.
+@compute @workgroup_size(4, 4, 4)
+fn cs_curl(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (any(id >= sim.dims.xyz)) { return; }
+    let c = vec3<i32>(id);
+    let xp = vel_at(c + vec3<i32>(1, 0, 0));
+    let xm = vel_at(c - vec3<i32>(1, 0, 0));
+    let yp = vel_at(c + vec3<i32>(0, 1, 0));
+    let ym = vel_at(c - vec3<i32>(0, 1, 0));
+    let zp = vel_at(c + vec3<i32>(0, 0, 1));
+    let zm = vel_at(c - vec3<i32>(0, 0, 1));
+    let w = vec3<f32>(
+        (yp.z - ym.z) - (zp.y - zm.y),
+        (zp.x - zm.x) - (xp.z - xm.z),
+        (xp.y - xm.y) - (yp.x - ym.x),
+    ) * (0.5 / sim.voxel.x);
+    textureStore(g_out16, c, vec4<f32>(w, length(w)));
+}
+
+// Pass 7: which bricks of BRICK³ cells hold anything to draw (with a cell's margin, for the
+// renderer's blending between cells and its ragged edges), so its march can leap the rest.
+// g_a: what the gas carries. Runs over bricks, not cells.
+@compute @workgroup_size(4, 4, 4)
+fn cs_occupancy(@builtin(global_invocation_id) id: vec3<u32>) {
+    let n = cells();
+    let bricks = (n + vec3<i32>(BRICK - 1)) / BRICK;
+    let b = vec3<i32>(id);
+    if (any(b >= bricks)) { return; }
+    var any_gas = 0.0;
+    let lo = b * BRICK - vec3<i32>(1);
+    for (var z = 0; z < BRICK + 2; z++) {
+        for (var y = 0; y < BRICK + 2; y++) {
+            for (var x = 0; x < BRICK + 2; x++) {
+                let q = clamp(lo + vec3<i32>(x, y, z), vec3<i32>(0), n - vec3<i32>(1));
+                let s = textureLoad(g_a, q, 0);
+                if (s.x > 0.12 || s.w > 0.003) { any_gas = 1.0; }
+            }
+        }
+    }
+    textureStore(g_out32, b, vec4<f32>(any_gas, 0.0, 0.0, 0.0));
+}

@@ -19,6 +19,7 @@ use crate::fuel::FuelKind;
 use crate::ground::PaintedGround;
 use crate::objects::{Burning, FlameShape};
 use crate::settings::FireSettings;
+use crate::volume::{FirePoint, FlameVolumes, FrameFires, WorldMoves, ground_share};
 
 pub const FLAMES_SHADER: &str = include_str!("shaders/flames.wgsl");
 pub const SCORCH_SHADER: &str = include_str!("shaders/scorch.wgsl");
@@ -106,6 +107,10 @@ pub struct FireFeature {
     count: u32,
     stats: FeatureStats,
     haze: Arc<Mutex<HazeDraw>>,
+    /// The fires nearest the camera, burning as gas (`volume.rs`).
+    volumes: FlameVolumes,
+    /// What burns near the main view's camera, for the volumes.
+    points: Vec<FirePoint>,
 }
 
 impl FireFeature {
@@ -114,6 +119,89 @@ impl FireFeature {
     pub fn haze_feature(&self) -> HazeFeature {
         HazeFeature {
             draw: self.haze.clone(),
+        }
+    }
+
+    /// What burns within `range` of the camera, as the flame volumes see it.
+    fn gather_points(
+        &mut self,
+        world: &World,
+        view: &ViewData,
+        range: f32,
+        ground: bool,
+        widest: f32,
+    ) {
+        self.points.clear();
+        let Some(q) = self.burning_query.as_mut() else {
+            return;
+        };
+        let eye = view.origin;
+        for (_, gt, c, b, shape) in q.iter(world) {
+            if b.intensity <= 0.02 {
+                continue;
+            }
+            let shape = shape
+                .copied()
+                .unwrap_or_else(|| FlameShape::from_fuel(c.fuel_kg));
+            let base = shape.base(gt.translation());
+            if shape.radius > widest || (base - eye).length() as f32 > range + shape.height {
+                continue;
+            }
+            self.points.push(FirePoint {
+                base,
+                radius: shape.radius,
+                height: shape.height * b.intensity.sqrt().max(0.6),
+                full_height: shape.height,
+                power: b.intensity.min(1.0),
+                soot: 0.6,
+                ground: false,
+            });
+        }
+        let Some(field) = world.get_resource::<FireField>() else {
+            return;
+        };
+        if !ground {
+            return;
+        }
+        let tile_size = field.tile_size();
+        let cell = field.cell_m as f64;
+        for tile in &field.tiles {
+            if tile.burning == 0 {
+                continue;
+            }
+            let o = field.tile_origin(tile.key);
+            let center = o + DVec2::splat(tile_size * 0.5);
+            let d = DVec2::new(center.x - eye.x, center.y - eye.z).length();
+            if d > range as f64 + tile_size {
+                continue;
+            }
+            for y in 0..TILE {
+                for x in 0..TILE {
+                    let c = tile.cell(IVec2::new(x, y));
+                    if !c.is_burning() {
+                        continue;
+                    }
+                    let flame = c.flame_length();
+                    let share = ground_share(flame);
+                    if share <= 0.0 {
+                        continue;
+                    }
+                    self.points.push(FirePoint {
+                        base: DVec3::new(
+                            o.x + (x as f64 + 0.5) * cell,
+                            tile.base_y + c.ground_y as f64,
+                            o.y + (y as f64 + 0.5) * cell,
+                        ),
+                        // Wider than its cell: neighbouring cells' flames join into a front.
+                        radius: cell as f32 * 0.75,
+                        height: flame,
+                        full_height: flame / c.burn.clamp(0.1, 1.0).sqrt(),
+                        power: c.burn.min(1.0) * share,
+                        soot: c.kind.behavior().smoke_darkness,
+                        ground: true,
+                    });
+                }
+            }
         }
     }
 
@@ -130,10 +218,9 @@ impl FireFeature {
         let Some(field) = world.get_resource::<FireField>() else {
             return;
         };
-        let max_d = world
-            .get_resource::<FireSettings>()
-            .map(|s| s.view_distance_m)
-            .unwrap_or(1500.0) as f64;
+        let settings = world.get_resource::<FireSettings>();
+        let max_d = settings.map(|s| s.view_distance_m).unwrap_or(1500.0) as f64;
+        let widest = settings.map_or(0.0, |s| s.volume_widest_m);
         let wind = world.get_resource::<WindField>();
         let cell = field.cell_m;
         let tile_size = field.tile_size();
@@ -215,10 +302,19 @@ impl FireFeature {
                         .max(0.08);
                     let rel = (p - origin).as_vec3();
                     let lean = lean_of(p, h);
+                    // A flame volume shows this fire: the sprite gives way to it, and only
+                    // bends the air above (kind 2).
+                    let left = 1.0 - self.volumes.plan.cover(p, true) * ground_share(flame);
+                    let kind = if left < 0.05 { 2.0 } else { 0.0 };
                     self.scratch.push(FlameInstance {
                         pos_height: [rel.x, rel.y, rel.z, h.max(0.2)],
                         // Ground flames overlap a lot along a front: each one is dimmer.
-                        shape: [w, burn.min(1.0) * 0.55, r1 * 97.0 + r2 * 13.0, 0.0],
+                        shape: [
+                            w,
+                            burn.min(1.0) * 0.55 * if kind > 1.0 { 1.0 } else { left },
+                            r1 * 97.0 + r2 * 13.0,
+                            kind,
+                        ],
                         // The root fades in over the bottom tenth, down among the blades.
                         extra: [lean[0], lean[1], burn, 0.1],
                     });
@@ -230,6 +326,13 @@ impl FireFeature {
         for (id, pos, fuel_kg, b, shape) in objects {
             let shape = shape.unwrap_or_else(|| FlameShape::from_fuel(fuel_kg));
             let base = shape.base(pos);
+            // (A fire too wide for a volume keeps its sprites inside another fire's box.)
+            let left = if shape.radius > widest {
+                1.0
+            } else {
+                1.0 - self.volumes.plan.cover(base, false)
+            };
+            let kind = if left < 0.05 { 2.0 } else { 0.0 };
             let rel_c = (shape.center(pos) - origin).as_vec3();
             if rel_c.length() as f64 > max_d
                 || !view
@@ -269,9 +372,9 @@ impl FireFeature {
                         // sideways when stretched; wide fires get more sprites instead.
                         (shape.radius * 0.8 + h * 0.2).min(h * 0.45).max(0.25)
                             * if i == 0 { 1.2 } else { 1.0 },
-                        b.intensity.min(1.0),
+                        b.intensity.min(1.0) * if kind > 1.0 { 1.0 } else { left },
                         r(5) * 113.0,
-                        0.0,
+                        kind,
                     ],
                     extra: [lean[0], lean[1], b.intensity, root],
                 });
@@ -329,10 +432,8 @@ impl FireFeature {
             .wrapping_add(field.tiles.len() as u64 * 1_000_003);
         let cell = field.cell_m as f64;
         let tile_size = field.tile_size();
-        let max_d = world
-            .get_resource::<FireSettings>()
-            .map(|s| s.view_distance_m)
-            .unwrap_or(1500.0) as f64;
+        let settings = world.get_resource::<FireSettings>();
+        let max_d = settings.map(|s| s.view_distance_m).unwrap_or(1500.0) as f64;
         // Window: tiles with something to show near the camera, clamped around the camera.
         let mut min = DVec2::splat(f64::INFINITY);
         let mut max = DVec2::splat(f64::NEG_INFINITY);
@@ -525,6 +626,7 @@ impl RenderFeature for FireFeature {
     }
 
     fn init(&mut self, gpu: &GpuShared) {
+        self.volumes.init(gpu);
         let device = &gpu.device;
         let depth_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -742,6 +844,33 @@ impl RenderFeature for FireFeature {
             self.map_valid = false;
             return;
         }
+        if let Some(settings) = world.get_resource::<FireSettings>() {
+            // The main view hands the volumes out and steps them; other views (mirrors) draw
+            // them as it left them.
+            let main = !view.extra_view;
+            if main {
+                self.gather_points(
+                    world,
+                    view,
+                    settings.volume_range_m,
+                    settings.volume_ground,
+                    settings.volume_widest_m,
+                );
+            }
+            let wind = world.get_resource::<WindField>();
+            let dt = world.get_resource::<Time>().map_or(0.0, |t| t.delta_secs());
+            self.volumes.prepare(
+                gpu,
+                view,
+                |p| wind.map_or(Vec3::ZERO, |w| w.sample(p)),
+                FrameFires {
+                    points: main.then_some(self.points.as_slice()),
+                    dt,
+                    settings,
+                    moves: world.get_resource::<WorldMoves>(),
+                },
+            );
+        }
         self.build_instances(world, view);
         self.build_map(world, gpu, view);
         if !self.scratch.is_empty() && self.flipbook.is_none() {
@@ -805,9 +934,14 @@ impl RenderFeature for FireFeature {
         self.stats.instances = self.count;
         self.stats.draw_calls = self.count.min(1) + self.map_valid as u32;
         out.set("fire.sprites", self.count as f64);
+        out.set(
+            "fire.volumes",
+            self.volumes.plan.slots.iter().flatten().count() as f64,
+        );
     }
 
-    fn compute(&mut self, _encoder: &mut wgpu::CommandEncoder, ctx: &FrameContext) {
+    fn compute(&mut self, encoder: &mut wgpu::CommandEncoder, ctx: &FrameContext) {
+        self.volumes.compute(encoder, ctx);
         let device = &ctx.gpu.device;
         if self.flame_group.is_none()
             && let (Some(layout), Some(buf), Some((_, book))) =
@@ -884,6 +1018,8 @@ impl RenderFeature for FireFeature {
             pass.set_bind_group(1, g, &[]);
             pass.draw(0..3, 0..1);
         }
+        // The flame volumes, then the sprites of the fires farther off and the embers.
+        self.volumes.draw(pass);
         if let Some((p, g)) = flames {
             pass.set_pipeline(p);
             pass.set_bind_group(1, g, &[]);

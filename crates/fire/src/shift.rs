@@ -11,6 +11,8 @@
 //! * Placed fuel patches, light targets and queued API commands move with the world.
 //! * A `FlameShape`'s offset (world axes) turns with the world, so a canopy's flames stay on
 //!   the canopy of a tree that was tilted with it.
+//! * The flame volumes' boxes are the renderer's: each shift is noted in `WorldMoves` and they
+//!   follow it at their next frame (`volume::Plan::moved`).
 //! * Nothing else needs it: objects, the demo and the renderer read positions from transforms or
 //!   the field every time.
 
@@ -21,6 +23,7 @@ use crate::embers::Embers;
 use crate::field::FireField;
 use crate::objects::FlameShape;
 use crate::sim::{FireCommand, FireCommands, FireLights, FirePatches};
+use crate::volume::WorldMoves;
 
 /// All shifts written this frame, combined (they apply in order).
 fn combined(shifts: &mut MessageReader<WorldShift>) -> Option<WorldShift> {
@@ -39,10 +42,12 @@ pub(crate) fn shift_fire(
     mut queued: ResMut<FireCommands>,
     foci: Query<(&GlobalTransform, &SimulationFocus)>,
     mut shapes: Query<&mut FlameShape>,
+    mut moves: ResMut<WorldMoves>,
 ) {
     let Some(s) = combined(&mut shifts) else {
         return;
     };
+    moves.push(s);
     // `GlobalTransform` still holds the old frame until transforms propagate after the shift.
     let focus = foci
         .iter()

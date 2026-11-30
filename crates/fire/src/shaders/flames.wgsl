@@ -6,7 +6,7 @@
 
 struct FlameInstance {
     pos_height: vec4<f32>, // camera-relative base (flames) or center (embers), height (m)
-    shape: vec4<f32>,      // half-width (m), intensity 0..1, seed, kind (0 flame, 1 ember)
+    shape: vec4<f32>,      // half-width (m), intensity 0..1, seed, kind (0 flame, 1 ember, 2 a flame a flame volume shows: only its heat haze is drawn)
     extra: vec4<f32>,      // flames: lean x, lean z (m per m of height), heat, root fade; embers: velocity xyz, heat
 };
 
@@ -111,9 +111,10 @@ fn vs_flame(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     if (inst.shape.w < 0.5) {
         return flame_vertex(inst, strip_corner(vi), 1.0, 1.0);
     }
-    // Embers are one quad: the rest of the strip is degenerate.
+    // Embers are one quad: the rest of the strip is degenerate. So is a flame that a flame
+    // volume shows.
     let c = corner(vi % 6u);
-    if (vi >= 6u) {
+    if (vi >= 6u || inst.shape.w > 1.5) {
         var none: VsOut;
         none.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0);
         return none;
@@ -339,7 +340,7 @@ fn vs_haze(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let inst = instances[ii];
     var out = flame_vertex(inst, strip_corner(vi), 2.2, 1.5);
     // Embers make no haze: a degenerate quad.
-    if (inst.shape.w > 0.5) { out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0); }
+    if (inst.shape.w > 0.5 && inst.shape.w < 1.5) { out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0); }
     return out;
 }
 

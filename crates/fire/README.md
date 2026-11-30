@@ -36,7 +36,24 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   `ContainedFire` is a campfire, brazier or torch that never spreads; `perpetual` keeps it lit.
 - **Embers** are lofted by the plume, carried by the wind and can start spot fires where they
   land, which is how fires jump roads.
-- **Rendering:** flames are camera-facing sprites, leaning with the wind, that play a flame
+- **Flame volumes** (`volume.rs`, off by default: `FireSettings::volumes`): the compact burning things (a campfire, a torch, a crate,
+  a bale, a trunk: flames up to `volume_widest_m` in radius) that show largest near the camera
+  burn as gas.
+  Each gets a box of cells (96 × 64 × 96, sized to its flames, up to `volume_slots` at once)
+  in which fuel gas comes off the fire's bed in wandering tongues, burns where it is hot and
+  finds air, makes soot where it is short of air, rises, billows and cools, on the GPU at 60
+  steps a second (`shaders/flame_sim.wgsl`: MacCormack advection, buoyancy, vortex
+  confinement, thermal expansion, a pressure solve). The picture is a march through the box
+  (`shaders/flame_volume.wgsl`): hot soot glows as a black body (`spectrum.rs`), thick flame
+  hides what is behind it, cooled soot is dark smoke lit by the sky, and the blue where gas
+  burns clean shows at a flame's foot. The fire simulation still decides what burns and how
+  tall its flames stand; a box follows its fire, fades in as its flames stand up, and goes
+  when the fire is out or far (`volume_range_m`). Fires without a box are drawn as sprites,
+  and so are wide fires (a crown, a roof), whose flames the cells of a box show less finely
+  than sprites do, and ground fire: a front is tens of meters long and a box a few, and low
+  flames are only a few cells of one (`volume_ground` gives the tall flames of a front
+  boxes too).
+- **Sprites:** the other flames are camera-facing sprites, leaning with the wind, that play a flame
   flipbook: a small 2D fire simulation (`flipbook.rs`: fuel, combustion, buoyancy, vortex
   confinement, MacCormack advection) run once at startup on a worker thread and recorded into
   a looping 64 × 128 × 96 texture, so flames neck in at the base, lick and shed tongues the
@@ -126,7 +143,9 @@ toward the ridge (`fire_hill [out_dir] [view@secs,...] [width] [height]`): the c
 spread and for grass and ground that follow a hill.
 
 `examples/flame_look.rs` is a bench for the flames alone (a grass fire, a campfire, a burning
-crate, by day or night); `flame_look sheet` writes the flipbook as a contact sheet.
+crate, by day or night: `flame_look [out_dir] [secs] [views] [hour] [WxH]`); `flame_look sheet`
+writes the flipbook as a contact sheet. `FLAME_SPRITES=1` turns the flame volumes off for a
+picture of the sprites alone, and `FLAME_SET='{"volume_swirl":2}'` patches `FireSettings`.
 
 ## Performance
 
@@ -135,9 +154,23 @@ time (slow motion slows the fire too). Tiles farther than `sim_radius_m` from ev
 point (or the camera) pause. A 60 × 40 m grass fire is about 10 tiles. Flame sprites merge
 into 1 × 1, 2 × 2 or 4 × 4-cell blocks with distance.
 
+A flame volume is about 31 MB of video memory at the default grid (freed when its fire goes
+out) and, each step, one pass over its 590,000 cells for each of advection, burning,
+divergence, `volume_iterations` pressure passes, projection and curl; the march skips empty
+4-cell bricks and stops at `volume_march_steps`. `volume_slots: 0` or `volumes: false` gives
+the sprites alone.
+
 ## Not yet
 
 - Slope within a tile: each 16 m tile uses one fitted slope, so a ridge inside a tile counts
   as flat.
+- Flame volumes on by default. Their flames have the shape and motion of real ones but, in
+  pictures, less body than the sprites': a crate's flames come out as one thin column, and a
+  campfire's as a single tongue. They need richer feeding round the burning thing (not only
+  from a disc under it) before they replace the sprites.
+- Gas flames for wide fires (crowns, roofs, a whole grass front): they are sprites. It
+  takes finer cells than a box of this size has, or detail added below the cells.
+- Flame volumes do not yet cast their own light (the fire's point lights do), throw the
+  embers, or know of walls: gas passes through whatever stands in the box.
 - Fuel from foliage instances (each grass blade or bush as fuel) once foliage exposes them.
 - Building interiors: fire spreading room to room through openings.

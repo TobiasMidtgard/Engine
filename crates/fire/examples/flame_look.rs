@@ -3,13 +3,15 @@
 //! writes the flame flipbook itself as a contact sheet instead.
 //!
 //! ```text
-//! cargo run -p engine_fire --example flame_look --release -- [out_dir] [seconds] [views] [hour]
+//! cargo run -p engine_fire --example flame_look --release -- [out_dir] [seconds] [views] [hour] [size]
 //! cargo run -p engine_fire --example flame_look --release -- sheet [out_dir]
 //! ```
 //!
 //! `seconds` of simulation run before the first picture (default 6); `views` is a
 //! comma-separated subset of: front, camp, crate, wide, frames (four pictures of the campfire
-//! a tenth of a second apart); `hour` sets the sun (default 22, night).
+//! a tenth of a second apart); `hour` sets the sun (default 22, night); `size` is the
+//! picture's, as WxH (default 1280x720). `FLAME_SPRITES=1` draws every fire as sprites (no
+//! flame volumes), `FLAME_GRID=48x32x48` sets the volumes' cells.
 
 use engine_core::prelude::*;
 use engine_core::time::TimeSource;
@@ -23,6 +25,7 @@ use engine_world::{Combustible, WorldPlugin};
 const VIEWS: &[(&str, [f64; 3], [f64; 3])] = &[
     ("front", [1.0, 1.7, -3.5], [1.0, 0.8, 6.0]),
     ("camp", [-4.0, 1.4, -5.2], [-4.0, 0.6, -2.0]),
+    ("campside", [-4.0, 0.9, -4.6], [-4.0, 0.9, -2.0]),
     ("crate", [5.5, 1.6, -4.5], [4.0, 1.0, -1.0]),
     ("wide", [-6.0, 4.0, -16.0], [1.0, 1.0, 4.0]),
 ];
@@ -216,6 +219,11 @@ fn main() {
         .filter(|s| !s.is_empty() && *s != "all")
         .map(|s| s.split(',').map(str::to_string).collect());
     let hour: f32 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(22.0);
+    let size: Vec<u32> = args
+        .get(5)
+        .map(|s| s.split('x').filter_map(|n| n.parse().ok()).collect())
+        .filter(|s: &Vec<u32>| s.len() == 2)
+        .unwrap_or_else(|| vec![1280, 720]);
     std::fs::create_dir_all(&out).expect("output directory");
     let wanted = |key: &str| only.as_ref().is_none_or(|o| o.iter().any(|k| k == key));
 
@@ -223,9 +231,29 @@ fn main() {
     app.world.resource_mut::<EngineConfig>().headless = true;
     {
         let mut w = app.world.resource_mut::<Window>();
-        w.width = 1280;
-        w.height = 720;
+        w.width = size[0];
+        w.height = size[1];
     }
+    let mut settings = engine_fire::FireSettings {
+        volumes: std::env::var("FLAME_SPRITES").is_err(),
+        ..Default::default()
+    };
+    if let Ok(grid) = std::env::var("FLAME_GRID") {
+        let g: Vec<u32> = grid.split('x').filter_map(|n| n.parse().ok()).collect();
+        if g.len() == 3 {
+            settings.volume_grid = [g[0], g[1], g[2]];
+        }
+    }
+    // Tuning from the command line: `FLAME_SET='{"volume_wind": 0}'`.
+    if let Ok(patch) = std::env::var("FLAME_SET") {
+        let mut v = serde_json::to_value(&settings).expect("settings");
+        let p: serde_json::Value = serde_json::from_str(&patch).expect("FLAME_SET is JSON");
+        for (k, val) in p.as_object().expect("FLAME_SET is an object") {
+            v[k] = val.clone();
+        }
+        settings = serde_json::from_value(v).expect("FLAME_SET names settings");
+    }
+    app.world.insert_resource(settings);
     app.world
         .resource_mut::<Time>()
         .set_source(TimeSource::Manual {
@@ -272,7 +300,9 @@ fn main() {
     let mut shots: Vec<(String, [f64; 3], [f64; 3], usize)> = VIEWS
         .iter()
         .filter(|(key, ..)| wanted(key))
-        .map(|(key, eye, target)| (key.to_string(), *eye, *target, 6))
+        // Long enough for the flame volumes nearest the new viewpoint to be handed over and
+        // for their flames to stand.
+        .map(|(key, eye, target)| (key.to_string(), *eye, *target, 40))
         .collect();
     if wanted("frames") {
         for i in 0..4 {

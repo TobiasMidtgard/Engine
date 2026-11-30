@@ -60,6 +60,41 @@ pub struct FireSettings {
     pub new_tiles_per_step: u32,
     /// Flames and scorch are drawn within this distance of the camera, meters.
     pub view_distance_m: f32,
+    /// The compact fires nearest the camera burn as gas in flame volumes (`volume.rs`) instead
+    /// of being drawn as flame sprites. Off for now: in pictures their flames are thinner than
+    /// the sprites' and not yet better (crates/fire/README.md, "Not yet").
+    pub volumes: bool,
+    /// Ground fire burns in flame volumes too, where its flames stand over half a meter. Off:
+    /// a volume's box is a few meters wide, a front is tens, and a front that is part gas and
+    /// part sprites looks worse than one that is all sprites.
+    pub volume_ground: bool,
+    /// Burning things whose flames are wider than this (their `FlameShape` radius, meters)
+    /// keep their sprites: a tree's crown or a roof is too wide for the cells of a volume to
+    /// show its flames as finely as sprites do.
+    pub volume_widest_m: f32,
+    /// Most flame volumes at once (each about 31 MB of video memory at the default grid).
+    pub volume_slots: u32,
+    /// Cells of a flame volume along x, y, z (whole fours). More is finer and costs more.
+    pub volume_grid: [u32; 3],
+    /// Fires farther than this from the camera keep their sprites, meters.
+    pub volume_range_m: f32,
+    /// Pressure passes a step of a flame volume's gas (even): more keeps its billows rounder.
+    pub volume_iterations: u32,
+    /// Most steps of the march through a flame volume, per pixel.
+    pub volume_march_steps: u32,
+    /// How bright thick flames are at night, in stops over the picture's white.
+    pub volume_brightness_stops: f32,
+    /// Ragged detail finer than a cell in the flames, 0 (none) .. 1.
+    pub volume_detail: f32,
+    /// How hard hot gas rises (m/s² for gas twice as hot as the air).
+    pub volume_buoyancy: f32,
+    /// How much of the eddies the grid would smear away is put back.
+    pub volume_swirl: f32,
+    /// How hard flames gust sideways, m/s².
+    pub volume_gusts: f32,
+    /// How much of the wind (as measured over the fire) the gas in a flame volume feels: the
+    /// air down among the flames moves slower than the wind above them.
+    pub volume_wind: f32,
 }
 
 impl Default for FireSettings {
@@ -90,6 +125,20 @@ impl Default for FireSettings {
             max_tiles: 4096,
             new_tiles_per_step: 2,
             view_distance_m: 1500.0,
+            volumes: false,
+            volume_ground: false,
+            volume_widest_m: 1.0,
+            volume_slots: 3,
+            volume_grid: [96, 64, 96],
+            volume_range_m: 60.0,
+            volume_iterations: 10,
+            volume_march_steps: 160,
+            volume_brightness_stops: 1.6,
+            volume_detail: 1.0,
+            volume_buoyancy: 4.4,
+            volume_swirl: 4.5,
+            volume_gusts: 1.5,
+            volume_wind: 0.5,
         }
     }
 }
