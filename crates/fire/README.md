@@ -36,11 +36,11 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   `ContainedFire` is a campfire, brazier or torch that never spreads; `perpetual` keeps it lit.
 - **Embers** are lofted by the plume, carried by the wind and can start spot fires where they
   land, which is how fires jump roads.
-- **Flame volumes** (`volume.rs`, off by default: `FireSettings::volumes`): the compact burning things (a campfire, a torch, a crate,
-  a bale, a trunk: flames up to `volume_widest_m` in radius) that show largest near the camera
-  burn as gas.
-  Each gets a box of cells (96 × 64 × 96, sized to its flames, up to `volume_slots` at once)
-  in which fuel gas comes off the fire's bed in wandering tongues, burns where it is hot and
+- **Flame volumes** (`volume.rs`; `FireSettings::volumes`): the compact burning things (a
+  campfire, a torch, a crate, a bale, a trunk: flames up to `volume_widest_m` in radius)
+  that show largest near the camera burn as gas. Each gets a box of cells (96 × 64 × 96,
+  sized to its flames, up to `volume_slots` at once) in which fuel gas comes off the burning
+  thing (its lower part, all round) in wandering tongues, burns where it is hot and
   finds air, makes soot where it is short of air, rises, billows and cools, on the GPU at 60
   steps a second (`shaders/flame_sim.wgsl`: MacCormack advection, buoyancy, vortex
   confinement, thermal expansion, a pressure solve). The picture is a march through the box
@@ -164,10 +164,6 @@ the sprites alone.
 
 - Slope within a tile: each 16 m tile uses one fitted slope, so a ridge inside a tile counts
   as flat.
-- Flame volumes on by default. Their flames have the shape and motion of real ones but, in
-  pictures, less body than the sprites': a crate's flames come out as one thin column, and a
-  campfire's as a single tongue. They need richer feeding round the burning thing (not only
-  from a disc under it) before they replace the sprites.
 - Gas flames for wide fires (crowns, roofs, a whole grass front): they are sprites. It
   takes finer cells than a box of this size has, or detail added below the cells.
 - Flame volumes do not yet cast their own light (the fire's point lights do), throw the

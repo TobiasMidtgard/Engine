@@ -192,7 +192,7 @@ fn feed_at(c: vec3<i32>) -> Feed {
     let wander = sim.voxel.z * 2.6 / sqrt(sim.voxel.y / 3.0);
     // No two tongues reach the same height: a wide fire has a ragged top, not a flat one.
     let lick = value_noise3(vec3<f32>(p.x * 2.7 + 11.0, wander * 1.4 + 3.0, p.z * 2.7 - sim.voxel.w));
-    f.tall = t.w * (0.6 + 0.9 * lick);
+    f.tall = t.w * (0.45 + 0.65 * lick);
     f.from_y = t.y;
     f.rich = 0.0;
     let y = f32(c.y) + 0.5;
@@ -292,9 +292,9 @@ fn cs_burn(@builtin(global_invocation_id) id: vec3<u32>) {
     // where the fire says it is, with what soot is left trailing off above it as smoke.
     if (feed.tall > 0.0) {
         let up = (f32(c.y) + 0.5 - feed.from_y) / feed.tall;
-        let over = smoothstep(0.75, 1.3, up);
-        fuel *= exp(-dt * 14.0 * over);
-        heat *= exp(-dt * 10.0 * over);
+        let over = smoothstep(0.65, 1.15, up);
+        fuel *= exp(-dt * 22.0 * over);
+        heat *= exp(-dt * 15.0 * over);
         // (Most of a flame's soot burns up at its tip; a wisp gets away.)
         soot *= exp(-dt * 7.0 * over);
     }

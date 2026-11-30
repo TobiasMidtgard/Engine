@@ -239,7 +239,7 @@ impl Slot {
         let mut foot = f32::INFINITY;
         for p in points {
             let d = (p.base - self.min).as_vec3();
-            let r = p.radius.max(1.5 * h);
+            let r = (p.radius * if p.ground { 1.0 } else { 1.2 }).max(1.5 * h);
             if !self.holds(p.base) || !free(p) {
                 continue;
             }
@@ -249,10 +249,11 @@ impl Slot {
             let rich = (0.12 + 0.2 * p.height / (2.0 * p.radius.max(0.05))).clamp(0.1, 1.0)
                 * p.power.clamp(0.0, 1.0).sqrt();
             let y0 = d.y / h;
-            // Fuel comes off a bed of some depth: the lowest part of the flames of a compact
-            // fire, and more of a wide one's (a crown, a roof), which burns all through.
+            // Fuel comes off a bed of some depth: the foot of a ground fire's flames, and
+            // the lower part of a burning thing's, which burns up its sides and over its
+            // top (its flames come out all round it, not from a disc inside it).
             let wide = ((p.radius - 0.6) / 1.0).clamp(0.0, 1.0);
-            let depth = (0.12 + 0.28 * wide * wide * (3.0 - 2.0 * wide)) * p.height / h;
+            let depth = if p.ground { 0.12 } else { 0.4 } * p.height / h;
             let tall = p.height / h;
             tallest = tallest.max(tall);
             foot = foot.min(y0);

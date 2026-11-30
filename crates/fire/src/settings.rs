@@ -61,8 +61,7 @@ pub struct FireSettings {
     /// Flames and scorch are drawn within this distance of the camera, meters.
     pub view_distance_m: f32,
     /// The compact fires nearest the camera burn as gas in flame volumes (`volume.rs`) instead
-    /// of being drawn as flame sprites. Off for now: in pictures their flames are thinner than
-    /// the sprites' and not yet better (crates/fire/README.md, "Not yet").
+    /// of being drawn as flame sprites.
     pub volumes: bool,
     /// Ground fire burns in flame volumes too, where its flames stand over half a meter. Off:
     /// a volume's box is a few meters wide, a front is tens, and a front that is part gas and
@@ -125,7 +124,7 @@ impl Default for FireSettings {
             max_tiles: 4096,
             new_tiles_per_step: 2,
             view_distance_m: 1500.0,
-            volumes: false,
+            volumes: true,
             volume_ground: false,
             volume_widest_m: 1.0,
             volume_slots: 3,
