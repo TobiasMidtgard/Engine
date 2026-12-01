@@ -48,6 +48,10 @@ Share one target directory between checkouts to avoid rebuilding dependencies:
 - **World positions are f64** (`Transform::translation: DVec3`, `GlobalTransform`), rotations
   and local offsets are f32. Convert near the point of use:
   `(world_pos - origin).as_vec3()`. Worlds span light-minutes; f32 world positions are a bug.
+- **A new entity's `GlobalTransform` is the origin until PostUpdate propagates it.** Placing
+  something from it on the step the entity spawned puts it at the world's origin (Water's cove
+  flooded when a film started at a water stop: the showcase's zones lie far from the origin).
+  On the spawn step read the `Transform` (and its parents'), or wait a frame.
 - **The world re-anchors** (`WorldShift`: floating origin, planet frames, `showcase.goto`).
   Root `Transform`s and the contracts move by themselves; any world point you keep yourself
   (a demo's path points, pivots, targets, homes; a cached goal; a grid origin) must follow:
