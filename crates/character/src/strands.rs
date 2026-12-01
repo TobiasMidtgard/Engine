@@ -81,6 +81,21 @@ const CHILD_WAVE: f32 = 0.005;
 const PART_FULLER: f32 = 0.6;
 /// Passes of smoothing along every scalp hair after it is kept out of the skin and face.
 const SMOOTH_PASSES: usize = 3;
+/// Hair more than half curly hangs in ringlets (the "curly coils" of gta-hair-sim): the locks
+/// of a hank coil together about the hank's middle, a turn every [`COIL_PITCH`] m of its fall
+/// (from the least to the most, hank by hank) at [`COIL_RADIUS`] m where they hang free and
+/// [`COIL_ON_HEAD`] of that where they lie on the head.
+const COIL_PITCH: [f32; 2] = [0.05, 0.07];
+const COIL_RADIUS: [f32; 2] = [0.010, 0.016];
+const COIL_ON_HEAD: f32 = 0.15;
+/// How much more the locks of a hank of coily hair gather than those of wavy hair.
+const COIL_GATHERS: f32 = 0.3;
+
+/// How much of a ringlet hair of curl `curl` (0..1) is: none up to half curly (it waves), all
+/// of one from four fifths.
+fn coils(curl: f32) -> f32 {
+    smoothstep(0.5, 0.8, curl.clamp(0.0, 1.0))
+}
 
 /// Which kind of hair a set holds (the shader colors and shades each its own way).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1033,6 +1048,7 @@ fn grow_scalp_as(
     let mut guides: Vec<(SkinPoint, Vec<Vec3>)> = Vec::with_capacity(guides_n);
     let mut gr = Rng::new(a.seed ^ 0x6D1E);
     let curl = a.hair.curl.clamp(0.0, 1.0);
+    let coils = coils(curl);
     for _ in 0..guides_n {
         let Some(sp) = sampler.sample(&mut gr) else {
             break;
@@ -1132,7 +1148,7 @@ fn grow_scalp_as(
                 let last = (pts.len() - 1).max(1);
                 for (k, p) in pts.iter_mut().enumerate() {
                     let t = k as f32 / last as f32;
-                    let w = CHUNK_GATHER
+                    let w = (CHUNK_GATHER + COIL_GATHERS * coils)
                         * smoothstep(0.1, 0.5, t)
                         * (1.0 - 0.3 * smoothstep(0.8, 1.0, t))
                         * hangs_free(*p, lm);
@@ -1544,6 +1560,36 @@ fn grow_scalp_as(
             }
             for (k, p) in pts.iter_mut().enumerate().skip(2) {
                 let t = k as f32 / last as f32;
+                *p = collider.push_out(*p, off_skin(t));
+            }
+        }
+        // Coily hair hangs in ringlets: every hair of a hank winds about the hank's middle in
+        // step with the others, by how far it has fallen (not by how far along it is: the
+        // hairs of a hank are rooted centimetres apart and reach a height at different shares
+        // of their length, and wound by those they crossed each other in a tangle). After the
+        // smoothing, which would flatten the turns.
+        if g.gravity > 0.5 && coils > 0.0 && !lies {
+            let hank = lock.map_or(sp.rest, |gi| guides[gi].0.rest);
+            let hank = strand_center(hank, CHUNK_CELL) * 1000.0;
+            let lot = |k: f32| hash01(hank + Vec3::splat(k));
+            let pitch = COIL_PITCH[0] + (COIL_PITCH[1] - COIL_PITCH[0]) * lot(3.0);
+            let radius = (COIL_RADIUS[0] + (COIL_RADIUS[1] - COIL_RADIUS[0]) * lot(5.0))
+                * coils
+                * r.range(0.85, 1.15);
+            let hand = if lot(7.0) < 0.5 { -1.0 } else { 1.0 };
+            let phase = lot(11.0) * std::f32::consts::TAU
+                + r.normal() * if loose || flyaway { 0.9 } else { 0.2 };
+            let turned = lot(13.0) * std::f32::consts::TAU;
+            let (e1, e2) = (
+                Vec3::new(turned.cos(), 0.0, turned.sin()),
+                Vec3::new(-turned.sin(), 0.0, turned.cos()),
+            );
+            for (k, p) in pts.iter_mut().enumerate().skip(2) {
+                let t = k as f32 / last as f32;
+                let env = smoothstep(0.08, 0.35, t)
+                    * (COIL_ON_HEAD + (1.0 - COIL_ON_HEAD) * hangs_free(*p, lm));
+                let a = phase + hand * (lm.head.y - p.y) / pitch * std::f32::consts::TAU;
+                *p += (e1 * a.cos() + e2 * a.sin()) * (radius * env);
                 *p = collider.push_out(*p, off_skin(t));
             }
         }
