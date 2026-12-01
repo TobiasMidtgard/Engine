@@ -4,6 +4,7 @@ pub mod aero;
 pub mod api;
 pub mod autopilot;
 pub mod chassis;
+pub mod craft;
 pub mod cruise;
 pub mod demo;
 pub mod drive;
@@ -82,6 +83,7 @@ impl Plugin for VehiclesPlugin {
                         chassis::aero_body_system,
                         aero::aero_surfaces_system,
                         aero::propulsion_system,
+                        craft::compile::lifting_gas_system,
                         ship::spacecraft_system,
                         ship::heating_system,
                         chassis::apply_forces,

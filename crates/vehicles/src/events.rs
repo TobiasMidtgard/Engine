@@ -146,6 +146,7 @@ pub fn engine_events_system(
                     PropulsorKind::Propeller { .. } => 800.0,
                     PropulsorKind::Jet => 3_000.0,
                     PropulsorKind::Rocket { .. } => 10_000.0,
+                    PropulsorKind::Screw { .. } => 500.0,
                 };
                 radius = radius.max(loud * e.level);
             }
@@ -353,6 +354,8 @@ pub fn engine_state(
             }
             PropulsorKind::Jet => (EngineKind::Turbine, 3_000.0, 10_000.0),
             PropulsorKind::Rocket { .. } => (EngineKind::Rocket, 0.0, 0.0),
+            // A marine diesel.
+            PropulsorKind::Screw { .. } => (EngineKind::Piston { cylinders: 6 }, 650.0, 2_400.0),
         };
         let rpm = if max > 0.0 {
             idle + (max - idle) * level

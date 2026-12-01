@@ -1,0 +1,1071 @@
+//! A design to a machine: the vehicle components a craft's parts add up to, and the
+//! rocketry module's [`RocketDesign`] for anything with rocket stages.
+//!
+//! - Every craft: one rigid body with the parts' summed mass, centre of mass and inertia (no
+//!   joints to wobble), a compound collider of the parts' outlines (wheels and propellers
+//!   left out), body drag from the parts' projected areas.
+//! - Wheels and a powertrain: [`Wheels`] (suspension tuned to each corner's load) and a
+//!   [`Drivetrain`] (torque curve from the motor's power and type, gears spread to the top
+//!   speed); landing gear becomes aircraft wheels.
+//! - Wings, fins and rudders: [`AeroSurface`]s at their mean chords, with ailerons, elevators,
+//!   rudders, elevons and flaps from their control choice; rudders on boats work in water.
+//! - Jets, propellers and ship screws: [`Propulsor`]s.
+//! - Envelopes: [`LiftingGas`].
+//! - Rockets and missiles: [`rocket_design`] for `rocket::spawn` (staging, Isp by pressure,
+//!   gimbals and guidance are the rocketry module's).
+
+use engine_core::math::{Quat, Vec3};
+use engine_core::prelude::*;
+use engine_world::physics::{Collider, ColliderShape, RigidBody, Velocity};
+use engine_world::{EngineKind, SurfaceId, VehicleControls};
+
+use super::catalog::PartKind;
+use super::geometry::{BodyShape, Form, HullShape};
+use super::physics::{self, G0};
+use super::resolve::Placed;
+use super::stats::{mass_props, panel_aero};
+use super::{CraftDesign, CraftKind};
+use crate::aero::{
+    AeroSurface, Aircraft, ControlAxis, Propulsion, Propulsor, PropulsorKind, SurfaceControl,
+};
+use crate::chassis::{AeroBody, Vehicle, VehicleKind};
+use crate::drivetrain::{Differential, DriveAxle, Drivetrain, EngineSpec, Gearbox};
+use crate::rocket::{self, RocketDesign};
+use crate::tire::TireModel;
+use crate::wheels::{AntiRollBar, Assists, SteerInput, Suspension, Wheel, Wheels};
+
+/// Lifting gas in a craft's envelopes: pushes up by the air it displaces (Archimedes),
+/// following the air's density, so an airship floats to the height where it balances.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LiftingGas {
+    /// m³.
+    pub volume_m3: f32,
+    /// The gas's density as a share of the air's at the same pressure (helium 0.146,
+    /// hydrogen 0.073, hot air 0.78).
+    pub density_ratio: f32,
+    /// Where it lifts, body local.
+    pub center: Vec3,
+    /// Ballast to drop (kg); `VehicleControls::lift` < 0 vents gas, > 0 drops ballast.
+    pub ballast_kg: f32,
+}
+
+impl Default for LiftingGas {
+    fn default() -> Self {
+        Self {
+            volume_m3: 0.0,
+            density_ratio: 0.146,
+            center: Vec3::ZERO,
+            ballast_kg: 0.0,
+        }
+    }
+}
+
+/// Push every [`LiftingGas`] body up by its buoyancy in the air at its centre.
+pub fn lifting_gas_system(mut q: Query<(&LiftingGas, &mut crate::chassis::VehicleForces)>) {
+    for (gas, mut forces) in &mut q {
+        let f = forces.frame;
+        if f.air.density <= 0.0 {
+            continue;
+        }
+        let up = -f.gravity.normalize_or(Vec3::NEG_Y);
+        let lift = f.air.density * (1.0 - gas.density_ratio) * gas.volume_m3 * f.gravity.length();
+        let at = f.to_world(gas.center);
+        forces.add_at(up * lift, at);
+    }
+}
+
+/// Marks a body spawned from a design (the design itself is the [`CraftDesign`] component
+/// beside it).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Craft;
+
+fn rocket_kind(kind: PartKind) -> rocket::PartKind {
+    use rocket::PartKind as R;
+    match kind {
+        PartKind::Capsule => R::Command,
+        PartKind::Probe => R::Probe,
+        PartKind::Tank => R::Tank,
+        PartKind::RocketEngine => R::Engine,
+        PartKind::Booster => R::Booster,
+        PartKind::Decoupler => R::Decoupler,
+        PartKind::RadialDecoupler => R::RadialDecoupler,
+        PartKind::Nose => R::NoseCone,
+        PartKind::Fin => R::Fin,
+        PartKind::Rcs => R::Rcs,
+        PartKind::ReactionWheel => R::ReactionWheel,
+        PartKind::HeatShield => R::HeatShield,
+        PartKind::Parachute => R::Parachute,
+        PartKind::Leg => R::Legs,
+        PartKind::Warhead => R::Warhead,
+        PartKind::Seeker => R::Seeker,
+        _ => R::Structure,
+    }
+}
+
+/// The rocketry module's design for `placed` (one part per placed copy; `PartSpec::part` is
+/// the placed part's stable `index`). Stage numbers count from 0 there, from 1 in designs.
+pub fn rocket_design(design: &CraftDesign, placed: &[Placed]) -> RocketDesign {
+    let mut parts = Vec::with_capacity(placed.len());
+    for p in placed {
+        let mi = physics::mass(p.kind, &p.params);
+        let form = p.form();
+        let (lo, hi) = form.bounds();
+        let (radius, top, length) = match &form {
+            Form::Lathe { stations, .. } => (
+                stations[0].1.max(0.01),
+                stations[stations.len() - 1].1,
+                (hi.y - lo.y).max(0.01),
+            ),
+            _ => {
+                let s = hi - lo;
+                (s.x.max(s.z) * 0.5, 0.0, s.y.max(0.01))
+            }
+        };
+        let mut spec = rocket::PartSpec {
+            part: p.index,
+            catalog: p.kind.id().into(),
+            name: if p.copy == 0 {
+                p.kind.name().into()
+            } else {
+                format!("{} {}", p.kind.name(), p.copy + 1)
+            },
+            kind: rocket_kind(p.kind),
+            parent: p.parent.map(|i| placed[i].index),
+            position: p.to_craft((lo + hi) * 0.5),
+            rotation: p.rotation,
+            radius_m: radius,
+            top_radius_m: top,
+            length_m: length,
+            dry_mass_kg: mi.dry_kg,
+            stage: p.stage.map(|s| s.saturating_sub(1)).unwrap_or(0),
+            ..Default::default()
+        };
+        match p.kind {
+            PartKind::Tank => {
+                let pr = mi.propellant.unwrap_or_default();
+                let cap = physics::tank_volume(p.params.get("length"), p.params.get("radius"))
+                    * pr.density_kg_m3();
+                spec.tank = Some(rocket::TankSpec {
+                    propellant: pr,
+                    capacity_kg: cap,
+                    loaded_kg: mi.propellant_kg.min(cap),
+                });
+            }
+            PartKind::RocketEngine => {
+                let e = physics::rocket_engine(&p.params);
+                let n = e.count as f32;
+                spec.engine = Some(rocket::EngineSpec {
+                    thrust_vac_n: e.thrust_vac_n * n,
+                    thrust_sl_n: e.thrust_sl_n * n,
+                    isp_vac_s: e.isp_vac_s,
+                    isp_sl_s: e.isp_sl_s,
+                    gimbal_deg: e.gimbal_deg,
+                    throttle_min: if e.cycle == 3 { 1.0 } else { 0.4 },
+                    propellant: e.propellant,
+                    axis: Vec3::Y,
+                    nozzle_radius_m: e.exit_radius,
+                    ..Default::default()
+                });
+            }
+            PartKind::Booster => {
+                let n = physics::booster_nozzle(&p.params);
+                let t = p.params.get("thrust_kn") * 1000.0;
+                let (vac, sl) = physics::SOLID_ISP;
+                spec.engine = Some(rocket::EngineSpec {
+                    thrust_vac_n: t * vac / sl,
+                    thrust_sl_n: t,
+                    isp_vac_s: vac,
+                    isp_sl_s: sl,
+                    gimbal_deg: 0.0,
+                    throttle_min: 1.0,
+                    propellant: rocket::Propellant::Solid,
+                    ignitions: 1,
+                    spool_s: 0.3,
+                    axis: Vec3::Y,
+                    nozzle_radius_m: n.exit_radius,
+                });
+                spec.tank = Some(rocket::TankSpec::full(
+                    rocket::Propellant::Solid,
+                    mi.propellant_kg,
+                ));
+            }
+            PartKind::Decoupler | PartKind::RadialDecoupler => {
+                spec.decoupler = Some(rocket::DecouplerSpec {
+                    impulse_ns: 400.0 + 1500.0 * radius * radius,
+                    cut_parent: true,
+                });
+            }
+            PartKind::Fin => {
+                let a = panel_aero(p);
+                spec.fins = Some(rocket::FinSpec {
+                    area_m2: a.map(|a| a.area).unwrap_or(0.5),
+                    count: 1,
+                    span_m: p.params.get("span"),
+                    steerable: p.params.flag("control"),
+                    max_deflection_deg: 20.0,
+                });
+            }
+            PartKind::Rcs => {
+                spec.rcs = Some(rocket::RcsSpec {
+                    thrust_n: p.params.get("thrust_n"),
+                    nozzles: 4,
+                    ..Default::default()
+                });
+            }
+            PartKind::ReactionWheel => {
+                spec.wheel = Some(rocket::ReactionWheelSpec {
+                    torque_nm: p.params.get("torque_knm") * 1000.0,
+                });
+            }
+            PartKind::HeatShield => {
+                let r = p.params.get("radius");
+                spec.heat_shield = Some(rocket::HeatShieldSpec {
+                    nose_radius_m: r * 1.2,
+                    heat_capacity_j_k: 2.0e5 * r * r,
+                    ..Default::default()
+                });
+            }
+            PartKind::Capsule => {
+                // Capsules carry their own heat shield on the base.
+                let r = p.params.get("radius");
+                spec.heat_shield = Some(rocket::HeatShieldSpec {
+                    nose_radius_m: r * 1.2,
+                    heat_capacity_j_k: 2.0e5 * r * r,
+                    ..Default::default()
+                });
+            }
+            PartKind::Parachute => {
+                let d = p.params.get("canopy_m");
+                spec.parachute = Some(rocket::ParachuteSpec {
+                    area_m2: std::f32::consts::PI * d * d * 0.25,
+                    ..Default::default()
+                });
+            }
+            PartKind::Seeker => {
+                spec.guidance = Some(rocket::GuidanceSpec {
+                    seeker_cone_deg: p.params.get("cone_deg") * 0.5,
+                    nav_gain: p.params.get("nav_gain"),
+                    ..Default::default()
+                });
+            }
+            _ => {}
+        }
+        parts.push(spec);
+    }
+    RocketDesign {
+        name: design.name.clone(),
+        parts,
+        stages: Vec::new(),
+    }
+}
+
+/// A part's outline as a collider in the craft's frame (`None` for wheels, propellers and
+/// parts too small to matter).
+pub fn part_collider(p: &Placed) -> Option<(Vec3, Quat, ColliderShape)> {
+    match p.kind {
+        PartKind::Wheel
+        | PartKind::Propeller
+        | PartKind::Screw
+        | PartKind::Gear
+        | PartKind::Rcs
+        | PartKind::Parachute
+        | PartKind::Motor => return None,
+        _ => {}
+    }
+    let form = p.form();
+    let mut pts: Vec<Vec3> = Vec::new();
+    match &form {
+        Form::Lathe { stations, square } => {
+            let around = 12;
+            for &(y, r) in stations.iter() {
+                for k in 0..around {
+                    let a = k as f32 / around as f32 * std::f32::consts::TAU;
+                    let rr = r * super::geometry::square_radius(a, *square);
+                    pts.push(Vec3::new(a.cos() * rr, y, -a.sin() * rr));
+                }
+            }
+        }
+        Form::Box { center, half } => {
+            let h = *half * 0.98;
+            for k in 0..8 {
+                pts.push(
+                    *center
+                        + Vec3::new(
+                            if k & 1 == 0 { -h.x } else { h.x },
+                            if k & 2 == 0 { -h.y } else { h.y },
+                            if k & 4 == 0 { -h.z } else { h.z },
+                        ),
+                );
+            }
+        }
+        Form::Panel { .. } => {
+            let t = form.panel_thickness().max(0.02) * 0.5;
+            let c = form.panel_corners();
+            let n = (c[2] - c[0]).cross(c[3] - c[1]).normalize_or(Vec3::Y);
+            for q in c {
+                pts.push(q + n * t);
+                pts.push(q - n * t);
+            }
+        }
+        Form::Hull(h) => {
+            for k in 0..=12 {
+                let s = k as f32 / 12.0;
+                let z = h.z(s);
+                for (x, y) in h.outline(s) {
+                    pts.push(Vec3::new(x, y, z));
+                    pts.push(Vec3::new(-x, y, z));
+                }
+            }
+        }
+        Form::Wheel { .. } => return None,
+    }
+    let pts: Vec<Vec3> = pts.into_iter().map(|q| p.to_craft(q)).collect();
+    Some((
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        ColliderShape::ConvexHull { points: pts.into() },
+    ))
+}
+
+/// The compound collider of a craft.
+pub fn collider(placed: &[Placed]) -> Collider {
+    let shapes: Vec<(Vec3, Quat, ColliderShape)> =
+        placed.iter().filter_map(part_collider).collect();
+    Collider {
+        shape: if shapes.is_empty() {
+            ColliderShape::Sphere { radius: 0.5 }
+        } else {
+            ColliderShape::Compound(shapes)
+        },
+        surface: SurfaceId(11),
+        ..Default::default()
+    }
+}
+
+/// Wheels from wheel parts (cars) and landing gear (planes), front to back, left before right.
+pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Option<Wheels> {
+    struct W {
+        center: Vec3,
+        radius: f32,
+        width: f32,
+        travel: f32,
+        steer: bool,
+        brake: bool,
+        grip: f32,
+        gear: bool,
+    }
+    let mut ws: Vec<W> = Vec::new();
+    for p in placed {
+        match p.kind {
+            PartKind::Wheel => ws.push(W {
+                center: p.to_craft(Vec3::new(p.params.get("width") * 0.5, 0.0, 0.0)),
+                radius: p.params.get("radius"),
+                width: p.params.get("width"),
+                travel: p.params.get("travel"),
+                steer: p.params.flag("steer"),
+                brake: p.params.flag("brake"),
+                grip: p.params.get("grip"),
+                gear: false,
+            }),
+            PartKind::Gear => {
+                let h = p.params.get("height");
+                let r = p.params.get("wheel_radius");
+                ws.push(W {
+                    center: p.to_craft(Vec3::new(0.0, -h, 0.0)),
+                    radius: r,
+                    width: r * 0.55,
+                    travel: (h * 0.2).clamp(0.08, 0.5),
+                    steer: p.params.flag("steer"),
+                    brake: !p.params.flag("steer"),
+                    grip: 0.9,
+                    gear: true,
+                });
+            }
+            _ => {}
+        }
+    }
+    if ws.is_empty() {
+        return None;
+    }
+    ws.sort_by(|a, b| {
+        a.center
+            .z
+            .total_cmp(&b.center.z)
+            .then(a.center.x.total_cmp(&b.center.x))
+    });
+    // Static load per wheel: split between the front-most and rear-most axles by lever.
+    let zf = ws.iter().map(|w| w.center.z).fold(f32::MAX, f32::min);
+    let zr = ws.iter().map(|w| w.center.z).fold(f32::MIN, f32::max);
+    let wb = (zr - zf).max(0.1);
+    let front_share = ((zr - com.z) / wb).clamp(0.05, 0.95);
+    let front_n = ws
+        .iter()
+        .filter(|w| w.center.z < zf + wb * 0.5)
+        .count()
+        .max(1);
+    let rear_n = (ws.len() - front_n).max(1);
+    let out: Vec<Wheel> = ws
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let front = w.center.z < zf + wb * 0.5;
+            let corner = if front {
+                mass * front_share / front_n as f32
+            } else {
+                mass * (1.0 - front_share) / rear_n as f32
+            };
+            let sag = 0.4;
+            let susp = Suspension::tuned(w.travel, corner, sag, if w.gear { 0.5 } else { 0.42 });
+            // The ray starts above the wheel centre by the spring's length at rest.
+            let mount = w.center + Vec3::Y * (w.travel * (1.0 - sag));
+            let side = if w.center.x < -0.01 {
+                "left"
+            } else if w.center.x > 0.01 {
+                "right"
+            } else {
+                "centre"
+            };
+            Wheel {
+                name: format!("{} {side} {i}", if front { "front" } else { "rear" }),
+                mount,
+                radius: w.radius,
+                width: w.width,
+                inertia: 0.6
+                    * (8.0 + 130.0 * w.radius * w.radius * (w.width / 0.25))
+                    * w.radius
+                    * w.radius,
+                suspension: susp,
+                tire: TireModel {
+                    grip: w.grip,
+                    rolling_resistance: if w.gear { 0.02 } else { 0.013 },
+                    ..Default::default()
+                },
+                steer: if w.steer {
+                    if kind == CraftKind::Plane {
+                        SteerInput::Yaw
+                    } else {
+                        SteerInput::Steer
+                    }
+                } else {
+                    SteerInput::None
+                },
+                max_steer_deg: if w.steer {
+                    if w.gear { 25.0 } else { 34.0 }
+                } else {
+                    0.0
+                },
+                // Brakes sized to the corner's load and the tyre: about 1 g of stopping.
+                brake_nm: if w.brake {
+                    corner * G0 * w.radius * if front { 1.4 } else { 1.0 }
+                } else {
+                    0.0
+                },
+                handbrake_nm: if !front && !w.gear {
+                    corner * G0 * w.radius * 2.0
+                } else {
+                    0.0
+                },
+                ..Default::default()
+            }
+        })
+        .collect();
+    // Anti-roll bars and driven axles pair a left and a right wheel at the same z.
+    let mut pairs = Vec::new();
+    for i in 0..ws.len() {
+        for j in 0..ws.len() {
+            if ws[i].center.x < -0.05
+                && ws[j].center.x > 0.05
+                && (ws[i].center.z - ws[j].center.z).abs() < 0.15
+            {
+                pairs.push((i, j));
+            }
+        }
+    }
+    let anti_roll = if kind == CraftKind::Car {
+        pairs
+            .iter()
+            .map(|&(l, r)| {
+                let front = ws[l].center.z < zf + wb * 0.5;
+                AntiRollBar {
+                    left: l,
+                    right: r,
+                    stiffness: mass * if front { 14.0 } else { 7.0 },
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Some(Wheels {
+        wheels: out,
+        anti_roll,
+        assists: if kind == CraftKind::Car {
+            Assists::default()
+        } else {
+            Assists {
+                abs: true,
+                traction_control: false,
+                steering_limit: 0.0,
+                stability_deg: 0.0,
+            }
+        },
+        steer_at_speed: if kind == CraftKind::Car { 0.35 } else { 0.5 },
+        ..Default::default()
+    })
+}
+
+/// The drivetrain for a car's motor, driving the wheels marked Driven.
+pub fn drivetrain(placed: &[Placed], wheels: &Wheels, mass: f32) -> Option<Drivetrain> {
+    let motor = placed.iter().find(|p| p.kind == PartKind::Motor)?;
+    let power = motor.params.get("power_kw") * 1000.0;
+    let kind = motor.params.choice("type");
+    let gears = motor.params.get("gears").round().max(1.0) as usize;
+    let rpm_to_rad = crate::drivetrain::RPM_TO_RAD;
+    let (curve, idle, redline, sound) = match kind {
+        // Electric: full torque from rest to the base speed, then constant power.
+        2 => {
+            let base = 5_000.0;
+            let t = power / (base * rpm_to_rad);
+            let pts: Vec<[f32; 2]> = [0.0, 1_000.0, 3_000.0, base, 8_000.0, 11_000.0, 15_000.0]
+                .iter()
+                .map(|&r| {
+                    [
+                        r,
+                        if r <= base {
+                            t
+                        } else {
+                            power / (r * rpm_to_rad)
+                        },
+                    ]
+                })
+                .collect();
+            (pts, 0.0, 15_500.0, EngineKind::Electric)
+        }
+        // Diesel: big torque low down, short rev range.
+        1 => {
+            let peak_rpm = 3_600.0;
+            let t = power / (peak_rpm * rpm_to_rad);
+            (
+                vec![
+                    [700.0, t * 0.7],
+                    [1_500.0, t * 1.25],
+                    [2_500.0, t * 1.2],
+                    [peak_rpm, t * 1.0],
+                    [4_400.0, t * 0.7],
+                ],
+                700.0,
+                4_500.0,
+                EngineKind::Piston { cylinders: 6 },
+            )
+        }
+        _ => {
+            let peak_rpm = 6_800.0;
+            let t = power / (peak_rpm * rpm_to_rad);
+            (
+                vec![
+                    [900.0, t * 0.75],
+                    [2_500.0, t * 1.05],
+                    [4_800.0, t * 1.18],
+                    [peak_rpm, t * 1.0],
+                    [7_600.0, t * 0.86],
+                ],
+                850.0,
+                7_600.0,
+                EngineKind::Piston { cylinders: 8 },
+            )
+        }
+    };
+    // Gearing: top gear reaches the estimated top speed at the redline.
+    let r = wheels
+        .wheels
+        .iter()
+        .map(|w| w.radius)
+        .fold(0.0, f32::max)
+        .max(0.2);
+    let top = (power * 0.88 / (0.5 * 1.225 * 0.75)).cbrt().min(110.0);
+    let top_ratio = if gears == 1 { 1.0 } else { 0.78f32 };
+    let final_drive = redline * rpm_to_rad * r / (top * 1.02 * top_ratio);
+    let peak_t = curve.iter().map(|c| c[1]).fold(0.0, f32::max).max(1.0);
+    let ratios: Vec<f32> = if gears == 1 {
+        vec![1.0]
+    } else {
+        // First gear: about the most the tyres can take at full torque.
+        let first =
+            (mass * G0 * 0.95 * r / (peak_t * final_drive * 0.9)).clamp(top_ratio * 1.6, 5.0);
+        (0..gears)
+            .map(|g| {
+                let t = g as f32 / (gears - 1) as f32;
+                first * (top_ratio / first).powf(t.powf(0.9))
+            })
+            .collect()
+    };
+    // Driven axles.
+    let mut axles = Vec::new();
+    let n = wheels.wheels.len();
+    let driven: Vec<usize> = (0..n)
+        .filter(|&i| {
+            placed
+                .iter()
+                .filter(|p| p.kind == PartKind::Wheel && p.params.flag("drive"))
+                .any(|p| {
+                    let c = p.to_craft(Vec3::new(p.params.get("width") * 0.5, 0.0, 0.0));
+                    let m = wheels.wheels[i].mount;
+                    (c.x - m.x).abs() < 0.05 && (c.z - m.z).abs() < 0.05
+                })
+        })
+        .collect();
+    let mut used = vec![false; n];
+    for &l in &driven {
+        if used[l] || wheels.wheels[l].mount.x >= 0.0 {
+            continue;
+        }
+        if let Some(&r) = driven.iter().find(|&&r| {
+            !used[r]
+                && wheels.wheels[r].mount.x > 0.0
+                && (wheels.wheels[r].mount.z - wheels.wheels[l].mount.z).abs() < 0.15
+        }) {
+            used[l] = true;
+            used[r] = true;
+            axles.push(DriveAxle {
+                left: l,
+                right: r,
+                split: 0.0,
+                differential: Differential::Limited {
+                    preload_nm: 60.0,
+                    lock: 0.3,
+                },
+            });
+        }
+    }
+    if axles.is_empty() {
+        return None;
+    }
+    let share = 1.0 / axles.len() as f32;
+    for a in &mut axles {
+        a.split = share;
+    }
+    // Front axles of all-wheel drive cars get a little less (rear-biased AWD).
+    if axles.len() == 2 {
+        axles[0].split = 0.42;
+        axles[1].split = 0.58;
+    }
+    Some(Drivetrain {
+        engine: EngineSpec {
+            torque_curve: curve,
+            idle_rpm: idle,
+            redline_rpm: redline,
+            inertia: if kind == 2 {
+                0.08
+            } else {
+                0.18 + power / 2.0e6
+            },
+            engine_brake_nm: if kind == 2 { 30.0 } else { power / 2_000.0 },
+            sound,
+            turbo: kind == 1,
+        },
+        gearbox: Gearbox {
+            ratios,
+            final_drive,
+            ..Default::default()
+        },
+        axles,
+        ..Default::default()
+    })
+}
+
+/// Lifting surfaces from wings, fins and rudders.
+pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
+    let mut surfaces = Vec::new();
+    for p in placed {
+        let control_choice = match p.kind {
+            PartKind::Wing => p.params.choice("control"),
+            PartKind::Fin => {
+                if p.params.flag("control") {
+                    6
+                } else {
+                    0
+                }
+            }
+            PartKind::Rudder => 3,
+            _ => continue,
+        };
+        let Some(a) = panel_aero(p) else {
+            continue;
+        };
+        let f = p.form();
+        let (root, tip, thick) = match f {
+            Form::Panel {
+                root,
+                tip,
+                thickness,
+                ..
+            } => (root, tip, thickness),
+            _ => continue,
+        };
+        // Surface frame: chord −Z, span +X, lift +Y (the panel's).
+        let c = f.panel_corners();
+        let chord = ((c[0] - c[1]) + (c[3] - c[2])).normalize_or(Vec3::NEG_Z);
+        let span = (c[3] + c[2] - c[0] - c[1]).normalize_or(Vec3::X);
+        let fwd = p.dir_to_craft(chord);
+        let mut sp = p.dir_to_craft(span);
+        let mut up = (-fwd).cross(sp).normalize_or(Vec3::Y);
+        // Keep lift pointing up (or to the right for vertical ones).
+        if up.y < -0.2 || (up.y.abs() <= 0.2 && up.x < 0.0) {
+            up = -up;
+            sp = -sp;
+        }
+        let rotation = Quat::from_mat3(&engine_core::math::Mat3::from_cols(sp, up, -fwd));
+        let side = if a.ac.x < -0.05 { -1.0 } else { 1.0 };
+        let vertical = up.y.abs() < 0.5;
+        let ctl = |axis: ControlAxis, gain: f32| SurfaceControl {
+            axis,
+            gain,
+            max_deg: 25.0,
+            rate_deg_s: 120.0,
+        };
+        let (control, control2) = match control_choice {
+            // Ailerons droop together as flaps too (flaperons).
+            1 => (
+                Some(ctl(ControlAxis::Roll, side)),
+                Some(SurfaceControl {
+                    max_deg: 20.0,
+                    ..ctl(ControlAxis::Flaps, 1.0)
+                }),
+            ),
+            2 => (Some(ctl(ControlAxis::Pitch, 1.0)), None),
+            3 => (
+                Some(ctl(ControlAxis::Yaw, if up.x >= 0.0 { -1.0 } else { 1.0 })),
+                None,
+            ),
+            4 => (
+                Some(ctl(ControlAxis::Pitch, 1.0)),
+                Some(ctl(ControlAxis::Roll, side * 0.8)),
+            ),
+            5 => (Some(ctl(ControlAxis::Flaps, 1.0)), None),
+            6 => (
+                Some(if vertical {
+                    ctl(ControlAxis::Yaw, -1.0)
+                } else {
+                    ctl(ControlAxis::Pitch, 1.0)
+                }),
+                None,
+            ),
+            _ => (None, None),
+        };
+        let flap_fraction = match p.kind {
+            PartKind::Wing => p.params.get("flap"),
+            PartKind::Rudder => 0.6,
+            PartKind::Fin if control.is_some() => 0.35,
+            _ => 0.0,
+        };
+        let camber = if p.kind == PartKind::Wing {
+            p.params.get("camber")
+        } else {
+            0.0
+        };
+        let ar = 2.0 * a.span * a.span / a.area.max(1e-3);
+        surfaces.push(AeroSurface {
+            name: format!("{} {}", p.kind.name().to_lowercase(), p.index),
+            position: a.ac,
+            rotation,
+            chord: a.mac,
+            span: a.span,
+            aspect_ratio: Some(if vertical { ar * 0.75 } else { ar }),
+            lift_slope: std::f32::consts::TAU * a.sweep.cos().max(0.3),
+            skin_friction: 0.008 + 0.06 * thick * thick,
+            // Thin airfoil theory: α0 ≈ −2 × camber (radians) ⇒ ≈ −115° × camber.
+            zero_lift_aoa_deg: -115.0 * camber,
+            stall_high_deg: 14.0 + 30.0 * (thick - 0.12) + if tip < root * 0.5 { 1.0 } else { 0.0 },
+            stall_low_deg: -12.0,
+            flap_fraction,
+            control,
+            control2,
+            water: kind == CraftKind::Boat && p.kind == PartKind::Rudder,
+            ..Default::default()
+        });
+    }
+    if surfaces.is_empty() {
+        None
+    } else {
+        Some(Aircraft {
+            surfaces,
+            gear_down: true,
+            gear: 1.0,
+            ..Default::default()
+        })
+    }
+}
+
+/// Engines that push through the vehicle module (jets, propellers, ship screws; rocket
+/// engines on planes and cars).
+pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
+    let mut engines = Vec::new();
+    for p in placed {
+        let dir = p.dir_to_craft(Vec3::Y).normalize_or(Vec3::NEG_Z);
+        let e = match p.kind {
+            PartKind::Jet => {
+                let j = physics::jet(&p.params);
+                Propulsor {
+                    name: format!("jet {}", p.index),
+                    position: p.to_craft(Vec3::ZERO),
+                    direction: dir,
+                    max_thrust_n: j.thrust_n,
+                    kind: PropulsorKind::Jet,
+                    spool_secs: 4.0,
+                    idle: 0.06,
+                    ..Default::default()
+                }
+            }
+            PartKind::Propeller => {
+                let (t, v0) = physics::screw_thrust(
+                    p.params.get("power_kw") * 1000.0,
+                    p.params.get("diameter"),
+                    physics::SEA_LEVEL_RHO,
+                );
+                Propulsor {
+                    name: format!("propeller {}", p.index),
+                    position: p.to_craft(Vec3::new(
+                        0.0,
+                        physics::propeller_cowl_radius(&p.params) * 3.4,
+                        0.0,
+                    )),
+                    direction: dir,
+                    max_thrust_n: t,
+                    kind: PropulsorKind::Propeller {
+                        zero_thrust_speed: v0,
+                    },
+                    spool_secs: 1.2,
+                    idle: 0.04,
+                    ..Default::default()
+                }
+            }
+            PartKind::Screw => {
+                let (t, v0) = physics::screw_thrust(
+                    p.params.get("power_kw") * 1000.0,
+                    p.params.get("diameter"),
+                    1025.0,
+                );
+                Propulsor {
+                    name: format!("screw {}", p.index),
+                    position: p.to_craft(Vec3::ZERO),
+                    direction: dir,
+                    max_thrust_n: t,
+                    kind: PropulsorKind::Screw {
+                        zero_thrust_speed: v0,
+                    },
+                    spool_secs: 1.5,
+                    idle: 0.0,
+                    ..Default::default()
+                }
+            }
+            PartKind::RocketEngine => {
+                let m = physics::rocket_engine(&p.params);
+                let n = m.count as f32;
+                Propulsor {
+                    name: format!("rocket {}", p.index),
+                    position: p.to_craft(Vec3::new(0.0, -m.length, 0.0)),
+                    direction: dir,
+                    max_thrust_n: m.thrust_sl_n * n,
+                    kind: PropulsorKind::Rocket {
+                        vacuum_thrust_n: m.thrust_vac_n * n,
+                    },
+                    spool_secs: 1.0,
+                    idle: 0.0,
+                    ..Default::default()
+                }
+            }
+            _ => continue,
+        };
+        engines.push(e);
+    }
+    if engines.is_empty() {
+        None
+    } else {
+        Some(Propulsion { engines })
+    }
+}
+
+/// Body drag from the parts' projected areas, by craft axis (x side, y top, z front), m².
+pub fn aero_body(kind: CraftKind, placed: &[Placed]) -> AeroBody {
+    let mut a = Vec3::ZERO;
+    for p in placed {
+        if matches!(p.kind, PartKind::Wing | PartKind::Fin | PartKind::Rudder) {
+            continue;
+        }
+        let pr = p.form().projected();
+        // Projected areas turned into the craft's axes.
+        let r = engine_core::math::Mat3::from_quat(p.rotation);
+        let ax = |v: Vec3| Vec3::new(v.x.abs(), v.y.abs(), v.z.abs());
+        let cx = ax(r.x_axis);
+        let cy = ax(r.y_axis);
+        let cz = ax(r.z_axis);
+        a += cx * pr.x + cy * pr.y + cz * pr.z;
+    }
+    let (cd_front, cd_side) = match kind {
+        CraftKind::Car => {
+            let style = placed
+                .iter()
+                .find(|p| p.kind == PartKind::CarBody)
+                .map(|p| BodyShape::of(&p.params).style)
+                .unwrap_or(0);
+            ([0.31, 0.29, 0.42, 0.36, 0.62][style.min(4)], 0.9)
+        }
+        CraftKind::Airship => (0.06, 0.6),
+        CraftKind::Boat => (0.5, 0.9),
+        _ => (0.12, 0.8),
+    };
+    AeroBody {
+        drag_area: Vec3::new(a.x * cd_side, a.y * cd_side, a.z * cd_front),
+        downforce_area: if kind == CraftKind::Car { 0.2 } else { 0.0 },
+        downforce_center: Vec3::ZERO,
+        angular_drag: match kind {
+            CraftKind::Airship => 40.0,
+            CraftKind::Boat => 4.0,
+            _ => 0.8,
+        },
+    }
+}
+
+/// The lifting gas of every envelope.
+pub fn lifting_gas(placed: &[Placed]) -> Option<LiftingGas> {
+    let (mut v, mut moment, mut ratio) = (0.0, Vec3::ZERO, 0.0);
+    for p in placed.iter().filter(|p| p.kind == PartKind::Envelope) {
+        let vol = physics::envelope_volume(&p.params);
+        v += vol;
+        moment += p.to_craft(p.form().centroid()) * vol;
+        ratio += physics::gas_density(p.params.choice("gas")) / physics::SEA_LEVEL_RHO * vol;
+    }
+    (v > 0.0).then(|| LiftingGas {
+        volume_m3: v,
+        density_ratio: ratio / v,
+        center: moment / v,
+        ballast_kg: 0.0,
+    })
+}
+
+fn vehicle_kind(kind: CraftKind) -> VehicleKind {
+    match kind {
+        CraftKind::Car => VehicleKind::Car,
+        CraftKind::Boat => VehicleKind::Boat,
+        CraftKind::Plane | CraftKind::Airship => VehicleKind::Aircraft,
+        _ => VehicleKind::Spacecraft,
+    }
+}
+
+/// Spawn `design` as a vehicle at `transform` with its drawn parts. Cars, boats, planes and
+/// airships drive and fly through the vehicle module; rockets and missiles stand as one body
+/// with their full mass until `rocket::spawn` flies them (the rocketry module's).
+pub fn spawn(commands: &mut Commands, design: &CraftDesign, transform: Transform) -> Entity {
+    let placed = super::resolve(design);
+    let mp = mass_props(&placed);
+    let (lo, hi) = super::resolve::bounds(&placed);
+    let mut vehicle = Vehicle::new(
+        &design.name,
+        vehicle_kind(design.kind),
+        mp.mass.max(1.0),
+        (hi - lo).max(Vec3::splat(0.1)),
+    );
+    vehicle.inertia = mp.inertia();
+    vehicle.center_of_mass = mp.com;
+    let body = commands
+        .spawn((
+            transform,
+            TransformInterpolation::default(),
+            vehicle,
+            RigidBody {
+                ccd: true,
+                can_sleep: false,
+                angular_damping: 0.05,
+                linear_damping: 0.0,
+                ..RigidBody::dynamic().with_mass_properties(mp.mass.max(1.0), mp.com, mp.inertia())
+            },
+            collider(&placed),
+            Velocity::default(),
+            VehicleControls::default(),
+            aero_body(design.kind, &placed),
+            Craft,
+            design.clone(),
+        ))
+        .id();
+    if let Some(w) = wheels(design.kind, &placed, mp.mass, mp.com) {
+        if design.kind == CraftKind::Car
+            && let Some(d) = drivetrain(&placed, &w, mp.mass)
+        {
+            commands.entity(body).insert(d);
+        }
+        commands.entity(body).insert(w);
+    }
+    if !design.kind.vertical() {
+        if let Some(a) = aircraft(design.kind, &placed) {
+            commands.entity(body).insert(a);
+        }
+        if let Some(p) = propulsion(&placed) {
+            commands.entity(body).insert(p);
+        }
+    }
+    if let Some(g) = lifting_gas(&placed) {
+        commands.entity(body).insert(g);
+    }
+    super::mesh::spawn_visuals(commands, body, design, &placed);
+    body
+}
+
+/// Hull of a boat design, for tools.
+pub fn hull_shape(placed: &[Placed]) -> Option<HullShape> {
+    placed
+        .iter()
+        .find(|p| p.kind == PartKind::Hull)
+        .map(|p| HullShape::of(&p.params))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::craft::presets;
+
+    #[test]
+    fn every_preset_compiles_to_its_components() {
+        for (name, d) in presets::all() {
+            let placed = crate::craft::resolve(&d);
+            let mp = mass_props(&placed);
+            assert!(mp.mass > 0.0, "{name}");
+            match d.kind {
+                CraftKind::Car => {
+                    let w = wheels(d.kind, &placed, mp.mass, mp.com).expect(name);
+                    assert!(w.wheels.len() >= 4, "{name}");
+                    let dt = drivetrain(&placed, &w, mp.mass).expect(name);
+                    assert!(!dt.axles.is_empty(), "{name}");
+                }
+                CraftKind::Plane => {
+                    let a = aircraft(d.kind, &placed).expect(name);
+                    assert!(a.wing_area() > 5.0, "{name}: {}", a.wing_area());
+                    assert!(propulsion(&placed).is_some(), "{name}");
+                    assert!(wheels(d.kind, &placed, mp.mass, mp.com).is_some(), "{name}");
+                }
+                CraftKind::Boat => {
+                    let p = propulsion(&placed).expect(name);
+                    assert!(
+                        p.engines
+                            .iter()
+                            .any(|e| matches!(e.kind, PropulsorKind::Screw { .. }))
+                    );
+                    let a = aircraft(d.kind, &placed).expect(name);
+                    assert!(a.surfaces.iter().any(|s| s.water), "{name}");
+                }
+                CraftKind::Airship => {
+                    let g = lifting_gas(&placed).expect(name);
+                    // Floats: the gas lifts at least the mass at sea level.
+                    let lift = 1.225 * (1.0 - g.density_ratio) * g.volume_m3;
+                    assert!(lift > mp.mass, "{name}: {lift} vs {}", mp.mass);
+                }
+                CraftKind::Rocket | CraftKind::Missile | CraftKind::Spaceship => {
+                    let rd = rocket_design(&d, &placed);
+                    assert!(rd.check().is_empty(), "{name}: {:?}", rd.check());
+                    let st = crate::rocket::stage_stats(&rd, G0, 0.0);
+                    assert!(!st.is_empty(), "{name}");
+                }
+            }
+        }
+    }
+}

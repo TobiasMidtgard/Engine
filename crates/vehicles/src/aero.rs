@@ -96,6 +96,9 @@ pub struct AeroSurface {
     pub control: Option<SurfaceControl>,
     /// A second input mixed onto the same surface (flaperons: roll + flaps).
     pub control2: Option<SurfaceControl>,
+    /// Works in water, not air (a boat's rudder or keel): pushes with water's density while
+    /// its centre is under the surface, and not at all above it.
+    pub water: bool,
     #[serde(skip)]
     pub state: SurfaceState,
 }
@@ -117,6 +120,7 @@ impl Default for AeroSurface {
             flap_fraction: 0.0,
             control: None,
             control2: None,
+            water: false,
             state: SurfaceState::default(),
         }
     }
@@ -292,7 +296,9 @@ pub fn aero_surfaces_system(
         &mut VehicleForces,
         &mut VehicleTelemetry,
     )>,
+    water: Option<Res<engine_world::Water>>,
 ) {
+    let water = water.as_deref();
     q.iter_mut()
         .for_each(|(mut aircraft, controls, mut forces, mut tel)| {
             let f = forces.frame;
@@ -339,14 +345,22 @@ pub fn aero_surfaces_system(
                 };
                 s.state.deflection += (target - s.state.deflection).clamp(-step, step);
 
-                if f.air.density <= 0.0 {
+                let rot = f.rotation * s.rotation;
+                let at = f.to_world(s.position);
+                let (density, flow) = if s.water {
+                    match water.and_then(|w| w.sample(at)) {
+                        Some(w) if w.surface_height > at.y => (WATER_DENSITY, w.velocity),
+                        _ => (0.0, Vec3::ZERO),
+                    }
+                } else {
+                    (f.air.density, f.air.wind)
+                };
+                if density <= 0.0 {
                     s.state.lift_n = 0.0;
                     s.state.drag_n = 0.0;
                     continue;
                 }
-                let rot = f.rotation * s.rotation;
-                let at = f.to_world(s.position);
-                let u = f.point_velocity(at) - f.air.wind;
+                let u = f.point_velocity(at) - flow;
                 let local = rot.inverse() * u;
                 // Airflow in the chord plane only: spanwise flow makes no lift.
                 let chordwise = Vec3::new(0.0, local.y, local.z);
@@ -356,7 +370,7 @@ pub fn aero_surfaces_system(
                 }
                 let aoa = (-local.y).atan2(-local.z);
                 let c = s.coefficients(aoa, s.state.deflection);
-                let q = 0.5 * f.air.density * speed * speed * s.area();
+                let q = 0.5 * density * speed * speed * s.area();
                 let drag_dir = -chordwise / speed;
                 let lift_dir = drag_dir.cross(Vec3::X);
                 let force_local = lift_dir * (c.lift * q) + drag_dir * (c.drag * q);
@@ -383,7 +397,13 @@ pub enum PropulsorKind {
     Jet,
     /// Thrust independent of air (a little higher in vacuum).
     Rocket { vacuum_thrust_n: f32 },
+    /// A ship's screw: pushes like a propeller while it is under water (speed through the
+    /// water), not at all in air.
+    Screw { zero_thrust_speed: f32 },
 }
+
+/// Fresh to sea water, kg/m³ (surfaces and screws that work in water).
+pub const WATER_DENSITY: f32 = 1_020.0;
 
 /// One engine pushing along `direction`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -444,7 +464,9 @@ pub fn propulsion_system(
         &mut VehicleForces,
         &mut VehicleTelemetry,
     )>,
+    water: Option<Res<engine_world::Water>>,
 ) {
+    let water = water.as_deref();
     q.iter_mut()
         .for_each(|(mut prop, controls, mut forces, mut tel)| {
             let f = forces.frame;
@@ -467,6 +489,19 @@ pub fn propulsion_system(
                     PropulsorKind::Rocket { vacuum_thrust_n } => {
                         let p = (f.air.pressure_pa / 101_325.0).clamp(0.0, 1.0);
                         e.max_thrust_n * p + vacuum_thrust_n.max(e.max_thrust_n) * (1.0 - p)
+                    }
+                    PropulsorKind::Screw { zero_thrust_speed } => {
+                        let at = f.to_world(e.position);
+                        match water.and_then(|w| w.sample(at)) {
+                            Some(w) if w.surface_height > at.y => {
+                                let dir = f.rotation * e.direction.normalize_or_zero();
+                                let through = (f.point_velocity(at) - w.velocity).dot(dir);
+                                e.max_thrust_n
+                                    * (1.0 - through.max(0.0) / zero_thrust_speed.max(0.5))
+                                        .clamp(0.0, 1.2)
+                            }
+                            _ => 0.0,
+                        }
                     }
                 };
                 let afterburner = if matches!(e.kind, PropulsorKind::Jet) {

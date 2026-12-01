@@ -1,0 +1,820 @@
+//! The parts a craft is built from: what each is, its procedural parameters (slider ranges,
+//! defaults, units, choices) and its attach nodes. Sizes are free within the ranges: a tank is
+//! as long and as wide as the design asks, and a part stacked under another takes its radius
+//! when it is added (see `games/vehicle_creator`).
+
+use engine_core::prelude::*;
+
+/// Where a part sits in the creator's palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Category {
+    Command,
+    Structure,
+    Propellant,
+    Engines,
+    Aero,
+    Ground,
+    Water,
+    Air,
+    Utility,
+}
+
+impl Category {
+    pub const ALL: [Category; 9] = [
+        Category::Command,
+        Category::Structure,
+        Category::Propellant,
+        Category::Engines,
+        Category::Aero,
+        Category::Ground,
+        Category::Water,
+        Category::Air,
+        Category::Utility,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Category::Command => "Command",
+            Category::Structure => "Structure",
+            Category::Propellant => "Propellant",
+            Category::Engines => "Engines",
+            Category::Aero => "Aero",
+            Category::Ground => "Ground",
+            Category::Water => "Water",
+            Category::Air => "Air",
+            Category::Utility => "Utility",
+        }
+    }
+}
+
+/// One slider (or choice) of a part.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParamSpec {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub min: f32,
+    pub max: f32,
+    pub default: f32,
+    pub step: f32,
+    pub unit: &'static str,
+    /// Names for a choice parameter (its value is the index); empty for a number.
+    pub choices: &'static [&'static str],
+}
+
+impl ParamSpec {
+    pub fn clamp(&self, v: f32) -> f32 {
+        let v = v.clamp(self.min, self.max);
+        if self.choices.is_empty() {
+            v
+        } else {
+            v.round()
+        }
+    }
+
+    pub fn is_choice(&self) -> bool {
+        !self.choices.is_empty()
+    }
+
+    /// A choice's name for value `v`.
+    pub fn choice_name(&self, v: f32) -> &'static str {
+        self.choices
+            .get(v.round().max(0.0) as usize)
+            .copied()
+            .unwrap_or("")
+    }
+}
+
+const fn num(
+    key: &'static str,
+    label: &'static str,
+    min: f32,
+    max: f32,
+    default: f32,
+    step: f32,
+    unit: &'static str,
+) -> ParamSpec {
+    ParamSpec {
+        key,
+        label,
+        min,
+        max,
+        default,
+        step,
+        unit,
+        choices: &[],
+    }
+}
+
+const fn pick(
+    key: &'static str,
+    label: &'static str,
+    choices: &'static [&'static str],
+    default: f32,
+) -> ParamSpec {
+    ParamSpec {
+        key,
+        label,
+        min: 0.0,
+        max: (choices.len() - 1) as f32,
+        default,
+        step: 1.0,
+        unit: "",
+        choices,
+    }
+}
+
+const ON_OFF: &[&str] = &["off", "on"];
+
+pub const PROPELLANTS: &[&str] = &[
+    "kerosene + LOX",
+    "methane + LOX",
+    "hydrogen + LOX",
+    "hypergolic",
+];
+pub const CYCLES: &[&str] = &[
+    "gas generator",
+    "staged combustion",
+    "full flow",
+    "pressure fed",
+    "expander",
+];
+pub const FINISHES: &[&str] = &[
+    "painted",
+    "stainless",
+    "orange foam",
+    "bare aluminium",
+    "carbon",
+];
+pub const NOSES: &[&str] = &["ogive", "conic", "blunt", "von Karman"];
+pub const CONTROLS: &[&str] = &["none", "aileron", "elevator", "rudder", "elevon", "flap"];
+pub const WHEEL_STYLES: &[&str] = &["road", "off-road", "aircraft"];
+pub const BODY_STYLES: &[&str] = &["coupe", "saloon", "pickup", "van", "buggy"];
+pub const MOTORS: &[&str] = &["petrol", "diesel", "electric"];
+pub const HULLS: &[&str] = &["planing", "displacement"];
+pub const GASES: &[&str] = &["helium", "hydrogen", "hot air"];
+pub const SEEKERS: &[&str] = &["infrared", "radar"];
+
+/// A part type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartKind {
+    Capsule,
+    Probe,
+    Cockpit,
+    #[default]
+    Tube,
+    Nose,
+    Tank,
+    Booster,
+    RocketEngine,
+    Jet,
+    Propeller,
+    Screw,
+    Wing,
+    Fin,
+    Wheel,
+    Gear,
+    CarBody,
+    Motor,
+    Hull,
+    Rudder,
+    Envelope,
+    Gondola,
+    Decoupler,
+    RadialDecoupler,
+    Parachute,
+    Leg,
+    HeatShield,
+    ReactionWheel,
+    Rcs,
+    Warhead,
+    Seeker,
+}
+
+/// A part type's catalogue entry.
+#[derive(Debug, Clone, Copy)]
+pub struct PartDef {
+    pub kind: PartKind,
+    /// Its id in designs (`tank`, `rocket_engine`).
+    pub id: &'static str,
+    pub name: &'static str,
+    pub category: Category,
+    pub blurb: &'static str,
+    pub params: &'static [ParamSpec],
+    /// Fires in a stage (engines, decouplers, parachutes).
+    pub stages: bool,
+    /// Stacks along its own Y axis (has `top` and/or `bottom` nodes).
+    pub stack: bool,
+}
+
+impl PartDef {
+    pub fn param(&self, key: &str) -> Option<&'static ParamSpec> {
+        self.params.iter().find(|p| p.key == key)
+    }
+}
+
+macro_rules! def {
+    ($kind:ident, $id:literal, $name:literal, $cat:ident, $stages:literal, $stack:literal, $blurb:literal, [$($p:expr),* $(,)?]) => {
+        PartDef {
+            kind: PartKind::$kind,
+            id: $id,
+            name: $name,
+            category: Category::$cat,
+            blurb: $blurb,
+            params: &[$($p),*],
+            stages: $stages,
+            stack: $stack,
+        }
+    };
+}
+
+pub static CATALOG: &[PartDef] = &[
+    def!(
+        Capsule,
+        "capsule",
+        "Crew capsule",
+        Command,
+        false,
+        true,
+        "Blunt-cone crew capsule with windows, hatch and docking ring.",
+        [
+            num("radius", "Base radius", 0.6, 3.5, 1.9, 0.05, "m"),
+            num("height", "Height", 1.2, 5.0, 3.0, 0.05, "m"),
+            num("crew", "Crew", 1.0, 7.0, 4.0, 1.0, "")
+        ]
+    ),
+    def!(
+        Probe,
+        "probe",
+        "Probe core",
+        Command,
+        false,
+        true,
+        "Guidance computer, batteries and antennas in a short drum.",
+        [
+            num("radius", "Radius", 0.15, 3.0, 0.6, 0.05, "m"),
+            num("height", "Height", 0.1, 1.5, 0.35, 0.05, "m")
+        ]
+    ),
+    def!(
+        Cockpit,
+        "cockpit",
+        "Cockpit",
+        Command,
+        false,
+        true,
+        "Pilot's section with a framed canopy on its +Z side (on top when the fuselage points \
+         forward); taper it to make a nose.",
+        [
+            num("radius", "Radius", 0.4, 2.5, 0.75, 0.05, "m"),
+            num("length", "Length", 1.5, 10.0, 3.6, 0.1, "m"),
+            num("taper", "Front radius", 0.05, 1.0, 1.0, 0.01, "of radius"),
+            num("canopy", "Canopy bubble", 0.0, 1.0, 0.6, 0.05, "")
+        ]
+    ),
+    def!(
+        Tube,
+        "tube",
+        "Fuselage / adapter",
+        Structure,
+        false,
+        true,
+        "Hollow stringer-stiffened section; different end radii make an adapter.",
+        [
+            num("length", "Length", 0.1, 40.0, 3.0, 0.1, "m"),
+            num("radius_top", "Top radius", 0.05, 7.0, 1.0, 0.05, "m"),
+            num("radius_bottom", "Bottom radius", 0.05, 7.0, 1.0, 0.05, "m"),
+            num("squareness", "Squareness", 0.0, 1.0, 0.0, 0.05, ""),
+            pick("finish", "Finish", FINISHES, 0.0)
+        ]
+    ),
+    def!(
+        Nose,
+        "nose",
+        "Nose cone",
+        Structure,
+        false,
+        true,
+        "Aerodynamic nose; von Karman has the least wave drag.",
+        [
+            num("length", "Length", 0.2, 20.0, 3.0, 0.1, "m"),
+            num("radius", "Base radius", 0.05, 7.0, 1.0, 0.05, "m"),
+            pick("shape", "Shape", NOSES, 3.0),
+            num("squareness", "Squareness", 0.0, 1.0, 0.0, 0.05, ""),
+            pick("finish", "Finish", FINISHES, 0.0)
+        ]
+    ),
+    def!(
+        Tank,
+        "tank",
+        "Propellant tank",
+        Propellant,
+        false,
+        true,
+        "Liquid propellant tank with domed bulkheads; mass follows its wall area and pressure.",
+        [
+            num("length", "Length", 0.4, 70.0, 8.0, 0.1, "m"),
+            num("radius", "Radius", 0.2, 7.0, 1.8, 0.05, "m"),
+            pick("propellant", "Propellant", PROPELLANTS, 0.0),
+            num("fill", "Fill", 0.0, 1.0, 1.0, 0.01, ""),
+            pick("finish", "Finish", FINISHES, 0.0)
+        ]
+    ),
+    def!(
+        Booster,
+        "booster",
+        "Solid booster",
+        Propellant,
+        true,
+        true,
+        "Segmented solid rocket motor with its own nozzle; burns to the end once lit.",
+        [
+            num("length", "Length", 1.0, 50.0, 14.0, 0.1, "m"),
+            num("radius", "Radius", 0.1, 3.0, 0.9, 0.05, "m"),
+            num("thrust_kn", "Thrust", 1.0, 16000.0, 2200.0, 10.0, "kN"),
+            pick("finish", "Finish", FINISHES, 0.0)
+        ]
+    ),
+    def!(
+        RocketEngine,
+        "rocket_engine",
+        "Liquid rocket engine",
+        Engines,
+        true,
+        true,
+        "Designed from thrust, cycle and nozzle expansion: a bigger bell gives more vacuum Isp \
+         and less sea-level thrust, and is drawn at that size.",
+        [
+            num("thrust_kn", "Vacuum thrust", 0.5, 5000.0, 900.0, 5.0, "kN"),
+            num("expansion", "Expansion ratio", 3.0, 250.0, 16.0, 0.5, ""),
+            pick("cycle", "Cycle", CYCLES, 0.0),
+            pick("propellant", "Propellant", PROPELLANTS, 0.0),
+            num("gimbal_deg", "Gimbal", 0.0, 12.0, 5.0, 0.5, "deg"),
+            num("count", "Engines in cluster", 1.0, 33.0, 1.0, 1.0, "")
+        ]
+    ),
+    def!(
+        Jet,
+        "jet",
+        "Jet engine",
+        Engines,
+        false,
+        true,
+        "Turbofan in a nacelle; the fan grows with thrust and bypass ratio. Intake on +Y.",
+        [
+            num("thrust_kn", "Thrust", 2.0, 500.0, 60.0, 1.0, "kN"),
+            num("bypass", "Bypass ratio", 0.0, 12.0, 5.0, 0.1, ""),
+            pick("afterburner", "Afterburner", ON_OFF, 0.0)
+        ]
+    ),
+    def!(
+        Propeller,
+        "propeller",
+        "Propeller engine",
+        Engines,
+        false,
+        true,
+        "Piston or turboprop engine with spinner and blades; thrust on +Y.",
+        [
+            num("power_kw", "Power", 10.0, 6000.0, 220.0, 5.0, "kW"),
+            num("diameter", "Propeller diameter", 0.5, 7.0, 2.0, 0.05, "m"),
+            num("blades", "Blades", 2.0, 8.0, 3.0, 1.0, "")
+        ]
+    ),
+    def!(
+        Screw,
+        "screw",
+        "Ship propeller",
+        Water,
+        false,
+        true,
+        "Shaft, strut and bronze screw; pushes only under water. Thrust on +Y.",
+        [
+            num("power_kw", "Power", 5.0, 30000.0, 300.0, 5.0, "kW"),
+            num("diameter", "Screw diameter", 0.15, 6.0, 0.55, 0.01, "m"),
+            num("blades", "Blades", 2.0, 7.0, 4.0, 1.0, "")
+        ]
+    ),
+    def!(
+        Wing,
+        "wing",
+        "Wing",
+        Aero,
+        false,
+        false,
+        "Tapered, swept wing panel with an airfoil and a control surface. Root on the parent, \
+         span along +X.",
+        [
+            num("span", "Span", 0.3, 45.0, 5.0, 0.05, "m"),
+            num("root_chord", "Root chord", 0.2, 25.0, 2.0, 0.05, "m"),
+            num("tip_chord", "Tip chord", 0.05, 20.0, 1.0, 0.05, "m"),
+            num("sweep_deg", "Sweep", -30.0, 75.0, 5.0, 0.5, "deg"),
+            num("dihedral_deg", "Dihedral", -15.0, 20.0, 3.0, 0.5, "deg"),
+            num(
+                "thickness",
+                "Thickness",
+                0.03,
+                0.22,
+                0.12,
+                0.005,
+                "of chord"
+            ),
+            num("camber", "Camber", 0.0, 0.06, 0.02, 0.005, "of chord"),
+            num("flap", "Control surface", 0.0, 0.45, 0.25, 0.01, "of chord"),
+            pick("control", "Moves with", CONTROLS, 1.0)
+        ]
+    ),
+    def!(
+        Fin,
+        "fin",
+        "Rocket fin",
+        Aero,
+        false,
+        false,
+        "Thin swept fin for missiles and rockets; can steer.",
+        [
+            num("span", "Span", 0.05, 8.0, 1.2, 0.02, "m"),
+            num("root_chord", "Root chord", 0.1, 10.0, 1.6, 0.02, "m"),
+            num("tip_chord", "Tip chord", 0.0, 8.0, 0.6, 0.02, "m"),
+            num("sweep_deg", "Sweep", 0.0, 75.0, 40.0, 0.5, "deg"),
+            pick("control", "Steers", ON_OFF, 0.0)
+        ]
+    ),
+    def!(
+        Wheel,
+        "wheel",
+        "Wheel",
+        Ground,
+        false,
+        false,
+        "Tyre, rim, brake and suspension. Hub face on the parent, axle along X.",
+        [
+            num("radius", "Radius", 0.12, 1.4, 0.33, 0.01, "m"),
+            num("width", "Width", 0.06, 0.9, 0.25, 0.01, "m"),
+            num("travel", "Suspension travel", 0.04, 0.7, 0.2, 0.01, "m"),
+            pick("steer", "Steers", ON_OFF, 0.0),
+            pick("drive", "Driven", ON_OFF, 1.0),
+            pick("brake", "Brakes", ON_OFF, 1.0),
+            pick("style", "Style", WHEEL_STYLES, 0.0),
+            num("grip", "Tyre grip", 0.6, 1.6, 1.1, 0.01, "")
+        ]
+    ),
+    def!(
+        Gear,
+        "gear",
+        "Landing gear",
+        Ground,
+        false,
+        false,
+        "Oleo strut with a wheel; retracts in flight.",
+        [
+            num("height", "Strut length", 0.3, 5.0, 1.2, 0.05, "m"),
+            num("wheel_radius", "Wheel radius", 0.12, 1.0, 0.3, 0.01, "m"),
+            pick("steer", "Steers", ON_OFF, 0.0)
+        ]
+    ),
+    def!(
+        CarBody,
+        "car_body",
+        "Car body",
+        Ground,
+        false,
+        false,
+        "Sculpted body shell with cabin, glass, lights and interior; faces -Z.",
+        [
+            pick("style", "Style", BODY_STYLES, 0.0),
+            num("length", "Length", 2.6, 8.0, 4.4, 0.05, "m"),
+            num("width", "Width", 1.3, 2.6, 1.86, 0.01, "m"),
+            num("height", "Height", 0.9, 2.8, 1.28, 0.01, "m"),
+            num("wheelbase", "Wheelbase", 1.6, 5.0, 2.65, 0.01, "m"),
+            num("cabin", "Cabin forward", 0.0, 1.0, 0.45, 0.01, ""),
+            num("clearance", "Ground clearance", 0.06, 0.6, 0.13, 0.01, "m"),
+            num(
+                "wheel_radius",
+                "Wheel arch radius",
+                0.25,
+                0.9,
+                0.34,
+                0.01,
+                "m"
+            )
+        ]
+    ),
+    def!(
+        Motor,
+        "motor",
+        "Car powertrain",
+        Ground,
+        false,
+        false,
+        "Engine and gearbox driving the wheels marked Driven.",
+        [
+            pick("type", "Type", MOTORS, 0.0),
+            num("power_kw", "Power", 20.0, 1500.0, 250.0, 5.0, "kW"),
+            num("gears", "Gears", 1.0, 10.0, 6.0, 1.0, "")
+        ]
+    ),
+    def!(
+        Hull,
+        "hull",
+        "Boat hull",
+        Water,
+        false,
+        false,
+        "V-bottom hull with chines, spray rails and deck; faces -Z. It floats on its real shape.",
+        [
+            pick("style", "Style", HULLS, 0.0),
+            num("length", "Length", 2.5, 80.0, 8.0, 0.1, "m"),
+            num("beam", "Beam", 0.8, 16.0, 2.6, 0.05, "m"),
+            num("depth", "Depth", 0.4, 10.0, 1.3, 0.05, "m"),
+            num("deadrise_deg", "Deadrise", 0.0, 30.0, 20.0, 0.5, "deg"),
+            num("flare", "Bow flare", 0.0, 1.0, 0.5, 0.05, "")
+        ]
+    ),
+    def!(
+        Rudder,
+        "rudder",
+        "Rudder",
+        Water,
+        false,
+        false,
+        "Steering blade that works in water (and in air on an airship).",
+        [
+            num("span", "Depth", 0.1, 6.0, 0.6, 0.02, "m"),
+            num("chord", "Chord", 0.1, 4.0, 0.4, 0.02, "m")
+        ]
+    ),
+    def!(
+        Envelope,
+        "envelope",
+        "Gas envelope",
+        Air,
+        false,
+        true,
+        "Streamlined gas envelope; lifts by the air it displaces.",
+        [
+            num("length", "Length", 6.0, 260.0, 60.0, 0.5, "m"),
+            num("diameter", "Diameter", 2.0, 50.0, 14.0, 0.1, "m"),
+            pick("gas", "Gas", GASES, 0.0),
+            num("fill", "Fill", 0.3, 1.0, 0.95, 0.01, "")
+        ]
+    ),
+    def!(
+        Gondola,
+        "gondola",
+        "Gondola",
+        Air,
+        false,
+        false,
+        "Crew and passenger car with windows; faces -Z.",
+        [
+            num("length", "Length", 1.5, 40.0, 9.0, 0.1, "m"),
+            num("width", "Width", 1.0, 8.0, 2.6, 0.05, "m"),
+            num("height", "Height", 1.0, 6.0, 2.3, 0.05, "m")
+        ]
+    ),
+    def!(
+        Decoupler,
+        "decoupler",
+        "Stack decoupler",
+        Utility,
+        true,
+        true,
+        "Separation ring with pyrotechnic bolts; drops everything under it when it fires.",
+        [
+            num("radius", "Radius", 0.1, 7.0, 1.8, 0.05, "m"),
+            num("height", "Height", 0.05, 3.0, 0.4, 0.05, "m")
+        ]
+    ),
+    def!(
+        RadialDecoupler,
+        "radial_decoupler",
+        "Radial decoupler",
+        Utility,
+        true,
+        false,
+        "Side mount for boosters and pods; drops them when it fires.",
+        [num("size", "Size", 0.1, 2.0, 0.4, 0.02, "m")]
+    ),
+    def!(
+        Parachute,
+        "parachute",
+        "Parachute",
+        Utility,
+        true,
+        true,
+        "Packed main parachute; deploys when its stage fires.",
+        [
+            num("canopy_m", "Canopy diameter", 1.0, 60.0, 16.0, 0.5, "m"),
+            num("radius", "Pack radius", 0.1, 2.0, 0.45, 0.05, "m")
+        ]
+    ),
+    def!(
+        Leg,
+        "leg",
+        "Landing leg",
+        Utility,
+        true,
+        false,
+        "Folding landing leg with a pad.",
+        [num("length", "Length", 0.4, 15.0, 3.0, 0.1, "m")]
+    ),
+    def!(
+        HeatShield,
+        "heat_shield",
+        "Heat shield",
+        Utility,
+        false,
+        true,
+        "Ablative shield for re-entry.",
+        [num("radius", "Radius", 0.3, 7.0, 1.95, 0.05, "m")]
+    ),
+    def!(
+        ReactionWheel,
+        "reaction_wheel",
+        "Reaction wheel",
+        Utility,
+        false,
+        true,
+        "Spins up to turn the craft without propellant.",
+        [
+            num("radius", "Radius", 0.1, 4.0, 0.6, 0.05, "m"),
+            num("torque_knm", "Torque", 0.1, 400.0, 5.0, 0.1, "kN·m")
+        ]
+    ),
+    def!(
+        Rcs,
+        "rcs",
+        "RCS block",
+        Utility,
+        false,
+        false,
+        "Four-nozzle reaction control thruster block.",
+        [num(
+            "thrust_n",
+            "Thrust per nozzle",
+            20.0,
+            20000.0,
+            450.0,
+            10.0,
+            "N"
+        )]
+    ),
+    def!(
+        Warhead,
+        "warhead",
+        "Warhead",
+        Utility,
+        false,
+        true,
+        "Blast-fragmentation warhead section.",
+        [
+            num("radius", "Radius", 0.05, 1.5, 0.25, 0.01, "m"),
+            num("length", "Length", 0.2, 4.0, 0.9, 0.05, "m"),
+            num("mass_kg", "Mass", 2.0, 2000.0, 90.0, 1.0, "kg")
+        ]
+    ),
+    def!(
+        Seeker,
+        "seeker",
+        "Seeker head",
+        Utility,
+        false,
+        true,
+        "Guidance seeker under a dome; the missile flies toward what it sees.",
+        [
+            num("radius", "Radius", 0.05, 1.5, 0.25, 0.01, "m"),
+            pick("kind", "Seeker", SEEKERS, 0.0),
+            num("cone_deg", "Field of view", 2.0, 90.0, 30.0, 1.0, "deg"),
+            num("nav_gain", "Navigation gain", 2.0, 6.0, 4.0, 0.1, "")
+        ]
+    ),
+];
+
+impl PartKind {
+    pub fn def(self) -> &'static PartDef {
+        CATALOG
+            .iter()
+            .find(|d| d.kind == self)
+            .expect("every part kind has a catalogue entry")
+    }
+
+    pub fn from_id(id: &str) -> Option<PartKind> {
+        CATALOG.iter().find(|d| d.id == id).map(|d| d.kind)
+    }
+
+    pub fn id(self) -> &'static str {
+        self.def().id
+    }
+
+    pub fn name(self) -> &'static str {
+        self.def().name
+    }
+
+    /// Parts that make thrust.
+    pub fn is_engine(self) -> bool {
+        matches!(
+            self,
+            PartKind::RocketEngine
+                | PartKind::Booster
+                | PartKind::Jet
+                | PartKind::Propeller
+                | PartKind::Screw
+        )
+    }
+
+    /// Parts that split a craft when they fire.
+    pub fn separates(self) -> bool {
+        matches!(self, PartKind::Decoupler | PartKind::RadialDecoupler)
+    }
+}
+
+/// The node a new child uses to meet its parent's `parent_node`.
+pub fn default_child_node(child: PartKind, parent_node: &str) -> &'static str {
+    let def = child.def();
+    // Engines hang under wings and hulls by their pylon.
+    if parent_node == "surface"
+        && matches!(child, PartKind::Jet | PartKind::Propeller | PartKind::Screw)
+    {
+        return "pylon";
+    }
+    if !matches!(parent_node, "top" | "bottom") || !def.stack {
+        return match child {
+            PartKind::Wing | PartKind::Fin | PartKind::Rudder => "root",
+            PartKind::Wheel => "hub",
+            PartKind::Gear | PartKind::Leg => "mount",
+            PartKind::RadialDecoupler | PartKind::Rcs => "mount",
+            PartKind::CarBody | PartKind::Hull | PartKind::Gondola | PartKind::Motor => "top",
+            _ => "side",
+        };
+    }
+    match child {
+        // One-ended parts meet with their only stack node.
+        PartKind::Nose | PartKind::Seeker => "bottom",
+        PartKind::RocketEngine | PartKind::Booster | PartKind::HeatShield => "top",
+        _ => {
+            if parent_node == "top" {
+                "bottom"
+            } else {
+                "top"
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_kind_has_one_entry_with_sane_params() {
+        let kinds = [
+            PartKind::Capsule,
+            PartKind::Probe,
+            PartKind::Cockpit,
+            PartKind::Tube,
+            PartKind::Nose,
+            PartKind::Tank,
+            PartKind::Booster,
+            PartKind::RocketEngine,
+            PartKind::Jet,
+            PartKind::Propeller,
+            PartKind::Screw,
+            PartKind::Wing,
+            PartKind::Fin,
+            PartKind::Wheel,
+            PartKind::Gear,
+            PartKind::CarBody,
+            PartKind::Motor,
+            PartKind::Hull,
+            PartKind::Rudder,
+            PartKind::Envelope,
+            PartKind::Gondola,
+            PartKind::Decoupler,
+            PartKind::RadialDecoupler,
+            PartKind::Parachute,
+            PartKind::Leg,
+            PartKind::HeatShield,
+            PartKind::ReactionWheel,
+            PartKind::Rcs,
+            PartKind::Warhead,
+            PartKind::Seeker,
+        ];
+        assert_eq!(kinds.len(), CATALOG.len());
+        for k in kinds {
+            let d = k.def();
+            assert_eq!(PartKind::from_id(d.id), Some(k));
+            // The serde name is the catalogue id.
+            assert_eq!(serde_json::to_string(&k).unwrap(), format!("\"{}\"", d.id));
+            for p in d.params {
+                assert!(
+                    p.min <= p.default && p.default <= p.max,
+                    "{} {}",
+                    d.id,
+                    p.key
+                );
+                assert!(p.step > 0.0);
+            }
+        }
+    }
+}

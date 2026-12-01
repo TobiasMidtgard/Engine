@@ -1,0 +1,986 @@
+//! Designs to start from: two cars, a speedboat, an airship, a propeller plane, a twin-jet,
+//! a heavy launcher with boosters and a guided missile. Every one is a plain [`CraftDesign`]
+//! built from catalogue parts, so the creator opens and edits them like any saved design.
+
+use engine_core::math::Vec3;
+
+use super::catalog::PartKind;
+use super::{Attach, CraftDesign, CraftKind, Livery, Part, Symmetry, resolve};
+
+/// Every preset by name.
+pub fn all() -> Vec<(&'static str, CraftDesign)> {
+    vec![
+        ("coupe", coupe()),
+        ("pickup", pickup()),
+        ("speedboat", speedboat()),
+        ("airship", airship()),
+        ("prop_plane", prop_plane()),
+        ("twin_jet", twin_jet()),
+        ("heavy_launcher", heavy_launcher()),
+        ("missile", missile()),
+    ]
+}
+
+/// A preset by name.
+pub fn by_name(name: &str) -> Option<CraftDesign> {
+    all().into_iter().find(|(n, _)| *n == name).map(|(_, d)| d)
+}
+
+fn part(kind: PartKind, params: &[(&str, f32)]) -> Part {
+    let mut p = Part::new(kind);
+    for (k, v) in params {
+        p.set(k, *v);
+    }
+    p
+}
+
+fn on(mut p: Part, attach: Attach) -> Part {
+    p.attach = attach;
+    p
+}
+
+fn sym(mut p: Part, s: Symmetry) -> Part {
+    p.symmetry = s;
+    p
+}
+
+fn stage(mut p: Part, n: u32) -> Part {
+    p.stage = Some(n);
+    p
+}
+
+fn paint(mut p: Part, slot: u8) -> Part {
+    p.paint = slot;
+    p
+}
+
+/// Turn part `id` (by multiples of 90° about its own axes) so its local `axis` points along
+/// craft `want` as closely as possible (engines that must push forward).
+pub fn aim(design: &mut CraftDesign, id: u32, axis: Vec3, want: Vec3) {
+    let base = design
+        .part(id)
+        .map(|p| p.attach.rotation_deg)
+        .unwrap_or(Vec3::ZERO);
+    let mut best = (f32::MIN, base);
+    for x in 0..4 {
+        for y in 0..4 {
+            for z in 0..4 {
+                let deg = base + Vec3::new(x as f32, y as f32, z as f32) * 90.0;
+                if let Some(p) = design.part_mut(id) {
+                    p.attach.rotation_deg = deg;
+                }
+                let placed = resolve(design);
+                if let Some(pl) = placed.iter().find(|p| p.source == id && p.copy == 0) {
+                    // Prefer the smallest turn among equals.
+                    let score = pl.dir_to_craft(axis).dot(want) - 1e-4 * (x + y + z) as f32;
+                    if score > best.0 {
+                        best = (score, deg);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(p) = design.part_mut(id) {
+        p.attach.rotation_deg = best.1;
+    }
+}
+
+/// A front-engined, rear-drive sports coupé.
+pub fn coupe() -> CraftDesign {
+    let mut d = CraftDesign::new("Coupe", CraftKind::Car);
+    d.livery = Livery {
+        primary: 0xb3121d,
+        secondary: 0x16181c,
+        accent: 0xd8d8d8,
+        trim: 0x2b2d31,
+    };
+    let body = d.add(
+        part(
+            PartKind::CarBody,
+            &[
+                ("style", 0.0),
+                ("length", 4.45),
+                ("width", 1.88),
+                ("height", 1.22),
+                ("wheelbase", 2.62),
+                ("cabin", 0.42),
+                ("clearance", 0.12),
+                ("wheel_radius", 0.34),
+            ],
+        ),
+        None,
+    );
+    let wheel = |steer: f32, drive: f32, w: f32| {
+        part(
+            PartKind::Wheel,
+            &[
+                ("radius", 0.335),
+                ("width", w),
+                ("travel", 0.18),
+                ("steer", steer),
+                ("drive", drive),
+                ("grip", 1.15),
+            ],
+        )
+    };
+    d.add(
+        sym(
+            on(wheel(1.0, 0.0, 0.245), Attach::node("wheel_front")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        sym(
+            on(wheel(0.0, 1.0, 0.275), Attach::node("wheel_rear")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Motor,
+                &[("type", 0.0), ("power_kw", 330.0), ("gears", 7.0)],
+            ),
+            Attach::node("engine"),
+        ),
+        Some(body),
+    );
+    d
+}
+
+/// A four-wheel-drive diesel pickup.
+pub fn pickup() -> CraftDesign {
+    let mut d = CraftDesign::new("Pickup", CraftKind::Car);
+    d.livery = Livery {
+        primary: 0x2d4a5c,
+        secondary: 0x1b1d20,
+        accent: 0xc9a227,
+        trim: 0x3a3d42,
+    };
+    let body = d.add(
+        part(
+            PartKind::CarBody,
+            &[
+                ("style", 2.0),
+                ("length", 5.45),
+                ("width", 2.02),
+                ("height", 1.62),
+                ("wheelbase", 3.35),
+                ("cabin", 0.36),
+                ("clearance", 0.26),
+                ("wheel_radius", 0.44),
+            ],
+        ),
+        None,
+    );
+    let wheel = |steer: f32| {
+        part(
+            PartKind::Wheel,
+            &[
+                ("radius", 0.42),
+                ("width", 0.3),
+                ("travel", 0.3),
+                ("steer", steer),
+                ("drive", 1.0),
+                ("style", 1.0),
+                ("grip", 1.0),
+            ],
+        )
+    };
+    d.add(
+        sym(
+            on(wheel(1.0), Attach::node("wheel_front")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        sym(on(wheel(0.0), Attach::node("wheel_rear")), Symmetry::MIRROR),
+        Some(body),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Motor,
+                &[("type", 1.0), ("power_kw", 200.0), ("gears", 8.0)],
+            ),
+            Attach::node("engine"),
+        ),
+        Some(body),
+    );
+    d
+}
+
+/// A planing speedboat with twin screws, a rudder and a cabin.
+pub fn speedboat() -> CraftDesign {
+    let mut d = CraftDesign::new("Speedboat", CraftKind::Boat);
+    d.livery = Livery {
+        primary: 0xf2f1ec,
+        secondary: 0x1d3557,
+        accent: 0xb1262e,
+        trim: 0x9aa0a6,
+    };
+    let hull = d.add(
+        part(
+            PartKind::Hull,
+            &[
+                ("style", 0.0),
+                ("length", 9.5),
+                ("beam", 2.9),
+                ("depth", 1.45),
+                ("deadrise_deg", 21.0),
+                ("flare", 0.6),
+            ],
+        ),
+        None,
+    );
+    d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Gondola,
+                    &[("length", 3.2), ("width", 2.1), ("height", 1.05)],
+                ),
+                Attach::node("deck")
+                    .with_child_node("bottom")
+                    .with_offset(Vec3::new(0.0, 0.0, -0.2)),
+            ),
+            0,
+        ),
+        Some(hull),
+    );
+    let screw = d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Screw,
+                    &[("power_kw", 260.0), ("diameter", 0.48), ("blades", 4.0)],
+                ),
+                Attach::surface(0.9, 290.0),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(hull),
+    );
+    aim(&mut d, screw, Vec3::Y, Vec3::NEG_Z);
+    d.add(
+        on(
+            part(PartKind::Rudder, &[("span", 0.55), ("chord", 0.42)]),
+            Attach::surface(0.975, 270.0),
+        ),
+        Some(hull),
+    );
+    d
+}
+
+/// A helium airship: envelope, gondola, two propellers and a cross tail.
+pub fn airship() -> CraftDesign {
+    let mut d = CraftDesign::new("Airship", CraftKind::Airship);
+    d.livery = Livery {
+        primary: 0xc9ced3,
+        secondary: 0x2b3a55,
+        accent: 0xb5482a,
+        trim: 0x6b7078,
+    };
+    let env = d.add(
+        on(
+            part(
+                PartKind::Envelope,
+                &[
+                    ("length", 75.0),
+                    ("diameter", 18.0),
+                    ("gas", 0.0),
+                    ("fill", 0.97),
+                ],
+            ),
+            Attach::default().with_rotation(Vec3::new(-90.0, 0.0, 0.0)),
+        ),
+        None,
+    );
+    let gondola = d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Gondola,
+                    &[("length", 14.0), ("width", 3.0), ("height", 2.6)],
+                ),
+                Attach::surface(0.56, 90.0).with_out(-0.35),
+            ),
+            1,
+        ),
+        Some(env),
+    );
+    let prop = d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Propeller,
+                    &[("power_kw", 220.0), ("diameter", 2.9), ("blades", 3.0)],
+                ),
+                Attach::surface(0.55, 0.0)
+                    .with_child_node("pylon")
+                    .with_out(1.6),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(gondola),
+    );
+    aim(&mut d, prop, Vec3::Y, Vec3::NEG_Z);
+    d.add(
+        paint(
+            sym(
+                on(
+                    part(
+                        PartKind::Fin,
+                        &[
+                            ("span", 5.6),
+                            ("root_chord", 8.0),
+                            ("tip_chord", 4.0),
+                            ("sweep_deg", 35.0),
+                            ("control", 1.0),
+                        ],
+                    ),
+                    Attach::surface(0.09, 0.0).with_out(-0.3),
+                ),
+                Symmetry::radial(4),
+            ),
+            2,
+        ),
+        Some(env),
+    );
+    d
+}
+
+/// A four-seat, single-engine propeller plane with fixed tricycle gear.
+pub fn prop_plane() -> CraftDesign {
+    let mut d = CraftDesign::new("Prop plane", CraftKind::Plane);
+    d.livery = Livery {
+        primary: 0xf4f3ef,
+        secondary: 0x1f4e8c,
+        accent: 0xc8452c,
+        trim: 0x2e3238,
+    };
+    // Cabin section, nose forward (its +Y along the craft's −Z).
+    let cabin = d.add(
+        on(
+            part(
+                PartKind::Cockpit,
+                &[
+                    ("radius", 0.66),
+                    ("length", 3.2),
+                    ("taper", 0.78),
+                    ("canopy", 0.55),
+                ],
+            ),
+            Attach::default().with_rotation(Vec3::new(-90.0, 0.0, 0.0)),
+        ),
+        None,
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Propeller,
+                &[("power_kw", 160.0), ("diameter", 1.95), ("blades", 2.0)],
+            ),
+            Attach::node("top"),
+        ),
+        Some(cabin),
+    );
+    let tail = d.add(
+        on(
+            part(
+                PartKind::Tube,
+                &[
+                    ("length", 4.3),
+                    ("radius_top", 0.66),
+                    ("radius_bottom", 0.16),
+                    ("squareness", 0.2),
+                ],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(cabin),
+    );
+    let wing = d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 5.1),
+                        ("root_chord", 1.6),
+                        ("tip_chord", 1.15),
+                        ("sweep_deg", 2.0),
+                        ("dihedral_deg", 4.0),
+                        ("thickness", 0.14),
+                        ("camber", 0.03),
+                        ("flap", 0.25),
+                        ("control", 1.0),
+                    ],
+                ),
+                // Low wing: at the side, sunk to the cabin floor.
+                Attach::surface(0.5, 0.0)
+                    .with_offset(Vec3::new(-0.12, 0.0, -0.38))
+                    .with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(cabin),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 1.75),
+                        ("root_chord", 1.0),
+                        ("tip_chord", 0.62),
+                        ("sweep_deg", 8.0),
+                        ("dihedral_deg", 0.0),
+                        ("thickness", 0.1),
+                        ("camber", 0.0),
+                        ("flap", 0.35),
+                        ("control", 2.0),
+                    ],
+                ),
+                Attach::surface(0.12, 0.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(tail),
+    );
+    d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 1.35),
+                        ("root_chord", 1.25),
+                        ("tip_chord", 0.6),
+                        ("sweep_deg", 32.0),
+                        ("dihedral_deg", 0.0),
+                        ("thickness", 0.1),
+                        ("camber", 0.0),
+                        ("flap", 0.35),
+                        ("control", 3.0),
+                    ],
+                ),
+                Attach::surface(0.1, 270.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            1,
+        ),
+        Some(tail),
+    );
+    d.add(
+        sym(
+            on(
+                part(PartKind::Gear, &[("height", 0.62), ("wheel_radius", 0.21)]),
+                Attach::surface(0.12, 270.0),
+            ),
+            Symmetry::NONE,
+        ),
+        Some(wing),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Gear,
+                &[("height", 0.7), ("wheel_radius", 0.18), ("steer", 1.0)],
+            ),
+            Attach::surface(0.85, 90.0),
+        ),
+        Some(cabin),
+    );
+    d
+}
+
+/// A swept-wing twin-jet with engines under the wings.
+pub fn twin_jet() -> CraftDesign {
+    let mut d = CraftDesign::new("Twin jet", CraftKind::Plane);
+    d.livery = Livery {
+        primary: 0xf1f1ee,
+        secondary: 0x0f3057,
+        accent: 0xd7a21e,
+        trim: 0x8e949b,
+    };
+    let body = d.add(
+        on(
+            part(
+                PartKind::Tube,
+                &[
+                    ("length", 16.0),
+                    ("radius_top", 1.55),
+                    ("radius_bottom", 1.55),
+                ],
+            ),
+            Attach::default().with_rotation(Vec3::new(-90.0, 0.0, 0.0)),
+        ),
+        None,
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Cockpit,
+                &[
+                    ("radius", 1.55),
+                    ("length", 5.2),
+                    ("taper", 0.08),
+                    ("canopy", 0.0),
+                ],
+            ),
+            Attach::node("top"),
+        ),
+        Some(body),
+    );
+    let tail = d.add(
+        on(
+            part(
+                PartKind::Tube,
+                &[
+                    ("length", 8.5),
+                    ("radius_top", 1.55),
+                    ("radius_bottom", 0.35),
+                ],
+            ),
+            Attach::node("bottom").with_offset(Vec3::new(0.0, 0.0, 0.0)),
+        ),
+        Some(body),
+    );
+    let wing = d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 14.5),
+                        ("root_chord", 6.2),
+                        ("tip_chord", 1.6),
+                        ("sweep_deg", 27.0),
+                        ("dihedral_deg", 5.5),
+                        ("thickness", 0.13),
+                        ("camber", 0.025),
+                        ("flap", 0.24),
+                        ("control", 1.0),
+                    ],
+                ),
+                Attach::surface(0.66, 0.0)
+                    .with_offset(Vec3::new(-0.3, 0.0, -0.85))
+                    .with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    let jet = d.add(
+        on(
+            part(PartKind::Jet, &[("thrust_kn", 120.0), ("bypass", 5.5)]),
+            Attach::surface(0.3, 270.0)
+                .with_out(0.35)
+                .with_offset(Vec3::new(0.0, 0.0, 0.0)),
+        ),
+        Some(wing),
+    );
+    aim(&mut d, jet, Vec3::Y, Vec3::NEG_Z);
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 5.6),
+                        ("root_chord", 3.4),
+                        ("tip_chord", 1.3),
+                        ("sweep_deg", 32.0),
+                        ("dihedral_deg", 6.0),
+                        ("thickness", 0.1),
+                        ("camber", 0.0),
+                        ("flap", 0.3),
+                        ("control", 2.0),
+                    ],
+                ),
+                Attach::surface(0.1, 0.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(tail),
+    );
+    d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 6.2),
+                        ("root_chord", 5.2),
+                        ("tip_chord", 1.9),
+                        ("sweep_deg", 38.0),
+                        ("dihedral_deg", 0.0),
+                        ("thickness", 0.1),
+                        ("camber", 0.0),
+                        ("flap", 0.3),
+                        ("control", 3.0),
+                    ],
+                ),
+                Attach::surface(0.15, 270.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            1,
+        ),
+        Some(tail),
+    );
+    d.add(
+        on(
+            part(PartKind::Gear, &[("height", 2.0), ("wheel_radius", 0.5)]),
+            Attach::surface(0.16, 270.0),
+        ),
+        Some(wing),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Gear,
+                &[("height", 2.3), ("wheel_radius", 0.38), ("steer", 1.0)],
+            ),
+            Attach::surface(0.9, 90.0),
+        ),
+        Some(body),
+    );
+    d
+}
+
+/// A two-stage launcher with a crew capsule and two solid boosters.
+pub fn heavy_launcher() -> CraftDesign {
+    let mut d = CraftDesign::new("Heavy launcher", CraftKind::Rocket);
+    d.livery = Livery {
+        primary: 0xeeeeea,
+        secondary: 0x202227,
+        accent: 0xb0302a,
+        trim: 0x8a8f96,
+    };
+    let capsule = d.add(
+        part(
+            PartKind::Capsule,
+            &[("radius", 1.95), ("height", 3.4), ("crew", 4.0)],
+        ),
+        None,
+    );
+    d.add(
+        stage(
+            on(
+                part(PartKind::Parachute, &[("canopy_m", 22.0), ("radius", 0.5)]),
+                Attach::node("top"),
+            ),
+            5,
+        ),
+        Some(capsule),
+    );
+    let sep = d.add(
+        paint(
+            stage(
+                on(
+                    part(PartKind::Decoupler, &[("radius", 1.95), ("height", 0.35)]),
+                    Attach::node("bottom"),
+                ),
+                4,
+            ),
+            3,
+        ),
+        Some(capsule),
+    );
+    let adapter = d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Tube,
+                    &[
+                        ("length", 2.2),
+                        ("radius_top", 1.95),
+                        ("radius_bottom", 2.6),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(sep),
+    );
+    let upper = d.add(
+        on(
+            part(
+                PartKind::Tank,
+                &[("length", 11.0), ("radius", 2.6), ("propellant", 1.0)],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(adapter),
+    );
+    d.add(
+        stage(
+            on(
+                part(
+                    PartKind::RocketEngine,
+                    &[
+                        ("thrust_kn", 1100.0),
+                        ("expansion", 85.0),
+                        ("cycle", 2.0),
+                        ("propellant", 1.0),
+                        ("gimbal_deg", 6.0),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            3,
+        ),
+        Some(upper),
+    );
+    let inter = d.add(
+        paint(
+            stage(
+                on(
+                    part(PartKind::Decoupler, &[("radius", 2.6), ("height", 5.2)]),
+                    Attach::node("bottom"),
+                ),
+                3,
+            ),
+            1,
+        ),
+        Some(upper),
+    );
+    let core = d.add(
+        on(
+            part(
+                PartKind::Tank,
+                &[("length", 34.0), ("radius", 2.6), ("propellant", 0.0)],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(inter),
+    );
+    d.add(
+        stage(
+            on(
+                part(
+                    PartKind::RocketEngine,
+                    &[
+                        ("thrust_kn", 1050.0),
+                        ("expansion", 18.0),
+                        ("cycle", 0.0),
+                        ("propellant", 0.0),
+                        ("count", 9.0),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(core),
+    );
+    let mount = d.add(
+        paint(
+            stage(
+                sym(
+                    on(
+                        part(PartKind::RadialDecoupler, &[("size", 0.5)]),
+                        Attach::surface(0.3, 0.0),
+                    ),
+                    Symmetry::radial(2),
+                ),
+                2,
+            ),
+            3,
+        ),
+        Some(core),
+    );
+    let booster = d.add(
+        stage(
+            on(
+                part(
+                    PartKind::Booster,
+                    &[("length", 26.0), ("radius", 1.2), ("thrust_kn", 4200.0)],
+                ),
+                Attach::node("side").with_offset(Vec3::new(0.0, 6.0, 0.0)),
+            ),
+            1,
+        ),
+        Some(mount),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Nose,
+                &[("length", 4.2), ("radius", 1.2), ("shape", 0.0)],
+            ),
+            Attach::node("top"),
+        ),
+        Some(booster),
+    );
+    d
+}
+
+/// A guided air-to-air missile: seeker, warhead, guidance section, solid motor, canards and
+/// tail fins.
+pub fn missile() -> CraftDesign {
+    let mut d = CraftDesign::new("Missile", CraftKind::Missile);
+    d.livery = Livery {
+        primary: 0xd9dbd6,
+        secondary: 0x3b3f45,
+        accent: 0xc9a227,
+        trim: 0x6d7278,
+    };
+    let seeker = d.add(
+        part(
+            PartKind::Seeker,
+            &[
+                ("radius", 0.0825),
+                ("kind", 0.0),
+                ("cone_deg", 40.0),
+                ("nav_gain", 4.0),
+            ],
+        ),
+        None,
+    );
+    let warhead = d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Warhead,
+                    &[("radius", 0.0825), ("length", 0.45), ("mass_kg", 11.0)],
+                ),
+                Attach::node("bottom"),
+            ),
+            2,
+        ),
+        Some(seeker),
+    );
+    let guidance = d.add(
+        on(
+            part(
+                PartKind::Tube,
+                &[
+                    ("length", 0.6),
+                    ("radius_top", 0.0825),
+                    ("radius_bottom", 0.0825),
+                ],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(warhead),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Fin,
+                    &[
+                        ("span", 0.13),
+                        ("root_chord", 0.22),
+                        ("tip_chord", 0.05),
+                        ("sweep_deg", 55.0),
+                        ("control", 1.0),
+                    ],
+                ),
+                Attach::surface(0.7, 45.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(guidance),
+    );
+    let motor = d.add(
+        stage(
+            on(
+                part(
+                    PartKind::Booster,
+                    &[("length", 1.65), ("radius", 0.0825), ("thrust_kn", 14.0)],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(guidance),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Fin,
+                    &[
+                        ("span", 0.26),
+                        ("root_chord", 0.38),
+                        ("tip_chord", 0.14),
+                        ("sweep_deg", 40.0),
+                        ("control", 1.0),
+                    ],
+                ),
+                Attach::surface(0.08, 45.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(motor),
+    );
+    d
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn presets_round_trip_through_json() {
+        for (name, d) in all() {
+            let text = d.to_json();
+            let back = CraftDesign::from_json(&text).expect(name);
+            assert_eq!(back, d, "{name}");
+        }
+    }
+
+    #[test]
+    fn engines_on_vehicles_push_forward() {
+        for (name, d) in all() {
+            if d.kind.vertical() {
+                continue;
+            }
+            let placed = resolve(&d);
+            if let Some(p) = super::super::compile::propulsion(&placed) {
+                for e in &p.engines {
+                    assert!(e.direction.z < -0.95, "{name}: {} {}", e.name, e.direction);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cars_stand_on_their_wheels() {
+        for name in ["coupe", "pickup"] {
+            let d = by_name(name).unwrap();
+            let placed = resolve(&d);
+            let wheels: Vec<_> = placed
+                .iter()
+                .filter(|p| p.kind == PartKind::Wheel)
+                .collect();
+            assert_eq!(wheels.len(), 4, "{name}");
+            for w in &wheels {
+                let c = w.to_craft(Vec3::new(w.params.get("width") * 0.5, 0.0, 0.0));
+                let r = w.params.get("radius");
+                // Wheel bottoms near the ground under the body (y = 0).
+                assert!((c.y - r).abs() < 0.05, "{name}: {c} r {r}");
+                // Tyres at the body's sides.
+                assert!(c.x.abs() > 0.6, "{name}: {c}");
+            }
+        }
+    }
+
+    #[test]
+    fn wings_lie_flat_and_tails_stand_up() {
+        let d = prop_plane();
+        let placed = resolve(&d);
+        for p in placed.iter().filter(|p| p.kind == PartKind::Wing) {
+            let a = crate::craft::stats::panel_aero(p).unwrap();
+            let chord_fwd = p.dir_to_craft(Vec3::NEG_Z);
+            assert!(chord_fwd.z < -0.9, "{} chord {chord_fwd}", p.index);
+            assert!(a.normal.y > 0.9 || a.normal.x.abs() > 0.9, "{}", a.normal);
+        }
+    }
+}
