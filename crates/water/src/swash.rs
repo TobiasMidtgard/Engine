@@ -1324,16 +1324,20 @@ impl SwashBed {
     }
 
     /// Per cell as the GPU takes it: the bed, the still level ([`NO_LEVEL`]: none), the
-    /// strip's weight, 0.
+    /// strip's weight, and 1 where the cell's tile is in the band (0: it is not stepped).
     pub fn packed(&self) -> Vec<[f32; 4]> {
+        let t = self.n / TILE;
         self.bed
             .iter()
             .zip(&self.still)
-            .map(|(&b, &s)| {
+            .enumerate()
+            .map(|(k, (&b, &s))| {
+                let tile = (k / self.n / TILE) * t + (k % self.n) / TILE;
+                let band = self.band[tile] as u32 as f32;
                 if s.is_nan() {
-                    [b, NO_LEVEL, 0.0, 0.0]
+                    [b, NO_LEVEL, 0.0, band]
                 } else {
-                    [b, s, self.strip.weight(s - b), 0.0]
+                    [b, s, self.strip.weight(s - b), band]
                 }
             })
             .collect()
@@ -1791,6 +1795,30 @@ mod tests {
     fn noise(x: f32, z: f32) -> f32 {
         let h = ((x * 12.9898 + z * 78.233).sin() * 43758.547).fract();
         (h - 0.5) * 0.04
+    }
+
+    #[test]
+    fn the_gpu_is_told_which_tiles_are_in_the_band() {
+        // Two tiles by two, the band in the first and the last.
+        let n = 2 * TILE;
+        let bed = SwashBed {
+            origin: DVec2::ZERO,
+            n,
+            cell: 0.125,
+            datum: 0.0,
+            bed: vec![-0.5; n * n],
+            still: vec![0.0; n * n],
+            band: vec![true, false, false, true],
+            strip: Strip::default(),
+            version: 1,
+        };
+        let packed = bed.packed();
+        let flag = |i: usize, j: usize| packed[j * n + i][3];
+        assert_eq!(flag(0, 0), 1.0);
+        assert_eq!(flag(TILE - 1, TILE - 1), 1.0);
+        assert_eq!(flag(TILE, 0), 0.0);
+        assert_eq!(flag(0, TILE), 0.0);
+        assert_eq!(flag(n - 1, n - 1), 1.0);
     }
 
     #[test]

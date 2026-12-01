@@ -54,6 +54,9 @@ enum Lay {
     Rest,
     /// The grid moved by whole cells: carry the water along.
     Shift([i32; 2]),
+    /// The band drew in where it stands (smaller waves bring the strip nearer the shore):
+    /// the tiles it left go back to rest and are drawn no more.
+    Shed,
 }
 
 /// The damp sand and the breaking water read back per meter ([`SwashLink::set_reach`], the
@@ -172,7 +175,7 @@ pub struct SwashFrame {
 
 pub struct SwashGpu {
     layout: wgpu::BindGroupLayout,
-    pipelines: [wgpu::ComputePipeline; 11],
+    pipelines: [wgpu::ComputePipeline; 12],
     params: wgpu::Buffer,
     grid: Grid,
     /// Counts the grids made: whoever binds its textures binds them again when it changes.
@@ -196,6 +199,8 @@ pub struct SwashGpu {
     laid: Option<(u64, DVec2, f32)>,
     frame: Option<SwashFrame>,
     tile_count: u32,
+    /// The band's tiles as last laid ([`SwashBed::band`]).
+    band: Vec<bool>,
     lay: Lay,
     steps: u32,
     group: Option<wgpu::BindGroup>,
@@ -216,7 +221,8 @@ const SHIFT_OUT: usize = 7;
 const SHIFT_IN: usize = 8;
 const PUSH: usize = 9;
 const REACH: usize = 10;
-const ENTRIES: [&str; 11] = [
+const SHED: usize = 11;
+const ENTRIES: [&str; 12] = [
     "prep_a",
     "prep_b",
     "stage1",
@@ -228,6 +234,7 @@ const ENTRIES: [&str; 11] = [
     "shift_in",
     "push",
     "reach_damp",
+    "shed",
 ];
 
 fn entry(binding: u32, ty: wgpu::BindingType) -> wgpu::BindGroupLayoutEntry {
@@ -261,6 +268,11 @@ fn storage_texture() -> wgpu::BindingType {
         format: wgpu::TextureFormat::Rgba16Float,
         view_dimension: wgpu::TextureViewDimension::D2,
     }
+}
+
+/// Whether any tile of the band `was` is out of the band that `is` (the same grid's).
+fn left_the_band(was: &[bool], is: &[bool]) -> bool {
+    was.len() == is.len() && was.iter().zip(is).any(|(was, is)| *was && !*is)
 }
 
 /// The tiles the GPU works on: the band's (top bit set) and the ones round it it reads.
@@ -387,6 +399,7 @@ impl SwashGpu {
             laid: None,
             frame: None,
             tile_count: 0,
+            band: Vec::new(),
             lay: Lay::Nothing,
             steps: 0,
             probe: std::env::var_os("ENGINE_WATER_SWASH_DEBUG").map(|_| {
@@ -473,6 +486,7 @@ impl SwashGpu {
             self.grid = Grid::new(&shared.device, n);
             self.generation += 1;
             self.laid = None;
+            self.band.clear();
             self.reach_state = ReachRead::Idle;
         }
         // What stands in the water, from the grid's corner.
@@ -519,12 +533,17 @@ impl SwashGpu {
                     bed.version, bed.origin, self.tile_count
                 );
             }
+            // Tiles the band had and has no more are stepped no longer: left alone they
+            // stand as they were, and the waves of that moment stayed drawn out there, frozen
+            // (the cove's far water when its swell was turned down, 2026-12-01).
+            let left = left_the_band(&self.band, &bed.band);
+            self.band.clone_from(&bed.band);
             self.lay = match self.laid {
                 Some((_, origin, cell)) if cell == bed.cell => {
                     let step = ((bed.origin - origin) / cell as f64).round();
                     if step.x.abs() < n as f64 && step.y.abs() < n as f64 {
                         if step == DVec2::ZERO {
-                            Lay::Nothing
+                            if left { Lay::Shed } else { Lay::Nothing }
                         } else {
                             Lay::Shift([step.x as i32, step.y as i32])
                         }
@@ -793,6 +812,7 @@ impl SwashGpu {
                 run(SHIFT_OUT, (all, all));
                 run(SHIFT_IN, (all, all));
             }
+            Lay::Shed => run(SHED, (all, all)),
             Lay::Nothing => {}
         }
         self.lay = Lay::Nothing;
@@ -885,6 +905,17 @@ mod tests {
     #[test]
     fn params_match_the_shader() {
         assert_eq!(std::mem::size_of::<Params>(), 7 * 16);
+    }
+
+    #[test]
+    fn a_band_that_draws_in_sheds_the_tiles_it_left() {
+        let was = [true, true, false, false];
+        assert!(left_the_band(&was, &[true, false, false, false]));
+        assert!(!left_the_band(&was, &was));
+        // Grown, or another grid altogether (that one is laid afresh).
+        assert!(!left_the_band(&was, &[true, true, true, false]));
+        assert!(!left_the_band(&was, &[false; 9]));
+        assert!(!left_the_band(&[], &was));
     }
 
     #[test]

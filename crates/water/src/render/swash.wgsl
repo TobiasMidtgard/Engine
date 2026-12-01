@@ -652,6 +652,24 @@ fn rest(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
 }
 
+// The band drew in where the grid stands (`ground.w`: 1 in the band's tiles): the tiles it
+// left are stepped no more, so they go back to rest and are not drawn. Left as they were,
+// the waves of that moment stood out there frozen.
+@compute @workgroup_size(16, 16)
+fn shed(@builtin(global_invocation_id) id: vec3<u32>) {
+    let k = id.y * gn() + id.x;
+    let g = ground[k];
+    if (g.w > 0.5) { return; }
+    var h = 0.0;
+    if (g.y > NONE) { h = max(g.y - g.x, 0.0); }
+    water[k] = vec4<f32>(h, 0.0, 0.0, 0.0);
+    froth[k] = vec4<f32>(0.0);
+    targets[k] = vec4<f32>(0.0);
+    textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
+    textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(sand[k].xyz, g.x));
+    textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
+}
+
 // The grid moved by `params.shift` cells: carry the water and the sand along (into the
 // scratch halves), new cells at rest.
 @compute @workgroup_size(16, 16)
