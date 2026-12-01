@@ -967,7 +967,17 @@ pub fn firewood(size: u32, seed: u32) -> TexSet {
                 along_char + 0.1 * fbm(u * 9.0, v * 9.0, 0, 0, 2, 0.5, seed),
             );
         let scorch = 1.0 - smooth(0.5, 0.75, along_char);
-        let blocks = cells(u * 44.0, v * 15.0, 44, 15, 0.75, seed ^ 0x41);
+        // (Plates in rows, as char cracks along the grain and across it: cells set nearly
+        // on a grid, whose lines wander.)
+        let wander = |seed: u32| fbm(u * 13.0, v * 9.0, 0, 0, 2, 0.5, seed) - 0.5;
+        let blocks = cells(
+            (u + 0.006 * wander(seed ^ 0x42)) * 44.0,
+            (v + 0.016 * wander(seed ^ 0x43)) * 15.0,
+            44,
+            15,
+            0.42,
+            seed ^ 0x41,
+        );
         let gap = blocks.f2 - blocks.f1;
         let crack = 1.0 - smooth(0.015, 0.075, gap);
         let near = 1.0 - smooth(0.05, 0.3, gap);
