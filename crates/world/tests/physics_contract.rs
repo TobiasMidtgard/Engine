@@ -246,7 +246,8 @@ fn step_bodies(
         for imp in pending.iter().filter(|i| i.entity == e) {
             v.linear += imp.impulse / mass;
         }
-        v.linear += gravity.at(t.translation) * body.gravity_scale * dt as f32;
+        let a = gravity.at(t.translation) + gravity.frame_accel(t.translation, v.linear);
+        v.linear += a * body.gravity_scale * dt as f32;
         let mut pos = t.translation + v.linear.as_dvec3() * dt;
         for (s, surface_v) in &solid {
             if let Some(axis) = resolve(&mut pos, h.as_dvec3(), s) {

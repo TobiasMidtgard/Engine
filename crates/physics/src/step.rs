@@ -1833,6 +1833,7 @@ fn prepare_forces(
 ) {
     let region_g = sim.region(rid).world.gravity;
     let varying = !gravity.bodies.is_empty();
+    let spinning = gravity.frame_spin != Vec3::ZERO;
     // The awake bodies and those with forces set: a sleeping body without forces has nothing
     // to do here, and there may be thousands of them (settled debris).
     let mut entities: Vec<Entity> = {
@@ -1901,6 +1902,12 @@ fn prepare_forces(
             if dg.length_squared() > 1.0e-8 {
                 force += dg * mass * gravity_scale;
             }
+        }
+        // A world turning with its planet: Coriolis and centrifugal acceleration (scaled
+        // like gravity, so bodies that ignore gravity ignore these too).
+        if spinning {
+            let a = gravity.frame_accel(anchor + com.as_dvec3(), rb.linvel());
+            force += a * mass * gravity_scale;
         }
         let mut wet = false;
         if buoyancy

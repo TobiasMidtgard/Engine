@@ -75,6 +75,21 @@ world re-anchors on the next body.
   physics. `space.rails` lists coasting ships (body, altitude, speed, lowest and highest
   points, period). Orient a chase camera after `rails::fly` (`PostUpdate`), or it trails a
   frame behind a ship moving thousands of kilometers per frame.
+- **Planning orbits** (`maneuver.rs`). `hohmann`, `bi_elliptic`, `plane_change`,
+  `hohmann_phase` and `synodic_period` for transfers between circular orbits; `lambert` (the
+  path from one point to another in a given time, universal variables after Curtis, algorithm
+  5.2) for transfers between moving targets; `Node` for a planned burn in prograde / normal /
+  radial axes on a `Conic` (`apply`, `burn_time` by the rocket equation); `porkchop` and
+  `best_window` for departure dates against flight times between two bodies; and
+  `closest_approach` between two conics. `rails::predict` returns the path a coasting ship
+  will fly as `Leg`s, patched across spheres of influence exactly as the rails fly it, for
+  maps and planners. Checked against textbook answers (LEO to GEO 3.893 km/s, Curtis example
+  5.2, Earth to Mars Hohmann 259 days) in its tests.
+- **A world turning with a planet feels it.** While the world turns with the body it is near
+  (low over it), `Gravity::frame_spin` and `frame_pivot` carry the turn, and physics adds the
+  Coriolis and centrifugal acceleration (`Gravity::frame_accel`) to every awake dynamic body,
+  so a rocket climbing to orbit ends up in the orbit it would in the stars' frame. Read an
+  orbit's velocity with `Gravity::inertial_velocity`.
 - **Gravity, air and light.** Writes `Gravity::bodies` (the anchor and any body whose reach
   holds the focus; never what the anchor orbits, which it falls around with us, so on the
   Moon only the Moon pulls), sets the renderer's `Atmosphere` to the nearest body with air
@@ -105,7 +120,8 @@ world re-anchors on the next body.
 Reads: `SimulationFocus` / `FocusPoints`, `Time` (fixed steps, dilated), and with
 `follow_world_clock` the `WeatherState` time and day.
 
-Writes: body `Transform`s, `Gravity` (bodies, uniform = 0), `engine_render::Atmosphere`,
+Writes: body `Transform`s, `Gravity` (bodies, uniform = 0, and `frame_spin`/`frame_pivot`
+while the world turns with a body), `engine_render::Atmosphere`,
 `StarLight` lights and, with one, `WeatherState`'s sun direction, time and day, the
 `Transform`/`Velocity` of free entities when the world re-anchors, and those of free
 `RigidBody`s out in space while they coast through time warp (`OnRails`, reading their

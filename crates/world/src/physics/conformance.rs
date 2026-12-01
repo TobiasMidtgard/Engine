@@ -58,6 +58,7 @@ const CHECKS: &[(&str, CheckFn)] = &[
     ("raycast_hits_static_box", raycast_hits_static_box),
     ("impulse_changes_velocity", impulse_changes_velocity),
     ("uses_mass_overrides", uses_mass_overrides),
+    ("feels_a_turning_frame", feels_a_turning_frame),
     ("reports_contacts", reports_contacts),
     ("reports_contact_end", reports_contact_end),
     ("time_dilation_slows_bodies", time_dilation_slows_bodies),
@@ -502,6 +503,56 @@ fn uses_mass_overrides(install: &dyn Fn(&mut App)) -> Result<(), String> {
         v.angular.length() as f64,
         0.0,
         0.01,
+    )
+}
+
+/// In a world whose axes turn ([`crate::Gravity::frame_spin`], as the space module's frame
+/// that turns with a planet), a body at rest against the stars circles the axis the other
+/// way: Coriolis and centrifugal acceleration ([`crate::Gravity::frame_accel`]) must be
+/// added to dynamic bodies, or a rocket flown in such a frame ends in the wrong orbit.
+fn feels_a_turning_frame(install: &dyn Fn(&mut App)) -> Result<(), String> {
+    let mut app = app_with(install);
+    let spin = 0.5f32;
+    {
+        let mut g = app.world.resource_mut::<crate::Gravity>();
+        g.uniform = Vec3::ZERO;
+        g.bodies.clear();
+        g.frame_spin = Vec3::new(0.0, spin, 0.0);
+        g.frame_pivot = DVec3::ZERO;
+    }
+    // At rest against the stars: its world velocity is −ω×r.
+    let r0 = DVec3::new(10.0, 0.0, 0.0);
+    let v0 = -(Vec3::new(0.0, spin, 0.0).cross(r0.as_vec3()));
+    let body = app
+        .world
+        .spawn((
+            Transform::from_translation(r0),
+            RigidBody {
+                can_sleep: false,
+                linear_damping: 0.0,
+                angular_damping: 0.0,
+                ..RigidBody::dynamic()
+            },
+            Collider::sphere(0.25),
+            Velocity {
+                linear: v0,
+                angular: Vec3::ZERO,
+            },
+        ))
+        .id();
+    app.update_n(60);
+    // Seen from the turning world it circles the axis at the same radius and speed (without
+    // the Coriolis and centrifugal pull it would run off along a straight line: 11.2 m out
+    // after a second).
+    let got = position(&app, body);
+    let v = velocity(&app, body);
+    near("distance from the axis after 1 s", got.length(), 10.0, 0.15)?;
+    near("speed after 1 s", v.length() as f64, 5.0, 0.1)?;
+    near(
+        "motion along the circle (velocity·radius / speed)",
+        (v.as_dvec3().dot(got) / got.length() / 5.0).abs(),
+        0.0,
+        0.05,
     )
 }
 

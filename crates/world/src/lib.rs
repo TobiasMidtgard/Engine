@@ -473,6 +473,7 @@ mod tests {
                 mu: 3.986e14,
                 radius: 6.371e6,
             }],
+            ..Default::default()
         };
         let a = g.at(DVec3::new(0.0, 6.371e6, 0.0));
         assert!((a.y + 9.82).abs() < 0.05, "{a:?}");

@@ -239,6 +239,88 @@ fn next_event(conic: &Conic, p: usize, bodies: &[Body], t0: f64, t1: f64) -> Opt
     None
 }
 
+/// Why a [`Leg`] of a predicted path ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LegEnd {
+    /// The time asked for ran out.
+    Horizon,
+    /// Down into the body's air (or low space over an airless body): physics takes over.
+    Floor,
+    /// Out of the body's sphere of influence into its parent's.
+    Leave,
+    /// Into the sphere of influence of the body with this index.
+    Enter(usize),
+}
+
+/// One piece of a predicted path: free fall around one body.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Leg {
+    /// Index of the body (in the list given to [`predict`]).
+    pub body: usize,
+    /// The path, relative to that body (inertial axes).
+    pub conic: Conic,
+    pub start: f64,
+    pub end: f64,
+    pub ends: LegEnd,
+}
+
+/// The path a craft coasting on `conic` around `bodies[body]` from `conic.epoch` will fly up
+/// to `until` (space clock seconds), patched from one sphere of influence to the next exactly
+/// as the rails will fly it: what a map draws ahead of a ship, and what transfer planning
+/// checks against (at most `max_legs` legs).
+pub fn predict(
+    bodies: &[CelestialBody],
+    body: usize,
+    conic: Conic,
+    until: f64,
+    max_legs: usize,
+) -> Vec<Leg> {
+    let list: Vec<(Entity, CelestialBody)> = bodies
+        .iter()
+        .map(|b| (Entity::PLACEHOLDER, b.clone()))
+        .collect();
+    let states = propagate(&list, conic.epoch);
+    let table = table(&list, &states);
+    let mut legs = Vec::new();
+    let (mut conic, mut p, mut from) = (conic, body, conic.epoch);
+    while legs.len() < max_legs.max(1) {
+        let event = next_event(&conic, p, &table, from, until);
+        let (end, ends) = match event {
+            None => (until, LegEnd::Horizon),
+            Some((at, Event::Floor)) => (at, LegEnd::Floor),
+            Some((at, Event::Leave)) => (at, LegEnd::Leave),
+            Some((at, Event::Enter(c))) => (at, LegEnd::Enter(c)),
+        };
+        legs.push(Leg {
+            body: p,
+            conic,
+            start: from,
+            end,
+            ends,
+        });
+        match ends {
+            LegEnd::Horizon | LegEnd::Floor => break,
+            LegEnd::Leave => {
+                let Some(parent) = table[p].parent else {
+                    break;
+                };
+                let (r, v) = conic.state_at(end);
+                let (pr, pv) = table[p].relative(table[parent].mu, end);
+                conic = Conic::new(r + pr, v + pv, table[parent].mu, end);
+                p = parent;
+            }
+            LegEnd::Enter(c) => {
+                let (r, v) = conic.state_at(end);
+                let (cr, cv) = table[c].relative(table[p].mu, end);
+                conic = Conic::new(r - cr, v - cv, table[c].mu, end);
+                p = c;
+            }
+        }
+        from = end;
+    }
+    legs
+}
+
 /// The longest step (space seconds) a burn is applied in; a frame at a high warp is split
 /// into up to [`MAX_BURN_STEPS`] of them.
 const BURN_STEP_S: f64 = 2.0;

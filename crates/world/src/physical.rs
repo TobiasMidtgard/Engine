@@ -23,6 +23,15 @@ pub struct Gravity {
     /// Constant acceleration, m/s² (flat worlds). Set to zero when using bodies.
     pub uniform: Vec3,
     pub bodies: Vec<GravityBody>,
+    /// How fast the world's axes turn against the stars, rad/s in world axes (zero when they
+    /// don't). The space module turns the world with the planet it is near, so the ground
+    /// stands still; things moving in such a frame feel Coriolis and centrifugal
+    /// acceleration ([`Gravity::frame_accel`]), which physics backends add to every dynamic
+    /// body. Without them a rocket climbing to orbit in a turning frame ends in the wrong
+    /// orbit (Coriolis is 2Ωv ≈ 1.1 m/s² at orbital speed over Earth).
+    pub frame_spin: Vec3,
+    /// A point on the axis the world turns about (the planet's center), world meters.
+    pub frame_pivot: DVec3,
 }
 
 impl Default for Gravity {
@@ -30,11 +39,36 @@ impl Default for Gravity {
         Self {
             uniform: Vec3::new(0.0, -9.81, 0.0),
             bodies: Vec::new(),
+            frame_spin: Vec3::ZERO,
+            frame_pivot: DVec3::ZERO,
         }
     }
 }
 
 impl Gravity {
+    /// Acceleration a body at `p` moving at `v` (world, m/s) feels only because the world's
+    /// axes turn ([`Self::frame_spin`]): Coriolis −2ω×v plus centrifugal −ω×(ω×r), m/s²,
+    /// worked out in f64. Zero at once in frames that don't turn, so flat worlds pay nothing.
+    ///
+    /// The pull of [`Self::bodies`] is plain Newtonian gravity, so the centrifugal term is
+    /// real and goes on top of it. [`Self::uniform`] is already a flat world's effective g;
+    /// this is never added to it (a flat world has no frame spin).
+    pub fn frame_accel(&self, p: DVec3, v: Vec3) -> Vec3 {
+        if self.frame_spin == Vec3::ZERO {
+            return Vec3::ZERO;
+        }
+        let w = self.frame_spin.as_dvec3();
+        let r = p - self.frame_pivot;
+        let a = -2.0 * w.cross(v.as_dvec3()) - w.cross(w.cross(r));
+        a.as_vec3()
+    }
+
+    /// Velocity of a world point as seen from the stars' axes (not turning with the world):
+    /// `v + ω×r`, m/s. What orbits and guidance need from a world velocity.
+    pub fn inertial_velocity(&self, p: DVec3, v: Vec3) -> DVec3 {
+        v.as_dvec3() + self.frame_spin.as_dvec3().cross(p - self.frame_pivot)
+    }
+
     /// Acceleration at `p`, m/s².
     pub fn at(&self, p: DVec3) -> Vec3 {
         let mut a = self.uniform.as_dvec3();

@@ -3,6 +3,7 @@
 pub mod conic;
 pub mod demo;
 pub mod look;
+pub mod maneuver;
 pub mod nearby;
 pub mod orbit;
 pub mod rails;
@@ -24,7 +25,7 @@ use engine_world::{
 pub use conic::Conic;
 pub use look::{BodiesFeature, BodyHaze, BodyImpostor, BodyLook, BodyRings, LookBakes};
 pub use orbit::{AU, DAY, Orbit};
-pub use rails::{NoRails, OnRails, RailsLog};
+pub use rails::{Leg, LegEnd, NoRails, OnRails, RailsLog, predict};
 
 /// What kind of body (for maps and defaults).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -1314,6 +1315,15 @@ pub fn update_space(world: &mut World) {
         let mut g = world.resource_mut::<Gravity>();
         g.uniform = Vec3::ZERO;
         g.bodies = list;
+        // Turning with the anchor, the world's axes spin with it: physics adds the Coriolis
+        // and centrifugal pull of that spin, so free flight stays true to the stars.
+        if frame.rotating {
+            g.frame_spin = (current.0 * states[anchor].spin).as_vec3();
+            g.frame_pivot = states[anchor].world_position;
+        } else {
+            g.frame_spin = Vec3::ZERO;
+            g.frame_pivot = DVec3::ZERO;
+        }
     }
 
     // Physical air for every body (they are matched by μ, so the list does not depend on

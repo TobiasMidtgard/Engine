@@ -262,6 +262,7 @@ mod tests {
                     radius: 1.7374e6,
                 },
             ],
+            ..Default::default()
         };
         let air = Atmospheres {
             bodies: vec![BodyAtmosphere {
