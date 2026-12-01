@@ -13,6 +13,7 @@ pub mod events;
 pub mod exhaust;
 pub mod models;
 pub mod presets;
+pub mod rocket;
 pub mod ship;
 pub mod tire;
 pub mod visuals;

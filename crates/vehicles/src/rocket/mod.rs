@@ -1,0 +1,28 @@
+//! Rockets and missiles built from parts: stages, tanks and engines whose thrust and Isp
+//! follow the air pressure, decouplers that drop spent stages as bodies of their own,
+//! gimballed steering, drag by Mach number and heating on the way home.
+//!
+//! [`design`] holds the plain-data [`RocketDesign`] a vehicle creator writes and the
+//! [`stage_stats`] it shows.
+
+pub mod design;
+
+pub use design::{
+    DecouplerSpec, EngineSpec, FinSpec, GuidanceSpec, HeatShieldSpec, ParachuteSpec, PartKind,
+    PartSpec, Propellant, RcsSpec, ReactionWheelSpec, RocketDesign, StageEvent, StageStats,
+    TankSpec, stage_stats,
+};
+
+use engine_core::prelude::*;
+
+/// One part of a flying rocket: a child entity of the rocket's body, placed at the part's
+/// craft-local pose. A vehicle creator parents its drawn model under it; when the part's
+/// stage drops away the entity moves to the dropped body with it, so its model follows.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RocketPart {
+    /// `PartSpec::part` of the design.
+    pub index: u32,
+    /// The design part's `stage` number.
+    pub stage: u32,
+}
