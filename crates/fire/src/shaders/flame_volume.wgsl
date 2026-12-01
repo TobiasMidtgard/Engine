@@ -139,7 +139,7 @@ const TIP_GAPS: f32 = 3.2;
 // logs through it).
 const HIDES: f32 = 0.4;
 // How hard a thin veil of flame and a fire's heart are exposed (see `hue` below).
-const EXPOSED: vec2<f32> = vec2<f32>(0.7, 7.0);
+const EXPOSED: vec2<f32> = vec2<f32>(0.7, 4.5);
 
 @fragment
 fn fs_volume(in: VsOut) -> @location(0) vec4<f32> {
