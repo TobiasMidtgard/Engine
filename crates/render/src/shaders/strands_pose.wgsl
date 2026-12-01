@@ -57,8 +57,8 @@ const DEEP: vec2<f32> = vec2<f32>(0.008, 0.02);
 // The hairs of a piece a blade cut off come apart as they fall: how far each drifts from the
 // piece (m), how far it turns (radians), how much of the fall the last of them is behind, and
 // the share of the piece's time (see `shed`) in which they come apart and catch up.
-const SHED_DRIFTS: f32 = 0.07;
-const SHED_TURNS: f32 = 1.1;
+const SHED_DRIFTS: f32 = 0.03;
+const SHED_TURNS: f32 = 0.4;
 const SHED_LAGS: f32 = 0.6;
 const SHED_APART: vec2<f32> = vec2<f32>(0.2, 0.3);
 
@@ -456,7 +456,9 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
             let r = fract(f32(s) * vec4<f32>(0.754877, 0.569840, 0.438579, 0.618034)
                 + vec4<f32>(0.31, 0.17, 0.73, 0.0));
             let apart = smoothstep(0.0, SHED_APART.x, shed);
-            let lag = SHED_LAGS * r.z * (1.0 - smoothstep(0.02, SHED_APART.y, shed));
+            // (Few fall far behind: with as many at every share of the fall, the piece was drawn
+            // out into a veil from the cut down to where its lock had fallen to.)
+            let lag = SHED_LAGS * r.z * r.z * r.z * r.z * (1.0 - smoothstep(0.02, SHED_APART.y, shed));
             let k = min(u32(mid_j), per - 1u);
             var mid = rest[inst.first.x + s * per + k].xyz + mix(mid_off, end_off, lag);
             q = p.xyz + mix(off, end_off, lag);

@@ -111,9 +111,16 @@ const WET_HOLDS: f32 = 0.0002;
 /// Seconds a piece of hair cut off is simulated and drawn for: it falls, lies where it fell,
 /// and is gone.
 pub const SHED_SECS: f32 = 4.0;
-/// A falling piece's drag, 1/s: clippings sink through still air at about a meter and a half
-/// a second.
-const PIECE_DRAG: f32 = 6.5;
+/// A falling piece's drag, 1/s, from the lock that falls fastest to the one that falls
+/// slowest: a cut lock drops at three to four meters a second and a thin one at half that,
+/// so the hair a blade took off comes down as locks one after another. (All sinking alike at
+/// a meter and a half a second, it came down as one sheet in the shape it was cut in.)
+const PIECE_DRAG: [f32; 2] = [2.6, 5.6];
+/// How much more or less of that drag a piece's ends have than its middle: one end leads and
+/// the piece turns as it falls.
+const PIECE_TUMBLES: f32 = 0.35;
+/// The air a falling lock slips sideways on, m/s^2, each lock its own way.
+const PIECE_SLIPS: f32 = 0.7;
 /// A piece cut off slides on what it lies on less by this times how far it was pressed in.
 const PIECE_RUBS: f32 = 0.6;
 
@@ -1930,7 +1937,17 @@ impl Step<'_> {
         let h = self.dt / self.substeps as f32;
         let air =
             self.carrier_vel + self.wind_dir * (self.wind_strength / self.cfg.wind_feel.max(1e-3));
-        let drag = (-PIECE_DRAG * h).exp();
+        // Each lock falls its own way: how fast, which end first, and where it slips to.
+        let lot = |k: f32| (strand.seed * k).fract();
+        let drag = PIECE_DRAG[0] + (PIECE_DRAG[1] - PIECE_DRAG[0]) * lot(57.31);
+        let leads = PIECE_TUMBLES * (2.0 * lot(23.17) - 1.0);
+        let way = std::f32::consts::TAU * lot(91.73);
+        let slip = Vec3::new(way.cos(), 0.0, way.sin()) * (PIECE_SLIPS * lot(37.91));
+        let span = (end - at).max(2) as f32 - 1.0;
+        let drags: [f32; MAX_VERTS] = std::array::from_fn(|i| {
+            let along = (i.saturating_sub(at) as f32 / span).min(1.0) - 0.5;
+            (-drag * (1.0 + 2.0 * leads * along) * h).exp()
+        });
         for s in 0..self.substeps as usize {
             let caps = &self.posed[s * self.caps..(s + 1) * self.caps];
             let before: [Vec3; MAX_VERTS] = std::array::from_fn(|i| {
@@ -1941,7 +1958,7 @@ impl Step<'_> {
                 }
             });
             for i in at..end {
-                let w = air + (vel[first + i] - air) * drag + self.gravity * h;
+                let w = air + (vel[first + i] - air) * drags[i] + (self.gravity + slip) * h;
                 pos[first + i] += w * h;
             }
             // How far each point was pushed out of what it lies on, and which way.
@@ -2938,6 +2955,50 @@ mod tests {
                 .surface_at(&sim.frames, Vec3::new(0.0, 1.0, 0.0))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn cut_locks_fall_one_after_another_and_not_as_one_sheet() {
+        let (mut sim, mut tress) = head(32, 16);
+        for _ in 0..120 {
+            tress.step(&mut sim, 1.0 / 60.0);
+        }
+        let tips: Vec<Vec3> = tress
+            .strands
+            .iter()
+            .map(|s| sim.pos[(s.first + s.count) as usize - 1])
+            .collect();
+        for k in 0..32 {
+            assert!(tress.cut(k, 9, 0.5));
+        }
+        for _ in 0..30 {
+            tress.step(&mut sim, 1.0 / 60.0);
+        }
+        let fell: Vec<f32> = tress
+            .strands
+            .iter()
+            .zip(&tips)
+            .map(|(s, tip)| tip.y - sim.pos[(s.first + s.count) as usize - 1].y)
+            .collect();
+        let (least, most) = fell
+            .iter()
+            .fold((f32::MAX, 0.0f32), |(lo, hi), f| (lo.min(*f), hi.max(*f)));
+        // Half a second on, the slowest lock is well on its way and the fastest two hands
+        // ahead of it.
+        assert!(least > 0.35, "the slowest fell {least}");
+        assert!(most - least > 0.12, "they fell {least} to {most}");
+        // And they have slipped apart sideways, each its own way.
+        let aside: Vec<Vec3> = tress
+            .strands
+            .iter()
+            .zip(&tips)
+            .map(|(s, tip)| {
+                (sim.pos[(s.first + s.count) as usize - 1] - *tip) * Vec3::new(1.0, 0.0, 1.0)
+            })
+            .collect();
+        let mean = aside.iter().sum::<Vec3>() / 32.0;
+        let spread = aside.iter().map(|a| a.distance(mean)).fold(0.0, f32::max);
+        assert!(spread > 0.02, "slipped apart {spread}");
     }
 
     #[test]
