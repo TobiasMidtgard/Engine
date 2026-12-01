@@ -28,7 +28,7 @@ struct Params {
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read_write> water: array<vec4<f32>>;   // (h, hu, hv, foam·h): this frame's, then a stage's
 @group(0) @binding(2) var<storage, read_write> slopes: array<vec4<f32>>;  // per cell, along x then z: (h, level, u, v)
-@group(0) @binding(3) var<storage, read> ground: array<vec4<f32>>;        // bed, still level (NONE: none), the strip's weight, unused
+@group(0) @binding(3) var<storage, read> ground: array<vec4<f32>>;        // bed, still level (NONE: none), the strip's weight, flags (1: its tile is in the band, 2: a rock stands in it)
 @group(0) @binding(4) var<storage, read_write> sand: array<vec4<f32>>;    // sheen, damp, mark, foam while covered
 @group(0) @binding(5) var<storage, read_write> targets: array<vec4<f32>>; // the surface's height, velocity x, z, foam
 @group(0) @binding(6) var<storage, read> tiles: array<u32>;
@@ -41,9 +41,10 @@ struct Params {
 @group(0) @binding(13) var<storage, read> waves: array<vec4<f32>>;        // per wave: (dir x, z, k, amp), (ω, phase at the corner, 0, 0)
 @group(0) @binding(14) var<storage, read_write> press: array<f32>;        // pressure head of what stands in the water (m)
 @group(0) @binding(15) var<storage, read> pushes: array<vec4<f32>>;      // per push: (x, z from the corner, radius, depth), (stir x, z, foam, stirs 1/0); then from MAX_PUSHES per pour: (x, z, radius, depth), (velocity x, z, foam, 0)
-@group(0) @binding(16) var<storage, read_write> reach: array<vec4<f32>>; // per meter: (damp, breaking, its level, its wall share), (its velocity x, z, 0, 0), (mean depth, mean velocity x, z, mean level or NONE where it doesn't run free)
+@group(0) @binding(16) var<storage, read_write> reach: array<vec4<f32>>; // per meter: (damp, breaking, its level, its wall share), (its velocity x, z, 0, 0), (mean depth, mean velocity x, z, mean level or NONE where it doesn't run free), (where in the meter it breaks hardest, x, z from its middle in meters; what throws it up there, x, z in m/s)
 @group(0) @binding(17) var<storage, read_write> froth: array<vec4<f32>>; // air under the surface, breaking now, sand stirred up, unused
 @group(0) @binding(18) var out_c: texture_storage_2d<rgba16float, write>; // the same, for the water shader
+@group(0) @binding(19) var out_d: texture_storage_2d<rgba16float, write>; // how the sheet moves: velocity x, z (m/s), two waves closing on each other (m/s), the still level there (m over the datum; NONE: no lake's)
 
 // Cells per side (256 to 1024 by the simulation quality: `crate::swash::cell_for`).
 fn gn() -> u32 {
@@ -86,6 +87,12 @@ const SILT_FULL: f32 = 3.0;
 const SILT_UP_S: f32 = 0.4;
 const SILT_DOWN_S: f32 = 2.5;
 const WALL_M: f32 = 0.05;
+// The steepest a dry cell's drawn level climbs away from water (m/m).
+const DRY_RISE: f32 = 0.3;
+// How far a dry cell looks for water to be held by, cells.
+const DRY_REACH: i32 = 64;
+// Water on a rock's dome is drawn from this deep, fully at twice it (m).
+const ROCK_FILM_M: f32 = 0.07;
 
 // `swash::crest_energy`: how hard water `h` deep is breaking, moving at `v`, its surface
 // sloping by `grad`, its velocity diverging by `div`, running at `into_wall` into ground that
@@ -424,6 +431,49 @@ fn sample_targets(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocatio
     targets[w.k] = vec4<f32>(eta, vel, saturate(r.y));
 }
 
+// Whether cell `k` holds water that is drawn (not a film on a rock's dome, which is not).
+fn shown(k: u32) -> bool {
+    let h = water[k].x;
+    return h > DRY_M && !((u32(ground[k].w) & 2u) != 0u && h < 2.0 * ROCK_FILM_M);
+}
+
+// The level a cell with no water to draw is drawn at (`g`: its ground).
+fn dry_level(i: i32, j: i32, g: vec4<f32>) -> f32 {
+    // Next to water: just under its level, so the drawn waterline comes from the real
+    // ground's depth test, not from these cells. (All eight round it: the surface between
+    // four cells is drawn from all four, so a dry cell corner to corner with a wet one shares
+    // a patch with it.)
+    let dirs = array<vec2<i32>, 8>(vec2<i32>(1, 0), vec2<i32>(-1, 0), vec2<i32>(0, 1), vec2<i32>(0, -1),
+                                   vec2<i32>(1, 1), vec2<i32>(-1, 1), vec2<i32>(1, -1), vec2<i32>(-1, -1));
+    var best = NONE;
+    for (var m = 0; m < 8; m++) {
+        let k = at(i + dirs[m].x, j + dirs[m].y);
+        if (shown(k)) { best = max(best, water[k].x + ground[k].x); }
+    }
+    if (best > NONE) { return best - 0.01; }
+    // Further off: just under its own ground, so a sheet running up a beach meets it there.
+    // Never above the still water, though: the mesh between cell centers is a straight
+    // chord, and up a bank steeper than the cells (a crag's foot, a river's cut bank) a
+    // chord from the waterline to a dry cell drawn just under its own ground runs out of
+    // the slope, glassy shards metres above the water (playtest 2026-11-01 item 6). Held
+    // under the still level the sheet stays inside the bank, and the ground's depth test
+    // still draws the waterline.
+    var dry = g.x - 0.05;
+    if (g.y > NONE) { dry = min(dry, g.y - 0.05); }
+    // Where there is no still level (past the lake's edge: the foot of the wall round a
+    // cove) the same is kept by the water nearby: no higher over it than a beach would
+    // climb in that distance. The surface's own mesh is coarser than the cells far from the
+    // eye (meters between its points across a cove), and a point of it on a wall's top drawn
+    // at the wall's height lifts a tent of water up to it: so this reaches that far out.
+    for (var r = 2; r <= DRY_REACH; r *= 2) {
+        for (var m = 0; m < 8; m++) {
+            let k = at(i + dirs[m].x * r, j + dirs[m].y * r);
+            if (shown(k)) { dry = min(dry, water[k].x + ground[k].x + DRY_RISE * f32(r) * params.grid.y); }
+        }
+    }
+    return dry;
+}
+
 @compute @workgroup_size(16, 16)
 fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let w = work(wg.x, l.xy);
@@ -437,6 +487,7 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
     let fade = exp(-dt / max(params.look.x, 1e-3));
     var level = c.x + g.x;
     var foam = 0.0;
+    var flow = vec4<f32>(0.0);
     if (c.x > DRY_M) {
         let v = vec2<f32>(velocity(c.x, c.y), velocity(c.x, c.z));
         // A bore front: the surface steep and the water running into the slope.
@@ -476,6 +527,7 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
         if (e.x > DRY_M && wst.x > DRY_M) { closing.x = max(min(velocity(wst.x, wst.y), -velocity(e.x, e.y)), 0.0); }
         if (nth.x > DRY_M && sth.x > DRY_M) { closing.y = max(min(velocity(sth.x, sth.z), -velocity(nth.x, nth.z)), 0.0); }
         let crest = crest_energy(c.x, v, grad, div, into_wall, length(closing));
+        flow = vec4<f32>(v, length(closing), 0.0);
         make += CREST_FOAM * crest.x * dt;
         // The air leaves a thin sheet in a moment: it has centimeters to rise.
         let air_life = mix(AIR_THIN_S, AIR_LIFE_S, smoothstep(0.15, 1.0, c.x));
@@ -511,30 +563,28 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
         let table = g.y > NONE && g.x <= g.y + TABLE_M;
         if (!table) { s.y *= exp(-dt / DAMP_S); }
         s.z *= exp(-dt / MARK_S);
-        // Drawn just under the wet neighbours' level, so the drawn waterline comes from the
-        // real ground's depth test, not from these cells.
-        var best = NONE;
-        let nb = array<u32, 4>(at(w.i + 1, w.j), at(w.i - 1, w.j), at(w.i, w.j + 1), at(w.i, w.j - 1));
-        for (var m = 0; m < 4; m++) {
-            let o = water[nb[m]];
-            if (o.x > DRY_M) { best = max(best, o.x + ground[nb[m]].x); }
-        }
-        // Never above the still water, though: the mesh between cell centers is a straight
-        // chord, and up a bank steeper than the cells (a crag's foot, a river's cut bank) a
-        // chord from the waterline to a dry cell drawn just under its own ground runs out of
-        // the slope, glassy shards metres above the water (playtest 2026-11-01 item 6). Held
-        // under the still level the sheet stays inside the bank, and the ground's depth test
-        // still draws the waterline.
-        var dry = g.x - 0.05;
-        if (g.y > NONE) { dry = min(dry, g.y - 0.05); }
-        level = select(dry, best - 0.01, best > NONE);
+        level = dry_level(w.i, w.j, g);
+    }
+    // On a rock the bed is its dome, rounder than the rock: a film left draining off it would
+    // be drawn as a pool cut through the rock's top. Only water deep enough to be going over
+    // the rock is drawn there; the rest is drawn as a dry cell is.
+    var drawn = c.x;
+    var seen = 1.0;
+    if ((u32(g.w) & 2u) != 0u && c.x > DRY_M) {
+        let over = smoothstep(ROCK_FILM_M, 2.0 * ROCK_FILM_M, c.x);
+        level = mix(dry_level(w.i, w.j, g), level, over);
+        drawn = c.x * over;
+        foam *= over;
+        flow *= over;
+        seen = over;
     }
     sand[k] = s;
     froth[k] = fr;
     let p = vec2<i32>(w.i, w.j);
-    textureStore(out_a, p, vec4<f32>(level, c.x, g.z, foam));
+    textureStore(out_a, p, vec4<f32>(level, drawn, g.z, foam));
     textureStore(out_b, p, vec4<f32>(s.x, s.y, s.z, g.x));
-    textureStore(out_c, p, fr);
+    textureStore(out_c, p, fr * seen);
+    textureStore(out_d, p, vec4<f32>(flow.xyz, g.y));
 }
 
 // What stands in the water this frame (`crate::swash::SwashField::push`): its pressure, over
@@ -596,7 +646,7 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= m || id.y >= m) { return; }
     var d = 0.0;
     var best = vec4<f32>(0.0);
-    var at = 0u;
+    var hot = 0u;
     // For what floats or stands in it: the water over the meter (depth, momentum), and how
     // high it stands.
     var sum = vec3<f32>(0.0);
@@ -620,14 +670,36 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
             f.y *= max(smoothstep(0.08, 0.3, water[k].x), f.w);
             if (f.y > best.y) {
                 best = f;
-                at = k;
+                hot = k;
             }
         }
     }
-    let c = water[at];
-    let o = 3u * (id.y * m + id.x);
-    reach[o] = vec4<f32>(d, best.y, c.x + ground[at].x, best.w);
-    reach[o + 1u] = vec4<f32>(velocity(c.x, c.y), velocity(c.x, c.z), 0.0, 0.0);
+    let c = water[hot];
+    let o = 4u * (id.y * m + id.x);
+    let v = vec2<f32>(velocity(c.x, c.y), velocity(c.x, c.z));
+    reach[o] = vec4<f32>(d, best.y, c.x + ground[hot].x, best.w);
+    reach[o + 1u] = vec4<f32>(v, 0.0, 0.0);
+    // What throws it up there, for the spray's curtain: the water either side closing on it,
+    // or the wall it runs into (the way and the speed, m/s). The curtain stands across that.
+    let ai = i32(hot % gn());
+    let aj = i32(hot / gn());
+    var thrown = vec2<f32>(0.0);
+    let e = water[at(ai + CLASH_CELLS, aj)];
+    let wst = water[at(ai - CLASH_CELLS, aj)];
+    let nth = water[at(ai, aj + CLASH_CELLS)];
+    let sth = water[at(ai, aj - CLASH_CELLS)];
+    if (e.x > DRY_M && wst.x > DRY_M) { thrown.x = max(min(velocity(wst.x, wst.y), -velocity(e.x, e.y)), 0.0); }
+    if (nth.x > DRY_M && sth.x > DRY_M) { thrown.y = max(min(velocity(sth.x, sth.z), -velocity(nth.x, nth.z)), 0.0); }
+    let level = c.x + ground[hot].x;
+    let dirs = array<vec2<f32>, 4>(vec2<f32>(1.0, 0.0), vec2<f32>(-1.0, 0.0), vec2<f32>(0.0, 1.0), vec2<f32>(0.0, -1.0));
+    let nb = array<u32, 4>(at(ai + 1, aj), at(ai - 1, aj), at(ai, aj + 1), at(ai, aj - 1));
+    for (var q = 0; q < 4; q++) {
+        if (nb[q] != hot && water[nb[q]].x <= DRY_M && ground[nb[q]].x > level + WALL_M) {
+            thrown += dirs[q] * max(dot(v, dirs[q]), 0.0);
+        }
+    }
+    let within = (vec2<f32>(f32(hot % gn() % block), f32(hot / gn() % block)) + 0.5) / f32(block) - 0.5;
+    reach[o + 3u] = vec4<f32>(within, thrown);
     // A meter mostly dry or mostly the lake's has none to speak of.
     if (wet_cells * 4.0 >= f32(block * block)) {
         reach[o + 2u] = vec4<f32>(sum.x / wet_cells, sum.yz / max(sum.x, H_EPS), levels / wet_cells);
@@ -650,6 +722,7 @@ fn rest(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
     textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, g.x));
     textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
+    textureStore(out_d, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, g.y));
 }
 
 // The band drew in where the grid stands (`ground.w`: 1 in the band's tiles): the tiles it
@@ -659,7 +732,7 @@ fn rest(@builtin(global_invocation_id) id: vec3<u32>) {
 fn shed(@builtin(global_invocation_id) id: vec3<u32>) {
     let k = id.y * gn() + id.x;
     let g = ground[k];
-    if (g.w > 0.5) { return; }
+    if ((u32(g.w) & 1u) != 0u) { return; }
     var h = 0.0;
     if (g.y > NONE) { h = max(g.y - g.x, 0.0); }
     water[k] = vec4<f32>(h, 0.0, 0.0, 0.0);
@@ -668,6 +741,7 @@ fn shed(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
     textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(sand[k].xyz, g.x));
     textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
+    textureStore(out_d, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, g.y));
 }
 
 // The grid moved by `params.shift` cells: carry the water and the sand along (into the
@@ -699,6 +773,7 @@ fn shift_in(@builtin(global_invocation_id) id: vec3<u32>) {
     froth[k] = vec4<f32>(0.0);
     targets[k] = vec4<f32>(0.0);
     textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
+    textureStore(out_d, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, ground[k].y));
     textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
     textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(sand[k].xyz, ground[k].x));
 }

@@ -12,7 +12,9 @@
 //! (the surf only runs while frames are drawn); `GALLERY_SERIES=n,step` takes n more pictures of
 //! each view, `step` frames apart; `GALLERY_WATER_QUALITY=ultra` sets how fine the shallows run.
 //! `GALLERY_BEND=ball|clash` starts the water caster's scene at a view (`bend`, `clash`) and
-//! `GALLERY_FILM=n` then saves the next n frames (30 a second), for a film.
+//! `GALLERY_FILM=n` then saves the next n frames (30 a second), for a film. `GALLERY_EYE=x,y,z,
+//! x,y,z` takes the views asked for from that eye, looking at that point; `GALLERY_FILM_SKIP=n`
+//! runs n frames before a film starts.
 //!
 //! The dispersive ripples run on the CPU while the simulation runs without drawing, and the
 //! GPU picks them up for the pictures (`ENGINE_WATER_CPU_RIPPLES=1` draws the ripple grid's
@@ -444,6 +446,15 @@ fn main() {
             continue;
         }
         let (mut eye, mut target) = (DVec3::from_array(*eye), DVec3::from_array(*target));
+        // `GALLERY_EYE=x,y,z,x,y,z`: the views asked for are taken from this eye, looking at
+        // this point, instead of from their own (a closer look at something).
+        if let Some(v) = std::env::var("GALLERY_EYE").ok().and_then(|v| {
+            let v: Vec<f64> = v.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+            (v.len() == 6).then_some(v)
+        }) {
+            eye = DVec3::new(v[0], v[1], v[2]);
+            target = DVec3::new(v[3], v[4], v[5]);
+        }
         // The swirl view looks down on the motorboat.
         if *key == "swirl" {
             let mut q = app.world.query::<(&Name, &GlobalTransform)>();
@@ -532,6 +543,20 @@ fn main() {
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .unwrap_or(0);
+        // `GALLERY_FILM_SKIP=n`: n frames first, drawn small and not kept (to where the film
+        // should start).
+        if let Some(skip) = std::env::var("GALLERY_FILM_SKIP")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|n| *n > 6 && film > 0)
+        {
+            let mut win = app.world.resource_mut::<Window>();
+            (win.width, win.height) = (size[0] / 8, size[1] / 8);
+            app.update_n(skip - 6);
+            let mut win = app.world.resource_mut::<Window>();
+            (win.width, win.height) = (size[0], size[1]);
+            app.update_n(6);
+        }
         for k in 1..=film {
             // The frame's own picture (a capture of its own would draw, and step the
             // swash, a second time).

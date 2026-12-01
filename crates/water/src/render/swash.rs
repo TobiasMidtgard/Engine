@@ -1,7 +1,9 @@
 //! The swash band on the GPU (`swash.wgsl`), stepped like [`crate::swash::SwashField`]: the
 //! shallow-water equations over the beaches under the ripple grid, driven by the dispersive
-//! surface's waves through a strip offshore. Writes two textures the water shader reads: the
-//! water drawn over the sand, and what the sand remembers.
+//! surface's waves through a strip offshore. Writes four textures the water shader reads: the
+//! water drawn over the sand, what the sand remembers, what breaking leaves (air, froth, silt)
+//! and how the sheet moves (its flow, which carries the foam's pattern, and where two waves
+//! are closing on each other).
 
 use std::sync::Arc;
 
@@ -66,7 +68,7 @@ const REACH_EVERY: u32 = 3;
 /// Most reach cells per side (a 64 m window of 1 m blocks, or the coarsest grid's cells).
 const REACH_MAX: usize = MAX_N / 4;
 /// Floats per reach cell (`swash.wgsl`'s `reach_damp`).
-const REACH_FLOATS: usize = 12;
+const REACH_FLOATS: usize = 16;
 
 /// Where the reach read back stands.
 #[derive(Debug, Clone, Default)]
@@ -105,6 +107,7 @@ struct Grid {
     view_a: wgpu::TextureView,
     view_b: wgpu::TextureView,
     view_c: wgpu::TextureView,
+    view_d: wgpu::TextureView,
 }
 
 impl Grid {
@@ -156,6 +159,7 @@ impl Grid {
             view_a: tex("water swash"),
             view_b: tex("water swash sand"),
             view_c: tex("water swash froth"),
+            view_d: tex("water swash flow"),
         }
     }
 }
@@ -334,6 +338,7 @@ impl SwashGpu {
                 entry(16, storage(false)),
                 entry(17, storage(false)),
                 entry(18, storage_texture()),
+                entry(19, storage_texture()),
             ],
         });
         let module = gpu.shader("water swash", SHADER, false);
@@ -428,6 +433,11 @@ impl SwashGpu {
     /// What breaking leaves (air under the surface, how hard it breaks, sand stirred up).
     pub fn view_c(&self) -> &wgpu::TextureView {
         &self.grid.view_c
+    }
+
+    /// How the sheet moves (velocity x, z; two waves closing on each other).
+    pub fn view_d(&self) -> &wgpu::TextureView {
+        &self.grid.view_d
     }
 
     /// Counts the times the textures were made again (the simulation's quality changed):
@@ -661,6 +671,10 @@ impl SwashGpu {
                     binding: 18,
                     resource: wgpu::BindingResource::TextureView(&self.grid.view_c),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 19,
+                    resource: wgpu::BindingResource::TextureView(&self.grid.view_d),
+                },
             ],
         }));
         self.frame = Some(SwashFrame {
@@ -701,7 +715,9 @@ impl SwashGpu {
                     for (k, c) in cells.iter().enumerate() {
                         if c[1] > SurfSpot::LEAST {
                             let (i, j) = ((k % at.n) as f64, (k / at.n) as f64);
-                            let xz = at.origin + DVec2::new(i + 0.5, j + 0.5) * at.cell;
+                            let xz = at.origin
+                                + DVec2::new(i + 0.5 + c[12] as f64, j + 0.5 + c[13] as f64)
+                                    * at.cell;
                             surf.push(SurfSpot {
                                 at: engine_core::math::DVec3::new(
                                     xz.x,
@@ -711,6 +727,7 @@ impl SwashGpu {
                                 vel: engine_core::math::Vec2::new(c[4], c[5]),
                                 energy: c[1],
                                 wall: c[3],
+                                thrown: engine_core::math::Vec2::new(c[14], c[15]),
                             });
                         }
                     }

@@ -84,6 +84,7 @@ struct WaterUniform {
 @group(1) @binding(12) var swash_a: texture_2d<f32>;        // the swash: level drawn (m over its datum; below -1e3 none), depth (m), strip weight, foam
 @group(1) @binding(13) var swash_b: texture_2d<f32>;
 @group(1) @binding(15) var swash_c: texture_2d<f32>;        // what breaking leaves: air under the surface, breaking now, sand stirred up, the wall's share
+@group(1) @binding(16) var swash_d: texture_2d<f32>;        // how the swash moves: velocity x, z (m/s), two waves closing on each other (m/s)
 @group(1) @binding(14) var trail_tex: texture_2d<f32>;       // foam and bubbles the ripple grid's wakes left, 4 times wider        // what its sand remembers: sheen, damp, mark, bed (m over the datum)
 
 // The body being shaded reflects through the lake mirror (set by fs_body).
@@ -622,6 +623,30 @@ fn swash_at(rel_xz: vec2<f32>) -> Swash {
     return out;
 }
 
+// The swash as body `bi` draws it: its own shore's, none of another lake's. The swash is one
+// grid under every lake in reach, and each lake's mesh is rings round the camera out to its
+// far side. A lake that took any swash for its own drew over another's beach wherever its
+// rings crossed it: a second, coarser sheet in its own colours, with spikes where its points
+// fell back to its own level (the cove's far end under the main lake's rings, 2026-12-01).
+fn swash_of(bi: u32, rel_xz: vec2<f32>) -> Swash {
+    let none = Swash(0.0, 0.0, 0.0, 0.0);
+    if (water.bodies[bi].look.w < 0.5) { return none; }
+    let sw = swash_at(rel_xz);
+    if (sw.w <= 0.0) { return none; }
+    let own = water.bodies[bi].origin.y;
+    // The lake whose still water lies there, by its level. Up a beach past any lake's still
+    // water the grid can't say: there, the lake in reach whose level the sheet stands near.
+    let n = i32(textureDimensions(swash_d).x);
+    let cell = clamp(vec2<i32>(floor((rel_xz - water.g.swash.xy) / water.g.swash2.y)), vec2<i32>(0), vec2<i32>(n - 1));
+    let still = textureLoad(swash_d, cell, 0).w;
+    if (still > -1e3) {
+        if (abs(water.g.swash2.x + still - own) > SWASH_LEVEL_M) { return none; }
+    } else if (body_inset(bi, body_local(bi, rel_xz)) < -SWASH_REACH_M || abs(sw.level - own) > SWASH_RISE_M) {
+        return none;
+    }
+    return sw;
+}
+
 // What the sand remembers at a camera-relative x/z: (sheen, damp, mark, ground rel camera y).
 fn swash_sand(rel_xz: vec2<f32>) -> vec4<f32> {
     if (water.g.swash.w < 0.5) { return vec4<f32>(0.0, 0.0, 0.0, -1e9); }
@@ -638,6 +663,15 @@ fn froth_at(rel_xz: vec2<f32>) -> vec4<f32> {
     let uv = (rel_xz - water.g.swash.xy) / water.g.swash.z;
     if (any(uv <= vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0))) { return vec4<f32>(0.0); }
     return textureSampleLevel(swash_c, linear_clamp, uv, 0.0) * grid_fade(uv);
+}
+
+// How the swash moves at a camera-relative x/z: (velocity x, z in m/s, how fast two waves are
+// closing on each other there in m/s, the still level there, which `swash_of` reads unblended).
+fn swash_flow(rel_xz: vec2<f32>) -> vec4<f32> {
+    if (water.g.swash.w < 0.5) { return vec4<f32>(0.0); }
+    let uv = (rel_xz - water.g.swash.xy) / water.g.swash.z;
+    if (any(uv <= vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0))) { return vec4<f32>(0.0); }
+    return textureSampleLevel(swash_d, linear_clamp, uv, 0.0) * grid_fade(uv);
 }
 
 // Sand a breaker has stirred off the bed (`silt` 0..1): the water turns milky and sand-colored
@@ -1020,15 +1054,18 @@ fn foam_cells(wp: vec2<f32>, rel: vec3<f32>) -> f32 {
     return mix(near, 0.5, smoothstep(0.2, 0.5, pixel));
 }
 
-fn streak_foam(wp: vec2<f32>, vel: vec2<f32>) -> f32 {
-    let t = time_s();
-    let ph0 = fract(t * 0.25);
-    let ph1 = fract(t * 0.25 + 0.5);
+fn streak_foam(wp: vec2<f32>, vel: vec2<f32>, period: f32) -> f32 {
+    let t = time_s() / period;
+    let ph0 = fract(t);
+    let ph1 = fract(t + 0.5);
     let fade = abs(ph0 - 0.5) * 2.0;
     let s = atan2(vel.y, vel.x) / (PI * 0.25);
     let k0 = floor(s);
-    let p0 = wp - vel * 4.0 * ph0;
-    let p1 = wp - vel * 4.0 * ph1;
+    // Each copy is carried from half a period behind where it lies to half a period ahead,
+    // and shows most as it passes through (Uncharted's flow: it is least pulled about when
+    // it counts most); each time round it starts from somewhere new.
+    let p0 = wp - vel * period * (ph0 - 0.5) + floor(t) * vec2<f32>(0.37, 0.61);
+    let p1 = wp - vel * period * (ph1 - 0.5) + floor(t + 0.5) * vec2<f32>(0.53, 0.29);
     var sum = 0.0;
     for (var k = 0; k < 2; k++) {
         let a = (k0 + f32(k)) * PI * 0.25;
@@ -1045,10 +1082,34 @@ fn streak_foam(wp: vec2<f32>, vel: vec2<f32>) -> f32 {
     return 0.47 + (sum - 0.47) * inverseSqrt(f * f + (1.0 - f) * (1.0 - f));
 }
 
+// Froth's relief: a film of lace stands this high off the water (m), packed froth this much
+// higher in its mounds, more again where two waves drive it together, and its bubbles fizz
+// by this much; no slope of it tilts the light more than `FROTH_STEEPEST`.
+const FROTH_FILM_M: f32 = 0.006;
+const FROTH_BODY_M: f32 = 0.07;
+const FROTH_PRESS_M: f32 = 0.12;
+const FROTH_FIZZ_M: f32 = 0.01;
+const FROTH_STEEPEST: f32 = 1.6;
+// Water faster than this (m/s; fully at twice it) turns its foam's pattern over every
+// `FOAM_FAST_S` seconds.
+const FOAM_FAST_MS: f32 = 0.7;
+const FOAM_FAST_S: f32 = 0.7;
+// Two waves closing on each other this fast (m/s) start to squeeze the froth between them
+// up into a ridge, and this fast do it fully.
+const CLASH_FROM_MS: f32 = 0.35;
+const CLASH_FULL_MS: f32 = 1.6;
 // Water this deep (m) over whatever lies right behind it froths against it (`contact`).
 const CONTACT_M: f32 = 0.12;
 // Wet sand against dry, the albedo it keeps (Lagarde: soaked sand about 0.6 of dry).
 const WET_SAND: f32 = 0.58;
+// A bed this far under the still water (m) and deeper is the lake's own, not sand made wet.
+const WET_BED_M: f32 = 0.3;
+// A lake's swash runs no further than this past its edge (m), and stands no further than
+// this from its level (m: the band's highest rise, `crate::swash::Strip::rise_m`).
+const SWASH_REACH_M: f32 = 24.0;
+const SWASH_RISE_M: f32 = 3.0;
+// Two still levels this close (m) are the same lake's (the grid holds them in half floats).
+const SWASH_LEVEL_M: f32 = 0.05;
 
 // Full water surface shading seen from above. `n` world normal, `foam` 0..1, `crest` 0..1 how
 // high on a wave this point is, `wind` m/s. Returns pre-exposed radiance with fog applied.
@@ -1058,7 +1119,7 @@ const WET_SAND: f32 = 0.58;
 // foam downstream. `bubbles` 0..1: the cloud churned under foam, lingering after it bursts.
 fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, crest: f32,
                frag: vec4<f32>, wind: f32, edge: f32, shore_depth: f32, vel: vec2<f32>,
-               slope_var: f32, bubbles: f32) -> vec3<f32> {
+               slope_var: f32, bubbles: f32, press: f32) -> vec3<f32> {
     let dist = length(rel);
     let v = -rel / max(dist, 1e-4);
     var n = n_in;
@@ -1249,6 +1310,13 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         foam += shore * lap * 0.6;
     }
     foam = saturate(foam * look.foam);
+    // How high the froth stands off the water here (m), how much of the water it hides and
+    // the fizz of its bubbles: its relief is lit below, from how the height changes across
+    // the screen (so it has to be known, as nothing, where there is no foam too).
+    var froth_m = 0.0;
+    var cover = 0.0;
+    var body = 0.0;
+    var fizz_lit = 1.0;
     if (foam > 0.001) {
         let wp = tiling_pos(rel).xz;
         var pattern = fbm2(wp * 2.3 + vec2<f32>(time_s() * 0.07, 0.0), 4);
@@ -1256,7 +1324,14 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // a slowing current doesn't leave a seam where one pattern gives way to the other).
         let moving = smoothstep(0.02, 0.15, length(vel));
         if (moving > 0.0) {
-            pattern = mix(pattern, streak_foam(wp, vel), moving);
+            // A slow current carries one pattern for seconds; fast water (a bore, a
+            // backwash) would shear it to smears in that time, so its pattern turns over
+            // in a fraction of a second, as its froth does.
+            let fast = smoothstep(FOAM_FAST_MS, 2.0 * FOAM_FAST_MS, length(vel));
+            var streaks = 0.0;
+            if (fast < 1.0) { streaks = streak_foam(wp, vel, 4.0); }
+            if (fast > 0.0) { streaks = mix(streaks, streak_foam(wp, vel, FOAM_FAST_S), fast); }
+            pattern = mix(pattern, streaks, moving);
         }
         // Foam is lace, not a sheet (Crest's coverage, HDRP's erosion): a broad noise picks
         // where it thins first; as it ages it opens along the walls between its bubble
@@ -1271,17 +1346,52 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         pattern = mix(pattern, foam_cells(wp, rel), 0.6 * (1.0 - fresh));
         // Thick froth covers more of the pattern than its amount alone says, with soft edges.
         let theta = 1.0 - foam * (0.7 + 0.6 * broad) - 0.3 * fresh;
-        let cover = smoothstep(theta, theta + mix(0.15, 0.3, fresh), pattern);
+        cover = smoothstep(theta, theta + mix(0.15, 0.3, fresh), pattern);
         // Its bubbles: a fine fizz of brighter and darker clumps, gone where a pixel spans them.
         let fizz = value_noise2(wp * 19.0 + vec2<f32>(0.0, time_s() * 0.4)) * 0.6
             + value_noise2(wp * 41.0 + vec2<f32>(3.1, 8.7)) * 0.4;
-        let bubbly = fresh * (1.0 - smoothstep(0.04, 0.12, pixel_footprint(rel)));
-        let up = sky_ambient(n) * sky_vis * PI;
+        let pixel = pixel_footprint(rel);
+        let bubbly = fresh * (1.0 - smoothstep(0.04, 0.12, pixel));
+        fizz_lit = mix(1.0, 0.82 + 0.36 * fizz, bubbly);
+        // Packed froth is a body, not paint: it stands centimeters off the water in mounds
+        // the size of its clumps, highest where the pattern is furthest over its edge and
+        // where the water is being driven together (`press`); lace is a film a few bubbles
+        // thick. Past where a pixel spans a mound the relief is left out.
+        body = smoothstep(theta - 0.05, theta + 0.6, pattern);
+        let seen = 1.0 - smoothstep(0.05, 0.22, pixel);
+        froth_m = body * (FROTH_FILM_M + fresh * (FROTH_BODY_M * (0.6 + 0.8 * broad) + FROTH_PRESS_M * press)
+            + FROTH_FIZZ_M * (fizz - 0.5) * bubbly) * seen;
+    }
+    let froth_dx = dpdx(froth_m);
+    let froth_dy = dpdy(froth_m);
+    let across_x = dpdx(rel);
+    let across_y = dpdy(rel);
+    if (cover > 0.0) {
+        // The mounds' slopes tilt the light (Mikkelsen's surface gradient, from how the
+        // height and the surface change across the screen).
+        let r1 = cross(across_y, n);
+        let r2 = cross(n, across_x);
+        let det = dot(across_x, r1);
+        var tilt = (froth_dx * r1 + froth_dy * r2) * (sign(det) / max(abs(det), 1e-9));
+        let steep = length(tilt);
+        if (steep > FROTH_STEEPEST) { tilt *= FROTH_STEEPEST / steep; }
+        let nf = normalize(n - tilt);
+        // The hollows between mounds see less of the sky; the mounds' sunward sides are
+        // bright and their far sides in their own shade. Thin froth lets the water through.
+        let stands = saturate(froth_m / (FROTH_FILM_M + FROTH_BODY_M));
+        let hollow = mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 0.7, stands)), saturate(steep * 4.0 + stands));
+        let up = sky_ambient(nf) * sky_vis * PI * hollow;
         // Foam is a dense froth: light gets through it, so it glows even with the sun behind.
         // Its albedo is well under snow's (whitecaps reflect at most about 55%, Whitlock 1982;
         // ours is brighter, fresh froth on fresh water), and thin lace lets the water through.
-        let foam_col = pre_expose(0.75 * (sun * shadow * max(dot(n, l) * 0.6 + 0.4, 0.0) + up) * INV_PI) * foam_tint(look);
-        color = mix(color, foam_col * mix(1.0, 0.82 + 0.36 * fizz, bubbly), cover * mix(0.8, 0.95, saturate(foam * 2.0)));
+        let wrap = max(dot(nf, l) * 0.68 + 0.32, 0.0);
+        // (Measured: thick fresh foam reflects about half the light, thin lace under a
+        // fifth, Dierssen 2019. Ours is a little over, fresh froth on clear water; any
+        // brighter and the sunlit sheet clips to white and its relief with it.)
+        let albedo = mix(0.34, 0.66, body);
+        let foam_col = pre_expose(albedo * (sun * shadow * wrap + up) * INV_PI) * foam_tint(look);
+        let hides = cover * mix(0.8, 0.95, saturate(foam * 2.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.5, body));
+        color = mix(color, foam_col * fizz_lit, hides);
     }
     var fogged: vec3<f32>;
     if (given_sky < 0.0) {
@@ -1614,7 +1724,7 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
     if (water.bodies[bi].look.w > 0.5) {
         y += ripple_at(rest).x;
         // Up the beach the swash carries the water (and dives under the sand where it's dry).
-        let sw = swash_at(rest);
+        let sw = swash_of(bi, rest);
         free = sw.w;
         y = mix(y, sw.level, free);
     }
@@ -1654,8 +1764,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let bi = in.body;
     // Under a lake mirror's plane, in its view (`clip_plane_distance` is 0 elsewhere).
     // Past the lake's edge only where the swash has run up the beach.
-    var sw = Swash(0.0, 0.0, 0.0, 0.0);
-    if (water.bodies[bi].look.w > 0.5) { sw = swash_at(in.rest); }
+    let sw = swash_of(bi, in.rest);
     let up_the_beach = sw.w > 0.5 && sw.depth > 5e-4;
     if ((body_inset(bi, body_local(bi, in.rest)) < 0.0 && !up_the_beach) || clip_plane_distance(in.rel) < 0.0) { discard; }
     // At the waterline the lens's dome decides which side each pixel sees from (`fs_under`):
@@ -1664,7 +1773,14 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     if (water.g.waterline.x > 0.5 && dot(in.rel, in.rel) < dome * dome) { discard; }
     use_mirror = i32(bi) == i32(water.g.mirror.w);
     use_rays = water.bodies[bi].grid2.w <= water.g.cheaper.y;
-    wet_bed = mix(1.0, WET_SAND, sw.w);
+    // Sand the swash has run up over is wet under it. Sand that lies under the still water
+    // anyway is drawn as a bed already: darkened there too, the shallows the swash holds
+    // stood out from the sea beside them as a dark patch with an edge (the cove's far end
+    // in a low swell, 2026-12-01).
+    if (sw.w > 0.0) {
+        let over_still = swash_sand(in.rest).w - water.bodies[bi].origin.y;
+        wet_bed = mix(1.0, WET_SAND, sw.w * smoothstep(-WET_BED_M, 0.0, over_still));
+    }
     if (in.sky >= 0.0) {
         given_sky = in.sky;
         given_fog_in = in.fog_in;
@@ -1698,6 +1814,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     var foam = 0.0;
     var vel = water.bodies[bi].wind.zw;
     var bubbles = 0.0;
+    var press = 0.0;
     if (water.bodies[bi].look.w > 0.5) {
         let rp = ripple_at(in.rest);
         n = normalize(n + vec3<f32>(-rp.z, 0.0, -rp.w));
@@ -1775,6 +1892,13 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // rises as a pale cloud for a couple of seconds.
         foam += froth.y * 1.3 + smoothstep(0.1, 0.8, froth.x) * 0.55;
         bubbles += froth.x * 0.9;
+        // The foam rides the sheet: its pattern is carried and drawn out by the swash's own
+        // flow, not left standing while the white slides over it. Where two waves are closing
+        // on each other the froth between them is squeezed up into a ridge.
+        let flow = swash_flow(in.rest);
+        vel = mix(vel, flow.xy, sw.w);
+        press = sw.w * smoothstep(CLASH_FROM_MS, CLASH_FULL_MS, flow.z);
+        foam += press * 0.8;
     }
     var color: vec3<f32>;
     // Seen from below when the camera is under the water (at the waterline, where it is).
@@ -1782,7 +1906,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         color = shade_underside(in.rel, n, look, in.clip);
     } else {
         // Where the swash runs, the shore's procedural lapping gives way to it.
-        color = shade_water(in.rel, n, look, foam, in.crest, in.clip, wind, 0.05, 0.3 * (1.0 - sw.w), vel, slope_var, bubbles);
+        color = shade_water(in.rel, n, look, foam, in.crest, in.clip, wind, 0.05, 0.3 * (1.0 - sw.w), vel, slope_var, bubbles, press);
     }
     return vec4<f32>(color, 1.0);
 }
@@ -2030,7 +2154,7 @@ fn shade_stream(in: FlowOut, front: bool) -> vec4<f32> {
         // Streams run shallow over riffles: only the last centimeter fades. Their banks lap
         // white by the stream's own depth (above), not the depth seen through it: a sheet a
         // centimeter or two deep over a slab looks like shoreline all over from here.
-        color = shade_water(in.rel, n, look, foam, saturate(steep * 2.0), in.clip, 3.0 + speed, 0.01, 0.0, in.vel, slope_var, 0.0);
+        color = shade_water(in.rel, n, look, foam, saturate(steep * 2.0), in.clip, 3.0 + speed, 0.01, 0.0, in.vel, slope_var, 0.0, 0.0);
     } else {
         color = shade_underside(in.rel, n, look, in.clip);
     }
@@ -2206,6 +2330,12 @@ fn fall_mist(in: FallOut) -> vec4<f32> {
     return vec4<f32>(color * alpha, alpha);
 }
 
+// Thrown water right at the eye is a few drops crossing the lens, not the white wall its
+// cards add up to there: they thin out over the last meters.
+fn spray_near(rel: vec3<f32>) -> f32 {
+    return mix(0.25, 1.0, smoothstep(0.8, 3.5, length(rel)));
+}
+
 // A clump of white water thrown up where a fall lands (`splash_crown`): a camera-facing card
 // (corner -1..1 in `normal.xy`, radius `normal.z`, seed `uv.x`, how far through its flight
 // `look.x`, density `look.y`) drawn as lumps of froth torn into drops, spreading as it flies
@@ -2215,17 +2345,33 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
     let grow = 0.5 + 0.5 * sqrt(life);
     let c = in.normal.xy / grow;
     let seed = in.uv.x;
-    let p = c * 2.2 + vec2<f32>(seed, seed * 0.37);
+    // The surf's spray (`spray.rs`) is water thrown, drawn out along its flight (the card's
+    // long way): ligaments, not a puff.
+    let flung = in.kind > 2.5;
+    var p = c * 2.2 + vec2<f32>(seed, seed * 0.37);
+    if (flung) { p = vec2<f32>(c.x * 3.6, c.y * 1.5) + vec2<f32>(seed, seed * 0.37); }
     let wisp = fbm2(p + vec2<f32>(0.0, life * 1.3), 3) / 0.875;
     // A ragged outline, never a disc.
-    let r = length(c) + (wisp - 0.5) * 0.5;
+    let r = length(c) + (wisp - 0.5) * select(0.5, 0.85, flung);
     if (r >= 1.0) { discard; }
     let shape = 1.0 - smoothstep(0.0, 1.0, r);
     // Torn froth at first, flying apart into drops: a soft spray, and the drops in it.
-    let spray = smoothstep(0.3, 0.8, wisp * 0.5 + shape * 0.6) * (0.55 - 0.3 * life);
+    var spray = smoothstep(0.3, 0.8, wisp * 0.5 + shape * 0.6) * (0.55 - 0.3 * life);
     let drops = value_noise2(p * 7.0 + vec2<f32>(seed * 1.7, life * 3.0));
-    var alpha = max(spray, smoothstep(0.7, 0.85, drops) * smoothstep(0.0, 0.4, shape) * 0.8);
+    var beads = smoothstep(0.7, 0.85, drops) * smoothstep(0.0, 0.4, shape) * 0.8;
+    if (flung) {
+        // Thrown water leaves as a torn sheet, nearly solid, and comes apart into strings
+        // of drops on its way: less haze about it than a fall's splash has, more beads.
+        let torn = smoothstep(0.44, 0.58, wisp * 0.62 + shape * 0.5) * 0.9;
+        spray = mix(torn, spray * 0.6, smoothstep(0.08, 0.55, life));
+        beads = smoothstep(0.62 - 0.1 * life, 0.8, drops) * smoothstep(0.0, 0.3, shape) * 0.85;
+    }
+    var alpha = max(spray, beads);
     alpha *= in.look.y * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.7, 1.0, life));
+    // Out before the card's own edge: a young clump's ragged outline runs past it, and a big
+    // one close to the eye showed the card's straight side.
+    alpha *= 1.0 - smoothstep(0.72, 1.0, max(abs(in.normal.x), abs(in.normal.y)));
+    if (flung) { alpha *= spray_near(in.rel); }
     // Soft against the rock behind, and gone under the pool's surface (`edge`).
     let size = vec2<f32>(textureDimensions(scene_color));
     let pix = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), size - 1.0));
@@ -2250,6 +2396,55 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
 // glints in the sun. Its outline and its skin heave as it is moved (`look.x`, 0 still .. 1
 // thrown about), and it is drawn out along its flight (`across`: the flight's direction on
 // the card, and by how much).
+// A sheet of water thrown up where two waves meet or a wave runs into rock (`spray.rs`): a
+// wall of it standing on the line, whole at its foot, its top torn into fingers, opening in
+// holes from the top down as it stretches and coming apart into strings and drops as it
+// falls back. `normal.xy`: across it (-1..1 along the line) and up it (0 at its foot, 1 at
+// its top); `normal.z` its height now (m); `across.x` half its width (m); `look.x` how far
+// through its flight it is.
+fn fall_sheet(in: FallOut) -> vec4<f32> {
+    let x = in.normal.x;
+    let y = in.normal.y;
+    let high = in.normal.z;
+    let life = in.look.x;
+    let seed = in.uv.x;
+    let u = x * in.across.x + seed * 3.1;
+    let ym = y * high;
+    // The rim gathers into fingers, longer as it flies.
+    let fingers = fbm2(vec2<f32>(u * 4.5, seed + life * 0.7), 3) / 0.875;
+    let top = 1.0 - (0.22 + 0.5 * life) * fingers;
+    let whole = 1.0 - smoothstep(top - 0.1, top, y);
+    // Holes open where it has stretched thinnest: up it, and later.
+    let tear = fbm2(vec2<f32>(u * 6.5, ym * 3.2 - life * 1.8 + seed), 3) / 0.875;
+    let thin = smoothstep(0.1, 1.0, y) * (0.3 + 0.7 * life);
+    let open = thin * 0.8 - 0.12;
+    var alpha = whole * smoothstep(open, open + 0.14, tear);
+    // The drops it sheds: off the fingers' ends and out of the holes' rims.
+    let drops = value_noise2(vec2<f32>(u * 21.0, ym * 13.0 - life * 4.0) + vec2<f32>(seed, seed * 1.7));
+    let shed = smoothstep(0.72 - 0.12 * life, 0.86, drops) * smoothstep(0.25, 0.7, y + 0.4 * life) * 0.8;
+    alpha = max(alpha * mix(0.92, 0.6, thin), shed * (1.0 - smoothstep(top + 0.02, top + 0.12, y) * (1.0 - life)));
+    // Out at its ends (its neighbours carry the line on), at its foot into the water it
+    // stands on, against what stands behind it, and away as it lands.
+    alpha *= 1.0 - smoothstep(0.62, 1.0, abs(x));
+    alpha *= smoothstep(in.edge - 0.03, in.edge + 0.1, in.rel.y);
+    let size = vec2<f32>(textureDimensions(scene_color));
+    let pix = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), size - 1.0));
+    let z_scene = linear_depth(textureLoad(scene_depth, pix, 0));
+    alpha *= saturate((z_scene - max(view_depth(in.rel), 1e-3)) / 0.15);
+    alpha *= in.look.y * smoothstep(0.0, 0.05, life) * (1.0 - smoothstep(0.8, 1.0, life));
+    alpha *= spray_near(in.rel);
+    if (alpha < 0.004) { discard; }
+    let v = -in.rel / max(length(in.rel), 1e-4);
+    // Lit as froth in the open is (`fall_splash`), a little glassy where it is whole: the
+    // unbroken foot of the sheet is water, not yet foam.
+    let n = normalize(v * 0.4 + vec3<f32>(0.0, 1.0, 0.0));
+    let lit = froth_light(in.rel, n, v);
+    let grey = vec3<f32>(dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    let ridges = 0.86 + 0.28 * fbm2(vec2<f32>(u * 9.0, ym * 2.0 - life * 3.0), 2);
+    let color = apply_fog(mix(lit, grey, 0.6) * 1.1 * ridges * mix(0.82, 1.0, thin), in.rel);
+    return vec4<f32>(color * alpha, alpha);
+}
+
 fn fall_ball(in: FallOut) -> vec4<f32> {
     let wob = in.look.x;
     let seed = in.uv.x;
@@ -2414,6 +2609,7 @@ fn fall_heavy(q: f32) -> f32 {
 
 @fragment
 fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
+    if (in.kind > 4.5) { return fall_sheet(in); }
     if (in.kind > 3.5) { return fall_ball(in); }
     if (in.kind > 1.5) { return fall_splash(in); }
     if (in.kind > 0.5) { return fall_mist(in); }
@@ -2850,7 +3046,12 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
         * f_schlick(vec3<f32>(0.02), saturate(dot(l, h))) * saturate(dot(n, l));
     let shadow = shadow_factor(rel, n);
     let sun = water_sun(rel);
-    let sheen = saturate(sand.x * (0.7 + 0.6 * grain));
+    // The film mirrors the sky and holds stranded foam on ground that lies flat. Up a steep
+    // face (a rim's wall, a bank) water runs straight off: drawn there too, the wall's foot
+    // wore a band of sky with white teeth in it, the marks stretched down the face.
+    let across = cross(dpdx(rel), dpdy(rel));
+    let lies = smoothstep(0.75, 0.92, abs(across.y) / max(length(across), 1e-9));
+    let sheen = saturate(sand.x * (0.7 + 0.6 * grain)) * lies;
     var add = (refl * fresnel + pre_expose(spec * sun * shadow)) * sheen;
     // The swash mark: lace of stranded foam, torn as it pops.
     var keep = dark;
@@ -2859,7 +3060,7 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
         // Stranded foam is a line of lace popping on the sand, never a sheet, however much of
         // it the swash leaves.
         let theta = 1.0 - sand.z * 0.6;
-        let cover = smoothstep(theta, theta + 0.12, pattern) * 0.9;
+        let cover = smoothstep(theta, theta + 0.12, pattern) * 0.9 * lies;
         let up = sky_ambient(n) * sky_vis * PI;
         let foam_col = pre_expose(0.75 * (sun * shadow * max(dot(n, l) * 0.6 + 0.4, 0.0) + up) * INV_PI);
         add = mix(add, foam_col, cover);
@@ -2891,7 +3092,7 @@ fn surface_y(bi: u32, xz: vec2<f32>) -> f32 {
     var free = 0.0;
     if (water.bodies[bi].look.w > 0.5) {
         y += ripple_at(rest).x;
-        let sw = swash_at(rest);
+        let sw = swash_of(bi, rest);
         free = sw.w;
         y = mix(y, sw.level, free);
     }

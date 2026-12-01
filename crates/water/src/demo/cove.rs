@@ -147,7 +147,9 @@ pub fn height(x: f32, z: f32) -> f32 {
 }
 
 /// What the cove's ground is made of at `x`, `z` and height `h`, with its normal.
-fn color(x: f32, z: f32, h: f32, normal: Vec3) -> Vec3 {
+/// The ground's color at a point, and how far it is from bare sand there (0: sand; 1: the
+/// backshore's grass or the rim's rock and turf).
+fn shade(x: f32, z: f32, h: f32, normal: Vec3) -> (Vec3, f32) {
     let d = inside(x, z);
     let n = noise::fbm2(x as f64 * 0.21, z as f64 * 0.21, 0xC0105, 3, 2.0, 0.5);
     let fine = noise::fbm2(x as f64 * 1.7, z as f64 * 1.7, 0xF19E, 2, 2.0, 0.5);
@@ -164,10 +166,8 @@ fn color(x: f32, z: f32, h: f32, normal: Vec3) -> Vec3 {
     // Marram grass takes over up the backshore.
     let s = x - waterline(z);
     let grass = srgb(0x7c8446).lerp(srgb(0x5f7438), smooth(-0.2, 0.5, n));
-    sand = sand.lerp(
-        grass,
-        smooth(11.0, 16.0, s + 3.0 * n) * smooth(0.5, 0.8, above),
-    );
+    let grown = smooth(11.0, 16.0, s + 3.0 * n) * smooth(0.5, 0.8, above);
+    sand = sand.lerp(grass, grown);
     // The rim's rock: grey above the water, a dark band where the swell wets it, weed below.
     let stone = srgb(0x8b867d).lerp(srgb(0x69645c), smooth(-0.3, 0.5, -n)) * (1.0 + 0.08 * fine);
     let band = smooth(0.75, 0.15, above) * smooth(-0.9, -0.2, above);
@@ -188,17 +188,28 @@ fn color(x: f32, z: f32, h: f32, normal: Vec3) -> Vec3 {
     } else {
         smooth(0.18, 0.4, slope + 0.08 * n) * smooth(4.5, 2.5, d)
     };
-    sand.lerp(rock, on_rim)
+    (sand.lerp(rock, on_rim), grown.max(on_rim))
 }
 
 /// The cove's ground as a vertex-colored mesh every `spacing` m, without the parts the hill
 /// stands over.
 pub fn mesh(spacing: f32) -> Mesh {
+    let (sand, rest) = meshes(spacing);
+    let mut indices = sand.indices;
+    indices.extend_from_slice(&rest.indices);
+    Mesh::new(sand.vertices, indices)
+}
+
+/// [`mesh`] in two, sharing their vertices along a ragged border: the bare sand of the beach
+/// and the bed (for [`Surface::Sand`]), and the grass of the backshore with the rim's rock
+/// and turf (for [`Surface::Ground`]).
+pub fn meshes(spacing: f32) -> (Mesh, Mesh) {
     let nx = ((HI.x - LO.x) / spacing).round() as u32 + 1;
     let nz = ((HI.y - LO.y) / spacing).round() as u32 + 1;
     let pos = |i: u32, j: u32| LO + Vec2::new(i as f32, j as f32) * spacing;
     let mut vertices = Vec::with_capacity((nx * nz) as usize);
     let mut heights = Vec::with_capacity((nx * nz) as usize);
+    let mut bare = Vec::with_capacity((nx * nz) as usize);
     for j in 0..nz {
         for i in 0..nx {
             let p = pos(i, j);
@@ -210,12 +221,13 @@ pub fn mesh(spacing: f32) -> Mesh {
                 height(p.x, p.y - e) - height(p.x, p.y + e),
             )
             .normalize();
-            let c = color(p.x, p.y, h, normal);
+            let (c, other) = shade(p.x, p.y, h, normal);
             heights.push(h);
+            bare.push(other < 0.3);
             vertices.push(Vertex::new(Vec3::new(p.x, h, p.y), normal, p).with_color(c.extend(1.0)));
         }
     }
-    let mut indices = Vec::new();
+    let (mut sand, mut rest) = (Vec::new(), Vec::new());
     for j in 0..nz - 1 {
         for i in 0..nx - 1 {
             let a = j * nx + i;
@@ -229,6 +241,11 @@ pub fn mesh(spacing: f32) -> Mesh {
             if hidden {
                 continue;
             }
+            let indices = if [a, b, c, d].iter().all(|v| bare[*v as usize]) {
+                &mut sand
+            } else {
+                &mut rest
+            };
             if (h(a) - h(d)).abs() < (h(b) - h(c)).abs() {
                 indices.extend_from_slice(&[a, c, d, a, d, b]);
             } else {
@@ -236,7 +253,7 @@ pub fn mesh(spacing: f32) -> Mesh {
             }
         }
     }
-    Mesh::new(vertices, indices)
+    (Mesh::new(vertices.clone(), sand), Mesh::new(vertices, rest))
 }
 
 /// A boulder of the cove: where it stands (x, z from the area's center), how big, how far up
@@ -290,9 +307,9 @@ fn boulders() -> Vec<Made> {
 }
 
 /// The cove's ground mesh (0.5 m spacing), made once.
-fn ground() -> Mesh {
-    static MESH: OnceLock<Mesh> = OnceLock::new();
-    MESH.get_or_init(|| mesh(0.5)).clone()
+fn ground() -> (Mesh, Mesh) {
+    static MESH: OnceLock<(Mesh, Mesh)> = OnceLock::new();
+    MESH.get_or_init(|| meshes(0.5)).clone()
 }
 
 /// Build the cove for the test area centered at `origin`; with `ground_mesh` its ground too
@@ -300,12 +317,13 @@ fn ground() -> Mesh {
 pub fn spawn(commands: &mut Commands, origin: DVec3, ground_mesh: bool) {
     let at = |x: f32, y: f32, z: f32| origin + DVec3::new(x as f64, y as f64, z as f64);
     if ground_mesh {
-        spawn_prop(
-            commands,
-            "Cove",
-            Transform::from_translation(origin),
-            vec![Part::new(ground(), Surface::Ground)],
-        );
+        spawn_prop(commands, "Cove", Transform::from_translation(origin), {
+            let (sand, rest) = ground();
+            vec![
+                Part::new(sand, Surface::Sand),
+                Part::new(rest, Surface::Ground),
+            ]
+        });
         // The swash and the water's depths read the drawn ground (the world's doesn't know
         // it).
         let mid = (LO + HI) * 0.5;

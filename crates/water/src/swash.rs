@@ -1227,8 +1227,13 @@ pub struct SurfSpot {
     pub vel: Vec2,
     /// How hard it breaks ([`Froth::crest`]).
     pub energy: f32,
-    /// How much of that is water thrown against a rock or a wall (0..1).
+    /// How much of that is water thrown against a rock, a wall or water coming the other
+    /// way (0..1).
     pub wall: f32,
+    /// What throws it: the way the water is driven into the wall or into the water meeting
+    /// it, and how fast, m/s (world x/z; zero for a bore's own front). The sheet it throws up
+    /// stands across this.
+    pub thrown: Vec2,
 }
 
 impl SurfSpot {
@@ -1300,6 +1305,9 @@ pub struct SwashBed {
     pub still: Vec<f32>,
     /// Tiles the shore runs through ([`TILE`]² cells each, row-major).
     pub band: Vec<bool>,
+    /// Cells a rock stands in ([`ShoreRock`]): its dome is the bed there, rounder than the
+    /// rock itself, so only water deep enough to be going over the rock is drawn on it.
+    pub rock: Vec<bool>,
     /// Where the surface's waves come in.
     pub strip: Strip,
     /// Counts up whenever any of it changes.
@@ -1333,7 +1341,8 @@ impl SwashBed {
             .enumerate()
             .map(|(k, (&b, &s))| {
                 let tile = (k / self.n / TILE) * t + (k % self.n) / TILE;
-                let band = self.band[tile] as u32 as f32;
+                // Bit 0: its tile is in the band. Bit 1: a rock stands in it.
+                let band = (self.band[tile] as u32 + 2 * self.rock[k] as u32) as f32;
                 if s.is_nan() {
                     [b, NO_LEVEL, 0.0, band]
                 } else {
@@ -1687,6 +1696,7 @@ impl BedJob {
         }
         // The rocks standing in it, at the grid's own grain (the samples are too far apart
         // for them): each raises the bed under it.
+        let mut on_rock = vec![false; n * n];
         for rock in setup.rocks.iter() {
             let reach = rock.radius();
             let lo = ((rock.center - DVec2::splat(reach) - origin) / cell as f64).floor();
@@ -1697,6 +1707,7 @@ impl BedJob {
                     let p = origin + DVec2::new(i as f64 + 0.5, j as f64 + 0.5) * cell as f64;
                     if let Some(top) = rock.height(p) {
                         let k = j * n + i;
+                        on_rock[k] |= (top - datum) as f32 > bed[k];
                         bed[k] = bed[k].max((top - datum) as f32);
                     }
                 }
@@ -1711,6 +1722,7 @@ impl BedJob {
             bed,
             still,
             band: vec![false; tiles * tiles],
+            rock: on_rock,
             strip: setup.strip,
             version,
         };
@@ -1809,14 +1821,18 @@ mod tests {
             bed: vec![-0.5; n * n],
             still: vec![0.0; n * n],
             band: vec![true, false, false, true],
+            rock: (0..n * n).map(|k| k == 1 || k == TILE).collect(),
             strip: Strip::default(),
             version: 1,
         };
         let packed = bed.packed();
         let flag = |i: usize, j: usize| packed[j * n + i][3];
+        // A rock's cells are marked too, in the band or out of it.
+        assert_eq!(flag(1, 0), 3.0);
+        assert_eq!(flag(TILE, 0), 2.0);
         assert_eq!(flag(0, 0), 1.0);
         assert_eq!(flag(TILE - 1, TILE - 1), 1.0);
-        assert_eq!(flag(TILE, 0), 0.0);
+        assert_eq!(flag(TILE + 1, 0), 0.0);
         assert_eq!(flag(0, TILE), 0.0);
         assert_eq!(flag(n - 1, n - 1), 1.0);
     }

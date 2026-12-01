@@ -21,14 +21,27 @@ use crate::swash::SurfSpot;
 pub(super) const SPRAY_KIND: f32 = 3.0;
 /// `FallVertex::uv_speed.w` on a ball of held water (`fall_ball`).
 pub(super) const BALL_KIND: f32 = 4.0;
+/// `FallVertex::uv_speed.w` on a sheet of thrown water (`fall_sheet`).
+pub(super) const SHEET_KIND: f32 = 5.0;
+/// Most sheets standing at once.
+const MOST_SHEETS: usize = 160;
+/// Sheets a meter of the line throws a second, where the water is driven together hardest.
+const SHEET_RATE: f32 = 14.0;
 /// Most clumps and puffs in the air at once.
-const MOST: usize = 1500;
+const MOST: usize = 2600;
 /// Spots further than this from the eye throw nothing, m.
 const REACH_M: f64 = 80.0;
 /// Clumps a square meter of breaking water throws a second, at energy 1.
-const RATE: f32 = 12.0;
+const RATE: f32 = 9.0;
 /// Readbacks further apart than this count as this long, s (a pause, a hitch).
 const LONGEST_GAP_S: f32 = 0.3;
+/// A thrown sheet leaves at this many times the speed the water was driven together at (a
+/// wave on a wall throws its jet at about three times its own speed, more with air trapped
+/// under it: Cuomo et al. 2010), and no faster than `SHEET_FASTEST` m/s.
+const SHEET_UP: f32 = 2.6;
+const SHEET_FASTEST: f32 = 6.5;
+/// A clump is drawn out along its flight by what it flies in this long, s (a shutter's blur).
+const SMEAR_S: f32 = 1.0 / 30.0;
 
 #[derive(Debug, Clone, Copy)]
 struct Drop {
@@ -44,13 +57,48 @@ struct Drop {
     mist: f32,
 }
 
+/// A sheet of water thrown up along the line where two waves meet, or along a rock's face:
+/// a wall of it standing on the line, rising as fast as it left and falling back, torn into
+/// fingers along its top and coming apart as it goes (`fall_sheet` draws it; Thürey et al.
+/// 2007 throw a row of such sheets along a breaking front).
+#[derive(Debug, Clone, Copy)]
+struct Sheet {
+    /// The middle of its foot (world), on the water.
+    at: DVec3,
+    /// Along the line it stands on (unit).
+    line: Vec3,
+    /// How its top drifts, m/s (it leans the way the stronger wave was going).
+    lean: Vec3,
+    /// Half its width along the line, m.
+    half_m: f32,
+    /// How fast it left, m/s.
+    up: f32,
+    age: f32,
+    seed: f32,
+}
+
+impl Sheet {
+    /// Seconds until its top is back on the water.
+    fn life(&self) -> f32 {
+        2.0 * self.up / 9.81
+    }
+
+    /// How high its top stands now, m.
+    fn height(&self) -> f32 {
+        (self.up * self.age - 4.905 * self.age * self.age).max(0.0)
+    }
+}
+
 /// The spray in the air.
 pub(super) struct Spray {
     drops: Vec<Drop>,
+    sheets: Vec<Sheet>,
     /// The list of spots last thrown from (its address: each readback is a new one).
     read: usize,
     /// Seconds since then.
     since: f32,
+    /// Where a thrown sheet's fingers stand along its line (a phase, wandering).
+    fingers: f32,
     rng: Rng,
 }
 
@@ -58,8 +106,10 @@ impl Default for Spray {
     fn default() -> Self {
         Self {
             drops: Vec::new(),
+            sheets: Vec::new(),
             read: 0,
             since: 0.0,
+            fingers: 0.0,
             rng: Rng::new(0x5B2A7),
         }
     }
@@ -86,12 +136,18 @@ impl Spray {
                 && (d.mist > 0.0 || d.at.y > d.floor - 0.05)
                 && d.at.distance_squared(eye) < (REACH_M * 1.5).powi(2)
         });
+        for sheet in &mut self.sheets {
+            sheet.age += dt;
+        }
+        self.sheets
+            .retain(|s| s.age < s.life() && s.at.distance_squared(eye) < (REACH_M * 1.5).powi(2));
         let read = Arc::as_ptr(spots) as usize;
         if read == self.read {
             return;
         }
         self.read = read;
         let gap = self.since.min(LONGEST_GAP_S);
+        self.fingers += gap * 2.0;
         self.since = 0.0;
         for s in spots.iter() {
             if self.drops.len() >= MOST {
@@ -104,26 +160,76 @@ impl Spray {
             // Fewer far off, where a clump is a pixel.
             let thin = (1.0 - (far / REACH_M) as f32).clamp(0.15, 1.0);
             let wall = s.wall.clamp(0.0, 1.0);
-            let wanted = s.energy * RATE * (1.0 + 0.6 * wall) * gap * thin;
+            // Water driven into a wall or into water coming the other way has nowhere to go
+            // but up: it leaves as a sheet standing across the way it was driven, a curtain
+            // along a rock's face or along the line where two waves meet (a wall throws its
+            // jet at a few times the wave's speed, Cuomo et al. 2010; two bores meeting are
+            // each other's wall). The sheet is ragged: it leaves faster in some places along
+            // the line than others, and tears into fingers.
+            let driven = s.thrown.length();
+            let sheet = wall * ((driven - 0.3) / 1.2).clamp(0.0, 1.0);
+            let across = if driven > 1e-3 {
+                Vec3::new(s.thrown.x, 0.0, s.thrown.y) / driven
+            } else {
+                Vec3::X
+            };
+            let line = Vec3::new(-across.z, 0.0, across.x);
+            if self.sheets.len() < MOST_SHEETS && self.rng.f32() < SHEET_RATE * sheet * gap * thin {
+                let r = &mut self.rng;
+                let up = (driven * SHEET_UP * r.range(0.85, 1.25) + 0.8).min(SHEET_FASTEST);
+                self.sheets.push(Sheet {
+                    at: s.at + (line * r.range(-0.3, 0.3)).as_dvec3(),
+                    line,
+                    lean: across * r.range(-0.18, 0.18) * up,
+                    half_m: r.range(0.65, 0.95),
+                    up,
+                    age: 0.0,
+                    seed: r.range(0.0, 97.0),
+                });
+            }
+            let wanted = s.energy * RATE * (1.0 + 0.6 * wall + 2.4 * sheet) * gap * thin;
             let count = wanted.floor() as usize + usize::from(self.rng.f32() < wanted.fract());
             let speed = s.vel.length();
             for _ in 0..count {
                 let r = &mut self.rng;
-                let jitter = Vec3::new(r.range(-0.5, 0.5), 0.0, r.range(-0.5, 0.5));
                 // Off a bore's front: on with the water and up, higher the harder it breaks.
                 // Off a rock: up, and back the way it came.
-                let up = r.range(0.9, 2.2) * (0.6 + 0.6 * s.energy.min(1.5)) + 3.4 * wall * r.f32();
-                let along = Vec3::new(s.vel.x, 0.0, s.vel.y) * (r.range(0.5, 1.0) - 1.1 * wall);
-                let side =
-                    Vec3::new(r.range(-0.5, 0.5), 0.0, r.range(-0.5, 0.5)) * (0.4 + 0.3 * speed);
-                let vel = along + side + Vec3::Y * up;
+                let lone = r.range(0.9, 2.2) * (0.6 + 0.6 * s.energy.min(1.5));
+                let (jitter, vel, up, size) = if r.f32() < sheet {
+                    let along = r.range(-0.5, 0.5);
+                    // Where along the line this stands, for its fingers (they hold their
+                    // places for a moment, then wander).
+                    let place = (s.at.x * line.x as f64 + s.at.z * line.z as f64) as f32 + along;
+                    let finger = 0.65
+                        + 0.35
+                            * (place * 4.3 + self.fingers).sin()
+                            * (place * 1.9 - 0.6 * self.fingers).cos()
+                        + 0.25 * r.range(-1.0, 1.0);
+                    let up =
+                        (lone * 0.5 + driven * SHEET_UP * finger.max(0.2)).min(SHEET_FASTEST + 1.0);
+                    let lean = across * r.range(-0.22, 0.22) + line * r.range(-0.08, 0.08);
+                    // (What a sheet sheds is finer than a bore's clumps.)
+                    (
+                        line * along + across * r.range(-0.1, 0.1),
+                        lean * up + Vec3::Y * up,
+                        up,
+                        0.7,
+                    )
+                } else {
+                    let up = lone + 3.4 * wall * r.f32();
+                    let along = Vec3::new(s.vel.x, 0.0, s.vel.y) * (r.range(0.5, 1.0) - 1.1 * wall);
+                    let side = Vec3::new(r.range(-0.5, 0.5), 0.0, r.range(-0.5, 0.5))
+                        * (0.4 + 0.3 * speed);
+                    let jitter = Vec3::new(r.range(-0.5, 0.5), 0.0, r.range(-0.5, 0.5));
+                    (jitter, along + side + Vec3::Y * up, up, 1.0)
+                };
                 self.drops.push(Drop {
                     at: s.at + jitter.as_dvec3() + DVec3::Y * 0.05,
                     vel,
                     age: 0.0,
                     // Up and down again, the air holding it back a little.
-                    life: (2.3 * up / 9.81).clamp(0.3, 1.6),
-                    radius: r.range(0.13, 0.28) * (0.8 + 0.35 * s.energy.min(1.5)),
+                    life: (2.3 * up / 9.81).clamp(0.3, 1.8),
+                    radius: r.range(0.11, 0.24) * (0.8 + 0.35 * s.energy.min(1.5)) * size,
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     mist: 0.0,
@@ -192,10 +298,10 @@ impl Spray {
         }
     }
 
-    /// Clumps and puffs in the air.
+    /// Clumps, puffs and sheets in the air.
     #[cfg(test)]
     pub fn len(&self) -> usize {
-        self.drops.len()
+        self.drops.len() + self.sheets.len()
     }
 
     /// The cards for what is in the air: camera-facing (`right`, `up`), relative to the
@@ -207,6 +313,38 @@ impl Spray {
         up: Vec3,
         out: &mut Vec<FallVertex>,
     ) {
+        // The sheets first: the clumps thrown with them fly before and behind.
+        for s in &self.sheets {
+            let h = s.height();
+            if h < 0.03 {
+                continue;
+            }
+            let t = s.age / s.life();
+            let foot = rel(s.at);
+            let top = foot + Vec3::Y * h + s.lean * s.age;
+            // A little wider at its top than at its foot: it fans out as it rises.
+            let corner = |cx: f32, cy: f32| FallVertex {
+                rel_q: (if cy > 0.5 {
+                    top + s.line * (cx * s.half_m * 1.2)
+                } else {
+                    foot + s.line * (cx * s.half_m)
+                })
+                .extend(0.0)
+                .to_array(),
+                normal_frac: [cx, cy, h, 0.92],
+                across_side: [s.half_m, 0.0, 0.0, t],
+                uv_speed: [s.seed, 0.0, 0.0, SHEET_KIND],
+                edge: [foot.y, 0.0, 0.0, 0.0],
+            };
+            out.extend_from_slice(&[
+                corner(-1.0, 0.0),
+                corner(1.0, 0.0),
+                corner(-1.0, 1.0),
+                corner(-1.0, 1.0),
+                corner(1.0, 0.0),
+                corner(1.0, 1.0),
+            ]);
+        }
         for d in &self.drops {
             let at = rel(d.at);
             let floor = rel(DVec3::new(d.at.x, d.floor, d.at.z)).y;
@@ -218,8 +356,22 @@ impl Spray {
             } else {
                 (d.radius, 0.9, t, SPRAY_KIND)
             };
+            // A clump is drawn out along its flight as seen on the card: thrown water leaves
+            // as fingers and ligaments, not balls.
+            let flight = Vec2::new(d.vel.dot(right), d.vel.dot(up));
+            let speed = flight.length();
+            let (long, wide) = if d.mist > 0.0 || speed < 1e-3 {
+                (up * r, right * r)
+            } else {
+                let dir = flight / speed;
+                let stretch = (speed * SMEAR_S / r).min(1.6);
+                (
+                    (right * dir.x + up * dir.y) * r * (1.0 + stretch),
+                    (right * dir.y - up * dir.x) * r,
+                )
+            };
             let corner = |cx: f32, cy: f32| FallVertex {
-                rel_q: (at + (right * cx + up * cy) * r).extend(0.0).to_array(),
+                rel_q: (at + wide * cx + long * cy).extend(0.0).to_array(),
                 normal_frac: [cx, cy, r, density],
                 across_side: [0.0, 0.0, 0.0, across],
                 uv_speed: [d.seed, 0.0, 0.0, kind],
@@ -294,15 +446,19 @@ mod tests {
             vel: Vec2::new(2.5, 0.0),
             energy,
             wall,
+            thrown: Vec2::ZERO,
         }
     }
 
     #[test]
     fn breaking_water_throws_clumps_that_fall_back() {
         let mut spray = Spray::default();
+        // (Each reading is told from the last by its address: all are kept, so none shares one.)
+        let mut read = Vec::new();
         // A second of a bore breaking hard on one square meter, read ten times.
         for _ in 0..10 {
             let spots = Arc::new(vec![spot(1.2, 0.0)]);
+            read.push(spots.clone());
             for _ in 0..3 {
                 spray.step(&spots, DVec3::ZERO, 1.0 / 30.0);
             }
@@ -323,6 +479,67 @@ mod tests {
             spray.step(&quiet, DVec3::ZERO, 1.0 / 30.0);
         }
         assert_eq!(spray.len(), 0);
+    }
+
+    #[test]
+    fn two_waves_meeting_throw_a_curtain_along_their_line() {
+        let mut spray = Spray::default();
+        let mut read = Vec::new();
+        // Half a second of two waves driven together along x at 2.5 m/s, over 6 m of z.
+        for _ in 0..5 {
+            let spots = Arc::new(
+                (0..6)
+                    .map(|k| SurfSpot {
+                        at: DVec3::new(4.0, 1.0, k as f64),
+                        vel: Vec2::ZERO,
+                        energy: 1.5,
+                        wall: 1.0,
+                        thrown: Vec2::new(2.5, 0.0),
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            read.push(spots.clone());
+            for _ in 0..3 {
+                spray.step(&spots, DVec3::ZERO, 1.0 / 30.0);
+            }
+        }
+        let clumps: Vec<_> = spray.drops.iter().filter(|d| d.mist == 0.0).collect();
+        assert!(clumps.len() > 80, "{} clumps", clumps.len());
+        // A sheet standing on the line: thin across it, as long as the line, and going up
+        // well over a meter (2.5 m/s driven together leaves at about 6.5 m/s).
+        let off = clumps.iter().map(|d| (d.at.x - 4.0).abs()).sum::<f64>() / clumps.len() as f64;
+        assert!(off < 0.35, "{off} m off the line on average");
+        let (lo, hi) = clumps.iter().fold((f64::MAX, f64::MIN), |(lo, hi), d| {
+            (lo.min(d.at.z), hi.max(d.at.z))
+        });
+        assert!(lo < 0.0 && hi > 5.0, "the curtain runs from {lo} to {hi}");
+        let top = clumps
+            .iter()
+            .map(|d| d.vel.y + 9.81 * d.age)
+            .fold(0.0, f32::max);
+        assert!((3.0..9.0).contains(&top), "thrown up at {top} m/s at most");
+        // And the sheets themselves stand on it: a few to the meter, along the line, a
+        // meter high or so at their highest, and gone when they have fallen back.
+        assert!(
+            (10..=90).contains(&spray.sheets.len()),
+            "{} sheets",
+            spray.sheets.len()
+        );
+        for sheet in &spray.sheets {
+            assert!(sheet.line.x.abs() < 1e-3 && (sheet.line.z.abs() - 1.0).abs() < 1e-3);
+            assert!((sheet.at.x - 4.0).abs() < 1e-6);
+            let peak = sheet.up * sheet.up / (2.0 * 9.81);
+            assert!((1.2..2.3).contains(&peak), "a sheet {peak} m high");
+        }
+        let mut cards = Vec::new();
+        spray.cards(|p| p.as_vec3(), Vec3::X, Vec3::Y, &mut cards);
+        let sheets = cards.iter().filter(|v| v.uv_speed[3] == SHEET_KIND).count();
+        assert!(sheets > 0 && sheets % 6 == 0);
+        let quiet = Arc::new(Vec::new());
+        for _ in 0..60 {
+            spray.step(&quiet, DVec3::ZERO, 1.0 / 30.0);
+        }
+        assert!(spray.sheets.is_empty());
     }
 
     #[test]

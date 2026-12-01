@@ -103,11 +103,15 @@ pub enum Surface {
     /// [`Surface::Rock`]'s textures on a cliff: mapped along all three axes (no UVs) at a
     /// larger scale, its vertex color carrying the crag's tone relative to the stone's.
     Cliff,
+    /// Beach sand: a near-neutral multiplier like [`Surface::Ground`] (the mesh's vertex
+    /// color carries the sand's own), with the wind's ripples, grains, shell bits and
+    /// pebbles. UVs = world x/z in meters.
+    Sand,
 }
 
 impl Surface {
     /// Every surface, in declaration order.
-    pub const ALL: [Surface; 27] = [
+    pub const ALL: [Surface; 28] = [
         Surface::Planks,
         Surface::Post,
         Surface::PaintedWood,
@@ -135,6 +139,7 @@ impl Surface {
         Surface::PaintedWoodRed,
         Surface::PaintedWoodBlue,
         Surface::Cliff,
+        Surface::Sand,
     ];
 
     /// The surface whose textures this one is generated with (itself, except paint colors).
@@ -285,6 +290,7 @@ pub fn plain(surface: Surface) -> StandardMaterial {
         PaintedWoodBlue => ([0.025, 0.065, 0.19], 0.45, 0.0),
         // Weathered faces, a shade paler than fresh rock.
         Cliff => ([0.31, 0.3, 0.285], 0.8, 0.0),
+        Sand => ([0.86, 0.85, 0.82], 0.9, 0.0),
     };
     let sp = spec(surface);
     let mut m = StandardMaterial::color(rgb[0], rgb[1], rgb[2])
@@ -329,7 +335,7 @@ fn textured(
     }
     // The ground runs up cliffs (the crag): projected along all three axes, it never
     // stretches down a face. (Its meshes share one transform, so it stays seamless.)
-    if matches!(surface, Surface::Ground | Surface::Cliff) {
+    if matches!(surface, Surface::Ground | Surface::Cliff | Surface::Sand) {
         m = m.with_triplanar();
     }
     m
@@ -496,6 +502,12 @@ fn spec(surface: Surface) -> Spec {
             cavity: [(0.008, 0.5), (0.04, 0.4)],
             ..base
         },
+        Sand => Spec {
+            tile: [SAND_TILE_M, SAND_TILE_M],
+            res: [1024, 1024],
+            cavity: [(0.004, 0.35), (0.03, 0.45)],
+            ..base
+        },
     }
 }
 
@@ -507,7 +519,7 @@ fn cost(surface: Surface) -> u32 {
     let per_texel = match surface {
         Planks | Rock => 105,
         PaintedWood | Concrete => 90,
-        Ground | Ice | Galvanized => 75,
+        Ground | Ice | Galvanized | Sand => 75,
         Post | Varnish | EndGrain | Bark => 68,
         Cork => 60,
         Gelcoat => 48,
@@ -669,6 +681,7 @@ fn synthesize(surface: Surface, size: u32) -> Built {
         Surface::Skin => skin(&c, seed),
         Surface::Fabric => fabric(&c, seed),
         Surface::Ground => ground(&c, seed),
+        Surface::Sand => sand(&c, seed),
     };
     let generated = started.elapsed().as_secs_f32();
     let mut built = finish(&c, &sp, surface, &px);
@@ -3350,6 +3363,102 @@ fn fabric(c: &Canvas, seed: u32) -> Buf<Px> {
     })
 }
 
+/// One tile of [`Surface::Sand`], meters: a whole number of the wind's ripples across.
+const SAND_TILE_M: f32 = 2.4;
+/// Wind ripples across a tile: 12 cm apart (dry beach sand's are 10 to 15 cm, Bagnold).
+const SAND_RIPPLES: f32 = 20.0;
+/// A ripple's height, mm: its length over 18 (ripple index 15 to 20).
+const SAND_RIPPLE_MM: f32 = 6.5;
+
+/// A wind ripple's profile at `phase` (in ripples): 0..1, the long gentle side up the wind
+/// (seven tenths of its length), the short lee side down.
+fn ripple(phase: f32) -> f32 {
+    let p = phase - phase.ffloor();
+    if p < 0.7 {
+        0.5 - 0.5 * (PI * p / 0.7).cos()
+    } else {
+        0.5 + 0.5 * (PI * (p - 0.7) / 0.3).cos()
+    }
+}
+
+fn sand(c: &Canvas, seed: u32) -> Buf<Px> {
+    // The crests wander, and where two stretches of them fall out of step one forks into
+    // two (the Y junctions of a rippled beach): two sets, one with a ripple more across
+    // the tile, each standing where the other does not.
+    let wander = c.grid(4, |uv| c.fbm(uv, Vec2::new(0.5, 0.8), seed + 1, 3));
+    let which = c.mask(4, Vec2::new(0.4, 1.1), seed + 2, 0.5, 0.2);
+    // The ripples stand in patches: between them the sand lies smooth.
+    let stand = c.mask(8, Vec2::splat(0.9), seed + 3, 0.62, 0.3);
+    let swell = c.grid(4, |uv| c.fbm(uv, Vec2::splat(0.7), seed + 4, 3));
+    // Dark heavy grains gather in streaks along the troughs.
+    let dark = c.grid(2, |uv| c.fbm(uv, Vec2::new(0.1, 0.6), seed + 5, 3));
+    let pebbles = SpotField::new(c, Vec2::splat(0.1), seed + 6, (0.003, 0.009), |_| 0.22);
+    let shells = SpotField::new(c, Vec2::splat(0.22), seed + 7, (0.004, 0.011), |_| 0.3);
+    let shape = c.grid(2, |uv| c.noise(uv, Vec2::splat(0.006), seed + 8));
+    let texel = c.texel().x;
+    c.fill(|x, y, uv| {
+        let wn = wander.smooth(uv);
+        let a = ripple(SAND_RIPPLES * uv.x + 1.6 * wn);
+        let b = ripple((SAND_RIPPLES + 1.0) * uv.x + 1.6 * wn + 0.37);
+        let st = stand.at(uv);
+        let rip = mix(a, b, which.at(uv)) * (0.25 + 0.75 * st);
+        let sw = swell.smooth(uv);
+        // Grains: each texel a few of them, some pale quartz, some dark.
+        let g = unit(hash(x as i32, y as i32, seed));
+        let g2 = unit(hash(x as i32, y as i32, seed + 77));
+        let mut h = SAND_RIPPLE_MM * rip + 9.0 * sw + 0.5 * g;
+        let trough = (1.0 - rip) * ss(0.05, 0.35, dark.at(uv) + 0.15 * (0.5 - rip));
+        let mut col = Vec3::splat(0.87 + 0.07 * (g - 0.5) + 0.03 * sw);
+        // The sunward tone of a ripple is the light's to give; its trough is a little
+        // damper and holds the dark grains.
+        col *= 1.0 - 0.05 * (1.0 - rip) * st - 0.16 * trough;
+        if g2 > 0.965 {
+            col *= 0.62;
+        } else if g2 < 0.03 {
+            col *= 1.1;
+        }
+        let mut rough = 0.9 - 0.06 * trough;
+        let mut ao = 1.0;
+        // Pebbles, half sunk; bits of shell lying flat and pale.
+        let pb = pebbles.at(uv);
+        let pd = pb.d + 0.25 * shape.at(uv);
+        let pa = texel / pb.r;
+        let p_in = ss(1.0 + pa, 1.0 - pa, pd);
+        if p_in > 0.0 {
+            let dome = (1.0 - pd * pd).max(0.0).sqrt();
+            h = mix(h, h + 1000.0 * pb.r * 0.6 * dome, p_in);
+            let tone = unit(rehash(pb.id, 4));
+            let stone = Vec3::new(0.62, 0.6, 0.58).lerp(Vec3::new(0.95, 0.9, 0.82), tone * tone);
+            col = col.lerp(stone * (0.85 + 0.15 * dome), p_in);
+            rough = mix(rough, 0.7, p_in);
+        }
+        // Sand banks up against a pebble: a dark rim round its foot.
+        ao *= 1.0 - 0.3 * ss(1.6, 1.0, pd) * (1.0 - p_in);
+        let sh = shells.at(uv);
+        // A shard: a spot squeezed along its own direction.
+        let turn = unit(rehash(sh.id, 2)) * TAU;
+        let along = Vec2::from_angle(turn);
+        let q = Vec2::new(sh.rel.dot(along), 2.6 * sh.rel.perp_dot(along)) / sh.r;
+        let sd = q.length() + 0.2 * shape.at(uv + Vec2::splat(0.31));
+        let sa = texel / sh.r;
+        let s_in = ss(1.0 + sa, 1.0 - sa, sd) * f32::from(sh.d < 1.7);
+        if s_in > 0.0 {
+            h = mix(h, h + 0.7, s_in);
+            let tone = unit(rehash(sh.id, 5));
+            let pale = Vec3::new(1.12, 1.1, 1.05).lerp(Vec3::new(1.05, 0.93, 0.86), tone);
+            col = col.lerp(pale, s_in);
+            rough = mix(rough, 0.45, s_in);
+        }
+        Px {
+            h,
+            c: col,
+            r: rough,
+            ao,
+            ..Px::default()
+        }
+    })
+}
+
 fn ground(c: &Canvas, seed: u32) -> Buf<Px> {
     let tufts = c.mask(8, Vec2::splat(0.25), seed + 6, 0.45, 0.25);
     // Grass clumps: blades lean out from each clump's center; sparse loose blades between.
@@ -3622,7 +3731,12 @@ mod tests {
                 max = max.max(l);
             }
             let mean = sum / (img.data.len() / 4) as f32;
-            let limit = if s == Surface::Ground { 1.0 } else { 0.9 };
+            // (The ground's and the sand's tint what the mesh's own colors hold.)
+            let limit = if matches!(s, Surface::Ground | Surface::Sand) {
+                1.0
+            } else {
+                0.9
+            };
             assert!(max <= limit, "{s:?}: brightest texel {max}");
             assert!(mean > 0.02, "{s:?}: mean {mean}");
         }
