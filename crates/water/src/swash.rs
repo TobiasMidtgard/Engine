@@ -89,6 +89,8 @@ pub const MARK_S: f32 = 20.0;
 pub const TABLE_M: f32 = 0.05;
 /// Most pushes the swash takes in a step.
 pub const MAX_PUSHES: usize = 64;
+/// Most pours the swash takes in a frame.
+pub const MAX_POURS: usize = 8;
 /// How fast a push's wash drags the water toward its own velocity, per second.
 pub const STIR_RATE: f32 = 8.0;
 /// Deepest a push presses, meters.
@@ -261,6 +263,20 @@ const CREST_FOAM: f32 = 8.0;
 /// stay for tens).
 const AIR_RATE: f32 = 5.0;
 pub const AIR_LIFE_S: f32 = 2.6;
+/// How long the air stays in a sheet a few centimeters deep, s: it has no way to rise.
+pub const AIR_THIN_S: f32 = 0.45;
+/// Two waves meet head-on where the water this many cells either side runs at each other,
+/// from [`CLASH_FROM`] m/s each (nothing) to [`CLASH_FULL`] (all of it).
+const CLASH_CELLS: usize = 3;
+/// Foam packed thicker than this opens into lace within [`FOAM_THICK_S`] seconds (its big
+/// bubbles burst); the lace lasts the foam's life.
+const FOAM_THICK: f32 = 0.4;
+const FOAM_THICK_S: f32 = 0.7;
+const CLASH_FROM: f32 = 0.5;
+const CLASH_FULL: f32 = 2.0;
+/// What throws spray is held this long, s, so a meeting that lasts a frame is not missed
+/// between two readings of it.
+const CREST_HOLD_S: f32 = 0.15;
 /// Sand stirred up: water whose speed² over depth^⅓ (what the bed's drag goes with, Manning)
 /// passes [`SILT_FROM`] m^(5/3)/s² starts to carry it, and is full of it at [`SILT_FULL`];
 /// it comes up in under a second and settles in a few.
@@ -293,10 +309,11 @@ pub struct Froth {
 }
 
 /// How hard water is breaking in a cell (see [`Froth::crest`]): `h` deep, moving at `v`,
-/// its surface sloping by `grad`, its velocity diverging by `div` (1/s), and running at
-/// `into_wall` m/s into ground that stands over it.
+/// its surface sloping by `grad`, its velocity diverging by `div` (1/s), running at
+/// `into_wall` m/s into ground that stands over it, and the water either side of it closing
+/// on it at `closing` m/s (two waves meeting head-on).
 #[inline]
-pub fn crest_energy(h: f32, v: Vec2, grad: Vec2, div: f32, into_wall: f32) -> f32 {
+pub fn crest_energy(h: f32, v: Vec2, grad: Vec2, div: f32, into_wall: f32, closing: f32) -> f32 {
     let speed = v.length();
     let deep = smooth(0.03, 0.12, h);
     // A bore's front: steep, and the water running up it.
@@ -307,8 +324,8 @@ pub fn crest_energy(h: f32, v: Vec2, grad: Vec2, div: f32, into_wall: f32) -> f3
     };
     // Water piling into itself: a plunging crest, two washes meeting.
     let meet = ((-div - 1.1) * 0.22).clamp(0.0, 1.0);
-    // Thrown against a rock.
-    let wall = 1.5 * smooth(0.4, 2.0, into_wall);
+    // Thrown against a rock, or against water coming the other way.
+    let wall = 1.5 * smooth(0.4, 2.0, into_wall) + 1.5 * smooth(CLASH_FROM, CLASH_FULL, closing);
     ((front + meet + wall) * deep).min(2.0)
 }
 
@@ -892,11 +909,28 @@ impl SwashField {
                     }
                 }
                 let div = (vel[0].x - vel[1].x + vel[2].y - vel[3].y) * inv_2dx;
-                let crest = crest_energy(c.h, v, grad, div, into_wall);
+                // Two waves meeting head-on: the water a few cells either side running at
+                // each other (a bore has still water ahead of it; here both sides come on).
+                let flow = |ii: usize, jj: usize| {
+                    let w = self.water[jj * n + ii];
+                    (w.h > DRY_M).then(|| Vec2::new(velocity(w.h, w.hu), velocity(w.h, w.hv)))
+                };
+                let (ie, iw) = ((i + CLASH_CELLS).min(n - 1), i.saturating_sub(CLASH_CELLS));
+                let (jn, js) = ((j + CLASH_CELLS).min(n - 1), j.saturating_sub(CLASH_CELLS));
+                let mut closing = Vec2::ZERO;
+                if let (Some(e), Some(w)) = (flow(ie, j), flow(iw, j)) {
+                    closing.x = w.x.min(-e.x).max(0.0);
+                }
+                if let (Some(nn), Some(ss)) = (flow(i, jn), flow(i, js)) {
+                    closing.y = ss.y.min(-nn.y).max(0.0);
+                }
+                let crest = crest_energy(c.h, v, grad, div, into_wall, closing.length());
                 make += CREST_FOAM * crest * dt;
                 let fr = &mut self.froth[k];
-                fr.crest = crest;
-                fr.air = (fr.air * (-dt / AIR_LIFE_S).exp() + AIR_RATE * crest * dt).min(1.0);
+                fr.crest = crest.max(fr.crest * (-dt / CREST_HOLD_S).exp());
+                // The air leaves a thin sheet in a moment: it has centimeters to rise.
+                let air_life = AIR_THIN_S + (AIR_LIFE_S - AIR_THIN_S) * smooth(0.15, 1.0, c.h);
+                fr.air = (fr.air * (-dt / air_life).exp() + AIR_RATE * crest * dt).min(1.0);
                 let stir = v.length_squared() / c.h.max(0.02).cbrt();
                 let want = smooth(SILT_FROM, SILT_FULL, stir).max(0.5 * crest.min(1.0));
                 let rate = if want > fr.silt {
@@ -917,7 +951,9 @@ impl SwashField {
                 if c.h < TIP_DEPTH_M && v.length() > TIP_SPEED_MS && dry_ahead {
                     make += TIP_FOAM * dt;
                 }
-                let conc = ((conc + make) * fade).min(1.0);
+                let all = (conc + make).min(1.0);
+                let thick = (all - FOAM_THICK).max(0.0);
+                let conc = (all - thick) * fade + thick * (-dt / FOAM_THICK_S).exp();
                 self.water[k].hc = conc * c.h;
                 sd.sheen = 1.0;
                 sd.damp = 1.0;
@@ -983,6 +1019,50 @@ impl SwashField {
         }
     }
 
+    /// Water that lands on the swash: each pour adds its depth, with the velocity it arrives
+    /// with and its share of foam, over a Gaussian of its radius, on wet cells and dry sand
+    /// alike. Only the band takes it.
+    pub fn pour(&mut self, pours: &[Pour]) {
+        let n = self.n as i64;
+        let cell = self.cell as f64;
+        for d in pours.iter().take(MAX_POURS) {
+            let r = d.radius.max(self.cell * 0.75);
+            let reach = (r * 2.0 / self.cell).ceil() as i64;
+            let c = ((d.pos - self.origin) / cell).floor();
+            let (i0, i1) = ((c.x as i64 - reach).max(0), (c.x as i64 + reach).min(n - 1));
+            let (j0, j1) = ((c.y as i64 - reach).max(0), (c.y as i64 + reach).min(n - 1));
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    if !self.band[(j as usize / TILE) * (self.n / TILE) + i as usize / TILE] {
+                        continue;
+                    }
+                    let p = self.cell_center(i as usize, j as usize);
+                    let dist = (p - d.pos).length() as f32 / r;
+                    let add = d.depth_m * (-2.0 * dist * dist).exp();
+                    let w = &mut self.water[(j * n + i) as usize];
+                    if add < 0.0 {
+                        // Drawn up out of it: what is left keeps its speed.
+                        if w.h > DRY_M {
+                            let keep = (w.h + add).max(0.0) / w.h;
+                            w.h *= keep;
+                            w.hu *= keep;
+                            w.hv *= keep;
+                            w.hc = (w.hc * keep + w.h * d.foam * (1.0 - keep)).min(w.h);
+                        }
+                        continue;
+                    }
+                    if add < 1e-6 {
+                        continue;
+                    }
+                    w.h += add;
+                    w.hu += add * d.vel.x;
+                    w.hv += add * d.vel.y;
+                    w.hc = (w.hc + add * d.foam).min(w.h);
+                }
+            }
+        }
+    }
+
     /// The highest level reached per cell since the last call (over `datum`), and forget it.
     pub fn take_reach(&mut self) -> Vec<f32> {
         std::mem::replace(&mut self.reach, vec![f32::NEG_INFINITY; self.n * self.n])
@@ -1018,12 +1098,44 @@ pub fn beach_height(beaches: &[(DVec3, BeachGround)], x: f64, z: f64) -> Option<
         .reduce(f64::max)
 }
 
+/// Water coming down on the swash from above: a ball of it let go, a bucket emptied, a burst
+/// pipe. The swash takes its volume and its momentum ([`SwashField::pour`]), so it spreads
+/// as a wave that breaks, runs up the sand and carries what floats.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pour {
+    /// World x/z of its middle.
+    pub pos: DVec2,
+    /// Gaussian radius, meters.
+    pub radius: f32,
+    /// Depth added at the middle, meters (negative: drawn up out of the water there).
+    pub depth_m: f32,
+    /// The velocity it lands with (world x/z, m/s).
+    pub vel: Vec2,
+    /// How much of it is white water, 0..1.
+    pub foam: f32,
+}
+
+impl Pour {
+    /// `volume_m3` of water landing round `pos`, spread over `radius`.
+    pub fn of(pos: DVec2, radius: f32, volume_m3: f32) -> Self {
+        // A Gaussian exp(-2 d²/r²) holds π r²/2 of its height.
+        Self {
+            pos,
+            radius,
+            depth_m: volume_m3 / (0.5 * std::f32::consts::PI * radius * radius),
+            vel: Vec2::ZERO,
+            foam: 0.5,
+        }
+    }
+}
+
 /// What the swash and the rest of the water hand each other across the simulation and the
 /// renderer ([`crate::ripples::RippleField::swash_link`]): the pushes of the latest step, and
 /// how wet the swash has left the sand.
 #[derive(Debug, Default)]
 pub struct SwashLink {
     pushes: parking_lot::Mutex<Arc<Vec<Disturbance>>>,
+    pours: parking_lot::Mutex<Vec<Pour>>,
     reach: parking_lot::Mutex<Option<Arc<SwashReach>>>,
 }
 
@@ -1036,6 +1148,29 @@ impl SwashLink {
     /// The latest step's pushes.
     pub fn pushes(&self) -> Arc<Vec<Disturbance>> {
         self.pushes.lock().clone()
+    }
+
+    /// Water landing on the swash, kept until the renderer takes it ([`Self::take_pours`]):
+    /// more in the same place adds to what waits there.
+    pub fn add_pour(&self, pour: Pour) {
+        let mut pours = self.pours.lock();
+        if let Some(p) = pours.iter_mut().find(|p| {
+            p.pos.distance_squared(pour.pos) < 0.01 && (p.radius - pour.radius).abs() < 0.01
+        }) {
+            let all = p.depth_m + pour.depth_m;
+            if all > 0.0 {
+                p.vel = (p.vel * p.depth_m + pour.vel * pour.depth_m) / all;
+                p.foam = (p.foam * p.depth_m + pour.foam * pour.depth_m) / all;
+            }
+            p.depth_m = all;
+        } else if pours.len() < MAX_POURS {
+            pours.push(pour);
+        }
+    }
+
+    /// What has landed since the last call.
+    pub fn take_pours(&self) -> Vec<Pour> {
+        std::mem::take(&mut *self.pours.lock())
     }
 
     /// Hand out how wet the sand is (the renderer reads it back from the GPU now and then).
@@ -1063,6 +1198,23 @@ pub struct SwashReach {
     pub damp: Vec<f32>,
     /// Where the water is breaking.
     pub surf: Arc<Vec<SurfSpot>>,
+    /// World height the flow's levels are measured from.
+    pub datum: f64,
+    /// The water over each cell (row-major; empty when not read).
+    pub flow: Vec<SurfFlow>,
+}
+
+/// The swash's water over a meter of shore: what a floating thing there rides on and is
+/// carried by.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SurfFlow {
+    /// Mean depth of its wet cells, meters.
+    pub depth: f32,
+    /// The water's mean velocity (world x/z, m/s).
+    pub vel: Vec2,
+    /// Its mean level over the datum ([`NO_LEVEL`] where the swash doesn't run free: dry
+    /// sand, or the lake's own water in the strip and beyond).
+    pub level: f32,
 }
 
 /// A meter of the swash where the water is breaking: what throws spray, and what a listener
@@ -1094,6 +1246,21 @@ impl SwashReach {
         Some(self.damp[g.y as usize * self.n + g.x as usize])
     }
 
+    /// The water at world x/z where the swash has some: (its level, world; its mean depth;
+    /// its velocity).
+    pub fn flow_at(&self, xz: DVec2) -> Option<(f64, f32, Vec2)> {
+        let g = ((xz - self.origin) / self.cell).floor();
+        if g.x < 0.0 || g.y < 0.0 || g.x >= self.n as f64 || g.y >= self.n as f64 {
+            return None;
+        }
+        let f = self.flow.get(g.y as usize * self.n + g.x as usize)?;
+        (f.level > NO_LEVEL * 0.5 && f.depth > 0.0).then_some((
+            self.datum + f.level as f64,
+            f.depth,
+            f.vel,
+        ))
+    }
+
     /// The reach of a field's sand (the CPU's own, for tests and the CPU fallback).
     pub fn of(field: &SwashField) -> Self {
         let m = field.n / REACH_BLOCK;
@@ -1109,6 +1276,8 @@ impl SwashReach {
             n: m,
             damp,
             surf: Arc::default(),
+            datum: field.datum,
+            flow: Vec::new(),
         }
     }
 }
@@ -1851,6 +2020,105 @@ mod tests {
         }
     }
 
+    /// A flat bed under `depth` m of water, 16 m square, the infiltration off.
+    fn shallows(depth: f32) -> SwashField {
+        let mut s = basin(128, 0.125, &|_, _| -depth);
+        s.still.fill(1.0);
+        s
+    }
+
+    #[test]
+    fn poured_water_is_kept_and_spreads_as_a_ring() {
+        // Three cubic meters land in the middle of 0.3 m of water, over a quarter second.
+        let mut s = shallows(0.3);
+        let v0 = s.volume();
+        let mid = DVec2::splat(8.0);
+        let at = |s: &SwashField, p: DVec2| {
+            let g = (p / 0.125).floor();
+            s.water[g.y as usize * 128 + g.x as usize].h
+        };
+        let out = mid + DVec2::new(4.0, 0.0);
+        let (mut heaped, mut passed) = (0.0f32, 0.0f32);
+        for step in 0..150 {
+            if step < 15 {
+                s.pour(&[Pour::of(mid, 1.1, 3.0 / 15.0)]);
+            }
+            s.push(&[], 1.0 / 60.0);
+            s.step(1.0 / 60.0, 6.0);
+            assert!(s.water.iter().all(|c| c.h >= 0.0 && c.h.is_finite()));
+            heaped = heaped.max(at(&s, mid));
+            passed = passed.max(at(&s, out));
+        }
+        let gained = s.volume() - v0;
+        assert!((gained - 3.0).abs() < 0.03, "3 m3 poured, {gained} m3 kept");
+        // A heap where it landed, a wave four meters out a moment later, and the middle
+        // fallen back by then.
+        assert!(heaped > 0.9, "heaped to {heaped} m");
+        assert!(passed > 0.36, "the ring passed at {passed} m over 0.3");
+        assert!(
+            at(&s, mid) < 0.45,
+            "the middle still {} m deep",
+            at(&s, mid)
+        );
+    }
+
+    #[test]
+    fn water_drawn_up_is_taken_from_the_sea() {
+        let mut s = shallows(0.5);
+        let v0 = s.volume();
+        let mid = DVec2::splat(8.0);
+        for _ in 0..120 {
+            s.pour(&[Pour::of(mid, 1.2, -1.0 / 120.0)]);
+            s.push(&[], 1.0 / 60.0);
+            s.step(1.0 / 60.0, 6.0);
+        }
+        let taken = v0 - s.volume();
+        assert!((taken - 1.0).abs() < 0.02, "1 m3 drawn up, {taken} m3 gone");
+        // More than is there leaves the bed dry, never less than nothing.
+        let mut s = shallows(0.05);
+        s.pour(&[Pour::of(mid, 1.2, -50.0)]);
+        assert!(s.water.iter().all(|c| c.h >= 0.0));
+        let g = (mid / 0.125).floor();
+        assert!(s.water[g.y as usize * 128 + g.x as usize].h < 1e-4);
+    }
+
+    #[test]
+    fn two_poured_waves_break_where_they_meet() {
+        // The level and the breaking on the line midway between two heaps of water landing
+        // eight meters apart, against one of them landing alone.
+        let run = |both: bool| {
+            let mut s = shallows(0.3);
+            let (a, b) = (DVec2::new(4.0, 8.0), DVec2::new(12.0, 8.0));
+            let k = 64 * 128 + 64;
+            let (mut level, mut breaking) = (0.0f32, 0.0f32);
+            for step in 0..240 {
+                if step < 15 {
+                    let mut pours = vec![Pour::of(a, 1.1, 3.0 / 15.0)];
+                    if both {
+                        pours.push(Pour::of(b, 1.1, 3.0 / 15.0));
+                    }
+                    s.pour(&pours);
+                }
+                s.push(&[], 1.0 / 60.0);
+                s.step(1.0 / 60.0, 6.0);
+                level = level.max(s.water[k].h);
+                breaking = breaking.max(s.froth[k].crest);
+            }
+            (level, breaking)
+        };
+        let (alone, alone_breaking) = run(false);
+        let (met, met_breaking) = run(true);
+        // Head on, two bores pile up to more than twice one's height over the still water.
+        assert!(
+            met - 0.3 > 1.9 * (alone - 0.3),
+            "one wave {alone} m, two meeting {met} m"
+        );
+        assert!(
+            met_breaking > 0.5 && met_breaking > alone_breaking,
+            "breaking {alone_breaking} alone, {met_breaking} where they meet"
+        );
+    }
+
     #[test]
     fn a_foot_parts_the_water_and_keeps_it() {
         // 0.15 m of water on a flat bed; a foot stands in the middle for 4 s.
@@ -1993,9 +2261,19 @@ mod tests {
     #[test]
     fn breaking_is_a_steep_front_a_meeting_or_a_wall() {
         // Still water, and a smooth swell passing: nothing.
-        assert_eq!(crest_energy(0.5, Vec2::ZERO, Vec2::ZERO, 0.0, 0.0), 0.0);
         assert_eq!(
-            crest_energy(0.5, Vec2::new(0.5, 0.0), Vec2::new(-0.02, 0.0), 0.0, 0.0),
+            crest_energy(0.5, Vec2::ZERO, Vec2::ZERO, 0.0, 0.0, 0.0),
+            0.0
+        );
+        assert_eq!(
+            crest_energy(
+                0.5,
+                Vec2::new(0.5, 0.0),
+                Vec2::new(-0.02, 0.0),
+                0.0,
+                0.0,
+                0.0
+            ),
             0.0
         );
         // A bore: water running at its own steep front (the surface falls ahead of it).
@@ -2003,6 +2281,7 @@ mod tests {
             0.4,
             Vec2::new(2.0, 0.0),
             Vec2::new(-2.0 * BORE_SLOPE, 0.0),
+            0.0,
             0.0,
             0.0,
         );
@@ -2014,14 +2293,19 @@ mod tests {
             Vec2::new(-2.0 * BORE_SLOPE, 0.0),
             0.0,
             0.0,
+            0.0,
         );
         assert_eq!(back, 0.0);
         // Two sheets running into each other, and water thrown at a rock.
-        assert!(crest_energy(0.3, Vec2::ZERO, Vec2::ZERO, -4.0, 0.0) > 0.4);
-        assert!(crest_energy(0.3, Vec2::new(2.0, 0.0), Vec2::ZERO, 0.0, 2.0) > 1.0);
+        assert!(crest_energy(0.3, Vec2::ZERO, Vec2::ZERO, -4.0, 0.0, 0.0) > 0.4);
+        assert!(crest_energy(0.3, Vec2::new(2.0, 0.0), Vec2::ZERO, 0.0, 2.0, 0.0) > 1.0);
+        // Two waves closing head-on at 2 m/s each, where the water between has stopped:
+        // thrown up as hard as against a rock; a meter a second slower each, hardly.
+        assert!(crest_energy(0.3, Vec2::ZERO, Vec2::ZERO, 0.0, 0.0, 2.0) > 1.0);
+        assert!(crest_energy(0.3, Vec2::ZERO, Vec2::ZERO, 0.0, 0.0, 0.6) < 0.1);
         // A film a centimeter deep doesn't break, whatever it does.
         assert_eq!(
-            crest_energy(0.01, Vec2::new(2.0, 0.0), Vec2::ZERO, 0.0, 2.0),
+            crest_energy(0.01, Vec2::new(2.0, 0.0), Vec2::ZERO, 0.0, 2.0, 2.0),
             0.0
         );
     }

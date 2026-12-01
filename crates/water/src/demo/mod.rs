@@ -20,6 +20,7 @@
 //! [`crate::WaterPlugin`]) drives it.
 
 pub mod art;
+pub mod bender;
 pub mod cove;
 pub mod crag;
 pub mod creeks;
@@ -730,6 +731,26 @@ pub const VIEWS: &[DemoView] = &[
         warmup_secs: 10.0,
         quick_warmup: false,
     },
+    // The water caster's scenes ([`bender`]; the stop starts them with `water.bend`, six
+    // seconds on, and its still is taken as the water lands).
+    DemoView {
+        key: "water_bend",
+        name: "Sea cove: a ball of water drawn up, carried and dropped beside the crates",
+        eye: [-46.2, 5.9, -3.3],
+        target: [-51.5, 4.9, 2.0],
+        hour: 15.0,
+        warmup_secs: 12.6,
+        quick_warmup: false,
+    },
+    DemoView {
+        key: "water_clash",
+        name: "Sea cove: two balls of water dropped at once, their waves meeting",
+        eye: [-49.5, 7.8, 4.0],
+        target: [-55.5, 4.2, 10.4],
+        hour: 15.0,
+        warmup_secs: 12.6,
+        quick_warmup: false,
+    },
 ];
 
 /// Build the water test area with its center at `origin` (on the ground).
@@ -1040,6 +1061,7 @@ pub fn spawn_demo_with(commands: &mut Commands, origin: DVec3, options: DemoOpti
 
     // The sea cove west of the hill: swell, surf and boulders in it.
     cove::spawn(commands, origin, options.ground_mesh);
+    bender::spawn(commands, origin);
 
     // The outlet stream, falls and pond: fed by the tarn through the notch in its rim.
     let bed = art::stream_bed();
@@ -1313,6 +1335,7 @@ pub fn spawn_demo_with(commands: &mut Commands, origin: DVec3, options: DemoOpti
 /// hook.
 pub fn unload_demo(world: &mut World) {
     world.remove_resource::<DemoState>();
+    world.remove_resource::<bender::BendStage>();
 }
 
 /// Signed angle (radians) to turn about +y from `from` to `to` (horizontal parts).

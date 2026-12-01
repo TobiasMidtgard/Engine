@@ -2244,6 +2244,86 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
     return vec4<f32>(color * alpha, alpha);
 }
 
+// A ball of clear water held in the air (`crate::held`), on a camera-facing card: shaded as
+// the lump it stands for. It is a lens: what is behind it shows through flipped and small,
+// tinted by the water the light crosses; its skin mirrors the sky, most at the rim, and
+// glints in the sun. Its outline and its skin heave as it is moved (`look.x`, 0 still .. 1
+// thrown about), and it is drawn out along its flight (`across`: the flight's direction on
+// the card, and by how much).
+fn fall_ball(in: FallOut) -> vec4<f32> {
+    let wob = in.look.x;
+    let seed = in.uv.x;
+    let t = time_s();
+    // The card is a third wider than the ball, for its lobes.
+    var c = in.normal.xy * 1.3;
+    let along = dot(c, in.across.xy);
+    c -= in.across.xy * along * (in.across.z / (1.0 + in.across.z));
+    let ang = atan2(c.y, c.x);
+    let lobes = sin(ang * 2.0 + t * 1.7 + seed) * 0.5 + sin(ang * 3.0 - t * 2.6 + seed * 1.7) * 0.32
+        + sin(ang * 5.0 + t * 3.9 + seed * 0.6) * 0.18;
+    let rim = 1.0 + wob * 0.14 * lobes;
+    let d = length(c) / rim;
+    if (d >= 1.0) { discard; }
+    let z = sqrt(1.0 - d * d);
+    let r_m = in.normal.z / 1.3;
+    let v = -in.rel / max(length(in.rel), 1e-4);
+    let right = normalize((frame.inv_view * vec4<f32>(1.0, 0.0, 0.0, 0.0)).xyz);
+    let up = normalize((frame.inv_view * vec4<f32>(0.0, 1.0, 0.0, 0.0)).xyz);
+    let back = normalize(cross(right, up));
+    // Its skin heaves: slow swells run over it.
+    let rip = wob * 0.2 * vec2<f32>(
+        sin(c.y * 7.0 + t * 4.1 + seed) + 0.6 * sin(c.x * 11.0 - t * 5.3 + seed * 2.3),
+        cos(c.x * 6.0 - t * 3.3 + seed * 2.0) + 0.6 * cos(c.y * 9.0 + t * 4.7 + seed));
+    let nv = normalize(vec3<f32>(c / rim + rip * z, z));
+    let n = normalize(right * nv.x + up * nv.y + back * nv.z);
+    // Behind what stands before it, and gone into the water it lands in (`edge`).
+    let size = vec2<f32>(textureDimensions(scene_color));
+    let frag_uv = in.clip.xy / size;
+    let pix = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), size - 1.0));
+    let z_scene = linear_depth(textureLoad(scene_depth, pix, 0));
+    let z_front = max(view_depth(in.rel) - z * r_m, 1e-3);
+    var alpha = saturate((z_scene - z_front) / 0.06) * smoothstep(1.0, 0.94, d);
+    alpha *= smoothstep(in.edge - 0.02, in.edge + 0.1, in.rel.y);
+    if (alpha < 0.004) { discard; }
+    // Through it: the view about its middle, flipped and shrunk, bent hardest near the rim.
+    let center = in.rel - (right * in.normal.x + up * in.normal.y) * in.normal.z;
+    let cc = frame.view_proj * vec4<f32>(center, 1.0);
+    let uv_c = vec2<f32>(cc.x / cc.w * 0.5 + 0.5, 0.5 - cc.y / cc.w * 0.5);
+    var uv = clamp(uv_c - (frag_uv - uv_c) * (0.5 + 0.4 * d * d) + rip * 0.012,
+        vec2<f32>(0.001), vec2<f32>(0.999));
+    // Never what stands in front of the ball.
+    if (linear_depth(textureLoad(scene_depth, vec2<i32>(uv * size), 0)) < z_front) { uv = frag_uv; }
+    let behind = textureSampleLevel(scene_color, linear_clamp, uv, 0.0).rgb;
+    let thick = 2.0 * z * r_m;
+    // Sea water, and a good deal less clear than the sea's own (a ball of that is as good
+    // as glass, and takes the colour of whatever stands behind it: over pale sand it read
+    // as a cream balloon): red goes first, then green.
+    let tr = exp(-vec3<f32>(0.85, 0.2, 0.12) * thick);
+    let l = frame.sun_dir.xyz;
+    let sun = water_sun(in.rel) * mix(shadow_factor(in.rel, n), 1.0, 0.3);
+    // The light it scatters inside, brightest looking toward the sun through it.
+    let toward = pow(saturate(dot(-v, l)), 3.0);
+    let sky = sky_ambient(vec3<f32>(0.0, 1.0, 0.0)) * PI;
+    let inside = pre_expose((sun * (0.35 + 1.4 * toward) + sky) * INV_PI * vec3<f32>(0.2, 0.72, 0.84))
+        * (1.0 - exp(-0.22 * thick));
+    // Its skin: the sky mirrored, and the sun's glint.
+    let n_dot_v = saturate(dot(n, v));
+    let f = 0.02 + 0.98 * pow(1.0 - n_dot_v, 5.0);
+    let r = reflect(-v, n);
+    let refl = pre_expose(sample_env(r));
+    let h = normalize(l + v);
+    let a = 0.05;
+    let n_dot_l = saturate(dot(n, l));
+    let spec = d_ggx(saturate(dot(n, h)), a) * v_smith_ggx_correlated(max(n_dot_v, 1e-3), max(n_dot_l, 1e-3), a)
+        * f_schlick(vec3<f32>(0.02), saturate(dot(l, h))) * n_dot_l;
+    // The sunlight it gathers to a bright crescent on its far side.
+    let far = saturate(dot(n, -normalize(l - v * dot(l, v) + vec3<f32>(1e-4))));
+    let gathered = pre_expose(sun * INV_PI) * pow(far, 6.0) * smoothstep(0.35, 0.8, d) * 0.5
+        * vec3<f32>(0.7, 0.95, 1.0);
+    let color = behind * tr * (1.0 - f) + inside + gathered + refl * f + pre_expose(spec * sun);
+    return vec4<f32>(color * alpha, alpha);
+}
+
 // Streaks of the curtain at `u` meters across for water that left the lip at time `t0`:
 // fingers about a meter apart that come and go as the flow over the lip pulses, with finer
 // threads in them (`fine` fades those out where a pixel is wider than a thread), 0..1.
@@ -2334,6 +2414,7 @@ fn fall_heavy(q: f32) -> f32 {
 
 @fragment
 fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
+    if (in.kind > 3.5) { return fall_ball(in); }
     if (in.kind > 1.5) { return fall_splash(in); }
     if (in.kind > 0.5) { return fall_mist(in); }
     if (in.kind < -1.5) { return fall_wet(in); }

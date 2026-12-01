@@ -50,8 +50,12 @@ const FOOT: f32 = -1.5;
 pub const SWELL_M: f32 = 0.6;
 pub const SWELL_S: f32 = 4.2;
 
+/// The cove's sea (its `WaterBody`).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct CoveSea;
+
 /// The waterline's x at `z`: the bay bends back toward its ends, with a few cusps.
-fn waterline(z: f32) -> f32 {
+pub fn waterline(z: f32) -> f32 {
     let v = (z - MID_Z) / HALF_Z;
     SHORE_X - 5.0 * v * v + 0.45 * (z * 0.83 + 1.3).sin()
 }
@@ -241,11 +245,11 @@ const BOULDERS: [(f32, f32, f32, f32); 7] = [
     // (distance up the beach from the waterline, z, size, turn)
     (-3.2, -3.0, 3.1, 0.4),
     (-6.6, 6.5, 4.2, 2.1),
-    (-1.0, 12.5, 2.2, 4.0),
+    (0.6, 15.0, 2.2, 4.0),
     (1.4, -9.5, 1.6, 5.2),
     (-4.8, 17.0, 2.8, 1.2),
     (-7.4, -12.0, 3.6, 3.3),
-    (-2.2, 4.5, 1.4, 0.9),
+    (-2.4, -7.0, 1.4, 0.9),
 ];
 
 /// A boulder: its place from the area's center, turn, parts, and what the swash is told.
@@ -320,6 +324,7 @@ pub fn spawn(commands: &mut Commands, origin: DVec3, ground_mesh: bool) {
     let (x0, x1) = (WALL_X - 0.4, SHORE_X + 6.0);
     commands.spawn((
         Name::new("Cove sea"),
+        CoveSea,
         Transform::from_translation(at((x0 + x1) * 0.5, LEVEL, MID_Z)),
         WaterBody {
             extent: WaterExtent::Rect {

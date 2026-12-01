@@ -13,11 +13,14 @@ use std::sync::Arc;
 use engine_core::prelude::*;
 
 use super::FallVertex;
+use crate::held::{Ball, Burst, radius_of};
 use crate::swash::SurfSpot;
 
 /// `FallVertex::uv_speed.w` on a clump flown here (`vs_falls` takes its age from the vertex
 /// instead of the clock).
 pub(super) const SPRAY_KIND: f32 = 3.0;
+/// `FallVertex::uv_speed.w` on a ball of held water (`fall_ball`).
+pub(super) const BALL_KIND: f32 = 4.0;
 /// Most clumps and puffs in the air at once.
 const MOST: usize = 1500;
 /// Spots further than this from the eye throw nothing, m.
@@ -144,6 +147,51 @@ impl Spray {
         }
     }
 
+    /// Water landing (`crate::held`): a crown of clumps thrown out and up from where it
+    /// goes in, most of them on with it, and the mist it leaves.
+    pub fn burst(&mut self, b: &Burst) {
+        let speed = b.velocity.length().clamp(2.0, 14.0);
+        let on = Vec3::new(b.velocity.x, 0.0, b.velocity.z);
+        let r = radius_of(b.volume_m3);
+        let count = ((90.0 * b.volume_m3.max(0.0).powf(0.67)) as usize).clamp(10, 260);
+        for k in 0..count {
+            if self.drops.len() >= MOST {
+                break;
+            }
+            let rng = &mut self.rng;
+            let a = rng.range(0.0, std::f32::consts::TAU);
+            let out = Vec3::new(a.cos(), 0.0, a.sin());
+            // A crown: the rim leaves fast and low, the middle slower and high.
+            let ring = rng.f32().sqrt();
+            let up = (1.15 - 0.6 * ring) * rng.range(0.45, 1.0) * speed * 0.7;
+            let away = (0.25 + 0.75 * ring) * rng.range(0.5, 1.0) * speed * 0.5;
+            // One in eight is fine mist that hangs.
+            let mist = if k % 8 == 0 { rng.range(0.1, 0.2) } else { 0.0 };
+            self.drops.push(Drop {
+                at: b.at + (out * (ring * r)).as_dvec3() + DVec3::Y * 0.05,
+                vel: if mist > 0.0 {
+                    out * away * 0.3 + on * 0.2 + Vec3::Y * rng.range(0.4, 1.2)
+                } else {
+                    out * away + on * 0.5 + Vec3::Y * up
+                },
+                age: 0.0,
+                life: if mist > 0.0 {
+                    rng.range(1.6, 2.8)
+                } else {
+                    (2.3 * up / 9.81).clamp(0.4, 2.2)
+                },
+                radius: if mist > 0.0 {
+                    rng.range(0.5, 0.9) * (0.6 + 0.4 * r)
+                } else {
+                    rng.range(0.13, 0.34)
+                },
+                seed: rng.range(0.0, 97.0),
+                floor: b.at.y,
+                mist,
+            });
+        }
+    }
+
     /// Clumps and puffs in the air.
     #[cfg(test)]
     pub fn len(&self) -> usize {
@@ -186,6 +234,53 @@ impl Spray {
                 corner(1.0, 1.0),
             ]);
         }
+    }
+}
+
+/// The cards for balls of held water: camera-facing (`right`, `up`), relative to the camera
+/// (`rel`), the farthest first.
+pub(super) fn ball_cards(
+    balls: &[Ball],
+    rel: impl Fn(DVec3) -> Vec3,
+    right: Vec3,
+    up: Vec3,
+    out: &mut Vec<FallVertex>,
+) {
+    let mut placed: Vec<(Vec3, &Ball)> = balls.iter().map(|b| (rel(b.at), b)).collect();
+    placed.sort_by(|a, b| b.0.length_squared().total_cmp(&a.0.length_squared()));
+    for (at, b) in placed {
+        // Drawn out along its flight as seen on the card.
+        let flight = Vec2::new(b.velocity.dot(right), b.velocity.dot(up));
+        let speed = flight.length();
+        let dir = if speed > 1e-3 {
+            flight / speed
+        } else {
+            Vec2::Y
+        };
+        let stretch = (speed * 0.035).min(0.4);
+        // A third wider than the ball, for its lobes, and longer for its stretch.
+        let r = b.radius * 1.3 * (1.0 + stretch);
+        let floor = rel(DVec3::new(b.at.x, b.floor.max(b.at.y - 1e3), b.at.z)).y;
+        let corner = |cx: f32, cy: f32| FallVertex {
+            rel_q: (at + (right * cx + up * cy) * r).extend(0.0).to_array(),
+            normal_frac: [
+                cx * (1.0 + stretch),
+                cy * (1.0 + stretch),
+                r / (1.0 + stretch),
+                1.0,
+            ],
+            across_side: [dir.x, dir.y, stretch, b.wobble],
+            uv_speed: [b.seed, 0.0, 0.0, BALL_KIND],
+            edge: [floor, 0.0, 0.0, 0.0],
+        };
+        out.extend_from_slice(&[
+            corner(-1.0, -1.0),
+            corner(1.0, -1.0),
+            corner(-1.0, 1.0),
+            corner(-1.0, 1.0),
+            corner(1.0, -1.0),
+            corner(1.0, 1.0),
+        ]);
     }
 }
 

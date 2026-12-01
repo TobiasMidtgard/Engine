@@ -1819,6 +1819,14 @@ impl WaterFeature {
             view.rotation * Vec3::Y,
             &mut puffs,
         );
+        // Water held in the air, over everything else here.
+        spray::ball_cards(
+            &state.held.balls(),
+            |p| view.relative(p),
+            view.rotation * Vec3::X,
+            view.rotation * Vec3::Y,
+            &mut puffs,
+        );
         let count = strips.len() + puffs.len();
         gpu.fall_count = count as u32;
         if count == 0 {
@@ -2825,6 +2833,9 @@ impl RenderFeature for WaterFeature {
             }
             // What is breaking throws spray (drawn with the falls' cards the frame after).
             let surf = gpu.swash.surf().clone();
+            for burst in state.held.take_bursts() {
+                gpu.spray.burst(&burst);
+            }
             gpu.spray.step(&surf, view.origin, view.delta);
         }
         if let Some(f) = gpu.swash.frame() {

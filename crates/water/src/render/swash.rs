@@ -10,7 +10,8 @@ use engine_core::math::DVec2;
 use engine_render::features::GpuShared;
 
 use crate::swash::{
-    MAX_N, MAX_PUSHES, Strip, SurfSpot, SwashBed, SwashLink, SwashReach, TILE, reach_block,
+    MAX_N, MAX_POURS, MAX_PUSHES, Strip, SurfFlow, SurfSpot, SwashBed, SwashLink, SwashReach, TILE,
+    reach_block,
 };
 
 const SHADER: &str = include_str!("swash.wgsl");
@@ -20,6 +21,13 @@ const SHADER: &str = include_str!("swash.wgsl");
 fn max_step_s(cell: f32, strip: &Strip) -> f32 {
     0.4 * cell / (crate::swash::MAX_SPEED + strip.wave_speed())
 }
+/// The step and how many of them a frame of `dt` seconds takes on cells of `cell` m, when no
+/// step may be longer than `most` seconds.
+fn steps_for(dt: f32, most: f32, cell: f32) -> (f32, u32) {
+    let steps = ((dt / most).ceil() as u32).clamp(1, crate::swash::max_steps(cell));
+    ((dt / steps as f32).min(most), steps)
+}
+
 /// The surface's levels, cells per side (`crate::surface::N`).
 const SURFACE_N: f32 = crate::surface::N as f32;
 /// Cells per side before any bed is laid (the textures are bound whether the swash runs or
@@ -55,7 +63,7 @@ const REACH_EVERY: u32 = 3;
 /// Most reach cells per side (a 64 m window of 1 m blocks, or the coarsest grid's cells).
 const REACH_MAX: usize = MAX_N / 4;
 /// Floats per reach cell (`swash.wgsl`'s `reach_damp`).
-const REACH_FLOATS: usize = 8;
+const REACH_FLOATS: usize = 12;
 
 /// Where the reach read back stands.
 #[derive(Debug, Clone, Default)]
@@ -176,6 +184,7 @@ pub struct SwashGpu {
     /// What stands in the water (see `swash.wgsl`).
     pushes: wgpu::Buffer,
     push_count: u32,
+    pour_count: u32,
     /// The damp sand per meter, and its copy read back.
     reach: wgpu::Buffer,
     reach_read: wgpu::Buffer,
@@ -359,8 +368,13 @@ impl SwashGpu {
                 (crate::waves::MAX_WAVES * 32) as u64,
                 storage_dst,
             ),
-            pushes: buffer("water swash pushes", (MAX_PUSHES * 32) as u64, storage_dst),
+            pushes: buffer(
+                "water swash pushes",
+                ((MAX_PUSHES + MAX_POURS) * 32) as u64,
+                storage_dst,
+            ),
             push_count: 0,
+            pour_count: 0,
             reach: buffer("water swash reach", reach_bytes, storage_src),
             reach_read: buffer(
                 "water swash reach read",
@@ -442,6 +456,8 @@ impl SwashGpu {
             self.read_probe(shared, bed);
         }
         self.read_reach(shared, link);
+        // Taken whether the swash runs or not: nothing waits for a later frame.
+        let pours = link.take_pours();
         let Some(bed) =
             bed.filter(|b| b.n >= TILE && b.n <= MAX_N && b.n.is_multiple_of(TILE) && dt > 0.0)
         else {
@@ -460,7 +476,16 @@ impl SwashGpu {
             self.reach_state = ReachRead::Idle;
         }
         // What stands in the water, from the grid's corner.
-        let mut pushes = [[[0.0f32; 4]; 2]; MAX_PUSHES];
+        // And what lands on it, after them.
+        let mut pushes = [[[0.0f32; 4]; 2]; MAX_PUSHES + MAX_POURS];
+        self.pour_count = pours.len().min(MAX_POURS) as u32;
+        for (g, d) in pushes[MAX_PUSHES..].iter_mut().zip(pours.iter()) {
+            let at = (d.pos - bed.origin).as_vec2();
+            *g = [
+                [at.x, at.y, d.radius, d.depth_m],
+                [d.vel.x, d.vel.y, d.foam, 0.0],
+            ];
+        }
         let latest = link.pushes();
         self.push_count = latest.len().min(MAX_PUSHES) as u32;
         for (g, d) in pushes.iter_mut().zip(latest.iter()) {
@@ -511,12 +536,13 @@ impl SwashGpu {
             };
             self.laid = Some((bed.version, bed.origin, bed.cell));
         }
-        // Steps of at most MAX_STEP_S (a long frame is cut short: the water slows down
-        // rather than blowing up).
+        // Steps of at most `max_step_s`, and no more of them than `max_steps`: a long frame
+        // is cut short, so the water slows down rather than blowing up. (Sharing the whole
+        // frame out over the steps allowed took them past the Courant limit below 20 frames
+        // a second, and the bay flooded.)
         let dt = dt.min(1.0 / 15.0);
-        self.steps = ((dt / max_step_s(bed.cell, &bed.strip)).ceil() as u32)
-            .clamp(1, crate::swash::max_steps(bed.cell));
-        let step = dt / self.steps as f32;
+        let (step, steps) = steps_for(dt, max_step_s(bed.cell, &bed.strip), bed.cell);
+        self.steps = steps;
         let rel = |corner: DVec2| (corner - bed.origin).as_vec2();
         let fine = surface.level_at(0);
         let coarse = surface.level_at(1);
@@ -559,8 +585,8 @@ impl SwashGpu {
             coarse: level(coarse),
             ripple: [r.x, r.y, ripple.1, ripple.2 as f32],
             shift: match self.lay {
-                Lay::Shift(s) => [s[0], s[1], self.push_count as i32, 0],
-                _ => [0, 0, self.push_count as i32, 0],
+                Lay::Shift(s) => [s[0], s[1], self.push_count as i32, self.pour_count as i32],
+                _ => [0, 0, self.push_count as i32, self.pour_count as i32],
             },
             more: [
                 reach_block(bed.cell) as f32,
@@ -676,6 +702,15 @@ impl SwashGpu {
                         n: at.n,
                         damp: cells.iter().map(|c| c[0]).collect(),
                         surf: self.surf.clone(),
+                        datum: at.datum,
+                        flow: cells
+                            .iter()
+                            .map(|c| SurfFlow {
+                                depth: c[8],
+                                vel: engine_core::math::Vec2::new(c[9], c[10]),
+                                level: c[11],
+                            })
+                            .collect(),
                     }));
                 }
                 self.reach_read.unmap();
@@ -818,6 +853,28 @@ impl SwashGpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_frame_never_takes_a_step_past_the_limit() {
+        // Every tier, with a swell's strip, from 120 frames a second down to the 15 a frame
+        // is cut to: no step longer than the Courant limit allows, however long the frame.
+        let strip = Strip::for_waves(0.6);
+        for cell in [0.25f32, 0.125, 1.0 / 12.0, 0.0625] {
+            let most = max_step_s(cell, &strip);
+            for fps in [120.0f32, 60.0, 30.0, 20.0, 15.0] {
+                let (step, steps) = steps_for(1.0 / fps, most, cell);
+                assert!(
+                    step <= most * 1.0001,
+                    "{cell} m cells at {fps} fps: {step} s"
+                );
+                assert!(steps >= 1 && steps <= crate::swash::max_steps(cell));
+                // And a frame the steps allowed can cover is covered whole.
+                if 1.0 / fps <= most * crate::swash::max_steps(cell) as f32 {
+                    assert!((step * steps as f32 - 1.0 / fps).abs() < 1e-6);
+                }
+            }
+        }
+    }
 
     #[test]
     fn shader_validates() {

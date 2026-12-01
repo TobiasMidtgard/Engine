@@ -257,7 +257,12 @@ pub struct WaterState {
     pub beaches: Vec<(DVec3, crate::swash::BeachGround)>,
     /// The rocks standing in the shallows and on the beaches (`swash::ShoreRock`).
     pub rocks: std::sync::Arc<Vec<crate::swash::RockShape>>,
+    /// Water held in the air (`crate::held`): what the renderer draws and throws of it.
+    pub held: std::sync::Arc<crate::held::HeldLink>,
 }
+
+/// Shallower than this the swash's water carries nothing, meters (a film on the sand).
+pub const SURF_LEAST_M: f32 = 0.03;
 
 /// A moving interactor's own dip ([`WaterState::hulls`]): round, or a capsule along a long
 /// hull.
@@ -283,6 +288,7 @@ impl WaterState {
             hulls: Vec::new(),
             beaches: Vec::new(),
             rocks: std::sync::Arc::default(),
+            held: std::sync::Arc::default(),
         }
     }
 
@@ -390,6 +396,21 @@ impl WaterState {
                 });
             }
         }
+        // Where the swash runs free its water is the water: a bore up the sand, a poured
+        // wave, the wash round a rock. It stands where the still lake doesn't reach, and
+        // moves as the lake's own waves don't.
+        if let Some(reach) = self.ripples.swash_link.reach()
+            && let Some((level, depth, vel)) = reach.flow_at(DVec2::new(p.x, p.z))
+            && depth > SURF_LEAST_M
+        {
+            let normal = best.map_or(Vec3::Y, |w| w.normal);
+            best = Some(WaterSample {
+                surface_height: level,
+                depth,
+                velocity: Vec3::new(vel.x, 0.0, vel.y),
+                normal,
+            });
+        }
         best
     }
 
@@ -412,7 +433,13 @@ impl WaterState {
                 return Some(f.origin.y + f.bed[j as usize * f.nx + i as usize] as f64);
             }
         }
-        self.ground.height(p)
+        // A drawn beach stands over the world's ground, which doesn't know it: what lies
+        // on its dry sand lies on the sand, not on the plain under it.
+        let beach = crate::swash::beach_height(&self.beaches, p.x, p.z);
+        match (beach, self.ground.height(p)) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        }
     }
 }
 

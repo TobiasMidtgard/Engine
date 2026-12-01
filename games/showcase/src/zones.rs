@@ -1366,7 +1366,22 @@ pub fn demo_views(z: &Zone) -> Vec<View> {
             views
         }
         "water" => {
-            let mut views: Vec<View> = engine_water::demo::VIEWS.iter().map(water_view).collect();
+            let mut views: Vec<View> = engine_water::demo::VIEWS
+                .iter()
+                .map(|v| {
+                    // The water caster's scenes start when the stop is reached, after a
+                    // lead for the surf to come in.
+                    let scene = match v.key {
+                        "water_bend" => Some(r#"{"scene": "ball", "lead_s": 4}"#),
+                        "water_clash" => Some(r#"{"scene": "clash", "lead_s": 4}"#),
+                        _ => None,
+                    };
+                    match scene {
+                        Some(args) => water_view(v).on_arrive("water.bend", args),
+                        None => water_view(v),
+                    }
+                })
+                .collect();
             // The cove's beach again with the shallows at their finest (`water.quality`):
             // 6 cm cells in place of the preset's, back to the preset on leaving.
             if let Some(v) = engine_water::demo::VIEWS

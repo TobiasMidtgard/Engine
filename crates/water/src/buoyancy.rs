@@ -419,8 +419,11 @@ fn step_float(
             if down < 0.0 {
                 fl.velocity -= up * down;
             }
-            fl.velocity *= (1.0 - 4.0 * dt).max(0.0);
-            fl.angular_velocity *= (1.0 - 4.0 * dt).max(0.0);
+            // It rubs on the bed by how hard it presses on it: what the water carries of
+            // its weight slides freely, so a wave up the sand shoves a crate along.
+            let load = (1.0 - WATER_DENSITY * submerged / b.density.max(1.0)).clamp(0.0, 1.0);
+            fl.velocity *= (1.0 - 4.0 * load * dt).max(0.0);
+            fl.angular_velocity *= (1.0 - 4.0 * load * dt).max(0.0);
             // Settle flat on the bottom.
             let tilt = Quat::from_rotation_arc(q * Vec3::Y, up);
             q = Quat::IDENTITY.slerp(tilt, (2.0 * dt).min(1.0)) * q;

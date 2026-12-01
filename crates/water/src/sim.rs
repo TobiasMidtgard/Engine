@@ -47,6 +47,16 @@ fn typical_depth(body: &WaterBody, center: DVec3, ground: &Ground) -> f32 {
 /// Steps a lake's flood rise is laid out in, m.
 const LAKE_RISE_STEP_M: f32 = 0.05;
 
+/// Where an entity is, and how it is turned: a root's own transform, which is its place even
+/// on the step it was made (its `GlobalTransform` is the world's origin until transforms
+/// propagate); a child's as propagated.
+fn placed(parent: Option<&ChildOf>, local: &Transform, gt: &GlobalTransform) -> (DVec3, Quat) {
+    match parent {
+        None => (local.translation, local.rotation),
+        Some(_) => (gt.translation(), gt.rotation()),
+    }
+}
+
 /// Mirror `WaterBody` components into the simulation and advance their waves.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_bodies_system(
@@ -61,8 +71,19 @@ pub fn sync_bodies_system(
         Option<&ChildOf>,
         &WaterBody,
     )>,
-    beaches: Query<(Entity, &GlobalTransform, &crate::swash::BeachGround)>,
-    rocks: Query<(&GlobalTransform, &crate::swash::ShoreRock)>,
+    beaches: Query<(
+        Entity,
+        &GlobalTransform,
+        &Transform,
+        Option<&ChildOf>,
+        &crate::swash::BeachGround,
+    )>,
+    rocks: Query<(
+        &GlobalTransform,
+        &Transform,
+        Option<&ChildOf>,
+        &crate::swash::ShoreRock,
+    )>,
     mut book: ResMut<SimBook>,
     config: Res<EngineConfig>,
     mut beds: ResMut<BedJobs>,
@@ -81,10 +102,7 @@ pub fn sync_bodies_system(
     for (entity, gt, local, parent, body) in &bodies {
         // A root's own transform is its place even on its first step, before transforms have
         // propagated: flow regions made that step fill from the lakes they spill from.
-        let (mut center, rotation) = match parent {
-            None => (local.translation, local.rotation),
-            Some(_) => (gt.translation(), gt.rotation()),
-        };
+        let (mut center, rotation) = placed(parent, local, gt);
         // Lakes the streams run into rise in a flood (`Freshet::lake_rise_m`), in 5 cm steps:
         // each step lays the shallows and the streams' reservoirs out again.
         if matches!(body.bed, WaterBed::Ground) {
@@ -145,8 +163,11 @@ pub fn sync_bodies_system(
     }
     state.bodies.retain(|b| seen.contains(&b.entity));
     state.beaches.clear();
-    for (entity, gt, beach) in &beaches {
-        let at = gt.translation();
+    for (entity, gt, local, parent, beach) in &beaches {
+        // (On its first step too: a beach read at the world's origin for one step, when the
+        // camera is already over it, has the shallows laid over the bare ground under it,
+        // meters deep, and that water then stands on the beach when it arrives.)
+        let (at, _) = placed(parent, local, gt);
         entity.hash(&mut hasher);
         for v in [at.x, at.y, at.z] {
             v.to_bits().hash(&mut hasher);
@@ -156,14 +177,14 @@ pub fn sync_bodies_system(
     // The rocks in the shallows (the swash lays its bed again when they change).
     let mut shore_rocks: Vec<crate::swash::RockShape> = rocks
         .iter()
-        .map(|(gt, rock)| {
-            let at = gt.translation();
+        .map(|(gt, local, parent, rock)| {
+            let (at, rotation) = placed(parent, local, gt);
             crate::swash::RockShape {
                 center: DVec2::new(at.x, at.z),
                 foot: at.y,
                 half_m: rock.half_m,
                 top_m: rock.top_m,
-                yaw: gt.rotation().to_euler(EulerRot::YXZ).0,
+                yaw: rotation.to_euler(EulerRot::YXZ).0,
             }
         })
         .collect();

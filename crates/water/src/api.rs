@@ -28,6 +28,19 @@ fn f32_arg(args: &Value, key: &str, default: f32) -> f32 {
         .unwrap_or(default)
 }
 
+/// The held ball of water `"entity"` names.
+fn held_arg(world: &World, args: &Value) -> Result<Entity, String> {
+    let e = args
+        .get("entity")
+        .and_then(|v| v.as_u64())
+        .and_then(Entity::try_from_bits)
+        .ok_or("Give \"entity\": the id water.ball returned.")?;
+    if world.get::<crate::held::HeldWater>(e).is_none() {
+        return Err("That is not a held ball of water (it may have landed already).".into());
+    }
+    Ok(e)
+}
+
 fn v3(v: Vec3) -> Value {
     json!([v.x, v.y, v.z])
 }
@@ -240,6 +253,91 @@ pub fn register(app: &mut App) {
                 "tier": format!("{tier:?}").to_lowercase(),
                 "cell_m": cell,
             }))
+        },
+    )
+    .register_api(
+        "water.ball",
+        "Hold a ball of water in the air at `at`: `volume_m3` of it (4 is a ball two meters \
+         across). With `from` (a point on the water) it is drawn up out of the water there over \
+         `gather_s` seconds, on a rope of water. Move it with water.ball_move (or set its \
+         entity's Transform), let it go with water.ball_drop: it falls, and where it lands its \
+         water is poured back as a wave that breaks, runs up the sand and carries what floats.",
+        r#"{"at": [170, 7, -140], "volume_m3": 4, "from": [170, 4, -143], "gather_s": 2.5}"#,
+        |world, args| {
+            let at = vec3_arg(&args, "at")?;
+            let volume = f32_arg(&args, "volume_m3", 4.0).clamp(0.01, 60.0);
+            let held = match args.get("from") {
+                Some(_) => crate::held::HeldWater::gathered(
+                    vec3_arg(&args, "from")?,
+                    volume,
+                    f32_arg(&args, "gather_s", 2.5),
+                ),
+                None => crate::held::HeldWater::new(volume),
+            };
+            let seed = (at.x * 0.37 + at.z * 0.91).rem_euclid(97.0) as f32;
+            let e = world
+                .spawn((
+                    Name::new("Held water"),
+                    Transform::from_translation(at),
+                    held.with_seed(seed),
+                ))
+                .id();
+            Ok(json!({ "entity": e.to_bits() }))
+        },
+    )
+    .register_api(
+        "water.ball_move",
+        "Carry a held ball of water (`entity` from water.ball) to `to` over `secs` seconds.",
+        r#"{"entity": 4294967401, "to": [176, 7, -138], "secs": 1.5}"#,
+        |world, args| {
+            let e = held_arg(world, &args)?;
+            let to = vec3_arg(&args, "to")?;
+            let from = world
+                .get::<Transform>(e)
+                .map(|t| t.translation)
+                .ok_or("That ball has no place.")?;
+            world.entity_mut(e).insert(crate::held::HeldMove {
+                from,
+                to,
+                secs: f32_arg(&args, "secs", 1.5).max(0.01),
+                age: 0.0,
+            });
+            Ok(json!({ "ok": true }))
+        },
+    )
+    .register_api(
+        "water.ball_drop",
+        "Let a held ball of water go (`entity` from water.ball), with an optional `push` \
+         [x, y, z] in m/s added to how it was moving.",
+        r#"{"entity": 4294967401, "push": [0, -3, 0]}"#,
+        |world, args| {
+            let e = held_arg(world, &args)?;
+            let push = match args.get("push") {
+                Some(_) => vec3_arg(&args, "push")?.as_vec3(),
+                None => Vec3::ZERO,
+            };
+            if let Some(mut h) = world.get_mut::<crate::held::HeldWater>(e) {
+                h.drop_with(push);
+            }
+            Ok(json!({ "ok": true }))
+        },
+    )
+    .register_api(
+        "water.bend",
+        "Play a scene with the water caster on the test area's cove beach: \"ball\" (a ball \
+         of water drawn up out of the surf, carried along the beach and dropped beside crates, \
+         a log and a boat, which its wave carries up the sand) or \"clash\" (two balls dropped \
+         at once, their waves running into each other). `lead_s`: seconds before it starts.",
+        r#"{"scene": "ball", "lead_s": 0}"#,
+        |world, args| {
+            let name = args.get("scene").and_then(|v| v.as_str()).unwrap_or("ball");
+            let scene = crate::demo::bender::Scene::parse(name)
+                .ok_or("\"scene\" is \"ball\" or \"clash\".")?;
+            let mut stage = world
+                .get_resource_mut::<crate::demo::bender::BendStage>()
+                .ok_or("The water test area isn't loaded (its cove has the caster).")?;
+            stage.play(scene, f32_arg(&args, "lead_s", 0.0));
+            Ok(json!({ "ok": true, "scene": name }))
         },
     )
     .register_api(

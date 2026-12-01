@@ -11,6 +11,8 @@
 //! sets the pictures' size; `GALLERY_FRAMES=n` draws n frames at each view before its picture
 //! (the surf only runs while frames are drawn); `GALLERY_SERIES=n,step` takes n more pictures of
 //! each view, `step` frames apart; `GALLERY_WATER_QUALITY=ultra` sets how fine the shallows run.
+//! `GALLERY_BEND=ball|clash` starts the water caster's scene at a view (`bend`, `clash`) and
+//! `GALLERY_FILM=n` then saves the next n frames (30 a second), for a film.
 //!
 //! The dispersive ripples run on the CPU while the simulation runs without drawing, and the
 //! GPU picks them up for the pictures (`ENGINE_WATER_CPU_RIPPLES=1` draws the ripple grid's
@@ -197,6 +199,10 @@ const VIEWS: &[(&str, [f64; 3], [f64; 3])] = &[
     ("cove_surf", [-54.5, 5.8, -13.0], [-58.5, 3.9, 8.0]),
     ("cove_rocks", [-67.5, 6.2, 0.0], [-56.5, 3.8, 2.5]),
     ("cove_air", [-70.0, 46.0, 4.1], [-66.0, 3.8, 4.0]),
+    // The water caster's scenes (`GALLERY_BEND`): over the caster's shoulder along the beach,
+    // and from behind and above with the two balls either side.
+    ("bend", [-46.2, 5.9, -3.3], [-51.5, 4.9, 2.0]),
+    ("clash", [-49.5, 7.8, 4.0], [-55.5, 4.2, 10.4]),
 ];
 
 fn main() {
@@ -511,6 +517,34 @@ fn main() {
                 started.elapsed().as_secs_f32()
             ),
             Err(e) => eprintln!("{path}: {e}"),
+        }
+        // `GALLERY_BEND=ball|clash`: the water caster plays that scene from here on
+        // (`water.bend`), and `GALLERY_FILM=n`: the next n frames, every one a picture
+        // (`<view>_f0001.png` on; 30 a second).
+        if let Ok(scene) = std::env::var("GALLERY_BEND") {
+            let args = serde_json::json!({ "scene": scene });
+            match engine_core::registry::call_api(&mut app.world, "water.bend", args) {
+                Ok(_) => eprintln!("water.bend {scene}"),
+                Err(e) => eprintln!("water.bend {scene}: {e}"),
+            }
+        }
+        let film = std::env::var("GALLERY_FILM")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(0);
+        for k in 1..=film {
+            // The frame's own picture (a capture of its own would draw, and step the
+            // swash, a second time).
+            app.world
+                .get_resource_or_init::<engine_render::Screenshots>()
+                .request(format!("{out}/{key}_f{k:04}.png"));
+            app.update_n(1);
+        }
+        if film > 0 {
+            eprintln!(
+                "{out}/{key}_f0001.png .. {film} ({:.1} s)",
+                started.elapsed().as_secs_f32()
+            );
         }
         // `GALLERY_SERIES=n,step`: n more pictures of the view, `step` frames apart (a wave
         // coming in, breaking and running back).

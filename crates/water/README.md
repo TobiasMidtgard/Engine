@@ -29,12 +29,28 @@ Background research: `game-engine-research/graphics.md` in the project files.
   shoals, steepens and breaks into bores that cross the shallows, run up the sand and drain
   back; a lake's ripples and wakes still break on the last meter. Rocks standing in it
   (`ShoreRock`) are raised in its bed: the water piles up on their weather side, wraps round
-  and leaves a wake. Where it breaks (a bore's front, sheets meeting, water thrown at rock) it
+  and leaves a wake. Where it breaks (a bore's front, sheets meeting, water thrown at rock,
+  two waves running into each other: the water either side closing on a cell) it
   foams, drives air under that rises as a pale cloud for a second or two, stirs sand off the
   bed and throws spray (`render/spray.rs`: clumps flown on the CPU, drawn with the falls'
   cards). `WaterSettings::sim_quality` (console: `water.quality`) sets its cells: 25, 12.5, 8
   or 6 cm; unset it follows the game's quality preset one step under the top, and it can
   change while the game runs.
+  Water can be poured onto it and drawn out of it (`swash::Pour` through
+  `SwashLink::add_pour`: a depth over a round patch, with its own momentum and foam; the volume
+  is kept), and what it does is read back a value a meter (`SwashReach::flow_at`: depth, speed
+  and level), so `WaterState::sample`, and through it everything that floats, feels a bore or a
+  poured wave: a crate at the top of the swash is lifted and carried up the sand, then dragged
+  back by the backwash.
+- **Held water** (`held.rs`): `HeldWater` is a ball of water held in the air, for magic. It
+  is drawn up out of the water under it (`HeldWater::gathered`: the sea gives up that volume,
+  a rope of beads climbs to the ball), carried (`HeldMove`), and let go (`drop_with`): it
+  falls, bursts into spray where it lands and pours its volume into the shallows as a wave
+  that spreads, runs up the beach and breaks against other waves. The ball is drawn as clear
+  water that bends what is behind it, wobbling and stretched by its speed. Console:
+  `water.ball {"at": [x, y, z], "volume_m3": 4, "from": [x, y, z], "gather_s": 2.5}` (it
+  answers with the ball's entity), `water.ball_move {"entity": id, "to": [x, y, z], "secs":
+  1.5}`, `water.ball_drop {"entity": id, "push": [x, y, z]}`.
 - **Interaction**: a fluid field follows the camera (or the first `SimulationFocus`) over the
   nearest interactive body, or the stream beside it (where rings, wakes and foam drift
   downstream with the current): shallow water on a staggered grid, so pushes make ripples that
@@ -124,6 +140,7 @@ while it loads (`WaterLoading::is_ready` waits for them), so the spawn itself on
 | Pond, spill ditch and culvert | Water pooling at the foot of the stream, a drain |
 | Two rain showers | Raindrop rings on water, puddles filling in hollows |
 | Sea cove west of the hill: a sandy bay, a half-meter swell, boulders in the surf (`demo::cove`) | The surf zone: the swell breaking into bores, white water and the air under it, spray, wash round the boulders, run-up and backwash on the sand |
+| A water caster on the cove's beach (`demo::bender`, console `water.bend {"scene": "ball"\|"clash"}`) | Held water: a ball drawn up out of the surf, carried and dropped beside crates, a log and a hauled-up rowboat, which its wave carries up the sand; two balls dropped at once, their waves running into each other |
 
 `tests/demo_area.rs` runs the area for 12 s without drawing and checks each case: floating order
 by density, the ice block's freeboard, the concrete block on the bed, the stream running and the
@@ -137,11 +154,15 @@ cargo run -p engine_water --example water_gallery --release -- <out_dir> [second
 
 Views: overview, falls, shore, under, pond, wake, aerial, swirl (looking down on the
 motorboat's wake), ditch, cascade, crevice, ford (a wader in the stream), cove, cove_surf,
-cove_rocks, cove_air. Asked for one view, it simulates from there, so a stream's interactive
+cove_rocks, cove_air, bend, clash. Asked for one view, it simulates from there, so a stream's interactive
 water is live in it. The surf only runs while frames are drawn: `GALLERY_FRAMES=170` draws that
 many at each view first (small ones until the last few), `GALLERY_SIZE=2560x1440` sets the
 pictures' size, and `ENGINE_WATER_OLD_SURF=1` runs the shallows as before the surf zone, to
 compare.
+`GALLERY_BEND=ball|clash` starts the water caster's scene at the views `bend` and
+`clash`, and `GALLERY_FILM=n` saves the next n frames (30 a second) for a film; the caster's
+body is only in the showcase (`showcase --headless --film water_bend --secs 15`), where the
+animation module builds it.
 
 To try shader changes without rebuilding, point `ENGINE_WATER_SHADER` at a copy of
 `src/render/water.wgsl`; the gallery and the showcase then load the shader from that file.

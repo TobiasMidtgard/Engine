@@ -12,6 +12,7 @@ pub mod detail;
 pub mod drops;
 pub mod flow;
 pub mod freshet;
+pub mod held;
 pub mod interact;
 pub mod mirror;
 pub mod mist;
@@ -37,6 +38,7 @@ pub use body::{
 };
 pub use buoyancy::{Buoyancy, Floating, Tether};
 pub use flow::{FlowBed, FlowFill, FlowRegion, FlowRock, FlowSource, Lip};
+pub use held::{HeldMove, HeldPhase, HeldWater};
 pub use interact::WaterInteractor;
 pub use render::WaterFeature;
 pub use shore::ShoreCover;
@@ -167,7 +169,12 @@ impl Plugin for WaterPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (demo::demo_system, boat::boat_air_system)
+                (
+                    demo::bender::bender_system,
+                    held::held_water_system,
+                    demo::demo_system,
+                    boat::boat_air_system,
+                )
                     .chain()
                     .in_set(SimSet::Gameplay),
             )

@@ -21,7 +21,7 @@ struct Params {
     fine: vec4<f32>,    // the surface's fine level: corner rel this grid's corner x, z (m), cell (m), cells
     coarse: vec4<f32>,  // its coarse level, the same
     ripple: vec4<f32>,  // the ripple grid, the same
-    shift: vec4<i32>,   // cells this grid moved by since the last frame (x, z), pushes, unused
+    shift: vec4<i32>,   // cells this grid moved by since the last frame (x, z), pushes, pours
     more: vec4<f32>,    // cells per reach cell (1 m), breaking energy on (1/0), unused
 };
 
@@ -40,8 +40,8 @@ struct Params {
 @group(0) @binding(12) var out_b: texture_storage_2d<rgba16float, write>; // sheen, damp, mark, bed (m over the datum)
 @group(0) @binding(13) var<storage, read> waves: array<vec4<f32>>;        // per wave: (dir x, z, k, amp), (ω, phase at the corner, 0, 0)
 @group(0) @binding(14) var<storage, read_write> press: array<f32>;        // pressure head of what stands in the water (m)
-@group(0) @binding(15) var<storage, read> pushes: array<vec4<f32>>;      // per push: (x, z from the corner, radius, depth), (stir x, z, foam, stirs 1/0)
-@group(0) @binding(16) var<storage, read_write> reach: array<vec4<f32>>; // per meter: (damp, breaking, its level, its wall share), (its velocity x, z, 0, 0)
+@group(0) @binding(15) var<storage, read> pushes: array<vec4<f32>>;      // per push: (x, z from the corner, radius, depth), (stir x, z, foam, stirs 1/0); then from MAX_PUSHES per pour: (x, z, radius, depth), (velocity x, z, foam, 0)
+@group(0) @binding(16) var<storage, read_write> reach: array<vec4<f32>>; // per meter: (damp, breaking, its level, its wall share), (its velocity x, z, 0, 0), (mean depth, mean velocity x, z, mean level or NONE where it doesn't run free)
 @group(0) @binding(17) var<storage, read_write> froth: array<vec4<f32>>; // air under the surface, breaking now, sand stirred up, unused
 @group(0) @binding(18) var out_c: texture_storage_2d<rgba16float, write>; // the same, for the water shader
 
@@ -70,9 +70,17 @@ const TIP_FOAM: f32 = 2.0;
 const NONE: f32 = -1e4;
 const STIR_RATE: f32 = 8.0;
 const MAX_PRESS_M: f32 = 1.0;
+const MAX_PUSHES: u32 = 64u;
 const CREST_FOAM: f32 = 8.0;
 const AIR_RATE: f32 = 5.0;
 const AIR_LIFE_S: f32 = 2.6;
+const AIR_THIN_S: f32 = 0.45;
+const FOAM_THICK: f32 = 0.4;
+const FOAM_THICK_S: f32 = 0.7;
+const CLASH_CELLS: i32 = 3;
+const CLASH_FROM: f32 = 0.5;
+const CLASH_FULL: f32 = 2.0;
+const CREST_HOLD_S: f32 = 0.15;
 const SILT_FROM: f32 = 0.3;
 const SILT_FULL: f32 = 3.0;
 const SILT_UP_S: f32 = 0.4;
@@ -81,8 +89,9 @@ const WALL_M: f32 = 0.05;
 
 // `swash::crest_energy`: how hard water `h` deep is breaking, moving at `v`, its surface
 // sloping by `grad`, its velocity diverging by `div`, running at `into_wall` into ground that
-// stands over it. y: the wall's share.
-fn crest_energy(h: f32, v: vec2<f32>, grad: vec2<f32>, div: f32, into_wall: f32) -> vec2<f32> {
+// stands over it, the water either side of it closing on it at `closing`. y: the share thrown
+// up (against a wall, or against water coming the other way).
+fn crest_energy(h: f32, v: vec2<f32>, grad: vec2<f32>, div: f32, into_wall: f32, closing: f32) -> vec2<f32> {
     let speed = length(v);
     let deep = smoothstep(0.03, 0.12, h);
     var front = 0.0;
@@ -90,9 +99,9 @@ fn crest_energy(h: f32, v: vec2<f32>, grad: vec2<f32>, div: f32, into_wall: f32)
         front = smoothstep(0.6 * BORE_SLOPE, 1.6 * BORE_SLOPE, length(grad)) * smoothstep(0.3, 1.2, speed);
     }
     let meet = clamp((-div - 1.1) * 0.22, 0.0, 1.0);
-    let wall = 1.5 * smoothstep(0.4, 2.0, into_wall);
+    let wall = 1.5 * smoothstep(0.4, 2.0, into_wall) + 1.5 * smoothstep(CLASH_FROM, CLASH_FULL, closing);
     let e = min((front + meet + wall) * deep, 2.0) * params.more.y;
-    return vec2<f32>(e, wall * deep / max(front + meet + wall, 1e-3) * step(1e-3, e));
+    return vec2<f32>(e, min(wall * deep / max(front + meet + wall, 1e-3), 1.0) * step(1e-3, e));
 }
 
 fn velocity(h: f32, q: f32) -> f32 {
@@ -456,11 +465,26 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
             }
         }
         let div = (vel[0].x - vel[1].x + vel[2].y - vel[3].y) * (0.5 / params.grid.y);
-        let crest = crest_energy(c.x, v, grad, div, into_wall);
+        // Two waves meeting head-on: the water a few cells either side running at each other
+        // (a bore has still water ahead of it; here both sides come on).
+        var closing = vec2<f32>(0.0);
+        let far = array<u32, 4>(at(w.i + CLASH_CELLS, w.j), at(w.i - CLASH_CELLS, w.j), at(w.i, w.j + CLASH_CELLS), at(w.i, w.j - CLASH_CELLS));
+        let e = water[far[0]];
+        let wst = water[far[1]];
+        let nth = water[far[2]];
+        let sth = water[far[3]];
+        if (e.x > DRY_M && wst.x > DRY_M) { closing.x = max(min(velocity(wst.x, wst.y), -velocity(e.x, e.y)), 0.0); }
+        if (nth.x > DRY_M && sth.x > DRY_M) { closing.y = max(min(velocity(sth.x, sth.z), -velocity(nth.x, nth.z)), 0.0); }
+        let crest = crest_energy(c.x, v, grad, div, into_wall, length(closing));
         make += CREST_FOAM * crest.x * dt;
-        fr.x = min(fr.x * exp(-dt / AIR_LIFE_S) + AIR_RATE * crest.x * dt, 1.0);
-        fr.y = crest.x;
-        fr.w = crest.y;
+        // The air leaves a thin sheet in a moment: it has centimeters to rise.
+        let air_life = mix(AIR_THIN_S, AIR_LIFE_S, smoothstep(0.15, 1.0, c.x));
+        fr.x = min(fr.x * exp(-dt / air_life) + AIR_RATE * crest.x * dt, 1.0);
+        // What throws spray is held a moment, so a meeting that lasts a frame is not missed
+        // between two readings.
+        let held = fr.y * exp(-dt / CREST_HOLD_S);
+        if (crest.x >= held) { fr.w = crest.y; }
+        fr.y = max(crest.x, held);
         let stir = dot(v, v) / pow(max(c.x, 0.02), 1.0 / 3.0);
         let want = max(smoothstep(SILT_FROM, SILT_FULL, stir), 0.5 * min(crest.x, 1.0));
         let rate = select(SILT_DOWN_S, SILT_UP_S, want > fr.z);
@@ -470,7 +494,11 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
         if (c.x < TIP_DEPTH_M && length(v) > TIP_SPEED_MS && water[ahead].x <= DRY_M) {
             make += TIP_FOAM * dt;
         }
-        foam = min((clamp(c.w / c.x, 0.0, 1.0) + make) * fade, 1.0);
+        // A packed white sheet opens into lace in a second (its big bubbles burst); the lace
+        // lasts.
+        let all = min(clamp(c.w / c.x, 0.0, 1.0) + make, 1.0);
+        let thick = max(all - FOAM_THICK, 0.0);
+        foam = (all - thick) * fade + thick * exp(-dt / FOAM_THICK_S);
         water[k].w = foam * c.x;
         s = vec4<f32>(1.0, 1.0, s.z, foam);
     } else {
@@ -535,6 +563,26 @@ fn push(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: v
         }
         c.w = min(c.w + c.x * b.z * g, c.x);
     }
+    // What lands on it (`crate::swash::SwashField::pour`): its depth, its momentum, its foam.
+    if (w.band) {
+        for (var m = 0u; m < u32(params.shift.w); m++) {
+            let a = pushes[2u * (MAX_PUSHES + m)];
+            let dist = length(p - a.xy) / max(a.z, params.grid.y * 0.75);
+            if (dist > 2.0) { continue; }
+            let add = a.w * exp(-2.0 * dist * dist);
+            let b = pushes[2u * (MAX_PUSHES + m) + 1u];
+            if (add < 0.0) {
+                // Drawn up out of it: what is left keeps its speed.
+                if (c.x > DRY_M) {
+                    let keep = max(c.x + add, 0.0) / c.x;
+                    let h = c.x * keep;
+                    c = vec4<f32>(h, c.yz * keep, min(c.w * keep + h * b.z * (1.0 - keep), h));
+                }
+            } else {
+                c = vec4<f32>(c.x + add, c.yz + add * b.xy, min(c.w + add * b.z, c.x + add));
+            }
+        }
+    }
     press[k] = head;
     if (w.band) { water[k] = c; }
 }
@@ -549,10 +597,23 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     var d = 0.0;
     var best = vec4<f32>(0.0);
     var at = 0u;
+    // For what floats or stands in it: the water over the meter (depth, momentum), and how
+    // high it stands.
+    var sum = vec3<f32>(0.0);
+    var levels = 0.0;
+    var wet_cells = 0.0;
     for (var j = 0u; j < block; j++) {
         for (var i = 0u; i < block; i++) {
             let k = (id.y * block + j) * gn() + id.x * block + i;
             d = max(d, sand[k].y);
+            // Only where the swash runs free: in the strip and past it the water is the
+            // lake's own, which the lake answers for.
+            let wk = water[k];
+            if (wk.x > DRY_M && ground[k].z < 0.5) {
+                sum += wk.xyz;
+                levels += wk.x + ground[k].x;
+                wet_cells += 1.0;
+            }
             // For the spray: water deep enough to throw some (a run-up's tip is a film), or
             // thrown against rock.
             var f = froth[k];
@@ -564,9 +625,15 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     let c = water[at];
-    let o = 2u * (id.y * m + id.x);
+    let o = 3u * (id.y * m + id.x);
     reach[o] = vec4<f32>(d, best.y, c.x + ground[at].x, best.w);
     reach[o + 1u] = vec4<f32>(velocity(c.x, c.y), velocity(c.x, c.z), 0.0, 0.0);
+    // A meter mostly dry or mostly the lake's has none to speak of.
+    if (wet_cells * 4.0 >= f32(block * block)) {
+        reach[o + 2u] = vec4<f32>(sum.x / wet_cells, sum.yz / max(sum.x, H_EPS), levels / wet_cells);
+    } else {
+        reach[o + 2u] = vec4<f32>(0.0, 0.0, 0.0, NONE);
+    }
 }
 
 // A fresh bed: the water at rest, the sand dry, nothing drawn.
