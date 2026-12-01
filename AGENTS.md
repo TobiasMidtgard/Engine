@@ -17,7 +17,9 @@ cargo run -p hello -- --headless --frames 4   # offscreen, writes screenshots/he
 
 Before every push, run `scripts/quick-check`. It checks formatting across the workspace, lints
 the crates your change touches (the whole workspace when a core crate, `engine_world` or the
-Cargo files change) and runs their unit tests (`--lib`), in a few minutes. `scripts/quick-check
+Cargo files change) and runs their unit tests (`--lib`), in a few minutes, plus the schedule
+audit's test (`tools/schedule-audit`) when a changed line of a module names schedule data
+(systems, sets, `Transform`, `Commands`, `World`). `scripts/quick-check
 --full` also runs their integration and render tests; use it when you change shared shaders,
 contracts or assets that reach other modules.
 
@@ -270,7 +272,8 @@ lighting (8K only for a visible backdrop). JPG or PNG for color, HDR or EXR only
     points, `PostUpdate`'s `GlobalTransform` writers and the count of `FixedUpdate`'s
     `Transform` writers, with every module's plugin added. Its test fails when one grows (and
     when one shrinks, so the list comes down with it). `cargo run -p schedule-audit` prints
-    the report.
+    the report; `scripts/quick-check` runs its test when your change looks like it touches a
+    schedule (CI's "Tests (rest)" runs it always).
 - GPU: instance everything; one storage buffer per kind of data; avoid per-object bind
   groups; compute shaders for anything with more than ~10k elements (particles, fluids).
 - Measure: `metrics.set("module.metric", v)` with `metrics: Res<Metrics>` shows up in `engine.describe`

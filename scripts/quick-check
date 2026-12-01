@@ -9,6 +9,9 @@
 to a core crate (engine_core, engine_world, engine) or to the workspace's Cargo files also
 lints the whole workspace, so a contract change can't break another module's build unseen.
 CI on main still runs every test; this is the quick path (AGENTS.md, "Build & test").
+When a module's change touches its schedule (systems added or removed, Transform writers,
+Commands, exclusive systems, sets), the schedule audit's frozen lists are tested too
+(tools/schedule-audit), which CI's "Tests (rest)" otherwise finds red after the push.
 """
 
 import json
@@ -18,6 +21,23 @@ import sys
 
 CORE = {"engine_core", "engine_world", "engine"}
 WORKSPACE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml"}
+AUDIT = "schedule-audit"
+# Words in a changed line of a module's source that can change what the audit freezes: each
+# schedule's exclusive systems and sync points, and the Transform/GlobalTransform writers.
+SCHEDULE_WORDS = (
+    "add_systems",
+    "configure_sets",
+    "in_set",
+    "chain",
+    "before(",
+    "after(",
+    "run_if",
+    "Transform",
+    "Commands",
+    "World",
+    "ApplyDeferred",
+    "apply_deferred",
+)
 
 
 def git(*args):
@@ -30,6 +50,26 @@ def changed_files():
     for line in git("status", "--porcelain", "--untracked-files=all").splitlines():
         files.add(line[3:].split(" -> ")[-1])
     return sorted(f for f in files if f)
+
+
+def touches_schedule(files):
+    """True when a changed line (added or removed) of these Rust files names schedule data."""
+    rs = [f for f in files if f.endswith(".rs")]
+    if not rs:
+        return False
+    base = git("merge-base", "HEAD", "origin/main").strip() or "HEAD~1"
+    diff = git("diff", "-U0", base, "--", *rs)
+    lines = [
+        line
+        for line in diff.splitlines()
+        if line[:1] in "+-" and not line.startswith(("+++", "---"))
+    ]
+    # Files not yet known to git count whole.
+    for f in rs:
+        if not git("ls-files", f).strip() and os.path.exists(f):
+            with open(f, encoding="utf-8") as fh:
+                lines.extend(fh.read().splitlines())
+    return any(w in line for line in lines for w in SCHEDULE_WORDS)
 
 
 def main():
@@ -50,15 +90,23 @@ def main():
         rel = os.path.relpath(os.path.dirname(p["manifest_path"]), root)
         kinds = {k for t in p["targets"] for k in t["kind"]}
         packages.append((rel + "/", p["name"], kinds))
+    audited = {
+        d["name"]
+        for p in meta["packages"]
+        if p["name"] == AUDIT
+        for d in p["dependencies"]
+    }
     packages.sort(key=lambda p: -len(p[0]))
 
-    touched, whole = {}, False
+    touched, whole, in_audit = {}, False, []
     for f in changed_files():
         if f in WORKSPACE_FILES:
             whole = True
         for prefix, name, kinds in packages:
             if f.startswith(prefix):
                 touched[name] = kinds
+                if name in audited:
+                    in_audit.append(f)
                 break
     whole = whole or bool(CORE & touched.keys())
     if not touched and not whole:
@@ -76,6 +124,8 @@ def main():
             steps.append(["cargo", "test", "-p", name, "--lib"])
         elif "bin" in kinds:
             steps.append(["cargo", "test", "-p", name, "--bins"])
+    if AUDIT not in touched and touches_schedule(in_audit):
+        steps.append(["cargo", "test", "-p", AUDIT, "--lib"])
 
     for step in steps:
         print("+", " ".join(step), flush=True)
