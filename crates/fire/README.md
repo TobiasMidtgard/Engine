@@ -62,9 +62,11 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   veils red and orange, bodies yellow, a fire's heart near white; `spectrum.rs` for the
   soot's glow); flames are part see-through, so the wood shows behind them, and cooled soot
   is thin smoke lit by the sky. The noise is one small repeating texture
-  (`volume::fold_noise`), six lookups a step inside a flame. The fire simulation still
-  decides what burns and how
-  tall its flames stand; a box follows its fire, fades in as its flames stand up, and goes
+  (`volume::fold_noise`), six lookups a step inside a flame. `volume_pace` is the clock of
+  the jets, the tongues' heights and the gusts: at 1 the fire changes shape almost every
+  frame, at the default 0.3 a tongue keeps its place for a few seconds and the fire holds
+  its shape from frame to frame as the sprites do. The fire simulation still decides what
+  burns and how tall its flames stand; a box follows its fire, fades in as its flames stand up, and goes
   when the fire is out or far (`volume_range_m`). Fires without a box are drawn as sprites,
   and so are wide fires (a crown, a roof), whose flames the cells of a box show less finely
   than sprites do, and ground fire: a front is tens of meters long and a box a few, and low
@@ -163,6 +165,9 @@ spread and for grass and ground that follow a hill.
 crate, by day or night: `flame_look [out_dir] [secs] [views] [hour] [WxH]`); `flame_look sheet`
 writes the flipbook as a contact sheet. `FLAME_SPRITES=1` turns the flame volumes off for a
 picture of the sprites alone, and `FLAME_SET='{"volume_swirl":2}'` patches `FireSettings`.
+`FLAME_FILM=150` writes a film: that many more frames 1/30 s apart, after each picture of
+`fire_gallery` (`<view>_0000.png` ...) and in `flame_look`'s `frames` view (`film0000.png`
+...), for judging how the flames move (join them with ffmpeg).
 
 ## Performance
 
@@ -184,8 +189,9 @@ a cell a step, skips 4-cell bricks with no flame within its folds' reach and sto
   as flat.
 - Flame volumes on by default. The first ones were judged worse than the sprites (30 Nov
   2026: too smooth, one beam of fire); they were redrawn as thin sheets in separate
-  tongues, standing along the logs, and stay off until the pictures are judged better and
-  their cost is measured on a real GPU (about 300 texture lookups for a pixel a flame
+  tongues, standing along the logs, and slowed (`volume_pace`) after films showed them
+  restless; they stay off until the films are judged better and their cost is measured on
+  a real GPU (about 300 texture lookups for a pixel a flame
   covers, by count; not yet timed).
 - Logs of other fires: only the campfire prop gives `FlameLines`; a brazier, a hearth or a
   pile of planks burns from a dome over it until it says where its wood lies.
