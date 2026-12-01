@@ -1223,7 +1223,12 @@ fn grow_scalp_as(
         // (Not from the front hairline, where they would cross the forehead.)
         // (Nor from the front of hanging hair, where one falls across the face.)
         let at_front = fine < 1.0 || (d.z > 0.03 && d.y < 0.07) || (g.gravity > 0.5 && d.z > 0.0);
-        let flyaway = g.points > 5 && !at_front && r.f32() < 0.015;
+        // (A third as many on a short cut, and lifted a third as far (below): at a centimetre
+        // off a cut four centimetres long they stood out of its outline all round, pins in a
+        // cushion.)
+        let short_cut = g.style == HairStyle::Short;
+        let strays = if short_cut { 0.005 } else { 0.015 };
+        let flyaway = g.points > 5 && !at_front && r.f32() < strays;
         // Hanging hair also holds short hairs, broken or growing back (hairs shed and regrow
         // all the time, a few percent of them at any length; 4% here), which stand a little off the
         // combed surface over the top and back: the fine halo real long hair shows against the
@@ -1449,7 +1454,8 @@ fn grow_scalp_as(
             let aside = Vec3::new(r.normal(), r.normal(), r.normal()) * 0.6;
             // (At a twentieth of the hair's length one stood two centimetres outside the
             // head's outline, a wire against the sky.)
-            let lift = r.range(0.003, 0.009) + g.length * 0.025;
+            let lift =
+                (r.range(0.003, 0.009) + g.length * 0.025) * if short_cut { 0.35 } else { 1.0 };
             let last = pts.len() - 1;
             for (k, p) in pts.iter_mut().enumerate() {
                 let t = k as f32 / last as f32;

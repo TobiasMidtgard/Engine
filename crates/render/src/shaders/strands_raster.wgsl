@@ -213,6 +213,12 @@ fn hair_sheen(base: vec3<f32>, fur: bool) -> vec4<f32> {
 // and hair tipped toward the ground the ground: what gives hair its shape in the shade, where
 // no sun draws a highlight on it. (One lookup, straight back off the side facing the eye, lit
 // every hair of a shaded head alike.)
+// (No more than twice what a fibre mirrors head-on: light that skims along a fibre toward the
+// eye would be mirrored many times as strongly, but in a head of hair the fibres beside it
+// stand in its way coming and going. Without the limit hair seen nearly end-on in the shade,
+// the crown of a short cut from behind, mirrored the bright sky beyond it in pale lavender
+// patches.)
+const MIRROR_GRAZES: f32 = 0.1;
 fn hair_mirror(t: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     let sin_v = clamp(dot(t, v), -1.0, 1.0);
     let cos_v = sqrt(max(1.0 - sin_v * sin_v, 0.0));
@@ -224,7 +230,7 @@ fn hair_mirror(t: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
         let phi = f32(k) * 1.0472;
         let l = cos_v * (cos(phi) * n + sin(phi) * b) - sin_v * t;
         let w = cos(0.5 * phi);
-        sum += sample_env_rough(l, 0.4) * (w * hair_fresnel(sqrt(saturate(0.5 + 0.5 * dot(v, l)))));
+        sum += sample_env_rough(l, 0.4) * (w * min(hair_fresnel(sqrt(saturate(0.5 + 0.5 * dot(v, l)))), MIRROR_GRAZES));
         weights += w;
     }
     return sum / weights;
