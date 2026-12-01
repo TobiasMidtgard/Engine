@@ -84,6 +84,9 @@ fn hair_more_than_half_curly_hangs_in_ringlets_and_wavy_hair_does_not() {
     };
     let pack = HumanPack::parse(&bytes).expect("the human pack");
     let (wavy, coily) = (long_hair(&pack, 0.35), long_hair(&pack, 0.9));
+    // Wavy hair is crimped all down its length (lit so, not drawn); straight hair is not.
+    assert!(wavy.crimp > 0.2 && coily.crimp < wavy.crimp);
+    assert_eq!(long_hair(&pack, 0.0).crimp, 0.0);
     // Below the jaw, where the hair hangs free of the head.
     let jaw = |s: &StrandSet| {
         let top = s.points.iter().map(|p| p[1]).fold(f32::MIN, f32::max);

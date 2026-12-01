@@ -327,7 +327,7 @@ pub fn build_groom(input: &GroomInput) -> StrandGroom {
         },
         guides: rest.iter().map(|p| p.to_array()).collect(),
         follow: Vec::with_capacity(strands),
-        thin: false,
+        ..Default::default()
     };
     let [r, g, b] = input.color;
     let color = Vec3::new(r, g, b);

@@ -211,6 +211,19 @@ pub fn groom(set: &StrandSet, packed: &PackedStrands, pigment: [f32; 3]) -> Opti
         };
         tips.push([tip.x, tip.y, tip.z, rough]);
     }
+    // Where each crimped hair hangs free of the head (`StrandSet::crimp_below`): its crimp
+    // begins there.
+    let crimp_from = if set.crimp > 0.0 {
+        (0..strands)
+            .map(|s| {
+                let hair = &points[s * per..(s + 1) * per];
+                let free = hair.iter().position(|p| p[1] < set.crimp_below);
+                free.map_or(1.0, |k| k as f32 / (per - 1) as f32)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let follow = if set.follow.len() == strands {
         set.follow
             .iter()
@@ -233,6 +246,8 @@ pub fn groom(set: &StrandSet, packed: &PackedStrands, pigment: [f32; 3]) -> Opti
             set.guides.iter().map(|p| p.to_array()).collect()
         },
         follow,
+        crimp: set.crimp,
+        crimp_from,
         ..Default::default()
     };
     g.is_valid().then_some(g)

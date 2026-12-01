@@ -322,8 +322,7 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
     var p = rest[at];
     if (inst.out.y != NONE) {
         let f = info[inst.first.y + s].follow;
-        let w01 = unpack2x16unorm(f.w);
-        let w = vec3<f32>(w01, max(1.0 - w01.x - w01.y, 0.0));
+        let w = strand_weights(f.w);
         let head = guide_offsets[inst.out.y - 1u];
         // The guides' state follows their offsets where any is wet or cut: the guides at
         // rest, and in the last entries of each one's first points how wet it is, the share

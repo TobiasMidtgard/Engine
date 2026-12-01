@@ -287,6 +287,75 @@ fn straight_hair_side_by_side_is_shaded_alike_and_not_in_stripes() {
     assert!(striped < 0.085, "hairs side by side differ by {striped}");
 }
 
+/// The slab in sixteen locks a centimetre wide, each following a guide of its own down its
+/// middle, with points every half centimetre: hair `crimp` crimped.
+fn locks(crimp: f32) -> StrandGroom {
+    const PER: u32 = 41;
+    let mut g = StrandGroom {
+        points_per: PER,
+        crimp,
+        ..Default::default()
+    };
+    let down = |x: f32, z: f32| (0..PER).map(move |j| [x, 0.1 - 0.005 * j as f32, z]);
+    for lock in 0..16 {
+        g.guides.extend(down(-0.075 + 0.01 * lock as f32, 0.0));
+    }
+    let mut seed = 2463534242u32;
+    let mut rand = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as f32 / u32::MAX as f32
+    };
+    for _ in 0..6000 {
+        let x = (rand() - 0.5) * 0.16;
+        let z = (rand() - 0.5) * 0.03;
+        g.points.extend(down(x, z).map(|[x, y, z]| [x, y, z, 2e-4]));
+        g.roots.push([0.3, 0.2, 0.12, rand()]);
+        g.follow.push(StrandFollow {
+            guides: [((x + 0.08) / 0.01) as u32, u32::MAX, u32::MAX],
+            weights: [1.0, 0.0, 0.0],
+        });
+    }
+    g
+}
+
+/// How rippled along its hairs the middle of a shot of the slab is: down each column, how far
+/// the brightness is from the mean of the 35 rows about it (a crimp's wave is about that long
+/// in the shot), over the mean of all.
+fn ripples(shot: &RgbImage) -> f32 {
+    let light = |x: u32, y: u32| {
+        let p = shot.get_pixel(x, y).0;
+        0.3 * p[0] as f32 + 0.6 * p[1] as f32 + 0.1 * p[2] as f32
+    };
+    let (mut off, mut sum, mut n) = (0.0, 0.0, 0.0);
+    for x in W / 2 - 70..W / 2 + 70 {
+        let column: Vec<f32> = (H / 2 - 80..H / 2 + 80).map(|y| light(x, y)).collect();
+        for i in 17..column.len() - 17 {
+            let about = column[i - 17..=i + 17].iter().sum::<f32>() / 35.0;
+            off += (column[i] - about).powi(2);
+            sum += column[i];
+            n += 1.0;
+        }
+    }
+    (off / n).sqrt() / (sum / n)
+}
+
+#[test]
+fn crimped_hair_catches_the_light_crest_by_crest() {
+    let Some(smooth) = render_scene(Some(locks(0.0)), false, 0.35, 0, "strands_smooth.png") else {
+        return;
+    };
+    let crimped = render_scene(Some(locks(0.3)), false, 0.35, 0, "strands_crimped.png")
+        .expect("the same renderer");
+    let (smooth, crimped) = (ripples(&smooth), ripples(&crimped));
+    eprintln!("ripples along the hair: smooth {smooth}, crimped {crimped}");
+    assert!(
+        crimped > 2.0 * smooth,
+        "crimped hair ripples {crimped} along its length, smooth hair {smooth}"
+    );
+}
+
 fn mean_cover(plain: &RgbImage, hair: &RgbImage, distance: f32, full: [f32; 3]) -> f32 {
     let px_per_m = (H as f32 / 2.0) / (20f32.to_radians().tan() * distance);
     let col = |x: f32| (W as f32 / 2.0 + x * px_per_m).round() as u32;

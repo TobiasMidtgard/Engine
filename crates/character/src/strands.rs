@@ -91,6 +91,21 @@ const COIL_ON_HEAD: f32 = 0.15;
 /// How much more the locks of a hank of coily hair gather than those of wavy hair.
 const COIL_GATHERS: f32 = 0.3;
 
+/// Hair that waves is crimped as well: along each lock run waves a few centimetres long and a
+/// couple of millimetres deep, from where it leaves the head to its ends (the texture of hair
+/// that dried loose, or was worn in a braid), and each tilts the fibres this far either way
+/// (rad) on hair a third curly or more. Straight hair has none, and ringlets less: their
+/// turns are drawn. Nor has hair where it lies combed on the head (`StrandSet::crimp_below`):
+/// crimped there, the highlight over a combed crown broke up into glitter. (GTA VI's long hair in sunlight is lit along every such crest; ours, smooth
+/// between its 13 cm waves, shone in a few broad patches.)
+const CRIMP: f32 = 0.3;
+
+/// [`CRIMP`] for hair of curl `curl` (0..1), as `StrandSet::crimp`.
+fn crimp(curl: f32) -> f32 {
+    let curl = curl.clamp(0.0, 1.0);
+    CRIMP * smoothstep(0.1, 0.35, curl) * (1.0 - 0.6 * coils(curl))
+}
+
 /// How much of a ringlet hair of curl `curl` (0..1) is: none up to half curly (it waves), all
 /// of one from four fifths.
 fn coils(curl: f32) -> f32 {
@@ -129,6 +144,12 @@ pub struct StrandSet {
     /// Hairs in the set after [`Self::release_points`] dropped `points` and `attrs` (0
     /// before).
     pub released: usize,
+    /// How far waves finer than the points can draw tilt the hairs that move (rad; 0: none):
+    /// [`crimp`], drawn by the strand renderer as the light they catch.
+    pub crimp: f32,
+    /// The height (m, model space, at rest) down from which a crimped hair's waves come in:
+    /// above it hair lies combed on the head ([`hangs_free`]).
+    pub crimp_below: f32,
 }
 
 /// A [`StrandSet`] packed for the GPU ([`StrandSet::packed`]).
@@ -171,6 +192,8 @@ impl StrandSet {
             tied: Vec::new(),
             follow: Vec::new(),
             released: 0,
+            crimp: 0.0,
+            crimp_below: 0.0,
         }
     }
 
@@ -902,6 +925,7 @@ fn grow_scalp(
         HairStyle::Ponytail => {
             let tie = Tie::new(skin, lm, rest, TAIL_TOWARD)?;
             let mut set = StrandSet::new(StrandKind::Scalp, long_points(a));
+            (set.crimp, set.crimp_below) = (crimp(a.hair.curl), lm.head.y - 0.02);
             grow_tail(&mut set, a, &tie, collider);
             grow_gathered(&mut set, a, &tie, Region::All, skin, collider, rest);
             grow_band(&mut set, a, &tie, collider);
@@ -1033,6 +1057,9 @@ fn grow_scalp_as(
     }
     let mut r = Rng::new(a.seed ^ 0x5CA1);
     let mut set = StrandSet::new(StrandKind::Scalp, g.points);
+    if g.gravity > 0.5 {
+        (set.crimp, set.crimp_below) = (crimp(a.hair.curl), lm.head.y - 0.02);
+    }
     // Guides first: one per clump, grown in full; then the hairs that follow them.
     // Long hair gathers into fewer, bigger locks.
     let per_guide = if g.gravity > 0.5 {
@@ -3249,6 +3276,15 @@ mod tests {
         // Light from +X is behind the skin; from -X open.
         assert!(grid.depth_toward(p, Vec3::X) > 4.0);
         assert!(grid.depth_toward(p, -Vec3::X) < 0.1);
+    }
+
+    #[test]
+    fn wavy_hair_is_crimped_straight_hair_is_not_and_ringlets_less() {
+        assert_eq!(crimp(0.0), 0.0);
+        assert_eq!(crimp(0.1), 0.0);
+        assert!((crimp(0.35) - CRIMP).abs() < 1e-6);
+        assert!((crimp(0.5) - CRIMP).abs() < 1e-6);
+        assert!(crimp(0.9) < 0.5 * CRIMP && crimp(0.9) > 0.0);
     }
 
     #[test]

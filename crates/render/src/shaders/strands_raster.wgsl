@@ -354,6 +354,14 @@ fn strand_capsule_light(rel: vec3<f32>, l: vec3<f32>, dist: f32) -> f32 {
 // more of the sky it mirrors. (The darkening is in the scattered light: the color itself is
 // multiplied many times over among the fibres, and darkened by a third it turned brown hair
 // black, with only a grey shine left on it.)
+// Crimped hair (`strand_tilt`): how much less light of any kind reaches the hair that lies
+// behind its lock's crests, seen from the eye, than the crests themselves (the hollows of a
+// crimped lock are in the shade of its crests); how much narrower each fibre's highlight is
+// (the waves spread it over the lock as roughness did for them before, so the fibre itself is
+// as smooth as it is); and how much less of a shoulder that highlight has.
+const CRIMP_HOLLOW: f32 = 0.4;
+const CRIMP_SMOOTHS: f32 = 0.25;
+const CRIMP_PEAKS: f32 = 0.63;
 const WET_DEEPENS: f32 = 0.12;
 const WET_DARKENS: f32 = 0.0;
 const WET_SHINES: f32 = 0.4;
@@ -361,7 +369,8 @@ const WET_SMOOTHS: f32 = 0.35;
 const WET_DULLS: f32 = 0.4;
 const WET_MIRRORS: f32 = 0.5;
 
-fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, base_in: vec3<f32>, random: f32, rough_in: f32, along: f32, bend: f32, wet: f32) -> vec3<f32> {
+// (`crimp`: the fine waves of crimped hair at this point, `strand_tilt`.)
+fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, crimp: Crimp, base_in: vec3<f32>, random: f32, rough_in: f32, along: f32, bend: f32, wet: f32) -> vec3<f32> {
     let fur = inst.more.y == 1u;
     let v = normalize(-rel);
     let nc = normalize(v - t * dot(v, t) + vec3<f32>(0.0, 1e-5, 0.0));
@@ -375,13 +384,14 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, ba
     // (Head hairs differ in how much they shine, a third either way: side by side, a lock's
     // highlight is streaked along its hairs.)
     let glint = vec3<f32>(0.6 + 0.8 * fract(random * 91.7), 0.4 + 1.2 * fract(random * 53.1), select(shine * (0.66 + 0.68 * fract(random * 17.9)), 1.0 + WET_SHINES * wet, fur));
-    let sheen = hair_sheen(base, fur);
+    // (On crimped hair the highlight is a crest long and peaks: its shoulder is higher.)
+    let sheen = hair_sheen(base, fur) * vec4<f32>(1.0, 1.0, 1.0, 1.0 - CRIMP_PEAKS * saturate(crimp.deep));
     // The light is worked out at the points only, and the segments blend it: a highlight
     // narrower than the turn of the hair from one point to the next (`bend`, rad) caught one
     // point of a hair and missed the next, and over the crown, where the hair curves round the
     // head, it glittered in dashes. So the lobes widen to the turn they stand for (their
     // width squared, Karis's beta, summed in quadrature with half the turn).
-    let rough0 = rough_in * (0.85 + 0.3 * fract(random * 37.3)) * (1.0 - WET_SMOOTHS * wet);
+    let rough0 = rough_in * (0.85 + 0.3 * fract(random * 37.3)) * (1.0 - WET_SMOOTHS * wet) * (1.0 - CRIMP_SMOOTHS * saturate(crimp.deep));
     let rough = sqrt(sqrt(sq(rough0 * rough0) + sq(0.5 * bend)));
     // No fibre runs quite straight: each leans its own way, and its highlight with it.
     let b = normalize(cross(t, nc));
@@ -393,10 +403,10 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, ba
     let w1 = sin(along * 37.0 + random * 61.0);
     let w2 = sin(along * 23.0 + random * 43.0);
     let wavers = select(0.35, 1.0, fur);
-    let ts = normalize(t + nc * (0.1 * lean.x + 0.08 * wavers * w1) + b * (0.06 * lean.y + 0.05 * wavers * w2));
+    let ts = normalize(t + crimp.tilt + nc * (0.1 * lean.x + 0.08 * wavers * w1) + b * (0.06 * lean.y + 0.05 * wavers * w2));
     // A thin layer (brows, lashes) has next to no hair behind it to scatter light back.
     let scatter = mix(0.8, 1.15, saturate(dot(base, vec3<f32>(0.3, 0.5, 0.2)) * 2.5))
-        * select(1.0, 1.1, fur) * select(1.0, 0.4, inst.more.w == 1u) * (1.0 - WET_DULLS * wet);
+        * select(1.0, 1.1, fur) * select(1.0, 0.4, (inst.more.w & 1u) == 1u) * (1.0 - WET_DULLS * wet);
     // How deep in the hair the point sits, toward the sky above the side facing the eye and
     // straight out of that side: its sky light and the gaps between locks. (Not straight up:
     // hanging hair has the whole length of its own sheet above it, and measured that way all of
@@ -429,7 +439,7 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, ba
     let occ = mix(clear_sky, 1.0, select(0.06, 0.1, fur));
     // The gaps between locks and the roots stay darker under every light: deep in a head of
     // hair much darker (it is what parts one lock from the next), in fur less.
-    let lit = mix(occ, 1.0, select(0.45, 0.6, fur));
+    let lit = mix(occ, 1.0, select(0.45, 0.6, fur)) * (1.0 - CRIMP_HOLLOW * crimp.hollow);
 
     var color = vec3<f32>(0.0);
     let caps = capsule_occlusion(rel, nc);
@@ -456,7 +466,7 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, ba
     let sky_vis = sky_visibility(rel, nc);
     let fill = frame.ambient.rgb;
     let sky = (sky_ambient_covered(nc, sky_vis) - fill) * sky_vis + fill;
-    let ao = occ * caps.y;
+    let ao = occ * caps.y * (1.0 - CRIMP_HOLLOW * crimp.hollow);
     // Sky light reaching into the hair has passed through fibres on the way, taking their color
     // (blonde goes amber in its depths, not grey-green).
     let sky_tint = pow(base / max(max(base.r, base.g), max(base.b, 1e-4)), vec3<f32>(min(0.6 * tau_sky, 3.0)));
@@ -465,6 +475,50 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, ba
     let env = hair_mirror(ts, v) * sky_vis + fill * HAIR_F0;
     color += env * sheen.rgb * (glint.z * ao * (1.0 + WET_MIRRORS * wet));
     return apply_fog(pre_expose(color), rel);
+}
+
+// Crimped hair (`StrandGroom::crimp`): what its fine waves add to the direction `t` of a fibre
+// with the guides `follow` (its first is its lock; strand_feature.rs `follow_bits`), `along` it
+// (0 root .. 1 tip). The waves are a few centimetres long, shorter than the points of a strand
+// can draw, so the fibre keeps its drawn shape and only the light it scatters turns with them:
+// where a crest faces the sun it flashes, and the hair to either side of it goes dark, the
+// look of loosely waved hair in sunlight (smooth, the same hair shines in one band like a
+// ribbon).
+// The hairs of a lock wave in step, each a little off (`random`), in one plane of the lock's
+// own; one lock's waves are a little longer or shorter than the next's, and not quite evenly
+// spaced. None where the hair lies combed on the head (the top bits of `follow.w`: where along
+// the strand it leaves it), or the highlight over a combed crown breaks up into glitter.
+struct Crimp {
+    // What the waves add to the fibre's direction for the light it scatters.
+    tilt: vec3<f32>,
+    // How far the point lies behind its lock's crests, seen from the eye (0..1).
+    hollow: f32,
+    // How far the waves tilt the fibre here at most, over 0.3 rad (0: no crimp).
+    deep: f32,
+};
+
+fn strand_tilt(inst: StrandInst, t: vec3<f32>, v: vec3<f32>, follow: vec4<u32>, along: f32, random: f32) -> Crimp {
+    let lock = follow.x;
+    let crimp = strand_crimp(inst);
+    if (crimp.x <= 0.0 || lock == NONE) {
+        return Crimp(vec3<f32>(0.0), 0.0, 0.0);
+    }
+    // (How far along its guide the point is: the guide's length is the lock's.)
+    let u = along * f32(lock >> 20u) / 4094.0;
+    var bits = (lock & 0xfffffu) * 747796405u + 2891336453u;
+    bits = ((bits >> ((bits >> 28u) + 4u)) ^ bits) * 277803737u;
+    bits = (bits >> 22u) ^ bits;
+    let h = vec4<f32>(vec4<u32>(bits, bits >> 8u, bits >> 16u, bits >> 24u) & vec4<u32>(255u)) / 255.0;
+    let own = fract(random * vec2<f32>(31.3, 57.7));
+    let waves = crimp.y * (0.85 + 0.3 * h.x);
+    let phase = TAU * (waves * u + h.y + 0.12 * sin(TAU * (2.3 * u + h.z))) + (own.x - 0.5) * 1.4;
+    let axis = strand_model_dir(inst, normalize(h.yzw - 0.5 + vec3<f32>(1e-3, 0.0, 0.0)));
+    let side = normalize(cross(t, axis) + vec3<f32>(0.0, 1e-6, 0.0));
+    let begins = f32(follow.w >> 24u) / 255.0;
+    let deep = crimp.x * (0.7 + 0.6 * own.y) * smoothstep(begins, begins + 0.15, along);
+    // (The fibre lies to the side its direction last leaned from: a quarter wave behind.)
+    let hollow = saturate(dot(side, v) * cos(phase) * deep / 0.3);
+    return Crimp(side * (deep * sin(phase)), hollow, deep / 0.3);
 }
 
 // Place every drawn point on screen (x: point in the instance, y: instance): where it is, how
@@ -557,7 +611,8 @@ fn cs_shade(@builtin(global_invocation_id) id: vec3<u32>) {
     let base = max(mix(root.rgb, tip.rgb, along) * inst.tint.rgb, vec3<f32>(1e-4));
     var color = pre_expose(base * frame.ambient.rgb);
     if (!shade_skip(SKIP_STRAND_LIGHT)) {
-        color = strand_shade(inst, m, rel, t, base, root.w, tip.w, along, bend, strand_wet(inst, posed[slot].w));
+        let tilt = strand_tilt(inst, t, normalize(-rel), info[inst.first.y + s].follow, along, root.w);
+        color = strand_shade(inst, m, rel, t, tilt, base, root.w, tip.w, along, bend, strand_wet(inst, posed[slot].w));
     }
     let opacity = select(params.screen.z, params.screen.w, inst.more.y == 1u);
     lit[slot].shade.x = pack2x16float(color.rg);

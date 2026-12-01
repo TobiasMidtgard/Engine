@@ -185,6 +185,8 @@ struct GroomSlot {
     strands: u32,
     fiber: StrandFiber,
     thin: bool,
+    /// [`crimp_bits`].
+    crimp: u32,
     /// Model-space bounds of the rest points (with their radii).
     lo: Vec3,
     hi: Vec3,
@@ -246,6 +248,8 @@ struct PackedGroom {
     points_per: u32,
     fiber: StrandFiber,
     thin: bool,
+    /// [`crimp_bits`].
+    crimp: u32,
     lo: Vec3,
     hi: Vec3,
 }
@@ -292,6 +296,8 @@ fn copy_groom(groom: &StrandGroom) -> StrandGroom {
         guides: groom.guides.clone(),
         follow: groom.follow.clone(),
         thin: groom.thin,
+        crimp: groom.crimp,
+        crimp_from: groom.crimp_from.clone(),
     }
 }
 
@@ -690,6 +696,24 @@ fn follow_bits(guide: u32, length: f32, guide_length: Option<f32>) -> u32 {
     guide | (((reach * 4094.0).round() as u32) << FOLLOW_GUIDE_BITS)
 }
 
+/// The fine waves of crimped hair ([`StrandGroom::crimp`]) are this long, m.
+const CRIMP_WAVE: f32 = 0.036;
+
+/// A groom's crimp as its instances carry it, above their lowest eight bits: how far the waves
+/// tilt a fibre as a share of a radian in 16 bits, then how many of them a guide of the
+/// groom's mean length holds, in quarters. (The shader counts waves along a strand's guide,
+/// not in meters along the strand: the hairs of a lock then crest side by side whatever their
+/// own lengths, and the waves stay where they are on a hair when the simulation stretches it.)
+fn crimp_bits(crimp: f32, guide_lengths: &[f32]) -> u32 {
+    if crimp <= 0.0 || guide_lengths.is_empty() {
+        return 0;
+    }
+    let mean = guide_lengths.iter().sum::<f32>() / guide_lengths.len() as f32;
+    let tilt = (crimp.min(1.0) * 65535.0).round() as u32;
+    let waves = (mean / CRIMP_WAVE * 4.0).round().clamp(0.0, 255.0) as u32;
+    tilt << 8 | waves << 24
+}
+
 /// Bits of a guide's number in a packed strand's `follow` (a groom has up to a million
 /// guides).
 const FOLLOW_GUIDE_BITS: u32 = 20;
@@ -731,7 +755,7 @@ fn pack_groom(groom: &StrandGroom, lo: Vec3, hi: Vec3) -> PackedGroom {
                     .unwrap_or([root[0], root[1], root[2], default_rough]);
             let pack = |a: f32, b: f32| f16_bits(a) | (f16_bits(b) << 16);
             let follow = groom.follow.get(s).copied().unwrap_or_default();
-            let unorm = |v: f32| (v.clamp(0.0, 1.0) * 65535.0).round() as u32;
+            let part = |v: f32, of: f32| (v.clamp(0.0, 1.0) * of).round() as u32;
             let length = polyline_length(groom.points[s * per..(s + 1) * per].iter());
             let guide = |g: u32| follow_bits(g, length, guide_lengths.get(g as usize).copied());
             *info = GpuInfo {
@@ -745,7 +769,10 @@ fn pack_groom(groom: &StrandGroom, lo: Vec3, hi: Vec3) -> PackedGroom {
                     guide(follow.guides[0]),
                     guide(follow.guides[1]),
                     guide(follow.guides[2]),
-                    unorm(follow.weights[0]) | (unorm(follow.weights[1]) << 16),
+                    // (Two weights in 12 bits each; over them where the strand's crimp begins.)
+                    part(follow.weights[0], 4095.0)
+                        | (part(follow.weights[1], 4095.0) << 12)
+                        | (part(groom.crimp_from.get(s).copied().unwrap_or(0.0), 255.0) << 24),
                 ],
             };
         }
@@ -761,6 +788,7 @@ fn pack_groom(groom: &StrandGroom, lo: Vec3, hi: Vec3) -> PackedGroom {
         points_per: groom.points_per,
         fiber: groom.fiber,
         thin: groom.thin,
+        crimp: crimp_bits(groom.crimp, &guide_lengths),
         lo,
         hi,
     }
@@ -892,6 +920,7 @@ impl StrandFeature {
                     strands,
                     fiber: packed.fiber,
                     thin: packed.thin,
+                    crimp: packed.crimp,
                     lo: packed.lo,
                     hi: packed.hi,
                     first_point,
@@ -2219,7 +2248,7 @@ impl RenderFeature for StrandFeature {
                     strand_base,
                     matches!(g.fiber, StrandFiber::Fur) as u32,
                     filling,
-                    g.thin as u32,
+                    g.thin as u32 | g.crimp,
                 ],
                 sphere: [center.x, center.y, center.z, radius],
             });
@@ -2950,6 +2979,19 @@ mod tests {
     }
 
     #[test]
+    fn crimp_is_packed_with_the_waves_a_guide_holds() {
+        // None without crimp, and none on a groom no simulation moves.
+        assert_eq!(crimp_bits(0.0, &[0.36]), 0);
+        assert_eq!(crimp_bits(0.3, &[]), 0);
+        let bits = crimp_bits(0.3, &[0.3, 0.42]);
+        // (The lowest bits are the instance's own.)
+        assert_eq!(bits & 0xff, 0);
+        assert_eq!((bits >> 8) & 0xffff, (0.3f32 * 65535.0).round() as u32);
+        // Guides 36 cm long on average hold ten waves of 3.6 cm: forty quarters.
+        assert_eq!(bits >> 24, 40);
+    }
+
+    #[test]
     fn a_packed_groom_holds_every_strand_once_in_spread_order() {
         // More strands than a thread packs at a time, three points each, with tips and guides.
         const STRANDS: usize = 2 * PACK_CHUNK + 777;
@@ -3013,7 +3055,8 @@ mod tests {
             let reach = packed.info[k].follow[0] >> FOLLOW_GUIDE_BITS;
             assert_eq!(packed.info[k].follow[0] & ((1 << FOLLOW_GUIDE_BITS) - 1), 0);
             assert!((408..=411).contains(&reach), "reach {reach}");
-            assert_eq!(packed.info[k].follow[1..], [u32::MAX, u32::MAX, 65535]);
+            // (All of the first guide's motion, in 12 bits; its crimp from the root.)
+            assert_eq!(packed.info[k].follow[1..], [u32::MAX, u32::MAX, 4095]);
         }
         // A groom whose arrays don't agree is known as such, and has no bounds.
         groom.roots.pop();
@@ -3072,6 +3115,7 @@ mod tests {
                 strands,
                 fiber: StrandFiber::Fur,
                 thin: false,
+                crimp: 0,
                 lo: Vec3::ZERO,
                 hi: Vec3::ONE,
                 first_point,

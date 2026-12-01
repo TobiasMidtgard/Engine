@@ -20,12 +20,13 @@ struct StrandInst {
     tint: vec4<f32>,           // color multiplier, w: width multiplier (`strand_width`)
     first: vec4<u32>,          // groom's first rest point, first strand, points per strand, strands drawn
     out: vec4<u32>,            // first point slot, guide offsets (u32::MAX: none), the last drawn strand's share of its width (f32 bits), first voxel
-    more: vec4<u32>,           // first drawn strand (over all instances), fibre (0 hair, 1 fur), strands that fill the density volume (those drawn or more), 1: a thin layer
+    more: vec4<u32>,           // first drawn strand (over all instances), fibre (0 hair, 1 fur), strands that fill the density volume (those drawn or more), bit 0: a thin layer, bits 8..31: crimp (`strand_crimp`)
     sphere: vec4<f32>,         // camera-relative bounds: center, radius
 };
 
 // Per groom strand: root color (rgb) and random, tip color and cuticle roughness as f16 pairs;
-// its guides (u32::MAX: none) and the first two weights (unorm16; the third is the rest).
+// its guides (u32::MAX: none), then the first two weights in 12 bits each (the third is the
+// rest) and in the top 8 bits where along the strand its crimp begins (`strand_weights`).
 struct StrandInfo {
     color: vec4<u32>,
     follow: vec4<u32>,
@@ -40,6 +41,19 @@ struct StrandLit {
     // flags (STRAND_LAST: no segment starts here; STRAND_ROOT: the strand's first segment).
     shade: vec4<u32>,
 };
+
+// Crimped hair (`StrandGroom::crimp`; strand_feature.rs, `crimp_bits`): how far its fine waves
+// tilt a fibre (rad), and how many of them a guide of the groom's mean length holds.
+fn strand_crimp(inst: StrandInst) -> vec2<f32> {
+    return vec2<f32>(f32((inst.more.w >> 8u) & 0xffffu) / 65535.0, f32(inst.more.w >> 24u) * 0.25);
+}
+
+// How much of each of its three guides' motion a strand takes, from the last word of its
+// `follow`.
+fn strand_weights(packed: u32) -> vec3<f32> {
+    let w01 = vec2<f32>(vec2<u32>(packed, packed >> 12u) & vec2<u32>(4095u)) / 4095.0;
+    return vec3<f32>(w01, max(1.0 - w01.x - w01.y, 0.0));
+}
 
 const STRAND_LAST: u32 = 1u;
 const STRAND_ROOT: u32 = 2u;

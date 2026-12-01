@@ -70,6 +70,16 @@ pub struct StrandGroom {
     /// The fibres lie one or two deep on the skin (brows, lashes, stubble), so little light
     /// scatters between them: with a full head's worth, fair brows glow orange.
     pub thin: bool,
+    /// Crimped hair: how far waves too fine for the strands' points to draw (a few centimetres
+    /// long, a couple of millimetres deep, as loosely waved hair has all down its length) tilt
+    /// each fibre either way (rad; 0: none). The strands that follow guides are lit as if they
+    /// waved so, each lock in step with itself and out of step with the next, so the light
+    /// catches every crest of a lock and misses the hair between. Their shape stays as drawn.
+    pub crimp: f32,
+    /// Per strand, where along it (0 root .. 1 tip) its crimp begins, coming in over the next
+    /// seventh of its length: where hair that lies combed over a head leaves it and hangs
+    /// free (1: nowhere). Empty: from the root.
+    pub crimp_from: Vec<f32>,
 }
 
 impl Asset for StrandGroom {}
@@ -96,6 +106,7 @@ impl StrandGroom {
             && (self.tips.is_empty() || self.tips.len() == strands)
             && self.guides.len().is_multiple_of(per)
             && (self.follow.is_empty() || self.follow.len() == strands)
+            && (self.crimp_from.is_empty() || self.crimp_from.len() == strands)
             && self.follow.iter().all(|f| {
                 f.guides
                     .iter()
