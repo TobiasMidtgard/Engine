@@ -1412,7 +1412,8 @@ impl FlameVolumes {
                             voxel: [
                                 slot.voxel,
                                 slot.size().x,
-                                (done + k) as f32 * STEP_SECS,
+                                // (The feed's clock: how fast jets and tongues come and go.)
+                                (done + k) as f32 * STEP_SECS * settings.volume_pace,
                                 slot.seed,
                             ],
                             wind: [slot.wind.x, slot.wind.y, slot.wind.z, AMBIENT_K],

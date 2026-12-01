@@ -95,6 +95,12 @@ pub struct FireSettings {
     pub volume_swirl: f32,
     /// How hard flames gust sideways, m/s².
     pub volume_gusts: f32,
+    /// How fast a wood fire's flames come and go: the clock of the jets of gas, of the
+    /// tongues' heights and of the gusts. At 1 a crack burns for about a second and the fire
+    /// changes shape almost every frame (restless next to the sprite flames); at 0.3 a tongue
+    /// keeps its place for a few seconds and the fire holds its shape from frame to frame as
+    /// well as the sprites do; at 0 the jets never move.
+    pub volume_pace: f32,
     /// How much of the wind (as measured over the fire) the gas in a flame volume feels: the
     /// air down among the flames moves slower than the wind above them.
     pub volume_wind: f32,
@@ -141,6 +147,7 @@ impl Default for FireSettings {
             volume_buoyancy: 4.4,
             volume_swirl: 4.5,
             volume_gusts: 2.4,
+            volume_pace: 0.3,
             volume_wind: 0.5,
         }
     }

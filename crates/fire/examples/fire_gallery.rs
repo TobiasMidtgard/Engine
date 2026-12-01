@@ -11,6 +11,8 @@
 //! sky: latitude 35°, the March equinox). `views` is a comma-separated subset of the stop keys (default: every
 //! `demo::VIEWS` entry plus `fire_before`, the meadow before the fire reaches the trees);
 //! the close-ups `detail_*` are listed in `DETAILS`; `key@secs` takes a view at another moment.
+//! `FLAME_FILM=90` also writes the 90 frames that follow each picture (`key_0000.png` on), a
+//! film at 30 frames a second.
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/30 s steps, so the
 //! pictures are the same every run.
 
@@ -303,6 +305,10 @@ fn main() {
             .map(|v| (v, v.at_secs, v.key.to_string()))
             .collect(),
     };
+    let film: usize = std::env::var("FLAME_FILM")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
     let mut last_eye = None;
     for (view, at, file) in views {
         let t0 = std::time::Instant::now();
@@ -407,6 +413,14 @@ fn main() {
                 t0.elapsed().as_secs_f32()
             ),
             Err(e) => eprintln!("{path}: {e}"),
+        }
+        // A film of the view: the frames that follow, 1/30 s apart.
+        for i in 0..film {
+            app.update_n(1);
+            let path = format!("{out}/{file}_{i:04}.png");
+            if let Err(e) = capture_now(&mut app.world, &path) {
+                eprintln!("{path}: {e}");
+            }
         }
         render = Some(swap_render(&mut app, empty));
     }

@@ -13,7 +13,7 @@
 struct Sim {
     dims: vec4<u32>,      // cells along x, y, z; 1 when the box starts afresh
     shift_dt: vec4<f32>,  // cells the box moved since the last step (xyz), the step (s)
-    voxel: vec4<f32>,     // cell size (m), box width (m), time (s), seed
+    voxel: vec4<f32>,     // cell size (m), box width (m), the feed's clock (s, slowed by `volume_pace`), seed
     wind: vec4<f32>,      // wind (m/s) xyz, the air's temperature (K)
     tune: vec4<f32>,      // sootiness of the fuel, buoyancy, swirl kept, gusting of the flames
 };

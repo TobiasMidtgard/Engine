@@ -313,10 +313,18 @@ fn main() {
         .map(|(key, eye, target)| (key.to_string(), *eye, *target, 40))
         .collect();
     if wanted("frames") {
-        for i in 0..4 {
-            // (The first after the flames have stood up in their volume.)
-            let settle = if i == 0 { 40 } else { 3 };
-            shots.push((format!("frames{i}"), HEARTH.1, HEARTH.2, settle));
+        // `FLAME_FILM=90`: in place of the four pictures, one after the flames have stood up
+        // and the 90 frames that follow it (`film0000.png` on), a film at 30 frames a second.
+        let film: usize = std::env::var("FLAME_FILM")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        shots.push(("frames0".to_string(), HEARTH.1, HEARTH.2, 40));
+        for i in 1..4 * usize::from(film == 0) {
+            shots.push((format!("frames{i}"), HEARTH.1, HEARTH.2, 3));
+        }
+        for i in 0..film {
+            shots.push((format!("film{i:04}"), HEARTH.1, HEARTH.2, 1));
         }
     }
     for (key, eye, target, settle) in shots {
