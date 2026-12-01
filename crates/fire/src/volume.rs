@@ -131,9 +131,11 @@ impl Slot {
                 .fold(s.full_height, |m, p| m.max(p.full_height));
             (1.9 * tall / grid[1] as f32).clamp(0.045, 0.2)
         } else {
-            (4.4 * s.radius / grid[0] as f32)
-                .max(1.7 * s.full_height / grid[1] as f32)
-                .clamp(0.025, 0.3)
+            // Room for the flames to sway, and no more: every cell left empty is detail
+            // the flames don't get.
+            ((3.0 * s.radius + 0.5 * s.full_height) / grid[0] as f32)
+                .max(1.45 * s.full_height / grid[1] as f32)
+                .clamp(0.015, 0.3)
         };
         let w = voxel * grid[0] as f32;
         let mut slot = Slot {
@@ -270,17 +272,33 @@ impl Slot {
                         continue;
                     }
                     let t = &mut self.source[(z * nx + x) as usize];
-                    let strength = rich * (1.0 - q).powf(0.5 + wide);
-                    if strength > t[0] {
-                        t[0] = strength;
-                        t[3] = tall;
+                    if p.ground {
+                        let strength = rich * (1.0 - q).powf(0.5 + wide);
+                        if strength > t[0] {
+                            t[0] = strength;
+                            t[3] = tall;
+                        }
+                        // (Deepest in the middle and thin at its rim, like a lens: not a
+                        // drum with a flat floor.)
+                        let half = 0.5 * depth * (1.0 - q).sqrt();
+                        let mid = y0 + 0.5 * depth;
+                        t[1] = t[1].min((mid - half).min(mid - 1.0));
+                        t[2] = t[2].max((mid + half).max(mid + 1.0));
+                    } else {
+                        // A burning thing gives off its gas from its skin: a shell like a
+                        // dome over it, at the ground round its rim and highest over its
+                        // middle. Flames stand all over it, apart from one another, and
+                        // not as one column out of its heart.
+                        let strength = rich * (1.0 - q * q).powf(0.3 + wide);
+                        if strength > t[0] {
+                            t[0] = strength;
+                            t[3] = tall;
+                        }
+                        let top = y0 + depth * (1.0 - q).sqrt();
+                        let skin = (0.3 * depth).max(3.0);
+                        t[1] = t[1].min((top - skin).max(y0));
+                        t[2] = t[2].max(top.max(y0 + 2.0));
                     }
-                    // (Deepest in the middle and thin at its rim, like a lens: not a drum
-                    // with a flat floor.)
-                    let half = 0.5 * depth * (1.0 - q).sqrt();
-                    let mid = y0 + 0.5 * depth;
-                    t[1] = t[1].min((mid - half).min(mid - 1.0));
-                    t[2] = t[2].max((mid + half).max(mid + 1.0));
                 }
             }
         }
@@ -676,6 +694,7 @@ impl FlameVolumes {
                 sampler_entry,
                 out(4, RGBA),
                 out(5, RGBA),
+                tex(7, d2, true, cs),
             ],
         );
         let burn_layout = layout(
@@ -941,6 +960,7 @@ impl FlameVolumes {
                     sampler.clone(),
                     bind(4, &vel[1].view),
                     bind(5, &state[(s + 1) % 3].view),
+                    bind(7, &source_view),
                 ],
             )
         });
@@ -1161,7 +1181,7 @@ impl FlameVolumes {
                 min_rel: [rel.x, rel.y, rel.z, slot.voxel],
                 size: [size.x, size.y, size.z, slot.show.clamp(0.0, 1.0)],
                 look: [
-                    settings.volume_march_steps.clamp(8, 512) as f32,
+                    settings.volume_march_steps.clamp(8, 768) as f32,
                     settings.volume_brightness_stops,
                     settings.volume_detail,
                     slot.seed,
@@ -1268,7 +1288,7 @@ mod tests {
     use engine_render::{compose_shader, validate_wgsl};
 
     const CFG: PlanConfig = PlanConfig {
-        grid: [96, 64, 96],
+        grid: [88, 88, 88],
         slots: 2,
         range_m: 60.0,
     };
@@ -1301,7 +1321,7 @@ mod tests {
         assert!(slot.holds(fire.base));
         let size = slot.size();
         // Room for the flames and their tips, with the fire in the middle of the floor.
-        assert!(size.y > 1.5 * fire.height && size.y < 3.0, "{size}");
+        assert!(size.y > 1.4 * fire.height && size.y < 3.0, "{size}");
         let c = slot.center();
         assert!((c.x - 10.0).abs() < 0.1 && (c.z + 4.0).abs() < 0.1, "{c}");
         assert!(slot.min.y < fire.base.y && slot.min.y > fire.base.y - 0.3);
@@ -1313,6 +1333,34 @@ mod tests {
         // It shows nothing until its flames have had time to stand.
         assert_eq!(plan.cover(fire.base, false), 0.0);
         assert!(slot.fresh && slot.steps == 0);
+    }
+
+    #[test]
+    fn a_burning_thing_gives_off_its_gas_from_a_skin_over_it() {
+        let mut plan = Plan::default();
+        let fire = campfire(DVec3::new(10.0, 2.0, -4.0));
+        plan.update(&[fire], DVec3::new(6.0, 3.0, -4.0), 1.0 / 60.0, &CFG);
+        let slot = plan.slots[0].as_ref().expect("a volume");
+        let [nx, _, nz] = slot.grid;
+        let at = |dx: f32| {
+            let d = (fire.base - slot.min).as_vec3() / slot.voxel;
+            slot.source[((d.z as u32).min(nz - 1) * nx + ((d.x + dx / slot.voxel) as u32)) as usize]
+        };
+        let foot = ((fire.base.y - slot.min.y) / slot.voxel as f64) as f32;
+        // Over its middle the skin is well off the ground, with the thing itself under it;
+        // at its rim it is at the ground. Nowhere is it a column from the ground up.
+        let (mid, rim) = (at(0.0), at(0.39));
+        assert!(mid[0] > 0.0 && rim[0] > 0.0, "{mid:?} {rim:?}");
+        assert!(
+            mid[1] > foot + 8.0 && mid[2] > mid[1] + 2.0,
+            "{mid:?} from {foot}"
+        );
+        assert!(
+            rim[1] < foot + 5.0 && rim[2] < mid[1],
+            "{rim:?} against {mid:?}"
+        );
+        // A flame out at the rim is fed nearly as richly as one over the middle.
+        assert!(rim[0] > 0.5 * mid[0], "{rim:?} against {mid:?}");
     }
 
     #[test]

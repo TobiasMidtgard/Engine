@@ -39,15 +39,22 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
 - **Flame volumes** (`volume.rs`; `FireSettings::volumes`, off by default): the compact
   burning things (a
   campfire, a torch, a crate, a bale, a trunk: flames up to `volume_widest_m` in radius)
-  that show largest near the camera burn as gas. Each gets a box of cells (96 × 64 × 96,
+  that show largest near the camera burn as gas. Each gets a box of cells (88 × 88 × 88,
   sized to its flames, up to `volume_slots` at once) in which fuel gas comes off the burning
-  thing (its lower part, all round) in wandering tongues, burns where it is hot and
-  finds air, makes soot where it is short of air, rises, billows and cools, on the GPU at 60
+  thing's skin (a dome over it) in separate jets, each a short crack that burns for a
+  second and then another does, so a wood fire stands as many flames and not one column.
+  The gas burns where it is hot and finds air, swells as it heats, makes soot where it is
+  short of air, rises, sways and cools, on the GPU at 60
   steps a second (`shaders/flame_sim.wgsl`: MacCormack advection, buoyancy, vortex
-  confinement, thermal expansion, a pressure solve). The picture is a march through the box
+  confinement, thermal expansion, a pressure solve; the burning thing itself stands in the
+  gas's way). The picture is a march through the box
   (`shaders/flame_volume.wgsl`): hot soot glows as a black body (`spectrum.rs`), thick flame
   hides what is behind it, cooled soot is dark smoke lit by the sky, and the blue where gas
-  burns clean shows at a flame's foot. The fire simulation still decides what burns and how
+  burns clean shows at a flame's foot. A flame's skin is finer than a cell, so the march
+  folds the grid's gas by rising noise of five sizes (from a fifth of the box down to a
+  centimeter): the widest folds part the fire into tongues with gaps between, the finer
+  ones curl and fray their edges (`volume_detail`). The fire simulation still decides what
+  burns and how
   tall its flames stand; a box follows its fire, fades in as its flames stand up, and goes
   when the fire is out or far (`volume_range_m`). Fires without a box are drawn as sprites,
   and so are wide fires (a crown, a roof), whose flames the cells of a box show less finely
@@ -155,8 +162,8 @@ time (slow motion slows the fire too). Tiles farther than `sim_radius_m` from ev
 point (or the camera) pause. A 60 × 40 m grass fire is about 10 tiles. Flame sprites merge
 into 1 × 1, 2 × 2 or 4 × 4-cell blocks with distance.
 
-A flame volume is about 31 MB of video memory at the default grid (freed when its fire goes
-out) and, each step, one pass over its 590,000 cells for each of advection, burning,
+A flame volume is about 36 MB of video memory at the default grid (freed when its fire goes
+out) and, each step, one pass over its 680,000 cells for each of advection, burning,
 divergence, `volume_iterations` pressure passes, projection and curl; the march skips empty
 4-cell bricks and stops at `volume_march_steps`. `volume_slots: 0` or `volumes: false` gives
 the sprites alone.
@@ -165,9 +172,11 @@ the sprites alone.
 
 - Slope within a tile: each 16 m tile uses one fitted slope, so a ridge inside a tile counts
   as flat.
-- Flame volumes on by default. In pictures their flames are softer than the sprites', with
-  none of the fine wisps, and a crate's is smaller: judged worse than the sprites (30 Nov
-  2026). They need detail finer than their cells before they replace the sprites.
+- Flame volumes on by default. The first ones were judged worse than the sprites (30 Nov
+  2026: too smooth, one beam of fire); they were rebuilt as separate, frayed tongues and
+  wait for a look at the pictures, and for their cost on a real GPU: the march now takes
+  steps of under half a cell and reads noise of five sizes at each (a noise texture in
+  place of the hashed noise is the first thing to try if it is too dear).
 - Gas flames for wide fires (crowns, roofs, a whole grass front): they are sprites. It
   takes finer cells than a box of this size has, or detail added below the cells.
 - Flame volumes do not yet cast their own light (the fire's point lights do), throw the

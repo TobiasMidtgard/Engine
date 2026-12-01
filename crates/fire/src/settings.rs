@@ -61,8 +61,9 @@ pub struct FireSettings {
     /// Flames and scorch are drawn within this distance of the camera, meters.
     pub view_distance_m: f32,
     /// The compact fires nearest the camera burn as gas in flame volumes (`volume.rs`) instead
-    /// of being drawn as flame sprites. Off: Tobias judged the gas flames worse than the
-    /// sprites (30 Nov 2026); they are softer and have less fine detail (README, "Not yet").
+    /// of being drawn as flame sprites. Off until Tobias has seen the reworked flames: he
+    /// judged the first ones worse than the sprites (30 Nov 2026: "overly smooth", "one beam
+    /// of fire"), and they were rebuilt as many separate, frayed tongues since.
     pub volumes: bool,
     /// Ground fire burns in flame volumes too, where its flames stand over half a meter. Off:
     /// a volume's box is a few meters wide, a front is tens, and a front that is part gas and
@@ -72,7 +73,7 @@ pub struct FireSettings {
     /// keep their sprites: a tree's crown or a roof is too wide for the cells of a volume to
     /// show its flames as finely as sprites do.
     pub volume_widest_m: f32,
-    /// Most flame volumes at once (each about 31 MB of video memory at the default grid).
+    /// Most flame volumes at once (each about 36 MB of video memory at the default grid).
     pub volume_slots: u32,
     /// Cells of a flame volume along x, y, z (whole fours). More is finer and costs more.
     pub volume_grid: [u32; 3],
@@ -84,7 +85,8 @@ pub struct FireSettings {
     pub volume_march_steps: u32,
     /// How bright thick flames are at night, in stops over the picture's white.
     pub volume_brightness_stops: f32,
-    /// Ragged detail finer than a cell in the flames, 0 (none) .. 1.
+    /// The folds, gaps and frayed edges the picture gives the flames below the size of a
+    /// cell, 0 (the smooth gas of the grid alone) .. 1.
     pub volume_detail: f32,
     /// How hard hot gas rises (m/s² for gas twice as hot as the air).
     pub volume_buoyancy: f32,
@@ -129,15 +131,15 @@ impl Default for FireSettings {
             volume_ground: false,
             volume_widest_m: 1.0,
             volume_slots: 3,
-            volume_grid: [96, 64, 96],
+            volume_grid: [88, 88, 88],
             volume_range_m: 60.0,
             volume_iterations: 10,
-            volume_march_steps: 160,
-            volume_brightness_stops: 1.6,
+            volume_march_steps: 384,
+            volume_brightness_stops: 2.3,
             volume_detail: 1.0,
             volume_buoyancy: 4.4,
             volume_swirl: 4.5,
-            volume_gusts: 1.5,
+            volume_gusts: 2.4,
             volume_wind: 0.5,
         }
     }

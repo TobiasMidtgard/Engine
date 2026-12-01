@@ -8,10 +8,11 @@
 //! ```
 //!
 //! `seconds` of simulation run before the first picture (default 6); `views` is a
-//! comma-separated subset of: front, camp, crate, wide, frames (four pictures of the campfire
-//! a tenth of a second apart); `hour` sets the sun (default 22, night); `size` is the
-//! picture's, as WxH (default 1280x720). `FLAME_SPRITES=1` draws every fire as sprites (no
-//! flame volumes), `FLAME_GRID=48x32x48` sets the volumes' cells.
+//! comma-separated subset of: front, camp, campside, close, crate, wide, frames (four pictures
+//! of the campfire a tenth of a second apart); `hour` sets the sun (default 22, night); `size`
+//! is the picture's, as WxH (default 1280x720). `FLAME_SPRITES=1` draws every fire as sprites
+//! (no flame volumes), `FLAME_GRID=48x32x48` sets the volumes' cells, `FLAME_AA=none` turns
+//! temporal anti-aliasing off.
 
 use engine_core::prelude::*;
 use engine_core::time::TimeSource;
@@ -26,6 +27,7 @@ const VIEWS: &[(&str, [f64; 3], [f64; 3])] = &[
     ("front", [1.0, 1.7, -3.5], [1.0, 0.8, 6.0]),
     ("camp", [-4.0, 1.4, -5.2], [-4.0, 0.6, -2.0]),
     ("campside", [-4.0, 0.9, -4.6], [-4.0, 0.9, -2.0]),
+    ("close", [-4.0, 0.75, -3.75], [-4.0, 0.7, -2.0]),
     ("crate", [5.5, 1.6, -4.5], [4.0, 1.0, -1.0]),
     ("wide", [-6.0, 4.0, -16.0], [1.0, 1.0, 4.0]),
 ];
@@ -260,6 +262,12 @@ fn main() {
             step_secs: 1.0 / 30.0,
         });
     app.add_plugins((RenderPlugin, WorldPlugin, FirePlugin));
+    // `FLAME_AA=none`: without temporal anti-aliasing, to tell a soft flame from a smeared one.
+    if std::env::var("FLAME_AA").is_ok_and(|v| v == "none") {
+        app.world
+            .resource_mut::<engine_render::RenderSettings>()
+            .anti_aliasing = engine_render::AntiAliasing::None;
+    }
     let camera = spawn_scene(&mut app.world, hour);
     // Light the grass along its near edge.
     app.update_n(2);
@@ -306,7 +314,9 @@ fn main() {
         .collect();
     if wanted("frames") {
         for i in 0..4 {
-            shots.push((format!("frames{i}"), VIEWS[1].1, VIEWS[1].2, 3));
+            // (The first after the flames have stood up in their volume.)
+            let settle = if i == 0 { 40 } else { 3 };
+            shots.push((format!("frames{i}"), VIEWS[1].1, VIEWS[1].2, settle));
         }
     }
     for (key, eye, target, settle) in shots {
