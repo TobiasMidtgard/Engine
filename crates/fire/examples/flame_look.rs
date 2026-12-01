@@ -8,16 +8,17 @@
 //! ```
 //!
 //! `seconds` of simulation run before the first picture (default 6); `views` is a
-//! comma-separated subset of: front, camp, campside, close, crate, wide, frames (four pictures
-//! of the campfire a tenth of a second apart); `hour` sets the sun (default 22, night); `size`
+//! comma-separated subset of: front, camp, campside, close, hearth, crate, wide, frames (four pictures
+//! of the campfire from `hearth`, a tenth of a second apart); `hour` sets the sun (default 22, night); `size`
 //! is the picture's, as WxH (default 1280x720). `FLAME_SPRITES=1` draws every fire as sprites
 //! (no flame volumes), `FLAME_GRID=48x32x48` sets the volumes' cells, `FLAME_AA=none` turns
 //! temporal anti-aliasing off.
 
+use engine_assets::Assets;
 use engine_core::prelude::*;
 use engine_core::time::TimeSource;
 use engine_fire::flipbook;
-use engine_fire::{ContainedFire, FirePlugin, FlameShape, FuelPatch, PatchShape};
+use engine_fire::{ContainedFire, FirePlugin, FlameLines, FlameShape, FuelPatch, PatchShape};
 use engine_render::prelude::*;
 use engine_render::{RenderDisabled, capture_now};
 use engine_world::{Combustible, WorldPlugin};
@@ -28,11 +29,16 @@ const VIEWS: &[(&str, [f64; 3], [f64; 3])] = &[
     ("camp", [-4.0, 1.4, -5.2], [-4.0, 0.6, -2.0]),
     ("campside", [-4.0, 0.9, -4.6], [-4.0, 0.9, -2.0]),
     ("close", [-4.0, 0.75, -3.75], [-4.0, 0.7, -2.0]),
+    HEARTH,
     ("crate", [5.5, 1.6, -4.5], [4.0, 1.0, -1.0]),
     ("wide", [-6.0, 4.0, -16.0], [1.0, 1.0, 4.0]),
 ];
 
+/// As one sits by a hearth: low, an arm's length off, dark behind the fire.
+const HEARTH: (&str, [f64; 3], [f64; 3]) = ("hearth", [-2.75, 0.42, -2.25], [-4.0, 0.42, -2.0]);
 const CAMP: [f64; 2] = [-4.0, -2.0];
+/// Which way the campfire's logs fell.
+const WOOD: u64 = 0x10C5;
 const CRATE: [f64; 2] = [4.0, -1.0];
 
 /// Unit vector toward the sun for an hour of the day (as in the showcase).
@@ -91,7 +97,7 @@ fn spawn_scene(world: &mut World, hour: f32) -> Entity {
                 size: [2000.0, 2000.0],
                 subdivisions: 1,
             },
-            StandardMaterial::hex(0x4f5a34).with_roughness(0.95),
+            StandardMaterial::hex(0x3a342b).with_roughness(0.95),
         ),
     ));
     // A strip of dry grass to burn, lit along its near edge.
@@ -103,41 +109,25 @@ fn spawn_scene(world: &mut World, hour: f32) -> Entity {
         .with_load(0.5)
         .with_moisture(0.05),
     ));
-    // The campfire: stones round a few logs.
-    let stone = StandardMaterial::hex(0x77726b).with_roughness(0.85);
-    let log = StandardMaterial::hex(0x2a1e16)
-        .with_roughness(0.9)
-        .with_emissive([1.0, 0.3, 0.06], 30.0);
-    for k in 0..10 {
-        let a = k as f64 / 10.0 * std::f64::consts::TAU;
-        world.spawn((
-            Transform::from_xyz(CAMP[0] + a.cos() * 0.7, 0.1, CAMP[1] + a.sin() * 0.7)
-                .with_scale(Vec3::new(1.0, 0.7, 1.0)),
-            MeshRenderer::new(
-                Shape::Sphere {
-                    radius: 0.18,
-                    segments: 10,
-                },
-                stone,
-            ),
-        ));
-    }
-    for k in 0..4 {
-        let yaw = k as f32 * std::f32::consts::FRAC_PI_2 + 0.4;
-        let o = Quat::from_rotation_y(yaw) * Vec3::new(0.22, 0.0, 0.0);
-        world.spawn((
-            Transform::from_xyz(CAMP[0] + o.x as f64, 0.28, CAMP[1] + o.z as f64)
-                .with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_z(0.75)),
-            MeshRenderer::new(
-                Shape::Cylinder {
-                    radius: 0.06,
-                    height: 0.8,
-                    segments: 8,
-                },
-                log,
-            ),
-        ));
-    }
+    // The campfire: the demo's stones and logs.
+    let mats = world.resource_scope(|_, mut images: Mut<Assets<Image>>| {
+        engine_fire::props::prop_materials(&mut images)
+    });
+    let (stones, wood) = {
+        let mut meshes = world.resource_mut::<Assets<Mesh>>();
+        (
+            meshes.add(engine_fire::props::campfire_stones(0.8, 13, 0x570E)),
+            meshes.add(engine_fire::props::campfire_wood(WOOD)),
+        )
+    };
+    world.spawn((
+        Transform::from_xyz(CAMP[0], 0.0, CAMP[1]),
+        MeshRenderer::new(stones, mats.granite),
+    ));
+    world.spawn((
+        Transform::from_xyz(CAMP[0], 0.0, CAMP[1]),
+        MeshRenderer::new(wood, mats.firewood),
+    ));
     world.spawn((
         Transform::from_xyz(CAMP[0], 0.05, CAMP[1]),
         Combustible {
@@ -152,6 +142,16 @@ fn spawn_scene(world: &mut World, hour: f32) -> Entity {
             height: 1.1,
             offset: [0.0; 3],
         },
+        FlameLines(
+            engine_fire::props::campfire_flame_lines(WOOD)
+                .into_iter()
+                .map(|mut l| {
+                    l.from[1] -= 0.05;
+                    l.to[1] -= 0.05;
+                    l
+                })
+                .collect(),
+        ),
         ContainedFire { perpetual: true },
     ));
     // A wooden crate, well alight.
@@ -316,7 +316,7 @@ fn main() {
         for i in 0..4 {
             // (The first after the flames have stood up in their volume.)
             let settle = if i == 0 { 40 } else { 3 };
-            shots.push((format!("frames{i}"), VIEWS[1].1, VIEWS[1].2, settle));
+            shots.push((format!("frames{i}"), HEARTH.1, HEARTH.2, settle));
         }
     }
     for (key, eye, target, settle) in shots {

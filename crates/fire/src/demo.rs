@@ -36,10 +36,11 @@ use crate::field::FireField;
 use crate::fuel::{FuelPatch, PatchShape};
 use crate::grass::{GrassBurn, GrassMeadow};
 use crate::ground::{GroundKind, GroundPaint, PaintedGround};
-use crate::objects::{Burning, Charring, ContainedFire, FlameShape};
+use crate::objects::{Burning, Charring, ContainedFire, FlameLines, FlameShape};
 use crate::props::{
-    Foliage, SHED_ROOF_TILT, SHED_ROOF_Y, TreeMesh, TreeParams, campfire_stones, campfire_wood,
-    grow_tree, hay_bale, prop_materials, register_set, shed_roof, shed_wall, shed_wall_frame,
+    Foliage, SHED_ROOF_TILT, SHED_ROOF_Y, TreeMesh, TreeParams, campfire_flame_lines,
+    campfire_stones, campfire_wood, grow_tree, hay_bale, prop_materials, register_set, shed_roof,
+    shed_wall, shed_wall_frame,
 };
 use crate::settings::FireSettings;
 use crate::sim::{self, CharBase, FireClock, FirePatches, WorldFuel};
@@ -57,6 +58,8 @@ const BORDER: f32 = 4.0;
 const MOLOTOV: [f32; 2] = [30.0, -20.5];
 const MOLOTOV_AT: f32 = 20.0;
 /// Its petrol (kg; a 1 l bottle) and puddle radius (m).
+/// Which way the campfire's logs fell.
+const CAMPFIRE_WOOD_SEED: u64 = 0x10C5;
 const MOLOTOV_KG: f32 = 0.75;
 const MOLOTOV_RADIUS: f32 = 1.4;
 /// Half extents of the ground the demo covers (m).
@@ -555,6 +558,17 @@ pub fn spawn_demo(commands: &mut Commands, origin: DVec3) {
             height: 1.1,
             offset: [0.0; 3],
         },
+        // (The wood lies 5 cm under the fire's own place.)
+        FlameLines(
+            campfire_flame_lines(CAMPFIRE_WOOD_SEED)
+                .into_iter()
+                .map(|mut l| {
+                    l.from[1] -= 0.05;
+                    l.to[1] -= 0.05;
+                    l
+                })
+                .collect(),
+        ),
         ContainedFire { perpetual: true },
     ));
 }
@@ -698,7 +712,7 @@ fn prop_mesh(prop: Prop, grown: &mut Vec<(u64, u32, TreeMesh)>) -> Mesh {
         Prop::ShedRoof => shed_roof(),
         Prop::Bale(v) => hay_bale(0xBA1E + v),
         Prop::Stones => campfire_stones(0.8, 13, 0x570E),
-        Prop::Firewood => campfire_wood(0x10C5),
+        Prop::Firewood => campfire_wood(CAMPFIRE_WOOD_SEED),
     }
 }
 

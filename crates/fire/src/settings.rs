@@ -61,9 +61,10 @@ pub struct FireSettings {
     /// Flames and scorch are drawn within this distance of the camera, meters.
     pub view_distance_m: f32,
     /// The compact fires nearest the camera burn as gas in flame volumes (`volume.rs`) instead
-    /// of being drawn as flame sprites. Off until Tobias has seen the reworked flames: he
-    /// judged the first ones worse than the sprites (30 Nov 2026: "overly smooth", "one beam
-    /// of fire"), and they were rebuilt as many separate, frayed tongues since.
+    /// of being drawn as flame sprites. Off until Tobias says otherwise: he judged the first
+    /// ones worse than the sprites (30 Nov 2026: "overly smooth", "one beam of fire"), they
+    /// were redrawn since as thin sheets in separate tongues, and on 1 Dec he chose to keep
+    /// them off while the work goes on.
     pub volumes: bool,
     /// Ground fire burns in flame volumes too, where its flames stand over half a meter. Off:
     /// a volume's box is a few meters wide, a front is tens, and a front that is part gas and
@@ -85,8 +86,8 @@ pub struct FireSettings {
     pub volume_march_steps: u32,
     /// How bright thick flames are at night, in stops over the picture's white.
     pub volume_brightness_stops: f32,
-    /// The folds, gaps and frayed edges the picture gives the flames below the size of a
-    /// cell, 0 (the smooth gas of the grid alone) .. 1.
+    /// How far the picture folds the gas sideways into swaying, licking sheets, 0 (the
+    /// smooth gas of the grid alone, cut at its glowing edge) .. 1.
     pub volume_detail: f32,
     /// How hard hot gas rises (m/s² for gas twice as hot as the air).
     pub volume_buoyancy: f32,

@@ -35,6 +35,8 @@ struct Sim {
 @group(1) @binding(10) var g_c: texture_3d<f32>;
 @group(1) @binding(11) var g_out16: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(12) var g_out32: texture_storage_3d<r32float, write>;
+// Burning only: where the flames over each column stand from, and how tall (cells).
+@group(1) @binding(13) var b_span: texture_2d<f32>;
 
 // What a cell carries (`state`): x how hot (thousands of kelvin above the air), y unburnt
 // fuel gas, z oxygen used up (0 fresh air .. 1 none left), w soot. All zero is still, fresh air.
@@ -172,7 +174,7 @@ fn cs_advect(@builtin(global_invocation_id) id: vec3<u32>) {
     // The ground, and the burning thing itself under its skin of flames: the gas goes round
     // it and up its sides, not through it.
     let bed = textureLoad(b_source, c.xz, 0);
-    if (c.y == 0 || (bed.x > 0.0 && f32(c.y) + 1.5 < bed.y)) { v = vec3<f32>(0.0); }
+    if (c.y == 0 || (bed.x > 0.0 && bed.z > 0.0 && f32(c.y) + 1.5 < bed.y)) { v = vec3<f32>(0.0); }
     let speed = length(v);
     if (speed > 30.0) { v *= 30.0 / speed; }
     v = vec3<f32>(kept(v.x, -30.0, 30.0, 0.0), kept(v.y, -30.0, 30.0, 0.0), kept(v.z, -30.0, 30.0, 0.0));
@@ -231,18 +233,20 @@ fn jets(at: vec2<f32>, up: f32, thin: f32) -> f32 {
 }
 
 fn feed_at(c: vec3<i32>) -> Feed {
-    // strength, from height (cells), to height (cells), flame height (cells)
+    // strength, from height (cells), to height (cells; less than none where the gas comes off
+    // a log, which is too thin to stand in the gas's way), flame height (cells)
     let t = textureLoad(b_source, c.xz, 0);
     var f: Feed;
     let p = (vec3<f32>(vec3<i32>(c.x, 0, c.z)) + 0.5) * sim.voxel.x * (14.0 / sim.voxel.y);
     let wander = sim.voxel.z * 2.6 / sqrt(sim.voxel.y / 3.0);
     // No two flames reach the same height: a fire has a ragged top, not a flat one.
     let lick = value_noise3(vec3<f32>(p.x * 2.7 + 11.0, wander * 1.4 + 3.0, p.z * 2.7 - sim.voxel.w));
-    f.tall = t.w * (0.3 + 0.8 * lick);
-    f.from_y = t.y;
+    let span = textureLoad(b_span, c.xz, 0);
+    f.tall = span.y * (0.4 + 0.8 * lick);
+    f.from_y = span.x;
     f.rich = 0.0;
     let y = f32(c.y) + 0.5;
-    if (t.x > 0.0 && y >= t.y && y <= t.z) {
+    if (t.x > 0.0 && y >= t.y && y <= abs(t.z)) {
         // Jets stand a tenth of the box apart, and are no thinner than the grid can carry.
         let apart = max(sim.voxel.y / JETS_ACROSS, 5.0 * sim.voxel.x);
         let at = (vec2<f32>(c.xz) + 0.5) * sim.voxel.x / apart;
@@ -491,4 +495,26 @@ fn cs_occupancy(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     textureStore(g_out32, b, vec4<f32>(any_gas, 0.0, 0.0, 0.0));
+}
+
+// Pass 8: which bricks the picture may find gas in. It looks a little aside into the volume
+// for every place it draws (its folds, flame_volume.wgsl REACH), so that is every brick within
+// two of one that holds any, and one above or below. g_a: pass 7's result. Runs over bricks.
+@compute @workgroup_size(4, 4, 4)
+fn cs_reach(@builtin(global_invocation_id) id: vec3<u32>) {
+    let bricks = (cells() + vec3<i32>(BRICK - 1)) / BRICK;
+    let b = vec3<i32>(id);
+    if (any(b >= bricks)) { return; }
+    var near = 0.0;
+    for (var z = -2; z <= 2; z++) {
+        for (var y = -1; y <= 1; y++) {
+            for (var x = -2; x <= 2; x++) {
+                let q = b + vec3<i32>(x, y, z);
+                if (all(q >= vec3<i32>(0)) && all(q < bricks) && textureLoad(g_a, q, 0).x > 0.0) {
+                    near = 1.0;
+                }
+            }
+        }
+    }
+    textureStore(g_out32, b, vec4<f32>(near, 0.0, 0.0, 0.0));
 }

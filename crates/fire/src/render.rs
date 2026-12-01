@@ -17,9 +17,9 @@ use crate::embers::Embers;
 use crate::field::{FireField, TILE};
 use crate::fuel::FuelKind;
 use crate::ground::PaintedGround;
-use crate::objects::{Burning, FlameShape};
+use crate::objects::{Burning, FlameLines, FlameShape};
 use crate::settings::FireSettings;
-use crate::volume::{FirePoint, FlameVolumes, FrameFires, WorldMoves, ground_share};
+use crate::volume::{FireLine, FirePoint, FlameVolumes, FrameFires, WorldMoves, ground_share};
 
 pub const FLAMES_SHADER: &str = include_str!("shaders/flames.wgsl");
 pub const SCORCH_SHADER: &str = include_str!("shaders/scorch.wgsl");
@@ -74,6 +74,7 @@ type BurningItem = (
     &'static Combustible,
     &'static Burning,
     Option<&'static FlameShape>,
+    Option<&'static FlameLines>,
 );
 
 #[derive(Default)]
@@ -111,6 +112,8 @@ pub struct FireFeature {
     volumes: FlameVolumes,
     /// What burns near the main view's camera, for the volumes.
     points: Vec<FirePoint>,
+    /// The lines those fires' flames stand along (`FirePoint::lines`).
+    lines: Vec<FireLine>,
 }
 
 impl FireFeature {
@@ -132,11 +135,12 @@ impl FireFeature {
         widest: f32,
     ) {
         self.points.clear();
+        self.lines.clear();
         let Some(q) = self.burning_query.as_mut() else {
             return;
         };
         let eye = view.origin;
-        for (_, gt, c, b, shape) in q.iter(world) {
+        for (_, gt, c, b, shape, lines) in q.iter(world) {
             if b.intensity <= 0.02 {
                 continue;
             }
@@ -147,6 +151,14 @@ impl FireFeature {
             if shape.radius > widest || (base - eye).length() as f32 > range + shape.height {
                 continue;
             }
+            let first = self.lines.len() as u32;
+            if let Some(lines) = lines {
+                self.lines.extend(lines.0.iter().map(|l| FireLine {
+                    a: gt.transform_point(Vec3::from(l.from).as_dvec3()),
+                    b: gt.transform_point(Vec3::from(l.to).as_dvec3()),
+                    radius: l.radius,
+                }));
+            }
             self.points.push(FirePoint {
                 base,
                 radius: shape.radius,
@@ -155,6 +167,7 @@ impl FireFeature {
                 power: b.intensity.min(1.0),
                 soot: 0.6,
                 ground: false,
+                lines: [first, self.lines.len() as u32 - first],
             });
         }
         let Some(field) = world.get_resource::<FireField>() else {
@@ -199,6 +212,7 @@ impl FireFeature {
                         power: c.burn.min(1.0) * share,
                         soot: c.kind.behavior().smoke_darkness,
                         ground: true,
+                        lines: [0; 2],
                     });
                 }
             }
@@ -212,8 +226,8 @@ impl FireFeature {
         };
         let objects: Vec<(u32, DVec3, f32, Burning, Option<FlameShape>)> = q
             .iter(world)
-            .filter(|(.., b, _)| b.intensity > 0.02)
-            .map(|(e, gt, c, b, s)| (e.index_u32(), gt.translation(), c.fuel_kg, *b, s.copied()))
+            .filter(|(.., b, _, _)| b.intensity > 0.02)
+            .map(|(e, gt, c, b, s, _)| (e.index_u32(), gt.translation(), c.fuel_kg, *b, s.copied()))
             .collect();
         let Some(field) = world.get_resource::<FireField>() else {
             return;
@@ -865,6 +879,7 @@ impl RenderFeature for FireFeature {
                 |p| wind.map_or(Vec3::ZERO, |w| w.sample(p)),
                 FrameFires {
                     points: main.then_some(self.points.as_slice()),
+                    lines: &self.lines,
                     dt,
                     settings,
                     moves: world.get_resource::<WorldMoves>(),

@@ -38,6 +38,15 @@ const DETAILS: &[DemoView] = &[
         warmup_secs: 0.0,
     },
     DemoView {
+        key: "detail_campfire",
+        name: "Campfire, as one sits by it",
+        eye: [-20.75, 0.42, -20.75],
+        target: [-22.0, 0.42, -20.5],
+        hour: 21.0,
+        at_secs: 10.0,
+        warmup_secs: 6.0,
+    },
+    DemoView {
         key: "detail_grass",
         name: "Grass close-up",
         eye: [-2.0, 0.9, -15.5],

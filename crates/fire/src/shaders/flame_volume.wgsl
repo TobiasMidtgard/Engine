@@ -1,32 +1,40 @@
-// Flames as burning gas: a march through a flame volume's cells (flame_sim.wgsl), seeing the
-// soot in them glow by its temperature and block the glow behind it. Hot soot is the flame's
-// yellow body; where the gas burns clean it is the blue at a flame's foot; soot that has
-// cooled is the dark smoke at its tips. Premultiplied output over the scene, stopped at the
-// scene's depth. Requires lib_types + lib_frame.
+// Flames as burning gas: a march through a flame volume's cells (flame_sim.wgsl), drawing the
+// gas that is hot enough to glow as what a flame is to the eye: thin bright sheets, folded and
+// drawn out upward, with the dark showing between them. Premultiplied output over the scene,
+// stopped at the scene's depth. Requires lib_types + lib_frame.
 //
-// The march integrates emission and absorption exactly over each step (as Hillaire's
-// "Physically Based and Unified Volumetric Rendering in Frostbite", SIGGRAPH 2015) and leaps
-// empty bricks; the soot's colour and brightness come from a table of black-body colours
-// (spectrum.rs).
+// The grid's cells are centimeters wide; a flame's skin is finer, and so are its folds. So
+// the grid gives where the fire is, how tall, and which way it leans and sways, and the
+// picture is made of it in three steps:
 //
-// The grid's cells are centimeters wide and a flame's skin is finer, so each place of the
-// march looks a little aside into the volume, by rising noise of several sizes (the folds),
-// and burns hotter along the noise's creases and not at all in the gaps between them. That
-// is what parts a fire into tongues and frays their edges; the grid gives where the fire is,
-// how tall, and which way it leans and sways.
+// - Each place of the march looks a little aside into the volume, by two sizes of noise that
+//   are far taller than wide and rise with the gas (the folds): the flames' edges wander and
+//   whip, more the higher up.
+// - Gas hotter than a threshold is flame, and gas under it is not: a hard edge, found exactly
+//   between two steps of the march, so a flame's outline is crisp at any step. The threshold
+//   climbs with height, unevenly, so a fire ends in separate tongues with gaps between them.
+// - Inside a flame the glow is thin, but for sheets where two finer noises cross their
+//   middles (the curtains), which glow strongly: seen face on a sheet is a faint red veil, and
+//   seen along itself a bright streak.
+//
+// A flame's colour is its thickness: where the march has passed through little glowing soot
+// the flame is red, through more orange, then yellow, and white in a fire's heart (the colours
+// of soot glowing ever hotter, spectrum.rs, as a camera shows a brighter and brighter flame).
 
 struct FlameVolume {
     min_rel: vec4<f32>,  // the box's least corner relative to the camera (m), cell size (m)
     size: vec4<f32>,     // the box's size (m), how much of it shows (0 fading in .. 1)
-    look: vec4<f32>,     // most steps, brightness (stops over the picture's white), fine detail (0..1), seed
+    look: vec4<f32>,     // most steps, brightness (stops over the picture's white), how far the folds go (0..1), seed
     more: vec4<f32>,     // the air's temperature (K), time (s), soot's darkness, unused
 };
 
 @group(1) @binding(0) var<uniform> vol: FlameVolume;
 @group(1) @binding(1) var state_tex: texture_3d<f32>;
-@group(1) @binding(2) var occupancy: texture_3d<f32>;
+@group(1) @binding(2) var reach_tex: texture_3d<f32>;
 @group(1) @binding(3) var glow_table: texture_2d<f32>;
 @group(1) @binding(4) var scene_depth: texture_depth_2d;
+@group(1) @binding(5) var noise_tex: texture_3d<f32>;
+@group(1) @binding(6) var span_tex: texture_2d<f32>;
 
 // Cells on a side of an occupancy brick (flame_sim.wgsl BRICK).
 const BRICK: f32 = 4.0;
@@ -87,32 +95,51 @@ fn step_jitter(px: vec2<f32>, frame_index: f32) -> f32 {
     return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
 }
 
-// Three noises at once, each -1..1: smooth between the corners of a unit grid.
-fn noise_dice(i: vec3<i32>) -> vec3<f32> {
-    let p = vec3<f32>(i);
-    return vec3<f32>(hash13(p), hash13(p + vec3<f32>(37.2, 11.9, 71.3)), hash13(p + vec3<f32>(-19.4, 53.1, 7.7)));
+// Four smooth noises at once, each -1..1, a bump to a unit of `p` (volume.rs fold_noise).
+fn noise4(p: vec3<f32>) -> vec4<f32> {
+    return textureSampleLevel(noise_tex, linear_repeat, p * 0.125, 0.0) * 2.0 - 1.0;
 }
 
-fn noise3x(p: vec3<f32>) -> vec3<f32> {
-    let i = vec3<i32>(floor(p));
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = mix(mix(noise_dice(i), noise_dice(i + vec3<i32>(1, 0, 0)), u.x),
-                mix(noise_dice(i + vec3<i32>(0, 1, 0)), noise_dice(i + vec3<i32>(1, 1, 0)), u.x), u.y);
-    let b = mix(mix(noise_dice(i + vec3<i32>(0, 0, 1)), noise_dice(i + vec3<i32>(1, 0, 1)), u.x),
-                mix(noise_dice(i + vec3<i32>(0, 1, 1)), noise_dice(i + vec3<i32>(1, 1, 1)), u.x), u.y);
-    return 2.0 * mix(a, b, u.z) - 1.0;
-}
-
-// Ridged noise: creases where the plain noise crosses its middle.
-fn ridge3(p: vec3<f32>) -> f32 {
-    return 1.0 - abs(2.0 * value_noise3(p) - 1.0);
-}
-
-// A turn about a tilted axis, so no two layers of noise line up.
+// A turn about the upright, so no two layers of noise line up.
 fn turned(p: vec3<f32>) -> vec3<f32> {
-    return vec3<f32>(0.8 * p.x + 0.6 * p.z, p.y + 0.15 * p.x, 0.8 * p.z - 0.6 * p.x);
+    return vec3<f32>(0.8 * p.x + 0.6 * p.z, p.y, 0.8 * p.z - 0.6 * p.x);
 }
+
+// A step of the march, in cells.
+const STEP: f32 = 0.5;
+// How far aside a place may look, in cells: the bricks around the gas that are marched reach
+// that far (flame_sim.wgsl cs_reach).
+const REACH: f32 = 7.0;
+// The folds: bumps across the box's width, and how many times taller than wide they are.
+const SWAY_ACROSS: f32 = 3.2;
+const SWAY_TALL: f32 = 2.6;
+const LICK_ACROSS: f32 = 6.0;
+const LICK_TALL: f32 = 3.0;
+// How far the sways and licks carry a flame aside at its foot, in box widths (`WHIP` times
+// more for the sways at its tip).
+const SWAY_FAR: f32 = 0.018;
+const LICK_FAR: f32 = 0.017;
+const WHIP: f32 = 6.5;
+// The curtains: bumps across the box's width, how much taller than wide, half the width of a
+// sheet (in the noise's own range), and how strongly a sheet glows (per meter, in a box 3 m
+// wide).
+const CURTAIN_ACROSS: vec2<f32> = vec2<f32>(15.0, 34.0);
+const CURTAIN_TALL: vec2<f32> = vec2<f32>(4.5, 5.5);
+const SHEET_HALF: vec2<f32> = vec2<f32>(0.07, 0.09);
+const SHEET_GLOW: vec2<f32> = vec2<f32>(45.0, 32.0);
+// How strongly the gas between the sheets glows.
+const FILL_GLOW: f32 = 4.5;
+// Gas glows from this heat up (thousands of kelvin above the air; unburnt fuel counts for
+// half its share, so a flame stands on its wood).
+const GLOWS_FROM: f32 = 0.6;
+// How much the threshold climbs by a flame's tip: everywhere, and where the gaps are.
+const TIP_EVEN: f32 = 0.2;
+const TIP_GAPS: f32 = 3.2;
+// How much of what is behind a flame it hides (a flame is mostly light, and one sees the
+// logs through it).
+const HIDES: f32 = 0.4;
+// How hard a thin veil of flame and a fire's heart are exposed (see `hue` below).
+const EXPOSED: vec2<f32> = vec2<f32>(0.7, 7.0);
 
 @fragment
 fn fs_volume(in: VsOut) -> @location(0) vec4<f32> {
@@ -140,124 +167,127 @@ fn fs_volume(in: VsOut) -> @location(0) vec4<f32> {
     if (t1 <= t0) { discard; }
 
     let cell = vol.min_rel.w;
-    // A step is under half a cell (the flame's detail is finer than its grid), and no finer
-    // than the pixels are there.
+    // A step is half a cell, and no finer than the pixels are there.
     let pixel_per_m = 2.0 / (frame.proj[1][1] * frame.viewport.y);
-    let fine = max(cell * 0.4, pixel_per_m * max(t0, 0.5));
+    let fine = max(cell * STEP, pixel_per_m * max(t0, 0.5));
     let len = t1 - t0;
     let steps = i32(clamp(ceil(len / fine), 2.0, vol.look.x));
     let ds = len / f32(steps);
 
-    let amb = vol.more.x;
     let time = vol.more.y;
     let white = flame_white(vol.look.y);
-    // Soot dims what is behind it by its depth in flame widths, not in meters: a bonfire
-    // isn't a solid wall of light for being ten times a campfire's size.
+    // A flame's glow by its depth in flame widths, not in meters: a bonfire isn't a solid
+    // wall of light for being ten times a campfire's size.
     let per_m = 3.0 / vol.size.x;
     // Light that falls on cooled soot: the sky all round, and the sun without its shadows.
     let sky = 0.5 * (sky_ambient(vec3<f32>(0.0, 1.0, 0.0)) + sky_ambient(vec3<f32>(0.0, -1.0, 0.0)));
     let sun = frame.sun_camera.rgb * (0.25 * INV_PI);
     let soot_light = pre_expose((sky + sun) * 0.22);
-    // The flames' folds rise with the gas (in widths of the box): faster in a taller fire.
-    let rise = time * 1.4 * sqrt(max(vol.size.y, 0.3) / 1.6) / vol.size.x;
     let width = vol.size.x;
-    // The finer a layer of the flame's detail, the nearer it has to be to show.
-    let px_m = pixel_per_m * max(t0, 0.3);
-    let near2 = saturate(2.0 - px_m / (width * 0.012));
-    let near3 = saturate(2.0 - px_m / (width * 0.006));
-    let near4 = saturate(2.0 - px_m / (width * 0.0028));
+    // The folds rise with the gas (in box widths): faster in a taller fire.
+    let rise = time * 1.4 * sqrt(max(vol.size.y, 0.3) / 1.6) / width;
+    // Sheets thinner than a pixel only shimmer: far off, the finer curtains glow evenly instead.
+    let px = pixel_per_m * max(t0, 0.3) * CURTAIN_ACROSS / width;
+    let near = clamp(2.0 - 8.0 * px, vec2<f32>(0.0), vec2<f32>(1.0));
 
     var transmittance = 1.0;
-    var color = vec3<f32>(0.0);
+    var glow = 0.0;
+    var smoke = 0.0;
+    var depth_hot = 0.0;
     var t_weighted = 0.0;
     var t = t0 + ds * step_jitter(in.clip.xy, frame.time.w);
-    let bricks = vec3<i32>(textureDimensions(occupancy));
+    let bricks = vec3<i32>(textureDimensions(reach_tex));
     let brick_m = cell * BRICK;
     var i = 0;
+    // The step before: whether there was one next to this, and what it found.
+    var have = false;
+    var have_g = false;
+    var was_heat = 0.0;
+    var was_g = vec2<f32>(0.0);
     loop {
         if (i >= steps || t > t1) { break; }
         let p = dir * t;
         let b = vec3<i32>(floor((p - bmin) / brick_m));
-        if (all(b >= vec3<i32>(0)) && all(b < bricks) && textureLoad(occupancy, b, 0).r == 0.0) {
+        if (all(b >= vec3<i32>(0)) && all(b < bricks) && textureLoad(reach_tex, b, 0).r == 0.0) {
             // Out of this empty brick in whole steps.
             let lo = bmin + vec3<f32>(b) * brick_m;
             let exits = (select(lo, lo + brick_m, safe > vec3<f32>(0.0)) - p) / safe;
             let n = max(ceil(max(min(min(exits.x, exits.y), exits.z), 0.0) / ds), 1.0);
             t += n * ds;
             i += i32(n);
+            have = false;
+            have_g = false;
             continue;
         }
-        let uvw0 = (p - bmin) / vol.size.xyz;
-        var uvw = uvw0;
-        var s = textureSampleLevel(state_tex, linear_clamp, uvw0, 0.0);
-        if (s.x > 0.06 || s.w > 0.002) {
-            // Finer than a pixel the detail only shimmers: it fades out with distance.
-            let detail = vol.look.z * saturate(2.0 - pixel_per_m * t / (cell * 0.5));
-            var crease = 0.0;
-            var depth = 0.0;
-            if (detail > 0.0) {
-                // The grid carries a flame's body; its skin is finer than a cell. Burning gas
-                // is a sheet folded over and over by eddies of every size, so the picture
-                // folds the grid's gas the same way: each place looks a little aside into the
-                // volume, by eddies a hand wide and a finger wide that rise with the gas.
-                let q = (tiling_pos(p) + vec3<f32>(vol.look.w * 3.7, 0.0, vol.look.w)) / width;
-                let n0 = noise3x(q * vec3<f32>(5.0, 2.3, 5.0) - vec3<f32>(0.0, rise * 2.3, 0.0));
-                let n1 = noise3x(turned(q * vec3<f32>(12.0, 7.5, 12.0)) - vec3<f32>(0.0, rise * 7.0, 0.0));
-                let n2 = noise3x(turned(turned(q * vec3<f32>(26.0, 20.0, 26.0))) - vec3<f32>(0.0, rise * 17.0, 0.0));
-                let n3 = noise3x(turned(q * vec3<f32>(60.0, 48.0, 60.0)) - vec3<f32>(3.1, rise * 36.0, 7.7));
-                // (More the higher up: a flame is held at its foot and whips about at its tip.)
-                let whip = 0.5 + 2.2 * uvw0.y;
-                let fold = (n0 * (0.035 * whip) + n1 * 0.03 + n2 * (0.016 * near2) + n3 * (0.006 * near3))
-                    * (detail * width);
-                uvw = uvw0 + fold / vol.size.xyz;
-                s = textureSampleLevel(state_tex, linear_clamp, uvw, 0.0);
-                // And along the folds' creases the gas burns, with air between them: the
-                // widest folds part a fire into tongues with the night showing between, the
-                // next give a tongue its licks, and the fine ones fray its edges into threads.
-                let r0 = 1.0 - abs(n0.x);
-                let r1 = 1.0 - abs(n1.x);
-                let r2 = 1.0 - abs(n2.x);
-                let r3 = 1.0 - abs(n3.x);
-                let r4 = ridge3(turned(turned(q * vec3<f32>(140.0, 105.0, 140.0))) - vec3<f32>(9.3, rise * 65.0, 1.7));
-                crease = 2.0 * (pow((r0 + 0.7 * r1) / 1.7, 1.42) - 0.5)
-                    + 0.65 * near2 * (r2 - 0.5) + 0.5 * near3 * (r3 - 0.5) + 0.35 * near4 * (r4 - 0.5);
-                depth = detail;
+        let uvw = (p - bmin) / vol.size.xyz;
+        // How far up its flame this place is: 0 at the wood, 1 where the flame should end.
+        let span = textureSampleLevel(span_tex, linear_clamp, uvw.xz, 0.0);
+        let up = clamp((uvw.y * vol.size.y / cell - span.x) / max(span.y, 4.0), 0.0, 1.5);
+        // The folds: wide slow sways and narrower quick licks.
+        let q = (tiling_pos(p) + vec3<f32>(vol.look.w * 3.7, 0.0, vol.look.w)) / width;
+        let sway = noise4(q * vec3<f32>(SWAY_ACROSS, SWAY_ACROSS / SWAY_TALL, SWAY_ACROSS)
+            - vec3<f32>(0.0, rise * SWAY_ACROSS / SWAY_TALL, time * 0.13));
+        let lick = noise4(turned(q * vec3<f32>(LICK_ACROSS, LICK_ACROSS / LICK_TALL, LICK_ACROSS))
+            - vec3<f32>(time * 0.21, rise * LICK_ACROSS / LICK_TALL, 0.0));
+        // (A flame is held at its foot and whips about at its tip.)
+        var fold = (vec3<f32>(sway.x, 0.3 * sway.y, sway.z) * (SWAY_FAR * (1.0 + (WHIP - 1.0) * up))
+            + vec3<f32>(lick.x, 0.3 * lick.y, lick.z) * (LICK_FAR * (1.0 + 2.0 * up))) * (vol.look.z * width);
+        fold *= min(1.0, REACH * cell / max(length(fold), 1e-5));
+        let s = textureSampleLevel(state_tex, linear_clamp, uvw + fold / vol.size.xyz, 0.0);
+        // Hot enough to glow, less so toward the tips, and less again where a gap opens.
+        let gap = sway.w * 0.6 + lick.w * 0.4;
+        let needs = GLOWS_FROM + up * (TIP_EVEN + TIP_GAPS * up * smoothstep(-0.45, 0.45, gap)) + 0.03 * (1.0 + gap);
+        let heat = s.x + 0.5 * s.y - needs;
+        let fade = smoothstep(0.0, 0.05, min(min(uvw.x, 1.0 - uvw.x), min(uvw.z, 1.0 - uvw.z)))
+            * smoothstep(0.0, 0.06, 1.0 - uvw.y);
+        var sigma_hot = 0.0;
+        if (heat > 0.0 || (have && was_heat > 0.0)) {
+            // How much of this step lies inside the flame: its edge is where the heat
+            // crosses the threshold between the last place and this.
+            var inside = step(0.0, heat);
+            var deep = max(heat, 0.0);
+            if (have) {
+                let hi = max(heat, was_heat);
+                let lo = min(heat, was_heat);
+                if (lo < 0.0) { inside = hi / (hi - lo); }
+                deep = 0.5 * (deep + max(was_heat, 0.0));
             }
-            // (All through the flame, its hot heart too: a wood fire is sheets of flame with
-            // air between them, not one solid beam.)
-            var heat = s.x;
-            var soot = s.w;
-            // (A crease is not much hotter than the gas is; a gap is much cooler.)
-            heat = clamp(heat * (1.0 + crease * depth * select(0.3, 1.0, crease < 0.0)), 0.0, 1.9);
-            soot *= clamp(1.0 + crease * depth, 0.05, 2.0);
-            let kelvin = amb + heat * 1000.0;
-            let fade = smoothstep(0.0, 0.05, min(min(uvw0.x, 1.0 - uvw0.x), min(uvw0.z, 1.0 - uvw0.z)))
-                * smoothstep(0.0, 0.06, 1.0 - uvw0.y);
-
-            // Hot soot glows as a black body does and, as anything that glows, is as opaque
-            // as it is bright (Kirchhoff's law): a thick flame is no brighter than its soot's
-            // own glow, and the tongue in front hides the one behind.
-            let glows = smoothstep(960.0, 1080.0, kelvin);
-            let thick = soot / (1.0 + 0.5 * soot);
-            let sigma_hot = 64.0 * thick * glows * per_m * fade;
-            // (The gas burns hotter than the soot in a wood flame glows: it sheds its heat
-            // as that light.)
-            let g = soot_glow(amb + 350.0 + heat * 540.0);
-            let source = g.rgb * (g.a * white);
-            // Where gas burns with all the air it needs it makes no soot, only the faint blue
-            // of the burning itself: the foot of a flame, and the skin of a clean one.
-            let air = 1.0 - s.z;
-            let burning = s.y * air * smoothstep(590.0, 900.0, kelvin);
-            let blue = vec3<f32>(0.10, 0.28, 1.0) * (burning * white * 0.5 * per_m * fade / (1.0 + soot * 9.5));
-            // Soot that has cooled glows no more: it is smoke, dark against the flames below.
-            let cooled = 1.0 - smoothstep(750.0, 1250.0, kelvin);
-            let sigma_cool = 1.5 * vol.more.z * soot * cooled * per_m * fade;
-            let sigma = sigma_hot + sigma_cool;
-            let rad = sigma_hot * source + blue + sigma_cool * soot_light;
+            // The curtains, carried along by the folds, and how much of the step lies inside
+            // each sheet.
+            let c0 = noise4(turned(turned(q * vec3<f32>(CURTAIN_ACROSS.x, CURTAIN_ACROSS.x / CURTAIN_TALL.x, CURTAIN_ACROSS.x)))
+                + fold * (6.0 / width) - vec3<f32>(0.0, rise * CURTAIN_ACROSS.x / CURTAIN_TALL.x, time * 0.3));
+            let c1 = noise4(turned(q * vec3<f32>(CURTAIN_ACROSS.y, CURTAIN_ACROSS.y / CURTAIN_TALL.y, CURTAIN_ACROSS.y))
+                + fold * (6.0 / width) - vec3<f32>(time * 0.4, rise * CURTAIN_ACROSS.y / CURTAIN_TALL.y, 0.0));
+            let g = vec2<f32>(c0.x + 0.35 * c1.y, c1.x + 0.3 * c0.z);
+            var sheet = step(abs(g), SHEET_HALF);
+            if (have_g) {
+                let lo = min(g, was_g);
+                let hi = max(g, was_g);
+                sheet = max(min(hi, SHEET_HALF) - max(lo, -SHEET_HALF), vec2<f32>(0.0)) / max(hi - lo, 2.0 * SHEET_HALF);
+            }
+            have_g = true;
+            was_g = g;
+            // (Far off a curtain glows as much as its sheets do together: about a sixth of
+            // the gas lies in them.)
+            sheet = mix(vec2<f32>(0.16), sheet, near);
+            let body = saturate(deep / 0.5);
+            sigma_hot = inside * (FILL_GLOW * (0.25 + 0.75 * body) + dot(sheet, SHEET_GLOW) * (0.4 + 0.6 * body))
+                * per_m * fade;
+        } else {
+            have_g = false;
+        }
+        have = true;
+        was_heat = heat;
+        // Soot that has cooled glows no more: it is smoke, dark against the flames below.
+        let cooled = 1.0 - smoothstep(0.45, 0.95, s.x);
+        let sigma_cool = 0.6 * vol.more.z * s.w * cooled * per_m * fade;
+        let sigma = sigma_hot + sigma_cool;
+        if (sigma > 1e-5) {
             let through = exp(-sigma * ds);
-            var part = rad * ds;
-            if (sigma > 1e-4) { part = rad * ((1.0 - through) / sigma); }
-            color += transmittance * part;
+            let part = transmittance * (1.0 - through) / sigma;
+            glow += part * sigma_hot;
+            smoke += part * sigma_cool;
+            depth_hot += sigma_hot * ds;
             t_weighted += transmittance * (1.0 - through) * t;
             transmittance *= through;
             if (transmittance < 0.01) {
@@ -269,8 +299,16 @@ fn fs_volume(in: VsOut) -> @location(0) vec4<f32> {
         i += 1;
     }
     let show = vol.size.w;
-    let alpha = (1.0 - transmittance) * show;
-    color *= show;
+    // The thicker the flame along this line of sight, the hotter the colour it shows, and
+    // the brighter.
+    let thick = min(depth_hot, 4.6);
+    let soot = soot_glow(1100.0 + 1200.0 * (1.0 - exp(-thick / 2.0))).rgb;
+    // (As film takes it: each colour saturates on its own, so an orange glow exposed ever
+    // harder turns yellow and then white, and stays a full colour on the way.)
+    let hue = 1.0 - exp(-soot * (EXPOSED.x + EXPOSED.y * smoothstep(0.1, 2.8, thick)));
+    let bright = white * 0.5;
+    let color = (hue * (glow * bright) + soot_light * smoke) * show;
+    let alpha = (1.0 - transmittance) * show * mix(1.0, HIDES, glow / max(glow + smoke, 1e-4));
     if (alpha < 0.001 && max(color.r, max(color.g, color.b)) < 1e-4) { discard; }
     // Fog between the camera and the flames veils them like anything else.
     let rel_mid = dir * select(0.5 * (t0 + t1), t_weighted / max(1.0 - transmittance, 1e-4), transmittance < 0.999);

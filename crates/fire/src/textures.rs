@@ -871,24 +871,33 @@ pub fn firewood(size: u32, seed: u32) -> TexSet {
     let texels = par_texels(size, size, |x, y| {
         let (u, v) = (x as f32 / s, y as f32 / s);
         if u >= 0.875 && (0.25..0.5).contains(&v) {
-            // Live charcoal: blocky char split by glowing fissures, under a patchy grey skin.
+            // Live charcoal: lumps that glow all through, brightest in their fissures, under
+            // a patchy crust of black char and grey ash.
             let blocks = cells(u * 40.0, v * 40.0, 0, 0, 0.8, seed ^ 0x61);
-            let crack = 1.0 - smooth(0.06, 0.3, blocks.f2 - blocks.f1);
+            let gap = blocks.f2 - blocks.f1;
+            let crack = 1.0 - smooth(0.02, 0.16, gap);
+            let near = 1.0 - smooth(0.1, 0.45, gap);
             let skin = smooth(
-                0.45,
-                0.7,
+                0.42,
+                0.66,
                 fbm(u * 90.0, v * 90.0, 0, 0, 3, 0.5, seed ^ 0x62),
+            );
+            let live = smooth(
+                0.3,
+                0.62,
+                fbm(u * 26.0, v * 26.0, 0, 0, 2, 0.5, seed ^ 0x63),
             );
             let shade = (blocks.id >> 8) as f32 / 16_777_216.0;
             let char_c = mix3(rgb(0x120e0c), rgb(0x2c2826), shade * 0.7);
-            let mut a = mix3(char_c, rgb(0x9a948e), skin * 0.8);
+            let mut a = mix3(char_c, rgb(0xa39d96), skin * 0.85);
             a = mix3(a, rgb(0x1a0804), crack);
             return Texel {
                 albedo: a,
                 height: 0.002 * (1.0 - crack) + 0.0008 * skin,
                 roughness: 0.95,
                 ao: 1.0 - 0.5 * crack,
-                emissive: crack * (1.0 - 0.6 * skin),
+                emissive: (0.55 * crack + 0.3 * near + 0.22 * live) * (1.0 - 0.75 * skin)
+                    + 0.1 * live,
                 ..Default::default()
             };
         }
@@ -948,7 +957,9 @@ pub fn firewood(size: u32, seed: u32) -> TexSet {
             };
             (t, v)
         };
-        // Char: alligator cracks toward the fire end.
+        // Char: alligator cracks where the log lies in the fire. The plates between the
+        // cracks burn to pale ash on their faces; the cracks are black, and deep in the
+        // fire they glow, here and there, where the wood under them is still burning.
         let char_amount = 1.0
             - smooth(
                 0.38,
@@ -956,28 +967,47 @@ pub fn firewood(size: u32, seed: u32) -> TexSet {
                 along_char + 0.1 * fbm(u * 9.0, v * 9.0, 0, 0, 2, 0.5, seed),
             );
         let scorch = 1.0 - smooth(0.5, 0.75, along_char);
-        let blocks = cells(u * 40.0, v * 22.0, 40, 22, 0.7, seed ^ 0x41);
-        let crack = 1.0 - smooth(0.02, 0.12, blocks.f2 - blocks.f1);
+        let blocks = cells(u * 44.0, v * 15.0, 44, 15, 0.75, seed ^ 0x41);
+        let gap = blocks.f2 - blocks.f1;
+        let crack = 1.0 - smooth(0.015, 0.075, gap);
+        let near = 1.0 - smooth(0.05, 0.3, gap);
         let block_shade = (blocks.id >> 8) as f32 / 16_777_216.0;
         let mut a = mix3(
             fresh.albedo,
             fresh.albedo * rgb(0x6a4a30) * 2.0,
             scorch * 0.7,
         );
-        let char_c = mix3(rgb(0x0d0b0a), rgb(0x2a2725), block_shade * 0.6);
+        let char_c = mix3(rgb(0x0d0b0a), rgb(0x24211f), block_shade * 0.6);
         a = mix3(a, char_c, char_amount);
-        // Pale ash on the char's ridges.
-        let ash =
-            smooth(0.5, 0.9, fbm(u * 70.0, v * 70.0, 0, 0, 2, 0.5, seed ^ 0x51)) * char_amount;
-        a = mix3(a, rgb(0x8a8682), ash * 0.5 * (1.0 - crack));
+        // Ash: whole stretches of plates gone pale grey, each plate its own shade, darker
+        // toward its edges.
+        let ashen = smooth(
+            0.38,
+            0.6,
+            fbm(u * 7.0, v * 5.0, 0, 0, 3, 0.5, seed ^ 0x51) + 0.25 * (block_shade - 0.5),
+        );
+        let dust = 0.75 + 0.25 * fbm(u * 120.0, v * 90.0, 0, 0, 2, 0.5, seed ^ 0x52);
+        let ash = ashen * char_amount * (1.0 - 0.7 * near) * dust;
+        a = mix3(
+            a,
+            mix3(rgb(0x8f8a84), rgb(0xcfc9c0), block_shade),
+            ash * 0.85,
+        );
         a = mix3(a, rgb(0x050403), crack * char_amount);
+        // Where it still burns under the char: patches, more of them deeper in the fire.
+        let deep = smooth(0.0, 0.34, 0.44 - along_char);
+        let alive = smooth(
+            0.52 - 0.3 * deep,
+            0.74 - 0.3 * deep,
+            fbm(u * 10.0, v * 7.0, 0, 0, 3, 0.5, seed ^ 0x53),
+        );
         Texel {
             albedo: a,
             height: fresh.height * (1.0 - char_amount)
                 + char_amount * (0.003 * (1.0 - crack) + 0.001 * block_shade),
             roughness: mix(fresh.roughness, 0.95, char_amount),
             ao: fresh.ao * (1.0 - 0.4 * crack * char_amount),
-            emissive: crack * char_amount * smooth(0.0, 0.3, 0.42 - along_char),
+            emissive: (0.5 * crack + 0.12 * near) * char_amount * deep * alive,
             ..fresh
         }
     });

@@ -29,7 +29,7 @@ pub use field::{Cell, CellState, FireField, SpreadParams};
 pub use fuel::{FuelKind, FuelPatch, PatchShape};
 pub use grass::{GrassBurn, GrassMeadow};
 pub use ground::{GroundKind, GroundPaint, PaintedGround};
-pub use objects::{Burning, Charring, ContainedFire, FlameShape};
+pub use objects::{Burning, Charring, ContainedFire, FlameLine, FlameLines, FlameShape};
 pub use settings::FireSettings;
 pub use sim::{FireCommand, FireCommands, FireLight, FireVulnerable};
 
@@ -72,6 +72,11 @@ impl Plugin for FirePlugin {
             .register_component::<FlameShape>(
                 "Where a burning Combustible's flames are: cylinder radius/height (m) with its \
                  base at the entity plus offset.",
+            )
+            .register_component::<FlameLines>(
+                "Where on a burning thing its flames stand: a list of lines (from, to in the \
+                 entity's frame, radius in m), such as a fire's logs. Flames stand along them \
+                 and low over the embers between.",
             )
             .register_component::<Charring>(
                 "Simple props char as they burn: material darkens to char_color, glows while \

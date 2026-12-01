@@ -43,18 +43,27 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   sized to its flames, up to `volume_slots` at once) in which fuel gas comes off the burning
   thing's skin (a dome over it) in separate jets, each a short crack that burns for a
   second and then another does, so a wood fire stands as many flames and not one column.
+  A fire of logs says where its logs lie (`FlameLines`, segments in the entity's frame;
+  `props::campfire_flame_lines` for the campfire prop): its gas comes off the upper side of
+  each log where it lies in the fire, and more thinly off the ember bed between them, so
+  flames stand along the wood.
   The gas burns where it is hot and finds air, swells as it heats, makes soot where it is
   short of air, rises, sways and cools, on the GPU at 60
   steps a second (`shaders/flame_sim.wgsl`: MacCormack advection, buoyancy, vortex
-  confinement, thermal expansion, a pressure solve; the burning thing itself stands in the
-  gas's way). The picture is a march through the box
-  (`shaders/flame_volume.wgsl`): hot soot glows as a black body (`spectrum.rs`), thick flame
-  hides what is behind it, cooled soot is dark smoke lit by the sky, and the blue where gas
-  burns clean shows at a flame's foot. A flame's skin is finer than a cell, so the march
-  folds the grid's gas by rising noise of five sizes (from a fifth of the box down to a
-  centimeter): the widest folds part the fire into tongues with gaps between, the finer
-  ones curl and fray their edges (`volume_detail`). The fire simulation still decides what
-  burns and how
+  confinement, thermal expansion, a pressure solve; a solid burning thing stands in the
+  gas's way, logs do not). The picture is a march through the box
+  (`shaders/flame_volume.wgsl`) that draws a flame as what it is to the eye, thin bright
+  sheets: the gas is folded sideways by noise far taller than it is wide (which rises with
+  the gas and whips more toward the tips; `volume_detail`), it glows only where it is hot
+  enough, with the edge found exactly between two steps (crisp at any distance), the heat
+  it takes to glow climbs with height unevenly so the fire ends in separate tongues, and
+  inside the flame thin curtains glow strongly with a weak glow between them. The colour
+  is the thickness of glowing soot along the line of sight, exposed as film takes it (thin
+  veils red and orange, bodies yellow, a fire's heart near white; `spectrum.rs` for the
+  soot's glow); flames are part see-through, so the wood shows behind them, and cooled soot
+  is thin smoke lit by the sky. The noise is one small repeating texture
+  (`volume::fold_noise`), six lookups a step inside a flame. The fire simulation still
+  decides what burns and how
   tall its flames stand; a box follows its fire, fades in as its flames stand up, and goes
   when the fire is out or far (`volume_range_m`). Fires without a box are drawn as sprites,
   and so are wide fires (a crown, a roof), whose flames the cells of a box show less finely
@@ -164,19 +173,22 @@ into 1 × 1, 2 × 2 or 4 × 4-cell blocks with distance.
 
 A flame volume is about 36 MB of video memory at the default grid (freed when its fire goes
 out) and, each step, one pass over its 680,000 cells for each of advection, burning,
-divergence, `volume_iterations` pressure passes, projection and curl; the march skips empty
-4-cell bricks and stops at `volume_march_steps`. `volume_slots: 0` or `volumes: false` gives
-the sprites alone.
+divergence, `volume_iterations` pressure passes, projection and curl; the march takes half
+a cell a step, skips 4-cell bricks with no flame within its folds' reach and stops at
+`volume_march_steps`. All volumes share one 3.5 MB noise texture. `volume_slots: 0` or
+`volumes: false` gives the sprites alone.
 
 ## Not yet
 
 - Slope within a tile: each 16 m tile uses one fitted slope, so a ridge inside a tile counts
   as flat.
 - Flame volumes on by default. The first ones were judged worse than the sprites (30 Nov
-  2026: too smooth, one beam of fire); they were rebuilt as separate, frayed tongues and
-  wait for a look at the pictures, and for their cost on a real GPU: the march now takes
-  steps of under half a cell and reads noise of five sizes at each (a noise texture in
-  place of the hashed noise is the first thing to try if it is too dear).
+  2026: too smooth, one beam of fire); they were redrawn as thin sheets in separate
+  tongues, standing along the logs, and stay off until the pictures are judged better and
+  their cost is measured on a real GPU (about 300 texture lookups for a pixel a flame
+  covers, by count; not yet timed).
+- Logs of other fires: only the campfire prop gives `FlameLines`; a brazier, a hearth or a
+  pile of planks burns from a dome over it until it says where its wood lies.
 - Gas flames for wide fires (crowns, roofs, a whole grass front): they are sprites. It
   takes finer cells than a box of this size has, or detail added below the cells.
 - Flame volumes do not yet cast their own light (the fire's point lights do), throw the

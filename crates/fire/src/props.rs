@@ -15,7 +15,7 @@ use engine_core::math::{Mat4, Quat, Rng, Vec2, Vec3, Vec4};
 use engine_core::prelude::*;
 use engine_render::{Image, MaterialRef, Mesh, MeshRenderer, StandardMaterial, Vertex};
 
-use crate::objects::Burning;
+use crate::objects::{Burning, FlameLine};
 use crate::textures::{self, TexSet};
 
 /// Builds a [`Mesh`] piece by piece.
@@ -743,7 +743,7 @@ pub fn prop_materials(images: &mut Assets<Image>) -> PropMaterials {
             ..textured(&straw)
         },
         granite: textured(&granite),
-        firewood: textured(&firewood).with_emissive([1.0, 0.33, 0.08], 160.0),
+        firewood: textured(&firewood).with_emissive([1.0, 0.26, 0.04], 60.0),
     }
 }
 
@@ -1575,10 +1575,19 @@ pub fn campfire_stones(radius: f32, count: u32, seed: u64) -> Mesh {
     out.finish()
 }
 
-/// One split log along +x from its fire end (x = 0) to `length`: a wedge of a round log
-/// (`wedge` radians of bark, the rest split faces; a full turn is an unsplit log) with
-/// end grain on both ends. Uses the [`textures::firewood`] atlas (charred toward x = 0).
-fn split_log(b: &mut MeshBuilder, length: f32, radius: f32, wedge: f32, seed: u32, m: Mat4) {
+/// One split log along +x from x = 0 to `length`: a wedge of a round log (`wedge` radians of
+/// bark, the rest split faces; a full turn is an unsplit log) with end grain on both ends.
+/// Uses the [`textures::firewood`] atlas, charred where the log lies in the fire: `burnt_at`
+/// of the way along it (0 its near end, 0.5 its middle).
+fn split_log(
+    b: &mut MeshBuilder,
+    length: f32,
+    radius: f32,
+    wedge: f32,
+    burnt_at: f32,
+    seed: u32,
+    m: Mat4,
+) {
     let mut log = MeshBuilder::default();
     let rings = 14usize;
     let bark_n = 18usize;
@@ -1595,8 +1604,11 @@ fn split_log(b: &mut MeshBuilder, length: f32, radius: f32, wedge: f32, seed: u3
             0.012 * noise3(Vec3::new(x * 2.0, 5.0, 0.0), seed ^ 9),
         )
     };
-    // The fire end is burnt thinner and rounder.
-    let taper = |t: f32| 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.25, t));
+    // How far from the fire a place along the log is, as the atlas has it (0 in the fire,
+    // 0.75 and over unburnt).
+    let from_fire = |t: f32| (t - burnt_at).abs() * if burnt_at > 0.0 { 1.15 } else { 1.0 };
+    // Where it burns it is burnt thinner and rounder.
+    let taper = |t: f32| 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.25, from_fire(t)));
     let point = |x: f32, a: f32, rr: f32| -> Vec3 {
         let t = x / length;
         let k = rr * taper(t) * wobble(x, a);
@@ -1607,7 +1619,7 @@ fn split_log(b: &mut MeshBuilder, length: f32, radius: f32, wedge: f32, seed: u3
     let base = log.mesh.vertices.len() as u32;
     for j in 0..=rings {
         let x = length * j as f32 / rings as f32;
-        let v = x / length;
+        let v = from_fire(x / length);
         for i in 0..=bark_n {
             let a = a0 + wedge * i as f32 / bark_n as f32;
             let p = point(x, a, radius);
@@ -1645,7 +1657,7 @@ fn split_log(b: &mut MeshBuilder, length: f32, radius: f32, wedge: f32, seed: u3
                     };
                     let p = rim.lerp(heart, t) + side_n * torn - dir * 0.0;
                     let u = 0.5 + 0.375 * (if side == 0 { t * 0.5 } else { 0.5 + t * 0.5 });
-                    log.vertex(p, side_n, Vec2::new(u, x / length), Vec4::ONE);
+                    log.vertex(p, side_n, Vec2::new(u, from_fire(x / length)), Vec4::ONE);
                 }
             }
             let row = face_n as u32 + 1;
@@ -1664,7 +1676,7 @@ fn split_log(b: &mut MeshBuilder, length: f32, radius: f32, wedge: f32, seed: u3
     // End grain: fans over the cross-section at both ends.
     for (end, x) in [(0, 0.0f32), (1, length)] {
         let center = Vec3::new(x, 0.0, 0.0) + bend(x);
-        let disc = if end == 0 {
+        let disc = if from_fire(end as f32) < 0.6 {
             Vec2::new(0.9375, 0.1875)
         } else {
             Vec2::new(0.9375, 0.0625)
@@ -1697,66 +1709,124 @@ fn split_log(b: &mut MeshBuilder, length: f32, radius: f32, wedge: f32, seed: u3
     b.add(log.finish(), m);
 }
 
-/// The campfire's wood: split logs leaning into a teepee and lying in a star, their burnt
-/// ends in the fire, and chunks of glowing charcoal in the middle. Uses the
-/// [`textures::firewood`] atlas; the emission mask lights only the charred cracks.
-pub fn campfire_wood(seed: u64) -> Mesh {
-    let mut rng = Rng::new(seed);
-    let mut b = MeshBuilder::default();
-    let logs = 6;
-    let mut yaw = rng.range(0.0, TAU);
-    for k in 0..logs {
-        yaw += TAU / logs as f32 + rng.range(-0.25, 0.25);
-        let leaning = k % 2 == 0;
-        let radius = rng.range(0.06, 0.09);
+/// A log of the campfire: where it lies (its own x along it, from one end), and its make.
+struct LogPlace {
+    m: Mat4,
+    length: f32,
+    radius: f32,
+    wedge: f32,
+    seed: u32,
+}
+
+/// How the campfire's logs lie: two side by side on the embers, two across them, and two more
+/// leaning over the lot. They cross in the fire's heart and burn there, their ends out of it.
+fn campfire_logs(rng: &mut Rng) -> Vec<LogPlace> {
+    let mut logs = Vec::new();
+    let mut place = |rng: &mut Rng, mid: Vec3, yaw: f32, tilt: f32, length: f32, radius: f32| {
         let wedge = match rng.range_i32(0, 3) {
             0 => TAU,
             1 => PI,
-            _ => rng.range(1.4, 2.2),
+            _ => rng.range(1.6, 2.4),
         };
-        // Leaning logs rest their fire ends on each other, star logs lie in the embers;
-        // either way the outer end rests on the ground inside the stones.
-        let (length, inner) = if leaning {
-            (
-                rng.range(0.62, 0.74),
-                Vec3::new(0.04, rng.range(0.3, 0.4), 0.0),
-            )
-        } else {
-            (
-                rng.range(0.52, 0.64),
-                Vec3::new(0.08, radius * 0.9 + 0.03, 0.0),
-            )
-        };
-        let dy = radius * 0.85 - inner.y;
-        let reach = (length * length - dy * dy).max(0.01).sqrt();
-        let outer = inner + Vec3::new(reach, dy, 0.0);
-        let rot = Quat::from_rotation_y(-yaw);
-        let p0 = rot * inner;
-        let dir = (rot * outer - p0).normalize();
+        let rot = Quat::from_rotation_y(-yaw) * Quat::from_rotation_z(tilt);
+        let dir = rot * Vec3::X;
         let side = dir.cross(Vec3::Y).normalize_or(Vec3::Z);
         let upish = side.cross(dir);
         let roll = rng.range(0.0, TAU);
         let (s, c) = roll.sin_cos();
         let y_axis = upish * c + side * s;
         let z_axis = dir.cross(y_axis);
-        let m = Mat4::from_cols(
-            dir.extend(0.0),
-            y_axis.extend(0.0),
-            z_axis.extend(0.0),
-            p0.extend(1.0),
+        let p0 = mid - dir * (0.5 * length);
+        logs.push(LogPlace {
+            m: Mat4::from_cols(
+                dir.extend(0.0),
+                y_axis.extend(0.0),
+                z_axis.extend(0.0),
+                p0.extend(1.0),
+            ),
+            length,
+            radius,
+            wedge,
+            seed: rng.next_u32(),
+        });
+    };
+    let turn = rng.range(0.0, TAU);
+    let at = |x: f32, y: f32, z: f32| Quat::from_rotation_y(-turn) * Vec3::new(x, y, z);
+    // On the embers.
+    let low = [rng.range(0.07, 0.085), rng.range(0.07, 0.085)];
+    for (k, z) in [-0.15f32, 0.16].into_iter().enumerate() {
+        let (x, yaw, len) = (
+            rng.range(-0.04, 0.04),
+            rng.range(-0.16, 0.16),
+            rng.range(0.6, 0.7),
         );
-        split_log(&mut b, length, radius, wedge, rng.next_u32(), m);
+        place(rng, at(x, low[k] * 0.9, z), turn + yaw, 0.0, len, low[k]);
     }
-    // Charcoal: a bed of chunky lumps from the live-coal region of the atlas, glowing between
-    // the logs.
-    for _ in 0..30 {
-        let a = rng.range(0.0, TAU);
-        let d = rng.range(0.0, 0.34).sqrt() * 0.58;
-        let size = Vec3::new(
-            rng.range(0.035, 0.08),
-            rng.range(0.025, 0.045),
-            rng.range(0.03, 0.06),
+    // Across them.
+    let rest = low[0].max(low[1]) * 1.75;
+    for x in [-0.14f32, 0.13] {
+        let r = rng.range(0.06, 0.075);
+        let (z, yaw, len) = (
+            rng.range(-0.03, 0.03),
+            rng.range(-0.3, 0.3),
+            rng.range(0.52, 0.62),
         );
+        place(
+            rng,
+            at(x, rest + r * 0.85, z),
+            turn + PI / 2.0 + yaw,
+            0.0,
+            len,
+            r,
+        );
+    }
+    // Leaning over them, one end on the ground.
+    for (yaw, out) in [(0.7f32, 0.2f32), (3.6, 0.17)] {
+        let r = rng.range(0.05, 0.065);
+        let len = rng.range(0.56, 0.66);
+        let yaw = yaw + rng.range(-0.25, 0.25);
+        let tilt = rng.range(0.42, 0.55);
+        let mid = Quat::from_rotation_y(-yaw) * Vec3::new(out, 0.0, 0.0)
+            + Vec3::Y * (r + 0.5 * len * tilt.sin());
+        place(rng, mid, turn + yaw, -tilt, len, r);
+    }
+    logs
+}
+
+/// The lines the campfire's flames stand along ([`campfire_wood`]'s logs, for the same
+/// `seed`), in the prop's own frame.
+pub fn campfire_flame_lines(seed: u64) -> Vec<FlameLine> {
+    campfire_logs(&mut Rng::new(seed))
+        .iter()
+        .map(|l| FlameLine {
+            from: l.m.transform_point3(Vec3::ZERO).to_array(),
+            to: l.m.transform_point3(Vec3::X * l.length).to_array(),
+            radius: l.radius,
+        })
+        .collect()
+}
+
+/// The campfire's wood: split logs lying across one another in the fire, burnt black where
+/// they cross and still wood at their ends, on a bed of glowing charcoal. Uses the
+/// [`textures::firewood`] atlas; the emission mask lights only the charred cracks.
+pub fn campfire_wood(seed: u64) -> Mesh {
+    let mut rng = Rng::new(seed);
+    let mut b = MeshBuilder::default();
+    for l in campfire_logs(&mut rng) {
+        split_log(&mut b, l.length, l.radius, l.wedge, 0.5, l.seed, l.m);
+    }
+    // Charcoal: a bed of lumps from the live-coal region of the atlas, heaped under the logs
+    // where they cross and thinning out toward the stones.
+    for k in 0..120 {
+        let a = rng.range(0.0, TAU);
+        let d = rng.range(0.0, 1.0f32).powf(0.7) * if k < 100 { 0.33 } else { 0.5 };
+        let big = if k < 100 { 1.0 } else { 0.7 };
+        let size = Vec3::new(
+            rng.range(0.03, 0.075),
+            rng.range(0.022, 0.042),
+            rng.range(0.028, 0.06),
+        ) * big;
+        let heap = 0.06 * (1.0 - (d / 0.33).min(1.0)).powi(2) * rng.range(0.2, 1.0);
         let s = rng.next_u32();
         let (du, dv) = (rng.range(-0.02, 0.02), rng.range(-0.06, 0.06));
         let mut lump = rounded_box(size, size.min_element() * 0.35, Vec4::ONE, &|_, q| {
@@ -1773,7 +1843,7 @@ pub fn campfire_wood(seed: u64) -> Mesh {
         let m = Mat4::from_rotation_translation(
             Quat::from_rotation_y(rng.range(0.0, TAU))
                 * Quat::from_rotation_x(rng.range(-0.4, 0.4)),
-            Vec3::new(a.cos() * d, size.y * 0.4, a.sin() * d),
+            Vec3::new(a.cos() * d, size.y * 0.4 + heap, a.sin() * d),
         );
         b.add(lump, m);
     }
@@ -1954,6 +2024,28 @@ mod tests {
             let a = foliage_alpha(i as f32 / 20.0);
             assert!(a <= last);
             last = a;
+        }
+    }
+
+    #[test]
+    fn the_campfires_flames_stand_along_its_logs() {
+        let lines = campfire_flame_lines(0x10C5);
+        assert_eq!(lines.len(), campfire_logs(&mut Rng::new(0x10C5)).len());
+        assert_eq!(lines, campfire_flame_lines(0x10C5));
+        assert_ne!(lines, campfire_flame_lines(0x10C6));
+        for l in &lines {
+            let (a, b) = (Vec3::from(l.from), Vec3::from(l.to));
+            // Every log is a log (not a twig, not a beam), lies above the ground and crosses
+            // the fire: some of it is within a hand of the middle of the ring.
+            assert!((0.25..1.2).contains(&(b - a).length()), "{l:?}");
+            assert!((0.02..0.12).contains(&l.radius), "{l:?}");
+            assert!(a.y > -0.02 && b.y > -0.02 && a.y.max(b.y) < 0.7, "{l:?}");
+            let along = b - a;
+            let k = (-a.dot(along) / along.length_squared()).clamp(0.0, 1.0);
+            let nearest = a + along * k;
+            assert!(Vec2::new(nearest.x, nearest.z).length() < 0.3, "{l:?}");
+            let out = |p: Vec3| Vec2::new(p.x, p.z).length();
+            assert!(out(a).max(out(b)) < 0.8, "{l:?}");
         }
     }
 }
