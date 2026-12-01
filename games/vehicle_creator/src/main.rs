@@ -1,0 +1,58 @@
+//! Vehicle creator. `cargo run -p vehicle_creator --release` opens the creator on a launch
+//! apron: pick a part in the palette to add it to the selected part, click parts to select
+//! them, shape them with sliders, set symmetry, stages and paint, and read the craft's
+//! physics live (mass, delta-v per stage, thrust-to-weight, stability margin, draft, lift,
+//! 0–100). Left-drag orbits, right-drag pans, scroll zooms.
+//!
+//! `cargo run -p vehicle_creator --release -- --headless --size 2560x1440 --shots <dir>`
+//! renders every preset from three views to `<dir>`; `--only coupe,missile` limits the
+//! designs, `--views 34,side` the views, `--design <file>` adds a saved design, `--ui` shows
+//! the panel and `--markers` the centre-of-mass, lift and thrust markers.
+
+mod editor;
+mod hangar;
+mod panel;
+mod shots;
+
+use engine::prelude::*;
+
+fn main() {
+    let mut app = App::new();
+    engine::core::log::init("info,wgpu=warn,naga=warn");
+    engine::apply_cli_args(&mut app);
+    let plan = shots::ShotPlan::from_args();
+    let headless = app.world.resource::<EngineConfig>().headless;
+    let start = std::env::args()
+        .skip_while(|a| a != "--preset")
+        .nth(1)
+        .unwrap_or_else(|| "heavy_launcher".into());
+    app.add_plugins(DefaultPlugins)
+        .insert_resource(editor::Editor::new(&start))
+        .add_systems(Startup, hangar::setup)
+        .add_systems(
+            Update,
+            (editor::rebuild, editor::markers, hangar::orbit_camera).chain(),
+        );
+    let ui = std::env::args().any(|a| a == "--ui");
+    let shooting = plan.is_some();
+    if let Some(plan) = plan {
+        app.insert_resource(plan)
+            .add_systems(Update, shots::run_shots.after(hangar::orbit_camera));
+    }
+    if !headless && !shooting {
+        app.add_systems(Update, editor::pick.before(editor::rebuild));
+    }
+    if ui || (!headless && !shooting) {
+        app.world.resource_mut::<editor::Editor>().show_nodes = true;
+        app.add_plugins(engine_ui::UiPlugin)
+            .add_systems(Startup, panel::setup.after(hangar::setup))
+            .add_systems(
+                Update,
+                (panel::apply_actions, panel::sync)
+                    .chain()
+                    .before(editor::rebuild),
+            );
+        engine_ui::kit::glass::install(&mut app.world.resource_mut::<engine_ui::Theme>());
+    }
+    app.run();
+}

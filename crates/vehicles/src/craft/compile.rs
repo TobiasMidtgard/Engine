@@ -46,8 +46,16 @@ pub struct LiftingGas {
     pub density_ratio: f32,
     /// Where it lifts, body local.
     pub center: Vec3,
-    /// Ballast to drop (kg); `VehicleControls::lift` < 0 vents gas, > 0 drops ballast.
+    /// Water ballast the pilot can drop (kg), carried at the centre of mass;
+    /// `VehicleControls::lift` > 0 drops it, < 0 vents gas.
     pub ballast_kg: f32,
+    /// Fixed trim ballast (kg) and where it hangs, body local: placed by the trim so the
+    /// craft's weight sits right under the gas's centre and it floats level.
+    pub trim_kg: f32,
+    pub trim_at: Vec3,
+    /// At the first step, take on ballast so the craft floats neutrally and level where it
+    /// starts (as a ground crew weighs off an airship before it casts off).
+    pub trim: bool,
 }
 
 impl Default for LiftingGas {
@@ -57,21 +65,57 @@ impl Default for LiftingGas {
             density_ratio: 0.146,
             center: Vec3::ZERO,
             ballast_kg: 0.0,
+            trim_kg: 0.0,
+            trim_at: Vec3::ZERO,
+            trim: true,
         }
     }
 }
 
-/// Push every [`LiftingGas`] body up by its buoyancy in the air at its centre.
-pub fn lifting_gas_system(mut q: Query<(&LiftingGas, &mut crate::chassis::VehicleForces)>) {
-    for (gas, mut forces) in &mut q {
+/// Push every [`LiftingGas`] body up by its buoyancy in the air at its centre, pull it down by
+/// its ballast, and let the pilot drop ballast or vent gas.
+pub fn lifting_gas_system(
+    mut q: Query<(
+        &mut LiftingGas,
+        &mut crate::chassis::VehicleForces,
+        Option<&VehicleControls>,
+    )>,
+) {
+    /// Share of the ballast dropped, or of the gas vented, per second at full input.
+    const RATE: f32 = 0.05;
+    for (mut gas, mut forces, controls) in &mut q {
         let f = forces.frame;
-        if f.air.density <= 0.0 {
+        if f.air.density <= 0.0 || f.gravity.length_squared() < 1e-6 {
             continue;
         }
-        let up = -f.gravity.normalize_or(Vec3::NEG_Y);
-        let lift = f.air.density * (1.0 - gas.density_ratio) * gas.volume_m3 * f.gravity.length();
+        let g = f.gravity.length();
+        let up = -f.gravity / g;
+        let lift = f.air.density * (1.0 - gas.density_ratio) * gas.volume_m3 * g;
+        if gas.trim {
+            gas.trim = false;
+            let b = (lift / g - f.mass).max(0.0);
+            // Up to 4% of the gross lift is water ballast at the centre of mass; the rest
+            // trims. Moments about the gas centre balance when
+            // (m + water)·(com − cob) + trim·(at − cob) = 0, sideways and fore and aft.
+            let water = b.min(0.04 * lift / g);
+            let trim = b - water;
+            let com = f.rotation.inverse() * (f.com - f.position).as_vec3();
+            let off = (gas.center - com) * (f.mass + water) / trim.max(1.0);
+            let off = Vec3::new(off.x, 0.0, off.z).clamp_length_max(40.0);
+            gas.ballast_kg = water;
+            gas.trim_kg = trim;
+            gas.trim_at = Vec3::new(gas.center.x, com.y, gas.center.z) + off;
+        }
+        let input = controls.map_or(0.0, |c| c.lift);
+        if input > 0.0 {
+            gas.ballast_kg *= 1.0 - (RATE * input * f.dt).min(1.0);
+        } else if input < 0.0 {
+            gas.volume_m3 *= 1.0 - (RATE * 0.2 * -input * f.dt).min(1.0);
+        }
         let at = f.to_world(gas.center);
         forces.add_at(up * lift, at);
+        forces.add_at(f.gravity * gas.ballast_kg, f.com);
+        forces.add_at(f.gravity * gas.trim_kg, f.to_world(gas.trim_at));
     }
 }
 
@@ -344,6 +388,27 @@ pub fn collider(placed: &[Placed]) -> Collider {
 }
 
 /// Wheels from wheel parts (cars) and landing gear (planes), front to back, left before right.
+/// The centre of a wheel or landing-gear part's wheel (craft frame), if it is one.
+fn wheel_center(p: &Placed) -> Option<Vec3> {
+    match p.kind {
+        PartKind::Wheel => Some(p.to_craft(Vec3::new(p.params.get("width") * 0.5, 0.0, 0.0))),
+        PartKind::Gear => Some(p.to_craft(Vec3::new(0.0, -p.params.get("height"), 0.0))),
+        _ => None,
+    }
+}
+
+/// The placed parts that become wheels, in the order [`wheels`] lists them (front to back,
+/// then left to right).
+pub fn wheel_sources(placed: &[Placed]) -> Vec<usize> {
+    let mut v: Vec<(usize, Vec3)> = placed
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| wheel_center(p).map(|c| (i, c)))
+        .collect();
+    v.sort_by(|a, b| a.1.z.total_cmp(&b.1.z).then(a.1.x.total_cmp(&b.1.x)));
+    v.into_iter().map(|(i, _)| i).collect()
+}
+
 pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Option<Wheels> {
     struct W {
         center: Vec3,
@@ -677,6 +742,7 @@ pub fn drivetrain(placed: &[Placed], wheels: &Wheels, mass: f32) -> Option<Drive
 /// Lifting surfaces from wings, fins and rudders.
 pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
     let mut surfaces = Vec::new();
+    let com = mass_props(placed).com;
     for p in placed {
         let control_choice = match p.kind {
             PartKind::Wing => p.params.choice("control"),
@@ -717,6 +783,10 @@ pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
         }
         let rotation = Quat::from_mat3(&engine_core::math::Mat3::from_cols(sp, up, -fwd));
         let side = if a.ac.x < -0.05 { -1.0 } else { 1.0 };
+        // Roll right (+) raises the left wing: more lift on the left, less on the right.
+        let roll = -side;
+        // Nose up (+) pushes a tail surface down (less lift) and a canard up.
+        let pitch = if a.ac.z > com.z { -1.0 } else { 1.0 };
         let vertical = up.y.abs() < 0.5;
         let ctl = |axis: ControlAxis, gain: f32| SurfaceControl {
             axis,
@@ -727,27 +797,27 @@ pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
         let (control, control2) = match control_choice {
             // Ailerons droop together as flaps too (flaperons).
             1 => (
-                Some(ctl(ControlAxis::Roll, side)),
+                Some(ctl(ControlAxis::Roll, roll)),
                 Some(SurfaceControl {
                     max_deg: 20.0,
                     ..ctl(ControlAxis::Flaps, 1.0)
                 }),
             ),
-            2 => (Some(ctl(ControlAxis::Pitch, 1.0)), None),
+            2 => (Some(ctl(ControlAxis::Pitch, pitch)), None),
             3 => (
                 Some(ctl(ControlAxis::Yaw, if up.x >= 0.0 { -1.0 } else { 1.0 })),
                 None,
             ),
             4 => (
-                Some(ctl(ControlAxis::Pitch, 1.0)),
-                Some(ctl(ControlAxis::Roll, side * 0.8)),
+                Some(ctl(ControlAxis::Pitch, pitch)),
+                Some(ctl(ControlAxis::Roll, roll * 0.8)),
             ),
             5 => (Some(ctl(ControlAxis::Flaps, 1.0)), None),
             6 => (
                 Some(if vertical {
                     ctl(ControlAxis::Yaw, -1.0)
                 } else {
-                    ctl(ControlAxis::Pitch, 1.0)
+                    ctl(ControlAxis::Pitch, pitch)
                 }),
                 None,
             ),
@@ -941,6 +1011,9 @@ pub fn lifting_gas(placed: &[Placed]) -> Option<LiftingGas> {
         density_ratio: ratio / v,
         center: moment / v,
         ballast_kg: 0.0,
+        trim_kg: 0.0,
+        trim_at: Vec3::ZERO,
+        trim: true,
     })
 }
 

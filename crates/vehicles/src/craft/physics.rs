@@ -175,14 +175,34 @@ pub fn rocket_engine(p: &Params) -> RocketEngineModel {
     // metal (big vacuum bells are heavy).
     let bell_area = PI * (re + rt) * ((re - rt).powi(2) + bell * bell).sqrt();
     let one = thrust / (G0 * tw) + bell_area * 9.0;
-    let layout = cluster_layout(count, re * 2.0 + 0.12 * re.max(0.1));
-    let cluster_r = layout.iter().map(|v| v.length()).fold(0.0, f32::max) + re.max(rc * 1.4) * 1.05;
+    let mut layout = cluster_layout(count, re * 2.0 + 0.12 * re.max(0.1));
+    let mut cluster_r =
+        layout.iter().map(|v| v.length()).fold(0.0, f32::max) + re.max(rc * 1.4) * 1.05;
+    // A thrust skirt as wide as the stage above: the engines spread out under it (an outer
+    // ring just inside its edge), and it carries a heat shield between them.
+    let skirt = p.get("skirt");
+    let mut skirt_kg = 0.0;
+    if skirt > cluster_r {
+        let outer = layout.iter().map(|v| v.length()).fold(0.0, f32::max);
+        if outer > 1e-3 {
+            let k = (skirt - re * 1.08) / outer;
+            if k > 1.0 {
+                for v in &mut layout {
+                    *v *= k;
+                }
+            }
+        }
+        // Aluminium skirt and a thin ablative-faced shield, ~25 kg/m².
+        skirt_kg = PI * skirt * skirt * 25.0;
+        cluster_r = skirt;
+    }
     RocketEngineModel {
         thrust_vac_n: thrust,
         thrust_sl_n: eta * c_star * cf_sl * thrust / (eta * c_star * cf_vac),
         isp_vac_s: isp_vac,
         isp_sl_s: isp_sl,
         mass_kg: one * count as f32
+            + skirt_kg
             + if count > 1 {
                 cluster_r * cluster_r * 120.0
             } else {

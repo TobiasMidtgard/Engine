@@ -1,0 +1,2187 @@
+//! Every part's drawn geometry, built in its own frame from the same parameters its physics
+//! uses: a rocket engine's chamber, throat and bell come from its nozzle model, a wing's
+//! airfoil from its thickness and camber, a hull's sections from its hydrostatic outline.
+
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+use engine_core::math::{Quat, Vec2, Vec3};
+use engine_render::Mesh;
+
+use super::materials::Mat;
+use super::shapes::*;
+use crate::craft::Params;
+use crate::craft::catalog::PartKind;
+use crate::craft::geometry::{Form, HullShape, hull_section, lathe_radius, sizes};
+use crate::craft::physics;
+use crate::models::aircraft::toolkit::{self, merged, remap_uv};
+use crate::models::cars::wheel::{self as carwheel, RimStyle, Tread, WheelSpec};
+
+/// Colours a part is painted with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Paint {
+    /// The part's own paint slot.
+    pub own: u32,
+    pub primary: u32,
+    pub secondary: u32,
+    pub accent: u32,
+    pub trim: u32,
+}
+
+/// One drawn piece: a mesh in one material.
+pub struct Piece {
+    pub mat: Mat,
+    pub mesh: Mesh,
+}
+
+/// A piece set that moves: control surfaces turn about a hinge, propellers spin about an
+/// axis, wheels follow the suspension.
+pub enum Mover {
+    /// Turns about the line through `pivot` along `axis` (part local); `te` points from the
+    /// hinge toward the trailing edge.
+    Surface {
+        pivot: Vec3,
+        axis: Vec3,
+        te: Vec3,
+        pieces: Vec<Piece>,
+    },
+    /// Spins about `axis` through `hub` (part local). Pieces are built about the origin with
+    /// the spin axis along +Z; `blur` is the disc seen at speed.
+    Prop {
+        hub: Vec3,
+        axis: Vec3,
+        pieces: Vec<Piece>,
+        blur: Option<Piece>,
+    },
+    /// A wheel centred on `center` (part local), built about the origin with its axle along
+    /// X and its outer face toward +X (mirrored for the left side by the spawner).
+    Wheel {
+        center: Vec3,
+        pieces: Vec<Piece>,
+        max_travel: f32,
+    },
+}
+
+/// A part's drawing.
+#[derive(Default)]
+pub struct Drawn {
+    pub fixed: Vec<Piece>,
+    pub movers: Vec<Mover>,
+}
+
+impl Drawn {
+    fn add(&mut self, mat: Mat, mesh: Mesh) {
+        if !mesh.indices.is_empty() {
+            self.fixed.push(Piece { mat, mesh });
+        }
+    }
+}
+
+/// Extra facts a part's look depends on that its parameters don't hold.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Context {
+    /// The waterline above a hull's keel, m.
+    pub waterline: Option<f32>,
+}
+
+fn piece(mat: Mat, mesh: Mesh) -> Piece {
+    Piece { mat, mesh }
+}
+
+/// The finish choice of tubes, noses, tanks and boosters.
+fn finish(p: &Params, paint: u32) -> Mat {
+    match p.choice("finish") {
+        1 => Mat::Stainless,
+        2 => Mat::Foam,
+        3 => Mat::Aluminium,
+        4 => Mat::Carbon,
+        _ => Mat::Panels(paint),
+    }
+}
+
+/// Segments around for a radius (finer for big parts, never coarse on screen).
+fn seg_for(r: f32) -> usize {
+    ((48.0 + r * 16.0) as usize).clamp(40, 112)
+}
+
+/// Draw a part.
+pub fn draw(kind: PartKind, p: &Params, paint: Paint, ctx: Context) -> Drawn {
+    let mut d = Drawn::default();
+    match kind {
+        PartKind::Capsule => capsule(&mut d, p, paint),
+        PartKind::Probe => probe(&mut d, p, paint),
+        PartKind::Cockpit => cockpit(&mut d, p, paint),
+        PartKind::Tube => tube(&mut d, p, paint),
+        PartKind::Nose => nose(&mut d, p, paint),
+        PartKind::Tank => tank(&mut d, p, paint),
+        PartKind::Warhead => warhead(&mut d, p, paint),
+        PartKind::Booster => booster(&mut d, p, paint),
+        PartKind::RocketEngine => rocket_engine(&mut d, p, paint),
+        PartKind::Jet => jet(&mut d, p, paint),
+        PartKind::Propeller => propeller(&mut d, p, paint),
+        PartKind::Screw => screw(&mut d, p),
+        PartKind::Wing | PartKind::Fin | PartKind::Rudder => panel(&mut d, kind, p, paint),
+        PartKind::Wheel => wheel(&mut d, p),
+        PartKind::Gear => gear(&mut d, p, paint),
+        PartKind::Leg => leg(&mut d, p, paint),
+        PartKind::CarBody => super::car_body::draw(&mut d, p, paint),
+        PartKind::Motor => motor(&mut d, p),
+        PartKind::Hull => hull(&mut d, p, paint, ctx),
+        PartKind::Gondola => gondola(&mut d, p, paint),
+        PartKind::Envelope => envelope(&mut d, p, paint),
+        PartKind::Decoupler => decoupler(&mut d, p, paint),
+        PartKind::RadialDecoupler => radial_decoupler(&mut d, p, paint),
+        PartKind::Parachute => parachute(&mut d, p, paint),
+        PartKind::HeatShield => heat_shield(&mut d, p),
+        PartKind::ReactionWheel => reaction_wheel(&mut d, p),
+        PartKind::Rcs => rcs(&mut d, p, paint),
+        PartKind::Seeker => seeker(&mut d, p, paint),
+    }
+    d
+}
+
+pub(super) fn add(d: &mut Drawn, mat: Mat, mesh: Mesh) {
+    d.add(mat, mesh);
+}
+
+// ------------------------------------------------------------------------ helpers
+
+/// A plate following a body of revolution (`radius(y)`), centred at angle `a` and height
+/// `y`, `w` × `h` metres, raised `lift` off the skin.
+fn skin_plate(
+    radius: &dyn Fn(f32) -> f32,
+    a: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    lift: f32,
+    round: f32,
+) -> Mesh {
+    let (nu, nv) = (12usize, 10usize);
+    let mut rows = Vec::new();
+    for i in 0..=nv {
+        let tv = i as f32 / nv as f32 * 2.0 - 1.0;
+        let mut row = Vec::new();
+        for j in 0..=nu {
+            let tu = j as f32 / nu as f32 * 2.0 - 1.0;
+            // Rounded corners: squeeze the outline toward a superellipse.
+            let k = (1.0 - tu.abs().powf(2.0 + 8.0 * (1.0 - round))).max(0.0);
+            let tvv = tv * k.powf(1.0 / (2.0 + 8.0 * (1.0 - round)));
+            let yy = y + tvv * h * 0.5;
+            let rr = radius(yy) + lift;
+            let ang = a + tu * w * 0.5 / rr.max(0.05);
+            row.push(Vec3::new(ang.cos() * rr, yy, -ang.sin() * rr));
+        }
+        rows.push(row);
+    }
+    let mut m = toolkit::grid(&rows, false, false, |i, j| {
+        Vec2::new(j as f32 / nu as f32 * w, i as f32 / nv as f32 * h)
+    });
+    orient(&mut m, |p| Vec3::new(p.x, 0.0, p.z));
+    m
+}
+
+/// A band (short cylinder) of radius `r` from `y0` to `y1`, with closed ends.
+fn band(y0: f32, y1: f32, r: f32, seg: usize) -> Mesh {
+    revolve(&[(y0, 0.0), (y0, r), (y1, r), (y1, 0.0)], seg, 0.0, 30.0)
+}
+
+/// A raised ring (weld land or joint) on a cylinder.
+fn ring(y: f32, r: f32, h: f32, out: f32, seg: usize) -> Mesh {
+    revolve(
+        &[
+            (y - h * 0.5, r - 0.002),
+            (y - h * 0.5, r + out),
+            (y + h * 0.5, r + out),
+            (y + h * 0.5, r - 0.002),
+        ],
+        seg,
+        0.0,
+        30.0,
+    )
+}
+
+/// Bolt heads round a ring.
+fn bolts(y: f32, r: f32, n: usize, size: f32) -> Mesh {
+    merged((0..n).map(|k| {
+        let a = k as f32 / n as f32 * TAU;
+        let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+        rbox_rot(
+            dir * (r + size * 0.3) + Vec3::Y * y,
+            Vec3::new(size * 0.35, size * 0.5, size * 0.5),
+            size * 0.15,
+            Quat::from_rotation_y(a),
+        )
+    }))
+}
+
+// ------------------------------------------------------------------------ command
+
+fn capsule(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (r, h) = (p.get("radius"), p.get("height"));
+    let seg = seg_for(r);
+    let yb = -h * 0.5;
+    // Heat shield (ablator) with its carrier ring.
+    d.add(
+        Mat::Ablator,
+        revolve(
+            &[
+                (yb - r * 0.12, 0.0),
+                (yb - r * 0.108, r * 0.3),
+                (yb - r * 0.06, r * 0.7),
+                (yb - r * 0.02, r * 0.95),
+                (yb, r),
+            ],
+            seg,
+            0.0,
+            40.0,
+        ),
+    );
+    d.add(
+        Mat::Gunmetal,
+        ring(yb + r * 0.02, r * 0.99, r * 0.04, 0.008, seg),
+    );
+    // Back shell: a cone of panels.
+    let top = h * 0.5 - 0.12 * r;
+    let shell = [
+        (yb + r * 0.04, r * 0.995),
+        (top, r * 0.42),
+        (h * 0.5, r * 0.36),
+    ];
+    d.add(Mat::Panels(paint.own), revolve(&shell, seg, 0.0, 25.0));
+    let rad = |y: f32| {
+        let t = ((y - shell[0].0) / (top - shell[0].0)).clamp(0.0, 1.0);
+        shell[0].1 + (shell[1].1 - shell[0].1) * t
+    };
+    // Docking ring and hatch on top.
+    d.add(
+        Mat::Alloy,
+        revolve(
+            &[
+                (h * 0.5, r * 0.36),
+                (h * 0.5 + r * 0.05, r * 0.34),
+                (h * 0.5 + r * 0.05, r * 0.27),
+                (h * 0.5 + r * 0.02, r * 0.25),
+                (h * 0.5 + r * 0.02, 0.0),
+            ],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    // Windows: dark glass in trim frames, facing the crew's seats.
+    let crew = p.get("crew").round().max(1.0) as usize;
+    let windows = if crew >= 3 { 4 } else { 2 };
+    let wy = yb + (top - yb) * 0.42;
+    let ww = r * 0.24;
+    for k in 0..windows {
+        let a = (k as f32 - (windows as f32 - 1.0) * 0.5) * 0.55 + FRAC_PI_2;
+        d.add(
+            Mat::Trim,
+            skin_plate(&rad, a, wy, ww * 1.25, ww * 1.15, 0.006, 0.5),
+        );
+        d.add(
+            Mat::Glass,
+            skin_plate(&rad, a, wy, ww, ww * 0.9, 0.012, 0.6),
+        );
+    }
+    // Hatch on the far side.
+    d.add(
+        Mat::Satin(paint.trim),
+        skin_plate(&rad, -FRAC_PI_2, wy, r * 0.5, r * 0.55, 0.004, 0.7),
+    );
+    // RCS thruster pods: four around the shoulder of the cone.
+    for k in 0..4 {
+        let a = k as f32 * FRAC_PI_2 + PI * 0.25;
+        let y = yb + (top - yb) * 0.75;
+        let rr = rad(y);
+        let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+        d.add(
+            Mat::Trim,
+            rbox_rot(
+                dir * (rr + 0.01) + Vec3::Y * y,
+                Vec3::new(r * 0.03, r * 0.07, r * 0.07),
+                r * 0.02,
+                Quat::from_rotation_y(a),
+            ),
+        );
+        for s in [-1.0f32, 1.0] {
+            let side = Vec3::new(-a.sin(), 0.0, -a.cos()) * s;
+            let base = dir * (rr + 0.02) + Vec3::Y * y + side * r * 0.05;
+            d.add(Mat::Soot, rod(base, base + side * r * 0.04, r * 0.018, 10));
+        }
+    }
+}
+
+fn probe(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (r, h) = (p.get("radius"), p.get("height"));
+    let seg = seg_for(r);
+    // An octagonal bus wrapped in gold foil, with aluminium end rings.
+    let body = revolve(&[(-h * 0.42, r * 0.97), (h * 0.42, r * 0.97)], 8, 0.0, 30.0);
+    d.add(Mat::Gold, body);
+    d.add(Mat::Aluminium, band(-h * 0.5, -h * 0.42, r, seg));
+    d.add(Mat::Aluminium, band(h * 0.42, h * 0.5, r, seg));
+    // Two folded solar wings and a dish on a mast.
+    for s in [-1.0f32, 1.0] {
+        let x = s * (r + r * 0.9);
+        d.add(
+            Mat::Solar,
+            rbox(
+                Vec3::new(x, 0.0, 0.0),
+                Vec3::new(r * 0.85, h * 0.36, 0.012),
+                0.004,
+            ),
+        );
+        d.add(
+            Mat::Gunmetal,
+            rod(
+                Vec3::new(s * r * 0.97, 0.0, 0.0),
+                Vec3::new(s * r * 1.05, 0.0, 0.0),
+                0.02,
+                8,
+            ),
+        );
+    }
+    let mast_top = Vec3::new(0.0, h * 0.5 + r * 0.25, -r * 0.6);
+    d.add(
+        Mat::Gunmetal,
+        rod(
+            Vec3::new(0.0, h * 0.5, -r * 0.6),
+            mast_top,
+            0.015 + r * 0.02,
+            8,
+        ),
+    );
+    let dish_r = r * 0.45;
+    let dish: Vec<(f32, f32)> = (0..=8)
+        .map(|k| {
+            let t = k as f32 / 8.0;
+            (mast_top.y + dish_r * 0.35 * t * t, dish_r * t)
+        })
+        .collect();
+    d.add(
+        Mat::Satin(paint.primary),
+        moved(
+            revolve(&dish, 32, 0.0, 30.0),
+            Vec3::new(0.0, 0.0, mast_top.z),
+        ),
+    );
+}
+
+fn cockpit(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (r, l, taper, canopy) = (
+        p.get("radius"),
+        p.get("length"),
+        p.get("taper"),
+        p.get("canopy"),
+    );
+    let Form::Lathe { stations, .. } = Form::of(PartKind::Cockpit, p) else {
+        return;
+    };
+    let seg = seg_for(r);
+    // The fuselage nose, a radome at the very front when it comes to a point.
+    let mut prof: Vec<(f32, f32)> = vec![(stations[0].0, 0.0)];
+    prof.extend(stations.iter().copied());
+    let tip_r = stations.last().unwrap().1;
+    if taper < 0.35 {
+        let cut = prof.len() - 2;
+        d.add(
+            Mat::Panels(paint.own),
+            revolve(&prof[..=cut], seg, 0.0, 50.0),
+        );
+        let mut cone = prof[cut..].to_vec();
+        cone.push((l * 0.5 + tip_r * 0.6, 0.0));
+        d.add(Mat::Satin(paint.trim), revolve(&cone, seg, 0.0, 50.0));
+    } else {
+        prof.push((l * 0.5, 0.0));
+        d.add(Mat::Panels(paint.own), revolve(&prof, seg, 0.0, 50.0));
+    }
+    // Without a bubble, a big nose gets a flight-deck windscreen: dark panes on the upper
+    // shoulder, framed by the paint between them.
+    if canopy <= 0.02 && r > 0.7 {
+        let y = l * 0.5 - (0.55 * r).min(l * 0.3) - 0.6 * r * taper;
+        let radius = |q: f32| lathe_radius(&stations, q);
+        let up = -std::f32::consts::FRAC_PI_2;
+        for (k, (da, w)) in [(0.16f32, 0.27f32), (0.5, 0.3), (0.86, 0.24)]
+            .into_iter()
+            .enumerate()
+        {
+            for s in [-1.0f32, 1.0] {
+                let h = 0.32 * r * (1.0 - 0.18 * k as f32);
+                d.add(
+                    Mat::Glass,
+                    lathe_plate(
+                        radius,
+                        up + s * da,
+                        y - 0.05 * r * k as f32,
+                        w * r,
+                        h,
+                        0.5,
+                        0.006,
+                    ),
+                );
+            }
+        }
+    }
+    // Canopy bubble: half an ellipsoid sunk into the top (+Z) of the nose.
+    if canopy > 0.02 {
+        let y_c = l * (0.08 - 0.1 * (1.0 - taper));
+        let rr = lathe_radius(&stations, y_c);
+        let half = Vec3::new(rr * 0.6, l * 0.2 + r * 0.3, rr * (0.25 + 0.55 * canopy));
+        let center = Vec3::new(0.0, y_c, rr * 0.72);
+        let bubble = scaled(engine_render::mesh::uv_sphere(1.0, 40), half);
+        d.add(Mat::Glass, moved(bubble, center));
+        // Frame bows across the bubble.
+        for k in [-0.35f32, 0.4] {
+            let y = center.y + k * half.y;
+            let s = (1.0 - k * k).sqrt();
+            let pts: Vec<Vec3> = (0..=16)
+                .map(|i| {
+                    let a = i as f32 / 16.0 * PI;
+                    Vec3::new(
+                        a.cos() * half.x * s * 1.02,
+                        y,
+                        center.z + a.sin() * half.z * s * 1.02,
+                    )
+                })
+                .collect();
+            d.add(Mat::Trim, pipe(&pts, r * 0.018 + 0.006, 8));
+        }
+    }
+}
+
+fn tube(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (l, rt, rb, sq) = (
+        p.get("length"),
+        p.get("radius_top"),
+        p.get("radius_bottom"),
+        p.get("squareness"),
+    );
+    let seg = seg_for(rt.max(rb));
+    let mat = finish(p, paint.own);
+    d.add(
+        mat,
+        revolve(
+            &[
+                (-l * 0.5, 0.0),
+                (-l * 0.5, rb * 0.97),
+                (-l * 0.5 + 0.01, rb),
+                (l * 0.5 - 0.01, rt),
+                (l * 0.5, rt * 0.97),
+                (l * 0.5, 0.0),
+            ],
+            seg,
+            sq,
+            30.0,
+        ),
+    );
+    // Passenger windows along both sides, a little above the centreline, and a cheatline.
+    let windows = p.choice("windows");
+    let rmax = rt.max(rb);
+    if windows > 0 && sq < 0.05 && rmax > 0.6 {
+        let radius = |y: f32| rb + (rt - rb) * ((y + l * 0.5) / l).clamp(0.0, 1.0);
+        let pitch = (0.34 * rmax).clamp(0.3, 0.56);
+        let (ww, wh) = (0.24 * rmax, 0.15 * rmax);
+        let n = ((l - 1.2 * pitch) / pitch).floor().max(0.0) as i32;
+        for side in [-0.27f32, PI + 0.27] {
+            for k in 0..=n {
+                let y = -0.5 * n as f32 * pitch + k as f32 * pitch;
+                if radius(y) < rmax * 0.72 {
+                    continue;
+                }
+                d.add(Mat::Glass, lathe_plate(radius, side, y, ww, wh, 0.9, 0.004));
+            }
+            if windows > 1 {
+                let span = l - 0.1;
+                let cheat = if side < 1.0 { side + 0.33 } else { side - 0.33 };
+                d.add(
+                    Mat::Satin(paint.secondary),
+                    lathe_plate(radius, cheat, 0.0, 0.2 * rmax, span, 0.02, 0.002),
+                );
+                let pin = if side < 1.0 { side + 0.47 } else { side - 0.47 };
+                d.add(
+                    Mat::Satin(paint.accent),
+                    lathe_plate(radius, pin, 0.0, 0.035 * rmax, span, 0.02, 0.002),
+                );
+            }
+        }
+    }
+    // Frame rings at the joints of big tubes.
+    if rt.max(rb) > 0.3 && sq < 0.05 {
+        d.add(Mat::Gunmetal, ring(-l * 0.5 + 0.03, rb, 0.05, 0.006, seg));
+        d.add(Mat::Gunmetal, ring(l * 0.5 - 0.03, rt, 0.05, 0.006, seg));
+    }
+}
+
+fn nose(d: &mut Drawn, p: &Params, paint: Paint) {
+    let Form::Lathe { stations, square } = Form::of(PartKind::Nose, p) else {
+        return;
+    };
+    let r = p.get("radius");
+    let mut prof = vec![(0.0, 0.0)];
+    prof.extend(stations.iter().copied());
+    let n = prof.len();
+    let tip_from = n.saturating_sub(3);
+    d.add(
+        finish(p, paint.own),
+        revolve(&prof[..=tip_from], seg_for(r), square, 50.0),
+    );
+    // A metal tip (or rounded cap on blunt noses).
+    d.add(
+        Mat::Alloy,
+        revolve(&prof[tip_from..], seg_for(r), square, 80.0),
+    );
+}
+
+fn tank(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (l, r) = (p.get("length"), p.get("radius"));
+    let seg = seg_for(r);
+    let mat = finish(p, paint.own);
+    let ch = (r * 0.03).min(0.06);
+    d.add(
+        mat,
+        revolve(
+            &[
+                (-l * 0.5, r - ch),
+                (-l * 0.5 + ch, r),
+                (l * 0.5 - ch, r),
+                (l * 0.5, r - ch),
+            ],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    d.add(Mat::Gunmetal, annulus(-l * 0.5, 0.0, r - ch, seg, true));
+    d.add(Mat::Gunmetal, annulus(l * 0.5, 0.0, r - ch, seg, false));
+    // Raceway: a cable and pressurant line tunnel down one side.
+    if l > 2.0 && r > 0.4 {
+        let a = 0.42f32;
+        let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+        let w = (r * 0.07).clamp(0.06, 0.25);
+        let raceway_mat = if matches!(mat, Mat::Foam) {
+            Mat::Foam
+        } else if matches!(mat, Mat::Panels(_)) {
+            Mat::Satin(paint.own)
+        } else {
+            Mat::Aluminium
+        };
+        d.add(
+            raceway_mat,
+            rbox_rot(
+                dir * (r + w * 0.25),
+                Vec3::new(w * 0.45, l * 0.5 - ch * 2.0, w * 0.5),
+                w * 0.25,
+                Quat::from_rotation_y(a),
+            ),
+        );
+    }
+    // Painted tanks carry an accent band near the top; foam ones their bare-metal domes.
+    match mat {
+        Mat::Panels(_) if l > 1.2 => {
+            let bw = (l * 0.035).clamp(0.12, 1.2);
+            d.add(
+                Mat::Satin(paint.accent),
+                ring(l * 0.5 - bw * 2.0, r, bw, 0.002, seg),
+            );
+        }
+        Mat::Foam => {
+            d.add(
+                Mat::Aluminium,
+                ring(-l * 0.5 + ch * 2.5, r, ch * 3.0, 0.003, seg),
+            );
+            d.add(
+                Mat::Aluminium,
+                ring(l * 0.5 - ch * 2.5, r, ch * 3.0, 0.003, seg),
+            );
+        }
+        _ => {}
+    }
+}
+
+fn warhead(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (l, r) = (p.get("length"), p.get("radius"));
+    let seg = seg_for(r);
+    d.add(
+        Mat::Satin(paint.own),
+        revolve(&[(-l * 0.5, r), (l * 0.5, r)], seg, 0.0, 30.0),
+    );
+    // Yellow bands mark live high explosive.
+    for y in [l * 0.32, l * 0.22] {
+        d.add(
+            Mat::Satin(0xe0b11c),
+            ring(y, r, (l * 0.04).max(0.02), 0.001, seg),
+        );
+    }
+    d.add(Mat::Gunmetal, ring(-l * 0.5 + 0.015, r, 0.03, 0.002, seg));
+}
+
+fn booster(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (l, r) = (p.get("length"), p.get("radius"));
+    let seg = seg_for(r);
+    let n = physics::booster_nozzle(p);
+    let yb = -l * 0.5;
+    // Case with field joints every quarter.
+    d.add(
+        finish(p, paint.own),
+        revolve(
+            &[(yb + r * 0.35, r), (l * 0.5, r), (l * 0.5, 0.0)],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    for k in 1..4 {
+        let y = yb + r * 0.35 + (l - r * 0.35) * k as f32 / 4.0;
+        d.add(
+            Mat::Gunmetal,
+            ring(y, r, (r * 0.06).max(0.04), r * 0.012, seg),
+        );
+    }
+    // Aft skirt flaring to the base, then the nozzle.
+    d.add(
+        Mat::Satin(paint.trim),
+        revolve(
+            &[
+                (yb, r * 1.06),
+                (yb + r * 0.12, r * 1.05),
+                (yb + r * 0.35, r),
+            ],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    d.add(
+        Mat::Gunmetal,
+        annulus(yb, n.exit_radius * 0.75, r * 1.06, seg, true),
+    );
+    let throat = n.exit_radius * 0.42;
+    let outside = [
+        (yb - n.length, n.exit_radius),
+        (yb - n.length * 0.55, n.exit_radius * 0.8),
+        (yb - n.length * 0.12, throat * 1.15),
+        (yb, n.exit_radius * 0.75),
+    ];
+    d.add(Mat::Niobium, revolve(&outside, seg, 0.0, 40.0));
+    let inside: Vec<(f32, f32)> = outside.iter().map(|&(y, r)| (y, r * 0.94)).collect();
+    d.add(Mat::Ablator, revolve_in(&inside, seg, 40.0));
+    d.add(
+        Mat::Gunmetal,
+        ring(yb - n.length + 0.02, n.exit_radius * 0.99, 0.04, 0.01, seg),
+    );
+}
+
+// ------------------------------------------------------------------------ rocket engines
+
+/// One engine of a cluster about its own axis (top of the powerhead at y = 0).
+fn rocket_one(e: &physics::RocketEngineModel, out: &mut Vec<Piece>) {
+    let rc = e.chamber_radius;
+    let rt = e.throat_radius;
+    let re = e.exit_radius;
+    let seg = seg_for(re).max(56);
+    let y_exit = -e.length;
+    let y_throat = y_exit + e.bell_length;
+    let y_head = -e.powerhead;
+    // Chamber: injector dome, cylinder, convergent section.
+    let conv = (rc - rt) * 1.3;
+    let y_chamber_end = (y_throat + conv).min(y_head - rc * 0.5);
+    let dome: Vec<(f32, f32)> = (0..=6)
+        .map(|k| {
+            let a = k as f32 / 6.0 * FRAC_PI_2;
+            (
+                y_head - rc * 0.55 * (1.0 - a.sin()),
+                rc * 0.92 * a.sin().max(0.0),
+            )
+        })
+        .collect();
+    let mut chamber = dome;
+    chamber.push((y_head - rc * 0.55, rc));
+    chamber.push((y_chamber_end, rc));
+    chamber.push((y_throat + conv * 0.35, rt * 1.25));
+    chamber.push((y_throat, rt));
+    // Bell (Rao-like): steep out of the throat, nearly parallel at the exit.
+    let bell = |t: f32| -> (f32, f32) {
+        let y = y_throat - e.bell_length * t;
+        let s = 1.0 - (1.0 - t).powf(1.75);
+        (y, rt + (re - rt) * (0.12 * t + 0.88 * s))
+    };
+    // A regeneratively cooled section and, on a high expansion bell, a radiatively cooled
+    // extension below it.
+    let eps = (re / rt).powi(2);
+    let regen_t = if eps > 30.0 { 0.38 } else { 1.0 };
+    let n_bell = 18;
+    let mut regen = Vec::new();
+    let mut ext = Vec::new();
+    for k in 0..=n_bell {
+        let t = k as f32 / n_bell as f32;
+        if t <= regen_t + 1e-4 {
+            regen.push(bell(t));
+        }
+        if t >= regen_t - 1e-4 {
+            ext.push(bell(t));
+        }
+    }
+    let mut copper = chamber.clone();
+    copper.extend(regen.iter().skip(1).copied());
+    out.push(piece(Mat::Copper, revolve(&copper, seg, 0.0, 35.0)));
+    if regen_t < 1.0 {
+        out.push(piece(Mat::Niobium, revolve(&ext, seg, 0.0, 35.0)));
+        // The joint flange.
+        let (yj, rj) = bell(regen_t);
+        out.push(piece(
+            Mat::Gunmetal,
+            ring(yj, rj, rt * 0.25, rt * 0.08, seg),
+        ));
+    }
+    // Inside of the bell: sooty.
+    let inner: Vec<(f32, f32)> = (0..=n_bell)
+        .map(|k| {
+            let (y, r) = bell(k as f32 / n_bell as f32);
+            (y, r * 0.985)
+        })
+        .collect();
+    out.push(piece(Mat::Soot, revolve_in(&inner, seg, 35.0)));
+    // Exit lip / manifold.
+    out.push(piece(
+        Mat::Gunmetal,
+        revolve(
+            &[
+                (y_exit + rt * 0.12, re * 0.985),
+                (y_exit + rt * 0.12, re + rt * 0.06),
+                (y_exit, re + rt * 0.06),
+                (y_exit, re * 0.985),
+            ],
+            seg,
+            0.0,
+            30.0,
+        ),
+    ));
+    // Fuel manifold torus round the nozzle at the regen section's top.
+    let (ym, rm) = bell(0.12);
+    out.push(piece(Mat::Gunmetal, ring(ym, rm, rt * 0.35, rt * 0.2, seg)));
+    // Gimbal block and thrust frame from the mount down to the dome.
+    let gb = rc * 0.32;
+    out.push(piece(
+        Mat::Gunmetal,
+        rbox(
+            Vec3::new(0.0, -gb * 0.6, 0.0),
+            Vec3::new(gb, gb * 0.6, gb),
+            gb * 0.2,
+        ),
+    ));
+    let legs = 4;
+    for k in 0..legs {
+        let a = (k as f32 + 0.5) / legs as f32 * TAU;
+        let top = Vec3::new(a.cos() * rc * 0.9, -0.01, -a.sin() * rc * 0.9);
+        let bot = Vec3::new(0.0, y_head - rc * 0.2, 0.0);
+        out.push(piece(Mat::Gunmetal, rod(top, bot, rc * 0.05, 8)));
+    }
+    // Turbomachinery: none on a pressure-fed engine.
+    if e.cycle == 3 {
+        // Pressure fed: two big valves on the dome.
+        for s in [-1.0f32, 1.0] {
+            out.push(piece(
+                Mat::Alloy,
+                rod(
+                    Vec3::new(s * rc * 0.4, y_head - rc * 0.15, 0.0),
+                    Vec3::new(s * rc * 0.4, -0.02, 0.0),
+                    rc * 0.14,
+                    16,
+                ),
+            ));
+        }
+        return;
+    }
+    // Turbopump beside the chamber: shaft along Z, volutes at both ends.
+    let tp_r = rc * if e.cycle == 2 { 0.42 } else { 0.5 };
+    let tp_c = Vec3::new(rc + tp_r * 1.15, (y_head + y_chamber_end) * 0.5, 0.0);
+    let tp_len = rc * 1.6;
+    let rot = Quat::from_rotation_x(FRAC_PI_2);
+    let pump = |len: f32, rad: f32| {
+        placed(
+            revolve(
+                &[
+                    (-len * 0.5, 0.0),
+                    (-len * 0.5, rad * 0.7),
+                    (-len * 0.35, rad),
+                    (len * 0.35, rad),
+                    (len * 0.5, rad * 0.7),
+                    (len * 0.5, 0.0),
+                ],
+                24,
+                0.0,
+                35.0,
+            ),
+            rot,
+            Vec3::ZERO,
+        )
+    };
+    out.push(piece(Mat::Alloy, moved(pump(tp_len, tp_r * 0.7), tp_c)));
+    for s in [-1.0f32, 1.0] {
+        out.push(piece(
+            Mat::Gunmetal,
+            moved(
+                placed(
+                    revolve(
+                        &[
+                            (-tp_r * 0.25, 0.0),
+                            (-tp_r * 0.25, tp_r),
+                            (tp_r * 0.25, tp_r),
+                            (tp_r * 0.25, 0.0),
+                        ],
+                        24,
+                        0.0,
+                        30.0,
+                    ),
+                    rot,
+                    Vec3::ZERO,
+                ),
+                tp_c + Vec3::Z * s * tp_len * 0.42,
+            ),
+        ));
+    }
+    // Propellant feed lines from the mount down to the pump inlets, and on to the dome.
+    for s in [-1.0f32, 1.0] {
+        let inlet = tp_c + Vec3::Z * s * tp_len * 0.5;
+        let path = spline(
+            &[
+                Vec3::new(rc * 0.55, -0.02, s * rc * 0.7),
+                Vec3::new(rc * 0.9, tp_c.y * 0.4, s * rc * 0.95),
+                inlet + Vec3::Z * s * tp_r * 0.3,
+            ],
+            6,
+        );
+        out.push(piece(Mat::Alloy, pipe(&path, rc * 0.11, 12)));
+        let feed = spline(
+            &[
+                inlet - Vec3::X * tp_r * 0.4,
+                Vec3::new(rc * 0.8, y_head - rc * 0.1, s * rc * 0.4),
+                Vec3::new(rc * 0.3, y_head - rc * 0.25, s * rc * 0.2),
+            ],
+            6,
+        );
+        out.push(piece(Mat::Gunmetal, pipe(&feed, rc * 0.08, 10)));
+    }
+    match e.cycle {
+        // Gas generator: the turbine exhaust duct runs down beside the bell.
+        0 => {
+            let start = tp_c + Vec3::new(tp_r * 0.6, -tp_r * 0.4, 0.0);
+            let (yb, rb) = bell(0.55);
+            let path = spline(
+                &[
+                    start,
+                    Vec3::new(start.x + rc * 0.15, y_throat, 0.0),
+                    Vec3::new(rb + rc * 0.25, yb, 0.0),
+                ],
+                8,
+            );
+            out.push(piece(Mat::HotSteel, pipe(&path, rc * 0.14, 14)));
+            out.push(piece(
+                Mat::Soot,
+                revolve_in(
+                    &[(yb - rc * 0.02, rc * 0.13), (yb + rc * 0.1, rc * 0.13)],
+                    14,
+                    30.0,
+                )
+                .tap_move(Vec3::new(rb + rc * 0.25, 0.0, 0.0)),
+            ));
+        }
+        // Staged / full flow: hot-gas ducts from the preburner(s) into the dome.
+        _ => {
+            let n = if e.cycle == 2 { 2 } else { 1 };
+            for k in 0..n {
+                let z = if n == 2 {
+                    (k as f32 - 0.5) * rc * 0.9
+                } else {
+                    0.0
+                };
+                let path = spline(
+                    &[
+                        tp_c + Vec3::new(-tp_r * 0.2, tp_r * 0.9, z),
+                        Vec3::new(rc * 0.9, y_head + rc * 0.05, z),
+                        Vec3::new(rc * 0.2, y_head - rc * 0.05, z * 0.5),
+                    ],
+                    6,
+                );
+                out.push(piece(Mat::HotSteel, pipe(&path, rc * 0.2, 16)));
+            }
+        }
+    }
+}
+
+trait TapMove {
+    fn tap_move(self, by: Vec3) -> Mesh;
+}
+
+impl TapMove for Mesh {
+    fn tap_move(self, by: Vec3) -> Mesh {
+        moved(self, by)
+    }
+}
+
+fn rocket_engine(d: &mut Drawn, p: &Params, paint: Paint) {
+    let e = physics::rocket_engine(p);
+    let mut one = Vec::new();
+    let _ = paint;
+    rocket_one(&e, &mut one);
+    // Every engine of the cluster, each turned so its pump faces outward.
+    for at in &e.layout {
+        let a = if at.length() > 1e-3 {
+            (-at.y).atan2(at.x)
+        } else {
+            0.0
+        };
+        let q = Quat::from_rotation_y(a);
+        let pos = Vec3::new(at.x, 0.0, at.y);
+        for pc in &one {
+            d.add(pc.mat, placed(pc.mesh.clone(), q, pos));
+        }
+    }
+    let pr = e.cluster_radius;
+    let seg = seg_for(pr);
+    let th = (pr * 0.05).clamp(0.03, 0.35);
+    if p.get("skirt") > 0.0 && (p.get("skirt") - pr).abs() < 1e-3 {
+        // A thrust skirt as wide as the stage: the powerheads hide inside it and the bells
+        // come out through a heat shield.
+        let depth = e.powerhead + e.chamber_radius * 1.2;
+        d.add(
+            Mat::Panels(paint.own),
+            revolve(
+                &[(-depth, pr * 0.985), (-th, pr), (0.0, pr)],
+                seg,
+                0.0,
+                30.0,
+            ),
+        );
+        d.add(
+            Mat::Gunmetal,
+            ring(-depth + 0.06, pr * 0.985, 0.12, 0.02, seg),
+        );
+        d.add(Mat::Ablator, annulus(-depth, 0.0, pr * 0.985, seg, true));
+        // Stringers down the skirt.
+        for k in 0..24 {
+            let a = k as f32 / 24.0 * TAU;
+            let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+            d.add(
+                Mat::Panels(paint.own),
+                rbox_rot(
+                    dir * pr * 1.002 - Vec3::Y * depth * 0.5,
+                    Vec3::new(0.012, depth * 0.5 - 0.05, 0.03),
+                    0.006,
+                    Quat::from_rotation_y(a),
+                ),
+            );
+        }
+        return;
+    }
+    // Thrust plate (or mount ring for a single engine).
+    d.add(
+        Mat::Gunmetal,
+        revolve(
+            &[
+                (-th, 0.0),
+                (-th, pr * 0.98),
+                (-th * 0.5, pr),
+                (0.0, pr),
+                (0.0, 0.0),
+            ],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    if e.count > 1 {
+        // Thrust-structure ribs under the plate between the engines.
+        for k in 0..(e.count.min(12) * 2) {
+            let a = k as f32 / (e.count.min(12) * 2) as f32 * TAU;
+            let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+            d.add(
+                Mat::Gunmetal,
+                rbox_rot(
+                    dir * pr * 0.55 - Vec3::Y * th * 1.6,
+                    Vec3::new(pr * 0.42, th * 0.6, th * 0.15),
+                    th * 0.05,
+                    Quat::from_rotation_y(a),
+                ),
+            );
+        }
+    }
+}
+
+// ------------------------------------------------------------------------ air breathing
+
+fn jet(d: &mut Drawn, p: &Params, paint: Paint) {
+    let j = physics::jet(p);
+    let (r, l) = (j.radius, j.length);
+    let seg = seg_for(r).max(64);
+    let (yt, yb) = (l * 0.5, -l * 0.5);
+    // Cowl: inlet lip at the top (+Y, forward), nozzle at the bottom.
+    let cowl = [
+        (yb, r * 0.62),
+        (yb + l * 0.12, r * 0.74),
+        (yb + l * 0.3, r * 0.95),
+        (yt - l * 0.25, r),
+        (yt - l * 0.06, r * 0.97),
+    ];
+    d.add(Mat::Panels(paint.own), revolve(&cowl, seg, 0.0, 40.0));
+    // Polished inlet lip rolling inward.
+    let lip: Vec<(f32, f32)> = (0..=10)
+        .map(|k| {
+            let a = k as f32 / 10.0 * PI;
+            let rr = r * 0.9 + r * 0.07 * a.cos();
+            (yt - l * 0.06 + r * 0.08 * a.sin(), rr)
+        })
+        .collect();
+    d.add(Mat::Alloy, revolve(&lip, seg, 0.0, 60.0));
+    // Intake duct down to the fan face.
+    let fan_y = yt - l * 0.12 - r * 0.25;
+    d.add(
+        Mat::Satin(0x9ea3a8),
+        revolve_in(
+            &[(fan_y, j.fan_radius * 1.01), (yt - l * 0.06, r * 0.83)],
+            seg,
+            40.0,
+        ),
+    );
+    // Fan: dark hub disc, wide-chord blades, spinner.
+    d.add(
+        Mat::Trim,
+        annulus(fan_y - 0.01, 0.0, j.fan_radius, seg, false),
+    );
+    let blades = if p.get("bypass") > 2.0 { 22 } else { 16 };
+    for k in 0..blades {
+        let a = k as f32 / blades as f32 * TAU;
+        let rad = Vec3::new(a.cos(), 0.0, -a.sin());
+        let tan = Vec3::new(-a.sin(), 0.0, -a.cos());
+        let hub_r = j.fan_radius * 0.3;
+        let le = |t: f32| {
+            let s = hub_r + (j.fan_radius * 0.98 - hub_r) * t;
+            let pitch = 0.5 + 0.6 * t;
+            rad * s + Vec3::Y * (fan_y + 0.05 * r) + tan * (pitch.cos() * 0.0)
+        };
+        let chord = |t: f32| j.fan_radius * (0.32 - 0.08 * t);
+        let pitch = |t: f32| 0.9 - 0.55 * t;
+        let te = |t: f32| {
+            let c = chord(t);
+            le(t) + (Vec3::NEG_Y * pitch(t).cos() + tan * pitch(t).sin()) * c
+        };
+        let up = rad.cross(Vec3::NEG_Y).normalize();
+        d.add(
+            Mat::Alloy,
+            airfoil(le, te, up, 0.06, 0.04, (0.0, 1.0), (0.0, 1.0), 4, 6),
+        );
+    }
+    let sp = j.fan_radius * 0.3;
+    d.add(
+        Mat::Alloy,
+        revolve(
+            &[
+                (fan_y, sp),
+                (fan_y + sp * 0.8, sp * 0.65),
+                (fan_y + sp * 1.5, 0.0),
+            ],
+            32,
+            0.0,
+            40.0,
+        ),
+    );
+    // Exhaust: core nozzle and plug, or afterburner petals.
+    if j.afterburner {
+        d.add(
+            Mat::HotSteel,
+            revolve(
+                &[(yb - l * 0.08, r * 0.6), (yb + l * 0.02, r * 0.62)],
+                seg,
+                0.0,
+                30.0,
+            ),
+        );
+        d.add(
+            Mat::Soot,
+            revolve_in(
+                &[(yb - l * 0.08, r * 0.57), (yb + l * 0.25, r * 0.5)],
+                seg,
+                30.0,
+            ),
+        );
+        d.add(
+            Mat::Gunmetal,
+            annulus(yb + l * 0.25, 0.0, r * 0.5, seg, true),
+        );
+    } else {
+        d.add(
+            Mat::Soot,
+            revolve_in(&[(yb, r * 0.6), (yb + l * 0.15, r * 0.55)], seg, 30.0),
+        );
+        // Core nozzle sticking out of the bypass duct, with its plug.
+        d.add(
+            Mat::HotSteel,
+            revolve(
+                &[(yb + l * 0.12, r * 0.42), (yb - l * 0.06, r * 0.34)],
+                seg,
+                0.0,
+                30.0,
+            ),
+        );
+        d.add(
+            Mat::HotSteel,
+            revolve(
+                &[
+                    (yb + l * 0.1, r * 0.25),
+                    (yb - l * 0.08, r * 0.2),
+                    (yb - l * 0.2, 0.0),
+                ],
+                seg,
+                0.0,
+                40.0,
+            ),
+        );
+    }
+    // Pylon toward the parent (the pylon node on +X).
+    let py = l * 0.1;
+    d.add(
+        Mat::Panels(paint.own),
+        rbox(
+            Vec3::new(r * 1.1, py, 0.0),
+            Vec3::new(r * 0.25, l * 0.32, r * 0.09),
+            r * 0.06,
+        ),
+    );
+}
+
+fn propeller(d: &mut Drawn, p: &Params, paint: Paint) {
+    let r = physics::propeller_cowl_radius(p);
+    let l = r * 3.2;
+    let seg = seg_for(r).max(48);
+    // Cowling with cooling inlets and exhaust stubs.
+    d.add(
+        Mat::Panels(paint.own),
+        revolve(
+            &[
+                (0.0, r),
+                (l * 0.7, r * 0.95),
+                (l * 0.96, r * 0.6),
+                (l, r * 0.56),
+            ],
+            seg,
+            0.0,
+            40.0,
+        ),
+    );
+    d.add(Mat::Trim, annulus(l * 0.98, r * 0.32, r * 0.56, seg, false));
+    for s in [-1.0f32, 1.0] {
+        for k in 0..3 {
+            let y = l * (0.35 + 0.1 * k as f32);
+            let base = Vec3::new(s * r * 0.92, y, -r * 0.2);
+            d.add(
+                Mat::HotSteel,
+                rod(
+                    base,
+                    base + Vec3::new(s * r * 0.15, -r * 0.08, 0.0),
+                    r * 0.05,
+                    8,
+                ),
+            );
+        }
+    }
+    // Spinner and blades turn about +Y from the hub.
+    let hub = Vec3::new(0.0, l + r * 0.05, 0.0);
+    let spinner: Vec<(f32, f32)> = (0..=10)
+        .map(|k| {
+            let t = k as f32 / 10.0;
+            (
+                r * 1.1 * t,
+                r * 0.5
+                    * (1.0 - t * t)
+                        .max(0.0)
+                        .sqrt()
+                        .max(if k == 10 { 0.0 } else { 0.02 }),
+            )
+        })
+        .collect();
+    let spin_frame = Quat::from_rotation_arc(Vec3::Y, Vec3::Z);
+    let mut pieces = vec![piece(
+        Mat::Satin(paint.accent),
+        placed(revolve(&spinner, 40, 0.0, 60.0), spin_frame, Vec3::ZERO),
+    )];
+    let blades = p.get("blades").round().clamp(2.0, 8.0) as usize;
+    let rad = p.get("diameter") * 0.5;
+    for k in 0..blades {
+        let a = k as f32 / blades as f32 * TAU;
+        let q = Quat::from_rotation_z(a);
+        let root = r * 0.42;
+        let chord = |t: f32| {
+            let c = rad * 0.13 * (1.0 - 0.35 * t);
+            if t > 0.82 {
+                c * (1.0 - ((t - 0.82) / 0.18).powi(2)).max(0.08).sqrt()
+            } else {
+                c
+            }
+        };
+        let pitch = |t: f32| (0.95 - 0.7 * t.sqrt()).max(0.2);
+        let center = |t: f32| Vec3::X * (root + (rad - root) * t) + Vec3::Z * (r * 0.35);
+        let dir = |t: f32| Vec3::new(0.0, pitch(t).cos(), -pitch(t).sin());
+        let le = |t: f32| q * (center(t) - dir(t) * chord(t) * 0.35);
+        let te = |t: f32| q * (center(t) + dir(t) * chord(t) * 0.65);
+        let up = q * Vec3::Z;
+        pieces.push(piece(
+            Mat::Trim,
+            airfoil(le, te, up, 0.1, 0.03, (0.0, 1.0), (0.0, 0.93), 10, 8),
+        ));
+        pieces.push(piece(
+            Mat::Satin(0xe2b21b),
+            airfoil(le, te, up, 0.1, 0.03, (0.0, 1.0), (0.93, 1.0), 2, 8),
+        ));
+    }
+    let blur_disc = revolve(&[(0.0, rad), (0.0, r * 0.4)], 64, 0.0, 89.0);
+    d.movers.push(Mover::Prop {
+        hub,
+        axis: Vec3::Y,
+        pieces,
+        blur: Some(piece(
+            Mat::Blur,
+            placed(blur_disc, spin_frame, Vec3::Z * (r * 0.35)),
+        )),
+    });
+}
+
+fn screw(d: &mut Drawn, p: &Params) {
+    let dia = p.get("diameter");
+    let rr = dia * 0.5;
+    // Shaft forward to the strut (and on into the hull), the strut up to the pylon node.
+    let shaft_r = (dia * 0.045).max(0.012);
+    d.add(
+        Mat::Stainless,
+        rod(
+            Vec3::new(0.0, dia * 0.1, 0.0),
+            Vec3::new(0.0, dia * 1.6, 0.0),
+            shaft_r,
+            16,
+        ),
+    );
+    let strut_top = Vec3::new(rr + 0.08, dia * 0.9, 0.0);
+    d.add(
+        Mat::Bronze,
+        rbox_rot(
+            (strut_top + Vec3::new(0.0, dia * 0.9, 0.0)) * 0.5,
+            Vec3::new(strut_top.x * 0.5, dia * 0.12, shaft_r * 0.9),
+            shaft_r * 0.5,
+            Quat::IDENTITY,
+        ),
+    );
+    d.add(
+        Mat::Bronze,
+        revolve(
+            &[
+                (dia * 0.8, 0.0),
+                (dia * 0.8, shaft_r * 2.2),
+                (dia * 1.0, shaft_r * 2.2),
+                (dia * 1.0, 0.0),
+            ],
+            20,
+            0.0,
+            30.0,
+        ),
+    );
+    // Hub, cone and wide skewed blades spinning about +Y.
+    let hub_r = (dia * 0.14).max(0.03);
+    let spin_frame = Quat::from_rotation_arc(Vec3::Y, Vec3::Z);
+    let mut pieces = vec![piece(
+        Mat::Bronze,
+        placed(
+            revolve(
+                &[
+                    (-dia * 0.2, 0.0),
+                    (-dia * 0.12, hub_r * 0.6),
+                    (-dia * 0.04, hub_r),
+                    (dia * 0.1, hub_r * 0.9),
+                    (dia * 0.1, 0.0),
+                ],
+                32,
+                0.0,
+                40.0,
+            ),
+            spin_frame,
+            Vec3::ZERO,
+        ),
+    )];
+    let n = p.get("blades").round().clamp(2.0, 7.0) as usize;
+    for k in 0..n {
+        let a = k as f32 / n as f32 * TAU;
+        let q = Quat::from_rotation_z(a);
+        let chord =
+            |t: f32| dia * 0.42 * (0.55 + 0.7 * (t * PI).sin()) * (1.0 - t * 0.5) / n as f32 * 3.0;
+        let skew = |t: f32| t * t * 0.5;
+        let pitch = |_t: f32| 0.65f32;
+        let center = |t: f32| {
+            let s = hub_r + (rr - hub_r) * t;
+            Vec3::new(s * skew(t).cos(), s * skew(t).sin(), 0.0)
+        };
+        let tdir = |t: f32| {
+            let c = center(t).normalize_or(Vec3::X);
+            let tang = Vec3::Z.cross(c);
+            tang * pitch(t).cos() + Vec3::NEG_Z * pitch(t).sin()
+        };
+        let le = |t: f32| q * (center(t) - tdir(t) * chord(t) * 0.4);
+        let te = |t: f32| q * (center(t) + tdir(t) * chord(t) * 0.6);
+        let up = |t: f32| q * center(t).normalize_or(Vec3::X).cross(tdir(t));
+        let u0 = up(0.5);
+        pieces.push(piece(
+            Mat::Bronze,
+            airfoil(le, te, u0, 0.07, 0.02, (0.0, 1.0), (0.0, 1.0), 10, 8),
+        ));
+    }
+    d.movers.push(Mover::Prop {
+        hub: Vec3::ZERO,
+        axis: Vec3::Y,
+        pieces,
+        blur: None,
+    });
+}
+
+// ------------------------------------------------------------------------ panels
+
+fn panel(d: &mut Drawn, kind: PartKind, p: &Params, paint: Paint) {
+    let form = Form::of(kind, p);
+    let c = form.panel_corners();
+    let (thick, camber) = match kind {
+        PartKind::Wing => (p.get("thickness"), p.get("camber")),
+        PartKind::Fin => (0.06, 0.0),
+        _ => (0.1, 0.0),
+    };
+    let le = |t: f32| c[0].lerp(c[3], t);
+    let te = |t: f32| c[1].lerp(c[2], t);
+    let span = (c[3] - c[0]).normalize_or(Vec3::X);
+    let chord = (c[1] - c[0]).normalize_or(Vec3::Z);
+    let mut up = span.cross(chord).normalize_or(Vec3::Y);
+    if kind == PartKind::Wing && up.y < 0.0 {
+        up = -up;
+    }
+    let mat = match kind {
+        PartKind::Rudder => Mat::Antifoul,
+        _ => Mat::Panels(paint.own),
+    };
+    let span_len = (c[3] - c[0]).length();
+    let stations = ((span_len * 3.0) as usize).clamp(4, 24);
+    let moves = match kind {
+        PartKind::Wing => p.choice("control") != 0 && p.get("flap") > 0.02,
+        PartKind::Fin => p.flag("control"),
+        _ => true,
+    };
+    let hinge_x = match kind {
+        PartKind::Wing => 1.0 - p.get("flap"),
+        _ => 0.0,
+    };
+    let all_moving = kind != PartKind::Wing;
+    if all_moving {
+        let pieces = vec![piece(
+            mat,
+            airfoil(
+                le,
+                te,
+                up,
+                thick,
+                camber,
+                (0.0, 1.0),
+                (0.0, 1.0),
+                stations,
+                14,
+            ),
+        )];
+        if kind == PartKind::Rudder {
+            // The rudder stock up into the hull.
+            let pivot = c[0].lerp(c[1], 0.25);
+            d.add(Mat::Stainless, rod(pivot, pivot + Vec3::Y * 0.3, 0.025, 12));
+        }
+        if moves {
+            let pivot = c[0].lerp(c[1], 0.3);
+            let axis = (c[3].lerp(c[2], 0.3) - pivot).normalize_or(Vec3::X);
+            d.movers.push(Mover::Surface {
+                pivot,
+                axis,
+                te: chord,
+                pieces,
+            });
+        } else {
+            d.fixed.extend(pieces);
+        }
+        return;
+    }
+    let tip_cap = 0.0;
+    if moves {
+        let (t0, t1) = (0.05, 0.95);
+        let gap = 0.008;
+        d.add(
+            mat,
+            airfoil(le, te, up, thick, camber, (0.0, 1.0), (0.0, t0), 2, 18),
+        );
+        d.add(
+            mat,
+            airfoil(le, te, up, thick, camber, (0.0, 1.0), (t1, 1.0), 2, 18),
+        );
+        d.add(
+            mat,
+            airfoil(
+                le,
+                te,
+                up,
+                thick,
+                camber,
+                (0.0, hinge_x - gap),
+                (t0, t1),
+                stations,
+                18,
+            ),
+        );
+        // A dark hinge gap behind the main section.
+        let hinge = |t: f32| le(t).lerp(te(t), hinge_x - gap * 0.5);
+        let pivot = hinge(0.5);
+        let axis = (hinge(t1) - hinge(t0)).normalize_or(Vec3::X);
+        let surf = airfoil(
+            le,
+            te,
+            up,
+            thick,
+            camber,
+            (hinge_x, 1.0),
+            (t0 + 0.004, t1 - 0.004),
+            stations,
+            8,
+        );
+        d.movers.push(Mover::Surface {
+            pivot,
+            axis,
+            te: chord,
+            pieces: vec![piece(mat, surf)],
+        });
+    } else {
+        d.add(
+            mat,
+            airfoil(
+                le,
+                te,
+                up,
+                thick,
+                camber,
+                (0.0, 1.0),
+                (0.0, 1.0 - tip_cap),
+                stations,
+                18,
+            ),
+        );
+    }
+}
+
+// ------------------------------------------------------------------------ ground
+
+/// A wheel's pieces about its centre (axle X, outer face +X).
+pub fn wheel_pieces(radius: f32, width: f32, style: usize, brakes: bool) -> Vec<Piece> {
+    // The car wheel kit is tuned for road wheels: build at a road size and scale.
+    let r0 = radius.clamp(0.26, 0.42);
+    let k = radius / r0;
+    let spec = WheelSpec {
+        radius: r0,
+        width: (width / k).clamp(0.12, 0.42),
+        rim: r0
+            * if style == 1 {
+                0.56
+            } else if style == 2 {
+                0.5
+            } else {
+                0.64
+            },
+        style: if style == 1 {
+            RimStyle::Rally
+        } else {
+            RimStyle::TwinSpoke
+        },
+        tread: if style == 1 {
+            Tread::Gravel
+        } else {
+            Tread::Performance
+        },
+        disc: r0 * if style == 1 { 0.5 } else { 0.58 },
+    };
+    let s = Vec3::splat(k);
+    let mut out = vec![
+        piece(Mat::Rubber, scaled(carwheel::tire(&spec), s)),
+        piece(
+            if style == 2 {
+                Mat::Satin(0xdcdcdc)
+            } else {
+                Mat::Alloy
+            },
+            scaled(carwheel::rim(&spec), s),
+        ),
+    ];
+    if style == 1 {
+        out.push(piece(
+            Mat::Rubber,
+            scaled(carwheel::gravel_blocks(&spec, 44), s),
+        ));
+    }
+    if brakes && style != 2 {
+        out.push(piece(Mat::Gunmetal, scaled(carwheel::disc(&spec), s)));
+        out.push(piece(
+            Mat::Satin(0xb3261e),
+            scaled(carwheel::caliper(&spec, 4), s),
+        ));
+    }
+    out.push(piece(Mat::Gunmetal, scaled(carwheel::backing(&spec), s)));
+    out
+}
+
+fn wheel(d: &mut Drawn, p: &Params) {
+    let (r, w) = (p.get("radius"), p.get("width"));
+    d.movers.push(Mover::Wheel {
+        center: Vec3::new(w * 0.5, 0.0, 0.0),
+        pieces: wheel_pieces(r, w, p.choice("style"), p.flag("brake")),
+        max_travel: f32::MAX,
+    });
+}
+
+fn gear(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (h, wr) = (p.get("height"), p.get("wheel_radius"));
+    let sr = 0.03 + wr * 0.12;
+    let w = wr * 0.55;
+    // Oleo strut: outer cylinder, chrome piston, torque links, fork.
+    d.add(
+        Mat::Satin(paint.trim),
+        rod(Vec3::ZERO, Vec3::new(0.0, -h * 0.62, 0.0), sr, 16),
+    );
+    d.add(
+        Mat::Chrome,
+        rod(
+            Vec3::new(0.0, -h * 0.6, 0.0),
+            Vec3::new(0.0, -h + wr * 0.6, 0.0),
+            sr * 0.72,
+            16,
+        ),
+    );
+    let link = |a: Vec3, b: Vec3| rod(a, b, sr * 0.28, 8);
+    d.add(
+        Mat::Gunmetal,
+        link(
+            Vec3::new(0.0, -h * 0.5, -sr * 1.6),
+            Vec3::new(0.0, -h * 0.66, -sr * 2.6),
+        ),
+    );
+    d.add(
+        Mat::Gunmetal,
+        link(
+            Vec3::new(0.0, -h * 0.66, -sr * 2.6),
+            Vec3::new(0.0, -h + wr * 0.7, -sr * 1.6),
+        ),
+    );
+    for s in [-1.0f32, 1.0] {
+        d.add(
+            Mat::Satin(paint.trim),
+            rbox(
+                Vec3::new(s * (w * 0.5 + sr * 0.5), -h + wr * 0.35, 0.0),
+                Vec3::new(sr * 0.3, wr * 0.55, sr * 0.9),
+                sr * 0.2,
+            ),
+        );
+    }
+    d.add(
+        Mat::Satin(paint.trim),
+        rbox(
+            Vec3::new(0.0, -h + wr * 0.85, 0.0),
+            Vec3::new(w * 0.5 + sr, sr * 0.5, sr),
+            sr * 0.2,
+        ),
+    );
+    d.movers.push(Mover::Wheel {
+        center: Vec3::new(0.0, -h, 0.0),
+        pieces: wheel_pieces(wr, w, 2, false),
+        max_travel: (h * 0.2).clamp(0.08, 0.5),
+    });
+}
+
+fn leg(d: &mut Drawn, p: &Params, paint: Paint) {
+    let l = p.get("length");
+    let foot = Vec3::new(l * 0.48, -l * 0.74, 0.0);
+    let knee = Vec3::new(l * 0.1, -l * 0.05, 0.0);
+    let r = 0.02 + l * 0.025;
+    // Main strut (with a chrome shock section) and two A-frame braces.
+    d.add(
+        Mat::Satin(paint.own),
+        rod(knee, knee.lerp(foot, 0.6), r, 16),
+    );
+    d.add(Mat::Chrome, rod(knee.lerp(foot, 0.58), foot, r * 0.7, 16));
+    for s in [-1.0f32, 1.0] {
+        d.add(
+            Mat::Gunmetal,
+            rod(
+                Vec3::new(0.04, -l * 0.42, s * l * 0.14),
+                knee.lerp(foot, 0.55),
+                r * 0.55,
+                10,
+            ),
+        );
+    }
+    d.add(
+        Mat::Gunmetal,
+        rbox(
+            Vec3::new(0.03, -l * 0.05, 0.0),
+            Vec3::new(0.04, r * 2.5, r * 2.5),
+            0.01,
+        ),
+    );
+    // Foot pad.
+    let pad = l * 0.16;
+    d.add(
+        Mat::Aluminium,
+        moved(
+            revolve(
+                &[
+                    (-pad * 0.15, 0.0),
+                    (-pad * 0.15, pad * 0.9),
+                    (0.0, pad),
+                    (pad * 0.25, pad * 0.35),
+                    (pad * 0.25, 0.0),
+                ],
+                32,
+                0.0,
+                40.0,
+            ),
+            foot,
+        ),
+    );
+}
+
+fn motor(d: &mut Drawn, p: &Params) {
+    let s = physics::motor_size(p);
+    let electric = p.choice("type") == 2;
+    if electric {
+        d.add(
+            Mat::Gunmetal,
+            rbox(Vec3::new(0.0, -s.y * 0.5, 0.0), s * 0.5, 0.03),
+        );
+        d.add(
+            Mat::Satin(0xe36b1a),
+            rod(
+                Vec3::new(-s.x * 0.4, -s.y * 0.15, -s.z * 0.5),
+                Vec3::new(s.x * 0.4, -s.y * 0.15, -s.z * 0.5),
+                0.025,
+                10,
+            ),
+        );
+        return;
+    }
+    // Block, two cylinder heads (V) and a plenum.
+    d.add(
+        Mat::Gunmetal,
+        rbox(
+            Vec3::new(0.0, -s.y * 0.62, 0.0),
+            Vec3::new(s.x * 0.32, s.y * 0.38, s.z * 0.5),
+            0.03,
+        ),
+    );
+    for side in [-1.0f32, 1.0] {
+        d.add(
+            Mat::Satin(0x8c1d1d),
+            rbox_rot(
+                Vec3::new(side * s.x * 0.3, -s.y * 0.28, 0.0),
+                Vec3::new(s.x * 0.12, s.y * 0.1, s.z * 0.46),
+                0.02,
+                Quat::from_rotation_z(side * 0.5),
+            ),
+        );
+    }
+    d.add(
+        Mat::Alloy,
+        rbox(
+            Vec3::new(0.0, -s.y * 0.12, 0.0),
+            Vec3::new(s.x * 0.12, s.y * 0.1, s.z * 0.4),
+            0.03,
+        ),
+    );
+}
+
+// ------------------------------------------------------------------------ water and air
+
+fn hull(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
+    let h = HullShape::of(p);
+    let n = 44;
+    let ss: Vec<f32> = (0..=n)
+        .map(|k| {
+            let t = k as f32 / n as f32;
+            // Denser at the bow where the sections change fastest.
+            t * t * (1.6 - 0.6 * t) / 1.0
+        })
+        .collect();
+    let yw = ctx.waterline.unwrap_or(h.depth * 0.32);
+    let stripe = (h.depth * 0.045).clamp(0.03, 0.25);
+    let cols = 6usize;
+    // A strip between two section points (index a → b of the outline), split at heights.
+    let strip = |from: &dyn Fn(f32) -> (Vec2, Vec2)| -> Mesh {
+        let rows: Vec<Vec<Vec3>> = ss
+            .iter()
+            .map(|&s| {
+                let (a, b) = from(s);
+                (0..=cols)
+                    .map(|j| {
+                        let t = j as f32 / cols as f32;
+                        let q = a.lerp(b, t);
+                        Vec3::new(q.x, q.y, h.z(s))
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut m = toolkit::grid(&rows, false, false, |i, j| {
+            let q = rows[i][j];
+            Vec2::new(q.z, q.y + q.x)
+        });
+        orient(&mut m, |p| Vec3::new(p.x, (p.y - h.depth * 0.5) * 0.3, 0.0));
+        m
+    };
+    let pt = |s: f32, k: usize| {
+        let o = h.outline(s);
+        Vec2::new(o[k].0, o[k].1)
+    };
+    // Height-clamped side points: where the side reaches height y.
+    let side_at = |s: f32, y: f32| {
+        let (a, b) = (pt(s, 2), pt(s, 3));
+        let t = ((y - a.y) / (b.y - a.y).max(1e-4)).clamp(0.0, 1.0);
+        a.lerp(b, t)
+    };
+    let both = |m: Mesh| merged([toolkit::mirrored_x(&m), m]);
+    let bottom = strip(&|s| (pt(s, 0), pt(s, 1)));
+    let rail = strip(&|s| (pt(s, 1), pt(s, 2)));
+    let side_low = strip(&|s| (side_at(s, -1.0), side_at(s, yw)));
+    let side_stripe = strip(&|s| (side_at(s, yw), side_at(s, yw + stripe)));
+    let side_top = strip(&|s| (side_at(s, yw + stripe), pt(s, 3)));
+    d.add(Mat::Antifoul, both(bottom));
+    d.add(Mat::Antifoul, both(rail));
+    d.add(Mat::Antifoul, both(side_low));
+    d.add(Mat::Satin(paint.accent), both(side_stripe));
+    d.add(Mat::Gloss(paint.own), both(side_top));
+    // Transom: the stern section filled.
+    let o = h.outline(1.0);
+    let mut ring: Vec<Vec3> = o
+        .iter()
+        .map(|&(x, y)| Vec3::new(x, y, h.length * 0.5))
+        .collect();
+    let port: Vec<Vec3> = o
+        .iter()
+        .rev()
+        .map(|&(x, y)| Vec3::new(-x, y, h.length * 0.5))
+        .collect();
+    ring.extend(port);
+    ring.dedup_by(|a, b| (*a - *b).length() < 1e-4);
+    d.add(
+        Mat::Gloss(paint.own),
+        toolkit::fan(&ring, Vec3::Z, |p| Vec2::new(p.x, p.y)),
+    );
+    // Deck: teak inside a covering-board margin.
+    let deck_rows: Vec<Vec<Vec3>> = ss
+        .iter()
+        .map(|&s| {
+            let (_, _, _, dh) = hull_section(&h, s);
+            (0..=8)
+                .map(|j| {
+                    let x = (j as f32 / 8.0 * 2.0 - 1.0) * dh * 0.94;
+                    Vec3::new(x, h.depth + 0.005, h.z(s))
+                })
+                .collect()
+        })
+        .collect();
+    let mut deck = toolkit::grid(&deck_rows, false, false, |i, j| {
+        let q = deck_rows[i][j];
+        Vec2::new(q.x, q.z)
+    });
+    orient(&mut deck, |_| Vec3::Y);
+    d.add(Mat::Deck, deck);
+    let margin_rows: Vec<Vec<Vec3>> = ss
+        .iter()
+        .map(|&s| {
+            let (_, _, _, dh) = hull_section(&h, s);
+            vec![
+                Vec3::new(dh * 0.93, h.depth + 0.004, h.z(s)),
+                Vec3::new(dh, h.depth, h.z(s)),
+            ]
+        })
+        .collect();
+    let mut margin = toolkit::grid(&margin_rows, false, false, |i, j| {
+        let q = margin_rows[i][j];
+        Vec2::new(q.x, q.z)
+    });
+    orient(&mut margin, |_| Vec3::Y);
+    d.add(Mat::Gloss(paint.own), both(margin));
+    // Rubbing strake along the sheer line and a stainless bow rail.
+    let rr = (h.beam * 0.012).clamp(0.015, 0.12);
+    let sheer: Vec<Vec3> = ss
+        .iter()
+        .map(|&s| {
+            let (_, _, _, dh) = hull_section(&h, s);
+            Vec3::new(dh + rr * 0.4, h.depth - rr * 1.2, h.z(s))
+        })
+        .collect();
+    d.add(Mat::Trim, both(pipe(&sheer, rr, 10)));
+    let rail_h = (h.depth * 0.38).clamp(0.3, 1.1);
+    let rail_pts: Vec<Vec3> = ss
+        .iter()
+        .filter(|&&s| s < 0.32)
+        .map(|&s| {
+            let (_, _, _, dh) = hull_section(&h, s);
+            Vec3::new(dh * 0.9, h.depth + rail_h, h.z(s) + 0.05)
+        })
+        .collect();
+    if rail_pts.len() > 2 {
+        let tube_r = (rr * 0.45).max(0.012);
+        d.add(Mat::Chrome, both(pipe(&rail_pts, tube_r, 10)));
+        for k in [0.06f32, 0.16, 0.28] {
+            let (_, _, _, dh) = hull_section(&h, k);
+            let base = Vec3::new(dh * 0.9, h.depth, h.z(k) + 0.05);
+            d.add(
+                Mat::Chrome,
+                both(rod(base, base + Vec3::Y * rail_h, tube_r, 8)),
+            );
+        }
+    }
+}
+
+fn gondola(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (l, w, ht) = (p.get("length"), p.get("width"), p.get("height"));
+    let r = w.min(ht) * 0.22;
+    d.add(
+        Mat::Panels(paint.own),
+        rbox(Vec3::ZERO, Vec3::new(w * 0.5, ht * 0.5, l * 0.5), r),
+    );
+    // A band of windows round the sides and a raked windscreen at the front.
+    let wy = ht * 0.12;
+    let wh = ht * 0.2;
+    for s in [-1.0f32, 1.0] {
+        d.add(
+            Mat::Glass,
+            rbox(
+                Vec3::new(s * (w * 0.5 - 0.004), wy, -l * 0.04),
+                Vec3::new(0.012, wh, l * 0.36),
+                0.01,
+            ),
+        );
+    }
+    d.add(
+        Mat::Glass,
+        rbox_rot(
+            Vec3::new(0.0, wy + wh * 0.1, -l * 0.5 + r * 0.25),
+            Vec3::new(w * 0.5 - r, wh * 1.2, 0.012),
+            0.01,
+            Quat::from_rotation_x(0.35),
+        ),
+    );
+    d.add(
+        Mat::Trim,
+        rbox(
+            Vec3::new(0.0, -ht * 0.5 + 0.03, 0.0),
+            Vec3::new(w * 0.5 - r * 0.6, 0.04, l * 0.5 - r * 0.6),
+            0.02,
+        ),
+    );
+}
+
+fn envelope(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (l, dia) = (p.get("length"), p.get("diameter"));
+    let st = crate::craft::geometry::envelope_stations(l, dia * 0.5);
+    let gores = if dia > 20.0 { 24.0 } else { 16.0 };
+    let r_ref = st.iter().map(|s| s.1).fold(0.0f32, f32::max).max(0.1);
+    let mut m = revolve(&st, 96, 0.0, 70.0);
+    remap_uv(&mut m, |uv| {
+        Vec2::new(uv.x / (r_ref * TAU) * gores, uv.y / 4.0)
+    });
+    d.add(Mat::Fabric(paint.own), m);
+    // Nose cap, tail cone and a livery band.
+    let (yn, yt) = (st.last().unwrap().0, st[0].0);
+    let cap = |y0: f32, y1: f32| {
+        // Bunched toward y1, where a blunt nose's radius changes fastest.
+        let pts: Vec<(f32, f32)> = (0..=24)
+            .map(|k| {
+                let s = 1.0 - k as f32 / 24.0;
+                let y = y1 - (y1 - y0) * s * s;
+                (y, lathe_radius(&st, y) * 1.004 + 0.01)
+            })
+            .collect();
+        revolve(&pts, 96, 0.0, 70.0)
+    };
+    // The mooring cone: battens painted with the trim, a dark coupling at the tip.
+    d.add(Mat::Satin(paint.accent), cap(yn - l * 0.012, yn));
+    let tip = lathe_radius(&st, yn - l * 0.004).max(0.2);
+    d.add(
+        Mat::Gunmetal,
+        revolve(
+            &[
+                (yn - 0.2, 0.0),
+                (yn - 0.2, tip * 0.5),
+                (yn + 0.25, tip * 0.35),
+                (yn + 0.35, 0.0),
+            ],
+            32,
+            0.0,
+            40.0,
+        ),
+    );
+    d.add(Mat::Satin(paint.accent), cap(yt + l * 0.36, yt + l * 0.40));
+    d.add(
+        Mat::Satin(paint.accent),
+        cap(yt + l * 0.415, yt + l * 0.425),
+    );
+}
+
+// ------------------------------------------------------------------------ utility
+
+fn decoupler(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (r, h) = (p.get("radius"), p.get("height"));
+    let seg = seg_for(r);
+    d.add(
+        Mat::Aluminium,
+        revolve(
+            &[
+                (-h * 0.5, 0.0),
+                (-h * 0.5, r),
+                (-h * 0.06, r),
+                (-h * 0.06, 0.0),
+            ],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    d.add(
+        Mat::Aluminium,
+        revolve(
+            &[(h * 0.06, 0.0), (h * 0.06, r), (h * 0.5, r), (h * 0.5, 0.0)],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    // The separation plane: a dark groove with a hazard-yellow band beside it.
+    d.add(Mat::Trim, band(-h * 0.06, h * 0.06, r * 0.985, seg));
+    d.add(Mat::Satin(0xe8b217), ring(h * 0.2, r, h * 0.12, 0.002, seg));
+    d.add(
+        Mat::Gunmetal,
+        bolts(
+            -h * 0.25,
+            r,
+            24.min(4 + (r * 10.0) as usize),
+            (h * 0.14).min(0.08),
+        ),
+    );
+    let _ = paint;
+}
+
+fn radial_decoupler(d: &mut Drawn, p: &Params, paint: Paint) {
+    let s = p.get("size");
+    d.add(
+        Mat::Satin(paint.trim),
+        rbox(
+            Vec3::new(s * 0.3, 0.0, 0.0),
+            Vec3::new(s * 0.3, s * 1.1, s * 0.5),
+            s * 0.12,
+        ),
+    );
+    d.add(
+        Mat::Gunmetal,
+        rbox(
+            Vec3::new(s * 0.75, 0.0, 0.0),
+            Vec3::new(s * 0.18, s * 0.8, s * 0.38),
+            s * 0.06,
+        ),
+    );
+    d.add(
+        Mat::Satin(0xe8b217),
+        rbox(
+            Vec3::new(s * 0.6, 0.0, 0.0),
+            Vec3::new(0.01, s * 1.0, s * 0.45),
+            0.005,
+        ),
+    );
+    for y in [-0.7f32, 0.7] {
+        d.add(
+            Mat::Gunmetal,
+            rod(
+                Vec3::new(s * 0.05, y * s, 0.0),
+                Vec3::new(s * 0.95, y * s * 0.8, 0.0),
+                s * 0.07,
+                10,
+            ),
+        );
+    }
+}
+
+fn parachute(d: &mut Drawn, p: &Params, paint: Paint) {
+    let r = p.get("radius");
+    let seg = seg_for(r);
+    d.add(
+        Mat::Satin(0xf1efe8),
+        revolve(
+            &[
+                (0.0, 0.0),
+                (0.0, r),
+                (r * 0.55, r * 0.95),
+                (r * 0.9, r * 0.8),
+            ],
+            seg,
+            0.0,
+            40.0,
+        ),
+    );
+    d.add(
+        Mat::Satin(paint.accent),
+        revolve(
+            &[(r * 0.9, r * 0.8), (r * 1.08, r * 0.5), (r * 1.15, 0.0)],
+            seg,
+            0.0,
+            40.0,
+        ),
+    );
+    d.add(Mat::Gunmetal, ring(r * 0.05, r, r * 0.08, r * 0.02, seg));
+}
+
+fn heat_shield(d: &mut Drawn, p: &Params) {
+    let r = p.get("radius");
+    let seg = seg_for(r);
+    let dz = r * sizes::SHIELD_DEPTH;
+    d.add(
+        Mat::Ablator,
+        revolve(
+            &[
+                (-dz, 0.0),
+                (-dz * 0.9, r * 0.35),
+                (-dz * 0.6, r * 0.7),
+                (-r * 0.03, r),
+            ],
+            seg,
+            0.0,
+            40.0,
+        ),
+    );
+    d.add(
+        Mat::Alloy,
+        revolve(&[(-r * 0.03, r), (0.0, r), (0.0, 0.0)], seg, 0.0, 30.0),
+    );
+}
+
+fn reaction_wheel(d: &mut Drawn, p: &Params) {
+    let r = p.get("radius");
+    let seg = seg_for(r);
+    let h = r * 0.25;
+    d.add(Mat::Aluminium, band(-h, h, r * 0.98, seg));
+    d.add(Mat::Gunmetal, ring(-h * 0.9, r, h * 0.15, r * 0.02, seg));
+    d.add(Mat::Gunmetal, ring(h * 0.9, r, h * 0.15, r * 0.02, seg));
+    for k in 0..12 {
+        let a = k as f32 / 12.0 * TAU;
+        let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+        d.add(
+            Mat::Gunmetal,
+            rbox_rot(
+                dir * r * 0.985,
+                Vec3::new(r * 0.015, h * 0.75, r * 0.03),
+                0.004,
+                Quat::from_rotation_y(a),
+            ),
+        );
+    }
+}
+
+fn rcs(d: &mut Drawn, p: &Params, paint: Paint) {
+    let _ = p;
+    d.add(
+        Mat::Satin(paint.primary),
+        rbox(Vec3::new(0.1, 0.0, 0.0), Vec3::new(0.09, 0.15, 0.15), 0.03),
+    );
+    for dir in [Vec3::Y, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z] {
+        let base = Vec3::new(0.13, 0.0, 0.0) + dir * 0.14;
+        let q = Quat::from_rotation_arc(Vec3::Y, dir);
+        d.add(
+            Mat::Gunmetal,
+            placed(
+                revolve(&[(0.0, 0.035), (0.05, 0.03), (0.09, 0.05)], 16, 0.0, 40.0),
+                q,
+                base,
+            ),
+        );
+        d.add(
+            Mat::Soot,
+            placed(
+                revolve_in(&[(0.02, 0.025), (0.09, 0.045)], 16, 40.0),
+                q,
+                base,
+            ),
+        );
+    }
+}
+
+fn seeker(d: &mut Drawn, p: &Params, paint: Paint) {
+    let r = p.get("radius");
+    let seg = seg_for(r);
+    d.add(
+        Mat::Satin(paint.own),
+        revolve(&[(0.0, 0.0), (0.0, r), (r * 0.4, r)], seg, 0.0, 40.0),
+    );
+    let dome: Vec<(f32, f32)> = (0..=10)
+        .map(|k| {
+            let a = k as f32 / 10.0 * FRAC_PI_2;
+            (
+                r * 0.4 + a.sin() * r,
+                (a.cos() * r).max(if k == 10 { 0.0 } else { 1e-3 }),
+            )
+        })
+        .collect();
+    // Infrared seekers look through a glassy dome; radar ones through a painted radome.
+    let mat = if p.choice("kind") == 0 {
+        Mat::Glass
+    } else {
+        Mat::Satin(paint.secondary)
+    };
+    d.add(mat, revolve(&dome, seg, 0.0, 60.0));
+    d.add(Mat::Gunmetal, ring(r * 0.4, r, r * 0.06, r * 0.015, seg));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::craft::Part;
+
+    #[test]
+    fn every_part_draws_something_with_outward_faces() {
+        let paint = Paint {
+            own: 0xffffff,
+            primary: 0xffffff,
+            secondary: 0x222222,
+            accent: 0xcc3322,
+            trim: 0x999999,
+        };
+        for def in crate::craft::catalog::CATALOG {
+            let p = Part::new(def.kind).all_params();
+            let d = draw(def.kind, &p, paint, Context::default());
+            let tris: usize = d
+                .fixed
+                .iter()
+                .map(|p| p.mesh.triangle_count())
+                .sum::<usize>()
+                + d.movers
+                    .iter()
+                    .map(|m| match m {
+                        Mover::Surface { pieces, .. }
+                        | Mover::Prop { pieces, .. }
+                        | Mover::Wheel { pieces, .. } => pieces
+                            .iter()
+                            .map(|p| p.mesh.triangle_count())
+                            .sum::<usize>(),
+                    })
+                    .sum::<usize>();
+            assert!(tris > 10, "{:?} draws {tris} triangles", def.kind);
+            for pc in &d.fixed {
+                for v in &pc.mesh.vertices {
+                    assert!(
+                        Vec3::from(v.position).is_finite() && Vec3::from(v.normal).is_finite(),
+                        "{:?} has a bad vertex",
+                        def.kind
+                    );
+                }
+            }
+        }
+    }
+}

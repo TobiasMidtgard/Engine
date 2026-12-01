@@ -1,0 +1,516 @@
+//! The design being edited: its parts, the selection, undo history, and the drawn craft
+//! rebuilt after every change. Picking selects the part under the cursor; markers show the
+//! centre of mass (yellow), centre of lift (blue) and the thrust line (orange).
+
+use engine::prelude::*;
+use engine_vehicles::craft::catalog::{self, PartKind};
+use engine_vehicles::craft::geometry::{self, Form};
+use engine_vehicles::craft::{
+    self, Attach, CraftDesign, CraftKind, CraftStats, Part, Placed, Symmetry, mesh, presets,
+};
+
+/// Where designs are saved.
+pub const DESIGN_DIR: &str = "designs";
+
+/// Undo steps kept.
+const HISTORY: usize = 200;
+
+#[derive(Resource)]
+pub struct Editor {
+    pub design: CraftDesign,
+    pub selected: Option<u32>,
+    /// The symmetry new surface parts get.
+    pub symmetry: Symmetry,
+    /// Bumped by every change; the craft is redrawn when it moves on.
+    pub version: u64,
+    built: u64,
+    pub body: Option<Entity>,
+    pub placed: Vec<Placed>,
+    pub stats: CraftStats,
+    undo: Vec<CraftDesign>,
+    redo: Vec<CraftDesign>,
+    /// What the last save, load or edit said.
+    pub note: String,
+    pub show_markers: bool,
+    /// The selected part's free attach nodes (green dots).
+    pub show_nodes: bool,
+    /// A part being dragged along its parent (surface attachments).
+    pub drag_part: Option<u32>,
+    /// The craft stands with its lowest point on the apron: this lift, metres.
+    pub lift: f32,
+}
+
+impl Editor {
+    pub fn new(preset: &str) -> Self {
+        let design = presets::by_name(preset)
+            .or_else(|| presets::all().into_iter().next().map(|(_, d)| d))
+            .unwrap_or_else(|| CraftDesign::new("New craft", CraftKind::Rocket));
+        let mut e = Self {
+            selected: design.root().map(|r| r.id),
+            design,
+            symmetry: Symmetry::radial(2),
+            version: 1,
+            built: 0,
+            body: None,
+            placed: Vec::new(),
+            stats: CraftStats::default(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            note: String::new(),
+            show_markers: std::env::args().any(|a| a == "--markers"),
+            show_nodes: false,
+            drag_part: None,
+            lift: 0.0,
+        };
+        e.refresh();
+        e
+    }
+
+    /// Re-resolve the design and its readouts.
+    fn refresh(&mut self) {
+        self.placed = craft::resolve(&self.design);
+        self.stats = craft::stats::stats(&self.design);
+        let (lo, _) = craft::resolve::bounds(&self.placed);
+        // Airships hang moored a few metres up, clear of the apron.
+        let moor = if self.design.kind == craft::CraftKind::Airship {
+            5.0
+        } else {
+            0.0
+        };
+        self.lift = -lo.y + moor;
+    }
+
+    /// Make a change (undoable).
+    pub fn edit(&mut self, f: impl FnOnce(&mut CraftDesign)) {
+        let before = self.design.clone();
+        f(&mut self.design);
+        if self.design != before {
+            self.undo.push(before);
+            if self.undo.len() > HISTORY {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+            self.changed();
+        }
+    }
+
+    /// Replace the whole design (preset, load).
+    pub fn replace(&mut self, d: CraftDesign) {
+        let before = std::mem::replace(&mut self.design, d);
+        self.undo.push(before);
+        self.redo.clear();
+        self.selected = self.design.root().map(|r| r.id);
+        self.symmetry = if self.design.kind.vertical() {
+            Symmetry::radial(2)
+        } else {
+            Symmetry::MIRROR
+        };
+        self.changed();
+    }
+
+    fn changed(&mut self) {
+        if let Some(s) = self.selected
+            && self.design.part(s).is_none()
+        {
+            self.selected = self.design.root().map(|r| r.id);
+        }
+        self.version += 1;
+        self.refresh();
+    }
+
+    pub fn undo(&mut self) {
+        if let Some(d) = self.undo.pop() {
+            self.redo.push(std::mem::replace(&mut self.design, d));
+            self.changed();
+        }
+    }
+
+    pub fn redo(&mut self) {
+        if let Some(d) = self.redo.pop() {
+            self.undo.push(std::mem::replace(&mut self.design, d));
+            self.changed();
+        }
+    }
+
+    /// The craft's bounds where it stands on the apron (world).
+    pub fn world_bounds(&self) -> (Vec3, Vec3) {
+        let (lo, hi) = craft::resolve::bounds(&self.placed);
+        if lo.x > hi.x {
+            return (Vec3::splat(-1.0), Vec3::splat(1.0));
+        }
+        let up = Vec3::Y * self.lift;
+        (lo + up, hi + up)
+    }
+
+    /// Add a part of `kind` to the selected part (or as the root of an empty design), where
+    /// it most likely goes: stack parts under (or on top of) the selection when that node is
+    /// free, wheels on a car body's wheel nodes, everything else on the skin with the
+    /// current symmetry. Stack parts take the radius of the face they meet.
+    pub fn add_part(&mut self, kind: PartKind) {
+        let sym = self.symmetry;
+        let sel = self.selected.or_else(|| self.design.root().map(|r| r.id));
+        let mut new_id = None;
+        self.edit(|d| {
+            let mut part = Part::new(kind);
+            let Some(parent_id) = sel else {
+                new_id = Some(d.add(part, None));
+                return;
+            };
+            let Some(parent) = d.part(parent_id).cloned() else {
+                return;
+            };
+            let pp = parent.all_params();
+            let taken = |node: &str| d.children(parent_id).any(|c| c.attach.node == node);
+            let nodes = geometry::nodes(parent.part, &pp);
+            let stack = kind.def().stack;
+            let pick_node = |name: &str| {
+                nodes
+                    .iter()
+                    .find(|n| n.name == name && !taken(name))
+                    .map(|n| (n.name, n.radius))
+            };
+            let tops_first = matches!(
+                kind,
+                PartKind::Nose | PartKind::Parachute | PartKind::Seeker | PartKind::Capsule
+            );
+            let node = if stack {
+                if tops_first {
+                    pick_node("top").or_else(|| pick_node("bottom"))
+                } else {
+                    pick_node("bottom").or_else(|| pick_node("top"))
+                }
+            } else if kind == PartKind::Wheel && parent.part == PartKind::CarBody {
+                pick_node("wheel_front").or_else(|| pick_node("wheel_rear"))
+            } else if kind == PartKind::Motor && parent.part == PartKind::CarBody {
+                pick_node("engine")
+            } else {
+                None
+            };
+            match node {
+                Some((name, radius)) => {
+                    part.attach = Attach::node(name);
+                    if radius > 0.01 {
+                        for key in ["radius", "radius_top", "radius_bottom"] {
+                            if kind.def().param(key).is_some() {
+                                part.set(key, radius);
+                            }
+                        }
+                    }
+                    if name.starts_with("wheel") {
+                        part.symmetry = Symmetry::MIRROR;
+                    }
+                }
+                None => {
+                    part.attach = Attach::surface(0.5, 0.0);
+                    part.symmetry = sym;
+                }
+            }
+            if kind.def().stages {
+                part.stage = Some(d.last_stage().max(1));
+            }
+            new_id = Some(d.add(part, Some(parent_id)));
+        });
+        if new_id.is_some() {
+            self.selected = new_id;
+        }
+    }
+
+    /// Delete the selection and everything on it.
+    pub fn delete_selected(&mut self) {
+        let Some(id) = self.selected else {
+            return;
+        };
+        let parent = self.design.part(id).and_then(|p| p.parent);
+        self.edit(|d| {
+            d.remove(id);
+        });
+        self.selected = parent.or_else(|| self.design.root().map(|r| r.id));
+    }
+
+    pub fn selected_part(&self) -> Option<&Part> {
+        self.selected.and_then(|id| self.design.part(id))
+    }
+
+    pub fn save(&mut self) {
+        let name: String = self
+            .design
+            .name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let path = std::path::Path::new(DESIGN_DIR).join(format!("{name}.json"));
+        let r = std::fs::create_dir_all(DESIGN_DIR)
+            .and_then(|_| std::fs::write(&path, self.design.to_json()));
+        self.note = match r {
+            Ok(_) => format!("Saved {}", path.display()),
+            Err(e) => format!("Not saved: {e}"),
+        };
+    }
+
+    /// Load `designs/<name>.json` (or a path).
+    pub fn load(&mut self, name: &str) {
+        let path = if name.ends_with(".json") {
+            std::path::PathBuf::from(name)
+        } else {
+            std::path::Path::new(DESIGN_DIR).join(format!("{name}.json"))
+        };
+        match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| CraftDesign::from_json(&t))
+        {
+            Ok(d) => {
+                self.replace(d);
+                self.note = format!("Loaded {}", path.display());
+            }
+            Err(e) => self.note = format!("Not loaded: {e}"),
+        }
+    }
+}
+
+/// The craft's body entity (drawn parts hang under it).
+#[derive(Component)]
+pub struct CraftBody;
+
+/// Redraw the craft after a change.
+pub fn rebuild(world: &mut World) {
+    let (version, built, body) = {
+        let e = world.resource::<Editor>();
+        (e.version, e.built, e.body)
+    };
+    let body = match body.filter(|b| world.get_entity(*b).is_ok()) {
+        Some(b) => b,
+        None => {
+            let b = world
+                .spawn((Name::new("craft"), CraftBody, Transform::default()))
+                .id();
+            world.resource_mut::<Editor>().body = Some(b);
+            world.resource_mut::<Editor>().built = 0;
+            b
+        }
+    };
+    if version == built && built != 0 {
+        return;
+    }
+    let (design, placed, lift) = {
+        let e = world.resource::<Editor>();
+        (e.design.clone(), e.placed.clone(), e.lift)
+    };
+    mesh::despawn_visuals(world, body);
+    let t = std::time::Instant::now();
+    mesh::spawn_now(world, body, &design, &placed);
+    if let Some(mut tf) = world.get_mut::<Transform>(body) {
+        tf.translation = DVec3::new(0.0, lift as f64, 0.0);
+    }
+    tracing::info!(
+        "{}: {} parts drawn in {:.0} ms",
+        design.name,
+        placed.len(),
+        t.elapsed().as_secs_f32() * 1000.0
+    );
+    world.resource_mut::<Editor>().built = version;
+}
+
+/// A marker sphere or arrow.
+#[derive(Component)]
+pub struct Marker;
+
+/// Centre of mass, centre of lift and thrust markers, plus the selected part's attach
+/// nodes, redrawn when the design or selection changes.
+pub fn markers(
+    mut commands: Commands,
+    editor: Res<Editor>,
+    old: Query<Entity, With<Marker>>,
+    mut last: Local<(u64, Option<u32>, bool, bool)>,
+) {
+    let key = (
+        editor.version,
+        editor.selected,
+        editor.show_markers,
+        editor.show_nodes,
+    );
+    if *last == key {
+        return;
+    }
+    *last = key;
+    for e in &old {
+        commands.entity(e).despawn();
+    }
+    let up = Vec3::Y * editor.lift;
+    let s = &editor.stats;
+    let size = (editor.stats.size.length() * 0.012).clamp(0.05, 1.5);
+    let unlit = |hex: u32| {
+        let mut m = StandardMaterial::hex(hex);
+        m.unlit = true;
+        m
+    };
+    let ball = |c: &mut Commands, at: Vec3, r: f32, hex: u32| {
+        let mut mr = MeshRenderer::new(
+            Shape::Sphere {
+                radius: r,
+                segments: 24,
+            },
+            unlit(hex),
+        );
+        mr.cast_shadows = false;
+        c.spawn((
+            Marker,
+            Transform::from_translation((at + up).as_dvec3()),
+            mr,
+        ));
+    };
+    let rod = |c: &mut Commands, from: Vec3, to: Vec3, r: f32, hex: u32| {
+        let d = to - from;
+        let len = d.length();
+        if len < 1e-4 {
+            return;
+        }
+        let mut mr = MeshRenderer::new(
+            Shape::Cylinder {
+                radius: r,
+                height: len,
+                segments: 12,
+            },
+            unlit(hex),
+        );
+        mr.cast_shadows = false;
+        let q = Quat::from_rotation_arc(Vec3::Y, d / len);
+        c.spawn((
+            Marker,
+            Transform::from_translation((from + d * 0.5 + up).as_dvec3()).with_rotation(q),
+            mr,
+        ));
+    };
+    if editor.show_markers {
+        // Each marker sits inside the hull, so a pin carries it out: up above a plane, car
+        // or boat (its fore-and-aft place is what matters), out to the side of a rocket.
+        let (lo, hi) = engine_vehicles::craft::resolve::bounds(&editor.placed);
+        let vertical = editor.design.kind.vertical();
+        let pin = |c: &mut Commands, at: Vec3, slot: f32, r: f32, hex: u32| {
+            let tip = if vertical {
+                Vec3::new(hi.x + size * (5.0 + 3.0 * slot), at.y, at.z)
+            } else {
+                Vec3::new(at.x, hi.y + size * (5.0 + 3.0 * slot), at.z)
+            };
+            ball(c, at, r * 0.6, hex);
+            rod(c, at, tip, r * 0.12, hex);
+            ball(c, tip, r, hex);
+        };
+        let _ = lo;
+        pin(&mut commands, s.com, 0.0, size, 0xffd21f);
+        if let Some(col) = s.col {
+            pin(&mut commands, col, 1.0, size * 0.85, 0x2f8cff);
+        }
+        if let Some(at) = s.cot {
+            let dir = if vertical { Vec3::Y } else { Vec3::NEG_Z };
+            pin(&mut commands, at, 2.0, size * 0.7, 0xff7a1a);
+            // The thrust line, drawn out of the exhaust side so it shows.
+            rod(
+                &mut commands,
+                at,
+                at - dir * size * 10.0,
+                size * 0.18,
+                0xff7a1a,
+            );
+        }
+    }
+    // The selected part's free attach nodes (green dots).
+    if editor.show_nodes
+        && let Some(sel) = editor.selected
+        && let Some(i) = editor
+            .placed
+            .iter()
+            .position(|p| p.source == sel && p.copy == 0)
+    {
+        let p = &editor.placed[i];
+        let taken: Vec<String> = editor
+            .design
+            .children(sel)
+            .map(|c| c.attach.node.clone())
+            .collect();
+        for n in geometry::nodes(p.kind, &p.params) {
+            if taken.iter().any(|t| t == n.name) || n.name == "side" {
+                continue;
+            }
+            ball(&mut commands, p.to_craft(n.pos), size * 0.5, 0x3ddc84);
+        }
+    }
+}
+
+/// Ray against a part's bounds box (part frame): distance along the ray.
+fn hit_part(p: &Placed, origin: Vec3, dir: Vec3) -> Option<f32> {
+    let (lo, hi) = Form::of(p.kind, &p.params).bounds();
+    let o = p.to_local(origin);
+    let d = p.to_local(origin + dir) - o;
+    let mut t0 = 0.0f32;
+    let mut t1 = f32::MAX;
+    for k in 0..3 {
+        let (a, b, oo, dd) = (lo[k], hi[k], o[k], d[k]);
+        if dd.abs() < 1e-8 {
+            if oo < a || oo > b {
+                return None;
+            }
+            continue;
+        }
+        let (mut ta, mut tb) = ((a - oo) / dd, (b - oo) / dd);
+        if ta > tb {
+            std::mem::swap(&mut ta, &mut tb);
+        }
+        t0 = t0.max(ta);
+        t1 = t1.min(tb);
+        if t0 > t1 {
+            return None;
+        }
+    }
+    Some(t0)
+}
+
+/// Click a part to select it.
+pub fn pick(
+    mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<Mouse>,
+    window: Res<engine::core::window::Window>,
+    ui: Option<Res<engine_ui::input::UiInputState>>,
+    cams: Query<(&Transform, &Camera)>,
+    mut editor: ResMut<Editor>,
+    mut press: Local<Option<Vec2>>,
+) {
+    if ui.is_some_and(|u| u.hit.is_some()) {
+        return;
+    }
+    let Some(px) = motion.position else {
+        return;
+    };
+    if mouse.just_pressed(MouseButton::Left) {
+        *press = Some(px);
+    }
+    // A click, not an orbit drag.
+    if !mouse.just_released(MouseButton::Left) || press.is_none_or(|p| p.distance(px) > 6.0) {
+        return;
+    }
+    let Ok((t, cam)) = cams.single() else {
+        return;
+    };
+    let fov = match cam.projection {
+        Projection::Perspective { fov_y_deg, .. } => fov_y_deg.to_radians(),
+        _ => 0.6,
+    };
+    let (w, h) = (window.width.max(1) as f32, window.height.max(1) as f32);
+    let x = px.x / w * 2.0 - 1.0;
+    let y = 1.0 - px.y / h * 2.0;
+    let th = (fov * 0.5).tan();
+    let dir = t.rotation * Vec3::new(x * th * w / h, y * th, -1.0).normalize();
+    let origin = t.translation.as_vec3() - Vec3::Y * editor.lift;
+    let best = editor
+        .placed
+        .iter()
+        .filter_map(|p| hit_part(p, origin, dir).map(|d| (d, p.source)))
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    editor.selected = best.map(|b| b.1).or(editor.selected);
+    let _ = catalog::CATALOG.len();
+}

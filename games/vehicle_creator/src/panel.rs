@@ -1,0 +1,782 @@
+//! The creator's panels. Left: presets, undo and save, and three tabs: Parts (the palette
+//! by category, and the craft's part tree to select from), Part (the selected part's sliders
+//! and choices, where it sits, symmetry, stage, paint) and Craft (name, kind, livery).
+//! Right: the live readouts (mass, delta-v and thrust-to-weight per stage, stability,
+//! draft, lift, acceleration) and warnings.
+//!
+//! Sliders write into `UiData` under `vc_part` (the selected part's parameters) and
+//! `vc_attach` (where it sits); [`sync`] carries edits into the design as undoable changes.
+
+use bevy_ecs::message::MessageCursor;
+use engine::prelude::*;
+use engine_ui::input::read_events;
+use engine_ui::style::{Overflow, Position};
+use engine_ui::widgets::{self, Slider};
+use engine_ui::{El, Screen, UiData, UiEvent, el, screens};
+use engine_vehicles::craft::catalog::{CATALOG, Category, PartKind};
+use engine_vehicles::craft::{CraftKind, Livery, Symmetry, presets};
+use serde_json::{Map, Value};
+
+use crate::editor::Editor;
+
+const TABS: [&str; 3] = ["Parts", "Part", "Craft"];
+
+/// Livery swatches (sRGB hex).
+const SWATCHES: [u32; 16] = [
+    0xe9e7e2, 0xf4f1ea, 0x22252b, 0x3a3f47, 0x9aa0a6, 0xc8452c, 0xb3261e, 0xe0a21b, 0x2f6fb3,
+    0x1d3f6e, 0x2f7d4f, 0x14532d, 0x6b4fa0, 0x0f7c8a, 0xd86a2a, 0x111214,
+];
+
+#[derive(Resource, Debug)]
+pub struct CreatorUi {
+    tab: usize,
+    left: Option<Entity>,
+    right: Option<Entity>,
+    /// What the panels show was built for this design version and selection.
+    shown: (u64, Option<u32>, usize),
+    data_version: u64,
+}
+
+pub fn setup(world: &mut World) {
+    let tab = std::env::args()
+        .skip_while(|a| a != "--tab")
+        .nth(1)
+        .and_then(|t| TABS.iter().position(|n| n.eq_ignore_ascii_case(&t)))
+        .unwrap_or(0);
+    world.insert_resource(CreatorUi {
+        tab,
+        left: None,
+        right: None,
+        shown: (0, None, usize::MAX),
+        data_version: 0,
+    });
+    let preset_rows: Vec<El> =
+        presets::all()
+            .chunks(4)
+            .map(|row| {
+                El::new().class("row").children(row.iter().map(|(n, d)| {
+                    El::button(d.name.clone(), format!("vc.preset:{n}")).class("chip")
+                }))
+            })
+            .collect();
+    let left = El::new()
+        .class("panel")
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(20.0)
+                .top(20.0)
+                .bottom(20.0)
+                .width(470.0)
+                .gap(8.0)
+        })
+        .child(El::text("Vehicle creator").class("title"))
+        .child(El::text("{vc_status}").class("caption"))
+        .child(button_row(&[
+            ("Undo", "vc.undo"),
+            ("Redo", "vc.redo"),
+            ("Save", "vc.save"),
+            ("Load", "vc.load"),
+            ("Markers", "vc.markers"),
+        ]))
+        .children(preset_rows)
+        .child(
+            El::new()
+                .class("row")
+                .children(TABS.iter().enumerate().map(|(i, t)| {
+                    El::button(*t, format!("vc.tab:{i}"))
+                        .class("chip")
+                        .id(format!("vc_tab_{i}"))
+                })),
+        )
+        .child(
+            El::new()
+                .class("scroll")
+                .id("vc_left")
+                .with_style(|s| s.grow(1.0).overflow(Overflow::Scroll).gap(4.0)),
+        );
+    let right = El::new()
+        .class("panel")
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .right(20.0)
+                .top(20.0)
+                .width(400.0)
+                .gap(4.0)
+        })
+        .child(El::text("{vc_title}").class("title"))
+        .child(
+            El::new()
+                .id("vc_right")
+                .with_style(|s| s.column().gap(2.0).overflow(Overflow::Scroll)),
+        );
+    let screen = El::new().class("screen").child(left).child(right);
+    match screens::spawn_screen(
+        world,
+        Screen {
+            key: "vehicle_creator".into(),
+            layer: 5,
+            ..Default::default()
+        },
+        &screen,
+    ) {
+        Ok(sp) => {
+            let mut ui = world.resource_mut::<CreatorUi>();
+            ui.left = sp.get("vc_left");
+            ui.right = sp.get("vc_right");
+        }
+        Err(e) => tracing::warn!("creator panel: {e}"),
+    }
+}
+
+fn button_row(buttons: &[(&str, &str)]) -> El {
+    El::new().class("row").children(
+        buttons
+            .iter()
+            .map(|(label, action)| El::button(*label, *action).class("ghost")),
+    )
+}
+
+fn heading(text: &str) -> El {
+    El::text(text.to_uppercase())
+        .class("label_caps")
+        .with_style(|s| s.margin([10.0, 4.0, 2.0, 4.0]))
+}
+
+fn chips(items: impl Iterator<Item = (String, String, bool)>) -> Vec<El> {
+    let all: Vec<El> = items
+        .map(|(label, action, on)| El::button(label, action).class("chip").selected(on))
+        .collect();
+    all.chunks(4)
+        .map(|c| El::new().class("row").children(c.to_vec()))
+        .collect()
+}
+
+fn slider(label: &str, bind: String, min: f32, max: f32, step: f32, unit: &str) -> El {
+    widgets::slider_row(
+        &if unit.is_empty() {
+            label.to_string()
+        } else {
+            format!("{label} ({unit})")
+        },
+        Slider {
+            value: min,
+            min,
+            max,
+            step,
+            bind,
+            decimals: if step >= 1.0 {
+                0
+            } else if step >= 0.1 {
+                1
+            } else {
+                2
+            },
+            ..Default::default()
+        },
+    )
+}
+
+fn category_parts(c: Category) -> impl Iterator<Item = &'static engine_vehicles::craft::PartDef> {
+    CATALOG.iter().filter(move |d| d.category == c)
+}
+
+fn left_content(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
+    let mut out = Vec::new();
+    match TABS[ui.tab] {
+        "Parts" => {
+            out.push(
+                El::text("Pick a part to add it to the selected one.")
+                    .class("caption")
+                    .with_style(|s| s.margin([4.0, 4.0, 0.0, 4.0])),
+            );
+            for c in Category::ALL {
+                out.push(heading(c.name()));
+                out.extend(chips(
+                    category_parts(c)
+                        .map(|d| (d.name.to_string(), format!("vc.add:{}", d.id), false)),
+                ));
+            }
+            out.push(heading("This craft"));
+            // The part tree, indented.
+            let mut rows = Vec::new();
+            fn walk(ed: &Editor, id: u32, depth: usize, rows: &mut Vec<El>) {
+                let Some(p) = ed.design.part(id) else {
+                    return;
+                };
+                let name = if p.label.is_empty() {
+                    p.part.def().name.to_string()
+                } else {
+                    p.label.clone()
+                };
+                let copies = p.symmetry.copies();
+                let label = format!(
+                    "{}{}{}{}",
+                    "    ".repeat(depth),
+                    name,
+                    if copies > 1 {
+                        format!(" ×{copies}")
+                    } else {
+                        String::new()
+                    },
+                    p.stage
+                        .map(|s| format!("  · stage {s}"))
+                        .unwrap_or_default()
+                );
+                rows.push(
+                    El::button(label, format!("vc.select:{id}"))
+                        .class("ghost")
+                        .selected(ed.selected == Some(id)),
+                );
+                let kids: Vec<u32> = ed.design.children(id).map(|c| c.id).collect();
+                for k in kids {
+                    walk(ed, k, depth + 1, rows);
+                }
+            }
+            if let Some(r) = ed.design.root() {
+                walk(ed, r.id, 0, &mut rows);
+            }
+            out.extend(rows);
+        }
+        "Part" => {
+            let Some(p) = ed.selected_part() else {
+                out.push(El::text("Nothing selected: click a part.").class("caption"));
+                return out;
+            };
+            let def = p.part.def();
+            out.push(heading(def.name));
+            out.push(El::text(def.blurb).class("caption"));
+            out.push(button_row(&[
+                ("Select parent", "vc.parent"),
+                ("Delete", "vc.delete"),
+            ]));
+            for spec in def.params {
+                if spec.is_choice() {
+                    out.push(
+                        El::text(spec.label)
+                            .class("caption")
+                            .with_style(|s| s.margin([4.0, 4.0, 0.0, 4.0])),
+                    );
+                    let now = p.param(spec.key).round() as usize;
+                    out.extend(chips(spec.choices.iter().enumerate().map(|(i, c)| {
+                        (
+                            c.to_string(),
+                            format!("vc.choice:{}:{i}", spec.key),
+                            i == now,
+                        )
+                    })));
+                } else {
+                    out.push(slider(
+                        spec.label,
+                        format!("vc_part.{}", spec.key),
+                        spec.min,
+                        spec.max,
+                        spec.step,
+                        spec.unit,
+                    ));
+                }
+            }
+            if p.parent.is_some() {
+                out.push(heading("Where it sits"));
+                if p.attach.node == "surface" {
+                    out.push(slider(
+                        "Along the parent",
+                        "vc_attach.along".into(),
+                        0.0,
+                        1.0,
+                        0.005,
+                        "",
+                    ));
+                    out.push(slider(
+                        "Around",
+                        "vc_attach.around_deg".into(),
+                        0.0,
+                        360.0,
+                        1.0,
+                        "deg",
+                    ));
+                } else {
+                    out.push(
+                        El::text(format!("On the parent's {} node", p.attach.node))
+                            .class("caption"),
+                    );
+                }
+                out.push(slider(
+                    "Out from the skin",
+                    "vc_attach.out_m".into(),
+                    -2.0,
+                    4.0,
+                    0.01,
+                    "m",
+                ));
+                out.push(slider(
+                    "Shift sideways",
+                    "vc_attach.ox".into(),
+                    -10.0,
+                    10.0,
+                    0.01,
+                    "m",
+                ));
+                out.push(slider(
+                    "Shift up",
+                    "vc_attach.oy".into(),
+                    -10.0,
+                    10.0,
+                    0.01,
+                    "m",
+                ));
+                out.push(slider(
+                    "Shift forward",
+                    "vc_attach.oz".into(),
+                    -10.0,
+                    10.0,
+                    0.01,
+                    "m",
+                ));
+                out.push(slider(
+                    "Pitch",
+                    "vc_attach.rx".into(),
+                    -180.0,
+                    180.0,
+                    1.0,
+                    "deg",
+                ));
+                out.push(slider(
+                    "Yaw",
+                    "vc_attach.ry".into(),
+                    -180.0,
+                    180.0,
+                    1.0,
+                    "deg",
+                ));
+                out.push(slider(
+                    "Roll",
+                    "vc_attach.rz".into(),
+                    -180.0,
+                    180.0,
+                    1.0,
+                    "deg",
+                ));
+                out.push(heading("Symmetry"));
+                let s = p.symmetry;
+                out.extend(chips(
+                    [1u8, 2, 3, 4, 6, 8]
+                        .into_iter()
+                        .map(|n| {
+                            (
+                                if n == 1 {
+                                    "Single".to_string()
+                                } else {
+                                    format!("×{n}")
+                                },
+                                format!("vc.sym:{n}"),
+                                s.count == n,
+                            )
+                        })
+                        .chain([("Mirror".to_string(), "vc.mirror".to_string(), s.mirror)]),
+                ));
+            }
+            if def.stages {
+                out.push(heading("Stage"));
+                out.push(
+                    El::new().class("row").children([
+                        El::button("Earlier", "vc.stage:-1").class("ghost"),
+                        El::text(match p.stage {
+                            Some(s) => format!("Stage {s}"),
+                            None => "Always on".into(),
+                        })
+                        .class("caption"),
+                        El::button("Later", "vc.stage:1").class("ghost"),
+                        El::button("Always on", "vc.stage:none").class("ghost"),
+                    ]),
+                );
+            }
+            out.push(heading("Paint"));
+            out.extend(chips(
+                ["Primary", "Secondary", "Accent", "Trim"]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| {
+                        (
+                            n.to_string(),
+                            format!("vc.paint:{i}"),
+                            p.paint as usize == i,
+                        )
+                    }),
+            ));
+        }
+        _ => {
+            out.push(heading("Kind"));
+            out.extend(chips(
+                [
+                    CraftKind::Rocket,
+                    CraftKind::Missile,
+                    CraftKind::Plane,
+                    CraftKind::Car,
+                    CraftKind::Boat,
+                    CraftKind::Airship,
+                    CraftKind::Spaceship,
+                ]
+                .into_iter()
+                .map(|k| {
+                    (
+                        format!("{k:?}"),
+                        format!("vc.kind:{k:?}"),
+                        ed.design.kind == k,
+                    )
+                }),
+            ));
+            out.push(heading("New design"));
+            out.extend(chips(
+                [
+                    ("Rocket", "capsule"),
+                    ("Plane", "cockpit"),
+                    ("Car", "car_body"),
+                    ("Boat", "hull"),
+                    ("Airship", "envelope"),
+                    ("Missile", "seeker"),
+                ]
+                .into_iter()
+                .map(|(n, root)| (n.to_string(), format!("vc.new:{n}:{root}"), false)),
+            ));
+            let l = ed.design.livery;
+            for (slot, name, now) in [
+                (0, "Primary", l.primary),
+                (1, "Secondary", l.secondary),
+                (2, "Accent", l.accent),
+                (3, "Trim", l.trim),
+            ] {
+                out.push(heading(&format!("{name} colour")));
+                out.extend(chips(SWATCHES.iter().map(|c| {
+                    (
+                        format!("#{c:06x}"),
+                        format!("vc.color:{slot}:{c:06x}"),
+                        *c == now,
+                    )
+                })));
+            }
+        }
+    }
+    out
+}
+
+fn right_content(ed: &Editor) -> Vec<El> {
+    let s = &ed.stats;
+    let mut out: Vec<El> = Vec::new();
+    for (k, v) in &s.lines {
+        if v.chars().count() > 22 {
+            // Too long for a row beside its label: the label over the value.
+            out.push(El::text(k.clone()).class("caption"));
+            out.push(El::text(v.clone()));
+        } else {
+            out.push(widgets::stat_row(k, v, None));
+        }
+    }
+    if !s.warnings.is_empty() {
+        out.push(heading("Check"));
+        for w in &s.warnings {
+            out.push(El::text(format!("• {w}")).class("caption"));
+        }
+    }
+    out
+}
+
+fn part_values(ed: &Editor) -> (Value, Value) {
+    let Some(p) = ed.selected_part() else {
+        return (Value::Null, Value::Null);
+    };
+    let mut m = Map::new();
+    for spec in p.part.def().params {
+        m.insert(spec.key.into(), Value::from(p.param(spec.key) as f64));
+    }
+    let a = &p.attach;
+    let mut at = Map::new();
+    for (k, v) in [
+        ("along", a.along),
+        ("around_deg", a.around_deg),
+        ("out_m", a.out_m),
+        ("ox", a.offset.x),
+        ("oy", a.offset.y),
+        ("oz", a.offset.z),
+        ("rx", a.rotation_deg.x),
+        ("ry", a.rotation_deg.y),
+        ("rz", a.rotation_deg.z),
+    ] {
+        at.insert(k.into(), Value::from(v as f64));
+    }
+    (Value::Object(m), Value::Object(at))
+}
+
+pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
+    let actions: Vec<String> = read_events(world, &mut seen)
+        .into_iter()
+        .filter_map(|e| match e {
+            UiEvent::Action { action, .. } => Some(action),
+            _ => None,
+        })
+        .collect();
+    for action in actions {
+        let Some(rest) = action.strip_prefix("vc.") else {
+            continue;
+        };
+        let (verb, arg) = rest.split_once(':').unwrap_or((rest, ""));
+        if verb == "tab" {
+            world.resource_mut::<CreatorUi>().tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
+            continue;
+        }
+        let mut ed = world.resource_mut::<Editor>();
+        let sel = ed.selected;
+        match verb {
+            "undo" => ed.undo(),
+            "redo" => ed.redo(),
+            "save" => ed.save(),
+            "load" => {
+                let name: String = ed
+                    .design
+                    .name
+                    .chars()
+                    .map(|c| {
+                        if c.is_alphanumeric() {
+                            c.to_ascii_lowercase()
+                        } else {
+                            '_'
+                        }
+                    })
+                    .collect();
+                ed.load(&name);
+            }
+            "markers" => {
+                ed.show_markers = !ed.show_markers;
+            }
+            "preset" => {
+                if let Some(d) = presets::by_name(arg) {
+                    ed.replace(d);
+                }
+            }
+            "add" => {
+                if let Some(k) = PartKind::from_id(arg) {
+                    ed.add_part(k);
+                }
+            }
+            "select" => ed.selected = arg.parse().ok(),
+            "parent" => {
+                if let Some(p) = ed.selected_part().and_then(|p| p.parent) {
+                    ed.selected = Some(p);
+                }
+            }
+            "delete" => ed.delete_selected(),
+            "choice" => {
+                if let (Some(id), Some((key, v))) = (sel, arg.split_once(':')) {
+                    let v: f32 = v.parse().unwrap_or(0.0);
+                    ed.edit(|d| {
+                        if let Some(p) = d.part_mut(id) {
+                            p.set(key, v);
+                        }
+                    });
+                }
+            }
+            "sym" | "mirror" => {
+                if let Some(id) = sel {
+                    let n: u8 = arg.parse().unwrap_or(1);
+                    let mut new_sym = None;
+                    ed.edit(|d| {
+                        if let Some(p) = d.part_mut(id) {
+                            if verb == "mirror" {
+                                p.symmetry.mirror = !p.symmetry.mirror;
+                            } else {
+                                p.symmetry.count = n;
+                            }
+                            new_sym = Some(p.symmetry);
+                        }
+                    });
+                    if let Some(s) = new_sym {
+                        ed.symmetry = s;
+                    }
+                } else if verb == "sym" {
+                    ed.symmetry = Symmetry::radial(arg.parse().unwrap_or(1));
+                }
+            }
+            "stage" => {
+                if let Some(id) = sel {
+                    ed.edit(|d| {
+                        if let Some(p) = d.part_mut(id) {
+                            p.stage = match arg {
+                                "none" => None,
+                                "1" => Some(p.stage.unwrap_or(0) + 1),
+                                _ => p.stage.map(|s| s.saturating_sub(1).max(1)),
+                            };
+                        }
+                    });
+                }
+            }
+            "paint" => {
+                if let Some(id) = sel {
+                    let slot: u8 = arg.parse().unwrap_or(0);
+                    ed.edit(|d| {
+                        if let Some(p) = d.part_mut(id) {
+                            p.paint = slot.min(3);
+                        }
+                    });
+                }
+            }
+            "color" => {
+                if let Some((slot, hex)) = arg.split_once(':')
+                    && let Ok(c) = u32::from_str_radix(hex, 16)
+                {
+                    let slot: u8 = slot.parse().unwrap_or(0);
+                    ed.edit(|d| {
+                        let l: &mut Livery = &mut d.livery;
+                        match slot {
+                            1 => l.secondary = c,
+                            2 => l.accent = c,
+                            3 => l.trim = c,
+                            _ => l.primary = c,
+                        }
+                    });
+                }
+            }
+            "kind" => {
+                let k = match arg {
+                    "Missile" => CraftKind::Missile,
+                    "Plane" => CraftKind::Plane,
+                    "Car" => CraftKind::Car,
+                    "Boat" => CraftKind::Boat,
+                    "Airship" => CraftKind::Airship,
+                    "Spaceship" => CraftKind::Spaceship,
+                    _ => CraftKind::Rocket,
+                };
+                ed.edit(|d| d.kind = k);
+            }
+            "new" => {
+                if let Some((name, root)) = arg.split_once(':')
+                    && let Some(k) = PartKind::from_id(root)
+                {
+                    let kind = match name {
+                        "Plane" => CraftKind::Plane,
+                        "Car" => CraftKind::Car,
+                        "Boat" => CraftKind::Boat,
+                        "Airship" => CraftKind::Airship,
+                        "Missile" => CraftKind::Missile,
+                        _ => CraftKind::Rocket,
+                    };
+                    let mut d =
+                        engine_vehicles::craft::CraftDesign::new(&format!("New {name}"), kind);
+                    d.add(engine_vehicles::craft::Part::new(k), None);
+                    ed.replace(d);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn sync(world: &mut World) {
+    // Status line.
+    let status = {
+        let ed = world.resource::<Editor>();
+        if ed.note.is_empty() {
+            "Click a part to select it · left-drag orbit · right-drag pan · scroll zoom".to_string()
+        } else {
+            ed.note.clone()
+        }
+    };
+    let title = {
+        let ed = world.resource::<Editor>();
+        format!("{} · {} parts", ed.design.name, ed.placed.len())
+    };
+    {
+        let mut data = world.resource_mut::<UiData>();
+        // Only on change: every set bumps the data version the sliders are watched by.
+        for (k, v) in [("vc_status", status), ("vc_title", title)] {
+            if data.get(k).and_then(|x| x.as_str()) != Some(v.as_str()) {
+                data.set(k, v);
+            }
+        }
+    }
+    let (version, selected, tab) = {
+        let ed = world.resource::<Editor>();
+        (ed.version, ed.selected, world.resource::<CreatorUi>().tab)
+    };
+    let shown = world.resource::<CreatorUi>().shown;
+    let data_version = world.resource::<UiData>().version;
+    if shown != (version, selected, tab) {
+        // Rebuild the panels and write the selection's values for the sliders.
+        let (vals, attach) = part_values(world.resource::<Editor>());
+        {
+            let mut data = world.resource_mut::<UiData>();
+            data.set("vc_part", vals);
+            data.set("vc_attach", attach);
+        }
+        let (left, right) = {
+            let ui = world.resource::<CreatorUi>();
+            (ui.left, ui.right)
+        };
+        let lc = left_content(world.resource::<CreatorUi>(), world.resource::<Editor>());
+        let rc = right_content(world.resource::<Editor>());
+        if let Some(l) = left
+            && let Err(e) = el::replace_children(world, l, &lc)
+        {
+            tracing::warn!("creator panel: {e}");
+        }
+        if let Some(r) = right
+            && let Err(e) = el::replace_children(world, r, &rc)
+        {
+            tracing::warn!("creator panel: {e}");
+        }
+        let v = world.resource::<UiData>().version;
+        let mut ui = world.resource_mut::<CreatorUi>();
+        ui.shown = (version, selected, tab);
+        ui.data_version = v;
+        return;
+    }
+    if data_version == world.resource::<CreatorUi>().data_version {
+        return;
+    }
+    world.resource_mut::<CreatorUi>().data_version = data_version;
+    // A slider moved: carry it into the design.
+    let (vals, attach) = {
+        let data = world.resource::<UiData>();
+        (data.get("vc_part").cloned(), data.get("vc_attach").cloned())
+    };
+    let mut ed = world.resource_mut::<Editor>();
+    let Some(id) = ed.selected else {
+        return;
+    };
+    let get = |v: &Option<Value>, k: &str| -> Option<f32> {
+        v.as_ref()?.get(k)?.as_f64().map(|f| f as f32)
+    };
+    ed.edit(|d| {
+        let Some(p) = d.part_mut(id) else {
+            return;
+        };
+        for spec in p.part.def().params {
+            if spec.is_choice() {
+                continue;
+            }
+            if let Some(v) = get(&vals, spec.key)
+                && (v - p.param(spec.key)).abs() > 1e-6
+            {
+                p.set(spec.key, v);
+            }
+        }
+        let a = &mut p.attach;
+        let set = |slot: &mut f32, k: &str| {
+            if let Some(v) = get(&attach, k) {
+                *slot = v;
+            }
+        };
+        set(&mut a.along, "along");
+        set(&mut a.around_deg, "around_deg");
+        set(&mut a.out_m, "out_m");
+        set(&mut a.offset.x, "ox");
+        set(&mut a.offset.y, "oy");
+        set(&mut a.offset.z, "oz");
+        set(&mut a.rotation_deg.x, "rx");
+        set(&mut a.rotation_deg.y, "ry");
+        set(&mut a.rotation_deg.z, "rz");
+    });
+    // The panel stays as it is (its sliders already show the values).
+    let v = ed.version;
+    let sel = ed.selected;
+    let mut ui = world.resource_mut::<CreatorUi>();
+    ui.shown = (v, sel, ui.tab);
+}

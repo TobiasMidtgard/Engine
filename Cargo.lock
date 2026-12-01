@@ -5390,6 +5390,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "vehicle_creator"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine",
+ "engine_ui",
+ "engine_vehicles",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "vello_common"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

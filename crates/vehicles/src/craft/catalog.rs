@@ -285,7 +285,13 @@ pub static CATALOG: &[PartDef] = &[
             num("radius_top", "Top radius", 0.05, 7.0, 1.0, 0.05, "m"),
             num("radius_bottom", "Bottom radius", 0.05, 7.0, 1.0, 0.05, "m"),
             num("squareness", "Squareness", 0.0, 1.0, 0.0, 0.05, ""),
-            pick("finish", "Finish", FINISHES, 0.0)
+            pick("finish", "Finish", FINISHES, 0.0),
+            pick(
+                "windows",
+                "Cabin windows",
+                &["none", "one row", "row and cheatline"],
+                0.0
+            )
         ]
     ),
     def!(
@@ -350,7 +356,8 @@ pub static CATALOG: &[PartDef] = &[
             pick("cycle", "Cycle", CYCLES, 0.0),
             pick("propellant", "Propellant", PROPELLANTS, 0.0),
             num("gimbal_deg", "Gimbal", 0.0, 12.0, 5.0, 0.5, "deg"),
-            num("count", "Engines in cluster", 1.0, 33.0, 1.0, 1.0, "")
+            num("count", "Engines in cluster", 1.0, 33.0, 1.0, 1.0, ""),
+            num("skirt", "Thrust skirt radius", 0.0, 7.0, 0.0, 0.05, "m")
         ]
     ),
     def!(

@@ -143,8 +143,13 @@ pub fn seat_on_parent(
 ) -> (Vec3, Quat) {
     let a = &part.attach;
     let turn = k as f32 / n.max(1) as f32 * 360.0;
-    let (pt, normal) = if a.node == "surface" {
-        surface(parent_kind, parent_params, a.along, a.around_deg + turn)
+    // Copy 0 is seated on its own; the others are copy 0 turned about the parent's axis, so
+    // every copy sits the same way round (seating each against a slanted normal would pick
+    // its own shortest arc and could flip a fin's chord).
+    let (pt, normal, n0) = if a.node == "surface" {
+        let (_, n0) = surface(parent_kind, parent_params, a.along, a.around_deg);
+        let (pt, normal) = surface(parent_kind, parent_params, a.along, a.around_deg + turn);
+        (pt, normal, n0)
     } else {
         let node = find_node(parent_kind, parent_params, &a.node).unwrap_or(Node {
             name: "origin",
@@ -153,15 +158,20 @@ pub fn seat_on_parent(
             radius: 0.0,
         });
         let r = Quat::from_rotation_y(turn.to_radians());
-        (r * node.pos, r * node.normal)
+        (r * node.pos, r * node.normal, node.normal)
     };
+    let turn_q = [turn, -turn]
+        .map(|t| Quat::from_rotation_y(t.to_radians()))
+        .into_iter()
+        .max_by(|x, y| (*x * n0).dot(normal).total_cmp(&(*y * n0).dot(normal)))
+        .unwrap_or(Quat::IDENTITY);
     let name = if a.child_node.is_empty() {
         default_child_node(part.part, &a.node)
     } else {
         a.child_node.as_str()
     };
     let cn = child_node(part.part, params, name);
-    let q = seat(&cn, normal, euler(a.rotation_deg));
+    let q = turn_q * seat(&cn, n0, euler(a.rotation_deg));
     let p = pt + normal * a.out_m - q * cn.pos + a.offset;
     (p, q)
 }

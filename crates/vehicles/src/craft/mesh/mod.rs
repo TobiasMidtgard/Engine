@@ -1,0 +1,524 @@
+//! Drawn parts: every placed part's procedural mesh in shared, physically sized materials,
+//! spawned as children of the craft's body. Control surfaces deflect, propellers and ship
+//! screws spin and wheels ride their suspension through the vehicle module's visual
+//! components ([`SurfaceVisual`], [`PropellerVisual`], [`WheelVisual`]).
+//!
+//! Meshes are cached in the world's mesh store by part kind, parameters and mirroring (and
+//! a hull's waterline); colours live in the materials, so repainting a livery reuses every
+//! mesh.
+
+pub mod car_body;
+pub mod materials;
+pub mod parts;
+pub mod shapes;
+
+use std::collections::HashMap;
+
+use engine_assets::Assets;
+use engine_core::math::{Quat, Vec3};
+use engine_core::prelude::*;
+use engine_render::{Image, MaterialRef, Mesh, MeshRef, MeshRenderer, StandardMaterial};
+
+use super::catalog::PartKind;
+use super::resolve::Placed;
+use super::{CraftDesign, CraftKind};
+use crate::models::aircraft::toolkit;
+use crate::visuals::{PropellerPart, PropellerVisual, SurfaceVisual, WheelVisual};
+use materials::Mat;
+use parts::{Context, Drawn, Mover, Paint, Piece};
+
+/// A drawn piece of a craft: which placed part (index into the resolved list) and design
+/// part it shows. Pickers and highlights in the creator go through it.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CraftVisual {
+    pub placed: usize,
+    pub source: u32,
+}
+
+/// Stand-in colours a part is drawn with; swapped for the livery's when spawned, so meshes
+/// don't depend on paint.
+const CANON: Paint = Paint {
+    own: 0x000001,
+    primary: 0x000002,
+    secondary: 0x000003,
+    accent: 0x000004,
+    trim: 0x000005,
+};
+
+fn repaint(m: Mat, paint: &Paint) -> Mat {
+    let swap = |c: u32| match c {
+        0x000001 => paint.own,
+        0x000002 => paint.primary,
+        0x000003 => paint.secondary,
+        0x000004 => paint.accent,
+        0x000005 => paint.trim,
+        other => other,
+    };
+    match m {
+        Mat::Panels(c) => Mat::Panels(swap(c)),
+        Mat::Gloss(c) => Mat::Gloss(swap(c)),
+        Mat::Satin(c) => Mat::Satin(swap(c)),
+        Mat::Fabric(c) => Mat::Fabric(swap(c)),
+        other => other,
+    }
+}
+
+/// One cached piece: its material (canonical colours) and mesh key.
+#[derive(Clone)]
+struct Cached {
+    mat: Mat,
+    mesh: String,
+}
+
+#[derive(Clone)]
+enum CachedMover {
+    Surface {
+        pivot: Vec3,
+        axis: Vec3,
+        te: Vec3,
+        pieces: Vec<Cached>,
+    },
+    Prop {
+        hub: Vec3,
+        axis: Vec3,
+        pieces: Vec<Cached>,
+        blur: Option<Cached>,
+    },
+    Wheel {
+        center: Vec3,
+        pieces: Vec<Cached>,
+        /// The same wheel mirrored (left side).
+        mirrored: Vec<Cached>,
+        max_travel: f32,
+    },
+}
+
+#[derive(Clone, Default)]
+struct CachedDrawn {
+    fixed: Vec<Cached>,
+    movers: Vec<CachedMover>,
+}
+
+/// Part drawings already meshed, by key.
+#[derive(Resource, Default)]
+struct DrawCache(HashMap<String, CachedDrawn>);
+
+/// Merge pieces that share a material.
+fn merge_by_mat(pieces: Vec<Piece>) -> Vec<Piece> {
+    let mut out: Vec<Piece> = Vec::new();
+    for p in pieces {
+        if let Some(o) = out.iter_mut().find(|o| o.mat == p.mat) {
+            o.mesh.merge(&p.mesh);
+        } else {
+            out.push(p);
+        }
+    }
+    out
+}
+
+fn mirror_v(v: Vec3) -> Vec3 {
+    Vec3::new(-v.x, v.y, v.z)
+}
+
+fn mirror_mesh(m: &Mesh) -> Mesh {
+    toolkit::mirrored_x(m)
+}
+
+/// Draw (or fetch) a part's pieces, registering their meshes.
+fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
+    let wl = ctx.waterline.map_or(-1, |w| (w * 100.0).round() as i32);
+    let key = format!(
+        "{}/{}/{:016x}/{}/{}",
+        materials::PREFIX,
+        p.kind.id(),
+        p.params.hash(),
+        if p.mirrored { "m" } else { "r" },
+        wl
+    );
+    if let Some(c) = world
+        .get_resource::<DrawCache>()
+        .and_then(|c| c.0.get(&key))
+    {
+        return c.clone();
+    }
+    let drawn: Drawn = parts::draw(p.kind, &p.params, CANON, ctx);
+    let mut meshes: Vec<(String, Mesh)> = Vec::new();
+    let mut store = |name: String, mesh: Mesh| -> String {
+        meshes.push((name.clone(), mesh));
+        name
+    };
+    let flip = |m: Mesh| if p.mirrored { mirror_mesh(&m) } else { m };
+    let mut out = CachedDrawn::default();
+    for (k, pc) in merge_by_mat(drawn.fixed).into_iter().enumerate() {
+        out.fixed.push(Cached {
+            mat: pc.mat,
+            mesh: store(format!("{key}/f{k}"), flip(pc.mesh)),
+        });
+    }
+    for (mi, m) in drawn.movers.into_iter().enumerate() {
+        match m {
+            Mover::Surface {
+                pivot,
+                axis,
+                te,
+                pieces,
+            } => {
+                let (pv, ax, te) = if p.mirrored {
+                    (mirror_v(pivot), mirror_v(axis), mirror_v(te))
+                } else {
+                    (pivot, axis, te)
+                };
+                let pieces = merge_by_mat(pieces)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, pc)| Cached {
+                        mat: pc.mat,
+                        mesh: store(
+                            format!("{key}/s{mi}/{k}"),
+                            shapes::moved(flip(pc.mesh), -pv),
+                        ),
+                    })
+                    .collect();
+                out.movers.push(CachedMover::Surface {
+                    pivot: pv,
+                    axis: ax,
+                    te,
+                    pieces,
+                });
+            }
+            Mover::Prop {
+                hub,
+                axis,
+                pieces,
+                blur,
+            } => {
+                let pieces = merge_by_mat(pieces)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, pc)| Cached {
+                        mat: pc.mat,
+                        mesh: store(format!("{key}/p{mi}/{k}"), pc.mesh),
+                    })
+                    .collect();
+                let blur = blur.map(|b| Cached {
+                    mat: b.mat,
+                    mesh: store(format!("{key}/p{mi}/blur"), b.mesh),
+                });
+                let (hub, axis) = if p.mirrored {
+                    (mirror_v(hub), mirror_v(axis))
+                } else {
+                    (hub, axis)
+                };
+                out.movers.push(CachedMover::Prop {
+                    hub,
+                    axis,
+                    pieces,
+                    blur,
+                });
+            }
+            Mover::Wheel {
+                center,
+                pieces,
+                max_travel,
+            } => {
+                let pieces = merge_by_mat(pieces);
+                let right: Vec<Cached> = pieces
+                    .iter()
+                    .enumerate()
+                    .map(|(k, pc)| Cached {
+                        mat: pc.mat,
+                        mesh: store(format!("{key}/w{mi}/r{k}"), pc.mesh.clone()),
+                    })
+                    .collect();
+                let left: Vec<Cached> = pieces
+                    .iter()
+                    .enumerate()
+                    .map(|(k, pc)| Cached {
+                        mat: pc.mat,
+                        mesh: store(format!("{key}/w{mi}/l{k}"), mirror_mesh(&pc.mesh)),
+                    })
+                    .collect();
+                out.movers.push(CachedMover::Wheel {
+                    center: if p.mirrored { mirror_v(center) } else { center },
+                    pieces: right,
+                    mirrored: left,
+                    max_travel,
+                });
+            }
+        }
+    }
+    if let Some(mut store) = world.get_resource_mut::<Assets<Mesh>>() {
+        for (k, m) in meshes {
+            store.insert_keyed(&k, m);
+        }
+    }
+    world
+        .get_resource_or_insert_with(DrawCache::default)
+        .0
+        .insert(key, out.clone());
+    out
+}
+
+fn renderer(world: &mut World, c: &Cached, paint: &Paint) -> MeshRenderer {
+    let mat = materials::ensure(world, repaint(c.mat, paint));
+    let mut r = MeshRenderer::new(MeshRef::Asset(c.mesh.clone()), MaterialRef::Asset(mat));
+    r.cast_shadows = c.mat != Mat::Blur;
+    r
+}
+
+/// Where each wheel and gear part sits in the [`crate::wheels::Wheels`] list that
+/// `compile::wheels` builds (placed indices in that order).
+pub fn wheel_order(placed: &[Placed]) -> Vec<usize> {
+    super::compile::wheel_sources(placed)
+}
+
+/// Spawn the drawn parts of a craft under `body`.
+pub fn spawn_visuals(
+    commands: &mut Commands,
+    body: Entity,
+    design: &CraftDesign,
+    placed: &[Placed],
+) {
+    let (design, placed) = (design.clone(), placed.to_vec());
+    commands.queue(move |world: &mut World| spawn_now(world, body, &design, &placed));
+}
+
+/// Spawn the drawn parts of a craft under `body` straight away (the creator rebuilds with
+/// it after every edit).
+pub fn spawn_now(world: &mut World, body: Entity, design: &CraftDesign, placed: &[Placed]) {
+    let draws = world.contains_resource::<Assets<Mesh>>()
+        && world.contains_resource::<Assets<Image>>()
+        && world.contains_resource::<Assets<StandardMaterial>>();
+    if !draws || world.get_entity(body).is_err() {
+        return;
+    }
+    let waterline = if placed.iter().any(|p| p.kind == PartKind::Hull) {
+        super::stats::stats(design).number("draft")
+    } else {
+        None
+    };
+    // Which aero surface and engine each panel and propulsor is, in the order compile lists
+    // them.
+    let vertical = design.kind.vertical();
+    let aircraft = if vertical {
+        None
+    } else {
+        super::compile::aircraft(design.kind, placed)
+    };
+    let mut surface_of = vec![None; placed.len()];
+    let mut engine_of = vec![None; placed.len()];
+    let (mut si, mut ei) = (0usize, 0usize);
+    for (i, p) in placed.iter().enumerate() {
+        if matches!(p.kind, PartKind::Wing | PartKind::Fin | PartKind::Rudder)
+            && super::stats::panel_aero(p).is_some()
+        {
+            surface_of[i] = Some(si);
+            si += 1;
+        }
+        if !vertical
+            && matches!(
+                p.kind,
+                PartKind::Jet | PartKind::Propeller | PartKind::Screw | PartKind::RocketEngine
+            )
+        {
+            engine_of[i] = Some(ei);
+            ei += 1;
+        }
+    }
+    let mut wheel_of = vec![None; placed.len()];
+    for (w, &i) in wheel_order(placed).iter().enumerate() {
+        wheel_of[i] = Some(w);
+    }
+    let liv = design.livery;
+    for (i, p) in placed.iter().enumerate() {
+        let ctx = Context {
+            waterline: if p.kind == PartKind::Hull {
+                waterline
+            } else {
+                None
+            },
+        };
+        let drawn = cached(world, p, ctx);
+        let paint = Paint {
+            own: liv.slot(p.paint),
+            primary: liv.primary,
+            secondary: liv.secondary,
+            accent: liv.accent,
+            trim: liv.trim,
+        };
+        let tag = CraftVisual {
+            placed: i,
+            source: p.source,
+        };
+        let part_tf = Transform {
+            translation: p.position.as_dvec3(),
+            rotation: p.rotation,
+            scale: Vec3::ONE,
+        };
+        for c in &drawn.fixed {
+            let r = renderer(world, c, &paint);
+            world.spawn((part_tf, r, ChildOf(body), tag));
+        }
+        for m in &drawn.movers {
+            match m {
+                CachedMover::Surface {
+                    pivot,
+                    axis,
+                    te,
+                    pieces,
+                } => {
+                    let at = p.position + p.rotation * *pivot;
+                    // Hinge sign: + deflection moves the trailing edge toward the surface's
+                    // −up (the aero surface's frame).
+                    let te_craft = p.rotation * *te;
+                    let up = surface_of[i]
+                        .and_then(|s| aircraft.as_ref()?.surfaces.get(s))
+                        .map(|s| s.rotation * Vec3::Y);
+                    let mut ax = p.rotation * *axis;
+                    if let Some(up) = up
+                        && ax.dot(te_craft.cross(up)) < 0.0
+                    {
+                        ax = -ax;
+                    }
+                    let hinge = p.rotation.inverse() * ax;
+                    let tf = Transform {
+                        translation: at.as_dvec3(),
+                        rotation: p.rotation,
+                        scale: Vec3::ONE,
+                    };
+                    for c in pieces {
+                        let r = renderer(world, c, &paint);
+                        let mut e = world.spawn((tf, r, ChildOf(body), tag));
+                        if let Some(s) = surface_of[i] {
+                            e.insert(SurfaceVisual {
+                                index: s,
+                                hinge,
+                                base: p.rotation,
+                            });
+                        }
+                    }
+                }
+                CachedMover::Prop {
+                    hub,
+                    axis,
+                    pieces,
+                    blur,
+                } => {
+                    let at = p.position + p.rotation * *hub;
+                    let dir = (p.rotation * *axis).normalize_or(Vec3::NEG_Z);
+                    let base = Quat::from_rotation_arc(Vec3::Z, dir);
+                    let tf = Transform {
+                        translation: at.as_dvec3(),
+                        rotation: base,
+                        scale: Vec3::ONE,
+                    };
+                    let mut pivot = world.spawn((tf, ChildOf(body), tag));
+                    if let Some(e) = engine_of[i] {
+                        pivot.insert(PropellerVisual { index: e, base });
+                    }
+                    let pivot = pivot.id();
+                    for c in pieces {
+                        let r = renderer(world, c, &paint);
+                        let mut e = world.spawn((Transform::default(), r, ChildOf(pivot), tag));
+                        if let (Some(ix), true) = (engine_of[i], blur.is_some()) {
+                            e.insert(PropellerPart {
+                                index: ix,
+                                blur: false,
+                            });
+                        }
+                    }
+                    if let Some(b) = blur {
+                        let mut r = renderer(world, b, &paint);
+                        // Hidden until the engine spins up (or always, without an engine).
+                        let scale = if engine_of[i].is_some() {
+                            Vec3::splat(1e-3)
+                        } else {
+                            r.visible = false;
+                            Vec3::ONE
+                        };
+                        let mut e =
+                            world.spawn((Transform::from_scale(scale), r, ChildOf(pivot), tag));
+                        if let Some(ix) = engine_of[i] {
+                            e.insert(PropellerPart {
+                                index: ix,
+                                blur: true,
+                            });
+                        }
+                    }
+                }
+                CachedMover::Wheel {
+                    center,
+                    pieces,
+                    mirrored,
+                    max_travel,
+                } => {
+                    let at = p.position + p.rotation * *center;
+                    let set = if at.x < 0.0 { mirrored } else { pieces };
+                    let tf = Transform::from_translation(at.as_dvec3());
+                    let hub = world.spawn((tf, ChildOf(body), tag)).id();
+                    if let Some(w) = wheel_of[i] {
+                        world.entity_mut(hub).insert(WheelVisual {
+                            index: w,
+                            retracts: false,
+                            max_travel: *max_travel,
+                        });
+                    }
+                    for c in set {
+                        let r = renderer(world, c, &paint);
+                        world.spawn((Transform::default(), r, ChildOf(hub), tag));
+                    }
+                }
+            }
+        }
+    }
+    let _ = CraftKind::Rocket;
+}
+
+/// Remove every drawn piece of a craft (before drawing it again).
+pub fn despawn_visuals(world: &mut World, body: Entity) {
+    let mut q = world.query::<(Entity, &CraftVisual, &ChildOf)>();
+    let doomed: Vec<Entity> = q
+        .iter(world)
+        .filter(|(_, _, c)| c.parent() == body)
+        .map(|(e, _, _)| e)
+        .collect();
+    for e in doomed {
+        if let Ok(em) = world.get_entity_mut(e) {
+            em.despawn();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::craft::presets;
+
+    #[test]
+    fn every_preset_part_is_drawn() {
+        for (name, design) in presets::all() {
+            let mut world = World::new();
+            world.init_resource::<Assets<Mesh>>();
+            world.init_resource::<Assets<Image>>();
+            world.init_resource::<Assets<StandardMaterial>>();
+            let body = world.spawn(Transform::default()).id();
+            let placed = crate::craft::resolve(&design);
+            spawn_now(&mut world, body, &design, &placed);
+            let mut q = world.query::<(&CraftVisual, Option<&MeshRenderer>)>();
+            let mut drawn = vec![0usize; placed.len()];
+            for (v, r) in q.iter(&world) {
+                if r.is_some() {
+                    drawn[v.placed] += 1;
+                }
+            }
+            for (i, p) in placed.iter().enumerate() {
+                assert!(drawn[i] > 0, "{name}: {:?} #{i} not drawn", p.kind);
+            }
+            println!(
+                "{name}: {} parts, {} pieces",
+                placed.len(),
+                drawn.iter().sum::<usize>()
+            );
+        }
+    }
+}
