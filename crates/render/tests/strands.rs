@@ -64,6 +64,17 @@ fn render_at(hair: bool, distance: f64, shot: &str) -> Option<RgbImage> {
 
 /// The same with `RenderSettings::debug_skip` set.
 fn render_with(hair: bool, distance: f64, debug_skip: u32, shot: &str) -> Option<RgbImage> {
+    render_scene(hair.then(curtain), true, distance, debug_skip, shot)
+}
+
+/// The wall, the box in front of it if `boxed`, and `hair` if any, from `distance` meters.
+fn render_scene(
+    hair: Option<StrandGroom>,
+    boxed: bool,
+    distance: f64,
+    debug_skip: u32,
+    shot: &str,
+) -> Option<RgbImage> {
     engine_core::log::init("error");
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
@@ -85,10 +96,7 @@ fn render_with(hair: bool, distance: f64, debug_skip: u32, shot: &str) -> Option
         s.screen_space_gi = false;
         s.debug_skip = debug_skip;
     }
-    let groom = app
-        .world
-        .resource_mut::<Assets<StrandGroom>>()
-        .add(curtain());
+    let groom = hair.map(|g| app.world.resource_mut::<Assets<StrandGroom>>().add(g));
     let w = &mut app.world;
     w.spawn((
         Camera {
@@ -111,16 +119,18 @@ fn render_with(hair: bool, distance: f64, debug_skip: u32, shot: &str) -> Option
             StandardMaterial::color(0.05, 0.06, 0.08),
         ),
     ));
-    w.spawn((
-        Transform::from_xyz(0.07, -0.02, 0.08),
-        MeshRenderer::new(
-            Shape::Cuboid {
-                size: [0.05, 0.05, 0.05],
-            },
-            StandardMaterial::color(0.2, 0.5, 0.2),
-        ),
-    ));
-    if hair {
+    if boxed {
+        w.spawn((
+            Transform::from_xyz(0.07, -0.02, 0.08),
+            MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [0.05, 0.05, 0.05],
+                },
+                StandardMaterial::color(0.2, 0.5, 0.2),
+            ),
+        ));
+    }
+    if let Some(groom) = groom {
         w.spawn((Transform::default(), StrandInstance::new(groom)));
     }
     app.update_n(6);
@@ -217,6 +227,66 @@ fn hair_covers_softly_and_hides_behind_solid_things() {
 }
 
 /// Mean cover of the curtain's left part (x -0.09..0.04 m, y -0.1..0.1 m) seen from `distance`.
+/// Straight hair of one color hanging side by side in a slab 3 cm deep: the back of a head of
+/// straight hair, close up (strands a few pixels wide, as bunched head hair is).
+fn slab() -> StrandGroom {
+    let mut g = StrandGroom {
+        points_per: POINTS,
+        ..Default::default()
+    };
+    let mut seed = 2463534242u32;
+    let mut rand = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as f32 / u32::MAX as f32
+    };
+    for _ in 0..6000 {
+        let x = (rand() - 0.5) * 0.16;
+        let z = (rand() - 0.5) * 0.03;
+        for j in 0..POINTS {
+            let t = j as f32 / (POINTS - 1) as f32;
+            g.points.push([x, 0.1 - 0.2 * t, z, 2e-4]);
+        }
+        g.roots.push([0.3, 0.2, 0.12, rand()]);
+    }
+    g
+}
+
+/// How striped the middle of a shot of the slab is: its columns' brightness (each the mean of
+/// 80 rows, so only what runs the length of a hair counts), how far each is from the mean of
+/// the nine about it, over the mean.
+fn stripes(shot: &RgbImage) -> f32 {
+    let columns: Vec<f32> = (W / 2 - 70..W / 2 + 70)
+        .map(|x| {
+            (H / 2 - 40..H / 2 + 40)
+                .map(|y| {
+                    let p = shot.get_pixel(x, y).0;
+                    0.3 * p[0] as f32 + 0.6 * p[1] as f32 + 0.1 * p[2] as f32
+                })
+                .sum::<f32>()
+                / 80.0
+        })
+        .collect();
+    let mean = columns.iter().sum::<f32>() / columns.len() as f32;
+    let off: f32 = (4..columns.len() - 4)
+        .map(|i| (columns[i] - columns[i - 4..=i + 4].iter().sum::<f32>() / 9.0).powi(2))
+        .sum::<f32>()
+        / (columns.len() - 8) as f32;
+    off.sqrt() / mean
+}
+
+#[test]
+fn straight_hair_side_by_side_is_shaded_alike_and_not_in_stripes() {
+    let Some(shot) = render_scene(Some(slab()), false, 0.35, 0, "strands_slab.png") else {
+        return;
+    };
+    let striped = stripes(&shot);
+    eprintln!("stripes: {striped}");
+    // (0.07 here; 0.10 when each hair read the depth of the hair from a spot of its own.)
+    assert!(striped < 0.085, "hairs side by side differ by {striped}");
+}
+
 fn mean_cover(plain: &RgbImage, hair: &RgbImage, distance: f32, full: [f32; 3]) -> f32 {
     let px_per_m = (H as f32 / 2.0) / (20f32.to_radians().tan() * distance);
     let col = |x: f32| (W as f32 / 2.0 + x * px_per_m).round() as u32;

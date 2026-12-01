@@ -568,12 +568,32 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
     // The next point's pose: its guides move it as they move this one, near enough.
     let ahead = next.xyz - rest[at].xyz;
     let share = u32(area / f32(steps) * STRAND_AREA_UNIT + 0.5);
+    // Head hair is shared among the eight cells about each spot, by how near their middles
+    // are: a sheet of hair a few millimetres thick lying over the head then reads the same
+    // wherever it cuts through the cells. (Each spot in one cell, the sheet's own shade on
+    // itself came and went in bands as it passed from one row of cells into the next.) A coat
+    // of fur, read cell by cell (`strand_depth`), fills them as it did.
+    let fur = inst.more.y == 1u;
     for (var k = 0u; k < steps; k++) {
-        let q = p.xyz + ahead * ((f32(k) + 0.5) / f32(steps));
-        let c = vec3<i32>(floor((q - inst.grid.xyz) / inst.grid.w));
-        if (all(c >= vec3<i32>(0)) && all(c < vec3<i32>(d))) {
-            let cell = u32(c.x + d * (c.y + d * c.z));
-            atomicAdd(&voxels[inst.out.w + cell], share);
+        let q = (p.xyz + ahead * ((f32(k) + 0.5) / f32(steps)) - inst.grid.xyz) / inst.grid.w;
+        if (fur) {
+            let c = vec3<i32>(floor(q));
+            if (all(c >= vec3<i32>(0)) && all(c < vec3<i32>(d))) {
+                let cell = u32(c.x + d * (c.y + d * c.z));
+                atomicAdd(&voxels[inst.out.w + cell], share);
+            }
+            continue;
+        }
+        let low = floor(q - 0.5);
+        let w = q - 0.5 - low;
+        for (var n = 0u; n < 8u; n++) {
+            let o = vec3<u32>(n & 1u, (n >> 1u) & 1u, n >> 2u);
+            let c = vec3<i32>(low) + vec3<i32>(o);
+            let part = mix(1.0 - w, w, vec3<f32>(o));
+            let some = u32(f32(share) * part.x * part.y * part.z + 0.5);
+            if (some > 0u && all(c >= vec3<i32>(0)) && all(c < vec3<i32>(d))) {
+                atomicAdd(&voxels[inst.out.w + u32(c.x + d * (c.y + d * c.z))], some);
+            }
         }
     }
 }

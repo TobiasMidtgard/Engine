@@ -907,15 +907,21 @@ fn hair_is_as_wet_as_its_person_and_wetter_in_the_rain() {
     // Wet hair is heavy: a wind that lifts dry locks moves soaked ones much less.
     let blown = |wet: f32| {
         let mut app = self::app();
-        let mut look = engine_world::character::Appearance::default();
-        look.wear.wet = wet;
+        let look = engine_world::character::Appearance::default();
         let person = app
             .world
             .spawn((Transform::default(), pose(), grown.clone(), look))
             .id();
         steps(&mut app, 60);
         until_rested(&mut app);
-        steps(&mut app, 120);
+        // (Wet once the rest shape is in: which frame that is differs from run to run, and
+        // hair soaked while it waited for it hung a little differently every time.)
+        app.world
+            .get_mut::<engine_world::character::Appearance>(person)
+            .unwrap()
+            .wear
+            .wet = wet;
+        steps(&mut app, 240);
         let tips = |app: &App| -> Vec<Vec3> {
             let posed = app.world.get::<HairGuidesPosed>(person).unwrap();
             (0..24)
@@ -924,13 +930,20 @@ fn hair_is_as_wet_as_its_person_and_wetter_in_the_rain() {
         };
         let hung = tips(&app);
         app.world.resource_mut::<WeatherState>().wind = Vec3::new(8.0, 0.0, 0.0);
-        steps(&mut app, 90);
-        let moved: f32 = hung
-            .iter()
-            .zip(tips(&app))
-            .map(|(a, b)| a.distance(b))
-            .sum();
-        moved / 24.0
+        // (Where the tips are on the average over a second of the wind: the locks swing in
+        // it, and where one moment of a swing finds them fell a few percent either way with
+        // the frame the rest shape came in on, which differs from machine to machine.)
+        steps(&mut app, 60);
+        let mut moved = 0.0;
+        for _ in 0..60 {
+            steps(&mut app, 1);
+            moved += hung
+                .iter()
+                .zip(tips(&app))
+                .map(|(a, b)| a.distance(b))
+                .sum::<f32>();
+        }
+        moved / (24.0 * 60.0)
     };
     let (dry, soaked) = (blown(0.0), blown(1.0));
     assert!(

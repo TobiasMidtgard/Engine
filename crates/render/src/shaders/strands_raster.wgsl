@@ -86,6 +86,75 @@ fn cs_tile_depth(@builtin(global_invocation_id) id: vec3<u32>) {
 
 // ---------------------------------------------------------------- shading
 
+// The hair in one cell of the density volume (0 outside it).
+fn strand_cell(inst: StrandInst, c: vec3<i32>) -> f32 {
+    let d = i32(params.misc.w);
+    if (any(c < vec3<i32>(0)) || any(c >= vec3<i32>(d))) {
+        return 0.0;
+    }
+    return f32(voxels[inst.out.w + u32(c.x + d * (c.y + d * c.z))]);
+}
+
+// `strand_depth` for head hair, from `at` (in cells): the volume read smoothly. The way goes
+// through the volume a layer of cells at a time along the axis it mostly follows, in each
+// layer blends the four cells about where it crosses the layer's middle, and between two
+// layers' middles the hair is taken to change evenly. The hair counts from one layer's
+// thickness beyond the point onward, measured from the point itself and not from the edge of
+// its cell (nearer than that the volume holds the hair under the point as well as over it):
+// what a hair reads then changes evenly as it passes from one cell into the next, and hairs
+// side by side read the same. (Read cell by cell, each hair from a spot shifted its own way so
+// the cells would not show as square patches, hairs side by side came out a different shade
+// each, the same all the way down: straight hanging hair was striped like a barcode, in sun
+// and in shade. Read smoothly but counted from the cell's edge, combed hair was banded where
+// its sheet cut through the layers.)
+const DEPTH_FROM: f32 = 1.5;
+fn strand_depth_smooth(inst: StrandInst, at: vec3<f32>, dir: vec3<f32>, steps: u32) -> f32 {
+    let ad = abs(dir);
+    let most = max(ad.x, max(ad.y, ad.z));
+    let major = vec3<bool>(ad.x >= most, ad.x < most && ad.y >= most, ad.x < most && ad.y < most);
+    let step = dir / most;
+    // The two axes across the way.
+    let u = select(vec3<i32>(1, 0, 0), vec3<i32>(0, 1, 0), major.x);
+    let v = select(vec3<i32>(0, 0, 1), vec3<i32>(0, 1, 0), major.z);
+    let m3 = vec3<f32>(major);
+    // How far through its own layer the point is, the way the light comes.
+    let within = dot(fract(at), m3);
+    let done = select(1.0 - within, within, dot(step, m3) > 0.0);
+    // Where the count starts lies between the middles of two layers: which, how far past the
+    // first of them, and how much of each counts.
+    let start = done + DEPTH_FROM - 0.5;
+    let first = u32(floor(start));
+    let past = fract(start);
+    let near = 0.5 * (1.0 - past) * (1.0 - past);
+    let far = 0.5 * (1.0 - past) * (1.0 + past) + 0.5;
+    let dark = 8.0 * STRAND_AREA_UNIT * inst.grid.w * inst.grid.w / length(step);
+    var sum = 0.0;
+    for (var k = first; k <= first + steps; k++) {
+        let q = at + step * (f32(k) + 0.5 - done);
+        let low = floor(q - 0.5);
+        let c = vec3<i32>(select(low, floor(q), major));
+        let layer = dot(vec3<f32>(c), m3);
+        if (layer < 0.0 || layer >= f32(params.misc.w)) {
+            break;
+        }
+        let w = q - 0.5 - low;
+        let wu = dot(w, vec3<f32>(u));
+        let wv = dot(w, vec3<f32>(v));
+        let here = mix(
+            mix(strand_cell(inst, c), strand_cell(inst, c + u), wu),
+            mix(strand_cell(inst, c + v), strand_cell(inst, c + u + v), wu),
+            wv,
+        );
+        sum += here * select(select(1.0, far, k == first + 1u), near, k == first);
+        // (Nothing gets through eight depths of hair: no need to count the rest.)
+        if (sum > dark) {
+            break;
+        }
+    }
+    // (A layer is crossed at a slant: the way through it is longer than a cell.)
+    return sum * length(step) / (STRAND_AREA_UNIT * inst.grid.w * inst.grid.w);
+}
+
 // Optical depth of the hair between model-space point `m` and the edge of the density volume
 // along model direction `dir` (unit), up to `steps` cells. `jitter` (cells, each axis within
 // ±0.5) shifts where one hair samples the grid: hairs side by side read different cells, so
@@ -93,6 +162,10 @@ fn cs_tile_depth(@builtin(global_invocation_id) id: vec3<u32>) {
 fn strand_depth(inst: StrandInst, m: vec3<f32>, dir: vec3<f32>, steps: u32, jitter: vec3<f32>) -> f32 {
     let d = i32(params.misc.w);
     let at = (m - inst.grid.xyz) / inst.grid.w;
+    if (inst.more.y != 1u) {
+        // (A step here is a whole layer, slanted: 32 of them reach through the hair.)
+        return strand_depth_smooth(inst, at, dir, min(steps, 32u));
+    }
     let own = vec3<i32>(floor(at));
     // (Along the way the shift only ever starts the march further on, and the point's own cell
     // never counts: a cell is a centimetre across on long hair and holds the hair under the
@@ -331,8 +404,29 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, ba
     let up = normalize(strand_to_model_dir(inst, normalize(vec3<f32>(0.0, 1.0, 0.0) + 0.99 * nc)));
     let out = normalize(strand_to_model_dir(inst, nc));
     let jitter = vec3<f32>(fract(random * 13.7), fract(random * 29.3), fract(random * 47.9)) - 0.5;
-    let tau_sky = 0.5 * (strand_depth(inst, m, up, 16u, jitter) + strand_depth(inst, m, out, 16u, jitter));
-    let occ = mix(exp(-tau_sky), 1.0, select(0.06, 0.1, fur));
+    var clear_sky = 0.0;
+    if (fur) {
+        clear_sky = exp(-0.5 * (strand_depth(inst, m, up, 16u, jitter) + strand_depth(inst, m, out, 16u, jitter)));
+    } else {
+        // Head hair: how much of the sky shows four ways out, those two and one to either side
+        // round the fibre: half by the freest of them, half by them all. A hair lies in the
+        // sheet of hair it is part of, and a way out along that sheet passes through much of
+        // it; one of the ways round the fibre leaves the sheet steeply, whichever way the
+        // sheet faces, and meets only the hair that really lies over it. (By the mean depth of
+        // the two ways alone, hair combed flat over the side of the head, seen from behind,
+        // read as buried: both ways ran along its own sheet.)
+        let left = normalize(strand_to_model_dir(inst, 0.5 * nc + 0.866 * b));
+        let right = normalize(strand_to_model_dir(inst, 0.5 * nc - 0.866 * b));
+        let ways = exp(-vec4<f32>(
+            strand_depth(inst, m, up, 8u, jitter),
+            strand_depth(inst, m, out, 8u, jitter),
+            strand_depth(inst, m, left, 8u, jitter),
+            strand_depth(inst, m, right, 8u, jitter),
+        ));
+        clear_sky = 0.5 * max(max(ways.x, ways.y), max(ways.z, ways.w)) + 0.125 * dot(ways, vec4<f32>(1.0));
+    }
+    let tau_sky = -log(max(clear_sky, 1e-4));
+    let occ = mix(clear_sky, 1.0, select(0.06, 0.1, fur));
     // The gaps between locks and the roots stay darker under every light: deep in a head of
     // hair much darker (it is what parts one lock from the next), in fur less.
     let lit = mix(occ, 1.0, select(0.45, 0.6, fur));
