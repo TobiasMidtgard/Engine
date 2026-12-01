@@ -206,12 +206,7 @@ pub fn held_water_system(
     mut commands: Commands,
     time: Res<Time>,
     shared: Res<SharedWater>,
-    mut held: Query<(
-        Entity,
-        &mut Transform,
-        &mut HeldWater,
-        Option<&mut HeldMove>,
-    )>,
+    mut held: Query<(Entity, &Transform, &mut HeldWater, Option<&mut HeldMove>)>,
     mut pushes: MessageWriter<WaterDisturbance>,
     mut clock: Local<f32>,
 ) {
@@ -244,20 +239,23 @@ pub fn held_water_system(
             .reduce(f64::max)
     };
     let mut balls = Vec::new();
-    for (entity, mut transform, mut h, mover) in &mut held {
+    for (entity, transform, mut h, mover) in &mut held {
+        // Where it is goes back to its transform through a command, so this system holds no
+        // write on `Transform` and runs beside the others that move things in the fixed step.
+        let mut at = transform.translation;
+        let mut gone = false;
         // Carried by its own mover, if it has one.
         if let Some(mut m) = mover {
             m.age += dt;
             let t = (m.age / m.secs.max(1e-3)).clamp(0.0, 1.0);
             let ease = t * t * (3.0 - 2.0 * t);
             if matches!(h.phase, HeldPhase::Held | HeldPhase::Gathering { .. }) {
-                transform.translation = m.from.lerp(m.to, ease as f64);
+                at = m.from.lerp(m.to, ease as f64);
             }
             if t >= 1.0 {
                 commands.entity(entity).remove::<HeldMove>();
             }
         }
-        let mut at = transform.translation;
         let mut floor = f64::NEG_INFINITY;
         match h.phase {
             HeldPhase::Gathering {
@@ -288,7 +286,6 @@ pub fn held_water_system(
             HeldPhase::Falling => {
                 h.velocity.y -= 9.81 * dt;
                 at += (h.velocity * dt).as_dvec3();
-                transform.translation = at;
                 let r = radius_of(h.volume_m3);
                 match floor_at(at) {
                     Some(y) if at.y - (r * (1.0 - LAND_DEPTH)) as f64 <= y => {
@@ -312,7 +309,10 @@ pub fn held_water_system(
                         });
                     }
                     // Fallen out of the world.
-                    None if at.y < -2000.0 => commands.entity(entity).despawn(),
+                    None if at.y < -2000.0 => {
+                        commands.entity(entity).despawn();
+                        gone = true;
+                    }
                     _ => {}
                 }
             }
@@ -339,9 +339,14 @@ pub fn held_water_system(
                 // Still coming down through the surface, what is left of it above.
                 h.velocity.y -= 9.81 * dt;
                 at += (h.velocity * dt).as_dvec3();
-                transform.translation = at;
                 floor = floor_at(at).unwrap_or(f64::NEG_INFINITY);
             }
+        }
+        if !gone && at != transform.translation {
+            commands.entity(entity).insert(Transform {
+                translation: at,
+                ..*transform
+            });
         }
         // How it was moved this step, and how that unsettles it.
         if !matches!(h.phase, HeldPhase::Falling | HeldPhase::Landing { .. }) {

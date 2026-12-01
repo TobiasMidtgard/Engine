@@ -288,8 +288,8 @@ pub fn bender_system(
     mut commands: Commands,
     time: Res<Time>,
     stage: Option<ResMut<BendStage>>,
-    mut props: Query<(&StageProp, &mut Transform, &mut Floating), Without<HeldWater>>,
-    mut bodies: Query<&mut Transform, (Without<StageProp>, Without<HeldWater>)>,
+    mut props: Query<(Entity, &StageProp, &mut Floating), Without<HeldWater>>,
+    bodies: Query<&Transform, (Without<StageProp>, Without<HeldWater>)>,
     mut held: Query<(&Transform, &mut HeldWater)>,
     mut gestures: MessageWriter<AnimationTrigger>,
     mut sea: Query<&mut crate::WaterBody, With<CoveSea>>,
@@ -329,12 +329,16 @@ pub fn bender_system(
         match act {
             Act::Stand((up, z)) => {
                 // A fresh take: the caster in place, everything back where it began, nothing
-                // left in the air.
-                if let Ok(mut body) = bodies.get_mut(stage.caster) {
-                    body.translation = place(origin, up, None, z);
+                // left in the air. (Placed through commands: this system holds no write on
+                // `Transform`, so it runs beside the others that move things in the fixed step.)
+                if let Ok(body) = bodies.get(stage.caster) {
+                    commands.entity(stage.caster).insert(Transform {
+                        translation: place(origin, up, None, z),
+                        ..*body
+                    });
                 }
-                for (prop, mut transform, mut floating) in &mut props {
-                    *transform = prop.home;
+                for (e, prop, mut floating) in &mut props {
+                    commands.entity(e).insert(prop.home);
                     *floating = Floating::default();
                 }
                 for ball in std::mem::take(&mut stage.balls).into_iter().flatten() {
