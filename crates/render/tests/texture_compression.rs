@@ -45,6 +45,9 @@ fn still_app(compression: TextureCompression) -> App {
         s.contact_shadow_length = 0.0;
         s.shadow_map_size = 512;
         s.far_shadow_distance = 0.0;
+        // The probes' light settles over frames, and the scenes compared here run different
+        // counts (until compressed): 74 against 135 frames once read "mean 2.32".
+        s.probe_gi = false;
     }
     app.world.spawn((
         Camera {
