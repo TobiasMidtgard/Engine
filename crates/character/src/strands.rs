@@ -1143,6 +1143,7 @@ fn grow_scalp_as(
             let dir = (out + side * tilt).normalize();
             wave = Some(LockWave {
                 dir,
+                out,
                 amp,
                 phase,
                 waves,
@@ -1213,7 +1214,13 @@ fn grow_scalp_as(
     // hank were drawn back onto its mean shape, and a hank waved as one ribbon.)
     for ((_, pts), wave) in guides.iter_mut().zip(&waving) {
         if let Some(wave) = wave {
-            wave.over(pts, g.length, |p| hangs_free(p, lm));
+            let full = fullness(curl);
+            wave.over(
+                pts,
+                g.length,
+                |p| waves_free(p, full, lm),
+                |p| full * (1.0 - hangs_free(p, lm)),
+            );
         }
     }
     let guide_grid = GuideGrid::new(&guides);
@@ -1515,9 +1522,14 @@ fn grow_scalp_as(
                     * (g.length / 0.45).max(0.5)
                     * (own / g.length).min(1.0);
                 let phase = r.range(0.0, std::f32::consts::TAU);
+                let full = fullness(curl);
                 for (k, p) in pts.iter_mut().enumerate() {
                     let t = k as f32 / last as f32;
-                    let env = smoothstep(0.1, 0.45, t) * hangs_free(*p, lm);
+                    // (Sooner on hair that waves: straight side by side to a fifth of the
+                    // way down, the hairs of a lock under a knot were one smooth ribbon
+                    // with one highlight across it.)
+                    let env = smoothstep(0.1 - 0.07 * full, 0.45 - 0.25 * full, t)
+                        * waves_free(*p, full, lm);
                     *p += dir * (amp * env * (phase + t * waves * std::f32::consts::TAU).sin());
                 }
             }
@@ -1775,6 +1787,10 @@ const ON_COAT: f32 = 0.015;
 const STIFF_ROOT: f32 = 0.06;
 /// Hair lies held on the head down to this far under the head's center (about the jaw), m.
 const ON_HEAD_ABOVE: f32 = -0.11;
+/// How much of its swing a lock that waves beside the head stands off it ([`LockWave`]).
+const LIFTS_OFF_HEAD: f32 = 0.4;
+/// How far above the head's center (m) hair behind the head begins to wave ([`waves_free`]).
+const WAVES_FROM: f32 = 0.05;
 /// Hair growing this far ahead of the head's center (about the ear) falls in front of the
 /// shoulder, the rest behind it, m.
 const FALLS_FRONT_Z: f32 = 0.005;
@@ -2026,9 +2042,11 @@ const LOCK_POINTS: f32 = 0.7;
 const LOCK_OUT_OF_STEP: f32 = 1.1;
 
 /// The wave of one hanging lock: which way and how far (m) it swings, where in the wave it
-/// starts (rad) and how many waves it has down its full length.
+/// starts (rad) and how many waves it has down its full length; and which way is `out` from
+/// the head at its root.
 struct LockWave {
     dir: Vec3,
+    out: Vec3,
     amp: f32,
     phase: f32,
     waves: f32,
@@ -2037,7 +2055,13 @@ struct LockWave {
 impl LockWave {
     /// Waves the lock `pts`, `length` m long at its full length, as much of the wave at a
     /// point as it hangs `free` there (0 held on the head .. 1).
-    fn over(&self, pts: &mut [Vec3], length: f32, free: impl Fn(Vec3) -> f32) {
+    fn over(
+        &self,
+        pts: &mut [Vec3],
+        length: f32,
+        free: impl Fn(Vec3) -> f32,
+        beside: impl Fn(Vec3) -> f32,
+    ) {
         let last = pts.len() - 1;
         for (k, p) in pts.iter_mut().enumerate() {
             let t = k as f32 / last as f32;
@@ -2045,12 +2069,23 @@ impl LockWave {
             // value taken off, a hank lay centimetres farther in or out than its neighbors
             // all the way down, and the hair shaded in soft blotches a hank wide.)
             let wave = (self.phase + t * self.waves * std::f32::consts::TAU).sin();
+            // `beside` the head (0 clear of it .. 1) it waves sideways, along the head, and
+            // away from the head only its outward half and [`LIFTS_OFF_HEAD`] of that: the
+            // lock stands a little off the head by turns and comes back to it. (Standing
+            // off its whole swing, two and a half centimetres, a lock from the back of the
+            // head came out through the hair lying over it from the crown, hair by hair,
+            // along a saw's edge.)
+            let beside = beside(*p);
+            let off = self.dir.dot(self.out);
+            let lifted = LIFTS_OFF_HEAD * 0.5 * (1.0 + wave);
+            let swing = (self.dir - self.out * off) * wave
+                + self.out * (off * (wave + beside * (lifted - wave)));
             // (Coming in over the lock's first hand's width, however long it is: over
             // half its length, the locks from the nape, which the hem cuts to half of
             // theirs, ended before their waves were full, and the hair fanned out below
             // the shoulders as straight as a broom.)
             let begun = (t * length / 0.1).min(1.0);
-            *p += self.dir * (self.amp * begun * wave * free(*p));
+            *p += swing * (self.amp * begun * free(*p));
         }
     }
 }
@@ -2353,7 +2388,30 @@ const HAIRLINE_BAND: f32 = 0.02;
 /// hair's own wander belong to the free lengths: on the head they lifted locks off it and
 /// crossed the hairs.
 fn hangs_free(p: Vec3, lm: &Landmarks) -> f32 {
-    1.0 - smoothstep(-0.08, 0.0, p.y - lm.head.y)
+    hangs_under(p.y - lm.head.y)
+}
+
+/// [`hangs_free`] at `above` (m) the head's center.
+fn hangs_under(above: f32) -> f32 {
+    1.0 - smoothstep(-0.08, 0.0, above)
+}
+
+/// How freely (0 not at all .. 1) hair at `p` waves, at `full` [`fullness`]. Hair that waves
+/// does from where the back of the head stands upright, [`WAVES_FROM`] above the head's
+/// center: it hangs beside the head there, not on it. Over the temples and the ears it lies
+/// on the head, and waves as far as it hangs free; so does hair that is nearly straight.
+/// (Waving only from the head's center down, complete at the jaw, the hair behind a half-up
+/// knot hung its first twelve centimetres as straight slats, a sunlit board above the waves.)
+fn waves_free(p: Vec3, full: f32, lm: &Landmarks) -> f32 {
+    waves_about(p - lm.head, full)
+}
+
+/// [`waves_free`] at `d` from the head's center.
+fn waves_about(d: Vec3, full: f32) -> f32 {
+    let low = hangs_under(d.y);
+    let high = 1.0 - smoothstep(WAVES_FROM - 0.07, WAVES_FROM, d.y);
+    let behind = smoothstep(0.0, 0.04, -d.z);
+    low + (high - low) * behind * full
 }
 
 /// A hanging hair's place beside its lock at `center`, from the offset `own` it has there. A
@@ -3575,13 +3633,30 @@ mod tests {
             .collect();
         let wave = |phase| LockWave {
             dir: Vec3::X,
+            out: Vec3::X,
             amp: 0.02,
             phase,
             waves: 3.0,
         };
         let (mut a, mut b) = (lock.clone(), lock.clone());
-        wave(0.0).over(&mut a, 0.4, |_| 1.0);
-        wave(1.0).over(&mut b, 0.4, |_| 1.0);
+        wave(0.0).over(&mut a, 0.4, |_| 1.0, |_| 0.0);
+        wave(1.0).over(&mut b, 0.4, |_| 1.0, |_| 0.0);
+        // Beside the head it swings outward only, and less far; sideways as it does.
+        let mut on_head = lock.clone();
+        wave(0.0).over(&mut on_head, 0.4, |_| 1.0, |_| 1.0);
+        assert!(on_head.iter().all(|p| p.x >= 0.0));
+        let out = on_head.iter().map(|p| p.x).fold(0.0, f32::max);
+        assert!(
+            (out - 0.02 * LIFTS_OFF_HEAD).abs() < 0.001,
+            "stands {out} m off the head"
+        );
+        let mut along = lock.clone();
+        LockWave {
+            out: Vec3::Z,
+            ..wave(0.0)
+        }
+        .over(&mut along, 0.4, |_| 1.0, |_| 1.0);
+        assert_eq!(along, a);
         // It swings its full width either way, coming in over the first hand from its root.
         assert_eq!(a[0], lock[0]);
         assert!(a[2].x.abs() < 0.005, "{} m at 2 cm", a[2].x);
@@ -3597,8 +3672,28 @@ mod tests {
         assert!(apart > 0.015 && apart < 0.025, "{apart} m apart");
         // Held on the head a lock does not wave.
         let mut held = lock.clone();
-        wave(0.0).over(&mut held, 0.4, |_| 0.0);
+        wave(0.0).over(&mut held, 0.4, |_| 0.0, |_| 1.0);
         assert_eq!(held, lock);
+    }
+
+    #[test]
+    fn hair_behind_the_head_waves_from_above_its_center() {
+        let full = fullness(0.5);
+        // Not on the upper back of the head, where it lies on it; all of it by 2 cm under
+        // the center, where hair beside the face has only begun.
+        assert_eq!(waves_about(Vec3::new(0.0, WAVES_FROM, -0.09), full), 0.0);
+        assert_eq!(waves_about(Vec3::new(0.02, 0.09, -0.06), full), 0.0);
+        let level = waves_about(Vec3::new(0.0, 0.0, -0.09), full);
+        assert!(level > 0.7 && level < 1.0, "{level} level with the center");
+        assert_eq!(waves_about(Vec3::new(0.03, -0.02, -0.09), full), 1.0);
+        let beside = waves_about(Vec3::new(0.07, -0.02, 0.03), full);
+        assert!(beside > 0.1 && beside < 0.2, "{beside} beside the face");
+        // Hair over the ears and the temples lies on the head, and hair that is straight
+        // hangs free, as they did.
+        assert_eq!(waves_about(Vec3::new(0.08, 0.0, 0.0), full), 0.0);
+        for d in [Vec3::new(0.0, 0.0, -0.09), Vec3::new(0.03, -0.04, -0.09)] {
+            assert_eq!(waves_about(d, 0.0), hangs_under(d.y));
+        }
     }
 
     #[test]

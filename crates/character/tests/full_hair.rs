@@ -7,6 +7,7 @@ use std::path::Path;
 
 use engine_character::strands::{StrandKind, StrandSet};
 use engine_character::{Appearance, BuildOptions, HumanPack, build, mesh};
+use engine_core::math::Vec3;
 
 fn pack() -> Option<HumanPack> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -141,5 +142,42 @@ fn wavy_hair_under_a_knot_widens_from_the_head_down_without_a_waist() {
     assert!(
         straight < 0.13,
         "straight hair {straight} m wide at the jaw"
+    );
+}
+
+/// How much the hair behind the head bends (rad a metre, the mean over its points) between
+/// `from` and `to` m under its highest root.
+fn bends(set: &StrandSet, from: f32, to: f32) -> f32 {
+    let top = top(set);
+    let (mut turned, mut along) = (0.0, 0.0);
+    for hair in hanging(set) {
+        for w in hair.windows(3) {
+            let [a, b, c] = [w[0], w[1], w[2]].map(|p| Vec3::new(p[0], p[1], p[2]));
+            if b.z >= 0.0 || top - b.y < from || top - b.y > to {
+                continue;
+            }
+            turned += (b - a).angle_between(c - b);
+            along += (c - b).length();
+        }
+    }
+    assert!(along > 10.0, "hair {from} to {to} m under the top");
+    turned / along
+}
+
+#[test]
+fn long_wavy_hair_waves_from_where_the_back_of_the_head_stands_upright() {
+    let Some(pack) = pack() else {
+        return;
+    };
+    // (Under the crown: over the upper back of the head, above its center.)
+    let (from, to) = (0.08, 0.12);
+    let wavy = bends(&scalp(&pack, "long", 0.35), from, to);
+    let straight = bends(&scalp(&pack, "long", 0.0), from, to);
+    eprintln!("wavy {wavy}, straight {straight}");
+    // (7.1 rad a metre waving from the head's center down only, straight hair 5.1: it hung
+    // off the head as straight as a board and began to wave at the jaw.)
+    assert!(
+        wavy > 8.6 && wavy > 1.7 * straight,
+        "wavy hair bends {wavy} rad a metre there, straight {straight}"
     );
 }
