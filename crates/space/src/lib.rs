@@ -10,6 +10,7 @@ pub mod orbit;
 pub mod rails;
 pub mod sun;
 pub mod system;
+pub mod trip;
 
 use std::collections::HashMap;
 
@@ -611,6 +612,7 @@ impl Plugin for SpacePlugin {
                  spin, atmosphere. Its Transform is driven by the space module.",
             )
             .init_resource::<RailsLog>()
+            .init_resource::<rails::SteppedSinceRails>()
             .register_component::<NoRails>(
                 "Keeps a physics body off the rails: it is not flown on its orbit through time \
                  warp (for things the game moves itself).",
@@ -630,7 +632,7 @@ impl Plugin for SpacePlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (advance_clock, sun::follow_world_clock)
+                (advance_clock, sun::follow_world_clock, rails::count_step)
                     .chain()
                     .in_set(SimSet::Environment),
             )
@@ -642,7 +644,7 @@ impl Plugin for SpacePlugin {
                 (
                     look::spawn_impostors,
                     tag_stream_frames,
-                    place_and_fly,
+                    place_and_fly.in_set(SpacePlaced),
                     look::scale_impostors,
                 )
                     .chain()
@@ -1215,6 +1217,13 @@ fn moon_in_sky(
         .filter(|&(_, _, diameter)| diameter.to_degrees() >= MIN_MOON_DIAMETER_DEG)
         .max_by(|a, b| a.2.total_cmp(&b.2))
 }
+
+/// Where the space module places the bodies and flies the ships on rails (`PostUpdate`):
+/// read ships' states and place cameras after it. (Ordering after [`rails::fly`] itself does
+/// nothing, since it runs inside one exclusive system: a ship read that way at 100 000x was a
+/// frame, half an hour of space time, behind.)
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SpacePlaced;
 
 /// [`update_space`] then [`rails::fly`], as one exclusive system: the pool goes idle once
 /// before them instead of twice (perf week, the lead's mechanical edit).

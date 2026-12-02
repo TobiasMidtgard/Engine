@@ -2,14 +2,17 @@
 //! on the real-scale Earth, ready to fly to orbit.
 //!
 //! Keys: Space stages (the first press lights the engines and lets go of the pad), G flies
-//! the ascent to orbit by itself (closed-loop guidance), Z / X full / no throttle, Shift and
+//! the ascent to orbit by itself (closed-loop guidance), J waits on the pad for the next
+//! launch window to the Moon, L flies to the Moon and home by itself (from the pad: the
+//! ascent first), Z / X full / no throttle, Shift and
 //! Ctrl throttle up and down, W S A D Q E pitch, yaw and roll, T holds attitude, `,` and `.`
 //! slow down and speed up time (the rails take the ship above 1.5×), M the map, Tab the next
 //! rocket, R back to the pad. Drag with the right mouse button to look around the rocket and
 //! scroll to come closer or go farther.
 //!
 //! `--film <dir>` flies the heavy rocket to orbit by itself and saves pictures along the way
-//! (with `--headless`, no window), for the proof page.
+//! (with `--headless`, no window), for the proof page; `--film-moon <dir>` flies it to the
+//! Moon and home.
 
 mod camera;
 mod film;
@@ -22,6 +25,7 @@ use engine::world::{SimulationFocus, VehicleControls};
 use engine_space::{SpaceClock, SpaceFrame, StarLight};
 use engine_terrain::{FlatPad, PlanetTerrain};
 use engine_vehicles::rocket::{AscentGuidance, Rocket, RocketDesign, presets};
+use rocket_range::mission::{MoonAfterOrbit, MoonMission, TripBodies, moon_window};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG, SIM_HZ};
 
 /// The rocket the range flies now, and the list to pick from.
@@ -60,7 +64,15 @@ fn main() {
             engine_vehicles::VehiclesPlugin,
             engine_vfx::VfxPlugin,
             engine_ui::UiPlugin,
+            rocket_range::mission::MoonMissionPlugin,
         ))
+        .add_systems(
+            First,
+            (
+                rocket_range::keep_ground_upright,
+                rocket_range::water_only_near_the_ground,
+            ),
+        )
         .insert_resource(SpaceFrame {
             anchor: "Earth".into(),
             home_lat_deg: PAD_LAT_DEG,
@@ -83,13 +95,19 @@ fn main() {
         .add_systems(Startup, (setup, hud::spawn))
         .add_systems(
             Update,
-            (controls, visual::dress_parts, hud::update, map::draw),
+            (
+                controls,
+                visual::dress_parts,
+                hud::update,
+                hud::update_trip,
+                map::draw,
+            ),
         )
         .add_systems(
             PostUpdate,
             (camera::follow, camera::haze_table)
                 .chain()
-                .after(engine_space::rails::fly)
+                .after(engine_space::SpacePlaced)
                 .before(UpdateSet::Propagate),
         );
     app.world.resource_mut::<FixedTime>().set_hz(SIM_HZ);
@@ -122,6 +140,11 @@ fn setup(mut commands: Commands, mut range: ResMut<Range>) {
         earth.home_transform(pad),
         earth,
         engine_space::look::GroundDrawn,
+    ));
+    // The Moon's ground, for the low passes over it in lunar orbit.
+    commands.entity(bodies["Moon"]).insert((
+        Name::new("Moon"),
+        PlanetTerrain::moon(7).with_radius(1_737_400.0),
     ));
     commands.spawn((
         StarLight::default(),
@@ -185,8 +208,14 @@ fn controls(
     mut range: ResMut<Range>,
     mut view: ResMut<camera::ViewState>,
     mut clock: ResMut<SpaceClock>,
-    mut ships: Query<(&mut Rocket, &mut VehicleControls, Option<&AscentGuidance>)>,
+    mut ships: Query<(
+        &mut Rocket,
+        &mut VehicleControls,
+        Option<&AscentGuidance>,
+        Has<MoonMission>,
+    )>,
     all: Query<Entity, With<Rocket>>,
+    trip: Option<Res<TripBodies>>,
 ) {
     let Some(ship) = range.ship else {
         return;
@@ -200,9 +229,24 @@ fn controls(
     if keys.just_pressed(KeyCode::Comma) {
         clock.warp = next_warp(clock.warp, false);
     }
-    if keys.just_pressed(KeyCode::Tab) || keys.just_pressed(KeyCode::R) {
+    let window = keys.just_pressed(KeyCode::J);
+    if keys.just_pressed(KeyCode::Tab) || keys.just_pressed(KeyCode::R) || window {
         if keys.just_pressed(KeyCode::Tab) {
             range.pick = (range.pick + 1) % range.designs.len();
+        }
+        if window
+            && let Some(at) = trip.as_deref().and_then(|b| {
+                moon_window(
+                    b,
+                    PAD_LAT_DEG,
+                    PAD_LON_DEG,
+                    range.azimuth_deg as f64,
+                    clock.seconds + 600.0,
+                )
+            })
+        {
+            // A minute before the window, so the launch is in it.
+            clock.seconds = at - 60.0;
         }
         for e in &all {
             commands.entity(e).despawn();
@@ -215,9 +259,24 @@ fn controls(
         range.ship = Some(spawn_ship(&mut commands, &design));
         return;
     }
-    let Ok((mut rocket, mut c, guided)) = ships.get_mut(ship) else {
+    let Ok((mut rocket, mut c, guided, to_moon)) = ships.get_mut(ship) else {
         return;
     };
+    if to_moon {
+        // The trip flies itself; R takes the rocket back to the pad.
+        return;
+    }
+    if keys.just_pressed(KeyCode::L) {
+        if rocket.clamped {
+            commands.entity(ship).insert((
+                AscentGuidance::circular(range.target_m, range.azimuth_deg),
+                MoonAfterOrbit,
+            ));
+        } else {
+            commands.entity(ship).insert(MoonMission::default());
+        }
+        return;
+    }
     let dt = time.real_delta_secs();
     if keys.just_pressed(KeyCode::Space) {
         rocket.stage_requests += 1;

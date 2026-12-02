@@ -446,6 +446,15 @@ pub fn predict(
     legs
 }
 
+/// World seconds physics has stepped since [`fly`] last ran (summed in `FixedUpdate`): how
+/// far a ship physics flew this frame has got, whatever the warp was when the clock ran.
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub(crate) struct SteppedSinceRails(pub f64);
+
+pub(crate) fn count_step(time: Res<Time>, mut stepped: ResMut<SteppedSinceRails>) {
+    stepped.0 += time.delta_secs_f64();
+}
+
 /// After the space module has placed the bodies (`PostUpdate`): fly coasting ships on rails
 /// while the clock runs fast, put free bodies out in space on rails, and hand them back to
 /// physics when it slows to real time.
@@ -454,6 +463,7 @@ pub fn fly(world: &mut World) {
     let settings = world.resource::<SpaceSettings>().clone();
     let t = clock.seconds;
     let dt = world.resource::<Time>().delta_secs_f64();
+    let physics_stepped = std::mem::take(&mut world.resource_mut::<SteppedSinceRails>().0);
     let mut log = world.resource::<RailsLog>().clone();
     let last = log.last_clock.replace(t).unwrap_or(t);
     // Space seconds per world second. The clock's own warp unless it follows the weather's
@@ -472,11 +482,12 @@ pub fn fly(world: &mut World) {
     let mut on_rails = world.query::<(Entity, &OnRails)>();
     let railed: Vec<(Entity, OnRails)> =
         on_rails.iter(world).map(|(e, r)| (e, r.clone())).collect();
-    if !fast {
-        // Real time again: physics carries on from where the rails left each ship.
-        for (e, _) in railed {
-            world.entity_mut(e).remove::<OnRails>();
-        }
+    // Real time again: each ship is placed where its path has it now, and physics carries on
+    // from there. This frame's clock already ran at the old warp, so a ship handed back where
+    // the rails left it last frame was that much behind its path: dropping from 100 000x to
+    // real time in one go put a ship bound for the Moon 28 min behind it, and it missed.
+    let leaving = !fast;
+    if leaving && railed.is_empty() {
         *world.resource_mut::<RailsLog>() = log;
         return;
     }
@@ -517,13 +528,15 @@ pub fn fly(world: &mut World) {
         .map(|(e, tf, v, _)| (e, *tf, *v))
         .collect();
     let mut flights = railed;
-    if !candidates.is_empty() {
+    if !candidates.is_empty() && !leaving {
         // Physics has already stepped them this frame, in world seconds: their state is of
         // that much space time after the last frame, and the rails go on from there (taken as
         // of the last frame, a ship in low orbit started its rails a step behind: 130 m and
         // 0.14 m/s off its orbit).
+        // (Counted step by step, not the clock's span over the warp: the warp may have been
+        // raised after the clock ran this frame.)
         let stepped = if log.rate > 0.0 {
-            ((t - last) / log.rate.max(1.0)).clamp(0.0, (t - last).max(0.0))
+            physics_stepped.clamp(0.0, (t - last).max(0.0))
         } else {
             0.0
         };
@@ -666,7 +679,9 @@ pub fn fly(world: &mut World) {
         if let Some(mut i) = entity.get_mut::<TransformInterpolation>() {
             i.reset();
         }
-        if landed.is_some() {
+        if leaving {
+            entity.remove::<OnRails>();
+        } else if landed.is_some() {
             entity.remove::<OnRails>();
             log.warp_drops += 1;
             if !settings.follow_world_clock {

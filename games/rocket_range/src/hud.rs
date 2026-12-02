@@ -8,6 +8,7 @@ use engine_space::{SpaceClock, rails::OnRails};
 use engine_ui::{El, UiData};
 use engine_vehicles::VehicleTelemetry;
 use engine_vehicles::rocket::{AscentGuidance, Rocket};
+use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase};
 
 const PANEL: &str = r##"{
   "id": "flight", "style": {"position": "absolute", "left": 28, "top": 28, "width": 430,
@@ -29,16 +30,31 @@ const PANEL: &str = r##"{
   ]
 }"##;
 
+const TRIP: &str = r##"{
+  "id": "trip", "style": {"position": "absolute", "right": 28, "top": 28, "width": 520,
+    "direction": "column", "gap": 6, "padding": [18, 22, 18, 22],
+    "background": "#0b0f16cc", "radius": 10, "border_width": 1, "border_color": "#ffd27f40"},
+  "children": [
+    {"text": "{trip.title}", "style": {"font_size": 22, "font_weight": 700, "color": "#fff1d6"}},
+    {"text": "{trip.phase}", "style": {"font_size": 16, "color": "#ffd27f"}},
+    {"text": "{trip.next}", "style": {"font_size": 16, "color": "#ffffff"}},
+    {"text": "{trip.log0}", "style": {"font_size": 14, "color": "#c6d2de"}},
+    {"text": "{trip.log1}", "style": {"font_size": 14, "color": "#c6d2de"}},
+    {"text": "{trip.log2}", "style": {"font_size": 14, "color": "#c6d2de"}},
+    {"text": "{trip.log3}", "style": {"font_size": 14, "color": "#c6d2de"}}
+  ]
+}"##;
+
 const KEYS: &str = r##"{
   "id": "keys", "style": {"position": "absolute", "left": 28, "bottom": 24,
     "padding": [10, 16, 10, 16], "background": "#0b0f16aa", "radius": 8},
   "children": [
-    {"text": "Space stage   G autopilot to orbit   Z/X throttle   WASDQE steer   T hold   , . time   M map   Tab next rocket   R reset", "style": {"font_size": 15, "color": "#b8c6d6"}}
+    {"text": "Space stage   G autopilot to orbit   J Moon window   L fly to the Moon   Z/X throttle   WASDQE steer   T hold   , . time   M map   Tab next rocket   R reset", "style": {"font_size": 15, "color": "#b8c6d6"}}
   ]
 }"##;
 
 pub fn spawn(world: &mut World) {
-    for json in [PANEL, KEYS] {
+    for json in [PANEL, TRIP, KEYS] {
         match serde_json::from_str::<El>(json) {
             Ok(el) => {
                 if let Err(e) = engine_ui::el::spawn(world, None, &el) {
@@ -136,4 +152,64 @@ fn apsis_km(m: f64) -> f64 {
         return 0.0;
     }
     m.clamp(-6_371_000.0, 1.0e12) / 1e3
+}
+
+/// The trip panel: where the Moon trip is, what comes next, and its last log lines.
+pub fn update_trip(
+    range: Res<crate::Range>,
+    clock: Res<SpaceClock>,
+    mut data: ResMut<UiData>,
+    ships: Query<(Option<&MoonMission>, Has<MoonAfterOrbit>)>,
+) {
+    use serde_json::json;
+    let (m, waiting) = range
+        .ship
+        .and_then(|s| ships.get(s).ok())
+        .unwrap_or((None, false));
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    let Some(m) = m else {
+        set(&mut data, "title", "Moon trip".into());
+        set(
+            &mut data,
+            "phase",
+            if waiting {
+                "To orbit first, then on to the Moon".into()
+            } else {
+                "J: next launch window.  L: go (from the pad or from orbit)".into()
+            },
+        );
+        for k in ["next", "log0", "log1", "log2", "log3"] {
+            set(&mut data, k, String::new());
+        }
+        return;
+    };
+    let phase = match m.phase {
+        MoonPhase::Parking => "In the parking orbit",
+        MoonPhase::ToMoon => "On the way to the Moon",
+        MoonPhase::LunarOrbit => "In orbit round the Moon",
+        MoonPhase::Home => "On the way home",
+        MoonPhase::Arrived => "At the top of Earth's air",
+        MoonPhase::Failed => "Trip stopped",
+    };
+    set(&mut data, "title", "Moon trip".into());
+    set(&mut data, "phase", phase.into());
+    let next = if let Some((burn, lit)) = m.burning() {
+        format!("Burning: {burn}, {:.0} s", clock.seconds - lit)
+    } else if let Some((what, at)) = m.next_event() {
+        let left = (at - clock.seconds).max(0.0);
+        let (h, min) = ((left / 3600.0).floor(), ((left % 3600.0) / 60.0).floor());
+        format!("Next: {what} in {h:.0} h {min:02.0} min")
+    } else {
+        String::new()
+    };
+    set(&mut data, "next", next);
+    let n = m.notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| m.notes.get(k))
+            .cloned()
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
 }

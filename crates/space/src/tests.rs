@@ -920,6 +920,70 @@ fn a_ship_in_low_orbit_coasts_through_warp_and_keeps_its_motion() {
     assert!(v.dot(p.normalize()).abs() < 0.5, "still circling");
 }
 
+/// Asks for real time from `Update`, after this frame's clock already ran at the warp (as a
+/// game's key or an autopilot does).
+#[derive(Resource)]
+struct RealTimeNow;
+
+#[test]
+fn dropping_from_warp_to_real_time_in_one_frame_hands_the_ship_back_where_its_path_has_it() {
+    let mut app = app();
+    let r = 6_371_000.0 + 400_000.0;
+    let mu = state(&app).body("Earth").unwrap().mu;
+    let speed = (mu / r).sqrt();
+    let ship = launch(
+        &mut app,
+        "Earth",
+        DVec3::new(r, 0.0, 0.0),
+        DVec3::new(0.0, 0.0, -speed),
+    );
+    app.add_systems(
+        Update,
+        |now: Option<Res<RealTimeNow>>, mut clock: ResMut<SpaceClock>| {
+            if now.is_some() {
+                clock.warp = 1.0;
+            }
+        },
+    );
+    // A few frames with physics first (a body spawned this frame is not stepped yet).
+    for _ in 0..3 {
+        app.update();
+    }
+    let at = |app: &App| {
+        let s = state(app);
+        let earth = s.body("Earth").unwrap().inertial_position;
+        s.to_inertial(app.world.get::<Transform>(ship).unwrap().translation) - earth
+    };
+    let (t0, p0) = (app.world.resource::<SpaceClock>().seconds, at(&app));
+    app.world.resource_mut::<SpaceClock>().warp = 1_000.0;
+    for _ in 0..50 {
+        app.update();
+    }
+    assert!(rails_of(&app, ship).is_some(), "on rails");
+    app.world.insert_resource(RealTimeNow);
+    app.update();
+    assert!(rails_of(&app, ship).is_none(), "back with physics");
+    // Where a circle at this speed has it at the clock's time. Left where the rails had it a
+    // frame before, it was a frame of warp (17 s, 120 km) behind. (This app has no physics, so
+    // the rails took it a step behind, 130 m: physics would have flown it that step.)
+    let elapsed = app.world.resource::<SpaceClock>().seconds - t0;
+    let turned = p0.angle_between(at(&app));
+    let expected = (elapsed * speed / r).rem_euclid(std::f64::consts::TAU);
+    let expected = expected.min(std::f64::consts::TAU - expected);
+    assert!(
+        (turned - expected).abs() * r < 200.0,
+        "{:.0} m from where its path has it",
+        (turned - expected).abs() * r
+    );
+    // And it carries on from there at real time.
+    for _ in 0..30 {
+        app.update();
+    }
+    let (d, v) = against(&mut app, ship, "Earth");
+    assert!((d - r).abs() < 5.0, "altitude off by {:.1} m", d - r);
+    assert!((v.length() - speed).abs() < 0.05);
+}
+
 #[test]
 fn a_ship_burns_its_engine_on_the_rails_and_turns_to_point_it() {
     let mut app = app();

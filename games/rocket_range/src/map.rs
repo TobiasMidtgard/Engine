@@ -30,7 +30,11 @@ pub fn draw(
     let Ok((t, v)) = ships.get(ship) else {
         return;
     };
-    let Some(earth_i) = space.bodies.iter().position(|b| b.name == "Earth") else {
+    // Round the body the world is anchored on (Earth, or the Moon once there).
+    let Some(earth_i) = space
+        .anchor
+        .or_else(|| space.bodies.iter().position(|b| b.name == "Earth"))
+    else {
         return;
     };
     let earth = &space.bodies[earth_i];
@@ -77,7 +81,7 @@ pub fn draw(
         }
     }
     // The Moon's path, a month round.
-    if let Some(moon) = space.body("Moon") {
+    if let (Some(moon), Some(earth)) = (space.body("Moon"), space.body("Earth")) {
         let rel = moon.inertial_position - earth.inertial_position;
         let relv = moon.inertial_velocity - earth.inertial_velocity;
         let c = Conic::new(rel, relv, earth.mu + moon.mu, now);

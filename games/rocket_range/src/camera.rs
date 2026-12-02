@@ -32,6 +32,9 @@ pub struct ViewState {
     pub map: bool,
     /// Set by the film: the camera stays put here (world) looking at the rocket.
     pub fixed_at: Option<DVec3>,
+    /// Set by the film: the camera stands on the far side of the rocket from this body, so
+    /// the body is behind it (yaw and pitch tilt the line a little).
+    pub backdrop: Option<String>,
 }
 
 /// Earth's center in the world now.
@@ -39,6 +42,17 @@ pub fn earth_center(space: &SpaceState) -> DVec3 {
     space
         .body("Earth")
         .map_or(DVec3::new(0.0, -6_371_000.0, 0.0), |b| b.world_position)
+}
+
+/// The body the world is anchored on (the one the rocket is falling round): its center in
+/// the world and its radius.
+pub fn home_body(space: &SpaceState) -> (DVec3, f64) {
+    space
+        .anchor
+        .map(|i| &space.bodies[i])
+        .map_or((earth_center(space), 6_371_000.0), |b| {
+            (b.world_position, b.radius_m)
+        })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -71,7 +85,7 @@ pub fn follow(
     let ship_t = &interp
         .and_then(|i| i.previous)
         .map_or(*ship_t, |p| p.lerp(ship_t, fixed.alpha()));
-    let center = earth_center(&space);
+    let (center, radius) = home_body(&space);
     // The rocket's middle, from its parts.
     let mid = {
         let (lo, hi) = rocket.parts.iter().map(|&i| &rocket.design.parts[i]).fold(
@@ -105,11 +119,19 @@ pub fn follow(
             (east * yaw.cos() + north * yaw.sin()) * pitch.cos() + up * pitch.sin()
         };
         let (eye, look, look_up) = if view.map {
-            let r = 6_371_000.0 * cam.map_distance_radii;
+            let r = radius * cam.map_distance_radii;
             let eye = center + dir(cam.yaw, cam.pitch.max(0.2) + 0.3) * r;
             (eye, center, up)
         } else if let Some(at) = view.fixed_at {
             (at, target, up)
+        } else if let Some(body) = view.backdrop.as_deref().and_then(|n| space.body(n)) {
+            // Behind the rocket from the body, raised and turned by the pitch and yaw.
+            let away = (target - body.world_position).normalize_or(up);
+            let side = away.cross(up).normalize_or(east);
+            let lift = side.cross(away).normalize_or(up);
+            let d = (away * cam.yaw.cos() + side * cam.yaw.sin()) * cam.pitch.cos()
+                + lift * cam.pitch.sin();
+            (target + d * cam.distance, target, lift)
         } else {
             (target + dir(cam.yaw, cam.pitch) * cam.distance, target, up)
         };

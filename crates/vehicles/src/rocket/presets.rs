@@ -138,6 +138,10 @@ pub fn heavy_reference() -> RocketDesign {
             ..Default::default()
         }),
         rcs: Some(RcsSpec::default()),
+        // Propellant for the attitude thrusters of the capsule and the service module
+        // (Apollo carried about 0.6 t in the service module's four quads and the capsule's
+        // own two rings), counted in the capsule's 5.6 t.
+        tank: Some(TankSpec::full(Propellant::Monoprop, 600.0)),
         stage: 9,
         ..part(
             "Crew capsule",
@@ -146,7 +150,7 @@ pub fn heavy_reference() -> RocketDesign {
             108.8,
             3.5,
             1.96,
-            5_560.0,
+            4_960.0,
         )
     });
     b.add(PartSpec {
@@ -219,17 +223,31 @@ pub fn heavy_reference() -> RocketDesign {
             1_840.0 + 15_100.0,
         )
     });
-    let iu = b.add(part(
-        "Instrument ring",
-        PartKind::Probe,
-        Some(sla),
-        90.5,
-        0.9,
-        3.3,
-        2_040.0,
-    ));
+    // The auxiliary propulsion system's propellant rides here (about 0.6 t in its two
+    // modules), counted in the third stage's dry mass.
+    let iu = b.add(PartSpec {
+        tank: Some(TankSpec::full(Propellant::Monoprop, 570.0)),
+        ..part(
+            "Instrument ring",
+            PartKind::Probe,
+            Some(sla),
+            90.5,
+            0.9,
+            3.3,
+            2_040.0,
+        )
+    });
     let s4 = b.add(PartSpec {
         tank: Some(TankSpec::full(Propellant::Hydrolox, 106_900.0)),
+        // The auxiliary propulsion system: two modules on the aft skirt, each with three
+        // 667 N attitude thrusters (pitch, yaw and roll), to turn the stack for the
+        // translunar injection and hold it there while the J-2 is quiet.
+        rcs: Some(RcsSpec {
+            thrust_n: 667.0,
+            nozzles: 6,
+            isp_s: 230.0,
+            propellant: Propellant::Monoprop,
+        }),
         ..part(
             "Third stage tank",
             PartKind::Tank,
@@ -237,7 +255,7 @@ pub fn heavy_reference() -> RocketDesign {
             81.1,
             17.9,
             3.3,
-            9_700.0,
+            9_130.0,
         )
     });
     b.add(PartSpec {

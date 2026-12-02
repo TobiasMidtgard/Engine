@@ -28,6 +28,11 @@ fn capsule() -> RocketDesign {
     cm.position = Vec3::ZERO;
     cm.stage = 0;
     cm.rcs = None;
+    // Coming home the thrusters' propellant is just mass: count it in, so the capsule weighs
+    // its 5.6 t and the point-mass references below use the same figure.
+    if let Some(t) = cm.tank.take() {
+        cm.dry_mass_kg += t.loaded_kg;
+    }
     cm.wheel = Some(ReactionWheelSpec {
         torque_nm: 20_000.0,
     });
