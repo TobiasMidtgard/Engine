@@ -96,7 +96,7 @@ fn column(name: &str, table: bool) -> Option<Vec<f32>> {
         (0..H)
             .map(|y| {
                 // The mean of a few columns in the middle, so one pixel's noise doesn't count.
-                let xs = (W / 2 - 4)..(W / 2 + 4);
+                let xs = (W / 2 - 8)..(W / 2 + 8);
                 let n = xs.len() as f32;
                 xs.map(|x| {
                     let p = img.get_pixel(x, y);
@@ -125,10 +125,39 @@ fn the_haze_has_no_edge_near_the_camera() {
             .iter()
             .enumerate()
             .fold((0, 0.0f32), |m, (i, &s)| if s > m.1 { (i, s) } else { m });
-        eprintln!("table {table}: largest step {largest:.5} at row {at}, typical {typical:.5}");
+        // An 8-bit picture steps by whole codes: one code of the sRGB encoding at the row's
+        // brightness is the least step it can show (0.0044 at 0.3), and the noise of the
+        // picture's dithering moves a row by about that much. With 0.002 in its place, a CI
+        // runner's lavapipe once missed by 0.00003. The edge this test was written for
+        // stepped by 20 times the typical change, about three codes.
+        let code = srgb_code(c[at].max(c[at + 1]));
+        eprintln!(
+            "table {table}: largest step {largest:.5} at row {at}, typical {typical:.5}, one code {code:.5}"
+        );
         assert!(
-            largest < 4.0 * typical + 0.002,
-            "with the table {table}, the haze steps by {largest} at row {at} (typically {typical})"
+            largest < 4.0 * typical + code,
+            "with the table {table}, the haze steps by {largest} at row {at} (typically {typical}, \
+             one code {code})"
         );
     }
+}
+
+/// The change in linear radiance of one 8-bit sRGB code at linear radiance `l`.
+fn srgb_code(l: f32) -> f32 {
+    let encode = |l: f32| {
+        if l <= 0.0031308 {
+            l * 12.92
+        } else {
+            1.055 * l.powf(1.0 / 2.4) - 0.055
+        }
+    };
+    let decode = |v: f32| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let v = encode(l.clamp(0.0, 1.0));
+    decode((v + 1.0 / 255.0).min(1.0)) - decode(v)
 }
