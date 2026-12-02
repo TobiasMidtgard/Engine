@@ -72,10 +72,11 @@ impl Simulation {
                 }
                 if rb.is_dynamic() || rb.is_kinematic() {
                     // The new frame's velocity: turned, plus the old frame's own motion here.
+                    // (`velocity_at` and `spin` do the turn: turning first as well turned it
+                    // twice, a 620 m/s kick for a ship 248 km over the Moon, Rocketry.)
                     let at = anchor + rb.translation().as_dvec3();
-                    let v = s.velocity_at(at, r * rb.linvel());
-                    let w = (r * rb.angvel()).as_dvec3() + s.angular_velocity;
-                    let w = w.as_vec3();
+                    let v = s.velocity_at(at, rb.linvel());
+                    let w = s.spin(rb.angvel());
                     let moving = v != Vec3::ZERO || w != Vec3::ZERO;
                     rb.set_linvel(v, false);
                     rb.set_angvel(w, false);

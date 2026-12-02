@@ -205,6 +205,37 @@ fn a_moving_frame_adds_its_velocity() {
     );
 }
 
+/// A body moving when the world turns into another frame moves on turned once with it (it was
+/// turned twice: a ship 248 km over the Moon got a 620 m/s kick when the turning frame
+/// started, Rocketry).
+#[test]
+fn a_turn_turns_a_moving_body_once() {
+    let mut app = app();
+    app.world.resource_mut::<Gravity>().uniform = Vec3::ZERO;
+    let body = cube(&mut app, DVec3::ZERO);
+    app.world.get_mut::<Velocity>(body).unwrap().linear = Vec3::new(10.0, 0.0, 0.0);
+    app.update_n(10);
+    let s = WorldShift {
+        rotation: DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2),
+        ..WorldShift::IDENTITY
+    };
+    shift(&mut app, s);
+    let start = pos(&app, body);
+    app.update_n(60);
+    // +X turned a quarter about +Y is -Z.
+    let expect = Vec3::new(0.0, 0.0, -10.0);
+    let v = app.world.get::<Velocity>(body).unwrap().linear;
+    assert!(
+        (v - expect).length() < 1e-2,
+        "velocity {v:?}, expected {expect:?}"
+    );
+    let moved = (pos(&app, body) - start).as_vec3();
+    assert!(
+        (moved - expect).length() < 0.1,
+        "moved {moved:?} in 1 s, expected {expect:?}"
+    );
+}
+
 #[test]
 fn a_spinning_frame_adds_its_rotation_at_each_body() {
     let mut app = app();
