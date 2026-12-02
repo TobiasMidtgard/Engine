@@ -29,6 +29,7 @@
 
 use std::collections::VecDeque;
 
+use crate::entry::EntryGuidance;
 use engine::prelude::*;
 use engine::world::Gravity;
 use engine::world::VehicleControls;
@@ -39,6 +40,7 @@ use engine_space::trip::{
     plan_trans_earth,
 };
 use engine_space::{CelestialBody, Conic, SpaceClock, SpaceState};
+use engine_terrain::PlanetTerrain;
 use engine_vehicles::VehicleForces;
 use engine_vehicles::rocket::{AscentGuidance, Rocket, Steer};
 
@@ -157,6 +159,8 @@ enum Task {
     PlanTei { at: f64 },
     /// Plan a correction on the way home.
     CorrectHome { at: f64, name: &'static str },
+    /// Leave the service module behind (a quarter of an hour before the air).
+    SeparateSm { at: f64 },
     /// Wait for the top of the air.
     Entry { at: f64 },
 }
@@ -173,6 +177,7 @@ impl Task {
             | Task::PlanLoi2 { at }
             | Task::PlanTei { at }
             | Task::CorrectHome { at, .. }
+            | Task::SeparateSm { at }
             | Task::Entry { at } => *at,
         }
     }
@@ -186,7 +191,10 @@ pub enum MoonPhase {
     ToMoon,
     LunarOrbit,
     Home,
-    /// At the entry interface: the trip is done.
+    /// Through Earth's air, the capsule flying its lift to the splash point
+    /// ([`crate::entry::EntryGuidance`]).
+    Entry,
+    /// Down in the sea: the trip is done.
     Arrived,
     Failed,
 }
@@ -226,6 +234,12 @@ pub struct MoonMission {
     /// The way home as planned after the burn home: entry time and vacuum perigee.
     pub planned_entry: Option<(f64, f64)>,
     pub entry: Option<EntryInterface>,
+    /// The splash point the entry guidance aims at (latitude, longitude, degrees).
+    pub entry_target: Option<(f64, f64)>,
+    /// The entry as it goes (the guidance's latest second), the parachutes, and the landing.
+    pub entry_now: Option<crate::entry::EntrySample>,
+    pub chutes_open: bool,
+    pub landing: Option<crate::entry::Landing>,
     pub burns: Vec<BurnRecord>,
     pub notes: Vec<String>,
     /// When the next real-time event is (the warp slows down for it).
@@ -256,6 +270,10 @@ impl Default for MoonMission {
             flown_pass: None,
             planned_entry: None,
             entry: None,
+            entry_target: None,
+            entry_now: None,
+            chutes_open: false,
+            landing: None,
             burns: Vec::new(),
             notes: Vec::new(),
             next_at: f64::NEG_INFINITY,
@@ -303,6 +321,7 @@ impl MoonMission {
             Task::PlanLoi { .. } => "plan the lunar orbit insertion".into(),
             Task::PlanLoi2 { .. } => "plan the circularization".into(),
             Task::PlanTei { .. } => "plan the burn home".into(),
+            Task::SeparateSm { .. } => "service module separation".into(),
             Task::Entry { .. } => "entry interface".into(),
         };
         Some((what, task.at()))
@@ -764,7 +783,9 @@ fn plan(
                 planned_dv: dv,
             })])
         }
-        Task::Burn(_) | Task::Separate { .. } | Task::Entry { .. } => Ok(vec![]),
+        Task::Burn(_) | Task::Separate { .. } | Task::SeparateSm { .. } | Task::Entry { .. } => {
+            Ok(vec![])
+        }
     }
 }
 
@@ -856,11 +877,52 @@ fn after_burn(m: &mut MoonMission, name: &str, t: f64, b: &TripBodies) -> Vec<Ta
                     at: home - 6.0 * 3600.0,
                     name: "MCC-7",
                 },
+                Task::SeparateSm { at: home - 900.0 },
                 Task::Entry { at: home - 600.0 },
             ]
         }
         _ => vec![],
     }
+}
+
+/// How far from the entry interface the capsule comes down, m: Apollo 8's 1 292 nmi.
+const ENTRY_RANGE_M: f64 = 1_292.0 * 1_852.0;
+/// The ranges the entry guidance can fly without skipping out of the air, m: from Apollo 10's
+/// 1 150 nmi to 1 650 nmi (Apollo 11 flew 1 497).
+const ENTRY_RANGES_M: (f64, f64) = (1_150.0 * 1_852.0, 1_650.0 * 1_852.0);
+/// Deep enough to splash into, m under sea level, for [`SEA_AROUND_M`] all round.
+const SEA_DEPTH_M: f64 = 30.0;
+const SEA_AROUND_M: f64 = 15_000.0;
+
+/// How far along the track to come down (planet-local `up` at the entry interface, `along`
+/// the track): Apollo 8's range when the planet has no ground drawn, else the range nearest
+/// to it that puts the splash point in open sea, and Apollo 8's when none does.
+fn splash_range(up: DVec3, along: DVec3, radius: f64, ground: Option<&PlanetTerrain>) -> f64 {
+    let Some(ground) = ground else {
+        return ENTRY_RANGE_M;
+    };
+    let side = up.cross(along).normalize();
+    let at = |range: f64| {
+        let a = range / radius;
+        let d = up * a.cos() + along * a.sin();
+        let fwd = along * a.cos() - up * a.sin();
+        let k = SEA_AROUND_M / radius;
+        [DVec3::ZERO, fwd * k, -fwd * k, side * k, -side * k]
+            .iter()
+            .all(|o| ground.shape.sample((d + *o).normalize(), 1_000.0).height < -SEA_DEPTH_M)
+    };
+    let step = 5.0 * 1_852.0;
+    for k in 0..200 {
+        for range in [
+            ENTRY_RANGE_M + k as f64 * step,
+            ENTRY_RANGE_M - k as f64 * step,
+        ] {
+            if (ENTRY_RANGES_M.0..=ENTRY_RANGES_M.1).contains(&range) && at(range) {
+                return range;
+            }
+        }
+    }
+    ENTRY_RANGE_M
 }
 
 /// The ships on a trip, as [`fly`] steers them.
@@ -871,6 +933,7 @@ type Flying<'a> = (
     &'a mut VehicleControls,
     &'a VehicleForces,
     Has<AscentGuidance>,
+    Option<&'a EntryGuidance>,
 );
 
 /// Flies the mission: plans, burns, staging (fixed step, before the engines).
@@ -879,13 +942,40 @@ fn fly(
     space: Option<Res<SpaceState>>,
     gravity: Res<Gravity>,
     bodies: Option<Res<TripBodies>>,
+    terrain: Query<(&Name, &PlanetTerrain)>,
     mut q: Query<Flying>,
 ) {
     let (Some(space), Some(b)) = (space, bodies) else {
         return;
     };
-    for (e, mut m, mut rocket, mut controls, forces, guided) in &mut q {
+    for (e, mut m, mut rocket, mut controls, forces, guided, entry) in &mut q {
         if matches!(m.phase, MoonPhase::Arrived | MoonPhase::Failed) {
+            continue;
+        }
+        if m.phase == MoonPhase::Entry {
+            // The entry guidance flies it now; follow it down.
+            let t = m.seen.map_or(m.next_at, |s| s.t);
+            m.next_at = t;
+            m.chutes_open = rocket.chutes.iter().any(|c| c.open >= 1.0);
+            if let Some(eg) = entry {
+                m.entry_now = eg.log.last().copied();
+                if let Some(l) = eg.landed {
+                    m.landing = Some(l);
+                    m.note(
+                        t,
+                        format!(
+                            "splashdown at {:.2}°, {:.2}°, {:.1} nmi from the target, {:.0} s after the entry interface (peak {:.2} g), at {:.1} m/s",
+                            l.lat_deg,
+                            l.lon_deg,
+                            l.miss_m / 1_852.0,
+                            l.t,
+                            eg.peak_g(),
+                            l.speed_mps
+                        ),
+                    );
+                    m.phase = MoonPhase::Arrived;
+                }
+            }
             continue;
         }
         // The state of the last frame (physics steps the ship on after this).
@@ -1192,6 +1282,10 @@ fn fly(
                     "capsule and service module away from the third stage".into(),
                 );
             }
+            Task::SeparateSm { .. } => {
+                rocket.stage_requests += 1;
+                m.note(t, "service module away from the capsule".into());
+            }
             Task::Entry { .. } => {
                 let (r, v) = earth_rv;
                 let h = r.length() - b.list[b.earth].radius_m;
@@ -1211,7 +1305,36 @@ fn fly(
                             v.length()
                         ),
                     );
-                    m.phase = MoonPhase::Arrived;
+                    // Aim the splash Apollo 8's range on (1 292 nmi over the ground) along the
+                    // track the capsule is on over the turning Earth.
+                    if let Some(earth) = space.body("Earth") {
+                        let to_body = earth.orientation.inverse();
+                        let re = to_body * r;
+                        let ve = to_body * (v - earth.spin.cross(r));
+                        let up = re.normalize();
+                        let along = (ve - up * ve.dot(up)).normalize();
+                        let ground = terrain
+                            .iter()
+                            .find(|(n, _)| n.as_str() == "Earth")
+                            .map(|(_, g)| g);
+                        let range = splash_range(up, along, earth.radius_m, ground);
+                        let reach = range / earth.radius_m;
+                        let d = up * reach.cos() + along * reach.sin();
+                        let (lat, lon) = (d.y.asin().to_degrees(), d.x.atan2(d.z).to_degrees());
+                        m.entry_target = Some((lat, lon));
+                        commands
+                            .entity(e)
+                            .insert(EntryGuidance::new("Earth", lat, lon));
+                        m.note(
+                            t,
+                            format!(
+                                "entry guidance on: splash point {lat:.2}°, {lon:.2}°, {:.0} nmi on{}",
+                                range / 1_852.0,
+                                if ground.is_some() { ", in the sea" } else { "" }
+                            ),
+                        );
+                    }
+                    m.phase = MoonPhase::Entry;
                 } else {
                     // Keep watching, step by step.
                     m.queue.push_front(task.clone());

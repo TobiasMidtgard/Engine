@@ -97,6 +97,20 @@ pub fn follow(
                 )
             },
         );
+        // Open canopies are part of the picture too.
+        let hi = rocket
+            .parts
+            .iter()
+            .filter(|&&i| rocket.chutes[i].open > 0.0 && !rocket.chutes[i].cut)
+            .filter_map(|&i| {
+                let p = &rocket.design.parts[i];
+                p.parachute.as_ref().map(|c| {
+                    p.position.y
+                        + 0.5 * p.length_m
+                        + crate::visual::canopy_reach(c.area_m2) * rocket.chutes[i].open
+                })
+            })
+            .fold(hi, f32::max);
         if lo < hi { 0.5 * (lo + hi) } else { 0.0 }
     };
     let target = ship_t.translation + (ship_t.rotation * Vec3::Y * mid).as_dvec3();

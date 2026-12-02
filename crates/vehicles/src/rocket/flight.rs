@@ -63,7 +63,16 @@ pub struct ChuteRun {
     pub armed: bool,
     /// How far open, 0..1.
     pub open: f32,
+    /// Let go: a drogue is cut away once a canopy [`CUT_AWAY_RATIO`] times its size opens
+    /// (Apollo's drogues were released as the pilot chutes pulled the mains out).
+    pub cut: bool,
 }
+
+/// How far out a canopy rides on its lines, in diameters of all its canopies' area.
+const CHUTE_LINES: f32 = 1.0;
+
+/// A parachute this many times smaller than one opening above it is cut away.
+pub const CUT_AWAY_RATIO: f32 = 4.0;
 
 /// How the rocket steers.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -215,7 +224,7 @@ pub fn piece_mass(design: &RocketDesign, parts: &[usize], fuel: &[f32]) -> (f32,
         let p = &design.parts[i];
         let mi = p.dry_mass_kg + fuel.get(i).copied().unwrap_or(0.0);
         m += mi;
-        first += p.position * mi;
+        first += p.mass_center() * mi;
     }
     let m = m.max(1e-3);
     let com = first / m;
@@ -233,7 +242,7 @@ pub fn piece_mass(design: &RocketDesign, parts: &[usize], fuel: &[f32]) -> (f32,
         );
         let rot = Mat3::from_quat(p.rotation);
         let local = rot * Mat3::from_diagonal(own) * rot.transpose();
-        let d = p.position - com;
+        let d = p.mass_center() - com;
         let parallel = Vec3::new(
             mi * (d.y * d.y + d.z * d.z),
             mi * (d.x * d.x + d.z * d.z),
@@ -570,13 +579,23 @@ pub fn staging_system(
                 rocket.design.name,
                 piece_name(&rocket.design, piece)
             );
+            // Its origin at its centre of mass (see [`REBASE_M`]).
+            let shift = rebase_shift(com);
+            rebase(&mut dropped.design, shift);
+            let (com, piece_at) = (
+                com - shift,
+                Transform {
+                    translation: transform.translation + (transform.rotation * shift).as_dvec3(),
+                    ..*transform
+                },
+            );
             let mut rb = rigid_body(false, m, com, inertia);
             if fixed {
                 rb.kind = BodyKind::Static;
             }
             let new_body = commands
                 .spawn((
-                    *transform,
+                    piece_at,
                     TransformInterpolation::default(),
                     Vehicle {
                         name,
@@ -603,12 +622,29 @@ pub fn staging_system(
             }
             for &i in piece {
                 if let Some(e) = rocket.part_entities[i] {
-                    commands.entity(e).insert(ChildOf(new_body));
+                    commands
+                        .entity(e)
+                        .insert((ChildOf(new_body), part_transform(&dropped.design, i)));
                 }
             }
             commands.entity(new_body).insert(dropped);
         }
         rocket.parts = pieces[keep].clone();
+        let shift = rebase_shift(kept_com);
+        if shift != Vec3::ZERO {
+            rebase(&mut rocket.design, shift);
+            // Through commands, with the new collider below: the schedule keeps the systems
+            // writing Transform in the fixed step few.
+            commands.entity(entity).insert(Transform {
+                translation: transform.translation + (transform.rotation * shift).as_dvec3(),
+                ..*transform
+            });
+            for &i in &rocket.parts {
+                if let Some(e) = rocket.part_entities[i] {
+                    commands.entity(e).insert(part_transform(&rocket.design, i));
+                }
+            }
+        }
         commands
             .entity(entity)
             .insert(piece_collider(&rocket.design, &rocket.parts));
@@ -624,6 +660,43 @@ pub fn staging_system(
         if !rocket.clamped && body.kind == BodyKind::Kinematic {
             body.kind = BodyKind::Dynamic;
         }
+    }
+}
+
+/// A piece whose centre of mass lies farther than this from its body's origin, after a
+/// separation, gets its origin moved there, m. Each piece keeps the design's frame otherwise,
+/// so the command module coming home from the Moon had its origin where the launcher's base
+/// was, 108 m below it: the physics' check for bodies fallen out of the world looks at a
+/// body's origin, and held the capsule asleep 66 m over the sea once that point went under it.
+pub const REBASE_M: f32 = 1.0;
+
+/// How far to move a piece's origin, in its own axes: to its centre of mass when that is
+/// past [`REBASE_M`].
+fn rebase_shift(com: Vec3) -> Vec3 {
+    if com.length() > REBASE_M {
+        com
+    } else {
+        Vec3::ZERO
+    }
+}
+
+/// Move every part of a design by `-shift`, so that its frame's origin is where `shift` was.
+fn rebase(design: &mut RocketDesign, shift: Vec3) {
+    if shift == Vec3::ZERO {
+        return;
+    }
+    for p in &mut design.parts {
+        p.position -= shift;
+    }
+}
+
+/// A part's place on its body.
+fn part_transform(design: &RocketDesign, slot: usize) -> Transform {
+    let p = &design.parts[slot];
+    Transform {
+        translation: p.position.as_dvec3(),
+        rotation: p.rotation,
+        ..Default::default()
     }
 }
 
@@ -987,6 +1060,25 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         let cos_a = (airspeed.dot(axis) / speed).clamp(-1.0, 1.0);
         alpha_deg = cos_a.acos().to_degrees();
         let nose_first = cos_a >= 0.0;
+        // A capsule alone, heat shield first: the air's pressure over its face and cone,
+        // panel by panel (`super::shield`), gives its drag, lift and trim.
+        let shield = shield_part(design, &rocket.parts).filter(|&i| {
+            let p = &design.parts[i];
+            (f.rotation * (p.rotation * Vec3::NEG_Y)).dot(airspeed) > 0.0
+        });
+        if let Some(i) = shield {
+            let p = &design.parts[i];
+            let hs = p.heat_shield.as_ref().expect("shield part");
+            let panels = super::shield::panels(p, hs);
+            let to_part = (f.rotation * p.rotation).inverse();
+            let dir = (to_part * airspeed / speed).normalize_or(Vec3::NEG_Y);
+            let scale = blunt_cd(mach) / super::shield::axial_coefficient(&panels, a_ref);
+            let part_rot = f.rotation * p.rotation;
+            for (at, df) in super::shield::panel_forces(&panels, dir) {
+                let world_at = f.to_world(p.position + p.rotation * at);
+                forces.add_at(part_rot * df * (q * scale), world_at);
+            }
+        }
         // The shape that meets the air: a pointed nose, a capsule's cone, or a blunt face (a
         // heat shield or a flat base, which has a curve of its own: highest just past Mach 1
         // and nearly flat in hypersonic flight).
@@ -999,10 +1091,15 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
             // The plume fills the base: no base drag.
             cd -= 0.08;
         }
-        let axial = -axis * (q * a_ref * cd.max(0.05) * cos_a * cos_a.abs());
-        forces.add_force(axial);
+        if shield.is_none() {
+            let axial = -axis * (q * a_ref * cd.max(0.05) * cos_a * cos_a.abs());
+            forces.add_force(axial);
+        }
         // Normal forces part by part, at each part with its own airspeed (so spin damps).
         for &i in &rocket.parts {
+            if shield == Some(i) {
+                continue;
+            }
             let p = &design.parts[i];
             let at = f.to_world(p.position);
             let v = f.point_velocity(at) - air.wind;
@@ -1101,12 +1198,28 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
     // --- Parachutes ---
     let mut all_open = true;
     let mut any_chute = false;
+    let biggest_open = rocket
+        .parts
+        .iter()
+        .filter(|&&i| rocket.chutes[i].open > 0.0)
+        .filter_map(|&i| design.parts[i].parachute.as_ref())
+        .map(|c| c.area_m2)
+        .fold(0.0f32, f32::max);
     for &i in &rocket.parts {
         let Some(c) = design.parts[i].parachute.as_ref() else {
             continue;
         };
         any_chute = true;
         let run = &mut rocket.chutes[i];
+        if run.open > 0.0 && c.area_m2 * CUT_AWAY_RATIO < biggest_open {
+            *run = ChuteRun {
+                cut: true,
+                ..ChuteRun::default()
+            };
+        }
+        if run.cut {
+            continue;
+        }
         if run.armed
             && run.open == 0.0
             && (air.altitude_m as f32) < c.deploy_altitude_m
@@ -1120,11 +1233,22 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
             run.open = (run.open + dt / 4.0).min(1.0);
             if speed > 0.5 {
                 let area = c.area_m2 * run.open * run.open;
-                let drag = -airspeed / speed * (q * c.cd * area);
+                let pull = q * c.cd * area;
+                let drag = -airspeed / speed * pull;
                 let at = f.to_world(
                     design.parts[i].position + Vec3::Y * (design.parts[i].length_m + 2.0),
                 );
                 forces.add_at(drag, at);
+                // The canopy rides its lines' length out, so the capsule swinging under it
+                // drags it sideways through the air: a damping torque of pull × lines² /
+                // speed against the swing (a pendulum in air). Without it the pull at a
+                // point fixed on the capsule undamped let it swing over and tumble under its
+                // mains. Kept to what one step can take.
+                let lines = CHUTE_LINES * (4.0 * c.area_m2 / std::f32::consts::PI).sqrt();
+                let swing = omega_b - Vec3::Y * omega_b.y;
+                let most = 0.5 * inertia.x.min(inertia.z) / dt.max(1e-4);
+                let damping = (pull * lines * lines / speed).min(most);
+                torque_b -= swing * damping;
             }
         }
         all_open &= run.open >= 1.0;
@@ -1256,6 +1380,21 @@ enum Front {
     Cone,
     /// A flat top.
     Blunt,
+}
+
+/// The part with a heat shield, when it is the piece's bottom: nothing hangs below its face
+/// (a capsule on its own, not one still on its service module).
+fn shield_part(design: &RocketDesign, parts: &[usize]) -> Option<usize> {
+    let i = parts
+        .iter()
+        .copied()
+        .find(|&i| design.parts[i].heat_shield.is_some())?;
+    let bottom = |j: usize| design.parts[j].position.y - 0.5 * design.parts[j].length_m;
+    let face = bottom(i) - 0.01;
+    parts
+        .iter()
+        .all(|&j| j == i || bottom(j) > face)
+        .then_some(i)
 }
 
 fn front_of(design: &RocketDesign, parts: &[usize]) -> Front {

@@ -124,23 +124,28 @@ pub fn heavy_reference() -> RocketDesign {
     let mut b = Builder { parts: Vec::new() };
     let cm = b.add(PartSpec {
         top_radius_m: 0.35,
+        // Apollo's centre of mass sat 1.04 m up from the shield's face and off the axis, which
+        // trimmed it about 20° off the wind at a lift-to-drag of 0.30 (SP-4029). Newtonian
+        // flow over this shape gives that lift-to-drag 0.115 m off the axis (Apollo's was
+        // about 0.14 m: the theory over-states the lift a little). The part is 3.5 m long,
+        // its centre 1.75 m up.
+        mass_offset_m: Vec3::new(0.115, 1.04 - 1.75, 0.0),
         heat_shield: Some(HeatShieldSpec {
             nose_radius_m: 4.7,
             ..Default::default()
         }),
-        // Three mains, reefed as they open (Apollo opened two drogues at 7.3 km first and the
-        // mains at 3 km; one set here opens a little higher, where the capsule falls at about
-        // 130 m/s).
+        // Three mains, reefed as they open, at 3 km under the drogues (below), as Apollo's.
         parachute: Some(ParachuteSpec {
             area_m2: 3.0 * 455.0,
-            deploy_altitude_m: 5_000.0,
+            deploy_altitude_m: 3_000.0,
             max_q_pa: 10_000.0,
             ..Default::default()
         }),
         rcs: Some(RcsSpec::default()),
         // Propellant for the attitude thrusters of the capsule and the service module
         // (Apollo carried about 0.6 t in the service module's four quads and the capsule's
-        // own two rings), counted in the capsule's 5.6 t.
+        // own two rings), counted in the capsule's 5.0 t (Apollo 8's weighed 4 979 kg at
+        // entry).
         tank: Some(TankSpec::full(Propellant::Monoprop, 600.0)),
         stage: 9,
         ..part(
@@ -150,7 +155,27 @@ pub fn heavy_reference() -> RocketDesign {
             108.8,
             3.5,
             1.96,
-            4_960.0,
+            4_400.0,
+        )
+    });
+    // Two drogues out of the capsule's nose at 7.3 km, steadying and slowing it for the
+    // mains (Apollo's: 16.5 ft conical ribbon canopies, opened at about 175 m/s).
+    b.add(PartSpec {
+        parachute: Some(ParachuteSpec {
+            area_m2: 2.0 * 19.8,
+            cd: 0.6,
+            deploy_altitude_m: 7_300.0,
+            max_q_pa: 20_000.0,
+        }),
+        stage: 9,
+        ..part(
+            "Drogue parachutes",
+            PartKind::Structure,
+            Some(cm),
+            110.4,
+            0.3,
+            0.35,
+            40.0,
         )
     });
     b.add(PartSpec {
@@ -168,6 +193,24 @@ pub fn heavy_reference() -> RocketDesign {
             10.0,
             0.6,
             4_170.0,
+        )
+    });
+    // The capsule leaves its service module a quarter of an hour before the air (Apollo
+    // separated them at about EI - 15 min).
+    let cm_sep = b.add(PartSpec {
+        decoupler: Some(DecouplerSpec {
+            impulse_ns: 4_000.0,
+            cut_parent: true,
+        }),
+        stage: 8,
+        ..part(
+            "Service module separator",
+            PartKind::Decoupler,
+            Some(cm),
+            107.02,
+            0.04,
+            1.96,
+            20.0,
         )
     });
     let sm = b.add(PartSpec {
@@ -191,11 +234,11 @@ pub fn heavy_reference() -> RocketDesign {
         ..part(
             "Service module",
             PartKind::Tank,
-            Some(cm),
+            Some(cm_sep),
             103.3,
             7.4,
             1.96,
-            6_100.0,
+            6_620.0,
         )
     });
     let sep = b.add(PartSpec {
@@ -395,6 +438,7 @@ pub fn heavy_reference() -> RocketDesign {
         "Second stage separation, third stage ignition",
         "Capsule separation",
         "Service engine",
+        "Service module separation",
         "Parachutes",
     ])
 }
@@ -673,7 +717,7 @@ mod tests {
         let m = d.launch_mass_kg();
         assert!((m - 2_938_000.0).abs() < 30_000.0, "liftoff mass {m}");
         let s = stage_stats(&d, G0, SEA_LEVEL_PA);
-        assert_eq!(s.len(), 8);
+        assert_eq!(s.len(), 9);
         // Lit on the pad: 5 × 6.77 MN.
         assert!((s[0].thrust_n - 33.85e6).abs() < 1e5, "{}", s[0].thrust_n);
         assert!(s[0].burn_time_s == 0.0, "clamps go at once in the plan");

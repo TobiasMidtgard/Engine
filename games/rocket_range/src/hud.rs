@@ -188,7 +188,8 @@ pub fn update_trip(
         MoonPhase::ToMoon => "On the way to the Moon",
         MoonPhase::LunarOrbit => "In orbit round the Moon",
         MoonPhase::Home => "On the way home",
-        MoonPhase::Arrived => "At the top of Earth's air",
+        MoonPhase::Entry => "Coming down through Earth's air",
+        MoonPhase::Arrived => "Down in the sea",
         MoonPhase::Failed => "Trip stopped",
     };
     set(&mut data, "title", "Moon trip".into());

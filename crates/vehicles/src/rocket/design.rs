@@ -409,6 +409,10 @@ pub struct PartSpec {
     /// Radius at the top, m (0 = same as `radius_m`; smaller for cones and capsules).
     pub top_radius_m: f32,
     pub length_m: f32,
+    /// Where the part's mass sits from its centre, in its own axes, m (zero: at the centre).
+    /// A capsule carries its mass low and off its axis, so it trims at an angle to the air
+    /// and flies with lift ([`super::shield`]).
+    pub mass_offset_m: Vec3,
     /// Mass without propellant, kg.
     pub dry_mass_kg: f32,
     /// Staging press that activates it when the design's `stages` is empty.
@@ -437,6 +441,7 @@ impl Default for PartSpec {
             radius_m: 1.0,
             top_radius_m: 0.0,
             length_m: 1.0,
+            mass_offset_m: Vec3::ZERO,
             dry_mass_kg: 100.0,
             stage: 0,
             engine: None,
@@ -453,6 +458,11 @@ impl Default for PartSpec {
 }
 
 impl PartSpec {
+    /// Where the part's mass sits, craft axes, m.
+    pub fn mass_center(&self) -> Vec3 {
+        self.position + self.rotation * self.mass_offset_m
+    }
+
     /// Radius at the top, m.
     pub fn top_radius(&self) -> f32 {
         if self.top_radius_m > 0.0 {

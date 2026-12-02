@@ -5,6 +5,7 @@
 //! [`sim_app`] builds the simulation without a window or renderer, for tests and the
 //! headless proof runs; the game adds cameras, the HUD and the map on top.
 
+pub mod entry;
 pub mod mission;
 
 use engine::core::time::TimeSource;

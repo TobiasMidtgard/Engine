@@ -9,6 +9,7 @@ use engine::prelude::*;
 use engine_space::SpaceClock;
 use engine_space::trip::launch_windows;
 use engine_vehicles::rocket::{AscentGuidance, AscentPhase, presets};
+use rocket_range::entry::{EntryGuidance, EntryPlugin};
 use rocket_range::mission::{MoonMission, MoonMissionPlugin, MoonPhase, TripBodies};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG, SIM_HZ, sim_app, spawn_on_pad};
 
@@ -25,7 +26,7 @@ fn clock(app: &App) -> f64 {
 fn heavy_rocket_flies_to_the_moon_and_home() {
     let wall = std::time::Instant::now();
     let mut app = sim_app();
-    app.add_plugins(MoonMissionPlugin);
+    app.add_plugins((MoonMissionPlugin, EntryPlugin));
     let bodies = TripBodies::from_world(&mut app.world).expect("Earth and Moon");
 
     // Launch in the window: the plane of the ascent through where the Moon will be when the
@@ -118,6 +119,21 @@ fn heavy_rocket_flies_to_the_moon_and_home() {
                 r.telemetry.thrust_n / 1e3,
                 r.telemetry.mass_kg / 1e3,
                 r.telemetry.propellant_kg / 1e3
+            );
+        }
+        if m.phase == MoonPhase::Entry
+            && frames.is_multiple_of(1_800)
+            && let Some(s) = m.entry_now
+        {
+            println!(
+                "  entry {:4.0} s: {:6.1} km, {:6.0} m/s, {:5.2} g, bank {:7.1}°, {:6.0} km to go   ({:.0} s wall)",
+                s.t,
+                s.altitude_m / 1e3,
+                s.speed_mps,
+                s.g,
+                s.bank_deg,
+                s.range_to_go_m / 1e3,
+                wall.elapsed().as_secs_f64()
             );
         }
         // Nine days of space time, or a million frames (a stuck warp would never get there).
@@ -248,6 +264,68 @@ fn heavy_rocket_flies_to_the_moon_and_home() {
         ((ei.t - tei.cutoff) - m.home_in_s).abs() < 2.0 * 3600.0,
         "home in {:.1} h",
         (ei.t - tei.cutoff) / 3600.0
+    );
+
+    // Down through the air on the capsule's lift to the splash point, against Apollo 8:
+    // 6.84 g at most, 1 292 nmi from the entry interface, 869 s, 1.4 nmi from the target.
+    let eg = app
+        .world
+        .get::<EntryGuidance>(ship)
+        .expect("entry guidance");
+    let landing = m.landing.expect("splashdown");
+    {
+        let p = app.world.get::<Transform>(ship).unwrap().translation;
+        let space = app.world.resource::<engine_space::SpaceState>();
+        let earth = space.body("Earth").unwrap();
+        let ground = app.world.resource::<engine::world::Ground>();
+        println!(
+            "down {:.1} m over sea level at world {p:?}, {:.0} km from the origin; Earth's centre {:?}; ground there {:?}",
+            landing.altitude_m,
+            p.length() / 1e3,
+            earth.world_position,
+            ground.0.sample(p)
+        );
+    }
+    let peak = eg.peak_g();
+    if let Ok(dir) = std::env::var("ROCKET_PROOF_DIR") {
+        let mut csv = String::from("t,altitude_m,speed_mps,g,bank_deg,range_to_go_m,flux_w_m2\n");
+        for s in &eg.log {
+            csv += &format!(
+                "{:.0},{:.0},{:.1},{:.3},{:.1},{:.0},{:.0}\n",
+                s.t, s.altitude_m, s.speed_mps, s.g, s.bank_deg, s.range_to_go_m, s.flux_w_m2
+            );
+        }
+        std::fs::write(format!("{dir}/moon_entry_track.csv"), csv).unwrap();
+    }
+    println!(
+        "splashdown {:.0} s after the entry interface, {:.2} nmi from the target; peak {peak:.2} g",
+        landing.t,
+        landing.miss_m / 1_852.0
+    );
+    assert!(
+        landing.miss_m < 2.0 * 1_852.0,
+        "{:.2} nmi from the target",
+        landing.miss_m / 1_852.0
+    );
+    // Within 15% of Apollo 8's: the peak climbs about 6 g a degree steeper the capsule comes
+    // in (6.00 g at -6.35°, 7.00 at -6.52° in two runs), and the corrections home leave the
+    // entry anywhere within the 0.5° of -6.5° asserted above (the last, a few tenths of a m/s,
+    // is under what the service module's engine can fly).
+    assert!((peak - 6.84).abs() < 0.15 * 6.84, "peak {peak:.2} g");
+    assert!(
+        (landing.t - 869.2).abs() < 0.08 * 869.2,
+        "{:.0} s from the entry interface to splashdown",
+        landing.t
+    );
+    assert!(
+        landing.altitude_m < 30.0,
+        "stopped {:.0} m up",
+        landing.altitude_m
+    );
+    assert!(
+        (7.0..12.0).contains(&landing.speed_mps),
+        "down at {:.1} m/s",
+        landing.speed_mps
     );
 }
 

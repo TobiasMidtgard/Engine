@@ -356,8 +356,47 @@ fn moon_shots() -> Vec<MoonShot> {
         },
         MoonShot {
             name: "33_entry_interface",
-            when: |m, _| m.phase == MoonPhase::Arrived,
+            when: |m, _| m.phase == MoonPhase::Entry,
             view: |c, v| chase(c, v, 40.0, 2.0, 0.15),
+        },
+        MoonShot {
+            name: "34_entry_fireball",
+            when: |m, _| m.phase == MoonPhase::Entry && m.entry_now.is_some_and(|s| s.g > 5.0),
+            view: |c, v| chase(c, v, 45.0, 2.4, 0.12),
+        },
+        MoonShot {
+            name: "35_entry_second_dip",
+            when: |m, _| {
+                m.phase == MoonPhase::Entry
+                    && m.entry_now
+                        .is_some_and(|s| s.speed_mps < 4_500.0 && s.g > 3.0)
+            },
+            view: |c, v| chase(c, v, 40.0, 0.6, 0.25),
+        },
+        MoonShot {
+            name: "36_drogues",
+            when: |m, _| {
+                m.chutes_open
+                    && m.entry_now
+                        .is_some_and(|s| (3_500.0..6_500.0).contains(&s.altitude_m))
+            },
+            view: |c, v| chase(c, v, 40.0, 2.0, -0.1),
+        },
+        MoonShot {
+            name: "37_main_parachutes",
+            when: |m, _| m.chutes_open && m.entry_now.is_some_and(|s| s.altitude_m < 2_000.0),
+            view: |c, v| chase(c, v, 95.0, 2.2, -0.12),
+        },
+        MoonShot {
+            name: "38_splashdown",
+            // A second after, the mains let go and the beacon on.
+            when: |m, t| {
+                m.phase == MoonPhase::Arrived
+                    && m.entry
+                        .zip(m.landing)
+                        .is_some_and(|(e, l)| t > e.t + l.t + 1.0)
+            },
+            view: |c, v| chase(c, v, 45.0, 1.0, 0.18),
         },
     ]
 }

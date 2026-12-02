@@ -28,6 +28,9 @@ fn capsule() -> RocketDesign {
     cm.position = Vec3::ZERO;
     cm.stage = 0;
     cm.rcs = None;
+    // Its centre of mass on the axis, as Mercury's was: no trim angle, so no lift (the Moon
+    // trip's capsule carries Apollo's off the axis and flies with lift, tests/lifting_entry.rs).
+    cm.mass_offset_m.x = 0.0;
     // Coming home the thrusters' propellant is just mass: count it in, so the capsule weighs
     // its 5.6 t and the point-mass references below use the same figure.
     if let Some(t) = cm.tank.take() {

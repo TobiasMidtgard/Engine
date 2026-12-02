@@ -65,6 +65,7 @@ fn main() {
             engine_vfx::VfxPlugin,
             engine_ui::UiPlugin,
             rocket_range::mission::MoonMissionPlugin,
+            rocket_range::entry::EntryPlugin,
         ))
         .add_systems(
             First,
@@ -98,6 +99,12 @@ fn main() {
             (
                 controls,
                 visual::dress_parts,
+                visual::dress_plasma,
+                visual::dress_canopies,
+                visual::canopy_visuals,
+                visual::capsule_glow_onset.after(engine_vehicles::visuals::plasma_visuals),
+                visual::light_beacons,
+                visual::flash_beacons,
                 hud::update,
                 hud::update_trip,
                 map::draw,
