@@ -26,7 +26,7 @@ struct GpuBody {
     absorb: vec4<f32>,  // absorption rgb (1/m), scattering (1/m)
     scatter: vec4<f32>, // scatter color rgb, roughness
     look: vec4<f32>,    // foam, caustics, refraction, interactive (1/0)
-    grid: vec4<f32>,    // grid center rel camera x, z, inner spacing s0 (m), growth alpha
+    grid: vec4<f32>,    // the ring from which the rings spread twice as fast, unused, inner spacing s0 (m), growth alpha a ring
     grid2: vec4<f32>,   // rings, segments, outer radius (m), max wave amplitude (m)
     wind: vec4<f32>,    // wind direction x, z, current x, z (m/s)
     detail: vec4<f32>,  // fine waves: amplitude scale, cos and sin of the turn from the tiles' wind, slope variance nothing draws
@@ -1771,11 +1771,21 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
     let seg = vid % segs;
     let s0 = water.bodies[bi].grid.z;
     let alpha = water.bodies[bi].grid.w;
-    var r = s0 * f32(ring);
-    if (alpha > 1e-6) { r = s0 * (exp(alpha * f32(ring)) - 1.0) / alpha; }
+    // Rings round the camera: `s0` apart at its feet and as far apart as the points round
+    // them from there (square cells) out to ring `turn`, about 60 m; twice as fast beyond
+    // (`ring_radius` in render/mod.rs).
+    let turn = water.bodies[bi].grid.x;
+    let fine = min(f32(ring), turn);
+    var gap = s0 * exp(alpha * fine);
+    var r = (gap - s0) / alpha;
+    if (f32(ring) > turn) {
+        let grown = exp(2.0 * alpha * (f32(ring) - turn));
+        r += gap * (grown - 1.0) / (2.0 * alpha);
+        gap *= grown;
+    }
     let ang = (f32(seg) + 0.5 * f32(ring & 1u)) / f32(segs) * TAU;
-    let rest = water.bodies[bi].grid.xy + vec2<f32>(cos(ang), sin(ang)) * r;
-    let spacing = max(s0 * exp(alpha * f32(ring)), r * TAU / f32(segs));
+    let rest = vec2<f32>(cos(ang), sin(ang)) * r;
+    let spacing = max(gap, r * TAU / f32(segs));
     let depth = body_depth(bi, rest);
     let p0 = rest - water.bodies[bi].origin.xz;
     let w = eval_waves(bi, p0, depth, spacing * 2.5);

@@ -50,10 +50,21 @@ const MAX_MOUTHS: usize = 4;
 const MOUTH_FULL_M3_S: f32 = 1.0;
 /// Plunge pools further than this from the camera don't boil, meters.
 const PLUNGE_REACH: f64 = 400.0;
-/// Grid points around each ring.
-const SEGMENTS: u32 = 256;
-/// Most rings a body can use (≈ 60 km at the finest spacing).
-const MAX_RINGS: u32 = 420;
+/// Grid points around each ring: a point every 0.7° (25 pixels of a picture 2560 wide), so
+/// a ridge or a steep front of swash a few meters from the eye is held by points 10 cm apart,
+/// not 20 (twice as many as before 2026-12-02, when such a ridge showed saw teeth).
+const SEGMENTS: u32 = 512;
+/// The rings are drawn in sectors of this many segments, and only the sectors a view can see
+/// ([`sector_bands`]): a view along the water sees a third of the circle, so it shades no
+/// more points than the whole circle of half as many did.
+const SECTOR_SEGMENTS: u32 = 16;
+const SECTORS: u32 = SEGMENTS / SECTOR_SEGMENTS;
+/// The rings stand as far apart as the points round them (square cells) until that is this
+/// far, m: about 60 m out. Beyond, they spread twice as fast, as they did with half the
+/// points round, so the far water takes no more rings than it did.
+const FINE_SPACING_M: f64 = 0.75;
+/// Most rings a body can use (30 km and more from the finest inner spacing).
+const MAX_RINGS: u32 = 600;
 /// Puddle window, cells per side (of the ground-surface grid).
 const PUDDLE_N: u32 = 128;
 /// How far an ocean is drawn, meters.
@@ -727,9 +738,22 @@ fn body_detail(b: &BodyState, tiles: Option<&detail::DetailState>) -> [f32; 4] {
 struct BodyDraw {
     first_band: u32,
     last_band: u32,
+    /// The bands of each sector of its rings the view can see ([`sector_bands`]).
+    sectors: [(u32, u32); SECTORS as usize],
     /// Its waves are as low as the lake mirror takes ([`crate::mirror::MAX_WAVES_M`]): it may
     /// reflect through the frame's rays (`trial_cut_more::RAY_WATER`, fs_body's `use_rays`).
     calm: bool,
+}
+
+impl BodyDraw {
+    fn triangles(&self) -> u64 {
+        let bands: u32 = self.sectors.iter().map(|(a, b)| b.saturating_sub(*a)).sum();
+        (bands * SECTOR_SEGMENTS * 2) as u64
+    }
+
+    fn draws(&self) -> u32 {
+        self.sectors.iter().filter(|(a, b)| a < b).count() as u32
+    }
 }
 
 /// GPU resources of one flowing region.
@@ -1014,20 +1038,118 @@ fn grid_indices(nx: u32, nz: u32, heights: Option<&[f32]>) -> Vec<u32> {
 /// Cut the same way in both, every other band was slivers with an edge near two spacings
 /// long, and a ridge or a thin sheet of swash crossing them was drawn with teeth and pits
 /// (2026-12-02).
+///
+/// Sector by sector ([`SECTOR_SEGMENTS`] segments each), and band by band within a sector: one
+/// sector's bands `first..last` are one run of indices ([`sector_indices`]).
 fn polar_indices() -> Vec<u32> {
     let s = SEGMENTS;
     let mut out = Vec::with_capacity(((MAX_RINGS - 1) * s * 6) as usize);
-    for i in 0..MAX_RINGS - 1 {
-        for j in 0..s {
-            let a = i * s + j;
-            let b = (i + 1) * s + j;
-            let c = i * s + (j + 1) % s;
-            let d = (i + 1) * s + (j + 1) % s;
-            if i % 2 == 0 {
-                out.extend_from_slice(&[a, c, b, c, d, b]);
-            } else {
-                out.extend_from_slice(&[a, c, d, a, d, b]);
+    for sector in 0..SECTORS {
+        for i in 0..MAX_RINGS - 1 {
+            for j in sector * SECTOR_SEGMENTS..(sector + 1) * SECTOR_SEGMENTS {
+                let a = i * s + j;
+                let b = (i + 1) * s + j;
+                let c = i * s + (j + 1) % s;
+                let d = (i + 1) * s + (j + 1) % s;
+                if i % 2 == 0 {
+                    out.extend_from_slice(&[a, c, b, c, d, b]);
+                } else {
+                    out.extend_from_slice(&[a, c, d, a, d, b]);
+                }
             }
+        }
+    }
+    out
+}
+
+/// The indices of bands `first..last` of one sector in [`polar_indices`].
+fn sector_indices(sector: u32, first: u32, last: u32) -> std::ops::Range<u32> {
+    let per_band = SECTOR_SEGMENTS * 6;
+    let base = sector * (MAX_RINGS - 1);
+    (base + first) * per_band..(base + last) * per_band
+}
+
+/// The rings of a body's mesh: `s0` m apart at the camera, growing by `alpha` a ring up to
+/// ring `k0` and twice as fast beyond ([`ring_radius`]).
+#[derive(Clone, Copy)]
+struct Rings {
+    s0: f64,
+    alpha: f64,
+    k0: f64,
+}
+
+/// Which bands of each sector of a body's rings a view can see: `(first, last)` a sector,
+/// empty (`first >= last`) for one it sees nothing of. A sector is a wedge of water, sector
+/// `k` between the angles of segments `16 k` and `16 k + 16.5` (odd rings stand half a segment
+/// round); it is tried in pieces from near to far against the four sides of the view's
+/// pyramid, and drawn from its nearest piece that reaches inside them to its farthest.
+/// `level`: the water over the camera, m. `sideways` and `upward`: how far the waves (and the
+/// swash) can move a point from where it rests, m.
+fn sector_bands(
+    view_proj: Mat4,
+    level: f32,
+    rings: Rings,
+    (first, last): (u32, u32),
+    (sideways, upward): (f32, f32),
+) -> [(u32, u32); SECTORS as usize] {
+    // The sides as planes over camera-relative points, normals inward (Gribb and Hartmann):
+    // a point is inside where every plane's value is positive. A point that rests outside one
+    // can be moved inside it only from nearer than the moves reach along its normal.
+    let (x, y, w) = (view_proj.row(0), view_proj.row(1), view_proj.row(3));
+    let planes = [w + x, w - x, w + y, w - y].map(|p| {
+        let p = p / p.truncate().length().max(1e-12);
+        (
+            p,
+            sideways * Vec2::new(p.x, p.z).length() + upward * p.y.abs(),
+        )
+    });
+    let radius = |ring: u32| ring_radius(ring as f64, rings.s0, rings.alpha, rings.k0) as f32;
+    let (near, far) = (radius(first), radius(last));
+    // Pieces: short near the camera, where a wedge's point is in every direction at once.
+    let mut edges = vec![near];
+    let mut r = 0.5f32;
+    while r < far {
+        if r > near {
+            edges.push(r);
+        }
+        r *= if r < 16.0 { 2.0 } else { 4.0 };
+    }
+    edges.push(far);
+    let step = std::f32::consts::TAU / SEGMENTS as f32;
+    let mut out = [(0, 0); SECTORS as usize];
+    for (sector, bands) in out.iter_mut().enumerate() {
+        let from = (sector as u32 * SECTOR_SEGMENTS) as f32 * step;
+        let to = from + (SECTOR_SEGMENTS as f32 + 0.5) * step;
+        let mid = 0.5 * (from + to);
+        let dir = |a: f32| Vec3::new(a.cos(), level, a.sin());
+        let (mut inner, mut outer) = (f32::MAX, f32::MIN);
+        for piece in edges.windows(2) {
+            // The piece's hull: its inner arc's ends, and its outer arc pushed out to a
+            // polygon the arc lies inside.
+            let out_r = piece[1] / (0.25 * (to - from)).cos();
+            let at = |a: f32, r: f32| dir(a) * Vec3::new(r, 1.0, r);
+            let hull = [
+                at(from, piece[0]),
+                at(to, piece[0]),
+                at(from, out_r),
+                at(0.5 * (from + mid), out_r),
+                at(0.5 * (mid + to), out_r),
+                at(to, out_r),
+            ];
+            let outside = planes
+                .iter()
+                .any(|(p, reach)| hull.iter().all(|c| p.dot(c.extend(1.0)) < -reach));
+            if !outside {
+                inner = inner.min(piece[0]);
+                outer = outer.max(piece[1]);
+            }
+        }
+        if inner < outer {
+            let ring = |r: f32| ring_at(r as f64, rings.s0, rings.alpha, rings.k0);
+            *bands = (
+                (ring(inner).floor() as u32).clamp(first, last),
+                (ring(outer).ceil() as u32 + 1).clamp(first, last),
+            );
         }
     }
     out
@@ -1092,14 +1214,30 @@ fn flow_texels(sim: &crate::flow::FlowSim) -> Vec<f32> {
     data
 }
 
-/// Radius of ring `i` for inner spacing `s0` and growth `alpha` (matches `vs_body`).
-fn ring_radius(i: f64, s0: f64, alpha: f64) -> f64 {
-    s0 * ((alpha * i).exp() - 1.0) / alpha
+/// The ring from which the rings spread twice as fast as the points round them: where their
+/// spacing, `s0` at the camera and growing by `alpha` a ring, reaches [`FINE_SPACING_M`].
+fn far_ring(s0: f64, alpha: f64) -> f64 {
+    ((FINE_SPACING_M / s0).ln() / alpha).ceil().max(0.0)
+}
+
+/// Radius of ring `i` for inner spacing `s0` and growth `alpha` a ring up to ring `k0`, twice
+/// that beyond (matches `vs_body`).
+fn ring_radius(i: f64, s0: f64, alpha: f64, k0: f64) -> f64 {
+    let near = s0 * ((alpha * i.min(k0)).exp() - 1.0) / alpha;
+    if i <= k0 {
+        return near;
+    }
+    near + s0 * (alpha * k0).exp() * ((2.0 * alpha * (i - k0)).exp() - 1.0) / (2.0 * alpha)
 }
 
 /// First ring at or beyond radius `r`.
-fn ring_at(r: f64, s0: f64, alpha: f64) -> f64 {
-    (1.0 + r.max(0.0) * alpha / s0).ln() / alpha
+fn ring_at(r: f64, s0: f64, alpha: f64, k0: f64) -> f64 {
+    let r = r.max(0.0);
+    let turn = ring_radius(k0, s0, alpha, k0);
+    if r <= turn {
+        return (1.0 + r * alpha / s0).ln() / alpha;
+    }
+    k0 + (1.0 + (r - turn) * 2.0 * alpha / (s0 * (alpha * k0).exp())).ln() / (2.0 * alpha)
 }
 
 /// `ENGINE_WATER_PLAIN_SHORE` set: shores as before round 29 (no swash), for before shots.
@@ -1874,14 +2012,28 @@ impl WaterFeature {
         let height = level.abs() + 0.3;
         let spread = b.waves.waves.iter().map(|w| w.horiz).sum::<f32>() as f64 + 1.0;
         // Fine near the camera, coarser when looking down from high up.
-        let s0 = (height * 0.025).clamp(0.04, 8.0);
+        let s0 = (height * 0.0125).clamp(0.02, 8.0);
         let alpha = TAU / SEGMENTS as f64;
-        let first = ring_at(near - spread, s0, alpha).floor().max(0.0) as u32;
-        let last = (ring_at(far + spread, s0, alpha).ceil() as u32 + 1).min(MAX_RINGS - 1);
+        let k0 = far_ring(s0, alpha);
+        let first = ring_at(near - spread, s0, alpha, k0).floor().max(0.0) as u32;
+        let last = (ring_at(far + spread, s0, alpha, k0).ceil() as u32 + 1).min(MAX_RINGS - 1);
         if first >= last {
             return None;
         }
-        let r_max = ring_radius(last as f64, s0, alpha);
+        let r_max = ring_radius(last as f64, s0, alpha, k0);
+        // (The swash stands up to a couple of meters over the lake where it runs up or two
+        // waves meet.)
+        let lift = if b.body.interactive { 2.0 } else { 0.0 };
+        let sectors = sector_bands(
+            view.view_proj,
+            level as f32,
+            Rings { s0, alpha, k0 },
+            (first, last),
+            (spread as f32, b.waves.max_height() + lift),
+        );
+        if sectors.iter().all(|(a, b)| a >= b) {
+            return None;
+        }
         let rel = |x: f64, z: f64| [(x - cam.x) as f32, (z - cam.z) as f32];
         let center = rel(b.center.x, b.center.z);
         let (kind, ext) = match b.body.extent {
@@ -1930,7 +2082,7 @@ impl WaterFeature {
                 o.refraction,
                 if b.body.interactive { 1.0 } else { 0.0 },
             ],
-            grid: [0.0, 0.0, s0 as f32, alpha as f32],
+            grid: [k0 as f32, 0.0, s0 as f32, alpha as f32],
             grid2: [
                 (last + 1) as f32,
                 SEGMENTS as f32,
@@ -1947,6 +2099,7 @@ impl WaterFeature {
             BodyDraw {
                 first_band: first,
                 last_band: last,
+                sectors,
                 calm: b.waves.max_height() <= crate::mirror::MAX_WAVES_M,
             },
         ))
@@ -3018,7 +3171,7 @@ impl RenderFeature for WaterFeature {
 
         // Stats.
         let flows = gpu.flows.iter().filter(|f| f.drawn);
-        self.stats.draw_calls = self.bodies.len() as u32
+        self.stats.draw_calls = self.bodies.iter().map(BodyDraw::draws).sum::<u32>()
             + flows.clone().count() as u32
             + puddles_on as u32
             + self.underwater as u32
@@ -3027,11 +3180,7 @@ impl RenderFeature for WaterFeature {
             + !gpu.body_segs.is_empty() as u32
             + gpu.creeks.drawn as u32;
         self.stats.instances = self.bodies.len() as u32;
-        self.stats.triangles = self
-            .bodies
-            .iter()
-            .map(|d| ((d.last_band - d.first_band) * SEGMENTS * 2) as u64)
-            .sum::<u64>()
+        self.stats.triangles = self.bodies.iter().map(|d| d.triangles()).sum::<u64>()
             + flows.map(|f| f.index_count as u64 / 3).sum::<u64>()
             + gpu.fall_count as u64 / 3
             + creek_triangles as u64
@@ -3222,12 +3371,12 @@ impl RenderFeature for WaterFeature {
             }
             pass.set_index_buffer(gpu.grid_index.slice(..), wgpu::IndexFormat::Uint32);
             for (i, d) in self.bodies.iter().enumerate() {
-                let per_band = SEGMENTS * 6;
-                pass.draw_indexed(
-                    d.first_band * per_band..d.last_band * per_band,
-                    0,
-                    i as u32..i as u32 + 1,
-                );
+                for (sector, &(first, last)) in d.sectors.iter().enumerate() {
+                    if first < last {
+                        let indices = sector_indices(sector as u32, first, last);
+                        pass.draw_indexed(indices, 0, i as u32..i as u32 + 1);
+                    }
+                }
             }
         }
         if gpu.fall_count > 0 {
@@ -3324,12 +3473,91 @@ mod tests {
 
     #[test]
     fn rings_cover_the_requested_radius() {
-        let (s0, alpha) = (0.05, TAU / SEGMENTS as f64);
-        for r in [0.5, 10.0, 300.0, 20_000.0] {
-            let i = ring_at(r, s0, alpha);
-            assert!((ring_radius(i, s0, alpha) - r).abs() < 1e-6 * r.max(1.0));
+        let alpha = TAU / SEGMENTS as f64;
+        // From the finest inner spacing (the camera at the water) and from a coarse one
+        // (high over it, where the rings spread fast from the first).
+        for s0 in [0.02, 0.05, 2.0] {
+            let k0 = far_ring(s0, alpha);
+            for r in [0.5, 10.0, 59.0, 61.0, 300.0, 20_000.0] {
+                let i = ring_at(r, s0, alpha, k0);
+                assert!((ring_radius(i, s0, alpha, k0) - r).abs() < 1e-6 * r.max(1.0));
+            }
+            assert!(ring_radius(MAX_RINGS as f64, s0, alpha, k0) > OCEAN_REACH);
         }
-        assert!(ring_radius(MAX_RINGS as f64, s0, alpha) > OCEAN_REACH);
+        // Square cells out to 60 m: the rings there as far apart as the points round them.
+        let k0 = far_ring(0.02, alpha);
+        let gap = |i: f64| ring_radius(i + 1.0, 0.02, alpha, k0) - ring_radius(i, 0.02, alpha, k0);
+        let at = ring_at(30.0, 0.02, alpha, k0).floor();
+        assert!((gap(at) / (30.0 * alpha) - 1.0).abs() < 0.1);
+        assert!((55.0..70.0).contains(&ring_radius(k0, 0.02, alpha, k0)));
+    }
+
+    #[test]
+    fn a_view_along_the_water_draws_the_sectors_ahead_of_it_and_one_from_above_all() {
+        let alpha = TAU / SEGMENTS as f64;
+        let rings = |s0: f64| Rings {
+            s0,
+            alpha,
+            k0: far_ring(s0, alpha),
+        };
+        let proj =
+            engine_render::frame::perspective_infinite_reverse(60f32.to_radians(), 16.0 / 9.0, 0.1);
+        // The view looking along `forward` (rows: right, up, back).
+        let look = |forward: Vec3, up: Vec3| {
+            let f = forward.normalize();
+            let r = f.cross(up).normalize();
+            let u = r.cross(f);
+            Mat4::from_cols(r.extend(0.0), u.extend(0.0), (-f).extend(0.0), Vec4::W).transpose()
+        };
+        // 1.7 m over a lake 500 m across, looking along +x (angle 0 of the rings).
+        let near = rings(0.02);
+        let last = ring_at(500.0, near.s0, alpha, near.k0).ceil() as u32;
+        let ahead = proj * look(Vec3::X, Vec3::Y);
+        let seen = sector_bands(ahead, -1.7, near, (0, last), (0.3, 0.2));
+        // Ahead: from where the picture's lower edge meets the water, 3 m out, to the far side.
+        let start = ring_at(3.0, near.s0, alpha, near.k0) as u32;
+        let whole = |k: u32| seen[k as usize].0 <= start && seen[k as usize].1 == last;
+        assert!(whole(0) && whole(SECTORS - 1), "{seen:?}");
+        // Behind and beside the camera only the water at its feet, if any.
+        let feet = ring_at(1.0, near.s0, alpha, near.k0).ceil() as u32 + 1;
+        for k in SECTORS / 4..3 * SECTORS / 4 {
+            assert!(seen[k as usize].1 <= feet, "sector {k}: {seen:?}");
+        }
+        let drawn: u32 = seen.iter().map(|(a, b)| b.saturating_sub(*a)).sum();
+        assert!(
+            drawn < last * SECTORS * 4 / 10,
+            "{drawn} of {}",
+            last * SECTORS
+        );
+        // Every point of the rings that is in the picture, moved as far as the waves may, is
+        // in a band that is drawn.
+        let step = std::f32::consts::TAU / SEGMENTS as f32;
+        for seg in 0..SEGMENTS {
+            for ring in (0..last).step_by(7) {
+                let r = ring_radius(ring as f64, near.s0, alpha, near.k0) as f32;
+                let a = (seg as f32 + 0.5 * (ring % 2) as f32) * step;
+                let rest = Vec3::new(a.cos() * r, -1.7, a.sin() * r);
+                for moved in [Vec3::ZERO, Vec3::Y * 0.2, Vec3::X * 0.3, Vec3::Z * -0.3] {
+                    let clip = ahead * (rest + moved).extend(1.0);
+                    let inside = clip.w > 0.0 && clip.x.abs() <= clip.w && clip.y.abs() <= clip.w;
+                    let (a, b) = seen[(seg / SECTOR_SEGMENTS) as usize];
+                    assert!(
+                        !inside || (a <= ring && ring < b),
+                        "segment {seg} ring {ring}"
+                    );
+                }
+            }
+        }
+        // Looking straight down from 50 m: the whole circle.
+        let high = rings(0.625);
+        let last = ring_at(500.0, high.s0, alpha, high.k0).ceil() as u32;
+        let down = proj * look(-Vec3::Y, Vec3::X);
+        let seen = sector_bands(down, -50.0, high, (0, last), (0.3, 0.2));
+        assert!(seen.iter().all(|(a, b)| a < b), "{seen:?}");
+        // Looking up at the sky from the beach: nothing.
+        let up = proj * look(Vec3::new(1.0, 1.0, 0.0), Vec3::Y);
+        let seen = sector_bands(up, -1.7, near, (0, last), (0.3, 0.2));
+        assert!(seen.iter().all(|(a, b)| a >= b), "{seen:?}");
     }
 
     #[test]
