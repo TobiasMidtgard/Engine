@@ -12,8 +12,8 @@ use engine_core::math::DVec2;
 use engine_render::features::GpuShared;
 
 use crate::swash::{
-    MAX_N, MAX_POURS, MAX_PUSHES, Strip, SurfFlow, SurfSpot, SwashBed, SwashLink, SwashReach, TILE,
-    reach_block,
+    Lip, MAX_N, MAX_POURS, MAX_PUSHES, Strip, SurfFlow, SurfSpot, SwashBed, SwashLink, SwashReach,
+    TILE, reach_block,
 };
 
 const SHADER: &str = include_str!("swash.wgsl");
@@ -69,6 +69,8 @@ const REACH_EVERY: u32 = 3;
 const REACH_MAX: usize = MAX_N / 4;
 /// Floats per reach cell (`swash.wgsl`'s `reach_damp`).
 const REACH_FLOATS: usize = 16;
+/// A rock shedding less than this (of 1, `reach_damp`) drops nothing worth drawing.
+const SHED_LEAST: f32 = 0.04;
 
 /// Where the reach read back stands.
 #[derive(Debug, Clone, Default)]
@@ -199,6 +201,11 @@ pub struct SwashGpu {
     reach_frames: u32,
     /// Where the water breaks, from the last reach read back.
     surf: Arc<Vec<SurfSpot>>,
+    /// The lips of the bed's rocks ([`SwashBed::lips`]), by the world meter they lie in.
+    lips: std::collections::HashMap<(i64, i64), Vec<Lip>>,
+    /// The lips water is falling from, and how hard each sheds (0..1), from the last reach
+    /// read back.
+    shed: Arc<Vec<(Lip, f32)>>,
     /// The bed laid: (version, corner, cell size).
     laid: Option<(u64, DVec2, f32)>,
     frame: Option<SwashFrame>,
@@ -401,6 +408,8 @@ impl SwashGpu {
             reach_state: ReachRead::Idle,
             reach_frames: 0,
             surf: Arc::default(),
+            lips: Default::default(),
+            shed: Arc::default(),
             laid: None,
             frame: None,
             tile_count: 0,
@@ -451,6 +460,12 @@ impl SwashGpu {
         &self.surf
     }
 
+    /// The lips of rock water is falling from, and how hard each sheds (0..1), as last read
+    /// back.
+    pub fn shed(&self) -> &Arc<Vec<(Lip, f32)>> {
+        &self.shed
+    }
+
     /// Where the swash lies this frame, while it runs.
     pub fn frame(&self) -> Option<SwashFrame> {
         self.frame
@@ -487,6 +502,7 @@ impl SwashGpu {
             if self.laid.take().is_some() {
                 link.set_reach(None);
                 self.surf = Arc::default();
+                self.shed = Arc::default();
             }
             return;
         };
@@ -537,6 +553,11 @@ impl SwashGpu {
             shared
                 .queue
                 .write_buffer(&self.tiles, 0, bytemuck::cast_slice(&tiles));
+            self.lips.clear();
+            for lip in bed.lips() {
+                let meter = (lip.at.x.floor() as i64, lip.at.z.floor() as i64);
+                self.lips.entry(meter).or_default().push(lip);
+            }
             self.tile_count = tiles.len() as u32;
             if std::env::var_os("ENGINE_WATER_SWASH_DEBUG").is_some() {
                 let band = bed.band.iter().filter(|b| **b).count();
@@ -741,6 +762,27 @@ impl SwashGpu {
                         }
                     }
                     self.surf = Arc::new(surf);
+                    // Where a rock sheds, the lips in that cell of the reach.
+                    let mut shed = Vec::new();
+                    for (k, c) in cells.iter().enumerate() {
+                        if c[6] < SHED_LEAST {
+                            continue;
+                        }
+                        let lo =
+                            at.origin + DVec2::new((k % at.n) as f64, (k / at.n) as f64) * at.cell;
+                        let hi = lo + DVec2::splat(at.cell);
+                        for x in lo.x.floor() as i64..=hi.x.floor() as i64 {
+                            for z in lo.y.floor() as i64..=hi.y.floor() as i64 {
+                                for lip in self.lips.get(&(x, z)).into_iter().flatten() {
+                                    let p = DVec2::new(lip.at.x, lip.at.z);
+                                    if p.cmpge(lo).all() && p.cmplt(hi).all() {
+                                        shed.push((*lip, c[6].min(1.0)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    self.shed = Arc::new(shed);
                     link.set_reach(Some(SwashReach {
                         origin: at.origin,
                         cell: at.cell,

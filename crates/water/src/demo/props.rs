@@ -9,7 +9,7 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use engine_core::math::{Mat4, Quat, Rng, Vec2, Vec3, Vec4, hash_u64, noise};
+use engine_core::math::{Mat3, Mat4, Quat, Rng, Vec2, Vec3, Vec4, hash_u64, noise};
 use engine_render::{Mesh, Vertex};
 
 use super::materials::Surface;
@@ -643,6 +643,9 @@ struct Rock {
     beds: Option<Beds>,
     /// Joints the sea has opened into clefts.
     clefts: Vec<Cleft>,
+    /// The sea goes over it: bare dark stone, each bed its own shade, weed low down; no
+    /// moss or lichen.
+    washed: bool,
     seed: u64,
 }
 
@@ -722,6 +725,7 @@ impl Rock {
             vein,
             beds: None,
             clefts: Vec::new(),
+            washed: false,
             seed,
         };
         // Small chips off the upper edges and corners.
@@ -810,6 +814,7 @@ impl Rock {
                 half,
                 depth: half * rng.range(1.2, 1.6),
             }],
+            washed: true,
             seed,
         }
     }
@@ -976,9 +981,23 @@ impl Rock {
         // Soil and water staining toward the bed.
         let stain = 1.0 - smooth(-0.15 * s, 0.03 * s, p.y);
         c = c.lerp(c * Vec3::new(0.6, 0.52, 0.42), stain * 0.85);
+        let up = n.y;
+        if self.washed {
+            // Each bed its own shade (and the stone darker than a dry boulder's: it is never
+            // dry for long), weed on the treads low down, a pale crust in patches above it.
+            let slab = self.beds.as_ref().map_or(0.0, |b| self.slab(b, p).floor());
+            let shade = (hash_u64(self.seed ^ 0x5ade ^ slab as i64 as u64) % 100) as f32 / 100.0;
+            c *= Vec3::new(0.74, 0.72, 0.7) * (0.82 + 0.3 * shade);
+            let patch = fbm3(p * 2.6 + Vec3::splat(11.0), self.seed ^ 0x99, 3);
+            let low = 1.0 - smooth(-0.02 * s, 0.14 * s, p.y);
+            let weed = low * smooth(0.5, 0.9, up) * smooth(-0.15, 0.15, patch);
+            c = c.lerp(Vec3::new(0.2, 0.25, 0.08), weed.clamp(0.0, 0.8));
+            let crust = smooth(0.08 * s, 0.2 * s, p.y) * smooth(0.05, 0.3, -patch) * ao;
+            c = c.lerp(Vec3::new(0.62, 0.6, 0.54), crust * 0.3);
+            return rgba(c.min(Vec3::ONE));
+        }
         // Moss on the tops and in sheltered spots, lichen spots on the open faces, a little
         // iron staining.
-        let up = n.y;
         let patch = fbm3(p * 2.2 + Vec3::splat(11.0), self.seed ^ 0x99, 4);
         let moss = smooth(0.3, 0.8, up) * smooth(-0.1, 0.2, patch) * (0.5 + 0.5 * ao);
         c = c.lerp(Vec3::new(0.26, 0.36, 0.1), moss.clamp(0.0, 0.9));
@@ -1096,7 +1115,9 @@ pub fn seaweed(seed: u64, size: f32) -> Vec<Part> {
 /// A rock of bedded stone about `size` meters across, standing as [`boulder`] does: slabs
 /// that dip to one side, broken back into ledges a hand to a forearm high (a tread along each
 /// slab's top, a riser down its edge), with one or two clefts across it. For a shore: the sea
-/// quarries such rock along its beds and joints. At most 24 000 triangles.
+/// quarries such rock along its beds and joints, and goes over it (bare dark stone, each bed
+/// its own shade, weed low down; no moss or lichen). Its edges are hard: the mesh runs along
+/// them and its normals break across them. At most 24 000 triangles.
 pub fn ledge_rock(seed: u64, size: f32) -> Vec<Part> {
     const N: i32 = 44;
     rock_mesh(&Rock::ledged(seed, size, size * 2.7 / (4 * N) as f32), N)
@@ -1208,6 +1229,31 @@ fn rock_mesh(rock: &Rock, n: i32) -> Vec<Part> {
         pos = next;
         nrm = pos.iter().map(|p| rock.gradient(*p)).collect();
     }
+    if rock.beds.is_some() {
+        // A bedded rock's edges are sharper than the mesh is fine: each vertex where the
+        // surface turns is moved to where the planes of the surface round it meet (through
+        // itself and its neighbours: on a slab's edge, the line its tread and riser meet
+        // in), so the edge is a line of the mesh and not a row of vertices near it.
+        let edge = size * 2.7 / (4 * n) as f32;
+        let curv = curvature(&nrm);
+        pos = (0..pos.len())
+            .map(|i| {
+                if curv[i] < 0.02 {
+                    return pos[i];
+                }
+                // (Held where it is along the edge, and a little everywhere.)
+                let hold = 0.08;
+                let mut a = Mat3::from_diagonal(Vec3::splat(hold));
+                let mut b = pos[i] * hold;
+                for &j in neighbors[i].iter().chain(std::iter::once(&i)) {
+                    let m = nrm[j];
+                    a += Mat3::from_cols(m * m.x, m * m.y, m * m.z);
+                    b += m * m.dot(pos[j]);
+                }
+                pos[i] + (a.inverse() * b - pos[i]).clamp_length_max(edge * 0.7)
+            })
+            .collect();
+    }
     let curv = curvature(&nrm);
     let colors: Vec<Vec4> = (0..pos.len())
         .map(|i| rock.color(pos[i], nrm[i], tint, curv[i] * 8.0))
@@ -1239,23 +1285,50 @@ fn rock_mesh(rock: &Rock, n: i32) -> Vec<Part> {
     }
     // Box-project the UVs by each triangle's own facing (six charts, seams duplicated), so
     // steep facets never stretch the texture more than 1.7×.
+    // A bedded rock's edges are hard: where a triangle faces well away from the surface's own
+    // normal at a corner (it lies on the tread, the corner's normal is the riser's), the corner
+    // takes the facing of the triangles round it that face as this one does.
+    let face: Vec<Vec3> = tris
+        .iter()
+        .map(|t| (pos[t[1]] - pos[t[0]]).cross(pos[t[2]] - pos[t[0]]))
+        .collect();
+    let mut around: Vec<Vec<usize>> = vec![Vec::new(); pos.len()];
+    if rock.beds.is_some() {
+        for (k, t) in tris.iter().enumerate() {
+            for &id in t {
+                around[id].push(k);
+            }
+        }
+    }
     let mut m = Mesh::default();
-    let mut chart_ids: Vec<Vec<u32>> = vec![vec![u32::MAX; pos.len()]; 6];
-    for t in tris {
-        let fnrm = (pos[t[1]] - pos[t[0]]).cross(pos[t[2]] - pos[t[0]]);
+    let mut ids = std::collections::HashMap::new();
+    for (k, t) in tris.iter().enumerate() {
+        let fnrm = face[k];
         let axis = fnrm.abs().max_position();
         let chart = axis * 2 + (fnrm[axis] < 0.0) as usize;
         // `faces` is ordered +x, -x, +y, -y, +z, -z: the same order as the charts.
         let (_, t1, t2) = faces[chart];
-        for &id in &t {
-            if chart_ids[chart][id] == u32::MAX {
-                chart_ids[chart][id] = m.vertices.len() as u32;
+        let facing = fnrm.normalize_or(Vec3::Y);
+        for &id in t {
+            let mut normal = nrm[id];
+            let mut group = [0i16; 3];
+            if rock.beds.is_some() && normal.dot(facing) < 0.88 {
+                normal = around[id]
+                    .iter()
+                    .filter(|&&o| face[o].normalize_or_zero().dot(facing) > 0.8)
+                    .map(|&o| face[o])
+                    .sum::<Vec3>()
+                    .normalize_or(facing);
+                group = (normal * 1000.0).to_array().map(|x| x as i16);
+            }
+            let at = *ids.entry((chart, id, group)).or_insert_with(|| {
                 let p = pos[id];
                 m.vertices.push(
-                    Vertex::new(p, nrm[id], Vec2::new(p.dot(t1), p.dot(t2))).with_color(colors[id]),
+                    Vertex::new(p, normal, Vec2::new(p.dot(t1), p.dot(t2))).with_color(colors[id]),
                 );
-            }
-            m.indices.push(chart_ids[chart][id]);
+                m.vertices.len() as u32 - 1
+            });
+            m.indices.push(at);
         }
     }
     vec![Part::new(m, Surface::Rock)]
@@ -6317,6 +6390,31 @@ mod tests {
             assert!(
                 level + upright > 0.65 && level + upright > round_level + round_upright + 0.15,
                 "{name}: {level} level, {upright} upright"
+            );
+            // Hard edges: no corner of a triangle is lit as a face that looks another way
+            // (a tread's corner by its riser's normal), and some corners are split for it.
+            let mesh = &parts[0].mesh;
+            let (mut off, mut corners) = (0, 0);
+            for t in mesh.indices.as_chunks::<3>().0 {
+                let v = t.map(|i| &mesh.vertices[i as usize]);
+                let at = v.map(|v| Vec3::from(v.position));
+                let facing = (at[1] - at[0]).cross(at[2] - at[0]);
+                if facing.length() < 1e-5 {
+                    continue;
+                }
+                for v in v {
+                    corners += 1;
+                    off += (Vec3::from(v.normal).dot(facing.normalize()) < 0.7) as usize;
+                }
+            }
+            assert!(
+                off * 200 < corners,
+                "{name}: {off} of {corners} corners off"
+            );
+            assert!(
+                mesh.vertices.len() > 14_000,
+                "{name}: {} vertices",
+                mesh.vertices.len()
             );
         }
         assert!(!same(&ledge_rock(31, 2.0), &ledge_rock(32, 2.0)));

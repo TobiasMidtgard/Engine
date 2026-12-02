@@ -14,7 +14,7 @@ use engine_core::prelude::*;
 
 use super::FallVertex;
 use crate::held::{Ball, Burst, radius_of};
-use crate::swash::SurfSpot;
+use crate::swash::{Lip, SurfSpot};
 
 /// `FallVertex::uv_speed.w` on a clump flown here (`vs_falls` takes its age from the vertex
 /// instead of the clock).
@@ -33,6 +33,13 @@ const MOST: usize = 2600;
 const REACH_M: f64 = 80.0;
 /// Clumps a square meter of breaking water throws a second, at energy 1.
 const RATE: f32 = 13.0;
+/// Lips further than this from the eye drop nothing, m (a falling thread is a pixel there).
+const LIP_REACH_M: f64 = 40.0;
+/// Threads of water a lip (a cell's width of a rock's edge) drops a second while the rock
+/// sheds at its hardest.
+const LIP_RATE: f32 = 22.0;
+/// Most of the clumps in the air that may be water falling from lips.
+const MOST_FALLING: usize = 1400;
 /// Readbacks further apart than this count as this long, s (a pause, a hitch).
 const LONGEST_GAP_S: f32 = 0.3;
 /// A thrown sheet leaves at this many times the speed the water was driven together at (a
@@ -61,6 +68,8 @@ struct Drop {
     floor: f64,
     /// A mist puff's density (0: a clump of white water).
     mist: f32,
+    /// Water falling from a lip of rock ([`Spray::fall`]).
+    falls: bool,
 }
 
 /// A sheet of water thrown up along the line where two waves meet, or along a rock's face:
@@ -122,8 +131,9 @@ impl Default for Spray {
 }
 
 impl Spray {
-    /// Fly what is in the air for `dt` seconds and throw from `spots` if they are new.
-    pub fn step(&mut self, spots: &Arc<Vec<SurfSpot>>, eye: DVec3, dt: f32) {
+    /// Fly what is in the air for `dt` seconds, and if `spots` are new, throw from them and
+    /// let water fall from the lips of rock that `shed` (each with how hard, 0..1).
+    pub fn step(&mut self, spots: &Arc<Vec<SurfSpot>>, shed: &[(Lip, f32)], eye: DVec3, dt: f32) {
         self.since += dt;
         for d in &mut self.drops {
             d.age += dt;
@@ -155,6 +165,7 @@ impl Spray {
         let gap = self.since.min(LONGEST_GAP_S);
         self.fingers += gap * 2.0;
         self.since = 0.0;
+        self.fall(shed, eye, gap);
         for s in spots.iter() {
             if self.drops.len() >= MOST {
                 break;
@@ -246,6 +257,7 @@ impl Spray {
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     mist: 0.0,
+                    falls: false,
                 });
             }
             // The hardest breaking leaves a haze of fine drops over the water.
@@ -261,7 +273,51 @@ impl Spray {
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     mist: r.range(0.1, 0.2),
+                    falls: false,
                 });
+            }
+        }
+    }
+
+    /// Water falling free from rock a wave has been over: off each lip that sheds, threads
+    /// of white water that leave the edge at a walk, the way the stone sent them, and fall to
+    /// the ledge or the sea below (for `gap` seconds' worth). A lip sheds in pulses, here and
+    /// there along the edge, as the film on the tread behind it gathers into rills.
+    fn fall(&mut self, shed: &[(Lip, f32)], eye: DVec3, gap: f32) {
+        let mut falling = self.drops.iter().filter(|d| d.falls).count();
+        for (lip, strength) in shed {
+            if falling >= MOST_FALLING || self.drops.len() >= MOST {
+                break;
+            }
+            let far = lip.at.distance(eye);
+            if far > LIP_REACH_M {
+                continue;
+            }
+            // (Rills hold their places along an edge for a while: a lip by where it is.)
+            let place = (lip.at.x * 7.3 + lip.at.z * 5.1) as f32;
+            let rill = 0.5 + 0.5 * (place * 3.1 + self.fingers * 0.35).sin();
+            let thin = (1.0 - (far / LIP_REACH_M) as f32).clamp(0.2, 1.0);
+            let wanted = LIP_RATE * strength * rill * rill * gap * thin;
+            let count = wanted.floor() as usize + usize::from(self.rng.f32() < wanted.fract());
+            let out = Vec3::new(lip.out.x, 0.0, lip.out.y);
+            let along = Vec3::new(-out.z, 0.0, out.x);
+            for _ in 0..count {
+                let r = &mut self.rng;
+                // Off a tread a few millimeters of water leave at a few decimeters a second.
+                let speed = r.range(0.25, 0.6) * (0.6 + 0.4 * strength);
+                let fall_s = (2.0 * lip.drop / 9.81).sqrt();
+                self.drops.push(Drop {
+                    at: lip.at + (along * r.range(-0.04, 0.04) + out * 0.02).as_dvec3(),
+                    vel: out * speed + along * r.range(-0.05, 0.05),
+                    age: 0.0,
+                    life: fall_s * 1.15 + 0.03,
+                    radius: r.range(0.012, 0.026) * (0.8 + 0.4 * strength),
+                    seed: r.range(0.0, 97.0),
+                    floor: lip.at.y - lip.drop as f64,
+                    mist: 0.0,
+                    falls: true,
+                });
+                falling += 1;
             }
         }
     }
@@ -307,6 +363,7 @@ impl Spray {
                 seed: rng.range(0.0, 97.0),
                 floor: b.at.y,
                 mist,
+                falls: false,
             });
         }
     }
@@ -479,7 +536,7 @@ mod tests {
             let spots = Arc::new(vec![spot(1.2, 0.0)]);
             read.push(spots.clone());
             for _ in 0..3 {
-                spray.step(&spots, DVec3::ZERO, 1.0 / 30.0);
+                spray.step(&spots, &[], DVec3::ZERO, 1.0 / 30.0);
             }
         }
         let thrown = spray.len();
@@ -495,7 +552,7 @@ mod tests {
         // Nothing new: all of it has come down or thinned away three seconds on.
         let quiet = Arc::new(Vec::new());
         for _ in 0..90 {
-            spray.step(&quiet, DVec3::ZERO, 1.0 / 30.0);
+            spray.step(&quiet, &[], DVec3::ZERO, 1.0 / 30.0);
         }
         assert_eq!(spray.len(), 0);
     }
@@ -519,7 +576,7 @@ mod tests {
             );
             read.push(spots.clone());
             for _ in 0..3 {
-                spray.step(&spots, DVec3::ZERO, 1.0 / 30.0);
+                spray.step(&spots, &[], DVec3::ZERO, 1.0 / 30.0);
             }
         }
         let clumps: Vec<_> = spray.drops.iter().filter(|d| d.mist == 0.0).collect();
@@ -576,7 +633,7 @@ mod tests {
         assert!(sheets > 0 && sheets % 6 == 0);
         let quiet = Arc::new(Vec::new());
         for _ in 0..60 {
-            spray.step(&quiet, DVec3::ZERO, 1.0 / 30.0);
+            spray.step(&quiet, &[], DVec3::ZERO, 1.0 / 30.0);
         }
         assert!(spray.sheets.is_empty());
     }
@@ -586,10 +643,53 @@ mod tests {
         let mut spray = Spray::default();
         for _ in 0..10 {
             let spots = Arc::new(vec![spot(SurfSpot::LEAST * 0.5, 0.0)]);
-            spray.step(&spots, DVec3::ZERO, 0.1);
+            spray.step(&spots, &[], DVec3::ZERO, 0.1);
             let spots = Arc::new(vec![spot(1.5, 1.0)]);
-            spray.step(&spots, DVec3::new(500.0, 0.0, 0.0), 0.1);
+            spray.step(&spots, &[], DVec3::new(500.0, 0.0, 0.0), 0.1);
         }
         assert_eq!(spray.len(), 0);
+    }
+
+    #[test]
+    fn water_falls_from_a_shedding_lip_to_what_lies_below() {
+        let lip = Lip {
+            at: DVec3::new(2.0, 0.6, 1.0),
+            out: Vec2::X,
+            drop: 0.3,
+        };
+        let mut spray = Spray::default();
+        let (mut most, mut lowest, mut furthest) = (0, f64::MAX, 0.0f64);
+        // (A new readback each frame: the last one still stands when it is made.)
+        let mut read = Arc::new(Vec::new());
+        for _ in 0..90 {
+            let next = Arc::new(Vec::new());
+            spray.step(&next, &[(lip, 1.0)], DVec3::ZERO, 1.0 / 30.0);
+            read = next;
+            most = most.max(spray.drops.len());
+            for d in &spray.drops {
+                assert!(d.falls && d.vel.y <= 0.0, "{d:?}");
+                lowest = lowest.min(d.at.y);
+                furthest = furthest.max(d.at.x - lip.at.x);
+            }
+        }
+        // Threads in the air all the while, each gone where it lands: 0.3 m down, a hand or
+        // so out from the edge.
+        assert!((1..40).contains(&most), "{most} in the air");
+        assert!(
+            (0.2..0.36).contains(&(lip.at.y - lowest)),
+            "fell to {lowest}"
+        );
+        assert!((0.04..0.25).contains(&furthest), "{furthest} m out");
+        // A rock that sheds no more, and one far off, drop nothing.
+        for _ in 0..30 {
+            let next = Arc::new(Vec::new());
+            spray.step(&next, &[], DVec3::ZERO, 1.0 / 30.0);
+            read = next;
+        }
+        assert_eq!(spray.len(), 0);
+        let next = Arc::new(Vec::new());
+        spray.step(&next, &[(lip, 1.0)], DVec3::new(90.0, 0.0, 0.0), 0.1);
+        assert_eq!(spray.len(), 0);
+        drop(read);
     }
 }

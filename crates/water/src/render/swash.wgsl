@@ -717,10 +717,17 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     var sum = vec3<f32>(0.0);
     var levels = 0.0;
     var wet_cells = 0.0;
+    // For the water that falls from a rock's ledges: how hard the rock in this meter is
+    // shedding what a wave left on it (the clock `after` feeds the foam at its foot by).
+    var shed = 0.0;
     for (var j = 0u; j < block; j++) {
         for (var i = 0u; i < block; i++) {
             let k = (id.y * block + j) * gn() + id.x * block + i;
             d = max(d, sand[k].y);
+            if ((u32(ground[k].w) & 2u) != 0u && water[k].x < ROCK_FILM_M) {
+                let t_off = -SHEEN_S * log(clamp(sand[k].x, 1e-3, 1.0));
+                shed = max(shed, (0.85 * exp(-t_off / 1.2) + 0.15 * exp(-t_off / 5.0)) * (0.35 + 0.65 * saturate(sand[k].z)));
+            }
             // Only where the swash runs free: in the strip and past it the water is the
             // lake's own, which the lake answers for.
             let wk = water[k];
@@ -743,7 +750,7 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     let o = 4u * (id.y * m + id.x);
     let v = vec2<f32>(velocity(c.x, c.y), velocity(c.x, c.z));
     reach[o] = vec4<f32>(d, best.y, c.x + ground[hot].x, best.w);
-    reach[o + 1u] = vec4<f32>(v, 0.0, 0.0);
+    reach[o + 1u] = vec4<f32>(v, shed, 0.0);
     // What throws it up there, for the spray's curtain: the water either side closing on it,
     // or the wall it runs into (the way and the speed, m/s). The curtain stands across that.
     let ai = i32(hot % gn());

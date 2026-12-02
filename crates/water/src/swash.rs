@@ -1475,7 +1475,68 @@ pub const NO_LEVEL: f32 = -1e4;
 /// clear of its foot).
 pub const RUNOFF_REACH_M: f32 = 0.3;
 
+/// A lip of rock: an edge where the water a wave left on a rock leaves the stone and falls
+/// (a ledge's edge over the ledge below, the rock's edge over the sea).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lip {
+    /// World position: on the edge, at the height of the stone the water leaves.
+    pub at: DVec3,
+    /// The way it leaves (unit, world x/z).
+    pub out: Vec2,
+    /// How far it falls, meters: to the stone or the still water below.
+    pub drop: f32,
+}
+
+/// A step down lower than this is no lip, meters: the water runs down it.
+pub const LIP_LEAST_M: f32 = 0.07;
+
 impl SwashBed {
+    /// The lips of the rocks that stand out of the still water ([`Lip`]): each cell of rock
+    /// with a step down before it and about level stone behind it (a tread's edge; on a
+    /// steep face the water slides and does not fall).
+    pub fn lips(&self) -> Vec<Lip> {
+        let n = self.n as isize;
+        let floor = |k: usize| {
+            if self.still[k].is_nan() {
+                self.bed[k]
+            } else {
+                self.bed[k].max(self.still[k])
+            }
+        };
+        let mut lips = Vec::new();
+        for j in 1..n - 1 {
+            for i in 1..n - 1 {
+                let k = (j * n + i) as usize;
+                if !self.rock[k] || !(self.still[k].is_nan() || self.still[k] < self.bed[k]) {
+                    continue;
+                }
+                let top = self.bed[k];
+                let (mut out, mut drop) = (Vec2::ZERO, 0.0f32);
+                for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let before = ((j + dj) * n + i + di) as usize;
+                    let behind = ((j - dj) * n + i - di) as usize;
+                    let d = top - floor(before);
+                    if d >= LIP_LEAST_M && (self.bed[behind] - top).abs() < 0.5 * d {
+                        out += Vec2::new(di as f32, dj as f32) * d;
+                        drop = drop.max(d);
+                    }
+                }
+                let Some(out) = out.try_normalize() else {
+                    continue;
+                };
+                let xz = self.origin
+                    + (DVec2::new(i as f64 + 0.5, j as f64 + 0.5) + out.as_dvec2() * 0.5)
+                        * self.cell as f64;
+                lips.push(Lip {
+                    at: DVec3::new(xz.x, self.datum + top as f64, xz.y),
+                    out,
+                    drop,
+                });
+            }
+        }
+        lips
+    }
+
     /// Whether tile `t`, by its cells, lies in the band ([`Strip::holds`]).
     fn tile_in_band(&self, t: usize) -> bool {
         let tiles = self.n / TILE;
@@ -2067,6 +2128,64 @@ mod tests {
         assert_eq!(way(8, 8), None);
         // A rock under the still water sheds nothing.
         assert_eq!(way(21, 20), None);
+    }
+
+    #[test]
+    fn a_stepped_rock_has_lips_at_its_ledges_edges_and_none_down_its_slope() {
+        // A rock in 0.5 m of water: a ledge 0.2 m over the sea from x = 4 to 8 cells, a top
+        // 0.15 m higher from 8 to 12, and a ramp back down to the sea bed from 12 to 20
+        // (9 cm a cell).
+        let n = 2 * TILE;
+        let top = |i: usize| match i {
+            4..8 => Some(0.2),
+            8..12 => Some(0.35),
+            12..20 => Some(0.35 - 0.09 * (i - 11) as f32),
+            _ => None,
+        };
+        let on = |k: usize| (6..14).contains(&(k / n)).then(|| top(k % n)).flatten();
+        let bed = SwashBed {
+            origin: DVec2::new(10.0, 20.0),
+            n,
+            cell: 0.125,
+            datum: 3.0,
+            bed: (0..n * n).map(|k| on(k).unwrap_or(-0.5)).collect(),
+            still: vec![0.0; n * n],
+            band: vec![true; 4],
+            rock: (0..n * n).map(|k| on(k).is_some()).collect(),
+            strip: Strip::default(),
+            version: 1,
+        };
+        let lips = bed.lips();
+        assert!(!lips.is_empty());
+        let cell_of = |l: &Lip| ((l.at.x - 10.0) / 0.125 - 0.5 * l.out.x as f64).floor() as usize;
+        for l in &lips {
+            assert!(
+                l.drop >= LIP_LEAST_M && (l.out.length() - 1.0).abs() < 1e-5,
+                "{l:?}"
+            );
+            // None down the ramp (the water slides down it; off its sides it falls) or under
+            // the still water.
+            let i = cell_of(l);
+            assert!(l.at.y > 3.0 && (4..15).contains(&i), "{l:?}");
+            assert!(i < 12 || l.out.x.abs() < 1e-5, "{l:?}");
+        }
+        // The top's edge over the ledge: the water leaves toward -x and falls 0.15 m.
+        let over_ledge: Vec<_> = lips
+            .iter()
+            .filter(|l| cell_of(l) == 8 && l.out.x < -0.99)
+            .collect();
+        assert_eq!(over_ledge.len(), 6, "{over_ledge:?}");
+        for l in &over_ledge {
+            assert!((l.drop - 0.15).abs() < 1e-5 && (l.at.y - 3.35).abs() < 1e-5);
+            assert!((l.at.x - 11.0).abs() < 1e-9, "{l:?}");
+        }
+        // The ledge's edge over the sea: 0.2 m down to the still water, not to the bed.
+        let over_sea: Vec<_> = lips
+            .iter()
+            .filter(|l| cell_of(l) == 4 && l.out.x < -0.99)
+            .collect();
+        assert_eq!(over_sea.len(), 6);
+        assert!(over_sea.iter().all(|l| (l.drop - 0.2).abs() < 1e-5));
     }
 
     #[test]

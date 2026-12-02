@@ -1088,13 +1088,15 @@ fn trace_reflection(rel: vec3<f32>, r: vec3<f32>, size: vec2<f32>, roughness: f3
 // line of sight drew a rock's sunk side as a tall column under it.
 // Steps grow from `t0` (m); returns (uv of what it meets, the path's length m), length < 0
 // where it meets nothing the screen holds: -1 where it went behind something on the screen
-// (what it meets is hidden), -2 where it left the screen in the open.
+// (what it meets is hidden), -2 where it left the screen in the open (the uv is then where
+// it was, off the screen, at the nearest look to the screen's edge).
 fn trace_refraction(rel: vec3<f32>, bent: vec3<f32>, t0: f32, size: vec2<f32>) -> vec3<f32> {
     let row = 1.0 / (max(-rel.y, 0.3) * size.y);
     var t_prev = 0.0;
     var t = t0;
     var pulled = 0;
     var hidden = false;
+    var left = vec2<f32>(0.0);
     for (var i = 0; i < 10; i++) {
         let c = frame.view_proj * vec4<f32>(rel + bent * t, 1.0);
         let ndc = c.xyz / max(c.w, 0.01);
@@ -1102,6 +1104,7 @@ fn trace_refraction(rel: vec3<f32>, bent: vec3<f32>, t0: f32, size: vec2<f32>) -
         if (c.w <= 0.01 || any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
             // Off the screen: it may meet the bed before it leaves, between the last step
             // and this one, so the step is halved (three times at most).
+            left = select(vec2<f32>(0.0), uv, c.w > 0.01);
             if (pulled >= 3) { break; }
             pulled++;
             t = 0.5 * (t_prev + t);
@@ -1135,7 +1138,7 @@ fn trace_refraction(rel: vec3<f32>, bent: vec3<f32>, t0: f32, size: vec2<f32>) -
         t_prev = t;
         t *= REFRACT_STEP;
     }
-    if (pulled > 0 && !hidden) { return vec3<f32>(0.0, 0.0, -2.0); }
+    if (pulled > 0 && !hidden) { return vec3<f32>(left, -2.0); }
     return vec3<f32>(0.0, 0.0, -1.0);
 }
 
@@ -1358,31 +1361,42 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         if (thick0 > 0.02 && z_frag < REFRACT_FAR_M) {
             let hit = trace_refraction(rel, bent, clamp(0.12 * path, 0.03, 2.0), size);
             if (hit.z > 0.0) {
-                // (The ray leaves the screen at its foot: fade to the estimate there.)
-                let w = smoothstep(0.0, 0.05, 1.0 - hit.y) * (1.0 - smoothstep(0.7, 1.0, z_frag / REFRACT_FAR_M));
+                let w = 1.0 - smoothstep(0.7, 1.0, z_frag / REFRACT_FAR_M);
                 uv = mix(uv, hit.xy, w);
                 path = mix(path, hit.z, w);
-            } else if (hit.z > -1.5 && ground > -1e8) {
-                // The bed the ray meets is hidden on the screen (a rock stands before it: for
-                // meters behind a rock on a grazing look), and the straight look over the
-                // rock shows the bed far beyond or the far shore: the bed beside what hides
-                // it stands in (`borrow_bed`). (Where the ray left the screen in the open the
-                // straight look stays.)
+            } else if (ground > -1e8 && (hit.z > -1.5 || hit.y > 1.0)) {
+                // What the ray meets is not on the screen, and a bed that is stands in for it.
+                // Hidden (a rock stands before it: for meters behind a rock on a grazing
+                // look, where the straight look over the rock shows the bed far beyond or the
+                // far shore): the bed beside what hides it (`borrow_bed`). Below the screen's
+                // foot (the ray left the screen there, on its way to a bed nearer than any
+                // the screen holds, where the straight look shows what lies far behind: a
+                // sunk rock's side, drawn long, where its bed should be): the bed as far
+                // above the foot as the bed met lies below it. (Where the ray left the
+                // screen at a side or its top the straight look stays.)
                 let q = rel + bent * path;
                 let qc = frame.view_proj * vec4<f32>(q, 1.0);
                 let q_uv = vec2<f32>(qc.x / qc.w * 0.5 + 0.5, 0.5 - qc.y / qc.w * 0.5);
-                if (qc.w > 0.01 && q_uv.y > 0.0 && q_uv.y < 1.0) {
-                    let beside = borrow_bed(q_uv, rel, z_frag, over, size);
-                    if (beside.z > 0.0) {
-                        uv = beside.xy;
-                        // The bed that stands in may lie in the sun where the bed met lies
-                        // in the rock's shadow (or the other way round): it is lit as the
-                        // bed met is, so the shadow is not cut short where its bed is hidden.
-                        let d = textureLoad(scene_depth, vec2<i32>(uv * size), 0);
-                        let p4 = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0);
-                        let up = vec3<f32>(0.0, 1.0, 0.0);
-                        let there = mix(BED_SHADE, vec3<f32>(1.0), shadow_factor(p4.xyz / p4.w, up));
-                        borrowed = mix(BED_SHADE, vec3<f32>(1.0), shadow_factor(q, up)) / there;
+                let below = hit.z < -1.5;
+                if (qc.w > 0.01 && q_uv.y > 0.0 && (below || q_uv.y < 1.0)) {
+                    var stand = vec3<f32>(clamp(q_uv.x, 0.001, 0.999), 1.0 - clamp(q_uv.y - 1.0, 1.5 / size.y, 0.1), 1.0);
+                    if (!below) { stand = borrow_bed(q_uv, rel, z_frag, over, size); }
+                    if (stand.z > 0.0) {
+                        let d = textureLoad(scene_depth, vec2<i32>(stand.xy * size), 0);
+                        let p4 = frame.inv_view_proj * vec4<f32>(stand.x * 2.0 - 1.0, 1.0 - stand.y * 2.0, d, 1.0);
+                        let p = p4.xyz / p4.w;
+                        if (!below) {
+                            uv = stand.xy;
+                            // The bed that stands in may lie in the sun where the bed met lies
+                            // in the rock's shadow (or the other way round): it is lit as the
+                            // bed met is, so the shadow is not cut short where its bed is hidden.
+                            let up = vec3<f32>(0.0, 1.0, 0.0);
+                            let there = mix(BED_SHADE, vec3<f32>(1.0), shadow_factor(p, up));
+                            borrowed = mix(BED_SHADE, vec3<f32>(1.0), shadow_factor(q, up)) / there;
+                        } else if (d > 1e-7 && linear_depth(d) < 2.0 * z_frag && rel.y - p.y > 0.03) {
+                            // (Only a bed under the water, about as far off.)
+                            uv = stand.xy;
+                        }
                     }
                 }
             }

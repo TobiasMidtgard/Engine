@@ -2999,10 +2999,11 @@ impl RenderFeature for WaterFeature {
             }
             // What is breaking throws spray (drawn with the falls' cards the frame after).
             let surf = gpu.swash.surf().clone();
+            let shed = gpu.swash.shed().clone();
             for burst in state.held.take_bursts() {
                 gpu.spray.burst(&burst);
             }
-            gpu.spray.step(&surf, view.origin, view.delta);
+            gpu.spray.step(&surf, &shed, view.origin, view.delta);
         }
         if let Some(f) = gpu.swash.frame() {
             let rel = view.relative(DVec3::new(f.origin.x, f.datum, f.origin.y));
