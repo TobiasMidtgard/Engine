@@ -137,6 +137,11 @@ fn wavy_hair_under_a_knot_widens_from_the_head_down_without_a_waist() {
     for pair in widths.windows(2) {
         assert!(pair[1] > pair[0] - 0.03, "a waist: {widths:?}");
     }
+    // Beside the head it is left loose from ear to ear and stands off the head behind the
+    // ears. (Left loose at the back of the head only, it was 0.16 m wide there, narrower
+    // than the head.)
+    let beside = body(&wavy, 0.09).0;
+    assert!(beside > 0.18, "{beside} m wide beside the head");
     // Straight hair hangs as wide as it grows.
     let straight = body(&scalp(&pack, "halfup", 0.0), 0.27).0;
     assert!(

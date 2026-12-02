@@ -831,8 +831,8 @@ enum Region {
 impl Region {
     /// How much of the hair rooted at `d` (from the head's center, rest) the region takes.
     ///
-    /// The line is gta-hair-sim's for its half-up style: level behind the ear, rising round
-    /// the back of the head to just under the knot.
+    /// The line runs from behind the top of the ear round the back of the head, rising to
+    /// just under the knot.
     fn share(self, d: Vec3) -> f32 {
         if self == Region::All {
             return 1.0;
@@ -858,11 +858,16 @@ impl Region {
 }
 
 /// Where the hair left loose under a half-up style begins, round the head from the front (rad:
-/// behind the ears), and the height of its upper edge there and how much higher it is at the
-/// middle of the back (as the height of the unit direction from the head's center).
-const UNDER_FROM: f32 = 1.92;
-const UNDER_LINE: f32 = 0.12;
-const UNDER_RISE: f32 = 0.54;
+/// right behind the ears), and the height of its upper edge there and how much higher it is
+/// at the middle of the back (as the height of the unit direction from the head's center).
+/// (gta-hair-sim's line began farther back and level with the ear, 1.92 rad and 0.12: the
+/// loose hair came off the back of the head only, narrower than the head, with a hand of
+/// combed hair between it and the ear. In the GTA VI stills it hangs from right behind the
+/// ear, along a line from the ear's top up to the knot, and covers the back of the head from
+/// ear to ear.)
+const UNDER_FROM: f32 = 1.85;
+const UNDER_LINE: f32 = 0.3;
+const UNDER_RISE: f32 = 0.36;
 
 /// The hairline, irregular as a real one is: hair-restoration surgeons rebuild a slow wander of
 /// a few millimetres and a finer zigzag, slightly different on each side, because a smooth,
@@ -1102,7 +1107,16 @@ fn grow_scalp_as(
                 let over = ((d.y + 0.04) / 0.14).clamp(0.0, 1.0);
                 let place = 0.15 + 0.85 * (0.55 * over + 0.45 * hash01(hank + Vec3::Z));
                 let lean = hash01(hank + Vec3::X) * 2.0 - 1.0;
-                fill_out(&mut pts, fullness(curl), grows, place, lean, collider, lm);
+                let beside = NAPE_HALF + (FULL_BESIDE - NAPE_HALF) * long_cut(g.length);
+                fill_out(
+                    &mut pts,
+                    fullness(curl),
+                    (grows, beside),
+                    place,
+                    lean,
+                    collider,
+                    lm,
+                );
             }
             // Hanging hair waves as whole hanks, shorter and deeper the curlier it is: the
             // locks of a hank (a chunk, below) wave together, in a plane of their own and out
@@ -1218,7 +1232,7 @@ fn grow_scalp_as(
             wave.over(
                 pts,
                 g.length,
-                |p| waves_free(p, full, lm),
+                |p| waves_free(p, full, region == Region::Under, lm),
                 |p| full * (1.0 - hangs_free(p, lm)),
             );
         }
@@ -1251,7 +1265,7 @@ fn grow_scalp_as(
             // is cut in teeth a hank wide. (Not of hair to the shoulders: its sides, cut
             // higher, stood out as wings at the jaw and left the nape's locks hanging alone.)
             let hank = hash01(strand_center(sp.rest, CHUNK_CELL) * 1000.0 + Vec3::Y);
-            let full = fullness(curl) * smoothstep(0.17, 0.24, g.length);
+            let full = fullness(curl) * long_cut(g.length);
             let random = random + (hank - random) * HANKS_END_TOGETHER * full;
             let d = sp.rest - head;
             let aside = (d.x.atan2(-d.z).abs() / 1.22).min(1.0).powf(1.25);
@@ -1537,7 +1551,7 @@ fn grow_scalp_as(
                     // way down, the hairs of a lock under a knot were one smooth ribbon
                     // with one highlight across it.)
                     let env = smoothstep(0.1 - 0.07 * full, 0.45 - 0.25 * full, t)
-                        * waves_free(*p, full, lm);
+                        * waves_free(*p, full, region == Region::Under, lm);
                     *p += dir * (amp * env * (phase + t * waves * std::f32::consts::TAU).sin());
                 }
             }
@@ -2025,6 +2039,17 @@ fn spread_in_front(
 const FULL_DEPTH: f32 = 0.045;
 const FULL_HALF: f32 = 0.14;
 const NAPE_HALF: f32 = 0.07;
+/// And this wide either way where it begins to fill out, beside the head (m), on long hair
+/// ([`long_cut`]): hair that waves stands a finger off the head behind the ears. (The GTA VI
+/// stills' half-up hair is a quarter wider than the head at the ears; ours was as wide as the
+/// head there and only widened from the jaw down. Hair that ends at the jaw keeps
+/// [`NAPE_HALF`]: wider beside the head, it stood out in wings.)
+const FULL_BESIDE: f32 = 0.095;
+
+/// How much (0..1) hair `length` m long is cut as long hair is: from about 20 cm.
+fn long_cut(length: f32) -> f32 {
+    smoothstep(0.17, 0.24, length)
+}
 /// It begins to fill out this far above the head's center (well above the ear, m), a lock over
 /// this length from its root (m): by the jaw it is wider than the head and stands off the
 /// neck. (Filling out from the jaw down, the hair of the half-up style had a waist: a strip
@@ -2126,8 +2151,9 @@ fn fullness(curl: f32) -> f32 {
 
 /// Fills a settled lock that hangs behind the shoulders out into the body of the hair: from
 /// well above the ear ([`FULL_FROM`]) down it fans out, as far across the hair's width
-/// ([`FULL_HALF`]) as it left the head across the width such hair `grows` over
-/// ([`grows_across`]), and `lean` (-1..1) of [`FULL_LEANS`] its own way, and moves out from the neck's axis, `place` (0 against the back .. 1 outermost)
+/// ([`FULL_HALF`]; `beside` the head, m, where it begins) as it left the head across the
+/// width such hair `grows` over ([`grows_across`]), and `lean` (-1..1) of [`FULL_LEANS`] its
+/// own way, and moves out from the neck's axis, `place` (0 against the back .. 1 outermost)
 /// of the hair's depth ([`FULL_DEPTH`]). Both come in down to a hand and a half under the
 /// jaw, to the shoulders, and from there the hair hangs down; beside the head and the neck a
 /// lock only ever moves out, and not over its first centimetres from its root. `full` (0..1)
@@ -2135,7 +2161,7 @@ fn fullness(curl: f32) -> f32 {
 fn fill_out(
     pts: &mut [Vec3],
     full: f32,
-    grows: f32,
+    (grows, beside): (f32, f32),
     place: f32,
     lean: f32,
     collider: &SkinCollider,
@@ -2159,7 +2185,7 @@ fn fill_out(
         let p = &mut pts[k];
         let flare = smoothstep(0.0, top - jaw + 0.15, top - p.y);
         let grown = smoothstep(0.0, FULL_ROOT, arc);
-        let half = NAPE_HALF + (FULL_HALF - NAPE_HALF) * flare;
+        let half = beside + (FULL_HALF - beside) * flare;
         let x = lm.head.x + across * half + lean * FULL_LEANS * flare;
         // (Under the jaw a lock takes its place in the hair whichever way that is.)
         let outward = (x - p.x) * (p.x - lm.head.x) > 0.0;
@@ -2431,15 +2457,22 @@ fn hangs_under(above: f32) -> f32 {
 /// on the head, and waves as far as it hangs free; so does hair that is nearly straight.
 /// (Waving only from the head's center down, complete at the jaw, the hair behind a half-up
 /// knot hung its first twelve centimetres as straight slats, a sunlit board above the waves.)
-fn waves_free(p: Vec3, full: f32, lm: &Landmarks) -> f32 {
-    waves_about(p - lm.head, full)
+/// Hair left `loose` under a knot has no hair lying over it, and waves from as high beside
+/// the head as behind it. (Waving only behind the head, the loose hair behind the ear hung
+/// to the jaw as a flat curtain.)
+fn waves_free(p: Vec3, full: f32, loose: bool, lm: &Landmarks) -> f32 {
+    waves_about(p - lm.head, full, loose)
 }
 
 /// [`waves_free`] at `d` from the head's center.
-fn waves_about(d: Vec3, full: f32) -> f32 {
+fn waves_about(d: Vec3, full: f32, loose: bool) -> f32 {
     let low = hangs_under(d.y);
     let high = 1.0 - smoothstep(WAVES_FROM - 0.07, WAVES_FROM, d.y);
-    let behind = smoothstep(0.0, 0.04, -d.z);
+    let behind = if loose {
+        1.0
+    } else {
+        smoothstep(0.0, 0.04, -d.z)
+    };
     low + (high - low) * behind * full
 }
 
@@ -3710,18 +3743,24 @@ mod tests {
         let full = fullness(0.5);
         // Not on the upper back of the head, where it lies on it; all of it by 2 cm under
         // the center, where hair beside the face has only begun.
-        assert_eq!(waves_about(Vec3::new(0.0, WAVES_FROM, -0.09), full), 0.0);
-        assert_eq!(waves_about(Vec3::new(0.02, 0.09, -0.06), full), 0.0);
-        let level = waves_about(Vec3::new(0.0, 0.0, -0.09), full);
+        assert_eq!(
+            waves_about(Vec3::new(0.0, WAVES_FROM, -0.09), full, false),
+            0.0
+        );
+        assert_eq!(waves_about(Vec3::new(0.02, 0.09, -0.06), full, false), 0.0);
+        let level = waves_about(Vec3::new(0.0, 0.0, -0.09), full, false);
         assert!(level > 0.7 && level < 1.0, "{level} level with the center");
-        assert_eq!(waves_about(Vec3::new(0.03, -0.02, -0.09), full), 1.0);
-        let beside = waves_about(Vec3::new(0.07, -0.02, 0.03), full);
+        assert_eq!(waves_about(Vec3::new(0.03, -0.02, -0.09), full, false), 1.0);
+        let beside = waves_about(Vec3::new(0.07, -0.02, 0.03), full, false);
         assert!(beside > 0.1 && beside < 0.2, "{beside} beside the face");
         // Hair over the ears and the temples lies on the head, and hair that is straight
         // hangs free, as they did.
-        assert_eq!(waves_about(Vec3::new(0.08, 0.0, 0.0), full), 0.0);
+        assert_eq!(waves_about(Vec3::new(0.08, 0.0, 0.0), full, false), 0.0);
+        // But not hair left loose under a knot: nothing lies over it beside the head.
+        let loose = waves_about(Vec3::new(0.08, 0.0, 0.0), full, true);
+        assert!(loose > 0.7, "{loose} loose behind the ear");
         for d in [Vec3::new(0.0, 0.0, -0.09), Vec3::new(0.03, -0.04, -0.09)] {
-            assert_eq!(waves_about(d, 0.0), hangs_under(d.y));
+            assert_eq!(waves_about(d, 0.0, false), hangs_under(d.y));
         }
     }
 
