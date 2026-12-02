@@ -79,7 +79,6 @@ impl Plugin for VehiclesPlugin {
                         chassis::prepare_frames,
                         autopilot::autopilot_system,
                         rocket::guidance::ascent_system,
-                        rocket::flight::staging_system,
                     )
                         .chain()
                         .in_set(VehicleSet::Controls),
@@ -102,7 +101,10 @@ impl Plugin for VehiclesPlugin {
                         events::engine_events_system,
                         events::heat_damage_system,
                         events::engine_and_wheel_state_system,
-                        exhaust::exhausts_system,
+                        // Beside the exhausts, whose commands already wait for a sync
+                        // point here: staging spawns the dropped pieces, and another sync
+                        // point between the controls and the forces costs every frame.
+                        (exhaust::exhausts_system, rocket::flight::staging_system),
                         ship::propellant_mass_system,
                         rocket::flight::rocket_mass_system,
                     )
