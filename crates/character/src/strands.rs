@@ -1247,9 +1247,17 @@ fn grow_scalp_as(
             let Some(hem) = hem else {
                 return 1.0 - layered * random;
             };
+            // The locks of a hank of long hair that waves end mostly together, so the hem
+            // is cut in teeth a hank wide. (Not of hair to the shoulders: its sides, cut
+            // higher, stood out as wings at the jaw and left the nape's locks hanging alone.)
+            let hank = hash01(strand_center(sp.rest, CHUNK_CELL) * 1000.0 + Vec3::Y);
+            let full = fullness(curl) * smoothstep(0.17, 0.24, g.length);
+            let random = random + (hank - random) * HANKS_END_TOGETHER * full;
             let d = sp.rest - head;
             let aside = (d.x.atan2(-d.z).abs() / 1.22).min(1.0).powf(1.25);
-            let level = hem + HEM_SIDES * aside + HEM_LAYERS * layered * random * g.length;
+            let level = hem
+                + (HEM_SIDES + HEM_SIDES_FULL * full) * aside
+                + HEM_LAYERS * (1.0 - HEM_LAYERS_FULL * full) * layered * random * g.length;
             let layer = reach_to(pts, level);
             if on_shoulder(along(pts, layer)) {
                 // (No further than a hand under the hem: at its full length a lock from the
@@ -1281,7 +1289,7 @@ fn grow_scalp_as(
         let fine = ((d.y - line) / 0.01).clamp(0.0, 1.0);
         // Hairs grow for different spans, so lengths vary (by a third on short hair, where it
         // breaks up the even pile of a fur hat; less on long hair, whose tips thin out).
-        let spread = if g.gravity > 0.5 { 0.78 } else { 0.7 };
+        let spread = shortest(g.gravity > 0.5, fullness(curl));
         let mut scale = r.range(spread, 1.08) * (0.3 + 0.7 * fine);
         // Hanging hair from the sideburn in front of the ear would fall across the cheek: there
         // it stays short, as a real sideburn's fine hairs do under the long hair over them.
@@ -2208,6 +2216,27 @@ fn hemline(guides: &[(SkinPoint, Vec<Vec3>)], head: Vec3) -> Option<f32> {
 /// length above it, as hair cut in layers does.
 const HEM_SIDES: f32 = 0.05;
 const HEM_LAYERS: f32 = 0.6;
+/// On long hair that waves ([`fullness`]) the hem is this much higher again at the sides, a V as
+/// that of the GTA VI stills, and its layers this share less deep: with its hanks ending
+/// together ([`HANKS_END_TOGETHER`]) at any height in seven centimetres, the lowest of them
+/// hung alone under the hem as spikes.
+const HEM_SIDES_FULL: f32 = 0.04;
+const HEM_LAYERS_FULL: f32 = 0.5;
+
+/// How much of where a lock of long hair that waves ends in its layer ([`HEM_LAYERS`]) it shares
+/// with its hank. (Each lock for itself, the hem was a fringe: lock ends at every height over
+/// its last hand's width, none of them beside another.)
+const HANKS_END_TOGETHER: f32 = 0.7;
+
+/// The shortest a hair grows, as a share of the length of its hair: by a third less on short
+/// hair, where it breaks up the even pile of a fur hat, a fifth on hanging hair, whose tips
+/// thin out, and half of that on hanging hair at `full` [`fullness`]. (The hairs of a wavy
+/// lock ending anywhere in its last fifth, ten centimetres of long hair, its hem was a haze
+/// of single hairs with the back showing through, where the hair of the GTA VI stills is
+/// as thick at its hem as above it and ends in solid points.)
+fn shortest(hanging: bool, full: f32) -> f32 {
+    if hanging { 0.78 + 0.11 * full } else { 0.7 }
+}
 
 /// How far along a lock (0 root .. 1 tip, as [`along`] counts) it first hangs below `level`.
 fn reach_to(pts: &[Vec3], level: f32) -> f32 {
@@ -3694,6 +3723,15 @@ mod tests {
         for d in [Vec3::new(0.0, 0.0, -0.09), Vec3::new(0.03, -0.04, -0.09)] {
             assert_eq!(waves_about(d, 0.0), hangs_under(d.y));
         }
+    }
+
+    #[test]
+    fn the_hairs_of_hair_that_waves_end_nearer_their_locks_end() {
+        assert_eq!(shortest(false, 0.0), 0.7);
+        assert_eq!(shortest(false, 1.0), 0.7);
+        assert_eq!(shortest(true, 0.0), 0.78);
+        let wavy = shortest(true, fullness(0.35));
+        assert!(wavy > 0.85 && wavy < 0.89, "{wavy}");
     }
 
     #[test]
