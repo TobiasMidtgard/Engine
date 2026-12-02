@@ -31,6 +31,7 @@ use crate::sim::WaterLoading;
 static TARN: OnceLock<Mesh> = OnceLock::new();
 static CRAG: OnceLock<(Mesh, Mesh)> = OnceLock::new();
 static ROCKS: OnceLock<Vec<Vec<Part>>> = OnceLock::new();
+static LEDGE_ROCKS: OnceLock<Vec<Vec<Part>>> = OnceLock::new();
 static SWIMMER: OnceLock<Vec<Part>> = OnceLock::new();
 static WADER: OnceLock<Vec<Part>> = OnceLock::new();
 static ROWBOAT: OnceLock<(Vec<Part>, Collider, Interior)> = OnceLock::new();
@@ -71,6 +72,13 @@ pub(crate) fn rocks() -> Vec<Vec<Part>> {
     // apps in one process), which would wait on the lock this thread holds forever.
     let built = super::rock_shapes(true);
     ROCKS.get_or_init(|| built).clone()
+}
+
+/// The cove's rocks of bedded stone ([`props::ledge_rock`]), built 2 m across.
+pub(crate) fn ledge_rocks() -> Vec<Vec<Part>> {
+    LEDGE_ROCKS
+        .get_or_init(|| [31, 32].map(|seed| props::ledge_rock(seed, 2.0)).to_vec())
+        .clone()
 }
 
 /// The test area's boulders, placed and stretched.

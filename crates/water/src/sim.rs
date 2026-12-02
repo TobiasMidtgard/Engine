@@ -57,6 +57,16 @@ fn placed(parent: Option<&ChildOf>, local: &Transform, gt: &GlobalTransform) -> 
     }
 }
 
+/// What is read of a rock in the shallows: where it stands, its size, and its own surface
+/// where it carries one.
+type ShoreRockParts = (
+    &'static GlobalTransform,
+    &'static Transform,
+    Option<&'static ChildOf>,
+    &'static crate::swash::ShoreRock,
+    Option<&'static crate::swash::RockRelief>,
+);
+
 /// Mirror `WaterBody` components into the simulation and advance their waves.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_bodies_system(
@@ -78,12 +88,7 @@ pub fn sync_bodies_system(
         Option<&ChildOf>,
         &crate::swash::BeachGround,
     )>,
-    rocks: Query<(
-        &GlobalTransform,
-        &Transform,
-        Option<&ChildOf>,
-        &crate::swash::ShoreRock,
-    )>,
+    rocks: Query<ShoreRockParts>,
     mut book: ResMut<SimBook>,
     config: Res<EngineConfig>,
     mut beds: ResMut<BedJobs>,
@@ -177,7 +182,7 @@ pub fn sync_bodies_system(
     // The rocks in the shallows (the swash lays its bed again when they change).
     let mut shore_rocks: Vec<crate::swash::RockShape> = rocks
         .iter()
-        .map(|(gt, local, parent, rock)| {
+        .map(|(gt, local, parent, rock, relief)| {
             let (at, rotation) = placed(parent, local, gt);
             crate::swash::RockShape {
                 center: DVec2::new(at.x, at.z),
@@ -185,6 +190,7 @@ pub fn sync_bodies_system(
                 half_m: rock.half_m,
                 top_m: rock.top_m,
                 yaw: rotation.to_euler(EulerRot::YXZ).0,
+                relief: relief.cloned(),
             }
         })
         .collect();

@@ -17,9 +17,9 @@ use engine_world::physics::{Fit, FitCollider};
 use super::materials::Surface;
 use super::props::{Part, cobble, seaweed};
 use super::scenery::{merged, spawn_buoy, spawn_prop};
-use super::{art, rock_for, shore_rock, smooth, smooth_min, srgb, tarn_height};
+use super::{art, rock_for, rock_relief, shore_rock, smooth, smooth_min, srgb, tarn_height};
 use crate::body::{WaterBed, WaterBody, WaterExtent, WaterOptics, WaveSettings};
-use crate::swash::{BeachGround, ShoreRock};
+use crate::swash::{BeachGround, RockRelief, ShoreRock};
 
 /// The cove's still water, m above the plain.
 pub const LEVEL: f32 = 3.8;
@@ -310,14 +310,21 @@ const BOULDERS: [(f32, f32, f32, f32); 7] = [
     (-2.4, -7.0, 1.4, 0.9),
 ];
 
-/// A boulder: its place from the area's center, turn, parts, and what the swash is told.
-type Made = (Vec3, f32, Vec<Part>, ShoreRock);
+/// Which of [`BOULDERS`] are bedded rock the sea has quarried into ledges
+/// ([`art::ledge_rocks`]): those the surf washes over. The others are boulders it has rolled
+/// round.
+const LEDGED: [bool; 7] = [true, true, false, false, false, true, false];
+
+/// A boulder: its place from the area's center, turn, parts, and what the swash is told (its
+/// size, and its own surface).
+type Made = (Vec3, f32, Vec<Part>, ShoreRock, RockRelief);
 
 /// The cove's boulders.
 fn boulders() -> Vec<Made> {
     static MADE: OnceLock<Vec<Made>> = OnceLock::new();
     MADE.get_or_init(|| {
         let rocks = art::rocks();
+        let ledged = art::ledge_rocks();
         BOULDERS
             .iter()
             .enumerate()
@@ -326,7 +333,22 @@ fn boulders() -> Vec<Made> {
                 let (shape, built) = rock_for(size, k + 3);
                 // Taller than the tarn's: they stand out of the water as the swell passes.
                 let stretch = Vec3::new(1.0, 1.3, 1.0) * (size / built);
-                let whole = merged([(rocks[shape].clone(), Mat4::from_scale(stretch))]);
+                let whole = if LEDGED[k] {
+                    // Low: the surf goes over them. But tall enough to stand a hand out of
+                    // the still water where they sit deep.
+                    let shape = &ledged[k % ledged.len()];
+                    let top = shape
+                        .iter()
+                        .flat_map(|p| &p.mesh.vertices)
+                        .fold(0.0f32, |top, v| top.max(v.position[1]))
+                        * (size / 2.0);
+                    let foot = height(x, z) - 0.04 * size;
+                    let tall = ((LEVEL + 0.25 - foot) / top).clamp(1.0, 1.6);
+                    let stretch = Vec3::new(1.0, tall, 1.0) * (size / 2.0);
+                    merged([(shape.clone(), Mat4::from_scale(stretch))])
+                } else {
+                    merged([(rocks[shape].clone(), Mat4::from_scale(stretch))])
+                };
                 let at = Vec3::new(x, height(x, z) - 0.04 * size, z);
                 // The sea's marks on it by height, their lines wandering round the rock; the
                 // stone under the splash zone's band is the sea's own (barnacles, no lichen).
@@ -373,13 +395,12 @@ fn boulders() -> Vec<Made> {
                     parts.push(Part::new(Mesh::new(mesh.vertices, sea), Surface::SeaRock));
                 }
                 let rock = shore_rock(&parts);
-                (at, turn, parts, rock)
+                let relief = rock_relief(&parts);
+                (at, turn, parts, rock, relief)
             })
             .collect()
     })
-    .iter()
-    .map(|(at, turn, parts, rock)| (*at, *turn, parts.clone(), *rock))
-    .collect()
+    .clone()
 }
 
 /// What the sea has left on the cove's beach, in the cove's own frame: cobbles round the
@@ -564,7 +585,7 @@ pub fn spawn(commands: &mut Commands, origin: DVec3, ground_mesh: bool) {
             ..WaterBody::default()
         },
     ));
-    for (p, turn, parts, rock) in boulders() {
+    for (p, turn, parts, rock, relief) in boulders() {
         let e = spawn_prop(
             commands,
             "Cove boulder",
@@ -574,7 +595,7 @@ pub fn spawn(commands: &mut Commands, origin: DVec3, ground_mesh: bool) {
         );
         commands
             .entity(e)
-            .insert((rock, FitCollider::new(Fit::Hull)));
+            .insert((rock, relief, FitCollider::new(Fit::Hull)));
     }
     spawn_prop(
         commands,
@@ -634,11 +655,11 @@ mod tests {
         // A boulder that stands over the splash zone has both stones on it.
         let tops: Vec<f32> = boulders()
             .iter()
-            .map(|(at, _, _, rock)| at.y + rock.top_m - LEVEL)
+            .map(|(at, _, _, rock, _)| at.y + rock.top_m - LEVEL)
             .collect();
         let tall = tops.iter().filter(|t| **t > SPLASH_M + 0.2).count();
         assert!(tall >= 2, "tops over the water: {tops:?}");
-        for (at, _, parts, rock) in boulders() {
+        for (at, _, parts, rock, _) in boulders() {
             assert!(parts.iter().any(|p| p.surface == Surface::SeaRock));
             let crown = parts.iter().any(|p| p.surface == Surface::Rock);
             let top = at.y + rock.top_m - LEVEL;
@@ -683,7 +704,7 @@ mod tests {
 
     #[test]
     fn the_boulders_stand_in_the_surf() {
-        for (at, _, _, rock) in boulders() {
+        for (at, _, _, rock, _) in boulders() {
             let depth = LEVEL - height(at.x, at.z);
             assert!(
                 depth < 1.3,
@@ -695,6 +716,45 @@ mod tests {
                 at.y + rock.top_m
             );
             assert!(rock.half_m.min_element() > 0.25);
+        }
+    }
+
+    #[test]
+    fn the_swash_is_told_each_boulders_own_shape() {
+        for (at, _, _, rock, relief) in boulders() {
+            // Out to the mesh's own edge (wider than the dome), up to its own top, and its
+            // sunk bed nowhere standing over that.
+            assert!(relief.half_m.cmpge(rock.half_m).all(), "{at}");
+            let top = relief
+                .heights
+                .iter()
+                .fold(f32::NEG_INFINITY, |top, h| top.max(*h));
+            assert!(
+                (top - rock.top_m).abs() < 0.02,
+                "{at}: {top}, {}",
+                rock.top_m
+            );
+            assert!(relief.height(Vec2::ZERO).is_some());
+            assert!(relief.height(relief.half_m * 1.01).is_none());
+            // Read finely enough for the swash's cells.
+            let step = 2.0 * relief.half_m / Vec2::new(relief.n[0] as f32, relief.n[1] as f32);
+            assert!(step.max_element() < 0.09, "{at}: a height every {step}");
+        }
+        // The ledged ones' tops are level slabs: much of what stands out of the still water
+        // lies within two hands of the top.
+        for (k, (at, _, _, rock, relief)) in boulders().into_iter().enumerate() {
+            let dry: Vec<f32> = relief
+                .heights
+                .iter()
+                .copied()
+                .filter(|h| at.y + h > LEVEL)
+                .collect();
+            let flat = dry.iter().filter(|h| **h > rock.top_m - 0.2).count() as f32
+                / dry.len().max(1) as f32;
+            assert!(
+                !LEDGED[k] || flat > 0.2,
+                "boulder {k}: {flat} of its top is flat"
+            );
         }
     }
 }

@@ -28,7 +28,7 @@ struct Params {
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read_write> water: array<vec4<f32>>;   // (h, hu, hv, foam·h): this frame's, then a stage's
 @group(0) @binding(2) var<storage, read_write> slopes: array<vec4<f32>>;  // per cell, along x then z: (h, level, u, v)
-@group(0) @binding(3) var<storage, read> ground: array<vec4<f32>>;        // bed, still level (NONE: none), the strip's weight, flags (1: its tile is in the band, 2: a rock stands in it)
+@group(0) @binding(3) var<storage, read> ground: array<vec4<f32>>;        // bed, still level (NONE: none), the strip's weight, flags (1: its tile is in the band, 2: a rock stands in it, from 8: the way to a rock beside it, `SwashBed::packed`)
 @group(0) @binding(4) var<storage, read_write> sand: array<vec4<f32>>;    // sheen, damp, mark, foam while covered
 @group(0) @binding(5) var<storage, read_write> targets: array<vec4<f32>>; // the surface's height, velocity x, z, foam
 @group(0) @binding(6) var<storage, read> tiles: array<u32>;
@@ -97,6 +97,12 @@ const DRY_REACH: i32 = 64;
 const ROCK_FILM_M: f32 = 0.07;
 // How long the white of the water that ran over a rock stays in what drains off it (s).
 const ROCK_WHITE_S: f32 = 1.6;
+// What runs off a rock into the sea: how far from the rock it lands (m, the share left
+// falling by 1/e), and the foam and the air under the surface it makes there when all of the
+// stone is running (1/s).
+const RUNOFF_SPREAD_M: f32 = 0.2;
+const RUNOFF_FOAM: f32 = 3.0;
+const RUNOFF_AIR: f32 = 1.0;
 
 // `swash::crest_energy`: how hard water `h` deep is breaking, moving at `v`, its surface
 // sloping by `grad`, its velocity diverging by `div`, running at `into_wall` into ground that
@@ -566,6 +572,22 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
         let ahead = at(w.i + i32(sign(v.x)), w.j + i32(sign(v.y)));
         if (c.x < TIP_DEPTH_M && length(v) > TIP_SPEED_MS && water[ahead].x <= DRY_M) {
             make += TIP_FOAM * dt;
+        }
+        // Where a rock's run-off lands in the sea: the streams drive air under and leave a
+        // skirt of foam at the rock's foot, white if the water that went over it was, which
+        // the swash then carries off. (`ground`'s flags name the rock's nearest cell.)
+        let to_rock = u32(g.w) >> 3u;
+        if (to_rock != 0u) {
+            let step = vec2<i32>(i32(to_rock & 15u), i32((to_rock >> 4u) & 15u)) - 8;
+            let rk = at(w.i + step.x, w.j + step.y);
+            if (water[rk].x < ROCK_FILM_M) {
+                let rs = sand[rk];
+                let t_off = -SHEEN_S * log(clamp(rs.x, 1e-3, 1.0));
+                let share = 0.85 * exp(-t_off / 1.2) + 0.15 * exp(-t_off / 5.0);
+                let pour = share * exp(-length(vec2<f32>(step)) * params.grid.y / RUNOFF_SPREAD_M);
+                make += RUNOFF_FOAM * pour * (0.35 + 0.65 * saturate(rs.z)) * dt;
+                fr.x = min(fr.x + RUNOFF_AIR * pour * dt, 1.0);
+            }
         }
         // A packed white sheet opens into lace in a second (its big bubbles burst); the lace
         // lasts.

@@ -639,7 +639,30 @@ struct Rock {
     cuts: Vec<Cut>,
     /// A quartz vein: plane normal, offset and half-width (meters).
     vein: Option<(Vec3, f32, f32)>,
+    /// The beds it splits along ([`Rock::ledged`]).
+    beds: Option<Beds>,
+    /// Joints the sea has opened into clefts.
+    clefts: Vec<Cleft>,
     seed: u64,
+}
+
+/// Bedding: the rock is a stack of slabs, tilted, and breaks back slab by slab, so its sides
+/// stand as steps: a tread along a slab's top, a riser down its broken edge.
+struct Beds {
+    /// Across the slabs (unit).
+    n: Vec3,
+    /// A slab's thickness, meters.
+    thick: f32,
+    phase: f32,
+}
+
+/// A joint opened into a cleft: a groove along the plane `n · p = d`, `half` m to each side
+/// and `depth` m into the rock.
+struct Cleft {
+    n: Vec3,
+    d: f32,
+    half: f32,
+    depth: f32,
 }
 
 impl Rock {
@@ -697,6 +720,8 @@ impl Rock {
             power: rng.range(2.3, 3.4),
             cuts,
             vein,
+            beds: None,
+            clefts: Vec::new(),
             seed,
         };
         // Small chips off the upper edges and corners.
@@ -729,6 +754,130 @@ impl Rock {
         rock
     }
 
+    /// A rock of bedded stone ([`Beds`]): a low, boxy block, its sides trimmed by upright
+    /// joints, split along beds that dip 5 to 12 degrees, with a cleft across it.
+    fn ledged(seed: u64, size: f32, edge: f32) -> Self {
+        let mut rng = Rng::new(hash_u64(seed ^ 0x001e_d6e5));
+        let axes = Vec3::new(
+            // (Wider than it ends up: its slabs are broken back.)
+            0.5 * size * rng.range(1.12, 1.22),
+            size * rng.range(0.24, 0.3),
+            0.5 * size * rng.range(0.82, 1.05),
+        );
+        let support = |n: Vec3| (n * axes).length();
+        // Joints: upright planes that trim its sides into faces.
+        let mut cuts = Vec::new();
+        let first = rng.range(0.0, TAU);
+        for k in 0..rng.range_i32(3, 6) {
+            let a = first + k as f32 * rng.range(0.9, 1.7);
+            let n = Vec3::new(a.cos(), rng.range(-0.08, 0.2), a.sin()).normalize();
+            cuts.push(Cut {
+                n,
+                d: support(n) * rng.range(0.74, 0.92),
+                k: (size * rng.range(0.03, 0.06)).max(edge * 1.6),
+                rough: rng.range(0.004, 0.01),
+                fracture: false,
+            });
+        }
+        // The flat bed it rests on.
+        cuts.push(Cut {
+            n: Vec3::NEG_Y,
+            d: 0.15 * size,
+            k: size * 0.05,
+            rough: 0.01,
+            fracture: false,
+        });
+        let dip = rng.range(0.09f32, 0.21);
+        let to = rng.range(0.0, TAU);
+        let across = rng.range(0.0, TAU);
+        let half = (size * rng.range(0.018, 0.026)).max(edge * 1.5);
+        Rock {
+            size,
+            axes,
+            power: rng.range(3.2, 4.4),
+            cuts,
+            vein: None,
+            beds: Some(Beds {
+                n: Vec3::new(dip.sin() * to.cos(), dip.cos(), dip.sin() * to.sin()),
+                // (No thinner than the mesh can step.)
+                thick: (size * rng.range(0.05, 0.065)).max(edge * 3.0),
+                phase: rng.f32(),
+            }),
+            // (No deeper than its walls can stand in the mesh.)
+            clefts: vec![Cleft {
+                n: Vec3::new(across.cos(), rng.range(-0.12, 0.12), across.sin()).normalize(),
+                d: rng.range(-0.2, 0.2) * size,
+                half,
+                depth: half * rng.range(1.2, 1.6),
+            }],
+            seed,
+        }
+    }
+
+    /// Where `p` lies among the beds: slabs counted across them (a whole number at each
+    /// slab's foot). The beds wander a little.
+    fn slab(&self, b: &Beds, p: Vec3) -> f32 {
+        let wander = fbm3(p / self.size * 1.1 + Vec3::splat(2.3), self.seed ^ 0xbed, 2);
+        (p.dot(b.n) + b.thick * 0.35 * wander) / b.thick + b.phase
+    }
+
+    /// `p` as the block's shape is read at it: moved across the beds so that each slab's
+    /// edge stands as a step (the block's surface is met at one height through most of a
+    /// slab, the riser, and runs through all its heights in a band at the slab's top, the
+    /// tread).
+    fn bedded(&self, p: Vec3) -> Vec3 {
+        let Some(b) = &self.beds else {
+            return p;
+        };
+        let t = self.slab(b, p);
+        let f = t - t.floor();
+        p + b.n * (b.thick * (smooth(0.4, 0.6, f) - f))
+    }
+
+    /// How far slab by slab a bedded rock is broken back, meters: each slab to its own
+    /// ragged line, a block gone from its edge here and there, so the steps are no stair.
+    fn broken(&self, p: Vec3) -> f32 {
+        let Some(b) = &self.beds else {
+            return 0.0;
+        };
+        // (The slab changes in the middle of the tread over it.)
+        let slab = (self.slab(b, p) + 0.5).floor();
+        let q = p / self.size * 3.1 + Vec3::splat(slab * 17.3);
+        let line = fbm3(q, self.seed ^ 0xb10c, 2);
+        let block = smooth(
+            0.12,
+            0.2,
+            fbm3(q * 0.6 + Vec3::splat(7.7), self.seed ^ 0xb10d, 2),
+        );
+        self.size
+            * (0.03 * line
+                + 0.06 * block
+                + 0.02 * (hash_u64(self.seed ^ slab as i64 as u64) % 100) as f32 / 100.0)
+    }
+
+    /// `p` moved onto the surface from near it. (A bedded rock's field is far steeper than
+    /// a distance across its treads, so the step is measured by the field's own slope.)
+    fn snap(&self, mut p: Vec3, n: Vec3) -> Vec3 {
+        if self.beds.is_none() && self.clefts.is_empty() {
+            for _ in 0..2 {
+                p -= n * self.sdf(p);
+            }
+            return p;
+        }
+        let e = self.size * 2e-3;
+        for _ in 0..4 {
+            let g = Vec3::new(
+                self.sdf(p + Vec3::X * e) - self.sdf(p - Vec3::X * e),
+                self.sdf(p + Vec3::Y * e) - self.sdf(p - Vec3::Y * e),
+                self.sdf(p + Vec3::Z * e) - self.sdf(p - Vec3::Z * e),
+            ) / (2.0 * e);
+            let step = g * (self.sdf(p) / g.length_squared().max(1.0));
+            // (Never further than a vertex is from its neighbours.)
+            p -= step.clamp_length_max(self.size * 0.02);
+        }
+        p
+    }
+
     /// How much of the quartz vein is at `p` (0..1).
     fn vein_at(&self, p: Vec3) -> f32 {
         let Some((n, d, w)) = self.vein else {
@@ -750,11 +899,15 @@ impl Rock {
             fbm3(q * 1.3 + Vec3::splat(5.3), self.seed ^ 0x22, 2),
             fbm3(q * 1.3 + Vec3::splat(1.7), self.seed ^ 0x23, 2),
         );
+        // (The shape is read where the beds put `p`; the grain stays where it is.)
+        let noise_p = p;
+        let p = self.bedded(p);
         let w = (p + warp * (0.07 * s)) / self.axes;
         let e = self.power;
         let k = (w.x.abs().powf(e) + w.y.abs().powf(e) + w.z.abs().powf(e)).powf(1.0 / e);
         let mut f = (k - 1.0) * self.axes.min_element() * 1.2;
         f -= s * 0.04 * broad;
+        f += self.broken(noise_p);
         for c in &self.cuts {
             let rough = if c.fracture {
                 0.6 - fine.abs() * 1.6
@@ -762,6 +915,13 @@ impl Rock {
                 broad
             };
             f = smax(f, p.dot(c.n) - c.d - s * c.rough * rough, c.k);
+        }
+        // Clefts: a groove along each joint, no deeper than `depth` under the rock's skin,
+        // its line wandering.
+        for c in &self.clefts {
+            let wobble = fbm3(q * 2.6 + Vec3::splat(4.4), self.seed ^ 0xc1ef, 2) * c.half * 1.5;
+            let x = (noise_p.dot(c.n) - c.d + wobble).abs();
+            f = f.max((c.depth * (1.0 - x / c.half)).min(f + c.depth));
         }
         // Mid-scale relief: shallow dents, bulges and a few sharper ridges.
         let ridge = 1.0 - fbm3(q * 4.2 + Vec3::splat(8.0), self.seed ^ 0x66, 2).abs() * 2.0;
@@ -933,11 +1093,25 @@ pub fn seaweed(seed: u64, size: f32) -> Vec<Part> {
     vec![part]
 }
 
+/// A rock of bedded stone about `size` meters across, standing as [`boulder`] does: slabs
+/// that dip to one side, broken back into ledges a hand to a forearm high (a tread along each
+/// slab's top, a riser down its edge), with one or two clefts across it. For a shore: the sea
+/// quarries such rock along its beds and joints. At most 24 000 triangles.
+pub fn ledge_rock(seed: u64, size: f32) -> Vec<Part> {
+    const N: i32 = 44;
+    rock_mesh(&Rock::ledged(seed, size, size * 2.7 / (4 * N) as f32), N)
+}
+
 fn boulder_of(seed: u64, size: f32, n: i32) -> Vec<Part> {
     // Typical distance between vertices: edges are never rounded tighter than the mesh can
     // follow.
     let edge = size * 2.7 / (4 * n) as f32;
-    let rock = Rock::new(seed, size, edge);
+    rock_mesh(&Rock::new(seed, size, edge), n)
+}
+
+/// `rock` as a mesh of 12 `n`² triangles.
+fn rock_mesh(rock: &Rock, n: i32) -> Vec<Part> {
+    let (seed, size) = (rock.seed, rock.size);
     let mut rng = Rng::new(hash_u64(seed ^ 0x7155));
     let tint = Vec3::new(0.8, 0.79, 0.76).lerp(Vec3::new(0.86, 0.75, 0.69), rng.f32())
         * rng.range(0.85, 1.0);
@@ -1028,10 +1202,7 @@ fn boulder_of(seed: u64, size: f32, n: i32) -> Vec<Part> {
                 let target = (sum / wsum) * 0.6 + plain * 0.4;
                 let mut p = pos[i] + (target - pos[i]) * 0.5;
                 p -= nrm[i] * (p - pos[i]).dot(nrm[i]);
-                for _ in 0..2 {
-                    p -= nrm[i] * rock.sdf(p);
-                }
-                p
+                rock.snap(p, nrm[i])
             })
             .collect();
         pos = next;
@@ -6099,6 +6270,56 @@ mod tests {
             let v = closed(&name, &parts);
             assert!(v > 0.1 * size.powi(3), "{name}: volume {v}");
         }
+    }
+
+    /// Of a rock's surface over y = 0, by area: (the share lying near level, the share
+    /// standing near upright).
+    fn level_and_upright(parts: &[Part]) -> (f32, f32) {
+        let (mut level, mut upright, mut all) = (0.0, 0.0, 0.0);
+        for part in parts {
+            let at = |i: u32| Vec3::from(part.mesh.vertices[i as usize].position);
+            for t in part.mesh.indices.as_chunks::<3>().0 {
+                let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+                if (a.y + b.y + c.y) / 3.0 < 0.0 {
+                    continue;
+                }
+                let n = (b - a).cross(c - a);
+                let area = n.length();
+                let up = n.y.abs() / area.max(1e-12);
+                all += area;
+                if up > 0.9 {
+                    level += area;
+                } else if up < 0.4 {
+                    upright += area;
+                }
+            }
+        }
+        (level / all, upright / all)
+    }
+
+    #[test]
+    fn a_ledge_rock_stands_in_steps() {
+        let (round_level, round_upright) = level_and_upright(&boulder(3, 2.0));
+        for seed in [31u64, 32] {
+            let name = format!("ledge rock {seed}");
+            let parts = ledge_rock(seed, 2.0);
+            check_prop(&name, &parts, 24_000, [-1.0, -0.34, -0.9], [1.0, 0.64, 0.9]);
+            let v = closed(&name, &parts);
+            assert!(v > 0.8, "{name}: volume {v}");
+            // Treads and risers: more of it lies level and more of it stands upright than
+            // of a boulder, whose faces lean every way.
+            let (level, upright) = level_and_upright(&parts);
+            assert!(
+                level > 0.25 && level > round_level + 0.1,
+                "{name}: {level} level"
+            );
+            assert!(upright > 0.3, "{name}: {upright} upright");
+            assert!(
+                level + upright > 0.65 && level + upright > round_level + round_upright + 0.15,
+                "{name}: {level} level, {upright} upright"
+            );
+        }
+        assert!(!same(&ledge_rock(31, 2.0), &ledge_rock(32, 2.0)));
     }
 
     #[test]

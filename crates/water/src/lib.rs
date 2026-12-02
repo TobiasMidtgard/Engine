@@ -44,7 +44,7 @@ pub use render::WaterFeature;
 pub use shore::ShoreCover;
 pub use sim::WaterLoading;
 pub use state::{SharedWater, WaterState};
-pub use swash::{BeachGround, ShoreRock, SurfSpot};
+pub use swash::{BeachGround, RockRelief, ShoreRock, SurfSpot};
 
 use std::sync::Arc;
 

@@ -954,6 +954,23 @@ pub(crate) fn shore_rock(parts: &[Part]) -> crate::swash::ShoreRock {
     }
 }
 
+/// A rock's own surface for the swash ([`crate::swash::RockRelief`]), from its mesh, read
+/// every 6 cm.
+pub(crate) fn rock_relief(parts: &[Part]) -> crate::swash::RockRelief {
+    crate::swash::RockRelief::from_triangles(
+        parts.iter().flat_map(|part| {
+            let at = |i: u32| Vec3::from_array(part.mesh.vertices[i as usize].position);
+            part.mesh
+                .indices
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(move |t| [at(t[0]), at(t[1]), at(t[2])])
+        }),
+        0.06,
+    )
+}
+
 /// The test area's boulders, from [`ROCKS`] (`rocks`): by the falls and down the ravine, on
 /// the rim, and in the shallows.
 fn boulder_layout(rocks: &[Vec<Part>]) -> Vec<Boulder> {

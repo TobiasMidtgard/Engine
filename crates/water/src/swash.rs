@@ -215,8 +215,122 @@ pub struct ShoreRock {
     pub top_m: f32,
 }
 
+/// A [`ShoreRock`]'s own surface, on the same entity: the swash then runs over the rock as it
+/// is drawn (its ledges, its flat top, its real waterline) in place of the dome, so what the
+/// water leaves wet, where it stands against the rock and where its run-off lands are the
+/// rock's own.
+#[derive(Component, Debug, Clone)]
+pub struct RockRelief {
+    /// Half the length and width the heights cover, world meters (along the entity's x and
+    /// z, about the entity; the entity's scale is not applied).
+    pub half_m: Vec2,
+    /// Heights along x and along z.
+    pub n: [usize; 2],
+    /// The rock's top over the entity at each, world meters, row by row (x runs fastest);
+    /// `NEG_INFINITY` where there is no rock.
+    pub heights: Arc<[f32]>,
+}
+
+impl PartialEq for RockRelief {
+    fn eq(&self, other: &Self) -> bool {
+        // (The same heights, shared, in all but the frame a rock changes: compared each frame.)
+        self.half_m == other.half_m
+            && self.n == other.n
+            && (Arc::ptr_eq(&self.heights, &other.heights) || self.heights == other.heights)
+    }
+}
+
+impl RockRelief {
+    /// The top of a mesh's `triangles` (in the entity's frame, world meters), read every
+    /// `step` m or so (no more than 128 heights a side).
+    pub fn from_triangles(triangles: impl IntoIterator<Item = [Vec3; 3]>, step: f32) -> Self {
+        let triangles: Vec<[Vec3; 3]> = triangles.into_iter().collect();
+        let half = triangles
+            .iter()
+            .flatten()
+            .fold(Vec2::ZERO, |h, p| h.max(Vec2::new(p.x.abs(), p.z.abs())))
+            .max(Vec2::splat(step));
+        let n = [half.x, half.y].map(|h| ((2.0 * h / step).ceil() as usize + 1).clamp(2, 128));
+        let at = |i: usize, j: usize| {
+            Vec2::new(i as f32 / (n[0] - 1) as f32, j as f32 / (n[1] - 1) as f32) * 2.0 * half
+                - half
+        };
+        let mut heights = vec![f32::NEG_INFINITY; n[0] * n[1]];
+        for [a, b, c] in triangles {
+            let (a2, b2, c2) = (
+                Vec2::new(a.x, a.z),
+                Vec2::new(b.x, b.z),
+                Vec2::new(c.x, c.z),
+            );
+            let area = (b2 - a2).perp_dot(c2 - a2);
+            if area.abs() < 1e-9 {
+                continue;
+            }
+            let lo = (a2.min(b2).min(c2) + half) / (2.0 * half);
+            let hi = (a2.max(b2).max(c2) + half) / (2.0 * half);
+            let span = |lo: f32, hi: f32, n: usize| {
+                let m = (n - 1) as f32;
+                ((lo * m).ceil().max(0.0) as usize)..=((hi * m).floor().min(m) as usize)
+            };
+            for j in span(lo.y, hi.y, n[1]) {
+                for i in span(lo.x, hi.x, n[0]) {
+                    let p = at(i, j);
+                    let wb = (p - a2).perp_dot(c2 - a2) / area;
+                    let wc = (b2 - a2).perp_dot(p - a2) / area;
+                    if wb < -1e-4 || wc < -1e-4 || wb + wc > 1.0001 {
+                        continue;
+                    }
+                    let y = a.y + (b.y - a.y) * wb + (c.y - a.y) * wc;
+                    let h = &mut heights[j * n[0] + i];
+                    *h = h.max(y);
+                }
+            }
+        }
+        Self {
+            half_m: half,
+            n,
+            heights: heights.into(),
+        }
+    }
+
+    /// The rock's top over the entity at `l` (the entity's x and z, meters), `None` beside
+    /// the rock.
+    pub fn height(&self, l: Vec2) -> Option<f32> {
+        let m = Vec2::new((self.n[0] - 1) as f32, (self.n[1] - 1) as f32);
+        let g = (l + self.half_m) / (2.0 * self.half_m) * m;
+        if g.x < 0.0 || g.y < 0.0 || g.x > m.x || g.y > m.y {
+            return None;
+        }
+        let (i, j) = (
+            (g.x as usize).min(self.n[0] - 2),
+            (g.y as usize).min(self.n[1] - 2),
+        );
+        let f = g - Vec2::new(i as f32, j as f32);
+        let node = |di: usize, dj: usize| self.heights[(j + dj) * self.n[0] + i + di];
+        // Among the heights round it that the rock has (its outline runs between them);
+        // none where the nearest has none.
+        if !node(f.x.round() as usize, f.y.round() as usize).is_finite() {
+            return None;
+        }
+        let (mut sum, mut weight) = (0.0, 0.0);
+        for (di, dj, w) in [
+            (0, 0, (1.0 - f.x) * (1.0 - f.y)),
+            (1, 0, f.x * (1.0 - f.y)),
+            (0, 1, (1.0 - f.x) * f.y),
+            (1, 1, f.x * f.y),
+        ] {
+            let h = node(di, dj);
+            if h.is_finite() {
+                sum += h * w;
+                weight += w;
+            }
+        }
+        (weight > 0.0).then(|| sum / weight)
+    }
+}
+
 /// A [`ShoreRock`] in the world.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RockShape {
     /// World x/z of its middle.
     pub center: DVec2,
@@ -226,23 +340,32 @@ pub struct RockShape {
     pub top_m: f32,
     /// Turn about the vertical, radians.
     pub yaw: f32,
+    /// Its own surface, where it has told it.
+    pub relief: Option<RockRelief>,
 }
 
 impl RockShape {
-    /// World height of the rock's surface at world x/z `p` (`None` beside it): a dome that
-    /// keeps two thirds of its height to the rim, so its sides are walls to the water.
+    /// World height of the rock's surface at world x/z `p` (`None` beside it): its
+    /// [`RockRelief`], or without one a dome that keeps two thirds of its height to the rim,
+    /// so its sides are walls to the water.
     pub fn height(&self, p: DVec2) -> Option<f64> {
         let d = (p - self.center).as_vec2();
         let (s, c) = self.yaw.sin_cos();
-        let l =
-            Vec2::new(c * d.x - s * d.y, s * d.x + c * d.y) / self.half_m.max(Vec2::splat(0.05));
+        let l = Vec2::new(c * d.x - s * d.y, s * d.x + c * d.y);
+        if let Some(relief) = &self.relief {
+            return relief.height(l).map(|h| self.foot + h as f64);
+        }
+        let l = l / self.half_m.max(Vec2::splat(0.05));
         let r2 = l.length_squared();
         (r2 < 1.0).then_some(self.foot + (self.top_m * (1.0 - 0.35 * r2)) as f64)
     }
 
     /// Its reach from its middle, meters.
     pub fn radius(&self) -> f64 {
-        self.half_m.max_element() as f64
+        match &self.relief {
+            Some(relief) => relief.half_m.length() as f64,
+            None => self.half_m.max_element() as f64,
+        }
     }
 }
 
@@ -1348,6 +1471,10 @@ pub struct SwashBed {
 /// A still level the GPU reads as none ([`SwashBed::packed`]).
 pub const NO_LEVEL: f32 = -1e4;
 
+/// How far from a rock the water it sheds lands, meters (what pours off it shoots a little
+/// clear of its foot).
+pub const RUNOFF_REACH_M: f32 = 0.3;
+
 impl SwashBed {
     /// Whether tile `t`, by its cells, lies in the band ([`Strip::holds`]).
     fn tile_in_band(&self, t: usize) -> bool {
@@ -1362,18 +1489,71 @@ impl SwashBed {
         })
     }
 
+    /// For each cell beside a rock (within [`RUNOFF_REACH_M`] of where one stands out of the
+    /// still water, not such a cell itself): the nearest cell where it does, as cells along x
+    /// and z from it; (0, 0) elsewhere. What runs off the rock lands there.
+    fn rock_beside(&self) -> Vec<(i8, i8)> {
+        let n = self.n as isize;
+        let reach = ((RUNOFF_REACH_M / self.cell).ceil() as isize).clamp(1, 7);
+        let mut near = vec![(0i8, 0i8); self.n * self.n];
+        let on = |i: isize, j: isize| {
+            if !(0..n).contains(&i) || !(0..n).contains(&j) {
+                return false;
+            }
+            let k = (j * n + i) as usize;
+            // (A rock's sunk foot sheds nothing.)
+            self.rock[k] && (self.still[k].is_nan() || self.still[k] < self.bed[k])
+        };
+        for j in 0..n {
+            for i in 0..n {
+                // (Only a rock's rim cells can be the nearest.)
+                if !on(i, j) || (on(i + 1, j) && on(i - 1, j) && on(i, j + 1) && on(i, j - 1)) {
+                    continue;
+                }
+                for dj in -reach..=reach {
+                    for di in -reach..=reach {
+                        let (ci, cj) = (i + di, j + dj);
+                        if !(0..n).contains(&ci) || !(0..n).contains(&cj) || on(ci, cj) {
+                            continue;
+                        }
+                        let d2 = di * di + dj * dj;
+                        if d2 > reach * reach {
+                            continue;
+                        }
+                        let was = &mut near[(cj * n + ci) as usize];
+                        let was2 =
+                            was.0 as isize * was.0 as isize + was.1 as isize * was.1 as isize;
+                        if was2 == 0 || d2 < was2 {
+                            *was = (-di as i8, -dj as i8);
+                        }
+                    }
+                }
+            }
+        }
+        near
+    }
+
     /// Per cell as the GPU takes it: the bed, the still level ([`NO_LEVEL`]: none), the
-    /// strip's weight, and 1 where the cell's tile is in the band (0: it is not stepped).
+    /// strip's weight, and flags: 1 where the cell's tile is in the band (0: it is not
+    /// stepped), 2 where a rock stands in it, and from 8 up where the nearest cell of a rock
+    /// beside it lies ([`SwashBed::rock_beside`]; x then z, each 4 bits, 8 more than the
+    /// count of cells).
     pub fn packed(&self) -> Vec<[f32; 4]> {
         let t = self.n / TILE;
+        let beside = self.rock_beside();
         self.bed
             .iter()
             .zip(&self.still)
             .enumerate()
             .map(|(k, (&b, &s))| {
                 let tile = (k / self.n / TILE) * t + (k % self.n) / TILE;
-                // Bit 0: its tile is in the band. Bit 1: a rock stands in it.
-                let band = (self.band[tile] as u32 + 2 * self.rock[k] as u32) as f32;
+                let (di, dj) = beside[k];
+                let to_rock = if (di, dj) == (0, 0) {
+                    0
+                } else {
+                    (((di + 8) as u32) << 3) | (((dj + 8) as u32) << 7)
+                };
+                let band = (self.band[tile] as u32 + 2 * self.rock[k] as u32 + to_rock) as f32;
                 if s.is_nan() {
                     [b, NO_LEVEL, 0.0, band]
                 } else {
@@ -1849,10 +2029,15 @@ mod tests {
             n,
             cell: 0.125,
             datum: 0.0,
-            bed: vec![-0.5; n * n],
+            // (Two rocks stand out of the still water; a third lies under it.)
+            bed: (0..n * n)
+                .map(|k| if k == 1 || k == TILE { 0.3 } else { -0.5 })
+                .collect(),
             still: vec![0.0; n * n],
             band: vec![true, false, false, true],
-            rock: (0..n * n).map(|k| k == 1 || k == TILE).collect(),
+            rock: (0..n * n)
+                .map(|k| k == 1 || k == TILE || k == 20 * n + 20)
+                .collect(),
             strip: Strip::default(),
             version: 1,
         };
@@ -1861,11 +2046,27 @@ mod tests {
         // A rock's cells are marked too, in the band or out of it.
         assert_eq!(flag(1, 0), 3.0);
         assert_eq!(flag(TILE, 0), 2.0);
-        assert_eq!(flag(0, 0), 1.0);
         assert_eq!(flag(TILE - 1, TILE - 1), 1.0);
-        assert_eq!(flag(TILE + 1, 0), 0.0);
-        assert_eq!(flag(0, TILE), 0.0);
+        assert_eq!(flag(TILE + 6, 6), 0.0);
+        assert_eq!(flag(6, TILE), 0.0);
         assert_eq!(flag(n - 1, n - 1), 1.0);
+        // The cells beside a rock know the way to its nearest cell (x then z, 8 more than the
+        // count of cells), out to `RUNOFF_REACH_M`; a rock's own cells and those further off
+        // carry none.
+        let way = |i: usize, j: usize| {
+            let f = packed[j * n + i][3] as u32 >> 3;
+            (f != 0).then(|| ((f & 15) as i32 - 8, ((f >> 4) & 15) as i32 - 8))
+        };
+        assert_eq!(flag(0, 0) as u32 & 7, 1);
+        assert_eq!(way(0, 0), Some((1, 0)));
+        assert_eq!(way(3, 2), Some((-2, -2)));
+        assert_eq!(way(TILE - 2, 0), Some((2, 0)));
+        assert_eq!(way(1, 0), None);
+        assert_eq!(way(1, 3), Some((0, -3)));
+        assert_eq!(way(1, 4), None);
+        assert_eq!(way(8, 8), None);
+        // A rock under the still water sheds nothing.
+        assert_eq!(way(21, 20), None);
     }
 
     #[test]
@@ -2360,6 +2561,7 @@ mod tests {
             half_m: Vec2::new(1.5, 0.8),
             top_m: 1.0,
             yaw: 0.0,
+            relief: None,
         };
         assert_eq!(rock.height(DVec2::new(10.0, -4.0)), Some(3.0));
         // Lower toward its edge, nothing past it; longer along its x.
@@ -2370,10 +2572,50 @@ mod tests {
         // Turned a quarter, it is long along z.
         let turned = RockShape {
             yaw: std::f32::consts::FRAC_PI_2,
-            ..rock
+            ..rock.clone()
         };
         assert!(turned.height(DVec2::new(10.0, -2.8)).is_some());
         assert!(turned.height(DVec2::new(11.2, -4.0)).is_none());
+    }
+
+    #[test]
+    fn a_rock_with_a_relief_is_its_own_shape() {
+        // A slab 2 m by 1 m: 0.5 m high over its near half, a step 0.2 m high over the far.
+        let quad = |x0: f32, x1: f32, y: f32| {
+            let p = |x: f32, z: f32| Vec3::new(x, y, z);
+            [
+                [p(x0, -0.5), p(x1, -0.5), p(x1, 0.5)],
+                [p(x0, -0.5), p(x1, 0.5), p(x0, 0.5)],
+            ]
+        };
+        let relief = RockRelief::from_triangles(
+            quad(-1.0, 0.0, 0.5).into_iter().chain(quad(0.0, 1.0, 0.2)),
+            0.05,
+        );
+        assert_eq!(relief.half_m, Vec2::new(1.0, 0.5));
+        assert_eq!(relief.n, [41, 21]);
+        let rock = RockShape {
+            center: DVec2::new(10.0, -4.0),
+            foot: 2.0,
+            half_m: Vec2::new(0.9, 0.45),
+            top_m: 0.5,
+            yaw: 0.0,
+            relief: Some(relief),
+        };
+        let h = |x: f64, z: f64| rock.height(DVec2::new(x, z));
+        assert!((h(9.5, -4.0).unwrap() - 2.5).abs() < 1e-5);
+        assert!((h(10.6, -3.7).unwrap() - 2.2).abs() < 1e-5);
+        // Out to its own edge (past the dome's), nothing beyond.
+        assert!((h(10.98, -3.52).unwrap() - 2.2).abs() < 1e-5);
+        assert!(h(11.1, -4.0).is_none() && h(10.0, -3.4).is_none());
+        assert!((rock.radius() - 1.25f64.sqrt()).abs() < 1e-6);
+        // Turned a quarter, it is long along z.
+        let turned = RockShape {
+            yaw: std::f32::consts::FRAC_PI_2,
+            ..rock
+        };
+        assert!(turned.height(DVec2::new(10.0, -3.2)).is_some());
+        assert!(turned.height(DVec2::new(10.8, -4.0)).is_none());
     }
 
     #[test]

@@ -1139,6 +1139,10 @@ fn trace_refraction(rel: vec3<f32>, bent: vec3<f32>, t0: f32, size: vec2<f32>) -
     return vec3<f32>(0.0, 0.0, -1.0);
 }
 
+// How bright a bed under water in a rock's shadow is, of the same bed in the sun (the sky
+// lights it there: bluer).
+const BED_SHADE: vec3<f32> = vec3<f32>(0.14, 0.32, 0.5);
+
 // A stand-in for a bed the screen doesn't show (`trace_refraction` found it hidden): of the
 // places either side of `q_uv`, in its row of the screen (six each side, twice as far each
 // time, out to a third of the screen), that show ground under the water not much deeper than
@@ -1330,6 +1334,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     // and through little water. Where the screen's march finds what it meets (`w`), that is
     // what shows; elsewhere the straight look does (or the bed beside a rock that hides it),
     // through the water the bent ray would cross.
+    var borrowed = vec3<f32>(1.0);
     if (water.g.cheaper.z < 0.5 && look.refraction > 0.0 && rel.y < 0.0 && thick < 1e5 && stream_bed <= 0.0) {
         let ripple = look.refraction * min(1.0, 12.0 / z_frag);
         let n_r = normalize(mix(vec3<f32>(0.0, 1.0, 0.0), n, ripple));
@@ -1341,8 +1346,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // taken to be level at the depth the straight look found, which on a grazing look
         // down a beach is far too deep.
         var path = depth_below / down;
-        // (A rock's cells hold its dome, rounder than the rock and wider at the waterline:
-        // water drawn over it is taken to be a hand deep.)
+        // (Water drawn over a rock is taken to be a hand deep at the least.)
         let ground = swash_sand(rel.xz).w;
         let over = max(rel.y - ground, 0.1);
         if (ground > -1e8) {
@@ -1364,11 +1368,22 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
                 // rock shows the bed far beyond or the far shore: the bed beside what hides
                 // it stands in (`borrow_bed`). (Where the ray left the screen in the open the
                 // straight look stays.)
-                let qc = frame.view_proj * vec4<f32>(rel + bent * path, 1.0);
+                let q = rel + bent * path;
+                let qc = frame.view_proj * vec4<f32>(q, 1.0);
                 let q_uv = vec2<f32>(qc.x / qc.w * 0.5 + 0.5, 0.5 - qc.y / qc.w * 0.5);
                 if (qc.w > 0.01 && q_uv.y > 0.0 && q_uv.y < 1.0) {
                     let beside = borrow_bed(q_uv, rel, z_frag, over, size);
-                    if (beside.z > 0.0) { uv = beside.xy; }
+                    if (beside.z > 0.0) {
+                        uv = beside.xy;
+                        // The bed that stands in may lie in the sun where the bed met lies
+                        // in the rock's shadow (or the other way round): it is lit as the
+                        // bed met is, so the shadow is not cut short where its bed is hidden.
+                        let d = textureLoad(scene_depth, vec2<i32>(uv * size), 0);
+                        let p4 = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0);
+                        let up = vec3<f32>(0.0, 1.0, 0.0);
+                        let there = mix(BED_SHADE, vec3<f32>(1.0), shadow_factor(p4.xyz / p4.w, up));
+                        borrowed = mix(BED_SHADE, vec3<f32>(1.0), shadow_factor(q, up)) / there;
+                    }
                 }
             }
         }
@@ -1376,7 +1391,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         depth_below = path * down;
         bottom_rel = rel + bent * path;
     }
-    var behind = textureSampleLevel(scene_color, linear_clamp, uv, 0.0).rgb * wet_bed;
+    var behind = textureSampleLevel(scene_color, linear_clamp, uv, 0.0).rgb * wet_bed * borrowed;
     if (stream_bed > 0.0) {
         // The bed under the stream's own depth along the bent view ray (the scene copy's depth
         // there holds the channel's ground, which a thin sheet hardly differs from).
