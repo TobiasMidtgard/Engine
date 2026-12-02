@@ -41,21 +41,36 @@ pub fn earth_center(space: &SpaceState) -> DVec3 {
         .map_or(DVec3::new(0.0, -6_371_000.0, 0.0), |b| b.world_position)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn follow(
     range: Res<crate::Range>,
     view: Res<ViewState>,
     space: Option<Res<SpaceState>>,
     mouse: Res<ButtonInput<MouseButton>>,
     input: Res<Mouse>,
-    ships: Query<(&Transform, &engine_vehicles::rocket::Rocket), Without<RangeCamera>>,
+    fixed: Res<FixedTime>,
+    ships: Query<
+        (
+            &Transform,
+            Option<&TransformInterpolation>,
+            &engine_vehicles::rocket::Rocket,
+        ),
+        Without<RangeCamera>,
+    >,
     mut cams: Query<(&mut Transform, &mut RangeCamera, &mut Camera)>,
 ) {
     let (Some(ship), Some(space)) = (range.ship, space) else {
         return;
     };
-    let Ok((ship_t, rocket)) = ships.get(ship) else {
+    let Ok((ship_t, interp, rocket)) = ships.get(ship) else {
         return;
     };
+    // Where the ship is drawn: between its last two physics steps, as its parts are. One
+    // step is 130 m at orbital speed, and aimed at the last step itself the camera lost the
+    // ship it was 70 m from.
+    let ship_t = &interp
+        .and_then(|i| i.previous)
+        .map_or(*ship_t, |p| p.lerp(ship_t, fixed.alpha()));
     let center = earth_center(&space);
     // The rocket's middle, from its parts.
     let mid = {

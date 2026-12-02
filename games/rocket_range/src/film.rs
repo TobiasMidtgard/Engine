@@ -17,17 +17,19 @@ pub struct Film {
     frames: u64,
     waited: u32,
     launched: bool,
+    /// Seconds flown since orbit insertion (the guidance's clock stops there).
+    in_orbit_s: f64,
 }
 
 /// One picture: when it is taken and where the camera stands.
 struct Shot {
     name: &'static str,
     /// Taken once this holds.
-    when: fn(&AscentGuidance, u64) -> bool,
+    when: fn(&AscentGuidance, &Film) -> bool,
     view: fn(&mut RangeCamera, &mut ViewState),
 }
 
-fn elapsed(s: f64) -> fn(&AscentGuidance, u64) -> bool {
+fn elapsed(s: f64) -> fn(&AscentGuidance, &Film) -> bool {
     // A closure can't be a `fn` pointer when it captures, so the times are spelled out.
     match s as u32 {
         6 => |g, _| g.elapsed_s >= 6.0,
@@ -42,7 +44,7 @@ fn shot_list() -> Vec<Shot> {
     vec![
         Shot {
             name: "01_pad",
-            when: |_, f| f >= 90,
+            when: |_, f| f.frames >= 90,
             view: |c, v| {
                 v.fixed_at = Some(DVec3::new(-70.0, 18.0, 150.0));
                 c.distance = 160.0;
@@ -95,10 +97,7 @@ fn shot_list() -> Vec<Shot> {
         },
         Shot {
             name: "07_orbit",
-            when: |g, _| {
-                g.event("orbit insertion")
-                    .is_some_and(|e| g.elapsed_s > e.sample.t + 10.0)
-            },
+            when: |_, f| f.in_orbit_s > 10.0,
             view: |c, _| {
                 c.distance = 70.0;
                 c.pitch = 0.15;
@@ -107,10 +106,7 @@ fn shot_list() -> Vec<Shot> {
         },
         Shot {
             name: "08_map",
-            when: |g, _| {
-                g.event("orbit insertion")
-                    .is_some_and(|e| g.elapsed_s > e.sample.t + 20.0)
-            },
+            when: |_, f| f.in_orbit_s > 20.0,
             view: |c, v| {
                 v.map = true;
                 c.map_distance_radii = 3.2;
@@ -121,8 +117,11 @@ fn shot_list() -> Vec<Shot> {
     ]
 }
 
-/// Seconds of flight a frame between pictures, and while one is taken.
-const FLY_S: f64 = 4.0;
+/// Seconds of flight a frame between pictures, and while one is taken. No more than 2 s: the
+/// simulation focus is placed once a frame, and with 4 s frames the ship flew 28 km from where
+/// its focus was set and physics stopped stepping it for the frame's last 24 steps, while its
+/// engines still burned (it reached orbit 1.8 m/s short, 190 x 184 km).
+const FLY_S: f64 = 2.0;
 const SETTLE_S: f64 = 0.05;
 
 impl Film {
@@ -138,12 +137,13 @@ impl Film {
             frames: 0,
             waited: 0,
             launched: false,
+            in_orbit_s: 0.0,
         })
     }
 
     pub fn install(self, app: &mut App) {
         let _ = std::fs::create_dir_all(&self.dir);
-        // Four seconds of flight a frame between pictures (240 physics steps; a software
+        // Two seconds of flight a frame between pictures (120 physics steps; a software
         // renderer takes seconds a frame at 1440p), a twentieth around each picture while
         // the view settles, and the pad's picture before the engines light.
         let mut time = app.world.resource_mut::<Time>();
@@ -190,7 +190,10 @@ fn run(
         exit.write(AppExit::Success);
         return;
     };
-    let due = (shot.when)(&g, film.frames);
+    if g.phase == AscentPhase::Orbit {
+        film.in_orbit_s += time.delta_secs_f64();
+    }
+    let due = (shot.when)(&g, &film);
     let step = if due || !film.launched {
         SETTLE_S
     } else {

@@ -89,7 +89,8 @@ fn main() {
             PostUpdate,
             (camera::follow, camera::haze_table)
                 .chain()
-                .after(engine_space::rails::fly),
+                .after(engine_space::rails::fly)
+                .before(UpdateSet::Propagate),
         );
     app.world.resource_mut::<FixedTime>().set_hz(SIM_HZ);
     if let Some(film) = film {
