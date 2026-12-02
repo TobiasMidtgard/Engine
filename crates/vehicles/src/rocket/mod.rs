@@ -6,12 +6,17 @@
 //! [`stage_stats`] it shows.
 
 pub mod design;
+pub mod flight;
+pub mod guidance;
+pub mod presets;
 
 pub use design::{
     DecouplerSpec, EngineSpec, FinSpec, GuidanceSpec, HeatShieldSpec, ParachuteSpec, PartKind,
     PartSpec, Propellant, RcsSpec, ReactionWheelSpec, RocketDesign, StageEvent, StageStats,
     TankSpec, stage_stats,
 };
+pub use flight::{Rocket, RocketTelemetry, SpawnedRocket, Steer, axial_cd, blunt_cd, spawn};
+pub use guidance::{AscentEvent, AscentGuidance, AscentPhase, AscentSample};
 
 use engine_core::prelude::*;
 

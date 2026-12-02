@@ -272,7 +272,9 @@ impl Default for ReactionWheelSpec {
 pub struct HeatShieldSpec {
     /// The hottest the shield can take, K.
     pub max_temperature_k: f32,
-    /// Heat it can soak (ablator mass × heat of ablation, plus its own heat capacity), J/K.
+    /// Heat capacity of the heated face, J/K: the outer layer that glows (an ablator's char).
+    /// Small enough that the face nears radiative equilibrium at peak heating, as real
+    /// shields do (Apollo's ran 1 500 to 2 700 K at the surface, cool behind it).
     pub heat_capacity_j_k: f32,
     /// Radius of curvature of the shield's face, m (blunter heats less).
     pub nose_radius_m: f32,
@@ -283,7 +285,7 @@ impl Default for HeatShieldSpec {
     fn default() -> Self {
         Self {
             max_temperature_k: 3_000.0,
-            heat_capacity_j_k: 4.0e6,
+            heat_capacity_j_k: 2.0e5,
             nose_radius_m: 4.7,
             emissivity: 0.85,
         }
@@ -580,7 +582,8 @@ impl RocketDesign {
 
 /// Which parts are still attached to which: the links between a part and its parent, with
 /// fired decouplers cut.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Assembly {
     /// Per part slot: its parent's slot while the link holds.
     pub link: Vec<Option<usize>>,
@@ -676,6 +679,7 @@ impl Assembly {
 
 /// The numbers for one staging press, as [`stage_stats`] works them out.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct StageStats {
     /// Index into [`RocketDesign::sequence`].
     pub stage: usize,
@@ -702,139 +706,219 @@ pub struct StageStats {
 /// The flight uses the same engine model and fuel sections, so these are the numbers it
 /// flies.
 pub fn stage_stats(design: &RocketDesign, gravity_mps2: f32, pressure_pa: f32) -> Vec<StageStats> {
-    let seq = design.sequence();
     let n = design.parts.len();
+    let fuel: Vec<f32> = design.parts.iter().map(|p| p.loaded_kg()).collect();
+    burn_plan(
+        design,
+        Assembly::new(design),
+        fuel,
+        vec![false; n],
+        0,
+        false,
+        gravity_mps2,
+        pressure_pa,
+    )
+}
+
+/// [`stage_stats`] from a rocket's state in flight: what is attached (`asm`), the
+/// propellant left per part slot, which engines are lit and the next staging press. With
+/// `from_now` the first entry is what the engines lit now still give before that press
+/// (its `stage` is the last press made).
+#[allow(clippy::too_many_arguments)]
+pub fn burn_plan(
+    design: &RocketDesign,
+    mut asm: Assembly,
+    mut fuel: Vec<f32>,
+    mut lit: Vec<bool>,
+    next: usize,
+    from_now: bool,
+    gravity_mps2: f32,
+    pressure_pa: f32,
+) -> Vec<StageStats> {
+    let seq = design.sequence();
     let root = design.root();
-    let mut asm = Assembly::new(design);
     let sections = asm.sections(design);
-    let mut fuel: Vec<f32> = design.parts.iter().map(|p| p.loaded_kg()).collect();
-    let mut lit = vec![false; n];
-    let mut out = Vec::with_capacity(seq.len());
-    for (k, event) in seq.iter().enumerate() {
-        for i in event.activate.iter().filter_map(|i| design.slot(*i)) {
+    let mut out = Vec::with_capacity(seq.len() + 1);
+    let env = (gravity_mps2, pressure_pa);
+    if from_now {
+        let stage = next.saturating_sub(1);
+        out.push(burn_phase(
+            design,
+            &asm,
+            &sections,
+            &mut fuel,
+            &lit,
+            root,
+            seq.get(next),
+            stage,
+            env,
+        ));
+    }
+    for k in next..seq.len() {
+        for i in seq[k].activate.iter().filter_map(|i| design.slot(*i)) {
             if design.parts[i].engine.is_some() {
                 lit[i] = true;
             }
             asm.fire(design, i);
         }
-        let attached = attached_mask(&asm, root, n);
-        // Engines the next press would drop.
-        let dropped_next = seq.get(k + 1).map(|next| {
-            let mut a = asm.clone();
-            for i in next.activate.iter().filter_map(|i| design.slot(*i)) {
-                a.fire(design, i);
-            }
-            let after = attached_mask(&a, root, n);
-            (0..n)
-                .map(|i| attached[i] && !after[i])
-                .collect::<Vec<bool>>()
-        });
-        let mass = |fuel: &[f32]| -> f32 {
-            (0..n)
-                .filter(|&i| attached[i])
-                .map(|i| design.parts[i].dry_mass_kg + fuel[i])
-                .sum()
-        };
-        let mut stats = StageStats {
-            stage: k,
-            mass_start_kg: mass(&fuel),
-            ..Default::default()
-        };
-        let mut first = true;
-        let (mut first_piece, mut waits_on_drop) = (true, false);
-        // Burn in pieces: each ends when one section runs dry of what its engines burn.
-        for _ in 0..(4 * n + 4) {
-            let burning: Vec<usize> = (0..n)
-                .filter(|&i| attached[i] && lit[i])
-                .filter(|&i| {
-                    let e = design.parts[i].engine.as_ref().unwrap();
-                    section_fuel(
-                        design,
-                        &sections,
-                        &attached,
-                        &fuel,
-                        sections[i],
-                        e.propellant,
-                    ) > 0.0
-                })
-                .collect();
-            let m0 = mass(&fuel);
-            if first {
-                stats.thrust_n = burning
-                    .iter()
-                    .map(|&i| {
-                        design.parts[i]
-                            .engine
-                            .as_ref()
-                            .unwrap()
-                            .thrust_at(pressure_pa)
-                    })
-                    .sum();
-                stats.twr_start = stats.thrust_n / (m0 * gravity_mps2).max(1e-6);
-                first = false;
-            }
-            let drops_burning = match &dropped_next {
-                Some(drop) => burning.iter().any(|&i| drop[i]),
-                None => false,
-            };
-            if first_piece {
-                waits_on_drop = drops_burning;
-                first_piece = false;
-            }
-            let wait_for: Vec<usize> = match &dropped_next {
-                Some(drop) if waits_on_drop => {
-                    burning.iter().copied().filter(|&i| drop[i]).collect()
-                }
-                _ => burning.clone(),
-            };
-            if wait_for.is_empty() {
-                break;
-            }
-            // Flow out of each (section, propellant) pool.
-            let mut pools: BTreeMap<(usize, Propellant), f32> = BTreeMap::new();
-            for &i in &burning {
-                let e = design.parts[i].engine.as_ref().unwrap();
-                *pools.entry((sections[i], e.propellant)).or_default() += e.mass_flow();
-            }
-            let dt = pools
-                .iter()
-                .filter(|((s, prop), _)| {
-                    wait_for.iter().any(|&i| {
-                        sections[i] == *s
-                            && design.parts[i].engine.as_ref().unwrap().propellant == *prop
-                    })
-                })
-                .map(|((s, prop), flow)| {
-                    section_fuel(design, &sections, &attached, &fuel, *s, *prop) / flow.max(1e-9)
-                })
-                .fold(f32::INFINITY, f32::min);
-            if !dt.is_finite() || dt <= 0.0 {
-                break;
-            }
-            let (mut thrust, mut thrust_vac, mut flow) = (0.0, 0.0, 0.0);
-            for &i in &burning {
-                let e = design.parts[i].engine.as_ref().unwrap();
-                thrust += e.thrust_at(pressure_pa);
-                thrust_vac += e.thrust_vac_n;
-                flow += e.mass_flow();
-            }
-            for ((s, prop), f) in &pools {
-                drain(design, &sections, &attached, &mut fuel, *s, *prop, f * dt);
-            }
-            let m1 = mass(&fuel);
-            let ln = (m0 / m1.max(1e-6)).ln();
-            stats.delta_v_mps += thrust / flow * ln;
-            stats.delta_v_vac_mps += thrust_vac / flow * ln;
-            stats.burn_time_s += dt;
-            stats.twr_end = thrust / (m1 * gravity_mps2).max(1e-6);
-        }
-        stats.mass_end_kg = mass(&fuel);
-        if stats.burn_time_s == 0.0 {
-            stats.twr_end = stats.twr_start;
-        }
-        out.push(stats);
+        out.push(burn_phase(
+            design,
+            &asm,
+            &sections,
+            &mut fuel,
+            &lit,
+            root,
+            seq.get(k + 1),
+            k,
+            env,
+        ));
     }
     out
+}
+
+/// One stage's burn: from the state after a press until the next press is due.
+#[allow(clippy::too_many_arguments)]
+fn burn_phase(
+    design: &RocketDesign,
+    asm: &Assembly,
+    sections: &[usize],
+    fuel: &mut [f32],
+    lit: &[bool],
+    root: usize,
+    next_event: Option<&StageEvent>,
+    stage: usize,
+    (gravity_mps2, pressure_pa): (f32, f32),
+) -> StageStats {
+    let n = design.parts.len();
+    let attached = attached_mask(asm, root, n);
+    // Engines the next press would drop.
+    let dropped_next = next_event.map(|next| {
+        let mut a = asm.clone();
+        for i in next.activate.iter().filter_map(|i| design.slot(*i)) {
+            a.fire(design, i);
+        }
+        let after = attached_mask(&a, root, n);
+        (0..n)
+            .map(|i| attached[i] && !after[i])
+            .collect::<Vec<bool>>()
+    });
+    let mass = |fuel: &[f32]| -> f32 {
+        (0..n)
+            .filter(|&i| attached[i])
+            .map(|i| design.parts[i].dry_mass_kg + fuel[i])
+            .sum()
+    };
+    let engine = |i: usize| design.parts[i].engine.as_ref().unwrap();
+    // A press that neither lights nor drops an engine (clamps, fairings, an escape tower)
+    // is taken to come at once: the burn goes on after it.
+    if let (Some(next), Some(drop)) = (next_event, &dropped_next) {
+        let lights = next
+            .activate
+            .iter()
+            .filter_map(|i| design.slot(*i))
+            .any(|i| design.parts[i].engine.is_some() && attached[i]);
+        let drops = (0..n).any(|i| drop[i] && design.parts[i].engine.is_some());
+        if !lights && !drops {
+            let m = mass(fuel);
+            let thrust: f32 = (0..n)
+                .filter(|&i| attached[i] && lit[i] && design.parts[i].engine.is_some())
+                .map(|i| engine(i).thrust_at(pressure_pa))
+                .sum();
+            let twr = thrust / (m * gravity_mps2).max(1e-6);
+            return StageStats {
+                stage,
+                mass_start_kg: m,
+                mass_end_kg: m,
+                thrust_n: thrust,
+                twr_start: twr,
+                twr_end: twr,
+                ..Default::default()
+            };
+        }
+    }
+    let mut stats = StageStats {
+        stage,
+        mass_start_kg: mass(fuel),
+        ..Default::default()
+    };
+    let (mut first, mut waits_on_drop) = (true, false);
+    // Burn in pieces: each ends when one section runs dry of what its engines burn.
+    for _ in 0..(4 * n + 4) {
+        let burning: Vec<usize> = (0..n)
+            .filter(|&i| attached[i] && lit[i] && design.parts[i].engine.is_some())
+            .filter(|&i| {
+                section_fuel(
+                    design,
+                    sections,
+                    &attached,
+                    fuel,
+                    sections[i],
+                    engine(i).propellant,
+                ) > 0.0
+            })
+            .collect();
+        let m0 = mass(fuel);
+        let drops_burning = dropped_next
+            .as_ref()
+            .is_some_and(|drop| burning.iter().any(|&i| drop[i]));
+        if first {
+            stats.thrust_n = burning
+                .iter()
+                .map(|&i| engine(i).thrust_at(pressure_pa))
+                .sum();
+            stats.twr_start = stats.thrust_n / (m0 * gravity_mps2).max(1e-6);
+            waits_on_drop = drops_burning;
+            first = false;
+        }
+        let wait_for: Vec<usize> = match &dropped_next {
+            Some(drop) if waits_on_drop => burning.iter().copied().filter(|&i| drop[i]).collect(),
+            _ => burning.clone(),
+        };
+        if wait_for.is_empty() {
+            break;
+        }
+        // Flow out of each (section, propellant) pool.
+        let mut pools: BTreeMap<(usize, Propellant), f32> = BTreeMap::new();
+        for &i in &burning {
+            *pools
+                .entry((sections[i], engine(i).propellant))
+                .or_default() += engine(i).mass_flow();
+        }
+        let dt = pools
+            .iter()
+            .filter(|((s, prop), _)| {
+                wait_for
+                    .iter()
+                    .any(|&i| sections[i] == *s && engine(i).propellant == *prop)
+            })
+            .map(|((s, prop), flow)| {
+                section_fuel(design, sections, &attached, fuel, *s, *prop) / flow.max(1e-9)
+            })
+            .fold(f32::INFINITY, f32::min);
+        if !dt.is_finite() || dt <= 0.0 {
+            break;
+        }
+        let (mut thrust, mut thrust_vac, mut flow) = (0.0, 0.0, 0.0);
+        for &i in &burning {
+            thrust += engine(i).thrust_at(pressure_pa);
+            thrust_vac += engine(i).thrust_vac_n;
+            flow += engine(i).mass_flow();
+        }
+        for ((s, prop), f) in &pools {
+            drain(design, sections, &attached, fuel, *s, *prop, f * dt);
+        }
+        let m1 = mass(fuel);
+        let ln = (m0 / m1.max(1e-6)).ln();
+        stats.delta_v_mps += thrust / flow * ln;
+        stats.delta_v_vac_mps += thrust_vac / flow * ln;
+        stats.burn_time_s += dt;
+        stats.twr_end = thrust / (m1 * gravity_mps2).max(1e-6);
+    }
+    stats.mass_end_kg = mass(fuel);
+    if stats.burn_time_s == 0.0 {
+        stats.twr_end = stats.twr_start;
+    }
+    stats
 }
 
 /// Which part slots are attached to `root`.

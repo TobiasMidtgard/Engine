@@ -75,7 +75,12 @@ impl Plugin for VehiclesPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    (chassis::prepare_frames, autopilot::autopilot_system)
+                    (
+                        chassis::prepare_frames,
+                        autopilot::autopilot_system,
+                        rocket::guidance::ascent_system,
+                        rocket::flight::staging_system,
+                    )
                         .chain()
                         .in_set(VehicleSet::Controls),
                     (
@@ -85,6 +90,7 @@ impl Plugin for VehiclesPlugin {
                         aero::propulsion_system,
                         craft::compile::lifting_gas_system,
                         ship::spacecraft_system,
+                        rocket::flight::rocket_forces_system,
                         ship::heating_system,
                         chassis::apply_forces,
                         chassis::telemetry_system,
@@ -98,6 +104,7 @@ impl Plugin for VehiclesPlugin {
                         events::engine_and_wheel_state_system,
                         exhaust::exhausts_system,
                         ship::propellant_mass_system,
+                        rocket::flight::rocket_mass_system,
                     )
                         .chain()
                         .in_set(VehicleSet::Events),
@@ -126,6 +133,8 @@ impl Plugin for VehiclesPlugin {
                     .in_set(UpdateSet::Logic),
             );
         engine_world::WorldShiftAppExt::shift_components::<cruise::Cruise>(app);
+        engine_world::WorldShiftAppExt::shift_components::<rocket::Rocket>(app);
+        engine_world::WorldShiftAppExt::shift_components::<rocket::AscentGuidance>(app);
         register_types(app);
         api::register(app);
         drive::register(app);

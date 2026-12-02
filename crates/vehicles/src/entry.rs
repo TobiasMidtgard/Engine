@@ -225,6 +225,7 @@ mod tests {
                 mu: 3.986e14,
                 radius: 6.371e6,
             }],
+            ..Default::default()
         }
     }
 

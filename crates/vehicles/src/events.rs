@@ -270,7 +270,9 @@ pub fn crash_events_system(
             let energy = 0.5 * forces.frame.mass * dv * dv;
             impulses.write(WorldImpulse {
                 center: c.point,
-                radius: 2.0 + dv * 0.4,
+                // A crash stirs the air and debris around it, not the sky: capped, so a
+                // body hit very hard doesn't stir kilometers of wind cells.
+                radius: (2.0 + dv * 0.4).min(30.0),
                 strength: dv * 1.5,
                 energy_j: energy,
                 heat_c: 0.0,

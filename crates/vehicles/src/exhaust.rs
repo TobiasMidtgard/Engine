@@ -60,7 +60,10 @@ type ExhaustSources<'a> = (
 );
 
 /// Writes every vehicle's [`Exhausts`] for this frame.
-pub fn exhausts_system(mut commands: Commands, mut q: Query<ExhaustSources, With<Vehicle>>) {
+pub fn exhausts_system(
+    mut commands: Commands,
+    mut q: Query<ExhaustSources, (With<Vehicle>, Without<crate::rocket::Rocket>)>,
+) {
     for (entity, ship, engine, exhausts) in &mut q {
         match (ship, exhausts) {
             (Some(ship), Some(mut ex)) if ex.0.len() == ship.thrusters.len() => {

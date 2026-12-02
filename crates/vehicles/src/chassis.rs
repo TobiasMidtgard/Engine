@@ -440,7 +440,10 @@ pub fn telemetry_system(
         let (_, body) = engine_world::air::altitude(&gravity, f.com);
         if let Some(i) = body {
             let b = gravity.bodies[i];
-            let (pe, ap) = orbit_apsides(f.com - b.center, f.linear.as_dvec3(), b.mu);
+            // Against the stars, not the turning world (in a frame that turns with the
+            // planet the ground's own motion is part of the orbit).
+            let v = gravity.inertial_velocity(f.com, f.linear);
+            let (pe, ap) = orbit_apsides(f.com - b.center, v, b.mu);
             tel.periapsis_m = pe - b.radius;
             tel.apoapsis_m = ap - b.radius;
         } else {
