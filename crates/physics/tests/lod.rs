@@ -472,3 +472,43 @@ fn a_slowly_drifting_crate_far_away_sleeps_and_wakes_when_the_focus_comes() {
     }
     assert_eq!(awake, 2, "the far crate wasn't woken: {:?}", stats(&app));
 }
+
+/// A focus that is itself a fast body (a rocket the camera rides) keeps stepping through a
+/// frame of many steps: the frame's `FocusPoints` are where it was at the frame's start, and
+/// measured from there its region left the simulation range and stopped mid-frame (Rocketry's
+/// film: 7.8 km/s at 240 steps a frame, frozen for the last ~24 of them).
+#[test]
+fn a_fast_focus_body_keeps_stepping_through_a_long_frame() {
+    let mut app = App::new();
+    app.add_plugins(WorldPlugin);
+    app.add_plugins(PhysicsPlugin);
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual { step_secs: 4.0 });
+    app.world.resource_mut::<Time>().set_max_delta(10.0);
+    app.world.resource_mut::<FixedTime>().set_hz(60.0);
+    app.world.resource_mut::<FixedTime>().set_max_steps(240);
+    let rocket = app
+        .world
+        .spawn((
+            Transform::from_xyz(0.0, 100_000.0, 0.0),
+            RigidBody::dynamic(),
+            Collider::sphere(1.0),
+            Velocity {
+                linear: Vec3::new(7_800.0, 0.0, 0.0),
+                angular: Vec3::ZERO,
+            },
+            SimulationFocus::default(),
+        ))
+        .id();
+    // The first frame finds the rocket and the focus; the second is the long one.
+    app.update();
+    let from = app.world.get::<Transform>(rocket).unwrap().translation;
+    app.update();
+    let to = app.world.get::<Transform>(rocket).unwrap().translation;
+    let flown = (to - from).x;
+    assert!(
+        flown > 30_000.0,
+        "the rocket flew {flown:.0} m of its 31,200 in a 4 s frame"
+    );
+}

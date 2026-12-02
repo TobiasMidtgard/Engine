@@ -13,7 +13,7 @@ use engine_world::physics::{
     ContactEvent, ExternalForce, Joint, MassProperties, RigidBody, Velocity,
 };
 use engine_world::{
-    ContactKind, FocusPoints, Gravity, GroundContact, NoiseEvent, SimulationRange,
+    ContactKind, FocusPoints, Gravity, GroundContact, NoiseEvent, SimulationFocus, SimulationRange,
     SurfaceMaterials, Water, WorldImpulse,
 };
 use rapier3d::prelude::{
@@ -231,6 +231,7 @@ pub(crate) fn physics_sync(
     (mut pending, removed): (ResMut<PendingRemovals>, Removed),
     (mut impulses, mut blasts): (MessageReader<ApplyImpulse>, MessageReader<WorldImpulse>),
     (mut carry, mut flight): (ResMut<StepCarry>, ResMut<InFlight>),
+    focus_bodies: Query<Entity, With<SimulationFocus>>,
 ) {
     // A step still beside the frame or never kicked: `First` finishes those
     // (`finish_step`), so only a schedule run without `First` gets here with one. Step it
@@ -273,11 +274,29 @@ pub(crate) fn physics_sync(
     sim.range = env.range.as_deref().copied();
     sim.ground = env.ground.as_deref().cloned();
     let gravity = env.gravity.clone();
-    let foci = env
+    let mut foci = env
         .foci
         .as_ref()
         .map(|f| f.points.clone())
         .unwrap_or_default();
+    // `FocusPoints` is gathered once a frame, but a frame can hold many steps (a slow frame
+    // catching up, a time warp, a film's long frames). A focus that is itself a body (a rocket
+    // flown as the camera's anchor) moved on in those steps, and measured against where it
+    // was at the frame's start its own region went past the simulation range and stopped
+    // stepping mid-frame (Rocketry: 7.8 km/s, frozen after ~28 km, at 240 steps a frame).
+    // So such a focus also counts where its body is now.
+    for e in &focus_bodies {
+        if let Some(b) = sim.bodies.get(&e)
+            && let Some(r) = sim.regions.get(b.region as usize).and_then(|r| r.as_ref())
+            && let Some(rb) = r.world.bodies.get(b.handle)
+        {
+            let at = r.global(rb.translation());
+            // (At 60 fps it is where the frame's focus point already is.)
+            if foci.iter().all(|f| f.distance(at) > 50.0) {
+                foci.push(at);
+            }
+        }
+    }
     let water = env.water.as_deref().cloned();
     let dt = env.time.delta_secs();
 
