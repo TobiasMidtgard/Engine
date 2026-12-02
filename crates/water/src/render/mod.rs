@@ -648,7 +648,8 @@ struct Globals {
     /// x: lakes take the open sky's share and the fog from their vertices
     /// (`WaterSettings::vertex_sky_and_fog`: 1/0); y: the tallest waves (m, summed) of a body
     /// that may reflect through the frame's rays (fs_body's `use_rays`,
-    /// `crate::mirror::MAX_WAVES_M`); z, w unused.
+    /// `crate::mirror::MAX_WAVES_M`); z: the straight view under water (`WaterSettings::bent_view`
+    /// off: 1/0); w unused.
     cheaper: [f32; 4],
 }
 
@@ -3026,10 +3027,13 @@ impl RenderFeature for WaterFeature {
             .is_some_and(|s| s.vertex_sky_and_fog);
         // The calm bodies' reflections through the frame's rays (`trial_cut_more::RAY_WATER`):
         // the waves a body may have for them, as for the lake mirror (fs_body's `use_rays`).
+        let straight = world
+            .get_resource::<crate::body::WaterSettings>()
+            .is_some_and(|s| !s.bent_view);
         g.cheaper = [
             if per_vertex { 1.0 } else { 0.0 },
             crate::mirror::MAX_WAVES_M,
-            0.0,
+            if straight { 1.0 } else { 0.0 },
             0.0,
         ];
         if !view.extra_view {

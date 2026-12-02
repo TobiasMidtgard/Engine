@@ -61,7 +61,7 @@ struct Globals {
     flood_scatter: vec4<f32>, // its scatter color rgb, roughness
     mouths: array<vec4<f32>, 4>, // where streams run into lakes: plume middle rel camera xyz, share of the radius
     plunge_dirs: array<vec4<f32>, 16>, // each plunge's way on (world xz, unit), landing speed (m/s)
-    cheaper: vec4<f32>,  // lakes' sky share and fog from their vertices (1/0, `WaterSettings::vertex_sky_and_fog`); the tallest waves (m, summed) of a body that may reflect through the frame's rays (`use_rays`); unused x2
+    cheaper: vec4<f32>,  // lakes' sky share and fog from their vertices (1/0, `WaterSettings::vertex_sky_and_fog`); the tallest waves (m, summed) of a body that may reflect through the frame's rays (`use_rays`); the straight view under water (1/0, `WaterSettings::bent_view` off); unused
 };
 
 struct WaterUniform {
@@ -1080,6 +1080,107 @@ fn trace_reflection(rel: vec3<f32>, r: vec3<f32>, size: vec2<f32>, roughness: f3
     return vec4<f32>(0.0);
 }
 
+// Refraction: the view ray, bent down at the surface (`bent`, Snell), marched through the water
+// against the scene depth copy to what it meets. Under the water a point of the ray lies below
+// the surface point on the screen, where the copy holds the bed (or a stone, a hull, a leg)
+// seen through nearer water: a grazing look meets the bed just under where it enters, so what
+// stands in the water is drawn short under its waterline, as it is seen, where a straight
+// line of sight drew a rock's sunk side as a tall column under it.
+// Steps grow from `t0` (m); returns (uv of what it meets, the path's length m), length < 0
+// where it meets nothing the screen holds: -1 where it went behind something on the screen
+// (what it meets is hidden), -2 where it left the screen in the open.
+fn trace_refraction(rel: vec3<f32>, bent: vec3<f32>, t0: f32, size: vec2<f32>) -> vec3<f32> {
+    let row = 1.0 / (max(-rel.y, 0.3) * size.y);
+    var t_prev = 0.0;
+    var t = t0;
+    var pulled = 0;
+    var hidden = false;
+    for (var i = 0; i < 10; i++) {
+        let c = frame.view_proj * vec4<f32>(rel + bent * t, 1.0);
+        let ndc = c.xyz / max(c.w, 0.01);
+        let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        if (c.w <= 0.01 || any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
+            // Off the screen: it may meet the bed before it leaves, between the last step
+            // and this one, so the step is halved (three times at most).
+            if (pulled >= 3) { break; }
+            pulled++;
+            t = 0.5 * (t_prev + t);
+            continue;
+        }
+        if (textureLoad(scene_depth, vec2<i32>(min(uv, vec2<f32>(0.999)) * size), 0) > ndc.z) {
+            var lo = t_prev;
+            var hi = t;
+            for (var k = 0; k < 5; k++) {
+                let mid = 0.5 * (lo + hi);
+                let cm = frame.view_proj * vec4<f32>(rel + bent * mid, 1.0);
+                let nm = cm.xyz / cm.w;
+                let um = vec2<f32>(nm.x * 0.5 + 0.5, 0.5 - nm.y * 0.5);
+                if (textureLoad(scene_depth, vec2<i32>(clamp(um, vec2<f32>(0.0), vec2<f32>(0.999)) * size), 0) > nm.z) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            let ch = frame.view_proj * vec4<f32>(rel + bent * hi, 1.0);
+            let nh = ch.xyz / ch.w;
+            let uh = clamp(vec2<f32>(nh.x * 0.5 + 0.5, 0.5 - nh.y * 0.5), vec2<f32>(0.0), vec2<f32>(0.999));
+            let z_scene = linear_depth(textureLoad(scene_depth, vec2<i32>(uh * size), 0));
+            // (A bed seen edge-on steps by `row` of view depth from one pixel row to the next.)
+            if (ch.w - z_scene < 0.05 + hi * 0.1 + 1.5 * row * ch.w * ch.w) {
+                return vec3<f32>(uh, hi);
+            }
+            // Behind something nearer than the water (a post, a hull above it): keep going.
+            hidden = true;
+        }
+        t_prev = t;
+        t *= REFRACT_STEP;
+    }
+    if (pulled > 0 && !hidden) { return vec3<f32>(0.0, 0.0, -2.0); }
+    return vec3<f32>(0.0, 0.0, -1.0);
+}
+
+// A stand-in for a bed the screen doesn't show (`trace_refraction` found it hidden): of the
+// places either side of `q_uv`, in its row of the screen (six each side, twice as far each
+// time, out to a third of the screen), that show ground under the water not much deeper than
+// here (`over`, m) and about as far off, the brightest (the nearer ones often lie in the shadow
+// of what hides the bed, or are its sunk side). Where all of those are in shadow or there are
+// none, the brightest of them that is under water at all (the shallower bed up the beach).
+// Returns that place's uv and its depth under the surface point `rel`, depth < 0 where there
+// is none.
+fn borrow_bed(q_uv: vec2<f32>, rel: vec3<f32>, z_frag: f32, over: f32, size: vec2<f32>) -> vec3<f32> {
+    var best = vec3<f32>(0.0, 0.0, -1.0);
+    var best_lum = -1.0;
+    var loose = vec3<f32>(0.0, 0.0, -1.0);
+    var loose_lum = -1.0;
+    for (var side = 0; side < 2; side++) {
+        var reach = 0.005;
+        for (var i = 0; i < 6; i++) {
+            reach *= 2.0;
+            let u = vec2<f32>(q_uv.x + select(-reach, reach, side == 0), q_uv.y);
+            if (u.x <= 0.0 || u.x >= 1.0) { break; }
+            let d = textureLoad(scene_depth, vec2<i32>(u * size), 0);
+            if (d <= 1e-7) { continue; }
+            let p4 = frame.inv_view_proj * vec4<f32>(u.x * 2.0 - 1.0, 1.0 - u.y * 2.0, d, 1.0);
+            let below = rel.y - p4.y / p4.w;
+            let z = linear_depth(d);
+            if (z <= 0.5 * z_frag || z >= 2.0 * z_frag || below <= 0.03 || below >= 2.0 * over + 0.6) { continue; }
+            let c = textureSampleLevel(scene_color, linear_clamp, u, 0.0).rgb;
+            let lum = dot(c, vec3<f32>(0.3, 0.6, 0.1));
+            if (below > 0.4 * over && below < 2.0 * over + 0.1) {
+                if (lum > best_lum) {
+                    best_lum = lum;
+                    best = vec3<f32>(u, below);
+                }
+            } else if (lum > loose_lum) {
+                loose_lum = lum;
+                loose = vec3<f32>(u, below);
+            }
+        }
+    }
+    if (best_lum >= 0.5 * loose_lum) { return best; }
+    return loose;
+}
+
 // Foam on running water (0..1 pattern at `wp`): streaks drawn out along the current `vel`
 // and carried downstream (two copies over 4 s, cross-faded). Streaks run along the two nearest
 // of eight fixed headings, blended by the current's own, so where the current turns the pattern
@@ -1152,6 +1253,11 @@ const STEEP_FROM: f32 = 0.4;
 const STEEP_FULL: f32 = 0.9;
 // Water this deep (m) over whatever lies right behind it froths against it (`contact`).
 const CONTACT_M: f32 = 0.12;
+// The bent view ray is marched against the screen (`trace_refraction`) out to this far (m, fading
+// from 0.7 of it): further out the bed is taken to be level under the surface point.
+const REFRACT_FAR_M: f32 = 200.0;
+// Each step of that march is this many times the last.
+const REFRACT_STEP: f32 = 1.8;
 // Wet sand against dry, the albedo it keeps (Lagarde: soaked sand about 0.6 of dry).
 const WET_SAND: f32 = 0.58;
 // A bed this far under the still water (m) and deeper is the lake's own, not sand made wet.
@@ -1214,11 +1320,63 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         uv = uv0;
         z_bottom = z0;
     }
-    var behind = textureSampleLevel(scene_color, linear_clamp, uv, 0.0).rgb * wet_bed;
     let ratio = z_bottom / z_frag;
-    let thick = dist * max(ratio - 1.0, 0.0);
-    let bottom_rel = rel * ratio;
-    let depth_below = max(rel.y - bottom_rel.y, 0.0);
+    // Along the straight line of sight (what the copy holds behind this pixel)...
+    var thick = dist * max(ratio - 1.0, 0.0);
+    var bottom_rel = rel * ratio;
+    var depth_below = max(rel.y - bottom_rel.y, 0.0);
+    // ...and along the ray as the surface bends it (seen from above the water): it goes down
+    // far more steeply than a grazing look, so it meets the bed just under where it enters
+    // and through little water. Where the screen's march finds what it meets (`w`), that is
+    // what shows; elsewhere the straight look does (or the bed beside a rock that hides it),
+    // through the water the bent ray would cross.
+    if (water.g.cheaper.z < 0.5 && look.refraction > 0.0 && rel.y < 0.0 && thick < 1e5 && stream_bed <= 0.0) {
+        let ripple = look.refraction * min(1.0, 12.0 / z_frag);
+        let n_r = normalize(mix(vec3<f32>(0.0, 1.0, 0.0), n, ripple));
+        let bent = refract(-v, n_r, 1.0 / 1.333);
+        let down = max(-bent.y, 0.05);
+        // The bed under this point where the march can't tell (the ray goes behind a rock in
+        // front of it on the screen, or off the screen, or it is too far): from the swash's
+        // ground where it has it, met by the bent ray in two looks. Elsewhere the bed is
+        // taken to be level at the depth the straight look found, which on a grazing look
+        // down a beach is far too deep.
+        var path = depth_below / down;
+        // (A rock's cells hold its dome, rounder than the rock and wider at the waterline:
+        // water drawn over it is taken to be a hand deep.)
+        let ground = swash_sand(rel.xz).w;
+        let over = max(rel.y - ground, 0.1);
+        if (ground > -1e8) {
+            path = over / down;
+            let q = rel + bent * path;
+            let ground_q = swash_sand(q.xz).w;
+            if (ground_q > -1e8) { path *= over / max(over - (q.y - ground_q), 0.25 * over); }
+        }
+        if (thick0 > 0.02 && z_frag < REFRACT_FAR_M) {
+            let hit = trace_refraction(rel, bent, clamp(0.12 * path, 0.03, 2.0), size);
+            if (hit.z > 0.0) {
+                // (The ray leaves the screen at its foot: fade to the estimate there.)
+                let w = smoothstep(0.0, 0.05, 1.0 - hit.y) * (1.0 - smoothstep(0.7, 1.0, z_frag / REFRACT_FAR_M));
+                uv = mix(uv, hit.xy, w);
+                path = mix(path, hit.z, w);
+            } else if (hit.z > -1.5 && ground > -1e8) {
+                // The bed the ray meets is hidden on the screen (a rock stands before it: for
+                // meters behind a rock on a grazing look), and the straight look over the
+                // rock shows the bed far beyond or the far shore: the bed beside what hides
+                // it stands in (`borrow_bed`). (Where the ray left the screen in the open the
+                // straight look stays.)
+                let qc = frame.view_proj * vec4<f32>(rel + bent * path, 1.0);
+                let q_uv = vec2<f32>(qc.x / qc.w * 0.5 + 0.5, 0.5 - qc.y / qc.w * 0.5);
+                if (qc.w > 0.01 && q_uv.y > 0.0 && q_uv.y < 1.0) {
+                    let beside = borrow_bed(q_uv, rel, z_frag, over, size);
+                    if (beside.z > 0.0) { uv = beside.xy; }
+                }
+            }
+        }
+        thick = path;
+        depth_below = path * down;
+        bottom_rel = rel + bent * path;
+    }
+    var behind = textureSampleLevel(scene_color, linear_clamp, uv, 0.0).rgb * wet_bed;
     if (stream_bed > 0.0) {
         // The bed under the stream's own depth along the bent view ray (the scene copy's depth
         // there holds the channel's ground, which a thin sheet hardly differs from).

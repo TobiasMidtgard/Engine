@@ -617,6 +617,13 @@ pub struct WaterSettings {
     /// its fog unless asked not to): about a third less GPU time for a lake filling the view,
     /// the reflections' and the fog's gradients a little coarser far off. Off by default.
     pub vertex_sky_and_fog: bool,
+    /// Lakes and seas bend the view at their surface (Snell): what lies under the water is
+    /// found along the bent ray (a march against the screen's depth, about 15 reads a pixel
+    /// of water within 200 m), so the bed shows through as little water as there is over it
+    /// and what stands in the water is drawn short under its waterline. Off: the straight
+    /// line of sight, as before round 73 (shallows seen low across the water go dark and
+    /// deep, a rock's sunk side is a tall column). On by default.
+    pub bent_view: bool,
     /// How finely the shallows are simulated ([`crate::swash`]: the surf, the wash round rocks
     /// and up the sand): cells of 25 cm (Low), 12.5 cm (Medium), 8 cm (High) or 6 cm (Ultra)
     /// across the 64 m round the camera. Finer cells take shorter steps too, so each tier
@@ -669,6 +676,8 @@ impl Default for WaterSettings {
             mirror_quality: Some(engine_world::QualityPreset::High),
             wind_shelter: lake,
             vertex_sky_and_fog: false,
+            // `ENGINE_WATER_STRAIGHT_VIEW` set: as before round 73, for before shots.
+            bent_view: std::env::var_os("ENGINE_WATER_STRAIGHT_VIEW").is_none(),
             sim_quality: None,
         }
     }
