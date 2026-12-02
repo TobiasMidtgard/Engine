@@ -1021,6 +1021,30 @@ end)
     assert_eq!(focus["skipped"], json!(1), "{focus}");
 }
 
+/// A test the watchdog stops (a call that runs past `call_limit_ms` without yielding) is
+/// reported at once, and the run goes on: its worker never reaches the end, and the runner
+/// used to wait out the test's whole time limit for it.
+#[test]
+fn a_test_the_watchdog_stops_fails_at_once() {
+    let folder = Folder::new();
+    folder.write(
+        "spin.test.luau",
+        "it('spins', function(t)\n\twhile true do end\nend)\nit('runs after', function(t)\n\tt:frames(1)\nend)\n",
+    );
+    let mut app = app_in(&folder.0);
+    app.world.resource_mut::<ScriptSettings>().call_limit_ms = 40.0;
+    call_api(&mut app.world, "script.test", json!({})).unwrap();
+    // Well inside the 10 s (300 frames) a test may take.
+    let done = finish_tests(&mut app, 30);
+    assert_eq!(done["passed"], json!(1), "{done:#}");
+    assert_eq!(done["failed"], json!(1), "{done:#}");
+    let spun = &done["results"][0];
+    assert!(
+        spun["message"].as_str().unwrap().contains("stopped"),
+        "{spun}"
+    );
+}
+
 /// The test files that ship with the engine pass, in a world with lights and materials.
 #[test]
 fn the_shipped_script_tests_pass() {
@@ -1046,7 +1070,14 @@ fn shipped_tests_pass(step_secs: f64) {
     app.world
         .resource_mut::<Time>()
         .set_source(TimeSource::Manual { step_secs });
-    app.world.resource_mut::<ScriptSettings>().hot_reload = false;
+    {
+        let mut settings = app.world.resource_mut::<ScriptSettings>();
+        settings.hot_reload = false;
+        // The watchdog's real-time limit is not what these test: on CI's two busy cores a
+        // resume that spawns and starts a script took longer than 250 ms once and was stopped
+        // ("Drawbridge › starts raised", c76e768).
+        settings.call_limit_ms = 5_000.0;
+    }
     app.insert_resource(Assets::<StandardMaterial>::default());
     app.register_component::<MeshRenderer>("A mesh.")
         .register_component::<PointLight>("A light.")

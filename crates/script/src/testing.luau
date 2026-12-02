@@ -478,6 +478,16 @@ function Testing.session(report: (string, ...any) -> (), press: (any, any?) -> (
 			end)
 			report("start", i, worker)
 			while not finished do
+				-- A worker stopped from outside (the watchdog: a call that ran past
+				-- `call_limit_ms` without yielding) never reaches `finished`: say so now rather
+				-- than when its time runs out.
+				if coroutine.status(worker) == "dead" then
+					outcome = {
+						message = "was stopped before it finished (a call ran too long without yielding)",
+						line = case.line,
+					}
+					break
+				end
 				if world.time() - start_world > case.timeout or os.clock() - start_real > case.timeout + 30 then
 					task.cancel(worker)
 					outcome = {
