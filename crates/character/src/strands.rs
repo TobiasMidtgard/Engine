@@ -1077,6 +1077,8 @@ fn grow_scalp_as(
     let curl = a.hair.curl.clamp(0.0, 1.0);
     let coils = coils(curl);
     let grows = grows_across(&sampler, head, a.seed);
+    // How each hanging guide waves, once the guides have gathered into hanks (below).
+    let mut waving: Vec<Option<LockWave>> = Vec::with_capacity(guides_n);
     for _ in 0..guides_n {
         let Some(sp) = sampler.sample(&mut gr) else {
             break;
@@ -1086,6 +1088,7 @@ fn grow_scalp_as(
             ((d.y - ragged.at(d.x.atan2(d.z))) / HAIRLINE_BAND).clamp(0.0, 1.0)
         };
         let mut pts = grow_hair(a, &g, sp, collider, lm, rest, &mut gr, 1.0, inland);
+        let mut wave = None;
         if g.gravity > 0.5 {
             if !settle(&mut pts, sp, collider, lm, rest) {
                 continue;
@@ -1109,7 +1112,7 @@ fn grow_scalp_as(
             let around = (sp.rest - rest.head).x.atan2((sp.rest - rest.head).z);
             let phase = around * 1.5
                 + (sp.rest.y - rest.head.y) * 20.0
-                + gr.range(-0.9, 0.9) * 0.4
+                + gr.range(-0.9, 0.9) * (0.4 + LOCK_OUT_OF_STEP * fullness(curl))
                 + (hash01(hank) - 0.5) * HANK_OUT_OF_STEP * curl.min(0.5) * 2.0;
             // (No shorter than eight points to a wave: fewer draws a zigzag.)
             let last = pts.len() - 1;
@@ -1138,27 +1141,28 @@ fn grow_scalp_as(
             let tilt =
                 gr.range(-0.3, 0.3) + (hash01(hank + Vec3::Y) - 0.5) * 2.4 * curl.min(0.5) * 2.0;
             let dir = (out + side * tilt).normalize();
-            for (k, p) in pts.iter_mut().enumerate() {
-                let t = k as f32 / last as f32;
-                // (About where the lock settled, in and out by turns: with the wave's first
-                // value taken off, a hank lay centimetres farther in or out than its neighbors
-                // all the way down, and the hair shaded in soft blotches a hank wide.)
-                let wave = (phase + t * waves * std::f32::consts::TAU).sin();
-                // (Coming in over the lock's first hand's width, however long it is: over
-                // half its length, the locks from the nape, which the hem cuts to half of
-                // theirs, ended before their waves were full, and the hair fanned out below
-                // the shoulders as straight as a broom.)
-                let begun = (t * g.length / 0.1).min(1.0);
-                *p += dir * (amp * begun * wave * hangs_free(*p, lm));
-            }
+            wave = Some(LockWave {
+                dir,
+                amp,
+                phase,
+                waves,
+            });
         }
         guides.push((sp, pts));
+        waving.push(wave);
     }
     // A lock from the front of the part that settled low across the forehead (nothing holds it
     // back there) hangs over the face as a stray rope below the swept hair: leave it out, and
     // its hairs join the locks beside it.
     if g.gravity > 0.5 {
-        guides.retain(|(_, pts)| !pts.iter().skip(2).any(|p| over_forehead(*p, lm)));
+        let stays: Vec<bool> = guides
+            .iter()
+            .map(|(_, pts)| !pts.iter().skip(2).any(|p| over_forehead(*p, lm)))
+            .collect();
+        let mut stay = stays.iter();
+        guides.retain(|_| *stay.next().unwrap());
+        let mut stay = stays.iter();
+        waving.retain(|_| *stay.next().unwrap());
     }
     // Hanging locks gather into chunks: each lock is drawn toward the mean shape of the locks
     // rooted near it (on its own side of the part), down from the crown and loosening a little
@@ -1202,6 +1206,14 @@ fn grow_scalp_as(
                     *p += (mean[k] - *p) * w;
                 }
             }
+        }
+    }
+    // Each lock then waves about where it hangs in its hank, the locks of a hank roughly in
+    // step ([`LOCK_OUT_OF_STEP`]). (Waved before they gathered, locks out of step with their
+    // hank were drawn back onto its mean shape, and a hank waved as one ribbon.)
+    for ((_, pts), wave) in guides.iter_mut().zip(&waving) {
+        if let Some(wave) = wave {
+            wave.over(pts, g.length, |p| hangs_free(p, lm));
         }
     }
     let guide_grid = GuideGrid::new(&guides);
@@ -2005,6 +2017,43 @@ const FULL_ROOT: f32 = 0.08;
 const HANK_POINTS: f32 = 0.5;
 const HANK_POINTS_OVER: f32 = 0.1;
 const LOCK_POINTS: f32 = 0.7;
+
+/// How far out of step with its hank a lock of hair that waves waves, rad either way at full
+/// [`fullness`], on top of the little any lock is: the locks of a hank part at the crests and
+/// each catches the light for itself, as strings of hair side by side. (All in step, a hank
+/// was one ribbon three or four centimetres wide with one broad highlight across it, where
+/// the GTA VI stills' hair is strings half a centimetre wide, each with its own.)
+const LOCK_OUT_OF_STEP: f32 = 1.1;
+
+/// The wave of one hanging lock: which way and how far (m) it swings, where in the wave it
+/// starts (rad) and how many waves it has down its full length.
+struct LockWave {
+    dir: Vec3,
+    amp: f32,
+    phase: f32,
+    waves: f32,
+}
+
+impl LockWave {
+    /// Waves the lock `pts`, `length` m long at its full length, as much of the wave at a
+    /// point as it hangs `free` there (0 held on the head .. 1).
+    fn over(&self, pts: &mut [Vec3], length: f32, free: impl Fn(Vec3) -> f32) {
+        let last = pts.len() - 1;
+        for (k, p) in pts.iter_mut().enumerate() {
+            let t = k as f32 / last as f32;
+            // (About where the lock settled, in and out by turns: with the wave's first
+            // value taken off, a hank lay centimetres farther in or out than its neighbors
+            // all the way down, and the hair shaded in soft blotches a hank wide.)
+            let wave = (self.phase + t * self.waves * std::f32::consts::TAU).sin();
+            // (Coming in over the lock's first hand's width, however long it is: over
+            // half its length, the locks from the nape, which the hem cuts to half of
+            // theirs, ended before their waves were full, and the hair fanned out below
+            // the shoulders as straight as a broom.)
+            let begun = (t * length / 0.1).min(1.0);
+            *p += self.dir * (self.amp * begun * wave * free(*p));
+        }
+    }
+}
 
 /// How much more or less than along its length a hank draws together `t` of the way down
 /// it, `above` the hem (m; none: hair without one), at `full` [`fullness`].
@@ -3517,6 +3566,39 @@ mod tests {
         assert!(lock_point(0.0, full) > 0.5 && lock_point(0.0, full) < 0.75);
         assert_eq!(lock_point(1.0, full), 1.0);
         assert_eq!(lock_point(0.3, 0.0), 0.3);
+    }
+
+    #[test]
+    fn a_lock_waves_about_where_it_hangs_and_parts_from_one_out_of_step() {
+        let lock: Vec<Vec3> = (0..=40)
+            .map(|k| Vec3::new(0.0, -0.01 * k as f32, 0.0))
+            .collect();
+        let wave = |phase| LockWave {
+            dir: Vec3::X,
+            amp: 0.02,
+            phase,
+            waves: 3.0,
+        };
+        let (mut a, mut b) = (lock.clone(), lock.clone());
+        wave(0.0).over(&mut a, 0.4, |_| 1.0);
+        wave(1.0).over(&mut b, 0.4, |_| 1.0);
+        // It swings its full width either way, coming in over the first hand from its root.
+        assert_eq!(a[0], lock[0]);
+        assert!(a[2].x.abs() < 0.005, "{} m at 2 cm", a[2].x);
+        let swing = a.iter().map(|p| p.x.abs()).fold(0.0, f32::max);
+        assert!((swing - 0.02).abs() < 0.002, "swings {swing} m");
+        assert!(a.iter().zip(&lock).all(|(p, was)| p.y == was.y));
+        // A lock a radian out of step with it is its swing away where they part most.
+        let apart = a
+            .iter()
+            .zip(&b)
+            .map(|(p, q)| (p.x - q.x).abs())
+            .fold(0.0, f32::max);
+        assert!(apart > 0.015 && apart < 0.025, "{apart} m apart");
+        // Held on the head a lock does not wave.
+        let mut held = lock.clone();
+        wave(0.0).over(&mut held, 0.4, |_| 0.0);
+        assert_eq!(held, lock);
     }
 
     #[test]
