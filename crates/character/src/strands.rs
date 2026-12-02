@@ -1076,6 +1076,7 @@ fn grow_scalp_as(
     let mut gr = Rng::new(a.seed ^ 0x6D1E);
     let curl = a.hair.curl.clamp(0.0, 1.0);
     let coils = coils(curl);
+    let grows = grows_across(&sampler, head, a.seed);
     for _ in 0..guides_n {
         let Some(sp) = sampler.sample(&mut gr) else {
             break;
@@ -1098,7 +1099,7 @@ fn grow_scalp_as(
                 let over = ((d.y + 0.04) / 0.14).clamp(0.0, 1.0);
                 let place = 0.15 + 0.85 * (0.55 * over + 0.45 * hash01(hank + Vec3::Z));
                 let lean = hash01(hank + Vec3::X) * 2.0 - 1.0;
-                fill_out(&mut pts, fullness(curl), place, lean, collider, lm);
+                fill_out(&mut pts, fullness(curl), grows, place, lean, collider, lm);
             }
             // Hanging hair waves as whole hanks, shorter and deeper the curlier it is: the
             // locks of a hank (a chunk, below) wave together, in a plane of their own and out
@@ -1988,6 +1989,14 @@ fn spread_in_front(
 const FULL_DEPTH: f32 = 0.045;
 const FULL_HALF: f32 = 0.14;
 const NAPE_HALF: f32 = 0.07;
+/// It begins to fill out this far above the head's center (well above the ear, m), a lock over
+/// this length from its root (m): by the jaw it is wider than the head and stands off the
+/// neck. (Filling out from the jaw down, the hair of the half-up style had a waist: a strip
+/// narrower than the head from the knot down the neck, with the ears bare beside it, that
+/// only widened at the shoulders, where the GTA VI stills' covers the neck from the knot
+/// down and widens all the way.)
+const FULL_FROM: f32 = 0.08;
+const FULL_ROOT: f32 = 0.08;
 /// Its hanks draw together toward the hem, over this height above it (m), this much more
 /// than further up, and this share of its locks that would end loose end in a point: wavy
 /// hair ends in pointed pieces with gaps between, a toothed hem, where straight hair's ends
@@ -2024,36 +2033,70 @@ fn fullness(curl: f32) -> f32 {
 }
 
 /// Fills a settled lock that hangs behind the shoulders out into the body of the hair: from
-/// the jaw down it fans out, as far across the hair's width ([`FULL_HALF`]) as it left the
-/// head across the nape, and `lean` (-1..1) of [`FULL_LEANS`] its own way, and moves out from
-/// the neck's axis, `place` (0 against the back .. 1 outermost) of the hair's depth
-/// ([`FULL_DEPTH`]). Both come in over a hand and a half under the jaw, to the shoulders, and
-/// from there the hair hangs down. `full` (0..1) is how much of that the hair has.
+/// well above the ear ([`FULL_FROM`]) down it fans out, as far across the hair's width
+/// ([`FULL_HALF`]) as it left the head across the width such hair `grows` over
+/// ([`grows_across`]), and `lean` (-1..1) of [`FULL_LEANS`] its own way, and moves out from the neck's axis, `place` (0 against the back .. 1 outermost)
+/// of the hair's depth ([`FULL_DEPTH`]). Both come in down to a hand and a half under the
+/// jaw, to the shoulders, and from there the hair hangs down; beside the head and the neck a
+/// lock only ever moves out, and not over its first centimetres from its root. `full` (0..1)
+/// is how much of that the hair has.
 fn fill_out(
     pts: &mut [Vec3],
     full: f32,
+    grows: f32,
     place: f32,
     lean: f32,
     collider: &SkinCollider,
     lm: &Landmarks,
 ) {
-    let top = lm.head.y + ON_HEAD_ABOVE;
+    let top = lm.head.y + FULL_FROM;
+    let jaw = lm.head.y + ON_HEAD_ABOVE;
     let Some(start) = pts.iter().position(|p| p.y < top) else {
         return;
     };
     if full <= 0.0 {
         return;
     }
-    let across = ((pts[start].x - lm.head.x) / NAPE_HALF).clamp(-1.0, 1.0);
-    for p in pts.iter_mut().skip(start.max(2)) {
-        let under = (top - p.y).max(0.0);
-        let flare = smoothstep(0.0, 0.15, under);
+    let across = ((pts[start].x - lm.head.x) / grows).clamp(-1.0, 1.0);
+    let mut arc = 0.0;
+    for k in 1..pts.len() {
+        arc += pts[k].distance(pts[k - 1]);
+        if k < start.max(2) {
+            continue;
+        }
+        let p = &mut pts[k];
+        let flare = smoothstep(0.0, top - jaw + 0.15, top - p.y);
+        let grown = smoothstep(0.0, FULL_ROOT, arc);
         let half = NAPE_HALF + (FULL_HALF - NAPE_HALF) * flare;
         let x = lm.head.x + across * half + lean * FULL_LEANS * flare;
-        p.x += (x - p.x) * full * smoothstep(0.0, 0.08, under);
+        // (Under the jaw a lock takes its place in the hair whichever way that is.)
+        let outward = (x - p.x) * (p.x - lm.head.x) > 0.0;
+        let share = if outward {
+            grown
+        } else {
+            smoothstep(0.0, 0.08, jaw - p.y)
+        };
+        p.x += (x - p.x) * full * share;
         let out = Vec3::new(p.x - lm.head.x, 0.0, p.z - lm.head.z).normalize_or(Vec3::NEG_Z);
-        *p += out * (FULL_DEPTH * place * full * flare);
+        *p += out * (FULL_DEPTH * place * full * flare * grown);
         *p = collider.push_out(*p, 0.004);
+    }
+}
+
+/// How far to a side of the head's middle (m, the widest of them; [`NAPE_HALF`] at the most)
+/// the hair grows that will hang behind the shoulders: across the whole back of the head, or,
+/// in a style that gathers the upper hair, across the narrower lower back of it only.
+fn grows_across(sampler: &Sampler, head: Vec3, seed: u64) -> f32 {
+    let mut r = Rng::new(seed ^ 0xF177);
+    let mut aside: Vec<f32> = (0..600)
+        .filter_map(|_| sampler.sample(&mut r))
+        .filter(|sp| falls_front(sp.rest - head, hash01(sp.rest)) < 0.0)
+        .map(|sp| (sp.rest.x - head.x).abs())
+        .collect();
+    aside.sort_by(f32::total_cmp);
+    match aside.len() {
+        0 => NAPE_HALF,
+        n => aside[(n - 1) * 19 / 20].clamp(0.03, NAPE_HALF),
     }
 }
 

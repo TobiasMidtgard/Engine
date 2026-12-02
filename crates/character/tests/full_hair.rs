@@ -118,3 +118,28 @@ fn hanging_hair_ends_at_a_hemline_not_in_a_tail() {
         assert!(tail < 0.09, "{style} {curl}: a tail {tail} m under the hem");
     }
 }
+
+#[test]
+fn wavy_hair_under_a_knot_widens_from_the_head_down_without_a_waist() {
+    let Some(pack) = pack() else {
+        return;
+    };
+    // (Under the top of the knot: beside the ear, at the jaw, on the neck, at the shoulders.)
+    let levels = [0.21, 0.27, 0.33, 0.39];
+    let wavy = scalp(&pack, "halfup", 0.35);
+    let widths = levels.map(|under| body(&wavy, under).0);
+    eprintln!("wavy {widths:?}");
+    // (0.12 m at the jaw and on the neck, narrower than the head, filled out from the jaw
+    // down only.)
+    assert!(widths[1] > 0.19, "{} m wide at the jaw", widths[1]);
+    // (Its waves take it a centimetre or two in and out.)
+    for pair in widths.windows(2) {
+        assert!(pair[1] > pair[0] - 0.03, "a waist: {widths:?}");
+    }
+    // Straight hair hangs as wide as it grows.
+    let straight = body(&scalp(&pack, "halfup", 0.0), 0.27).0;
+    assert!(
+        straight < 0.13,
+        "straight hair {straight} m wide at the jaw"
+    );
+}
