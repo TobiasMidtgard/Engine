@@ -286,6 +286,38 @@ pub fn spawn_visuals(
 /// Spawn the drawn parts of a craft under `body` straight away (the creator rebuilds with
 /// it after every edit).
 pub fn spawn_now(world: &mut World, body: Entity, design: &CraftDesign, placed: &[Placed]) {
+    spawn_anchored(world, body, design, placed, &[]);
+}
+
+/// Where a placed part's drawn pieces hang instead of on the body: an entity and its pose in
+/// the craft frame (a rocket part's entity, so the pieces fall away with its stage).
+pub type Anchor = Option<(Entity, Vec3, Quat)>;
+
+/// [`spawn_now`], with part `i`'s pieces parented under `anchors[i]` where it is set.
+pub fn spawn_anchored(
+    world: &mut World,
+    body: Entity,
+    design: &CraftDesign,
+    placed: &[Placed],
+    anchors: &[Anchor],
+) {
+    // A craft-frame pose, made local to part i's anchor (or left on the body).
+    let hang = |i: usize, tf: Transform| -> (Entity, Transform) {
+        match anchors.get(i).copied().flatten() {
+            Some((e, at, rot)) => {
+                let inv = rot.inverse();
+                (
+                    e,
+                    Transform {
+                        translation: (inv * (tf.translation.as_vec3() - at)).as_dvec3(),
+                        rotation: inv * tf.rotation,
+                        scale: tf.scale,
+                    },
+                )
+            }
+            None => (body, tf),
+        }
+    };
     let draws = world.contains_resource::<Assets<Mesh>>()
         && world.contains_resource::<Assets<Image>>()
         && world.contains_resource::<Assets<StandardMaterial>>();
@@ -357,7 +389,8 @@ pub fn spawn_now(world: &mut World, body: Entity, design: &CraftDesign, placed: 
         };
         for c in &drawn.fixed {
             let r = renderer(world, c, &paint);
-            world.spawn((part_tf, r, ChildOf(body), tag));
+            let (parent, tf) = hang(i, part_tf);
+            world.spawn((tf, r, ChildOf(parent), tag));
         }
         for m in &drawn.movers {
             match m {
@@ -386,14 +419,15 @@ pub fn spawn_now(world: &mut World, body: Entity, design: &CraftDesign, placed: 
                         rotation: p.rotation,
                         scale: Vec3::ONE,
                     };
+                    let (parent, tf) = hang(i, tf);
                     for c in pieces {
                         let r = renderer(world, c, &paint);
-                        let mut e = world.spawn((tf, r, ChildOf(body), tag));
+                        let mut e = world.spawn((tf, r, ChildOf(parent), tag));
                         if let Some(s) = surface_of[i] {
                             e.insert(SurfaceVisual {
                                 index: s,
                                 hinge,
-                                base: p.rotation,
+                                base: tf.rotation,
                             });
                         }
                     }
@@ -412,9 +446,13 @@ pub fn spawn_now(world: &mut World, body: Entity, design: &CraftDesign, placed: 
                         rotation: base,
                         scale: Vec3::ONE,
                     };
-                    let mut pivot = world.spawn((tf, ChildOf(body), tag));
+                    let (parent, tf) = hang(i, tf);
+                    let mut pivot = world.spawn((tf, ChildOf(parent), tag));
                     if let Some(e) = engine_of[i] {
-                        pivot.insert(PropellerVisual { index: e, base });
+                        pivot.insert(PropellerVisual {
+                            index: e,
+                            base: tf.rotation,
+                        });
                     }
                     let pivot = pivot.id();
                     for c in pieces {
@@ -455,7 +493,8 @@ pub fn spawn_now(world: &mut World, body: Entity, design: &CraftDesign, placed: 
                     let at = p.position + p.rotation * *center;
                     let set = if at.x < 0.0 { mirrored } else { pieces };
                     let tf = Transform::from_translation(at.as_dvec3());
-                    let hub = world.spawn((tf, ChildOf(body), tag)).id();
+                    let (parent, tf) = hang(i, tf);
+                    let hub = world.spawn((tf, ChildOf(parent), tag)).id();
                     if let Some(w) = wheel_of[i] {
                         world.entity_mut(hub).insert(WheelVisual {
                             index: w,
@@ -519,6 +558,78 @@ mod tests {
                 placed.len(),
                 drawn.iter().sum::<usize>()
             );
+        }
+    }
+
+    /// Pieces hung on a part's anchor end up exactly where they would on the body.
+    #[test]
+    fn anchored_pieces_keep_their_pose() {
+        let design = presets::by_name("missile").unwrap();
+        let placed = crate::craft::resolve(&design);
+        let poses = |anchored: bool| {
+            let mut world = World::new();
+            world.init_resource::<Assets<Mesh>>();
+            world.init_resource::<Assets<Image>>();
+            world.init_resource::<Assets<StandardMaterial>>();
+            let body = world.spawn(Transform::default()).id();
+            let anchors: Vec<Anchor> = placed
+                .iter()
+                .map(|p| {
+                    let at = p.position + Vec3::new(0.3, 1.0, -0.2);
+                    let rot = p.rotation * Quat::from_rotation_z(0.4);
+                    let tf = Transform {
+                        translation: at.as_dvec3(),
+                        rotation: rot,
+                        scale: Vec3::ONE,
+                    };
+                    Some((world.spawn((tf, ChildOf(body))).id(), at, rot))
+                })
+                .collect();
+            spawn_anchored(
+                &mut world,
+                body,
+                &design,
+                &placed,
+                if anchored { &anchors } else { &[] },
+            );
+            let mut q =
+                world.query::<(&CraftVisual, &Transform, &ChildOf, Option<&MeshRenderer>)>();
+            let mut out: Vec<(usize, Vec3, Quat)> = Vec::new();
+            for (v, tf, parent, r) in q.iter(&world) {
+                if r.is_none() {
+                    continue;
+                }
+                let (mut at, mut rot) = (tf.translation.as_vec3(), tf.rotation);
+                let mut e = parent.parent();
+                while let Some(ptf) = world.get::<Transform>(e) {
+                    at = ptf.rotation * at + ptf.translation.as_vec3();
+                    rot = ptf.rotation * rot;
+                    match world.get::<ChildOf>(e) {
+                        Some(c) => e = c.parent(),
+                        None => break,
+                    }
+                }
+                out.push((v.placed, at, rot));
+            }
+            out.sort_by(|a, b| {
+                (a.0, a.1.x, a.1.y, a.1.z)
+                    .partial_cmp(&(b.0, b.1.x, b.1.y, b.1.z))
+                    .unwrap()
+            });
+            out
+        };
+        let (plain, hung) = (poses(false), poses(true));
+        assert_eq!(plain.len(), hung.len());
+        for (a, b) in plain.iter().zip(&hung) {
+            assert_eq!(a.0, b.0);
+            assert!(
+                (a.1 - b.1).length() < 1e-3,
+                "part {}: {} vs {}",
+                a.0,
+                a.1,
+                b.1
+            );
+            assert!(a.2.dot(b.2).abs() > 0.9999, "part {} turned", a.0);
         }
     }
 }

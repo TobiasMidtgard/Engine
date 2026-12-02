@@ -134,3 +134,53 @@ fn airship_climbs_when_it_drops_ballast() {
     assert!(climb > 3.0, "only climbed {climb:+.1} m");
     assert!(up_axis(&app, ship).y > 0.95, "stays level");
 }
+
+#[test]
+fn heavy_launcher_lifts_off_and_drops_its_boosters() {
+    let mut app = app();
+    let rocket = spawn_preset(&mut app, "heavy_launcher", 0.0);
+    run_for(&mut app, 1.0);
+    let pad = height(&app, rocket);
+    let stage = |app: &mut App| {
+        app.world
+            .get_mut::<engine_vehicles::rocket::Rocket>(rocket)
+            .expect("flies as a rocket")
+            .stage();
+    };
+    controls(&mut app, rocket, |c| c.throttle = 1.0);
+    stage(&mut app);
+    run_for(&mut app, 20.0);
+    let climb = height(&app, rocket) - pad;
+    let t = app
+        .world
+        .get::<engine_vehicles::rocket::Rocket>(rocket)
+        .unwrap()
+        .telemetry;
+    println!(
+        "heavy launcher: {climb:.0} m up after 20 s, TWR {:.2}, {:.0} t",
+        t.twr,
+        t.mass_kg / 1e3
+    );
+    assert!(climb > 300.0, "only climbed {climb:.0} m in 20 s");
+    assert!(up_axis(&app, rocket).y > 0.9, "flies upright");
+    // Press on until the solid boosters fall away as bodies of their own.
+    let bodies = |app: &mut App| {
+        let mut q = app.world.query::<&engine_vehicles::rocket::Rocket>();
+        q.iter(&app.world).count()
+    };
+    let before = bodies(&mut app);
+    for _ in 0..3 {
+        if bodies(&mut app) > before {
+            break;
+        }
+        stage(&mut app);
+        run_for(&mut app, 2.0);
+    }
+    let after = {
+        let mut q = app.world.query::<&engine_world::physics::RigidBody>();
+        q.iter(&app.world).count()
+    };
+    println!("heavy launcher: {after} bodies after staging");
+    // The ground, the core and both boosters.
+    assert!(after >= 4, "boosters did not separate ({after} bodies)");
+}

@@ -1027,10 +1027,35 @@ fn vehicle_kind(kind: CraftKind) -> VehicleKind {
 }
 
 /// Spawn `design` as a vehicle at `transform` with its drawn parts. Cars, boats, planes and
-/// airships drive and fly through the vehicle module; rockets and missiles stand as one body
-/// with their full mass until `rocket::spawn` flies them (the rocketry module's).
+/// airships drive and fly through the vehicle module; rockets, missiles and spaceships fly
+/// through the rocketry module ([`rocket::spawn`]): staged, each part's pieces hung on its
+/// part entity so they fall away with their stage.
 pub fn spawn(commands: &mut Commands, design: &CraftDesign, transform: Transform) -> Entity {
     let placed = super::resolve(design);
+    if design.kind.vertical() {
+        let rd = rocket_design(design, &placed);
+        let spawned = rocket::spawn(commands, &rd, transform);
+        commands
+            .entity(spawned.body)
+            .insert((Craft, design.clone()));
+        let anchors: Vec<super::mesh::Anchor> = rd
+            .parts
+            .iter()
+            .map(|spec| {
+                spawned
+                    .parts
+                    .get(&spec.part)
+                    .map(|&e| (e, spec.position, spec.rotation))
+            })
+            .collect();
+        // rocket_design lists one spec per placed part, in the same order.
+        debug_assert_eq!(anchors.len(), placed.len());
+        let (body, design) = (spawned.body, design.clone());
+        commands.queue(move |world: &mut World| {
+            super::mesh::spawn_anchored(world, body, &design, &placed, &anchors)
+        });
+        return spawned.body;
+    }
     let mp = mass_props(&placed);
     let (lo, hi) = super::resolve::bounds(&placed);
     let mut vehicle = Vehicle::new(
