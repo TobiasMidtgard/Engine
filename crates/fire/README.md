@@ -73,7 +73,10 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   veils red and orange, bodies yellow, a fire's heart near white; `spectrum.rs` for the
   soot's glow); flames are part see-through, so the wood shows behind them, and cooled soot
   is thin smoke lit by the sky. The noise is one small repeating texture
-  (`volume::fold_noise`), six lookups a step inside a flame. `volume_pace` is the clock of
+  (`volume::fold_noise`), six lookups a step inside a flame. Near a flame's edge and inside it the
+  gas is read as a quadratic spline over three layers of cells up and down (`state_smooth`,
+  two more lookups a step there): blended between two layers alone, a thin leaning sheet
+  showed level stripes a cell apart. `volume_pace` is the clock of
   the jets, the tongues' heights and the gusts: at 1 the fire changes shape almost every
   frame, at the default 0.3 a tongue keeps its place for a few seconds and the fire holds
   its shape from frame to frame as the sprites do. The fire simulation still decides what

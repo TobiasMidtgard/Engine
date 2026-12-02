@@ -105,6 +105,27 @@ fn noise4(p: vec3<f32>) -> vec4<f32> {
 }
 
 // A turn about the upright, so no two layers of noise line up.
+/// The gas a little way off a flame's edge and inside it, read smoothly up and down (a
+/// quadratic spline over three layers of cells, in two lookups; across, the sampler's own
+/// blend). Blending two layers alone dims a thin leaning sheet halfway between them, where
+/// it is the mean of two sheets that stand a little apart: level stripes a cell apart on
+/// every thin flame.
+fn state_smooth(uvw: vec3<f32>) -> vec4<f32> {
+    let ny = f32(textureDimensions(state_tex).y);
+    let y = uvw.y * ny - 0.5;
+    let j = floor(y + 0.5);
+    let t = y - j;
+    let below = 0.5 * (0.5 - t) * (0.5 - t);
+    let over = 0.5 * (0.5 + t) * (0.5 + t);
+    let half_mid = 0.5 * (0.75 - t * t);
+    let wa = below + half_mid;
+    let wb = over + half_mid;
+    let ya = (j - 0.5 + half_mid / wa) / ny;
+    let yb = (j + 0.5 + over / wb) / ny;
+    return wa * textureSampleLevel(state_tex, linear_clamp, vec3<f32>(uvw.x, ya, uvw.z), 0.0)
+        + wb * textureSampleLevel(state_tex, linear_clamp, vec3<f32>(uvw.x, yb, uvw.z), 0.0);
+}
+
 fn turned(p: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(0.8 * p.x + 0.6 * p.z, p.y, 0.8 * p.z - 0.6 * p.x);
 }
@@ -141,6 +162,8 @@ const FILL_GLOW: f32 = 4.5;
 // Gas glows from this heat up (thousands of kelvin above the air; unburnt fuel counts for
 // half its share, so a flame stands on its wood).
 const GLOWS_FROM: f32 = 0.6;
+// Gas within this much of glowing is read with `state_smooth`.
+const NEAR_GLOW: f32 = 0.15;
 // How much the threshold climbs by a flame's tip: everywhere, and where the gaps are.
 const TIP_EVEN: f32 = 0.2;
 const TIP_GAPS: f32 = 3.2;
@@ -260,7 +283,11 @@ fn fs_volume(in: VsOut) -> @location(0) vec4<f32> {
         // way down: each stands on its own wood.)
         let needs = GLOWS_FROM + up * (TIP_EVEN + TIP_GAPS * up * smoothstep(-0.45, 0.45, gap))
             + free * (0.03 * gap + BODY_GAPS * smoothstep(-0.1, 0.5, lick.w * 0.6 - sway.w * 0.4)) + 0.03;
-        let heat = s.x + 0.5 * s.y - needs;
+        var heat = s.x + 0.5 * s.y - needs;
+        if (heat > -NEAR_GLOW) {
+            let fine = state_smooth(uvw + fold / vol.size.xyz);
+            heat = fine.x + 0.5 * fine.y - needs;
+        }
         let fade = smoothstep(0.0, 0.05, min(min(uvw.x, 1.0 - uvw.x), min(uvw.z, 1.0 - uvw.z)))
             * smoothstep(0.0, 0.06, 1.0 - uvw.y);
         var sigma_hot = 0.0;
