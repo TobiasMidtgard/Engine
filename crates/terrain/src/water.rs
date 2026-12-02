@@ -17,6 +17,11 @@ use crate::ground::GroundTerrain;
 /// last wet centimeters).
 const MIN_DEPTH_M: f64 = 0.02;
 
+/// A point higher than this over a river or lake has none of its water: the lake's level is a
+/// world height on the radial line, and a ship 2,700 km over Earth was held as under a lake
+/// (buoyancy drag took 5.4 km/s in a second). As the colliders' 2 km reach.
+const REACH_ABOVE_M: f64 = 2_000.0;
+
 /// [`Water`]'s query while terrains answer the ground: the inner query's water bodies, then the
 /// terrains' rivers and lakes.
 pub struct TerrainWater {
@@ -48,6 +53,9 @@ impl GroundTerrain {
         let s = self.source.sample(base, up, dir, 1.0);
         let depth = s.water_level_m - s.height;
         if s.water_near < 0.5 || depth < MIN_DEPTH_M {
+            return None;
+        }
+        if (local - base).dot(up) - s.water_level_m > REACH_ABOVE_M {
             return None;
         }
         let surface = self.position + self.rotation * (base + up * s.water_level_m);
@@ -150,6 +158,9 @@ mod tests {
         assert!(s.height < s.water_level_m, "the basin keeps its floor");
         assert!(w.velocity.length() < 1e-6, "lakes are still");
         assert!(t.water(dir_from_lat_lon(40.0, 0.0) * (r + 10.0)).is_none());
+        // Over it, within reach of its water and far out in space.
+        assert!(t.water(dir * (r + 1_500.0)).is_some());
+        assert!(t.water(dir * (r + 2_700_000.0)).is_none());
     }
 
     #[test]

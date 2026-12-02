@@ -633,6 +633,9 @@ fn sync_terrains(
     // Whether a provider is installed, and how many times one was (a diagnostic: the ground
     // is rebuilt only when a terrain is added, removed or moved).
     mut installed: Local<(bool, u32)>,
+    // The ground and woods there were before ours (a game's own, or the flat default), put
+    // back when no terrain answers any more.
+    mut prior: Local<Option<(engine_world::Ground, engine_world::ForestCover)>>,
     // The terrains that answer the ground now: those near the focus.
     mut answering: Local<HashSet<Entity>>,
 ) {
@@ -726,11 +729,17 @@ fn sync_terrains(
         .collect();
     if list.is_empty() {
         if installed.0 {
-            *ground = engine_world::Ground::default();
-            *forest = engine_world::ForestCover::default();
+            // What was there before (a space game far from any planet keeps its own ground,
+            // not a flat plane at y = 0 that physics holds falling ships on).
+            let (g, f) = prior.take().unwrap_or_default();
+            *ground = g;
+            *forest = f;
             installed.0 = false;
         }
     } else {
+        if !installed.0 {
+            *prior = Some((ground.clone(), forest.clone()));
+        }
         let provider = ground::provider(list, &materials);
         *forest = engine_world::ForestCover(provider.clone());
         *ground = engine_world::Ground(provider);
@@ -1463,6 +1472,44 @@ mod tests {
             "ground per point: sample {:.1} us, height {:.1} us",
             full_secs * 1e6 / points.len() as f64,
             alone_secs * 1e6 / points.len() as f64
+        );
+    }
+
+    /// A game's own ground (a space game's: none at all) is back when no terrain answers,
+    /// not the flat plane at y = 0 (physics held a ship 39,000 km from the Moon on it).
+    #[test]
+    fn the_ground_before_the_terrains_is_back_when_they_go() {
+        struct Nowhere;
+        impl engine_world::GroundQuery for Nowhere {
+            fn sample(&self, _: DVec3) -> Option<engine_world::GroundSample> {
+                None
+            }
+        }
+        let mut app = App::new();
+        app.add_plugins(engine_world::WorldPlugin)
+            .add_plugins(TerrainPlugin);
+        app.insert_resource(engine_world::Ground(std::sync::Arc::new(Nowhere)));
+        let pad = FlatPad::default();
+        let t = PlanetTerrain::earthlike(3).with_pad(pad);
+        let tf = t.home_transform(pad);
+        let planet = app.world.spawn((tf, t)).id();
+        app.world.spawn((
+            Transform::from_xyz(0.0, 2.0, 0.0),
+            engine_world::SimulationFocus::default(),
+        ));
+        app.update_n(2);
+        let g = app.world.resource::<engine_world::Ground>().clone();
+        assert!(
+            g.height(DVec3::new(0.0, 2.0, 0.0)).is_some(),
+            "the planet's ground"
+        );
+        app.world.despawn(planet);
+        app.update_n(2);
+        let g = app.world.resource::<engine_world::Ground>().clone();
+        assert_eq!(
+            g.height(DVec3::new(0.0, 2.0, 0.0)),
+            None,
+            "the game's own ground"
         );
     }
 
