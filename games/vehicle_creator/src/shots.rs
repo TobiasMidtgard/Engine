@@ -83,6 +83,15 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             zoom: if vertical { 1.35 } else { 1.5 },
             ..o
         },
+        // The whole test ground from the air, south-east of the hangar.
+        "ground" => Orbit {
+            yaw: 0.55,
+            pitch: 0.5,
+            reach: 1750.0,
+            pan: Vec3::new(0.0, 0.0, -260.0),
+            fov_deg: 34.0,
+            ..o
+        },
         "top" => Orbit {
             yaw: 0.6,
             pitch: 1.2,
@@ -132,9 +141,6 @@ impl ShotPlan {
         let mut shots = Vec::new();
         for (name, d) in designs {
             for v in &views {
-                if v == "fly" && d.kind == CraftKind::Boat {
-                    continue;
-                }
                 if let Some(mut orbit) = view(v, d.kind.vertical()) {
                     // A missile is long and quick off the rail: stand further back.
                     if v == "fly" && d.kind == CraftKind::Missile {
@@ -144,7 +150,8 @@ impl ShotPlan {
                         arg("--fly-s")
                             .and_then(|a| a.parse().ok())
                             .unwrap_or(match d.kind {
-                                CraftKind::Car => 4.0,
+                                CraftKind::Car => 20.0,
+                                CraftKind::Boat => 16.0,
                                 // Long enough to be well clear of the ground: heavier
                                 // planes rotate later.
                                 CraftKind::Plane => {

@@ -1,9 +1,14 @@
-//! Test flight: the design leaves the editor as a real vehicle on the apron (the vehicle
-//! module's physics, or the rocketry module's for rockets, missiles and spaceships) and a
-//! simple pilot flies it, so a design can be seen working: a rocket lights its first stage
-//! and climbs on its plume, a car drives off in a long curve, a plane takes off and climbs,
-//! an airship drops ballast and motors away. The camera follows it; Fly again returns to
+//! Test flight: the design leaves the editor as a real vehicle at its site on the test ground
+//! ([`crate::ground`]: cars on the circuit, boats in the harbour basin, planes on the runway,
+//! rockets and missiles on the pad) with the vehicle module's physics, or the rocketry
+//! module's for rockets, missiles and spaceships. A test pilot flies it (laps the circuit,
+//! loops the basin, takes off and climbs, drops ballast and motors away, stages each stage as
+//! it burns out), or you do from the keyboard. The camera follows it; Fly again returns to
 //! the hangar.
+//!
+//! Your controls: cars W throttle, S brake, A/D steer, Space handbrake; boats W/S ahead and
+//! astern, A/D rudder; aircraft and rockets Shift/Ctrl throttle up/down (Z full, X cut), W/S
+//! pitch (S pulls the nose up), A/D roll, Q/E yaw, Space stages, R/F drop ballast or vent.
 
 use engine::prelude::*;
 use engine::world::VehicleControls;
@@ -11,6 +16,7 @@ use engine_vehicles::craft::{self, CraftKind};
 use engine_vehicles::rocket::Rocket;
 
 use crate::editor::{CraftBody, Editor};
+use crate::ground;
 
 /// The flight under way, if any.
 #[derive(Resource, Debug, Default)]
@@ -19,8 +25,15 @@ pub struct Flight {
     /// Seconds since launch (game time).
     pub t: f32,
     kind: CraftKind,
-    /// Where the body started, so the camera can follow its offset.
+    /// Where the editor shows the craft (the camera frames the editor's bounds moved by the
+    /// body's offset from here).
     start: DVec3,
+    /// Where the body started on the test ground.
+    site: DVec3,
+    /// You fly it instead of the test pilot.
+    pub manual: bool,
+    /// Throttle you have set (aircraft and rockets hold it between key presses), 0..1.
+    set_throttle: f32,
     /// The most thrust seen since the last staging press (rockets), N.
     peak_thrust: f32,
     /// The plane has rotated off the runway, and the speed it does so at (m/s).
@@ -29,6 +42,8 @@ pub struct Flight {
     /// Staging presses made, and when the last one was.
     presses: usize,
     last_press: f32,
+    /// One line on how it is going (speed, height, throttle, stage), for the panel.
+    pub readout: String,
 }
 
 impl Flight {
@@ -36,9 +51,9 @@ impl Flight {
         self.body.is_some()
     }
 
-    /// Where the body started (the camera follows its offset from here).
-    pub fn start(&self) -> DVec3 {
-        self.start
+    /// How far to move the editor's framing to frame a body at `p`.
+    pub fn follow(&self, p: DVec3) -> Vec3 {
+        (p - self.start).as_vec3()
     }
 }
 
@@ -52,43 +67,56 @@ pub fn toggle(world: &mut World) {
 }
 
 pub fn start(world: &mut World) {
+    let manual = world.resource::<Flight>().manual;
     let (design, lift, stall) = {
         let e = world.resource::<Editor>();
         (e.design.clone(), e.lift, e.stats.number("stall_mps"))
     };
-    if design.kind == CraftKind::Boat {
-        world.resource_mut::<Editor>().note =
-            "Boats need water: the apron has none, so this one stays in the hangar.".into();
-        return;
-    }
-    // The airship floats moored where the editor shows it; everything else stands on the
-    // apron.
-    let at = DVec3::new(0.0, lift as f64 + 0.02, 0.0);
-    let transform = Transform::from_translation(at);
+    let editor_at = DVec3::new(0.0, lift as f64 + 0.02, 0.0);
+    // At its site with its lowest point on the ground (a boat's keel at the surface, from
+    // where it settles to its draft).
+    let site = ground::start_for(design.kind).as_dvec3() + DVec3::Y * (lift as f64 + 0.02);
     let body = {
         let mut commands = world.commands();
-        craft::compile::spawn(&mut commands, &design, transform)
+        craft::compile::spawn(&mut commands, &design, Transform::from_translation(site))
     };
     world.flush();
     *world.resource_mut::<Flight>() = Flight {
         body: Some(body),
         t: 0.0,
         kind: design.kind,
-        start: at,
+        start: editor_at,
+        site,
+        manual,
+        set_throttle: 0.0,
         peak_thrust: 0.0,
         rotated: false,
         // A little above the clean stall speed, as a pilot would.
         rotate_at: stall.map_or(28.0, |v| v * 1.15),
         presses: 0,
         last_press: 0.0,
+        readout: String::new(),
     };
-    world.resource_mut::<Editor>().note = match design.kind {
-        CraftKind::Car => "Test drive: full throttle into a long right-hand curve.",
-        CraftKind::Plane => "Test flight: take-off run, rotate, climb out.",
-        CraftKind::Airship => "Test flight: drop ballast, engines ahead.",
-        _ => "Launch: first stage lit, the next ones staged as each burns out.",
-    }
-    .into();
+    let what = if manual {
+        match design.kind {
+            CraftKind::Car => "you drive: W throttle, S brake, A/D steer, Space handbrake",
+            CraftKind::Boat => "you helm: W/S ahead and astern, A/D rudder",
+            CraftKind::Airship => {
+                "you fly: Shift/Ctrl throttle, W/S pitch, Q/E yaw, R drop ballast, F vent"
+            }
+            CraftKind::Plane => "you fly: Shift/Ctrl throttle, W/S pitch, A/D roll, Q/E yaw",
+            _ => "you fly: Space stages, Shift/Ctrl throttle, W/S pitch, A/D roll, Q/E yaw",
+        }
+    } else {
+        match design.kind {
+            CraftKind::Car => "the test driver laps the circuit",
+            CraftKind::Boat => "the test helm loops the basin",
+            CraftKind::Plane => "take-off run, rotate, climb out",
+            CraftKind::Airship => "drop ballast, engines ahead",
+            _ => "first stage lit, the next ones staged as each burns out",
+        }
+    };
+    world.resource_mut::<Editor>().note = format!("At {}: {what}.", ground::site_name(design.kind));
 }
 
 pub fn stop(world: &mut World) {
@@ -103,17 +131,72 @@ pub fn stop(world: &mut World) {
             em.despawn();
         }
     }
-    *world.resource_mut::<Flight>() = Flight::default();
+    let manual = world.resource::<Flight>().manual;
+    *world.resource_mut::<Flight>() = Flight {
+        manual,
+        ..Flight::default()
+    };
     let mut ed = world.resource_mut::<Editor>();
     ed.note.clear();
     // Redraw the editor's craft where it stands.
     ed.built = 0;
 }
 
-/// The test pilot, and the editor's craft kept out of sight meanwhile.
+/// Steering toward a point (x, z) from the body's pose: −1 (left) .. 1 (right), and how far
+/// off the nose the point is (radians, positive to the right).
+pub fn steer_to(tf: &Transform, target: Vec2) -> (f32, f32) {
+    let p = tf.translation.as_vec3();
+    let local = tf.rotation.inverse() * (Vec3::new(target.x, p.y, target.y) - p);
+    let angle = local.x.atan2(-local.z);
+    ((angle * 1.8).clamp(-1.0, 1.0), angle)
+}
+
+/// The test driver's controls on the circuit at `speed` (m/s): steer, throttle, brake.
+pub fn drive_lap(tf: &Transform, speed: f32) -> (f32, f32, f32) {
+    let p = tf.translation.as_vec3();
+    let ahead = (12.0 + speed * 0.8).min(40.0);
+    let target = ground::TRACK.look_ahead(Vec2::new(p.x, p.z), ahead);
+    let (steer, _) = steer_to(tf, target);
+    // Slow for the turns: about 0.9 g round the circuit's radius, and in time to brake.
+    let corner = (0.9 * 9.81 * ground::TRACK.radius).sqrt();
+    // Brake in time: the distance to slow to the corner speed at about 0.65 g, plus margin.
+    let braking = (speed * speed - corner * corner).max(0.0) / (2.0 * 6.4) + 25.0;
+    let next_turn = ground::TRACK.look_ahead(Vec2::new(p.x, p.z), braking);
+    let limit = if ground::TRACK.on_turn(Vec2::new(p.x, p.z)) || ground::TRACK.on_turn(next_turn) {
+        corner
+    } else {
+        70.0
+    };
+    let throttle = if speed < limit { 0.9 } else { 0.0 };
+    let brake = if speed > limit + 2.0 { 0.8 } else { 0.0 };
+    (steer, throttle, brake)
+}
+
+/// The test helm's controls in the basin at `speed` (m/s): rudder and throttle. Fast on the
+/// straights, throttled back for the turns (a planing hull carves wide at speed).
+pub fn helm_loop(tf: &Transform, speed: f32) -> (f32, f32) {
+    let p = tf.translation.as_vec3();
+    let here = Vec2::new(p.x, p.z);
+    let target = ground::BOAT_LOOP.look_ahead(here, (20.0 + speed).min(45.0));
+    let (steer, _) = steer_to(tf, target);
+    let turning = ground::BOAT_LOOP.on_turn(here)
+        || ground::BOAT_LOOP.on_turn(ground::BOAT_LOOP.look_ahead(here, 30.0 + speed * 2.5));
+    // Keep the drives pushing through a turn: their thrust is what turns her.
+    let throttle = if !turning {
+        0.85
+    } else if speed > 12.0 {
+        0.15
+    } else {
+        0.55
+    };
+    (steer, throttle)
+}
+
+/// The test pilot (or your keys), and the editor's craft kept out of sight meanwhile.
 #[allow(clippy::type_complexity)]
 pub fn pilot(
     time: Res<Time>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
     mut flight: ResMut<Flight>,
     mut craft: Query<&mut Transform, (With<CraftBody>, Without<VehicleControls>)>,
     mut q: Query<(
@@ -121,6 +204,7 @@ pub fn pilot(
         &mut VehicleControls,
         Option<&mut Rocket>,
         Option<&engine_vehicles::VehicleTelemetry>,
+        Option<&engine::world::physics::Velocity>,
     )>,
 ) {
     let Some(body) = flight.body else {
@@ -129,59 +213,350 @@ pub fn pilot(
     for mut t in &mut craft {
         t.translation.y = -10_000.0;
     }
-    let Ok((tf, mut c, rocket, tel)) = q.get_mut(body) else {
+    let Ok((tf, mut c, mut rocket, tel, vel)) = q.get_mut(body) else {
         return;
     };
-    flight.t += time.delta_secs();
+    let dt = time.delta_secs();
+    flight.t += dt;
     let t = flight.t;
-    match flight.kind {
-        CraftKind::Car => {
-            c.throttle = 0.85;
-            c.steer = if t > 2.5 { 0.12 } else { 0.0 };
-        }
-        CraftKind::Plane => {
-            c.throttle = 1.0;
-            let v = tel.map_or(0.0, |t| t.airspeed);
-            if v > flight.rotate_at {
-                flight.rotated = true;
+    let speed = vel.map_or(0.0, |v| v.linear.length());
+    if flight.manual {
+        let key = |k: KeyCode| keys.as_ref().is_some_and(|i| i.pressed(k));
+        let axis = |neg: KeyCode, pos: KeyCode| key(pos) as i32 as f32 - key(neg) as i32 as f32;
+        match flight.kind {
+            CraftKind::Car => {
+                c.throttle = if key(KeyCode::W) { 1.0 } else { 0.0 };
+                c.brake = if key(KeyCode::S) { 1.0 } else { 0.0 };
+                // Ease the wheel toward the keys rather than snapping it.
+                let want = axis(KeyCode::A, KeyCode::D);
+                c.steer += (want - c.steer).clamp(-2.5 * dt, 2.5 * dt);
+                c.handbrake = key(KeyCode::Space);
             }
-            // Rotate, then hold the nose about 8° up.
-            let nose = (tf.rotation * Vec3::NEG_Z).y.asin().to_degrees();
-            c.pitch = if flight.rotated {
-                ((8.0 - nose) * 0.15).clamp(-0.5, 1.0)
-            } else {
-                0.0
-            };
-            let right = (tf.rotation * Vec3::X).y.asin().to_degrees();
-            c.steer = (right * 0.03).clamp(-0.3, 0.3);
-        }
-        CraftKind::Airship => {
-            c.lift = if t < 4.0 { 1.0 } else { 0.0 };
-            c.throttle = 0.8;
-        }
-        CraftKind::Boat => {}
-        CraftKind::Rocket | CraftKind::Missile | CraftKind::Spaceship => {
-            c.throttle = 1.0;
-            if let Some(mut r) = rocket {
-                let thrust = r.telemetry.thrust_n;
-                flight.peak_thrust = flight.peak_thrust.max(thrust);
-                // Light the first stage at once; press again a second after the thrust
-                // falls away (a stage burned out, or a separation left nothing lit), while
-                // presses are left and the last one has been made.
-                let pending = flight.presses > r.telemetry.stage;
-                let spent = thrust < (flight.peak_thrust * 0.2).max(1.0);
-                let due = if flight.presses == 0 {
-                    t > 0.2
-                } else {
-                    spent && t - flight.last_press > 1.0
-                };
-                if due && !pending && flight.presses < r.telemetry.stages {
+            CraftKind::Boat => {
+                c.throttle = axis(KeyCode::S, KeyCode::W);
+                let want = axis(KeyCode::A, KeyCode::D);
+                c.yaw += (want - c.yaw).clamp(-2.0 * dt, 2.0 * dt);
+                c.steer = c.yaw;
+            }
+            _ => {
+                let up = axis(KeyCode::ControlLeft, KeyCode::ShiftLeft);
+                flight.set_throttle = (flight.set_throttle + up * 0.6 * dt).clamp(0.0, 1.0);
+                if key(KeyCode::Z) {
+                    flight.set_throttle = 1.0;
+                }
+                if key(KeyCode::X) {
+                    flight.set_throttle = 0.0;
+                }
+                c.throttle = flight.set_throttle;
+                c.pitch = axis(KeyCode::W, KeyCode::S);
+                c.steer = axis(KeyCode::A, KeyCode::D);
+                c.yaw = axis(KeyCode::Q, KeyCode::E);
+                c.lift = axis(KeyCode::F, KeyCode::R);
+                if let Some(r) = rocket.as_mut()
+                    && keys
+                        .as_ref()
+                        .is_some_and(|i| i.just_pressed(KeyCode::Space))
+                {
                     r.stage();
-                    flight.presses += 1;
-                    flight.last_press = t;
-                    flight.peak_thrust = 0.0;
                 }
             }
         }
+    } else {
+        match flight.kind {
+            CraftKind::Car => {
+                let (steer, throttle, brake) = drive_lap(tf, speed);
+                c.steer = steer;
+                c.throttle = throttle;
+                c.brake = brake;
+            }
+            CraftKind::Boat => {
+                let (rudder, throttle) = helm_loop(tf, speed);
+                c.yaw = rudder;
+                c.steer = rudder;
+                c.throttle = if t > 1.5 { throttle } else { 0.0 };
+            }
+            CraftKind::Plane => {
+                c.throttle = 1.0;
+                let v = tel.map_or(0.0, |t| t.airspeed);
+                if v > flight.rotate_at {
+                    flight.rotated = true;
+                }
+                // Rotate, then hold the nose about 8° up.
+                let nose = (tf.rotation * Vec3::NEG_Z).y.asin().to_degrees();
+                c.pitch = if flight.rotated {
+                    ((8.0 - nose) * 0.15).clamp(-0.5, 1.0)
+                } else {
+                    0.0
+                };
+                let right = (tf.rotation * Vec3::X).y.asin().to_degrees();
+                c.steer = (right * 0.03).clamp(-0.3, 0.3);
+            }
+            CraftKind::Airship => {
+                c.lift = if t < 4.0 { 1.0 } else { 0.0 };
+                c.throttle = 0.8;
+            }
+            CraftKind::Rocket | CraftKind::Missile | CraftKind::Spaceship => {
+                c.throttle = 1.0;
+                if let Some(r) = rocket.as_mut() {
+                    let thrust = r.telemetry.thrust_n;
+                    flight.peak_thrust = flight.peak_thrust.max(thrust);
+                    // Light the first stage at once; press again a second after the thrust
+                    // falls away (a stage burned out, or a separation left nothing lit),
+                    // while presses are left and the last one has been made.
+                    let pending = flight.presses > r.telemetry.stage;
+                    let spent = thrust < (flight.peak_thrust * 0.2).max(1.0);
+                    let due = if flight.presses == 0 {
+                        t > 0.2
+                    } else {
+                        spent && t - flight.last_press > 1.0
+                    };
+                    if due && !pending && flight.presses < r.telemetry.stages {
+                        r.stage();
+                        flight.presses += 1;
+                        flight.last_press = t;
+                        flight.peak_thrust = 0.0;
+                    }
+                }
+            }
+        }
+    }
+    let height = (tf.translation.y - flight.site.y) as f32;
+    let mut line = format!(
+        "{:.0} km/h · {:.0} m up · throttle {:.0} %",
+        speed * 3.6,
+        height.max(0.0),
+        c.throttle.abs() * 100.0
+    );
+    if let Some(r) = rocket.as_ref() {
+        line.push_str(&format!(
+            " · stage {}/{} · {}",
+            r.telemetry.stage,
+            r.telemetry.stages,
+            craft::stats::fmt_force(r.telemetry.thrust_n)
+        ));
+    }
+    line.push_str(if flight.manual {
+        " · you fly"
+    } else {
+        " · test pilot"
+    });
+    if flight.readout != line {
+        flight.readout = line;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use engine::core::time::{FixedTime, TimeSource};
+    use engine::world::physics::{Collider, RigidBody, Velocity};
+    use engine::world::{Water, WaterQuery, WaterSample};
+
+    use super::*;
+
+    /// The harbour basin's water, flat.
+    struct Basin;
+    impl WaterQuery for Basin {
+        fn sample(&self, p: DVec3) -> Option<WaterSample> {
+            let d = Vec2::new(p.x as f32, p.z as f32) - ground::BASIN_CENTER;
+            (d.x.abs() < ground::BASIN_HALF.x && d.y.abs() < ground::BASIN_HALF.y).then_some(
+                WaterSample {
+                    surface_height: ground::WATER_Y as f64,
+                    depth: ground::BASIN_DEPTH,
+                    velocity: Vec3::ZERO,
+                    normal: Vec3::Y,
+                },
+            )
+        }
+    }
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins(engine::world::WorldPlugin);
+        app.add_plugins((
+            engine_physics::PhysicsPlugin,
+            engine_vehicles::VehiclesPlugin,
+        ));
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+        app.world.resource_mut::<FixedTime>().set_hz(60.0);
+        app.insert_resource(Water(Arc::new(Basin)));
+        // Solid ground at y = 0 everywhere but the basin, and its floor.
+        let (c, h) = (ground::BASIN_CENTER, ground::BASIN_HALF);
+        for (x0, x1, z0, z1) in [
+            (-3000.0, c.x - h.x, -3000.0, 3000.0),
+            (c.x + h.x, 3000.0, -3000.0, 3000.0),
+            (c.x - h.x, c.x + h.x, -3000.0, c.y - h.y),
+            (c.x - h.x, c.x + h.x, c.y + h.y, 3000.0),
+        ] {
+            let half = Vec3::new((x1 - x0) * 0.5, 1.0, (z1 - z0) * 0.5);
+            app.world.spawn((
+                Transform::from_xyz(((x0 + x1) * 0.5) as f64, -1.0, ((z0 + z1) * 0.5) as f64),
+                RigidBody::fixed(),
+                Collider::cuboid(half),
+            ));
+        }
+        app.world.spawn((
+            Transform::from_xyz(
+                c.x as f64,
+                (ground::WATER_Y - ground::BASIN_DEPTH - 1.0) as f64,
+                c.y as f64,
+            ),
+            RigidBody::fixed(),
+            Collider::cuboid(Vec3::new(h.x, 1.0, h.y)),
+        ));
+        app
+    }
+
+    fn spawn(app: &mut App, preset: &str) -> Entity {
+        let ed = Editor::new(preset);
+        let at = ground::start_for(ed.design.kind).as_dvec3() + DVec3::Y * (ed.lift as f64 + 0.02);
+        let body = {
+            let mut commands = app.world.commands();
+            craft::compile::spawn(&mut commands, &ed.design, Transform::from_translation(at))
+        };
+        app.world.flush();
+        body
+    }
+
+    fn pose(app: &App, e: Entity) -> (Transform, f32) {
+        let tf = *app.world.get::<Transform>(e).unwrap();
+        let v = app
+            .world
+            .get::<Velocity>(e)
+            .map_or(0.0, |v| v.linear.length());
+        (tf, v)
+    }
+
+    fn step(app: &mut App, seconds: f32, mut each: impl FnMut(&mut App)) {
+        for _ in 0..(seconds * 60.0) as usize {
+            each(app);
+            app.update();
+        }
+    }
+
+    /// How far (x, z) is from the course's centre line, metres.
+    fn off_line(course: &ground::Course, p: Vec2) -> f32 {
+        let c = course.center;
+        let dz = (p.y - c.y).abs() - course.half_straight;
+        if dz <= 0.0 {
+            ((p.x - c.x).abs() - course.radius).abs()
+        } else {
+            let end = Vec2::new(c.x, c.y + (p.y - c.y).signum() * course.half_straight);
+            (p.distance(end) - course.radius).abs()
+        }
+    }
+
+    #[test]
+    fn courses_run_clockwise_from_their_start() {
+        for course in [ground::TRACK, ground::BOAT_LOOP] {
+            let pts = course.points(3.0);
+            assert!(pts.len() > 100);
+            let s = course.start();
+            assert!(off_line(&course, s) < 0.5);
+            // From the start the course runs north (−Z) along the west straight.
+            let a = course.look_ahead(s, 30.0);
+            assert!(
+                (a.x - s.x).abs() < 0.5 && a.y < s.y - 25.0,
+                "{a:?} from {s:?}"
+            );
+            for p in &pts {
+                assert!(off_line(&course, *p) < 0.05, "{p:?}");
+            }
+        }
+        // The circuit and the basin loop stay clear of the runway and of each other.
+        const {
+            assert!(
+                ground::TRACK.center.x - ground::TRACK.radius - ground::TRACK_HALF_WIDTH > 60.0
+            );
+            let basin_east = ground::BASIN_CENTER.x + ground::BASIN_HALF.x;
+            assert!(basin_east < -ground::RUNWAY_HALF_WIDTH - 60.0);
+            let b = ground::BOAT_LOOP;
+            assert!(b.center.x + b.radius < basin_east - 40.0);
+            assert!(
+                b.center.y + b.half_straight + b.radius
+                    < ground::BASIN_CENTER.y + ground::BASIN_HALF.y - 40.0
+            );
+        }
+    }
+
+    #[test]
+    fn the_test_driver_laps_the_circuit_on_the_tarmac() {
+        let mut app = app();
+        let car = spawn(&mut app, "coupe");
+        step(&mut app, 1.0, |_| {});
+        let mut travelled = 0.0;
+        let mut worst = 0.0f32;
+        let mut last = pose(&app, car).0.translation;
+        step(&mut app, 70.0, |app| {
+            let (tf, v) = pose(app, car);
+            let (steer, throttle, brake) = drive_lap(&tf, v);
+            let mut c = app.world.get_mut::<VehicleControls>(car).unwrap();
+            c.steer = steer;
+            c.throttle = throttle;
+            c.brake = brake;
+            let p = tf.translation;
+            travelled += (p - last).length();
+            last = p;
+            let off = off_line(&ground::TRACK, Vec2::new(p.x as f32, p.z as f32));
+            worst = worst.max(off);
+        });
+        println!("coupe: {travelled:.0} m round the circuit, at most {worst:.1} m off the line");
+        assert!(travelled > 1_500.0, "only {travelled:.0} m");
+        // Inside the white lines all the way round.
+        assert!(worst < 4.0, "ran {worst:.1} m off the centre line");
+    }
+
+    #[test]
+    fn the_speedboat_floats_and_loops_the_basin() {
+        let mut app = app();
+        let boat = spawn(&mut app, "speedboat");
+        step(&mut app, 6.0, |_| {});
+        let (tf, v) = pose(&app, boat);
+        let y = tf.translation.y as f32;
+        println!(
+            "speedboat afloat at y {y:.2} (water {}), {v:.2} m/s",
+            ground::WATER_Y
+        );
+        assert!(
+            (y - ground::WATER_Y).abs() < 1.5 && v < 1.0,
+            "not floating: y {y:.2}, {v:.2} m/s"
+        );
+        let up = (tf.rotation * Vec3::Y).y;
+        assert!(up > 0.95, "listing: up {up:.2}");
+        let start = tf.translation;
+        let mut worst = 0.0f32;
+        let mut top = 0.0f32;
+        step(&mut app, 60.0, |app| {
+            let (tf, v) = pose(app, boat);
+            let (rudder, throttle) = helm_loop(&tf, v);
+            let mut c = app.world.get_mut::<VehicleControls>(boat).unwrap();
+            c.yaw = rudder;
+            c.steer = rudder;
+            c.throttle = throttle;
+            let p = tf.translation;
+            worst = worst.max(off_line(
+                &ground::BOAT_LOOP,
+                Vec2::new(p.x as f32, p.z as f32),
+            ));
+            top = top.max(v);
+        });
+        let (tf, _) = pose(&app, boat);
+        let moved = (tf.translation - start).length();
+        println!(
+            "speedboat: top speed {:.0} kn, at most {worst:.0} m off its loop, {moved:.0} m from the start",
+            top * 1.944
+        );
+        assert!(top > 8.0, "top speed only {top:.1} m/s");
+        assert!(worst < 15.0, "wandered {worst:.0} m off its loop");
+        let d = Vec2::new(tf.translation.x as f32, tf.translation.z as f32) - ground::BASIN_CENTER;
+        assert!(
+            d.x.abs() < ground::BASIN_HALF.x && d.y.abs() < ground::BASIN_HALF.y,
+            "left the basin: {d:?}"
+        );
     }
 }

@@ -395,11 +395,12 @@ pub static CATALOG: &[PartDef] = &[
         Water,
         false,
         true,
-        "Shaft, strut and bronze screw; pushes only under water. Thrust on +Y.",
+        "Shaft, strut and bronze screw; pushes only under water, and a steerable drive turns its thrust with the helm. Thrust on +Y.",
         [
             num("power_kw", "Power", 5.0, 30000.0, 300.0, 5.0, "kW"),
             num("diameter", "Screw diameter", 0.15, 6.0, 0.55, 0.01, "m"),
-            num("blades", "Blades", 2.0, 7.0, 4.0, 1.0, "")
+            num("blades", "Blades", 2.0, 7.0, 4.0, 1.0, ""),
+            pick("drive", "Drive", &["fixed shaft", "steerable drive"], 0.0)
         ]
     ),
     def!(

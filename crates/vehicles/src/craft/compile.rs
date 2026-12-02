@@ -855,6 +855,42 @@ pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
             ..Default::default()
         });
     }
+    // A hull resists being pushed sideways through the water far more than a rudder does:
+    // without it a boat slides round a turn like a dart (all its side force at the stern)
+    // and needs hundreds of metres to come about. Its underwater body acts as a long, very
+    // low-aspect keel just ahead of amidships (Gerr, "The Nature of Boats": the centre of
+    // lateral resistance sits about 40-45 % of the waterline aft of the bow).
+    if kind == CraftKind::Boat
+        && let Some(h) = placed.iter().find(|p| p.kind == PartKind::Hull)
+    {
+        let shape = HullShape::of(&h.params);
+        let draft = (shape.depth * 0.3).max(0.1);
+        let chord = shape.length * 0.6;
+        let area = draft * chord;
+        // Against the surface the keel's image doubles its span.
+        let aspect = 2.0 * (2.0 * draft).powi(2) / (2.0 * area);
+        let sideways = Quat::from_mat3(&engine_core::math::Mat3::from_cols(
+            Vec3::NEG_Y,
+            Vec3::X,
+            Vec3::Z,
+        ));
+        surfaces.push(AeroSurface {
+            name: "hull keel".into(),
+            position: h.to_craft(Vec3::new(0.0, draft * 0.45, -shape.length * 0.07)),
+            rotation: h.rotation * sideways,
+            chord,
+            span: draft,
+            aspect_ratio: Some(aspect),
+            lift_slope: std::f32::consts::TAU,
+            skin_friction: 0.0,
+            zero_lift_aoa_deg: 0.0,
+            // Low-aspect bodies keep lifting to large drift angles.
+            stall_high_deg: 35.0,
+            stall_low_deg: -35.0,
+            water: true,
+            ..Default::default()
+        });
+    }
     if surfaces.is_empty() {
         None
     } else {
@@ -923,6 +959,11 @@ pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
                     max_thrust_n: t,
                     kind: PropulsorKind::Screw {
                         zero_thrust_speed: v0,
+                        steer_deg: if p.params.choice("drive") == 1 {
+                            30.0
+                        } else {
+                            0.0
+                        },
                     },
                     spool_secs: 1.5,
                     idle: 0.0,

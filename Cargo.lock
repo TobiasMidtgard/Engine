@@ -5415,6 +5415,7 @@ dependencies = [
  "engine_ui",
  "engine_vehicles",
  "engine_vfx",
+ "engine_water",
  "serde",
  "serde_json",
  "tracing",

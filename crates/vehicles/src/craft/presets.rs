@@ -261,9 +261,16 @@ pub fn speedboat() -> CraftDesign {
             on(
                 part(
                     PartKind::Screw,
-                    &[("power_kw", 260.0), ("diameter", 0.48), ("blades", 4.0)],
+                    &[
+                        ("power_kw", 260.0),
+                        ("diameter", 0.48),
+                        ("blades", 4.0),
+                        ("drive", 1.0),
+                    ],
                 ),
-                Attach::surface(0.9, 290.0),
+                // Under the bottom on its shaft, clear of the hull and well below the
+                // waterline even when she is up on the plane.
+                Attach::surface(0.88, 282.0).with_out(0.32),
             ),
             Symmetry::MIRROR,
         ),

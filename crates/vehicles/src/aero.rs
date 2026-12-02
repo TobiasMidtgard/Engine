@@ -398,8 +398,14 @@ pub enum PropulsorKind {
     /// Thrust independent of air (a little higher in vacuum).
     Rocket { vacuum_thrust_n: f32 },
     /// A ship's screw: pushes like a propeller while it is under water (speed through the
-    /// water), not at all in air.
-    Screw { zero_thrust_speed: f32 },
+    /// water), not at all in air. A steerable drive (sterndrive, outboard, azimuth pod)
+    /// turns its thrust up to `steer_deg` about the body's Y with the helm (yaw, or steer if
+    /// that is the larger): positive turns the bow right.
+    Screw {
+        zero_thrust_speed: f32,
+        #[serde(default)]
+        steer_deg: f32,
+    },
 }
 
 /// Fresh to sea water, kg/m³ (surfaces and screws that work in water).
@@ -490,7 +496,9 @@ pub fn propulsion_system(
                         let p = (f.air.pressure_pa / 101_325.0).clamp(0.0, 1.0);
                         e.max_thrust_n * p + vacuum_thrust_n.max(e.max_thrust_n) * (1.0 - p)
                     }
-                    PropulsorKind::Screw { zero_thrust_speed } => {
+                    PropulsorKind::Screw {
+                        zero_thrust_speed, ..
+                    } => {
                         let at = f.to_world(e.position);
                         match water.and_then(|w| w.sample(at)) {
                             Some(w) if w.surface_height > at.y => {
@@ -511,7 +519,18 @@ pub fn propulsion_system(
                 };
                 e.thrust_n = base * e.level * afterburner;
                 e.spin_angle = (e.spin_angle + e.level * 200.0 * dt) % std::f32::consts::TAU;
-                let dir = f.rotation * e.direction.normalize_or_zero();
+                let helm = if controls.yaw.abs() > controls.steer.abs() {
+                    controls.yaw
+                } else {
+                    controls.steer
+                };
+                let turn = match e.kind {
+                    PropulsorKind::Screw { steer_deg, .. } => {
+                        Quat::from_rotation_y(helm.clamp(-1.0, 1.0) * steer_deg.to_radians())
+                    }
+                    _ => Quat::IDENTITY,
+                };
+                let dir = f.rotation * (turn * e.direction.normalize_or_zero());
                 let at = f.to_world(e.position);
                 forces.add_at(dir * e.thrust_n, at);
             }

@@ -1,5 +1,5 @@
-//! The apron the craft stands on: a wide concrete pad with painted guide lines under a late
-//! afternoon sun, and a camera that orbits the craft and frames it whatever its size (a
+//! The hangar apron the craft stands on (the ground around it is [`crate::ground`]): painted
+//! guide lines under a late afternoon sun, and a camera that orbits the craft and frames it whatever its size (a
 //! 1 m missile or a 120 m launcher).
 
 use engine::prelude::*;
@@ -19,6 +19,8 @@ pub struct Orbit {
     pub fov_deg: f32,
     /// Pan offset from the craft's centre (world), metres.
     pub pan: Vec3,
+    /// A fixed distance from the aim point, metres (0 frames the craft, times `zoom`).
+    pub reach: f32,
 }
 
 impl Default for Orbit {
@@ -29,11 +31,12 @@ impl Default for Orbit {
             zoom: 1.0,
             fov_deg: 30.0,
             pan: Vec3::ZERO,
+            reach: 0.0,
         }
     }
 }
 
-/// The ground plane.
+/// The ground's surface tiles.
 #[derive(Component)]
 pub struct Apron;
 
@@ -71,31 +74,6 @@ pub fn setup(
             angular_size_deg: 0.53,
         },
         Transform::default().looking_at(DVec3::new(-0.45, -0.55, -0.7), Vec3::Y),
-    ));
-    // A concrete apron 6 km across, its slabs and guide lines from the concrete preset in
-    // world space.
-    let mut concrete = StandardMaterial::preset(MaterialPreset::Concrete);
-    concrete.mapping = TextureMapping::TriplanarWorld;
-    concrete.texture_scale = 3.0;
-    concrete.base_color = [0.82, 0.8, 0.77, 1.0];
-    commands.spawn((
-        Name::new("apron"),
-        Apron,
-        Transform::default(),
-        MeshRenderer::new(
-            Shape::Plane {
-                size: [6000.0, 6000.0],
-                subdivisions: 1,
-            },
-            concrete,
-        ),
-    ));
-    // Solid for test flights.
-    commands.spawn((
-        Name::new("apron ground"),
-        Transform::from_xyz(0.0, -1.0, 0.0),
-        engine::world::physics::RigidBody::fixed(),
-        engine::world::physics::Collider::cuboid(Vec3::new(3000.0, 1.0, 3000.0)),
     ));
     // Painted guide lines: a yellow cross and a ring under the craft.
     let paint = StandardMaterial::hex(0xd9a520).with_roughness(0.7);
@@ -155,7 +133,7 @@ pub fn orbit_camera(
     let follow = flight
         .body
         .and_then(|b| bodies.get(b).ok())
-        .map_or(Vec3::ZERO, |t| (t.translation - flight.start()).as_vec3());
+        .map_or(Vec3::ZERO, |t| flight.follow(t.translation));
     let (lo, hi) = editor.world_bounds();
     let (lo, hi) = (lo + follow, hi + follow);
     let center = (lo + hi) * 0.5;
@@ -199,8 +177,13 @@ pub fn orbit_camera(
             }
         }
         let aim = center + orbit.pan;
-        let mut eye = aim + orbit_dir(&orbit) * fit * orbit.zoom;
-        eye.y = eye.y.max(0.4);
+        let dist = if orbit.reach > 0.0 {
+            orbit.reach
+        } else {
+            fit * orbit.zoom
+        };
+        let mut eye = aim + orbit_dir(&orbit) * dist;
+        eye.y = eye.y.max(aim.y.min(0.0) + 0.4);
         *t = Transform::from_translation(eye.as_dvec3()).looking_at(aim.as_dvec3(), Vec3::Y);
         if let Projection::Perspective { fov_y_deg, .. } = &mut camera.projection
             && (*fov_y_deg - orbit.fov_deg).abs() > 1e-4

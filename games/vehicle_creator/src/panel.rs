@@ -77,7 +77,11 @@ pub fn setup(world: &mut World) {
             ("Save", "vc.save"),
             ("Load", "vc.load"),
         ]))
-        .child(button_row(&[("Markers", "vc.markers"), ("Fly", "vc.fly")]))
+        .child(button_row(&[
+            ("Markers", "vc.markers"),
+            ("Fly", "vc.fly"),
+            ("{vc_pilot}", "vc.pilot"),
+        ]))
         .children(preset_rows)
         .child(
             El::new()
@@ -104,6 +108,7 @@ pub fn setup(world: &mut World) {
                 .gap(4.0)
         })
         .child(El::text("{vc_title}").class("title"))
+        .child(El::text("{vc_flight}").class("caption"))
         .child(
             El::new()
                 .id("vc_right")
@@ -523,6 +528,11 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
             crate::flight::toggle(world);
             continue;
         }
+        if verb == "pilot" {
+            let mut f = world.resource_mut::<crate::flight::Flight>();
+            f.manual = !f.manual;
+            continue;
+        }
         if verb == "tab" {
             world.resource_mut::<CreatorUi>().tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
             continue;
@@ -688,12 +698,38 @@ pub fn sync(world: &mut World) {
         format!("{} · {} parts", ed.design.name, ed.placed.len())
     };
     {
-        let mut data = world.resource_mut::<UiData>();
         // Only on change: every set bumps the data version the sliders are watched by.
-        for (k, v) in [("vc_status", status), ("vc_title", title)] {
+        let flight = {
+            let f = world.resource::<crate::flight::Flight>();
+            if f.active() {
+                f.readout.clone()
+            } else {
+                String::new()
+            }
+        };
+        let pilot = if world.resource::<crate::flight::Flight>().manual {
+            "Pilot: you"
+        } else {
+            "Pilot: test"
+        }
+        .to_string();
+        let seen = world.resource::<CreatorUi>().data_version;
+        let mut data = world.resource_mut::<UiData>();
+        let before = data.version;
+        for (k, v) in [
+            ("vc_status", status),
+            ("vc_title", title),
+            ("vc_flight", flight),
+            ("vc_pilot", pilot),
+        ] {
             if data.get(k).and_then(|x| x.as_str()) != Some(v.as_str()) {
                 data.set(k, v);
             }
+        }
+        // These lines are ours, not a slider moving: don't read them back as edits.
+        let after = data.version;
+        if seen == before {
+            world.resource_mut::<CreatorUi>().data_version = after;
         }
     }
     let (version, selected, tab) = {

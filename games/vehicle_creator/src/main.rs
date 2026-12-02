@@ -3,7 +3,8 @@
 //! them, shape them with sliders, set symmetry, stages and paint, and read the craft's
 //! physics live (mass, delta-v per stage, thrust-to-weight, stability margin, draft, lift,
 //! 0–100). Left-drag orbits, right-drag pans, scroll zooms. Fly takes the design out as a
-//! real vehicle on the apron (physics, plumes) with a test pilot; Fly again comes back.
+//! real vehicle to its site on the test ground (circuit, harbour basin, runway, launch pad)
+//! with a test pilot, or you at the keys (Pilot); Fly again comes back.
 //!
 //! `cargo run -p vehicle_creator --release -- --headless --size 2560x1440 --shots <dir>`
 //! renders every preset from three views to `<dir>`; `--only coupe,missile` limits the
@@ -13,6 +14,7 @@
 
 mod editor;
 mod flight;
+mod ground;
 mod hangar;
 mod panel;
 mod shots;
@@ -34,10 +36,11 @@ fn main() {
             engine_physics::PhysicsPlugin,
             engine_vehicles::VehiclesPlugin,
             engine_vfx::VfxPlugin,
+            engine_water::WaterPlugin,
         ))
         .insert_resource(editor::Editor::new(&start))
         .init_resource::<flight::Flight>()
-        .add_systems(Startup, hangar::setup)
+        .add_systems(Startup, (hangar::setup, ground::setup))
         .add_systems(
             Update,
             (
