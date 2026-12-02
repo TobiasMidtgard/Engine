@@ -24,24 +24,30 @@ pub(super) const BALL_KIND: f32 = 4.0;
 /// `FallVertex::uv_speed.w` on a sheet of thrown water (`fall_sheet`).
 pub(super) const SHEET_KIND: f32 = 5.0;
 /// Most sheets standing at once.
-const MOST_SHEETS: usize = 160;
+const MOST_SHEETS: usize = 260;
 /// Sheets a meter of the line throws a second, where the water is driven together hardest.
-const SHEET_RATE: f32 = 14.0;
+const SHEET_RATE: f32 = 16.0;
 /// Most clumps and puffs in the air at once.
 const MOST: usize = 2600;
 /// Spots further than this from the eye throw nothing, m.
 const REACH_M: f64 = 80.0;
 /// Clumps a square meter of breaking water throws a second, at energy 1.
-const RATE: f32 = 9.0;
+const RATE: f32 = 13.0;
 /// Readbacks further apart than this count as this long, s (a pause, a hitch).
 const LONGEST_GAP_S: f32 = 0.3;
 /// A thrown sheet leaves at this many times the speed the water was driven together at (a
 /// wave on a wall throws its jet at about three times its own speed, more with air trapped
 /// under it: Cuomo et al. 2010), and no faster than `SHEET_FASTEST` m/s.
 const SHEET_UP: f32 = 2.6;
-const SHEET_FASTEST: f32 = 6.5;
-/// A clump is drawn out along its flight by what it flies in this long, s (a shutter's blur).
-const SMEAR_S: f32 = 1.0 / 30.0;
+const SHEET_FASTEST: f32 = 8.2;
+/// A clump is drawn out along its flight by what it flies in this long, s (a shutter's blur
+/// and the string it leaves as), to at most this many times its own width.
+const SMEAR_S: f32 = 1.0 / 14.0;
+const SMEAR_MOST: f32 = 3.0;
+/// A sheet seen from nearer end-on than this (the cosine between its line and the eye's
+/// right) is turned toward the eye, so that a curtain looked along is a plume and not a
+/// row of edges.
+const SHEET_END_ON: f32 = 0.6;
 
 #[derive(Debug, Clone, Copy)]
 struct Drop {
@@ -174,14 +180,21 @@ impl Spray {
                 Vec3::X
             };
             let line = Vec3::new(-across.z, 0.0, across.x);
-            if self.sheets.len() < MOST_SHEETS && self.rng.f32() < SHEET_RATE * sheet * gap * thin {
+            let sheets = SHEET_RATE * sheet * gap * thin;
+            let sheets = sheets.floor() as usize + usize::from(self.rng.f32() < sheets.fract());
+            for _ in 0..sheets.min(MOST_SHEETS.saturating_sub(self.sheets.len())) {
                 let r = &mut self.rng;
-                let up = (driven * SHEET_UP * r.range(0.85, 1.25) + 0.8).min(SHEET_FASTEST);
+                // Ragged along the line: some of it leaves at half the speed of the rest,
+                // and narrow tongues go highest.
+                let tongue = r.f32();
+                let up = (driven * SHEET_UP * r.range(0.85, 1.25) + 0.8)
+                    .min(SHEET_FASTEST * (0.55 + 0.45 * tongue * tongue));
                 self.sheets.push(Sheet {
-                    at: s.at + (line * r.range(-0.3, 0.3)).as_dvec3(),
+                    at: s.at
+                        + (line * r.range(-0.5, 0.5) + across * r.range(-0.25, 0.25)).as_dvec3(),
                     line,
-                    lean: across * r.range(-0.18, 0.18) * up,
-                    half_m: r.range(0.65, 0.95),
+                    lean: across * r.range(-0.2, 0.2) * up,
+                    half_m: r.range(0.6, 0.95) * (1.0 - 0.45 * tongue * tongue),
                     up,
                     age: 0.0,
                     seed: r.range(0.0, 97.0),
@@ -221,7 +234,7 @@ impl Spray {
                     let side = Vec3::new(r.range(-0.5, 0.5), 0.0, r.range(-0.5, 0.5))
                         * (0.4 + 0.3 * speed);
                     let jitter = Vec3::new(r.range(-0.5, 0.5), 0.0, r.range(-0.5, 0.5));
-                    (jitter, along + side + Vec3::Y * up, up, 1.0)
+                    (jitter, along + side + Vec3::Y * up, up, 0.8)
                 };
                 self.drops.push(Drop {
                     at: s.at + jitter.as_dvec3() + DVec3::Y * 0.05,
@@ -229,7 +242,7 @@ impl Spray {
                     age: 0.0,
                     // Up and down again, the air holding it back a little.
                     life: (2.3 * up / 9.81).clamp(0.3, 1.8),
-                    radius: r.range(0.11, 0.24) * (0.8 + 0.35 * s.energy.min(1.5)) * size,
+                    radius: r.range(0.07, 0.19) * (0.8 + 0.35 * s.energy.min(1.5)) * size,
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     mist: 0.0,
@@ -322,12 +335,18 @@ impl Spray {
             let t = s.age / s.life();
             let foot = rel(s.at);
             let top = foot + Vec3::Y * h + s.lean * s.age;
+            // Looked along, it is turned part of the way to face the eye.
+            let level = Vec3::new(right.x, 0.0, right.z).normalize_or_zero();
+            let facing = s.line.dot(level);
+            let turn = (SHEET_END_ON - facing.abs()).max(0.0) * 1.5;
+            let line = (s.line * if facing < 0.0 { -1.0 } else { 1.0 } + level * turn)
+                .normalize_or(s.line);
             // A little wider at its top than at its foot: it fans out as it rises.
             let corner = |cx: f32, cy: f32| FallVertex {
                 rel_q: (if cy > 0.5 {
-                    top + s.line * (cx * s.half_m * 1.2)
+                    top + line * (cx * s.half_m * 1.2)
                 } else {
-                    foot + s.line * (cx * s.half_m)
+                    foot + line * (cx * s.half_m)
                 })
                 .extend(0.0)
                 .to_array(),
@@ -364,7 +383,7 @@ impl Spray {
                 (up * r, right * r)
             } else {
                 let dir = flight / speed;
-                let stretch = (speed * SMEAR_S / r).min(1.6);
+                let stretch = (speed * SMEAR_S / r).min(SMEAR_MOST);
                 (
                     (right * dir.x + up * dir.y) * r * (1.0 + stretch),
                     (right * dir.y - up * dir.x) * r,
@@ -506,7 +525,7 @@ mod tests {
         let clumps: Vec<_> = spray.drops.iter().filter(|d| d.mist == 0.0).collect();
         assert!(clumps.len() > 80, "{} clumps", clumps.len());
         // A sheet standing on the line: thin across it, as long as the line, and going up
-        // well over a meter (2.5 m/s driven together leaves at about 6.5 m/s).
+        // well over a meter (2.5 m/s driven together leaves at 6 to 8 m/s).
         let off = clumps.iter().map(|d| (d.at.x - 4.0).abs()).sum::<f64>() / clumps.len() as f64;
         assert!(off < 0.35, "{off} m off the line on average");
         let (lo, hi) = clumps.iter().fold((f64::MAX, f64::MIN), |(lo, hi), d| {
@@ -517,7 +536,7 @@ mod tests {
             .iter()
             .map(|d| d.vel.y + 9.81 * d.age)
             .fold(0.0, f32::max);
-        assert!((3.0..9.0).contains(&top), "thrown up at {top} m/s at most");
+        assert!((3.0..9.5).contains(&top), "thrown up at {top} m/s at most");
         // And the sheets themselves stand on it: a few to the meter, along the line, a
         // meter high or so at their highest, and gone when they have fallen back.
         assert!(
@@ -527,10 +546,30 @@ mod tests {
         );
         for sheet in &spray.sheets {
             assert!(sheet.line.x.abs() < 1e-3 && (sheet.line.z.abs() - 1.0).abs() < 1e-3);
-            assert!((sheet.at.x - 4.0).abs() < 1e-6);
+            assert!((sheet.at.x - 4.0).abs() < 0.26);
             let peak = sheet.up * sheet.up / (2.0 * 9.81);
-            assert!((1.2..2.3).contains(&peak), "a sheet {peak} m high");
+            assert!((0.9..3.6).contains(&peak), "a sheet {peak} m high");
         }
+        // Ragged: its tongues stand well over the rest of it.
+        let (low, high) = spray.sheets.iter().fold((f32::MAX, 0.0f32), |(lo, hi), s| {
+            (lo.min(s.up), hi.max(s.up))
+        });
+        assert!(high > 1.3 * low, "sheets leave at {low} to {high} m/s");
+        // Looked along (the eye's right across the line), a sheet is turned to the eye:
+        // its card is as wide on the screen as it is seen from the side, or nearly.
+        let mut end_on = Vec::new();
+        spray.cards(|p| p.as_vec3(), Vec3::X, Vec3::Y, &mut end_on);
+        let first: Vec<_> = end_on
+            .iter()
+            .filter(|v| v.uv_speed[3] == SHEET_KIND)
+            .take(2)
+            .collect();
+        let wide = (first[1].rel_q[0] - first[0].rel_q[0]).abs();
+        let long = (first[1].rel_q[2] - first[0].rel_q[2]).abs();
+        assert!(
+            wide > 0.5 * long,
+            "{wide} m across the eye for {long} m along it"
+        );
         let mut cards = Vec::new();
         spray.cards(|p| p.as_vec3(), Vec3::X, Vec3::Y, &mut cards);
         let sheets = cards.iter().filter(|v| v.uv_speed[3] == SHEET_KIND).count();

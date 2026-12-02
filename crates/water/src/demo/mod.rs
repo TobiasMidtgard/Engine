@@ -731,8 +731,8 @@ pub const VIEWS: &[DemoView] = &[
         warmup_secs: 10.0,
         quick_warmup: false,
     },
-    // The water caster's scenes ([`bender`]; the stop starts them with `water.bend`, six
-    // seconds on, and its still is taken as the water lands).
+    // The water caster's scenes ([`bender`]; the stop starts them with `water.bend` after a
+    // lead, and its still is taken as the water lands, or as the two waves' curtain stands).
     DemoView {
         key: "water_bend",
         name: "Sea cove: a ball of water drawn up, carried and dropped beside the crates",
@@ -744,11 +744,12 @@ pub const VIEWS: &[DemoView] = &[
     },
     DemoView {
         key: "water_clash",
-        name: "Sea cove: two balls of water dropped at once, their waves meeting",
-        eye: [-49.5, 7.8, 4.0],
-        target: [-55.5, 4.2, 10.4],
+        name: "Sea cove: two balls of water hurled at each other, their waves meeting head-on",
+        eye: [-42.0, 9.0, -6.0],
+        target: [-55.5, 4.0, 8.5],
         hour: 15.0,
-        warmup_secs: 12.6,
+        // (Three seconds of lead, and the curtain stands 7.2 s into the scene.)
+        warmup_secs: 10.2,
         quick_warmup: false,
     },
 ];

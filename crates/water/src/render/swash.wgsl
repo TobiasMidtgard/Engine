@@ -40,7 +40,7 @@ struct Params {
 @group(0) @binding(12) var out_b: texture_storage_2d<rgba16float, write>; // sheen, damp, mark, bed (m over the datum)
 @group(0) @binding(13) var<storage, read> waves: array<vec4<f32>>;        // per wave: (dir x, z, k, amp), (ω, phase at the corner, 0, 0)
 @group(0) @binding(14) var<storage, read_write> press: array<f32>;        // pressure head of what stands in the water (m)
-@group(0) @binding(15) var<storage, read> pushes: array<vec4<f32>>;      // per push: (x, z from the corner, radius, depth), (stir x, z, foam, stirs 1/0); then from MAX_PUSHES per pour: (x, z, radius, depth), (velocity x, z, foam, 0)
+@group(0) @binding(15) var<storage, read> pushes: array<vec4<f32>>;      // per push: (x, z from the corner, radius, depth), (stir x, z, foam, stirs 1/0); then from MAX_PUSHES per pour, four: (x, z, radius, depth), (velocity x, z, foam, 0), (half the line it lands along, x, z; 0, 0), unused
 @group(0) @binding(16) var<storage, read_write> reach: array<vec4<f32>>; // per meter: (damp, breaking, its level, its wall share), (its velocity x, z, 0, 0), (mean depth, mean velocity x, z, mean level or NONE where it doesn't run free), (where in the meter it breaks hardest, x, z from its middle in meters; what throws it up there, x, z in m/s)
 @group(0) @binding(17) var<storage, read_write> froth: array<vec4<f32>>; // air under the surface, breaking now, sand stirred up, unused
 @group(0) @binding(18) var out_c: texture_storage_2d<rgba16float, write>; // the same, for the water shader
@@ -570,6 +570,12 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
     // the rock is drawn there; the rest is drawn as a dry cell is.
     var drawn = c.x;
     var seen = 1.0;
+    // A rock has no sand to stir up into the water over it, and foam stranded on it runs
+    // off with the film it lay on: no milky skirt round it, no web of white left on its top.
+    if ((u32(g.w) & 2u) != 0u) {
+        fr.z = 0.0;
+        s.z = 0.0;
+    }
     if ((u32(g.w) & 2u) != 0u && c.x > DRY_M) {
         let over = smoothstep(ROCK_FILM_M, 2.0 * ROCK_FILM_M, c.x);
         level = mix(dry_level(w.i, w.j, g), level, over);
@@ -616,11 +622,18 @@ fn push(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: v
     // What lands on it (`crate::swash::SwashField::pour`): its depth, its momentum, its foam.
     if (w.band) {
         for (var m = 0u; m < u32(params.shift.w); m++) {
-            let a = pushes[2u * (MAX_PUSHES + m)];
-            let dist = length(p - a.xy) / max(a.z, params.grid.y * 0.75);
+            let at = 2u * (MAX_PUSHES + 2u * m);
+            let a = pushes[at];
+            // Round its middle, or along its line where it lands as a front.
+            let across = pushes[at + 2u].xy;
+            let rel = p - a.xy;
+            let len2 = dot(across, across);
+            var along = 0.0;
+            if (len2 > 0.0) { along = clamp(dot(rel, across) / len2, -1.0, 1.0); }
+            let dist = length(rel - across * along) / max(a.z, params.grid.y * 0.75);
             if (dist > 2.0) { continue; }
             let add = a.w * exp(-2.0 * dist * dist);
-            let b = pushes[2u * (MAX_PUSHES + m) + 1u];
+            let b = pushes[at + 1u];
             if (add < 0.0) {
                 // Drawn up out of it: what is left keeps its speed.
                 if (c.x > DRY_M) {

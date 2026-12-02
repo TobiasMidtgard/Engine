@@ -1027,17 +1027,21 @@ impl SwashField {
         let cell = self.cell as f64;
         for d in pours.iter().take(MAX_POURS) {
             let r = d.radius.max(self.cell * 0.75);
-            let reach = (r * 2.0 / self.cell).ceil() as i64;
             let c = ((d.pos - self.origin) / cell).floor();
-            let (i0, i1) = ((c.x as i64 - reach).max(0), (c.x as i64 + reach).min(n - 1));
-            let (j0, j1) = ((c.y as i64 - reach).max(0), (c.y as i64 + reach).min(n - 1));
+            let reach = |across: f32| ((r * 2.0 + across.abs()) / self.cell).ceil() as i64;
+            let (ri, rj) = (reach(d.across.x), reach(d.across.y));
+            let (i0, i1) = ((c.x as i64 - ri).max(0), (c.x as i64 + ri).min(n - 1));
+            let (j0, j1) = ((c.y as i64 - rj).max(0), (c.y as i64 + rj).min(n - 1));
             for j in j0..=j1 {
                 for i in i0..=i1 {
                     if !self.band[(j as usize / TILE) * (self.n / TILE) + i as usize / TILE] {
                         continue;
                     }
                     let p = self.cell_center(i as usize, j as usize);
-                    let dist = (p - d.pos).length() as f32 / r;
+                    let dist = d.dist(p, r);
+                    if dist > 2.0 {
+                        continue;
+                    }
                     let add = d.depth_m * (-2.0 * dist * dist).exp();
                     let w = &mut self.water[(j * n + i) as usize];
                     if add < 0.0 {
@@ -1113,19 +1117,44 @@ pub struct Pour {
     pub vel: Vec2,
     /// How much of it is white water, 0..1.
     pub foam: f32,
+    /// Landing as a front and not a round heap: from `pos - across` to `pos + across`
+    /// (world x/z, m), `radius` to either side of that line. Zero: round.
+    pub across: Vec2,
 }
 
 impl Pour {
     /// `volume_m3` of water landing round `pos`, spread over `radius`.
     pub fn of(pos: DVec2, radius: f32, volume_m3: f32) -> Self {
-        // A Gaussian exp(-2 d²/r²) holds π r²/2 of its height.
+        Self::front(pos, radius, Vec2::ZERO, volume_m3)
+    }
+
+    /// `volume_m3` of water landing along the line from `pos - across` to `pos + across`,
+    /// spread `radius` to either side of it.
+    pub fn front(pos: DVec2, radius: f32, across: Vec2, volume_m3: f32) -> Self {
+        // A Gaussian exp(-2 d²/r²) holds π r²/2 of its height round a point and r √(π/2)
+        // per meter of a line.
+        let area = 0.5 * std::f32::consts::PI * radius * radius
+            + 2.0 * across.length() * radius * std::f32::consts::FRAC_PI_2.sqrt();
         Self {
             pos,
             radius,
-            depth_m: volume_m3 / (0.5 * std::f32::consts::PI * radius * radius),
+            depth_m: volume_m3 / area,
             vel: Vec2::ZERO,
             foam: 0.5,
+            across,
         }
+    }
+
+    /// How far `p` is from where it lands, in radii.
+    fn dist(&self, p: DVec2, radius: f32) -> f32 {
+        let rel = (p - self.pos).as_vec2();
+        let len2 = self.across.length_squared();
+        let along = if len2 > 0.0 {
+            (rel.dot(self.across) / len2).clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        (rel - self.across * along).length() / radius
     }
 }
 
@@ -1155,7 +1184,9 @@ impl SwashLink {
     pub fn add_pour(&self, pour: Pour) {
         let mut pours = self.pours.lock();
         if let Some(p) = pours.iter_mut().find(|p| {
-            p.pos.distance_squared(pour.pos) < 0.01 && (p.radius - pour.radius).abs() < 0.01
+            p.pos.distance_squared(pour.pos) < 0.01
+                && (p.radius - pour.radius).abs() < 0.01
+                && p.across.distance_squared(pour.across) < 0.01
         }) {
             let all = p.depth_m + pour.depth_m;
             if all > 0.0 {
@@ -2103,6 +2134,49 @@ mod tests {
             at(&s, mid) < 0.45,
             "the middle still {} m deep",
             at(&s, mid)
+        );
+    }
+
+    #[test]
+    fn water_landing_as_a_front_lies_along_its_line_and_runs_on_as_a_wave() {
+        let mut s = shallows(0.3);
+        let v0 = s.volume();
+        let mid = DVec2::new(5.0, 8.0);
+        // Three cubic meters over a line 5 m long across x, thrown on at 4 m/s.
+        let mut front = Pour::front(mid, 0.8, Vec2::new(0.0, 2.5), 3.0);
+        front.vel = Vec2::new(4.0, 0.0);
+        s.pour(&[front]);
+        let gained = s.volume() - v0;
+        assert!((gained - 3.0).abs() < 0.05, "3 m3 poured, {gained} m3 kept");
+        let at = |s: &SwashField, p: DVec2| {
+            let g = (p / 0.125).floor();
+            s.water[g.y as usize * 128 + g.x as usize].h
+        };
+        // As deep at its ends as in its middle, and nothing a little way past them.
+        let (middle, end) = (at(&s, mid), at(&s, mid + DVec2::new(0.0, 2.4)));
+        assert!(
+            (middle - end).abs() < 0.05 * middle,
+            "{middle} m and {end} m"
+        );
+        assert!(at(&s, mid + DVec2::new(0.0, 4.5)) < 0.301);
+        // A second on, a wave has passed 4 m ahead of it all along the line, and none
+        // behind it to speak of.
+        let ahead = [mid + DVec2::new(4.0, 0.0), mid + DVec2::new(4.0, 2.0)];
+        let behind = mid - DVec2::new(4.0, 0.0);
+        let (mut passed, mut back) = ([0.0f32; 2], 0.0f32);
+        for _ in 0..90 {
+            s.push(&[], 1.0 / 60.0);
+            s.step(1.0 / 60.0, 6.0);
+            for (p, a) in passed.iter_mut().zip(ahead) {
+                *p = p.max(at(&s, a));
+            }
+            back = back.max(at(&s, behind));
+        }
+        assert!(passed[0] > 0.5 && passed[1] > 0.45, "{passed:?} m over 0.3");
+        assert!(
+            back < 0.6 * passed[0],
+            "{back} m went back, {} on",
+            passed[0]
         );
     }
 

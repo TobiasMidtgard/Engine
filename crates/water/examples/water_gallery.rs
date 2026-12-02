@@ -12,7 +12,9 @@
 //! (the surf only runs while frames are drawn); `GALLERY_SERIES=n,step` takes n more pictures of
 //! each view, `step` frames apart; `GALLERY_WATER_QUALITY=ultra` sets how fine the shallows run.
 //! `GALLERY_BEND=ball|clash` starts the water caster's scene at a view (`bend`, `clash`) and
-//! `GALLERY_FILM=n` then saves the next n frames (30 a second), for a film. `GALLERY_EYE=x,y,z,
+//! `GALLERY_FILM=n` then saves the next n frames (30 a second), for a film
+//! (`GALLERY_BEND_LEAD=s`: the scene waits that long first, as a tour stop's does, the sea
+//! calming meanwhile). `GALLERY_EYE=x,y,z,
 //! x,y,z` takes the views asked for from that eye, looking at that point; `GALLERY_FILM_SKIP=n`
 //! runs n frames before a film starts.
 //!
@@ -202,9 +204,9 @@ const VIEWS: &[(&str, [f64; 3], [f64; 3])] = &[
     ("cove_rocks", [-67.5, 6.2, 0.0], [-56.5, 3.8, 2.5]),
     ("cove_air", [-70.0, 46.0, 4.1], [-66.0, 3.8, 4.0]),
     // The water caster's scenes (`GALLERY_BEND`): over the caster's shoulder along the beach,
-    // and from behind and above with the two balls either side.
+    // and from up the beach at one end, the two balls held out over the shallows.
     ("bend", [-46.2, 5.9, -3.3], [-51.5, 4.9, 2.0]),
-    ("clash", [-49.5, 7.8, 4.0], [-55.5, 4.2, 10.4]),
+    ("clash", [-42.0, 9.0, -6.0], [-55.5, 4.0, 8.5]),
 ];
 
 fn main() {
@@ -533,7 +535,12 @@ fn main() {
         // (`water.bend`), and `GALLERY_FILM=n`: the next n frames, every one a picture
         // (`<view>_f0001.png` on; 30 a second).
         if let Ok(scene) = std::env::var("GALLERY_BEND") {
-            let args = serde_json::json!({ "scene": scene });
+            // (`GALLERY_BEND_LEAD=s`: the scene's own lead, as a tour stop gives it.)
+            let lead = std::env::var("GALLERY_BEND_LEAD")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .unwrap_or(0.0);
+            let args = serde_json::json!({ "scene": scene, "lead_s": lead });
             match engine_core::registry::call_api(&mut app.world, "water.bend", args) {
                 Ok(_) => eprintln!("water.bend {scene}"),
                 Err(e) => eprintln!("water.bend {scene}: {e}"),

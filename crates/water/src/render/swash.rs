@@ -387,7 +387,7 @@ impl SwashGpu {
             ),
             pushes: buffer(
                 "water swash pushes",
-                ((MAX_PUSHES + MAX_POURS) * 32) as u64,
+                ((MAX_PUSHES + 2 * MAX_POURS) * 32) as u64,
                 storage_dst,
             ),
             push_count: 0,
@@ -501,14 +501,17 @@ impl SwashGpu {
         }
         // What stands in the water, from the grid's corner.
         // And what lands on it, after them.
-        let mut pushes = [[[0.0f32; 4]; 2]; MAX_PUSHES + MAX_POURS];
+        // (A pour takes two entries: the second holds the line it lands along.)
+        let mut pushes = [[[0.0f32; 4]; 2]; MAX_PUSHES + 2 * MAX_POURS];
         self.pour_count = pours.len().min(MAX_POURS) as u32;
-        for (g, d) in pushes[MAX_PUSHES..].iter_mut().zip(pours.iter()) {
+        let (pairs, _) = pushes[MAX_PUSHES..].as_chunks_mut::<2>();
+        for (g, d) in pairs.iter_mut().zip(pours.iter()) {
             let at = (d.pos - bed.origin).as_vec2();
-            *g = [
+            g[0] = [
                 [at.x, at.y, d.radius, d.depth_m],
                 [d.vel.x, d.vel.y, d.foam, 0.0],
             ];
+            g[1] = [[d.across.x, d.across.y, 0.0, 0.0], [0.0; 4]];
         }
         let latest = link.pushes();
         self.push_count = latest.len().min(MAX_PUSHES) as u32;
@@ -795,7 +798,16 @@ impl SwashGpu {
                 let mut raw: Vec<f32> = all.iter().flatten().copied().collect();
                 raw.extend_from_slice(&bed.bed);
                 raw.extend_from_slice(&bed.still);
-                let path = std::path::Path::new(&dir).join(format!("swash-{}.bin", bed.version));
+                // `ENGINE_WATER_SWASH_EVERY=<frames>`: one file per reading, numbered, for
+                // how it changes over a scene.
+                static TAKEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                let name = if std::env::var_os("ENGINE_WATER_SWASH_EVERY").is_some() {
+                    let k = TAKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    format!("swash-{}-{k:04}.bin", bed.version)
+                } else {
+                    format!("swash-{}.bin", bed.version)
+                };
+                let path = std::path::Path::new(&dir).join(name);
                 let _ = std::fs::write(&path, bytemuck::cast_slice(&raw));
             }
             eprintln!(
@@ -875,7 +887,11 @@ impl SwashGpu {
         }
         if let Some((probe, frames, pending)) = &mut self.probe {
             *frames += 1;
-            if *frames >= 30 && !*pending {
+            let every = std::env::var("ENGINE_WATER_SWASH_EVERY")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30);
+            if *frames >= every && !*pending {
                 *frames = 0;
                 *pending = true;
                 let size = (n * n * 16) as u64;

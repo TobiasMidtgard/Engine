@@ -3,8 +3,9 @@
 //!
 //! Two scenes, started by `water.bend`: `ball`, one ball drawn up, carried in over the
 //! beach and dropped at the water's edge beside some empty crates, a drift log and a
-//! hauled-up rowboat, which its wave carries up the sand; and `clash`, two balls thrown down
-//! at each other a few meters apart in the shallows, whose waves meet head-on between them.
+//! hauled-up rowboat, which its wave carries up the sand; and `clash`, two balls hurled at
+//! each other along the shallows from twenty meters apart, each landing as a wave: the two
+//! run together over clear water and meet head-on.
 //! The caster is a person the animation module builds ([`BodyRequest`]); the casting itself
 //! is ours.
 
@@ -89,15 +90,15 @@ impl Scene {
                 ),
             ],
             Self::Clash => vec![
-                (0.0, Act::Stand((1.2, 8.0))),
+                (0.0, Act::Stand((3.4, 7.5))),
                 (0.4, Act::Gesture("reach")),
                 (
                     0.6,
                     Act::Gather {
                         ball: 0,
-                        from: (-5.5, 9.0),
-                        to: (-2.8, 2.6, 5.8),
-                        volume_m3: 5.0,
+                        from: (-5.5, 1.5),
+                        to: (-3.2, 3.4, -3.0),
+                        volume_m3: 14.0,
                         secs: 2.8,
                     },
                 ),
@@ -105,26 +106,28 @@ impl Scene {
                     0.6,
                     Act::Gather {
                         ball: 1,
-                        from: (-5.5, 11.6),
-                        to: (-2.8, 2.6, 14.6),
-                        volume_m3: 5.0,
+                        from: (-5.5, 13.5),
+                        to: (-3.2, 3.4, 18.0),
+                        volume_m3: 14.0,
                         secs: 2.8,
                     },
                 ),
                 (4.3, Act::Gesture("heavy_swing")),
-                // Thrown down at each other, so their waves meet head-on between them.
+                // Hurled at each other along the beach from twenty meters apart: each lands
+                // as a front across its way, and the two waves run together over clear
+                // water and meet head-on in front of the caster.
                 (
                     4.75,
                     Act::Drop {
                         ball: 0,
-                        push: Vec3::new(0.0, -3.5, 2.5),
+                        push: Vec3::new(0.0, -0.5, 5.5),
                     },
                 ),
                 (
                     4.75,
                     Act::Drop {
                         ball: 1,
-                        push: Vec3::new(0.0, -3.5, -2.5),
+                        push: Vec3::new(0.0, -0.5, -5.5),
                     },
                 ),
             ],

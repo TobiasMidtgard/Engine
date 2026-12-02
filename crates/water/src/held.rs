@@ -168,6 +168,25 @@ impl HeldLink {
 const ROPE_BEADS: usize = 9;
 /// A falling ball lands when this much of its radius is under the surface.
 const LAND_DEPTH: f32 = 0.5;
+/// A ball coming down faster than this over the ground (m/s) starts to land as a front
+/// across its way and not a round heap, and from this fast fully.
+const THROWN_MS: (f32, f32) = (3.8, 5.0);
+/// Half the width of that front, in the ball's radii.
+const FRONT_RADII: f32 = 1.7;
+
+/// `pour_m3` of a ball of radius `r` coming down at `at` with `velocity`, as the swash takes
+/// it. Let fall, it lands as a round heap; hurled, it is flung out flat across its way as
+/// it hits and lands as a front, which runs on as a wave.
+fn landing(at: DVec3, velocity: Vec3, r: f32, pour_m3: f32) -> Pour {
+    let flat = Vec2::new(velocity.x, velocity.z);
+    let hurled = ((flat.length() - THROWN_MS.0) / (THROWN_MS.1 - THROWN_MS.0)).clamp(0.0, 1.0);
+    let across = flat.perp().normalize_or_zero() * (r * FRONT_RADII * hurled);
+    let spread = spread_of(r) * (1.0 - 0.3 * hurled);
+    let mut pour = Pour::front(DVec2::new(at.x, at.z), spread, across, pour_m3);
+    pour.vel = flat * 0.6;
+    pour.foam = 0.3;
+    pour
+}
 
 /// What a ball and the rope it is drawn up on look like `done` (0..1) of the way through its
 /// gathering: the ball itself, then beads from the water's surface up to it, swaying.
@@ -269,7 +288,9 @@ pub fn held_water_system(
                 let r = spread_of(radius_of(full_m3)) * 0.8;
                 let xz = DVec2::new(from.x, from.z);
                 let mut pour = Pour::of(xz, r, -took);
-                pour.foam = 0.6;
+                // (A little froth where it leaves the surface: a ring of lace, not a white
+                // disc under the ball.)
+                pour.foam = 0.2;
                 swash.add_pour(pour);
                 pushes.write(WaterDisturbance {
                     position: from,
@@ -323,10 +344,7 @@ pub fn held_water_system(
                     left_m3 * dt / secs
                 };
                 let r = radius_of(h.volume_m3);
-                let mut pour = Pour::of(DVec2::new(at.x, at.z), spread_of(r), pour_m3);
-                pour.vel = Vec2::new(h.velocity.x, h.velocity.z) * 0.6;
-                pour.foam = 0.3;
-                swash.add_pour(pour);
+                swash.add_pour(landing(at, h.velocity, r, pour_m3));
                 let left = left_m3 - pour_m3;
                 if left <= 1e-6 {
                     commands.entity(entity).despawn();
@@ -403,6 +421,22 @@ mod tests {
             assert!((back - v).abs() < 1e-4 * v.max(1.0), "{v} m3 -> {r} m");
         }
         assert_eq!(radius_of(-1.0), 0.0);
+    }
+
+    #[test]
+    fn a_ball_let_fall_lands_round_and_a_hurled_one_as_a_front_across_its_way() {
+        let r = radius_of(14.0);
+        let at = DVec3::new(3.0, 0.0, 5.0);
+        let let_fall = landing(at, Vec3::new(1.0, -6.0, 2.0), r, 2.0);
+        assert_eq!(let_fall.across, Vec2::ZERO);
+        let hurled = landing(at, Vec3::new(0.0, -6.0, 5.5), r, 2.0);
+        // Along z it flew: its front lies along x, wider than the ball, and it lands
+        // going the way it flew.
+        assert!(hurled.across.y.abs() < 1e-5 && hurled.across.x.abs() > 1.5 * r);
+        assert!(hurled.vel.y > 3.0 && hurled.vel.x == 0.0);
+        // Either way all of it lands: a front is shallower than a heap of the same water.
+        assert!(hurled.depth_m < let_fall.depth_m && hurled.depth_m > 0.0);
+        assert_eq!(hurled.pos, DVec2::new(3.0, 5.0));
     }
 
     #[test]

@@ -140,7 +140,7 @@ while it loads (`WaterLoading::is_ready` waits for them), so the spawn itself on
 | Pond, spill ditch and culvert | Water pooling at the foot of the stream, a drain |
 | Two rain showers | Raindrop rings on water, puddles filling in hollows |
 | Sea cove west of the hill: a sandy bay, a half-meter swell, boulders in the surf (`demo::cove`) | The surf zone: the swell breaking into bores, white water and the air under it, spray, wash round the boulders, run-up and backwash on the sand |
-| A water caster on the cove's beach (`demo::bender`, console `water.bend {"scene": "ball"\|"clash"}`) | Held water: a ball drawn up out of the surf, carried and dropped beside crates, a log and a hauled-up rowboat, which its wave carries up the sand; two balls dropped at once, their waves running into each other |
+| A water caster on the cove's beach (`demo::bender`, console `water.bend {"scene": "ball"\|"clash"}`) | Held water: a ball drawn up out of the surf, carried and dropped beside crates, a log and a hauled-up rowboat, which its wave carries up the sand; two balls hurled at each other along the shallows from twenty meters apart, each landing as a wave front (`swash::Pour::front`), the two fronts meeting head-on in a ridge and a curtain of thrown water |
 
 `tests/demo_area.rs` runs the area for 12 s without drawing and checks each case: floating order
 by density, the ice block's freeboard, the concrete block on the bed, the stream running and the
@@ -162,7 +162,10 @@ compare.
 `GALLERY_BEND=ball|clash` starts the water caster's scene at the views `bend` and
 `clash`, and `GALLERY_FILM=n` saves the next n frames (30 a second) for a film; the caster's
 body is only in the showcase (`showcase --headless --film water_bend --secs 15`), where the
-animation module builds it.
+animation module builds it. `ENGINE_WATER_SWASH_DEBUG=<dir>` prints what the surf's grid holds
+and dumps it there now and then (water, sand, targets, bed, still, as raw f32s);
+`ENGINE_WATER_SWASH_EVERY=6` makes that a numbered file every six frames, for how a scene's
+waves grow, run and meet (pictures taken with the dump on come out with black ground).
 
 To try shader changes without rebuilding, point `ENGINE_WATER_SHADER` at a copy of
 `src/render/water.wgsl`; the gallery and the showcase then load the shader from that file.

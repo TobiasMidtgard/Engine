@@ -1373,7 +1373,7 @@ pub fn demo_views(z: &Zone) -> Vec<View> {
                     // lead for the surf to come in.
                     let scene = match v.key {
                         "water_bend" => Some(r#"{"scene": "ball", "lead_s": 4}"#),
-                        "water_clash" => Some(r#"{"scene": "clash", "lead_s": 4}"#),
+                        "water_clash" => Some(r#"{"scene": "clash", "lead_s": 3}"#),
                         _ => None,
                     };
                     match scene {
