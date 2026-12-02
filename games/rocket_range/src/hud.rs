@@ -103,16 +103,8 @@ pub fn update(
     set(&mut data, "v_surface", json!(tel.speed));
     set(&mut data, "climb", json!(climb));
     set(&mut data, "gamma", json!(gamma));
-    set(
-        &mut data,
-        "ap_km",
-        json!((tel.apoapsis_m - 6_371_000.0).max(-6_371_000.0) / 1e3),
-    );
-    set(
-        &mut data,
-        "pe_km",
-        json!((tel.periapsis_m - 6_371_000.0).max(-6_371_000.0) / 1e3),
-    );
+    set(&mut data, "ap_km", json!(apsis_km(tel.apoapsis_m)));
+    set(&mut data, "pe_km", json!(apsis_km(tel.periapsis_m)));
     set(&mut data, "mach", json!(rt.mach));
     set(&mut data, "q_kpa", json!(rt.q_pa / 1e3));
     set(&mut data, "max_q_kpa", json!(rt.max_q_pa / 1e3));
@@ -135,4 +127,13 @@ pub fn update(
         "rails",
         json!(if railed { "   on rails" } else { "" }),
     );
+}
+
+/// An apsis as the HUD shows it: telemetry already gives it as a height above the surface
+/// (an escape orbit's apoapsis is infinite, and JSON has no infinity).
+fn apsis_km(m: f64) -> f64 {
+    if m.is_nan() {
+        return 0.0;
+    }
+    m.clamp(-6_371_000.0, 1.0e12) / 1e3
 }

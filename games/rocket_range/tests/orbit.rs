@@ -44,7 +44,7 @@ impl Miss {
         self.position_m = self.position_m.max(dp);
         self.velocity_ms = self.velocity_ms.max(dv);
         self.rows.push(format!(
-            "{:.1},{label},{:.1},{},{:.3},{:.5}",
+            "{:.1},\"{label}\",{:.1},{},{:.3},{:.5}",
             clock(app) - kepler.epoch,
             r.length() - 6_371_000.0,
             app.world.get::<OnRails>(ship).is_some(),

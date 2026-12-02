@@ -121,6 +121,10 @@ fn shot_list() -> Vec<Shot> {
     ]
 }
 
+/// Seconds of flight a frame between pictures, and while one is taken.
+const FLY_S: f64 = 4.0;
+const SETTLE_S: f64 = 0.05;
+
 impl Film {
     pub fn from_args() -> Option<Film> {
         let args: Vec<String> = std::env::args().collect();
@@ -139,12 +143,15 @@ impl Film {
 
     pub fn install(self, app: &mut App) {
         let _ = std::fs::create_dir_all(&self.dir);
-        // Half a second of flight a frame (30 physics steps): the whole climb in ~1 500
-        // frames, and each picture frame waits a few frames for the view to settle.
+        // Four seconds of flight a frame between pictures (240 physics steps; a software
+        // renderer takes seconds a frame at 1440p), a twentieth around each picture while
+        // the view settles, and the pad's picture before the engines light.
         let mut time = app.world.resource_mut::<Time>();
-        time.set_source(TimeSource::Manual { step_secs: 0.5 });
-        time.set_max_delta(1.0);
-        app.world.resource_mut::<FixedTime>().set_max_steps(64);
+        time.set_source(TimeSource::Manual {
+            step_secs: SETTLE_S,
+        });
+        time.set_max_delta(FLY_S + 0.5);
+        app.world.resource_mut::<FixedTime>().set_max_steps(300);
         app.insert_resource(self).add_systems(Update, run);
     }
 }
@@ -159,13 +166,14 @@ fn run(
     guidance: Query<&AscentGuidance>,
     mut shots: ResMut<Screenshots>,
     mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
 ) {
     film.frames += 1;
     let Some(ship) = range.ship else {
         return;
     };
     let list = shot_list();
-    if film.frames > 60 && !film.launched {
+    if film.shot >= 1 && !film.launched {
         film.launched = true;
         commands.entity(ship).insert(AscentGuidance {
             handover_gamma_deg: 19.1,
@@ -182,7 +190,14 @@ fn run(
         exit.write(AppExit::Success);
         return;
     };
-    if !(shot.when)(&g, film.frames) {
+    let due = (shot.when)(&g, film.frames);
+    let step = if due || !film.launched {
+        SETTLE_S
+    } else {
+        FLY_S
+    };
+    time.set_source(TimeSource::Manual { step_secs: step });
+    if !due {
         return;
     }
     if film.waited == 0 {
