@@ -98,8 +98,11 @@ const WET_CLINGS: f32 = 0.4;
 /// [`STICKS`]` * d` not at all, and further by [`SLIDES`]` * d` less (Coulomb's friction, in
 /// positions), at most [`GRIPS_MOST`] m a substep. Without it a lock lying on a shoulder never
 /// rests: its grown shape draws it over the shoulder, it falls back and starts again.
-const STICKS: f32 = 0.8;
-const SLIDES: f32 = 0.55;
+/// (No more than hair on cloth does, which holds on a slope of about 27 degrees: at 0.8 and
+/// 0.55, 39 degrees, the locks a hard head shake threw onto a shoulder stayed wherever they
+/// landed, laid out along it toward the arm as a fan, when the hair itself had come to rest.)
+const STICKS: f32 = 0.5;
+const SLIDES: f32 = 0.35;
 const GRIPS_MOST: f32 = 0.0004;
 /// Of a point's slide along the body, the contact itself takes at most this times how far the
 /// point was pressed in.
