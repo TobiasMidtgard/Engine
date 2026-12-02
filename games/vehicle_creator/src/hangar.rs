@@ -90,6 +90,13 @@ pub fn setup(
             concrete,
         ),
     ));
+    // Solid for test flights.
+    commands.spawn((
+        Name::new("apron ground"),
+        Transform::from_xyz(0.0, -1.0, 0.0),
+        engine::world::physics::RigidBody::fixed(),
+        engine::world::physics::Collider::cuboid(Vec3::new(3000.0, 1.0, 3000.0)),
+    ));
     // Painted guide lines: a yellow cross and a ring under the craft.
     let paint = StandardMaterial::hex(0xd9a520).with_roughness(0.7);
     for (size, at) in [
@@ -126,6 +133,8 @@ pub fn orbit_camera(
     ui: Option<Res<engine_ui::input::UiInputState>>,
     editor: Res<Editor>,
     window: Res<engine::core::window::Window>,
+    flight: Res<crate::flight::Flight>,
+    bodies: Query<&Transform, Without<Orbit>>,
     mut cams: Query<(&mut Transform, &mut Orbit, &mut Camera)>,
     mut dragging: Local<(bool, bool)>,
 ) {
@@ -142,7 +151,13 @@ pub fn orbit_camera(
     if !mouse.pressed(MouseButton::Right) {
         dragging.1 = false;
     }
+    // A test flight's camera rides along with the body.
+    let follow = flight
+        .body
+        .and_then(|b| bodies.get(b).ok())
+        .map_or(Vec3::ZERO, |t| (t.translation - flight.start()).as_vec3());
     let (lo, hi) = editor.world_bounds();
+    let (lo, hi) = (lo + follow, hi + follow);
     let center = (lo + hi) * 0.5;
     let aspect = window.width.max(1) as f32 / window.height.max(1) as f32;
     for (mut t, mut orbit, mut camera) in &mut cams {

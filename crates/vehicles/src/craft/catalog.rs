@@ -573,11 +573,12 @@ pub static CATALOG: &[PartDef] = &[
         Air,
         false,
         false,
-        "Crew and passenger car with windows; faces -Z.",
+        "Crew and passenger car with windows, or an open boat cockpit; faces -Z.",
         [
             num("length", "Length", 1.5, 40.0, 9.0, 0.1, "m"),
             num("width", "Width", 1.0, 8.0, 2.6, 0.05, "m"),
-            num("height", "Height", 1.0, 6.0, 2.3, 0.05, "m")
+            num("height", "Height", 1.0, 6.0, 2.3, 0.05, "m"),
+            pick("style", "Style", &["enclosed cabin", "open cockpit"], 0.0)
         ]
     ),
     def!(

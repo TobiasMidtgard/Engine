@@ -23,7 +23,7 @@ pub struct Editor {
     pub symmetry: Symmetry,
     /// Bumped by every change; the craft is redrawn when it moves on.
     pub version: u64,
-    built: u64,
+    pub built: u64,
     pub body: Option<Entity>,
     pub placed: Vec<Placed>,
     pub stats: CraftStats,
@@ -326,13 +326,16 @@ pub fn markers(
     mut commands: Commands,
     editor: Res<Editor>,
     old: Query<Entity, With<Marker>>,
+    flight: Res<crate::flight::Flight>,
     mut last: Local<(u64, Option<u32>, bool, bool)>,
 ) {
+    // None while a test flight is out (the editor's craft is hidden).
+    let flying = flight.active();
     let key = (
         editor.version,
         editor.selected,
-        editor.show_markers,
-        editor.show_nodes,
+        editor.show_markers && !flying,
+        editor.show_nodes && !flying,
     );
     if *last == key {
         return;
@@ -386,6 +389,9 @@ pub fn markers(
             mr,
         ));
     };
+    if flying {
+        return;
+    }
     if editor.show_markers {
         // Each marker sits inside the hull, so a pin carries it out: up above a plane, car
         // or boat (its fore-and-aft place is what matters), out to the side of a rocket.

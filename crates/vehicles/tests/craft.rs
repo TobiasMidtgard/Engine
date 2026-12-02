@@ -119,6 +119,46 @@ fn prop_plane_takes_off() {
     );
 }
 
+/// The airliner, with its cabin load, still takes off on a runway's length and climbs out
+/// with the nose held about 8 degrees up.
+#[test]
+fn twin_jet_takes_off() {
+    let mut app = app();
+    let jet = spawn_preset(&mut app, "twin_jet", 0.0);
+    run_for(&mut app, 1.0);
+    let start = transform(&app, jet).translation;
+    let ground_h = height(&app, jet);
+    controls(&mut app, jet, |c| c.throttle = 1.0);
+    let mut rotated = false;
+    let mut n = 0;
+    let took_off = run_until(&mut app, 90.0, |app| {
+        let v = velocity(app, jet).linear.length();
+        let tf = transform(app, jet);
+        let nose = (tf.rotation * Vec3::NEG_Z).y.asin().to_degrees();
+        n += 1;
+        if n % 600 == 0 {
+            println!(
+                "t {:.0} v {v:.1} h {:.2} nose {nose:.1} deg",
+                n as f32 / 60.0,
+                height(app, jet) - ground_h
+            );
+        }
+        rotated |= v > 70.0;
+        if rotated {
+            controls(app, jet, |c| {
+                c.pitch = ((8.0 - nose) * 0.15).clamp(-0.5, 1.0)
+            });
+        }
+        height(app, jet) - ground_h > 30.0
+    });
+    let tf = transform(&app, jet);
+    let run = (tf.translation - start).length();
+    let v = velocity(&app, jet).linear.length();
+    println!("twin jet: {took_off:?} s to 30 m, {v:.1} m/s, {run:.0} m from brake release");
+    assert!(took_off.is_some(), "never climbed 30 m (at {v:.1} m/s)");
+    assert!(run < 2_600.0, "needed {run:.0} m to climb 30 m");
+}
+
 #[test]
 fn airship_climbs_when_it_drops_ballast() {
     let mut app = app();

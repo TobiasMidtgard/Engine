@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use engine::prelude::*;
-use engine_vehicles::craft::{CraftDesign, presets};
+use engine_vehicles::craft::{CraftDesign, CraftKind, presets};
 
 use crate::editor::Editor;
 use crate::hangar::Orbit;
@@ -19,7 +19,29 @@ struct Shot {
     file: String,
     design: CraftDesign,
     orbit: Orbit,
+    /// Seconds of test flight before the shot (the `fly` view).
+    fly_s: Option<f32>,
 }
+
+/// Where a `fly` shot's test flight is.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+enum FlyPhase {
+    #[default]
+    Idle,
+    WantStart,
+    /// Frames of flight left.
+    Flying(u32),
+    /// The clock all but stopped, the picture settling.
+    Settling,
+    WantStop,
+}
+
+/// Game seconds per frame while a test flight runs in a shot.
+const FLY_STEP: f64 = 0.1;
+/// Long flights take longer steps, up to the frame clamp, so that no flight renders more than
+/// about this many frames (each frame is drawn, which is slow on a software renderer).
+const FLY_FRAMES: f64 = 160.0;
+const FLY_STEP_MAX: f64 = 0.25;
 
 #[derive(Resource, Debug)]
 pub struct ShotPlan {
@@ -29,6 +51,8 @@ pub struct ShotPlan {
     settled: u32,
     requested: bool,
     completed_before: u64,
+    fly: FlyPhase,
+    clock: Option<engine::core::time::TimeSource>,
 }
 
 fn view(name: &str, vertical: bool) -> Option<Orbit> {
@@ -50,6 +74,13 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             yaw: std::f32::consts::FRAC_PI_2,
             pitch: 0.05,
             zoom: 0.85,
+            ..o
+        },
+        // A test flight from a little way off and low, so a rocket's plume shows.
+        "fly" => Orbit {
+            yaw: if vertical { 0.7 } else { 2.0 },
+            pitch: if vertical { 0.08 } else { 0.18 },
+            zoom: if vertical { 1.35 } else { 1.5 },
             ..o
         },
         "top" => Orbit {
@@ -101,11 +132,35 @@ impl ShotPlan {
         let mut shots = Vec::new();
         for (name, d) in designs {
             for v in &views {
-                if let Some(orbit) = view(v, d.kind.vertical()) {
+                if v == "fly" && d.kind == CraftKind::Boat {
+                    continue;
+                }
+                if let Some(mut orbit) = view(v, d.kind.vertical()) {
+                    // A missile is long and quick off the rail: stand further back.
+                    if v == "fly" && d.kind == CraftKind::Missile {
+                        orbit.zoom *= 1.7;
+                    }
+                    let fly_s = (v == "fly").then(|| {
+                        arg("--fly-s")
+                            .and_then(|a| a.parse().ok())
+                            .unwrap_or(match d.kind {
+                                CraftKind::Car => 4.0,
+                                // Long enough to be well clear of the ground: heavier
+                                // planes rotate later.
+                                CraftKind::Plane => {
+                                    let stall = craft_stall(&d).unwrap_or(25.0);
+                                    (stall * 0.55).clamp(24.0, 40.0)
+                                }
+                                CraftKind::Airship => 10.0,
+                                CraftKind::Missile => 1.2,
+                                _ => 7.0,
+                            })
+                    });
                     shots.push(Shot {
                         file: format!("{name}_{v}.png"),
                         design: d.clone(),
                         orbit,
+                        fly_s,
                     });
                 }
             }
@@ -117,6 +172,8 @@ impl ShotPlan {
             settled: 0,
             requested: false,
             completed_before: 0,
+            fly: FlyPhase::Idle,
+            clock: None,
         })
     }
 }
@@ -140,7 +197,14 @@ pub fn run_shots(
             plan.next += 1;
             plan.requested = false;
             plan.settled = 0;
+            if shot.fly_s.is_some() {
+                plan.fly = FlyPhase::WantStop;
+            }
         }
+        return;
+    }
+    if plan.fly != FlyPhase::Idle && plan.fly != FlyPhase::Settling {
+        // The test flight is starting, flying or ending (`fly_shots`).
         return;
     }
     if editor.design != shot.design {
@@ -180,6 +244,12 @@ pub fn run_shots(
         }
     }
     plan.settled += 1;
+    if shot.fly_s.is_some() && plan.fly == FlyPhase::Idle {
+        if plan.settled >= 4 {
+            plan.fly = FlyPhase::WantStart;
+        }
+        return;
+    }
     if plan.settled >= SETTLE_FRAMES {
         let _ = std::fs::create_dir_all(&plan.dir);
         let path = plan.dir.join(&shot.file);
@@ -187,4 +257,68 @@ pub fn run_shots(
         shots.request(path);
         plan.requested = true;
     }
+}
+
+/// Runs a `fly` shot's test flight: starts it, steps the clock [`FLY_STEP`] a frame for the
+/// flight's seconds, all but stops it while the picture settles, then ends the flight.
+pub fn fly_shots(world: &mut World) {
+    use engine::core::time::TimeSource;
+    let (phase, fly_s) = {
+        let Some(plan) = world.get_resource::<ShotPlan>() else {
+            return;
+        };
+        (plan.fly, plan.shots.get(plan.next).and_then(|s| s.fly_s))
+    };
+    let set_step = |world: &mut World, step: f64| {
+        world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual { step_secs: step });
+    };
+    match phase {
+        FlyPhase::WantStart => {
+            let clock = world.resource::<Time>().source();
+            crate::flight::start(world);
+            let secs = fly_s.unwrap_or(5.0) as f64;
+            let step = (secs / FLY_FRAMES).clamp(FLY_STEP, FLY_STEP_MAX);
+            set_step(world, step);
+            // 60 Hz physics needs 15 steps for the longest frame step.
+            world
+                .resource_mut::<engine::core::time::FixedTime>()
+                .set_max_steps(16);
+            let frames = (secs / step).ceil() as u32;
+            let mut plan = world.resource_mut::<ShotPlan>();
+            plan.clock = Some(clock);
+            plan.fly = FlyPhase::Flying(frames);
+        }
+        FlyPhase::Flying(n) => {
+            if n % 20 == 0 {
+                tracing::info!("test flight: {n} frames to go");
+            }
+            if n == 0 {
+                set_step(world, 1e-4);
+                let mut plan = world.resource_mut::<ShotPlan>();
+                plan.fly = FlyPhase::Settling;
+                plan.settled = 0;
+            } else {
+                world.resource_mut::<ShotPlan>().fly = FlyPhase::Flying(n - 1);
+            }
+        }
+        FlyPhase::WantStop => {
+            crate::flight::stop(world);
+            world
+                .resource_mut::<engine::core::time::FixedTime>()
+                .set_max_steps(8);
+            let clock = world.resource_mut::<ShotPlan>().clock.take();
+            if let Some(c) = clock {
+                world.resource_mut::<Time>().set_source(c);
+            }
+            world.resource_mut::<ShotPlan>().fly = FlyPhase::Idle;
+        }
+        FlyPhase::Idle | FlyPhase::Settling => {}
+    }
+}
+
+/// The design's clean stall speed, m/s.
+fn craft_stall(d: &CraftDesign) -> Option<f32> {
+    engine_vehicles::craft::stats::stats(d).number("stall_mps")
 }

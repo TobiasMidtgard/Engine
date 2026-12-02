@@ -398,7 +398,16 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
         }
         PartKind::Tube => {
             let r = 0.5 * (p.get("radius_top") + p.get("radius_bottom"));
-            area * (5.0 + 8.0 * r) * finish_factor(p) * 0.9
+            let shell = area * (5.0 + 8.0 * r) * finish_factor(p) * 0.9;
+            // A passenger cabin (it has windows) carries its floor, seats, galleys, systems,
+            // passengers, bags and the fuel they fly on: an A320 is about 2 t per metre of
+            // its 3.95 m fuselage at take-off, so ≈ 1.1 t per metre per metre of radius.
+            let cabin = if p.choice("windows") > 0 {
+                1_100.0 * p.get("length") * r
+            } else {
+                0.0
+            };
+            shell + cabin
         }
         PartKind::Nose => area * (4.0 + 1.5 * p.get("radius")) * finish_factor(p),
         // Wall areal mass grows with radius (hoop stress at the same pressure): a Falcon 9

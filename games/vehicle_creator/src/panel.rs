@@ -77,6 +77,7 @@ pub fn setup(world: &mut World) {
             ("Save", "vc.save"),
             ("Load", "vc.load"),
             ("Markers", "vc.markers"),
+            ("Fly", "vc.fly"),
         ]))
         .children(preset_rows)
         .child(
@@ -519,6 +520,10 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
             continue;
         };
         let (verb, arg) = rest.split_once(':').unwrap_or((rest, ""));
+        if verb == "fly" {
+            crate::flight::toggle(world);
+            continue;
+        }
         if verb == "tab" {
             world.resource_mut::<CreatorUi>().tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
             continue;

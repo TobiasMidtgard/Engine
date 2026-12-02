@@ -4,7 +4,7 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use engine_core::math::{Quat, Vec2, Vec3};
+use engine_core::math::{Mat4, Quat, Vec2, Vec3};
 use engine_render::Mesh;
 
 use super::materials::Mat;
@@ -1211,7 +1211,7 @@ fn propeller(d: &mut Drawn, p: &Params, paint: Paint) {
         let q = Quat::from_rotation_z(a);
         let root = r * 0.42;
         let chord = |t: f32| {
-            let c = rad * 0.13 * (1.0 - 0.35 * t);
+            let c = rad * 0.16 * (1.0 - 0.3 * t);
             if t > 0.82 {
                 c * (1.0 - ((t - 0.82) / 0.18).powi(2)).max(0.08).sqrt()
             } else {
@@ -1224,14 +1224,20 @@ fn propeller(d: &mut Drawn, p: &Params, paint: Paint) {
         let le = |t: f32| q * (center(t) - dir(t) * chord(t) * 0.35);
         let te = |t: f32| q * (center(t) + dir(t) * chord(t) * 0.65);
         let up = q * Vec3::Z;
-        pieces.push(piece(
-            Mat::Trim,
-            airfoil(le, te, up, 0.1, 0.03, (0.0, 1.0), (0.0, 0.93), 10, 8),
-        ));
-        pieces.push(piece(
-            Mat::Satin(0xe2b21b),
-            airfoil(le, te, up, 0.1, 0.03, (0.0, 1.0), (0.93, 1.0), 2, 8),
-        ));
+        // Faces outward from the blade's own span line, whichever way round it points (the
+        // loft's winding follows its span direction, which turns over with the blade).
+        let axis = q * Vec3::X;
+        let line = Vec3::Z * (r * 0.35);
+        let out = move |pt: Vec3| {
+            let rel = pt - line;
+            rel - axis * rel.dot(axis)
+        };
+        let mut blade = airfoil(le, te, up, 0.1, 0.03, (0.0, 1.0), (0.0, 0.93), 10, 8);
+        orient(&mut blade, out);
+        let mut tip = airfoil(le, te, up, 0.1, 0.03, (0.0, 1.0), (0.93, 1.0), 2, 8);
+        orient(&mut tip, out);
+        pieces.push(piece(Mat::Trim, blade));
+        pieces.push(piece(Mat::Satin(0xe2b21b), tip));
     }
     let blur_disc = revolve(&[(0.0, rad), (0.0, r * 0.4)], 64, 0.0, 89.0);
     d.movers.push(Mover::Prop {
@@ -1844,6 +1850,10 @@ fn hull(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
 
 fn gondola(d: &mut Drawn, p: &Params, paint: Paint) {
     let (l, w, ht) = (p.get("length"), p.get("width"), p.get("height"));
+    if p.choice("style") == 1 {
+        open_cockpit(d, l, w, ht, paint);
+        return;
+    }
     let r = w.min(ht) * 0.22;
     d.add(
         Mat::Panels(paint.own),
@@ -1877,6 +1887,222 @@ fn gondola(d: &mut Drawn, p: &Params, paint: Paint) {
             Vec3::new(0.0, -ht * 0.5 + 0.03, 0.0),
             Vec3::new(w * 0.5 - r * 0.6, 0.04, l * 0.5 - r * 0.6),
             0.02,
+        ),
+    );
+}
+
+/// A runabout's open cockpit on the deck: a helm console under a wraparound windscreen with
+/// a chrome frame, a wheel and throttle on the starboard side, two bucket seats on pedestals
+/// and a bench across the stern, inside low gunwales with grab rails.
+fn open_cockpit(d: &mut Drawn, l: f32, w: f32, ht: f32, paint: Paint) {
+    let yb = -ht * 0.5;
+    let (hw, hl) = (w * 0.5, l * 0.5);
+    let vinyl = Mat::Satin(0xece6d6);
+    let piping = Mat::Satin(paint.accent);
+    // Gunwales along both sides, with a chrome grab rail on top.
+    let gh = ht * 0.36;
+    let gw = (w * 0.035).clamp(0.03, 0.12);
+    for s in [-1.0f32, 1.0] {
+        d.add(
+            Mat::Gloss(paint.own),
+            rbox(
+                Vec3::new(s * (hw - gw), yb + gh * 0.5, 0.0),
+                Vec3::new(gw, gh * 0.5, hl),
+                gw * 0.6,
+            ),
+        );
+        let rail_y = yb + gh + 0.07;
+        let (z0, z1) = (-hl + l * 0.3, hl - l * 0.08);
+        let x = s * (hw - gw);
+        d.add(
+            Mat::Chrome,
+            pipe(
+                &[
+                    Vec3::new(x, yb + gh, z0),
+                    Vec3::new(x, rail_y, z0 + 0.06),
+                    Vec3::new(x, rail_y, z1 - 0.06),
+                    Vec3::new(x, yb + gh, z1),
+                ],
+                0.014,
+                8,
+            ),
+        );
+    }
+    // The helm console across the bow end of the cockpit.
+    let dash_l = l * 0.22;
+    let dash_h = ht * 0.5;
+    let yd = yb + dash_h;
+    let zd = -hl + dash_l * 0.5;
+    d.add(
+        Mat::Gloss(paint.own),
+        rbox(
+            Vec3::new(0.0, yb + dash_h * 0.5, zd),
+            Vec3::new(hw - gw * 2.0, dash_h * 0.5, dash_l * 0.5),
+            0.05,
+        ),
+    );
+    // A dark instrument panel facing the helm, with two dials.
+    let panel_q = Quat::from_rotation_x(-0.45);
+    let panel_c = Vec3::new(hw * 0.45, yd + 0.01, zd + dash_l * 0.3);
+    d.add(
+        Mat::Trim,
+        rbox_rot(
+            panel_c,
+            Vec3::new(hw * 0.32, 0.012, dash_l * 0.22),
+            0.01,
+            panel_q,
+        ),
+    );
+    for k in [-1.0f32, 1.0] {
+        let c = panel_c + panel_q * Vec3::new(k * hw * 0.14, 0.014, 0.0);
+        d.add(
+            Mat::Chrome,
+            toolkit::transformed(
+                revolve(
+                    &[(0.0, 0.0), (0.0, 0.055), (0.012, 0.055), (0.012, 0.0)],
+                    20,
+                    0.0,
+                    30.0,
+                ),
+                Mat4::from_rotation_translation(panel_q, c),
+            ),
+        );
+    }
+    // Wraparound windscreen: forward in the middle, swept back at its ends, raked aft.
+    let n = 18;
+    let arc = |y: f32, back: f32, shrink: f32| -> Vec<Vec3> {
+        (0..=n)
+            .map(|i| {
+                let u = i as f32 / n as f32 * 2.0 - 1.0;
+                let x = u * (hw - gw * 2.0) * shrink;
+                let z = -hl + dash_l * 0.25 + dash_l * 0.8 * u * u + back;
+                Vec3::new(x, y, z)
+            })
+            .collect()
+    };
+    let top_y = yb + ht;
+    let rake = (top_y - yd) * 0.55;
+    let rows = vec![arc(yd - 0.01, 0.0, 1.0), arc(top_y, rake, 0.93)];
+    let mut screen = toolkit::grid(&rows, false, false, |i, j| {
+        Vec2::new(j as f32 / n as f32 * w, i as f32 * (top_y - yd))
+    });
+    orient(&mut screen, |p| {
+        Vec3::new(0.0, 0.0, -1.0) + Vec3::new(p.x, 0.0, 0.0) * 0.2
+    });
+    let mut inner = screen.clone();
+    toolkit::flip_faces(&mut inner);
+    d.add(Mat::Glass, merged([screen, inner]));
+    d.add(Mat::Chrome, pipe(&rows[1], 0.016, 8));
+    for end in [0, n] {
+        d.add(Mat::Chrome, pipe(&[rows[0][end], rows[1][end]], 0.016, 8));
+    }
+    // Wheel and throttle at the starboard helm.
+    let wheel_c = Vec3::new(hw * 0.45, yd + 0.12, zd + dash_l * 0.55);
+    let wheel_q = Quat::from_rotation_x(-0.9);
+    let rim: Vec<Vec3> = (0..=24)
+        .map(|i| {
+            let a = i as f32 / 24.0 * TAU;
+            wheel_c + wheel_q * Vec3::new(a.cos() * 0.17, 0.0, a.sin() * 0.17)
+        })
+        .collect();
+    d.add(Mat::Trim, pipe(&rim, 0.016, 8));
+    for k in 0..3 {
+        let a = k as f32 / 3.0 * TAU + 0.5;
+        let tip = wheel_c + wheel_q * Vec3::new(a.cos() * 0.16, 0.0, a.sin() * 0.16);
+        d.add(Mat::Chrome, rod(wheel_c, tip, 0.009, 6));
+    }
+    d.add(
+        Mat::Chrome,
+        rod(
+            wheel_c,
+            wheel_c + wheel_q * Vec3::new(0.0, -0.16, 0.0),
+            0.02,
+            8,
+        ),
+    );
+    let lever = Vec3::new(hw * 0.88, yd, zd + dash_l * 0.35);
+    d.add(
+        Mat::Chrome,
+        rod(lever, lever + Vec3::new(0.0, 0.16, 0.06), 0.012, 6),
+    );
+    d.add(
+        Mat::Trim,
+        rbox(lever + Vec3::new(0.0, 0.17, 0.065), Vec3::splat(0.03), 0.02),
+    );
+    // Bucket seats on chrome pedestals behind the console.
+    let seat_w = (hw * 0.4).clamp(0.2, 0.32);
+    let zs = -hl + dash_l + l * 0.2;
+    for s in [-1.0f32, 1.0] {
+        let x = s * hw * 0.45;
+        let base_y = yb + ht * 0.42;
+        d.add(
+            Mat::Chrome,
+            rod(
+                Vec3::new(x, yb, zs),
+                Vec3::new(x, base_y - 0.05, zs),
+                0.04,
+                10,
+            ),
+        );
+        d.add(
+            vinyl,
+            rbox(
+                Vec3::new(x, base_y, zs),
+                Vec3::new(seat_w, 0.06, seat_w * 0.95),
+                0.05,
+            ),
+        );
+        let back_q = Quat::from_rotation_x(0.22);
+        let back_c = Vec3::new(x, base_y + ht * 0.25, zs + seat_w * 0.95);
+        d.add(
+            vinyl,
+            rbox_rot(back_c, Vec3::new(seat_w, ht * 0.25, 0.06), 0.05, back_q),
+        );
+        d.add(
+            piping,
+            rbox_rot(
+                back_c + back_q * Vec3::new(0.0, ht * 0.08, 0.0),
+                Vec3::new(seat_w + 0.004, 0.025, 0.064),
+                0.015,
+                back_q,
+            ),
+        );
+    }
+    // A bench across the stern.
+    let zb = hl - l * 0.14;
+    let bench_y = yb + ht * 0.3;
+    d.add(
+        vinyl,
+        rbox(
+            Vec3::new(0.0, bench_y, zb),
+            Vec3::new(hw - gw * 2.0, ht * 0.3, l * 0.12),
+            0.06,
+        ),
+    );
+    d.add(
+        vinyl,
+        rbox_rot(
+            Vec3::new(0.0, bench_y + ht * 0.42, zb + l * 0.11),
+            Vec3::new(hw - gw * 2.0, ht * 0.18, 0.06),
+            0.05,
+            Quat::from_rotation_x(0.18),
+        ),
+    );
+    d.add(
+        piping,
+        rbox(
+            Vec3::new(0.0, bench_y + ht * 0.3, zb - l * 0.12),
+            Vec3::new(hw - gw * 2.0 + 0.004, 0.02, 0.02),
+            0.01,
+        ),
+    );
+    // Non-slip cockpit sole.
+    d.add(
+        Mat::Trim,
+        rbox(
+            Vec3::new(0.0, yb + 0.01, 0.0),
+            Vec3::new(hw - gw * 2.0, 0.01, hl - 0.02),
+            0.005,
         ),
     );
 }
@@ -2182,6 +2408,55 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// Every blade of a two-blade propeller is there, the same size, facing out.
+    #[test]
+    fn propeller_blades_all_draw() {
+        let paint = Paint {
+            own: 0xffffff,
+            primary: 0xffffff,
+            secondary: 0x222222,
+            accent: 0xcc3322,
+            trim: 0x999999,
+        };
+        let p = Part::new(PartKind::Propeller)
+            .with("blades", 2.0)
+            .all_params();
+        let d = draw(PartKind::Propeller, &p, paint, Context::default());
+        let Some(Mover::Prop { pieces, .. }) = d.movers.first() else {
+            panic!("no propeller mover");
+        };
+        let blades: Vec<&Piece> = pieces.iter().filter(|p| p.mat == Mat::Trim).collect();
+        assert_eq!(blades.len(), 2);
+        for b in &blades {
+            // Winding against stored normals: the face normal from the triangle's order
+            // should agree with its vertices' normals (else it is culled from outside).
+            let m = &b.mesh;
+            let mut agree = 0i32;
+            for t in m.indices.chunks(3) {
+                let v = |i: u32| Vec3::from(m.vertices[i as usize].position);
+                let n = |i: u32| Vec3::from(m.vertices[i as usize].normal);
+                let face = (v(t[1]) - v(t[0])).cross(v(t[2]) - v(t[0]));
+                agree += if face.dot(n(t[0]) + n(t[1]) + n(t[2])) >= 0.0 {
+                    1
+                } else {
+                    -1
+                };
+            }
+            // Outward from the blade's mid-plane (its thickness is along the spin axis Z).
+            let zc =
+                m.vertices.iter().map(|v| v.position[2]).sum::<f32>() / m.vertices.len() as f32;
+            let mut outward = 0i32;
+            for t in m.indices.chunks(3) {
+                let v = |i: u32| Vec3::from(m.vertices[i as usize].position);
+                let face = (v(t[1]) - v(t[0])).cross(v(t[2]) - v(t[0]));
+                let c = (v(t[0]) + v(t[1]) + v(t[2])) / 3.0;
+                outward += if face.z * (c.z - zc) >= 0.0 { 1 } else { -1 };
+            }
+            assert!(agree > 0, "a blade's faces wind against its normals");
+            assert!(outward > 0, "a blade's faces point into the blade");
         }
     }
 }

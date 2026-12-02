@@ -5411,8 +5411,10 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "engine",
+ "engine_physics",
  "engine_ui",
  "engine_vehicles",
+ "engine_vfx",
  "serde",
  "serde_json",
  "tracing",

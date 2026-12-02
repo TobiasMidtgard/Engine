@@ -241,7 +241,12 @@ pub fn speedboat() -> CraftDesign {
             on(
                 part(
                     PartKind::Gondola,
-                    &[("length", 3.2), ("width", 2.1), ("height", 1.05)],
+                    &[
+                        ("length", 3.6),
+                        ("width", 2.3),
+                        ("height", 1.1),
+                        ("style", 1.0),
+                    ],
                 ),
                 Attach::node("deck")
                     .with_child_node("bottom")
@@ -396,7 +401,6 @@ pub fn prop_plane() -> CraftDesign {
                     ("length", 4.3),
                     ("radius_top", 0.66),
                     ("radius_bottom", 0.16),
-                    ("squareness", 0.2),
                 ],
             ),
             Attach::node("bottom"),
@@ -569,7 +573,7 @@ pub fn twin_jet() -> CraftDesign {
                         ("control", 1.0),
                     ],
                 ),
-                Attach::surface(0.66, 0.0)
+                Attach::surface(0.54, 0.0)
                     .with_offset(Vec3::new(-0.3, 0.0, -0.85))
                     .with_rotation(Vec3::new(90.0, 0.0, 0.0)),
             ),
@@ -636,7 +640,7 @@ pub fn twin_jet() -> CraftDesign {
     d.add(
         on(
             part(PartKind::Gear, &[("height", 2.0), ("wheel_radius", 0.5)]),
-            Attach::surface(0.16, 270.0),
+            Attach::surface(0.16, 270.0).with_offset(Vec3::new(0.0, 0.0, 2.6)),
         ),
         Some(wing),
     );
@@ -644,7 +648,7 @@ pub fn twin_jet() -> CraftDesign {
         on(
             part(
                 PartKind::Gear,
-                &[("height", 2.3), ("wheel_radius", 0.38), ("steer", 1.0)],
+                &[("height", 2.0), ("wheel_radius", 0.38), ("steer", 1.0)],
             ),
             Attach::surface(0.9, 90.0),
         ),
