@@ -33,7 +33,8 @@ fn long_hair(pack: &HumanPack, curl: f32) -> StrandSet {
 }
 
 /// For every hair that hangs at least 12 cm below `below`: how long that part of it is for
-/// each meter it falls, and how often its way winds round there (turns, either way).
+/// each meter from its start to its end (wavy hair fans out as it falls, so not for each meter
+/// it falls), and how often its way winds round there (turns, either way).
 fn winds(set: &StrandSet, below: f32) -> Vec<(f32, f32)> {
     let per = set.points_per as usize;
     (0..set.strand_count())
@@ -67,7 +68,10 @@ fn winds(set: &StrandSet, below: f32) -> Vec<(f32, f32)> {
                 }
                 before = Some(way);
             }
-            Some((long / falls, turned.abs() / std::f32::consts::TAU))
+            Some((
+                long / first.distance(last),
+                turned.abs() / std::f32::consts::TAU,
+            ))
         })
         .collect()
 }
@@ -96,16 +100,16 @@ fn hair_more_than_half_curly_hangs_in_ringlets_and_wavy_hair_does_not() {
     assert!(wavy.len() > 2000 && coily.len() > 2000, "hairs that hang");
     let long = |w: &[(f32, f32)]| median(w.iter().map(|w| w.0).collect());
     let turns = |w: &[(f32, f32)]| median(w.iter().map(|w| w.1).collect());
-    // A ringlet's hair is a third longer than its fall or more, and goes round it turn after
-    // turn; a wave's is a few percent longer and goes to and fro.
+    // A ringlet's hair is a third longer than its way down or more, and goes round it turn
+    // after turn; a wave's is a few percent longer and goes to and fro.
     assert!(
         long(&coily) > 1.3,
-        "coily hair is {} long for its fall",
+        "coily hair is {} long for its way",
         long(&coily)
     );
     assert!(
         long(&wavy) < 1.2,
-        "wavy hair is {} long for its fall",
+        "wavy hair is {} long for its way",
         long(&wavy)
     );
     assert!(

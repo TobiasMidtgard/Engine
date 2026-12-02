@@ -1090,12 +1090,21 @@ fn grow_scalp_as(
                 continue;
             }
             spread_in_front(&mut pts, sp, collider, lm, rest);
+            let hank = strand_center(sp.rest, CHUNK_CELL) * 1000.0;
+            let d = sp.rest - rest.head;
+            if falls_front(d, hash01(sp.rest)) < 0.0 {
+                // (Whole hanks further out or in, and the hair from higher on the head over
+                // the hair from under it, as it is combed.)
+                let over = ((d.y + 0.04) / 0.14).clamp(0.0, 1.0);
+                let place = 0.15 + 0.85 * (0.55 * over + 0.45 * hash01(hank + Vec3::Z));
+                let lean = hash01(hank + Vec3::X) * 2.0 - 1.0;
+                fill_out(&mut pts, fullness(curl), place, lean, collider, lm);
+            }
             // Hanging hair waves as whole hanks, shorter and deeper the curlier it is: the
             // locks of a hank (a chunk, below) wave together, in a plane of their own and out
             // of step with the hank beside them, so the hair falls in wavy pieces that part
             // from each other, as wavy hair does. (All in step and all toward and away from the
             // head, the hair was one corrugated sheet whose waves did not show from behind.)
-            let hank = strand_center(sp.rest, CHUNK_CELL) * 1000.0;
             let around = (sp.rest - rest.head).x.atan2((sp.rest - rest.head).z);
             let phase = around * 1.5
                 + (sp.rest.y - rest.head.y) * 20.0
@@ -1134,7 +1143,12 @@ fn grow_scalp_as(
                 // value taken off, a hank lay centimetres farther in or out than its neighbors
                 // all the way down, and the hair shaded in soft blotches a hank wide.)
                 let wave = (phase + t * waves * std::f32::consts::TAU).sin();
-                *p += dir * (amp * t.min(0.5) * 2.0 * wave * hangs_free(*p, lm));
+                // (Coming in over the lock's first hand's width, however long it is: over
+                // half its length, the locks from the nape, which the hem cuts to half of
+                // theirs, ended before their waves were full, and the hair fanned out below
+                // the shoulders as straight as a broom.)
+                let begun = (t * g.length / 0.1).min(1.0);
+                *p += dir * (amp * begun * wave * hangs_free(*p, lm));
             }
         }
         guides.push((sp, pts));
@@ -1196,12 +1210,26 @@ fn grow_scalp_as(
         let end = end - lm.head;
         end.x.abs() > 0.05 && end.z.abs() < 0.07 && (-0.2..-0.09).contains(&end.y)
     };
+    let hem = if g.gravity > 0.5 {
+        hemline(&guides, head)
+    } else {
+        None
+    };
     let layers: Vec<f32> = guides
         .iter()
         .map(|(sp, pts)| {
-            let layer = 1.0 - layered * hash01(sp.rest * 1000.0 + Vec3::Y);
+            let random = hash01(sp.rest * 1000.0 + Vec3::Y);
+            let Some(hem) = hem else {
+                return 1.0 - layered * random;
+            };
+            let d = sp.rest - head;
+            let aside = (d.x.atan2(-d.z).abs() / 1.22).min(1.0).powf(1.25);
+            let level = hem + HEM_SIDES * aside + HEM_LAYERS * layered * random * g.length;
+            let layer = reach_to(pts, level);
             if on_shoulder(along(pts, layer)) {
-                1.0
+                // (No further than a hand under the hem: at its full length a lock from the
+                // nape hung alone far below the rest.)
+                reach_to(pts, level - 0.08)
             } else {
                 layer
             }
@@ -1391,6 +1419,12 @@ fn grow_scalp_as(
             } else {
                 Vec3::ZERO
             };
+            // The ends of a wavy lock turn out of the hair, each lock its own amount.
+            let flick = if g.gravity > 0.5 {
+                TIP_FLICK * fullness(curl) * (0.6 + 0.4 * hash01(gsp.rest * 1000.0 + Vec3::X))
+            } else {
+                0.0
+            };
             let last = pts.len() - 1;
             for (k, p) in pts.iter_mut().enumerate() {
                 let t = k as f32 / last as f32;
@@ -1424,7 +1458,11 @@ fn grow_scalp_as(
                 if g.gravity > 0.5 {
                     own = beside_lock(own, center, 0.6, lm);
                 }
-                let follow = center + own + end * (smoothstep(0.7, 1.0, t) * g.length);
+                let out = (center - lm.head).with_y(0.0).normalize_or_zero();
+                let follow = center
+                    + own
+                    + end * (smoothstep(0.7, 1.0, t) * g.length)
+                    + out * (flick * smoothstep(0.7, 1.0, t).powi(2));
                 // Hanging hair takes its lock's shape all along (its own wander would cross
                 // its neighbors' and look like straw); short hair only toward the tip.
                 let w = if g.gravity > 0.5 {
@@ -1931,6 +1969,100 @@ fn spread_in_front(
         let dir = (path[seg + 1] - path[seg]).normalize_or(Vec3::NEG_Y);
         pts[k] = path[seg] + dir * left;
     }
+}
+
+/// Hair that waves takes up room: its locks do not nest, so behind the shoulders it hangs as
+/// a body of hair, this deep at its ends and this wide from the middle of the back to its edge
+/// (m, at full [`fullness`]), where straight hair lies on the back as a sheet as wide as it
+/// leaves the head ([`NAPE_HALF`] either way). (The GTA VI stills' wavy hair is a mass from
+/// shoulder to shoulder, as the cascade of gta-hair-sim is laid; ours, every lock settled
+/// alone onto the back within 8 mm of it and never outward, hung down the spine as a tail
+/// narrower than the neck.)
+const FULL_DEPTH: f32 = 0.045;
+const FULL_HALF: f32 = 0.14;
+const NAPE_HALF: f32 = 0.07;
+/// How far whole hanks of it lean to a side of their own by their ends, either way, m.
+const FULL_LEANS: f32 = 0.035;
+/// How far the ends of its locks turn out of the hair over their last third (m, the most.
+/// gta-hair-sim's tip flick is 2.5 to 4 cm; with that, and the hair 7 cm deep and still
+/// fanning out at its ends, it stood out behind the back like a broom).
+const TIP_FLICK: f32 = 0.015;
+
+/// How much of [`FULL_DEPTH`] hair of curl `curl` (0..1) fills: none straight, all of it from
+/// just under half curly up.
+fn fullness(curl: f32) -> f32 {
+    smoothstep(0.1, 0.45, curl.clamp(0.0, 1.0))
+}
+
+/// Fills a settled lock that hangs behind the shoulders out into the body of the hair: from
+/// the jaw down it fans out, as far across the hair's width ([`FULL_HALF`]) as it left the
+/// head across the nape, and `lean` (-1..1) of [`FULL_LEANS`] its own way, and moves out from
+/// the neck's axis, `place` (0 against the back .. 1 outermost) of the hair's depth
+/// ([`FULL_DEPTH`]). Both come in over a hand and a half under the jaw, to the shoulders, and
+/// from there the hair hangs down. `full` (0..1) is how much of that the hair has.
+fn fill_out(
+    pts: &mut [Vec3],
+    full: f32,
+    place: f32,
+    lean: f32,
+    collider: &SkinCollider,
+    lm: &Landmarks,
+) {
+    let top = lm.head.y + ON_HEAD_ABOVE;
+    let Some(start) = pts.iter().position(|p| p.y < top) else {
+        return;
+    };
+    if full <= 0.0 {
+        return;
+    }
+    let across = ((pts[start].x - lm.head.x) / NAPE_HALF).clamp(-1.0, 1.0);
+    for p in pts.iter_mut().skip(start.max(2)) {
+        let under = (top - p.y).max(0.0);
+        let flare = smoothstep(0.0, 0.15, under);
+        let half = NAPE_HALF + (FULL_HALF - NAPE_HALF) * flare;
+        let x = lm.head.x + across * half + lean * FULL_LEANS * flare;
+        p.x += (x - p.x) * full * smoothstep(0.0, 0.08, under);
+        let out = Vec3::new(p.x - lm.head.x, 0.0, p.z - lm.head.z).normalize_or(Vec3::NEG_Z);
+        *p += out * (FULL_DEPTH * place * full * flare);
+        *p = collider.push_out(*p, 0.004);
+    }
+}
+
+/// Hanging hair is cut to a hemline: the height (model space) that two in five of the locks
+/// behind the shoulders hang below at their full length, which those are cut to; the rest end
+/// above it, as layered hair does. (Every hair as long as the next, the hair from the nape
+/// hung its roots' 15 cm lower than the hair from the crown, and the hair ended in a thin
+/// tail. Cut where most locks reach, long hair ended at the shoulders and a bob at the ears:
+/// the locks from the top of the head spend their length on the way down it.)
+fn hemline(guides: &[(SkinPoint, Vec<Vec3>)], head: Vec3) -> Option<f32> {
+    let mut ends: Vec<f32> = guides
+        .iter()
+        .filter(|(sp, _)| falls_front(sp.rest - head, hash01(sp.rest)) < 0.0)
+        .filter_map(|(_, pts)| pts.last().map(|p| p.y))
+        .collect();
+    if ends.len() < 8 {
+        return None;
+    }
+    ends.sort_by(f32::total_cmp);
+    Some(ends[(ends.len() - 1) * 2 / 5])
+}
+
+/// The hem is this much higher at the sides and in front than at the middle of the back, m
+/// (gta-hair-sim tapers its cascade to a V), and locks end up to this share of the hair's
+/// length above it, as hair cut in layers does.
+const HEM_SIDES: f32 = 0.05;
+const HEM_LAYERS: f32 = 0.6;
+
+/// How far along a lock (0 root .. 1 tip, as [`along`] counts) it first hangs below `level`.
+fn reach_to(pts: &[Vec3], level: f32) -> f32 {
+    let last = (pts.len() - 1).max(1) as f32;
+    for k in 1..pts.len() {
+        if pts[k].y < level {
+            let f = (pts[k - 1].y - level) / (pts[k - 1].y - pts[k].y).max(1e-6);
+            return ((k - 1) as f32 + f.clamp(0.0, 1.0)) / last;
+        }
+    }
+    1.0
 }
 
 /// Which side of the shoulder hair rooted `d` from the head's center (rest space) falls on:
@@ -3285,6 +3417,27 @@ mod tests {
         assert!((crimp(0.35) - CRIMP).abs() < 1e-6);
         assert!((crimp(0.5) - CRIMP).abs() < 1e-6);
         assert!(crimp(0.9) < 0.5 * CRIMP && crimp(0.9) > 0.0);
+    }
+
+    #[test]
+    fn only_hair_that_waves_fills_out() {
+        assert_eq!(fullness(0.0), 0.0);
+        assert_eq!(fullness(0.1), 0.0);
+        assert!(fullness(0.35) > 0.6 && fullness(0.35) < 1.0);
+        assert_eq!(fullness(0.5), 1.0);
+        assert_eq!(fullness(1.0), 1.0);
+    }
+
+    #[test]
+    fn a_lock_reaches_a_level_where_it_first_hangs_below_it() {
+        let lock: Vec<Vec3> = (0..=10)
+            .map(|k| Vec3::new(0.0, 1.0 - 0.1 * k as f32, 0.0))
+            .collect();
+        assert!((reach_to(&lock, 0.75) - 0.25).abs() < 1e-5);
+        assert!((reach_to(&lock, 0.3) - 0.7).abs() < 1e-5);
+        // A lock that ends above the level keeps its whole length.
+        assert_eq!(reach_to(&lock, -0.5), 1.0);
+        assert!((along(&lock, reach_to(&lock, 0.42)).y - 0.42).abs() < 1e-5);
     }
 
     #[test]
