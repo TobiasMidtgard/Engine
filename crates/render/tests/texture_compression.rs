@@ -387,14 +387,64 @@ fn generated_material_maps_compress_and_look_the_same() {
         .filter(|(p, q)| (0..3).any(|k| p.0[k].abs_diff(q.0[k]) > 12))
         .count();
     eprintln!("generated maps, BC vs RGBA8: mean {mean:.3}, max {max}, {off} pixels over 12");
+    // This comparison fails now and then on CI (mean 2.2 and max 130, twice in a dozen runs on
+    // 2 Dec) and never in 17 runs here: say where the pictures differ and on what machine.
+    let where_ = || where_they_differ(&plain, &compressed, &app);
     // As close as compressed material images are (above), but for the dark cracks between
     // stones and bricks, where a pixel on a crack's edge can change more.
-    assert!(mean < 1.5, "the picture changed: mean {mean}");
+    assert!(mean < 1.5, "the picture changed: mean {mean}\n{}", where_());
     assert!(
         off < (SIZE * SIZE) as usize * 3 / 1000,
-        "{off} pixels changed by more than 12 of 255"
+        "{off} pixels changed by more than 12 of 255\n{}",
+        where_()
     );
-    assert!(max < 64, "a pixel changed a lot: {max}");
+    assert!(max < 64, "a pixel changed a lot: {max}\n{}", where_());
+}
+
+/// Where `a` and `b` differ (the mean difference over each of 4x4 cells of the picture, and
+/// each picture's mean), the adapter and the CPU: for a comparison that fails only on CI.
+fn where_they_differ(a: &RgbaImage, b: &RgbaImage, app: &App) -> String {
+    let cell = SIZE / 4;
+    let mut grid = String::new();
+    for cy in 0..4 {
+        for cx in 0..4 {
+            let (mut sum, mut n) = (0u64, 0u64);
+            for y in cy * cell..(cy + 1) * cell {
+                for x in cx * cell..(cx + 1) * cell {
+                    let (p, q) = (a.get_pixel(x, y), b.get_pixel(x, y));
+                    sum += (0..3).map(|k| p.0[k].abs_diff(q.0[k]) as u64).sum::<u64>();
+                    n += 3;
+                }
+            }
+            grid += &format!("{:6.2}", sum as f64 / n as f64);
+        }
+        grid += "\n";
+    }
+    let mean = |i: &RgbaImage| {
+        let s: u64 = i
+            .pixels()
+            .map(|p| (0..3).map(|k| p.0[k] as u64).sum::<u64>())
+            .sum();
+        s as f64 / (i.width() * i.height() * 3) as f64
+    };
+    let info = &app.world.resource::<Renderer>().shared.adapter_info;
+    let cpu = std::fs::read_to_string("/proc/cpuinfo")
+        .ok()
+        .and_then(|c| {
+            c.lines()
+                .find(|l| l.starts_with("model name"))
+                .map(|l| l.to_string())
+        })
+        .unwrap_or_default();
+    format!(
+        "mean difference by cell (top row first):\n{grid}picture means: plain {:.2}, compressed {:.2}\n\
+         adapter: {} ({}, {}); {cpu}",
+        mean(a),
+        mean(b),
+        info.name,
+        info.driver,
+        info.driver_info
+    )
 }
 
 /// A quad drawn small, so its texture's smaller levels show, with an image of 200×120 texels:
