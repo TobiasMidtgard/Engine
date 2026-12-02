@@ -76,9 +76,8 @@ pub fn setup(world: &mut World) {
             ("Redo", "vc.redo"),
             ("Save", "vc.save"),
             ("Load", "vc.load"),
-            ("Markers", "vc.markers"),
-            ("Fly", "vc.fly"),
         ]))
+        .child(button_row(&[("Markers", "vc.markers"), ("Fly", "vc.fly")]))
         .children(preset_rows)
         .child(
             El::new()
