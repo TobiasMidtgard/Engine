@@ -107,3 +107,29 @@ pub fn follow(
         }
     }
 }
+
+/// Camera height above which the renderer's aerial perspective table is switched off, m.
+const HAZE_TABLE_CEILING_M: f64 = 20_000.0;
+
+/// From high up the whole planet lies inside the renderer's aerial perspective table (400 km
+/// of log-spaced slices), and its far slices draw rainbow-colored rings across the ground
+/// (seen at 170 km). Marching the haze per pixel, as the table's own fallback does, has
+/// none, so the range uses the table only near the ground, where it was made for.
+pub fn haze_table(
+    space: Option<Res<SpaceState>>,
+    cams: Query<&Transform, With<RangeCamera>>,
+    settings: Option<ResMut<engine::render::RenderSettings>>,
+) {
+    let (Some(space), Some(mut settings)) = (space, settings) else {
+        return;
+    };
+    let Some(cam) = cams.iter().next() else {
+        return;
+    };
+    let center = earth_center(&space);
+    let height = (cam.translation - center).length() - 6_371_000.0;
+    let low = height < HAZE_TABLE_CEILING_M;
+    if settings.aerial_table != low {
+        settings.aerial_table = low;
+    }
+}

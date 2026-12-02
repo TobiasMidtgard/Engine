@@ -85,7 +85,12 @@ fn main() {
             Update,
             (controls, visual::dress_parts, hud::update, map::draw),
         )
-        .add_systems(PostUpdate, camera::follow.after(engine_space::rails::fly));
+        .add_systems(
+            PostUpdate,
+            (camera::follow, camera::haze_table)
+                .chain()
+                .after(engine_space::rails::fly),
+        );
     app.world.resource_mut::<FixedTime>().set_hz(SIM_HZ);
     if let Some(film) = film {
         film.install(&mut app);
