@@ -850,7 +850,90 @@ impl Rock {
 /// soil stains at the bed, moss on top and lichen. At most 4 000 triangles below 1.5 m,
 /// 10 000 above; every seed gives a different rock.
 pub fn boulder(seed: u64, size: f32) -> Vec<Part> {
-    let n: i32 = if size < 1.5 { 18 } else { 28 };
+    boulder_of(seed, size, if size < 1.5 { 18 } else { 28 })
+}
+
+/// A cobble: [`boulder`]'s stone a hand to a forearm across (`size` 0.05 to 0.5 m), for
+/// strewing over a beach by the hundred: 432 triangles, 192 under 15 cm.
+pub fn cobble(seed: u64, size: f32) -> Vec<Part> {
+    boulder_of(seed, size, if size < 0.15 { 4 } else { 6 })
+}
+
+/// A clump of seaweed cast up on a beach, lying on y = 0 about `size` m across: narrow
+/// blades of wrack thrown over one another, each a ribbon folded a little along its midrib
+/// that bends, ruffles at its edges and lifts off the sand where it crosses another. 40
+/// triangles a blade, a dozen blades.
+pub fn seaweed(seed: u64, size: f32) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0x5ea));
+    let mut m = Mesh::default();
+    let blades = 9 + (rng.f32() * 6.0) as usize;
+    let tile = super::materials::tile_size(Surface::Kelp);
+    for k in 0..blades {
+        let len = size * rng.range(0.45, 1.1);
+        let width = rng.range(0.012, 0.03);
+        // From near the clump's middle outward, bending as it goes.
+        let mut at = Vec2::from_angle(rng.range(0.0, TAU)) * rng.range(0.0, 0.25) * size;
+        let mut dir = rng.range(0.0, TAU);
+        let bend = rng.range(-2.5, 2.5) / len;
+        let wave = rng.range(5.0, 11.0);
+        let phase = rng.range(0.0, TAU);
+        // Older blades have dried dark; a fresh one is olive and wet.
+        let tone = rng.range(0.5, 1.1);
+        let tint = Vec3::new(0.8, 0.72, 0.6).lerp(Vec3::new(0.85, 0.9, 0.62), rng.f32()) * tone;
+        let lift = 0.003 + 0.0035 * k as f32;
+        const STEPS: usize = 10;
+        let base = m.vertices.len() as u32;
+        for i in 0..=STEPS {
+            let t = i as f32 / STEPS as f32;
+            let along = Vec2::from_angle(dir);
+            let side = along.perp();
+            // Widest past the middle, a stalk at one end and a torn tip at the other; its
+            // edges ruffled, so the two sides rise and fall out of step.
+            let w = width * (0.2 + 0.8 * (PI * t.powf(0.7)).sin());
+            let ruffle = (wave * t * len / 0.3 + phase).sin();
+            let y = lift * (PI * t).sin() + 0.004;
+            for (e, sgn) in [(0.0f32, -1.0f32), (0.5, 0.0), (1.0, 1.0)] {
+                let p = at + side * (w * sgn);
+                // The midrib stands a little over the edges.
+                let up = y + 0.3 * w * (1.0 - sgn.abs()) + 0.3 * w * ruffle * sgn;
+                let normal = Vec3::new(side.x * 0.5 * sgn, 1.0, side.y * 0.5 * sgn).normalize();
+                m.vertices.push(
+                    Vertex::new(
+                        Vec3::new(p.x, up.max(0.003), p.y),
+                        normal,
+                        Vec2::new(e * tile[0], t * len),
+                    )
+                    .with_color(rgba(tint)),
+                );
+            }
+            at += along * (len / STEPS as f32);
+            dir +=
+                bend * (len / STEPS as f32) + 0.25 * (2.0 * wave * t + phase).sin() / STEPS as f32;
+        }
+        for i in 0..STEPS as u32 {
+            let a = base + 3 * i;
+            m.indices.extend_from_slice(&[
+                a,
+                a + 3,
+                a + 1,
+                a + 1,
+                a + 3,
+                a + 4,
+                a + 1,
+                a + 4,
+                a + 2,
+                a + 2,
+                a + 4,
+                a + 5,
+            ]);
+        }
+    }
+    let mut part = Part::new(m, Surface::Kelp);
+    part.double_sided = true;
+    vec![part]
+}
+
+fn boulder_of(seed: u64, size: f32, n: i32) -> Vec<Part> {
     // Typical distance between vertices: edges are never rounded tighter than the mesh can
     // follow.
     let edge = size * 2.7 / (4 * n) as f32;
@@ -6015,6 +6098,42 @@ mod tests {
             );
             let v = closed(&name, &parts);
             assert!(v > 0.1 * size.powi(3), "{name}: volume {v}");
+        }
+    }
+
+    #[test]
+    fn cobbles_are_small_closed_stones_and_seaweed_lies_on_the_sand() {
+        for (seed, size) in [(1u64, 0.1f32), (2, 0.3), (3, 0.45)] {
+            let name = format!("cobble {seed} {size}");
+            let parts = cobble(seed, size);
+            let budget = if size < 0.15 { 192 } else { 432 };
+            assert!(triangles(&parts) <= budget, "{name}: {}", triangles(&parts));
+            let (lo, hi) = bounds(&parts);
+            let across = (hi - lo).x.max((hi - lo).z);
+            assert!(
+                (0.55..1.2).contains(&(across / size)),
+                "{name}: {across} m across"
+            );
+            closed(&name, &parts);
+        }
+        for seed in 0..4u64 {
+            let parts = seaweed(seed, 0.6);
+            assert!(
+                parts
+                    .iter()
+                    .all(|p| p.double_sided && p.surface == Surface::Kelp)
+            );
+            assert!(triangles(&parts) <= 600, "{}", triangles(&parts));
+            for p in &parts {
+                check_mesh("seaweed", &p.mesh);
+            }
+            // Flat on the ground, nothing under it, within a blade's length of its middle.
+            let (lo, hi) = bounds(&parts);
+            assert!(lo.y >= 0.0 && hi.y < 0.12, "{lo} .. {hi}");
+            assert!(
+                lo.x.min(lo.z) > -1.0 && hi.x.max(hi.z) < 1.0,
+                "{lo} .. {hi}"
+            );
         }
     }
 

@@ -22,7 +22,7 @@ struct Params {
     coarse: vec4<f32>,  // its coarse level, the same
     ripple: vec4<f32>,  // the ripple grid, the same
     shift: vec4<i32>,   // cells this grid moved by since the last frame (x, z), pushes, pours
-    more: vec4<f32>,    // cells per reach cell (1 m), breaking energy on (1/0), unused
+    more: vec4<f32>,    // cells per reach cell (1 m), breaking energy on (1/0), how far over its still water the lake's waves keep the sand damp (m), unused
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -60,6 +60,8 @@ const INFILTRATION_MS: f32 = 6e-4;
 const MAX_SPEED: f32 = 5.0;
 const SHEEN_S: f32 = 4.0;
 const DAMP_S: f32 = 90.0;
+// The foreshore never dries below this between two waves.
+const FORESHORE_DAMP: f32 = 0.7;
 const MARK_S: f32 = 20.0;
 const TABLE_M: f32 = 0.05;
 const BORE_SLOPE: f32 = 0.3;
@@ -437,6 +439,21 @@ fn shown(k: u32) -> bool {
     return h > DRY_M && !((u32(ground[k].w) & 2u) != 0u && h < 2.0 * ROCK_FILM_M);
 }
 
+// How damp the lake's waves keep ground `g` that no water has yet run over here: the
+// foreshore, wet up to their run-up over the still water with every big swash and never dry
+// between two of them. A beach starts so, and a cell the grid has just come to.
+fn foreshore(g: vec4<f32>) -> f32 {
+    if (g.y <= NONE) { return 0.0; }
+    let reach = max(params.more.z, 1e-3);
+    return 1.0 - smoothstep(0.7 * reach, reach, g.x - g.y);
+}
+
+// What the water shader reads of the sand's memory at a cell: sheen, damp, the foam mark
+// (-1 on a rock's dome, which holds none: the shader knows a rock by it), the bed.
+fn memory(s: vec4<f32>, g: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(s.x, s.y, select(s.z, -1.0, (u32(g.w) & 2u) != 0u), g.x);
+}
+
 // The level a cell with no water to draw is drawn at (`g`: its ground).
 fn dry_level(i: i32, j: i32, g: vec4<f32>) -> f32 {
     // Next to water: just under its level, so the drawn waterline comes from the real
@@ -561,7 +578,7 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
         fr = vec4<f32>(0.0);
         s.x *= exp(-dt / SHEEN_S);
         let table = g.y > NONE && g.x <= g.y + TABLE_M;
-        if (!table) { s.y *= exp(-dt / DAMP_S); }
+        if (!table) { s.y = max(s.y * exp(-dt / DAMP_S), FORESHORE_DAMP * foreshore(g)); }
         s.z *= exp(-dt / MARK_S);
         level = dry_level(w.i, w.j, g);
     }
@@ -588,7 +605,7 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
     froth[k] = fr;
     let p = vec2<i32>(w.i, w.j);
     textureStore(out_a, p, vec4<f32>(level, drawn, g.z, foam));
-    textureStore(out_b, p, vec4<f32>(s.x, s.y, s.z, g.x));
+    textureStore(out_b, p, memory(s, g));
     textureStore(out_c, p, fr * seen);
     textureStore(out_d, p, vec4<f32>(flow.xyz, g.y));
 }
@@ -721,7 +738,7 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 }
 
-// A fresh bed: the water at rest, the sand dry, nothing drawn.
+// A fresh bed: the water at rest, the sand dry above the foreshore, nothing drawn.
 @compute @workgroup_size(16, 16)
 fn rest(@builtin(global_invocation_id) id: vec3<u32>) {
     let k = id.y * gn() + id.x;
@@ -729,11 +746,11 @@ fn rest(@builtin(global_invocation_id) id: vec3<u32>) {
     var h = 0.0;
     if (g.y > NONE) { h = max(g.y - g.x, 0.0); }
     water[k] = vec4<f32>(h, 0.0, 0.0, 0.0);
-    sand[k] = vec4<f32>(0.0);
+    sand[k] = vec4<f32>(0.0, foreshore(g), 0.0, 0.0);
     froth[k] = vec4<f32>(0.0);
     targets[k] = vec4<f32>(0.0);
     textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
-    textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, g.x));
+    textureStore(out_b, vec2<i32>(id.xy), memory(sand[k], g));
     textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
     textureStore(out_d, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, g.y));
 }
@@ -752,7 +769,7 @@ fn shed(@builtin(global_invocation_id) id: vec3<u32>) {
     froth[k] = vec4<f32>(0.0);
     targets[k] = vec4<f32>(0.0);
     textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
-    textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(sand[k].xyz, g.x));
+    textureStore(out_b, vec2<i32>(id.xy), memory(sand[k], g));
     textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
     textureStore(out_d, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, g.y));
 }
@@ -770,8 +787,9 @@ fn shift_out(@builtin(global_invocation_id) id: vec3<u32>) {
         let o = u32(src.y) * gn() + u32(src.x);
         c = water[o];
         s = sand[o];
-    } else if (g.y > NONE) {
-        c = vec4<f32>(max(g.y - g.x, 0.0), 0.0, 0.0, 0.0);
+    } else {
+        if (g.y > NONE) { c = vec4<f32>(max(g.y - g.x, 0.0), 0.0, 0.0, 0.0); }
+        s.y = foreshore(g);
     }
     water[gn() * gn() + k] = c;
     slopes[k] = s;
@@ -788,5 +806,5 @@ fn shift_in(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(out_c, vec2<i32>(id.xy), vec4<f32>(0.0));
     textureStore(out_d, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 0.0, ground[k].y));
     textureStore(out_a, vec2<i32>(id.xy), vec4<f32>(NONE, 0.0, 1.0, 0.0));
-    textureStore(out_b, vec2<i32>(id.xy), vec4<f32>(sand[k].xyz, ground[k].x));
+    textureStore(out_b, vec2<i32>(id.xy), memory(sand[k], ground[k]));
 }

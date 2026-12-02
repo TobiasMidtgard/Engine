@@ -107,11 +107,16 @@ pub enum Surface {
     /// color carries the sand's own), with the wind's ripples, grains, shell bits and
     /// pebbles. UVs = world x/z in meters.
     Sand,
+    /// [`Surface::Rock`] where the sea washes it: the same stone and joints (the two meet
+    /// without a seam), no lichen, a dark film of algae in patches and barnacles in crowds.
+    SeaRock,
+    /// A blade of kelp or wrack: u across the blade (one tile), v along it in meters.
+    Kelp,
 }
 
 impl Surface {
     /// Every surface, in declaration order.
-    pub const ALL: [Surface; 28] = [
+    pub const ALL: [Surface; 30] = [
         Surface::Planks,
         Surface::Post,
         Surface::PaintedWood,
@@ -140,6 +145,8 @@ impl Surface {
         Surface::PaintedWoodBlue,
         Surface::Cliff,
         Surface::Sand,
+        Surface::SeaRock,
+        Surface::Kelp,
     ];
 
     /// The surface whose textures this one is generated with (itself, except paint colors).
@@ -291,6 +298,8 @@ pub fn plain(surface: Surface) -> StandardMaterial {
         // Weathered faces, a shade paler than fresh rock.
         Cliff => ([0.31, 0.3, 0.285], 0.8, 0.0),
         Sand => ([0.86, 0.85, 0.82], 0.9, 0.0),
+        SeaRock => ([0.2, 0.195, 0.18], 0.72, 0.0),
+        Kelp => ([0.05, 0.042, 0.016], 0.38, 0.0),
     };
     let sp = spec(surface);
     let mut m = StandardMaterial::color(rgb[0], rgb[1], rgb[2])
@@ -508,6 +517,15 @@ fn spec(surface: Surface) -> Spec {
             cavity: [(0.004, 0.35), (0.03, 0.45)],
             ..base
         },
+        SeaRock => spec(Rock),
+        Kelp => Spec {
+            tile: [0.08, 0.64],
+            res: [64, 512],
+            cavity: [(0.002, 0.3), (0.008, 0.3)],
+            subsurface: 0.12,
+            double_sided: true,
+            ..base
+        },
     }
 }
 
@@ -517,7 +535,7 @@ fn cost(surface: Surface) -> u32 {
     let sp = spec(surface);
     // Measured nanoseconds per texel (single core, generate + encode).
     let per_texel = match surface {
-        Planks | Rock => 105,
+        Planks | Rock | SeaRock => 105,
         PaintedWood | Concrete => 90,
         Ground | Ice | Galvanized | Sand => 75,
         Post | Varnish | EndGrain | Bark => 68,
@@ -666,7 +684,11 @@ fn synthesize(surface: Surface, size: u32) -> Built {
         Surface::NonSlip => non_slip(&c, seed),
         Surface::Bark => bark(&c, seed),
         Surface::EndGrain => end_grain(&c, seed),
-        Surface::Rock | Surface::Cliff => rock(&c, seed),
+        Surface::Rock | Surface::Cliff => stone(&c, seed, false),
+        // (The rock's own seed: the same grains, relief and joints either side of the line
+        // where the two meet on a boulder.)
+        Surface::SeaRock => stone(&c, (Surface::Rock as u32 + 1) * 7919, true),
+        Surface::Kelp => kelp(&c, seed),
         Surface::Concrete => concrete(&c, seed),
         Surface::Galvanized => galvanized(&c, seed),
         Surface::Plastic => plastic(&c, seed),
@@ -2675,7 +2697,9 @@ fn end_grain(c: &Canvas, seed: u32) -> Buf<Px> {
     })
 }
 
-fn rock(c: &Canvas, seed: u32) -> Buf<Px> {
+/// Granite with lichen ([`Surface::Rock`]), or with `sea` the same stone as the sea keeps
+/// it ([`Surface::SeaRock`]).
+fn stone(c: &Canvas, seed: u32, sea: bool) -> Buf<Px> {
     let feldspar = hex(0xb9b2aa);
     let pink = hex(0xc4ab9c);
     let quartz = hex(0x86868a);
@@ -2706,6 +2730,12 @@ fn rock(c: &Canvas, seed: u32) -> Buf<Px> {
     let merged = c.mask(4, Vec2::splat(0.1), seed + 11, 0.1, 0.06);
     let lobes = c.grid(2, |uv| c.fbm(uv, Vec2::splat(0.008), seed + 12, 2));
     let areoles = c.sites(Vec2::splat(0.0025), seed + 13, 0.9);
+    // The sea's: algae in a thin dark film, barnacles crowded where they have settled.
+    let algae = c.mask(4, Vec2::splat(0.14), seed + 20, 0.32, 0.2);
+    let settled = c.mask(8, Vec2::splat(0.22), seed + 21, 0.5, 0.25);
+    let barnacles = SpotField::new(c, Vec2::splat(0.012), seed + 22, (0.003, 0.0065), |uv| {
+        0.92 * settled.at(uv)
+    });
     let species_col = [
         hex(0xa9b296),
         hex(0xb7b98a),
@@ -2761,8 +2791,37 @@ fn rock(c: &Canvas, seed: u32) -> Buf<Px> {
                 rough += (0.92 - rough) * crack;
             }
         }
-        let colony = colonies.at(uv);
         let lob = lobes.at(uv);
+        if sea {
+            let film = ss(0.0, 0.35, algae.at(uv) + 0.25 * lob);
+            col = col.lerp(hex(0x2a2f22) * (0.9 + 0.2 * inner), 0.8 * film);
+            rough += (0.55 - rough) * film;
+            let b = barnacles.at(uv);
+            let bd = b.d + 0.2 * lob;
+            let ba = texel.x / b.r;
+            let inb = ss(1.0 + ba, 1.0 - ba, bd);
+            if inb > 0.0 {
+                // A cone of plates round a dark mouth.
+                let cone = (1.0 - bd).clamp(0.0, 0.62) / 0.62;
+                let mouth = ss(0.38, 0.2, bd);
+                let turn = b.rel.y.atan2(b.rel.x) * 3.0 + unit(rehash(b.id, 3)) * TAU;
+                let plates = 0.5 + 0.5 * turn.sin();
+                let shell = hex(0xb9b4a4).lerp(hex(0x8f8a7c), unit(rehash(b.id, 4)))
+                    * (0.82 + 0.18 * plates);
+                col = col.lerp(shell.lerp(hex(0x2c2a26), mouth), inb);
+                h += inb * 1000.0 * b.r * (0.7 * cone - 0.5 * mouth);
+                rough += (0.9 - rough) * inb;
+                ao *= 1.0 - 0.5 * mouth * inb;
+            }
+            return Px {
+                h,
+                c: col,
+                r: rough,
+                ao,
+                ..Px::default()
+            };
+        }
+        let colony = colonies.at(uv);
         let dc = colony.d + 0.35 * lob;
         let in_colony = ss(1.0, 0.9, dc);
         let lichen = in_colony.max(ss(0.0, 0.3, merged.at(uv) + 0.3 * lob));
@@ -2805,6 +2864,27 @@ fn rock(c: &Canvas, seed: u32) -> Buf<Px> {
             c: col,
             r: rough,
             ao,
+            ..Px::default()
+        }
+    })
+}
+
+/// A blade of wrack: a pale midrib down the middle, the blade a shade lighter and darker
+/// along its length and finely ribbed, glossy with slime.
+fn kelp(c: &Canvas, seed: u32) -> Buf<Px> {
+    let shade = c.grid(2, |uv| c.fbm(uv, Vec2::new(0.3, 0.2), seed + 1, 2));
+    c.fill(|_, _, uv| {
+        let across = (uv.x - 0.5).abs() * 2.0;
+        let rib = ss(0.22, 0.04, across);
+        let n = shade.smooth(uv);
+        let fine = c.fbm(uv, Vec2::new(0.003, 0.02), seed + 2, 2);
+        let mut col = hex(0x443e1c).lerp(hex(0x322e15), ss(-0.4, 0.4, n));
+        col = col.lerp(hex(0x5c5226), 0.45 * rib);
+        col *= (1.0 + 0.08 * fine) * (1.0 - 0.25 * ss(0.75, 1.0, across));
+        Px {
+            h: 0.8 * rib + 0.06 * fine,
+            c: col,
+            r: 0.36 + 0.06 * n.abs(),
             ..Px::default()
         }
     })

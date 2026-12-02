@@ -586,6 +586,12 @@ impl SwashGpu {
             None => [0.0, 0.0, 1.0, SURFACE_N],
         };
         let r = rel(ripple.0);
+        // How far up the beach the lake's waves keep the sand damp, over its still water:
+        // about their highest crest's height (the run-up of a swell of that height on a
+        // beach of one in nine is three quarters of it, the wash of the wind's waves on top).
+        let foreshore_m = lake.map_or(0.0, |(_, w)| {
+            (0.9 * w.iter().map(|w| w.amp).sum::<f32>()).clamp(0.02, 1.0)
+        });
         // The lake's waves as the water shader draws them (`eval_waves`), their phases taken
         // to the grid's corner.
         let mut waves = [[[0.0f32; 4]; 2]; crate::waves::MAX_WAVES];
@@ -623,7 +629,7 @@ impl SwashGpu {
             more: [
                 reach_block(bed.cell) as f32,
                 if crate::swash::old_surf() { 0.0 } else { 1.0 },
-                0.0,
+                foreshore_m,
                 0.0,
             ],
         };

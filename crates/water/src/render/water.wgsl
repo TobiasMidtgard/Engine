@@ -3122,8 +3122,12 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
         let off = select(0.0, 1.0, abs(rel.y - sand.w) > 0.25);
         return vec4<f32>(vec3<f32>(saturate(sw.depth * 20.0), sand.y, sand.x) * 0.8 + off * 0.2, 0.0);
     }
+    // A rock's cells carry no foam mark but -1 (swash.wgsl's `memory`). Its dome is rounder
+    // than the rock, so the rock's own surface is looked for further from it.
+    let rocky = smoothstep(-0.2, -0.7, sand.z);
+    let mark = max(sand.z, 0.0);
     // Only the ground itself (not a post or a boat standing in it).
-    if (abs(rel.y - sand.w) > 0.25 || sand.y + sand.z < 0.01) { discard; }
+    if (abs(rel.y - sand.w) > mix(0.25, 0.6, rocky) || sand.y + mark < 0.01) { discard; }
     let wp = tiling_pos(rel).xz;
     // Dries unevenly: the grains' own pattern breaks up the edge.
     let grain = value_noise2(wp * 7.0) * 0.5 + value_noise2(wp * 23.0) * 0.5;
@@ -3148,16 +3152,45 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
     // face (a rim's wall, a bank) water runs straight off: drawn there too, the wall's foot
     // wore a band of sky with white teeth in it, the marks stretched down the face.
     let across = cross(dpdx(rel), dpdy(rel));
-    let lies = smoothstep(0.75, 0.92, abs(across.y) / max(length(across), 1e-9));
-    let sheen = saturate(sand.x * (0.7 + 0.6 * grain)) * lies;
+    let lies = smoothstep(0.75, 0.92, abs(across.y) / max(length(across), 1e-9)) * (1.0 - rocky);
+    // The film drains unevenly: it stays longest in the sand's hollows, so the mirror breaks
+    // up into patches that shrink, where an even fade would dim one sheet.
+    let hollows = 0.6 * value_noise2(wp * 1.3) + 0.4 * grain;
+    let sheen = smoothstep(0.0, 0.15, sand.x - (1.0 - sand.x) * hollows) * lies;
     var add = (refl * fresnel + pre_expose(spec * sun * shadow)) * sheen;
+    // Damp sand with no film on it is still smoother than dry: a broad, dull shine.
+    let a_damp = 0.3 * 0.3;
+    let dull = d_ggx(saturate(dot(n, h)), a_damp) * v_smith_ggx_correlated(n_dot_v, max(dot(n, l), 1e-3), a_damp)
+        * f_schlick(vec3<f32>(0.02), saturate(dot(l, h))) * saturate(dot(n, l));
+    add += (refl * fresnel * 0.25 + pre_expose(dull * sun * shadow)) * damp * (1.0 - sheen) * lies;
+    // Wet stone, and any face too steep to hold a film: it glistens by its own facets, in
+    // the sun and against the sky, for as long as it is wet (stone soaks nothing up).
+    // (Not along a silhouette, where the scene's depth jumps from one thing to another and
+    // its slope says nothing of either: a rock wore a bright rim of sky there.)
+    let jump = max(length(dpdx(rel)), length(dpdy(rel))) / max(dist, 1e-3);
+    let steep = (1.0 - lies) * smoothstep(0.03, 0.012, jump);
+    if (steep > 0.01) {
+        var ng = normalize(across);
+        ng *= sign(dot(ng, v));
+        let g_dot_v = max(dot(ng, v), 1e-3);
+        // (Rough stone under the water on it: far from a mirror even at a grazing angle.)
+        let g_fresnel = 0.02 + 0.4 * pow(1.0 - g_dot_v, 5.0);
+        var r = reflect(-v, ng);
+        r.y = max(r.y, 0.02);
+        let g_refl = pre_expose((sample_env(normalize(r)) - fill) * sky_visibility(rel, ng) + fill);
+        let a_stone = 0.16 * 0.16;
+        let glint = d_ggx(saturate(dot(ng, h)), a_stone) * v_smith_ggx_correlated(g_dot_v, max(dot(ng, l), 1e-3), a_stone)
+            * f_schlick(vec3<f32>(0.02), saturate(dot(l, h))) * saturate(dot(ng, l));
+        let wet = max(sand.x, 0.6 * sand.y) * steep;
+        add += (g_refl * g_fresnel + pre_expose(glint * sun * shadow_factor(rel, ng))) * wet;
+    }
     // The swash mark: lace of stranded foam, torn as it pops.
     var keep = dark;
-    if (sand.z > 0.01) {
+    if (mark > 0.01) {
         let pattern = mix(fbm2(wp * 3.1, 4), foam_cells(wp, rel), 0.6);
         // Stranded foam is a line of lace popping on the sand, never a sheet, however much of
         // it the swash leaves.
-        let theta = 1.0 - sand.z * 0.6;
+        let theta = 1.0 - mark * 0.6;
         let cover = smoothstep(theta, theta + 0.12, pattern) * 0.9 * lies;
         let up = sky_ambient(n) * sky_vis * PI;
         let foam_col = pre_expose(0.75 * (sun * shadow * max(dot(n, l) * 0.6 + 0.4, 0.0) + up) * INV_PI);

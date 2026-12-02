@@ -15,7 +15,7 @@ use engine_render::{Mesh, Vertex};
 use engine_world::physics::{Fit, FitCollider};
 
 use super::materials::Surface;
-use super::props::Part;
+use super::props::{Part, cobble, seaweed};
 use super::scenery::{merged, spawn_buoy, spawn_prop};
 use super::{art, rock_for, shore_rock, smooth, smooth_min, srgb, tarn_height};
 use crate::body::{WaterBed, WaterBody, WaterExtent, WaterOptics, WaveSettings};
@@ -49,6 +49,34 @@ const FOOT: f32 = -1.5;
 /// The swell that runs into the cove: its height, m, and period, s.
 pub const SWELL_M: f32 = 0.6;
 pub const SWELL_S: f32 = 4.2;
+
+/// The wrack line: how high over the still water the swell's run-up leaves its seaweed, m
+/// (Hunt's run-up for [`SWELL_M`] at [`SWELL_S`] on this beach is 0.45 m).
+pub const WRACK_M: f32 = 0.42;
+/// Weed grows on stone to this far over the still water, m.
+const WEED_M: f32 = 0.05;
+/// Barnacles crowd stone to this far over the still water, m.
+const BARNACLE_M: f32 = 0.32;
+/// The splash zone's black band (a tar-like lichen) ends this far over the still water, m.
+const SPLASH_M: f32 = 0.58;
+
+/// What the sea makes of stone `above` m over its still water (negative: under it), as the
+/// tone its own color is multiplied by: green with weed under the water and at its line,
+/// pale where the barnacles are, a black band above them where only spray reaches, and its
+/// dry self over that.
+fn tide_tone(above: f32) -> Vec3 {
+    let under = Vec3::new(0.5, 0.6, 0.42);
+    let weed = Vec3::new(0.34, 0.48, 0.16);
+    let barnacle = Vec3::new(1.0, 0.99, 0.94);
+    let black = Vec3::new(0.2, 0.2, 0.195);
+    let mut c = under.lerp(weed, smooth(-0.4, -0.08, above));
+    c = c.lerp(barnacle, smooth(WEED_M - 0.06, WEED_M + 0.08, above));
+    c = c.lerp(black, smooth(BARNACLE_M - 0.1, BARNACLE_M + 0.02, above));
+    c.lerp(
+        Vec3::new(1.12, 1.1, 1.06),
+        smooth(SPLASH_M - 0.1, SPLASH_M + 0.06, above),
+    )
+}
 
 /// The cove's sea (its `WaterBody`).
 #[derive(Component, Debug, Clone, Copy)]
@@ -139,6 +167,17 @@ pub fn height(x: f32, z: f32) -> f32 {
     if s > 13.0 {
         sand -= (s - 13.0) * 0.2;
     }
+    // The swash digs a moat round a boulder's foot, deepest on its seaward side: a pool
+    // stands in it when a wave has drained.
+    for &(sb, zb, size, _) in &BOULDERS {
+        let off = Vec2::new(x - waterline(zb) - sb, z - zb);
+        let r = off.length();
+        let t = (r - 0.5 * size - 0.25) / (0.35 + 0.1 * size);
+        if t.abs() < 2.5 {
+            let seaward = 0.6 - 0.4 * off.x / r.max(1e-3);
+            sand -= 0.045 * size.min(3.0) * (-t * t).exp() * seaward;
+        }
+    }
     // Ripple marks and hollows a few centimeters deep: the swash's edge follows them.
     let marks = noise::fbm2(x as f64 * 0.9, z as f64 * 0.9, 0x5A9D, 2, 2.0, 0.5);
     let wet = smooth(0.5, -0.3, sand);
@@ -155,10 +194,12 @@ fn shade(x: f32, z: f32, h: f32, normal: Vec3) -> (Vec3, f32) {
     let fine = noise::fbm2(x as f64 * 1.7, z as f64 * 1.7, 0xF19E, 2, 2.0, 0.5);
     let above = h - LEVEL;
     // Pale shell sand: darker and greyer where it is damp, cool and a little green under water.
-    let dry = srgb(0xdccba6).lerp(srgb(0xcdb98f), smooth(-0.3, 0.4, n));
-    let damp = srgb(0xb9a47c);
+    // Damp to the wrack line, the edge of what the last high swash wetted ragged.
+    let dry = srgb(0xe6dcc5).lerp(srgb(0xd8caa9), smooth(-0.3, 0.4, n));
+    let damp = srgb(0xbfb08e);
     let bed = srgb(0xcfc3a0).lerp(srgb(0xa9a488), smooth(0.4, 2.4, -above));
-    let mut sand = dry.lerp(damp, smooth(0.35, 0.02, above));
+    let edge = WRACK_M + 0.05 * n + 0.03 * fine;
+    let mut sand = dry.lerp(damp, smooth(edge + 0.03, edge - 0.05, above));
     if above < 0.0 {
         sand = damp.lerp(bed, smooth(0.0, 0.25, -above));
     }
@@ -285,17 +326,52 @@ fn boulders() -> Vec<Made> {
                 let (shape, built) = rock_for(size, k + 3);
                 // Taller than the tarn's: they stand out of the water as the swell passes.
                 let stretch = Vec3::new(1.0, 1.3, 1.0) * (size / built);
-                let mut parts = merged([(rocks[shape].clone(), Mat4::from_scale(stretch))]);
-                // Dark with the sea: wet stone and weed, paler only on its dry crown.
-                for part in &mut parts {
-                    for v in &mut part.mesh.vertices {
-                        let wet = 0.42 + 0.3 * smooth(0.25 * size, 0.6 * size, v.position[1]);
-                        for c in &mut v.color[..3] {
-                            *c *= wet;
+                let whole = merged([(rocks[shape].clone(), Mat4::from_scale(stretch))]);
+                let at = Vec3::new(x, height(x, z) - 0.04 * size, z);
+                // The sea's marks on it by height, their lines wandering round the rock; the
+                // stone under the splash zone's band is the sea's own (barnacles, no lichen).
+                let mut parts = Vec::new();
+                for part in whole {
+                    let mut mesh = part.mesh;
+                    let above: Vec<f32> = mesh
+                        .vertices
+                        .iter_mut()
+                        .map(|v| {
+                            let [px, py, pz] = v.position;
+                            let wander = noise::fbm2(
+                                (px * 1.3 + py * 0.9) as f64 + k as f64 * 7.3,
+                                (pz * 1.3 - py * 0.9) as f64,
+                                0x71DE,
+                                3,
+                                2.0,
+                                0.5,
+                            );
+                            let above = at.y + py - LEVEL + 0.08 * wander;
+                            // (Its own shading of crevices and facets, without the moss
+                            // and soil of an inland boulder.)
+                            let own = (v.color[0] + v.color[1] + v.color[2]) / 3.0;
+                            let tone = tide_tone(above) * Vec3::new(1.02, 1.0, 0.97) * own;
+                            v.color[..3].copy_from_slice(&tone.to_array());
+                            above
+                        })
+                        .collect();
+                    let (mut sea, mut dry) = (Vec::new(), Vec::new());
+                    for t in mesh.indices.as_chunks::<3>().0 {
+                        let mean = t.iter().map(|i| above[*i as usize]).sum::<f32>() / 3.0;
+                        if mean < BARNACLE_M + 0.12 {
+                            sea.extend_from_slice(t);
+                        } else {
+                            dry.extend_from_slice(t);
                         }
                     }
+                    if !dry.is_empty() {
+                        parts.push(Part::new(
+                            Mesh::new(mesh.vertices.clone(), dry),
+                            part.surface,
+                        ));
+                    }
+                    parts.push(Part::new(Mesh::new(mesh.vertices, sea), Surface::SeaRock));
                 }
-                let at = Vec3::new(x, height(x, z) - 0.04 * size, z);
                 let rock = shore_rock(&parts);
                 (at, turn, parts, rock)
             })
@@ -304,6 +380,128 @@ fn boulders() -> Vec<Made> {
     .iter()
     .map(|(at, turn, parts, rock)| (*at, *turn, parts.clone(), *rock))
     .collect()
+}
+
+/// What the sea has left on the cove's beach, in the cove's own frame: cobbles round the
+/// boulders' feet and in a patch of shingle, seaweed along the wrack line and a thinner,
+/// older line above it.
+fn strand() -> Vec<Part> {
+    static MADE: OnceLock<Vec<Part>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let mut rng = Rng::new(0xC0B1E5);
+        // (Built at two sizes, the smaller with fewer triangles.)
+        const BUILT: [f32; 2] = [0.1, 0.3];
+        let stones: [Vec<Vec<Part>>; 2] =
+            BUILT.map(|built| (0..8).map(|k| cobble(40 + k, built)).collect());
+        let weeds: Vec<Vec<Part>> = (0..6).map(|k| seaweed(60 + k, 0.6)).collect();
+        let normal = |x: f32, z: f32| {
+            let e = 0.15;
+            Vec3::new(
+                height(x - e, z) - height(x + e, z),
+                2.0 * e,
+                height(x, z - e) - height(x, z + e),
+            )
+            .normalize()
+        };
+        let mut placed: Vec<(Vec<Part>, Mat4)> = Vec::new();
+        let stone = |x: f32, z: f32, size: f32, rng: &mut Rng| {
+            if inside(x, z) < 1.0 {
+                return None;
+            }
+            let set = usize::from(size >= 0.15);
+            let mut parts = stones[set][(rng.f32() * 8.0) as usize % 8].clone();
+            let ground = height(x, z);
+            // Rolled clean by the surf: no weed or barnacle holds on them. Each stone its own
+            // shade (the swash darkens the wet ones with the sand they lie on).
+            let tone = Vec3::new(1.0, 0.98, 0.94).lerp(Vec3::new(0.8, 0.74, 0.7), rng.f32())
+                * rng.range(0.9, 1.5);
+            for part in &mut parts {
+                for v in &mut part.mesh.vertices {
+                    let own = (v.color[0] + v.color[1] + v.color[2]) / 3.0;
+                    v.color[..3].copy_from_slice(&(tone * own).to_array());
+                }
+            }
+            let scale =
+                Vec3::new(1.0, rng.range(0.7, 1.15), rng.range(0.75, 1.1)) * (size / BUILT[set]);
+            let turn = Quat::from_rotation_y(rng.range(0.0, std::f32::consts::TAU));
+            // Sunk a little into the sand.
+            let at = Vec3::new(x, ground - 0.05 * size, z);
+            Some((
+                parts,
+                Mat4::from_scale_rotation_translation(scale, turn, at),
+            ))
+        };
+        // Round the boulders' feet, the bigger stones nearer.
+        for &(sb, zb, size, _) in &BOULDERS {
+            let c = Vec2::new(waterline(zb) + sb, zb);
+            for _ in 0..(6.0 + 3.0 * size) as usize {
+                let far = rng.range(0.0, 1.0f32).powf(1.6);
+                let off = Vec2::from_angle(rng.range(0.0, std::f32::consts::TAU))
+                    * (0.5 * size + 0.1 + 1.3 * far);
+                let s = (0.42 - 0.32 * far) * rng.range(0.6, 1.2);
+                placed.extend(stone(c.x + off.x, c.y + off.y, s, &mut rng));
+            }
+        }
+        // Two patches of shingle across the waterline, toward the beach's ends.
+        for (mid, count) in [(MID_Z + 11.0, 150), (MID_Z - 14.0, 60)] {
+            for _ in 0..count {
+                let z = mid + rng.range(-1.0, 1.0f32) * 3.2 + rng.range(-1.0, 1.0f32) * 1.5;
+                let s = rng.range(-2.2, 1.6f32) + rng.range(-1.0, 1.0f32);
+                let size = 0.05 + 0.2 * rng.f32().powi(2);
+                placed.extend(stone(waterline(z) + s, z, size, &mut rng));
+            }
+        }
+        let weed = |x: f32, z: f32, size: f32, rng: &mut Rng| {
+            if inside(x, z) < 1.5 {
+                return None;
+            }
+            let parts = weeds[(rng.f32() * 6.0) as usize % 6].clone();
+            let lie = Quat::from_rotation_arc(Vec3::Y, normal(x, z))
+                * Quat::from_rotation_y(rng.range(0.0, std::f32::consts::TAU));
+            let at = Vec3::new(x, height(x, z), z);
+            Some((
+                parts,
+                Mat4::from_scale_rotation_translation(Vec3::splat(size / 0.6), lie, at),
+            ))
+        };
+        // The wrack line, and what a higher sea left above it: in drifts with gaps between,
+        // a pebble or two among the weed.
+        let up = |above: f32| above / BEACH_SLOPE;
+        let (z0, z1) = (MID_Z - HALF_Z + 4.0, MID_Z + HALF_Z - 4.0);
+        let mut z = z0;
+        while z < z1 {
+            let drift = noise::fbm2(z as f64 * 0.35, 0.0, 0x3EED, 2, 2.0, 0.5);
+            let wander = 0.5 * noise::fbm2(z as f64 * 0.6, 3.0, 0x3EEE, 2, 2.0, 0.5);
+            let x = waterline(z) + up(WRACK_M) + wander;
+            if drift > -0.15 {
+                placed.extend(weed(
+                    x + rng.range(-0.15, 0.15),
+                    z,
+                    rng.range(0.35, 0.8),
+                    &mut rng,
+                ));
+                if rng.f32() < 0.3 {
+                    placed.extend(stone(
+                        x + rng.range(-0.4, 0.4),
+                        z + rng.range(-0.3, 0.3),
+                        rng.range(0.05, 0.12),
+                        &mut rng,
+                    ));
+                }
+            }
+            if drift < -0.1 && rng.f32() < 0.5 {
+                placed.extend(weed(
+                    x + up(0.22) + rng.range(-0.3, 0.3),
+                    z,
+                    rng.range(0.3, 0.5),
+                    &mut rng,
+                ));
+            }
+            z += rng.range(0.35, 0.75);
+        }
+        merged(placed)
+    })
+    .clone()
 }
 
 /// The cove's ground mesh (0.5 m spacing), made once.
@@ -378,6 +576,12 @@ pub fn spawn(commands: &mut Commands, origin: DVec3, ground_mesh: bool) {
             .entity(e)
             .insert((rock, FitCollider::new(Fit::Hull)));
     }
+    spawn_prop(
+        commands,
+        "Cove strand",
+        Transform::from_translation(origin),
+        strand(),
+    );
     // A marker buoy out past the break.
     let (bx, bz) = (WALL_X + 9.0, MID_Z - 6.0);
     spawn_buoy(commands, at(bx, LEVEL, bz), at(bx, height(bx, bz), bz), 2);
@@ -410,6 +614,69 @@ mod tests {
                     let h = height(x, z).max(tarn_height(x, z));
                     assert!(h > LEVEL + 0.5, "side rim at {x}, {z}: {h}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_sea_marks_stone_in_bands() {
+        // Weed green at the waterline, pale barnacles over it, the black band, dry stone.
+        let lum = |c: Vec3| (c.x + c.y + c.z) / 3.0;
+        let weed = tide_tone(0.0);
+        assert!(weed.y > weed.x && weed.y > weed.z, "{weed}");
+        let barnacle = lum(tide_tone(0.5 * (WEED_M + BARNACLE_M)));
+        let black = lum(tide_tone(0.5 * (BARNACLE_M + SPLASH_M)));
+        let dry = lum(tide_tone(SPLASH_M + 0.5));
+        assert!(
+            barnacle > 3.0 * black && dry > 3.0 * black,
+            "{barnacle} {black} {dry}"
+        );
+        // A boulder that stands over the splash zone has both stones on it.
+        let tops: Vec<f32> = boulders()
+            .iter()
+            .map(|(at, _, _, rock)| at.y + rock.top_m - LEVEL)
+            .collect();
+        let tall = tops.iter().filter(|t| **t > SPLASH_M + 0.2).count();
+        assert!(tall >= 2, "tops over the water: {tops:?}");
+        for (at, _, parts, rock) in boulders() {
+            assert!(parts.iter().any(|p| p.surface == Surface::SeaRock));
+            let crown = parts.iter().any(|p| p.surface == Surface::Rock);
+            let top = at.y + rock.top_m - LEVEL;
+            assert!(
+                crown || top < BARNACLE_M + 0.4,
+                "{at}: no dry stone, top {top}"
+            );
+            assert!(!crown || top > BARNACLE_M, "{at}: dry stone, top {top}");
+        }
+    }
+
+    #[test]
+    fn the_strand_lies_on_the_beach() {
+        let parts = strand();
+        let tris: usize = parts.iter().map(|p| p.mesh.indices.len() / 3).sum();
+        assert!((20_000..200_000).contains(&tris), "{tris} triangles");
+        assert!(
+            parts
+                .iter()
+                .any(|p| p.surface == Surface::Kelp && p.double_sided)
+        );
+        for part in &parts {
+            for v in &part.mesh.vertices {
+                let [x, y, z] = v.position;
+                let ground = height(x, z);
+                // A cobble stands at most its own height over the sand and is sunk a
+                // little; weed lies on it (a blade over a ripple mark).
+                let (lo, hi) = if part.surface == Surface::Kelp {
+                    (-0.06, 0.15)
+                } else {
+                    (-0.2, 0.45)
+                };
+                assert!(
+                    (lo..hi).contains(&(y - ground)),
+                    "{:?} at {x}, {z}: {} over the sand",
+                    part.surface,
+                    y - ground
+                );
             }
         }
     }
