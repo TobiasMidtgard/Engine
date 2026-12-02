@@ -534,3 +534,48 @@ fn ground_cover_the_far_surface_and_gust_fronts_follow_a_shift() {
     let want = engine_core::math::Vec2::new(want.x, want.z).normalize();
     assert!((d - want).length() < 1e-4, "{d} {want}");
 }
+
+/// A shift that re-homes the world a quarter of the way round a planet (travel, a re-anchor
+/// under a ship coming home) keeps the wind level under the new up and at its speed: turned
+/// alone, a breeze level at the old home came out a downdraft at the new one.
+#[test]
+fn the_wind_stays_level_when_the_world_rehomes_round_a_planet() {
+    let mut app = app();
+    let r = 6.371e6;
+    {
+        let mut g = app.world.resource_mut::<Gravity>();
+        g.uniform = Vec3::ZERO;
+        g.bodies = vec![GravityBody {
+            center: DVec3::new(0.0, -r, 0.0),
+            mu: 3.986e14,
+            radius: r,
+        }];
+    }
+    // The new home: on the equator of this frame's planet, a quarter turn about Z.
+    let home = DVec3::new(r, -r, 0.0);
+    app.world.spawn((
+        Transform::from_translation(home),
+        SimulationFocus::default(),
+    ));
+    let breeze = Vec3::new(3.0, 0.0, 3.0) / 2f32.sqrt();
+    app.world.resource_mut::<WeatherState>().wind = breeze;
+    app.update();
+    let rotation = DQuat::from_rotation_z(std::f64::consts::FRAC_PI_2);
+    let s = WorldShift {
+        rotation,
+        translation: -(rotation * home),
+        ..WorldShift::IDENTITY
+    };
+    assert!(s.point(home).length() < 1e-6);
+    app.world.write_message(s);
+    app.update();
+    let up = app.world.resource::<Gravity>().up_at(DVec3::ZERO);
+    assert!((up - Vec3::Y).length() < 1e-4, "{up}");
+    for wind in [
+        app.world.resource::<WeatherState>().wind,
+        app.world.resource::<WindField>().prevailing,
+    ] {
+        assert!(wind.dot(up).abs() < 1e-3, "tilted: {wind}");
+        assert!((wind.length() - breeze.length()).abs() < 1e-3, "{wind}");
+    }
+}

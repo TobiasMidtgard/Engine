@@ -504,6 +504,13 @@ fn shift_resources_system(
         if !cover.grid.is_empty() {
             cover.grid = resampled(&cover.grid, &s, center);
         }
+        // A turn that re-homes the world far round a planet (travel, a re-anchor under a ship
+        // coming home) leaves the turned wind tilted against the new up: a breeze level at
+        // the Cape came out a 2.5 m/s downdraft over the Pacific. Level it again under the new
+        // up, keeping its speed.
+        let up = gravity.up_at(center);
+        weather.wind = level(weather.wind, up);
+        wind.prevailing = level(wind.prevailing, up);
         // The snow line is a height in the old frame; after a turned shift (a new planet's
         // frame) the weather works it out again.
         // Gusts are short-lived: start the local wind afresh, as recentering does.
@@ -514,6 +521,15 @@ fn shift_resources_system(
             wind.local.dims,
             Vec3::ZERO,
         );
+    }
+}
+
+/// `v` in the plane square to `up`, at its own speed (unchanged when it points along `up`).
+fn level(v: Vec3, up: Vec3) -> Vec3 {
+    let flat = v - up * v.dot(up);
+    match flat.try_normalize() {
+        Some(d) if flat.length_squared() > 1e-8 => d * v.length(),
+        _ => v,
     }
 }
 
