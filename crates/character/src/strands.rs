@@ -1166,6 +1166,10 @@ fn grow_scalp_as(
     // front of the shoulder ended up between them, inside the body, and the body pushed its
     // hairs out wherever its skin was nearest, strewn over the chest toward the arm.)
     if g.gravity > 0.5 && CHUNK_GATHER > 0.0 {
+        // Hanks of hair that waves draw to a point toward the hem (about where it will be:
+        // the hem is cut once the locks have their shape, below).
+        let full = fullness(curl);
+        let hem = hemline(&guides, head).filter(|_| full > 0.0);
         let mut chunks: HashMap<([i32; 3], bool, bool), Vec<usize>> = HashMap::new();
         for (i, (sp, _)) in guides.iter().enumerate() {
             let d = sp.rest - head;
@@ -1189,10 +1193,11 @@ fn grow_scalp_as(
                 let last = (pts.len() - 1).max(1);
                 for (k, p) in pts.iter_mut().enumerate() {
                     let t = k as f32 / last as f32;
-                    let w = (CHUNK_GATHER + COIL_GATHERS * coils)
+                    let w = ((CHUNK_GATHER + COIL_GATHERS * coils)
                         * smoothstep(0.1, 0.5, t)
-                        * (1.0 - 0.3 * smoothstep(0.8, 1.0, t))
-                        * hangs_free(*p, lm);
+                        * hangs_free(*p, lm)
+                        * hank_end(t, hem.map(|hem| p.y - hem), full))
+                    .min(0.95);
                     *p += (mean[k] - *p) * w;
                 }
             }
@@ -1407,7 +1412,9 @@ fn grow_scalp_as(
             // (Every lock alike, half gathered and all one length, the hair was an even sheet
             // down to one hemline.)
             let (pointed, layer) = if g.gravity > 0.5 {
-                (hash01(gsp.rest * 1000.0 + Vec3::Z), layers[gi])
+                // (Most locks of hair that waves end in a point.)
+                let pointed = hash01(gsp.rest * 1000.0 + Vec3::Z);
+                (lock_point(pointed, fullness(curl)), layers[gi])
             } else {
                 (0.0, 1.0)
             };
@@ -1981,6 +1988,28 @@ fn spread_in_front(
 const FULL_DEPTH: f32 = 0.045;
 const FULL_HALF: f32 = 0.14;
 const NAPE_HALF: f32 = 0.07;
+/// Its hanks draw together toward the hem, over this height above it (m), this much more
+/// than further up, and this share of its locks that would end loose end in a point: wavy
+/// hair ends in pointed pieces with gaps between, a toothed hem, where straight hair's ends
+/// spread into a fringe. (The GTA VI stills' hem is teeth two or three centimetres apart;
+/// ours, loosening to its ends like straight hair, was the soft edge of a fur.)
+const HANK_POINTS: f32 = 0.5;
+const HANK_POINTS_OVER: f32 = 0.1;
+const LOCK_POINTS: f32 = 0.7;
+
+/// How much more or less than along its length a hank draws together `t` of the way down
+/// it, `above` the hem (m; none: hair without one), at `full` [`fullness`].
+fn hank_end(t: f32, above: Option<f32>, full: f32) -> f32 {
+    match above {
+        Some(above) => 1.0 + HANK_POINTS * full * (1.0 - smoothstep(0.0, HANK_POINTS_OVER, above)),
+        None => 1.0 - 0.3 * smoothstep(0.8, 1.0, t),
+    }
+}
+
+/// How pointed (0 loose .. 1 a point) a lock ends that would end `loose` on straight hair.
+fn lock_point(loose: f32, full: f32) -> f32 {
+    loose + (1.0 - loose) * LOCK_POINTS * full
+}
 /// How far whole hanks of it lean to a side of their own by their ends, either way, m.
 const FULL_LEANS: f32 = 0.035;
 /// How far the ends of its locks turn out of the hair over their last third (m, the most.
@@ -3426,6 +3455,25 @@ mod tests {
         assert!(fullness(0.35) > 0.6 && fullness(0.35) < 1.0);
         assert_eq!(fullness(0.5), 1.0);
         assert_eq!(fullness(1.0), 1.0);
+    }
+
+    #[test]
+    fn hair_that_waves_draws_to_points_at_its_hem() {
+        // A hank of it draws together the more the nearer the hem, and not above it.
+        let full = fullness(0.35);
+        assert_eq!(hank_end(0.5, Some(HANK_POINTS_OVER + 0.05), full), 1.0);
+        assert!(hank_end(0.9, Some(0.05), full) > 1.1);
+        assert!(hank_end(1.0, Some(0.0), full) > hank_end(0.9, Some(0.05), full));
+        assert!(hank_end(1.0, Some(-0.03), full) > 1.3);
+        // Hair with a hem that doesn't wave holds as along its length; hair without one
+        // loosens by its end.
+        assert_eq!(hank_end(1.0, Some(0.0), 0.0), 1.0);
+        assert!(hank_end(1.0, None, full) < 0.75);
+        assert_eq!(hank_end(0.7, None, full), 1.0);
+        // Its loose locks end mostly in points; straight hair's stay as they were.
+        assert!(lock_point(0.0, full) > 0.5 && lock_point(0.0, full) < 0.75);
+        assert_eq!(lock_point(1.0, full), 1.0);
+        assert_eq!(lock_point(0.3, 0.0), 0.3);
     }
 
     #[test]
