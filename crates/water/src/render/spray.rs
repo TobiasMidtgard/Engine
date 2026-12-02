@@ -4,7 +4,8 @@
 //! The swash's breaking energy comes back from the GPU a few times a second, a spot per
 //! square meter that is breaking ([`SurfSpot`]). Each throws clumps in proportion: forward
 //! and up off a bore's front (the water there outruns the wave), nearly straight up off a
-//! rock. They fly here on the CPU (a few hundred at most: gravity and the air's drag) and are
+//! rock. A small bore's front throws to its own measure: many fine, low drops, not clumps.
+//! They fly here on the CPU (a few hundred at most: gravity and the air's drag) and are
 //! drawn with the falls' splash cards, so they light, fog and sort as those do. They are a
 //! picture only: what falls back does not stir the water again.
 
@@ -51,6 +52,10 @@ const SHEET_FASTEST: f32 = 8.2;
 /// and the string it leaves as), to at most this many times its own width.
 const SMEAR_S: f32 = 1.0 / 14.0;
 const SMEAR_MOST: f32 = 3.0;
+/// A bore's front throws full clumps when it stands this high, m; a lower one throws finer
+/// and lower in proportion, down to `FINEST` of that.
+const FULL_BORE_M: f32 = 0.7;
+const FINEST: f32 = 0.18;
 /// A sheet seen from nearer end-on than this (the cosine between its line and the eye's
 /// right) is turned toward the eye, so that a curtain looked along is a plume and not a
 /// row of edges.
@@ -70,6 +75,9 @@ struct Drop {
     mist: f32,
     /// Water falling from a lip of rock ([`Spray::fall`]).
     falls: bool,
+    /// How fine a spray it is, 0 (a clump of white water) to 1 (a cluster of drops off a
+    /// small bore's front): drawn as drops with little froth between them.
+    fine: f32,
 }
 
 /// A sheet of water thrown up along the line where two waves meet, or along a rock's face:
@@ -211,9 +219,17 @@ impl Spray {
                     seed: r.range(0.0, 97.0),
                 });
             }
-            let wanted = s.energy * RATE * (1.0 + 0.6 * wall + 2.4 * sheet) * gap * thin;
-            let count = wanted.floor() as usize + usize::from(self.rng.f32() < wanted.fract());
+            // Spray is to the measure of what throws it. A bore running at `speed` stands
+            // about speed²/g high, and what leaves its roller is drops (millimeters across,
+            // flying a few of its own heights at most), not the fistfuls a wave throws off a
+            // rock: a knee-high bore fizzes along its front, and only a wave that stands
+            // `FULL_BORE_M` or is stopped by a wall throws clumps. The smaller, the more.
             let speed = s.vel.length();
+            let measure = (speed * speed / 9.81 / FULL_BORE_M).clamp(FINEST, 1.0);
+            let measure = measure + (1.0 - measure) * wall;
+            let wanted =
+                s.energy * RATE * (1.0 + 0.6 * wall + 2.4 * sheet) * gap * thin / measure.max(0.2);
+            let count = wanted.floor() as usize + usize::from(self.rng.f32() < wanted.fract());
             for _ in 0..count {
                 let r = &mut self.rng;
                 // Off a bore's front: on with the water and up, higher the harder it breaks.
@@ -240,24 +256,38 @@ impl Spray {
                         0.7,
                     )
                 } else {
-                    let up = lone + 3.4 * wall * r.f32();
-                    let along = Vec3::new(s.vel.x, 0.0, s.vel.y) * (r.range(0.5, 1.0) - 1.1 * wall);
+                    // A bore's own front throws to its own measure: low, and on ahead of
+                    // it (drops leave a roller at up to one and a half times the bore's
+                    // speed, between skimming and nearly upright: Wüthrich, Shi and
+                    // Chanson 2021).
+                    let up = lone * measure.powf(0.35) + 3.4 * wall * r.f32();
+                    let on = r.range(0.5, 1.0) + 0.5 * (1.0 - measure) * r.f32();
+                    let along = Vec3::new(s.vel.x, 0.0, s.vel.y) * (on - 1.1 * wall);
                     let side = Vec3::new(r.range(-0.5, 0.5), 0.0, r.range(-0.5, 0.5))
                         * (0.4 + 0.3 * speed);
                     let jitter = Vec3::new(r.range(-0.5, 0.5), 0.0, r.range(-0.5, 0.5));
-                    (jitter, along + side + Vec3::Y * up, up, 0.8)
+                    (
+                        jitter,
+                        along + side + Vec3::Y * up,
+                        up,
+                        0.8 * measure.powf(0.7),
+                    )
                 };
                 self.drops.push(Drop {
-                    at: s.at + jitter.as_dvec3() + DVec3::Y * 0.05,
+                    // (A bore's drops leave the top of its roller, a hand over the water.)
+                    at: s.at
+                        + jitter.as_dvec3()
+                        + DVec3::Y * (0.05 + 0.07 * (1.0 - measure) as f64),
                     vel,
                     age: 0.0,
                     // Up and down again, the air holding it back a little.
-                    life: (2.3 * up / 9.81).clamp(0.3, 1.8),
+                    life: (2.3 * up / 9.81).clamp(0.3 * measure.max(0.5), 1.8),
                     radius: r.range(0.07, 0.19) * (0.8 + 0.35 * s.energy.min(1.5)) * size,
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     mist: 0.0,
                     falls: false,
+                    fine: 1.0 - measure,
                 });
             }
             // The hardest breaking leaves a haze of fine drops over the water.
@@ -274,6 +304,7 @@ impl Spray {
                     floor: s.at.y,
                     mist: r.range(0.1, 0.2),
                     falls: false,
+                    fine: 0.0,
                 });
             }
         }
@@ -316,6 +347,7 @@ impl Spray {
                     floor: lip.at.y - lip.drop as f64,
                     mist: 0.0,
                     falls: true,
+                    fine: 0.0,
                 });
                 falling += 1;
             }
@@ -364,6 +396,7 @@ impl Spray {
                 floor: b.at.y,
                 mist,
                 falls: false,
+                fine: 0.0,
             });
         }
     }
@@ -440,7 +473,9 @@ impl Spray {
                 (up * r, right * r)
             } else {
                 let dir = flight / speed;
-                let stretch = (speed * SMEAR_S / r).min(SMEAR_MOST);
+                // (Fine drops are specks: drawn out like a clump, each cluster of them
+                // was a needle, and a bore's front a row of bristles.)
+                let stretch = (speed * SMEAR_S / r).min(SMEAR_MOST) * (1.0 - 0.75 * d.fine);
                 (
                     (right * dir.x + up * dir.y) * r * (1.0 + stretch),
                     (right * dir.y - up * dir.x) * r,
@@ -449,7 +484,7 @@ impl Spray {
             let corner = |cx: f32, cy: f32| FallVertex {
                 rel_q: (at + wide * cx + long * cy).extend(0.0).to_array(),
                 normal_frac: [cx, cy, r, density],
-                across_side: [0.0, 0.0, 0.0, across],
+                across_side: [d.fine, 0.0, 0.0, across],
                 uv_speed: [d.seed, 0.0, 0.0, kind],
                 edge: [floor, 0.0, 0.0, 0.0],
             };
@@ -555,6 +590,53 @@ mod tests {
             spray.step(&quiet, &[], DVec3::ZERO, 1.0 / 30.0);
         }
         assert_eq!(spray.len(), 0);
+    }
+
+    #[test]
+    fn a_small_bore_throws_fine_low_spray_and_a_rock_still_throws_clumps() {
+        // A second of breaking at one spot, by how fast the water runs there and how much of
+        // it is against a wall: (how many were thrown, their mean width, how high the
+        // highest got over the water, how fine they are drawn).
+        let thrown = |speed: f32, wall: f32| {
+            let mut spray = Spray::default();
+            let mut read = Vec::new();
+            let (mut count, mut width, mut top, mut fine) = (0usize, 0.0, 0.0f64, 0.0);
+            for _ in 0..10 {
+                let spots = Arc::new(vec![SurfSpot {
+                    vel: Vec2::new(speed, 0.0),
+                    ..spot(1.0, wall)
+                }]);
+                read.push(spots.clone());
+                for _ in 0..3 {
+                    let before = spray.drops.len();
+                    spray.step(&spots, &[], DVec3::ZERO, 1.0 / 30.0);
+                    let new = &spray.drops[before.min(spray.drops.len())..];
+                    for d in new.iter().filter(|d| d.mist == 0.0 && d.age == 0.0) {
+                        count += 1;
+                        width += d.radius;
+                        fine += d.fine;
+                    }
+                    for d in spray.drops.iter().filter(|d| d.mist == 0.0) {
+                        top = top.max(d.at.y - d.floor);
+                    }
+                }
+            }
+            (count, width / count as f32, top, fine / count as f32)
+        };
+        let (few, wide, high, coarse) = thrown(2.8, 0.0);
+        let (many, narrow, low, fine) = thrown(1.1, 0.0);
+        // A bore a hand high: several times the drops, a third the size, no higher over
+        // the water than a little over its own height (they leave from the top of it).
+        assert!(many > 2 * few, "{many} against {few}");
+        assert!(narrow < 0.45 * wide, "{narrow} m against {wide} m");
+        assert!(low < 0.25 && low < 0.75 * high, "{low} m against {high} m");
+        assert!(fine > 0.7 && coarse < 0.05, "{fine} against {coarse}");
+        // The same water stopped by a rock is thrown as clumps, whatever its speed.
+        let (_, rock, _, rock_fine) = thrown(1.1, 1.0);
+        assert!(
+            rock > 0.8 * wide && rock_fine < 0.05,
+            "{rock} m, {rock_fine}"
+        );
     }
 
     #[test]

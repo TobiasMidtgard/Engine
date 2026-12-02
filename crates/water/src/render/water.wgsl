@@ -96,6 +96,13 @@ var<private> use_rays: bool = false;
 // How much the bed seen through the water darkens: the swash's sand is soaked, though the scene
 // colour the water refracts was drawn dry (the sand decal goes on after it is copied).
 var<private> wet_bed: f32 = 1.0;
+// How high the bank of froth along a swash front stands at this pixel, m (`fs_body` sets it:
+// white water running fast with clear water or dry sand just ahead of it; `shade_water`
+// draws it).
+var<private> roller: f32 = 0.0;
+// How much of this pixel's water is the swash's, 0..1 (`fs_body` sets it): only its racing
+// froth heaves as a bore's does (a river's rapids are drawn their own way).
+var<private> surf: f32 = 0.0;
 // What `shade_water` would otherwise work out per pixel, from the surface's vertices instead
 // (`WaterSettings::vertex_sky_and_fog`, lakes only): the open sky's share above the water, and
 // the fog between the eye and it. A negative sky share: work both out per pixel.
@@ -1241,6 +1248,73 @@ fn streak_foam(wp: vec2<f32>, vel: vec2<f32>, period: f32) -> f32 {
 // Froth's relief: a film of lace stands this high off the water (m), packed froth this much
 // higher in its mounds, more again where two waves drive it together, and its bubbles fizz
 // by this much; no slope of it tilts the light more than `FROTH_STEEPEST`.
+// How far from a pixel the white of a breaking front is read (m, x/z; see `fs_body`): lobes
+// half a meter wide that swell and sink where they are (two noises sliding across each
+// other), with a finer raggedness on them.
+const TOE_LOBE_M: f32 = 0.32;
+const TOE_JAG_M: f32 = 0.07;
+fn toe_reach(wp: vec2<f32>) -> vec2<f32> {
+    let t = time_s();
+    let q = wp * 2.1;
+    let lobe = vec2<f32>(
+        value_noise2(q + vec2<f32>(t * 0.55, 0.0)) + value_noise2(q.yx * 1.13 + vec2<f32>(17.3, -t * 0.6)),
+        value_noise2(q + vec2<f32>(41.7, t * 0.5)) + value_noise2(q.yx * 1.13 + vec2<f32>(-t * 0.65, 63.1))) - 1.0;
+    let j = wp * 8.3;
+    let jag = vec2<f32>(value_noise2(j + vec2<f32>(t * 1.7, 5.1)), value_noise2(j + vec2<f32>(23.9, -t * 1.7))) - 0.5;
+    return lobe * TOE_LOBE_M + jag * TOE_JAG_M;
+}
+
+// Froth being made this moment heaves like something boiling: clumps of bubbles the size of
+// a fist, round on top with creases between them, and the grain of the bubbles on them, that
+// swell and sink in a fraction of a second without going anywhere. Their heights, 0..1.
+fn boil(wp: vec2<f32>) -> vec2<f32> {
+    let t = time_s();
+    let a = value_noise2(wp * 8.5 + vec2<f32>(t * 1.1, t * 0.4)) + value_noise2(wp.yx * 9.6 + vec2<f32>(9.7 - t * 1.0, 3.3));
+    let b = value_noise2(wp * 26.0 + vec2<f32>(-t * 2.1, 2.7)) + value_noise2(wp.yx * 29.0 + vec2<f32>(6.1, t * 1.9));
+    return vec2<f32>(abs(a - 1.0), abs(b - 1.0)) * 1.6;
+}
+// The bank of froth along a front (`roller`): at most `ROLL_FRONT_M` high, at least
+// `ROLL_LEAST_M` (an uprush sheet's lip), `ROLL_OF_DEPTH` of the water's depth between; from
+// `ROLL_FACE_M` to `ROLL_LONG_M` behind the toe; on water running at `ROLL_FROM_MS` or
+// faster. `ROLL_STANDS` of that the mesh itself is lifted by (the rest is lit relief only).
+// And how high the clumps and the grain stand on it and on the bore's racing back, m.
+const ROLL_FRONT_M: f32 = 0.13;
+const ROLL_LEAST_M: f32 = 0.03;
+const ROLL_OF_DEPTH: f32 = 0.5;
+const ROLL_LONG_M: f32 = 0.45;
+const ROLL_FACE_M: f32 = 0.09;
+const ROLL_FROM_MS: f32 = 0.45;
+const ROLL_STANDS: f32 = 0.8;
+const ROLL_LUMP_M: f32 = 0.025;
+const ROLL_GRAIN_M: f32 = 0.006;
+
+// How white the swash is at a camera-relative x/z, for telling where a front is: the foam it
+// carries and what breaks there this moment.
+fn swash_white(rel_xz: vec2<f32>) -> f32 {
+    return swash_at(rel_xz).foam * 1.2 + froth_at(rel_xz).y * 1.3;
+}
+
+// How high the bank of froth along a front stands at a camera-relative x/z where the swash
+// is `sw`, m (`toe`: `toe_reach` there). The front of white water that runs is a bank of
+// froth: the roller a bore pushes ahead of it, the lip an uprush sheet's tip carries up the
+// sand, thicker the deeper the water behind it (within bounds). The front is where what
+// lies a step ahead, the way the water runs, is not white yet; the bank rises from a hand
+// behind the toe (its face slopes, and a thin tongue runs out before it) and falls away
+// over a few hands more: a roll, not a wall. (How hard the cells say it breaks is no guide
+// to it: a running sheet breaks in patches all over, and a bank drawn from that stood as
+// round platters.)
+fn roller_at(rest: vec2<f32>, toe: vec2<f32>, sw: Swash) -> f32 {
+    if (sw.w <= 0.0) { return 0.0; }
+    let flow = swash_flow(rest);
+    let speed = length(flow.xy);
+    if (speed <= ROLL_FROM_MS) { return 0.0; }
+    let on = flow.xy / speed;
+    let face = smoothstep(0.15, 0.85, swash_white(rest + toe + on * ROLL_FACE_M));
+    let back = 1.0 - smoothstep(0.15, 0.85, swash_white(rest + toe + on * ROLL_LONG_M));
+    return sw.w * smoothstep(ROLL_FROM_MS, 2.0 * ROLL_FROM_MS, speed) * face * back
+        * clamp(ROLL_LEAST_M + ROLL_OF_DEPTH * sw.depth, ROLL_LEAST_M, ROLL_FRONT_M);
+}
+
 const FROTH_FILM_M: f32 = 0.006;
 const FROTH_BODY_M: f32 = 0.07;
 const FROTH_PRESS_M: f32 = 0.12;
@@ -1556,6 +1630,10 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     var cover = 0.0;
     var body = 0.0;
     var fizz_lit = 1.0;
+    // How high froth can stand here (m): the hollows are told from the mounds by it.
+    var tall = FROTH_FILM_M + FROTH_BODY_M;
+    // How much of the froth's cover is left between its clumps.
+    var gaps = 1.0;
     if (foam > 0.001) {
         let wp = tiling_pos(rel).xz;
         var pattern = fbm2(wp * 2.3 + vec2<f32>(time_s() * 0.07, 0.0), 4);
@@ -1606,6 +1684,23 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // stand as mounds: lit as mounds, a bore's back showed a grid of pits, the pattern
         // of one moment against the next, 2026-12-01. The mounds stand where it slows.)
         froth_m *= 1.0 - racing;
+        // What does stand on racing water is the roller: a bank of froth along the front
+        // (`roller`), and on it and on the bore's back the clumps and the grain of froth as
+        // it is made, heaving where they are (not carried by the flow, so nothing turns
+        // over to pit them). Each is left out past where a pixel spans it. Between the
+        // clumps on the back the water shows: froth is clumps of bubbles, not a skin.
+        let back = fresh * racing * surf;
+        if (roller + back > 0.0) {
+            let lumps = boil(wp);
+            let near = 1.0 - smoothstep(0.035, 0.12, pixel);
+            let clumps = lumps.x * near;
+            let grain = lumps.y * (1.0 - smoothstep(0.012, 0.04, pixel));
+            let bank = roller * (0.5 + 0.5 * clumps) * (1.0 - smoothstep(0.12, 0.45, pixel));
+            let rough = max(saturate(roller / ROLL_LEAST_M), back) * (ROLL_LUMP_M * clumps + ROLL_GRAIN_M * grain);
+            tall += roller;
+            froth_m += (bank + rough) * smoothstep(0.0, 0.3, cover);
+            gaps = mix(1.0, smoothstep(0.08, 0.4, lumps.x), 0.7 * back * near * (1.0 - saturate(roller / ROLL_LEAST_M)));
+        }
     }
     let froth_dx = dpdx(froth_m);
     let froth_dy = dpdy(froth_m);
@@ -1623,7 +1718,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         let nf = normalize(n - tilt);
         // The hollows between mounds see less of the sky; the mounds' sunward sides are
         // bright and their far sides in their own shade. Thin froth lets the water through.
-        let stands = saturate(froth_m / (FROTH_FILM_M + FROTH_BODY_M));
+        let stands = saturate(froth_m / tall);
         let hollow = mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 0.7, stands)), saturate(steep * 4.0 + stands));
         let up = sky_ambient(nf) * sky_vis * PI * hollow;
         // Foam is a dense froth: light gets through it, so it glows even with the sun behind.
@@ -1635,7 +1730,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // brighter and the sunlit sheet clips to white and its relief with it.)
         let albedo = mix(0.34, 0.66, body);
         let foam_col = pre_expose(albedo * (sun * shadow * wrap + up) * INV_PI) * foam_tint(look);
-        let hides = cover * mix(0.8, 0.95, saturate(foam * 2.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.5, body));
+        let hides = cover * mix(0.8, 0.95, saturate(foam * 2.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.5, body)) * gaps;
         color = mix(color, foam_col * fizz_lit, hides);
     }
     var fogged: vec3<f32>;
@@ -1987,6 +2082,13 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
         let held = swash_mesh_level(bi, rest, sw, spacing);
         y = mix(y, held.x, free);
         steep = held.y;
+        // The bank of froth along a front (`roller_at`) stands on the water, where the
+        // mesh is fine enough to hold it: seen from low down it hides what is behind it.
+        let holds = 1.0 - smoothstep(0.12, 0.35, spacing);
+        if (free > 0.0 && holds > 0.0) {
+            let toe = toe_reach(tiling_pos(vec3<f32>(rest.x, y, rest.y)).xz);
+            y += roller_at(rest, toe, sw) * holds * ROLL_STANDS;
+        }
     }
     var out: BodyOut;
     out.steep = steep;
@@ -2048,8 +2150,21 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         given_fog_t = in.fog_t;
     }
     // What the breakers have left here: air, white water, sand off the bed.
+    // A roller's toe is jagged: tongues of froth run out ahead of it in lobes wider than
+    // they are long and are overrun, never the same from one moment to the next (the
+    // "mushrooms" and "spider webs" along a bore's toe, Wüthrich, Shi and Chanson 2021). The
+    // solver's cells know one straight front, so the white is read from a little way off,
+    // a way that changes from place to place and heaves in time.
     var froth = vec4<f32>(0.0);
-    if (sw.w > 0.0) { froth = froth_at(in.rest) * sw.w; }
+    var foam_left = sw.foam;
+    if (sw.w > 0.0) {
+        let toe = toe_reach(tiling_pos(in.rel).xz);
+        froth = froth_at(in.rest + toe) * sw.w;
+        let there = swash_at(in.rest + toe);
+        if (there.w > 0.0) { foam_left = there.foam; }
+        roller = roller_at(in.rest, toe, sw);
+        surf = sw.w;
+    }
     let look = stirred(flood_plume(body_look(bi), in.rel), froth.z);
     let dist = length(in.rel);
     // Size of a pixel here, meters: drop detail finer than that.
@@ -2146,7 +2261,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // and streaks, never a white sheet, however much the bores have churned (a sheet
         // only where it is fresh and thick, which the lake's own breaking draws).
         // What a bore leaves thins fast behind it, from a packed white to open lace.
-        let left = mix(sw.foam, sw.foam * sw.foam, 0.8);
+        let left = mix(foam_left, foam_left * foam_left, 0.8);
         foam += min(left, 0.6) * sw.w * 1.1;
         // Where it is breaking this moment (a bore's front, water thrown on a rock, two
         // sheets meeting) the white is fresh and packed. Behind it the air it drove under
@@ -2489,7 +2604,7 @@ fn vs_falls(v: FallIn, @builtin(instance_index) layer: u32) -> FallOut {
     if (out.kind > 2.5) {
         // The surf's spray, flown on the CPU (`spray.rs`): how far through its flight it is
         // comes with it.
-        out.look = vec4<f32>(v.across_side.w, v.normal_frac.w, 0.0, 0.0);
+        out.look = vec4<f32>(v.across_side.w, v.normal_frac.w, v.across_side.x, 0.0);
     } else if (out.kind > 1.5) {
         // A splash clump flies on its arc and falls back, over and over (`splash_crown`):
         // thrown at `across_side.xyz` m/s, landing again after `uv_speed.y` seconds, each at
@@ -2625,7 +2740,8 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
     let wisp = fbm2(p + vec2<f32>(0.0, life * 1.3), 3) / 0.875;
     // A ragged outline, never a disc.
     // (Thrown water is narrower across its flight than its card: a string, not a petal.)
-    let r = length(vec2<f32>(c.x * select(1.0, 1.45, flung), c.y)) + (wisp - 0.5) * select(0.5, 0.85, flung);
+    // (A cluster of fine drops, `look.z`, is as wide as it is long.)
+    let r = length(vec2<f32>(c.x * select(1.0, mix(1.45, 1.0, in.look.z), flung), c.y)) + (wisp - 0.5) * select(0.5, 0.85, flung);
     if (r >= 1.0) { discard; }
     let shape = 1.0 - smoothstep(0.0, 1.0, r);
     // Torn froth at first, flying apart into drops: a soft spray, and the drops in it.
@@ -2638,6 +2754,12 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
         let torn = smoothstep(0.5, 0.64, wisp * 0.62 + shape * 0.5) * 0.9;
         spray = mix(torn, spray * 0.6, smoothstep(0.05, 0.4, life));
         beads = smoothstep(0.62 - 0.1 * life, 0.8, drops) * smoothstep(0.0, 0.3, shape) * 0.85;
+        // A small bore's front throws no sheet to tear: drops from the first (`look.z`,
+        // how fine), with a breath of haze between them so that a cluster a pixel across
+        // still shows as a fleck.
+        let fine = in.look.z;
+        spray = mix(spray, spray * 0.45 + shape * 0.14, fine);
+        beads = mix(beads, smoothstep(0.55, 0.75, drops) * smoothstep(0.0, 0.3, shape) * 0.9, fine);
     }
     var alpha = max(spray, beads);
     alpha *= in.look.y * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.7, 1.0, life));
@@ -2649,8 +2771,10 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
     let size = vec2<f32>(textureDimensions(scene_color));
     let pix = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), size - 1.0));
     let z_scene = linear_depth(textureLoad(scene_depth, pix, 0));
-    alpha *= saturate((z_scene - max(view_depth(in.rel), 1e-3)) / max(in.normal.z * 0.5, 0.05));
-    alpha *= smoothstep(in.edge - 0.03, in.edge + 0.06, in.rel.y);
+    // (Fine drops skim a sheet of water a hand deep: soft against the sand under it over
+    // their own size, not over a clump's.)
+    alpha *= saturate((z_scene - max(view_depth(in.rel), 1e-3)) / max(in.normal.z * 0.5, select(0.05, 0.012, flung && in.look.z > 0.3)));
+    alpha *= smoothstep(in.edge - 0.03, in.edge + select(0.06, 0.015, flung && in.look.z > 0.3), in.rel.y);
     alpha = min(alpha, 0.95);
     if (alpha < 0.004) { discard; }
     let v = -in.rel / max(length(in.rel), 1e-4);
