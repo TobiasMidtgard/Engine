@@ -45,9 +45,11 @@ fn still_app(compression: TextureCompression) -> App {
         s.contact_shadow_length = 0.0;
         s.shadow_map_size = 512;
         s.far_shadow_distance = 0.0;
-        // The probes' light settles over frames, and the scenes compared here run different
-        // counts (until compressed): 74 against 135 frames once read "mean 2.32".
+        // The probes' light and the frame's ray scene settle over frames, and the scenes
+        // compared here run different counts (until compressed): on CI 70 against 133 frames
+        // read "mean 2.2" with the ray-traced lighting on by default. Neither is the subject.
         s.probe_gi = false;
+        s.trial_cuts_more &= !engine_render::settings::trial_cut_more::RAYS;
     }
     app.world.spawn((
         Camera {
@@ -297,6 +299,9 @@ fn an_occlusion_map_packed_with_roughness_goes_to_the_gpu_once() {
     assert!(max < 6, "a pixel changed a lot: {max}");
 }
 
+/// Frames each preset scene runs after its first four, at least.
+const PRESET_FRAMES: usize = 240;
+
 /// A wall of generated brick beside one of generated rock, drawn until their maps are
 /// compressed and bound (or for as many frames when nothing is to be compressed).
 fn preset_scene(compression: TextureCompression, name: &str) -> Option<(App, RgbaImage)> {
@@ -323,11 +328,14 @@ fn preset_scene(compression: TextureCompression, name: &str) -> Option<(App, Rgb
         app.update();
         frames += 1;
     }
-    // Materials look for new textures every 64 frames (`mesh_feature`).
-    app.update_n(70);
+    // Materials look for new textures every 64 frames (`mesh_feature`). Both scenes then
+    // end at the same frame (unless compressing took longer), so what settles over frames
+    // has settled as far in each: 70 against 133 frames once differed by "mean 2.2" on CI.
+    let settle = 70.max(PRESET_FRAMES.saturating_sub(frames));
+    app.update_n(settle);
     eprintln!(
         "{name}: {} frames in {:.2} s",
-        frames + 70,
+        frames + settle,
         started.elapsed().as_secs_f32()
     );
     let shot = shot(&mut app, name);
