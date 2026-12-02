@@ -416,7 +416,7 @@ pub fn fly(world: &mut World) {
         map,
     };
 
-    // Free bodies out in space go on rails, from where physics had them last frame.
+    // Free bodies out in space go on rails, from where physics has them now.
     let parked: HashSet<Entity> = world
         .resource::<Parked>()
         .bodies
@@ -437,6 +437,16 @@ pub fn fly(world: &mut World) {
         .collect();
     let mut flights = railed;
     if !candidates.is_empty() {
+        // Physics has already stepped them this frame, in world seconds: their state is of
+        // that much space time after the last frame, and the rails go on from there (taken as
+        // of the last frame, a ship in low orbit started its rails a step behind: 130 m and
+        // 0.14 m/s off its orbit).
+        let stepped = if log.rate > 0.0 {
+            ((t - last) / log.rate.max(1.0)).clamp(0.0, (t - last).max(0.0))
+        } else {
+            0.0
+        };
+        let last = last + stepped;
         let then = if last != t {
             propagate(&bodies, last)
         } else {

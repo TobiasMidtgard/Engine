@@ -408,7 +408,7 @@ pub fn elements(conic: &Conic) -> Option<Orbit> {
 mod tests {
     use super::*;
 
-    const MU_EARTH: f64 = 398_600.4418e9;
+    const MU_EARTH: f64 = 3.986_004_418e14;
     const MU_SUN: f64 = 1.327_124_400_18e20;
     const R_EARTH: f64 = 6_378_137.0;
 

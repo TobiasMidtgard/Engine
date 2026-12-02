@@ -1176,6 +1176,7 @@ fn simulate(mut sim: parking_lot::RwLockWriteGuard<'_, Simulation>, carry: &mut 
                     settings.buoyancy,
                     &foci,
                     forced_in.get(p.rid as usize).map_or(&[], |v| v.as_slice()),
+                    p.sub_dt,
                 );
                 let t0b = Instant::now();
                 drive_kinematics(sim, p.rid, &p.special, p.sub_dt, p.substeps - sub);
@@ -1822,6 +1823,7 @@ fn resting_on_fixed(world: &PhysicsWorld, rb: &rapier3d::prelude::RigidBody) -> 
 
 /// Set this step's forces: gameplay `ExternalForce`, the difference between real gravity and
 /// the region's gravity (planets), and buoyancy/drag in water.
+#[allow(clippy::too_many_arguments)]
 fn prepare_forces(
     sim: &mut Simulation,
     rid: RegionId,
@@ -1830,6 +1832,7 @@ fn prepare_forces(
     buoyancy: bool,
     foci: &[DVec3],
     forced: &[Entity],
+    sub_dt: f32,
 ) {
     let region_g = sim.region(rid).world.gravity;
     let varying = !gravity.bodies.is_empty();
@@ -1897,16 +1900,35 @@ fn prepare_forces(
         if let Some(at) = external.2 {
             torque += ((at - anchor).as_vec3() - com).cross(external.0);
         }
+        // Fast bodies (`crate::precise`) feel gravity and the frame's turning as they are half
+        // a substep on (the midpoint rule), and every bit of gravity's change across the
+        // region. Taken where the substep starts, the pull leans back along the path, and a
+        // ship coasting in orbit gained 0.08 mm/s² along it (16 m/s an orbit, 50 m off
+        // within one); left out below 0.1 mm/s², as for slow bodies, it was 50 m too.
+        let fast = rb.linvel().length_squared() > crate::precise::FAST_MS.powi(2);
+        let (at, moving) = if fast {
+            let ahead = rb.linvel() * (0.5 * sub_dt);
+            (anchor + (com + ahead).as_dvec3(), rb.linvel())
+        } else {
+            (anchor + com.as_dvec3(), rb.linvel())
+        };
+        let mut pull = region_g;
         if varying {
-            let dg = gravity.at(anchor + com.as_dvec3()) - region_g;
-            if dg.length_squared() > 1.0e-8 {
+            let dg = gravity.at(at) - region_g;
+            if dg.length_squared() > 1.0e-8 || (fast && dg != Vec3::ZERO) {
                 force += dg * mass * gravity_scale;
+                pull += dg;
             }
         }
         // A world turning with its planet: Coriolis and centrifugal acceleration (scaled
         // like gravity, so bodies that ignore gravity ignore these too).
         if spinning {
-            let a = gravity.frame_accel(anchor + com.as_dvec3(), rb.linvel());
+            let v = if fast {
+                moving + pull * gravity_scale * (0.5 * sub_dt)
+            } else {
+                moving
+            };
+            let a = gravity.frame_accel(at, v);
             force += a * mass * gravity_scale;
         }
         let mut wet = false;
@@ -2831,7 +2853,10 @@ fn substep(
         let cpu = crate::report::wanted()
             .then(|| cpu_time::ThreadTime::try_now().ok())
             .flatten();
+        let scaled: Vec<_> = p.scaled.iter().map(|s| s.0).collect();
+        let fast = crate::precise::before(r, &scaled);
         r.world.step_with_events(&filter, &collector);
+        crate::precise::after(r, fast, p.sub_dt);
         let cpu_ms = cpu
             .and_then(|c| c.try_elapsed().ok())
             .map_or(0.0, |c| c.as_secs_f64() * 1000.0);

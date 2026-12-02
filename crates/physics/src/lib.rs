@@ -17,6 +17,7 @@ pub mod fit;
 mod grounding;
 mod lod;
 mod mesh_contacts;
+mod precise;
 mod queries;
 mod report;
 mod rolling;

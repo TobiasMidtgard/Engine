@@ -122,6 +122,9 @@ pub struct Region {
     /// `step_stamp` ([`Region::note_velocities`]).
     before_step: Vec<(u64, Vec3)>,
     step_stamp: u64,
+    /// Fast free bodies' velocities as this left them in Rapier and their true `f64` values
+    /// ([`crate::precise`]).
+    pub(crate) precise: HashMap<RigidBodyHandle, (Vec3, DVec3)>,
 }
 
 /// Contact pairs a worker reads at once in [`Region::touches`] on a wide pool.
@@ -209,6 +212,7 @@ impl Region {
             pending_marks: Vec::new(),
             before_step: Vec::new(),
             step_stamp: 0,
+            precise: HashMap::new(),
         }
     }
 
