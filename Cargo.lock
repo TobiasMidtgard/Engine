@@ -4342,6 +4342,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
+name = "rocket_range"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine",
+ "engine_physics",
+ "engine_space",
+ "engine_terrain",
+ "engine_ui",
+ "engine_vehicles",
+ "engine_vfx",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "roxmltree"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

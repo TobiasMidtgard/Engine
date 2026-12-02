@@ -1,0 +1,19 @@
+[package]
+name = "rocket_range"
+description = "Rocketry and orbital mechanics proving range: launch real-scale rockets from a pad on Earth to orbit and beyond, with staging, closed-loop guidance, a map view and checks against analytic answers and measured flights."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+engine.workspace = true
+bevy_ecs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+engine_physics.workspace = true
+engine_vehicles.workspace = true
+engine_space.workspace = true
+engine_terrain.workspace = true
+engine_vfx.workspace = true
+engine_ui.workspace = true

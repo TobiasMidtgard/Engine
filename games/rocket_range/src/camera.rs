@@ -1,0 +1,109 @@
+//! The range's camera: a chase view around the rocket (drag with the right mouse button,
+//! scroll to zoom), and the map, high over Earth with the rocket's path drawn on it.
+
+use engine::prelude::*;
+use engine_space::SpaceState;
+
+/// Where the camera looks from, around its target.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct RangeCamera {
+    /// Around local up (radians) and above the horizon.
+    pub yaw: f64,
+    pub pitch: f64,
+    /// From the rocket's middle, m (chase) or Earth's center in radii (map).
+    pub distance: f64,
+    pub map_distance_radii: f64,
+}
+
+impl Default for RangeCamera {
+    fn default() -> Self {
+        Self {
+            yaw: 0.6,
+            pitch: 0.12,
+            distance: 160.0,
+            map_distance_radii: 4.0,
+        }
+    }
+}
+
+/// The view the player chose, and where a scripted film wants the camera.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ViewState {
+    pub map: bool,
+    /// Set by the film: the camera stays put here (world) looking at the rocket.
+    pub fixed_at: Option<DVec3>,
+}
+
+/// Earth's center in the world now.
+pub fn earth_center(space: &SpaceState) -> DVec3 {
+    space
+        .body("Earth")
+        .map_or(DVec3::new(0.0, -6_371_000.0, 0.0), |b| b.world_position)
+}
+
+pub fn follow(
+    range: Res<crate::Range>,
+    view: Res<ViewState>,
+    space: Option<Res<SpaceState>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    input: Res<Mouse>,
+    ships: Query<(&Transform, &engine_vehicles::rocket::Rocket), Without<RangeCamera>>,
+    mut cams: Query<(&mut Transform, &mut RangeCamera, &mut Camera)>,
+) {
+    let (Some(ship), Some(space)) = (range.ship, space) else {
+        return;
+    };
+    let Ok((ship_t, rocket)) = ships.get(ship) else {
+        return;
+    };
+    let center = earth_center(&space);
+    // The rocket's middle, from its parts.
+    let mid = {
+        let (lo, hi) = rocket.parts.iter().map(|&i| &rocket.design.parts[i]).fold(
+            (f32::MAX, f32::MIN),
+            |(lo, hi), p| {
+                (
+                    lo.min(p.position.y - 0.5 * p.length_m),
+                    hi.max(p.position.y + 0.5 * p.length_m),
+                )
+            },
+        );
+        if lo < hi { 0.5 * (lo + hi) } else { 0.0 }
+    };
+    let target = ship_t.translation + (ship_t.rotation * Vec3::Y * mid).as_dvec3();
+    let up = (target - center).normalize_or(DVec3::Y);
+    for (mut t, mut cam, mut camera) in &mut cams {
+        if mouse.pressed(MouseButton::Right) {
+            cam.yaw -= input.delta.x as f64 * 0.004;
+            cam.pitch = (cam.pitch + input.delta.y as f64 * 0.004).clamp(-1.4, 1.4);
+        }
+        let zoom = (1.0f64 - input.scroll.y as f64 * 0.1).clamp(0.5, 2.0);
+        if view.map {
+            cam.map_distance_radii = (cam.map_distance_radii * zoom).clamp(1.2, 200.0);
+        } else {
+            cam.distance = (cam.distance * zoom).clamp(8.0, 50_000.0);
+        }
+        // A frame on the local horizon: north-ish and east around `up`.
+        let east = DVec3::Y.cross(up).normalize_or(DVec3::X);
+        let north = up.cross(east);
+        let dir = |yaw: f64, pitch: f64| {
+            (east * yaw.cos() + north * yaw.sin()) * pitch.cos() + up * pitch.sin()
+        };
+        let (eye, look, look_up) = if view.map {
+            let r = 6_371_000.0 * cam.map_distance_radii;
+            let eye = center + dir(cam.yaw, cam.pitch.max(0.2) + 0.3) * r;
+            (eye, center, up)
+        } else if let Some(at) = view.fixed_at {
+            (at, target, up)
+        } else {
+            (target + dir(cam.yaw, cam.pitch) * cam.distance, target, up)
+        };
+        t.translation = eye;
+        t.rotation = Transform::from_translation(eye)
+            .looking_at(look, look_up.as_vec3())
+            .rotation;
+        if let Projection::Perspective { near, .. } = &mut camera.projection {
+            *near = if view.map { 1_000.0 } else { 0.3 };
+        }
+    }
+}
