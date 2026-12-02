@@ -91,6 +91,7 @@ impl Plugin for VehiclesPlugin {
                         ship::spacecraft_system,
                         rocket::flight::rocket_forces_system,
                         ship::heating_system,
+                        rocket::flight::radiative_heating_system,
                         chassis::apply_forces,
                         chassis::telemetry_system,
                     )

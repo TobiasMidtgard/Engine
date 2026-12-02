@@ -285,3 +285,145 @@ mod tests {
         assert!(trim(&p, Vec3::new(0.0, -0.7, 0.0)).is_none());
     }
 }
+
+// ---------------------------------------------------------------- heating
+
+/// A blunt shield's effective nose radius for stagnation-point heating, from its face's
+/// radius of curvature and its base radius. A truncated sphere turns the flow at its edge
+/// sooner than a whole sphere would, which steepens the velocity gradient at its centre:
+/// Apollo's (a 4.69 m face, 1.96 m base radius) heated as a sphere of "almost twice the base
+/// radius" (NASA TFAWS 2012 aerothermodynamics course, slide 21; Zoby and Sullivan 1966).
+pub fn effective_radius(face_radius_m: f32, base_radius_m: f32) -> f32 {
+    face_radius_m.min(2.0 * base_radius_m)
+}
+
+/// The radius the glowing shock layer of a shield is worked out for, in base radii: Lee and
+/// Goodrich took Apollo's standoff as a 10 ft sphere's (NASA TN D-6792, 1972), 1.56 of its
+/// base radii.
+pub const RADIATING_RADIUS_OF_BASE: f32 = 3.048 / 1.956;
+
+/// Altitudes (km) and freestream densities (kg/m³) of the radiative heating table.
+const RAD_RHO: [f32; 4] = [6.3137e-4, 3.0592e-4, 1.4713e-4, 6.6593e-5];
+/// Velocities of the table, km/s.
+const RAD_V: [f32; 8] = [9.0, 9.5, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0];
+/// Nose radii of the table, m.
+const RAD_R: [f32; 3] = [1.0, 2.3, 5.0];
+/// Equilibrium stagnation-point radiative heating of air, MW/m², by density (54, 60, 66 and
+/// 72 km), velocity and nose radius: Sutton and Hartung, "Equilibrium Radiative Heating
+/// Tables for Earth Entry", NASA TM-102652 (1990), tables 5 to 8.
+const RAD_Q: [[[f32; 3]; 8]; 4] = [
+    [
+        [1.632e-1, 3.062e-1, 5.744e-1],
+        [6.268e-1, 1.029, 1.651],
+        [2.239, 3.293, 4.707],
+        [9.059, 12.15, 15.98],
+        [20.24, 25.92, 32.70],
+        [54.47, 69.61, 85.32],
+        [108.3, 129.1, 154.1],
+        [164.6, 200.0, 234.4],
+    ],
+    [
+        [5.156e-2, 9.884e-2, 1.822e-1],
+        [2.470e-1, 4.021e-1, 6.324e-1],
+        [9.077e-1, 1.360, 1.940],
+        [3.822, 5.196, 6.784],
+        [8.765, 11.30, 14.11],
+        [24.72, 29.69, 37.20],
+        [48.54, 55.10, 68.10],
+        [79.27, 91.70, 100.5],
+    ],
+    [
+        [1.484e-2, 3.010e-2, 5.611e-2],
+        [9.651e-2, 1.612e-1, 2.503e-1],
+        [3.497e-1, 5.428e-1, 7.805e-1],
+        [1.511, 2.148, 2.845],
+        [3.585, 4.810, 6.056],
+        [10.65, 13.23, 15.60],
+        [21.81, 25.59, 30.50],
+        [36.67, 41.25, 47.60],
+    ],
+    [
+        [3.759e-3, 7.889e-3, 1.550e-2],
+        [3.176e-2, 5.744e-2, 9.484e-2],
+        [1.207e-1, 1.965e-1, 2.939e-1],
+        [5.131e-1, 7.794e-1, 1.082],
+        [1.252, 1.804, 2.382],
+        [3.947, 5.270, 6.465],
+        [8.453, 10.66, 12.39],
+        [14.59, 17.73, 20.48],
+    ],
+];
+
+/// Where `x` falls between neighbours of `xs` (ascending): the lower index and the fraction
+/// past it, extrapolating from the end pairs.
+fn bracket(xs: &[f32], x: f32) -> (usize, f32) {
+    let i = xs
+        .windows(2)
+        .position(|w| x <= w[1])
+        .unwrap_or(xs.len() - 2);
+    (i, (x - xs[i]) / (xs[i + 1] - xs[i]))
+}
+
+/// Log-linear interpolation between `a` and `b`.
+fn log_lerp(a: f32, b: f32, f: f32) -> f32 {
+    (a.ln() + (b.ln() - a.ln()) * f).exp()
+}
+
+/// Heating of the shield's face by the light of the glowing shock layer in front of it,
+/// W/m², at freestream density `rho` (kg/m³) and airspeed `v` (m/s), for a shock layer of
+/// radius `radius_m`: the equilibrium table ([`RAD_Q`]), interpolated in the logarithms of
+/// density, radius and heating, then cooled by the energy the gas radiates away (Tauber and
+/// Wakefield's coupling, 1 + 3.45 Γ^0.7 for air, Γ = 2 q / ρ v³). Under 9 km/s it falls away
+/// as the table's first steps do, and below 8 km/s there is none worth counting.
+pub fn radiative_flux(rho: f32, v: f32, radius_m: f32) -> f32 {
+    let kms = v / 1000.0;
+    if rho <= 0.0 || kms < 8.0 {
+        return 0.0;
+    }
+    let (ri, rf) = bracket(&RAD_R.map(f32::ln), radius_m.max(0.1).ln());
+    let (vi, vf) = bracket(&RAD_V, kms);
+    let at = |h: usize| {
+        let row = |k: usize| log_lerp(RAD_Q[h][k][ri], RAD_Q[h][k][ri + 1], rf);
+        log_lerp(row(vi), row(vi + 1), vf)
+    };
+    // Density falls with the table's rows: bracket in -ln ρ.
+    let (hi, hf) = bracket(&RAD_RHO.map(|r| -r.ln()), -rho.ln());
+    let q = log_lerp(at(hi), at(hi + 1), hf) * 1.0e6;
+    if !q.is_finite() {
+        return 0.0;
+    }
+    let gamma = 2.0 * q / (rho * v * v * v);
+    q / (1.0 + 3.45 * gamma.max(0.0).powf(0.7))
+}
+
+#[cfg(test)]
+mod heating_tests {
+    use super::*;
+
+    #[test]
+    fn radiative_heating_reads_the_table_and_cools_by_coupling() {
+        // 60 km, 11 km/s, a 2.3 m shock layer: 5.196 MW/m² in the table, less the energy the
+        // gas radiates away (Γ = 2q/ρv³).
+        let (rho, v) = (3.0592e-4f32, 11_000.0f32);
+        let table = 5.196e6f32;
+        let gamma = 2.0 * table / (rho * v * v * v);
+        let want = table / (1.0 + 3.45 * gamma.powf(0.7));
+        let got = radiative_flux(rho, v, 2.3);
+        assert!((got / want - 1.0).abs() < 1e-3, "{got} against {want}");
+        // Between the table's rows and columns it moves smoothly, and it grows with speed,
+        // density and the shock layer's size.
+        assert!(radiative_flux(rho, 10_500.0, 3.0) < radiative_flux(rho, 11_000.0, 3.0));
+        assert!(radiative_flux(2.0e-4, v, 3.0) < radiative_flux(rho, v, 3.0));
+        assert!(radiative_flux(rho, v, 2.3) < radiative_flux(rho, v, 3.0));
+        // A return from low orbit (7.8 km/s) has none; nor has the vacuum.
+        assert_eq!(radiative_flux(rho, 7_800.0, 3.0), 0.0);
+        assert_eq!(radiative_flux(0.0, v, 3.0), 0.0);
+    }
+
+    #[test]
+    fn apollo_heats_as_a_sphere_twice_its_base_radius() {
+        assert!((effective_radius(4.69, 1.956) - 3.912).abs() < 1e-3);
+        // A hemisphere is its own radius.
+        assert_eq!(effective_radius(1.0, 1.0), 1.0);
+    }
+}

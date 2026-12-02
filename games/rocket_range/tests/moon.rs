@@ -250,8 +250,9 @@ fn heavy_rocket_flies_to_the_moon_and_home() {
         ei.gamma_deg,
         (ei.t - tei.cutoff) / 3600.0
     );
+    // Within a quarter degree, with the last trims flown on the attitude thrusters.
     assert!(
-        (ei.gamma_deg + 6.5).abs() < 0.5,
+        (ei.gamma_deg + 6.5).abs() < 0.25,
         "came in at {:.2}°",
         ei.gamma_deg
     );
@@ -307,11 +308,32 @@ fn heavy_rocket_flies_to_the_moon_and_home() {
         "{:.2} nmi from the target",
         landing.miss_m / 1_852.0
     );
-    // Within 15% of Apollo 8's: the peak climbs about 6 g a degree steeper the capsule comes
-    // in (6.00 g at -6.35°, 7.00 at -6.52° in two runs), and the corrections home leave the
-    // entry anywhere within the 0.5° of -6.5° asserted above (the last, a few tenths of a m/s,
-    // is under what the service module's engine can fly).
-    assert!((peak - 6.84).abs() < 0.15 * 6.84, "peak {peak:.2} g");
+    // Within 12% of Apollo 8's: the peak climbs about 6 g a degree steeper the capsule comes
+    // in (6.00 g at -6.35°, 7.00 at -6.52° in two runs), so it needs the last correction
+    // home, a few tenths of a m/s, flown on the attitude thrusters (6.68 g at -6.47°).
+    assert!((peak - 6.84).abs() < 0.12 * 6.84, "peak {peak:.2} g");
+    // Apollo 8's heat shield (SP-4029): 296 BTU/ft²/s at most, 26 140 BTU/ft² in all. The
+    // peak within a quarter (convection and the shock layer's light are each known to 20 to
+    // 30 per cent: 3.16 MW/m² here). The load comes out a third short (207 MJ/m²): the
+    // heating here is laminar and the shock layer's light that of air in equilibrium, and the
+    // brighter glow of air not yet in equilibrium high up, early in the entry, is not there.
+    let flux = eg.log.iter().map(|s| s.flux_w_m2).fold(0.0, f64::max);
+    let load: f64 = eg.log.iter().map(|s| s.flux_w_m2).sum();
+    println!(
+        "heating at most {:.2} MW/m², {:.0} MJ/m² in all (Apollo 8: 3.36 MW/m², 297 MJ/m²)",
+        flux / 1e6,
+        load / 1e6
+    );
+    assert!(
+        (flux / 3.36e6 - 1.0).abs() < 0.25,
+        "heating at most {:.2} MW/m²",
+        flux / 1e6
+    );
+    assert!(
+        (0.6..1.3).contains(&(load / 297e6)),
+        "{:.0} MJ/m² in all",
+        load / 1e6
+    );
     assert!(
         (landing.t - 869.2).abs() < 0.08 * 869.2,
         "{:.0} s from the entry interface to splashdown",

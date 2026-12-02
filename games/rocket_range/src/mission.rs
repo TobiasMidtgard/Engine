@@ -54,9 +54,12 @@ pub const LEAD_S: f64 = 120.0;
 /// Real time before each burn to turn the ship to its attitude, s (the stack with the third
 /// stage turns at a few tenths of a degree per second² on its attitude thrusters).
 pub const TURN_S: f64 = 300.0;
-/// Corrections smaller than this are skipped, m/s: the service module's engine gives about
-/// 1 m/s just spooling up and down (Apollo trimmed less than that on the attitude thrusters).
+/// Corrections smaller than this are flown on the attitude thrusters, m/s: the service
+/// module's engine gives about 1 m/s just spooling up and down, so Apollo trimmed less than
+/// that on the thrusters.
 pub const SKIP_BELOW_MS: f64 = 1.0;
+/// Corrections smaller than this are not flown at all, m/s.
+pub const TRIM_BELOW_MS: f64 = 0.03;
 const G0: f64 = 9.80665;
 
 /// The warp steps the mission picks from.
@@ -110,6 +113,8 @@ pub struct BurnSpec {
     pub cutoff: Cutoff,
     /// The impulsive plan's size, m/s.
     pub planned_dv: f64,
+    /// Flown on the attitude thrusters, pushing along the nose, not on the engine.
+    pub rcs: bool,
 }
 
 /// What a burn did.
@@ -239,6 +244,8 @@ pub struct MoonMission {
     /// The entry as it goes (the guidance's latest second), the parachutes, and the landing.
     pub entry_now: Option<crate::entry::EntrySample>,
     pub chutes_open: bool,
+    /// The first parachute is out (noted with how far the guidance left it from the target).
+    pub chutes_out: bool,
     pub landing: Option<crate::entry::Landing>,
     pub burns: Vec<BurnRecord>,
     pub notes: Vec<String>,
@@ -273,6 +280,7 @@ impl Default for MoonMission {
             entry_target: None,
             entry_now: None,
             chutes_open: false,
+            chutes_out: false,
             landing: None,
             burns: Vec::new(),
             notes: Vec::new(),
@@ -582,6 +590,7 @@ fn plan(
                 },
                 cutoff: Cutoff::Gained,
                 planned_dv: dv,
+                rcs: false,
             };
             m.tli = Some(plan);
             Ok(vec![Task::Burn(spec)])
@@ -628,10 +637,16 @@ fn plan(
                 t,
                 format!(
                     "{name}: {dv:.2} m/s{}",
-                    if dv < SKIP_BELOW_MS { " (skipped)" } else { "" }
+                    if dv < TRIM_BELOW_MS {
+                        " (skipped)"
+                    } else if dv < SKIP_BELOW_MS {
+                        " (on the attitude thrusters)"
+                    } else {
+                        ""
+                    }
                 ),
             );
-            if dv < SKIP_BELOW_MS {
+            if dv < TRIM_BELOW_MS {
                 return Ok(vec![]);
             }
             m.planned_pass = pass;
@@ -642,6 +657,7 @@ fn plan(
                 aim: Aim::Gain { body, dv: fix.dv },
                 cutoff: Cutoff::Gained,
                 planned_dv: dv,
+                rcs: dv < SKIP_BELOW_MS,
             })])
         }
         Task::PlanLoi { .. } => {
@@ -672,6 +688,7 @@ fn plan(
                 },
                 cutoff: Cutoff::ApoapsisBelow(ra),
                 planned_dv: dv,
+                rcs: false,
             })])
         }
         Task::PlanLoi2 { .. } => {
@@ -693,6 +710,7 @@ fn plan(
                 },
                 cutoff: Cutoff::ApoapsisBelow(o.periapsis() + 2_000.0),
                 planned_dv: dv,
+                rcs: false,
             })])
         }
         Task::PlanTei { .. } => {
@@ -734,6 +752,7 @@ fn plan(
                 },
                 cutoff: Cutoff::EnergyAbove(energy),
                 planned_dv: dv,
+                rcs: false,
             })])
         }
         Task::CorrectHome { name, .. } => {
@@ -766,10 +785,16 @@ fn plan(
                 t,
                 format!(
                     "{name}: {dv:.2} m/s{}",
-                    if dv < SKIP_BELOW_MS { " (skipped)" } else { "" }
+                    if dv < TRIM_BELOW_MS {
+                        " (skipped)"
+                    } else if dv < SKIP_BELOW_MS {
+                        " (on the attitude thrusters)"
+                    } else {
+                        ""
+                    }
                 ),
             );
-            if dv < SKIP_BELOW_MS {
+            if dv < TRIM_BELOW_MS {
                 return Ok(vec![]);
             }
             if let Some(l) = fix.legs.last() {
@@ -781,6 +806,7 @@ fn plan(
                 aim: Aim::Gain { body, dv: fix.dv },
                 cutoff: Cutoff::Gained,
                 planned_dv: dv,
+                rcs: dv < SKIP_BELOW_MS,
             })])
         }
         Task::Burn(_) | Task::Separate { .. } | Task::SeparateSm { .. } | Task::Entry { .. } => {
@@ -959,6 +985,22 @@ fn fly(
             m.chutes_open = rocket.chutes.iter().any(|c| c.open >= 1.0);
             if let Some(eg) = entry {
                 m.entry_now = eg.log.last().copied();
+                if !m.chutes_out
+                    && rocket.chutes.iter().any(|c| c.open > 0.0)
+                    && let Some(s) = m.entry_now
+                {
+                    m.chutes_out = true;
+                    m.note(
+                        t,
+                        format!(
+                            "drogues out at {:.1} km, {:.0} m/s: {:.2} nmi short of the target, {:.2} across",
+                            s.altitude_m / 1e3,
+                            s.speed_mps,
+                            s.range_to_go_m / 1_852.0,
+                            s.crossrange_m / 1_852.0
+                        ),
+                    );
+                }
                 if let Some(l) = eg.landed {
                     m.landing = Some(l);
                     m.note(
@@ -1000,8 +1042,11 @@ fn fly(
             };
             let (r, v) = rv;
             let mu = b.list[body].mu;
-            let accel = rocket.telemetry.thrust_n as f64 / rocket.telemetry.mass_kg.max(1.0) as f64;
-            a.record.flown_dv += accel * dt;
+            let mass = rocket.telemetry.mass_kg.max(1.0) as f64;
+            let pushing = rocket.telemetry.thrust_n + rocket.telemetry.rcs_push_n;
+            a.record.flown_dv += pushing as f64 / mass * dt;
+            let rcs = a.spec.rcs;
+            let push_max = rocket.rcs_push().0 as f64;
             let (_, ve) = engines(&rocket);
             let full = engines(&rocket).0 / rocket.telemetry.mass_kg.max(1.0) as f64;
             let spool = 0.5 * spool_of(&rocket) * full;
@@ -1045,6 +1090,8 @@ fn fly(
             a.record.low_m = o.periapsis() - b.list[body].radius_m;
             a.record.high_m = o.apoapsis() - b.list[body].radius_m;
             let done = match a.spec.cutoff {
+                // The thrusters stop at once: flown to the last few mm/s.
+                Cutoff::Gained if rcs => left <= 0.002,
                 Cutoff::Gained => left <= spool,
                 Cutoff::ApoapsisBelow(ra) => o.energy() < 0.0 && o.apoapsis() <= ra,
                 Cutoff::EnergyAbove(en) => o.energy() >= en,
@@ -1052,9 +1099,19 @@ fn fly(
             // An engine that will not light, or runs dry, ends the burn too (the orbit it
             // left is planned from), as does one burning twice as long as it should.
             let lit_for = t - a.record.ignite;
-            let starved = lit_for > spool_of(&rocket) + 5.0 && full <= 0.0;
-            let overlong = lit_for > 2.0 * burn_time(&rocket, a.spec.planned_dv).max(10.0) + 60.0
-                && a.spec.cutoff == Cutoff::Gained;
+            let starved = if rcs {
+                push_max <= 0.0
+                    || rocket.propellant_kg(engine_vehicles::rocket::Propellant::Monoprop) <= 0.0
+            } else {
+                lit_for > spool_of(&rocket) + 5.0 && full <= 0.0
+            };
+            let should = if rcs {
+                a.spec.planned_dv * mass / push_max.max(1.0)
+            } else {
+                burn_time(&rocket, a.spec.planned_dv)
+            };
+            let overlong =
+                lit_for > 2.0 * should.max(10.0) + 60.0 && a.spec.cutoff == Cutoff::Gained;
             if !a.cut && (starved || overlong) {
                 m.note(
                     t,
@@ -1081,7 +1138,7 @@ fn fly(
                 m.mapped_at,
                 &gravity,
             );
-            if !a.cut && rocket.telemetry.thrust_n > 0.0 {
+            if !a.cut && pushing > 0.0 {
                 let off = (f.rotation * Vec3::Y)
                     .as_dvec3()
                     .angle_between(want)
@@ -1090,7 +1147,13 @@ fn fly(
                 a.off.1 += 1.0;
                 a.off.2 = a.off.2.max(off);
             }
-            controls.throttle = if a.cut { 0.0 } else { 1.0 };
+            controls.throttle = if a.cut || rcs { 0.0 } else { 1.0 };
+            // On the thrusters, eased off over the last step's worth of push.
+            rocket.translate = if rcs && !a.cut && push_max > 0.0 {
+                (left * mass / (push_max * dt.max(1e-3))).min(1.0) as f32
+            } else {
+                0.0
+            };
             // A few seconds for the engine to wind down, then the orbit it left.
             if a.cut && t - a.cut_at > spool_of(&rocket) + 1.0 {
                 a.record.low_m = o.periapsis() - b.list[body].radius_m;
@@ -1134,6 +1197,7 @@ fn fly(
             continue;
         }
         controls.throttle = 0.0;
+        rocket.translate = 0.0;
         let Some(task) = m.queue.front().cloned() else {
             continue;
         };
@@ -1247,8 +1311,13 @@ fn fly(
                 m.note(
                     t,
                     format!(
-                        "{} ignition; {:.0} kg left for the attitude thrusters",
+                        "{} {}; {:.0} kg left for the attitude thrusters",
                         spec.name,
+                        if spec.rcs {
+                            "on the attitude thrusters"
+                        } else {
+                            "ignition"
+                        },
                         rocket.propellant_kg(engine_vehicles::rocket::Propellant::Monoprop)
                     ),
                 );

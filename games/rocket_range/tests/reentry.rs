@@ -382,7 +382,11 @@ fn a_capsule_comes_home_from_orbit() {
         air: &air,
         mass: cm.dry_mass_kg as f64,
         area: std::f64::consts::PI * (cm.radius_m as f64).powi(2),
-        nose_radius: cm.heat_shield.as_ref().unwrap().nose_radius_m as f64,
+        // A truncated sphere heats as a smaller one would.
+        nose_radius: engine_vehicles::rocket::shield::effective_radius(
+            cm.heat_shield.as_ref().unwrap().nose_radius_m,
+            cm.radius_m,
+        ) as f64,
     };
     let want = reference.fly(r0, v0, 0.02, |p| p.altitude < 12_000.0);
     // Arm the parachutes (they open themselves low enough and slow enough).

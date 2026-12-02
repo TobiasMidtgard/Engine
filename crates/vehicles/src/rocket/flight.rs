@@ -130,6 +130,8 @@ pub struct RocketTelemetry {
     pub altitude_m: f64,
     /// Every parachute open.
     pub chutes_open: bool,
+    /// The attitude thrusters' push along the nose, N ([`Rocket::translate`]).
+    pub rcs_push_n: f32,
 }
 
 /// A flying rocket or a piece dropped from one, on its physics body. Spawn with
@@ -159,6 +161,10 @@ pub struct Rocket {
     pub sas: bool,
     /// Fastest turn steering asks for, degrees per second.
     pub max_rate_deg_s: f32,
+    /// The attitude thrusters pushing along the nose, 0 to 1 of what they can (the quarter
+    /// of their nozzles that face aft): small trims a main engine can't fly, as Apollo's
+    /// crews made their last corrections home on the service module's thrusters.
+    pub translate: f32,
     pub telemetry: RocketTelemetry,
     /// Attitude SAS holds (world).
     #[serde(skip)]
@@ -432,13 +438,41 @@ fn piece_heat_shield(design: &RocketDesign, parts: &[usize]) -> Option<HeatShiel
             let r = design.parts[i].radius_m;
             HeatShield {
                 area_m2: std::f32::consts::PI * r * r,
-                nose_radius_m: h.nose_radius_m,
+                // The convective heating's radius: a truncated sphere heats as a smaller one.
+                nose_radius_m: super::shield::effective_radius(h.nose_radius_m, r),
                 heat_capacity_j_k: h.heat_capacity_j_k,
                 emissivity: h.emissivity,
                 max_temperature_k: h.max_temperature_k,
                 ..Default::default()
             }
         })
+}
+
+/// A rocket's heat shield also takes the light of the glowing shock layer in front of it
+/// ([`super::shield::radiative_flux`]), on top of the convective heating
+/// `ship::heating_system` works out: at Apollo's 11 km/s it is near half the heat.
+pub fn radiative_heating_system(mut q: Query<(&mut HeatShield, &VehicleForces), With<Rocket>>) {
+    for (mut shield, forces) in &mut q {
+        let f = forces.frame;
+        if f.dt <= 0.0 {
+            continue;
+        }
+        let v = f.airspeed_vector().length();
+        let base = (shield.area_m2 / std::f32::consts::PI).sqrt();
+        let flux = super::shield::radiative_flux(
+            f.air.density.max(0.0),
+            v,
+            base * super::shield::RADIATING_RADIUS_OF_BASE,
+        );
+        if flux <= 0.0 {
+            continue;
+        }
+        shield.heat_flux_w_m2 += flux;
+        // Onto the half of the face that takes the heat, as the convective heating is.
+        let heat_in = flux * shield.area_m2 * 0.5;
+        let rise = heat_in * f.dt / shield.heat_capacity_j_k.max(1.0);
+        shield.temperature_k += rise.min(2_000.0);
+    }
 }
 
 /// Make the staging presses asked for: light engines, arm parachutes, fire decouplers,
@@ -700,7 +734,51 @@ fn part_transform(design: &RocketDesign, slot: usize) -> Transform {
     }
 }
 
+/// Burn `kg` of the attitude thrusters' propellant (`mono` on board). A capsule's own
+/// tanks (the part with the heat shield) are kept for its entry while there is any elsewhere,
+/// as Apollo's command module kept its thrusters sealed until it left the service module:
+/// the other tanks give first, alike, then the capsule's.
+fn burn_monoprop(fuel: &mut [f32], parts: &[usize], design: &RocketDesign, mono: f32, kg: f32) {
+    if mono <= 0.0 {
+        return;
+    }
+    let mut left = kg;
+    for capsule in [false, true] {
+        let tanks: Vec<usize> = parts
+            .iter()
+            .copied()
+            .filter(|&i| {
+                let p = &design.parts[i];
+                p.heat_shield.is_some() == capsule
+                    && p.tank
+                        .as_ref()
+                        .is_some_and(|t| t.propellant == Propellant::Monoprop)
+            })
+            .collect();
+        let have: f32 = tanks.iter().map(|&i| fuel[i]).sum();
+        if have <= 0.0 || left <= 0.0 {
+            continue;
+        }
+        let share = (left / have).min(1.0);
+        for i in tanks {
+            fuel[i] *= 1.0 - share;
+        }
+        left -= have * share;
+    }
+}
+
 impl Rocket {
+    /// What the attitude thrusters can push along the nose ([`Rocket::translate`] 1), N, and
+    /// their specific impulse, s.
+    pub fn rcs_push(&self) -> (f32, f32) {
+        self.parts
+            .iter()
+            .filter_map(|&i| self.design.parts[i].rcs.as_ref())
+            .fold((0.0f32, 0.0f32), |(f, isp), r| {
+                (f + r.thrust_n * r.nozzles as f32 * 0.25, isp.max(r.isp_s))
+            })
+    }
+
     /// The part a part hangs from while its link holds.
     fn assembly_parent(&self, slot: usize) -> Option<usize> {
         self.assembly.link.get(slot).copied().flatten()
@@ -1026,22 +1104,24 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
                     .sum::<f32>()
                     .max(1.0);
             let kg = (t.x.abs() + t.y.abs() + t.z.abs()) / lever / (isp * G0) * dt;
-            let tanks: Vec<usize> = rocket
-                .parts
-                .iter()
-                .copied()
-                .filter(|&i| {
-                    design.parts[i]
-                        .tank
-                        .as_ref()
-                        .is_some_and(|t| t.propellant == Propellant::Monoprop)
-                })
-                .collect();
-            let share = (kg / mono).min(1.0);
-            for i in tanks {
-                rocket.fuel[i] *= 1.0 - share;
-            }
+            burn_monoprop(&mut rocket.fuel, &rocket.parts, design, mono, kg);
         }
+    }
+    // Translation along the nose on the same thrusters.
+    if rocket.translate > 0.0 && rocket.controlled {
+        let (push_max, isp) = rocket.rcs_push();
+        let mono = rocket.propellant_kg(Propellant::Monoprop);
+        if push_max > 0.0 && mono > 0.0 {
+            let push = push_max * rocket.translate.min(1.0);
+            force_b += Vec3::Y * push;
+            rocket.telemetry.rcs_push_n = push;
+            let kg = push / (isp.max(1.0) * G0) * dt;
+            burn_monoprop(&mut rocket.fuel, &rocket.parts, design, mono, kg);
+        } else {
+            rocket.telemetry.rcs_push_n = 0.0;
+        }
+    } else {
+        rocket.telemetry.rcs_push_n = 0.0;
     }
 
     // --- Air ---
