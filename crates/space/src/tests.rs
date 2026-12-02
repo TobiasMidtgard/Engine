@@ -1003,6 +1003,8 @@ fn a_ship_sent_past_the_moon_swings_by_it() {
     let ship = launch(&mut app, "Earth", rel, vel);
 
     app.world.resource_mut::<SpaceClock>().warp = 5_000.0;
+    app.update();
+    let start = rails_of(&app, ship).expect("on rails").conic;
     let mut closest = f64::INFINITY;
     let mut around_moon = false;
     for _ in 0..1_500 {
@@ -1013,13 +1015,174 @@ fn a_ship_sent_past_the_moon_swings_by_it() {
     }
     assert!(around_moon, "never entered the Moon's sphere of influence");
     assert!(app.world.resource::<RailsLog>().handoffs >= 1);
+    assert_eq!(app.world.resource::<RailsLog>().warp_drops, 0);
+
+    // Earth's pull bends the pass: the two-body aim of 3,000 km comes out near 3,700 km. The
+    // flown pass against an independent integration (fixed-step RK4 in Earth's frame, Moon and
+    // Sun pulling, no spheres of influence), and the map's prediction against both.
+    let bodies: Vec<CelestialBody> = collect_bodies(&mut app.world)
+        .into_iter()
+        .map(|(_, b)| b)
+        .collect();
+    let (_, truth) = independent_coast(
+        &bodies,
+        "Earth",
+        &["Moon", "Sun"],
+        "Moon",
+        start.epoch,
+        start.position,
+        start.velocity,
+        start.epoch + 1_500.0 * 5_000.0 / 60.0,
+        1.0,
+    );
+    let earth_i = bodies.iter().position(|b| b.name == "Earth").unwrap();
+    let moon_i = bodies.iter().position(|b| b.name == "Moon").unwrap();
+    let legs = predict(&bodies, earth_i, start, start.epoch + 2.0 * DAY, 4);
+    let at_moon = legs
+        .iter()
+        .find(|l| l.body == moon_i)
+        .expect("a leg around the Moon");
+    // Where the pass hands the ship back to Earth, 34 hours on, through a pass 3,700 km off
+    // the Moon.
+    let back = &legs[1];
+    let ((r, _), _) = independent_coast(
+        &bodies,
+        "Earth",
+        &["Moon", "Sun"],
+        "Moon",
+        start.epoch,
+        start.position,
+        start.velocity,
+        back.end,
+        1.0,
+    );
+    let moon_at = rooted(&bodies, "Moon", back.end) - rooted(&bodies, "Earth", back.end);
+    let off = (r - moon_at - back.end_state().0).length();
+    assert!(off < 100.0, "{off} m from the independent integration");
+    assert!(
+        (at_moon.lowest.1 - truth.1).abs() < 100.0,
+        "predicted closest {} km, integrated {} km",
+        at_moon.lowest.1 / 1000.0,
+        truth.1 / 1000.0
+    );
+    assert!((at_moon.lowest.0 - truth.0).abs() < 1.0);
+    assert!((truth.1 - rp).abs() > 300_000.0, "Earth's pull should show");
     // Sampled every 83 s near 2 km/s, so the closest frame is within ~100 km of periapsis.
     assert!(
-        (closest - rp).abs() < 150_000.0,
-        "closest {} km",
-        closest / 1000.0
+        closest >= truth.1 - 100.0 && closest - truth.1 < 150_000.0,
+        "closest {} km, integrated {} km",
+        closest / 1000.0,
+        truth.1 / 1000.0
     );
-    assert_eq!(app.world.resource::<RailsLog>().warp_drops, 0);
+}
+
+#[test]
+fn many_ships_on_rails_keep_to_the_frames_step_budget() {
+    let mut app = app();
+    let mu = state(&app).body("Earth").unwrap().mu;
+    // 80 ships in high orbits, where the Moon and Sun pull enough to integrate their paths.
+    let mut ships = Vec::new();
+    for i in 0..80 {
+        let r = 15_000e3 + 600e3 * i as f64;
+        let tilt = i as f64 * 0.37;
+        let at = DVec3::new(tilt.cos(), 0.2, tilt.sin()).normalize() * r;
+        let v = at.cross(DVec3::Y).normalize() * (mu / r).sqrt();
+        ships.push(launch(&mut app, "Earth", at, v));
+    }
+    app.world.resource_mut::<SpaceClock>().warp = 100_000.0;
+    app.update();
+    let bodies: Vec<CelestialBody> = collect_bodies(&mut app.world)
+        .into_iter()
+        .map(|(_, b)| b)
+        .collect();
+    let earth = bodies.iter().position(|b| b.name == "Earth").unwrap();
+    let starts: Vec<Conic> = ships
+        .iter()
+        .map(|&e| rails_of(&app, e).expect("on rails").conic)
+        .collect();
+    let mut behind = 0;
+    for _ in 0..90 {
+        app.update();
+        let log = app.world.resource::<RailsLog>().clone();
+        assert!(
+            log.steps <= rails::STEPS_PER_FRAME as u64,
+            "{} steps",
+            log.steps
+        );
+        assert_eq!(log.integrated, 80);
+        behind = behind.max(log.behind);
+    }
+    assert!(behind > 0, "the budget never bit");
+    // Each ship is where its own unhurried integration puts it, give or take its lag.
+    let mut worst = 0.0f64;
+    for (&e, start) in ships.iter().zip(&starts) {
+        let rails = rails_of(&app, e).unwrap();
+        let legs = predict(&bodies, earth, *start, rails.conic.epoch, 2);
+        let (want, _) = legs.last().unwrap().end_state();
+        worst = worst.max((rails.conic.position - want).length());
+    }
+    assert!(worst < 5_000.0, "{worst} m off its path");
+}
+
+/// Where body `name` is relative to the root of its tree at `t` (its parents' orbits added).
+fn rooted(bodies: &[CelestialBody], name: &str, t: f64) -> DVec3 {
+    let b = bodies.iter().find(|b| b.name == name).unwrap();
+    match b
+        .parent
+        .as_deref()
+        .and_then(|p| bodies.iter().find(|x| x.name == p))
+    {
+        Some(p) => rooted(bodies, &p.name, t) + b.orbit.state_at(p.mu + b.mu, t).0,
+        None => DVec3::ZERO,
+    }
+}
+
+/// An independent check on the coasting code: fixed-step RK4 in `center`'s frame through the
+/// pulls of `center` and `others` (with the frame's own pull from them taken off), no spheres
+/// of influence. Returns the state at `t1`, and the closest pass to `near`: (time, distance).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn independent_coast(
+    bodies: &[CelestialBody],
+    center: &str,
+    others: &[&str],
+    near: &str,
+    t0: f64,
+    r: DVec3,
+    v: DVec3,
+    t1: f64,
+    h: f64,
+) -> ((DVec3, DVec3), (f64, f64)) {
+    let mu = |n: &str| bodies.iter().find(|b| b.name == n).unwrap().mu;
+    let rel = |n: &str, t: f64| rooted(bodies, n, t) - rooted(bodies, center, t);
+    let accel = |t: f64, r: DVec3| {
+        let mut a = -mu(center) * r / r.length().powi(3);
+        for &k in others {
+            let d = rel(k, t);
+            a += mu(k) * ((d - r) / (d - r).length().powi(3) - d / d.length().powi(3));
+        }
+        a
+    };
+    let (mut t, mut r, mut v) = (t0, r, v);
+    let mut best = (t0, (r - rel(near, t0)).length());
+    while t < t1 - 1e-9 {
+        let h = h.min(t1 - t);
+        let k1v = accel(t, r);
+        let k1r = v;
+        let k2v = accel(t + h / 2.0, r + k1r * h / 2.0);
+        let k2r = v + k1v * h / 2.0;
+        let k3v = accel(t + h / 2.0, r + k2r * h / 2.0);
+        let k3r = v + k2v * h / 2.0;
+        let k4v = accel(t + h, r + k3r * h);
+        let k4r = v + k3v * h;
+        r += (k1r + 2.0 * k2r + 2.0 * k3r + k4r) * h / 6.0;
+        v += (k1v + 2.0 * k2v + 2.0 * k3v + k4v) * h / 6.0;
+        t += h;
+        let d = (r - rel(near, t)).length();
+        if d < best.1 {
+            best = (t, d);
+        }
+    }
+    ((r, v), best)
 }
 
 #[test]

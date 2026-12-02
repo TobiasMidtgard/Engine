@@ -4,6 +4,7 @@ pub mod conic;
 pub mod demo;
 pub mod look;
 pub mod maneuver;
+pub mod nbody;
 pub mod nearby;
 pub mod orbit;
 pub mod rails;

@@ -1,9 +1,11 @@
-//! Coasting through time warp (patched conics). While the space clock runs faster than real
-//! time, physics can't keep up with a ship in orbit, so the space module flies every free
-//! physics body that is out in space on its exact Kepler path instead ([`OnRails`]): around
-//! the body whose sphere of influence holds it, switching to the next body where it crosses a
-//! sphere's edge (so a ship sent toward the Moon swings past it, or falls into its orbit), and
-//! handing it back to physics, with the same position and motion, when the warp drops.
+//! Coasting through time warp. While the space clock runs faster than real time, physics
+//! can't keep up with a ship in orbit, so the space module flies every free physics body that
+//! is out in space on its path instead ([`OnRails`]): around the body whose sphere of
+//! influence holds it, on its exact Kepler path where the other bodies' pull is negligible
+//! and integrated through all of their pulls where it is not (see [`crate::nbody`]: a ship
+//! sent toward the Moon feels Earth, Moon and Sun the whole way), switching its origin to the
+//! next body where it crosses a sphere's edge, and handing it back to physics, with the same
+//! position and motion, when the warp drops.
 //!
 //! A ship that coasts down into a body's air (or into low space over an airless body) drops the
 //! warp back to real time there, so physics flies the reentry or the landing.
@@ -16,25 +18,27 @@ use std::collections::HashSet;
 
 use engine_core::math::{DQuat, DVec3, Quat, Vec3};
 use engine_core::prelude::*;
+use engine_world::SimulationFocus;
 use engine_world::physics::{
     BodyKind as Motion, ExternalForce, MassProperties, RigidBody, Velocity,
 };
 
 use crate::conic::Conic;
+use crate::nbody::{Coast, Progress, closest};
 use crate::orbit::Orbit;
 use crate::{
     BodyKind, BodyState, CelestialBody, FrameRef, Parked, SpaceClock, SpaceFrame, SpaceSettings,
     SpaceState, anchor_index, collect_bodies, frame_for, propagate,
 };
 
-/// A ship (or any free body) the space module is flying on its Kepler path through time warp.
-/// The module puts it on and takes it off; read it for maps and flight displays.
+/// A ship (or any free body) the space module is flying on its path through time warp. The
+/// module puts it on and takes it off; read it for maps and flight displays.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct OnRails {
     /// The body it falls around.
     pub around: String,
-    /// Its path around that body, in inertial axes (see [`SpaceState::to_inertial`]), from
-    /// where it is now.
+    /// Its osculating path around that body (the Kepler path through where it is now and how
+    /// it moves), in inertial axes (see [`SpaceState::to_inertial`]).
     pub conic: Conic,
     /// Its attitude in inertial axes, held while it coasts.
     pub attitude: DQuat,
@@ -43,6 +47,9 @@ pub struct OnRails {
     /// The world-from-inertial turn it was placed with, and the rotation it was given, so a
     /// turn the game makes between frames is kept.
     placed: (DQuat, Quat),
+    /// How it is being flown (on its conic or integrated), carried from frame to frame so the
+    /// path doesn't depend on the frames.
+    coast: Coast,
 }
 
 /// Keeps a body off the rails (something the game moves itself while time is sped up).
@@ -58,26 +65,55 @@ pub struct RailsLog {
     pub handoffs: u64,
     /// Space clock rate seen last frame (space seconds per world second).
     pub rate: f64,
+    /// Last frame: integrator steps taken for coasting ships, ships flown on their exact
+    /// conics and integrated, and integrated ships shown a little ahead of where their
+    /// integration had got to (out of steps for the frame; see [`STEPS_PER_FRAME`]).
+    pub steps: u64,
+    pub on_conics: u32,
+    pub integrated: u32,
+    pub behind: u32,
+    /// Last frame's time flying ships on rails, ms.
+    pub cost_ms: f64,
     last_clock: Option<f64>,
 }
 
+/// Integrator steps a frame for coasting ships, the ship in focus and burning ships aside:
+/// about 0.5 ms on the VM (a step of a ship around Earth or the Moon costs about 4 µs). At
+/// 100,000x that integrates ~50 ships on their way to the Moon or in high Earth orbit, or 9
+/// in low lunar orbit, every frame; ships on exact conics (low orbits, ~0.1 µs) don't count.
+/// Ships past the budget are shown on their osculating conic from where their integration
+/// has got to (tens of meters off at most over a frame) and catch up in the frames after:
+/// the integration itself never depends on the frames.
+pub const STEPS_PER_FRAME: usize = 120;
+
 /// One body as the rails see it.
-struct Body {
-    name: String,
-    mu: f64,
-    soi: f64,
+pub(crate) struct Body {
+    pub name: String,
+    pub mu: f64,
+    pub soi: f64,
     /// Distance from the center below which coasting stops (top of the air, or low space).
-    floor: f64,
-    parent: Option<usize>,
-    children: Vec<usize>,
-    orbit: Orbit,
+    pub floor: f64,
+    pub parent: Option<usize>,
+    pub children: Vec<usize>,
+    pub orbit: Orbit,
+    pub star: bool,
 }
 
 impl Body {
     /// Position and velocity relative to its parent at `t` (as [`propagate`] has it).
-    fn relative(&self, parent_mu: f64, t: f64) -> (DVec3, DVec3) {
+    pub fn relative(&self, parent_mu: f64, t: f64) -> (DVec3, DVec3) {
         self.orbit.state_at(parent_mu + self.mu, t)
     }
+}
+
+/// The rails' table of `bodies` (spheres of influence as of time `t`).
+pub(crate) fn table_of(bodies: &[CelestialBody], t: f64) -> Vec<Body> {
+    let list: Vec<(Entity, CelestialBody)> = bodies
+        .iter()
+        .map(|b| (Entity::PLACEHOLDER, b.clone()))
+        .collect();
+    let states = propagate(&list, t);
+    table(&list, &states)
 }
 
 fn table(bodies: &[(Entity, CelestialBody)], states: &[BodyState]) -> Vec<Body> {
@@ -102,6 +138,7 @@ fn table(bodies: &[(Entity, CelestialBody)], states: &[BodyState]) -> Vec<Body> 
                 parent: s.parent,
                 children: Vec::new(),
                 orbit: b.orbit,
+                star: b.kind == BodyKind::Star,
             }
         })
         .collect();
@@ -113,7 +150,8 @@ fn table(bodies: &[(Entity, CelestialBody)], states: &[BodyState]) -> Vec<Body> 
     list
 }
 
-enum Event {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Event {
     /// Down into the air or low space.
     Floor,
     /// Out of the body's sphere of influence, into its parent's.
@@ -124,10 +162,10 @@ enum Event {
 
 /// A sphere of influence is entered a little inside its edge, so a ship that just left one
 /// doesn't fall straight back in.
-const ENTER: f64 = 0.995;
+pub(crate) const ENTER: f64 = 0.995;
 
 /// The first time in `lo..hi` where `hit` holds (it doesn't at `lo` and does at `hi`).
-fn bisect(mut lo: f64, mut hi: f64, hit: impl Fn(f64) -> bool) -> f64 {
+pub(crate) fn bisect(mut lo: f64, mut hi: f64, hit: impl Fn(f64) -> bool) -> f64 {
     for _ in 0..80 {
         if hi - lo <= 1e-3 {
             break;
@@ -143,7 +181,13 @@ fn bisect(mut lo: f64, mut hi: f64, hit: impl Fn(f64) -> bool) -> f64 {
 }
 
 /// The first event on `conic` around body `p` after `t0`, up to `t1`.
-fn next_event(conic: &Conic, p: usize, bodies: &[Body], t0: f64, t1: f64) -> Option<(f64, Event)> {
+pub(crate) fn next_event(
+    conic: &Conic,
+    p: usize,
+    bodies: &[Body],
+    t0: f64,
+    t1: f64,
+) -> Option<(f64, Event)> {
     let b = &bodies[p];
     let (rp, ra) = (conic.periapsis(), conic.apoapsis());
     let floor = rp < b.floor;
@@ -253,21 +297,104 @@ pub enum LegEnd {
 }
 
 /// One piece of a predicted path: free fall around one body.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Leg {
     /// Index of the body (in the list given to [`predict`]).
     pub body: usize,
-    /// The path, relative to that body (inertial axes).
+    /// The osculating path where the leg starts, relative to that body (inertial axes): the
+    /// whole leg when it is flown on its exact conic ([`Leg::kepler`]).
     pub conic: Conic,
     pub start: f64,
     pub end: f64,
     pub ends: LegEnd,
+    /// Points along the leg, from its start to its end: (time, position, velocity) relative
+    /// to the body. The integrator's own steps, or samples of the conic.
+    pub points: Vec<(f64, DVec3, DVec3)>,
+    /// The closest pass to the body's center along the leg: (time, distance in meters).
+    pub lowest: (f64, f64),
+    /// Flown on the exact conic (the other bodies' pull negligible along it).
+    pub kepler: bool,
+}
+
+impl Leg {
+    /// Position and velocity relative to the body where the leg ends.
+    pub fn end_state(&self) -> (DVec3, DVec3) {
+        self.points
+            .last()
+            .map_or_else(|| self.conic.state_at(self.end), |p| (p.1, p.2))
+    }
+}
+
+/// A leg being drawn up while [`predict`] coasts along it.
+struct Draft {
+    body: usize,
+    conic: Conic,
+    start: f64,
+    points: Vec<(f64, DVec3, DVec3)>,
+    lowest: (f64, f64),
+    kepler: bool,
+}
+
+impl Draft {
+    fn new(coast: &Coast, table: &[Body], t: f64) -> Self {
+        let (r, v) = coast.state(t);
+        Self {
+            body: coast.body,
+            conic: Conic::new(r, v, table[coast.body].mu, t),
+            start: t,
+            points: vec![(t, r, v)],
+            lowest: (t, r.length()),
+            kepler: coast.is_kepler(),
+        }
+    }
+
+    fn low(&mut self, l: Option<(f64, f64)>) {
+        if let Some(l) = l
+            && l.1 < self.lowest.1
+        {
+            self.lowest = l;
+        }
+    }
+
+    fn point(&mut self, t: f64, (r, v): (DVec3, DVec3)) {
+        self.low(Some((t, r.length())));
+        self.points.push((t, r, v));
+    }
+
+    fn finish(mut self, end: f64, last: (DVec3, DVec3), ends: LegEnd) -> Leg {
+        if self.kepler {
+            // Samples of the conic, and its lowest point.
+            let span = end - self.start;
+            let period = self.conic.period();
+            let n = period.map_or(128.0, |p| span / p * 128.0).clamp(2.0, 512.0) as usize;
+            self.points.truncate(1);
+            for i in 1..n {
+                let t = self.start + span * i as f64 / n as f64;
+                let (r, v) = self.conic.state_at(t);
+                self.points.push((t, r, v));
+            }
+            let piece = period.map_or(span, |p| p / 8.0);
+            let conic = self.conic;
+            self.low(Some(closest(|t| conic.state_at(t), self.start, end, piece)));
+        }
+        self.point(end, last);
+        Leg {
+            body: self.body,
+            conic: self.conic,
+            start: self.start,
+            end,
+            ends,
+            points: self.points,
+            lowest: self.lowest,
+            kepler: self.kepler,
+        }
+    }
 }
 
 /// The path a craft coasting on `conic` around `bodies[body]` from `conic.epoch` will fly up
-/// to `until` (space clock seconds), patched from one sphere of influence to the next exactly
-/// as the rails will fly it: what a map draws ahead of a ship, and what transfer planning
-/// checks against (at most `max_legs` legs).
+/// to `until` (space clock seconds), leg by leg from one sphere of influence to the next,
+/// with exactly the code the rails fly it with: what a map draws ahead of a ship, and what
+/// transfer planning checks against (at most `max_legs` legs).
 pub fn predict(
     bodies: &[CelestialBody],
     body: usize,
@@ -275,94 +402,48 @@ pub fn predict(
     until: f64,
     max_legs: usize,
 ) -> Vec<Leg> {
-    let list: Vec<(Entity, CelestialBody)> = bodies
-        .iter()
-        .map(|b| (Entity::PLACEHOLDER, b.clone()))
-        .collect();
-    let states = propagate(&list, conic.epoch);
-    let table = table(&list, &states);
+    let table = table_of(bodies, conic.epoch);
     let mut legs = Vec::new();
-    let (mut conic, mut p, mut from) = (conic, body, conic.epoch);
-    while legs.len() < max_legs.max(1) {
-        let event = next_event(&conic, p, &table, from, until);
-        let (end, ends) = match event {
-            None => (until, LegEnd::Horizon),
-            Some((at, Event::Floor)) => (at, LegEnd::Floor),
-            Some((at, Event::Leave)) => (at, LegEnd::Leave),
-            Some((at, Event::Enter(c))) => (at, LegEnd::Enter(c)),
-        };
-        legs.push(Leg {
-            body: p,
-            conic,
-            start: from,
-            end,
-            ends,
-        });
-        match ends {
-            LegEnd::Horizon | LegEnd::Floor => break,
-            LegEnd::Leave => {
-                let Some(parent) = table[p].parent else {
-                    break;
-                };
-                let (r, v) = conic.state_at(end);
-                let (pr, pv) = table[p].relative(table[parent].mu, end);
-                conic = Conic::new(r + pr, v + pv, table[parent].mu, end);
-                p = parent;
+    let mut coast = Coast::start(&table, body, conic.position, conic.velocity, conic.epoch);
+    let mut leg = Draft::new(&coast, &table, conic.epoch);
+    for _ in 0..1_000_000 {
+        match coast.next(&table, until) {
+            Progress::Step { t1, lowest, .. } => {
+                leg.low(lowest);
+                leg.point(t1, coast.state(t1));
             }
-            LegEnd::Enter(c) => {
-                let (r, v) = conic.state_at(end);
-                let (cr, cv) = table[c].relative(table[p].mu, end);
-                conic = Conic::new(r - cr, v - cv, table[c].mu, end);
-                p = c;
+            Progress::Reached => {
+                let from = leg.points.last().map_or(leg.start, |p| p.0);
+                let c = &coast;
+                leg.low(Some(closest(|t| c.state(t), from, until, until - from)));
+                legs.push(leg.finish(until, coast.state(until), LegEnd::Horizon));
+                return legs;
+            }
+            Progress::Floor(at) => {
+                legs.push(leg.finish(at, coast.state(at), LegEnd::Floor));
+                return legs;
+            }
+            Progress::Handoff {
+                at,
+                before,
+                ends,
+                lowest,
+                ..
+            } => {
+                leg.low(lowest);
+                let ends = match ends {
+                    Event::Enter(c) => LegEnd::Enter(c),
+                    _ => LegEnd::Leave,
+                };
+                let next = Draft::new(&coast, &table, at);
+                legs.push(std::mem::replace(&mut leg, next).finish(at, before, ends));
+                if legs.len() >= max_legs.max(1) {
+                    return legs;
+                }
             }
         }
-        from = end;
     }
     legs
-}
-
-/// The longest step (space seconds) a burn is applied in; a frame at a high warp is split
-/// into up to [`MAX_BURN_STEPS`] of them.
-const BURN_STEP_S: f64 = 2.0;
-const MAX_BURN_STEPS: usize = 64;
-
-/// Flies `conic` around body `p` from `from` to `to`, handing it from one sphere of influence
-/// to the next. Returns the time it reached the floor (air or low space), if it did.
-fn coast(
-    conic: &mut Conic,
-    p: &mut usize,
-    table: &[Body],
-    from: f64,
-    to: f64,
-    log: &mut RailsLog,
-) -> Option<f64> {
-    let mut from = from;
-    for _ in 0..8 {
-        match next_event(conic, *p, table, from, to) {
-            None => break,
-            Some((at, Event::Floor)) => return Some(at),
-            Some((at, Event::Leave)) => {
-                let Some(parent) = table[*p].parent else {
-                    break;
-                };
-                let (r, v) = conic.state_at(at);
-                let (pr, pv) = table[*p].relative(table[parent].mu, at);
-                *conic = Conic::new(r + pr, v + pv, table[parent].mu, at);
-                *p = parent;
-                from = at;
-                log.handoffs += 1;
-            }
-            Some((at, Event::Enter(c))) => {
-                let (r, v) = conic.state_at(at);
-                let (cr, cv) = table[c].relative(table[*p].mu, at);
-                *conic = Conic::new(r - cr, v - cv, table[c].mu, at);
-                *p = c;
-                from = at;
-                log.handoffs += 1;
-            }
-        }
-    }
-    None
 }
 
 /// After the space module has placed the bodies (`PostUpdate`): fly coasting ships on rails
@@ -473,23 +554,45 @@ pub fn fly(world: &mut World) {
             if rel.length() < table[p].floor {
                 continue;
             }
+            let rel_v = vel - then[p].inertial_velocity;
             let rails = OnRails {
                 around: table[p].name.clone(),
-                conic: Conic::new(rel, vel - then[p].inertial_velocity, table[p].mu, last),
+                conic: Conic::new(rel, rel_v, table[p].mu, last),
                 attitude: (then_map.0.inverse() * tf.rotation.as_dquat()).normalize(),
                 checked: last,
                 placed: (then_map.0, tf.rotation),
+                coast: Coast::start(&table, p, rel, rel_v, last),
             };
             flights.push((e, rails));
         }
     }
 
+    // The ship in focus first, then the ships furthest behind.
+    let started = std::time::Instant::now();
+    let focus: HashSet<Entity> = {
+        let mut q = world.query_filtered::<Entity, With<SimulationFocus>>();
+        q.iter(world).collect()
+    };
+    flights.sort_by(|a, b| {
+        let key = |f: &(Entity, OnRails)| (!focus.contains(&f.0), f.1.coast.valid_until());
+        key(a)
+            .partial_cmp(&key(b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+    });
+    let mut budget = STEPS_PER_FRAME;
+    (log.steps, log.on_conics, log.integrated, log.behind) = (0, 0, 0, 0);
     for (e, mut rails) in flights {
-        let Some(mut p) = table.iter().position(|b| b.name == rails.around) else {
+        let Some(p) = table.iter().position(|b| b.name == rails.around) else {
             world.entity_mut(e).remove::<OnRails>();
             continue;
         };
-        let mut conic = rails.conic;
+        let mut coast = rails.coast.clone();
+        if coast.body != p || !coast.fits(&table) {
+            // The bodies changed: start again from where it is.
+            let c = rails.conic.at(rails.checked);
+            coast = Coast::start(&table, p, c.position, c.velocity, rails.checked);
+        }
         let entity = world.entity(e);
         // The game turned the ship since it was placed: hold the new attitude.
         if let Some(tf) = entity.get::<Transform>()
@@ -508,28 +611,44 @@ pub fn fly(world: &mut World) {
             .zip(mass)
             .map(|(f, m)| map.0.inverse() * (f.force / m).as_dvec3())
             .filter(|a| a.length_squared() > 0.0);
+        // Coasting goes on along the integrator's own steps; a burn is flown through the
+        // frame's span with its push in the equations of motion.
+        let mut steps = if focus.contains(&e) || accel.is_some() {
+            usize::MAX
+        } else {
+            budget
+        };
+        let had = steps;
         let landed = match accel {
-            None => coast(&mut conic, &mut p, &table, rails.checked, t, &mut log),
+            None => coast.advance_within(&table, t, &mut log.handoffs, &mut steps),
             Some(a) => {
-                // Burn in short steps: coast each, then add its share of the push.
-                let span = t - rails.checked;
-                let steps = ((span / BURN_STEP_S).ceil() as usize).clamp(1, MAX_BURN_STEPS);
-                let mut landed = None;
-                for i in 0..steps {
-                    let a0 = rails.checked + span * i as f64 / steps as f64;
-                    let a1 = rails.checked + span * (i + 1) as f64 / steps as f64;
-                    landed = coast(&mut conic, &mut p, &table, a0, a1, &mut log);
-                    if landed.is_some() {
-                        break;
-                    }
-                    let (r, v) = conic.state_at(a1);
-                    conic = Conic::new(r, v + a * (a1 - a0), conic.mu, a1);
-                }
-                landed
+                // A burn starts from where it is now: catch up first.
+                coast.advance(&table, rails.checked, &mut log.handoffs);
+                coast.burn(&table, rails.checked, t, a, &mut log.handoffs)
             }
         };
-        // Where it is now, around where its body is now.
-        let (r, v) = conic.state_at(landed.unwrap_or(t));
+        if had != usize::MAX {
+            log.steps += (had - steps) as u64;
+            budget = steps;
+        }
+        if coast.is_kepler() {
+            log.on_conics += 1;
+        } else {
+            log.integrated += 1;
+        }
+        let p = coast.body;
+        // Where it is now, around where its body is now (ahead of its integration on its
+        // conic, if out of steps).
+        let reached = coast.valid_until();
+        let (r, v) = match landed {
+            Some(at) => coast.state(at),
+            None if reached < t => {
+                log.behind += 1;
+                let (r, v) = coast.state(reached);
+                Conic::new(r, v, table[p].mu, reached).state_at(t)
+            }
+            None => coast.state(t),
+        };
         let inertial = states[p].inertial_position + r;
         let velocity = states[p].inertial_velocity + v;
         let position = map.0 * inertial + map.1;
@@ -555,11 +674,13 @@ pub fn fly(world: &mut World) {
             }
         } else {
             rails.around = table[p].name.clone();
-            rails.conic = Conic::new(r, v, conic.mu, t);
+            rails.conic = Conic::new(r, v, table[p].mu, t);
             rails.checked = t;
+            rails.coast = coast;
             rails.placed = (map.0, rotation);
             entity.insert(rails);
         }
     }
+    log.cost_ms = started.elapsed().as_secs_f64() * 1e3;
     *world.resource_mut::<RailsLog>() = log;
 }
