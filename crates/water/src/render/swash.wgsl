@@ -37,7 +37,7 @@ struct Params {
 @group(0) @binding(9) var ripple_tex: texture_2d<f32>;                    // r height, g foam
 @group(0) @binding(10) var current_tex: texture_2d<f32>;                  // currents x, z
 @group(0) @binding(11) var out_a: texture_storage_2d<rgba16float, write>; // level drawn (m over the datum), depth, strip weight, foam
-@group(0) @binding(12) var out_b: texture_storage_2d<rgba16float, write>; // sheen, damp, mark, bed (m over the datum)
+@group(0) @binding(12) var out_b: texture_storage_2d<rgba16float, write>; // sheen, damp, mark (a rock: -1 less how white its run-off is, `memory`), bed (m over the datum)
 @group(0) @binding(13) var<storage, read> waves: array<vec4<f32>>;        // per wave: (dir x, z, k, amp), (ω, phase at the corner, 0, 0)
 @group(0) @binding(14) var<storage, read_write> press: array<f32>;        // pressure head of what stands in the water (m)
 @group(0) @binding(15) var<storage, read> pushes: array<vec4<f32>>;      // per push: (x, z from the corner, radius, depth), (stir x, z, foam, stirs 1/0); then from MAX_PUSHES per pour, four: (x, z, radius, depth), (velocity x, z, foam, 0), (half the line it lands along, x, z; 0, 0), unused
@@ -95,6 +95,8 @@ const DRY_RISE: f32 = 0.3;
 const DRY_REACH: i32 = 64;
 // Water on a rock's dome is drawn from this deep, fully at twice it (m).
 const ROCK_FILM_M: f32 = 0.07;
+// How long the white of the water that ran over a rock stays in what drains off it (s).
+const ROCK_WHITE_S: f32 = 1.6;
 
 // `swash::crest_energy`: how hard water `h` deep is breaking, moving at `v`, its surface
 // sloping by `grad`, its velocity diverging by `div`, running at `into_wall` into ground that
@@ -448,10 +450,11 @@ fn foreshore(g: vec4<f32>) -> f32 {
     return 1.0 - smoothstep(0.7 * reach, reach, g.x - g.y);
 }
 
-// What the water shader reads of the sand's memory at a cell: sheen, damp, the foam mark
-// (-1 on a rock's dome, which holds none: the shader knows a rock by it), the bed.
+// What the water shader reads of the sand's memory at a cell: sheen, damp, the foam mark, the
+// bed. A rock's dome holds no mark: there the mark is -1 (the shader knows a rock by it) less
+// how white the water that last ran over it was (0..1, `ROCK_WHITE_S`), so -1 to -2.
 fn memory(s: vec4<f32>, g: vec4<f32>) -> vec4<f32> {
-    return vec4<f32>(s.x, s.y, select(s.z, -1.0, (u32(g.w) & 2u) != 0u), g.x);
+    return vec4<f32>(s.x, s.y, select(s.z, -1.0 - saturate(s.z), (u32(g.w) & 2u) != 0u), g.x);
 }
 
 // The level a cell with no water to draw is drawn at (`g`: its ground).
@@ -500,6 +503,7 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
     let c = water[k];
     let g = ground[k];
     var s = sand[k];
+    let s_was = s;
     var fr = froth[k];
     let fade = exp(-dt / max(params.look.x, 1e-3));
     var level = c.x + g.x;
@@ -589,9 +593,18 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
     var seen = 1.0;
     // A rock has no sand to stir up into the water over it, and foam stranded on it runs
     // off with the film it lay on: no milky skirt round it, no web of white left on its top.
+    // Its mark is how white the water over it is, and for a moment after was: white water
+    // pours off a rock a wave broke over, clear water off one a swell only lifted over.
+    // Its sheen counts from when the water over it gets too thin to be drawn (the film that
+    // is left runs off it for seconds more: that is what the shader draws running).
     if ((u32(g.w) & 2u) != 0u) {
         fr.z = 0.0;
-        s.z = 0.0;
+        if (c.x >= ROCK_FILM_M) {
+            s.z = max(foam, s_was.z * exp(-dt / ROCK_WHITE_S));
+        } else {
+            s.x = s_was.x * exp(-dt / SHEEN_S);
+            s.z = s_was.z * exp(-dt / ROCK_WHITE_S);
+        }
     }
     if ((u32(g.w) & 2u) != 0u && c.x > DRY_M) {
         let over = smoothstep(ROCK_FILM_M, 2.0 * ROCK_FILM_M, c.x);

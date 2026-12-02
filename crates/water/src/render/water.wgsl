@@ -3260,6 +3260,23 @@ fn fs_puddle(in: PuddleOut) -> @location(0) vec4<f32> {
     return vec4<f32>(mix(ground, color, mask), 1.0);
 }
 
+// Water running down a rock's face after a wave has been over it: at `p` (m along the face,
+// level; m up) and time `t`, (where it gathers: sheets a hand wide and lanes about 3 cm wide
+// in them, fixed to the stone, wandering a little on their way down, 0..1; the pulses that
+// run down them at 0.7 m/s, 0..1; the torn foam that slides down with it, 0..1).
+fn run_lane(p: vec2<f32>, t: f32) -> vec3<f32> {
+    let wander = (value_noise2(vec2<f32>(p.x * 2.3, p.y * 3.1)) - 0.5) * 0.08;
+    let u = (p.x + wander) * 30.0;
+    let lane = 0.55 * value_noise2(vec2<f32>(u * 0.35, p.y * 0.8)) + 0.45 * value_noise2(vec2<f32>(u, p.y * 1.3));
+    let pulse = value_noise2(vec2<f32>(u, (p.y + 0.7 * t) * 6.0));
+    let lace = value_noise2(vec2<f32>(u * 0.6, (p.y + 0.55 * t) * 3.0)) * 0.6
+        + value_noise2(vec2<f32>(u * 1.7, (p.y + 0.7 * t) * 8.0)) * 0.4;
+    return vec3<f32>(lane, pulse, lace);
+}
+
+// How long the film a wave leaves takes to go (s): swash.wgsl's `SHEEN_S`.
+const FILM_S: f32 = 4.0;
+
 // ---------------------------------------------------------------- wet sand
 // Over the scene, where the swash has been: sand darkened while the water is in it (light is
 // trapped in the water between the grains, Lekner & Dorf 1988), a glassy sheen while a film is
@@ -3272,7 +3289,8 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
     let ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
     let p = frame.inv_view_proj * vec4<f32>(ndc, d, 1.0);
     let rel = p.xyz / p.w;
-    let sand = swash_sand(rel.xz);
+    var sand = swash_sand(rel.xz);
+    let across = cross(dpdx(rel), dpdy(rel));
     if (water.g.swash2.z > 0.5) {
         // Debug (ENGINE_WATER_SWASH_DEBUG): depth red, damp green, sheen blue, ground step white.
         if (sand.w < -1e8) { discard; }
@@ -3282,7 +3300,21 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
     }
     // A rock's cells carry no foam mark but -1 (swash.wgsl's `memory`). Its dome is rounder
     // than the rock, so the rock's own surface is looked for further from it.
-    let rocky = smoothstep(-0.2, -0.7, sand.z);
+    var rocky = smoothstep(-0.2, -0.7, sand.z);
+    // A rock is wider than its dome in places: a steep face standing over cells with no rock
+    // in them is the rock's where there is rock just inside it.
+    let lean = length(across.xz);
+    if (rocky < 0.5 && sand.w > -1e8 && rel.y - sand.w > 0.25 && lean > 0.6 * length(across)) {
+        let inward = across.xz / lean * sign(dot(across, rel));
+        for (var m = 1; m <= 2; m++) {
+            let inner = swash_sand(rel.xz + inward * 0.3 * f32(m));
+            if (inner.z < -0.7 && abs(rel.y - inner.w) < 0.8) {
+                sand = inner;
+                rocky = 1.0;
+                break;
+            }
+        }
+    }
     let mark = max(sand.z, 0.0);
     // Only the ground itself (not a post or a boat standing in it).
     if (abs(rel.y - sand.w) > mix(0.25, 0.6, rocky) || sand.y + mark < 0.01) { discard; }
@@ -3309,7 +3341,6 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
     // The film mirrors the sky and holds stranded foam on ground that lies flat. Up a steep
     // face (a rim's wall, a bank) water runs straight off: drawn there too, the wall's foot
     // wore a band of sky with white teeth in it, the marks stretched down the face.
-    let across = cross(dpdx(rel), dpdy(rel));
     let lies = smoothstep(0.75, 0.92, abs(across.y) / max(length(across), 1e-9)) * (1.0 - rocky);
     // The film drains unevenly: it stays longest in the sand's hollows, so the mirror breaks
     // up into patches that shrink, where an even fade would dim one sheet.
@@ -3327,6 +3358,7 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
     // its slope says nothing of either: a rock wore a bright rim of sky there.)
     let jump = max(length(dpdx(rel)), length(dpdy(rel))) / max(dist, 1e-3);
     let steep = (1.0 - lies) * smoothstep(0.03, 0.012, jump);
+    var keep = dark;
     if (steep > 0.01) {
         var ng = normalize(across);
         ng *= sign(dot(ng, v));
@@ -3335,15 +3367,65 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
         let g_fresnel = 0.02 + 0.4 * pow(1.0 - g_dot_v, 5.0);
         var r = reflect(-v, ng);
         r.y = max(r.y, 0.02);
-        let g_refl = pre_expose((sample_env(normalize(r)) - fill) * sky_visibility(rel, ng) + fill);
+        let g_vis = sky_visibility(rel, ng);
+        let g_refl = pre_expose((sample_env(normalize(r)) - fill) * g_vis + fill);
         let a_stone = 0.16 * 0.16;
         let glint = d_ggx(saturate(dot(ng, h)), a_stone) * v_smith_ggx_correlated(g_dot_v, max(dot(ng, l), 1e-3), a_stone)
             * f_schlick(vec3<f32>(0.02), saturate(dot(l, h))) * saturate(dot(ng, l));
         let wet = max(sand.x, 0.6 * sand.y) * steep;
-        add += (g_refl * g_fresnel + pre_expose(glint * sun * shadow_factor(rel, ng))) * wet;
+        let g_shadow = shadow_factor(rel, ng);
+        var gloss = (g_refl * g_fresnel + pre_expose(glint * sun * g_shadow)) * wet;
+        // Water running off a rock a wave has been over. As the wave leaves, all of the stone
+        // runs with it, white if the wave broke over it; a second later a third of it does,
+        // gathered into lanes down the faces; after three seconds threads; and on a top,
+        // where it has nowhere to run, it dries back into the stone's hollows, the deepest of
+        // which hold a pool for as long as the rock is damp.
+        if (rocky > 0.5 && sand.x > 0.02) {
+            // Seconds since the last of the wave's water left this part of the rock (0 while
+            // a film still stands on it).
+            let t_off = -FILM_S * log(min(sand.x, 1.0));
+            let white = saturate(-sand.z - 1.0);
+            let share = 0.85 * exp(-t_off / 1.2) + 0.15 * exp(-t_off / 5.0);
+            let q = tiling_pos(rel);
+            // (Lanes are laid out on the world's two upright planes and blended by which of
+            // them the face looks along.)
+            let flat2 = ng.x * ng.x + ng.z * ng.z;
+            let faces = vec2<f32>(ng.z * ng.z, ng.x * ng.x) / max(flat2, 1e-4);
+            let t = time_s();
+            let lane = run_lane(vec2<f32>(q.x, q.y), t) * faces.x + run_lane(vec2<f32>(q.z, q.y), t) * faces.y;
+            let hollow = 0.6 * value_noise2(q.xz * 5.0) + 0.4 * value_noise2(q.xz * 14.0);
+            let top = smoothstep(0.8, 0.95, abs(ng.y));
+            let on = mix(share, max(share, 0.18 * smoothstep(0.3, 0.7, sand.y)), top);
+            let th = mix(0.82, 0.12, on);
+            // (Far off, where a pixel spans the lanes: their mean.)
+            let far = smoothstep(0.012, 0.04, pixel_footprint(rel));
+            let runs = mix(smoothstep(th - 0.09, th + 0.09, mix(lane.x, hollow, top)), on, far) * steep;
+            // The water: a smooth skin over the stone's facets, its pulses tilting it as
+            // they pass, so the sun and the sky glint down the lanes.
+            let level = vec3<f32>(-ng.z, 0.0, ng.x) / max(sqrt(flat2), 1e-2);
+            let nw = normalize(ng + level * (lane.y - 0.5) * 0.5 * (1.0 - top) * (1.0 - far));
+            let w_dot_v = max(dot(nw, v), 1e-3);
+            let w_fresnel = 0.02 + 0.98 * pow(1.0 - w_dot_v, 5.0);
+            var rw = reflect(-v, nw);
+            rw.y = max(rw.y, 0.02);
+            let w_refl = pre_expose((sample_env(normalize(rw)) - fill) * g_vis + fill);
+            let a_w = 0.05 * 0.05;
+            let w_glint = d_ggx(saturate(dot(nw, h)), a_w) * v_smith_ggx_correlated(w_dot_v, max(dot(nw, l), 1e-3), a_w)
+                * f_schlick(vec3<f32>(0.02), saturate(dot(l, h))) * saturate(dot(nw, l));
+            gloss = mix(gloss, w_refl * w_fresnel + pre_expose(w_glint * sun * g_shadow), runs);
+            // The foam the wave left runs off with it: torn lace sliding down the lanes,
+            // standing a moment in the hollows of a top.
+            let lace = mix(lane.z, mix(fbm2(q.xz * 3.1, 4), foam_cells(q.xz, rel), 0.5), top);
+            let torn = mix(0.8, 0.33, white);
+            let cover = runs * smoothstep(0.0, 0.25, white) * smoothstep(torn, torn + 0.2, lace) * 0.92;
+            let up = sky_ambient(ng) * g_vis * PI;
+            let foam_col = pre_expose(0.75 * (sun * g_shadow * max(dot(ng, l) * 0.6 + 0.4, 0.0) + up) * INV_PI);
+            gloss = mix(gloss, foam_col, cover);
+            keep *= 1.0 - cover;
+        }
+        add += gloss;
     }
     // The swash mark: lace of stranded foam, torn as it pops.
-    var keep = dark;
     if (mark > 0.01) {
         let pattern = mix(fbm2(wp * 3.1, 4), foam_cells(wp, rel), 0.6);
         // Stranded foam is a line of lace popping on the sand, never a sheet, however much of
