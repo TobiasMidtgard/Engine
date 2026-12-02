@@ -75,8 +75,10 @@ impl Plugin for FirePlugin {
             )
             .register_component::<FlameLines>(
                 "Where on a burning thing its flames stand: a list of lines (from, to in the \
-                 entity's frame, radius in m), such as a fire's logs. Flames stand along them \
-                 and low over the embers between.",
+                 entity's frame, radius in m; for a split log also up, the way its bark \
+                 faces, and wedge, the radians of round it keeps), such as a fire's logs. \
+                 Flames stand on them, rooted where they are, and low over the embers under \
+                 them.",
             )
             .register_component::<Charring>(
                 "Simple props char as they burn: material darkens to char_color, glows while \

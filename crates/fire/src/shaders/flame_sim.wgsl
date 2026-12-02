@@ -1,9 +1,9 @@
 // The burning gas of a flame volume: a box of cells round a fire, each holding the gas's
 // velocity and how hot, how rich in unburnt fuel, how short of oxygen and how sooty it is. A
-// step moves the gas along itself, feeds fuel in where the fire burns (in separate jets that
-// come and go: `jets`), burns it where it meets
-// air and is hot enough, lets the heat lift it, and keeps the flow from piling up
-// (volume.rs runs the passes in that order). Requires lib_types.
+// step moves the gas along itself, feeds fuel in where the fire burns (out of cracks that
+// stay where they are: `jets`), folds air into it, burns it where it has air and is hot
+// enough, lets the heat lift it, and keeps the flow from piling up or going through the
+// wood (volume.rs runs the passes in that order). Requires lib_types.
 //
 // The gas solver is the usual one for smoke and fire on a grid (Stam's stable fluids with
 // Fedkiw, Stam and Jensen's vorticity confinement, and Selle et al.'s corrected advection for
@@ -37,6 +37,9 @@ struct Sim {
 @group(1) @binding(12) var g_out32: texture_storage_3d<r32float, write>;
 // Burning only: where the flames over each column stand from, and how tall (cells).
 @group(1) @binding(13) var b_span: texture_2d<f32>;
+// The wood in the box (volume.rs `Slot::wood`), a texel a cell: x inside it, y how much gas
+// its skin gives off here, z how far the nearest wood is (0 at it .. 1 free of it).
+@group(1) @binding(14) var wood: texture_3d<f32>;
 
 // What a cell carries (`state`): x how hot (thousands of kelvin above the air), y unburnt
 // fuel gas, z oxygen used up (0 fresh air .. 1 none left), w soot. All zero is still, fresh air.
@@ -58,11 +61,26 @@ const BED_AIR: f32 = 0.7;
 const BRICK: i32 = 4;
 // How many jets of fuel gas fit across a box (see `jets`).
 const JETS_ACROSS: f32 = 9.0;
+// How fast eddies smaller than a cell fold air into the gas of a flame a meter tall, a second
+// (see cs_burn), and the share of that at the wood itself, where a flame is smooth.
+const MIX: f32 = 1.8;
+const MIX_AT_WOOD: f32 = 0.4;
 
 fn cells() -> vec3<i32> { return vec3<i32>(sim.dims.xyz); }
 
 fn in_box(c: vec3<i32>) -> bool {
     return all(c >= vec3<i32>(0)) && all(c < cells());
+}
+
+// Wood fills the cell: the gas goes round it.
+fn is_wood(c: vec3<i32>) -> bool {
+    return in_box(c) && textureLoad(wood, c, 0).x > 0.5;
+}
+
+// How free of the wood a place is, by how far off the nearest is (`wood`'s z): 0 at a
+// flame's foot, which stays where its wood is, 1 a hand and more away.
+fn free_of_wood(far: f32) -> f32 {
+    return smoothstep(0.08, 0.8, far);
 }
 
 // A value kept within bounds, and `otherwise` when it isn't a number.
@@ -147,7 +165,10 @@ fn cs_advect(@builtin(global_invocation_id) id: vec3<u32>) {
 
     // Flames dance: the air they draw in stumbles over itself and pushes the hot gas about,
     // in slow wide sways and in quicker ones a hand across, so a flame snakes as it rises.
-    let hot = saturate((s.x - 0.15) / 0.9);
+    // (Not at a flame's foot: there the gas has only just left the wood, and the flame
+    // stands where its wood is.)
+    let here = textureLoad(wood, c, 0);
+    let hot = saturate((s.x - 0.15) / 0.9) * free_of_wood(here.z);
     if (hot > 0.0) {
         let q = (vec3<f32>(src) + 0.5) * sim.voxel.x * (9.0 / sim.voxel.y) + vec3<f32>(sim.voxel.w);
         let t = sim.voxel.z;
@@ -174,7 +195,9 @@ fn cs_advect(@builtin(global_invocation_id) id: vec3<u32>) {
     // The ground, and the burning thing itself under its skin of flames: the gas goes round
     // it and up its sides, not through it.
     let bed = textureLoad(b_source, c.xz, 0);
-    if (c.y == 0 || (bed.x > 0.0 && bed.z > 0.0 && f32(c.y) + 1.5 < bed.y)) { v = vec3<f32>(0.0); }
+    if (c.y == 0 || here.x > 0.5 || (bed.x > 0.0 && bed.z > 0.0 && f32(c.y) + 1.5 < bed.y)) {
+        v = vec3<f32>(0.0);
+    }
     let speed = length(v);
     if (speed > 30.0) { v *= 30.0 / speed; }
     v = vec3<f32>(kept(v.x, -30.0, 30.0, 0.0), kept(v.y, -30.0, 30.0, 0.0), kept(v.z, -30.0, 30.0, 0.0));
@@ -196,10 +219,12 @@ fn jet_dice(cell: vec2<f32>, turn: f32) -> vec3<f32> {
     return vec3<f32>(hash12(k), hash12(k + vec2<f32>(41.7, 17.3)), hash12(k + vec2<f32>(-23.1, 59.9)));
 }
 
-// Wood doesn't give off its gas evenly: it comes out of cracks and along edges, a jet here
-// for a second and then one there. So a wood fire is many flames, each a ribbon over the
-// crack that feeds it, and no two alike. How rich the gas is at `at` (in jets across; a jet
-// is a short line) at height `up` (in jets): 0 between jets, up to 1 in the richest.
+// Wood doesn't give off its gas evenly: it comes out of cracks and along edges. So a wood
+// fire is many flames, each a ribbon over the crack that feeds it, and no two alike. A crack
+// stays where it is: a flame's foot doesn't wander over its log. How hard it blows comes and
+// goes, each crack in its own time, and now and then one goes out for a while. How rich the
+// gas is at `at` (in jets across; a jet is a short line) at height `up` (in jets): 0 between
+// jets, up to 1 in the richest.
 fn jets(at: vec2<f32>, up: f32, thin: f32) -> f32 {
     let home = floor(at);
     // A jet takes its time: slower in a bigger fire.
@@ -208,15 +233,15 @@ fn jets(at: vec2<f32>, up: f32, thin: f32) -> f32 {
     for (var j = -1; j <= 1; j++) {
         for (var i = -1; i <= 1; i++) {
             let cell = home + vec2<f32>(f32(i), f32(j));
-            let own = jet_dice(cell, -1.0);
-            let beat = pace * (0.55 + 1.1 * own.x) + own.y * 7.0;
+            let dice = jet_dice(cell, 0.0);
+            let more = jet_dice(cell + vec2<f32>(13.0, 5.0), 0.0);
+            let beat = pace * (0.35 + 0.5 * dice.x) + more.x * 17.0;
             let turn = floor(beat);
             let life = beat - turn;
-            let dice = jet_dice(cell, turn);
-            // Three places in five are lit at a time.
-            if (dice.x > 0.6) { continue; }
-            let more = jet_dice(cell + vec2<f32>(13.0, 5.0), turn);
-            let burns = smoothstep(0.0, 0.14, life) * (1.0 - smoothstep(0.62, 1.0, life));
+            let blow = mix(jet_dice(cell, turn + 1.0).x, jet_dice(cell, turn + 2.0).x,
+                life * life * (3.0 - 2.0 * life));
+            let burns = smoothstep(0.2, 0.45, blow) * (0.7 + 0.3 * blow);
+            if (burns <= 0.0) { continue; }
             // The crack: a short line, any way round, leaning as it goes up through the bed.
             let angle = 6.2832 * dice.y + 0.35 * up;
             let along = vec2<f32>(cos(angle), sin(angle));
@@ -233,28 +258,36 @@ fn jets(at: vec2<f32>, up: f32, thin: f32) -> f32 {
 }
 
 fn feed_at(c: vec3<i32>) -> Feed {
-    // strength, from height (cells), to height (cells; less than none where the gas comes off
-    // a log, which is too thin to stand in the gas's way), flame height (cells)
+    // strength, from height (cells), to height (cells; less than none over the embers of a
+    // fire of logs, which lie too low to stand in the gas's way), flame height (cells)
     let t = textureLoad(b_source, c.xz, 0);
     var f: Feed;
     let p = (vec3<f32>(vec3<i32>(c.x, 0, c.z)) + 0.5) * sim.voxel.x * (14.0 / sim.voxel.y);
-    let wander = sim.voxel.z * 2.6 / sqrt(sim.voxel.y / 3.0);
-    // No two flames reach the same height: a fire has a ragged top, not a flat one.
-    let lick = value_noise3(vec3<f32>(p.x * 2.7 + 11.0, wander * 1.4 + 3.0, p.z * 2.7 - sim.voxel.w));
     let span = textureLoad(b_span, c.xz, 0);
-    f.tall = span.y * (0.4 + 0.8 * lick);
+    f.tall = span.y;
     f.from_y = span.x;
     f.rich = 0.0;
     let y = f32(c.y) + 0.5;
-    if (t.x > 0.0 && y >= t.y && y <= abs(t.z)) {
+    let skin = textureLoad(wood, c, 0);
+    let bed = t.x > 0.0 && y >= t.y && y <= abs(t.z);
+    let log = skin.y > 0.0 && skin.x < 0.5;
+    if (bed || log) {
         // Jets stand a tenth of the box apart, and are no thinner than the grid can carry.
         let apart = max(sim.voxel.y / JETS_ACROSS, 5.0 * sim.voxel.x);
         let at = (vec2<f32>(c.xz) + 0.5) * sim.voxel.x / apart;
         let thin = max(0.24, 1.6 * sim.voxel.x / apart);
-        let jet = jets(at, (y - t.y) * sim.voxel.x / apart, thin);
-        // (Between the jets the wood only smoulders: a little gas, and small flames.)
-        let low = value_noise3(vec3<f32>(p.x * 1.9 + sim.voxel.w, wander * 0.8, p.z * 1.9));
-        f.rich = t.x * (0.05 + 0.3 * smoothstep(0.55, 0.8, low) + 2.4 * jet);
+        let jet = jets(at, (y - select(t.y, 0.0, log)) * sim.voxel.x / apart, thin);
+        // (Between the jets the wood only smoulders: a little gas, and small flames, which
+        // come and go where they are.)
+        let breath = sim.voxel.z * 0.7 / sqrt(sim.voxel.y / 3.0);
+        let low = value_noise3(vec3<f32>(p.x * 1.9 + sim.voxel.w, breath, p.z * 1.9));
+        let smoulder = 0.05 + 0.3 * smoothstep(0.55, 0.8, low);
+        if (bed) {
+            // Embers glow more than they flame: their jets are a tenth of a burning thing's.
+            f.rich = t.x * (smoulder + select(4.5, 0.4, t.z < 0.0) * jet);
+        }
+        // (A log's gas comes out of its cracks, hard: between them it only chars.)
+        if (log) { f.rich = max(f.rich, skin.y * (0.3 * smoulder + 6.0 * jet)); }
     }
     return f;
 }
@@ -297,6 +330,24 @@ fn cs_burn(@builtin(global_invocation_id) id: vec3<u32>) {
     let amb = sim.wind.w;
 
     let feed = feed_at(c);
+    // Eddies smaller than a cell fold fresh air into the gas, as it rises: the faster the
+    // farther it has come from the wood (a flame is smooth at its foot and torn at its tip),
+    // and the slower the bigger the fire, whose eddies are bigger. The air lets the fuel in
+    // the gas burn, and cools what has none left: a tongue of flame lasts as long as its
+    // fuel does, and ends where that runs out, not at a height.
+    if (heat > 0.01 || fuel > 0.001) {
+        // (Over a burning thing that has no wood drawn, a crate or a bale, the flame's foot
+        // is the skin its gas comes off.)
+        let bed = textureLoad(b_source, c.xz, 0);
+        let above = select(1.0, smoothstep(0.0, 0.3 * feed.tall, f32(c.y) + 0.5 - bed.z), bed.x > 0.0 && bed.z > 0.0);
+        let free = min(free_of_wood(textureLoad(wood, c, 0).z), above);
+        let reach_m = max(feed.tall * sim.voxel.x, 0.2);
+        let m = min(MIX * mix(MIX_AT_WOOD, 1.0, free) / sqrt(reach_m) * dt, 0.4);
+        heat *= 1.0 - m;
+        fuel *= 1.0 - m;
+        soot *= 1.0 - 0.5 * m;
+        air += (1.0 - air) * m;
+    }
     if (feed.rich > 0.0) {
         fuel = max(fuel, feed.rich);
         // (The bed between two tongues is no hotter than its embers.)
@@ -339,13 +390,11 @@ fn cs_burn(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     soot *= 1.0 - 0.45 * dt;
 
-    // A flame taller than its fire should stand runs out of fuel: what gas is left that far
-    // up has found its air off the grid, in eddies smaller than a cell.
-    // And its heat goes the same way, into the air those eddies fold in: the flame's tip is
-    // where the fire says it is, with what soot is left trailing off above it as smoke.
+    // No flame stands much taller than its fire should: what gas is still burning half as
+    // high again is put out, with what soot is left trailing off above it as smoke.
     if (feed.tall > 0.0) {
         let up = (f32(c.y) + 0.5 - feed.from_y) / feed.tall;
-        let over = smoothstep(0.65, 1.15, up);
+        let over = smoothstep(1.2, 1.7, up);
         fuel *= exp(-dt * 22.0 * over);
         heat *= exp(-dt * 15.0 * over);
         // (Most of a flame's soot burns up at its tip; a wisp gets away.)
@@ -382,7 +431,7 @@ fn cs_burn(@builtin(global_invocation_id) id: vec3<u32>) {
 // Velocity of the cell at `c` for the pressure passes: the ground stands still, and past the
 // open sides and top the gas moves as the last cell inside does.
 fn vel_at(c: vec3<i32>) -> vec3<f32> {
-    if (c.y < 0) { return vec3<f32>(0.0); }
+    if (c.y < 0 || is_wood(c)) { return vec3<f32>(0.0); }
     return textureLoad(g_a, clamp(c, vec3<i32>(0), cells() - vec3<i32>(1)), 0).xyz;
 }
 
@@ -404,10 +453,10 @@ fn cs_divergence(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(g_out32, c, vec4<f32>(h * h * (d * 0.5 / h - swell), 0.0, 0.0, 0.0));
 }
 
-// Pressure of the cell at `c`, seen from the cell `seen`: the ground pushes back as hard as
-// it is pushed, and the open air past the sides and top doesn't push at all.
+// Pressure of the cell at `c`, seen from the cell `seen`: the ground and wood push back as
+// hard as they are pushed, and the open air past the sides and top doesn't push at all.
 fn pressure_at(c: vec3<i32>, seen: vec3<i32>) -> f32 {
-    if (c.y < 0) { return textureLoad(g_a, seen, 0).x; }
+    if (c.y < 0 || is_wood(c)) { return textureLoad(g_a, seen, 0).x; }
     if (!in_box(c)) { return 0.0; }
     return textureLoad(g_a, c, 0).x;
 }
@@ -431,7 +480,7 @@ fn cs_pressure(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 fn pressure_b(c: vec3<i32>, seen: vec3<i32>) -> f32 {
-    if (c.y < 0) { return textureLoad(g_b, seen, 0).x; }
+    if (c.y < 0 || is_wood(c)) { return textureLoad(g_b, seen, 0).x; }
     if (!in_box(c)) { return 0.0; }
     return textureLoad(g_b, c, 0).x;
 }
@@ -449,7 +498,7 @@ fn cs_project(@builtin(global_invocation_id) id: vec3<u32>) {
         pressure_b(c + vec3<i32>(0, 0, 1), c) - pressure_b(c - vec3<i32>(0, 0, 1), c),
     );
     v -= g * (0.5 / sim.voxel.x);
-    if (c.y == 0) { v = vec3<f32>(0.0); }
+    if (c.y == 0 || is_wood(c)) { v = vec3<f32>(0.0); }
     v = vec3<f32>(kept(v.x, -30.0, 30.0, 0.0), kept(v.y, -30.0, 30.0, 0.0), kept(v.z, -30.0, 30.0, 0.0));
     textureStore(g_out16, c, vec4<f32>(v, 0.0));
 }

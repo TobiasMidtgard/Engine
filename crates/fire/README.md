@@ -41,20 +41,31 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   campfire, a torch, a crate, a bale, a trunk: flames up to `volume_widest_m` in radius)
   that show largest near the camera burn as gas. Each gets a box of cells (88 × 88 × 88,
   sized to its flames, up to `volume_slots` at once) in which fuel gas comes off the burning
-  thing's skin (a dome over it) in separate jets, each a short crack that burns for a
-  second and then another does, so a wood fire stands as many flames and not one column.
-  A fire of logs says where its logs lie (`FlameLines`, segments in the entity's frame;
-  `props::campfire_flame_lines` for the campfire prop): its gas comes off the upper side of
-  each log where it lies in the fire, and more thinly off the ember bed between them, so
-  flames stand along the wood.
+  thing's skin (a dome over it) in separate jets, each a short crack, so a wood fire stands
+  as many flames and not one column. A crack stays where it is and only blows harder and
+  softer (now and then one goes out for a while): a flame's foot does not wander.
+  A fire of logs says where its logs lie (`FlameLines`: segments in the entity's frame, and
+  for a split log which way its bark faces and how much of the round it keeps;
+  `props::campfire_flame_lines` for the campfire prop). The volume draws that wood into its
+  cells (`Slot::wood`: which cells are wood, which are its skin, how far each cell is from
+  the nearest wood): the gas comes out of cracks in the skin of each log's upper sides,
+  where the log lies in the fire, and a little off the embers heaped under the logs, and
+  nowhere else, so every flame stands on something that burns; and the logs stand in the
+  gas's way, so flames go round them.
   The gas burns where it is hot and finds air, swells as it heats, makes soot where it is
   short of air, rises, sways and cools, on the GPU at 60
   steps a second (`shaders/flame_sim.wgsl`: MacCormack advection, buoyancy, vortex
-  confinement, thermal expansion, a pressure solve; a solid burning thing stands in the
-  gas's way, logs do not). The picture is a march through the box
+  confinement, thermal expansion, a pressure solve round the ground, the wood and a solid
+  burning thing). Eddies smaller than a cell fold air into the gas as it rises (slowly at
+  the wood, where a flame is smooth, and fully a hand away from it): that air burns the
+  fuel the gas carries and cools what has none left, so a tongue lasts as long as its fuel
+  and ends in a point where that runs out; a pocket that tears off burns out as it rises.
+  The picture is a march through the box
   (`shaders/flame_volume.wgsl`) that draws a flame as what it is to the eye, thin bright
   sheets: the gas is folded sideways by noise far taller than it is wide (which rises with
-  the gas and whips more toward the tips; `volume_detail`), it glows only where it is hot
+  the gas and whips more toward the tips, and not at all at the wood a flame stands on;
+  the noise rises as hot gas does, a quarter as fast at the foot as at the tip and drawn
+  out on the way; `volume_detail`), it glows only where it is hot
   enough, with the edge found exactly between two steps (crisp at any distance), the heat
   it takes to glow climbs with height unevenly so the fire ends in separate tongues, and
   inside the flame thin curtains glow strongly with a weak glow between them. The colour
@@ -190,14 +201,17 @@ a cell a step, skips 4-cell bricks with no flame within its folds' reach and sto
 - Flame volumes on by default. The first ones were judged worse than the sprites (30 Nov
   2026: too smooth, one beam of fire); they were redrawn as thin sheets in separate
   tongues, standing along the logs, and slowed (`volume_pace`) after films showed them
-  restless; they stay off until the films are judged better and their cost is measured on
-  a real GPU (about 300 texture lookups for a pixel a flame
-  covers, by count; not yet timed).
-- Logs of other fires: only the campfire prop gives `FlameLines`; a brazier, a hearth or a
-  pile of planks burns from a dome over it until it says where its wood lies.
+  restless; on 2 Dec they were judged "way more realistic" than the sprites, with roots
+  that wandered: the roots were pinned to the wood. They stay off until their cost is
+  measured on a real GPU (about 300 texture lookups for a pixel a flame covers, by count;
+  not yet timed).
+- Wood of other fires: only the campfire prop gives `FlameLines`; a brazier, a hearth, a
+  crate or a pile of planks burns from a dome over it until it says where its wood lies,
+  and its flames' feet are held still only in the simulation, not in the picture's folds.
 - Gas flames for wide fires (crowns, roofs, a whole grass front): they are sprites. It
   takes finer cells than a box of this size has, or detail added below the cells.
 - Flame volumes do not yet cast their own light (the fire's point lights do), throw the
-  embers, or know of walls: gas passes through whatever stands in the box.
+  embers, or know of walls: gas passes through whatever stands in the box but the ground
+  and a fire's own wood.
 - Fuel from foliage instances (each grass blade or bush as fuel) once foliage exposes them.
 - Building interiors: fire spreading room to room through openings.

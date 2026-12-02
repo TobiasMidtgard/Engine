@@ -9,7 +9,9 @@
 //
 // - Each place of the march looks a little aside into the volume, by two sizes of noise that
 //   are far taller than wide and rise with the gas (the folds): the flames' edges wander and
-//   whip, more the higher up.
+//   whip, more the higher up, and not at all at the wood a flame stands on: its foot stays
+//   where its wood is. The noise rises as hot gas does, slowly at the foot and ever faster
+//   above it, and is drawn out as it goes (`drawn_up`).
 // - Gas hotter than a threshold is flame, and gas under it is not: a hard edge, found exactly
 //   between two steps of the march, so a flame's outline is crisp at any step. The threshold
 //   climbs with height, unevenly, so a fire ends in separate tongues with gaps between them.
@@ -35,6 +37,8 @@ struct FlameVolume {
 @group(1) @binding(4) var scene_depth: texture_depth_2d;
 @group(1) @binding(5) var noise_tex: texture_3d<f32>;
 @group(1) @binding(6) var span_tex: texture_2d<f32>;
+// The wood in the box (volume.rs `Slot::wood`): z how far the nearest is (0 at it .. 1 free).
+@group(1) @binding(7) var wood_tex: texture_3d<f32>;
 
 // Cells on a side of an occupancy brick (flame_sim.wgsl BRICK).
 const BRICK: f32 = 4.0;
@@ -120,6 +124,11 @@ const LICK_TALL: f32 = 3.0;
 const SWAY_FAR: f32 = 0.018;
 const LICK_FAR: f32 = 0.017;
 const WHIP: f32 = 6.5;
+// How fast the folds and curtains rise at a flame's tip (m/s, in a fire 1.6 m tall), and the
+// share of the flame's height below its foot that the rise is counted from: they start out
+// at a quarter of that speed.
+const RISE: f32 = 2.2;
+const RISE_FOOT: f32 = 0.06;
 // The curtains: bumps across the box's width, how much taller than wide, half the width of a
 // sheet (in the noise's own range), and how strongly a sheet glows (per meter, in a box 3 m
 // wide).
@@ -135,6 +144,8 @@ const GLOWS_FROM: f32 = 0.6;
 // How much the threshold climbs by a flame's tip: everywhere, and where the gaps are.
 const TIP_EVEN: f32 = 0.2;
 const TIP_GAPS: f32 = 3.2;
+// How much it climbs between two tongues, away from the wood they stand on.
+const BODY_GAPS: f32 = 0.45;
 // How much of what is behind a flame it hides (a flame is mostly light, and one sees the
 // logs through it).
 const HIDES: f32 = 0.4;
@@ -185,7 +196,7 @@ fn fs_volume(in: VsOut) -> @location(0) vec4<f32> {
     let soot_light = pre_expose((sky + sun) * 0.22);
     let width = vol.size.x;
     // The folds rise with the gas (in box widths): faster in a taller fire.
-    let rise = time * 1.4 * sqrt(max(vol.size.y, 0.3) / 1.6) / width;
+    let rise = time * RISE * sqrt(max(vol.size.y, 0.3) / 1.6) / width;
     // Sheets thinner than a pixel only shimmer: far off, the finer curtains glow evenly instead.
     let px = pixel_per_m * max(t0, 0.3) * CURTAIN_ACROSS / width;
     let near = clamp(2.0 - 8.0 * px, vec2<f32>(0.0), vec2<f32>(1.0));
@@ -223,20 +234,32 @@ fn fs_volume(in: VsOut) -> @location(0) vec4<f32> {
         // How far up its flame this place is: 0 at the wood, 1 where the flame should end.
         let span = textureSampleLevel(span_tex, linear_clamp, uvw.xz, 0.0);
         let up = clamp((uvw.y * vol.size.y / cell - span.x) / max(span.y, 4.0), 0.0, 1.5);
+        // How free of its wood the flame is here: 0 at its foot, 1 a hand and more away.
+        let free = smoothstep(0.04, 0.55, textureSampleLevel(wood_tex, linear_clamp, uvw, 0.0).z);
+        // Hot gas speeds up as it rises (as the root of its height): the noise is read at a
+        // height that grows as that root, so its bumps start small and slow at the foot and
+        // are drawn out and quickened toward the tip.
+        let tall_m = max(span.y, 4.0) * cell;
+        let above = clamp(uvw.y * vol.size.y - span.x * cell, 0.0, 2.0 * tall_m);
+        let drawn_up = 2.0 * sqrt(tall_m * (above + RISE_FOOT * tall_m)) - above;
         // The folds: wide slow sways and narrower quick licks.
-        let q = (tiling_pos(p) + vec3<f32>(vol.look.w * 3.7, 0.0, vol.look.w)) / width;
+        let q = (tiling_pos(p) + vec3<f32>(vol.look.w * 3.7, drawn_up, vol.look.w)) / width;
         let sway = noise4(q * vec3<f32>(SWAY_ACROSS, SWAY_ACROSS / SWAY_TALL, SWAY_ACROSS)
             - vec3<f32>(0.0, rise * SWAY_ACROSS / SWAY_TALL, time * 0.13));
         let lick = noise4(turned(q * vec3<f32>(LICK_ACROSS, LICK_ACROSS / LICK_TALL, LICK_ACROSS))
             - vec3<f32>(time * 0.21, rise * LICK_ACROSS / LICK_TALL, 0.0));
         // (A flame is held at its foot and whips about at its tip.)
         var fold = (vec3<f32>(sway.x, 0.3 * sway.y, sway.z) * (SWAY_FAR * (1.0 + (WHIP - 1.0) * up))
-            + vec3<f32>(lick.x, 0.3 * lick.y, lick.z) * (LICK_FAR * (1.0 + 2.0 * up))) * (vol.look.z * width);
+            + vec3<f32>(lick.x, 0.3 * lick.y, lick.z) * (LICK_FAR * (1.0 + 2.0 * up)))
+            * (vol.look.z * width * free);
         fold *= min(1.0, REACH * cell / max(length(fold), 1e-5));
         let s = textureSampleLevel(state_tex, linear_clamp, uvw + fold / vol.size.xyz, 0.0);
         // Hot enough to glow, less so toward the tips, and less again where a gap opens.
         let gap = sway.w * 0.6 + lick.w * 0.4;
-        let needs = GLOWS_FROM + up * (TIP_EVEN + TIP_GAPS * up * smoothstep(-0.45, 0.45, gap)) + 0.03 * (1.0 + gap);
+        // (And away from the wood the dark shows between one tongue and the next, all the
+        // way down: each stands on its own wood.)
+        let needs = GLOWS_FROM + up * (TIP_EVEN + TIP_GAPS * up * smoothstep(-0.45, 0.45, gap))
+            + free * (0.03 * gap + BODY_GAPS * smoothstep(-0.1, 0.5, lick.w * 0.6 - sway.w * 0.4)) + 0.03;
         let heat = s.x + 0.5 * s.y - needs;
         let fade = smoothstep(0.0, 0.05, min(min(uvw.x, 1.0 - uvw.x), min(uvw.z, 1.0 - uvw.z)))
             * smoothstep(0.0, 0.06, 1.0 - uvw.y);
@@ -271,7 +294,7 @@ fn fs_volume(in: VsOut) -> @location(0) vec4<f32> {
             // the gas lies in them.)
             sheet = mix(vec2<f32>(0.16), sheet, near);
             let body = saturate(deep / 0.5);
-            sigma_hot = inside * (FILL_GLOW * (0.25 + 0.75 * body) + dot(sheet, SHEET_GLOW) * (0.4 + 0.6 * body))
+            sigma_hot = inside * (FILL_GLOW * (0.25 + 0.75 * body) + dot(sheet, SHEET_GLOW) * (0.2 + 0.8 * body))
                 * per_m * fade;
         } else {
             have_g = false;

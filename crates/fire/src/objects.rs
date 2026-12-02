@@ -25,19 +25,25 @@ pub struct FlameShape {
 }
 
 /// A line a burning thing's flames stand along: a log, a beam, the edge of a plank. Its ends
-/// in the entity's own frame (meters) and how thick what burns there is.
+/// in the entity's own frame (meters) and how thick what burns there is. A split log also
+/// says which way the middle of its bark faces (`up`, across the line) and how much of the
+/// round it keeps (`wedge`, radians; 0: all of it), so its flames stand on its cut faces
+/// too and not on the round it was split from.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct FlameLine {
     pub from: [f32; 3],
     pub to: [f32; 3],
     pub radius: f32,
+    pub up: [f32; 3],
+    pub wedge: f32,
 }
 
-/// Where on a burning thing its flames stand: along these lines, and low over the embers
-/// between them, instead of all over its [`FlameShape`]. A fire of logs is many flames, each
-/// along the log that feeds it; give the logs here. (Seen where flames burn as gas, near the
-/// camera; the shape still says how wide and tall the fire is.)
+/// Where on a burning thing its flames stand: on these lines, and low over the embers
+/// under them, instead of all over its [`FlameShape`]. A fire of logs is many flames, each
+/// rooted on the log that feeds it, and the logs stand in the flames' way; give the logs
+/// here. (Seen where flames burn as gas, near the camera; the shape still says how wide and
+/// tall the fire is.)
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct FlameLines(pub Vec<FlameLine>);

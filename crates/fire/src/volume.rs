@@ -9,6 +9,8 @@
 //! each is given to the fire that shows largest, follows it as it moves, and gives way to the
 //! flame sprites (`render.rs`) for everything farther off.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use bytemuck::{Pod, Zeroable};
 use engine_core::math::{DVec3, IVec3, Vec2, Vec3};
 use engine_core::prelude::Resource;
@@ -28,6 +30,12 @@ pub const STEP_SECS: f32 = 1.0 / 60.0;
 /// How rich the gas over the embers between a fire's logs is, against the logs' own (the
 /// poorer the gas, the lower its flames).
 const EMBER_BED: f32 = 0.45;
+/// How far out the embers lie, of the fire's width.
+const EMBER_REACH: f32 = 0.62;
+/// From this far off the nearest wood (cells) a flame is free of it (`Slot::wood`).
+pub const WOOD_FAR: f32 = 12.0;
+/// Wood's skin: the cells this near its surface give off its gas (inside it, and outside).
+const SKIN: [f32; 2] = [-0.8, 1.4];
 /// Most steps a volume takes in a frame (a new volume catches up over its first frames).
 const MAX_STEPS: usize = 16;
 /// Steps a new volume takes before it shows in full: long enough for its flames to stand.
@@ -123,6 +131,67 @@ pub struct FireLine {
     pub a: DVec3,
     pub b: DVec3,
     pub radius: f32,
+    /// A split log: the way the middle of its bark faces (across the line), and how much of
+    /// the round it keeps (radians; 0 or a full turn: all of it).
+    pub up: Vec3,
+    pub wedge: f32,
+}
+
+/// A [`FireLine`] in a volume's cells, ready to ask how far a place is from it.
+struct Wood {
+    a: Vec3,
+    dir: Vec3,
+    len: f32,
+    r: f32,
+    /// Across the line: the way the bark's middle faces, and the way square to that.
+    up: Vec3,
+    side: Vec3,
+    /// Sine and cosine of half the round a split log keeps (none: a whole round).
+    cut: Option<Vec2>,
+}
+
+impl Wood {
+    fn new(line: &FireLine, origin: DVec3, cell: f32) -> Self {
+        let a = (line.a - origin).as_vec3() / cell;
+        let b = (line.b - origin).as_vec3() / cell;
+        let len = (b - a).length().max(1e-4);
+        let dir = (b - a) / len;
+        let up = (line.up - dir * line.up.dot(dir)).normalize_or(dir.any_orthonormal_vector());
+        let split = line.wedge > 0.05 && line.wedge < std::f32::consts::TAU - 0.05;
+        Self {
+            a,
+            dir,
+            len,
+            r: line.radius / cell,
+            up,
+            side: dir.cross(up),
+            cut: split.then(|| Vec2::from((0.5 * line.wedge).sin_cos())),
+        }
+    }
+
+    /// How far `p` is from the wood's surface, in cells (less than nothing inside it): a
+    /// round, or a wedge of one, with flat ends.
+    fn distance(&self, p: Vec3) -> f32 {
+        let rel = p - self.a;
+        let s = rel.dot(self.dir);
+        let across = rel - self.dir * s;
+        let past = (s - 0.5 * self.len).abs() - 0.5 * self.len;
+        let round = across.length() - self.r;
+        let around = match self.cut {
+            // (A slice of a pie: within the round, and between its two cut faces.)
+            Some(c) => {
+                let q = Vec2::new(across.dot(self.side).abs(), across.dot(self.up));
+                let face = (q - c * q.dot(c).clamp(0.0, self.r)).length();
+                round.max(face * (c.y * q.x - c.x * q.y).signum())
+            }
+            None => round,
+        };
+        if past > 0.0 {
+            around.max(0.0).hypot(past)
+        } else {
+            around.max(past)
+        }
+    }
 }
 
 /// One flame volume: a box of cells in the world.
@@ -158,13 +227,22 @@ pub struct Slot {
     /// Holds ground fire (a stretch of a front) rather than a burning thing.
     pub ground: bool,
     /// What feeds it, a texel per column of cells (x then z): how rich the fuel gas, from and
-    /// to which height it comes off (cells; less than none where it comes off something too
-    /// thin to stand in the gas's way, a log), how tall the flame should stand (cells).
+    /// to which height it comes off (cells; less than none where it comes off the embers of
+    /// a fire of logs, which lie too low to stand in the gas's way), how tall the flame
+    /// should stand (cells). A fire of logs gives off most of its gas from `wood`.
     pub source: Vec<[f32; 4]>,
     /// Where the flames over each column stand from, and how tall (cells): the fire's own
     /// foot and height, which change evenly from column to column where what feeds them
     /// (a log here, embers there) does not.
     pub span: Vec<[f32; 2]>,
+    /// The wood its flames stand on (logs, beams: the fires' lines), a texel per cell (x,
+    /// then y, then z, as the grid's textures have it): whether the cell lies inside it (the
+    /// gas goes round), how much of its gas the cell gives off (its skin, where it lies in
+    /// the fire), and how far the cell is from the nearest wood, in `WOOD_FAR`s (1: free).
+    /// Empty where nothing in the box has lines: free air throughout.
+    pub wood: Vec<[u8; 4]>,
+    /// Changes when `wood` does.
+    pub wood_key: u64,
 }
 
 impl Slot {
@@ -232,6 +310,8 @@ impl Slot {
             ground: s.ground,
             source: Vec::new(),
             span: Vec::new(),
+            wood: Vec::new(),
+            wood_key: 0,
         };
         let (center, floor) = slot
             .wanted(points, s.base, w * 0.4)
@@ -323,6 +403,7 @@ impl Slot {
         let mut weight = 0.0;
         let mut tallest = 0.0f32;
         let mut foot = f32::INFINITY;
+        let mut logs: Vec<(&[FireLine], Vec3, f32)> = Vec::new();
         for p in points {
             let d = (p.base - self.min).as_vec3();
             let r = (p.radius * if p.ground { 1.0 } else { 1.2 }).max(1.5 * h);
@@ -352,18 +433,18 @@ impl Slot {
                 .get(p.lines[0] as usize..(p.lines[0] + p.lines[1]) as usize)
                 .unwrap_or(&[]);
             if !p.ground && !own.is_empty() {
-                // A fire of logs: low flames over the embers between them, and the tall ones
-                // along the logs themselves, from their upper sides, as far out from the
-                // fire's heart as it reaches.
+                // A fire of logs: its gas comes off the logs' own skins (`wood`, below), and
+                // here only a little off the embers heaped under them.
+                let reach = EMBER_REACH * EMBER_REACH;
                 for z in z0..=z1 {
                     for x in x0..=x1 {
                         let q = ((x as f32 + 0.5 - cx).powi(2) + (z as f32 + 0.5 - cz).powi(2))
                             / (rc * rc);
-                        if q >= 1.0 {
+                        if q >= reach {
                             continue;
                         }
                         let t = &mut self.source[(z * nx + x) as usize];
-                        let strength = EMBER_BED * rich * (1.0 - q).sqrt();
+                        let strength = EMBER_BED * rich * (1.0 - q / reach);
                         if strength > t[0] {
                             t[0] = strength;
                             t[3] = tall;
@@ -373,48 +454,7 @@ impl Slot {
                         t[2] = -(y0 + 2.0);
                     }
                 }
-                for l in own {
-                    let a = (l.a - self.min).as_vec3() / h;
-                    let b = (l.b - self.min).as_vec3() / h;
-                    let half = (l.radius / h).max(1.3);
-                    let along = Vec2::new(b.x - a.x, b.z - a.z);
-                    let len2 = along.length_squared().max(1e-6);
-                    let lx0 = (a.x.min(b.x) - half).floor().max(0.0) as u32;
-                    let lx1 = ((a.x.max(b.x) + half).ceil().min(nx as f32 - 1.0)).max(0.0) as u32;
-                    let lz0 = (a.z.min(b.z) - half).floor().max(0.0) as u32;
-                    let lz1 = ((a.z.max(b.z) + half).ceil().min(nz as f32 - 1.0)).max(0.0) as u32;
-                    for z in lz0..=lz1 {
-                        for x in lx0..=lx1 {
-                            let c = Vec2::new(x as f32 + 0.5 - a.x, z as f32 + 0.5 - a.z);
-                            let k = (c.dot(along) / len2).clamp(0.0, 1.0);
-                            let off = (c - along * k).length() / half;
-                            if off >= 1.0 {
-                                continue;
-                            }
-                            // (A log burns where it lies in the fire, not out at its cold end.)
-                            let out = ((x as f32 + 0.5 - cx).powi(2)
-                                + (z as f32 + 0.5 - cz).powi(2))
-                            .sqrt()
-                                / rc;
-                            let lit = 1.0 - smoothstep(0.75, 1.15, out);
-                            if lit <= 0.0 {
-                                continue;
-                            }
-                            let top =
-                                a.y + (b.y - a.y) * k + (l.radius / h) * (1.0 - off * off).sqrt();
-                            let strength = rich * lit * (1.0 - off * off).sqrt();
-                            let t = &mut self.source[(z * nx + x) as usize];
-                            if strength > t[0] {
-                                t[0] = strength;
-                                t[3] = tall;
-                                self.span[(z * nx + x) as usize] = [y0, tall];
-                                // (From the log's skin: a flame stands on its log.)
-                                t[1] = (top - 2.5).max(0.0);
-                                t[2] = -(top + 1.0);
-                            }
-                        }
-                    }
-                }
+                logs.push((own, Vec3::new(cx, cz, rc), rich));
                 continue;
             }
             for z in z0..=z1 {
@@ -466,6 +506,83 @@ impl Slot {
                 *span = [foot, tallest];
             } else if t[2] >= 0.0 {
                 *span = [t[1], t[3]];
+            }
+        }
+        self.lay_wood(&logs);
+    }
+
+    /// Draw the wood of the fires of logs in the box (each: its lines, the fire's middle
+    /// and reach in cells, how rich its gas), when it is not as it was drawn last.
+    fn lay_wood(&mut self, logs: &[(&[FireLine], Vec3, f32)]) {
+        let h = self.voxel;
+        let [nx, ny, nz] = self.grid;
+        let mut key = DefaultHasher::new();
+        (logs.len(), self.grid).hash(&mut key);
+        let fine = |v: f32| (v * 16.0).round() as i32;
+        for (lines, heart, rich) in logs {
+            [heart.x, heart.y, heart.z, *rich * 16.0]
+                .map(fine)
+                .hash(&mut key);
+            for l in *lines {
+                let (a, b) = (
+                    (l.a - self.min).as_vec3() / h,
+                    (l.b - self.min).as_vec3() / h,
+                );
+                [a.x, a.y, a.z, b.x, b.y, b.z, l.radius / h, l.wedge]
+                    .map(fine)
+                    .hash(&mut key);
+                l.up.to_array().map(fine).hash(&mut key);
+            }
+        }
+        let key = key.finish();
+        if key == self.wood_key {
+            return;
+        }
+        self.wood_key = key;
+        self.wood.clear();
+        if logs.is_empty() {
+            return;
+        }
+        self.wood.resize((nx * ny * nz) as usize, [0, 0, 255, 0]);
+        let top = Vec3::new(nx as f32, ny as f32, nz as f32) - 1.0;
+        for (lines, heart, rich) in logs {
+            for l in *lines {
+                let wood = Wood::new(l, self.min, h);
+                let end = wood.a + wood.dir * wood.len;
+                let lo = (wood.a.min(end) - (wood.r + WOOD_FAR))
+                    .floor()
+                    .clamp(Vec3::ZERO, top);
+                let hi = (wood.a.max(end) + (wood.r + WOOD_FAR))
+                    .ceil()
+                    .clamp(Vec3::ZERO, top);
+                for z in lo.z as u32..=hi.z as u32 {
+                    for y in lo.y as u32..=hi.y as u32 {
+                        for x in lo.x as u32..=hi.x as u32 {
+                            let c = Vec3::new(x as f32, y as f32, z as f32) + 0.5;
+                            let d = wood.distance(c);
+                            if d >= WOOD_FAR {
+                                continue;
+                            }
+                            let t = &mut self.wood[((z * ny + y) * nx + x) as usize];
+                            t[2] = t[2].min((d.max(0.0) / WOOD_FAR * 255.0) as u8);
+                            if d <= SKIN[0] {
+                                t[0] = 255;
+                            } else if d <= SKIN[1] {
+                                // (A log burns where it lies in the fire, not out at its
+                                // cold end.)
+                                let out =
+                                    Vec2::new(c.x - heart.x, c.z - heart.y).length() / heart.z;
+                                let lit = 1.0 - smoothstep(0.55, 0.95, out);
+                                // And from its upper sides: what comes off its underside
+                                // has no way out but round it, and pools between the logs.
+                                let rises = wood.distance(c + Vec3::Y * 0.5)
+                                    - wood.distance(c - Vec3::Y * 0.5);
+                                let open = smoothstep(-0.5, 0.3, rises);
+                                t[1] = t[1].max((rich * lit * open * 255.0).min(255.0) as u8);
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -706,6 +823,10 @@ struct SlotGpu {
     source: wgpu::Texture,
     span: wgpu::Texture,
     span_view: wgpu::TextureView,
+    /// The wood in the box (`Slot::wood`), and which the texture holds.
+    wood: wgpu::Texture,
+    wood_view: wgpu::TextureView,
+    wood_key: Option<u64>,
     sim_params: wgpu::Buffer,
     draw_params: wgpu::Buffer,
     params_group: wgpu::BindGroup,
@@ -868,6 +989,7 @@ impl FlameVolumes {
                 out(4, RGBA),
                 out(5, RGBA),
                 tex(7, d2, true, cs),
+                tex(14, d3, false, cs),
             ],
         );
         let burn_layout = layout(
@@ -880,6 +1002,7 @@ impl FlameVolumes {
                 tex(6, d3, true, cs),
                 tex(7, d2, true, cs),
                 tex(13, d2, true, cs),
+                tex(14, d3, false, cs),
             ],
         );
         let reads = [
@@ -889,11 +1012,23 @@ impl FlameVolumes {
         ];
         let wide_layout = layout(
             "flame cells to rgba",
-            &[reads[0], reads[1], reads[2], out(11, RGBA)],
+            &[
+                reads[0],
+                reads[1],
+                reads[2],
+                out(11, RGBA),
+                tex(14, d3, false, cs),
+            ],
         );
         let narrow_layout = layout(
             "flame cells to r32",
-            &[reads[0], reads[1], reads[2], out(12, R32)],
+            &[
+                reads[0],
+                reads[1],
+                reads[2],
+                out(12, R32),
+                tex(14, d3, false, cs),
+            ],
         );
         let fs = wgpu::ShaderStages::FRAGMENT;
         let draw_layout = layout(
@@ -924,6 +1059,7 @@ impl FlameVolumes {
                 },
                 tex(5, d3, true, fs),
                 tex(6, d2, true, fs),
+                tex(7, d3, true, fs),
             ],
         );
 
@@ -1133,6 +1269,21 @@ impl FlameVolumes {
             view_formats: &[],
         });
         let span_view = span.create_view(&Default::default());
+        let wood = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("flame wood"),
+            size: wgpu::Extent3d {
+                width: grid[0],
+                height: grid[1],
+                depth_or_array_layers: grid[2],
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D3,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let wood_view = wood.create_view(&Default::default());
         let sim_params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("flame sim params"),
             size: shared.stride as u64 * MAX_STEPS as u64,
@@ -1182,6 +1333,7 @@ impl FlameVolumes {
                     bind(4, &vel[1].view),
                     bind(5, &state[(s + 1) % 3].view),
                     bind(7, &source_view),
+                    bind(14, &wood_view),
                 ],
             )
         });
@@ -1197,6 +1349,7 @@ impl FlameVolumes {
                     bind(6, &state[(s + 1) % 3].view),
                     bind(7, &source_view),
                     bind(13, &span_view),
+                    bind(14, &wood_view),
                 ],
             )
         });
@@ -1209,6 +1362,7 @@ impl FlameVolumes {
                     bind(9, &state[(s + 2) % 3].view),
                     bind(10, &state[(s + 1) % 3].view),
                     bind(12, &div.view),
+                    bind(14, &wood_view),
                 ],
             )
         });
@@ -1221,6 +1375,7 @@ impl FlameVolumes {
                     bind(9, &div.view),
                     bind(10, &div.view),
                     bind(12, &p[1 - i].view),
+                    bind(14, &wood_view),
                 ],
             )
         });
@@ -1232,6 +1387,7 @@ impl FlameVolumes {
                 bind(9, &p[0].view),
                 bind(10, &p[0].view),
                 bind(11, &vel[0].view),
+                bind(14, &wood_view),
             ],
         );
         let curl_group = group(
@@ -1242,6 +1398,7 @@ impl FlameVolumes {
                 bind(9, &p[0].view),
                 bind(10, &p[0].view),
                 bind(11, &curl.view),
+                bind(14, &wood_view),
             ],
         );
         let occupy = [0, 1, 2].map(|s| {
@@ -1253,6 +1410,7 @@ impl FlameVolumes {
                     bind(9, &div.view),
                     bind(10, &div.view),
                     bind(12, &occupancy.view),
+                    bind(14, &wood_view),
                 ],
             )
         });
@@ -1264,6 +1422,7 @@ impl FlameVolumes {
                 bind(9, &div.view),
                 bind(10, &div.view),
                 bind(12, &reach.view),
+                bind(14, &wood_view),
             ],
         );
         SlotGpu {
@@ -1274,6 +1433,9 @@ impl FlameVolumes {
             source,
             span,
             span_view,
+            wood,
+            wood_view,
+            wood_key: None,
             sim_params,
             draw_params,
             params_group,
@@ -1396,6 +1558,31 @@ impl FlameVolumes {
                             depth_or_array_layers: 1,
                         },
                     );
+                    if g.wood_key != Some(slot.wood_key) {
+                        g.wood_key = Some(slot.wood_key);
+                        let cells = (slot.grid[0] * slot.grid[1] * slot.grid[2]) as usize;
+                        let free =
+                            vec![[0u8, 0, 255, 0]; if slot.wood.is_empty() { cells } else { 0 }];
+                        let texels = if slot.wood.is_empty() {
+                            &free
+                        } else {
+                            &slot.wood
+                        };
+                        gpu.queue.write_texture(
+                            g.wood.as_image_copy(),
+                            bytemuck::cast_slice(texels),
+                            wgpu::TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(slot.grid[0] * 4),
+                                rows_per_image: Some(slot.grid[1]),
+                            },
+                            wgpu::Extent3d {
+                                width: slot.grid[0],
+                                height: slot.grid[1],
+                                depth_or_array_layers: slot.grid[2],
+                            },
+                        );
+                    }
                     let done = slot.steps - slot.run;
                     let mut bytes = vec![0u8; shared.stride as usize * slot.run as usize];
                     for k in 0..slot.run {
@@ -1511,6 +1698,7 @@ impl FlameVolumes {
                             bind(4, ctx.scene_depth_copy),
                             bind(5, &shared.noise),
                             bind(6, &g.span_view),
+                            bind(7, &g.wood_view),
                         ],
                     })
             });
@@ -1768,62 +1956,103 @@ mod tests {
     }
 
     #[test]
-    fn a_fire_of_logs_gives_off_its_gas_along_them() {
+    fn a_fire_of_logs_gives_off_its_gas_from_their_skins() {
         let mut plan = Plan::default();
         let base = DVec3::new(10.0, 2.0, -4.0);
         let fire = FirePoint {
-            lines: [0, 1],
+            lines: [0, 2],
             ..campfire(base)
         };
-        // One log across the fire's middle, along x, a hand above the embers.
-        let log = FireLine {
-            a: base + DVec3::new(-0.5, 0.12, 0.0),
-            b: base + DVec3::new(0.5, 0.12, 0.0),
-            radius: 0.06,
-        };
-        plan.update(
-            &[fire],
-            &[log],
-            DVec3::new(6.0, 3.0, -4.0),
-            1.0 / 60.0,
-            &CFG,
-        );
+        // One log across the fire's middle, along x, a hand above the embers, and half a
+        // log beside it, its bark up and its cut face down.
+        let logs = [
+            FireLine {
+                a: base + DVec3::new(-0.5, 0.12, 0.0),
+                b: base + DVec3::new(0.5, 0.12, 0.0),
+                radius: 0.06,
+                up: Vec3::Y,
+                wedge: 0.0,
+            },
+            FireLine {
+                a: base + DVec3::new(-0.3, 0.3, 0.2),
+                b: base + DVec3::new(0.3, 0.3, 0.2),
+                radius: 0.08,
+                up: Vec3::Y,
+                wedge: std::f32::consts::PI,
+            },
+        ];
+        let eye = DVec3::new(6.0, 3.0, -4.0);
+        plan.update(&[fire], &logs, eye, 1.0 / 60.0, &CFG);
         let slot = plan.slots[0].as_ref().expect("a volume");
-        let [nx, _, nz] = slot.grid;
-        let at = |dx: f32, dz: f32| {
-            let d = (base - slot.min).as_vec3() / slot.voxel;
-            let x = ((d.x + dx / slot.voxel) as u32).min(nx - 1);
-            let z = ((d.z + dz / slot.voxel) as u32).min(nz - 1);
+        let [nx, ny, nz] = slot.grid;
+        let h = slot.voxel;
+        let cell = |d: Vec3| {
+            let c = ((base - slot.min).as_vec3() + d) / h;
+            (
+                (c.x as u32).min(nx - 1),
+                (c.y as u32).min(ny - 1),
+                (c.z as u32).min(nz - 1),
+            )
+        };
+        let wood = |d: Vec3| {
+            let (x, y, z) = cell(d);
+            slot.wood[((z * ny + y) * nx + x) as usize]
+        };
+        let bed = |dx: f32, dz: f32| {
+            let (x, _, z) = cell(Vec3::new(dx, 0.0, dz));
             (
                 slot.source[(z * nx + x) as usize],
                 slot.span[(z * nx + x) as usize],
             )
         };
-        let foot = ((base.y - slot.min.y) / slot.voxel as f64) as f32;
-        let ((on, on_span), (off, off_span)) = (at(0.15, 0.0), at(0.0, 0.2));
-        // The log gives off richer gas than the embers beside it, from its own skin (above
-        // the embers), and neither stands in the gas's way (the mark for that is `to` < 0).
+        // Inside the log the gas can't go; the skin of its upper side gives off its gas and
+        // its underside does not; a hand above it nothing does, and the wood is that far off.
+        let on = Vec3::new(0.1, 0.12, 0.0);
+        assert_eq!(wood(on)[0], 255, "{:?}", wood(on));
+        let skin = wood(on + Vec3::Y * (0.06 + 0.6 * h));
+        assert!(skin[0] == 0 && skin[1] > 60 && skin[2] < 30, "{skin:?}");
+        let under = wood(on - Vec3::Y * (0.06 + 0.6 * h));
+        assert!(under[0] == 0 && under[1] < 8 && under[2] < 30, "{under:?}");
+        let over = wood(on + Vec3::Y * (0.06 + 6.0 * h));
+        assert!(over[0] == 0 && over[1] == 0, "{over:?}");
+        let far = (over[2] as f32 / 255.0 * WOOD_FAR - 6.0).abs();
+        assert!(far < 1.0, "{over:?}");
+        // Out at its cold end, past the fire's rim, the log is wood still, and not alight.
+        let end = wood(Vec3::new(0.47, 0.12 + 0.06 + 0.6 * h, 0.0));
+        assert!(end[1] < 8 && end[2] < 30, "{end:?}");
+        // The half log: wood under its bark, the wood's surface at its cut face, and free
+        // air where the other half of the round would be.
+        let half = Vec3::new(0.0, 0.3, 0.2);
+        assert_eq!(wood(half + Vec3::Y * 0.04)[0], 255);
+        let face = wood(half - Vec3::Y * 1.2 * h);
+        assert!(face[0] == 0 && face[2] < 30, "{face:?}");
+        let cut_away = wood(half - Vec3::Y * 0.05);
+        assert!(cut_away[0] == 0 && cut_away[1] == 0, "{cut_away:?}");
+        // A corner of the box is free of all wood.
+        assert_eq!(slot.wood[0], [0, 0, 255, 0]);
+        // The embers under the logs give off a little gas, from the ground (the mark that
+        // they don't stand in the gas's way is `to` < 0), and only in the fire's middle:
+        // nothing burns on the bare ground between the embers and the stones.
+        let foot = ((base.y - slot.min.y) / h as f64) as f32;
+        let (mid, mid_span) = bed(0.0, 0.1);
         assert!(
-            on[0] > 1.5 * off[0] && off[0] > 0.0,
-            "{on:?} against {off:?}"
+            mid[0] > 0.0 && mid[2] < 0.0 && mid[1] <= foot + 0.5,
+            "{mid:?}"
         );
-        assert!(on[2] < 0.0 && off[2] < 0.0, "{on:?} {off:?}");
+        let (rim, rim_span) = bed(0.0, 0.3);
+        assert_eq!(rim[0], 0.0, "{rim:?}");
+        // The flames' foot and height are the fire's own everywhere in the box (the march
+        // reads them bilinearly).
+        assert_eq!(mid_span, rim_span);
+        assert_eq!(bed(1.2, 1.2).1, mid_span);
         assert!(
-            -on[2] > -off[2] && -on[2] > foot + 0.12 / slot.voxel,
-            "{on:?} from {foot}"
+            (mid_span[0] - foot).abs() < 0.01 && mid_span[1] > 4.0,
+            "{mid_span:?}"
         );
-        assert!(on[1] <= -on[2] && off[1] <= foot + 0.5);
-        // Out at its cold end, past the fire's rim, the log is not alight.
-        assert!(at(0.49, 0.0).0[0] < 0.2 * on[0], "{:?}", at(0.49, 0.0));
-        // The flames' foot and height are the fire's own in every column it feeds: a flame
-        // over a log is cut no higher than one over the embers.
-        assert_eq!(on_span, off_span);
-        assert!(
-            (on_span[0] - foot).abs() < 0.01 && on_span[1] > 4.0,
-            "{on_span:?}"
-        );
-        // And around the fire the span is still the fire's (the march reads it bilinearly).
-        assert_eq!(at(1.2, 1.2).1, on_span);
+        // The wood is drawn once: the same fire a frame later leaves it be.
+        let key = slot.wood_key;
+        plan.update(&[fire], &logs, eye, 1.0 / 60.0, &CFG);
+        assert_eq!(plan.slots[0].as_ref().unwrap().wood_key, key);
     }
 
     #[test]

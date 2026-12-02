@@ -157,6 +157,8 @@ impl FireFeature {
                     a: gt.transform_point(Vec3::from(l.from).as_dvec3()),
                     b: gt.transform_point(Vec3::from(l.to).as_dvec3()),
                     radius: l.radius,
+                    up: gt.transform_vector(Vec3::from(l.up)),
+                    wedge: l.wedge,
                 }));
             }
             self.points.push(FirePoint {

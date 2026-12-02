@@ -1801,7 +1801,10 @@ pub fn campfire_flame_lines(seed: u64) -> Vec<FlameLine> {
         .map(|l| FlameLine {
             from: l.m.transform_point3(Vec3::ZERO).to_array(),
             to: l.m.transform_point3(Vec3::X * l.length).to_array(),
-            radius: l.radius,
+            // (Where it burns a log is burnt thinner: `split_log`.)
+            radius: l.radius * 0.85,
+            up: l.m.transform_vector3(Vec3::Y).to_array(),
+            wedge: l.wedge,
         })
         .collect()
 }
