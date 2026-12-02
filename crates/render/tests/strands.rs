@@ -356,6 +356,86 @@ fn crimped_hair_catches_the_light_crest_by_crest() {
     );
 }
 
+/// Twelve single hairs 1.2 cm apart, each on a guide of its own: hair `crimp` crimped.
+fn wires(crimp: f32) -> StrandGroom {
+    const PER: u32 = 41;
+    let mut g = StrandGroom {
+        points_per: PER,
+        crimp,
+        ..Default::default()
+    };
+    for hair in 0..12u32 {
+        let x = -0.066 + 0.012 * hair as f32;
+        let down = (0..PER).map(|j| [x, 0.1 - 0.005 * j as f32, 0.0]);
+        g.guides.extend(down.clone());
+        g.points.extend(down.map(|[x, y, z]| [x, y, z, 5e-4]));
+        g.roots.push([0.55, 0.42, 0.25, hair as f32 / 12.0]);
+        g.follow.push(StrandFollow {
+            guides: [hair, u32::MAX, u32::MAX],
+            weights: [1.0, 0.0, 0.0],
+        });
+    }
+    g
+}
+
+/// How far the hairs of a shot of the wires sway to either side of their own columns down the
+/// middle of the shot (px, root mean square), found against the `plain` scene.
+fn sways(plain: &RgbImage, shot: &RgbImage) -> f32 {
+    let differs = |x: u32, y: u32| {
+        let (a, b) = (plain.get_pixel(x, y).0, shot.get_pixel(x, y).0);
+        // Brighter than the wall behind: the hairs, and not their shadow on it.
+        (0..3).map(|c| b[c] as f32 - a[c] as f32).sum::<f32>()
+    };
+    // Where each hair crosses each row: the middle of its run of pixels.
+    let mut rows: Vec<Vec<f32>> = Vec::new();
+    for y in H / 2 - 80..H / 2 + 80 {
+        let mut row = Vec::new();
+        let (mut weight, mut moment) = (0.0, 0.0);
+        for x in 8..W - 8 {
+            let d = differs(x, y);
+            if d > 12.0 {
+                weight += d;
+                moment += d * x as f32;
+            } else if weight > 0.0 {
+                row.push(moment / weight);
+                (weight, moment) = (0.0, 0.0);
+            }
+        }
+        rows.push(row);
+    }
+    // At this distance the renderer draws a part of the hairs, wider: the rows that count are
+    // those showing as many hairs as most rows do.
+    let shown = (4..=12)
+        .max_by_key(|n| rows.iter().filter(|row| row.len() == *n).count())
+        .expect("a count");
+    rows.retain(|row| row.len() == shown);
+    assert!(rows.len() > 100, "{} rows show {shown} hairs", rows.len());
+    let hairs: Vec<Vec<f32>> = (0..shown)
+        .map(|hair| rows.iter().map(|row| row[hair]).collect())
+        .collect();
+    let mut off = 0.0;
+    for hair in &hairs {
+        let mean = hair.iter().sum::<f32>() / hair.len() as f32;
+        off += hair.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / hair.len() as f32;
+    }
+    (off / hairs.len() as f32).sqrt()
+}
+
+#[test]
+fn crimped_hair_is_drawn_swinging_with_its_fine_waves() {
+    let Some(plain) = render_scene(None, false, 0.35, 0, "strands_wires_plain.png") else {
+        return;
+    };
+    let shoot = |crimp: f32, shot: &str| {
+        render_scene(Some(wires(crimp)), false, 0.35, 0, shot).expect("the same renderer")
+    };
+    let smooth = sways(&plain, &shoot(0.0, "strands_wires_smooth.png"));
+    let crimped = sways(&plain, &shoot(0.3, "strands_wires_crimped.png"));
+    eprintln!("hairs sway: smooth {smooth} px, crimped {crimped} px");
+    assert!(smooth < 0.15, "straight hairs sway {smooth} px");
+    assert!(crimped > 0.3, "crimped hairs sway {crimped} px");
+}
+
 fn mean_cover(plain: &RgbImage, hair: &RgbImage, distance: f32, full: [f32; 3]) -> f32 {
     let px_per_m = (H as f32 / 2.0) / (20f32.to_radians().tan() * distance);
     let col = |x: f32| (W as f32 / 2.0 + x * px_per_m).round() as u32;

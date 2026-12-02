@@ -479,11 +479,11 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, cr
 
 // Crimped hair (`StrandGroom::crimp`): what its fine waves add to the direction `t` of a fibre
 // with the guides `follow` (its first is its lock; strand_feature.rs `follow_bits`), `along` it
-// (0 root .. 1 tip). The waves are a few centimetres long, shorter than the points of a strand
-// can draw, so the fibre keeps its drawn shape and only the light it scatters turns with them:
-// where a crest faces the sun it flashes, and the hair to either side of it goes dark, the
-// look of loosely waved hair in sunlight (smooth, the same hair shines in one band like a
-// ribbon).
+// (0 root .. 1 tip). The waves are a few centimetres long, about four points of a strand to a
+// wave: the light the fibre scatters turns with them exactly, and it is drawn swinging with
+// them as well as its points can (`cs_project`). Where a crest faces the sun it flashes, and
+// the hair to either side of it goes dark, the look of loosely waved hair in sunlight
+// (smooth, the same hair shines in one band like a ribbon).
 // The hairs of a lock wave in step, each a little off (`random`), in one plane of the lock's
 // own; one lock's waves are a little longer or shorter than the next's, and not quite evenly
 // spaced. None where the hair lies combed on the head (the top bits of `follow.w`: where along
@@ -497,14 +497,25 @@ struct Crimp {
     deep: f32,
 };
 
-fn strand_tilt(inst: StrandInst, t: vec3<f32>, v: vec3<f32>, follow: vec4<u32>, along: f32, random: f32) -> Crimp {
+// A crimped fibre's fine wave at a point: which way it swings, how far it tilts the fibre
+// there at most (rad; 0: no crimp), where in the wave the point is (rad), and how far the
+// wave turns over the fibre's whole length (rad).
+struct CrimpWave {
+    side: vec3<f32>,
+    deep: f32,
+    phase: f32,
+    turns: f32,
+};
+
+fn strand_wave(inst: StrandInst, t: vec3<f32>, follow: vec4<u32>, along: f32, random: f32) -> CrimpWave {
     let lock = follow.x;
     let crimp = strand_crimp(inst);
     if (crimp.x <= 0.0 || lock == NONE) {
-        return Crimp(vec3<f32>(0.0), 0.0, 0.0);
+        return CrimpWave(vec3<f32>(0.0), 0.0, 0.0, 0.0);
     }
     // (How far along its guide the point is: the guide's length is the lock's.)
-    let u = along * f32(lock >> 20u) / 4094.0;
+    let reach = f32(lock >> 20u) / 4094.0;
+    let u = along * reach;
     var bits = (lock & 0xfffffu) * 747796405u + 2891336453u;
     bits = ((bits >> ((bits >> 28u) + 4u)) ^ bits) * 277803737u;
     bits = (bits >> 22u) ^ bits;
@@ -516,10 +527,23 @@ fn strand_tilt(inst: StrandInst, t: vec3<f32>, v: vec3<f32>, follow: vec4<u32>, 
     let side = normalize(cross(t, axis) + vec3<f32>(0.0, 1e-6, 0.0));
     let begins = f32(follow.w >> 24u) / 255.0;
     let deep = crimp.x * (0.7 + 0.6 * own.y) * smoothstep(begins, begins + 0.15, along);
-    // (The fibre lies to the side its direction last leaned from: a quarter wave behind.)
-    let hollow = saturate(dot(side, v) * cos(phase) * deep / 0.3);
-    return Crimp(side * (deep * sin(phase)), hollow, deep / 0.3);
+    return CrimpWave(side, deep, phase, TAU * waves * reach);
 }
+
+fn strand_tilt(inst: StrandInst, t: vec3<f32>, v: vec3<f32>, follow: vec4<u32>, along: f32, random: f32) -> Crimp {
+    let wave = strand_wave(inst, t, follow, along, random);
+    // (The fibre lies to the side its direction last leaned from: a quarter wave behind.)
+    let hollow = saturate(dot(wave.side, v) * cos(wave.phase) * wave.deep / 0.3);
+    return Crimp(wave.side * (wave.deep * sin(wave.phase)), hollow, wave.deep / 0.3);
+}
+
+// How much of the swing its fine waves tilt it by a crimped fibre is drawn with, and the most
+// (m). (Drawn straight between its large waves, with only its light turning, crimped hair
+// was straight wires with a row of glints across them, where the strings of the GTA VI
+// stills wave: a tilt of 0.3 rad every 3.6 cm is a swing of 1.7 mm either way, four pixels
+// at 1440p across a back.)
+const CRIMP_SWINGS: f32 = 1.0;
+const CRIMP_SWINGS_MOST: f32 = 0.003;
 
 // Place every drawn point on screen (x: point in the instance, y: instance): where it is, how
 // wide, how it moved. Its light comes after (`cs_shade`), and only where a pixel can show it.
@@ -542,7 +566,29 @@ fn cs_project(@builtin(global_invocation_id) id: vec3<u32>) {
     let fresh = id.y >= params.misc.y || bitcast<u32>(prev.w) + 1u != params.misc.z;
     history[slot] = vec4<f32>(rel, bitcast<f32>(params.misc.z));
 
-    let clip = frame.view_proj * vec4<f32>(rel, 1.0);
+    // A crimped fibre is drawn swinging with its fine waves (its light and its motion are
+    // those of the point it swings about).
+    var drawn = rel;
+    if (strand_crimp(inst).x > 0.0) {
+        let back = select(0u, 1u, j > 0u);
+        let on = select(0u, 1u, j + 1u < per);
+        let d = strand_model_dir(inst, posed[slot + on].xyz - posed[slot - back].xyz);
+        let len = length(d);
+        if (len > 1e-6) {
+            let strand = info[inst.first.y + i / per];
+            let random = unpack2x16float(strand.color.y).y;
+            let along = f32(j) / f32(max(per - 1u, 1u));
+            let wave = strand_wave(inst, d / len, strand.follow, along, random);
+            if (wave.deep > 0.0 && wave.turns > 1.0) {
+                // (Its length, were every segment as long as those at this point.)
+                let length_here = len / f32(back + on) * f32(per - 1u);
+                let swing = min(CRIMP_SWINGS * wave.deep * length_here / wave.turns, CRIMP_SWINGS_MOST);
+                drawn -= wave.side * (swing * cos(wave.phase));
+            }
+        }
+    }
+
+    let clip = frame.view_proj * vec4<f32>(drawn, 1.0);
     var out: StrandLit;
     if (clip.w <= 1e-3) {
         out.pos = vec4<f32>(0.0, 0.0, 0.0, -1.0);
