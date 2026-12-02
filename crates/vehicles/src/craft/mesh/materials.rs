@@ -55,6 +55,10 @@ pub enum Mat {
     Lamp,
     /// Tail-lamp lens.
     TailLamp,
+    /// The headlamp's clear lens over its dark chrome reflector.
+    LampLens,
+    /// A tail lamp's smoked red lens where it is not lit.
+    TailLens,
     /// Ablative heat-shield (charred honeycomb).
     Ablator,
     /// Gold multi-layer insulation foil.
@@ -209,9 +213,19 @@ impl Mat {
                 reflectance: 1.0,
                 ..base([0.75, 0.76, 0.78, 1.0], 0.0, 0.04)
             },
+            Mat::LampLens => StandardMaterial {
+                reflectance: 1.0,
+                receives_wetness: true,
+                ..base([0.3, 0.31, 0.33, 1.0], 1.0, 0.1)
+            },
+            Mat::TailLens => StandardMaterial {
+                reflectance: 1.0,
+                receives_wetness: true,
+                ..base([0.11, 0.008, 0.01, 1.0], 0.2, 0.05)
+            },
             Mat::TailLamp => StandardMaterial {
                 emissive: [0.9, 0.05, 0.03],
-                emissive_strength: 1.5,
+                emissive_strength: 3.0,
                 reflectance: 0.8,
                 ..base([0.45, 0.02, 0.02, 1.0], 0.0, 0.06)
             },

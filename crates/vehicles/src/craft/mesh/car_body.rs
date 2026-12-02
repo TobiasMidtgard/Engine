@@ -20,6 +20,9 @@ const PICKUP: usize = 2;
 const VAN: usize = 3;
 const BUGGY: usize = 4;
 
+/// Half the width of a panel shut line (m).
+const GAP: f32 = 0.0045;
+
 /// The body's outline, worked out once.
 struct Body {
     b: BodyShape,
@@ -273,6 +276,11 @@ impl Body {
         side.min(screen).min(back)
     }
 
+    /// The tail lamps' height: down the tail from its top edge, on the face proper.
+    fn tail_y(&self) -> f32 {
+        self.yt - 0.11
+    }
+
     /// Negative over the head and tail lamps: ellipsoids at the body's corners, so the lamps
     /// wrap round them.
     fn lamp(&self, p: Vec3, front: bool) -> f32 {
@@ -282,10 +290,16 @@ impl Body {
                 Vec3::new(w * 0.66, self.yn - 0.05, self.front() + 0.2),
                 Vec3::new(w * 0.26, 0.055, 0.26),
             )
+        } else if self.b.style == PICKUP {
+            // Tall lamps up the tailgate's corners.
+            (
+                Vec3::new(w * 0.95, self.tail_y() - 0.1, self.back() - 0.1),
+                Vec3::new(0.09, 0.15, 0.24),
+            )
         } else {
             (
-                Vec3::new(w * 0.62, self.yt - 0.07, self.back() - 0.1),
-                Vec3::new(w * 0.34, 0.04, 0.22),
+                Vec3::new(w * 0.62, self.tail_y(), self.back() - 0.1),
+                Vec3::new(w * 0.34, 0.05, 0.24),
             )
         };
         let q = (Vec3::new(p.x.abs(), p.y, p.z) - c) / r;
@@ -301,6 +315,164 @@ impl Body {
         let q = Vec2::new(p.x.abs() / (w * 0.55), (p.y - yc) / hy);
         let r = (q.x.powi(4) + q.y.powi(4)).powf(0.25) - 1.0;
         (r * hy).max(p.z - (self.front() + 0.3))
+    }
+
+    /// The z of each vertical door shut line (front edge first), by style.
+    fn door_lines(&self) -> Vec<f32> {
+        let r = self.b.wheel_radius;
+        let za = self.zf + r + 0.2;
+        let behind = self.zr - r - 0.14;
+        match self.b.style {
+            COUPE => vec![za, ((self.zc + self.z3) * 0.5).min(behind)],
+            PICKUP => vec![za, self.z3 - 0.07],
+            VAN => {
+                let zb = (za + 1.05).min(behind - 0.5);
+                vec![za, zb, (zb + 1.15).min(behind)]
+            }
+            BUGGY => vec![],
+            _ => vec![za, self.zc + 0.05, behind.min(self.z3 - 0.05)],
+        }
+    }
+
+    /// The doors' handles: (z, y) of each, just ahead of each door's rear edge.
+    fn handles(&self) -> Vec<(f32, f32)> {
+        let lines = self.door_lines();
+        lines
+            .windows(2)
+            .map(|w| (w[1] - 0.17, self.yb - 0.085))
+            .collect()
+    }
+
+    /// Signed offset from the nearest panel shut line (the doors, the bonnet, the boot lid or
+    /// tailgate, a van's rear doors and the fuel flap), 1 m where no line runs. The line is
+    /// a band |g| < [`GAP`]; the mesh is cut at g = ±GAP, two fields that each cross zero
+    /// once, since a band narrower than the mesh's cells can fall between its vertices.
+    /// Where the nearest line changes, g jumps: the cuts there make slivers whose corner
+    /// values straddle the band, so a triangle's own centre must lie in the band too.
+    fn seam_g(&self, p: Vec3) -> f32 {
+        let half = self.b.width * 0.5;
+        let c = self.b.clearance;
+        let ax = p.x.abs();
+        let side = (half - 0.26) - ax;
+        let mut best = 1.0f32;
+        let mut take = |g: f32, mask: f32| {
+            if mask < 0.0 && g.abs() < best.abs() {
+                best = g;
+            }
+        };
+        // Doors: vertical lines from the sill to the belt, on the body's sides.
+        let doors = self.door_lines();
+        for &z in &doors {
+            let mask = (c + 0.1 - p.y).max(p.y - (self.yb + 0.03)).max(side);
+            take(p.z - z, mask);
+        }
+        if self.b.style == BUGGY {
+            return best;
+        }
+        // The bonnet: a lid between the wings, from the nose's top edge to the cowl.
+        let xb = half - 0.15;
+        take(
+            (ax - xb)
+                .max(p.z - (self.z0 - 0.05))
+                .max(self.yn - 0.035 - p.y),
+            -1.0,
+        );
+        // The boot lid or tailgate, down the tail to below the lamps.
+        let boot = match self.b.style {
+            PICKUP => Some((half - 0.08, self.back() - 0.3, c + self.b.height * 0.3)),
+            VAN => None,
+            _ => Some((half - 0.17, self.z3 + 0.06, self.tail_y() - 0.1)),
+        };
+        if let Some((xs, zs, ys)) = boot {
+            take((ax - xs).max(zs - p.z).max(ys - p.y), -1.0);
+        }
+        if self.b.style == VAN {
+            // Twin rear doors meet down the middle.
+            let mask = (self.back() - 0.3 - p.z)
+                .max(c + 0.12 - p.y)
+                .max(p.y - (self.yr - 0.1));
+            take(p.x, mask);
+        }
+        // The fuel flap on the right rear wing.
+        if let Some(&last) = doors.last() {
+            let zf = last + if self.b.style == PICKUP { 0.45 } else { 0.26 };
+            let q = Vec2::new(p.z - zf, p.y - (self.yb - 0.13));
+            let e = q.abs() - Vec2::splat(0.06);
+            let sq = e.max(Vec2::ZERO).length() + e.x.max(e.y).min(0.0) - 0.02;
+            take(sq, (-p.x).max(side));
+        }
+        best
+    }
+
+    /// Negative over the black frames round the glass (and blacked-out B pillars).
+    fn frame(&self, p: Vec3) -> f32 {
+        if !self.has_cabin {
+            return 1.0;
+        }
+        let mut d = self.window(p) - 0.028;
+        if matches!(self.b.style, 1 | VAN) && self.z3 - self.z0 > 1.8 {
+            let band = (self.yb + 0.03 - p.y).max(p.y - (self.roof(p.x, p.z) - 0.07));
+            let pillar = band
+                .max((p.z - (self.zc + 0.05)).abs() - 0.05)
+                .max(self.cabin_half(p.y) - 0.16 - p.x.abs());
+            d = d.min(pillar);
+        }
+        d
+    }
+
+    /// The headlamp's running-light ring lies between these depths inside the lens's edge,
+    /// and the tail lamp's lit ring between these (m, in the lamp field's units).
+    const DRL: (f32, f32) = (0.007, 0.019);
+    const GLOW: (f32, f32) = (0.005, 0.017);
+
+    /// The projector lenses' x centres and height.
+    fn projectors(&self) -> ([f32; 2], f32) {
+        let w = self.b.width * 0.5;
+        ([w * 0.55, w * 0.75], self.yn - 0.058)
+    }
+
+    /// Negative inside the projector bezels (radius r) behind the headlamp lens.
+    fn projector(&self, p: Vec3, r: f32) -> f32 {
+        let (xs, yc) = self.projectors();
+        let x = p.x.abs();
+        let d = xs
+            .iter()
+            .map(|&xk| Vec2::new(x - xk, p.y - yc).length())
+            .fold(f32::MAX, f32::min);
+        (d - r).max(p.z - (self.front() + 0.55))
+    }
+
+    /// A full-width light bar joining the tail lamps (coupes and saloons).
+    fn tail_bar(&self, p: Vec3) -> f32 {
+        if !matches!(self.b.style, COUPE | 1) {
+            return f32::MAX;
+        }
+        let w = self.b.width * 0.5;
+        ((p.y - self.tail_y()).abs() - 0.017)
+            .max(p.x.abs() - w * 0.64)
+            .max(self.back() - 0.3 - p.z)
+    }
+
+    /// Negative over the dark lower trim: the rear diffuser and the front splitter.
+    fn lower_trim(&self, p: Vec3) -> f32 {
+        let c = self.b.clearance;
+        let diffuser = (p.y - (c + 0.15)).max(self.back() - 0.45 - p.z);
+        let lip = (p.y - (c + 0.1)).max(p.z - (self.front() + 0.45));
+        diffuser.min(lip)
+    }
+
+    /// x of the body's outer surface at (y, z), found by bisection outward from the middle.
+    fn surface_x(&self, y: f32, z: f32) -> f32 {
+        let (mut lo, mut hi) = (0.0f32, self.b.width * 0.5 + 0.2);
+        for _ in 0..30 {
+            let m = (lo + hi) * 0.5;
+            if self.shell(Vec3::new(m, y, z)) < 0.0 {
+                lo = m;
+            } else {
+                hi = m;
+            }
+        }
+        lo
     }
 }
 
@@ -324,40 +496,68 @@ pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
     let raw = mesher::refine(&raw, &shell, 1, 22.0, 0.0006);
     let window = |q: Vec3| body.window(q);
     let head = |q: Vec3| body.lamp(q, true);
-    let tail = |q: Vec3| body.lamp(q, false);
+    let tail = |q: Vec3| body.lamp(q, false).min(body.tail_bar(q));
     let grille = |q: Vec3| body.grille(q);
     let sill_y = b.clearance + 0.075;
-    let sill = |q: Vec3| q.y - sill_y;
+    let sill = |q: Vec3| (q.y - sill_y).min(body.lower_trim(q));
+    let seam_out = |q: Vec3| body.seam_g(q) - GAP;
+    let seam_in = |q: Vec3| body.seam_g(q) + GAP;
+    let frame = |q: Vec3| body.frame(q);
+    let drl_out = |q: Vec3| body.lamp(q, true) + Body::DRL.0;
+    let drl_in = |q: Vec3| body.lamp(q, true) + Body::DRL.1;
+    let bezel = |q: Vec3| body.projector(q, 0.037);
+    let lens = |q: Vec3| body.projector(q, 0.027);
+    let surround = |q: Vec3| body.grille(q) - 0.01;
+    let glow_out = |q: Vec3| body.lamp(q, false) + Body::GLOW.0;
+    let glow_in = |q: Vec3| body.lamp(q, false) + Body::GLOW.1;
+    let bar = |q: Vec3| body.tail_bar(q);
+    // Bands narrower than the mesh's cells are cut at both edges (see `Body::seam_g`).
+    let fields: [&(dyn Fn(Vec3) -> f32 + Sync); 16] = [
+        &window, &head, &tail, &grille, &sill, &seam_out, &frame, &drl_out, &bezel, &lens,
+        &surround, &glow_out, &seam_in, &drl_in, &glow_in, &bar,
+    ];
     let raw = mesher::decimate(&raw, 0.0012, 9.0, 0.3, true, |q| {
-        if window(q).abs() < 0.02
-            || head(q).abs() < 0.015
-            || tail(q).abs() < 0.015
-            || grille(q).abs() < 0.015
-            || sill(q).abs() < 0.02
-        {
+        if fields.iter().any(|f| f(q).abs() < 0.015) {
             0.0
         } else {
             1.0
         }
     });
-    let cm = mesher::cut(&raw, &[&window, &head, &tail, &grille, &sill]);
+    let cm = mesher::cut(&raw, &fields);
     let well_x = body.hub_x - 0.03;
+    let inside = |k: usize, t: [u32; 3]| cm.side(k, t) < 0.0;
     let meshes = split(
         &cm.raw,
-        6,
+        9,
         |c, n, t| {
-            let mesh = if cm.side(0, t) < 0.0 && n.y < 0.93 {
+            let mesh = if inside(0, t) && n.y < 0.93 {
                 1 // glass
-            } else if cm.side(1, t) < 0.0 && n.z < 0.15 {
-                3 // headlamp
-            } else if cm.side(2, t) < 0.0 && n.z > -0.15 {
-                4 // tail lamp
-            } else if (cm.side(3, t) < 0.0 && n.z < -0.2)
-                || cm.side(4, t) < 0.0
+            } else if inside(1, t) && n.z < 0.15 {
+                if inside(9, t) || (inside(7, t) && !inside(13, t)) {
+                    3 // projector lens, running-light strip
+                } else if inside(8, t) {
+                    6 // projector bezel
+                } else {
+                    7 // dark reflector behind the lens
+                }
+            } else if inside(2, t) && n.z > -0.15 {
+                if (inside(11, t) && !inside(14, t)) || inside(15, t) {
+                    4 // lit tail-lamp strips
+                } else {
+                    8 // smoked tail-lamp lens
+                }
+            } else if (inside(3, t) && n.z < -0.2)
+                || inside(4, t)
                 || (body.arch(c) < 0.012 && c.x.abs() < well_x + 0.04)
                 || c.x.abs() < well_x && body.arch(c) < 0.03
             {
-                2 // grille, sills, wheel-well liners
+                2 // grille, sills, diffuser, wheel-well liners
+            } else if inside(10, t) && n.z < -0.2 {
+                6 // chrome grille surround
+            } else if (inside(6, t) && n.y < 0.93)
+                || (inside(5, t) && !inside(12, t) && body.seam_g(c).abs() < GAP)
+            {
+                2 // glass frames, shut lines
             } else if b.style == PICKUP
                 && c.z > body.z3 + 0.05
                 && c.x.abs() < b.width * 0.5 - 0.06
@@ -379,9 +579,41 @@ pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
         Mat::Lamp,
         Mat::TailLamp,
         Mat::Trim,
+        Mat::Chrome,
+        Mat::LampLens,
+        Mat::TailLens,
     ];
     for (m, mesh) in mats.into_iter().zip(meshes) {
         add(d, m, mesh);
+    }
+    // Door handles: flush chrome pulls just ahead of each door's rear edge.
+    for (z, y) in body.handles() {
+        let x = body.surface_x(y, z);
+        for s in [-1.0f32, 1.0] {
+            add(
+                d,
+                Mat::Chrome,
+                rbox(
+                    Vec3::new(s * (x + 0.002), y, z),
+                    Vec3::new(0.009, 0.014, 0.075),
+                    0.008,
+                ),
+            );
+        }
+    }
+    // Diffuser fins under the tail.
+    if matches!(b.style, COUPE | 1) {
+        for k in [-1.5f32, -0.5, 0.5, 1.5] {
+            add(
+                d,
+                Mat::Trim,
+                rbox(
+                    Vec3::new(k * b.width * 0.12, b.clearance + 0.06, body.back() - 0.22),
+                    Vec3::new(0.008, 0.055, 0.2),
+                    0.006,
+                ),
+            );
+        }
     }
     // Mirrors, number plates, exhausts.
     if body.has_cabin {
@@ -546,6 +778,53 @@ mod tests {
                 assert!(count(Mat::Glass) > 50, "style {style} has no glass");
             }
             assert!(count(Mat::Lamp) > 4, "style {style} has no headlamps");
+            assert!(
+                count(Mat::LampLens) > 4,
+                "style {style}: no headlamp housing"
+            );
+            assert!(count(Mat::TailLens) > 4, "style {style}: no tail-lamp lens");
+            if style != BUGGY {
+                assert!(
+                    count(Mat::Chrome) > 20,
+                    "style {style}: no handles or bezels"
+                );
+            }
+        }
+    }
+
+    /// The doors' shut lines are drawn: dark trim crosses the side at each door line,
+    /// between the sill and the belt.
+    #[test]
+    fn doors_have_shut_lines() {
+        let paint = Paint {
+            own: 0xaa2222,
+            primary: 0xaa2222,
+            secondary: 0x111111,
+            accent: 0xffcc00,
+            trim: 0x333333,
+        };
+        for style in [0usize, 1, 2, 3] {
+            let p = Part::new(PartKind::CarBody)
+                .with("style", style as f32)
+                .all_params();
+            let body = Body::new(&p);
+            let mut d = Drawn::default();
+            draw(&mut d, &p, paint);
+            for z in body.door_lines() {
+                let on_line = d
+                    .fixed
+                    .iter()
+                    .filter(|p| p.mat == Mat::Trim)
+                    .flat_map(|p| p.mesh.vertices.iter())
+                    .filter(|v| {
+                        (v.position[2] - z).abs() < 0.006
+                            && v.normal[0].abs() > 0.7
+                            && v.position[1] > body.b.clearance + 0.2
+                            && v.position[1] < body.yb - 0.05
+                    })
+                    .count();
+                assert!(on_line > 6, "style {style}: no shut line at z {z:.2}");
+            }
         }
     }
 

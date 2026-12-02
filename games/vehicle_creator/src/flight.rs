@@ -172,6 +172,47 @@ pub fn drive_lap(tf: &Transform, speed: f32) -> (f32, f32, f32) {
     (steer, throttle, brake)
 }
 
+/// The test pilot's take-off: full power down the runway's centre line, rotate, then hold
+/// the nose about 8° up and fly the runway's track (−Z), banking gently back onto its line.
+/// Steers by the ground track (the velocity), not the nose, so propeller yaw and sideslip
+/// do not walk it off the line, and damps the yaw rate so the rudder does not hunt.
+/// Returns (pitch, roll, yaw).
+pub fn fly_runway(tf: &Transform, vel: Vec3, spin: Vec3, rotated: bool) -> (f32, f32, f32) {
+    let fwd = tf.rotation * Vec3::NEG_Z;
+    let nose = fwd.y.asin().to_degrees();
+    let pitch = if rotated {
+        ((8.0 - nose) * 0.15).clamp(-0.5, 1.0)
+    } else {
+        0.0
+    };
+    // Track off the runway line (+ = to the right) and the drift off it (m).
+    let heading = fwd.x.atan2(-fwd.z).to_degrees();
+    let track = if vel.length() > 5.0 {
+        vel.x.atan2(-vel.z).to_degrees()
+    } else {
+        heading
+    };
+    let off = tf.translation.x as f32;
+    let course = (track + (off * 0.35).clamp(-10.0, 10.0)).clamp(-30.0, 30.0);
+    // Heading rate (deg/s, + = turning right) and roll rate (+ = rolling right).
+    let turn = -spin.y.to_degrees();
+    let roll_rate = (spin.dot(fwd)).to_degrees();
+    // Bank against the error (right wing up turns left), and lead with the rudder.
+    let right = (tf.rotation * Vec3::X).y.asin().to_degrees();
+    let want = if rotated {
+        (course * 0.7 + turn * 1.5).clamp(-12.0, 12.0)
+    } else {
+        0.0
+    };
+    let roll = ((right - want) * 0.025 - roll_rate * 0.008).clamp(-0.4, 0.4);
+    let yaw = if rotated {
+        -(heading - track) * 0.03 - turn * 0.02
+    } else {
+        -course * 0.05 - turn * 0.04
+    };
+    (pitch, roll, yaw.clamp(-0.6, 0.6))
+}
+
 /// The test helm's controls in the basin at `speed` (m/s): rudder and throttle. Fast on the
 /// straights, throttled back for the turns (a planing hull carves wide at speed).
 pub fn helm_loop(tf: &Transform, speed: f32) -> (f32, f32) {
@@ -281,15 +322,11 @@ pub fn pilot(
                 if v > flight.rotate_at {
                     flight.rotated = true;
                 }
-                // Rotate, then hold the nose about 8° up.
-                let nose = (tf.rotation * Vec3::NEG_Z).y.asin().to_degrees();
-                c.pitch = if flight.rotated {
-                    ((8.0 - nose) * 0.15).clamp(-0.5, 1.0)
-                } else {
-                    0.0
-                };
-                let right = (tf.rotation * Vec3::X).y.asin().to_degrees();
-                c.steer = (right * 0.03).clamp(-0.3, 0.3);
+                let (lin, spin) = vel.map_or((Vec3::ZERO, Vec3::ZERO), |v| (v.linear, v.angular));
+                let (pitch, roll, yaw) = fly_runway(tf, lin, spin, flight.rotated);
+                c.pitch = pitch;
+                c.steer = roll;
+                c.yaw = yaw;
             }
             CraftKind::Airship => {
                 c.lift = if t < 4.0 { 1.0 } else { 0.0 };
@@ -558,5 +595,40 @@ mod tests {
             d.x.abs() < ground::BASIN_HALF.x && d.y.abs() < ground::BASIN_HALF.y,
             "left the basin: {d:?}"
         );
+    }
+
+    /// The propeller plane takes off down the runway and climbs out along its line, not
+    /// drifting off over the basin.
+    #[test]
+    fn the_prop_plane_climbs_out_along_the_runway() {
+        let mut app = app();
+        let stall = Editor::new("prop_plane").stats.number("stall_mps");
+        let rotate_at = stall.map_or(28.0, |v| v * 1.15);
+        let plane = spawn(&mut app, "prop_plane");
+        step(&mut app, 0.5, |_| {});
+        let mut rotated = false;
+        let mut worst = 0.0f32;
+        step(&mut app, 45.0, |app| {
+            let (tf, v) = pose(app, plane);
+            rotated |= v > rotate_at;
+            let w = *app.world.get::<Velocity>(plane).unwrap();
+            let (pitch, roll, yaw) = fly_runway(&tf, w.linear, w.angular, rotated);
+            let mut c = app.world.get_mut::<VehicleControls>(plane).unwrap();
+            c.throttle = 1.0;
+            c.pitch = pitch;
+            c.steer = roll;
+            c.yaw = yaw;
+            worst = worst.max(tf.translation.x.abs() as f32);
+        });
+        let (tf, v) = pose(&app, plane);
+        let fwd = tf.rotation * Vec3::NEG_Z;
+        let heading = fwd.x.atan2(-fwd.z).to_degrees();
+        println!(
+            "prop plane: {:.0} m up at {:.0} m/s, {:.0} m down range, heading {heading:.1}°, at most {worst:.1} m off the line",
+            tf.translation.y, v, -tf.translation.z
+        );
+        assert!(tf.translation.y > 20.0, "only {:.0} m up", tf.translation.y);
+        assert!(worst < 12.0, "drifted {worst:.0} m off the runway line");
+        assert!(heading.abs() < 6.0, "heading {heading:.0}°");
     }
 }
