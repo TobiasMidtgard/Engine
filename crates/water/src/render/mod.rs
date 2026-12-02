@@ -1007,6 +1007,13 @@ fn grid_indices(nx: u32, nz: u32, heights: Option<&[f32]>) -> Vec<u32> {
 
 /// Triangles of the polar grid: band `i` joins ring `i` to ring `i + 1`, `SEGMENTS * 6`
 /// indices per band, facing up.
+///
+/// Odd rings stand half a segment round from even ones (`vs_body`), so each band is a row of
+/// near-equal triangles only if its quads are cut the way the stagger leans: an even band
+/// from its inner ring's next point to its outer ring's point, an odd band the other way.
+/// Cut the same way in both, every other band was slivers with an edge near two spacings
+/// long, and a ridge or a thin sheet of swash crossing them was drawn with teeth and pits
+/// (2026-12-02).
 fn polar_indices() -> Vec<u32> {
     let s = SEGMENTS;
     let mut out = Vec::with_capacity(((MAX_RINGS - 1) * s * 6) as usize);
@@ -1016,7 +1023,11 @@ fn polar_indices() -> Vec<u32> {
             let b = (i + 1) * s + j;
             let c = i * s + (j + 1) % s;
             let d = (i + 1) * s + (j + 1) % s;
-            out.extend_from_slice(&[a, c, b, c, d, b]);
+            if i % 2 == 0 {
+                out.extend_from_slice(&[a, c, b, c, d, b]);
+            } else {
+                out.extend_from_slice(&[a, c, d, a, d, b]);
+            }
         }
     }
     out

@@ -662,7 +662,17 @@ fn froth_at(rel_xz: vec2<f32>) -> vec4<f32> {
     if (water.g.swash.w < 0.5) { return vec4<f32>(0.0); }
     let uv = (rel_xz - water.g.swash.xy) / water.g.swash.z;
     if (any(uv <= vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0))) { return vec4<f32>(0.0); }
-    return textureSampleLevel(swash_c, linear_clamp, uv, 0.0) * grid_fade(uv);
+    // Read over two cells each way, not one: what is breaking is found from the flow a cell
+    // either side of each cell, so at a thin front every other cell can say it breaks and
+    // its neighbours not, and read cell by cell that drew the front's edge as a grid of
+    // white dots (2026-12-02). Four taps half a cell out weigh three cells 1, 2, 1, which
+    // is blind to exactly that pattern.
+    let h = vec2<f32>(0.5, -0.5) * water.g.swash2.y / water.g.swash.z;
+    let t = textureSampleLevel(swash_c, linear_clamp, uv + h.xx, 0.0)
+        + textureSampleLevel(swash_c, linear_clamp, uv + h.xy, 0.0)
+        + textureSampleLevel(swash_c, linear_clamp, uv + h.yx, 0.0)
+        + textureSampleLevel(swash_c, linear_clamp, uv + h.yy, 0.0);
+    return 0.25 * t * grid_fade(uv);
 }
 
 // How the swash moves at a camera-relative x/z: (velocity x, z in m/s, how fast two waves are
