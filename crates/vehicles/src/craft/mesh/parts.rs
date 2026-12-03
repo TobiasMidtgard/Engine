@@ -135,6 +135,7 @@ pub fn draw(kind: PartKind, p: &Params, paint: Paint, ctx: Context) -> Drawn {
         PartKind::ReactionWheel => reaction_wheel(&mut d, p),
         PartKind::Rcs => rcs(&mut d, p, paint),
         PartKind::Seeker => seeker(&mut d, p, paint),
+        PartKind::Fuselage => super::fuselage::draw(&mut d, p, paint),
     }
     d
 }
@@ -1355,8 +1356,22 @@ fn panel(d: &mut Drawn, kind: PartKind, p: &Params, paint: Paint) {
         PartKind::Fin => (0.06, 0.0),
         _ => (0.1, 0.0),
     };
-    let le = |t: f32| c[0].lerp(c[3], t);
-    let te = |t: f32| c[1].lerp(c[2], t);
+    // Washout turns each section nose-down about its quarter chord, more toward the tip.
+    let washout = if kind == PartKind::Wing {
+        p.get("washout_deg").to_radians()
+    } else {
+        0.0
+    };
+    let span_axis = (c[3] - c[0]).normalize_or(Vec3::X);
+    let twist = move |t: f32, q: Vec3| {
+        if washout == 0.0 {
+            return q;
+        }
+        let qc = c[0].lerp(c[3], t).lerp(c[1].lerp(c[2], t), 0.25);
+        qc + Quat::from_axis_angle(span_axis, -washout * t) * (q - qc)
+    };
+    let le = move |t: f32| twist(t, c[0].lerp(c[3], t));
+    let te = move |t: f32| twist(t, c[1].lerp(c[2], t));
     let span = (c[3] - c[0]).normalize_or(Vec3::X);
     let chord = (c[1] - c[0]).normalize_or(Vec3::Z);
     let mut up = span.cross(chord).normalize_or(Vec3::Y);

@@ -5,6 +5,7 @@
 use engine_core::math::Vec3;
 
 use super::catalog::PartKind;
+use super::loft::{Loft, Skin, Station};
 use super::{Attach, CraftDesign, CraftKind, Livery, Part, Symmetry, resolve};
 
 /// Every preset by name.
@@ -16,6 +17,7 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
         ("airship", airship()),
         ("prop_plane", prop_plane()),
         ("twin_jet", twin_jet()),
+        ("jet_fighter", jet_fighter()),
         ("heavy_launcher", heavy_launcher()),
         ("missile", missile()),
     ]
@@ -374,20 +376,16 @@ pub fn prop_plane() -> CraftDesign {
         accent: 0xc8452c,
         trim: 0x2e3238,
     };
-    // Cabin section, nose forward (its +Y along the craft's −Z).
+    // One shaped fuselage, nose forward (its +Y along the craft's −Z): engine cowl, a
+    // glazed cabin and a tail cone rising to the empennage.
     let cabin = d.add(
-        on(
-            part(
-                PartKind::Cockpit,
-                &[
-                    ("radius", 0.66),
-                    ("length", 3.2),
-                    ("taper", 0.78),
-                    ("canopy", 0.55),
-                ],
-            ),
-            Attach::default().with_rotation(Vec3::new(-90.0, 0.0, 0.0)),
-        ),
+        Part {
+            shape: Some(prop_plane_fuselage()),
+            ..on(
+                part(PartKind::Fuselage, &[("cabin", 1.0)]),
+                Attach::default().with_rotation(Vec3::new(-90.0, 0.0, 0.0)),
+            )
+        },
         None,
     );
     d.add(
@@ -400,20 +398,7 @@ pub fn prop_plane() -> CraftDesign {
         ),
         Some(cabin),
     );
-    let tail = d.add(
-        on(
-            part(
-                PartKind::Tube,
-                &[
-                    ("length", 4.3),
-                    ("radius_top", 0.66),
-                    ("radius_bottom", 0.16),
-                ],
-            ),
-            Attach::node("bottom"),
-        ),
-        Some(cabin),
-    );
+    let tail = cabin;
     let wing = d.add(
         sym(
             on(
@@ -432,7 +417,7 @@ pub fn prop_plane() -> CraftDesign {
                     ],
                 ),
                 // Low wing: at the side, sunk to the cabin floor.
-                Attach::surface(0.5, 0.0)
+                Attach::surface(0.797, 0.0)
                     .with_offset(Vec3::new(-0.12, 0.0, -0.38))
                     .with_rotation(Vec3::new(90.0, 0.0, 0.0)),
             ),
@@ -457,7 +442,7 @@ pub fn prop_plane() -> CraftDesign {
                         ("control", 2.0),
                     ],
                 ),
-                Attach::surface(0.12, 0.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+                Attach::surface(0.112, 0.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
             ),
             Symmetry::MIRROR,
         ),
@@ -480,7 +465,7 @@ pub fn prop_plane() -> CraftDesign {
                         ("control", 3.0),
                     ],
                 ),
-                Attach::surface(0.1, 270.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+                Attach::surface(0.105, 270.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
             ),
             1,
         ),
@@ -502,11 +487,207 @@ pub fn prop_plane() -> CraftDesign {
                 PartKind::Gear,
                 &[("height", 0.7), ("wheel_radius", 0.18), ("steer", 1.0)],
             ),
-            Attach::surface(0.85, 90.0),
+            Attach::surface(0.937, 90.0),
         ),
         Some(cabin),
     );
     d
+}
+
+/// The prop plane's fuselage: (y, half width, half height, centre up, squareness) per
+/// station, tail to nose, and the greenhouse over the cabin glazed.
+fn prop_plane_fuselage() -> Loft {
+    let st = [
+        (-6.3, 0.07, 0.12, 0.25, 0.0),
+        (-5.0, 0.18, 0.26, 0.18, 0.1),
+        (-3.3, 0.36, 0.42, 0.12, 0.2),
+        (-1.6, 0.58, 0.66, 0.1, 0.3),
+        (-0.6, 0.62, 0.72, 0.12, 0.3),
+        (0.4, 0.6, 0.62, 0.05, 0.3),
+        (1.2, 0.5, 0.5, 0.0, 0.2),
+        (1.62, 0.37, 0.38, -0.02, 0.0),
+    ];
+    let mut l = Loft {
+        stations: st
+            .iter()
+            .map(|&(y, w, h, c, sq)| Station::ellipse(y, w, h, c, sq))
+            .collect(),
+        skins: Vec::new(),
+    };
+    // Windscreen and canopy: the top three panels either side over the cabin.
+    for seg in [3, 4] {
+        for edge in 0..3 {
+            l.set_skin(seg, edge, Skin::Glass);
+        }
+    }
+    l
+}
+
+/// A single-seat jet fighter on one shaped fuselage: a bubble canopy well forward, a
+/// cropped delta wing blended into a wide centre body, an all-moving tailplane and an
+/// afterburning engine buried in the tail.
+pub fn jet_fighter() -> CraftDesign {
+    let mut d = CraftDesign::new("Jet fighter", CraftKind::Plane);
+    d.livery = Livery {
+        primary: 0x8d969e,
+        secondary: 0x4b535b,
+        accent: 0xd2a326,
+        trim: 0x2a2e33,
+    };
+    let body = d.add(
+        Part {
+            shape: Some(jet_fighter_fuselage()),
+            ..on(
+                part(
+                    PartKind::Fuselage,
+                    &[("cabin", 1.0), ("skin_mm", 2.2), ("material", 0.0)],
+                ),
+                Attach::default().with_rotation(Vec3::new(-90.0, 0.0, 0.0)),
+            )
+        },
+        None,
+    );
+    let jet = d.add(
+        on(
+            part(
+                PartKind::Jet,
+                &[("thrust_kn", 62.0), ("bypass", 0.4), ("afterburner", 1.0)],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(body),
+    );
+    aim(&mut d, jet, Vec3::Y, Vec3::NEG_Z);
+    let wing = d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 4.6),
+                        ("root_chord", 4.5),
+                        ("tip_chord", 1.1),
+                        ("sweep_deg", 42.0),
+                        ("dihedral_deg", -1.0),
+                        ("washout_deg", 1.5),
+                        ("thickness", 0.05),
+                        ("camber", 0.01),
+                        ("flap", 0.22),
+                        ("control", 1.0),
+                    ],
+                ),
+                // Mid wing, blended into the body's flank.
+                Attach::surface(JET_WING_ALONG, 0.0)
+                    .with_out(-0.15)
+                    .with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 2.3),
+                        ("root_chord", 2.3),
+                        ("tip_chord", 0.8),
+                        ("sweep_deg", 40.0),
+                        ("dihedral_deg", -3.0),
+                        ("thickness", 0.05),
+                        ("camber", 0.0),
+                        ("flap", 0.45),
+                        ("control", 2.0),
+                    ],
+                ),
+                Attach::surface(0.07, 0.0)
+                    .with_out(-0.08)
+                    .with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Wing,
+                    &[
+                        ("span", 2.7),
+                        ("root_chord", 3.4),
+                        ("tip_chord", 1.0),
+                        ("sweep_deg", 46.0),
+                        ("dihedral_deg", 0.0),
+                        ("thickness", 0.05),
+                        ("camber", 0.0),
+                        ("flap", 0.3),
+                        ("control", 3.0),
+                    ],
+                ),
+                Attach::surface(0.17, 270.0)
+                    .with_out(-0.05)
+                    .with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+            ),
+            1,
+        ),
+        Some(body),
+    );
+    d.add(
+        sym(
+            on(
+                part(PartKind::Gear, &[("height", 1.25), ("wheel_radius", 0.33)]),
+                Attach::surface(0.22, 270.0),
+            ),
+            Symmetry::NONE,
+        ),
+        Some(wing),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Gear,
+                &[("height", 1.35), ("wheel_radius", 0.24), ("steer", 1.0)],
+            ),
+            Attach::surface(0.74, 90.0),
+        ),
+        Some(body),
+    );
+    d
+}
+
+/// Where the fighter's wing roots sit along its fuselage.
+const JET_WING_ALONG: f32 = 0.28;
+
+/// The fighter's fuselage: nozzle to nose, (y, half width, half height, centre up,
+/// squareness); the cockpit stations stand tall for the bubble canopy.
+fn jet_fighter_fuselage() -> Loft {
+    let st = [
+        (-7.4, 0.52, 0.52, 0.0, 0.0),
+        (-5.6, 0.78, 0.62, 0.04, 0.45),
+        (-2.8, 1.0, 0.68, 0.06, 0.6),
+        (0.2, 0.98, 0.72, 0.12, 0.6),
+        (2.3, 0.72, 0.98, 0.36, 0.35),
+        (3.9, 0.56, 0.8, 0.28, 0.25),
+        (5.5, 0.38, 0.42, 0.06, 0.1),
+        (7.3, 0.08, 0.08, 0.0, 0.0),
+    ];
+    let mut l = Loft {
+        stations: st
+            .iter()
+            .map(|&(y, w, h, c, sq)| Station::ellipse(y, w, h, c, sq))
+            .collect(),
+        skins: Vec::new(),
+    };
+    // The bubble: the top panels over the cockpit, windscreen to the canopy's tail.
+    for (seg, edges) in [(3, 0..2), (4, 0..3)] {
+        for edge in edges {
+            l.set_skin(seg, edge, Skin::Glass);
+        }
+    }
+    l
 }
 
 /// A swept-wing twin-jet with engines under the wings.

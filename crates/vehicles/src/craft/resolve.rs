@@ -171,7 +171,23 @@ pub fn seat_on_parent(
         a.child_node.as_str()
     };
     let cn = child_node(part.part, params, name);
-    let q = turn_q * seat(&cn, n0, euler(a.rotation_deg));
+    // Flying surfaces stand square to the parent's axis even on a tapering skin: leaned
+    // with the slope, a tailplane's chord would toe in and the pair fly with a few
+    // degrees of crossed incidence. Sweep belongs to the panel, not the seat.
+    let axial = matches!(
+        Form::of(parent_kind, parent_params),
+        Form::Lathe { .. } | Form::Loft(_)
+    );
+    let flat = Vec3::new(n0.x, 0.0, n0.z);
+    let n0 = if axial
+        && matches!(part.part, PartKind::Wing | PartKind::Fin | PartKind::Rudder)
+        && flat.length() > 0.3
+    {
+        flat.normalize()
+    } else {
+        n0
+    };
+    let q = turn_q * seat(&cn, n0, euler(a.rotation_deg), axial);
     let p = pt + normal * a.out_m - q * cn.pos + a.offset;
     (p, q)
 }

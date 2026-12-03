@@ -224,3 +224,43 @@ fn heavy_launcher_lifts_off_and_drops_its_boosters() {
     // The ground, the core and both boosters.
     assert!(after >= 4, "boosters did not separate ({after} bodies)");
 }
+
+#[test]
+fn jet_fighter_takes_off_short_and_climbs_steeply() {
+    let mut app = app();
+    let jet = spawn_preset(&mut app, "jet_fighter", 0.0);
+    run_for(&mut app, 1.0);
+    let start = transform(&app, jet).translation;
+    let ground_h = height(&app, jet);
+    controls(&mut app, jet, |c| c.throttle = 1.0);
+    let mut rotated = false;
+    let mut n = 0;
+    let took_off = run_until(&mut app, 60.0, |app| {
+        let v = velocity(app, jet).linear.length();
+        let tf = transform(app, jet);
+        let nose = (tf.rotation * Vec3::NEG_Z).y.asin().to_degrees();
+        n += 1;
+        if n % 120 == 0 {
+            println!(
+                "t {:.0} v {v:.1} h {:.2} nose {nose:.1} deg",
+                n as f32 / 60.0,
+                height(app, jet) - ground_h
+            );
+        }
+        rotated |= v > 75.0;
+        if rotated {
+            controls(app, jet, |c| {
+                c.pitch = ((12.0 - nose) * 0.12).clamp(-0.5, 1.0)
+            });
+        }
+        height(app, jet) - ground_h > 60.0
+    });
+    let tf = transform(&app, jet);
+    let run = (tf.translation - start).length();
+    let v = velocity(&app, jet).linear.length();
+    let up = up_axis(&app, jet);
+    println!("jet fighter: {took_off:?} s to 60 m, {v:.1} m/s, {run:.0} m from brake release");
+    assert!(took_off.is_some(), "never climbed 60 m (at {v:.1} m/s)");
+    assert!(run < 2_000.0, "needed {run:.0} m to climb 60 m");
+    assert!(up.y > 0.9, "not upright: {up}");
+}

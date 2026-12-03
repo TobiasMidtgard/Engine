@@ -363,6 +363,11 @@ pub fn part_collider(p: &Placed) -> Option<(Vec3, Quat, ColliderShape)> {
             }
         }
         Form::Wheel { .. } => return None,
+        Form::Loft(l) => {
+            for row in l.sample(1, 1).rows {
+                pts.extend(row);
+            }
+        }
     }
     let pts: Vec<Vec3> = pts.into_iter().map(|q| p.to_craft(q)).collect();
     Some((
@@ -740,6 +745,9 @@ pub fn drivetrain(placed: &[Placed], wheels: &Wheels, mass: f32) -> Option<Drive
 }
 
 /// Lifting surfaces from wings, fins and rudders.
+/// Spanwise strips a wing panel flies as.
+const WING_STRIPS: usize = 4;
+
 pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
     let mut surfaces = Vec::new();
     let com = mass_props(placed).com;
@@ -774,7 +782,10 @@ pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
         let chord = ((c[0] - c[1]) + (c[3] - c[2])).normalize_or(Vec3::NEG_Z);
         let span = (c[3] + c[2] - c[0] - c[1]).normalize_or(Vec3::X);
         let fwd = p.dir_to_craft(chord);
-        let mut sp = p.dir_to_craft(span);
+        // The mean span line leans back with sweep; the surface frame needs the span
+        // square to the chord, or its rotation is skewed (a swept fin read as yawed).
+        let sp = p.dir_to_craft(span);
+        let mut sp = (sp - fwd * sp.dot(fwd)).normalize_or(sp);
         let mut up = (-fwd).cross(sp).normalize_or(Vec3::Y);
         // Keep lift pointing up (or to the right for vertical ones).
         if up.y < -0.2 || (up.y.abs() <= 0.2 && up.x < 0.0) {
@@ -835,7 +846,7 @@ pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
             0.0
         };
         let ar = 2.0 * a.span * a.span / a.area.max(1e-3);
-        surfaces.push(AeroSurface {
+        let base = AeroSurface {
             name: format!("{} {}", p.kind.name().to_lowercase(), p.index),
             position: a.ac,
             rotation,
@@ -853,7 +864,52 @@ pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
             control2,
             water: kind == CraftKind::Boat && p.kind == PartKind::Rudder,
             ..Default::default()
-        });
+        };
+        // A wing of any size flies as spanwise strips, each at its own place, chord and
+        // twist: roll damps itself (the down-going tip meets the air at a larger angle),
+        // washout keeps the tips flying after the roots stall, and a sideslip meets the
+        // swept, dihedralled panel strip by strip. Each strip keeps the whole wing's aspect
+        // ratio, so the induced drag and lift slope stay the wing's.
+        let strips = if p.kind == PartKind::Wing && a.span >= 1.0 && !base.water {
+            WING_STRIPS
+        } else {
+            1
+        };
+        let washout = if p.kind == PartKind::Wing {
+            p.params.get("washout_deg").to_radians()
+        } else {
+            0.0
+        };
+        if strips == 1 && washout == 0.0 {
+            surfaces.push(base);
+            continue;
+        }
+        for k in 0..strips {
+            let (t0, t1) = (k as f32 / strips as f32, (k + 1) as f32 / strips as f32);
+            let tm = 0.5 * (t0 + t1);
+            let le = c[0].lerp(c[3], tm);
+            let te = c[1].lerp(c[2], tm);
+            // Nose-down twist about the span line (lift stays up: `sp` points so that
+            // `up` is up, and a turn about +sp lifts the nose).
+            let twist = Quat::from_axis_angle(sp, -washout * tm);
+            surfaces.push(AeroSurface {
+                name: format!("{} {}.{k}", p.kind.name().to_lowercase(), p.index),
+                position: p.to_craft(le.lerp(te, 0.25)),
+                rotation: twist * rotation,
+                chord: le.distance(te),
+                span: a.span * (t1 - t0),
+                // Ailerons sit outboard, flaps inboard: each strip moves with its share.
+                control: match control_choice {
+                    1 if strips > 1 && tm < 0.5 => base.control2,
+                    _ => base.control,
+                },
+                control2: match control_choice {
+                    1 if strips > 1 => None,
+                    _ => base.control2,
+                },
+                ..base.clone()
+            });
+        }
     }
     // A hull resists being pushed sideways through the water far more than a rudder does:
     // without it a boat slides round a turn like a dart (all its side force at the stern)
@@ -997,11 +1053,39 @@ pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
     }
 }
 
+/// A shaped fuselage's drag areas (Cd × area, m²) along its own axes: x pushed sideways,
+/// y along its length, z up and down. Along the length: skin friction on the wetted area
+/// times a form factor from its fineness (Raymer 12.31, FF = 1 + 60/f³ + f/400) with a
+/// turbulent flat-plate Cf of 0.0035, plus the base of a blunt end and open panels (an open
+/// cockpit is a scoop). Across: the side and plan areas at a cylinder's 0.9.
+pub fn fuselage_drag_area(l: &super::loft::Loft) -> Vec3 {
+    let (metal, glass, open) = l.skin_areas();
+    let wet = metal + glass + open;
+    let proj = l.projected();
+    let front = proj.y.max(1e-4);
+    let d = (front * 4.0 / std::f32::consts::PI).sqrt();
+    let f = (l.length() / d.max(1e-3)).max(1.0);
+    let ff = 1.0 + 60.0 / (f * f * f) + f / 400.0;
+    let (rb, rt) = l.end_radii();
+    let base = std::f32::consts::PI * (rb * rb + rt * rt) * 0.5 * 0.13;
+    let along = 0.0035 * ff * wet + base + 0.5 * open;
+    Vec3::new(proj.x * 0.9, along, proj.z * 0.9)
+}
+
 /// Body drag from the parts' projected areas, by craft axis (x side, y top, z front), m².
 pub fn aero_body(kind: CraftKind, placed: &[Placed]) -> AeroBody {
     let mut a = Vec3::ZERO;
+    // Drag areas worked out from a body's own shape (shaped fuselages), craft axes.
+    let mut shaped = Vec3::ZERO;
     for p in placed {
         if matches!(p.kind, PartKind::Wing | PartKind::Fin | PartKind::Rudder) {
+            continue;
+        }
+        if p.kind == PartKind::Fuselage {
+            let local = fuselage_drag_area(&p.params.loft());
+            let r = engine_core::math::Mat3::from_quat(p.rotation);
+            let ax = |v: Vec3| Vec3::new(v.x.abs(), v.y.abs(), v.z.abs());
+            shaped += ax(r.x_axis) * local.x + ax(r.y_axis) * local.y + ax(r.z_axis) * local.z;
             continue;
         }
         let pr = p.form().projected();
@@ -1027,7 +1111,7 @@ pub fn aero_body(kind: CraftKind, placed: &[Placed]) -> AeroBody {
         _ => (0.12, 0.8),
     };
     AeroBody {
-        drag_area: Vec3::new(a.x * cd_side, a.y * cd_side, a.z * cd_front),
+        drag_area: Vec3::new(a.x * cd_side, a.y * cd_side, a.z * cd_front) + shaped,
         downforce_area: if kind == CraftKind::Car { 0.2 } else { 0.0 },
         downforce_center: Vec3::ZERO,
         angular_drag: match kind {

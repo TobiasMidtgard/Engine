@@ -14,6 +14,7 @@ use engine_ui::style::{Overflow, Position};
 use engine_ui::widgets::{self, Slider};
 use engine_ui::{El, Screen, UiData, UiEvent, el, screens};
 use engine_vehicles::craft::catalog::{CATALOG, Category, PartKind};
+use engine_vehicles::craft::loft::{Skin, Station};
 use engine_vehicles::craft::{CraftKind, Livery, Symmetry, presets};
 use serde_json::{Map, Value};
 
@@ -27,13 +28,16 @@ const SWATCHES: [u32; 16] = [
     0x1d3f6e, 0x2f7d4f, 0x14532d, 0x6b4fa0, 0x0f7c8a, 0xd86a2a, 0x111214,
 ];
 
+type Shown = (u64, Option<u32>, usize, usize, Option<Skin>);
+
 #[derive(Resource, Debug)]
 pub struct CreatorUi {
     tab: usize,
     left: Option<Entity>,
     right: Option<Entity>,
-    /// What the panels show was built for this design version and selection.
-    shown: (u64, Option<u32>, usize),
+    /// What the panels show was built for this design version, selection, tab, shaped
+    /// section and panel brush.
+    shown: Shown,
     data_version: u64,
 }
 
@@ -47,7 +51,7 @@ pub fn setup(world: &mut World) {
         tab,
         left: None,
         right: None,
-        shown: (0, None, usize::MAX),
+        shown: (0, None, usize::MAX, 0, None),
         data_version: 0,
     });
     let preset_rows: Vec<El> =
@@ -109,6 +113,7 @@ pub fn setup(world: &mut World) {
         })
         .child(El::text("{vc_title}").class("title"))
         .child(El::text("{vc_flight}").class("caption"))
+        .child(El::text("{vc_fdata}").class("caption"))
         .child(
             El::new()
                 .id("vc_right")
@@ -185,7 +190,8 @@ fn category_parts(c: Category) -> impl Iterator<Item = &'static engine_vehicles:
     CATALOG.iter().filter(move |d| d.category == c)
 }
 
-fn left_content(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
+/// `fl`: the flight's air-start height and speed choices.
+fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize)) -> Vec<El> {
     let mut out = Vec::new();
     match TABS[ui.tab] {
         "Parts" => {
@@ -254,6 +260,9 @@ fn left_content(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
                 ("Select parent", "vc.parent"),
                 ("Delete", "vc.delete"),
             ]));
+            if p.part == PartKind::Fuselage {
+                out.extend(shape_section(ed));
+            }
             for spec in def.params {
                 if spec.is_choice() {
                     out.push(
@@ -430,6 +439,31 @@ fn left_content(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
                     )
                 }),
             ));
+            if ed.design.kind == CraftKind::Plane {
+                out.push(heading("Test flight start"));
+                out.extend(chips(crate::flight::AIR_STARTS.iter().enumerate().map(
+                    |(i, h)| {
+                        (
+                            if *h == 0.0 {
+                                "Runway".to_string()
+                            } else {
+                                format!("{h:.0} m up")
+                            },
+                            format!("vc.airstart:{i}"),
+                            fl.0 == i,
+                        )
+                    },
+                )));
+                out.extend(chips(crate::flight::AIR_SPEEDS.iter().enumerate().map(
+                    |(i, (k, name))| {
+                        (
+                            format!("{name} ({k}× stall)"),
+                            format!("vc.airspeed:{i}"),
+                            fl.1 == i,
+                        )
+                    },
+                )));
+            }
             out.push(heading("New design"));
             out.extend(chips(
                 [
@@ -462,6 +496,111 @@ fn left_content(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
         }
     }
     out
+}
+
+/// The shape tools for a shaped fuselage: its sections, the selected one's size and place,
+/// and the panel brush.
+fn shape_section(ed: &Editor) -> Vec<El> {
+    let mut out = vec![heading("Shape")];
+    let Some((_, shape, _)) = crate::shape::selected_fuselage(ed) else {
+        return out;
+    };
+    out.push(
+        El::text(
+            "Drag the white handles in the view to shape the selected section (the other \
+             side follows); the orange one slides it along. Click a blue ball to pick \
+             another section. With a brush on, click the skin to paint panels.",
+        )
+        .class("caption")
+        .with_style(|s| s.margin([0.0, 4.0, 4.0, 4.0])),
+    );
+    let st = ed.shape.station.min(shape.stations.len() - 1);
+    out.extend(chips((0..shape.stations.len()).map(|i| {
+        (
+            format!("Section {}", i + 1),
+            format!("vc.station:{i}"),
+            i == st,
+        )
+    })));
+    out.push(button_row(&[
+        ("Add section", "vc.shape:add"),
+        ("Remove", "vc.shape:remove"),
+        ("Round", "vc.shape:round"),
+        ("Square", "vc.shape:square"),
+    ]));
+    out.push(slider(
+        "Section width",
+        "vc_shape.width".into(),
+        0.02,
+        8.0,
+        0.01,
+        "m",
+    ));
+    out.push(slider(
+        "Section height",
+        "vc_shape.height".into(),
+        0.02,
+        8.0,
+        0.01,
+        "m",
+    ));
+    out.push(slider(
+        "Section raised",
+        "vc_shape.center".into(),
+        -3.0,
+        3.0,
+        0.01,
+        "m",
+    ));
+    out.push(slider(
+        "Section along",
+        "vc_shape.y".into(),
+        -30.0,
+        30.0,
+        0.01,
+        "m",
+    ));
+    out.push(
+        El::text("Panel brush")
+            .class("caption")
+            .with_style(|s| s.margin([4.0, 4.0, 0.0, 4.0])),
+    );
+    out.extend(chips(
+        [
+            ("Off", "off", None),
+            ("Metal", "paint", Some(Skin::Paint)),
+            ("Glass", "glass", Some(Skin::Glass)),
+            ("Open", "open", Some(Skin::Open)),
+        ]
+        .into_iter()
+        .map(|(label, arg, b)| {
+            (
+                label.to_string(),
+                format!("vc.brush:{arg}"),
+                ed.shape.brush == b,
+            )
+        }),
+    ));
+    out
+}
+
+/// The selected section's size and place, for its sliders.
+fn shape_values(ed: &Editor) -> Value {
+    let Some((_, shape, _)) = crate::shape::selected_fuselage(ed) else {
+        return Value::Null;
+    };
+    let s = &shape.stations[ed.shape.station.min(shape.stations.len() - 1)];
+    let h = s.half_size();
+    let mut m = Map::new();
+    for (k, v) in [
+        ("width", h.x * 2.0),
+        ("height", h.y * 2.0),
+        ("center", s.center()),
+        ("y", s.y),
+    ] {
+        m.insert(k.into(), Value::from(v as f64));
+    }
+    Value::Object(m)
 }
 
 fn right_content(ed: &Editor) -> Vec<El> {
@@ -533,6 +672,20 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
             f.manual = !f.manual;
             continue;
         }
+        if verb == "airstart" || verb == "airspeed" {
+            let i: usize = arg.parse().unwrap_or(0);
+            {
+                let mut f = world.resource_mut::<crate::flight::Flight>();
+                if verb == "airstart" {
+                    f.air_start = i.min(crate::flight::AIR_STARTS.len() - 1);
+                } else {
+                    f.air_speed = i.min(crate::flight::AIR_SPEEDS.len() - 1);
+                }
+            }
+            // Show the new choice.
+            world.resource_mut::<CreatorUi>().shown.0 = 0;
+            continue;
+        }
         if verb == "tab" {
             world.resource_mut::<CreatorUi>().tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
             continue;
@@ -571,7 +724,59 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                     ed.add_part(k);
                 }
             }
-            "select" => ed.selected = arg.parse().ok(),
+            "select" => {
+                ed.selected = arg.parse().ok();
+                ed.focus_shape();
+            }
+            "station" => ed.shape.station = arg.parse().unwrap_or(0),
+            "brush" => {
+                ed.shape.brush = match arg {
+                    "paint" => Some(Skin::Paint),
+                    "glass" => Some(Skin::Glass),
+                    "open" => Some(Skin::Open),
+                    _ => None,
+                };
+            }
+            "shape" => {
+                if let Some(id) = sel {
+                    let mut st = ed.shape.station;
+                    ed.edit(|d| {
+                        let Some(p) = d.part_mut(id) else {
+                            return;
+                        };
+                        if p.part != PartKind::Fuselage {
+                            return;
+                        }
+                        let mut l = p.loft();
+                        st = st.min(l.stations.len() - 1);
+                        match arg {
+                            "add" => {
+                                let seg = st.min(l.stations.len() - 2);
+                                st = l.insert_station(seg);
+                            }
+                            "remove" => {
+                                if l.remove_station(st) {
+                                    st = st.min(l.stations.len() - 1);
+                                }
+                            }
+                            "round" | "square" => {
+                                let s = &l.stations[st];
+                                let h = s.half_size();
+                                l.stations[st] = Station::ellipse(
+                                    s.y,
+                                    h.x,
+                                    h.y,
+                                    s.center(),
+                                    if arg == "square" { 0.85 } else { 0.0 },
+                                );
+                            }
+                            _ => {}
+                        }
+                        p.shape = Some(l);
+                    });
+                    ed.shape.station = st;
+                }
+            }
             "parent" => {
                 if let Some(p) = ed.selected_part().and_then(|p| p.parent) {
                     ed.selected = Some(p);
@@ -699,12 +904,12 @@ pub fn sync(world: &mut World) {
     };
     {
         // Only on change: every set bumps the data version the sliders are watched by.
-        let flight = {
+        let (flight, fdata) = {
             let f = world.resource::<crate::flight::Flight>();
             if f.active() {
-                f.readout.clone()
+                (f.readout.clone(), f.data.clone())
             } else {
-                String::new()
+                (String::new(), String::new())
             }
         };
         let pilot = if world.resource::<crate::flight::Flight>().manual {
@@ -720,6 +925,7 @@ pub fn sync(world: &mut World) {
             ("vc_status", status),
             ("vc_title", title),
             ("vc_flight", flight),
+            ("vc_fdata", fdata),
             ("vc_pilot", pilot),
         ] {
             if data.get(k).and_then(|x| x.as_str()) != Some(v.as_str()) {
@@ -732,25 +938,41 @@ pub fn sync(world: &mut World) {
             world.resource_mut::<CreatorUi>().data_version = after;
         }
     }
-    let (version, selected, tab) = {
+    let key: Shown = {
         let ed = world.resource::<Editor>();
-        (ed.version, ed.selected, world.resource::<CreatorUi>().tab)
+        (
+            ed.version,
+            ed.selected,
+            world.resource::<CreatorUi>().tab,
+            ed.shape.station,
+            ed.shape.brush,
+        )
     };
     let shown = world.resource::<CreatorUi>().shown;
     let data_version = world.resource::<UiData>().version;
-    if shown != (version, selected, tab) {
+    if shown != key {
         // Rebuild the panels and write the selection's values for the sliders.
         let (vals, attach) = part_values(world.resource::<Editor>());
+        let shape = shape_values(world.resource::<Editor>());
         {
             let mut data = world.resource_mut::<UiData>();
             data.set("vc_part", vals);
             data.set("vc_attach", attach);
+            data.set("vc_shape", shape);
         }
         let (left, right) = {
             let ui = world.resource::<CreatorUi>();
             (ui.left, ui.right)
         };
-        let lc = left_content(world.resource::<CreatorUi>(), world.resource::<Editor>());
+        let fl = {
+            let f = world.resource::<crate::flight::Flight>();
+            (f.air_start, f.air_speed)
+        };
+        let lc = left_content(
+            world.resource::<CreatorUi>(),
+            world.resource::<Editor>(),
+            fl,
+        );
         let rc = right_content(world.resource::<Editor>());
         if let Some(l) = left
             && let Err(e) = el::replace_children(world, l, &lc)
@@ -764,7 +986,7 @@ pub fn sync(world: &mut World) {
         }
         let v = world.resource::<UiData>().version;
         let mut ui = world.resource_mut::<CreatorUi>();
-        ui.shown = (version, selected, tab);
+        ui.shown = key;
         ui.data_version = v;
         return;
     }
@@ -773,14 +995,19 @@ pub fn sync(world: &mut World) {
     }
     world.resource_mut::<CreatorUi>().data_version = data_version;
     // A slider moved: carry it into the design.
-    let (vals, attach) = {
+    let (vals, attach, shape) = {
         let data = world.resource::<UiData>();
-        (data.get("vc_part").cloned(), data.get("vc_attach").cloned())
+        (
+            data.get("vc_part").cloned(),
+            data.get("vc_attach").cloned(),
+            data.get("vc_shape").cloned(),
+        )
     };
     let mut ed = world.resource_mut::<Editor>();
     let Some(id) = ed.selected else {
         return;
     };
+    let station = ed.shape.station;
     let get = |v: &Option<Value>, k: &str| -> Option<f32> {
         v.as_ref()?.get(k)?.as_f64().map(|f| f as f32)
     };
@@ -813,10 +1040,38 @@ pub fn sync(world: &mut World) {
         set(&mut a.rotation_deg.x, "rx");
         set(&mut a.rotation_deg.y, "ry");
         set(&mut a.rotation_deg.z, "rz");
+        // The selected section's sliders.
+        if p.part == PartKind::Fuselage {
+            let mut l = p.loft();
+            let i = station.min(l.stations.len() - 1);
+            let s = &l.stations[i];
+            let (h, c, y) = (s.half_size(), s.center(), s.y);
+            let mut changed = false;
+            if let Some(w) = get(&shape, "width")
+                && (w - h.x * 2.0).abs() > 1e-4
+            {
+                l.scale_station(i, w / (h.x * 2.0).max(1e-3), 1.0);
+                changed = true;
+            }
+            if let Some(v) = get(&shape, "height")
+                && (v - h.y * 2.0).abs() > 1e-4
+            {
+                l.scale_station(i, 1.0, v / (h.y * 2.0).max(1e-3));
+                changed = true;
+            }
+            let dc = get(&shape, "center").map_or(0.0, |v| v - c);
+            let dy = get(&shape, "y").map_or(0.0, |v| v - y);
+            if dc.abs() > 1e-4 || dy.abs() > 1e-4 {
+                l.move_station(i, dy, dc);
+                changed = true;
+            }
+            if changed {
+                p.shape = Some(l);
+            }
+        }
     });
     // The panel stays as it is (its sliders already show the values).
-    let v = ed.version;
-    let sel = ed.selected;
+    let key = (ed.version, ed.selected, 0, ed.shape.station, ed.shape.brush);
     let mut ui = world.resource_mut::<CreatorUi>();
-    ui.shown = (v, sel, ui.tab);
+    ui.shown = (key.0, key.1, ui.tab, key.3, key.4);
 }

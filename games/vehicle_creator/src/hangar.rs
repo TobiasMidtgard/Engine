@@ -161,7 +161,7 @@ pub fn orbit_camera(
             need
         };
         if !config.headless {
-            if dragging.0 && editor.drag_part.is_none() {
+            if dragging.0 && editor.drag_part.is_none() && !editor.shape.took_press {
                 orbit.yaw -= motion.delta.x * 0.006;
                 orbit.pitch = (orbit.pitch + motion.delta.y * 0.004).clamp(-0.2, 1.45);
             }

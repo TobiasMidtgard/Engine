@@ -153,6 +153,7 @@ pub const MOTORS: &[&str] = &["petrol", "diesel", "electric"];
 pub const HULLS: &[&str] = &["planing", "displacement"];
 pub const GASES: &[&str] = &["helium", "hydrogen", "hot air"];
 pub const SEEKERS: &[&str] = &["infrared", "radar"];
+pub const SKINS: &[&str] = &["aluminium", "carbon fibre", "steel", "wood and fabric"];
 
 /// A part type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -189,6 +190,7 @@ pub enum PartKind {
     Rcs,
     Warhead,
     Seeker,
+    Fuselage,
 }
 
 /// A part type's catalogue entry.
@@ -291,6 +293,30 @@ pub static CATALOG: &[PartDef] = &[
                 "Cabin windows",
                 &["none", "one row", "row and cheatline"],
                 0.0
+            )
+        ]
+    ),
+    def!(
+        Fuselage,
+        "fuselage",
+        "Shaped fuselage",
+        Structure,
+        false,
+        true,
+        "A freeform body lofted through cross-sections: drag their points in the view, add \
+         or remove sections, make panels glass or open. Its mass and drag come from its \
+         shape.",
+        [
+            num("scale_length", "Stretch length", 0.25, 4.0, 1.0, 0.01, "×"),
+            num("scale_width", "Stretch width", 0.25, 4.0, 1.0, 0.01, "×"),
+            num("scale_height", "Stretch height", 0.25, 4.0, 1.0, 0.01, "×"),
+            num("skin_mm", "Skin thickness", 0.3, 12.0, 1.0, 0.1, "mm"),
+            pick("material", "Skin", SKINS, 0.0),
+            pick(
+                "cabin",
+                "Inside",
+                &["empty", "crew seats", "passenger cabin"],
+                1.0
             )
         ]
     ),
@@ -418,6 +444,15 @@ pub static CATALOG: &[PartDef] = &[
             num("tip_chord", "Tip chord", 0.05, 20.0, 1.0, 0.05, "m"),
             num("sweep_deg", "Sweep", -30.0, 75.0, 5.0, 0.5, "deg"),
             num("dihedral_deg", "Dihedral", -15.0, 20.0, 3.0, 0.5, "deg"),
+            num(
+                "washout_deg",
+                "Washout (tip twist)",
+                -4.0,
+                8.0,
+                0.0,
+                0.5,
+                "deg"
+            ),
             num(
                 "thickness",
                 "Thickness",
@@ -808,6 +843,7 @@ mod tests {
             PartKind::Rcs,
             PartKind::Warhead,
             PartKind::Seeker,
+            PartKind::Fuselage,
         ];
         assert_eq!(kinds.len(), CATALOG.len());
         for k in kinds {

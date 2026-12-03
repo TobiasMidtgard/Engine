@@ -38,6 +38,8 @@ pub struct Editor {
     pub drag_part: Option<u32>,
     /// The craft stands with its lowest point on the apron: this lift, metres.
     pub lift: f32,
+    /// Shaping a fuselage in the view.
+    pub shape: crate::shape::ShapeTool,
 }
 
 impl Editor {
@@ -61,7 +63,9 @@ impl Editor {
             show_nodes: false,
             drag_part: None,
             lift: 0.0,
+            shape: Default::default(),
         };
+        e.focus_shape();
         e.refresh();
         e
     }
@@ -94,12 +98,46 @@ impl Editor {
         }
     }
 
+    /// When a shaped fuselage is selected, shape its biggest section first.
+    pub fn focus_shape(&mut self) {
+        if let Some(p) = self.selected_part()
+            && p.part == PartKind::Fuselage
+        {
+            let l = p.loft();
+            self.shape.station = l
+                .stations
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.area().total_cmp(&b.1.area()))
+                .map_or(0, |(i, _)| i);
+        }
+    }
+
+    /// Start a change made over many frames (a handle drag): one undo step for all of it.
+    pub fn begin_live(&mut self) {
+        self.undo.push(self.design.clone());
+        if self.undo.len() > HISTORY {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    /// A step of a change begun with [`Editor::begin_live`] (not undoable on its own).
+    pub fn live(&mut self, f: impl FnOnce(&mut CraftDesign)) {
+        let before = self.design.clone();
+        f(&mut self.design);
+        if self.design != before {
+            self.changed();
+        }
+    }
+
     /// Replace the whole design (preset, load).
     pub fn replace(&mut self, d: CraftDesign) {
         let before = std::mem::replace(&mut self.design, d);
         self.undo.push(before);
         self.redo.clear();
         self.selected = self.design.root().map(|r| r.id);
+        self.focus_shape();
         self.symmetry = if self.design.kind.vertical() {
             Symmetry::radial(2)
         } else {
@@ -327,7 +365,8 @@ pub fn markers(
     editor: Res<Editor>,
     old: Query<Entity, With<Marker>>,
     flight: Res<crate::flight::Flight>,
-    mut last: Local<(u64, Option<u32>, bool, bool)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut last: Local<(u64, Option<u32>, bool, bool, usize)>,
 ) {
     // None while a test flight is out (the editor's craft is hidden).
     let flying = flight.active();
@@ -336,6 +375,7 @@ pub fn markers(
         editor.selected,
         editor.show_markers && !flying,
         editor.show_nodes && !flying,
+        editor.shape.station,
     );
     if *last == key {
         return;
@@ -391,6 +431,9 @@ pub fn markers(
     };
     if flying {
         return;
+    }
+    if editor.show_nodes {
+        crate::shape::draw(&mut commands, &mut meshes, &editor, &unlit);
     }
     if editor.show_markers {
         // Each marker sits inside the hull, so a pin carries it out: up above a plane, car
@@ -486,7 +529,7 @@ pub fn pick(
     mut editor: ResMut<Editor>,
     mut press: Local<Option<Vec2>>,
 ) {
-    if ui.is_some_and(|u| u.hit.is_some()) {
+    if ui.is_some_and(|u| u.hit.is_some()) || editor.shape.took_press {
         return;
     }
     let Some(px) = motion.position else {
@@ -502,21 +545,16 @@ pub fn pick(
     let Ok((t, cam)) = cams.single() else {
         return;
     };
-    let fov = match cam.projection {
-        Projection::Perspective { fov_y_deg, .. } => fov_y_deg.to_radians(),
-        _ => 0.6,
-    };
-    let (w, h) = (window.width.max(1) as f32, window.height.max(1) as f32);
-    let x = px.x / w * 2.0 - 1.0;
-    let y = 1.0 - px.y / h * 2.0;
-    let th = (fov * 0.5).tan();
-    let dir = t.rotation * Vec3::new(x * th * w / h, y * th, -1.0).normalize();
-    let origin = t.translation.as_vec3() - Vec3::Y * editor.lift;
+    let (origin, dir, _) = crate::shape::cursor_ray(px, &window, t, cam, editor.lift);
     let best = editor
         .placed
         .iter()
         .filter_map(|p| hit_part(p, origin, dir).map(|d| (d, p.source)))
         .min_by(|a, b| a.0.total_cmp(&b.0));
+    let before = editor.selected;
     editor.selected = best.map(|b| b.1).or(editor.selected);
+    if editor.selected != before {
+        editor.focus_shape();
+    }
     let _ = catalog::CATALOG.len();
 }

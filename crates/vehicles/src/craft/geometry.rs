@@ -11,6 +11,7 @@ use std::f32::consts::{PI, TAU};
 use engine_core::math::{Quat, Vec3};
 
 use super::catalog::PartKind;
+use super::loft::Loft;
 use super::physics;
 use super::{Params, Part};
 
@@ -65,6 +66,8 @@ pub enum Form {
     Hull(HullShape),
     /// A wheel about the X axis.
     Wheel { radius: f32, width: f32 },
+    /// A freeform fuselage along +Y ([`Loft`], its stretch applied).
+    Loft(std::sync::Arc<Loft>),
 }
 
 /// Hull dimensions (also the mesh's and hydrostatics' source).
@@ -534,6 +537,7 @@ impl Form {
                 }
             }
             PartKind::Hull => Form::Hull(HullShape::of(p)),
+            PartKind::Fuselage => Form::Loft(std::sync::Arc::new(p.loft())),
             PartKind::Gondola => {
                 let (l, w, h) = (p.get("length"), p.get("width"), p.get("height"));
                 Form::Box {
@@ -589,6 +593,7 @@ impl Form {
                 Vec3::new(0.0, -radius, -radius),
                 Vec3::new(*width, *radius, *radius),
             ),
+            Form::Loft(l) => l.bounds(),
         }
     }
 
@@ -619,8 +624,9 @@ impl Form {
         };
         let c = *chord_axis;
         let out = if *down { Vec3::NEG_Y } else { Vec3::X };
-        // Lift side (out × chord) for dihedral.
-        let up = if *down { Vec3::X } else { out.cross(-c) };
+        // Lift side (out × chord) for dihedral: with chord −Z and span +X that is +Y, so a
+        // positive dihedral raises the tip.
+        let up = if *down { Vec3::X } else { out.cross(c) };
         let up = if up.length_squared() < 0.5 {
             Vec3::Y
         } else {
@@ -665,6 +671,7 @@ impl Form {
             } => 0.68 * thickness * span * (root * root + root * tip + tip * tip) / 3.0,
             Form::Hull(h) => h.displaced(h.depth).0,
             Form::Wheel { radius, width } => PI * radius * radius * width,
+            Form::Loft(l) => l.volume_centroid().0,
         }
     }
 
@@ -695,6 +702,7 @@ impl Form {
                 h.length * (h.beam * 1.15 + 2.0 * h.depth * 0.9) + h.length * h.beam * 0.78
             }
             Form::Wheel { radius, width } => TAU * radius * (radius + width),
+            Form::Loft(l) => l.area(),
         }
     }
 
@@ -727,6 +735,7 @@ impl Form {
             }
             Form::Hull(h) => h.displaced(h.depth).1,
             Form::Wheel { width, .. } => Vec3::new(width * 0.5, 0.0, 0.0),
+            Form::Loft(l) => l.volume_centroid().1,
         }
     }
 
@@ -744,6 +753,7 @@ impl Form {
                     .sum();
                 Vec3::new(side, PI * r * r, side)
             }
+            Form::Loft(l) => l.projected(),
             Form::Panel { .. } => {
                 let t = self.panel_thickness();
                 let c = self.panel_corners();
@@ -907,6 +917,17 @@ pub fn nodes(kind: PartKind, p: &Params) -> Vec<Node> {
             ]
         }
         PartKind::Motor => vec![node("top", Vec3::ZERO, up, 0.0)],
+        PartKind::Fuselage => {
+            let l = p.loft();
+            let (rb, rt) = l.end_radii();
+            let (b, t) = (&l.stations[0], &l.stations[l.stations.len() - 1]);
+            let (side, n) = l.surface(0.5, 0.0);
+            vec![
+                node("top", Vec3::new(0.0, t.y, t.center()), up, rt),
+                node("bottom", Vec3::new(0.0, b.y, b.center()), down, rb),
+                node("side", side, n, 0.0),
+            ]
+        }
         PartKind::Hull => {
             let h = HullShape::of(p);
             vec![
@@ -1034,6 +1055,7 @@ pub fn surface(kind: PartKind, p: &Params, along: f32, around_deg: f32) -> (Vec3
             let d = Vec3::new(0.0, a.sin(), -a.cos());
             (Vec3::new(width * along, 0.0, 0.0) + d * *radius, d)
         }
+        Form::Loft(l) => l.surface(along, around_deg),
     }
 }
 
@@ -1046,16 +1068,31 @@ fn form_root(f: &Form) -> f32 {
 
 /// The rotation that seats `child_node` against a parent node whose outward normal is
 /// `parent_normal` (both in the parent's frame), then turns the child by `extra`.
-pub fn seat(child_node: &Node, parent_normal: Vec3, extra: Quat) -> Quat {
+pub fn seat(child_node: &Node, parent_normal: Vec3, extra: Quat, axial: bool) -> Quat {
     let from = child_node.normal.normalize_or(Vec3::NEG_Y);
     let to = (-parent_normal).normalize_or(Vec3::Y);
-    let align = if from.dot(to) < -0.9999 {
-        // Opposite: half a turn about the part's own up (or, for up and down nodes, its Z),
-        // so side nodes keep the part upright.
-        let axis = if from.y.abs() < 0.9 { Vec3::Y } else { Vec3::Z };
-        Quat::from_axis_angle(axis, PI)
+    let arc = |from: Vec3, to: Vec3| {
+        if from.dot(to) < -0.9999 {
+            // Opposite: half a turn about the part's own up (or, for up and down nodes,
+            // its Z), so side nodes keep the part upright.
+            let axis = if from.y.abs() < 0.9 { Vec3::Y } else { Vec3::Z };
+            Quat::from_axis_angle(axis, PI)
+        } else {
+            Quat::from_rotation_arc(from, to)
+        }
+    };
+    // On a skin that slopes along the parent's axis (a tapering tail cone, a nose), one
+    // shortest turn from the node's normal to the skin's would twist the part about the
+    // normal: a fin on a tail cone would come out yawed and fly crabwise. Seat it square
+    // to the axis first, then tilt it with the slope (a turn about the skin's tangent
+    // round the parent, which leans the part fore or aft without yawing it).
+    // `axial`: the parent is a body of revolution or a loft along its +Y.
+    let flat = Vec3::new(to.x, 0.0, to.z);
+    let align = if axial && flat.length() > 0.3 {
+        let flat = flat.normalize();
+        Quat::from_rotation_arc(flat, to) * arc(from, flat)
     } else {
-        Quat::from_rotation_arc(from, to)
+        arc(from, to)
     };
     align * extra
 }
@@ -1135,7 +1172,7 @@ mod tests {
     #[test]
     fn seat_turns_the_child_node_against_the_parent() {
         let child = node("bottom", Vec3::ZERO, Vec3::NEG_Y, 1.0);
-        let q = seat(&child, Vec3::NEG_Y, Quat::IDENTITY);
+        let q = seat(&child, Vec3::NEG_Y, Quat::IDENTITY, true);
         assert!((q * Vec3::NEG_Y - Vec3::Y).length() < 1e-4);
     }
 }

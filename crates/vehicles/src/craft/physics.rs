@@ -410,6 +410,7 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
             shell + cabin
         }
         PartKind::Nose => area * (4.0 + 1.5 * p.get("radius")) * finish_factor(p),
+        PartKind::Fuselage => fuselage_mass(p),
         // Wall areal mass grows with radius (hoop stress at the same pressure): a Falcon 9
         // first stage's tanks (r 1.83 m, 41 m) come out near 9 t of structure for ~430 t of
         // kerolox.
@@ -518,6 +519,37 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
         com,
         inertia: inertia_of(&form, kind, total),
     }
+}
+
+/// A shaped fuselage's mass from its skin: metal panels at their thickness and material,
+/// with frames, stringers and floor (about as much again: a light aircraft's aluminium
+/// fuselage is ≈ 5 kg per m² of skin with its structure, Raymer table 15.2), acrylic glazing
+/// and what it carries inside.
+pub fn fuselage_mass(p: &Params) -> f32 {
+    let l = p.loft();
+    let (metal, glass, _) = l.skin_areas();
+    // Density, kg/m³, and structure over skin.
+    let (rho, structure) = match p.choice("material") {
+        1 => (1_600.0, 1.7),
+        2 => (7_850.0, 1.9),
+        // Spruce frames under doped fabric: the skin carries little.
+        3 => (550.0, 2.6),
+        _ => (2_700.0, 2.0),
+    };
+    let skin = metal * p.get("skin_mm") * 1e-3 * rho * structure;
+    let glazing = glass * 0.005 * 1_190.0 * 1.4;
+    let (_, top) = l.end_radii();
+    let r = (l.volume_centroid().0 / l.length().max(0.1) / std::f32::consts::PI)
+        .sqrt()
+        .max(top);
+    let inside = match p.choice("cabin") {
+        // Seats, panel, controls and a 90 kg pilot.
+        1 => 160.0,
+        // An airliner's floor, seats, galleys, people and bags (see the tube's cabin).
+        2 => 1_100.0 * l.length() * r,
+        _ => 0.0,
+    };
+    skin + glazing + inside
 }
 
 /// Principal inertia of `mass` spread through `form` (solid for tanks and dense parts, a

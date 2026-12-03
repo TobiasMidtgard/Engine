@@ -39,12 +39,29 @@ pub struct Flight {
     /// The plane has rotated off the runway, and the speed it does so at (m/s).
     rotated: bool,
     rotate_at: f32,
+    /// The test pilot's standing aileron and rudder trim.
+    trim: Vec2,
     /// Staging presses made, and when the last one was.
     presses: usize,
     last_press: f32,
     /// One line on how it is going (speed, height, throttle, stage), for the panel.
     pub readout: String,
+    /// Aircraft: angle of attack, sideslip, g, Mach and the wing's lift-to-drag, for the
+    /// panel.
+    pub data: String,
+    /// Where an aircraft starts: an index into [`AIR_STARTS`] (0 = on the runway) and
+    /// [`AIR_SPEEDS`].
+    pub air_start: usize,
+    pub air_speed: usize,
+    /// Started in the air: the height (world y) the test pilot holds.
+    hold_y: Option<f64>,
 }
+
+/// Air-start heights above the runway, m (0 = take off from the runway).
+pub const AIR_STARTS: [f32; 4] = [0.0, 150.0, 600.0, 2000.0];
+
+/// Air-start speeds as multiples of the clean stall speed, with their names.
+pub const AIR_SPEEDS: [(f32, &str); 3] = [(1.3, "Slow"), (1.8, "Cruise"), (2.6, "Fast")];
 
 impl Flight {
     pub fn active(&self) -> bool {
@@ -67,7 +84,10 @@ pub fn toggle(world: &mut World) {
 }
 
 pub fn start(world: &mut World) {
-    let manual = world.resource::<Flight>().manual;
+    let (manual, air_start, air_speed) = {
+        let f = world.resource::<Flight>();
+        (f.manual, f.air_start, f.air_speed)
+    };
     let (design, lift, stall) = {
         let e = world.resource::<Editor>();
         (e.design.clone(), e.lift, e.stats.number("stall_mps"))
@@ -76,11 +96,33 @@ pub fn start(world: &mut World) {
     // At its site with its lowest point on the ground (a boat's keel at the surface, from
     // where it settles to its draft).
     let site = ground::start_for(design.kind).as_dvec3() + DVec3::Y * (lift as f64 + 0.02);
+    // An air start: up over the runway, level and already flying.
+    let air = (design.kind == CraftKind::Plane)
+        .then(|| AIR_STARTS.get(air_start).copied().unwrap_or(0.0))
+        .filter(|h| *h > 0.0);
+    let at = site + DVec3::Y * air.unwrap_or(0.0) as f64;
     let body = {
         let mut commands = world.commands();
-        craft::compile::spawn(&mut commands, &design, Transform::from_translation(site))
+        craft::compile::spawn(&mut commands, &design, Transform::from_translation(at))
     };
     world.flush();
+    let mut air_note = String::new();
+    if air.is_some() {
+        let (k, name) = AIR_SPEEDS[air_speed.min(AIR_SPEEDS.len() - 1)];
+        let v = stall.unwrap_or(30.0) * k;
+        world
+            .entity_mut(body)
+            .insert(engine::world::physics::Velocity {
+                linear: Vec3::NEG_Z * v,
+                angular: Vec3::ZERO,
+            });
+        air_note = format!(
+            ", {} m up at {:.0} km/h ({})",
+            air.unwrap_or(0.0),
+            v * 3.6,
+            name.to_lowercase()
+        );
+    }
     *world.resource_mut::<Flight>() = Flight {
         body: Some(body),
         t: 0.0,
@@ -90,12 +132,17 @@ pub fn start(world: &mut World) {
         manual,
         set_throttle: 0.0,
         peak_thrust: 0.0,
-        rotated: false,
+        rotated: air.is_some(),
         // A little above the clean stall speed, as a pilot would.
         rotate_at: stall.map_or(28.0, |v| v * 1.15),
+        trim: Vec2::ZERO,
         presses: 0,
         last_press: 0.0,
         readout: String::new(),
+        data: String::new(),
+        air_start,
+        air_speed,
+        hold_y: air.map(|_| at.y),
     };
     let what = if manual {
         match design.kind {
@@ -111,12 +158,14 @@ pub fn start(world: &mut World) {
         match design.kind {
             CraftKind::Car => "the test driver laps the circuit",
             CraftKind::Boat => "the test helm loops the basin",
+            CraftKind::Plane if air.is_some() => "level flight along the runway",
             CraftKind::Plane => "take-off run, rotate, climb out",
             CraftKind::Airship => "drop ballast, engines ahead",
             _ => "first stage lit, the next ones staged as each burns out",
         }
     };
-    world.resource_mut::<Editor>().note = format!("At {}: {what}.", ground::site_name(design.kind));
+    world.resource_mut::<Editor>().note =
+        format!("At {}{air_note}: {what}.", ground::site_name(design.kind));
 }
 
 pub fn stop(world: &mut World) {
@@ -131,9 +180,14 @@ pub fn stop(world: &mut World) {
             em.despawn();
         }
     }
-    let manual = world.resource::<Flight>().manual;
+    let (manual, air_start, air_speed) = {
+        let f = world.resource::<Flight>();
+        (f.manual, f.air_start, f.air_speed)
+    };
     *world.resource_mut::<Flight>() = Flight {
         manual,
+        air_start,
+        air_speed,
         ..Flight::default()
     };
     let mut ed = world.resource_mut::<Editor>();
@@ -176,8 +230,20 @@ pub fn drive_lap(tf: &Transform, speed: f32) -> (f32, f32, f32) {
 /// the nose about 8° up and fly the runway's track (−Z), banking gently back onto its line.
 /// Steers by the ground track (the velocity), not the nose, so propeller yaw and sideslip
 /// do not walk it off the line, and damps the yaw rate so the rudder does not hunt.
-/// Returns (pitch, roll, yaw).
-pub fn fly_runway(tf: &Transform, vel: Vec3, spin: Vec3, rotated: bool) -> (f32, f32, f32) {
+/// In the air the rudder keeps the ball centred (no sideslip through the air), so in a
+/// crosswind the plane crabs into it while the bank steers its ground track; like a pilot
+/// trimming out, it slowly winds in standing aileron and rudder (`trim`, kept between calls)
+/// so a steady error does not leave it off the line. Returns (pitch, roll, yaw).
+#[allow(clippy::too_many_arguments)]
+pub fn fly_runway(
+    tf: &Transform,
+    vel: Vec3,
+    spin: Vec3,
+    sideslip_deg: f32,
+    rotated: bool,
+    trim: &mut Vec2,
+    dt: f32,
+) -> (f32, f32, f32) {
     let fwd = tf.rotation * Vec3::NEG_Z;
     let nose = fwd.y.asin().to_degrees();
     let pitch = if rotated {
@@ -204,9 +270,13 @@ pub fn fly_runway(tf: &Transform, vel: Vec3, spin: Vec3, rotated: bool) -> (f32,
     } else {
         0.0
     };
-    let roll = ((right - want) * 0.025 - roll_rate * 0.008).clamp(-0.4, 0.4);
+    if rotated {
+        trim.x = (trim.x + (right - want) * 0.004 * dt).clamp(-0.2, 0.2);
+        trim.y = (trim.y + sideslip_deg * 0.01 * dt).clamp(-0.4, 0.4);
+    }
+    let roll = (trim.x + (right - want) * 0.025 - roll_rate * 0.008).clamp(-0.4, 0.4);
     let yaw = if rotated {
-        -(heading - track) * 0.03 - turn * 0.02
+        trim.y + sideslip_deg * 0.03 - turn * 0.02
     } else {
         -course * 0.05 - turn * 0.04
     };
@@ -246,6 +316,7 @@ pub fn pilot(
         Option<&mut Rocket>,
         Option<&engine_vehicles::VehicleTelemetry>,
         Option<&engine::world::physics::Velocity>,
+        Option<&engine_vehicles::Aircraft>,
     )>,
 ) {
     let Some(body) = flight.body else {
@@ -254,7 +325,7 @@ pub fn pilot(
     for mut t in &mut craft {
         t.translation.y = -10_000.0;
     }
-    let Ok((tf, mut c, mut rocket, tel, vel)) = q.get_mut(body) else {
+    let Ok((tf, mut c, mut rocket, tel, vel, aircraft)) = q.get_mut(body) else {
         return;
     };
     let dt = time.delta_secs();
@@ -323,10 +394,23 @@ pub fn pilot(
                     flight.rotated = true;
                 }
                 let (lin, spin) = vel.map_or((Vec3::ZERO, Vec3::ZERO), |v| (v.linear, v.angular));
-                let (pitch, roll, yaw) = fly_runway(tf, lin, spin, flight.rotated);
+                let slip = tel.map_or(0.0, |t| t.sideslip_deg);
+                let mut trim = flight.trim;
+                let (pitch, roll, yaw) =
+                    fly_runway(tf, lin, spin, slip, flight.rotated, &mut trim, dt);
+                flight.trim = trim;
                 c.pitch = pitch;
                 c.steer = roll;
                 c.yaw = yaw;
+                if let Some(y) = flight.hold_y {
+                    // Air start: hold the height (nose up as it sinks), part throttle.
+                    let vs = tel.map_or(0.0, |t| t.vertical_speed);
+                    let nose = (tf.rotation * Vec3::NEG_Z).y.asin().to_degrees();
+                    let want =
+                        (2.0 + (y - tf.translation.y) as f32 * 0.08 - vs * 0.8).clamp(-6.0, 12.0);
+                    c.pitch = ((want - nose) * 0.12).clamp(-0.6, 0.8);
+                    c.throttle = 0.8;
+                }
             }
             CraftKind::Airship => {
                 c.lift = if t < 4.0 { 1.0 } else { 0.0 };
@@ -379,6 +463,104 @@ pub fn pilot(
     });
     if flight.readout != line {
         flight.readout = line;
+    }
+    let data = match (aircraft, tel) {
+        (Some(a), Some(t)) if t.airspeed > 3.0 => {
+            let (lift, drag) = a.surfaces.iter().fold((0.0, 0.0), |(l, d), s| {
+                (l + s.state.lift_n, d + s.state.drag_n.abs())
+            });
+            let stalled = if t.stalled { " · STALL" } else { "" };
+            format!(
+                "AoA {:.1}° · slip {:.1}° · {:.2} g · Mach {:.2} · wing L/D {:.1}{stalled}",
+                t.aoa_deg,
+                t.sideslip_deg,
+                t.g_load,
+                t.mach,
+                lift / drag.max(1.0)
+            )
+        }
+        _ => String::new(),
+    };
+    if flight.data != data {
+        flight.data = data;
+    }
+}
+
+/// The force arrows of a flight: each lifting surface's lift (green) and drag (red, drawn
+/// four times longer), from its centre of pressure, against the craft's weight.
+#[derive(Component)]
+pub struct ForceArrows;
+
+/// Draw (or hide) the force arrows: one mesh each for lift and drag, rebuilt each frame.
+#[allow(clippy::type_complexity)]
+pub fn force_arrows(
+    mut commands: Commands,
+    flight: Res<Flight>,
+    editor: Res<Editor>,
+    bodies: Query<(&Transform, &engine_vehicles::Aircraft), Without<ForceArrows>>,
+    mut arrows: Query<(Entity, &mut Transform), With<ForceArrows>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    let found = flight.body.and_then(|b| bodies.get(b).ok());
+    let Some((tf, aircraft)) = found else {
+        for (e, _) in &arrows {
+            commands.entity(e).despawn();
+        }
+        return;
+    };
+    let weight = (editor.stats.mass_kg * 9.81).max(100.0);
+    let size = editor.stats.size.length().max(1.0);
+    let mut lift = Mesh::default();
+    let mut drag = Mesh::default();
+    for s in &aircraft.surfaces {
+        if s.water || s.state.lift_n == 0.0 && s.state.drag_n == 0.0 {
+            continue;
+        }
+        let (sa, ca) = s.state.aoa.sin_cos();
+        let rot = tf.rotation * s.rotation;
+        let at = tf.rotation * s.position;
+        let lift_dir = rot * Vec3::new(0.0, ca, -sa);
+        let drag_dir = rot * Vec3::new(0.0, sa, ca);
+        let r = (size * 0.004).clamp(0.01, 0.06);
+        for (mesh, dir, n, k) in [
+            (&mut lift, lift_dir, s.state.lift_n, 1.0),
+            (&mut drag, drag_dir, s.state.drag_n, 6.0),
+        ] {
+            let len = n / weight * size * k;
+            if len.abs() > 0.02 {
+                let tip = at + dir * len;
+                mesh.merge(&engine_vehicles::craft::mesh::shapes::rod(at, tip, r, 6));
+                mesh.merge(&engine_vehicles::craft::mesh::shapes::rod(
+                    tip,
+                    tip + dir * len.signum() * r * 4.0,
+                    r * 2.2,
+                    6,
+                ));
+            }
+        }
+    }
+    let ids: Vec<Entity> = arrows.iter().map(|(e, _)| e).collect();
+    if ids.len() == 2 {
+        for (_, mut t) in &mut arrows {
+            t.translation = tf.translation;
+        }
+    } else {
+        for e in ids {
+            commands.entity(e).despawn();
+        }
+    }
+    for (key, mesh, hex) in [
+        ("vc/flight/lift", lift, 0x3ddc84u32),
+        ("vc/flight/drag", drag, 0xff4d3d),
+    ] {
+        let h = meshes.insert_keyed(key, mesh);
+        if arrows.iter().count() != 2 {
+            let mut m = StandardMaterial::hex(hex);
+            m.unlit = true;
+            let mut mr = MeshRenderer::new(h, m);
+            mr.cast_shadows = false;
+            commands.spawn((ForceArrows, Transform::from_translation(tf.translation), mr));
+        }
     }
 }
 
@@ -608,11 +790,24 @@ mod tests {
         step(&mut app, 0.5, |_| {});
         let mut rotated = false;
         let mut worst = 0.0f32;
+        let mut trim = Vec2::ZERO;
         step(&mut app, 45.0, |app| {
             let (tf, v) = pose(app, plane);
             rotated |= v > rotate_at;
             let w = *app.world.get::<Velocity>(plane).unwrap();
-            let (pitch, roll, yaw) = fly_runway(&tf, w.linear, w.angular, rotated);
+            let slip = app
+                .world
+                .get::<engine_vehicles::VehicleTelemetry>(plane)
+                .map_or(0.0, |t| t.sideslip_deg);
+            let (pitch, roll, yaw) = fly_runway(
+                &tf,
+                w.linear,
+                w.angular,
+                slip,
+                rotated,
+                &mut trim,
+                1.0 / 60.0,
+            );
             let mut c = app.world.get_mut::<VehicleControls>(plane).unwrap();
             c.throttle = 1.0;
             c.pitch = pitch;
@@ -623,12 +818,16 @@ mod tests {
         let (tf, v) = pose(&app, plane);
         let fwd = tf.rotation * Vec3::NEG_Z;
         let heading = fwd.x.atan2(-fwd.z).to_degrees();
+        // The ground track, not the nose: in the breeze the plane crabs into the wind.
+        let w = app.world.get::<Velocity>(plane).unwrap().linear;
+        let track = w.x.atan2(-w.z).to_degrees();
         println!(
-            "prop plane: {:.0} m up at {:.0} m/s, {:.0} m down range, heading {heading:.1}°, at most {worst:.1} m off the line",
+            "prop plane: {:.0} m up at {:.0} m/s, {:.0} m down range, track {track:.1}°, heading {heading:.1}°, at most {worst:.1} m off the line",
             tf.translation.y, v, -tf.translation.z
         );
         assert!(tf.translation.y > 20.0, "only {:.0} m up", tf.translation.y);
         assert!(worst < 12.0, "drifted {worst:.0} m off the runway line");
-        assert!(heading.abs() < 6.0, "heading {heading:.0}°");
+        assert!(track.abs() < 4.0, "tracking {track:.0}° off the runway");
+        assert!(heading.abs() < 12.0, "heading {heading:.0}°");
     }
 }

@@ -27,6 +27,7 @@
 pub mod catalog;
 pub mod compile;
 pub mod geometry;
+pub mod loft;
 pub mod mesh;
 pub mod physics;
 pub mod presets;
@@ -34,6 +35,7 @@ pub mod resolve;
 pub mod stats;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use engine_core::math::Vec3;
 use engine_core::prelude::*;
@@ -263,6 +265,9 @@ pub struct Part {
     pub paint: u8,
     /// A name of the designer's (shown in the creator).
     pub label: String,
+    /// The freeform shape of a shaped fuselage ([`loft::Loft`]); `None` takes the default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shape: Option<loft::Loft>,
 }
 
 impl Default for Part {
@@ -277,6 +282,7 @@ impl Default for Part {
             stage: None,
             paint: 0,
             label: String::new(),
+            shape: None,
         }
     }
 }
@@ -308,7 +314,16 @@ impl Part {
 
     /// Every parameter with its value, in catalogue order.
     pub fn all_params(&self) -> Params {
-        Params::of(self.part, &self.params)
+        let mut p = Params::of(self.part, &self.params);
+        if self.part == PartKind::Fuselage {
+            p.shape = Some(Arc::new(self.loft()));
+        }
+        p
+    }
+
+    /// A shaped fuselage's loft as designed (unscaled), the default when it has none.
+    pub fn loft(&self) -> loft::Loft {
+        self.shape.clone().unwrap_or_default().fixed()
     }
 }
 
@@ -317,6 +332,8 @@ impl Part {
 pub struct Params {
     pub kind: PartKind,
     pub values: Vec<(&'static str, f32)>,
+    /// A shaped fuselage's loft as designed (before its stretch sliders).
+    pub shape: Option<Arc<loft::Loft>>,
 }
 
 impl Params {
@@ -329,7 +346,26 @@ impl Params {
                 .iter()
                 .map(|s| (s.key, param_of(kind, set, s.key)))
                 .collect(),
+            shape: None,
         }
+    }
+
+    /// A shaped fuselage's loft with its stretch sliders applied (part frame).
+    pub fn loft(&self) -> loft::Loft {
+        let base = match &self.shape {
+            Some(s) => (**s).clone(),
+            None => loft::Loft::default(),
+        };
+        base.scaled(self.loft_scale())
+    }
+
+    /// The stretch a shaped fuselage's sliders apply to its loft (width, length, height).
+    pub fn loft_scale(&self) -> Vec3 {
+        let k = |key: &str| {
+            let v = self.get(key);
+            if v > 0.0 { v } else { 1.0 }
+        };
+        Vec3::new(k("scale_width"), k("scale_length"), k("scale_height"))
     }
 
     pub fn get(&self, key: &str) -> f32 {
@@ -355,6 +391,10 @@ impl Params {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ self.kind as u64;
         for (_, v) in &self.values {
             h ^= v.to_bits() as u64;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        if let Some(s) = &self.shape {
+            h ^= s.hash();
             h = h.wrapping_mul(0x0100_0000_01b3);
         }
         h

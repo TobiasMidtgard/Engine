@@ -10,13 +10,15 @@
 //! renders every preset from three views to `<dir>`; `--only coupe,missile` limits the
 //! designs, `--views 34,side` the views, `--design <file>` adds a saved design, `--ui` shows
 //! the panel and `--markers` the centre-of-mass, lift and thrust markers; the `fly` view
-//! shoots each design `--fly-s <seconds>` into a test flight.
+//! shoots each design `--fly-s <seconds>` into a test flight (`--air 2` starts aircraft
+//! 600 m up).
 
 mod editor;
 mod flight;
 mod ground;
 mod hangar;
 mod panel;
+mod shape;
 mod shots;
 
 use engine::prelude::*;
@@ -45,6 +47,7 @@ fn main() {
             Update,
             (
                 flight::pilot,
+                flight::force_arrows,
                 editor::rebuild,
                 editor::markers,
                 hangar::orbit_camera,
@@ -62,7 +65,12 @@ fn main() {
         );
     }
     if !headless && !shooting {
-        app.add_systems(Update, editor::pick.before(editor::rebuild));
+        app.add_systems(
+            Update,
+            (shape::shape_tool, editor::pick)
+                .chain()
+                .before(editor::rebuild),
+        );
     }
     if ui || (!headless && !shooting) {
         app.world.resource_mut::<editor::Editor>().show_nodes = true;

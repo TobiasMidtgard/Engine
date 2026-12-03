@@ -284,6 +284,10 @@ pub fn fly_shots(world: &mut World) {
     match phase {
         FlyPhase::WantStart => {
             let clock = world.resource::<Time>().source();
+            // `--air <n>`: aircraft start in the air (an index into `AIR_STARTS`).
+            if let Some(i) = arg("--air").and_then(|a| a.parse().ok()) {
+                world.resource_mut::<crate::flight::Flight>().air_start = i;
+            }
             crate::flight::start(world);
             let secs = fly_s.unwrap_or(5.0) as f64;
             let step = (secs / FLY_FRAMES).clamp(FLY_STEP, FLY_STEP_MAX);

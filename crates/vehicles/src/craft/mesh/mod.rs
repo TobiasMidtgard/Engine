@@ -8,6 +8,7 @@
 //! mesh.
 
 pub mod car_body;
+pub mod fuselage;
 pub mod materials;
 pub mod parts;
 pub mod shapes;
@@ -99,9 +100,70 @@ struct CachedDrawn {
     movers: Vec<CachedMover>,
 }
 
-/// Part drawings already meshed, by key.
+/// Part drawings already meshed, by key, oldest use first in `order`. Every slider step
+/// and every handle drag in the creator draws a new shape, so the cache keeps only the
+/// [`CACHE_KEEP`] most recently used drawings and frees the meshes of the rest.
 #[derive(Resource, Default)]
-struct DrawCache(HashMap<String, CachedDrawn>);
+struct DrawCache(
+    HashMap<String, CachedDrawn>,
+    std::collections::VecDeque<String>,
+);
+
+/// Drawings kept (several crafts' worth of distinct parts).
+const CACHE_KEEP: usize = 320;
+
+impl CachedDrawn {
+    /// Every mesh key the drawing uses.
+    fn mesh_keys(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = self.fixed.iter().map(|c| c.mesh.as_str()).collect();
+        for m in &self.movers {
+            let (a, b): (&[Cached], Option<&Cached>) = match m {
+                CachedMover::Surface { pieces, .. } => (pieces, None),
+                CachedMover::Prop { pieces, blur, .. } => (pieces, blur.as_ref()),
+                CachedMover::Wheel {
+                    pieces, mirrored, ..
+                } => {
+                    out.extend(mirrored.iter().map(|c| c.mesh.as_str()));
+                    (pieces, None)
+                }
+            };
+            out.extend(a.iter().map(|c| c.mesh.as_str()));
+            out.extend(b.map(|c| c.mesh.as_str()));
+        }
+        out
+    }
+}
+
+/// Note a use of `key`; once over [`CACHE_KEEP`], forget the least recently used drawings
+/// and free their meshes.
+fn touch_cache(world: &mut World, key: &str, fresh: Option<CachedDrawn>) {
+    let mut gone = Vec::new();
+    {
+        let mut cache = world.get_resource_or_insert_with(DrawCache::default);
+        let c = &mut *cache;
+        if let Some(i) = c.1.iter().position(|k| k == key) {
+            c.1.remove(i);
+        }
+        c.1.push_back(key.to_string());
+        if let Some(d) = fresh {
+            c.0.insert(key.to_string(), d);
+        }
+        while c.0.len() > CACHE_KEEP {
+            let Some(old) = c.1.pop_front() else {
+                break;
+            };
+            if let Some(d) = c.0.remove(&old) {
+                gone.extend(d.mesh_keys().into_iter().map(String::from));
+            }
+        }
+    }
+    if !gone.is_empty()
+        && let Some(mut store) = world.get_resource_mut::<Assets<Mesh>>()
+    {
+        let handles: Vec<_> = gone.iter().filter_map(|k| store.by_key(k)).collect();
+        store.remove_many(handles);
+    }
+}
 
 /// Merge pieces that share a material.
 fn merge_by_mat(pieces: Vec<Piece>) -> Vec<Piece> {
@@ -138,8 +200,10 @@ fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
     if let Some(c) = world
         .get_resource::<DrawCache>()
         .and_then(|c| c.0.get(&key))
+        .cloned()
     {
-        return c.clone();
+        touch_cache(world, &key, None);
+        return c;
     }
     let drawn: Drawn = parts::draw(p.kind, &p.params, CANON, ctx);
     let mut meshes: Vec<(String, Mesh)> = Vec::new();
@@ -252,10 +316,7 @@ fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
             store.insert_keyed(&k, m);
         }
     }
-    world
-        .get_resource_or_insert_with(DrawCache::default)
-        .0
-        .insert(key, out.clone());
+    touch_cache(world, &key, Some(out.clone()));
     out
 }
 
