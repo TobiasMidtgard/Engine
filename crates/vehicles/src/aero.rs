@@ -434,6 +434,18 @@ pub struct Propulsor {
     /// Spin angle for drawing a propeller, rad.
     #[serde(skip)]
     pub spin_angle: f32,
+    /// What its engine sounds like and its shaft speeds (`None`: a typical engine of its
+    /// kind).
+    pub voice: Option<EngineVoice>,
+}
+
+/// The engine behind a propulsor, for its sound: kind (cylinders), idle and full-power rpm.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct EngineVoice {
+    pub kind: engine_world::EngineKind,
+    pub idle_rpm: f32,
+    pub max_rpm: f32,
+    pub turbo: bool,
 }
 
 impl Default for Propulsor {
@@ -451,6 +463,7 @@ impl Default for Propulsor {
             level: 0.0,
             thrust_n: 0.0,
             spin_angle: 0.0,
+            voice: None,
         }
     }
 }

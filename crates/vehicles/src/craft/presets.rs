@@ -5,6 +5,7 @@
 use engine_core::math::Vec3;
 
 use super::catalog::PartKind;
+use super::engine;
 use super::loft::{Loft, Skin, Station};
 use super::{Attach, CraftDesign, CraftKind, Livery, Part, Symmetry, resolve};
 
@@ -26,6 +27,20 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
 /// A preset by name.
 pub fn by_name(name: &str) -> Option<CraftDesign> {
     all().into_iter().find(|(n, _)| *n == name).map(|(_, d)| d)
+}
+
+/// A standard engine's params with some of them changed (or the vehicle's own added).
+fn with(
+    mut base: Vec<(&'static str, f32)>,
+    extra: &[(&'static str, f32)],
+) -> Vec<(&'static str, f32)> {
+    for &(k, v) in extra {
+        match base.iter_mut().find(|(b, _)| *b == k) {
+            Some(slot) => slot.1 = v,
+            None => base.push((k, v)),
+        }
+    }
+    base
 }
 
 fn part(kind: PartKind, params: &[(&str, f32)]) -> Part {
@@ -143,7 +158,10 @@ pub fn coupe() -> CraftDesign {
         on(
             part(
                 PartKind::Motor,
-                &[("type", 0.0), ("power_kw", 330.0), ("gears", 7.0)],
+                &with(
+                    engine::standard_params(PartKind::Motor, "5.0 V8"),
+                    &[("gears", 7.0)],
+                ),
             ),
             Attach::node("engine"),
         ),
@@ -206,7 +224,10 @@ pub fn pickup() -> CraftDesign {
         on(
             part(
                 PartKind::Motor,
-                &[("type", 1.0), ("power_kw", 200.0), ("gears", 8.0)],
+                &with(
+                    engine::standard_params(PartKind::Motor, "3.0 V6 diesel"),
+                    &[("gears", 8.0)],
+                ),
             ),
             Attach::node("engine"),
         ),
@@ -263,12 +284,10 @@ pub fn speedboat() -> CraftDesign {
             on(
                 part(
                     PartKind::Screw,
-                    &[
-                        ("power_kw", 260.0),
-                        ("diameter", 0.48),
-                        ("blades", 4.0),
-                        ("drive", 1.0),
-                    ],
+                    &with(
+                        engine::standard_params(PartKind::Screw, "Petrol V8 sterndrive"),
+                        &[("diameter", 0.48), ("blades", 4.0), ("drive", 1.0)],
+                    ),
                 ),
                 // Under the bottom on its shaft, clear of the hull and well below the
                 // waterline even when she is up on the plane.
@@ -331,7 +350,10 @@ pub fn airship() -> CraftDesign {
             on(
                 part(
                     PartKind::Propeller,
-                    &[("power_kw", 220.0), ("diameter", 2.9), ("blades", 3.0)],
+                    &with(
+                        engine::standard_params(PartKind::Propeller, "Flat-6 air-cooled"),
+                        &[("reduction", 1.45), ("diameter", 2.9), ("blades", 3.0)],
+                    ),
                 ),
                 Attach::surface(0.55, 0.0)
                     .with_child_node("pylon")
@@ -392,7 +414,10 @@ pub fn prop_plane() -> CraftDesign {
         on(
             part(
                 PartKind::Propeller,
-                &[("power_kw", 160.0), ("diameter", 1.95), ("blades", 2.0)],
+                &with(
+                    engine::standard_params(PartKind::Propeller, "Flat-6 air-cooled"),
+                    &[("diameter", 1.95), ("blades", 2.0)],
+                ),
             ),
             Attach::node("top"),
         ),
@@ -551,7 +576,7 @@ pub fn jet_fighter() -> CraftDesign {
         on(
             part(
                 PartKind::Jet,
-                &[("thrust_kn", 62.0), ("bypass", 0.4), ("afterburner", 1.0)],
+                &engine::standard_params(PartKind::Jet, "Fighter, afterburning"),
             ),
             Attach::node("bottom"),
         ),
@@ -771,7 +796,10 @@ pub fn twin_jet() -> CraftDesign {
     );
     let jet = d.add(
         on(
-            part(PartKind::Jet, &[("thrust_kn", 120.0), ("bypass", 5.5)]),
+            part(
+                PartKind::Jet,
+                &engine::standard_params(PartKind::Jet, "Airliner turbofan"),
+            ),
             Attach::surface(0.3, 270.0)
                 .with_out(0.35)
                 .with_offset(Vec3::new(0.0, 0.0, 0.0)),

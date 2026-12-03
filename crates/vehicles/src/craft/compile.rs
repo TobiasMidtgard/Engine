@@ -17,9 +17,10 @@
 use engine_core::math::{Quat, Vec3};
 use engine_core::prelude::*;
 use engine_world::physics::{Collider, ColliderShape, RigidBody, Velocity};
-use engine_world::{EngineKind, SurfaceId, VehicleControls};
+use engine_world::{SurfaceId, VehicleControls};
 
 use super::catalog::PartKind;
+use super::engine;
 use super::geometry::{BodyShape, Form, HullShape};
 use super::physics::{self, G0};
 use super::resolve::Placed;
@@ -588,64 +589,12 @@ pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Optio
 /// The drivetrain for a car's motor, driving the wheels marked Driven.
 pub fn drivetrain(placed: &[Placed], wheels: &Wheels, mass: f32) -> Option<Drivetrain> {
     let motor = placed.iter().find(|p| p.kind == PartKind::Motor)?;
-    let power = motor.params.get("power_kw") * 1000.0;
-    let kind = motor.params.choice("type");
+    let m = engine::model(PartKind::Motor, &motor.params);
+    let power = m.peak_power_w.max(1_000.0);
     let gears = motor.params.get("gears").round().max(1.0) as usize;
     let rpm_to_rad = crate::drivetrain::RPM_TO_RAD;
-    let (curve, idle, redline, sound) = match kind {
-        // Electric: full torque from rest to the base speed, then constant power.
-        2 => {
-            let base = 5_000.0;
-            let t = power / (base * rpm_to_rad);
-            let pts: Vec<[f32; 2]> = [0.0, 1_000.0, 3_000.0, base, 8_000.0, 11_000.0, 15_000.0]
-                .iter()
-                .map(|&r| {
-                    [
-                        r,
-                        if r <= base {
-                            t
-                        } else {
-                            power / (r * rpm_to_rad)
-                        },
-                    ]
-                })
-                .collect();
-            (pts, 0.0, 15_500.0, EngineKind::Electric)
-        }
-        // Diesel: big torque low down, short rev range.
-        1 => {
-            let peak_rpm = 3_600.0;
-            let t = power / (peak_rpm * rpm_to_rad);
-            (
-                vec![
-                    [700.0, t * 0.7],
-                    [1_500.0, t * 1.25],
-                    [2_500.0, t * 1.2],
-                    [peak_rpm, t * 1.0],
-                    [4_400.0, t * 0.7],
-                ],
-                700.0,
-                4_500.0,
-                EngineKind::Piston { cylinders: 6 },
-            )
-        }
-        _ => {
-            let peak_rpm = 6_800.0;
-            let t = power / (peak_rpm * rpm_to_rad);
-            (
-                vec![
-                    [900.0, t * 0.75],
-                    [2_500.0, t * 1.05],
-                    [4_800.0, t * 1.18],
-                    [peak_rpm, t * 1.0],
-                    [7_600.0, t * 0.86],
-                ],
-                850.0,
-                7_600.0,
-                EngineKind::Piston { cylinders: 8 },
-            )
-        }
-    };
+    let (curve, idle, redline, sound) = (m.curve.clone(), m.idle_rpm, m.redline_rpm, m.sound);
+    let electric = m.family == engine::Family::Electric;
     // Gearing: top gear reaches the estimated top speed at the redline.
     let r = wheels
         .wheels
@@ -725,14 +674,20 @@ pub fn drivetrain(placed: &[Placed], wheels: &Wheels, mass: f32) -> Option<Drive
             torque_curve: curve,
             idle_rpm: idle,
             redline_rpm: redline,
-            inertia: if kind == 2 {
+            // Crank, flywheel and clutch grow with displacement; a motor's rotor is light.
+            inertia: if electric {
                 0.08
             } else {
-                0.18 + power / 2.0e6
+                0.06 + 0.055 * m.litres
             },
-            engine_brake_nm: if kind == 2 { 30.0 } else { power / 2_000.0 },
+            // Friction and pumping with the throttle shut.
+            engine_brake_nm: if electric {
+                30.0
+            } else {
+                0.16 * m.peak_torque_nm
+            },
             sound,
-            turbo: kind == 1,
+            turbo: m.turbo,
         },
         gearbox: Gearbox {
             ratios,
@@ -959,6 +914,17 @@ pub fn aircraft(kind: CraftKind, placed: &[Placed]) -> Option<Aircraft> {
     }
 }
 
+/// The sound of an engine part's designed engine.
+fn voice(p: &Placed) -> crate::aero::EngineVoice {
+    let m = engine::model(p.kind, &p.params);
+    crate::aero::EngineVoice {
+        kind: m.sound,
+        idle_rpm: m.idle_rpm,
+        max_rpm: m.redline_rpm,
+        turbo: m.turbo,
+    }
+}
+
 /// Engines that push through the vehicle module (jets, propellers, ship screws; rocket
 /// engines on planes and cars).
 pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
@@ -970,6 +936,7 @@ pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
                 let j = physics::jet(&p.params);
                 Propulsor {
                     name: format!("jet {}", p.index),
+                    voice: Some(voice(p)),
                     position: p.to_craft(Vec3::ZERO),
                     direction: dir,
                     max_thrust_n: j.thrust_n,
@@ -981,12 +948,13 @@ pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
             }
             PartKind::Propeller => {
                 let (t, v0) = physics::screw_thrust(
-                    p.params.get("power_kw") * 1000.0,
+                    engine::model(p.kind, &p.params).peak_power_w,
                     p.params.get("diameter"),
                     physics::SEA_LEVEL_RHO,
                 );
                 Propulsor {
                     name: format!("propeller {}", p.index),
+                    voice: Some(voice(p)),
                     position: p.to_craft(Vec3::new(
                         0.0,
                         physics::propeller_cowl_radius(&p.params) * 3.4,
@@ -1004,12 +972,13 @@ pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
             }
             PartKind::Screw => {
                 let (t, v0) = physics::screw_thrust(
-                    p.params.get("power_kw") * 1000.0,
+                    engine::model(p.kind, &p.params).peak_power_w,
                     p.params.get("diameter"),
                     1025.0,
                 );
                 Propulsor {
                     name: format!("screw {}", p.index),
+                    voice: Some(voice(p)),
                     position: p.to_craft(Vec3::ZERO),
                     direction: dir,
                     max_thrust_n: t,

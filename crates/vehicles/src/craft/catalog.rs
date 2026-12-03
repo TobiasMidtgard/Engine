@@ -149,7 +149,11 @@ pub const NOSES: &[&str] = &["ogive", "conic", "blunt", "von Karman"];
 pub const CONTROLS: &[&str] = &["none", "aileron", "elevator", "rudder", "elevon", "flap"];
 pub const WHEEL_STYLES: &[&str] = &["road", "off-road", "aircraft"];
 pub const BODY_STYLES: &[&str] = &["coupe", "saloon", "pickup", "van", "buggy"];
-pub const MOTORS: &[&str] = &["petrol", "diesel", "electric"];
+pub const LAYOUTS: &[&str] = &["inline", "V", "flat", "radial"];
+pub const STROKES: &[&str] = &["four-stroke", "two-stroke"];
+pub const FUELS: &[&str] = &["petrol", "diesel", "heavy fuel oil"];
+pub const INDUCTIONS: &[&str] = &["natural", "turbocharged", "supercharged"];
+pub const COOLINGS: &[&str] = &["liquid", "air"];
 pub const HULLS: &[&str] = &["planing", "displacement"];
 pub const GASES: &[&str] = &["helium", "hydrogen", "hot air"];
 pub const SEEKERS: &[&str] = &["infrared", "radar"];
@@ -393,11 +397,25 @@ pub static CATALOG: &[PartDef] = &[
         Engines,
         false,
         true,
-        "Turbofan in a nacelle; the fan grows with thrust and bypass ratio. Intake on +Y.",
+        "Turbojet or turbofan designed from its airflow, bypass, compressor stages and turbine \
+         temperature; thrust, fuel burn and size come from the cycle. Intake on +Y.",
         [
-            num("thrust_kn", "Thrust", 2.0, 500.0, 60.0, 1.0, "kN"),
-            num("bypass", "Bypass ratio", 0.0, 12.0, 5.0, 0.1, ""),
-            pick("afterburner", "Afterburner", ON_OFF, 0.0)
+            num("airflow", "Airflow", 5.0, 1500.0, 355.0, 1.0, "kg/s"),
+            num("bypass", "Bypass ratio", 0.0, 12.0, 5.1, 0.1, ""),
+            num("fan_pr", "Fan pressure ratio", 1.2, 4.5, 1.6, 0.05, ""),
+            num("axial", "Axial compressor stages", 2.0, 20.0, 12.0, 1.0, ""),
+            num("centrifugal", "Centrifugal stages", 0.0, 2.0, 0.0, 1.0, ""),
+            num(
+                "tit_k",
+                "Turbine inlet temperature",
+                1000.0,
+                2100.0,
+                1500.0,
+                10.0,
+                "K"
+            ),
+            pick("afterburner", "Afterburner", ON_OFF, 0.0),
+            pick("cowl", "Cowling", &["closed", "cutaway"], 0.0)
         ]
     ),
     def!(
@@ -407,11 +425,64 @@ pub static CATALOG: &[PartDef] = &[
         Engines,
         false,
         true,
-        "Piston or turboprop engine with spinner and blades; thrust on +Y.",
+        "Piston, turboprop or electric engine with spinner and blades, designed cylinder by \
+         cylinder or stage by stage; thrust on +Y.",
         [
-            num("power_kw", "Power", 10.0, 6000.0, 220.0, 5.0, "kW"),
+            pick(
+                "family",
+                "Engine",
+                &["piston", "turboprop", "electric"],
+                0.0
+            ),
+            pick("layout", "Layout", LAYOUTS, 2.0),
+            num("cylinders", "Cylinders", 1.0, 28.0, 4.0, 1.0, ""),
+            num("bore_mm", "Bore", 50.0, 200.0, 130.2, 0.2, "mm"),
+            num("stroke_mm", "Stroke", 40.0, 250.0, 111.1, 0.2, "mm"),
+            pick("strokes", "Cycle", STROKES, 0.0),
+            pick("fuel", "Fuel", FUELS, 0.0),
+            pick("induction", "Induction", INDUCTIONS, 0.0),
+            num("boost_bar", "Boost", 0.0, 3.0, 0.0, 0.05, "bar"),
+            num(
+                "compression",
+                "Compression ratio",
+                5.0,
+                22.0,
+                8.5,
+                0.1,
+                ":1"
+            ),
+            pick("cooling", "Cooling", COOLINGS, 1.0),
+            num("tune", "Cam tune (torque to revs)", 0.0, 1.0, 0.3, 0.05, ""),
+            num("bank_deg", "V angle", 45.0, 135.0, 90.0, 5.0, "deg"),
+            num("airflow", "Airflow", 0.5, 30.0, 3.0, 0.1, "kg/s"),
+            num("axial", "Axial compressor stages", 0.0, 10.0, 3.0, 1.0, ""),
+            num("centrifugal", "Centrifugal stages", 0.0, 2.0, 1.0, 1.0, ""),
+            num(
+                "tit_k",
+                "Turbine inlet temperature",
+                1000.0,
+                1700.0,
+                1280.0,
+                10.0,
+                "K"
+            ),
+            num("motor_kw", "Motor power", 5.0, 3000.0, 60.0, 5.0, "kW"),
+            num(
+                "base_rpm",
+                "Base speed",
+                500.0,
+                10000.0,
+                2000.0,
+                50.0,
+                "rpm"
+            ),
+            num("max_rpm", "Top speed", 1000.0, 12000.0, 2600.0, 50.0, "rpm"),
+            num("voltage", "Voltage", 48.0, 1000.0, 400.0, 10.0, "V"),
+            num("battery_kwh", "Battery", 1.0, 400.0, 25.0, 0.5, "kWh"),
+            num("reduction", "Reduction gear", 1.0, 20.0, 1.0, 0.05, ":1"),
             num("diameter", "Propeller diameter", 0.5, 7.0, 2.0, 0.05, "m"),
-            num("blades", "Blades", 2.0, 8.0, 3.0, 1.0, "")
+            num("blades", "Blades", 2.0, 8.0, 3.0, 1.0, ""),
+            pick("cowl", "Cowling", &["closed", "cutaway"], 0.0)
         ]
     ),
     def!(
@@ -421,10 +492,55 @@ pub static CATALOG: &[PartDef] = &[
         Water,
         false,
         true,
-        "Shaft, strut and bronze screw; pushes only under water, and a steerable drive turns its thrust with the helm. Thrust on +Y.",
+        "Shaft, strut and bronze screw driven by a marine engine you design (diesel, gas turbine \
+         or electric); pushes only under water, and a steerable drive turns its thrust with the \
+         helm. Thrust on +Y.",
         [
-            num("power_kw", "Power", 5.0, 30000.0, 300.0, 5.0, "kW"),
-            num("diameter", "Screw diameter", 0.15, 6.0, 0.55, 0.01, "m"),
+            pick(
+                "family",
+                "Engine",
+                &["piston", "gas turbine", "electric"],
+                0.0
+            ),
+            pick("layout", "Layout", LAYOUTS, 0.0),
+            num("cylinders", "Cylinders", 1.0, 20.0, 6.0, 1.0, ""),
+            num("bore_mm", "Bore", 50.0, 1000.0, 114.0, 1.0, "mm"),
+            num("stroke_mm", "Stroke", 40.0, 3500.0, 135.0, 1.0, "mm"),
+            pick("strokes", "Cycle", STROKES, 0.0),
+            pick("fuel", "Fuel", FUELS, 1.0),
+            pick("induction", "Induction", INDUCTIONS, 1.0),
+            num("boost_bar", "Boost", 0.0, 4.5, 1.8, 0.05, "bar"),
+            num(
+                "compression",
+                "Compression ratio",
+                6.0,
+                24.0,
+                17.0,
+                0.1,
+                ":1"
+            ),
+            pick("cooling", "Cooling", COOLINGS, 0.0),
+            num("tune", "Cam tune (torque to revs)", 0.0, 1.0, 0.5, 0.05, ""),
+            num("bank_deg", "V angle", 45.0, 135.0, 90.0, 5.0, "deg"),
+            num("airflow", "Airflow", 5.0, 200.0, 70.0, 0.5, "kg/s"),
+            num("axial", "Axial compressor stages", 0.0, 20.0, 11.0, 1.0, ""),
+            num("centrifugal", "Centrifugal stages", 0.0, 1.0, 0.0, 1.0, ""),
+            num(
+                "tit_k",
+                "Turbine inlet temperature",
+                1000.0,
+                1700.0,
+                1500.0,
+                10.0,
+                "K"
+            ),
+            num("motor_kw", "Motor power", 5.0, 30000.0, 400.0, 5.0, "kW"),
+            num("base_rpm", "Base speed", 100.0, 6000.0, 900.0, 10.0, "rpm"),
+            num("max_rpm", "Top speed", 200.0, 8000.0, 1200.0, 10.0, "rpm"),
+            num("voltage", "Voltage", 24.0, 6600.0, 1000.0, 10.0, "V"),
+            num("battery_kwh", "Battery", 1.0, 10000.0, 1500.0, 1.0, "kWh"),
+            num("reduction", "Reduction gear", 1.0, 40.0, 2.0, 0.1, ":1"),
+            num("diameter", "Screw diameter", 0.15, 10.0, 0.55, 0.01, "m"),
             num("blades", "Blades", 2.0, 7.0, 4.0, 1.0, ""),
             pick("drive", "Drive", &["fixed shaft", "steerable drive"], 0.0)
         ]
@@ -550,10 +666,51 @@ pub static CATALOG: &[PartDef] = &[
         Ground,
         false,
         false,
-        "Engine and gearbox driving the wheels marked Driven.",
+        "Engine and gearbox driving the wheels marked Driven: design the engine cylinder by \
+         cylinder (or an electric motor and pack), or pick a standard one.",
         [
-            pick("type", "Type", MOTORS, 0.0),
-            num("power_kw", "Power", 20.0, 1500.0, 250.0, 5.0, "kW"),
+            pick("family", "Engine", &["piston", "electric"], 0.0),
+            pick("layout", "Layout", LAYOUTS, 0.0),
+            num("cylinders", "Cylinders", 1.0, 16.0, 4.0, 1.0, ""),
+            num("bore_mm", "Bore", 50.0, 140.0, 82.5, 0.5, "mm"),
+            num("stroke_mm", "Stroke", 40.0, 140.0, 92.8, 0.5, "mm"),
+            pick("strokes", "Cycle", STROKES, 0.0),
+            pick("fuel", "Fuel", FUELS, 0.0),
+            pick("induction", "Induction", INDUCTIONS, 1.0),
+            num("boost_bar", "Boost", 0.0, 3.0, 1.1, 0.05, "bar"),
+            num(
+                "compression",
+                "Compression ratio",
+                6.0,
+                23.0,
+                9.6,
+                0.1,
+                ":1"
+            ),
+            pick("cooling", "Cooling", COOLINGS, 0.0),
+            num("tune", "Cam tune (torque to revs)", 0.0, 1.0, 0.5, 0.05, ""),
+            num("bank_deg", "V angle", 45.0, 135.0, 90.0, 5.0, "deg"),
+            num("motor_kw", "Motor power", 10.0, 1500.0, 150.0, 5.0, "kW"),
+            num(
+                "base_rpm",
+                "Base speed",
+                1000.0,
+                12000.0,
+                4500.0,
+                100.0,
+                "rpm"
+            ),
+            num(
+                "max_rpm",
+                "Top speed",
+                4000.0,
+                25000.0,
+                14000.0,
+                100.0,
+                "rpm"
+            ),
+            num("voltage", "Voltage", 48.0, 1000.0, 400.0, 10.0, "V"),
+            num("battery_kwh", "Battery", 5.0, 200.0, 60.0, 1.0, "kWh"),
             num("gears", "Gears", 1.0, 10.0, 6.0, 1.0, "")
         ]
     ),

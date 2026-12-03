@@ -8,6 +8,7 @@
 //! mesh.
 
 pub mod car_body;
+pub mod engines;
 pub mod fuselage;
 pub mod materials;
 pub mod parts;
@@ -190,12 +191,13 @@ fn mirror_mesh(m: &Mesh) -> Mesh {
 fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
     let wl = ctx.waterline.map_or(-1, |w| (w * 100.0).round() as i32);
     let key = format!(
-        "{}/{}/{:016x}/{}/{}",
+        "{}/{}/{:016x}/{}/{}{}",
         materials::PREFIX,
         p.kind.id(),
         p.params.hash(),
         if p.mirrored { "m" } else { "r" },
-        wl
+        wl,
+        if ctx.bench { "/bench" } else { "" }
     );
     if let Some(c) = world
         .get_resource::<DrawCache>()
@@ -423,6 +425,12 @@ pub fn spawn_anchored(
         wheel_of[i] = Some(w);
     }
     let liv = design.livery;
+    // An engine part by itself is shown on a stand, opened up.
+    let bench = placed.len() == 1
+        && matches!(
+            placed[0].kind,
+            PartKind::Motor | PartKind::Propeller | PartKind::Jet | PartKind::Screw
+        );
     for (i, p) in placed.iter().enumerate() {
         let ctx = Context {
             waterline: if p.kind == PartKind::Hull {
@@ -430,6 +438,7 @@ pub fn spawn_anchored(
             } else {
                 None
             },
+            bench,
         };
         let drawn = cached(world, p, ctx);
         let paint = Paint {

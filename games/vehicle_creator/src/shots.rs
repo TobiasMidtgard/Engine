@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use engine::prelude::*;
-use engine_vehicles::craft::{CraftDesign, CraftKind, presets};
+use engine_vehicles::craft::{CraftDesign, CraftKind, engine as power, presets};
 
 use crate::editor::Editor;
 use crate::hangar::Orbit;
@@ -138,6 +138,47 @@ impl ShotPlan {
                 Err(e) => tracing::warn!("--design {path}: {e}"),
             }
         }
+        // `--engines "5.0 V8;2.0 diesel"` with `--select motor`: one design per standard engine,
+        // fitted to the first part of that kind.
+        if let (Some(list), Some(kind)) = (arg("--engines"), arg("--select")) {
+            let mut out = Vec::new();
+            for (name, d) in &designs {
+                for eng in list.split(';') {
+                    let mut d = d.clone();
+                    if let Some(p) = d.parts.iter_mut().find(|p| p.part.def().id == kind) {
+                        for (k, v) in power::standard_params(p.part, eng) {
+                            p.set(k, v);
+                        }
+                    }
+                    let slug: String = eng
+                        .chars()
+                        .map(|c| {
+                            if c.is_alphanumeric() {
+                                c.to_ascii_lowercase()
+                            } else {
+                                '_'
+                            }
+                        })
+                        .collect();
+                    out.push((format!("{name}-{slug}"), d));
+                }
+            }
+            designs = out;
+        }
+        // `--set "cowl=1,reduction=2"` with `--select jet`: change params on that part.
+        if let (Some(list), Some(kind)) = (arg("--set"), arg("--select")) {
+            for (_, d) in designs.iter_mut() {
+                if let Some(p) = d.parts.iter_mut().find(|p| p.part.def().id == kind) {
+                    for kv in list.split(',') {
+                        if let Some((k, v)) = kv.split_once('=')
+                            && let Ok(v) = v.trim().parse::<f32>()
+                        {
+                            p.set(k.trim(), v);
+                        }
+                    }
+                }
+            }
+        }
         let mut shots = Vec::new();
         for (name, d) in designs {
             for v in &views {
@@ -230,6 +271,15 @@ pub fn run_shots(
         && editor.selected != Some(id)
     {
         editor.selected = Some(id);
+        plan.settled = 0;
+        return;
+    }
+    // `--bench`: the selected engine on its stand.
+    if std::env::args().any(|a| a == "--bench")
+        && editor.bench.is_none()
+        && editor.selected.is_some()
+    {
+        editor.toggle_bench();
         plan.settled = 0;
         return;
     }

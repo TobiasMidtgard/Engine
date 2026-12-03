@@ -40,6 +40,10 @@ pub struct Editor {
     pub lift: f32,
     /// Shaping a fuselage in the view.
     pub shape: crate::shape::ShapeTool,
+    /// An engine part shown by itself on a stand, opened up (the engine designer's view).
+    pub bench: Option<u32>,
+    /// The bench's one-part design, resolved.
+    pub bench_placed: Vec<Placed>,
 }
 
 impl Editor {
@@ -64,6 +68,8 @@ impl Editor {
             drag_part: None,
             lift: 0.0,
             shape: Default::default(),
+            bench: None,
+            bench_placed: Vec::new(),
         };
         e.focus_shape();
         e.refresh();
@@ -74,6 +80,18 @@ impl Editor {
     fn refresh(&mut self) {
         self.placed = craft::resolve(&self.design);
         self.stats = craft::stats::stats(&self.design);
+        if let Some(b) = self.bench_design() {
+            self.bench_placed = craft::resolve(&b);
+            let (lo, _) = craft::resolve::bounds(&self.bench_placed);
+            let floor = b
+                .root()
+                .map(|r| craft::mesh::engines::bench_floor(r.part, &r.all_params()))
+                .unwrap_or(0.0);
+            self.lift = (-lo.y).max(-floor);
+            return;
+        }
+        self.bench = None;
+        self.bench_placed.clear();
         let (lo, _) = craft::resolve::bounds(&self.placed);
         // Airships hang moored a few metres up, clear of the apron.
         let moor = if self.design.kind == craft::CraftKind::Airship {
@@ -133,6 +151,7 @@ impl Editor {
 
     /// Replace the whole design (preset, load).
     pub fn replace(&mut self, d: CraftDesign) {
+        self.bench = None;
         let before = std::mem::replace(&mut self.design, d);
         self.undo.push(before);
         self.redo.clear();
@@ -172,7 +191,19 @@ impl Editor {
 
     /// The craft's bounds where it stands on the apron (world).
     pub fn world_bounds(&self) -> (Vec3, Vec3) {
-        let (lo, hi) = craft::resolve::bounds(&self.placed);
+        if let Some(b) = self.bench_design()
+            && let Some(r) = b.root()
+        {
+            let (lo, hi) = craft::mesh::engines::bench_bounds(r.part, &r.all_params());
+            let up = Vec3::Y * self.lift;
+            return (lo + up, hi + up);
+        }
+        let shown = if self.bench.is_some() {
+            &self.bench_placed
+        } else {
+            &self.placed
+        };
+        let (lo, hi) = craft::resolve::bounds(shown);
         if lo.x > hi.x {
             return (Vec3::splat(-1.0), Vec3::splat(1.0));
         }
@@ -269,6 +300,57 @@ impl Editor {
         self.selected.and_then(|id| self.design.part(id))
     }
 
+    /// The engine on the stand as a design of its own (`None` when the stand is off or the
+    /// part is gone or no engine).
+    pub fn bench_design(&self) -> Option<CraftDesign> {
+        let p = self.design.part(self.bench?)?;
+        if !matches!(
+            p.part,
+            PartKind::Motor | PartKind::Propeller | PartKind::Jet | PartKind::Screw
+        ) {
+            return None;
+        }
+        let mut one = p.clone();
+        one.attach = Default::default();
+        one.symmetry = Default::default();
+        let kind = one.part;
+        let mut d = CraftDesign::new(&self.design.name, self.design.kind);
+        d.livery = self.design.livery;
+        let id = d.add(one, None);
+        // Propeller engines, jets and ship drives lie down, thrust forward, engine up.
+        if kind != PartKind::Motor {
+            let mut best = (f32::MIN, Vec3::ZERO);
+            for k in 0..64 {
+                let deg = Vec3::new((k % 4) as f32, ((k / 4) % 4) as f32, (k / 16) as f32) * 90.0;
+                if let Some(p) = d.part_mut(id) {
+                    p.attach.rotation_deg = deg;
+                }
+                if let Some(pl) = craft::resolve(&d).first() {
+                    let score = pl.dir_to_craft(Vec3::Y).dot(Vec3::NEG_Z)
+                        + pl.dir_to_craft(Vec3::Z).dot(Vec3::Y);
+                    if score > best.0 + 1e-4 {
+                        best = (score, deg);
+                    }
+                }
+            }
+            if let Some(p) = d.part_mut(id) {
+                p.attach.rotation_deg = best.1;
+            }
+        }
+        Some(d)
+    }
+
+    /// Put the selected engine on the stand, or take it off.
+    pub fn toggle_bench(&mut self) {
+        self.bench = if self.bench.is_some() {
+            None
+        } else {
+            self.selected
+        };
+        self.version += 1;
+        self.refresh();
+    }
+
     pub fn save(&mut self) {
         let name: String = self
             .design
@@ -337,7 +419,10 @@ pub fn rebuild(world: &mut World) {
     }
     let (design, placed, lift) = {
         let e = world.resource::<Editor>();
-        (e.design.clone(), e.placed.clone(), e.lift)
+        match e.bench_design() {
+            Some(b) => (b, e.bench_placed.clone(), e.lift),
+            None => (e.design.clone(), e.placed.clone(), e.lift),
+        }
     };
     mesh::despawn_visuals(world, body);
     let t = std::time::Instant::now();
@@ -529,7 +614,7 @@ pub fn pick(
     mut editor: ResMut<Editor>,
     mut press: Local<Option<Vec2>>,
 ) {
-    if ui.is_some_and(|u| u.hit.is_some()) || editor.shape.took_press {
+    if ui.is_some_and(|u| u.hit.is_some()) || editor.shape.took_press || editor.bench.is_some() {
         return;
     }
     let Some(px) = motion.position else {

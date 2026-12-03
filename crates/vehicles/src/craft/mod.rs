@@ -13,6 +13,9 @@
 //! - [`physics`]: each part's mass, propellant, inertia, collider and engine numbers (a rocket
 //!   engine is designed from thrust, cycle, propellant and nozzle expansion; its bell is drawn
 //!   at the size those give).
+//! - [`engine`]: the engine framework: car, aircraft, jet and marine engines designed from
+//!   bore, stroke, cylinders, boost, compressor stages or motor windings (or picked from the
+//!   standard engines), giving torque curves, power, fuel flow, mass, size and sound.
 //! - [`stats`]: the readouts a designer works from: per-stage delta-v and TWR, centre of mass,
 //!   lift and thrust, static margin and stall speed, weight distribution and power to weight,
 //!   displacement, draft and metacentric height, gross and net lift.
@@ -26,6 +29,7 @@
 
 pub mod catalog;
 pub mod compile;
+pub mod engine;
 pub mod geometry;
 pub mod loft;
 pub mod mesh;

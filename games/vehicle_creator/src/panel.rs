@@ -10,12 +10,12 @@
 use bevy_ecs::message::MessageCursor;
 use engine::prelude::*;
 use engine_ui::input::read_events;
-use engine_ui::style::{Overflow, Position};
+use engine_ui::style::{Align, Overflow, Position, Val};
 use engine_ui::widgets::{self, Slider};
-use engine_ui::{El, Screen, UiData, UiEvent, el, screens};
+use engine_ui::{Color, El, Screen, UiData, UiEvent, el, screens};
 use engine_vehicles::craft::catalog::{CATALOG, Category, PartKind};
 use engine_vehicles::craft::loft::{Skin, Station};
-use engine_vehicles::craft::{CraftKind, Livery, Symmetry, presets};
+use engine_vehicles::craft::{CraftKind, Livery, Params, Symmetry, engine as power, presets};
 use serde_json::{Map, Value};
 
 use crate::editor::Editor;
@@ -263,7 +263,16 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize)) -> Vec<El> {
             if p.part == PartKind::Fuselage {
                 out.extend(shape_section(ed));
             }
+            let params = p.all_params();
+            let has_engine = power::design(p.part, &params).is_some();
+            if has_engine {
+                out.extend(engine_section(ed, p.part, &params));
+                out.push(heading("Design it yourself"));
+            }
             for spec in def.params {
+                if has_engine && !power::relevant(p.part, &params, spec.key) {
+                    continue;
+                }
                 if spec.is_choice() {
                     out.push(
                         El::text(spec.label)
@@ -624,6 +633,232 @@ fn right_content(ed: &Editor) -> Vec<El> {
     out
 }
 
+/// The engine designer: standard engines, what the design makes, its curve and notes.
+fn engine_section(ed: &Editor, kind: PartKind, params: &Params) -> Vec<El> {
+    let mut out = Vec::new();
+    let Some(design) = power::design(kind, params) else {
+        return out;
+    };
+    let m = power::model(kind, params);
+    out.push(heading("Engine"));
+    out.push(El::text(m.describe(&design)).class("body"));
+    let which = power::which_standard(kind, params);
+    out.push(
+        El::text(match which {
+            Some(i) => power::standards(kind)[i].blurb.to_string(),
+            None => "Your own engine. Pick a standard one to start from.".into(),
+        })
+        .class("caption"),
+    );
+    out.extend(chips(power::standards(kind).iter().enumerate().map(
+        |(i, st)| (st.name.to_string(), format!("vc.std:{i}"), which == Some(i)),
+    )));
+    out.push(button_row(&[(
+        if ed.bench.is_some() {
+            "Back to the craft"
+        } else {
+            "Show it on a stand"
+        },
+        "vc.bench",
+    )]));
+    // What it makes.
+    let mut rows: Vec<(String, String)> = Vec::new();
+    let kw = m.peak_power_w * 1e-3;
+    if m.peak_power_w > 0.0 {
+        rows.push((
+            "Power".into(),
+            format!(
+                "{} ({:.0} hp) at {:.0} rpm",
+                fmt_kw(kw),
+                kw * 1.341,
+                m.peak_power_rpm
+            ),
+        ));
+        rows.push((
+            "Torque".into(),
+            if m.peak_torque_rpm > 0.0 {
+                format!(
+                    "{:.0} N·m at {:.0} rpm",
+                    m.peak_torque_nm, m.peak_torque_rpm
+                )
+            } else {
+                format!("{:.0} N·m from rest", m.peak_torque_nm)
+            },
+        ));
+    }
+    if m.thrust_n > 0.0 && m.peak_power_w <= 0.0 {
+        rows.push((
+            "Thrust".into(),
+            if m.thrust_n > m.dry_thrust_n * 1.01 {
+                format!(
+                    "{:.1} kN dry, {:.1} kN with afterburner",
+                    m.dry_thrust_n * 1e-3,
+                    m.thrust_n * 1e-3
+                )
+            } else {
+                format!("{:.1} kN", m.thrust_n * 1e-3)
+            },
+        ));
+        rows.push(("Pressure ratio".into(), format!("{:.1}", m.opr)));
+    }
+    match m.family {
+        power::Family::Piston => {
+            rows.push((
+                "Displacement".into(),
+                format!("{:.2} L, {} cylinders", m.litres, m.cylinders),
+            ));
+            rows.push((
+                "Revs".into(),
+                format!("idle {:.0}, redline {:.0} rpm", m.idle_rpm, m.redline_rpm),
+            ));
+            rows.push((
+                "Mean pressure / piston speed".into(),
+                format!("{:.1} bar / {:.1} m/s", m.bmep_bar, m.piston_speed),
+            ));
+        }
+        power::Family::Turbine => {
+            rows.push(("Spool speed".into(), format!("{:.0} rpm", m.redline_rpm)));
+        }
+        power::Family::Electric => {
+            rows.push(("Top speed".into(), format!("{:.0} rpm", m.redline_rpm)));
+            rows.push(("Battery".into(), format!("{:.0} kWh", m.battery_kwh)));
+            if m.peak_power_w > 0.0 {
+                rows.push((
+                    "Full power for".into(),
+                    format!("{:.0} min", m.battery_kwh / kw.max(0.1) * 60.0 * 0.92),
+                ));
+            }
+        }
+    }
+    if m.bsfc_g_kwh > 0.0 {
+        // Litres an hour at full power (petrol 0.74 kg/L, diesel 0.84, kerosene 0.8).
+        let density = match design {
+            power::Design::Piston(e) if e.fuel == power::Fuel::Petrol => 0.74,
+            power::Design::Piston(_) => 0.85,
+            _ => 0.8,
+        };
+        rows.push((
+            "Fuel at full power".into(),
+            format!(
+                "{:.0} g/kWh, {}",
+                m.bsfc_g_kwh,
+                fmt_flow(m.fuel_kg_s * 3600.0 / density)
+            ),
+        ));
+    }
+    if m.tsfc_g_kn_s > 0.0 && m.peak_power_w <= 0.0 {
+        rows.push((
+            "Fuel at full thrust".into(),
+            format!(
+                "{:.1} g/(kN·s), {:.0} kg/h",
+                m.tsfc_g_kn_s,
+                m.fuel_kg_s * 3600.0
+            ),
+        ));
+    }
+    if matches!(kind, PartKind::Propeller | PartKind::Screw) && m.output_rpm > 0.0 {
+        rows.push((
+            if kind == PartKind::Screw {
+                "Screw speed"
+            } else {
+                "Propeller speed"
+            }
+            .into(),
+            format!("{:.0} rpm", m.output_rpm),
+        ));
+    }
+    rows.push((
+        "Engine mass".into(),
+        if m.mass_kg >= 10_000.0 {
+            format!("{:.0} t", m.mass_kg * 1e-3)
+        } else {
+            format!("{:.0} kg", m.mass_kg)
+        },
+    ));
+    rows.push((
+        "Size".into(),
+        format!("{:.2} × {:.2} × {:.2} m", m.size.z, m.size.x, m.size.y),
+    ));
+    for (k, v) in &rows {
+        out.push(widgets::stat_row(k, v, None));
+    }
+    if !m.curve.is_empty() && m.family != power::Family::Turbine {
+        out.push(curve_chart(&m));
+    }
+    for n in &m.notes {
+        out.push(El::text(format!("• {n}")).class("caption"));
+    }
+    out
+}
+
+fn fmt_kw(kw: f32) -> String {
+    if kw >= 10_000.0 {
+        format!("{:.1} MW", kw * 1e-3)
+    } else {
+        format!("{kw:.0} kW")
+    }
+}
+
+fn fmt_flow(l_h: f32) -> String {
+    if l_h >= 10_000.0 {
+        format!("{:.1} m³/h", l_h * 1e-3)
+    } else {
+        format!("{l_h:.0} L/h")
+    }
+}
+
+/// Torque (blue) and power (orange) against rpm, as bars, idle to redline.
+fn curve_chart(m: &power::EngineModel) -> El {
+    const N: usize = 28;
+    const H: f32 = 84.0;
+    let lo = m.curve.first().map_or(0.0, |c| c[0]);
+    let hi = m.curve.last().map_or(1.0, |c| c[0]).max(lo + 1.0);
+    let rad = std::f32::consts::PI / 30.0;
+    let pts: Vec<(f32, f32)> = (0..N)
+        .map(|i| {
+            let n = lo + (hi - lo) * (i as f32 + 0.5) / N as f32;
+            let t = m.torque_at(n);
+            (t, t * n * rad)
+        })
+        .collect();
+    let t_max = pts.iter().map(|p| p.0).fold(1.0, f32::max);
+    let p_max = pts.iter().map(|p| p.1).fold(1.0, f32::max);
+    let bar = |h: f32, c: u32| {
+        El::new().with_style(|s| {
+            s.size(Val::Px(3.0), Val::Px(h.max(1.0)))
+                .bg(Color::hex(c))
+                .margin([0.0, 1.0, 0.0, 0.0])
+        })
+    };
+    let bars: Vec<El> = pts
+        .iter()
+        .map(|&(t, p)| {
+            El::new()
+                .with_style(|s| {
+                    s.row()
+                        .size(Val::Px(9.0), Val::Px(H))
+                        .align_items(Align::End)
+                })
+                .children([bar(t / t_max * H, 0x4f9ad8), bar(p / p_max * H, 0xe38b2c)])
+        })
+        .collect();
+    El::new().with_style(|s| s.column()).children([
+        El::text(format!(
+            "Torque (blue) and power (orange), {:.0} to {:.0} rpm",
+            lo, hi
+        ))
+        .class("caption"),
+        El::new()
+            .with_style(|s| {
+                s.row()
+                    .size(Val::Auto, Val::Px(H))
+                    .align_items(Align::End)
+                    .margin([4.0, 4.0, 6.0, 4.0])
+            })
+            .children(bars),
+    ])
+}
+
 fn part_values(ed: &Editor) -> (Value, Value) {
     let Some(p) = ed.selected_part() else {
         return (Value::Null, Value::Null);
@@ -664,6 +899,10 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
         };
         let (verb, arg) = rest.split_once(':').unwrap_or((rest, ""));
         if verb == "fly" {
+            // Off the engine stand before flying.
+            if world.resource::<Editor>().bench.is_some() {
+                world.resource_mut::<Editor>().toggle_bench();
+            }
             crate::flight::toggle(world);
             continue;
         }
@@ -783,6 +1022,22 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                 }
             }
             "delete" => ed.delete_selected(),
+            "bench" => ed.toggle_bench(),
+            // A standard engine: every engine param of the part from it.
+            "std" => {
+                if let Some(id) = sel {
+                    let i: usize = arg.parse().unwrap_or(0);
+                    ed.edit(|d| {
+                        if let Some(p) = d.part_mut(id)
+                            && let Some(st) = power::standards(p.part).get(i)
+                        {
+                            for (k, v) in power::standard_params(p.part, st.name) {
+                                p.set(k, v);
+                            }
+                        }
+                    });
+                }
+            }
             "choice" => {
                 if let (Some(id), Some((key, v))) = (sel, arg.split_once(':')) {
                     let v: f32 = v.parse().unwrap_or(0.0);

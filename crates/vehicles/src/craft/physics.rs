@@ -1,6 +1,6 @@
 //! Each part's physical numbers at its size: dry mass, propellant, centre of mass and
 //! inertia, and the engine models (a rocket engine from its cycle, propellants and nozzle; jets,
-//! propellers and ship screws from thrust and power).
+//! propellers and ship screws from the designed engine, see [`engine`]).
 //!
 //! Masses come from what the parts are made of: tank walls scale with area and with radius
 //! (a wider tank at the same pressure needs a thicker wall), engines from thrust-to-weight
@@ -11,9 +11,9 @@ use std::f32::consts::{PI, TAU};
 
 use engine_core::math::{Vec2, Vec3};
 
-use super::Params;
 use super::catalog::PartKind;
 use super::geometry::{Form, envelope_stations};
+use super::{Params, engine};
 use crate::rocket::Propellant;
 
 /// Standard gravity, m/s².
@@ -297,30 +297,40 @@ pub struct JetModel {
     pub afterburner: bool,
 }
 
-/// Fan diameter from thrust and bypass ratio, calibrated on the CFM56-7 (121 kN, BPR 5.5,
-/// 1.55 m fan) and F404 (79 kN wet, BPR 0.34, 0.89 m). Thrust-to-weight ≈ 5.5 (6.5 with
-/// afterburner at its wet thrust).
+/// A jet's size and mass from its designed cycle ([`engine::model`]): the face diameter from
+/// its airflow, the nacelle around it, the length from its stages and afterburner.
 pub fn jet(p: &Params) -> JetModel {
-    let kn = p.get("thrust_kn");
-    let bpr = p.get("bypass");
-    let ab = p.flag("afterburner");
-    let fan_d = 0.089 * kn.sqrt() * (1.0 + bpr).powf(0.25);
-    let fan_r = fan_d * 0.5;
-    let radius = fan_r * 1.14;
-    let length = fan_d * (2.2 - 0.08 * bpr.min(10.0)) + if ab { fan_d * 1.6 } else { 0.0 };
+    let m = engine::model(PartKind::Jet, p);
+    let face = match engine::design(PartKind::Jet, p) {
+        Some(engine::Design::Turbine(t)) => t.face_diameter(),
+        _ => 1.0,
+    };
+    let fan_r = face * 0.5;
     JetModel {
-        thrust_n: kn * 1_000.0,
+        thrust_n: m.thrust_n,
         fan_radius: fan_r,
-        radius,
-        length,
-        mass_kg: kn * 1_000.0 / (G0 * if ab { 6.5 } else { 5.5 }),
-        afterburner: ab,
+        radius: fan_r * 1.14,
+        length: m.size.z,
+        mass_kg: m.mass_kg,
+        afterburner: p.flag("afterburner"),
     }
 }
 
-/// The cowling radius of a propeller engine (grows with power: a 220 kW flat six ≈ 0.42 m).
+/// The cowling radius of a propeller engine: round enough for the engine inside (a flat four
+/// ≈ 0.45 m, a nine-cylinder radial ≈ 0.75 m).
 pub fn propeller_cowl_radius(p: &Params) -> f32 {
-    (0.42 * (p.get("power_kw") / 220.0).powf(0.33)).min(p.get("diameter") * 0.3)
+    let m = engine::model(PartKind::Propeller, p);
+    let s = m.size;
+    let r = match engine::design(PartKind::Propeller, p) {
+        Some(engine::Design::Piston(e)) if e.layout == engine::Layout::Radial => s.x * 0.53,
+        Some(engine::Design::Piston(e)) if e.layout == engine::Layout::Flat => {
+            0.5 * s.x.max(s.y) * 0.98
+        }
+        // Inline and V engines stand tall in a round cowl (their exhaust stubs poke through).
+        Some(engine::Design::Piston(_)) => 0.5 * s.x.max(s.y) * 1.25,
+        _ => 0.5 * s.x.max(s.y) * 1.05,
+    };
+    r.clamp(0.12, p.get("diameter") * 0.42)
 }
 
 /// A propeller's or screw's static thrust (N) from momentum theory with a figure of merit,
@@ -335,12 +345,13 @@ pub fn screw_thrust(power_w: f32, diameter: f32, rho: f32) -> (f32, f32) {
     (t, v0)
 }
 
-/// The motor box's size (inside a car body), m.
+/// The powertrain's size inside a car body (engine and gearbox, or motor and inverter), m:
+/// width, height, length.
 pub fn motor_size(p: &Params) -> Vec3 {
-    let kw = p.get("power_kw");
-    match p.choice("type") {
-        2 => Vec3::new(0.7, 0.35, 0.6) * (kw / 250.0).powf(0.2),
-        _ => Vec3::new(0.65, 0.62, 0.75) * (kw / 250.0).powf(0.28),
+    let m = engine::model(PartKind::Motor, p);
+    match m.family {
+        engine::Family::Electric => Vec3::new(m.size.x * 2.2, m.size.y, m.size.z * 1.3),
+        _ => m.size,
     }
 }
 
@@ -438,9 +449,10 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
         PartKind::Jet => jet(p).mass_kg,
         PartKind::Propeller => {
             com.y = propeller_cowl_radius(p) * 1.2;
-            0.8 * p.get("power_kw") + 6.0 * p.get("diameter").powi(2) * p.get("blades")
+            engine::model(kind, p).mass_kg + 6.0 * p.get("diameter").powi(2) * p.get("blades")
         }
-        PartKind::Screw => 0.9 * p.get("power_kw") + 70.0 * p.get("diameter").powi(2) + 15.0,
+        // The engine sits in the hull ahead of its shaft; screw, shaft and strut.
+        PartKind::Screw => engine::model(kind, p).mass_kg + 70.0 * p.get("diameter").powi(2) + 15.0,
         PartKind::Wing => {
             let span = p.get("span");
             let area_plan = span * 0.5 * (p.get("root_chord") + p.get("tip_chord"));
@@ -468,15 +480,16 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
             (area * 29.0 + 160.0) * k
         }
         PartKind::Motor => {
-            let kw = p.get("power_kw");
-            match p.choice("type") {
-                // Motor and inverter, plus the battery pack under the floor.
-                2 => {
+            let m = engine::model(kind, p);
+            let kw = m.peak_power_w * 1e-3;
+            match m.family {
+                // Motor, inverter and the battery pack under the floor.
+                engine::Family::Electric => {
                     com.y = -motor_size(p).y * 0.9;
-                    kw * 0.3 + kw * 1.5
+                    m.mass_kg + 0.15 * kw
                 }
-                1 => kw * 1.15 + 70.0,
-                _ => kw * 0.72 + 60.0,
+                // Engine plus gearbox, clutch and cooling (≈ 40 kg + 0.15 kg per kW).
+                _ => m.mass_kg + 40.0 + 0.15 * kw,
             }
         }
         PartKind::Hull => {

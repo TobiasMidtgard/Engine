@@ -20,6 +20,7 @@ use std::f32::consts::PI;
 use engine_core::math::{Mat3, Vec3};
 
 use super::catalog::PartKind;
+use super::engine;
 use super::geometry::{BodyShape, Form, HullShape};
 use super::physics::{self, G0, SEA_LEVEL_RHO};
 use super::resolve::{Placed, bounds};
@@ -503,7 +504,7 @@ fn plane_stats(placed: &[Placed], s: &mut CraftStats) {
             }
             PartKind::Propeller => {
                 let (t, v0) = physics::screw_thrust(
-                    p.params.get("power_kw") * 1000.0,
+                    engine::model(p.kind, &p.params).peak_power_w,
                     p.params.get("diameter"),
                     SEA_LEVEL_RHO,
                 );
@@ -614,7 +615,7 @@ fn car_stats(placed: &[Placed], s: &mut CraftStats) {
     let power: f32 = placed
         .iter()
         .filter(|p| p.kind == PartKind::Motor)
-        .map(|p| p.params.get("power_kw") * 1000.0)
+        .map(|p| engine::model(p.kind, &p.params).peak_power_w)
         .sum();
     if power <= 0.0 {
         s.warnings
@@ -762,7 +763,7 @@ fn boat_stats(placed: &[Placed], s: &mut CraftStats) {
     let power: f32 = placed
         .iter()
         .filter(|p| p.kind == PartKind::Screw)
-        .map(|p| p.params.get("power_kw"))
+        .map(|p| engine::model(p.kind, &p.params).peak_power_w * 1e-3)
         .sum();
     let hull_speed = 2.43 * (h.length * 0.95).sqrt() * 0.5144;
     s.line("Hull speed", format!("{:.0} kn", hull_speed / 0.5144));
@@ -822,7 +823,7 @@ fn airship_stats(placed: &[Placed], s: &mut CraftStats) {
     let power: f32 = placed
         .iter()
         .filter(|p| p.kind == PartKind::Propeller)
-        .map(|p| p.params.get("power_kw") * 1000.0)
+        .map(|p| engine::model(p.kind, &p.params).peak_power_w)
         .sum();
     if power > 0.0 {
         // Airship drag: Cd 0.025 on the volume to the 2/3.

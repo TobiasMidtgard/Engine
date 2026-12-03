@@ -349,15 +349,20 @@ pub fn engine_state(
         let level = p.engines.iter().map(|e| e.level).fold(0.0, f32::max);
         let thrust: f32 = p.engines.iter().map(|e| e.thrust_n).sum();
         let boost = controls.is_some_and(|c| c.boost);
-        let (kind, idle, max) = match first.kind {
-            // A light-aircraft flat four: 700 rpm idle, 2 700 rpm at full power.
-            PropulsorKind::Propeller { .. } => {
-                (EngineKind::Piston { cylinders: 4 }, 700.0, 2_700.0)
-            }
-            PropulsorKind::Jet => (EngineKind::Turbine, 3_000.0, 10_000.0),
-            PropulsorKind::Rocket { .. } => (EngineKind::Rocket, 0.0, 0.0),
-            // A marine diesel.
-            PropulsorKind::Screw { .. } => (EngineKind::Piston { cylinders: 6 }, 650.0, 2_400.0),
+        let (kind, idle, max) = match first.voice {
+            Some(v) => (v.kind, v.idle_rpm, v.max_rpm),
+            None => match first.kind {
+                // A light-aircraft flat four: 700 rpm idle, 2 700 rpm at full power.
+                PropulsorKind::Propeller { .. } => {
+                    (EngineKind::Piston { cylinders: 4 }, 700.0, 2_700.0)
+                }
+                PropulsorKind::Jet => (EngineKind::Turbine, 3_000.0, 10_000.0),
+                PropulsorKind::Rocket { .. } => (EngineKind::Rocket, 0.0, 0.0),
+                // A marine diesel.
+                PropulsorKind::Screw { .. } => {
+                    (EngineKind::Piston { cylinders: 6 }, 650.0, 2_400.0)
+                }
+            },
         };
         let rpm = if max > 0.0 {
             idle + (max - idle) * level
@@ -375,6 +380,8 @@ pub fn engine_state(
             thrust_n: thrust,
             boost: if boost && first.kind == PropulsorKind::Jet {
                 1.0
+            } else if first.voice.is_some_and(|v| v.turbo) {
+                level
             } else {
                 0.0
             },

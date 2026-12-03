@@ -7,10 +7,12 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use engine_core::math::{Mat4, Quat, Vec2, Vec3};
 use engine_render::Mesh;
 
+use super::engines::{self, Dress, Drives};
 use super::materials::Mat;
 use super::shapes::*;
 use crate::craft::Params;
 use crate::craft::catalog::PartKind;
+use crate::craft::engine;
 use crate::craft::geometry::{Form, HullShape, hull_section, lathe_radius, sizes};
 use crate::craft::physics;
 use crate::models::aircraft::toolkit::{self, merged, remap_uv};
@@ -81,6 +83,8 @@ impl Drawn {
 pub struct Context {
     /// The waterline above a hull's keel, m.
     pub waterline: Option<f32>,
+    /// Drawn by itself on a stand (an engine opened up in the engine designer).
+    pub bench: bool,
 }
 
 fn piece(mat: Mat, mesh: Mesh) -> Piece {
@@ -116,15 +120,15 @@ pub fn draw(kind: PartKind, p: &Params, paint: Paint, ctx: Context) -> Drawn {
         PartKind::Warhead => warhead(&mut d, p, paint),
         PartKind::Booster => booster(&mut d, p, paint),
         PartKind::RocketEngine => rocket_engine(&mut d, p, paint),
-        PartKind::Jet => jet(&mut d, p, paint),
-        PartKind::Propeller => propeller(&mut d, p, paint),
-        PartKind::Screw => screw(&mut d, p),
+        PartKind::Jet => jet(&mut d, p, paint, ctx),
+        PartKind::Propeller => propeller(&mut d, p, paint, ctx),
+        PartKind::Screw => screw(&mut d, p, ctx),
         PartKind::Wing | PartKind::Fin | PartKind::Rudder => panel(&mut d, kind, p, paint),
         PartKind::Wheel => wheel(&mut d, p),
         PartKind::Gear => gear(&mut d, p, paint),
         PartKind::Leg => leg(&mut d, p, paint),
         PartKind::CarBody => super::car_body::draw(&mut d, p, paint),
-        PartKind::Motor => motor(&mut d, p),
+        PartKind::Motor => motor(&mut d, p, paint, ctx),
         PartKind::Hull => hull(&mut d, p, paint, ctx),
         PartKind::Gondola => gondola(&mut d, p, paint),
         PartKind::Envelope => envelope(&mut d, p, paint),
@@ -1011,9 +1015,38 @@ fn rocket_engine(d: &mut Drawn, p: &Params, paint: Paint) {
 
 // ------------------------------------------------------------------------ air breathing
 
-fn jet(d: &mut Drawn, p: &Params, paint: Paint) {
+fn jet(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
     let j = physics::jet(p);
     let (r, l) = (j.radius, j.length);
+    if (ctx.bench || p.choice("cowl") == 1)
+        && let Some(des) = engine::design(PartKind::Jet, p)
+    {
+        // Cut away: every compressor and turbine stage, the combustor, the afterburner.
+        let m = engine::model(PartKind::Jet, p);
+        for pc in engines::draw(
+            &des,
+            &m,
+            Dress {
+                accent: paint.accent,
+                drives: Drives::Thrust,
+                reduction: 1.0,
+                stand: ctx.bench,
+            },
+        ) {
+            d.add(pc.mat, pc.mesh);
+        }
+        if !ctx.bench {
+            d.add(
+                Mat::Panels(paint.own),
+                rbox(
+                    Vec3::new(r * 1.1, l * 0.1, 0.0),
+                    Vec3::new(r * 0.25, l * 0.32, r * 0.09),
+                    r * 0.06,
+                ),
+            );
+        }
+        return;
+    }
     let seg = seg_for(r).max(64);
     let (yt, yb) = (l * 0.5, -l * 0.5);
     // Cowl: inlet lip at the top (+Y, forward), nozzle at the bottom.
@@ -1150,53 +1183,131 @@ fn jet(d: &mut Drawn, p: &Params, paint: Paint) {
     );
 }
 
-fn propeller(d: &mut Drawn, p: &Params, paint: Paint) {
+fn propeller(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
     let r = physics::propeller_cowl_radius(p);
     let l = r * 3.2;
     let seg = seg_for(r).max(48);
-    // Cowling with cooling inlets and exhaust stubs.
-    d.add(
-        Mat::Panels(paint.own),
-        revolve(
-            &[
-                (0.0, r),
-                (l * 0.7, r * 0.95),
-                (l * 0.96, r * 0.6),
-                (l, r * 0.56),
-            ],
-            seg,
-            0.0,
-            40.0,
-        ),
+    let design = engine::design(PartKind::Propeller, p);
+    let radial = matches!(
+        design,
+        Some(engine::Design::Piston(e)) if e.layout == engine::Layout::Radial
     );
-    d.add(Mat::Trim, annulus(l * 0.98, r * 0.32, r * 0.56, seg, false));
-    for s in [-1.0f32, 1.0] {
-        for k in 0..3 {
-            let y = l * (0.35 + 0.1 * k as f32);
-            let base = Vec3::new(s * r * 0.92, y, -r * 0.2);
-            d.add(
-                Mat::HotSteel,
-                rod(
-                    base,
-                    base + Vec3::new(s * r * 0.15, -r * 0.08, 0.0),
-                    r * 0.05,
-                    8,
-                ),
-            );
+    let open = ctx.bench || p.choice("cowl") == 1;
+    // The engine, its propeller flange at the front of the cowling.
+    let mut ring_at = l * 0.75;
+    if (radial || open)
+        && let Some(des) = design
+    {
+        let m = engine::model(PartKind::Propeller, p);
+        let dress = Dress {
+            accent: paint.accent,
+            drives: Drives::Propeller,
+            reduction: p.get("reduction"),
+            stand: ctx.bench,
+        };
+        let pieces = engines::draw(&des, &m, dress);
+        let front = pieces
+            .iter()
+            .flat_map(|pc| pc.mesh.vertices.iter())
+            .map(|v| v.position[1])
+            .fold(f32::MIN, f32::max);
+        let lift = match des {
+            engine::Design::Piston(e) => -engines::prop_offset(&e, dress),
+            _ => 0.0,
+        };
+        let at = Vec3::new(0.0, l - front, lift);
+        ring_at = at.y;
+        for pc in pieces {
+            d.add(pc.mat, moved(pc.mesh, at));
         }
     }
-    // Spinner and blades turn about +Y from the hub.
+    if ctx.bench {
+        // On the stand: the bare engine, no cowling or propeller.
+        return;
+    }
+    if radial {
+        // A ring cowl around the cylinder heads (they show at the front), and a fairing that
+        // tapers back from it.
+        let (a, b) = (ring_at - r * 0.55, (ring_at + r * 0.5).min(l));
+        let ring = [
+            (a, r * 0.94),
+            (a + r * 0.2, r * 1.0),
+            (b - r * 0.08, r * 0.98),
+            (b, r * 0.88),
+        ];
+        d.add(Mat::Panels(paint.own), revolve(&ring, seg, 0.0, 40.0));
+        let inner: Vec<(f32, f32)> = ring.iter().map(|&(y, rr)| (y, rr * 0.96)).collect();
+        d.add(Mat::Gunmetal, revolve_in(&inner, seg, 40.0));
+        // The fairing narrows back to the fuselage, closed at its root.
+        d.add(
+            Mat::Panels(paint.own),
+            revolve(
+                &[
+                    (0.0, r * 0.5),
+                    (a * 0.45, r * 0.72),
+                    (a * 0.8, r * 0.9),
+                    (a, r * 0.94),
+                ],
+                seg,
+                0.0,
+                40.0,
+            ),
+        );
+        d.add(
+            Mat::Panels(paint.own),
+            annulus(0.0, 0.0, r * 0.5, seg, true),
+        );
+    } else {
+        // Cowling with cooling inlets and exhaust stubs (cut open to show the engine).
+        let prof = [
+            (0.0, r),
+            (l * 0.7, r * 0.95),
+            (l * 0.96, r * 0.6),
+            (l, r * 0.56),
+        ];
+        if open {
+            d.add(
+                Mat::Panels(paint.own),
+                revolve_arc(&prof, seg, 0.0, 40.0, 0.17, 4.54, false),
+            );
+            let inner: Vec<(f32, f32)> = prof.iter().map(|&(y, rr)| (y, rr * 0.97)).collect();
+            d.add(
+                Mat::Satin(0xb9bec2),
+                revolve_arc(&inner, seg, 0.0, 40.0, 0.17, 4.54, true),
+            );
+        } else {
+            d.add(Mat::Panels(paint.own), revolve(&prof, seg, 0.0, 40.0));
+            d.add(Mat::Trim, annulus(l * 0.98, r * 0.32, r * 0.56, seg, false));
+            for s in [-1.0f32, 1.0] {
+                for k in 0..3 {
+                    let y = l * (0.35 + 0.1 * k as f32);
+                    let base = Vec3::new(s * r * 0.92, y, -r * 0.2);
+                    d.add(
+                        Mat::HotSteel,
+                        rod(
+                            base,
+                            base + Vec3::new(s * r * 0.15, -r * 0.08, 0.0),
+                            r * 0.05,
+                            8,
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    // Spinner and blades turn about +Y from the hub (a small hub cap on a radial, whose
+    // cylinders show).
+    let sp_r = if radial { r * 0.28 } else { r * 0.5 };
     let hub = Vec3::new(0.0, l + r * 0.05, 0.0);
     let spinner: Vec<(f32, f32)> = (0..=10)
         .map(|k| {
             let t = k as f32 / 10.0;
             (
-                r * 1.1 * t,
-                r * 0.5
-                    * (1.0 - t * t)
-                        .max(0.0)
-                        .sqrt()
-                        .max(if k == 10 { 0.0 } else { 0.02 }),
+                sp_r * 2.2 * t,
+                sp_r * (1.0 - t * t)
+                    .max(0.0)
+                    .sqrt()
+                    .max(if k == 10 { 0.0 } else { 0.02 }),
             )
         })
         .collect();
@@ -1210,7 +1321,7 @@ fn propeller(d: &mut Drawn, p: &Params, paint: Paint) {
     for k in 0..blades {
         let a = k as f32 / blades as f32 * TAU;
         let q = Quat::from_rotation_z(a);
-        let root = r * 0.42;
+        let root = sp_r * 0.84;
         let chord = |t: f32| {
             let c = rad * 0.16 * (1.0 - 0.3 * t);
             if t > 0.82 {
@@ -1240,7 +1351,7 @@ fn propeller(d: &mut Drawn, p: &Params, paint: Paint) {
         pieces.push(piece(Mat::Trim, blade));
         pieces.push(piece(Mat::Satin(0xe2b21b), tip));
     }
-    let blur_disc = revolve(&[(0.0, rad), (0.0, r * 0.4)], 64, 0.0, 89.0);
+    let blur_disc = revolve(&[(0.0, rad), (0.0, sp_r * 0.8)], 64, 0.0, 89.0);
     d.movers.push(Mover::Prop {
         hub,
         axis: Vec3::Y,
@@ -1252,9 +1363,34 @@ fn propeller(d: &mut Drawn, p: &Params, paint: Paint) {
     });
 }
 
-fn screw(d: &mut Drawn, p: &Params) {
+fn screw(d: &mut Drawn, p: &Params, ctx: Context) {
     let dia = p.get("diameter");
     let rr = dia * 0.5;
+    if ctx.bench
+        && let Some(des) = engine::design(PartKind::Screw, p)
+    {
+        // On the stand: the engine ahead of its shaft.
+        let m = engine::model(PartKind::Screw, p);
+        let pieces = engines::draw(
+            &des,
+            &m,
+            Dress {
+                accent: 0x3d5a7a,
+                drives: Drives::Shaft,
+                reduction: p.get("reduction"),
+                stand: true,
+            },
+        );
+        let back = pieces
+            .iter()
+            .flat_map(|pc| pc.mesh.vertices.iter())
+            .map(|v| v.position[1])
+            .fold(f32::MAX, f32::min);
+        let at = Vec3::new(0.0, dia * 1.6 - back, 0.0);
+        for pc in pieces {
+            d.add(pc.mat, moved(pc.mesh, at));
+        }
+    }
     // Shaft forward to the strut (and on into the hull), the strut up to the pylon node.
     let shaft_r = (dia * 0.045).max(0.012);
     d.add(
@@ -1671,53 +1807,39 @@ fn leg(d: &mut Drawn, p: &Params, paint: Paint) {
     );
 }
 
-fn motor(d: &mut Drawn, p: &Params) {
-    let s = physics::motor_size(p);
-    let electric = p.choice("type") == 2;
-    if electric {
-        d.add(
-            Mat::Gunmetal,
-            rbox(Vec3::new(0.0, -s.y * 0.5, 0.0), s * 0.5, 0.03),
-        );
-        d.add(
-            Mat::Satin(0xe36b1a),
-            rod(
-                Vec3::new(-s.x * 0.4, -s.y * 0.15, -s.z * 0.5),
-                Vec3::new(s.x * 0.4, -s.y * 0.15, -s.z * 0.5),
-                0.025,
-                10,
-            ),
-        );
+fn motor(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
+    let Some(design) = engine::design(PartKind::Motor, p) else {
         return;
-    }
-    // Block, two cylinder heads (V) and a plenum.
-    d.add(
-        Mat::Gunmetal,
-        rbox(
-            Vec3::new(0.0, -s.y * 0.62, 0.0),
-            Vec3::new(s.x * 0.32, s.y * 0.38, s.z * 0.5),
-            0.03,
-        ),
+    };
+    let m = engine::model(PartKind::Motor, p);
+    let pieces = engines::draw(
+        &design,
+        &m,
+        Dress {
+            accent: paint.accent,
+            drives: Drives::Wheels,
+            reduction: 1.0,
+            stand: ctx.bench,
+        },
     );
-    for side in [-1.0f32, 1.0] {
-        d.add(
-            Mat::Satin(0x8c1d1d),
-            rbox_rot(
-                Vec3::new(side * s.x * 0.3, -s.y * 0.28, 0.0),
-                Vec3::new(s.x * 0.12, s.y * 0.1, s.z * 0.46),
-                0.02,
-                Quat::from_rotation_z(side * 0.5),
-            ),
-        );
+    // Engine frame (crank along +Y, front at +Y, up +Z) to the car's (front −Z, up +Y),
+    // hanging under the engine node.
+    let q = Quat::from_rotation_x(-FRAC_PI_2);
+    // On the stand the crank sits at the part's origin (the stand's floor is known from there).
+    let top = if ctx.bench { 0.0 } else { top_of(&pieces, q) };
+    for pc in pieces {
+        d.add(pc.mat, placed(pc.mesh, q, Vec3::new(0.0, -top, 0.0)));
     }
-    d.add(
-        Mat::Alloy,
-        rbox(
-            Vec3::new(0.0, -s.y * 0.12, 0.0),
-            Vec3::new(s.x * 0.12, s.y * 0.1, s.z * 0.4),
-            0.03,
-        ),
-    );
+}
+
+/// The highest point of pieces turned by `q` (along +Y).
+fn top_of(pieces: &[Piece], q: Quat) -> f32 {
+    pieces
+        .iter()
+        .flat_map(|pc| pc.mesh.vertices.iter())
+        .map(|v| (q * Vec3::from(v.position)).y)
+        .fold(f32::MIN, f32::max)
+        .max(0.0)
 }
 
 // ------------------------------------------------------------------------ water and air
