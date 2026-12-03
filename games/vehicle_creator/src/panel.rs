@@ -94,6 +94,10 @@ pub fn setup(world: &mut World) {
             ("Fly", "vc.fly"),
             ("{vc_pilot}", "vc.pilot"),
         ]))
+        .child(button_row(&[
+            ("{vc_road}", "vc.road"),
+            ("{vc_crash}", "vc.crash"),
+        ]))
         .children(preset_rows)
         .child(
             El::new()
@@ -122,6 +126,7 @@ pub fn setup(world: &mut World) {
         .child(El::text("{vc_title}").class("title"))
         .child(El::text("{vc_flight}").class("caption"))
         .child(El::text("{vc_fdata}").class("caption"))
+        .children((0..6).map(|i| El::text(format!("{{vc_car{i}}}")).class("caption")))
         .child(
             El::new()
                 .id("vc_right")
@@ -1009,6 +1014,16 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
             f.manual = !f.manual;
             continue;
         }
+        if verb == "road" {
+            let mut f = world.resource_mut::<crate::flight::Flight>();
+            f.road = (f.road + 1) % crate::flight::ROADS.len();
+            continue;
+        }
+        if verb == "crash" {
+            let mut f = world.resource_mut::<crate::flight::Flight>();
+            f.crash = !f.crash;
+            continue;
+        }
         if verb == "airstart" || verb == "airspeed" {
             let i: usize = arg.parse().unwrap_or(0);
             {
@@ -1293,6 +1308,25 @@ pub fn sync(world: &mut World) {
         }
         .to_string();
         let tunnel_line = world.resource::<TunnelLab>().line.clone();
+        let (road, crash, car) = {
+            let f = world.resource::<crate::flight::Flight>();
+            (
+                format!(
+                    "Road: {}",
+                    crate::flight::ROADS[f.road.min(crate::flight::ROADS.len() - 1)].0
+                ),
+                if f.crash {
+                    format!("Crash test {:.0} km/h: on", crate::flight::CRASH_KMH)
+                } else {
+                    "Crash test: off".to_string()
+                },
+                if f.active() {
+                    f.car.clone()
+                } else {
+                    f.report.clone()
+                },
+            )
+        };
         let seen = world.resource::<CreatorUi>().data_version;
         let mut data = world.resource_mut::<UiData>();
         let before = data.version;
@@ -1303,6 +1337,14 @@ pub fn sync(world: &mut World) {
             ("vc_fdata", fdata),
             ("vc_pilot", pilot),
             ("vc_tunnel", tunnel_line),
+            ("vc_road", road),
+            ("vc_crash", crash),
+            ("vc_car0", car.first().cloned().unwrap_or_default()),
+            ("vc_car1", car.get(1).cloned().unwrap_or_default()),
+            ("vc_car2", car.get(2).cloned().unwrap_or_default()),
+            ("vc_car3", car.get(3).cloned().unwrap_or_default()),
+            ("vc_car4", car.get(4).cloned().unwrap_or_default()),
+            ("vc_car5", car.get(5).cloned().unwrap_or_default()),
         ] {
             if data.get(k).and_then(|x| x.as_str()) != Some(v.as_str()) {
                 data.set(k, v);

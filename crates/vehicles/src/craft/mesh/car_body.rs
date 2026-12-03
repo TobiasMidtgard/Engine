@@ -478,6 +478,9 @@ impl Body {
 
 /// Draw a car body (part local: ground at y = 0, nose toward −Z).
 pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
+    if matches!(p.choice("style"), COUPE | super::car_sculpt::SALOON) {
+        return super::car_sculpt::draw(d, p, paint);
+    }
     let body = Body::new(p);
     let b = body.b;
     let shell = |q: Vec3| body.shell(q);
@@ -803,7 +806,8 @@ mod tests {
             accent: 0xffcc00,
             trim: 0x333333,
         };
-        for style in [0usize, 1, 2, 3] {
+        // Coupés and saloons are sculpted (`car_sculpt`), with their own tests.
+        for style in [2usize, 3] {
             let p = Part::new(PartKind::CarBody)
                 .with("style", style as f32)
                 .all_params();
@@ -838,7 +842,8 @@ mod tests {
             accent: 0xffcc00,
             trim: 0x333333,
         };
-        for style in [0usize, 1, 2, 3] {
+        // Coupés and saloons are sculpted (`car_sculpt`), with their own tests.
+        for style in [2usize, 3] {
             let p = Part::new(PartKind::CarBody)
                 .with("style", style as f32)
                 .all_params();

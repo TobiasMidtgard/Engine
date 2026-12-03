@@ -189,6 +189,14 @@ pub struct DrivetrainState {
     pub reverse_hold: f32,
     /// Seconds since the last gear change (keeps the automatic from hunting).
     pub since_shift: f32,
+    /// Fraction of the engine's power it can still make (a holed radiator overheats it,
+    /// a crash can damage it): 1 = healthy.
+    pub health: f32,
+    /// Seconds the engine has run, and of those near the redline.
+    pub run_s: f32,
+    pub redline_s: f32,
+    /// Heat the clutch has absorbed slipping, J (its wear).
+    pub clutch_j: f32,
 }
 
 impl Default for DrivetrainState {
@@ -202,6 +210,10 @@ impl Default for DrivetrainState {
             throttle: 0.0,
             reverse_hold: 0.0,
             since_shift: 0.0,
+            health: 1.0,
+            run_s: 0.0,
+            redline_s: 0.0,
+            clutch_j: 0.0,
         }
     }
 }
@@ -415,7 +427,16 @@ impl Drivetrain {
         }
         let throttle = throttle.max(idle_throttle);
         let t_engine = engine.torque(rpm_now, throttle);
+        let t_engine = if t_engine > 0.0 {
+            t_engine * self.state.health.clamp(0.0, 1.0)
+        } else {
+            t_engine
+        };
         self.state.engine_torque_nm = t_engine;
+        self.state.run_s += dt;
+        if rpm_now > engine.redline_rpm * 0.9 {
+            self.state.redline_s += dt;
+        }
         self.state.throttle = throttle;
 
         let mut t_clutch = 0.0;
@@ -449,6 +470,7 @@ impl Drivetrain {
             let lock = ((w_e - w_t) / dt + t_engine / engine.inertia)
                 / (1.0 / engine.inertia + ratio * ratio * eff / i_wheels);
             t_clutch = lock.clamp(-cap, cap);
+            self.state.clutch_j += (t_clutch * (w_e - w_t)).abs() * dt;
             let t_out = t_clutch * ratio * eff;
             for a in &self.axles {
                 let t_axle = t_out * a.split;

@@ -148,6 +148,18 @@ pub const FINISHES: &[&str] = &[
 pub const NOSES: &[&str] = &["ogive", "conic", "blunt", "von Karman"];
 pub const CONTROLS: &[&str] = &["none", "aileron", "elevator", "rudder", "elevon", "flap"];
 pub const WHEEL_STYLES: &[&str] = &["road", "off-road", "aircraft"];
+/// Tyre compounds, in `carsim::Compound` order.
+pub const COMPOUNDS: &[&str] = &[
+    "street",
+    "performance",
+    "semi-slick",
+    "slick",
+    "all-season",
+    "winter",
+    "studded",
+];
+/// Brake pads, in `carsim::Pad` order.
+pub const PADS: &[&str] = &["street", "sport", "race", "carbon-ceramic"];
 pub const BODY_STYLES: &[&str] = &["coupe", "saloon", "pickup", "van", "buggy"];
 pub const LAYOUTS: &[&str] = &["inline", "V", "flat", "radial"];
 pub const STROKES: &[&str] = &["four-stroke", "two-stroke"];
@@ -615,7 +627,54 @@ pub static CATALOG: &[PartDef] = &[
             pick("drive", "Driven", ON_OFF, 1.0),
             pick("brake", "Brakes", ON_OFF, 1.0),
             pick("style", "Style", WHEEL_STYLES, 0.0),
-            num("grip", "Tyre grip", 0.6, 1.6, 1.1, 0.01, "")
+            pick("compound", "Tyre compound", COMPOUNDS, 1.0),
+            num("grip_trim", "Grip trim", 0.8, 1.2, 1.0, 0.01, "x"),
+            num(
+                "pressure",
+                "Tyre pressure (cold)",
+                1.2,
+                3.5,
+                2.3,
+                0.05,
+                "bar"
+            ),
+            num(
+                "ride_hz",
+                "Spring rate (ride frequency)",
+                0.8,
+                4.0,
+                1.8,
+                0.05,
+                "Hz"
+            ),
+            num("progression", "Spring progression", 0.0, 1.5, 0.3, 0.05, ""),
+            num("preload", "Spring preload", 0.0, 3000.0, 0.0, 50.0, "N"),
+            num(
+                "damping",
+                "Damping (of critical)",
+                0.15,
+                0.9,
+                0.42,
+                0.01,
+                ""
+            ),
+            num("rebound", "Rebound to bump", 0.8, 2.5, 1.5, 0.05, "x"),
+            num("damper_knee", "Damper knee", 0.0, 0.5, 0.12, 0.01, "m/s"),
+            num("arb", "Anti-roll bar", 0.0, 3.0, 1.0, 0.05, "x"),
+            num("camber", "Camber", -5.0, 2.0, -1.0, 0.1, "deg"),
+            num("toe", "Toe-in", -1.0, 1.0, 0.05, 0.01, "deg"),
+            num("caster", "Caster", 0.0, 10.0, 5.0, 0.1, "deg"),
+            num(
+                "camber_gain",
+                "Camber gain",
+                -60.0,
+                0.0,
+                -20.0,
+                1.0,
+                "deg/m"
+            ),
+            pick("pads", "Brake pads", PADS, 0.0),
+            pick("vented", "Vented discs", ON_OFF, 1.0)
         ]
     ),
     def!(

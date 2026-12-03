@@ -83,6 +83,13 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             zoom: if vertical { 1.35 } else { 1.5 },
             ..o
         },
+        // A crash test (`--crash`) from abeam and a little above, the barrier ahead of the nose.
+        "crash" => Orbit {
+            yaw: 1.35,
+            pitch: 0.3,
+            zoom: 1.25,
+            ..o
+        },
         // The whole test ground from the air, south-east of the hangar.
         "ground" => Orbit {
             yaw: 0.55,
@@ -187,7 +194,7 @@ impl ShotPlan {
                     if v == "fly" && d.kind == CraftKind::Missile {
                         orbit.zoom *= 1.7;
                     }
-                    let fly_s = (v == "fly").then(|| {
+                    let fly_s = matches!(v.as_str(), "fly" | "crash").then(|| {
                         arg("--fly-s")
                             .and_then(|a| a.parse().ok())
                             .unwrap_or(match d.kind {
@@ -337,6 +344,14 @@ pub fn fly_shots(world: &mut World) {
             // `--air <n>`: aircraft start in the air (an index into `AIR_STARTS`).
             if let Some(i) = arg("--air").and_then(|a| a.parse().ok()) {
                 world.resource_mut::<crate::flight::Flight>().air_start = i;
+            }
+            // `--road <n>`: cars drive on that road (an index into `ROADS`); `--crash`: into
+            // the barrier.
+            if let Some(i) = arg("--road").and_then(|a| a.parse().ok()) {
+                world.resource_mut::<crate::flight::Flight>().road = i;
+            }
+            if std::env::args().any(|a| a == "--crash") {
+                world.resource_mut::<crate::flight::Flight>().crash = true;
             }
             crate::flight::start(world);
             let secs = fly_s.unwrap_or(5.0) as f64;

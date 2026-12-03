@@ -56,7 +56,29 @@ pub struct Flight {
     /// Started in the air: the height (world y) and speed (m/s) the test pilot holds.
     hold_y: Option<f64>,
     air_v: f32,
+    /// The road the car is tested on (an index into [`ROADS`]).
+    pub road: usize,
+    /// A crash test instead of laps: straight into a concrete barrier at [`CRASH_KMH`].
+    pub crash: bool,
+    barrier: Option<Entity>,
+    /// Live car systems for the panel: tyres, brakes, suspension, engine and damage.
+    pub car: Vec<String>,
+    /// What the last test drive wore and broke, kept after it ends.
+    pub report: Vec<String>,
 }
+
+/// Test roads: name, wetness, standing water (m), snow (m), air temperature (°C).
+pub const ROADS: [(&str, f32, f32, f32, f32); 5] = [
+    ("Dry", 0.0, 0.0, 0.0, 18.0),
+    ("Wet", 1.0, 0.0, 0.0, 12.0),
+    ("Flooded", 1.0, 0.004, 0.0, 12.0),
+    ("Snow", 0.3, 0.0, 0.05, -4.0),
+    ("Ice", 1.0, 0.0, 0.0, -6.0),
+];
+
+/// Crash test speed, km/h, and the barrier's distance ahead of the start, m.
+pub const CRASH_KMH: f32 = 56.0;
+const BARRIER_M: f32 = 32.0;
 
 /// Air-start heights above the runway, m (0 = take off from the runway).
 pub const AIR_STARTS: [f32; 4] = [0.0, 150.0, 600.0, 2000.0];
@@ -85,9 +107,9 @@ pub fn toggle(world: &mut World) {
 }
 
 pub fn start(world: &mut World) {
-    let (manual, air_start, air_speed) = {
+    let (manual, air_start, air_speed, road, crash) = {
         let f = world.resource::<Flight>();
-        (f.manual, f.air_start, f.air_speed)
+        (f.manual, f.air_start, f.air_speed, f.road, f.crash)
     };
     let (design, lift, stall) = {
         let e = world.resource::<Editor>();
@@ -126,6 +148,38 @@ pub fn start(world: &mut World) {
             name.to_lowercase()
         );
     }
+    // A crash test: a concrete barrier across the straight, the car already rolling at it.
+    let crash = crash && design.kind == CraftKind::Car;
+    let mut barrier = None;
+    if crash {
+        let at = site + DVec3::new(0.0, 0.75 - lift as f64, -(BARRIER_M as f64));
+        let mut concrete = StandardMaterial::preset(MaterialPreset::Concrete);
+        concrete.base_color = [0.78, 0.77, 0.74, 1.0];
+        barrier = Some(
+            world
+                .spawn((
+                    Name::new("crash barrier"),
+                    Transform::from_translation(at),
+                    engine::world::physics::RigidBody::fixed(),
+                    engine::world::physics::Collider::cuboid(Vec3::new(3.0, 0.75, 0.6)),
+                    MeshRenderer::new(
+                        Shape::Cuboid {
+                            size: [6.0, 1.5, 1.2],
+                        },
+                        concrete,
+                    ),
+                ))
+                .id(),
+        );
+        let v = CRASH_KMH / 3.6;
+        world
+            .entity_mut(body)
+            .insert(engine::world::physics::Velocity {
+                linear: Vec3::NEG_Z * v,
+                angular: Vec3::ZERO,
+            });
+        engine_vehicles::wheels::set_rolling(world, body, v);
+    }
     *world.resource_mut::<Flight>() = Flight {
         body: Some(body),
         t: 0.0,
@@ -147,8 +201,15 @@ pub fn start(world: &mut World) {
         air_speed,
         hold_y: air.map(|_| at.y),
         air_v,
+        road,
+        crash,
+        barrier,
+        car: Vec::new(),
+        report: Vec::new(),
     };
-    let what = if manual {
+    let what = if crash {
+        "crash test into a concrete barrier"
+    } else if manual {
         match design.kind {
             CraftKind::Car => "you drive: W throttle, S brake, A/D steer, Space handbrake",
             CraftKind::Boat => "you helm: W/S ahead and astern, A/D rudder",
@@ -168,11 +229,43 @@ pub fn start(world: &mut World) {
             _ => "first stage lit, the next ones staged as each burns out",
         }
     };
-    world.resource_mut::<Editor>().note =
-        format!("At {}{air_note}: {what}.", ground::site_name(design.kind));
+    let road_note = if design.kind == CraftKind::Car && road > 0 {
+        format!(
+            " on a {} road",
+            ROADS[road.min(ROADS.len() - 1)].0.to_lowercase()
+        )
+    } else {
+        String::new()
+    };
+    let speed_note = if crash {
+        format!(" at {CRASH_KMH:.0} km/h")
+    } else {
+        String::new()
+    };
+    world.resource_mut::<Editor>().note = format!(
+        "At {}{air_note}{road_note}: {what}{speed_note}.",
+        ground::site_name(design.kind)
+    );
 }
 
 pub fn stop(world: &mut World) {
+    // What the car wore and broke, kept for the panel.
+    let report = world
+        .resource::<Flight>()
+        .body
+        .map(|b| car_report(world, b))
+        .unwrap_or_default();
+    if let Some(b) = world.resource::<Flight>().barrier
+        && let Ok(em) = world.get_entity_mut(b)
+    {
+        em.despawn();
+    }
+    // Debris knocked off in a crash.
+    let mut dq = world.query_filtered::<Entity, With<engine_vehicles::crash::Debris>>();
+    let debris: Vec<Entity> = dq.iter(world).collect();
+    for e in debris {
+        world.despawn(e);
+    }
     // Everything the flight made: its body and any stages it dropped.
     let mut q = world.query_filtered::<Entity, (
         Or<(With<engine_vehicles::Vehicle>, With<Rocket>)>,
@@ -184,14 +277,17 @@ pub fn stop(world: &mut World) {
             em.despawn();
         }
     }
-    let (manual, air_start, air_speed) = {
+    let (manual, air_start, air_speed, road, crash) = {
         let f = world.resource::<Flight>();
-        (f.manual, f.air_start, f.air_speed)
+        (f.manual, f.air_start, f.air_speed, f.road, f.crash)
     };
     *world.resource_mut::<Flight>() = Flight {
         manual,
         air_start,
         air_speed,
+        road,
+        crash,
+        report,
         ..Flight::default()
     };
     let mut ed = world.resource_mut::<Editor>();
@@ -215,8 +311,9 @@ pub fn drive_lap(tf: &Transform, speed: f32) -> (f32, f32, f32) {
     let ahead = (12.0 + speed * 0.8).min(40.0);
     let target = ground::TRACK.look_ahead(Vec2::new(p.x, p.z), ahead);
     let (steer, _) = steer_to(tf, target);
-    // Slow for the turns: about 0.9 g round the circuit's radius, and in time to brake.
-    let corner = (0.9 * 9.81 * ground::TRACK.radius).sqrt();
+    // Slow for the turns: about 0.8 g round the circuit's radius (tyres start cold and come
+    // into their window over the lap), and in time to brake.
+    let corner = (0.8 * 9.81 * ground::TRACK.radius).sqrt();
     // Brake in time: the distance to slow to the corner speed at about 0.65 g, plus margin.
     let braking = (speed * speed - corner * corner).max(0.0) / (2.0 * 6.4) + 25.0;
     let next_turn = ground::TRACK.look_ahead(Vec2::new(p.x, p.z), braking);
@@ -321,6 +418,9 @@ pub fn pilot(
         Option<&engine_vehicles::VehicleTelemetry>,
         Option<&engine::world::physics::Velocity>,
         Option<&engine_vehicles::Aircraft>,
+        Option<&engine_vehicles::Wheels>,
+        Option<&engine_vehicles::drivetrain::Drivetrain>,
+        Option<&engine_vehicles::crash::CarDamage>,
     )>,
 ) {
     let Some(body) = flight.body else {
@@ -329,7 +429,9 @@ pub fn pilot(
     for mut t in &mut craft {
         t.translation.y = -10_000.0;
     }
-    let Ok((tf, mut c, mut rocket, tel, vel, aircraft)) = q.get_mut(body) else {
+    let Ok((tf, mut c, mut rocket, tel, vel, aircraft, wheels, drivetrain, damage)) =
+        q.get_mut(body)
+    else {
         return;
     };
     let dt = time.delta_secs();
@@ -379,6 +481,24 @@ pub fn pilot(
         }
     } else {
         match flight.kind {
+            CraftKind::Car if flight.crash => {
+                // Straight at the barrier holding the test speed; brake once it has hit.
+                let hit = damage.is_some_and(|d| d.hits > 0);
+                c.steer = steer_to(
+                    tf,
+                    Vec2::new(
+                        flight.site.x as f32,
+                        flight.site.z as f32 - BARRIER_M - 50.0,
+                    ),
+                )
+                .0;
+                c.throttle = if !hit && speed < CRASH_KMH / 3.6 {
+                    0.5
+                } else {
+                    0.0
+                };
+                c.brake = if hit { 1.0 } else { 0.0 };
+            }
             CraftKind::Car => {
                 let (steer, throttle, brake) = drive_lap(tf, speed);
                 c.steer = steer;
@@ -493,6 +613,198 @@ pub fn pilot(
     };
     if flight.data != data {
         flight.data = data;
+    }
+    let car = match wheels {
+        Some(w) if flight.kind == CraftKind::Car => car_lines(w, drivetrain, damage),
+        _ => Vec::new(),
+    };
+    if flight.car != car {
+        flight.car = car;
+    }
+}
+
+/// Front-left, front-right, rear-left, rear-right of a four-wheeled car (or every wheel).
+fn corners(w: &engine_vehicles::Wheels) -> Vec<&engine_vehicles::wheels::Wheel> {
+    w.wheels.iter().collect()
+}
+
+/// The live readout of a car's systems.
+fn car_lines(
+    w: &engine_vehicles::Wheels,
+    d: Option<&engine_vehicles::drivetrain::Drivetrain>,
+    dmg: Option<&engine_vehicles::crash::CarDamage>,
+) -> Vec<String> {
+    let ws = corners(w);
+    let join = |f: &dyn Fn(&engine_vehicles::wheels::Wheel) -> String| {
+        ws.iter().map(|w| f(w)).collect::<Vec<_>>().join(" ")
+    };
+    let compound = ws.first().map_or("", |w| w.tire.compound.data().name);
+    let mut out = vec![
+        format!(
+            "Tyres ({compound}) °C: {} · bar {}",
+            join(&|w| format!("{:.0}", w.state.tire.surface_c)),
+            join(&|w| format!("{:.2}", w.state.tire.pressure_bar))
+        ),
+        format!(
+            "Grip {} · tread {} mm{}",
+            join(&|w| format!("{:.0}%", w.state.tire.condition * 100.0)),
+            join(&|w| format!("{:.2}", w.state.tire.tread_mm.max(0.0))),
+            if ws.iter().any(|w| w.state.tire.aquaplaning > 0.2) {
+                " · AQUAPLANING"
+            } else {
+                ""
+            }
+        ),
+        format!(
+            "Brakes °C: {} · pads {} · fluid {:.0} °C",
+            join(&|w| format!("{:.0}", w.state.brake.disc_c)),
+            join(&|w| format!("{:.0}%", w.state.brake.factor * 100.0)),
+            ws.iter().map(|w| w.state.brake.fluid_c).fold(0.0, f32::max)
+        ),
+        format!(
+            "Camber {} ° · dampers {} °C",
+            join(&|w| format!(
+                "{:+.1}",
+                w.state.lean.to_degrees() * if w.mount.x >= 0.0 { 1.0 } else { -1.0 }
+            )),
+            join(&|w| format!("{:.0}", w.state.damper_c))
+        ),
+    ];
+    let mut engine = String::new();
+    if let Some(d) = d {
+        engine = format!("Engine power {:.0} %", d.state.health * 100.0);
+    }
+    if let Some(g) = dmg {
+        engine.push_str(&format!(" · coolant {:.0} °C", g.coolant_c));
+        if g.hits > 0 {
+            let bent: Vec<String> = ws
+                .iter()
+                .filter(|w| w.state.bent_toe_deg.abs() > 0.05)
+                .map(|w| format!("{:+.1}° toe", w.state.bent_toe_deg))
+                .collect();
+            out.push(format!(
+                "Damage: {} dent{}, {:.0} kJ, radiator {:.0} %, {} piece{} off{}",
+                g.dents.len(),
+                if g.dents.len() == 1 { "" } else { "s" },
+                g.energy_j / 1000.0,
+                (1.0 - g.radiator) * 100.0,
+                g.detached,
+                if g.detached == 1 { "" } else { "s" },
+                if bent.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · bent: {}", bent.join(", "))
+                }
+            ));
+        }
+    }
+    if !engine.is_empty() {
+        out.push(engine);
+    }
+    out
+}
+
+/// What a test drive wore out and broke.
+fn car_report(world: &mut World, body: Entity) -> Vec<String> {
+    let Ok(e) = world.get_entity(body) else {
+        return Vec::new();
+    };
+    let Some(w) = e.get::<engine_vehicles::Wheels>() else {
+        return Vec::new();
+    };
+    let ws = corners(w);
+    let km = ws
+        .iter()
+        .map(|w| w.state.tire.distance_m)
+        .fold(0.0, f32::max)
+        / 1000.0;
+    if km < 0.05 {
+        return Vec::new();
+    }
+    let worn: f32 = ws.iter().map(|w| w.state.tire.worn_mm).fold(0.0, f32::max);
+    let life = ws
+        .iter()
+        .filter_map(|w| w.state.tire.life_km())
+        .fold(f32::MAX, f32::min);
+    let mut out = vec![format!(
+        "Last test drive: {km:.2} km · tread worn up to {:.3} mm{}",
+        worn,
+        if life < f32::MAX {
+            format!(" (tyres last ≈ {:.0} km at this pace)", life)
+        } else {
+            String::new()
+        }
+    )];
+    out.push(format!(
+        "Pads left {} mm · discs peaked {} °C",
+        ws.iter()
+            .map(|w| format!("{:.2}", w.state.brake.pad_mm))
+            .collect::<Vec<_>>()
+            .join(" "),
+        ws.iter()
+            .map(|w| format!("{:.0}", w.state.brake.peak_c))
+            .collect::<Vec<_>>()
+            .join(" ")
+    ));
+    if let Some(d) = e.get::<engine_vehicles::drivetrain::Drivetrain>() {
+        out.push(format!(
+            "Engine ran {:.1} min ({:.0} s near the redline) · clutch took {:.0} kJ",
+            d.state.run_s / 60.0,
+            d.state.redline_s,
+            d.state.clutch_j / 1000.0
+        ));
+    }
+    if let Some(g) = e.get::<engine_vehicles::crash::CarDamage>()
+        && g.hits > 0
+    {
+        out.push(format!(
+            "Crash: {} dent{}, deepest {:.0} cm · radiator {:.0} % left · engine power {:.0} %",
+            g.dents.len(),
+            if g.dents.len() == 1 { "" } else { "s" },
+            g.dents.iter().map(|d| d.depth).fold(0.0, f32::max) * 100.0,
+            (1.0 - g.radiator) * 100.0,
+            g.power() * 100.0
+        ));
+    }
+    out
+}
+
+/// The test road while a car is out: wet, flooded, snowy or icy, everywhere on the ground.
+pub fn road_system(
+    flight: Res<Flight>,
+    mut layers: ResMut<engine::world::SurfaceLayers>,
+    mut weather: ResMut<engine::world::WeatherState>,
+    mut applied: Local<Option<(usize, f32)>>,
+) {
+    let want = (flight.active() && flight.kind == CraftKind::Car).then_some(flight.road);
+    match (want, *applied) {
+        // Kept up every frame: the weather would otherwise dry or thaw it.
+        (Some(r), prev) => {
+            let (_, wet, water, snow, air) = ROADS[r.min(ROADS.len() - 1)];
+            let cell = engine::world::SurfaceCell {
+                wetness: wet,
+                puddle_m: water,
+                snow_m: snow,
+                scorch: 0.0,
+            };
+            if layers.grid.default != cell || layers.grid.data.iter().any(|c| *c != cell) {
+                layers.grid.data.fill(cell);
+                layers.grid.default = cell;
+            }
+            let before = prev.map_or(weather.temperature_c, |p| p.1);
+            if weather.temperature_c != air {
+                weather.temperature_c = air;
+            }
+            *applied = Some((r, before));
+        }
+        (None, Some((_, air))) => {
+            let cell = engine::world::SurfaceCell::default();
+            layers.grid.data.fill(cell);
+            layers.grid.default = cell;
+            weather.temperature_c = air;
+            *applied = None;
+        }
+        (None, None) => {}
     }
 }
 

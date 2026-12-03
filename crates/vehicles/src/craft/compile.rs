@@ -29,6 +29,7 @@ use super::{CraftDesign, CraftKind};
 use crate::aero::{
     AeroSurface, Aircraft, ControlAxis, Propulsion, Propulsor, PropulsorKind, SurfaceControl,
 };
+use crate::carsim::{Alignment, BrakeSpec, Compound, Pad};
 use crate::chassis::{AeroBody, Vehicle, VehicleKind};
 use crate::drivetrain::{Differential, DriveAxle, Drivetrain, EngineSpec, Gearbox};
 use crate::rocket::{self, RocketDesign};
@@ -425,6 +426,22 @@ pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Optio
         brake: bool,
         grip: f32,
         gear: bool,
+        tune: Option<Tune>,
+    }
+    /// A car wheel's tyre, spring, damper, alignment and brake settings.
+    struct Tune {
+        compound: Compound,
+        pressure: f32,
+        ride_hz: f32,
+        progression: f32,
+        preload: f32,
+        damping: f32,
+        rebound: f32,
+        knee: f32,
+        arb: f32,
+        alignment: Alignment,
+        pad: Pad,
+        vented: bool,
     }
     let mut ws: Vec<W> = Vec::new();
     for p in placed {
@@ -436,8 +453,32 @@ pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Optio
                 travel: p.params.get("travel"),
                 steer: p.params.flag("steer"),
                 brake: p.params.flag("brake"),
-                grip: p.params.get("grip"),
+                grip: Compound::from_index(p.params.choice("compound")).data().dry
+                    * p.params.get("grip_trim"),
                 gear: false,
+                tune: Some(Tune {
+                    compound: Compound::from_index(p.params.choice("compound")),
+                    pressure: p.params.get("pressure"),
+                    ride_hz: p.params.get("ride_hz"),
+                    progression: p.params.get("progression"),
+                    preload: p.params.get("preload"),
+                    damping: p.params.get("damping"),
+                    rebound: p.params.get("rebound"),
+                    knee: p.params.get("damper_knee"),
+                    arb: p.params.get("arb"),
+                    alignment: Alignment {
+                        camber_deg: p.params.get("camber"),
+                        toe_deg: p.params.get("toe"),
+                        caster_deg: if p.params.flag("steer") {
+                            p.params.get("caster")
+                        } else {
+                            0.0
+                        },
+                        camber_gain: p.params.get("camber_gain"),
+                    },
+                    pad: Pad::from_index(p.params.choice("pads")),
+                    vented: p.params.flag("vented"),
+                }),
             }),
             PartKind::Gear => {
                 let h = p.params.get("height");
@@ -451,6 +492,7 @@ pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Optio
                     brake: !p.params.flag("steer"),
                     grip: 0.9,
                     gear: true,
+                    tune: None,
                 });
             }
             _ => {}
@@ -486,8 +528,30 @@ pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Optio
             } else {
                 mass * (1.0 - front_share) / rear_n as f32
             };
-            let sag = 0.4;
-            let susp = Suspension::tuned(w.travel, corner, sag, if w.gear { 0.5 } else { 0.42 });
+            let (susp, sag) = match &w.tune {
+                // A car wheel: spring rate from its ride frequency (k = m·(2πf)²), damping
+                // from its fraction of critical, digressive above the knee.
+                Some(t) => {
+                    let k = corner * (std::f32::consts::TAU * t.ride_hz).powi(2);
+                    let c = 2.0 * t.damping * (k * corner).sqrt();
+                    let sag = ((corner * G0 - t.preload).max(0.0) / k / w.travel).clamp(0.05, 0.85);
+                    let s = Suspension {
+                        travel_m: w.travel,
+                        stiffness: k,
+                        bump_damping: c * 0.8,
+                        rebound_damping: c * 0.8 * t.rebound,
+                        preload_n: t.preload,
+                        progression: t.progression,
+                        damper_knee: t.knee,
+                        damper_high: 0.45,
+                    };
+                    (s, sag)
+                }
+                None => (
+                    Suspension::tuned(w.travel, corner, 0.4, if w.gear { 0.5 } else { 0.42 }),
+                    0.4,
+                ),
+            };
             // The ray starts above the wheel centre by the spring's length at rest.
             let mount = w.center + Vec3::Y * (w.travel * (1.0 - sag));
             let side = if w.center.x < -0.01 {
@@ -510,6 +574,17 @@ pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Optio
                 tire: TireModel {
                     grip: w.grip,
                     rolling_resistance: if w.gear { 0.02 } else { 0.013 },
+                    compound: w.tune.as_ref().map_or(Compound::Street, |t| t.compound),
+                    pressure_bar: w.tune.as_ref().map_or(2.3, |t| t.pressure),
+                    ..Default::default()
+                },
+                alignment: w
+                    .tune
+                    .as_ref()
+                    .map_or_else(Alignment::default, |t| t.alignment),
+                brake: BrakeSpec {
+                    pad: w.tune.as_ref().map_or(Pad::Street, |t| t.pad),
+                    vented: w.tune.as_ref().is_none_or(|t| t.vented),
                     ..Default::default()
                 },
                 steer: if w.steer {
@@ -558,10 +633,11 @@ pub fn wheels(kind: CraftKind, placed: &[Placed], mass: f32, com: Vec3) -> Optio
             .iter()
             .map(|&(l, r)| {
                 let front = ws[l].center.z < zf + wb * 0.5;
+                let arb = |i: usize| ws[i].tune.as_ref().map_or(1.0, |t| t.arb);
                 AntiRollBar {
                     left: l,
                     right: r,
-                    stiffness: mass * if front { 14.0 } else { 7.0 },
+                    stiffness: mass * if front { 14.0 } else { 7.0 } * 0.5 * (arb(l) + arb(r)),
                 }
             })
             .collect()
@@ -1233,6 +1309,11 @@ pub fn spawn(commands: &mut Commands, design: &CraftDesign, transform: Transform
             commands.entity(body).insert(d);
         }
         commands.entity(body).insert(w);
+        if design.kind == CraftKind::Car {
+            commands
+                .entity(body)
+                .insert(crate::crash::CarDamage::for_car(mp.mass, lo.z, hi.z));
+        }
     }
     if !design.kind.vertical() {
         if let Some(a) = aircraft(design.kind, &placed) {

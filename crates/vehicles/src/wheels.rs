@@ -10,11 +10,17 @@
 use engine_core::math::{DVec3, Quat, Vec3, smoothstep};
 use engine_core::prelude::*;
 use engine_world::physics::{PhysicsQueries, QueryFilter};
-use engine_world::{Gravity, Ground, SurfaceId, SurfaceLayers, SurfaceMaterials, VehicleControls};
+use engine_world::{
+    Gravity, Ground, SurfaceId, SurfaceLayers, SurfaceMaterials, VehicleControls, WeatherState,
+};
 
+use crate::carsim::{
+    self, Alignment, BrakeSpec, BrakeState, TireLoad, TireState, camber_grip, camber_slip,
+    damper_force, lean_right, spring_force,
+};
 use crate::chassis::{VehicleForces, VehicleSettings, VehicleTelemetry};
 use crate::drivetrain::Drivetrain;
-use crate::tire::{TireModel, sinkage_resistance, surface_grip};
+use crate::tire::{TireModel, sinkage_resistance};
 
 /// The most wheels one vehicle can have.
 pub const MAX_WHEELS: usize = 16;
@@ -45,6 +51,14 @@ pub struct Suspension {
     pub bump_damping: f32,
     /// Damping while extending, N·s/m (usually higher than bump).
     pub rebound_damping: f32,
+    /// Spring force already pushing at full droop, N.
+    pub preload_n: f32,
+    /// Progressive rate: the spring is this much stiffer (fraction) at full compression.
+    pub progression: f32,
+    /// Damper knee, m/s: above it the damper is digressive (0 = linear throughout).
+    pub damper_knee: f32,
+    /// Damping above the knee as a fraction of the rate below it.
+    pub damper_high: f32,
 }
 
 impl Default for Suspension {
@@ -54,6 +68,10 @@ impl Default for Suspension {
             stiffness: 45_000.0,
             bump_damping: 3_200.0,
             rebound_damping: 4_500.0,
+            preload_n: 0.0,
+            progression: 0.0,
+            damper_knee: 0.0,
+            damper_high: 0.45,
         }
     }
 }
@@ -69,6 +87,7 @@ impl Suspension {
             stiffness: k,
             bump_damping: c * 0.8,
             rebound_damping: c * 1.2,
+            ..Default::default()
         }
     }
 }
@@ -117,6 +136,18 @@ pub struct WheelState {
     /// Cached tire curve peaks (slip ratio, slip angle).
     #[serde(skip)]
     pub peaks: Option<(f32, f32)>,
+    /// Tire temperatures, pressure and tread.
+    pub tire: TireState,
+    /// Brake disc and fluid temperatures and pads.
+    pub brake: BrakeState,
+    /// Damper oil temperature, °C, and the damping it has lost to heat (0..1).
+    pub damper_c: f32,
+    pub damper_fade: f32,
+    /// How far the tire's top leans toward the wheel's right, rad (camber, caster, roll).
+    pub lean: f32,
+    /// Toe and camber a crash has bent into the suspension, degrees.
+    pub bent_toe_deg: f32,
+    pub bent_camber_deg: f32,
 }
 
 /// One wheel. Positions are in the vehicle body's local space (meters, −Z forward).
@@ -142,6 +173,10 @@ pub struct Wheel {
     /// Raise where tire forces act above the contact patch, meters (0 = realistic; a little
     /// makes arcade cars roll less).
     pub tire_force_height: f32,
+    /// Camber, toe, caster and camber gain.
+    pub alignment: Alignment,
+    /// Pads, disc and fluid.
+    pub brake: BrakeSpec,
     #[serde(skip)]
     pub state: WheelState,
 }
@@ -161,6 +196,8 @@ impl Default for Wheel {
             brake_nm: 1_800.0,
             handbrake_nm: 0.0,
             tire_force_height: 0.0,
+            alignment: Alignment::default(),
+            brake: BrakeSpec::default(),
             state: WheelState::default(),
         }
     }
@@ -357,6 +394,7 @@ pub fn wheels_system(
     gravity: Res<Gravity>,
     materials: Res<SurfaceMaterials>,
     surface_layers: Res<SurfaceLayers>,
+    weather: Option<Res<WeatherState>>,
     mut q: Query<(
         Entity,
         &mut Wheels,
@@ -368,6 +406,7 @@ pub fn wheels_system(
 ) {
     let use_ground = settings.use_ground_query && gravity.bodies.is_empty();
     let substeps = settings.wheel_substeps.clamp(1, 32);
+    let air_c = weather.as_deref().map_or(15.0, |w| w.temperature_c);
     // One vehicle a piece on the leaf pool (`par_chunks_mut`): a compute-pool scope's waiting
     // thread ran whole other systems (4.3 ms worst at the fortress for a few vehicles, VM).
     let mut items: Vec<_> = q.iter_mut().map(Some).collect();
@@ -444,6 +483,13 @@ pub fn wheels_system(
             if st.peaks.is_none() {
                 st.peaks = Some(w.tire.peaks());
             }
+            if !st.tire.ready {
+                st.tire.start(&w.tire, air_c);
+                st.damper_c = air_c;
+            }
+            if !st.brake.ready {
+                st.brake.start(&w.brake, air_c);
+            }
             match &hit {
                 Some(h) => {
                     let spring_length = (h.distance - w.radius).clamp(0.0, s.travel_m);
@@ -458,10 +504,25 @@ pub fn wheels_system(
                     } else {
                         s.rebound_damping
                     };
-                    // Bump stop: past full compression the tire itself squashes, hard.
+                    let damper =
+                        damper_force(damping, s.damper_knee, s.damper_high, speed, st.damper_fade);
+                    // The damper's oil heats with the work it soaks up, and fades when hot.
+                    st.damper_fade = carsim::damper_step(
+                        &mut st.damper_c,
+                        (damper * speed).abs(),
+                        forward_speed,
+                        air_c,
+                        dt,
+                    );
+                    // Past full compression the tire itself squashes, hard.
                     let bottomed = (w.radius - h.distance).max(0.0);
-                    spring[i] = (s.stiffness * compression
-                        + damping * speed
+                    spring[i] = (spring_force(
+                        s.stiffness,
+                        s.preload_n,
+                        s.progression,
+                        s.travel_m,
+                        compression,
+                    ) + damper
                         + bottomed * s.stiffness * 20.0)
                         .max(0.0);
                     st.grounded = true;
@@ -547,12 +608,18 @@ pub fn wheels_system(
             grip: f32,
             rolling: f32,
             mu: f32,
+            /// Camber thrust as a slip angle, rad.
+            shift: f32,
         }
         let mut patches: [Option<Patch>; MAX_WHEELS] = Default::default();
         for (i, w) in wheels.wheels.iter_mut().take(n).enumerate() {
             let Some(h) = &hits[i] else { continue };
             let nrm = h.normal;
-            let wheel_fwd = frame.rotation * (Quat::from_rotation_y(-w.state.steer) * Vec3::NEG_Z);
+            // Toe (and any bend from a crash) turns each wheel a little off its steer.
+            let side = if w.mount.x >= 0.0 { 1.0 } else { -1.0 };
+            let toe = -(w.alignment.toe_deg + w.state.bent_toe_deg).to_radians() * side;
+            let heading = w.state.steer + toe;
+            let wheel_fwd = frame.rotation * (Quat::from_rotation_y(-heading) * Vec3::NEG_Z);
             let fwd = (wheel_fwd - nrm * wheel_fwd.dot(nrm)).normalize_or_zero();
             if fwd == Vec3::ZERO {
                 continue;
@@ -563,7 +630,19 @@ pub fn wheels_system(
             let cell = surface_layers.sample(h.point);
             let vx = v.dot(fwd);
             let vy = v.dot(right);
-            let grip = surface_grip(material, &cell, w.tire.surface_sensitivity, vx.abs());
+            let road = carsim::condition(material, &cell, w.tire.surface_sensitivity, air_c);
+            // Camber: static, its gain with compression, caster with steer and body roll.
+            let roll = up.dot(right).asin();
+            let lean = lean_right(
+                &w.alignment,
+                side,
+                w.state.compression - w.suspension.travel_m * 0.4,
+                w.state.steer,
+                roll,
+                w.state.bent_camber_deg,
+            );
+            w.state.lean = lean;
+            let grip = carsim::tire_grip(&w.tire, &road, &mut w.state.tire, vx) * camber_grip(lean);
             let rolling = w.tire.rolling_resistance + sinkage_resistance(material, &cell);
             let load = spring[i] * up.dot(nrm).max(0.2);
             w.state.load_n = load;
@@ -577,6 +656,7 @@ pub fn wheels_system(
                 grip,
                 rolling,
                 mu: w.tire.mu_at_load(load) * grip,
+                shift: camber_slip(lean),
             });
         }
 
@@ -629,7 +709,8 @@ pub fn wheels_system(
                     b *= 0.25;
                 }
             }
-            brake_torque[i] = b + handbrake * w.handbrake_nm;
+            // Hot pads fade, boiling fluid goes spongy, worn pads stop biting.
+            brake_torque[i] = (b + handbrake * w.handbrake_nm) * w.state.brake.factor;
         }
         for _ in 0..substeps {
             let mut drive = [0.0f32; MAX_WHEELS];
@@ -640,7 +721,7 @@ pub fn wheels_system(
                 if let Some(p) = &patches[i] {
                     let v_ref = p.vx.abs().max(V_LOW);
                     let kappa = (omega[i] * w.radius - p.vx) / v_ref;
-                    let alpha = p.vy.atan2(p.vx.abs().max(V_LOW));
+                    let alpha = p.vy.atan2(p.vx.abs().max(V_LOW)) + p.shift;
                     let peaks = w.state.peaks.unwrap_or((0.1, 0.1));
                     let eps = 0.01;
                     let f1 = w
@@ -695,7 +776,7 @@ pub fn wheels_system(
                 match &patches[i] {
                     Some(p) => {
                         let v_ref = p.vx.abs().max(V_LOW);
-                        let alpha = p.vy.atan2(p.vx.abs().max(V_LOW));
+                        let alpha = p.vy.atan2(p.vx.abs().max(V_LOW)) + p.shift;
                         let peaks = w.state.peaks.unwrap_or((0.1, 0.1));
                         let kappa = (omega[i] * r - p.vx) / v_ref;
                         let f = w.tire.forces(kappa, alpha, p.load, p.grip, peaks);
@@ -742,7 +823,33 @@ pub fn wheels_system(
             let st = &mut w.state;
             st.spin = omega[i];
             st.angle = (st.angle + omega[i] * dt).rem_euclid(std::f32::consts::TAU * 64.0);
+            // Brakes heat with the power they turn into heat (a locked wheel's tire slides
+            // instead) and cool in the air stream.
+            let brake_power = if omega[i] != 0.0 {
+                brake_torque[i] * omega[i].abs()
+            } else {
+                0.0
+            };
+            carsim::brake_step(
+                &w.brake,
+                &mut st.brake,
+                w.brake_nm,
+                brake_power,
+                forward_speed,
+                air_c,
+                dt,
+            );
             let Some(p) = &patches[i] else {
+                carsim::tire_step(
+                    &w.tire,
+                    &mut st.tire,
+                    TireLoad {
+                        speed: forward_speed,
+                        ..Default::default()
+                    },
+                    air_c,
+                    dt,
+                );
                 st.longitudinal_force = 0.0;
                 st.lateral_force = 0.0;
                 st.slip_ratio = 0.0;
@@ -776,6 +883,20 @@ pub fn wheels_system(
             }
             st.longitudinal_force = fx;
             st.lateral_force = fy;
+            // The tire heats with the power sliding in its contact patch and with rolling.
+            let slip_w = (fx * (omega[i] * w.radius - p.vx)).abs() + (fy * p.vy).abs();
+            carsim::tire_step(
+                &w.tire,
+                &mut st.tire,
+                TireLoad {
+                    slip_w,
+                    rolling_w: w.tire.rolling_resistance * p.load * p.vx.abs(),
+                    speed: p.vx,
+                    load_n: p.load,
+                },
+                air_c,
+                dt,
+            );
             st.slip_ratio = (omega[i] * w.radius - p.vx) / p.vx.abs().max(V_LOW);
             st.slip_angle = p.vy.atan2(p.vx.abs().max(V_LOW));
             st.grip_used = used_max[i];

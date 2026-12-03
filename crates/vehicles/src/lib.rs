@@ -4,8 +4,10 @@ pub mod aero;
 pub mod aeromap;
 pub mod api;
 pub mod autopilot;
+pub mod carsim;
 pub mod chassis;
 pub mod craft;
+pub mod crash;
 pub mod cruise;
 pub mod demo;
 pub mod drive;
@@ -104,6 +106,7 @@ impl Plugin for VehiclesPlugin {
                         events::engine_events_system,
                         events::heat_damage_system,
                         events::engine_and_wheel_state_system,
+                        crash::engine_heat_system,
                         // Beside the exhausts, whose commands already wait for a sync
                         // point here: staging spawns the dropped pieces, and another sync
                         // point between the controls and the forces costs every frame.
@@ -121,7 +124,9 @@ impl Plugin for VehiclesPlugin {
             // Crashes are reported by the backend during the physics step.
             .add_systems(
                 FixedUpdate,
-                events::crash_events_system.in_set(SimSet::PostPhysics),
+                (events::crash_events_system, crash::crash_damage_system)
+                    .chain()
+                    .in_set(SimSet::PostPhysics),
             )
             .add_systems(
                 Update,
@@ -134,6 +139,8 @@ impl Plugin for VehiclesPlugin {
                     visuals::heat_visuals,
                     visuals::plasma_visuals,
                     models::cars::caliper_visuals,
+                    crash::dent_visuals,
+                    crash::debris_system,
                 )
                     .in_set(UpdateSet::Logic),
             );

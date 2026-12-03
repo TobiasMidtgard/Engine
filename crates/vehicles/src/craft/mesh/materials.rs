@@ -51,6 +51,8 @@ pub enum Mat {
     HotSteel,
     /// Tinted glass: dark, mirror smooth.
     Glass,
+    /// See-through tinted car glass (the cabin shows behind it).
+    CarGlass,
     /// Headlamp lens.
     Lamp,
     /// Tail-lamp lens.
@@ -206,6 +208,13 @@ impl Mat {
                 reflectance: 1.0,
                 receives_wetness: true,
                 ..base([0.012, 0.014, 0.017, 1.0], 0.0, 0.03)
+            },
+            Mat::CarGlass => StandardMaterial {
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                reflectance: 0.9,
+                receives_wetness: false,
+                ..base([0.035, 0.045, 0.05, 0.5], 0.0, 0.07)
             },
             Mat::Lamp => StandardMaterial {
                 emissive: [1.0, 0.97, 0.9],

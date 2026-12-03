@@ -49,6 +49,7 @@ fn main() {
             Update,
             (
                 flight::pilot,
+                flight::road_system,
                 flight::force_arrows,
                 editor::rebuild,
                 tunnel::poll,

@@ -8,6 +8,7 @@
 //! mesh.
 
 pub mod car_body;
+pub mod car_sculpt;
 pub mod engines;
 pub mod fuselage;
 pub mod materials;

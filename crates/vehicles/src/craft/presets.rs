@@ -13,6 +13,7 @@ use super::{Attach, CraftDesign, CraftKind, Livery, Part, Symmetry, resolve};
 pub fn all() -> Vec<(&'static str, CraftDesign)> {
     vec![
         ("coupe", coupe()),
+        ("saloon", saloon()),
         ("pickup", pickup()),
         ("speedboat", speedboat()),
         ("airship", airship()),
@@ -118,7 +119,7 @@ pub fn coupe() -> CraftDesign {
                 ("style", 0.0),
                 ("length", 4.45),
                 ("width", 1.88),
-                ("height", 1.22),
+                ("height", 1.18),
                 ("wheelbase", 2.62),
                 ("cabin", 0.42),
                 ("clearance", 0.12),
@@ -136,7 +137,9 @@ pub fn coupe() -> CraftDesign {
                 ("travel", 0.18),
                 ("steer", steer),
                 ("drive", drive),
-                ("grip", 1.15),
+                ("compound", 1.0),
+                ("camber", -1.5),
+                ("pads", 1.0),
             ],
         )
     };
@@ -161,6 +164,76 @@ pub fn coupe() -> CraftDesign {
                 &with(
                     engine::standard_params(PartKind::Motor, "5.0 V8"),
                     &[("gears", 7.0)],
+                ),
+            ),
+            Attach::node("engine"),
+        ),
+        Some(body),
+    );
+    d
+}
+
+/// A four-door, all-wheel-drive sports saloon on all-season tyres.
+pub fn saloon() -> CraftDesign {
+    let mut d = CraftDesign::new("Saloon", CraftKind::Car);
+    d.livery = Livery {
+        primary: 0x1d3552,
+        secondary: 0x16181c,
+        accent: 0xcfd2d6,
+        trim: 0x2b2d31,
+    };
+    let body = d.add(
+        part(
+            PartKind::CarBody,
+            &[
+                ("style", 1.0),
+                ("length", 4.82),
+                ("width", 1.86),
+                ("height", 1.43),
+                ("wheelbase", 2.88),
+                ("cabin", 0.5),
+                ("clearance", 0.13),
+                ("wheel_radius", 0.34),
+            ],
+        ),
+        None,
+    );
+    let wheel = |steer: f32, w: f32| {
+        part(
+            PartKind::Wheel,
+            &[
+                ("radius", 0.335),
+                ("width", w),
+                ("travel", 0.2),
+                ("steer", steer),
+                ("drive", 1.0),
+                ("compound", 4.0),
+                ("ride_hz", 1.6),
+                ("camber", -1.0),
+            ],
+        )
+    };
+    d.add(
+        sym(
+            on(wheel(1.0, 0.245), Attach::node("wheel_front")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        sym(
+            on(wheel(0.0, 0.245), Attach::node("wheel_rear")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Motor,
+                &with(
+                    engine::standard_params(PartKind::Motor, "3.0 I6 turbo"),
+                    &[("gears", 8.0)],
                 ),
             ),
             Attach::node("engine"),
@@ -205,7 +278,10 @@ pub fn pickup() -> CraftDesign {
                 ("steer", steer),
                 ("drive", 1.0),
                 ("style", 1.0),
-                ("grip", 1.0),
+                ("compound", 4.0),
+                ("ride_hz", 1.4),
+                ("camber", 0.0),
+                ("camber_gain", -8.0),
             ],
         )
     };

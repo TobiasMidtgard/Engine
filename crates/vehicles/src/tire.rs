@@ -13,6 +13,8 @@
 use engine_core::prelude::*;
 use engine_world::{Deformation, SurfaceCell, SurfaceMaterial};
 
+use crate::carsim::Compound;
+
 /// One Pacejka curve, `sin(C·atan(B·s − E·(B·s − atan(B·s))))`, peaking at 1.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -82,6 +84,11 @@ pub struct TireModel {
     /// How much the surface's friction matters (1 = fully; off-road tires use less, so
     /// mud and grass hurt them less).
     pub surface_sensitivity: f32,
+    /// Rubber and tread: wet, snow and ice grip, temperature window and wear
+    /// (see [`crate::carsim`]); `grip` is its dry peak.
+    pub compound: Compound,
+    /// Cold inflation pressure, bar (gauge).
+    pub pressure_bar: f32,
 }
 
 impl Default for TireModel {
@@ -105,6 +112,8 @@ impl Default for TireModel {
             nominal_load_n: 4_000.0,
             rolling_resistance: 0.012,
             surface_sensitivity: 1.0,
+            compound: Compound::Street,
+            pressure_bar: 2.3,
         }
     }
 }

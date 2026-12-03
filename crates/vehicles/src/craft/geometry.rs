@@ -895,7 +895,8 @@ pub fn nodes(kind: PartKind, p: &Params) -> Vec<Node> {
                     "engine",
                     Vec3::new(
                         0.0,
-                        b.clearance + b.height * 0.55,
+                        // A saloon's bonnet sits lower against its taller roof.
+                        b.clearance + b.height * if b.style == 1 { 0.49 } else { 0.55 },
                         match b.style {
                             // Buggies carry it behind the seats; sports cars well back
                             // behind the front axle (front-mid engine).
