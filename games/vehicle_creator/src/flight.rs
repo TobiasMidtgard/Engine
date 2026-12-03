@@ -53,8 +53,9 @@ pub struct Flight {
     /// [`AIR_SPEEDS`].
     pub air_start: usize,
     pub air_speed: usize,
-    /// Started in the air: the height (world y) the test pilot holds.
+    /// Started in the air: the height (world y) and speed (m/s) the test pilot holds.
     hold_y: Option<f64>,
+    air_v: f32,
 }
 
 /// Air-start heights above the runway, m (0 = take off from the runway).
@@ -107,9 +108,11 @@ pub fn start(world: &mut World) {
     };
     world.flush();
     let mut air_note = String::new();
+    let mut air_v = 0.0;
     if air.is_some() {
         let (k, name) = AIR_SPEEDS[air_speed.min(AIR_SPEEDS.len() - 1)];
         let v = stall.unwrap_or(30.0) * k;
+        air_v = v;
         world
             .entity_mut(body)
             .insert(engine::world::physics::Velocity {
@@ -143,6 +146,7 @@ pub fn start(world: &mut World) {
         air_start,
         air_speed,
         hold_y: air.map(|_| at.y),
+        air_v,
     };
     let what = if manual {
         match design.kind {
@@ -408,8 +412,14 @@ pub fn pilot(
                     let nose = (tf.rotation * Vec3::NEG_Z).y.asin().to_degrees();
                     let want =
                         (2.0 + (y - tf.translation.y) as f32 * 0.08 - vs * 0.8).clamp(-6.0, 12.0);
-                    c.pitch = ((want - nose) * 0.12).clamp(-0.6, 0.8);
-                    c.throttle = 0.8;
+                    // The elevator bites with the square of the airspeed: soften it when
+                    // fast, or a fighter pulls 9 g chasing a degree of nose.
+                    let v = tel.map_or(40.0, |t| t.airspeed).max(20.0);
+                    let soft = (flight.rotate_at * 1.4 / v).powi(2).clamp(0.05, 1.0);
+                    c.pitch = ((want - nose) * 0.12 * soft).clamp(-0.6, 0.8);
+                    // Hold about the start speed: an afterburner would run away with it.
+                    let set = flight.air_v.max(1.0);
+                    c.throttle = (0.5 + (set - v) * 0.05).clamp(0.05, 0.9);
                 }
             }
             CraftKind::Airship => {
