@@ -35,8 +35,10 @@ pub struct TerrainPalette {
     /// a full moon is as bright at its edge as in its middle (Lommel–Seeliger), and dust
     /// lit from straight behind the viewer brightens (the opposition surge). 0 on Earth.
     pub regolith: f32,
-    /// 0..1 how built-up the habitable land is: towns and cities light the night side (seen
-    /// from a few kilometers off up to orbit). 0 on uninhabited worlds.
+    /// 0..1 how built-up the habitable land is: made-up towns and cities light the night
+    /// side (seen from a few kilometers off up to orbit). Off (0) until dense cities stand
+    /// on the ground (Tobias, 3 Dec 2026): a glow with no city under it is a lie from orbit.
+    /// The world's own lamps (`lights.rs`) still light the night wherever towns stand.
     pub night_lights: f32,
     /// 0..1 fields painted on open, settled lowland seen from the air. Off (0) until farms
     /// stand on the ground too: from a plane they read as farmland, and landing finds none.
@@ -78,7 +80,7 @@ impl TerrainPalette {
             mud: [0.075, 0.055, 0.036],
             vegetation: true,
             regolith: 0.0,
-            night_lights: 1.0,
+            night_lights: 0.0,
             farmland: 0.0,
             lava_glow: 0.0,
             shore_mats: 0.0,

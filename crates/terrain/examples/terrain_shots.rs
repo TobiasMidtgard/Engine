@@ -778,7 +778,7 @@ fn views() -> Vec<View> {
             fov: 55.0,
             ..BASE
         },
-        // Night: towns and cities light the dark side.
+        // Night: the dark side (the made-up towns' glow with `LIGHTS=1`).
         View {
             name: "earth_night_globe",
             world: World3::Earth,
@@ -1336,10 +1336,11 @@ fn build(view: &View, size: (u32, u32)) -> App {
         World3::Exo(kind) => PlanetTerrain::world(&exo_recipe(kind)),
     }
     .with_pad(pad);
-    // `NO_LIGHTS=1`: the night side without towns and cities, for a before picture.
+    // `LIGHTS=1`: the made-up towns' and cities' glow on the night side (off by default
+    // until dense cities stand on the ground), for a comparison picture.
     let mut planet = planet;
-    if std::env::var_os("NO_LIGHTS").is_some() || view.town {
-        planet.palette.night_lights = 0.0;
+    if std::env::var_os("LIGHTS").is_some() && !view.town {
+        planet.palette.night_lights = 1.0;
     }
     // The farmland views show the fields painted from the air (off by default: no farms
     // stand on the ground yet).
