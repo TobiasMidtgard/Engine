@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod aero;
+pub mod aeromap;
 pub mod api;
 pub mod autopilot;
 pub mod chassis;
@@ -12,6 +13,7 @@ pub mod drivetrain;
 pub mod entry;
 pub mod events;
 pub mod exhaust;
+pub mod fluid;
 pub mod models;
 pub mod presets;
 pub mod rocket;

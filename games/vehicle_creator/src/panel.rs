@@ -19,8 +19,9 @@ use engine_vehicles::craft::{CraftKind, Livery, Params, Symmetry, engine as powe
 use serde_json::{Map, Value};
 
 use crate::editor::Editor;
+use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 3] = ["Parts", "Part", "Craft"];
+const TABS: [&str; 4] = ["Parts", "Part", "Craft", "Tunnel"];
 
 /// Livery swatches (sRGB hex).
 const SWATCHES: [u32; 16] = [
@@ -39,6 +40,13 @@ pub struct CreatorUi {
     /// section and panel brush.
     shown: Shown,
     data_version: u64,
+}
+
+impl CreatorUi {
+    /// Rebuild the panels on the next frame.
+    pub fn refresh(&mut self) {
+        self.shown.0 = 0;
+    }
 }
 
 pub fn setup(world: &mut World) {
@@ -191,9 +199,10 @@ fn category_parts(c: Category) -> impl Iterator<Item = &'static engine_vehicles:
 }
 
 /// `fl`: the flight's air-start height and speed choices.
-fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize)) -> Vec<El> {
+fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab) -> Vec<El> {
     let mut out = Vec::new();
     match TABS[ui.tab] {
+        "Tunnel" => out.extend(tunnel_section(ed, lab)),
         "Parts" => {
             out.push(
                 El::text("Pick a part to add it to the selected one.")
@@ -503,6 +512,95 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize)) -> Vec<El> {
                 })));
             }
         }
+    }
+    out
+}
+
+/// The Tunnel tab: run length, Measure / Stop, progress, the measured numbers and the flow
+/// pictures.
+fn tunnel_section(ed: &Editor, lab: &TunnelLab) -> Vec<El> {
+    let mut out = Vec::new();
+    let water = ed.design.kind == engine_vehicles::craft::CraftKind::Boat;
+    out.push(
+        El::text(if water {
+            "The towing tank: the hull's real shape in simulated sea water. Water is the same \
+             fluid physics as air, about 840 times denser."
+        } else {
+            "The wind tunnel: the craft's real shape in simulated air (lattice Boltzmann \
+             flow). Lift, drag, downforce and the moments come from the flow; the craft then \
+             flies on what it measured."
+        })
+        .class("caption")
+        .with_style(|s| s.margin([4.0, 4.0, 0.0, 4.0])),
+    );
+    out.push(heading("Run"));
+    out.extend(chips(tunnel::QUALITIES.iter().enumerate().map(
+        |(i, (n, q))| {
+            (
+                format!("{n} ({} cells long)", q.cells),
+                format!("vc.tunnel:q{i}"),
+                lab.quality == i,
+            )
+        },
+    )));
+    let mut buttons = vec![if lab.running() {
+        ("Stop", "vc.tunnel:stop")
+    } else {
+        ("Measure", "vc.tunnel:run")
+    }];
+    if ed.design.aero.is_some() {
+        buttons.push(("Forget", "vc.tunnel:forget"));
+    }
+    out.push(button_row(&buttons));
+    out.push(El::text("{vc_tunnel}").class("caption"));
+    let hash = engine_vehicles::craft::tunnel::shape_hash(&ed.design);
+    match &ed.design.aero {
+        Some(map) if map.is_valid() && map.shape_hash == hash => {
+            out.push(heading(if water { "Measured hull" } else { "Measured" }));
+            for (k, v) in tunnel::summary(&ed.design, map) {
+                out.push(El::text(k).class("caption"));
+                out.push(El::text(v).with_style(|s| s.margin([0.0, 0.0, 4.0, 8.0])));
+            }
+            if water {
+                out.push(
+                    El::text("Boats keep their hull model afloat; this is the hull's measured drag.")
+                        .class("caption"),
+                );
+            } else if map.flight_grade() {
+                out.push(El::text("It flies on these numbers now.").class("caption"));
+            } else {
+                out.push(
+                    El::text(
+                        "A preview grid: it shows the flow and the trends, but its drag reads \
+                         two to three times high, so the craft keeps flying on its estimate. \
+                         Runs 128 cells long and finer fly on the measurement.",
+                    )
+                    .class("caption"),
+                );
+            }
+        }
+        Some(_) => out.push(
+            El::text("The shape changed since it was measured: measure again. Until then it flies on its estimate.")
+                .class("caption"),
+        ),
+        None => out.push(
+            El::text("Not measured yet: it flies on an estimate from its parts.").class("caption"),
+        ),
+    }
+    if lab.matches(&ed.design) {
+        out.push(heading("Show the flow"));
+        out.extend(chips(
+            [
+                ("Smoke (blue slow, red fast)", "vc.tunnel:smoke", lab.smoke),
+                (
+                    "Pressure (red pushes, blue pulls)",
+                    "vc.tunnel:pressure",
+                    lab.pressure,
+                ),
+            ]
+            .into_iter()
+            .map(|(n, a, on)| (n.to_string(), a.to_string(), on)),
+        ));
     }
     out
 }
@@ -925,6 +1023,27 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
             world.resource_mut::<CreatorUi>().shown.0 = 0;
             continue;
         }
+        if verb == "tunnel" {
+            let design = world.resource::<Editor>().design.clone();
+            let mut lab = world.resource_mut::<TunnelLab>();
+            match arg {
+                "run" => lab.start(&design),
+                "stop" => lab.stop(),
+                "smoke" => lab.smoke = !lab.smoke,
+                "pressure" => lab.pressure = !lab.pressure,
+                q if q.starts_with('q') => {
+                    lab.quality = q[1..].parse().unwrap_or(0).min(tunnel::QUALITIES.len() - 1);
+                }
+                "forget" => {
+                    lab.last = None;
+                    lab.line.clear();
+                    world.resource_mut::<Editor>().edit(|d| d.aero = None);
+                }
+                _ => {}
+            }
+            world.resource_mut::<CreatorUi>().refresh();
+            continue;
+        }
         if verb == "tab" {
             world.resource_mut::<CreatorUi>().tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
             continue;
@@ -1173,6 +1292,7 @@ pub fn sync(world: &mut World) {
             "Pilot: test"
         }
         .to_string();
+        let tunnel_line = world.resource::<TunnelLab>().line.clone();
         let seen = world.resource::<CreatorUi>().data_version;
         let mut data = world.resource_mut::<UiData>();
         let before = data.version;
@@ -1182,6 +1302,7 @@ pub fn sync(world: &mut World) {
             ("vc_flight", flight),
             ("vc_fdata", fdata),
             ("vc_pilot", pilot),
+            ("vc_tunnel", tunnel_line),
         ] {
             if data.get(k).and_then(|x| x.as_str()) != Some(v.as_str()) {
                 data.set(k, v);
@@ -1227,6 +1348,7 @@ pub fn sync(world: &mut World) {
             world.resource::<CreatorUi>(),
             world.resource::<Editor>(),
             fl,
+            world.resource::<TunnelLab>(),
         );
         let rc = right_content(world.resource::<Editor>());
         if let Some(l) = left

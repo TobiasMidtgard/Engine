@@ -255,7 +255,7 @@ pub fn run_shots(
         // The test flight is starting, flying or ending (`fly_shots`).
         return;
     }
-    if editor.design != shot.design {
+    if !same_shape(&editor.design, &shot.design) {
         editor.replace(shot.design.clone());
         plan.settled = 0;
         return;
@@ -377,6 +377,76 @@ pub fn fly_shots(world: &mut World) {
         }
         FlyPhase::Idle | FlyPhase::Settling => {}
     }
+}
+
+/// The same design apart from a measured aero map.
+fn same_shape(a: &CraftDesign, b: &CraftDesign) -> bool {
+    let strip = |d: &CraftDesign| CraftDesign {
+        aero: None,
+        ..d.clone()
+    };
+    a == b || strip(a) == strip(b)
+}
+
+/// `--tunnel smoke,pressure`: measure each design in the wind tunnel (`--tunnel-q quick`,
+/// `standard` or `fine`) before its shots, and show the flow.
+pub fn tunnel_shots(world: &mut World) {
+    let Some(show) = arg("--tunnel") else {
+        return;
+    };
+    let design = {
+        let Some(plan) = world.get_resource::<ShotPlan>() else {
+            return;
+        };
+        let Some(shot) = plan.shots.get(plan.next) else {
+            return;
+        };
+        if plan.requested || plan.fly != FlyPhase::Idle {
+            return;
+        }
+        shot.design.clone()
+    };
+    let ed = world.resource::<Editor>();
+    if !same_shape(&ed.design, &design)
+        || world
+            .resource::<crate::tunnel::TunnelLab>()
+            .matches(&ed.design)
+    {
+        return;
+    }
+    let design = ed.design.clone();
+    let q = match arg("--tunnel-q").as_deref() {
+        Some("standard") | Some("std") => 1,
+        Some("fine") => 2,
+        Some("flight") => 3,
+        _ => 0,
+    };
+    let quality = crate::tunnel::QUALITIES[q].1;
+    tracing::info!("wind tunnel: measuring {}", design.name);
+    let mut last = 0.0;
+    let out = crate::tunnel::run(&design, quality, |t, _| {
+        let p = t.progress().fraction;
+        if p - last >= 0.1 {
+            last = p;
+            tracing::info!("wind tunnel: {:.0}%", p * 100.0);
+        }
+        true
+    });
+    let Some(o) = out else {
+        return;
+    };
+    tracing::info!("wind tunnel: done in {:.0} s", o.secs);
+    let map = o.map.clone();
+    {
+        let mut lab = world.resource_mut::<crate::tunnel::TunnelLab>();
+        lab.last = Some(o);
+        lab.generation += 1;
+        lab.smoke = show.contains("smoke");
+        lab.pressure = show.contains("pressure");
+        lab.quality = q;
+    }
+    world.resource_mut::<Editor>().edit(|d| d.aero = Some(map));
+    world.resource_mut::<ShotPlan>().settled = 0;
 }
 
 /// The design's clean stall speed, m/s.

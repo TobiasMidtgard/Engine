@@ -344,9 +344,16 @@ pub fn prepare_frames(
         });
 }
 
-/// Drag, downforce and rotational damping from [`AeroBody`].
-pub fn aero_body_system(mut q: Query<(&AeroBody, &mut VehicleForces)>) {
-    q.iter_mut().for_each(|(aero, mut forces)| {
+/// Drag, downforce and rotational damping from [`AeroBody`], or the whole body's forces from
+/// a measured [`crate::aeromap::AeroMap`] when it has one.
+pub fn aero_body_system(
+    mut q: Query<(
+        &AeroBody,
+        Option<&crate::aeromap::AeroMap>,
+        &mut VehicleForces,
+    )>,
+) {
+    q.iter_mut().for_each(|(aero, map, mut forces)| {
         let f = forces.frame;
         if f.air.density <= 0.0 {
             return;
@@ -354,7 +361,12 @@ pub fn aero_body_system(mut q: Query<(&AeroBody, &mut VehicleForces)>) {
         let air = f.airspeed_vector();
         let local = f.rotation.inverse() * air;
         let speed = local.length();
-        if speed > 1e-3 {
+        if let Some(map) = map.filter(|m| m.is_valid()) {
+            // The air past the body (body axes) is minus the body's motion through it.
+            let (force, moment) = map.load(-local, f.air.density);
+            forces.add_at(f.rotation * force, f.to_world(map.about));
+            forces.add_torque(f.rotation * moment);
+        } else if speed > 1e-3 {
             let drag_local = -0.5 * f.air.density * speed * local * aero.drag_area;
             forces.add_force(f.rotation * drag_local);
             let forward = -local.z;

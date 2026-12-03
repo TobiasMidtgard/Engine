@@ -20,6 +20,7 @@ mod hangar;
 mod panel;
 mod shape;
 mod shots;
+mod tunnel;
 
 use engine::prelude::*;
 
@@ -42,6 +43,7 @@ fn main() {
         ))
         .insert_resource(editor::Editor::new(&start))
         .init_resource::<flight::Flight>()
+        .init_resource::<tunnel::TunnelLab>()
         .add_systems(Startup, (hangar::setup, ground::setup))
         .add_systems(
             Update,
@@ -49,6 +51,8 @@ fn main() {
                 flight::pilot,
                 flight::force_arrows,
                 editor::rebuild,
+                tunnel::poll,
+                tunnel::overlays,
                 editor::markers,
                 hangar::orbit_camera,
             )
@@ -59,7 +63,7 @@ fn main() {
     if let Some(plan) = plan {
         app.insert_resource(plan).add_systems(
             Update,
-            (shots::fly_shots, shots::run_shots)
+            (shots::tunnel_shots, shots::fly_shots, shots::run_shots)
                 .chain()
                 .after(hangar::orbit_camera),
         );

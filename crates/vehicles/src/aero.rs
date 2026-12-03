@@ -295,12 +295,14 @@ pub fn aero_surfaces_system(
         &VehicleControls,
         &mut VehicleForces,
         &mut VehicleTelemetry,
+        Option<&crate::aeromap::AeroMap>,
     )>,
     water: Option<Res<engine_world::Water>>,
 ) {
     let water = water.as_deref();
     q.iter_mut()
-        .for_each(|(mut aircraft, controls, mut forces, mut tel)| {
+        .for_each(|(mut aircraft, controls, mut forces, mut tel, map)| {
+            let measured = map.is_some_and(|m| m.is_valid());
             let f = forces.frame;
             let dt = f.dt;
             let target = if aircraft.gear_down { 1.0 } else { 0.0 };
@@ -373,8 +375,23 @@ pub fn aero_surfaces_system(
                 let q = 0.5 * density * speed * speed * s.area();
                 let drag_dir = -chordwise / speed;
                 let lift_dir = drag_dir.cross(Vec3::X);
-                let force_local = lift_dir * (c.lift * q) + drag_dir * (c.drag * q);
-                let torque_local = Vec3::X * (c.moment * q * s.chord);
+                let mut force_local = lift_dir * (c.lift * q) + drag_dir * (c.drag * q);
+                let mut torque_local = Vec3::X * (c.moment * q * s.chord);
+                if measured && !s.water {
+                    // The measured map already holds this surface with its control centred
+                    // and the craft not turning: add only what the deflection and the turn
+                    // change.
+                    let u0 = rot.inverse() * (f.linear - flow);
+                    let chord0 = Vec3::new(0.0, u0.y, u0.z);
+                    let speed0 = chord0.length().max(0.5);
+                    let aoa0 = (-u0.y).atan2(-u0.z);
+                    let c0 = s.coefficients(aoa0, 0.0);
+                    let q0 = 0.5 * density * speed0 * speed0 * s.area();
+                    let drag0 = -chord0 / speed0;
+                    let lift0 = drag0.cross(Vec3::X);
+                    force_local -= lift0 * (c0.lift * q0) + drag0 * (c0.drag * q0);
+                    torque_local -= Vec3::X * (c0.moment * q0 * s.chord);
+                }
                 forces.add_at(rot * force_local, at);
                 forces.add_torque(rot * torque_local);
                 s.state.aoa = aoa;
@@ -437,6 +454,55 @@ pub struct Propulsor {
     /// What its engine sounds like and its shaft speeds (`None`: a typical engine of its
     /// kind).
     pub voice: Option<EngineVoice>,
+    /// A propeller or screw worked out blade by blade in the fluid it turns in (air or
+    /// water): thrust from the engine's power at the shaft speed it can reach. `None`: the
+    /// simple linear thrust curve of `kind`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rotor: Option<RotorDrive>,
+}
+
+/// How an engine's power changes with the density of the air it breathes.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub enum PowerLapse {
+    /// Same power everywhere (electric motors).
+    #[default]
+    None,
+    /// A piston engine: Gagg-Ferrar P/P₀ = 1.132 σ − 0.132 of the density ratio σ it
+    /// breathes; a turbo or supercharger holds sea-level power down to `hold_to` (σ).
+    Piston { hold_to: f32 },
+    /// A turbine: about σ^0.7.
+    Turbine,
+}
+
+impl PowerLapse {
+    /// Share of sea-level power at density ratio `sigma`.
+    pub fn factor(&self, sigma: f32) -> f32 {
+        let s = sigma.max(0.0);
+        match *self {
+            PowerLapse::None => 1.0,
+            PowerLapse::Piston { hold_to } => {
+                let e = (s / hold_to.clamp(0.05, 1.0)).min(1.0);
+                (1.132 * e - 0.132).max(0.0)
+            }
+            PowerLapse::Turbine => s.powf(0.7).min(1.15),
+        }
+    }
+}
+
+/// An engine turning a rotor (see [`crate::fluid::rotor`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct RotorDrive {
+    /// The rotor's thrust and power coefficients.
+    pub map: crate::fluid::rotor::RotorMap,
+    /// Engine power at the shaft at sea level, W.
+    pub power_w: f32,
+    /// Highest shaft speed (after any reduction gear), rpm.
+    pub max_rpm: f32,
+    /// How the power falls with altitude.
+    pub lapse: PowerLapse,
+    /// Shaft speed now, rpm.
+    pub rpm: f32,
 }
 
 /// The engine behind a propulsor, for its sound: kind (cylinders), idle and full-power rpm.
@@ -464,6 +530,7 @@ impl Default for Propulsor {
             thrust_n: 0.0,
             spin_angle: 0.0,
             voice: None,
+            rotor: None,
         }
     }
 }
@@ -531,6 +598,46 @@ pub fn propulsion_system(
                     1.0
                 };
                 e.thrust_n = base * e.level * afterburner;
+                // A rotor worked out in its fluid replaces the simple curve.
+                let in_water = matches!(e.kind, PropulsorKind::Screw { .. });
+                if let Some(r) = e.rotor.as_mut() {
+                    let at = f.to_world(e.position);
+                    let dir = f.rotation * e.direction.normalize_or_zero();
+                    let medium = if in_water {
+                        match water.and_then(|w| w.sample(at)) {
+                            Some(w) if w.surface_height > at.y => Some((
+                                crate::fluid::Medium::water(
+                                    15.0,
+                                    true,
+                                    (w.surface_height - at.y) as f32,
+                                    f.air.pressure_pa.max(1.0),
+                                ),
+                                (f.point_velocity(at) - w.velocity).dot(dir),
+                            )),
+                            _ => None,
+                        }
+                    } else if f.air.density > 0.0 {
+                        Some((
+                            crate::fluid::Medium::from_air(&f.air),
+                            (f.point_velocity(at) - f.air.wind).dot(dir),
+                        ))
+                    } else {
+                        None
+                    };
+                    e.thrust_n = match medium {
+                        Some((m, v)) => {
+                            let sigma = if in_water { 1.0 } else { f.air.density / 1.225 };
+                            let power = r.power_w * r.lapse.factor(sigma) * e.level;
+                            let (t, rpm) = r.map.operate(&m, v.max(0.0), power, r.max_rpm);
+                            r.rpm = rpm;
+                            t.max(0.0)
+                        }
+                        None => {
+                            r.rpm = 0.0;
+                            0.0
+                        }
+                    };
+                }
                 e.spin_angle = (e.spin_angle + e.level * 200.0 * dt) % std::f32::consts::TAU;
                 let helm = if controls.yaw.abs() > controls.steer.abs() {
                     controls.yaw

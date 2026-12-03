@@ -37,6 +37,7 @@ pub mod physics;
 pub mod presets;
 pub mod resolve;
 pub mod stats;
+pub mod tunnel;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -424,6 +425,10 @@ pub struct CraftDesign {
     pub version: u32,
     pub livery: Livery,
     pub parts: Vec<Part>,
+    /// Force and moment coefficients measured in the wind tunnel or towing tank
+    /// ([`tunnel`]); used in flight while its shape hash matches the design.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aero: Option<crate::aeromap::AeroMap>,
 }
 
 impl Default for CraftDesign {
@@ -434,6 +439,7 @@ impl Default for CraftDesign {
             version: DESIGN_VERSION,
             livery: Livery::default(),
             parts: Vec::new(),
+            aero: None,
         }
     }
 }

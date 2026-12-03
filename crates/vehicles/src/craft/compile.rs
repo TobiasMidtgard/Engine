@@ -927,6 +927,50 @@ fn voice(p: &Placed) -> crate::aero::EngineVoice {
 
 /// Engines that push through the vehicle module (jets, propellers, ship screws; rocket
 /// engines on planes and cars).
+/// A propeller's or screw's rotor and the engine behind it, worked out in the fluid it
+/// turns in: blades from the part's diameter and blade count, the pitch a fixed-pitch rotor
+/// of its kind usually has, the engine model's power and output shaft speed.
+pub fn rotor_drive(p: &Placed) -> crate::aero::RotorDrive {
+    use crate::aero::{PowerLapse, RotorDrive};
+    use crate::fluid::Medium;
+    use crate::fluid::rotor::{Rotor, RotorMap};
+    let m = engine::model(p.kind, &p.params);
+    let blades = (p.params.get("blades").round() as u32).max(2);
+    let screw = p.kind == PartKind::Screw;
+    let rotor = Rotor {
+        diameter: p.params.get("diameter").max(0.1),
+        blades,
+        pitch_ratio: if screw { 1.0 } else { 0.72 },
+        // Blade area: slender propeller blades, broad screw blades.
+        area_ratio: if screw {
+            (0.18 * blades as f32).min(1.0)
+        } else {
+            0.042 * blades as f32
+        },
+        hub_ratio: if screw { 0.2 } else { 0.12 },
+    };
+    let medium = if screw {
+        Medium::sea()
+    } else {
+        Medium::air_sea_level()
+    };
+    let max_rpm = m.output_rpm.max(100.0);
+    let lapse = match m.family {
+        engine::Family::Electric => PowerLapse::None,
+        engine::Family::Turbine => PowerLapse::Turbine,
+        engine::Family::Piston => PowerLapse::Piston {
+            hold_to: if m.turbo { 0.6 } else { 1.0 },
+        },
+    };
+    RotorDrive {
+        map: RotorMap::new(rotor, &medium, max_rpm * 0.9),
+        power_w: m.peak_power_w,
+        max_rpm,
+        lapse,
+        rpm: 0.0,
+    }
+}
+
 pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
     let mut engines = Vec::new();
     for p in placed {
@@ -967,6 +1011,7 @@ pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
                     },
                     spool_secs: 1.2,
                     idle: 0.04,
+                    rotor: Some(rotor_drive(p)),
                     ..Default::default()
                 }
             }
@@ -992,6 +1037,7 @@ pub fn propulsion(placed: &[Placed]) -> Option<Propulsion> {
                     },
                     spool_secs: 1.5,
                     idle: 0.0,
+                    rotor: Some(rotor_drive(p)),
                     ..Default::default()
                 }
             }
@@ -1199,8 +1245,22 @@ pub fn spawn(commands: &mut Commands, design: &CraftDesign, transform: Transform
     if let Some(g) = lifting_gas(&placed) {
         commands.entity(body).insert(g);
     }
+    if let Some(map) = measured_map(design) {
+        commands.entity(body).insert(map);
+    }
     super::mesh::spawn_visuals(commands, body, design, &placed);
     body
+}
+
+/// The design's wind-tunnel map, if it was measured on the shape the design has now (boats
+/// keep their hull model: the towing tank only reports).
+pub fn measured_map(design: &CraftDesign) -> Option<crate::aeromap::AeroMap> {
+    let map = design.aero.as_ref()?;
+    (map.is_valid()
+        && map.flight_grade()
+        && design.kind != CraftKind::Boat
+        && map.shape_hash == super::tunnel::shape_hash(design))
+    .then(|| map.clone())
 }
 
 /// Hull of a boat design, for tools.
