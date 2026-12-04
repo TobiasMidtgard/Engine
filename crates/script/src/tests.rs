@@ -6109,3 +6109,705 @@ fn in_play_a_class_is_read_for_its_board_with_a_vm_made_off_the_frame() {
     // Read once, it answers at once from then on.
     assert!(crate::props::ready(&mut app.world, "lamp.luau"));
 }
+
+// ------------------------------------------------------------------ radiant quests and talk
+
+const BOUNTY_QUEST: &str = r#"{
+  "id": "bounty",
+  "title": "Wolves at {den}",
+  "giver": "{giver}",
+  "pool": "board",
+  "repeat": { "after_hours": 24 },
+  "start_on": { "event": "use", "when": "event(\"target\") == \"Board\"" },
+  "roles": [
+    { "id": "giver", "tag": "innkeeper" },
+    { "id": "den", "place": { "kind": "den" }, "fresh": true, "pick": "random" }
+  ],
+  "facts": { "paid": false },
+  "stages": [
+    { "id": "hunt",
+      "objectives": [{ "text": "Kill the wolves at {den}", "count": 3, "at": "@den",
+        "on": { "event": "kill", "when": "event(\"place\") == role(\"den\")" } }],
+      "next": [{ "to": "collect" }] },
+    { "id": "collect", "objectives": [{ "text": "Get paid by {giver}", "at": "@giver" }],
+      "next": [{ "to": "paid", "when": "$paid == true" }] },
+    { "id": "paid", "complete": true }
+  ]
+}"#;
+
+const LETTER_QUEST: &str = r#"{
+  "id": "letter",
+  "title": "A letter for {to}",
+  "pool": "board",
+  "repeat": { "after_hours": 24 },
+  "start_on": { "event": "use", "when": "event(\"target\") == \"Board\"" },
+  "roles": [{ "id": "to", "one_of": ["Smith", "Miller"], "pick": "first" }],
+  "objectives": [{ "text": "Take it to {to}", "reach": "@to", "radius": 2 }]
+}"#;
+
+const DENS: &str = r#"// Two dens, far apart.
+{ "places": [
+  { "id": "north_den", "name": "the north den", "kind": "den", "at": [0, 0, 40], "radius": 5 },
+  { "id": "south_den", "name": "the south den", "kind": "den", "at": [0, 0, -40], "radius": 5 }
+]}"#;
+
+fn story_event(app: &mut App, ev: Value) {
+    call_api(&mut app.world, "story.event", ev).unwrap_or_else(|e| panic!("{e}"));
+    app.update_n(1);
+}
+
+fn console(app: &mut App, line: &str) -> String {
+    call_api(&mut app.world, "story.console", json!({ "command": line }))
+        .unwrap_or_else(|e| panic!("{line}: {e}"))["output"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// The board's town: a player, an innkeeper (Talk tags), the two people letters go to.
+fn board_town(folder: &Folder) -> (App, Entity) {
+    folder.write("quests/bounty.quest", BOUNTY_QUEST);
+    folder.write("quests/letter.quest", LETTER_QUEST);
+    folder.write("places/dens.places", DENS);
+    let mut app = app_in(&folder.0);
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::default(),
+            engine_world::Interactor,
+        ))
+        .id();
+    app.world.spawn((
+        Name::new("Ada"),
+        Transform::from_xyz(3.0, 0.0, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+    ));
+    app.world
+        .spawn((Name::new("Smith"), Transform::from_xyz(-20.0, 0.0, 0.0)));
+    app.world
+        .spawn((Name::new("Miller"), Transform::from_xyz(20.0, 0.0, 0.0)));
+    app.update_n(2);
+    (app, player)
+}
+
+/// A radiant job: an event starts it (reading the board), its roles are filled from the world
+/// (the innkeeper by tag, a den by kind), its texts name them, kills count only at its den,
+/// and it moves on by stages. Of the board's pool only one job starts per reading, the other
+/// next time; a day after it ends it is back, at the den it didn't send you to.
+#[test]
+fn radiant_jobs_fill_roles_count_events_and_come_back() {
+    let folder = Folder::new();
+    let (mut app, _) = board_town(&folder);
+    assert_eq!(quest(&mut app, "bounty")["state"], "inactive");
+    // Something else used: nothing starts.
+    story_event(&mut app, json!({"kind": "use", "target": "Barrel"}));
+    assert_eq!(quest(&mut app, "bounty")["state"], "inactive");
+    story_event(&mut app, json!({"kind": "use", "target": "Board"}));
+    let (b, l) = (quest(&mut app, "bounty"), quest(&mut app, "letter"));
+    let started: Vec<&str> = [&b, &l]
+        .iter()
+        .filter(|q| q["state"] == "active")
+        .map(|q| q["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(started.len(), 1, "one of the pool: {b} {l}");
+    // The bounty first, whichever the board gave: set the other aside by hand.
+    if started[0] == "letter" {
+        console(&mut app, "resetquest letter");
+        console(&mut app, "startquest bounty");
+        app.update_n(1);
+    }
+    let q = quest(&mut app, "bounty");
+    assert_eq!(q["state"], "active", "{q}");
+    assert_eq!(q["roles"]["giver"], "Ada", "{q}");
+    let den = q["roles"]["den"].as_str().unwrap().to_string();
+    assert!(den == "north_den" || den == "south_den", "{q}");
+    let other = if den == "north_den" {
+        "south_den"
+    } else {
+        "north_den"
+    };
+    assert_eq!(
+        q["title_text"],
+        format!("Wolves at the {}", &den[..5]) + " den",
+        "{q}"
+    );
+    // Kills elsewhere don't count; at the den they do, the amount too.
+    story_event(
+        &mut app,
+        json!({"kind": "kill", "target": "Wolf", "place": other}),
+    );
+    assert_eq!(
+        quest(&mut app, "bounty")["stages"][0]["objectives"][0]["progress"],
+        0
+    );
+    story_event(
+        &mut app,
+        json!({"kind": "kill", "target": "Wolf", "place": den}),
+    );
+    story_event(
+        &mut app,
+        json!({"kind": "kill", "target": "Wolf", "place": den, "amount": 2}),
+    );
+    let q = quest(&mut app, "bounty");
+    assert_eq!(q["active"], json!(["collect"]), "{q}");
+    // From Luau too: a script's event (nothing to count now), then the giver pays.
+    eval(
+        &mut app,
+        "quests.event('kill', { target = 'Wolf', place = 'north_den' })",
+    );
+    assert_eq!(
+        eval(&mut app, "return quests.role('bounty', 'giver')"),
+        json!("Ada")
+    );
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"paid": true}}),
+    )
+    .unwrap();
+    app.update_n(2);
+    let q = quest(&mut app, "bounty");
+    assert_eq!(q["state"], "completed", "{q}");
+    assert_eq!(q["times"], 1);
+
+    // The board again: the letter's turn (the pool's least run).
+    story_event(&mut app, json!({"kind": "use", "target": "Board"}));
+    assert_eq!(quest(&mut app, "letter")["state"], "active");
+    assert_eq!(quest(&mut app, "letter")["roles"]["to"], "Smith");
+    assert_eq!(
+        quest(&mut app, "bounty")["state"],
+        "completed",
+        "not yet back"
+    );
+    // Delivered by walking there.
+    console(&mut app, "movetoqt letter");
+    app.update_n(2);
+    assert_eq!(quest(&mut app, "letter")["state"], "completed");
+    // A day later both are back, and the bounty sends you to the other den.
+    console(&mut app, "wait 25");
+    app.update_n(1);
+    assert_eq!(quest(&mut app, "bounty")["state"], "inactive");
+    story_event(&mut app, json!({"kind": "use", "target": "Board"}));
+    let q = quest(&mut app, "bounty");
+    if q["state"] != "active" {
+        // The letter came up (equal runs): finish it and read again.
+        console(&mut app, "completequest letter");
+        console(&mut app, "wait 25");
+        story_event(&mut app, json!({"kind": "use", "target": "Board"}));
+    }
+    let q = quest(&mut app, "bounty");
+    assert_eq!(q["state"], "active", "{q}");
+    assert_eq!(q["roles"]["den"], other, "fresh: not the den of last time");
+    assert_eq!(q["times"], 2);
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// A role nothing fits: the quest doesn't start, and says why.
+#[test]
+fn a_role_nothing_fits_keeps_the_quest_from_starting() {
+    let folder = Folder::new();
+    folder.write(
+        "quests/smith.quest",
+        r#"{"id": "smith", "title": "Smith", "start_on": {"event": "use"},
+            "roles": [{"id": "smith", "tag": "blacksmith"}],
+            "objectives": [{"text": "Find {smith}", "reach": "@smith"}]}"#,
+    );
+    let mut app = app_in(&folder.0);
+    app.update_n(2);
+    story_event(&mut app, json!({"kind": "use", "target": "Anvil"}));
+    assert_eq!(quest(&mut app, "smith")["state"], "inactive");
+    let out = call_api(
+        &mut app.world,
+        "story.console",
+        json!({"command": "startquest smith"}),
+    );
+    assert!(
+        out.as_ref().is_err_and(|e| e.contains("tagged blacksmith")),
+        "{out:?}"
+    );
+    let err = call_api(&mut app.world, "story.quests", json!({"start": "smith"}));
+    assert!(err.as_ref().is_err_and(|e| e.contains("smith")), "{err:?}");
+    // Someone with the tag turns up: it starts with them.
+    app.world.spawn((
+        Name::new("Brann"),
+        Transform::default(),
+        crate::quest_world::Talk {
+            tags: vec!["blacksmith".into()],
+            ..Default::default()
+        },
+    ));
+    story_event(&mut app, json!({"kind": "use", "target": "Anvil"}));
+    let q = quest(&mut app, "smith");
+    assert_eq!(q["state"], "active", "{q}");
+    assert_eq!(q["roles"]["smith"], "Brann");
+}
+
+const SHARED_TALK: &str = r#"title: Talk
+---
+<<talk>>
+===
+
+title: Greeting
+when: always
+---
+_: Well met.
+===
+
+title: Greeting
+when: $level >= 10
+---
+_: I know your name.
+===
+
+title: Rent
+topic: A room for the night.
+when: speaker_tag("innkeeper")
+---
+<<rent_room 10>>
+<<if ok()>>
+    _: Upstairs.
+<<else>>
+    _: No coin, no bed.
+<<endif>>
+===
+
+title: Trade
+topic: What do you sell?
+when: speaker_tag("merchant")
+---
+<<trade>>
+===
+
+title: Favour
+topic: Can I ask a favour?
+when: always
+---
+_: Depends on the favour.
+-> Smile and ask nicely. #check:persuasion:40
+    <<if passed()>>
+        _: Oh, go on then.
+    <<else>>
+        _: Not a chance.
+    <<endif>>
+-> Never mind.
+===
+"#;
+
+/// Talking through the shared files: anyone with a Talk component greets with the best
+/// greeting for the facts (the RPG's included), lists the topics that fit them (an
+/// innkeeper's room, not a merchant's trade), runs services through the RPG's API (ok()
+/// is its answer) and checks on the RPG's skills (rpg.check's chance), back to the topics
+/// after each, until Goodbye.
+#[test]
+fn talk_greets_lists_topics_and_calls_the_rpg() {
+    let folder = Folder::new();
+    folder.write("dialogue/shared/talk.yarn", SHARED_TALK);
+    let mut app = app_in(&folder.0);
+    let rented = Arc::new(AtomicU32::new(0));
+    let r = rented.clone();
+    app.register_api("rpg.rent_room", "Stub.", "{}", move |_, args| {
+        assert_eq!(args["innkeeper"], "Ada", "{args}");
+        assert_eq!(args["price"], 10);
+        let n = r.fetch_add(1, Ordering::SeqCst);
+        Ok(if n == 0 {
+            json!({"ok": true})
+        } else {
+            json!({"ok": false, "why": "not enough chits"})
+        })
+    });
+    app.register_api("rpg.facts", "Stub.", "{}", |_, _| {
+        Ok(json!({"version": 1, "facts": {"level": 12, "skill_persuasion": 30}}))
+    });
+    app.register_api("rpg.check", "Stub.", "{}", |_, args| {
+        assert_eq!(args["skill"], "persuasion", "{args}");
+        assert_eq!(args["speaker"], "Ada");
+        Ok(json!({"chance": 0.75, "parts": [{"value": 30, "why": "Persuasion"}]}))
+    });
+    app.register_api("rpg.use_skill", "Stub.", "{}", |_, _| {
+        Ok(json!({"ok": true}))
+    });
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.world.spawn((
+        Name::new("Ada"),
+        Transform::from_xyz(1.0, 0.0, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+    ));
+    app.update_n(12);
+    assert_eq!(
+        eval(&mut app, "return facts.level"),
+        json!(12),
+        "the RPG's facts mirrored"
+    );
+    console(&mut app, "talk Ada");
+    app.update_n(2);
+    let now = story_now(&mut app);
+    assert_eq!(now["speaker"], "Ada", "{now}");
+    assert_eq!(now["text"], "I know your name.", "the best greeting: {now}");
+    // Read on to the topics.
+    let topics = |app: &mut App| -> Value {
+        for _ in 0..10 {
+            let now = story_now(app);
+            if now["waiting"] == "options" {
+                return now;
+            }
+            call_api(&mut app.world, "story.choose", json!({"index": 0})).ok();
+            app.update_n(2);
+        }
+        panic!("no topics: {}", story_now(app));
+    };
+    let now = topics(&mut app);
+    let options: Vec<String> = now["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o.as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        options,
+        ["A room for the night.", "Can I ask a favour?", "Goodbye."],
+        "the innkeeper's topics, not a merchant's: {now}"
+    );
+    assert_eq!(now["topics"].as_array().map(Vec::len), Some(2), "{now}");
+    // A favour: its check is the RPG's (rpg.check's chance), then back to the topics.
+    // (story.choose counts options from 1; 0 reads on.)
+    call_api(&mut app.world, "story.choose", json!({"index": 2})).unwrap();
+    app.update_n(2);
+    let now = topics(&mut app);
+    assert_eq!(now["text"], "Depends on the favour.", "{now}");
+    let check = &now["checks"][0];
+    assert_eq!(check["dice"], "rpg", "{check}");
+    assert!(
+        (check["chance"].as_f64().unwrap() - 0.75).abs() < 1e-6,
+        "{check}"
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    app.update_n(2);
+    let said = story_now(&mut app)["text"].clone();
+    assert!(
+        said == "Oh, go on then." || said == "Not a chance.",
+        "{said}"
+    );
+    let now = topics(&mut app);
+    assert_eq!(
+        now["options"][0], "A room for the night.",
+        "back to the topics: {now}"
+    );
+    // A room: paid, then the topics again; the second time there is no money.
+    let room = 1;
+    call_api(&mut app.world, "story.choose", json!({"index": room})).unwrap();
+    app.update_n(2);
+    assert_eq!(story_now(&mut app)["text"], "Upstairs.");
+    let now = topics(&mut app);
+    assert_eq!(rented.load(Ordering::SeqCst), 1);
+    call_api(&mut app.world, "story.choose", json!({"index": room})).unwrap();
+    app.update_n(2);
+    assert_eq!(story_now(&mut app)["text"], "No coin, no bed.", "{now}");
+    let now = topics(&mut app);
+    let bye = now["options"].as_array().unwrap().len();
+    call_api(&mut app.world, "story.choose", json!({"index": bye})).unwrap();
+    app.update_n(3);
+    assert!(story_now(&mut app).is_null(), "{}", story_now(&mut app));
+    // The talk was a story event.
+    let events = call_api(&mut app.world, "story.events", json!({})).unwrap();
+    assert!(
+        events["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "talk" && e["target"] == "Ada"),
+        "{events}"
+    );
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// The console: stages, facts and quests by hand, as Skyrim's (sqo, setstage, getstage,
+/// set, get, wait, help).
+#[test]
+fn the_quest_console_sets_stages_and_facts() {
+    let folder = Folder::new();
+    let (mut app, _) = board_town(&folder);
+    assert!(console(&mut app, "help").contains("setstage"));
+    assert_eq!(console(&mut app, "sqo"), "no quest is running");
+    console(&mut app, "startquest bounty");
+    app.update_n(1);
+    let sqo = console(&mut app, "sqo");
+    assert!(sqo.contains("bounty") && sqo.contains("▶ hunt"), "{sqo}");
+    assert!(sqo.contains("(0/3)"), "{sqo}");
+    console(&mut app, "setstage bounty collect");
+    app.update_n(1);
+    assert_eq!(
+        console(&mut app, "getstage bounty"),
+        "bounty: collect (active)"
+    );
+    console(&mut app, "set paid true");
+    app.update_n(2);
+    assert_eq!(quest(&mut app, "bounty")["state"], "completed");
+    console(&mut app, "set gold 50");
+    assert!(console(&mut app, "get gold").contains("50"));
+    let before = eval(&mut app, "return quests.hours()").as_f64().unwrap();
+    console(&mut app, "wait 5");
+    let after = eval(&mut app, "return quests.hours()").as_f64().unwrap();
+    assert!((after - before - 5.0).abs() < 0.01, "{before} {after}");
+    assert!(console(&mut app, "places").contains("north_den"));
+    let err = call_api(
+        &mut app.world,
+        "story.console",
+        json!({"command": "setstage bounty nowhere"}),
+    );
+    assert!(err.is_err(), "{err:?}");
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// A quest plays itself: every way through it, each to an end, with the story put back
+/// between ways; a stage no way reaches is a problem, and so is an exit that holds before
+/// anything happened.
+#[test]
+fn quests_play_every_path_themselves() {
+    let folder = Folder::new();
+    let (mut app, player) = board_town(&folder);
+    folder.write("quests/watch.quest", WATCH_QUEST);
+    app.world
+        .spawn((Name::new("Post"), Transform::from_xyz(10.0, 0.0, 0.0)));
+    app.update_n(2);
+    let at = app.world.get::<Transform>(player).unwrap().translation;
+    let play = |app: &mut App, id: &str| {
+        call_api(&mut app.world, "story.play", json!({ "quest": id }))
+            .unwrap_or_else(|e| panic!("{id}: {e}"))
+    };
+    let r = play(&mut app, "watch");
+    assert_eq!(r["unreached"], json!([]), "{r:#}");
+    assert_eq!(r["problems"], json!([]), "{r:#}");
+    let ends: Vec<&str> = r["ends"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert!(
+        ends.contains(&"completed") && ends.contains(&"failed"),
+        "{r:#}"
+    );
+    // Put back: inactive, the player where they stood.
+    assert_eq!(quest(&mut app, "watch")["state"], "inactive");
+    assert_eq!(app.world.get::<Transform>(player).unwrap().translation, at);
+    let r = play(&mut app, "bounty");
+    assert_eq!(r["unreached"], json!([]), "{r:#}");
+    assert_eq!(r["problems"], json!([]), "{r:#}");
+    assert_eq!(
+        r["ends"]
+            .as_object()
+            .map(|m| m.keys().cloned().collect::<Vec<_>>()),
+        Some(vec!["completed".to_string()]),
+        "{r:#}"
+    );
+
+    // An exit that holds at once (an unset fact equals false): the quest goes straight past
+    // its first stage, so the stage behind the other exit (c) is never reached, nor one no
+    // exit leads to (d).
+    folder.write(
+        "quests/hasty.quest",
+        r#"{"id": "hasty", "title": "Hasty", "stages": [
+            {"id": "a", "objectives": [{"text": "Wait", "done_when": "$ready"}],
+             "next": [{"to": "b", "when": "$refused == false"}, {"to": "c"}]},
+            {"id": "b", "complete": true},
+            {"id": "c", "complete": true},
+            {"id": "d", "complete": true}
+        ]}"#,
+    );
+    app.update_n(2);
+    let r = play(&mut app, "hasty");
+    assert_eq!(r["unreached"], json!(["c", "d"]), "{r:#}");
+    assert!(
+        r["problems"]
+            .to_string()
+            .contains("stage a was left at once"),
+        "{r:#}"
+    );
+    // Fixed (the exit says what was refused): every stage but d is reached, c by refusing.
+    folder.write(
+        "quests/hasty.quest",
+        r#"{"id": "hasty", "title": "Hasty", "stages": [
+            {"id": "a", "objectives": [{"text": "Wait", "done_when": "$ready"}],
+             "next": [{"to": "b", "when": "$agreed == true"}, {"to": "c"}]},
+            {"id": "b", "complete": true},
+            {"id": "c", "complete": true},
+            {"id": "d", "complete": true}
+        ]}"#,
+    );
+    app.update_n(2);
+    let r = play(&mut app, "hasty");
+    assert_eq!(r["unreached"], json!(["d"]), "{r:#}");
+    assert!(!r["problems"].to_string().contains("left at once"), "{r:#}");
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// The story is one entry of a save game: facts, quests (stage, roles, progress, runs), the
+/// clock and the places, back exactly as they were after more play, through the save
+/// registry the engine's saves use; conversations going on end at a load.
+#[test]
+fn the_story_saves_and_loads_through_save_games() {
+    let folder = Folder::new();
+    let (mut app, player) = board_town(&folder);
+    console(&mut app, "startquest bounty");
+    app.update_n(1);
+    let den = quest(&mut app, "bounty")["roles"]["den"].clone();
+    story_event(&mut app, json!({"kind": "kill", "place": den.clone()}));
+    console(&mut app, "set gold 7");
+    console(&mut app, "wait 3");
+    // Visit the den: a place visited, and the player in it.
+    let spot = if den == "north_den" { 40.0 } else { -40.0 };
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(0.0, 0.0, spot);
+    app.update_n(12);
+    assert!(
+        console(&mut app, "places").contains("▶"),
+        "{}",
+        console(&mut app, "places")
+    );
+    let reg = app
+        .world
+        .resource::<engine_world::save::SaveRegistry>()
+        .clone();
+    let entry = reg
+        .resources
+        .iter()
+        .find(|r| r.name == crate::quest_play::SAVE_NAME)
+        .expect("the story keeps itself in saves");
+    let saved = (entry.get)(&app.world).unwrap();
+    let before = (
+        quest(&mut app, "bounty"),
+        eval(&mut app, "return facts.gold"),
+    );
+    // More play: another kill, the gold spent, the quest reset, a day passed.
+    story_event(&mut app, json!({"kind": "kill", "place": den.clone()}));
+    console(&mut app, "set gold 0");
+    console(&mut app, "resetquest bounty");
+    console(&mut app, "wait 30");
+    let id = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/none", "node": "Start", "headless": true}),
+    );
+    // Back as saved (through JSON text, as the file has it).
+    let text = serde_json::to_string(&saved).unwrap();
+    (entry.set)(&mut app.world, serde_json::from_str(&text).unwrap()).unwrap();
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::save::GameLoaded>>()
+        .write(engine_world::save::GameLoaded {
+            slot: "test".into(),
+            result: Ok(()),
+        });
+    app.update_n(2);
+    let after = (
+        quest(&mut app, "bounty"),
+        eval(&mut app, "return facts.gold"),
+    );
+    assert_eq!(after.1, before.1);
+    assert_eq!(after.0["state"], "active");
+    assert_eq!(after.0["roles"], before.0["roles"]);
+    assert_eq!(
+        after.0["stages"][0]["objectives"][0]["progress"],
+        json!(1),
+        "{}",
+        after.0
+    );
+    let hours = eval(&mut app, "return quests.hours()").as_f64().unwrap();
+    assert!((3.0..3.5).contains(&hours), "{hours}");
+    if let Ok(id) = id {
+        let run = story_last(&mut app, id["id"].as_u64().unwrap());
+        assert_eq!(run["done"], true, "ended at the load: {run}");
+    }
+}
+
+/// The courtyard as shipped: its innkeeper, notice board, dens and wolves build without
+/// errors, reading the board starts a job with its roles filled from the courtyard, and every
+/// shipped quest plays every path to an end by itself (the planner), nothing unreached.
+#[test]
+fn the_shipped_quests_play_every_path_in_the_courtyard() {
+    use engine_assets::Assets;
+    use engine_render::{MeshRenderer, PointLight, StandardMaterial};
+
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/scripts");
+    let mut app = app_in(&shipped);
+    app.world.resource_mut::<ScriptSettings>().hot_reload = false;
+    app.insert_resource(Assets::<StandardMaterial>::default());
+    app.register_component::<MeshRenderer>("A mesh.")
+        .register_component::<PointLight>("A light.")
+        .register_component::<engine_world::Interactable>("Usable.")
+        .add_message::<engine_world::Interact>();
+    for name in ["vfx.spawn", "vfx.beam"] {
+        app.register_api(name, "Stub.", "{}", |_, _| Ok(Value::Null));
+    }
+    let origin = DVec3::new(70.0, 0.0, -105.0);
+    let mut commands_queue = bevy_ecs::world::CommandQueue::default();
+    let mut commands = Commands::new(&mut commands_queue, &app.world);
+    crate::demo::spawn_demo(&mut commands, origin);
+    commands_queue.apply(&mut app.world);
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::from_translation(origin + DVec3::new(0.0, 0.9, 4.0)),
+        engine_world::Interactor,
+    ));
+    app.update_n(12);
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+    assert_eq!(eval(&mut app, "#world.find_all(' wolf ')"), json!(6));
+    let places = console(&mut app, "places");
+    assert!(
+        places.contains("kennel_yard") && places.contains("old_well"),
+        "{places}"
+    );
+    // Reading the board starts one of its jobs, the innkeeper its giver.
+    story_event(&mut app, json!({"kind": "use", "target": "Notice board"}));
+    let (b, l) = (
+        quest(&mut app, "wolf_bounty"),
+        quest(&mut app, "board_letter"),
+    );
+    let job = if b["state"] == "active" { &b } else { &l };
+    assert_eq!(job["state"], "active", "{b} {l}");
+    assert_eq!(job["roles"]["giver"], "Innkeeper", "{job}");
+    console(&mut app, "resetquest wolf_bounty");
+    console(&mut app, "resetquest board_letter");
+    for id in [
+        "wolf_bounty",
+        "board_letter",
+        "dawn_parley",
+        "sealed_bridge",
+    ] {
+        let r = call_api(&mut app.world, "story.play", json!({ "quest": id }))
+            .unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert_eq!(r["unreached"], json!([]), "{id}: {r:#}");
+        assert_eq!(r["problems"], json!([]), "{id}: {r:#}");
+        assert!(!r["paths"].as_array().unwrap().is_empty(), "{id}: {r:#}");
+    }
+    // A wolf struck: it falls, and the kill is a story event at its den.
+    let wolf = eval(&mut app, "return world.find('Old well wolf 1').id")
+        .as_u64()
+        .unwrap();
+    let player = crate::quest_world::player(&mut app.world).unwrap();
+    app.world.write_message(engine_world::Interact {
+        actor: player,
+        target: Entity::from_bits(wolf),
+        from: DVec3::ZERO,
+    });
+    app.update_n(4);
+    let events = call_api(&mut app.world, "story.events", json!({})).unwrap();
+    assert!(
+        events["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "kill" && e["place"] == "old_well"),
+        "{events}"
+    );
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}

@@ -429,6 +429,8 @@ impl ScriptRuntime {
         lua.set_named_registry_value(BASE, base)?;
         let tick: Function = g.get("__story_tick")?;
         lua.set_named_registry_value(crate::story::TICK, tick)?;
+        let ev: Function = g.get("__quest_event")?;
+        lua.set_named_registry_value(crate::story::EVENT, ev)?;
         for internal in [
             "__script_base",
             "__task_spawn",
@@ -463,6 +465,10 @@ impl ScriptRuntime {
             "__story_has_api",
             "__story_error",
             "__story_tick",
+            "__quest_event",
+            "__story_info",
+            "__story_event",
+            "__story_service",
             "__story_spots_begin",
             "__story_spots_poll",
             "__story_spots_end",

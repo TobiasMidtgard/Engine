@@ -1,0 +1,50 @@
+{
+  "id": "wolf_bounty",
+  "title": "Bounty: the wolves at {den}",
+  "kind": "contract",
+  "giver": "{giver}",
+  "giver_title": "Innkeeper",
+  "giver_portrait": "portrait:merchant",
+  "region": "Script courtyard",
+  "summary": "A bounty on the notice board.",
+  "pool": "courtyard_board",
+  "repeat": { "after_hours": 24 },
+  "start_on": { "event": "use", "when": "event(\"target\") == \"Notice board\"" },
+  "roles": [
+    { "id": "giver", "tag": "innkeeper" },
+    { "id": "den", "place": { "kind": "den" }, "fresh": true, "pick": "random" }
+  ],
+  "facts": { "wolf_bounty_paid": false },
+  "track": true,
+  "rewards": { "xp": 60, "chits": 25 },
+  "start": "hunt",
+  "stages": [
+    {
+      "id": "hunt",
+      "log": "A bounty on the notice board: wolves have made a den at {den}. {giver} pays for three of them.",
+      "objectives": [
+        {
+          "text": "Kill the wolves at {den}",
+          "count": 3,
+          "at": "@den",
+          "on": { "event": "kill", "when": "event(\"place\") == role(\"den\")" }
+        }
+      ],
+      "next": [{ "to": "collect" }],
+      "position": [0, 0]
+    },
+    {
+      "id": "collect",
+      "log": "The wolves at {den} are dead. {giver} owes me the bounty.",
+      "objectives": [{ "text": "Collect the bounty from {giver}", "at": "@giver" }],
+      "next": [{ "to": "paid", "when": "$wolf_bounty_paid == true" }],
+      "position": [420, 0]
+    },
+    {
+      "id": "paid",
+      "log": "{giver} paid the bounty. The board will have more work tomorrow.",
+      "complete": true,
+      "position": [840, 0]
+    }
+  ]
+}

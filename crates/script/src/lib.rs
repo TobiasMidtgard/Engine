@@ -359,6 +359,8 @@ pub mod hotpatch;
 mod math;
 mod profiler;
 pub mod props;
+pub mod quest_play;
+pub mod quest_world;
 pub mod rewind;
 mod runtime;
 pub mod spots;
@@ -571,6 +573,7 @@ impl Plugin for ScriptPlugin {
             .init_resource::<story::QuestBook>()
             .init_resource::<story::StoryRuns>()
             .init_resource::<story::DialogueFiles>()
+            .init_resource::<quest_world::StoryWorld>()
             .init_resource::<spots::SpotChoices>();
         app.register_component::<Script>(
             "Runs a Luau script from assets/scripts on this entity: path (\"showcase/lantern.luau\"), \
@@ -587,6 +590,13 @@ impl Plugin for ScriptPlugin {
              are picked by standing in the spot of that name (the nearest when several share \
              it) for a moment, or pressing E there: name, radius_m. Often a child of the person \
              it belongs to (\"at the captain's ear\").",
+        )
+        .register_component::<quest_world::Talk>(
+            "Someone the player can talk to: pressing the interact key on it starts its \
+             conversation (a .yarn file: path, node) in the UI's conversation screen; with no \
+             path, dialogue/shared/talk.yarn greets and lists the topics that fit it. tags \
+             (\"innkeeper\", \"guard\") are for topics (speaker_tag) and quest roles; verb is \
+             the prompt's.",
         )
         .register_component::<ScriptActor>(
             "The actor VM (1, 2, ...) that runs this entity's script; set by the runtime for \
@@ -619,6 +629,10 @@ impl Plugin for ScriptPlugin {
         .register_resource::<story::QuestBook>(
             "Where each quest (a .quest file in scripts/quests) is: inactive, active, \
              completed or failed, with each objective's progress.",
+        )
+        .register_resource::<quest_world::StoryWorld>(
+            "The story's world: the places visited (with the game hour) and the ones the \
+             player is in, who has died, and the seed of the quests' random picks.",
         )
         .register_resource::<ScriptGizmos>(
             "Script gizmos: show runs every script's draw_gizmos (in an editor's edit mode too); \
@@ -670,6 +684,7 @@ impl Plugin for ScriptPlugin {
         api::register(app);
         cutscene::register(app);
         story::register(app);
+        quest_play::register(app);
     }
 }
 

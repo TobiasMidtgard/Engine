@@ -618,6 +618,107 @@ card and, once offered, what makes them (the skill, each bonus and why, the luck
 roll in the transcript; **Checks** sets the dice, the difficulty and the luck. The Scripts tab colors
 `.yarn` files and marks their mistakes as it does Luau's.
 
+### Radiant jobs: roles, story events and pools
+
+A quest can be a job that comes back, filled anew each time from what the world has
+(Skyrim's radiant quests and its Story Manager). `quests/wolf_bounty.quest`:
+
+```json
+{ "id": "wolf_bounty", "title": "Bounty: the wolves at {den}", "giver": "{giver}",
+  "pool": "courtyard_board", "repeat": { "after_hours": 24 },
+  "start_on": { "event": "use", "when": "event(\"target\") == \"Notice board\"" },
+  "roles": [
+    { "id": "giver", "tag": "innkeeper" },
+    { "id": "den", "place": { "kind": "den" }, "fresh": true, "pick": "random" } ],
+  "stages": [
+    { "id": "hunt", "objectives": [{ "text": "Kill the wolves at {den}", "count": 3, "at": "@den",
+        "on": { "event": "kill", "when": "event(\"place\") == role(\"den\")" } }],
+      "next": [{ "to": "collect" }] }, ... ] }
+```
+
+- **roles** are filled in order when it starts, and it doesn't start while one can't be
+  (`optional` ones may stay empty). Who: `name` (a glob, `"Guard*"`), `with` (components and
+  fields: `{"Merchant": true, "Trainer.rank": 2}`), `tag` (their `Talk` tags), `in` (a place),
+  `near` (`"player"` or another role, within `radius`), `event` (a field of the event that
+  started it: `"target"`), `one_of` a list; `place` picks a place instead (`{kind, id,
+  keywords, region, visited}`). `pick` is closest (the default), random, first or farthest;
+  `fresh` skips what the last run had; `dead` allows the dead; a role is reserved while its
+  quest runs, so two quests don't share a giver. Texts say `{den}` (a place's name, an entity's
+  name); conditions say `role("den")`, objectives `"@den"`; dialogue says
+  `quest_role("wolf_bounty", "den")` and `quest_role_text(...)`, scripts `quests.role(...)`.
+- **Story events** are what quests start from (`start_on`) and count (an objective's `on`,
+  each event adding its `amount` until `count`). Scripting sends `kill` (engine_world's
+  `Died`, at the place the victim fell), `use` (what was pressed), `enter` and `leave` (places
+  and rooms), `talk`, `check`, `quest_done` and `quest_failed`; the RPG sends `take`, `crime`,
+  `buy`, `sell`, `learn`, `skill_up`, `level_up`; scripts `quests.event("craft", { item =
+  "iron_sword" })`, dialogue `<<event craft item iron_sword>>`, anything `story.event`. In a
+  condition `event("target")` reads the event (`event()` its kind).
+- **pool**: of the quests in one pool an event could start, only one does, the one run least
+  (then least lately), and none while one of the pool runs: the notice board offers the
+  wolves, then the letter, then the wolves.
+  `priority` orders quests an event could start; `chance` (on `start_on`) starts it only
+  sometimes. **repeat**: inactive again `after_hours` game hours after it ends, its roles and
+  facts fresh (`times` caps the runs).
+- **Places** are `places/*.places` files (a list, or `{"places": [...]}`; `//` lines are
+  comments): `{id, name, kind, keywords, region, at, radius}`, `at` an entity's name or
+  `[x, y, z]`. The rooms of interiors (engine_world's `Indoors`) are places too, by name.
+  `visited_place("old_well")`, `inside("kennel_yard")`; `hours()` and `hour()` are the clock.
+- With `story.settings {map: {planet, lon, lat}}`, marked objectives are also points on the
+  map (the UI's tracker follows them) and the map follows the player.
+
+### Talking to people: greetings, topics and services
+
+Anyone with a **`Talk`** component can be talked to (E, its `verb`). With no file of its own it
+talks from `dialogue/shared/talk.yarn`: `<<talk>>` says the best **Greeting** (a node group
+across this file and every file of `dialogue/shared/`, the one whose `when:` tests the most;
+the least said on a tie), then lists the **topics** (every node with a `topic:` header whose
+`when:` holds) until Goodbye, back to the list after each. A service is one more node:
+
+```yarn
+title: Rent
+topic: I need a room for the night. (10 chits)
+when: speaker_tag("innkeeper")
+---
+<<rent_room 10>>
+<<if ok()>>
+    _: Upstairs, second door.
+<<else>>
+    _: Ten chits, friend. {why()}
+<<endif>>
+===
+```
+
+`_:` lines are said by whoever you are talking to. `speaker_is("Ost*")`, `speaker_has
+("Merchant")` (a component), `speaker_field("Trainer.rank")` and `speaker_tag("innkeeper")`
+test them. The RPG's state is facts: `$skill_persuasion`, `$level`, `$chits`, `$attr_presence`,
+`$perk_...` (`rpg.facts`, kept up to date). Its services are commands: `<<trade>>` (the trade
+screen; the conversation waits until it closes), `<<train>>` (or `<<train persuasion>>`),
+`<<rent_room 10>>`, `<<pay 20>>`, `<<give wolf_pelt 2>>`, `<<take wolf_pelt 3>>`; `ok()` is
+whether the last one worked. With the RPG there, skill checks (`#check:persuasion:40`) are
+its checks: the dice setting `auto` uses `rpg.check`'s chance (skill, attribute, the
+listener's opinion `$opinion_<name>`) against a difficulty of 0..100, and a roll teaches the
+skill (`rpg.use_skill`).
+
+### The console, and quests that play themselves
+
+`story.console` (the editor's Story tab has it in Play; scripts `quests.console(line)`) is
+Skyrim's: `sqo` (running quests and their stages), `sqs id`, `getstage id`, `setstage id
+stage`, `startquest id`, `completequest id`, `failquest id`, `resetquest id`,
+`setobjectivecompleted id n`, `movetoqt id` (the player to the quest's target), `roles id`,
+`set name value`, `get name`, `facts`, `event kind key value ...`, `wait hours`, `places`,
+`visit place`, `talk name`, `events`, `play id`.
+
+**`story.play {quest}`** (⏵ Play every path in the editor) plays a quest through every way it
+can go, as a player would: at each stage it takes each exit in turn, making its condition true
+(setting the facts it tests, walking the player to what `near` wants, sending the events an
+objective counts, finishing the quests it waits for), and puts the story back between ways. It
+reports each path to an end and the problems: stages no path reaches, exits that hold before
+anything happened (an unset fact equals false), conditions it can't make true, roles nothing
+fits. A test can assert `unreached` and `problems` are empty.
+
+The story's state (facts, quests with their roles and progress, places, the clock) is one
+entry of the save game (engine_world's saves); a load ends the conversations that were going.
+
 ## In the editor's view: `construct`, gizmos and handles
 
 A script can show in the editor before anyone presses Play, as Unreal's construction script and

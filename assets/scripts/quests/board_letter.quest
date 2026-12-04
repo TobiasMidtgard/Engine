@@ -1,0 +1,22 @@
+{
+  "id": "board_letter",
+  "title": "A letter for the {recipient}",
+  "kind": "contract",
+  "giver": "{giver}",
+  "giver_title": "Innkeeper",
+  "giver_portrait": "portrait:merchant",
+  "region": "Script courtyard",
+  "summary": "A sealed letter pinned to the notice board, for whoever will carry it.",
+  "pool": "courtyard_board",
+  "repeat": { "after_hours": 24 },
+  "start_on": { "event": "use", "when": "event(\"target\") == \"Notice board\"" },
+  "roles": [
+    { "id": "giver", "tag": "innkeeper" },
+    { "id": "recipient", "one_of": ["Keeper", "Captain"], "fresh": true, "pick": "random" }
+  ],
+  "track": true,
+  "rewards": { "xp": 25 },
+  "objectives": [
+    { "text": "Take the letter to the {recipient}", "reach": "@recipient", "radius": 2.6 }
+  ]
+}

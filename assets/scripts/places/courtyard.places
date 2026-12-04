@@ -1,0 +1,11 @@
+// The courtyard's places: what quest roles pick from (`"place": {"kind": "den"}`), where
+// `enter` and `leave` story events come from, and what `visited_place("old_well")` tests.
+// `at` is an entity's name or a position [x, y, z]; `radius` in meters (25 unless given).
+{
+  "places": [
+    { "id": "kennel_yard", "name": "the kennel yard", "kind": "den", "keywords": ["wolves", "outdoors"], "region": "Script courtyard", "at": "Kennel yard", "radius": 3.2 },
+    { "id": "old_well", "name": "the old well", "kind": "den", "keywords": ["wolves", "outdoors"], "region": "Script courtyard", "at": "Old well", "radius": 3.2 },
+    { "id": "inn_corner", "name": "the inn corner", "kind": "inn", "region": "Script courtyard", "at": "Innkeeper", "radius": 4 },
+    { "id": "courtyard", "name": "the courtyard", "kind": "town", "region": "Script courtyard", "at": "Courtyard floor", "radius": 15 }
+  ]
+}

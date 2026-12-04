@@ -19,12 +19,16 @@ use engine_core::registry::call_api;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
+use crate::quest_world::{RoleDef, RoleFill, StoryEvent, fill_text};
+
 /// Where dialogue and quest files live in the scripts folder.
 pub const DIALOGUE_FOLDER: &str = "dialogue";
 pub const QUEST_FOLDER: &str = "quests";
 
 /// Registry name of `story.luau`'s `__story_tick`.
 pub(crate) const TICK: &str = "engine.story_tick";
+/// Registry name of `story.luau`'s `__quest_event`.
+pub(crate) const EVENT: &str = "engine.quest_event";
 
 // ------------------------------------------------------------------------------- facts
 
@@ -81,21 +85,26 @@ impl StoryFacts {
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StorySettings {
-    /// "2d6" (Disco Elysium: double six passes, double one fails) or "d20" (Baldur's Gate 3:
-    /// a natural 20 passes, a natural 1 fails).
+    /// "auto" (engine_rpg's `rpg.check` when it is there, else 2d6), "2d6" (Disco Elysium:
+    /// double six passes, double one fails), "d20" (Baldur's Gate 3: a natural 20 passes, a
+    /// natural 1 fails) or "rpg" (always `rpg.check`: a shown chance, rolled on d100).
     pub dice: String,
     /// "easy", "normal" or "hard": −2, 0 or +2 on every check's difficulty.
     pub difficulty: String,
     /// +1 on a check for each one failed in a row before it (Karmic Dice, shown).
     pub luck: bool,
+    /// The world tied to the UI's map: quests' objectives become map points the compass,
+    /// minimap and tracker point at.
+    pub map: Option<crate::quest_world::MapLink>,
 }
 
 impl Default for StorySettings {
     fn default() -> Self {
         Self {
-            dice: "2d6".into(),
+            dice: "auto".into(),
             difficulty: "normal".into(),
             luck: true,
+            map: None,
         }
     }
 }
@@ -144,7 +153,7 @@ pub fn skill_title(skill: &str) -> String {
 // ------------------------------------------------------------------------- expressions
 
 #[derive(Clone, Debug, PartialEq)]
-enum Tok {
+pub(crate) enum Tok {
     Num(f64),
     Str(String),
     Var(String),
@@ -155,7 +164,7 @@ enum Tok {
     Comma,
 }
 
-fn lex(src: &str) -> Result<Vec<Tok>, String> {
+pub(crate) fn lex(src: &str) -> Result<Vec<Tok>, String> {
     let c: Vec<char> = src.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -275,7 +284,7 @@ struct ExprParser {
     at: usize,
 }
 
-fn binding(op: &str) -> Option<u8> {
+pub(crate) fn binding(op: &str) -> Option<u8> {
     Some(match op {
         "or" => 1,
         "xor" => 2,
@@ -480,6 +489,8 @@ pub struct NodeInfo {
     pub end_line: u32,
     pub when: Vec<String>,
     pub tags: Vec<String>,
+    /// `topic: Ask about the wolves`: offered in `<<topics>>` lists while its `when:` holds.
+    pub topic: Option<String>,
     /// `position: x,y` from the header (Yarn's editors keep it there).
     pub position: Option<(f32, f32)>,
     /// Its lines and options, in order, as written (`Keeper: Welcome.`, `-> Ask`).
@@ -787,6 +798,7 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
                         "title" => info.title = v.to_string(),
                         "tags" => info.tags = v.split_whitespace().map(str::to_string).collect(),
                         "when" => when.push((n, v.to_string())),
+                        "topic" => info.topic = Some(v.to_string()),
                         "position" => {
                             let mut xy = v.split(',').map(|s| s.trim().parse::<f32>());
                             if let (Some(Ok(x)), Some(Ok(y))) = (xy.next(), xy.next()) {
@@ -833,9 +845,13 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
         out.put(
             info.line,
             &format!(
-                "__nodes[#__nodes + 1] = {{ title = {}, line = {}, when = {{",
+                "__nodes[#__nodes + 1] = {{ title = {}, line = {}, {}when = {{",
                 lua_str(&info.title),
-                info.line
+                info.line,
+                info.topic
+                    .as_ref()
+                    .map(|t| format!("topic = {}, ", lua_str(t)))
+                    .unwrap_or_default()
             ),
         );
         for (n, w) in &when {
@@ -1492,7 +1508,7 @@ pub struct DialogueFiles {
     pub version: u64,
 }
 
-fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
+pub(crate) fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
     let m = std::fs::metadata(path).ok()?;
     Some((m.modified().ok()?, m.len()))
 }
@@ -1671,6 +1687,31 @@ pub struct ObjectiveDef {
     /// name (3 unless given), which is also marked.
     pub reach: Option<String>,
     pub radius: f32,
+    /// Counted by story events: each matching event adds its `amount` (1) to the progress,
+    /// done at `count` ("kill 3 wolves": `{"event": "kill", "when": "event(\"target\") ==
+    /// role(\"pack\")"}`).
+    pub on: Option<EventMatch>,
+}
+
+/// Which story events count (an objective's `on`) or start a quest (`start_on`): of this
+/// kind, when `when` holds (`event("target")` reads the event).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EventMatch {
+    pub event: String,
+    pub when: Option<String>,
+    /// For `start_on`: the chance it starts on a matching event (1 unless given).
+    pub chance: Option<f64>,
+}
+
+/// A quest that comes back (a radiant job): inactive again this many game hours after it
+/// ends, its roles filled anew and its facts fresh.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RepeatDef {
+    pub after_hours: f64,
+    /// At most this many runs (0: no limit).
+    pub times: u32,
 }
 
 impl ObjectiveDef {
@@ -1694,6 +1735,25 @@ impl ObjectiveDef {
             (at, _) => at.clone(),
         }
     }
+
+    /// [`Self::target`] with `"@role"` names put as what filled them (entity names; a place
+    /// role's middle as `{"place": id}`).
+    pub fn target_in(&self, roles: &BTreeMap<String, RoleFill>) -> Json {
+        let one = |v: &Json| match v.as_str().and_then(|s| s.strip_prefix('@')) {
+            Some(r) => match roles.get(r) {
+                Some(f) if f.kind == "place" => json!({ "place": f.name }),
+                Some(f) => json!(f.name),
+                None => Json::Null,
+            },
+            None => v.clone(),
+        };
+        match self.target() {
+            Json::Array(a) if a.iter().all(Json::is_string) => {
+                Json::Array(a.iter().map(one).filter(|v| !v.is_null()).collect())
+            }
+            t => one(&t),
+        }
+    }
 }
 
 /// Where a stage goes: to `to` (one stage or several, all started) once `when` holds, or with
@@ -1707,7 +1767,7 @@ pub struct ExitDef {
 }
 
 /// `"a"` or `["a", "b"]`.
-fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+pub(crate) fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Names {
@@ -1798,6 +1858,18 @@ pub struct QuestDef {
     pub on_fail: BTreeMap<String, Json>,
     /// Tracked on the HUD when it starts.
     pub track: bool,
+    /// Its people, places and things, filled in order when it starts (Skyrim's aliases).
+    pub roles: Vec<RoleDef>,
+    /// Starts on a story event of this kind (when its condition holds and its roles fill).
+    pub start_on: Option<EventMatch>,
+    /// Quests in one pool take turns: of those an event could start, only one does, the one
+    /// run least lately (Skyrim's random branch, "do all before repeating"), and none while
+    /// one of the pool runs.
+    pub pool: String,
+    /// Higher goes first when one event could start several.
+    pub priority: i32,
+    /// Comes back after it ends (a radiant job).
+    pub repeat: Option<RepeatDef>,
 }
 
 /// The stage a file of plain `objectives` is.
@@ -1885,6 +1957,15 @@ pub struct QuestRun {
     pub active: Vec<String>,
     /// The stages it went through, in the order they were left (or entered, for an end).
     pub passed: Vec<String>,
+    /// What filled its roles when it started.
+    pub roles: BTreeMap<String, RoleFill>,
+    /// How many times it was started (a job that comes back counts each run).
+    pub times: u32,
+    /// The game hour it started and ended.
+    pub started_at: f64,
+    pub ended_at: Option<f64>,
+    /// How its earlier runs ended (completed or failed), oldest first.
+    pub history: Vec<String>,
     /// The last error evaluating its conditions.
     #[serde(skip)]
     pub error: Option<String>,
@@ -1902,6 +1983,18 @@ impl QuestRun {
 #[serde(default)]
 pub struct QuestBook {
     pub runs: BTreeMap<String, QuestRun>,
+    /// The story's clock, game hours (until the lead's GameClock: game time × 30, and waits).
+    pub hours: f64,
+    /// Events the quests made (quest_done, quest_failed, stage), sent after the tick.
+    #[serde(skip)]
+    pub events_out: Vec<StoryEvent>,
+    /// The world is tied to the UI's map, so objectives' places are put on it.
+    #[serde(skip)]
+    pub map_points: bool,
+    /// Quests whose `start_when` holds but whose roles can't fill: when to try again (real
+    /// seconds) and why.
+    #[serde(skip)]
+    pub blocked: BTreeMap<String, (f64, String)>,
     #[serde(skip)]
     pub defs: Vec<QuestDef>,
     #[serde(skip)]
@@ -2000,9 +2093,25 @@ impl QuestBook {
                 &mut self.problems,
             ));
             src.push_str(&cond("fail_when", &d.fail_when, &d.id, &mut self.problems));
+            if let Some(m) = &d.start_on {
+                let c = cond("start_on", &m.when, &d.id, &mut self.problems);
+                if c.is_empty() {
+                    src.push_str("start_on = function() return true end, ");
+                } else {
+                    src.push_str(&c);
+                }
+            }
             src.push_str("objectives = { ");
             for o in d.all_objectives() {
                 src.push_str("{ ");
+                if let Some(m) = &o.on {
+                    let c = cond("on", &m.when, &d.id, &mut self.problems);
+                    if c.is_empty() {
+                        src.push_str("on = function() return true end, ");
+                    } else {
+                        src.push_str(&c);
+                    }
+                }
                 src.push_str(&cond(
                     "done",
                     &o.done_condition(),
@@ -2036,8 +2145,19 @@ impl QuestBook {
         self.version = VERSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     }
 
-    /// Starts a quest: its facts, then active (and into the journal).
+    /// Starts a quest with no roles filled (tests; [`start_quest`] fills them from the world):
+    /// its facts, then active (and into the journal).
     pub fn start(&mut self, facts: &mut StoryFacts, id: &str) -> Result<(), String> {
+        self.start_with(facts, id, BTreeMap::new())
+    }
+
+    /// Starts a quest with its roles filled.
+    pub fn start_with(
+        &mut self,
+        facts: &mut StoryFacts,
+        id: &str,
+        roles: BTreeMap<String, RoleFill>,
+    ) -> Result<(), String> {
         let def = self
             .def(id)
             .cloned()
@@ -2048,8 +2168,14 @@ impl QuestBook {
         ) {
             return Ok(());
         }
+        // A job that comes back starts with its facts fresh.
+        let old = self.runs.remove(id).unwrap_or_default();
         for (k, v) in &def.facts {
-            facts.default_to(k, v.clone());
+            if def.repeat.is_some() {
+                facts.set(k, v.clone());
+            } else {
+                facts.default_to(k, v.clone());
+            }
         }
         let n = def.all_objectives().len();
         self.runs.insert(
@@ -2058,6 +2184,10 @@ impl QuestBook {
                 state: QuestState::Active,
                 done: vec![false; n],
                 progress: vec![0; n],
+                roles,
+                times: old.times + 1,
+                started_at: self.hours,
+                history: old.history,
                 ..Default::default()
             },
         );
@@ -2182,10 +2312,19 @@ impl QuestBook {
             run.done = vec![true; def.objectives.len()];
         }
         run.passed.append(&mut run.active);
+        run.ended_at = Some(self.hours);
+        run.history.push(run.state.name().to_string());
+        if run.history.len() > 20 {
+            run.history.remove(0);
+        }
         for (k, v) in if failed { &def.on_fail } else { &def.on_done } {
             facts.set(k, v.clone());
         }
         facts.version += 1;
+        let mut ev = StoryEvent::new(if failed { "quest_failed" } else { "quest_done" });
+        ev.target = id.to_string();
+        ev.at = self.hours;
+        self.events_out.push(ev);
         self.mirror.push((
             "quest.complete".into(),
             json!({ "id": id, "failed": failed }),
@@ -2203,12 +2342,19 @@ impl QuestBook {
             } else {
                 run.progress.get(i).copied().unwrap_or(0).min(count - 1)
             };
+            // A map point the quest put up for it, unless it names one.
+            let place =
+                if o.place.is_empty() && self.map_points && !o.target_in(&run.roles).is_null() {
+                    crate::quest_world::poi_id(&def.id, i)
+                } else {
+                    o.place.clone()
+                };
             json!({
-                "text": o.text,
+                "text": fill_text(&o.text, &run.roles),
                 "count": count,
                 "progress": progress,
                 "optional": o.optional,
-                "place": o.place,
+                "place": place,
             })
         };
         let (objectives, summary): (Vec<Json>, String) = if def.staged() {
@@ -2247,24 +2393,26 @@ impl QuestBook {
                 def.summary.clone(),
             )
         };
+        let roles = &run.roles;
         json!({
             "id": def.id,
-            "title": def.title,
+            "title": fill_text(&def.title, roles),
             "kind": if def.kind.is_empty() { "main" } else { def.kind.as_str() },
-            "giver": def.giver,
+            "giver": fill_text(&def.giver, roles),
             "giver_title": def.giver_title,
             "giver_portrait": def.giver_portrait,
-            "region": def.region,
-            "summary": summary,
+            "region": fill_text(&def.region, roles),
+            "summary": fill_text(&summary, roles),
             "objectives": objectives,
             "rewards": if def.rewards.is_null() { json!({}) } else { def.rewards.clone() },
         })
     }
 
-    /// Applies what the conditions say now (from `__story_tick`).
-    fn apply(&mut self, facts: &mut StoryFacts, id: &str, eval: &Json) {
+    /// Applies what the conditions say now (from `__story_tick`). True when an inactive quest's
+    /// `start_when` holds: [`start_quest`] starts it (its roles need the world).
+    fn apply(&mut self, facts: &mut StoryFacts, id: &str, eval: &Json) -> bool {
         let Some(def) = self.def(id).cloned() else {
-            return;
+            return false;
         };
         if let Some(e) = eval.get("error").and_then(Json::as_str) {
             let r = self.runs.entry(id.to_string()).or_default();
@@ -2272,22 +2420,18 @@ impl QuestBook {
                 engine_core::log::warn!("quest {id}: {e}");
                 r.error = Some(e.to_string());
             }
-            return;
+            return false;
         }
         let state = self.state(id);
         if state == QuestState::Inactive {
-            if eval["start"].as_bool() == Some(true) {
-                let _ = self.start(facts, id);
-            } else {
-                return;
-            }
+            return eval["start"].as_bool() == Some(true);
         }
         if self.state(id) != QuestState::Active {
-            return;
+            return false;
         }
         if eval["fail"].as_bool() == Some(true) {
             self.finish(facts, id, true);
-            return;
+            return false;
         }
         let stages = def.stage_list();
         let offsets = def.offsets();
@@ -2311,9 +2455,13 @@ impl QuestBook {
             for (j, o) in stages[k].objectives.iter().enumerate() {
                 let i = offsets[k] + j;
                 let count = o.count.max(1);
-                let n = eval["n"][i].as_f64().unwrap_or(0.0).max(0.0) as u32;
+                let mut n = eval["n"][i].as_f64().unwrap_or(0.0).max(0.0) as u32;
                 let mut done = eval["done"][i].as_bool().unwrap_or(false);
-                if o.done_condition().is_none() && o.progress.is_some() {
+                if o.on.is_some() && o.progress.is_none() {
+                    // Counted by events ([`Self::count_event`]).
+                    n = run.progress[i];
+                    done = done || n >= count;
+                } else if o.done_condition().is_none() && o.progress.is_some() {
                     done = n >= count;
                 }
                 // A step once done stays done (the journal never takes it back).
@@ -2360,7 +2508,10 @@ impl QuestBook {
             let done = st.objectives.iter().enumerate().all(|(j, o)| {
                 o.optional
                     || run.done[offsets[k] + j]
-                    || (def.staged() && o.done_condition().is_none() && o.progress.is_none())
+                    || (def.staged()
+                        && o.done_condition().is_none()
+                        && o.progress.is_none()
+                        && o.on.is_none())
             });
             let by_condition =
                 st.next.iter().enumerate().position(|(e, x)| {
@@ -2374,6 +2525,94 @@ impl QuestBook {
                 self.leave(facts, &def, &name, exit);
             }
         }
+        false
+    }
+
+    /// Adds a story event to the objectives it counts (their `on` held for it): `hits` is,
+    /// per quest, the objectives (indexes into [`QuestDef::all_objectives`]) it matched.
+    pub fn count_event(&mut self, ev: &StoryEvent, id: &str, hits: &[usize]) {
+        let Some(def) = self.def(id).cloned() else {
+            return;
+        };
+        let all = def.all_objectives();
+        let stages = def.stage_list();
+        let offsets = def.offsets();
+        let Some(run) = self.runs.get_mut(id) else {
+            return;
+        };
+        if run.state != QuestState::Active {
+            return;
+        }
+        run.progress.resize(all.len(), 0);
+        run.done.resize(all.len(), false);
+        let mut changed = false;
+        for &i in hits {
+            // Only objectives of a stage it is in count.
+            let open = run.active.iter().any(|a| {
+                stages
+                    .iter()
+                    .position(|s| &s.id == a)
+                    .is_some_and(|k| i >= offsets[k] && i < offsets[k] + stages[k].objectives.len())
+            });
+            if !open || run.done.get(i).copied().unwrap_or(true) {
+                continue;
+            }
+            let add = if ev.amount > 0.0 {
+                ev.amount.round() as u32
+            } else {
+                1
+            };
+            run.progress[i] = (run.progress[i] + add.max(1)).min(all[i].count.max(1));
+            changed = true;
+        }
+        if changed && def.staged() {
+            self.mirror.push(("quest.add".into(), self.ui_quest(&def)));
+        } else if changed {
+            for &i in hits {
+                if let Some(p) = self.runs[id].progress.get(i) {
+                    self.mirror.push((
+                        "quest.progress".into(),
+                        json!({ "id": id, "objective": i, "progress": p }),
+                    ));
+                }
+            }
+        }
+    }
+
+    /// Jobs that come back: inactive again once their hours are up since they ended.
+    pub fn refresh_repeats(&mut self) {
+        let hours = self.hours;
+        for d in &self.defs {
+            let Some(rep) = &d.repeat else {
+                continue;
+            };
+            let Some(run) = self.runs.get_mut(&d.id) else {
+                continue;
+            };
+            let ended = matches!(run.state, QuestState::Completed | QuestState::Failed);
+            let ready = run
+                .ended_at
+                .is_some_and(|t| hours >= t + rep.after_hours.max(0.0));
+            if ended && ready && (rep.times == 0 || run.times < rep.times) {
+                *run = QuestRun {
+                    times: run.times,
+                    history: std::mem::take(&mut run.history),
+                    ended_at: run.ended_at,
+                    ..Default::default()
+                };
+            }
+        }
+    }
+
+    /// Drops what was waiting to go to the UI (the planner plays without showing).
+    pub fn clear_mirror(&mut self) {
+        self.mirror.clear();
+        self.events_out.clear();
+    }
+
+    /// Whether quest `id` could start now (inactive, or a job whose time has come).
+    pub fn can_start(&self, id: &str) -> bool {
+        self.def(id).is_some() && self.state(id) == QuestState::Inactive
     }
 
     /// Ids worth evaluating: active quests, and inactive ones that start by themselves.
@@ -2423,6 +2662,10 @@ pub struct RunInfo {
     pub shut: Vec<ShutInfo>,
     /// The last check rolled.
     pub roll: Option<RollInfo>,
+    /// Whose conversation it is (its owner's name).
+    pub owner: String,
+    /// The topics offered now (`<<topics>>`).
+    pub topics: Vec<String>,
 }
 
 /// A skill check on an option (`#check:persuade:8`), as the player sees it.
@@ -2494,7 +2737,7 @@ pub struct StoryRuns {
     picks: HashMap<u64, usize>,
     /// Checks forced to pass or fail with a pick (`story.choose {pass}`).
     forced: HashMap<u64, bool>,
-    stops: Vec<u64>,
+    pub(crate) stops: Vec<u64>,
     /// The last id given out (ids stay unique when Stop drops the script VM).
     next_id: u64,
     /// Changes whenever a run reports.
@@ -3045,12 +3288,35 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                 if let Some(mut book) = w.get_resource_mut::<QuestBook>() {
                     book.reload(&root);
                 }
+                let state = |w: &World| {
+                    w.get_resource::<QuestBook>()
+                        .map(|b| b.state(&id).name().to_string())
+                        .unwrap_or_default()
+                };
+                match what.as_str() {
+                    "start" => {
+                        start_quest(w, &id, None).map_err(mlua::Error::runtime)?;
+                        return Ok(state(w));
+                    }
+                    "set_stage" => {
+                        set_stage_now(w, &id, arg.as_deref().unwrap_or_default())
+                            .map_err(mlua::Error::runtime)?;
+                        return Ok(state(w));
+                    }
+                    "role" | "role_text" => {
+                        let r = arg.as_deref().unwrap_or_default();
+                        let f = w
+                            .get_resource::<QuestBook>()
+                            .and_then(|b| b.runs.get(&id)?.roles.get(r).cloned());
+                        return Ok(f
+                            .map(|f| if what == "role" { f.name } else { f.text })
+                            .unwrap_or_default());
+                    }
+                    _ => {}
+                }
                 let mut facts = w.remove_resource::<StoryFacts>().unwrap_or_default();
                 let out = match w.get_resource_mut::<QuestBook>() {
                     Some(mut book) => match what.as_str() {
-                        "start" => book
-                            .start(&mut facts, &id)
-                            .map(|_| book.state(&id).name().to_string()),
                         "complete" | "fail" => {
                             book.finish(&mut facts, &id, what == "fail");
                             Ok(book.state(&id).name().to_string())
@@ -3065,9 +3331,6 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                             .get(&id)
                             .is_some_and(|r| r.reached(arg.as_deref().unwrap_or_default()))
                             .to_string()),
-                        "set_stage" => book
-                            .set_stage(&mut facts, &id, arg.as_deref().unwrap_or_default())
-                            .map(|_| book.state(&id).name().to_string()),
                         _ => Ok(book.state(&id).name().to_string()),
                     },
                     None => Err("there are no quests".to_string()),
@@ -3081,6 +3344,83 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
         "__story_near",
         lua.create_function(|lua, (name, meters): (String, f64)| {
             with_world_as(lua, "quests", |w| Ok(player_near(w, &name, meters)))
+        })?,
+    )?;
+    g.set(
+        "__story_event",
+        lua.create_function(|lua, ev: Value| {
+            let j = crate::convert::to_json(&ev)?;
+            let ev = crate::quest_world::StoryEvent::from_json(&j).map_err(mlua::Error::runtime)?;
+            with_world_as(lua, "quests", |w| {
+                crate::quest_world::push_event(w, ev);
+                Ok(())
+            })
+        })?,
+    )?;
+    // What conversations and conditions ask of the world: "files" (a folder's .yarn files),
+    // "has" / "field" / "tag" (an entity's registered components, a field of one, its Talk
+    // tags), "visited" / "inside" (places), "hours" (the story clock).
+    g.set(
+        "__story_info",
+        lua.create_function(|lua, (what, a, b): (String, Value, Option<String>)| {
+            let ent = match &a {
+                Value::UserData(ud) => ud.borrow::<crate::entity::EntityRef>().ok().map(|e| e.0),
+                _ => None,
+            };
+            let text = match &a {
+                Value::String(s) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
+                _ => String::new(),
+            };
+            let out: Json = with_world_as(lua, "quests", |w| {
+                Ok(match what.as_str() {
+                    "files" => {
+                        let root = crate::scripts_root(w);
+                        json!(find_files(&root, &text, "yarn"))
+                    }
+                    "has" => {
+                        let comp = b.clone().unwrap_or_default();
+                        json!(ent.is_some_and(|e| crate::quest_world::entity_with(
+                            w,
+                            e,
+                            &comp,
+                            &Json::Null
+                        )))
+                    }
+                    "tag" => {
+                        let tag = b.clone().unwrap_or_default();
+                        json!(ent.is_some_and(|e| {
+                            w.get::<crate::quest_world::Talk>(e)
+                                .is_some_and(|t| t.tags.contains(&tag))
+                        }))
+                    }
+                    "field" => {
+                        let path = b.clone().unwrap_or_default();
+                        let (comp, field) = path.split_once('.').unwrap_or((path.as_str(), ""));
+                        let value = ent.and_then(|e| {
+                            let reg = w.get_resource::<engine_core::registry::TypeRegistry>()?;
+                            let entry = reg.component(comp)?;
+                            (entry.get)(w, e)
+                        });
+                        let mut v = value.unwrap_or(Json::Null);
+                        for k in field.split('.').filter(|k| !k.is_empty()) {
+                            v = v.get(k).cloned().unwrap_or(Json::Null);
+                        }
+                        v
+                    }
+                    "visited" => json!(
+                        w.get_resource::<crate::quest_world::StoryWorld>()
+                            .is_some_and(|s| s.visited.contains_key(&text))
+                    ),
+                    "inside" => json!(
+                        w.get_resource::<crate::quest_world::StoryWorld>()
+                            .is_some_and(|s| s.inside.contains(&text))
+                    ),
+                    "hours" => json!(crate::quest_world::game_hours(w)),
+                    "hour" => json!(crate::quest_world::game_hours(w).rem_euclid(24.0)),
+                    _ => Json::Null,
+                })
+            })?;
+            json_to_lua(lua, &out)
         })?,
     )?;
     Ok(())
@@ -3105,14 +3445,244 @@ pub(crate) fn run_story(world: &mut World) {
         book.checked = now;
         book.reload(&root);
     }
+    let map = world
+        .get_resource::<StorySettings>()
+        .is_some_and(|s| s.map.is_some());
+    if let Some(mut book) = world.get_resource_mut::<QuestBook>() {
+        book.map_points = map;
+        book.refresh_repeats();
+    }
+    crate::quest_world::advance_clock(world);
+    crate::quest_world::gather(world);
+    handle_events(world);
     tick(world, false);
+    // What the quests did (ended, ...) is handled next frame, as Skyrim's events are.
+    let out = world
+        .get_resource_mut::<QuestBook>()
+        .map(|mut b| std::mem::take(&mut b.events_out))
+        .unwrap_or_default();
+    if !out.is_empty() {
+        let mut sw = world.get_resource_or_insert_with(crate::quest_world::StoryWorld::default);
+        for e in out {
+            let h = e.at;
+            sw.push(e, h);
+        }
+    }
     send_to_journal(world);
     sync_markers(world);
 }
 
+/// Starts quest `id`, filling its roles from the world (and `event`, when an event starts it):
+/// Err says which role nothing fits. Does nothing to a quest already going or over.
+pub fn start_quest(world: &mut World, id: &str, event: Option<&StoryEvent>) -> Result<(), String> {
+    let root = crate::scripts_root(world);
+    let def = {
+        let mut book = world.get_resource_or_insert_with(QuestBook::default);
+        if book.version == 0 {
+            book.reload(&root);
+        }
+        book.def(id)
+            .cloned()
+            .ok_or_else(|| format!("there is no quest '{id}' (quests/{id}.quest)"))?
+    };
+    if !world.resource::<QuestBook>().can_start(id) {
+        return Ok(());
+    }
+    let roles = crate::quest_world::fill_roles(world, &def, event)?;
+    let mut facts = world.remove_resource::<StoryFacts>().unwrap_or_default();
+    let out = world
+        .resource_mut::<QuestBook>()
+        .start_with(&mut facts, id, roles);
+    world.insert_resource(facts);
+    out
+}
+
+/// Puts quest `id` in `stage` by hand, starting it first (its roles filled) if it isn't going.
+pub fn set_stage_now(world: &mut World, id: &str, stage: &str) -> Result<(), String> {
+    let active = world
+        .get_resource::<QuestBook>()
+        .is_some_and(|b| b.state(id) == QuestState::Active);
+    if !active {
+        if let Some(mut b) = world.get_resource_mut::<QuestBook>() {
+            b.runs.remove(id);
+        }
+        start_quest(world, id, None)?;
+    }
+    let mut facts = world.remove_resource::<StoryFacts>().unwrap_or_default();
+    let out = world
+        .get_resource_mut::<QuestBook>()
+        .map(|mut b| b.set_stage(&mut facts, id, stage))
+        .unwrap_or_else(|| Err("there are no quests".into()));
+    world.insert_resource(facts);
+    out
+}
+
+/// The story events waiting: each counts the objectives whose `on` it matches and starts the
+/// quests whose `start_on` it matches (one per pool), as Skyrim's Story Manager does.
+pub(crate) fn handle_events(world: &mut World) {
+    let events = crate::quest_world::take_events(world);
+    for ev in events {
+        handle_event(world, &ev);
+    }
+}
+
+/// The quests an event of `kind` could start or count.
+fn event_candidates(book: &QuestBook, kind: &str) -> (Vec<String>, Vec<String>) {
+    let mut start = Vec::new();
+    let mut count = Vec::new();
+    for d in &book.defs {
+        if d.start_on.as_ref().is_some_and(|m| m.event == kind) && book.can_start(&d.id) {
+            start.push(d.id.clone());
+        }
+        if book.state(&d.id) == QuestState::Active
+            && d.all_objectives()
+                .iter()
+                .any(|o| o.on.as_ref().is_some_and(|m| m.event == kind))
+        {
+            count.push(d.id.clone());
+        }
+    }
+    (start, count)
+}
+
+pub fn handle_event(world: &mut World, ev: &StoryEvent) {
+    let (start, count) = match world.get_resource::<QuestBook>() {
+        Some(b) => event_candidates(b, &ev.kind),
+        None => return,
+    };
+    if start.is_empty() && count.is_empty() {
+        return;
+    }
+    let mut ids = start.clone();
+    ids.extend(count.iter().cloned());
+    let ev_json = json!(ev);
+    let out = crate::with_runtime(world, |world, rt, _| {
+        let _lent = crate::access::lend_world(&rt.lua, world);
+        let f: mlua::Function = rt.lua.named_registry_value(EVENT)?;
+        let e = json_to_lua(&rt.lua, &ev_json)?;
+        let list = rt.lua.create_sequence_from(ids.iter().cloned())?;
+        let r: mlua::Value = f.call((e, list))?;
+        crate::convert::to_json(&r)
+    });
+    let out = match out {
+        Ok(Ok(o)) => o,
+        Ok(Err(e)) => {
+            engine_core::log::warn!("story event {}: {e}", ev.kind);
+            return;
+        }
+        Err(_) => return,
+    };
+    // Counting first: a quest an event starts doesn't count that same event.
+    for id in &count {
+        let hits: Vec<usize> = out[id]["on"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .enumerate()
+                    .filter(|(_, v)| v.as_bool() == Some(true))
+                    .map(|(i, _)| i)
+                    .collect()
+            })
+            .or_else(|| {
+                out[id]["on"].as_object().map(|o| {
+                    o.iter()
+                        .filter(|(_, v)| v.as_bool() == Some(true))
+                        .filter_map(|(k, _)| k.parse::<usize>().ok().map(|i| i - 1))
+                        .collect()
+                })
+            })
+            .unwrap_or_default();
+        let objectives = world
+            .resource::<QuestBook>()
+            .def(id)
+            .map(|d| d.all_objectives())
+            .unwrap_or_default();
+        let hits: Vec<usize> = hits
+            .into_iter()
+            .filter(|&i| {
+                objectives
+                    .get(i)
+                    .and_then(|o| o.on.as_ref())
+                    .is_some_and(|m| m.event == ev.kind)
+            })
+            .collect();
+        if !hits.is_empty() {
+            world.resource_mut::<QuestBook>().count_event(ev, id, &hits);
+        }
+    }
+    // Starting: by priority, each pool starting one (the least run, then the longest ago).
+    let mut wants: Vec<QuestDef> = start
+        .iter()
+        .filter(|id| out[id.as_str()]["start"].as_bool() == Some(true))
+        .filter_map(|id| world.resource::<QuestBook>().def(id).cloned())
+        .collect();
+    wants.sort_by_key(|a| std::cmp::Reverse(a.priority));
+    let mut pools_done: Vec<String> = Vec::new();
+    let mut by_pool: BTreeMap<String, Vec<QuestDef>> = BTreeMap::new();
+    for d in wants {
+        if d.pool.is_empty() {
+            let chance = d.start_on.as_ref().and_then(|m| m.chance).unwrap_or(1.0);
+            if chance < 1.0 {
+                let r = world
+                    .get_resource_or_insert_with(crate::quest_world::StoryWorld::default)
+                    .random();
+                if r >= chance {
+                    continue;
+                }
+            }
+            if let Err(e) = start_quest(world, &d.id, Some(ev)) {
+                engine_core::log::info!("story event {}: {e}", ev.kind);
+            }
+        } else {
+            by_pool.entry(d.pool.clone()).or_default().push(d);
+        }
+    }
+    for (pool, mut list) in by_pool {
+        // One job of a pool at a time: the board offers the next once this one is done.
+        let busy = {
+            let b = world.resource::<QuestBook>();
+            b.defs
+                .iter()
+                .any(|d| d.pool == pool && b.state(&d.id) == QuestState::Active)
+        };
+        if busy || pools_done.contains(&pool) {
+            continue;
+        }
+        let key = |world: &World, d: &QuestDef| {
+            let r = world
+                .resource::<QuestBook>()
+                .runs
+                .get(&d.id)
+                .cloned()
+                .unwrap_or_default();
+            (r.times, r.ended_at.unwrap_or(-1.0))
+        };
+        // Shuffled first, so ties go either way.
+        for i in (1..list.len()).rev() {
+            let r = world
+                .get_resource_or_insert_with(crate::quest_world::StoryWorld::default)
+                .random();
+            list.swap(i, (r * (i + 1) as f64) as usize);
+        }
+        list.sort_by(|a, b| {
+            let (ka, kb) = (key(world, a), key(world, b));
+            ka.0.cmp(&kb.0).then(ka.1.total_cmp(&kb.1))
+        });
+        for d in list {
+            match start_quest(world, &d.id, Some(ev)) {
+                Ok(()) => {
+                    pools_done.push(pool.clone());
+                    break;
+                }
+                Err(e) => engine_core::log::info!("story event {} (pool {pool}): {e}", ev.kind),
+            }
+        }
+    }
+}
+
 /// Evaluates the quests' conditions and applies them, and (unless `quests_only`) runs the
 /// conversations a frame: `story.luau`'s `__story_tick`.
-fn tick(world: &mut World, quests_only: bool) {
+pub(crate) fn tick(world: &mut World, quests_only: bool) {
     let pending = world
         .get_resource::<QuestBook>()
         .map(|b| b.pending())
@@ -3141,14 +3711,51 @@ fn tick(world: &mut World, quests_only: bool) {
     };
     let evals = &out["quests"];
     let mut facts = world.remove_resource::<StoryFacts>().unwrap_or_default();
+    let mut starts = Vec::new();
     if let Some(mut book) = world.get_resource_mut::<QuestBook>() {
         for id in &pending {
-            if let Some(e) = evals.get(id) {
-                book.apply(&mut facts, id, e);
+            if let Some(e) = evals.get(id)
+                && book.apply(&mut facts, id, e)
+            {
+                starts.push(id.clone());
             }
         }
     }
     world.insert_resource(facts);
+    // Quests whose start_when holds start now, their roles filled (one whose roles can't
+    // fill tries again a second later).
+    let now = world
+        .get_resource::<engine_core::prelude::Time>()
+        .map(|t| t.elapsed_secs_f64())
+        .unwrap_or(0.0);
+    let mut started = Vec::new();
+    for id in starts {
+        let wait = world
+            .resource::<QuestBook>()
+            .blocked
+            .get(&id)
+            .is_some_and(|(t, _)| now < *t);
+        if wait {
+            continue;
+        }
+        match start_quest(world, &id, None) {
+            Ok(()) => {
+                world.resource_mut::<QuestBook>().blocked.remove(&id);
+                started.push(id);
+            }
+            Err(e) => {
+                let mut b = world.resource_mut::<QuestBook>();
+                if b.blocked.get(&id).is_none_or(|(_, m)| m != &e) {
+                    engine_core::log::info!("{e}");
+                }
+                b.blocked.insert(id, (now + 1.0, e));
+            }
+        }
+    }
+    if !started.is_empty() && !quests_only {
+        // Their objectives and exits, this frame.
+        tick(world, true);
+    }
     if quests_only {
         return;
     }
@@ -3171,7 +3778,7 @@ fn tick(world: &mut World, quests_only: bool) {
 
 /// Sends the quests' changes to the UI module's journal and HUD tracker (when it is there),
 /// and plays the cutscenes of the stages started.
-fn send_to_journal(world: &mut World) {
+pub(crate) fn send_to_journal(world: &mut World) {
     let mirror = world
         .get_resource_mut::<QuestBook>()
         .map(|mut b| std::mem::take(&mut b.mirror))
@@ -3217,8 +3824,14 @@ fn marked_objectives(book: &QuestBook) -> Vec<((String, usize), ObjectiveDef, St
             };
             for (j, o) in stages[k].objectives.iter().enumerate() {
                 let i = offsets[k] + j;
-                if !o.target().is_null() && !run.done.get(i).copied().unwrap_or(false) {
-                    want.push(((d.id.clone(), i), o.clone(), d.title.clone()));
+                let target = o.target_in(&run.roles);
+                if !target.is_null() && !run.done.get(i).copied().unwrap_or(false) {
+                    // As it is shown: its target and text with the roles filled in.
+                    let mut shown = o.clone();
+                    shown.at = target;
+                    shown.reach = None;
+                    shown.text = fill_text(&o.text, &run.roles);
+                    want.push(((d.id.clone(), i), shown, fill_text(&d.title, &run.roles)));
                 }
             }
         }
@@ -3263,6 +3876,19 @@ fn sync_markers(world: &mut World) {
         }
     }
     marks.retry.retain(|k, _| keys.contains(&k));
+    // The same places on the UI's map, when the world is tied to it.
+    let points: Vec<(String, String, String, engine_core::math::DVec3)> = want
+        .iter()
+        .filter_map(|((q, i), o, title)| {
+            Some((
+                crate::quest_world::poi_id(q, *i),
+                o.text.clone(),
+                title.clone(),
+                target_pos(world, &o.target())?,
+            ))
+        })
+        .collect();
+    crate::quest_world::sync_map(world, &points);
     for (key, o, title) in &want {
         if marks.shown.contains_key(key) || marks.retry.get(key).is_some_and(|t| now < *t) {
             continue;
@@ -3279,10 +3905,42 @@ fn sync_markers(world: &mut World) {
     world.insert_resource(marks);
 }
 
-/// The markers of one objective: over each entity it names (2 m up), or at its position.
-/// `None` while a named entity isn't in the world.
+/// Where an objective's target is: its (first) entity, its position, or its place's middle.
+pub fn target_pos(world: &mut World, target: &Json) -> Option<engine_core::math::DVec3> {
+    match target {
+        Json::String(n) => {
+            let e = named(world, n)?;
+            crate::quest_world::pos_of(world, e)
+        }
+        Json::Array(a) if a.iter().all(Json::is_string) => {
+            let n = a.first()?.as_str()?;
+            let e = named(world, n)?;
+            crate::quest_world::pos_of(world, e)
+        }
+        Json::Array(a) => {
+            let v: Vec<f64> = a.iter().filter_map(Json::as_f64).collect();
+            (v.len() == 3).then(|| engine_core::math::DVec3::new(v[0], v[1], v[2]))
+        }
+        Json::Object(o) => {
+            let id = o.get("place")?.as_str()?;
+            let p = world
+                .get_resource::<crate::quest_world::StoryWorld>()?
+                .place(id)?
+                .clone();
+            crate::quest_world::place_center(world, &p)
+        }
+        _ => None,
+    }
+}
+
+/// The markers of one objective: over each entity it names (2 m up), or at its position (a
+/// place's middle). `None` while a named entity isn't in the world.
 fn objective_markers(world: &mut World, o: &ObjectiveDef, quest: &str) -> Option<Vec<Entity>> {
-    let target = o.target();
+    let mut target = o.target();
+    if target.is_object() {
+        let p = target_pos(world, &target)?;
+        target = json!([p.x, p.y, p.z]);
+    }
     let names: Vec<String> = match &target {
         Json::String(s) => vec![s.clone()],
         Json::Array(a) if a.iter().all(Json::is_string) => a
@@ -3343,10 +4001,27 @@ pub fn clear_markers(world: &mut World) {
 fn apply_settings(world: &mut World, args: &Json) -> Result<StorySettings, String> {
     let mut st = world.get_resource_or_insert_with(StorySettings::default);
     if let Some(d) = args.get("dice").and_then(Json::as_str) {
-        if d != "2d6" && d != "d20" {
-            return Err(format!("dice \"{d}\": use \"2d6\" or \"d20\""));
+        if !matches!(d, "auto" | "2d6" | "d20" | "rpg") {
+            return Err(format!(
+                "dice \"{d}\": use \"auto\", \"2d6\", \"d20\" or \"rpg\""
+            ));
         }
         st.dice = d.to_string();
+    }
+    match args.get("map") {
+        Some(Json::Null) => st.map = None,
+        Some(m @ Json::Object(_)) => {
+            let mut link: crate::quest_world::MapLink =
+                serde_json::from_value(m.clone()).map_err(|e| format!("map: {e}"))?;
+            if link.planet.is_empty() {
+                return Err("map: name its \"planet\" (map.systems lists them)".into());
+            }
+            if link.meters_per_degree <= 0.0 {
+                link.meters_per_degree = 111_000.0;
+            }
+            st.map = Some(link);
+        }
+        _ => {}
     }
     if let Some(d) = args.get("difficulty").and_then(Json::as_str) {
         if !matches!(d, "easy" | "normal" | "hard") {
@@ -3369,7 +4044,24 @@ pub fn player_near(world: &mut World, name: &str, meters: f64) -> bool {
         return false;
     };
     let Some(e) = named(world, name) else {
-        return false;
+        // A place's id: inside it (or within `meters` of its edge).
+        let place = world
+            .get_resource::<crate::quest_world::StoryWorld>()
+            .and_then(|s| s.place(name).cloned());
+        return match place {
+            Some(pl) => {
+                let c = crate::quest_world::place_center(world, &pl);
+                let at = crate::quest_world::pos_of(world, p);
+                match (c, at) {
+                    (Some(c), Some(a)) => {
+                        let d = c - a;
+                        (d.x * d.x + d.z * d.z).sqrt() <= pl.radius_m().max(meters)
+                    }
+                    _ => false,
+                }
+            }
+            None => false,
+        };
     };
     let at = |e: Entity| crate::cutscene::world_pose(world, e).map(|t| t.translation);
     match (at(p), at(e)) {
@@ -3382,7 +4074,7 @@ pub fn player_near(world: &mut World, name: &str, meters: f64) -> bool {
 }
 
 /// The entity named `name`.
-fn named(world: &mut World, name: &str) -> Option<Entity> {
+pub(crate) fn named(world: &mut World, name: &str) -> Option<Entity> {
     world
         .query::<(Entity, &Name)>()
         .iter(world)
@@ -3392,7 +4084,7 @@ fn named(world: &mut World, name: &str) -> Option<Entity> {
 
 // ------------------------------------------------------------------------------- the API
 
-fn describe_quests(world: &World) -> Json {
+pub(crate) fn describe_quests(world: &World) -> Json {
     let Some(book) = world.get_resource::<QuestBook>() else {
         return json!([]);
     };
@@ -3426,6 +4118,15 @@ fn describe_quests(world: &World) -> Json {
                 "start_when": d.start_when,
                 "error": run.error,
                 "objectives": objectives(0, &d.stage_list()[0].objectives),
+                // What filled its roles (`{"den": "old_well"}`), as text shows them, and how
+                // often it ran (a radiant job comes back).
+                "roles": run.roles.iter().map(|(k, f)| (k.clone(), json!(f.name))).collect::<serde_json::Map<_, _>>(),
+                "roles_text": run.roles.iter().map(|(k, f)| (k.clone(), json!(f.text))).collect::<serde_json::Map<_, _>>(),
+                "title_text": fill_text(&d.title, &run.roles),
+                "times": run.times,
+                "pool": d.pool,
+                "start_on": d.start_on.as_ref().map(|e| json!({"event": e.event, "when": e.when})),
+                "repeat_hours": d.repeat.as_ref().map(|r| r.after_hours),
             });
             if d.staged() {
                 q["stages"] = d
@@ -3683,31 +4384,31 @@ pub(crate) fn register(app: &mut engine_core::App) {
         r#"{"start": "sealed_bridge"}"#,
         |world, args| {
             let root = crate::scripts_root(world);
-            let mut facts = world.remove_resource::<StoryFacts>().unwrap_or_default();
-            let mut book = world.remove_resource::<QuestBook>().unwrap_or_default();
-            book.reload(&root);
-            if args.get("reset").and_then(Json::as_bool) == Some(true) {
-                book.runs.clear();
+            {
+                let mut book = world.get_resource_or_insert_with(QuestBook::default);
+                book.reload(&root);
+                if args.get("reset").and_then(Json::as_bool) == Some(true) {
+                    book.runs.clear();
+                }
             }
-            let mut out = Ok(());
             if let Some(id) = args.get("start").and_then(Json::as_str) {
-                out = book.start(&mut facts, id);
+                start_quest(world, id, None)?;
             }
             for (key, failed) in [("complete", false), ("fail", true)] {
                 if let Some(id) = args.get(key).and_then(Json::as_str) {
-                    book.finish(&mut facts, id, failed);
+                    let mut facts = world.remove_resource::<StoryFacts>().unwrap_or_default();
+                    world
+                        .resource_mut::<QuestBook>()
+                        .finish(&mut facts, id, failed);
+                    world.insert_resource(facts);
                 }
             }
             if let (Some(id), Some(stage)) = (
                 args.get("id").and_then(Json::as_str),
                 args.get("stage").and_then(Json::as_str),
-            ) && out.is_ok()
-            {
-                out = book.set_stage(&mut facts, id, stage);
+            ) {
+                set_stage_now(world, id, stage)?;
             }
-            world.insert_resource(facts);
-            world.insert_resource(book);
-            out?;
             // Where they stand now, in the journal now (not after the next frame).
             if !world.contains_resource::<crate::ScriptsRunning>() {
                 tick(world, true);

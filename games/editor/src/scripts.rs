@@ -10038,6 +10038,346 @@ pub fn story_shots(dir: String) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// Where the jobs shots put the innkeeper, the notice board and the two wolf dens, around the
+/// player.
+const JOBS_PLAYER_AT: DVec3 = DVec3::new(0.0, 0.88, 3.0);
+const JOBS_INNKEEPER_AT: DVec3 = DVec3::new(1.7, 0.0, 1.3);
+const JOBS_BOARD_AT: DVec3 = DVec3::new(-2.2, 0.0, 1.0);
+const JOBS_DENS: [(&str, DVec3, &str); 2] = [
+    ("Kennel yard", DVec3::new(-6.5, 0.0, -6.0), "kennel"),
+    ("Old well", DVec3::new(6.5, 0.0, -6.0), "well"),
+];
+
+/// Screenshots of radiant jobs and talking (`--script jobs`): an innkeeper with no
+/// conversation of her own greets and lists the topics that fit her (dialogue/shared/), her
+/// rumour; reading the notice board starts one of its jobs, its roles filled from the world
+/// (the innkeeper, a den), shown on its card and marked in the scene; the wolves struck at that
+/// den count (story events), the quest moves on to the bounty; the console's sqo; ⏵ Play every
+/// path; paid at the innkeeper's topic, the quest completed.
+pub fn jobs_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = move |world: &mut World, editor: &mut Editor| {
+        dusk_sky(world);
+        let scripts = engine_script::scripts_root(world);
+        for folder in [
+            EXAMPLES,
+            "dialogue",
+            "quests",
+            "cutscenes",
+            "curves",
+            "places",
+        ] {
+            copy_dir(&scripts.join(folder), &root.join(folder));
+        }
+        world.resource_mut::<ScriptSettings>().folder = root.to_string_lossy().to_string();
+        world.remove_resource::<ScriptRuntime>();
+        let _ = call_api(world, "story.quests", json!({"reset": true}));
+        let script = |path: &str, props: Value| {
+            serde_json::to_value(Script::new(path).with_props(props)).unwrap_or_default()
+        };
+        editor::spawn_with(
+            world,
+            editor,
+            engine_script::demo::INNKEEPER_NAME.into(),
+            vec![
+                (
+                    "Script",
+                    script(engine_script::demo::INNKEEPER_SCRIPT, json!({})),
+                ),
+                ("Talk", json!({"tags": ["innkeeper", "gossip"]})),
+                (
+                    "Interactable",
+                    json!({"verb": "Talk", "reach_m": 2.6, "offset": [0.0, 1.5, 0.0], "enabled": true}),
+                ),
+            ],
+            Transform::from_translation(JOBS_INNKEEPER_AT)
+                .with_rotation(Quat::from_rotation_y(-0.8)),
+        );
+        editor::spawn_with(
+            world,
+            editor,
+            engine_script::demo::NOTICE_NAME.into(),
+            vec![
+                (
+                    "Script",
+                    script(engine_script::demo::NOTICE_SCRIPT, json!({})),
+                ),
+                (
+                    "Interactable",
+                    json!({"verb": "Read", "reach_m": 2.4, "offset": [0.0, 1.5, 0.2], "enabled": true}),
+                ),
+            ],
+            Transform::from_translation(JOBS_BOARD_AT).with_rotation(Quat::from_rotation_y(0.75)),
+        );
+        for (d, (name, at, look)) in JOBS_DENS.into_iter().enumerate() {
+            editor::spawn_with(
+                world,
+                editor,
+                name.into(),
+                vec![(
+                    "Script",
+                    script(engine_script::demo::DEN_SCRIPT, json!({"look": look})),
+                )],
+                Transform::from_translation(at),
+            );
+            let place = if d == 0 { "kennel_yard" } else { "old_well" };
+            for (k, (ox, oz, yaw)) in engine_script::demo::WOLVES.into_iter().enumerate() {
+                editor::spawn_with(
+                    world,
+                    editor,
+                    format!("{name} wolf {}", k + 1),
+                    vec![
+                        (
+                            "Script",
+                            script(
+                                engine_script::demo::WOLF_SCRIPT,
+                                json!({"den": place, "coat": (k as f64 * 0.37 + d as f64 * 0.5) % 1.0}),
+                            ),
+                        ),
+                        (
+                            "Interactable",
+                            json!({"verb": "Strike", "reach_m": 2.2, "enabled": true}),
+                        ),
+                    ],
+                    Transform::from_translation(at + DVec3::new(ox, 0.0, oz))
+                        .with_rotation(Quat::from_rotation_y(yaw)),
+                );
+            }
+        }
+        let body = MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.3,
+                height: 1.2,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x3d6fb6),
+        );
+        editor::spawn_with(
+            world,
+            editor,
+            "Player".into(),
+            vec![
+                (
+                    "MeshRenderer",
+                    serde_json::to_value(body).unwrap_or_default(),
+                ),
+                (
+                    "Interactor",
+                    serde_json::to_value(engine::world::Interactor).unwrap_or_default(),
+                ),
+            ],
+            Transform::from_translation(JOBS_PLAYER_AT),
+        );
+        world.resource_mut::<EditorDock>().0 = story_layout();
+        crate::story::open(world, "quests/wolf_bounty.quest");
+    };
+    let named = |world: &mut World, name: &str| {
+        let mut q = world.query::<(Entity, &Name)>();
+        q.iter(world)
+            .find(|(_, n)| n.as_str() == name)
+            .map(|(e, _)| e)
+    };
+    // E on `target`, by the player.
+    let press_now = move |world: &mut World, target: &str| {
+        let (Some(target), Some(actor)) =
+            (named(world, target), crate::shots::find(world, "Player"))
+        else {
+            engine::core::log::warn!("jobs shots: no {target}");
+            return;
+        };
+        let from = world
+            .get::<Transform>(actor)
+            .map_or(DVec3::ZERO, |t| t.translation);
+        world.write_message(engine::world::Interact {
+            actor,
+            target,
+            from,
+        });
+    };
+    let press = move |target: &'static str| {
+        move |world: &mut World, _: &mut Editor| press_now(world, target)
+    };
+    let click = |what: &'static str| {
+        move |world: &mut World, _: &mut Editor| {
+            let Some(r) = world
+                .get_resource::<crate::story::StoryTab>()
+                .and_then(|t| t.drawn_at.get(what).copied())
+            else {
+                engine::core::log::warn!("jobs shots: nothing drawn as {what}");
+                return;
+            };
+            let at = r.center();
+            let input = &mut world
+                .resource_mut::<crate::egui_bridge::EguiInput>()
+                .injected;
+            input.push(egui::Event::PointerMoved(at));
+            for pressed in [true, false] {
+                input.push(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                });
+            }
+        }
+    };
+    let aim = |world: &mut World, ed: &Editor, eye: DVec3, target: DVec3| {
+        if let Some(mut t) = world.get_mut::<Transform>(ed.camera) {
+            *t = Transform::from_translation(eye).looking_at(target, Vec3::Y);
+            let fwd = t.forward();
+            if let Some(mut cam) = world.get_mut::<crate::camera::EditorCamera>(ed.camera) {
+                *cam = crate::camera::EditorCamera::looking(fwd);
+            }
+        }
+    };
+    // The den the bounty picked: its scene entity's name and middle.
+    let den_of = |world: &mut World| -> Option<(&'static str, DVec3)> {
+        let all = call_api(world, "story.quests", json!({})).ok()?;
+        let q = all
+            .as_array()?
+            .iter()
+            .find(|q| q["id"] == "wolf_bounty")?
+            .clone();
+        let den = q["roles"]["den"].as_str()?.to_string();
+        let k = if den == "kennel_yard" { 0 } else { 1 };
+        Some((JOBS_DENS[k].0, JOBS_DENS[k].1))
+    };
+    let console = |lines: &'static [&'static str]| {
+        move |world: &mut World, _: &mut Editor| {
+            world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+                for l in lines {
+                    tab.console_line = (*l).to_string();
+                    crate::story::run_console(world, &mut tab);
+                }
+                tab.scroll_to = Some("console".into());
+            });
+        }
+    };
+    let steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(0.6, 3.4, 8.6), DVec3::new(0.0, 0.6, -2.4)),
+        Step::Wait(24),
+        // Before Play: the bounty's stages as a map, the innkeeper, the board and both dens.
+        Step::Shot("jobs_01_the_board_and_the_dens"),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            dusk_sky(world)
+        })),
+        Step::Select(""),
+        // Talk (E) to the innkeeper: the shared greeting, then the topics that fit her.
+        Step::Camera(DVec3::new(-0.9, 2.0, 5.0), DVec3::new(1.4, 1.3, 1.2)),
+        Step::Do(Box::new(press(engine_script::demo::INNKEEPER_NAME))),
+        Step::Wait(8),
+        Step::Shot("jobs_02_innkeeper_greets_with_topics"),
+        // Heard anything? Her rumour (the board's bounty, as none is running).
+        Step::Do(Box::new(click("option 2"))),
+        Step::Wait(6),
+        Step::Shot("jobs_03_a_rumour"),
+        Step::Do(Box::new(click("option 3"))),
+        Step::Wait(4),
+        // Read the board: one of its jobs starts (here the bounty), its roles filled.
+        Step::Do(Box::new(press(engine_script::demo::NOTICE_NAME))),
+        Step::Wait(3),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            let all = call_api(world, "story.quests", json!({})).unwrap_or_default();
+            let letter = all
+                .as_array()
+                .and_then(|a| a.iter().find(|q| q["id"] == "board_letter"))
+                .is_some_and(|q| q["state"] == "active");
+            if letter {
+                let _ = call_api(
+                    world,
+                    "story.console",
+                    json!({"command": "resetquest board_letter"}),
+                );
+                let _ = call_api(
+                    world,
+                    "story.console",
+                    json!({"command": "startquest wolf_bounty"}),
+                );
+            }
+        })),
+        Step::Camera(DVec3::new(0.4, 6.4, 9.6), DVec3::new(0.0, 0.4, -4.8)),
+        Step::Wait(12),
+        Step::Shot("jobs_04_the_board_gives_a_job"),
+        // At the den it picked: three wolves struck, each a kill story event there.
+        Step::Do(Box::new(move |world: &mut World, ed: &mut Editor| {
+            let Some((name, at)) = den_of(world) else {
+                return;
+            };
+            if let Some(p) = crate::shots::find(world, "Player")
+                && let Some(mut t) = world.get_mut::<Transform>(p)
+            {
+                t.translation = at + DVec3::new(0.0, 0.88, 2.4);
+            }
+            let side = if at.x < 0.0 { 1.0 } else { -1.0 };
+            aim(
+                world,
+                ed,
+                at + DVec3::new(side * 3.4, 2.6, 5.6),
+                at + DVec3::new(0.0, 0.5, 0.0),
+            );
+            for k in 1..=3 {
+                press_now(world, &format!("{name} wolf {k}"));
+            }
+        })),
+        Step::Wait(40),
+        Step::Shot("jobs_05_wolves_struck_quest_moves_on"),
+        // The console: sqo, getstage.
+        Step::Do(Box::new(console(&["sqo", "getstage wolf_bounty"]))),
+        Step::Wait(6),
+        Step::Shot("jobs_06_console"),
+        // ⏵ Play every path: the quest plays itself and is put back.
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+                crate::story::play_quest(world, &mut tab, "wolf_bounty");
+                crate::story::play_quest(world, &mut tab, "dawn_parley");
+                tab.scroll_to = Some("play wolf_bounty".into());
+            });
+        })),
+        Step::Wait(8),
+        Step::Shot("jobs_07_play_every_path"),
+        // Back to the innkeeper: "About the wolves." pays, and the quest completes.
+        Step::Do(Box::new(move |world: &mut World, ed: &mut Editor| {
+            if let Some(p) = crate::shots::find(world, "Player")
+                && let Some(mut t) = world.get_mut::<Transform>(p)
+            {
+                t.translation = JOBS_PLAYER_AT;
+            }
+            aim(
+                world,
+                ed,
+                DVec3::new(-0.9, 2.0, 5.0),
+                DVec3::new(1.4, 1.3, 1.2),
+            );
+            press_now(world, engine_script::demo::INNKEEPER_NAME);
+        })),
+        Step::Wait(8),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            // The bounty's topic, wherever it is in the list.
+            let now = call_api(world, "story.state", json!({})).unwrap_or_default();
+            let k = now["current"]["options"]
+                .as_array()
+                .and_then(|o| o.iter().position(|o| o == "About the wolves."));
+            if let Some(k) = k {
+                // story.choose counts options from 1.
+                let _ = call_api(world, "story.choose", json!({"index": k + 1}));
+            }
+        })),
+        Step::Wait(10),
+        Step::Shot("jobs_08_paid_quest_complete"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
 /// The story shots' layout: the Story tab left at full height, the game over Details right.
 fn story_layout() -> DockState<Tab> {
     let mut dock = DockState::new(vec![Tab::Story, Tab::Scripts]);

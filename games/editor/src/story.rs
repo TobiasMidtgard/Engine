@@ -146,6 +146,13 @@ pub struct StoryTab {
     plan_drag: Option<(Entity, Transform)>,
     /// The scene view's width over its height, as last drawn.
     view_aspect: f32,
+    /// The quest console's line, and what it printed (command, output, an error?).
+    pub console_line: String,
+    pub console_log: Vec<(String, String, bool)>,
+    /// What ⏵ Play every path found, by quest.
+    pub plays: HashMap<String, Value>,
+    /// Something drawn in the side panel to scroll to once (a `drawn_at` key; shot scripts).
+    pub scroll_to: Option<String>,
 }
 
 impl Default for StoryTab {
@@ -168,6 +175,10 @@ impl Default for StoryTab {
             pinned: None,
             plan_drag: None,
             view_aspect: 16.0 / 9.0,
+            console_line: String::new(),
+            console_log: Vec::new(),
+            plays: HashMap::new(),
+            scroll_to: None,
         }
     }
 }
@@ -1496,6 +1507,111 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     facts(ui, world, tab);
     ui.add_space(8.0);
     quests(ui, world, tab, playing);
+    ui.add_space(8.0);
+    story_console(ui, world, tab, playing);
+    ui.add_space(8.0);
+    story_events(ui, world);
+}
+
+/// Skyrim's quest console: setstage, sqo, startquest, set, wait, visit, talk... on the running
+/// story. Enter runs the line; ↑ takes the last one again.
+fn story_console(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool) {
+    heading(ui, "🔧 Console");
+    if !playing {
+        ui.label(theme::dim(
+            "In Play: setstage, sqo, startquest, set, get, wait, visit, talk, event, play              (type help for all).",
+        ));
+        return;
+    }
+    let shown = tab.console_log.len().saturating_sub(8);
+    for (cmd, out, err) in &tab.console_log[shown..] {
+        ui.label(
+            RichText::new(format!("> {cmd}"))
+                .monospace()
+                .small()
+                .color(theme::TEXT_DIM),
+        );
+        ui.label(RichText::new(out).monospace().small().color(if *err {
+            ERROR
+        } else {
+            theme::TEXT
+        }));
+    }
+    let edit = ui.add(
+        egui::TextEdit::singleline(&mut tab.console_line)
+            .font(egui::TextStyle::Monospace)
+            .hint_text("setstage wolf_bounty collect")
+            .desired_width(f32::INFINITY),
+    );
+    tab.drawn_at.insert("console".into(), edit.rect);
+    if tab.scroll_to.as_deref() == Some("console") {
+        edit.scroll_to_me(Some(egui::Align::Max));
+        tab.scroll_to = None;
+    }
+    if edit.has_focus()
+        && ui.input(|i| i.key_pressed(egui::Key::ArrowUp))
+        && let Some((last, _, _)) = tab.console_log.last()
+    {
+        tab.console_line = last.clone();
+    }
+    if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        run_console(world, tab);
+        edit.request_focus();
+    }
+}
+
+/// Runs the console's line (also for shot scripts).
+pub fn run_console(world: &mut World, tab: &mut StoryTab) {
+    let line = std::mem::take(&mut tab.console_line);
+    if line.trim().is_empty() {
+        return;
+    }
+    let (out, err) = match call_api(world, "story.console", json!({ "command": line })) {
+        Ok(v) => (v["output"].as_str().unwrap_or("").to_string(), false),
+        Err(e) => (e, true),
+    };
+    tab.console_log.push((line, out, err));
+    if tab.console_log.len() > 40 {
+        tab.console_log.remove(0);
+    }
+}
+
+/// What happened lately that quests listen for (kills, uses, places entered, talks, the
+/// RPG's takes and crimes), newest first.
+fn story_events(ui: &mut egui::Ui, world: &mut World) {
+    let Ok(v) = call_api(world, "story.events", json!({})) else {
+        return;
+    };
+    let events = v["events"].as_array().cloned().unwrap_or_default();
+    egui::CollapsingHeader::new(
+        RichText::new(format!("⚡ Story events ({})", events.len()))
+            .strong()
+            .color(theme::TEXT),
+    )
+    .id_salt("story events")
+    .default_open(true)
+    .show(ui, |ui| {
+        if events.is_empty() {
+            ui.label(theme::dim(
+                "Kills, uses, places entered and left, talks, checks, and what the RPG sends                  (take, crime, buy, learn...) show here; quests start and count from them.",
+            ));
+        }
+        for e in events.iter().rev().take(10) {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if let Some(h) = e["hours"].as_f64() {
+                    ui.label(
+                        RichText::new(format!("{:02}:{:02}", (h % 24.0) as u32, ((h * 60.0) % 60.0) as u32))
+                            .monospace()
+                            .small()
+                            .color(theme::TEXT_DIM),
+                    );
+                }
+                ui.label(RichText::new(e["kind"].as_str().unwrap_or("?")).small().strong().color(WHEN));
+                ui.label(RichText::new(e["text"].as_str().unwrap_or("")).small().color(theme::TEXT));
+            });
+        }
+    });
 }
 
 fn heading(ui: &mut egui::Ui, text: &str) {
@@ -1910,6 +2026,7 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
     }
     let mut act: Option<(&str, String)> = None;
     let mut show: Option<String> = None;
+    let mut play: Option<String> = None;
     for d in &book.defs {
         let run = book.runs.get(&d.id).cloned().unwrap_or_default();
         // The objectives to show: a staged quest's in the stages it is in.
@@ -1938,7 +2055,8 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&d.title).strong().color(theme::TEXT));
+                    let title = engine_script::quest_world::fill_text(&d.title, &run.roles);
+                    ui.label(RichText::new(title).strong().color(theme::TEXT));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let (text, color) = match run.state {
                             QuestState::Inactive => ("inactive", theme::TEXT_DIM),
@@ -1958,6 +2076,57 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
                             .small()
                             .color(WHEN),
                     );
+                }
+                if let Some(on) = &d.start_on
+                    && run.state == QuestState::Inactive
+                {
+                    let when = on
+                        .when
+                        .as_ref()
+                        .map(|w| format!(" if {w}"))
+                        .unwrap_or_default();
+                    ui.label(
+                        RichText::new(format!("starts on {}{when}", on.event))
+                            .monospace()
+                            .small()
+                            .color(WHEN),
+                    );
+                }
+                // A radiant job: its pool, when it comes back, how often it ran.
+                if d.repeat.is_some() || !d.pool.is_empty() || run.times > 1 {
+                    let mut bits = Vec::new();
+                    if !d.pool.is_empty() {
+                        bits.push(format!("pool {}", d.pool));
+                    }
+                    if let Some(r) = &d.repeat {
+                        bits.push(format!("back {} h after it ends", num(r.after_hours)));
+                    }
+                    if run.times > 0 {
+                        bits.push(format!(
+                            "run {} time{}",
+                            run.times,
+                            if run.times == 1 { "" } else { "s" }
+                        ));
+                    }
+                    ui.label(
+                        RichText::new(bits.join(" · "))
+                            .small()
+                            .color(theme::TEXT_DIM),
+                    );
+                }
+                // What filled its roles (Skyrim's aliases).
+                if !run.roles.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        for (k, f) in &run.roles {
+                            ui.label(
+                                RichText::new(format!("🏷 {k}"))
+                                    .small()
+                                    .color(theme::TEXT_DIM),
+                            );
+                            ui.label(RichText::new(&f.text).small().strong().color(FACT));
+                        }
+                    });
                 }
                 if d.staged() {
                     // The way it came, then where it is.
@@ -2000,10 +2169,11 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
                         } else {
                             RichText::new("○").color(theme::TEXT_DIM)
                         });
+                        let filled = engine_script::quest_world::fill_text(&o.text, &run.roles);
                         let text = if o.optional {
-                            format!("{} (optional)", o.text)
+                            format!("{filled} (optional)")
                         } else {
-                            o.text.clone()
+                            filled
                         };
                         ui.label(RichText::new(text).color(if done {
                             theme::TEXT_DIM
@@ -2034,7 +2204,19 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
                             );
                         });
                     }
-                    let cond = o.done_condition().or(o.progress.clone());
+                    let cond = o
+                        .done_condition()
+                        .or(o.progress.clone())
+                        .or(o.on.as_ref().map(|e| {
+                            format!(
+                                "on {}{}",
+                                e.event,
+                                e.when
+                                    .as_ref()
+                                    .map(|w| format!(" if {w}"))
+                                    .unwrap_or_default()
+                            )
+                        }));
                     if let Some(c) = cond {
                         ui.horizontal(|ui| {
                             ui.add_space(20.0);
@@ -2044,6 +2226,9 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
                 }
                 if let Some(e) = &run.error {
                     ui.label(RichText::new(e).small().color(ERROR));
+                }
+                if let Some(r) = tab.plays.get(&d.id) {
+                    play_result(ui, r);
                 }
                 ui.horizontal(|ui| {
                     if d.staged()
@@ -2059,6 +2244,21 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
                     }
                     if run.state == QuestState::Inactive && ui.small_button("Start").clicked() {
                         act = Some(("start", d.id.clone()));
+                    }
+                    let b = ui.small_button("⏵ Play every path").on_hover_text(
+                        "Plays the quest through every way it can go, as a player would \
+                             (facts set, places walked to, events sent), each to an end, then \
+                             puts the story back; shows stages no way reaches and exits that \
+                             hold too soon",
+                    );
+                    let key = format!("play {}", d.id);
+                    if tab.scroll_to.as_ref() == Some(&key) {
+                        b.scroll_to_me(Some(egui::Align::Max));
+                        tab.scroll_to = None;
+                    }
+                    tab.drawn_at.insert(key, b.rect);
+                    if b.clicked() {
+                        play = Some(d.id.clone());
                     }
                     if run.state == QuestState::Active {
                         if ui.small_button("Complete").clicked() {
@@ -2082,6 +2282,9 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
     if let Some((what, id)) = act {
         let _ = call_api(world, "story.quests", json!({ what: id }));
     }
+    if let Some(id) = play {
+        play_quest(world, tab, &id);
+    }
     if let Some(id) = show {
         let root = engine_script::scripts_root(world);
         let path = story::find_files(&root, story::QUEST_FOLDER, "quest")
@@ -2098,6 +2301,100 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
         tab.selected = None;
         tab.fit = true;
     }
+}
+
+/// ⏵ Play every path (also for shot scripts).
+pub fn play_quest(world: &mut World, tab: &mut StoryTab, id: &str) {
+    let r = match call_api(world, "story.play", json!({ "quest": id })) {
+        Ok(r) => r,
+        Err(e) => json!({ "error": e }),
+    };
+    tab.plays.insert(id.to_string(), r);
+}
+
+/// What playing every path found: the ways to each end, stages no way reaches, problems.
+fn play_result(ui: &mut egui::Ui, r: &Value) {
+    egui::Frame::new()
+        .fill(Color32::from_rgb(0x17, 0x19, 0x1c))
+        .corner_radius(4.0)
+        .inner_margin(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if let Some(e) = r["error"].as_str() {
+                ui.label(RichText::new(e).small().color(ERROR));
+                return;
+            }
+            let paths = r["paths"].as_array().cloned().unwrap_or_default();
+            let unreached = r["unreached"].as_array().cloned().unwrap_or_default();
+            let problems = r["problems"].as_array().cloned().unwrap_or_default();
+            let ok = unreached.is_empty() && problems.is_empty();
+            ui.label(
+                RichText::new(format!(
+                    "{} Played {} way{} through, {} state{} explored",
+                    if ok { "✔" } else { "⚠" },
+                    paths.len(),
+                    if paths.len() == 1 { "" } else { "s" },
+                    r["explored"].as_u64().unwrap_or(0),
+                    if r["explored"].as_u64() == Some(1) {
+                        ""
+                    } else {
+                        "s"
+                    },
+                ))
+                .small()
+                .strong()
+                .color(if ok { NOW } else { WHEN }),
+            );
+            for p in paths.iter().take(6) {
+                let stages: Vec<String> = p["stages"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|s| s.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let end = p["end"].as_str().unwrap_or("?");
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(
+                        RichText::new(stages.join(" ➡ "))
+                            .monospace()
+                            .small()
+                            .color(FACT),
+                    );
+                    ui.label(
+                        RichText::new(end)
+                            .small()
+                            .strong()
+                            .color(if end == "failed" { ERROR } else { NOW }),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "{} steps",
+                            p["steps"].as_array().map_or(0, Vec::len)
+                        ))
+                        .small()
+                        .color(theme::TEXT_DIM),
+                    );
+                });
+            }
+            if !unreached.is_empty() {
+                let names: Vec<&str> = unreached.iter().filter_map(Value::as_str).collect();
+                ui.label(
+                    RichText::new(format!("No way reaches: {}", names.join(", ")))
+                        .small()
+                        .color(ERROR),
+                );
+            }
+            for p in problems.iter().take(6) {
+                ui.label(
+                    RichText::new(format!("⚠ {}", p.as_str().unwrap_or(&p.to_string())))
+                        .small()
+                        .color(WHEN),
+                );
+            }
+        });
 }
 
 fn toast(ui: &egui::Ui, text: &str, error: bool) {

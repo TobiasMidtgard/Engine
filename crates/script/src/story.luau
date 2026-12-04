@@ -35,6 +35,8 @@ local bark_say = __story_bark_say
 local quest_module = __quest_module
 local quest_ctl = __quest_ctl
 local story_near = __story_near
+local story_info = __story_info
+local story_event = __story_event
 local call_api = api
 local say = print
 local warn_log = warn
@@ -178,6 +180,20 @@ function Ops.xor(a: any, b: any): boolean
 	return (not a) ~= (not b)
 end
 
+-- While a quest's conditions are evaluated: its id (for `role(...)`), and the story event
+-- being handled (for `event(...)`).
+local CURRENT_QUEST: string? = nil
+local CURRENT_EVENT: any = nil
+
+-- "@keeper" -> what filled the current quest's role keeper (names pass through).
+local function resolve_name(name: string): string
+	if string.sub(name, 1, 1) == "@" and CURRENT_QUEST ~= nil then
+		local r = quest_ctl("role", CURRENT_QUEST, string.sub(name, 2))
+		return if r == "" then name else r
+	end
+	return name
+end
+
 -- Yarn's functions, plus the quests' states. More in `dialogue.functions`.
 local Funcs: { [string]: (...any) -> any } = {
 	visited = function(title: string): boolean
@@ -245,9 +261,53 @@ local Funcs: { [string]: (...any) -> any } = {
 	quest_reached = function(id: string, stage: string): boolean
 		return quest_ctl("reached", id, text_of(stage)) == "true"
 	end,
-	-- Whether the player stands within `meters` (3) of the entity of that name.
+	-- Whether the player stands within `meters` (3) of the entity of that name ("@role": what
+	-- filled the quest's role; a place role: within the place).
 	near = function(name: string, meters: number?): boolean
-		return story_near(text_of(name), tonumber(meters) or 3)
+		return story_near(resolve_name(text_of(name)), tonumber(meters) or 3)
+	end,
+	-- What filled a role of the quest whose condition this is (its entity's name, its place's
+	-- id, its value); quest_role names the quest (in dialogue).
+	role = function(r: string): string
+		if CURRENT_QUEST == nil then
+			fail(`role("{text_of(r)}") is for a quest's own conditions; in dialogue write quest_role("quest", "{text_of(r)}")`)
+		end
+		return quest_ctl("role", CURRENT_QUEST :: string, text_of(r))
+	end,
+	quest_role = function(q: string, r: string): string
+		return quest_ctl("role", text_of(q), text_of(r))
+	end,
+	-- How a role reads in text (a place's name rather than its id).
+	quest_role_text = function(q: string, r: string): string
+		return quest_ctl("role_text", text_of(q), text_of(r))
+	end,
+	-- The story event being handled (in start_on and on conditions): event("target"),
+	-- event() for its kind.
+	event = function(field: string?): any
+		if CURRENT_EVENT == nil then
+			return nil
+		end
+		local f = if field == nil then "kind" else text_of(field)
+		local v = CURRENT_EVENT[f]
+		if v == nil and type(CURRENT_EVENT.data) == "table" then
+			v = CURRENT_EVENT.data[f]
+		end
+		return v
+	end,
+	-- Places: whether the player has been to one, is in one now.
+	visited_place = function(id: string): boolean
+		return story_info("visited", text_of(id)) == true
+	end,
+	inside = function(id: string): boolean
+		return story_info("inside", text_of(id)) == true
+	end,
+	-- The story clock, game hours.
+	hours = function(): number
+		return story_info("hours") :: number
+	end,
+	-- The hour of the day, 0..24 (12.5 is half past noon).
+	hour = function(): number
+		return story_info("hour") :: number
 	end,
 }
 
@@ -295,6 +355,35 @@ function Ops:call(name: string, ...: any): any
 		-- In a bark: what happened ("near", "out" or "hurry"; "" outside a walk-to choice).
 		local opts = rawget(self, "opts")
 		return opts and opts.moment or ""
+	elseif name == "speaker" then
+		-- Whose conversation it is (its owner's name; the last speaker's without one).
+		local o = rawget(self, "owner")
+		if o ~= nil then
+			return o.name
+		end
+		local l = rawget(self, "last")
+		return l and l.speaker or ""
+	elseif name == "speaker_is" then
+		local o = rawget(self, "owner")
+		local n = if o then o.name else ""
+		local want = text_of((...))
+		return n == want or (string.sub(want, -1) == "*" and string.sub(n, 1, #want - 1) == string.sub(want, 1, -2))
+	elseif name == "speaker_has" or name == "speaker_field" or name == "speaker_tag" then
+		-- The owner's registered components: speaker_has("Merchant"), speaker_field
+		-- ("Trainer.rank"), and its Talk tags: speaker_tag("innkeeper").
+		local o = rawget(self, "owner")
+		if o == nil then
+			return if name == "speaker_field" then nil else false
+		end
+		local what = if name == "speaker_has" then "has" elseif name == "speaker_tag" then "tag" else "field"
+		return story_info(what, o, text_of((...)))
+	elseif name == "ok" then
+		-- Whether the last service (<<trade>>, <<pay>>, <<rent_room>>...) worked.
+		return rawget(self, "service_ok") == true
+	elseif name == "why" then
+		-- What stopped the last service ("" when it worked).
+		local w = rawget(self, "service_why")
+		return if rawget(self, "service_ok") == true or w == nil then "" else text_of(w)
 	elseif name == "seconds_left" then
 		-- Of the walk-to choice open now (a large number without a time limit).
 		local opts = rawget(self, "opts")
@@ -358,6 +447,10 @@ end
 
 -- "PERSUADE 8 · 72%" (what a ring's label shows under its option).
 local function check_label(spec: any): string
+	if spec.dice == "rpg" then
+		local head = `{string.upper(skill_title(spec.skill))} {text_of(spec.difficulty)} · {math.floor(spec.chance * 100 + 0.5)}%`
+		return if spec.red then `RED · {head}` else head
+	end
 	local head = `{string.upper(skill_title(spec.skill))} {text_of(spec.target)} · {math.floor(spec.chance * 100 + 0.5)}%`
 	return if spec.red then `RED · {head}` else head
 end
@@ -366,6 +459,14 @@ end
 local function roll_text(r: any): string
 	local head = `{skill_title(r.skill)} {text_of(r.target)}`
 	local result = if r.passed then "success" else "failure"
+	if r.chance ~= nil then
+		-- rpg.check's chance, rolled on d100.
+		head = `{skill_title(r.skill)} {text_of(r.difficulty or r.target)}`
+		if #r.dice == 0 then
+			return `{head}: {result}{if r.how == "forced" then " (decided, not rolled)" else ""}`
+		end
+		return `{head}: rolled {text_of(r.dice[1])} of 100 against {math.floor(r.chance * 100 + 0.5)}%, {result}`
+	end
 	if #r.dice == 0 then
 		return `{head}: {result}{if r.how == "forced" then " (decided, not rolled)" else ""}`
 	end
@@ -528,6 +629,10 @@ end
 
 function Run:line(speaker: string?, text: string, tags: any, n: number)
 	self.jumps = 0
+	if speaker == "_" then
+		-- `_: line`: said by whoever you are talking to (shared greetings and topics).
+		speaker = if self.owner then self.owner.name else nil
+	end
 	local l = { speaker = speaker, text = text, tags = tags, line = n }
 	self.last = l
 	self:remember({ speaker = speaker, text = text, line = n })
@@ -797,6 +902,13 @@ function Run:check_of(it: any): any
 		end
 	end
 	local st = settings_now()
+	local dice = st.dice
+	if dice == "auto" then
+		dice = if has_api("rpg.check") then "rpg" else "2d6"
+	end
+	-- The RPG's skills run 0..100: the built-in bonuses (regard, luck, difficulty) count 5
+	-- times as much there.
+	local scale = if dice == "rpg" then 5 else 1
 	local bonuses = {}
 	for _, b in self.bonuses or {} do
 		if b.skill == skill or b.skill == "all" then
@@ -821,20 +933,60 @@ function Run:check_of(it: any): any
 	if who then
 		local r = tonumber(F[`regard_{fact_name(who)}`])
 		if r and r ~= 0 then
-			table.insert(bonuses, { n = r, why = `{who}'s regard for you` })
+			table.insert(bonuses, { n = r * scale, why = `{who}'s regard for you` })
 		end
 	end
 	if st.luck then
 		local l = luck_op("get")
 		if l > 0 then
-			table.insert(bonuses, { n = l, why = "Luck" })
+			table.insert(bonuses, { n = l * scale, why = "Luck" })
 		end
+	end
+	local target = difficulty + st.shift * scale
+	if dice == "rpg" then
+		-- engine_rpg's rule (skill, Presence, opinion...): its chance and its parts, with
+		-- the conversation's own bonuses taken off the difficulty.
+		local sum = 0
+		for _, b in bonuses do
+			sum += b.n
+		end
+		local speaker = if self.owner then self.owner.name else (who or "")
+		local opinion = tonumber(F[`opinion_{fact_name(speaker)}`])
+		local chooser = self.opts.chooser
+		local ok, res = pcall(call_api, "rpg.check", {
+			skill = skill,
+			difficulty = target - sum,
+			speaker = speaker,
+			chooser = if chooser then chooser.name else nil,
+			opinion = opinion,
+		})
+		if not ok then
+			fail(`rpg.check: {res}`)
+		end
+		local parts = {}
+		for _, p in (res and res.parts) or {} do
+			table.insert(parts, { n = tonumber(p.value) or 0, why = text_of(p.why or "") })
+		end
+		for _, b in bonuses do
+			table.insert(parts, b)
+		end
+		return {
+			skill = skill,
+			difficulty = difficulty,
+			target = target,
+			value = value,
+			bonuses = parts,
+			mod = sum,
+			dice = "rpg",
+			chance = math.clamp(tonumber(res and res.chance) or 0, 0, 1),
+			red = red,
+			key = key,
+		}
 	end
 	local mod = value
 	for _, b in bonuses do
 		mod += b.n
 	end
-	local target = difficulty + st.shift
 	return {
 		skill = skill,
 		difficulty = difficulty,
@@ -842,8 +994,8 @@ function Run:check_of(it: any): any
 		value = value,
 		bonuses = bonuses,
 		mod = mod,
-		dice = st.dice,
-		chance = chance_of(st.dice, mod, target),
+		dice = dice,
+		chance = chance_of(dice, mod, target),
 		red = red,
 		key = key,
 	}
@@ -863,10 +1015,17 @@ function Run:settle(spec: any, text: string, forced: boolean?, screen: boolean?,
 		passed = false,
 		how = "",
 	}
+	if spec.dice == "rpg" then
+		r.chance, r.difficulty = spec.chance, spec.difficulty
+	end
 	if forced ~= nil then
 		r.passed, r.how = forced, "forced"
 	elseif screen ~= nil then
 		r.passed, r.how = screen, "screen"
+	elseif spec.dice == "rpg" then
+		local d = math.random(1, 100)
+		r.dice, r.total = { d }, d
+		r.passed = d <= math.floor(spec.chance * 100 + 0.5)
 	elseif spec.dice == "d20" then
 		local d = math.random(1, 20)
 		r.dice, r.total = { d }, d + spec.mod
@@ -884,6 +1043,22 @@ function Run:settle(spec: any, text: string, forced: boolean?, screen: boolean?,
 		check_set(spec.key, { shut = spec.value })
 	end
 	luck_op(if r.passed then "pass" else "fail")
+	-- The RPG raises the skill by use; quests hear of it (story event check).
+	if has_api("rpg.use_skill") then
+		local ok, err = pcall(call_api, "rpg.use_skill", {
+			skill = spec.skill,
+			difficulty = spec.difficulty,
+			success = r.passed,
+		})
+		if not ok then
+			warn_log(`rpg.use_skill: {err}`)
+		end
+	end
+	story_event({
+		kind = "check",
+		target = if self.owner then self.owner.name else "",
+		data = { skill = spec.skill, passed = r.passed, red = spec.red, difficulty = spec.difficulty },
+	})
 	self.passed = r.passed
 	self.last_roll = r
 	local said = roll_text(r)
@@ -1066,7 +1241,292 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 		c:hide()
 		return nil
 	end,
+	-- `<<talk>>`: the shared way to talk to someone: their greeting, then their topics.
+	talk = function(c): any
+		c:greet()
+		c:topics_menu()
+		return nil
+	end,
+	-- `<<greet>>`: the best Greeting node of this file and dialogue/shared/ (a node group
+	-- across files: the one whose when: tests the most; this file's first on a tie).
+	greet = function(c): any
+		c:greet()
+		return nil
+	end,
+	-- `<<topics>>`: every node with a topic: header in this file and dialogue/shared/
+	-- whose when: holds, as options, and Goodbye; back to the list after each topic.
+	topics = function(c): any
+		c:topics_menu()
+		return nil
+	end,
+	-- `<<event kind key value ...>>`: a story event (quests start and count from them).
+	event = function(c, kind: string, ...: any): any
+		local ev: any = { kind = text_of(kind), data = {} }
+		local args = { ... }
+		for i = 1, #args, 2 do
+			local k, v = text_of(args[i]), args[i + 1]
+			if k == "actor" or k == "target" or k == "place" or k == "item" then
+				ev[k] = text_of(v)
+			elseif k == "amount" then
+				ev.amount = tonumber(v)
+			else
+				ev.data[k] = v
+			end
+		end
+		if ev.target == nil and c.owner then
+			ev.target = c.owner.name
+		end
+		story_event(ev)
+		return nil
+	end,
+	-- Services (engine_rpg's, when it is there; ok() says whether it worked):
+	-- `<<trade>>` opens the speaker's trade screen and waits until it closes.
+	trade = function(c): any
+		return c:service("rpg.trade", { merchant = c.owner and c.owner.name }, true)
+	end,
+	-- `<<train persuasion>>` (or `<<train>>` for the trainer's own list).
+	train = function(c, skill: string?, points: number?): any
+		local name = if skill ~= nil then text_of(skill) else nil
+		if name == nil and c.owner then
+			-- The trainer's own skill (the first they teach).
+			local list = story_info("field", c.owner, "Trainer.skills")
+			name = if type(list) == "table" then list[1] else nil
+		end
+		return c:service("rpg.train", {
+			trainer = c.owner and c.owner.name,
+			skill = name,
+			points = tonumber(points),
+		}, true)
+	end,
+	-- `<<rent_room 10>>`: a bed for the night, for that many chits.
+	rent_room = function(c, price: number?): any
+		return c:service("rpg.rent_room", {
+			price = tonumber(price) or 10,
+			innkeeper = c.owner and c.owner.name,
+		}, false)
+	end,
+	-- `<<pay 20>>`: the player pays (ok() false when they can't).
+	pay = function(c, amount: number): any
+		return c:service("rpg.pay", { amount = tonumber(amount) or 0, to = c.owner and c.owner.name }, false)
+	end,
+	-- `<<give wolf_pelt 2>>`: to the player. `<<take wolf_pelt 3>>`: from the player.
+	give = function(c, item: string, count: number?): any
+		return c:service("rpg.give", { item = text_of(item), count = tonumber(count) or 1 }, false)
+	end,
+	take = function(c, item: string, count: number?): any
+		return c:service("rpg.take", { item = text_of(item), count = tonumber(count) or 1 }, false)
+	end,
 }
+
+-- The screens open now (their keys).
+local function open_screens(): { string }
+	local ok, st = pcall(call_api, "ui.screens", {})
+	local out = {}
+	if ok and type(st) == "table" then
+		for _, s in st.open or {} do
+			table.insert(out, s.key)
+		end
+	end
+	return out
+end
+
+-- Calls a service API (`rpg.trade`...): ok() is whether it worked. With `screen`, the
+-- conversation hides while the screen the service opened is up.
+function Run:service(api_name: string, args: any, screen: boolean): any
+	self.service_ok = false
+	if not has_api(api_name) then
+		warn_log(`<<{string.sub(api_name, 5)}>>: {api_name} isn't there (engine_rpg's); nothing happens`)
+		return nil
+	end
+	local before = if screen then open_screens() else {}
+	local ok, res = pcall(call_api, api_name, args)
+	if not ok then
+		warn_log(`{api_name}: {res}`)
+		return nil
+	end
+	self.service_ok = type(res) ~= "table" or res.ok ~= false
+	self.service_why = if type(res) == "table" then res.why else nil
+	self.dirty = true
+	if not (screen and self.service_ok) then
+		return nil
+	end
+	-- What opened: wait until it closes.
+	local opened = {}
+	for _, k in open_screens() do
+		if not table.find(before, k) and k ~= "dialogue" then
+			table.insert(opened, k)
+		end
+	end
+	if #opened == 0 then
+		return nil
+	end
+	self:hide()
+	return function()
+		local now = open_screens()
+		for _, k in opened do
+			if table.find(now, k) then
+				return false
+			end
+		end
+		return true
+	end
+end
+
+-- The files `<<greet>>` and `<<topics>>` look in: this conversation's, then
+-- dialogue/shared/'s.
+function Run:talk_files(): { string }
+	local out = { self.home or self.path }
+	for _, f in story_info("files", "dialogue/shared") or {} do
+		local name = string.gsub(f, "%.yarn$", "")
+		if name ~= out[1] and not table.find(out, name) then
+			table.insert(out, name)
+		end
+	end
+	return out
+end
+
+-- Compiled files other than a conversation's own, by path (and name), kept while their
+-- version holds.
+local MODS: { [string]: any } = {}
+local function module_cached(path: string): any
+	local m = MODS[path]
+	if m ~= nil and version_of(m.name) == m.ver then
+		return m
+	end
+	local mod, ver, name = module_of(path)
+	local by = {}
+	for _, n in mod.nodes do
+		local list = by[n.title]
+		if list == nil then
+			list = {}
+			by[n.title] = list
+		end
+		table.insert(list, n)
+	end
+	m = { mod = mod, ver = ver, name = name, by = by }
+	MODS[path] = m
+	MODS[name] = m
+	return m
+end
+
+-- Runs `f` with the conversation in another file (its nodes, its jumps), then back.
+function Run:in_file(path: string, f: () -> any): any
+	self:load()
+	if self.home == nil then
+		self.home = self.path
+	end
+	local m = module_cached(path)
+	if m.name == self.path then
+		return f()
+	end
+	local saved = { self.path, self.mod, self.ver, self.by }
+	self.path, self.mod, self.ver, self.by = m.name, m.mod, m.ver, m.by
+	local r = f()
+	self.path, self.mod, self.ver, self.by = saved[1], saved[2], saved[3], saved[4]
+	self.dirty = true
+	return r
+end
+
+-- Runs this very node (not the best of its group), and where it jumps.
+function Run:run_exact(n: any): any
+	for _, key in n.once do
+		once_seen(key, true)
+	end
+	self.node = n.title
+	self.node_line = n.line
+	table.insert(self.taken, n.title)
+	if #self.taken > 64 then
+		table.remove(self.taken, 1)
+	end
+	self.dirty = true
+	local r = n.run(self, F)
+	visit(n.title, true)
+	visit(`@{self.path}:{n.line}`, true)
+	while type(r) == "table" and r.jump ~= nil do
+		r = self:run_node(r.jump)
+	end
+	return r
+end
+
+-- Whether all of a node's when: hold now.
+function Run:fits(n: any): boolean
+	for _, w in n.when do
+		if not w(self, F) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Every node in these files with this title (or a topic: header) that fits now:
+-- { path, node, score }.
+function Run:gather(files: { string }, title: string?): { any }
+	local out = {}
+	for _, path in files do
+		self:in_file(path, function()
+			for _, n in self.mod.nodes do
+				local want = if title ~= nil then n.title == title else n.topic ~= nil
+				if want and self:fits(n) then
+					table.insert(out, { path = self.path, node = n, score = n.score })
+				end
+			end
+			return nil
+		end)
+	end
+	return out
+end
+
+-- `<<greet>>`.
+function Run:greet()
+	local list = self:gather(self:talk_files(), "Greeting")
+	local best, best_score, best_seen = nil, -1, math.huge
+	for _, g in list do
+		local seen = visit(`@{g.path}:{g.node.line}`, false)
+		if g.score > best_score or (g.score == best_score and seen < best_seen) then
+			best, best_score, best_seen = g, g.score, seen
+		end
+	end
+	if best ~= nil then
+		local r = self:in_file(best.path, function()
+			return self:run_exact(best.node)
+		end)
+		if r == STOP then
+			self.goodbye = true
+		end
+	end
+end
+
+-- `<<topics>>`: the topic list until Goodbye (or a topic that stops the conversation).
+function Run:topics_menu()
+	while not self.goodbye do
+		local list = self:gather(self:talk_files(), nil)
+		local opts = self:options()
+		local seen_text = {}
+		local texts = {}
+		for _, t in list do
+			if not seen_text[t.node.topic] then
+				seen_text[t.node.topic] = true
+				table.insert(texts, t.node.topic)
+				opts:add(t.node.topic, true, nil, nil, t.node.line, function()
+					return self:in_file(t.path, function()
+						return self:run_exact(t.node)
+					end)
+				end)
+			end
+		end
+		opts:add(D.goodbye or "Goodbye.", true, nil, nil, 0, function()
+			return STOP
+		end)
+		self.topics_now = if #texts > 0 then texts else nil
+		self.dirty = true
+		local r = opts:pick()
+		self.topics_now = nil
+		if r == STOP or r == nil and #opts.items == 0 then
+			self.goodbye = true
+		end
+	end
+	self.goodbye = nil
+end
 
 -- `<<name args>>`: a built-in, one of dialogue.commands, or a method of the script that
 -- started the conversation. A command that returns a function holds the conversation until
@@ -1202,6 +1662,8 @@ function Run:report()
 		checks = self.checks_now,
 		shut = self.shut_now,
 		roll = roll,
+		owner = if self.owner then self.owner.name else nil,
+		topics = self.topics_now,
 	})
 end
 
@@ -1572,6 +2034,7 @@ local function eval_quests(ids: { string }): any
 	for _, id in ids do
 		local q = quest_conditions[id]
 		if q then
+			CURRENT_QUEST = id
 			local ok, r = pcall(function()
 				local r: any = { done = {}, n = {} }
 				if q.start_when then
@@ -1595,10 +2058,77 @@ local function eval_quests(ids: { string }): any
 				end
 				return r
 			end)
+			CURRENT_QUEST = nil
 			out[id] = if ok then r else { error = tostring(r) }
 		end
 	end
 	return out
+end
+
+-- A story event (story.rs's handle_event): for each quest id, whether its start_on holds
+-- (`start`) and which of its objectives' `on` hold (`on`, one per objective).
+function __quest_event(ev: any, ids: { string }): any
+	local m, v = quest_module(quest_version)
+	if m ~= nil then
+		quest_conditions = m
+	end
+	quest_version = v
+	local out = {}
+	if quest_conditions == nil then
+		return out
+	end
+	CURRENT_EVENT = ev
+	for _, id in ids do
+		local q = quest_conditions[id]
+		if q then
+			CURRENT_QUEST = id
+			local ok, r = pcall(function()
+				local r: any = { start = false, on = {} }
+				if q.start_on then
+					r.start = not not q.start_on(Q, F)
+				end
+				for i, o in q.objectives do
+					r.on[i] = if o.on then not not o.on(Q, F) else false
+				end
+				return r
+			end)
+			CURRENT_QUEST = nil
+			if ok then
+				out[id] = r
+			else
+				warn_log(`quest {id}, event {ev.kind}: {r}`)
+			end
+		end
+	end
+	CURRENT_EVENT = nil
+	return out
+end
+
+-- A story event from a script: `quests.event("craft", { item = "iron_sword" })`
+-- (kind, then actor, target, place, item, amount and anything else).
+function quests.event(kind: string, data: any?)
+	local ev: any = { kind = kind }
+	for k, val in data or {} do
+		ev[k] = val
+	end
+	story_event(ev)
+end
+
+-- The story clock: game hours since the game began.
+function quests.hours(): number
+	return story_info("hours") :: number
+end
+
+-- What filled a role of a running quest (an entity's name, a place's id, a value).
+function quests.role(id: string, role: string): string
+	return quest_ctl("role", id, role)
+end
+
+-- Runs a console command ("setstage bounty hunt", "set gold 50", "help") and returns its
+-- output.
+function quests.console(command: string): string
+	local r = call_api("story.console", { command = command })
+	return r.output
 end
 
 -- Once a frame (story.rs's run_story): the conversations go on, the quests' conditions are

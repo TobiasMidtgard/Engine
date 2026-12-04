@@ -80,6 +80,7 @@ use engine_world::Interactable;
 use crate::Script;
 use crate::board::{CodeBoard, ProfileBoard};
 use crate::graph_board::GraphBoard;
+use crate::quest_world::Talk;
 use crate::spots::StorySpot;
 use crate::state_board::StateBoard;
 
@@ -165,6 +166,29 @@ pub const BRIDGE_SCRIPT: &str = "examples/drawbridge.luau";
 pub const PATROL: [f64; 3] = [9.4, 0.0, 0.0];
 pub const PATROL_NAME: &str = "Courtyard patrol";
 pub const PATROL_SCRIPT: &str = "examples/patrol.luau";
+
+/// The innkeeper: no conversation file of its own; its Talk tags (innkeeper, gossip) give it
+/// the shared greetings and the room, rumour and bounty topics (dialogue/shared/).
+pub const INNKEEPER: [f64; 3] = [9.0, 0.0, -4.6];
+pub const INNKEEPER_YAW: f32 = -1.1;
+pub const INNKEEPER_NAME: &str = "Innkeeper";
+pub const INNKEEPER_SCRIPT: &str = "examples/innkeeper.luau";
+/// The notice board: reading it (a `use` story event) starts one of the board's radiant jobs
+/// (quests/wolf_bounty.quest, quests/board_letter.quest; one pool, taking turns).
+pub const NOTICE: [f64; 3] = [10.8, 0.0, -6.9];
+pub const NOTICE_YAW: f32 = -1.0;
+pub const NOTICE_NAME: &str = "Notice board";
+pub const NOTICE_SCRIPT: &str = "examples/notice_board.luau";
+/// The two wolf dens (places of kind "den" in places/courtyard.places; name, middle, place id,
+/// look): the bounty picks one it didn't send you to last time, and three wolves wait at each.
+pub const DENS: [(&str, [f64; 3], &str, &str); 2] = [
+    ("Kennel yard", [-8.4, 0.0, -8.2], "kennel_yard", "kennel"),
+    ("Old well", [7.4, 0.0, 9.6], "old_well", "well"),
+];
+pub const DEN_SCRIPT: &str = "examples/den.luau";
+/// Where a den's wolves stand from its middle, and their headings.
+pub const WOLVES: [(f64, f64, f32); 3] = [(-1.5, 0.8, 2.2), (1.3, 1.2, -2.6), (0.2, -1.6, 0.4)];
+pub const WOLF_SCRIPT: &str = "examples/wolf.luau";
 
 /// The cutscene's player, at the middle: its herald and cameras are its children, so the
 /// cutscene's positions are from the middle.
@@ -851,6 +875,61 @@ fn state_easel(
     ));
 }
 
+/// The innkeeper, the notice board and the wolf dens its jobs send you to (each builds itself
+/// in its script's `construct`).
+fn spawn_board_jobs(commands: &mut Commands, at: &dyn Fn(f64, f64, f64) -> Transform) {
+    let [ix, _, iz] = INNKEEPER;
+    commands.spawn((
+        Name::new(INNKEEPER_NAME),
+        at(ix, 0.0, iz).with_rotation(Quat::from_rotation_y(INNKEEPER_YAW)),
+        Talk {
+            tags: vec!["innkeeper".into(), "gossip".into()],
+            ..Default::default()
+        },
+        Interactable {
+            verb: "Talk".into(),
+            reach_m: 2.6,
+            offset: Vec3::new(0.0, 1.5, 0.0),
+            ..Default::default()
+        },
+        Script::new(INNKEEPER_SCRIPT),
+    ));
+    let [nx, _, nz] = NOTICE;
+    commands.spawn((
+        Name::new(NOTICE_NAME),
+        at(nx, 0.0, nz).with_rotation(Quat::from_rotation_y(NOTICE_YAW)),
+        Interactable {
+            verb: "Read".into(),
+            reach_m: 2.4,
+            offset: Vec3::new(0.0, 1.5, 0.2),
+            ..Default::default()
+        },
+        Script::new(NOTICE_SCRIPT),
+    ));
+    for (d, (name, [dx, _, dz], place, look)) in DENS.into_iter().enumerate() {
+        commands.spawn((
+            Name::new(name),
+            at(dx, 0.0, dz),
+            Script::new(DEN_SCRIPT).with_props(serde_json::json!({ "look": look })),
+        ));
+        for (k, (ox, oz, yaw)) in WOLVES.into_iter().enumerate() {
+            commands.spawn((
+                Name::new(format!("{name} wolf {}", k + 1)),
+                at(dx + ox, 0.0, dz + oz).with_rotation(Quat::from_rotation_y(yaw)),
+                Interactable {
+                    verb: "Strike".into(),
+                    reach_m: 2.2,
+                    ..Default::default()
+                },
+                Script::new(WOLF_SCRIPT).with_props(serde_json::json!({
+                    "den": place,
+                    "coat": (k as f64 * 0.37 + d as f64 * 0.5) % 1.0,
+                })),
+            ));
+        }
+    }
+}
+
 /// Spawns the courtyard's stone, braziers, lever, code board and director around `origin`
 /// (on the ground there).
 pub fn spawn_demo(commands: &mut Commands, origin: DVec3) {
@@ -1186,6 +1265,8 @@ pub fn spawn_demo(commands: &mut Commands, origin: DVec3) {
         },
         Script::new(BRIDGE_SCRIPT).with_props(serde_json::json!({ "span": 3.4, "width": 2.2 })),
     ));
+    spawn_board_jobs(commands, &at);
+
     let [px, _, pz] = PATROL;
     commands.spawn((
         Name::new(PATROL_NAME),

@@ -179,6 +179,7 @@ fn main() {
             Some("tweens") => scripts::tweens_shots(dir),
             Some("cutscenes") => scripts::cutscenes_shots(dir),
             Some("story") => scripts::story_shots(dir),
+            Some("jobs") => scripts::jobs_shots(dir),
             Some("graphs") => graphs::shots(dir),
             Some("grips") => grips::shots(dir),
             Some("graph_signals") => graphs::signals_shots(dir),

@@ -1,0 +1,52 @@
+// The shared way to talk to someone (Skyrim's shared info, Oblivion's topics). Anyone
+// with a Talk component and no file of their own talks from here: their best Greeting,
+// then their topics until Goodbye. Greetings and topics are looked for in the speaker's
+// own file first, then in every file of dialogue/shared/, so a new service (a topic with
+// `topic:` and a `when:`) is one more node in one more file.
+//
+// `_: line` is said by whoever you are talking to. Speaker tests: speaker_is("Ost*"),
+// speaker_has("Merchant") (a component), speaker_field("Trainer.rank"), speaker_tag
+// ("innkeeper") (their Talk tags). The RPG's facts are here as $skill_<id>, $level,
+// $chits, $attr_<name>... (rpg.facts), and ok() says whether the last service worked.
+// See "Talking to people" in the scripts README.
+
+title: Talk
+---
+<<talk>>
+===
+
+// Greetings: a node group (the one whose when: tests the most wins; ties take the one
+// said least). Lines in a node are picked from with `=>`.
+
+title: Greeting
+when: always
+---
+=> _: Well met.
+=> _: Traveller.
+=> _: Something you need?
+===
+
+title: Greeting
+when: hour() < 6 or hour() >= 21
+---
+=> _: Late to be about. Mind the dark.
+=> _: Can't sleep either?
+===
+
+title: Greeting
+when: $level >= 10
+---
+=> _: I've heard your name at the gate. Good things, mostly.
+===
+
+title: Greeting
+when: $health > 0 and $health < 40
+---
+=> _: You're bleeding. Sit, before you fall.
+===
+
+title: Greeting
+when: quest_active("wolf_bounty") and speaker_is(quest_role("wolf_bounty", "giver"))
+---
+=> _: The wolves still howl at {quest_role_text("wolf_bounty", "den")}. You said you'd see to them.
+===

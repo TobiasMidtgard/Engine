@@ -371,6 +371,17 @@ declare quests: {
 	stage: (id: string) -> string,
 	--- Puts it in that stage by hand; returns its state.
 	set_stage: (id: string, stage: string) -> string,
+	--- A story event: quests start (`start_on`) and count (an objective's `on`) from them.
+	--- `quests.event("kill", { target = "Wolf 1", place = "old_well" })`: actor, target,
+	--- place, item, amount and anything else (read as event("field")).
+	event: (kind: string, data: { [string]: any }?) -> (),
+	--- What filled a role of a running quest (an entity's name, a place's id, a value).
+	role: (id: string, role: string) -> string,
+	--- Runs a quest console command ("setstage wolf_bounty collect", "help") and returns
+	--- what it printed.
+	console: (command: string) -> string,
+	--- The story clock: game hours since the game began.
+	hours: () -> number,
 }
 
 -- How a shape looks: a color by name ("cyan", "orange", ...) or as a vec3, or a table
