@@ -1,0 +1,834 @@
+//! Saves, on the engine's save games (`engine::save`, E2): what the rules keep is registered
+//! by `engine_rpg` (progress, skills, attributes, vitals, belongings; things lying in the
+//! world, containers, merchants), the game adds the face, the journal and the play time, and
+//! marks what is kept: the player and everything in the yard that can be taken or emptied, by
+//! [`PersistentId`]. The engine writes one file per save (quick and auto saves rotate through
+//! three slots each) and puts it all back on a load, taken things gone and dropped ones there.
+//!
+//! The game turns the files into the save menu's cards (engine_ui's [`SaveSlots`]): the engine's
+//! header (slot, kind, day and hour) plus a card of its own per slot in `cards.json` (who, which
+//! level, where, how long played). Quicksave F5, quickload F9, an autosave when a new game
+//! begins and every five minutes of play.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use bevy_ecs::message::{MessageCursor, Messages};
+use engine::prelude::*;
+use engine::save::{SaveConfig, list_saves};
+use engine::world::{
+    GameClock, GameLoaded, LoadRequest, PersistentId, SaveAppExt, SaveFinished, SaveKind,
+    SaveRequest, Saved,
+};
+use engine_rpg::{Belongings, ItemContainer, Merchant, WorldItem};
+use engine_ui::quests::QuestLog;
+use engine_ui::saves::{SaveSlot, SaveSlots};
+use engine_ui::toast::{self, ToastKind};
+use serde::{Deserialize, Serialize};
+
+use crate::flow::{self, hero};
+use crate::{GameArgs, Phase, stage};
+
+/// The game's name in its saves (a showcase save won't load here).
+pub const GAME: &str = "rpg";
+/// The game's save version; raise it with a migration step when what is saved changes shape.
+pub const VERSION: u32 = 1;
+/// Seconds of play between autosaves.
+pub const AUTOSAVE_EVERY_S: f64 = 300.0;
+/// Height of the player's body center over their feet (the movement module's capsule).
+const CENTER_OVER_FEET: f64 = 0.95;
+
+/// The player's id in every save.
+pub fn hero_id() -> PersistentId {
+    stage::stage_id("hero")
+}
+
+/// Play time (saved), and when to autosave.
+#[derive(Resource, Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Playtime {
+    pub secs: f64,
+    /// Seconds until a one-off autosave (0: none due).
+    #[serde(skip)]
+    pub autosave_in: f64,
+    #[serde(skip)]
+    pub since_autosave: f64,
+}
+
+/// What the save menu shows for a save beyond the engine's header.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct PendingCards(pub Vec<SaveSlot>);
+
+/// A load was asked for; the game finishes it when the engine says it is back.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct Loading(pub Option<String>);
+
+/// Something lying in the world.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyingItem {
+    pub id: Option<u64>,
+    pub name: String,
+    pub at: Transform,
+    pub item: WorldItem,
+}
+
+/// The world's changeable state.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorldState {
+    pub items: Vec<LyingItem>,
+    /// By persistent id (as a string, for JSON).
+    pub containers: BTreeMap<String, ItemContainer>,
+    pub merchants: BTreeMap<String, Merchant>,
+}
+
+/// The world as the yard was built, for a new game after quitting to the title.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct InitialWorld(pub WorldState, pub Option<GameClock>);
+
+/// The world's changeable state now.
+pub fn world_state(world: &mut World) -> WorldState {
+    let mut out = WorldState::default();
+    let mut q = world.query::<(&WorldItem, &Transform, Option<&PersistentId>, Option<&Name>)>();
+    for (w, t, id, name) in q.iter(world) {
+        out.items.push(LyingItem {
+            id: id.map(|p| p.0),
+            name: name.map_or_else(|| w.item.clone(), |n| n.as_str().to_string()),
+            at: *t,
+            item: w.clone(),
+        });
+    }
+    out.items
+        .sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    let mut q = world.query::<(&ItemContainer, &PersistentId)>();
+    for (c, id) in q.iter(world) {
+        out.containers.insert(id.0.to_string(), c.clone());
+    }
+    let mut q = world.query::<(&Merchant, &PersistentId)>();
+    for (m, id) in q.iter(world) {
+        out.merchants.insert(id.0.to_string(), m.clone());
+    }
+    out
+}
+
+/// Puts the world's changeable state back.
+pub fn apply_world_state(world: &mut World, s: &WorldState) {
+    let lying: Vec<Entity> = world
+        .query_filtered::<Entity, With<WorldItem>>()
+        .iter(world)
+        .collect();
+    for e in lying {
+        world.despawn(e);
+    }
+    for it in &s.items {
+        let mut e = world.spawn((Name::new(it.name.clone()), it.at, it.item.clone()));
+        if let Some(id) = it.id {
+            e.insert((PersistentId(id), Saved));
+        }
+    }
+    let mut q = world.query::<(Entity, &PersistentId, Has<ItemContainer>, Has<Merchant>)>();
+    let found: Vec<(Entity, u64, bool, bool)> =
+        q.iter(world).map(|(e, id, c, m)| (e, id.0, c, m)).collect();
+    for (e, id, c, m) in found {
+        let key = id.to_string();
+        if c && let Some(saved) = s.containers.get(&key) {
+            world.entity_mut(e).insert(saved.clone());
+        }
+        if m && let Some(saved) = s.merchants.get(&key) {
+            world.entity_mut(e).insert(saved.clone());
+        }
+    }
+}
+
+/// Remembers the yard as built (Startup, after it is built).
+pub fn remember_initial(world: &mut World) {
+    let s = world_state(world);
+    let clock = world.get_resource::<GameClock>().copied();
+    world.insert_resource(InitialWorld(s, clock));
+}
+
+/// The yard as it was built, and the morning (a new game after quitting to the title).
+pub fn reset_world(world: &mut World) {
+    let Some(InitialWorld(s, clock)) = world.get_resource::<InitialWorld>().cloned() else {
+        return;
+    };
+    apply_world_state(world, &s);
+    if let Some(c) = clock {
+        world.insert_resource(c);
+    }
+    world.insert_resource(QuestLog::default());
+    *world.resource_mut::<Playtime>() = Playtime::default();
+}
+
+fn dir(world: &World) -> PathBuf {
+    let app = world
+        .get_resource::<EngineConfig>()
+        .map_or_else(|| "RPG".to_string(), |c| c.app_name.clone());
+    world
+        .get_resource::<SaveConfig>()
+        .cloned()
+        .unwrap_or_default()
+        .folder(&app)
+}
+
+fn cards_path(world: &World) -> PathBuf {
+    dir(world).join("cards.json")
+}
+
+fn read_cards(world: &World) -> BTreeMap<String, SaveSlot> {
+    std::fs::read_to_string(cards_path(world))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn ui_kind(k: SaveKind) -> engine_ui::saves::SaveKind {
+    match k {
+        SaveKind::Manual => engine_ui::saves::SaveKind::Manual,
+        SaveKind::Quick => engine_ui::saves::SaveKind::Quick,
+        SaveKind::Auto => engine_ui::saves::SaveKind::Auto,
+    }
+}
+
+/// The saves on disk as the menu's cards, newest first.
+pub fn slots(world: &World) -> SaveSlots {
+    let cards = read_cards(world);
+    let mut out = SaveSlots::default();
+    for s in list_saves(&dir(world)) {
+        if s.meta["game"].as_str() != Some(GAME) {
+            continue;
+        }
+        let mut slot = cards.get(&s.slot).cloned().unwrap_or_default();
+        slot.id = s.slot.clone();
+        slot.kind = ui_kind(s.kind());
+        if let (Some(d), Some(h)) = (s.meta["day"].as_u64(), s.meta["hour"].as_f64()) {
+            slot.saved_at = format!("Day {}, {}", d + 1, crate::mirror::clock_text(h));
+        }
+        if slot.location.is_empty() {
+            slot.location = stage::PLACE.into();
+        }
+        slot.seed = (s.saved_unix() * 0.37).fract() as f32 * 10.0;
+        out.slots.push(slot);
+    }
+    out
+}
+
+fn refresh_slots(world: &mut World) {
+    let s = slots(world);
+    world.insert_resource(s);
+}
+
+/// The engine's save settings for the game, what the game keeps, the slots on disk.
+pub fn register(app: &mut App) {
+    let custom = app.world.resource::<GameArgs>().saves.clone();
+    app.insert_resource(SaveConfig {
+        dir: custom,
+        game: GAME.into(),
+        version: VERSION,
+        ..Default::default()
+    })
+    .save_component::<engine_character::Appearance>()
+    .save_resource::<QuestLog>()
+    .save_resource::<Playtime>()
+    .init_resource::<PendingCards>()
+    .init_resource::<Loading>();
+    let s = slots(&app.world);
+    app.world.insert_resource(s);
+}
+
+fn kind_of(id: &str) -> SaveKind {
+    match id {
+        "autosave" | "auto" => SaveKind::Auto,
+        "quicksave" | "quick" => SaveKind::Quick,
+        _ => SaveKind::Manual,
+    }
+}
+
+/// Saves the game: `quicksave`, `autosave` or a slot name. Written at the end of the frame.
+pub fn write(world: &mut World, id: &str) -> Result<(), String> {
+    let h = hero(world).ok_or("nothing to save yet: no character")?;
+    if world.get::<Belongings>(h).is_none() {
+        return Err("nothing to save yet: the character isn't made".into());
+    }
+    let kind = kind_of(id);
+    let mut card = engine_ui::saves::current_slot(world, id);
+    card.kind = ui_kind(kind);
+    if card.chapter.is_empty() {
+        card.chapter = "The Valley".into();
+    }
+    if card.objective.is_empty() {
+        card.objective = "Look around the farm".into();
+    }
+    world.resource_mut::<PendingCards>().0.push(card);
+    world.write_message(SaveRequest {
+        kind,
+        slot: if kind == SaveKind::Manual {
+            id.into()
+        } else {
+            String::new()
+        },
+    });
+    world.resource_mut::<Playtime>().since_autosave = 0.0;
+    Ok(())
+}
+
+/// Loads `quicksave` (the newest quick), `autosave`, `latest` or a slot. From the title or the
+/// creation screen the player's body is made first, so the save finds it.
+pub fn load(world: &mut World, id: &str) -> Result<(), String> {
+    let slot = match id {
+        "quicksave" => "quick",
+        "autosave" => "auto",
+        s => s,
+    };
+    if !exists(world, slot) {
+        return Err(format!("there is no save \"{id}\""));
+    }
+    engine_ui::screens::hide_all(world, &[], true);
+    if hero(world).is_none() {
+        flow::spawn_hero(world, stage::SPAWN)?;
+    }
+    world.resource_mut::<Loading>().0 = Some(slot.into());
+    world.write_message(LoadRequest { slot: slot.into() });
+    Ok(())
+}
+
+/// The newest save of this game, if any.
+pub fn newest(world: &World) -> Option<String> {
+    list_saves(&dir(world))
+        .into_iter()
+        .find(|s| s.meta["game"].as_str() == Some(GAME))
+        .map(|s| s.slot)
+}
+
+/// Whether a load of `slot` ("quick", "auto", "latest" or a name) finds a save.
+pub fn exists(world: &World, slot: &str) -> bool {
+    let saves: Vec<_> = list_saves(&dir(world))
+        .into_iter()
+        .filter(|s| s.meta["game"].as_str() == Some(GAME))
+        .collect();
+    match slot {
+        "quick" | "quicksave" => saves.iter().any(|s| s.kind() == SaveKind::Quick),
+        "auto" | "autosave" => saves.iter().any(|s| s.kind() == SaveKind::Auto),
+        "latest" | "" => !saves.is_empty(),
+        other => saves.iter().any(|s| s.slot == other),
+    }
+}
+
+pub fn delete_file(world: &mut World, id: &str) {
+    if id
+        .chars()
+        .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+    {
+        let _ = std::fs::remove_file(dir(world).join(format!("{id}.sav")));
+        let mut cards = read_cards(world);
+        if cards.remove(id).is_some()
+            && let Ok(t) = serde_json::to_string_pretty(&cards)
+        {
+            let _ = std::fs::write(cards_path(world), t);
+        }
+    }
+    refresh_slots(world);
+}
+
+/// After a load: the player's body where it was saved, its look and inventory again, play on.
+fn finish_load(world: &mut World) {
+    let Some(h) = hero(world) else {
+        tracing::warn!("load: no player in the save");
+        flow::show_title(world);
+        return;
+    };
+    let t = world.get::<Transform>(h).copied().unwrap_or_default();
+    let feet = t.translation - DVec3::Y * CENTER_OVER_FEET;
+    if let Err(e) = flow::spawn_hero(world, feet) {
+        tracing::warn!("load: {e}");
+    }
+    world
+        .entity_mut(h)
+        .insert(engine_movement::player::PlayerControlled::default());
+    flow::face(world, h, t.rotation * Vec3::NEG_Z);
+    if let Some(mut b) = world.get_mut::<Belongings>(h) {
+        b.dirty = true;
+    }
+    // The inventory screen is written again from the loaded belongings.
+    world.entity_mut(h).remove::<engine_ui::items::Inventory>();
+    *world.resource_mut::<crate::mirror::InvMirror>() = Default::default();
+    let cams: Vec<Entity> = world
+        .query_filtered::<Entity, With<flow::CreateCamera>>()
+        .iter(world)
+        .collect();
+    for c in cams {
+        world.despawn(c);
+    }
+    {
+        let mut p = world.resource_mut::<Playtime>();
+        p.autosave_in = 0.0;
+        p.since_autosave = 0.0;
+    }
+    flow::start_play(world);
+}
+
+/// Whether a card waiting for a save is the one for the file `slot` (a manual save's own name,
+/// or one of the rotating `quick-N` and `auto-N`); saves written on a worker can finish out of
+/// order.
+fn card_for(card: &SaveSlot, slot: &str) -> bool {
+    match card.kind {
+        engine_ui::saves::SaveKind::Quick => slot.starts_with("quick"),
+        engine_ui::saves::SaveKind::Auto => slot.starts_with("auto"),
+        engine_ui::saves::SaveKind::Manual => card.id == slot,
+    }
+}
+
+/// The body of a save on disk (`quick`, `auto`, `latest` or a slot), as the engine reads it:
+/// `resources`, `entities` (id and components), `cell_memory`, `meta`. For checks.
+pub fn read_body(world: &World, slot: &str) -> Result<serde_json::Value, String> {
+    use std::io::{BufRead, Read};
+    let saves: Vec<_> = list_saves(&dir(world))
+        .into_iter()
+        .filter(|s| s.meta["game"].as_str() == Some(GAME))
+        .collect();
+    let info = match slot {
+        "quick" | "quicksave" => saves.iter().find(|s| s.kind() == SaveKind::Quick),
+        "auto" | "autosave" => saves.iter().find(|s| s.kind() == SaveKind::Auto),
+        "latest" | "" => saves.first(),
+        other => saves.iter().find(|s| s.slot == other),
+    }
+    .ok_or_else(|| format!("there is no save \"{slot}\""))?;
+    let file = std::fs::File::open(&info.path).map_err(|e| e.to_string())?;
+    let mut r = std::io::BufReader::new(file);
+    let mut line = String::new();
+    for _ in 0..2 {
+        line.clear();
+        r.read_line(&mut line).map_err(|e| e.to_string())?;
+    }
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(r)
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
+    let mut body: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    body["meta"] = info.meta.clone();
+    Ok(body)
+}
+
+/// Whether two saved values are the same, numbers to a part in 10^12 (JSON text read back can
+/// land one step off the number written).
+pub fn same_value(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    use serde_json::Value as V;
+    match (a, b) {
+        (V::Number(x), V::Number(y)) => match (x.as_f64(), y.as_f64()) {
+            (Some(x), Some(y)) => x == y || (x - y).abs() <= 1e-12 * x.abs().max(y.abs()),
+            _ => x == y,
+        },
+        (V::Array(x), V::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_value(x, y))
+        }
+        (V::Object(x), V::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| same_value(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
+/// Answers from the engine's saves: cards for saves written, the game back after a load
+/// (`Update`).
+pub fn answers(
+    world: &mut World,
+    mut saved: Local<MessageCursor<SaveFinished>>,
+    mut loaded: Local<MessageCursor<GameLoaded>>,
+) {
+    let done: Vec<SaveFinished> = world
+        .get_resource::<Messages<SaveFinished>>()
+        .map(|m| saved.read(m).cloned().collect())
+        .unwrap_or_default();
+    let back: Vec<GameLoaded> = world
+        .get_resource::<Messages<GameLoaded>>()
+        .map(|m| loaded.read(m).cloned().collect())
+        .unwrap_or_default();
+    for d in done {
+        let card = {
+            let mut p = world.resource_mut::<PendingCards>();
+            p.0.iter()
+                .position(|c| card_for(c, &d.slot))
+                .map(|i| p.0.remove(i))
+        };
+        match d.result {
+            Ok(()) => {
+                if let Some(mut card) = card {
+                    card.id = d.slot.clone();
+                    let kind = card.kind;
+                    let mut cards = read_cards(world);
+                    cards.insert(d.slot.clone(), card.clone());
+                    if let Ok(t) = serde_json::to_string_pretty(&cards) {
+                        let _ = std::fs::write(cards_path(world), t);
+                    }
+                    let when = world
+                        .get_resource::<GameClock>()
+                        .map(|c| {
+                            format!(
+                                "Day {}, {}",
+                                c.day() + 1,
+                                crate::mirror::clock_text(c.hour())
+                            )
+                        })
+                        .unwrap_or_default();
+                    match kind {
+                        engine_ui::saves::SaveKind::Quick => toast::notify(
+                            world,
+                            ToastKind::Good,
+                            "scroll",
+                            "Quicksaved",
+                            &when,
+                            2.0,
+                        ),
+                        engine_ui::saves::SaveKind::Auto => {
+                            toast::notify(world, ToastKind::Info, "scroll", "Autosaved", &when, 1.6)
+                        }
+                        engine_ui::saves::SaveKind::Manual => {}
+                    }
+                }
+                refresh_slots(world);
+            }
+            Err(e) => toast::notify(world, ToastKind::Bad, "ui_info", "Not saved", &e, 3.0),
+        }
+    }
+    for b in back {
+        world.resource_mut::<Loading>().0 = None;
+        match b.result {
+            Ok(()) => {
+                finish_load(world);
+                toast::notify(world, ToastKind::Info, "map_scroll", "Loaded", &b.slot, 2.0);
+            }
+            Err(e) => {
+                toast::notify(world, ToastKind::Bad, "ui_info", "Not loaded", &e, 3.5);
+                if *world.resource::<Phase>() != Phase::Play {
+                    flow::show_title(world);
+                }
+            }
+        }
+    }
+}
+
+/// Play time and autosaves (`Update`).
+pub fn tick(world: &mut World) {
+    if *world.resource::<Phase>() != Phase::Play {
+        return;
+    }
+    let dt = f64::from(world.resource::<Time>().delta_secs());
+    if dt <= 0.0 {
+        return;
+    }
+    let menu = flow::menu_open(world);
+    let (due, periodic) = {
+        let mut p = world.resource_mut::<Playtime>();
+        p.secs += dt;
+        p.since_autosave += dt;
+        let mut due = false;
+        if p.autosave_in > 0.0 {
+            p.autosave_in -= dt;
+            if p.autosave_in <= 0.0 {
+                p.autosave_in = 0.0;
+                due = true;
+            }
+        }
+        (due, p.since_autosave >= AUTOSAVE_EVERY_S)
+    };
+    if (due || periodic)
+        && !menu
+        && let Err(e) = write(world, "autosave")
+    {
+        tracing::warn!("autosave: {e}");
+        world.resource_mut::<Playtime>().since_autosave = 0.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Hero;
+    use engine::core::registry::call_api;
+    use engine::core::time::TimeSource;
+    use engine::save::SavePlugin;
+    use engine::stream::StreamingPlugin;
+    use engine_rpg::{RpgPlugin, RpgRecords};
+    use serde_json::{Value, json};
+
+    fn app(dir: &std::path::Path) -> App {
+        let _ = std::fs::remove_dir_all(dir);
+        let mut app = App::new();
+        // Headless: saves and loads happen in the frame they are asked for.
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+        app.add_plugins((
+            engine::world::WorldPlugin,
+            StreamingPlugin,
+            SavePlugin,
+            RpgPlugin {
+                records: Some(RpgRecords::base()),
+            },
+        ));
+        app.insert_resource(GameArgs {
+            saves: Some(dir.to_path_buf()),
+            ..Default::default()
+        })
+        .insert_resource(GameClock {
+            timescale: 0.0,
+            ..GameClock::at(0, 8.5)
+        })
+        .init_resource::<Playtime>()
+        .init_resource::<Phase>()
+        .add_systems(Startup, stage::build);
+        register(&mut app);
+        app.update();
+        remember_initial(&mut app.world);
+        app
+    }
+
+    fn named(world: &mut World, name: &str) -> Option<Entity> {
+        let mut q = world.query::<(Entity, &Name)>();
+        q.iter(world)
+            .find(|(_, n)| n.as_str() == name)
+            .map(|(e, _)| e)
+    }
+
+    /// The player: a body marked as the hero, made into Wren the lamplighter, with a sword.
+    fn player(world: &mut World) -> Entity {
+        let e = world
+            .spawn((
+                Name::new("Pilot"),
+                Transform::from_translation(DVec3::new(3.0, CENTER_OVER_FEET, 4.0)),
+                Hero,
+                Saved,
+                hero_id(),
+            ))
+            .id();
+        let who = e.to_bits();
+        for (api, args) in [
+            (
+                "rpg.new_character",
+                json!({"who": who, "name": "Wren", "origin": "lamplighter", "points": ["agility", "presence"], "keepsake": "lucky_chit"}),
+            ),
+            ("rpg.give", json!({"who": who, "item": "arming_sword"})),
+            ("rpg.equip", json!({"who": who, "item": "arming_sword"})),
+            ("rpg.give", json!({"who": who, "item": "apple", "count": 3})),
+            (
+                "rpg.use_skill",
+                json!({"who": who, "skill": "athletics", "xp": 40.0, "difficulty": 30}),
+            ),
+        ] {
+            call_api(world, api, args).unwrap_or_else(|e| panic!("{api}: {e}"));
+        }
+        e
+    }
+
+    /// What the player is, as the save keeps it.
+    fn parts(world: &World, e: Entity) -> BTreeMap<String, Value> {
+        let reg = world.resource::<engine::world::SaveRegistry>().clone();
+        reg.components
+            .iter()
+            .filter_map(|c| Some((c.name.clone(), (c.get)(world, e)?)))
+            .collect()
+    }
+
+    #[test]
+    fn the_yard_comes_back_as_built_for_a_new_game() {
+        let dir = std::env::temp_dir().join(format!("rpg_new_{}", std::process::id()));
+        let mut app = app(&dir);
+        let w = &mut app.world;
+        let built = world_state(w);
+        let records = w.resource::<RpgRecords>().clone();
+        // Take the sword over the hearth, empty the chest, let five hours pass.
+        let sword = named(w, "hearth sword").expect("the sword is placed");
+        w.despawn(sword);
+        let chest = named(w, "farmhouse chest").expect("the chest is placed");
+        {
+            let id = w.get::<PersistentId>(chest).copied();
+            let mut c = w.get_mut::<ItemContainer>(chest).unwrap();
+            let seed = engine_rpg::world::container_seed(&c, id.as_ref(), None);
+            engine_rpg::world::fill(&mut c, &records, 1, seed);
+            assert!(c.rolled);
+            c.stacks.truncate(1);
+        }
+        w.resource_mut::<GameClock>().seconds += 5.0 * 3600.0;
+        assert_ne!(world_state(w), built);
+
+        reset_world(w);
+        assert!(named(w, "hearth sword").is_some(), "the sword is back");
+        let c = w.get::<ItemContainer>(chest).unwrap();
+        assert!(!c.rolled && c.stacks.is_empty());
+        assert!((w.resource::<GameClock>().hour() - 8.5).abs() < 1e-9);
+        assert_eq!(world_state(w), built);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_rules_and_the_game_keep_the_player_in_saves() {
+        let dir = std::env::temp_dir().join(format!("rpg_kept_{}", std::process::id()));
+        let app = app(&dir);
+        let reg = app.world.resource::<engine::world::SaveRegistry>();
+        let names: Vec<&str> = reg.components.iter().map(|c| c.name.as_str()).collect();
+        for kept in [
+            "Transform",
+            "Name",
+            "Appearance",
+            "Attributes",
+            "Vitals",
+            "Skills",
+            "Progress",
+            "Belongings",
+            "WorldItem",
+            "ItemContainer",
+        ] {
+            assert!(names.contains(&kept), "{kept} is not kept: {names:?}");
+        }
+        let res: Vec<&str> = reg.resources.iter().map(|r| r.name.as_str()).collect();
+        for kept in ["GameClock", "QuestLog", "Playtime"] {
+            assert!(res.contains(&kept), "{kept} is not kept: {res:?}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_save_in_the_yard_reloads_exactly() {
+        let dir = std::env::temp_dir().join(format!("rpg_load_{}", std::process::id()));
+        let mut app = app(&dir);
+        let hero = player(&mut app.world);
+        let records = app.world.resource::<RpgRecords>().clone();
+        {
+            // Before saving: the sword over the hearth taken, the chest opened and half
+            // emptied, an apple dropped, two hours on, ten minutes played.
+            let w = &mut app.world;
+            let sword = named(w, "hearth sword").unwrap();
+            w.despawn(sword);
+            let chest = named(w, "farmhouse chest").unwrap();
+            let id = w.get::<PersistentId>(chest).copied();
+            let mut c = w.get_mut::<ItemContainer>(chest).unwrap();
+            let seed = engine_rpg::world::container_seed(&c, id.as_ref(), None);
+            engine_rpg::world::fill(&mut c, &records, 1, seed);
+            let keep = c.stacks.len().div_ceil(2);
+            c.stacks.truncate(keep);
+            call_api(
+                w,
+                "rpg.drop",
+                json!({"who": hero.to_bits(), "item": "apple"}),
+            )
+            .unwrap();
+            w.resource_mut::<GameClock>().seconds += 2.0 * 3600.0;
+            w.resource_mut::<Playtime>().secs = 600.0;
+        }
+        app.update();
+        let w = &mut app.world;
+        let saved_world = world_state(w);
+        let saved_clock = *w.resource::<GameClock>();
+        let saved_parts = parts(w, hero);
+        let saved_at = w.get::<Transform>(hero).copied().unwrap();
+        assert!(saved_world.items.iter().any(|i| i.item.item == "apple"));
+        write(w, "save_1").unwrap();
+        app.update();
+        assert!(dir.join("save_1.sav").exists(), "the save is written");
+        let body = read_body(&app.world, "save_1").unwrap();
+        assert_eq!(body["meta"]["game"], json!(GAME));
+
+        {
+            // After saving: the bread taken, another apple dropped, the chest emptied, a great
+            // axe and 500 xp given, three hours on, the player walked off.
+            let w = &mut app.world;
+            let bread = named(w, "table bread").expect("bread on the table");
+            w.despawn(bread);
+            call_api(
+                w,
+                "rpg.drop",
+                json!({"who": hero.to_bits(), "item": "apple"}),
+            )
+            .unwrap();
+            for mut c in w.query::<&mut ItemContainer>().iter_mut(w) {
+                c.rolled = true;
+                c.stacks.clear();
+            }
+            call_api(
+                w,
+                "rpg.give",
+                json!({"who": hero.to_bits(), "item": "great_axe"}),
+            )
+            .unwrap();
+            call_api(w, "rpg.grant_xp", json!({"who": hero.to_bits(), "xp": 500})).unwrap();
+            w.resource_mut::<GameClock>().seconds += 3.0 * 3600.0;
+            w.get_mut::<Transform>(hero).unwrap().translation = DVec3::new(9.0, 1.0, 2.0);
+            assert_ne!(world_state(w), saved_world);
+            assert_ne!(parts(w, hero), saved_parts);
+            w.write_message(LoadRequest {
+                slot: "save_1".into(),
+            });
+        }
+        app.update();
+        let w = &mut app.world;
+        let loaded: Vec<GameLoaded> = MessageCursor::<GameLoaded>::default()
+            .read(w.resource::<Messages<GameLoaded>>())
+            .cloned()
+            .collect();
+        assert!(
+            matches!(loaded.as_slice(), [GameLoaded { result: Ok(()), .. }]),
+            "{loaded:?}"
+        );
+        assert_eq!(hero_entity(w), Some(hero), "the same body, found by its id");
+        assert_eq!(world_state(w), saved_world, "the yard as it was saved");
+        assert_eq!(*w.resource::<GameClock>(), saved_clock);
+        assert_eq!(w.resource::<Playtime>().secs, 600.0);
+        // The rules tick the player every frame (time since last hurt), so the player is
+        // compared with the file rather than with the frame before it was written.
+        let in_file: BTreeMap<String, Value> = body["entities"]
+            .as_array()
+            .and_then(|l| l.iter().find(|e| e["id"] == json!(hero_id().0)))
+            .and_then(|e| serde_json::from_value(e["components"].clone()).ok())
+            .expect("the player is in the save");
+        let now = parts(w, hero);
+        assert!(
+            same_value(&json!(now), &json!(in_file)),
+            "the player as they were saved: {now:?}"
+        );
+        assert_eq!(in_file["Belongings"], saved_parts["Belongings"]);
+        assert_eq!(in_file["Skills"], saved_parts["Skills"]);
+        assert_eq!(in_file["Progress"], saved_parts["Progress"]);
+        assert_eq!(w.get::<Transform>(hero).copied(), Some(saved_at));
+        assert!(
+            named(w, "table bread").is_some(),
+            "bread taken after the save is back"
+        );
+        assert!(
+            named(w, "hearth sword").is_none(),
+            "the sword taken before it is not"
+        );
+        let apples = world_state(w)
+            .items
+            .iter()
+            .filter(|i| i.item.item == "apple" && i.name != "table apples")
+            .count();
+        assert_eq!(apples, 1, "the apple dropped after the save is gone");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn hero_entity(world: &mut World) -> Option<Entity> {
+        world
+            .resource::<engine::world::PersistentIds>()
+            .get(hero_id())
+    }
+
+    #[test]
+    fn cards_match_their_files_whatever_order_saves_finish_in() {
+        let card = |kind, id: &str| SaveSlot {
+            id: id.into(),
+            kind,
+            ..Default::default()
+        };
+        use engine_ui::saves::SaveKind as K;
+        assert!(card_for(&card(K::Quick, "quicksave"), "quick-2"));
+        assert!(!card_for(&card(K::Quick, "quicksave"), "save_1"));
+        assert!(card_for(&card(K::Manual, "save_1"), "save_1"));
+        assert!(!card_for(&card(K::Manual, "save_1"), "auto-1"));
+        assert!(card_for(&card(K::Auto, "autosave"), "auto-3"));
+    }
+}

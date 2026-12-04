@@ -1,0 +1,25 @@
+[package]
+name = "rpg"
+description = "The RPG: title, a new character from one of thirteen origins with their own face, the world (a farm yard until the Valley can be loaded), the HUD, inventory, character sheet and journal, saves, quicksave and autosave. Rules from engine_rpg; `--tour <dir>` shoots every screen at 2560x1440."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+engine.workspace = true
+bevy_ecs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+engine_rpg.workspace = true
+engine_ui.workspace = true
+engine_character.workspace = true
+engine_movement.workspace = true
+engine_physics.workspace = true
+engine_anim.workspace = true
+engine_softbody.workspace = true
+engine_combat.workspace = true
+engine_weather.workspace = true
+engine_foliage.workspace = true
+flate2 = "1"

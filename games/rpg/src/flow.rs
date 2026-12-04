@@ -1,0 +1,547 @@
+//! The game's flow: title, a new character, play, back to the title; the keys that open the
+//! menus; game time stopping while a menu is open.
+
+use bevy_ecs::message::MessageCursor;
+use engine::core::app::AppExit;
+use engine::core::window::{CursorMode, Window};
+use engine::prelude::*;
+use engine_character::{Appearance, AppearanceExt};
+use engine_movement::play::{self, Play};
+use engine_movement::player::PlayerControlled;
+use engine_rpg::{Creation, RpgRecords};
+use engine_ui::input::UiEvent;
+use engine_ui::screens;
+use serde_json::{Value, json};
+
+use crate::stage::{self, SPAWN};
+use crate::{GameArgs, Hero, Phase, saves};
+
+/// The camera that drifts round the yard behind the title.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct TitleCamera {
+    pub t: f32,
+}
+
+/// The camera in front of the person being made.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct CreateCamera;
+
+/// Game time stopped by a menu: the scale to restore when the last menu closes.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct MenuPause {
+    pub resume: Option<f32>,
+}
+
+/// The choices on the creation screen.
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub struct Draft {
+    pub name: String,
+    pub origin: String,
+    /// The two free points (attribute names; one twice is fine).
+    pub points: Vec<String>,
+    pub keepsake: String,
+    /// The face: a preset's index, or a random person from `seed` when `None`.
+    pub preset: Option<usize>,
+    pub seed: u64,
+    /// Which of the origin's names is shown.
+    pub name_index: usize,
+}
+
+impl Default for Draft {
+    fn default() -> Self {
+        Self {
+            name: "Wren".into(),
+            origin: "valley_hand".into(),
+            points: Vec::new(),
+            keepsake: "mothers_whetstone".into(),
+            preset: None,
+            seed: 7,
+            name_index: 0,
+        }
+    }
+}
+
+/// Names that fit each origin's home (placeholders until the story names people).
+pub fn names_for(origin: &str) -> &'static [&'static str] {
+    match origin {
+        "valley_hand" => &["Wren", "Tobin", "Edda", "Marek", "Ilse", "Corin"],
+        "raft_runner" => &["Sabe", "Ottilie", "Pell", "Juno", "Rask", "Mira"],
+        "lapsed_porter" => &["Hale", "Brannoc", "Tamsin", "Gerd", "Oriel", "Fenn"],
+        "pit_sweeper" => &["Kit", "Dace", "Roo", "Vash", "Nell", "Brock"],
+        "hostel_child" => &["Ama", "Lio", "Seren", "Pim", "Calla", "Davi"],
+        "washed_out_recruit" => &["Cole", "Maren", "Strand", "Hesk", "Avi", "Torre"],
+        "warren_gleaner" => &["Moss", "Ysolde", "Tarn", "Wick", "Bree", "Ondo"],
+        "rookery_groom" => &["Feather", "Hollis", "Kesh", "Lark", "Sorrel", "Bram"],
+        "quarry_hauler" => &["Dov", "Greta", "Harrow", "Ulla", "Stig", "Petra"],
+        "pattern_tiler" => &["Ines", "Quill", "Tesk", "Amon", "Lune", "Vey"],
+        "colony_keepers_hand" => &["Sifa", "Jarrah", "Ozi", "Kenna", "Taru", "Emeka"],
+        "lamplighter" => &["Wick", "Flint", "Ember", "Rhosyn", "Cato", "Lumi"],
+        "dismissed_servant" => &["Aurelie", "Thane", "Cecily", "Bastien", "Odile", "Remy"],
+        _ => &["Wren"],
+    }
+}
+
+/// Startup, after the yard: trees, the title camera, then the title (or what the command line
+/// asked for).
+pub fn start(world: &mut World) {
+    saves::remember_initial(world);
+    stage::plant_trees(world);
+    world.spawn((
+        Name::new("Title camera"),
+        Camera::perspective(42.0),
+        Transform::from_xyz(10.0, 6.5, 15.0).looking_at(DVec3::new(-2.0, 1.4, -6.0), Vec3::Y),
+        TitleCamera::default(),
+    ));
+    let args = world.resource::<GameArgs>().clone();
+    if args.tour.is_some() {
+        return;
+    }
+    if let Some(slot) = args.load {
+        if let Err(e) = saves::load(world, &slot) {
+            tracing::warn!("--load {slot}: {e}");
+            show_title(world);
+        }
+    } else if let Some(origin) = args.origin {
+        new_game(world);
+        world.resource_mut::<Draft>().origin = origin;
+        if let Err(e) = begin(world) {
+            tracing::warn!("--origin: {e}");
+        }
+    } else {
+        show_title(world);
+    }
+}
+
+/// Shows the title (and its camera).
+pub fn show_title(world: &mut World) {
+    *world.resource_mut::<Phase>() = Phase::Title;
+    screens::hide_all(world, &[], true);
+    set_camera::<TitleCamera>(world, true);
+    let _ = screens::show(world, "rpg_title", &json!({}));
+}
+
+fn set_camera<T: Component>(world: &mut World, active: bool) {
+    let mut q = world.query_filtered::<&mut Camera, With<T>>();
+    for mut c in q.iter_mut(world) {
+        c.active = active;
+    }
+}
+
+/// The player's body, if there is one.
+pub fn hero(world: &mut World) -> Option<Entity> {
+    let mut q = world.query_filtered::<Entity, With<Hero>>();
+    q.iter(world).next()
+}
+
+/// Puts the player's body in the world at `feet` (the movement module's pilot), marked
+/// [`Hero`], its health kept by the rules. Reuses the one there is.
+pub fn spawn_hero(world: &mut World, feet: DVec3) -> Result<Entity, String> {
+    let e = play::start(world, Some(feet))?;
+    // Kept in every save under one id, so a load finds this body again.
+    world
+        .entity_mut(e)
+        .insert((Hero, engine::world::Saved, saves::hero_id()));
+    if let Some(mut f) = world.get_mut::<engine_movement::combat::Fighter>(e) {
+        // The rules own health: the HUD and the fighter show the rules' numbers.
+        f.track_health = false;
+    }
+    // The game gives the body its face itself, so the movement module doesn't dress it; the
+    // pose and hands it would have given come from here, or the person stands in the bind pose.
+    if world
+        .get::<engine::world::animation::SkeletonPose>(e)
+        .is_none()
+    {
+        world.entity_mut(e).insert((
+            engine_movement::look::person::empty_pose(),
+            engine::world::character::HandControls::default(),
+            engine::world::character::CharacterQuality::CloseUp,
+        ));
+    }
+    Ok(e)
+}
+
+/// Turns the hero to face `dir` (flat).
+pub fn face(world: &mut World, h: Entity, dir: Vec3) {
+    let dir = dir.with_y(0.0).normalize_or(Vec3::NEG_Z);
+    if let Some(mut m) = world.get_mut::<engine_movement::mover::Mover>(h) {
+        m.facing = dir;
+    }
+    if let Some(r) = engine::core::transform::look_rotation(dir, Vec3::Y)
+        && let Some(mut t) = world.get_mut::<Transform>(h)
+    {
+        t.rotation = r;
+    }
+}
+
+/// The way the hero faces.
+pub fn facing(world: &World, h: Entity) -> Vec3 {
+    world
+        .get::<engine_movement::mover::Mover>(h)
+        .map(|m| m.facing)
+        .or_else(|| world.get::<Transform>(h).map(|t| t.rotation * Vec3::NEG_Z))
+        .unwrap_or(Vec3::NEG_Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::NEG_Z)
+}
+
+/// New Game: the creation screen, with the person standing in the yard facing the camera.
+pub fn new_game(world: &mut World) {
+    screens::hide_all(world, &[], true);
+    let draft = Draft {
+        seed: world
+            .get_resource::<Time>()
+            .map_or(7, |t| (t.elapsed_secs_f64() * 1000.0) as u64 ^ 0x5eed),
+        ..Default::default()
+    };
+    world.insert_resource(draft);
+    let hero = match spawn_hero(world, SPAWN) {
+        Ok(e) => e,
+        Err(e) => {
+            tracing::warn!("new game: {e}");
+            return;
+        }
+    };
+    // Standing still while being made, facing the gate, the farm behind.
+    world.entity_mut(hero).remove::<PlayerControlled>();
+    face(world, hero, Vec3::Z);
+    *world.resource_mut::<Phase>() = Phase::Create;
+    set_camera::<TitleCamera>(world, false);
+    if let Err(e) = apply_draft(world) {
+        tracing::warn!("new game: {e}");
+    }
+    let _ = screens::show(world, "rpg_create", &json!({}));
+}
+
+/// The draft's face.
+pub fn draft_face(d: &Draft) -> Appearance {
+    match d.preset {
+        Some(i) => Appearance::presets()
+            .into_iter()
+            .nth(i)
+            .map(|(_, a)| a)
+            .unwrap_or_else(|| Appearance::random(d.seed)),
+        None => Appearance::random(d.seed),
+    }
+}
+
+/// Makes the hero what the draft says: face, origin, points, keepsake, kit worn.
+pub fn apply_draft(world: &mut World) -> Result<(), String> {
+    let hero = hero(world).ok_or("no hero")?;
+    let d = world.resource::<Draft>().clone();
+    world
+        .entity_mut(hero)
+        .insert((draft_face(&d), Name::new(play::PILOT_NAME)));
+    let c = Creation {
+        name: d.name.clone(),
+        origin: d.origin.clone(),
+        points: d.points.clone(),
+        keepsake: d.keepsake.clone(),
+    };
+    let mut args = serde_json::to_value(&c).map_err(|e| e.to_string())?;
+    args["who"] = json!(hero.to_bits());
+    engine::core::registry::call_api(world, "rpg.new_character", args)?;
+    Ok(())
+}
+
+/// Begin: the made person walks off into the world.
+pub fn begin(world: &mut World) -> Result<(), String> {
+    apply_draft(world)?;
+    let hero = hero(world).ok_or("no hero")?;
+    world.entity_mut(hero).insert(PlayerControlled::default());
+    // Off toward the house.
+    face(world, hero, Vec3::new(-0.45, 0.0, -1.0));
+    let cams: Vec<Entity> = world
+        .query_filtered::<Entity, With<CreateCamera>>()
+        .iter(world)
+        .collect();
+    for c in cams {
+        world.despawn(c);
+    }
+    start_play(world);
+    world.resource_mut::<saves::Playtime>().autosave_in = 4.0;
+    Ok(())
+}
+
+/// Into play: the HUD, the clock running.
+pub fn start_play(world: &mut World) {
+    *world.resource_mut::<Phase>() = Phase::Play;
+    screens::hide_all(world, &[], true);
+    set_camera::<TitleCamera>(world, false);
+    let _ = screens::show(world, "rpg_hud", &json!({}));
+}
+
+/// Back to the title: the hero is put away, the yard stays as it is.
+pub fn quit_to_title(world: &mut World) {
+    if let Some(h) = hero(world) {
+        play::stop(world);
+        world.entity_mut(h).remove::<Hero>();
+        world.despawn(h);
+        world.resource_mut::<Play>().parked = None;
+    }
+    saves::reset_world(world);
+    show_title(world);
+}
+
+pub fn creation_action(world: &mut World, a: &str) -> Result<(), String> {
+    let records = world.resource::<RpgRecords>().clone();
+    let mut d = world.resource::<Draft>().clone();
+    match a.split_once(':').unwrap_or((a, "")) {
+        ("origin", id) if records.origins.contains_key(id) => {
+            d.origin = id.into();
+            d.points.clear();
+            d.name_index = 0;
+            d.name = names_for(id)[0].into();
+        }
+        ("point", attr) => {
+            let points = engine_rpg::stats::Attributes::NAMES;
+            if !points.contains(&attr) {
+                return Err(format!("no attribute {attr}"));
+            }
+            if d.points.len() >= 2 {
+                d.points.remove(0);
+            }
+            d.points.push(attr.into());
+        }
+        ("unpoint", attr) => {
+            if let Some(i) = d.points.iter().rposition(|p| p == attr) {
+                d.points.remove(i);
+            }
+        }
+        ("keepsake", id) => d.keepsake = id.into(),
+        ("name", _) => {
+            let names = names_for(&d.origin);
+            d.name_index = (d.name_index + 1) % names.len();
+            d.name = names[d.name_index].into();
+        }
+        ("face", how) => {
+            let n = Appearance::presets().len();
+            d.preset = match how {
+                "random" => {
+                    d.seed = d
+                        .seed
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1);
+                    None
+                }
+                "next" => Some(d.preset.map_or(0, |i| (i + 1) % n)),
+                "prev" => Some(d.preset.map_or(n - 1, |i| (i + n - 1) % n)),
+                _ => d.preset,
+            };
+        }
+        ("begin", _) => {
+            return begin(world);
+        }
+        ("back", _) => {
+            quit_to_title(world);
+            return Ok(());
+        }
+        _ => return Err(format!("unknown creation action {a}")),
+    }
+    // Points that break the rules (over 6) fall back.
+    let made = engine_rpg::origins::create(
+        &records,
+        &Creation {
+            name: d.name.clone(),
+            origin: d.origin.clone(),
+            points: d.points.clone(),
+            keepsake: d.keepsake.clone(),
+        },
+    );
+    if made.is_err() {
+        d.points.pop();
+    }
+    world.insert_resource(d);
+    apply_draft(world)?;
+    crate::screens::refresh(world, "rpg_create");
+    Ok(())
+}
+
+/// Actions from the screens (`Update`).
+pub fn actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
+    let events = engine_ui::input::read_events(world, &mut seen);
+    for ev in events {
+        let UiEvent::Action { action, .. } = ev else {
+            continue;
+        };
+        let result = if let Some(a) = action.strip_prefix("rpg.create.") {
+            creation_action(world, a)
+        } else if let Some(id) = action.strip_prefix("game.save:") {
+            saves::write(world, id).map(|_| ())
+        } else if let Some(id) = action.strip_prefix("game.load:") {
+            saves::load(world, id)
+        } else if let Some(id) = action.strip_prefix("game.delete_save:") {
+            saves::delete_file(world, id);
+            Ok(())
+        } else {
+            match action.as_str() {
+                "rpg.title.new" => {
+                    new_game(world);
+                    Ok(())
+                }
+                "rpg.title.continue" => match saves::newest(world) {
+                    Some(id) => saves::load(world, &id),
+                    None => Err("no saves yet".into()),
+                },
+                "rpg.title.load" => {
+                    screens::show(world, "saves", &json!({"mode": "load"})).map(|_| ())
+                }
+                "rpg.title.settings" => screens::show(world, "settings", &json!({})).map(|_| ()),
+                "rpg.title.quit" => screens::show(
+                    world,
+                    "confirm",
+                    &json!({"title": "Quit to desktop?", "text": "Your saves are kept.", "confirm": "Quit", "action": "game.exit", "danger": true}),
+                )
+                .map(|_| ()),
+                "game.exit" => {
+                    world.write_message(AppExit::Success);
+                    Ok(())
+                }
+                "game.quit" => {
+                    quit_to_title(world);
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        };
+        if let Err(e) = result {
+            engine_ui::toast::notify(
+                world,
+                engine_ui::toast::ToastKind::Bad,
+                "ui_info",
+                "",
+                &e,
+                3.0,
+            );
+        }
+    }
+}
+
+/// A menu other than the HUD is open.
+pub fn menu_open(world: &mut World) -> bool {
+    screens::open_screens(world)
+        .iter()
+        .any(|(key, _, _, modal)| *modal && key != "rpg_hud" && key != "hud")
+}
+
+fn toggle(world: &mut World, key: &str, args: Value) {
+    if let Some(e) = screens::find_screen(world, key) {
+        screens::close_screen(world, e, false);
+    } else if !menu_open(world) {
+        let _ = screens::show(world, key, &args);
+    }
+}
+
+/// The keys that open menus, quicksave and quickload (`Update`).
+pub fn keys(world: &mut World) {
+    if *world.resource::<Phase>() != Phase::Play {
+        return;
+    }
+    let Some(keys) = world.get_resource::<ButtonInput<KeyCode>>() else {
+        return;
+    };
+    let pressed = |k: KeyCode| keys.just_pressed(k);
+    let (inv, sheet, journal, pause, quick, quickload) = (
+        pressed(KeyCode::I) || pressed(KeyCode::Tab),
+        pressed(KeyCode::K),
+        pressed(KeyCode::J),
+        pressed(KeyCode::Escape),
+        pressed(KeyCode::F5),
+        pressed(KeyCode::F9),
+    );
+    if inv {
+        toggle(world, "inventory", json!({"owner": play::PILOT_NAME}));
+    }
+    if sheet {
+        toggle(world, "skills", json!({}));
+    }
+    if journal {
+        toggle(world, "journal", json!({}));
+    }
+    if pause && !menu_open(world) {
+        let _ = screens::show(world, "pause", &json!({}));
+    }
+    if quick
+        && !menu_open(world)
+        && let Err(e) = saves::write(world, "quicksave")
+    {
+        tracing::warn!("quicksave: {e}");
+    }
+    if quickload && saves::exists(world, "quicksave") {
+        screens::hide_all(world, &["rpg_hud"], true);
+        if let Err(e) = saves::load(world, "quicksave") {
+            tracing::warn!("quickload: {e}");
+        }
+    }
+}
+
+/// Game time stops while a menu is open in play, and the mouse is free (`Last`, after the
+/// movement module captures it).
+pub fn menu_pause(world: &mut World) {
+    let playing = *world.resource::<Phase>() == Phase::Play;
+    let open = playing && menu_open(world);
+    let resume = world.resource::<MenuPause>().resume;
+    if open {
+        if resume.is_none() {
+            let scale = world.resource::<Time>().base_scale();
+            if scale > 0.0 {
+                world.resource_mut::<MenuPause>().resume = Some(scale);
+                world.resource_mut::<Time>().set_base_scale(0.0);
+            }
+        }
+        world.resource_mut::<Play>().captured = false;
+        if let Some(mut w) = world.get_resource_mut::<Window>()
+            && w.cursor_mode != CursorMode::Normal
+        {
+            w.cursor_mode = CursorMode::Normal;
+        }
+    } else if let Some(scale) = resume {
+        world.resource_mut::<MenuPause>().resume = None;
+        // The pause menu stops time too and gives it back when it closes; whichever closes
+        // last restores it.
+        let paused_by_menu = world
+            .get_resource::<engine_ui::menus::PauseState>()
+            .is_some_and(|s| s.resume_scale.is_some());
+        if !paused_by_menu {
+            world.resource_mut::<Time>().set_base_scale(scale);
+        }
+    } else if !playing && world.resource::<Time>().base_scale() == 0.0 {
+        world.resource_mut::<Time>().set_base_scale(1.0);
+    }
+}
+
+/// The title camera drifts slowly round the yard (`Update`).
+pub fn title_camera(time: Res<Time>, mut q: Query<(&mut Transform, &mut TitleCamera)>) {
+    for (mut t, mut cam) in &mut q {
+        cam.t += time.real_delta_secs();
+        let a = 0.85 + (cam.t * 0.02).sin() * 0.3;
+        let r = 23.0;
+        let eye = DVec3::new(-4.0 + a.cos() as f64 * r, 6.5, -4.0 + a.sin() as f64 * r);
+        *t = Transform::from_translation(eye).looking_at(DVec3::new(-2.0, 1.4, -6.0), Vec3::Y);
+    }
+}
+
+/// While a person is being made: a camera in front of them at chest height (`Update`).
+pub fn create_camera(world: &mut World) {
+    if *world.resource::<Phase>() != Phase::Create {
+        return;
+    }
+    let Some(h) = hero(world) else { return };
+    let Some(ht) = world.get::<GlobalTransform>(h).map(|g| g.to_transform()) else {
+        return;
+    };
+    let forward = facing(world, h);
+    let right = forward.cross(Vec3::Y);
+    // The person sits right of middle, the panels on either side.
+    let target = ht.translation + DVec3::Y * 0.15 + (right * 0.25).as_dvec3();
+    let eye =
+        ht.translation + (forward * 3.2).as_dvec3() + DVec3::Y * 0.55 + (right * 0.25).as_dvec3();
+    let want = Transform::from_translation(eye).looking_at(target, Vec3::Y);
+    let mut q = world.query_filtered::<&mut Transform, With<CreateCamera>>();
+    if let Some(mut t) = q.iter_mut(world).next() {
+        *t = want;
+        return;
+    }
+    let mut camera = Camera::perspective(34.0);
+    camera.order = 20;
+    world.spawn((Name::new("Creation camera"), camera, want, CreateCamera));
+}

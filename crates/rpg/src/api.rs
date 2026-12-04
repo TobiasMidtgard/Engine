@@ -279,6 +279,21 @@ fn spawn_item(
     owner: Option<String>,
 ) -> Result<Entity, String> {
     let name = world.resource::<RpgRecords>().item(item)?.name.clone();
+    // Kept by saves under an id of its own (what, where and when it was dropped).
+    let when = world
+        .get_resource::<Time>()
+        .map_or(0, |t| t.elapsed_secs_f64().to_bits());
+    let mut id = crate::loot::hash(&format!(
+        "dropped:{item}:{:.3},{:.3},{:.3}:{when}",
+        at.x, at.y, at.z
+    ));
+    // Two of the same dropped in one frame at one spot get ids of their own.
+    while world
+        .get_resource::<engine_world::PersistentIds>()
+        .is_some_and(|ids| ids.get(engine_world::PersistentId(id)).is_some())
+    {
+        id = crate::loot::hash(&format!("dropped again:{id}"));
+    }
     Ok(world
         .spawn((
             Name::new(name),
@@ -289,6 +304,8 @@ fn spawn_item(
                 owner,
                 ..Default::default()
             },
+            engine_world::PersistentId(id),
+            engine_world::Saved,
         ))
         .id())
 }

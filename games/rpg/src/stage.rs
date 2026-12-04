@@ -1,0 +1,705 @@
+//! The world until the Valley can be loaded: a fenced farm yard on open grass, a farmhouse you
+//! walk into (a [`Room`] with a door [`Portal`], so it is an interior without a load), a shed,
+//! a well, trees round about, things to pick up and containers whose contents are rolled from
+//! the leveled lists the first time they are opened.
+//!
+//! Everything the player can change here has a [`PersistentId`] from its name, the same on
+//! every run, so a save finds it again (`saves`).
+
+use engine::prelude::*;
+use engine::render::MaterialPreset;
+use engine::world::interior::{Portal, PortalKind, Room, RoomBox};
+use engine::world::physics::{Collider, RigidBody};
+use engine::world::{PersistentId, Saved};
+use engine_rpg::{ItemContainer, WorldItem};
+
+/// Where a new character stands (feet).
+pub const SPAWN: DVec3 = DVec3::new(1.5, 0.0, 7.0);
+/// The farmhouse's room name (scripts, quests and saves use it).
+pub const FARMHOUSE: &str = "yard.farmhouse";
+/// The place name the saves and the HUD show.
+pub const PLACE: &str = "Ostrow farm";
+
+/// A stable id for something placed by name.
+pub fn stage_id(name: &str) -> PersistentId {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in "yard:".bytes().chain(name.bytes()) {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    PersistentId(h)
+}
+
+fn mat(preset: MaterialPreset, tint: [f32; 3]) -> StandardMaterial {
+    StandardMaterial::preset(preset)
+        .with_triplanar_world()
+        .with_tint(tint[0], tint[1], tint[2])
+}
+
+fn wood() -> StandardMaterial {
+    mat(MaterialPreset::WoodPlanks, [0.72, 0.56, 0.42])
+}
+
+fn dark_wood() -> StandardMaterial {
+    mat(MaterialPreset::WoodPlanks, [0.42, 0.32, 0.25])
+}
+
+fn plaster() -> StandardMaterial {
+    mat(MaterialPreset::Plaster, [0.96, 0.92, 0.84])
+}
+
+fn stone() -> StandardMaterial {
+    mat(MaterialPreset::Cobblestone, [0.85, 0.82, 0.78])
+}
+
+/// A box that stands in the way: drawn, and solid to the player.
+fn block(
+    commands: &mut Commands,
+    name: &str,
+    center: DVec3,
+    size: [f32; 3],
+    yaw_deg: f32,
+    material: StandardMaterial,
+) -> Entity {
+    let r = (size[0].min(size[1]).min(size[2]) * 0.12).min(0.03);
+    commands
+        .spawn((
+            Name::new(name.to_string()),
+            Transform::from_translation(center)
+                .with_rotation(Quat::from_rotation_y(yaw_deg.to_radians())),
+            MeshRenderer::new(
+                Shape::RoundedCuboid {
+                    size,
+                    radius: r,
+                    segments: 0,
+                },
+                material,
+            ),
+            RigidBody::fixed(),
+            Collider::cuboid(Vec3::from(size) * 0.5),
+        ))
+        .id()
+}
+
+/// A drawn shape that nothing collides with (roofs, rails up high, small props).
+fn prop(
+    commands: &mut Commands,
+    name: &str,
+    transform: Transform,
+    shape: Shape,
+    material: StandardMaterial,
+) -> Entity {
+    commands
+        .spawn((
+            Name::new(name.to_string()),
+            transform,
+            MeshRenderer::new(shape, material),
+        ))
+        .id()
+}
+
+/// The farmhouse: plaster walls on a stone footing, a plank floor, a door standing open, a hip
+/// roof; inside a table, a bed, a chest and a lamp.
+fn farmhouse(commands: &mut Commands) {
+    let (cx, cz) = (-8.0, -9.0);
+    let (w, d, h, t) = (8.0_f32, 6.0_f32, 2.9_f32, 0.25_f32);
+    let at = |x: f64, y: f64, z: f64| DVec3::new(cx + x, y, cz + z);
+    let wall_y = f64::from(h) * 0.5 + 0.2;
+    // Footing and floor.
+    block(
+        commands,
+        "farmhouse footing",
+        at(0.0, 0.1, 0.0),
+        [w + 0.3, 0.2, d + 0.3],
+        0.0,
+        stone(),
+    );
+    prop(
+        commands,
+        "farmhouse floor",
+        Transform::from_translation(at(0.0, 0.205, 0.0)),
+        Shape::Cuboid {
+            size: [w - 0.2, 0.01, d - 0.2],
+        },
+        wood(),
+    );
+    let hw = f64::from(w) * 0.5;
+    let hd = f64::from(d) * 0.5;
+    // Back and side walls.
+    block(
+        commands,
+        "farmhouse back wall",
+        at(0.0, wall_y, -hd),
+        [w, h, t],
+        0.0,
+        plaster(),
+    );
+    block(
+        commands,
+        "farmhouse west wall",
+        at(-hw, wall_y, 0.0),
+        [t, h, d],
+        0.0,
+        plaster(),
+    );
+    block(
+        commands,
+        "farmhouse east wall",
+        at(hw, wall_y, 0.0),
+        [t, h, d],
+        0.0,
+        plaster(),
+    );
+    // The front wall with a doorway 1.2 m wide, 2.1 m high, left of middle.
+    let door_x = -1.2;
+    let door_w = 1.2_f64;
+    let left = (door_x - door_w * 0.5) + hw;
+    let right = hw - (door_x + door_w * 0.5);
+    block(
+        commands,
+        "farmhouse front wall west",
+        at(-hw + left * 0.5, wall_y, hd),
+        [left as f32, h, t],
+        0.0,
+        plaster(),
+    );
+    block(
+        commands,
+        "farmhouse front wall east",
+        at(hw - right * 0.5, wall_y, hd),
+        [right as f32, h, t],
+        0.0,
+        plaster(),
+    );
+    block(
+        commands,
+        "farmhouse lintel",
+        at(door_x, 0.2 + 2.1 + (f64::from(h) - 2.1) * 0.5, hd),
+        [door_w as f32, h - 2.1, t],
+        0.0,
+        plaster(),
+    );
+    // Timber: corner posts and a beam under the eaves.
+    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        prop(
+            commands,
+            "farmhouse corner post",
+            Transform::from_translation(at(sx * hw, wall_y, sz * hd)),
+            Shape::Cuboid {
+                size: [0.32, h + 0.02, 0.32],
+            },
+            dark_wood(),
+        );
+    }
+    for (z, name) in [
+        (hd + 0.02, "farmhouse front beam"),
+        (-hd - 0.02, "farmhouse back beam"),
+    ] {
+        prop(
+            commands,
+            name,
+            Transform::from_translation(at(0.0, 0.2 + f64::from(h) - 0.12, z)),
+            Shape::Cuboid {
+                size: [w + 0.1, 0.24, 0.3],
+            },
+            dark_wood(),
+        );
+    }
+    // The door, swung open into the room.
+    let hinge = at(door_x - door_w * 0.5 + 0.04, 0.2 + 1.05, hd - 0.06);
+    prop(
+        commands,
+        "farmhouse door",
+        Transform::from_translation(hinge + DVec3::new(0.3 * 0.5f64.cos() * 1.1, 0.0, -0.55 * 1.0))
+            .with_rotation(Quat::from_rotation_y(70f32.to_radians())),
+        Shape::Cuboid {
+            size: [1.12, 2.08, 0.06],
+        },
+        dark_wood(),
+    );
+    // Roof: eaves overhanging the walls.
+    let eaves = 0.2 + f64::from(h);
+    let roof_w = w + 1.0;
+    let roof_d = d + 1.0;
+    let side = std::f32::consts::SQRT_2;
+    prop(
+        commands,
+        "farmhouse roof",
+        Transform {
+            translation: at(0.0, eaves, 0.0),
+            rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
+            scale: Vec3::new(roof_w / side, 1.0, roof_d / side),
+        },
+        Shape::Cone {
+            radius: 1.0,
+            height: 2.4,
+            segments: 4,
+        },
+        mat(MaterialPreset::WoodPlanks, [0.36, 0.24, 0.2]),
+    );
+    // Ceiling, so the room is dark under the roof.
+    prop(
+        commands,
+        "farmhouse ceiling",
+        Transform::from_translation(at(0.0, eaves - 0.02, 0.0)),
+        Shape::Cuboid { size: [w, 0.04, d] },
+        wood(),
+    );
+    // Inside: table and benches, a bed, a hearth stone, a lamp.
+    block(
+        commands,
+        "farmhouse table",
+        at(1.2, 0.2 + 0.38, -0.6),
+        [1.6, 0.76, 0.9],
+        0.0,
+        wood(),
+    );
+    for z in [-1.35, 0.15] {
+        block(
+            commands,
+            "farmhouse bench",
+            at(1.2, 0.2 + 0.22, z),
+            [1.5, 0.44, 0.32],
+            0.0,
+            dark_wood(),
+        );
+    }
+    block(
+        commands,
+        "farmhouse bed",
+        at(-2.7, 0.2 + 0.25, -1.6),
+        [1.0, 0.5, 2.0],
+        0.0,
+        dark_wood(),
+    );
+    prop(
+        commands,
+        "farmhouse bed blanket",
+        Transform::from_translation(at(-2.7, 0.2 + 0.53, -1.35)),
+        Shape::RoundedCuboid {
+            size: [0.96, 0.08, 1.45],
+            radius: 0.03,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x7a3b2e).with_roughness(0.95),
+    );
+    block(
+        commands,
+        "farmhouse hearth",
+        at(3.3, 0.2 + 0.6, -2.4),
+        [1.2, 1.2, 0.9],
+        0.0,
+        stone(),
+    );
+    commands.spawn((
+        Name::new("farmhouse lamp"),
+        Transform::from_translation(at(1.2, 2.4, -0.6)),
+        PointLight {
+            color: [1.0, 0.72, 0.42],
+            intensity_lm: 900.0,
+            range: 9.0,
+            radius: 0.05,
+        },
+    ));
+    // The room and its door: indoors without a load.
+    commands.spawn((
+        Name::new("farmhouse room"),
+        Transform::from_translation(at(0.0, 0.2 + f64::from(h) * 0.5, 0.0)),
+        Room {
+            name: FARMHOUSE.into(),
+            boxes: vec![RoomBox {
+                center: Vec3::ZERO,
+                half_extents: Vec3::new(w * 0.5 - t, h * 0.5, d * 0.5 - t),
+            }],
+            indoor: true,
+            reverb_s: 0.5,
+            exposure_ev: -1.0,
+            ..Default::default()
+        },
+    ));
+    commands.spawn((
+        Name::new("farmhouse door portal"),
+        Transform::from_translation(at(door_x, 0.2 + 1.05, hd)),
+        Portal {
+            kind: PortalKind::Door,
+            half_size: Vec2::new(0.6, 1.05),
+            open: 0.8,
+            front: String::new(),
+            back: FARMHOUSE.into(),
+            ..Default::default()
+        },
+    ));
+    // The chest at the foot of the bed.
+    container(
+        commands,
+        "farmhouse chest",
+        "Chest",
+        "valley_farm_chest",
+        at(-2.7, 0.2 + 0.28, 0.0),
+        [0.9, 0.56, 0.55],
+        90.0,
+    );
+    // On the table.
+    item(
+        commands,
+        "table knife",
+        "kitchen_knife",
+        1,
+        at(0.9, 0.2 + 0.78, -0.5),
+        20.0,
+    );
+    item(
+        commands,
+        "table bread",
+        "festival_bread",
+        1,
+        at(1.5, 0.2 + 0.8, -0.7),
+        0.0,
+    );
+    item(
+        commands,
+        "table apples",
+        "apple",
+        3,
+        at(1.7, 0.2 + 0.8, -0.35),
+        0.0,
+    );
+    // Over the hearth: the old sword.
+    item(
+        commands,
+        "hearth sword",
+        "arming_sword",
+        1,
+        at(3.3, 0.2 + 1.24, -2.35),
+        90.0,
+    );
+}
+
+/// An open shed with hay, a crate of tools and a rope.
+fn shed(commands: &mut Commands) {
+    let (cx, cz) = (9.0, -8.0);
+    let at = |x: f64, y: f64, z: f64| DVec3::new(cx + x, y, cz + z);
+    for (x, z) in [(-2.5, -2.0), (2.5, -2.0), (-2.5, 2.0), (2.5, 2.0)] {
+        block(
+            commands,
+            "shed post",
+            at(x, 1.3, z),
+            [0.22, 2.6, 0.22],
+            0.0,
+            dark_wood(),
+        );
+    }
+    block(
+        commands,
+        "shed back wall",
+        at(0.0, 1.2, -2.05),
+        [5.0, 2.4, 0.08],
+        0.0,
+        wood(),
+    );
+    let side = std::f32::consts::SQRT_2;
+    prop(
+        commands,
+        "shed roof",
+        Transform {
+            translation: at(0.0, 2.6, 0.0),
+            rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
+            scale: Vec3::new(6.2 / side, 1.0, 5.2 / side),
+        },
+        Shape::Cone {
+            radius: 1.0,
+            height: 1.5,
+            segments: 4,
+        },
+        mat(MaterialPreset::WoodPlanks, [0.4, 0.3, 0.22]),
+    );
+    let hay = StandardMaterial::hex(0xc8a75a).with_roughness(1.0);
+    for (i, (x, z)) in [(-1.6, -1.2), (-0.4, -1.3), (-1.0, -1.25)]
+        .iter()
+        .enumerate()
+    {
+        let y = if i == 2 { 1.05 } else { 0.4 };
+        prop(
+            commands,
+            "hay bale",
+            Transform::from_translation(at(*x, y, *z))
+                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+            Shape::Cylinder {
+                radius: 0.4,
+                height: 1.1,
+                segments: 0,
+            },
+            hay,
+        );
+    }
+    container(
+        commands,
+        "shed crate",
+        "Crate",
+        "tools_farm",
+        at(1.6, 0.3, -1.3),
+        [0.8, 0.6, 0.6],
+        8.0,
+    );
+    item(
+        commands,
+        "shed rope",
+        "coil_of_rope",
+        1,
+        at(0.7, 0.05, -0.8),
+        0.0,
+    );
+    // A chopping block with a hatchet by the shed.
+    block(
+        commands,
+        "chopping block",
+        at(3.6, 0.3, 1.6),
+        [0.6, 0.6, 0.6],
+        0.0,
+        mat(MaterialPreset::Bark, [0.8, 0.7, 0.6]),
+    );
+    item(
+        commands,
+        "block hatchet",
+        "hatchet",
+        1,
+        at(3.6, 0.63, 1.6),
+        35.0,
+    );
+}
+
+/// The well, a barrel by the house, herbs by the fence, a fence round it all, a path.
+fn yard(commands: &mut Commands) {
+    // Ground: grass to the horizon, solid underfoot.
+    prop(
+        commands,
+        "ground",
+        Transform::default(),
+        Shape::Plane {
+            size: [600.0, 600.0],
+            subdivisions: 1,
+        },
+        StandardMaterial::preset(MaterialPreset::Grass).with_tint(0.85, 0.95, 0.8),
+    );
+    commands.spawn((
+        Name::new("ground collider"),
+        Transform::from_xyz(0.0, -0.5, 0.0),
+        RigidBody::fixed(),
+        Collider::cuboid(Vec3::new(300.0, 0.5, 300.0)),
+    ));
+    // The path from the gate to the door.
+    let path = mat(MaterialPreset::Cobblestone, [0.8, 0.78, 0.74]);
+    prop(
+        commands,
+        "path to gate",
+        Transform::from_xyz(0.0, 0.01, 8.5),
+        Shape::Cuboid {
+            size: [1.8, 0.02, 11.0],
+        },
+        path,
+    );
+    prop(
+        commands,
+        "path to door",
+        Transform::from_xyz(-4.6, 0.012, 2.4).with_rotation(Quat::from_rotation_y(-0.62)),
+        Shape::Cuboid {
+            size: [1.8, 0.02, 10.4],
+        },
+        path,
+    );
+    // The well.
+    let (wx, wz) = (4.0, 0.5);
+    block(
+        commands,
+        "well",
+        DVec3::new(wx, 0.4, wz),
+        [1.7, 0.8, 1.7],
+        0.0,
+        stone(),
+    );
+    prop(
+        commands,
+        "well water",
+        Transform::from_xyz(wx, 0.81, wz),
+        Shape::Cylinder {
+            radius: 0.6,
+            height: 0.01,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x10181c).with_roughness(0.05),
+    );
+    for x in [-0.75, 0.75] {
+        prop(
+            commands,
+            "well post",
+            Transform::from_xyz(wx + x, 1.4, wz),
+            Shape::Cuboid {
+                size: [0.14, 1.3, 0.14],
+            },
+            dark_wood(),
+        );
+    }
+    let side = std::f32::consts::SQRT_2;
+    prop(
+        commands,
+        "well roof",
+        Transform {
+            translation: DVec3::new(wx, 2.05, wz),
+            rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
+            scale: Vec3::new(2.0 / side, 1.0, 1.6 / side),
+        },
+        Shape::Cone {
+            radius: 1.0,
+            height: 0.7,
+            segments: 4,
+        },
+        mat(MaterialPreset::WoodPlanks, [0.4, 0.28, 0.22]),
+    );
+    item(
+        commands,
+        "well herbs",
+        "herbs",
+        2,
+        DVec3::new(wx - 1.3, 0.04, wz + 0.9),
+        0.0,
+    );
+    // A barrel of food by the house.
+    container(
+        commands,
+        "yard barrel",
+        "Barrel",
+        "food_farm",
+        DVec3::new(-2.9, 0.45, -5.4),
+        [0.7, 0.9, 0.7],
+        0.0,
+    );
+    // The fence: posts every 2 m round 32 x 28 m, two rails, a gate gap in front.
+    let (x0, x1, z0, z1) = (-16.0_f64, 16.0_f64, -14.0_f64, 14.0_f64);
+    let post = mat(MaterialPreset::Bark, [0.75, 0.65, 0.55]);
+    let rail = dark_wood();
+    let mut posts = Vec::new();
+    let mut x = x0;
+    while x <= x1 + 1e-6 {
+        posts.push(DVec3::new(x, 0.0, z0));
+        if x.abs() > 1.6 {
+            posts.push(DVec3::new(x, 0.0, z1));
+        }
+        x += 2.0;
+    }
+    let mut z = z0 + 2.0;
+    while z < z1 - 1e-6 {
+        posts.push(DVec3::new(x0, 0.0, z));
+        posts.push(DVec3::new(x1, 0.0, z));
+        z += 2.0;
+    }
+    for p in &posts {
+        block(
+            commands,
+            "fence post",
+            *p + DVec3::Y * 0.6,
+            [0.14, 1.2, 0.14],
+            0.0,
+            post,
+        );
+    }
+    // Rails: whole sides, the front in two halves either side of the gate.
+    let rails: [(DVec3, f32, f32); 5] = [
+        (DVec3::new(0.0, 0.0, z0), 32.0, 0.0),
+        (DVec3::new(x0, 0.0, 0.0), 28.0, 90.0),
+        (DVec3::new(x1, 0.0, 0.0), 28.0, 90.0),
+        (DVec3::new(-8.8, 0.0, z1), 14.4, 0.0),
+        (DVec3::new(8.8, 0.0, z1), 14.4, 0.0),
+    ];
+    for (c, len, yaw) in rails {
+        for y in [0.5, 1.0] {
+            block(
+                commands,
+                "fence rail",
+                c + DVec3::Y * y,
+                [len, 0.09, 0.06],
+                yaw,
+                rail,
+            );
+        }
+    }
+    // Firewood stacked against the house.
+    for i in 0..3 {
+        prop(
+            commands,
+            "firewood",
+            Transform::from_xyz(-12.6, 0.2 + f64::from(i) * 0.36, -5.2)
+                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+            Shape::Cylinder {
+                radius: 0.18,
+                height: 1.6,
+                segments: 0,
+            },
+            mat(MaterialPreset::Bark, [0.7, 0.6, 0.5]),
+        );
+    }
+}
+
+/// Something lying in the world to pick up.
+fn item(commands: &mut Commands, name: &str, id: &str, count: u32, at: DVec3, yaw_deg: f32) {
+    commands.spawn((
+        Name::new(name.to_string()),
+        Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw_deg.to_radians())),
+        WorldItem::new(id, count),
+        stage_id(name),
+        Saved,
+    ));
+}
+
+/// A container whose contents are rolled from `list` the first time it is opened.
+fn container(
+    commands: &mut Commands,
+    name: &str,
+    label: &str,
+    list: &str,
+    center: DVec3,
+    size: [f32; 3],
+    yaw_deg: f32,
+) {
+    let e = block(commands, name, center, size, yaw_deg, wood());
+    commands
+        .entity(e)
+        .insert((ItemContainer::with_loot(label, list), stage_id(name), Saved));
+}
+
+/// Builds the yard (`Startup`).
+pub fn build(mut commands: Commands) {
+    yard(&mut commands);
+    farmhouse(&mut commands);
+    shed(&mut commands);
+}
+
+/// Trees round the yard, from the foliage module (after its plugin has started).
+pub fn plant_trees(world: &mut World) {
+    let species = ["oak", "birch", "beech", "rowan", "alder", "spruce", "hazel"];
+    let mut n = 0u32;
+    for ring in 0..2 {
+        let count = if ring == 0 { 14 } else { 20 };
+        for i in 0..count {
+            n += 1;
+            let jitter = ((n as f64 * 12.9898).sin() * 43_758.545).fract();
+            let a = (i as f64 + jitter * 0.6) / count as f64 * std::f64::consts::TAU;
+            let r = 31.0 + ring as f64 * 14.0 + jitter * 7.0;
+            let at = [a.cos() * r, 0.0, a.sin() * r];
+            // Keep the view from the gate open.
+            if at[2] > 0.0 && at[0].abs() < 9.0 {
+                continue;
+            }
+            let s = species[(n as usize * 7 + ring) % species.len()];
+            let _ = engine::core::registry::call_api(
+                world,
+                "foliage.plant",
+                serde_json::json!({"species": s, "at": at, "size": 0.75 + jitter * 0.25}),
+            );
+        }
+    }
+}
+
+/// Whether a point is inside the farmhouse's walls.
+pub fn in_farmhouse(p: DVec3) -> bool {
+    (p.x + 8.0).abs() < 3.9 && (p.z + 9.0).abs() < 2.9 && p.y < 3.4
+}

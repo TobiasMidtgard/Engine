@@ -1,0 +1,655 @@
+//! The rules shown on the screens: the player's belongings as engine_ui's [`Inventory`] (and
+//! what the inventory screen does to it back into the rules), the HUD's numbers, toasts for
+//! skills, levels and things taken, and a look for things lying in the world.
+
+use std::collections::BTreeMap;
+
+use bevy_ecs::message::{MessageCursor, Messages};
+use engine::prelude::*;
+use engine::world::interact::InteractTarget;
+use engine_rpg::{
+    Belongings, CharacterStats, Progress, RpgEvent, RpgRecords, Slot, Vitals, WorldItem,
+};
+use engine_ui::data::UiData;
+use engine_ui::input::UiEvent;
+use engine_ui::items::{EquipSlot, Inventory, ItemCategory, ItemDatabase, ItemStack};
+use engine_ui::toast::{self, ToastKind};
+use serde_json::json;
+
+use crate::flow::hero;
+use crate::{Phase, stage};
+
+/// What the inventory screen was last given, to tell its own changes apart.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct InvMirror {
+    /// The inventory as written from the belongings.
+    pub written: Option<Inventory>,
+    /// A fingerprint of the belongings it was written from (0: write again).
+    pub from: u64,
+    /// A fingerprint of the item records the database was made from.
+    pub records: u64,
+}
+
+fn fnv(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h | 1
+}
+
+/// Where the inventory screen's paper doll shows what is worn in a rules slot (every rules slot
+/// has one).
+pub fn ui_slot(slot: Slot) -> EquipSlot {
+    match slot {
+        Slot::MainHand => EquipSlot::MainHand,
+        Slot::OffHand => EquipSlot::OffHand,
+        Slot::Head => EquipSlot::Head,
+        Slot::Neck => EquipSlot::Amulet,
+        Slot::Body => EquipSlot::Chest,
+        Slot::Hands => EquipSlot::Hands,
+        Slot::Feet => EquipSlot::Feet,
+        Slot::Back => EquipSlot::Back,
+        Slot::Ring => EquipSlot::Ring,
+        Slot::Arms => EquipSlot::Arms,
+        Slot::Legs => EquipSlot::Legs,
+        Slot::Clothes => EquipSlot::Clothes,
+    }
+}
+
+/// The icon for an item.
+pub fn icon_for(def: &engine_rpg::ItemDef) -> &'static str {
+    let id = def.id.as_str();
+    match def.category.as_str() {
+        "weapon" => match def.type_name.as_str() {
+            "Axes" => "axe",
+            "Bows" => "bow",
+            "Daggers" => "dagger",
+            "Firearms" if id.contains("pistol") => "pistol",
+            "Firearms" => "rifle",
+            "Great axes and hammers" if id.contains("axe") => "axe",
+            "Great axes and hammers" | "Maces" => "hammer",
+            "Spears" => "staff",
+            "Torches" => "torch",
+            "Two-handed blades" => "greatsword",
+            "Unarmed" => "gloves",
+            _ => "sword",
+        },
+        "shield" if id == "buckler" => "shield_small",
+        "shield" => "shield",
+        "focus" if id == "ring" => "ring",
+        "focus" if id == "orb" => "gem_sapphire",
+        "focus" => "staff",
+        "ammo" => "bow",
+        "armour" | "clothing" => match def.slots.first() {
+            Some(Slot::Head) => "helmet",
+            Some(Slot::Hands) | Some(Slot::Arms) => "gloves",
+            Some(Slot::Feet) => "boots",
+            Some(Slot::Back) => "cloak",
+            Some(Slot::Neck) => "amulet",
+            Some(Slot::Ring) => "ring",
+            _ => "chest_armor",
+        },
+        "potion" => match def.use_.as_ref() {
+            Some(u) if u.mana > 0.0 => "potion_mana",
+            Some(u) if u.stamina > 0.0 && u.heal <= 0.0 => "potion_stamina",
+            Some(u) if u.heal > 0.0 => "potion_health",
+            _ => "elixir",
+        },
+        "poison" => "elixir",
+        "food" => match id {
+            "apple" | "lamplight_cap" => "herb",
+            "ale" => "potion_stamina",
+            "ration" => "meat",
+            _ => "bread",
+        },
+        "key" => "key",
+        "document" => "scroll",
+        "keepsake" => "star",
+        "money" => "coins",
+        "tool" => match id {
+            "coil_of_rope" => "rope",
+            "compass_and_maps" => "compass",
+            "dark_lantern" | "candle" => "torch",
+            i if i.contains("lockpick") || i.contains("pick") => "lockpick",
+            i if i.contains("kit") => "medkit",
+            _ => "backpack",
+        },
+        "material" => match id {
+            "herbs" | "marsh_fibre" => "herb",
+            "iron_ingot" | "steel_ingot" | "nest_metal" => "ore_iron",
+            "gold" => "ore_gold",
+            "avarren_heartwood" => "wood_log",
+            "bone" => "meat",
+            i if i.contains("glass") || i.contains("stone") || i.contains("glow") => "gem_emerald",
+            _ => "wood_log",
+        },
+        _ => "backpack",
+    }
+}
+
+fn rarity(r: &str) -> u8 {
+    match r.to_ascii_lowercase().as_str() {
+        "uncommon" => 1,
+        "rare" => 2,
+        "very rare" | "epic" => 3,
+        "unique" | "legendary" | "storied" => 4,
+        _ => 0,
+    }
+}
+
+fn category(def: &engine_rpg::ItemDef) -> ItemCategory {
+    match def.category.as_str() {
+        "weapon" | "shield" | "focus" | "ammo" => ItemCategory::Weapon,
+        "armour" | "clothing" => ItemCategory::Armor,
+        "potion" | "food" | "poison" => ItemCategory::Consumable,
+        "key" | "document" | "keepsake" => ItemCategory::Quest,
+        "tool" => ItemCategory::Gadget,
+        _ => ItemCategory::Material,
+    }
+}
+
+/// The inventory screen's entry for an item.
+pub fn ui_item(def: &engine_rpg::ItemDef) -> engine_ui::items::ItemDef {
+    let mut stats = BTreeMap::new();
+    let mut stat = |k: &str, v: f32| {
+        if v > 0.0 {
+            stats.insert(k.to_string(), v);
+        }
+    };
+    stat("damage", def.damage);
+    stat("reach", def.reach_m);
+    stat("block", def.block);
+    stat("spell power", def.spell_power);
+    if let Some(a) = &def.armour {
+        stat("armour", a.rating);
+        stat("poise", a.poise);
+    }
+    if let Some(u) = &def.use_ {
+        stat("heal", u.heal);
+        stat("stamina", u.stamina);
+        stat("mana", u.mana);
+    }
+    stat("carry", def.carry_bonus_kg);
+    let slot = def.slots.first().map(|s| ui_slot(*s));
+    let description = [def.effect.as_str(), def.where_.as_str()]
+        .into_iter()
+        .find(|s| !s.is_empty())
+        .map_or_else(|| def.type_name.clone(), str::to_string);
+    engine_ui::items::ItemDef {
+        name: def.name.clone(),
+        icon: icon_for(def).into(),
+        rarity: rarity(&def.rarity),
+        category: category(def),
+        description,
+        value: def.value_chits,
+        stack: def.stack.max(1),
+        slot: if def.wearable() { slot } else { None },
+        stats,
+        weight: def.weight_kg,
+    }
+}
+
+/// The inventory screen's item database, from the item records.
+pub fn item_database(records: &RpgRecords) -> ItemDatabase {
+    ItemDatabase {
+        items: records
+            .items
+            .values()
+            .map(|d| (d.id.clone(), ui_item(d)))
+            .collect(),
+    }
+}
+
+/// The belongings as the inventory screen shows them; things keep the bag places they had in
+/// `template`.
+pub fn inventory_of(
+    records: &RpgRecords,
+    db: &ItemDatabase,
+    bag: &Belongings,
+    carry_limit: f32,
+    template: Option<&Inventory>,
+) -> Inventory {
+    let mut unworn: BTreeMap<String, u32> = BTreeMap::new();
+    let mut inv = Inventory::with_capacity(40);
+    inv.gold = bag.chits;
+    inv.max_weight = carry_limit;
+    for s in &bag.stacks {
+        match s.worn {
+            Some(slot) => {
+                inv.equipment
+                    .entry(ui_slot(slot))
+                    .or_insert_with(|| ItemStack::new(&s.item, s.count));
+            }
+            None => *unworn.entry(s.item.clone()).or_default() += s.count,
+        }
+    }
+    let stack_of = |id: &str| db.get(id).map_or(1, |d| d.stack.max(1));
+    let need = unworn
+        .iter()
+        .map(|(id, n)| n.div_ceil(stack_of(id)) as usize)
+        .sum::<usize>();
+    if need > inv.slots.len() {
+        inv.slots.resize(need.div_ceil(8) * 8, None);
+    }
+    // Where they were.
+    if let Some(t) = template {
+        for (i, s) in t.slots.iter().enumerate() {
+            let Some(s) = s else { continue };
+            let Some(left) = unworn.get_mut(&s.item) else {
+                continue;
+            };
+            if *left == 0 || i >= inv.slots.len() {
+                continue;
+            }
+            let n = (*left).min(stack_of(&s.item));
+            inv.slots[i] = Some(ItemStack::new(&s.item, n));
+            *left -= n;
+        }
+    }
+    // The rest, weapons first, then armour, then by name.
+    let mut rest: Vec<(String, u32)> = unworn.into_iter().filter(|(_, n)| *n > 0).collect();
+    rest.sort_by_key(|(id, _)| {
+        let d = records.items.get(id);
+        (
+            d.map_or(ItemCategory::Material, category),
+            d.map_or(id.clone(), |d| d.name.clone()),
+        )
+    });
+    for (id, mut n) in rest {
+        while n > 0 {
+            let take = n.min(stack_of(&id));
+            match inv.slots.iter().position(Option::is_none) {
+                Some(i) => inv.slots[i] = Some(ItemStack::new(&id, take)),
+                None => inv.slots.push(Some(ItemStack::new(&id, take))),
+            }
+            n -= take;
+        }
+    }
+    inv
+}
+
+fn totals(inv: &Inventory) -> BTreeMap<String, u32> {
+    let mut out: BTreeMap<String, u32> = BTreeMap::new();
+    for s in inv.slots.iter().flatten().chain(inv.equipment.values()) {
+        *out.entry(s.item.clone()).or_default() += s.count;
+    }
+    out
+}
+
+fn rpg(world: &mut World, name: &str, hero: Entity, mut args: serde_json::Value) {
+    args["who"] = json!(hero.to_bits());
+    if let Err(e) = engine::core::registry::call_api(world, name, args) {
+        toast::notify(world, ToastKind::Bad, "ui_info", "", &e, 2.6);
+    }
+}
+
+/// What the inventory screen changed (worn, used, dropped), done by the rules.
+fn apply_screen_changes(
+    world: &mut World,
+    hero: Entity,
+    old: &Inventory,
+    new: &Inventory,
+    used: &[String],
+) {
+    for slot in EquipSlot::ALL {
+        let (o, n) = (old.equipment.get(&slot), new.equipment.get(&slot));
+        if let Some(n) = n
+            && o.is_none_or(|o| o.item != n.item)
+        {
+            rpg(world, "rpg.equip", hero, json!({"item": n.item}));
+        }
+    }
+    for slot in EquipSlot::ALL {
+        let o = old.equipment.get(&slot);
+        if let Some(o) = o
+            && !new.equipment.values().any(|n| n.item == o.item)
+        {
+            rpg(world, "rpg.unequip", hero, json!({"item": o.item}));
+        }
+    }
+    let (before, after) = (totals(old), totals(new));
+    for (item, had) in before {
+        let has = after.get(&item).copied().unwrap_or(0);
+        if has >= had {
+            continue;
+        }
+        let mut gone = had - has;
+        for _ in used.iter().filter(|u| **u == item) {
+            if gone == 0 {
+                break;
+            }
+            rpg(world, "rpg.use_item", hero, json!({"item": item}));
+            gone -= 1;
+        }
+        if gone > 0 {
+            rpg(
+                world,
+                "rpg.drop",
+                hero,
+                json!({"item": item, "count": gone}),
+            );
+        }
+    }
+}
+
+/// Keeps the player's [`Inventory`] (what the inventory screen shows) in step with their
+/// [`Belongings`], and does what the screen changed (`Update`).
+pub fn sync_inventory(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
+    let events = engine_ui::input::read_events(world, &mut seen);
+    let Some(h) = hero(world) else {
+        return;
+    };
+    let Some(bag) = world.get::<Belongings>(h).cloned() else {
+        return;
+    };
+    let records = world.resource::<RpgRecords>().clone();
+    let rec_print = fnv(records
+        .items
+        .values()
+        .map(|d| format!("{}{}{}", d.id, d.name, d.value_chits))
+        .collect::<String>()
+        .as_bytes());
+    if world.resource::<InvMirror>().records != rec_print {
+        world.insert_resource(item_database(&records));
+        world.resource_mut::<InvMirror>().records = rec_print;
+        world.resource_mut::<InvMirror>().from = 0;
+    }
+    let used: Vec<String> = events
+        .iter()
+        .filter_map(|e| match e {
+            UiEvent::Action { action, .. } => {
+                action.strip_prefix("inventory.used:").map(String::from)
+            }
+            _ => None,
+        })
+        .collect();
+    let shown = world.get::<Inventory>(h).cloned();
+    let written = world.resource::<InvMirror>().written.clone();
+    if let (Some(shown), Some(written)) = (&shown, &written)
+        && shown != written
+    {
+        apply_screen_changes(world, h, written, shown, &used);
+        world.resource_mut::<InvMirror>().from = 0;
+    }
+    let Some(bag) = world.get::<Belongings>(h).cloned().or(Some(bag)) else {
+        return;
+    };
+    let print = fnv(serde_json::to_string(&bag).unwrap_or_default().as_bytes());
+    if world.resource::<InvMirror>().from == print && shown.is_some() {
+        return;
+    }
+    let limit = world
+        .get::<CharacterStats>(h)
+        .map_or(80.0, |s| s.carry_limit_kg);
+    let db = world.resource::<ItemDatabase>().clone();
+    let template = world.get::<Inventory>(h).cloned();
+    let inv = inventory_of(&records, &db, &bag, limit, template.as_ref());
+    world.entity_mut(h).insert(inv.clone());
+    let mut m = world.resource_mut::<InvMirror>();
+    m.written = Some(inv);
+    m.from = print;
+}
+
+/// "08:30"
+pub fn clock_text(hour: f64) -> String {
+    let m = (hour * 60.0).floor() as u64;
+    format!("{:02}:{:02}", m / 60 % 24, m % 60)
+}
+
+/// The part of the day an hour is in.
+pub fn day_part(hour: f64) -> &'static str {
+    match hour {
+        h if h < 5.0 => "Night",
+        h if h < 8.0 => "Dawn",
+        h if h < 12.0 => "Morning",
+        h if h < 14.0 => "Midday",
+        h if h < 18.0 => "Afternoon",
+        h if h < 21.0 => "Evening",
+        _ => "Night",
+    }
+}
+
+/// The HUD's numbers, the prompt, the fighter's health from the rules (`Update`).
+pub fn hud_data(world: &mut World) {
+    let Some(h) = hero(world) else { return };
+    let (Some(v), Some(p)) = (
+        world.get::<Vitals>(h).cloned(),
+        world.get::<Progress>(h).cloned(),
+    ) else {
+        return;
+    };
+    if let Some(mut f) = world.get_mut::<engine_movement::combat::Fighter>(h) {
+        f.track_health = false;
+        f.max_health = v.max_health;
+        f.health = v.health;
+    }
+    let chits = world.get::<Belongings>(h).map_or(0, |b| b.chits);
+    let (carried, limit) = world
+        .get::<CharacterStats>(h)
+        .map_or((0.0, 0.0), |s| (s.carried_kg, s.carry_limit_kg));
+    let clock = world.get_resource::<engine::world::GameClock>().copied();
+    let target = world.get_resource::<InteractTarget>().cloned();
+    let playtime = world.resource::<crate::saves::Playtime>().secs;
+    let phase = *world.resource::<Phase>();
+    let indoors = world
+        .get::<GlobalTransform>(h)
+        .is_some_and(|t| stage::in_farmhouse(t.translation()));
+    let mut d = world.resource_mut::<UiData>();
+    let name = if p.name.is_empty() {
+        "Wren".to_string()
+    } else {
+        p.name.clone()
+    };
+    for (k, val) in [
+        ("health", v.health),
+        ("health_max", v.max_health),
+        ("stamina", v.stamina),
+        ("stamina_max", v.max_stamina),
+        ("mana", v.mana),
+        ("mana_max", v.max_mana),
+    ] {
+        d.set(&format!("rpg.{k}"), f64::from(val.max(0.0)));
+        d.set(&format!("player.{k}"), f64::from(val.max(0.0)));
+    }
+    d.set("rpg.name", name.clone());
+    d.set("player.name", name);
+    d.set("rpg.level", p.level);
+    d.set("player.level", p.level);
+    d.set("rpg.xp_frac", p.fraction());
+    d.set("rpg.chits", chits);
+    d.set("player.gold", chits);
+    d.set("rpg.carry", format!("{carried:.0} / {limit:.0} kg"));
+    d.set("player.playtime_s", playtime);
+    let place = if indoors {
+        format!("Farmhouse, {}", stage::PLACE)
+    } else {
+        stage::PLACE.to_string()
+    };
+    d.set("rpg.place", place.clone());
+    d.set("location.name", place);
+    d.set("location.scene", "valley");
+    if let Some(c) = clock {
+        let hour = c.hour();
+        d.set("rpg.time", clock_text(hour));
+        d.set(
+            "rpg.day",
+            format!("{} · day {}", day_part(hour), c.day() + 1),
+        );
+    }
+    let (verb, show) = match (&target, phase) {
+        (Some(t), Phase::Play) if t.target.is_some() && !t.verb.is_empty() => (t.verb.clone(), 1.0),
+        _ => (String::new(), 0.0),
+    };
+    d.set("rpg.prompt", verb);
+    d.set("rpg.prompt_on", show);
+}
+
+/// Toasts for what the rules say happened to the player (`Update`).
+pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
+    let evs: Vec<RpgEvent> = match world.get_resource::<Messages<RpgEvent>>() {
+        Some(m) => cursor.read(m).cloned().collect(),
+        None => return,
+    };
+    let Some(h) = hero(world) else { return };
+    if *world.resource::<Phase>() != Phase::Play {
+        return;
+    }
+    let records = world.resource::<RpgRecords>().clone();
+    for ev in evs.iter().filter(|e| e.who() == h) {
+        let text = ev.text(&records);
+        let (kind, icon, title, secs) = match ev {
+            RpgEvent::SkillRaised { .. } => (ToastKind::Good, "star", "Skill increased", 3.0),
+            RpgEvent::LevelUp { .. } => (ToastKind::Good, "star", "Level up", 4.5),
+            RpgEvent::PerkGained { .. } => (ToastKind::Good, "spellbook", "Perk", 4.0),
+            RpgEvent::PerkChoice { .. } => (ToastKind::Info, "spellbook", "A choice waits", 4.0),
+            RpgEvent::Took { item, .. } => {
+                let icon = records.items.get(item).map_or("backpack", icon_for);
+                (ToastKind::Info, icon, "", 2.2)
+            }
+            RpgEvent::Stole { .. } => (ToastKind::Bad, "ui_lock", "Stolen", 3.0),
+            RpgEvent::Locked { .. } => (ToastKind::Info, "lockpick", "", 2.4),
+            RpgEvent::Breakthrough { .. } => (ToastKind::Good, "star", "Breakthrough", 5.0),
+            RpgEvent::Down { .. } => (ToastKind::Bad, "heart", "", 3.0),
+            RpgEvent::Bought { .. } | RpgEvent::Sold { .. } => (ToastKind::Info, "coins", "", 2.4),
+            RpgEvent::Trained { .. } => (ToastKind::Good, "spellbook", "Trained", 3.0),
+            RpgEvent::OpenTrade { .. } => continue,
+        };
+        toast::notify(world, kind, icon, title, &text, secs);
+    }
+}
+
+/// Things lying in the world get a look by what they are (`Update`).
+pub fn item_looks(
+    mut commands: Commands,
+    records: Res<RpgRecords>,
+    q: Query<(Entity, &WorldItem), Without<MeshRenderer>>,
+) {
+    for (e, w) in &q {
+        let def = records.items.get(&w.item);
+        let (shape, color, rough, metal) = match def.map(|d| (d.category.as_str(), d)) {
+            Some(("weapon", d)) | Some(("focus", d)) => {
+                let long = d.reach_m.clamp(0.5, 2.2);
+                (
+                    Shape::RoundedCuboid {
+                        size: [0.05, 0.03, long],
+                        radius: 0.01,
+                        segments: 0,
+                    },
+                    0x9aa2a8,
+                    0.35,
+                    0.9,
+                )
+            }
+            Some(("shield", _)) => (
+                Shape::Cylinder {
+                    radius: 0.32,
+                    height: 0.05,
+                    segments: 0,
+                },
+                0x6b4a2f,
+                0.8,
+                0.0,
+            ),
+            Some(("potion", _)) | Some(("poison", _)) | Some(("food", _))
+                if w.item.contains("ale") || def.is_some_and(|d| d.category != "food") =>
+            {
+                (
+                    Shape::Cylinder {
+                        radius: 0.04,
+                        height: 0.14,
+                        segments: 0,
+                    },
+                    0x8a2a3a,
+                    0.1,
+                    0.0,
+                )
+            }
+            Some(("food", _)) if w.item == "apple" => (
+                Shape::Sphere {
+                    radius: 0.045,
+                    segments: 0,
+                },
+                0xb8322a,
+                0.45,
+                0.0,
+            ),
+            Some(("food", _)) => (
+                Shape::RoundedCuboid {
+                    size: [0.24, 0.1, 0.14],
+                    radius: 0.04,
+                    segments: 0,
+                },
+                0xb07a3c,
+                0.9,
+                0.0,
+            ),
+            Some(("material", _)) if w.item == "herbs" => (
+                Shape::Sphere {
+                    radius: 0.09,
+                    segments: 0,
+                },
+                0x4f7a34,
+                0.9,
+                0.0,
+            ),
+            Some(("tool", _)) if w.item == "coil_of_rope" => (
+                Shape::Torus {
+                    radius: 0.16,
+                    tube: 0.04,
+                    segments: 0,
+                },
+                0xa98b5c,
+                0.95,
+                0.0,
+            ),
+            _ => (
+                Shape::RoundedCuboid {
+                    size: [0.2, 0.12, 0.16],
+                    radius: 0.02,
+                    segments: 0,
+                },
+                0x8a7458,
+                0.8,
+                0.0,
+            ),
+        };
+        commands.entity(e).insert(MeshRenderer::new(
+            shape,
+            StandardMaterial::hex(color)
+                .with_roughness(rough)
+                .with_metallic(metal),
+        ));
+    }
+}
+
+/// The movement module's pilot carries a sword and a sheath; the player shows them only in play
+/// with a blade in hand, so a farmhand making their character holds no sword (`Update`).
+pub fn weapon_look(world: &mut World) {
+    use engine_movement::look::person::BodyPart;
+    use engine_movement::look::rig::Bone;
+    let Some(h) = hero(world) else { return };
+    let playing = *world.resource::<Phase>() == Phase::Play;
+    let blade = world.get::<Belongings>(h).is_some_and(|b| {
+        let records = world.resource::<RpgRecords>();
+        b.stacks.iter().any(|s| {
+            s.worn == Some(Slot::MainHand)
+                && records
+                    .items
+                    .get(&s.item)
+                    .and_then(|d| d.skill.as_deref())
+                    .is_some_and(|k| k.ends_with("blades") || k == "daggers")
+        })
+    });
+    let show = playing && blade;
+    let mut q = world.query::<(&BodyPart, &mut engine::render::MeshRenderer)>();
+    for (p, mut r) in q.iter_mut(world) {
+        if p.owner == h
+            && matches!(p.bone, Bone::Sword | Bone::Blade | Bone::Sheath)
+            && r.visible != show
+        {
+            r.visible = show;
+        }
+    }
+}

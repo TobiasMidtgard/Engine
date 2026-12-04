@@ -4383,6 +4383,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpg"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine",
+ "engine_anim",
+ "engine_character",
+ "engine_combat",
+ "engine_foliage",
+ "engine_movement",
+ "engine_physics",
+ "engine_rpg",
+ "engine_softbody",
+ "engine_ui",
+ "engine_weather",
+ "flate2",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "rstar"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

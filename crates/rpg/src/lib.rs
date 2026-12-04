@@ -381,6 +381,20 @@ impl Plugin for RpgPlugin {
             "A teacher: skills and rank 1 Apprentice (to 49), 2 Adept (74), 3 Expert (99), \
              4 Master (100).",
         );
+        // Saves keep what a body is and has, and what lies and is kept in the world (on the
+        // entities marked `Saved`; `CharacterStats` is derived again).
+        {
+            use engine_world::SaveAppExt;
+            app.save_component::<Attributes>()
+                .save_component::<Vitals>()
+                .save_component::<Skills>()
+                .save_component::<Progress>()
+                .save_component::<Belongings>()
+                .save_component::<WorldItem>()
+                .save_component::<ItemContainer>()
+                .save_component::<Merchant>()
+                .save_component::<Trainer>();
+        }
         app.add_systems(
             Update,
             (

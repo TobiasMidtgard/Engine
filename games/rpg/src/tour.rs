@@ -1,0 +1,371 @@
+//! `--tour <dir>`: shoots every screen headless, at 2560x1440 by default: the title, making a
+//! character (two origins), play in the yard, the inventory, the character sheet, inside the
+//! farmhouse, the saves and the pause menu. Each shot waits for the people to be built.
+
+use std::path::PathBuf;
+
+use engine::core::time::TimeSource;
+use engine::prelude::*;
+use engine_character::BuiltCharacter;
+use serde_json::json;
+
+use crate::flow::{self, hero};
+use crate::{saves, stage};
+
+struct Step {
+    name: &'static str,
+    enter: fn(&mut World),
+    /// Frames to wait after `enter` (and after the hero is built) before the shot.
+    frames: u32,
+    /// Run just before the shot.
+    check: Option<fn(&mut World)>,
+}
+
+/// Where the tour is.
+#[derive(Resource, Debug, Clone)]
+pub struct Tour {
+    pub dir: PathBuf,
+    step: usize,
+    waited: u32,
+    entered: bool,
+    shot: bool,
+}
+
+fn call(world: &mut World, name: &str, args: serde_json::Value) {
+    if let Err(e) = engine::core::registry::call_api(world, name, args) {
+        tracing::warn!("tour: {name}: {e}");
+    }
+}
+
+fn steps() -> Vec<Step> {
+    vec![
+        Step {
+            name: "01_title",
+            enter: flow::show_title,
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "02_create_valley_hand",
+            enter: flow::new_game,
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "03_create_lamplighter",
+            enter: |w| {
+                let _ = flow::creation_action(w, "origin:lamplighter");
+                let _ = flow::creation_action(w, "point:agility");
+                let _ = flow::creation_action(w, "keepsake:lucky_chit");
+                let _ = flow::creation_action(w, "face:random");
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "04_play_yard",
+            enter: |w| {
+                let _ = flow::creation_action(w, "origin:valley_hand");
+                let _ = flow::begin(w);
+                let _ = flow::spawn_hero(w, stage::SPAWN);
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "05_farmhouse",
+            enter: |w| {
+                let _ = flow::spawn_hero(w, DVec3::new(-6.6, 0.21, -7.4));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "06_inventory",
+            enter: |w| {
+                call(w, "rpg.give", json!({"item": "arming_sword", "count": 1}));
+                call(w, "rpg.equip", json!({"item": "arming_sword"}));
+                call(w, "rpg.give", json!({"item": "apple", "count": 3}));
+                call(w, "rpg.give", json!({"item": "healing_potion", "count": 2}));
+                call(w, "rpg.give", json!({"item": "leather", "count": 4}));
+                let _ = engine_ui::screens::show(
+                    w,
+                    "inventory",
+                    &json!({"owner": engine_movement::play::PILOT_NAME}),
+                );
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "07_character_sheet",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                for (skill, xp, n) in [
+                    ("athletics", 30.0, 40),
+                    ("one_handed_blades", 25.0, 30),
+                    ("sneak", 20.0, 20),
+                    ("alchemy", 20.0, 10),
+                ] {
+                    for i in 0..n {
+                        call(
+                            w,
+                            "rpg.use_skill",
+                            json!({"skill": skill, "xp": xp, "difficulty": 30, "subject": format!("tour {i}")}),
+                        );
+                    }
+                }
+                let _ = engine_ui::screens::show(w, "skills", &json!({}));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "08_saves",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let _ = saves::write(w, "save_1");
+                let _ = saves::write(w, "quicksave");
+                let _ = engine_ui::screens::show(w, "saves", &json!({"mode": "load"}));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "09_quickloaded",
+            enter: quickload_start,
+            frames: 30,
+            check: Some(quickload_check),
+        },
+        Step {
+            name: "10_pause",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let _ = engine_ui::screens::show(w, "pause", &json!({}));
+            },
+            frames: 20,
+            check: None,
+        },
+    ]
+}
+
+/// Changes the world after the quicksave (the hearth sword taken, every container emptied,
+/// three hours waited, an axe and 500 xp given, the player sent across the yard), then
+/// quickloads. [`quickload_check`] compares the world with the file once it is back.
+fn quickload_start(w: &mut World) {
+    engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+    let mut q = w.query::<(Entity, &Name)>();
+    let sword = q
+        .iter(w)
+        .find(|(_, n)| n.as_str() == "hearth sword")
+        .map(|(e, _)| e);
+    if let Some(e) = sword {
+        w.despawn(e);
+    }
+    let mut q = w.query::<&mut engine_rpg::ItemContainer>();
+    for mut c in q.iter_mut(w) {
+        c.rolled = true;
+        c.stacks.clear();
+    }
+    if let Some(mut c) = w.get_resource_mut::<engine::world::GameClock>() {
+        c.seconds += 3.0 * 3600.0;
+    }
+    call(w, "rpg.give", json!({"item": "great_axe"}));
+    call(w, "rpg.grant_xp", json!({"xp": 500}));
+    call(w, "rpg.drop", json!({"item": "apple"}));
+    let _ = flow::spawn_hero(w, DVec3::new(9.0, 0.0, 2.0));
+    if let Err(e) = saves::load(w, "quicksave") {
+        tracing::warn!("tour: quickload: {e}");
+    }
+}
+
+/// After the quickload: everything the save keeps (each kept thing in the world with each of
+/// its kept parts, every kept resource) is what the quicksave file holds. The clock and the play
+/// time have run on for the frames since, and the player may have settled a little; those get
+/// a small allowance and the report says by how much. Writes `quickload_check.txt`.
+fn quickload_check(w: &mut World) {
+    let mut report = Vec::new();
+    let mut notes = Vec::new();
+    if w.resource::<saves::Loading>().0.is_some() {
+        report.push("the load has not finished".to_string());
+    }
+    let file = match saves::read_body(w, "quick") {
+        Ok(b) => b,
+        Err(e) => {
+            report.push(format!("no quicksave to compare with: {e}"));
+            serde_json::Value::Null
+        }
+    };
+    let (_, now) = engine::save::capture(w, "check", engine::world::SaveKind::Manual);
+    let names = |b: &serde_json::Value| -> std::collections::BTreeMap<u64, serde_json::Value> {
+        b["entities"]
+            .as_array()
+            .map(|l| {
+                l.iter()
+                    .filter_map(|e| Some((e["id"].as_u64()?, e["components"].clone())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (then, here) = (names(&file), names(&now));
+    let label = |c: &serde_json::Value, id: u64| {
+        c["Name"]
+            .as_str()
+            .map_or_else(|| format!("#{id:x}"), str::to_string)
+    };
+    let hero = saves::hero_id().0;
+    let mut parts = 0;
+    for (id, comps) in &then {
+        let Some(now_comps) = here.get(id) else {
+            report.push(format!("{} is missing", label(comps, *id)));
+            continue;
+        };
+        let Some(map) = comps.as_object() else {
+            continue;
+        };
+        for (k, v) in map {
+            parts += 1;
+            let n = &now_comps[k];
+            if saves::same_value(n, v) {
+                continue;
+            }
+            if *id == hero && k == "Transform" {
+                let at = |t: &serde_json::Value| {
+                    serde_json::from_value::<Transform>(t.clone()).unwrap_or_default()
+                };
+                let (a, b) = (at(v), at(n));
+                let d = a.translation.distance(b.translation);
+                let turn = a.rotation.angle_between(b.rotation).to_degrees();
+                notes.push(format!(
+                    "the player stands {d:.3} m and {turn:.1} degrees off"
+                ));
+                if d > 0.05 || turn > 2.0 {
+                    report.push(format!("the player is {d:.2} m from where they were saved"));
+                }
+                continue;
+            }
+            report.push(format!("{}: {k} differs", label(comps, *id)));
+        }
+    }
+    for (id, comps) in &here {
+        if !then.contains_key(id) {
+            report.push(format!(
+                "{} is there but not in the save",
+                label(comps, *id)
+            ));
+        }
+    }
+    let mut resources = 0;
+    if let Some(map) = file["resources"].as_object() {
+        for (k, v) in map {
+            resources += 1;
+            let n = &now["resources"][k];
+            if saves::same_value(n, v) {
+                continue;
+            }
+            let num = |x: &serde_json::Value, f: &str| x[f].as_f64().unwrap_or(f64::NAN);
+            match k.as_str() {
+                "GameClock" => {
+                    let d = num(n, "seconds") - num(v, "seconds");
+                    notes.push(format!(
+                        "the clock ran on {d:.0} game seconds since the load"
+                    ));
+                    let same = |f: &str| n[f] == v[f];
+                    if !(0.0..=120.0).contains(&d)
+                        || !same("timescale")
+                        || !same("first_day_of_year")
+                    {
+                        report.push(format!("the clock differs by {d:.0} s"));
+                    }
+                }
+                "Playtime" => {
+                    let d = num(n, "secs") - num(v, "secs");
+                    notes.push(format!("play time ran on {d:.1} s since the load"));
+                    if !(0.0..=5.0).contains(&d) {
+                        report.push(format!("play time differs by {d:.1} s"));
+                    }
+                }
+                _ => report.push(format!("{k} differs")),
+            }
+        }
+    }
+    let head = if report.is_empty() {
+        format!(
+            "quickload round trip: exact ({} kept things, {parts} parts, {resources} resources: \
+             the yard, the containers, the clock, the journal, the player)",
+            then.len()
+        )
+    } else {
+        format!("quickload round trip: {}", report.join("; "))
+    };
+    let text = std::iter::once(head)
+        .chain(notes)
+        .collect::<Vec<_>>()
+        .join("\n");
+    tracing::info!("tour: {text}");
+    let dir = w.resource::<Tour>().dir.clone();
+    let _ = std::fs::write(dir.join("quickload_check.txt"), text + "\n");
+}
+
+/// Adds the tour: fixed time steps and the shot runner.
+pub fn install(app: &mut App, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual {
+            step_secs: 1.0 / 20.0,
+        });
+    app.insert_resource(Tour {
+        dir,
+        step: 0,
+        waited: 0,
+        entered: false,
+        shot: false,
+    })
+    .add_systems(Last, run);
+}
+
+fn hero_built(world: &mut World) -> bool {
+    match hero(world) {
+        None => true,
+        Some(h) => world.get::<BuiltCharacter>(h).is_some(),
+    }
+}
+
+fn run(world: &mut World) {
+    let steps = steps();
+    let mut tour = world.resource::<Tour>().clone();
+    let Some(step) = steps.get(tour.step) else {
+        world.write_message(engine::core::app::AppExit::Success);
+        return;
+    };
+    if !tour.entered {
+        tracing::info!("tour: {}", step.name);
+        (step.enter)(world);
+        tour.entered = true;
+        tour.waited = 0;
+        world.insert_resource(tour);
+        return;
+    }
+    if tour.shot {
+        if !world.resource::<Screenshots>().has_pending() {
+            tour.step += 1;
+            tour.entered = false;
+            tour.shot = false;
+        }
+        world.insert_resource(tour);
+        return;
+    }
+    if hero_built(world) {
+        tour.waited += 1;
+    }
+    if tour.waited >= step.frames {
+        if let Some(check) = step.check {
+            check(world);
+        }
+        let path = tour.dir.join(format!("{}.png", step.name));
+        world.resource_mut::<Screenshots>().request(path);
+        tour.shot = true;
+    }
+    world.insert_resource(tour);
+}
