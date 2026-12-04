@@ -148,8 +148,11 @@ fn reflected_hit_lit(p: vec3<f32>, dir: vec3<f32>, t: f32, s: RaySurface, lights
                 * v_smith_ggx_correlated(n_dot_v, n_dot_l, alpha) * f_schlick(f0, saturate(dot(l, h)));
         }
     }
-    // The nearest lamps, through shadow rays.
+    // The nearest lamps, through shadow rays; a lamp in another room only through its openings
+    // (`lamp_reaches`, as `shade_surface` has it).
     let lights = min(frame.counts.x, lights_most);
+    // (The room off the surface toward the side it faces: a wall's outside is not in it.)
+    let here = select(0u, sky_volume_at(p + n * 0.05), lights > 0u);
     for (var i = 0u; i < lights; i++) {
         let pl = point_lights[i];
         let to_light = pl.position_range.xyz - p;
@@ -159,6 +162,7 @@ fn reflected_hit_lit(p: vec3<f32>, dir: vec3<f32>, t: f32, s: RaySurface, lights
         let ld = to_light * inverseSqrt(max(dist2, 1e-8));
         let nl = dot(n, ld);
         if (nl <= 0.0) { continue; }
+        if (!lamp_reaches(lamp_room(pl), here, pl.position_range.xyz, lift)) { continue; }
         let to_lamp = pl.position_range.xyz - lift;
         let len = length(to_lamp);
         if (len >= 1e-4 && !hit_unshadowed(lift, to_lamp / len, len)) { continue; }

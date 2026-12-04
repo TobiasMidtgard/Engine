@@ -205,8 +205,11 @@ fn hit_radiance_with(p: vec3<f32>, n: vec3<f32>, t: f32, spacing: f32, albedo: v
                 * canopy_ray_transmittance(lift, l);
         }
     }
-    // Point lights, the nearest few through shadow rays.
+    // Point lights, the nearest few through shadow rays; a lamp in another room only through
+    // its openings (`lamp_reaches`, as `shade_surface` has it).
     let lights = min(frame.counts.x, lights_most);
+    // (The room off the surface toward the side it faces: a wall's outside is not in it.)
+    let here = select(0u, sky_volume_at(p + n * 0.05), lights > 0u);
     for (var i = 0u; i < lights; i++) {
         let pl = point_lights[i];
         let to_light = pl.position_range.xyz - p;
@@ -215,6 +218,7 @@ fn hit_radiance_with(p: vec3<f32>, n: vec3<f32>, t: f32, spacing: f32, albedo: v
         if (dist2 > range * range) { continue; }
         let nl = dot(n, to_light) * inverseSqrt(max(dist2, 1e-8));
         if (nl <= 0.0) { continue; }
+        if (!lamp_reaches(lamp_room(pl), here, pl.position_range.xyz, lift)) { continue; }
         if (!visible(lift, pl.position_range.xyz)) { continue; }
         let falloff = sq(saturate(1.0 - sq(dist2 / (range * range)))) / max(dist2, sq(pl.color_radius.w));
         light += pl.color_radius.rgb * falloff * nl;
