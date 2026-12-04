@@ -382,6 +382,10 @@ declare quests: {
 	console: (command: string) -> string,
 	--- The story clock: game hours since the game began.
 	hours: () -> number,
+	--- Whether someone ("player": the player) is in a place: its room, else its radius.
+	at_place: (name: string, place: string) -> boolean,
+	--- Whether someone of that name died ("Bandit*": anyone whose name starts so).
+	dead: (name: string) -> boolean,
 }
 
 -- How a shape looks: a color by name ("cyan", "orange", ...) or as a vec3, or a table
@@ -637,6 +641,10 @@ const DIALOGUE_FIELDS: &str =
 \t--- Says a node's lines as barks over the speakers' heads while play goes on (the node
 \t--- group's best fit; nil when none fits). opts: owner, chooser.
 \tbark: (path: string, node: string, opts: ConversationOptions?) -> Conversation?,
+\t--- Plays a node as a scene: its lines over the speakers' heads while the player walks
+\t--- about, each waiting while the player is out of earshot. opts: owner, actors (one dying
+\t--- ends it), earshot (14 m; 0 never waits), pace.
+\tscene: (path: string, node: string?, opts: ConversationOptions?) -> Conversation,
 \t--- How checks roll: { dice = \"2d6\" or \"d20\", difficulty = \"easy\", \"normal\" or
 \t--- \"hard\", luck = true }; any of them. Returns them all.
 \tsettings: (t: { [string]: any }?) -> { [string]: any },

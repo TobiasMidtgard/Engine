@@ -1802,6 +1802,12 @@ pub struct StageDef {
     /// A cutscene played as it starts: its path, or `{"path": ..., "at": "Entity name"}`
     /// (played from that entity, as `script.cutscene`'s `at`).
     pub cutscene: Json,
+    /// What it does as it starts, in order (Skyrim's stage fragments, as data): bring someone
+    /// in (`{"spawn": "Kit Fenn", "at": "tavern.common"}`), take them out, put a script on a
+    /// prop, call any API (`{"api": "fire.ignite", "args": {"at": "tavern"}}`), start a scene,
+    /// wait to an hour, start a quest. See [`crate::quest_do`].
+    #[serde(rename = "do", skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<Json>,
     /// Where the editor draws its card, `[x, y]`.
     pub position: Option<(f32, f32)>,
 }
@@ -2011,6 +2017,9 @@ pub struct QuestBook {
     /// Changes for the UI's journal, sent after the frame's tick.
     #[serde(skip)]
     mirror: Vec<(String, Json)>,
+    /// The stages started whose `do` is still to be done: (quest, stage, actions).
+    #[serde(skip)]
+    pub actions: Vec<(String, String, Vec<Json>)>,
 }
 
 impl QuestBook {
@@ -2230,6 +2239,10 @@ impl QuestBook {
         facts.version += 1;
         if let Some(c) = st.cutscene_args() {
             self.mirror.push(("script.cutscene".into(), c));
+        }
+        if !st.actions.is_empty() {
+            self.actions
+                .push((def.id.clone(), stage.to_string(), st.actions.clone()));
         }
         if st.complete || st.fail {
             run.active.retain(|s| s != stage);
@@ -2608,6 +2621,7 @@ impl QuestBook {
     pub fn clear_mirror(&mut self) {
         self.mirror.clear();
         self.events_out.clear();
+        self.actions.clear();
     }
 
     /// Whether quest `id` could start now (inactive, or a job whose time has come).
@@ -2656,6 +2670,12 @@ pub struct RunInfo {
     pub error: Option<String>,
     /// Barks (`<<barks>>`, `dialogue.bark`): said over the speakers' heads while play goes on.
     pub bark: bool,
+    /// A scene (`dialogue.scene`): said in the world while the player walks about.
+    pub scene: bool,
+    /// Whose line waits for the player to come within earshot ("" when none does).
+    pub earshot_of: String,
+    /// What ended it early ("Kit Fenn died").
+    pub ended_by: String,
     /// The skill checks among the options shown now.
     pub checks: Vec<CheckInfo>,
     /// Options left out for now: white checks failed, until the skill is higher.
@@ -2810,7 +2830,7 @@ fn speaker_entity(world: &mut World, name: &str, owner: Option<Entity>) -> Optio
             }
         }
     }
-    named(world, name)
+    cast(world, name)
 }
 
 /// `speaker` says `text` for `secs` real seconds, over their head (over `owner` when no one
@@ -2877,6 +2897,89 @@ pub fn bark_say(
     barks.version += 1;
 }
 
+/// `__story_speak(run, speaker, text, kind, tags, line_id, secs, owner)`.
+type SpeakArgs = (
+    u64,
+    Option<String>,
+    String,
+    String,
+    Option<Vec<String>>,
+    String,
+    f32,
+    mlua::Value,
+);
+
+/// Moods a line's Yarn tags can carry (engine_world's speech contract).
+const MOODS: [&str; 8] = [
+    "angry", "afraid", "sad", "happy", "pained", "whisper", "shout", "scared",
+];
+
+/// Tells everyone who shows or voices lines that `speaker` says `text` now (engine_world
+/// `SpokenLine`: Animation moves the face, Audio voices it and writes subtitles). `kind` is
+/// `conversation`, `bark`, `narration` or `shout`; a `#shout` tag makes any line a shout.
+/// Nothing happens in a world without the speech contract.
+#[allow(clippy::too_many_arguments)]
+pub fn speak(
+    world: &mut World,
+    run: u64,
+    speaker: &str,
+    text: &str,
+    kind: &str,
+    tags: &[String],
+    line_id: &str,
+    secs: f32,
+    owner: Option<Entity>,
+) {
+    use engine_world::{LineKind, SpokenLine};
+    if !world.contains_resource::<bevy_ecs::message::Messages<SpokenLine>>() {
+        return;
+    }
+    let mood = tags
+        .iter()
+        .find(|t| MOODS.contains(&t.as_str()))
+        .cloned()
+        .unwrap_or_default();
+    let kind = match kind {
+        _ if mood == "shout" => LineKind::Shout,
+        "bark" => LineKind::Bark,
+        "narration" => LineKind::Narration,
+        "shout" => LineKind::Shout,
+        _ => LineKind::Conversation,
+    };
+    let me = crate::quest_world::player(world);
+    let entity = if speaker.is_empty() {
+        None
+    } else if speaker.eq_ignore_ascii_case("player") || speaker == "You" {
+        me
+    } else {
+        speaker_entity(world, speaker, owner).or(owner)
+    };
+    let kind = if entity.is_none() && speaker.is_empty() {
+        LineKind::Narration
+    } else {
+        kind
+    };
+    // Said to the player, or (the player's own line) to whoever they talk with.
+    let to = if entity.is_some() && entity == me {
+        owner
+    } else if kind == LineKind::Bark {
+        None
+    } else {
+        me
+    };
+    world.write_message(SpokenLine {
+        speaker: entity,
+        speaker_name: speaker.to_string(),
+        line_id: line_id.to_string(),
+        text: text.to_string(),
+        kind,
+        to,
+        mood,
+        secs: secs.max(0.0),
+        run,
+    });
+}
+
 /// Lines whose time is up go (every frame, real time).
 fn age_barks(world: &mut World) {
     let dt = world
@@ -2938,6 +3041,7 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
     use crate::access::{read_world_as, shared, with_world_as};
     use mlua::{Table, Value};
     let g = lua.globals();
+    crate::scenes::install(lua)?;
 
     // facts: a table whose reads and writes go to StoryFacts.
     let facts = lua.create_table()?;
@@ -3256,6 +3360,33 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
         )?,
     )?;
     g.set(
+        "__story_speak",
+        lua.create_function(
+            |lua, (run, speaker, text, kind, tags, line_id, secs, owner): SpeakArgs| {
+                let owner = match &owner {
+                    Value::UserData(ud) => {
+                        ud.borrow::<crate::entity::EntityRef>().ok().map(|e| e.0)
+                    }
+                    _ => None,
+                };
+                with_world_as(lua, "dialogue", |w| {
+                    speak(
+                        w,
+                        run,
+                        speaker.as_deref().unwrap_or(""),
+                        &text,
+                        &kind,
+                        &tags.unwrap_or_default(),
+                        &line_id,
+                        secs,
+                        owner,
+                    );
+                    Ok(())
+                })
+            },
+        )?,
+    )?;
+    g.set(
         "__story_dt",
         lua.create_function(|lua, ()| {
             read_world_as(lua, "dialogue", |w| {
@@ -3417,6 +3548,44 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     ),
                     "hours" => json!(crate::quest_world::game_hours(w)),
                     "hour" => json!(crate::quest_world::game_hours(w).rem_euclid(24.0)),
+                    "dead" | "count_dead" => {
+                        let n = w
+                            .get_resource::<crate::quest_world::StoryWorld>()
+                            .map_or(0, |s| {
+                                s.dead
+                                    .iter()
+                                    .filter(|d| crate::quest_world::glob(&text, d))
+                                    .count()
+                            });
+                        if what == "dead" {
+                            json!(n > 0)
+                        } else {
+                            json!(n)
+                        }
+                    }
+                    "alive" | "count_alive" => {
+                        let dead = w
+                            .get_resource::<crate::quest_world::StoryWorld>()
+                            .map(|s| s.dead.clone())
+                            .unwrap_or_default();
+                        let n = w
+                            .query::<&engine_core::prelude::Name>()
+                            .iter(w)
+                            .filter(|n| {
+                                crate::quest_world::glob(&text, n.as_str())
+                                    && !dead.contains(n.as_str())
+                            })
+                            .count();
+                        if what == "alive" {
+                            json!(n > 0)
+                        } else {
+                            json!(n)
+                        }
+                    }
+                    "at_place" => {
+                        let place = b.clone().unwrap_or_default();
+                        json!(crate::quest_world::at_place(w, &text, &place))
+                    }
                     _ => Json::Null,
                 })
             })?;
@@ -3468,6 +3637,9 @@ pub(crate) fn run_story(world: &mut World) {
             sw.push(e, h);
         }
     }
+    crate::quest_do::run_actions(world, false);
+    crate::quest_do::keep_standing(world);
+    crate::scenes::step_walks(world);
     send_to_journal(world);
     sync_markers(world);
 }
@@ -4043,7 +4215,15 @@ pub fn player_near(world: &mut World, name: &str, meters: f64) -> bool {
     let Some(p) = crate::spots::find_chooser(world, None) else {
         return false;
     };
-    let Some(e) = named(world, name) else {
+    let Some(e) = cast(world, name) else {
+        // A room's name (engine_world's interiors): inside it.
+        if let Some(at) = crate::quest_world::pos_of(world, p)
+            && let Some(room) = world
+                .get_resource::<engine_world::Indoors>()
+                .and_then(|i| i.room(name))
+        {
+            return room.contains(at);
+        }
         // A place's id: inside it (or within `meters` of its edge).
         let place = world
             .get_resource::<crate::quest_world::StoryWorld>()
@@ -4080,6 +4260,22 @@ pub(crate) fn named(world: &mut World, name: &str) -> Option<Entity> {
         .iter(world)
         .find(|(_, n)| n.as_str() == name)
         .map(|(e, _)| e)
+}
+
+/// The one a line's speaker or a stage direction names: by name, else whoever has that Talk
+/// tag (a line by "Innkeeper" is said by the game's innkeeper, whatever her name is).
+pub(crate) fn cast(world: &mut World, name: &str) -> Option<Entity> {
+    named(world, name).or_else(|| {
+        let tag = name.trim().to_lowercase().replace(' ', "_");
+        if tag.is_empty() {
+            return None;
+        }
+        world
+            .query::<(Entity, &crate::quest_world::Talk)>()
+            .iter(world)
+            .find(|(_, t)| t.tags.contains(&tag))
+            .map(|(e, _)| e)
+    })
 }
 
 // ------------------------------------------------------------------------------- the API
@@ -4239,6 +4435,23 @@ pub(crate) fn register(app: &mut engine_core::App) {
         },
     );
     app.register_api(
+        "story.scene",
+        "Plays a .yarn node as a scene: its lines said over the speakers' heads while the \
+         player walks about, each waiting while the player is out of earshot of its speaker: \
+         {path, node: \"Start\", owner: \"Kit Fenn\" (whose script runs its commands; an actor), \
+         actors: [names] (one dying ends it), earshot: 14 (m; 0 never waits), pace: 1}. \
+         Returns its id.",
+        r#"{"path": "dialogue/valley/courier", "node": "Dying", "owner": "Kit Fenn"}"#,
+        |world, args| {
+            let path = args
+                .get("path")
+                .and_then(Json::as_str)
+                .ok_or("pass the .yarn file as \"path\"")?
+                .to_string();
+            crate::quest_do::start_scene(world, &path, &args).map(|id| json!({ "id": id }))
+        },
+    );
+    app.register_api(
         "story.state",
         "The conversations: the newest one going (its node, the line shown, its options and \
          their skill checks with the odds, what it waits for, the nodes it went through, the \
@@ -4390,6 +4603,12 @@ pub(crate) fn register(app: &mut engine_core::App) {
                 if args.get("reset").and_then(Json::as_bool) == Some(true) {
                     book.runs.clear();
                 }
+            }
+            if args.get("reset").and_then(Json::as_bool) == Some(true) {
+                if let Some(mut sw) = world.get_resource_mut::<crate::quest_world::StoryWorld>() {
+                    sw.standing.clear();
+                }
+                crate::quest_do::restore_standing(world);
             }
             if let Some(id) = args.get("start").and_then(Json::as_str) {
                 start_quest(world, id, None)?;

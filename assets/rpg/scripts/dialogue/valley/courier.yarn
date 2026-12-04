@@ -1,0 +1,23 @@
+// Kit Fenn's death, a scene (A Rat in the Cellar, stage courier): said in the common room
+// while the player walks about. Kit's last words are the wiki's; THE OTHER LINES ARE
+// STAND-INS. Stage directions: walk, pose, face, wait_near, camera, die (scenes.rs). The
+// conversation camera holds on Kit only for his last words, once the player is beside him.
+
+title: Arrives
+---
+<<walk "Kit Fenn" "tavern.hearth" wait>>
+<<pose "Kit Fenn" slumped>>
+Innkeeper: Gods. Get him by the fire. Somebody run for the healer!
+Kit Fenn: No healer. There's no time for a healer. #pained
+<<face "Kit Fenn" player>>
+Kit Fenn: You. Come here. #pained
+<<wait_near player "Kit Fenn" 2.5>>
+<<camera "Kit Fenn">>
+Kit Fenn: You're nobody, aren't you. No seal. Good. Then they can't see you. #whisper
+Kit Fenn: Take this to Ivo Tarrant, at the Charter House, on the Ledger Floor. #whisper
+<<give kits_case>>
+Kit Fenn: Don't let them seal it. Don't let them seal you. #whisper
+<<die "Kit Fenn">>
+<<camera off>>
+Innkeeper: He's gone. And my husband not even back with the healer. #sad
+===

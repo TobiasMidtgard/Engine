@@ -1,0 +1,48 @@
+{
+  "id": "boat_on_the_lake",
+  "title": "The Boat on the Lake",
+  "kind": "side",
+  "giver": "A fisherman on the jetty",
+  "giver_title": "Fisherman",
+  "region": "the Valley",
+  "summary": "An empty, dry boat drifts onto the beach every morning. It belongs to a man who left the Valley a year ago for the Gilded Ascent and never wrote.",
+  "roles": [{ "id": "fisherman", "tag": "fisherman", "optional": true }],
+  "start": "ask",
+  "stages": [
+    {
+      "id": "ask",
+      "do": [
+        { "spawn": "Fisherman", "at": "jetty", "person": "fisherman", "tags": ["fisherman"], "unless_tag": "fisherman" }
+      ],
+      "objectives": [{ "text": "Ask the fisherman about the boat", "at": "@fisherman", "done_when": "$boat_asked" }],
+      "next": [{ "to": "watch" }],
+      "position": [0, 0]
+    },
+    {
+      "id": "watch",
+      "log": "Every morning an empty boat drifts onto the beach, dry as a bone. The fisherman says it belonged to a man who went to the Gilded Ascent a year ago.",
+      "objectives": [{ "text": "Watch the beach at dawn", "at": "beach", "done_when": "hour() >= 5 and hour() < 8 and inside(\"beach\")" }],
+      "next": [{ "to": "boat" }],
+      "position": [420, 0]
+    },
+    {
+      "id": "boat",
+      "do": [
+        { "spawn": "Empty boat", "at": "beach", "script": "actors/empty_boat" }
+      ],
+      "objectives": [{ "text": "Search the boat", "at": "Empty boat", "done_when": "$boat_searched" }],
+      "next": [{ "to": "report" }],
+      "position": [840, 0]
+    },
+    {
+      "id": "report",
+      "log": "Under the boat's seat, a letter in oilcloth, never sent. It names the Fifth Reserve.",
+      "objectives": [{ "text": "Tell the fisherman what you found", "at": "@fisherman", "done_when": "$boat_reported" }],
+      "next": [{ "to": "done" }],
+      "position": [1260, 0]
+    },
+    { "id": "done", "complete": true, "set": { "owns_boat": true }, "position": [1680, 0] }
+  ],
+  "rewards": { "xp": 70 },
+  "track": true
+}

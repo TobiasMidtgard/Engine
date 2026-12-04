@@ -1,0 +1,53 @@
+// Services anyone can offer, as topics (shown while their when: holds). The commands call
+// the RPG (engine_rpg): <<trade>> opens the speaker's trade screen and waits for it to close;
+// <<train>> pays them to raise their skill; <<rent_room 10>> pays for a bed and sleeps till
+// morning. ok() is whether the last one worked, and why() what stopped it. STAND-IN LINES.
+
+title: Trade
+topic: What do you have for sale?
+when: speaker_has("Merchant") or speaker_tag("merchant")
+---
+_: Have a look. Prices are what they are.
+<<trade>>
+<<if not ok()>>
+    _: Not today. {why()}
+<<endif>>
+===
+
+title: Train
+topic: Can you teach me?
+when: speaker_has("Trainer")
+---
+_: I can. It isn't free, and it isn't quick.
+-> Teach me. (pays for one point)
+    <<train>>
+    <<if ok()>>
+        _: There. Do it again a hundred times, and you'll know it.
+    <<else>>
+        _: Not yet. {why()}
+    <<endif>>
+-> Another time.
+===
+
+title: Rent
+topic: I need a bed for the night. (10 chits)
+when: speaker_tag("innkeeper") and not quest_reached("a_rat_in_the_cellar", "fire")
+---
+<<rent_room 10>>
+<<if ok()>>
+    _: Upstairs, second door.
+<<else>>
+    _: Ten chits. {why()}
+<<endif>>
+===
+
+title: Rumours
+topic: Heard anything?
+when: speaker_tag("innkeeper") or speaker_tag("gossip")
+---
+=> _: The well's a hand lower than it was at midsummer. Nobody can say why. <<if not quest_reached("a_rat_in_the_cellar", "fire")>>
+=> _: Wolves down at the woodline again. The shepherd's lost two. <<if not quest_done("wolves_at_the_woodline")>>
+=> _: There's a boat comes ashore every morning with nobody in it. Ask the fisherman. <<if not quest_done("boat_on_the_lake")>>
+=> _: The arena's trainer wants fresh faces. First blood wins. <<if not quest_done("first_blood")>>
+=> _: Quiet, for once.
+===

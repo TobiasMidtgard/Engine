@@ -1,0 +1,38 @@
+// The Valley's shared way to talk to someone: anyone with a Talk component and no file of
+// their own talks from here (their best Greeting, then their topics until Goodbye).
+// Greetings and topics are looked for in the speaker's own file first, then in every file of
+// dialogue/shared/, so the opening's topics (opening.yarn, road.yarn, jobs.yarn) are one
+// node each. `_: line` is said by whoever you are talking to. ALL LINES ARE STAND-INS until
+// the story is written, except where a file says otherwise.
+
+title: Talk
+---
+<<talk>>
+===
+
+title: Greeting
+when: always
+---
+=> _: Morning.
+=> _: You're Ostrow's hand, aren't you?
+=> _: Something you need?
+===
+
+title: Greeting
+when: hour() < 6 or hour() >= 21
+---
+=> _: Late to be about.
+=> _: Can't sleep either?
+===
+
+title: Greeting
+when: $health > 0 and $health < 40
+---
+=> _: You're bleeding. Sit down before you fall down.
+===
+
+title: Greeting
+when: $known_in_valley and quest_done("a_rat_in_the_cellar")
+---
+=> _: You're the one from the tavern. Before it burned.
+===

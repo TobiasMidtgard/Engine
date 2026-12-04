@@ -1,0 +1,132 @@
+{
+  "id": "valley_dawn",
+  "title": "Wolves at Dawn",
+  "kind": "main",
+  "giver": "Ostrow",
+  "giver_title": "Farmer",
+  "region": "the Valley",
+  "summary": "STAND-IN TEXT. The Valley hand's first morning: wolves in Ostrow's sheepfold before light, and news at breakfast that the farm is sold.",
+  "start": "fold",
+  "stages": [
+    {
+      "id": "fold",
+      "log": "STAND-IN. Ostrow's dog woke the farm before light. Wolves are in the sheepfold.",
+      "do": [
+        {
+          "spawn": "Sheepfold wolf",
+          "count": 3,
+          "at": "sheepfold",
+          "api": "npc.spawn_animal",
+          "args": {
+            "species": "wolf",
+            "herd": 41,
+            "range": 12
+          }
+        },
+        {
+          "spawn": "Ostrow",
+          "at": "farm",
+          "person": "ostrow",
+          "tags": [
+            "farmer"
+          ]
+        }
+      ],
+      "objectives": [
+        {
+          "text": "Drive the wolves out of the sheepfold",
+          "at": "sheepfold",
+          "done_when": "count_dead(\"Sheepfold wolf*\") >= 2"
+        }
+      ],
+      "next": [
+        {
+          "to": "bitten"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "bitten",
+      "log": "STAND-IN. Two wolves dead and the third over the wall. One of them got its teeth into my arm before it went.",
+      "do": [
+        {
+          "remove": "Sheepfold wolf*"
+        },
+        {
+          "give": "bandage"
+        }
+      ],
+      "objectives": [
+        {
+          "text": "Bandage the bite",
+          "optional": true,
+          "on": {
+            "event": "use",
+            "when": "event(\"item\") == \"item.bandage\""
+          }
+        },
+        {
+          "text": "Tell Ostrow the fold is safe",
+          "at": "Ostrow",
+          "done_when": "$heard_farm_sold"
+        }
+      ],
+      "next": [
+        {
+          "to": "news"
+        }
+      ],
+      "position": [
+        420,
+        0
+      ]
+    },
+    {
+      "id": "news",
+      "log": "STAND-IN. Ostrow had news of his own: the farm is sold, and the new owner brings his own hands. He paid me what he owed and said the tavern in the village wants help.",
+      "do": [
+        {
+          "spawn": "Innkeeper",
+          "at": "tavern.common",
+          "person": "innkeeper",
+          "tags": [
+            "innkeeper"
+          ],
+          "unless_tag": "innkeeper"
+        }
+      ],
+      "objectives": [
+        {
+          "text": "Look for work at the village tavern",
+          "at": "tavern",
+          "done_when": "inside(\"tavern\")"
+        }
+      ],
+      "next": [
+        {
+          "to": "done"
+        }
+      ],
+      "position": [
+        840,
+        0
+      ]
+    },
+    {
+      "id": "done",
+      "complete": true,
+      "position": [
+        1260,
+        0
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 60
+  },
+  "track": true
+}

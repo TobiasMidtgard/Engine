@@ -1,0 +1,71 @@
+{
+  "id": "first_blood",
+  "title": "First Blood",
+  "kind": "side",
+  "giver": "The arena's trainer",
+  "giver_title": "Trainer",
+  "region": "the Valley",
+  "summary": "Three bouts in the arena: fists, blades, then anything goes. STAND-IN: a bout is won when the other fighter goes down, until NPC AI can yield.",
+  "roles": [{ "id": "trainer", "tag": "trainer", "optional": true }],
+  "start": "offer",
+  "stages": [
+    {
+      "id": "offer",
+      "do": [
+        { "spawn": "Arena trainer", "at": "arena", "person": "arena_trainer", "tags": ["trainer"], "unless_tag": "trainer" }
+      ],
+      "objectives": [{ "text": "Sign up for the bouts with the trainer", "at": "@trainer", "done_when": "$first_blood_signed" }],
+      "next": [{ "to": "fists" }],
+      "position": [0, 0]
+    },
+    {
+      "id": "fists",
+      "log": "The first bout is fists.",
+      "do": [
+        { "spawn": "Bout fighter 1", "at": "arena", "api": "npc.spawn", "args": { "skills": "rookie", "weapon": "claws", "faction": "rival", "squad": 21 }, "stand_in": "claws stand in for bare fists" }
+      ],
+      "objectives": [{ "text": "Win the bout with your fists", "at": "Bout fighter 1", "done_when": "dead(\"Bout fighter 1\") or $bout_1_won" }],
+      "next": [{ "to": "blades" }],
+      "position": [420, 0]
+    },
+    {
+      "id": "blades",
+      "log": "The second bout is blades.",
+      "do": [
+        { "remove": "Bout fighter 1" },
+        { "spawn": "Bout fighter 2", "at": "arena", "api": "npc.spawn", "args": { "skills": "rookie", "weapon": "sword", "faction": "rival", "squad": 21 } }
+      ],
+      "objectives": [{ "text": "Win the bout with a blade", "at": "Bout fighter 2", "done_when": "dead(\"Bout fighter 2\") or $bout_2_won" }],
+      "next": [{ "to": "anything" }],
+      "position": [840, 0]
+    },
+    {
+      "id": "anything",
+      "log": "The last bout: anything goes.",
+      "do": [
+        { "remove": "Bout fighter 2" },
+        { "spawn": "Bout fighter 3", "at": "arena", "api": "npc.spawn", "args": { "skills": "soldier", "weapon": "sword_and_shield", "faction": "rival", "squad": 21 } }
+      ],
+      "objectives": [{ "text": "Win the last bout, any way you can", "at": "Bout fighter 3", "done_when": "dead(\"Bout fighter 3\") or $bout_3_won" }],
+      "next": [{ "to": "paid" }],
+      "position": [1260, 0]
+    },
+    {
+      "id": "paid",
+      "do": [{ "remove": "Bout fighter 3" }],
+      "objectives": [{ "text": "Collect from the trainer", "at": "@trainer", "done_when": "$first_blood_paid" }],
+      "next": [{ "to": "done" }],
+      "position": [1680, 0]
+    },
+    {
+      "id": "done",
+      "complete": true,
+      "do": [
+        { "api": "rpg.train_free", "args": { "skills": ["unarmed", "one_handed"], "to": 25 }, "stand_in": "Unarmed and One-handed blades trained to 25 for free" }
+      ],
+      "position": [2100, 0]
+    }
+  ],
+  "rewards": { "xp": 80 },
+  "track": true
+}

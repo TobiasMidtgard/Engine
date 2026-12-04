@@ -1,0 +1,166 @@
+{
+  "id": "the_bell_road",
+  "title": "The Bell Road",
+  "kind": "main",
+  "giver": "Kit Fenn's last words",
+  "region": "the Bell Road",
+  "summary": "Carry Kit's case south down the Bell Road to the Gilded Ascent, with a caravan, a stranger's coat and two Seal Wardens somewhere behind you. STAND-IN: this is the first leg, to Halfbell and the Burnt Mill; the rest of the road comes with the traced map.",
+  "start_when": "quest_done(\"a_rat_in_the_cellar\")",
+  "start": "road",
+  "stages": [
+    {
+      "id": "road",
+      "log": "Kit Fenn said: take this to Ivo Tarrant, at the Charter House, on the Ledger Floor. Don't let them seal it. The river road runs down to Halfbell, where it meets the Bell Road.",
+      "objectives": [{ "text": "Follow the road to Halfbell", "at": "halfbell", "done_when": "inside(\"halfbell\")" }],
+      "next": [
+        { "to": "ditch", "when": "$case_handed_over" },
+        { "to": "halfbell", "when": "inside(\"halfbell\")" }
+      ],
+      "position": [0, 300]
+    },
+    {
+      "id": "ditch",
+      "log": "The wardens never got far. Their horses lie in a ditch by the road, and the case lies with them. Somebody else wants it too.",
+      "do": [
+        { "api": "rpg.spawn_item", "args": { "item": "kits_case", "count": 1, "at": "ditch" }, "stand_in": "Kit's case in the ditch by the dead horses" }
+      ],
+      "objectives": [
+        { "text": "Take Kit's case from the ditch", "at": "ditch", "done_when": "$has_kits_case > 0" },
+        { "text": "Follow the road to Halfbell", "at": "halfbell", "done_when": "inside(\"halfbell\")" }
+      ],
+      "next": [{ "to": "halfbell" }],
+      "position": [420, 120]
+    },
+    {
+      "id": "halfbell",
+      "log": "STAND-IN. Dawn at Halfbell, where the Valley road meets the Bell Road. A caravanserai, a notice board, food and beds, and the Dunmore & Daughters caravan leaving south at first bell.",
+      "do": [
+        { "spawn": "Imke Dunmore", "at": "halfbell.yard", "person": "imke_dunmore", "tags": ["caravan_master"] }
+      ],
+      "objectives": [
+        { "text": "Read the notice board", "optional": true, "at": "Halfbell notice board", "on": { "event": "use", "when": "event(\"target\") == \"Halfbell notice board\"" } },
+        { "text": "Buy food for the road", "optional": true, "on": { "event": "buy" } },
+        { "text": "Sleep in a bed at the caravanserai", "optional": true, "at": "halfbell.common", "done_when": "$rested > 0" },
+        { "text": "Ask the caravan master about the road south", "at": "Imke Dunmore" }
+      ],
+      "next": [
+        { "to": "caravan", "when": "$caravan_job" },
+        { "to": "on_foot", "when": "$walk_alone" }
+      ],
+      "position": [840, 300]
+    },
+    {
+      "id": "caravan",
+      "log": "Kit's coat got me a guard's place with the Dunmore & Daughters, once I had answered Imke Dunmore's questions.",
+      "objectives": [{ "text": "Ride with the caravan to the Burnt Mill", "at": "burnt_mill", "done_when": "inside(\"burnt_mill\")" }],
+      "next": [{ "to": "mill" }],
+      "position": [1260, 180]
+    },
+    {
+      "id": "on_foot",
+      "log": "I'll walk the Bell Road on my own.",
+      "objectives": [{ "text": "Walk the Bell Road south to the Burnt Mill", "at": "burnt_mill", "done_when": "inside(\"burnt_mill\")" }],
+      "next": [{ "to": "mill" }],
+      "position": [1260, 420]
+    },
+    {
+      "id": "mill",
+      "log": "The Burnt Mill: a ruined watermill where the road dips to cross the mill race. Carts stop at its trough to water their horses, and the gang in its shell watches them.",
+      "do": [
+        { "spawn": "Bandit", "count": 3, "at": "mill.yard", "api": "npc.spawn", "args": { "skills": "rookie", "weapon": "sword", "faction": "enemy", "squad": 6 } },
+        { "spawn": "Bandit archer", "at": "mill.floor", "api": "npc.spawn", "args": { "skills": "soldier", "weapon": "bow", "faction": "enemy", "squad": 6 } },
+        { "spawn": "Mill dog", "count": 2, "at": "mill.yard", "api": "npc.spawn_animal", "args": { "species": "wolf", "herd": 66, "range": 8 }, "stand_in": "wolves stand in for the dogs until NPC AI has dogs" },
+        { "spawn": "Old Sorrel", "at": "mill.cellar", "person": "old_sorrel", "tags": ["bandit_chief"], "api": "npc.spawn", "args": { "skills": "veteran", "weapon": "sword", "faction": "enemy", "squad": 6 }, "stand_in": "a sword for her boathook until combat has one" },
+        { "script": "actors/wheel_beam", "on": "Wheel beam" }
+      ],
+      "next": [
+        { "to": "catch_up", "when": "$case_handed_over != true" },
+        { "to": "bandits", "when": "$case_handed_over" }
+      ],
+      "position": [1680, 300]
+    },
+    {
+      "id": "catch_up",
+      "log": "The two Seal Wardens from the tavern caught up with me at the trough. Polite, patient, and very good at asking questions.",
+      "do": [
+        { "spawn": "Grey coat", "count": 2, "at": "mill.trough", "person": "seal_warden", "tags": ["warden"], "api": "npc.spawn", "args": { "skills": "veteran", "weapon": "sword", "faction": "rival", "squad": 7 } },
+        { "scene": "dialogue/valley/mill", "node": "CatchUp", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] }
+      ],
+      "objectives": [{ "text": "Fight, hide, lose them, or let the bandits have them", "at": "Grey coat 1" }],
+      "next": [
+        { "to": "ambush", "when": "$led_wardens_in or at_place(\"Grey coat 1\", \"mill.yard\")" },
+        { "to": "fought", "when": "count_dead(\"Grey coat*\") >= 2" },
+        { "to": "hid", "when": "$hid_in_caravan" },
+        { "to": "lost", "when": "$lost_wardens" }
+      ],
+      "position": [2100, 120]
+    },
+    {
+      "id": "ambush",
+      "log": "I led the wardens into the yard, and the gang came out of the mill for them.",
+      "do": [
+        { "api": "npc.order", "args": { "ids": ["Bandit 1", "Bandit 2", "Bandit 3"], "order": { "attack": "Grey coat 1" } }, "stand_in": "the bandits go for the wardens" }
+      ],
+      "next": [{ "to": "bandits" }],
+      "position": [2520, 0]
+    },
+    { "id": "fought", "log": "I fought the wardens at the trough. At my level it was a bad idea, and I am still here.", "next": [{ "to": "bandits" }], "position": [2520, 120] },
+    { "id": "hid", "log": "I hid in the caravan, and Imke Dunmore lied for me.", "do": [{ "remove": "Grey coat*" }], "next": [{ "to": "bandits" }], "position": [2520, 240] },
+    { "id": "lost", "log": "I left the road and lost them in the woods.", "do": [{ "remove": "Grey coat*" }], "next": [{ "to": "bandits" }], "position": [2520, 360] },
+    {
+      "id": "bandits",
+      "log": "Old Sorrel has run the Burnt Mill's gang for twelve years. She fights from behind a barricade of flour sacks in the cellar while her people try to get round you.",
+      "objectives": [
+        { "text": "Get past the gang at the Burnt Mill", "at": "burnt_mill" },
+        { "text": "Jam the waterwheel with the beam", "optional": true, "at": "Wheel beam", "done_when": "$wheel_jammed" }
+      ],
+      "next": [
+        { "to": "surrender", "when": "count_dead(\"Bandit*\") >= 2 and alive(\"Old Sorrel\")" },
+        { "to": "flooded", "when": "$wheel_jammed" },
+        { "to": "sorrel_dead", "when": "dead(\"Old Sorrel\")" }
+      ],
+      "position": [2940, 300]
+    },
+    {
+      "id": "flooded",
+      "log": "I jammed the wheel with the beam and the mill race filled the cellar. Old Sorrel came up the stairs to me.",
+      "do": [{ "move": "Old Sorrel", "to": "mill.floor" }],
+      "next": [
+        { "to": "surrender", "when": "$sorrel_yields or (count_dead(\"Bandit*\") >= 2 and alive(\"Old Sorrel\"))" },
+        { "to": "sorrel_dead", "when": "dead(\"Old Sorrel\")" }
+      ],
+      "position": [3360, 440]
+    },
+    {
+      "id": "surrender",
+      "log": "With half her gang down, Old Sorrel threw down her boathook and offered everything she has heard on the road for her life.",
+      "do": [
+        { "api": "npc.order", "args": { "ids": "Old Sorrel", "order": "clear" }, "stand_in": "Sorrel stops fighting" },
+        { "scene": "dialogue/valley/mill", "node": "Surrender", "owner": "Old Sorrel" }
+      ],
+      "objectives": [{ "text": "Hear Old Sorrel out", "at": "Old Sorrel", "done_when": "$sorrel_talked" }],
+      "next": [{ "to": "strongbox" }],
+      "position": [3780, 200]
+    },
+    { "id": "sorrel_dead", "log": "Old Sorrel is dead on her flour sacks.", "next": [{ "to": "strongbox" }], "position": [3780, 440] },
+    {
+      "id": "strongbox",
+      "do": [
+        { "api": "rpg.spawn_item", "args": { "item": "wardens_letter", "count": 1, "at": "mill.cellar" }, "stand_in": "the letter in Sorrel's strongbox, under her bed in the cellar" }
+      ],
+      "objectives": [{ "text": "Open Sorrel's strongbox", "at": "mill.cellar", "done_when": "$has_wardens_letter > 0" }],
+      "next": [{ "to": "onward" }],
+      "position": [4200, 300]
+    },
+    {
+      "id": "onward",
+      "log": "The letter in Sorrel's strongbox is from a Seal Warden sergeant, paying her to watch the road for a courier in an outrider's coat. It is dated a week before Kit Fenn died.",
+      "objectives": [{ "text": "Follow the Bell Road south", "at": "bell_road_south", "done_when": "inside(\"bell_road_south\")" }],
+      "next": [{ "to": "leg_done" }],
+      "position": [4620, 300]
+    },
+    { "id": "leg_done", "complete": true, "log": "STAND-IN END: the road goes on to Cold Ford, Wolfsgate and the Toll Rings once the map is traced.", "position": [5040, 300] }
+  ],
+  "rewards": { "xp": 250 },
+  "track": true
+}

@@ -483,9 +483,11 @@ impl ScriptRuntime {
             "__story_settings_set",
             "__story_real_dt",
             "__story_bark_say",
+            "__story_speak",
             "__quest_module",
             "__quest_ctl",
             "__story_near",
+            "__story_direct",
         ] {
             g.raw_set(internal, Value::Nil)?;
         }

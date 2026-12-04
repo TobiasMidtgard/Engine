@@ -50,6 +50,9 @@ pub struct PlaceDef {
     pub at: Json,
     /// How far from its middle it reaches, meters (25 unless given).
     pub radius: f32,
+    /// How far above and below its middle it reaches, meters (0: any height). A cellar under
+    /// a room, a floor above one: `"height": 1.5` keeps them apart.
+    pub height: f32,
 }
 
 impl PlaceDef {
@@ -59,6 +62,12 @@ impl PlaceDef {
         } else {
             25.0
         }
+    }
+
+    /// Whether `at` is in it, its middle at `c`.
+    pub fn holds(&self, c: DVec3, at: DVec3) -> bool {
+        flat(at, c) <= self.radius_m()
+            && (self.height <= 0.0 || (at.y - c.y).abs() <= self.height as f64)
     }
 
     pub fn title(&self) -> String {
@@ -196,6 +205,11 @@ pub struct StoryWorld {
     pub dead: BTreeSet<String>,
     /// The random picks' state (roles, pools, chances), so a run replays the same way.
     pub seed: u64,
+    /// What the quests' stages brought into the world (`spawn`) or put scripts on, kept
+    /// there and brought back after a load ([`crate::quest_do`]).
+    pub standing: Vec<crate::quest_do::Standing>,
+    #[serde(skip)]
+    pub next_standing: f64,
     #[serde(skip)]
     pub places: Vec<PlaceDef>,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
@@ -223,6 +237,10 @@ pub struct StoryWorld {
     next_scan: f64,
     #[serde(skip)]
     rpg_version: Option<u64>,
+    /// The facts the RPG module gave last time (one it no longer gives, an item no longer
+    /// carried, reads 0 again).
+    #[serde(skip)]
+    rpg_keys: BTreeSet<String>,
     /// Changes whenever any of it does.
     #[serde(skip)]
     pub version: u64,
@@ -377,17 +395,23 @@ fn flat(a: DVec3, b: DVec3) -> f64 {
     (d.x * d.x + d.z * d.z).sqrt()
 }
 
-/// Where a place's middle is now.
+/// Where a place's middle is now: the room of its id when the game has built one
+/// (engine_world's interiors), else its `at`.
 pub fn place_center(world: &mut World, p: &PlaceDef) -> Option<DVec3> {
+    if let Some(c) = crate::quest_do::room_center(world, &p.id) {
+        return Some(c);
+    }
     match &p.at {
-        Json::String(name) => {
-            let e = crate::story::named(world, name)?;
-            pos_of(world, e)
-        }
+        Json::String(name) => match crate::story::named(world, name) {
+            Some(e) => pos_of(world, e),
+            None => crate::quest_do::room_center(world, name),
+        },
         Json::Array(a) => {
             let v: Vec<f64> = a.iter().filter_map(Json::as_f64).collect();
             (v.len() == 3).then(|| DVec3::new(v[0], v[1], v[2]))
         }
+        // No middle given: the room of the place's id (engine_world's interiors).
+        Json::Null => crate::quest_do::room_center(world, &p.id),
         _ => None,
     }
 }
@@ -1166,6 +1190,29 @@ fn name_of(world: &World, e: Entity) -> String {
         .unwrap_or_default()
 }
 
+/// Whether the entity of that name (`"player"`: the player) is in a place: in its room
+/// (engine_world's interiors) when there is a room of that name, else within its radius.
+pub fn at_place(world: &mut World, name: &str, place: &str) -> bool {
+    let e = if name.eq_ignore_ascii_case("player") {
+        player(world)
+    } else {
+        crate::story::named(world, name)
+    };
+    let Some(at) = e.and_then(|e| pos_of(world, e)) else {
+        return false;
+    };
+    if let Some(room) = world.get_resource::<Indoors>().and_then(|i| i.room(place)) {
+        return room.contains(at);
+    }
+    let Some(p) = world
+        .get_resource::<StoryWorld>()
+        .and_then(|w| w.place(place).cloned())
+    else {
+        return false;
+    };
+    place_center(world, &p).is_some_and(|c| p.holds(c, at))
+}
+
 /// The places the player is in: `enter` and `leave` events, visits.
 /// The smallest place around a point: a room, else the place file entry of least radius.
 pub fn place_around(world: &mut World, sw: &StoryWorld, at: DVec3) -> Option<String> {
@@ -1179,7 +1226,7 @@ pub fn place_around(world: &mut World, sw: &StoryWorld, at: DVec3) -> Option<Str
     let mut best: Option<(f64, String)> = None;
     for p in &sw.places {
         if let Some(c) = place_center(world, p)
-            && flat(at, c) <= p.radius_m()
+            && p.holds(c, at)
             && best.as_ref().is_none_or(|(r, _)| p.radius_m() < *r)
         {
             best = Some((p.radius_m(), p.id.clone()));
@@ -1204,8 +1251,15 @@ fn scan_places(world: &mut World, sw: &mut StoryWorld, hours: f64) {
     // Larger places first, so the last is the one the player is most precisely in.
     let mut around: Vec<(f64, String)> = Vec::new();
     for p in sw.places.clone() {
+        // A place that is a room is in by the room (below), not by its radius.
+        if world
+            .get_resource::<Indoors>()
+            .is_some_and(|i| i.room(&p.id).is_some())
+        {
+            continue;
+        }
         if let Some(c) = place_center(world, &p)
-            && flat(at, c) <= p.radius_m()
+            && p.holds(c, at)
         {
             around.push((p.radius_m(), p.id.clone()));
         }
@@ -1262,9 +1316,16 @@ pub fn pull_rpg_facts(world: &mut World) {
     let Some(facts) = out.get("facts").and_then(Json::as_object).cloned() else {
         return;
     };
+    let keys: BTreeSet<String> = facts.keys().cloned().collect();
+    let gone: Vec<String> = sw.rpg_keys.difference(&keys).cloned().collect();
+    sw.rpg_keys = keys;
     let mut f = world.get_resource_or_insert_with(StoryFacts::default);
     for (k, v) in facts {
         f.set(&k, v);
+    }
+    // `has_kits_case` once the case is handed over: 0, not the last count.
+    for k in gone {
+        f.set(&k, json!(0));
     }
 }
 

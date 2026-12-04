@@ -6855,3 +6855,836 @@ fn the_shipped_quests_play_every_path_in_the_courtyard() {
     );
     assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
 }
+
+/// A stage's steps: someone brought in at a place (a group spread round it, a talker with
+/// tags), a script put on a prop, an API called with its place as a position (and a stand-in
+/// note when the game hasn't the API), an item given. What they put in the world stays through
+/// a save and a load (the people come back unless they died), and goes with a quest reset.
+#[test]
+fn stage_steps_bring_people_in_and_keep_them_through_a_load() {
+    let folder = Folder::new();
+    folder.write(
+        "places/inn.places",
+        r#"{"places": [{"id": "tavern", "name": "the tavern", "kind": "inn", "at": [10, 0, 0], "radius": 6}]}"#,
+    );
+    folder.write(
+        "actors/door.luau",
+        "local D = {}\nfunction D:start() end\nreturn D\n",
+    );
+    folder.write(
+        "quests/courier.quest",
+        r#"{"id": "courier", "title": "Courier", "stages": [
+            {"id": "supper", "do": [
+                {"spawn": "Kit Fenn", "at": "tavern", "tags": ["courier"]},
+                {"spawn": "Grey coat", "count": 2, "at": [20, 0, 0]},
+                {"script": "actors/door", "on": "Cellar door"},
+                {"api": "test.ignite", "args": {"at": "tavern", "radius": 3}},
+                {"api": "fire.ignite", "args": {"at": "tavern"}, "stand_in": "the tavern burns"},
+                {"give": "kits_case"}
+             ],
+             "objectives": [{"text": "Hear Kit out", "reach": "Kit Fenn"}],
+             "next": [{"to": "after"}]},
+            {"id": "after", "do": [{"remove": "Grey coat*"}],
+             "objectives": [{"text": "Bury Kit", "done_when": "dead(\"Kit Fenn\")"}]}
+        ]}"#,
+    );
+    let mut app = app_in(&folder.0);
+    let lit = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let l2 = lit.clone();
+    app.register_api("test.ignite", "Stub.", "{}", move |_, args| {
+        l2.lock().unwrap().push(args);
+        Ok(json!({}))
+    });
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.world.spawn((
+        Name::new("Cellar door"),
+        Transform::from_xyz(12.0, 0.0, 0.0),
+    ));
+    app.update_n(2);
+    console(&mut app, "startquest courier");
+    app.update_n(2);
+    let kit = crate::story::named(&mut app.world, "Kit Fenn").expect("Kit came in");
+    let at = app.world.get::<Transform>(kit).unwrap().translation;
+    assert!((at - DVec3::new(10.0, 0.0, 0.0)).length() < 1e-6, "{at}");
+    let talk = app.world.get::<crate::quest_world::Talk>(kit).unwrap();
+    assert_eq!(talk.tags, vec!["courier".to_string()]);
+    for n in ["Grey coat 1", "Grey coat 2"] {
+        let e = crate::story::named(&mut app.world, n).unwrap_or_else(|| panic!("{n}"));
+        let p = app.world.get::<Transform>(e).unwrap().translation;
+        assert!(
+            (p.distance(DVec3::new(20.0, 0.0, 0.0)) - 1.6).abs() < 1e-6,
+            "{n} {p}"
+        );
+    }
+    let door = crate::story::named(&mut app.world, "Cellar door").unwrap();
+    assert_eq!(app.world.get::<Script>(door).unwrap().path, "actors/door");
+    assert_eq!(
+        *lit.lock().unwrap(),
+        vec![json!({"at": [10.0, 0.0, 0.0], "radius": 3})]
+    );
+    let log = app
+        .world
+        .resource::<crate::quest_do::StageLog>()
+        .lines
+        .clone();
+    let log = log.iter().cloned().collect::<Vec<_>>().join("\n");
+    assert!(
+        log.contains("fire.ignite isn't in this game (stand-in: the tavern burns)")
+            && log.contains("rpg.give isn't in this game"),
+        "{log}"
+    );
+
+    // A save, then the world without them (a fresh load): they come back.
+    let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+    for n in ["Kit Fenn", "Grey coat 1"] {
+        let e = crate::story::named(&mut app.world, n).unwrap();
+        app.world.despawn(e);
+    }
+    call_api(&mut app.world, "story.load", json!({ "state": saved })).unwrap();
+    assert!(crate::story::named(&mut app.world, "Kit Fenn").is_some());
+    assert!(crate::story::named(&mut app.world, "Grey coat 1").is_some());
+
+    // On: the grey coats go; Kit dies, and a load doesn't bring the dead back.
+    let p = crate::quest_world::player(&mut app.world).unwrap();
+    app.world.get_mut::<Transform>(p).unwrap().translation = DVec3::new(10.0, 0.0, 1.0);
+    app.update_n(2);
+    assert_eq!(quest(&mut app, "courier")["active"], json!(["after"]));
+    assert!(crate::story::named(&mut app.world, "Grey coat 1").is_none());
+    assert!(crate::story::named(&mut app.world, "Grey coat 2").is_none());
+    let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+    app.world
+        .resource_mut::<crate::quest_world::StoryWorld>()
+        .dead
+        .insert("Kit Fenn".into());
+    let kit = crate::story::named(&mut app.world, "Kit Fenn").unwrap();
+    app.world.despawn(kit);
+    app.update_n(2);
+    assert_eq!(quest(&mut app, "courier")["state"], "completed");
+    app.update_n(40);
+    assert!(
+        crate::story::named(&mut app.world, "Kit Fenn").is_none(),
+        "the dead stay dead"
+    );
+    // Back to the save before he died: he is there again.
+    call_api(&mut app.world, "story.load", json!({ "state": saved })).unwrap();
+    assert!(crate::story::named(&mut app.world, "Kit Fenn").is_some());
+
+    // A reset takes out whom the quest brought in, and its script from the prop.
+    console(&mut app, "resetquest courier");
+    assert!(crate::story::named(&mut app.world, "Kit Fenn").is_none());
+    let door = crate::story::named(&mut app.world, "Cellar door").expect("the prop stays");
+    assert!(app.world.get::<Script>(door).is_none());
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// A scene: its lines are said over the speakers' heads while the player walks about, a line
+/// waits while the player is out of earshot, someone walks somewhere (a stand-in glide) and
+/// the scene waits for them, someone dies in it and it goes on; an actor who dies before the
+/// scene is done with them ends it, and its _Interrupted node is said instead.
+#[test]
+fn scenes_are_said_in_the_world_and_wait_for_the_player() {
+    let folder = Folder::new();
+    folder.write(
+        "dialogue/courier.yarn",
+        r#"title: Dying
+---
+Kit Fenn: You're nobody, aren't you.
+<<camera "Kit Fenn">>
+<<walk Innkeeper Hearth wait>>
+Innkeeper: I'll fetch the healer.
+<<die "Kit Fenn">>
+Innkeeper: He's gone.
+===
+
+title: Arrive
+---
+Warden: Good evening.
+<<wait_for warden_let_in>>
+Warden: We are looking for a courier.
+Warden: A young man, in a coat like this.
+===
+
+title: Arrive_Interrupted
+---
+Innkeeper: That one won't be asking anything now.
+===
+
+title: Guard
+---
+Gate Guard: Halt. Who goes there?
+===
+"#,
+    );
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::Died>();
+    app.add_message::<engine_world::SpokenLine>();
+    // The animation module's conversation camera, as a stand-in that remembers its calls.
+    let camera: std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>> = Default::default();
+    {
+        let camera = camera.clone();
+        app.register_api("anim.talk_camera", "test", "{}", move |_, args| {
+            camera.lock().unwrap().push(args.clone());
+            Ok(json!({}))
+        });
+    }
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::default(),
+            engine_world::Interactor,
+        ))
+        .id();
+    for (n, x) in [
+        ("Kit Fenn", 2.0),
+        ("Innkeeper", 3.0),
+        ("Hearth", 8.0),
+        ("Warden", 40.0),
+    ] {
+        app.world
+            .spawn((Name::new(n), Transform::from_xyz(x, 0.0, 0.0)));
+    }
+    app.update_n(2);
+    let said = |app: &App| -> Vec<String> {
+        app.world
+            .get_resource::<crate::story::StoryBarks>()
+            .map(|b| {
+                b.lines
+                    .iter()
+                    .map(|l| format!("{}: {}", l.speaker, l.text))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let run = |app: &App, id: u64| {
+        app.world
+            .resource::<crate::story::StoryRuns>()
+            .get(id)
+            .cloned()
+            .unwrap()
+    };
+    let id = call_api(
+        &mut app.world,
+        "story.scene",
+        json!({"path": "dialogue/courier", "node": "Dying", "owner": "Kit Fenn"}),
+    )
+    .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    app.update_n(1);
+    assert_eq!(said(&app), vec!["Kit Fenn: You're nobody, aren't you."]);
+    assert!(run(&app, id).scene);
+    // Said for faces, voices and subtitles too (engine_world's speech contract): by Kit, to
+    // the player, with the line's stable id.
+    {
+        let lines = app
+            .world
+            .resource::<bevy_ecs::message::Messages<engine_world::SpokenLine>>();
+        let spoken: Vec<_> = lines.get_cursor().read(lines).cloned().collect();
+        assert_eq!(spoken.len(), 1, "{spoken:?}");
+        let l = &spoken[0];
+        assert_eq!(l.text, "You're nobody, aren't you.");
+        assert_eq!(l.speaker, crate::story::named(&mut app.world, "Kit Fenn"));
+        assert_eq!(l.to, Some(player));
+        assert_eq!(l.kind, engine_world::LineKind::Conversation);
+        assert!(
+            l.line_id.contains("courier") && l.line_id.contains(":Dying:L"),
+            "{}",
+            l.line_id
+        );
+        assert!(l.secs > 1.0 && l.run == id);
+    }
+    // The innkeeper walks to the hearth (5 m at a walk) before the next line.
+    let mut frames = 0;
+    while !said(&app).iter().any(|l| l.starts_with("Innkeeper: I'll")) {
+        app.update_n(1);
+        frames += 1;
+        assert!(frames < 600, "{:?} {:?}", said(&app), run(&app, id));
+    }
+    let inn = crate::story::named(&mut app.world, "Innkeeper").unwrap();
+    let x = app.world.get::<Transform>(inn).unwrap().translation.x;
+    assert!((x - 8.0).abs() < 1.3, "{x}");
+    assert!(frames > 60, "a walk takes time: {frames}");
+    app.update_n(300);
+    let r = run(&app, id);
+    assert!(r.done, "{r:?}");
+    assert_eq!(r.ended_by, "");
+    assert_eq!(r.lines.last().unwrap().text, "He's gone.");
+    assert!(
+        app.world
+            .resource::<crate::quest_world::StoryWorld>()
+            .dead
+            .contains("Kit Fenn")
+    );
+    // <<camera "Kit Fenn">> framed Kit and the player; the scene's end let go.
+    let kit = crate::story::named(&mut app.world, "Kit Fenn").unwrap();
+    assert_eq!(
+        *camera.lock().unwrap(),
+        vec![
+            json!({"speaker": kit.to_bits(), "to": player.to_bits()}),
+            json!({"off": true})
+        ]
+    );
+
+    // Out of earshot: nothing is said until the player comes near the warden.
+    let id = call_api(
+        &mut app.world,
+        "story.scene",
+        json!({"path": "dialogue/courier", "node": "Arrive", "owner": "Warden", "earshot": 10}),
+    )
+    .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    app.update_n(30);
+    assert_eq!(run(&app, id).earshot_of, "Warden");
+    assert!(run(&app, id).lines.is_empty());
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(34.0, 0.0, 0.0);
+    app.update_n(2);
+    assert_eq!(run(&app, id).lines.len(), 1, "{:?}", run(&app, id));
+    // It holds for a fact, then goes on.
+    app.update_n(200);
+    assert_eq!(run(&app, id).lines.len(), 1);
+    app.world
+        .resource_mut::<crate::story::StoryFacts>()
+        .set("warden_let_in", json!(true));
+    app.update_n(10);
+    assert_eq!(run(&app, id).lines.len(), 2, "{:?}", run(&app, id));
+    // The warden is killed mid-scene: it ends, and the innkeeper says its _Interrupted node.
+    let warden = crate::story::named(&mut app.world, "Warden").unwrap();
+    app.world
+        .resource_mut::<Messages<engine_world::Died>>()
+        .write(engine_world::Died {
+            entity: warden,
+            killer: Some(player),
+            cause: engine_world::DamageKind::Slash,
+            point: DVec3::ZERO,
+        });
+    app.update_n(3);
+    let r = run(&app, id);
+    assert!(r.done && r.ended_by == "Warden died", "{r:?}");
+    // The innkeeper is far off by the hearth: the line waits until the player is near.
+    let next = app
+        .world
+        .resource::<crate::story::StoryRuns>()
+        .runs
+        .last()
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        (next.node.as_str(), next.earshot_of.as_str()),
+        ("Arrive_Interrupted", "Innkeeper")
+    );
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(10.0, 0.0, 0.0);
+    app.update_n(3);
+    assert!(
+        said(&app).contains(&"Innkeeper: That one won't be asking anything now.".to_string()),
+        "{:?}",
+        said(&app)
+    );
+    // A speaker no one is named is whoever has that Talk tag: "Gate Guard" is Hild.
+    let hild = app
+        .world
+        .spawn((
+            Name::new("Hild Brenner"),
+            Transform::from_xyz(11.0, 0.0, 0.0),
+            crate::quest_world::Talk {
+                tags: vec!["gate_guard".into()],
+                ..Default::default()
+            },
+        ))
+        .id();
+    call_api(
+        &mut app.world,
+        "story.scene",
+        json!({"path": "dialogue/courier", "node": "Guard"}),
+    )
+    .unwrap();
+    app.update_n(2);
+    let by = app
+        .world
+        .resource::<crate::story::StoryBarks>()
+        .lines
+        .iter()
+        .find(|l| l.text.starts_with("Halt."))
+        .and_then(|l| l.entity);
+    assert_eq!(by, Some(hild));
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// The RPG game's scripts folder (assets/rpg/scripts), with a player and the props the
+/// opening's quests put scripts on, and a stand-in for the RPG module's items: give, take,
+/// pay and the facts (has_<item>, chits).
+fn valley(
+    folder: &Path,
+) -> (
+    App,
+    Entity,
+    Arc<std::sync::Mutex<std::collections::BTreeMap<String, i64>>>,
+) {
+    use std::collections::BTreeMap;
+    let mut app = app_in(folder);
+    app.world.resource_mut::<ScriptSettings>().hot_reload = false;
+    app.add_message::<engine_world::Died>();
+    app.register_component::<engine_world::Interactable>("Usable.")
+        .add_message::<engine_world::Interact>();
+    let bag = Arc::new(std::sync::Mutex::new(BTreeMap::<String, i64>::new()));
+    let version = Arc::new(AtomicU32::new(1));
+    let (b, v) = (bag.clone(), version.clone());
+    app.register_api("rpg.give", "Stub.", "{}", move |_, args| {
+        let item = args["item"].as_str().unwrap_or("").to_string();
+        *b.lock().unwrap().entry(item).or_default() += args["count"].as_i64().unwrap_or(1);
+        v.fetch_add(1, Ordering::Relaxed);
+        Ok(json!({"ok": true}))
+    });
+    let (b, v) = (bag.clone(), version.clone());
+    app.register_api("rpg.take", "Stub.", "{}", move |_, args| {
+        let item = args["item"].as_str().unwrap_or("").to_string();
+        let n = args["count"].as_i64().unwrap_or(1);
+        let mut bag = b.lock().unwrap();
+        let have = bag.get(&item).copied().unwrap_or(0);
+        if have < n {
+            return Ok(json!({"ok": false, "why": "you haven't one"}));
+        }
+        bag.insert(item, have - n);
+        bag.retain(|_, c| *c > 0);
+        v.fetch_add(1, Ordering::Relaxed);
+        Ok(json!({"ok": true}))
+    });
+    let (b, v) = (bag.clone(), version.clone());
+    app.register_api("rpg.pay", "Stub.", "{}", move |_, args| {
+        let n = args["amount"].as_i64().unwrap_or(0);
+        let mut bag = b.lock().unwrap();
+        let have = bag.get("chit").copied().unwrap_or(0);
+        if have < n {
+            return Ok(json!({"ok": false, "why": "not enough chits"}));
+        }
+        bag.insert("chit".into(), have - n);
+        v.fetch_add(1, Ordering::Relaxed);
+        Ok(json!({"ok": true}))
+    });
+    let (b, v) = (bag.clone(), version.clone());
+    app.register_api("rpg.facts", "Stub.", "{}", move |_, _| {
+        let bag = b.lock().unwrap();
+        let mut f = serde_json::Map::new();
+        for (k, n) in bag.iter() {
+            if k == "chit" {
+                f.insert("chits".into(), json!(n));
+            } else {
+                f.insert(format!("has_{k}"), json!(n));
+            }
+        }
+        Ok(json!({"version": v.load(Ordering::Relaxed), "facts": f}))
+    });
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::from_xyz(125.0, 0.0, -30.0),
+            engine_world::Interactor,
+        ))
+        .id();
+    for (n, at) in [
+        ("Coal store door", DVec3::new(16.5, -2.6, 10.8)),
+        ("Cheese barrel", DVec3::new(19.0, -2.6, 13.0)),
+        ("Cellar trap door", DVec3::new(21.0, -0.2, 11.0)),
+        ("Cellar lantern", DVec3::new(21.5, -1.0, 12.0)),
+        ("Wheel beam", DVec3::new(329.0, 0.0, -644.0)),
+    ] {
+        app.world.spawn((
+            Name::new(n),
+            Transform::from_translation(at),
+            engine_world::Interactable::new("Use"),
+        ));
+    }
+    app.update_n(4);
+    (app, player, bag)
+}
+
+const VALLEY_QUESTS: [&str; 6] = [
+    "valley_dawn",
+    "a_rat_in_the_cellar",
+    "the_bell_road",
+    "first_blood",
+    "wolves_at_the_woodline",
+    "boat_on_the_lake",
+];
+
+/// The Valley opening as shipped (the RPG game's quests): every quest plays every path to an
+/// end by itself, every stage reached, nothing it can't do: the rat four ways, the grey coats
+/// at the door four ways, the Bell Road with and without the case, the wardens at the mill
+/// four ways, Sorrel surrendering, flooded out or killed, and the three side jobs.
+#[test]
+fn the_valley_opening_plays_every_path() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, _, _) = valley(&shipped);
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+    // Every file reads: the .yarn compiles, the .quest parses, the props' scripts type-check.
+    for f in crate::story::find_files(&shipped, "dialogue", "yarn") {
+        let text = std::fs::read_to_string(shipped.join(&f)).unwrap();
+        assert_eq!(crate::story::check_yarn(&text, &f), None, "{f}");
+    }
+    for f in crate::story::find_files(&shipped, "quests", "quest") {
+        let text = std::fs::read_to_string(shipped.join(&f)).unwrap();
+        assert_eq!(crate::story::check_quest(&text), None, "{f}");
+    }
+    let checked = call_api(&mut app.world, "script.typecheck", json!({})).unwrap();
+    for f in checked["files"].as_array().unwrap() {
+        assert_eq!(f["errors"], json!(0), "{f:#}");
+    }
+    let places = console(&mut app, "places");
+    for p in [
+        "sheepfold",
+        "tavern.cellar",
+        "halfbell",
+        "mill.cellar",
+        "bear_den",
+    ] {
+        assert!(places.contains(p), "{p}: {places}");
+    }
+    for id in VALLEY_QUESTS {
+        let r = call_api(
+            &mut app.world,
+            "story.play",
+            json!({ "quest": id, "max_paths": 256 }),
+        )
+        .unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert_eq!(r["unreached"], json!([]), "{id}: {r:#}");
+        assert_eq!(r["problems"], json!([]), "{id}: {r:#}");
+        assert!(
+            r["ends"]["completed"].as_u64().unwrap_or(0) >= 1,
+            "{id}: {r:#}"
+        );
+    }
+    let ways = |r: &Value| r["paths"].as_array().map_or(0, Vec::len);
+    let rat = call_api(
+        &mut app.world,
+        "story.play",
+        json!({ "quest": "a_rat_in_the_cellar", "max_paths": 64 }),
+    )
+    .unwrap();
+    assert!(
+        ways(&rat) >= 16,
+        "4 ways with the rat × 4 at the door: {}",
+        ways(&rat)
+    );
+    // The planner put the world back: nobody it brought in is left standing about.
+    for n in [
+        "Kit Fenn",
+        "Grey coat 1",
+        "Cellar rat",
+        "Bandit 1",
+        "Old Sorrel",
+    ] {
+        assert!(crate::story::named(&mut app.world, n).is_none(), "{n}");
+    }
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// The Valley opening start to finish, played as a player would: wolves at dawn, Ostrow's
+/// news, the rat lured into a barrel with the cheese, the wardens' questions, Kit Fenn's death
+/// as a scene walked through, a lie at the door, the fire, out by the river bank and down the
+/// river road; then the Bell Road to Halfbell, a caravan seat, the wardens led into the
+/// bandits' ambush at the Burnt Mill, Sorrel's surrender and her strongbox.
+#[test]
+fn the_valley_opening_plays_start_to_finish() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, player, bag) = valley(&shipped);
+    let stage = |app: &mut App, id: &str| -> String {
+        let q = quest(app, id);
+        q["active"]
+            .as_array()
+            .and_then(|a| a.first())
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| q["state"].as_str().unwrap_or("").to_string())
+    };
+    let go = |app: &mut App, place: &str| {
+        let at = crate::quest_do::where_of(&mut app.world, "", &json!(place))
+            .unwrap_or_else(|| panic!("no place {place}"));
+        app.world.get_mut::<Transform>(player).unwrap().translation =
+            at + DVec3::new(0.3, 0.0, 0.0);
+        app.update_n(12);
+    };
+    let kill = |app: &mut App, name: &str| {
+        let e = crate::story::named(&mut app.world, name).unwrap_or_else(|| panic!("no {name}"));
+        app.world
+            .resource_mut::<Messages<engine_world::Died>>()
+            .write(engine_world::Died {
+                entity: e,
+                killer: Some(player),
+                cause: engine_world::DamageKind::Pierce,
+                point: DVec3::ZERO,
+            });
+        app.update_n(3);
+    };
+    // Talks to someone: their topics by text, then goodbye (waits for a scene of theirs).
+    let talk = |app: &mut App, who: &str, picks: &[&str]| {
+        let e = crate::story::named(&mut app.world, who).unwrap_or_else(|| panic!("no {who}"));
+        for _ in 0..900 {
+            let busy = app
+                .world
+                .resource::<crate::story::StoryRuns>()
+                .runs
+                .iter()
+                .any(|r| !r.done && r.owner == who);
+            if !busy {
+                break;
+            }
+            app.update_n(1);
+        }
+        app.world.write_message(engine_world::Interact {
+            actor: player,
+            target: e,
+            from: DVec3::ZERO,
+        });
+        app.update_n(2);
+        for text in picks.iter().chain(std::iter::once(&"Goodbye.")) {
+            let mut done = false;
+            for _ in 0..600 {
+                let open = app
+                    .world
+                    .resource::<crate::story::StoryRuns>()
+                    .runs
+                    .iter()
+                    .rev()
+                    .find(|r| !r.done && r.owner == who)
+                    .cloned();
+                let Some(r) = open else {
+                    break;
+                };
+                if let Some(i) = r.options.iter().position(|o| o.contains(text)) {
+                    call_api(
+                        &mut app.world,
+                        "story.choose",
+                        json!({"id": r.id, "index": i + 1}),
+                    )
+                    .unwrap();
+                    app.update_n(2);
+                    done = true;
+                    break;
+                }
+                app.update_n(1);
+            }
+            assert!(
+                done || *text == "Goodbye.",
+                "talking to {who}: no option '{text}' ({:?})",
+                app.world.resource::<crate::story::StoryRuns>().runs.last()
+            );
+        }
+        app.update_n(4);
+    };
+    let wait_for = |app: &mut App, what: &str, f: &dyn Fn(&mut App) -> bool| {
+        for _ in 0..1800 {
+            if f(app) {
+                return;
+            }
+            app.update_n(1);
+        }
+        panic!(
+            "{what}: {:?}",
+            app.world.resource::<crate::story::StoryRuns>().runs.last()
+        );
+    };
+
+    // Wolves at dawn.
+    console(&mut app, "startquest valley_dawn");
+    app.update_n(2);
+    assert_eq!(stage(&mut app, "valley_dawn"), "fold");
+    kill(&mut app, "Sheepfold wolf 1");
+    kill(&mut app, "Sheepfold wolf 3");
+    assert_eq!(stage(&mut app, "valley_dawn"), "bitten");
+    assert!(
+        crate::story::named(&mut app.world, "Sheepfold wolf 2").is_none(),
+        "the last one ran"
+    );
+    assert_eq!(bag.lock().unwrap().get("bandage"), Some(&1));
+    go(&mut app, "farm");
+    talk(&mut app, "Ostrow", &["The wolves are gone"]);
+    assert_eq!(stage(&mut app, "valley_dawn"), "news");
+    go(&mut app, "tavern");
+    assert_eq!(quest(&mut app, "valley_dawn")["state"], "completed");
+
+    // A rat in the cellar: the cheese in the barrel.
+    app.update_n(4);
+    assert_eq!(stage(&mut app, "a_rat_in_the_cellar"), "job");
+    assert_eq!(
+        quest(&mut app, "a_rat_in_the_cellar")["roles"]["innkeeper"],
+        "Innkeeper"
+    );
+    talk(
+        &mut app,
+        "Innkeeper",
+        &["Have you any work?", "I'll do it."],
+    );
+    assert_eq!(stage(&mut app, "a_rat_in_the_cellar"), "cellar");
+    assert!(crate::story::named(&mut app.world, "Cellar rat").is_some());
+    call_api(&mut app.world, "rpg.give", json!({"item": "cheese_wedge"})).unwrap();
+    go(&mut app, "tavern.cellar");
+    let barrel = crate::story::named(&mut app.world, "Cheese barrel").unwrap();
+    assert_eq!(
+        app.world.get::<Script>(barrel).unwrap().path,
+        "actors/cheese_barrel"
+    );
+    app.world.write_message(engine_world::Interact {
+        actor: player,
+        target: barrel,
+        from: DVec3::ZERO,
+    });
+    wait_for(&mut app, "the rat goes for the cheese", &|app| {
+        stage(app, "a_rat_in_the_cellar") == "report"
+    });
+    assert_eq!(
+        bag.lock().unwrap().get("cheese_wedge"),
+        None,
+        "the cheese went in"
+    );
+    assert!(crate::story::named(&mut app.world, "Cellar rat").is_none());
+    go(&mut app, "tavern.common");
+    talk(&mut app, "Innkeeper", &["The rat's dealt with."]);
+    assert_eq!(
+        bag.lock().unwrap().get("chit"),
+        Some(&40),
+        "Ostrow's 2 marks and hers"
+    );
+
+    // The wardens' questions; supper; Kit Fenn walks in and dies (a scene walked through).
+    assert_eq!(stage(&mut app, "a_rat_in_the_cellar"), "wardens");
+    assert!(crate::story::named(&mut app.world, "Grey coat 2").is_some());
+    wait_for(&mut app, "the wardens ask the room", &|app| {
+        app.world
+            .resource::<crate::story::StoryRuns>()
+            .runs
+            .iter()
+            .any(|r| r.node == "Questions" && r.done)
+    });
+    let hour = eval(&mut app, "return quests.hours() % 24")
+        .as_f64()
+        .unwrap();
+    console(
+        &mut app,
+        &format!("wait {}", (18.5 - hour).rem_euclid(24.0)),
+    );
+    app.update_n(12);
+    assert_eq!(stage(&mut app, "a_rat_in_the_cellar"), "courier");
+    assert!(
+        crate::story::named(&mut app.world, "Grey coat 1").is_none(),
+        "gone out"
+    );
+    wait_for(
+        &mut app,
+        "Kit staggers to the fire and calls you over",
+        &|app| {
+            app.world
+                .resource::<crate::story::StoryRuns>()
+                .runs
+                .iter()
+                .any(|r| {
+                    !r.done
+                        && r.node == "Arrives"
+                        && r.lines.iter().any(|l| l.text == "You. Come here.")
+                })
+        },
+    );
+    go(&mut app, "tavern.hearth");
+    wait_for(&mut app, "Kit dies", &|app| {
+        stage(app, "a_rat_in_the_cellar") == "door"
+    });
+    assert_eq!(bag.lock().unwrap().get("kits_case"), Some(&1));
+    let kit_run = app
+        .world
+        .resource::<crate::story::StoryRuns>()
+        .runs
+        .iter()
+        .find(|r| r.node == "Arrives")
+        .cloned()
+        .unwrap();
+    assert!(
+        kit_run
+            .lines
+            .iter()
+            .any(|l| l.text.starts_with("You're nobody, aren't you.")),
+        "{kit_run:?}"
+    );
+
+    // The grey coats at the door: a lie. The fire; out by the river bank; the river road.
+    talk(
+        &mut app,
+        "Grey coat 1",
+        &["About the case.", "I never saw a case."],
+    );
+    assert_eq!(stage(&mut app, "a_rat_in_the_cellar"), "fire");
+    let log: Vec<String> = app
+        .world
+        .resource::<crate::quest_do::StageLog>()
+        .lines
+        .iter()
+        .cloned()
+        .collect();
+    assert!(
+        log.iter()
+            .any(|l| l.contains("fire.ignite isn't in this game")),
+        "{log:?}"
+    );
+    go(&mut app, "tavern.cellar");
+    go(&mut app, "river_bank");
+    assert_eq!(stage(&mut app, "a_rat_in_the_cellar"), "road");
+    go(&mut app, "river_road");
+    assert_eq!(quest(&mut app, "a_rat_in_the_cellar")["state"], "completed");
+    assert_eq!(bag.lock().unwrap().get("outrider_coat"), Some(&1));
+
+    // The Bell Road: Halfbell, a caravan seat, the Burnt Mill.
+    app.update_n(4);
+    assert_eq!(stage(&mut app, "the_bell_road"), "road");
+    go(&mut app, "halfbell");
+    assert_eq!(stage(&mut app, "the_bell_road"), "halfbell");
+    talk(
+        &mut app,
+        "Imke Dunmore",
+        &["About the road south.", "The cargo."],
+    );
+    assert_eq!(stage(&mut app, "the_bell_road"), "caravan");
+    go(&mut app, "burnt_mill");
+    assert_eq!(stage(&mut app, "the_bell_road"), "catch_up");
+    for n in [
+        "Bandit 3",
+        "Bandit archer",
+        "Mill dog 2",
+        "Old Sorrel",
+        "Grey coat 2",
+    ] {
+        assert!(crate::story::named(&mut app.world, n).is_some(), "{n}");
+    }
+    go(&mut app, "mill.trough");
+    talk(
+        &mut app,
+        "Grey coat 1",
+        &["What do you want?", "There's shelter at the mill."],
+    );
+    assert_eq!(stage(&mut app, "the_bell_road"), "bandits");
+    kill(&mut app, "Bandit 1");
+    kill(&mut app, "Bandit archer");
+    assert_eq!(stage(&mut app, "the_bell_road"), "surrender");
+    go(&mut app, "mill.cellar");
+    talk(&mut app, "Old Sorrel", &["Talk, then.", "Go."]);
+    assert_eq!(stage(&mut app, "the_bell_road"), "strongbox");
+    call_api(
+        &mut app.world,
+        "rpg.give",
+        json!({"item": "wardens_letter"}),
+    )
+    .unwrap();
+    app.update_n(12);
+    assert_eq!(stage(&mut app, "the_bell_road"), "onward");
+    go(&mut app, "bell_road_south");
+    assert_eq!(quest(&mut app, "the_bell_road")["state"], "completed");
+    assert_eq!(
+        bag.lock().unwrap().get("kits_case"),
+        Some(&1),
+        "the case is still mine"
+    );
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}

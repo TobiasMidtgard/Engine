@@ -32,11 +32,13 @@ local settings_now = __story_settings
 local settings_set = __story_settings_set
 local real_dt = __story_real_dt
 local bark_say = __story_bark_say
+local speak = __story_speak
 local quest_module = __quest_module
 local quest_ctl = __quest_ctl
 local story_near = __story_near
 local story_info = __story_info
 local story_event = __story_event
+local direct = __story_direct
 local call_api = api
 local say = print
 local warn_log = warn
@@ -308,6 +310,25 @@ local Funcs: { [string]: (...any) -> any } = {
 	-- The hour of the day, 0..24 (12.5 is half past noon).
 	hour = function(): number
 		return story_info("hour") :: number
+	end,
+	-- Who died (by name; "Bandit*" matches any name that starts so): dead("Kit Fenn"),
+	-- count_dead("Sheepfold wolf*") >= 2. alive: someone of that name is about and not dead.
+	dead = function(name: string): boolean
+		return story_info("dead", resolve_name(text_of(name))) == true
+	end,
+	count_dead = function(name: string): number
+		return story_info("count_dead", resolve_name(text_of(name))) :: number
+	end,
+	alive = function(name: string): boolean
+		return story_info("alive", resolve_name(text_of(name))) == true
+	end,
+	count_alive = function(name: string): number
+		return story_info("count_alive", resolve_name(text_of(name))) :: number
+	end,
+	-- Whether someone ("player" for the player) is in a place (its room, or its radius):
+	-- at_place("Cellar rat", "tavern.coal_store").
+	at_place = function(name: string, place: string): boolean
+		return story_info("at_place", resolve_name(text_of(name)), resolve_name(text_of(place))) == true
 	end,
 }
 
@@ -627,21 +648,46 @@ function Run:remember(entry: any)
 	end
 end
 
+-- The line's stable id (the key of its voice): `<file>:<node>:<#line: tag, else L<n>>`.
+function Run:line_id(l: any): string
+	local tag = nil
+	for _, t in l.tags or {} do
+		tag = tag or string.match(t, "^line:(.+)$")
+	end
+	return `{self.path or ""}:{self.node or ""}:{tag or `L{l.line or 0}`}`
+end
+
+-- Tells the world `l` is said now (who shows and voices lines: faces, voices, subtitles).
+function Run:speak(l: any, kind: string, secs: number)
+	if l == nil or l == self.spoken or (l.text or "") == "" then
+		return
+	end
+	self.spoken = l
+	speak(self.id, l.speaker, l.text, kind, l.tags, self:line_id(l), secs, self.owner)
+end
+
 function Run:line(speaker: string?, text: string, tags: any, n: number)
 	self.jumps = 0
 	if speaker == "_" then
 		-- `_: line`: said by whoever you are talking to (shared greetings and topics).
 		speaker = if self.owner then self.owner.name else nil
 	end
+	if self.scene then
+		-- A scene's line waits for the player to be within earshot of its speaker, and the
+		-- conversation screen (options) closes.
+		self:hide()
+		self:hear(speaker)
+	end
 	local l = { speaker = speaker, text = text, tags = tags, line = n }
 	self.last = l
 	self:remember({ speaker = speaker, text = text, line = n })
 	self.dirty = true
-	if self.bark then
+	if self.bark or self.scene then
 		-- Over the speaker's head while play goes on, then the next line (as Valve's
 		-- follow-ups go once a line is said).
-		local secs = math.clamp(1.1 + 0.05 * #text, 1.6, 6)
+		local secs = math.clamp(1.1 + 0.05 * #text, 1.6, 6) * (self.pace or 1)
 		bark_say(self.id, speaker or "", text, secs, self.owner)
+		self:speak(l, if self.bark then "bark" else "conversation", secs)
 		say(`  ({speaker or "?"}) {text}`)
 		yield(PAUSE, "real", secs)
 		return
@@ -650,11 +696,31 @@ function Run:line(speaker: string?, text: string, tags: any, n: number)
 		table.insert(self.buf, l)
 	else
 		say(if speaker then `{speaker}: {text}` else text)
+		self:speak(l, "conversation", 0)
 		if self.opts.step then
 			-- One line at a time: on until a pick (story.choose with index 0 continues).
 			yield(PAUSE, "reading")
 		end
 	end
+end
+
+-- A scene's line waits until the player is within earshot of its speaker (when the speaker
+-- and the player are in the world; earshot 0 never waits).
+function Run:hear(speaker: string?)
+	local m = tonumber(self.opts.earshot) or 14
+	local who = speaker or (self.owner and self.owner.name)
+	if m <= 0 or who == nil or who == "" then
+		return
+	end
+	if not direct("player") or not direct("exists", who) or story_near(who, m) then
+		return
+	end
+	self.earshot_of = who
+	self.dirty = true
+	yield(PAUSE, "earshot", function()
+		return not direct("exists", who) or story_near(who, m)
+	end)
+	self.earshot_of = nil
 end
 
 -- The conversation screen (the UI module's): the lines said since it last showed, as one
@@ -711,6 +777,11 @@ function Run:show(choices: { string }?, hold: boolean, checks: any?)
 	end
 	self.lines_shown = lines
 	self.shown = true
+	-- The conversation camera frames whoever you talk with (when the animation module has it).
+	local with = self.owner and self.owner.name
+	if not self.camera_on and not self.scene and with and with ~= "" then
+		self.camera_on = direct("camera", with) == "anim"
+	end
 	call_api("ui.show", {
 		screen = "dialogue",
 		tree = { start = "l1", speakers = speakers, nodes = nodes },
@@ -1309,6 +1380,73 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	pay = function(c, amount: number): any
 		return c:service("rpg.pay", { amount = tonumber(amount) or 0, to = c.owner and c.owner.name }, false)
 	end,
+	-- Stage directions (scenes.rs). `<<walk Kit "tavern.door">>`, `<<run Who Where>>`: by the
+	-- NPC module when it takes the order, else a stand-in glide; with `wait`, the
+	-- conversation waits until they are there.
+	walk = function(c, who: any, where: any, how: string?): any
+		return c:move_to(text_of(who), text_of(where), how, "walk")
+	end,
+	run = function(c, who: any, where: any, how: string?): any
+		return c:move_to(text_of(who), text_of(where), how, "run")
+	end,
+	-- `<<face Kit player>>`: turns them to look at someone or somewhere.
+	face = function(_, who: any, target: any): any
+		direct("face", text_of(who), text_of(target))
+		return nil
+	end,
+	-- `<<pose Kit slumped>>`: the animation module's pose (anim.pose), when it is there.
+	pose = function(_, who: any, pose: any): any
+		if direct("pose", text_of(who), text_of(pose)) == "none" then
+			say(`  ({text_of(who)} would be {text_of(pose)}: anim.pose isn't in this game)`)
+		end
+		return nil
+	end,
+	-- `<<die Kit>>`: they die (rpg.kill; else the story marks them dead). The scene goes on.
+	die = function(c, who: any): any
+		local name = text_of(who)
+		c.killed = c.killed or {}
+		c.killed[name] = true
+		local how = direct("die", name)
+		if how ~= "rpg" and how ~= "story" then
+			warn_log(`<<die {name}>>: {how}`)
+		end
+		return nil
+	end,
+	-- `<<camera "Kit Fenn">>`: the conversation camera (anim.talk_camera) frames them and the
+	-- player while they talk; `<<camera off>>` lets go (and so does the end of the scene).
+	camera = function(c, who: any): any
+		local name = text_of(who)
+		local on = name ~= "" and string.lower(name) ~= "off"
+		if direct("camera", if on then name else "off") == "anim" then
+			c.camera_on = on
+		end
+		return nil
+	end,
+	-- `<<ignite "tavern.common" 5>>`: sets fire there (fire.ignite), radius in meters.
+	ignite = function(_, where: any, radius: number?): any
+		if direct("ignite", text_of(where), nil, tonumber(radius) or 4) == "none" then
+			say(`  ({text_of(where)} would catch fire: fire.ignite isn't in this game)`)
+		end
+		return nil
+	end,
+	-- `<<wait_near player "tavern.cellar" 2>>`: holds until they are within that many meters
+	-- (in the room, for a room's name).
+	wait_near = function(c, who: any, where: any, meters: number?): any
+		local a, b, m = text_of(who), text_of(where), tonumber(meters) or 2
+		c:read_first()
+		return function()
+			return direct("near", a, b, m) == true
+		end
+	end,
+	-- `<<wait_for cellar_open>>`: holds until that fact is set (true, or not 0 / "").
+	wait_for = function(c, fact: any): any
+		local k = fact_name(text_of(fact))
+		c:read_first()
+		return function()
+			local v = F[k]
+			return v ~= nil and v ~= false and v ~= 0 and v ~= ""
+		end
+	end,
 	-- `<<give wolf_pelt 2>>`: to the player. `<<take wolf_pelt 3>>`: from the player.
 	give = function(c, item: string, count: number?): any
 		return c:service("rpg.give", { item = text_of(item), count = tonumber(count) or 1 }, false)
@@ -1317,6 +1455,21 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 		return c:service("rpg.take", { item = text_of(item), count = tonumber(count) or 1 }, false)
 	end,
 }
+
+-- `<<walk>>` and `<<run>>`.
+function Run:move_to(who: string, where: string, how: string?, kind: string): any
+	local r = direct(kind, who, where)
+	if r ~= "npc" and r ~= "glide" then
+		warn_log(`<<{kind} {who} {where}>>: {r}`)
+		return nil
+	end
+	if how == "wait" then
+		return function()
+			return direct("near", who, where, 1.2) == true
+		end
+	end
+	return nil
+end
 
 -- The screens open now (their keys).
 local function open_screens(): { string }
@@ -1659,6 +1812,9 @@ function Run:report()
 		done = self.done,
 		error = self.error,
 		bark = self.bark or nil,
+		scene = self.scene or nil,
+		earshot_of = self.earshot_of,
+		ended_by = self.ended_by,
 		checks = self.checks_now,
 		shut = self.shut_now,
 		roll = roll,
@@ -1683,6 +1839,10 @@ function Run:finish(err: string?)
 		log_error(self.path, err)
 	end
 	self:hide()
+	if self.camera_on then
+		self.camera_on = false
+		direct("camera", "off")
+	end
 	self.dirty = true
 	self:report()
 end
@@ -1746,10 +1906,36 @@ function Run:follow(st: any)
 	if l and l ~= self.on_screen then
 		self.on_screen = l
 		self.dirty = true
+		-- Said as it shows on the conversation screen (once: a line shown again over options
+		-- isn't said twice).
+		self:speak(l, "conversation", 0)
 	end
 end
 
+-- A scene's actor who died before the scene was done with them ends it: its node
+-- `<Start>_Interrupted` is said instead when the file has one.
+function Run:actor_died(): boolean
+	for _, name in self.actors or {} do
+		if not (self.killed and self.killed[name]) and story_info("dead", name) == true then
+			self.ended_by = `{name} died`
+			local title = `{self.start}_Interrupted`
+			self:load()
+			local o = table.clone(self.opts)
+			o.actors = {}
+			self:finish(nil)
+			if self.by[title] ~= nil then
+				D.scene(self.path, title, o)
+			end
+			return true
+		end
+	end
+	return false
+end
+
 function Run:step(dt: number)
+	if self.scene and self:actor_died() then
+		return
+	end
 	local pick, stop, forced = take(self.id)
 	if self.next_pick then
 		pick, self.next_pick = self.next_pick, nil
@@ -1838,7 +2024,7 @@ function Run:step(dt: number)
 				-- Headless, a line at a time: waits for a pick (any) to go on.
 				return
 			end
-		elseif kind == "until" then
+		elseif kind == "until" or kind == "earshot" then
 			local ok, done = pcall(w.check)
 			if not ok then
 				self:failed(done)
@@ -1923,7 +2109,7 @@ end
 -- speakers ({ Keeper = { title, portrait, side } }), owner (the entity whose script runs its
 -- commands; the calling script's), chooser (who walks to `#spot:` options, an entity or its
 -- name; the player).
-local function new_run(what: string, path: string, node: string?, opts: any?, bark: boolean): any
+local function new_run(what: string, path: string, node: string?, opts: any?, bark: boolean, scene: boolean?): any
 	local o = opts or {}
 	if type(o.chooser) == "string" then
 		local who = world.find(o.chooser)
@@ -1940,6 +2126,8 @@ local function new_run(what: string, path: string, node: string?, opts: any?, ba
 		owner = if o.owner ~= nil then o.owner else owner_now(),
 		ui = not bark and not o.headless and has_api("ui.show") and has_api("dialogue.state"),
 		bark = bark,
+		scene = scene == true,
+		pace = tonumber(o.pace),
 		buf = {},
 		taken = {},
 		jumps = 0,
@@ -1948,6 +2136,17 @@ local function new_run(what: string, path: string, node: string?, opts: any?, ba
 		done = false,
 	}, Run)
 	c:load()
+	if c.scene then
+		-- Its actors: given, else its owner; one who dies ends the scene.
+		local actors = {}
+		for _, a in o.actors or {} do
+			table.insert(actors, text_of(a))
+		end
+		if o.actors == nil and c.owner ~= nil then
+			table.insert(actors, c.owner.name)
+		end
+		c.actors = actors
+	end
 	c.co = coroutine.create(function()
 		c:main()
 	end)
@@ -1972,6 +2171,17 @@ function D.bark(path: string, node: string, opts: any?): any
 		return nil
 	end
 	return h
+end
+
+-- Plays node `node` of `path` as a scene: its lines said over the speakers' heads, one after
+-- another, while the player walks about (no screen, no camera of its own); a line waits while
+-- the player is out of earshot of its speaker (opts.earshot meters, 14; 0: never waits); its
+-- options show on the conversation screen, or by walking to #spot:s; stage directions are
+-- commands (<<walk>>, <<run>>, <<face>>, <<pose>>, <<die>>, <<ignite>>, <<wait_near>>,
+-- <<wait_for>>). One of opts.actors (its owner, when not given) dying ends it, and node
+-- `<node>_Interrupted` plays instead when there is one. opts.pace stretches every line's time.
+function D.scene(path: string, node: string?, opts: any?): any
+	return new_run("dialogue.scene", path, node, opts, false, true)
 end
 
 -- Whether a conversation is going on (barks aside).
@@ -2122,6 +2332,16 @@ end
 -- What filled a role of a running quest (an entity's name, a place's id, a value).
 function quests.role(id: string, role: string): string
 	return quest_ctl("role", id, role)
+end
+
+-- Whether someone ("player": the player) is in a place (its room, or its radius).
+function quests.at_place(name: string, place: string): boolean
+	return Funcs.at_place(name, place)
+end
+
+-- Whether someone of that name died ("Bandit*": anyone whose name starts so).
+function quests.dead(name: string): boolean
+	return Funcs.dead(name)
 end
 
 -- Runs a console command ("setstage bounty hunt", "set gold 50", "help") and returns its

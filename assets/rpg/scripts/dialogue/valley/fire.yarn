@@ -1,0 +1,9 @@
+// The tavern fire, a scene (A Rat in the Cellar, stage fire), said by the innkeeper (the
+// quest's role) while the player gets out. STAND-IN LINES.
+
+title: Fire
+---
+_: Fire! The roof's alight! #shout
+_: Out, everyone out! Not the front, they're at the front! #shout
+_: The cellar! There's a door at the bottom onto the river. Go! #shout
+===

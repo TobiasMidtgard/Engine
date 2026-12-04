@@ -1511,6 +1511,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     story_console(ui, world, tab, playing);
     ui.add_space(8.0);
     story_events(ui, world);
+    stage_steps(ui, world);
 }
 
 /// Skyrim's quest console: setstage, sqo, startquest, set, wait, visit, talk... on the running
@@ -1610,6 +1611,38 @@ fn story_events(ui: &mut egui::Ui, world: &mut World) {
                 ui.label(RichText::new(e["kind"].as_str().unwrap_or("?")).small().strong().color(WHEN));
                 ui.label(RichText::new(e["text"].as_str().unwrap_or("")).small().color(theme::TEXT));
             });
+        }
+    });
+}
+
+/// What quest stages did as they began (who came in, which scene started, what was given) and
+/// what a game doesn't have yet (a stand-in, in orange), newest first.
+fn stage_steps(ui: &mut egui::Ui, world: &mut World) {
+    let lines: Vec<String> = world
+        .get_resource::<engine_script::quest_do::StageLog>()
+        .map(|l| l.lines.iter().rev().take(12).cloned().collect())
+        .unwrap_or_default();
+    egui::CollapsingHeader::new(
+        RichText::new(format!("🎬 Stage steps ({})", lines.len()))
+            .strong()
+            .color(theme::TEXT),
+    )
+    .id_salt("stage steps")
+    .default_open(true)
+    .show(ui, |ui| {
+        if lines.is_empty() {
+            ui.label(theme::dim(
+                "A stage's \"do\" steps show here as it begins: people and props brought in, \
+                 scenes started, items given, and the stand-ins used for what this game lacks.",
+            ));
+        }
+        for l in &lines {
+            let stand_in = l.contains("stand-in") || l.contains("isn't in this game");
+            ui.label(RichText::new(l).small().color(if stand_in {
+                theme::WARN
+            } else {
+                theme::TEXT
+            }));
         }
     });
 }
@@ -2331,7 +2364,11 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
 
 /// ⏵ Play every path (also for shot scripts).
 pub fn play_quest(world: &mut World, tab: &mut StoryTab, id: &str) {
-    let r = match call_api(world, "story.play", json!({ "quest": id })) {
+    let r = match call_api(
+        world,
+        "story.play",
+        json!({ "quest": id, "max_paths": 256 }),
+    ) {
         Ok(r) => r,
         Err(e) => json!({ "error": e }),
     };

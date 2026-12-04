@@ -1,0 +1,57 @@
+{
+  "id": "wolves_at_the_woodline",
+  "title": "Wolves at the Woodline",
+  "kind": "side",
+  "giver": "The village's shepherd",
+  "giver_title": "Shepherd",
+  "region": "the Valley",
+  "summary": "Wolves have taken two sheep. Hunt the pack, or find out what drove it down from the hills.",
+  "roles": [{ "id": "shepherd", "tag": "shepherd", "optional": true }],
+  "start": "ask",
+  "stages": [
+    {
+      "id": "ask",
+      "do": [
+        { "spawn": "Shepherd", "at": "village", "person": "shepherd", "tags": ["shepherd"], "unless_tag": "shepherd" }
+      ],
+      "objectives": [{ "text": "Hear the shepherd out", "at": "@shepherd", "done_when": "$woodline_taken" }],
+      "next": [{ "to": "hunt" }],
+      "position": [0, 200]
+    },
+    {
+      "id": "hunt",
+      "log": "Wolves came down to the woodline and took two of the shepherd's sheep. Wolves don't come this low for nothing.",
+      "do": [
+        { "spawn": "Woodline wolf", "count": 3, "at": "woodline", "api": "npc.spawn_animal", "args": { "species": "wolf", "herd": 52, "range": 20 } },
+        { "spawn": "Den bear", "at": "bear_den", "api": "npc.spawn_animal", "args": { "species": "boar", "male": true, "range": 6 }, "stand_in": "a boar stands in for the brown bear until NPC AI has bears" }
+      ],
+      "objectives": [
+        { "text": "Hunt the pack at the woodline", "at": "woodline", "done_when": "count_dead(\"Woodline wolf*\") >= 3" },
+        { "text": "Or find what drove them down from the hills", "optional": true, "at": "bear_den", "done_when": "visited_place(\"bear_den\")" }
+      ],
+      "next": [
+        { "to": "pack_dead", "when": "count_dead(\"Woodline wolf*\") >= 3" },
+        { "to": "bear", "when": "visited_place(\"bear_den\")" }
+      ],
+      "position": [420, 200]
+    },
+    { "id": "pack_dead", "log": "The pack is dead at the woodline.", "set": { "woodline_way": "pack" }, "next": [{ "to": "report" }], "position": [840, 80] },
+    {
+      "id": "bear",
+      "log": "A brown bear has taken the wolves' den up in the hills. Deal with the bear, and the wolves go home.",
+      "objectives": [{ "text": "Deal with the bear in the den", "at": "Den bear", "done_when": "dead(\"Den bear\")" }],
+      "next": [{ "to": "bear_dead" }],
+      "position": [840, 320]
+    },
+    { "id": "bear_dead", "log": "The bear is dead, and the wolves have their den back.", "set": { "woodline_way": "bear" }, "do": [{ "remove": "Woodline wolf*" }], "next": [{ "to": "report" }], "position": [1260, 320] },
+    {
+      "id": "report",
+      "objectives": [{ "text": "Tell the shepherd", "at": "@shepherd", "done_when": "$woodline_paid" }],
+      "next": [{ "to": "done" }],
+      "position": [1680, 200]
+    },
+    { "id": "done", "complete": true, "position": [2100, 200] }
+  ],
+  "rewards": { "xp": 90 },
+  "track": true
+}

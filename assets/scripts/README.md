@@ -720,6 +720,67 @@ fits. A test can assert `unreached` and `problems` are empty.
 The story's state (facts, quests with their roles and progress, places, the clock) is one
 entry of the save game (engine_world's saves); a load ends the conversations that were going.
 
+### Stages that change the world: `do`
+
+A stage's `do` list runs as the stage begins (Skyrim's stage fragments, as data):
+
+```json
+{ "id": "courier",
+  "do": [
+    { "remove": "Grey coat*" },
+    { "spawn": "Kit Fenn", "at": "tavern.door", "person": "kit_fenn" },
+    { "scene": "dialogue/valley/courier", "node": "Arrives", "owner": "Kit Fenn", "actors": ["Kit Fenn"] }
+  ] }
+```
+
+`spawn` brings someone in at a place, a role or a position (`count` makes "Name 1", "Name 2";
+`tags` and `talk` make them talkable; `script` gives them one; `unless_tag` skips it when
+someone with that tag is there). It asks the RPG (`person`: `rpg.spawn_person`) or any `api`
+(`npc.spawn_animal`) and stands in with a bare entity in a game without them. `script` puts a
+prop script on a placed prop, `remove` takes people out (`*` matches), `move`, `start` (a
+quest), `event`, `wait_until` (an hour), `give` (an item), `api` (any call; noted as a stand-in
+where the game lacks it) and `scene`. What a stage brings in stays: it is saved, comes back after
+a load (but the dead), and the Story tab's **Stage steps** list shows each step and each
+stand-in used.
+
+Places can be rooms: a place whose id is a room's name (`tavern.cellar`) is that room once the
+game builds it; until then its `at`, `radius` and `height`. Conditions: `inside("tavern.cellar")`,
+`at_place("Cellar rat", "tavern.coal_store")`, `dead("Kit Fenn")`, `alive(name)`,
+`count_dead("Sheepfold wolf*")`, `count_alive(...)`.
+
+### Scenes: conversations said in the world
+
+A scene is a `.yarn` node said while the player walks about (Skyrim's scenes, Valve's
+choreography): a stage's `{"scene": ...}`, `dialogue.scene(path, node, {owner, actors,
+earshot})` in Luau, or `story.scene {path, node, owner}`. Each line is said over its speaker's
+head, the next when it is done; the camera stays the player's. A line waits while the player is
+farther than `earshot` (14 m) from its speaker. Options show on the conversation screen, or as
+places to walk to with `#spot:`. Stage directions:
+
+```yarn
+<<walk "Kit Fenn" "tavern.hearth" wait>>   // or <<run ...>>: the NPC module walks them, else a glide
+<<face "Kit Fenn" player>>
+<<camera "Kit Fenn">>                         // the conversation camera on Kit and the player
+<<camera off>>                                // (anim.talk_camera; the scene's end lets go too)
+<<pose "Kit Fenn" slumped>>                  // the animation module's anim.pose
+<<wait_near player "Kit Fenn" 2.5>>           // holds until the player is there
+<<wait_for case_taken>>                       // holds until a fact is true
+<<die "Kit Fenn">>                            // rpg.kill, else the story marks him dead
+<<ignite tavern.common 5>>                    // fire.ignite
+```
+
+The conversation screen turns the conversation camera on by itself (onto whoever you talk
+with) and off when the talk ends; a scene leaves the camera to the player unless it says
+`<<camera>>`.
+
+An actor in `actors` who dies before the scene is done ends it, and node `<Start>_Interrupted`
+is said instead when the file has one.
+
+Every line said (conversations, barks, scenes) goes out as engine_world's `SpokenLine`: by its
+speaker's entity, to the player, with a mood from its tags (`#whisper`, `#shout`, `#pained`,
+`#sad`...) and the id `<file>:<node>:<#line: tag, else L<line>>`, so faces move, voices play
+and subtitles show wherever those modules are.
+
 ## In the editor's view: `construct`, gizmos and handles
 
 A script can show in the editor before anyone presses Play, as Unreal's construction script and

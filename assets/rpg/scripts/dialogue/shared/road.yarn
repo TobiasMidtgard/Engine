@@ -1,0 +1,89 @@
+// The Bell Road's topics: Imke Dunmore at Halfbell, the grey coats at the Burnt Mill, Old
+// Sorrel's surrender. STAND-IN LINES until the story is written.
+
+// -------------------------------------------------------------------------- Halfbell
+
+title: Greeting
+when: quest_stage("the_bell_road") == "halfbell" and speaker_is("Imke Dunmore")
+---
+=> _: You've a Chartered Road coat on. I've a guard who quit on me. Where's your charter?
+===
+
+title: Caravan
+topic: About the road south.
+when: quest_stage("the_bell_road") == "halfbell" and speaker_is("Imke Dunmore")
+---
+_: The Dunmore and Daughters leaves at first bell. I'm a guard short since this morning.
+_: That coat says you know the charter. Tell me: who pays the toll at the First Ring, the carrier or the cargo?
+-> The cargo. The carrier only pays for the cart.
+    _: Huh. You've read it. You're hired.
+    <<set $caravan_job to true>>
+-> The carrier, as always.
+    _: Wrong. So the coat isn't yours.
+    -> Let me show you on the practice post instead. #check:one_handed:7
+        <<if passed()>>
+            _: All right. You can hold a fork, at least. You're hired.
+            <<set $caravan_job to true>>
+        <<else>>
+            _: Keep practising.
+        <<endif>>
+    -> I'll pay for my seat. (5 marks)
+        <<pay 50>>
+        <<if ok()>>
+            _: Money talks. Get in the back.
+            <<set $caravan_job to true>>
+        <<else>>
+            _: With what? {why()}
+        <<endif>>
+    -> Then I'll walk.
+        <<set $walk_alone to true>>
+-> I'll walk the road myself.
+    _: Suit yourself. Mind the mill.
+    <<set $walk_alone to true>>
+===
+
+// ---------------------------------------------------------------- The Burnt Mill
+
+title: Greeting
+when: quest_stage("the_bell_road") == "catch_up" and speaker_tag("warden")
+---
+=> _: There you are. You're a hard person to find, for a nobody.
+===
+
+title: MillWardens
+topic: What do you want?
+when: quest_stage("the_bell_road") == "catch_up" and speaker_tag("warden")
+---
+_: The case. And your name, which no register seems to have.
+-> There's shelter at the mill. We can talk out of the rain.
+    _: Lead on, then.
+    <<walk "Grey coat 1" "mill.yard">>
+    <<walk "Grey coat 2" "mill.yard">>
+    <<set $led_wardens_in to true>>
+-> Hide me, Imke. <<if $caravan_job>>
+    _: Hide you? From whom? There's nobody in this caravan but my drivers.
+    <<set $hid_in_caravan to true>>
+-> (Say nothing, and walk off into the woods.)
+    <<set $lost_wardens to true>>
+===
+
+title: Greeting
+when: quest_stage("the_bell_road") == "surrender" and speaker_is("Old Sorrel")
+---
+=> _: Enough. I'm too old to die on a sack of flour.
+===
+
+title: Sorrel
+topic: Talk, then.
+when: quest_stage("the_bell_road") == "surrender" and speaker_is("Old Sorrel")
+---
+_: A man in a grey coat came through a week back. Paid me to watch the road.
+_: For a courier in an outrider's coat. Wanted him stopped before he reached the Valley.
+_: My boys put a bolt in him and he rode on anyway. Tough lad.
+<<set $sorrel_talked to true>>
+-> Go. Don't come back to this road.
+    _: You won't see me again.
+    <<set $sorrel_spared to true>>
+-> You'll answer for Kit Fenn.
+    _: Then get it over with.
+===

@@ -1,0 +1,142 @@
+{
+  "id": "a_rat_in_the_cellar",
+  "title": "A Rat in the Cellar",
+  "kind": "main",
+  "giver": "The innkeeper",
+  "giver_title": "Innkeeper",
+  "region": "the Valley",
+  "summary": "The first job: clear a rat out of a tavern cellar in the Valley. It goes about as well as you would expect, and then a dying courier walks in.",
+  "start_when": "quest_done(\"valley_dawn\")",
+  "roles": [
+    { "id": "innkeeper", "tag": "innkeeper", "optional": true }
+  ],
+  "start": "job",
+  "stages": [
+    {
+      "id": "job",
+      "log": "STAND-IN. I came to the village tavern looking for work. The innkeeper might have some.",
+      "do": [
+        { "spawn": "Innkeeper", "at": "tavern.common", "person": "innkeeper", "tags": ["innkeeper"], "unless_tag": "innkeeper" }
+      ],
+      "objectives": [
+        { "text": "Ask the innkeeper for work", "at": "@innkeeper", "done_when": "$rat_job_taken" }
+      ],
+      "next": [{ "to": "cellar" }],
+      "position": [0, 400]
+    },
+    {
+      "id": "cellar",
+      "log": "A house rat the size of a cat has been eating the cheese, and nobody else will go down there. Two marks and a bed. It is the best offer I have had all month.",
+      "do": [
+        { "spawn": "Cellar rat", "at": "tavern.cellar", "api": "npc.spawn_animal", "args": { "species": "rabbit", "range": 3 }, "stand_in": "a rabbit stands in for the rat until NPC AI has one" },
+        { "script": "actors/coal_store_door", "on": "Coal store door" },
+        { "script": "actors/cheese_barrel", "on": "Cheese barrel" },
+        { "script": "actors/trap_door", "on": "Cellar trap door" },
+        { "api": "rpg.spawn_item", "args": { "item": "cheese_wedge", "count": 1, "at": "tavern.kitchen", "owner": "@innkeeper" }, "stand_in": "a wedge of the innkeeper's cheese on the kitchen table" }
+      ],
+      "objectives": [
+        { "text": "Take the lantern from the hook", "optional": true, "at": "Cellar lantern", "done_when": "$has_lantern > 0" },
+        { "text": "Deal with the rat in the cellar", "at": "tavern.cellar" }
+      ],
+      "next": [
+        { "to": "killed", "when": "dead(\"Cellar rat\")" },
+        { "to": "shut_in", "when": "$rat_shut_in" },
+        { "to": "barrel", "when": "$rat_in_barrel" },
+        { "to": "cat", "when": "$cat_caught_rat" }
+      ],
+      "position": [420, 400]
+    },
+    { "id": "killed", "log": "I killed the rat, in the end, among the barrels.", "set": { "rat_way": "killed" }, "next": [{ "to": "report" }], "position": [840, 160] },
+    { "id": "shut_in", "log": "I shut the rat in the coal store. Somebody else can decide what to do with it.", "set": { "rat_way": "coal_store" }, "do": [{ "remove": "Cellar rat" }], "next": [{ "to": "report" }], "position": [840, 320] },
+    { "id": "barrel", "log": "The rat went into a barrel after the cheese, and I put the lid on. The cheese is gone.", "set": { "rat_way": "cheese" }, "do": [{ "remove": "Cellar rat" }], "next": [{ "to": "report" }], "position": [840, 480] },
+    { "id": "cat", "log": "I left the trap door open, and the innkeeper's cat did the rest.", "set": { "rat_way": "cat" }, "do": [{ "remove": "Cellar rat" }], "next": [{ "to": "report" }], "position": [840, 640] },
+    {
+      "id": "report",
+      "objectives": [
+        { "text": "Tell the innkeeper the rat is dealt with", "at": "@innkeeper", "done_when": "$rat_paid" }
+      ],
+      "next": [{ "to": "wardens" }],
+      "position": [1260, 400]
+    },
+    {
+      "id": "wardens",
+      "log": "STAND-IN. Two riders in grey coats came into the common room, asking politely after a courier. Brass discs on their coats: Seal Wardens, a long way from home.",
+      "do": [
+        { "spawn": "Grey coat", "count": 2, "at": "tavern.common", "person": "seal_warden", "tags": ["warden"] },
+        { "scene": "dialogue/valley/wardens", "node": "Questions", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] }
+      ],
+      "objectives": [
+        { "text": "Stay for supper in the common room", "at": "tavern.common", "done_when": "hour() >= 18 and inside(\"tavern.common\")" }
+      ],
+      "next": [{ "to": "courier" }],
+      "position": [1680, 400]
+    },
+    {
+      "id": "courier",
+      "log": "At supper a young courier in a Chartered Road outrider's coat staggered in, a crossbow bolt snapped off short in his side. His name is Kit Fenn. He has ridden from the Bell Road without stopping, and he will not ride again.",
+      "do": [
+        { "remove": "Grey coat*" },
+        { "spawn": "Kit Fenn", "at": "tavern.door", "person": "kit_fenn" },
+        { "scene": "dialogue/valley/courier", "node": "Arrives", "owner": "Kit Fenn", "actors": ["Kit Fenn"], "earshot": 16 }
+      ],
+      "objectives": [
+        { "text": "Go to the courier", "reach": "Kit Fenn", "radius": 2.5 }
+      ],
+      "next": [{ "to": "door", "when": "dead(\"Kit Fenn\")" }],
+      "position": [2100, 400]
+    },
+    {
+      "id": "door",
+      "log": "Kit Fenn is dead, and his case is mine. Before the healer came, the grey coats were at the door, asking after a courier and a case.",
+      "do": [
+        { "spawn": "Grey coat", "count": 2, "at": "tavern.door", "person": "seal_warden", "tags": ["warden"] },
+        { "scene": "dialogue/valley/wardens", "node": "AtTheDoor", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] }
+      ],
+      "objectives": [
+        { "text": "Hide, talk, run, or hand the case over", "at": "Grey coat 1" }
+      ],
+      "next": [
+        { "to": "hidden", "when": "inside(\"tavern.cellar\")" },
+        { "to": "talked", "when": "$lied_to_wardens or $told_wardens_truth" },
+        { "to": "ran", "when": "inside(\"tavern.back\")" },
+        { "to": "handed", "when": "$case_handed_over" }
+      ],
+      "position": [2520, 400]
+    },
+    { "id": "hidden", "log": "I hid in the cellar I know better than they do. They searched the rooms above and didn't find me.", "set": { "warden_way": "hid" }, "next": [{ "to": "fire" }], "position": [2940, 160] },
+    { "id": "talked", "log": "I talked to them at the door. They listened, and thanked me, and didn't believe a word.", "set": { "warden_way": "talked" }, "next": [{ "to": "fire" }], "position": [2940, 320] },
+    { "id": "ran", "log": "I went out of the window at the back while they were at the door.", "set": { "warden_way": "ran" }, "next": [{ "to": "fire" }], "position": [2940, 480] },
+    { "id": "handed", "log": "I handed the case over. They thanked me and left. One of them looked back.", "set": { "warden_way": "handed" }, "next": [{ "to": "fire" }], "position": [2940, 640] },
+    {
+      "id": "fire",
+      "log": "STAND-IN. The wardens set fire to the tavern on their way out. Smoke filled the rooms upstairs first.",
+      "do": [
+        { "remove": "Grey coat*" },
+        { "api": "fire.ignite", "args": { "at": "tavern.rooms", "radius": 5, "temperature_c": 700 }, "stand_in": "the tavern catches, upstairs first" },
+        { "api": "fire.ignite", "args": { "at": "tavern.common", "radius": 4, "temperature_c": 650 }, "stand_in": "the common room catches" },
+        { "scene": "dialogue/valley/fire", "node": "Fire", "owner": "@innkeeper", "earshot": 20 }
+      ],
+      "objectives": [
+        { "text": "Get out through the cellar", "at": "river_bank" }
+      ],
+      "next": [{ "to": "road", "when": "inside(\"river_bank\") or inside(\"tavern.back\")" }],
+      "position": [3360, 400]
+    },
+    {
+      "id": "road",
+      "log": "The tavern burned behind me. I took the river road south by night, with Kit's case and his coat.",
+      "do": [
+        { "give": "outrider_coat" }
+      ],
+      "objectives": [
+        { "text": "Follow the river road south by night", "at": "river_road", "done_when": "inside(\"river_road\")" }
+      ],
+      "next": [{ "to": "done" }],
+      "position": [3780, 400]
+    },
+    { "id": "done", "complete": true, "position": [4200, 400] }
+  ],
+  "on_done": { "known_in_valley": true },
+  "rewards": { "xp": 150 },
+  "track": true
+}

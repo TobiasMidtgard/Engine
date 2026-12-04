@@ -1,0 +1,45 @@
+// The Valley's places for the opening (wave 2): what quests walk you to, count kills at and
+// start scenes in, and what `inside("tavern.cellar")` tests. STAND-IN POSITIONS: the RPG
+// game puts each `at` where its building is as it builds them. A place whose id is also a
+// room's name (engine_world's interiors: "tavern.cellar") is that room once the room exists;
+// its `at` and radius only count until then.
+{
+  "places": [
+    { "id": "farm", "name": "the Ostrow farm", "kind": "farm", "region": "the Valley", "at": [125, 0, -35], "radius": 30 },
+    { "id": "sheepfold", "name": "the sheepfold", "kind": "fold", "keywords": ["sheep", "wolves"], "region": "the Valley", "at": [110, 0, -18], "radius": 9 },
+
+    { "id": "village", "name": "the village", "kind": "town", "region": "the Valley", "at": [0, 0, 0], "radius": 45 },
+    { "id": "village_well", "name": "the village well", "kind": "well", "region": "the Valley", "at": [4, 0, -3], "radius": 3 },
+    { "id": "tavern", "name": "the tavern", "kind": "inn", "region": "the Valley", "at": [22, 0, 14], "radius": 10 },
+    { "id": "tavern.door", "name": "the tavern door", "kind": "door", "region": "the Valley", "at": [22, 0, 6], "radius": 2 },
+    { "id": "tavern.back", "name": "behind the tavern", "kind": "yard", "region": "the Valley", "at": [22, 0, 23], "radius": 3 },
+    { "id": "tavern.common", "name": "the common room", "kind": "room", "region": "the Valley", "at": [22, 0, 13], "radius": 5, "height": 1.5 },
+    { "id": "tavern.hearth", "name": "the hearth", "kind": "hearth", "region": "the Valley", "at": [25, 0, 16], "radius": 1.5, "height": 1.5 },
+    { "id": "tavern.kitchen", "name": "the kitchen", "kind": "room", "region": "the Valley", "at": [27, 0, 18], "radius": 2.5, "height": 1.5 },
+    { "id": "tavern.rooms", "name": "the rooms upstairs", "kind": "room", "region": "the Valley", "at": [22, 3.2, 14], "radius": 5, "height": 1.5 },
+    { "id": "tavern.cellar", "name": "the tavern cellar", "kind": "cellar", "region": "the Valley", "at": [20, -2.6, 12], "radius": 4, "height": 1.5 },
+    { "id": "tavern.coal_store", "name": "the coal store", "kind": "store", "region": "the Valley", "at": [16.5, -2.6, 10], "radius": 1.4, "height": 1.5 },
+    { "id": "river_bank", "name": "the river bank below the tavern", "kind": "bank", "region": "the Valley", "at": [18, -2, 30], "radius": 4 },
+    { "id": "river_road", "name": "the river road", "kind": "road", "region": "the Valley", "at": [60, 0, -120], "radius": 30 },
+
+    { "id": "arena", "name": "the arena", "kind": "arena", "region": "the Valley", "at": [-125, 0, 200], "radius": 30 },
+    { "id": "jetty", "name": "the jetty", "kind": "jetty", "region": "the Valley", "at": [228, 0, -160], "radius": 6 },
+    { "id": "beach", "name": "the beach", "kind": "beach", "region": "the Valley", "at": [255, 0, -150], "radius": 10 },
+    { "id": "woodline", "name": "the woodline", "kind": "woods", "keywords": ["wolves"], "region": "the Valley", "at": [-230, 0, -140], "radius": 25 },
+    { "id": "bear_den", "name": "the bear's den", "kind": "den", "keywords": ["bear"], "region": "the Valley", "at": [-280, 0, -200], "radius": 8 },
+
+    { "id": "ditch", "name": "a ditch by the road", "kind": "ditch", "region": "the Bell Road", "at": [120, 0, -260], "radius": 5 },
+    { "id": "halfbell", "name": "Halfbell", "kind": "town", "region": "the Bell Road", "at": [180, 0, -420], "radius": 40 },
+    { "id": "halfbell.yard", "name": "the caravanserai yard", "kind": "yard", "region": "the Bell Road", "at": [180, 0, -420], "radius": 12 },
+    { "id": "halfbell.common", "name": "the caravanserai's common room", "kind": "room", "region": "the Bell Road", "at": [188, 0, -414], "radius": 6, "height": 1.5 },
+    { "id": "halfbell.stable", "name": "the caravanserai stable", "kind": "stable", "region": "the Bell Road", "at": [172, 0, -426], "radius": 6 },
+    { "id": "bell_road", "name": "the Bell Road", "kind": "road", "region": "the Bell Road", "at": [250, 0, -530], "radius": 40 },
+    { "id": "burnt_mill", "name": "the Burnt Mill", "kind": "ruin", "keywords": ["bandits"], "region": "the Bell Foothills", "at": [320, 0, -640], "radius": 35 },
+    { "id": "mill.trough", "name": "the trough", "kind": "trough", "region": "the Bell Foothills", "at": [306, 0, -628], "radius": 3 },
+    { "id": "mill.yard", "name": "the mill yard", "kind": "yard", "region": "the Bell Foothills", "at": [318, 0, -636], "radius": 10 },
+    { "id": "mill.wheelhouse", "name": "the wheelhouse", "kind": "room", "region": "the Bell Foothills", "at": [331, 0, -646], "radius": 5, "height": 1.5 },
+    { "id": "mill.floor", "name": "the grinding floor", "kind": "room", "region": "the Bell Foothills", "at": [322, 3, -642], "radius": 6, "height": 1.5 },
+    { "id": "mill.cellar", "name": "the mill cellar", "kind": "cellar", "region": "the Bell Foothills", "at": [322, -3, -642], "radius": 6, "height": 1.5 },
+    { "id": "bell_road_south", "name": "the Bell Road south of the mill", "kind": "road", "region": "the Bell Foothills", "at": [360, 0, -760], "radius": 30 }
+  ]
+}

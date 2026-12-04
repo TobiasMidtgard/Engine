@@ -88,8 +88,11 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     w.inside = sw.inside;
     w.dead = sw.dead;
     w.seed = sw.seed;
+    w.standing = sw.standing;
     w.queue.clear();
     w.version += 1;
+    // Who the quests brought in is there again (and no one they didn't).
+    crate::quest_do::restore_standing(world);
     Ok(())
 }
 
@@ -220,6 +223,12 @@ pub enum Act {
     SetStage(String, String),
     /// A story event, its fields maybe roles ("@pack").
     Fire(StoryEvent),
+    /// Someone dies (by name, or so many of a pattern: "Bandit*").
+    Kill(String, u32),
+    /// Someone (not the player) is put in a place.
+    Put(String, String),
+    /// The story clock passes to the next time it is this hour.
+    Hour(f64),
 }
 
 impl Act {
@@ -239,6 +248,10 @@ impl Act {
             Act::EndQuest(q, f) => format!("{} quest {q}", if *f { "fail" } else { "complete" }),
             Act::SetStage(q, s) => format!("put quest {q} at stage {s}"),
             Act::Fire(e) => format!("event {}", e.describe()),
+            Act::Kill(n, k) if *k > 1 => format!("{k} of {n} die"),
+            Act::Kill(n, _) => format!("{n} dies"),
+            Act::Put(n, p) => format!("{n} goes to {p}"),
+            Act::Hour(h) => format!("wait until {h:.1} o'clock"),
         }
     }
 }
@@ -389,6 +402,16 @@ fn compare(op: &str, a: &Ex, b: &Ex, want: bool) -> Result<Vec<Vec<Act>>, String
                 let s = target.as_str().ok_or("a stage's name")?.to_string();
                 Ok(vec![vec![Act::SetStage(q, s)]])
             }
+            "count_dead" => {
+                let t = str_arg(args, 0).ok_or("count_dead of what")?;
+                Ok(vec![vec![Act::Kill(
+                    t,
+                    target.as_f64().unwrap_or(1.0).max(0.0) as u32,
+                )]])
+            }
+            "hour" => Ok(vec![vec![Act::Hour(
+                target.as_f64().unwrap_or(0.0).rem_euclid(24.0),
+            )]]),
             "quest_state" => {
                 let q = str_arg(args, 0).ok_or("quest_state of what")?;
                 match target.as_str() {
@@ -410,7 +433,11 @@ fn call_ways(f: &str, args: &[Ex], want: bool) -> Result<Vec<Vec<Act>>, String> 
         // Most of these are false until something happens: assume they are.
         return match f {
             "near" | "visited" | "quest_done" | "quest_active" | "quest_reached"
-            | "visited_place" | "inside" | "passed" => nothing(),
+            | "visited_place" | "inside" | "passed" | "dead" | "at_place" => nothing(),
+            "alive" => Ok(vec![vec![Act::Kill(
+                str_arg(args, 0).ok_or("alive() needs a name the planner can read")?,
+                1,
+            )]]),
             _ => Err(format!("{f}() can't be made false by the planner")),
         };
     }
@@ -424,6 +451,18 @@ fn call_ways(f: &str, args: &[Ex], want: bool) -> Result<Vec<Vec<Act>>, String> 
         "quest_reached" => {
             let s = str_arg(args, 1).ok_or("quest_reached(quest, stage)")?;
             Ok(vec![vec![Act::SetStage(a0()?, s)]])
+        }
+        "dead" => Ok(vec![vec![Act::Kill(a0()?, 1)]]),
+        // Assumed: who a quest names is about until they die.
+        "alive" => nothing(),
+        "at_place" => {
+            let p = str_arg(args, 1).ok_or("at_place(name, place)")?;
+            let who = a0()?;
+            if who.eq_ignore_ascii_case("player") {
+                Ok(vec![vec![Act::Walk(p)]])
+            } else {
+                Ok(vec![vec![Act::Put(who, p)]])
+            }
         }
         _ => Err(format!("{f}() can't be made true by the planner")),
     }
@@ -505,8 +544,10 @@ fn where_is(world: &mut World, quest: &str, name: &str) -> Option<DVec3> {
     if let Some(e) = named(world, name) {
         return crate::quest_world::pos_of(world, e);
     }
-    let p: PlaceDef = world.get_resource::<StoryWorld>()?.place(name)?.clone();
-    place_center(world, &p)
+    match world.get_resource::<StoryWorld>()?.place(name).cloned() {
+        Some(p) => place_center(world, &p),
+        None => crate::quest_do::room_center(world, name),
+    }
 }
 
 /// Does `act` in the world. Err when it can't (nobody to walk to).
@@ -542,6 +583,59 @@ fn act(world: &mut World, quest: &str, a: &Act) -> Result<(), String> {
             world.insert_resource(facts);
         }
         Act::SetStage(q, s) => set_stage_now(world, q, s)?,
+        Act::Kill(pattern, n) => {
+            let pattern = resolve(world, quest, pattern).map_or(pattern.clone(), |r| r.name);
+            let dead = world
+                .get_resource::<StoryWorld>()
+                .map(|w| w.dead.clone())
+                .unwrap_or_default();
+            let have = dead
+                .iter()
+                .filter(|d| crate::quest_world::glob(&pattern, d))
+                .count() as u32;
+            let mut names: Vec<String> = world
+                .query::<&engine_core::prelude::Name>()
+                .iter(world)
+                .map(|n| n.as_str().to_string())
+                .filter(|n| crate::quest_world::glob(&pattern, n) && !dead.contains(n))
+                .collect();
+            names.sort();
+            names.dedup();
+            let want = (*n).max(1).saturating_sub(have) as usize;
+            if names.len() < want {
+                if !pattern.contains('*') && want == 1 {
+                    names.push(pattern.clone());
+                } else {
+                    return Err(format!(
+                        "only {} of {pattern} to die, {want} wanted",
+                        names.len()
+                    ));
+                }
+            }
+            for name in names.into_iter().take(want) {
+                let mut ev = StoryEvent::new("kill");
+                ev.target = name.clone();
+                world
+                    .get_resource_or_insert_with(StoryWorld::default)
+                    .dead
+                    .insert(name);
+                push_event(world, ev);
+            }
+        }
+        Act::Put(who, place) => {
+            let who = resolve(world, quest, who).map_or(who.clone(), |r| r.name);
+            let at = where_is(world, quest, place)
+                .ok_or_else(|| format!("there is no {place} to put {who} in"))?;
+            let e = named(world, &who).ok_or_else(|| format!("there is no {who}"))?;
+            if let Some(mut t) = world.get_mut::<Transform>(e) {
+                t.translation = at;
+            }
+        }
+        Act::Hour(h) => {
+            let now = crate::quest_world::game_hours(world);
+            let wait = (h - now.rem_euclid(24.0)).rem_euclid(24.0);
+            crate::quest_world::wait_hours(world, wait.max(0.01));
+        }
         Act::Fire(ev) => {
             let mut ev = ev.clone();
             for f in [&mut ev.actor, &mut ev.target, &mut ev.place, &mut ev.item] {
@@ -562,6 +656,8 @@ fn settle(world: &mut World) {
         crate::quest_world::scan_now(world);
         handle_events(world);
         tick(world, true);
+        // Who the stages started bring in (the rest of their steps aren't done).
+        crate::quest_do::run_actions(world, true);
         let out = world
             .get_resource_mut::<QuestBook>()
             .map(|mut b| std::mem::take(&mut b.events_out))
@@ -855,6 +951,12 @@ fn explore(
     }
     let here = save_state(world);
     let player_here = player(world).and_then(|p| world.get::<Transform>(p).map(|t| t.translation));
+    // Who the quests brought in stands where they stood (a branch may move them).
+    let placed: Vec<(Entity, DVec3)> = world
+        .query_filtered::<(Entity, &Transform), With<crate::quest_do::QuestSpawned>>()
+        .iter(world)
+        .map(|(e, t)| (e, t.translation))
+        .collect();
     for m in list {
         if rep.paths.len() >= max_paths {
             return;
@@ -903,6 +1005,11 @@ fn explore(
         let _ = load_state(world, &here);
         if let Some(at) = player_here {
             teleport_player(world, at);
+        }
+        for (e, at) in &placed {
+            if let Some(mut t) = world.get_mut::<Transform>(*e) {
+                t.translation = *at;
+            }
         }
     }
 }
@@ -1077,6 +1184,7 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
             let mut b = world.resource_mut::<QuestBook>();
             b.runs.remove(&q);
             b.blocked.remove(&q);
+            crate::quest_do::forget_quest(world, &q);
             format!("{q} is inactive again")
         }
         "setobjectivecompleted" | "sqc" => {

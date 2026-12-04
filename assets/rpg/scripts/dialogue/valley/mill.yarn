@@ -1,0 +1,15 @@
+// The Burnt Mill's scenes (The Bell Road): the wardens catching up at the trough, Old
+// Sorrel's surrender. STAND-IN LINES. What the player does next is the quest's exits and
+// the topics in dialogue/shared/road.yarn.
+
+title: CatchUp
+---
+Grey coat 1: There you are. You're a hard person to find, for a nobody.
+Grey coat 2: The case, please. We'd rather not do this in the rain.
+===
+
+title: Surrender
+---
+Old Sorrel: Enough! Enough. #shout
+Old Sorrel: I'll tell you what I've heard on the road, and you'll let me walk. That's the bargain.
+===
