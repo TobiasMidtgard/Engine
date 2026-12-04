@@ -8,14 +8,17 @@ pub mod art;
 pub mod bark;
 pub mod besiege;
 pub mod brain;
+pub mod camp;
 pub mod combat;
 pub mod days;
 pub mod demo;
+pub mod den;
 pub mod difficulty;
 pub mod errands;
 pub mod faction;
 pub mod features;
 pub mod grenade;
+pub mod guard;
 pub mod instinct;
 pub mod intent_body;
 pub mod learning;
@@ -101,6 +104,8 @@ impl Plugin for NpcPlugin {
             .save_component::<days::Resident>()
             .save_component::<days::ResidentState>()
             .save_component::<errands::Errand>()
+            .save_component::<camp::Bandit>()
+            .init_resource::<camp::Gangs>()
             .init_resource::<Perceivables>()
             .init_resource::<AttackTokens>()
             .init_resource::<ReviveClaims>()
@@ -232,6 +237,7 @@ impl Plugin for NpcPlugin {
                         .in_set(NpcSet::Perceive),
                     (
                         squad::plan_squads,
+                        camp::run_gangs,
                         learning::learn_aims,
                         combat::notice_attacks,
                         combat::defend,

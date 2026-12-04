@@ -41,13 +41,14 @@ use engine_world::{
 };
 
 use crate::agent::{NpcClock, NpcMotor, NpcVitals};
+use crate::den::{self, Denned};
 use crate::faction::Faction;
+use crate::guard::{self, GuardDog};
 use crate::instinct::{self, CoverKind, Instinct};
 use crate::locomotion::{FootKind, Footfall, MoverState, SelfPropelled};
 use crate::nav::{NavAgent, NavGrid, PathStatus};
 use crate::perception::{BodyHeight, Perceivables};
-use crate::raid::Fold;
-use crate::raid::{self, FoldInfo, Folded, Raider};
+use crate::raid::{self, Fold, FoldInfo, Folded, Raider};
 use crate::world_model::TacticalWorld;
 
 /// Kinds of animal.
@@ -1226,8 +1227,12 @@ type AnimalItem<'a> = (
     &'a mut NavAgent,
     Option<&'a mut BirdFlight>,
     Option<&'a mut AnimationParams>,
-    Option<&'a mut Raider>,
-    Option<&'a Folded>,
+    (
+        Option<&'a mut Raider>,
+        Option<&'a mut Denned>,
+        Option<&'a mut GuardDog>,
+        Option<&'a Folded>,
+    ),
 );
 
 #[allow(clippy::too_many_arguments)]
@@ -1271,7 +1276,7 @@ pub(crate) fn animal_think(
         })
         .collect();
     let mut packs: HashMap<Entity, Vec<raid::Member>> = HashMap::default();
-    for (e, _, _, _, _, _, _, _, _, vitals, _, _, _, raider, _) in q.iter() {
+    for (e, _, _, _, _, _, _, _, _, vitals, _, _, _, (raider, ..)) in q.iter() {
         if let Some(r) = raider {
             packs.entry(r.fold).or_default().push(raid::Member {
                 entity: e,
@@ -1288,7 +1293,8 @@ pub(crate) fn animal_think(
         list.sort_by_key(|m| m.entity);
     }
     let mut drags: Vec<(Entity, DVec3, Quat)> = Vec::new();
-    for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, _, folded) in q.iter() {
+    for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, (.., folded)) in q.iter()
+    {
         let ago = |at: Option<f64>| at.map(|at| (clock.now - at).max(0.0));
         snaps.insert(
             e,
@@ -1355,8 +1361,7 @@ pub(crate) fn animal_think(
         mut nav,
         bird,
         mut anim,
-        mut raider,
-        folded,
+        (mut raider, mut denned, mut guard_dog, folded),
     ) in &mut q
     {
         let dt = clock.dt;
@@ -1831,14 +1836,15 @@ pub(crate) fn animal_think(
             .filter(|s| s.state == AnimalState::Chase && !s.dead)
             .map(|s| (s.pos, flat(s.pos - pos).length()));
 
-        // ------------------------------------------------------------ a raid on a fold
-        let mut raided = false;
+        // ------------------------------------------------------------ a raid, a den, a post
+        // A raiding wolf, a bear at its den and a guard dog are moved by what they are about.
+        let struck_by = mind
+            .wounded
+            .and_then(|(at, _, by)| (now - at < 0.25).then_some(by).flatten());
+        let mut order: Option<raid::Order> = None;
         if let Some(r) = raider.as_deref_mut()
             && let Some(fold) = folds.get(&r.fold)
         {
-            let struck = mind
-                .wounded
-                .is_some_and(|(at, _, by)| now - at < 0.25 && by.is_some());
             let pack = packs.get(&r.fold).map_or(&[][..], |v| v.as_slice());
             let flock: Vec<raid::Sheep> = snaps
                 .iter()
@@ -1868,64 +1874,120 @@ pub(crate) fn animal_think(
                 })
                 .collect();
             let forward = t.rotation * Vec3::NEG_Z;
-            if let Some(o) =
-                raid::step(r, e, pos, forward, now, struck, fold, pack, &flock, &guards)
-            {
-                raided = true;
-                if let Some(s) = o.state {
-                    mind.set(s, now);
-                }
-                if let Some(woods) = o.settle {
-                    mind.home = Some(woods);
-                    mind.hunger = 0.0;
-                    mind.wait_until = now + 30.0;
-                }
+            order = raid::step(
+                r,
+                e,
+                pos,
+                forward,
+                now,
+                struck_by.is_some(),
+                fold,
+                pack,
+                &flock,
+                &guards,
+            );
+        } else if let Some(d) = denned.as_deref_mut() {
+            w.seen.near(pos, den::CALM_M + 10.0, near);
+            let people: Vec<den::Intruder> = near
+                .iter()
+                .map(|&i| &w.seen.list[i as usize])
+                .filter(|p| !snaps.contains_key(&p.entity))
+                .map(|p| den::Intruder {
+                    entity: p.entity,
+                    pos: p.position,
+                    mode: p.mode,
+                })
+                .collect();
+            let heard = mind.danger >= 0.6;
+            order = Some(den::step(d, pos, now, heard, struck_by, &people));
+        } else if let Some(g) = guard_dog.as_deref_mut() {
+            w.seen.near(pos, guard::BARK_M + 5.0, near);
+            let about: Vec<guard::Someone> = near
+                .iter()
+                .map(|&i| &w.seen.list[i as usize])
+                .filter(|p| p.entity != e && !snaps.contains_key(&p.entity))
+                .map(|p| guard::Someone {
+                    entity: p.entity,
+                    pos: p.position,
+                    mode: p.mode,
+                    faction: p.faction,
+                    attacking: p.attacking,
+                })
+                .collect();
+            let health = vitals.health / vitals.max_health.max(1e-3);
+            order = Some(guard::step(g, pos, now, health, &about));
+        }
+        let raided = order.is_some();
+        if let Some(o) = order {
+            if let Some(s) = o.state {
+                mind.set(s, now);
+            }
+            if let Some(woods) = o.settle {
+                mind.home = Some(woods);
+                mind.hunger = 0.0;
+                mind.wait_until = now + 30.0;
+            }
+            if let Some(r) = raider.as_deref() {
                 mind.prey = r.prey;
-                if let Some((target, amount)) = o.bite
-                    && now >= mind.bite_ready
-                {
-                    mind.bite = Some(target);
-                    mind.bite_with = amount;
-                    mind.bite_ready = now + raid::BITE_GAP_S;
-                }
-                let run = motor.run_speed.max(0.1);
-                let pace = if o.sprint {
-                    1.0
-                } else {
-                    (o.pace * motor.run_speed / run).min(1.0)
-                };
-                if let Some(to) = o.to {
-                    if o.direct || flat(to - pos).length() < 1.5 {
-                        nav.clear();
-                        let d = flat(to - pos);
-                        if d.length() > 0.3 {
-                            intent.direction = d.normalize() * pace;
-                        }
-                    } else {
-                        walk_to(
-                            pos,
-                            to,
-                            pace,
-                            &mut nav,
-                            &mut w,
-                            now,
-                            &mut replans,
-                            &mut intent,
-                        );
+            }
+            if let Some((target, amount)) = o.bite
+                && (o.bite_gap <= 0.0 || now >= mind.bite_ready)
+            {
+                mind.bite = Some(target);
+                mind.bite_with = amount;
+                mind.bite_ready = now + o.bite_gap;
+            }
+            let run = motor.run_speed.max(0.1);
+            let pace = if o.sprint {
+                1.0
+            } else {
+                (o.pace * motor.run_speed / run).min(1.0)
+            };
+            if let Some(to) = o.to {
+                if o.direct || flat(to - pos).length() < 1.5 {
+                    nav.clear();
+                    let d = flat(to - pos);
+                    if d.length() > 0.3 {
+                        intent.direction = d.normalize() * pace;
                     }
+                } else {
+                    walk_to(
+                        pos,
+                        to,
+                        pace,
+                        &mut nav,
+                        &mut w,
+                        now,
+                        &mut replans,
+                        &mut intent,
+                    );
                 }
-                intent.sprint = o.sprint && mind.stamina > 0.15;
-                intent.crouch = o.crouch;
-                if let Some(l) = o.look {
-                    intent.look = flat(l - pos).try_normalize().or(intent.look);
-                }
-                if let Some((c, at)) = o.drag {
-                    drags.push((c, at, t.rotation));
-                }
-                if let Some(a) = anim.as_mut() {
-                    a.set("snarl", if o.snarl { 1.0 } else { 0.0 });
-                    a.set("drag", if o.drag.is_some() { 1.0 } else { 0.0 });
-                }
+            }
+            intent.sprint = o.sprint && mind.stamina > 0.15;
+            intent.crouch = o.crouch;
+            if let Some(l) = o.look {
+                intent.look = flat(l - pos).try_normalize().or(intent.look);
+            }
+            if let Some((c, at)) = o.drag {
+                drags.push((c, at, t.rotation));
+            }
+            if let Some(radius) = o.noise {
+                noise.write(NoiseEvent {
+                    position: pos + DVec3::Y,
+                    radius,
+                    source: Some(e),
+                });
+            }
+            if let Some(name) = o.trigger {
+                triggers.write(AnimationTrigger {
+                    entity: e,
+                    name: name.into(),
+                });
+            }
+            if let Some(a) = anim.as_mut() {
+                a.set("snarl", if o.snarl { 1.0 } else { 0.0 });
+                a.set("drag", if o.drag.is_some() { 1.0 } else { 0.0 });
+                a.set("stand", if o.stand { 1.0 } else { 0.0 });
             }
         }
         // ------------------------------------------------------------ act

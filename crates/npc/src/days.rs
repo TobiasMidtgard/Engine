@@ -527,6 +527,9 @@ fn room_center(indoors: &Indoors, name: &str) -> Option<DVec3> {
     )
 }
 
+/// Someone standing about in a room keeps this far (m) from its seats and places.
+pub const STAND_CLEAR_M: f64 = 1.0;
+
 /// What `who` wants at `hour`, given the spots and the weather.
 #[allow(clippy::too_many_arguments)]
 fn want(
@@ -580,9 +583,25 @@ fn want(
         let room = b.map(|b| b.room.as_str()).filter(|r| !r.is_empty());
         // Spread about the room (a full taproom stands round its tables, not in one heap).
         let name = room.unwrap_or(&who.home);
+        // Clear of the room's seats and places (where others sit or lean), a few tries.
         let at = indoors.and_then(|i| {
             let r = i.room(name)?;
-            errands::room_point(r, mix((&who.id, day, block)), 0.6)
+            let clear = |p: DVec3| {
+                spots.iter().all(|s| {
+                    DVec2::new(s.at.x - p.x, s.at.z - p.z).length() > STAND_CLEAR_M
+                        || (s.at.y - p.y).abs() > 1.5
+                })
+            };
+            let first = errands::room_point(r, mix((&who.id, day, block)), 0.6)?;
+            if clear(first) {
+                return Some(first);
+            }
+            Some(
+                (1..8u32)
+                    .filter_map(|k| errands::room_point(r, mix((&who.id, day, block, k)), 0.6))
+                    .find(|&p| clear(p))
+                    .unwrap_or(first),
+            )
         });
         return Want {
             block,

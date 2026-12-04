@@ -256,7 +256,7 @@ pub struct Sheep {
     pub dead: bool,
 }
 
-/// What a raiding wolf does this tick.
+/// What a raiding wolf (or a denned bear, or a guard dog) does this tick.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Order {
     /// Where to (by the grid), and how fast (fraction of a run; sprint over 1).
@@ -276,6 +276,14 @@ pub struct Order {
     pub state: Option<AnimalState>,
     /// Broken off and gone: it makes this its home now and rests, not hungry for a while.
     pub settle: Option<DVec3>,
+    /// Up on its hind legs (a bear).
+    pub stand: bool,
+    /// A sound others hear this far (m): a huff, a bark.
+    pub noise: Option<f32>,
+    /// A one-off for the body ("huff", "ground_slap", "bark").
+    pub trigger: Option<&'static str>,
+    /// Bites no oftener than this (s; 0: whenever it says).
+    pub bite_gap: f64,
 }
 
 /// What `r`, a raiding wolf at `pos` (its own clock `now`), does this tick: `None` when the
@@ -319,6 +327,7 @@ pub fn step(
         .count();
     let mut o = Order {
         pace: 1.0,
+        bite_gap: BITE_GAP_S,
         ..Default::default()
     };
     // ---------------------------------------------------------------- the pack breaks off
