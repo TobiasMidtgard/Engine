@@ -555,6 +555,12 @@ mod tests {
     use serde_json::{Value, json};
 
     fn app(dir: &std::path::Path) -> App {
+        app_with(dir, false)
+    }
+
+    /// `living`: with the NPC module (the farmer lives his day) and scripting (the game's
+    /// quests, from assets/rpg/scripts).
+    fn app_with(dir: &std::path::Path, living: bool) -> App {
         let _ = std::fs::remove_dir_all(dir);
         let mut app = App::new();
         // Headless: saves and loads happen in the frame they are asked for.
@@ -572,6 +578,14 @@ mod tests {
                 records: Some(RpgRecords::base()),
             },
         ));
+        if living {
+            app.insert_resource(engine_script::ScriptSettings {
+                folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/rpg/scripts").into(),
+                hot_reload: false,
+                ..Default::default()
+            });
+            app.add_plugins((engine_npc::NpcPlugin, engine_script::ScriptPlugin));
+        }
         app.insert_resource(GameArgs {
             saves: Some(dir.to_path_buf()),
             ..Default::default()
@@ -831,5 +845,165 @@ mod tests {
         assert!(card_for(&card(K::Manual, "save_1"), "save_1"));
         assert!(!card_for(&card(K::Manual, "save_1"), "auto-1"));
         assert!(card_for(&card(K::Auto, "autosave"), "auto-3"));
+    }
+    /// Wave 1's bar: a save made in the farmhouse comes back exactly, with the farmer at work
+    /// at his bench behind the door the player walked through (no load), the first quest at
+    /// the stage it had reached and the time of day; after more play (the quest finished, the
+    /// clock on to the afternoon, the farmer gone out to his rows).
+    #[test]
+    fn a_save_behind_the_farmhouse_door_keeps_the_farmer_at_work_and_the_quest_stage() {
+        use engine_npc::days::{Phase as Doing, ResidentState};
+        let dir = std::env::temp_dir().join(format!("rpg_wave1_{}", std::process::id()));
+        let mut app = app_with(&dir, true);
+        let hero = player(&mut app.world);
+        app.world.entity_mut(hero).insert((
+            engine::world::SimulationFocus::default(),
+            engine::world::interact::Interactor,
+        ));
+        let quest = |w: &mut World| -> Value {
+            let all = call_api(w, "story.quests", json!({})).unwrap();
+            all.as_array()
+                .and_then(|l| l.iter().find(|q| q["id"] == flow::FIRST_QUEST))
+                .cloned()
+                .unwrap_or(Value::Null)
+        };
+        let farmer = named(&mut app.world, crate::farmer::FARMER).expect("Ostrow is there");
+        let bench = named(&mut app.world, "Ostrow's bench").unwrap();
+        flow::start_story(&mut app.world);
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(quest(&mut app.world)["active"], json!(["find"]));
+        // Through the door and up to him at his bench.
+        app.world.get_mut::<Transform>(hero).unwrap().translation =
+            DVec3::new(-6.4, 0.2 + CENTER_OVER_FEET, -7.6);
+        for _ in 0..20 {
+            app.update();
+        }
+        let w = &mut app.world;
+        let at_work = |w: &World| {
+            let st = w.get::<ResidentState>(farmer).unwrap();
+            let t = w.get::<Transform>(farmer).unwrap().translation;
+            st.phase == Doing::Using
+                && st.action == "hammer"
+                && t.distance(crate::farmer::BENCH_SPOT) < 0.1
+        };
+        assert!(
+            at_work(w),
+            "at his bench: {:?}",
+            w.get::<ResidentState>(farmer)
+        );
+        assert_eq!(quest(w)["active"], json!(["hatchet"]), "found him");
+        let room = w
+            .resource::<engine::world::interior::Indoors>()
+            .room_at(w.get::<Transform>(hero).unwrap().translation)
+            .map(|r| r.name.clone());
+        assert_eq!(room.as_deref(), Some(stage::FARMHOUSE), "inside, no load");
+        let clock = *w.resource::<GameClock>();
+        write(w, "save_1").unwrap();
+        app.update();
+
+        // More play: the hatchet taken (the quest done), the afternoon come, the farmer gone
+        // out to his rows.
+        let w = &mut app.world;
+        let hatchet = named(w, "block hatchet").unwrap();
+        let from = w.get::<Transform>(hatchet).unwrap().translation;
+        w.write_message(engine::world::Interact {
+            actor: hero,
+            target: hatchet,
+            from,
+        });
+        app.update();
+        let w = &mut app.world;
+        assert!(named(w, "block hatchet").is_none(), "taken");
+        w.resource_mut::<GameClock>().seconds += 5.0 * 3600.0;
+        for _ in 0..240 {
+            app.update();
+        }
+        let w = &mut app.world;
+        assert_eq!(quest(w)["state"], json!("completed"));
+        assert!(
+            !at_work(w),
+            "off to the rows: {:?}",
+            w.get::<ResidentState>(farmer)
+        );
+
+        w.write_message(LoadRequest {
+            slot: "save_1".into(),
+        });
+        app.update();
+        app.update();
+        let w = &mut app.world;
+        assert_eq!(*w.resource::<GameClock>(), clock, "the time of day");
+        assert_eq!(quest(w)["state"], json!("active"));
+        assert_eq!(
+            quest(w)["active"],
+            json!(["hatchet"]),
+            "the stage it had reached"
+        );
+        assert!(
+            named(w, "block hatchet").is_some(),
+            "the hatchet back on the block"
+        );
+        assert_eq!(
+            named(w, crate::farmer::FARMER),
+            Some(farmer),
+            "the same farmer"
+        );
+        assert!(
+            at_work(w),
+            "back at work: {:?}",
+            w.get::<ResidentState>(farmer)
+        );
+        assert_eq!(
+            w.get::<engine::world::SpotTaken>(bench).map(|t| t.by),
+            Some(farmer)
+        );
+    }
+    /// Ostrow gets to every spot of his day on foot: out of the door to his rows after
+    /// dinner, along the house wall in the evening, up onto his bed at night, back at his
+    /// bench in the morning.
+    #[test]
+    fn ostrow_walks_to_every_spot_of_his_day() {
+        use engine_npc::days::{Phase as Doing, ResidentState};
+        let dir = std::env::temp_dir().join(format!("rpg_day_{}", std::process::id()));
+        let mut app = app_with(&dir, true);
+        app.world.spawn((
+            Transform::from_translation(DVec3::new(0.0, 1.7, 0.0)),
+            engine::world::SimulationFocus::default(),
+        ));
+        let farmer = named(&mut app.world, crate::farmer::FARMER).unwrap();
+        for (hour, action, at) in [
+            (13.5, "hoe", crate::farmer::ROWS_SPOT),
+            (19.5, "lean", crate::farmer::WALL_SPOT),
+            (23.0, "sleep", crate::farmer::BED_SPOT),
+            (8.0, "hammer", crate::farmer::BENCH_SPOT),
+        ] {
+            {
+                let mut c = app.world.resource_mut::<GameClock>();
+                let day = (c.seconds / 86_400.0).floor() + if hour < 12.0 { 1.0 } else { 0.0 };
+                c.seconds = day * 86_400.0 + hour * 3600.0;
+            }
+            let mut secs = 0.0;
+            loop {
+                app.update();
+                secs += 1.0 / 60.0;
+                let st = app.world.get::<ResidentState>(farmer).unwrap().clone();
+                let t = app.world.get::<Transform>(farmer).unwrap().translation;
+                if st.phase == Doing::Using && st.action == action {
+                    // Settled onto the spot over a moment.
+                    for _ in 0..120 {
+                        app.update();
+                    }
+                    let t = app.world.get::<Transform>(farmer).unwrap().translation;
+                    assert!(t.distance(at) < 0.1, "{action}: at {t:.2?}, not {at:.2?}");
+                    break;
+                }
+                assert!(
+                    secs < 90.0,
+                    "{action}: still {st:?} at {t:.2?} after {secs:.0} s"
+                );
+            }
+        }
     }
 }

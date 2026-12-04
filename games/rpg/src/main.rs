@@ -16,9 +16,11 @@
 //! - `--shots 05,09`: with `--tour`, shoot only the steps whose names start so (the rest
 //!   still run).
 //! - `--yard`: the farm alone, without the Valley.
+//! - `--lean`: a lighter Valley (no planet, trees only near, no kitchen gardens).
 //! - `--origin <id>`: skip the title and start as that origin (`valley_hand`, `lamplighter`, ...).
 //! - `--load <slot>`: skip the title and load a save (`quicksave`, `autosave`, `save_1`, ...).
 
+mod farmer;
 mod flow;
 mod hud;
 mod mirror;
@@ -30,6 +32,9 @@ mod tour;
 use std::path::PathBuf;
 
 use engine::prelude::*;
+
+/// The game's scripts folder under the asset root (its quests are in `quests/`).
+pub const SCRIPTS: &str = "rpg/scripts";
 
 /// Tobias plays at 2560x1440: shots and the exe default to it (`--size WxH` overrides).
 pub const SIZE: (u32, u32) = (2560, 1440);
@@ -56,6 +61,8 @@ pub struct GameArgs {
     pub tour: Option<PathBuf>,
     /// The farm alone on open grass, without the Valley.
     pub yard: bool,
+    /// A lighter Valley (no planet, trees only near, no kitchen gardens).
+    pub lean: bool,
     pub origin: Option<String>,
     pub load: Option<String>,
     /// Where saves go (None: the platform's save folder).
@@ -74,6 +81,7 @@ impl GameArgs {
         Self {
             tour: value("--tour").map(PathBuf::from),
             yard: args.iter().any(|a| a == "--yard"),
+            lean: args.iter().any(|a| a == "--lean"),
             origin: value("--origin"),
             load: value("--load"),
             saves: value("--saves").map(PathBuf::from),
@@ -96,6 +104,11 @@ fn main() {
     }
     engine::apply_cli_args(&mut app);
 
+    // The game's own scripts and quests (assets/rpg/scripts), apart from the engine demos'.
+    app.insert_resource(engine_script::ScriptSettings {
+        folder: SCRIPTS.into(),
+        ..Default::default()
+    });
     app.add_plugins(DefaultPlugins);
     if args.yard {
         app.add_plugins((
@@ -109,11 +122,32 @@ fn main() {
             engine_character::CharacterPlugin,
             engine_combat::CombatPlugin,
         ))
+        .add_plugins((engine_npc::NpcPlugin, engine_script::ScriptPlugin))
         .insert_resource(stage::Site::ALONE);
     } else {
-        // The Valley with every module its world needs (no module demos, no showcase play).
-        app.add_plugins(showcase::Valley::default())
-            .insert_resource(stage::Site::VALLEY);
+        // The Valley with every module its world needs (no module demos, no showcase play,
+        // no camera of its own), no grass through what the farm builds. `--lean`: no planet,
+        // fewer trees, no kitchen gardens (the cloud machine's memory).
+        let site = stage::Site::VALLEY;
+        let footprints = stage::BUILT_OVER
+            .iter()
+            .map(|&(c, h, yaw)| showcase::Footprint {
+                center: DVec2::new(site.origin.x + c[0], site.origin.z + c[1]),
+                half: DVec2::from_array(h),
+                yaw,
+            })
+            .collect();
+        let base = if args.lean {
+            showcase::Valley::lean()
+        } else {
+            showcase::Valley::default()
+        };
+        app.add_plugins(showcase::Valley {
+            camera: false,
+            footprints,
+            ..base
+        })
+        .insert_resource(site);
     }
     app.add_plugins(engine_rpg::RpgPlugin::default());
     // The game keeps time: the sun follows the clock, waits and sleep jump it. A new game

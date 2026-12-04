@@ -594,9 +594,11 @@ fn sheet(world: &mut World) -> El {
             None => groups.push((def.group.clone(), vec![id.clone()])),
         }
     }
-    let mut grid = El::new()
-        .with_style(|s| s.grid_columns(4).gap(14.0).align_items(Align::Start))
-        .class("grid");
+    // Three columns, each group going to the shortest so far (Combat's thirteen skills stand
+    // alone; the short groups stack beside it), so the sheet fits a 16:9 screen.
+    let mut columns: Vec<(usize, El)> = (0..3)
+        .map(|_| (0, El::new().class("col").with_style(|s| s.gap(14.0))))
+        .collect();
     for (group, ids) in &groups {
         let mut card = brass::plate()
             .class("col")
@@ -653,7 +655,17 @@ fn sheet(world: &mut World) -> El {
                     .child(brass::meter(268.0, frac)),
             );
         }
-        grid = grid.child(card);
+        let shortest = (0..columns.len())
+            .min_by_key(|&i| columns[i].0)
+            .unwrap_or(0);
+        let (height, col) = std::mem::take(&mut columns[shortest]);
+        columns[shortest] = (height + ids.len() + 2, col.child(card));
+    }
+    let mut grid = El::new()
+        .class("row")
+        .with_style(|s| s.gap(14.0).align_items(Align::Start));
+    for (_, col) in columns {
+        grid = grid.child(col);
     }
     let right = El::new()
         .class("col")

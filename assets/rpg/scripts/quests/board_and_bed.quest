@@ -1,0 +1,35 @@
+{
+  "id": "board_and_bed",
+  "title": "Board and a Bed",
+  "kind": "main",
+  "giver": "Ostrow",
+  "giver_title": "Farmer",
+  "region": "Ostrow farm",
+  "summary": "Work on the Ostrow farm for board and a bed. A stand-in for the first quest until the story is written.",
+  "start": "find",
+  "stages": [
+    {
+      "id": "find",
+      "log": "I came to the Ostrow farm looking for work. The farmer will be somewhere about the house.",
+      "objectives": [{ "text": "Find Ostrow", "reach": "Ostrow", "radius": 2.5 }],
+      "next": [{ "to": "hatchet" }],
+      "position": [0, 0]
+    },
+    {
+      "id": "hatchet",
+      "log": "Ostrow wants firewood split before he talks wages. His hatchet is on the chopping block by the shed.",
+      "objectives": [
+        {
+          "text": "Take the hatchet from the chopping block",
+          "at": "block hatchet",
+          "on": { "event": "take", "when": "event(\"item\") == \"item.hatchet\"" }
+        }
+      ],
+      "next": [{ "to": "done" }],
+      "position": [420, 0]
+    },
+    { "id": "done", "complete": true, "position": [840, 0] }
+  ],
+  "rewards": { "xp": 40 },
+  "track": true
+}

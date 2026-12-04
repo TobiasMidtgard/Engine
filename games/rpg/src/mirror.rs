@@ -501,7 +501,15 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
         return;
     }
     let records = world.resource::<RpgRecords>().clone();
-    for ev in evs.iter().filter(|e| e.who() == h) {
+    for (i, ev) in evs.iter().enumerate().filter(|(_, e)| e.who() == h) {
+        // A skill that rose several times at once shows one toast, at its last level.
+        if let RpgEvent::SkillRaised { skill, .. } = ev
+            && evs[i + 1..].iter().any(|later| {
+                matches!(later, RpgEvent::SkillRaised { who, skill: s, .. } if *who == h && s == skill)
+            })
+        {
+            continue;
+        }
         let text = ev.text(&records);
         let (kind, icon, title, secs) = match ev {
             RpgEvent::SkillRaised { .. } => (ToastKind::Good, "star", "Skill increased", 3.0),

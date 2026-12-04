@@ -1,6 +1,7 @@
 //! `--tour <dir>`: shoots every screen headless, at 2560x1440 by default: the title, making a
-//! character (two origins), play in the yard, the inventory, the character sheet, inside the
-//! farmhouse, the saves and the pause menu. Each shot waits for the people to be built.
+//! character (two origins), play in the yard, inside the farmhouse (the farmer at work), the
+//! inventory, the character sheet, the journal (the first quest), the saves, a quickload and
+//! the pause menu. Each shot waits for the people to be built.
 
 use std::path::PathBuf;
 
@@ -32,6 +33,9 @@ pub struct Tour {
     waited: u32,
     entered: bool,
     shot: bool,
+    /// Frames this step has waited for people to be built (a body that never comes is given
+    /// up on after a while, so the tour still ends).
+    unbuilt: u32,
 }
 
 fn call(world: &mut World, name: &str, args: serde_json::Value) {
@@ -79,8 +83,12 @@ fn steps() -> Vec<Step> {
         Step {
             name: "05_farmhouse",
             enter: |w| {
-                let feet = w.resource::<stage::Site>().at(DVec3::new(-6.6, 0.21, -7.4));
-                let _ = flow::spawn_hero(w, feet);
+                // Through the door, looking across the room at Ostrow at his bench under the
+                // east window (and the first quest's "Find Ostrow" done by it).
+                let feet = w.resource::<stage::Site>().at(DVec3::new(-8.7, 0.21, -8.3));
+                if let Ok(h) = flow::spawn_hero(w, feet) {
+                    flow::face(w, h, Vec3::new(1.0, 0.0, 0.12));
+                }
             },
             frames: 60,
             check: None,
@@ -126,7 +134,16 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
-            name: "08_saves",
+            name: "08_journal",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let _ = engine_ui::screens::show(w, "journal", &json!({}));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "09_saves",
             enter: |w| {
                 engine_ui::screens::hide_all(w, &["rpg_hud"], true);
                 let _ = saves::write(w, "save_1");
@@ -137,13 +154,13 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
-            name: "09_quickloaded",
+            name: "10_quickloaded",
             enter: quickload_start,
             frames: 30,
             check: Some(quickload_check),
         },
         Step {
-            name: "10_pause",
+            name: "11_pause",
             enter: |w| {
                 engine_ui::screens::hide_all(w, &["rpg_hud"], true);
                 let _ = engine_ui::screens::show(w, "pause", &json!({}));
@@ -183,6 +200,48 @@ fn quickload_start(w: &mut World) {
     if let Err(e) = saves::load(w, "quicksave") {
         tracing::warn!("tour: quickload: {e}");
     }
+}
+
+/// The player's `Skills` or `Vitals` as saved and now, with what runs on by itself in play set
+/// equal: novelty heat (it cools), the time since last hurt, and pools that only filled up.
+fn settled(
+    kind: &str,
+    then: &serde_json::Value,
+    now: &serde_json::Value,
+) -> (serde_json::Value, serde_json::Value) {
+    let (mut a, mut b) = (then.clone(), now.clone());
+    match kind {
+        "Skills" => {
+            a["heat"] = serde_json::Value::Null;
+            b["heat"] = serde_json::Value::Null;
+        }
+        _ => {
+            b["since_hurt_s"] = a["since_hurt_s"].clone();
+            for pool in ["health", "stamina", "mana", "poise"] {
+                let (x, y) = (a[pool].as_f64(), b[pool].as_f64());
+                if let (Some(x), Some(y)) = (x, y)
+                    && y >= x
+                {
+                    b[pool] = a[pool].clone();
+                }
+            }
+        }
+    }
+    (a, b)
+}
+
+/// The first few fields that differ between two saved values, for the report.
+fn changed(then: &serde_json::Value, now: &serde_json::Value) -> String {
+    let (Some(a), Some(b)) = (then.as_object(), now.as_object()) else {
+        return format!(" ({then} then, {now} now)");
+    };
+    let fields: Vec<String> = a
+        .iter()
+        .filter(|(k, v)| !saves::same_value(&b.get(*k).cloned().unwrap_or_default(), v))
+        .take(4)
+        .map(|(k, _)| k.clone())
+        .collect();
+    format!(" ({})", fields.join(", "))
 }
 
 /// After the quickload: everything the save keeps (each kept thing in the world with each of
@@ -250,7 +309,23 @@ fn quickload_check(w: &mut World) {
                 }
                 continue;
             }
-            report.push(format!("{}: {k} differs", label(comps, *id)));
+            // The rules keep ticking on the player after the load: novelty heat cools, the
+            // time since last hurt grows, the pools fill toward their tops. Those run on like
+            // the clock; everything else must be as saved.
+            if *id == hero && (k == "Skills" || k == "Vitals") {
+                let (a, b) = settled(k, v, n);
+                if saves::same_value(&a, &b) {
+                    notes.push(format!(
+                        "the player's {k} ran on since the load (as the clock)"
+                    ));
+                    continue;
+                }
+            }
+            report.push(format!(
+                "{}: {k} differs{}",
+                label(comps, *id),
+                changed(v, n)
+            ));
         }
     }
     for (id, comps) in &here {
@@ -328,15 +403,20 @@ pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>) {
         waited: 0,
         entered: false,
         shot: false,
+        unbuilt: 0,
     })
     .add_systems(Last, run);
 }
 
+/// The hero and everyone else with a face (the farmer) are built.
 fn hero_built(world: &mut World) -> bool {
-    match hero(world) {
+    let hero_done = match hero(world) {
         None => true,
         Some(h) => world.get::<BuiltCharacter>(h).is_some(),
-    }
+    };
+    let mut people =
+        world.query_filtered::<Has<BuiltCharacter>, With<engine::world::character::Appearance>>();
+    hero_done && people.iter(world).all(|built| built)
 }
 
 fn run(world: &mut World) {
@@ -355,6 +435,7 @@ fn run(world: &mut World) {
         (step.enter)(world);
         tour.entered = true;
         tour.waited = 0;
+        tour.unbuilt = 0;
         world.insert_resource(tour);
         return;
     }
@@ -367,8 +448,13 @@ fn run(world: &mut World) {
         world.insert_resource(tour);
         return;
     }
-    if hero_built(world) {
+    if hero_built(world) || tour.unbuilt > 1200 {
         tour.waited += 1;
+    } else {
+        tour.unbuilt += 1;
+        if tour.unbuilt == 1200 {
+            tracing::warn!("tour: {}: shooting without every body built", step.name);
+        }
     }
     let shoot = tour.only.is_empty() || tour.only.iter().any(|p| step.name.starts_with(p));
     if !shoot {

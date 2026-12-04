@@ -266,8 +266,28 @@ pub fn begin(world: &mut World) -> Result<(), String> {
         world.despawn(c);
     }
     start_play(world);
+    start_story(world);
     world.resource_mut::<saves::Playtime>().autosave_in = 4.0;
     Ok(())
+}
+
+/// The first quest of a new game (`story.quests` is the scripting module's; without it, as in
+/// tests, there are no quests).
+pub const FIRST_QUEST: &str = "board_and_bed";
+
+/// A new game's story: every quest inactive, then the first one started.
+pub fn start_story(world: &mut World) {
+    let api = |world: &mut World, args: Value| {
+        if world
+            .get_resource::<engine::core::registry::ApiRegistry>()
+            .is_some_and(|r| r.get("story.quests").is_some())
+            && let Err(e) = engine::core::registry::call_api(world, "story.quests", args)
+        {
+            tracing::warn!("the story: {e}");
+        }
+    };
+    api(world, json!({"reset": true}));
+    api(world, json!({"start": FIRST_QUEST}));
 }
 
 /// Into play: the HUD, the clock running.

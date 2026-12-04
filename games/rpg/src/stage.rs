@@ -55,6 +55,19 @@ impl Default for Site {
     }
 }
 
+/// The ground the farm builds over, as rectangles in its own frame (center x z, half size x z,
+/// yaw as `Quat::from_rotation_y`): the farmhouse, the shed, the well, the two paths and the
+/// vegetable rows. No
+/// grass grows through them in the Valley.
+pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 6] = [
+    ([-8.0, -9.0], [4.5, 3.5], 0.0),
+    ([9.0, -8.0], [3.2, 2.7], 0.0),
+    ([4.0, 0.5], [1.2, 1.2], 0.0),
+    ([0.0, 8.5], [1.1, 5.7], 0.0),
+    ([-4.6, 2.4], [1.1, 5.4], -0.62),
+    (crate::farmer::ROWS.0, crate::farmer::ROWS.1, 0.0),
+];
+
 /// Where a new character stands (feet, the farm's frame).
 pub const SPAWN: DVec3 = DVec3::new(1.5, 0.0, 7.0);
 /// The farmhouse's room name (scripts, quests and saves use it).
@@ -72,7 +85,7 @@ pub fn stage_id(name: &str) -> PersistentId {
     PersistentId(h)
 }
 
-fn mat(preset: MaterialPreset, tint: [f32; 3]) -> StandardMaterial {
+pub(crate) fn mat(preset: MaterialPreset, tint: [f32; 3]) -> StandardMaterial {
     StandardMaterial::preset(preset)
         .with_triplanar_world()
         .with_tint(tint[0], tint[1], tint[2])
@@ -95,7 +108,7 @@ fn stone() -> StandardMaterial {
 }
 
 /// A box that stands in the way: drawn, and solid to the player.
-fn block(
+pub(crate) fn block(
     commands: &mut Commands,
     name: &str,
     center: DVec3,
@@ -124,7 +137,7 @@ fn block(
 }
 
 /// A drawn shape that nothing collides with (roofs, rails up high, small props).
-fn prop(
+pub(crate) fn prop(
     commands: &mut Commands,
     name: &str,
     transform: Transform,
@@ -400,14 +413,25 @@ fn farmhouse(commands: &mut Commands) {
             dark_wood(),
         );
     }
-    block(
+    // The bed is drawn half a meter high but solid only to 0.3 m, a step: the farmer walks
+    // onto it to lie down (the NPC module's paths step up at most 0.4 m).
+    prop(
         commands,
         "farmhouse bed",
-        at(-2.7, 0.2 + 0.25, -1.6),
-        [1.0, 0.5, 2.0],
-        0.0,
+        Transform::from_translation(at(-2.7, 0.2 + 0.25, -1.6)),
+        Shape::RoundedCuboid {
+            size: [1.0, 0.5, 2.0],
+            radius: 0.03,
+            segments: 0,
+        },
         dark_wood(),
     );
+    commands.spawn((
+        Name::new("farmhouse bed frame"),
+        Transform::from_translation(at(-2.7, 0.2 + 0.15, -1.6)),
+        RigidBody::fixed(),
+        Collider::cuboid(Vec3::new(0.5, 0.15, 1.0)),
+    ));
     prop(
         commands,
         "farmhouse bed blanket",
@@ -832,6 +856,7 @@ pub fn build(world: &mut World) {
         yard(&mut commands, !site.valley);
         farmhouse(&mut commands);
         shed(&mut commands);
+        crate::farmer::build(&mut commands);
     }
     queue.apply(world);
     if site.origin == DVec3::ZERO {

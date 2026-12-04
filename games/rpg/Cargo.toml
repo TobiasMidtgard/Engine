@@ -1,6 +1,6 @@
 [package]
 name = "rpg"
-description = "The RPG: title, a new character from one of thirteen origins with their own face, the world (the showcase's Valley with a farm in it, or the farm alone with --yard), the HUD, inventory, character sheet and journal, saves, quicksave and autosave. Rules from engine_rpg; `--tour <dir>` shoots every screen at 2560x1440."
+description = "The RPG: title, a new character from one of thirteen origins with their own face, the world (the showcase's Valley with a farm in it and its farmer living his day, or the farm alone with --yard), the first quest, the HUD, inventory, character sheet and journal, saves, quicksave and autosave. Rules from engine_rpg; `--tour <dir>` shoots every screen at 2560x1440."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -22,5 +22,7 @@ engine_softbody.workspace = true
 engine_combat.workspace = true
 engine_weather.workspace = true
 engine_foliage.workspace = true
+engine_npc.workspace = true
+engine_script.workspace = true
 flate2 = "1"
 showcase = { path = "../showcase" }
