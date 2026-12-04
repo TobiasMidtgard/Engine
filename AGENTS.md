@@ -59,6 +59,11 @@ Share one target directory between checkouts to avoid rebuilding dependencies:
   read `WorldShift` in `WorldShiftSet::Apply`. Test it with one shifted update. A hoist that
   didn't follow lowered the yard's cloth into its statue after a jump (16 ms of
   self-collision on the crushed sheet).
+- **The game world's map is `engine_continent`** (traced from the painted map at about 124 m
+  a pixel). Its places, roads and rivers are in the **home frame** (the planet pad at the
+  Valley's plaza, north +Z, east −X), not the current frame: after a `WorldShift` subtract the
+  accumulated shift yourself. Query it (`ContinentMap`, `continent.place`, `continent.roads`)
+  rather than copying coordinates, so a retrace moves everything together.
 - The renderer draws everything relative to the camera (`ViewData::origin`). Shaders only
   ever see camera-relative positions (`rel`), plus `tiling_pos(rel)` for world-stable noise.
 

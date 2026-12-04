@@ -16,6 +16,7 @@ license = "MIT OR Apache-2.0"
 engine = { path = "crates/engine" }
 engine_core = { path = "crates/core" }
 engine_world = { path = "crates/world" }
+engine_continent = { path = "crates/continent" }
 engine_assets = { path = "crates/assets" }
 engine_input = { path = "crates/input" }
 engine_render = { path = "crates/render" }

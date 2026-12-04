@@ -1455,6 +1455,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine_continent"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine_core",
+ "engine_world",
+ "image",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine_core"
 version = "0.1.0"
 dependencies = [
@@ -4653,6 +4665,7 @@ dependencies = [
  "engine_audio",
  "engine_character",
  "engine_combat",
+ "engine_continent",
  "engine_core",
  "engine_destruction",
  "engine_fire",

@@ -15,6 +15,7 @@ engine_physics.workspace = true
 engine_vehicles.workspace = true
 engine_space.workspace = true
 engine_terrain.workspace = true
+engine_continent.workspace = true
 engine_water.workspace = true
 engine_weather.workspace = true
 engine_fire.workspace = true

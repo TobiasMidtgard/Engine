@@ -80,6 +80,7 @@ zone's entry; the rest of the showcase belongs to the Beautiful showcase world t
 | `engine_softbody` | Cloth (characters, flags, sails), ropes and cables, soft bodies (jelly, flesh, soft tires), hair and fur dynamics; one XPBD solver with two-way rigid coupling, tearing | Cloth, soft bodies and hair |
 | `engine_space` | Orbits, planets and moons, gravity wells, interplanetary travel, reference frames | Planets and terrain |
 | `engine_terrain` | Heightmap/planet terrain with LOD, voxel volumes, ground queries, deformation (mud/snow tracks) | Planets and terrain |
+| `engine_continent` | The game world's continent traced from the painted map (`assets/world/continent/`, `scripts/continent-trace.py`): coasts, regions, rivers, the road graph and places at real scale in world X/Z, with heights and paint a game sets into its planet's terrain overlay; APIs `continent.at/places/place/roads` | Lead (with Planets and terrain) |
 | `engine_water` | Oceans, rivers, lakes, interactive water, buoyancy, splashes, rain filling puddles | Water simulation |
 | `engine_weather` | Weather state machine, temperature, wind, volumetric clouds, rain/snow, day–night, surface wetness/snow | Weather, wind and clouds |
 | `engine_fire` | Combustion, fire spread through fuel (grass, wood), heat, embers | Fire and smoke |

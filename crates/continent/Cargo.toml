@@ -1,0 +1,14 @@
+[package]
+name = "engine_continent"
+description = "A continent traced from a painted world map, at real scale: coasts, lakes, regions with their own climate and relief, rivers, roads and places, baked into a height field with procedural detail that a planet's terrain reads (`continent.*` API)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+engine_world.workspace = true
+bevy_ecs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true

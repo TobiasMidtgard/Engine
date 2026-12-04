@@ -18,6 +18,7 @@
 use crate::landscape::{Cover, LANDSCAPE_SEED, Landscape, LandscapeGround, PLANET_RADIUS};
 use crate::places::Place;
 use engine::prelude::*;
+use engine_continent::Continent;
 use engine_space::CelestialBody;
 use engine_space::look::{FarGround, GroundDrawn, GroundPoint};
 use engine_space::nearby::WorldClass;
@@ -51,7 +52,12 @@ const GROUND_COLOR: [f32; 3] = [0.07, 0.13, 0.04];
 
 /// Spawn the solar system with the valley laid into Earth, and the Moon's and Mars's surfaces.
 /// `surfaces` names the valley's ground for footsteps (see the module docs).
-pub fn spawn(commands: &mut Commands, land: Arc<Landscape>, surfaces: Arc<LandscapeGround>) {
+pub fn spawn(
+    commands: &mut Commands,
+    land: Arc<Landscape>,
+    surfaces: Arc<LandscapeGround>,
+    continent: Option<Arc<Continent>>,
+) {
     // The space module keeps Earth (the anchor) where `home_transform(pad)` puts it: the
     // pad's 40° N 0° E, 60 m above sea level, is `SpaceFrame::default()`.
     let bodies = engine_space::demo::spawn_solar_system(commands);
@@ -65,17 +71,31 @@ pub fn spawn(commands: &mut Commands, land: Arc<Landscape>, surfaces: Arc<Landsc
     let height = land.clone();
     let earth = PlanetTerrain::earthlike(LANDSCAPE_SEED)
         .with_radius(PLANET_RADIUS)
-        .with_pad(pad)
-        // World heights as the scenery sees them (with the curvature drop): the terrain draws
-        // the ground exactly there.
-        .with_overlay(OVERLAY_RADIUS, OVERLAY_BLEND, move |x, z| {
-            height.height(x, z)
-        })
-        .with_overlay_paint({
+        .with_pad(pad);
+    let earth = match continent {
+        // The valley set into the traced continent at its pin: the continent's ground out to
+        // the map's farthest corner, the landscape's within the valley's mountains.
+        Some(c) => {
+            let (h, c2) = (height.clone(), c.clone());
             let cache = crate::paint_cache::PaintCache::new(land, paint);
-            move |x, z| Some(cache.paint(x, z))
-        })
-        .with_ground_surface(surfaces);
+            earth
+                .with_overlay(c.reach_m(), CONTINENT_BLEND, move |x, z| {
+                    continent_height(&h, &c2, x, z)
+                })
+                .with_overlay_paint(move |x, z| Some(continent_paint(&cache, &c, x, z)))
+        }
+        None => earth
+            // World heights as the scenery sees them (with the curvature drop): the terrain
+            // draws the ground exactly there.
+            .with_overlay(OVERLAY_RADIUS, OVERLAY_BLEND, move |x, z| {
+                height.height(x, z)
+            })
+            .with_overlay_paint({
+                let cache = crate::paint_cache::PaintCache::new(land, paint);
+                move |x, z| Some(cache.paint(x, z))
+            }),
+    }
+    .with_ground_surface(surfaces);
     commands
         .entity(bodies["Earth"])
         // The terrain draws Earth's ground at every distance: the far view keeps the cloud
@@ -330,6 +350,70 @@ fn layer(cover: Cover) -> &'static str {
         Cover::Gravel => "gravel",
         Cover::Wood | Cover::Metal | Cover::Concrete => "concrete",
     }
+}
+
+/// The valley's landscape gives way to the continent between these distances from the plaza
+/// (m): past its ring of mountains, before the continent's hill country.
+pub const CONTINENT_INNER: f64 = 6_500.0;
+pub const CONTINENT_OUTER: f64 = 11_000.0;
+/// The continent's roads and rivers reach in to here, where the valley's own take over (m).
+const CONTINENT_LINES: (f64, f64) = (2_500.0, 3_500.0);
+/// Width of the blend from the continent's edge back into the planet's own ground (m).
+pub const CONTINENT_BLEND: f64 = 25_000.0;
+
+fn smooth(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// World height at (x, z) with the valley set into the continent: the landscape near the
+/// plaza, the continent beyond [`CONTINENT_OUTER`], and the continent's roads (the Bell Road
+/// out of the valley), rivers and places cut into both from [`CONTINENT_LINES`] out.
+pub fn continent_height(land: &Landscape, c: &Continent, x: f64, z: f64) -> f64 {
+    let r = (x * x + z * z).sqrt();
+    let curve = (x * x + z * z) / (2.0 * PLANET_RADIUS);
+    let home = c.spec.home_height_m;
+    let w = smooth(CONTINENT_INNER, CONTINENT_OUTER, r);
+    // Meters above sea level.
+    let mut sea = if w < 1.0 {
+        land.height(x, z) + curve + home
+    } else {
+        0.0
+    };
+    if w > 0.0 {
+        sea += (c.ground(x, z) - sea) * w;
+    }
+    let lines = smooth(CONTINENT_LINES.0, CONTINENT_LINES.1, r);
+    if lines > 0.0 {
+        sea += (c.lines(x, z, sea) - sea) * lines;
+    }
+    sea - home - curve
+}
+
+/// The ground's paint with the valley set into the continent: the landscape's within the
+/// blend's middle, the continent's beyond, and the continent's roads wherever they run.
+pub fn continent_paint(
+    cache: &crate::paint_cache::PaintCache,
+    c: &Continent,
+    x: f64,
+    z: f64,
+) -> OverlayPaint {
+    let r = (x * x + z * z).sqrt();
+    let mid = (CONTINENT_INNER + CONTINENT_OUTER) * 0.5;
+    if r < mid {
+        if r > CONTINENT_LINES.0 && c.fields(x, z).road > 0.0 {
+            return c
+                .paint(x, z)
+                .map_or_else(|| cache.paint(x, z), overlay_paint);
+        }
+        return cache.paint(x, z);
+    }
+    c.paint(x, z)
+        .map_or(OverlayPaint::layer("", 0.0), overlay_paint)
+}
+
+fn overlay_paint(p: engine_continent::Paint) -> OverlayPaint {
+    OverlayPaint::layer(p.layer, p.weight).tinted(p.tint, p.tint_amount)
 }
 
 /// The landscape's ground at (x, z) as terrain paint: its cover's layer, tinted toward the

@@ -102,6 +102,11 @@ pub struct Valley {
     pub trees_within: Option<f64>,
     /// The village's kitchen gardens.
     pub gardens: bool,
+    /// Set the valley into the continent traced from the world map (`engine_continent`): its
+    /// coasts, regions, rivers, roads and places at real scale on the planet, the Bell Road
+    /// leaving the valley to the south. Needs `planet`. Off draws the planet's own ground
+    /// beyond the valley's mountains, as the showcase does.
+    pub continent: bool,
 }
 
 impl Default for Valley {
@@ -116,6 +121,7 @@ impl Default for Valley {
             footprints: Vec::new(),
             trees_within: None,
             gardens: true,
+            continent: false,
         }
     }
 }
@@ -188,6 +194,9 @@ impl Plugin for Valley {
             add_modules(app);
         }
         zones::set_game_footprints(self.footprints.clone());
+        if self.continent && self.planet {
+            app.add_plugins(engine_continent::ContinentPlugin);
+        }
         if let Some(m) = self.trees_within {
             app.insert_resource(scenery::TreeReach(m));
         }
@@ -313,6 +322,7 @@ pub fn run() {
         modules: true,
         zones: zones::demo_zones(value("--zones"), stops).map(|z| z.0),
         planet: !args.iter().any(|a| a == "--no-planet"),
+        continent: args.iter().any(|a| a == "--continent"),
         showcase_play: true,
         start_screen: exe,
         trees_within,
@@ -503,6 +513,34 @@ fn register_apis(app: &mut App) {
                 world.resource_mut::<engine_weather::Sky>().hour = place.hour;
             }
             Ok(serde_json::json!({ "place": place.key, "position": place.position.to_array() }))
+        },
+    )
+    .register_api(
+        "showcase.look",
+        "Move the camera to a world position (x, y, z in m, home frame) looking at a target.",
+        r#"{"position": [0, 3000, 2000], "target": [0, 0, -20000]}"#,
+        |world, args| {
+            let v = |key: &str| -> Result<DVec3, String> {
+                let a: Vec<f64> = args
+                    .get(key)
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .filter(|a: &Vec<f64>| a.len() == 3)
+                    .ok_or_else(|| format!("\"{key}\" must be [x, y, z]"))?;
+                Ok(DVec3::new(a[0], a[1], a[2]))
+            };
+            let place = places::Place {
+                key: "look",
+                name: "Look",
+                position: v("position")?,
+                target: v("target")?,
+                hour: world.resource::<engine_weather::Sky>().hour,
+                warmup_secs: 0.0,
+                quick_warmup: false,
+                on_arrive: Vec::new(),
+                on_leave: Vec::new(),
+            };
+            camera::go_to(world, &place);
+            Ok(serde_json::json!({ "position": place.position.to_array() }))
         },
     )
     .register_api(

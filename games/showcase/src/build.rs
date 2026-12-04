@@ -549,9 +549,16 @@ pub fn start(world: &mut World) {
     world.insert_resource(engine::world::Ground(ground.clone()));
     let planet = world.contains_resource::<planet::UsePlanet>();
     let own_camera = world.contains_resource::<camera::NoCamera>();
+    // The continent the valley lies in, when the game asked for it (it bakes on a thread
+    // from the plugin's build).
+    let continent = if world.contains_resource::<engine_continent::ContinentJob>() {
+        engine_continent::ContinentPlugin::wait(world)
+    } else {
+        None
+    };
     with_commands(world, |c| {
         if planet {
-            planet::spawn(c, land.clone(), ground);
+            planet::spawn(c, land.clone(), ground, continent);
         }
         if !own_camera {
             camera::spawn_camera(c);
