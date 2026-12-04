@@ -18,7 +18,10 @@
 //! * **Events** ([`events`]): projectiles, impulses, ground contacts, ignition, damage, noise.
 //! * **Focus** ([`SimulationFocus`]): where detailed simulation happens (the player, the camera).
 //! * **Using things** ([`interact`]): [`Interactable`] on what the player can use (E), and the
-//!   [`Interact`] message its owner acts on.
+//!   [`Interact`] message its owner acts on. [`StoryEvent`] says what happened for quests.
+//! * **Inside** ([`interior`]): [`Room`]s and the [`Portal`]s (doors, windows) between them;
+//!   [`Indoors`] says which room a point is in and whether it is under a roof.
+//! * **Smart objects** ([`smart`]): [`UseSpot`]s where people sleep, sit, sell and work.
 //! * **World shifts** ([`shift`]): when the world is re-anchored (floating origin, a new
 //!   planet's frame), [`WorldShift`] says how; this crate moves everything the contracts hold
 //!   and modules move their own caches.
@@ -49,12 +52,14 @@ pub mod faction;
 pub mod grid;
 pub mod gusts;
 pub mod interact;
+pub mod interior;
 pub mod locomotion;
 pub mod magic;
 pub mod physical;
 pub mod physics;
 pub mod scalability;
 pub mod shift;
+pub mod smart;
 pub mod stream;
 pub mod terrain;
 
@@ -77,6 +82,7 @@ pub use faction::{Faction, Factions, Squad};
 pub use grid::{Blend, Grid2, Grid3};
 pub use gusts::{GUST_WAVES_WGSL, GustWave, GustWaves};
 pub use interact::{Interact, InteractTarget, Interactable, Interactor, Readouts, Using};
+pub use interior::{Indoors, Portal, PortalKind, Room, RoomBox};
 pub use locomotion::{
     ClimbLine, Climbable, EngineKind, EngineState, Exhaust, ExhaustEffects, ExhaustKind, Exhausts,
     LocomotionMode, LocomotionState, MoveIntent, VehicleControls, WheelContact, WheelContacts,
@@ -87,6 +93,7 @@ pub use magic::{
 pub use physical::*;
 pub use scalability::{QualityPreset, Scalability};
 pub use shift::{FollowsWorldShift, SurfaceMoved, WorldShift, WorldShiftAppExt, WorldShiftSet};
+pub use smart::{SpotKind, SpotTaken, UseSpot};
 pub use stream::{
     CellDelta, CellId, CellMember, CellMemory, CellState, PersistentId, StreamFrame,
     StreamPlacement, StreamedCells, StreamingSource,
@@ -312,6 +319,8 @@ impl Plugin for WorldPlugin {
         terrain::register(app);
         shift::register(app);
         interact::register(app);
+        interior::register(app);
+        smart::register(app);
         stream::register(app);
         app.init_resource::<WeatherState>()
             .init_resource::<WindField>()
@@ -347,6 +356,7 @@ impl Plugin for WorldPlugin {
             .add_message::<MindEffect>()
             .add_message::<Died>()
             .add_message::<SpellCue>()
+            .add_message::<StoryEvent>()
             .register_component::<SimulationFocus>(
                 "Detailed simulation (fields, LOD) follows this entity. Put it on the player.",
             )
@@ -393,7 +403,7 @@ impl Plugin for WorldPlugin {
     }
 }
 
-fn update_focus_system(
+pub(crate) fn update_focus_system(
     mut focus: ResMut<FocusPoints>,
     q: Query<(&GlobalTransform, &SimulationFocus)>,
 ) {

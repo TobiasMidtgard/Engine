@@ -179,6 +179,27 @@ pub struct Died {
     pub point: DVec3,
 }
 
+/// Something happened that a story may care about: an item taken, something crafted, a crime
+/// seen, a place entered, a deal made. Modules say so without knowing quests exist; the
+/// scripting module starts and advances quests from them (Skyrim's story manager events).
+/// Deaths are [`Died`].
+#[derive(Message, Debug, Clone, PartialEq, Default)]
+pub struct StoryEvent {
+    /// What happened: "take", "craft", "crime", "enter", "leave", "buy", "sell", "learn",
+    /// "talk", "use", or a game's own word.
+    pub kind: String,
+    /// Who did it (usually the player).
+    pub actor: Option<Entity>,
+    /// Whom or what it was done to (the shopkeeper, the chest, the victim).
+    pub target: Option<Entity>,
+    /// The item or record involved, by record id ("item.iron_sword"); empty if none.
+    pub item: String,
+    /// Where, by room or place name ("valley.inn.taproom"); empty if nowhere in particular.
+    pub place: String,
+    /// How many or how much (items taken, coins paid, a crime's bounty).
+    pub amount: f64,
+}
+
 /// Damage dealt to an entity. Health, destruction and AI all read this.
 #[derive(Message, Debug, Clone)]
 pub struct DamageEvent {
