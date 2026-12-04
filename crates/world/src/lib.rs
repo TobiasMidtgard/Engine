@@ -21,6 +21,8 @@
 //!   [`Interact`] message its owner acts on. [`StoryEvent`] says what happened for quests.
 //! * **Inside** ([`interior`]): [`Room`]s and the [`Portal`]s (doors, windows) between them;
 //!   [`Indoors`] says which room a point is in and whether it is under a roof.
+//! * **Records** ([`records`]): the game's data (items, people, origins) as JSON records with a
+//!   plugin load order; [`Records`] has them, with who changed what.
 //! * **Smart objects** ([`smart`]): [`UseSpot`]s where people sleep, sit, sell and work.
 //! * **World shifts** ([`shift`]): when the world is re-anchored (floating origin, a new
 //!   planet's frame), [`WorldShift`] says how; this crate moves everything the contracts hold
@@ -57,6 +59,7 @@ pub mod locomotion;
 pub mod magic;
 pub mod physical;
 pub mod physics;
+pub mod records;
 pub mod scalability;
 pub mod shift;
 pub mod smart;
@@ -91,6 +94,7 @@ pub use magic::{
     SpellCue, SpellLook, SpellLookDrawer, SpellMark, SpellRole, Statuses, draws_spell_looks,
 };
 pub use physical::*;
+pub use records::{Conflict, Record, Records, RecordsChanged, RecordsConfig};
 pub use scalability::{QualityPreset, Scalability};
 pub use shift::{FollowsWorldShift, SurfaceMoved, WorldShift, WorldShiftAppExt, WorldShiftSet};
 pub use smart::{SpotKind, SpotTaken, UseSpot};
@@ -321,6 +325,7 @@ impl Plugin for WorldPlugin {
         interact::register(app);
         interior::register(app);
         smart::register(app);
+        records::register(app);
         stream::register(app);
         app.init_resource::<WeatherState>()
             .init_resource::<WindField>()
