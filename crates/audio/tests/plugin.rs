@@ -1134,3 +1134,62 @@ fn a_crowd_behind_a_shut_door_is_muffled_and_fills_the_room_inside() {
         rms(&open)
     );
 }
+
+#[test]
+fn indoors_the_rain_drums_on_the_roof_and_pours_off_the_eaves_at_the_door() {
+    use engine_world::{Portal, PrecipitationKind, Room, WeatherState};
+    let mut app = app();
+    {
+        let mut w = app.world.resource_mut::<WeatherState>();
+        w.precipitation_mm_h = 8.0;
+        w.precipitation_kind = PrecipitationKind::Rain;
+    }
+    let ears = app
+        .world
+        .spawn((
+            AudioListener::default(),
+            Transform::from_xyz(0.0, 1.6, 12.0),
+        ))
+        .id();
+    // A cottage 8 x 3 x 6 m (no roof collider: a plain wooden roof is assumed).
+    app.world.spawn((
+        Room::new("cottage", Vec3::new(4.0, 1.5, 3.0)),
+        Transform::from_xyz(0.0, 1.5, 0.0),
+    ));
+    let door = app
+        .world
+        .spawn((
+            Portal {
+                front: String::new(),
+                back: "cottage".into(),
+                ..Default::default()
+            },
+            Transform::from_xyz(0.0, 1.05, 3.0),
+        ))
+        .id();
+    let tail = |x: &[f32]| x[x.len() / 2..].to_vec();
+    let outside = tail(&record(&mut app, "rain_outside", 150, |_, _| {}));
+    *app.world.get_mut::<Transform>(ears).unwrap() = Transform::from_xyz(0.0, 1.6, -1.0);
+    let shut = tail(&record(&mut app, "rain_inside_shut", 150, |_, _| {}));
+    // Through walls alone the rain would be ~16 dB down; the roof overhead keeps it near.
+    assert!(
+        rms(&shut) > rms(&outside) * 0.3,
+        "the roof drums overhead: {} inside vs {} outside",
+        rms(&shut),
+        rms(&outside)
+    );
+    assert!(
+        brightness(&shut) < brightness(&outside),
+        "and duller than the open rain: {} vs {}",
+        brightness(&shut),
+        brightness(&outside)
+    );
+    app.world.get_mut::<Portal>(door).unwrap().open = 1.0;
+    let open = tail(&record(&mut app, "rain_inside_open", 150, |_, _| {}));
+    assert!(
+        rms(&open) > rms(&shut) * 1.1,
+        "the open door lets the rain and the water off the eaves in: {} vs {}",
+        rms(&open),
+        rms(&shut)
+    );
+}

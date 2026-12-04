@@ -10,7 +10,80 @@ use engine_core::prelude::*;
 use engine_world::{BurnState, Combustible, Env};
 
 use crate::ambience::{CollapseSound, FireSound};
+use crate::layers::{Layer, Layered};
+use crate::recordings::{Recording, Recordings};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
+
+/// A recording of a big fire, layered under the synthesis of the larger ones.
+pub const FIRE_BED: &str = "fetched/audio/ambience/fire/craigsmith_large_fire_483318.ogg";
+/// Debris and timbers coming down, under a collapse's crash.
+pub const COLLAPSE_DEBRIS: &str = "fetched/audio/ambience/fire/craigsmith_collapse_487142.ogg";
+/// Timbers creaking under strain, under a collapse's groan.
+pub const TIMBER_CREAK: &str = "fetched/audio/ambience/fire/craigsmith_creak_483355.ogg";
+
+/// How much of the recorded fire is under a fire of `size` m², as a share of the level the
+/// synthesis gives it: none for a campfire (it's a house fire), all from a burning room up.
+fn fire_bed_curve(size: f32) -> f32 {
+    let x = ((size - 6.0) / 44.0).clamp(0.0, 1.0);
+    FireSound::level(size) * x * x * (3.0 - 2.0 * x)
+}
+
+/// A fire of `size` m²: the synthesis, with the recording under it when it is loaded.
+pub(crate) fn fire_sound(fs: f32, size: f32, seed: u64, bed: Option<&Recording>) -> Box<dyn Sound> {
+    let mut fire = FireSound::new(fs, seed);
+    fire.set_param("size", size);
+    let Some(rec) = bed else {
+        return Box::new(fire);
+    };
+    // Start anywhere in it so two fires don't roar in unison.
+    let start = (seed % 1000) as f32 / 1000.0 * rec.secs * 0.8;
+    let Some(stream) = rec.open(fs, start, Some(0.0)) else {
+        return Box::new(fire);
+    };
+    // At full share the recording sits at 0.9 of the synthesis's RMS (0.15 × its level).
+    let mut s = Layered::new(fire, fs).with(
+        Layer::new(stream)
+            .gain(rec.gain_for(0.135))
+            .follow("size", fire_bed_curve),
+    );
+    s.set_param("size", size);
+    Box::new(s)
+}
+
+/// A collapse of `fuel_kg`: the synthesized groan and crash, the recorded timbers creaking
+/// under it until they give, and recorded debris coming down from the crash on.
+pub(crate) fn collapse_sound(
+    fs: f32,
+    fuel_kg: f32,
+    seed: u64,
+    debris: Option<&Recording>,
+    creak: Option<&Recording>,
+) -> Box<dyn Sound> {
+    let c = CollapseSound::new(fs, fuel_kg, seed);
+    let crash = c.crash_secs();
+    let scale = (fuel_kg.max(1.0) / 400.0).powf(0.4);
+    let mut s = Layered::new(c, fs);
+    if let Some(rec) = creak
+        && let Some(stream) = rec.open(fs, (seed % 997) as f32 / 997.0 * rec.secs * 0.8, None)
+    {
+        s = s.with(
+            Layer::new(stream)
+                .gain(rec.gain_for(0.013 * scale))
+                .until_secs(crash + 0.1, 0.25, fs),
+        );
+    }
+    if let Some(rec) = debris
+        && let Some(stream) = rec.open(fs, 0.0, None)
+    {
+        s = s.with(
+            Layer::new(stream)
+                .gain(rec.gain_for(0.04 * scale))
+                .from_secs(crash, fs)
+                .until_secs(crash + 6.0, 1.5, fs),
+        );
+    }
+    Box::new(s)
+}
 
 /// Fires farther away than this aren't played, meters.
 pub const FIRE_RANGE_M: f64 = 90.0;
@@ -96,6 +169,7 @@ pub(crate) fn fire_ambience(
     env: Env,
     objects: Query<(Entity, &GlobalTransform, &Combustible)>,
     time: Res<Time>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<FireAmbience>,
 ) {
@@ -111,12 +185,17 @@ pub(crate) fn fire_ambience(
         state.burning.clear();
         return;
     }
+    // Have the recordings ready before the first fire.
+    for p in [FIRE_BED, COLLAPSE_DEBRIS, TIMBER_CREAK] {
+        recordings.get(p);
+    }
     let listener = audio.listener_position();
     watch_collapses(
         &mut audio,
         &objects,
         listener,
         &mut state.burning,
+        &mut recordings,
         &mut cues,
     );
     let mut fires = gather_fires(&env, &objects, listener);
@@ -149,9 +228,8 @@ pub(crate) fn fire_ambience(
             continue;
         }
         let seed = audio.next_seed();
-        let mut sound = FireSound::new(fs, seed);
-        sound.set_param("size", f.size);
-        let id = audio.play(
+        let sound = fire_sound(fs, f.size, seed, recordings.loaded(FIRE_BED).as_ref());
+        let id = audio.play_boxed(
             sound,
             PlayOptions::at(f.position)
                 .range(source_radius(f.size), FIRE_RANGE_M as f32 + 30.0)
@@ -191,6 +269,7 @@ fn watch_collapses(
     objects: &Query<(Entity, &GlobalTransform, &Combustible)>,
     listener: DVec3,
     burning: &mut HashMap<Entity, (f32, DVec3)>,
+    recordings: &mut Recordings,
     cues: &mut MessageWriter<AudioCue>,
 ) {
     let mut fallen: Vec<(f32, DVec3)> = Vec::new();
@@ -226,7 +305,7 @@ fn watch_collapses(
         }
     });
     for (fuel, p) in fallen {
-        play_collapse(audio, p, fuel, cues);
+        play_collapse(audio, p, fuel, Some(&mut *recordings), cues);
     }
 }
 
@@ -235,12 +314,23 @@ pub(crate) fn play_collapse(
     audio: &mut Audio,
     p: DVec3,
     fuel_kg: f32,
+    recordings: Option<&mut Recordings>,
     cues: &mut MessageWriter<AudioCue>,
 ) -> VoiceId {
     let seed = audio.next_seed();
-    let sound = CollapseSound::new(audio.sample_rate(), fuel_kg, seed);
+    let (debris, creak) = match recordings {
+        Some(r) => (r.loaded(COLLAPSE_DEBRIS), r.loaded(TIMBER_CREAK)),
+        None => (None, None),
+    };
+    let sound = collapse_sound(
+        audio.sample_rate(),
+        fuel_kg,
+        seed,
+        debris.as_ref(),
+        creak.as_ref(),
+    );
     let r = (1.5 + 0.25 * fuel_kg.max(0.0).cbrt()).min(10.0);
-    let id = audio.play(
+    let id = audio.play_boxed(
         sound,
         PlayOptions::at(p)
             .range(r, COLLAPSE_RANGE_M as f32 + 100.0)

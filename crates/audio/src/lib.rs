@@ -11,11 +11,14 @@ pub mod dsp;
 pub mod effects;
 mod fires;
 pub mod footstep;
+pub mod layers;
 mod mill;
 pub mod mixer;
 mod music;
 pub mod nature;
 mod output;
+pub mod recordings;
+pub mod roof;
 mod rooms;
 pub mod samples;
 pub mod speech;
@@ -67,6 +70,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<FootstepSurfaces>()
             .init_resource::<FootstepSamples>()
             .init_resource::<VoiceLibrary>()
+            .init_resource::<recordings::Recordings>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -123,6 +127,7 @@ impl Plugin for AudioPlugin {
                 PostUpdate,
                 (
                     systems::ensure_output,
+                    recordings::recordings_root,
                     systems::update_listener,
                     speech::speak_lines,
                     crowd::crowd_sounds,

@@ -18,6 +18,7 @@ use crate::dsp::{Noise, to_db};
 use crate::effects::{ExplosionSound, WhizSound, WhooshSound};
 use crate::footstep::{FootstepSound, Step, SurfaceSound};
 use crate::mixer::{Bus, Clock, Command, VoiceId};
+use crate::roof::{RoofKind, RoofRainSound, RunoffSound};
 use crate::samples::RecordedSteps;
 use crate::thunder;
 use crate::{
@@ -457,6 +458,37 @@ pub(crate) struct AmbienceState {
     wind: VoiceId,
     next_thunder: f32,
     rng: Option<Noise>,
+    /// The roof drumming overhead, and what it is made of.
+    roof: VoiceId,
+    roof_kind: Option<RoofKind>,
+    /// Water off the eaves at the doors and windows of the room the listener is in.
+    runoff: Vec<(Entity, VoiceId)>,
+    next_runoff_scan: f64,
+}
+
+/// Eaves farther than this from the listener aren't heard pouring, meters.
+const RUNOFF_RANGE_M: f64 = 25.0;
+/// Doors and windows heard pouring at once.
+const RUNOFF_VOICES: usize = 2;
+
+/// What rain on a roof of `material` sounds like.
+fn roof_kind(material: &engine_world::SurfaceMaterial, s: &SurfaceSound) -> RoofKind {
+    let name = material.name.to_ascii_lowercase();
+    if ["thatch", "straw", "reed"].iter().any(|k| name.contains(k)) {
+        RoofKind::Thatch
+    } else if s.ring > 0.5 || name.contains("tin") || name.contains("metal") {
+        RoofKind::Metal
+    } else if s.hollow > 0.5
+        || ["wood", "plank", "shingle"]
+            .iter()
+            .any(|k| name.contains(k))
+    {
+        RoofKind::Wood
+    } else if s.click > 0.5 {
+        RoofKind::Tile
+    } else {
+        RoofKind::Thatch
+    }
 }
 
 /// What rain falling on this spot sounds like: 0 soft, 1 hard, 2 water, 3 metal.
@@ -481,6 +513,7 @@ pub(crate) fn weather_ambience(
     surfaces: Res<FootstepSurfaces>,
     time: Res<Time>,
     strikes: Res<thunder::Strikes>,
+    indoors: Option<Res<engine_world::Indoors>>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<AmbienceState>,
 ) {
@@ -489,13 +522,18 @@ pub(crate) fn weather_ambience(
     }
     let state = &mut *state;
     if !settings.weather_ambience {
-        for id in [state.rain, state.wind] {
+        let runoff = state.runoff.drain(..).map(|(_, id)| id);
+        for id in [state.rain, state.wind, state.roof]
+            .into_iter()
+            .chain(runoff)
+        {
             if !id.is_none() {
                 audio.stop(id, 1.0);
             }
         }
         state.rain = VoiceId::NONE;
         state.wind = VoiceId::NONE;
+        state.roof = VoiceId::NONE;
         return;
     }
     let fs = audio.sample_rate();
@@ -510,6 +548,8 @@ pub(crate) fn weather_ambience(
     } else {
         0.0
     };
+    let indoors = indoors.as_deref();
+    let room = indoors.and_then(|i| i.room_at(p)).filter(|r| r.indoor);
     if rain > 0.02 {
         if !audio.is_playing(state.rain) {
             let seed = audio.next_seed();
@@ -518,41 +558,135 @@ pub(crate) fn weather_ambience(
                 PlayOptions::ambience().outdoors().fade_in(2.0),
             );
         }
+        // The rain around you, on what it falls on (not the floors of houses).
         let mut mix = [0.0f32; 4];
-        if let Some(hit) = roof {
-            // Under cover: the rain drums on the roof.
-            let s = surfaces.get(env.material(hit.surface));
-            mix[rain_class(&s, &SurfaceCell::default())] = 1.0;
-        } else {
-            for dz in [-6.0, 0.0, 6.0] {
-                for dx in [-6.0, 0.0, 6.0] {
-                    let q = p + DVec3::new(dx, 0.0, dz);
-                    let id = env.ground(q).map(|g| g.surface).unwrap_or_default();
-                    let s = surfaces.get(env.material(id));
-                    let water = env
-                        .water(q)
-                        .is_some_and(|w| w.surface_height > q.y - 50.0 && w.depth > 0.05);
-                    let class = if water {
-                        2
-                    } else {
-                        rain_class(&s, &env.surface_state(q))
-                    };
-                    mix[class] += 1.0 / 9.0;
+        let mut open = 0.0;
+        for dz in [-6.0, 0.0, 6.0] {
+            for dx in [-6.0, 0.0, 6.0] {
+                let q = p + DVec3::new(dx, 0.0, dz);
+                if indoors.is_some_and(|i| i.sheltered(q)) {
+                    continue;
                 }
+                let id = env.ground(q).map(|g| g.surface).unwrap_or_default();
+                let s = surfaces.get(env.material(id));
+                let water = env
+                    .water(q)
+                    .is_some_and(|w| w.surface_height > q.y - 50.0 && w.depth > 0.05);
+                let class = if water {
+                    2
+                } else {
+                    rain_class(&s, &env.surface_state(q))
+                };
+                mix[class] += 1.0;
+                open += 1.0;
             }
         }
+        if open == 0.0 {
+            mix[1] = 1.0;
+        }
         let id = state.rain;
-        audio.set_param(
-            id,
-            "intensity",
-            rain * if roof.is_some() { 0.6 } else { 1.0 },
-        );
+        // Under a porch roof the rain falls a step away instead of on you.
+        let porch = roof.is_some() && room.is_none();
+        audio.set_param(id, "intensity", rain * if porch { 0.75 } else { 1.0 });
+        let total = mix.iter().sum::<f32>().max(1.0);
         for (i, name) in ["soft", "hard", "water", "metal"].into_iter().enumerate() {
-            audio.set_param(id, name, mix[i]);
+            audio.set_param(id, name, mix[i] / total);
         }
     } else if !state.rain.is_none() {
         audio.stop(state.rain, 3.0);
         state.rain = VoiceId::NONE;
+    }
+
+    // The roof over you drumming: what it's made of, how high it is.
+    let over = match (roof, room) {
+        (Some(hit), _) if hit.distance < 25.0 => {
+            let material = env.material(hit.surface);
+            let s = surfaces.get(material);
+            Some((roof_kind(material, &s), hit.distance))
+        }
+        // A room with no roof collider over this spot: a plain wooden one.
+        (_, Some(_)) => Some((RoofKind::Wood, 3.0)),
+        _ => None,
+    };
+    match over {
+        Some((kind, height)) if rain > 0.02 => {
+            if state.roof_kind != Some(kind) || !audio.is_playing(state.roof) {
+                if !state.roof.is_none() {
+                    audio.stop(state.roof, 1.0);
+                }
+                let seed = audio.next_seed();
+                state.roof = audio.play(
+                    RoofRainSound::new(fs, kind, seed),
+                    PlayOptions::ambience().fade_in(1.0),
+                );
+                state.roof_kind = Some(kind);
+            }
+            audio.set_param(state.roof, "intensity", rain);
+            audio.set_param(state.roof, "height", height);
+        }
+        _ => {
+            if !state.roof.is_none() {
+                audio.stop(state.roof, 1.5);
+                state.roof = VoiceId::NONE;
+                state.roof_kind = None;
+            }
+        }
+    }
+
+    // Water off the eaves at this room's doors and windows to the outside.
+    let now = time.real_elapsed_secs_f64();
+    if now >= state.next_runoff_scan {
+        state.next_runoff_scan = now + 0.5;
+        let mut want: Vec<(Entity, DVec3, f64)> = Vec::new();
+        if let (Some(i), Some(r)) = (indoors, room)
+            && rain > 0.05
+        {
+            for portal in i.portals_of(&r.name) {
+                let pt = &portal.portal;
+                if !(pt.front.is_empty() || pt.back.is_empty()) {
+                    continue;
+                }
+                let out = if pt.front.is_empty() { 1.0 } else { -1.0 };
+                let down = portal.axis_y.as_dvec3();
+                let at = portal.center + portal.normal.as_dvec3() * (0.5 * out)
+                    - down * (pt.half_size.y as f64 - 0.05);
+                let d = at.distance(p);
+                if d < RUNOFF_RANGE_M {
+                    want.push((portal.entity, at, d));
+                }
+            }
+        }
+        want.sort_by(|a, b| a.2.total_cmp(&b.2));
+        want.truncate(RUNOFF_VOICES);
+        state.runoff.retain(|(e, id)| {
+            let keep = want.iter().any(|w| w.0 == *e) && audio.is_playing(*id);
+            if !keep {
+                audio.stop(*id, 1.5);
+            }
+            keep
+        });
+        for (e, at, _) in want {
+            let id = match state.runoff.iter().find(|r| r.0 == e) {
+                Some(&(_, id)) => id,
+                None => {
+                    let seed = audio.next_seed();
+                    let id = audio.play(
+                        RunoffSound::new(fs, seed),
+                        PlayOptions::at(at)
+                            .bus(Bus::Ambience)
+                            .range(1.0, RUNOFF_RANGE_M as f32 + 5.0)
+                            .reverb(0.2)
+                            .fade_in(1.5),
+                    );
+                    if id.is_none() {
+                        continue;
+                    }
+                    state.runoff.push((e, id));
+                    id
+                }
+            };
+            audio.set_param(id, "flow", rain);
+        }
     }
 
     // Wind: the air moving past the ears (wind minus your own motion).

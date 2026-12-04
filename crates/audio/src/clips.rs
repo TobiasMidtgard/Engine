@@ -405,3 +405,285 @@ fn fetched_music_decodes_and_loops() {
         println!("{p}: {len:.1} s, looped past its end");
     }
 }
+
+#[test]
+#[ignore]
+fn calibrate_layers() {
+    use crate::ambience::{CollapseSound, FireSound};
+    use crate::mill::{Waterwheel, WaterwheelSound};
+    let rms = |s: &mut dyn Sound, from: f32, to: f32| {
+        let ch = s.channels();
+        let mut buf = vec![0.0; (to * FS) as usize * ch];
+        let n = s.fill(&mut buf);
+        let a = (from * FS) as usize * ch;
+        let x = &buf[a..(n * ch).max(a)];
+        (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    };
+    for size in [2.0, 10.0, 40.0, 150.0, 300.0, 600.0] {
+        let mut f = FireSound::new(FS, 3);
+        f.set_param("size", size);
+        println!(
+            "fire {size}: {:.4} level {:.3}",
+            rms(&mut f, 3.0, 8.0),
+            FireSound::level(size)
+        );
+    }
+    for fuel in [150.0, 400.0, 1500.0] {
+        let mut c = CollapseSound::new(FS, fuel, 3);
+        let crash = c.crash_secs();
+        let mut buf = vec![0.0; (crash as f64 * FS as f64) as usize + (FS * 6.0) as usize];
+        c.fill(&mut buf);
+        let seg = |a: f32, b: f32| {
+            let x = &buf[(a * FS) as usize..(b * FS) as usize];
+            (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt()
+        };
+        println!(
+            "collapse {fuel}: crash at {crash:.2} strain {:.4} crash {:.4} tail {:.4}",
+            seg(0.0, crash),
+            seg(crash, crash + 0.5),
+            seg(crash + 0.5, crash + 4.0)
+        );
+    }
+    for mm in [1.0, 6.0, 20.0] {
+        let mut r = RainSound::new(FS, 3);
+        r.set_param("intensity", mm);
+        r.set_param("hard", 0.5);
+        r.set_param("soft", 0.5);
+        println!("rain {mm}: {:.4}", rms(&mut r, 3.0, 6.0));
+    }
+    for rpm in [6.0, 12.0, 20.0] {
+        let w = Waterwheel {
+            rpm: Some(rpm),
+            ..Default::default()
+        };
+        let mut s = WaterwheelSound::new(FS, &w, 3);
+        s.set_param("rpm", rpm);
+        println!("wheel {rpm}: {:.4} wet {}", rms(&mut s, 2.0, 8.0), w.wet);
+    }
+    let mut r = crate::recordings::Recordings::with_root(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"),
+    );
+    for p in [
+        "fetched/audio/ambience/fire/craigsmith_large_fire_483318.ogg",
+        "fetched/audio/ambience/fire/craigsmith_collapse_487142.ogg",
+        "fetched/audio/ambience/fire/craigsmith_creak_483355.ogg",
+        "fetched/audio/ambience/mill/benniknop_weir_351359.ogg",
+        "fetched/audio/ambience/mill/tombinambur_waterwheel_344180.ogg",
+    ] {
+        let t = std::time::Instant::now();
+        let x = r.wait(p, 30.0).unwrap();
+        println!(
+            "{p}: rms {:.4} ({:.1} dB) {:.1}s {}Hz {}ch in {:?}",
+            x.rms,
+            crate::dsp::to_db(x.rms),
+            x.secs,
+            x.rate,
+            x.channels,
+            t.elapsed()
+        );
+    }
+}
+
+/// The asset folder's recordings, for the clips.
+fn recordings() -> crate::recordings::Recordings {
+    crate::recordings::Recordings::with_root(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"),
+    )
+}
+
+/// Standing in the rain, then stepping into a cottage and shutting the door; `roof` adds the
+/// roof drumming overhead (and, once the door opens again, the water off the eaves).
+fn rain_indoors(roof: bool) -> Scene {
+    use crate::roof::{RoofKind, RoofRainSound, RunoffSound};
+    let mut s = Scene::new();
+    s.listener(DVec3::new(0.0, 1.6, 6.0));
+    let mut rain = RainSound::new(FS, 11);
+    rain.set_param("intensity", 8.0);
+    rain.set_param("soft", 0.6);
+    rain.set_param("hard", 0.4);
+    let rain = s.play(
+        Box::new(rain),
+        Bus::Ambience,
+        0.0,
+        None,
+        0.0,
+        true,
+        1.0,
+        1.0,
+    );
+    s.run(6.0);
+    // In through the door, which shuts behind you.
+    let (room, damping, wet) = crate::rooms::reverb_for_rt60(0.5);
+    s.cmd(Command::SetReverb { room, damping, wet });
+    s.cmd(Command::SetIndoors { amount: 0.88 });
+    s.listener(DVec3::new(0.0, 1.6, -1.0));
+    if !roof {
+        // Before: under a roof the rain only changed what it fell on.
+        s.cmd(Command::SetParam {
+            id: rain,
+            name: "soft",
+            value: 0.0,
+        });
+        s.cmd(Command::SetParam {
+            id: rain,
+            name: "hard",
+            value: 1.0,
+        });
+        s.cmd(Command::SetParam {
+            id: rain,
+            name: "intensity",
+            value: 4.8,
+        });
+        s.run(14.0);
+        return s;
+    }
+    let mut drum = RoofRainSound::new(FS, RoofKind::Wood, 5);
+    drum.set_param("intensity", 8.0);
+    drum.set_param("height", 2.4);
+    s.play(
+        Box::new(drum),
+        Bus::Ambience,
+        0.0,
+        None,
+        0.0,
+        false,
+        1.0,
+        1.0,
+    );
+    s.run(8.0);
+    // The door opens: the rain comes in, and the water pouring off the eaves outside it.
+    s.cmd(Command::SetIndoors { amount: 0.4 });
+    let mut runoff = RunoffSound::new(FS, 9);
+    runoff.set_param("flow", 8.0);
+    let at = DVec3::new(0.6, 0.05, 3.6);
+    let id = s.play(
+        Box::new(runoff),
+        Bus::Ambience,
+        0.0,
+        Some((at, 1.0, 30.0)),
+        0.2,
+        false,
+        1.0,
+        1.0,
+    );
+    s.cmd(Command::SetOcclusion { id, amount: 0.3 });
+    s.run(6.0);
+    s
+}
+
+/// The same rain on four roofs, five seconds each: thatch, planks, tiles, tin.
+fn roofs() -> Scene {
+    use crate::roof::{RoofKind, RoofRainSound};
+    let mut s = Scene::new();
+    s.listener(DVec3::ZERO);
+    let (room, damping, wet) = crate::rooms::reverb_for_rt60(0.5);
+    s.cmd(Command::SetReverb { room, damping, wet });
+    s.cmd(Command::SetIndoors { amount: 0.88 });
+    let mut rain = RainSound::new(FS, 11);
+    rain.set_param("intensity", 8.0);
+    rain.set_param("soft", 0.6);
+    rain.set_param("hard", 0.4);
+    s.play(
+        Box::new(rain),
+        Bus::Ambience,
+        0.0,
+        None,
+        0.0,
+        true,
+        0.5,
+        1.0,
+    );
+    let mut prev = None;
+    for (i, kind) in RoofKind::ALL.into_iter().enumerate() {
+        let mut drum = RoofRainSound::new(FS, kind, 5 + i as u64);
+        drum.set_param("intensity", 8.0);
+        drum.set_param("height", 2.4);
+        if let Some(id) = prev {
+            s.cmd(Command::Stop { id, fade: 0.3 });
+        }
+        prev = Some(s.play(
+            Box::new(drum),
+            Bus::Ambience,
+            0.0,
+            None,
+            0.0,
+            false,
+            0.3,
+            1.0,
+        ));
+        s.run(5.0);
+    }
+    s
+}
+
+#[test]
+#[ignore]
+fn render_roof_and_layer_clips() {
+    use crate::fires::{COLLAPSE_DEBRIS, FIRE_BED, TIMBER_CREAK, collapse_sound, fire_sound};
+    use crate::mill::{WEIR, WHEEL, Waterwheel, wheel_sound};
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut rec = recordings();
+    let mut get = |p: &str| rec.wait(p, 30.0);
+    let (fire, debris, creak, weir, wheel) = (
+        get(FIRE_BED),
+        get(COLLAPSE_DEBRIS),
+        get(TIMBER_CREAK),
+        get(WEIR),
+        get(WHEEL),
+    );
+    assert!(fire.is_some(), "run fetch-assets audio first");
+    let alone = |mut s: Box<dyn Sound>, secs: f32| {
+        let ch = s.channels();
+        let mut buf = vec![0.0; (secs * FS) as usize * ch];
+        let n = s.fill(&mut buf);
+        buf.truncate(n * ch);
+        if ch == 1 {
+            buf.iter().flat_map(|v| [*v, *v]).collect::<Vec<f32>>()
+        } else {
+            buf
+        }
+    };
+    let w = Waterwheel {
+        rpm: Some(12.0),
+        ..Default::default()
+    };
+    let clips: Vec<(&str, Vec<f32>)> = vec![
+        ("rain_indoors_before", rain_indoors(false).out),
+        ("rain_indoors_after", rain_indoors(true).out),
+        ("roofs", roofs().out),
+        (
+            "fire_300m2_layered",
+            alone(fire_sound(FS, 300.0, 21, fire.as_ref()), 20.0),
+        ),
+        (
+            "collapse_400kg_layered",
+            alone(
+                collapse_sound(FS, 400.0, 5, debris.as_ref(), creak.as_ref()),
+                10.0,
+            ),
+        ),
+        (
+            "waterwheel_12rpm_layered",
+            alone(
+                wheel_sound(FS, &w, 12.0, 8, weir.as_ref(), wheel.as_ref()),
+                20.0,
+            ),
+        ),
+    ];
+    for (name, x) in clips {
+        let path = dir.join(format!("{name}.wav"));
+        crate::save_wav(&path, &x, FS).unwrap();
+        let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let rms = (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt();
+        println!(
+            "{} {:.1} s, rms {:.1} dB, peak {:.1} dB",
+            path.display(),
+            x.len() as f32 / 2.0 / FS,
+            crate::dsp::to_db(rms),
+            crate::dsp::to_db(peak)
+        );
+    }
+}

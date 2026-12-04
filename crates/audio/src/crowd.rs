@@ -15,17 +15,15 @@
 //! * agitation (a fire close by, or the game's `agitation`): the talk turns into frightened
 //!   shouting, the laughs and clinks stop, and the `panic_bed` takes over where fetched.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use crossbeam_channel::{Receiver, Sender, unbounded};
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{BurnState, Combustible};
 
 use crate::babble::{Babble, VoiceProfile};
 use crate::dsp::{Biquad, Noise, Resonator, pan_gains};
+use crate::recordings::Recordings;
 use crate::stream::{OggStream, Resampled};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
@@ -444,56 +442,11 @@ struct PlayingCrowd {
     sent: (f32, f32),
 }
 
+#[derive(Default)]
 pub(crate) struct CrowdState {
     playing: Vec<PlayingCrowd>,
-    cache: HashMap<String, Option<Arc<[u8]>>>,
-    loading: Vec<String>,
-    tx: Sender<(String, Option<Arc<[u8]>>)>,
-    rx: Receiver<(String, Option<Arc<[u8]>>)>,
-    root: Option<PathBuf>,
     next_fire_scan: f64,
     big_fires: Vec<DVec3>,
-}
-
-impl Default for CrowdState {
-    fn default() -> Self {
-        let (tx, rx) = unbounded();
-        Self {
-            playing: Vec::new(),
-            cache: HashMap::new(),
-            loading: Vec::new(),
-            tx,
-            rx,
-            root: None,
-            next_fire_scan: 0.0,
-            big_fires: Vec::new(),
-        }
-    }
-}
-
-impl CrowdState {
-    /// `Some(bytes or None if missing)` once loaded; starts the load otherwise.
-    fn file(&mut self, path: &str) -> Option<Option<Arc<[u8]>>> {
-        if path.is_empty() {
-            return Some(None);
-        }
-        if let Some(b) = self.cache.get(path) {
-            return Some(b.clone());
-        }
-        if !self.loading.iter().any(|p| p == path) {
-            self.loading.push(path.to_string());
-            let full = self.root.clone().unwrap_or_default().join(path);
-            let tx = self.tx.clone();
-            let key = path.to_string();
-            let _ = std::thread::Builder::new()
-                .name("audio crowd load".into())
-                .spawn(move || {
-                    let b = std::fs::read(full).ok().map(Arc::<[u8]>::from);
-                    let _ = tx.send((key, b));
-                });
-        }
-        None
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -502,25 +455,11 @@ pub(crate) fn crowd_sounds(
     settings: Res<AudioSettings>,
     crowds: Query<(Entity, &GlobalTransform, &Crowd)>,
     fires: Query<(&GlobalTransform, &Combustible)>,
-    assets: Option<Res<engine_assets::AssetServer>>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
     time: Res<Time>,
     mut state: Local<CrowdState>,
 ) {
-    if state.root.is_none() {
-        state.root = Some(
-            assets
-                .map(|a| a.root())
-                .unwrap_or_else(|| PathBuf::from("assets")),
-        );
-    }
-    while let Ok((k, b)) = state.rx.try_recv() {
-        state.loading.retain(|p| *p != k);
-        if b.is_none() {
-            engine_core::log::info!("audio: crowd recording {k} is not fetched; synthesizing");
-        }
-        state.cache.insert(k, b);
-    }
     let listener = audio.listener_position();
     let enabled = audio.is_running() && settings.weather_ambience;
     // Stop the ones gone, out of reach or emptied.
@@ -579,9 +518,11 @@ pub(crate) fn crowd_sounds(
             }
             continue;
         }
-        let (Some(bed), Some(panic)) = (state.file(&c.bed), state.file(&c.panic_bed)) else {
+        let (Some(bed), Some(panic)) = (recordings.get(&c.bed), recordings.get(&c.panic_bed))
+        else {
             continue;
         };
+        let (bed, panic) = (bed.map(|r| r.bytes), panic.map(|r| r.bytes));
         let fs = audio.sample_rate();
         let seed = audio.next_seed();
         // Recordings are at their own rate (44.1 kHz mostly), the synthesis at the mixer's.

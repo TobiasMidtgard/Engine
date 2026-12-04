@@ -11,6 +11,8 @@ use engine_core::math::{Quat, Vec3};
 use engine_core::prelude::*;
 
 use crate::dsp::{Biquad, Bubble, Noise, OnePole, Resonator, decay_coef};
+use crate::layers::{Layer, Layered};
+use crate::recordings::{Recording, Recordings};
 use crate::systems::clock_for;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
@@ -490,15 +492,67 @@ fn turn_rate(prev: Quat, now: Quat, axis: Vec3, dt: f32) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Water pouring over a weir, under the wheel's water.
+pub const WEIR: &str = "fetched/audio/ambience/mill/benniknop_weir_351359.ogg";
+/// A real wheel turning in its race: churn and wood.
+pub const WHEEL: &str = "fetched/audio/ambience/mill/tombinambur_waterwheel_344180.ogg";
+
+/// A wheel's sound: the synthesis (paddles in time with the turning, the axle, drips) with
+/// the recorded water and wheel under it when they are loaded. The recorded wheel follows
+/// the turning's speed in level only, so its own rhythm stays a texture under the paddles.
+pub(crate) fn wheel_sound(
+    fs: f32,
+    wheel: &Waterwheel,
+    rpm: f32,
+    seed: u64,
+    weir: Option<&Recording>,
+    turning: Option<&Recording>,
+) -> Box<dyn Sound> {
+    let mut sound = WaterwheelSound::new(fs, wheel, seed);
+    sound.set_param("rpm", rpm);
+    if weir.is_none() && turning.is_none() {
+        return Box::new(sound);
+    }
+    let mut s = Layered::new(sound, fs);
+    let start = |rec: &Recording| (seed % 991) as f32 / 991.0 * rec.secs * 0.8;
+    if let Some(rec) = weir
+        && let Some(stream) = rec.open(fs, start(rec), Some(0.0))
+    {
+        s = s.with(
+            Layer::new(stream)
+                .gain(rec.gain_for(0.02))
+                .follow("wet", |w| w / 0.7),
+        );
+    }
+    if let Some(rec) = turning
+        && let Some(stream) = rec.open(fs, start(rec), Some(0.0))
+    {
+        s = s.with(
+            Layer::new(stream)
+                .gain(rec.gain_for(0.016))
+                .follow("rpm", |r| (r / 12.0).clamp(0.0, 1.6).powf(0.7)),
+        );
+    }
+    s.set_param("wet", wheel.wet);
+    s.set_param("rpm", rpm);
+    Box::new(s)
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn waterwheel_sounds(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
     wheels: Query<(Entity, &GlobalTransform, &Waterwheel)>,
     scales: Query<&LocalTimeScale>,
     time: Res<Time>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<WheelVoices>,
 ) {
+    if !wheels.is_empty() {
+        recordings.get(WEIR);
+        recordings.get(WHEEL);
+    }
     for w in state.wheels.values_mut() {
         w.seen = false;
     }
@@ -555,10 +609,16 @@ pub(crate) fn waterwheel_sounds(
             continue;
         }
         let seed = audio.next_seed();
-        let mut sound = WaterwheelSound::new(fs, wheel, seed);
-        sound.set_param("rpm", rpm);
+        let sound = wheel_sound(
+            fs,
+            wheel,
+            rpm,
+            seed,
+            recordings.loaded(WEIR).as_ref(),
+            recordings.loaded(WHEEL).as_ref(),
+        );
         let r = wheel.radius_m.clamp(0.3, 12.0);
-        entry.voice = audio.play(
+        entry.voice = audio.play_boxed(
             sound,
             PlayOptions::at(p)
                 .range(1.2 * r, WHEEL_RANGE_M + 10.0)
