@@ -78,7 +78,12 @@ impl Default for StreamPlacement {
 /// A stable name for an entity a cell spawned, the same on every load of the cell (from its
 /// name and where it was spawned, unless its spawn gave it one), so what happened to it can be
 /// found again in [`CellMemory`]: Bethesda's reference ids, Unreal's actor paths.
+///
+/// [`crate::save::PersistentIds`] finds the entity by its id. When two entities carry the same
+/// id, the first keeps it there (a [`crate::save::Saved`] one that walked out of its cell, and
+/// the cell's fresh copy that is then dropped).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[component(on_insert = crate::save::persistent_id_inserted, on_discard = crate::save::persistent_id_discarded)]
 pub struct PersistentId(pub u64);
 
 /// What changed in one cell while it was in, by [`PersistentId`].

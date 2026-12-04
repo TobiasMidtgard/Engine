@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 use engine_core::prelude::*;
 use engine_core::registry::TypeRegistry;
-use engine_world::{CellMemory, PersistentId};
+use engine_world::{CellMemory, PersistentId, PersistentIds, Saved};
 use serde_json::{Map, Value};
 
 /// The remembered components' values of a loaded cell's entities as spawned, by id.
@@ -163,6 +163,19 @@ pub(crate) fn loaded(world: &mut World, key: &str, center: DVec3, roots: &[Entit
             .map(|&(e, id)| (id, values(world, e, &components, center)))
             .collect(),
     };
+    // A saved entity with the same id already lives (it walked out of this cell, or a save
+    // brought it back): the cell's fresh copy goes.
+    for &(e, id) in &ids {
+        let living = world
+            .get_resource::<PersistentIds>()
+            .and_then(|p| p.get(PersistentId(id)))
+            .filter(|&o| o != e && world.get::<Saved>(o).is_some());
+        if living.is_some()
+            && let Ok(entity) = world.get_entity_mut(e)
+        {
+            entity.despawn();
+        }
+    }
     let Some(delta) = world.resource::<CellMemory>().cells.get(key).cloned() else {
         return baseline;
     };
@@ -207,6 +220,22 @@ pub(crate) fn leaving(
     roots: &[Entity],
     baseline: Baseline,
 ) {
+    let delta = delta(world, center, roots, &baseline);
+    let mut memory = world.resource_mut::<CellMemory>();
+    if delta == engine_world::CellDelta::default() {
+        memory.cells.remove(key);
+    } else {
+        memory.cells.insert(key.to_string(), delta);
+    }
+}
+
+/// What is gone and what changed in a loaded cell since its spawn.
+pub(crate) fn delta(
+    world: &World,
+    center: DVec3,
+    roots: &[Entity],
+    baseline: &Baseline,
+) -> engine_world::CellDelta {
     let components = world.resource::<CellMemory>().components.clone();
     let mut alive: HashMap<u64, Entity> = HashMap::new();
     let mut stack: Vec<Entity> = roots.to_vec();
@@ -233,10 +262,5 @@ pub(crate) fn leaving(
             delta.changed.insert(*id, differs);
         }
     }
-    let mut memory = world.resource_mut::<CellMemory>();
-    if delta == engine_world::CellDelta::default() {
-        memory.cells.remove(key);
-    } else {
-        memory.cells.insert(key.to_string(), delta);
-    }
+    delta
 }

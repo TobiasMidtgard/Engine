@@ -1348,6 +1348,7 @@ dependencies = [
  "engine_platform",
  "engine_render",
  "engine_world",
+ "flate2",
  "image",
  "serde",
  "serde_json",

@@ -32,6 +32,7 @@ pub mod cell_assets;
 pub(crate) mod cell_memory;
 pub mod hlod;
 pub mod interact;
+pub mod save;
 pub mod scene_stream;
 pub mod stream;
 pub mod stream_grid;
@@ -51,6 +52,7 @@ impl PluginGroup for DefaultPlugins {
             .add(engine_debug::DebugPlugin)
             .add(interact::InteractPlugin)
             .add(stream::StreamingPlugin)
+            .add(save::SavePlugin)
             .add(engine_ai_bridge::AiBridgePlugin::default())
     }
 }

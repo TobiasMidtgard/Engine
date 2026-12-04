@@ -131,7 +131,14 @@ mod tests {
             ],
         ),
         ("Render", 0, &["engine_render::render_system"]),
-        ("Startup", 0, &["engine_character::load_pack"]),
+        (
+            "Startup",
+            0,
+            &[
+                "engine_character::load_pack",
+                "engine_world::load_at_startup",
+            ],
+        ),
         (
             "Update",
             16,

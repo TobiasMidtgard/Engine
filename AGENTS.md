@@ -310,6 +310,15 @@ lighting (8K only for a visible backdrop). JPG or PNG for color, HDR or EXR only
   startup. A cell that `remember()`s must spawn the same entities with the same names and places
   every time; a module whose state matters across unloads adds its component with
   `CellMemory::remember("Name")`.
+- Save games (`engine_world::save`, written by `engine::save`): a module keeps its state with
+  `app.save_resource::<T>()` and `app.save_component::<T>()` (the serde form is the save form,
+  so `#[serde(default)]` keeps old saves loading; skip runtime caches with `#[serde(skip)]`
+  and rebuild them on `GameLoaded`). Entities a save keeps carry `Saved` and a `PersistentId`;
+  a `Saved` entity leaves its cell, and the cell's fresh copy is dropped when it reloads.
+  Find entities by id through `PersistentIds`. Game data lives in records
+  (`assets/records/**/*.json`, `engine_world::Records`), overridden by plugins in
+  `assets/plugins/load_order.txt`, never in code. Time of day comes from `GameClock` when the
+  game has one; catch up on `TimeSkipped`.
 - Generated content that is too big to register up front (a planet's surface details, a belt,
   a star system) streams through a procedural grid: `world.stream_grid(StreamGrid::new(name,
   cell_m, load_m), maker)`; the maker decides per `GridCell` from its `seed()` (`None` = empty)

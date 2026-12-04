@@ -319,6 +319,61 @@ impl StreamCellsExt for World {
     }
 }
 
+/// The cell memory as a save game keeps it: what the remembering cells noted when they last
+/// went out, and what the cells in now changed since they spawned (the live memory is left
+/// as it is).
+pub fn memory_snapshot(world: &mut World) -> engine_world::CellMemory {
+    let mut memory = world.resource::<engine_world::CellMemory>().clone();
+    let Some(n) = world.get_resource::<CellHooks>().map(|h| h.0.len()) else {
+        return memory;
+    };
+    for i in 0..n {
+        let Some(baseline) = world.resource_mut::<CellHooks>().0[i].baseline.take() else {
+            continue;
+        };
+        let (key, center) = {
+            let c = &world.resource::<StreamedCells>().cells[i];
+            (c.key.clone(), c.center)
+        };
+        let id = CellId(i as u32);
+        let roots: Vec<Entity> = world
+            .query::<(Entity, &CellMember)>()
+            .iter(world)
+            .filter(|(_, m)| m.0 == id)
+            .map(|(e, _)| e)
+            .collect();
+        let delta = cell_memory::delta(world, center, &roots, &baseline);
+        world.resource_mut::<CellHooks>().0[i].baseline = Some(baseline);
+        if delta == engine_world::CellDelta::default() {
+            memory.cells.remove(&key);
+        } else {
+            memory.cells.insert(key, delta);
+        }
+    }
+    memory
+}
+
+/// Every cell that is in (or on its way in or out) goes out now without noting what changed,
+/// and streams in again as the sources want it: a loaded save's memory then applies to all.
+pub fn restream(world: &mut World) {
+    let Some(n) = world.get_resource::<CellHooks>().map(|h| h.0.len()) else {
+        return;
+    };
+    for i in 0..n {
+        let state = world.resource::<StreamedCells>().cells[i].state;
+        if world.resource::<StreamedCells>().cells[i].retired || state == CellState::Unloaded {
+            continue;
+        }
+        world.resource_mut::<CellHooks>().0[i].baseline = None;
+        if world.contains_resource::<Fades>() {
+            unload(world, i);
+        }
+        world.resource_mut::<CellHooks>().0[i].reset();
+        off_frame::drop_scope(world, art_scope(CellId(i as u32)));
+        world.resource_mut::<StreamedCells>().cells[i].state = CellState::Unloaded;
+    }
+}
+
 /// Takes the cell named `key` out of streaming: it unloads now if it is in (its entities go,
 /// its assets are freed if it releases them, its proxy goes) and never loads again, until a
 /// cell is registered under its key again. False if there is no such cell.

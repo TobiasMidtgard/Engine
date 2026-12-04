@@ -23,6 +23,8 @@
 //!   [`Indoors`] says which room a point is in and whether it is under a roof.
 //! * **Records** ([`records`]): the game's data (items, people, origins) as JSON records with a
 //!   plugin load order; [`Records`] has them, with who changed what.
+//! * **Save games** ([`save`]): `app.save_resource::<T>()`, `app.save_component::<T>()` and
+//!   the [`Saved`] mark say what a save keeps; [`PersistentIds`] finds entities by id.
 //! * **Smart objects** ([`smart`]): [`UseSpot`]s where people sleep, sit, sell and work.
 //! * **World shifts** ([`shift`]): when the world is re-anchored (floating origin, a new
 //!   planet's frame), [`WorldShift`] says how; this crate moves everything the contracts hold
@@ -60,6 +62,7 @@ pub mod magic;
 pub mod physical;
 pub mod physics;
 pub mod records;
+pub mod save;
 pub mod scalability;
 pub mod shift;
 pub mod smart;
@@ -95,6 +98,10 @@ pub use magic::{
 };
 pub use physical::*;
 pub use records::{Conflict, Record, Records, RecordsChanged, RecordsConfig};
+pub use save::{
+    GameLoaded, LoadRequest, PersistentIds, SaveAppExt, SaveFinished, SaveKind, SaveRegistry,
+    SaveRequest, Saved,
+};
 pub use scalability::{QualityPreset, Scalability};
 pub use shift::{FollowsWorldShift, SurfaceMoved, WorldShift, WorldShiftAppExt, WorldShiftSet};
 pub use smart::{SpotKind, SpotTaken, UseSpot};
@@ -326,6 +333,7 @@ impl Plugin for WorldPlugin {
         interior::register(app);
         smart::register(app);
         records::register(app);
+        save::register(app);
         stream::register(app);
         app.init_resource::<WeatherState>()
             .init_resource::<WindField>()
