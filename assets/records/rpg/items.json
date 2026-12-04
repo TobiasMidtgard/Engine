@@ -981,6 +981,45 @@
    "stack": 1
   },
   {
+   "id": "outrider_coat",
+   "name": "Outrider's coat",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 60,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.24,
+     0.17,
+     0.1
+    ],
+    "bottom": "hose",
+    "bottom_color": [
+     0.05,
+     0.04,
+     0.03
+    ],
+    "accent": [
+     0.42,
+     0.08,
+     0.05
+    ],
+    "accent_on": "collar"
+   },
+   "effect": "A Chartered Road outrider's: a seat on any of its caravans",
+   "stack": 1
+  },
+  {
    "id": "plain_coat",
    "name": "Plain coat",
    "category": "clothing",
@@ -1195,6 +1234,18 @@
    "rarity": "Common",
    "effect": "\"Unfit\", stamped by the Crown Companies",
    "quest": true,
+   "stack": 1
+  },
+  {
+   "id": "kits_case",
+   "name": "Kit's case",
+   "category": "document",
+   "type": "Document",
+   "weight_kg": 1.5,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "Black leather, locked, with a Chartered Road tag",
    "stack": 1
   },
   {
@@ -1790,6 +1841,21 @@
    "value_chits": 2,
    "rarity": "Common",
    "stack": 99
+  },
+  {
+   "id": "bandage",
+   "name": "Bandage",
+   "category": "misc",
+   "type": "Misc",
+   "weight_kg": 0.05,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 20,
+   "use": {
+    "heal": 6,
+    "over_s": 10
+   },
+   "effect": "Stops a wound bleeding"
   },
   {
    "id": "candle",

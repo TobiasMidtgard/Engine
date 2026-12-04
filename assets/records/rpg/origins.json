@@ -24,7 +24,8 @@
     }
    ],
    "marks": 6,
-   "story": "you worked other people's fields in the Valley for board and a bed, and the farm was sold over your head. You know animals, weather and hard work, and nothing else."
+   "story": "you worked other people's fields in the Valley for board and a bed, and the farm was sold over your head. You know animals, weather and hard work, and nothing else.",
+   "quest": "valley_dawn"
   },
   {
    "id": "raft_runner",

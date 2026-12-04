@@ -664,6 +664,15 @@ def items():
     thing("ale", "Bottle of ale", "food", 0.5, 3, stack=20, use={"stamina": 30})
     thing("candle", "Candle", "misc", 0.1, 1, stack=50)
     thing("iron_key", "Iron key", "key", 0.05, 0, quest=True)
+    # The Valley opening's things (wiki quests/main/a-rat-in-the-cellar.md; stand-ins until the
+    # story is written).
+    thing("bandage", "Bandage", "misc", 0.05, 2, stack=20, use={"heal": 6, "over_s": 10},
+          effect="Stops a wound bleeding")
+    thing("kits_case", "Kit's case", "document", 1.5, 0, quest=True,
+          effect="Black leather, locked, with a Chartered Road tag")
+    clothes("outrider_coat", "Outrider's coat", "gambeson", [0.24, 0.17, 0.1], "hose",
+            [0.05, 0.04, 0.03], v=60, accent=[0.42, 0.08, 0.05], accent_on="collar",
+            effect="A Chartered Road outrider's: a seat on any of its caravans")
     for item in out.values():
         for k in [k for k, v in item.items() if v is None]:
             del item[k]
@@ -693,6 +702,8 @@ KIT = {
 # Everyone wears something: origins whose kit has no clothes start in plain work clothes.
 DRESSED = {"work_clothes", "grooms_coat", "good_coat", "servants_livery", "sand_veil"}
 EXTRA = {"washed_out_recruit": [("arrow", 10)]}
+# Each origin's own opening quest (assets/rpg/scripts/quests); the rest wait for the story.
+OPENING = {"valley_hand": "valley_dawn"}
 
 
 def origins(item_ids):
@@ -721,6 +732,7 @@ def origins(item_ids):
             "skills": [slug(s.strip()) for s in cells[3].split(",")],
             "kit": kit, "marks": marks,
             "story": " ".join(stories.get(name, "").split()),
+            **({"quest": OPENING[oid]} if oid in OPENING else {}),
         })
     assert len(out) == 13
     return out
