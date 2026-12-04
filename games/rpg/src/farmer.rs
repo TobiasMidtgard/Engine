@@ -28,9 +28,9 @@ const HOUSEHOLD: &str = "household.ostrow";
 const SEED: u64 = 0x05_7a0e;
 
 /// Where his spots are, in the farm's frame (the farmhouse's floor is 0.2 m up).
-pub const BENCH_SPOT: DVec3 = DVec3::new(-5.19, 0.2, -7.8);
+pub const BENCH_SPOT: DVec3 = DVec3::new(-5.19, 0.2, -9.0);
 pub const BED_SPOT: DVec3 = DVec3::new(-10.7, 0.2, -10.6);
-pub const STOOL_SPOT: DVec3 = DVec3::new(-5.0, 0.2, -10.1);
+pub const STOOL_SPOT: DVec3 = DVec3::new(-5.6, 0.2, -10.2);
 pub const ROWS_SPOT: DVec3 = DVec3::new(8.2, 0.0, 4.4);
 pub const WALL_SPOT: DVec3 = DVec3::new(-6.2, 0.0, -5.63);
 /// The vegetable rows: center and half size in the farm's frame.
@@ -79,15 +79,15 @@ pub fn build(commands: &mut Commands) {
     block(
         commands,
         "farmhouse workbench",
-        DVec3::new(-4.55, 0.6, -7.8),
-        [0.55, 0.8, 1.4],
+        DVec3::new(-4.55, 0.6, -9.0),
+        [0.55, 0.8, 1.2],
         0.0,
         wood,
     );
     prop(
         commands,
         "bench mallet",
-        Transform::from_xyz(-4.62, 1.04, -8.15).with_rotation(Quat::from_rotation_y(0.4)),
+        Transform::from_xyz(-4.62, 1.04, -9.35).with_rotation(Quat::from_rotation_y(0.4)),
         Shape::Cylinder {
             radius: 0.035,
             height: 0.3,
@@ -98,7 +98,7 @@ pub fn build(commands: &mut Commands) {
     prop(
         commands,
         "bench hoe blade",
-        Transform::from_xyz(-4.6, 1.01, -7.6).with_rotation(Quat::from_rotation_y(-0.3)),
+        Transform::from_xyz(-4.6, 1.01, -8.8).with_rotation(Quat::from_rotation_y(-0.3)),
         Shape::RoundedCuboid {
             size: [0.2, 0.02, 0.16],
             radius: 0.006,
@@ -199,7 +199,9 @@ fn rows(commands: &mut Commands) {
         },
         soil,
     );
-    let leaf = StandardMaterial::hex(0x4d7a2c).with_roughness(0.75);
+    // A cabbage: a pale heart in a rosette of blue-green outer leaves.
+    let heart = StandardMaterial::hex(0x87a45c).with_roughness(0.65);
+    let leaves = StandardMaterial::hex(0x3e5e44).with_roughness(0.8);
     for r in 0..6 {
         let z = cz - hz + 0.45 + f64::from(r) * 0.66;
         prop(
@@ -220,17 +222,40 @@ fn rows(commands: &mut Commands) {
         let mut k = 0u32;
         while x < cx + hx - 0.4 {
             let jitter = ((f64::from(r * 31 + k) * 12.9898).sin() * 43_758.545).fract();
-            let size = 0.13 + 0.05 * jitter as f32;
+            let size = 0.1 + 0.04 * jitter as f32;
+            let base = 0.14 + f64::from(size) * 0.2;
+            // Five outer leaves round the heart, cupped up and out, each turned a little.
+            for leaf in 0..5 {
+                let a = (leaf as f32 + jitter as f32) * std::f32::consts::TAU / 5.0;
+                let out = Vec3::new(a.cos(), 0.0, a.sin());
+                let reach = f64::from(size) * 0.85;
+                prop(
+                    commands,
+                    "cabbage leaf",
+                    Transform::from_xyz(
+                        x + f64::from(out.x) * reach,
+                        base,
+                        z + f64::from(out.z) * reach,
+                    )
+                    .with_rotation(Quat::from_rotation_y(-a) * Quat::from_rotation_z(0.45))
+                    .with_scale(Vec3::new(1.25, 0.3, 0.85)),
+                    Shape::Sphere {
+                        radius: size,
+                        segments: 0,
+                    },
+                    leaves,
+                );
+            }
             prop(
                 commands,
                 "cabbage",
-                Transform::from_xyz(x, 0.14 + f64::from(size) * 0.6, z)
-                    .with_scale(Vec3::new(1.0, 0.75, 1.0)),
+                Transform::from_xyz(x, base + f64::from(size) * 0.55, z)
+                    .with_scale(Vec3::new(0.9, 0.8, 0.9)),
                 Shape::Sphere {
                     radius: size,
                     segments: 0,
                 },
-                leaf,
+                heart,
             );
             x += 0.55;
             k += 1;

@@ -85,9 +85,11 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 // Through the door, looking across the room at Ostrow at his bench under the
                 // east window (and the first quest's "Find Ostrow" done by it).
-                let feet = w.resource::<stage::Site>().at(DVec3::new(-8.7, 0.21, -8.3));
+                // Looking north-east past the table toward the hearth: he stands right of the
+                // middle at his bench under the east window, the front wall out of the frame.
+                let feet = w.resource::<stage::Site>().at(DVec3::new(-8.6, 0.21, -8.4));
                 if let Ok(h) = flow::spawn_hero(w, feet) {
-                    flow::face(w, h, Vec3::new(1.0, 0.0, 0.12));
+                    flow::face(w, h, Vec3::new(0.819, 0.0, -0.574));
                 }
             },
             frames: 60,

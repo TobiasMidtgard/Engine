@@ -440,7 +440,33 @@ pub fn hud_data(world: &mut World) {
     let indoors = world
         .get::<GlobalTransform>(h)
         .is_some_and(|t| stage::in_farmhouse(site.local(t.translation())));
+    // The quest the HUD follows: the tracked one, else the first going (main story first).
+    let quest = world
+        .get_resource::<engine_ui::quests::QuestLog>()
+        .and_then(|log| {
+            let q = log
+                .tracked_quest()
+                .or_else(|| log.listed(false).into_iter().next())?;
+            let step = q
+                .current()
+                .and_then(|i| q.objectives.get(i))
+                .map(|o| o.text.clone())
+                .unwrap_or_default();
+            Some((q.title.clone(), step))
+        });
     let mut d = world.resource_mut::<UiData>();
+    match quest {
+        Some((title, step)) => {
+            d.set("quest.title", title);
+            d.set("quest.step", step);
+            d.set("rpg.quest_on", 1.0);
+        }
+        None => {
+            d.set("quest.title", "");
+            d.set("quest.step", "");
+            d.set("rpg.quest_on", 0.0);
+        }
+    }
     let name = if p.name.is_empty() {
         "Wren".to_string()
     } else {

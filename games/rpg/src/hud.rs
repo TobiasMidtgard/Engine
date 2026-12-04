@@ -1,6 +1,6 @@
 //! The HUD in play: health in the middle, magic to its left and stamina to its right along the
 //! bottom (the rules' vitals), name, level and progress top left, the time and the place top
-//! right, and the prompt for what is in reach.
+//! right with the quest followed under them, and the prompt for what is in reach.
 
 use engine::prelude::*;
 use engine_ui::color::Color;
@@ -126,6 +126,38 @@ fn when_where() -> El {
         )
 }
 
+/// The quest followed, under the time and place: its title in brass, what to do next.
+fn quest() -> El {
+    El::new()
+        .id("rpg_quest")
+        .class("col")
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .right(48.0)
+                .top(150.0)
+                .max_width(400.0)
+                .gap(4.0)
+                .padding([12.0, 16.0])
+                .radius(Corners::all(6.0))
+                .background(Color::hexa(0x0d1820a0))
+                .border(1.0, Colors::brass().fade(0.45))
+                .align_items(Align::End)
+                .opacity(0.0)
+                .transition(0.3)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            El::text("{quest.title}")
+                .text_style(|t| t.bold().shadow())
+                .with_style(|s| s.font_size(19.0).color(Colors::brass_light())),
+        )
+        .child(
+            El::text("{quest.step}")
+                .text_style(|t| t.shadow())
+                .with_style(|s| s.font_size(16.0).color(Colors::cream())),
+        )
+}
+
 fn prompt() -> El {
     El::new()
         .with_style(|s| {
@@ -179,6 +211,7 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
         .with_style(|s| s.pick(Pick::Ignore))
         .child(who())
         .child(when_where())
+        .child(quest())
         .child(vitals())
         .child(prompt());
     let sp = screens::spawn_screen(
@@ -200,11 +233,12 @@ pub fn update(world: &mut World) {
     let Some(root) = screens::find_screen(world, "rpg_hud") else {
         return;
     };
-    let (on, frac) = {
+    let (on, frac, quest_on) = {
         let d = world.resource::<UiData>();
         (
             d.get_f64("rpg.prompt_on").unwrap_or(0.0) as f32,
             d.get_f64("rpg.xp_frac").unwrap_or(0.0),
+            d.get_f64("rpg.quest_on").unwrap_or(0.0) as f32,
         )
     };
     {
@@ -220,10 +254,12 @@ pub fn update(world: &mut World) {
         n.style.opacity = Some(hud_alpha);
         n.style.transition = Some(0.2);
     }
-    if let Some(e) = screens::find_in(world, root, "rpg_prompt")
-        && let Some(mut n) = world.get_mut::<Node>(e)
-        && n.style.opacity != Some(on)
-    {
-        n.style.opacity = Some(on);
+    for (id, want) in [("rpg_prompt", on), ("rpg_quest", quest_on)] {
+        if let Some(e) = screens::find_in(world, root, id)
+            && let Some(mut n) = world.get_mut::<Node>(e)
+            && n.style.opacity != Some(want)
+        {
+            n.style.opacity = Some(want);
+        }
     }
 }
