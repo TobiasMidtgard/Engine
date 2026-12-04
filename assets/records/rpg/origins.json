@@ -1,0 +1,382 @@
+{
+ "kind": "origin",
+ "records": [
+  {
+   "id": "valley_hand",
+   "name": "Valley hand",
+   "home": "The Valley",
+   "attributes": [
+    "strength",
+    "endurance"
+   ],
+   "skills": [
+    "athletics",
+    "animal_handling"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "pitchfork",
+     "count": 1
+    }
+   ],
+   "marks": 6,
+   "story": "you worked other people's fields in the Valley for board and a bed, and the farm was sold over your head. You know animals, weather and hard work, and nothing else."
+  },
+  {
+   "id": "raft_runner",
+   "name": "Raft runner",
+   "home": "Vantress",
+   "attributes": [
+    "agility",
+    "perception"
+   ],
+   "skills": [
+    "acrobatics",
+    "pickpocket"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "coil_of_rope",
+     "count": 1
+    },
+    {
+     "item": "gutting_knife",
+     "count": 1
+    }
+   ],
+   "marks": 4,
+   "story": "you ran messages across the bridges of Vantress, and lost a parcel that turned out to belong to the wrong person. You know the rafts move, and when."
+  },
+  {
+   "id": "lapsed_porter",
+   "name": "Lapsed porter",
+   "home": "The Gilded Ascent",
+   "attributes": [
+    "strength",
+    "presence"
+   ],
+   "skills": [
+    "trade",
+    "athletics"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "porters_harness",
+     "count": 1
+    },
+    {
+     "item": "cracked_clay_seal",
+     "count": 1
+    }
+   ],
+   "marks": 5,
+   "story": "you carried sacks on the Commons of the Gilded Ascent until the season you couldn't pay the one chit your Clay Seal cost. The Registry struck your number. You are still there, carrying, but on paper you no longer exist."
+  },
+  {
+   "id": "pit_sweeper",
+   "name": "Pit sweeper",
+   "home": "Arena City",
+   "attributes": [
+    "strength",
+    "agility"
+   ],
+   "skills": [
+    "unarmed",
+    "acrobatics"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "hand_wraps",
+     "count": 1
+    },
+    {
+     "item": "broom",
+     "count": 1
+    }
+   ],
+   "marks": 3,
+   "story": "you swept blood and sand off Arena City's floor after the night bouts, and watched the fighters closely enough to copy them in the dark."
+  },
+  {
+   "id": "hostel_child",
+   "name": "Hostel child",
+   "home": "Orath",
+   "attributes": [
+    "presence",
+    "attunement"
+   ],
+   "skills": [
+    "persuasion",
+    "vitalism"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "pilgrims_staff",
+     "count": 1
+    },
+    {
+     "item": "festival_bread",
+     "count": 2
+    }
+   ],
+   "marks": 4,
+   "story": "you were born in the Returning Yards of Orath to pilgrims who moved on. All four faiths fed you, and none of them claimed you."
+  },
+  {
+   "id": "washed_out_recruit",
+   "name": "Washed-out recruit",
+   "home": "Orravell",
+   "attributes": [
+    "agility",
+    "endurance"
+   ],
+   "skills": [
+    "bows",
+    "climbing"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "training_bow",
+     "count": 1
+    },
+    {
+     "item": "discharge_papers",
+     "count": 1
+    },
+    {
+     "item": "arrow",
+     "count": 10
+    }
+   ],
+   "marks": 5,
+   "story": "you trained for the Crown Companies of Orravell and failed the canopy test. Your papers say \"unfit\", and Orravell does not waste food on the unfit."
+  },
+  {
+   "id": "warren_gleaner",
+   "name": "Warren gleaner",
+   "home": "Rillvault",
+   "attributes": [
+    "endurance",
+    "perception"
+   ],
+   "skills": [
+    "alchemy",
+    "cooking"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "gleaners_sack",
+     "count": 1
+    },
+    {
+     "item": "moss_knife",
+     "count": 1
+    },
+    {
+     "item": "lamplight_cap",
+     "count": 2
+    }
+   ],
+   "marks": 4,
+   "story": "you gathered moss, caps and spores in Rillvault's garden warrens for the Root Ledger's stewards, until a bad harvest cut the gleaners first."
+  },
+  {
+   "id": "rookery_groom",
+   "name": "Rookery groom",
+   "home": "Keth Veyra",
+   "attributes": [
+    "endurance",
+    "presence"
+   ],
+   "skills": [
+    "animal_handling",
+    "riding"
+   ],
+   "kit": [
+    {
+     "item": "grooms_coat",
+     "count": 1
+    },
+    {
+     "item": "feed_hook",
+     "count": 1
+    },
+    {
+     "item": "brinewing_feather",
+     "count": 1
+    }
+   ],
+   "marks": 4,
+   "story": "you mucked out the Brinewing rookeries of Keth Veyra, then left the closed city, and the gate does not open twice for a groom."
+  },
+  {
+   "id": "quarry_hauler",
+   "name": "Quarry hauler",
+   "home": "Veyrhold",
+   "attributes": [
+    "strength",
+    "attunement"
+   ],
+   "skills": [
+    "climbing",
+    "evocation"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "haulers_maul",
+     "count": 1
+    },
+    {
+     "item": "hushstone_chip",
+     "count": 1
+    }
+   ],
+   "marks": 5,
+   "story": "you dragged hushstone up Veyrhold's terraces and felt every spell near you go quiet. The quarry's mages paid you to stand next to their accidents."
+  },
+  {
+   "id": "pattern_tiler",
+   "name": "Pattern tiler",
+   "home": "Tessara",
+   "attributes": [
+    "perception",
+    "attunement"
+   ],
+   "skills": [
+    "engineering",
+    "lockcraft"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "tilers_kit",
+     "count": 1
+    },
+    {
+     "item": "cracked_pattern_tile",
+     "count": 1
+    }
+   ],
+   "marks": 6,
+   "story": "you laid and replaced Patternwork tiles in Tessara's walls, a job the Pattern Office gives to people it does not expect to promote."
+  },
+  {
+   "id": "colony_keepers_hand",
+   "name": "Colony keeper's hand",
+   "home": "Sifting Basin",
+   "attributes": [
+    "perception",
+    "endurance"
+   ],
+   "skills": [
+    "trade",
+    "animal_handling"
+   ],
+   "kit": [
+    {
+     "item": "sand_veil",
+     "count": 1
+    },
+    {
+     "item": "sieve",
+     "count": 1
+    },
+    {
+     "item": "nest_metal",
+     "count": 1
+    }
+   ],
+   "marks": 5,
+   "story": "you fed and counted latticebacks in a colony of the Sifting Basin, and the colony was repossessed with you still in it."
+  },
+  {
+   "id": "lamplighter",
+   "name": "Lamplighter",
+   "home": "The Second City",
+   "attributes": [
+    "agility",
+    "perception"
+   ],
+   "skills": [
+    "sneak",
+    "climbing"
+   ],
+   "kit": [
+    {
+     "item": "work_clothes",
+     "count": 1
+    },
+    {
+     "item": "lamplighters_pole",
+     "count": 1
+    },
+    {
+     "item": "dark_lantern",
+     "count": 1
+    }
+   ],
+   "marks": 4,
+   "story": "you lit the lamps of the Boulevard at dusk, which is when the Eaves wake up, and you have seen things on the third floor you were paid not to see."
+  },
+  {
+   "id": "dismissed_servant",
+   "name": "Dismissed servant",
+   "home": "Sky City",
+   "attributes": [
+    "presence",
+    "agility"
+   ],
+   "skills": [
+    "deception",
+    "disguise"
+   ],
+   "kit": [
+    {
+     "item": "good_coat",
+     "count": 1
+    },
+    {
+     "item": "servants_livery",
+     "count": 1
+    }
+   ],
+   "marks": 7,
+   "story": "you served in an estate of Sky City until a guest's ring went missing. It wasn't you, which made no difference."
+  }
+ ]
+}

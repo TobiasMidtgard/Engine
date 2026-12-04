@@ -1,0 +1,1050 @@
+//! The `rpg.*` API: everything a game, a script, a conversation or an agent does with the
+//! rules. Calls that act for someone take `who` (an entity id or name); without it they act
+//! for the player (the body with `Progress` and `Interactor`, else the first with `Progress`).
+//! Services that can fail in play (pay, give, take, train, buy, sell) answer `{ok, why}`
+//! instead of an error, so a conversation can branch on them.
+
+use engine_core::prelude::*;
+use engine_core::registry::resolve_entity;
+use engine_world::Interactor;
+use serde_json::{Map, Value, json};
+
+use crate::items::{Belongings, CharacterStats, Slot, money_text};
+use crate::loot::hash;
+use crate::origins::{Creation, create};
+use crate::skills::{self, Rank, SkillUse, Skills};
+use crate::stats::{self, Attributes, Being, Progress, Vitals, level_cost};
+use crate::world::{Merchant, Trainer, WorldItem};
+use crate::{FactsVersion, RpgEvent, RpgEvents, RpgLog, RpgRecords, RpgSettings};
+
+/// The body an API call acts for.
+pub fn who(world: &mut World, args: &Value) -> Result<Entity, String> {
+    if let Some(sel) = args.get("who") {
+        return resolve_entity(world, sel);
+    }
+    player(world).ok_or_else(|| {
+        "no character yet: rpg.new_character makes one (or pass \"who\")".to_string()
+    })
+}
+
+/// The player's body: the one with `Progress` and `Interactor`, else the first with
+/// `Progress`.
+pub fn player(world: &mut World) -> Option<Entity> {
+    let mut q = world.query_filtered::<Entity, (With<Progress>, With<Interactor>)>();
+    if let Some(e) = q.iter(world).next() {
+        return Some(e);
+    }
+    let mut q = world.query_filtered::<Entity, With<Progress>>();
+    q.iter(world).next()
+}
+
+fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("'{key}' (a string) is needed"))
+}
+
+fn arg_u32(args: &Value, key: &str, default: u32) -> u32 {
+    args.get(key)
+        .and_then(Value::as_u64)
+        .map_or(default, |v| v as u32)
+}
+
+fn fail(why: impl Into<String>) -> Value {
+    json!({"ok": false, "why": why.into()})
+}
+
+fn bump(world: &mut World) {
+    world.resource_mut::<FactsVersion>().0 += 1;
+}
+
+fn push_events(world: &mut World, events: Vec<RpgEvent>) {
+    if !events.is_empty() {
+        world.resource_mut::<RpgEvents>().0.extend(events);
+    }
+}
+
+/// Runs `f` on a body's skills and progress (inserting empty skills if missing).
+fn with_skills<R>(
+    world: &mut World,
+    e: Entity,
+    f: impl FnOnce(
+        &mut Skills,
+        Option<&mut Progress>,
+        &RpgRecords,
+        &RpgSettings,
+        &mut Vec<RpgEvent>,
+    ) -> R,
+) -> Result<R, String> {
+    if world.get::<Skills>(e).is_none() {
+        world
+            .get_entity_mut(e)
+            .map_err(|_| "no such entity".to_string())?
+            .insert(Skills::default());
+    }
+    let records = world.resource::<RpgRecords>().clone();
+    let settings = world.resource::<RpgSettings>().clone();
+    let mut events = Vec::new();
+    let r = {
+        let mut ent = world.entity_mut(e);
+        let mut skills = ent.take::<Skills>().unwrap_or_default();
+        let mut progress = ent.take::<Progress>();
+        let r = f(
+            &mut skills,
+            progress.as_mut(),
+            &records,
+            &settings,
+            &mut events,
+        );
+        ent.insert(skills);
+        if let Some(p) = progress {
+            ent.insert(p);
+        }
+        r
+    };
+    push_events(world, events);
+    bump(world);
+    Ok(r)
+}
+
+/// A body's whole sheet as JSON.
+pub fn describe(world: &mut World, e: Entity) -> Value {
+    let records = world.resource::<RpgRecords>().clone();
+    let a = world.get::<Attributes>(e).copied();
+    let v = world.get::<Vitals>(e).cloned();
+    let p = world.get::<Progress>(e).cloned();
+    let s = world.get::<Skills>(e).cloned().unwrap_or_default();
+    let b = world.get::<Belongings>(e).cloned();
+    let st = world.get::<CharacterStats>(e).cloned();
+    let name = world.get::<Name>(e).map(|n| n.as_str().to_string());
+    let skills: Vec<Value> = records
+        .skill_order
+        .iter()
+        .filter_map(|id| records.skills.get(id))
+        .map(|d| {
+            let state = s.skills.get(&d.id).cloned().unwrap_or_default();
+            let rank = Rank::of(state.level, state.ascended);
+            json!({
+                "id": d.id, "name": d.name, "group": d.group, "level": state.level,
+                "rank": rank.name(), "xp": state.xp,
+                "next": skills::cost(state.level, world.resource::<RpgSettings>()),
+                "perks": state.perks, "uses": state.uses,
+            })
+        })
+        .collect();
+    let choices: Vec<Value> = s
+        .pending_choices(&records)
+        .into_iter()
+        .map(|(skill, rank, opts)| json!({"skill": skill, "rank": rank, "options": opts}))
+        .collect();
+    let belongings = b.as_ref().map(|b| {
+        let stacks: Vec<Value> = b
+            .stacks
+            .iter()
+            .map(|s| {
+                let d = records.items.get(&s.item);
+                json!({
+                    "item": s.item, "name": d.map_or(s.item.as_str(), |d| d.name.as_str()),
+                    "category": d.map(|d| d.category.as_str()), "count": s.count,
+                    "worn": s.worn.map(Slot::name), "condition": s.condition,
+                    "weight_kg": d.map_or(0.0, |d| d.weight_kg) * s.count as f32,
+                    "value_chits": d.map_or(0, |d| d.value_chits) * s.count,
+                    "stolen_from": s.stolen_from,
+                })
+            })
+            .collect();
+        json!({"stacks": stacks, "chits": b.chits, "money": money_text(b.chits)})
+    });
+    json!({
+        "id": e.to_bits(), "name": p.as_ref().map(|p| p.name.clone()).or(name),
+        "origin": p.as_ref().map(|p| p.origin.clone()),
+        "keepsake": p.as_ref().map(|p| p.keepsake.clone()),
+        "level": p.as_ref().map(|p| p.level), "xp": p.as_ref().map(|p| p.xp),
+        "next_level_xp": p.as_ref().map(|p| level_cost(p.level)),
+        "being": p.as_ref().map(|p| p.being),
+        "attribute_points": p.as_ref().map(|p| p.attribute_points),
+        "training_points": p.as_ref().map(|p| p.training_points),
+        "rested_s": p.as_ref().map(|p| p.rested_s),
+        "breakthroughs": p.as_ref().map(|p| p.breakthroughs.clone()),
+        "attributes": a, "vitals": v, "skills": skills, "perk_choices": choices,
+        "belongings": belongings, "stats": st,
+    })
+}
+
+/// Flat facts for dialogue conditions and quests (`$skill_persuasion >= 40`).
+pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
+    let records = world.resource::<RpgRecords>().clone();
+    let mut f = Map::new();
+    if let Some(a) = world.get::<Attributes>(e) {
+        for n in Attributes::NAMES {
+            f.insert(format!("attr_{n}"), json!(a.get(n)));
+        }
+    }
+    let s = world.get::<Skills>(e).cloned().unwrap_or_default();
+    for id in &records.skill_order {
+        f.insert(format!("skill_{id}"), json!(s.level(id)));
+    }
+    for (id, st) in &s.skills {
+        for p in &st.perks {
+            f.insert(format!("perk_{id}_{p}"), json!(1));
+        }
+    }
+    if let Some(p) = world.get::<Progress>(e) {
+        f.insert("level".into(), json!(p.level));
+        f.insert("origin".into(), json!(p.origin));
+        f.insert("keepsake".into(), json!(p.keepsake));
+        f.insert(
+            "being".into(),
+            json!(format!("{:?}", p.being).to_lowercase()),
+        );
+        f.insert("rested".into(), json!(u8::from(p.rested_s > 0.0)));
+    }
+    if let Some(b) = world.get::<Belongings>(e) {
+        f.insert("chits".into(), json!(b.chits));
+        f.insert("marks".into(), json!(b.chits / 10));
+        for s in &b.stacks {
+            let key = format!("has_{}", s.item);
+            let n = f.get(&key).and_then(Value::as_u64).unwrap_or(0) + u64::from(s.count);
+            f.insert(key, json!(n));
+        }
+    }
+    if let Some(v) = world.get::<Vitals>(e) {
+        f.insert("health".into(), json!(v.health.round()));
+    }
+    if let Some(st) = world.get::<CharacterStats>(e) {
+        f.insert("carry_kg".into(), json!(st.carried_kg));
+    }
+    f
+}
+
+/// Chance of a check of `skill` against `difficulty` (0..100), and its parts.
+pub fn check(
+    world: &mut World,
+    e: Entity,
+    skill: &str,
+    difficulty: f32,
+    opinion: f32,
+) -> Result<Value, String> {
+    let records = world.resource::<RpgRecords>().clone();
+    let def = records.skill(skill)?;
+    let level = world.get::<Skills>(e).map_or(0, |s| s.level(skill)) as f32;
+    let attr = world
+        .get::<Attributes>(e)
+        .and_then(|a| a.get(&def.attribute))
+        .unwrap_or(4);
+    let attr_part = 5.0 * (attr - 5) as f32;
+    let opinion_part = 20.0 * opinion.clamp(-1.0, 1.0);
+    let x = (level + attr_part + opinion_part - difficulty) / 15.0;
+    let chance = (1.0 / (1.0 + (-x).exp())).clamp(0.02, 0.98);
+    let mut parts = vec![
+        json!({"value": level, "why": format!("{} {}", def.name, level as u32)}),
+        json!({"value": attr_part, "why": format!("{} {attr}", capital(&def.attribute))}),
+    ];
+    if opinion_part != 0.0 {
+        parts.push(json!({"value": opinion_part,
+            "why": if opinion > 0.0 { "they like you" } else { "they dislike you" }}));
+    }
+    parts.push(json!({"value": -difficulty, "why": "what you ask"}));
+    Ok(json!({"chance": chance, "parts": parts}))
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
+}
+
+/// Price the body pays for one `item` from a merchant, and what it gets selling one.
+pub fn prices(world: &World, e: Entity, value: u32) -> (u64, u64) {
+    let presence = world.get::<Attributes>(e).map_or(4, |a| a.presence) as f32;
+    let trade = world.get::<Skills>(e).map_or(0, |s| s.level("trade")) as f32;
+    let buy = (1.2 - 0.02 * (presence - 4.0) - 0.002 * trade).max(0.9);
+    let sell = (0.35 + 0.02 * (presence - 4.0) + 0.0025 * trade).min(0.85);
+    let v = value as f32;
+    ((v * buy).ceil().max(1.0) as u64, (v * sell).floor() as u64)
+}
+
+fn teach(world: &mut World, e: Entity, u: SkillUse) {
+    let _ = with_skills(world, e, |s, p, r, set, ev| {
+        skills::apply_use(e, s, p, &u, r, set, ev);
+    });
+}
+
+fn spawn_item(
+    world: &mut World,
+    item: &str,
+    count: u32,
+    at: DVec3,
+    owner: Option<String>,
+) -> Result<Entity, String> {
+    let name = world.resource::<RpgRecords>().item(item)?.name.clone();
+    Ok(world
+        .spawn((
+            Name::new(name),
+            Transform::from_translation(at),
+            WorldItem {
+                item: item.to_string(),
+                count,
+                owner,
+                ..Default::default()
+            },
+        ))
+        .id())
+}
+
+pub fn register(app: &mut App) {
+    app.register_api(
+        "rpg.describe",
+        "A character's sheet: level, xp, attributes, vitals, the 42 skills (level, rank, \
+         perks), perk choices waiting, belongings, derived stats.",
+        r#"{}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            Ok(describe(world, e))
+        },
+    )
+    .register_api(
+        "rpg.new_character",
+        "Makes a level 1 character on `who` (or the player, or a new entity): origin (13), \
+         two free attribute points, keepsake; equips the origin's kit.",
+        r#"{"name": "Wren", "origin": "valley_hand", "points": ["agility", "perception"], "keepsake": "mothers_whetstone"}"#,
+        |world, args| {
+            let c: Creation = serde_json::from_value(args.clone()).map_err(|e| e.to_string())?;
+            let records = world.resource::<RpgRecords>().clone();
+            let made = create(&records, &c)?;
+            let e = match args.get("who") {
+                Some(sel) => resolve_entity(world, sel)?,
+                None => match player(world) {
+                    Some(e) => e,
+                    None => {
+                        let mut q = world.query_filtered::<Entity, With<Interactor>>();
+                        match q.iter(world).next() {
+                            Some(e) => e,
+                            None => world.spawn(Name::new(c.name.clone())).id(),
+                        }
+                    }
+                },
+            };
+            let mut belongings = made.belongings;
+            belongings.dirty = true;
+            world.entity_mut(e).insert((
+                made.attributes,
+                made.skills,
+                made.progress,
+                belongings,
+                made.vitals,
+            ));
+            bump(world);
+            Ok(describe(world, e))
+        },
+    )
+    .register_api(
+        "rpg.use_skill",
+        "A skill was used: teaches by the rules (challenge, novelty, failure, rested). xp is \
+         the use's base (a blow's damage, 10 to 40 for a lock); difficulty 0..100.",
+        r#"{"skill": "lockcraft", "xp": 25, "difficulty": 40, "subject": "lock:cellar door", "success": true}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let skill = arg_str(&args, "skill")?.to_string();
+            world.resource::<RpgRecords>().skill(&skill)?;
+            let u = SkillUse {
+                who: e,
+                skill,
+                xp: args.get("xp").and_then(Value::as_f64).unwrap_or(10.0) as f32,
+                difficulty: args.get("difficulty").and_then(Value::as_f64).map(|d| d as f32),
+                subject: args.get("subject").and_then(Value::as_str).map(str::to_string),
+                success: args.get("success").and_then(Value::as_bool).unwrap_or(true),
+            };
+            let r = with_skills(world, e, |s, p, r, set, ev| {
+                skills::apply_use(e, s, p, &u, r, set, ev)
+            })?;
+            let level = world.get::<Skills>(e).map_or(0, |s| s.level(&u.skill));
+            Ok(json!({"gained": r, "level": level}))
+        },
+    )
+    .register_api(
+        "rpg.raise_attribute",
+        "Spends attribute points on one attribute (1 to 7, 2 to 8 and 9, 3 to 10, 4 past).",
+        r#"{"attribute": "agility"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let name = arg_str(&args, "attribute")?.to_string();
+            let mut p = world.get::<Progress>(e).cloned().ok_or("no character")?;
+            let mut a = world.get::<Attributes>(e).copied().unwrap_or_default();
+            let cur = a
+                .get(&name)
+                .ok_or_else(|| format!("no attribute '{name}'; they are {:?}", Attributes::NAMES))?;
+            let cap = p.being.attribute_cap();
+            let cost = stats::raise_cost(cur, cap)
+                .ok_or_else(|| format!("{name} is at its ceiling ({cap}) for a {:?}", p.being))?;
+            if p.attribute_points < cost {
+                return Ok(fail(format!(
+                    "raising {name} to {} costs {cost} points; {} left",
+                    cur + 1,
+                    p.attribute_points
+                )));
+            }
+            p.attribute_points -= cost;
+            *a.get_mut(&name).unwrap() += 1;
+            world.entity_mut(e).insert((p.clone(), a));
+            bump(world);
+            Ok(json!({"ok": true, "attribute": name, "value": cur + 1, "points_left": p.attribute_points}))
+        },
+    )
+    .register_api(
+        "rpg.choose_perk",
+        "Takes one of the two perks open at Adept (50) or Master (100).",
+        r#"{"skill": "one_handed_blades", "perk": "duellist"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let skill = arg_str(&args, "skill")?.to_string();
+            let perk = arg_str(&args, "perk")?.to_string();
+            with_skills(world, e, |s, _, r, _, ev| {
+                skills::choose_perk(s, r, &skill, &perk)?;
+                ev.push(RpgEvent::PerkGained { who: e, skill: skill.clone(), perk: perk.clone() });
+                Ok::<_, String>(())
+            })??;
+            Ok(json!({"ok": true}))
+        },
+    )
+    .register_api(
+        "rpg.train",
+        "Pays a trainer to raise a skill: 2 chits per point of the new level (3 ascents for \
+         Master), up to the trainer's rank, five points a level. {trainer, skill, points}",
+        r#"{"skill": "persuasion", "points": 1}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let skill = arg_str(&args, "skill")?.to_string();
+            let points = arg_u32(&args, "points", 1).max(1);
+            let records = world.resource::<RpgRecords>().clone();
+            let def = records.skill(&skill)?.clone();
+            let trainer = match args.get("trainer") {
+                Some(sel) => {
+                    let t = resolve_entity(world, sel)?;
+                    let tr = world.get::<Trainer>(t).cloned().ok_or("they don't teach")?;
+                    if !tr.skills.contains(&skill) {
+                        return Ok(fail(format!("they don't teach {}", def.name)));
+                    }
+                    tr
+                }
+                None => Trainer { skills: vec![skill.clone()], rank: 1 },
+            };
+            let p = world.get::<Progress>(e).cloned().ok_or("no character")?;
+            if p.training_points < points {
+                return Ok(fail(format!(
+                    "{} training points left at this level",
+                    p.training_points
+                )));
+            }
+            let level = world.get::<Skills>(e).map_or(0, |s| s.level(&skill));
+            if level + points > trainer.cap() {
+                return Ok(fail(format!(
+                    "they can teach {} up to {} only",
+                    def.name,
+                    trainer.cap()
+                )));
+            }
+            let price: u64 = (1..=points)
+                .map(|k| {
+                    let to = level + k;
+                    if to >= 100 { 300 } else { 2 * u64::from(to) }
+                })
+                .sum();
+            let Some(mut bag) = world.get::<Belongings>(e).cloned() else {
+                return Ok(fail("nothing to pay with"));
+            };
+            if let Err(why) = bag.pay(price) {
+                return Ok(fail(why));
+            }
+            world.entity_mut(e).insert(bag);
+            if let Some(mut p) = world.get_mut::<Progress>(e) {
+                p.training_points -= points;
+            }
+            let new_level = with_skills(world, e, |s, mut p, r, _, ev| {
+                let st = s.skills.entry(skill.clone()).or_default();
+                for _ in 0..points {
+                    skills::raise(e, &skill, st, p.as_deref_mut(), r, ev);
+                }
+                st.xp = 0.0;
+                ev.push(RpgEvent::Trained { who: e, skill: skill.clone(), level: st.level, chits: price });
+                st.level
+            })?;
+            Ok(json!({"ok": true, "level": new_level, "paid": money_text(price), "chits": price}))
+        },
+    )
+    .register_api(
+        "rpg.give",
+        "Gives the player (or `who`) items: {item, count}. Money: item \"chit\".",
+        r#"{"item": "healing_potion", "count": 2}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let item = arg_str(&args, "item")?.to_string();
+            let count = arg_u32(&args, "count", 1);
+            let records = world.resource::<RpgRecords>().clone();
+            let mut bag = world.get::<Belongings>(e).cloned().unwrap_or_default();
+            if let Err(why) = bag.add(&records, &item, count, None) {
+                return Ok(fail(why));
+            }
+            world.entity_mut(e).insert(bag);
+            push_events(world, vec![RpgEvent::Took { who: e, item, count, from: None }]);
+            Ok(json!({"ok": true}))
+        },
+    )
+    .register_api(
+        "rpg.take",
+        "Takes items from the player (or `who`): {item, count}; fails if there are fewer.",
+        r#"{"item": "iron_key", "count": 1}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let item = arg_str(&args, "item")?.to_string();
+            let count = arg_u32(&args, "count", 1);
+            let Some(mut bag) = world.get::<Belongings>(e).cloned() else {
+                return Ok(fail("carries nothing"));
+            };
+            if let Err(why) = bag.remove(&item, count) {
+                return Ok(fail(why));
+            }
+            world.entity_mut(e).insert(bag);
+            bump(world);
+            Ok(json!({"ok": true}))
+        },
+    )
+    .register_api(
+        "rpg.pay",
+        "The player pays an amount in chits (10 a mark): {amount}.",
+        r#"{"amount": 20}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let amount = args.get("amount").and_then(Value::as_u64).ok_or("'amount' in chits")?;
+            let Some(mut bag) = world.get::<Belongings>(e).cloned() else {
+                return Ok(fail("nothing to pay with"));
+            };
+            if let Err(why) = bag.pay(amount) {
+                return Ok(fail(why));
+            }
+            world.entity_mut(e).insert(bag);
+            bump(world);
+            Ok(json!({"ok": true, "left": money_text(world.get::<Belongings>(e).map_or(0, |b| b.chits))}))
+        },
+    )
+    .register_api(
+        "rpg.equip",
+        "Wears or holds an item carried; takes off whatever shares its slots.",
+        r#"{"item": "arming_sword"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let item = arg_str(&args, "item")?.to_string();
+            let records = world.resource::<RpgRecords>().clone();
+            let mut bag = world.get::<Belongings>(e).cloned().ok_or("carries nothing")?;
+            let off = bag.equip(&records, &item)?;
+            world.entity_mut(e).insert(bag);
+            bump(world);
+            Ok(json!({"ok": true, "took_off": off}))
+        },
+    )
+    .register_api(
+        "rpg.unequip",
+        "Takes off an item, or what is in a slot (main_hand, off_hand, head, neck, body, arms, \
+         hands, legs, feet, clothes, back, ring).",
+        r#"{"slot": "main_hand"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let records = world.resource::<RpgRecords>().clone();
+            let mut bag = world.get::<Belongings>(e).cloned().ok_or("carries nothing")?;
+            let slot = match args.get("slot").and_then(Value::as_str) {
+                Some(s) => Some(Slot::parse(s).ok_or_else(|| format!("no slot '{s}'"))?),
+                None => None,
+            };
+            let id = bag.unequip(&records, args.get("item").and_then(Value::as_str), slot)?;
+            world.entity_mut(e).insert(bag);
+            bump(world);
+            Ok(json!({"ok": true, "took_off": id}))
+        },
+    )
+    .register_api(
+        "rpg.use_item",
+        "Eats, drinks or applies one of an item (food, potions): heals, restores stamina or \
+         mana.",
+        r#"{"item": "healing_potion"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let item = arg_str(&args, "item")?.to_string();
+            let records = world.resource::<RpgRecords>().clone();
+            let def = records.item(&item)?;
+            let Some(u) = def.use_ else {
+                return Ok(fail(format!("{} can't be used like that", def.name)));
+            };
+            let mut bag = world.get::<Belongings>(e).cloned().ok_or("carries nothing")?;
+            if let Err(why) = bag.remove(&item, 1) {
+                return Ok(fail(why));
+            }
+            world.entity_mut(e).insert(bag);
+            if let Some(mut v) = world.get_mut::<Vitals>(e) {
+                if u.over_s > 0.0 {
+                    v.healing += u.heal;
+                    v.healing_rate = v.healing / u.over_s;
+                } else {
+                    v.health = (v.health + u.heal).min(v.max_health);
+                }
+                v.stamina = (v.stamina + u.stamina).min(v.max_stamina);
+                v.mana = (v.mana + u.mana).min(v.max_mana);
+            }
+            bump(world);
+            Ok(json!({"ok": true}))
+        },
+    )
+    .register_api(
+        "rpg.drop",
+        "Drops items at the body's feet as a pickup.",
+        r#"{"item": "apple", "count": 1}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let item = arg_str(&args, "item")?.to_string();
+            let count = arg_u32(&args, "count", 1);
+            let records = world.resource::<RpgRecords>().clone();
+            if records.item(&item)?.quest {
+                return Ok(fail("you need that"));
+            }
+            let mut bag = world.get::<Belongings>(e).cloned().ok_or("carries nothing")?;
+            if let Err(why) = bag.remove(&item, count) {
+                return Ok(fail(why));
+            }
+            world.entity_mut(e).insert(bag);
+            let t = world.get::<Transform>(e).copied().unwrap_or_default();
+            let at = t.translation + (t.rotation * Vec3::new(0.0, 0.0, -0.7)).as_dvec3();
+            let id = spawn_item(world, &item, count, at, None)?;
+            bump(world);
+            Ok(json!({"ok": true, "entity": id.to_bits()}))
+        },
+    )
+    .register_api(
+        "rpg.spawn_item",
+        "Puts an item in the world as a pickup: {item, count, at: [x, y, z], owner}.",
+        r#"{"item": "arming_sword", "at": [0, 1, 0]}"#,
+        |world, args| {
+            let item = arg_str(&args, "item")?.to_string();
+            let count = arg_u32(&args, "count", 1);
+            let at: [f64; 3] = serde_json::from_value(args.get("at").cloned().unwrap_or(json!([0, 0, 0])))
+                .map_err(|e| format!("at: {e}"))?;
+            let owner = args.get("owner").and_then(Value::as_str).map(str::to_string);
+            let id = spawn_item(world, &item, count, DVec3::from(at), owner)?;
+            Ok(json!({"entity": id.to_bits()}))
+        },
+    )
+    .register_api(
+        "rpg.check",
+        "Chance of a skill check (persuade, intimidate, lie): skill, its attribute and the \
+         listener's opinion (-1..1) against difficulty (0..100), with the parts that make it.",
+        r#"{"skill": "persuasion", "difficulty": 40, "opinion": 0.2}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let skill = arg_str(&args, "skill")?.to_string();
+            let d = args.get("difficulty").and_then(Value::as_f64).unwrap_or(50.0) as f32;
+            let o = args.get("opinion").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            check(world, e, &skill, d, o)
+        },
+    )
+    .register_api(
+        "rpg.roll_check",
+        "Rolls a check (see rpg.check) with a seed and teaches the skill by its outcome.",
+        r#"{"skill": "intimidation", "difficulty": 60, "seed": 7}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let skill = arg_str(&args, "skill")?.to_string();
+            let d = args.get("difficulty").and_then(Value::as_f64).unwrap_or(50.0) as f32;
+            let o = args.get("opinion").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let c = check(world, e, &skill, d, o)?;
+            let chance = c["chance"].as_f64().unwrap_or(0.0) as f32;
+            let seed = args.get("seed").and_then(Value::as_u64).unwrap_or(0);
+            let roll = crate::loot::Dice::new(seed ^ hash(&skill)).unit();
+            let passed = roll < chance;
+            let subject = args.get("subject").and_then(Value::as_str).unwrap_or("talk").to_string();
+            teach(world, e, SkillUse { who: e, skill, xp: 10.0 + d * 0.3, difficulty: Some(d), subject: Some(subject), success: passed });
+            Ok(json!({"passed": passed, "chance": chance, "roll": roll, "parts": c["parts"]}))
+        },
+    )
+    .register_api(
+        "rpg.facts",
+        "Flat facts for dialogue and quests: skill_<id>, attr_<name>, level, chits, marks, \
+         origin, keepsake, perk_<skill>_<perk>, has_<item>, health, carry_kg; version changes \
+         with them.",
+        r#"{}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let f = facts(world, e);
+            let version = hash(&serde_json::to_string(&f).unwrap_or_default());
+            Ok(json!({"version": version, "facts": f}))
+        },
+    )
+    .register_api(
+        "rpg.grant_xp",
+        "Character experience for a deed (a discovery, a quest stage): {amount, why}.",
+        r#"{"amount": 50, "why": "found the old weir"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let amount = args.get("amount").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let mut p = world.get::<Progress>(e).cloned().ok_or("no character")?;
+            let mut ev = Vec::new();
+            p.gain_xp(e, amount, &mut ev);
+            let level = p.level;
+            world.entity_mut(e).insert(p);
+            push_events(world, ev);
+            bump(world);
+            Ok(json!({"level": level}))
+        },
+    )
+    .register_api(
+        "rpg.breakthrough",
+        "A breakthrough proven through play: the skill jumps (5 points by default), past \
+         trainers; at 100 it ascends once the body has Awakened (I) or Ascended (II, III). \
+         {skill, what, points}",
+        r#"{"skill": "lockcraft", "what": "robbed a master locksmith", "points": 5}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let skill = arg_str(&args, "skill")?.to_string();
+            let what = args.get("what").and_then(Value::as_str).unwrap_or("").to_string();
+            let points = arg_u32(&args, "points", 5);
+            world.resource::<RpgRecords>().skill(&skill)?;
+            let being = world.get::<Progress>(e).map_or(Being::Human, |p| p.being);
+            let r = with_skills(world, e, |s, mut p, r, _, ev| {
+                let st = s.skills.entry(skill.clone()).or_default();
+                let from = st.level;
+                if st.level >= skills::SKILL_MAX {
+                    let allowed = match being {
+                        Being::Human => 0,
+                        Being::Awakened => 1,
+                        Being::Ascendant => 3,
+                    };
+                    if st.ascended >= allowed {
+                        return Err(format!(
+                            "{skill} is at 100; ascending it further needs {}",
+                            if being == Being::Human { "Awakening" } else { "Ascension" }
+                        ));
+                    }
+                    st.ascended += 1;
+                } else {
+                    for _ in 0..points.min(skills::SKILL_MAX - st.level) {
+                        skills::raise(e, &skill, st, p.as_deref_mut(), r, ev);
+                    }
+                }
+                let to = st.level;
+                ev.push(RpgEvent::Breakthrough { who: e, skill: skill.clone(), what: what.clone(), from, to });
+                if let Some(p) = p {
+                    let level = p.level;
+                    p.breakthroughs.push(stats::BreakthroughNote { skill: skill.clone(), what: what.clone(), from, to, level });
+                }
+                Ok((from, to, st.ascended))
+            })??;
+            Ok(json!({"ok": true, "from": r.0, "to": r.1, "ascended": r.2}))
+        },
+    )
+    .register_api(
+        "rpg.awaken",
+        "Crosses the human limit (the Awakening quest's end): levels to 80, attributes to 15, \
+         vitals multiply. {state: \"awakened\" | \"ascendant\"}",
+        r#"{"state": "awakened"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let state = match args.get("state").and_then(Value::as_str).unwrap_or("awakened") {
+                "awakened" => Being::Awakened,
+                "ascendant" => Being::Ascendant,
+                "human" => Being::Human,
+                s => return Err(format!("no state '{s}'")),
+            };
+            let mut p = world.get::<Progress>(e).cloned().ok_or("no character")?;
+            p.being = state;
+            world.entity_mut(e).insert(p);
+            bump(world);
+            Ok(json!({"ok": true}))
+        },
+    )
+    .register_api(
+        "rpg.rest",
+        "Rests for some hours (the game clock jumps): vitals come back; in a bed you own or \
+         rent (bed: true) you are rested for half a day after (skills learn 10% faster).",
+        r#"{"hours": 8, "bed": true}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let hours = args.get("hours").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+            let bed = args.get("bed").and_then(Value::as_bool).unwrap_or(false);
+            if world.contains_resource::<engine_world::GameClock>() {
+                // The clock jumps; the hours heal when it says so (TimeSkipped).
+                world.write_message(engine_world::WaitRequest { hours: f64::from(hours) });
+            } else if let Some(mut v) = world.get_mut::<Vitals>(e) {
+                let k = (hours / 8.0).clamp(0.0, 1.0);
+                v.health = (v.health + k * v.max_health).min(v.max_health);
+                v.stamina = v.max_stamina;
+                v.mana = (v.mana + k * 2.0 * v.max_mana).min(v.max_mana);
+                v.poise = v.max_poise;
+            }
+            if bed && hours >= 6.0 && let Some(mut p) = world.get_mut::<Progress>(e) {
+                // Half a day from waking (the wait's hours come off it as they pass).
+                p.rested_s = 12.0 * 3600.0 + hours * 3600.0;
+            }
+            bump(world);
+            Ok(json!({"ok": true}))
+        },
+    )
+    .register_api(
+        "rpg.rent_room",
+        "Pays for a room at an inn and sleeps: {price} in chits; rested afterwards.",
+        r#"{"price": 10}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let price = args.get("price").and_then(Value::as_u64).unwrap_or(10);
+            let Some(mut bag) = world.get::<Belongings>(e).cloned() else {
+                return Ok(fail("nothing to pay with"));
+            };
+            if let Err(why) = bag.pay(price) {
+                return Ok(fail(why));
+            }
+            world.entity_mut(e).insert(bag);
+            engine_core::registry::call_api(world, "rpg.rest", json!({"who": e.to_bits(), "hours": 8, "bed": true}))?;
+            Ok(json!({"ok": true}))
+        },
+    )
+    .register_api(
+        "rpg.trade",
+        "Opens trade with a merchant: their stock with your prices (the game shows the \
+         screen).",
+        r#"{"merchant": "Miller Ost"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let m = resolve_entity(world, args.get("merchant").ok_or("'merchant' is needed")?)?;
+            restock(world, m, e)?;
+            let merchant = world.get::<Merchant>(m).cloned().ok_or("they don't trade")?;
+            let records = world.resource::<RpgRecords>().clone();
+            let stock: Vec<Value> = merchant
+                .stock
+                .iter()
+                .filter_map(|s| records.items.get(&s.item).map(|d| (s, d)))
+                .map(|(s, d)| {
+                    let (buy, _) = prices(world, e, d.value_chits);
+                    json!({"item": s.item, "name": d.name, "count": s.count, "price": buy})
+                })
+                .collect();
+            push_events(world, vec![RpgEvent::OpenTrade { who: e, merchant: m }]);
+            Ok(json!({"ok": true, "stock": stock, "chits": merchant.chits}))
+        },
+    )
+    .register_api(
+        "rpg.buy",
+        "Buys from a merchant: {merchant, item, count}.",
+        r#"{"merchant": "Miller Ost", "item": "ration", "count": 2}"#,
+        |world, args| trade(world, &args, true),
+    )
+    .register_api(
+        "rpg.sell",
+        "Sells to a merchant: {merchant, item, count}; only fences buy stolen goods.",
+        r#"{"merchant": "Miller Ost", "item": "apple", "count": 3}"#,
+        |world, args| trade(world, &args, false),
+    )
+    .register_api(
+        "rpg.loot",
+        "Rolls a leveled list without giving it (preview): {list, level, seed}.",
+        r#"{"list": "valley_farm_chest", "level": 3, "seed": 42}"#,
+        |world, args| {
+            let list = arg_str(&args, "list")?.to_string();
+            let level = arg_u32(&args, "level", 1);
+            let seed = args.get("seed").and_then(Value::as_u64).unwrap_or(0);
+            let records = world.resource::<RpgRecords>();
+            if !records.loot.contains_key(&list) {
+                return Err(format!("no list '{list}'; lists are {:?}", records.loot.keys().collect::<Vec<_>>()));
+            }
+            let rolled = crate::loot::roll(records, &list, level, seed);
+            Ok(json!(rolled.into_iter().map(|(i, n)| json!({"item": i, "count": n})).collect::<Vec<_>>()))
+        },
+    )
+    .register_api(
+        "rpg.events",
+        "The last milestones (skills raised, levels, perks, items taken, thefts): {last}.",
+        r#"{"last": 10}"#,
+        |world, args| {
+            let n = arg_u32(&args, "last", 20) as usize;
+            let records = world.resource::<RpgRecords>().clone();
+            let log = world.resource::<RpgLog>();
+            let rows: Vec<Value> = log
+                .events
+                .iter()
+                .rev()
+                .take(n)
+                .map(|(t, e)| json!({"t": t, "text": e.text(&records), "event": e}))
+                .collect();
+            Ok(json!({"total": log.total, "last": rows}))
+        },
+    )
+    .register_api(
+        "rpg.settings",
+        "Read the rules' settings, or change some: {\"skill_rate\": 2}.",
+        r#"{"motion_xp": false}"#,
+        |world, args| {
+            let mut cur = serde_json::to_value(world.resource::<RpgSettings>()).map_err(|e| e.to_string())?;
+            if let Value::Object(map) = &args {
+                for (k, v) in map {
+                    if cur.get(k).is_none() {
+                        return Err(format!("'{k}' is not an rpg setting"));
+                    }
+                    cur[k] = v.clone();
+                }
+                let s: RpgSettings = serde_json::from_value(cur.clone()).map_err(|e| e.to_string())?;
+                *world.resource_mut::<RpgSettings>() = s;
+            }
+            Ok(cur)
+        },
+    );
+}
+
+/// Fills a merchant's stock from its list the first time.
+fn restock(world: &mut World, m: Entity, buyer: Entity) -> Result<(), String> {
+    let level = world.get::<Progress>(buyer).map_or(1, |p| p.level);
+    let records = world.resource::<RpgRecords>().clone();
+    let Some(mut merchant) = world.get_mut::<Merchant>(m) else {
+        return Err("they don't trade".into());
+    };
+    if merchant.stocked {
+        return Ok(());
+    }
+    merchant.stocked = true;
+    if let Some(list) = merchant.restock.clone() {
+        let seed = if merchant.seed == 0 {
+            hash(&list)
+        } else {
+            merchant.seed
+        };
+        for (item, n) in crate::loot::roll(&records, &list, level, seed) {
+            if records
+                .items
+                .get(&item)
+                .is_some_and(|d| d.category == "money")
+            {
+                merchant.chits += u64::from(n);
+            } else {
+                merchant.stock.push(crate::items::Stack::new(&item, n));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String> {
+    let e = who(world, args)?;
+    let m = resolve_entity(world, args.get("merchant").ok_or("'merchant' is needed")?)?;
+    let item = arg_str(args, "item")?.to_string();
+    let count = arg_u32(args, "count", 1).max(1);
+    restock(world, m, e)?;
+    let records = world.resource::<RpgRecords>().clone();
+    let def = records.item(&item)?.clone();
+    let mut merchant = world
+        .get::<Merchant>(m)
+        .cloned()
+        .ok_or("they don't trade")?;
+    let mut bag = world.get::<Belongings>(e).cloned().unwrap_or_default();
+    let (buy, sell) = prices(world, e, def.value_chits);
+    let merchant_name = world
+        .get::<Name>(m)
+        .map_or("a merchant".to_string(), |n| n.as_str().to_string());
+    let total;
+    if buying {
+        let have: u32 = merchant
+            .stock
+            .iter()
+            .filter(|s| s.item == item)
+            .map(|s| s.count)
+            .sum();
+        if have < count {
+            return Ok(fail(format!("they have {have} {}", def.name)));
+        }
+        total = buy * u64::from(count);
+        if let Err(why) = bag.pay(total) {
+            return Ok(fail(why));
+        }
+        let mut left = count;
+        merchant.stock.retain_mut(|s| {
+            if s.item == item && left > 0 {
+                let n = left.min(s.count);
+                s.count -= n;
+                left -= n;
+            }
+            s.count > 0
+        });
+        merchant.chits += total;
+        bag.add(&records, &item, count, None)?;
+    } else {
+        if def.quest {
+            return Ok(fail("you need that"));
+        }
+        if !merchant.buys.is_empty() && !merchant.buys.contains(&def.category) {
+            return Ok(fail(format!("they don't buy {}", def.category)));
+        }
+        let clean: u32 = bag
+            .stacks
+            .iter()
+            .filter(|s| {
+                s.item == item && s.worn.is_none() && (s.stolen_from.is_none() || merchant.fence)
+            })
+            .map(|s| s.count)
+            .sum();
+        if clean < count {
+            return Ok(fail(if merchant.fence {
+                format!("you have {clean} to sell")
+            } else {
+                "they won't buy stolen goods".to_string()
+            }));
+        }
+        let each = if merchant.fence {
+            (sell as f32 * 0.6) as u64
+        } else {
+            sell
+        };
+        total = each * u64::from(count);
+        if merchant.chits < total {
+            return Ok(fail(format!(
+                "they have only {}",
+                money_text(merchant.chits)
+            )));
+        }
+        let mut left = count;
+        for s in bag.stacks.iter_mut().rev() {
+            if s.item == item
+                && s.worn.is_none()
+                && left > 0
+                && (s.stolen_from.is_none() || merchant.fence)
+            {
+                let n = left.min(s.count);
+                s.count -= n;
+                left -= n;
+            }
+        }
+        bag.stacks.retain(|s| s.count > 0);
+        bag.chits += total;
+        bag.dirty = true;
+        merchant.chits -= total;
+        merchant.stock.push(crate::items::Stack::new(&item, count));
+    }
+    world.entity_mut(e).insert(bag);
+    world.entity_mut(m).insert(merchant);
+    let ev = if buying {
+        RpgEvent::Bought {
+            who: e,
+            item: item.clone(),
+            count,
+            chits: total,
+        }
+    } else {
+        RpgEvent::Sold {
+            who: e,
+            item: item.clone(),
+            count,
+            chits: total,
+        }
+    };
+    push_events(world, vec![ev]);
+    teach(
+        world,
+        e,
+        SkillUse::new(e, "trade", (total as f32 * 0.2).max(1.0))
+            .on(format!("merchant:{merchant_name}")),
+    );
+    Ok(json!({"ok": true, "chits": total, "price": money_text(total)}))
+}

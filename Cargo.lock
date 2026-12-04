@@ -1654,6 +1654,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine_rpg"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine_core",
+ "engine_world",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "engine_script"
 version = "0.1.0"
 dependencies = [

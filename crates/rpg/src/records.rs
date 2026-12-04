@@ -1,0 +1,239 @@
+//! The RPG's records, typed: items, skills, origins, keepsakes and leveled loot lists
+//! ([`RpgRecords`]), read from the engine's records (`engine_world::records::Records`).
+//!
+//! The base records are `assets/records/rpg/*.json`, made from the player wiki by
+//! `crates/rpg/data/from_wiki.py`. They load with every other record at startup, then the
+//! plugins in `plugins/load_order.txt` change them field by field (the Creation Kit's master
+//! and plugin model; `records.get`, `records.list` and `records.conflicts` show who changed
+//! what). This module rebuilds its typed view whenever `RecordsChanged` says they changed. The
+//! same files are built into the crate too ([`RpgRecords::base`]), for tests and tools that run
+//! without the asset folder, and as the fallback when no rpg records were loaded.
+
+use std::collections::BTreeMap;
+
+use engine_core::prelude::*;
+use engine_world::records::Records;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::items::ItemDef;
+use crate::loot::LootList;
+use crate::origins::{KeepsakeDef, OriginDef};
+use crate::skills::SkillDef;
+
+const BASE_FILES: [(&str, &str); 5] = [
+    (
+        "records/rpg/skills.json",
+        include_str!("../../../assets/records/rpg/skills.json"),
+    ),
+    (
+        "records/rpg/items.json",
+        include_str!("../../../assets/records/rpg/items.json"),
+    ),
+    (
+        "records/rpg/origins.json",
+        include_str!("../../../assets/records/rpg/origins.json"),
+    ),
+    (
+        "records/rpg/keepsakes.json",
+        include_str!("../../../assets/records/rpg/keepsakes.json"),
+    ),
+    (
+        "records/rpg/loot.json",
+        include_str!("../../../assets/records/rpg/loot.json"),
+    ),
+];
+
+/// The record kinds this module reads.
+pub const KINDS: [&str; 5] = ["item", "skill", "origin", "keepsake", "loot"];
+
+/// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
+#[derive(Resource, Debug, Clone, Default)]
+pub struct RpgRecords {
+    pub items: BTreeMap<String, ItemDef>,
+    pub skills: BTreeMap<String, SkillDef>,
+    pub origins: BTreeMap<String, OriginDef>,
+    pub keepsakes: BTreeMap<String, KeepsakeDef>,
+    pub loot: BTreeMap<String, LootList>,
+    /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
+    pub skill_order: Vec<String>,
+    /// Records that didn't fit their kind, and references that point nowhere.
+    pub problems: Vec<String>,
+}
+
+impl RpgRecords {
+    /// The built-in records only (the same files as `assets/records/rpg`).
+    pub fn base() -> Self {
+        let mut records = Records::default();
+        for (name, text) in BASE_FILES {
+            match serde_json::from_str::<Value>(text) {
+                Ok(v) => records.apply(name, v),
+                Err(e) => records.errors.push(format!("{name}: {e}")),
+            }
+        }
+        Self::from_records(&records)
+    }
+
+    /// The typed view of the engine's records.
+    pub fn from_records(records: &Records) -> Self {
+        let mut r = Self {
+            problems: records.errors.clone(),
+            ..Default::default()
+        };
+        r.items = typed(records, "item", &mut r.problems);
+        r.skills = typed(records, "skill", &mut r.problems);
+        r.origins = typed(records, "origin", &mut r.problems);
+        r.keepsakes = typed(records, "keepsake", &mut r.problems);
+        r.loot = typed(records, "loot", &mut r.problems);
+        let mut order: Vec<(i64, String)> = records
+            .of_kind("skill")
+            .map(|rec| {
+                let n = rec.get("order").and_then(Value::as_i64).unwrap_or(i64::MAX);
+                (n, rec.id.clone())
+            })
+            .filter(|(_, id)| r.skills.contains_key(id))
+            .collect();
+        order.sort();
+        r.skill_order = order.into_iter().map(|(_, id)| id).collect();
+        let problems = r.check();
+        r.problems.extend(problems);
+        r
+    }
+
+    /// Whether the engine's records hold this module's data (else the built-in records stand).
+    pub fn present_in(records: &Records) -> bool {
+        records.of_kind("skill").next().is_some() && records.of_kind("item").next().is_some()
+    }
+
+    /// References that point nowhere (an origin's kit item, a loot list's entry).
+    fn check(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for o in self.origins.values() {
+            for k in &o.kit {
+                if !self.items.contains_key(&k.item) {
+                    out.push(format!("origin '{}': no item '{}'", o.id, k.item));
+                }
+            }
+            for s in &o.skills {
+                if !self.skills.contains_key(s) {
+                    out.push(format!("origin '{}': no skill '{s}'", o.id));
+                }
+            }
+        }
+        for k in self.keepsakes.values() {
+            if let Some(i) = &k.item
+                && !self.items.contains_key(i)
+            {
+                out.push(format!("keepsake '{}': no item '{i}'", k.id));
+            }
+        }
+        for l in self.loot.values() {
+            for e in &l.entries {
+                match (&e.item, &e.list) {
+                    (Some(i), _) if !self.items.contains_key(i) => {
+                        out.push(format!("loot '{}': no item '{i}'", l.id))
+                    }
+                    (_, Some(s)) if !self.loot.contains_key(s) => {
+                        out.push(format!("loot '{}': no list '{s}'", l.id))
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+
+    /// The item `id`, or an error naming it.
+    pub fn item(&self, id: &str) -> Result<&ItemDef, String> {
+        self.items.get(id).ok_or_else(|| {
+            format!("no item '{id}' (records.list {{\"kind\": \"item\"}} lists them)")
+        })
+    }
+
+    /// The skill `id`, or an error naming it.
+    pub fn skill(&self, id: &str) -> Result<&SkillDef, String> {
+        self.skills.get(id).ok_or_else(|| {
+            format!("no skill '{id}' (records.list {{\"kind\": \"skill\"}} lists them)")
+        })
+    }
+}
+
+fn typed<T: DeserializeOwned>(
+    records: &Records,
+    kind: &str,
+    problems: &mut Vec<String>,
+) -> BTreeMap<String, T> {
+    let mut out = BTreeMap::new();
+    for rec in records.of_kind(kind) {
+        let mut data = rec.data.clone();
+        data.insert("id".into(), Value::String(rec.id.clone()));
+        match serde_json::from_value::<T>(Value::Object(data)) {
+            Ok(t) => {
+                out.insert(rec.id.clone(), t);
+            }
+            Err(e) => problems.push(format!("{kind}.{}: {e}", rec.id)),
+        }
+    }
+    out
+}
+
+/// Rebuilds the typed records when the engine's records change (and once at the start).
+pub fn refresh(world: &mut World) {
+    let Some(records) = world.get_resource::<Records>() else {
+        return;
+    };
+    if !RpgRecords::present_in(records) {
+        return;
+    }
+    let typed = RpgRecords::from_records(records);
+    for p in &typed.problems {
+        tracing::warn!("rpg records: {p}");
+    }
+    world.insert_resource(typed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn base_records_load_whole() {
+        let r = RpgRecords::base();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert_eq!(r.skills.len(), 42);
+        assert_eq!(r.origins.len(), 13);
+        assert_eq!(r.keepsakes.len(), 6);
+        assert!(r.items.len() > 150);
+        assert_eq!(r.skill_order.len(), 42);
+        assert_eq!(r.skill_order[0], "one_handed_blades");
+        assert_eq!(r.skill_order.last().unwrap(), "domination");
+        assert_eq!(r.items["arming_sword"].id, "arming_sword");
+        assert_eq!(r.items["arming_sword"].type_name, "One-handed blades");
+    }
+
+    #[test]
+    fn plugins_change_records_field_by_field() {
+        let mut records = Records::default();
+        for (name, text) in BASE_FILES {
+            records.apply(name, serde_json::from_str(text).unwrap());
+        }
+        let before = RpgRecords::from_records(&records).items["arming_sword"].clone();
+        records.apply(
+            "plugins/better_swords.json",
+            json!([{"kind": "item", "id": "arming_sword", "damage": 20}]),
+        );
+        records.apply(
+            "plugins/new.json",
+            json!([{"kind": "item", "id": "spoon", "name": "Spoon"},
+                   {"kind": "loot", "id": "cellar_crate", "delete": true}]),
+        );
+        let r = RpgRecords::from_records(&records);
+        let after = &r.items["arming_sword"];
+        assert_eq!(after.damage, 20.0);
+        assert_eq!(after.name, before.name);
+        assert_eq!(after.value_chits, before.value_chits);
+        assert!(r.items.contains_key("spoon"));
+        assert!(!r.loot.contains_key("cellar_crate"));
+    }
+}

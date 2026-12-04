@@ -43,6 +43,7 @@ engine_character = { path = "crates/character" }
 engine_script = { path = "crates/script" }
 engine_magic = { path = "crates/magic" }
 engine_combat = { path = "crates/combat" }
+engine_rpg = { path = "crates/rpg" }
 
 # --- ECS / core ---
 bevy_ecs = { version = "0.20", default-features = false, features = ["std", "multi_threaded", "async_executor", "serialize", "debug", "trace"] }

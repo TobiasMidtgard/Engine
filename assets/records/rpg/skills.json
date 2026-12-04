@@ -1,0 +1,1901 @@
+{
+ "kind": "skill",
+ "records": [
+  {
+   "id": "one_handed_blades",
+   "name": "One-handed blades",
+   "group": "combat",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "riposte",
+     "name": "Riposte",
+     "text": "a parry opens a free counter"
+    },
+    "adept": [
+     {
+      "id": "duellist",
+      "name": "Duellist",
+      "text": "faster feints"
+     },
+     {
+      "id": "shieldmate",
+      "name": "Shieldmate",
+      "text": "strikes from behind a shield"
+     }
+    ],
+    "expert": {
+     "id": "disarm",
+     "name": "Disarm",
+     "text": "a strike that knocks the weapon away"
+    },
+    "master": [
+     {
+      "id": "flurry",
+      "name": "Flurry",
+      "text": "cancel any swing into the next"
+     },
+     {
+      "id": "executioner",
+      "name": "Executioner",
+      "text": "finishers on staggered foes"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Your cuts carry through armour into the next body"
+    }
+   },
+   "order": 0
+  },
+  {
+   "id": "daggers",
+   "name": "Daggers",
+   "group": "combat",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "quick_draw",
+     "name": "Quick draw",
+     "text": "draw and stab in one move"
+    },
+    "adept": [
+     {
+      "id": "backstab",
+      "name": "Backstab",
+      "text": "triple damage unseen"
+     },
+     {
+      "id": "knife_thrower",
+      "name": "Knife thrower",
+      "text": "thrown daggers return to the belt"
+     }
+    ],
+    "expert": {
+     "id": "opening",
+     "name": "Opening",
+     "text": "stabs at any gap in a guard"
+    },
+    "master": [
+     {
+      "id": "ghost_blade",
+      "name": "Ghost blade",
+      "text": "kills make no sound"
+     },
+     {
+      "id": "twin_fangs",
+      "name": "Twin fangs",
+      "text": "a dagger in each hand at full skill"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Strike an opening before it opens"
+    }
+   },
+   "order": 1
+  },
+  {
+   "id": "axes",
+   "name": "Axes",
+   "group": "combat",
+   "attribute": "strength",
+   "perks": {
+    "apprentice": {
+     "id": "hook",
+     "name": "Hook",
+     "text": "pull a shield aside"
+    },
+    "adept": [
+     {
+      "id": "cleaver",
+      "name": "Cleaver",
+      "text": "cuts limbs"
+     },
+     {
+      "id": "woodsman",
+      "name": "Woodsman",
+      "text": "axes break doors, shields and timber"
+     }
+    ],
+    "expert": {
+     "id": "hack",
+     "name": "Hack",
+     "text": "each hit lowers armour"
+    },
+    "master": [
+     {
+      "id": "whirl",
+      "name": "Whirl",
+      "text": "strike everyone around you"
+     },
+     {
+      "id": "throwing_axe",
+      "name": "Throwing axe",
+      "text": "throw and recall"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Fell a tree, or a giant, in one blow"
+    }
+   },
+   "order": 2
+  },
+  {
+   "id": "maces",
+   "name": "Maces",
+   "group": "combat",
+   "attribute": "strength",
+   "perks": {
+    "apprentice": {
+     "id": "stun",
+     "name": "Stun",
+     "text": "heavy blows daze"
+    },
+    "adept": [
+     {
+      "id": "bonebreaker",
+      "name": "Bonebreaker",
+      "text": "breaks limbs"
+     },
+     {
+      "id": "bell_ringer",
+      "name": "Bell-ringer",
+      "text": "helmeted heads ring for longer"
+     }
+    ],
+    "expert": {
+     "id": "crush",
+     "name": "Crush",
+     "text": "maces ignore half of plate"
+    },
+    "master": [
+     {
+      "id": "earthshaker",
+      "name": "Earthshaker",
+      "text": "a blow to the ground knocks people over"
+     },
+     {
+      "id": "penitent",
+      "name": "Penitent",
+      "text": "each hit you take makes your next blow harder"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Your blows crack stone and send out shockwaves"
+    }
+   },
+   "order": 3
+  },
+  {
+   "id": "spears",
+   "name": "Spears",
+   "group": "combat",
+   "attribute": "strength",
+   "perks": {
+    "apprentice": {
+     "id": "reach",
+     "name": "Reach",
+     "text": "keep enemies at a spear's length"
+    },
+    "adept": [
+     {
+      "id": "phalanx",
+      "name": "Phalanx",
+      "text": "stronger beside allies"
+     },
+     {
+      "id": "javelin",
+      "name": "Javelin",
+      "text": "thrown spears pin"
+     }
+    ],
+    "expert": {
+     "id": "vault",
+     "name": "Vault",
+     "text": "pole-vault over a foe or a wall"
+    },
+    "master": [
+     {
+      "id": "wall_of_points",
+      "name": "Wall of points",
+      "text": "no one gets close"
+     },
+     {
+      "id": "impaler",
+      "name": "Impaler",
+      "text": "a thrust through two"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "A thrown spear that does not stop"
+    }
+   },
+   "order": 4
+  },
+  {
+   "id": "two_handed_blades",
+   "name": "Two-handed blades",
+   "group": "combat",
+   "attribute": "strength",
+   "perks": {
+    "apprentice": {
+     "id": "sweep",
+     "name": "Sweep",
+     "text": "wide cuts hit several"
+    },
+    "adept": [
+     {
+      "id": "half_sword",
+      "name": "Half-sword",
+      "text": "grip the blade for thrusts"
+     },
+     {
+      "id": "momentum",
+      "name": "Momentum",
+      "text": "each swing faster than the last"
+     }
+    ],
+    "expert": {
+     "id": "guard_break",
+     "name": "Guard break",
+     "text": "heavy cuts break blocks"
+    },
+    "master": [
+     {
+      "id": "cleaving_arc",
+      "name": "Cleaving arc",
+      "text": "cuts through all in an arc"
+     },
+     {
+      "id": "sentinel",
+      "name": "Sentinel",
+      "text": "parry anything, even arrows"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "A cut that splits the ground ahead of it"
+    }
+   },
+   "order": 5
+  },
+  {
+   "id": "great_axes_and_hammers",
+   "name": "Great axes and hammers",
+   "group": "combat",
+   "attribute": "strength",
+   "perks": {
+    "apprentice": {
+     "id": "wind_up",
+     "name": "Wind-up",
+     "text": "charged blows hit harder"
+    },
+    "adept": [
+     {
+      "id": "breaker",
+      "name": "Breaker",
+      "text": "shatters shields"
+     },
+     {
+      "id": "juggernaut",
+      "name": "Juggernaut",
+      "text": "you can't be staggered while swinging"
+     }
+    ],
+    "expert": {
+     "id": "sunder",
+     "name": "Sunder",
+     "text": "armour falls off what you hit"
+    },
+    "master": [
+     {
+      "id": "quake",
+      "name": "Quake",
+      "text": "ground slam"
+     },
+     {
+      "id": "executioners_swing",
+      "name": "Executioner's swing",
+      "text": "one blow ends a wounded foe"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Shockwaves flatten grass and topple walls"
+    }
+   },
+   "order": 6
+  },
+  {
+   "id": "shields",
+   "name": "Shields",
+   "group": "combat",
+   "attribute": "endurance",
+   "perks": {
+    "apprentice": {
+     "id": "bash",
+     "name": "Bash",
+     "text": "knock a foe back"
+    },
+    "adept": [
+     {
+      "id": "bulwark",
+      "name": "Bulwark",
+      "text": "block from all sides"
+     },
+     {
+      "id": "shield_charge",
+      "name": "Shield-charge",
+      "text": "run them down"
+     }
+    ],
+    "expert": {
+     "id": "perfect_block",
+     "name": "Perfect block",
+     "text": "stagger attackers"
+    },
+    "master": [
+     {
+      "id": "wall",
+      "name": "Wall",
+      "text": "allies behind you take no arrows"
+     },
+     {
+      "id": "rebound",
+      "name": "Rebound",
+      "text": "blocked spells fly back"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Nothing can move you"
+    }
+   },
+   "order": 7
+  },
+  {
+   "id": "bows",
+   "name": "Bows",
+   "group": "combat",
+   "attribute": "perception",
+   "perks": {
+    "apprentice": {
+     "id": "steady_aim",
+     "name": "Steady aim",
+     "text": "draw longer, hit harder"
+    },
+    "adept": [
+     {
+      "id": "hunter",
+      "name": "Hunter",
+      "text": "silent shots, tracking"
+     },
+     {
+      "id": "volley",
+      "name": "Volley",
+      "text": "three arrows at once"
+     }
+    ],
+    "expert": {
+     "id": "called_shot",
+     "name": "Called shot",
+     "text": "hit the part you aim at"
+    },
+    "master": [
+     {
+      "id": "ricochet",
+      "name": "Ricochet",
+      "text": "arrows bounce"
+     },
+     {
+      "id": "eagle_eye",
+      "name": "Eagle eye",
+      "text": "zoom and slow time while aiming"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "An arrow that crosses a valley"
+    }
+   },
+   "order": 8
+  },
+  {
+   "id": "firearms",
+   "name": "Firearms",
+   "group": "combat",
+   "attribute": "perception",
+   "perks": {
+    "apprentice": {
+     "id": "steady",
+     "name": "Steady",
+     "text": "less kick"
+    },
+    "adept": [
+     {
+      "id": "marksman",
+      "name": "Marksman",
+      "text": "long shots"
+     },
+     {
+      "id": "close_quarters",
+      "name": "Close quarters",
+      "text": "fire on the move"
+     }
+    ],
+    "expert": {
+     "id": "quick_reload",
+     "name": "Quick reload",
+     "text": "Quick reload"
+    },
+    "master": [
+     {
+      "id": "piercing_round",
+      "name": "Piercing round",
+      "text": "through cover"
+     },
+     {
+      "id": "suppression",
+      "name": "Suppression",
+      "text": "enemies keep their heads down"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Shots that bend around cover"
+    }
+   },
+   "order": 9
+  },
+  {
+   "id": "unarmed",
+   "name": "Unarmed",
+   "group": "combat",
+   "attribute": "strength",
+   "perks": {
+    "apprentice": {
+     "id": "grapple",
+     "name": "Grapple",
+     "text": "hold and throw"
+    },
+    "adept": [
+     {
+      "id": "brawler",
+      "name": "Brawler",
+      "text": "improvised weapons"
+     },
+     {
+      "id": "pressure_points",
+      "name": "Pressure points",
+      "text": "strikes that numb limbs"
+     }
+    ],
+    "expert": {
+     "id": "takedown",
+     "name": "Takedown",
+     "text": "knock out from behind"
+    },
+    "master": [
+     {
+      "id": "iron_body",
+      "name": "Iron body",
+      "text": "blows barely hurt you"
+     },
+     {
+      "id": "flowing_hands",
+      "name": "Flowing hands",
+      "text": "catch and return blows"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Your fists crack stone; caught arrows break"
+    }
+   },
+   "order": 10
+  },
+  {
+   "id": "off_hand",
+   "name": "Off hand",
+   "group": "combat",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "switch",
+     "name": "Switch",
+     "text": "change hands without fumbling"
+    },
+    "adept": [
+     {
+      "id": "ambidextrous",
+      "name": "Ambidextrous",
+      "text": "no off-hand penalty"
+     },
+     {
+      "id": "parrying_hand",
+      "name": "Parrying hand",
+      "text": "a dagger or a torch to parry"
+     }
+    ],
+    "expert": {
+     "id": "twin_strikes",
+     "name": "Twin strikes",
+     "text": "attack with both at once"
+    },
+    "master": [
+     {
+      "id": "second_weapon",
+      "name": "Second weapon",
+      "text": "dual-wield anything"
+     },
+     {
+      "id": "spellhand",
+      "name": "Spellhand",
+      "text": "cast with the off hand while you fight"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Each hand fights as a master"
+    }
+   },
+   "order": 11
+  },
+  {
+   "id": "athletics",
+   "name": "Athletics",
+   "group": "body",
+   "attribute": "endurance",
+   "perks": {
+    "apprentice": {
+     "id": "second_wind",
+     "name": "Second wind",
+     "text": "stamina comes back faster"
+    },
+    "adept": [
+     {
+      "id": "runner",
+      "name": "Runner",
+      "text": "sprint longer"
+     },
+     {
+      "id": "porter",
+      "name": "Porter",
+      "text": "carry far more"
+     }
+    ],
+    "expert": {
+     "id": "swimmer",
+     "name": "Swimmer",
+     "text": "swim in armour, and underwater longer"
+    },
+    "master": [
+     {
+      "id": "tireless",
+      "name": "Tireless",
+      "text": "stamina barely falls"
+     },
+     {
+      "id": "strongback",
+      "name": "Strongback",
+      "text": "carry a person at a run"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Run as fast as a horse, for a day"
+    }
+   },
+   "order": 12
+  },
+  {
+   "id": "acrobatics",
+   "name": "Acrobatics",
+   "group": "body",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "roll",
+     "name": "Roll",
+     "text": "land a fall with a roll"
+    },
+    "adept": [
+     {
+      "id": "wall_runner",
+      "name": "Wall-runner",
+      "text": "run along walls"
+     },
+     {
+      "id": "tumbler",
+      "name": "Tumbler",
+      "text": "dodge through attacks"
+     }
+    ],
+    "expert": {
+     "id": "safe_falls",
+     "name": "Safe falls",
+     "text": "fall twice as far unhurt"
+    },
+    "master": [
+     {
+      "id": "freerunner",
+      "name": "Freerunner",
+      "text": "chain every move without slowing"
+     },
+     {
+      "id": "catch",
+      "name": "Catch",
+      "text": "grab ledges and ropes in mid-fall"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Land any fall"
+    }
+   },
+   "order": 13
+  },
+  {
+   "id": "climbing",
+   "name": "Climbing",
+   "group": "body",
+   "attribute": "strength",
+   "perks": {
+    "apprentice": {
+     "id": "grip",
+     "name": "Grip",
+     "text": "hold on longer"
+    },
+    "adept": [
+     {
+      "id": "rope_work",
+      "name": "Rope-work",
+      "text": "climb ropes and swing"
+     },
+     {
+      "id": "free_climb",
+      "name": "Free climb",
+      "text": "climb without gear"
+     }
+    ],
+    "expert": {
+     "id": "ice_and_bark",
+     "name": "Ice and bark",
+     "text": "climb ice and trees with claws"
+    },
+    "master": [
+     {
+      "id": "spider",
+      "name": "Spider",
+      "text": "climb overhangs"
+     },
+     {
+      "id": "highline",
+      "name": "Highline",
+      "text": "cross a rope at a run"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Climb a sheer tower like a stair"
+    }
+   },
+   "order": 14
+  },
+  {
+   "id": "light_armour",
+   "name": "Light armour",
+   "group": "body",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "fitted",
+     "name": "Fitted",
+     "text": "less noise"
+    },
+    "adept": [
+     {
+      "id": "skirmisher",
+      "name": "Skirmisher",
+      "text": "move faster in it"
+     },
+     {
+      "id": "padded",
+      "name": "Padded",
+      "text": "blunt blows hurt less"
+     }
+    ],
+    "expert": {
+     "id": "supple",
+     "name": "Supple",
+     "text": "climb and swim in it"
+    },
+    "master": [
+     {
+      "id": "shadow_coat",
+      "name": "Shadow coat",
+      "text": "armour never gives you away"
+     },
+     {
+      "id": "deflection",
+      "name": "Deflection",
+      "text": "glancing blows slide off"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Light armour stops what plate stops"
+    }
+   },
+   "order": 15
+  },
+  {
+   "id": "heavy_armour",
+   "name": "Heavy armour",
+   "group": "body",
+   "attribute": "endurance",
+   "perks": {
+    "apprentice": {
+     "id": "bearing",
+     "name": "Bearing",
+     "text": "less stamina lost"
+    },
+    "adept": [
+     {
+      "id": "juggernaut",
+      "name": "Juggernaut",
+      "text": "can't be knocked down"
+     },
+     {
+      "id": "fortress",
+      "name": "Fortress",
+      "text": "arrows bounce"
+     }
+    ],
+    "expert": {
+     "id": "well_fitted",
+     "name": "Well-fitted",
+     "text": "run in it"
+    },
+    "master": [
+     {
+      "id": "unbreakable",
+      "name": "Unbreakable",
+      "text": "armour can't be damaged"
+     },
+     {
+      "id": "bastion",
+      "name": "Bastion",
+      "text": "allies near you are harder to hit"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Heavy armour weighs nothing"
+    }
+   },
+   "order": 16
+  },
+  {
+   "id": "riding",
+   "name": "Riding",
+   "group": "body",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "mounted",
+     "name": "Mounted",
+     "text": "stay on when your mount is hit"
+    },
+    "adept": [
+     {
+      "id": "lancer",
+      "name": "Lancer",
+      "text": "charges"
+     },
+     {
+      "id": "riders_bond",
+      "name": "Rider's bond",
+      "text": "your mount comes when called"
+     }
+    ],
+    "expert": {
+     "id": "mounted_combat",
+     "name": "Mounted combat",
+     "text": "fight from the saddle at full skill"
+    },
+    "master": [
+     {
+      "id": "cavalier",
+      "name": "Cavalier",
+      "text": "ride through a line"
+     },
+     {
+      "id": "beast_rider",
+      "name": "Beast-rider",
+      "text": "ride anything that will let you"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Your mount ascends with you"
+    }
+   },
+   "order": 17
+  },
+  {
+   "id": "sneak",
+   "name": "Sneak",
+   "group": "stealth",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "soft_step",
+     "name": "Soft step",
+     "text": "quieter on every floor"
+    },
+    "adept": [
+     {
+      "id": "shadow",
+      "name": "Shadow",
+      "text": "harder to see in darkness"
+     },
+     {
+      "id": "crowd",
+      "name": "Crowd",
+      "text": "vanish into a crowd"
+     }
+    ],
+    "expert": {
+     "id": "silent_takedown",
+     "name": "Silent takedown",
+     "text": "Silent takedown"
+    },
+    "master": [
+     {
+      "id": "unseen_guest",
+      "name": "Unseen guest",
+      "text": "guards are slower to confirm a sighting"
+     },
+     {
+      "id": "ghost",
+      "name": "Ghost",
+      "text": "no footprints, no scent"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Walk through a lit room unnoticed"
+    }
+   },
+   "order": 18
+  },
+  {
+   "id": "lockcraft",
+   "name": "Lockcraft",
+   "group": "stealth",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "feel",
+     "name": "Feel",
+     "text": "picks break less"
+    },
+    "adept": [
+     {
+      "id": "safecracker",
+      "name": "Safecracker",
+      "text": "safes and vaults"
+     },
+     {
+      "id": "quick_hands",
+      "name": "Quick hands",
+      "text": "simple locks in a moment"
+     }
+    ],
+    "expert": {
+     "id": "impressions",
+     "name": "Impressions",
+     "text": "copy a key from a glance at its lock"
+    },
+    "master": [
+     {
+      "id": "master_key",
+      "name": "Master key",
+      "text": "any ordinary lock opens"
+     },
+     {
+      "id": "living_locks",
+      "name": "Living locks",
+      "text": "open magical and moving locks"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "A lock opens because you ask it to"
+    }
+   },
+   "order": 19
+  },
+  {
+   "id": "pickpocket",
+   "name": "Pickpocket",
+   "group": "stealth",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "light_touch",
+     "name": "Light touch",
+     "text": "lift small things"
+    },
+    "adept": [
+     {
+      "id": "keyring",
+      "name": "Keyring",
+      "text": "lift keys and seals"
+     },
+     {
+      "id": "plant",
+      "name": "Plant",
+      "text": "put things in pockets"
+     }
+    ],
+    "expert": {
+     "id": "lift_weapons_and_components",
+     "name": "Lift weapons and components",
+     "text": "Lift weapons and components"
+    },
+    "master": [
+     {
+      "id": "strip",
+      "name": "Strip",
+      "text": "take whatever they wear but their clothes"
+     },
+     {
+      "id": "pass",
+      "name": "Pass",
+      "text": "hand stolen goods away before you're searched"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Take anything not being held"
+    }
+   },
+   "order": 20
+  },
+  {
+   "id": "sleight_of_hand",
+   "name": "Sleight of hand",
+   "group": "stealth",
+   "attribute": "agility",
+   "perks": {
+    "apprentice": {
+     "id": "palm",
+     "name": "Palm",
+     "text": "hide a small object"
+    },
+    "adept": [
+     {
+      "id": "swap",
+      "name": "Swap",
+      "text": "replace an item with a fake"
+     },
+     {
+      "id": "card_sharp",
+      "name": "Card sharp",
+      "text": "cheat at games"
+     }
+    ],
+    "expert": {
+     "id": "misdirection",
+     "name": "Misdirection",
+     "text": "make someone look away"
+    },
+    "master": [
+     {
+      "id": "vanishing_act",
+      "name": "Vanishing act",
+      "text": "hide anything you can carry"
+     },
+     {
+      "id": "stage_magic",
+      "name": "Stage magic",
+      "text": "fool a crowd"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Make people see what you choose"
+    }
+   },
+   "order": 21
+  },
+  {
+   "id": "disguise",
+   "name": "Disguise",
+   "group": "stealth",
+   "attribute": "presence",
+   "perks": {
+    "apprentice": {
+     "id": "costume",
+     "name": "Costume",
+     "text": "pass a glance"
+    },
+    "adept": [
+     {
+      "id": "mimic",
+      "name": "Mimic",
+      "text": "copy a voice and walk"
+     },
+     {
+      "id": "uniform",
+      "name": "Uniform",
+      "text": "a uniform's access comes with it"
+     }
+    ],
+    "expert": {
+     "id": "persona",
+     "name": "Persona",
+     "text": "keep a false identity across visits"
+    },
+    "master": [
+     {
+      "id": "second_face",
+      "name": "Second face",
+      "text": "a disguise that holds up close"
+     },
+     {
+      "id": "borrowed_life",
+      "name": "Borrowed life",
+      "text": "become a real person, with their friends and keys"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Be anyone, to anyone"
+    }
+   },
+   "order": 22
+  },
+  {
+   "id": "persuasion",
+   "name": "Persuasion",
+   "group": "social",
+   "attribute": "presence",
+   "perks": {
+    "apprentice": {
+     "id": "reasonable",
+     "name": "Reasonable",
+     "text": "one more chance in a conversation"
+    },
+    "adept": [
+     {
+      "id": "friend",
+      "name": "Friend",
+      "text": "people like you sooner"
+     },
+     {
+      "id": "advocate",
+      "name": "Advocate",
+      "text": "win arguments in courts and hearings"
+     }
+    ],
+    "expert": {
+     "id": "read_the_room",
+     "name": "Read the room",
+     "text": "see what each person wants"
+    },
+    "master": [
+     {
+      "id": "silver_tongue",
+      "name": "Silver tongue",
+      "text": "talk a fight away"
+     },
+     {
+      "id": "patron",
+      "name": "Patron",
+      "text": "the powerful take your calls"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Your word is believed"
+    }
+   },
+   "order": 23
+  },
+  {
+   "id": "deception",
+   "name": "Deception",
+   "group": "social",
+   "attribute": "presence",
+   "perks": {
+    "apprentice": {
+     "id": "straight_face",
+     "name": "Straight face",
+     "text": "lies are harder to spot"
+    },
+    "adept": [
+     {
+      "id": "con_artist",
+      "name": "Con artist",
+      "text": "long cons"
+     },
+     {
+      "id": "forger",
+      "name": "Forger",
+      "text": "documents that pass inspection"
+     }
+    ],
+    "expert": {
+     "id": "cover_story",
+     "name": "Cover story",
+     "text": "always have a reason to be there"
+    },
+    "master": [
+     {
+      "id": "grand_lie",
+      "name": "Grand lie",
+      "text": "lies that spread on their own"
+     },
+     {
+      "id": "double_life",
+      "name": "Double life",
+      "text": "two reputations, kept apart"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "The truth bends around you"
+    }
+   },
+   "order": 24
+  },
+  {
+   "id": "intimidation",
+   "name": "Intimidation",
+   "group": "social",
+   "attribute": "presence",
+   "perks": {
+    "apprentice": {
+     "id": "stare",
+     "name": "Stare",
+     "text": "the weak back down"
+    },
+    "adept": [
+     {
+      "id": "enforcer",
+      "name": "Enforcer",
+      "text": "threats make people pay"
+     },
+     {
+      "id": "interrogator",
+      "name": "Interrogator",
+      "text": "fear makes people talk"
+     }
+    ],
+    "expert": {
+     "id": "reputation",
+     "name": "Reputation",
+     "text": "your name frightens before you arrive"
+    },
+    "master": [
+     {
+      "id": "dread",
+      "name": "Dread",
+      "text": "crowds part"
+     },
+     {
+      "id": "breaking_point",
+      "name": "Breaking point",
+      "text": "anyone will crack, eventually"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Armies hesitate"
+    }
+   },
+   "order": 25
+  },
+  {
+   "id": "trade",
+   "name": "Trade",
+   "group": "social",
+   "attribute": "presence",
+   "perks": {
+    "apprentice": {
+     "id": "haggle",
+     "name": "Haggle",
+     "text": "better prices"
+    },
+    "adept": [
+     {
+      "id": "appraiser",
+      "name": "Appraiser",
+      "text": "know what anything is really worth"
+     },
+     {
+      "id": "fence",
+      "name": "Fence",
+      "text": "sell stolen goods for more"
+     }
+    ],
+    "expert": {
+     "id": "contacts",
+     "name": "Contacts",
+     "text": "merchants in every city"
+    },
+    "master": [
+     {
+      "id": "mogul",
+      "name": "Mogul",
+      "text": "own shops and caravans"
+     },
+     {
+      "id": "smuggler",
+      "name": "Smuggler",
+      "text": "move goods past any inspection"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Anything you sell finds a buyer"
+    }
+   },
+   "order": 26
+  },
+  {
+   "id": "smithing",
+   "name": "Smithing",
+   "group": "craft",
+   "attribute": "strength",
+   "perks": {
+    "apprentice": {
+     "id": "repair",
+     "name": "Repair",
+     "text": "mend your gear on the road"
+    },
+    "adept": [
+     {
+      "id": "weaponsmith",
+      "name": "Weaponsmith",
+      "text": "Weaponsmith"
+     },
+     {
+      "id": "armourer",
+      "name": "Armourer",
+      "text": "Armourer"
+     }
+    ],
+    "expert": {
+     "id": "exotic_metals",
+     "name": "Exotic metals",
+     "text": "work stormglass guards, Brinewing scale and silver"
+    },
+    "master": [
+     {
+      "id": "masterpiece",
+      "name": "Masterpiece",
+      "text": "one item beyond its material"
+     },
+     {
+      "id": "forge_line",
+      "name": "Forge-line",
+      "text": "make many at once, all Fine"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Forge a Divine weapon, with a relic"
+    }
+   },
+   "order": 27
+  },
+  {
+   "id": "enchanting",
+   "name": "Enchanting",
+   "group": "craft",
+   "attribute": "attunement",
+   "perks": {
+    "apprentice": {
+     "id": "bind",
+     "name": "Bind",
+     "text": "put a Novice spell into an item"
+    },
+    "adept": [
+     {
+      "id": "wardwright",
+      "name": "Wardwright",
+      "text": "wards and runes"
+     },
+     {
+      "id": "charmer",
+      "name": "Charmer",
+      "text": "worn enchantments"
+     }
+    ],
+    "expert": {
+     "id": "two_spells",
+     "name": "Two spells",
+     "text": "bind two spells into one item"
+    },
+    "master": [
+     {
+      "id": "accent_free",
+      "name": "Accent-free",
+      "text": "your work leaves no accent"
+     },
+     {
+      "id": "great_work",
+      "name": "Great work",
+      "text": "enchant basin glass"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Enchant something that cannot be enchanted"
+    }
+   },
+   "order": 28
+  },
+  {
+   "id": "alchemy",
+   "name": "Alchemy",
+   "group": "craft",
+   "attribute": "perception",
+   "perks": {
+    "apprentice": {
+     "id": "field_kit",
+     "name": "Field kit",
+     "text": "brew on the road"
+    },
+    "adept": [
+     {
+      "id": "healer",
+      "name": "Healer",
+      "text": "stronger cures"
+     },
+     {
+      "id": "poisoner",
+      "name": "Poisoner",
+      "text": "stronger poisons"
+     }
+    ],
+    "expert": {
+     "id": "dosing",
+     "name": "Dosing",
+     "text": "know how much is safe for whom"
+    },
+    "master": [
+     {
+      "id": "refiner",
+      "name": "Refiner",
+      "text": "potions twice as strong"
+     },
+     {
+      "id": "grower",
+      "name": "Grower",
+      "text": "brew from plants you grow on the spot"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "A potion that does what magic does"
+    }
+   },
+   "order": 29
+  },
+  {
+   "id": "engineering",
+   "name": "Engineering",
+   "group": "craft",
+   "attribute": "perception",
+   "perks": {
+    "apprentice": {
+     "id": "tinker",
+     "name": "Tinker",
+     "text": "fix simple machines"
+    },
+    "adept": [
+     {
+      "id": "patternwork",
+      "name": "Patternwork",
+      "text": "read and lay tiles"
+     },
+     {
+      "id": "mechanist",
+      "name": "Mechanist",
+      "text": "clockwork, traps and launchers"
+     }
+    ],
+    "expert": {
+     "id": "firearms_and_energy_weapons",
+     "name": "Firearms and energy weapons",
+     "text": "build and mend"
+    },
+    "master": [
+     {
+      "id": "machine_mind",
+      "name": "Machine-mind",
+      "text": "your machines think a little"
+     },
+     {
+      "id": "open_pattern",
+      "name": "Open pattern",
+      "text": "anyone can mend what you build"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Build what the Last Artificer built"
+    }
+   },
+   "order": 30
+  },
+  {
+   "id": "animal_handling",
+   "name": "Animal handling",
+   "group": "craft",
+   "attribute": "presence",
+   "perks": {
+    "apprentice": {
+     "id": "calm",
+     "name": "Calm",
+     "text": "animals stay calm near you"
+    },
+    "adept": [
+     {
+      "id": "breeder",
+      "name": "Breeder",
+      "text": "better working animals"
+     },
+     {
+      "id": "bond",
+      "name": "Bond",
+      "text": "a creature that chooses you"
+     }
+    ],
+    "expert": {
+     "id": "veterinary",
+     "name": "Veterinary",
+     "text": "heal animals' injuries"
+    },
+    "master": [
+     {
+      "id": "pack",
+      "name": "Pack",
+      "text": "lead many animals at once"
+     },
+     {
+      "id": "partner",
+      "name": "Partner",
+      "text": "one creature, as strong as you"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Animals of every kind follow you"
+    }
+   },
+   "order": 31
+  },
+  {
+   "id": "cooking",
+   "name": "Cooking",
+   "group": "craft",
+   "attribute": "perception",
+   "perks": {
+    "apprentice": {
+     "id": "rations",
+     "name": "Rations",
+     "text": "food that keeps"
+    },
+    "adept": [
+     {
+      "id": "feast",
+      "name": "Feast",
+      "text": "meals that buff a crew"
+     },
+     {
+      "id": "chef",
+      "name": "Chef",
+      "text": "meals that open doors"
+     }
+    ],
+    "expert": {
+     "id": "preserving",
+     "name": "Preserving",
+     "text": "food that crosses a continent"
+    },
+    "master": [
+     {
+      "id": "comfort",
+      "name": "Comfort",
+      "text": "meals that heal"
+     },
+     {
+      "id": "banquet",
+      "name": "Banquet",
+      "text": "meals that win over the powerful"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Food that lifts a city's mood"
+    }
+   },
+   "order": 32
+  },
+  {
+   "id": "piloting",
+   "name": "Piloting",
+   "group": "piloting",
+   "attribute": "perception",
+   "perks": {
+    "apprentice": {
+     "id": "steady_hands",
+     "name": "Steady hands",
+     "text": "boats, carts and cars handle better"
+    },
+    "adept": [
+     {
+      "id": "sailor",
+      "name": "Sailor",
+      "text": "ships, rafts and piracy"
+     },
+     {
+      "id": "flyer",
+      "name": "Flyer",
+      "text": "gliders, airships and planes"
+     }
+    ],
+    "expert": {
+     "id": "bad_weather",
+     "name": "Bad weather",
+     "text": "fly and sail through storms"
+    },
+    "master": [
+     {
+      "id": "captain",
+      "name": "Captain",
+      "text": "crews obey and fight better"
+     },
+     {
+      "id": "ace",
+      "name": "Ace",
+      "text": "flying stunts, and ships between stars"
+     }
+    ],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Fly through the sky without a ship"
+    }
+   },
+   "order": 33
+  },
+  {
+   "id": "evocation",
+   "name": "Evocation",
+   "group": "magic",
+   "attribute": "attunement",
+   "dark": false,
+   "branches": [
+    "Fire",
+    "Frost",
+    "Storm",
+    "Spellblade"
+   ],
+   "perks": {
+    "apprentice": {
+     "id": "apprentice_caster",
+     "name": "Apprentice caster",
+     "text": "Spells up to complexity 2; fizzles 1 in 7"
+    },
+    "adept": [],
+    "expert": {
+     "id": "expert_caster",
+     "name": "Expert caster",
+     "text": "Spells up to complexity 8; fizzles 1 in 33"
+    },
+    "master": [],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Spells up to complexity 16, 20 and 25; never fizzles"
+    }
+   },
+   "order": 34
+  },
+  {
+   "id": "malefice",
+   "name": "Malefice",
+   "group": "magic",
+   "attribute": "attunement",
+   "dark": true,
+   "branches": [
+    "Blood",
+    "Blight",
+    "Shadow",
+    "Hexblade"
+   ],
+   "perks": {
+    "apprentice": {
+     "id": "apprentice_caster",
+     "name": "Apprentice caster",
+     "text": "Spells up to complexity 2; fizzles 1 in 7"
+    },
+    "adept": [],
+    "expert": {
+     "id": "expert_caster",
+     "name": "Expert caster",
+     "text": "Spells up to complexity 8; fizzles 1 in 33"
+    },
+    "master": [],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Spells up to complexity 16, 20 and 25; never fizzles"
+    }
+   },
+   "order": 35
+  },
+  {
+   "id": "vitalism",
+   "name": "Vitalism",
+   "group": "magic",
+   "attribute": "attunement",
+   "dark": false,
+   "branches": [
+    "Restoration",
+    "Warding",
+    "Wilds",
+    "Herbalism"
+   ],
+   "perks": {
+    "apprentice": {
+     "id": "apprentice_caster",
+     "name": "Apprentice caster",
+     "text": "Spells up to complexity 2; fizzles 1 in 7"
+    },
+    "adept": [],
+    "expert": {
+     "id": "expert_caster",
+     "name": "Expert caster",
+     "text": "Spells up to complexity 8; fizzles 1 in 33"
+    },
+    "master": [],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Spells up to complexity 16, 20 and 25; never fizzles"
+    }
+   },
+   "order": 36
+  },
+  {
+   "id": "necromancy",
+   "name": "Necromancy",
+   "group": "magic",
+   "attribute": "attunement",
+   "dark": true,
+   "branches": [
+    "Undeath",
+    "Afflictions",
+    "Soul",
+    "Sacrifice"
+   ],
+   "perks": {
+    "apprentice": {
+     "id": "apprentice_caster",
+     "name": "Apprentice caster",
+     "text": "Spells up to complexity 2; fizzles 1 in 7"
+    },
+    "adept": [],
+    "expert": {
+     "id": "expert_caster",
+     "name": "Expert caster",
+     "text": "Spells up to complexity 8; fizzles 1 in 33"
+    },
+    "master": [],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Spells up to complexity 16, 20 and 25; never fizzles"
+    }
+   },
+   "order": 37
+  },
+  {
+   "id": "shaping",
+   "name": "Shaping",
+   "group": "magic",
+   "attribute": "attunement",
+   "dark": false,
+   "branches": [
+    "Kinesis",
+    "Passage",
+    "Conjuration",
+    "Artifice"
+   ],
+   "perks": {
+    "apprentice": {
+     "id": "apprentice_caster",
+     "name": "Apprentice caster",
+     "text": "Spells up to complexity 2; fizzles 1 in 7"
+    },
+    "adept": [],
+    "expert": {
+     "id": "expert_caster",
+     "name": "Expert caster",
+     "text": "Spells up to complexity 8; fizzles 1 in 33"
+    },
+    "master": [],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Spells up to complexity 16, 20 and 25; never fizzles"
+    }
+   },
+   "order": 38
+  },
+  {
+   "id": "pactbinding",
+   "name": "Pactbinding",
+   "group": "magic",
+   "attribute": "attunement",
+   "dark": true,
+   "branches": [
+    "Infernal",
+    "Chains",
+    "Pact Arms",
+    "Gates"
+   ],
+   "perks": {
+    "apprentice": {
+     "id": "apprentice_caster",
+     "name": "Apprentice caster",
+     "text": "Spells up to complexity 2; fizzles 1 in 7"
+    },
+    "adept": [],
+    "expert": {
+     "id": "expert_caster",
+     "name": "Expert caster",
+     "text": "Spells up to complexity 8; fizzles 1 in 33"
+    },
+    "master": [],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Spells up to complexity 16, 20 and 25; never fizzles"
+    }
+   },
+   "order": 39
+  },
+  {
+   "id": "illusion",
+   "name": "Illusion",
+   "group": "magic",
+   "attribute": "attunement",
+   "dark": false,
+   "branches": [
+    "Veil",
+    "Phantasm",
+    "Insight",
+    "Glamour"
+   ],
+   "perks": {
+    "apprentice": {
+     "id": "apprentice_caster",
+     "name": "Apprentice caster",
+     "text": "Spells up to complexity 2; fizzles 1 in 7"
+    },
+    "adept": [],
+    "expert": {
+     "id": "expert_caster",
+     "name": "Expert caster",
+     "text": "Spells up to complexity 8; fizzles 1 in 33"
+    },
+    "master": [],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Spells up to complexity 16, 20 and 25; never fizzles"
+    }
+   },
+   "order": 40
+  },
+  {
+   "id": "domination",
+   "name": "Domination",
+   "group": "magic",
+   "attribute": "attunement",
+   "dark": true,
+   "branches": [
+    "Fear",
+    "Wrath",
+    "Command",
+    "Memory"
+   ],
+   "perks": {
+    "apprentice": {
+     "id": "apprentice_caster",
+     "name": "Apprentice caster",
+     "text": "Spells up to complexity 2; fizzles 1 in 7"
+    },
+    "adept": [],
+    "expert": {
+     "id": "expert_caster",
+     "name": "Expert caster",
+     "text": "Spells up to complexity 8; fizzles 1 in 33"
+    },
+    "master": [],
+    "ascended": {
+     "id": "ascended",
+     "name": "Ascended",
+     "text": "Spells up to complexity 16, 20 and 25; never fizzles"
+    }
+   },
+   "order": 41
+  }
+ ]
+}

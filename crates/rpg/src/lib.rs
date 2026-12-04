@@ -1,0 +1,543 @@
+//! # engine_rpg
+//!
+//! The RPG's rules, as the player wiki writes them (wiki/src/play/attributes.md, skills.md,
+//! progression.md, character-creation.md; wiki/src/items/*.md):
+//!
+//! * **Records** ([`records`]): items, skills, origins, keepsakes and leveled loot lists are
+//!   the engine's records (`assets/records/rpg/`, made from the wiki by `data/from_wiki.py`),
+//!   so plugins in the load order change them field by field; this module keeps a typed view.
+//! * **Attributes and vitals** ([`stats`]): six attributes from 4, four vitals by the wiki's
+//!   formulas, levels 1 to 60 as a human (to 100 later), one attribute point and five training
+//!   points a level.
+//! * **Skills** ([`skills`]): 42 skills that rise by use ([`SkillUse`]) with Skyrim's curve,
+//!   harder uses teaching more and easy repeats less; ranks, perks at every rank and a choice
+//!   of two at Adept and Master; trainers; breakthroughs.
+//! * **Items** ([`items`]): [`Belongings`] (stacks and money), equipment in twelve slots,
+//!   weight and carry limit; what is worn writes the combat contract (`Loadout`,
+//!   `CombatSkills`), the look (`Appearance`) and [`CharacterStats`].
+//! * **The world** ([`world`]): pickups ([`WorldItem`], "Take"), containers rolled from
+//!   seeded leveled lists ([`ItemContainer`], "Search"), traders ([`Merchant`]) and trainers
+//!   ([`Trainer`]). Everything is a registered component, so remembering cells and saves keep
+//!   an item picked up and a chest emptied.
+//! * **Hooks** ([`hooks`]): `DamageEvent` takes health (writing `Died` once) and teaches the
+//!   attacker's weapon and the defender's armour; blocked `BodyHit`s teach shields; kills give
+//!   character experience; sprinting, swimming, climbing, wall runs and falls teach the body
+//!   skills.
+//! * **Origins** ([`origins`]): the wiki's 13 origins and 6 keepsakes make a level 1 character.
+//!
+//! Everything a game or a script needs is in the `rpg.*` API ([`api`]): describe, new
+//! character, use a skill, raise an attribute, choose a perk, train, give, take, equip, use an
+//! item, buy and sell, checks, facts for dialogue and quests. Milestones go out as
+//! [`RpgEvent`] messages (for toasts and the journal) and as `StoryEvent`s for quests (take,
+//! crime, buy, sell, learn, skill_up, level_up, breakthrough).
+//!
+//! Time is the game's (`GameClock`): the rested bonus runs on game hours, and a wait
+//! (`TimeSkipped`) heals and rests the body as the hours would.
+//!
+//! Systems run in `Update`, in `UpdateSet::Logic`.
+
+pub mod api;
+pub mod hooks;
+pub mod items;
+pub mod loot;
+pub mod origins;
+pub mod records;
+pub mod skills;
+pub mod stats;
+pub mod world;
+
+use std::collections::VecDeque;
+
+use engine_core::prelude::*;
+
+pub use items::{Belongings, CharacterStats, ItemDef, Slot, Stack};
+pub use origins::{Creation, NewCharacter};
+pub use records::RpgRecords;
+pub use skills::{Rank, SkillUse, Skills};
+pub use stats::{Attributes, Being, Progress, Vitals};
+pub use world::{ItemContainer, Merchant, Trainer, WorldItem};
+
+/// Tuning for the rules. A resource (`rpg.settings` reads and writes it).
+#[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RpgSettings {
+    /// Multiplier on all skill experience.
+    pub skill_rate: f32,
+    /// A skill's next point costs `improve_mult · (level + 1)^1.95 + improve_offset`.
+    pub improve_mult: f32,
+    pub improve_offset: f32,
+    /// Seconds over which a subject's novelty heat halves.
+    pub novelty_half_life_s: f32,
+    /// Character experience for a kill, per level of the one killed.
+    pub kill_xp: f32,
+    /// Game seconds per world second for the rested bonus when there is no `GameClock`.
+    pub timescale: f32,
+    /// Vitals regenerate.
+    pub regen: bool,
+    /// Moving teaches the body skills.
+    pub motion_xp: bool,
+    /// Send `StoryEvent`s for quests.
+    pub story_events: bool,
+}
+
+impl Default for RpgSettings {
+    fn default() -> Self {
+        Self {
+            skill_rate: 1.0,
+            improve_mult: 1.0,
+            improve_offset: 0.0,
+            novelty_half_life_s: 600.0,
+            kill_xp: 5.0,
+            timescale: 30.0,
+            regen: true,
+            motion_xp: true,
+            story_events: true,
+        }
+    }
+}
+
+/// A milestone for the HUD, the journal and scripts.
+#[derive(Message, Debug, Clone, PartialEq, Serialize)]
+pub enum RpgEvent {
+    SkillRaised {
+        who: Entity,
+        skill: String,
+        level: u32,
+    },
+    PerkGained {
+        who: Entity,
+        skill: String,
+        perk: String,
+    },
+    /// A choice of perks waits (Adept, Master): `rpg.choose_perk`.
+    PerkChoice {
+        who: Entity,
+        skill: String,
+        options: Vec<String>,
+    },
+    LevelUp {
+        who: Entity,
+        level: u32,
+    },
+    Took {
+        who: Entity,
+        item: String,
+        count: u32,
+        from: Option<String>,
+    },
+    Stole {
+        who: Entity,
+        item: String,
+        count: u32,
+        owner: String,
+    },
+    Locked {
+        who: Entity,
+        target: Entity,
+        lock: u32,
+    },
+    Breakthrough {
+        who: Entity,
+        skill: String,
+        what: String,
+        from: u32,
+        to: u32,
+    },
+    Down {
+        who: Entity,
+    },
+    Bought {
+        who: Entity,
+        item: String,
+        count: u32,
+        chits: u64,
+    },
+    Sold {
+        who: Entity,
+        item: String,
+        count: u32,
+        chits: u64,
+    },
+    Trained {
+        who: Entity,
+        skill: String,
+        level: u32,
+        chits: u64,
+    },
+    /// `rpg.trade` asked the game to open its trade screen.
+    OpenTrade {
+        who: Entity,
+        merchant: Entity,
+    },
+}
+
+impl RpgEvent {
+    /// One line for a toast.
+    pub fn text(&self, records: &RpgRecords) -> String {
+        let item_name = |id: &str| {
+            records
+                .items
+                .get(id)
+                .map_or(id.to_string(), |d| d.name.clone())
+        };
+        let skill_name = |id: &str| {
+            records
+                .skills
+                .get(id)
+                .map_or(id.to_string(), |d| d.name.clone())
+        };
+        match self {
+            RpgEvent::SkillRaised { skill, level, .. } => {
+                format!("{} rose to {level}", skill_name(skill))
+            }
+            RpgEvent::PerkGained { skill, perk, .. } => {
+                format!(
+                    "New perk in {}: {}",
+                    skill_name(skill),
+                    perk_name(records, skill, perk)
+                )
+            }
+            RpgEvent::PerkChoice { skill, .. } => {
+                format!("{}: choose a perk", skill_name(skill))
+            }
+            RpgEvent::LevelUp { level, .. } => format!("Level {level}"),
+            RpgEvent::Took { item, count, .. } if item == "chit" => {
+                format!("+{}", items::money_text(u64::from(*count)))
+            }
+            RpgEvent::Took { item, count, .. } => {
+                if *count > 1 {
+                    format!("{} ({count})", item_name(item))
+                } else {
+                    item_name(item)
+                }
+            }
+            RpgEvent::Stole { item, owner, .. } => {
+                format!("Stolen from {owner}: {}", item_name(item))
+            }
+            RpgEvent::Locked { lock, .. } => format!("Locked ({})", lock_word(*lock)),
+            RpgEvent::Breakthrough {
+                skill, from, to, ..
+            } => {
+                format!("Breakthrough: {} {from} → {to}", skill_name(skill))
+            }
+            RpgEvent::Down { .. } => "Down".into(),
+            RpgEvent::Bought { item, chits, .. } => {
+                format!(
+                    "Bought {} for {}",
+                    item_name(item),
+                    items::money_text(*chits)
+                )
+            }
+            RpgEvent::Sold { item, chits, .. } => {
+                format!("Sold {} for {}", item_name(item), items::money_text(*chits))
+            }
+            RpgEvent::Trained { skill, level, .. } => {
+                format!("Trained {} to {level}", skill_name(skill))
+            }
+            RpgEvent::OpenTrade { .. } => "Trade".into(),
+        }
+    }
+
+    pub fn who(&self) -> Entity {
+        match self {
+            RpgEvent::SkillRaised { who, .. }
+            | RpgEvent::PerkGained { who, .. }
+            | RpgEvent::PerkChoice { who, .. }
+            | RpgEvent::LevelUp { who, .. }
+            | RpgEvent::Took { who, .. }
+            | RpgEvent::Stole { who, .. }
+            | RpgEvent::Locked { who, .. }
+            | RpgEvent::Breakthrough { who, .. }
+            | RpgEvent::Down { who }
+            | RpgEvent::Bought { who, .. }
+            | RpgEvent::Sold { who, .. }
+            | RpgEvent::Trained { who, .. }
+            | RpgEvent::OpenTrade { who, .. } => *who,
+        }
+    }
+}
+
+fn perk_name(records: &RpgRecords, skill: &str, perk: &str) -> String {
+    records
+        .skills
+        .get(skill)
+        .and_then(|d| {
+            let p = &d.perks;
+            [&p.apprentice, &p.expert, &p.ascended]
+                .into_iter()
+                .chain(p.adept.iter())
+                .chain(p.master.iter())
+                .find(|x| x.id == perk)
+                .map(|x| x.name.clone())
+        })
+        .unwrap_or_else(|| perk.to_string())
+}
+
+fn lock_word(lock: u32) -> &'static str {
+    match lock {
+        0..=24 => "Novice",
+        25..=49 => "Apprentice",
+        50..=74 => "Adept",
+        75..=99 => "Expert",
+        _ => "Master",
+    }
+}
+
+/// Events raised this frame, sent as [`RpgEvent`] messages (and story events) at the next
+/// sync point.
+#[derive(Resource, Debug, Default)]
+pub struct RpgEvents(pub Vec<RpgEvent>);
+
+impl RpgEvents {
+    pub fn push(&mut self, e: RpgEvent) {
+        self.0.push(e);
+    }
+}
+
+/// The last events, for `rpg.events` and a game's log.
+#[derive(Resource, Debug, Default)]
+pub struct RpgLog {
+    pub events: VecDeque<(f64, RpgEvent)>,
+    pub total: u64,
+}
+
+/// How many events [`RpgLog`] keeps.
+pub const LOG_CAP: usize = 64;
+
+/// Facts change counter for `rpg.facts` (bumped on every event and API change).
+#[derive(Resource, Debug, Default)]
+pub struct FactsVersion(pub u64);
+
+/// The RPG module.
+#[derive(Default)]
+pub struct RpgPlugin {
+    /// Records to use instead of loading (tests, tools).
+    pub records: Option<RpgRecords>,
+}
+
+impl Plugin for RpgPlugin {
+    fn build(&self, app: &mut App) {
+        app.world.init_resource::<RpgSettings>();
+        // The built-in records stand until the engine's records load (`RecordsChanged`).
+        let records = self.records.clone().unwrap_or_else(RpgRecords::base);
+        for p in &records.problems {
+            tracing::warn!("rpg records: {p}");
+        }
+        app.world.insert_resource(records);
+        app.world
+            .insert_resource(FollowRecords(self.records.is_none()));
+        app.world.init_resource::<RpgEvents>();
+        app.world.init_resource::<RpgLog>();
+        app.world.init_resource::<FactsVersion>();
+        app.add_message::<SkillUse>()
+            .add_message::<RpgEvent>()
+            .add_message::<engine_world::DamageEvent>()
+            .add_message::<engine_world::Died>()
+            .add_message::<engine_world::combat::BodyHit>()
+            .add_message::<engine_world::Interact>()
+            .add_message::<engine_world::StoryEvent>()
+            .add_message::<engine_world::TimeSkipped>()
+            .add_message::<engine_world::records::RecordsChanged>();
+        app.register_resource::<RpgSettings>(
+            "RPG rules: skill_rate, improve_mult, improve_offset, novelty_half_life_s, kill_xp, \
+             timescale (game s per world s without a GameClock), regen, motion_xp, \
+             story_events.",
+        )
+        .register_component::<Attributes>(
+            "Six attributes (strength, agility, endurance, perception, presence, attunement): \
+             1..10 human, 15 Awakened; everyone starts at 4.",
+        )
+        .register_component::<Vitals>(
+            "Health, stamina, mana, poise and their maxima (from attributes, level, magic, \
+             armour); owns_health takes DamageEvents and sends Died once.",
+        )
+        .register_component::<Skills>(
+            "The 42 skills by id: level 0..100, xp toward the next point, ascended 0..3, \
+             perks taken, uses; novelty heat per subject.",
+        )
+        .register_component::<Progress>(
+            "Character level, xp, being (Human, Awakened, Ascendant), attribute and training \
+             points left, rested seconds, breakthroughs, name, origin, keepsake.",
+        )
+        .register_component::<Belongings>(
+            "What a body carries and wears: stacks {item, count, condition, worn slot, \
+             stolen_from} and chits (10 a mark, 100 an ascent).",
+        )
+        .register_component::<CharacterStats>(
+            "Derived every frame (read-only): carried and limit kg, armour per piece, armour \
+             weight and costs, resistances, melee damage, followers, safe fall.",
+        )
+        .register_component::<WorldItem>(
+            "An item lying in the world ({item, count, condition, owner}); E takes it.",
+        )
+        .register_component::<ItemContainer>(
+            "A container: label, stacks, chits, loot list rolled on first search from seed, \
+             owner (taking is stealing), lock 0..100.",
+        )
+        .register_component::<Merchant>(
+            "A trader: stock, chits, categories it buys, restock list and seed, fence.",
+        )
+        .register_component::<Trainer>(
+            "A teacher: skills and rank 1 Apprentice (to 49), 2 Adept (74), 3 Expert (99), \
+             4 Master (100).",
+        );
+        app.add_systems(
+            Update,
+            (
+                records_changed.pipe(engine_core::schedule::queue_when(records::refresh)),
+                world::prompt,
+                world::interact,
+                hooks::take_damage,
+                hooks::blocks,
+                hooks::kills,
+                hooks::motion,
+                hooks::skill_uses,
+                hooks::equipment,
+                hooks::vitals,
+                hooks::waited,
+                has_events.pipe(engine_core::schedule::queue_when(flush)),
+            )
+                .chain()
+                .in_set(UpdateSet::Logic),
+        );
+        api::register(app);
+    }
+}
+
+fn has_events(e: Res<RpgEvents>) -> bool {
+    !e.0.is_empty()
+}
+
+/// Whether to follow the engine's records (off when a test or tool gave its own).
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct FollowRecords(pub bool);
+
+fn records_changed(
+    follow: Res<FollowRecords>,
+    mut changed: MessageReader<engine_world::records::RecordsChanged>,
+) -> bool {
+    changed.read().count() > 0 && follow.0
+}
+
+/// Sends this frame's events as messages, keeps them in the log and tells the story
+/// (`StoryEvent`).
+pub fn flush(world: &mut World) {
+    let events = std::mem::take(&mut world.resource_mut::<RpgEvents>().0);
+    if events.is_empty() {
+        return;
+    }
+    world.resource_mut::<FactsVersion>().0 += 1;
+    let now = world.resource::<Time>().elapsed_secs_f64();
+    let story = world.resource::<RpgSettings>().story_events;
+    for ev in events {
+        if story && let Some(s) = story_event(&ev) {
+            world.write_message(s);
+        }
+        {
+            let mut log = world.resource_mut::<RpgLog>();
+            log.total += 1;
+            log.events.push_back((now, ev.clone()));
+            while log.events.len() > LOG_CAP {
+                log.events.pop_front();
+            }
+        }
+        world.write_message(ev);
+    }
+}
+
+/// The story's view of a milestone. Items are named by record reference ("item.iron_sword"),
+/// skills as "skill.<id>".
+pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
+    use engine_world::StoryEvent;
+    let item = |id: &str| format!("item.{id}");
+    let skill = |id: &str| format!("skill.{id}");
+    Some(match ev {
+        RpgEvent::Took {
+            who,
+            item: i,
+            count,
+            ..
+        } => StoryEvent {
+            kind: "take".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: f64::from(*count),
+            ..Default::default()
+        },
+        RpgEvent::Stole {
+            who,
+            item: i,
+            count,
+            ..
+        } => StoryEvent {
+            kind: "crime".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: f64::from(*count),
+            ..Default::default()
+        },
+        RpgEvent::Bought {
+            who,
+            item: i,
+            count,
+            ..
+        } => StoryEvent {
+            kind: "buy".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: f64::from(*count),
+            ..Default::default()
+        },
+        RpgEvent::Sold {
+            who,
+            item: i,
+            count,
+            ..
+        } => StoryEvent {
+            kind: "sell".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: f64::from(*count),
+            ..Default::default()
+        },
+        RpgEvent::Trained {
+            who,
+            skill: s,
+            level,
+            ..
+        } => StoryEvent {
+            kind: "learn".into(),
+            actor: Some(*who),
+            item: skill(s),
+            amount: f64::from(*level),
+            ..Default::default()
+        },
+        RpgEvent::SkillRaised {
+            who,
+            skill: s,
+            level,
+        } => StoryEvent {
+            kind: "skill_up".into(),
+            actor: Some(*who),
+            item: skill(s),
+            amount: f64::from(*level),
+            ..Default::default()
+        },
+        RpgEvent::LevelUp { who, level } => StoryEvent {
+            kind: "level_up".into(),
+            actor: Some(*who),
+            amount: f64::from(*level),
+            ..Default::default()
+        },
+        RpgEvent::Breakthrough {
+            who, skill: s, to, ..
+        } => StoryEvent {
+            kind: "breakthrough".into(),
+            actor: Some(*who),
+            item: skill(s),
+            amount: f64::from(*to),
+            ..Default::default()
+        },
+        _ => return None,
+    })
+}

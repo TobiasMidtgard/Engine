@@ -1,0 +1,41 @@
+{
+ "kind": "keepsake",
+ "records": [
+  {
+   "id": "letter_you_never_opened",
+   "name": "A letter you never opened",
+   "text": "It names someone you have never met. Open it and a short quest begins in the city it came from.",
+   "item": "unopened_letter"
+  },
+  {
+   "id": "lucky_chit",
+   "name": "A lucky chit",
+   "text": "Once a day, a failed haggle or a fizzled spell gets one more try.",
+   "item": "lucky_chit"
+  },
+  {
+   "id": "mothers_whetstone",
+   "name": "Your mother's whetstone",
+   "text": "Your blades dull half as fast, and sharpening one takes a moment instead of a minute.",
+   "item": "mothers_whetstone"
+  },
+  {
+   "id": "brinewing_feather",
+   "name": "A Brinewing feather",
+   "text": "Animals start one step calmer around you.",
+   "item": "brinewing_feather"
+  },
+  {
+   "id": "forged_pass",
+   "name": "A forged pass",
+   "text": "It gets you through one checkpoint once. Who forged it, and why you have it, is up to you to find out.",
+   "item": "forged_pass"
+  },
+  {
+   "id": "nothing",
+   "name": "Nothing",
+   "text": "You start with 10 extra marks, and the satisfaction of owing the past nothing.",
+   "marks": 10
+  }
+ ]
+}

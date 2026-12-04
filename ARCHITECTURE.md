@@ -95,6 +95,7 @@ zone's entry; the rest of the showcase belongs to the Beautiful showcase world t
 | `engine_movement` | Advanced locomotion (wall-run, slide, dash), combat movement, time-dilation gameplay (perception levels, slow-mo on attacks) | Movement and slow motion |
 | `engine_audio` | Spatial audio, footsteps/impacts from surface materials | Audio and footsteps |
 | `engine_character`, `games/character_creator`, `assets/manifests/character.toml` | People's faces and busts from a morphable human (MakeHuman's CC0 base mesh and shape targets): appearance, skin, eyes, strand hair, brows, lashes and beards; the character creator | Character creator |
+| `engine_rpg`, `games/rpg`, `assets/records/rpg` | The RPG's rules from the player wiki: attributes, vitals, 42 skills that rise by use, levels, perks, items as records, belongings and equipment (writes `Loadout`, `CombatSkills`, `Appearance`), pickups, containers, leveled loot, origins, traders and trainers (`rpg.*` API); the RPG game | Build the RPG's technical foundations |
 | `engine_script` | Luau gameplay scripting, hot reloaded (`Script` component, `script.*` API) | Scripting and hot reload |
 | `games/archipelago` | Brightsund (working title Archipelago), the island city-building and trade game that tests many buildings, carts, ships and aircraft at once (`isle.*` API, `--tour` screenshots) | Anno-like island game |
 

@@ -1,0 +1,654 @@
+//! What the rest of the world does to a character: wounds, blows, kills, running, climbing and
+//! falling teach skills and move vitals; what is worn sets the combat contract, the look and
+//! the derived numbers.
+
+use engine_core::prelude::*;
+use engine_world::character::Appearance;
+use engine_world::combat::{BodyHit, CombatSkills, ItemClass, Loadout};
+use engine_world::locomotion::{LocomotionMode, LocomotionState};
+use engine_world::{DamageEvent, DamageKind, Died, GameClock, TimeSkipped};
+
+use crate::items::{
+    ArmourWeight, Belongings, CLASSES, CharacterStats, FIST_DAMAGE, Slot, class_skill,
+};
+use crate::skills::{self, Rank, SkillUse, Skills};
+use crate::stats::{self, Attributes, Progress, Vitals};
+use crate::{RpgEvent, RpgEvents, RpgRecords, RpgSettings};
+
+fn physical(kind: DamageKind) -> bool {
+    matches!(
+        kind,
+        DamageKind::Blunt | DamageKind::Slash | DamageKind::Pierce | DamageKind::Ballistic
+    )
+}
+
+fn name_of(names: &Query<&Name>, e: Entity) -> String {
+    names
+        .get(e)
+        .map(|n| n.as_str().to_string())
+        .unwrap_or_else(|_| "someone".into())
+}
+
+/// Damage takes health from bodies whose health this module keeps, and teaches: the
+/// attacker's weapon skill (a blow's base experience is the damage it did), the defender's
+/// armour skill (half the damage taken while wearing armour).
+#[allow(clippy::too_many_arguments)]
+pub fn take_damage(
+    mut hits: MessageReader<DamageEvent>,
+    mut died: MessageWriter<Died>,
+    mut uses: MessageWriter<SkillUse>,
+    mut bodies: Query<(&mut Vitals, Option<&CharacterStats>)>,
+    attackers: Query<&Belongings, With<Skills>>,
+    learners: Query<(), With<Skills>>,
+    names: Query<&Name>,
+    records: Res<RpgRecords>,
+    mut events: ResMut<RpgEvents>,
+) {
+    for hit in hits.read() {
+        if hit.amount <= 0.0 {
+            continue;
+        }
+        let mut amount = hit.amount;
+        if let Ok((mut v, stats)) = bodies.get_mut(hit.target) {
+            if let Some(s) = stats {
+                amount *= match hit.kind {
+                    DamageKind::Fire => 1.0 - s.resist_fire,
+                    DamageKind::Cold => 1.0 - s.resist_frost,
+                    _ => 1.0,
+                };
+                if physical(hit.kind)
+                    && let Some(skill) = s.armour_weight.skill()
+                    && learners.contains(hit.target)
+                {
+                    uses.write(SkillUse::new(hit.target, skill, amount * 0.5).on(format!(
+                            "foe:{}",
+                            hit.source.map_or("the world".into(), |a| name_of(&names, a))
+                        )));
+                }
+            }
+            if v.owns_health && !v.down {
+                v.health -= amount;
+                if hit.kind != DamageKind::Bleed {
+                    v.since_hurt_s = 0.0;
+                    if physical(hit.kind) {
+                        v.poise = (v.poise - amount * 0.5).max(0.0);
+                    }
+                }
+                if v.health <= 0.0 {
+                    v.health = 0.0;
+                    v.down = true;
+                    died.write(Died {
+                        entity: hit.target,
+                        killer: hit.source,
+                        cause: hit.kind,
+                        point: hit.point,
+                    });
+                    events.push(RpgEvent::Down { who: hit.target });
+                }
+            }
+        }
+        let Some(attacker) = hit.source else {
+            continue;
+        };
+        if attacker == hit.target || !physical(hit.kind) {
+            continue;
+        }
+        if let Ok(bag) = attackers.get(attacker) {
+            let skill = bag
+                .main_hand(&records)
+                .map(|d| {
+                    d.skill
+                        .clone()
+                        .unwrap_or_else(|| class_skill(d.class).to_string())
+                })
+                .unwrap_or_else(|| "unarmed".to_string());
+            uses.write(
+                SkillUse::new(attacker, &skill, hit.amount)
+                    .on(format!("foe:{}", name_of(&names, hit.target))),
+            );
+        }
+    }
+}
+
+/// A blocked blow teaches the shield (or the parrying weapon).
+pub fn blocks(
+    mut hits: MessageReader<BodyHit>,
+    mut uses: MessageWriter<SkillUse>,
+    bags: Query<&Belongings, With<Skills>>,
+    records: Res<RpgRecords>,
+    names: Query<&Name>,
+) {
+    for hit in hits.read() {
+        if hit.blocked_by.is_none() {
+            continue;
+        }
+        let Ok(bag) = bags.get(hit.target) else {
+            continue;
+        };
+        let skill = match bag.off_hand(&records) {
+            Some(d) if d.class == ItemClass::Shield => "shields".to_string(),
+            _ => bag
+                .main_hand(&records)
+                .map(|d| {
+                    d.skill
+                        .clone()
+                        .unwrap_or_else(|| class_skill(d.class).to_string())
+                })
+                .unwrap_or_else(|| "unarmed".into()),
+        };
+        let xp = 4.0 + (hit.energy_j / 20.0).min(16.0);
+        let foe = hit
+            .attacker
+            .map_or("someone".into(), |a| name_of(&names, a));
+        uses.write(SkillUse::new(hit.target, &skill, xp).on(format!("foe:{foe}")));
+    }
+}
+
+/// Killing teaches the killer: character experience for the victim's level (deeds count, not
+/// only skill points: wiki play/progression.md, "Experience").
+pub fn kills(
+    mut deaths: MessageReader<Died>,
+    mut killers: Query<&mut Progress>,
+    settings: Res<RpgSettings>,
+    mut events: ResMut<RpgEvents>,
+) {
+    for d in deaths.read() {
+        let Some(k) = d.killer else { continue };
+        if k == d.entity {
+            continue;
+        }
+        let level = killers.get(d.entity).map_or(1, |p| p.level).max(1);
+        if let Ok(mut p) = killers.get_mut(k) {
+            let mut out = Vec::new();
+            p.gain_xp(k, settings.kill_xp * level as f32, &mut out);
+            events.0.extend(out);
+        }
+    }
+}
+
+/// Every [`SkillUse`] this frame, applied.
+pub fn skill_uses(
+    mut uses: MessageReader<SkillUse>,
+    mut bodies: Query<(&mut Skills, Option<&mut Progress>)>,
+    records: Res<RpgRecords>,
+    settings: Res<RpgSettings>,
+    mut events: ResMut<RpgEvents>,
+) {
+    for u in uses.read() {
+        let Ok((mut skills, progress)) = bodies.get_mut(u.who) else {
+            continue;
+        };
+        let mut out = Vec::new();
+        let mut p = progress;
+        skills::apply_use(
+            u.who,
+            &mut skills,
+            p.as_deref_mut(),
+            u,
+            &records,
+            &settings,
+            &mut out,
+        );
+        events.0.extend(out);
+    }
+}
+
+/// Distance and height a body has moved, per kind of movement, until it is worth a lesson.
+#[derive(Component, Debug, Clone, Default)]
+pub struct MotionTally {
+    last: Option<DVec3>,
+    was_air: bool,
+    air_top: f64,
+    athletics: f32,
+    climbing: f32,
+    acrobatics: f32,
+    sneak: f32,
+}
+
+/// Sprinting and swimming teach Athletics, climbing Climbing, wall runs, mantles and long
+/// falls landed Acrobatics, moving while crouched a little Sneak.
+#[allow(clippy::type_complexity)]
+pub fn motion(
+    mut commands: Commands,
+    mut bodies: Query<
+        (
+            Entity,
+            &Transform,
+            &LocomotionState,
+            Option<&mut MotionTally>,
+            Option<&CharacterStats>,
+        ),
+        With<Skills>,
+    >,
+    mut uses: MessageWriter<SkillUse>,
+    settings: Res<RpgSettings>,
+) {
+    if !settings.motion_xp {
+        return;
+    }
+    for (e, t, loc, tally, stats) in &mut bodies {
+        let Some(mut tally) = tally else {
+            commands.entity(e).insert(MotionTally {
+                last: Some(t.translation),
+                ..Default::default()
+            });
+            continue;
+        };
+        let p = t.translation;
+        let Some(last) = tally.last.replace(p) else {
+            continue;
+        };
+        let step = p - last;
+        // Teleports and world shifts are not walks.
+        if step.length() > 20.0 {
+            tally.was_air = false;
+            continue;
+        }
+        let h = (step.x * step.x + step.z * step.z).sqrt() as f32;
+        let dy = step.y as f32;
+        match loc.mode {
+            LocomotionMode::Sprint => tally.athletics += 0.1 * h,
+            LocomotionMode::Swim => tally.athletics += 0.15 * h,
+            LocomotionMode::Climb => tally.climbing += 0.5 * dy.abs() + 0.1 * h,
+            LocomotionMode::WallRun => tally.acrobatics += 0.3 * h,
+            LocomotionMode::Mantle => tally.acrobatics += 0.5 * dy.max(0.0),
+            LocomotionMode::Crouch if h > 0.0 => tally.sneak += 0.02 * h,
+            _ => {}
+        }
+        let air = !loc.grounded && matches!(loc.mode, LocomotionMode::Air);
+        if air {
+            if !tally.was_air {
+                tally.air_top = p.y;
+            }
+            tally.air_top = tally.air_top.max(p.y);
+        } else if tally.was_air {
+            let fall = (tally.air_top - p.y) as f32;
+            if fall > 2.5 {
+                let safe = stats.map_or(3.0, |s| s.safe_fall_m).max(1.0);
+                uses.write(
+                    SkillUse::new(e, "acrobatics", 3.0 * fall).difficulty(50.0 * fall / safe),
+                );
+            }
+        }
+        let t = &mut *tally;
+        t.was_air = air;
+        for (skill, bucket) in [
+            ("athletics", &mut t.athletics),
+            ("climbing", &mut t.climbing),
+            ("acrobatics", &mut t.acrobatics),
+            ("sneak", &mut t.sneak),
+        ] {
+            if *bucket >= 2.0 {
+                uses.write(SkillUse::new(e, skill, *bucket));
+                *bucket = 0.0;
+            }
+        }
+    }
+}
+
+/// Vital maxima follow attributes, level, magic and armour; stamina mirrors the movement
+/// module's while it keeps one; the rest regenerate; food and potions heal over time.
+#[allow(clippy::type_complexity)]
+pub fn vitals(
+    time: Res<Time>,
+    clock: Option<Res<GameClock>>,
+    settings: Res<RpgSettings>,
+    records: Res<RpgRecords>,
+    mut bodies: Query<(
+        &mut Vitals,
+        &Attributes,
+        Option<&mut Progress>,
+        Option<&mut Skills>,
+        Option<&CharacterStats>,
+        Option<&LocomotionState>,
+    )>,
+) {
+    let dt = time.delta_secs();
+    if dt <= 0.0 {
+        return;
+    }
+    let game_dt = match &clock {
+        Some(c) => c.game_seconds(f64::from(dt)) as f32,
+        None => dt * settings.timescale,
+    };
+    for (mut v, a, progress, skills, stats, loc) in &mut bodies {
+        let (level, being) = progress
+            .as_ref()
+            .map_or((1, Default::default()), |p| (p.level, p.being));
+        let best_magic = skills.as_ref().map_or(0, |s| s.best_magic(&records));
+        let poise = stats.map_or(0.0, |s| s.armour_poise);
+        let max = stats::maxima(a, level, being, best_magic, poise);
+        let v = &mut *v;
+        for (cur, top, new) in [
+            (&mut v.health, &mut v.max_health, max[0]),
+            (&mut v.stamina, &mut v.max_stamina, max[1]),
+            (&mut v.mana, &mut v.max_mana, max[2]),
+            (&mut v.poise, &mut v.max_poise, max[3]),
+        ] {
+            if new > *top {
+                *cur += new - *top;
+            }
+            *top = new;
+            *cur = cur.clamp(0.0, new);
+        }
+        v.since_hurt_s += dt;
+        if settings.regen {
+            match loc {
+                Some(l) => v.stamina = l.stamina.clamp(0.0, 1.0) * v.max_stamina,
+                None => {
+                    let k = 1.0 + stats.map_or(0.0, |s| s.costs.stamina_regen);
+                    v.stamina = (v.stamina + 0.25 * v.max_stamina * k * dt).min(v.max_stamina);
+                }
+            }
+            if v.since_hurt_s > 3.0 {
+                v.poise = (v.poise + 0.5 * v.max_poise * dt).min(v.max_poise);
+            }
+            let mana_rate = 0.01 + 0.002 * a.attunement as f32;
+            v.mana = (v.mana + mana_rate * v.max_mana * dt).min(v.max_mana);
+            if !v.down && v.since_hurt_s > 10.0 {
+                let rate = 0.004 * (1.0 + a.endurance as f32 / 10.0);
+                v.health = (v.health + rate * v.max_health * dt).min(v.max_health);
+            }
+        }
+        if v.healing > 0.0 {
+            let h = v.healing.min(v.healing_rate.max(1.0) * dt);
+            v.healing -= h;
+            v.health = (v.health + h).min(v.max_health);
+        }
+        if v.down && v.health > 0.0 {
+            v.down = false;
+        }
+        if let Some(mut p) = progress
+            && p.rested_s > 0.0
+        {
+            p.rested_s = (p.rested_s - game_dt).max(0.0);
+        }
+        if let Some(mut s) = skills
+            && !s.heat.is_empty()
+        {
+            skills::cool(&mut s, dt, settings.novelty_half_life_s);
+        }
+    }
+}
+
+/// What is worn sets the combat contract (`Loadout`, `CombatSkills`), the look
+/// (`Appearance`) and the derived numbers ([`CharacterStats`]).
+#[allow(clippy::type_complexity)]
+pub fn equipment(
+    mut commands: Commands,
+    records: Res<RpgRecords>,
+    mut bodies: Query<(
+        Entity,
+        &mut Belongings,
+        Option<&Skills>,
+        Option<&Attributes>,
+        Option<&Progress>,
+        Option<&mut Loadout>,
+        Option<&mut CombatSkills>,
+        Option<&mut Appearance>,
+        Option<&mut CharacterStats>,
+    )>,
+) {
+    let no_skills = Skills::default();
+    let no_attributes = Attributes::default();
+    for (e, mut bag, skills, attrs, progress, loadout, combat, look, stats) in &mut bodies {
+        let skills = skills.unwrap_or(&no_skills);
+        let a = attrs.unwrap_or(&no_attributes);
+        let being = progress.map_or(Default::default(), |p| p.being);
+        let new_stats = derive(&bag, skills, a, being, &records);
+        match stats {
+            Some(mut s) => {
+                if *s != new_stats {
+                    *s = new_stats;
+                }
+            }
+            None => {
+                commands.entity(e).insert(new_stats);
+            }
+        }
+        let main = bag.main_hand(&records);
+        let off = bag.off_hand(&records);
+        let new_loadout = Loadout {
+            main: main.map_or(ItemClass::None, |d| d.class),
+            off: off.map_or(ItemClass::None, |d| d.class),
+            two_handed: main.is_some_and(|d| d.two_handed || d.class.needs_both_hands()),
+        };
+        match loadout {
+            Some(mut l) => {
+                if *l != new_loadout {
+                    *l = new_loadout;
+                }
+            }
+            None => {
+                commands.entity(e).insert(new_loadout);
+            }
+        }
+        let best_magic = skills.best_magic(&records);
+        let new_combat = CombatSkills {
+            weapons: CLASSES
+                .iter()
+                .map(|&c| {
+                    let level = if c == ItemClass::SpellFocus {
+                        best_magic
+                    } else {
+                        skills.level(class_skill(c))
+                    };
+                    (c, level as f32 / 100.0)
+                })
+                .collect(),
+            off_hand: skills.level("off_hand") as f32 / 100.0,
+        };
+        match combat {
+            Some(mut c) => {
+                if *c != new_combat {
+                    *c = new_combat;
+                }
+            }
+            None => {
+                commands.entity(e).insert(new_combat);
+            }
+        }
+        if bag.dirty {
+            bag.dirty = false;
+            if let Some(mut look) = look {
+                dress(&bag, &records, &mut look);
+            }
+        }
+    }
+}
+
+/// Puts what is worn on the body's look. Leaves the look alone when nothing worn has one.
+pub fn dress(bag: &Belongings, records: &RpgRecords, a: &mut Mut<Appearance>) {
+    let worn: Vec<_> = bag.worn(records).collect();
+    if !worn.iter().any(|(_, d)| d.look.is_some()) {
+        return;
+    }
+    let look_in = |slot: Slot| {
+        worn.iter()
+            .find(|(s, d)| {
+                s.worn == Some(slot) || (slot == Slot::Body && d.slots.contains(&Slot::Body))
+            })
+            .and_then(|(_, d)| d.look.as_ref())
+    };
+    let clothes = look_in(Slot::Clothes);
+    let body = look_in(Slot::Body);
+    let legs = worn
+        .iter()
+        .find(|(_, d)| d.slots.contains(&Slot::Legs))
+        .and_then(|(_, d)| d.look.as_ref());
+    let head = worn
+        .iter()
+        .find(|(_, d)| d.slots.contains(&Slot::Head))
+        .and_then(|(_, d)| d.look.as_ref());
+    let pick = |f: &dyn Fn(&crate::items::ItemLook) -> Option<String>,
+                order: &[Option<&crate::items::ItemLook>]| {
+        order.iter().flatten().find_map(|l| f(l))
+    };
+    let top = pick(&|l| l.top.clone(), &[body, clothes]).unwrap_or_else(|| "none".into());
+    let top_color = [body, clothes].iter().flatten().find_map(|l| l.top_color);
+    let bottom =
+        pick(&|l| l.bottom.clone(), &[legs, clothes, body]).unwrap_or_else(|| "shorts".into());
+    let bottom_color = [legs, clothes, body]
+        .iter()
+        .flatten()
+        .find_map(|l| l.bottom_color);
+    let headgear = pick(&|l| l.headgear.clone(), &[head]).unwrap_or_else(|| "none".into());
+    let accent_on = pick(&|l| l.accent_on.clone(), &[clothes, body]);
+    let accent = [clothes, body].iter().flatten().find_map(|l| l.accent);
+    let mut hide: Vec<String> = Vec::new();
+    for (_, d) in &worn {
+        for h in d.look.iter().flat_map(|l| l.hide.iter()) {
+            if !hide.contains(h) {
+                hide.push(h.clone());
+            }
+        }
+    }
+    let o = &a.outfit;
+    let changed = o.top != top
+        || o.bottom != bottom
+        || top_color.is_some_and(|c| c != o.top_color)
+        || bottom_color.is_some_and(|c| c != o.bottom_color)
+        || accent_on.as_ref().is_some_and(|x| *x != o.accent_on)
+        || accent.is_some_and(|c| c != o.accent)
+        || a.headgear != headgear
+        || a.hide != hide;
+    if !changed {
+        return;
+    }
+    let a = &mut **a;
+    a.outfit.top = top;
+    a.outfit.bottom = bottom;
+    if let Some(c) = top_color {
+        a.outfit.top_color = c;
+    }
+    if let Some(c) = bottom_color {
+        a.outfit.bottom_color = c;
+    }
+    a.outfit.accent_on = accent_on.unwrap_or_else(|| "none".into());
+    if let Some(c) = accent {
+        a.outfit.accent = c;
+    }
+    a.headgear = headgear;
+    a.hide = hide;
+}
+
+/// The derived numbers of a body.
+pub fn derive(
+    bag: &Belongings,
+    skills: &Skills,
+    a: &Attributes,
+    being: stats::Being,
+    records: &RpgRecords,
+) -> CharacterStats {
+    let mut s = CharacterStats {
+        carried_kg: bag.weight(records),
+        carry_limit_kg: stats::carry_limit(a),
+        followers: stats::followers(a),
+        safe_fall_m: stats::safe_fall_m(a, skills.level("acrobatics"), being),
+        ..Default::default()
+    };
+    let mut keep = [1.0f32; 3];
+    let mut clothes = 0.0f32;
+    for (stack, d) in bag.worn(records) {
+        s.carry_limit_kg += d.carry_bonus_kg;
+        s.sneak_bonus += d.sneak;
+        s.spell_power += d.spell_power;
+        s.fizzle += d.fizzle;
+        for (k, el) in ["fire", "frost", "storm"].into_iter().enumerate() {
+            if let Some(r) = d.resist.get(el) {
+                keep[k] *= 1.0 - r.clamp(0.0, 1.0);
+            }
+        }
+        let Some(arm) = d.armour else { continue };
+        let condition = 0.5 + 0.5 * stack.condition.clamp(0.0, 1.0);
+        if d.slots.contains(&Slot::Clothes) {
+            clothes = clothes.max(arm.rating * condition);
+            continue;
+        }
+        if arm.weight > ArmourWeight::Clothing {
+            s.armour_weight = s.armour_weight.max(arm.weight);
+        }
+        s.armour_poise += arm.poise;
+        for (k, piece) in Slot::PIECES.into_iter().enumerate() {
+            if !d.slots.contains(&piece) {
+                continue;
+            }
+            let first = d.slots.first() == Some(&piece) || piece == Slot::Body;
+            let r = if first || arm.rating_elsewhere <= 0.0 {
+                arm.rating
+            } else {
+                arm.rating_elsewhere
+            };
+            s.armour[k] = s.armour[k].max(r * condition);
+        }
+    }
+    // Clothes under armour: their rating on the body, half on arms and legs, where bare.
+    for (k, f) in [(2usize, 1.0f32), (3, 0.5), (5, 0.5)] {
+        if s.armour[k] <= 0.0 {
+            s.armour[k] = clothes * f;
+        }
+    }
+    s.resist_fire = 1.0 - keep[0];
+    s.resist_frost = 1.0 - keep[1];
+    s.resist_storm = 1.0 - keep[2];
+    let mut costs = s.armour_weight.costs();
+    if s.armour_weight >= ArmourWeight::Medium {
+        let cut = match skills.rank("heavy_armour") {
+            Rank::Adept => 0.25,
+            r if r >= Rank::Expert => 0.5,
+            _ => 0.0,
+        };
+        costs.stamina_regen *= 1.0 - cut;
+        costs.sprint *= 1.0 - cut;
+        costs.fizzle *= 1.0 - cut;
+    }
+    s.costs = costs;
+    s.fizzle += costs.fizzle;
+    s.overloaded = s.carried_kg > s.carry_limit_kg;
+    let main = bag.main_hand(records);
+    let skill = main
+        .map(|d| {
+            d.skill
+                .clone()
+                .unwrap_or_else(|| class_skill(d.class).to_string())
+        })
+        .unwrap_or_else(|| "unarmed".into());
+    let rank = skills.rank(&skill);
+    let base = main.map_or(FIST_DAMAGE, |d| d.damage);
+    let melee = main.is_none_or(|d| !matches!(d.class, ItemClass::Bow | ItemClass::Firearm));
+    s.damage_mult = rank.damage_mult() * if melee { stats::strength_mult(a) } else { 1.0 };
+    s.melee_damage = base * s.damage_mult;
+    s.weapon_skill = skill;
+    s.swing_speed = 1.0 + rank.speed_bonus();
+    s
+}
+
+/// The clock jumped (a wait, a sleep, a ride): the hours heal, rest and cool as if lived.
+pub fn waited(
+    mut skips: MessageReader<TimeSkipped>,
+    mut bodies: Query<(&mut Vitals, Option<&mut Progress>, Option<&mut Skills>)>,
+    settings: Res<RpgSettings>,
+) {
+    let hours: f64 = skips.read().map(|s| s.hours.max(0.0)).sum();
+    if hours <= 0.0 {
+        return;
+    }
+    let h = hours as f32;
+    for (mut v, progress, skills) in &mut bodies {
+        if !v.down {
+            // A night's sleep (8 hours) brings health all the way back.
+            let heal = v.max_health * (h / 8.0).min(1.0);
+            v.health = (v.health + heal).min(v.max_health);
+        }
+        v.stamina = v.max_stamina;
+        v.mana = v.max_mana;
+        v.poise = v.max_poise;
+        v.healing = 0.0;
+        if let Some(mut p) = progress {
+            p.rested_s = (p.rested_s - h * 3600.0).max(0.0);
+        }
+        if let Some(mut s) = skills {
+            skills::cool(&mut s, h * 3600.0, settings.novelty_half_life_s);
+        }
+    }
+}

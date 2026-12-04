@@ -1,0 +1,14 @@
+[package]
+name = "engine_rpg"
+description = "The RPG's rules: six attributes, four vitals, 42 skills that rise by use, levels and perks, items as records, belongings and equipment, pickups, containers and leveled loot, origins, traders and trainers (`rpg.*` API)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+engine_world.workspace = true
+bevy_ecs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

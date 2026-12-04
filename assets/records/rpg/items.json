@@ -1,0 +1,4010 @@
+{
+ "kind": "item",
+ "records": [
+  {
+   "id": "arrow",
+   "name": "Arrow",
+   "category": "ammo",
+   "type": "Arrows",
+   "weight_kg": 0.05,
+   "value_chits": 1,
+   "stack": 999,
+   "rarity": "Common"
+  },
+  {
+   "id": "bodkin_arrow",
+   "name": "Bodkin arrow",
+   "category": "ammo",
+   "type": "Arrows",
+   "weight_kg": 0.05,
+   "value_chits": 3,
+   "stack": 999,
+   "effect": "Ignores a quarter of armour",
+   "rarity": "Common"
+  },
+  {
+   "id": "broadhead_arrow",
+   "name": "Broadhead arrow",
+   "category": "ammo",
+   "type": "Arrows",
+   "weight_kg": 0.05,
+   "value_chits": 5,
+   "stack": 999,
+   "effect": "Wounds bleed",
+   "rarity": "Common"
+  },
+  {
+   "id": "ash_coat",
+   "name": "Ash coat",
+   "category": "armour",
+   "type": "Medium",
+   "effect": "Heavy and soaked: Fire −50% for a minute, then it steams",
+   "where": "The Covenant of Ash, Orath",
+   "value_chits": 300,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 7.0,
+   "armour": {
+    "weight": "Medium",
+    "rating": 10,
+    "poise": 6
+   },
+   "look": {
+    "top": "mail"
+   },
+   "resist": {
+    "fire": 0.5
+   },
+   "stack": 1
+  },
+  {
+   "id": "atlas_bastion_set",
+   "name": "Atlas Bastion set",
+   "category": "armour",
+   "type": "Heavy",
+   "effect": "Tessara's heaviest force armour; Anchor Greaves halve knockback",
+   "where": "The Aegis of Tessara",
+   "value_chits": 0,
+   "rarity": "Fine",
+   "for_sale": false,
+   "slots": [
+    "body",
+    "arms",
+    "legs",
+    "head",
+    "hands",
+    "feet",
+    "neck"
+   ],
+   "weight_kg": 24.0,
+   "armour": {
+    "weight": "Heavy",
+    "rating": 32,
+    "rating_elsewhere": 32,
+    "poise": 30
+   },
+   "look": {
+    "top": "mail",
+    "bottom": "hose",
+    "headgear": "mail_coif"
+   },
+   "stack": 1
+  },
+  {
+   "id": "boots",
+   "name": "Boots",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "feet"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 4,
+    "poise": 0.5
+   },
+   "weight_kg": 0.8,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "bough_cohort_plate",
+   "name": "Bough Cohort plate",
+   "category": "armour",
+   "type": "Medium",
+   "effect": "Dark resin plates over woven bark: medium armour that weighs like light",
+   "where": "Orravell",
+   "value_chits": 400,
+   "rarity": "Fine",
+   "slots": [
+    "body",
+    "arms",
+    "legs",
+    "head",
+    "hands",
+    "feet",
+    "neck"
+   ],
+   "weight_kg": 12.0,
+   "armour": {
+    "weight": "Medium",
+    "rating": 20,
+    "rating_elsewhere": 16,
+    "poise": 15
+   },
+   "look": {
+    "top": "mail",
+    "bottom": "hose",
+    "headgear": "mail_coif"
+   },
+   "stack": 1
+  },
+  {
+   "id": "bracers",
+   "name": "Bracers",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "arms"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 4,
+    "poise": 0.8
+   },
+   "weight_kg": 1.2,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "brigandine",
+   "name": "Brigandine",
+   "category": "armour",
+   "type": "Medium",
+   "slots": [
+    "body"
+   ],
+   "armour": {
+    "weight": "Medium",
+    "rating": 16,
+    "poise": 5.2
+   },
+   "weight_kg": 6.04,
+   "value_chits": 114,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.2,
+     0.05,
+     0.04
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "brinewing_faced_coat",
+   "name": "Brinewing-faced coat",
+   "category": "armour",
+   "type": "Medium",
+   "effect": "Brinewing scale: Fire and Frost halved",
+   "where": "Made to order in Keth Veyra, for keepers and the very rich",
+   "value_chits": 3000,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 7.0,
+   "armour": {
+    "weight": "Medium",
+    "rating": 18,
+    "poise": 6
+   },
+   "look": {
+    "top": "mail"
+   },
+   "resist": {
+    "fire": 0.5,
+    "frost": 0.5
+   },
+   "stack": 1
+  },
+  {
+   "id": "collar",
+   "name": "Collar",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "neck"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 3,
+    "poise": 0.3
+   },
+   "weight_kg": 0.48,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "cork_vest",
+   "name": "Cork vest",
+   "category": "armour",
+   "type": "Light",
+   "effect": "You float, even in mail",
+   "where": "Vantress",
+   "value_chits": 30,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 3.0,
+   "armour": {
+    "weight": "Light",
+    "rating": 4,
+    "poise": 2
+   },
+   "look": {
+    "top": "gambeson"
+   },
+   "stack": 1
+  },
+  {
+   "id": "crawler_shell_jack",
+   "name": "Crawler-shell jack",
+   "category": "armour",
+   "type": "Light",
+   "effect": "Echo-crawler shell: makes no sound at all",
+   "where": "Made from echo-crawler shells",
+   "value_chits": 200,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 3.0,
+   "armour": {
+    "weight": "Light",
+    "rating": 9,
+    "poise": 2
+   },
+   "look": {
+    "top": "gambeson"
+   },
+   "stack": 1
+  },
+  {
+   "id": "cuirass",
+   "name": "Cuirass",
+   "category": "armour",
+   "type": "Heavy",
+   "slots": [
+    "body"
+   ],
+   "armour": {
+    "weight": "Heavy",
+    "rating": 28,
+    "poise": 10.5
+   },
+   "weight_kg": 9.1,
+   "value_chits": 420,
+   "rarity": "Common",
+   "look": {
+    "top": "mail",
+    "top_color": [
+     0.09,
+     0.09,
+     0.1
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "frost_lynx_cloak",
+   "name": "Frost lynx cloak",
+   "category": "armour",
+   "type": "Light",
+   "effect": "White fur: hides you in snow, Frost −50%",
+   "where": "Made from frost lynx pelts",
+   "value_chits": 300,
+   "rarity": "Fine",
+   "slots": [
+    "back"
+   ],
+   "weight_kg": 2.0,
+   "armour": {
+    "weight": "Light",
+    "rating": 4,
+    "poise": 0
+   },
+   "resist": {
+    "frost": 0.5
+   },
+   "stack": 1
+  },
+  {
+   "id": "gauntlets",
+   "name": "Gauntlets",
+   "category": "armour",
+   "type": "Heavy",
+   "slots": [
+    "hands"
+   ],
+   "armour": {
+    "weight": "Heavy",
+    "rating": 18,
+    "poise": 1.8
+   },
+   "weight_kg": 1.56,
+   "value_chits": 72,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "gloves",
+   "name": "Gloves",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "hands"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 3,
+    "poise": 0.3
+   },
+   "weight_kg": 0.48,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "gorget",
+   "name": "Gorget",
+   "category": "armour",
+   "type": "Heavy",
+   "slots": [
+    "neck"
+   ],
+   "armour": {
+    "weight": "Heavy",
+    "rating": 22,
+    "poise": 1.8
+   },
+   "weight_kg": 1.56,
+   "value_chits": 72,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "helm",
+   "name": "Helm",
+   "category": "armour",
+   "type": "Heavy",
+   "slots": [
+    "head"
+   ],
+   "armour": {
+    "weight": "Heavy",
+    "rating": 24,
+    "poise": 3.0
+   },
+   "weight_kg": 2.6,
+   "value_chits": 120,
+   "rarity": "Common",
+   "look": {
+    "headgear": "mail_coif"
+   },
+   "stack": 1
+  },
+  {
+   "id": "hushwalker_cloak",
+   "name": "Hushwalker cloak",
+   "category": "armour",
+   "type": "Light",
+   "effect": "Living moss over soft hooked boots: nearly silent on bark and stone (Sneak +15)",
+   "where": "Orravell's scouts",
+   "value_chits": 300,
+   "rarity": "Fine",
+   "slots": [
+    "back"
+   ],
+   "weight_kg": 2.0,
+   "armour": {
+    "weight": "Light",
+    "rating": 4,
+    "poise": 0
+   },
+   "sneak": 15,
+   "stack": 1
+  },
+  {
+   "id": "jerkin",
+   "name": "Jerkin",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "body"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 6,
+    "poise": 1.8
+   },
+   "weight_kg": 2.8,
+   "value_chits": 19,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.16,
+     0.11,
+     0.07
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "keepers_oilskin",
+   "name": "Keeper's oilskin",
+   "category": "armour",
+   "type": "Light",
+   "effect": "Sheds water and heat: Fire −20%, and rain never chills you",
+   "where": "Keth Veyra",
+   "value_chits": 200,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 3.0,
+   "armour": {
+    "weight": "Light",
+    "rating": 6,
+    "poise": 2
+   },
+   "look": {
+    "top": "gambeson"
+   },
+   "resist": {
+    "fire": 0.2
+   },
+   "stack": 1
+  },
+  {
+   "id": "lacquered_jack",
+   "name": "Lacquered jack",
+   "category": "armour",
+   "type": "Light",
+   "effect": "Blackwater-lacquered against rot; every Lowwater crew wears one",
+   "where": "Vantress",
+   "value_chits": 80,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 3.0,
+   "armour": {
+    "weight": "Light",
+    "rating": 8,
+    "poise": 2
+   },
+   "look": {
+    "top": "gambeson"
+   },
+   "stack": 1
+  },
+  {
+   "id": "leather_cap",
+   "name": "Leather cap",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "head"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 5,
+    "poise": 0.5
+   },
+   "weight_kg": 0.8,
+   "value_chits": 6,
+   "rarity": "Common",
+   "look": {
+    "headgear": "hood"
+   },
+   "stack": 1
+  },
+  {
+   "id": "leather_leggings",
+   "name": "Leather leggings",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "legs"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 4,
+    "poise": 0.9
+   },
+   "weight_kg": 1.44,
+   "value_chits": 10,
+   "rarity": "Common",
+   "look": {
+    "bottom": "hose",
+    "bottom_color": [
+     0.07,
+     0.05,
+     0.035
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "mail_and_boots",
+   "name": "Mail and boots",
+   "category": "armour",
+   "type": "Medium",
+   "slots": [
+    "feet"
+   ],
+   "armour": {
+    "weight": "Medium",
+    "rating": 8,
+    "poise": 1.5
+   },
+   "weight_kg": 1.5,
+   "value_chits": 25,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "mail_chausses",
+   "name": "Mail chausses",
+   "category": "armour",
+   "type": "Medium",
+   "slots": [
+    "legs"
+   ],
+   "armour": {
+    "weight": "Medium",
+    "rating": 12,
+    "poise": 2.7
+   },
+   "weight_kg": 2.7,
+   "value_chits": 45,
+   "rarity": "Common",
+   "look": {
+    "bottom": "hose",
+    "bottom_color": [
+     0.05,
+     0.045,
+     0.04
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "mail_coif",
+   "name": "Mail coif",
+   "category": "armour",
+   "type": "Medium",
+   "slots": [
+    "head",
+    "neck"
+   ],
+   "armour": {
+    "weight": "Medium",
+    "rating": 12,
+    "poise": 0.9
+   },
+   "weight_kg": 2.4,
+   "value_chits": 15,
+   "rarity": "Common",
+   "look": {
+    "headgear": "mail_coif"
+   },
+   "stack": 1
+  },
+  {
+   "id": "mail_mittens",
+   "name": "Mail mittens",
+   "category": "armour",
+   "type": "Medium",
+   "slots": [
+    "hands"
+   ],
+   "armour": {
+    "weight": "Medium",
+    "rating": 8,
+    "poise": 0.9
+   },
+   "weight_kg": 0.9,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "mail_shirt",
+   "name": "Mail shirt",
+   "category": "armour",
+   "type": "Medium",
+   "slots": [
+    "body"
+   ],
+   "armour": {
+    "weight": "Medium",
+    "rating": 14,
+    "poise": 5.2
+   },
+   "weight_kg": 5.25,
+   "value_chits": 88,
+   "rarity": "Common",
+   "look": {
+    "top": "mail",
+    "top_color": [
+     0.12,
+     0.1,
+     0.08
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "mail_sleeves",
+   "name": "Mail sleeves",
+   "category": "armour",
+   "type": "Medium",
+   "slots": [
+    "arms"
+   ],
+   "armour": {
+    "weight": "Medium",
+    "rating": 12,
+    "poise": 2.2
+   },
+   "weight_kg": 2.25,
+   "value_chits": 38,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "matriarchs_shell",
+   "name": "Matriarch's shell",
+   "category": "armour",
+   "type": "Light",
+   "effect": "The Matriarch's plates: medium protection, silent footsteps",
+   "where": "The Echo Galleries; see Relics",
+   "value_chits": 0,
+   "rarity": "Storied",
+   "for_sale": false,
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 3.0,
+   "armour": {
+    "weight": "Light",
+    "rating": 14,
+    "poise": 2
+   },
+   "look": {
+    "top": "gambeson"
+   },
+   "stack": 1
+  },
+  {
+   "id": "plate_arms",
+   "name": "Plate arms",
+   "category": "armour",
+   "type": "Heavy",
+   "slots": [
+    "arms"
+   ],
+   "armour": {
+    "weight": "Heavy",
+    "rating": 24,
+    "poise": 4.5
+   },
+   "weight_kg": 3.9,
+   "value_chits": 180,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "plate_legs",
+   "name": "Plate legs",
+   "category": "armour",
+   "type": "Heavy",
+   "slots": [
+    "legs"
+   ],
+   "armour": {
+    "weight": "Heavy",
+    "rating": 26,
+    "poise": 5.4
+   },
+   "weight_kg": 4.68,
+   "value_chits": 216,
+   "rarity": "Common",
+   "look": {
+    "bottom": "hose",
+    "bottom_color": [
+     0.05,
+     0.05,
+     0.055
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "sabatons",
+   "name": "Sabatons",
+   "category": "armour",
+   "type": "Heavy",
+   "slots": [
+    "feet"
+   ],
+   "armour": {
+    "weight": "Heavy",
+    "rating": 20,
+    "poise": 3.0
+   },
+   "weight_kg": 2.6,
+   "value_chits": 120,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "spore_mask",
+   "name": "Spore-mask",
+   "category": "armour",
+   "type": "Clothing",
+   "effect": "Fungal filters: immune to smoke, gas and spores",
+   "where": "Rillvault",
+   "value_chits": 20,
+   "rarity": "Fine",
+   "slots": [
+    "head"
+   ],
+   "weight_kg": 0.4,
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "look": {
+    "headgear": "hood"
+   },
+   "stack": 1
+  },
+  {
+   "id": "aegis_sentinel_set",
+   "name": "Aegis Sentinel set",
+   "category": "clothing",
+   "type": "Clothing",
+   "effect": "Projects armour and a round shield when you are attacked; 60 hits on one power tile, then you are wearing a tunic",
+   "where": "The Aegis of Tessara",
+   "value_chits": 0,
+   "rarity": "Fine",
+   "for_sale": false,
+   "slots": [
+    "body",
+    "arms",
+    "legs",
+    "head",
+    "hands",
+    "feet",
+    "neck"
+   ],
+   "weight_kg": 3.0,
+   "armour": {
+    "weight": "Clothing",
+    "rating": 20,
+    "rating_elsewhere": 20,
+    "poise": 0
+   },
+   "look": {
+    "top": "shirt",
+    "bottom": "hose",
+    "headgear": "none"
+   },
+   "stack": 1
+  },
+  {
+   "id": "duelling_silks",
+   "name": "Duelling silks",
+   "category": "clothing",
+   "type": "Clothing",
+   "effect": "Stormglass threads: Storm −30%",
+   "where": "Sky City",
+   "value_chits": 600,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 1.5,
+   "armour": {
+    "weight": "Clothing",
+    "rating": 3,
+    "poise": 0
+   },
+   "look": {
+    "top": "shirt"
+   },
+   "resist": {
+    "storm": 0.3
+   },
+   "stack": 1
+  },
+  {
+   "id": "gleaners_sack",
+   "name": "Gleaner's sack",
+   "category": "clothing",
+   "type": "Clothing",
+   "weight_kg": 0.4,
+   "value_chits": 5,
+   "rarity": "Common",
+   "slots": [
+    "back"
+   ],
+   "carry_bonus_kg": 8.0,
+   "effect": "Carry 8 kg more",
+   "stack": 1
+  },
+  {
+   "id": "gliding_coat",
+   "name": "Gliding coat",
+   "category": "clothing",
+   "type": "Clothing",
+   "effect": "Its panels open into wings for a short, steep glide",
+   "where": "Sky City",
+   "value_chits": 500,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 1.5,
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "look": {
+    "top": "shirt"
+   },
+   "stack": 1
+  },
+  {
+   "id": "good_coat",
+   "name": "One good coat",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 120,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.03,
+     0.04,
+     0.09
+    ],
+    "bottom": "hose",
+    "bottom_color": [
+     0.02,
+     0.02,
+     0.03
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "grooms_coat",
+   "name": "Groom's coat",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 40,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.1,
+     0.07,
+     0.04
+    ],
+    "bottom": "trousers"
+   },
+   "stack": 1
+  },
+  {
+   "id": "hand_wraps",
+   "name": "Hand wraps",
+   "category": "clothing",
+   "type": "Clothing",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "rarity": "Common",
+   "slots": [
+    "hands"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 1,
+    "poise": 0
+   },
+   "effect": "Fists hit a little harder and hurt a little less",
+   "stack": 1
+  },
+  {
+   "id": "night_silk",
+   "name": "Night-silk",
+   "category": "clothing",
+   "type": "Clothing",
+   "effect": "Drinks light: Sneak +10 in shadow. Fashionable on the Boulevard, practical in the Eaves",
+   "where": "The Second City",
+   "value_chits": 400,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 1.5,
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "look": {
+    "top": "shirt"
+   },
+   "sneak": 10,
+   "stack": 1
+  },
+  {
+   "id": "plain_coat",
+   "name": "Plain coat",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "body"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0.0
+   },
+   "weight_kg": 1.05,
+   "value_chits": 14,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "plain_hood",
+   "name": "Plain hood",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "head"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 0,
+    "poise": 0.0
+   },
+   "weight_kg": 0.3,
+   "value_chits": 4,
+   "rarity": "Common",
+   "look": {
+    "headgear": "hood"
+   },
+   "stack": 1
+  },
+  {
+   "id": "plain_shoes",
+   "name": "Plain shoes",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "feet"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 1,
+    "poise": 0.0
+   },
+   "weight_kg": 0.3,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "porters_harness",
+   "name": "Porter's harness",
+   "category": "clothing",
+   "type": "Clothing",
+   "weight_kg": 1.5,
+   "value_chits": 15,
+   "rarity": "Common",
+   "slots": [
+    "back"
+   ],
+   "carry_bonus_kg": 15.0,
+   "effect": "Carry 15 kg more",
+   "stack": 1
+  },
+  {
+   "id": "ridge_goat_wool_coat",
+   "name": "Ridge-goat wool coat",
+   "category": "clothing",
+   "type": "Clothing",
+   "effect": "The warmest cloth on the continent: cold can't hurt you",
+   "where": "Highcairn, the Whitecrowns",
+   "value_chits": 200,
+   "rarity": "Fine",
+   "slots": [
+    "body"
+   ],
+   "weight_kg": 1.5,
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "look": {
+    "top": "shirt"
+   },
+   "stack": 1
+  },
+  {
+   "id": "sand_veil",
+   "name": "Sand veil",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 30,
+   "rarity": "Common",
+   "look": {
+    "top": "shirt",
+    "top_color": [
+     0.45,
+     0.38,
+     0.26
+    ],
+    "bottom": "trousers"
+   },
+   "effect": "Keeps glass dust and noon sun off the face",
+   "stack": 1
+  },
+  {
+   "id": "servants_livery",
+   "name": "Servant's livery",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 60,
+   "rarity": "Common",
+   "look": {
+    "top": "shirt",
+    "top_color": [
+     0.5,
+     0.47,
+     0.4
+    ],
+    "bottom": "trousers",
+    "bottom_color": [
+     0.03,
+     0.03,
+     0.04
+    ],
+    "accent": [
+     0.35,
+     0.03,
+     0.05
+    ],
+    "accent_on": "collar"
+   },
+   "stack": 1
+  },
+  {
+   "id": "work_clothes",
+   "name": "Work clothes",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 20,
+   "rarity": "Common",
+   "look": {
+    "top": "shirt",
+    "top_color": [
+     0.16,
+     0.12,
+     0.07
+    ],
+    "bottom": "trousers",
+    "bottom_color": [
+     0.06,
+     0.05,
+     0.035
+    ]
+   },
+   "stack": 1
+  },
+  {
+   "id": "cracked_clay_seal",
+   "name": "Cracked Clay Seal",
+   "category": "document",
+   "type": "Document",
+   "weight_kg": 0.05,
+   "value_chits": 0,
+   "rarity": "Common",
+   "effect": "A Registry number nobody will honour",
+   "quest": true,
+   "stack": 1
+  },
+  {
+   "id": "discharge_papers",
+   "name": "Discharge papers",
+   "category": "document",
+   "type": "Document",
+   "weight_kg": 0.05,
+   "value_chits": 0,
+   "rarity": "Common",
+   "effect": "\"Unfit\", stamped by the Crown Companies",
+   "quest": true,
+   "stack": 1
+  },
+  {
+   "id": "hushstone_gripped_rod",
+   "name": "Hushstone-gripped rod",
+   "category": "focus",
+   "type": "Spell foci",
+   "class": "SpellFocus",
+   "slots": [
+    "off_hand"
+   ],
+   "two_handed": false,
+   "spell_power": 0.1,
+   "fizzle": 0.0,
+   "effect": "Backlash from a fizzle never reaches your hand",
+   "weight_kg": 1.4,
+   "value_chits": 400,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "orb",
+   "name": "Orb",
+   "category": "focus",
+   "type": "Spell foci",
+   "class": "SpellFocus",
+   "slots": [
+    "off_hand"
+   ],
+   "two_handed": false,
+   "spell_power": 0.1,
+   "fizzle": -0.25,
+   "weight_kg": 0.8,
+   "value_chits": 200,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "pilgrims_staff",
+   "name": "Pilgrim's staff",
+   "category": "focus",
+   "type": "Spell foci",
+   "class": "SpellFocus",
+   "slots": [
+    "off_hand"
+   ],
+   "two_handed": true,
+   "spell_power": 0.05,
+   "fizzle": -0.05,
+   "weight_kg": 2.0,
+   "value_chits": 12,
+   "rarity": "Common",
+   "stack": 1,
+   "damage": 8,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "effect": "A walking staff the faiths of Orath bless; it steadies a spell a little"
+  },
+  {
+   "id": "ring",
+   "name": "Ring",
+   "category": "focus",
+   "type": "Spell foci",
+   "class": "SpellFocus",
+   "slots": [
+    "ring"
+   ],
+   "two_handed": false,
+   "spell_power": 0.05,
+   "fizzle": -0.05,
+   "weight_kg": 0.0,
+   "value_chits": 50,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "rod",
+   "name": "Rod",
+   "category": "focus",
+   "type": "Spell foci",
+   "class": "SpellFocus",
+   "slots": [
+    "off_hand"
+   ],
+   "two_handed": false,
+   "spell_power": 0.15,
+   "fizzle": -0.1,
+   "effect": "−10%, and 8 Crush in melee",
+   "weight_kg": 1.2,
+   "value_chits": 120,
+   "rarity": "Common",
+   "stack": 1,
+   "damage": 8,
+   "damage_kinds": [
+    "Blunt"
+   ]
+  },
+  {
+   "id": "staff",
+   "name": "Staff",
+   "category": "focus",
+   "type": "Spell foci",
+   "class": "SpellFocus",
+   "slots": [
+    "off_hand"
+   ],
+   "two_handed": true,
+   "spell_power": 0.2,
+   "fizzle": -0.15,
+   "effect": "−15%; two hands",
+   "weight_kg": 2.0,
+   "value_chits": 150,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "wand",
+   "name": "Wand",
+   "category": "focus",
+   "type": "Spell foci",
+   "class": "SpellFocus",
+   "slots": [
+    "off_hand"
+   ],
+   "two_handed": false,
+   "spell_power": 0.1,
+   "fizzle": -0.1,
+   "weight_kg": 0.3,
+   "value_chits": 80,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "ale",
+   "name": "Bottle of ale",
+   "category": "food",
+   "type": "Food",
+   "weight_kg": 0.5,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 20,
+   "use": {
+    "stamina": 30
+   }
+  },
+  {
+   "id": "apple",
+   "name": "Apple",
+   "category": "food",
+   "type": "Food",
+   "weight_kg": 0.15,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 4,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "cheese_wedge",
+   "name": "Wedge of cheese",
+   "category": "food",
+   "type": "Food",
+   "weight_kg": 0.3,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 20,
+   "use": {
+    "heal": 8,
+    "over_s": 40
+   }
+  },
+  {
+   "id": "festival_bread",
+   "name": "Festival bread",
+   "category": "food",
+   "type": "Food",
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 20,
+   "use": {
+    "heal": 10,
+    "over_s": 60
+   },
+   "effect": "Orath's festival loaf"
+  },
+  {
+   "id": "lamplight_cap",
+   "name": "Lamplight cap",
+   "category": "food",
+   "type": "Food",
+   "weight_kg": 0.05,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 99,
+   "use": {
+    "heal": 5,
+    "over_s": 30
+   },
+   "effect": "A glowing mushroom from Rillvault's warrens"
+  },
+  {
+   "id": "ration",
+   "name": "Travel ration",
+   "category": "food",
+   "type": "Food",
+   "weight_kg": 0.4,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 20,
+   "use": {
+    "heal": 15,
+    "over_s": 60
+   }
+  },
+  {
+   "id": "brinewing_feather",
+   "name": "Brinewing feather",
+   "category": "keepsake",
+   "type": "Keepsake",
+   "weight_kg": 0.02,
+   "value_chits": 30,
+   "rarity": "Common",
+   "effect": "Animals start one step calmer around you",
+   "stack": 1
+  },
+  {
+   "id": "forged_pass",
+   "name": "A forged pass",
+   "category": "keepsake",
+   "type": "Keepsake",
+   "weight_kg": 0.02,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "Gets you through one checkpoint once",
+   "stack": 1
+  },
+  {
+   "id": "lucky_chit",
+   "name": "A lucky chit",
+   "category": "keepsake",
+   "type": "Keepsake",
+   "weight_kg": 0.0,
+   "value_chits": 1,
+   "rarity": "Common",
+   "effect": "Once a day, a failed haggle or a fizzled spell gets one more try",
+   "stack": 1
+  },
+  {
+   "id": "mothers_whetstone",
+   "name": "Your mother's whetstone",
+   "category": "keepsake",
+   "type": "Keepsake",
+   "weight_kg": 0.3,
+   "value_chits": 5,
+   "rarity": "Common",
+   "effect": "Your blades dull half as fast, and sharpen in a moment",
+   "stack": 1
+  },
+  {
+   "id": "unopened_letter",
+   "name": "A letter you never opened",
+   "category": "keepsake",
+   "type": "Keepsake",
+   "weight_kg": 0.02,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "It names someone you have never met. Open it and a short quest begins",
+   "stack": 1
+  },
+  {
+   "id": "iron_key",
+   "name": "Iron key",
+   "category": "key",
+   "type": "Key",
+   "weight_kg": 0.05,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "stack": 1
+  },
+  {
+   "id": "avarren_heartwood",
+   "name": "Avarren heartwood",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Bows, staves, Life enchantments",
+   "where": "Orravell's great tree",
+   "capacity": "8, Life",
+   "weight_kg": 0.5,
+   "value_chits": 100,
+   "rarity": "Exotic",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "basin_glass",
+   "name": "Basin glass",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "The strongest enchantments, lenses, Glass Seals",
+   "where": "Sifting Basin",
+   "capacity": "12, anything",
+   "weight_kg": 0.5,
+   "value_chits": 2000,
+   "rarity": "Exotic",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "blackwater_lacquer",
+   "name": "Blackwater lacquer",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.5,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "bone",
+   "name": "Bone",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Dark enchantments, necromancy",
+   "where": "Anything dead",
+   "capacity": "6, dark only",
+   "weight_kg": 0.5,
+   "value_chits": 1,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "brinewing_scale",
+   "name": "Brinewing scale",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Armour against fire and cold",
+   "where": "Keth Veyra, shed in the rookery",
+   "capacity": "6, Fire and Frost",
+   "weight_kg": 0.5,
+   "value_chits": 200,
+   "rarity": "Exotic",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "cloudwater",
+   "name": "Cloudwater",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "The purest water on the continent, for potions",
+   "where": "Sky City's nets",
+   "capacity": "None",
+   "weight_kg": 0.5,
+   "value_chits": 3,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "cracked_pattern_tile",
+   "name": "Cracked pattern tile",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.4,
+   "value_chits": 15,
+   "rarity": "Common",
+   "effect": "Still hums when you hold it to a wall",
+   "quest": true,
+   "stack": 1
+  },
+  {
+   "id": "fungal_cloth",
+   "name": "Fungal cloth",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "glow",
+   "name": "Glow",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Light that needs no fire; a strong hallucinogen",
+   "where": "Vantress",
+   "capacity": "2, light and Mind",
+   "weight_kg": 0.5,
+   "value_chits": 50,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "gold",
+   "name": "Gold",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Coins, and Mind enchantments",
+   "where": "Mines everywhere",
+   "capacity": "5",
+   "weight_kg": 0.5,
+   "value_chits": 100,
+   "rarity": "Exotic",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "herbs",
+   "name": "Herbs",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.1,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "hushstone",
+   "name": "Hushstone",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Walls that swallow magic: prisons, vaults, workshops",
+   "where": "Veyrhold",
+   "capacity": "None: it drinks enchantments",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "hushstone_chip",
+   "name": "Hushstone chip",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.2,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 99,
+   "effect": "Drinks a little of any spell near it"
+  },
+  {
+   "id": "iron_ingot",
+   "name": "Iron ingot",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 1.0,
+   "value_chits": 5,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "lamplight_moss",
+   "name": "Lamplight moss",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "The cure for grey fever, and Life potions",
+   "where": "Rillvault's deep springs",
+   "capacity": "None",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "leather",
+   "name": "Leather",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.8,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "marrowfruit",
+   "name": "Marrowfruit",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Food that keeps for a season; medicine",
+   "where": "Oruvai",
+   "capacity": "None",
+   "weight_kg": 0.5,
+   "value_chits": 5,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "marsh_fibre",
+   "name": "Marsh fibre",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.3,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "nest_metal",
+   "name": "Pinch of nest-metal",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.01,
+   "value_chits": 25,
+   "rarity": "Common",
+   "stack": 99,
+   "effect": "Latticeback-sifted metal dust from the Sifting Basin"
+  },
+  {
+   "id": "patternwork_tiles",
+   "name": "Patternwork tiles",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Machines, power, signals",
+   "where": "Tessara",
+   "capacity": "6, but every pattern can be read",
+   "weight_kg": 0.5,
+   "value_chits": 30,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "silver",
+   "name": "Silver",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Coins, and blades that hurt vampires and werebeasts",
+   "where": "Mines everywhere",
+   "capacity": "4",
+   "weight_kg": 0.5,
+   "value_chits": 10,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "soul_gems",
+   "name": "Soul gems",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Power for the strongest dark enchantments",
+   "where": "Made by trapping a soul",
+   "capacity": "A source, not a vessel",
+   "weight_kg": 0.5,
+   "value_chits": 500,
+   "rarity": "Exotic",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "steel_ingot",
+   "name": "Steel ingot",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 1.0,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "stormglass",
+   "name": "Stormglass",
+   "category": "material",
+   "type": "Rare material",
+   "effect": "Storm enchantments, power cells, instruments",
+   "where": "Sky City",
+   "capacity": "10, Storm only",
+   "weight_kg": 0.5,
+   "value_chits": 100,
+   "rarity": "Exotic",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "timber",
+   "name": "Timber",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 2.0,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "candle",
+   "name": "Candle",
+   "category": "misc",
+   "type": "Misc",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "chit",
+   "name": "Chit",
+   "category": "money",
+   "type": "Money",
+   "weight_kg": 0.0,
+   "value_chits": 1,
+   "stack": 1000000,
+   "rarity": "Common"
+  },
+  {
+   "id": "blackroot",
+   "name": "Blackroot",
+   "category": "poison",
+   "type": "Poison",
+   "effect": "Kills within a day. The Root Ledger keeps it on the red pages",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "marsh_viper_venom",
+   "name": "Marsh viper venom",
+   "category": "poison",
+   "type": "Poison",
+   "effect": "Paralyses for a short time; Vantress sells the antidote too",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "nightcap",
+   "name": "Nightcap",
+   "category": "poison",
+   "type": "Poison",
+   "effect": "A sedative in a drink; heavy sleep for hours",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "silver_dust",
+   "name": "Silver dust",
+   "category": "poison",
+   "type": "Poison",
+   "effect": "Burns vampires and werebeasts where it touches them",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "slow_grey",
+   "name": "Slow grey",
+   "category": "poison",
+   "type": "Poison",
+   "effect": "A poison that imitates grey fever; it takes weeks, and looks natural",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "wolfsbane_coating",
+   "name": "Wolfsbane coating",
+   "category": "poison",
+   "type": "Poison",
+   "effect": "Weakens and slows; burns werebeasts",
+   "weight_kg": 0.3,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "ash_water",
+   "name": "Ash-water",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "The Covenant of Ash's remedy for burns and smoke",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py",
+   "use": {
+    "heal": 20,
+    "over_s": 10
+   }
+  },
+  {
+   "id": "berserk_draught",
+   "name": "Berserk draught",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Rage: more damage, less defence (You may not stop when the fight does)",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "bone_knit_salve",
+   "name": "Bone-knit salve",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Mends a fracture overnight, or unlocks a stiff joint",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "bull_tonic",
+   "name": "Bull tonic",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Stronger blows for a minute (Shaking hands afterwards)",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "choking_smoke",
+   "name": "Choking smoke",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Blinds and coughs; clears a corridor",
+   "weight_kg": 0.3,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "clarity",
+   "name": "Clarity",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Restores mana and steadies your casting",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py",
+   "use": {
+    "mana": 50
+   }
+  },
+  {
+   "id": "clean_blood_tonic",
+   "name": "Clean-blood tonic",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Cures common poisons and fevers",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "deaths_door",
+   "name": "Death's door",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Stops the heart for an hour, then starts it again. Fools anyone but a necromancer",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "drunkards_draught",
+   "name": "Drunkard's draught",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Makes a sober person seem drunk, or the drinker seem sober",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "fever_mask",
+   "name": "Fever mask",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Makes the drinker look seriously ill for a day: a way out of prison or into a hospital",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "gill_drink",
+   "name": "Gill-drink",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Breathe water for a few minutes; a Lowwater crew favourite",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "grey_fever_cure",
+   "name": "Grey fever cure",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Made from lamplight moss; cures the grey fever",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "healing_potion",
+   "name": "Healing potion",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Heals a good share of your health over a few seconds",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py",
+   "use": {
+    "heal": 60,
+    "over_s": 4
+   }
+  },
+  {
+   "id": "lock_acid",
+   "name": "Lock acid",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Eats through a lock in a minute, loudly and smokily",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "mending_draught",
+   "name": "Mending draught",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Closes small wounds slowly",
+   "weight_kg": 0.3,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py",
+   "use": {
+    "heal": 25,
+    "over_s": 30
+   }
+  },
+  {
+   "id": "night_eyes",
+   "name": "Night eyes",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "See in the dark for an hour",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "quickening",
+   "name": "Quickening",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Faster reflexes; danger seems slower (Exhaustion when it ends)",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "second_wind",
+   "name": "Second wind",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Restores stamina at once",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py",
+   "use": {
+    "stamina": 1000
+   }
+  },
+  {
+   "id": "sleeping_smoke",
+   "name": "Sleeping smoke",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "A thrown jar that sends a room to sleep; dangerous in small rooms",
+   "weight_kg": 0.3,
+   "value_chits": 60,
+   "rarity": "Fine",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "sneezing_powder",
+   "name": "Sneezing powder",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "An irritant for dogs, guards and dinner parties",
+   "weight_kg": 0.3,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "stoneblood",
+   "name": "Stoneblood",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Ignore pain and keep fighting with a broken limb (You don't notice how hurt you are)",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "truth_wine",
+   "name": "Truth wine",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Loosens tongues; illegal almost everywhere",
+   "weight_kg": 0.3,
+   "value_chits": 250,
+   "rarity": "Masterwork",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "warmth",
+   "name": "Warmth",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Keeps out cold for an hour",
+   "weight_kg": 0.3,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 99,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "buckler",
+   "name": "Buckler",
+   "category": "shield",
+   "type": "Shields",
+   "class": "Shield",
+   "skill": "shields",
+   "slots": [
+    "off_hand"
+   ],
+   "block": 0.4,
+   "stability": 20.0,
+   "damage": 6.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "effect": "parries are easier",
+   "weight_kg": 1.0,
+   "value_chits": 30,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "kite_shield",
+   "name": "Kite shield",
+   "category": "shield",
+   "type": "Shields",
+   "class": "Shield",
+   "skill": "shields",
+   "slots": [
+    "off_hand"
+   ],
+   "block": 0.75,
+   "stability": 50.0,
+   "damage": 8.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "effect": "covers the legs on horseback",
+   "weight_kg": 5.0,
+   "value_chits": 80,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "round_shield",
+   "name": "Round shield",
+   "category": "shield",
+   "type": "Shields",
+   "class": "Shield",
+   "skill": "shields",
+   "slots": [
+    "off_hand"
+   ],
+   "block": 0.65,
+   "stability": 40.0,
+   "damage": 8.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "weight_kg": 3.5,
+   "value_chits": 40,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "ruthven_round_shield",
+   "name": "Ruthven round shield",
+   "category": "shield",
+   "type": "Shields",
+   "class": "Shield",
+   "skill": "shields",
+   "slots": [
+    "off_hand"
+   ],
+   "damage": 8.0,
+   "effect": "Light and strong: blocks 70% at the weight of a buckler",
+   "where": "The Hall of Shields, the Barrows of Ruthven",
+   "value_chits": 50,
+   "rarity": "Fine",
+   "block": 0.7,
+   "stability": 40.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "weight_kg": 1.0,
+   "stack": 1
+  },
+  {
+   "id": "tower_shield",
+   "name": "Tower shield",
+   "category": "shield",
+   "type": "Shields",
+   "class": "Shield",
+   "skill": "shields",
+   "slots": [
+    "off_hand"
+   ],
+   "block": 0.9,
+   "stability": 70.0,
+   "damage": 10.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "effect": "plant it and fight from behind",
+   "weight_kg": 7.0,
+   "value_chits": 90,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "wardens_tower_shield",
+   "name": "Warden's tower shield",
+   "category": "shield",
+   "type": "Shields",
+   "class": "Shield",
+   "skill": "shields",
+   "slots": [
+    "off_hand"
+   ],
+   "damage": 10.0,
+   "effect": "Blocks 95%; the Registry's crest gets you stared at",
+   "where": "Warden-Sergeant Hollis, the Deepworks",
+   "value_chits": 200,
+   "rarity": "Fine",
+   "block": 0.95,
+   "stability": 70,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "weight_kg": 7.0,
+   "stack": 1
+  },
+  {
+   "id": "bedroll_and_tent",
+   "name": "Bedroll and tent",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Rest away from inns",
+   "weight_kg": 4.0,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "climbing_claws",
+   "name": "Climbing claws",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Hand and boot spikes for stone, bark and ice",
+   "weight_kg": 1.0,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "coil_of_rope",
+   "name": "Coil of rope",
+   "category": "tool",
+   "type": "Tool",
+   "weight_kg": 2.0,
+   "value_chits": 20,
+   "rarity": "Common",
+   "effect": "Climb, tie, lower, pull. Vantress marsh-fibre rope is waterproof and best",
+   "stack": 1
+  },
+  {
+   "id": "compass_and_maps",
+   "name": "Compass and maps",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Know where you are; good maps show hidden routes",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "dark_lantern",
+   "name": "Dark lantern",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "A lantern with a shutter: light only where you want it",
+   "weight_kg": 1.0,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "disguise_kit",
+   "name": "Disguise kit",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Wigs, paint and padding; makes a disguise hold up closer",
+   "weight_kg": 1.5,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "field_alchemy_kit",
+   "name": "Field alchemy kit",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Brew simple potions anywhere",
+   "weight_kg": 2.0,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "fishing_line_and_snares",
+   "name": "Fishing line and snares",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Food, when you can't buy it",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "folding_glider",
+   "name": "Folding glider",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "A Sky City criminal's wings: a long, quiet glide from a high place",
+   "weight_kg": 3.5,
+   "value_chits": 400,
+   "rarity": "Masterwork",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "forgers_kit",
+   "name": "Forger's kit",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Inks, seals and papers for documents that pass a glance",
+   "weight_kg": 1.0,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "glass_cutter",
+   "name": "Glass cutter",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "A neat hole in a window",
+   "weight_kg": 0.5,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "grapple",
+   "name": "Grapple",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Throw it up, hook it on, climb",
+   "weight_kg": 1.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "healers_satchel",
+   "name": "Healer's satchel",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Bandages, splints and needles; treats bleeding and breaks",
+   "weight_kg": 1.0,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "hushstone_pouch",
+   "name": "Hushstone pouch",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Hides an enchanted item from magical detection",
+   "weight_kg": 0.5,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "hushwalker_boots",
+   "name": "Hushwalker boots",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Orravell's soft hooked boots for walking under branches",
+   "weight_kg": 1.0,
+   "value_chits": 400,
+   "rarity": "Masterwork",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "key_blanks_and_files",
+   "name": "Key blanks and files",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Cut a copy from an impression",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "lock_listening_horn",
+   "name": "Lock-listening horn",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Hear the pins and wheels inside a lock or a safe",
+   "weight_kg": 0.5,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "lockpicks",
+   "name": "Lockpicks",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Opens simple locks; better picks open better locks, and break less often",
+   "weight_kg": 0.1,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "mirror_on_a_stick",
+   "name": "Mirror on a stick",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Look round corners and under doors",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "noisemaker",
+   "name": "Noisemaker",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "A clockwork rattle that goes off later, somewhere else",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "pry_bar",
+   "name": "Pry bar",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Opens doors, windows and crates, loudly",
+   "weight_kg": 1.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "raft_hook",
+   "name": "Raft hook",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "A Vantress pole for pulling rafts together, or yourself up onto one",
+   "weight_kg": 2.0,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "rope",
+   "name": "Rope",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Climb, tie, lower, pull. Vantress marsh-fibre rope is waterproof and best",
+   "weight_kg": 2.0,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "sieve",
+   "name": "Sieve",
+   "category": "tool",
+   "type": "Tool",
+   "weight_kg": 0.6,
+   "value_chits": 5,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "signal_lamp",
+   "name": "Signal lamp",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Talk to a crew across a city at night",
+   "weight_kg": 1.2,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "signature_cloth",
+   "name": "Signature cloth",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Carries a copy of someone's magical identity, for wards that check who you are",
+   "weight_kg": 0.5,
+   "value_chits": 400,
+   "rarity": "Masterwork",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "smoke_jar",
+   "name": "Smoke jar",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Covers an escape (see Potions and poisons)",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "soft_soles",
+   "name": "Soft soles",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Quieter footsteps on hard floors",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "spyglass",
+   "name": "Spyglass",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "See far; Tessaran ones mark what they see",
+   "weight_kg": 0.6,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "tension_wrench_set",
+   "name": "Tension wrench set",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Lets you hold a lock half-open while you work on its other pins",
+   "weight_kg": 0.5,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "tether_bolts",
+   "name": "Tether bolts",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Fired from a launcher; sink into stone and hold a line",
+   "weight_kg": 1.0,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 20,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "tilers_kit",
+   "name": "Tiler's kit",
+   "category": "tool",
+   "type": "Tool",
+   "weight_kg": 2.5,
+   "value_chits": 40,
+   "rarity": "Common",
+   "effect": "Trowel, lifter and grout for Patternwork tiles",
+   "stack": 1
+  },
+  {
+   "id": "ward_chalk",
+   "name": "Ward chalk",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Shows wards and magical traps; a wardwright's chalk can redirect them",
+   "weight_kg": 0.5,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "wax_tablet",
+   "name": "Wax tablet",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Takes an impression of a key or a lock for a copy",
+   "weight_kg": 0.5,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "zipline_trolley",
+   "name": "Zipline trolley",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "Slide down a line across a street or a canal",
+   "weight_kg": 1.2,
+   "value_chits": 80,
+   "rarity": "Fine",
+   "stack": 1,
+   "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "arming_sword",
+   "name": "Arming sword",
+   "category": "weapon",
+   "type": "One-handed blades",
+   "class": "OneHandedBlade",
+   "skill": "one_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 18.0,
+   "damage_kinds": [
+    "Slash",
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 8.0,
+   "swing_s": 0.8,
+   "reach_m": 0.9,
+   "weight_kg": 1.2,
+   "value_chits": 80,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "ash_handled_maul",
+   "name": "Ash-handled maul",
+   "category": "weapon",
+   "type": "Great axes and hammers",
+   "class": "TwoHandedAxe",
+   "skill": "great_axes_and_hammers",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 30.0,
+   "effect": "Made for breaking doors: any wooden door in two blows; halves Fire damage to the wielder",
+   "where": "The Covenant of Ash, Orath",
+   "value_chits": 300,
+   "rarity": "Fine",
+   "two_handed": true,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 48.0,
+   "stamina": 22.0,
+   "swing_s": 1.8,
+   "reach_m": 1.2,
+   "weight_kg": 4.5,
+   "stack": 1
+  },
+  {
+   "id": "bearded_axe",
+   "name": "Bearded axe",
+   "category": "weapon",
+   "type": "Axes",
+   "class": "Axe",
+   "skill": "axes",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 21.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 16.0,
+   "stamina": 11.0,
+   "swing_s": 1.0,
+   "reach_m": 0.8,
+   "weight_kg": 1.6,
+   "value_chits": 90,
+   "rarity": "Common",
+   "effect": "hooks shields",
+   "stack": 1
+  },
+  {
+   "id": "brass_knuckles",
+   "name": "Brass knuckles",
+   "category": "weapon",
+   "type": "Unarmed",
+   "class": "None",
+   "skill": "unarmed",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 8.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 12.0,
+   "stamina": 5.0,
+   "swing_s": 0.4,
+   "reach_m": 0.5,
+   "weight_kg": 0.3,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "brass_knuckles_of_the_circuit",
+   "name": "Brass knuckles of the Circuit",
+   "category": "weapon",
+   "type": "Unarmed",
+   "class": "None",
+   "skill": "unarmed",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 9.0,
+   "effect": "Each pair stamped with a fighter's ring; crowds in Arena City cheer louder",
+   "where": "A Bronze fighter's first gift from the Brass Circuit",
+   "value_chits": 0,
+   "rarity": "Fine",
+   "for_sale": false,
+   "two_handed": false,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 12.0,
+   "stamina": 5.0,
+   "swing_s": 0.4,
+   "reach_m": 0.5,
+   "weight_kg": 0.3,
+   "stack": 1
+  },
+  {
+   "id": "broom",
+   "name": "Broom",
+   "category": "weapon",
+   "type": "Maces",
+   "class": "Mace",
+   "skill": "maces",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 5,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 8,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 1.2,
+   "weight_kg": 0.9,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "club",
+   "name": "Club",
+   "category": "weapon",
+   "type": "Maces",
+   "class": "Mace",
+   "skill": "maces",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 12.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 18.0,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 0.7,
+   "weight_kg": 1.2,
+   "value_chits": 5,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "cohort_spear",
+   "name": "Cohort spear",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 21.0,
+   "effect": "Orravell's issue spear, resin-hardened haft; never breaks below half condition",
+   "where": "Orravell; every battlefield the Bough Cohorts have walked away from",
+   "value_chits": 70,
+   "rarity": "Fine",
+   "two_handed": false,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 2.0,
+   "weight_kg": 1.8,
+   "stack": 1
+  },
+  {
+   "id": "cutlass",
+   "name": "Cutlass",
+   "category": "weapon",
+   "type": "One-handed blades",
+   "class": "OneHandedBlade",
+   "skill": "one_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 17.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 8.0,
+   "swing_s": 0.8,
+   "reach_m": 0.8,
+   "weight_kg": 1.3,
+   "value_chits": 60,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "dirk",
+   "name": "Dirk",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 9.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 4.0,
+   "stamina": 4.0,
+   "swing_s": 0.5,
+   "reach_m": 0.3,
+   "weight_kg": 0.4,
+   "value_chits": 30,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "dory",
+   "name": "Dory",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 24.0,
+   "effect": "An energy spear that extends from 1 to 3 metres in the thrust",
+   "where": "The Aegis of Tessara",
+   "value_chits": 0,
+   "rarity": "Fine",
+   "for_sale": false,
+   "two_handed": false,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 2.0,
+   "weight_kg": 1.8,
+   "stack": 1
+  },
+  {
+   "id": "feed_hook",
+   "name": "Feed hook",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 6,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 4.0,
+   "stamina": 4.0,
+   "swing_s": 0.5,
+   "reach_m": 0.3,
+   "weight_kg": 0.4,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 1,
+   "effect": "For dragging feed sacks and opening rookery gates"
+  },
+  {
+   "id": "flanged_mace",
+   "name": "Flanged mace",
+   "category": "weapon",
+   "type": "Maces",
+   "class": "Mace",
+   "skill": "maces",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 19.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 24.0,
+   "stamina": 11.0,
+   "swing_s": 1.0,
+   "reach_m": 0.7,
+   "weight_kg": 1.8,
+   "value_chits": 100,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "gaff_spear",
+   "name": "Gaff spear",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 20.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 12.0,
+   "stamina": 10.0,
+   "swing_s": 1.0,
+   "reach_m": 2.2,
+   "weight_kg": 2.2,
+   "value_chits": 90,
+   "rarity": "Fine",
+   "effect": "A hook behind the point, for guiding animals and pulling riders out of saddles",
+   "stack": 1,
+   "where": "Keth Veyra's keepers"
+  },
+  {
+   "id": "great_axe",
+   "name": "Great axe",
+   "category": "weapon",
+   "type": "Great axes and hammers",
+   "class": "TwoHandedAxe",
+   "skill": "great_axes_and_hammers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 36.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 32.0,
+   "stamina": 20.0,
+   "swing_s": 1.6,
+   "reach_m": 1.4,
+   "weight_kg": 3.0,
+   "value_chits": 250,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "greatsword",
+   "name": "Greatsword",
+   "category": "weapon",
+   "type": "Two-handed blades",
+   "class": "TwoHandedBlade",
+   "skill": "two_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 32.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 26.0,
+   "stamina": 18.0,
+   "swing_s": 1.4,
+   "reach_m": 1.5,
+   "weight_kg": 2.8,
+   "value_chits": 300,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "gutting_knife",
+   "name": "Gutting knife",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 6,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 2.0,
+   "stamina": 3.0,
+   "swing_s": 0.5,
+   "reach_m": 0.2,
+   "weight_kg": 0.2,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "hatchet",
+   "name": "Hatchet",
+   "category": "weapon",
+   "type": "Axes",
+   "class": "Axe",
+   "skill": "axes",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 17.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 14.0,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 0.6,
+   "weight_kg": 1.0,
+   "value_chits": 30,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "haulers_maul",
+   "name": "Hauler's maul",
+   "category": "weapon",
+   "type": "Great axes and hammers",
+   "class": "TwoHandedAxe",
+   "skill": "great_axes_and_hammers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 26,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 48.0,
+   "stamina": 22.0,
+   "swing_s": 1.8,
+   "reach_m": 1.2,
+   "weight_kg": 4.5,
+   "value_chits": 60,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "hook_knife",
+   "name": "Hook-knife",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 9.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 4.0,
+   "stamina": 4.0,
+   "swing_s": 0.5,
+   "reach_m": 0.3,
+   "weight_kg": 0.4,
+   "value_chits": 40,
+   "rarity": "Fine",
+   "stack": 1,
+   "effect": "A hooked back, for cutting rope and climbing it: climb a rope one-handed",
+   "where": "Vantress"
+  },
+  {
+   "id": "hunting_bow",
+   "name": "Hunting bow",
+   "category": "weapon",
+   "type": "Bows",
+   "class": "Bow",
+   "skill": "bows",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 24.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 80.0,
+   "weight_kg": 1.0,
+   "value_chits": 90,
+   "rarity": "Common",
+   "draw_s": 0.8,
+   "stack": 1
+  },
+  {
+   "id": "impulse_maul",
+   "name": "Impulse Maul",
+   "category": "weapon",
+   "type": "Great axes and hammers",
+   "class": "TwoHandedAxe",
+   "skill": "great_axes_and_hammers",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 34.0,
+   "effect": "Each hit throws its target back three metres",
+   "where": "Tessara's Closed Kilns",
+   "value_chits": 1500,
+   "rarity": "Fine",
+   "two_handed": true,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 48.0,
+   "stamina": 22.0,
+   "swing_s": 1.8,
+   "reach_m": 1.2,
+   "weight_kg": 4.5,
+   "stack": 1
+  },
+  {
+   "id": "javelin",
+   "name": "Javelin",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 22.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 30.0,
+   "weight_kg": 1.0,
+   "value_chits": 10,
+   "rarity": "Common",
+   "thrown": true,
+   "stack": 20
+  },
+  {
+   "id": "kitchen_knife",
+   "name": "Kitchen knife",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 5.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 2.0,
+   "stamina": 3.0,
+   "swing_s": 0.5,
+   "reach_m": 0.2,
+   "weight_kg": 0.2,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "lamplighters_pole",
+   "name": "Lamplighter's pole",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 8,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 10,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 2.4,
+   "weight_kg": 1.8,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 1,
+   "effect": "Lights and snuffs lamps three floors up"
+  },
+  {
+   "id": "longbow",
+   "name": "Longbow",
+   "category": "weapon",
+   "type": "Bows",
+   "class": "Bow",
+   "skill": "bows",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 30.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 120.0,
+   "weight_kg": 1.2,
+   "value_chits": 150,
+   "rarity": "Common",
+   "draw_s": 1.0,
+   "stack": 1
+  },
+  {
+   "id": "longsword",
+   "name": "Longsword",
+   "category": "weapon",
+   "type": "Two-handed blades",
+   "class": "TwoHandedBlade",
+   "skill": "two_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 26.0,
+   "damage_kinds": [
+    "Slash",
+    "Pierce"
+   ],
+   "poise_damage": 18.0,
+   "stamina": 14.0,
+   "swing_s": 1.1,
+   "reach_m": 1.2,
+   "weight_kg": 1.6,
+   "value_chits": 200,
+   "rarity": "Common",
+   "effect": "half-sword against armour",
+   "stack": 1
+  },
+  {
+   "id": "maul",
+   "name": "Maul",
+   "category": "weapon",
+   "type": "Great axes and hammers",
+   "class": "TwoHandedAxe",
+   "skill": "great_axes_and_hammers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 30.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 48.0,
+   "stamina": 22.0,
+   "swing_s": 1.8,
+   "reach_m": 1.2,
+   "weight_kg": 4.5,
+   "value_chits": 150,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "moss_knife",
+   "name": "Moss knife",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 7,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 4.0,
+   "stamina": 4.0,
+   "swing_s": 0.5,
+   "reach_m": 0.3,
+   "weight_kg": 0.4,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "category": "weapon",
+   "type": "Two-handed blades",
+   "class": "TwoHandedBlade",
+   "skill": "two_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 40.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 26.0,
+   "stamina": 18.0,
+   "swing_s": 1.4,
+   "reach_m": 1.5,
+   "weight_kg": 2.8,
+   "value_chits": 0,
+   "rarity": "Storied",
+   "stack": 1,
+   "id": "oathkeeper",
+   "name": "Oathkeeper",
+   "where": "Ulf Garrick, warden-captain of the Registry",
+   "for_sale": false,
+   "unique": true
+  },
+  {
+   "category": "weapon",
+   "type": "One-handed blades",
+   "class": "OneHandedBlade",
+   "skill": "one_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 30.0,
+   "damage_kinds": [
+    "Slash",
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 8.0,
+   "swing_s": 0.8,
+   "reach_m": 0.9,
+   "weight_kg": 1.2,
+   "value_chits": 0,
+   "rarity": "Storied",
+   "stack": 1,
+   "id": "patience",
+   "name": "Patience",
+   "where": "Master Aldous Pike's workshop: a sword that cannot be dulled",
+   "for_sale": false,
+   "unique": true
+  },
+  {
+   "id": "pattern_carbine",
+   "name": "Pattern carbine",
+   "category": "weapon",
+   "type": "Firearms",
+   "class": "Firearm",
+   "skill": "firearms",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 70.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 200.0,
+   "weight_kg": 3.0,
+   "value_chits": 1200,
+   "rarity": "Fine",
+   "reload_s": 3.0,
+   "stack": 1,
+   "effect": "Ceramic rounds; loud, accurate, and on the Unsealed List without a licence",
+   "where": "Tessara"
+  },
+  {
+   "id": "pitch_torch",
+   "name": "Pitch torch",
+   "category": "weapon",
+   "type": "Torches",
+   "class": "Torch",
+   "skill": "maces",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 6.0,
+   "damage_kinds": [
+    "Blunt",
+    "Fire"
+   ],
+   "poise_damage": 6.0,
+   "stamina": 6.0,
+   "swing_s": 0.8,
+   "reach_m": 0.7,
+   "weight_kg": 0.8,
+   "value_chits": 3,
+   "rarity": "Common",
+   "fire_damage": 8.0,
+   "stack": 1
+  },
+  {
+   "id": "pitchfork",
+   "name": "Pitchfork",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 14,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 1.8,
+   "weight_kg": 2.0,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "powder_carbine",
+   "name": "Powder carbine",
+   "category": "weapon",
+   "type": "Firearms",
+   "class": "Firearm",
+   "skill": "firearms",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 60.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 120.0,
+   "weight_kg": 3.5,
+   "value_chits": 600,
+   "rarity": "Common",
+   "reload_s": 4.0,
+   "stack": 1
+  },
+  {
+   "id": "powder_pistol",
+   "name": "Powder pistol",
+   "category": "weapon",
+   "type": "Firearms",
+   "class": "Firearm",
+   "skill": "firearms",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 45.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 25.0,
+   "weight_kg": 1.5,
+   "value_chits": 400,
+   "rarity": "Common",
+   "reload_s": 5.0,
+   "stack": 1
+  },
+  {
+   "id": "rapier",
+   "name": "Rapier",
+   "category": "weapon",
+   "type": "One-handed blades",
+   "class": "OneHandedBlade",
+   "skill": "one_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 15.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 6.0,
+   "stamina": 6.0,
+   "swing_s": 0.6,
+   "reach_m": 1.1,
+   "weight_kg": 1.1,
+   "value_chits": 120,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "sabre",
+   "name": "Sabre",
+   "category": "weapon",
+   "type": "One-handed blades",
+   "class": "OneHandedBlade",
+   "skill": "one_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 17.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 9.0,
+   "stamina": 7.0,
+   "swing_s": 0.7,
+   "reach_m": 0.9,
+   "weight_kg": 1.1,
+   "value_chits": 90,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "short_bow",
+   "name": "Short bow",
+   "category": "weapon",
+   "type": "Bows",
+   "class": "Bow",
+   "skill": "bows",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 20.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 60.0,
+   "weight_kg": 0.8,
+   "value_chits": 60,
+   "rarity": "Common",
+   "draw_s": 0.6,
+   "stack": 1
+  },
+  {
+   "id": "short_spear",
+   "name": "Short spear",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 18.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 2.0,
+   "weight_kg": 1.8,
+   "value_chits": 50,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "silver_thorn_rapier",
+   "name": "Silver-thorn rapier",
+   "category": "weapon",
+   "type": "One-handed blades",
+   "class": "OneHandedBlade",
+   "skill": "one_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 15.0,
+   "effect": "A silvered edge: double damage to vampires and werebeasts",
+   "where": "The Boulevard, the Second City",
+   "value_chits": 400,
+   "rarity": "Fine",
+   "two_handed": false,
+   "damage_kinds": [
+    "Slash",
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 8.0,
+   "swing_s": 0.8,
+   "reach_m": 0.9,
+   "weight_kg": 1.2,
+   "stack": 1
+  },
+  {
+   "id": "smiths_hammer",
+   "name": "Smith's hammer",
+   "category": "weapon",
+   "type": "Maces",
+   "class": "Mace",
+   "skill": "maces",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 16.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 20.0,
+   "stamina": 10.0,
+   "swing_s": 1.0,
+   "reach_m": 0.5,
+   "weight_kg": 1.4,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "spear",
+   "name": "Spear (both hands)",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 22.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 12.0,
+   "stamina": 10.0,
+   "swing_s": 0.9,
+   "reach_m": 2.4,
+   "weight_kg": 1.8,
+   "value_chits": 50,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "stiletto",
+   "name": "Stiletto",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 8.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 3.0,
+   "stamina": 4.0,
+   "swing_s": 0.5,
+   "reach_m": 0.3,
+   "weight_kg": 0.3,
+   "value_chits": 50,
+   "rarity": "Common",
+   "effect": "finds gaps easily",
+   "stack": 1
+  },
+  {
+   "category": "weapon",
+   "type": "One-handed blades",
+   "class": "OneHandedBlade",
+   "skill": "one_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 0.0,
+   "damage_kinds": [
+    "Slash",
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 8.0,
+   "swing_s": 0.8,
+   "reach_m": 0.9,
+   "weight_kg": 1.2,
+   "value_chits": 0,
+   "rarity": "Storied",
+   "stack": 1,
+   "id": "the_empty_blades_hilt",
+   "name": "The Empty Blade's hilt",
+   "where": "The Last Word of the Last Writ",
+   "for_sale": false,
+   "unique": true
+  },
+  {
+   "category": "weapon",
+   "type": "Great axes and hammers",
+   "class": "TwoHandedAxe",
+   "skill": "great_axes_and_hammers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 44.0,
+   "damage_kinds": [
+    "Slash"
+   ],
+   "poise_damage": 32.0,
+   "stamina": 20.0,
+   "swing_s": 1.6,
+   "reach_m": 1.4,
+   "weight_kg": 3.0,
+   "value_chits": 0,
+   "rarity": "Storied",
+   "stack": 1,
+   "id": "the_toll_taker",
+   "name": "The Toll-Taker",
+   "where": "Marrok Teague, at the Old Toll Fort",
+   "for_sale": false,
+   "unique": true
+  },
+  {
+   "id": "threadbow",
+   "name": "Threadbow",
+   "category": "weapon",
+   "type": "Bows",
+   "class": "Bow",
+   "skill": "bows",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 28.0,
+   "effect": "Charges each arrow with a Patternwork effect: a spark, a push or a tether",
+   "where": "Tessara",
+   "value_chits": 600,
+   "rarity": "Fine",
+   "two_handed": true,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 80.0,
+   "weight_kg": 1.0,
+   "draw_s": 0.8,
+   "stack": 1
+  },
+  {
+   "id": "throwing_knife",
+   "name": "Throwing knife",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 9.0,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 15.0,
+   "weight_kg": 0.2,
+   "value_chits": 10,
+   "rarity": "Common",
+   "thrown": true,
+   "stack": 20
+  },
+  {
+   "id": "training_bow",
+   "name": "Training bow",
+   "category": "weapon",
+   "type": "Bows",
+   "class": "Bow",
+   "skill": "bows",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 16,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "range_m": 60.0,
+   "weight_kg": 0.8,
+   "value_chits": 25,
+   "rarity": "Common",
+   "draw_s": 0.6,
+   "stack": 1
+  },
+  {
+   "id": "war_hammer",
+   "name": "War hammer",
+   "category": "weapon",
+   "type": "Great axes and hammers",
+   "class": "TwoHandedAxe",
+   "skill": "great_axes_and_hammers",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 32.0,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 42.0,
+   "stamina": 20.0,
+   "swing_s": 1.6,
+   "reach_m": 1.3,
+   "weight_kg": 3.2,
+   "value_chits": 280,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
+   "id": "weir_dirk",
+   "name": "Weir dirk",
+   "category": "weapon",
+   "type": "Daggers",
+   "class": "Dagger",
+   "skill": "daggers",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 11.0,
+   "effect": "A blood groove (wounds bleed twice as fast) and a hollow pommel for poison: three doses",
+   "where": "The Eaves of the Second City",
+   "value_chits": 200,
+   "rarity": "Fine",
+   "two_handed": false,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 4.0,
+   "stamina": 4.0,
+   "swing_s": 0.5,
+   "reach_m": 0.3,
+   "weight_kg": 0.4,
+   "stack": 1
+  },
+  {
+   "id": "xiphos",
+   "name": "Xiphos",
+   "category": "weapon",
+   "type": "One-handed blades",
+   "class": "OneHandedBlade",
+   "skill": "one_handed_blades",
+   "slots": [
+    "main_hand"
+   ],
+   "damage": 22.0,
+   "effect": "An energy edge: Cut ignores half the rating of armour. Runs on a power tile",
+   "where": "The Aegis of Tessara",
+   "value_chits": 0,
+   "rarity": "Fine",
+   "for_sale": false,
+   "two_handed": false,
+   "damage_kinds": [
+    "Slash",
+    "Pierce"
+   ],
+   "poise_damage": 10.0,
+   "stamina": 8.0,
+   "swing_s": 0.8,
+   "reach_m": 0.9,
+   "weight_kg": 1.2,
+   "stack": 1
+  }
+ ]
+}
