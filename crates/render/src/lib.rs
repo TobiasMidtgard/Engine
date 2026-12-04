@@ -85,6 +85,7 @@ pub mod image_cache;
 mod impostor;
 mod inline_materials;
 pub mod interiors;
+pub mod lamp_shadows;
 mod lens;
 pub mod material;
 pub mod material_library;
@@ -138,8 +139,8 @@ pub use cloud_shadows::{
 };
 pub use components::{
     AmbientLight, BoxFace, Camera, DirectionalLight, DitherFade, Exposure, ExtraView, FogShape,
-    FogVolume, InstanceRow, MaterialRef, MaxDrawDistance, MeshInstances, MeshRef, MeshRenderer,
-    NoMeshLod, NoVirtualGeometry, PointLight, Projection, ResolvedMesh, ShadowOnly,
+    FogVolume, InstanceRow, LampFlicker, MaterialRef, MaxDrawDistance, MeshInstances, MeshRef,
+    MeshRenderer, NoMeshLod, NoVirtualGeometry, PointLight, Projection, ResolvedMesh, ShadowOnly,
     ShadowTexelRange, SkyLightVolume, SkyOpening, ViewTarget, Viewport,
 };
 pub use depth_of_field::DepthOfField;
@@ -204,14 +205,15 @@ pub mod prelude {
         AlphaMode, AmbientLight, AntiAliasing, Atmosphere, Billboard, BoxFace, Camera,
         DepthOfField, DirectionalLight, Displacement, DisplacementSource, DitherFade, Exposure,
         ExtraView, FogSettings, FogShape, FogVolume, GltfScene, GltfSceneSpawner, GrassBender,
-        GrassField, GrassStyle, Image, InstanceRow, MaterialPreset, MaterialRef, MaxDrawDistance,
-        Mesh, MeshInstances, MeshRef, MeshRenderer, MotionBlur, NoMeshLod, NoVirtualGeometry,
-        Parallax, PixelPerfect, PixelSnap, PointLight, Portal, Projection, RenderAppExt,
-        RenderFeature, RenderPhase, RenderPlugin, RenderSettings, Screenshots, ShadowOnly,
-        ShadowTexelRange, Shape, SkyLightVolume, SkyOpening, Sprite, SpriteAlpha, SpriteAnimation,
-        SpriteAnimationMode, SpriteAtlas, SpriteFilter, StandardMaterial, StoneKind,
-        TextureCompression, TextureMapping, TileMap, TileSource, Tonemapper, ViewTarget, Viewport,
-        VirtualTextures, VolumetricQuality, WallStone, spawn_gltf_scene, spawn_gltf_scene_deferred,
+        GrassField, GrassStyle, Image, InstanceRow, LampFlicker, MaterialPreset, MaterialRef,
+        MaxDrawDistance, Mesh, MeshInstances, MeshRef, MeshRenderer, MotionBlur, NoMeshLod,
+        NoVirtualGeometry, Parallax, PixelPerfect, PixelSnap, PointLight, Portal, Projection,
+        RenderAppExt, RenderFeature, RenderPhase, RenderPlugin, RenderSettings, Screenshots,
+        ShadowOnly, ShadowTexelRange, Shape, SkyLightVolume, SkyOpening, Sprite, SpriteAlpha,
+        SpriteAnimation, SpriteAnimationMode, SpriteAtlas, SpriteFilter, StandardMaterial,
+        StoneKind, TextureCompression, TextureMapping, TileMap, TileSource, Tonemapper, ViewTarget,
+        Viewport, VirtualTextures, VolumetricQuality, WallStone, spawn_gltf_scene,
+        spawn_gltf_scene_deferred,
     };
 }
 
@@ -299,6 +301,9 @@ impl Plugin for RenderPlugin {
             )
             .register_component::<PointLight>(
                 "Omni light. intensity_lm in lumens (bulb 800, campfire 2000), range in meters.",
+            )
+            .register_component::<LampFlicker>(
+                "A flame's waver on a PointLight: brightness dips and swells by depth (0 steady, 0.12 candle, 0.28 hearth) at speed Hz, the light wanders wander_m meters about its place (its shadows sway with it); seed tells lamps apart. Presets candle, hearth, torch, lantern.",
             )
             .register_component::<SkyLightVolume>(
                 "Indoor space (cave, room, ship interior): inside the box (half_extents, m, local axes) sky light drops to sky_light (0..1), rising to full within fade meters of each of open_faces (PosX/NegX/PosY/NegY/PosZ/NegZ). openings: doors and windows [{face, min, max (m, the face's axes), open 0..1}]. Lamps inside light the outside only through openings, and lamps outside light the inside the same way.",

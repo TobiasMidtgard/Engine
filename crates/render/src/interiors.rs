@@ -82,6 +82,12 @@ pub fn room_boxes(indoors: &Indoors, origin: DVec3) -> Vec<(f32, usize, usize)> 
     out
 }
 
+/// Where box `bi` of room `ri` stands: its center (world), rotation and half extents (meters).
+pub fn box_placement(indoors: &Indoors, ri: usize, bi: usize) -> (DVec3, Quat, Vec3) {
+    let room = &indoors.rooms[ri];
+    box_frame(room, &room.boxes[bi])
+}
+
 /// Box `bi` of room `ri` of `indoors` as an indoor volume with its openings: its portals, and
 /// where it meets the room's other boxes.
 pub fn room_box(indoors: &Indoors, ri: usize, bi: usize) -> IndoorBox {

@@ -108,6 +108,23 @@ pub fn slice_depth(p: [f32; 4], s: f32) -> f32 {
     ((s / (p[3] * p[2])).exp2() - 1.0) / p[1]
 }
 
+/// The dust in a room's air (`RenderSettings::room_dust`): a box as big as the room, faintly
+/// warm, scattering mostly forward (light shafts show best looking toward the window) and
+/// broken into slow drifting motes.
+pub fn room_dust(density: f32, half_extents: Vec3) -> FogVolume {
+    FogVolume {
+        shape: FogShape::Box,
+        half_extents: half_extents.to_array(),
+        density,
+        albedo: [0.82, 0.78, 0.7],
+        emission: [0.0; 3],
+        edge_falloff: 0.1,
+        noise: 0.45,
+        noise_scale: 0.7,
+        anisotropy: 0.6,
+    }
+}
+
 /// GPU layout of `struct FogVolume` in `volumetric_fog.wgsl`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Pod, Zeroable)]
@@ -131,8 +148,17 @@ impl GpuFogVolume {
     /// Pack `volume` placed at `transform` for a camera at `origin`. `None` when it holds no
     /// fog (no size, a degenerate scale, or neither density nor emission).
     pub fn new(volume: &FogVolume, transform: &GlobalTransform, origin: DVec3) -> Option<Self> {
+        Self::placed(
+            volume,
+            transform.translation(),
+            transform.affine().matrix3.as_mat3(),
+            origin,
+        )
+    }
+
+    /// Pack `volume` with its center at `at` (world) and local axes (scaled) `m`.
+    pub fn placed(volume: &FogVolume, at: DVec3, m: Mat3, origin: DVec3) -> Option<Self> {
         let half = Vec3::from(volume.half_extents);
-        let m = transform.affine().matrix3.as_mat3();
         let density = volume.density.max(0.0);
         let emission = Vec3::from(volume.emission).max(Vec3::ZERO);
         // NaN sizes and scales fail these too.
@@ -140,7 +166,7 @@ impl GpuFogVolume {
         if !sized || (density <= 0.0 && emission == Vec3::ZERO) {
             return None;
         }
-        let center = (transform.translation() - origin).as_vec3();
+        let center = (at - origin).as_vec3();
         let inv = m.inverse();
         let row = |i: usize| {
             let r = inv.row(i) / half[i];
@@ -570,6 +596,32 @@ impl Volumetrics {
                 .push(((center.length() - radius).max(0.0), gpu));
         }
         self.query = Some(query);
+        // Dust in the air of the rooms (`RenderSettings::room_dust`), so light through a window
+        // or past a lamp's casters shows as shafts.
+        if settings.room_dust > 0.0
+            && let Some(indoors) = world.get_resource::<engine_world::Indoors>()
+        {
+            for (_, ri, bi) in crate::interiors::room_boxes(indoors, view.origin) {
+                let (at, rotation, half) = crate::interiors::box_placement(indoors, ri, bi);
+                let Some(gpu) = GpuFogVolume::placed(
+                    &room_dust(settings.room_dust, half),
+                    at,
+                    Mat3::from_quat(rotation),
+                    view.origin,
+                ) else {
+                    continue;
+                };
+                let [x, y, z, radius] = gpu.bounds;
+                let center = Vec3::new(x, y, z);
+                if view.view_depth(center) - radius > range
+                    || !view.frustum.intersects_sphere(center, radius)
+                {
+                    continue;
+                }
+                self.nearest
+                    .push(((center.length() - radius).max(0.0), gpu));
+            }
+        }
         self.nearest.sort_by(|a, b| a.0.total_cmp(&b.0));
         self.nearest.truncate(MAX_FOG_VOLUMES);
         self.packed.clear();

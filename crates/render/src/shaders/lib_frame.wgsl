@@ -80,6 +80,10 @@
 // The lamps that can reach each 16-pixel tile of the screen, a bit per lamp: lamps 0-127 in
 // layer 0, 128-255 in layer 1 (lamp_tiles.wgsl). One texel when there are no tiles.
 @group(0) @binding(31) var lamp_tiles: texture_2d_array<u32>;
+// The lamps' cube shadow maps (lamp_shadows.rs): six layers a lamp (+x -x +y -y +z -z), each a
+// 90° perspective from the lamp to its range, standard depth. A small stand-in until a frame has
+// shadowed lamps (`frame.lamp_shadows.x`).
+@group(0) @binding(34) var lamp_shadow_map: texture_depth_2d_array;
 
 // Multiply final radiance by this before writing to the HDR target.
 fn pre_expose(c: vec3<f32>) -> vec3<f32> { return c * frame.exposure.x; }
@@ -544,6 +548,125 @@ fn inset_visibility(rel: vec3<f32>, n: vec3<f32>, noise: f32) -> f32 {
         v = min(v, mix(1.0, sum * 0.1, fade));
     }
     return v;
+}
+
+// The lamp shadow faces' near plane, meters (lamp_shadows.rs `LAMP_SHADOW_NEAR_M`).
+const LAMP_SHADOW_NEAR: f32 = 0.05;
+
+// A lamp's shadow map slot plus one, 0 for none (frame.rs `lamp_radius_with_shadow`).
+fn lamp_shadow_slot(light: PointLight) -> u32 {
+    return (bitcast<u32>(light.color_radius.w) >> 5u) & 7u;
+}
+
+// The face of a lamp's cube that sees direction `d` from the lamp: the major axis (+x 0, -x 1,
+// +y 2, -y 3, +z 4, -z 5).
+fn lamp_face(d: vec3<f32>) -> u32 {
+    let a = abs(d);
+    if (a.x >= a.y && a.x >= a.z) { return select(1u, 0u, d.x >= 0.0); }
+    if (a.y >= a.z) { return select(3u, 2u, d.y >= 0.0); }
+    return select(5u, 4u, d.z >= 0.0);
+}
+
+// A face's right, up and forward axes, as columns (lamp_shadows.rs `FACES`).
+fn lamp_face_axes(face: u32) -> mat3x3<f32> {
+    let x = vec3<f32>(1.0, 0.0, 0.0);
+    let y = vec3<f32>(0.0, 1.0, 0.0);
+    let z = vec3<f32>(0.0, 0.0, 1.0);
+    switch face {
+        case 0u: { return mat3x3<f32>(z, y, x); }
+        case 1u: { return mat3x3<f32>(-z, y, -x); }
+        case 2u: { return mat3x3<f32>(-x, -z, y); }
+        case 3u: { return mat3x3<f32>(-x, z, -y); }
+        case 4u: { return mat3x3<f32>(-x, y, z); }
+        default: { return mat3x3<f32>(x, y, -z); }
+    }
+}
+
+// Standard depth in a lamp's face of a point `ma` meters along the face's forward axis
+// (lamp_shadows.rs `face_view_proj`), and back.
+fn lamp_shadow_depth(ma: f32, far: f32) -> f32 {
+    return far / (far - LAMP_SHADOW_NEAR) * (1.0 - LAMP_SHADOW_NEAR / max(ma, 1e-4));
+}
+fn lamp_shadow_distance(depth: f32, far: f32) -> f32 {
+    return LAMP_SHADOW_NEAR / max(1.0 - depth * (far - LAMP_SHADOW_NEAR) / far, 1e-6);
+}
+
+// Where direction `d` from a lamp lands in its slot's maps: texture coordinates, layer, and
+// the distance along that face's forward axis (z), so each tap of a filter that crosses a
+// cube edge reads the face that sees it.
+fn lamp_shadow_place(d: vec3<f32>, slot: u32) -> vec4<f32> {
+    let face = lamp_face(d);
+    let axes = lamp_face_axes(face);
+    let ma = max(dot(d, axes[2]), 1e-4);
+    let xy = vec2<f32>(dot(d, axes[0]), dot(d, axes[1])) / ma;
+    return vec4<f32>(xy.x * 0.5 + 0.5, 0.5 - xy.y * 0.5, ma, f32(slot * 6u + face));
+}
+
+// One compare of a shadowed lamp's map at camera-relative `rel`: for the fog, where the
+// froxels and their history filter it.
+fn lamp_shadow_point(light: PointLight, rel: vec3<f32>) -> f32 {
+    let slot1 = lamp_shadow_slot(light);
+    if (slot1 == 0u || frame.lamp_shadows.x < 0.5) { return 1.0; }
+    let far = max(light.position_range.w, 2.0 * LAMP_SHADOW_NEAR);
+    let q = lamp_shadow_place(rel - light.position_range.xyz, slot1 - 1u);
+    let step = 2.0 * q.z / max(frame.lamp_shadows.y, 1.0);
+    let z = lamp_shadow_depth(q.z - 2.0 * step, far);
+    return textureSampleCompareLevel(lamp_shadow_map, shadow_sampler, q.xy, i32(q.w), z);
+}
+
+// How much of a shadowed lamp (`lamp_shadow_slot`) reaches camera-relative `rel` with
+// geometric normal `n` past what stands between them: 1 for lamps without a map. A short
+// blocker search sizes the penumbra by the lamp's radius (a hearth's soft shadows, a candle's
+// crisp ones), as the sun's maps do with its disc; taps step around the receiver across the
+// face and onto the next one at a cube edge.
+fn lamp_shadow(light: PointLight, rel: vec3<f32>, n: vec3<f32>, noise: f32) -> f32 {
+    let slot1 = lamp_shadow_slot(light);
+    if (slot1 == 0u || frame.lamp_shadows.x < 0.5) { return 1.0; }
+    let slot = slot1 - 1u;
+    let size = max(frame.lamp_shadows.y, 1.0);
+    let at = light.position_range.xyz;
+    let far = max(light.position_range.w, 2.0 * LAMP_SHADOW_NEAR);
+    let to_light = at - rel;
+    let dist = max(length(to_light), 1e-3);
+    let n_dot_l = dot(n, to_light / dist);
+    let slope = min(sqrt(max(1.0 - n_dot_l * n_dot_l, 0.0)) / max(abs(n_dot_l), 0.2), 5.0);
+    // A texel's width at the receiver (a face spans twice its distance).
+    let texel_world = 2.0 * dist / size;
+    let d = rel + n * (1.5 * texel_world * (1.0 - 0.5 * saturate(n_dot_l))) - at;
+    let face = lamp_face(d);
+    let axes = lamp_face_axes(face);
+    let ma = max(dot(d, axes[2]), 1e-4);
+    let step = 2.0 * ma / size;
+    let right = axes[0] * step;
+    let up = axes[1] * step;
+    let angle = noise * TAU;
+    let lamp_radius = max(light.color_radius.w, 0.005);
+    // Blockers in reach of the lamp's disc: how far they are from the lamp sizes the penumbra.
+    let search = clamp(4.0 * lamp_radius / step, 2.0, 16.0);
+    var near_sum = 0.0;
+    var blockers = 0.0;
+    for (var k = 0; k < 6; k++) {
+        let o = vogel_disk(k, 6, angle) * search;
+        let q = lamp_shadow_place(d + right * o.x + up * o.y, slot);
+        let z = lamp_shadow_depth(q.z - step * (1.0 + slope), far);
+        let b = textureSampleLevel(lamp_shadow_map, sky_occlusion_sampler, q.xy, i32(q.w), 0);
+        if (b < z) {
+            near_sum += saturate(lamp_shadow_distance(b, far) / q.z);
+            blockers += 1.0;
+        }
+    }
+    if (blockers < 0.5) { return 1.0; }
+    let t = max(near_sum / blockers, 0.02);
+    let radius = clamp(lamp_radius * (1.0 - t) / t / step, 1.0, 12.0);
+    let bias = step * (0.75 + 0.75 * slope + 0.5 * radius * slope);
+    var sum = 0.0;
+    for (var k = 0; k < 10; k++) {
+        let o = vogel_disk(k, 10, angle) * radius;
+        let q = lamp_shadow_place(d + right * o.x + up * o.y, slot);
+        let z = lamp_shadow_depth(q.z - bias, far);
+        sum += textureSampleCompareLevel(lamp_shadow_map, shadow_sampler, q.xy, i32(q.w), z);
+    }
+    return sum * 0.1;
 }
 
 // Sun visibility from the shadow cascades at camera distance `depth` (within their reach).
@@ -2056,7 +2179,9 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
     let lamps = lamp_mask(rel, count);
     // The room this surface is in, a little off it toward the side it faces: a wall's inside
     // is in the room, its outside is not.
-    let here = select(0u, sky_volume_at(rel + surface_smooth_normal(s) * 0.05), count > 0u);
+    let smooth_normal = surface_smooth_normal(s);
+    let here = select(0u, sky_volume_at(rel + smooth_normal * 0.05), count > 0u);
+    let lamp_noise = select(0.0, frame_noise(pixel_of(rel)), count > 0u);
     for (var w = 0u; w * 32u < count; w++) {
         var bits = lamp_word(lamps, w, count);
         loop {
@@ -2072,7 +2197,9 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
             let pl = to_light / max(dist, 1e-4);
             let nl = saturate(dot(n, pl));
             if (nl <= 0.0 && s.subsurface <= 0.0) { continue; }
-            let reach = lamp_reach(lamp_room(light), here, light.position_range.xyz, rel);
+            var reach = lamp_reach(lamp_room(light), here, light.position_range.xyz, rel);
+            if (reach <= 0.0) { continue; }
+            reach *= lamp_shadow(light, rel, smooth_normal, lamp_noise);
             if (reach <= 0.0) { continue; }
             let falloff = reach * sq(saturate(1.0 - sq(dist2 / (range * range)))) / max(dist2, sq(light.color_radius.w));
             let h = normalize(pl + v);

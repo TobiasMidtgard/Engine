@@ -541,6 +541,114 @@ impl Default for PointLight {
     }
 }
 
+/// A flame's waver on a [`PointLight`]: its brightness dips and swells with layered noise and its
+/// light wanders a little about its place, so a candle, a hearth or a torch lights a room as a
+/// fire does rather than a bulb (and the shadows it casts sway with it: the shading looks up
+/// the lamp's shadow map from where the flame is now, `crate::lamp_shadows`). The light's own
+/// `intensity_lm` is the mean.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LampFlicker {
+    /// How far the brightness wavers about its mean: 0 steady, 0.15 a candle, 0.3 a hearth.
+    pub depth: f32,
+    /// How fast the main waver goes, Hz; faster ones ride on it.
+    pub speed: f32,
+    /// How far the flame's light wanders from its place, meters.
+    pub wander_m: f32,
+    /// Tells lamps apart so two side by side don't waver together.
+    pub seed: u32,
+}
+
+impl Default for LampFlicker {
+    fn default() -> Self {
+        Self::candle()
+    }
+}
+
+impl LampFlicker {
+    /// A candle flame: mostly steady, a slow sway, now and then a gutter.
+    pub const fn candle() -> Self {
+        Self {
+            depth: 0.12,
+            speed: 1.2,
+            wander_m: 0.008,
+            seed: 0,
+        }
+    }
+
+    /// A fire in a hearth: big slow surges and quick licks, the light moving with the flames.
+    pub const fn hearth() -> Self {
+        Self {
+            depth: 0.28,
+            speed: 1.8,
+            wander_m: 0.05,
+            seed: 0,
+        }
+    }
+
+    /// A torch or a brazier in the open: fast, ragged, as the air pulls at it.
+    pub const fn torch() -> Self {
+        Self {
+            depth: 0.24,
+            speed: 3.0,
+            wander_m: 0.035,
+            seed: 0,
+        }
+    }
+
+    /// An oil lamp or a lantern behind glass: a gentle breathing.
+    pub const fn lantern() -> Self {
+        Self {
+            depth: 0.05,
+            speed: 0.8,
+            wander_m: 0.003,
+            seed: 0,
+        }
+    }
+
+    /// The same with another seed.
+    pub const fn with_seed(mut self, seed: u32) -> Self {
+        self.seed = seed;
+        self
+    }
+
+    /// At `t` seconds: the brightness as a share of the mean (around 1) and where the light is
+    /// from its place (m, world axes).
+    pub fn at(&self, t: f32) -> (f32, Vec3) {
+        let s = self.seed as f32 * 7.31;
+        let f = self.speed.max(0.0);
+        let t = t + s;
+        // Three octaves of noise: the slow surge, the flame's licks, a fast shimmer.
+        let n = 0.55 * flicker_noise(t * f, s)
+            + 0.3 * flicker_noise(t * f * 2.7, s + 19.0)
+            + 0.15 * flicker_noise(t * f * 7.3, s + 41.0);
+        // Now and then a draught pulls the flame down for a moment (a candle's gutter).
+        let gust = (flicker_noise(t * f * 0.21, s + 63.0) - 0.55).max(0.0) * 2.2;
+        let scale = (1.0 + self.depth * (n - gust)).max(0.05);
+        let w = self.wander_m;
+        let wander = Vec3::new(
+            flicker_noise(t * f * 0.9, s + 101.0),
+            0.5 * flicker_noise(t * f * 1.3, s + 131.0),
+            flicker_noise(t * f * 0.8, s + 157.0),
+        ) * w;
+        (scale, wander)
+    }
+}
+
+/// Smooth 1D noise in about -1..1 (gradient noise along `x`, `seed` picking the row).
+fn flicker_noise(x: f32, seed: f32) -> f32 {
+    let i = x.floor();
+    let t = x - i;
+    let grad = |k: f32| {
+        let h = ((k * 127.1 + seed * 311.7).sin() * 43_758.547).rem_euclid(1.0);
+        h * 2.0 - 1.0
+    };
+    let (g0, g1) = (grad(i), grad(i + 1.0));
+    let u = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    // Gradient noise peaks near 0.5 per unit gradient: scaled to about -1..1.
+    2.0 * (g0 * t * (1.0 - u) + g1 * (t - 1.0) * u)
+}
+
 /// A side of a box, in the box's local axes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BoxFace {

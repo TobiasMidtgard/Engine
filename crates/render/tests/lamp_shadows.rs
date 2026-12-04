@@ -1,0 +1,187 @@
+//! Lamps cast shadows (`engine_render::lamp_shadows`): a block hanging under a lamp shades the
+//! floor beneath it, the lamp's cube map keeps that shadow while nothing moves, and the shadow
+//! follows the block when it moves. Before, lamps had no shadows: the floor under a table was
+//! lit as if the table weren't there. Needs a GPU or lavapipe; passes with a note when neither
+//! is available.
+
+use engine_core::prelude::*;
+use engine_render::prelude::*;
+use engine_render::{RenderDisabled, Renderer, capture_now};
+use image::RgbaImage;
+
+const W: u32 = 320;
+const H: u32 = 200;
+const LAMP: DVec3 = DVec3::new(0.0, 2.2, 0.0);
+
+fn linear(v: u8) -> f32 {
+    let v = v as f32 / 255.0;
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Mean linear luma of the 5x5 pixels around where `p` lands.
+fn luma_at(app: &App, img: &RgbaImage, p: DVec3) -> f32 {
+    let view = app
+        .world
+        .resource::<Renderer>()
+        .last_view()
+        .unwrap()
+        .clone();
+    let clip = view.unjittered_view_proj * (p - view.origin).as_vec3().extend(1.0);
+    let ndc = clip.truncate() / clip.w;
+    let (x, y) = (
+        ((ndc.x * 0.5 + 0.5) * W as f32) as i32,
+        ((0.5 - ndc.y * 0.5) * H as f32) as i32,
+    );
+    let mut sum = 0.0;
+    for dy in -2..=2 {
+        for dx in -2..=2 {
+            let px = img.get_pixel(
+                (x + dx).clamp(0, W as i32 - 1) as u32,
+                (y + dy).clamp(0, H as i32 - 1) as u32,
+            );
+            sum +=
+                (0.2126 * linear(px[0]) + 0.7152 * linear(px[1]) + 0.0722 * linear(px[2])) / 25.0;
+        }
+    }
+    sum
+}
+
+/// A floor at night, a lamp 2.2 m over it and a 0.4 m block hanging a meter under the lamp.
+fn scene(lamp_shadows: u32) -> Option<(App, Entity)> {
+    engine_core::log::init("error");
+    let mut app = App::new();
+    app.world.resource_mut::<EngineConfig>().headless = true;
+    {
+        let mut w = app.world.resource_mut::<Window>();
+        w.width = W;
+        w.height = H;
+    }
+    app.add_plugins(RenderPlugin);
+    {
+        let mut s = app.world.resource_mut::<RenderSettings>();
+        s.tonemapper = Tonemapper::None;
+        s.bloom_intensity = 0.0;
+        s.vignette = 0.0;
+        s.film_grain = 0.0;
+        s.sharpness = 0.0;
+        s.anti_aliasing = AntiAliasing::None;
+        s.night_desaturation = 0.0;
+        s.volumetric_fog = false;
+        s.probe_gi = false;
+        s.screen_space_gi = false;
+        s.ambient_occlusion = false;
+        s.lamp_shadows = lamp_shadows;
+    }
+    app.world.resource_mut::<FogSettings>().density = 0.0;
+    app.world.resource_mut::<Atmosphere>().enabled = false;
+    app.world.resource_mut::<AmbientLight>().brightness = 0.0;
+    let w = &mut app.world;
+    w.spawn((
+        Camera {
+            exposure: Exposure::Manual { ev100: 3.0 },
+            ..Camera::perspective(60.0)
+        },
+        Transform::from_xyz(3.0, 3.0, 3.0).looking_at(DVec3::new(0.3, 0.0, 0.3), Vec3::Y),
+    ));
+    w.spawn((
+        Transform::default(),
+        MeshRenderer::new(
+            Shape::Plane {
+                size: [20.0, 20.0],
+                subdivisions: 1,
+            },
+            StandardMaterial::color(0.5, 0.5, 0.5).with_roughness(1.0),
+        ),
+    ));
+    let block = w
+        .spawn((
+            Transform::from_xyz(0.0, 1.2, 0.0),
+            MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [0.4, 0.4, 0.4],
+                },
+                StandardMaterial::color(0.5, 0.5, 0.5).with_roughness(1.0),
+            ),
+        ))
+        .id();
+    w.spawn((
+        Transform::from_translation(LAMP),
+        PointLight {
+            intensity_lm: 800.0,
+            range: 10.0,
+            radius: 0.02,
+            ..Default::default()
+        },
+    ));
+    app.update_n(4);
+    if let Some(d) = app.world.get_resource::<RenderDisabled>() {
+        eprintln!("skipping: no GPU ({})", d.0);
+        return None;
+    }
+    Some((app, block))
+}
+
+fn shoot(app: &mut App, name: &str) -> RgbaImage {
+    let path =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lamp_shadows_{name}.png"));
+    capture_now(&mut app.world, &path).expect("screenshot");
+    if let Ok(out) = std::env::var("ENGINE_SHOTS") {
+        let _ = std::fs::copy(
+            &path,
+            std::path::Path::new(&out).join(format!("lamp_shadows_{name}.png")),
+        );
+    }
+    image::open(&path).expect("png").to_rgba8()
+}
+
+/// The floor under the block, and the floor as far from the lamp beside it (the lamp lights
+/// both alike but for the block).
+const UNDER: DVec3 = DVec3::new(0.0, 0.0, 0.0);
+const BESIDE: DVec3 = DVec3::new(1.2, 0.0, -1.2);
+
+#[test]
+fn a_block_under_a_lamp_shades_the_floor_and_its_shadow_follows_it() {
+    let Some((mut off, _)) = scene(0) else {
+        return;
+    };
+    let img = shoot(&mut off, "off");
+    let (under_off, beside_off) = (luma_at(&off, &img, UNDER), luma_at(&off, &img, BESIDE));
+    drop(off);
+    let (mut on, block) = scene(4).expect("a GPU the first time");
+    let img = shoot(&mut on, "on");
+    let (under, beside) = (luma_at(&on, &img, UNDER), luma_at(&on, &img, BESIDE));
+    eprintln!(
+        "without: under {under_off:.4} beside {beside_off:.4}; with: under {under:.4} beside {beside:.4}"
+    );
+    // Without shadows the floor right under the lamp is the brightest; with them, dark.
+    assert!(under_off > beside_off, "{under_off} {beside_off}");
+    assert!(under < 0.1 * under_off, "under {under} of {under_off}");
+    assert!(
+        (beside - beside_off).abs() < 0.1 * beside_off,
+        "beside {beside} of {beside_off}"
+    );
+    // Nothing moves: the cached faces keep the shadow.
+    on.update_n(3);
+    let img = shoot(&mut on, "kept");
+    let kept = luma_at(&on, &img, UNDER);
+    assert!(kept < 0.1 * under_off, "kept {kept} of {under_off}");
+    // The block moves aside: the floor under the lamp is lit again, the floor it now hangs over
+    // is shaded.
+    on.world.get_mut::<Transform>(block).unwrap().translation = DVec3::new(0.6, 1.2, -0.6);
+    on.update_n(3);
+    let img = shoot(&mut on, "moved");
+    let (under_moved, beside_moved) = (luma_at(&on, &img, UNDER), luma_at(&on, &img, BESIDE));
+    eprintln!("moved: under {under_moved:.4} beside {beside_moved:.4}");
+    assert!(
+        under_moved > 0.8 * under_off,
+        "under {under_moved} of {under_off}"
+    );
+    assert!(
+        beside_moved < 0.3 * beside_off,
+        "beside {beside_moved} of {beside_off}"
+    );
+}

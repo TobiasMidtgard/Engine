@@ -968,6 +968,17 @@ pub struct RenderSettings {
     pub shadow_insets: u32,
     /// Texels across each inset shadow map.
     pub shadow_inset_size: u32,
+    /// Lamps with shadows (`crate::lamp_shadows`): the lamps nearest the camera that can light
+    /// what it sees each get a cube shadow map, drawn again only when the lamp or something in
+    /// its reach moves. At most [`crate::lamp_shadows::MAX_LAMP_SHADOWS`]; 0 = off (lamps light
+    /// through everything but walls, `crate::interiors`).
+    pub lamp_shadows: u32,
+    /// Texels across each face of a lamp's cube shadow map.
+    pub lamp_shadow_size: u32,
+    /// Dust in the air of indoor rooms (`engine_world` rooms), extinction per meter: sunlight
+    /// through a window and a lamp's light past the table show as shafts in the volumetric fog.
+    /// 0: clear air indoors.
+    pub room_dust: f32,
     /// Cloud shadows: when a module draws the cloud shadow map (the weather's clouds; see
     /// `cloud_shadows`), the sunlight on every surface and in the fog is shaded by it. Off: the
     /// map is not drawn and nothing is shaded by clouds. `ENGINE_CLOUD_SHADOWS=on|off` overrides
@@ -1184,6 +1195,9 @@ impl Default for RenderSettings {
             distant_shadows: 1.0,
             shadow_insets: crate::shadows::MAX_SHADOW_INSETS as u32,
             shadow_inset_size: 2048,
+            lamp_shadows: crate::lamp_shadows::MAX_LAMP_SHADOWS as u32,
+            lamp_shadow_size: 512,
+            room_dust: 0.012,
             cloud_shadows: true,
             night_exposure_bias: 2.5,
             interior_exposure_bias: 1.25,
@@ -1471,6 +1485,13 @@ impl RenderSettings {
             s.distant_shadows = 0.0;
             s.shadow_insets = 0;
         }
+        if !quality.allows(0.5) {
+            s.lamp_shadows = s.lamp_shadows.min(1);
+        } else if !quality.allows(0.75) {
+            s.lamp_shadows = s.lamp_shadows.min(2);
+        }
+        let lamp = self.lamp_shadow_size.max(1) as f32 * shadows.min(1.0);
+        s.lamp_shadow_size = (2f32.powf(lamp.log2().round()) as u32).clamp(128, 2048);
         let inset = self.shadow_inset_size.max(1) as f32 * shadows.min(1.0);
         s.shadow_inset_size = (2f32.powf(inset.log2().round()) as u32).clamp(256, 4096);
         s.max_point_lights =
@@ -1521,6 +1542,7 @@ impl RenderSettings {
             contact_shadow_length: 0.0,
             distant_shadows: 0.0,
             shadow_insets: 0,
+            lamp_shadows: 0,
             shadow_filter_taps: (self.shadow_filter_taps / 2).max(4),
             mesh_lod_pixels: self.mesh_lod_pixels * far,
             cluster_error_px: self.cluster_error_px * far,

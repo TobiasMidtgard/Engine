@@ -933,6 +933,30 @@ pub trait RenderFeature: Send + Sync + 'static {
     fn draw_inset_shadow(&self, pass: &mut wgpu::RenderPass<'_>, inset: usize, ctx: &FrameContext) {
     }
 
+    /// Draw depth into face `face` of a lamp's cube shadow map
+    /// (`ctx.view.lamp_shadows[lamp]`, its faces `faces[face]`, culled with `face_holds`):
+    /// the casters in the lamp's reach, with the same pipeline and group 0 layout as
+    /// `draw_shadow` (a perspective view, standard depth). Called only on frames the lamp's
+    /// faces are drawn again (see [`lamp_shadow_changed`](Self::lamp_shadow_changed)), after
+    /// the face is cleared. Nothing is drawn by default: the feature's things cast no lamp
+    /// shadows.
+    fn draw_lamp_shadow(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        lamp: usize,
+        face: usize,
+        ctx: &FrameContext,
+    ) {
+    }
+
+    /// Whether this feature's casters in lamp `lamp`'s reach (`ctx.view.lamp_shadows[lamp]`)
+    /// changed since the last frame (one moved, came or went), so its faces must be drawn again.
+    /// Asked after `prepare_frame`. A feature that draws moving casters (people) answers true
+    /// while they move.
+    fn lamp_shadow_changed(&self, lamp: usize) -> bool {
+        false
+    }
+
     /// Draw depth into the far shadow map: one coarse map (texels of several meters) around the
     /// camera that gives sun shadows beyond the cascades, out to
     /// `RenderSettings::far_shadow_distance`. Draw only what is big enough to show at that

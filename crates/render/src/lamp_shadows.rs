@@ -1,0 +1,238 @@
+//! Lamps that cast shadows: a cube shadow map for each of the few lamps nearest the camera that
+//! can light what it sees (`RenderSettings::lamp_shadows`), so the table, the bed and the
+//! people in a lamplit room shadow the floor and the walls, and a hearth's light comes from
+//! behind its stones. Every engine with lamps does this; without it a room lit by its lamps
+//! reads flat.
+//!
+//! Each shadowed lamp has six faces of `RenderSettings::lamp_shadow_size` texels in one depth
+//! array (`LAMP_SHADOW_FACES` layers a lamp), seen from the lamp with a 90° perspective out to
+//! its range, standard depth (1 far). A lamp keeps its slot while it stays shadowed, and its
+//! faces are drawn again only when it moves or something in its reach moves, appears or goes
+//! (DOOM 2016's cached shadow atlas, Unreal's cached whole-scene point light shadows): a still
+//! room costs nothing a frame. The features draw casters into a face with
+//! [`crate::RenderFeature::draw_lamp_shadow`] and say when theirs changed with
+//! [`crate::RenderFeature::lamp_shadow_changed`].
+//!
+//! The shading (`lamp_shadow` in lib_frame.wgsl) reads the slot from the lamp's radius bits
+//! (`frame::lamp_radius_with_room`), picks the face by the major axis from the lamp, and
+//! filters the map with a penumbra as wide as the lamp's radius makes it (a hearth's soft
+//! shadows, a candle's sharp ones).
+
+use engine_core::math::Frustum;
+use engine_core::prelude::*;
+
+/// Most lamps with a shadow map at once.
+pub const MAX_LAMP_SHADOWS: usize = 4;
+/// Faces of a lamp's cube.
+pub const LAMP_SHADOW_FACES: usize = 6;
+/// Layers of the lamp shadow array.
+pub const LAMP_SHADOW_LAYERS: usize = MAX_LAMP_SHADOWS * LAMP_SHADOW_FACES;
+/// The faces' near plane, meters (`LAMP_SHADOW_NEAR` in lib_frame.wgsl).
+pub const LAMP_SHADOW_NEAR_M: f32 = 0.05;
+/// Lamps farther from the camera than this get no shadow map (meters past their range).
+pub const LAMP_SHADOW_REACH_M: f32 = 30.0;
+
+/// Each face's right, up and forward axes (`lamp_face_axes` in lib_frame.wgsl): +x, -x, +y,
+/// -y, +z, -z, right = forward × up.
+pub const FACES: [[Vec3; 3]; LAMP_SHADOW_FACES] = [
+    [Vec3::Z, Vec3::Y, Vec3::X],
+    [Vec3::NEG_Z, Vec3::Y, Vec3::NEG_X],
+    [Vec3::NEG_X, Vec3::NEG_Z, Vec3::Y],
+    [Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y],
+    [Vec3::NEG_X, Vec3::Y, Vec3::Z],
+    [Vec3::X, Vec3::Y, Vec3::NEG_Z],
+];
+
+/// One shadowed lamp this frame.
+#[derive(Debug, Clone)]
+pub struct LampShadow {
+    /// Its slot in the array (faces `slot * 6 ..`), kept while the lamp stays shadowed.
+    pub slot: usize,
+    /// Where it is (world, and camera-relative) and how far it reaches (meters).
+    pub world: DVec3,
+    pub center: Vec3,
+    pub range: f32,
+    /// Each face's camera-relative view-projection, and its frustum.
+    pub faces: [Mat4; LAMP_SHADOW_FACES],
+    pub frusta: [Frustum; LAMP_SHADOW_FACES],
+    /// It stands where it stood when its faces were last drawn (the renderer draws them again
+    /// when it doesn't, or when a feature's casters in its reach changed).
+    pub still: bool,
+}
+
+impl LampShadow {
+    pub fn new(slot: usize, world: DVec3, origin: DVec3, range: f32, still: bool) -> Self {
+        let center = (world - origin).as_vec3();
+        let faces = std::array::from_fn(|f| face_view_proj(f, center, range));
+        let frusta = faces.map(|m| Frustum::from_view_proj(&m));
+        Self {
+            slot,
+            world,
+            center,
+            range,
+            faces,
+            frusta,
+            still,
+        }
+    }
+
+    /// Whether a caster with this camera-relative bounding sphere is in the lamp's reach.
+    pub fn reaches(&self, center: Vec3, radius: f32) -> bool {
+        (center - self.center).length_squared() < (self.range + radius) * (self.range + radius)
+    }
+
+    /// Whether a caster with this camera-relative bounding sphere shows in face `face`.
+    pub fn face_holds(&self, face: usize, center: Vec3, radius: f32) -> bool {
+        self.reaches(center, radius) && self.frusta[face].intersects_sphere(center, radius)
+    }
+}
+
+/// Face `face`'s camera-relative view-projection of a lamp at camera-relative `at` reaching
+/// `range`: a 90° square perspective, standard depth from `LAMP_SHADOW_NEAR_M` (0) to `range`
+/// (1).
+pub fn face_view_proj(face: usize, at: Vec3, range: f32) -> Mat4 {
+    let [r, u, f] = FACES[face];
+    let rotation = Mat4::from_mat3(Mat3::from_cols(r, u, -f).transpose());
+    let view = rotation * Mat4::from_translation(-at);
+    let (n, far) = (LAMP_SHADOW_NEAR_M, range.max(LAMP_SHADOW_NEAR_M * 2.0));
+    let proj = Mat4::from_cols(
+        Vec4::new(1.0, 0.0, 0.0, 0.0),
+        Vec4::new(0.0, 1.0, 0.0, 0.0),
+        Vec4::new(0.0, 0.0, far / (n - far), -1.0),
+        Vec4::new(0.0, 0.0, n * far / (n - far), 0.0),
+    );
+    proj * view
+}
+
+/// Which lamps were shadowed last frame, and where: a lamp keeps its slot while it stays
+/// among the shadowed ones, so its faces need not be drawn again.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct LampShadowSlots {
+    /// Each slot's lamp: its entity and where it was.
+    pub slots: [Option<(Entity, DVec3, f32)>; MAX_LAMP_SHADOWS],
+}
+
+impl LampShadowSlots {
+    /// Slots for this frame's `picked` lamps (entity, world position, range), most important
+    /// first, at most `count`: a lamp shadowed last frame keeps its slot; the rest take the free
+    /// ones. Each with whether it stands where it stood.
+    pub fn assign(&mut self, picked: &[(Entity, DVec3, f32)], count: usize) -> Vec<(usize, bool)> {
+        let picked = &picked[..picked.len().min(count.min(MAX_LAMP_SHADOWS))];
+        let mut out = vec![(usize::MAX, false); picked.len()];
+        let mut taken = [false; MAX_LAMP_SHADOWS];
+        for (k, (e, p, r)) in picked.iter().enumerate() {
+            if let Some(s) = self
+                .slots
+                .iter()
+                .position(|s| s.is_some_and(|(se, _, _)| se == *e))
+            {
+                let (_, was, range) = self.slots[s].unwrap();
+                out[k] = (s, (was - *p).length() < 1e-4 && range == *r);
+                taken[s] = true;
+            }
+        }
+        for o in out.iter_mut().filter(|o| o.0 == usize::MAX) {
+            let s = (0..MAX_LAMP_SHADOWS).find(|&s| !taken[s]).unwrap_or(0);
+            taken[s] = true;
+            *o = (s, false);
+        }
+        self.slots = [None; MAX_LAMP_SHADOWS];
+        for (k, &(e, p, r)) in picked.iter().enumerate() {
+            self.slots[out[k].0] = Some((e, p, r));
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A point seen by a face lands where lamp_shadow in lib_frame.wgsl looks for it: the
+    /// face by the major axis, (right, up) / forward for its place, standard depth from the
+    /// distance along the forward axis.
+    #[test]
+    fn a_face_sees_what_the_shader_looks_up_there() {
+        let at = Vec3::new(1.0, 2.0, 3.0);
+        let range = 9.0;
+        for (face, [r, u, f]) in FACES.iter().enumerate() {
+            assert!((f.cross(*u) - *r).length() < 1e-6, "{face}");
+            let d = *f * 2.0 + *r * 0.7 - *u * 0.4;
+            let clip = face_view_proj(face, at, range) * (at + d).extend(1.0);
+            let ndc = clip.truncate() / clip.w;
+            let ma = d.dot(*f);
+            assert!((ndc.x - d.dot(*r) / ma).abs() < 1e-5, "{face}: {ndc}");
+            assert!((ndc.y - d.dot(*u) / ma).abs() < 1e-5, "{face}: {ndc}");
+            let n = LAMP_SHADOW_NEAR_M;
+            let z = range / (range - n) * (1.0 - n / ma);
+            assert!((ndc.z - z).abs() < 1e-5, "{face}: {} {z}", ndc.z);
+        }
+    }
+
+    /// A flame wavers about its lamp's brightness (its mean stays the light's), stays near its
+    /// place, and two seeds don't waver together.
+    #[test]
+    fn a_flame_wavers_about_its_mean() {
+        use crate::components::LampFlicker;
+        for f in [
+            LampFlicker::candle(),
+            LampFlicker::hearth(),
+            LampFlicker::torch(),
+            LampFlicker::lantern(),
+        ] {
+            let samples: Vec<(f32, Vec3)> = (0..6000).map(|i| f.at(i as f32 * 0.01)).collect();
+            let mean = samples.iter().map(|s| s.0).sum::<f32>() / samples.len() as f32;
+            assert!((mean - 1.0).abs() < 0.08, "{f:?}: mean {mean}");
+            let (lo, hi) = samples.iter().fold((f32::MAX, f32::MIN), |(lo, hi), s| {
+                (lo.min(s.0), hi.max(s.0))
+            });
+            // A gutter dips it well below the waver.
+            assert!(
+                hi - lo > f.depth * 0.5 && hi - lo < f.depth * 5.0,
+                "{f:?}: {lo}..{hi}"
+            );
+            assert!(
+                samples.iter().all(|s| s.1.length() <= f.wander_m * 1.8),
+                "{f:?}"
+            );
+            // Smooth: no jumps between 10 ms steps bigger than a share of its depth.
+            let jump = samples
+                .windows(2)
+                .map(|w| (w[1].0 - w[0].0).abs())
+                .fold(0.0f32, f32::max);
+            assert!(jump < f.depth * 0.5, "{f:?}: jump {jump}");
+        }
+        let (a, b) = (LampFlicker::hearth(), LampFlicker::hearth().with_seed(3));
+        let apart = (0..500)
+            .filter(|&i| (a.at(i as f32 * 0.05).0 - b.at(i as f32 * 0.05).0).abs() > 0.02)
+            .count();
+        assert!(apart > 300, "{apart}");
+    }
+
+    #[test]
+    fn a_lamp_keeps_its_slot_and_moved_lamps_redraw() {
+        let mut slots = LampShadowSlots::default();
+        let mut world = World::new();
+        let (a, b, c) = (
+            world.spawn_empty().id(),
+            world.spawn_empty().id(),
+            world.spawn_empty().id(),
+        );
+        let p = DVec3::new(1.0, 2.0, 3.0);
+        assert_eq!(
+            slots.assign(&[(a, p, 5.0), (b, p, 5.0)], 4),
+            vec![(0, false), (1, false)]
+        );
+        // b first now, c new, a moved.
+        let q = p + DVec3::X;
+        assert_eq!(
+            slots.assign(&[(b, p, 5.0), (c, p, 5.0), (a, q, 5.0)], 4),
+            vec![(1, true), (2, false), (0, false)]
+        );
+        // Only two allowed: c is dropped.
+        assert_eq!(
+            slots.assign(&[(a, q, 5.0), (b, p, 5.0), (c, p, 5.0)], 2),
+            vec![(0, true), (1, true)]
+        );
+    }
+}

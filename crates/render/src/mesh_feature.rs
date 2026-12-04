@@ -878,6 +878,20 @@ fn caster_in_some_map(
         })
 }
 
+/// Whether a caster with this camera-relative bounding sphere stands in the reach of a lamp with
+/// a shadow map this frame (`ViewData::lamp_shadows`).
+fn in_lamp_reach(view: &ViewData, center: Vec3, radius: f32) -> bool {
+    view.lamp_shadows.iter().any(|l| l.reaches(center, radius))
+}
+
+/// A 64-bit mix (SplitMix64's finalizer): one caster's share of an order-free set hash.
+fn mix_bits(x: u64) -> u64 {
+    let mut z = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
 /// Whether shadow map `map`'s static image is drawn again this frame.
 fn static_redraw(view: &ViewData, map: usize) -> bool {
     match map {
@@ -1045,7 +1059,8 @@ impl Cull<'_> {
                     hot.cast_texels,
                     self.p.min_caster_texels,
                     self.p.min_pixels,
-                ));
+                )
+                || in_lamp_reach(self.p.view, center, radius));
         if !visible && !casts {
             self.unseen(hot);
             return None;
@@ -1293,6 +1308,12 @@ impl Cull<'_> {
                 && big_enough
                 && view.frustum.intersects_sphere(center, radius)
                 && !view.hidden_rooms.iter().any(|h| h.encloses(center, radius));
+            // Out of view, a row casts into the sun's maps (their lists test it) or a lamp's
+            // in whose reach it stands.
+            let casts = casts
+                && (view.sun_shadows
+                    || view.sky_occlusion.enabled
+                    || in_lamp_reach(view, center, radius));
             if !visible && !casts {
                 left_out += 1;
                 continue;
@@ -1684,6 +1705,14 @@ pub struct MeshFeature {
     /// The still casters drawn into each map's static image, on the frames it is drawn again
     /// (`draw_shadow_static`).
     shadow_static: [Vec<Batch>; SHADOW_MAPS],
+    /// The casters in each lamp shadow face (`draw_lamp_shadow`, by layer: slot * 6 + face).
+    lamp_lists: Vec<Vec<Batch>>,
+    /// Per lamp shadow slot: what stood in its reach last frame (an order-free hash of the
+    /// casters), the frame its faces last took casters in, and whether they must be drawn
+    /// again this frame (`lamp_shadow_changed`).
+    lamp_casters: [u64; crate::lamp_shadows::MAX_LAMP_SHADOWS],
+    lamp_image: [u64; crate::lamp_shadows::MAX_LAMP_SHADOWS],
+    lamp_changed: [bool; crate::lamp_shadows::MAX_LAMP_SHADOWS],
     /// Per map: the frame its static image last took casters in, drawn again or joined (it
     /// holds the casters still by then: `Item::since`), the frame it was last drawn again, and
     /// whether a caster in it changed so it must be drawn again.
@@ -2633,7 +2662,9 @@ impl MeshFeature {
             lod_pixels: settings.mesh_lod_pixels.max(0.0),
             min_pixels: settings.min_object_pixels.max(0.0),
             impostor_pixels: settings.impostor_pixels.max(0.0),
-            shadows: view.sun_shadows || view.sky_occlusion.enabled,
+            shadows: view.sun_shadows
+                || view.sky_occlusion.enabled
+                || !view.lamp_shadows.is_empty(),
             lod_fades: !view.extra_view && view.history_valid,
             frame: self.frame as u32,
             min_caster_texels: settings
@@ -3147,6 +3178,106 @@ impl MeshFeature {
         out
     }
 
+    /// The casters of each lamp shadow face (`crate::lamp_shadows`): every caster that shows in
+    /// it, at the level a texel where it stands can show, batched like the sun's lists. Each
+    /// slot's faces are to be drawn again when what stands in its reach changed: a caster came,
+    /// went, or moved since they were last drawn (`Item::since`).
+    fn lamp_shadow_lists(&mut self, view: &ViewData, settings: &RenderSettings) {
+        use crate::lamp_shadows::{LAMP_SHADOW_FACES, LAMP_SHADOW_LAYERS, MAX_LAMP_SHADOWS};
+        self.lamp_lists.resize_with(LAMP_SHADOW_LAYERS, Vec::new);
+        for list in &mut self.lamp_lists {
+            list.clear();
+        }
+        self.lamp_changed = [false; MAX_LAMP_SHADOWS];
+        if view.lamp_shadows.is_empty() {
+            self.lamp_casters = [0; MAX_LAMP_SHADOWS];
+            return;
+        }
+        let lod_pixels = settings.mesh_lod_pixels.max(0.0);
+        let size = view.lamp_shadow_size.max(1) as f32;
+        let frame = self.frame;
+        // Casters in some lamp's reach, by pipeline, texture set and mesh (as the sun's lists).
+        let mut order: Vec<(u64, u32)> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| {
+                i.casts
+                    && view
+                        .lamp_shadows
+                        .iter()
+                        .any(|l| l.reaches(i.center, i.radius))
+            })
+            .map(|(n, item)| {
+                let key = (u64::from(item.masked)) << 63
+                    | (if item.masked { item.textures as u64 } else { 0 } & 0x3_ffff) << 45
+                    | (item.page as u64 & 0x3f) << 39
+                    | (item.mesh as u64 & 0xf_ffff) << 19
+                    | (item.scale.to_bits() >> 12) as u64 & 0x7_ffff;
+                (key, n as u32)
+            })
+            .collect();
+        order.sort_unstable_by_key(|&(key, _)| key);
+        let mut picked: Vec<u32> = Vec::new();
+        let mut keys: Vec<BatchKey> = Vec::new();
+        for lamp in &view.lamp_shadows {
+            let slot = lamp.slot;
+            let mut casters = 0u64;
+            let mut moved = false;
+            for &(_, n) in &order {
+                let item = &self.items[n as usize];
+                if !lamp.reaches(item.center, item.radius) {
+                    continue;
+                }
+                casters = casters
+                    .wrapping_add(mix_bits(u64::from(item.slot) << 32 | u64::from(item.row)));
+                moved |= item.since > self.lamp_image[slot];
+            }
+            let changed = casters != self.lamp_casters[slot] || moved;
+            self.lamp_casters[slot] = casters;
+            self.lamp_changed[slot] = changed;
+            if changed || !lamp.still {
+                self.lamp_image[slot] = frame;
+            }
+            for face in 0..LAMP_SHADOW_FACES {
+                picked.clear();
+                keys.clear();
+                for &(_, n) in &order {
+                    let item = &self.items[n as usize];
+                    if !lamp.face_holds(face, item.center, item.radius) {
+                        continue;
+                    }
+                    let distance = (item.center - lamp.center).length() - item.radius;
+                    let texel = 2.0 * distance.max(0.25) / size;
+                    let lod = match self.meshes.get(&item.mesh) {
+                        Some(m) if lod_pixels > 0.0 && !item.full_detail => {
+                            crate::mesh_lod::pick(m.errors(), item.scale, lod_pixels * texel)
+                        }
+                        _ => 0,
+                    };
+                    picked.push(n);
+                    keys.push(BatchKey {
+                        pipeline: if item.masked {
+                            SHADOW_MASKED
+                        } else {
+                            SHADOW_DEPTH
+                        },
+                        textures: if item.masked { item.textures } else { 0 },
+                        mesh: item.mesh,
+                        lod,
+                    });
+                }
+                let first = self.layout.len();
+                self.layout.extend_from_slice(&picked);
+                Self::batch(
+                    &keys,
+                    first as u32,
+                    &mut self.lamp_lists[slot * LAMP_SHADOW_FACES + face],
+                );
+            }
+        }
+    }
+
     fn batch(keys: &[BatchKey], first: u32, out: &mut Vec<Batch>) {
         let mut i = 0;
         while i < keys.len() {
@@ -3464,7 +3595,8 @@ impl MeshFeature {
         let lists = [&mut self.opaque, &mut self.transparent]
             .into_iter()
             .chain(self.shadow.iter_mut())
-            .chain(self.shadow_static.iter_mut());
+            .chain(self.shadow_static.iter_mut())
+            .chain(self.lamp_lists.iter_mut());
         for b in lists.flatten() {
             b.args = match meshes.get(&b.key.mesh).filter(|_| self.multi_draw) {
                 Some(m) => {
@@ -5179,6 +5311,7 @@ impl RenderFeature for MeshFeature {
             }
             self.shadow_scratch = lists;
         }
+        self.lamp_shadow_lists(view, settings);
 
         // This frame's impostor bake (recorded in `compute`).
         let meshes = &self.meshes;
@@ -5771,6 +5904,23 @@ impl RenderFeature for MeshFeature {
             self.impostor_shadow[cascade],
             true,
         );
+    }
+
+    fn draw_lamp_shadow(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        lamp: usize,
+        face: usize,
+        _ctx: &FrameContext,
+    ) {
+        let layer = lamp * crate::lamp_shadows::LAMP_SHADOW_FACES + face;
+        if let Some(batches) = self.lamp_lists.get(layer) {
+            self.draw_shadow_view(pass, batches, 0, (0, 0), false);
+        }
+    }
+
+    fn lamp_shadow_changed(&self, lamp: usize) -> bool {
+        self.lamp_changed.get(lamp).copied().unwrap_or(false)
     }
 
     fn shadow_moving(&self, map: usize, _ctx: &FrameContext) -> ShadowTiles {

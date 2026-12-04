@@ -153,6 +153,9 @@ pub struct FrameUniform {
     pub shadow_inset_spheres: [[f32; 4]; crate::shadows::MAX_SHADOW_INSETS],
     /// The indoor volumes' openings ([`ViewData::sky_openings`]).
     pub sky_openings: [[f32; 4]; MAX_SKY_OPENINGS],
+    /// Lamp shadows (`crate::lamp_shadows`): x 1 while their maps are bound and drawn, y the
+    /// texels across a face; zw unused.
+    pub lamp_shadows: [f32; 4],
 }
 
 /// Most [`crate::GrassBender`]s that push grass and swaying plants aside (nearest the camera).
@@ -262,6 +265,66 @@ pub fn lamp_radius_with_room(radius: f32, room: u32) -> f32 {
 
 /// Bits of a lamp's radius that hold its room (see [`lamp_radius_with_room`]).
 const LAMP_ROOM_BITS: u32 = 0x1f;
+
+/// A lamp's shadow map slot plus one (0: none) in bits 5-7 of its radius
+/// (`GpuPointLight::color_radius.w`, beside its room: `lamp_shadow_slot` in lib_frame.wgsl).
+pub fn lamp_radius_with_shadow(radius: f32, slot: Option<usize>) -> f32 {
+    let bits = slot.map_or(0, |s| (s as u32 + 1) & 7) << 5;
+    f32::from_bits((radius.to_bits() & !LAMP_SHADOW_BITS) | bits)
+}
+
+/// Bits of a lamp's radius that hold its shadow slot (see [`lamp_radius_with_shadow`]).
+const LAMP_SHADOW_BITS: u32 = 0xe0;
+
+/// The lamps that get shadow maps this frame, most light on the view first, at most
+/// `RenderSettings::lamp_shadows`: their slots set in `lights`' radius bits. None in extra views.
+fn pick_lamp_shadows(
+    world: &mut World,
+    lights: &mut [(f32, GpuPointLight, Entity, DVec3)],
+    origin: DVec3,
+    settings: &RenderSettings,
+    extra_view: bool,
+) -> Vec<crate::lamp_shadows::LampShadow> {
+    use crate::lamp_shadows::{LAMP_SHADOW_REACH_M, LampShadow, LampShadowSlots};
+    if extra_view {
+        return Vec::new();
+    }
+    let count = (settings.lamp_shadows as usize).min(crate::lamp_shadows::MAX_LAMP_SHADOWS);
+    // Light reaching the camera's surroundings: brightness over the squared distance, past a
+    // meter (a lamp beside the camera is not a thousand times one across the room).
+    let mut candidates: Vec<(f32, usize)> = lights
+        .iter()
+        .enumerate()
+        .filter(|(_, (d2, l, _, _))| {
+            let range = l.position_range[3];
+            count > 0 && range > 0.1 && d2.sqrt() - range < LAMP_SHADOW_REACH_M
+        })
+        .map(|(i, (d2, l, _, _))| {
+            let c = l.color_radius;
+            let bright = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+            (bright / d2.max(1.0), i)
+        })
+        .filter(|(score, _)| *score > 0.0)
+        .collect();
+    candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+    candidates.truncate(count);
+    let picked: Vec<(Entity, DVec3, f32)> = candidates
+        .iter()
+        .map(|&(_, i)| (lights[i].2, lights[i].3, lights[i].1.position_range[3]))
+        .collect();
+    let slots = world
+        .get_resource_or_insert_with(LampShadowSlots::default)
+        .assign(&picked, count);
+    candidates
+        .iter()
+        .zip(&slots)
+        .map(|(&(_, i), &(slot, still))| {
+            let l = &mut lights[i].1;
+            l.color_radius[3] = lamp_radius_with_shadow(l.color_radius[3], Some(slot));
+            LampShadow::new(slot, lights[i].3, origin, l.position_range[3], still)
+        })
+        .collect()
+}
 
 /// How far outside an indoor volume's box a lamp still belongs to the room, meters: a torch
 /// on the wall, a lamp hanging in the doorway.
@@ -380,6 +443,11 @@ pub struct ViewData {
     pub delta: f32,
     pub frame_index: u64,
     pub point_lights: Vec<GpuPointLight>,
+    /// The lamps with a cube shadow map this frame (`crate::lamp_shadows`): their slots are in
+    /// their lights' radius bits (`lamp_radius_with_shadow`).
+    pub lamp_shadows: Vec<crate::lamp_shadows::LampShadow>,
+    /// Texels across each face of their maps.
+    pub lamp_shadow_size: u32,
     /// People's capsules (capsules.rs), in the lights' buffer after `point_lights`: how many
     /// people, then their headers and capsules.
     pub capsule_people: u32,
@@ -1068,8 +1136,16 @@ pub fn build_view(
         .collect();
 
     // Point lights: nearest first.
-    let mut lights: Vec<(f32, GpuPointLight)> = Vec::new();
-    let mut q = world.query::<(&PointLight, &GlobalTransform)>();
+    let mut lights: Vec<(f32, GpuPointLight, Entity, DVec3)> = Vec::new();
+    let mut q = world.query::<(
+        Entity,
+        &PointLight,
+        &GlobalTransform,
+        Option<&crate::components::LampFlicker>,
+    )>();
+    // Flames waver on the clock the scene runs on (`LampFlicker`), wrapped so the noise keeps
+    // its precision.
+    let flicker_time = (elapsed % 4096.0) as f32;
     let mut frustum = Frustum::from_view_proj(&unjittered_view_proj);
     // A mirror's view cuts away what lies under its plane (`clip_plane`), so what lies wholly
     // under it (a lakebed, the underwater half of a pier) is culled too, by everything that
@@ -1090,8 +1166,10 @@ pub fn build_view(
     let room_sight = indoors
         .filter(|i| !extra_view && !i.rooms.is_empty())
         .map(|i| crate::interiors::room_sight(i, origin, &unjittered_view_proj, &frustum));
-    for (light, gt) in q.iter(world) {
-        let rel = (gt.translation() - origin).as_vec3();
+    for (entity, light, gt, flicker) in q.iter(world) {
+        let (waver, wander) = flicker.map_or((1.0, Vec3::ZERO), |f| f.at(flicker_time));
+        let at = gt.translation() + wander.as_dvec3();
+        let rel = (at - origin).as_vec3();
         if !frustum.intersects_sphere(rel, light.range) {
             continue;
         }
@@ -1100,7 +1178,7 @@ pub fn build_view(
         {
             continue;
         }
-        let intensity_cd = light.intensity_lm / (4.0 * std::f32::consts::PI);
+        let intensity_cd = light.intensity_lm * waver / (4.0 * std::f32::consts::PI);
         let color = Vec3::from(light.color) * intensity_cd;
         // Its room: the first indoor volume it stands in (or by), so its light stays inside
         // but for the openings (`lamp_reach` in lib_frame.wgsl).
@@ -1119,10 +1197,15 @@ pub fn build_view(
                     lamp_radius_with_room(light.radius.max(0.01), room),
                 ],
             },
+            entity,
+            at,
         ));
     }
     lights.sort_by(|a, b| a.0.total_cmp(&b.0));
     lights.truncate(settings.max_point_lights as usize);
+    // Shadows for the lamps that light the view most (`crate::lamp_shadows`): bright and near,
+    // within reach of the camera; the main view's alone.
+    let lamp_shadows = pick_lamp_shadows(world, &mut lights, origin, &settings, extra_view);
     let people = crate::capsules::gather(world, origin, &frustum, lights.len() as u32);
     // Inset shadows for the nearest people, while the sun casts shadows.
     let shadow_insets: Vec<crate::shadows::ShadowInset> = if sun_shadows {
@@ -1212,7 +1295,9 @@ pub fn build_view(
         real_time: (real_elapsed % 8192.0) as f32,
         delta,
         frame_index,
-        point_lights: lights.into_iter().map(|(_, l)| l).collect(),
+        point_lights: lights.into_iter().map(|(_, l, _, _)| l).collect(),
+        lamp_shadows,
+        lamp_shadow_size: settings.lamp_shadow_size,
         capsule_people: people.count,
         capsules: people.entries,
         shadow_insets,
@@ -1485,6 +1570,12 @@ pub fn frame_uniform(world: &World, v: &ViewData) -> FrameUniform {
                 .map_or([0.0; 4], |s| s.center.extend(s.radius).to_array())
         }),
         sky_openings: std::array::from_fn(|i| v.sky_openings.get(i).copied().unwrap_or_default()),
+        lamp_shadows: [
+            if v.lamp_shadows.is_empty() { 0.0 } else { 1.0 },
+            v.lamp_shadow_size as f32,
+            0.0,
+            0.0,
+        ],
     }
 }
 
@@ -1631,7 +1722,8 @@ mod tests {
         // sky (vec4), surface weather (2 vec4), cloud shadows (mat4 + 2 vec4), the air (5 vec4),
         // the window (vec4), probe GI (3 vec4), the clip plane (vec4), the aerial table (vec4),
         // shading knobs (vec4), benders, plant wind (2 vec4, 2 gust waves, vec4), the canopy (2
-        // vec4), distant shadows (vec4), the inset shadows (4 mat4 + 4 vec4).
+        // vec4), distant shadows (vec4), the inset shadows (4 mat4 + 4 vec4), the indoor openings, the
+        // lamp shadows (vec4).
         assert_eq!(
             std::mem::size_of::<FrameUniform>(),
             7 * 64
@@ -1665,6 +1757,7 @@ mod tests {
                 + 4 * 64
                 + 4 * 16
                 + MAX_SKY_OPENINGS * 16
+                + 16
         );
         assert_eq!(std::mem::size_of::<GpuSkyVolume>(), 80);
         assert_eq!(std::mem::size_of::<GpuPointLight>(), 32);
