@@ -46,6 +46,8 @@ use crate::instinct::{self, CoverKind, Instinct};
 use crate::locomotion::{FootKind, Footfall, MoverState, SelfPropelled};
 use crate::nav::{NavAgent, NavGrid, PathStatus};
 use crate::perception::{BodyHeight, Perceivables};
+use crate::raid::Fold;
+use crate::raid::{self, FoldInfo, Folded, Raider};
 use crate::world_model::TacticalWorld;
 
 /// Kinds of animal.
@@ -58,15 +60,25 @@ pub enum Species {
     Bird,
     /// Wild boar (Sus scrofa).
     Boar,
+    /// Sheep: a farm's flock, kept in a fold ([`crate::raid::Folded`]).
+    Sheep,
+    /// A guard dog: barks at strangers and runs at them with its people
+    /// ([`crate::guard::GuardDog`]).
+    Dog,
+    /// Brown bear: sleeps in its den, warns, bluffs and charges ([`crate::den::Denned`]).
+    Bear,
 }
 
 impl Species {
-    pub const ALL: [Species; 5] = [
+    pub const ALL: [Species; 8] = [
         Species::Deer,
         Species::Rabbit,
         Species::Wolf,
         Species::Bird,
         Species::Boar,
+        Species::Sheep,
+        Species::Dog,
+        Species::Bear,
     ];
 
     pub fn name(self) -> &'static str {
@@ -76,6 +88,20 @@ impl Species {
             Species::Wolf => "wolf",
             Species::Bird => "bird",
             Species::Boar => "boar",
+            Species::Sheep => "sheep",
+            Species::Dog => "dog",
+            Species::Bear => "bear",
+        }
+    }
+
+    /// The sculpted stand-in body it borrows until it has its own (a sheep the boar's stocky
+    /// barrel, a dog a smaller wolf, a bear a big boar's), and how big against it.
+    pub fn rig(self) -> (Species, f32) {
+        match self {
+            Species::Sheep => (Species::Boar, 0.95),
+            Species::Dog => (Species::Wolf, 0.82),
+            Species::Bear => (Species::Boar, 1.7),
+            s => (s, 1.0),
         }
     }
 
@@ -85,14 +111,17 @@ impl Species {
 
     pub fn faction(self) -> Faction {
         match self {
-            Species::Wolf => Faction::PREDATOR,
+            Species::Wolf | Species::Dog | Species::Bear => Faction::PREDATOR,
             _ => Faction::PREY,
         }
     }
 
     /// Hunted by wolves (boars fight back).
     pub fn is_prey(self) -> bool {
-        matches!(self, Species::Deer | Species::Rabbit | Species::Boar)
+        matches!(
+            self,
+            Species::Deer | Species::Rabbit | Species::Boar | Species::Sheep
+        )
     }
 
     fn traits(self) -> Traits {
@@ -147,6 +176,41 @@ impl Species {
                 stamina_drain: 1.0 / 12.0,
                 stamina_regen: 1.0 / 12.0,
                 bite: 25.0,
+            },
+            // Tame: people may walk among them; a flock bunches and mills rather than scatters.
+            Species::Sheep => Traits {
+                sight: 30.0,
+                hearing: 1.2,
+                smell: 0.0,
+                flight: 5.0,
+                health: 45.0,
+                stamina_drain: 1.0 / 8.0,
+                stamina_regen: 1.0 / 12.0,
+                bite: 0.0,
+            },
+            // Flight 0: a dog does not run from strangers; it barks at them.
+            Species::Dog => Traits {
+                sight: 50.0,
+                hearing: 1.8,
+                smell: 80.0,
+                flight: 0.0,
+                health: 50.0,
+                stamina_drain: 1.0 / 30.0,
+                stamina_regen: 1.0 / 10.0,
+                bite: 12.0,
+            },
+            // Its flight distance is how near a person may come before it reacts; resting
+            // bears in Scandinavia let people within about 70 m, active ones 115 m, but
+            // react by leaving; at its den it stands its ground ([`crate::den`]).
+            Species::Bear => Traits {
+                sight: 40.0,
+                hearing: 1.5,
+                smell: 120.0,
+                flight: 25.0,
+                health: 400.0,
+                stamina_drain: 1.0 / 20.0,
+                stamina_regen: 1.0 / 15.0,
+                bite: 35.0,
             },
         }
     }
@@ -209,6 +273,40 @@ impl Species {
                 step_height: 0.4,
                 ..NpcMotor::default()
             },
+            Species::Sheep => NpcMotor {
+                walk_speed: 0.9,
+                run_speed: 3.8,
+                sprint_speed: 6.5,
+                acceleration: 12.0,
+                turn_rate: 6.0,
+                radius: 0.35,
+                height: 1.0,
+                step_height: 0.35,
+                ..NpcMotor::default()
+            },
+            Species::Dog => NpcMotor {
+                walk_speed: 1.4,
+                run_speed: 6.5,
+                sprint_speed: 9.5,
+                acceleration: 18.0,
+                turn_rate: 9.0,
+                radius: 0.28,
+                height: 0.7,
+                step_height: 0.4,
+                ..NpcMotor::default()
+            },
+            // Slow about its den, but a charging bear runs near 50 km/h.
+            Species::Bear => NpcMotor {
+                walk_speed: 1.2,
+                run_speed: 7.0,
+                sprint_speed: 13.0,
+                acceleration: 10.0,
+                turn_rate: 4.0,
+                radius: 0.6,
+                height: 1.1,
+                step_height: 0.5,
+                ..NpcMotor::default()
+            },
         }
     }
 
@@ -244,6 +342,24 @@ impl Species {
                 size: [0.05, 0.06],
                 stride: 0.6,
             },
+            Species::Sheep => Footfall {
+                kind: FootKind::Hoof,
+                mass_kg: 60.0,
+                size: [0.04, 0.05],
+                stride: 0.55,
+            },
+            Species::Dog => Footfall {
+                kind: FootKind::Paw,
+                mass_kg: 30.0,
+                size: [0.07, 0.08],
+                stride: 0.7,
+            },
+            Species::Bear => Footfall {
+                kind: FootKind::Paw,
+                mass_kg: 250.0,
+                size: [0.15, 0.25],
+                stride: 1.1,
+            },
         }
     }
 
@@ -254,6 +370,9 @@ impl Species {
             Species::Wolf => 0.8,
             Species::Bird => 0.2,
             Species::Boar => 0.85,
+            Species::Sheep => 0.85,
+            Species::Dog => 0.65,
+            Species::Bear => 1.05,
         }
     }
 }
@@ -323,6 +442,9 @@ impl Animal {
                 Species::Wolf => 60.0,
                 Species::Bird => 15.0,
                 Species::Boar => 40.0,
+                Species::Sheep => 15.0,
+                Species::Dog => 25.0,
+                Species::Bear => 50.0,
             },
             skittishness: 1.0,
             male: false,
@@ -494,6 +616,9 @@ fn drink_reach(species: Species, young: bool) -> f64 {
         Species::Wolf => 0.85,
         Species::Rabbit => 0.15,
         Species::Bird => 0.05,
+        Species::Sheep => 0.7,
+        Species::Dog => 0.6,
+        Species::Bear => 1.0,
     };
     if young { full * 0.6 } else { full }
 }
@@ -658,8 +783,9 @@ pub struct AnimalMind {
     /// When it was last hurt (animal clock), where the blow came from and who struck it, if
     /// anyone (kept after the think that reacts to it).
     pub wounded: Option<(f64, DVec3, Option<Entity>)>,
-    /// Wolves: bite this animal this tick.
+    /// Wolves: bite this animal this tick (for `bite_with`; 0: the species' bite).
     pub bite: Option<Entity>,
+    pub bite_with: f32,
     pub bite_ready: f64,
     /// Searched for water: `Some(None)` = none in range.
     pub water: Option<Option<DVec3>>,
@@ -1049,6 +1175,8 @@ struct Snap {
     placed: bool,
     chasing: Option<f64>,
     gave_up: Option<f64>,
+    /// The fold it is kept in.
+    fold: Option<Entity>,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1098,8 +1226,11 @@ type AnimalItem<'a> = (
     &'a mut NavAgent,
     Option<&'a mut BirdFlight>,
     Option<&'a mut AnimationParams>,
+    Option<&'a mut Raider>,
+    Option<&'a Folded>,
 );
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn animal_think(
     mut w: AnimalWorld,
     mut q: Query<AnimalItem, Without<crate::rest::Resting>>,
@@ -1107,6 +1238,7 @@ pub(crate) fn animal_think(
     mut scratch: Local<AnimalScratch>,
     seeds: Query<&crate::seed::Seed>,
     mut triggers: MessageWriter<AnimationTrigger>,
+    fold_q: Query<(Entity, &Fold, &Transform), Without<Animal>>,
 ) {
     if !w.settings.enabled {
         return;
@@ -1123,7 +1255,40 @@ pub(crate) fn animal_think(
     herds.retain(|_, list| !list.is_empty());
     herds.values_mut().for_each(Vec::clear);
     centers.clear();
-    for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _) in q.iter() {
+    // Folds, and the packs raiding them.
+    let folds: HashMap<Entity, FoldInfo> = fold_q
+        .iter()
+        .map(|(e, f, t)| {
+            let (yaw, _, _) = t.rotation.to_euler(EulerRot::YXZ);
+            (
+                e,
+                FoldInfo {
+                    center: t.translation,
+                    yaw,
+                    half: f.half_extents,
+                },
+            )
+        })
+        .collect();
+    let mut packs: HashMap<Entity, Vec<raid::Member>> = HashMap::default();
+    for (e, _, _, _, _, _, _, _, _, vitals, _, _, _, raider, _) in q.iter() {
+        if let Some(r) = raider {
+            packs.entry(r.fold).or_default().push(raid::Member {
+                entity: e,
+                phase: r.phase,
+                placed_at: r.placed_at,
+                hurt: (1.0 - vitals.health / vitals.max_health.max(1e-3)).clamp(0.0, 1.0),
+                dead: vitals.downed,
+                prey: r.prey,
+                carcass: r.carcass,
+            });
+        }
+    }
+    for list in packs.values_mut() {
+        list.sort_by_key(|m| m.entity);
+    }
+    let mut drags: Vec<(Entity, DVec3, Quat)> = Vec::new();
+    for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, _, folded) in q.iter() {
         let ago = |at: Option<f64>| at.map(|at| (clock.now - at).max(0.0));
         snaps.insert(
             e,
@@ -1146,6 +1311,7 @@ pub(crate) fn animal_think(
                 placed: mind.placed,
                 chasing: ago(mind.chase_from),
                 gave_up: ago(mind.gave_up),
+                fold: folded.map(|f| f.0),
             },
         );
         if let Some(h) = herd {
@@ -1189,6 +1355,8 @@ pub(crate) fn animal_think(
         mut nav,
         bird,
         mut anim,
+        mut raider,
+        folded,
     ) in &mut q
     {
         let dt = clock.dt;
@@ -1234,7 +1402,8 @@ pub(crate) fn animal_think(
                 loco.velocity = b.velocity;
             }
             let respawn = w.settings.respawn_secs;
-            if respawn > 0.0 && now - mind.since > respawn as f64 {
+            // A farm's sheep killed stays killed.
+            if respawn > 0.0 && folded.is_none() && now - mind.since > respawn as f64 {
                 let a = mind.random() * TAU;
                 let r = animal.range * (0.5 + 0.4 * mind.random());
                 let mut p = home + DVec3::new((a.cos() * r) as f64, 0.0, (a.sin() * r) as f64);
@@ -1662,6 +1831,103 @@ pub(crate) fn animal_think(
             .filter(|s| s.state == AnimalState::Chase && !s.dead)
             .map(|s| (s.pos, flat(s.pos - pos).length()));
 
+        // ------------------------------------------------------------ a raid on a fold
+        let mut raided = false;
+        if let Some(r) = raider.as_deref_mut()
+            && let Some(fold) = folds.get(&r.fold)
+        {
+            let struck = mind
+                .wounded
+                .is_some_and(|(at, _, by)| now - at < 0.25 && by.is_some());
+            let pack = packs.get(&r.fold).map_or(&[][..], |v| v.as_slice());
+            let flock: Vec<raid::Sheep> = snaps
+                .iter()
+                .filter(|(_, s)| s.fold == Some(r.fold))
+                .map(|(&k, s)| raid::Sheep {
+                    entity: k,
+                    pos: s.pos,
+                    dead: s.dead,
+                })
+                .collect();
+            w.seen.near(
+                fold.center,
+                (fold.radius() + raid::RING_OUT_M + 25.0) as f64,
+                near,
+            );
+            let guards: Vec<raid::Guard> = near
+                .iter()
+                .map(|&i| &w.seen.list[i as usize])
+                .filter(|p| {
+                    p.faction != Faction::PREY
+                        && p.faction != Faction::PREDATOR
+                        && !snaps.contains_key(&p.entity)
+                })
+                .map(|p| raid::Guard {
+                    entity: p.entity,
+                    pos: p.position,
+                })
+                .collect();
+            let forward = t.rotation * Vec3::NEG_Z;
+            if let Some(o) =
+                raid::step(r, e, pos, forward, now, struck, fold, pack, &flock, &guards)
+            {
+                raided = true;
+                if let Some(s) = o.state {
+                    mind.set(s, now);
+                }
+                if let Some(woods) = o.settle {
+                    mind.home = Some(woods);
+                    mind.hunger = 0.0;
+                    mind.wait_until = now + 30.0;
+                }
+                mind.prey = r.prey;
+                if let Some((target, amount)) = o.bite
+                    && now >= mind.bite_ready
+                {
+                    mind.bite = Some(target);
+                    mind.bite_with = amount;
+                    mind.bite_ready = now + raid::BITE_GAP_S;
+                }
+                let run = motor.run_speed.max(0.1);
+                let pace = if o.sprint {
+                    1.0
+                } else {
+                    (o.pace * motor.run_speed / run).min(1.0)
+                };
+                if let Some(to) = o.to {
+                    if o.direct || flat(to - pos).length() < 1.5 {
+                        nav.clear();
+                        let d = flat(to - pos);
+                        if d.length() > 0.3 {
+                            intent.direction = d.normalize() * pace;
+                        }
+                    } else {
+                        walk_to(
+                            pos,
+                            to,
+                            pace,
+                            &mut nav,
+                            &mut w,
+                            now,
+                            &mut replans,
+                            &mut intent,
+                        );
+                    }
+                }
+                intent.sprint = o.sprint && mind.stamina > 0.15;
+                intent.crouch = o.crouch;
+                if let Some(l) = o.look {
+                    intent.look = flat(l - pos).try_normalize().or(intent.look);
+                }
+                if let Some((c, at)) = o.drag {
+                    drags.push((c, at, t.rotation));
+                }
+                if let Some(a) = anim.as_mut() {
+                    a.set("snarl", if o.snarl { 1.0 } else { 0.0 });
+                    a.set("drag", if o.drag.is_some() { 1.0 } else { 0.0 });
+                }
+            }
+        }
         // ------------------------------------------------------------ act
         if let Some(mut b) = bird {
             fly(
@@ -1685,7 +1951,13 @@ pub(crate) fn animal_think(
         }
         let run = motor.run_speed.max(0.1);
         let walk = (motor.walk_speed / run).max(0.1);
-        match mind.state {
+        // (A raiding wolf was moved by its raid: nothing more here.)
+        let acting = if raided {
+            AnimalState::Dead
+        } else {
+            mind.state
+        };
+        match acting {
             AnimalState::Graze | AnimalState::Drink | AnimalState::Rest | AnimalState::Feed => {
                 // Small steps now and then while grazing (a rooting boar shuffles on slowly, its
                 // snout kept down).
@@ -1785,8 +2057,10 @@ pub(crate) fn animal_think(
                 }
                 // Hard: the herd bunches up, each closing on its nearest neighbour, the young
                 // to the middle.
-                if matches!(species, Species::Deer | Species::Boar)
-                    && Instinct::SelfishHerd.allowed(mind.tier)
+                // (A flock of sheep always does.)
+                if species == Species::Sheep
+                    || matches!(species, Species::Deer | Species::Boar)
+                        && Instinct::SelfishHerd.allowed(mind.tier)
                 {
                     let (mut sum, mut n, mut nearest) = (DVec3::ZERO, 0.0, None::<(DVec3, f64)>);
                     for m in mates {
@@ -1816,6 +2090,19 @@ pub(crate) fn animal_think(
                         intent.direction += step * walk * 0.8;
                     }
                 }
+            }
+            AnimalState::Flee if folded.is_some_and(|f| folds.contains_key(&f.0)) => {
+                // Penned: to the far side of the fold from it, pressing in to the flock.
+                let fold = folds[&folded.unwrap().0];
+                let flock = herd
+                    .and_then(|h| centers.get(&h.0))
+                    .map(|(sum, n)| *sum / *n);
+                let from = mind.threat_pos.unwrap_or(fold.center);
+                let dir = raid::fold_flight(pos, from, &fold, flock);
+                intent.direction = dir;
+                intent.look = dir.try_normalize();
+                intent.sprint = mind.stamina > 0.15;
+                nav.clear();
             }
             AnimalState::Flee => {
                 let dir = flee_direction(
@@ -1964,6 +2251,15 @@ pub(crate) fn animal_think(
                     0.0
                 },
             );
+        }
+    }
+    // Kills dragged off: each hangs from its wolf's jaws.
+    for (c, at, rot) in drags {
+        if let Ok(item) = q.get_mut(c) {
+            let mut t = item.5;
+            let foot = w.world.surface_height(at, at.y + 1.0, 1.5, &w.ground);
+            t.translation = DVec3::new(at.x, foot, at.z);
+            t.rotation = rot;
         }
     }
 }
@@ -3493,9 +3789,14 @@ pub(crate) fn animal_bites(
         let Some(target) = mind.bite.take() else {
             continue;
         };
+        let amount = if mind.bite_with > 0.0 {
+            std::mem::take(&mut mind.bite_with)
+        } else {
+            animal.species.traits().bite
+        };
         damage.write(DamageEvent {
             target,
-            amount: animal.species.traits().bite,
+            amount,
             kind: DamageKind::Slash,
             point: t.translation + DVec3::Y * 0.6,
             impulse: (t.forward() * 120.0),
@@ -3532,6 +3833,7 @@ mod tests {
             placed: false,
             chasing: None,
             gave_up: None,
+            fold: None,
         }
     }
 

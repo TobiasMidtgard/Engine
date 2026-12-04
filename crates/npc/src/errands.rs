@@ -1,0 +1,469 @@
+//! What the story asks of a villager, and fire: two things that come before a resident's day.
+//!
+//! * An [`Errand`] (put on a [`Resident`](crate::days::Resident) by a game or a quest) outranks
+//!   its schedule: walk somewhere, go up to someone and ask, search rooms for someone, follow
+//!   someone down the road. It walks on the same legs as the day (stairs, doors single file,
+//!   ladders, roads) and says what happened as a [`StoryEvent`] (`arrive`, `ask`, `found`,
+//!   `searched`, `lost`), with the errand's name as the event's `item`, so a quest file waits
+//!   for "the wardens asked" without any code knowing who the wardens are. The Seal Wardens of
+//!   the opening are residents with errands.
+//! * Fire outranks both. Heat ([`HeatField`]) in or near where a resident is raises its alarm,
+//!   and the alarm passes to anyone near who sees them run. Inside, it gets out by the nearest
+//!   door, running; outside, by a hash of its id, about a third fetch water (from a `well` spot:
+//!   draw, carry, throw at the fire's edge, again) and the rest gather round the fire at a
+//!   safe distance and watch it, the children and the old further back (a resident in a
+//!   `child` or `elder` group). Bystanders of a burning timber building in the fire services'
+//!   reports keep about 15 to 30 meters; a bucket thrower comes to 6 or 7.
+//!
+//! Searching follows the stealth games' searchers (Thief's guards, Hitman's, Alien:
+//! Isolation's): a fixed list of places (the room's middle, then every hiding place in it,
+//! nearest first), a look round at each, then on; they see what is in sight and in front of
+//! them, and a hider tucked into a hiding place only from right beside it. Following keeps a
+//! set gap behind, stopping when the quarry stops (a tail, not a chase).
+
+use std::hash::{Hash, Hasher};
+
+use engine_core::prelude::*;
+use engine_world::{HeatField, Indoors, PersistentId, PersistentIds, SpotKind};
+
+use crate::world_model::Sight;
+
+/// Someone an errand is about: by its [`PersistentId`] (kept in saves) or, for a body that has
+/// none, by entity (not saved).
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Whom {
+    pub id: Option<u64>,
+    #[serde(skip)]
+    pub entity: Option<Entity>,
+}
+
+impl Whom {
+    pub fn entity(e: Entity) -> Self {
+        Self {
+            id: None,
+            entity: Some(e),
+        }
+    }
+
+    pub fn id(id: PersistentId) -> Self {
+        Self {
+            id: Some(id.0),
+            entity: None,
+        }
+    }
+
+    /// The entity now: the one it was given, else the one with its id.
+    pub fn resolve(&self, ids: Option<&PersistentIds>) -> Option<Entity> {
+        self.entity
+            .or_else(|| ids.and_then(|ids| ids.get(PersistentId(self.id?))))
+    }
+}
+
+/// What an [`Errand`] asks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "task")]
+pub enum Task {
+    /// Walk (or run) to `at`, face `facing`, and play `action` there (empty: stand).
+    GoTo {
+        at: DVec3,
+        #[serde(default)]
+        facing: Option<Vec3>,
+        #[serde(default)]
+        action: String,
+    },
+    /// Walk up to `whom`, stop at talking distance facing them, and say so (`ask`); go after
+    /// them if they walk off.
+    Ask { whom: Whom },
+    /// Search these rooms (by name, or the rooms whose names begin with it), in order, for
+    /// `whom`: `found` when it sees them, `searched` when it has looked everywhere.
+    Search { rooms: Vec<String>, whom: Whom },
+    /// Keep `gap` meters behind `whom` (on the road when it is far), stopping when they stop.
+    Follow { whom: Whom, gap: f32 },
+}
+
+/// An errand for a resident: it outranks the schedule until the game takes it off. Saved with
+/// the game (its progress is in the resident's state).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Errand {
+    pub task: Task,
+    /// Run, not walk.
+    #[serde(default)]
+    pub run: bool,
+    /// The quest's name for it: the `item` of the events it writes ("wardens.ask").
+    #[serde(default)]
+    pub name: String,
+}
+
+impl Errand {
+    pub fn new(task: Task) -> Self {
+        Self {
+            task,
+            run: false,
+            name: String::new(),
+        }
+    }
+
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    pub fn running(mut self) -> Self {
+        self.run = true;
+        self
+    }
+
+    pub fn whom(&self) -> Option<&Whom> {
+        match &self.task {
+            Task::Ask { whom } | Task::Search { whom, .. } | Task::Follow { whom, .. } => {
+                Some(whom)
+            }
+            Task::GoTo { .. } => None,
+        }
+    }
+}
+
+/// How far an errand has got (in [`ResidentState`](crate::days::ResidentState), saved).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ErrandProgress {
+    /// The errand this is the progress of (a different one starts over).
+    pub of: Option<Task>,
+    /// Search: the places to look, and the one it is at.
+    pub stops: Vec<DVec3>,
+    pub stop: usize,
+    /// It said what it came to say (`arrive`, `ask`, `found`, `searched`).
+    pub done: bool,
+    /// Searching: how long it has looked round where it stands, seconds.
+    pub looked: f32,
+    /// Asking, following: where its quarry was when it last set its goal, and the goal.
+    pub mark: Option<DVec3>,
+    pub goal: Option<DVec3>,
+}
+
+/// Talking distance: an asker stops this far from whom it asks (meters).
+pub const ASK_GAP_M: f64 = 1.4;
+/// An asker whose listener walks this far off goes after them again (meters).
+pub const ASK_FOLLOW_M: f64 = 3.0;
+/// A searcher looks round this long at each place (seconds).
+pub const LOOK_S: f32 = 2.5;
+/// A searcher sees someone this far off, in front of it, in the clear (meters); anyone this
+/// close whichever way it faces.
+pub const SEE_M: f64 = 10.0;
+pub const SENSE_M: f64 = 2.0;
+/// Someone this near a hiding place is in it, and is seen only from this close to it.
+pub const IN_HIDE_M: f64 = 0.9;
+pub const CHECK_HIDE_M: f64 = 1.6;
+/// A follower sets a new goal when its quarry has moved this far from the last (meters).
+pub const FOLLOW_STEP_M: f64 = 2.5;
+
+/// The spot kind of a hiding place: a searcher looks in each one in the rooms it searches.
+pub fn hide_kind() -> SpotKind {
+    SpotKind::Other("hide".into())
+}
+
+/// The spot kind of a well (where water is drawn in a fire).
+pub fn well_kind() -> SpotKind {
+    SpotKind::Other("well".into())
+}
+
+/// Where to stand to be `gap` from `them`, coming from `me`: on the line between, or where it
+/// stands if it is already that close.
+pub fn gap_point(me: DVec3, them: DVec3, gap: f64) -> DVec3 {
+    let d = DVec3::new(me.x - them.x, 0.0, me.z - them.z);
+    let len = d.length();
+    if len <= gap {
+        return me;
+    }
+    them + d / len * gap
+}
+
+/// The places a search goes, in order: each room (in the order named), its middle, then its
+/// hiding places, nearest first from the place before.
+pub fn search_stops(indoors: &Indoors, rooms: &[String], hides: &[(DVec3, String)]) -> Vec<DVec3> {
+    let mut out: Vec<DVec3> = Vec::new();
+    for name in rooms {
+        let mut matched: Vec<&engine_world::interior::RoomEntry> = indoors
+            .rooms
+            .iter()
+            .filter(|r| r.name.starts_with(name.as_str()))
+            .collect();
+        matched.sort_by(|a, b| a.name.cmp(&b.name));
+        for r in matched {
+            if let Some(c) = room_floor(r) {
+                out.push(c);
+            }
+            let mut left: Vec<DVec3> = hides
+                .iter()
+                .filter(|(_, room)| room == &r.name)
+                .map(|(p, _)| *p)
+                .collect();
+            while !left.is_empty() {
+                let from = out.last().copied().unwrap_or(left[0]);
+                let (k, _) = left
+                    .iter()
+                    .enumerate()
+                    .map(|(k, p)| (k, p.distance(from)))
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .unwrap();
+                out.push(left.swap_remove(k));
+            }
+        }
+    }
+    out
+}
+
+/// The middle of a room's floor (its first box), world space.
+pub fn room_floor(r: &engine_world::interior::RoomEntry) -> Option<DVec3> {
+    let b = r.boxes.first()?;
+    let inv = r.to_local.inverse();
+    let c = inv.transform_point3(b.center.as_dvec3());
+    Some(c - inv.transform_vector3(DVec3::Y * b.half_extents.y as f64))
+}
+
+/// A point on a room's floor picked by `hash`, kept `margin` meters off its walls: where
+/// someone with no spot stands about (so a full taproom does not pile everyone into its
+/// middle).
+pub fn room_point(r: &engine_world::interior::RoomEntry, hash: u64, margin: f32) -> Option<DVec3> {
+    let b = r.boxes.first()?;
+    let u = |k: u32| ((hash >> (k * 16)) & 0xffff) as f32 / 65535.0 * 2.0 - 1.0;
+    let hx = (b.half_extents.x - margin).max(0.0);
+    let hz = (b.half_extents.z - margin).max(0.0);
+    let local = b.center + Vec3::new(u(0) * hx, -b.half_extents.y, u(1) * hz);
+    Some(r.to_local.inverse().transform_point3(local.as_dvec3()))
+}
+
+/// Does a searcher at `eye`, facing `facing`, see `them` (their chest)? In front within
+/// [`SEE_M`] in the clear, or within [`SENSE_M`] any way; one in a hiding place only from
+/// within [`CHECK_HIDE_M`] of it.
+pub fn sees(
+    sight: &Sight,
+    eye: DVec3,
+    facing: Vec3,
+    them: DVec3,
+    hiding_in: Option<DVec3>,
+    ignore: &[Entity],
+) -> bool {
+    if let Some(h) = hiding_in {
+        let flat = DVec2::new(h.x - eye.x, h.z - eye.z).length();
+        return flat <= CHECK_HIDE_M && (h.y - (eye.y - 1.6)).abs() < 1.5;
+    }
+    let to = them - eye;
+    let d = to.length();
+    if d > SEE_M {
+        return false;
+    }
+    let ahead = to.as_vec3().with_y(0.0).normalize_or_zero().dot(facing) > 0.25;
+    (ahead || d <= SENSE_M) && sight.visibility(eye, them, ignore) > 0.4
+}
+
+// ------------------------------------------------------------------------------------------
+// Fire
+// ------------------------------------------------------------------------------------------
+
+/// Heat this far over the air (°C) is a fire.
+pub const FIRE_C: f32 = 80.0;
+/// Heat this far over the air where a resident stands sends it out at once.
+pub const SCORCH_C: f32 = 12.0;
+/// A resident looks this far round itself for fire (meters): two rings.
+pub const FIRE_LOOK_M: [f64; 2] = [9.0, 22.0];
+/// How often a resident looks for fire (seconds).
+pub const FIRE_LOOK_S: f64 = 0.5;
+/// The alarm passes to residents this near one who has it (meters) after this long (seconds:
+/// they hear the shout and see them run).
+pub const ALARM_PASS_M: f64 = 25.0;
+pub const ALARM_PASS_S: f64 = 1.5;
+/// A fire cold this long (seconds) is out: the alarm ends.
+pub const ALARM_END_S: f64 = 60.0;
+/// Out of the fire's way (meters from it, and no heat where it stands).
+pub const CLEAR_M: f64 = 14.0;
+/// Bystanders watch from this far (meters); the children and the old from further.
+pub const WATCH_M: [f64; 2] = [16.0, 24.0];
+pub const WATCH_FAR_M: [f64; 2] = [28.0, 34.0];
+/// A bucket is thrown from this far from the fire (meters).
+pub const THROW_M: f64 = 6.5;
+/// Drawing water at the well (seconds), and the throw (seconds).
+pub const DRAW_S: f64 = 3.0;
+pub const THROW_S: f64 = 1.2;
+/// Of every hundred residents, this many fetch water (when there is a well).
+pub const FETCHERS_PCT: u64 = 35;
+
+/// What a resident does in a fire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FireRole {
+    /// Getting out and away.
+    #[default]
+    Flee,
+    /// Fetching water: to the well, drawing, carrying it to the fire, throwing.
+    Water,
+    /// Standing back and watching.
+    Watch,
+}
+
+/// A resident's alarm (in its state; not saved: after a load the heat raises it again).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Alarm {
+    /// Where the fire is (the hottest place it knows).
+    pub fire: DVec3,
+    /// When it last knew the fire was burning (world seconds).
+    pub burning: f64,
+    pub role: FireRole,
+    /// Fetching water: 0 to the well, 1 drawing, 2 carrying, 3 throwing; and since when.
+    pub step: u8,
+    pub step_at: f64,
+    /// The well it draws from.
+    pub well: Option<DVec3>,
+    /// When it took the alarm (world seconds).
+    pub since: f64,
+    /// Where it is making for now (out of the way, the fire's edge), and where it watches from.
+    pub goal: Option<DVec3>,
+    pub watch: Option<(DVec3, Vec3)>,
+    /// Buckets thrown.
+    pub throws: u32,
+}
+
+impl Alarm {
+    pub fn new(fire: DVec3, now: f64) -> Self {
+        Self {
+            fire,
+            burning: now,
+            role: FireRole::Flee,
+            step: 0,
+            step_at: now,
+            well: None,
+            since: now,
+            goal: None,
+            watch: None,
+            throws: 0,
+        }
+    }
+}
+
+/// The hottest place round `pos` (its own spot and two rings), and how hot: a fire if over
+/// [`FIRE_C`].
+pub fn hottest(heat: &HeatField, pos: DVec3) -> (DVec3, f32) {
+    let mut best = (pos, heat.sample(pos));
+    for r in FIRE_LOOK_M {
+        for k in 0..8 {
+            let a = k as f64 * std::f64::consts::TAU / 8.0;
+            let p = pos + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+            let h = heat.sample(p);
+            if h > best.1 {
+                best = (p, h);
+            }
+        }
+    }
+    best
+}
+
+/// What a resident does once out of the fire's way, by a hash of its id: fetch water (when
+/// there is a well) or watch.
+pub fn fire_role(id: &str, has_well: bool, frail: bool) -> FireRole {
+    if has_well && !frail && mix((id, "fire")) % 100 < FETCHERS_PCT {
+        FireRole::Water
+    } else {
+        FireRole::Watch
+    }
+}
+
+/// Where a bystander watches from: on its own side of the fire (as it came out), a little
+/// round by its hash, at the watching distance.
+pub fn watch_point(fire: DVec3, me: DVec3, id: &str, frail: bool) -> (DVec3, Vec3) {
+    let h = mix((id, "watch"));
+    let away = DVec3::new(me.x - fire.x, 0.0, me.z - fire.z);
+    let base = if away.length() > 0.5 {
+        away.z.atan2(away.x)
+    } else {
+        (h % 628) as f64 / 100.0
+    };
+    let turn = ((h >> 12) % 1000) as f64 / 1000.0 - 0.5;
+    let a = base + turn * 0.9;
+    let [lo, hi] = if frail { WATCH_FAR_M } else { WATCH_M };
+    let r = lo + (hi - lo) * ((h >> 24) % 1000) as f64 / 1000.0;
+    let at = fire + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+    let face = (fire - at).as_vec3().with_y(0.0).normalize_or_zero();
+    (at, face)
+}
+
+/// Where someone running from the fire makes for: away from it, out of its way.
+pub fn flee_point(fire: DVec3, me: DVec3) -> DVec3 {
+    let away = DVec3::new(me.x - fire.x, 0.0, me.z - fire.z);
+    let dir = if away.length() > 0.3 {
+        away.normalize()
+    } else {
+        DVec3::X
+    };
+    fire + dir * (CLEAR_M + 4.0)
+}
+
+/// Frail in a fire: a child or one of the old (they stand further back, and fetch no water).
+pub fn frail(groups: &[String]) -> bool {
+    groups
+        .iter()
+        .any(|g| g.contains("child") || g.contains("elder"))
+}
+
+pub(crate) fn mix(parts: impl Hash) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    parts.hash(&mut h);
+    h.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gap_point_stops_short_on_the_way_in() {
+        let p = gap_point(DVec3::new(10.0, 0.0, 0.0), DVec3::ZERO, 1.4);
+        assert!((p.x - 1.4).abs() < 1e-9 && p.z.abs() < 1e-9);
+        let here = DVec3::new(1.0, 0.0, 0.0);
+        assert_eq!(gap_point(here, DVec3::ZERO, 1.4), here);
+    }
+
+    #[test]
+    fn bystanders_stand_back_on_their_own_side_and_the_frail_further() {
+        let fire = DVec3::ZERO;
+        let me = DVec3::new(0.0, 0.0, 30.0);
+        for id in ["npc.a", "npc.b", "npc.c", "npc.d"] {
+            let (at, face) = watch_point(fire, me, id, false);
+            let r = at.distance(fire);
+            assert!((WATCH_M[0]..=WATCH_M[1]).contains(&r), "{id} at {r}");
+            assert!(at.z > 0.0, "on its own side: {at}");
+            assert!(face.dot((fire - at).as_vec3().normalize()) > 0.99);
+            let (far, _) = watch_point(fire, me, id, true);
+            assert!(far.distance(fire) >= WATCH_FAR_M[0]);
+        }
+    }
+
+    #[test]
+    fn about_a_third_fetch_water_and_never_the_frail() {
+        let ids: Vec<String> = (0..300).map(|k| format!("npc.v{k}")).collect();
+        let n = ids
+            .iter()
+            .filter(|id| fire_role(id, true, false) == FireRole::Water)
+            .count();
+        assert!((75..=135).contains(&n), "{n} of 300");
+        assert!(
+            ids.iter()
+                .all(|id| fire_role(id, true, true) == FireRole::Watch)
+        );
+        assert!(
+            ids.iter()
+                .all(|id| fire_role(id, false, false) == FireRole::Watch)
+        );
+    }
+
+    #[test]
+    fn errands_read_as_records() {
+        let e: Errand = serde_json::from_value(serde_json::json!({
+            "task": {"task": "search", "rooms": ["valley.inn"], "whom": {"id": 7}},
+            "name": "wardens.search"
+        }))
+        .unwrap();
+        assert_eq!(e.whom().unwrap().id, Some(7));
+        assert!(!e.run);
+    }
+}

@@ -1,0 +1,428 @@
+//! Errands and fire (RPG wave 2): the Seal Wardens of the opening walk up to the hand and ask,
+//! search the tavern room by room and find the one hiding behind the bar only from beside it,
+//! and tail the hand down the road at a distance; villagers run out of a burning house, a third
+//! of them fetch water from the well and throw it, and the rest stand back and watch, the
+//! children further off.
+
+use engine_core::prelude::*;
+use engine_core::time::TimeSource;
+use engine_npc::days::{Activity, Block, Phase, Resident, ResidentState, Schedule};
+use engine_npc::errands::{self, Errand, FireRole, Task, Whom};
+use engine_npc::*;
+use engine_world::physics::Collider;
+use engine_world::{
+    GameClock, HeatField, PersistentId, Portal, PortalKind, Room, SimulationFocus, SpotKind,
+    StoryEvent, UseSpot, WorldPlugin,
+};
+
+#[derive(Resource, Default)]
+struct Told(Vec<StoryEvent>);
+
+fn listen(mut r: MessageReader<StoryEvent>, mut told: ResMut<Told>) {
+    told.0.extend(r.read().cloned());
+}
+
+fn app() -> App {
+    let mut app = App::new();
+    app.world.resource_mut::<EngineConfig>().headless = true;
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual {
+            step_secs: 1.0 / 60.0,
+        });
+    app.add_plugins((WorldPlugin, NpcPlugin));
+    app.init_resource::<Told>();
+    app.add_systems(Last, listen);
+    for (_, schedule) in app.world.resource_mut::<Schedules>().iter_mut() {
+        schedule.set_executor(engine_core::ecs::schedule::SingleThreadedExecutor::new());
+    }
+    app.insert_resource(GameClock {
+        timescale: 0.0,
+        ..GameClock::at(0, 20.0)
+    });
+    app
+}
+
+fn solid(app: &mut App, min: DVec3, max: DVec3) {
+    app.world.spawn((
+        Transform::from_translation((min + max) * 0.5),
+        Collider::cuboid(((max - min) * 0.5).as_vec3()),
+    ));
+}
+
+/// Walls round `min..max` (X/Z, up to 3 m) with a door 1.4 m wide in the front (+Z) wall at
+/// `door_x`, a roof, a room `name` and the door's portal.
+fn building(app: &mut App, name: &str, min: DVec2, max: DVec2, door_x: f64) {
+    let (t, top, hw) = (0.3, 3.0, 0.7);
+    let w = |x: f64, y: f64, z: f64| DVec3::new(x, y, z);
+    solid(app, w(min.x, 0.0, min.y), w(max.x, top, min.y + t));
+    solid(app, w(min.x, 0.0, min.y), w(min.x + t, top, max.y));
+    solid(app, w(max.x - t, 0.0, min.y), w(max.x, top, max.y));
+    solid(app, w(min.x, 0.0, max.y - t), w(door_x - hw, top, max.y));
+    solid(app, w(door_x + hw, 0.0, max.y - t), w(max.x, top, max.y));
+    solid(
+        app,
+        w(door_x - hw, 2.2, max.y - t),
+        w(door_x + hw, top, max.y),
+    );
+    solid(app, w(min.x, top, min.y), w(max.x, top + 0.2, max.y));
+    let c = (min + max) * 0.5;
+    let half = (max - min) * 0.5 - DVec2::splat(t);
+    app.world.spawn((
+        Transform::from_translation(DVec3::new(c.x, top * 0.5, c.y)),
+        Room::new(
+            name,
+            Vec3::new(half.x as f32, top as f32 * 0.5, half.y as f32),
+        ),
+    ));
+    app.world.spawn((
+        Transform::from_translation(DVec3::new(door_x, 1.1, max.y - t * 0.5)),
+        Portal {
+            kind: PortalKind::Door,
+            half_size: Vec2::new(hw as f32, 1.1),
+            back: name.to_string(),
+            ..Default::default()
+        },
+    ));
+}
+
+fn spot(app: &mut App, at: DVec3, kind: SpotKind) -> Entity {
+    app.world
+        .spawn((Transform::from_translation(at), UseSpot::new(kind)))
+        .id()
+}
+
+fn pos(app: &App, e: Entity) -> DVec3 {
+    app.world.get::<Transform>(e).unwrap().translation
+}
+
+fn state(app: &App, e: Entity) -> ResidentState {
+    app.world.get::<ResidentState>(e).unwrap().clone()
+}
+
+fn told(app: &App, kind: &str) -> Vec<StoryEvent> {
+    app.world
+        .resource::<Told>()
+        .0
+        .iter()
+        .filter(|e| e.kind == kind)
+        .cloned()
+        .collect()
+}
+
+fn flat(a: DVec3, b: DVec3) -> f64 {
+    DVec2::new(a.x - b.x, a.z - b.z).length()
+}
+
+/// The hand (the player's body: something with a persistent id that walks where it is put).
+fn hand(app: &mut App, at: DVec3) -> Entity {
+    app.world
+        .spawn((
+            Transform::from_translation(at),
+            PersistentId(77),
+            SimulationFocus::default(),
+        ))
+        .id()
+}
+
+/// A Seal Warden: a resident with nothing in its day, sent on `errand`.
+fn warden(app: &mut App, name: &str, at: DVec3, errand: Errand) -> Entity {
+    app.world
+        .spawn((
+            Transform::from_translation(at),
+            Resident::new(format!("npc.{name}"), Schedule::default()),
+            errand,
+        ))
+        .id()
+}
+
+fn steps(app: &mut App, secs: f64) {
+    for _ in 0..(secs * 60.0) as usize {
+        app.update();
+    }
+}
+
+#[test]
+fn a_warden_walks_up_to_the_hand_asks_once_and_goes_after_him_when_he_walks_off() {
+    let mut app = app();
+    let me = hand(&mut app, DVec3::new(0.0, 0.0, 0.0));
+    let ask = Errand::new(Task::Ask {
+        whom: Whom::id(PersistentId(77)),
+    })
+    .named("wardens.ask");
+    let w = warden(&mut app, "warden_a", DVec3::new(3.0, 0.0, 24.0), ask);
+    steps(&mut app, 25.0);
+    let asked = told(&app, "ask");
+    assert_eq!(asked.len(), 1, "asked once: {asked:?}");
+    assert_eq!(asked[0].item, "wardens.ask");
+    assert_eq!(asked[0].target, Some(me));
+    let d = flat(pos(&app, w), pos(&app, me));
+    assert!((1.0..2.0).contains(&d), "at talking distance: {d:.2}");
+    let st = state(&app, w);
+    assert_eq!(st.activity, Activity::Errand);
+    let face = (app.world.get::<Transform>(w).unwrap().rotation * Vec3::NEG_Z).with_y(0.0);
+    let to = (pos(&app, me) - pos(&app, w))
+        .as_vec3()
+        .with_y(0.0)
+        .normalize();
+    assert!(face.normalize().dot(to) > 0.9, "facing the hand");
+    // The hand walks off 10 m: the warden comes after him, and does not ask again.
+    app.world.get_mut::<Transform>(me).unwrap().translation = DVec3::new(-10.0, 0.0, 0.0);
+    steps(&mut app, 12.0);
+    let d = flat(pos(&app, w), pos(&app, me));
+    assert!(d < 2.5, "caught up: {d:.2}");
+    assert_eq!(told(&app, "ask").len(), 1);
+    // Off the errand, it goes back to its day.
+    app.world.entity_mut(w).remove::<Errand>();
+    steps(&mut app, 1.0);
+    assert_ne!(state(&app, w).activity, Activity::Errand);
+}
+
+/// The tavern: the taproom (x -8..0) and the kitchen behind it (x 0..8), each with a door to
+/// the lane (+Z), a hiding place behind the bar and one in the kitchen's coal store.
+fn tavern(app: &mut App) -> (DVec3, DVec3) {
+    building(
+        app,
+        "valley.inn.taproom",
+        DVec2::new(-8.0, -5.0),
+        DVec2::new(0.0, 5.0),
+        -4.0,
+    );
+    building(
+        app,
+        "valley.inn.kitchen",
+        DVec2::new(0.0, -5.0),
+        DVec2::new(8.0, 5.0),
+        4.0,
+    );
+    let bar = DVec3::new(-6.5, 0.0, -3.5);
+    let coal = DVec3::new(6.5, 0.0, -3.5);
+    spot(app, bar, errands::hide_kind());
+    spot(app, coal, errands::hide_kind());
+    (bar, coal)
+}
+
+#[test]
+fn wardens_search_the_tavern_room_by_room_and_find_the_hand_in_the_coal_store_only_from_beside_it()
+{
+    let mut app = app();
+    let (_bar, coal) = tavern(&mut app);
+    // The hand tucked into the coal store in the kitchen, in the room's far corner.
+    let me = hand(&mut app, coal);
+    let search = Errand::new(Task::Search {
+        rooms: vec!["valley.inn.taproom".into(), "valley.inn.kitchen".into()],
+        whom: Whom::id(PersistentId(77)),
+    })
+    .named("wardens.search");
+    let w = warden(&mut app, "warden_b", DVec3::new(-4.0, 0.0, 9.0), search);
+    let mut kitchen_at = None;
+    let mut closest_before = f64::MAX;
+    for k in 0..(120 * 60) {
+        app.update();
+        let p = pos(&app, w);
+        if k % 60 == 0 && std::env::var("TRACE").is_ok() {
+            let st = state(&app, w);
+            eprintln!("{k}: {p:.1?} {:?} stop {}", st.phase, st.errand.stop);
+        }
+        if p.x > 0.3 && p.z < 4.5 && kitchen_at.is_none() {
+            kitchen_at = Some(k);
+        }
+        if told(&app, "found").is_empty() {
+            closest_before = closest_before.min(flat(p, coal));
+        } else {
+            break;
+        }
+    }
+    let found = told(&app, "found");
+    assert_eq!(found.len(), 1, "found the hand");
+    assert_eq!(found[0].target, Some(me));
+    assert_eq!(found[0].place, "valley.inn.kitchen");
+    assert!(kitchen_at.is_some(), "it went through to the kitchen");
+    assert!(
+        flat(pos(&app, w), coal) <= errands::CHECK_HIDE_M + 0.2,
+        "from beside the coal store: {:.2}",
+        flat(pos(&app, w), coal)
+    );
+    assert!(told(&app, "searched").is_empty());
+    let _ = closest_before;
+}
+
+#[test]
+fn with_nobody_there_the_search_ends_searched_after_every_room_and_hiding_place() {
+    let mut app = app();
+    let (bar, coal) = tavern(&mut app);
+    let _me = hand(&mut app, DVec3::new(40.0, 0.0, 40.0));
+    let search = Errand::new(Task::Search {
+        rooms: vec!["valley.inn".into()],
+        whom: Whom::id(PersistentId(77)),
+    });
+    let w = warden(&mut app, "warden_c", DVec3::new(-4.0, 0.0, 9.0), search);
+    let (mut near_bar, mut near_coal) = (false, false);
+    for _ in 0..(150 * 60) {
+        app.update();
+        let p = pos(&app, w);
+        near_bar |= flat(p, bar) < 0.9;
+        near_coal |= flat(p, coal) < 0.9;
+        if !told(&app, "searched").is_empty() {
+            break;
+        }
+    }
+    assert_eq!(told(&app, "searched").len(), 1, "searched everywhere");
+    assert!(
+        near_bar && near_coal,
+        "looked behind the bar and in the coal store"
+    );
+    assert!(told(&app, "found").is_empty());
+}
+
+#[test]
+fn a_warden_tails_the_hand_down_the_road_keeping_his_distance() {
+    let mut app = app();
+    let me = hand(&mut app, DVec3::new(0.0, 0.0, 0.0));
+    let follow = Errand::new(Task::Follow {
+        whom: Whom::id(PersistentId(77)),
+        gap: 20.0,
+    });
+    let w = warden(&mut app, "warden_d", DVec3::new(0.0, 0.0, 30.0), follow);
+    // The hand walks east at a walk for a minute and a half, then stops.
+    let mut gaps = Vec::new();
+    for k in 0..(100 * 60) {
+        if k < 90 * 60 {
+            app.world.get_mut::<Transform>(me).unwrap().translation.x += 1.3 / 60.0;
+            // The one focus goes with him.
+        }
+        app.update();
+        if k > 30 * 60 && k % 60 == 0 {
+            gaps.push(flat(pos(&app, w), pos(&app, me)));
+        }
+    }
+    let lo = gaps.iter().copied().fold(f64::MAX, f64::min);
+    let hi = gaps.iter().copied().fold(0.0, f64::max);
+    assert!(lo > 17.0, "never closer than the gap: {lo:.1} {gaps:.1?}");
+    assert!(hi < 34.0, "never far behind: {hi:.1} {gaps:.1?}");
+    // Stopped: it stops too, at the gap.
+    let end = flat(pos(&app, w), pos(&app, me));
+    assert!((18.0..24.0).contains(&end), "{end:.1}");
+    assert_eq!(state(&app, w).phase, Phase::Idle);
+}
+
+/// Heat round `at` (°C over the air), as the fire module writes it.
+fn burn(app: &mut App, at: DVec3, radius: f64, c: f32) {
+    let mut heat = app.world.resource_mut::<HeatField>();
+    let r = radius.ceil() as i32;
+    let center = heat.grid.cell_at(at);
+    for dx in -r..=r {
+        for dz in -r..=r {
+            let cell = center + IVec2::new(dx, dz);
+            let p = heat.grid.cell_center(cell);
+            let d = DVec2::new(p.x - at.x, p.y - at.z).length();
+            if d <= radius {
+                heat.grid
+                    .set(cell, c * (1.0 - (d / (radius + 1.0)) as f32 * 0.5));
+            }
+        }
+    }
+}
+
+#[test]
+fn villagers_run_out_of_a_burning_house_fetch_water_from_the_well_and_the_rest_stand_back_and_watch()
+ {
+    let mut app = app();
+    building(
+        &mut app,
+        "valley.home",
+        DVec2::new(-6.0, -5.0),
+        DVec2::new(6.0, 5.0),
+        0.0,
+    );
+    let well = spot(&mut app, DVec3::new(0.0, 0.0, 30.0), errands::well_kind());
+    let _ = well;
+    let _focus = hand(&mut app, DVec3::new(0.0, 0.0, 20.0));
+    // Twelve villagers at supper inside, two of them children.
+    let mut folk = Vec::new();
+    for k in 0..12 {
+        let at = DVec3::new(
+            -4.0 + (k % 4) as f64 * 2.6,
+            0.0,
+            -3.0 + (k / 4) as f64 * 2.5,
+        );
+        let mut r = Resident::new(
+            format!("npc.villager{k}"),
+            Schedule {
+                blocks: vec![Block::new(0.0, 0.0, Activity::Wander).in_room("valley.home")],
+                week: 7,
+            },
+        );
+        if k < 2 {
+            r = r.of("child");
+        }
+        folk.push(app.world.spawn((Transform::from_translation(at), r)).id());
+    }
+    steps(&mut app, 2.0);
+    // The house catches.
+    let fire = DVec3::new(0.0, 0.0, 0.0);
+    burn(&mut app, fire, 6.0, 400.0);
+    let mut out_at = vec![None; folk.len()];
+    let mut carried = false;
+    for k in 0..(90 * 60) {
+        app.update();
+        for (i, &e) in folk.iter().enumerate() {
+            if out_at[i].is_none() && flat(pos(&app, e), fire) >= errands::CLEAR_M - 1.0 {
+                out_at[i] = Some(k);
+            }
+        }
+        carried |= folk.iter().any(|&e| {
+            app.world
+                .get::<engine_world::animation::AnimationParams>(e)
+                .is_some_and(|a| a.get("carry") > 0.5)
+        });
+    }
+    for (i, &e) in folk.iter().enumerate() {
+        let st = state(&app, e);
+        assert_eq!(
+            st.activity,
+            Activity::Fire,
+            "villager {i} knows of the fire"
+        );
+        assert!(
+            out_at[i].is_some(),
+            "villager {i} got out: {:?}",
+            pos(&app, e)
+        );
+    }
+    let roles: Vec<FireRole> = folk
+        .iter()
+        .map(|&e| state(&app, e).alarm.unwrap().role)
+        .collect();
+    let fetchers = roles.iter().filter(|r| **r == FireRole::Water).count();
+    assert!((2..=6).contains(&fetchers), "{roles:?}");
+    assert!(carried, "buckets carried");
+    let thrown: u32 = folk
+        .iter()
+        .map(|&e| state(&app, e).alarm.unwrap().throws)
+        .sum();
+    assert!(thrown >= 2, "water thrown: {thrown}");
+    for (i, &e) in folk.iter().enumerate() {
+        let st = state(&app, e);
+        if st.alarm.unwrap().role != FireRole::Watch {
+            continue;
+        }
+        let d = flat(pos(&app, e), fire);
+        let [lo, hi] = if i < 2 {
+            errands::WATCH_FAR_M
+        } else {
+            errands::WATCH_M
+        };
+        assert!(d > lo - 3.0 && d < hi + 3.0, "watcher {i} at {d:.1}");
+        let face = (app.world.get::<Transform>(e).unwrap().rotation * Vec3::NEG_Z).with_y(0.0);
+        let to = (fire - pos(&app, e)).as_vec3().with_y(0.0).normalize();
+        assert!(
+            face.normalize().dot(to) > 0.8,
+            "watcher {i} watches the fire"
+        );
+    }
+    // The fire goes out: after a while they go back to their day.
+    app.world.resource_mut::<HeatField>().grid.fill(0.0);
+    steps(&mut app, errands::ALARM_END_S + 3.0);
+    assert!(folk.iter().all(|&e| state(&app, e).alarm.is_none()));
+}

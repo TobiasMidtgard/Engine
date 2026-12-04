@@ -12,6 +12,7 @@ pub mod combat;
 pub mod days;
 pub mod demo;
 pub mod difficulty;
+pub mod errands;
 pub mod faction;
 pub mod features;
 pub mod grenade;
@@ -24,6 +25,7 @@ pub mod minds;
 pub mod nav;
 pub mod pair;
 pub mod perception;
+pub mod raid;
 pub mod rest;
 pub mod roads;
 pub mod seed;
@@ -98,6 +100,7 @@ impl Plugin for NpcPlugin {
             // A villager marked `Saved` keeps her day and her walk across saves and unloads.
             .save_component::<days::Resident>()
             .save_component::<days::ResidentState>()
+            .save_component::<errands::Errand>()
             .init_resource::<Perceivables>()
             .init_resource::<AttackTokens>()
             .init_resource::<ReviveClaims>()

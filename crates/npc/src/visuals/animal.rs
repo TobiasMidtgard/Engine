@@ -130,7 +130,8 @@ fn part_of(piece: Piece) -> Part {
 }
 
 fn body_scale(species: Species, male: bool, young: bool) -> f32 {
-    match species {
+    let (rig, size) = species.rig();
+    size * match rig {
         Species::Deer if male => STAG_SCALE,
         Species::Boar if young => PIGLET_SCALE,
         Species::Boar if male => BOAR_SCALE,
@@ -148,9 +149,12 @@ pub(super) fn parts(
     let male = animal.is_some_and(|a| a.male);
     let young = animal.is_some_and(|a| a.young);
     let scale = Vec3::splat(body_scale(species, male, young));
-    let tint = stand_in.color.map(|c| {
+    // A stand-in species wears its own colour on the body it borrows.
+    let rig = species.rig().0;
+    let own = (rig != species).then(|| species_color(species));
+    let tint = stand_in.color.or(own).map(|c| {
         let want = StandardMaterial::hex(c).base_color;
-        let have = StandardMaterial::hex(species_color(species)).base_color;
+        let have = StandardMaterial::hex(species_color(rig)).base_color;
         Vec3::new(
             want[0] / have[0].max(0.01),
             want[1] / have[1].max(0.01),
@@ -158,6 +162,7 @@ pub(super) fn parts(
         )
         .min(Vec3::splat(2.0))
     });
+    let species = rig;
     if let Some(pieces) = art::pieces(species, male, young, tint, art) {
         return pieces
             .into_iter()
@@ -177,6 +182,7 @@ pub(super) fn parts(
             Species::Rabbit => 0.03,
             Species::Bird => 0.015,
             Species::Boar => 0.07,
+            Species::Sheep | Species::Dog | Species::Bear => 0.07,
         },
         segments: 6,
     };
@@ -312,7 +318,7 @@ pub(super) fn animal(i: &Input, m: &mut Motion) -> Pose {
     let scale = body_scale(i.species, i.male, i.young);
     let k = tick(i, m, scale);
     let mut out = Pose::new();
-    match i.species {
+    match i.species.rig().0 {
         Species::Deer => quad(&DEER, &DEER_BUILD, Beast::Deer, i, m, &k, &mut out),
         Species::Wolf => quad(&WOLF, &WOLF_BUILD, Beast::Wolf, i, m, &k, &mut out),
         Species::Boar => {
@@ -321,6 +327,7 @@ pub(super) fn animal(i: &Input, m: &mut Motion) -> Pose {
         }
         Species::Rabbit => rabbit(i, m, &k, &mut out),
         Species::Bird => bird(i, m, &k, &mut out),
+        Species::Sheep | Species::Dog | Species::Bear => unreachable!("posed on its rig"),
     }
     for p in &mut out.0 {
         p.pos *= scale;

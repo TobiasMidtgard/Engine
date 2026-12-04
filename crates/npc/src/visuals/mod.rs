@@ -210,6 +210,10 @@ fn species_color(s: Species) -> u32 {
         Species::Wolf => 0x77787a,
         Species::Bird => 0x3f4558,
         Species::Boar => 0x4a4037,
+        // Cream wool, a brindled yard dog, a dark brown bear.
+        Species::Sheep => 0xd9d1bf,
+        Species::Dog => 0x6e5639,
+        Species::Bear => 0x4a3222,
     }
 }
 

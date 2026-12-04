@@ -59,6 +59,30 @@ fn style(species: Species) -> Option<FurStyle> {
             ..base
         },
         Species::Bird => return None,
+        Species::Sheep => FurStyle {
+            // Wool: long, dense, crimped.
+            length: 0.06,
+            density: 420.0,
+            tip: [1.08, 1.06, 1.0],
+            stiffness: 0.5,
+            curl: 0.006,
+            ..base
+        },
+        Species::Dog => FurStyle {
+            length: 0.03,
+            density: 260.0,
+            tip: [0.85, 0.82, 0.78],
+            ..base
+        },
+        Species::Bear => FurStyle {
+            // Long guard hairs, silver-tipped.
+            length: 0.09,
+            density: 220.0,
+            tip: [1.25, 1.18, 1.08],
+            radius: 0.00008,
+            stiffness: 0.75,
+            ..base
+        },
     })
 }
 

@@ -31,13 +31,15 @@
 use std::hash::{Hash, Hasher};
 
 use engine_core::prelude::*;
-use engine_world::animation::AnimationParams;
+use engine_world::animation::{AnimationParams, AnimationTrigger};
 use engine_world::{
-    GameClock, Ground, GroundWear, Indoors, Interact, Interactable, MoveIntent, Portal, PortalKind,
-    SpotKind, SpotTaken, TimeSkipped, UseSpot, Water, WeatherState,
+    GameClock, Ground, GroundWear, HeatField, Indoors, Interact, Interactable, MoveIntent,
+    PersistentIds, Portal, PortalKind, SpotKind, SpotTaken, StoryEvent, TimeSkipped, UseSpot,
+    Water, WeatherState,
 };
 
 use crate::agent::{Npc, NpcMotor};
+use crate::errands::{self, Alarm, Errand, ErrandProgress, FireRole, Task};
 use crate::locomotion::{Footfall, MoverState};
 use crate::nav::{NavAgent, NavGrid, NavLinkKind, NavLinks, PathStatus};
 use crate::rest::Resting;
@@ -61,10 +63,14 @@ pub enum Activity {
     Shelter,
     /// Keep watch at a post.
     Guard,
+    /// On an errand the story gave it ([`Errand`]).
+    Errand,
+    /// Getting out of a fire, fetching water for it or watching it burn.
+    Fire,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 8] = [
+    pub const ALL: [Activity; 10] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -73,6 +79,8 @@ impl Activity {
         Activity::Wander,
         Activity::Shelter,
         Activity::Guard,
+        Activity::Errand,
+        Activity::Fire,
     ];
 
     pub fn name(self) -> &'static str {
@@ -85,6 +93,8 @@ impl Activity {
             Activity::Wander => "wander",
             Activity::Shelter => "shelter",
             Activity::Guard => "guard",
+            Activity::Errand => "errand",
+            Activity::Fire => "fire",
         }
     }
 
@@ -100,6 +110,7 @@ impl Activity {
             Activity::Wander => vec![Lean],
             Activity::Shelter => vec![Chair, Hearth, Lean],
             Activity::Guard => vec![Post],
+            Activity::Errand | Activity::Fire => Vec::new(),
         }
     }
 
@@ -337,6 +348,19 @@ pub struct ResidentState {
     /// ladder): written here, applied by the NPC mover, the one system that moves residents.
     #[serde(skip)]
     pub(crate) hold: Option<Hold>,
+    /// How far its [`Errand`] has got.
+    pub errand: ErrandProgress,
+    /// A fire it knows of, and what it does about it (raised again by the heat after a load).
+    #[serde(skip)]
+    pub alarm: Option<Alarm>,
+    /// When it next looks round for fire (world seconds).
+    #[serde(skip)]
+    next_fire_look: f64,
+    /// What it looks at where it stands (an errand's quarry, the fire), and whether it runs.
+    #[serde(skip)]
+    look: Option<DVec3>,
+    #[serde(skip)]
+    run: bool,
 }
 
 /// A resident held in place for a step ([`ResidentState::hold`]).
@@ -402,7 +426,7 @@ fn yaw_of(f: Option<Vec3>) -> Option<f32> {
 
 /// What the schedule asks for right now: the activity, the spot (entity, position, facing,
 /// action) or a place without a spot.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 struct Want {
     block: Option<usize>,
     activity: Activity,
@@ -411,6 +435,10 @@ struct Want {
     at: Option<DVec3>,
     facing: Option<Vec3>,
     action: String,
+    /// What to look at there (an errand's quarry, the fire).
+    look: Option<DVec3>,
+    /// Run there.
+    run: bool,
 }
 
 /// A spot as the planner sees it this step.
@@ -524,6 +552,7 @@ fn want(
         at: Some(s.at),
         facing: Some(s.facing),
         action: spot_action(&s.spot).to_string(),
+        ..Default::default()
     };
     let found = b.and_then(|b| {
         choose_spot(
@@ -549,7 +578,12 @@ fn want(
         }
         // No spot: stand about in its block's room, or at home.
         let room = b.map(|b| b.room.as_str()).filter(|r| !r.is_empty());
-        let at = indoors.and_then(|i| room_center(i, room.unwrap_or(&who.home)));
+        // Spread about the room (a full taproom stands round its tables, not in one heap).
+        let name = room.unwrap_or(&who.home);
+        let at = indoors.and_then(|i| {
+            let r = i.room(name)?;
+            errands::room_point(r, mix((&who.id, day, block)), 0.6)
+        });
         return Want {
             block,
             activity,
@@ -558,6 +592,7 @@ fn want(
             at,
             facing: None,
             action: String::new(),
+            ..Default::default()
         };
     }
     // In out of the rain: a seat at home, then home itself, then any roofed seat it may use.
@@ -579,6 +614,7 @@ fn want(
             at: Some(at),
             facing: None,
             action: String::new(),
+            ..Default::default()
         };
     }
     if let Some(s) = choose_spot(
@@ -597,8 +633,295 @@ fn want(
             at: None,
             facing: None,
             action: String::new(),
+            ..Default::default()
         },
     }
+}
+
+/// What the world tells a resident's errand or alarm this step.
+struct Around<'a> {
+    me: Entity,
+    pos: DVec3,
+    /// The way its body faces.
+    facing: Vec3,
+    now: f64,
+    dt: f32,
+    indoors: Option<&'a Indoors>,
+    sight: crate::world_model::Sight<'a>,
+    /// Hiding places (where, room) and wells (where).
+    hides: &'a [(DVec3, String)],
+    wells: &'a [DVec3],
+    /// The errand's quarry: who, where (feet), and the hiding place it is tucked into.
+    quarry: Option<(Entity, DVec3, Option<DVec3>)>,
+    /// Where it was going, and whether it stands there (arrived, not walking).
+    target: Option<DVec3>,
+    standing: bool,
+}
+
+impl Around<'_> {
+    /// It has got to `goal` and stands there.
+    fn arrived_at(&self, goal: DVec3) -> bool {
+        self.standing
+            && self.target.is_some_and(|t| t.distance(goal) < 0.3)
+            && DVec2::new(goal.x - self.pos.x, goal.z - self.pos.z).length() < 0.8
+    }
+}
+
+/// A story event from a resident.
+fn told(kind: &str, a: &Around, target: Option<Entity>, errand: &Errand) -> StoryEvent {
+    StoryEvent {
+        kind: kind.into(),
+        actor: Some(a.me),
+        target,
+        item: errand.name.clone(),
+        place: a
+            .indoors
+            .and_then(|i| i.room_at(a.pos))
+            .map(|r| r.name.clone())
+            .unwrap_or_default(),
+        amount: 0.0,
+    }
+}
+
+/// What an [`Errand`] asks of a resident now (its progress kept in `p`), and the story events
+/// it gives rise to.
+fn errand_want(
+    errand: &Errand,
+    p: &mut ErrandProgress,
+    a: &Around,
+    out: &mut Vec<StoryEvent>,
+) -> Want {
+    if p.of.as_ref() != Some(&errand.task) {
+        *p = ErrandProgress {
+            of: Some(errand.task.clone()),
+            ..Default::default()
+        };
+    }
+    let mut want = Want {
+        activity: Activity::Errand,
+        run: errand.run,
+        ..Default::default()
+    };
+    let quarry = a.quarry.map(|q| q.0);
+    let them = a.quarry.map(|q| q.1);
+    match &errand.task {
+        Task::GoTo { at, facing, action } => {
+            want.at = Some(*at);
+            want.facing = *facing;
+            want.action = action.clone();
+            if a.arrived_at(*at) && !p.done {
+                p.done = true;
+                out.push(told("arrive", a, None, errand));
+            }
+        }
+        Task::Ask { .. } | Task::Follow { .. } => {
+            let (gap, again) = match errand.task {
+                Task::Follow { gap, .. } => (gap.max(1.0) as f64, gap.max(1.0) as f64 + 2.0),
+                _ => (errands::ASK_GAP_M, errands::ASK_FOLLOW_M),
+            };
+            let Some(them) = them else {
+                if !p.done {
+                    p.done = true;
+                    out.push(told("lost", a, None, errand));
+                }
+                want.at = p.goal;
+                return want;
+            };
+            let flat = DVec2::new(them.x - a.pos.x, them.z - a.pos.z).length();
+            let asking = matches!(errand.task, Task::Ask { .. });
+            // A new goal when the quarry has moved on from where it was marked (or, once
+            // asked, walked off), else the one it has.
+            let moved = p
+                .mark
+                .is_none_or(|m| m.distance(them) > errands::FOLLOW_STEP_M);
+            if p.goal.is_none() || (moved && (!asking || !p.done || flat > again)) {
+                p.mark = Some(them);
+                p.goal = Some(errands::gap_point(a.pos, them, gap));
+            }
+            if asking && !p.done && flat <= gap + 0.45 {
+                p.done = true;
+                p.goal = Some(a.pos);
+                out.push(told("ask", a, quarry, errand));
+            }
+            want.at = p.goal;
+            want.look = Some(them);
+            // Far behind on the road: it hurries.
+            want.run |= !asking && flat > gap + 30.0;
+        }
+        Task::Search { rooms, .. } => {
+            // The rooms are known once the world has gathered them (not on the first step).
+            if p.stops.is_empty() && !p.done {
+                if let Some(ind) = a.indoors {
+                    p.stops = errands::search_stops(ind, rooms, a.hides);
+                }
+                if p.stops.is_empty() {
+                    return want;
+                }
+            }
+            if p.done {
+                want.at = p.goal;
+                want.look = them.filter(|_| p.stop == usize::MAX);
+                return want;
+            }
+            if let Some((who, at, hiding)) = a.quarry {
+                let eye = a.pos + DVec3::Y * 1.6;
+                let chest = at + DVec3::Y * 1.0;
+                if errands::sees(&a.sight, eye, a.facing, chest, hiding, &[a.me, who]) {
+                    p.done = true;
+                    p.stop = usize::MAX;
+                    p.goal = Some(a.pos);
+                    out.push(told("found", a, Some(who), errand));
+                    want.at = p.goal;
+                    want.look = Some(at);
+                    return want;
+                }
+            }
+            let Some(&stop) = p.stops.get(p.stop) else {
+                p.done = true;
+                p.goal = Some(a.pos);
+                out.push(told("searched", a, None, errand));
+                want.at = p.goal;
+                return want;
+            };
+            p.goal = Some(stop);
+            want.at = Some(stop);
+            if a.arrived_at(stop) {
+                // A look round: the head sweeps from side to side.
+                p.looked += a.dt;
+                let swing = (p.looked * 2.4).sin() * 1.1;
+                let dir = Quat::from_rotation_y(swing) * a.facing;
+                want.look = Some(a.pos + dir.as_dvec3() * 3.0);
+                if p.looked >= errands::LOOK_S {
+                    p.looked = 0.0;
+                    p.stop += 1;
+                }
+            }
+        }
+    }
+    want
+}
+
+/// What a resident does about the fire its alarm is for.
+fn fire_want(
+    who: &Resident,
+    alarm: &mut Alarm,
+    heat: Option<&HeatField>,
+    a: &Around,
+    anim: Option<&mut AnimationParams>,
+    triggers: &mut Vec<AnimationTrigger>,
+) -> Want {
+    let fire = alarm.fire;
+    let frail = errands::frail(&who.groups);
+    let flat = DVec2::new(a.pos.x - fire.x, a.pos.z - fire.z).length();
+    let scorched = heat.is_some_and(|h| h.sample(a.pos) > errands::SCORCH_C);
+    let mut want = Want {
+        activity: Activity::Fire,
+        look: Some(fire),
+        ..Default::default()
+    };
+    let mut carry = 0.0;
+    match alarm.role {
+        FireRole::Flee => {
+            if flat >= errands::CLEAR_M && !scorched {
+                alarm.role = errands::fire_role(&who.id, !a.wells.is_empty(), frail);
+                alarm.step = 0;
+                alarm.step_at = a.now;
+                alarm.goal = None;
+                alarm.well = a
+                    .wells
+                    .iter()
+                    .copied()
+                    .min_by(|x, y| x.distance(a.pos).total_cmp(&y.distance(a.pos)));
+            } else {
+                let goal = *alarm
+                    .goal
+                    .get_or_insert_with(|| errands::flee_point(fire, a.pos));
+                want.at = Some(goal);
+                want.run = true;
+            }
+        }
+        FireRole::Watch => {}
+        FireRole::Water => {}
+    }
+    match alarm.role {
+        FireRole::Flee => {}
+        FireRole::Watch => {
+            let (at, face) = *alarm
+                .watch
+                .get_or_insert_with(|| errands::watch_point(fire, a.pos, &who.id, frail));
+            want.at = Some(at);
+            want.facing = Some(face);
+        }
+        FireRole::Water => {
+            let Some(well) = alarm.well else {
+                alarm.role = FireRole::Watch;
+                return want;
+            };
+            let since = a.now - alarm.step_at;
+            match alarm.step {
+                // To the well.
+                0 => {
+                    want.at = Some(well);
+                    want.run = true;
+                    if a.arrived_at(well) {
+                        alarm.step = 1;
+                        alarm.step_at = a.now;
+                    }
+                }
+                // Drawing a bucket.
+                1 => {
+                    want.at = Some(well);
+                    want.look = None;
+                    if since >= errands::DRAW_S {
+                        alarm.step = 2;
+                        alarm.step_at = a.now;
+                        alarm.goal = None;
+                    }
+                }
+                // Carrying it to the fire's edge.
+                2 => {
+                    carry = 1.0;
+                    let goal = *alarm.goal.get_or_insert_with(|| {
+                        let d = DVec3::new(a.pos.x - fire.x, 0.0, a.pos.z - fire.z);
+                        let d = if d.length() > 0.3 {
+                            d.normalize()
+                        } else {
+                            DVec3::X
+                        };
+                        fire + d * errands::THROW_M
+                    });
+                    want.at = Some(goal);
+                    want.run = true;
+                    if a.arrived_at(goal) {
+                        alarm.step = 3;
+                        alarm.step_at = a.now;
+                        triggers.push(AnimationTrigger {
+                            entity: a.me,
+                            name: "throw".into(),
+                        });
+                    }
+                }
+                // Throwing it, then back to the well.
+                _ => {
+                    carry = if since < errands::THROW_S * 0.5 {
+                        1.0
+                    } else {
+                        0.0
+                    };
+                    want.at = alarm.goal;
+                    if since >= errands::THROW_S {
+                        alarm.step = 0;
+                        alarm.step_at = a.now;
+                        alarm.throws += 1;
+                    }
+                }
+            }
+        }
+    }
+    if let Some(an) = anim {
+        an.set("carry", carry);
+    }
+    want
 }
 
 /// World resources the planner reads.
@@ -615,6 +938,8 @@ pub(crate) struct DaysWorld<'w> {
     wear: Option<Res<'w, GroundWear>>,
     links: Option<Res<'w, NavLinks>>,
     roads: Option<Res<'w, crate::roads::NavRoads>>,
+    heat: Option<Res<'w, HeatField>>,
+    ids: Option<Res<'w, PersistentIds>>,
 }
 
 type ResidentItem<'a> = (
@@ -628,6 +953,7 @@ type ResidentItem<'a> = (
     Option<&'a mut AnimationParams>,
     Has<Resting>,
     Option<&'a Npc>,
+    Option<&'a Errand>,
 );
 
 type SpotItem<'a> = (
@@ -663,6 +989,9 @@ pub(crate) fn live_days(
     spots: Query<SpotItem, Without<Resident>>,
     mut portals: Query<(&mut Portal, Has<Interactable>)>,
     mut interact: MessageWriter<Interact>,
+    bodies: Query<&Transform>,
+    mut story: MessageWriter<StoryEvent>,
+    mut anim_triggers: MessageWriter<AnimationTrigger>,
 ) {
     let skip = skipped.read().count() > 0;
     let Some(clock) = w.clock.as_deref().copied() else {
@@ -702,6 +1031,26 @@ pub(crate) fn live_days(
             }
         })
         .collect();
+    let hides: Vec<(DVec3, String)> = infos
+        .iter()
+        .filter(|s| s.spot.kind == errands::hide_kind())
+        .map(|s| (s.at, s.room.clone()))
+        .collect();
+    let wells: Vec<DVec3> = infos
+        .iter()
+        .filter(|s| s.spot.kind == errands::well_kind())
+        .map(|s| s.at)
+        .collect();
+    // Who has an alarm, to pass it on: where they are, the fire, since when, last burning.
+    let alarmed: Vec<(DVec3, DVec3, f64, f64)> = residents
+        .iter()
+        .filter_map(|item| {
+            let a = item.2.alarm?;
+            Some((item.3.translation, a.fire, a.since, a.burning))
+        })
+        .collect();
+    let mut events: Vec<StoryEvent> = Vec::new();
+    let mut triggers: Vec<AnimationTrigger> = Vec::new();
     // In the order of their ids, so the same residents get the same spots every time.
     let mut order: Vec<(String, Entity)> = residents
         .iter()
@@ -719,11 +1068,48 @@ pub(crate) fn live_days(
         }
     }
     for (_, e) in order {
-        let Ok((me, who, mut st, t, mut intent, mut nav, motor, mut anim, resting, _)) =
+        let Ok((me, who, mut st, t, mut intent, mut nav, motor, mut anim, resting, _, errand)) =
             residents.get_mut(e)
         else {
             continue;
         };
+        let pos = t.translation;
+        // Fire: it feels the heat or sees the flames near, or someone near runs from it.
+        if let Some(heat) = w.heat.as_deref()
+            && now >= st.next_fire_look
+        {
+            st.next_fire_look = now + errands::FIRE_LOOK_S;
+            let (at, hot) = errands::hottest(heat, pos);
+            if hot > errands::FIRE_C || heat.sample(pos) > errands::SCORCH_C {
+                match st.alarm.as_mut() {
+                    Some(a) => {
+                        a.burning = now;
+                        if hot > errands::FIRE_C && at.distance(a.fire) > 3.0 {
+                            a.fire = at;
+                        }
+                    }
+                    None => st.alarm = Some(Alarm::new(at, now)),
+                }
+            }
+        }
+        if st.alarm.is_none()
+            && let Some(&(_, fire, _, burning)) = alarmed.iter().find(|(at, _, since, _)| {
+                at.distance(pos) < errands::ALARM_PASS_M && now - since >= errands::ALARM_PASS_S
+            })
+        {
+            let mut a = Alarm::new(fire, now);
+            a.burning = burning;
+            st.alarm = Some(a);
+        }
+        if st
+            .alarm
+            .is_some_and(|a| now - a.burning > errands::ALARM_END_S)
+        {
+            st.alarm = None;
+            if let Some(an) = anim.as_deref_mut() {
+                an.set("carry", 0.0);
+            }
+        }
         // Where the mover holds it this step, if anywhere (it walks otherwise).
         let mut hold: Option<Hold> = None;
         // Its own spot is free for it to keep.
@@ -736,8 +1122,62 @@ pub(crate) fn live_days(
         {
             st.spot = Some(s.entity);
         }
-        let wanted = want(who, me, &clock, raining, indoors, &infos, &claimed);
+        // A fire, then an errand, then the day.
+        let quarry = errand.and_then(|er| {
+            let q = er.whom()?.resolve(w.ids.as_deref())?;
+            let at = bodies.get(q).ok()?.translation;
+            let hiding = hides
+                .iter()
+                .map(|h| h.0)
+                .find(|h| h.distance(at) <= errands::IN_HIDE_M);
+            Some((q, at, hiding))
+        });
+        let around = Around {
+            me,
+            pos,
+            facing: (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or_zero(),
+            now,
+            dt: w.time.delta_secs(),
+            indoors,
+            sight: crate::world_model::Sight {
+                world: &w.world,
+                physics: None,
+                ground: &w.ground,
+                obscurance: None,
+            },
+            hides: &hides,
+            wells: &wells,
+            quarry,
+            target: st.target,
+            standing: matches!(st.phase, Phase::Idle | Phase::Using),
+        };
+        let emergency = st.alarm.is_some() || errand.is_some();
+        let wanted = if let Some(mut alarm) = st.alarm {
+            let wn = fire_want(
+                who,
+                &mut alarm,
+                w.heat.as_deref(),
+                &around,
+                anim.as_deref_mut(),
+                &mut triggers,
+            );
+            st.alarm = Some(alarm);
+            wn
+        } else if let Some(er) = errand {
+            let mut p = std::mem::take(&mut st.errand);
+            let wn = errand_want(er, &mut p, &around, &mut events);
+            st.errand = p;
+            wn
+        } else {
+            want(who, me, &clock, raining, indoors, &infos, &claimed)
+        };
         let changed = st.phase == Phase::New
+            || wanted.activity != st.activity
+            || (emergency
+                && wanted
+                    .at
+                    .zip(st.target)
+                    .is_some_and(|(a, b)| a.distance(b) > 0.3))
             || wanted.block != st.block
             || wanted.sheltering != st.sheltering
             || wanted.at.is_some() != st.target.is_some()
@@ -765,7 +1205,8 @@ pub(crate) fn live_days(
                     .target
                     .zip(wanted.at)
                     .is_some_and(|(a, b)| a.distance(b) < 0.05);
-            let place = skip || resting || (st.phase == Phase::New && !resume);
+            // Sent on an errand or out of a fire it walks (or runs) there, unless far.
+            let place = skip || resting || (st.phase == Phase::New && !resume && !emergency);
             // Out of a chair or a bed, it gets up where it was before it walks off.
             st.rise = None;
             if !place
@@ -824,6 +1265,8 @@ pub(crate) fn live_days(
                 ec.insert(SpotTaken { by: me });
             }
         }
+        st.look = wanted.look;
+        st.run = wanted.run;
         'body: {
             if resting {
                 *intent = MoveIntent::default();
@@ -844,7 +1287,21 @@ pub(crate) fn live_days(
             }
             match st.phase {
                 Phase::New | Phase::Idle => {
-                    *intent = MoveIntent::default();
+                    // Facing what it watches (an errand's quarry, the fire), else its way.
+                    let look = st
+                        .look
+                        .map(|l| {
+                            (l - t.translation)
+                                .as_vec3()
+                                .with_y(0.0)
+                                .normalize_or_zero()
+                        })
+                        .filter(|l| *l != Vec3::ZERO)
+                        .or(st.facing);
+                    *intent = MoveIntent {
+                        look,
+                        ..Default::default()
+                    };
                 }
                 Phase::Using => {
                     *intent = MoveIntent {
@@ -1047,8 +1504,9 @@ pub(crate) fn live_days(
                     } else {
                         1.0
                     };
+                    let speed = if st.run { pace } else { walk / run * pace };
                     *intent = MoveIntent {
-                        direction: dir.normalize_or_zero() * (walk / run * pace),
+                        direction: dir.normalize_or_zero() * speed,
                         look: (len > 0.05).then(|| dir / len),
                         ..Default::default()
                     };
@@ -1056,6 +1514,12 @@ pub(crate) fn live_days(
             }
         }
         st.hold = hold;
+    }
+    for e in events {
+        story.write(e);
+    }
+    for t in triggers {
+        anim_triggers.write(t);
     }
 }
 

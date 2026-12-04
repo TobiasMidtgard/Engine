@@ -406,6 +406,8 @@ fn species_key(s: Species) -> &'static str {
         Species::Rabbit => "rabbit",
         Species::Bird => "bird",
         Species::Boar => "boar",
+        // Stand-ins: the borrowed body's meshes.
+        Species::Sheep | Species::Dog | Species::Bear => species_key(s.rig().0),
     }
 }
 
@@ -434,6 +436,9 @@ fn mesh_key(species: Species, piece: Piece, male: bool, young: bool) -> String {
 
 /// What each animal is made of.
 fn piece_list(species: Species, male: bool, young: bool) -> Vec<(Piece, Skin)> {
+    if species.rig().0 != species {
+        return piece_list(species.rig().0, male, young);
+    }
     let mut v = vec![
         (Piece::Body, Skin::Coat),
         (Piece::Head, Skin::Coat),
@@ -521,6 +526,7 @@ fn piece_list(species: Species, male: bool, young: bool) -> Vec<(Piece, Skin)> {
                 ]);
             }
         }
+        Species::Sheep | Species::Dog | Species::Bear => unreachable!("a stand-in's rig"),
     }
     v
 }
@@ -645,6 +651,8 @@ pub fn run_jobs(jobs: Vec<Job>) -> Vec<Made> {
 
 /// Everything a species needs, as jobs (biggest first so the threads finish together).
 pub fn species_jobs(species: Species) -> Vec<Job> {
+    // A stand-in species makes its borrowed body's.
+    let species = species.rig().0;
     let k = species_key(species);
     let mut jobs: Vec<Job> = Vec::new();
     let coat_key = format!("animals/{k}/coat");
@@ -667,6 +675,7 @@ pub fn species_jobs(species: Species) -> Vec<Job> {
             bird::jobs(&mut jobs);
         }
         Species::Boar => boar::jobs(&mut jobs),
+        Species::Sheep | Species::Dog | Species::Bear => {}
     }
     jobs
 }
@@ -1962,7 +1971,7 @@ fn fur_texel(f: &Fur, tufts: &[Tuft], uv: Vec2) -> Texel {
 }
 
 fn coat_texture(species: Species) -> TextureSet {
-    match species {
+    match species.rig().0 {
         Species::Deer => {
             let f = Fur {
                 cells: 14,
@@ -2043,6 +2052,7 @@ fn coat_texture(species: Species) -> TextureSet {
             let tufts = fur_tufts(&f);
             TextureSet::bake(512, 0.2, |uv| fur_texel(&f, &tufts, uv))
         }
+        Species::Sheep | Species::Dog | Species::Bear => unreachable!("a stand-in's rig"),
     }
 }
 

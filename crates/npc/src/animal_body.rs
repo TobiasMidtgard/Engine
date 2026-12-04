@@ -26,7 +26,10 @@ pub fn kind_of(species: Species) -> Option<&'static str> {
         Species::Wolf => Some("wolf"),
         Species::Boar => Some("boar"),
         Species::Rabbit => Some("rabbit"),
-        Species::Bird => None,
+        // A dog asks for a small wolf's body; sheep and bears keep their stand-ins until the
+        // animation module has their kinds.
+        Species::Dog => Some("wolf"),
+        Species::Bird | Species::Sheep | Species::Bear => None,
     }
 }
 
@@ -38,7 +41,8 @@ pub fn withers(animal: &Animal) -> Option<f32> {
         Species::Wolf => 0.8,
         Species::Boar => 0.85,
         Species::Rabbit => 0.2,
-        Species::Bird => return None,
+        Species::Dog => return Some(if animal.young { 0.3 } else { 0.6 }),
+        Species::Bird | Species::Sheep | Species::Bear => return None,
     };
     if animal.young {
         Some(adult * 0.5)
@@ -100,11 +104,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn deer_wolves_boars_and_rabbits_ask_birds_keep_the_stand_in() {
+    fn deer_wolves_boars_rabbits_and_dogs_ask_birds_sheep_and_bears_keep_the_stand_in() {
         for s in Species::ALL {
             let r = request(&Animal::new(s), 7);
-            assert_eq!(r.is_some(), s != Species::Bird, "{s:?}");
+            let stand_in = matches!(s, Species::Bird | Species::Sheep | Species::Bear);
+            assert_eq!(r.is_some(), !stand_in, "{s:?}");
         }
+        // A dog borrows a small wolf's body.
+        let dog = request(&Animal::new(Species::Dog), 7).unwrap();
+        assert_eq!(dog.kind, "wolf");
+        assert!(dog.height.unwrap() < withers(&Animal::new(Species::Deer)).unwrap_or(1.2));
         let fawn = Animal {
             young: true,
             ..Animal::new(Species::Deer)
