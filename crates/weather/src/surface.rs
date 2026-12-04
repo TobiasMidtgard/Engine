@@ -727,6 +727,7 @@ pub(crate) fn prepare(world: &mut World, radius_m: f64) {
             cache,
             shelters.iter().map(|(p, s)| (*p, s)),
             patches.iter().map(|(p, g)| (*p, g)),
+            world.get_resource::<engine_world::Indoors>(),
             sim,
         );
     });
@@ -919,6 +920,7 @@ pub(crate) fn ground_system(
     sim: Res<crate::sim::WeatherSim>,
     shelters: Query<(&GlobalTransform, &WeatherShelter)>,
     patches: Query<(&GlobalTransform, &GroundPatch)>,
+    indoors: Option<Res<engine_world::Indoors>>,
     mut cache: ResMut<GroundCache>,
     mut surface: ResMut<SurfaceLayers>,
 ) {
@@ -966,6 +968,7 @@ pub(crate) fn ground_system(
         &mut cache,
         shelters.iter().map(|(gt, s)| (gt.translation(), s)),
         patches.iter().map(|(gt, p)| (gt.translation(), p)),
+        indoors.as_deref(),
         &sim,
     );
     drop(part);
@@ -1013,9 +1016,51 @@ fn stamp<'a>(
     cache: &mut GroundCache,
     shelters: impl Iterator<Item = (DVec3, &'a WeatherShelter)>,
     patches: impl Iterator<Item = (DVec3, &'a GroundPatch)>,
+    indoors: Option<&engine_world::Indoors>,
     sim: &WeatherSim,
 ) {
     cache.sheltered.fill(false);
+    // Under a roof of a room (engine_world::Indoors): no rain or snow reaches the floor, even
+    // where the roof has no collider for the roof rays to hit (RPG wave 1, lead, from
+    // Rendering's E3 notes).
+    for room in indoors
+        .iter()
+        .flat_map(|i| i.rooms.iter())
+        .filter(|r| r.indoor)
+    {
+        let to_world = room.to_local.inverse();
+        for b in &room.boxes {
+            let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+            for k in 0..8 {
+                let sign = engine_core::math::Vec3::new(
+                    if k & 1 == 0 { -1.0 } else { 1.0 },
+                    if k & 2 == 0 { -1.0 } else { 1.0 },
+                    if k & 4 == 0 { -1.0 } else { 1.0 },
+                );
+                let corner =
+                    to_world.transform_point3((b.center + b.half_extents * sign).as_dvec3());
+                lo = lo.min(corner);
+                hi = hi.max(corner);
+            }
+            let grid = &cache.cells;
+            let a = grid.cell_at(lo);
+            let z = grid.cell_at(hi);
+            for y in a.y.max(0)..=z.y.min(grid.height as i32 - 1) {
+                for x in a.x.max(0)..=z.x.min(grid.width as i32 - 1) {
+                    let c = IVec2::new(x, y);
+                    let Some(i) = grid.index(c) else {
+                        continue;
+                    };
+                    // The floor point a little above the ground, so a floor flush with the
+                    // box's bottom still counts.
+                    let floor = grid.cell_center3(c, grid.data[i].height as f64 + 0.05);
+                    if room.contains(floor) {
+                        cache.sheltered[i] = true;
+                    }
+                }
+            }
+        }
+    }
     for (p, shelter) in shelters {
         let grid = &cache.cells;
         let h = DVec2::new(
@@ -1504,6 +1549,50 @@ mod tests {
         run(&mut surface, &cache, &params, &rain(10.0, 12.0), 600.0);
         assert_eq!(surface.grid.data[i].wetness, 0.0);
         assert!(surface.grid.data[i + 5].wetness > 0.9);
+    }
+
+    #[test]
+    fn the_floor_of_a_roofed_room_stays_dry_and_a_courtyard_gets_wet() {
+        let (mut surface, mut cache, params) = setup();
+        let mut app = App::new();
+        app.add_plugins(engine_world::WorldPlugin);
+        // A house turned 45°, its floor at the ground, and a roofless yard beside it.
+        app.world.spawn((
+            Transform::from_translation(DVec3::new(0.0, 1.5, 0.0))
+                .with_rotation(engine_core::math::Quat::from_rotation_y(0.785)),
+            engine_world::Room::new("house", Vec3::new(3.0, 1.6, 2.0)),
+        ));
+        app.world.spawn((
+            Transform::from_translation(DVec3::new(12.0, 1.5, 0.0)),
+            engine_world::Room {
+                indoor: false,
+                ..engine_world::Room::new("yard", Vec3::new(3.0, 1.6, 3.0))
+            },
+        ));
+        app.update();
+        let indoors = app.world.resource::<engine_world::Indoors>().clone();
+        stamp(
+            &mut cache,
+            std::iter::empty(),
+            std::iter::empty(),
+            Some(&indoors),
+            &WeatherSim::default(),
+        );
+        run(&mut surface, &cache, &params, &rain(10.0, 12.0), 600.0);
+        let wet = |x: f64, z: f64| {
+            let i = surface
+                .grid
+                .index(surface.grid.cell_at(DVec3::new(x, 0.0, z)));
+            surface.grid.data[i.unwrap()].wetness
+        };
+        assert_eq!(wet(0.0, 0.0), 0.0, "the floor");
+        // 2.6 m along the house's long axis (turned): still inside.
+        assert_eq!(wet(1.8, -1.8), 0.0);
+        assert!(
+            wet(2.5, 2.5) > 0.9,
+            "beside the house, across its short axis"
+        );
+        assert!(wet(12.0, 0.0) > 0.9, "the yard has no roof");
     }
 }
 

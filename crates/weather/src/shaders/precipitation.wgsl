@@ -41,6 +41,12 @@ fn pcg3(v0: vec3<u32>) -> vec3<f32> {
 
 // True when something solid is above `rel` (roof, canopy, overhang) in the sky occlusion map.
 fn covered(rel: vec3<f32>) -> bool {
+    // Inside a room under its ceiling (the renderer's indoor volumes, from engine_world's
+    // Indoors): no drop falls there, roof collider or not; a hatch open upward still lets them.
+    let room = sky_volume_at(rel);
+    if (room != 0u && sky_volume_wall_of(room - 1u, rel, vec3<f32>(0.0, 1.0, 0.0), 1e4, SKY_VOLUME_NO_WALL) < 1e4) {
+        return true;
+    }
     if (frame.sky_occlusion_params.x < 0.5) { return false; }
     let c = frame.sky_occlusion * vec4<f32>(rel, 1.0);
     if (max(abs(c.x), abs(c.y)) >= 1.0 || c.z <= 0.0 || c.z >= 1.0) { return false; }

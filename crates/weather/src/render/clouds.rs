@@ -585,7 +585,14 @@ pub struct CloudFeature {
     shadow_cache: Option<ShadowCache>,
     /// The block side the frame rate asked for last (`paced_side`).
     paced_side: u32,
+    /// The sun's direction the clouds were last lit with: a jump (a wait or sleep skipping
+    /// hours, a clock set) starts the reconstruction over instead of blending stale clouds.
+    lit_by: Option<engine_core::math::Vec3>,
 }
+
+/// Cos of the sun's turn in one frame past which the cloud history starts over (about 3°: the
+/// sun turns 0.25° a game minute; at timescale 30 that is 0.13° a frame at 60 fps).
+const SUN_JUMP_COS: f32 = 0.9986;
 
 fn noise_texture(device: &wgpu::Device, label: &str, size: u32) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
@@ -1104,6 +1111,18 @@ impl RenderFeature for CloudFeature {
             self.paced_side.clamp(2, MAX_BLOCK_SIDE)
         };
         self.ensure_targets(&gpu.device, view, scale, side);
+        if !view.extra_view
+            && let Some(sun) = world
+                .get_resource::<crate::sky::SkyLights>()
+                .map(|l| l.sun_dir)
+        {
+            if self.lit_by.is_some_and(|was| was.dot(sun) < SUN_JUMP_COS) {
+                for t in &mut self.views {
+                    t.drawn = false;
+                }
+            }
+            self.lit_by = Some(sun);
+        }
         if let Some(t) = self.current.and_then(|i| self.views.get_mut(i)) {
             t.current = 1 - t.current;
             let (ox, oy) = block_offset(t.side, t.frames);
