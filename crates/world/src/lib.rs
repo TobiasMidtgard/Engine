@@ -66,6 +66,7 @@ pub mod save;
 pub mod scalability;
 pub mod shift;
 pub mod smart;
+pub mod speech;
 pub mod stream;
 pub mod terrain;
 
@@ -105,6 +106,7 @@ pub use save::{
 pub use scalability::{QualityPreset, Scalability};
 pub use shift::{FollowsWorldShift, SurfaceMoved, WorldShift, WorldShiftAppExt, WorldShiftSet};
 pub use smart::{SpotKind, SpotTaken, UseSpot};
+pub use speech::{HeardLine, LineKind, Speaking, SpokenLine, Subtitles, reading_time};
 pub use stream::{
     CellDelta, CellId, CellMember, CellMemory, CellState, PersistentId, StreamFrame,
     StreamPlacement, StreamedCells, StreamingSource,
@@ -332,6 +334,7 @@ impl Plugin for WorldPlugin {
         interact::register(app);
         interior::register(app);
         smart::register(app);
+        speech::register(app);
         records::register(app);
         save::register(app);
         stream::register(app);
