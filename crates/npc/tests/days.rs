@@ -323,8 +323,25 @@ fn a_smiths_day_takes_him_down_the_stairs_out_of_his_door_to_the_anvil_and_back_
 
     // Six: down the stairs to breakfast at the kitchen table.
     set_hour(&mut app, 0, 6.0);
-    let (secs, trail) = run_until(&mut app, tobin, 60.0, |a| using(a, tobin, v.kitchen));
+    // On his feet all the way down: each step down is stepped, not fallen (the animation
+    // module would play a fall and a landing on every stair).
+    let mut fell_on_stairs = 0;
+    let (secs, trail) = run_until(&mut app, tobin, 60.0, |a| {
+        let p = pos(a, tobin);
+        let on_stairs = p.z < -2.3 && p.x > -3.6 && p.x < 0.8 && p.y > 0.1;
+        if on_stairs
+            && !a
+                .world
+                .get::<engine_world::locomotion::LocomotionState>(tobin)
+                .unwrap()
+                .grounded
+        {
+            fell_on_stairs += 1;
+        }
+        using(a, tobin, v.kitchen)
+    });
     trace("breakfast", &trail);
+    assert_eq!(fell_on_stairs, 0, "steps of the stairs taken as falls");
     assert!(
         using(&app, tobin, v.kitchen),
         "at the table after {secs:.0} s"

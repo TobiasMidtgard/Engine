@@ -292,7 +292,11 @@ pub(crate) fn fallback_move(
             new_pos = world.resolve_overlap(new_pos, motor.radius, motor.height, motor.step_height);
             let surface = world.surface_height(new_pos, pos.y, motor.step_height, &ground);
             let mut grounded = true;
-            if surface >= pos.y - 0.06 {
+            // Down a stair or a ramp it stays on its feet: a drop no deeper than a step, taken
+            // from the ground, snaps down (a character controller's step-down), not a fall.
+            let stepping_down =
+                mover.vertical == 0.0 && surface >= pos.y - motor.step_height as f64;
+            if surface >= pos.y - 0.06 || stepping_down {
                 new_pos.y = surface;
                 mover.vertical = 0.0;
             } else {
