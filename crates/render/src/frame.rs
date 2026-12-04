@@ -171,9 +171,9 @@ pub struct GpuSkyVolume {
     pub to_local: [[f32; 4]; 3],
     /// Half extents xyz (m), fade distance (m).
     pub half_fade: [f32; 4],
-    /// Sky light left inside, the mask of faces with an opening (as a float), and its
-    /// openings in `FrameUniform::sky_openings`: the first and their count (`first | count <<
-    /// 16`, bits); w unused.
+    /// Sky light left inside, the mask of faces with an opening (as a float), its openings in
+    /// `FrameUniform::sky_openings`: the first and their count (`first | count << 16`, bits),
+    /// and the `engine_world` room it is a box of (bits; 0 for a volume of its own).
     pub params: [f32; 4],
 }
 
@@ -185,13 +185,16 @@ fn pack_opening_corner(p: [f32; 2]) -> f32 {
 }
 
 impl GpuSkyVolume {
-    /// The volume, its openings appended to `openings` (as many as fit in
-    /// [`MAX_SKY_OPENINGS`]): each the packed lowest and highest corner, the face (+x 0, -x 1,
-    /// +y 2, -y 3, +z 4, -z 5) and how far open (`sky_volume_openings` in lib_frame.wgsl).
+    /// The volume, a box of `engine_world` room `group` (or 0), its openings appended to
+    /// `openings` (as many as fit in [`MAX_SKY_OPENINGS`]): each the packed lowest and highest
+    /// corner, the face (+x 0, -x 1, +y 2, -y 3, +z 4, -z 5) with the light it lets through
+    /// (`face | light * 255 << 3 | inner << 11`, as a float) and how far open
+    /// (`sky_volume_openings` in lib_frame.wgsl).
     fn new(
         volume: &SkyLightVolume,
         rel_center: Vec3,
         rotation: Quat,
+        group: u32,
         openings: &mut Vec<[f32; 4]>,
     ) -> Self {
         let inv = Mat3::from_quat(rotation.inverse());
@@ -205,26 +208,25 @@ impl GpuSkyVolume {
         let faces = volume
             .open_faces
             .iter()
-            .map(|&face| (face, whole[0], whole[1], 1.0))
-            .chain(
-                volume
-                    .openings
-                    .iter()
-                    .map(|o| (o.face, o.min, o.max, o.open.clamp(0.0, 1.0))),
-            );
+            .map(|&face| (face, whole[0], whole[1], 1.0, 1.0, false))
+            .chain(volume.openings.iter().map(|o| {
+                let open = o.open.clamp(0.0, 1.0);
+                (o.face, o.min, o.max, open, o.light.clamp(0.0, 1.0), o.inner)
+            }));
         let mut mask = 0;
-        for (face, min, max, open) in faces {
+        for (face, min, max, open, light, inner) in faces {
             if openings.len() >= MAX_SKY_OPENINGS {
                 break;
             }
-            if open <= 0.0 {
+            let light = (light * 255.0).round() as u32;
+            if open <= 0.0 || light == 0 {
                 continue;
             }
             mask |= face.bit();
             openings.push([
                 pack_opening_corner(min),
                 pack_opening_corner(max),
-                face as u32 as f32,
+                (face as u32 | light << 3 | u32::from(inner) << 11) as f32,
                 open,
             ]);
         }
@@ -236,7 +238,7 @@ impl GpuSkyVolume {
                 volume.sky_light.clamp(0.0, 1.0),
                 mask as f32,
                 f32::from_bits(first as u32 | count << 16),
-                0.0,
+                f32::from_bits(group),
             ],
         }
     }
@@ -340,6 +342,10 @@ pub struct ViewData {
     /// cut).
     pub history_valid: bool,
     pub frustum: Frustum,
+    /// Room boxes of `engine_world` the main view can't see into through their portals
+    /// ([`crate::interiors::room_sight`]): what lies wholly inside one isn't drawn (it still
+    /// casts shadows).
+    pub hidden_rooms: Vec<crate::interiors::HiddenBox>,
     pub near: f32,
     /// Vertical field of view in radians (0 for orthographic).
     pub fov_y: f32,
@@ -631,8 +637,31 @@ const INTERIOR_FULL_EV: f32 = 4.5;
 
 /// How many EV darker (positive) or brighter (negative) than average gray auto exposure shows
 /// a scene, from its meter reading and the light's gray (`incident`, both EV100), the sun's
-/// height `sun_y` and how much the camera faces it (0..1).
+/// height `sun_y`, how much the camera faces it (0..1) and the `engine_world` room it stands
+/// in: the room's `exposure_ev` and how far in the camera is (0 at the door .. 1, see
+/// [`crate::interiors::camera_room`]). In a room its own grade takes over from the guess made
+/// from the meter: the eye settles `exposure_ev` brighter than average gray (darker when
+/// negative), by day and by night (and no brighter than the night bias keeps dark scenes).
 fn exposure_grade(
+    settings: &RenderSettings,
+    metered: f32,
+    incident: f32,
+    sun_y: f32,
+    facing_sun: f32,
+    room: Option<(f32, f32)>,
+) -> f32 {
+    let outside = exposure_grade_outside(settings, metered, incident, sun_y, facing_sun);
+    let Some((exposure_ev, inside)) = room else {
+        return outside;
+    };
+    let night = smoothstep(5.0, -2.0, metered) * settings.night_exposure_bias;
+    let dark = -exposure_ev;
+    let room = if dark >= 0.0 { dark.max(night) } else { dark };
+    outside + (room - outside) * inside.clamp(0.0, 1.0)
+}
+
+/// [`exposure_grade`] outside every room.
+fn exposure_grade_outside(
     settings: &RenderSettings,
     metered: f32,
     incident: f32,
@@ -916,7 +945,10 @@ pub fn build_view(
                 / 12.5)
                 .log2();
             let facing_sun = smoothstep(0.3, 0.8, (rotation * Vec3::NEG_Z).dot(sun_dir));
-            let grade = exposure_grade(&settings, metered, incident, sun_dir.y, facing_sun);
+            let room = world
+                .get_resource::<engine_world::Indoors>()
+                .and_then(|indoors| crate::interiors::camera_room(indoors, origin));
+            let grade = exposure_grade(&settings, metered, incident, sun_dir.y, facing_sun, room);
             let target = metered + grade - compensation - crate::exposure::METER_BIAS_EV;
             // Highlights kept from blowing out: a bright part of the view (a lamplit white
             // wall in a dim courtyard) darkens the exposure until it shows at about twice
@@ -983,29 +1015,55 @@ pub fn build_view(
     });
     benders.truncate(MAX_BENDERS);
 
-    // Indoor volumes: nearest first (by distance from the camera to the box's bounding sphere),
-    // their openings after them.
-    let mut near_volumes: Vec<(f32, Entity)> = Vec::new();
+    // Indoor volumes, the `SkyLightVolume`s and the boxes of the `engine_world` rooms
+    // (`crate::interiors`): nearest first (by distance from the camera to the box's bounding
+    // sphere), their openings after them.
+    enum NearVolume {
+        Component(Entity),
+        RoomBox(usize, usize),
+    }
+    let mut near_volumes: Vec<(f32, NearVolume)> = Vec::new();
     let mut q = world.query::<(Entity, &SkyLightVolume, &GlobalTransform)>();
     for (e, volume, gt) in q.iter(world) {
         let rel = (gt.translation() - origin).as_vec3();
         let radius = Vec3::from(volume.half_extents).length();
-        near_volumes.push(((rel.length() - radius).max(0.0), e));
+        near_volumes.push(((rel.length() - radius).max(0.0), NearVolume::Component(e)));
+    }
+    let indoors = world.get_resource::<engine_world::Indoors>();
+    if let Some(indoors) = indoors {
+        near_volumes.extend(
+            crate::interiors::room_boxes(indoors, origin)
+                .into_iter()
+                .map(|(d, ri, bi)| (d, NearVolume::RoomBox(ri, bi))),
+        );
     }
     near_volumes.sort_by(|a, b| a.0.total_cmp(&b.0));
     near_volumes.truncate(MAX_SKY_VOLUMES);
     let mut sky_openings: Vec<[f32; 4]> = Vec::new();
     let volumes: Vec<GpuSkyVolume> = near_volumes
         .iter()
-        .filter_map(|&(_, e)| {
-            let (volume, gt) = q.get(world, e).ok().map(|(_, v, gt)| (v, gt))?;
-            let rel = (gt.translation() - origin).as_vec3();
-            Some(GpuSkyVolume::new(
-                volume,
-                rel,
-                gt.rotation(),
-                &mut sky_openings,
-            ))
+        .filter_map(|(_, near)| match *near {
+            NearVolume::Component(e) => {
+                let (_, volume, gt) = q.get(world, e).ok()?;
+                let rel = (gt.translation() - origin).as_vec3();
+                Some(GpuSkyVolume::new(
+                    volume,
+                    rel,
+                    gt.rotation(),
+                    0,
+                    &mut sky_openings,
+                ))
+            }
+            NearVolume::RoomBox(ri, bi) => {
+                let b = crate::interiors::room_box(indoors?, ri, bi);
+                Some(GpuSkyVolume::new(
+                    &b.volume,
+                    (b.center - origin).as_vec3(),
+                    b.rotation,
+                    b.group,
+                    &mut sky_openings,
+                ))
+            }
         })
         .collect();
 
@@ -1023,15 +1081,29 @@ pub fn build_view(
     {
         frustum.planes[4] = engine_core::math::Plane::from_vec4(Vec4::from(m.clip_plane(origin)));
     }
+    // What the main view sees of the `engine_world` rooms, through their portals: lamps that
+    // can't light anything in view are left out, and so is what lies wholly inside a room the
+    // camera can't see into (`ViewData::hidden_rooms`). Extra views (a mirror, a portal) see
+    // everything.
+    let extra_view = world.contains_resource::<RenderingExtraView>();
+    let indoors = world.get_resource::<engine_world::Indoors>();
+    let room_sight = indoors
+        .filter(|i| !extra_view && !i.rooms.is_empty())
+        .map(|i| crate::interiors::room_sight(i, origin, &unjittered_view_proj, &frustum));
     for (light, gt) in q.iter(world) {
         let rel = (gt.translation() - origin).as_vec3();
         if !frustum.intersects_sphere(rel, light.range) {
             continue;
         }
+        if let (Some(sight), Some(indoors)) = (&room_sight, indoors)
+            && !sight.lamp_matters(indoors, gt.translation())
+        {
+            continue;
+        }
         let intensity_cd = light.intensity_lm / (4.0 * std::f32::consts::PI);
         let color = Vec3::from(light.color) * intensity_cd;
         // Its room: the first indoor volume it stands in (or by), so its light stays inside
-        // but for the openings (`lamp_reaches` in lib_frame.wgsl).
+        // but for the openings (`lamp_reach` in lib_frame.wgsl).
         let room = volumes
             .iter()
             .position(|v| v.holds(rel, LAMP_ROOM_MARGIN_M))
@@ -1098,7 +1170,8 @@ pub fn build_view(
 
     ViewData {
         camera: camera_entity,
-        extra_view: world.contains_resource::<RenderingExtraView>(),
+        extra_view,
+        hidden_rooms: room_sight.map(|s| s.hidden).unwrap_or_default(),
         detail,
         origin,
         rotation,
@@ -1463,7 +1536,8 @@ mod tests {
     fn caves_and_interiors_by_day_show_darker_than_the_valley() {
         let settings = RenderSettings::default();
         let noon = 15.2;
-        let grade = |metered: f32, sun_y: f32| exposure_grade(&settings, metered, noon, sun_y, 0.0);
+        let grade =
+            |metered: f32, sun_y: f32| exposure_grade(&settings, metered, noon, sun_y, 0.0, None);
         // The valley in the sun, and shade under trees: as metered.
         assert_eq!(grade(15.3, 0.9), 0.0);
         assert_eq!(grade(13.5, 0.9), 0.0);
@@ -1478,7 +1552,25 @@ mod tests {
             interior_exposure_bias: 0.0,
             ..RenderSettings::default()
         };
-        assert_eq!(exposure_grade(&off, 7.4, noon, 0.9, 0.0), 0.0);
+        assert_eq!(exposure_grade(&off, 7.4, noon, 0.9, 0.0, None), 0.0);
+    }
+
+    #[test]
+    fn a_room_sets_its_own_exposure_as_you_walk_in() {
+        let settings = RenderSettings::default();
+        let noon = 15.2;
+        let grade = |metered: f32, room| exposure_grade(&settings, metered, noon, 0.9, 0.0, room);
+        // A dim room lit through its windows: the guess from the meter, then the room's own
+        // -1 EV once well inside, half way at the door's depth of half the blend.
+        assert_eq!(grade(10.0, Some((-1.0, 1.0))), 1.0);
+        let door = grade(10.0, Some((-1.0, 0.0)));
+        assert_eq!(door, grade(10.0, None));
+        let half = grade(10.0, Some((-1.0, 0.5)));
+        assert!((half - 0.5 * (1.0 + door)).abs() < 1e-5, "{half}");
+        // A bright hall shows brighter than gray; a candle-lit room at night keeps the night's
+        // darkness.
+        assert_eq!(grade(10.0, Some((0.5, 1.0))), -0.5);
+        assert_eq!(grade(-2.5, Some((-1.0, 1.0))), settings.night_exposure_bias);
     }
 
     #[test]

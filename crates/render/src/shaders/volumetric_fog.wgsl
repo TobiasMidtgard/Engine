@@ -416,7 +416,7 @@ fn cs_scatter(
         let sky_vis = mix(y0, y1, f.z) * sky_volume_factor(lit_at);
         incoming += block_sky_light * sky_vis + frame.ambient.rgb;
         // Point lights, with the falloff surfaces get (`shade_surface`); no shadows, but a
-        // lamp's glow stays in its room but for the openings (`lamp_reaches`).
+        // lamp's glow stays in its room but for the openings (`lamp_reach`).
         let here = sky_volume_at(rel);
         for (var word = 0u; word < 8u; word++) {
             var bits = atomicLoad(&light_mask[word]);
@@ -427,8 +427,9 @@ fn cs_scatter(
                 let dist2 = dot(to_light, to_light);
                 let range2 = sq(pl.position_range.w);
                 if (dist2 >= range2) { continue; }
-                if (!lamp_reaches(lamp_room(pl), here, pl.position_range.xyz, rel)) { continue; }
-                let falloff = sq(saturate(1.0 - sq(dist2 / range2))) / max(dist2, sq(pl.color_radius.w));
+                let reach = lamp_reach(lamp_room(pl), here, pl.position_range.xyz, rel);
+                if (reach <= 0.0) { continue; }
+                let falloff = reach * sq(saturate(1.0 - sq(dist2 / range2))) / max(dist2, sq(pl.color_radius.w));
                 let cos_t = dot(view_dir, to_light) * inverseSqrt(max(dist2, 1e-12));
                 incoming += pl.color_radius.rgb * (falloff * henyey_greenstein(cos_t, g));
             }

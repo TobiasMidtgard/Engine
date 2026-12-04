@@ -1,8 +1,9 @@
 //! Lamps stay in their room: a lamp inside a house lights the street only through its door, and
 //! neither the house next door nor the ground behind its walls. Lamps have no shadows, so
 //! before, a lamp in a house lit everything round it facing it as if its walls weren't there. The room is
-//! the house's `SkyLightVolume`, and its door a `SkyOpening` open by an amount. Needs a GPU or
-//! lavapipe; passes with a note when neither is available.
+//! the house's `SkyLightVolume`, and its door a `SkyOpening` open by an amount; or, the same,
+//! the house's `engine_world` `Room` and its door a `Portal`. Needs a GPU or lavapipe; passes
+//! with a note when neither is available.
 
 use engine_core::prelude::*;
 use engine_render::prelude::*;
@@ -23,6 +24,8 @@ enum Room {
     None,
     /// The walls and their indoor volume, its door open by this much.
     Door(f32),
+    /// The walls, an `engine_world` room inside them and a door portal open by this much.
+    Portal(f32),
 }
 
 fn linear(v: u8) -> f32 {
@@ -82,6 +85,9 @@ fn render(room: Room, name: &str) -> Option<(App, RgbaImage)> {
         let mut w = app.world.resource_mut::<Window>();
         w.width = W;
         w.height = H;
+    }
+    if let Room::Portal(_) = room {
+        app.add_plugins(engine_world::WorldPlugin);
     }
     app.add_plugins(RenderPlugin);
     {
@@ -148,6 +154,24 @@ fn render(room: Room, name: &str) -> Option<(App, RgbaImage)> {
             ),
         ));
     }
+    if let Room::Portal(open) = room {
+        let w = &mut app.world;
+        w.spawn((
+            Transform::from_translation(ROOM_CENTER),
+            engine_world::Room::new("house", Vec3::from(ROOM_HALF)),
+        ));
+        // In the middle of the +z wall, facing out; the house behind it.
+        w.spawn((
+            Transform::from_xyz(0.0, 1.0, 2.1),
+            engine_world::Portal {
+                kind: engine_world::PortalKind::Door,
+                half_size: Vec2::new(0.5, 1.0),
+                open,
+                back: "house".into(),
+                ..Default::default()
+            },
+        ));
+    }
     app.update_n(4);
     if let Some(d) = app.world.get_resource::<RenderDisabled>() {
         eprintln!("skipping: no GPU ({})", d.0);
@@ -190,6 +214,25 @@ fn a_lamp_in_a_house_lights_the_street_only_through_its_door() {
     let (app, img) = render(Room::Door(0.0), "shut").expect("rendered once");
     let [_, _, shut] = measure(&app, &img);
     drop(app);
+    let (app, img) = render(Room::Portal(1.0), "portal_open").expect("rendered once");
+    let [p_wall, p_behind, p_door] = measure(&app, &img);
+    drop(app);
+    let (app, img) = render(Room::Portal(0.0), "portal_shut").expect("rendered once");
+    let [_, _, p_shut] = measure(&app, &img);
+    drop(app);
+    eprintln!(
+        "as a room and a portal: wall {p_wall:.4}, behind it {p_behind:.4}, through the door \
+         {p_door:.4} ({p_shut:.4} shut)"
+    );
+    assert!(
+        p_wall < wall0 * 0.05 && p_behind < behind0 * 0.05,
+        "the room doesn't keep the lamp in: {p_wall:.4}, {p_behind:.4}"
+    );
+    assert!(
+        p_door > door0 * 0.95 && p_shut < door0 * 0.05,
+        "the portal doesn't let the lamp's light out by how far it is open: {p_door:.4}, \
+         {p_shut:.4} against {door0:.4}"
+    );
     eprintln!(
         "without the room: wall {wall0:.4}, behind it {behind0:.4}, through the door {door0:.4}"
     );

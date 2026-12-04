@@ -77,14 +77,14 @@ struct Frame {
     distant_shadows: vec4<f32>,    // screen-space sun shadows past the cascades: march length scale (0 = off); y: people with capsules (after the point lights, capsules.rs); z: inset shadow maps; w: their size (texels)
     shadow_insets: array<mat4x4<f32>, 4>,     // each inset shadow map: camera-relative -> its clip space (shadows.rs ShadowInset)
     shadow_inset_spheres: array<vec4<f32>, 4>, // each inset's body: camera-relative center, radius (m)
-    sky_openings: array<vec4<f32>, 64>, // the indoor volumes' openings: packed lowest and highest corner (see sky_volume_opening_rect), face (+x 0, -x 1, +y 2, -y 3, +z 4, -z 5), how far open (0..1)
+    sky_openings: array<vec4<f32>, 64>, // the indoor volumes' openings: packed lowest and highest corner (see sky_volume_opening_rect), face (+x 0, -x 1, +y 2, -y 3, +z 4, -z 5) | light let through * 255 << 3 | SKY_OPENING_INNER, how far open (0..1)
 };
 
 // An indoor space (`SkyLightVolume`): sky light comes in only through its open faces.
 struct SkyVolume {
     to_local: array<vec4<f32>, 3>, // rows of camera-relative -> box-local (meters, no scale)
     half_fade: vec4<f32>,          // half extents xyz (m), fade distance from open faces (m)
-    params: vec4<f32>,             // sky light left inside, mask of faces with an opening (+x -x +y -y +z -z bits), its openings in frame.sky_openings (bits: first | count << 16), unused
+    params: vec4<f32>,             // sky light left inside, mask of faces with an opening (+x -x +y -y +z -z bits), its openings in frame.sky_openings (bits: first | count << 16), its engine_world room (bits, 0 for none)
 };
 
 struct PointLight {

@@ -1012,9 +1012,16 @@ impl Cull<'_> {
             .map(|k| k * (distance - radius).max(self.p.view.near));
         let big_enough =
             meters_per_pixel.is_none_or(|m| 2.0 * size_radius >= self.p.min_pixels * m);
+        // Inside a room the camera can't see into (`crate::interiors::room_sight`): hidden.
         let visible = big_enough
             && hot.flags & mesh_scene::SHADOW_ONLY == 0
-            && self.p.view.frustum.intersects_sphere(center, radius);
+            && self.p.view.frustum.intersects_sphere(center, radius)
+            && !self
+                .p
+                .view
+                .hidden_rooms
+                .iter()
+                .any(|h| h.encloses(center, radius));
         // Dithering out (`DitherFade`), it casts while at least half of it shows: one of a pair
         // swapping at a time (the one fading in takes over at the middle).
         let dither_casts = if hot.dither >= 0.0 {
@@ -1282,7 +1289,10 @@ impl Cull<'_> {
                 .map(|k| k * (distance - radius).max(view.near));
             let big_enough =
                 meters_per_pixel.is_none_or(|m| 2.0 * size_radius >= self.p.min_pixels * m);
-            let visible = shown && big_enough && view.frustum.intersects_sphere(center, radius);
+            let visible = shown
+                && big_enough
+                && view.frustum.intersects_sphere(center, radius)
+                && !view.hidden_rooms.iter().any(|h| h.encloses(center, radius));
             if !visible && !casts {
                 left_out += 1;
                 continue;

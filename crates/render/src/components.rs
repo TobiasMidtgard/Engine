@@ -553,6 +553,15 @@ pub enum BoxFace {
 }
 
 impl BoxFace {
+    /// The face across `axis` (0 x, 1 y, 2 z) on its positive or negative side.
+    pub fn across(axis: usize, positive: bool) -> Self {
+        [
+            [Self::PosX, Self::NegX],
+            [Self::PosY, Self::NegY],
+            [Self::PosZ, Self::NegZ],
+        ][axis.min(2)][usize::from(!positive)]
+    }
+
     /// Bit of this face in the GPU face mask (+x, -x, +y, -y, +z, -z).
     pub fn bit(self) -> u32 {
         1 << self as u32
@@ -608,6 +617,12 @@ pub struct SkyOpening {
     pub max: [f32; 2],
     /// How far open, 0 (shut: a wall) to 1.
     pub open: f32,
+    /// The share of light it lets through where open: 1, or a glazed window's or door's glass
+    /// (0.8) shut. A window shut with glass is `open` 1 with its glass here.
+    pub light: f32,
+    /// It opens onto another indoor space (a door between two rooms): lamps and probe GI's
+    /// rays pass it, but no sky light comes in.
+    pub inner: bool,
 }
 
 impl Default for SkyOpening {
@@ -617,6 +632,8 @@ impl Default for SkyOpening {
             min: [-0.5, -1.0],
             max: [0.5, 1.0],
             open: 1.0,
+            light: 1.0,
+            inner: false,
         }
     }
 }
@@ -675,6 +692,19 @@ impl SkyLightVolume {
             min,
             max,
             open,
+            ..Default::default()
+        });
+        self
+    }
+
+    /// A window: the rectangle `min..max` of `face`, letting `light` (its glass, 0..1) through.
+    pub fn with_window(mut self, face: BoxFace, min: [f32; 2], max: [f32; 2], light: f32) -> Self {
+        self.openings.push(SkyOpening {
+            face,
+            min,
+            max,
+            light,
+            ..Default::default()
         });
         self
     }
