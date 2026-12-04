@@ -318,9 +318,10 @@ pub struct ResidentState {
     /// A door it opened on the way and shuts once through it.
     #[serde(skip)]
     door: Option<Entity>,
-    /// A ladder or other link it is crossing: from, to, progress 0..1, seconds it takes.
+    /// A ladder or doorway it is crossing: from, to, progress 0..1, seconds it takes, and
+    /// whether it climbs (a ladder) or walks (a door).
     #[serde(skip)]
-    crossing: Option<(DVec3, DVec3, f32, f32)>,
+    crossing: Option<(DVec3, DVec3, f32, f32, bool)>,
     /// World time of its next path plan.
     #[serde(skip)]
     next_plan: f64,
@@ -338,6 +339,8 @@ pub(crate) struct Hold {
     pub yaw: Option<f32>,
     /// How far to go there this step: 1 = at once.
     pub blend: f32,
+    /// Walking there (the mover shows the step as a walk); otherwise placed, sat or climbing.
+    pub walk: bool,
 }
 
 impl Hold {
@@ -356,6 +359,22 @@ impl Hold {
                 t.rotation.slerp(q, self.blend)
             };
         }
+    }
+}
+
+/// The action a resident plays at a spot: the spot's own, else its kind's (a bed is slept in,
+/// a chair sat on); the animation module plays the param of that name. Empty: it stands.
+pub fn spot_action(s: &UseSpot) -> &str {
+    if !s.action.is_empty() {
+        return &s.action;
+    }
+    match s.kind {
+        SpotKind::Bed => "sleep",
+        SpotKind::Chair => "sit",
+        SpotKind::Anvil => "hammer",
+        SpotKind::Field => "hoe",
+        SpotKind::Lean => "lean",
+        _ => "",
     }
 }
 
@@ -486,7 +505,7 @@ fn want(
         spot: Some(s.entity),
         at: Some(s.at),
         facing: Some(s.facing),
-        action: s.spot.action.clone(),
+        action: spot_action(&s.spot).to_string(),
     };
     let found = b.and_then(|b| {
         choose_spot(
@@ -756,6 +775,7 @@ pub(crate) fn live_days(
                     at,
                     yaw: yaw_of(st.facing),
                     blend: 1.0,
+                    walk: false,
                 });
                 st.phase = if st.spot.is_some() {
                     Phase::Using
@@ -795,6 +815,7 @@ pub(crate) fn live_days(
                             at,
                             yaw: yaw_of(st.facing),
                             blend: 0.2,
+                            walk: false,
                         });
                     }
                     if let Some(a) = anim.as_deref_mut()
@@ -811,16 +832,24 @@ pub(crate) fn live_days(
                     let dt = w.time.delta_secs();
                     let walk = motor.map_or(1.6, |m| m.walk_speed);
                     let run = motor.map_or(4.5, |m| m.run_speed).max(0.1);
-                    // Crossing a ladder: up or down it at a ladder's pace, the mover kept off.
-                    if let Some((a, b, k, secs)) = st.crossing {
+                    // Crossing a ladder (up or down it at a ladder's pace) or a doorway (single
+                    // file, at a walk), held on the line between its ends.
+                    if let Some((a, b, k, secs, climb)) = st.crossing {
                         let k = (k + dt / secs.max(0.1)).min(1.0);
+                        // Through a door it faces its way; on a ladder it faces the rungs (from
+                        // the foot toward the top, whichever way it climbs).
+                        let mut dir = (b - a).as_vec3().with_y(0.0).normalize_or_zero();
+                        if climb && b.y < a.y {
+                            dir = -dir;
+                        }
                         hold = Some(Hold {
                             at: a.lerp(b, k as f64),
-                            yaw: None,
+                            yaw: (dir != Vec3::ZERO).then(|| (-dir.x).atan2(-dir.z)),
                             blend: 1.0,
+                            walk: !climb,
                         });
                         *intent = MoveIntent::default();
-                        if let Some(an) = anim.as_deref_mut() {
+                        if climb && let Some(an) = anim.as_deref_mut() {
                             an.set("climb", if k < 1.0 { 1.0 } else { 0.0 });
                         }
                         if k >= 1.0 {
@@ -829,7 +858,7 @@ pub(crate) fn live_days(
                                 nav.path.remove(0);
                             }
                         } else {
-                            st.crossing = Some((a, b, k, secs));
+                            st.crossing = Some((a, b, k, secs, climb));
                         }
                         break 'body;
                     }
@@ -866,27 +895,25 @@ pub(crate) fn live_days(
                         *intent = MoveIntent::default();
                         break 'body;
                     };
-                    // A ladder from here to the next waypoint?
+                    // A ladder or a doorway from here to the next waypoint: crossed on its line.
                     let link = w.links.as_deref().and_then(|l| {
                         let (link, back) = l.at(pos, next)?;
-                        (link.kind == NavLinkKind::Ladder).then_some(if back {
+                        let (a, b) = if back {
                             (link.b, link.a)
                         } else {
                             (link.a, link.b)
-                        })
+                        };
+                        match link.kind {
+                            NavLinkKind::Ladder => Some((a, b, true)),
+                            NavLinkKind::Door => Some((a, b, false)),
+                            NavLinkKind::Jump => None,
+                        }
                     });
-                    if let Some((a, b)) = link
-                        && DVec2::new(a.x - pos.x, a.z - pos.z).length() < 0.5
-                    {
-                        let secs = (a.distance(b) as f32 / CLIMB_MPS).max(0.5);
-                        st.crossing = Some((pos, b, 0.0, secs));
-                        *intent = MoveIntent::default();
-                        break 'body;
-                    }
                     // A shut door between here and the next waypoint: stop at it and open it.
                     if let Some(ind) = indoors
                         && let Some((door, d)) = door_ahead(ind, pos, next)
-                        && d <= DOOR_REACH_M
+                        // At a doorway's link it is as near as it gets before going through.
+                        && (d <= DOOR_REACH_M || link.is_some_and(|l| !l.2))
                         && let Ok((mut p, game_door)) = portals.get_mut(door)
                         && p.open < 0.6
                     {
@@ -904,6 +931,15 @@ pub(crate) fn live_days(
                             look: Some((next - pos).as_vec3().with_y(0.0).normalize_or_zero()),
                             ..Default::default()
                         };
+                        break 'body;
+                    }
+                    if let Some((a, b, climb)) = link
+                        && DVec2::new(a.x - pos.x, a.z - pos.z).length() < 0.5
+                    {
+                        let pace = if climb { CLIMB_MPS } else { walk };
+                        let secs = (pos.distance(b) as f32 / pace.max(0.1)).max(0.5);
+                        st.crossing = Some((pos, b, 0.0, secs, climb));
+                        *intent = MoveIntent::default();
                         break 'body;
                     }
                     // Through a door it opened: shut it behind it.

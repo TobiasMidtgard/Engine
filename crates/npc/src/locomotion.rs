@@ -189,9 +189,17 @@ pub(crate) fn fallback_move(
             }
             // A resident placed, at its spot or on a ladder: its day says where it is.
             if let Some(h) = resident.and_then(|r| r.hold) {
+                let was = t.translation;
                 h.apply(&mut t);
-                state.velocity = Vec3::ZERO;
-                state.mode = LocomotionMode::Idle;
+                let dt = clock.map(|c| c.dt).unwrap_or_else(|| time.delta_for(local));
+                // Through a doorway it walks (the animation sees the pace); else it stands.
+                if h.walk && dt > 0.0 {
+                    state.velocity = ((t.translation - was) / dt as f64).as_vec3();
+                    state.mode = LocomotionMode::Walk;
+                } else {
+                    state.velocity = Vec3::ZERO;
+                    state.mode = LocomotionMode::Idle;
+                }
                 mover.dash = None;
                 return;
             }

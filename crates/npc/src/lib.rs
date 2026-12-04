@@ -199,6 +199,7 @@ impl Plugin for NpcPlugin {
                         seed::seed_bodies,
                         visuals::character::request_appearances,
                         world_model::rebuild_world_model,
+                        nav::door_links,
                         wildlife::init_animals,
                         rest::rest_far_agents,
                         nav::warm_nav,

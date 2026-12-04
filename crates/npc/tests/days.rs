@@ -59,17 +59,31 @@ fn solid(app: &mut App, min: DVec3, max: DVec3) {
 /// wide in the front (+Z) wall at `door_x`, a roof, a room named `name` inside and a door
 /// portal. Returns the door's entity.
 fn building(app: &mut App, name: &str, min: DVec2, max: DVec2, top: f64, door_x: f64) -> Entity {
+    building_door(app, name, min, max, top, door_x, 1.4)
+}
+
+/// [`building`] with a door `door_w` meters wide.
+fn building_door(
+    app: &mut App,
+    name: &str,
+    min: DVec2,
+    max: DVec2,
+    top: f64,
+    door_x: f64,
+    door_w: f64,
+) -> Entity {
     let t = 0.3;
+    let hw = door_w * 0.5;
     let w = |x: f64, y: f64, z: f64| DVec3::new(x, y, z);
     solid(app, w(min.x, 0.0, min.y), w(max.x, top, min.y + t));
     solid(app, w(min.x, 0.0, min.y), w(min.x + t, top, max.y));
     solid(app, w(max.x - t, 0.0, min.y), w(max.x, top, max.y));
-    solid(app, w(min.x, 0.0, max.y - t), w(door_x - 0.7, top, max.y));
-    solid(app, w(door_x + 0.7, 0.0, max.y - t), w(max.x, top, max.y));
+    solid(app, w(min.x, 0.0, max.y - t), w(door_x - hw, top, max.y));
+    solid(app, w(door_x + hw, 0.0, max.y - t), w(max.x, top, max.y));
     solid(
         app,
-        w(door_x - 0.7, 2.2, max.y - t),
-        w(door_x + 0.7, top, max.y),
+        w(door_x - hw, 2.2, max.y - t),
+        w(door_x + hw, top, max.y),
     );
     solid(app, w(min.x, top, min.y), w(max.x, top + 0.2, max.y));
     let center = (min + max) * 0.5;
@@ -86,7 +100,7 @@ fn building(app: &mut App, name: &str, min: DVec2, max: DVec2, top: f64, door_x:
             Transform::from_translation(DVec3::new(door_x, 1.1, max.y - t * 0.5)),
             Portal {
                 kind: PortalKind::Door,
-                half_size: Vec2::new(0.7, 1.1),
+                half_size: Vec2::new(hw as f32, 1.1),
                 back: name.to_string(),
                 ..Default::default()
             },
@@ -529,6 +543,72 @@ fn rain_sends_the_farmer_in_from_her_field_to_her_kitchen() {
     app.world.resource_mut::<WeatherState>().precipitation_mm_h = 0.0;
     let (secs, _) = run_until(&mut app, edda, 60.0, |a| using(a, edda, field));
     assert!(using(&app, edda, field), "back to the field, {secs:.0} s");
+}
+
+#[test]
+fn a_joiner_goes_in_single_file_through_a_real_cottage_door() {
+    let mut app = app();
+    // A cottage (x 20..26, z -4..4) with an old 0.8 m door: no wider than an agent's
+    // clearance on the grid, so only the doorway's link joins the lane to the room.
+    let door = building_door(
+        &mut app,
+        "lane.cottage",
+        DVec2::new(20.0, -4.0),
+        DVec2::new(26.0, 4.0),
+        3.0,
+        23.0,
+        0.8,
+    );
+    let mut bench = UseSpot::new(SpotKind::Workbench).owned_by("npc.ola");
+    bench.action = "saw".into();
+    let bench = spot(&mut app, DVec3::new(23.0, 0.0, -1.5), -Vec3::Z, bench);
+    let mut post = UseSpot::new(SpotKind::Lean);
+    post.action = "lean".into();
+    let yard = spot(&mut app, DVec3::new(23.0, 0.0, 11.0), Vec3::Z, post);
+    app.insert_resource(GameClock {
+        timescale: 0.0,
+        ..GameClock::at(0, 5.0)
+    });
+    let ola = Resident::new(
+        "npc.ola",
+        Schedule {
+            blocks: vec![
+                Block::new(6.0, 20.0, Activity::Work),
+                Block::new(20.0, 6.0, Activity::Wander),
+            ],
+            week: 7,
+        },
+    );
+    let ola = app.world.spawn((Transform::default(), ola)).id();
+    for _ in 0..3 {
+        app.update();
+    }
+    assert!(using(&app, ola, yard), "leaning in the yard at five");
+    assert!(
+        app.world
+            .resource::<NavLinks>()
+            .doors
+            .iter()
+            .any(|l| l.kind == NavLinkKind::Door && (l.a.x - 23.0).abs() < 0.01),
+        "the cottage door has its link"
+    );
+    set_hour(&mut app, 0, 7.0);
+    let mut opened = false;
+    let mut through = false;
+    let (secs, trail) = run_until(&mut app, ola, 60.0, |a| {
+        opened |= a.world.get::<Portal>(door).unwrap().open > 0.5;
+        let p = pos(a, ola);
+        through |= (p.z - 3.85).abs() < 0.2 && (p.x - 23.0).abs() < 0.2;
+        using(a, ola, bench)
+    });
+    trace("through the cottage door", &trail);
+    assert!(using(&app, ola, bench), "at the bench, {secs:.0} s");
+    assert!(through, "single file through the middle of the doorway");
+    assert!(opened, "the door was opened to go in");
+    assert!(
+        app.world.get::<Portal>(door).unwrap().open < 0.1,
+        "and shut behind"
+    );
 }
 
 #[test]

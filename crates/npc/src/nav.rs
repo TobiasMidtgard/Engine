@@ -29,7 +29,8 @@ use std::sync::{Arc, Mutex};
 
 use engine_core::prelude::*;
 use engine_core::tasks::AsyncComputeTaskPool;
-use engine_world::{Ground, GroundWear, Water};
+use engine_world::interior::PortalEntry;
+use engine_world::{Ground, GroundWear, Indoors, PortalKind, Water};
 
 use crate::world_model::TacticalWorld;
 
@@ -198,8 +199,10 @@ impl Column {
 /// wall top, a hatch into a cellar. Searches take it like a step (at `cost` meters more than
 /// the straight distance) when both ends lie on walkable surfaces in their window; an agent
 /// following the path finds it again by its ends ([`NavLinks::at`]) and crosses it its own
-/// way. Doors are not links: a door that swings is no static obstacle, so the grid already
-/// walks through its doorway, and the agent opens it on the way (`engine_world`'s portals).
+/// way. A doorway wide enough for the grid is walked through like any gap (the agent opens the
+/// door on the way, `engine_world`'s portals); every door and opening also gets a
+/// [`NavLinkKind::Door`] link through its middle ([`door_links`]), so one narrower than an
+/// agent's clearance (real doors are 0.9 to 1.2 m) still joins its rooms.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct NavLink {
     pub a: DVec3,
@@ -218,6 +221,8 @@ pub enum NavLinkKind {
     Ladder,
     /// Jumped or dropped.
     Jump,
+    /// Walked through a doorway, single file (made from `engine_world`'s portals).
+    Door,
 }
 
 /// The navigation links of the world (see [`NavLink`]). Games and cells add them where they
@@ -225,6 +230,9 @@ pub enum NavLinkKind {
 #[derive(Resource, Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NavLinks {
     pub links: Vec<NavLink>,
+    /// Links through the doors and openings of [`Indoors`], kept by [`door_links`].
+    #[serde(skip)]
+    pub doors: Vec<NavLink>,
     #[serde(skip)]
     pub generation: u64,
 }
@@ -247,11 +255,16 @@ impl NavLinks {
         }
     }
 
+    /// Every link: the placed ones, then the doors'.
+    pub fn all(&self) -> impl Iterator<Item = &NavLink> {
+        self.links.iter().chain(&self.doors)
+    }
+
     /// The link a path crosses from waypoint `from` to waypoint `to` (its ends within 0.35 m
     /// of them), with whether it is crossed from `b` to `a`.
     pub fn at(&self, from: DVec3, to: DVec3) -> Option<(&NavLink, bool)> {
         const NEAR: f64 = 0.35;
-        self.links.iter().find_map(|l| {
+        self.all().find_map(|l| {
             if flat_near(l.a, from, NEAR) && flat_near(l.b, to, NEAR) {
                 Some((l, false))
             } else if l.both_ways && flat_near(l.b, from, NEAR) && flat_near(l.a, to, NEAR) {
@@ -260,6 +273,45 @@ impl NavLinks {
                 None
             }
         })
+    }
+}
+
+/// How far either side of a doorway its link ends, meters: clear of the wall for an agent.
+pub const DOOR_LINK_REACH: f64 = 0.9;
+
+/// The [`NavLinkKind::Door`] link through a door or opening: from its sill, [`DOOR_LINK_REACH`]
+/// in front, to as far behind. None for a window, or an opening too low to walk through.
+pub fn door_link(p: &PortalEntry) -> Option<NavLink> {
+    if p.portal.kind == PortalKind::Window || p.axis_y.length() < 0.8 {
+        return None;
+    }
+    let sill = DVec3::new(p.center.x, p.center.y - p.axis_y.y.abs() as f64, p.center.z);
+    let n = p.normal.with_y(0.0).normalize_or_zero().as_dvec3();
+    if n == DVec3::ZERO {
+        return None;
+    }
+    Some(NavLink {
+        a: sill + n * DOOR_LINK_REACH,
+        b: sill - n * DOOR_LINK_REACH,
+        both_ways: true,
+        kind: NavLinkKind::Door,
+        cost: 0.0,
+    })
+}
+
+/// Keep [`NavLinks::doors`] to the doors and openings of [`Indoors`] (`FixedUpdate`, while
+/// the NPCs prepare). Paths are planned again only when the doorways themselves change.
+pub(crate) fn door_links(indoors: Option<Res<Indoors>>, mut links: ResMut<NavLinks>) {
+    let Some(indoors) = indoors else {
+        return;
+    };
+    if !indoors.is_changed() {
+        return;
+    }
+    let doors: Vec<NavLink> = indoors.portals.iter().filter_map(door_link).collect();
+    if doors != links.doors {
+        links.doors = doors;
+        links.generation += 1;
     }
 }
 
@@ -519,7 +571,7 @@ impl<'a> NavCtx<'a> {
 
     /// Searches may take these links ([`NavLinks`]) besides walking.
     pub fn linked(mut self, links: Option<&'a NavLinks>) -> Self {
-        self.links = links.filter(|l| !l.links.is_empty());
+        self.links = links.filter(|l| l.all().next().is_some());
         self
     }
 
@@ -1098,7 +1150,7 @@ impl<'a> NavCtx<'a> {
             win.near(win.idx(x, z)?, p.y, 1.2)
         };
         let mut out = Vec::new();
-        for l in &links.links {
+        for l in links.all() {
             let (Some(a), Some(b)) = (node(l.a), node(l.b)) else {
                 continue;
             };

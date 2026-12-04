@@ -252,3 +252,49 @@ fn a_ladder_link_takes_a_path_up_to_the_loft() {
     let k = path.iter().position(|&p| p == ladder.b).expect("the top");
     assert_eq!(path[k + 1], ladder.a);
 }
+
+/// A cottage (x 20..26, z -4..4, walls 0.3 m, roof at 3 m) with an old door 0.8 m wide in
+/// its front wall at x 23.
+fn cottage() -> Vec<Obstacle> {
+    let mut o = Vec::new();
+    let mut id = 100;
+    let mut add = |min: [f64; 3], max: [f64; 3]| {
+        o.push(solid(id, DVec3::from(min), DVec3::from(max)));
+        id += 1;
+    };
+    let (t, top, hw) = (0.3, 3.0, 0.4);
+    add([20.0, 0.0, -4.0], [26.0, top, -4.0 + t]);
+    add([20.0, 0.0, -4.0], [20.0 + t, top, 4.0]);
+    add([26.0 - t, 0.0, -4.0], [26.0, top, 4.0]);
+    add([20.0, 0.0, 4.0 - t], [23.0 - hw, top, 4.0]);
+    add([23.0 + hw, 0.0, 4.0 - t], [26.0, top, 4.0]);
+    add([23.0 - hw, 2.2, 4.0 - t], [23.0 + hw, top, 4.0]);
+    add([20.0, top, -4.0], [26.0, top + 0.2, 4.0]);
+    o
+}
+
+#[test]
+fn a_door_narrower_than_the_grid_clearance_is_passed_by_its_doorway_link() {
+    let (from, to) = (DVec3::new(23.0, 0.0, 11.0), DVec3::new(23.0, 0.0, -1.5));
+    let (status, _) = search(cottage(), None, from, to);
+    assert_ne!(status, PathStatus::Complete, "the grid alone can't get in");
+    // The link `door_links` makes for a door portal there (0.9 m either side of the sill).
+    let mut links = NavLinks::default();
+    links.doors.push(NavLink {
+        a: DVec3::new(23.0, 0.0, 3.85 + 0.9),
+        b: DVec3::new(23.0, 0.0, 3.85 - 0.9),
+        both_ways: true,
+        kind: NavLinkKind::Door,
+        cost: 0.0,
+    });
+    let (status, path) = search(cottage(), Some(&links), from, to);
+    assert_eq!(status, PathStatus::Complete, "{path:.2?}");
+    assert!(
+        path.iter()
+            .any(|p| (p.z - 4.75).abs() < 0.05 && (p.x - 23.0).abs() < 0.05),
+        "in by the doorway: {path:.2?}"
+    );
+    // And out again.
+    let (status, path) = search(cottage(), Some(&links), to, from);
+    assert_eq!(status, PathStatus::Complete, "{path:.2?}");
+}
