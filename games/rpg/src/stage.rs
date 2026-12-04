@@ -366,7 +366,8 @@ fn farmhouse(commands: &mut Commands) {
         },
         dark_wood(),
     );
-    // Roof: eaves overhanging the walls.
+    // Roof: eaves overhanging the walls. A cone's mesh is centered on its middle, so the roof
+    // stands half its height above the eaves (else its slopes hang into the room).
     let eaves = 0.2 + f64::from(h);
     let roof_w = w + 1.0;
     let roof_d = d + 1.0;
@@ -375,7 +376,7 @@ fn farmhouse(commands: &mut Commands) {
         commands,
         "farmhouse roof",
         Transform {
-            translation: at(0.0, eaves, 0.0),
+            translation: at(0.0, eaves + 1.2, 0.0),
             rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
             scale: Vec3::new(roof_w / side, 1.0, roof_d / side),
         },
@@ -572,7 +573,8 @@ fn shed(commands: &mut Commands) {
         commands,
         "shed roof",
         Transform {
-            translation: at(0.0, 2.6, 0.0),
+            // On the posts' tops (the cone is centered on its middle).
+            translation: at(0.0, 2.6 + 0.75, 0.0),
             rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
             scale: Vec3::new(6.2 / side, 1.0, 5.2 / side),
         },
@@ -724,7 +726,7 @@ fn yard_things(commands: &mut Commands) {
         commands,
         "well roof",
         Transform {
-            translation: DVec3::new(wx, 2.05, wz),
+            translation: DVec3::new(wx, 2.05 + 0.35, wz),
             rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
             scale: Vec3::new(2.0 / side, 1.0, 1.6 / side),
         },
