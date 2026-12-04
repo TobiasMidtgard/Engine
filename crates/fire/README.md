@@ -98,18 +98,33 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   ground (and the grass on it), with ragged edges, glowing coal cracks and the burning litter
   under the flames. Point lights flicker with the fire.
 
+- **Buildings on fire, room by room** (`rooms.rs`): every indoor `Room` holds a hot smoke
+  layer under its ceiling, as fire engineers' zone models do (CFAST, BRANZFIRE). Plumes take
+  in air on the way up (NFPA 92), the layer deepens and pours out of doors and windows once it
+  reaches down past their tops, rises up stairwells and hatches into the room above (so an
+  upper floor fills first), and never flows down into a cellar. Its heat and glow light the
+  furniture in it (flashover near 600 °C); timber walls and ceilings (`FireRoom`) catch and
+  burn; a room burns only as fast as its openings let air in (Kawagoe), and the rest comes out
+  as flames out of its windows (Law's heights) that climb the front and take the next room.
+  Glass breaks at 350 °C, shutters and doors burn through. Checked against McCaffrey,
+  Quintiere and Harkleroad's measured room temperatures (within 20%). `Timber` beams char
+  (Butler, by the heat on them) and fall; `Flour` sacks flash into fireballs. Hot smoke at
+  head height hurts (`FireVulnerable`). `FireRoom::pace` runs a building's fire faster for a
+  story. Demo: `cargo run -p showcase --example house_fire --release`.
+
 ## Contracts
 
 Reads: `IgniteRequest`, hot `WorldImpulse` (explosions), `WindField`, `WeatherState` (rain,
 humidity, temperature), `SurfaceLayers` (wetness, puddles, snow), `Ground`, `Water`,
-`SurfaceMaterials`, `Combustible`, `FocusPoints`.
+`SurfaceMaterials`, `Combustible`, `FocusPoints`, `Indoors` (rooms and portals: buildings burn room by room).
 
 Writes: `HeatField` (°C, decays when nothing keeps it hot), `SurfaceLayers::scorch` (so
 foliage can show burnt grass), `SmokeEmission` (per 2 × 2 m block of burning ground and per
 burning object, with mass, temperature and darkness: white steam from wet fuel, dark smoke
 from wood), `DamageEvent` (kind `Fire`) for anything with `FireVulnerable` or a
 `CharacterController` standing in flames, `WindField` updrafts over big fires,
-`Combustible::state` (owners react: foliage swaps a burnt tree, destruction drops a beam).
+`Combustible::state` (owners react: foliage swaps a burnt tree, destruction drops a beam),
+`Portal::open`/`glass` (windows that broke and doors that burnt through stand open).
 
 Follows `WorldShift`: in `WorldShiftSet::Apply` the fire field moves its origin and ground
 heights (exact at any distance; a shift that turns the world resamples it into the new frame,

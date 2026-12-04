@@ -205,6 +205,20 @@ pub fn burn_secs(fuel_kg: f32) -> f32 {
     (60.0 * (fuel_kg.max(0.1) / 5.0).powf(0.4)).clamp(20.0, 900.0)
 }
 
+/// How long a thing burns at full flame, seconds, in place of the time its fuel alone gives
+/// ([`burn_secs`], tuned for trees, logs and crates in the open). Solid wooden furniture
+/// burns at about 11 g a second from each m² of its faces: a table of 25 kg with 4 m² of
+/// faces burns for about ten minutes, peaking near half a megawatt.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BurnTime(pub f32);
+
+impl BurnTime {
+    /// For `kg` of solid wood showing `faces_m2` of surface.
+    pub fn wood(kg: f32, faces_m2: f32) -> Self {
+        Self((kg / (0.011 * faces_m2.max(0.1))).clamp(30.0, 3600.0))
+    }
+}
+
 /// Inputs to one object's step.
 pub struct ObjectEnv {
     pub dt: f32,
@@ -212,6 +226,8 @@ pub struct ObjectEnv {
     pub rain_mm_h: f32,
     /// Heat flux on the object's hottest spot, W/m² (ignition starts where it's hottest).
     pub flux_w_m2: f32,
+    /// Its [`BurnTime`], if it has one.
+    pub burn_secs: Option<f32>,
 }
 
 /// Advance one object: heating, ignition, burning, smoldering.
@@ -253,7 +269,8 @@ pub fn step_object(c: &mut Combustible, b: &mut Burning, shape: &FlameShape, env
                 b.intensity = 0.2;
             }
             if c.state == BurnState::Smoldering {
-                b.glow = (b.glow - dt / (burn_secs(b.fuel0_kg) * 0.6)).max(0.0);
+                let secs = env.burn_secs.unwrap_or_else(|| burn_secs(b.fuel0_kg));
+                b.glow = (b.glow - dt / (secs * 0.6)).max(0.0);
                 if b.glow <= 0.0 {
                     c.state = BurnState::Burnt;
                 }
@@ -262,9 +279,14 @@ pub fn step_object(c: &mut Combustible, b: &mut Burning, shape: &FlameShape, env
         BurnState::Burning => {
             let flaming = c.fuel_kg > b.fuel0_kg * FLAMING_FRACTION;
             let target = if flaming { damping } else { 0.0 };
-            let rate = if target > b.intensity { 0.4 } else { 0.8 };
+            // Flames spread over a big solid thing in tens of seconds, not at once.
+            let grow = env
+                .burn_secs
+                .map_or(0.4, |secs| (20.0 / secs).clamp(0.02, 0.4));
+            let rate = if target > b.intensity { grow } else { 0.8 };
             b.intensity += (target - b.intensity) * (rate * dt).min(1.0);
-            let consumed = (b.fuel0_kg / burn_secs(b.fuel0_kg) * b.intensity * dt).min(c.fuel_kg);
+            let secs = env.burn_secs.unwrap_or_else(|| burn_secs(b.fuel0_kg));
+            let consumed = (b.fuel0_kg / secs * b.intensity * dt).min(c.fuel_kg);
             c.fuel_kg -= consumed;
             b.consumed_kg = consumed;
             b.hrr_w = consumed / dt * HEAT_OF_COMBUSTION * COMBUSTION_EFFICIENCY;
@@ -325,6 +347,7 @@ mod tests {
             ambient_c: 20.0,
             rain_mm_h: 0.0,
             flux_w_m2: 25_000.0,
+            burn_secs: None,
         };
         let mut t = 0.0;
         while c.state == BurnState::Intact {
@@ -388,6 +411,7 @@ mod tests {
             ambient_c: 20.0,
             rain_mm_h: 10.0,
             flux_w_m2: 4_000.0,
+            burn_secs: None,
         };
         for _ in 0..600 {
             step_object(&mut c, &mut b, &FlameShape::default(), &env);

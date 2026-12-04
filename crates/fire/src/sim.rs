@@ -165,6 +165,9 @@ pub struct FireLightTarget {
     pub lumens: f32,
     pub range: f32,
     pub seed: u32,
+    /// Lights closer than this fold into one (a room's fire and the flames out of its window
+    /// stay apart, on either side of the wall).
+    pub merge_m: f32,
 }
 
 /// Lights fires add to the scene (managed point-light entities).
@@ -687,6 +690,7 @@ type ObjectQuery<'w, 's> = Query<
         Option<&'static mut Burning>,
         Option<&'static FlameShape>,
         Option<&'static ContainedFire>,
+        Option<&'static crate::objects::BurnTime>,
     ),
 >;
 
@@ -714,21 +718,39 @@ pub fn step_objects(
     ground: Res<Ground>,
     water: Res<Water>,
     materials: Res<SurfaceMaterials>,
+    rooms: Res<crate::rooms::RoomFires>,
 ) {
     let dt = clock.stepped;
     if dt <= 0.0 {
         return;
     }
-    // Burning objects radiate to everything around them and heat what their flames touch.
-    let sources: Vec<(Entity, DVec3, FlameShape, f32)> = q
+    // Flames out of a building's doors and windows: they lick up its front and light what
+    // hangs over them (eaves, signs, a cart left against the wall).
+    let vent_flames: Vec<(DVec3, f32, f32)> = rooms
+        .flames
         .iter()
-        .filter_map(|(e, gt, c, b, shape, _)| {
+        .map(|f| {
+            let reach = f.height_m.max(0.5);
+            (
+                f.top + (f.out * 0.4 + Vec3::Y * reach * 0.5).as_dvec3(),
+                f.hrr_w,
+                reach,
+            )
+        })
+        .collect();
+    // Burning objects radiate to everything around them and heat what their flames touch.
+    // Each with the room it burns in: walls stand between rooms, so a fire heats only what
+    // shares its room (the rest it reaches through the room model's hot gas and openings).
+    let sources: Vec<(Entity, DVec3, FlameShape, f32, Option<usize>)> = q
+        .iter()
+        .filter_map(|(e, gt, c, b, shape, ..)| {
             let b = b?;
             (b.hrr_w > 0.0 && clock.awake.contains(gt.translation())).then(|| {
                 let shape = shape
                     .copied()
                     .unwrap_or_else(|| FlameShape::from_fuel(c.fuel_kg));
-                (e, gt.translation(), shape, b.hrr_w)
+                let room = rooms.room_at(shape.base(gt.translation()) + DVec3::Y * 0.05);
+                (e, gt.translation(), shape, b.hrr_w, room)
             })
         })
         .collect();
@@ -739,7 +761,7 @@ pub fn step_objects(
     };
     let mut deposits: Vec<(DVec3, f32, f32)> = Vec::new();
     let scope = clock.scope.filter(|_| clock.fast_forward);
-    for (entity, gt, mut c, b, shape, contained) in &mut q {
+    for (entity, gt, mut c, b, shape, contained, burn_time) in &mut q {
         if let Some((origin, radius)) = scope
             && gt.translation().distance(origin) > radius
         {
@@ -760,6 +782,7 @@ pub fn step_objects(
         let center = shape.center(pos);
         let base = shape.base(pos);
         let mut flux = 0.0;
+        let room_here = rooms.room_at(base + DVec3::Y * 0.05);
         if c.state != BurnState::Burning {
             // From the ground fire: strongest when the object stands in it.
             let ground_y = field
@@ -769,29 +792,59 @@ pub fn step_objects(
             // Ground flames are a meter or two tall: their heat falls off fast above that, so
             // a grass fire chars a trunk but needs the trunk's own flames to reach a crown.
             let h = (base.y - ground_y).max(0.0) as f32;
-            let q_ground = field.heat_release_around(base, shape.radius + 0.75);
-            flux += q_ground * settings.transfer / (1.0 + (h / 2.0).powi(4));
-            for (e, p, s, hrr) in &sources {
-                if *e == entity {
+            // A floor indoors is not the ground: no grass fire runs under the tables.
+            if room_here.is_none() {
+                let q_ground = field.heat_release_around(base, shape.radius + 0.75);
+                flux += q_ground * settings.transfer / (1.0 + (h / 2.0).powi(4));
+            }
+            for (e, p, s, hrr, room) in &sources {
+                if *e == entity || *room != room_here {
                     continue;
                 }
                 let d = s.center(*p).distance(center) as f32;
                 flux += radiant_flux(*hrr, (d - shape.radius * 0.5).max(0.5));
                 flux += s.flame_contact(*p, *hrr, &shape, pos);
             }
+            for &(at, hrr, reach) in vent_flames.iter().filter(|_| room_here.is_none()) {
+                let d = (at.distance(center) as f32 - shape.radius * 0.5).max(0.4);
+                flux += radiant_flux(hrr, d);
+                // In the flame: as a flame touching it (about 40 kW/m² at its edge).
+                if d < reach * 0.6 {
+                    flux += 40_000.0 * (1.0 - d / (reach * 0.6));
+                }
+            }
+        }
+        // Indoors: no rain, and the room's own fire (its hot gas round the object, the glow
+        // of its smoke from above), at the room's pace.
+        let mut ambient_c = weather.temperature_at_altitude(pos.y);
+        let mut rain_here = rain;
+        let mut dt_here = dt;
+        if let Some(i) = room_here {
+            let room = &rooms.rooms[i];
+            rain_here = 0.0;
+            dt_here = dt * room.pace;
+            // Its top: about as far over its middle as its base is under it.
+            let top = pos.y + (pos.y - base.y).max(0.15);
+            if let Some((gas_c, room_flux)) = rooms.env_at(base + DVec3::Y * 0.05, top) {
+                ambient_c = ambient_c.max(gas_c);
+                if c.state != BurnState::Burning {
+                    flux += room_flux;
+                }
+            }
         }
         let env = ObjectEnv {
-            dt,
-            ambient_c: weather.temperature_at_altitude(pos.y),
-            rain_mm_h: rain,
+            dt: dt_here,
+            ambient_c,
+            rain_mm_h: rain_here,
             flux_w_m2: flux,
+            burn_secs: burn_time.map(|t| t.0),
         };
         let c = &mut *c;
         if let Some(contained) = contained {
             contained.tend(c, &b);
         }
         step_object(c, &mut b, &shape, &env);
-        if b.hrr_w > 0.0 && contained.is_none() {
+        if b.hrr_w > 0.0 && contained.is_none() && room_here.is_none() {
             let r = shape.radius + 0.75;
             let w_m2 = b.hrr_w * 0.12 / (std::f32::consts::PI * r * r);
             deposits.push((base, r, w_m2));
@@ -831,6 +884,7 @@ pub fn emit_outputs(
         Option<&ContainedFire>,
     )>,
     diagnostics: Res<Metrics>,
+    rooms: Res<crate::rooms::RoomFires>,
 ) {
     let dt = clock.stepped;
     if dt <= 0.0 {
@@ -970,6 +1024,7 @@ pub fn emit_outputs(
                 range: 0.0,
                 seed: (tile.key.x as u32).wrapping_mul(73856093)
                     ^ (tile.key.y as u32).wrapping_mul(19349663),
+                merge_m: 10.0,
             });
             gusts.push((c, tile_hrr as f32));
         }
@@ -1003,12 +1058,14 @@ pub fn emit_outputs(
             });
             emissions += 1;
         }
+        let indoors_here = rooms.room_at(center);
         if b.intensity > 0.0 {
             light_candidates.push(FireLightTarget {
                 position: center,
                 lumens: b.hrr_w / 1000.0 * settings.light_lm_per_kw,
                 range: 0.0,
                 seed: gt.translation().x.to_bits() as u32,
+                merge_m: if indoors_here.is_some() { 2.5 } else { 10.0 },
             });
             gusts.push((center, b.hrr_w));
             if settings.embers && new_embers.len() < ember_budget {
@@ -1032,13 +1089,74 @@ pub fn emit_outputs(
                         lift: rng.range(1.0, 4.0),
                         size: rng.range(0.005, 0.03),
                         life: rng.range(3.0, 10.0),
-                        ignites: contained.is_none(),
+                        // Indoors sparks fall on the floor: walls and the ceiling stop them.
+                        ignites: contained.is_none() && indoors_here.is_none(),
                     });
                 }
             }
         }
     }
     embers.list.extend(new_embers);
+
+    // Buildings on fire: the glow of each burning room under its ceiling, flames and smoke
+    // out of its doors and windows.
+    for (k, r) in rooms.rooms.iter().enumerate() {
+        if r.hrr_w > 20_000.0 || r.lining_burning > 0.02 {
+            let c = (r.min + r.max) * 0.5;
+            light_candidates.push(FireLightTarget {
+                position: DVec3::new(c.x, r.ceiling_y - (r.height() as f64 * 0.35), c.z),
+                lumens: r.hrr_w / 1000.0 * settings.light_lm_per_kw * 0.6,
+                range: 0.0,
+                seed: 0x9e37_79b9u32.wrapping_mul(k as u32 + 1),
+                merge_m: 2.5,
+            });
+        }
+    }
+    for (k, f) in rooms.flames.iter().enumerate() {
+        let at = f.top + (f.out * 0.6 + Vec3::Y * f.height_m * 0.4).as_dvec3();
+        light_candidates.push(FireLightTarget {
+            position: at,
+            lumens: f.hrr_w / 1000.0 * settings.light_lm_per_kw,
+            range: 0.0,
+            seed: 0x85eb_ca6bu32.wrapping_mul(k as u32 + 7),
+            merge_m: 2.5,
+        });
+        gusts.push((at, f.hrr_w));
+    }
+    for (v, flows) in rooms.vents.iter().zip(&rooms.flows) {
+        for (dir, flow) in flows.iter().enumerate() {
+            // Only what leaves the building: what pours into the next room stays in the
+            // model (its layer) until it finds a way out.
+            let (from, to, out) = if dir == 0 {
+                (v.a, v.b, v.normal)
+            } else {
+                (v.b, v.a, -v.normal)
+            };
+            if from.is_none() || to.is_some() || flow.kg_s <= 0.0 {
+                continue;
+            }
+            let (top, width) = match v.shape {
+                crate::rooms::VentShape::Wall { soffit, width, .. } => (soffit, width),
+                crate::rooms::VentShape::Floor { area } => (v.center.y, area.sqrt()),
+            };
+            let speed = (flow.kg_s / (1.2 * width.max(0.3) * 0.5)).clamp(0.5, 6.0);
+            let out = Vec3::new(out.x, out.y.max(0.0), out.z).normalize_or_zero();
+            // (Its soot: the smoke's mass as the rest of the fire counts it.)
+            let mass = flow.soot_kg_s * dt;
+            if mass <= 0.0 {
+                continue;
+            }
+            smoke.write(SmokeEmission {
+                position: DVec3::new(v.center.x, top - 0.25, v.center.z) + (out * 0.4).as_dvec3(),
+                velocity: out * speed + Vec3::Y * 1.0,
+                radius: (width * 0.5).clamp(0.3, 1.5),
+                mass_kg: mass,
+                temperature_c: flow.temperature_c,
+                darkness: 0.85,
+            });
+            emissions += 1;
+        }
+    }
 
     // Fire plumes pull air up: a little every step, as much as a kick every quarter second
     // used to give, so the wind near a fire (which smoke and grass feel) rises and holds
@@ -1061,7 +1179,7 @@ pub fn emit_outputs(
         }
         if let Some(near) = chosen
             .iter_mut()
-            .find(|o| o.position.distance(c.position) < 10.0)
+            .find(|o| o.position.distance(c.position) < o.merge_m.min(c.merge_m) as f64)
         {
             near.lumens += c.lumens;
             continue;
@@ -1243,6 +1361,7 @@ pub fn apply_damage(
         Option<&FlameShape>,
     )>,
     mut damage: MessageWriter<DamageEvent>,
+    rooms: Res<crate::rooms::RoomFires>,
 ) {
     clock.damage_acc += clock.stepped;
     if clock.damage_acc < 0.25 {
@@ -1277,6 +1396,13 @@ pub fn apply_damage(
             if d < shape.radius + 0.3 && h > -1.0 && h < shape.height {
                 exposure = exposure.max(*intensity);
             }
+        }
+        // In a burning room: its hot smoke at head height (a person breathes and burns in
+        // gas over about 120 °C; at 600 °C it is lethal in seconds).
+        let head = p + DVec3::Y * 1.6;
+        if let Some(i) = rooms.room_at(head) {
+            let gas = rooms.rooms[i].gas_c_at(head.y.min(rooms.rooms[i].ceiling_y - 0.05));
+            exposure = exposure.max(((gas - 120.0) / 480.0).clamp(0.0, 1.0));
         }
         if exposure <= 0.0 {
             continue;

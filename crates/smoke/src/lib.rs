@@ -88,6 +88,7 @@ impl Plugin for SmokePlugin {
                     sim::sync_volumes,
                     sim::track_obstacles,
                     sim::release,
+                    sim::mark_buildings,
                     fog::settle_fog,
                     sim::disturb,
                     obscurance::publish,

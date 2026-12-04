@@ -60,11 +60,18 @@ shadowed volumes.
   without depending on this module, and fog or dust from other modules stack with it. The
   `smoke.visibility` API answers the same question.
 
+- **Buildings:** volumes know the rooms and portals of `Indoors`: walls, floors and roofs
+  where rooms meet each other or the outside are solid like the ground, open doors, windows,
+  stairwells and hatches are holes, and the wind doesn't blow inside. Smoke released indoors
+  gets a fine volume (0.25 m voxels) round the whole building with room above it, so a fire's
+  smoke gathers under the ceiling, stays hot there, climbs the stairs and pours out of the
+  windows.
+
 ## Contracts
 
 Reads: `SmokeEmission`, `ProjectileTrace`, `WorldImpulse`, `WindField`, `WeatherState` (air
 temperature; fog for fog banks), `Ground` (the floor of each volume), `FocusPoints` (volumes far from every
-focus, or the camera, pause).
+focus, or the camera, pause), `Indoors` (walls and openings of buildings).
 
 Writes: `WindField` (fans), `Obscurance` (the "smoke" source).
 

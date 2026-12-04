@@ -15,12 +15,27 @@
 //! 4. **Advection** (semi-Lagrangian, trilinear) moves everything along the flow; smoke slowly
 //!    thins out and heat cools.
 //!
-//! The ground is a floor: voxels under it are solid (no smoke, no flow into it). Other faces
-//! are open: smoke leaves, wind blows clean air in.
+//! The ground is a floor: voxels under it are solid (no smoke, no flow into it). Buildings
+//! can be marked in too ([`Domain::set_walls`]): their walls, floors and roofs are solid like
+//! the ground, their doors and windows are holes in them, and the wind doesn't reach the air
+//! inside. Other faces are open: smoke leaves, wind blows clean air in.
 
 use engine_core::math::{DVec3, UVec3, Vec3};
 use engine_core::tasks::par_chunks_mut;
 use engine_world::WorldShift;
+
+/// What a voxel is ([`Domain::walls`]): open air,
+pub const AIR: u8 = 0;
+/// part of a building (solid),
+pub const WALL: u8 = 1;
+/// or air indoors, out of the wind.
+pub const INDOOR: u8 = 2;
+
+/// Is voxel `i` in a wall? (`walls` empty: no buildings.)
+#[inline]
+fn walled(walls: &[u8], i: usize) -> bool {
+    walls.get(i).is_some_and(|&w| w == WALL)
+}
 
 /// One voxel of air.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -167,6 +182,11 @@ pub struct Domain {
     /// The floor no longer matches the ground (the world turned under the box): measure it
     /// again with [`Domain::set_floor`] before the next step.
     pub floor_stale: bool,
+    /// Per voxel, where buildings stand ([`Domain::set_walls`]): [`WALL`] is solid like the
+    /// ground, [`INDOOR`] is air the wind doesn't reach. Empty: open air everywhere.
+    pub walls: Vec<u8>,
+    /// What the walls were made from (the caller's hash of its buildings; 0: not yet).
+    pub walls_key: u64,
     wind: Vec<Vec3>,
     wind_dims: UVec3,
     pub expansions: Vec<Expansion>,
@@ -212,6 +232,8 @@ impl Domain {
             curl: vec![Vec3::ZERO; n],
             floor: vec![0; (dims.x * dims.z) as usize],
             floor_stale: false,
+            walls: Vec::new(),
+            walls_key: 0,
             wind: vec![Vec3::ZERO; (wind_dims.x * wind_dims.y * wind_dims.z) as usize],
             wind_dims,
             expansions: Vec::new(),
@@ -260,6 +282,38 @@ impl Domain {
 
     pub fn is_solid(&self, x: u32, y: u32, z: u32) -> bool {
         y < self.floor[(x + z * self.dims.x) as usize] as u32
+            || walled(&self.walls, self.index(x, y, z))
+    }
+
+    /// Mark buildings in: `what(p)` says what the voxel centered at world point `p` is
+    /// ([`AIR`], [`WALL`] or [`INDOOR`]). Smoke in voxels that became walls is gone. `key`
+    /// names what they were made from ([`Domain::walls_key`]).
+    pub fn set_walls(&mut self, key: u64, what: impl Fn(DVec3) -> u8 + Sync) {
+        let (origin, cell, dims) = (self.origin, self.cell as f64, self.dims);
+        let n = (dims.x * dims.y * dims.z) as usize;
+        let mut walls = vec![AIR; n];
+        let slice = (dims.x * dims.y) as usize;
+        par_chunks_mut(&mut walls, slice, |z, chunk| {
+            for y in 0..dims.y {
+                for x in 0..dims.x {
+                    let p =
+                        origin + DVec3::new(x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5) * cell;
+                    chunk[(x + y * dims.x) as usize] = what(p);
+                }
+            }
+        });
+        self.walls_key = key;
+        if walls.iter().all(|&w| w == AIR) {
+            self.walls.clear();
+            return;
+        }
+        for (v, &w) in self.voxels.iter_mut().zip(&walls) {
+            if w == WALL {
+                *v = Voxel::default();
+            }
+        }
+        self.walls = walls;
+        self.version += 1;
     }
 
     /// Set the ground under the box: `ground(x, z)` gives the ground height at a world
@@ -346,6 +400,7 @@ impl Domain {
             .map(|y| level(origin_y + (y as f64 + 0.5) * cell).clamp(0.0, 1.0))
             .collect();
         let floor = &self.floor;
+        let walls = &self.walls;
         let k = rate.form.clamp(0.0, 1.0);
         let burn = rate.burn.clamp(0.0, 1.0);
         let chill = rate.chill.clamp(0.0, 1.0);
@@ -354,6 +409,11 @@ impl Domain {
             for x in 0..dims.x {
                 let f = floor[(x + z * dims.x) as usize] as u32;
                 for (y, &l) in levels.iter().enumerate().skip(f as usize) {
+                    // Fog forms out of doors.
+                    let i = (x + dims.x * (y as u32 + dims.y * z)) as usize;
+                    if walls.get(i).is_some_and(|&w| w != AIR) {
+                        continue;
+                    }
                     let v = &mut chunk[(x + y as u32 * dims.x) as usize];
                     let want = l * density;
                     let cold = -chill_c * l;
@@ -737,6 +797,7 @@ impl Domain {
         let dims = self.dims;
         let slice = (dims.x * dims.y) as usize;
         let floor = &self.floor;
+        let walls = &self.walls;
         let wind = &self.wind;
         let wd = self.wind_dims;
         let k_wind = 1.0 - (-p.wind_coupling * p.dt).exp();
@@ -755,10 +816,21 @@ impl Domain {
                         *v = Voxel::default();
                         continue;
                     }
-                    let w = wind_at(wind, wd, Vec3::new(x as f32, y as f32, z as f32));
-                    v.vel.x += (w.x - v.vel.x) * k_wind;
-                    v.vel.z += (w.z - v.vel.z) * k_wind;
-                    v.vel.y += (w.y - v.vel.y) * k_wind * vertical_coupling;
+                    let wall = walls
+                        .get((x + dims.x * (y + dims.y * z)) as usize)
+                        .copied()
+                        .unwrap_or(AIR);
+                    if wall == WALL {
+                        *v = Voxel::default();
+                        continue;
+                    }
+                    // Indoors the wind doesn't blow: the air moves only as the smoke moves it.
+                    if wall == AIR {
+                        let w = wind_at(wind, wd, Vec3::new(x as f32, y as f32, z as f32));
+                        v.vel.x += (w.x - v.vel.x) * k_wind;
+                        v.vel.z += (w.z - v.vel.z) * k_wind;
+                        v.vel.y += (w.y - v.vel.y) * k_wind * vertical_coupling;
+                    }
                     v.vel.y += (lift * v.heat - weight * v.density) * dt;
                 }
             }
@@ -798,6 +870,7 @@ impl Domain {
         }
         let curl = &self.curl;
         let floor = &self.floor;
+        let walls = &self.walls;
         par_chunks_mut(&mut self.voxels, slice, |z, chunk| {
             let z = z as u32;
             if z < r.lo.z || z >= r.hi.z {
@@ -805,7 +878,9 @@ impl Domain {
             }
             for y in r.lo.y..r.hi.y {
                 for x in r.act(dims, y, z) {
-                    if y < floor[(x + z * dims.x) as usize] as u32 {
+                    if y < floor[(x + z * dims.x) as usize] as u32
+                        || walled(walls, (x + dims.x * (y + dims.y * z)) as usize)
+                    {
                         continue;
                     }
                     let m = |dx: i32, dy: i32, dz: i32| {
@@ -838,6 +913,7 @@ impl Domain {
         {
             let voxels = &self.voxels;
             let floor = &self.floor;
+            let walls = &self.walls;
             par_chunks_mut(&mut self.divergence, slice, |z, chunk| {
                 let z = z as u32;
                 if z < r.lo.z || z >= r.hi.z {
@@ -846,20 +922,29 @@ impl Domain {
                 for y in r.lo.y..r.hi.y {
                     for x in r.act(dims, y, z) {
                         let out = &mut chunk[(x + y * dims.x) as usize];
-                        if y < floor[(x + z * dims.x) as usize] as u32 {
+                        if y < floor[(x + z * dims.x) as usize] as u32
+                            || walled(walls, (x + dims.x * (y + dims.y * z)) as usize)
+                        {
                             *out = 0.0;
                             continue;
                         }
                         let vel = |dx: i32, dy: i32, dz: i32| {
                             let (nx, ny, nz) = (x as i32 + dx, y as i32 + dy, z as i32 + dz);
-                            // Below the floor: no flow through it.
+                            // Below the floor or in a wall: no flow through it.
                             if ny < 0
                                 || (nx >= 0
                                     && nz >= 0
                                     && (nx as u32) < dims.x
                                     && (nz as u32) < dims.z
-                                    && (ny as u32)
-                                        < floor[(nx as u32 + nz as u32 * dims.x) as usize] as u32)
+                                    && ((ny as u32)
+                                        < floor[(nx as u32 + nz as u32 * dims.x) as usize] as u32
+                                        || ((ny as u32) < dims.y
+                                            && walled(
+                                                walls,
+                                                (nx as u32
+                                                    + dims.x * (ny as u32 + dims.y * nz as u32))
+                                                    as usize,
+                                            ))))
                             {
                                 return Vec3::ZERO;
                             }
@@ -897,10 +982,27 @@ impl Domain {
         }
         // Above this layer a column and its four neighbors are all open air: there the six
         // neighbors are read straight, without the edge and floor checks (most of the work).
+        // (A building's walls count as ground up to its roof.)
+        let wall_top: Vec<u32> = if self.walls.is_empty() {
+            Vec::new()
+        } else {
+            (0..dims.z)
+                .flat_map(|z| (0..dims.x).map(move |x| (x, z)))
+                .map(|(x, z)| {
+                    (0..dims.y)
+                        .rev()
+                        .find(|&y| self.walls[self.index(x, y, z)] == WALL)
+                        .map_or(0, |y| y + 1)
+                })
+                .collect()
+        };
         let open_above: Vec<u32> = (0..dims.z)
             .flat_map(|z| (0..dims.x).map(move |x| (x, z)))
             .map(|(x, z)| {
-                let f = |x: u32, z: u32| self.floor[(x + z * dims.x) as usize] as u32;
+                let f = |x: u32, z: u32| {
+                    let i = (x + z * dims.x) as usize;
+                    (self.floor[i] as u32).max(wall_top.get(i).copied().unwrap_or(0))
+                };
                 if x == 0 || z == 0 || x + 1 >= dims.x || z + 1 >= dims.z {
                     return u32::MAX;
                 }
@@ -918,6 +1020,7 @@ impl Domain {
                 let p = &self.pressure;
                 let div = &self.divergence;
                 let floor = &self.floor;
+                let walls = &self.walls;
                 let open_above = &open_above;
                 par_chunks_mut(&mut self.pressure_next, slice, |z, chunk| {
                     let z = z as u32;
@@ -938,7 +1041,7 @@ impl Domain {
                                 continue;
                             }
                             let fl = floor[(x + z * dims.x) as usize] as u32;
-                            if y < fl {
+                            if y < fl || walled(walls, i) {
                                 chunk[(x + y * dims.x) as usize] = 0.0;
                                 continue;
                             }
@@ -958,7 +1061,12 @@ impl Domain {
                                 {
                                     return here;
                                 }
-                                p[(nx as u32 + dims.x * (ny as u32 + dims.y * nz as u32)) as usize]
+                                let j = (nx as u32 + dims.x * (ny as u32 + dims.y * nz as u32))
+                                    as usize;
+                                if walled(walls, j) {
+                                    return here;
+                                }
+                                p[j]
                             };
                             let (xi, yi, zi) = (x as i32, y as i32, z as i32);
                             let sum = at(xi + 1, yi, zi)
@@ -977,6 +1085,7 @@ impl Domain {
         // Subtract the pressure gradient.
         let p = &self.pressure;
         let floor = &self.floor;
+        let walls = &self.walls;
         par_chunks_mut(&mut self.voxels, slice, |z, chunk| {
             let z = z as u32;
             if z < r.lo.z || z >= r.hi.z {
@@ -985,11 +1094,23 @@ impl Domain {
             for y in r.lo.y..r.hi.y {
                 for x in r.act(dims, y, z) {
                     let fl = floor[(x + z * dims.x) as usize] as u32;
-                    if y < fl {
+                    let i = (x + dims.x * (y + dims.y * z)) as usize;
+                    if y < fl || walled(walls, i) {
                         continue;
                     }
-                    let i = (x + dims.x * (y + dims.y * z)) as usize;
                     let here = p[i];
+                    let wall_at = |nx: i32, ny: i32, nz: i32| {
+                        nx >= 0
+                            && nz >= 0
+                            && ny >= 0
+                            && nx < dims.x as i32
+                            && nz < dims.z as i32
+                            && ny < dims.y as i32
+                            && walled(
+                                walls,
+                                (nx as u32 + dims.x * (ny as u32 + dims.y * nz as u32)) as usize,
+                            )
+                    };
                     let at = |nx: i32, ny: i32, nz: i32| {
                         if nx < 0
                             || nz < 0
@@ -1001,6 +1122,7 @@ impl Domain {
                         }
                         if ny < 0
                             || (ny as u32) < floor[(nx as u32 + nz as u32 * dims.x) as usize] as u32
+                            || wall_at(nx, ny, nz)
                         {
                             return here;
                         }
@@ -1016,6 +1138,25 @@ impl Domain {
                     v.vel -= grad;
                     if y == fl && v.vel.y < 0.0 {
                         v.vel.y = 0.0;
+                    }
+                    // No flow into a wall beside it.
+                    if !walls.is_empty() {
+                        let (xi, yi, zi) = (x as i32, y as i32, z as i32);
+                        if (v.vel.x > 0.0 && wall_at(xi + 1, yi, zi))
+                            || (v.vel.x < 0.0 && wall_at(xi - 1, yi, zi))
+                        {
+                            v.vel.x = 0.0;
+                        }
+                        if (v.vel.y > 0.0 && wall_at(xi, yi + 1, zi))
+                            || (v.vel.y < 0.0 && wall_at(xi, yi - 1, zi))
+                        {
+                            v.vel.y = 0.0;
+                        }
+                        if (v.vel.z > 0.0 && wall_at(xi, yi, zi + 1))
+                            || (v.vel.z < 0.0 && wall_at(xi, yi, zi - 1))
+                        {
+                            v.vel.z = 0.0;
+                        }
                     }
                 }
             }
@@ -1050,8 +1191,10 @@ impl Domain {
         let k = p.dt / self.cell;
         let fade = (-p.dt / p.dissipation_secs.max(0.1)).exp();
         let cool = (-p.dt / p.cool_secs.max(0.05)).exp();
+        let cool_indoors = (-p.dt / (p.cool_secs.max(0.05) * 6.0)).exp();
         let src = &self.voxels;
         let floor = &self.floor;
+        let walls = &self.walls;
         let wind = &self.wind;
         let wd = self.wind_dims;
         let outside = |q: Vec3| Voxel {
@@ -1066,11 +1209,11 @@ impl Domain {
             for y in r.lo.y..r.hi.y {
                 for x in r.act(dims, y, z) {
                     let out = &mut chunk[(x + y * dims.x) as usize];
-                    if y < floor[(x + z * dims.x) as usize] as u32 {
+                    let i = (x + dims.x * (y + dims.y * z)) as usize;
+                    if y < floor[(x + z * dims.x) as usize] as u32 || walled(walls, i) {
                         *out = Voxel::default();
                         continue;
                     }
-                    let i = (x + dims.x * (y + dims.y * z)) as usize;
                     let c = Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
                     // Midpoint (RK2) backtrace: follows curved flow better than one step.
                     let mid = c - src[i].vel * (k * 0.5);
@@ -1086,7 +1229,14 @@ impl Domain {
                     v.density *= thin;
                     v.tint *= thin;
                     // The new volume is mostly air drawn in from around: it cools the gas too.
-                    v.heat *= cool * thin / fade;
+                    // Indoors little fresh air reaches the smoke under the ceiling: it stays
+                    // hot, as a room's hot layer does.
+                    let cool_here = if walls.get(i).is_some_and(|&w| w == INDOOR) {
+                        cool_indoors
+                    } else {
+                        cool
+                    };
+                    v.heat *= cool_here * thin / fade;
                     if y == floor[(x + z * dims.x) as usize] as u32 {
                         v.vel.y = v.vel.y.max(0.0);
                     }
@@ -1133,6 +1283,7 @@ impl Domain {
         let slice = (dims.x * dims.y) as usize;
         let src = &self.voxels;
         let floor = &self.floor;
+        let walls = &self.walls;
         par_chunks_mut(&mut self.scratch, slice, |z, chunk| {
             let z = z as u32;
             if z < r.lo.z || z >= r.hi.z {
@@ -1144,7 +1295,7 @@ impl Domain {
                     let i = base + (x + y * dims.x) as usize;
                     let out = &mut chunk[(x + y * dims.x) as usize];
                     *out = src[i];
-                    if y < floor[(x + z * dims.x) as usize] as u32 {
+                    if y < floor[(x + z * dims.x) as usize] as u32 || walled(walls, i) {
                         continue;
                     }
                     let here = src[i];
@@ -1161,14 +1312,20 @@ impl Domain {
                         (0, 0, -1),
                     ] {
                         let (nx, ny, nz) = (x as i32 + dx, y as i32 + dy, z as i32 + dz);
-                        // Nothing mixes into the ground; open faces see clean air.
+                        // Nothing mixes into the ground or a wall; open faces see clean air.
                         if ny < 0
                             || (nx >= 0
                                 && nz >= 0
                                 && (nx as u32) < dims.x
                                 && (nz as u32) < dims.z
-                                && (ny as u32)
-                                    < floor[(nx as u32 + nz as u32 * dims.x) as usize] as u32)
+                                && ((ny as u32)
+                                    < floor[(nx as u32 + nz as u32 * dims.x) as usize] as u32
+                                    || ((ny as u32) < dims.y
+                                        && walled(
+                                            walls,
+                                            (nx as u32 + dims.x * (ny as u32 + dims.y * nz as u32))
+                                                as usize,
+                                        ))))
                         {
                             continue;
                         }
@@ -1284,6 +1441,9 @@ impl Domain {
             })
             .collect();
         self.floor_stale = true;
+        // Buildings are marked in again where the world put them.
+        self.walls.clear();
+        self.walls_key = 0;
         self.resampled += 1;
         self.max_density = self.voxels.iter().map(|v| v.density).fold(0.0, f32::max);
         let total: f64 = self.voxels.iter().map(|v| v.density as f64).sum();
@@ -1315,6 +1475,8 @@ impl Domain {
         });
         self.floor.clone_from(&other.floor);
         self.floor_stale = other.floor_stale;
+        self.walls.clone_from(&other.walls);
+        self.walls_key = other.walls_key;
         self.expansions.clone_from(&other.expansions);
         self.inflow.clone_from(&other.inflow);
         self.version = other.version;
@@ -1886,6 +2048,70 @@ mod tests {
         // Smoke reached well above the source.
         let high = (0..d.dims.x).any(|x| d.voxels[d.index(x, 12, d.dims.z / 2)].density > 1e-4);
         assert!(high, "no smoke 6 m up");
+    }
+
+    #[test]
+    fn a_room_holds_its_smoke_under_the_ceiling_and_lets_it_out_of_the_door() {
+        pools();
+        let mut d = Domain::new(DVec3::new(-8.0, 0.0, -8.0), 0.25, UVec3::new(64, 48, 64));
+        d.set_floor(|_, _| Some(0.0));
+        // A room 6 × 2.5 × 6 m with walls a quarter meter thick, and a door 1 × 2 m in the
+        // +x wall; the wind outside blows hard across it.
+        d.set_walls(7, |p| {
+            let inside = p.x.abs() < 3.0 && p.z.abs() < 3.0 && p.y < 2.5;
+            let shell = p.x.abs() < 3.3 && p.z.abs() < 3.3 && p.y < 2.8;
+            let door = p.x > 2.9 && p.z.abs() < 0.5 && p.y < 2.0;
+            if inside || door {
+                INDOOR
+            } else if shell {
+                WALL
+            } else {
+                AIR
+            }
+        });
+        let source = DVec3::new(-1.0, 0.5, 0.0);
+        for _ in 0..240 {
+            d.splat(source, 0.4, 0.005, 300.0, Vec3::Y, Vec3::splat(0.3));
+            d.step(&params(), &|_| Vec3::new(0.0, 0.0, 6.0));
+        }
+        let mut under_ceiling = 0.0;
+        let mut low = 0.0;
+        let mut above_roof = 0.0;
+        let mut out_of_door = 0.0;
+        for z in 0..d.dims.z {
+            for y in 0..d.dims.y {
+                for x in 0..d.dims.x {
+                    let c = d.voxel_center(x, y, z);
+                    let m = d.voxels[d.index(x, y, z)].density as f64;
+                    if c.x.abs() < 3.0 && c.z.abs() < 3.0 && c.y < 2.5 {
+                        if c.y > 1.5 {
+                            under_ceiling += m;
+                        } else if c.y < 1.0 && (c.x - source.x).abs() > 1.0 {
+                            low += m;
+                        }
+                    } else if c.x.abs() < 3.3 && c.z.abs() < 3.3 {
+                        above_roof += m;
+                    } else if c.x > 3.3 {
+                        out_of_door += m;
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "under the ceiling {under_ceiling:.3}, low {low:.3}, over the roof {above_roof:.3}, out of the door side {out_of_door:.3}"
+        );
+        assert!(
+            under_ceiling > low * 2.0,
+            "hot smoke gathers under the ceiling"
+        );
+        assert!(
+            above_roof < under_ceiling * 0.05,
+            "none goes through the roof: {above_roof}"
+        );
+        assert!(out_of_door > 0.0, "it comes out of the door");
+        // The wind outside doesn't blow it about inside.
+        let inside = d.sample(DVec3::new(0.0, 2.2, 0.0));
+        assert!(inside.vel.z.abs() < 2.0, "{:?}", inside.vel);
     }
 
     #[test]

@@ -4,15 +4,15 @@ use engine_core::math::{DVec2, DVec3, UVec3, Vec3};
 use engine_core::prelude::*;
 use engine_render::Camera;
 use engine_world::{
-    FocusPoints, Ground, ProjectileTrace, SimulationRange, SmokeEmission, WeatherState, WindField,
-    WorldImpulse,
+    FocusPoints, Ground, Indoors, ProjectileTrace, SimulationRange, SmokeEmission, WeatherState,
+    WindField, WorldImpulse,
 };
 
 use std::sync::{Arc, Mutex, mpsc};
 
 use engine_core::tasks::AsyncComputeTaskPool;
 
-use crate::domain::{Change, Domain, StepParams};
+use crate::domain::{AIR, Change, Domain, INDOOR, StepParams, WALL};
 use crate::settings::SmokeSettings;
 
 /// A box where smoke is simulated, its `Transform` at the center of its floor. Smoke released
@@ -714,6 +714,7 @@ pub fn release(
     ground: Res<Ground>,
     (focus, range): (Res<FocusPoints>, Option<Res<SimulationRange>>),
     making: Res<VolumesMaking>,
+    indoors: Res<Indoors>,
 ) {
     let mut list: Vec<Puff> = Vec::new();
     for e in emissions.read() {
@@ -752,6 +753,7 @@ pub fn release(
             &mut domains,
             &settings,
             &ground,
+            &indoors,
             weather.temperature_c,
             list,
         );
@@ -796,6 +798,7 @@ fn deposit(
     domains: &mut SmokeDomains,
     settings: &SmokeSettings,
     ground: &Ground,
+    indoors: &Indoors,
     ambient_c: f32,
     list: Vec<Puff>,
 ) {
@@ -803,14 +806,29 @@ fn deposit(
         if e.mass_kg <= 0.0 && gas <= 0.0 {
             continue;
         }
-        let i = match domains.find(e.position) {
-            Some(i) => i,
-            None => {
-                if domains.list.len() >= settings.max_volumes as usize {
-                    continue;
-                }
-                domains.add(None, auto_domain(settings, e.position, ground))
-            }
+        // Indoors smoke needs a volume fine enough for walls and doorways; just outside a
+        // building, the building's volume takes it so it carries on out of the window.
+        let fine = domains
+            .list
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| {
+                d.domain.cell <= BUILDING_CELL_M * 1.5 && d.domain.contains(e.position)
+            })
+            .min_by(|a, b| a.1.domain.cell.total_cmp(&b.1.domain.cell))
+            .map(|(i, _)| i);
+        let room = indoors.room_at(e.position).filter(|r| r.indoor);
+        let found = fine.or_else(|| domains.find(e.position));
+        let i = match found {
+            Some(i) if fine.is_some() || room.is_none() => i,
+            _ if domains.list.len() >= settings.max_volumes as usize => match found {
+                Some(i) => i,
+                None => continue,
+            },
+            _ => match room {
+                Some(room) => domains.add(None, building_domain(indoors, &room.name, ground)),
+                None => domains.add(None, auto_domain(settings, e.position, ground)),
+            },
         };
         let d = &mut domains.list[i];
         d.change(Change::Splat {
@@ -881,13 +899,205 @@ pub fn fast_forward(world: &mut World, secs: f32) {
             .collect();
         world.resource_scope(|world, mut domains: Mut<SmokeDomains>| {
             let ground = world.resource::<Ground>();
-            deposit(&mut domains, &settings, ground, ambient, puffs);
+            let indoors = world.resource::<Indoors>();
+            deposit(&mut domains, &settings, ground, indoors, ambient, puffs);
             let wind = world.resource::<WindField>();
             let time = start + i as f64 * dt as f64;
             let wind_fn = |p: DVec3| turbulent_wind(wind, p, settings.turbulence, time);
             for d in &mut domains.list {
                 d.domain.step(&params, &wind_fn);
             }
+        });
+    }
+}
+
+/// Voxel size of a building's own volume, m: walls a voxel or two thick, doors a few wide.
+pub const BUILDING_CELL_M: f32 = 0.25;
+
+/// The rooms joined to `start` by doors, stairs and hatches (a whole building).
+fn building_rooms<'a>(
+    indoors: &'a Indoors,
+    start: &str,
+) -> Vec<&'a engine_world::interior::RoomEntry> {
+    let mut names: Vec<&str> = vec![start];
+    let mut k = 0;
+    while k < names.len() {
+        let here = names[k];
+        for p in indoors.portals_of(here) {
+            for other in [p.portal.front.as_str(), p.portal.back.as_str()] {
+                if !other.is_empty() && !names.contains(&other) {
+                    names.push(other);
+                }
+            }
+        }
+        k += 1;
+    }
+    indoors
+        .rooms
+        .iter()
+        .filter(|r| r.indoor && names.contains(&r.name.as_str()))
+        .collect()
+}
+
+/// World bounds of rooms' boxes.
+fn rooms_bounds(rooms: &[&engine_world::interior::RoomEntry]) -> Option<(DVec3, DVec3)> {
+    let mut lo = DVec3::splat(f64::MAX);
+    let mut hi = DVec3::splat(f64::MIN);
+    for r in rooms {
+        let to_world = r.to_local.inverse();
+        for b in &r.boxes {
+            for i in 0..8 {
+                let s = Vec3::new(
+                    if i & 1 == 0 { -1.0 } else { 1.0 },
+                    if i & 2 == 0 { -1.0 } else { 1.0 },
+                    if i & 4 == 0 { -1.0 } else { 1.0 },
+                );
+                let p = to_world.transform_point3((b.center + b.half_extents * s).as_dvec3());
+                lo = lo.min(p);
+                hi = hi.max(p);
+            }
+        }
+    }
+    (lo.x <= hi.x).then_some((lo, hi))
+}
+
+/// A fine volume round a building: its rooms, a few meters about it and room above for the
+/// smoke pouring out of its windows to rise.
+fn building_domain(indoors: &Indoors, room: &str, ground: &Ground) -> Domain {
+    let rooms = building_rooms(indoors, room);
+    let (lo, hi) = rooms_bounds(&rooms).unwrap_or((DVec3::ZERO, DVec3::ONE));
+    let lo = lo - DVec3::new(4.0, 1.0, 4.0);
+    let hi = hi + DVec3::new(4.0, 14.0, 4.0);
+    let size = hi - lo;
+    // At most 160 voxels along a side.
+    let cell = (size.max_element() as f32 / 160.0).max(BUILDING_CELL_M);
+    let dims = (size.as_vec3() / cell).ceil().as_uvec3();
+    let mut d = Domain::new(lo, cell, dims);
+    d.set_floor(ground_floor(ground));
+    d
+}
+
+/// What `indoors` looks like, for knowing when to mark buildings in again: rooms and portals
+/// where they stand, and which doors and windows are open (open past a third or not, so a
+/// door swinging doesn't redo it every frame).
+fn indoors_key(indoors: &Indoors) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for r in indoors.rooms.iter().filter(|r| r.indoor) {
+        r.name.hash(&mut h);
+        for v in r.to_local.to_cols_array() {
+            ((v * 100.0).round() as i64).hash(&mut h);
+        }
+        for b in &r.boxes {
+            for v in b
+                .center
+                .to_array()
+                .into_iter()
+                .chain(b.half_extents.to_array())
+            {
+                ((v * 100.0).round() as i64).hash(&mut h);
+            }
+        }
+    }
+    for p in &indoors.portals {
+        for v in p.center.to_array() {
+            ((v * 100.0).round() as i64).hash(&mut h);
+        }
+        (p.portal.open > 0.3).hash(&mut h);
+    }
+    h.finish() | 1
+}
+
+/// Mark buildings into the volumes they stand in: walls, floors and roofs where rooms meet
+/// each other or the outside, holes where doors, windows, stairs and hatches stand open, and
+/// the air inside out of the wind.
+pub fn mark_buildings(indoors: Res<Indoors>, mut domains: ResMut<SmokeDomains>) {
+    if domains.list.is_empty() {
+        return;
+    }
+    let key = indoors_key(&indoors);
+    for d in &mut domains.list {
+        if d.domain.walls_key == key {
+            continue;
+        }
+        let lo = d.domain.origin;
+        let hi = lo + d.domain.size();
+        let rooms: Vec<&engine_world::interior::RoomEntry> = indoors
+            .rooms
+            .iter()
+            .filter(|r| {
+                r.indoor
+                    && rooms_bounds(&[*r])
+                        .is_some_and(|(a, b)| a.cmplt(hi).all() && b.cmpgt(lo).all())
+            })
+            .collect();
+        if rooms.is_empty() {
+            if !d.domain.walls.is_empty() {
+                d.drop_running();
+                d.domain.set_walls(key, |_| AIR);
+            }
+            d.domain.walls_key = key;
+            continue;
+        }
+        // Too coarse to hold a wall: leave it open.
+        if d.domain.cell > BUILDING_CELL_M * 2.0 {
+            d.domain.walls_key = key;
+            continue;
+        }
+        let names: Vec<&str> = rooms.iter().map(|r| r.name.as_str()).collect();
+        let portals: Vec<&engine_world::interior::PortalEntry> = indoors
+            .portals
+            .iter()
+            .filter(|p| {
+                p.portal.open > 0.3
+                    && (names.contains(&p.portal.front.as_str())
+                        || names.contains(&p.portal.back.as_str()))
+            })
+            .collect();
+        let t = (d.domain.cell * 0.75).max(0.12) as f64;
+        // Which room a point is in (index into `rooms`), or none.
+        let label = |p: DVec3| -> u16 {
+            for (k, r) in rooms.iter().enumerate() {
+                if r.contains(p) {
+                    return k as u16 + 1;
+                }
+            }
+            0
+        };
+        d.drop_running();
+        d.domain.set_walls(key, |p| {
+            let here = label(p);
+            let mut edge = false;
+            for o in [
+                DVec3::X,
+                DVec3::NEG_X,
+                DVec3::Y,
+                DVec3::NEG_Y,
+                DVec3::Z,
+                DVec3::NEG_Z,
+            ] {
+                if label(p + o * t) != here {
+                    edge = true;
+                    break;
+                }
+            }
+            if !edge {
+                return if here > 0 { INDOOR } else { AIR };
+            }
+            // Where rooms meet each other or the outside: a wall, unless a door, window or
+            // stairwell stands open there.
+            for q in &portals {
+                let rel = (p - q.center).as_vec3();
+                let ax = q.axis_x.length_squared().max(1e-6);
+                let ay = q.axis_y.length_squared().max(1e-6);
+                if rel.dot(q.normal).abs() < t as f32 + 0.5
+                    && rel.dot(q.axis_x).abs() <= ax
+                    && rel.dot(q.axis_y).abs() <= ay
+                {
+                    return if here > 0 { INDOOR } else { AIR };
+                }
+            }
+            WALL
         });
     }
 }

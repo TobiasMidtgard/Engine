@@ -397,6 +397,39 @@ impl FireFeature {
             }
         }
 
+        // Buildings on fire: flames out of their doors and windows, rolling under burning
+        // ceilings and up burning walls; and flour flashing.
+        if let Some(rooms) = world.get_resource::<crate::rooms::RoomFires>() {
+            self.room_flames(rooms, view, max_d);
+        }
+        if let Some(flashes) = world.get_resource::<crate::rooms::DustFlashes>() {
+            for (n, f) in flashes.0.iter().enumerate() {
+                let rel_c = (f.center - origin).as_vec3();
+                if rel_c.length() as f64 > max_d
+                    || !view.frustum.intersects_sphere(rel_c, f.radius * 2.0)
+                {
+                    continue;
+                }
+                let t = f.age / crate::rooms::FLASH_SECS;
+                // Swells fast, then burns out from inside as it rises.
+                let grow = (t * 4.0).min(1.0).sqrt();
+                let fade = (1.0 - t).clamp(0.0, 1.0);
+                let r = f.radius * (0.4 + 0.6 * grow);
+                for i in 0..40u32 {
+                    let h = |k: i64| engine_core::math::hash01(n as i64, i as i64, k, 0xF7);
+                    let dir = Vec3::new(h(1) * 2.0 - 1.0, h(2) * 2.0 - 1.0, h(3) * 2.0 - 1.0)
+                        .normalize_or_zero();
+                    let at = rel_c + dir * r * h(4).sqrt() * 0.8 + Vec3::Y * (t * r * 0.6);
+                    let tall = r * (0.6 + 0.6 * h(5)) * (0.5 + grow);
+                    self.scratch.push(FlameInstance {
+                        pos_height: [at.x, at.y - tall * 0.4, at.z, tall],
+                        shape: [tall * 0.7, fade * fade, h(6) * 113.0, 0.0],
+                        extra: [dir.x * 0.4, dir.z * 0.4, fade, 0.3],
+                    });
+                }
+            }
+        }
+
         // Embers.
         if let Some(embers) = world.get_resource::<Embers>() {
             for e in &embers.list {
@@ -432,6 +465,102 @@ impl FireFeature {
         self.keyed.sort_by(|a, b| b.0.total_cmp(&a.0));
         self.scratch.clear();
         self.scratch.extend(self.keyed.iter().map(|(_, i)| *i));
+    }
+
+    /// Sprites for the fires of rooms: out of openings, under ceilings, up walls.
+    fn room_flames(&mut self, rooms: &crate::rooms::RoomFires, view: &ViewData, max_d: f64) {
+        let origin = view.origin;
+        for (n, f) in rooms.flames.iter().enumerate() {
+            let rel_c = (f.top - origin).as_vec3();
+            if rel_c.length() as f64 > max_d
+                || !view
+                    .frustum
+                    .intersects_sphere(rel_c, f.height_m + f.opening_m + 2.0)
+            {
+                continue;
+            }
+            let half_w = f.along.length();
+            let count = ((half_w * 2.0 / 0.3).ceil() as u32).clamp(3, 12);
+            let strength = (f.hrr_w / 1.0e6).sqrt().clamp(0.35, 1.0);
+            for i in 0..count {
+                let h = |k: i64| engine_core::math::hash01(n as i64 + 1000, i as i64, k, 0xF5);
+                let t = (i as f32 + 0.5) / count as f32 * 2.0 - 1.0;
+                // Out of the upper part of the opening, then up the wall above it.
+                let root = f.top + (f.along * t * 0.85 + f.out * (0.1 + 0.25 * h(1))).as_dvec3()
+                    - DVec3::Y * (f.opening_m * (0.25 + 0.2 * h(2))) as f64;
+                let tall = (f.height_m + f.opening_m * 0.35) * (0.55 + 0.6 * h(3) * h(3));
+                let rel = (root - origin).as_vec3();
+                self.scratch.push(FlameInstance {
+                    pos_height: [rel.x, rel.y, rel.z, tall],
+                    shape: [
+                        (half_w * 2.0 / count as f32 * 1.8).clamp(0.25, tall * 0.45),
+                        strength,
+                        h(4) * 113.0,
+                        0.0,
+                    ],
+                    extra: [f.out.x * 0.55, f.out.z * 0.55, strength, 0.2],
+                });
+            }
+        }
+        for (n, r) in rooms.rooms.iter().enumerate() {
+            let hot = (r.hrr_w / 1.5e6).clamp(0.0, 1.0);
+            let rolling = if r.flashed_over && r.hrr_w > 0.0 {
+                hot.max(r.lining_burning)
+            } else {
+                r.lining_burning
+            };
+            if rolling < 0.03 || r.boxes.is_empty() {
+                continue;
+            }
+            let c = (r.min + r.max) * 0.5;
+            let rel_c = (c - origin).as_vec3();
+            let radius = ((r.max - r.min).length() * 0.5) as f32;
+            if rel_c.length() as f64 > max_d || !view.frustum.intersects_sphere(rel_c, radius) {
+                continue;
+            }
+            // Under the ceiling: tongues rolling along it.
+            let count = ((r.area / 1.2) * rolling).ceil().clamp(2.0, 48.0) as u32;
+            for i in 0..count {
+                let h = |k: i64| engine_core::math::hash01(n as i64 + 5000, i as i64, k, 0xF6);
+                let p = r.point(i as usize, Vec3::new(h(1), 1.0, h(2)));
+                let tall = 0.35 + 0.45 * h(3);
+                let rel = (p - DVec3::Y * (tall as f64 + 0.05) - origin).as_vec3();
+                let a = h(4) * std::f32::consts::TAU;
+                self.scratch.push(FlameInstance {
+                    pos_height: [rel.x, rel.y, rel.z, tall],
+                    shape: [tall * 1.4, rolling, h(5) * 113.0, 0.0],
+                    extra: [a.cos() * 1.2, a.sin() * 1.2, rolling, 0.3],
+                });
+            }
+            // Up the walls where the lining burns.
+            if r.lining_burning > 0.05 {
+                let count = (r.perimeter / 1.0 * r.lining_burning)
+                    .ceil()
+                    .clamp(2.0, 40.0) as u32;
+                for i in 0..count {
+                    let h = |k: i64| engine_core::math::hash01(n as i64 + 9000, i as i64, k, 0xF8);
+                    // A point on the box's side faces, a little in from the wall.
+                    let side = (h(1) * 4.0) as u32;
+                    let along = h(2);
+                    let u = match side {
+                        0 => Vec3::new(0.03, 0.0, along),
+                        1 => Vec3::new(0.97, 0.0, along),
+                        2 => Vec3::new(along, 0.0, 0.03),
+                        _ => Vec3::new(along, 0.0, 0.97),
+                    };
+                    let floor = r.point(i as usize, u);
+                    let height = r.height();
+                    let y0 = height * (0.1 + 0.5 * h(3));
+                    let tall = (height - y0).min(0.6 + 1.2 * h(4));
+                    let rel = (floor + DVec3::Y * y0 as f64 - origin).as_vec3();
+                    self.scratch.push(FlameInstance {
+                        pos_height: [rel.x, rel.y, rel.z, tall],
+                        shape: [0.35 + 0.3 * h(5), r.lining_burning, h(6) * 113.0, 0.0],
+                        extra: [0.0, 0.0, r.lining_burning, 0.35],
+                    });
+                }
+            }
+        }
     }
 
     /// Rebuild the fire map texture when the field changed.

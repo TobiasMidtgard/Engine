@@ -10,6 +10,7 @@ pub mod ground;
 pub mod objects;
 pub mod props;
 pub mod render;
+pub mod rooms;
 pub mod settings;
 mod shift;
 pub mod sim;
@@ -29,7 +30,7 @@ pub use field::{Cell, CellState, FireField, SpreadParams};
 pub use fuel::{FuelKind, FuelPatch, PatchShape};
 pub use grass::{GrassBurn, GrassMeadow};
 pub use ground::{GroundKind, GroundPaint, PaintedGround};
-pub use objects::{Burning, Charring, ContainedFire, FlameLine, FlameLines, FlameShape};
+pub use objects::{BurnTime, Burning, Charring, ContainedFire, FlameLine, FlameLines, FlameShape};
 pub use settings::FireSettings;
 pub use sim::{FireCommand, FireCommands, FireLight, FireVulnerable};
 
@@ -106,6 +107,34 @@ impl Plugin for FirePlugin {
                  Dirt, Gravel, Mud, Ash) and paints [{kind, center [x, z], shape, blend_m, \
                  ragged_m, strength}] blended with soft, ragged, height-aware edges.",
             )
+            .init_resource::<rooms::RoomFires>()
+            .init_resource::<rooms::BoardHeat>()
+            .init_resource::<rooms::DustFlashes>()
+            .register_component::<rooms::FireRoom>(
+                "A room (engine_world Room) that burns as a whole: lining (Timber/Plaster/Stone \
+                 walls and ceiling; timber catches and burns), lining_kg_m2 (wood in them), pace \
+                 (1 real time; 4 burns four times as fast, for a story). Without one a room still \
+                 fills with smoke and heats, with stone walls.",
+            )
+            .register_component::<rooms::RoomLining>(
+                "The walls and ceiling of `room` as drawn: they char and glow as the room's \
+                 lining burns.",
+            )
+            .register_component::<rooms::Timber>(
+                "A beam or post that chars in fire (about 3 mm a minute in a burning room) and gives way \
+                 when its sound wood is below `holds` of its section: length_m, section_m [w, h], \
+                 hinge (1/-1 swings down about that end, 0 drops flat). A Dynamic body falls by \
+                 itself.",
+            )
+            .register_component::<rooms::Flour>(
+                "A sack of flour (kg): when its sack burns, its dust flashes into a fireball \
+                 that lights everything round it.",
+            )
+            .register_component::<objects::BurnTime>(
+                "Seconds a Combustible burns at full flame, in place of the time its fuel alone \
+                 gives (trees and logs in the open). Furniture: BurnTime::wood(kg, faces m²), \
+                 about 11 g a second per m².",
+            )
             .register_component::<FireVulnerable>(
                 "Takes Fire damage (DamageEvent) in flames; `scale` multiplies \
                  FireSettings.damage_per_second.",
@@ -120,6 +149,7 @@ impl Plugin for FirePlugin {
                     sim::index_patches,
                     sim::handle_ignition,
                     sim::wake_fire,
+                    rooms::step_rooms,
                     sim::step_objects,
                     sim::emit_outputs,
                     sim::step_embers,
@@ -130,6 +160,12 @@ impl Plugin for FirePlugin {
             )
             // Unordered where nothing needs an order, so each runs beside other modules'
             // systems (AGENTS.md "Let systems run side by side").
+            .add_systems(
+                FixedUpdate,
+                (rooms::char_linings, rooms::char_timbers, rooms::flash_flour)
+                    .after(sim::step_objects)
+                    .in_set(SimSet::Environment),
+            )
             .add_systems(FixedUpdate, sim::add_burning.in_set(SimSet::Environment))
             .add_systems(FixedUpdate, sim::stamp_scorch.in_set(SimSet::Environment))
             .add_systems(
@@ -149,6 +185,7 @@ impl Plugin for FirePlugin {
                         .chain(),
                     demo::contain_demos,
                     grass::update_grass,
+                    rooms::fall_timbers,
                 ),
             )
             .add_systems(PostUpdate, shift::shift_fire.in_set(WorldShiftSet::Apply))
@@ -266,6 +303,51 @@ fn register_apis(app: &mut App) {
                 0 => Err("there is no fire demo".into()),
                 n => Ok(json!({"demos": n, "at_secs": at})),
             }
+        },
+    )
+    .register_api(
+        "fire.rooms",
+        "Buildings on fire, room by room: each room's hot smoke layer (°C, depth under the \
+         ceiling m, how far one sees in it m, how low it reaches, world y), heat released in it \
+         and out of its openings (kW), whether it has flashed over, its walls burning (0..1); \
+         and the flames out of doors and windows. Only rooms with smoke or fire, or `name` alone.",
+        r#"{"name": "valley.inn.taproom"}"#,
+        |world, args| {
+            let fires = world.resource::<rooms::RoomFires>();
+            let name = args.get("name").and_then(|v| v.as_str());
+            let list: Vec<Value> = fires
+                .rooms
+                .iter()
+                .filter(|r| match name {
+                    Some(n) => r.name == n,
+                    None => r.layer_kg > 1e-3 || r.hrr_w > 0.0,
+                })
+                .map(|r| {
+                    json!({
+                        "name": r.name,
+                        "layer_c": r.layer_c(r.ambient_c),
+                        "layer_depth_m": r.layer_depth(),
+                        "smoke_down_to_y": r.interface_y(),
+                        "visibility_m": r.visibility_m(),
+                        "hrr_kw": r.hrr_w / 1000.0,
+                        "out_of_openings_kw": r.ejected_w / 1000.0,
+                        "flashed_over": r.flashed_over,
+                        "walls_burning": r.lining_burning,
+                        "pace": r.pace,
+                    })
+                })
+                .collect();
+            if let Some(n) = name
+                && list.is_empty()
+            {
+                return Err(format!("no room named '{n}'"));
+            }
+            let flames: Vec<Value> = fires
+                .flames
+                .iter()
+                .map(|f| json!({"at": f.top.to_array(), "kw": f.hrr_w / 1000.0, "height_m": f.height_m}))
+                .collect();
+            Ok(json!({"rooms": list, "flames_out_of_openings": flames}))
         },
     )
     .register_api(
