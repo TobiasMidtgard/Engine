@@ -239,6 +239,22 @@ pub struct NoiseEvent {
     pub source: Option<Entity>,
 }
 
+/// An animal calling out: a wolf's howl, a guard dog's bark, a sheep bleating in a raid. The
+/// AI module writes it (beside the [`NoiseEvent`] AI hears); audio voices it.
+#[derive(Message, Debug, Clone)]
+pub struct AnimalCall {
+    pub entity: Entity,
+    /// Where it calls from, world meters (audio places the voice here if the animal is gone).
+    pub position: DVec3,
+    /// "wolf", "dog", "sheep", "deer", "boar", "rabbit", "horse", "bear", ...
+    pub species: String,
+    /// "howl", "bark", "growl", "whine", "yelp", "bleat", "snort", "grunt", "squeal",
+    /// "whinny", "huff", "jaw_pop", ...
+    pub call: String,
+    /// 0 calm .. 1 frantic (a dog's alarm, a sheep in a raid).
+    pub urgency: f32,
+}
+
 /// Something broke the water surface: an object falling in, a bullet, a footstep or wheel in
 /// shallow water, a boat's bow wave, a breaching whale. The water module writes it; particles
 /// (spray), audio (splash sound) and AI read it.

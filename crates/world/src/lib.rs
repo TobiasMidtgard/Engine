@@ -362,6 +362,7 @@ impl Plugin for WorldPlugin {
             .add_message::<IgniteRequest>()
             .add_message::<DamageEvent>()
             .add_message::<NoiseEvent>()
+            .add_message::<AnimalCall>()
             .add_message::<SmokeEmission>()
             .add_message::<WaterSplash>()
             .add_message::<WaterDisturbance>()

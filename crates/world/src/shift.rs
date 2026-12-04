@@ -602,6 +602,12 @@ impl FollowsWorldShift for NoiseEvent {
     }
 }
 
+impl FollowsWorldShift for AnimalCall {
+    fn follow(&mut self, s: &WorldShift) {
+        self.position = s.point(self.position);
+    }
+}
+
 impl FollowsWorldShift for SmokeEmission {
     fn follow(&mut self, s: &WorldShift) {
         self.position = s.point(self.position);
@@ -711,6 +717,7 @@ pub(crate) fn register_messages(app: &mut App) {
         .shift_messages::<IgniteRequest>()
         .shift_messages::<DamageEvent>()
         .shift_messages::<NoiseEvent>()
+        .shift_messages::<AnimalCall>()
         .shift_messages::<SmokeEmission>()
         .shift_messages::<WaterSplash>()
         .shift_messages::<WaterDisturbance>()
