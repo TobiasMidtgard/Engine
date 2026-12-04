@@ -5,6 +5,7 @@ use engine_core::prelude::*;
 use crate::animator::Animator;
 use crate::grip::{HeldItems, fist_correction, side_of};
 use crate::retarget::{Retarget, Retargeter};
+use crate::tools::{HoePart, hoe_pose};
 use crate::xform::{Xf, rotation_between};
 
 /// Make this entity follow a bone of `target` (a hammer in a hand, a hat on a head, a torch
@@ -172,10 +173,23 @@ pub(crate) fn attachment_system(
             Option<&Retarget>,
             Option<Ref<HeldItems>>,
         ),
-        Without<BoneAttachment>,
+        (Without<BoneAttachment>, Without<HoePart>),
     >,
     mut q: Query<(&BoneAttachment, &mut Transform, &mut GlobalTransform)>,
+    mut hoes: Query<(&HoePart, &mut Transform, &mut GlobalTransform), Without<BoneAttachment>>,
 ) {
+    for (part, mut t, mut gt) in &mut hoes {
+        let Some((pos, rot)) = characters
+            .get(part.person)
+            .ok()
+            .and_then(|(animator, owner, ..)| hoe_pose(part, animator, &owner))
+        else {
+            continue;
+        };
+        t.translation = pos;
+        t.rotation = rot;
+        *gt = GlobalTransform::from(*t);
+    }
     for (attach, mut t, mut gt) in &mut q {
         let Some((animator, owner, retarget, held)) =
             attach.target.and_then(|e| characters.get(e).ok())
@@ -212,7 +226,7 @@ pub(crate) fn attachment_system(
     }
 }
 
-fn animator_world(owner: &GlobalTransform, model: Xf) -> (DVec3, Quat) {
+pub(crate) fn animator_world(owner: &GlobalTransform, model: Xf) -> (DVec3, Quat) {
     let rot = owner.rotation();
     (
         owner.translation() + (rot * (model.t * owner.scale())).as_dvec3(),

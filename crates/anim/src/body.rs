@@ -126,6 +126,10 @@ pub struct BodyMotion {
     /// How far into the prone firing position, 0..1 (eased in while a rifleman lying down
     /// aims).
     pub prone_aim: f32,
+    /// On a ladder: which way it goes (eased toward −1 down or 1 up as it moves) and how
+    /// fast against the climbing clip ([`humanoid::LADDER_RISE`] is 1).
+    pub ladder_dir: f32,
+    pub ladder_pace: f32,
     owners: [Owner; PARAMS.len()],
 }
 
@@ -141,7 +145,7 @@ enum Owner {
     Others,
 }
 
-const PARAMS: [&str; 10] = [
+const PARAMS: [&str; 12] = [
     "speed",
     "turn",
     "move_effort",
@@ -152,6 +156,8 @@ const PARAMS: [&str; 10] = [
     humanoid::CROUCHED,
     humanoid::PRONED,
     humanoid::PRONE_AIMED,
+    humanoid::LADDER_DIR,
+    humanoid::LADDER_PACE,
 ];
 
 /// How quickly a rifleman lying down takes up the firing position or leaves it, s (time
@@ -457,6 +463,14 @@ pub(crate) fn drive_bodies(
         if (motion.prone_aim - target).abs() < 1e-3 {
             motion.prone_aim = target;
         }
+        // Up or down a ladder, at the pace it rises or sinks.
+        let rise = motion.velocity.y;
+        if rise.abs() > 0.05 {
+            motion.ladder_dir += (rise.signum() - motion.ladder_dir) * smoothing(dt, 0.15);
+        } else if motion.ladder_dir == 0.0 {
+            motion.ladder_dir = 1.0;
+        }
+        motion.ladder_pace = (rise.abs() / humanoid::LADDER_RISE).clamp(0.25, 3.0);
         let values = [
             Some(motion.speed),
             Some((motion.yaw_rate / 1.2).clamp(-1.0, 1.0)),
@@ -469,6 +483,8 @@ pub(crate) fn drive_bodies(
             Some(motion.crouch),
             Some(motion.prone),
             Some(motion.prone_aim),
+            Some(motion.ladder_dir),
+            Some(motion.ladder_pace),
         ];
         for (i, (name, value)) in PARAMS.iter().zip(values).enumerate() {
             let Some(value) = value else {

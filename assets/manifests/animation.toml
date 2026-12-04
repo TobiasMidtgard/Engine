@@ -674,3 +674,26 @@ license = "MIT"
 source = "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Animations/all_animations_max_motextr_xy"
 author = "Microsoft"
 copyright = "Copyright (c) 2020 Microsoft"
+
+# CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), Bruce Hahne's
+# MotionBuilder-friendly BVH conversion: villagers sitting down on a seat, sitting and
+# getting up (14_31), and hoeing (80_34, raking). Retargeted onto the humanoid at load
+# (crates/anim/src/mocap.rs); without them the posed clips stand in.
+# The data used in this project was obtained from mocap.cs.cmu.edu.
+[[file]]
+path = "anim/cmu/14_31.bvh"
+url = "https://raw.githubusercontent.com/meshula/cmu-mocap/09a07f54f3bbb58797325f009282d0b2048a2871/data/014/14_31.bvh"
+sha256 = "e8a3d8b5f4b1d9f71173e33b778b43c007e3d9fd21ebad1d15a089cd9b1ab38f"
+license = "LicenseRef-CMU-mocap"
+source = "http://mocap.cs.cmu.edu/search.php?subjectnumber=14"
+author = "CMU Graphics Lab"
+copyright = "Carnegie Mellon University"
+
+[[file]]
+path = "anim/cmu/80_34.bvh"
+url = "https://raw.githubusercontent.com/meshula/cmu-mocap/09a07f54f3bbb58797325f009282d0b2048a2871/data/080/80_34.bvh"
+sha256 = "75df9d363f14da08951c9f5625a9127d937f085ad089880f6e933042e7d38763"
+license = "LicenseRef-CMU-mocap"
+source = "http://mocap.cs.cmu.edu/search.php?subjectnumber=80"
+author = "CMU Graphics Lab"
+copyright = "Carnegie Mellon University"

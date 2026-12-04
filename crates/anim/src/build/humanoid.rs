@@ -26,8 +26,15 @@ use crate::skeleton::Skeleton;
 use crate::skin::SkinnedMesh;
 use crate::xform::Xf;
 
+mod chores;
 mod parkour;
 mod prone;
+pub use chores::{
+    ANVIL_FACE, ASLEEP, CLIMB, GET_OUT_OF_BED, HAMMER, HAMMERING, HOE, HOEING, LADDER, LADDER_DIR,
+    LADDER_DOWN, LADDER_PACE, LADDER_RISE, LADDER_UP, LEAN, LEANING, LIE_DOWN, MATTRESS_HEIGHT,
+    RUNG_AHEAD, RUNG_SPACING, SEAT_BACK, SEAT_HEIGHT, SEATED, SIT, SIT_DOWN, SIT_UP, SLEEP,
+    WALL_BEHIND,
+};
 pub use parkour::{
     AIR, DOUBLE_JUMP, JUMP, LAND, LAND_HARD, SLIDE, TRIGGER_DOUBLE_JUMP, TRIGGER_JUMP,
     TRIGGER_LAND, TRIGGER_LAND_HARD, TRIGGER_WALL_KICK, WALL_CURVES, WALL_DISTANCE, WALL_INSET,
@@ -4331,6 +4338,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(super::weapons::clips(s))
     .chain(parkour::clips(s))
     .chain(prone::clips(s))
+    .chain(chores::clips(s))
     .collect()
 }
 
@@ -4709,6 +4717,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .into_iter()
             .chain(parkour::states())
             .chain(prone::states())
+            .chain(chores::states())
             .collect(),
             transitions: vec![
                 TransitionDef::new(
@@ -4847,6 +4856,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(bow_hold())
             .chain(rifle())
             .chain(parkour::transitions())
+            .chain(chores::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

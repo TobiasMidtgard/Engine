@@ -1,0 +1,234 @@
+//! Tools in a person's hands while they work a spot ([`crate::build::humanoid::HAMMER`],
+//! [`crate::build::humanoid::HOE`]): a smith's hand hammer in the right fist while `hammer`
+//! is up, a long-handled hoe while `hoe` is, its blade on the ground ahead of the fists
+//! (wherever the hoeing takes them). Taken up when the parameter rises, gone when it drops.
+
+use engine_core::prelude::*;
+use engine_render::{MeshRenderer, Shape, StandardMaterial};
+use engine_world::animation::AnimationParams;
+
+use crate::animator::Animator;
+use crate::attach::{BoneAttachment, animator_world};
+use crate::body::{Body, BodyKind};
+use crate::build::humanoid::{HAMMER, HOE};
+use crate::build::weapons::GRIP;
+use crate::grip::{GripPresets, HeldItems};
+use crate::xform::Xf;
+
+/// A tool for working a spot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Hammer,
+    Hoe,
+}
+
+/// The tool a person holds for the spot it works, and its parts.
+#[derive(Component, Debug, Clone, Default)]
+pub struct WorkTool {
+    pub tool: Option<Tool>,
+    parts: Vec<Entity>,
+    /// Whether taking it up gave the person its [`HeldItems`] (put away with the tool).
+    gripped: bool,
+}
+
+/// A hoe's part, placed each frame from `person`'s right fist to the ground ahead.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct HoePart {
+    pub(crate) person: Entity,
+    blade: bool,
+}
+
+/// The hand hammer in the right hand's frame: the handle leaves the fist across it, tipped a
+/// little down (as [`crate::demo`]'s sledgehammer), the head square to it in the swing.
+const HAMMER_DIR: Vec3 = Vec3::new(0.0, -0.34, -0.94);
+const HAMMER_HANDLE: f32 = 0.34;
+/// From the right fist to the blade's edge, and on past the fist to the handle's top, m.
+const HOE_REACH: f32 = 1.6;
+const HOE_TOP: f32 = 0.12;
+
+fn wood() -> StandardMaterial {
+    StandardMaterial::hex(0x8a6a45).with_roughness(0.75)
+}
+
+fn iron() -> StandardMaterial {
+    StandardMaterial::hex(0x3c3d40)
+        .with_metallic(1.0)
+        .with_roughness(0.5)
+}
+
+/// Take tools up and put them away as the work parameters change.
+#[allow(clippy::type_complexity)]
+pub(crate) fn take_up_tools(
+    mut commands: Commands,
+    presets: Option<Res<GripPresets>>,
+    people: Query<(
+        Entity,
+        &Body,
+        &AnimationParams,
+        &GlobalTransform,
+        Option<&WorkTool>,
+        Option<&HeldItems>,
+    )>,
+) {
+    for (person, body, params, gt, current, held) in &people {
+        if body.kind != BodyKind::Human {
+            continue;
+        }
+        let want = if params.get(HAMMER) > 0.5 {
+            Some(Tool::Hammer)
+        } else if params.get(HOE) > 0.5 {
+            Some(Tool::Hoe)
+        } else {
+            None
+        };
+        if current.and_then(|c| c.tool) == want {
+            continue;
+        }
+        let mut gripped = false;
+        if let Some(c) = current {
+            for &p in &c.parts {
+                commands.entity(p).despawn();
+            }
+            if c.gripped {
+                commands.entity(person).remove::<HeldItems>();
+            }
+        }
+        let at = Transform::from_translation(gt.translation());
+        let mut parts = Vec::new();
+        match want {
+            Some(Tool::Hammer) => {
+                let dir = HAMMER_DIR.normalize();
+                let head = Vec3::X.cross(dir).normalize();
+                for (shape, material, offset, rotation) in [
+                    (
+                        Shape::Cylinder {
+                            radius: 0.014,
+                            height: HAMMER_HANDLE,
+                            segments: 10,
+                        },
+                        wood(),
+                        GRIP + dir * (HAMMER_HANDLE * 0.5 - 0.06),
+                        Quat::from_rotation_arc(Vec3::Y, dir),
+                    ),
+                    (
+                        Shape::Cuboid {
+                            size: [0.042, 0.13, 0.042],
+                        },
+                        iron(),
+                        GRIP + dir * (HAMMER_HANDLE - 0.08),
+                        Quat::from_rotation_arc(Vec3::Y, head),
+                    ),
+                ] {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                BoneAttachment::new(person, "hand_r")
+                                    .with_offset(offset, rotation)
+                                    .in_fist(),
+                            ))
+                            .id(),
+                    );
+                }
+                if held.is_none() {
+                    let preset = match presets.as_deref() {
+                        Some(p) => p.get("hammer"),
+                        None => GripPresets::builtin().get("hammer"),
+                    };
+                    commands
+                        .entity(person)
+                        .insert(HeldItems::default().hold_preset(
+                            1,
+                            preset.handle(dir, 0.0),
+                            "hammer",
+                            &preset,
+                        ));
+                    gripped = true;
+                }
+            }
+            Some(Tool::Hoe) => {
+                for (shape, material, blade) in [
+                    (
+                        Shape::Cylinder {
+                            radius: 0.016,
+                            height: HOE_REACH + HOE_TOP,
+                            segments: 10,
+                        },
+                        wood(),
+                        false,
+                    ),
+                    (
+                        Shape::Cuboid {
+                            size: [0.17, 0.13, 0.008],
+                        },
+                        iron(),
+                        true,
+                    ),
+                ] {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, blade },
+                            ))
+                            .id(),
+                    );
+                }
+            }
+            None => {}
+        }
+        commands.entity(person).insert(WorkTool {
+            tool: want,
+            parts,
+            gripped,
+        });
+    }
+}
+
+/// Where a hoe's part goes this frame: laid from its person's right fist down to the ground
+/// ahead, the blade flat there. Placed by [`crate::attach::attachment_system`] with the
+/// other held props, so no extra pass writes transforms.
+pub(crate) fn hoe_pose(
+    part: &HoePart,
+    animator: &Animator,
+    owner: &GlobalTransform,
+) -> Option<(DVec3, Quat)> {
+    let s = &animator.skeleton;
+    let (hand, hips) = (s.index_of("hand_r")?, s.index_of("hips")?);
+    let hand = *animator.model.get(hand)?;
+    let fist = hand.t + hand.r * GRIP;
+    let (fist, _) = animator_world(owner, Xf::from_tr(fist, Quat::IDENTITY));
+    let (hips, _) = animator_world(owner, *animator.model.get(hips)?);
+    let ground = owner.translation().y + 0.01;
+    // Ahead, swung a little toward where the fists are.
+    let ahead = (owner.rotation() * Vec3::NEG_Z).as_dvec3();
+    let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
+    let side = DVec3::new(fist.x - hips.x, 0.0, fist.z - hips.z);
+    let side = side - ahead * side.dot(ahead);
+    let out = (ahead + side * 0.6).normalize_or_zero();
+    let h = (fist.y - ground).max(0.0);
+    let reach = HOE_REACH as f64;
+    let d = (reach * reach - h * h).max(0.04).sqrt();
+    let edge = DVec3::new(fist.x, ground, fist.z) + out * d;
+    let axis = (edge - fist).normalize_or_zero();
+    Some(if part.blade {
+        let side = out.cross(DVec3::Y).normalize_or_zero();
+        let back = -out;
+        let up = side.cross(back);
+        let m = DMat3::from_cols(side, back, up);
+        (
+            edge + back * 0.065 + DVec3::Y * 0.006,
+            Quat::from_mat3(&m.as_mat3()).normalize(),
+        )
+    } else {
+        let top = fist - axis * HOE_TOP as f64;
+        (
+            (top + edge) * 0.5,
+            Quat::from_rotation_arc(Vec3::Y, axis.as_vec3()),
+        )
+    })
+}

@@ -5,6 +5,7 @@ pub mod animator;
 pub mod attach;
 pub mod body;
 pub mod build;
+pub mod bvh;
 pub mod character;
 pub mod clip;
 pub mod combat;
@@ -24,6 +25,7 @@ pub mod hurt;
 pub mod ik;
 pub mod import;
 pub mod knockdown;
+pub mod mocap;
 pub mod model;
 pub mod motion;
 pub mod muscle;
@@ -38,6 +40,7 @@ pub mod shuttle;
 pub mod skeleton;
 pub mod skin;
 pub mod stunt;
+pub mod tools;
 pub mod validate;
 pub mod warp;
 pub mod wounds;
@@ -267,6 +270,8 @@ impl Plugin for AnimationPlugin {
                 // Unordered, so its Commands add no sync point to the output chain: a new
                 // body's PoseCheck lands at the frame's end and is audited from the next frame.
                 validate::add_pose_checks.in_set(AnimSet::Output),
+                // Unordered too: a tool taken up shows from the next frame.
+                tools::take_up_tools.in_set(AnimSet::Output),
                 shift::follow_world_shifts.in_set(engine_world::WorldShiftSet::Apply),
             ),
         );

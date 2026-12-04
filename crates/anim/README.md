@@ -375,6 +375,17 @@ compresses and stretches.
 - **World shifts.** On a `WorldShift` (floating origin, a new planet's frame) planted feet,
   spring chains, muscle jiggle, wheel contacts, look and reach targets and demo paths move
   with the world, so nothing pops, whips or slides.
+- **Villagers at their spots.** An NPC schedule raises `sit`, `sleep`, `hammer`, `hoe` or
+  `lean` while a person uses a spot, and the humanoid sits down on the seat behind it (0.45 m
+  high, its middle 0.38 m back), lies down in bed (head toward +Z), strikes at an anvil with
+  a smith's hammer in the fist and tongs in the other hand, hoes the ground ahead, or leans
+  on a wall 0.24 m behind, then gets up and walks on. `climb` turns the body to a ladder
+  0.12 m ahead (rungs 0.3 m apart); the clip goes up or down with the entity and paces
+  itself to how fast it rises (`LADDER_RISE`). `tools.rs` puts the hammer or the hoe in the
+  hands while the parameter is up. The sitting and hoeing come from CMU motion capture
+  (`bvh.rs` reads the files, `mocap.rs` retargets a stretch of a take onto the stock
+  skeleton); without the fetched files posed clips stand in under the same names.
+  `cargo run -p engine_anim --release --example chores_shots -- yard` draws them.
 
 ## Using it
 
@@ -556,6 +567,11 @@ tone turns joints without pulling or holding the body up, and relaxes on landing
 and a horse go limp at their weight and get up again too. `face.rs` tests blinks, gaze
 within the sockets, the effort and limp expressions, and that a skeleton without face
 joints is left alone.
+`tests/chores.rs` sits a person on the seat (hips over it, feet on the floor in front) and
+stands them up, lays them in bed on their back and gets them out, has a smith strike the
+anvil face from over the shoulder with the hammer in hand and the tongs at the anvil, hoes
+out in front, leans back against the wall and climbs with hands over the head and feet on
+the next rung; it holds with and without the fetched motion capture.
 
 ## Not yet
 
