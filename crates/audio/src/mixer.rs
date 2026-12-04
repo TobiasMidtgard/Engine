@@ -151,6 +151,39 @@ pub struct Play {
     pub delay_secs: f32,
     /// Seconds to fade in.
     pub fade_in: f32,
+    /// An outdoor sound (rain, wind, birds, the sea): muffled by the walls when the listener
+    /// is indoors ([`Command::SetIndoors`]).
+    pub outdoor: bool,
+}
+
+/// How dialogue pushes the rest of the mix down (sidechain from the voice bus).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ducking {
+    /// dB taken off each bus (in [`Bus::ALL`] order) while someone speaks; 0 = untouched.
+    pub depth_db: [f32; BUSES],
+    /// Voice-bus level where ducking starts and where it is full, dBFS (RMS).
+    pub threshold_db: f32,
+    pub full_db: f32,
+    /// Seconds to duck in and to recover; recovery waits `hold` seconds after the last word,
+    /// so the music does not pump between words.
+    pub attack: f32,
+    pub hold: f32,
+    pub release: f32,
+}
+
+impl Default for Ducking {
+    fn default() -> Self {
+        // World -4, ambience -7, music -9: the music sits under speech without vanishing (the
+        // usual dialogue-mix practice), the world stays present.
+        Self {
+            depth_db: [4.0, 7.0, 9.0, 0.0, 0.0],
+            threshold_db: -48.0,
+            full_db: -32.0,
+            attack: 0.08,
+            hold: 0.35,
+            release: 0.9,
+        }
+    }
 }
 
 /// Mixer-wide settings sent from [`crate::AudioSettings`].
@@ -252,6 +285,12 @@ pub enum Command {
     Settings(MixerSettings),
     /// Send every rendered block (interleaved stereo) here; `None` stops.
     Capture(Option<Sender<Vec<f32>>>),
+    /// How shut in the listener is: 0 outdoors .. 1 a sealed room. Outdoor sounds (rain,
+    /// wind, birds) come through the walls quieter and duller; smoothed over ~0.4 s.
+    SetIndoors {
+        amount: f32,
+    },
+    Ducking(Ducking),
 }
 
 /// Level meters, linear peak and RMS per bus (in [`Bus::ALL`] order) and for the master.
@@ -264,6 +303,8 @@ pub struct Meters {
     /// Lowest limiter gain since the last report (1 = never limited).
     pub limiter_gain: f32,
     pub voices: u32,
+    /// How far dialogue ducks the rest of the mix now, 0..1.
+    pub duck: f32,
 }
 
 /// Messages from the mixer back to the game.
@@ -285,6 +326,7 @@ struct Voice {
     clock: Clock,
     spatial: Option<Spatial>,
     reverb_send: f32,
+    outdoor: bool,
     delay: u64,
     occlusion: f32,
     occlusion_target: f32,
@@ -329,6 +371,7 @@ impl Voice {
             clock: play.clock,
             spatial: play.spatial,
             reverb_send: play.reverb_send,
+            outdoor: play.outdoor,
             delay,
             occlusion: 0.0,
             occlusion_target: 0.0,
@@ -449,6 +492,12 @@ pub struct Mixer {
     meter_frames: u32,
     master_sum_sq: f32,
     out_block: [f32; BLOCK * 2],
+    indoors: f32,
+    indoors_target: f32,
+    ducking: Ducking,
+    /// Ducking envelope 0..1 and seconds since the voice bus last spoke.
+    duck_env: f32,
+    duck_quiet: f32,
 }
 
 impl Mixer {
@@ -487,7 +536,17 @@ impl Mixer {
             meter_frames: 0,
             master_sum_sq: 0.0,
             out_block: [0.0; BLOCK * 2],
+            indoors: 0.0,
+            indoors_target: 0.0,
+            ducking: Ducking::default(),
+            duck_env: 0.0,
+            duck_quiet: f32::INFINITY,
         }
+    }
+
+    /// How far the rest of the mix is ducked under dialogue now, 0..1.
+    pub fn duck_amount(&self) -> f32 {
+        self.duck_env
     }
 
     pub fn sample_rate(&self) -> f32 {
@@ -639,6 +698,10 @@ impl Mixer {
             }
             Command::Settings(s) => self.settings = s,
             Command::Capture(c) => self.capture = c,
+            Command::SetIndoors { amount } => {
+                self.indoors_target = amount.clamp(0.0, 1.0);
+            }
+            Command::Ducking(d) => self.ducking = d,
         }
     }
 
@@ -686,6 +749,9 @@ impl Mixer {
         let speed_scale = self.speed_scale;
         let world_rate = self.world_rate;
         let world_hush = self.density;
+        let k = 1.0 - (-(n as f32) / (0.4 * fs)).exp();
+        self.indoors += (self.indoors_target - self.indoors) * k;
+        let indoors = self.indoors;
         for v in &mut self.voices {
             if v.finished {
                 continue;
@@ -747,6 +813,16 @@ impl Mixer {
                     lp_hz *= (600.0 / 20_000.0f32).powf(o);
                     send *= 1.0 - 0.35 * o;
                 }
+            }
+            // Positioned sounds outside are heard through the doors instead (occlusion).
+            if v.outdoor && v.spatial.is_none() && indoors > 1e-3 {
+                // Through the walls: a shut room keeps out ~18 dB and everything above a few
+                // hundred hertz; an open door lets most of it in.
+                let g = db(-18.0 * indoors);
+                gains[0] *= g;
+                gains[1] *= g;
+                lp_hz = lp_hz.min(20_000.0 * (450.0 / 20_000.0f32).powf(indoors));
+                send *= 1.0 - 0.8 * indoors;
             }
             if v.bus.in_world() {
                 // Thin air carries less sound; in vacuum nothing.
@@ -843,6 +919,35 @@ impl Mixer {
             }
         });
 
+        // --- ducking: the voice bus's level (after its fader) drives the others down.
+        {
+            let vb = &self.buses[Bus::Voice.index()];
+            let sum: f32 = vb.buf[..n * 2].iter().map(|x| x * x).sum();
+            let rms = (sum / (n * 2) as f32).sqrt() * vb.target_gain;
+            let d = self.ducking;
+            let level = 20.0 * rms.max(1e-9).log10();
+            let want = smooth01((level - d.threshold_db) / (d.full_db - d.threshold_db).max(1.0));
+            let dt = n as f32 / fs;
+            if want > 0.05 {
+                self.duck_quiet = 0.0;
+            } else {
+                self.duck_quiet += dt;
+            }
+            let target = if self.duck_quiet < d.hold {
+                want.max(self.duck_env)
+            } else {
+                want
+            };
+            let tau = if target > self.duck_env {
+                d.attack
+            } else {
+                d.release
+            };
+            self.duck_env += (target - self.duck_env) * (1.0 - (-dt / tau.max(1e-3)).exp());
+        }
+        let duck_env = self.duck_env;
+        let duck_depth = self.ducking.depth_db;
+
         // --- buses
         let slow = self.slow_motion;
         let hush = self.hush_db;
@@ -869,7 +974,9 @@ impl Mixer {
                     x.retune(f);
                 }
             }
-            let dg = (b.target_gain - b.gain) / n as f32;
+            let duck = db(-duck_depth[bi].max(0.0) * duck_env);
+            let target = b.target_gain * duck;
+            let dg = (target - b.gain) / n as f32;
             let filtered = b.filter_hz < 21_000.0;
             let shelved = b.shelf_db < -0.05;
             for i in 0..n {
@@ -891,7 +998,7 @@ impl Mixer {
                 b.peak = b.peak.max(l.abs()).max(r.abs());
                 b.sum_sq += 0.5 * (l * l + r * r);
             }
-            b.gain = b.target_gain;
+            b.gain = target;
         }
 
         // --- reverb (wet smoothed toward target; slow motion makes it bigger and wetter)
@@ -942,6 +1049,7 @@ impl Mixer {
         }
         self.meters.master_rms = (self.master_sum_sq / frames).sqrt();
         self.meters.voices = self.voices.len() as u32;
+        self.meters.duck = self.duck_env;
         let _ = self.events.try_send(MixerEvent::Meters(self.meters));
         self.meters.master_peak = 0.0;
         self.meters.limiter_gain = 1.0;
@@ -1016,6 +1124,7 @@ mod tests {
             start_at: None,
             delay_secs: 0.0,
             fade_in: 0.0,
+            outdoor: false,
         }))
     }
 
@@ -1168,5 +1277,81 @@ mod tests {
         let first = out.iter().position(|v| v.abs() > 1e-6).unwrap();
         // Two frames of resampler latency.
         assert!((1000..=1004).contains(&first), "{first}");
+    }
+
+    fn play_on(id: u32, freq: f32, secs: f32, bus: Bus, outdoor: bool) -> Command {
+        let Command::Play(mut p) = play(id, freq, secs, None) else {
+            unreachable!()
+        };
+        p.bus = bus;
+        p.outdoor = outdoor;
+        p.reverb_send = 0.0;
+        Command::Play(p)
+    }
+
+    #[test]
+    fn dialogue_ducks_the_music_and_lets_it_back_up_after() {
+        let (mut m, tx, _ev) = mixer();
+        tx.send(Command::SetReverb {
+            room: 0.0,
+            damping: 0.0,
+            wet: 0.0,
+        })
+        .unwrap();
+        tx.send(play_on(1, 220.0, 8.0, Bus::Music, false)).unwrap();
+        let before = rms(&left(&render(&mut m, 0.5)));
+        tx.send(play_on(2, 300.0, 1.5, Bus::Voice, false)).unwrap();
+        render(&mut m, 0.6);
+        assert!(m.duck_amount() > 0.9, "{}", m.duck_amount());
+        // Music alone is measured by stopping the voice and checking at once.
+        tx.send(Command::Stop {
+            id: VoiceId(2),
+            fade: 0.0,
+        })
+        .unwrap();
+        let during = rms(&left(&render(&mut m, 0.05)));
+        let drop_db = 20.0 * (during / before).log10();
+        assert!(
+            (-10.0..-7.0).contains(&drop_db),
+            "music under speech {drop_db:.1} dB"
+        );
+        render(&mut m, 4.0);
+        let after = rms(&left(&render(&mut m, 0.3)));
+        assert!(
+            20.0 * (after / before).log10() > -0.5,
+            "music came back: {after} vs {before}"
+        );
+    }
+
+    #[test]
+    fn indoors_muffles_only_outdoor_sounds() {
+        let (mut m, tx, _ev) = mixer();
+        tx.send(Command::SetReverb {
+            room: 0.0,
+            damping: 0.0,
+            wet: 0.0,
+        })
+        .unwrap();
+        tx.send(play_on(1, 4_000.0, 4.0, Bus::Ambience, true))
+            .unwrap();
+        let open = rms(&left(&render(&mut m, 0.5)));
+        tx.send(Command::SetIndoors { amount: 1.0 }).unwrap();
+        render(&mut m, 2.0);
+        let shut = rms(&left(&render(&mut m, 0.5)));
+        assert!(
+            20.0 * (shut / open).log10() < -25.0,
+            "rain through the walls"
+        );
+        let (mut m, tx, _ev) = mixer();
+        tx.send(play_on(1, 4_000.0, 4.0, Bus::World, false))
+            .unwrap();
+        let a = rms(&left(&render(&mut m, 0.5)));
+        tx.send(Command::SetIndoors { amount: 1.0 }).unwrap();
+        render(&mut m, 1.0);
+        let b = rms(&left(&render(&mut m, 0.5)));
+        assert!(
+            (20.0 * (b / a).log10()).abs() < 1.0,
+            "a sound in the room is untouched"
+        );
     }
 }

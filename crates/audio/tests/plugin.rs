@@ -1025,3 +1025,112 @@ fn under_a_real_clock_offline_sound_is_mixed_on_a_worker_and_still_plays_out() {
     }
     panic!("the footstep was never heard");
 }
+
+#[test]
+fn a_spoken_line_is_heard_subtitled_and_keeps_the_mouth_in_time() {
+    use engine_world::{LineKind, Speaking, SpokenLine, Subtitles};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let farmer = app.world.spawn(Transform::from_xyz(0.0, 0.0, -2.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -80.0)).id();
+    let text = "Board's on the rail by the door. Mind the dog.";
+    let samples = record(&mut app, "line", 90, |app, i| {
+        if i == 1 {
+            app.world.write_message(SpokenLine {
+                speaker_name: "Ostrow".into(),
+                run: 7,
+                ..SpokenLine::new(farmer, "Ostrow", text)
+            });
+            // A bark far off: neither voiced nor shown.
+            app.world.write_message(SpokenLine {
+                kind: LineKind::Bark,
+                ..SpokenLine::new(far, "Shepherd", "Hup! Hup!")
+            });
+        }
+        if i == 5 {
+            let subs = app.world.resource::<Subtitles>();
+            assert_eq!(subs.lines.len(), 1, "{:?}", subs.lines);
+            let l = &subs.lines[0];
+            assert_eq!((l.text.as_str(), l.run), (text, 7));
+            assert!(l.loudness > 0.5 && l.direction.z < -0.5, "{l:?}");
+            let s = app.world.get::<Speaking>(farmer).expect("speaking");
+            let voice = l.secs;
+            assert!(
+                (s.duration - voice).abs() < 1e-3,
+                "{} vs {voice}",
+                s.duration
+            );
+        }
+    });
+    let level = rms(&samples[..samples.len().min(48_000 * 2 * 2)]);
+    assert!(level > 0.005, "the line is heard: {level}");
+    // It ends, and so does its subtitle.
+    record(&mut app, "after_line", 90, |_, _| {});
+    assert!(app.world.resource::<Subtitles>().lines.is_empty());
+}
+
+#[test]
+fn a_crowd_behind_a_shut_door_is_muffled_and_fills_the_room_inside() {
+    use engine_audio::Crowd;
+    use engine_world::{Portal, Room};
+    let mut app = app();
+    let ears = app
+        .world
+        .spawn((
+            AudioListener::default(),
+            Transform::from_xyz(0.0, 1.6, 10.0),
+        ))
+        .id();
+    // A taproom 10 x 4 x 8 m with a door in its south wall, full of people.
+    app.world.spawn((
+        Room {
+            reverb_s: 0.7,
+            ..Room::new("valley.tavern", Vec3::new(5.0, 2.0, 4.0))
+        },
+        Crowd {
+            people: 20,
+            half_extents: Vec3::new(5.0, 2.0, 4.0),
+            ..Default::default()
+        },
+        Transform::from_xyz(0.0, 2.0, 0.0),
+    ));
+    let door = app
+        .world
+        .spawn((
+            Portal {
+                front: String::new(),
+                back: "valley.tavern".into(),
+                open: 0.0,
+                ..Default::default()
+            },
+            Transform::from_xyz(0.0, 1.0, 4.0),
+        ))
+        .id();
+    let shut = record(&mut app, "door_shut", 120, |_, _| {});
+    app.world.get_mut::<Portal>(door).unwrap().open = 1.0;
+    let open = record(&mut app, "door_open", 120, |_, _| {});
+    let tail = |x: &[f32]| x[x.len() / 2..].to_vec();
+    let (shut, open) = (tail(&shut), tail(&open));
+    assert!(
+        rms(&open) > rms(&shut) * 2.0,
+        "the open door lets the room out: {} vs {}",
+        rms(&open),
+        rms(&shut)
+    );
+    assert!(
+        brightness(&open) > brightness(&shut) * 1.25,
+        "and its highs: {} vs {}",
+        brightness(&open),
+        brightness(&shut)
+    );
+    // Inside: the room is around you.
+    *app.world.get_mut::<Transform>(ears).unwrap() = Transform::from_xyz(0.0, 1.6, 0.0);
+    let inside = tail(&record(&mut app, "inside", 120, |_, _| {}));
+    assert!(
+        rms(&inside) > rms(&open),
+        "{} vs {}",
+        rms(&inside),
+        rms(&open)
+    );
+}

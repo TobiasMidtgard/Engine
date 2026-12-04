@@ -1,0 +1,6 @@
+{
+  "_about": "STAND-IN voices (engine_audio::babble) by speaker name, until real voices are decided. pitch_hz: men ~95-135, women ~180-230; formant: 1 a man, ~1.17 a woman; breath, rough 0..1; rate and range ×. Anyone not listed gets a voice picked from their name.",
+  "voices": {
+    "Ostrow": { "pitch_hz": 98, "formant": 0.96, "breath": 0.14, "rate": 0.88, "range": 0.85, "rough": 0.35 }
+  }
+}

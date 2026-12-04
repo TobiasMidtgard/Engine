@@ -58,7 +58,8 @@ pub(crate) fn register(app: &mut App) {
     .register_api(
         "audio.play",
         "Play a test sound. sound: footstep (surface, kind foot|paw|hoof|wheel|body, load_kg, \
-         speed), explosion (energy_j), thunder (a lightning strike: at [x,y,z] on the ground, \
+         speed), explosion (energy_j), collapse (a burning building coming down: fuel_kg), \
+         thunder (a lightning strike: at [x,y,z] on the ground, \
          or distance_m away in a random direction; peak_current_ka), whiz (speed, miss_m), \
          whoosh (secs, strength) or tone (freq, secs). at: [x,y,z] in the world, or leave it \
          out to play at the listener. gain_db adjusts the level.",
@@ -152,6 +153,14 @@ fn play(world: &mut World, args: Value) -> Result<Value, String> {
                 Box::new(FootstepSound::new(fs, &step))
             }
             "explosion" => Box::new(ExplosionSound::new(fs, num(&args, "energy_j", 1e6), seed)),
+            "collapse" => {
+                name = "fire.collapse".into();
+                Box::new(crate::ambience::CollapseSound::new(
+                    fs,
+                    num(&args, "fuel_kg", 400.0),
+                    seed,
+                ))
+            }
             "whiz" => Box::new(WhizSound::new(
                 fs,
                 num(&args, "speed", 400.0),
@@ -173,7 +182,7 @@ fn play(world: &mut World, args: Value) -> Result<Value, String> {
             other => {
                 return Err(format!(
                     "There is no test sound called \"{other}\". Try footstep, impact, explosion, \
-                     thunder, whiz, whoosh or tone."
+                     collapse, thunder, whiz, whoosh or tone."
                 ));
             }
         }

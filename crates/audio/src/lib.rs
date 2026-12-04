@@ -2,15 +2,24 @@
 
 pub mod ambience;
 mod api;
+pub mod babble;
+#[cfg(test)]
+mod clips;
+pub mod crowd;
 pub mod demo;
 pub mod dsp;
 pub mod effects;
 mod fires;
 pub mod footstep;
+mod mill;
 pub mod mixer;
+mod music;
 pub mod nature;
 mod output;
+mod rooms;
 pub mod samples;
+pub mod speech;
+pub mod stream;
 mod systems;
 pub mod thunder;
 pub mod vehicle;
@@ -26,9 +35,13 @@ use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{FollowsWorldShift, WorldShift, WorldShiftAppExt};
 
+pub use crowd::Crowd;
 pub use footstep::{FootstepSound, FootstepSurfaces, Step, SurfaceSound};
+pub use mill::Waterwheel;
 pub use mixer::{Bus, Clock, Meters, Sound, Spatial, VoiceId};
+pub use music::{MusicLibrary, MusicOverride, MusicState, MusicZone};
 pub use samples::{FootstepSamples, RecordedSteps};
+pub use speech::VoiceLibrary;
 
 use mixer::{Command, Mixer, MixerEvent, MixerSettings, Play};
 use output::Backend;
@@ -53,6 +66,11 @@ impl Plugin for AudioPlugin {
             .init_resource::<AudioMix>()
             .init_resource::<FootstepSurfaces>()
             .init_resource::<FootstepSamples>()
+            .init_resource::<VoiceLibrary>()
+            .register_resource::<VoiceLibrary>(
+                "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
+                 read from audio/voices.json, and the folder of recorded lines.",
+            )
             .insert_resource(Audio::new())
             .add_message::<AudioCue>()
             .shift_messages::<AudioCue>()
@@ -76,20 +94,39 @@ impl Plugin for AudioPlugin {
             .register_component::<AudioListener>(
                 "The ears. Highest priority wins; without one the active camera listens.",
             )
+            .register_component::<Crowd>(
+                "People gathered in a room or yard: people (count), half_extents (area, m), bed \
+                 and panic_bed (fetched crowd recordings; empty synthesizes the walla), \
+                 agitation 0..1, gain_db.",
+            )
             .register_component::<ReverbZone>(
                 "A room or cave: inside the box (half_extents, m, entity axes) sounds get reverb \
                  (room 0..1 size, damping 0..1, wet 0..1), fading in over fade_m meters.",
+            )
+            .register_component::<Waterwheel>(
+                "A waterwheel's sound: radius_m, paddles, rpm (leave out to read the turn from \
+                 the entity's rotation about axis), axis (entity frame), wet 0..1, gain_db.",
             )
             .register_component::<RecordedSteps>(
                 "Per walker: enabled (default true) lets its feet, paws or hooves play recorded \
                  takes where they are fetched; false always synthesizes its steps.",
             )
-            .add_systems(Startup, (systems::ensure_output, samples::start_loading))
+            .add_systems(
+                    Startup,
+                    (
+                        systems::ensure_output,
+                        samples::start_loading,
+                        speech::load_voices,
+                    ),
+                )
             .add_systems(
                 PostUpdate,
                 (
                     systems::ensure_output,
                     systems::update_listener,
+                    speech::speak_lines,
+                    crowd::crowd_sounds,
+                    music::direct_music,
                     thunder::play_lightning,
                     systems::play_footsteps,
                     systems::play_world_events,
@@ -99,6 +136,7 @@ impl Plugin for AudioPlugin {
                     water::water_ambience,
                     nature::nature_ambience,
                     vehicle::vehicle_sounds,
+                    mill::waterwheel_sounds,
                     systems::reverb_zones,
                     systems::follow_emitters,
                     systems::occlusion,
@@ -112,6 +150,7 @@ impl Plugin for AudioPlugin {
             )
             .add_systems(Last, systems::drive_output);
         api::register(app);
+        music::register(app);
         demo::register(app);
     }
 }
@@ -182,6 +221,14 @@ pub struct AudioSettings {
     /// Play birds singing in the trees around the listener by day, owls and crickets at night
     /// and cicadas on hot afternoons, by time of day, weather and how wild the ground is.
     pub nature: bool,
+    /// Say lines that have no recorded voice with a STAND-IN voice (a murmur in the speaker's
+    /// register that follows the text), until real voices exist.
+    pub stand_in_voices: bool,
+    /// Duck music, ambience and the world under dialogue.
+    pub ducking: bool,
+    /// The game's music library under the asset root (`"audio/music.json"`); empty plays no
+    /// music. See `engine_audio::MusicLibrary`.
+    pub music_library: String,
 }
 
 impl Default for AudioSettings {
@@ -205,6 +252,9 @@ impl Default for AudioSettings {
             water: true,
             vehicles: true,
             nature: true,
+            stand_in_voices: true,
+            ducking: true,
+            music_library: String::new(),
         }
     }
 }
@@ -368,6 +418,9 @@ pub struct PlayOptions {
     /// Room reverb send, 0..1.
     pub reverb: f32,
     pub fade_in: f32,
+    /// An outdoor sound (rain, wind, birds, waves): heard through the walls, muffled, when
+    /// the listener is indoors.
+    pub outdoor: bool,
 }
 
 impl PlayOptions {
@@ -389,6 +442,7 @@ impl PlayOptions {
             delay_secs: 0.0,
             reverb: 0.3,
             fade_in: 0.0,
+            outdoor: false,
         }
     }
 
@@ -463,6 +517,12 @@ impl PlayOptions {
 
     pub fn delay(mut self, secs: f32) -> Self {
         self.delay_secs = secs;
+        self
+    }
+
+    /// Mark it as an outdoor sound: muffled by the walls while the listener is indoors.
+    pub fn outdoors(mut self) -> Self {
+        self.outdoor = true;
         self
     }
 
@@ -703,6 +763,7 @@ impl Audio {
             start_at: self.start_sample,
             delay_secs: opts.delay_secs,
             fade_in: opts.fade_in,
+            outdoor: opts.outdoor,
         };
         if self.tx.send(Command::Play(Box::new(play))).is_ok() {
             self.live.insert(

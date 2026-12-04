@@ -1,0 +1,53 @@
+{
+  "_about": "The RPG's music (engine_audio::music). Tracks are fetched files (assets/manifests/audio.toml); missing ones are skipped. Moods: dawn, village, night, road, fight, fire (falls back to fight), sorrow; the tavern's band plays in the room.",
+  "fight": "fight",
+  "fire": "danger",
+  "fallback": { "danger": "fight", "caravanserai": "road" },
+  "hours": [
+    { "from": 4.5, "to": 8.0, "mood": "dawn" },
+    { "from": 8.0, "to": 19.5, "mood": "village" },
+    { "from": 19.5, "to": 4.5, "mood": "night" }
+  ],
+  "silence_s": {
+    "dawn": [30, 90],
+    "village": [60, 150],
+    "night": [45, 120],
+    "road": [30, 90],
+    "sorrow": [600, 900],
+    "fight": [0, 0],
+    "tavern": [4, 10]
+  },
+  "rooms": [
+    { "match": "cellar", "mood": "" },
+    { "match": "tavern", "mood": "", "band": "tavern" },
+    { "match": "inn", "mood": "", "band": "tavern" }
+  ],
+  "tracks": [
+    { "file": "fetched/audio/music/dawn/theojt_510948.ogg", "moods": ["dawn"], "gain_db": -3,
+      "credit": "Peaceful Ambiance Music by TheoJT (freesound.org/s/510948), CC BY 4.0" },
+    { "file": "fetched/audio/music/dawn/tozan_perustyle3.ogg", "moods": ["dawn"], "gain_db": -4,
+      "credit": "Peru Style 3 by Tozan (opengameart.org/node/155402), CC0" },
+    { "file": "fetched/audio/music/village/zhelanov_new_sword.ogg", "moods": ["village"], "gain_db": -4,
+      "credit": "Time to buy a new sword by Alexandr Zhelanov (soundcloud.com/alexandr-zhelanov), CC BY 3.0" },
+    { "file": "fetched/audio/music/village/yd_tavern.ogg", "moods": ["village"], "gain_db": -5,
+      "credit": "Tavern by yd (opengameart.org/content/tavern-0), CC0" },
+    { "file": "fetched/audio/music/road/migfus20_561394.ogg", "moods": ["road", "village"], "gain_db": -4,
+      "credit": "Fantasy Background Music (Loop) by Migfus20 (freesound.org/s/561394), CC BY 4.0" },
+    { "file": "fetched/audio/music/night/awrmacd_387223.ogg", "moods": ["night"], "gain_db": -5, "loop": [0, 0],
+      "credit": "Orchestral Suspense Loop 1 by awrmacd (freesound.org/s/387223), CC0" },
+    { "file": "fetched/audio/music/night/someweirdo_lonely_mournful.ogg", "moods": ["night"], "gain_db": -5,
+      "credit": "A Lonely and Mournful Tune by Some Weirdo (opengameart.org), CC0" },
+    { "file": "fetched/audio/music/fight/eastman_battle.ogg", "moods": ["fight"], "gain_db": -2, "loop": [4.6, 0],
+      "credit": "Battle Music by Peter Eastman (opengameart.org/content/battle-music-0), CC BY 3.0" },
+    { "file": "fetched/audio/music/fight/sirkoto51_394261.ogg", "moods": ["fight"], "gain_db": -3, "loop": [0, 0],
+      "credit": "RPG Battle Loop #2 by Sirkoto51 (freesound.org/s/394261), CC BY 4.0" },
+    { "file": "fetched/audio/music/sorrow/madgravity_coronach_756313.ogg", "moods": ["sorrow"], "gain_db": -3,
+      "credit": "CORONACH by MadGravityStudio (freesound.org/s/756313), CC BY 4.0" },
+    { "file": "fetched/audio/music/tavern/kyster_saltarello_197115.ogg", "moods": ["tavern"], "gain_db": 0,
+      "credit": "Saltarello, played by Pøbel, recorded by Kyster (freesound.org/s/197115), CC BY 4.0" },
+    { "file": "fetched/audio/music/tavern/kyster_douce_dame_197360.ogg", "moods": ["tavern"], "gain_db": 0,
+      "credit": "Douce Dame Jolie, played by Pøbel, recorded by Kyster (freesound.org/s/197360), CC BY 4.0" },
+    { "file": "fetched/audio/music/tavern/bobjt_crowded_pub_2025.ogg", "moods": ["tavern"], "gain_db": -3, "loop": [0, 0],
+      "credit": "Crowded Pub by Bobjt (opengameart.org/node/148174), CC0" }
+  ]
+}

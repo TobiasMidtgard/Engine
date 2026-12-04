@@ -158,6 +158,11 @@ pub(crate) fn update_listener(
     if settings.is_changed() {
         audio.max_voices = settings.max_voices as usize;
         audio.send(Command::Settings(settings.mixer()));
+        let mut ducking = crate::mixer::Ducking::default();
+        if !settings.ducking {
+            ducking.depth_db = [0.0; Bus::ALL.len()];
+        }
+        audio.send(Command::Ducking(ducking));
     }
     audio.start_sample = if audio.is_offline() {
         let start = (time.real_elapsed_secs_f64() - dt).max(0.0);
@@ -510,7 +515,7 @@ pub(crate) fn weather_ambience(
             let seed = audio.next_seed();
             state.rain = audio.play(
                 RainSound::new(fs, seed),
-                PlayOptions::ambience().fade_in(2.0),
+                PlayOptions::ambience().outdoors().fade_in(2.0),
             );
         }
         let mut mix = [0.0f32; 4];
@@ -558,7 +563,7 @@ pub(crate) fn weather_ambience(
             let seed = audio.next_seed();
             state.wind = audio.play(
                 WindSound::new(fs, seed),
-                PlayOptions::ambience().fade_in(1.5),
+                PlayOptions::ambience().outdoors().fade_in(1.5),
             );
         }
         audio.set_param(state.wind, "speed", speed);
@@ -589,11 +594,16 @@ pub(crate) fn weather_ambience(
 #[derive(Default)]
 pub(crate) struct ReverbState {
     sent: Option<(f32, f32, f32)>,
+    indoors_sent: f32,
 }
 
+/// The room reverb where the listener stands: a [`ReverbZone`] around them, else the room
+/// they are in ([`engine_world::Indoors`], from its RT60), else the open air. Also tells the
+/// mixer how shut in they are, so the rain outside comes through the walls.
 pub(crate) fn reverb_zones(
     audio: Res<Audio>,
     zones: Query<(&GlobalTransform, &ReverbZone)>,
+    indoors: Option<Res<engine_world::Indoors>>,
     mut state: Local<ReverbState>,
 ) {
     if !audio.is_running() {
@@ -614,14 +624,27 @@ pub(crate) fn reverb_zones(
             best = Some((w, z));
         }
     }
+    let room = indoors
+        .as_deref()
+        .and_then(|i| i.room_at(p))
+        .map(|r| crate::rooms::reverb_for_rt60(r.reverb_s));
+    let base = room.unwrap_or(outdoor);
     let target = match best {
         Some((w, z)) => (
-            outdoor.0 + (z.room - outdoor.0) * w,
-            outdoor.1 + (z.damping - outdoor.1) * w,
-            outdoor.2 + (z.wet - outdoor.2) * w,
+            base.0 + (z.room - base.0) * w,
+            base.1 + (z.damping - base.1) * w,
+            base.2 + (z.wet - base.2) * w,
         ),
-        None => outdoor,
+        None => base,
     };
+    let shut_in = indoors
+        .as_deref()
+        .map(|i| crate::rooms::indoors_amount(i, p))
+        .unwrap_or(0.0);
+    if (shut_in - state.indoors_sent).abs() > 0.01 {
+        audio.send(Command::SetIndoors { amount: shut_in });
+        state.indoors_sent = shut_in;
+    }
     let changed = state.sent.is_none_or(|s| {
         (s.0 - target.0).abs() > 0.005
             || (s.1 - target.1).abs() > 0.005
@@ -707,6 +730,9 @@ const OCCLUSION_INTERVAL: f64 = 0.1;
 /// Muffle sounds that something solid stands between: one ray straight to the sound and two
 /// past it (over the top and round the side), so a sound just round a corner or over a low
 /// wall is only partly muffled. Dense materials (stone, metal) block more than wood or cloth.
+/// Between rooms ([`engine_world::Indoors`]) the doors decide instead: a voice in the next
+/// room comes through the open doorway, or muffled through the shut door.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn occlusion(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
@@ -714,6 +740,7 @@ pub(crate) fn occlusion(
     env: Env,
     time: Res<Time>,
     parents: Query<&ChildOf>,
+    indoors: Option<Res<engine_world::Indoors>>,
     mut work: Local<Vec<OcclusionCheck>>,
 ) {
     if !audio.is_running() {
@@ -725,7 +752,7 @@ pub(crate) fn occlusion(
     work.clear();
     for (id, l) in audio.live.iter() {
         let Some(p) = l.last else { continue };
-        if !l.bus.in_world() || (now < l.check_at && enabled) {
+        if !(l.bus.in_world() || l.bus == crate::Bus::Voice) || (now < l.check_at && enabled) {
             continue;
         }
         if !enabled && l.occlusion == 0.0 {
@@ -750,8 +777,15 @@ pub(crate) fn occlusion(
         }
     }
     let up = env.up(listener);
+    let indoors = indoors.as_deref();
     for &(id, p, source, last) in work.iter() {
-        let amount = if enabled {
+        // In another room: heard through the doors between, whatever the rays say.
+        let through_doors = indoors
+            .filter(|_| enabled)
+            .and_then(|i| crate::rooms::portal_occlusion(i, p, listener));
+        let amount = if let Some(a) = through_doors {
+            a
+        } else if enabled {
             let mut filter = QueryFilter {
                 exclude: exclude.clone(),
                 ..Default::default()

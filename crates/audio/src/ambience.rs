@@ -11,7 +11,7 @@
 //!
 //! Thunder lives in [`crate::thunder`]: it rolls along the lightning channel.
 
-use crate::dsp::{Biquad, Bubble, Noise, Resonator, decay_coef, pan_gains};
+use crate::dsp::{Biquad, Bubble, Noise, OnePole, Resonator, decay_coef, pan_gains};
 use crate::mixer::Sound;
 
 /// Drops in flight at once (more are dropped, which you can't hear in a downpour).
@@ -331,7 +331,8 @@ impl Sound for WindSound {
 }
 
 /// A fire: the low roar of the flames, crackle and pops from the fuel, now and then a loud
-/// snap. Mono, so the mixer places it. Param `"size"`: area in flames, m² (0 = out; a
+/// snap. Big fires (a burning house or mill, 50 m² and up) also rumble low, gust as the draft
+/// pulls air through them, and now and then a beam cracks. Mono, so the mixer places it. Param `"size"`: area in flames, m² (0 = out; a
 /// campfire ≈ 1, a burning house ≈ 100, a forest front ≈ 2000).
 pub struct FireSound {
     fs: f32,
@@ -344,12 +345,33 @@ pub struct FireSound {
     hiss: Biquad,
     pops: Vec<Pop>,
     t: u32,
+    // Big fires: the rumble, the draft and its gusts, cracking beams.
+    rumble: [Biquad; 2],
+    rumble_swell: OnePole,
+    draft: Biquad,
+    gust: Biquad,
+    beams: Vec<Beam>,
     // Per-block levels.
     roar_amp: f32,
     hiss_amp: f32,
     pop_rate: f32,
     snap_rate: f32,
+    big: f32,
+    beam_rate: f32,
 }
+
+/// A beam or rafter cracking in a big fire: a splintering burst and the timber's low ring.
+struct Beam {
+    filter: Biquad,
+    burst: f32,
+    decay: f32,
+    modes: [Resonator; 2],
+    /// Follow-up splinters left, and the chance of one per sample.
+    splinters: u32,
+}
+
+/// Most beams cracking at once.
+const MAX_BEAMS: usize = 4;
 
 struct Pop {
     filter: Biquad,
@@ -373,11 +395,47 @@ impl FireSound {
             hiss: Biquad::highpass(fs, 3_000.0, 0.7),
             pops: Vec::with_capacity(MAX_POPS),
             t: 0,
+            rumble: [
+                Biquad::lowpass(fs, 75.0, 0.7),
+                Biquad::lowpass(fs, 75.0, 0.7),
+            ],
+            rumble_swell: OnePole::new(fs, 0.6),
+            draft: Biquad::bandpass(fs, 850.0, 0.6),
+            gust: Biquad::lowpass(fs, 1.2, 0.7),
+            beams: Vec::with_capacity(MAX_BEAMS),
             roar_amp: 0.0,
             hiss_amp: 0.0,
             pop_rate: 0.0,
             snap_rate: 0.0,
+            big: 0.0,
+            beam_rate: 0.0,
         }
+    }
+
+    /// How much of a big fire's character `size` m² has: 0 below a large bonfire, 1 for a
+    /// burning house and up.
+    fn bigness(size: f32) -> f32 {
+        let x = ((size.max(1.0).ln() - 20f32.ln()) / (250f32.ln() - 20f32.ln())).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    }
+
+    fn beam(&mut self) {
+        if self.beams.len() >= MAX_BEAMS {
+            return;
+        }
+        let fs = self.fs;
+        let r = &mut self.rng;
+        let f = r.range(95.0, 210.0);
+        self.beams.push(Beam {
+            filter: Biquad::bandpass(fs, r.range(450.0, 1_100.0), 0.8),
+            burst: r.range(0.5, 1.0),
+            decay: decay_coef(fs, r.range(0.03, 0.08)),
+            modes: [
+                Resonator::new(fs, f, r.range(0.12, 0.25)),
+                Resonator::new(fs, f * r.range(2.4, 2.9), 0.08),
+            ],
+            splinters: r.range(2.0, 7.0) as u32,
+        });
     }
 
     /// Overall loudness for `size` m² of flames (linear, at the fire's reference distance).
@@ -440,6 +498,8 @@ impl Sound for FireSound {
                 } else {
                     0.0
                 };
+                self.big = Self::bigness(self.size);
+                self.beam_rate = self.big * (0.08 + 0.002 * self.size.min(400.0)) / fs;
             }
             self.t = self.t.wrapping_add(1);
             if self.rng.chance(self.pop_rate) {
@@ -461,9 +521,324 @@ impl Sound for FireSound {
                 p.amp *= p.decay;
             }
             self.pops.retain(|p| p.amp > 1e-4);
-            *o = roar + hiss + crackle * level * 1.6;
+            let mut big = 0.0;
+            if self.big > 1e-3 {
+                // The rumble: deep, slowly swelling; the draft: air roaring in through the
+                // openings, in gusts.
+                let swell = (1.0 + 2.5 * self.rumble_swell.process(self.rng.white())).max(0.1);
+                let n = self.rng.white();
+                let r0 = self.rumble[0].process(n);
+                let rumble = self.rumble[1].process(r0);
+                let gust = (0.6 + 2.2 * self.gust.process(self.rng.white())).max(0.0);
+                let draft = self.draft.process(self.rng.white()) * gust;
+                big = (rumble * 1.3 * swell + draft * 0.25) * level * self.big;
+                if self.rng.chance(self.beam_rate) {
+                    self.beam();
+                }
+            }
+            let mut beams = 0.0;
+            for b in &mut self.beams {
+                if b.splinters > 0 && b.burst < 0.15 && self.rng.chance(40.0 / self.fs) {
+                    b.splinters -= 1;
+                    b.burst = self.rng.range(0.25, 0.6);
+                }
+                let n = self.rng.white();
+                let x = b.filter.process(n) * b.burst;
+                beams += x + b.modes[0].process(x * 0.15) + b.modes[1].process(x * 0.08) * 0.5;
+                b.burst *= b.decay;
+            }
+            self.beams.retain(|b| {
+                b.burst > 1e-4 || b.splinters > 0 || !b.modes[0].quiet() || !b.modes[1].quiet()
+            });
+            *o = roar + hiss + crackle * level * 1.6 + big + beams * level * 0.9;
         }
         out.len()
+    }
+}
+
+/// A burning building or a big tree coming down: beams groaning and snapping under the load
+/// for about a second, then the crash (a deep thump, timber splintering, debris rattling down
+/// for a few seconds) and the flames flaring up in a rush of air. Mono, one shot; bigger (more
+/// fuel) is deeper, louder and longer.
+pub struct CollapseSound {
+    fs: f32,
+    rng: Noise,
+    t: u32,
+    /// Sample the crash lands on, and the last sample.
+    crash: u32,
+    end: u32,
+    tail_s: f32,
+    loud: f32,
+    /// Scales pitches: lower for bigger.
+    pitch: f32,
+    groans: [CreakVoice; 3],
+    groan_modes: [Resonator; 3],
+    thump: [Resonator; 2],
+    thump_noise: Biquad,
+    thump_env: f32,
+    thump_decay: f32,
+    flare: [Biquad; 2],
+    flare_lp: OnePole,
+    hiss: Biquad,
+    hits: Vec<Knock>,
+    /// Pieces bouncing: samples until they land again, and how hard.
+    bounces: Vec<(u32, f32)>,
+}
+
+/// One timber under strain: stick-slip pulses gliding up in pitch as the load grows.
+#[derive(Clone, Copy)]
+struct CreakVoice {
+    start: f32,
+    f0: f32,
+    rise: f32,
+    phase: f32,
+    amp: f32,
+}
+
+/// A piece of wood hitting something, or a splinter: a filtered burst and a couple of modes.
+struct Knock {
+    filter: Biquad,
+    burst: f32,
+    decay: f32,
+    modes: [Resonator; 2],
+    weight: f32,
+}
+
+/// Most knocks ringing at once in a collapse.
+const MAX_KNOCKS: usize = 40;
+
+impl CollapseSound {
+    /// `fuel_kg`: how much was burning (a shed ≈ 150, a house ≈ 400–800, a mill or a barn
+    /// 1000+).
+    pub fn new(fs: f32, fuel_kg: f32, seed: u64) -> Self {
+        let mut rng = Noise::new(seed);
+        let fuel = fuel_kg.clamp(20.0, 20_000.0);
+        let k = (fuel / 400.0).clamp(0.1, 25.0);
+        let grow = (1.0 + fuel / 100.0).ln();
+        let groan_s = (0.55 + 0.32 * grow).min(1.8);
+        let tail_s = (1.4 + 0.75 * grow).min(5.0);
+        let pitch = k.powf(-0.12);
+        let mut voice = |start: f32| CreakVoice {
+            start,
+            f0: rng.range(55.0, 120.0) * pitch,
+            rise: rng.range(0.15, 0.6),
+            phase: 0.0,
+            amp: rng.range(0.5, 1.0),
+        };
+        let groans = [voice(0.0), voice(0.25), voice(0.55)];
+        let groan_modes = [
+            Resonator::new(fs, rng.range(140.0, 190.0) * pitch, 0.12),
+            Resonator::new(fs, rng.range(330.0, 420.0) * pitch, 0.07),
+            Resonator::new(fs, rng.range(800.0, 1_000.0) * pitch, 0.04),
+        ];
+        let crash = (groan_s * fs) as u32;
+        Self {
+            fs,
+            t: 0,
+            crash,
+            end: crash + ((tail_s + 1.6) * fs) as u32,
+            tail_s,
+            loud: (0.32 * k.powf(0.28)).min(0.85),
+            pitch,
+            groans,
+            groan_modes,
+            thump: [
+                Resonator::new(fs, rng.range(36.0, 50.0) * pitch, 0.55),
+                Resonator::new(fs, rng.range(70.0, 95.0) * pitch, 0.3),
+            ],
+            thump_noise: Biquad::lowpass(fs, 320.0 * pitch, 0.7),
+            thump_env: 0.0,
+            thump_decay: decay_coef(fs, 0.6 + 0.2 * grow),
+            flare: [
+                Biquad::bandpass(fs, 300.0, 0.6),
+                Biquad::bandpass(fs, 300.0, 0.6),
+            ],
+            flare_lp: OnePole::new(fs, 3.0),
+            hiss: Biquad::highpass(fs, 3_500.0, 0.7),
+            hits: Vec::with_capacity(MAX_KNOCKS),
+            bounces: Vec::with_capacity(16),
+            rng,
+        }
+    }
+
+    /// Seconds from start to the crash.
+    pub fn crash_secs(&self) -> f32 {
+        self.crash as f32 / self.fs
+    }
+
+    /// Whole length, seconds.
+    pub fn secs(&self) -> f32 {
+        self.end as f32 / self.fs
+    }
+
+    /// A knock: `splinter` is a sharp crack, otherwise a piece of timber landing.
+    fn knock(&mut self, amp: f32, splinter: bool) {
+        if self.hits.len() >= MAX_KNOCKS {
+            return;
+        }
+        let fs = self.fs;
+        let r = &mut self.rng;
+        let (bf, q, t60, f, weight) = if splinter {
+            (
+                r.range(900.0, 4_200.0),
+                1.1,
+                r.range(0.003, 0.012),
+                r.range(500.0, 1_200.0),
+                0.15,
+            )
+        } else {
+            (
+                r.range(300.0, 1_400.0),
+                0.8,
+                r.range(0.006, 0.02),
+                r.range(120.0, 600.0) * self.pitch,
+                0.6,
+            )
+        };
+        self.hits.push(Knock {
+            filter: Biquad::bandpass(fs, bf, q),
+            burst: amp,
+            decay: decay_coef(fs, t60),
+            modes: [
+                Resonator::new(fs, f, r.range(0.03, 0.12)),
+                Resonator::new(fs, f * r.range(2.2, 3.1), 0.03),
+            ],
+            weight,
+        });
+    }
+}
+
+impl Sound for CollapseSound {
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let fs = self.fs;
+        let mut n = 0;
+        for o in out.iter_mut() {
+            if self.t >= self.end {
+                break;
+            }
+            let t = self.t;
+            let secs = t as f32 / fs;
+            let crash_s = self.crash as f32 / fs;
+            let mut x = 0.0;
+
+            if t < self.crash {
+                // --- the strain: timbers groaning, small snaps coming faster
+                let u = secs / crash_s;
+                let mut excite = 0.0;
+                for g in &mut self.groans {
+                    if u < g.start {
+                        continue;
+                    }
+                    let v = (u - g.start) / (1.0 - g.start).max(1e-3);
+                    let env = (v * 4.0).min(1.0) * g.amp * (0.4 + 0.6 * v);
+                    g.phase += g.f0 * (1.0 + g.rise * v) / fs * self.rng.range(0.85, 1.15);
+                    if g.phase >= 1.0 {
+                        g.phase -= 1.0;
+                        excite += env * self.rng.range(0.5, 1.0);
+                    }
+                }
+                for (m, w) in self.groan_modes.iter_mut().zip([1.0, 0.6, 0.3]) {
+                    x += m.process(excite) * w * 0.09;
+                }
+                if self.rng.chance((2.0 + 30.0 * u * u) / fs) {
+                    let a = self.rng.range(0.1, 0.35) * (0.4 + u);
+                    self.knock(a, true);
+                }
+            } else {
+                // Let the strained timbers ring out.
+                for (m, w) in self.groan_modes.iter_mut().zip([1.0, 0.6, 0.3]) {
+                    x += m.process(0.0) * w * 0.09;
+                }
+                let after = secs - crash_s;
+                if t == self.crash {
+                    // --- the crash
+                    self.thump[0].process(2.2);
+                    self.thump[1].process(1.3);
+                    self.thump_env = 1.0;
+                    for _ in 0..6 {
+                        let a = self.rng.range(0.4, 1.0);
+                        self.knock(a, false);
+                    }
+                }
+                // Splintering in the first half second, then debris thinning out.
+                let splinter_rate = 90.0 * (-after / 0.25).exp();
+                if self.rng.chance(splinter_rate / fs) {
+                    let a = self.rng.range(0.2, 0.7) * (-after / 0.4).exp();
+                    self.knock(a, true);
+                }
+                let fall = (1.0 - after / self.tail_s).max(0.0);
+                let debris_rate = 35.0 * fall.powf(1.3);
+                if self.rng.chance(debris_rate / fs) {
+                    let a = self.rng.range(0.08, 0.6) * fall.powf(0.5);
+                    let splinter = self.rng.chance(0.25);
+                    self.knock(a, splinter);
+                    // Timber pieces bounce once or twice as they settle.
+                    if !splinter && self.bounces.len() < 16 && self.rng.chance(0.6) {
+                        let d = (self.rng.range(0.05, 0.14) * fs) as u32;
+                        self.bounces.push((d, a * self.rng.range(0.3, 0.55)));
+                    }
+                }
+                let tn = self.thump_noise.process(self.rng.white()) * self.thump_env;
+                self.thump_env *= self.thump_decay;
+                x += self.thump[0].process(0.0) * 0.55 + self.thump[1].process(0.0) * 0.3 + tn;
+
+                // --- the flare: air rushing into the opened fire, rising in pitch
+                let fa = (after / 0.3).min(1.0) * (-(after - 0.3).max(0.0) / 0.9).exp();
+                if fa > 1e-4 {
+                    let fc = 140.0 + 480.0 * (after / 0.8).min(1.0);
+                    if t.is_multiple_of(64) {
+                        self.flare[0].retune(Biquad::bandpass(fs, fc * self.pitch, 0.6));
+                        self.flare[1].retune(Biquad::bandpass(fs, fc * 2.6 * self.pitch, 0.9));
+                    }
+                    let swell = (1.0 + 1.5 * self.flare_lp.process(self.rng.white())).max(0.2);
+                    let w = self.rng.white();
+                    x += (self.flare[0].process(w) * 0.9 + self.flare[1].process(w) * 0.2)
+                        * fa
+                        * swell;
+                    // Sparks and embers thrown up.
+                    x += self.hiss.process(self.rng.white()) * fa * 0.02;
+                    if self.rng.chance(60.0 * fa / fs) {
+                        let a = self.rng.range(0.05, 0.25) * fa;
+                        self.knock(a, true);
+                    }
+                }
+            }
+
+            let mut i = 0;
+            while i < self.bounces.len() {
+                if self.bounces[i].0 == 0 {
+                    let (_, a) = self.bounces.swap_remove(i);
+                    self.knock(a, false);
+                    if a > 0.05 && self.rng.chance(0.5) {
+                        let d = (self.rng.range(0.04, 0.1) * fs) as u32;
+                        self.bounces.push((d, a * 0.45));
+                    }
+                } else {
+                    self.bounces[i].0 -= 1;
+                    i += 1;
+                }
+            }
+            let mut hits = 0.0;
+            for h in &mut self.hits {
+                let n = self.rng.white() * h.burst;
+                let b = h.filter.process(n);
+                // The wood's body rings from the whole hit, not just the click's band.
+                hits +=
+                    b + (h.modes[0].process(n * 0.25) + h.modes[1].process(n * 0.12)) * h.weight;
+                h.burst *= h.decay;
+            }
+            self.hits
+                .retain(|h| h.burst > 1e-4 || !h.modes[0].quiet() || !h.modes[1].quiet());
+            x += hits;
+
+            // Fade the last part so the tail never cuts off.
+            let left = (self.end - t) as f32 / fs;
+            // The crash of the biggest buildings is saturated rather than clipped.
+            *o = crate::dsp::soft_clip(x * self.loud) * (left / 0.5).min(1.0);
+            self.t += 1;
+            n += 1;
+        }
+        n
     }
 }
 
@@ -747,6 +1122,54 @@ mod tests {
             "{camp} {house} {forest}"
         );
         assert!(forest < 0.6, "{forest}");
+    }
+
+    #[test]
+    fn big_fires_rumble_low_and_crack_beams() {
+        // Energy below 120 Hz relative to the whole: a burning house has a deep rumble a
+        // bonfire lacks.
+        let low_share = |size: f32| {
+            let mut f = FireSound::new(FS, 11);
+            f.set_param("size", size);
+            let mut out = vec![0.0; (FS * 8.0) as usize];
+            f.fill(&mut out);
+            let x = &out[(FS * 2.0) as usize..];
+            let mut lp = Biquad::lowpass(FS, 120.0, 0.7);
+            let low: f32 = x.iter().map(|v| lp.process(*v).powi(2)).sum();
+            let all: f32 = x.iter().map(|v| v * v).sum();
+            assert!(x.iter().all(|v| v.is_finite() && v.abs() < 1.0), "{size}");
+            low / all
+        };
+        let (bonfire, house) = (low_share(5.0), low_share(300.0));
+        assert!(house > bonfire * 1.5, "bonfire {bonfire} house {house}");
+        assert!(FireSound::bigness(5.0) == 0.0 && FireSound::bigness(300.0) == 1.0);
+    }
+
+    #[test]
+    fn collapses_crash_louder_and_longer_with_more_fuel() {
+        let render = |fuel: f32| {
+            let mut c = CollapseSound::new(FS, fuel, 3);
+            let crash = c.crash_secs();
+            let mut out = vec![0.0; (FS * 12.0) as usize];
+            let n = c.fill(&mut out);
+            out.truncate(n);
+            assert!(out.iter().all(|v| v.is_finite() && v.abs() < 1.0), "{fuel}");
+            // Level just after the crash vs. the strain before it.
+            let seg = |a: f32, b: f32| {
+                let x = &out[(a * FS) as usize..((b * FS) as usize).min(out.len())];
+                (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+            };
+            (n as f32 / FS, seg(crash, crash + 0.5), seg(0.0, crash))
+        };
+        let (shed_len, shed, shed_strain) = render(150.0);
+        let (mill_len, mill, _) = render(1_500.0);
+        assert!(mill_len > shed_len + 0.5, "{shed_len} {mill_len}");
+        assert!(mill > shed * 1.2, "{shed} {mill}");
+        assert!(
+            shed > shed_strain * 2.0,
+            "the crash is the loud part: {shed_strain} {shed}"
+        );
+        assert!(shed_len > 3.0, "{shed_len}");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use engine_core::math::{DVec3, IVec2, Vec3};
 use engine_core::prelude::*;
 use engine_world::{BurnState, Combustible, Env};
 
-use crate::ambience::FireSound;
+use crate::ambience::{CollapseSound, FireSound};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
 /// Fires farther away than this aren't played, meters.
@@ -24,6 +24,10 @@ const PATCH_M: f64 = 10.0;
 const SCAN_INTERVAL: f64 = 0.25;
 /// A burning area within this of a playing ground fire is that fire (moved or grown), meters.
 const MATCH_M: f64 = 8.0;
+/// Burning things with at least this much fuel come down with a crash when they burn out, kg.
+pub const COLLAPSE_FUEL_KG: f32 = 150.0;
+/// Burning things farther away than this are not watched for a collapse, meters.
+const COLLAPSE_RANGE_M: f64 = 400.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FireKey {
@@ -46,6 +50,8 @@ struct Fire {
 pub(crate) struct FireAmbience {
     voices: Vec<Playing>,
     next_scan: f64,
+    /// Big things burning: the most fuel seen while they burned and where they are.
+    burning: HashMap<Entity, (f32, DVec3)>,
 }
 
 struct Playing {
@@ -102,9 +108,17 @@ pub(crate) fn fire_ambience(
         for v in state.voices.drain(..) {
             audio.stop(v.id, 1.0);
         }
+        state.burning.clear();
         return;
     }
     let listener = audio.listener_position();
+    watch_collapses(
+        &mut audio,
+        &objects,
+        listener,
+        &mut state.burning,
+        &mut cues,
+    );
     let mut fires = gather_fires(&env, &objects, listener);
 
     // Loudest first; a fire already playing gets a head start so two similar fires don't
@@ -169,6 +183,78 @@ pub(crate) fn fire_ambience(
         keep
     });
     state.voices.extend(started);
+}
+
+/// Big burning things that burn out (or are removed while burning) come down: play the crash.
+fn watch_collapses(
+    audio: &mut Audio,
+    objects: &Query<(Entity, &GlobalTransform, &Combustible)>,
+    listener: DVec3,
+    burning: &mut HashMap<Entity, (f32, DVec3)>,
+    cues: &mut MessageWriter<AudioCue>,
+) {
+    let mut fallen: Vec<(f32, DVec3)> = Vec::new();
+    for (e, t, c) in objects {
+        let p = t.translation();
+        match c.state {
+            BurnState::Burning if p.distance(listener) < COLLAPSE_RANGE_M => {
+                let b = burning.entry(e).or_insert((0.0, p));
+                b.0 = b.0.max(c.fuel_kg);
+                b.1 = p;
+            }
+            BurnState::Burnt => {
+                if let Some((fuel, _)) = burning.remove(&e)
+                    && fuel >= COLLAPSE_FUEL_KG
+                {
+                    fallen.push((fuel, p));
+                }
+            }
+            _ => {}
+        }
+    }
+    burning.retain(|e, (fuel, p)| match objects.get(*e) {
+        Ok((_, t, c)) => {
+            matches!(c.state, BurnState::Burning)
+                && t.translation().distance(listener) < COLLAPSE_RANGE_M * 1.2
+        }
+        Err(_) => {
+            // Despawned while burning: it came down.
+            if *fuel >= COLLAPSE_FUEL_KG {
+                fallen.push((*fuel, *p));
+            }
+            false
+        }
+    });
+    for (fuel, p) in fallen {
+        play_collapse(audio, p, fuel, cues);
+    }
+}
+
+/// Play a collapse of `fuel_kg` at `p`.
+pub(crate) fn play_collapse(
+    audio: &mut Audio,
+    p: DVec3,
+    fuel_kg: f32,
+    cues: &mut MessageWriter<AudioCue>,
+) -> VoiceId {
+    let seed = audio.next_seed();
+    let sound = CollapseSound::new(audio.sample_rate(), fuel_kg, seed);
+    let r = (1.5 + 0.25 * fuel_kg.max(0.0).cbrt()).min(10.0);
+    let id = audio.play(
+        sound,
+        PlayOptions::at(p)
+            .range(r, COLLAPSE_RANGE_M as f32 + 100.0)
+            .reverb(0.45),
+    );
+    if !id.is_none() {
+        cues.write(AudioCue {
+            voice: id,
+            position: Some(p),
+            name: "fire.collapse".into(),
+            loudness: (0.4 * (fuel_kg / 400.0).max(0.0).powf(0.28)).min(1.0),
+        });
+    }
+    id
 }
 
 /// Every fire within [`FIRE_RANGE_M`] of `listener`.

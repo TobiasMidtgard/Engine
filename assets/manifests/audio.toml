@@ -569,3 +569,214 @@ sha256 = "c89e1d72d834ccdae66700de129015d841c68e1b6a9bc1a492b5aeef626b20b3"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Yoyodaman234/sounds/349078/"
 author = "Yoyodaman234"
+
+# ---- RPG wave 2: music (assets/audio/music.json picks them by mood) and ambience beds for
+# the tavern, caravanserai, fire and mill. Without them the music is silent and the beds are
+# synthesized.
+
+# Music, dawn: soft acoustic guitar and bass, 0:56.
+[[file]]
+path = "audio/music/dawn/theojt_510948.ogg"
+url = "https://cdn.freesound.org/previews/510/510948_6627602-hq.ogg"
+sha256 = "bea8ac06547e8baa3085cb747555b911f813de18077832e4675353d0b1ee6550"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TheoJT/sounds/510948/"
+author = "TheoJT"
+
+# Music, dawn: pan flutes, harp and piccolo.
+[[file]]
+path = "audio/music/dawn/tozan_perustyle3.ogg"
+url = "https://opengameart.org/sites/default/files/perustyle3.ogg"
+sha256 = "bf374dd7ffc106c78f579044f67a82e3db68fe9c463f67d7b67078e4686ad9da"
+license = "CC0-1.0"
+source = "https://opengameart.org/node/155402"
+author = "Tozan"
+
+# Music, village by day: soft fantasy village theme.
+[[file]]
+path = "audio/music/village/zhelanov_new_sword.ogg"
+url = "https://opengameart.org/sites/default/files/Time%20to%20buy%20a%20new%20sword.ogg"
+sha256 = "07f1124e41763f885bc1eda063de487d28e419954e63d79c4c12b94904c7e763"
+license = "CC-BY-3.0"
+source = "https://opengameart.org/node/72746"
+author = "Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov)"
+
+# Music, village by day: calm dance tune.
+[[file]]
+path = "audio/music/village/yd_tavern.ogg"
+url = "https://opengameart.org/sites/default/files/Tavern.ogg"
+sha256 = "d8171fc382bce5ea8e490ed5711d6349cf3f83c7a0493dcd2d9e67cb6858e6a4"
+license = "CC0-1.0"
+source = "https://opengameart.org/content/tavern-0"
+author = "yd"
+
+# Music, tavern (played in the room): a live 14th-century saltarello, fiddle, hurdy-gurdy, drum.
+[[file]]
+path = "audio/music/tavern/kyster_saltarello_197115.ogg"
+url = "https://cdn.freesound.org/previews/197/197115_646701-hq.ogg"
+sha256 = "74cb94093792d01878698fca61fbca894f1fabb061fddf813ed7d048908392ba"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Kyster/sounds/197115/"
+author = "Kyster (band Pøbel)"
+
+# Music, tavern, quiet evening: Machaut's Douce Dame Jolie played live.
+[[file]]
+path = "audio/music/tavern/kyster_douce_dame_197360.ogg"
+url = "https://cdn.freesound.org/previews/197/197360_646701-hq.ogg"
+sha256 = "7dab951e62bfae0342a9e6ea601e5d42d60253ec492ff080db834d0afd70d026"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Kyster/sounds/197360/"
+author = "Kyster (band Pøbel)"
+
+# Music, tavern: jovial looping pub tune.
+[[file]]
+path = "audio/music/tavern/bobjt_crowded_pub_2025.ogg"
+url = "https://opengameart.org/sites/default/files/crowded_pub_2025.ogg"
+sha256 = "76fd50a38e5b2c124ecfabc9bde24b57edd711d95451a360031c0086cda147be"
+license = "CC0-1.0"
+source = "https://opengameart.org/node/148174"
+author = "Bobjt"
+
+# Music, fight: orchestral battle cue, loops 4.6 s to 88.6 s.
+[[file]]
+path = "audio/music/fight/eastman_battle.ogg"
+url = "https://opengameart.org/sites/default/files/Battle.ogg"
+sha256 = "056536b70a3ff545e92e8acda71753e0e7c8942183707b61d2b2156ed2f38f88"
+license = "CC-BY-3.0"
+source = "https://opengameart.org/content/battle-music-0"
+author = "Peter Eastman"
+
+# Music, fight: heroic battle loop.
+[[file]]
+path = "audio/music/fight/sirkoto51_394261.ogg"
+url = "https://cdn.freesound.org/previews/394/394261_5225777-hq.ogg"
+sha256 = "c32cecc8e7803657e27eb0dc38da9d6f071165685a4e26770232949cf4d29b4c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sirkoto51/sounds/394261/"
+author = "Sirkoto51"
+
+# Music, night road: dark orchestral suspense loop.
+[[file]]
+path = "audio/music/night/awrmacd_387223.ogg"
+url = "https://cdn.freesound.org/previews/387/387223_4724550-hq.ogg"
+sha256 = "1f12a92ab74a73238c6cf7108d8304beadd208b6636797471a9e9eb5e105ca4a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/awrmacd/sounds/387223/"
+author = "awrmacd"
+
+# Music, night road: plucked strings, uneasy and sad.
+[[file]]
+path = "audio/music/night/someweirdo_lonely_mournful.ogg"
+url = "https://opengameart.org/sites/default/files/lonely_mournful_tune.ogg"
+sha256 = "8299a79e17f4b4c097ee68615d1144a0462f089f2d9c62eae8fab4fa5bc976f2"
+license = "CC0-1.0"
+source = "https://opengameart.org/content/a-lonely-and-mournful-tune"
+author = "Some Weirdo"
+
+# Music, the road by day: flute and guitar.
+[[file]]
+path = "audio/music/road/migfus20_561394.ogg"
+url = "https://cdn.freesound.org/previews/561/561394_12295155-hq.ogg"
+sha256 = "8ec17b076e3d864aa26abc27a6185bd81286467869a77b4b16889b506c59fcaa"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Migfus20/sounds/561394/"
+author = "Migfus20"
+
+# Music, sorrow: a dirge, piano and cello into strings and choir.
+[[file]]
+path = "audio/music/sorrow/madgravity_coronach_756313.ogg"
+url = "https://cdn.freesound.org/previews/756/756313_11042058-hq.ogg"
+sha256 = "c692d160fce4ff89e060a62ebc260aecf6c64e379299051dc56f23bb0cec63eb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/MadGravityStudio/sounds/756313/"
+author = "MadGravityStudio"
+
+# Crowd: a full restaurant, talk and clinks, no music.
+[[file]]
+path = "audio/ambience/crowd/bonnyorbit_334140.ogg"
+url = "https://cdn.freesound.org/previews/334/334140_5902878-hq.ogg"
+sha256 = "161b970c2a7b09c716f8704a26c4d3858501053366832093762aaf14d284a7c5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BonnyOrbit/sounds/334140/"
+author = "BonnyOrbit"
+
+# Crowd: bar crowd, no words made out.
+[[file]]
+path = "audio/ambience/crowd/wjb88_828867.ogg"
+url = "https://cdn.freesound.org/previews/828/828867_16550613-hq.ogg"
+sha256 = "1df01faf5fcac9e20146065ffaaa2fe11877556399e6fd071162cf1b2d73a28d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wjb_88/sounds/828867/"
+author = "wjb_88"
+
+# Crowd outdoors: a medieval town, smith, horses, chickens (caravanserai, market).
+[[file]]
+path = "audio/ambience/crowd/ogsoundfx_medieval_city_423119.ogg"
+url = "https://cdn.freesound.org/previews/423/423119_3325582-hq.ogg"
+sha256 = "2bd843a9bc6fd724861c3a7977ef56e70c90506e07b4d19e060311acaf6515c2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/OGsoundFX/sounds/423119/"
+author = "OGsoundFX"
+
+# Caravanserai: donkeys braying in a souk.
+[[file]]
+path = "audio/ambience/crowd/felix_blume_donkeys_246406.ogg"
+url = "https://cdn.freesound.org/previews/246/246406_1661766-hq.ogg"
+sha256 = "cd32486a52d10420d4a095ccc7507abdd7df09ac0564098fef3f8ca6281063b1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/246406/"
+author = "felix.blume"
+
+# Crowd in panic (fire, fight).
+[[file]]
+path = "audio/ambience/crowd/ienba_panic_491405.ogg"
+url = "https://cdn.freesound.org/previews/491/491405_9616576-hq.ogg"
+sha256 = "569cab531568ace3ead784a7c8c1c3fd530a656b2fd319a9b0b4f05725a8fe5f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/IENBA/sounds/491405/"
+author = "IENBA"
+
+# Fire: a large fire burning.
+[[file]]
+path = "audio/ambience/fire/craigsmith_large_fire_483318.ogg"
+url = "https://cdn.freesound.org/previews/483/483318_2524442-hq.ogg"
+sha256 = "4108465f6933d1affb8c27f4e2ef150ec0996e9b9259170c4992b4b1e61fb10c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483318/"
+author = "craigsmith"
+
+# Fire: a wooden building crashing down.
+[[file]]
+path = "audio/ambience/fire/craigsmith_collapse_487142.ogg"
+url = "https://cdn.freesound.org/previews/487/487142_2524442-hq.ogg"
+sha256 = "a5431fc72b8595892d7f15c93fa82684e24a62e92e4e9f26183163a8c6423947"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/487142/"
+author = "craigsmith"
+
+# Fire: large timbers creaking.
+[[file]]
+path = "audio/ambience/fire/craigsmith_creak_483355.ogg"
+url = "https://cdn.freesound.org/previews/483/483355_2524442-hq.ogg"
+sha256 = "8d415c7bc3a00b22a1b8f3a7659f2e2c1f5783a0640f92b6f042162739a07e03"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483355/"
+author = "craigsmith"
+
+# Mill: an old water wheel turning.
+[[file]]
+path = "audio/ambience/mill/tombinambur_waterwheel_344180.ogg"
+url = "https://cdn.freesound.org/previews/344/344180_4794043-hq.ogg"
+sha256 = "c661c1e6589b9077ab0e6396da6618c3e699c51a275c5a9f503b73a297868662"
+license = "CC0-1.0"
+source = "https://freesound.org/people/tombinambur/sounds/344180/"
+author = "tombinambur"
+
+# Mill: water pouring over a weir.
+[[file]]
+path = "audio/ambience/mill/benniknop_weir_351359.ogg"
+url = "https://cdn.freesound.org/previews/351/351359_2821704-hq.ogg"
+sha256 = "445979e15ade26211aa4558b38f4438197483bce9c119518c2f7aee81b61eab0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/benniknop/sounds/351359/"
+author = "benniknop"
