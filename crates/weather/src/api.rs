@@ -317,6 +317,15 @@ pub(crate) fn register(app: &mut App) {
          hours_per_second (0 stops time), moon_phase (0 new, 0.5 full).",
         r#"{"hour": 18.0, "day_of_year": 80, "hours_per_second": 0.0, "moon_phase": 0.5}"#,
         |world, args| {
+            // A game that keeps a GameClock owns the time: set that, and the sky follows it.
+            if let Some(mut clock) = world.get_resource_mut::<engine_world::GameClock>() {
+                if let Some(h) = f32_arg(&args, "hour") {
+                    clock.set_hour(h as f64);
+                }
+                if let Some(s) = f32_arg(&args, "hours_per_second") {
+                    clock.timescale = (s as f64 * 3600.0).max(0.0);
+                }
+            }
             let mut sky = world.resource_mut::<Sky>();
             if let Some(h) = f32_arg(&args, "hour") {
                 sky.hour = h.rem_euclid(24.0);

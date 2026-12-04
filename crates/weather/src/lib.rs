@@ -160,6 +160,41 @@ mod tests {
     }
 
     #[test]
+    fn the_sky_follows_a_games_clock_and_its_waits() {
+        let mut app = app();
+        app.world
+            .resource_mut::<Time>()
+            .set_source(engine_core::time::TimeSource::Manual {
+                step_secs: 1.0 / 30.0,
+            });
+        app.world.insert_resource(engine_world::GameClock {
+            timescale: 0.0,
+            ..engine_world::GameClock::at(10, 18.5)
+        });
+        app.update_n(6);
+        let sky = *app.world.resource::<Sky>();
+        assert!((sky.hour - 18.5).abs() < 1e-3, "{sky:?}");
+        assert!((sky.day_of_year - 90.77).abs() < 0.01, "{sky:?}");
+        let phase = sky.moon_phase;
+        app.world
+            .write_message(engine_world::WaitRequest { hours: 11.5 });
+        app.update_n(4);
+        let sky = *app.world.resource::<Sky>();
+        let state = app.world.resource::<WeatherState>();
+        assert!((sky.hour - 6.0).abs() < 1e-3, "{sky:?}");
+        assert!((state.time_of_day_h - 6.0).abs() < 1e-3);
+        let moved = (sky.moon_phase - phase).rem_euclid(1.0);
+        assert!((moved - 11.5 / (sky::LUNAR_MONTH_DAYS * 24.0)).abs() < 1e-4);
+        // The weather's clock API sets the game's clock.
+        call_api(&mut app.world, "weather.time", json!({"hour": 21.0})).unwrap();
+        app.update_n(4);
+        let clock = *app.world.resource::<engine_world::GameClock>();
+        assert_eq!(clock.day(), 11);
+        assert!((clock.hour() - 21.0).abs() < 1e-6);
+        assert!((app.world.resource::<Sky>().hour - 21.0).abs() < 1e-3);
+    }
+
+    #[test]
     fn a_storm_dims_the_sun_but_by_day_it_outshines_the_moon() {
         // The renderer lights the sky, haze and fog with its brightest directional light; a
         // storm at nine in the morning must not hand that to the third-quarter moon.

@@ -22,6 +22,8 @@
 //! * **World shifts** ([`shift`]): when the world is re-anchored (floating origin, a new
 //!   planet's frame), [`WorldShift`] says how; this crate moves everything the contracts hold
 //!   and modules move their own caches.
+//! * **Time** ([`clock`]): the game's [`GameClock`] (day, hour, timescale), [`WaitRequest`] to
+//!   pass time and [`TimeSkipped`] for modules to catch up.
 //! * **Streaming** ([`stream`]): the world in cells that load around [`StreamingSource`]s;
 //!   [`StreamedCells`] says which are in.
 //! * **Combustible** ([`Combustible`]): anything that can burn, declared by its owner (foliage,
@@ -38,6 +40,7 @@
 pub mod air;
 pub mod animation;
 pub mod character;
+pub mod clock;
 pub mod combat;
 pub mod cover;
 pub mod environment;
@@ -61,6 +64,7 @@ pub use character::{
     FurCoat, FurCoatDrawer, FurStyle, HairBody, HairBodyPart, HairCapsule, HairGuide, HairGuides,
     HairGuidesPosed, HandControls, HandPose, HandShape, Outfit, draws_appearances, draws_fur_coats,
 };
+pub use clock::{GameClock, TimeSkipped, WaitRequest, hour_in};
 pub use combat::{
     Approach, AttackPhase, AttackWindow, BodyHit, BodyInjuries, BodyZone, CombatDifficulty,
     CombatSkills, CuttingEdge, DifficultyTier, ItemClass, Knockback, Loadout, MeleeContact,
@@ -302,6 +306,7 @@ impl Plugin for WorldPlugin {
         physics::register(app);
         animation::register(app);
         character::register(app);
+        clock::register(app);
         combat::register(app);
         locomotion::register(app);
         terrain::register(app);

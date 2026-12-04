@@ -6,6 +6,10 @@
 //! * A game that lights its world with its own, untagged directional light keeps full control:
 //!   the clock then leaves the lights and the time in [`WeatherState`] alone, and the weather
 //!   reads the time from there. Tag your light with [`SunLight`] to hand it to the clock.
+//!
+//! A game that keeps time inserts engine_world's `GameClock`: the sky clock then follows it
+//! (hour, day of the year, rate) instead of running its own, and the moon moves on by the hours
+//! that pass, waits and sleeps too. `weather.time` then sets the game clock.
 
 use engine_core::math::{Quat, Vec3, smoothstep};
 use engine_core::prelude::*;
@@ -156,6 +160,8 @@ pub(crate) fn sky_system(
     mut moons: Query<(&mut Transform, &mut DirectionalLight), (With<MoonLight>, Without<SunLight>)>,
     sun_source: Option<Res<engine_world::SunSource>>,
     moon_source: Option<Res<engine_world::MoonSource>>,
+    game_clock: Option<Res<engine_world::GameClock>>,
+    mut clock_seen: Local<Option<f64>>,
 ) {
     let in_charge = !suns.is_empty();
     if !in_charge {
@@ -169,7 +175,21 @@ pub(crate) fn sky_system(
         return;
     }
 
-    if sky.hours_per_second != 0.0 {
+    if let Some(clock) = game_clock {
+        // RPG wave 1 (lead, 2026-12-04): a game that keeps a GameClock owns the time; the sky
+        // stands where it says, and the moon moves on by the hours that passed, waits too.
+        let hours = clock_seen.map_or(0.0, |seen| (clock.seconds - seen) / 3600.0);
+        *clock_seen = Some(clock.seconds);
+        let mut s = *sky;
+        s.hour = clock.hour() as f32;
+        s.day_of_year = clock.day_of_year() as f32;
+        s.hours_per_second = (clock.timescale / 3600.0) as f32;
+        if hours > 0.0 {
+            let lunar_h = LUNAR_MONTH_DAYS as f64 * 24.0;
+            s.moon_phase = (s.moon_phase as f64 + hours / lunar_h).rem_euclid(1.0) as f32;
+        }
+        *sky = s;
+    } else if sky.hours_per_second != 0.0 {
         let hours = sky.hours_per_second * time.delta_secs();
         let mut s = *sky;
         s.hour += hours;
