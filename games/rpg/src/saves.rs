@@ -285,7 +285,8 @@ pub fn load(world: &mut World, id: &str) -> Result<(), String> {
     }
     engine_ui::screens::hide_all(world, &[], true);
     if hero(world).is_none() {
-        flow::spawn_hero(world, stage::SPAWN)?;
+        let feet = world.resource::<stage::Site>().at(stage::SPAWN);
+        flow::spawn_hero(world, feet)?;
     }
     world.resource_mut::<Loading>().0 = Some(slot.into());
     world.write_message(LoadRequest { slot: slot.into() });

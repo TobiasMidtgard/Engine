@@ -25,6 +25,9 @@ struct Step {
 #[derive(Resource, Debug, Clone)]
 pub struct Tour {
     pub dir: PathBuf,
+    /// Shoot only the steps whose names start with one of these (`--shots 05,09`); the others
+    /// still run, a few frames each. Empty: all.
+    pub only: Vec<String>,
     step: usize,
     waited: u32,
     entered: bool,
@@ -67,7 +70,8 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 let _ = flow::creation_action(w, "origin:valley_hand");
                 let _ = flow::begin(w);
-                let _ = flow::spawn_hero(w, stage::SPAWN);
+                let feet = w.resource::<stage::Site>().at(stage::SPAWN);
+                let _ = flow::spawn_hero(w, feet);
             },
             frames: 70,
             check: None,
@@ -75,7 +79,8 @@ fn steps() -> Vec<Step> {
         Step {
             name: "05_farmhouse",
             enter: |w| {
-                let _ = flow::spawn_hero(w, DVec3::new(-6.6, 0.21, -7.4));
+                let feet = w.resource::<stage::Site>().at(DVec3::new(-6.6, 0.21, -7.4));
+                let _ = flow::spawn_hero(w, feet);
             },
             frames: 60,
             check: None,
@@ -173,7 +178,8 @@ fn quickload_start(w: &mut World) {
     call(w, "rpg.give", json!({"item": "great_axe"}));
     call(w, "rpg.grant_xp", json!({"xp": 500}));
     call(w, "rpg.drop", json!({"item": "apple"}));
-    let _ = flow::spawn_hero(w, DVec3::new(9.0, 0.0, 2.0));
+    let feet = w.resource::<stage::Site>().at(DVec3::new(9.0, 0.0, 2.0));
+    let _ = flow::spawn_hero(w, feet);
     if let Err(e) = saves::load(w, "quicksave") {
         tracing::warn!("tour: quickload: {e}");
     }
@@ -308,7 +314,7 @@ fn quickload_check(w: &mut World) {
 }
 
 /// Adds the tour: fixed time steps and the shot runner.
-pub fn install(app: &mut App, dir: PathBuf) {
+pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>) {
     let _ = std::fs::create_dir_all(&dir);
     app.world
         .resource_mut::<Time>()
@@ -317,6 +323,7 @@ pub fn install(app: &mut App, dir: PathBuf) {
         });
     app.insert_resource(Tour {
         dir,
+        only,
         step: 0,
         waited: 0,
         entered: false,
@@ -333,6 +340,10 @@ fn hero_built(world: &mut World) -> bool {
 }
 
 fn run(world: &mut World) {
+    // The Valley builds a step a frame after startup: the tour starts once it stands.
+    if showcase::building(world) {
+        return;
+    }
     let steps = steps();
     let mut tour = world.resource::<Tour>().clone();
     let Some(step) = steps.get(tour.step) else {
@@ -358,6 +369,16 @@ fn run(world: &mut World) {
     }
     if hero_built(world) {
         tour.waited += 1;
+    }
+    let shoot = tour.only.is_empty() || tour.only.iter().any(|p| step.name.starts_with(p));
+    if !shoot {
+        // Passed through: a few frames for what it started (a save written, a load).
+        if tour.waited >= 3 {
+            tour.step += 1;
+            tour.entered = false;
+        }
+        world.insert_resource(tour);
+        return;
     }
     if tour.waited >= step.frames {
         if let Some(check) = step.check {

@@ -1,7 +1,11 @@
-//! The world until the Valley can be loaded: a fenced farm yard on open grass, a farmhouse you
-//! walk into (a [`Room`] with a door [`Portal`], so it is an interior without a load), a shed,
-//! a well, trees round about, things to pick up and containers whose contents are rolled from
-//! the leveled lists the first time they are opened.
+//! The farm: a fenced yard, a farmhouse you walk into (a [`Room`] with a door [`Portal`], so it
+//! is an interior without a load), a shed, a well, things to pick up and containers whose
+//! contents are rolled from the leveled lists the first time they are opened.
+//!
+//! It stands in the Valley (the showcase's world, loaded as a library) on the flat pad east of
+//! the village where the showcase's cloth yard is when its demos run, or alone on open grass
+//! ringed by trees (`--yard`: quick to start, for tests). It is built round its own origin and
+//! moved to the [`Site`].
 //!
 //! Everything the player can change here has a [`PersistentId`] from its name, the same on
 //! every run, so a save finds it again (`saves`).
@@ -13,7 +17,45 @@ use engine::world::physics::{Collider, RigidBody};
 use engine::world::{PersistentId, Saved};
 use engine_rpg::{ItemContainer, WorldItem};
 
-/// Where a new character stands (feet).
+/// Where the farm stands.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct Site {
+    /// The yard's center on the ground, in the world.
+    pub origin: DVec3,
+    /// In the Valley (the Valley gives the ground, the grass and the trees).
+    pub valley: bool,
+}
+
+impl Site {
+    /// On the Valley's pad east of the village (its cloth yard's, flat at 0 m).
+    pub const VALLEY: Site = Site {
+        origin: DVec3::new(125.0, 0.0, -35.0),
+        valley: true,
+    };
+    /// Alone on open grass at the world's origin.
+    pub const ALONE: Site = Site {
+        origin: DVec3::ZERO,
+        valley: false,
+    };
+
+    /// A point of the farm (its own frame) in the world.
+    pub fn at(&self, local: DVec3) -> DVec3 {
+        self.origin + local
+    }
+
+    /// A point of the world in the farm's frame.
+    pub fn local(&self, world: DVec3) -> DVec3 {
+        world - self.origin
+    }
+}
+
+impl Default for Site {
+    fn default() -> Self {
+        Self::ALONE
+    }
+}
+
+/// Where a new character stands (feet, the farm's frame).
 pub const SPAWN: DVec3 = DVec3::new(1.5, 0.0, 7.0);
 /// The farmhouse's room name (scripts, quests and saves use it).
 pub const FARMHOUSE: &str = "yard.farmhouse";
@@ -98,6 +140,97 @@ fn prop(
         .id()
 }
 
+/// Window size (width, height) and sill height over the floor, m.
+const WINDOW: (f64, f64, f64) = (1.0, 0.95, 1.05);
+
+/// A plaster wall `size` (length, height, thickness) standing on `base` (its middle at floor
+/// level), turned `yaw_deg` (0 runs along X), with an open window whose middle is `along` m
+/// from the wall's middle: a [`PortalKind::Window`] between the farmhouse (the side `inside`
+/// is on) and the outside.
+fn window_wall(
+    commands: &mut Commands,
+    name: &str,
+    base: DVec3,
+    yaw_deg: f32,
+    size: [f32; 3],
+    along: f64,
+    inside: DVec3,
+) {
+    let (len, h, t) = (f64::from(size[0]), f64::from(size[1]), f64::from(size[2]));
+    let (ww, wh, sill) = WINDOW;
+    let rot = Quat::from_rotation_y(yaw_deg.to_radians());
+    let place =
+        |x: f64, y: f64| base + (rot * Vec3::new(x as f32, 0.0, 0.0)).as_dvec3() + DVec3::Y * y;
+    let top = sill + wh;
+    // Under the window, over it, and either side of it.
+    block(
+        commands,
+        name,
+        place(0.0, sill * 0.5),
+        [size[0], sill as f32, size[2]],
+        yaw_deg,
+        plaster(),
+    );
+    block(
+        commands,
+        name,
+        place(0.0, (top + h) * 0.5),
+        [size[0], (h - top) as f32, size[2]],
+        yaw_deg,
+        plaster(),
+    );
+    let left = (along - ww * 0.5) + len * 0.5;
+    let right = len * 0.5 - (along + ww * 0.5);
+    block(
+        commands,
+        name,
+        place(-len * 0.5 + left * 0.5, sill + wh * 0.5),
+        [left as f32, wh as f32, size[2]],
+        yaw_deg,
+        plaster(),
+    );
+    block(
+        commands,
+        name,
+        place(len * 0.5 - right * 0.5, sill + wh * 0.5),
+        [right as f32, wh as f32, size[2]],
+        yaw_deg,
+        plaster(),
+    );
+    // A sill and a lintel.
+    for (y, n) in [(sill, "window sill"), (top, "window lintel")] {
+        prop(
+            commands,
+            n,
+            Transform::from_translation(place(along, y)).with_rotation(rot),
+            Shape::Cuboid {
+                size: [(ww + 0.2) as f32, 0.08, (t + 0.12) as f32],
+            },
+            dark_wood(),
+        );
+    }
+    // The opening: light and sound pass, people don't. Its front (+Z) faces the room or the
+    // outside, as the wall is turned.
+    let faces_in = (rot * Vec3::Z).as_dvec3().dot(inside - base) > 0.0;
+    let (front, back) = if faces_in {
+        (FARMHOUSE.to_string(), String::new())
+    } else {
+        (String::new(), FARMHOUSE.to_string())
+    };
+    commands.spawn((
+        Name::new(format!("{name} window")),
+        Transform::from_translation(place(along, sill + wh * 0.5)).with_rotation(rot),
+        Portal {
+            kind: PortalKind::Window,
+            half_size: Vec2::new((ww * 0.5) as f32, (wh * 0.5) as f32),
+            open: 1.0,
+            front,
+            back,
+            ..Default::default()
+        },
+    ));
+}
+
 /// The farmhouse: plaster walls on a stone footing, a plank floor, a door standing open, a hip
 /// roof; inside a table, a bed, a chest and a lamp.
 fn farmhouse(commands: &mut Commands) {
@@ -125,14 +258,16 @@ fn farmhouse(commands: &mut Commands) {
     );
     let hw = f64::from(w) * 0.5;
     let hd = f64::from(d) * 0.5;
-    // Back and side walls.
-    block(
+    // Back and side walls; a window in the back wall over the table and one to the east,
+    // for the morning sun.
+    window_wall(
         commands,
         "farmhouse back wall",
-        at(0.0, wall_y, -hd),
-        [w, h, t],
+        at(0.0, 0.2, -hd),
         0.0,
-        plaster(),
+        [w, h, t],
+        1.2,
+        at(0.0, 1.0, 0.0),
     );
     block(
         commands,
@@ -142,13 +277,14 @@ fn farmhouse(commands: &mut Commands) {
         0.0,
         plaster(),
     );
-    block(
+    window_wall(
         commands,
         "farmhouse east wall",
-        at(hw, wall_y, 0.0),
-        [t, h, d],
+        at(hw, 0.2, 0.0),
+        90.0,
+        [d, h, t],
         0.0,
-        plaster(),
+        at(0.0, 1.0, 0.0),
     );
     // The front wall with a doorway 1.2 m wide, 2.1 m high, left of middle.
     let door_x = -1.2;
@@ -296,9 +432,19 @@ fn farmhouse(commands: &mut Commands) {
         Transform::from_translation(at(1.2, 2.4, -0.6)),
         PointLight {
             color: [1.0, 0.72, 0.42],
-            intensity_lm: 900.0,
+            intensity_lm: 1800.0,
             range: 9.0,
             radius: 0.05,
+        },
+    ));
+    commands.spawn((
+        Name::new("farmhouse hearth glow"),
+        Transform::from_translation(at(3.3, 0.2 + 0.5, -1.8)),
+        PointLight {
+            color: [1.0, 0.5, 0.22],
+            intensity_lm: 1200.0,
+            range: 6.0,
+            radius: 0.2,
         },
     ));
     // The room and its door: indoors without a load.
@@ -469,8 +615,15 @@ fn shed(commands: &mut Commands) {
 }
 
 /// The well, a barrel by the house, herbs by the fence, a fence round it all, a path.
-fn yard(commands: &mut Commands) {
-    // Ground: grass to the horizon, solid underfoot.
+fn yard(commands: &mut Commands, ground: bool) {
+    if ground {
+        ground_plane(commands);
+    }
+    yard_things(commands);
+}
+
+/// Grass to the horizon, solid underfoot (alone; in the Valley the land is the ground).
+fn ground_plane(commands: &mut Commands) {
     prop(
         commands,
         "ground",
@@ -487,6 +640,9 @@ fn yard(commands: &mut Commands) {
         RigidBody::fixed(),
         Collider::cuboid(Vec3::new(300.0, 0.5, 300.0)),
     ));
+}
+
+fn yard_things(commands: &mut Commands) {
     // The path from the gate to the door.
     let path = mat(MaterialPreset::Cobblestone, [0.8, 0.78, 0.74]);
     prop(
@@ -666,15 +822,40 @@ fn container(
         .insert((ItemContainer::with_loot(label, list), stage_id(name), Saved));
 }
 
-/// Builds the yard (`Startup`).
-pub fn build(mut commands: Commands) {
-    yard(&mut commands);
-    farmhouse(&mut commands);
-    shed(&mut commands);
+/// Builds the farm at the [`Site`] (`Startup`).
+pub fn build(world: &mut World) {
+    let site = world.get_resource::<Site>().copied().unwrap_or_default();
+    let before: std::collections::HashSet<Entity> = world.query::<Entity>().iter(world).collect();
+    let mut queue = bevy_ecs::world::CommandQueue::default();
+    {
+        let mut commands = Commands::new(&mut queue, world);
+        yard(&mut commands, !site.valley);
+        farmhouse(&mut commands);
+        shed(&mut commands);
+    }
+    queue.apply(world);
+    if site.origin == DVec3::ZERO {
+        return;
+    }
+    // Everything the farm built is a root in its frame: moved to the site.
+    let built: Vec<Entity> = world
+        .query::<Entity>()
+        .iter(world)
+        .filter(|e| !before.contains(e))
+        .collect();
+    for e in built {
+        if let Some(mut t) = world.get_mut::<Transform>(e) {
+            t.translation += site.origin;
+        }
+    }
 }
 
-/// Trees round the yard, from the foliage module (after its plugin has started).
+/// Trees round the yard alone, from the foliage module (after its plugin has started); the
+/// Valley has its own woods.
 pub fn plant_trees(world: &mut World) {
+    if world.get_resource::<Site>().is_some_and(|s| s.valley) {
+        return;
+    }
     let species = ["oak", "birch", "beech", "rowan", "alder", "spruce", "hazel"];
     let mut n = 0u32;
     for ring in 0..2 {
@@ -699,7 +880,7 @@ pub fn plant_trees(world: &mut World) {
     }
 }
 
-/// Whether a point is inside the farmhouse's walls.
+/// Whether a point (the farm's frame) is inside the farmhouse's walls.
 pub fn in_farmhouse(p: DVec3) -> bool {
     (p.x + 8.0).abs() < 3.9 && (p.z + 9.0).abs() < 2.9 && p.y < 3.4
 }

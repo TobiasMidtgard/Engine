@@ -13,7 +13,7 @@ use engine_ui::input::UiEvent;
 use engine_ui::screens;
 use serde_json::{Value, json};
 
-use crate::stage::{self, SPAWN};
+use crate::stage::{self, SPAWN, Site};
 use crate::{GameArgs, Hero, Phase, saves};
 
 /// The camera that drifts round the yard behind the title.
@@ -86,11 +86,18 @@ pub fn names_for(origin: &str) -> &'static [&'static str] {
 pub fn start(world: &mut World) {
     saves::remember_initial(world);
     stage::plant_trees(world);
+    let site = *world.resource::<Site>();
+    // Over the Valley's own camera (order 0); the pilot's camera, made from this one, is drawn
+    // over it in turn.
+    let mut camera = Camera::perspective(42.0);
+    camera.order = 10;
     world.spawn((
         Name::new("Title camera"),
-        Camera::perspective(42.0),
-        Transform::from_xyz(10.0, 6.5, 15.0).looking_at(DVec3::new(-2.0, 1.4, -6.0), Vec3::Y),
+        camera,
+        title_view(&site, 0.0),
         TitleCamera::default(),
+        // The world streams in and simulates round it until someone plays.
+        engine::world::SimulationFocus { priority: 5 },
     ));
     let args = world.resource::<GameArgs>().clone();
     if args.tour.is_some() {
@@ -194,7 +201,8 @@ pub fn new_game(world: &mut World) {
         ..Default::default()
     };
     world.insert_resource(draft);
-    let hero = match spawn_hero(world, SPAWN) {
+    let feet = world.resource::<Site>().at(SPAWN);
+    let hero = match spawn_hero(world, feet) {
         Ok(e) => e,
         Err(e) => {
             tracing::warn!("new game: {e}");
@@ -509,14 +517,24 @@ pub fn menu_pause(world: &mut World) {
     }
 }
 
+/// The title's view `t` seconds in: swinging slowly to and fro over the yard.
+fn title_view(site: &Site, t: f32) -> Transform {
+    let a = 0.85 + (t * 0.02).sin() * 0.3;
+    let r = 23.0;
+    let eye = DVec3::new(-4.0 + a.cos() as f64 * r, 6.5, -4.0 + a.sin() as f64 * r);
+    Transform::from_translation(site.at(eye))
+        .looking_at(site.at(DVec3::new(-2.0, 1.4, -6.0)), Vec3::Y)
+}
+
 /// The title camera drifts slowly round the yard (`Update`).
-pub fn title_camera(time: Res<Time>, mut q: Query<(&mut Transform, &mut TitleCamera)>) {
+pub fn title_camera(
+    time: Res<Time>,
+    site: Res<Site>,
+    mut q: Query<(&mut Transform, &mut TitleCamera)>,
+) {
     for (mut t, mut cam) in &mut q {
         cam.t += time.real_delta_secs();
-        let a = 0.85 + (cam.t * 0.02).sin() * 0.3;
-        let r = 23.0;
-        let eye = DVec3::new(-4.0 + a.cos() as f64 * r, 6.5, -4.0 + a.sin() as f64 * r);
-        *t = Transform::from_translation(eye).looking_at(DVec3::new(-2.0, 1.4, -6.0), Vec3::Y);
+        *t = title_view(&site, cam.t);
     }
 }
 

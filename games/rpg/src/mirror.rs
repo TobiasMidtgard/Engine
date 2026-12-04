@@ -433,9 +433,13 @@ pub fn hud_data(world: &mut World) {
     let target = world.get_resource::<InteractTarget>().cloned();
     let playtime = world.resource::<crate::saves::Playtime>().secs;
     let phase = *world.resource::<Phase>();
+    let site = world
+        .get_resource::<stage::Site>()
+        .copied()
+        .unwrap_or_default();
     let indoors = world
         .get::<GlobalTransform>(h)
-        .is_some_and(|t| stage::in_farmhouse(t.translation()));
+        .is_some_and(|t| stage::in_farmhouse(site.local(t.translation())));
     let mut d = world.resource_mut::<UiData>();
     let name = if p.name.is_empty() {
         "Wren".to_string()
