@@ -62,6 +62,12 @@ fn main() {
         "showcase.time",
         serde_json::json!({ "hour": 16.0 }),
     );
+    // Clear air: the valley's clouds sit at the shots' heights.
+    call(
+        &mut app,
+        "weather.set",
+        serde_json::json!({ "preset": "clear", "transition_s": 0 }),
+    );
     let (halfbell, mill) = (at("halfbell"), at("burnt_mill"));
     let views = [
         // Above the valley's north rim, down the Bell Road to Halfbell and the foothills.
@@ -89,7 +95,7 @@ fn main() {
             "showcase.look",
             serde_json::json!({ "position": position.to_array(), "target": target.to_array() }),
         );
-        app.update_n(150);
+        app.update_n(60);
         let path = format!("{out}/{name}.png");
         engine::render::capture_now(&mut app.world, &path).expect("capture");
         engine::core::log::info!("{path}");
