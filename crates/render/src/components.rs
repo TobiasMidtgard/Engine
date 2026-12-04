@@ -585,6 +585,40 @@ pub struct SkyLightVolume {
     /// Light fades with the distance to the rectangle, and probe GI's rays pass only through
     /// it. `None`: the whole face. Within ±327 m, to the centimeter.
     pub opening: Option<[[f32; 2]; 2]>,
+    /// More openings, each a rectangle of one face open by its own amount: a house's door and
+    /// windows. With these, light and lamps pass each by how far it is open (see
+    /// [`SkyOpening`]). The faces in `open_faces` keep letting light in through `opening` as
+    /// well. At most 64 openings over the 16 volumes nearest the camera.
+    pub openings: Vec<SkyOpening>,
+}
+
+/// A rectangle of one face of a [`SkyLightVolume`] that lets light through: a door or a
+/// window. Sky light comes in through it, lamps inside light what lies outside through it (and
+/// lamps outside light the inside), and probe GI's rays pass it. A door ajar lets light
+/// through a gap: the rectangle narrows along its first axis toward its middle as `open` falls
+/// (a door at 0.5 is a gap half as wide), and the sky light coming in falls with it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SkyOpening {
+    pub face: BoxFace,
+    /// Lowest and highest corner in the face's own axes, meters from the box's center: (z, y)
+    /// on the x faces, (x, z) on the y faces, (x, y) on the z faces. Within ±327 m, to the
+    /// centimeter.
+    pub min: [f32; 2],
+    pub max: [f32; 2],
+    /// How far open, 0 (shut: a wall) to 1.
+    pub open: f32,
+}
+
+impl Default for SkyOpening {
+    fn default() -> Self {
+        Self {
+            face: BoxFace::PosZ,
+            min: [-0.5, -1.0],
+            max: [0.5, 1.0],
+            open: 1.0,
+        }
+    }
 }
 
 impl Default for SkyLightVolume {
@@ -595,6 +629,7 @@ impl Default for SkyLightVolume {
             fade: 8.0,
             open_faces: Vec::new(),
             opening: None,
+            openings: Vec::new(),
         }
     }
 }
@@ -629,6 +664,18 @@ impl SkyLightVolume {
     /// Let light in only through the rectangle `min..max` of the open faces (see `opening`).
     pub fn with_opening(mut self, min: [f32; 2], max: [f32; 2]) -> Self {
         self.opening = Some([min, max]);
+        self
+    }
+
+    /// A door or window: the rectangle `min..max` of `face`, `open` (0..1) of the way open
+    /// (see [`SkyOpening`]).
+    pub fn with_door(mut self, face: BoxFace, min: [f32; 2], max: [f32; 2], open: f32) -> Self {
+        self.openings.push(SkyOpening {
+            face,
+            min,
+            max,
+            open,
+        });
         self
     }
 }

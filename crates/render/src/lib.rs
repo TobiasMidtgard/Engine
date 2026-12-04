@@ -139,7 +139,7 @@ pub use components::{
     AmbientLight, BoxFace, Camera, DirectionalLight, DitherFade, Exposure, ExtraView, FogShape,
     FogVolume, InstanceRow, MaterialRef, MaxDrawDistance, MeshInstances, MeshRef, MeshRenderer,
     NoMeshLod, NoVirtualGeometry, PointLight, Projection, ResolvedMesh, ShadowOnly,
-    ShadowTexelRange, SkyLightVolume, ViewTarget, Viewport,
+    ShadowTexelRange, SkyLightVolume, SkyOpening, ViewTarget, Viewport,
 };
 pub use depth_of_field::DepthOfField;
 pub use features::{
@@ -207,7 +207,7 @@ pub mod prelude {
         Mesh, MeshInstances, MeshRef, MeshRenderer, MotionBlur, NoMeshLod, NoVirtualGeometry,
         Parallax, PixelPerfect, PixelSnap, PointLight, Portal, Projection, RenderAppExt,
         RenderFeature, RenderPhase, RenderPlugin, RenderSettings, Screenshots, ShadowOnly,
-        ShadowTexelRange, Shape, SkyLightVolume, Sprite, SpriteAlpha, SpriteAnimation,
+        ShadowTexelRange, Shape, SkyLightVolume, SkyOpening, Sprite, SpriteAlpha, SpriteAnimation,
         SpriteAnimationMode, SpriteAtlas, SpriteFilter, StandardMaterial, StoneKind,
         TextureCompression, TextureMapping, TileMap, TileSource, Tonemapper, ViewTarget, Viewport,
         VirtualTextures, VolumetricQuality, WallStone, spawn_gltf_scene, spawn_gltf_scene_deferred,
@@ -300,7 +300,7 @@ impl Plugin for RenderPlugin {
                 "Omni light. intensity_lm in lumens (bulb 800, campfire 2000), range in meters.",
             )
             .register_component::<SkyLightVolume>(
-                "Indoor space (cave, room, ship interior): inside the box (half_extents, m, local axes) sky light drops to sky_light (0..1), rising to full within fade meters of each of open_faces (PosX/NegX/PosY/NegY/PosZ/NegZ).",
+                "Indoor space (cave, room, ship interior): inside the box (half_extents, m, local axes) sky light drops to sky_light (0..1), rising to full within fade meters of each of open_faces (PosX/NegX/PosY/NegY/PosZ/NegZ). openings: doors and windows [{face, min, max (m, the face's axes), open 0..1}]. Lamps inside light the outside only through openings, and lamps outside light the inside the same way.",
             )
             .register_component::<GrassField>(
                 "Meadow of wind-blown grass blades over a rectangle on the entity's local x/z plane: size [x, z] m (centered), resolution [nx, nz] of the optional maps heights (m), density (0..1) and dryness (0..1), style {blades_per_m2, height, height_variation, width, bend, lush_color, dry_color, dryness, wind_response, draw_distance, shadow_distance}.",

@@ -1,0 +1,220 @@
+//! Lamps stay in their room: a lamp inside a house lights the street only through its door, and
+//! neither the house next door nor the ground behind its walls. Lamps have no shadows, so
+//! before, a lamp in a house lit everything round it facing it as if its walls weren't there. The room is
+//! the house's `SkyLightVolume`, and its door a `SkyOpening` open by an amount. Needs a GPU or
+//! lavapipe; passes with a note when neither is available.
+
+use engine_core::prelude::*;
+use engine_render::prelude::*;
+use engine_render::{RenderDisabled, Renderer, capture_now};
+use image::RgbaImage;
+
+const W: u32 = 320;
+const H: u32 = 200;
+const LAMP: DVec3 = DVec3::new(0.0, 1.5, 0.0);
+
+/// The room: the inside of the walls, 4 x 2.5 x 4 m, its floor at 0.
+const ROOM_CENTER: DVec3 = DVec3::new(0.0, 1.25, 0.0);
+const ROOM_HALF: [f32; 3] = [2.0, 1.25, 2.0];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Room {
+    /// The walls, no indoor volume: the lamp lights through them.
+    None,
+    /// The walls and their indoor volume, its door open by this much.
+    Door(f32),
+}
+
+fn linear(v: u8) -> f32 {
+    let v = v as f32 / 255.0;
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Mean linear luma of the 5x5 pixels around where `p` lands.
+fn luma_at(app: &App, img: &RgbaImage, p: DVec3) -> f32 {
+    let view = app
+        .world
+        .resource::<Renderer>()
+        .last_view()
+        .unwrap()
+        .clone();
+    let clip = view.unjittered_view_proj * (p - view.origin).as_vec3().extend(1.0);
+    let ndc = clip.truncate() / clip.w;
+    let (x, y) = (
+        ((ndc.x * 0.5 + 0.5) * W as f32) as i32,
+        ((0.5 - ndc.y * 0.5) * H as f32) as i32,
+    );
+    let mut sum = 0.0;
+    for dy in -2..=2 {
+        for dx in -2..=2 {
+            let px = img.get_pixel(
+                (x + dx).clamp(0, W as i32 - 1) as u32,
+                (y + dy).clamp(0, H as i32 - 1) as u32,
+            );
+            sum +=
+                (0.2126 * linear(px[0]) + 0.7152 * linear(px[1]) + 0.0722 * linear(px[2])) / 25.0;
+        }
+    }
+    sum
+}
+
+fn wall(w: &mut World, at: DVec3, size: [f32; 3]) {
+    w.spawn((
+        Transform::from_translation(at),
+        MeshRenderer::new(
+            Shape::Cuboid { size },
+            StandardMaterial::color(0.6, 0.6, 0.6).with_roughness(1.0),
+        ),
+    ));
+}
+
+/// A house at night with a lamp inside and a door in its +z wall, 1 m wide and 2 m tall, seen
+/// from outside.
+fn render(room: Room, name: &str) -> Option<(App, RgbaImage)> {
+    engine_core::log::init("error");
+    let mut app = App::new();
+    app.world.resource_mut::<EngineConfig>().headless = true;
+    {
+        let mut w = app.world.resource_mut::<Window>();
+        w.width = W;
+        w.height = H;
+    }
+    app.add_plugins(RenderPlugin);
+    {
+        let mut s = app.world.resource_mut::<RenderSettings>();
+        s.tonemapper = Tonemapper::None;
+        s.bloom_intensity = 0.0;
+        s.vignette = 0.0;
+        s.film_grain = 0.0;
+        s.sharpness = 0.0;
+        s.anti_aliasing = AntiAliasing::None;
+        s.night_desaturation = 0.0;
+        s.volumetric_fog = false;
+        s.probe_gi = false;
+        s.screen_space_gi = false;
+        s.ambient_occlusion = false;
+    }
+    app.world.resource_mut::<FogSettings>().density = 0.0;
+    app.world.resource_mut::<Atmosphere>().enabled = false;
+    app.world.resource_mut::<AmbientLight>().brightness = 0.0;
+    let w = &mut app.world;
+    w.spawn((
+        Camera {
+            exposure: Exposure::Manual { ev100: 3.0 },
+            ..Camera::perspective(60.0)
+        },
+        Transform::from_xyz(6.0, 2.5, 7.0).looking_at(DVec3::new(0.8, 0.6, 1.0), Vec3::Y),
+    ));
+    w.spawn((
+        Transform::default(),
+        MeshRenderer::new(
+            Shape::Plane {
+                size: [60.0, 60.0],
+                subdivisions: 1,
+            },
+            StandardMaterial::color(0.5, 0.5, 0.5).with_roughness(1.0),
+        ),
+    ));
+    // Walls 0.2 m thick round the room, a roof, and the door's gap in the +z wall.
+    wall(w, DVec3::new(2.1, 1.3, 0.0), [0.2, 2.6, 4.4]);
+    wall(w, DVec3::new(-2.1, 1.3, 0.0), [0.2, 2.6, 4.4]);
+    wall(w, DVec3::new(0.0, 1.3, -2.1), [4.4, 2.6, 0.2]);
+    wall(w, DVec3::new(-1.35, 1.3, 2.1), [1.7, 2.6, 0.2]);
+    wall(w, DVec3::new(1.35, 1.3, 2.1), [1.7, 2.6, 0.2]);
+    wall(w, DVec3::new(0.0, 2.3, 2.1), [1.0, 0.6, 0.2]);
+    wall(w, DVec3::new(0.0, 2.7, 0.0), [4.4, 0.2, 4.4]);
+    // The house next door, its wall facing this one.
+    wall(w, DVec3::new(-4.5, 1.3, 3.0), [0.4, 2.6, 3.0]);
+    w.spawn((
+        Transform::from_translation(LAMP),
+        PointLight {
+            intensity_lm: 800.0,
+            range: 12.0,
+            ..Default::default()
+        },
+    ));
+    if let Room::Door(open) = room {
+        w.spawn((
+            Transform::from_translation(ROOM_CENTER),
+            SkyLightVolume::new(ROOM_HALF).with_door(
+                BoxFace::PosZ,
+                [-0.5, -1.25],
+                [0.5, 0.75],
+                open,
+            ),
+        ));
+    }
+    app.update_n(4);
+    if let Some(d) = app.world.get_resource::<RenderDisabled>() {
+        eprintln!("skipping: no GPU ({})", d.0);
+        return None;
+    }
+    let path =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lamp_rooms_{name}.png"));
+    capture_now(&mut app.world, &path).expect("screenshot");
+    if let Ok(out) = std::env::var("ENGINE_SHOTS") {
+        let _ = std::fs::copy(
+            &path,
+            std::path::Path::new(&out).join(format!("lamp_rooms_{name}.png")),
+        );
+    }
+    let img = image::open(&path).expect("png").to_rgba8();
+    Some((app, img))
+}
+
+/// The wall next door, the ground behind the house's +x wall, and the ground the lamp lights
+/// through the door.
+fn measure(app: &App, img: &RgbaImage) -> [f32; 3] {
+    [
+        DVec3::new(-4.29, 1.0, 3.5),
+        DVec3::new(3.2, 0.0, -0.5),
+        DVec3::new(0.0, 0.0, 3.0),
+    ]
+    .map(|p| luma_at(app, img, p))
+}
+
+#[test]
+fn a_lamp_in_a_house_lights_the_street_only_through_its_door() {
+    let Some((app0, img0)) = render(Room::None, "walls_only") else {
+        return;
+    };
+    let [wall0, behind0, door0] = measure(&app0, &img0);
+    drop(app0);
+    let (app, img) = render(Room::Door(1.0), "open").expect("rendered once");
+    let [wall, behind, door] = measure(&app, &img);
+    drop(app);
+    let (app, img) = render(Room::Door(0.0), "shut").expect("rendered once");
+    let [_, _, shut] = measure(&app, &img);
+    drop(app);
+    eprintln!(
+        "without the room: wall {wall0:.4}, behind it {behind0:.4}, through the door {door0:.4}"
+    );
+    eprintln!(
+        "with it: wall {wall:.4}, behind it {behind:.4}, through the door {door:.4} ({shut:.4} shut)"
+    );
+    assert!(
+        wall0 > 0.01 && behind0 > 0.01,
+        "the lamp doesn't light the outside without the room: {wall0}, {behind0}"
+    );
+    assert!(door0 > 0.01, "nothing lit through the door: {door0}");
+    assert!(
+        wall < wall0 * 0.05,
+        "the lamp lights the house next door through its walls: {wall:.4} against {wall0:.4}"
+    );
+    assert!(
+        behind < behind0 * 0.05,
+        "the lamp lights the ground behind its wall: {behind:.4} against {behind0:.4}"
+    );
+    assert!(
+        door > door0 * 0.95,
+        "the door doesn't let the lamp's light out: {door:.4} against {door0:.4}"
+    );
+    assert!(
+        shut < door0 * 0.05,
+        "a shut door lets the lamp's light out: {shut:.4} against {door0:.4}"
+    );
+}

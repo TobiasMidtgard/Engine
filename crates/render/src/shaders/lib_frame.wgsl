@@ -1333,30 +1333,97 @@ fn sky_volume_factor_within(rel: vec3<f32>, margin: f32) -> f32 {
         let local = vec3<f32>(dot(v.to_local[0], p), dot(v.to_local[1], p), dot(v.to_local[2], p));
         if (any(abs(local) >= half + margin)) { continue; }
         let q = clamp(local, -half, half);
-        // Distance to the nearest opening: an open face (+x, -x, +y, -y, +z, -z), or the
-        // rectangle of it that lets light in.
-        let mask = u32(v.params.y);
-        let opening = sky_volume_opening(v);
-        var open = 1e9;
-        for (var face = 0u; face < 6u; face++) {
-            if ((mask & (1u << face)) == 0u) { continue; }
+        // The light coming in through the nearest opening (a door, a window, an open face),
+        // fading over `fade` meters from it, by how far it is open.
+        var lit = 0.0;
+        let range = sky_volume_openings(v);
+        for (var k = range.x; k < range.y; k++) {
+            let o = frame.sky_openings[k];
+            let face = u32(o.z);
             let axis = face / 2u;
             let to_plane = half[axis] - select(q[axis], -q[axis], (face & 1u) == 1u);
             let uv = sky_volume_face_point(q, axis);
-            let beside = max(opening.xy - uv, vec2<f32>(0.0)) + max(uv - opening.zw, vec2<f32>(0.0));
-            open = min(open, length(vec3<f32>(to_plane, beside)));
+            let rect = sky_volume_opening_rect(o);
+            let beside = max(rect.xy - uv, vec2<f32>(0.0)) + max(uv - rect.zw, vec2<f32>(0.0));
+            let open = length(vec3<f32>(to_plane, beside));
+            lit = max(lit, o.w * (1.0 - smoothstep(0.0, 1.0, open / v.half_fade.w)));
         }
-        f = min(f, mix(1.0, v.params.x, smoothstep(0.0, 1.0, open / v.half_fade.w)));
+        f = min(f, mix(v.params.x, 1.0, lit));
     }
     return f;
 }
 
-// The rectangle of a volume's open faces that lets light in (`SkyLightVolume::opening`): its
-// lowest corner in xy, its highest in zw, in the faces' own axes (`sky_volume_face_point`).
-fn sky_volume_opening(v: SkyVolume) -> vec4<f32> {
-    let lo = bitcast<u32>(v.params.z);
-    let hi = bitcast<u32>(v.params.w);
-    return vec4<f32>(f32(lo & 0xffffu), f32(lo >> 16u), f32(hi & 0xffffu), f32(hi >> 16u)) * 0.01 - 327.68;
+// The openings of indoor volume `v` in `frame.sky_openings`: the first and one past the last.
+fn sky_volume_openings(v: SkyVolume) -> vec2<u32> {
+    let bits = bitcast<u32>(v.params.z);
+    let first = min(bits & 0xffffu, 64u);
+    return vec2<u32>(first, min(first + (bits >> 16u), 64u));
+}
+
+// The rectangle of an opening (`SkyOpening`) that lets light through: its lowest corner in xy,
+// its highest in zw, in its face's own axes (`sky_volume_face_point`), narrowed along the first
+// axis toward its middle by how far it is open (a door ajar).
+fn sky_volume_opening_rect(o: vec4<f32>) -> vec4<f32> {
+    let lo = bitcast<u32>(o.x);
+    let hi = bitcast<u32>(o.y);
+    let r = vec4<f32>(f32(lo & 0xffffu), f32(lo >> 16u), f32(hi & 0xffffu), f32(hi >> 16u)) * 0.01 - 327.68;
+    let mid = 0.5 * (r.x + r.z);
+    let half_width = 0.5 * (r.z - r.x) * saturate(o.w);
+    return vec4<f32>(mid - half_width, r.y, mid + half_width, r.w);
+}
+
+// Whether a ray crossing face `face` (+x 0, -x 1, +y 2, -y 3, +z 4, -z 5) of indoor volume `v`
+// at face point `uv` goes through one of its openings.
+fn sky_volume_passes(v: SkyVolume, face: u32, uv: vec2<f32>) -> bool {
+    if ((u32(v.params.y) & (1u << face)) == 0u) { return false; }
+    let range = sky_volume_openings(v);
+    for (var k = range.x; k < range.y; k++) {
+        let o = frame.sky_openings[k];
+        if (u32(o.z) != face) { continue; }
+        let rect = sky_volume_opening_rect(o);
+        if (all(uv >= rect.xy) && all(uv <= rect.zw)) { return true; }
+    }
+    return false;
+}
+
+// The indoor volume camera-relative `rel` lies in: its index in `frame.sky_volumes` plus one,
+// or 0 outside every volume (the first that holds it, nearest the camera first).
+fn sky_volume_at(rel: vec3<f32>) -> u32 {
+    if (shade_skip(SKIP_SKY_VOLUMES)) { return 0u; }
+    let p = vec4<f32>(rel, 1.0);
+    for (var i = 0u; i < min(frame.counts.w, 16u); i++) {
+        let v = frame.sky_volumes[i];
+        let local = vec3<f32>(dot(v.to_local[0], p), dot(v.to_local[1], p), dot(v.to_local[2], p));
+        if (all(abs(local) < v.half_fade.xyz)) { return i + 1u; }
+    }
+    return 0u;
+}
+
+// A lamp's room (frame.rs `lamp_radius_with_room`): 0 outside every indoor volume, else its
+// index in `frame.sky_volumes` plus one.
+fn lamp_room(light: PointLight) -> u32 {
+    return bitcast<u32>(light.color_radius.w) & 0x1fu;
+}
+
+// Whether a lamp in room `room` (`lamp_room`) at camera-relative `at` reaches camera-relative
+// `rel` in room `here` (`sky_volume_at`): in the same room always; else only where the line
+// between them leaves the lamp's room and enters `rel`'s through openings (a doorway, a window),
+// so a lamp in a house lights neither the outside of its walls nor the next room through them,
+// and its light spills out of the door. Walls are the indoor volumes' boxes; only lamps in
+// another room than the pixel pay for the test.
+fn lamp_reaches(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>) -> bool {
+    if (room == here) { return true; }
+    let d = rel - at;
+    let dist = length(d);
+    if (dist < 1e-4) { return true; }
+    let dir = d / dist;
+    if (room != 0u && sky_volume_wall_of(room - 1u, at, dir, dist, SKY_VOLUME_NO_WALL) < dist) {
+        return false;
+    }
+    if (here != 0u && sky_volume_wall_of(here - 1u, rel, -dir, dist, SKY_VOLUME_NO_WALL) < dist) {
+        return false;
+    }
+    return true;
 }
 
 // A box-local point in the axes of the faces across `axis`: (z, y) for x, (x, z) for y, (x, y)
@@ -1427,24 +1494,20 @@ fn sky_volume_wall_of(i: u32, origin: vec3<f32>, dir: vec3<f32>, t_max: f32, bes
     let t_in = max(max(near.x, near.y), near.z);
     let t_out = min(min(far.x, far.y), far.z);
     if (t_out < 0.0 || t_in > t_out || t_in > min(t_max, best)) { return best; }
-    let mask = u32(v.params.y);
-    let opening = sky_volume_opening(v);
-    // Face bits: +x 1, -x 2, +y 4, -y 8, +z 16, -z 32. A ray going up an axis enters through
-    // the face at its low end and leaves through the one at its high end; an open face lets it
-    // through only within its opening.
+    // Faces: +x 0, -x 1, +y 2, -y 3, +z 4, -z 5. A ray going up an axis enters through the
+    // face at its low end and leaves through the one at its high end; it passes a face only
+    // through an opening (`sky_volume_passes`).
     if (t_in > 0.0) {
         let axis = select(select(2u, 1u, near.y >= near.z), 0u, near.x >= near.y && near.x >= near.z);
-        let bit = 1u << (2u * axis + select(0u, 1u, d[axis] > 0.0));
-        let uv = sky_volume_face_point(o + d * t_in, axis);
-        if ((mask & bit) == 0u || any(uv < opening.xy) || any(uv > opening.zw)) {
+        let face = 2u * axis + select(0u, 1u, d[axis] > 0.0);
+        if (!sky_volume_passes(v, face, sky_volume_face_point(o + d * t_in, axis))) {
             return t_in;
         }
     }
     if (t_out <= t_max) {
         let axis = select(select(2u, 1u, far.y <= far.z), 0u, far.x <= far.y && far.x <= far.z);
-        let bit = 1u << (2u * axis + select(1u, 0u, d[axis] > 0.0));
-        let uv = sky_volume_face_point(o + d * t_out, axis);
-        if ((mask & bit) == 0u || any(uv < opening.xy) || any(uv > opening.zw)) {
+        let face = 2u * axis + select(1u, 0u, d[axis] > 0.0);
+        if (!sky_volume_passes(v, face, sky_volume_face_point(o + d * t_out, axis))) {
             return min(best, t_out);
         }
     }
@@ -1927,6 +1990,9 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
     // pixel's tile (`lamp_mask`), nearest first either way.
     let count = select(frame.counts.x, 0u, shade_skip(SKIP_POINT_LIGHTS));
     let lamps = lamp_mask(rel, count);
+    // The room this surface is in, a little off it toward the side it faces: a wall's inside
+    // is in the room, its outside is not.
+    let here = select(0u, sky_volume_at(rel + surface_smooth_normal(s) * 0.05), count > 0u);
     for (var w = 0u; w * 32u < count; w++) {
         var bits = lamp_word(lamps, w, count);
         loop {
@@ -1942,6 +2008,7 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
             let pl = to_light / max(dist, 1e-4);
             let nl = saturate(dot(n, pl));
             if (nl <= 0.0 && s.subsurface <= 0.0) { continue; }
+            if (!lamp_reaches(lamp_room(light), here, light.position_range.xyz, rel)) { continue; }
             let falloff = sq(saturate(1.0 - sq(dist2 / (range * range)))) / max(dist2, sq(light.color_radius.w));
             let h = normalize(pl + v);
             let spec = d_ggx(saturate(dot(n, h)), max(roughness, 0.02)) *

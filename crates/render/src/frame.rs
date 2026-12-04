@@ -151,6 +151,8 @@ pub struct FrameUniform {
     pub shadow_insets: [[[f32; 4]; 4]; crate::shadows::MAX_SHADOW_INSETS],
     /// Each inset's body: camera-relative center, radius (m).
     pub shadow_inset_spheres: [[f32; 4]; crate::shadows::MAX_SHADOW_INSETS],
+    /// The indoor volumes' openings ([`ViewData::sky_openings`]).
+    pub sky_openings: [[f32; 4]; MAX_SKY_OPENINGS],
 }
 
 /// Most [`crate::GrassBender`]s that push grass and swaying plants aside (nearest the camera).
@@ -158,6 +160,8 @@ pub const MAX_BENDERS: usize = 16;
 
 /// Most [`SkyLightVolume`]s shaded per frame (nearest the camera first).
 pub const MAX_SKY_VOLUMES: usize = 16;
+/// Most openings ([`crate::SkyOpening`], and the open faces' rectangles) over those volumes.
+pub const MAX_SKY_OPENINGS: usize = 64;
 
 /// GPU layout of `struct SkyVolume` in `lib_types.wgsl`.
 #[repr(C)]
@@ -167,8 +171,9 @@ pub struct GpuSkyVolume {
     pub to_local: [[f32; 4]; 3],
     /// Half extents xyz (m), fade distance (m).
     pub half_fade: [f32; 4],
-    /// Sky light left inside, open face mask (as a float), and the opening's lowest and
-    /// highest corner, each as two 16-bit centimeter counts offset by 327.68 m (bits).
+    /// Sky light left inside, the mask of faces with an opening (as a float), and its
+    /// openings in `FrameUniform::sky_openings`: the first and their count (`first | count <<
+    /// 16`, bits); w unused.
     pub params: [f32; 4],
 }
 
@@ -180,27 +185,85 @@ fn pack_opening_corner(p: [f32; 2]) -> f32 {
 }
 
 impl GpuSkyVolume {
-    fn new(volume: &SkyLightVolume, rel_center: Vec3, rotation: Quat) -> Self {
+    /// The volume, its openings appended to `openings` (as many as fit in
+    /// [`MAX_SKY_OPENINGS`]): each the packed lowest and highest corner, the face (+x 0, -x 1,
+    /// +y 2, -y 3, +z 4, -z 5) and how far open (`sky_volume_openings` in lib_frame.wgsl).
+    fn new(
+        volume: &SkyLightVolume,
+        rel_center: Vec3,
+        rotation: Quat,
+        openings: &mut Vec<[f32; 4]>,
+    ) -> Self {
         let inv = Mat3::from_quat(rotation.inverse());
         let row = |i: usize| {
             let r = inv.row(i);
             [r.x, r.y, r.z, -r.dot(rel_center)]
         };
         let [hx, hy, hz] = volume.half_extents.map(|h| h.max(0.0));
-        let mask = volume.open_faces.iter().fold(0, |m, f| m | f.bit());
-        let opening = volume.opening.unwrap_or([[-400.0; 2], [400.0; 2]]);
+        let first = openings.len();
+        let whole = volume.opening.unwrap_or([[-400.0; 2], [400.0; 2]]);
+        let faces = volume
+            .open_faces
+            .iter()
+            .map(|&face| (face, whole[0], whole[1], 1.0))
+            .chain(
+                volume
+                    .openings
+                    .iter()
+                    .map(|o| (o.face, o.min, o.max, o.open.clamp(0.0, 1.0))),
+            );
+        let mut mask = 0;
+        for (face, min, max, open) in faces {
+            if openings.len() >= MAX_SKY_OPENINGS {
+                break;
+            }
+            if open <= 0.0 {
+                continue;
+            }
+            mask |= face.bit();
+            openings.push([
+                pack_opening_corner(min),
+                pack_opening_corner(max),
+                face as u32 as f32,
+                open,
+            ]);
+        }
+        let count = (openings.len() - first) as u32;
         Self {
             to_local: [row(0), row(1), row(2)],
             half_fade: [hx, hy, hz, volume.fade.max(0.01)],
             params: [
                 volume.sky_light.clamp(0.0, 1.0),
                 mask as f32,
-                pack_opening_corner(opening[0]),
-                pack_opening_corner(opening[1]),
+                f32::from_bits(first as u32 | count << 16),
+                0.0,
             ],
         }
     }
+
+    /// Whether camera-relative `rel` lies in the box grown by `margin` meters on each side.
+    fn holds(&self, rel: Vec3, margin: f32) -> bool {
+        (0..3).all(|i| {
+            let r = self.to_local[i];
+            (r[0] * rel.x + r[1] * rel.y + r[2] * rel.z + r[3]).abs() < self.half_fade[i] + margin
+        })
+    }
 }
+
+/// A lamp's room in the low bits of its radius (`GpuPointLight::color_radius.w`): 0 outside
+/// every indoor volume, else the volume's index in `FrameUniform::sky_volumes` plus one
+/// (`lamp_room` in lib_frame.wgsl). The radius changes by a few millionths, so every shader
+/// that reads it as a radius still may.
+pub fn lamp_radius_with_room(radius: f32, room: u32) -> f32 {
+    f32::from_bits((radius.to_bits() & !LAMP_ROOM_BITS) | (room & LAMP_ROOM_BITS))
+}
+
+/// Bits of a lamp's radius that hold its room (see [`lamp_radius_with_room`]).
+const LAMP_ROOM_BITS: u32 = 0x1f;
+
+/// How far outside an indoor volume's box a lamp still belongs to the room, meters: a torch
+/// on the wall, a lamp hanging in the doorway.
+const LAMP_ROOM_MARGIN_M: f32 = 0.5;
 
 /// GPU layout of `struct PointLight` in `lib_types.wgsl`.
 #[repr(C)]
@@ -321,6 +384,8 @@ pub struct ViewData {
     pub shadow_insets: Vec<crate::shadows::ShadowInset>,
     /// Indoor volumes near the camera (at most [`MAX_SKY_VOLUMES`]).
     pub sky_volumes: Vec<GpuSkyVolume>,
+    /// Their openings (at most [`MAX_SKY_OPENINGS`]; see [`GpuSkyVolume::params`]).
+    pub sky_openings: Vec<[f32; 4]>,
     pub debug_view: DebugView,
     /// Angular radius of the sun disc, radians.
     pub sun_angular_radius: f32,
@@ -918,6 +983,32 @@ pub fn build_view(
     });
     benders.truncate(MAX_BENDERS);
 
+    // Indoor volumes: nearest first (by distance from the camera to the box's bounding sphere),
+    // their openings after them.
+    let mut near_volumes: Vec<(f32, Entity)> = Vec::new();
+    let mut q = world.query::<(Entity, &SkyLightVolume, &GlobalTransform)>();
+    for (e, volume, gt) in q.iter(world) {
+        let rel = (gt.translation() - origin).as_vec3();
+        let radius = Vec3::from(volume.half_extents).length();
+        near_volumes.push(((rel.length() - radius).max(0.0), e));
+    }
+    near_volumes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near_volumes.truncate(MAX_SKY_VOLUMES);
+    let mut sky_openings: Vec<[f32; 4]> = Vec::new();
+    let volumes: Vec<GpuSkyVolume> = near_volumes
+        .iter()
+        .filter_map(|&(_, e)| {
+            let (volume, gt) = q.get(world, e).ok().map(|(_, v, gt)| (v, gt))?;
+            let rel = (gt.translation() - origin).as_vec3();
+            Some(GpuSkyVolume::new(
+                volume,
+                rel,
+                gt.rotation(),
+                &mut sky_openings,
+            ))
+        })
+        .collect();
+
     // Point lights: nearest first.
     let mut lights: Vec<(f32, GpuPointLight)> = Vec::new();
     let mut q = world.query::<(&PointLight, &GlobalTransform)>();
@@ -939,11 +1030,22 @@ pub fn build_view(
         }
         let intensity_cd = light.intensity_lm / (4.0 * std::f32::consts::PI);
         let color = Vec3::from(light.color) * intensity_cd;
+        // Its room: the first indoor volume it stands in (or by), so its light stays inside
+        // but for the openings (`lamp_reaches` in lib_frame.wgsl).
+        let room = volumes
+            .iter()
+            .position(|v| v.holds(rel, LAMP_ROOM_MARGIN_M))
+            .map_or(0, |i| i as u32 + 1);
         lights.push((
             rel.length_squared(),
             GpuPointLight {
                 position_range: [rel.x, rel.y, rel.z, light.range],
-                color_radius: [color.x, color.y, color.z, light.radius.max(0.01)],
+                color_radius: [
+                    color.x,
+                    color.y,
+                    color.z,
+                    lamp_radius_with_room(light.radius.max(0.01), room),
+                ],
             },
         ));
     }
@@ -962,20 +1064,6 @@ pub fn build_view(
     } else {
         Vec::new()
     };
-
-    // Indoor volumes: nearest first (by distance from the camera to the box's bounding sphere).
-    let mut volumes: Vec<(f32, GpuSkyVolume)> = Vec::new();
-    let mut q = world.query::<(&SkyLightVolume, &GlobalTransform)>();
-    for (volume, gt) in q.iter(world) {
-        let rel = (gt.translation() - origin).as_vec3();
-        let radius = Vec3::from(volume.half_extents).length();
-        volumes.push((
-            (rel.length() - radius).max(0.0),
-            GpuSkyVolume::new(volume, rel, gt.rotation()),
-        ));
-    }
-    volumes.sort_by(|a, b| a.0.total_cmp(&b.0));
-    volumes.truncate(MAX_SKY_VOLUMES);
 
     let cascades = if sun_shadows && luminance(sun_color) > 0.0 {
         crate::shadows::compute_cascades(
@@ -1055,7 +1143,8 @@ pub fn build_view(
         capsule_people: people.count,
         capsules: people.entries,
         shadow_insets,
-        sky_volumes: volumes.into_iter().map(|(_, v)| v).collect(),
+        sky_volumes: volumes,
+        sky_openings,
         debug_view: settings.debug_view,
         sun_angular_radius,
         benders,
@@ -1322,6 +1411,7 @@ pub fn frame_uniform(world: &World, v: &ViewData) -> FrameUniform {
                 .get(i)
                 .map_or([0.0; 4], |s| s.center.extend(s.radius).to_array())
         }),
+        sky_openings: std::array::from_fn(|i| v.sky_openings.get(i).copied().unwrap_or_default()),
     }
 }
 
@@ -1482,6 +1572,7 @@ mod tests {
                 + 16
                 + 4 * 64
                 + 4 * 16
+                + MAX_SKY_OPENINGS * 16
         );
         assert_eq!(std::mem::size_of::<GpuSkyVolume>(), 80);
         assert_eq!(std::mem::size_of::<GpuPointLight>(), 32);
