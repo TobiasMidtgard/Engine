@@ -1564,6 +1564,9 @@ pub struct MeshFeature {
     /// With `once_now`: the shared prepass draws the meshes' depth and their own pass draws
     /// their material where it is equal (`trial_cut::MESHES_DEPTH_FIRST`).
     depth_first_now: bool,
+    /// With `depth_first_now`: batches without holes draw their depth step placing their
+    /// vertices only (`trial_cut_more::MESHES_LEAN_DEPTH`, `Draws::DepthSolid`).
+    lean_depth_now: bool,
     /// The opaque scene pipelines whose program runs after the depth test
     /// (`trial_cut::MESHES_EARLY_Z`, mesh.wgsl `fs_main_early`), indexed like `pipelines` and
     /// made as batches need them while the cut is on; and whether this frame draws with them.
@@ -1780,6 +1783,11 @@ const PIPELINE_VARIANTS: u8 = 8;
 /// alpha-tested, so it is drawn whole in the meshes' own pass and not depth first (its depth
 /// takes its material). Not a pipeline variant: [`variant_of`] drops it.
 const PIPE_MASKED: u8 = 8;
+/// On an opaque batch's key while `trial_cut::MESHES_HOLES_FIRST` sends alpha-tested batches
+/// through the depth step: its material is alpha-tested, so its depth step works out where the
+/// holes are (`Draws::Depth`); a batch without it places its vertices only
+/// (`Draws::DepthSolid`). Not a pipeline variant: [`variant_of`] drops it.
+const PIPE_HOLES: u8 = 16;
 
 /// The index of a batch key's pipeline among the `PIPELINE_VARIANTS`.
 fn variant_of(pipeline: u8) -> usize {
@@ -2158,10 +2166,15 @@ impl MeshFeature {
             pass,
             &self.opaque,
             // (Alpha-tested batches, marked while the depth goes first: drawn whole with the
-            // material.)
+            // material. With their holes found first, marked too: their depth step needs the
+            // material; the others take the one that places the vertices only.)
             |p| {
-                once.depth
-                    .get(variant_of(p))
+                let step = if p & PIPE_HOLES != 0 || !self.lean_depth_now {
+                    &once.depth
+                } else {
+                    &once.depth_solid
+                };
+                step.get(variant_of(p))
                     .and_then(Option::as_ref)
                     .filter(|_| p & PIPE_MASKED == 0)
             },
@@ -2176,6 +2189,7 @@ impl MeshFeature {
     fn once_ready(&mut self, ctx: &FrameContext) -> bool {
         use crate::mesh_once::Draws;
         self.depth_first_now = false;
+        self.lean_depth_now = false;
         if ctx.view.extra_view {
             return false;
         }
@@ -2196,6 +2210,9 @@ impl MeshFeature {
             return false;
         }
         self.depth_first_now = first;
+        self.lean_depth_now = first
+            && ctx.settings.trial_cuts_more & crate::settings::trial_cut_more::MESHES_LEAN_DEPTH
+                != 0;
         // Per variant: used by batches drawn whole (all of them, or with the depth first the
         // alpha-tested ones), and by batches drawn depth first.
         let mut used = [(false, false); PIPELINE_VARIANTS as usize];
@@ -2230,6 +2247,14 @@ impl MeshFeature {
                 if depth_first && once.depth[i].is_none() {
                     once.depth[i] =
                         Some(build_once_pipeline(&inputs, i as u8, &shared, Draws::Depth));
+                }
+                if depth_first && self.lean_depth_now && once.depth_solid[i].is_none() {
+                    once.depth_solid[i] = Some(build_once_pipeline(
+                        &inputs,
+                        i as u8,
+                        &shared,
+                        Draws::DepthSolid,
+                    ));
                 }
                 if depth_first && once.at_depth[i].is_none() {
                     once.at_depth[i] = build(Draws::AtDepth);
@@ -3705,7 +3730,7 @@ fn build_once_pipeline(
             layout: Some(&inputs.layout),
             vertex: wgpu::VertexState {
                 module: &inputs.shader,
-                entry_point: Some("vs_once"),
+                entry_point: Some(draws.vertex()),
                 compilation_options: compilation.clone(),
                 buffers: &buffers,
             },
@@ -4812,12 +4837,11 @@ impl RenderFeature for MeshFeature {
             | crate::settings::trial_cut::MESHES_DEPTH_FIRST;
         let split_masked = settings.trial_cuts & both == both
             && settings.trial_cuts & crate::settings::trial_cut::MESHES_HOLES_FIRST == 0;
-        let masked_bit = |item: &Item| {
-            if split_masked && item.masked {
-                PIPE_MASKED
-            } else {
-                0
-            }
+        let holes_first = settings.trial_cuts & both == both && !split_masked;
+        let masked_bit = |item: &Item| match (item.masked, split_masked, holes_first) {
+            (true, true, _) => PIPE_MASKED,
+            (true, false, true) => PIPE_HOLES,
+            _ => 0,
         };
         for (n, item) in
             ordered().filter(|(_, i)| i.pipeline & PIPE_BLEND == 0 && i.lod != IMPOSTOR_LOD)

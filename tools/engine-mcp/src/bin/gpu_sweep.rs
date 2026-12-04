@@ -404,6 +404,12 @@ fn variants() -> Vec<Variant> {
             json!({"trial_cuts_more": {"clear": 1024}}),
             "the lake mirror's picture drawn by its extra view again, in place of the one the frame's rays trace (`trial_cut_more::RAY_MIRROR_PICTURES` off): its view, copy and levels (`render.extra_views_gpu_ms`, which the GPU column counts; render.extra_views counts it again) against the traced picture's passes `ray mirror pictures` and `ray mirror levels` in the baseline, which has the bit on: at the lake, what the traced picture saves; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
+        v(
+            "no_lean_depth",
+            r,
+            json!({"trial_cuts_more": {"clear": 4096}}),
+            "every opaque batch's depth step runs the material pass's whole vertex program again (`trial_cut_more::MESHES_LEAN_DEPTH` off), where one without holes places its vertices only (`vs_once_depth`): this frame's and last frame's wind, the snow, the surface's axes and colour worked out for a depth that needs none of them. Read pass `prepass` (`prepass: meshes` with the profiler) against the baseline: what the lean step saves, the same picture; under `--old-way` the bit is already 0 and the row is the baseline",
+        ),
         // The round's parts added to those on: what they add under `--old-way`. Where step 10
         // turned a row's bits on by default they change nothing, so a row of those bits alone is the
         // baseline (the `no_ray_*` rows above read each part there) and the others are the

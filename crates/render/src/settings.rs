@@ -438,7 +438,8 @@ pub mod trial_cut_more {
         | RAY_PROBES
         | RAY_GROUND_MAP
         | RAY_MIRROR_PICTURES
-        | RAY_MIRROR_FAR;
+        | RAY_MIRROR_FAR
+        | MESHES_LEAN_DEPTH;
     /// The haze table (aerial.rs) carries the atmosphere on from depth slice to depth slice,
     /// one step across each slice, where it marched every slice's whole ray from the camera
     /// in 8 steps: 64 atmosphere steps a column, not 512. Both are estimates of the same
@@ -614,6 +615,15 @@ pub mod trial_cut_more {
     /// `ray_mirror_pictures`. Main view only. On by default since step 10 of the ray-traced
     /// lighting round.
     pub const RAY_MIRROR_FAR: u32 = 2048;
+    /// The meshes' depth step (`trial_cut::MESHES_DEPTH_FIRST`) of a batch whose material has no
+    /// holes places its vertices and nothing else (mesh.wgsl `vs_once_depth`,
+    /// `fs_once_depth_solid`): the vertex program of the material's pass worked the wind out
+    /// twice (this frame's and last frame's, for the motion), the snow, the surface's axes and
+    /// colour, none of which the depth needs, and the forest's depth step is vertex work. The
+    /// same depth to the bit (the position is one `@invariant` function); alpha-tested batches
+    /// keep the whole program, whose holes need the material. Cleared: every batch's depth step
+    /// runs the material pass's vertex program, as before 4 Dec 2026.
+    pub const MESHES_LEAN_DEPTH: u32 = 4096;
     /// Every bit of the ray-traced lighting round: [`RAY_WORLD`] and the parts that need it.
     /// A test about one part, or about the frame without the rays, clears these from the
     /// defaults and sets what it is about, so that it means the same when the round's bits

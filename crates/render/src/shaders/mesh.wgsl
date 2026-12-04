@@ -1452,6 +1452,39 @@ fn fs_once_depth(in: OnceVertexOut, @builtin(front_facing) front: bool) {
     }
 }
 
+// The depth step of a batch whose material has no holes (not alpha-tested): what
+// `vs_once` places, the same position to the bit (`vertex_placed`, `@invariant`), and nothing
+// else. `vs_once` works the wind out twice (this frame's and last frame's, for the motion),
+// and the snow, the surface's axes and its colour, which the depth needs none of: the forest's
+// depth step is vertex work (17 Nov 2026, PC). An alpha-tested batch keeps `vs_once` and
+// `fs_once_depth`, whose holes need the material.
+struct DepthVertexOut {
+    @builtin(position) @invariant clip: vec4<f32>,
+    @location(0) rel: vec3<f32>,
+    @location(1) @interpolate(flat) fade: f32,
+};
+
+@vertex
+fn vs_once_depth(in: VertexIn) -> DepthVertexOut {
+    let rel = vertex_placed(in).rel;
+    var out: DepthVertexOut;
+    out.clip = frame.view_proj * vec4<f32>(rel, 1.0);
+    out.rel = rel;
+    out.fade = in.n0.w;
+    return out;
+}
+
+// `fs_once_depth` for a material without holes: the mirror's clip plane and the dither.
+@fragment
+fn fs_once_depth_solid(in: DepthVertexOut) {
+    if (clip_plane_distance(in.rel) < 0.0) {
+        discard;
+    }
+    if (!dither_keeps(in.fade, in.clip.xy)) {
+        discard;
+    }
+}
+
 // `holes`: alpha-tested materials are tested here (not when a depth step has done it).
 fn once_fragment(in: OnceVertexOut, front: bool, holes: bool) -> OnceOutput {
     if (clip_plane_distance(in.rel) < 0.0) {

@@ -2064,7 +2064,7 @@ impl ClusterRenderer {
         use crate::mesh_once::Draws;
         let once = match draws {
             Draws::Whole => self.once.as_ref(),
-            Draws::Depth => self.once_first.as_ref().map(|p| &p[0]),
+            Draws::Depth | Draws::DepthSolid => self.once_first.as_ref().map(|p| &p[0]),
             Draws::AtDepth => self.once_first.as_ref().map(|p| &p[1]),
         };
         let Some(once) = once else {

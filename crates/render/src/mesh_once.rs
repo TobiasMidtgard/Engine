@@ -80,6 +80,8 @@ pub(crate) struct MeshOnce {
     /// the shared prepass (over its targets, which they leave alone), and those that then draw
     /// the material in the pass of their own where the depth is equal.
     pub(crate) depth: Vec<Option<wgpu::RenderPipeline>>,
+    /// The depth step of the batches without holes ([`Draws::DepthSolid`]).
+    pub(crate) depth_solid: Vec<Option<wgpu::RenderPipeline>>,
     pub(crate) at_depth: Vec<Option<wgpu::RenderPipeline>>,
 }
 
@@ -90,6 +92,9 @@ pub(crate) enum Draws {
     Whole,
     /// Depth only, first (`fs_once_depth`; the color targets are not written).
     Depth,
+    /// [`Draws::Depth`] for a material without holes (not alpha-tested): the position alone
+    /// (`vs_once_depth`, `fs_once_depth_solid`), the same depth for less vertex work.
+    DepthSolid,
     /// The material where the depth drawn first is equal, tested before the program
     /// (`fs_once_early`).
     AtDepth,
@@ -100,8 +105,22 @@ impl Draws {
         match self {
             Draws::Whole => "fs_once",
             Draws::Depth => "fs_once_depth",
+            Draws::DepthSolid => "fs_once_depth_solid",
             Draws::AtDepth => "fs_once_early",
         }
+    }
+
+    /// Its vertex program (mesh.wgsl).
+    pub(crate) fn vertex(self) -> &'static str {
+        match self {
+            Draws::DepthSolid => "vs_once_depth",
+            _ => "vs_once",
+        }
+    }
+
+    /// Whether it draws the depth step (no color written).
+    pub(crate) fn depth_only(self) -> bool {
+        matches!(self, Draws::Depth | Draws::DepthSolid)
     }
 
     /// The pass's color targets as a pipeline of this kind writes them.
@@ -110,7 +129,7 @@ impl Draws {
         targets: &[Option<wgpu::ColorTargetState>],
     ) -> Vec<Option<wgpu::ColorTargetState>> {
         let mut targets = targets.to_vec();
-        if self == Draws::Depth {
+        if self.depth_only() {
             for t in targets.iter_mut().flatten() {
                 t.write_mask = wgpu::ColorWrites::empty();
             }
@@ -194,6 +213,7 @@ impl MeshOnce {
             stored: None,
             pipelines: (0..variants).map(|_| None).collect(),
             depth: (0..variants).map(|_| None).collect(),
+            depth_solid: (0..variants).map(|_| None).collect(),
             at_depth: (0..variants).map(|_| None).collect(),
         }
     }
