@@ -26,7 +26,13 @@ use crate::skeleton::Skeleton;
 use crate::skin::SkinnedMesh;
 use crate::xform::Xf;
 
+mod cast;
 mod chores;
+mod talk;
+mod wounded;
+pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
+pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND};
+pub use wounded::{LAME, SLING, SLUMP_BACK, SLUMP_DOWN, SLUMP_UP, SLUMPED, SLUMPED_SITTING};
 mod parkour;
 mod prone;
 pub use chores::{
@@ -4339,6 +4345,9 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(parkour::clips(s))
     .chain(prone::clips(s))
     .chain(chores::clips(s))
+    .chain(talk::clips(s))
+    .chain(cast::clips(s))
+    .chain(wounded::clips(s))
     .collect()
 }
 
@@ -4539,6 +4548,27 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
         weight: Weight::param(CROUCHED),
         additive: false,
     };
+    // Walking (or crouching) on under an upper body that plays something else: the hips and
+    // legs from the locomotion over `node`.
+    let walking_legs = {
+        let legs = locomotion.clone();
+        move |node: NodeDef| NodeDef::Layer {
+            base: Box::new(node),
+            overlay: Box::new(legs.clone()),
+            mask: BoneMaskDef {
+                bones: std::iter::once("hips")
+                    .chain(UPPER_LEG)
+                    .chain(LOWER_LEG)
+                    .chain(FOOT)
+                    .chain(TOE)
+                    .map(String::from)
+                    .collect(),
+                include_children: false,
+            },
+            weight: Weight::default(),
+            additive: false,
+        }
+    };
     let leaning = NodeDef::Additive {
         base: Box::new(locomotion),
         additive: Box::new(NodeDef::Blend1d {
@@ -4637,6 +4667,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
         });
     // Lying prone (`proned`) over all of that: down through hands and knees, then still or
     // crawling.
+    // Talking with the hands over standing about.
+    let leaning = talk::layer(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'
@@ -4680,7 +4712,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     };
     AnimGraph {
         name: name.into(),
-        root: NodeDef::StateMachine {
+        // An arm in a sling over all of it.
+        root: wounded::layer(NodeDef::StateMachine {
             states: vec![
                 state("move", leaning),
                 state("heavy_swing", NodeDef::one_shot("heavy_swing")),
@@ -4718,6 +4751,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(parkour::states())
             .chain(prone::states())
             .chain(chores::states())
+            .chain(cast::states(&walking_legs))
+            .chain(wounded::states())
             .collect(),
             transitions: vec![
                 TransitionDef::new(
@@ -4857,11 +4892,13 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(rifle())
             .chain(parkour::transitions())
             .chain(chores::transitions())
+            .chain(cast::transitions())
+            .chain(wounded::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),
             initial: Some("move".into()),
-        },
+        }),
     }
 }
 

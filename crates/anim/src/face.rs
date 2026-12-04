@@ -70,6 +70,10 @@ pub struct FaceControls {
     pub corners_back: f32,
     /// Upper lip raised, m.
     pub upper_lip: f32,
+    /// Eyes opened wide (fear, surprise), 0..1.
+    pub wide: f32,
+    /// The mouth's speech shapes ([`crate::talk`]).
+    pub mouth: crate::talk::Mouth,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -260,6 +264,15 @@ impl FaceRig {
         let Some(h) = model.get(self.head).copied() else {
             return;
         };
+        // Speech shapes as the rig's corners and lips can make them.
+        let m = c.mouth;
+        let c = &FaceControls {
+            corners_out: c.corners_out + 0.004 * m.stretch - 0.005 * m.pucker - 0.0025 * m.funnel,
+            corners_back: c.corners_back - 0.003 * m.pucker - 0.0015 * m.funnel,
+            upper_lip: c.upper_lip + 0.002 * m.upper_up - 0.0015 * m.press,
+            corners_up: c.corners_up + 0.0015 * m.smile,
+            ..*c
+        };
         let d = h.mul(&self.head_rest.inverse());
         let right = -self.left;
         let about = |pivot: Vec3, r: Quat| Xf::from_tr(pivot - r * pivot, r);
@@ -336,6 +349,8 @@ pub struct FaceInputs {
     pub slack: f32,
     /// Where something to look at is (left and up from the head, radians), if anywhere.
     pub look: Option<Vec2>,
+    /// Talking or listening ([`crate::talk::Talker`]).
+    pub talk: Option<crate::talk::TalkFace>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -474,7 +489,12 @@ impl Face {
             corners_up: -0.001 * e - 0.002 * l,
             corners_back: 0.002 * e * (1.0 - l),
             upper_lip: 0.0025 * e * (1.0 - l),
+            wide: 0.0,
+            mouth: Default::default(),
         };
+        if let Some(talk) = input.talk {
+            talk_face(&mut s.controls, &talk, x * (1.0 - l));
+        }
         s.controls
     }
 }
@@ -503,10 +523,11 @@ type FaceQuery<'a> = (
     Option<&'a LookAt>,
     Option<&'a AnimationParams>,
     Option<&'a mut contract::FaceControls>,
+    Option<&'a crate::talk::Talker>,
 );
 
 pub(crate) fn face_system(targets: Query<&GlobalTransform>, mut q: Query<FaceQuery>) {
-    for (animator, mut retarget, mut face, gt, ragdoll, look, params, out) in &mut q {
+    for (animator, mut retarget, mut face, gt, ragdoll, look, params, out, talker) in &mut q {
         if !face.enabled || !animator.posed() {
             continue;
         }
@@ -519,11 +540,17 @@ pub(crate) fn face_system(targets: Query<&GlobalTransform>, mut q: Query<FaceQue
         let Some(rig) = face.state.rig.as_ref().and_then(|(_, r)| r.clone()) else {
             continue;
         };
-        let target = look_target(&face, look, &targets);
+        let talk = talker.map(|t| t.face);
+        let target = talk
+            .and_then(|t| t.look)
+            .or_else(|| look_target(&face, look, &targets));
         let input = FaceInputs {
             effort: effort(animator, params),
             slack: slack(ragdoll),
-            look: target.map(|t| rig.gaze_to(&retarget.model, to_model(gt, t))),
+            look: target.map(|t| {
+                rig.gaze_to(&retarget.model, to_model(gt, t)) + talk.map_or(Vec2::ZERO, |t| t.away)
+            }),
+            talk,
         };
         let controls = face.update(animator.dt, input);
         rig.apply(&controls, &mut retarget.model);
@@ -617,11 +644,65 @@ impl FaceControls {
             arkit::NOSE_SNEER_RIGHT,
             w(self.upper_lip * 1.5),
         );
+        both(
+            arkit::EYE_WIDE_LEFT,
+            arkit::EYE_WIDE_RIGHT,
+            self.wide.clamp(0.0, 1.0),
+        );
         out.set_index(arkit::BROW_INNER_UP, w(self.brow_inner));
         out.set_index(arkit::JAW_OPEN, self.jaw.clamp(0.0, 1.0));
+        let m = self.mouth;
+        if m != crate::talk::Mouth::default() {
+            let mut put = |name: &str, v: f32| {
+                let v = (out.get(name) + v).clamp(0.0, 1.0);
+                out.set(name, v);
+            };
+            put("mouthPressLeft", m.press);
+            put("mouthPressRight", m.press);
+            put("mouthClose", 0.5 * m.press);
+            put("mouthPucker", m.pucker);
+            put("mouthFunnel", m.funnel);
+            put("mouthStretchLeft", m.stretch);
+            put("mouthStretchRight", m.stretch);
+            put("mouthUpperUpLeft", m.upper_up);
+            put("mouthUpperUpRight", m.upper_up);
+            put("mouthLowerDownLeft", m.lower_down);
+            put("mouthLowerDownRight", m.lower_down);
+            put("mouthRollLower", m.roll_lower);
+            put("mouthSmileLeft", m.smile);
+            put("mouthSmileRight", m.smile);
+        }
         out.gaze_yaw = self.gaze.x.clamp(-GAZE_YAW_LIMIT, GAZE_YAW_LIMIT);
         out.gaze_pitch = self.gaze.y.clamp(-GAZE_PITCH_LIMIT, GAZE_PITCH_LIMIT);
     }
+}
+
+/// Add talking to a face: the mouth's speech shapes, the mood's expression and emphasis.
+fn talk_face(c: &mut FaceControls, t: &crate::talk::TalkFace, x: f32) {
+    use crate::talk::Mood;
+    let m = t.mouth;
+    c.mouth = m;
+    c.jaw = c.jaw.max(m.jaw);
+    let (happy, angry, afraid, sad, pained) = (
+        t.mood(Mood::Happy) * x,
+        t.mood(Mood::Angry) * x,
+        t.mood(Mood::Afraid) * x,
+        t.mood(Mood::Sad) * x,
+        t.mood(Mood::Pained) * x,
+    );
+    c.corners_up += 0.0035 * happy - 0.001 * angry - 0.0028 * sad - 0.0012 * pained;
+    c.cheeks += 0.003 * happy;
+    c.squint = (c.squint + 0.25 * happy + 0.35 * angry + 0.55 * pained).min(1.0);
+    c.brow_inner += -0.005 * angry + 0.006 * afraid + 0.0045 * sad - 0.003 * pained;
+    c.brow_outer += 0.001 * happy - 0.002 * angry + 0.003 * afraid - 0.001 * sad;
+    c.brow_knit += 0.004 * angry + 0.002 * afraid + 0.002 * sad + 0.004 * pained;
+    c.upper_lip += 0.002 * angry + 0.0015 * pained;
+    c.corners_out += 0.002 * afraid + 0.003 * pained;
+    c.lids = c.lids.max(0.12 * sad);
+    c.wide = (0.7 * afraid).min(1.0);
+    // Brows up on stressed words and a question's end.
+    c.brow_inner += 0.004 * t.brows;
+    c.brow_outer += 0.003 * t.brows;
 }
 
 /// Where the eyes sit from the humanoid head bone (model axes at rest: ahead −Z), m.
@@ -670,6 +751,7 @@ type AppearanceFaceQuery<'a> = (
     Option<&'a Ragdoll>,
     Option<&'a LookAt>,
     Option<&'a AnimationParams>,
+    Option<&'a crate::talk::Talker>,
 );
 
 /// Faces another module draws (people with an [`Appearance`] and no imported face rig): run
@@ -678,18 +760,25 @@ pub(crate) fn appearance_face_system(
     targets: Query<&GlobalTransform>,
     mut q: Query<AppearanceFaceQuery, (With<Appearance>, Without<Retarget>)>,
 ) {
-    for (animator, mut face, mut out, gt, ragdoll, look, params) in &mut q {
+    for (animator, mut face, mut out, gt, ragdoll, look, params, talker) in &mut q {
         if !face.enabled || !animator.posed() {
             continue;
         }
         let Some(head) = animator.skeleton.index_of("head") else {
             continue;
         };
-        let target = look_target(&face, look, &targets);
+        let talk = talker.map(|t| t.face);
+        let target = talk
+            .and_then(|t| t.look)
+            .or_else(|| look_target(&face, look, &targets));
         let input = FaceInputs {
             effort: effort(animator, params),
             slack: slack(ragdoll),
-            look: target.map(|t| humanoid_gaze(&animator.model, head, to_model(gt, t))),
+            look: target.map(|t| {
+                humanoid_gaze(&animator.model, head, to_model(gt, t))
+                    + talk.map_or(Vec2::ZERO, |t| t.away)
+            }),
+            talk,
         };
         let controls = face.update(animator.dt, input);
         controls.write_arkit(&mut out);

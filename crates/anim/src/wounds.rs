@@ -20,6 +20,10 @@
 //!   bone below it shrink to nothing at the joint, on the logic skeleton and on a retargeted
 //!   model alike, so the skin there closes to a point for the character module to cap.
 //!
+//! - **A lame leg** (`lame_l` / `lame_r` animation parameters, 0..1: an old wound, a bad
+//!   hip, no [`BodyInjuries`] needed) limps the same way, its knee [`LAME_STIFF`] as stiff
+//!   as a locked one.
+//!
 //! Each change eases in over [`EASE_SECS`] (a knee giving way drops the body that fast),
 //! and out again if the wound is healed.
 //!
@@ -31,7 +35,7 @@ use engine_world::combat::{BodyInjuries, BodyZone};
 
 use crate::animator::{AnimationLibrary, Animator};
 use crate::build::humanoid::{
-    ARMS_LIMP, KNEE_WALK, KNEE_WALK_STRIDE, KNEES_DOWN, LEG_DRAG, LEG_DRAG_STRIDE, LEG_OUT,
+    ARMS_LIMP, KNEE_WALK, KNEE_WALK_STRIDE, KNEES_DOWN, LAME, LEG_DRAG, LEG_DRAG_STRIDE, LEG_OUT,
 };
 use crate::clip::ClipBinding;
 use crate::xform::Xf;
@@ -121,6 +125,9 @@ pub struct WoundPose {
     pub knee_walk: f32,
 }
 
+/// How stiff a lame leg's knee is (as a share of a locked knee).
+pub const LAME_STIFF: f32 = 0.6;
+
 /// How far a limping body sinks onto its hurt leg, m, and leans its trunk over it, degrees,
 /// at walking pace.
 pub const LIMP_DIP: f32 = 0.035;
@@ -139,7 +146,7 @@ pub(crate) fn wound_pose(
     library: Res<AnimationLibrary>,
     mut q: Query<(
         Entity,
-        &BodyInjuries,
+        Option<&BodyInjuries>,
         &mut Animator,
         Option<&mut WoundPose>,
         Option<&AnimationParams>,
@@ -149,7 +156,18 @@ pub(crate) fn wound_pose(
     let now = time.elapsed_secs();
     let step = (dt / EASE_SECS).min(1.0);
     for (entity, injuries, mut animator, pose, params) in &mut q {
-        let want = wants(injuries);
+        let mut want = injuries.map_or([[0.0; 2]; 4], wants);
+        // An old lameness (`lame_l` / `lame_r`, no wound needed): the limp, and a knee that
+        // bends only so far.
+        if let Some(p) = params {
+            for side in 0..2 {
+                let lame = p.get(LAME[side]).clamp(0.0, 1.0);
+                if lame > 0.0 && want[1][side] == 0.0 {
+                    want[3][side] = want[3][side].max(lame);
+                    want[2][side] = want[2][side].max(LAME_STIFF * lame);
+                }
+            }
+        }
         let Some(mut pose) = pose else {
             if want.iter().flatten().any(|w| *w > 0.0) {
                 commands.entity(entity).try_insert(WoundPose::default());

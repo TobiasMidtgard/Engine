@@ -386,6 +386,32 @@ compresses and stretches.
   (`bvh.rs` reads the files, `mocap.rs` retargets a stretch of a take onto the stock
   skeleton); without the fetched files posed clips stand in under the same names.
   `cargo run -p engine_anim --release --example chores_shots -- yard` draws them.
+- **Talking.** Put `talk::Speaking` (the line's text, when it started, who it is said `to`,
+  Yarn mood tags) on a body and `talk.rs` does the rest: the line is spelled out into
+  Meta's 15 visemes with Klatt-style durations (about four syllables a second, pauses at
+  commas and stops), blended by dominance so the lips still close on m, b and p and round
+  on oo and w (`talk/lipsync.rs`); the mouth, brows on stressed words and the mood (happy,
+  angry, afraid, sad, pained) drive the face rig and the ARKit `FaceControls`. The speaker
+  glances away as a line starts and back at its listener, nods on stressed words and talks
+  with its free hands through longer phrases (open palms, an offered hand, a hand on the
+  chest, a shrug, hands together, pointing: `talk_gesture`, `talk_gesture_kind`); the
+  listener turns to the speaker and nods at phrase ends. `ConversationCamera` (or the
+  `anim.talk_camera` API) frames whoever speaks over the other's shoulder, keeping to one
+  side of the line and cutting on each new line.
+- **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
+  at the body's eyes after the game has turned it (the rotation stays the input's), settles
+  the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
+  down the spine so the arms follow it, and while it aims a bow, holds up a gun or casts,
+  levels the upper body over the walking hips and steadies the hands in the view. The mover
+  turns the body to the view's yaw.
+- **Casting.** The magic module's triggers play here: `cast_one_hand` throws the right hand
+  open at the target, `cast_two_hand` gathers both low and heaves them up and out, `channel`
+  raises both open hands and holds them (on while `channeling` is up); the legs walk on under
+  them.
+- **The badly hurt.** `slumped` sits a person down against something 0.36 m behind, a hand
+  pressed under the ribs, the head hanging, breathing hard; `sling_l` / `sling_r` carry
+  that forearm across the belly in any state; `lame_l` / `lame_r` limp on that leg with a
+  stiff knee, no wound needed.
 
 ## Using it
 
@@ -572,6 +598,15 @@ stands them up, lays them in bed on their back and gets them out, has a smith st
 anvil face from over the shoulder with the hammer in hand and the tongs at the anvil, hoes
 out in front, leans back against the wall and climbs with hands over the head and feet on
 the next rung; it holds with and without the fetched motion capture.
+`tests/talk.rs` checks the jaw opens on vowels and the lips close on m, b and p, the head
+turns to the listener and the hands rise through a long line and fall after it, and the
+conversation camera's cut between speakers on one side of the line. `tests/first_person.rs`
+puts the camera at the eyes with the game's rotation, the head hidden and the chest bowing
+with the look; walking, the view bobs less than half as much as the head and the hands of a
+held channel move under 2 cm in it; and the cast triggers throw and heave the hands.
+`tests/wounded.rs` slumps a person against what is behind with a hand on the wound and
+stands them up again, makes bodies already slumped or asleep start there, holds a sling
+across the belly standing and slumped, and limps a lame leg with no wound.
 
 ## Not yet
 

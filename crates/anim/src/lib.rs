@@ -14,6 +14,7 @@ pub mod demo;
 pub mod events;
 pub mod face;
 pub mod fighter;
+pub mod first_person;
 pub mod footwork;
 pub mod freeflow;
 pub mod fur_coat;
@@ -40,6 +41,7 @@ pub mod shuttle;
 pub mod skeleton;
 pub mod skin;
 pub mod stunt;
+pub mod talk;
 pub mod tools;
 pub mod validate;
 pub mod warp;
@@ -123,6 +125,7 @@ impl Plugin for AnimationPlugin {
             .add_render_feature(SkinningFeature::default());
         register_types(app);
         register_api(app);
+        talk::register_api(app);
         demo::register(app);
 
         app.configure_sets(
@@ -167,6 +170,8 @@ impl Plugin for AnimationPlugin {
                         parkour::give_parkour,
                         actions::give_animal_actions,
                         fighter::arm_fighters,
+                        talk::give_talkers,
+                        first_person::give_first_person,
                     )
                         .chain_ignore_deferred(),
                     (
@@ -183,6 +188,7 @@ impl Plugin for AnimationPlugin {
                         footwork::step_footwork,
                         (model::spawn_rig_models, model::despawn_orphan_parts),
                         body::drive_bodies,
+                        talk::talk_system,
                         parkour::sense_parkour,
                         actions::run_animal_actions,
                         body::hide_drawn_bodies,
@@ -196,6 +202,12 @@ impl Plugin for AnimationPlugin {
                 // After the graph so the events it fires aren't cleared before they are
                 // published; `downed` takes effect the next frame.
                 ragdoll::down_without_physics.after(AnimSet::Graph),
+                // Over the game's own camera, from last frame's heads.
+                talk::conversation_camera_system.after(UpdateSet::Camera),
+                // Over the game's camera too, at the eyes; a conversation shot wins.
+                first_person::first_person_camera
+                    .after(UpdateSet::Camera)
+                    .before(talk::conversation_camera_system),
                 props::fly_arrows,
             ),
         )
@@ -237,7 +249,9 @@ impl Plugin for AnimationPlugin {
                     actions::reach_heads,
                     combat::aim_strikes,
                     ik::reach_ik_system,
+                    talk::talk_body,
                     ik::look_at_system,
+                    first_person::first_person_body,
                 )
                     .chain()
                     .in_set(AnimSet::Ik),
@@ -252,7 +266,7 @@ impl Plugin for AnimationPlugin {
                 muscle::muscle_system.in_set(AnimSet::Muscles),
                 (
                     grip::apply_grip_presets,
-                    wounds::sever_parts,
+                    (wounds::sever_parts, first_person::hide_heads),
                     animator::publish_pose,
                     retarget::retarget_poses,
                     validate::audit_poses,
