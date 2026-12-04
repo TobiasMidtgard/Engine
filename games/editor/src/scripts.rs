@@ -10009,12 +10009,17 @@ pub fn story_shots(dir: String) -> ShotScript {
         // Had you taken the front: the fork, two stages at once (the keeper's terms, the
         // ground), a marker over each.
         Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            // (The answer first: a quest leaves its first stage as it starts when an exit holds.)
+            let _ = call_api(
+                world,
+                "story.facts",
+                json!({"set": {"spoke_up": true, "whispered": false}}),
+            );
             let _ = call_api(
                 world,
                 "story.quests",
                 json!({"reset": true, "start": "dawn_parley"}),
             );
-            let _ = call_api(world, "story.facts", json!({"set": {"spoke_up": true}}));
         })),
         Step::Camera(DVec3::new(-5.2, 3.6, 3.6), DVec3::new(2.8, 1.0, 3.8)),
         Step::Wait(10),
@@ -10032,7 +10037,7 @@ pub fn story_shots(dir: String) -> ShotScript {
             STORY_BRIDGE_AT + DVec3::new(-5.0, 2.6, -5.5),
             STORY_BRIDGE_AT + DVec3::new(0.0, 0.8, -0.8),
         ),
-        Step::Wait(24),
+        Step::Wait(90),
         Step::Shot("story_17_quest_complete"),
     ];
     ShotScript::new(dir, steps)
