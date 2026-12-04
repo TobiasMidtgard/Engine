@@ -325,6 +325,14 @@ pub struct ResidentState {
     /// World time of its next path plan.
     #[serde(skip)]
     next_plan: f64,
+    /// The road points it follows on a long trip, and the target they lead to.
+    #[serde(skip)]
+    road: Vec<DVec2>,
+    #[serde(skip)]
+    road_for: Option<DVec3>,
+    /// Getting up from the spot it left: kept there (where, facing) until this world time.
+    #[serde(skip)]
+    rise: Option<(DVec3, Option<f32>, f64)>,
     /// Where the mover puts it this step instead of walking it (placed, at its spot, on a
     /// ladder): written here, applied by the NPC mover, the one system that moves residents.
     #[serde(skip)]
@@ -375,6 +383,16 @@ pub fn spot_action(s: &UseSpot) -> &str {
         SpotKind::Field => "hoe",
         SpotKind::Lean => "lean",
         _ => "",
+    }
+}
+
+/// How long getting up from a spot's action takes before walking off, seconds (the
+/// animation module's get-up clips: out of a chair, out of bed).
+fn get_up_secs(action: &str) -> Option<f64> {
+    match action {
+        "sit" => Some(1.0),
+        "sleep" => Some(1.5),
+        _ => None,
     }
 }
 
@@ -596,6 +614,7 @@ pub(crate) struct DaysWorld<'w> {
     water: Res<'w, Water>,
     wear: Option<Res<'w, GroundWear>>,
     links: Option<Res<'w, NavLinks>>,
+    roads: Option<Res<'w, crate::roads::NavRoads>>,
 }
 
 type ResidentItem<'a> = (
@@ -626,8 +645,13 @@ const REPLAN_S: f64 = 1.0;
 const ARRIVE_M: f64 = 0.45;
 /// How near a shut door a resident stops to open it, meters.
 const DOOR_REACH_M: f64 = 1.1;
-/// Ladder pace, meters a second.
-const CLIMB_MPS: f32 = 0.6;
+/// Ladder pace, meters a second (the animation module's climb reads best at 0.3 to 0.45).
+const CLIMB_MPS: f32 = 0.38;
+/// Trips longer than this (meters across) go by road when roads join the ends: the grid
+/// searches about a hundred meters round a walker.
+const ROAD_TRIP_M: f64 = 80.0;
+/// A road point this near (meters) is passed.
+const ROAD_PASS_M: f64 = 6.0;
 
 /// Keep every resident's day (`FixedUpdate`, `NpcSet::Prepare`, after the far ones rest).
 #[allow(clippy::too_many_arguments)]
@@ -742,6 +766,14 @@ pub(crate) fn live_days(
                     .zip(wanted.at)
                     .is_some_and(|(a, b)| a.distance(b) < 0.05);
             let place = skip || resting || (st.phase == Phase::New && !resume);
+            // Out of a chair or a bed, it gets up where it was before it walks off.
+            st.rise = None;
+            if !place
+                && st.phase == Phase::Using
+                && let (Some(secs), Some(at)) = (get_up_secs(&st.action), st.target)
+            {
+                st.rise = Some((at, yaw_of(st.facing), now + secs));
+            }
             st.block = wanted.block;
             st.activity = wanted.activity;
             st.sheltering = wanted.sheltering;
@@ -796,6 +828,19 @@ pub(crate) fn live_days(
             if resting {
                 *intent = MoveIntent::default();
                 break 'body;
+            }
+            if let Some((at, yaw, until)) = st.rise {
+                if now < until {
+                    hold = Some(Hold {
+                        at,
+                        yaw,
+                        blend: 1.0,
+                        walk: false,
+                    });
+                    *intent = MoveIntent::default();
+                    break 'body;
+                }
+                st.rise = None;
             }
             match st.phase {
                 Phase::New | Phase::Idle => {
@@ -874,6 +919,39 @@ pub(crate) fn live_days(
                         *intent = MoveIntent::default();
                         break 'body;
                     }
+                    // A long trip: by road, the grid walking from road point to road point.
+                    if st.road_for != Some(goal) {
+                        st.road_for = Some(goal);
+                        st.road = match w.roads.as_deref() {
+                            Some(r)
+                                if DVec2::new(goal.x - pos.x, goal.z - pos.z).length()
+                                    > ROAD_TRIP_M =>
+                            {
+                                r.route(DVec2::new(pos.x, pos.z), DVec2::new(goal.x, goal.z))
+                            }
+                            _ => Vec::new(),
+                        };
+                    }
+                    while let Some(&p) = st.road.first() {
+                        let here = DVec2::new(pos.x, pos.z);
+                        // Passed: near it, or nearer the one after it than it is.
+                        let passed = here.distance(p) < ROAD_PASS_M
+                            || st
+                                .road
+                                .get(1)
+                                .is_some_and(|&q| here.distance(q) < p.distance(q));
+                        if !passed {
+                            break;
+                        }
+                        st.road.remove(0);
+                    }
+                    let goal = match st.road.first() {
+                        Some(p) => {
+                            let at = DVec3::new(p.x, pos.y, p.y);
+                            DVec3::new(p.x, w.ground.height(at).unwrap_or(pos.y), p.y)
+                        }
+                        None => goal,
+                    };
                     if nav.goal.is_none_or(|g| g.distance(goal) > 0.5)
                         || (nav.path.is_empty() && now >= st.next_plan)
                         || (nav.status == Some(PathStatus::Partial) && now >= st.next_plan)

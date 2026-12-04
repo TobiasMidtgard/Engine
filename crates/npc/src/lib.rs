@@ -25,6 +25,7 @@ pub mod nav;
 pub mod pair;
 pub mod perception;
 pub mod rest;
+pub mod roads;
 pub mod seed;
 mod shift;
 pub mod skills;
@@ -93,6 +94,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<TacticalWorld>()
             .init_resource::<NavGrid>()
             .init_resource::<nav::NavLinks>()
+            .init_resource::<roads::NavRoads>()
             // A villager marked `Saved` keeps her day and her walk across saves and unloads.
             .save_component::<days::Resident>()
             .save_component::<days::ResidentState>()
@@ -163,6 +165,10 @@ impl Plugin for NpcPlugin {
             .register_component::<days::ResidentState>(
                 "What a resident is doing: block, activity, sheltering, target spot position, \
                  phase (new, going, using, idle), action. Saved, so a walk under way goes on.",
+            )
+            .register_resource::<roads::NavRoads>(
+                "Roads walkers follow on long trips: points (X/Z) and edges between them; add \
+                 one with add_road(points). Residents go by road when a trip is over 80 m.",
             )
             .register_resource::<nav::NavLinks>(
                 "Navigation links walking can't make (ladders, jumps): a, b, both_ways, kind \

@@ -11,6 +11,7 @@ use engine_core::prelude::*;
 use engine_core::time::TimeSource;
 use engine_npc::days::{Activity, Block, Phase, Resident, ResidentState, Schedule};
 use engine_npc::nav::{NavLink, NavLinkKind, NavLinks};
+use engine_npc::roads::NavRoads;
 use engine_npc::*;
 use engine_world::physics::Collider;
 use engine_world::{
@@ -609,6 +610,79 @@ fn a_joiner_goes_in_single_file_through_a_real_cottage_door() {
         app.world.get::<Portal>(door).unwrap().open < 0.1,
         "and shut behind"
     );
+}
+
+#[test]
+fn a_carter_takes_the_road_round_the_long_wall_to_the_next_hamlet() {
+    let mut app = app();
+    // Two hamlets 240 m apart with a long wall between them (a field boundary, a river bank),
+    // open only past its east end, where the road goes round. Far past the grid's search
+    // window: only the road says which way round it is.
+    solid(
+        &mut app,
+        DVec3::new(-400.0, 0.0, 119.0),
+        DVec3::new(170.0, 3.0, 121.0),
+    );
+    app.world.resource_mut::<NavRoads>().add_road(&[
+        DVec2::new(0.0, 0.0),
+        DVec2::new(180.0, 20.0),
+        DVec2::new(185.0, 120.0),
+        DVec2::new(180.0, 220.0),
+        DVec2::new(0.0, 240.0),
+    ]);
+    let mut post = UseSpot::new(SpotKind::Lean);
+    post.action = "lean".into();
+    let home = spot(&mut app, DVec3::new(0.0, 0.0, -3.0), Vec3::Z, post);
+    let mut stall = UseSpot::new(SpotKind::Stall).owned_by("npc.bryn");
+    stall.action = "sell".into();
+    let market = spot(&mut app, DVec3::new(2.0, 0.0, 243.0), -Vec3::Z, stall);
+    app.insert_resource(GameClock {
+        timescale: 0.0,
+        ..GameClock::at(0, 5.0)
+    });
+    let bryn = Resident::new(
+        "npc.bryn",
+        Schedule {
+            blocks: vec![
+                Block::new(6.0, 20.0, Activity::Work),
+                Block::new(20.0, 6.0, Activity::Wander),
+            ],
+            week: 7,
+        },
+    );
+    let bryn = app.world.spawn((Transform::default(), bryn)).id();
+    for _ in 0..3 {
+        app.update();
+    }
+    assert!(using(&app, bryn, home), "at home at five");
+    set_hour(&mut app, 0, 7.0);
+    // Someone walks beside him all the way, so he is walked, never placed.
+    let mut trail = Vec::new();
+    let mut by_the_gap = false;
+    let steps = 600 * 60;
+    let mut k = 0;
+    while k < steps && !using(&app, bryn, market) {
+        let p = pos(&app, bryn);
+        focus_at(&mut app, p + DVec3::new(0.0, 1.7, 0.0));
+        app.update();
+        assert!(
+            app.world.get::<engine_npc::rest::Resting>(bryn).is_none(),
+            "walked, not placed"
+        );
+        by_the_gap |= p.distance(DVec3::new(185.0, 0.0, 120.0)) < 12.0;
+        if k % 60 == 0 {
+            trail.push(p);
+        }
+        k += 1;
+    }
+    trace("by road round the wall", &trail);
+    assert!(
+        using(&app, bryn, market),
+        "at his stall in the next hamlet after {:.0} s, at {:.1?}",
+        k as f64 / 60.0,
+        pos(&app, bryn)
+    );
+    assert!(by_the_gap, "round the wall's end where the road goes");
 }
 
 #[test]
