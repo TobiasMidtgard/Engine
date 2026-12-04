@@ -46,7 +46,13 @@ when: $health > 0 and $health < 40
 ===
 
 title: Greeting
-when: quest_active("wolf_bounty") and speaker_is(quest_role("wolf_bounty", "giver"))
+when: quest_stage("wolf_bounty") == "hunt" and speaker_is(quest_role("wolf_bounty", "giver"))
 ---
 => _: The wolves still howl at {quest_role_text("wolf_bounty", "den")}. You said you'd see to them.
+===
+
+title: Greeting
+when: quest_stage("wolf_bounty") == "collect" and speaker_is(quest_role("wolf_bounty", "giver"))
+---
+=> _: Quiet out at {quest_role_text("wolf_bounty", "den")} tonight. That your doing?
 ===

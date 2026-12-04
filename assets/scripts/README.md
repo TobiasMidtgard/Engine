@@ -640,8 +640,9 @@ A quest can be a job that comes back, filled anew each time from what the world 
   (`optional` ones may stay empty). Who: `name` (a glob, `"Guard*"`), `with` (components and
   fields: `{"Merchant": true, "Trainer.rank": 2}`), `tag` (their `Talk` tags), `in` (a place),
   `near` (`"player"` or another role, within `radius`), `event` (a field of the event that
-  started it: `"target"`), `one_of` a list; `place` picks a place instead (`{kind, id,
-  keywords, region, visited}`). `pick` is closest (the default), random, first or farthest;
+  started it: `"target"`), `one_of` a list (of names, only those in the world); `place` picks
+  a place instead (`{kind, id, keywords, region, visited}`). A role an objective goes to
+  (`"@recipient"`) must be someone or somewhere in the world, or the quest waits. `pick` is closest (the default), random, first or farthest;
   `fresh` skips what the last run had; `dead` allows the dead; a role is reserved while its
   quest runs, so two quests don't share a giver. Texts say `{den}` (a place's name, an entity's
   name); conditions say `role("den")`, objectives `"@den"`; dialogue says

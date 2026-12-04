@@ -1622,7 +1622,33 @@ fn heading(ui: &mut egui::Ui, text: &str) {
 
 fn conversation(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool) {
     heading(ui, "💬 Conversation");
-    let run = live(world, tab).run;
+    // This file's conversation, else one going on in another file (talking to someone while a
+    // quest is open), with a link to open its file.
+    let run = live(world, tab).run.or_else(|| {
+        let elsewhere = world
+            .get_resource::<StoryRuns>()?
+            .runs
+            .iter()
+            .rev()
+            .find(|x| !x.bark && !x.done)
+            .cloned()?;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(theme::dim("in"));
+            if ui
+                .link(RichText::new(&elsewhere.path).small().color(SPEAKER))
+                .on_hover_text("Open this file")
+                .clicked()
+            {
+                tab.path = elsewhere.path.clone();
+                tab.doc = None;
+                tab.next_poll = 0.0;
+                tab.selected = None;
+                tab.fit = true;
+            }
+        });
+        Some(elsewhere)
+    });
     // Barks being said now (over the speakers' heads in the scene view).
     let barks: Vec<(String, String)> = world
         .get_resource::<StoryBarks>()

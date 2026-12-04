@@ -730,6 +730,10 @@ pub fn play(world: &mut World, id: &str, max_paths: usize) -> Result<Json, Strin
         .cloned()
         .ok_or_else(|| format!("there is no quest '{id}'"))?;
     let before = save_state(world);
+    // The story events list as it was (the planner's events aren't the player's).
+    let log_before = world
+        .get_resource::<StoryWorld>()
+        .map(|w| (w.log.clone(), w.queue.clone()));
     let player_at = player(world).and_then(|p| world.get::<Transform>(p).map(|t| t.translation));
     let mut rep = PlayReport::default();
     // From the start: inactive, then started (its start_on event sent when it has one).
@@ -788,6 +792,13 @@ pub fn play(world: &mut World, id: &str, max_paths: usize) -> Result<Json, Strin
             .push(format!("no path the planner took reaches stage {s}"));
     }
     load_state(world, &before)?;
+    if let Some((log, queue)) = log_before
+        && let Some(mut w) = world.get_resource_mut::<StoryWorld>()
+    {
+        w.log = log;
+        w.queue = queue;
+        w.version += 1;
+    }
     if let Some(at) = player_at {
         teleport_player(world, at);
     }

@@ -10043,17 +10043,18 @@ pub fn story_shots(dir: String) -> ShotScript {
 const JOBS_PLAYER_AT: DVec3 = DVec3::new(0.0, 0.88, 3.0);
 const JOBS_INNKEEPER_AT: DVec3 = DVec3::new(1.7, 0.0, 1.3);
 const JOBS_BOARD_AT: DVec3 = DVec3::new(-2.2, 0.0, 1.0);
+/// (Clear of the starter scene's walls, crate stack, barrel and ramp, so every wolf shows.)
 const JOBS_DENS: [(&str, DVec3, &str); 2] = [
-    ("Kennel yard", DVec3::new(-6.5, 0.0, -6.0), "kennel"),
-    ("Old well", DVec3::new(6.5, 0.0, -6.0), "well"),
+    ("Kennel yard", DVec3::new(-4.9, 0.0, -3.0), "kennel"),
+    ("Old well", DVec3::new(5.8, 0.0, 2.6), "well"),
 ];
 
 /// Screenshots of radiant jobs and talking (`--script jobs`): an innkeeper with no
 /// conversation of her own greets and lists the topics that fit her (dialogue/shared/), her
 /// rumour; reading the notice board starts one of its jobs, its roles filled from the world
-/// (the innkeeper, a den), shown on its card and marked in the scene; the wolves struck at that
-/// den count (story events), the quest moves on to the bounty; the console's sqo; ⏵ Play every
-/// path; paid at the innkeeper's topic, the quest completed.
+/// (the innkeeper, a den), shown on its card and marked in the scene; the den's wolves, then
+/// struck there and counted (story events), the quest moves on to the bounty; the console's
+/// sqo; ⏵ Play every path; paid at the innkeeper's topic, the quest completed.
 pub fn jobs_shots(dir: String) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
     let root = std::fs::canonicalize(&dir)
@@ -10256,7 +10257,39 @@ pub fn jobs_shots(dir: String) -> ShotScript {
             });
         }
     };
-    let steps = vec![
+    // The newest conversation: read on until `text` is an option, then pick it (once).
+    let pick = |text: &'static str| {
+        move |world: &mut World, _: &mut Editor| {
+            let now = call_api(world, "story.state", json!({})).unwrap_or_default();
+            let run = &now["current"];
+            let Some(id) = run["id"].as_u64() else {
+                return;
+            };
+            let picked = run["lines"]
+                .as_array()
+                .is_some_and(|l| l.iter().any(|l| l["choice"] == true && l["text"] == text));
+            if picked || run["done"] == true {
+                return;
+            }
+            // story.choose counts options from 1; 0 reads on.
+            let index = run["options"]
+                .as_array()
+                .and_then(|o| o.iter().position(|o| o == text))
+                .map(|k| k + 1);
+            match index {
+                Some(index) => {
+                    let _ = call_api(world, "story.choose", json!({"id": id, "index": index}));
+                }
+                None if run["waiting"] == "reading" => {
+                    let _ = call_api(world, "story.choose", json!({"id": id, "index": 0}));
+                }
+                None => {}
+            }
+        }
+    };
+    let overview = (DVec3::new(0.4, 6.4, 9.6), DVec3::new(0.0, 0.4, -4.8));
+    let at_inn = (DVec3::new(1.0, 2.0, 4.1), DVec3::new(1.6, 1.25, 1.3));
+    let mut steps = vec![
         Step::Do(Box::new(setup)),
         Step::Tool(crate::editor::Tool::Select),
         Step::Select(""),
@@ -10268,12 +10301,28 @@ pub fn jobs_shots(dir: String) -> ShotScript {
             editor::play(world, ed)
         })),
         Step::Wait(6),
+        // Play starts the sky from the scene's time: a summer evening, held.
         Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
-            dusk_sky(world)
+            let sky = world
+                .resource::<TypeRegistry>()
+                .resource("Sky")
+                .map(|r| r.patch);
+            if let Some(patch) = sky {
+                let _ = patch(
+                    world,
+                    json!({"hour": 18.2, "day_of_year": 165.0, "hours_per_second": 0.0}),
+                );
+            }
+        })),
+        // The story's clock to the same evening (greetings go by the hour).
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            let _ = call_api(world, "story.console", json!({"command": "wait 18"}));
         })),
         Step::Select(""),
-        // Talk (E) to the innkeeper: the shared greeting, then the topics that fit her.
-        Step::Camera(DVec3::new(-0.9, 2.0, 5.0), DVec3::new(1.4, 1.3, 1.2)),
+        Step::Wait(90),
+        // Talk (E) to the innkeeper: the shared greeting, then the topics that fit her (the
+        // conversation shows beside the quest it is not in, with a link to its file).
+        Step::Camera(at_inn.0, at_inn.1),
         Step::Do(Box::new(press(engine_script::demo::INNKEEPER_NAME))),
         Step::Wait(8),
         Step::Shot("jobs_02_innkeeper_greets_with_topics"),
@@ -10281,36 +10330,22 @@ pub fn jobs_shots(dir: String) -> ShotScript {
         Step::Do(Box::new(click("option 2"))),
         Step::Wait(6),
         Step::Shot("jobs_03_a_rumour"),
-        Step::Do(Box::new(click("option 3"))),
-        Step::Wait(4),
+    ];
+    for _ in 0..3 {
+        steps.push(Step::Do(Box::new(pick("Goodbye."))));
+        steps.push(Step::Wait(3));
+    }
+    steps.extend([
         // Read the board: one of its jobs starts (here the bounty), its roles filled.
+        // (The letter's Keeper and Captain aren't in this scene, so the letter can't start.)
         Step::Do(Box::new(press(engine_script::demo::NOTICE_NAME))),
         Step::Wait(3),
-        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
-            let all = call_api(world, "story.quests", json!({})).unwrap_or_default();
-            let letter = all
-                .as_array()
-                .and_then(|a| a.iter().find(|q| q["id"] == "board_letter"))
-                .is_some_and(|q| q["state"] == "active");
-            if letter {
-                let _ = call_api(
-                    world,
-                    "story.console",
-                    json!({"command": "resetquest board_letter"}),
-                );
-                let _ = call_api(
-                    world,
-                    "story.console",
-                    json!({"command": "startquest wolf_bounty"}),
-                );
-            }
-        })),
-        Step::Camera(DVec3::new(0.4, 6.4, 9.6), DVec3::new(0.0, 0.4, -4.8)),
+        Step::Camera(overview.0, overview.1),
         Step::Wait(12),
         Step::Shot("jobs_04_the_board_gives_a_job"),
-        // At the den it picked: three wolves struck, each a kill story event there.
+        // At the den it picked, its wolves on their feet.
         Step::Do(Box::new(move |world: &mut World, ed: &mut Editor| {
-            let Some((name, at)) = den_of(world) else {
+            let Some((_, at)) = den_of(world) else {
                 return;
             };
             if let Some(p) = crate::shots::find(world, "Player")
@@ -10322,29 +10357,38 @@ pub fn jobs_shots(dir: String) -> ShotScript {
             aim(
                 world,
                 ed,
-                at + DVec3::new(side * 3.4, 2.6, 5.6),
-                at + DVec3::new(0.0, 0.5, 0.0),
+                at + DVec3::new(side * 3.9, 4.2, 4.8),
+                at + DVec3::new(0.0, 0.3, -0.3),
             );
+        })),
+        Step::Wait(20),
+        Step::Shot("jobs_05_at_the_den"),
+        // Three wolves struck, each a kill story event there: the quest moves on.
+        Step::Do(Box::new(move |world: &mut World, _: &mut Editor| {
+            let Some((name, _)) = den_of(world) else {
+                return;
+            };
             for k in 1..=3 {
                 press_now(world, &format!("{name} wolf {k}"));
             }
         })),
         Step::Wait(40),
-        Step::Shot("jobs_05_wolves_struck_quest_moves_on"),
+        Step::Shot("jobs_06_wolves_struck_quest_moves_on"),
         // The console: sqo, getstage.
+        Step::Camera(overview.0, overview.1),
         Step::Do(Box::new(console(&["sqo", "getstage wolf_bounty"]))),
-        Step::Wait(6),
-        Step::Shot("jobs_06_console"),
-        // ⏵ Play every path: the quest plays itself and is put back.
+        Step::Wait(8),
+        Step::Shot("jobs_07_console"),
+        // ⏵ Play every path: each quest plays itself and is put back.
         Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
             world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
                 crate::story::play_quest(world, &mut tab, "wolf_bounty");
-                crate::story::play_quest(world, &mut tab, "dawn_parley");
+                crate::story::play_quest(world, &mut tab, "board_letter");
                 tab.scroll_to = Some("play wolf_bounty".into());
             });
         })),
         Step::Wait(8),
-        Step::Shot("jobs_07_play_every_path"),
+        Step::Shot("jobs_08_play_every_path"),
         // Back to the innkeeper: "About the wolves." pays, and the quest completes.
         Step::Do(Box::new(move |world: &mut World, ed: &mut Editor| {
             if let Some(p) = crate::shots::find(world, "Player")
@@ -10352,29 +10396,16 @@ pub fn jobs_shots(dir: String) -> ShotScript {
             {
                 t.translation = JOBS_PLAYER_AT;
             }
-            aim(
-                world,
-                ed,
-                DVec3::new(-0.9, 2.0, 5.0),
-                DVec3::new(1.4, 1.3, 1.2),
-            );
+            aim(world, ed, at_inn.0, at_inn.1);
             press_now(world, engine_script::demo::INNKEEPER_NAME);
         })),
         Step::Wait(8),
-        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
-            // The bounty's topic, wherever it is in the list.
-            let now = call_api(world, "story.state", json!({})).unwrap_or_default();
-            let k = now["current"]["options"]
-                .as_array()
-                .and_then(|o| o.iter().position(|o| o == "About the wolves."));
-            if let Some(k) = k {
-                // story.choose counts options from 1.
-                let _ = call_api(world, "story.choose", json!({"index": k + 1}));
-            }
-        })),
-        Step::Wait(10),
-        Step::Shot("jobs_08_paid_quest_complete"),
-    ];
+    ]);
+    for _ in 0..3 {
+        steps.push(Step::Do(Box::new(pick("About the wolves."))));
+        steps.push(Step::Wait(4));
+    }
+    steps.extend([Step::Wait(8), Step::Shot("jobs_09_paid_quest_complete")]);
     ShotScript::new(dir, steps)
 }
 

@@ -6306,6 +6306,44 @@ fn radiant_jobs_fill_roles_count_events_and_come_back() {
     assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
 }
 
+/// A role that is one of a list of names takes only those in the world (the letter goes to
+/// Miller when Smith isn't here), and a quest whose objective goes to a role that nothing in
+/// the world fills doesn't start: the board offers its other job instead.
+#[test]
+fn a_list_role_takes_who_is_here_or_the_job_waits() {
+    let folder = Folder::new();
+    let (mut app, _) = board_town(&folder);
+    let named = |app: &mut App, name: &str| {
+        let mut q = app.world.query::<(Entity, &Name)>();
+        q.iter(&app.world)
+            .find(|(_, n)| n.as_str() == name)
+            .map(|(e, _)| e)
+            .unwrap()
+    };
+    let smith = named(&mut app, "Smith");
+    app.world.despawn(smith);
+    app.update_n(1);
+    console(&mut app, "startquest letter");
+    assert_eq!(quest(&mut app, "letter")["roles"]["to"], "Miller");
+    console(&mut app, "resetquest letter");
+    let miller = named(&mut app, "Miller");
+    app.world.despawn(miller);
+    app.update_n(1);
+    let err = call_api(
+        &mut app.world,
+        "story.console",
+        json!({"command": "startquest letter"}),
+    )
+    .map(|v| v.to_string())
+    .unwrap_or_else(|e| e);
+    assert!(err.contains("no Smith or Miller is in the world"), "{err}");
+    assert_eq!(quest(&mut app, "letter")["state"], "inactive");
+    // Reading the board starts the bounty, every time.
+    story_event(&mut app, json!({"kind": "use", "target": "Board"}));
+    assert_eq!(quest(&mut app, "bounty")["state"], "active");
+    assert_eq!(quest(&mut app, "letter")["state"], "inactive");
+}
+
 /// A role nothing fits: the quest doesn't start, and says why.
 #[test]
 fn a_role_nothing_fits_keeps_the_quest_from_starting() {
@@ -6585,7 +6623,13 @@ fn quests_play_every_path_themselves() {
         call_api(&mut app.world, "story.play", json!({ "quest": id }))
             .unwrap_or_else(|e| panic!("{id}: {e}"))
     };
+    story_event(&mut app, json!({"kind": "use", "target": "Barrel"}));
+    let events_before = call_api(&mut app.world, "story.events", json!({})).unwrap();
     let r = play(&mut app, "watch");
+    // The planner's events aren't the player's: the list is as it was.
+    app.update_n(1);
+    let events_after = call_api(&mut app.world, "story.events", json!({})).unwrap();
+    assert_eq!(events_after["events"], events_before["events"]);
     assert_eq!(r["unreached"], json!([]), "{r:#}");
     assert_eq!(r["problems"], json!([]), "{r:#}");
     let ends: Vec<&str> = r["ends"]

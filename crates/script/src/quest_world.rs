@@ -611,6 +611,40 @@ pub fn fill_roles(
             }
         }
     }
+    // A role an objective goes to ("@recipient") must be somewhere: a value won't do.
+    for stage in def.stage_list() {
+        for o in &stage.objectives {
+            let target = o.target();
+            let names: Vec<&str> = match &target {
+                Json::Array(a) => a.iter().filter_map(Json::as_str).collect(),
+                t => t.as_str().into_iter().collect(),
+            };
+            for id in names.iter().filter_map(|n| n.strip_prefix('@')) {
+                if let Some(f) = out.get(id)
+                    && f.kind == "value"
+                {
+                    let names = def
+                        .roles
+                        .iter()
+                        .find(|r| r.id == id)
+                        .filter(|r| !r.one_of.is_empty())
+                        .map(|r| {
+                            r.one_of
+                                .iter()
+                                .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string))
+                                .collect::<Vec<_>>()
+                                .join(" or ")
+                        })
+                        .unwrap_or_else(|| f.name.clone());
+                    return Err(format!(
+                        "quest {}: an objective goes to its role '{id}', and no {names} is in \
+                         the world",
+                        def.id
+                    ));
+                }
+            }
+        }
+    }
     Ok(out)
 }
 
@@ -722,13 +756,28 @@ fn fill_one(
             name,
         });
     }
-    // A value (an entity's or a place's name when one is called that).
+    // A value (an entity's or a place's name when one is called that). When some of the list
+    // are in the world, only those: a letter for the Keeper or the Captain goes to one who is
+    // here.
     if !r.one_of.is_empty() {
         let mut list: Vec<String> = r
             .one_of
             .iter()
             .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string))
             .collect();
+        let found: Vec<String> = list
+            .iter()
+            .filter(|n| {
+                world
+                    .get_resource::<StoryWorld>()
+                    .is_some_and(|w| w.place(n).is_some())
+                    || crate::story::named(world, n).is_some()
+            })
+            .cloned()
+            .collect();
+        if !found.is_empty() {
+            list = found;
+        }
         if let Some(b) = before
             && list.iter().any(|v| v != b)
         {
