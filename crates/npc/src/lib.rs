@@ -9,6 +9,7 @@ pub mod bark;
 pub mod besiege;
 pub mod brain;
 pub mod combat;
+pub mod days;
 pub mod demo;
 pub mod difficulty;
 pub mod faction;
@@ -61,6 +62,7 @@ pub use wildlife::{
 pub use world_model::{CoverPoint, TacticalWorld, WorldModelSettings};
 
 use engine_core::prelude::*;
+use engine_world::SaveAppExt;
 use engine_world::WorldShiftSet;
 
 /// System sets of the NPC module, in `FixedUpdate` (all inside `SimSet::Input`, except the
@@ -90,6 +92,10 @@ impl Plugin for NpcPlugin {
             .init_resource::<WorldModelSettings>()
             .init_resource::<TacticalWorld>()
             .init_resource::<NavGrid>()
+            .init_resource::<nav::NavLinks>()
+            // A villager marked `Saved` keeps her day and her walk across saves and unloads.
+            .save_component::<days::Resident>()
+            .save_component::<days::ResidentState>()
             .init_resource::<Perceivables>()
             .init_resource::<AttackTokens>()
             .init_resource::<ReviveClaims>()
@@ -148,6 +154,20 @@ impl Plugin for NpcPlugin {
             .register_component::<Herd>(
                 "Herd id: animals with the same id graze, move and flee together (herd, pack, flock).",
             )
+            .register_component::<days::Resident>(
+                "Someone who lives by a schedule on the game clock: id (owner name of its use \
+                 spots), groups (household, faction), home room, schedule {blocks: [{from, to, \
+                 activity (sleep, eat, work, inn, worship, wander, shelter, guard), spots, room, \
+                 days, shelter_in_rain}], week}.",
+            )
+            .register_component::<days::ResidentState>(
+                "What a resident is doing: block, activity, sheltering, target spot position, \
+                 phase (new, going, using, idle), action. Saved, so a walk under way goes on.",
+            )
+            .register_resource::<nav::NavLinks>(
+                "Navigation links walking can't make (ladders, jumps): a, b, both_ways, kind \
+                 (ladder, jump), cost (m). Paths take them; residents climb ladders.",
+            )
             .register_component::<Footfall>(
                 "Footsteps sent by the NPC fallback mover: foot kind, mass (kg), print size, stride.",
             )
@@ -187,6 +207,12 @@ impl Plugin for NpcPlugin {
                         perception::collect_perceivables,
                     )
                         .chain()
+                        .in_set(NpcSet::Prepare),
+                    // Residents' days: after the far ones are put to rest, sharing that step's
+                    // command sync (its spot claims), before the grid is warmed.
+                    days::live_days
+                        .after_ignore_deferred(rest::rest_far_agents)
+                        .before(nav::warm_nav)
                         .in_set(NpcSet::Prepare),
                     // Both touch `NpcVitals` (fighters' and animals'), so they are chained:
                     // nothing in this schedule runs in an order the scheduler picks

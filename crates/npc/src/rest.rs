@@ -14,7 +14,7 @@ use crate::wildlife::Animal;
 pub struct Resting;
 
 type AgentItem<'a> = (Entity, &'a Transform, Has<Resting>, Has<MoveIntent>);
-type Agents = Or<(With<Npc>, With<Animal>)>;
+type Agents = Or<(With<Npc>, With<Animal>, With<crate::days::Resident>)>;
 
 /// Puts far agents to rest and wakes near ones (with the range's hysteresis, so agents at the
 /// edge don't flicker).

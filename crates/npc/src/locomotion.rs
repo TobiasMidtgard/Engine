@@ -112,7 +112,19 @@ type MoverItem<'a> = (
         Option<Ref<'a, AttackWindow>>,
         Option<&'a Knockback>,
         Option<&'a BodyInjuries>,
+        Option<&'a crate::days::ResidentState>,
+        Has<crate::rest::Resting>,
     ),
+);
+
+/// Who the fallback mover moves: not the self-propelled, and not resting bodies, except a
+/// resident its day puts somewhere.
+type MoverFilter = (
+    Without<SelfPropelled>,
+    Or<(
+        Without<crate::rest::Resting>,
+        With<crate::days::ResidentState>,
+    )>,
 );
 
 /// One thread's footsteps from [`fallback_move`], handed over when the thread is done.
@@ -138,7 +150,7 @@ pub(crate) fn fallback_move(
     world: Res<TacticalWorld>,
     ground: Res<Ground>,
     water: Res<Water>,
-    mut q: Query<MoverItem, (Without<SelfPropelled>, Without<crate::rest::Resting>)>,
+    mut q: Query<MoverItem, MoverFilter>,
     mut contacts: MessageWriter<GroundContact>,
     mut events: MessageWriter<AnimationEvent>,
 ) {
@@ -170,9 +182,20 @@ pub(crate) fn fallback_move(
             skills,
             foot,
             controlled,
-            (window, knockback, injuries),
+            (window, knockback, injuries, resident, resting),
         )| {
             if backend && controlled {
+                return;
+            }
+            // A resident placed, at its spot or on a ladder: its day says where it is.
+            if let Some(h) = resident.and_then(|r| r.hold) {
+                h.apply(&mut t);
+                state.velocity = Vec3::ZERO;
+                state.mode = LocomotionMode::Idle;
+                mover.dash = None;
+                return;
+            }
+            if resting {
                 return;
             }
             let dt = clock.map(|c| c.dt).unwrap_or_else(|| time.delta_for(local));

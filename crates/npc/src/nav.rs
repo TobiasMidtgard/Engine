@@ -1,9 +1,17 @@
 //! Navigation: a walkable-height grid built lazily in chunks from the [`TacticalWorld`], the
 //! `Ground` query and the `Water` query, plus A* pathfinding with string-pulled (smooth) paths.
 //!
-//! * Each cell stores the height someone standing there would be at: the ground, or the top of
-//!   whatever they stand on (a platform, a ramp). Walls make tall cells that can't be stepped
-//!   onto, so paths go around walls, up ramps and onto platforms with no extra setup.
+//! * Each cell stores the heights someone standing there could be at, lowest first, up to
+//!   [`LAYERS`]: the ground or the top of whatever they stand on (a platform, a ramp), then each
+//!   floor above it with a body's height of room under its ceiling (the upper floor of a house,
+//!   a bridge over a road, the gallery over a hall), as Recast's layered heightfield keeps
+//!   several walkable spans per column. Walls make tall cells that can't be stepped onto, so
+//!   paths go around walls, up ramps and stairs and onto platforms and upper floors with no
+//!   extra setup; a search moves from a surface to the neighbor's surface within a step of it,
+//!   so a path under a bridge never jumps onto its deck.
+//! * [`NavLinks`] join places walking can't (a ladder, a jump down from a wall top): a search
+//!   takes a link like any other step, at its cost, and an agent following the path crosses it
+//!   its own way (it climbs, it jumps).
 //! * Cells next to walls are shrunk away by the agent radius; deep water is not walkable.
 //! * Callers add their own per-cell cost (fire heat, enemy sight lines) when they search, so
 //!   NPCs route around burning grass or through cover.
@@ -27,6 +35,10 @@ use crate::world_model::TacticalWorld;
 
 /// Cells per chunk side.
 const CHUNK: i32 = 32;
+
+/// Walkable surfaces kept per cell (the ground floor, upper floors, a bridge deck, a roof): a
+/// house of three floors and its attic. Higher ones are left out.
+pub const LAYERS: usize = 4;
 
 /// How much cheaper a well-worn path (wear 1) is to walk than untouched ground.
 pub const WORN_DISCOUNT: f32 = 0.5;
@@ -106,13 +118,154 @@ impl Default for NavSettings {
 
 struct Chunk {
     base: f64,
-    /// Height above `base` per cell.
+    /// Height above `base` per cell and surface (`LAYERS` per cell, lowest first).
     h: Vec<f32>,
     walk: Vec<bool>,
+    /// Surfaces per cell (at least one: the ground or what stands on it).
+    layers: Vec<u8>,
     /// The ground under the chunk and its margin, as `build_chunk` sampled it: kept so a
     /// chunk dropped for an obstacle change rebuilds without asking the ground again (the
     /// slow part on real terrain).
     ground: Vec<f64>,
+}
+
+impl Chunk {
+    /// The surfaces of cell `i` (row by row within the chunk).
+    fn column(&self, i: usize) -> Column {
+        let mut c = Column {
+            n: self.layers[i] as usize,
+            ..Default::default()
+        };
+        for l in 0..c.n {
+            c.h[l] = self.base + self.h[i * LAYERS + l] as f64;
+            c.walk[l] = self.walk[i * LAYERS + l];
+        }
+        c
+    }
+}
+
+/// The walkable surfaces of one cell, lowest first: the ground (or what stands on it) and the
+/// floors above it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Column {
+    /// Surfaces kept (0 where the grid isn't worked out).
+    pub n: usize,
+    /// Heights, meters (the first `n`).
+    pub h: [f64; LAYERS],
+    /// Whether a body fits there (the first `n`).
+    pub walk: [bool; LAYERS],
+}
+
+impl Column {
+    /// The surface someone at height `y` is on or just above: the highest one no more than a
+    /// meter above `y`, else the lowest. A probe from high above gets the top surface.
+    pub fn level(&self, y: f64) -> Option<usize> {
+        if self.n == 0 {
+            return None;
+        }
+        Some(
+            (0..self.n)
+                .rev()
+                .find(|&l| self.h[l] <= y + 1.0)
+                .unwrap_or(0),
+        )
+    }
+
+    /// The surface nearest in height to `y`, and how far it is.
+    pub fn closest(&self, y: f64) -> Option<(usize, f64)> {
+        (0..self.n)
+            .map(|l| (l, (self.h[l] - y).abs()))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// The walkable surface nearest in height to `y`, if one is within `tol` of it.
+    pub fn walkable_near(&self, y: f64, tol: f64) -> Option<usize> {
+        (0..self.n)
+            .filter(|&l| self.walk[l])
+            .map(|l| (l, (self.h[l] - y).abs()))
+            .filter(|&(_, d)| d <= tol)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(l, _)| l)
+    }
+
+    /// The surfaces as (height, walkable).
+    pub fn iter(&self) -> impl Iterator<Item = (f64, bool)> + '_ {
+        (0..self.n).map(|l| (self.h[l], self.walk[l]))
+    }
+}
+
+/// A way between two places that walking can't join: a ladder up to a loft, a jump down from a
+/// wall top, a hatch into a cellar. Searches take it like a step (at `cost` meters more than
+/// the straight distance) when both ends lie on walkable surfaces in their window; an agent
+/// following the path finds it again by its ends ([`NavLinks::at`]) and crosses it its own
+/// way. Doors are not links: a door that swings is no static obstacle, so the grid already
+/// walks through its doorway, and the agent opens it on the way (`engine_world`'s portals).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct NavLink {
+    pub a: DVec3,
+    pub b: DVec3,
+    /// Also from `b` to `a`.
+    pub both_ways: bool,
+    pub kind: NavLinkKind,
+    /// Extra cost over the distance between the ends, meters of walking.
+    pub cost: f32,
+}
+
+/// How a [`NavLink`] is crossed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NavLinkKind {
+    /// Climbed hand over hand (vertical, at a ladder's pace).
+    Ladder,
+    /// Jumped or dropped.
+    Jump,
+}
+
+/// The navigation links of the world (see [`NavLink`]). Games and cells add them where they
+/// place ladders and the like; changing them bumps `generation`, so paths are planned again.
+#[derive(Resource, Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NavLinks {
+    pub links: Vec<NavLink>,
+    #[serde(skip)]
+    pub generation: u64,
+}
+
+impl NavLinks {
+    /// Add a link; returns its index.
+    pub fn add(&mut self, link: NavLink) -> usize {
+        self.links.push(link);
+        self.generation += 1;
+        self.links.len() - 1
+    }
+
+    /// Remove every link within `radius` meters of `p` (both ends), e.g. when a cell unloads.
+    pub fn remove_near(&mut self, p: DVec3, radius: f64) {
+        let before = self.links.len();
+        self.links
+            .retain(|l| l.a.distance(p) > radius || l.b.distance(p) > radius);
+        if self.links.len() != before {
+            self.generation += 1;
+        }
+    }
+
+    /// The link a path crosses from waypoint `from` to waypoint `to` (its ends within 0.35 m
+    /// of them), with whether it is crossed from `b` to `a`.
+    pub fn at(&self, from: DVec3, to: DVec3) -> Option<(&NavLink, bool)> {
+        const NEAR: f64 = 0.35;
+        self.links.iter().find_map(|l| {
+            if flat_near(l.a, from, NEAR) && flat_near(l.b, to, NEAR) {
+                Some((l, false))
+            } else if l.both_ways && flat_near(l.b, from, NEAR) && flat_near(l.a, to, NEAR) {
+                Some((l, true))
+            } else {
+                None
+            }
+        })
+    }
+}
+
+/// Within `r` meters across and a meter and a half up or down.
+fn flat_near(a: DVec3, b: DVec3, r: f64) -> bool {
+    DVec2::new(a.x - b.x, a.z - b.z).length() <= r && (a.y - b.y).abs() <= 1.5
 }
 
 /// The lazily built navigation grid. Use [`NavGrid::ctx`] to query it.
@@ -172,6 +325,8 @@ pub struct NavCtx<'a> {
     pub water: &'a Water,
     /// How worn the ground is: worn cells cost less to cross (see [`NavCtx::worn`]).
     pub wear: Option<&'a GroundWear>,
+    /// Ladders and the like searches may take (see [`NavCtx::linked`]).
+    pub links: Option<&'a NavLinks>,
 }
 
 impl NavGrid {
@@ -260,6 +415,7 @@ impl NavGrid {
             ground,
             water,
             wear: None,
+            links: None,
         }
     }
 
@@ -290,25 +446,64 @@ impl Ord for Open {
     }
 }
 
-/// A dense copy of part of the grid used by one search.
+/// A dense copy of part of the grid used by one search. Its nodes are surfaces: node
+/// `cell * LAYERS + layer`, with `cell` row by row in the window.
 struct Window {
     x0: i32,
     z0: i32,
     w: i32,
     d: i32,
+    /// Per node (NaN where a cell has fewer surfaces).
     h: Vec<f64>,
     walk: Vec<bool>,
 }
 
 impl Window {
+    /// The window cell at grid cell (`x`, `z`).
     fn idx(&self, x: i32, z: i32) -> Option<usize> {
         let (lx, lz) = (x - self.x0, z - self.z0);
         (lx >= 0 && lz >= 0 && lx < self.w && lz < self.d).then(|| (lz * self.w + lx) as usize)
     }
 
-    fn connected(&self, a: usize, b: usize, step: f32, diagonal: bool) -> bool {
-        let limit = if diagonal { step * 1.42 } else { step } as f64;
-        self.walk[a] && self.walk[b] && (self.h[a] - self.h[b]).abs() <= limit
+    /// Window cell coordinates of a node.
+    fn xz(&self, node: usize) -> (i32, i32) {
+        let c = (node / LAYERS) as i32;
+        (c % self.w, c / self.w)
+    }
+
+    /// The walkable surface of window cell `cell` within `tol` of height `y` (the nearest).
+    fn near(&self, cell: usize, y: f64, tol: f64) -> Option<usize> {
+        let mut best: Option<(usize, f64)> = None;
+        for l in 0..LAYERS {
+            let n = cell * LAYERS + l;
+            if !self.walk[n] {
+                continue;
+            }
+            let d = (self.h[n] - y).abs();
+            if d <= tol && best.is_none_or(|b| d < b.1) {
+                best = Some((n, d));
+            }
+        }
+        best.map(|b| b.0)
+    }
+
+    /// The surface of window cell `cell` nearest in height to `y`, walkable or not (the first
+    /// surface of a cell with none).
+    fn nearest(&self, cell: usize, y: f64) -> usize {
+        (0..LAYERS)
+            .map(|l| cell * LAYERS + l)
+            .filter(|&n| !self.h[n].is_nan())
+            .min_by(|&a, &b| (self.h[a] - y).abs().total_cmp(&(self.h[b] - y).abs()))
+            .unwrap_or(cell * LAYERS)
+    }
+
+    /// The surface one steps onto in window cell `cell` from node `from` (walkable, within a
+    /// step of it), if any.
+    fn step_to(&self, from: usize, cell: usize, step: f32, diagonal: bool) -> Option<usize> {
+        // A hair over, so a stair whose rise per cell is exactly the step isn't lost to
+        // rounding.
+        let limit = if diagonal { step * 1.42 } else { step } as f64 + 0.01;
+        self.near(cell, self.h[from], limit)
     }
 }
 
@@ -319,6 +514,12 @@ impl<'a> NavCtx<'a> {
     /// trip) paths are exactly as before.
     pub fn worn(mut self, wear: Option<&'a GroundWear>) -> Self {
         self.wear = wear;
+        self
+    }
+
+    /// Searches may take these links ([`NavLinks`]) besides walking.
+    pub fn linked(mut self, links: Option<&'a NavLinks>) -> Self {
+        self.links = links.filter(|l| !l.links.is_empty());
         self
     }
 
@@ -505,60 +706,83 @@ impl<'a> NavCtx<'a> {
                 g
             }
         };
-        let mut heights = vec![0.0f64; n];
-        let mut wet = vec![false; n];
+        let mut cols = vec![[0.0f64; LAYERS]; n];
+        let mut counts = vec![0u8; n];
+        let mut wet = vec![[false; LAYERS]; n];
+        let mut spans = Vec::new();
         for lz in 0..side {
             for lx in 0..side {
                 let (x, z) = self.cell_center(cx0 + lx, cz0 + lz);
                 let i = (lz * side + lx) as usize;
-                let g = ground[i];
-                let h = self
-                    .world
-                    .stacked_height_over(x, z, g, s.agent_height, scratch);
-                heights[i] = h;
-                if let Some(w) = self.water.sample(DVec3::new(x, h, z)) {
-                    wet[i] = w.surface_height - h > s.max_water_depth as f64;
+                let k = self.world.walkable_layers_over(
+                    x,
+                    z,
+                    ground[i],
+                    s.agent_height,
+                    scratch,
+                    &mut spans,
+                    &mut cols[i],
+                );
+                counts[i] = k as u8;
+                for l in 0..k {
+                    let h = cols[i][l];
+                    if let Some(w) = self.water.sample(DVec3::new(x, h, z)) {
+                        wet[i][l] = w.surface_height - h > s.max_water_depth as f64;
+                    }
                 }
             }
         }
-        let base = heights[(margin * side + margin) as usize];
+        let base = cols[(margin * side + margin) as usize][0];
+        let cells = (CHUNK * CHUNK) as usize;
         let mut chunk = Chunk {
             base,
-            h: vec![0.0; (CHUNK * CHUNK) as usize],
-            walk: vec![true; (CHUNK * CHUNK) as usize],
+            h: vec![0.0; cells * LAYERS],
+            walk: vec![false; cells * LAYERS],
+            layers: vec![0; cells],
             ground: Vec::new(),
         };
         let r2 = (s.agent_radius / s.cell).powi(2) + 0.01;
+        let (step, body) = (s.max_step as f64, s.agent_height as f64);
         let mut near = Vec::new();
         for lz in 0..CHUNK {
             for lx in 0..CHUNK {
                 let (sx, sz) = (lx + margin, lz + margin);
                 let i = (sz * side + sx) as usize;
-                let h = heights[i];
-                let mut ok = !wet[i];
-                if ok {
-                    'n: for dz in -margin..=margin {
-                        for dx in -margin..=margin {
-                            if (dx * dx + dz * dz) as f32 > r2 || (dx == 0 && dz == 0) {
-                                continue;
-                            }
-                            let j = ((sz + dz) * side + sx + dx) as usize;
-                            if heights[j] > h + s.max_step as f64 {
-                                ok = false;
-                                break 'n;
+                let o = (lz * CHUNK + lx) as usize;
+                chunk.layers[o] = counts[i];
+                for l in 0..counts[i] as usize {
+                    let h = cols[i][l];
+                    let mut ok = !wet[i][l];
+                    if ok {
+                        // A neighbor within the agent radius whose surface at this level (the
+                        // highest under its head) rises more than a step: a wall, a box side.
+                        'n: for dz in -margin..=margin {
+                            for dx in -margin..=margin {
+                                if (dx * dx + dz * dz) as f32 > r2 || (dx == 0 && dz == 0) {
+                                    continue;
+                                }
+                                let j = ((sz + dz) * side + sx + dx) as usize;
+                                let level = (0..counts[j] as usize)
+                                    .rev()
+                                    .map(|m| cols[j][m])
+                                    .find(|&hj| hj <= h + body);
+                                if level.is_none_or(|hj| hj > h + step) {
+                                    ok = false;
+                                    break 'n;
+                                }
                             }
                         }
                     }
+                    // Clearance: no wall, post or block side within the agent radius (the
+                    // heights above are sampled a cell apart, so they miss a wall's end or a
+                    // thin wall).
+                    if ok {
+                        let (x, z) = self.cell_center(cx0 + sx, cz0 + sz);
+                        ok = !self.crowded(DVec3::new(x, h, z), &mut near);
+                    }
+                    chunk.h[o * LAYERS + l] = (h - base) as f32;
+                    chunk.walk[o * LAYERS + l] = ok;
                 }
-                // Clearance: no wall, post or block side within the agent radius (the heights
-                // above are sampled a cell apart, so they miss a wall's end or a thin wall).
-                if ok {
-                    let (x, z) = self.cell_center(cx0 + sx, cz0 + sz);
-                    ok = !self.crowded(DVec3::new(x, h, z), &mut near);
-                }
-                let o = (lz * CHUNK + lx) as usize;
-                chunk.h[o] = (h - base) as f32;
-                chunk.walk[o] = ok;
             }
         }
         chunk.ground = ground;
@@ -589,44 +813,87 @@ impl<'a> NavCtx<'a> {
             }
             // How high it rises where it is nearest, just inside its edge.
             let q = p - out.as_dvec3() * (d as f64 + 0.02);
-            o.vertical_span(q.x, q.z).is_none_or(|(top, _)| top > step)
+            let Some((top, _)) = o.vertical_span(q.x, q.z) else {
+                return true;
+            };
+            if top <= step {
+                return false;
+            }
+            // A stair two steps up: the step between (halfway to it, half as high) carries
+            // the body up, as a character's step offset does. A crate beside the feet has
+            // the floor halfway to it, and crowds the cell.
+            if top <= p.y + 2.0 * s.max_step as f64 && d > 0.0 {
+                let m = p - out.as_dvec3() * (d as f64 * 0.5);
+                let mid = self.world.stacked_height_over(
+                    m.x,
+                    m.z,
+                    p.y - 0.3,
+                    s.agent_height,
+                    &mut Vec::new(),
+                );
+                return mid < p.y + (top - p.y) * 0.5 - 0.05;
+            }
+            true
         })
     }
 
-    fn cell(&mut self, x: i32, z: i32) -> (f64, bool) {
+    /// The surfaces of grid cell (`x`, `z`), building its chunk if need be.
+    fn cell(&mut self, x: i32, z: i32) -> Column {
         let key = (x.div_euclid(CHUNK), z.div_euclid(CHUNK));
         let i = (z.rem_euclid(CHUNK) * CHUNK + x.rem_euclid(CHUNK)) as usize;
         if let Some(chunk) = self.grid.chunks.get(&key) {
-            return (chunk.base + chunk.h[i] as f64, chunk.walk[i]);
+            return chunk.column(i);
         }
         self.ensure_chunk(key);
         // Ground not worked out yet (see `ensure_chunks`) isn't walkable until it is.
         match self.grid.chunks.get(&key) {
-            Some(chunk) => (chunk.base + chunk.h[i] as f64, chunk.walk[i]),
-            None => (0.0, false),
+            Some(chunk) => chunk.column(i),
+            None => Column::default(),
         }
     }
 
-    /// Height of the walkable surface at `p` and whether it is walkable.
+    /// The surface of grid cell (`x`, `z`) someone at height `y` is on ([`Column::level`]):
+    /// its height and whether it is walkable ((0, false) where none is worked out).
+    fn cell_at(&mut self, x: i32, z: i32, y: f64) -> (f64, bool) {
+        let c = self.cell(x, z);
+        c.level(y).map_or((0.0, false), |l| (c.h[l], c.walk[l]))
+    }
+
+    /// The surface of grid cell (`x`, `z`) nearest in height to `y`.
+    fn cell_near(&mut self, x: i32, z: i32, y: f64) -> (f64, bool) {
+        let c = self.cell(x, z);
+        c.closest(y)
+            .map_or((0.0, false), |(l, _)| (c.h[l], c.walk[l]))
+    }
+
+    /// Every walkable surface over `p` (X/Z), lowest first.
+    pub fn surfaces(&mut self, p: DVec3) -> Column {
+        let (x, z) = self.cell_of(p);
+        self.cell(x, z)
+    }
+
     /// Like `sample`, but only from what is already built: `None` where the grid hasn't been
     /// worked out yet (so a wide scan doesn't stall a step building it all at once).
     pub fn peek(&self, p: DVec3) -> Option<(f64, bool)> {
         let (x, z) = self.cell_of(p);
         let key = (x.div_euclid(CHUNK), z.div_euclid(CHUNK));
         let i = (z.rem_euclid(CHUNK) * CHUNK + x.rem_euclid(CHUNK)) as usize;
-        let chunk = self.grid.chunks.get(&key)?;
-        Some((chunk.base + chunk.h[i] as f64, chunk.walk[i]))
+        let c = self.grid.chunks.get(&key)?.column(i);
+        let l = c.level(p.y)?;
+        Some((c.h[l], c.walk[l]))
     }
 
+    /// Height of the surface at `p` and whether it is walkable: the surface someone at `p` is
+    /// on or just above ([`Column::level`]; probe from high above for the top one).
     pub fn sample(&mut self, p: DVec3) -> (f64, bool) {
         let (x, z) = self.cell_of(p);
-        self.cell(x, z)
+        self.cell_at(x, z, p.y)
     }
 
-    /// Is `p` on a walkable cell (with its height within a step of `p.y`)?
+    /// Is `p` on a walkable surface (within a meter of `p.y`)?
     pub fn walkable(&mut self, p: DVec3) -> bool {
-        let (h, ok) = self.sample(p);
-        ok && (h - p.y).abs() <= 1.0
+        let (x, z) = self.cell_of(p);
+        self.cell(x, z).walkable_near(p.y, 1.0).is_some()
     }
 
     /// The walkable point nearest to `p` within `radius` meters (same level), if any.
@@ -640,10 +907,10 @@ impl<'a> NavCtx<'a> {
                 if d2 > r * r || best.is_some_and(|b| b.0 <= d2) {
                     continue;
                 }
-                let (h, ok) = self.cell(x + dx, z + dz);
-                if ok && (h - p.y).abs() <= 1.2 {
+                let c = self.cell(x + dx, z + dz);
+                if let Some(l) = c.walkable_near(p.y, 1.2) {
                     let (cx, cz) = self.cell_center(x + dx, z + dz);
-                    best = Some((d2, DVec3::new(cx, h, cz)));
+                    best = Some((d2, DVec3::new(cx, c.h[l], cz)));
                 }
             }
         }
@@ -663,8 +930,8 @@ impl<'a> NavCtx<'a> {
         let z0 = z0
             .max(a.1 - d + margin.min(d - 1) + 1)
             .min(a.1 - margin.min(d - 1));
-        let mut h = vec![0.0; (w * d) as usize];
-        let mut walk = vec![false; (w * d) as usize];
+        let mut h = vec![f64::NAN; (w * d) as usize * LAYERS];
+        let mut walk = vec![false; (w * d) as usize * LAYERS];
         let (kx0, kx1) = (x0.div_euclid(CHUNK), (x0 + w - 1).div_euclid(CHUNK));
         let (kz0, kz1) = (z0.div_euclid(CHUNK), (z0 + d - 1).div_euclid(CHUNK));
         // The start's chunk first, then the goal's: ground nobody has sampled yet is left to
@@ -686,8 +953,10 @@ impl<'a> NavCtx<'a> {
                     for x in cx.max(x0)..(cx + CHUNK).min(x0 + w) {
                         let ci = ((z - cz) * CHUNK + (x - cx)) as usize;
                         let wi = ((z - z0) * w + (x - x0)) as usize;
-                        h[wi] = chunk.base + chunk.h[ci] as f64;
-                        walk[wi] = chunk.walk[ci];
+                        for l in 0..chunk.layers[ci] as usize {
+                            h[wi * LAYERS + l] = chunk.base + chunk.h[ci * LAYERS + l] as f64;
+                            walk[wi * LAYERS + l] = chunk.walk[ci * LAYERS + l];
+                        }
                     }
                 }
             }
@@ -770,9 +1039,10 @@ impl<'a> NavCtx<'a> {
         if !self.grid.chunks.contains_key(&home) {
             return PathPlan::Done(PathStatus::Partial);
         }
-        let Some(mut si) = win.idx(start.0, start.1) else {
+        let Some(start_cell) = win.idx(start.0, start.1) else {
             return PathPlan::Done(PathStatus::Failed);
         };
+        let mut si = win.nearest(start_cell, from.y);
         if !win.walk[si] || (win.h[si] - from.y).abs() > 1.2 {
             // Standing next to a wall (inside the clearance margin): start from the nearest
             // walkable cell on the same level, one a step from its feet before one on top of
@@ -780,9 +1050,8 @@ impl<'a> NavCtx<'a> {
             let mut best: Option<(i32, usize)> = None;
             for dz in -4..=4 {
                 for dx in -4..=4 {
-                    if let Some(i) = win.idx(start.0 + dx, start.1 + dz)
-                        && win.walk[i]
-                        && (win.h[i] - from.y).abs() <= 1.2
+                    if let Some(c) = win.idx(start.0 + dx, start.1 + dz)
+                        && let Some(i) = win.near(c, from.y, 1.2)
                     {
                         let off_level = (win.h[i] - from.y).abs() > s.max_step as f64;
                         let d2 = dx * dx + dz * dz + if off_level { 100 } else { 0 };
@@ -802,7 +1071,8 @@ impl<'a> NavCtx<'a> {
             goal.1.clamp(win.z0, win.z0 + win.d - 1),
         );
         let clamped = goal_in != goal;
-        let gi = win.idx(goal_in.0, goal_in.1).unwrap();
+        let gi = win.nearest(win.idx(goal_in.0, goal_in.1).unwrap(), to.y);
+        let links = self.window_links(&win);
         PathPlan::Search(PathSearch {
             settings: s,
             win,
@@ -813,7 +1083,45 @@ impl<'a> NavCtx<'a> {
             worn,
             peak,
             max_cells,
+            links,
         })
+    }
+
+    /// The links ([`NavLinks`]) with both ends on walkable surfaces in `win`, as node pairs
+    /// with their cost (both ways for a two-way link), sorted by the node they leave from.
+    fn window_links(&self, win: &Window) -> Vec<WindowLink> {
+        let Some(links) = self.links else {
+            return Vec::new();
+        };
+        let node = |p: DVec3| {
+            let (x, z) = self.cell_of(p);
+            win.near(win.idx(x, z)?, p.y, 1.2)
+        };
+        let mut out = Vec::new();
+        for l in &links.links {
+            let (Some(a), Some(b)) = (node(l.a), node(l.b)) else {
+                continue;
+            };
+            let cost = l.a.distance(l.b) as f32 + l.cost.max(0.0);
+            out.push(WindowLink {
+                from: a as u32,
+                to: b as u32,
+                cost,
+                a: l.a,
+                b: l.b,
+            });
+            if l.both_ways {
+                out.push(WindowLink {
+                    from: b as u32,
+                    to: a as u32,
+                    cost,
+                    a: l.b,
+                    b: l.a,
+                });
+            }
+        }
+        out.sort_by_key(|e| e.from);
+        out
     }
 
     /// If one can walk straight from `from` to `to` over free cells (walkable, connected, no
@@ -849,7 +1157,7 @@ impl<'a> NavCtx<'a> {
         if keys.iter().any(|k| !self.grid.chunks.contains_key(k)) {
             return None;
         }
-        let (h0, ok) = self.cell(a.0, a.1);
+        let (h0, ok) = self.cell_near(a.0, a.1, from.y);
         if !ok || (h0 - from.y).abs() > 1.2 {
             return None;
         }
@@ -861,7 +1169,9 @@ impl<'a> NavCtx<'a> {
             for off in [-0.35f32, 0.35, 0.0] {
                 let x = (a.0 as f32 + 0.5 + dx as f32 * t + px * off).floor() as i32;
                 let z = (a.1 as f32 + 0.5 + dz as f32 * t + pz * off).floor() as i32;
-                let (h, ok) = self.cell(x, z);
+                // The surface at the walker's level: a deck overhead or a cellar below is
+                // another way.
+                let (h, ok) = self.cell_near(x, z, prev.1);
                 if !ok {
                     return None;
                 }
@@ -907,6 +1217,19 @@ pub(crate) struct PathSearch {
     worn: bool,
     peak: f32,
     max_cells: usize,
+    /// Links in the window, sorted by the node they leave from.
+    links: Vec<WindowLink>,
+}
+
+/// A [`NavLink`] one way between two window nodes.
+struct WindowLink {
+    from: u32,
+    to: u32,
+    /// Its length plus its extra cost, meters.
+    cost: f32,
+    /// Where it starts and ends.
+    a: DVec3,
+    b: DVec3,
 }
 
 impl PathSearch {
@@ -938,16 +1261,20 @@ impl PathSearch {
             worn,
             peak,
             max_cells,
+            links,
         } = self;
         out.clear();
-        let center = |x: i32, z: i32| cell_center(&s, x, z);
-        let n = (win.w * win.d) as usize;
+        let center = |node: usize| {
+            let (x, z) = win.xz(node);
+            cell_center(&s, x + win.x0, z + win.z0)
+        };
+        let n = (win.w * win.d) as usize * LAYERS;
         let mut g = vec![f32::INFINITY; n];
         let mut parent = vec![u32::MAX; n];
         let mut closed = vec![false; n];
         let mut extra = vec![f32::NAN; n];
         let mut open = BinaryHeap::new();
-        // What a step onto each cell costs per meter before its extra cost: 1, or less on
+        // What a step onto each surface costs per meter before its extra cost: 1, or less on
         // worn ground.
         let mut tread = if worn { vec![f32::NAN; n] } else { Vec::new() };
         let wear = wear.filter(|_| worn);
@@ -956,8 +1283,7 @@ impl PathSearch {
                 return 1.0;
             };
             if tread[i].is_nan() {
-                let (x, z) = ((i as i32) % win.w + win.x0, (i as i32) / win.w + win.z0);
-                let (cx, cz) = center(x, z);
+                let (cx, cz) = center(i);
                 tread[i] = 1.0 - WORN_DISCOUNT * wear.wear(DVec3::new(cx, win.h[i], cz));
             }
             tread[i]
@@ -969,11 +1295,26 @@ impl PathSearch {
         } else {
             1.0
         };
-        let (gx, gz) = ((gi as i32) % win.w, (gi as i32) / win.w);
+        let (gx, gz) = win.xz(gi);
+        let gy = win.h[gi];
+        // Distance across plus the climb (every step pays its climb), so of two floors over
+        // the goal the search goes for the goal's own.
         let heuristic = |i: usize| {
-            let (x, z) = ((i as i32) % win.w, (i as i32) / win.w);
+            let (x, z) = win.xz(i);
             let (dx, dz) = ((x - gx).abs() as f32, (z - gz).abs() as f32);
-            (dx.max(dz) + 0.4142 * dx.min(dz)) * s.cell * floor
+            let dy = if gy.is_nan() {
+                0.0
+            } else {
+                (win.h[i] - gy).abs() as f32
+            };
+            ((dx.max(dz) + 0.4142 * dx.min(dz)) * s.cell + dy) * floor
+        };
+        let mut cost_of = |j: usize, extra: &mut [f32]| -> f32 {
+            if extra[j].is_nan() {
+                let (cx, cz) = center(j);
+                extra[j] = extra_cost(DVec3::new(cx, win.h[j], cz)).max(0.0);
+            }
+            extra[j]
         };
         g[si] = 0.0;
         open.push(Open {
@@ -1011,34 +1352,31 @@ impl PathSearch {
             if searched >= max_cells {
                 break;
             }
-            let (x, z) = ((i as i32) % win.w, (i as i32) / win.w);
+            let (x, z) = win.xz(i);
             for (dx, dz) in N8 {
                 let (nx, nz) = (x + dx, z + dz);
                 if nx < 0 || nz < 0 || nx >= win.w || nz >= win.d {
                     continue;
                 }
-                let j = (nz * win.w + nx) as usize;
-                if closed[j] {
-                    continue;
-                }
                 let diagonal = dx != 0 && dz != 0;
-                if !win.connected(i, j, s.max_step, diagonal) {
+                let Some(j) = win.step_to(i, (nz * win.w + nx) as usize, s.max_step, diagonal)
+                else {
+                    continue;
+                };
+                if closed[j] {
                     continue;
                 }
                 if diagonal {
                     let a = (z * win.w + nx) as usize;
                     let b = (nz * win.w + x) as usize;
-                    if !win.connected(i, a, s.max_step, false)
-                        || !win.connected(i, b, s.max_step, false)
+                    if win.step_to(i, a, s.max_step, false).is_none()
+                        || win.step_to(i, b, s.max_step, false).is_none()
                     {
                         continue;
                     }
                 }
-                if extra[j].is_nan() {
-                    let (cx, cz) = center(win.x0 + nx, win.z0 + nz);
-                    extra[j] = extra_cost(DVec3::new(cx, win.h[j], cz)).max(0.0);
-                }
-                if !extra[j].is_finite() {
+                let e = cost_of(j, &mut extra);
+                if !e.is_finite() {
                     continue;
                 }
                 let step = if diagonal {
@@ -1047,7 +1385,28 @@ impl PathSearch {
                     1.0
                 } * s.cell;
                 let climb = (win.h[j] - win.h[i]).abs() as f32;
-                let cost = g[i] + (step + climb) * (tread_at(j) + extra[j]);
+                let cost = g[i] + (step + climb) * (tread_at(j) + e);
+                if cost < g[j] {
+                    g[j] = cost;
+                    parent[j] = i as u32;
+                    open.push(Open {
+                        f: cost + heuristic(j),
+                        idx: j as u32,
+                    });
+                }
+            }
+            // Ladders and jumps from here.
+            let first = links.partition_point(|l| (l.from as usize) < i);
+            for l in links[first..].iter().take_while(|l| l.from as usize == i) {
+                let (j, len) = (l.to as usize, l.cost);
+                if closed[j] {
+                    continue;
+                }
+                let e = cost_of(j, &mut extra);
+                if !e.is_finite() {
+                    continue;
+                }
+                let cost = g[i] + len * (tread_at(j) + e);
                 if cost < g[j] {
                     g[j] = cost;
                     parent[j] = i as u32;
@@ -1071,11 +1430,22 @@ impl PathSearch {
         }
         cells.push(si);
         cells.reverse();
-        // String pulling: skip waypoints while a straight walk stays on connected cells.
+        // String pulling: skip waypoints while a straight walk stays on connected surfaces.
         let to_world = |i: usize| {
-            let (x, z) = ((i as i32) % win.w + win.x0, (i as i32) / win.w + win.z0);
-            let (cx, cz) = center(x, z);
+            let (cx, cz) = center(i);
             DVec3::new(cx, win.h[i], cz)
+        };
+        // The link the step into `cells[k]` takes, if it isn't a walk to a neighbor.
+        let link_into = |k: usize| -> Option<&WindowLink> {
+            if k == 0 || k >= cells.len() {
+                return None;
+            }
+            let (a, b) = (cells[k - 1] as u32, cells[k] as u32);
+            let first = links.partition_point(|l| l.from < a);
+            links[first..]
+                .iter()
+                .take_while(|l| l.from == a)
+                .find(|l| l.to == b)
         };
         // Shortcuts may not cross cells that cost more than the cells the path used.
         let mut path_cost = 0.0f32;
@@ -1084,33 +1454,37 @@ impl PathSearch {
                 path_cost = path_cost.max(extra[c]);
             }
         }
-        let mut cost_at = |i: usize| -> f32 {
-            if extra[i].is_nan() {
-                let (x, z) = ((i as i32) % win.w + win.x0, (i as i32) / win.w + win.z0);
-                let (cx, cz) = center(x, z);
-                extra[i] = extra_cost(DVec3::new(cx, win.h[i], cz)).max(0.0);
-            }
-            extra[i]
-        };
         let mut anchor = 0;
         let mut k = 1;
         while k < cells.len() {
             if k + 1 < cells.len()
+                && link_into(k).is_none()
+                && link_into(k + 1).is_none()
                 && straight(&win, cells[anchor], cells[k + 1], s.max_step, &mut |i| {
-                    cost_at(i) <= path_cost + 0.05
+                    cost_of(i, &mut extra) <= path_cost + 0.05
                 })
                 // On worn ground a shortcut must also cost no more than the path it skips
                 // (or string pulling would cut the worn path's bends off).
                 && (!worn || {
                     let (a, b) = (cells[anchor], cells[k + 1]);
-                    let line = line_cost(&s, &win, a, b, &mut |i| tread_at(i) + cost_at(i));
+                    let line = line_cost(&s, &win, a, b, &mut |i| {
+                        tread_at(i) + cost_of(i, &mut extra)
+                    });
                     line <= (g[b] - g[a]) * 1.02 + 0.05
                 })
             {
                 k += 1;
                 continue;
             }
-            out.push(to_world(cells[k]));
+            // A link's ends go exactly where the link puts them (the agent following the
+            // path finds the link by them).
+            out.push(if let Some(l) = link_into(k + 1) {
+                l.a
+            } else if let Some(l) = link_into(k) {
+                l.b
+            } else {
+                to_world(cells[k])
+            });
             anchor = k;
             k += 1;
         }
@@ -1145,8 +1519,8 @@ fn cell_center(s: &NavSettings, x: i32, z: i32) -> (f64, f64) {
     ((x as f64 + 0.5) * c, (z as f64 + 0.5) * c)
 }
 
-/// What walking straight between window cells `a` and `b` costs, with `per_m` the cost
-/// per meter of a cell (sampled along the center line, climbs left out).
+/// What walking straight between window nodes `a` and `b` costs, with `per_m` the cost per
+/// meter of a surface (sampled along the center line, climbs left out).
 fn line_cost(
     s: &NavSettings,
     win: &Window,
@@ -1154,8 +1528,7 @@ fn line_cost(
     b: usize,
     per_m: &mut dyn FnMut(usize) -> f32,
 ) -> f32 {
-    let (ax, az) = ((a as i32) % win.w, (a as i32) / win.w);
-    let (bx, bz) = ((b as i32) % win.w, (b as i32) / win.w);
+    let ((ax, az), (bx, bz)) = (win.xz(a), win.xz(b));
     let (dx, dz) = (bx - ax, bz - az);
     let n = dx.abs().max(dz.abs()) * 2;
     if n == 0 {
@@ -1167,13 +1540,14 @@ fn line_cost(
         let t = (k as f32 - 0.5) / n as f32;
         let x = (ax as f32 + 0.5 + dx as f32 * t).floor() as i32;
         let z = (az as f32 + 0.5 + dz as f32 * t).floor() as i32;
-        sum += per_m((z * win.w + x) as usize);
+        let y = win.h[a] + (win.h[b] - win.h[a]) * t as f64;
+        sum += per_m(win.nearest((z * win.w + x) as usize, y));
     }
     len * sum / n as f32
 }
 
-/// Can one walk straight between window cells `a` and `b` (every crossed cell walkable
-/// and connected to the previous one)?
+/// Can one walk straight between window nodes `a` and `b` (every crossed surface walkable and
+/// a step from the previous one, ending on `b` itself and not on a floor above or below it)?
 fn straight(
     win: &Window,
     a: usize,
@@ -1181,12 +1555,11 @@ fn straight(
     step: f32,
     allowed: &mut dyn FnMut(usize) -> bool,
 ) -> bool {
-    let (ax, az) = ((a as i32) % win.w, (a as i32) / win.w);
-    let (bx, bz) = ((b as i32) % win.w, (b as i32) / win.w);
+    let ((ax, az), (bx, bz)) = (win.xz(a), win.xz(b));
     let (dx, dz) = (bx - ax, bz - az);
     let n = dx.abs().max(dz.abs()) * 2;
     if n == 0 {
-        return true;
+        return a == b;
     }
     let mut prev = a;
     for k in 1..=n {
@@ -1200,20 +1573,31 @@ fn straight(
             if x < 0 || z < 0 || x >= win.w || z >= win.d {
                 return false;
             }
-            let i = (z * win.w + x) as usize;
-            if !win.walk[i] || !allowed(i) {
-                return false;
-            }
+            let cell = (z * win.w + x) as usize;
             if off == 0.0 {
-                if i != prev && !win.connected(prev, i, step, true) {
+                let j = if cell == prev / LAYERS {
+                    prev
+                } else {
+                    match win.step_to(prev, cell, step, true) {
+                        Some(j) => j,
+                        None => return false,
+                    }
+                };
+                if !allowed(j) {
                     return false;
                 }
-                prev = i;
+                prev = j;
+            } else {
+                let j = win.nearest(cell, win.h[prev]);
+                if !win.walk[j] || !allowed(j) {
+                    return false;
+                }
             }
         }
     }
-    true
+    prev == b
 }
+
 impl TacticalWorld {
     /// [`TacticalWorld::stacked_height`] with a caller-owned scratch buffer.
     pub fn stacked_height_scratch(
@@ -1226,6 +1610,68 @@ impl TacticalWorld {
     ) -> (f64, f64) {
         let g = ground_height(ground, x, z);
         (self.stacked_height_over(x, z, g, body_height, scratch), g)
+    }
+
+    /// The surfaces a body of `body_height` can stand on in the column at X/Z over ground
+    /// height `g`, lowest first, into `out` (returns how many, at least one): the ground or
+    /// what it would stand on there ([`Self::stacked_height_over`]), then the top of each solid
+    /// above with a body's height of room under it, raised past what overlaps a body standing
+    /// on it. Recast's layered heightfield from the analytic obstacles: the floors of a house,
+    /// a bridge over a road. `spans`: scratch.
+    #[allow(clippy::too_many_arguments)]
+    pub fn walkable_layers_over(
+        &self,
+        x: f64,
+        z: f64,
+        g: f64,
+        body_height: f32,
+        scratch: &mut Vec<u32>,
+        spans: &mut Vec<(f64, f64)>,
+        out: &mut [f64; LAYERS],
+    ) -> usize {
+        let body = body_height as f64;
+        self.obstacles_near(DVec2::new(x, z), DVec2::new(x, z), scratch);
+        spans.clear();
+        spans.extend(
+            scratch
+                .iter()
+                .filter_map(|&i| self.obstacles[i as usize].vertical_span(x, z)),
+        );
+        // Raised past whatever a body standing at `h` would be inside (as
+        // `stacked_height_over`, so the first surface is the one it finds).
+        let raise = |mut h: f64| {
+            for _ in 0..4 {
+                let mut raised = false;
+                for &(top, bottom) in spans.iter() {
+                    if top > h + 0.01 && bottom < h + body {
+                        h = top;
+                        raised = true;
+                    }
+                }
+                if !raised {
+                    break;
+                }
+            }
+            h
+        };
+        let mut h = raise(g);
+        out[0] = h;
+        let mut n = 1;
+        while n < LAYERS {
+            // The next solid above: the one whose underside is lowest.
+            let Some(top) = spans
+                .iter()
+                .filter(|s| s.0 > h + 0.01 && s.1 >= h + body - 0.01)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|s| s.0)
+            else {
+                break;
+            };
+            h = raise(top);
+            out[n] = h;
+            n += 1;
+        }
+        n
     }
 
     /// [`Self::stacked_height_scratch`] over a ground height already sampled.

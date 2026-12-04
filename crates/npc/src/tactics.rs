@@ -241,7 +241,7 @@ pub fn choose_position(
         for i in -n..=n {
             for j in -n..=n {
                 let p = q.target_pos + DVec3::new(i as f64 * step, 0.0, j as f64 * step);
-                let probe = DVec3::new(p.x, p.y + 50.0, p.z);
+                let probe = DVec3::new(p.x, p.y + 1.0, p.z);
                 let (h, ok) = match ctx.nav.peek(probe) {
                     Some(c) => c,
                     None if !built => {

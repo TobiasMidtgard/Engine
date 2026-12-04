@@ -1840,7 +1840,7 @@ fn pick_spot(
             let c = (start + k) % (17 * 17);
             let (i, j) = ((c / 17) as f64 - 8.0, (c % 17) as f64 - 8.0);
             let p = target_pos + DVec3::new(i * step, 0.0, j * step);
-            let (h, ok) = nctx.sample(DVec3::new(p.x, p.y + 50.0, p.z));
+            let (h, ok) = nctx.sample(DVec3::new(p.x, p.y + 1.0, p.z));
             if ok && h > target_pos.y + 0.9 && h < target_pos.y + 6.0 {
                 let spot = DVec3::new(p.x, h, p.z);
                 // Reachable?

@@ -735,8 +735,9 @@ impl TacticalWorld {
     }
 
     /// Height of the surface someone standing near height `feet` at `x, z` would stand on:
-    /// the ground, or the top of a crate, platform or ramp under them. Obstacles more than
-    /// `climb` meters above `feet` and obstacles entirely above head height are ignored.
+    /// the ground, or the top of a crate, platform or ramp under them, or of a floor or deck
+    /// high above the ground (an upper floor, a bridge, a loft). Obstacles more than `climb`
+    /// meters above `feet` are ignored.
     pub fn surface_height(&self, p: DVec3, feet: f64, climb: f32, ground: &Ground) -> f64 {
         let g = ground
             .height(DVec3::new(p.x, feet + climb as f64 + 0.01, p.z))
@@ -748,7 +749,7 @@ impl TacticalWorld {
             if let Some((top, bottom)) = self.obstacles[i as usize].vertical_span(p.x, p.z)
                 && top > h
                 && top <= feet + climb as f64 + 0.01
-                && bottom <= h + 1.0
+                && bottom < top
             {
                 h = top;
             }
