@@ -6,7 +6,9 @@
 //! the Valley's content needs (unless `modules: false`), the world build, the showcase camera
 //! and the `showcase.*` APIs, with the zones' module demos optional (`zones: Some(vec![])` for
 //! none, the default for games) and the showcase's own play (the walk, the bag, the weather
-//! panel) off unless `showcase_play` is set.
+//! panel) off unless `showcase_play` is set. A game with its own camera sets `camera: false`;
+//! one that builds in the valley names its `footprints` (no grass, trees or rocks there);
+//! [`Valley::lean`] trims the world for headless shots on a small machine.
 //!
 //! The engine's tech showcase: one map with a zone per system, a camera that flies from the
 //! ground to the Moon, a day–night cycle and an automated screenshot tour.
@@ -69,6 +71,9 @@ mod zones;
 
 use engine::prelude::*;
 
+pub use camera::ShowcaseCamera;
+pub use zones::Footprint;
+
 /// The Valley as a plugin. See the [crate docs](crate).
 #[derive(Debug, Clone)]
 pub struct Valley {
@@ -86,6 +91,17 @@ pub struct Valley {
     pub showcase_play: bool,
     /// With `showcase_play`: open on the start screen (the exe) instead of the free camera.
     pub start_screen: bool,
+    /// The showcase's free camera ([`ShowcaseCamera`]: it flies on the keys and mouse and its
+    /// `SimulationFocus` streams the world round it). A game with its own camera turns it off.
+    pub camera: bool,
+    /// Rectangles the game builds on: no scenery grass, trees, bushes or rocks there.
+    pub footprints: Vec<Footprint>,
+    /// Plant the valley's trees only within this of the walk and the viewpoints, m (`None`
+    /// keeps the showcase's 250 m; `f64::INFINITY` plants all of them). The far woods draw the
+    /// rest either way.
+    pub trees_within: Option<f64>,
+    /// The village's kitchen gardens.
+    pub gardens: bool,
 }
 
 impl Default for Valley {
@@ -96,6 +112,25 @@ impl Default for Valley {
             planet: true,
             showcase_play: false,
             start_screen: false,
+            camera: true,
+            footprints: Vec::new(),
+            trees_within: None,
+            gardens: true,
+        }
+    }
+}
+
+impl Valley {
+    /// The Valley lighter on memory, for headless shots on a small machine: no planet under it
+    /// (an empty ground beyond the landscape), trees planted only within 120 m of the walk and
+    /// the viewpoints, no kitchen gardens. About what `--no-planet --trees-within 120
+    /// --gardens off` does for the showcase.
+    pub fn lean() -> Self {
+        Self {
+            planet: false,
+            trees_within: Some(120.0),
+            gardens: false,
+            ..Default::default()
         }
     }
 }
@@ -152,6 +187,16 @@ impl Plugin for Valley {
         if self.modules {
             add_modules(app);
         }
+        zones::set_game_footprints(self.footprints.clone());
+        if let Some(m) = self.trees_within {
+            app.insert_resource(scenery::TreeReach(m));
+        }
+        if !self.gardens {
+            app.insert_resource(garden::NoGardens);
+        }
+        if !self.camera {
+            app.insert_resource(camera::NoCamera);
+        }
         app.add_systems(Startup, build::start)
             // The showcase's `&mut World` systems run only while they have work, so the rest
             // of the frame isn't held up behind them (AGENTS.md "Let systems run side by side").
@@ -167,7 +212,7 @@ impl Plugin for Valley {
             .add_systems(
                 Update,
                 (
-                    camera::fly,
+                    camera::fly.run_if(not(resource_exists::<camera::NoCamera>)),
                     places::run_pending.run_if(resource_exists::<places::PendingVisit>),
                     scenery::update_lods,
                 )
@@ -252,12 +297,27 @@ pub fn run() {
     // `--exe` builds the way the exe does (a step a frame, then the start screen) in a headless
     // run too, to measure its start.
     let exe = (!headless && !scripted) || args.iter().any(|a| a == "--exe");
+    let trees_within = value("--trees-within").map(|m| {
+        if m == "all" {
+            f64::INFINITY
+        } else {
+            m.parse().expect("--trees-within <m>|all")
+        }
+    });
+    let gardens = match value("--gardens") {
+        Some("off") => false,
+        Some("on") | None => true,
+        Some(other) => panic!("--gardens on|off, not {other}"),
+    };
     app.add_plugins(DefaultPlugins).add_plugins(Valley {
         modules: true,
         zones: zones::demo_zones(value("--zones"), stops).map(|z| z.0),
         planet: !args.iter().any(|a| a == "--no-planet"),
         showcase_play: true,
         start_screen: exe,
+        trees_within,
+        gardens,
+        ..Default::default()
     });
     if exe && !args.iter().any(|a| a == "--windowed") {
         // Borderless fullscreen at the monitor's size; F11 (or `--windowed`) for a window.
@@ -292,21 +352,6 @@ pub fn run() {
             k.parse().expect("--lod-scale <x>")
         }),
     ));
-    if let Some(m) = value("--trees-within") {
-        let m = if m == "all" {
-            f64::INFINITY
-        } else {
-            m.parse().expect("--trees-within <m>|all")
-        };
-        app.insert_resource(scenery::TreeReach(m));
-    }
-    match value("--gardens") {
-        Some("off") => {
-            app.insert_resource(garden::NoGardens);
-        }
-        Some("on") | None => {}
-        Some(other) => panic!("--gardens on|off, not {other}"),
-    }
     if let Some(spec) = value("--loops") {
         loops::install(&mut app, spec);
     }

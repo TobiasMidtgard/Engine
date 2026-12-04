@@ -29,6 +29,11 @@ pub struct ShowcaseCamera {
     pub placed: bool,
 }
 
+/// The game brings its own camera: the Valley spawns no [`ShowcaseCamera`] and doesn't fly
+/// one (`Valley { camera: false }`).
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct NoCamera;
+
 pub fn spawn_camera(commands: &mut Commands) {
     let mut cam = ShowcaseCamera {
         yaw: 0.0,

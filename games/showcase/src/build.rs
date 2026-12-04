@@ -548,11 +548,14 @@ pub fn start(world: &mut World) {
     // On the planet the terrain answers `Ground` (edits included) and asks this for surfaces.
     world.insert_resource(engine::world::Ground(ground.clone()));
     let planet = world.contains_resource::<planet::UsePlanet>();
+    let own_camera = world.contains_resource::<camera::NoCamera>();
     with_commands(world, |c| {
         if planet {
             planet::spawn(c, land.clone(), ground);
         }
-        camera::spawn_camera(c);
+        if !own_camera {
+            camera::spawn_camera(c);
+        }
         // The weather module drives the sun, the moon and the clock (`engine_weather::Sky`).
         engine_weather::spawn_sky_lights(c);
     });

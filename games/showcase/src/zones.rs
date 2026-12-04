@@ -281,6 +281,53 @@ pub const BARE_FOOTPRINTS: &[(&str, [f64; 2], [f64; 2])] = &[
     ("parkour", [-34.0, 28.0], [44.0, 80.0]),
 ];
 
+/// A rectangle a game builds on in the Valley (a farm, a camp): no scenery grass, trees,
+/// bushes or rocks grow on it, as on [`BARE_FOOTPRINTS`]. Given to [`crate::Valley`] before
+/// the world builds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Footprint {
+    /// Its center on the ground, world X and Z, m.
+    pub center: DVec2,
+    /// Half its size along its own X and Z, m.
+    pub half: DVec2,
+    /// Turned about +Y by this, radians (as `Quat::from_rotation_y`).
+    pub yaw: f64,
+}
+
+impl Footprint {
+    /// An unturned rectangle.
+    pub fn new(center: DVec2, half: DVec2) -> Self {
+        Self {
+            center,
+            half,
+            yaw: 0.0,
+        }
+    }
+
+    /// Is the ground point (x, z) within `reach` of the rectangle?
+    pub fn contains(&self, x: f64, z: f64, reach: f64) -> bool {
+        let (d, (s, c)) = (DVec2::new(x, z) - self.center, self.yaw.sin_cos());
+        let local = DVec2::new(d.x * c - d.y * s, d.x * s + d.y * c);
+        local.x.abs() <= self.half.x + reach && local.y.abs() <= self.half.y + reach
+    }
+}
+
+static GAME_FOOTPRINTS: std::sync::RwLock<Vec<Footprint>> = std::sync::RwLock::new(Vec::new());
+
+/// Set the game's footprints (the Valley plugin does, from [`crate::Valley::footprints`]).
+pub(crate) fn set_game_footprints(footprints: Vec<Footprint>) {
+    *GAME_FOOTPRINTS.write().unwrap_or_else(|e| e.into_inner()) = footprints;
+}
+
+/// Is (x, z) within `reach` of a footprint the game builds on?
+pub fn on_game_footprint(x: f64, z: f64, reach: f64) -> bool {
+    GAME_FOOTPRINTS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|f| f.contains(x, z, reach))
+}
+
 /// The stream's course (x, z), spring first: through the southern woods, over the cliff south
 /// of the lake (the waterfall) and into the lake.
 pub const STREAM: [[f64; 2]; 7] = [
@@ -2057,5 +2104,19 @@ mod tests {
             .map(|(zone, key)| format!("{key} (in {zone})"))
             .collect();
         assert!(strays.is_empty(), "views outside their zone: {strays:?}");
+    }
+
+    #[test]
+    fn a_turned_footprint_covers_its_own_rectangle() {
+        // 10 m long along its X, 2 m wide, turned a quarter: it now runs along world Z.
+        let f = Footprint {
+            center: DVec2::new(100.0, -30.0),
+            half: DVec2::new(5.0, 1.0),
+            yaw: std::f64::consts::FRAC_PI_2,
+        };
+        assert!(f.contains(100.0, -26.0, 0.0));
+        assert!(!f.contains(104.0, -30.0, 0.0));
+        assert!(f.contains(101.5, -30.0, 1.0));
+        assert!(Footprint::new(DVec2::ZERO, DVec2::splat(2.0)).contains(-2.0, 2.0, 0.0));
     }
 }

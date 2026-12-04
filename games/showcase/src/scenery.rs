@@ -742,7 +742,8 @@ fn on_wooded_rim(x: f64, z: f64) -> bool {
 }
 
 /// Inside a zone whose ground is paved, built over or its own (no scenery grass there), or
-/// within `reach` of a grassy zone's bare footprint (how far the grass placed here spreads).
+/// within `reach` of a grassy zone's bare footprint or a game's (how far the grass placed here
+/// spreads).
 fn in_hard_zone(x: f64, z: f64, reach: f64) -> bool {
     ZONES.iter().any(|zn| {
         let d = DVec2::new(x - zn.center.x, z - zn.center.z).length();
@@ -751,7 +752,7 @@ fn in_hard_zone(x: f64, z: f64, reach: f64) -> bool {
         let c = crate::zones::zone(key).center;
         (rx[0] - reach..rx[1] + reach).contains(&(x - c.x))
             && (rz[0] - reach..rz[1] + reach).contains(&(z - c.z))
-    })
+    }) || crate::zones::on_game_footprint(x, z, reach)
 }
 
 /// Woods on the hills and lone trees in the meadows.
@@ -856,6 +857,8 @@ pub fn spawn_woods(
             let yaw = rng.range(0.0, TAU);
             if !keep {
                 left += 1;
+            } else if crate::zones::on_game_footprint(x, z, 3.0) {
+                // A game builds here (checked after the draws, so the layout stays).
             } else {
                 spawn_tree(commands, t, at, yaw, scale);
                 if near_wildlife(x, z) {
@@ -870,7 +873,7 @@ pub fn spawn_woods(
                 if land.road_weight(bx, bz) == 0.0 && !in_zone(bx, bz, 4.0) {
                     let b = pick_tree(lib, TreeKind::Bush, rng);
                     let (yaw, scale) = (rng.range(0.0, TAU), rng.range(0.7, 1.3));
-                    if keep {
+                    if keep && !crate::zones::on_game_footprint(bx, bz, 1.5) {
                         spawn_tree(commands, b, place(land, bx, bz, 0.2), yaw, scale);
                     }
                 }
@@ -1136,7 +1139,10 @@ pub fn spawn_rocks(commands: &mut Commands, lib: &Library, land: &Landscape, rng
         let yaw = rng.range(0.0, TAU);
         // Not on the zones' pads either (the runway runs past the airfield's circle). Checked
         // after the draws, so the layout spawned after the rocks stays as it is.
-        if near_scarp(land, x, z) || land.pad_weight(x, z) > 0.0 {
+        if near_scarp(land, x, z)
+            || land.pad_weight(x, z) > 0.0
+            || crate::zones::on_game_footprint(x, z, 2.0)
+        {
             continue;
         }
         let (size, scale) = if big {
