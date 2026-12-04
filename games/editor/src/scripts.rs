@@ -9692,6 +9692,8 @@ const STORY_PLAYER_AT: DVec3 = DVec3::new(0.9, 0.88, 1.6);
 /// Where the story shots muster the captain's company (he faces +Z, to his rank), west of the
 /// seal.
 const STORY_MUSTER_AT: DVec3 = DVec3::new(-4.0, 0.0, 6.0);
+/// The drawbridge of the captain's quest, east of the muster.
+const STORY_BRIDGE_AT: DVec3 = DVec3::new(3.2, 0.0, 8.4);
 
 /// Screenshots of conversations and quests (`--script story`): the keeper's conversation
 /// (dialogue/keeper.yarn) as a map in the Story tab; talked to in the game, its node lit and
@@ -9845,6 +9847,24 @@ pub fn story_shots(dir: String) -> ShotScript {
         {
             t.translation = STORY_MUSTER_AT + DVec3::new(0.0, 0.88, 3.2);
         }
+        // The drawbridge the captain's quest sends you to, north-east of the muster, its deck
+        // lowering south.
+        let bridge = Script::new(engine_script::demo::BRIDGE_SCRIPT)
+            .with_props(json!({"span": 3.4, "width": 2.2}));
+        editor::spawn_with(
+            world,
+            ed,
+            engine_script::demo::BRIDGE_NAME.into(),
+            vec![
+                ("Script", serde_json::to_value(bridge).unwrap_or_default()),
+                (
+                    "Interactable",
+                    json!({"verb": "Lower or raise", "reach_m": 3.5, "offset": [0.0, 1.0, 1.2], "enabled": true}),
+                ),
+            ],
+            Transform::from_translation(STORY_BRIDGE_AT)
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+        );
         crate::story::open(world, "dialogue/muster");
         // The scene starts with the parley orders read: +2 on the whisper's check.
         let _ = call_api(world, "story.facts", json!({"set": {"read_orders": true}}));
@@ -9974,6 +9994,46 @@ pub fn story_shots(dir: String) -> ShotScript {
         // His answer, by how it went.
         Step::Wait(30),
         Step::Shot("story_13_his_answer"),
+        // The quest the muster started (quests/dawn_parley.quest), its stages as a map: the
+        // muster passed, the branch your answer picked now; in the scene view its marker over
+        // the drawbridge, with how far it is.
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            crate::story::open(world, "quests/dawn_parley.quest")
+        })),
+        Step::Camera(
+            STORY_MUSTER_AT + DVec3::new(-1.6, 3.4, 6.4),
+            STORY_BRIDGE_AT + DVec3::new(-3.4, 0.4, -2.6),
+        ),
+        Step::Wait(16),
+        Step::Shot("story_14_quest_branch"),
+        // Had you taken the front: the fork, two stages at once (the keeper's terms, the
+        // ground), a marker over each.
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            let _ = call_api(
+                world,
+                "story.quests",
+                json!({"reset": true, "start": "dawn_parley"}),
+            );
+            let _ = call_api(world, "story.facts", json!({"set": {"spoke_up": true}}));
+        })),
+        Step::Camera(DVec3::new(-5.2, 3.6, 3.6), DVec3::new(2.8, 1.0, 3.8)),
+        Step::Wait(10),
+        Step::Shot("story_15_the_fork"),
+        // ⏭ Go to stage: the join by hand, its marker on the drawbridge to lower.
+        Step::Do(Box::new(click("node speak"))),
+        Step::Wait(2),
+        Step::Do(Box::new(click("go to stage"))),
+        Step::Wait(8),
+        Step::Shot("story_16_go_to_stage"),
+        // E on the drawbridge: it lowers, the story hears it ($bridge_down), and the quest
+        // completes, the way it came lit.
+        Step::Do(Box::new(press(engine_script::demo::BRIDGE_NAME))),
+        Step::Camera(
+            STORY_BRIDGE_AT + DVec3::new(-5.0, 2.6, -5.5),
+            STORY_BRIDGE_AT + DVec3::new(0.0, 0.8, -0.8),
+        ),
+        Step::Wait(24),
+        Step::Shot("story_17_quest_complete"),
     ];
     ShotScript::new(dir, steps)
 }

@@ -50,8 +50,8 @@ use engine::prelude::*;
 use engine_script::Script;
 use engine_script::spots::{SpotChoice, SpotChoices, SpotView, StorySpot};
 use engine_script::story::{
-    self, CheckInfo, Compiled, NodeInfo, OptionInfo, QuestBook, QuestState, RunInfo, StoryBarks,
-    StoryFacts, StoryRuns, StorySettings,
+    self, CheckInfo, Compiled, NodeInfo, ObjectiveDef, OptionInfo, QuestBook, QuestDef, QuestRun,
+    QuestState, RunInfo, StoryBarks, StoryFacts, StoryRuns, StorySettings,
 };
 use serde_json::{Value, json};
 
@@ -73,6 +73,7 @@ impl Plugin for StoryTabPlugin {
 
 /// A card's width, its title row's height and a line's.
 const CARD_W: f32 = 260.0;
+const QUEST_CARD_W: f32 = 330.0;
 const TITLE_H: f32 = 30.0;
 const LINE_H: f32 = 19.0;
 /// The lines a card shows at most.
@@ -112,6 +113,10 @@ const ODDS_EVEN: Color32 = Color32::from_rgb(0xff, 0xc8, 0x5a);
 const ODDS_BAD: Color32 = Color32::from_rgb(0xff, 0x7a, 0x6b);
 const CHECK_WHITE: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xea);
 const CHECK_RED: Color32 = Color32::from_rgb(0xf0, 0x52, 0x4c);
+/// A quest objective's place (the UI's quest marker gold).
+const QUEST_MARK: Color32 = Color32::from_rgb(0xf5, 0xc5, 0x4a);
+const CARD_END: Color32 = Color32::from_rgb(0x2a, 0x5e, 0x40);
+const CARD_FAIL: Color32 = Color32::from_rgb(0x6e, 0x2c, 0x2c);
 
 /// The Story tab's state.
 #[derive(Resource)]
@@ -181,12 +186,18 @@ struct Doc {
     compiled: Compiled,
     places: Vec<Pos2>,
     sizes: Vec<Vec2>,
+    /// A `.quest` file's quest: its stages are the cards.
+    quest: Option<QuestDef>,
 }
 
-/// Shows `path` ("dialogue/keeper").
+/// Shows `path` ("dialogue/keeper", or a quest: "quests/dawn_parley.quest").
 pub fn open(world: &mut World, path: &str) {
     let mut tab = world.resource_mut::<StoryTab>();
-    tab.path = story::normalize_yarn(path);
+    tab.path = if path.ends_with(".quest") {
+        path.trim_start_matches("./").to_string()
+    } else {
+        story::normalize_yarn(path)
+    };
     tab.doc = None;
     tab.next_poll = 0.0;
     tab.selected = None;
@@ -232,6 +243,8 @@ fn poll(world: &World, tab: &mut StoryTab, now: f64) {
     tab.next_poll = now + 0.5;
     let root = engine_script::scripts_root(world);
     tab.files = story::find_files(&root, story::DIALOGUE_FOLDER, "yarn");
+    tab.files
+        .extend(story::find_files(&root, story::QUEST_FOLDER, "quest"));
     let full = root.join(&tab.path);
     let stamp = std::fs::metadata(&full).and_then(|m| m.modified()).ok();
     if tab
@@ -242,8 +255,18 @@ fn poll(world: &World, tab: &mut StoryTab, now: f64) {
         return;
     }
     let text = std::fs::read_to_string(&full).unwrap_or_default();
-    let compiled = story::compile_yarn(&text, &tab.path);
-    let sizes: Vec<Vec2> = compiled.nodes.iter().map(card_size).collect();
+    let (compiled, quest) = if tab.path.ends_with(".quest") {
+        quest_doc(&text, &tab.path)
+    } else {
+        (story::compile_yarn(&text, &tab.path), None)
+    };
+    let mut sizes: Vec<Vec2> = compiled.nodes.iter().map(card_size).collect();
+    if quest.is_some() {
+        // A stage's rows (its log, objectives, exits with conditions) are long.
+        for s in &mut sizes {
+            s.x = QUEST_CARD_W;
+        }
+    }
     let places = lay_out(&compiled.nodes, &sizes);
     if tab.selected.is_some_and(|i| i >= compiled.nodes.len()) {
         tab.selected = None;
@@ -255,7 +278,176 @@ fn poll(world: &World, tab: &mut StoryTab, now: f64) {
         compiled,
         places,
         sizes,
+        quest,
     });
+}
+
+/// A `.quest` file as the map draws it: a card per stage ([`quest_nodes`]), and its mistakes.
+fn quest_doc(text: &str, path: &str) -> (Compiled, Option<QuestDef>) {
+    let mut c = Compiled::default();
+    if let Some((line, message)) = story::check_quest(text) {
+        c.problems.push(story::Problem { line, message });
+    }
+    let def = serde_json::from_str::<QuestDef>(text).ok().map(|mut d| {
+        if d.id.is_empty() {
+            d.id = std::path::Path::new(path)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+        }
+        d
+    });
+    if let Some(d) = &def {
+        c.nodes = quest_nodes(d, text);
+    }
+    (c, def)
+}
+
+/// A quest's stages as cards (The Witcher 3's quest graph, Skyrim's stage list): a row for
+/// the stages it waits for, its journal line, each objective (with the place it is marked at),
+/// the facts it sets, how it ends the quest, and each exit, whose arrow leaves from its row
+/// (orange when a condition takes it, grey once the objectives are done).
+fn quest_nodes(def: &QuestDef, text: &str) -> Vec<NodeInfo> {
+    let start = def.start_stage();
+    def.stage_list()
+        .iter()
+        .map(|st| {
+            let mut lines: Vec<(u32, String)> = Vec::new();
+            let row = |lines: &mut Vec<(u32, String)>, s: String| {
+                let k = lines.len() as u32 + 1;
+                lines.push((k, s));
+                k
+            };
+            if !st.after.is_empty() {
+                row(&mut lines, format!("after {}", st.after.join(" + ")));
+            }
+            if !st.log.is_empty() {
+                row(&mut lines, format!("“{}”", st.log));
+            }
+            for o in &st.objectives {
+                row(&mut lines, objective_row(o));
+            }
+            for (k, v) in &st.set {
+                row(&mut lines, format!("${k} = {v}"));
+            }
+            if let Some(c) = st.cutscene_args() {
+                let at = c["at"]["name"]
+                    .as_str()
+                    .map_or(String::new(), |a| format!(" at {a}"));
+                row(
+                    &mut lines,
+                    format!("plays {}{at}", c["path"].as_str().unwrap_or("")),
+                );
+            }
+            if st.complete {
+                row(&mut lines, "✔ completes the quest".into());
+            } else if st.fail {
+                row(&mut lines, "✖ fails the quest".into());
+            } else if st.next.is_empty() {
+                row(&mut lines, "✔ then the quest is complete".into());
+            }
+            let mut links = Vec::new();
+            for x in &st.next {
+                let how = match &x.when {
+                    Some(c) => format!("when {c}"),
+                    None => "done".to_string(),
+                };
+                let r = row(&mut lines, format!("➡ {} · {how}", x.to.join(" + ")));
+                for t in &x.to {
+                    links.push((t.clone(), how.clone(), r));
+                }
+            }
+            let mut tags = Vec::new();
+            if st.id == start {
+                tags.push("start".to_string());
+            }
+            if st.complete {
+                tags.push("complete".into());
+            }
+            if st.fail {
+                tags.push("fail".into());
+            }
+            NodeInfo {
+                title: st.id.clone(),
+                line: stage_line(text, &st.id),
+                position: st.position,
+                lines,
+                links,
+                tags,
+                ..Default::default()
+            }
+        })
+        .collect()
+}
+
+/// An objective's row: its text, then where it is marked and how it is done.
+fn objective_row(o: &ObjectiveDef) -> String {
+    let mut s = format!("○ {}", o.text);
+    if let Some(r) = &o.reach {
+        s.push_str(&format!(" 📍 {r} {} m", o.reach_radius()));
+    } else {
+        match o.target() {
+            Value::String(n) => s.push_str(&format!(" 📍 {n}")),
+            Value::Array(a) if a.iter().all(Value::is_string) => {
+                let names: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
+                s.push_str(&format!(" 📍 {}", names.join(", ")));
+            }
+            Value::Array(_) => s.push_str(" 📍 a place"),
+            _ => {}
+        }
+    }
+    s
+}
+
+/// The line of the stage `id`'s `"id"` in the file (for Edit text).
+fn stage_line(text: &str, id: &str) -> u32 {
+    let a = format!("\"id\": \"{id}\"");
+    let b = format!("\"id\":\"{id}\"");
+    text.lines()
+        .position(|l| l.contains(&a) || l.contains(&b))
+        .map_or(1, |i| i as u32 + 1)
+}
+
+/// A quest card's row, colored by what it is.
+fn quest_line(text: &str, size: f32, width: f32) -> LayoutJob {
+    let font = FontId::proportional(size);
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = width;
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let add = |job: &mut LayoutJob, s: &str, color: Color32| {
+        job.append(s, 0.0, TextFormat::simple(font.clone(), color));
+    };
+    if let Some(rest) = text.strip_prefix("➡ ") {
+        let (to, how) = rest.split_once(" · ").unwrap_or((rest, ""));
+        add(&mut job, "➡ ", JUMP);
+        add(&mut job, to, OPTION);
+        add(&mut job, "  ", JUMP);
+        add(&mut job, how, if how == "done" { JUMP } else { WHEN });
+    } else if let Some(rest) = text.strip_prefix("○ ") {
+        let (what, place) = rest.split_once(" 📍 ").unwrap_or((rest, ""));
+        add(&mut job, "○ ", theme::TEXT_DIM);
+        add(&mut job, what, theme::TEXT);
+        if !place.is_empty() {
+            add(&mut job, "  📍 ", QUEST_MARK);
+            add(&mut job, place, QUEST_MARK);
+        }
+    } else if text.starts_with('“') {
+        add(&mut job, text, COMMENT);
+    } else if text.starts_with("after ") {
+        add(&mut job, text, WHEN);
+    } else if text.starts_with('$') {
+        add(&mut job, text, FACT);
+    } else if text.starts_with("plays ") {
+        add(&mut job, text, COMMAND);
+    } else if text.starts_with('✔') {
+        add(&mut job, text, NOW);
+    } else if text.starts_with('✖') {
+        add(&mut job, text, ERROR);
+    } else {
+        add(&mut job, text, theme::TEXT);
+    }
+    job
 }
 
 fn card_size(n: &NodeInfo) -> Vec2 {
@@ -335,21 +527,39 @@ fn tool_bar(
             tab.fit = true;
         }
         let playing = editor.mode != Mode::Edit;
-        let node = tab
-            .selected
-            .and_then(|i| tab.doc.as_ref()?.compiled.nodes.get(i))
-            .map(|n| n.title.clone())
-            .unwrap_or_else(|| "Start".into());
-        let talk = ui
-            .add_enabled(playing, egui::Button::new(format!("▶ Talk from {node}")))
-            .on_hover_text(
-                "Starts this file's conversation at the selected node, a line at a time; its \
-                 commands run on the script whose conversation prop is this file",
-            )
-            .on_disabled_hover_text("Press Play first: conversations run in the game");
-        tab.drawn_at.insert("talk".into(), talk.rect);
-        if talk.clicked() {
-            talk_from(world, tab, &node, now);
+        let quest_id = tab
+            .doc
+            .as_ref()
+            .and_then(|d| d.quest.as_ref())
+            .map(|q| q.id.clone());
+        if let Some(id) = quest_id {
+            let stage = tab
+                .selected
+                .and_then(|i| tab.doc.as_ref()?.compiled.nodes.get(i))
+                .map(|n| n.title.clone());
+            let go = ui
+                .add_enabled(
+                    playing && stage.is_some(),
+                    egui::Button::new(format!("⏭ Go to stage {}", stage.as_deref().unwrap_or("…"))),
+                )
+                .on_hover_text(
+                    "Puts the quest in the selected stage (started if it wasn't), as Skyrim's \
+                     setstage does: its facts are set and its markers go up",
+                )
+                .on_disabled_hover_text(if playing {
+                    "Select a stage's card first"
+                } else {
+                    "Press Play first: quests run in the game"
+                });
+            tab.drawn_at.insert("go to stage".into(), go.rect);
+            if go.clicked()
+                && let Some(stage) = stage
+                && let Err(e) = call_api(world, "story.quests", json!({"id": id, "stage": stage}))
+            {
+                tab.toast = Some((e, now + 5.0, true));
+            }
+        } else {
+            talk_button(ui, world, tab, playing, now);
         }
         if ui
             .button("📜 Edit text")
@@ -371,13 +581,28 @@ fn tool_bar(
         }
         if let Some(doc) = &tab.doc {
             ui.separator();
-            let groups = group_sizes(&doc.compiled.nodes);
-            ui.label(theme::dim(format!(
-                "{} nodes · {} node groups · {} facts declared",
-                doc.compiled.nodes.len(),
-                groups.values().filter(|n| **n > 1).count(),
-                doc.compiled.declares.len()
-            )));
+            if let Some(q) = &doc.quest {
+                let stages = q.stage_list();
+                let marked = q
+                    .all_objectives()
+                    .iter()
+                    .filter(|o| !o.target().is_null())
+                    .count();
+                ui.label(theme::dim(format!(
+                    "{} · {} stages · {} exits · {marked} marked places",
+                    q.title,
+                    stages.len(),
+                    stages.iter().map(|s| s.next.len()).sum::<usize>(),
+                )));
+            } else {
+                let groups = group_sizes(&doc.compiled.nodes);
+                ui.label(theme::dim(format!(
+                    "{} nodes · {} node groups · {} facts declared",
+                    doc.compiled.nodes.len(),
+                    groups.values().filter(|n| **n > 1).count(),
+                    doc.compiled.declares.len()
+                )));
+            }
             if let Some(p) = doc.compiled.problems.first() {
                 let more = doc.compiled.problems.len() - 1;
                 let text = if more > 0 {
@@ -396,6 +621,26 @@ fn tool_bar(
         }
     });
     ui.add_space(2.0);
+}
+
+/// ▶ Talk from the selected node (or Start).
+fn talk_button(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool, now: f64) {
+    let node = tab
+        .selected
+        .and_then(|i| tab.doc.as_ref()?.compiled.nodes.get(i))
+        .map(|n| n.title.clone())
+        .unwrap_or_else(|| "Start".into());
+    let talk = ui
+        .add_enabled(playing, egui::Button::new(format!("▶ Talk from {node}")))
+        .on_hover_text(
+            "Starts this file's conversation at the selected node, a line at a time; its \
+             commands run on the script whose conversation prop is this file",
+        )
+        .on_disabled_hover_text("Press Play first: conversations run in the game");
+    tab.drawn_at.insert("talk".into(), talk.rect);
+    if talk.clicked() {
+        talk_from(world, tab, &node, now);
+    }
 }
 
 /// Starts a conversation of this file at `node`, a line at a time.
@@ -466,6 +711,8 @@ fn group_sizes(nodes: &[NodeInfo]) -> HashMap<&str, usize> {
 struct Live {
     run: Option<RunInfo>,
     visits: BTreeMap<String, u32>,
+    /// A quest file's quest, where it is.
+    quest: Option<QuestRun>,
 }
 
 fn live(world: &World, tab: &StoryTab) -> Live {
@@ -481,7 +728,12 @@ fn live(world: &World, tab: &StoryTab) -> Live {
         .get_resource::<StoryFacts>()
         .map(|f| f.visits.clone())
         .unwrap_or_default();
-    Live { run, visits }
+    let quest = tab
+        .doc
+        .as_ref()
+        .and_then(|d| d.quest.as_ref())
+        .and_then(|q| world.get_resource::<QuestBook>()?.runs.get(&q.id).cloned());
+    Live { run, visits, quest }
 }
 
 fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut StoryTab, now: f64) {
@@ -569,6 +821,7 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
     }
 
     let live = live(world, tab);
+    let quest = doc.quest.is_some();
     let current = live
         .run
         .as_ref()
@@ -592,15 +845,32 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
 
     // Arrows first, under the cards.
     for (i, n) in nodes.iter().enumerate() {
-        for (k, (target, how, line)) in n.links.iter().enumerate() {
-            // The row it leaves from: the last one shown at or before its line (a jump under
-            // an option leaves from the option's row).
-            let row = n.lines.iter().rposition(|(l, _)| l <= line);
+        // The row each leaves from: the last one shown at or before its line (a jump under an
+        // option leaves from the option's row). Those whose rows are cut off leave from the
+        // card's foot, one above the other, each labeled.
+        let rows: Vec<Option<usize>> = n
+            .links
+            .iter()
+            .map(|(_, _, line)| {
+                n.lines
+                    .iter()
+                    .rposition(|(l, _)| l <= line)
+                    .filter(|r| *r < CARD_LINES)
+            })
+            .collect();
+        let hidden = rows.iter().filter(|r| r.is_none()).count();
+        let mut below = 0;
+        for (k, (target, how, _)) in n.links.iter().enumerate() {
+            let row = rows[k];
             let from_y = match row {
-                Some(r) if r < CARD_LINES => {
+                Some(r) => {
                     rects[i].top() + (TITLE_H + when_h(n) + (r as f32 + 0.5) * LINE_H) * zoom
                 }
-                _ => rects[i].center().y,
+                None => {
+                    below += 1;
+                    let up = (hidden - below) as f32 * 15.0 + 9.0;
+                    (rects[i].bottom() - up * zoom).max(rects[i].center().y)
+                }
             };
             for (j, m) in nodes.iter().enumerate() {
                 if &m.title != target {
@@ -609,12 +879,18 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
                 let a = Pos2::new(rects[i].right(), from_y);
                 let b = Pos2::new(rects[j].left(), rects[j].top() + TITLE_H * 0.5 * zoom);
                 let color = match how.as_str() {
-                    "jump" => JUMP,
+                    "jump" | "done" => JUMP,
                     "detour" => DETOUR,
+                    h if quest && h.starts_with("when ") => WHEN,
                     _ => OPTION,
                 };
-                let lit = current.as_ref().is_some_and(|(t, _)| t == &m.title)
-                    && taken.contains(n.title.as_str());
+                let lit = match &live.quest {
+                    Some(q) => q.reached(&m.title) && q.passed.contains(&n.title),
+                    None => {
+                        current.as_ref().is_some_and(|(t, _)| t == &m.title)
+                            && taken.contains(n.title.as_str())
+                    }
+                };
                 let stroke = Stroke::new(if lit { 2.6 } else { 1.7 } * zoom.max(0.6), color);
                 let pts = arrow_path(a, b, i == j, k);
                 if how == "detour" {
@@ -635,7 +911,7 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
                     9.0 * zoom.max(0.6),
                     color,
                 );
-                if how != "jump" && how != "detour" && row.is_none_or(|r| r >= CARD_LINES) {
+                if how != "jump" && how != "detour" && row.is_none() {
                     // The option's text, near where the arrow leaves.
                     painter.text(
                         a + Vec2::new(8.0, -8.0),
@@ -660,10 +936,15 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
             continue;
         }
         tab.drawn_at.insert(format!("node {}", n.title), r);
-        let is_now = current
-            .as_ref()
-            .is_some_and(|(t, line)| *t == n.title && (*line == 0 || *line == n.line));
-        let was = taken.contains(n.title.as_str());
+        let (is_now, was) = match &live.quest {
+            Some(q) => (q.active.contains(&n.title), q.passed.contains(&n.title)),
+            None => (
+                current
+                    .as_ref()
+                    .is_some_and(|(t, line)| *t == n.title && (*line == 0 || *line == n.line)),
+                taken.contains(n.title.as_str()),
+            ),
+        };
         let selected = tab.selected == Some(i);
         let round = 6.0 * zoom;
         if is_now {
@@ -693,20 +974,46 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
                 sw: 0,
                 se: 0,
             },
-            if in_group { CARD_GROUP } else { CARD_TITLE },
+            if n.tags.iter().any(|t| t == "complete") {
+                CARD_END
+            } else if n.tags.iter().any(|t| t == "fail") {
+                CARD_FAIL
+            } else if in_group {
+                CARD_GROUP
+            } else {
+                CARD_TITLE
+            },
         );
         let font = |size: f32| FontId::proportional(size * zoom);
         let mono = |size: f32| FontId::monospace(size * zoom);
+        let title = if n.tags.iter().any(|t| t == "start") {
+            format!("▶ {}", n.title)
+        } else {
+            n.title.clone()
+        };
         painter.text(
             title_rect.left_center() + Vec2::new(10.0 * zoom, 0.0),
             Align2::LEFT_CENTER,
-            &n.title,
+            title,
             font(14.5),
             Color32::WHITE,
         );
+        if quest && (is_now || was) {
+            painter.text(
+                Pos2::new(title_rect.right() - 8.0 * zoom, title_rect.center().y),
+                Align2::RIGHT_CENTER,
+                if is_now { "now" } else { "✔" },
+                font(11.5),
+                if is_now { NOW } else { FACT },
+            );
+        }
         // Right of the title: which of a group it is, and how often it was left.
         let mut right = title_rect.right() - 8.0 * zoom;
-        let left_n = live.visits.get(&n.title).copied().unwrap_or(0);
+        let left_n = if quest {
+            0
+        } else {
+            live.visits.get(&n.title).copied().unwrap_or(0)
+        };
         if left_n > 0 {
             let g = painter.text(
                 Pos2::new(right, title_rect.center().y),
@@ -816,7 +1123,11 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
                 }
             }
             let width = right - r.left() - 12.0 * zoom;
-            let job = card_line(text, 12.0 * zoom, width.max(20.0));
+            let job = if quest {
+                quest_line(text, 12.0 * zoom, width.max(20.0))
+            } else {
+                card_line(text, 12.0 * zoom, width.max(20.0))
+            };
             let g = ui.fonts_mut(|f| f.layout_job(job));
             painter.galley(
                 Pos2::new(
@@ -867,7 +1178,14 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
             && by.length() > 1.0
         {
             let at = places[i];
-            place_card(world, tab, i, at, now);
+            if quest {
+                // A stage's place is its "position" in the file: moved for this look only.
+                if let Some(d) = tab.doc.as_mut() {
+                    d.places[i] = at;
+                }
+            } else {
+                place_card(world, tab, i, at, now);
+            }
         }
         tab.drag = None;
     }
@@ -886,7 +1204,16 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
     let _ = editor;
 
     // Corner: what the map shows.
-    let hint = if live.run.as_ref().is_some_and(|r| !r.done) {
+    let hint = if live
+        .quest
+        .as_ref()
+        .is_some_and(|q| q.state == QuestState::Active)
+    {
+        "LIVE · green: the stages the quest is in · tinted: the way it came"
+    } else if quest {
+        "A quest's stages: each exit an arrow (orange: taken when its condition holds, grey: once \
+         the objectives are done) · 📍 marked in the world · select one, then Go to stage"
+    } else if live.run.as_ref().is_some_and(|r| !r.done) {
         "LIVE · the green card is where the conversation is"
     } else {
         "Drag a card to move it (saved in its position: header) · double-click to edit · wheel zooms"
@@ -1168,7 +1495,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     walk_plan(ui, world, editor, tab);
     facts(ui, world, tab);
     ui.add_space(8.0);
-    quests(ui, world, playing);
+    quests(ui, world, tab, playing);
 }
 
 fn heading(ui: &mut egui::Ui, text: &str) {
@@ -1570,7 +1897,7 @@ fn parse_value(text: &str) -> Value {
     serde_json::from_str(t).unwrap_or_else(|_| json!(t))
 }
 
-fn quests(ui: &mut egui::Ui, world: &mut World, playing: bool) {
+fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool) {
     heading(ui, "📜 Quests");
     let Some(book) = world.get_resource::<QuestBook>().cloned() else {
         return;
@@ -1582,8 +1909,28 @@ fn quests(ui: &mut egui::Ui, world: &mut World, playing: bool) {
         ));
     }
     let mut act: Option<(&str, String)> = None;
+    let mut show: Option<String> = None;
     for d in &book.defs {
         let run = book.runs.get(&d.id).cloned().unwrap_or_default();
+        // The objectives to show: a staged quest's in the stages it is in.
+        let shown: Vec<(usize, ObjectiveDef)> = if d.staged() {
+            let stages = d.stage_list();
+            let offsets = d.offsets();
+            stages
+                .iter()
+                .enumerate()
+                .filter(|(_, st)| run.active.contains(&st.id))
+                .flat_map(|(k, st)| {
+                    let base = offsets[k];
+                    st.objectives
+                        .iter()
+                        .enumerate()
+                        .map(move |(j, o)| (base + j, o.clone()))
+                })
+                .collect()
+        } else {
+            d.objectives.iter().cloned().enumerate().collect()
+        };
         egui::Frame::new()
             .fill(Color32::from_rgb(0x1f, 0x21, 0x25))
             .corner_radius(6.0)
@@ -1612,7 +1959,38 @@ fn quests(ui: &mut egui::Ui, world: &mut World, playing: bool) {
                             .color(WHEN),
                     );
                 }
-                for (i, o) in d.objectives.iter().enumerate() {
+                if d.staged() {
+                    // The way it came, then where it is.
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        for st in &run.passed {
+                            ui.label(RichText::new(st).small().color(FACT));
+                            ui.label(RichText::new("➡").small().color(theme::TEXT_DIM));
+                        }
+                        for st in &run.active {
+                            ui.label(RichText::new(st).small().strong().color(NOW));
+                        }
+                        if run.passed.is_empty() && run.active.is_empty() {
+                            ui.label(
+                                RichText::new(format!("{} stages", d.stages.len()))
+                                    .small()
+                                    .color(theme::TEXT_DIM),
+                            );
+                        }
+                    });
+                    let log = run
+                        .passed
+                        .iter()
+                        .chain(&run.active)
+                        .filter_map(|id| d.stages.iter().find(|s| &s.id == id))
+                        .rfind(|s| !s.log.is_empty())
+                        .map(|s| s.log.clone());
+                    if let Some(log) = log {
+                        ui.label(RichText::new(log).small().italics().color(theme::TEXT_DIM));
+                    }
+                }
+                for (i, o) in &shown {
+                    let (i, o) = (*i, o);
                     let done = run.done.get(i).copied().unwrap_or(false);
                     let n = run.progress.get(i).copied().unwrap_or(0);
                     let count = o.count.max(1);
@@ -1656,7 +2034,7 @@ fn quests(ui: &mut egui::Ui, world: &mut World, playing: bool) {
                             );
                         });
                     }
-                    let cond = o.done_when.as_deref().or(o.progress.as_deref());
+                    let cond = o.done_condition().or(o.progress.clone());
                     if let Some(c) = cond {
                         ui.horizontal(|ui| {
                             ui.add_space(20.0);
@@ -1667,21 +2045,30 @@ fn quests(ui: &mut egui::Ui, world: &mut World, playing: bool) {
                 if let Some(e) = &run.error {
                     ui.label(RichText::new(e).small().color(ERROR));
                 }
-                if playing {
-                    ui.horizontal(|ui| {
-                        if run.state == QuestState::Inactive && ui.small_button("Start").clicked() {
-                            act = Some(("start", d.id.clone()));
+                ui.horizontal(|ui| {
+                    if d.staged()
+                        && ui
+                            .small_button("🗺 Stages")
+                            .on_hover_text("Shows its stages on the map, live")
+                            .clicked()
+                    {
+                        show = Some(d.id.clone());
+                    }
+                    if !playing {
+                        return;
+                    }
+                    if run.state == QuestState::Inactive && ui.small_button("Start").clicked() {
+                        act = Some(("start", d.id.clone()));
+                    }
+                    if run.state == QuestState::Active {
+                        if ui.small_button("Complete").clicked() {
+                            act = Some(("complete", d.id.clone()));
                         }
-                        if run.state == QuestState::Active {
-                            if ui.small_button("Complete").clicked() {
-                                act = Some(("complete", d.id.clone()));
-                            }
-                            if ui.small_button("Fail").clicked() {
-                                act = Some(("fail", d.id.clone()));
-                            }
+                        if ui.small_button("Fail").clicked() {
+                            act = Some(("fail", d.id.clone()));
                         }
-                    });
-                }
+                    }
+                });
             });
         ui.add_space(4.0);
     }
@@ -1694,6 +2081,22 @@ fn quests(ui: &mut egui::Ui, world: &mut World, playing: bool) {
     }
     if let Some((what, id)) = act {
         let _ = call_api(world, "story.quests", json!({ what: id }));
+    }
+    if let Some(id) = show {
+        let root = engine_script::scripts_root(world);
+        let path = story::find_files(&root, story::QUEST_FOLDER, "quest")
+            .into_iter()
+            .find(|f| {
+                std::path::Path::new(f)
+                    .file_stem()
+                    .is_some_and(|s| s.to_string_lossy() == id)
+            })
+            .unwrap_or_else(|| format!("{}/{id}.quest", story::QUEST_FOLDER));
+        tab.path = path;
+        tab.doc = None;
+        tab.next_poll = 0.0;
+        tab.selected = None;
+        tab.fit = true;
     }
 }
 
@@ -1806,6 +2209,7 @@ pub fn overlay(ui: &egui::Ui, world: &mut World, editor: &Editor, view: &ViewInf
     }
     bark_bubbles(&p, world, view, bounds, &mut taken);
     roll_labels(&p, world, view, bounds, &mut taken);
+    quest_markers(&p, world, editor, view, bounds, &mut taken);
     if let Some(c) = choice.as_ref().filter(|c| c.is_open()) {
         option_labels(&p, world, view, c, bounds, &mut taken);
     }
@@ -1962,6 +2366,155 @@ fn roll_labels(
         let rect = place(l.size, &tries_over(at, l.size), taken, bounds);
         draw_label(p, l, rect, color, true, at);
         taken.push(rect);
+    }
+}
+
+/// Where an objective's `at` (or `reach`) is in the world: each named entity, or the position.
+fn target_points(world: &mut World, target: &Value) -> Vec<DVec3> {
+    let names: Vec<&str> = match target {
+        Value::String(n) => vec![n.as_str()],
+        Value::Array(a) if a.iter().all(Value::is_string) => {
+            a.iter().filter_map(Value::as_str).collect()
+        }
+        Value::Array(a) => {
+            let v: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+            return if v.len() == 3 {
+                vec![DVec3::new(v[0], v[1], v[2])]
+            } else {
+                Vec::new()
+            };
+        }
+        _ => Vec::new(),
+    };
+    let found: Vec<Entity> = names
+        .into_iter()
+        .filter_map(|n| find_named(world, n))
+        .collect();
+    found
+        .into_iter()
+        .filter_map(|e| world_pos(world, e))
+        .collect()
+}
+
+/// The quests' objective markers over their places, as the game's HUD shows them (the UI's
+/// markers don't draw in the editor's view): a gold diamond 2 m over each place an objective
+/// to be done points at, with the objective and how far the player is, held at the view's
+/// edge when it is off to the side (Skyrim's compass targets, Ghost of Tsushima keeping the
+/// way readable). With a quest file open in the Story tab and the game stopped, every stage's
+/// places show, dimmed, named by their stage.
+fn quest_markers(
+    p: &egui::Painter,
+    world: &mut World,
+    editor: &Editor,
+    view: &ViewInfo,
+    bounds: Rect,
+    taken: &mut Vec<Rect>,
+) {
+    let Some(book) = world.get_resource::<QuestBook>().cloned() else {
+        return;
+    };
+    // (where it points, the objective, the line under it, live)
+    let mut marks: Vec<(Value, String, String, bool)> = Vec::new();
+    for d in &book.defs {
+        let Some(run) = book.runs.get(&d.id) else {
+            continue;
+        };
+        if run.state != QuestState::Active {
+            continue;
+        }
+        let stages = d.stage_list();
+        let offsets = d.offsets();
+        for (k, st) in stages.iter().enumerate() {
+            if !run.active.contains(&st.id) {
+                continue;
+            }
+            for (j, o) in st.objectives.iter().enumerate() {
+                if !run.done.get(offsets[k] + j).copied().unwrap_or(false) {
+                    marks.push((o.target(), o.text.clone(), d.title.clone(), true));
+                }
+            }
+        }
+    }
+    if editor.mode == Mode::Edit
+        && let Some(q) = world
+            .get_resource::<StoryTab>()
+            .and_then(|t| t.doc.as_ref()?.quest.clone())
+    {
+        // One mark per place, listing the stages that send the player there.
+        let mut places: Vec<(Value, Vec<String>)> = Vec::new();
+        for st in q.stage_list() {
+            for o in st.objectives.iter().filter(|o| !o.target().is_null()) {
+                let t = o.target();
+                match places.iter_mut().find(|(p, _)| *p == t) {
+                    Some((_, stages)) if !stages.contains(&st.id) => stages.push(st.id.clone()),
+                    Some(_) => {}
+                    None => places.push((t, vec![st.id.clone()])),
+                }
+            }
+        }
+        for (t, stages) in places {
+            let name = match &t {
+                Value::String(n) => n.clone(),
+                Value::Array(a) if a.iter().all(Value::is_string) => a
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                _ => "a place".into(),
+            };
+            let under = format!(
+                "{} {}",
+                if stages.len() == 1 { "stage" } else { "stages" },
+                stages.join(" · ")
+            );
+            marks.push((t, format!("📍 {name}"), under, false));
+        }
+    }
+    if marks.is_empty() {
+        return;
+    }
+    let player = engine_script::spots::find_chooser(world, None).and_then(|e| world_pos(world, e));
+    let edge = bounds.shrink(18.0);
+    for (target, text, under, live) in marks {
+        for at in target_points(world, &target) {
+            let top = at + DVec3::new(0.0, 2.0, 0.0);
+            let Some(s) = view.project(top) else {
+                continue;
+            };
+            let off = !edge.contains(s);
+            let s = edge.clamp(s);
+            let color = if live {
+                QUEST_MARK
+            } else {
+                QUEST_MARK.gamma_multiply(0.55)
+            };
+            // The diamond, its stem down to the place.
+            if !off && let Some(g) = view.project(at) {
+                p.line_segment([s, g], Stroke::new(1.0, color.gamma_multiply(0.5)));
+            }
+            let r = if live { 9.0 } else { 6.5 };
+            let diamond = vec![
+                s + Vec2::new(0.0, -r),
+                s + Vec2::new(r * 0.8, 0.0),
+                s + Vec2::new(0.0, r),
+                s + Vec2::new(-r * 0.8, 0.0),
+            ];
+            p.add(Shape::convex_polygon(
+                diamond,
+                color,
+                Stroke::new(1.5, Color32::from_black_alpha(200)),
+            ));
+            let mut line = under.clone();
+            if live && let Some(pl) = player {
+                let d = (at - pl) * DVec3::new(1.0, 0.0, 1.0);
+                line = format!("{under} · {} m", d.length().round() as i64);
+            }
+            let l = label(p, &text, color, &[(line, theme::TEXT_DIM)]);
+            let above = s - Vec2::new(0.0, r + 4.0);
+            let rect = place(l.size, &tries_over(above, l.size), taken, bounds);
+            draw_label(p, l, rect, color, live, above);
+            taken.push(rect);
+        }
     }
 }
 

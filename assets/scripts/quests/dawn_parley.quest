@@ -1,0 +1,85 @@
+{
+  "id": "dawn_parley",
+  "title": "Who Speaks at Dawn",
+  "kind": "main",
+  "giver": "The Captain",
+  "giver_title": "Captain of the gate watch",
+  "giver_portrait": "portrait:guard",
+  "region": "Script courtyard",
+  "summary": "The gate opens at dawn, and someone speaks for the company at the parley.",
+  "start": "muster",
+  "stages": [
+    {
+      "id": "muster",
+      "log": "The captain mustered the company at the gate. The gate opens at dawn, and someone speaks for us at the parley: he asked who it will be.",
+      "objectives": [{ "text": "Answer the captain: step up, or hold your place", "at": "Captain" }],
+      "next": [
+        { "to": ["terms", "ground"], "when": "$spoke_up == true" },
+        { "to": "adviser", "when": "$whispered == true" },
+        { "to": "watched", "when": "$drew_on_captain == true" },
+        { "to": "rank", "when": "visited(\"Rank\") or (visited(\"Whisper\") and $whispered != true) or ($overstepped == true and $spoke_up != true)" }
+      ],
+      "position": [0, 300]
+    },
+    {
+      "id": "terms",
+      "log": "I took the front. At dawn I speak for the company, and answer for every word: I had better know the old terms, and the ground.",
+      "objectives": [{ "text": "Ask the keeper the old parley terms", "reach": "Keeper", "radius": 2.5 }],
+      "next": [{ "to": "speak" }],
+      "position": [420, 0]
+    },
+    {
+      "id": "ground",
+      "objectives": [{ "text": "Walk the drawbridge you will speak from", "reach": "Drawbridge", "radius": 4 }],
+      "next": [{ "to": "speak" }],
+      "position": [420, 160]
+    },
+    {
+      "id": "speak",
+      "after": ["terms", "ground"],
+      "log": "I know the terms and the ground. At the drawbridge the gate opens for the parley, and I speak first.",
+      "cutscene": { "path": "cutscenes/courtyard", "at": "Courtyard cinematic" },
+      "objectives": [{ "text": "Wait at the drawbridge as it comes down", "at": "Drawbridge", "done_when": "$bridge_down == true" }],
+      "next": [{ "to": "dawn" }],
+      "position": [840, 80]
+    },
+    {
+      "id": "adviser",
+      "log": "I whispered the captain an idea and he took it. If it works, it was his; if it fails, it was mine.",
+      "objectives": [{ "text": "Stand at the captain's side at the drawbridge", "reach": "Drawbridge", "radius": 4 }],
+      "next": [{ "to": "dawn" }],
+      "position": [420, 320]
+    },
+    {
+      "id": "watched",
+      "log": "I drew on the captain behind his back. He let it go, this once, and the whole company is watching me now.",
+      "objectives": [{ "text": "Fall in at the drawbridge, the knife away", "reach": "Drawbridge", "radius": 4 }],
+      "next": [
+        { "to": "dismissed", "when": "visited_count(\"Behind\") >= 2" },
+        { "to": "dawn" }
+      ],
+      "position": [420, 480]
+    },
+    {
+      "id": "dismissed",
+      "log": "I drew on him twice. The captain sent me out of the company before the gate opened.",
+      "fail": true,
+      "position": [840, 520]
+    },
+    {
+      "id": "rank",
+      "log": "I held my place in the rank, or was sent back to it. The captain speaks for the company, as he always has.",
+      "objectives": [{ "text": "Fall in at the drawbridge with the company", "reach": "Drawbridge", "radius": 4 }],
+      "next": [{ "to": "dawn" }],
+      "position": [420, 640]
+    },
+    {
+      "id": "dawn",
+      "complete": true,
+      "set": { "parley_ready": true },
+      "position": [1260, 320]
+    }
+  ],
+  "rewards": { "xp": 200 },
+  "track": true
+}

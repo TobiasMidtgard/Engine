@@ -45,7 +45,9 @@
 //!   the choice is open the view rises over the muster, the world slows and a ring glows at
 //!   each spot, filling as you stand in it (the `script_story_spots` stops, the recruit in the
 //!   rank walking for the tour). Stepping past him and whispering are skill checks, their odds
-//!   over their rings and rolled over them; his soldiers turn to watch you and mutter.
+//!   over their rings and rolled over them; his soldiers turn to watch you and mutter. The
+//!   muster starts his quest (`quests/dawn_parley.quest`), whose stages branch by your answer;
+//!   the HUD tracks it and a quest marker shows where to go (`script_story_quest_marker`).
 //! - A patrol drone flies a loop over the seal (`examples/patrol.luau`). With script gizmos on
 //!   (`script.gizmos {"show": true}`, the `script_gizmos` stop), its route shows as lines, and
 //!   the seal, as if selected, shows where each rune's touch reaches and the socket it lights.
@@ -352,6 +354,10 @@ const MUSTER_BYE: [(&str, &str); 3] = [
         r#"{"code": "local c = world.find('Captain') c.script:reset() local r = c:find('Recruit') r.position = vec3(0, 0, 3.2) r.rotation = quat.euler(math.pi, 0, 0)"}"#,
     ),
 ];
+
+/// The UI module's HUD (its quest tracker and markers), for the quest stop.
+const HUD_ON: (&str, &str) = ("ui.show", r#"{"screen": "hud", "instant": true}"#);
+const HUD_OFF: (&str, &str) = ("ui.hide_all", "{}");
 
 /// The drawbridge from the top: raised at once, then lowered as E would, so a stop shows the
 /// same moment each time.
@@ -714,6 +720,7 @@ pub const VIEWS: &[DemoView] = &[
         warmup_secs: 1.6,
         on_arrive: &[
             STORY_FRESH[0],
+            STORY_FRESH[1],
             MUSTER_TALK[0],
             MUSTER_TALK[1],
             MUSTER_TALK[2],
@@ -748,6 +755,19 @@ pub const VIEWS: &[DemoView] = &[
         warmup_secs: 1.6,
         on_arrive: &[],
         on_leave: &[MUSTER_BYE[0], MUSTER_BYE[1], MUSTER_BYE[2]],
+    },
+    DemoView {
+        key: "script_story_quest_marker",
+        name: "The quest the muster started (quests/dawn_parley.quest): the whisper took it \
+               down the adviser's branch by itself, the HUD's tracker says what is next and a \
+               quest marker stands over the drawbridge, where to wait at the captain's side",
+        // Behind the rank, looking down past the captain to the drawbridge on the left.
+        eye: [-6.5, 3.6 + LIFT, 2.0],
+        target: [-5.6, 1.0 + LIFT, 8.8],
+        hour: 18.9,
+        warmup_secs: 1.2,
+        on_arrive: &[HUD_ON],
+        on_leave: &[HUD_OFF],
     },
     DemoView {
         key: "script_paused",

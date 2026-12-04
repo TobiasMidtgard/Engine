@@ -34,6 +34,7 @@ local real_dt = __story_real_dt
 local bark_say = __story_bark_say
 local quest_module = __quest_module
 local quest_ctl = __quest_ctl
+local story_near = __story_near
 local call_api = api
 local say = print
 local warn_log = warn
@@ -236,6 +237,17 @@ local Funcs: { [string]: (...any) -> any } = {
 	end,
 	quest_done = function(id: string): boolean
 		return quest_ctl("state", id) == "completed"
+	end,
+	-- The stage a quest is in ("" when none), and whether it ever reached one.
+	quest_stage = function(id: string): string
+		return quest_ctl("stage", id)
+	end,
+	quest_reached = function(id: string, stage: string): boolean
+		return quest_ctl("reached", id, text_of(stage)) == "true"
+	end,
+	-- Whether the player stands within `meters` (3) of the entity of that name.
+	near = function(name: string, meters: number?): boolean
+		return story_near(text_of(name), tonumber(meters) or 3)
 	end,
 }
 
@@ -1024,10 +1036,18 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 		end
 		return nil
 	end,
-	-- `<<quest start sealed_bridge>>`, `<<quest complete id>>`, `<<quest fail id>>`.
-	quest = function(_, what: string, id: string): any
+	-- `<<quest start sealed_bridge>>`, `<<quest complete id>>`, `<<quest fail id>>`, and
+	-- `<<quest stage id name>>` (into that stage).
+	quest = function(_, what: string, id: string, stage: string?): any
+		if what == "stage" then
+			if stage == nil then
+				fail(`<<quest stage {id}>>: name the stage, <<quest stage {id} name>>`)
+			end
+			quest_ctl("set_stage", id, text_of(stage))
+			return nil
+		end
 		if what ~= "start" and what ~= "complete" and what ~= "fail" then
-			fail(`<<quest {what}>>: write <<quest start id>>, <<quest complete id>> or <<quest fail id>>`)
+			fail(`<<quest {what}>>: write <<quest start id>>, <<quest complete id>>, <<quest fail id>> or <<quest stage id name>>`)
 		end
 		quest_ctl(what, id)
 		return nil
@@ -1524,6 +1544,16 @@ function quests.state(id: string): string
 	return quest_ctl("state", id)
 end
 
+-- The stage it is in ("" when none: not started, or over).
+function quests.stage(id: string): string
+	return quest_ctl("stage", id)
+end
+
+-- Puts it in that stage by hand (testing, or a script that knows better).
+function quests.set_stage(id: string, stage: string): string
+	return quest_ctl("set_stage", id, stage)
+end
+
 local quest_conditions: any = nil
 local quest_version = 0
 local Q = setmetatable({}, { __index = Ops })
@@ -1553,6 +1583,15 @@ local function eval_quests(ids: { string }): any
 				for i, o in q.objectives do
 					r.done[i] = if o.done then not not o.done(Q, F) else false
 					r.n[i] = if o.n then (tonumber(o.n(Q, F)) or 0) else 0
+				end
+				-- Each stage's exits: whether its condition holds now.
+				r.exits = {}
+				for k, st in q.stages or {} do
+					local e = {}
+					for j, x in st do
+						e[j] = if x.when then not not x.when(Q, F) else false
+					end
+					r.exits[k] = e
 				end
 				return r
 			end)

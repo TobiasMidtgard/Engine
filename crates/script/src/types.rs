@@ -367,6 +367,10 @@ declare quests: {
 	fail: (id: string) -> string,
 	--- "inactive", "active", "completed" or "failed".
 	state: (id: string) -> string,
+	--- The stage it is in ("" when none).
+	stage: (id: string) -> string,
+	--- Puts it in that stage by hand; returns its state.
+	set_stage: (id: string, stage: string) -> string,
 }
 
 -- How a shape looks: a color by name ("cyan", "orange", ...) or as a vec3, or a table

@@ -9,7 +9,8 @@
 // over the ring. Stepping past him is a red check (#red): one try, ever. While you walk he
 // and his soldiers turn to watch you (<<watch Soldier*>>), and they mutter as you go: the
 // Murmur nodes below are said as barks (<<barks Murmur>>), the one that fits the moment best.
-// See "Story" in the scripts README.
+// The muster starts the quest quests/dawn_parley.quest, whose stages go on from what you
+// answered: the facts each node sets pick the branch. See "Story" in the scripts README.
 
 title: Start
 position: 0,0
@@ -17,6 +18,7 @@ position: 0,0
 <<declare $skill_persuade = 1>>
 <<declare $skill_nerve = 0>>
 <<call_to_order>>
+<<quest start dawn_parley>>
 Captain: Company! The gate opens at dawn, and someone speaks for us at the parley.
 Captain: You there, out of the line already? Back in it. <<if not standing_at("rank")>>
 <<if $read_orders>>

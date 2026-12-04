@@ -5593,6 +5593,111 @@ fn quests_follow_the_facts() {
     assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
 }
 
+const WATCH_QUEST: &str = r#"{
+  "id": "watch",
+  "title": "The Watch",
+  "stages": [
+    { "id": "post", "log": "Report to the post.",
+      "objectives": [{ "text": "Get to the post", "reach": "Post", "radius": 2 }],
+      "next": [{ "to": "deserted", "when": "$ran == true" }, { "to": ["north", "south"] }] },
+    { "id": "north", "objectives": [{ "text": "Light the north fire", "done_when": "$north_lit" }],
+      "next": [{ "to": "relief" }] },
+    { "id": "south", "objectives": [{ "text": "Light the south fire", "done_when": "$south_lit" }],
+      "next": [{ "to": "relief" }] },
+    { "id": "relief", "after": ["north", "south"], "log": "Both fires burn.",
+      "set": { "relieved": true },
+      "objectives": [{ "text": "Wait for the relief", "done_when": "$relief_came" }] },
+    { "id": "deserted", "fail": true, "log": "I ran." }
+  ],
+  "on_done": { "watch_kept": true }
+}"#;
+
+/// A quest of stages: "go there" done by walking within its radius, a fork into two stages,
+/// a join that waits for both, a stage's facts, the end with no exits; an exit by condition
+/// taken before the objectives are done (to a fail stage); a stage set by hand.
+#[test]
+fn quest_stages_fork_join_and_end() {
+    let folder = Folder::new();
+    folder.write("quests/watch.quest", WATCH_QUEST);
+    let mut app = app_in(&folder.0);
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::from_xyz(0.0, 0.0, 0.0),
+            engine_world::Interactor,
+        ))
+        .id();
+    app.world
+        .spawn((Name::new("Post"), Transform::from_xyz(10.0, 0.0, 0.0)));
+    app.update_n(2);
+    let set = |app: &mut App, facts: Value| {
+        call_api(&mut app.world, "story.facts", json!({ "set": facts })).unwrap();
+        app.update_n(1);
+    };
+    call_api(&mut app.world, "story.quests", json!({"start": "watch"})).unwrap();
+    app.update_n(1);
+    let q = quest(&mut app, "watch");
+    assert_eq!(q["state"], "active", "{q}");
+    assert_eq!(q["active"], json!(["post"]));
+    assert_eq!(q["stages"][0]["objectives"][0]["at"], "Post");
+    assert_eq!(
+        eval(&mut app, "return quests.stage('watch')"),
+        json!("post")
+    );
+    // Not there yet; then within 2 m of the post (height doesn't count).
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "watch")["active"], json!(["post"]));
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(8.6, 3.0, 0.5);
+    app.update_n(2);
+    let q = quest(&mut app, "watch");
+    assert_eq!(q["active"], json!(["north", "south"]), "{q}");
+    assert_eq!(q["passed"], json!(["post"]));
+    // The join waits for both.
+    set(&mut app, json!({"north_lit": true}));
+    let q = quest(&mut app, "watch");
+    assert_eq!(q["active"], json!(["south"]), "{q}");
+    assert_eq!(eval(&mut app, "return facts.relieved"), Value::Null);
+    set(&mut app, json!({"south_lit": true}));
+    let q = quest(&mut app, "watch");
+    assert_eq!(q["active"], json!(["relief"]), "{q}");
+    assert_eq!(eval(&mut app, "return facts.relieved"), json!(true));
+    // No exits: done once its objectives are.
+    set(&mut app, json!({"relief_came": true}));
+    assert_eq!(quest(&mut app, "watch")["state"], "completed");
+    assert_eq!(eval(&mut app, "return facts.watch_kept"), json!(true));
+
+    // Again from the start: an exit's condition goes before the objectives, to a fail stage.
+    call_api(&mut app.world, "story.facts", json!({"clear": true})).unwrap();
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::ZERO;
+    call_api(
+        &mut app.world,
+        "story.quests",
+        json!({"reset": true, "start": "watch"}),
+    )
+    .unwrap();
+    set(&mut app, json!({"ran": true}));
+    let q = quest(&mut app, "watch");
+    assert_eq!(q["state"], "failed", "{q}");
+    assert_eq!(q["passed"], json!(["post", "deserted"]));
+
+    // Into a stage by hand (started again), from Luau.
+    eval(&mut app, "quests.set_stage('watch', 'south')");
+    app.update_n(1);
+    let q = quest(&mut app, "watch");
+    assert_eq!(q["state"], "active", "{q}");
+    assert_eq!(q["active"], json!(["south"]));
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+
+    // A file's mistakes: an exit to a stage it hasn't got, two stages of one name.
+    let check = |text: &str| crate::story::check_quest(text).map(|(_, m)| m);
+    assert_eq!(check(WATCH_QUEST), None);
+    let to_nowhere = r#"{"stages": [{"id": "a", "next": [{"to": "b"}]}]}"#;
+    assert!(check(to_nowhere).unwrap().contains("no stage 'b'"));
+    let twice = r#"{"stages": [{"id": "a"}, {"id": "a"}]}"#;
+    assert!(check(twice).unwrap().contains("two stages"));
+}
+
 /// The shipped conversation and quest compile without problems.
 #[test]
 fn the_shipped_story_files_compile() {
@@ -5606,6 +5711,7 @@ fn the_shipped_story_files_compile() {
     book.reload(&shipped);
     assert!(book.problems.is_empty(), "{:?}", book.problems);
     assert!(book.def("sealed_bridge").is_some());
+    assert!(book.def("dawn_parley").is_some_and(|d| d.staged()));
 }
 
 const YARD_YARN: &str = r#"title: Start

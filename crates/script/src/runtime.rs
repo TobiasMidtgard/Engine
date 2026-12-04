@@ -479,6 +479,7 @@ impl ScriptRuntime {
             "__story_bark_say",
             "__quest_module",
             "__quest_ctl",
+            "__story_near",
         ] {
             g.raw_set(internal, Value::Nil)?;
         }

@@ -29,6 +29,7 @@ local CAPTAIN = {
 -- The muster, once it waits for the recruit to walk.
 local function muster(t: Test, captain: Entity): (Conversation, Entity)
 	api("story.facts", { clear = true })
+	api("story.quests", { reset = true })
 	local recruit = captain:find("Recruit") :: Entity
 	local c = dialogue.start("dialogue/muster", "Start", { owner = captain, chooser = recruit, headless = true })
 	t:wait_until(function()
@@ -123,6 +124,43 @@ describe("Captain", function()
 		-- <<turn_around>> held the conversation until he faced the other way.
 		local body = captain:find("Body") :: Entity
 		expect((body.rotation * vec3(0, 0, 1)).z < -0.9).to_be(true)
+	end)
+
+	it("starts the quest, and where you walked picks its branch", function(t)
+		local captain = t:spawn(CAPTAIN)
+		local c, recruit = muster(t, captain)
+		expect(quests.state("dawn_parley")).to_be("active")
+		expect(quests.stage("dawn_parley")).to_be("muster")
+		dialogue.checks.next = true
+		walk(captain, recruit, "ear")
+		t:wait_until(function()
+			return c.done
+		end, 5)
+		-- The whisper taken: the adviser's branch, its marker on the drawbridge.
+		t:wait_until(function()
+			return quests.stage("dawn_parley") == "adviser"
+		end, 1)
+		local q
+		for _, x in api("story.quests", {}) do
+			if x.id == "dawn_parley" then
+				q = x
+			end
+		end
+		expect(q.passed[1]).to_be("muster")
+		expect(q.stages[5].objectives[1].at).to_be("Drawbridge")
+	end)
+
+	it("sends you back to the rank's branch when the front is refused", function(t)
+		local captain = t:spawn(CAPTAIN)
+		local c, recruit = muster(t, captain)
+		dialogue.checks.next = false
+		walk(captain, recruit, "forward")
+		t:wait_until(function()
+			return c.done
+		end, 6)
+		t:wait_until(function()
+			return quests.stage("dawn_parley") == "rank"
+		end, 1)
 	end)
 
 	it("notes it when you are out of the rank as he starts", function(t)

@@ -159,8 +159,10 @@ function Bridge:thud(tl: Timeline)
 	end
 end
 
--- At either end: the lamps stop blinking.
+-- At either end: the lamps stop blinking, and the story knows (the fact $bridge_down, which
+-- quests/dawn_parley.quest waits for).
 function Bridge:on_lower_done()
+	facts.bridge_down = self.down
 	for _, lamp in self.lamps do
 		tween.kill(lamp)
 		self:tween(lamp, { ["material.emissive_strength"] = 2 }, 0.3)

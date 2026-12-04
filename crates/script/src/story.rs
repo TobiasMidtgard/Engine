@@ -1536,12 +1536,52 @@ pub fn check_quest(text: &str) -> Option<(u32, String)> {
         conds.push(("done_when", &o.done_when));
         conds.push(("progress", &o.progress));
     }
+    for st in &def.stages {
+        for o in &st.objectives {
+            conds.push(("done_when", &o.done_when));
+            conds.push(("progress", &o.progress));
+        }
+        for x in &st.next {
+            conds.push(("when", &x.when));
+        }
+    }
     for (what, c) in conds {
         if let Some(c) = c
             && let Err(e) = compile_expr(c)
         {
             return Some((line_of(c), format!("{what}: {e}")));
         }
+    }
+    // Exits and `after` that name stages the file hasn't got.
+    let names: Vec<&str> = def.stages.iter().map(|s| s.id.as_str()).collect();
+    for (k, n) in names.iter().enumerate() {
+        if n.is_empty() {
+            return Some((line_of("\"stages\""), format!("stage {} has no id", k + 1)));
+        }
+        if names[..k].contains(n) {
+            return Some((
+                line_of(&format!("\"{n}\"")),
+                format!("two stages are called '{n}'"),
+            ));
+        }
+    }
+    for st in &def.stages {
+        for t in st.next.iter().flat_map(|x| &x.to).chain(&st.after) {
+            if !names.contains(&t.as_str()) {
+                return Some((
+                    line_of(&format!("\"{t}\"")),
+                    format!("stage {}: there is no stage '{t}'", st.id),
+                ));
+            }
+        }
+    }
+    if let Some(s) = &def.start
+        && !names.contains(&s.as_str())
+    {
+        return Some((
+            line_of("\"start\""),
+            format!("there is no stage '{s}' to start at"),
+        ));
     }
     None
 }
@@ -1611,7 +1651,7 @@ pub fn find_files(root: &Path, folder: &str, ext: &str) -> Vec<String> {
 
 // ------------------------------------------------------------------------------ quests
 
-/// One step of a quest (a `.quest` file's `objectives`).
+/// One step of a quest (a stage's `objectives`, or a `.quest` file's own).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ObjectiveDef {
@@ -1624,10 +1664,110 @@ pub struct ObjectiveDef {
     pub optional: bool,
     /// The map place it happens at (the UI's map waypoint).
     pub place: String,
+    /// Where it happens in the world, marked while it is to be done: an entity's name, a list
+    /// of names, or a position `[x, y, z]`.
+    pub at: Json,
+    /// "Go there": done once the player stands within `radius` meters of the entity of this
+    /// name (3 unless given), which is also marked.
+    pub reach: Option<String>,
+    pub radius: f32,
 }
 
-/// A `.quest` file: a quest that moves on by itself as the facts change (Skyrim's stages, with
-/// conditions instead of calls to SetStage).
+impl ObjectiveDef {
+    /// Its condition: `done_when`, else `reach`'s `near(...)`.
+    pub fn done_condition(&self) -> Option<String> {
+        self.done_when.clone().or_else(|| {
+            self.reach
+                .as_ref()
+                .map(|r| format!("near({}, {})", lua_str(r), self.reach_radius()))
+        })
+    }
+
+    pub fn reach_radius(&self) -> f32 {
+        if self.radius > 0.0 { self.radius } else { 3.0 }
+    }
+
+    /// What its marker points at: `at`, else `reach`'s entity.
+    pub fn target(&self) -> Json {
+        match (&self.at, &self.reach) {
+            (Json::Null, Some(r)) => json!(r),
+            (at, _) => at.clone(),
+        }
+    }
+}
+
+/// Where a stage goes: to `to` (one stage or several, all started) once `when` holds, or with
+/// no `when`, once the stage's objectives are done.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExitDef {
+    #[serde(deserialize_with = "one_or_many")]
+    pub to: Vec<String>,
+    pub when: Option<String>,
+}
+
+/// `"a"` or `["a", "b"]`.
+fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Names {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match Names::deserialize(d)? {
+        Names::One(s) => vec![s],
+        Names::Many(v) => v,
+    })
+}
+
+/// A stage of a quest (Skyrim's stages, The Witcher 3's phases): its journal line, its
+/// objectives and where it goes next.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StageDef {
+    pub id: String,
+    /// The journal's summary from this stage on (Skyrim's log entry).
+    pub log: String,
+    pub objectives: Vec<ObjectiveDef>,
+    /// Its exits, in order: the first whose `when` holds is taken (one without `when` once the
+    /// objectives are done). A stage with none completes the quest once its objectives are.
+    pub next: Vec<ExitDef>,
+    /// It starts only once all of these stages are done (a join).
+    pub after: Vec<String>,
+    /// Facts set when it starts.
+    pub set: BTreeMap<String, Json>,
+    /// Starting it completes or fails the quest.
+    pub complete: bool,
+    pub fail: bool,
+    /// A cutscene played as it starts: its path, or `{"path": ..., "at": "Entity name"}`
+    /// (played from that entity, as `script.cutscene`'s `at`).
+    pub cutscene: Json,
+    /// Where the editor draws its card, `[x, y]`.
+    pub position: Option<(f32, f32)>,
+}
+
+impl StageDef {
+    /// Its cutscene as `script.cutscene` takes it.
+    pub fn cutscene_args(&self) -> Option<Json> {
+        let (path, at) = match &self.cutscene {
+            Json::String(p) => (p.clone(), None),
+            Json::Object(o) => (
+                o.get("path")?.as_str()?.to_string(),
+                o.get("at").and_then(Json::as_str).map(str::to_string),
+            ),
+            _ => return None,
+        };
+        let mut a = json!({ "path": path, "play": true });
+        if let Some(at) = at {
+            a["at"] = json!({ "name": at });
+        }
+        Some(a)
+    }
+}
+
+/// A `.quest` file: a quest that moves on by itself as the facts change. Its `stages` are a
+/// graph (Skyrim's stages and The Witcher 3's quest graphs, with conditions instead of calls to
+/// SetStage); a file with only `objectives` is one stage that completes when they are done.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct QuestDef {
@@ -1647,6 +1787,9 @@ pub struct QuestDef {
     /// Facts it starts with, unless they are set already.
     pub facts: BTreeMap<String, Json>,
     pub objectives: Vec<ObjectiveDef>,
+    pub stages: Vec<StageDef>,
+    /// The stage it starts at (the first one otherwise).
+    pub start: Option<String>,
     /// As the UI's journal shows them (`{"xp": 150}`).
     pub rewards: Json,
     /// Facts set when it is completed.
@@ -1655,6 +1798,58 @@ pub struct QuestDef {
     pub on_fail: BTreeMap<String, Json>,
     /// Tracked on the HUD when it starts.
     pub track: bool,
+}
+
+/// The stage a file of plain `objectives` is.
+pub const MAIN_STAGE: &str = "main";
+
+impl QuestDef {
+    /// Its stages: `stages`, or its `objectives` as one.
+    pub fn stage_list(&self) -> Vec<StageDef> {
+        if self.stages.is_empty() {
+            vec![StageDef {
+                id: MAIN_STAGE.into(),
+                objectives: self.objectives.clone(),
+                ..Default::default()
+            }]
+        } else {
+            self.stages.clone()
+        }
+    }
+
+    /// Whether it has stages of its own (not only `objectives`).
+    pub fn staged(&self) -> bool {
+        !self.stages.is_empty()
+    }
+
+    pub fn start_stage(&self) -> String {
+        self.start.clone().unwrap_or_else(|| {
+            self.stages
+                .first()
+                .map_or_else(|| MAIN_STAGE.to_string(), |s| s.id.clone())
+        })
+    }
+
+    /// Where each stage's objectives start in the list of them all (`QuestRun::done`).
+    pub fn offsets(&self) -> Vec<usize> {
+        let mut at = 0;
+        self.stage_list()
+            .iter()
+            .map(|s| {
+                let o = at;
+                at += s.objectives.len();
+                o
+            })
+            .collect()
+    }
+
+    /// Every stage's objectives, in order.
+    pub fn all_objectives(&self) -> Vec<ObjectiveDef> {
+        self.stage_list()
+            .into_iter()
+            .flat_map(|s| s.objectives)
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1683,11 +1878,23 @@ impl QuestState {
 #[serde(default)]
 pub struct QuestRun {
     pub state: QuestState,
+    /// Each objective of every stage, in order ([`QuestDef::offsets`]).
     pub done: Vec<bool>,
     pub progress: Vec<u32>,
+    /// The stages it is in now.
+    pub active: Vec<String>,
+    /// The stages it went through, in the order they were left (or entered, for an end).
+    pub passed: Vec<String>,
     /// The last error evaluating its conditions.
     #[serde(skip)]
     pub error: Option<String>,
+}
+
+impl QuestRun {
+    /// Whether it has been in `stage` (now or before).
+    pub fn reached(&self, stage: &str) -> bool {
+        self.active.iter().chain(&self.passed).any(|s| s == stage)
+    }
 }
 
 /// The quests: their files and where each one is. Saved with the facts.
@@ -1794,10 +2001,30 @@ impl QuestBook {
             ));
             src.push_str(&cond("fail_when", &d.fail_when, &d.id, &mut self.problems));
             src.push_str("objectives = { ");
-            for o in &d.objectives {
+            for o in d.all_objectives() {
                 src.push_str("{ ");
-                src.push_str(&cond("done", &o.done_when, &d.id, &mut self.problems));
+                src.push_str(&cond(
+                    "done",
+                    &o.done_condition(),
+                    &d.id,
+                    &mut self.problems,
+                ));
                 src.push_str(&cond("n", &o.progress, &d.id, &mut self.problems));
+                src.push_str("}, ");
+            }
+            // Each stage's exits: their conditions (`false` for one taken when the objectives
+            // are done).
+            src.push_str("} , stages = { ");
+            for st in d.stage_list() {
+                src.push_str("{ ");
+                for x in &st.next {
+                    let c = cond("when", &x.when, &d.id, &mut self.problems);
+                    if c.is_empty() {
+                        src.push_str("{ when = false }, ");
+                    } else {
+                        src.push_str(&format!("{{ {c}}}, "));
+                    }
+                }
                 src.push_str("}, ");
             }
             src.push_str("} },\n");
@@ -1824,14 +2051,14 @@ impl QuestBook {
         for (k, v) in &def.facts {
             facts.default_to(k, v.clone());
         }
-        let n = def.objectives.len();
+        let n = def.all_objectives().len();
         self.runs.insert(
             id.to_string(),
             QuestRun {
                 state: QuestState::Active,
                 done: vec![false; n],
                 progress: vec![0; n],
-                error: None,
+                ..Default::default()
             },
         );
         facts.version += 1;
@@ -1840,6 +2067,100 @@ impl QuestBook {
             q["track"] = json!(true);
         }
         self.mirror.push(("quest.add".into(), q));
+        self.enter(facts, &def, &def.start_stage());
+        Ok(())
+    }
+
+    /// Starts `stage` of quest `def` (when the stages it waits for are done): its facts, its
+    /// journal line, and the quest's end if it is one.
+    fn enter(&mut self, facts: &mut StoryFacts, def: &QuestDef, stage: &str) {
+        self.enter_as(facts, def, stage, false);
+    }
+
+    /// [`Self::enter`]; `by_hand` starts it without waiting for its `after` stages.
+    fn enter_as(&mut self, facts: &mut StoryFacts, def: &QuestDef, stage: &str, by_hand: bool) {
+        let stages = def.stage_list();
+        let Some(st) = stages.iter().find(|s| s.id == stage) else {
+            engine_core::log::warn!("quest {}: there is no stage '{stage}'", def.id);
+            return;
+        };
+        let Some(run) = self.runs.get_mut(&def.id) else {
+            return;
+        };
+        if run.state != QuestState::Active
+            || run.reached(stage)
+            || !(by_hand || st.after.iter().all(|a| run.passed.contains(a)))
+        {
+            return;
+        }
+        run.active.push(stage.to_string());
+        for (k, v) in &st.set {
+            facts.set(k, v.clone());
+        }
+        facts.version += 1;
+        if let Some(c) = st.cutscene_args() {
+            self.mirror.push(("script.cutscene".into(), c));
+        }
+        if st.complete || st.fail {
+            run.active.retain(|s| s != stage);
+            run.passed.push(stage.to_string());
+            self.finish(facts, &def.id, st.fail);
+        } else if def.staged() {
+            self.mirror.push(("quest.add".into(), self.ui_quest(def)));
+        }
+    }
+
+    /// Leaves `stage` by `exit` (an index into its `next`), starting where it leads.
+    fn leave(&mut self, facts: &mut StoryFacts, def: &QuestDef, stage: &str, exit: Option<usize>) {
+        let stages = def.stage_list();
+        let Some(run) = self.runs.get_mut(&def.id) else {
+            return;
+        };
+        run.active.retain(|s| s != stage);
+        run.passed.push(stage.to_string());
+        let to = exit
+            .and_then(|k| stages.iter().find(|s| s.id == stage)?.next.get(k))
+            .map(|e| e.to.clone())
+            .unwrap_or_default();
+        if to.is_empty() {
+            // An end: nothing after it.
+            self.finish(facts, &def.id, false);
+            return;
+        }
+        for t in to {
+            self.enter(facts, def, &t);
+        }
+        if def.staged() && self.state(&def.id) == QuestState::Active {
+            self.mirror.push(("quest.add".into(), self.ui_quest(def)));
+        }
+    }
+
+    /// Puts quest `id` in `stage` by hand (Skyrim's `setstage`, for testing): started if it
+    /// wasn't, out of the stages it was in.
+    pub fn set_stage(
+        &mut self,
+        facts: &mut StoryFacts,
+        id: &str,
+        stage: &str,
+    ) -> Result<(), String> {
+        let def = self
+            .def(id)
+            .cloned()
+            .ok_or_else(|| format!("there is no quest '{id}'"))?;
+        if !def.stage_list().iter().any(|s| s.id == stage) {
+            return Err(format!("quest {id} has no stage '{stage}'"));
+        }
+        if self.state(id) != QuestState::Active {
+            self.runs.remove(id);
+            self.start(facts, id)?;
+        }
+        let Some(run) = self.runs.get_mut(id) else {
+            return Ok(());
+        };
+        let was = std::mem::take(&mut run.active);
+        run.passed.extend(was);
+        run.passed.retain(|s| s != stage);
+        self.enter_as(facts, &def, stage, true);
         Ok(())
     }
 
@@ -1857,9 +2178,10 @@ impl QuestBook {
         } else {
             QuestState::Completed
         };
-        if !failed {
+        if !failed && !def.staged() {
             run.done = vec![true; def.objectives.len()];
         }
+        run.passed.append(&mut run.active);
         for (k, v) in if failed { &def.on_fail } else { &def.on_done } {
             facts.set(k, v.clone());
         }
@@ -1873,27 +2195,58 @@ impl QuestBook {
     /// The quest as the UI's journal takes it (`quest.add`).
     fn ui_quest(&self, def: &QuestDef) -> Json {
         let run = self.runs.get(&def.id).cloned().unwrap_or_default();
-        let objectives: Vec<Json> = def
-            .objectives
-            .iter()
-            .enumerate()
-            .map(|(i, o)| {
-                let count = o.count.max(1);
-                let done = run.done.get(i).copied().unwrap_or(false);
-                let progress = if done {
-                    count
-                } else {
-                    run.progress.get(i).copied().unwrap_or(0).min(count - 1)
-                };
-                json!({
-                    "text": o.text,
-                    "count": count,
-                    "progress": progress,
-                    "optional": o.optional,
-                    "place": o.place,
-                })
+        let one = |i: usize, o: &ObjectiveDef, left: bool| {
+            let count = o.count.max(1);
+            let done = left || run.done.get(i).copied().unwrap_or(false);
+            let progress = if done {
+                count
+            } else {
+                run.progress.get(i).copied().unwrap_or(0).min(count - 1)
+            };
+            json!({
+                "text": o.text,
+                "count": count,
+                "progress": progress,
+                "optional": o.optional,
+                "place": o.place,
             })
-            .collect();
+        };
+        let (objectives, summary): (Vec<Json>, String) = if def.staged() {
+            // The stages it went through (their objectives done), then the ones it is in: the
+            // journal shows the way it took. The latest stage's log is its summary.
+            let stages = def.stage_list();
+            let offsets = def.offsets();
+            let mut out = Vec::new();
+            let mut log = def.summary.clone();
+            for (left, name) in run
+                .passed
+                .iter()
+                .map(|s| (true, s))
+                .chain(run.active.iter().map(|s| (false, s)))
+            {
+                let Some(k) = stages.iter().position(|s| &s.id == name) else {
+                    continue;
+                };
+                if !stages[k].log.is_empty() {
+                    log = stages[k].log.clone();
+                }
+                for (j, o) in stages[k].objectives.iter().enumerate() {
+                    if !o.text.is_empty() {
+                        out.push(one(offsets[k] + j, o, left));
+                    }
+                }
+            }
+            (out, log)
+        } else {
+            (
+                def.objectives
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| one(i, o, false))
+                    .collect(),
+                def.summary.clone(),
+            )
+        };
         json!({
             "id": def.id,
             "title": def.title,
@@ -1902,7 +2255,7 @@ impl QuestBook {
             "giver_title": def.giver_title,
             "giver_portrait": def.giver_portrait,
             "region": def.region,
-            "summary": def.summary,
+            "summary": summary,
             "objectives": objectives,
             "rewards": if def.rewards.is_null() { json!({}) } else { def.rewards.clone() },
         })
@@ -1936,46 +2289,90 @@ impl QuestBook {
             self.finish(facts, id, true);
             return;
         }
+        let stages = def.stage_list();
+        let offsets = def.offsets();
+        let all = def.all_objectives();
         let run = self.runs.get_mut(id).expect("started above");
         run.error = None;
+        // The file changed under it (hot reload), or a save from before it had stages.
+        run.done.resize(all.len(), false);
+        run.progress.resize(all.len(), 0);
+        let fresh = run.active.is_empty() && run.passed.is_empty();
+        if fresh {
+            self.enter(facts, &def, &def.start_stage());
+        }
+        let run = self.runs.get_mut(id).expect("started above");
+        let active = run.active.clone();
         let mut changed = Vec::new();
-        for (i, o) in def.objectives.iter().enumerate() {
-            let count = o.count.max(1);
-            let n = eval["n"][i].as_f64().unwrap_or(0.0).max(0.0) as u32;
-            let mut done = eval["done"][i].as_bool().unwrap_or(false);
-            if o.done_when.is_none() && o.progress.is_some() {
-                done = n >= count;
-            }
-            // A step once done stays done (the journal never takes it back).
-            let done = done || run.done[i];
-            if done != run.done[i] || n != run.progress[i] {
-                run.done[i] = done;
-                run.progress[i] = n;
-                changed.push(i);
+        for name in &active {
+            let Some(k) = stages.iter().position(|s| &s.id == name) else {
+                continue;
+            };
+            for (j, o) in stages[k].objectives.iter().enumerate() {
+                let i = offsets[k] + j;
+                let count = o.count.max(1);
+                let n = eval["n"][i].as_f64().unwrap_or(0.0).max(0.0) as u32;
+                let mut done = eval["done"][i].as_bool().unwrap_or(false);
+                if o.done_condition().is_none() && o.progress.is_some() {
+                    done = n >= count;
+                }
+                // A step once done stays done (the journal never takes it back).
+                let done = done || run.done[i];
+                if done != run.done[i] || n != run.progress[i] {
+                    run.done[i] = done;
+                    run.progress[i] = n;
+                    changed.push(i);
+                }
             }
         }
-        let all = def
-            .objectives
-            .iter()
-            .zip(&run.done)
-            .all(|(o, d)| o.optional || *d);
         if !changed.is_empty() {
             facts.version += 1;
-            for i in changed {
-                let count = def.objectives[i].count.max(1);
-                let p = if run.done[i] {
-                    count
-                } else {
-                    run.progress[i].min(count - 1)
-                };
-                self.mirror.push((
-                    "quest.progress".into(),
-                    json!({ "id": id, "objective": i, "progress": p }),
-                ));
+            if def.staged() {
+                self.mirror.push(("quest.add".into(), self.ui_quest(&def)));
+            } else {
+                let run = &self.runs[id];
+                for i in changed {
+                    let count = all[i].count.max(1);
+                    let p = if run.done[i] {
+                        count
+                    } else {
+                        run.progress[i].min(count - 1)
+                    };
+                    self.mirror.push((
+                        "quest.progress".into(),
+                        json!({ "id": id, "objective": i, "progress": p }),
+                    ));
+                }
             }
         }
-        if all {
-            self.finish(facts, id, false);
+        // Each stage it is in: the first exit whose condition holds, or once its objectives
+        // are done (those it has no condition for only describe the stage), the first exit
+        // without one; with no exits at all, the quest is complete.
+        for name in active {
+            if self.state(id) != QuestState::Active {
+                break;
+            }
+            let Some(k) = stages.iter().position(|s| s.id == name) else {
+                continue;
+            };
+            let st = &stages[k];
+            let run = &self.runs[id];
+            let done = st.objectives.iter().enumerate().all(|(j, o)| {
+                o.optional
+                    || run.done[offsets[k] + j]
+                    || (def.staged() && o.done_condition().is_none() && o.progress.is_none())
+            });
+            let by_condition =
+                st.next.iter().enumerate().position(|(e, x)| {
+                    x.when.is_some() && eval["exits"][k][e].as_bool() == Some(true)
+                });
+            let exit = by_condition.or_else(|| {
+                done.then(|| st.next.iter().position(|x| x.when.is_none()))
+                    .flatten()
+            });
+            if exit.is_some() || (done && st.next.is_empty()) {
+                self.leave(facts, &def, &name, exit);
+            }
         }
     }
 
@@ -2642,7 +3039,7 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
     )?;
     g.set(
         "__quest_ctl",
-        lua.create_function(|lua, (what, id): (String, String)| {
+        lua.create_function(|lua, (what, id, arg): (String, String, Option<String>)| {
             with_world_as(lua, "quests", |w| {
                 let root = crate::scripts_root(w);
                 if let Some(mut book) = w.get_resource_mut::<QuestBook>() {
@@ -2651,22 +3048,39 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                 let mut facts = w.remove_resource::<StoryFacts>().unwrap_or_default();
                 let out = match w.get_resource_mut::<QuestBook>() {
                     Some(mut book) => match what.as_str() {
-                        "start" => book.start(&mut facts, &id).map(|_| book.state(&id)),
-                        "complete" => {
-                            book.finish(&mut facts, &id, false);
-                            Ok(book.state(&id))
+                        "start" => book
+                            .start(&mut facts, &id)
+                            .map(|_| book.state(&id).name().to_string()),
+                        "complete" | "fail" => {
+                            book.finish(&mut facts, &id, what == "fail");
+                            Ok(book.state(&id).name().to_string())
                         }
-                        "fail" => {
-                            book.finish(&mut facts, &id, true);
-                            Ok(book.state(&id))
-                        }
-                        _ => Ok(book.state(&id)),
+                        "stage" => Ok(book
+                            .runs
+                            .get(&id)
+                            .and_then(|r| r.active.last().cloned())
+                            .unwrap_or_default()),
+                        "reached" => Ok(book
+                            .runs
+                            .get(&id)
+                            .is_some_and(|r| r.reached(arg.as_deref().unwrap_or_default()))
+                            .to_string()),
+                        "set_stage" => book
+                            .set_stage(&mut facts, &id, arg.as_deref().unwrap_or_default())
+                            .map(|_| book.state(&id).name().to_string()),
+                        _ => Ok(book.state(&id).name().to_string()),
                     },
                     None => Err("there are no quests".to_string()),
                 };
                 w.insert_resource(facts);
-                out.map(|s| s.name()).map_err(mlua::Error::runtime)
+                out.map_err(mlua::Error::runtime)
             })
+        })?,
+    )?;
+    g.set(
+        "__story_near",
+        lua.create_function(|lua, (name, meters): (String, f64)| {
+            with_world_as(lua, "quests", |w| Ok(player_near(w, &name, meters)))
         })?,
     )?;
     Ok(())
@@ -2676,6 +3090,7 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
 pub(crate) fn run_story(world: &mut World) {
     if world.contains_resource::<crate::ScriptsHeld>() {
         clear_barks(world);
+        clear_markers(world);
         return;
     }
     age_barks(world);
@@ -2692,6 +3107,7 @@ pub(crate) fn run_story(world: &mut World) {
     }
     tick(world, false);
     send_to_journal(world);
+    sync_markers(world);
 }
 
 /// Evaluates the quests' conditions and applies them, and (unless `quests_only`) runs the
@@ -2753,20 +3169,172 @@ fn tick(world: &mut World, quests_only: bool) {
     }
 }
 
-/// Sends the quests' changes to the UI module's journal and HUD tracker (when it is there).
+/// Sends the quests' changes to the UI module's journal and HUD tracker (when it is there),
+/// and plays the cutscenes of the stages started.
 fn send_to_journal(world: &mut World) {
     let mirror = world
         .get_resource_mut::<QuestBook>()
         .map(|mut b| std::mem::take(&mut b.mirror))
         .unwrap_or_default();
+    for (name, args) in mirror {
+        let there = world
+            .get_resource::<engine_core::registry::ApiRegistry>()
+            .is_some_and(|r| r.get(&name).is_some());
+        if there && let Err(e) = call_api(world, &name, args) {
+            engine_core::log::warn!("quests: {name}: {e}");
+        }
+    }
+}
+
+/// The world markers over the quests' objectives (the UI module's `hud.marker`): one over
+/// each place that an objective of a stage a quest is in points at (`at`, `reach`), kept while
+/// it is to be done. Skyrim's quest targets and The Witcher 3's objective pins, from the quest
+/// file instead of a script.
+#[derive(Resource, Debug, Default)]
+pub struct QuestMarkers {
+    /// (quest, objective index in [`QuestDef::all_objectives`]) to its markers.
+    pub shown: BTreeMap<(String, usize), Vec<Entity>>,
+    /// When an objective whose place isn't in the world yet is looked for again.
+    retry: BTreeMap<(String, usize), f64>,
+}
+
+/// Each objective to be done in a stage a quest is in, with a place: its key, the objective
+/// and the quest's title.
+fn marked_objectives(book: &QuestBook) -> Vec<((String, usize), ObjectiveDef, String)> {
+    let mut want = Vec::new();
+    for d in &book.defs {
+        let Some(run) = book.runs.get(&d.id) else {
+            continue;
+        };
+        if run.state != QuestState::Active {
+            continue;
+        }
+        let stages = d.stage_list();
+        let offsets = d.offsets();
+        for name in &run.active {
+            let Some(k) = stages.iter().position(|s| &s.id == name) else {
+                continue;
+            };
+            for (j, o) in stages[k].objectives.iter().enumerate() {
+                let i = offsets[k] + j;
+                if !o.target().is_null() && !run.done.get(i).copied().unwrap_or(false) {
+                    want.push(((d.id.clone(), i), o.clone(), d.title.clone()));
+                }
+            }
+        }
+    }
+    want
+}
+
+/// Puts up and takes down the quests' markers (after the quests' tick).
+fn sync_markers(world: &mut World) {
     let has_ui = world
         .get_resource::<engine_core::registry::ApiRegistry>()
-        .is_some_and(|r| r.get("quest.add").is_some());
-    if has_ui {
-        for (name, args) in mirror {
-            if let Err(e) = call_api(world, &name, args) {
-                engine_core::log::warn!("quests: {name}: {e}");
+        .is_some_and(|r| r.get("hud.marker").is_some());
+    if !has_ui {
+        return;
+    }
+    let want = world
+        .get_resource::<QuestBook>()
+        .map(marked_objectives)
+        .unwrap_or_default();
+    if want.is_empty() && !world.contains_resource::<QuestMarkers>() {
+        return;
+    }
+    let now = world
+        .get_resource::<engine_core::prelude::Time>()
+        .map(|t| t.elapsed_secs() as f64)
+        .unwrap_or(0.0);
+    let mut marks = world.remove_resource::<QuestMarkers>().unwrap_or_default();
+    let keys: Vec<&(String, usize)> = want.iter().map(|w| &w.0).collect();
+    // Gone are those no longer wanted, and those whose marker went with the scene (put up
+    // again).
+    let stale: Vec<(String, usize)> = marks
+        .shown
+        .iter()
+        .filter(|(k, v)| !keys.contains(k) || v.iter().any(|e| world.get_entity(*e).is_err()))
+        .map(|(k, _)| k.clone())
+        .collect();
+    for k in stale {
+        for e in marks.shown.remove(&k).unwrap_or_default() {
+            if let Ok(ent) = world.get_entity_mut(e) {
+                ent.despawn();
             }
+        }
+    }
+    marks.retry.retain(|k, _| keys.contains(&k));
+    for (key, o, title) in &want {
+        if marks.shown.contains_key(key) || marks.retry.get(key).is_some_and(|t| now < *t) {
+            continue;
+        }
+        match objective_markers(world, o, title) {
+            Some(made) => {
+                marks.shown.insert(key.clone(), made);
+            }
+            None => {
+                marks.retry.insert(key.clone(), now + 1.0);
+            }
+        }
+    }
+    world.insert_resource(marks);
+}
+
+/// The markers of one objective: over each entity it names (2 m up), or at its position.
+/// `None` while a named entity isn't in the world.
+fn objective_markers(world: &mut World, o: &ObjectiveDef, quest: &str) -> Option<Vec<Entity>> {
+    let target = o.target();
+    let names: Vec<String> = match &target {
+        Json::String(s) => vec![s.clone()],
+        Json::Array(a) if a.iter().all(Json::is_string) => a
+            .iter()
+            .filter_map(|s| s.as_str().map(str::to_string))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let base = json!({
+        "title": o.text,
+        "subtitle": quest,
+        "icon": "marker_quest",
+        "clamp": true,
+    });
+    let mut args = Vec::new();
+    if names.is_empty() {
+        let p: Vec<f64> = target
+            .as_array()
+            .map(|a| a.iter().filter_map(Json::as_f64).collect())
+            .unwrap_or_default();
+        if p.len() != 3 {
+            return Some(Vec::new());
+        }
+        let mut a = base.clone();
+        a["position"] = json!(p);
+        args.push(a);
+    }
+    for n in &names {
+        named(world, n)?;
+        let mut a = base.clone();
+        a["entity"] = json!(n);
+        a["offset"] = json!([0.0, 2.0, 0.0]);
+        args.push(a);
+    }
+    let mut made = Vec::new();
+    for a in args {
+        match call_api(world, "hud.marker", a) {
+            Ok(out) => made.extend(out["entity"].as_u64().and_then(Entity::try_from_bits)),
+            Err(e) => engine_core::log::warn!("quest marker \"{}\": {e}", o.text),
+        }
+    }
+    Some(made)
+}
+
+/// Takes the quests' markers down (scripts stopped).
+pub fn clear_markers(world: &mut World) {
+    let Some(marks) = world.remove_resource::<QuestMarkers>() else {
+        return;
+    };
+    for e in marks.shown.into_values().flatten() {
+        if let Ok(ent) = world.get_entity_mut(e) {
+            ent.despawn();
         }
     }
 }
@@ -2794,6 +3362,25 @@ fn apply_settings(world: &mut World, args: &Json) -> Result<StorySettings, Strin
     Ok(st.clone())
 }
 
+/// Whether the player (the `Interactor`) stands within `meters` of the entity named `name`
+/// (on the ground: height doesn't count).
+pub fn player_near(world: &mut World, name: &str, meters: f64) -> bool {
+    let Some(p) = crate::spots::find_chooser(world, None) else {
+        return false;
+    };
+    let Some(e) = named(world, name) else {
+        return false;
+    };
+    let at = |e: Entity| crate::cutscene::world_pose(world, e).map(|t| t.translation);
+    match (at(p), at(e)) {
+        (Some(a), Some(b)) => {
+            let d = b - a;
+            d.x * d.x + d.z * d.z <= meters * meters
+        }
+        _ => false,
+    }
+}
+
 /// The entity named `name`.
 fn named(world: &mut World, name: &str) -> Option<Entity> {
     world
@@ -2814,21 +3401,57 @@ fn describe_quests(world: &World) -> Json {
         .iter()
         .map(|d| {
             let run = book.runs.get(&d.id).cloned().unwrap_or_default();
-            json!({
+            let offsets = d.offsets();
+            let objectives = |k: usize, list: &[ObjectiveDef]| {
+                list.iter()
+                    .enumerate()
+                    .map(|(j, o)| {
+                        let i = offsets[k] + j;
+                        json!({
+                            "text": o.text,
+                            "done_when": o.done_condition(),
+                            "progress": run.progress.get(i),
+                            "count": o.count.max(1),
+                            "done": run.done.get(i),
+                            "optional": o.optional,
+                            "at": o.target(),
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let mut q = json!({
                 "id": d.id,
                 "title": d.title,
                 "state": run.state.name(),
                 "start_when": d.start_when,
                 "error": run.error,
-                "objectives": d.objectives.iter().enumerate().map(|(i, o)| json!({
-                    "text": o.text,
-                    "done_when": o.done_when,
-                    "progress": run.progress.get(i),
-                    "count": o.count.max(1),
-                    "done": run.done.get(i),
-                    "optional": o.optional,
-                })).collect::<Vec<_>>(),
-            })
+                "objectives": objectives(0, &d.stage_list()[0].objectives),
+            });
+            if d.staged() {
+                q["stages"] = d
+                    .stages
+                    .iter()
+                    .enumerate()
+                    .map(|(k, st)| {
+                        json!({
+                            "id": st.id,
+                            "log": st.log,
+                            "objectives": objectives(k, &st.objectives),
+                            "next": st.next.iter().map(|x| json!({"to": x.to, "when": x.when})).collect::<Vec<_>>(),
+                            "after": st.after,
+                            "set": st.set,
+                            "complete": st.complete,
+                            "fail": st.fail,
+                            "cutscene": st.cutscene,
+                            "position": st.position.map(|(x, y)| [x, y]),
+                        })
+                    })
+                    .collect::<Vec<_>>()
+                    .into();
+                q["active"] = json!(run.active);
+                q["passed"] = json!(run.passed);
+            }
+            q
         })
         .collect();
     json!(list)
@@ -3053,9 +3676,10 @@ pub(crate) fn register(app: &mut engine_core::App) {
     );
     app.register_api(
         "story.quests",
-        "The quests (.quest files): each one's state, objectives, conditions and progress. \
-         {start: id}, {complete: id} or {fail: id} moves one by hand; {reset: true} makes \
-         them all inactive again.",
+        "The quests (.quest files): each one's state, objectives, conditions and progress, \
+         and for a quest of stages each stage, the ones it is in (active) and went through \
+         (passed). {start: id}, {complete: id} or {fail: id} moves one by hand, {id, stage} \
+         puts it in a stage; {reset: true} makes them all inactive again.",
         r#"{"start": "sealed_bridge"}"#,
         |world, args| {
             let root = crate::scripts_root(world);
@@ -3073,6 +3697,13 @@ pub(crate) fn register(app: &mut engine_core::App) {
                 if let Some(id) = args.get(key).and_then(Json::as_str) {
                     book.finish(&mut facts, id, failed);
                 }
+            }
+            if let (Some(id), Some(stage)) = (
+                args.get("id").and_then(Json::as_str),
+                args.get("stage").and_then(Json::as_str),
+            ) && out.is_ok()
+            {
+                out = book.set_stage(&mut facts, id, stage);
             }
             world.insert_resource(facts);
             world.insert_resource(book);

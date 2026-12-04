@@ -437,9 +437,12 @@ Keeper: Ah. A traveller. {$runes_lit} of three runes are lit.
   by what has happened without a chain of ifs.
 - Functions: `visited("Node")`, `visited_count("Node")`, `random()`, `random_range(a, b)`,
   `dice(6)`, `round`, `floor`, `ceil`, `quest_state(id)`, `quest_active(id)`,
-  `quest_done(id)`; add your own with `dialogue.functions.name = function(...) end`.
+  `quest_done(id)`, `quest_stage(id)`, `quest_reached(id, stage)`, `near("Name", meters)`
+  (the player within that many meters of the entity, 3 unless given); add your own with
+  `dialogue.functions.name = function(...) end`.
 - **Commands**: `<<cutscene cutscenes/courtyard>>` plays one and waits for it,
-  `<<quest start id>>` (`complete`, `fail`), `<<emit signal>>` (the starting script emits
+  `<<quest start id>>` (`complete`, `fail`, and `<<quest stage id name>>` to put it in a
+  stage), `<<emit signal>>` (the starting script emits
   it), `<<hide>>`; then `dialogue.commands.name`; then a method of the script that started
   the conversation (`<<bow>>` runs `Keeper:bow()`). A command that returns a function holds
   the conversation until that function returns true.
@@ -452,6 +455,7 @@ self.talk = dialogue.start("dialogue/keeper", "Start", {
 -- The handle: .done .node .line .speaker .options .waiting .taken .error, :choose(i), :stop()
 facts.runes_lit = 2           -- read in dialogue as $runes_lit
 quests.start("sealed_bridge") -- quests.complete / quests.fail / quests.state
+quests.stage("dawn_parley")   -- the stage it is in; quests.set_stage(id, stage) moves it
 ```
 
 With no conversation screen (a test, or the editor without the UI module) a conversation
@@ -558,12 +562,58 @@ A **quest** is a `.quest` file under `quests/`: JSON with a title, a giver and i
 checks its conditions as the facts change, completes when its objectives are done, and the
 journal and the HUD's tracker follow it.
 
+### Quest stages: quests that branch
+
+A quest that goes different ways has **stages** instead (Skyrim's stages, The Witcher 3's
+quest graph), each with its journal line, its objectives and where it goes next:
+
+```json
+{ "id": "dawn_parley", "title": "Who Speaks at Dawn", "start": "muster",
+  "stages": [
+    { "id": "muster", "log": "The captain asked who speaks at the parley.",
+      "objectives": [{ "text": "Answer the captain", "at": "Captain" }],
+      "next": [
+        { "to": ["terms", "ground"], "when": "$spoke_up == true" },
+        { "to": "rank", "when": "$spoke_up == false" } ] },
+    { "id": "terms", "objectives": [{ "text": "Ask the keeper the old terms", "reach": "Keeper" }],
+      "next": [{ "to": "speak" }] },
+    { "id": "ground", "objectives": [{ "text": "Walk the drawbridge", "reach": "Drawbridge", "radius": 4 }],
+      "next": [{ "to": "speak" }] },
+    { "id": "speak", "after": ["terms", "ground"], "set": { "ready": true },
+      "objectives": [{ "text": "Lower the drawbridge", "done_when": "$bridge_down" }] },
+    { "id": "rank", "complete": true, "log": "The captain speaks for us." } ] }
+```
+
+- **next**: the stage's exits, in order. One with `when` is taken as soon as its condition
+  holds, objectives done or not; the first that holds wins. One without `when` is taken once
+  the stage's objectives are done (an objective with no condition only describes the stage).
+  `to` names one stage or several, which all start: a fork.
+- **after**: the stage starts only once all of these are done: a join, for the forks above.
+- A stage with no exits completes the quest once its objectives are done; `"complete": true`
+  or `"fail": true` ends it as soon as it starts. `set` sets facts as it starts; `cutscene`
+  plays one as it starts (`"cutscenes/courtyard"`, or `{"path": ..., "at": "Entity"}` to play
+  it from that entity); `log` is the journal's summary from then on (the journal lists the
+  stages it went through, done, then the ones it is in).
+- An objective's **at** (an entity's name, a list of them, or `[x, y, z]`) puts a quest marker
+  over that place while it is to be done; **reach** is "go there": done once the player
+  stands within `radius` meters of that entity (3 unless given), also marked. The markers are
+  the UI's (`hud.marker`), held at the screen's edge when the place is off to the side.
+- By hand: `quests.set_stage(id, stage)`, `<<quest stage id name>>` or the API's
+  `story.quests {id, stage}` (Skyrim's `setstage`, for testing).
+
+`quests/dawn_parley.quest` is the captain's: the muster (`dialogue/muster.yarn`) starts it, and
+where you walked picks its branch.
+
 In the editor's **Story** tab, a `.yarn` file is a map of its nodes (arrows for jumps,
 detours and each option; drag a card to place it, kept in its `position:` header;
 double-click to edit its text). While the game plays, the node a conversation is in glows,
 the ones it went through are tinted, its lines and options are beside the map (click one to
 pick it), and ▶ Talk plays the selected node a line at a time. The facts are listed and can
-be changed there, and the quests started, completed or failed. A check shows its odds on its
+be changed there, and the quests started, completed or failed. A `.quest` file of stages is a
+map of them too (its exits arrows, orange when a condition takes them; 📍 for each marked
+place): live, the stages it is in glow and the way it came is tinted, and ⏭ Go to stage puts it
+in the selected one. Its marked places show as gold diamonds in the scene view, as the game's
+markers do. A check shows its odds on its
 card and, once offered, what makes them (the skill, each bonus and why, the luck), with each
 roll in the transcript; **Checks** sets the dice, the difficulty and the luck. The Scripts tab colors
 `.yarn` files and marks their mistakes as it does Luau's.
@@ -872,6 +922,9 @@ have them.
   trigger's script. `examples/cutscene_trigger.test.luau` tests it. `cutscenes/courtyard.cutscene`
   is the courtyard's cinematic: a herald rises and lights the way to the drawbridge, which
   lowers on its event, through three camera shots.
+- `examples/captain.luau`, `dialogue/muster.yarn`, `quests/dawn_parley.quest`: the captain's
+  muster, answered by walking (spots, checks, barks), and the quest it starts, which branches
+  by your answer. `examples/captain.test.luau` tests them.
 - `examples/keeper.luau`, `dialogue/keeper.yarn`, `quests/sealed_bridge.quest`: the keeper of
   the rune seal, who talks (E) and gives the quest "The Sealed Door", which follows the seal's
   runes by itself; it answers by what has happened (a node group). `examples/keeper.test.luau`
