@@ -416,14 +416,18 @@ fn build(world: &mut World, st: &InventoryScreen) -> El {
     let sel = st.selected;
 
     // Equipment panel.
+    // Armour head to foot on the left; cloak, clothes beneath, hands and trinkets on the right.
     let left: Vec<EquipSlot> = vec![
         EquipSlot::Head,
         EquipSlot::Chest,
+        EquipSlot::Arms,
         EquipSlot::Hands,
+        EquipSlot::Legs,
         EquipSlot::Feet,
-        EquipSlot::Back,
     ];
     let right: Vec<EquipSlot> = vec![
+        EquipSlot::Back,
+        EquipSlot::Clothes,
         EquipSlot::MainHand,
         EquipSlot::OffHand,
         EquipSlot::Ring,

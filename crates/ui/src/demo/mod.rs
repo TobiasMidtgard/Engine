@@ -34,6 +34,7 @@ pub fn player_inventory(db: &ItemDatabase) -> Inventory {
         ("pistol", 1),
         ("chest_armor", 1),
         ("boots", 1),
+        ("greaves", 1),
         ("cloak", 1),
         ("ring", 1),
         ("potion_health", 7),
@@ -68,6 +69,8 @@ pub fn player_inventory(db: &ItemDatabase) -> Inventory {
         (EquipSlot::OffHand, "shield"),
         (EquipSlot::Head, "helmet"),
         (EquipSlot::Hands, "gloves"),
+        (EquipSlot::Arms, "bracers"),
+        (EquipSlot::Clothes, "linen_shirt"),
         (EquipSlot::Amulet, "amulet"),
     ] {
         inv.equipment.insert(slot, ItemStack::new(id, 1));
