@@ -10930,12 +10930,17 @@ struct LiveMoment {
     layout: fn() -> DockState<Tab>,
 }
 
+/// Where the player the story drives is (its `Interactor`, as the live run finds it; not the
+/// scene's own copy, which stays where it was put).
+fn live_player_at(world: &mut World) -> Option<DVec3> {
+    let p = engine_script::quest_world::player(world)?;
+    world.get::<Transform>(p).map(|t| t.translation)
+}
+
 /// Where an entity named `name` is (the nearest to the player of those whose names begin
 /// with it, for "Grey coat").
 fn live_pos(world: &mut World, name: &str) -> Option<DVec3> {
-    let player = crate::shots::find(world, "Player")
-        .and_then(|p| world.get::<Transform>(p))
-        .map(|t| t.translation);
+    let player = live_player_at(world);
     let mut q = world.query::<(&Name, &Transform)>();
     q.iter(world)
         .filter(|(n, _)| n.as_str() == name || n.as_str().starts_with(name))
@@ -10993,10 +10998,7 @@ fn crosses(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
 /// both is clear of the courtyard's things and walls, nearest the open side (+x, +z), a
 /// little above, far enough back for both, looking between them.
 fn frame_with(world: &mut World, who: &str) -> (DVec3, DVec3) {
-    let a = crate::shots::find(world, "Player")
-        .and_then(|p| world.get::<Transform>(p))
-        .map(|t| t.translation)
-        .unwrap_or(OPENING_PLAYER_AT);
+    let a = live_player_at(world).unwrap_or(OPENING_PLAYER_AT);
     let b = live_pos(world, who).unwrap_or(a + DVec3::new(1.5, 0.0, -1.5));
     let mid = (a + b) * 0.5;
     let d = DVec3::new(b.x - a.x, 0.0, b.z - a.z);
@@ -11050,19 +11052,24 @@ fn frame_with(world: &mut World, who: &str) -> (DVec3, DVec3) {
 /// name begins with one of `who` (within 15 m of the player), far enough back for them all:
 /// from up there the crates, posts and barrel don't hide anyone, and the walls stand behind.
 fn frame_on(world: &mut World, who: &[&str]) -> (DVec3, DVec3) {
-    let me = crate::shots::find(world, "Player")
-        .and_then(|p| world.get::<Transform>(p))
-        .map(|t| t.translation)
-        .unwrap_or(OPENING_PLAYER_AT);
-    let mut at = vec![me];
+    frame_people(world, who, true)
+}
+
+/// [`frame_on`], with the player in the frame or not (then everyone named, wherever).
+fn frame_people(world: &mut World, who: &[&str], with_player: bool) -> (DVec3, DVec3) {
+    let me = live_player_at(world).unwrap_or(OPENING_PLAYER_AT);
+    let mut at = if with_player { vec![me] } else { Vec::new() };
     let mut q = world.query::<(&Name, &Transform)>();
     for (n, t) in q.iter(world) {
         if n.as_str() != "Player"
             && who.iter().any(|w| n.as_str().starts_with(w))
-            && (t.translation - me).length() < 15.0
+            && (!with_player || (t.translation - me).length() < 15.0)
         {
             at.push(t.translation);
         }
+    }
+    if at.is_empty() {
+        at.push(me);
     }
     let lo = at.iter().fold(DVec3::splat(f64::MAX), |m, p| m.min(*p));
     let hi = at.iter().fold(DVec3::splat(f64::MIN), |m, p| m.max(*p));
@@ -11071,7 +11078,8 @@ fn frame_on(world: &mut World, who: &[&str]) -> (DVec3, DVec3) {
         .iter()
         .map(|p| DVec3::new(p.x - mid.x, 0.0, p.z - mid.z).length())
         .fold(0.0, f64::max);
-    let back = (reach * 1.8 + 3.4).max(4.6);
+    // The scene view is about square beside the Story tab: far enough back for everyone.
+    let back = (reach * 2.6 + 4.5).max(6.0);
     let open = DVec3::new(0.45, 0.0, 0.9).normalize();
     let from = DVec3::new(mid.x, 0.88, mid.z) + open * back + DVec3::new(0.0, back * 0.62, 0.0);
     engine::core::log::info!(
@@ -11079,17 +11087,6 @@ fn frame_on(world: &mut World, who: &[&str]) -> (DVec3, DVec3) {
         at.len()
     );
     (from, DVec3::new(mid.x, 1.25, mid.z))
-}
-
-/// The live run's log has had a line containing `text` for at least `secs` of its clock.
-fn live_said_ago(world: &mut World, text: &str, secs: f64) -> bool {
-    world
-        .get_resource::<engine_script::live::LiveRun>()
-        .is_some_and(|r| {
-            r.log
-                .iter()
-                .any(|l| l.text.contains(text) && r.clock - l.t >= secs)
-        })
 }
 
 /// The live run's log has a line containing `text`.
@@ -11109,13 +11106,102 @@ fn player_near(world: &mut World, id: &str, m: f64, stage: &str) -> bool {
         .get_resource::<engine_script::story::QuestBook>()
         .and_then(|b| b.runs.get("a_rat_in_the_cellar"))
         .is_some_and(|r| r.active.iter().any(|s| s == stage));
-    let p = crate::shots::find(world, "Player").and_then(|p| world.get::<Transform>(p));
-    match (at, p) {
-        (Some(a), Some(t)) => {
-            in_stage && DVec3::new(t.translation.x - a.x, 0.0, t.translation.z - a.z).length() < m
-        }
+    match (at, live_player_at(world)) {
+        (Some(a), Some(t)) => in_stage && DVec3::new(t.x - a.x, 0.0, t.z - a.z).length() < m,
         _ => false,
     }
+}
+
+/// The story shots' courtyard: the RPG's quests, talk, places and actors copied to `root` with
+/// the tavern's `places` moved into the starter courtyard, a stand-in player and innkeeper,
+/// the Story tab on A Rat in the Cellar, and time stepped 0.2 s a frame.
+fn story_courtyard(
+    world: &mut World,
+    editor: &mut Editor,
+    root: &Path,
+    places: &[(&str, [f64; 3], f64)],
+) {
+    dusk_sky(world);
+    world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual { step_secs: 0.2 });
+    let from = engine_script::scripts_root(world)
+        .parent()
+        .map(|p| p.join("rpg").join("scripts"))
+        .unwrap_or_default();
+    for folder in ["quests", "dialogue", "places", "actors"] {
+        copy_dir(&from.join(folder), &root.join(folder));
+    }
+    let path = root.join("places/valley.places");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let json: String = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if let Ok(mut v) = serde_json::from_str::<Value>(&json) {
+        if let Some(list) = v["places"].as_array_mut() {
+            for p in list {
+                let id = p["id"].as_str().unwrap_or("").to_string();
+                if let Some((_, at, r)) = places.iter().find(|(n, _, _)| *n == id) {
+                    p["at"] = json!(at);
+                    p["radius"] = json!(r);
+                }
+            }
+        }
+        let _ = std::fs::write(
+            &path,
+            format!(
+                "// The Valley's places, the tavern and the river moved into the \
+                     editor's courtyard for these shots.\n{}",
+                serde_json::to_string_pretty(&v).unwrap_or_default()
+            ),
+        );
+    }
+    world.resource_mut::<ScriptSettings>().folder = root.to_string_lossy().to_string();
+    world.remove_resource::<ScriptRuntime>();
+    let _ = call_api(world, "story.quests", json!({"reset": true}));
+    let body = |hex: u32| {
+        serde_json::to_value(MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.3,
+                height: 1.2,
+                segments: 0,
+            },
+            StandardMaterial::hex(hex),
+        ))
+        .unwrap_or_default()
+    };
+    editor::spawn_with(
+        world,
+        editor,
+        "Player".into(),
+        vec![
+            ("MeshRenderer", body(0x3d6fb6)),
+            (
+                "Interactor",
+                serde_json::to_value(engine::world::Interactor).unwrap_or_default(),
+            ),
+        ],
+        Transform::from_translation(OPENING_PLAYER_AT),
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        "Innkeeper".into(),
+        vec![
+            ("MeshRenderer", body(0xb08a5a)),
+            ("Talk", json!({"tags": ["innkeeper"]})),
+            (
+                "Interactable",
+                json!({"verb": "Talk", "reach_m": 2.6, "offset": [0.0, 1.5, 0.0], "enabled": true}),
+            ),
+        ],
+        Transform::from_translation(DVec3::new(1.4, 0.88, -1.9))
+            .with_rotation(Quat::from_rotation_y(0.4)),
+    );
+    world.resource_mut::<EditorDock>().0 = story_layout();
+    crate::story::open(world, "quests/a_rat_in_the_cellar.quest");
 }
 
 /// `editor --headless --size 2560x1440 --shots <dir> --script live`: A Rat in the Cellar
@@ -11134,87 +11220,7 @@ pub fn live_shots(dir: String) -> ShotScript {
     let setup = {
         let root = root.clone();
         move |world: &mut World, editor: &mut Editor| {
-            dusk_sky(world);
-            world
-                .resource_mut::<Time>()
-                .set_source(TimeSource::Manual { step_secs: 0.2 });
-            let from = engine_script::scripts_root(world)
-                .parent()
-                .map(|p| p.join("rpg").join("scripts"))
-                .unwrap_or_default();
-            for folder in ["quests", "dialogue", "places", "actors"] {
-                copy_dir(&from.join(folder), &root.join(folder));
-            }
-            let path = root.join("places/valley.places");
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
-            let json: String = text
-                .lines()
-                .filter(|l| !l.trim_start().starts_with("//"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            if let Ok(mut v) = serde_json::from_str::<Value>(&json) {
-                if let Some(list) = v["places"].as_array_mut() {
-                    for p in list {
-                        let id = p["id"].as_str().unwrap_or("").to_string();
-                        if let Some((_, at, r)) = LIVE_PLACES.iter().find(|(n, _, _)| *n == id) {
-                            p["at"] = json!(at);
-                            p["radius"] = json!(r);
-                        }
-                    }
-                }
-                let _ = std::fs::write(
-                    &path,
-                    format!(
-                        "// The Valley's places, the tavern and the river moved into the \
-                         editor's courtyard for these shots.\n{}",
-                        serde_json::to_string_pretty(&v).unwrap_or_default()
-                    ),
-                );
-            }
-            world.resource_mut::<ScriptSettings>().folder = root.to_string_lossy().to_string();
-            world.remove_resource::<ScriptRuntime>();
-            let _ = call_api(world, "story.quests", json!({"reset": true}));
-            let body = |hex: u32| {
-                serde_json::to_value(MeshRenderer::new(
-                    Shape::Capsule {
-                        radius: 0.3,
-                        height: 1.2,
-                        segments: 0,
-                    },
-                    StandardMaterial::hex(hex),
-                ))
-                .unwrap_or_default()
-            };
-            editor::spawn_with(
-                world,
-                editor,
-                "Player".into(),
-                vec![
-                    ("MeshRenderer", body(0x3d6fb6)),
-                    (
-                        "Interactor",
-                        serde_json::to_value(engine::world::Interactor).unwrap_or_default(),
-                    ),
-                ],
-                Transform::from_translation(OPENING_PLAYER_AT),
-            );
-            editor::spawn_with(
-                world,
-                editor,
-                "Innkeeper".into(),
-                vec![
-                    ("MeshRenderer", body(0xb08a5a)),
-                    ("Talk", json!({"tags": ["innkeeper"]})),
-                    (
-                        "Interactable",
-                        json!({"verb": "Talk", "reach_m": 2.6, "offset": [0.0, 1.5, 0.0], "enabled": true}),
-                    ),
-                ],
-                Transform::from_translation(DVec3::new(1.4, 0.88, -1.9))
-                    .with_rotation(Quat::from_rotation_y(0.4)),
-            );
-            world.resource_mut::<EditorDock>().0 = story_layout();
-            crate::story::open(world, "quests/a_rat_in_the_cellar.quest");
+            story_courtyard(world, editor, &root, &LIVE_PLACES);
         }
     };
     // Plays every path, then the way with the rat killed and the lie at the door, live.
@@ -11270,7 +11276,7 @@ pub fn live_shots(dir: String) -> ShotScript {
         },
         LiveMoment {
             name: "r29_02_down_in_the_cellar_for_the_rat",
-            // Struck down (npc.kill, a blow, or the stand-in), and fallen.
+            // Struck down (npc.kill, a blow, or the stand-in): it falls as it dies.
             when: |w| {
                 [
                     "Cellar rat is killed",
@@ -11278,7 +11284,7 @@ pub fn live_shots(dir: String) -> ShotScript {
                     "Cellar rat dies",
                 ]
                 .iter()
-                .any(|t| live_said_ago(w, t, 1.6))
+                .any(|t| live_said(w, t))
             },
             camera: |w| frame_with(w, "Cellar rat"),
             layout: scene_layout,
@@ -11292,7 +11298,7 @@ pub fn live_shots(dir: String) -> ShotScript {
         LiveMoment {
             name: "r29_04_the_lie_at_the_door",
             // As the talk opens: the option that answers them sends them off at once.
-            when: |w| live_said_ago(w, "talk to Grey coat", 0.6),
+            when: |w| live_said(w, "talk to Grey coat"),
             camera: |w| frame_on(w, &["Grey coat"]),
             layout: scene_layout,
         },
@@ -11318,11 +11324,42 @@ pub fn live_shots(dir: String) -> ShotScript {
             layout: story_layout,
         },
     ];
-    // The director: each frame, the next moment is waited for, framed, shot, and gone on from.
-    // (frames left before the shot, frames left after it).
+    let director = std::sync::Arc::new(live_director(dir.clone(), moments.into()));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(close.0, close.1),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go_live)),
+        // The view's exposure settles as the run begins (the player sets off).
+        Step::Wait(16),
+        Step::Shot("r29_00_every_path_with_live_and_the_run_begun"),
+    ];
+    // Up to about 9 minutes of game time; it quits after the last shot.
+    for _ in 0..2700 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The moment shots' director, run every frame: the next moment is waited for, the world held
+/// still, framed and shot, then gone on from; the editor quits after the last.
+fn live_director(
+    dir: String,
+    moments: Vec<LiveMoment>,
+) -> impl Fn(&mut World, &mut Editor) + Send + Sync + 'static {
+    // (the moment, frames left before the shot, frames left after it).
     let state = std::sync::Arc::new(std::sync::Mutex::new((0usize, None::<u32>, None::<u32>)));
     let shots_dir = std::path::PathBuf::from(&dir);
-    let director = move |world: &mut World, editor: &mut Editor| {
+    move |world: &mut World, editor: &mut Editor| {
         dress(world);
         let mut st = state.lock().unwrap();
         let Some(m) = moments.get(st.0) else {
@@ -11381,25 +11418,217 @@ pub fn live_shots(dir: String) -> ShotScript {
             }
             Some(n) => st.1 = Some(n - 1),
         }
+    }
+}
+
+/// Where the tavern's places stand for the errands shots: the rooms the grey coats search
+/// round the courtyard, and the cellar behind the back wall, out of their sight.
+const ERRAND_PLACES: [(&str, [f64; 3], f64); 11] = [
+    ("tavern", [0.0, 0.88, 0.0], 9.0),
+    ("tavern.common", [0.0, 0.88, 1.5], 2.6),
+    ("tavern.door", [-1.5, 0.88, 6.0], 1.5),
+    ("tavern.hearth", [2.6, 0.88, -0.4], 1.5),
+    ("tavern.back", [-24.0, 0.88, 24.0], 2.0),
+    ("tavern.kitchen", [6.5, 0.88, 2.5], 2.2),
+    ("tavern.rooms", [-4.5, 0.88, -0.8], 2.2),
+    ("tavern.cellar", [10.8, 0.88, -9.2], 2.4),
+    ("tavern.coal_store", [13.5, 0.88, -11.0], 1.4),
+    ("river_bank", [16.0, 0.88, -13.0], 3.0),
+    ("river_road", [12.0, 0.88, -20.0], 4.0),
+];
+
+/// The rooms of [`ERRAND_PLACES`] the errands need (a search goes to each room's floor, and
+/// the cellar is where the player hides), as engine_world rooms open to the sky.
+const ERRAND_ROOMS: [&str; 4] = [
+    "tavern.common",
+    "tavern.kitchen",
+    "tavern.rooms",
+    "tavern.cellar",
+];
+
+/// The courtyard from above, the door to the cellar behind the wall.
+const ERRAND_WIDE: (DVec3, DVec3) = (DVec3::new(4.5, 13.0, 15.5), DVec3::new(4.0, 0.9, -2.0));
+
+/// The quest's stage now.
+fn rat_stage(world: &mut World, stage: &str) -> bool {
+    world
+        .get_resource::<engine_script::story::QuestBook>()
+        .and_then(|b| b.runs.get("a_rat_in_the_cellar"))
+        .is_some_and(|r| r.active.iter().any(|s| s == stage))
+}
+
+/// Someone whose name begins `who` is within `m` of place `id` of [`ERRAND_PLACES`].
+fn near_errand_place(world: &mut World, who: &str, id: &str, m: f64) -> bool {
+    let Some((_, a, _)) = ERRAND_PLACES.iter().find(|(n, _, _)| *n == id) else {
+        return false;
     };
-    let director = std::sync::Arc::new(director);
+    let at = DVec3::new(a[0], a[1], a[2]);
+    let mut q = world.query::<(&Name, &Transform)>();
+    q.iter(world).any(|(n, t)| {
+        n.as_str().starts_with(who)
+            && DVec3::new(t.translation.x - at.x, 0.0, t.translation.z - at.z).length() < m
+    })
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script errands`: the grey coats on NPC
+/// AI's errands (round 30, research §35). A Rat in the Cellar is put at the door with Kit's
+/// case in hand, and the way where the player hides in the cellar plays live: the wardens at
+/// the door, the player gone down, the wardens searching the house room by room on their
+/// search errand, and how it ends (they never find you, or they do). Shots as each moment
+/// comes; it quits after the last.
+pub fn errand_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &ERRAND_PLACES);
+            for id in ERRAND_ROOMS {
+                let Some((_, a, r)) = ERRAND_PLACES.iter().find(|(n, _, _)| *n == id) else {
+                    continue;
+                };
+                world.spawn((
+                    Name::new(format!("Room {id}")),
+                    Transform::from_translation(DVec3::new(a[0], a[1], a[2])),
+                    engine::world::interior::Room {
+                        name: id.to_string(),
+                        boxes: vec![engine::world::interior::RoomBox {
+                            center: Vec3::new(0.0, 1.5, 0.0),
+                            half_extents: Vec3::new(*r as f32, 1.6, *r as f32),
+                        }],
+                        indoor: false,
+                        exposure_ev: 0.0,
+                        ..Default::default()
+                    },
+                ));
+            }
+        }
+    };
+    // Kit is dead and his case is yours; the wardens come to the door. Then the way where
+    // you hide in the cellar plays live.
+    let go = |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        for line in [
+            "start a_rat_in_the_cellar",
+            "set rat_job_taken true",
+            "set rat_way \"killed\"",
+            "set has_kits_case 1",
+            "setstage a_rat_in_the_cellar door",
+        ] {
+            if let Err(e) = engine_script::quest_play::console(world, line) {
+                engine::core::log::warn!("errand shots: {line}: {e}");
+            }
+        }
+    };
+    // A few frames on, once the door's steps have run (the grey coats there, their scene
+    // begun): Play every path from here, then the hide played live.
+    let live = |world: &mut World, _: &mut Editor| {
+        world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+            crate::story::play_quest(world, &mut tab, "a_rat_in_the_cellar");
+            let ways = tab
+                .plays
+                .get("a_rat_in_the_cellar")
+                .and_then(|r| r["paths"].as_array().cloned())
+                .unwrap_or_default();
+            let way = ways.iter().position(|p| {
+                p["moves"]
+                    .as_array()
+                    .is_some_and(|m| m.iter().any(|l| l == "hiding ➡ hidden"))
+            });
+            match way {
+                Some(n) => {
+                    // From the door, where the console put the quest (not from its start).
+                    let moves: Vec<Value> = ways[n]["moves"]
+                        .as_array()
+                        .map(|m| {
+                            m.iter()
+                                .skip_while(|l| !l.as_str().is_some_and(|l| l.starts_with("door")))
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let r = call_api(
+                        world,
+                        "story.live",
+                        json!({"quest": "a_rat_in_the_cellar", "moves": moves, "speed": 2, "restart": false}),
+                    );
+                    if let Err(e) = r {
+                        engine::core::log::warn!("errand shots: {e}");
+                    }
+                }
+                None => engine::core::log::warn!("errand shots: no way through the hiding"),
+            }
+            tab.scroll_to = Some("live panel a_rat_in_the_cellar".into());
+        });
+    };
+    let moments = [
+        LiveMoment {
+            name: "r30_01_the_grey_coats_at_the_door",
+            when: |w| said(w, "Grey coat 1", "Take your time."),
+            camera: |w| frame_on(w, &["Grey coat"]),
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r30_02_down_to_the_cellar_as_they_split_up",
+            when: |w| said(w, "Grey coat 1", "The kitchen too."),
+            camera: |_| ERRAND_WIDE,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r30_03_searching_the_rooms",
+            when: |w| {
+                rat_stage(w, "hiding") && near_errand_place(w, "Grey coat", "tavern.rooms", 1.6)
+            },
+            camera: |w| frame_people(w, &["Grey coat"], false),
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r30_04_searching_the_kitchen",
+            when: |w| {
+                rat_stage(w, "hiding") && near_errand_place(w, "Grey coat", "tavern.kitchen", 1.6)
+            },
+            camera: |w| frame_people(w, &["Grey coat"], false),
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r30_05_how_the_search_ended",
+            when: |w| {
+                said(w, "Grey coat 1", "Then we're done here.")
+                    || said(w, "Grey coat 1", "There you are.")
+            },
+            camera: |_| ERRAND_WIDE,
+            layout: story_layout,
+        },
+    ];
+    let director = std::sync::Arc::new(live_director(dir.clone(), moments.into()));
     let mut steps = vec![
         Step::Do(Box::new(setup)),
         Step::Tool(crate::editor::Tool::Select),
         Step::Select(""),
-        Step::Camera(close.0, close.1),
+        Step::Camera(ERRAND_WIDE.0, ERRAND_WIDE.1),
         Step::Wait(20),
         Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
             editor::play(world, ed)
         })),
         Step::Wait(6),
-        Step::Do(Box::new(go_live)),
-        // The view's exposure settles as the run begins (the player sets off).
+        Step::Do(Box::new(go)),
+        Step::Wait(8),
+        Step::Do(Box::new(live)),
         Step::Wait(16),
-        Step::Shot("r29_00_every_path_with_live_and_the_run_begun"),
+        Step::Shot("r30_00_hiding_way_played_live"),
     ];
-    // Up to about 9 minutes of game time; it quits after the last shot.
-    for _ in 0..2700 {
+    for _ in 0..2400 {
         let d = director.clone();
         steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
             d(w, e)

@@ -2341,10 +2341,46 @@ fn stage_steps(ui: &mut egui::Ui, world: &mut World) {
     .id_salt("stage steps")
     .default_open(true)
     .show(ui, |ui| {
-        if lines.is_empty() {
+        // Who is on an errand a stage gave (NPC AI's: ask, search, follow), and what it said.
+        let errands: Vec<(String, String)> = world
+            .get_resource::<engine_script::quest_world::StoryWorld>()
+            .map(|sw| {
+                sw.errands
+                    .iter()
+                    .map(|st| {
+                        let name = st.action["errand_name"].as_str().unwrap_or_default();
+                        let said: Vec<&str> = ["arrive", "ask", "found", "searched", "lost"]
+                            .into_iter()
+                            .filter(|k| engine_script::quest_world::has_happened(sw, k, name))
+                            .collect();
+                        let said = if said.is_empty() {
+                            "under way".to_string()
+                        } else {
+                            format!("said: {}", said.join(", "))
+                        };
+                        (
+                            engine_script::quest_errands::describe(&st.action),
+                            format!("{name} · stage {} · {said}", st.stage),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (what, how) in &errands {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("➡ {what}"))
+                        .small()
+                        .color(theme::ACCENT),
+                );
+                ui.label(theme::dim(how));
+            });
+        }
+        if lines.is_empty() && errands.is_empty() {
             ui.label(theme::dim(
                 "A stage's \"do\" steps show here as it begins: people and props brought in, \
-                 scenes started, items given, and the stand-ins used for what this game lacks.",
+                 scenes started, items given, errands given, and the stand-ins used for what \
+                 this game lacks.",
             ));
         }
         for l in &lines {

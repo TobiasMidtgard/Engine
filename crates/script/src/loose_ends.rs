@@ -370,6 +370,35 @@ fn quest_file(
                     );
                 }
             }
+            // An errand for NPC AI: one it knows, and a search needs rooms.
+            if let Some(task) = s("errand") {
+                let problem = if !crate::quest_errands::TASKS.contains(&task) {
+                    Some(format!(
+                        "errand \"{task}\": one of go_to, ask, search, follow"
+                    ))
+                } else if s("who").is_none() {
+                    Some(format!("errand \"{task}\": name \"who\" goes"))
+                } else if task == "search"
+                    && step
+                        .get("rooms")
+                        .and_then(Json::as_array)
+                        .is_none_or(|r| r.is_empty())
+                {
+                    Some("errand \"search\": name the \"rooms\" to search".into())
+                } else if task == "go_to" && step.get("at").is_none() {
+                    Some("errand \"go_to\": name where, \"at\"".into())
+                } else {
+                    None
+                };
+                if let Some(m) = problem {
+                    scan.end(
+                        "error",
+                        file,
+                        n(&format!("\"{task}\"")),
+                        format!("stage {}: {m}", st.id),
+                    );
+                }
+            }
             // A scene, or someone brought in to talk to: the file and node must be there.
             let talk = s("scene").or(s("talk"));
             if let Some(p) = talk {

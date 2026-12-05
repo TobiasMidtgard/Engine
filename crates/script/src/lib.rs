@@ -363,6 +363,7 @@ mod math;
 mod profiler;
 pub mod props;
 pub mod quest_do;
+pub mod quest_errands;
 pub mod quest_play;
 pub mod quest_world;
 pub mod rewind;

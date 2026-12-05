@@ -4721,6 +4721,7 @@ pub(crate) fn register(app: &mut engine_core::App) {
             if args.get("reset").and_then(Json::as_bool) == Some(true) {
                 if let Some(mut sw) = world.get_resource_mut::<crate::quest_world::StoryWorld>() {
                     sw.standing.clear();
+                    sw.errands.clear();
                 }
                 crate::quest_do::restore_standing(world);
             }

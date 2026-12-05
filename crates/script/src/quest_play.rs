@@ -91,10 +91,12 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     w.happened = sw.happened;
     w.seed = sw.seed;
     w.standing = sw.standing;
+    w.errands = sw.errands;
     w.queue.clear();
     w.version += 1;
-    // Who the quests brought in is there again (and no one they didn't).
+    // Who the quests brought in is there again (and no one they didn't), on their errands.
     crate::quest_do::restore_standing(world);
+    crate::quest_errands::keep(world);
     Ok(())
 }
 

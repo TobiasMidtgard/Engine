@@ -211,6 +211,8 @@ pub struct StoryWorld {
     /// What the quests' stages brought into the world (`spawn`) or put scripts on, kept
     /// there and brought back after a load ([`crate::quest_do`]).
     pub standing: Vec<crate::quest_do::Standing>,
+    /// The errands the quests' stages gave people ([`crate::quest_errands`]), by person.
+    pub errands: Vec<crate::quest_do::Standing>,
     #[serde(skip)]
     pub next_standing: f64,
     #[serde(skip)]
@@ -327,7 +329,9 @@ impl StoryWorld {
     }
 
     fn remember(&mut self, ev: &StoryEvent) {
-        for who in [&ev.actor, &ev.target, &ev.place] {
+        // The item too: NPC AI's errands say what happened with the errand's name as it
+        // (`happened("searched", "wardens.search")`).
+        for who in [&ev.actor, &ev.target, &ev.place, &ev.item] {
             if !who.is_empty() {
                 self.happened.insert(happened_key(&ev.kind, who));
             }

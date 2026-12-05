@@ -74,14 +74,14 @@ _: Two marks, and the bed upstairs is yours. Stay for supper, there's stew. #lin
 // ------------------------------------------------------------- The grey coats
 
 title: Greeting
-when: quest_stage("a_rat_in_the_cellar") == "door" and speaker_tag("warden")
+when: (quest_stage("a_rat_in_the_cellar") == "door" or quest_stage("a_rat_in_the_cellar") == "found") and speaker_tag("warden")
 ---
 => _: Good evening. We won't keep you long. #line:ad9334f7
 ===
 
 title: WardensCase
 topic: About the case.
-when: quest_stage("a_rat_in_the_cellar") == "door" and speaker_tag("warden")
+when: (quest_stage("a_rat_in_the_cellar") == "door" or quest_stage("a_rat_in_the_cellar") == "found") and speaker_tag("warden")
 ---
 _: The courier's case. Black leather, a Chartered Road tag. Have you seen it? #line:91fdb6b1
 -> I never saw a case. #check:lie:8 #line:d557edf9

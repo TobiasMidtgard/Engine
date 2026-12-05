@@ -203,6 +203,7 @@ fn main() {
             Some("opening") => scripts::opening_shots(dir),
             Some("lines") => scripts::lines_shots(dir),
             Some("live") => scripts::live_shots(dir),
+            Some("errands") => scripts::errand_shots(dir),
             Some("graphs") => graphs::shots(dir),
             Some("grips") => grips::shots(dir),
             Some("graph_signals") => graphs::signals_shots(dir),

@@ -84,14 +84,15 @@
       "log": "The two Seal Wardens from the tavern caught up with me at the trough. Polite, patient, and very good at asking questions.",
       "do": [
         { "spawn": "Grey coat", "count": 2, "at": "mill.trough", "person": "seal_warden", "tags": ["warden"], "api": "npc.spawn", "args": { "skills": "veteran", "weapon": "sword", "faction": "rival", "squad": 7 } },
-        { "scene": "dialogue/valley/mill", "node": "CatchUp", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] }
+        { "scene": "dialogue/valley/mill", "node": "CatchUp", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] },
+        { "errand": "follow", "who": "Grey coat*", "gap": 5, "name": "wardens.follow" }
       ],
       "objectives": [{ "text": "Fight, hide, lose them, or let the bandits have them", "at": "Grey coat 1" }],
       "next": [
         { "to": "ambush", "when": "$led_wardens_in or at_place(\"Grey coat 1\", \"mill.yard\")" },
         { "to": "fought", "when": "count_dead(\"Grey coat*\") >= 2" },
         { "to": "hid", "when": "$hid_in_caravan" },
-        { "to": "lost", "when": "$lost_wardens" }
+        { "to": "lost", "when": "$lost_wardens or happened(\"lost\", \"wardens.follow\")" }
       ],
       "position": [2100, 120]
     },

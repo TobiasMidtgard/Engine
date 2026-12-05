@@ -764,6 +764,25 @@ where the game lacks it) and `scene`. What a stage brings in stays: it is saved,
 a load (but the dead), and the Story tab's **Stage steps** list shows each step and each
 stand-in used.
 
+`errand` gives people one of NPC AI's errands for as long as the quest is in the stage, the way
+Skyrim puts an AI package on a quest alias:
+
+```json
+{ "errand": "search", "who": "Grey coat*", "rooms": ["tavern.rooms", "tavern.common"], "name": "wardens.search" }
+{ "errand": "ask", "who": "Grey coat 1", "name": "wardens.ask" }
+{ "errand": "follow", "who": "@warden", "gap": 14, "keep": true, "name": "wardens.follow" }
+{ "errand": "go_to", "who": "@innkeeper", "at": "tavern.kitchen", "run": true }
+```
+
+`who` is a name, `Prefix*` or `@role`; `whom` who it is about (the player when left out). NPC
+AI says what happened as story events with the errand's `name` as their item (`arrive`, `ask`,
+`found`, `searched`, `lost`), so a stage waits with `happened("searched", "wardens.search")`. A
+`go_to` or an `ask` ends once there; the rest last while the quest is in the stage (`keep`: until
+it ends; `until`: until it reaches that stage). Errands are saved with the story. They go
+through `npc.errand` when the game has it, else NPC AI's `Errand` and `Resident` by name; in a
+world without NPC AI they are stand-ins (a walk over is taken as done at once). `story.live`
+plays a hide as a player would: in the cellar until the search is over.
+
 Places can be rooms: a place whose id is a room's name (`tavern.cellar`) is that room once the
 game builds it; until then its `at`, `radius` and `height`. Conditions: `inside("tavern.cellar")`,
 `at_place("Cellar rat", "tavern.coal_store")`, `dead("Kit Fenn")`, `alive(name)`,

@@ -8448,3 +8448,210 @@ fn a_rat_in_the_cellar_plays_live_scenes_and_all() {
     assert_eq!(quest(&mut app, "a_rat_in_the_cellar")["state"], "completed");
     assert_eq!(bag.lock().unwrap().get("outrider_coat"), Some(&1));
 }
+
+const SEARCH_QUEST: &str = r#"{
+  "id": "watch",
+  "title": "Watched",
+  "stages": [
+    { "id": "start",
+      "do": [
+        { "spawn": "Warden", "count": 2, "at": [4, 0, 0] },
+        { "errand": "search", "who": "Warden*", "rooms": ["house.upstairs"], "name": "w.search" }
+      ],
+      "next": [
+        { "to": "hidden", "when": "happened(\"searched\", \"w.search\")" },
+        { "to": "found", "when": "happened(\"found\", \"w.search\")" }
+      ] },
+    { "id": "hidden", "next": [{ "to": "gone", "when": "$never" }] },
+    { "id": "found", "next": [{ "to": "gone", "when": "$never" }] },
+    { "id": "gone", "complete": true }
+  ]
+}"#;
+
+/// A stage's `errand` step gives NPC AI's errand to everyone it names, through engine_world's
+/// save registry (as residents, whom by a `PersistentId` given from the name); the searchers
+/// saying they found nobody (their errand's name as the event's item) moves the quest on, and
+/// the errands come off when it leaves the stage. The planner plays both outcomes.
+#[test]
+fn a_stage_gives_npc_errands_and_takes_them_off() {
+    use engine_world::SaveAppExt;
+    #[derive(Component, Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+    #[serde(default)]
+    struct Resident {
+        id: String,
+    }
+    #[derive(Component, Clone, Debug, serde::Serialize, serde::Deserialize)]
+    struct Errand {
+        task: Value,
+        run: bool,
+        name: String,
+    }
+    let folder = Folder::new();
+    folder.write("quests/watch.quest", SEARCH_QUEST);
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    app.save_component::<Resident>().save_component::<Errand>();
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::default(),
+            engine_world::Interactor,
+        ))
+        .id();
+    app.update_n(2);
+    let ways = call_api(&mut app.world, "story.play", json!({"quest": "watch"})).unwrap();
+    let ends: Vec<String> = ways["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["moves"].to_string())
+        .collect();
+    assert!(
+        ends.iter().any(|m| m.contains("start ➡ hidden")),
+        "{ways:#}"
+    );
+    assert!(ends.iter().any(|m| m.contains("start ➡ found")), "{ways:#}");
+    call_api(&mut app.world, "story.quests", json!({"start": "watch"})).unwrap();
+    app.update_n(3);
+    let pid = app
+        .world
+        .get::<engine_world::PersistentId>(player)
+        .expect("the player was given an id to be searched for")
+        .0;
+    let mut wardens = Vec::new();
+    for n in ["Warden 1", "Warden 2"] {
+        let e = crate::story::named(&mut app.world, n).unwrap_or_else(|| panic!("no {n}"));
+        let errand = app
+            .world
+            .get::<Errand>(e)
+            .unwrap_or_else(|| panic!("{n} has no errand"));
+        assert_eq!(errand.task["task"], "search");
+        assert_eq!(errand.task["rooms"], json!(["house.upstairs"]));
+        assert_eq!(errand.task["whom"]["id"], json!(pid));
+        assert_eq!(errand.name, "w.search");
+        assert!(!errand.run);
+        assert!(
+            app.world.get::<Resident>(e).is_some(),
+            "{n} isn't a resident"
+        );
+        wardens.push(e);
+    }
+    assert_eq!(
+        app.world
+            .resource::<crate::quest_world::StoryWorld>()
+            .errands
+            .len(),
+        2
+    );
+    app.world.write_message(engine_world::StoryEvent {
+        kind: "searched".into(),
+        actor: Some(wardens[0]),
+        target: None,
+        item: "w.search".into(),
+        place: String::new(),
+        amount: 0.0,
+    });
+    app.update_n(75);
+    let stage = app.world.resource::<crate::story::QuestBook>().runs["watch"]
+        .active
+        .clone();
+    assert_eq!(stage, vec!["hidden".to_string()]);
+    for e in wardens {
+        assert!(app.world.get::<Errand>(e).is_none(), "an errand stayed on");
+    }
+    assert!(
+        app.world
+            .resource::<crate::quest_world::StoryWorld>()
+            .errands
+            .is_empty()
+    );
+    let log = app
+        .world
+        .resource::<crate::quest_do::StageLog>()
+        .lines
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        log.contains("Warden 1 searches house.upstairs for the player (NPC AI's errands)"),
+        "{log}"
+    );
+    assert!(
+        log.contains("Warden 2 is done with its errand (w.search)"),
+        "{log}"
+    );
+}
+
+/// A Rat in the Cellar's hide played live in a world where nobody runs errands: the player
+/// goes down into the cellar when the grey coats come to the door and stays there while
+/// their search would go on. Nothing says the search ended, so after a while the run says
+/// it did, as a stand-in, and the quest goes on to hidden and the fire.
+#[test]
+fn a_rat_in_the_cellar_hides_live_while_they_search() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, _player, _bag) = valley(&shipped);
+    let ways = call_api(
+        &mut app.world,
+        "story.play",
+        json!({"quest": "a_rat_in_the_cellar", "max_paths": 128}),
+    )
+    .unwrap();
+    let moves = ways["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["moves"].clone())
+        .find(|m| {
+            let has = |x: &str| m.as_array().unwrap().iter().any(|l| l == x);
+            has("cellar ➡ killed") && has("hiding ➡ hidden")
+        })
+        .unwrap_or_else(|| panic!("{ways:#}"));
+    assert!(
+        ways["paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["moves"].to_string().contains("hiding ➡ found")),
+        "the planner also plays being found"
+    );
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "a_rat_in_the_cellar", "moves": moves, "speed": 4}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let status = |app: &mut App| call_api(&mut app.world, "story.live", json!({})).unwrap();
+    let mut hid_in_cellar = false;
+    for frame in 0.. {
+        app.update_n(1);
+        if quest(&mut app, "a_rat_in_the_cellar")["active"] == json!(["hiding"]) {
+            hid_in_cellar |= app
+                .world
+                .resource::<crate::quest_world::StoryWorld>()
+                .inside
+                .iter()
+                .any(|p| p == "tavern.cellar");
+        }
+        let s = status(&mut app);
+        if s["playing"] != json!(true) {
+            assert!(s["failure"].is_null(), "{s:#}");
+            break;
+        }
+        assert!(frame < 30 * 900, "{s:#}");
+    }
+    let s = status(&mut app);
+    assert_eq!(s["ended"], "completed", "{s:#}");
+    let log = s["log"].to_string();
+    assert!(log.contains("door ➡ hiding"), "{s:#}");
+    assert!(log.contains("wait for searched (wardens.search)"), "{s:#}");
+    assert!(log.contains("stand-in: searched (wardens.search)"), "{s:#}");
+    assert!(hid_in_cellar, "the player stayed in the cellar: {s:#}");
+    assert_eq!(
+        app.world
+            .resource::<crate::story::StoryFacts>()
+            .get("warden_way"),
+        Some(&json!("hid"))
+    );
+}

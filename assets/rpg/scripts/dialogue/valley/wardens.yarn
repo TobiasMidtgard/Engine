@@ -1,11 +1,14 @@
-// The Seal Wardens at the tavern, two scenes (A Rat in the Cellar): their questions at supper
-// (stage wardens) and at the door after Kit dies (stage door). STAND-IN LINES. What the
-// player does at the door (hide, talk, run, hand it over) is the quest's exits; talking is
-// the wardens' topic in dialogue/shared/opening.yarn.
+// The Seal Wardens at the tavern (A Rat in the Cellar): their questions at supper (stage
+// wardens, once Grey coat 1 has walked up to you: NPC AI's ask errand "wardens.ask"), at the
+// door after Kit dies (stage door), the search of the house while you hide in the cellar
+// (stage hiding, the search errand "wardens.search") and what they say if they find you
+// (stage found). STAND-IN LINES. What the player does at the door (hide, talk, run, hand it
+// over) is the quest's exits; talking is the wardens' topic in dialogue/shared/opening.yarn.
 #status:stand_in
 
 title: Questions
 ---
+<<wait_event ask "wardens.ask" 20>>
 Grey coat 1: Good evening. Forgive the interruption. #line:5d7a7c04
 Grey coat 1: We're looking for a courier. A young man in a Chartered Road coat. He may have come this way. #line:a3d5e550
 Grey coat 2: He's carrying something that belongs to the Registry. #line:8369e0d7
@@ -23,4 +26,24 @@ Grey coat 1: Good evening again. We heard there was trouble at supper. #line:a10
 Grey coat 1: A courier came in, and died. He had a case with him. Black leather, a Chartered Road tag. #line:20b68aca
 Grey coat 2: The case is Registry property. We would like it back. Nobody needs to be in any trouble. #line:0b63b0cb
 Grey coat 1: Take your time. #line:d38df451
+===
+
+title: Search
+---
+Grey coat 1: Nobody at the door, and the courier's friend gone. Upstairs, every room. #line:8a013fda
+Grey coat 2: And the kitchen? #line:cede2442
+Grey coat 1: The kitchen too. Quietly. We are guests here. #line:4a08c720
+===
+
+title: Searched
+---
+Grey coat 2: Nothing upstairs. Beds and a chamber pot. #line:9c6ab710
+Grey coat 1: Then we're done here. #line:07b07fa3
+===
+
+title: Found
+---
+Grey coat 2: Here. #line:9f3344d5
+Grey coat 1: There you are. We did wonder where you'd got to. #line:a754ac3e
+Grey coat 1: The case, then. Black leather, a Chartered Road tag. Take your time. #line:d3b9c9d9
 ===

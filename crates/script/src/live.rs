@@ -101,6 +101,9 @@ enum Step {
         secs: f64,
         set: bool,
     },
+    /// Wait for someone else to make it happen (NPC AI's errands: `searched`, `found`, `ask`);
+    /// after `secs`, it is said to have happened, as a stand-in.
+    WaitEvent { ev: StoryEvent, secs: f64 },
     /// The planner's act, done at once (a stage set, time passing).
     Do(Act),
 }
@@ -125,6 +128,7 @@ impl Step {
             Step::Kill { target } => format!("{target} dies"),
             Step::WaitDead { target } => format!("wait for {target} to die in their scene"),
             Step::WaitFact { name, .. } => format!("wait for ${name}"),
+            Step::WaitEvent { ev, .. } => format!("wait for {}", event_label(ev)),
             Step::Do(a) => a.describe(),
         }
     }
@@ -403,7 +407,11 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
     let holding = scene_holds(world, run);
     let on_scene = holding
         || match &run.current {
-            Some((Step::WaitDead { .. } | Step::WaitFact { .. }, _, _)) => true,
+            Some((
+                Step::WaitDead { .. } | Step::WaitFact { .. } | Step::WaitEvent { .. },
+                _,
+                _,
+            )) => true,
             None => run.steps.is_empty() && run.making.is_some(),
             _ => false,
         };
@@ -669,6 +677,25 @@ fn plan(world: &mut World, run: &mut LiveRun, acts: &[Act]) -> Vec<Step> {
                         target: ev.place.clone(),
                         near: NEAR_M,
                     }),
+                    // What NPC AI's errands say: wait for it where the player is (hidden,
+                    // say); to be found, go to whoever is searching.
+                    k if ERRAND_SAYS.contains(&k) => {
+                        let who = event_who(&ev);
+                        if k == "found"
+                            && let Some(searcher) = crate::quest_errands::on_errand(world, &who)
+                                .first()
+                                .cloned()
+                        {
+                            out.push(Step::Go {
+                                target: searcher,
+                                near: TALK_M,
+                            });
+                        }
+                        out.push(Step::WaitEvent {
+                            ev,
+                            secs: ERRAND_SECS,
+                        });
+                    }
                     _ => out.push(Step::Do(Act::Fire(ev))),
                 }
             }
@@ -1310,7 +1337,54 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
                 Going::Failed("story", format!("${name} never became {value}"))
             }
         }
+        Step::WaitEvent { ev, secs } => {
+            let who = event_who(ev);
+            let happened = world
+                .get_resource::<StoryWorld>()
+                .is_some_and(|w| crate::quest_world::has_happened(w, &ev.kind, &who));
+            if happened {
+                return Going::Done;
+            }
+            let since = st.mark.get_or_insert((DVec3::ZERO, run.clock)).1;
+            if run.clock - since < *secs {
+                return Going::On;
+            }
+            run.note(
+                "note",
+                format!(
+                    "stand-in: {} (nobody in this world did it in {secs:.0} s)",
+                    event_label(ev)
+                ),
+            );
+            push_event(world, ev.clone());
+            Going::Done
+        }
         Step::Do(_) => Going::Done,
+    }
+}
+
+/// What NPC AI's errands say happened (crates/npc/src/errands.rs).
+const ERRAND_SAYS: [&str; 5] = ["arrive", "ask", "found", "searched", "lost"];
+/// How long the live player waits for an errand to say so before standing in: a search of a
+/// house room by room takes about a minute.
+const ERRAND_SECS: f64 = 120.0;
+
+/// Whom an event the planner wants names: its actor, else its item (an errand's name).
+fn event_who(ev: &StoryEvent) -> String {
+    [&ev.actor, &ev.item, &ev.target, &ev.place]
+        .into_iter()
+        .find(|x| !x.is_empty())
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// "searched (wardens.search)".
+fn event_label(ev: &StoryEvent) -> String {
+    let who = event_who(ev);
+    if who.is_empty() {
+        ev.kind.clone()
+    } else {
+        format!("{} ({who})", ev.kind)
     }
 }
 

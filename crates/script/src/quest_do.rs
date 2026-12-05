@@ -39,6 +39,8 @@
 //! * `wait_until` passes game time to the next time it is that hour.
 //! * `move` puts someone (or `"player"`) at a place, `event` sends a story event, `start`
 //!   starts a quest.
+//! * `errand` gives people one of NPC AI's errands (go to, ask, search, follow) for as long
+//!   as the quest is in the stage ([`crate::quest_errands`]).
 //!
 //! The planner (`story.play`) does the steps that change who is where (spawn, remove,
 //! script, move, start) and skips the rest.
@@ -84,6 +86,11 @@ pub struct StageLog {
 }
 
 const LOG_LEN: usize = 80;
+
+/// A line for the stage log (and the engine's log).
+pub(crate) fn note_line(world: &mut World, line: String) {
+    note(world, line);
+}
 
 fn note(world: &mut World, line: String) {
     engine_core::log::info!("{line}");
@@ -310,6 +317,9 @@ fn act(
             crate::quest_world::wait_hours(world, wait);
         }
         return Ok(());
+    }
+    if a.get("errand").is_some() {
+        return crate::quest_errands::give(world, quest, stage, a);
     }
     if let Some(item) = s(a, "give") {
         let count = a.get("count").and_then(Json::as_u64).unwrap_or(1);
@@ -540,6 +550,7 @@ pub fn remove(world: &mut World, pattern: &str) {
             sw.version += 1;
         }
     }
+    crate::quest_errands::forget(world, pattern);
 }
 
 fn take_out(world: &mut World, e: Entity, prop: bool) {
@@ -591,6 +602,7 @@ pub fn restore_standing(world: &mut World) {
 pub fn forget_quest(world: &mut World, id: &str) {
     if let Some(mut sw) = world.get_resource_mut::<StoryWorld>() {
         sw.standing.retain(|x| x.quest != id);
+        sw.errands.retain(|x| x.quest != id);
         sw.version += 1;
     }
     restore_standing(world);
@@ -636,7 +648,7 @@ pub(crate) fn keep_standing(world: &mut World) {
         let Some(mut sw) = world.get_resource_mut::<StoryWorld>() else {
             return;
         };
-        if sw.standing.is_empty() || now < sw.next_standing {
+        if (sw.standing.is_empty() && sw.errands.is_empty()) || now < sw.next_standing {
             false
         } else {
             sw.next_standing = now + 1.0;
@@ -645,5 +657,6 @@ pub(crate) fn keep_standing(world: &mut World) {
     };
     if due {
         restore_standing(world);
+        crate::quest_errands::keep(world);
     }
 }
