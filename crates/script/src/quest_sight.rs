@@ -335,9 +335,11 @@ fn stop_and_look(world: &mut World, e: Entity, l: &Leaving) {
         return;
     };
     world.entity_mut(e).remove::<crate::scenes::SceneWalk>();
+    // NPC AI's `facing` is a direction, not a point to face.
+    let to = (me - at).with_y(0.0).normalize_or_zero();
     let step = json!({
         "errand": "go_to", "errand_name": format!("{}.look", l.name), "at": [at.x, at.y, at.z],
-        "facing": [me.x, me.y, me.z], "whom": "player",
+        "facing": [to.x, 0.0, to.z], "whom": "player",
     });
     match crate::quest_errands::apply(world, e, &step) {
         Ok(h) if !h.starts_with("stand-in") => {}

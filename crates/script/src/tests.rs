@@ -8803,6 +8803,56 @@ fn people_leave_out_of_sight_and_one_looks_back() {
     );
 }
 
+/// Where NPC AI walks them (here its saved `Errand`), the look back is an errand to stand
+/// where they are, facing the player: a direction, as NPC AI reads `facing`.
+#[test]
+fn a_look_back_through_npc_ai_faces_the_player() {
+    use engine_world::SaveAppExt;
+    #[derive(Component, Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+    #[serde(default)]
+    struct Resident {
+        id: String,
+    }
+    #[derive(Component, Clone, Debug, serde::Serialize, serde::Deserialize)]
+    struct Errand {
+        task: Value,
+        run: bool,
+        name: String,
+    }
+    let folder = Folder::new();
+    folder.write("quests/leave.quest", LEAVE_QUEST);
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    app.save_component::<Resident>().save_component::<Errand>();
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::from_translation(DVec3::new(0.0, 0.0, 3.0)),
+        engine_world::Interactor,
+    ));
+    app.update_n(2);
+    call_api(&mut app.world, "story.quests", json!({"start": "leave"})).unwrap();
+    app.update_n(3);
+    let w2 = crate::story::named(&mut app.world, "Warden 2").unwrap();
+    app.update_n(10);
+    assert_eq!(app.world.get::<Errand>(w2).unwrap().task["task"], "go_to");
+    app.update_n(45);
+    let at = app.world.get::<Transform>(w2).unwrap().translation;
+    let task = app.world.get::<Errand>(w2).unwrap().task.clone();
+    assert_eq!(task["task"], "go_to", "{task:#}");
+    assert!(
+        (task["at"][0].as_f64().unwrap() - at.x).abs() < 1e-3,
+        "{task:#}"
+    );
+    let f = DVec3::new(
+        task["facing"][0].as_f64().unwrap(),
+        task["facing"][1].as_f64().unwrap(),
+        task["facing"][2].as_f64().unwrap(),
+    );
+    let want = (DVec3::new(0.0, 0.0, 3.0) - at).with_y(0.0).normalize();
+    assert!((f.length() - 1.0).abs() < 1e-6, "not a direction: {f:?}");
+    assert!(f.dot(want) > 0.99, "facing {f:?}, want {want:?}");
+}
+
 /// Without a camera nobody is looking: they go once 8 m from the player. The planner doesn't
 /// wait for the walk, and plays the leave through.
 #[test]
@@ -8975,6 +9025,8 @@ fn a_rat_in_the_cellar_hand_over_waits_for_them_to_leave() {
             .contains("wait for left (wardens.leave)"),
         "{s:#}"
     );
+    // A fact nothing has set reads as false: no waiting on it, no stand-in.
+    assert!(!s["log"].to_string().contains("$lied_to_wardens"), "{s:#}");
     let log = app
         .world
         .resource::<crate::quest_do::StageLog>()

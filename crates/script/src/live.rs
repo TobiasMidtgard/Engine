@@ -290,6 +290,13 @@ fn same(a: &Json, b: &Json) -> bool {
     }
 }
 
+/// A fact in the world reads as `want`: one nothing has set yet reads as false, as the
+/// story's conditions read it (`$a or $b` is false while both are unset).
+fn fact_is(world: &World, name: &str, want: &Json) -> bool {
+    let have = fact(world, name);
+    same(&have, want) || (have.is_null() && matches!(want, Json::Bool(false)))
+}
+
 fn fact(world: &World, name: &str) -> Json {
     world
         .get_resource::<StoryFacts>()
@@ -908,7 +915,7 @@ fn picks_for(
 
 /// How fact `k` comes to be `v`: where the files set it.
 fn plan_fact(world: &mut World, run: &mut LiveRun, k: &str, v: &Json) -> Vec<Step> {
-    if same(&fact(world, k), v) {
+    if fact_is(world, k, v) {
         return Vec::new();
     }
     let want = vec![(k.to_string(), v.clone())];
@@ -1337,7 +1344,7 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
             secs,
             set,
         } => {
-            if same(&fact(world, name), value) {
+            if fact_is(world, name, value) {
                 return Going::Done;
             }
             let since = st.mark.get_or_insert((DVec3::ZERO, run.clock)).1;
