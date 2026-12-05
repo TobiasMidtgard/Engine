@@ -1420,10 +1420,14 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 		direct("face", text_of(who), text_of(target))
 		return nil
 	end,
-	-- `<<pose Kit slumped>>`: the animation module's pose (anim.pose), when it is there.
-	pose = function(_, who: any, pose: any): any
-		if direct("pose", text_of(who), text_of(pose)) == "none" then
+	-- `<<pose Kit slumped>>`: the animation module's pose (anim.pose), when it is there;
+	-- `<<pose Kit slumped now>>` puts them straight into it, `<<pose Kit stand>>` lets go.
+	pose = function(_, who: any, pose: any, now: any): any
+		local how = direct("pose", text_of(who), text_of(pose), if text_of(now) == "now" then 1 else 0)
+		if how == "none" then
 			say(`  ({text_of(who)} would be {text_of(pose)}: anim.pose isn't in this game)`)
+		elseif how ~= "anim" then
+			warn_log(`<<pose {text_of(who)} {text_of(pose)}>>: {how}`)
 		end
 		return nil
 	end,

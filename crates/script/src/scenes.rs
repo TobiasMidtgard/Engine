@@ -12,7 +12,8 @@
 //! * `<<camera "Kit Fenn">>`, `<<camera off>>`: the animation module's conversation camera
 //!   (`anim.talk_camera`) frames the two of them, the player and Kit, while it is on. The
 //!   conversation screen turns it on by itself; a scene only when its file says so.
-//! * `<<face Who Target>>`, `<<pose Kit slumped>>` (`anim.pose`, the animation module's),
+//! * `<<face Who Target>>`, `<<pose Kit slumped>>` (`anim.pose`, the animation module's;
+//!   `<<pose Kit slumped now>>` puts them straight into it, `<<pose Kit stand>>` lets go),
 //!   `<<die Kit>>` (`rpg.kill`, else the story marks them dead: a `kill` event),
 //!   `<<ignite tavern.common 5>>` (`fire.ignite`).
 //! * `<<wait_near player "tavern.cellar" 2>>`, `<<wait_for fact>>`: the scene holds until then.
@@ -163,12 +164,19 @@ fn direct(world: &mut World, what: &str, a: &str, b: &str, c: f64) -> Json {
             json!("story")
         }
         "pose" => {
-            if has_api(world, "anim.pose")
-                && call_api(world, "anim.pose", json!({ "who": a, "pose": b })).is_ok()
-            {
-                return json!("anim");
+            if !has_api(world, "anim.pose") {
+                return json!("none");
             }
-            json!("none")
+            // By Name or Talk tag (anim.pose finds names only); `now` skips getting down.
+            let target = who(world, a).map_or(json!(a), |e| json!(e.to_bits()));
+            match call_api(
+                world,
+                "anim.pose",
+                json!({ "who": target, "pose": b, "now": c > 0.0 }),
+            ) {
+                Ok(_) => json!("anim"),
+                Err(e) => json!(format!("anim.pose: {e}")),
+            }
         }
         "camera" => {
             // The animation module's conversation camera (anim.talk_camera): over the player's
