@@ -1,7 +1,8 @@
 //! The map's roads (`engine_continent`, Bell Road and the trade roads) as the road graph NPCs
 //! plan long trips on (`engine_npc::roads::NavRoads`). The map is in the home frame (the
 //! frame the game starts in); the roads go in the current frame, so the shifts since home are
-//! counted here and applied once when the map's bake lands. From then on the road graph
+//! counted here and applied once when the map's bake lands (stretches over open water, where a
+//! road has no width, are left out: ferries aren't walked). From then on the road graph
 //! follows each `WorldShift` itself (engine_npc).
 
 use engine::prelude::*;
@@ -42,8 +43,23 @@ fn fill_nav_roads(
         None => *p,
     };
     for r in &map.0.roads {
-        let points: Vec<DVec2> = r.points.iter().map(here).collect();
-        roads.add_road(&points);
+        // A road has no width where it crosses open water (a ferry): walkers can't follow it
+        // there, so each stretch on land goes in on its own.
+        let on_land = |k: usize| r.widths.get(k).is_none_or(|&w| w > 0.0);
+        let mut stretch: Vec<DVec2> = Vec::new();
+        for (k, p) in r.points.iter().enumerate() {
+            if on_land(k) {
+                stretch.push(here(p));
+            } else {
+                let land = std::mem::take(&mut stretch);
+                if land.len() > 1 {
+                    roads.add_road(&land);
+                }
+            }
+        }
+        if stretch.len() > 1 {
+            roads.add_road(&stretch);
+        }
     }
     home.filled = true;
     engine::core::log::info!(
