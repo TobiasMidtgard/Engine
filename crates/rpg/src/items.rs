@@ -206,6 +206,15 @@ pub struct ItemUse {
     pub stops_bleeding: bool,
 }
 
+/// What a book teaches the first time a character reads it (a skill book, as in Daggerfall
+/// and Skyrim): `levels` points of `skill`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Teaches {
+    pub skill: String,
+    pub levels: u32,
+}
+
 /// An item record (wiki items/*.md, made by data/from_wiki.py).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -259,6 +268,8 @@ pub struct ItemDef {
     pub quest: bool,
     #[serde(rename = "use")]
     pub use_: Option<ItemUse>,
+    /// A book: what reading it teaches, once (`rpg.read`).
+    pub teaches: Option<Teaches>,
     pub look: Option<ItemLook>,
     /// What makes it special, where it comes from (the wiki's words).
     pub effect: String,
@@ -304,6 +315,7 @@ impl Default for ItemDef {
             unique: false,
             quest: false,
             use_: None,
+            teaches: None,
             look: None,
             effect: String::new(),
             where_: String::new(),

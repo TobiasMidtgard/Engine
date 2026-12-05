@@ -1301,6 +1301,14 @@ fn trade(b: &mut Builder, h: &House) {
                 [hx - 0.2, 0.83, 0.6],
                 StandardMaterial::hex(0x5a2a1a).with_roughness(0.7),
             );
+            // The reeve keeps the Road's charter to hand.
+            b.item(
+                &name("charter"),
+                "the_charter_of_the_road",
+                1,
+                [hx - 0.38, 0.81, 0.82],
+                90.0,
+            );
             spot(
                 b,
                 &name("desk seat"),
@@ -1331,6 +1339,14 @@ fn trade(b: &mut Builder, h: &House) {
                         .with_roughness(1.0),
                 );
             }
+            // The plant book every healer keeps.
+            b.item(
+                &name("herbal"),
+                "a_hedge_herbal",
+                1,
+                [hx - 0.38, 0.88, 0.95],
+                80.0,
+            );
             spot(
                 b,
                 &name("herb table spot"),
@@ -1606,8 +1622,8 @@ fn smithy(b: &mut Builder) {
     b.light(
         "westend forge glow",
         [-hx + 1.05, 1.2, -hz + 1.9],
-        1700.0,
-        7.0,
+        4500.0,
+        8.0,
         [1.0, 0.45, 0.16],
     );
     // The anvil on its stump, the smith's place before it.
@@ -1691,6 +1707,14 @@ fn smithy(b: &mut Builder) {
         25.0,
         true,
     );
+    // The smiths' own book, thumbed black, at the bench's end.
+    b.item(
+        "westend smithy book",
+        "the_long_strike",
+        1,
+        [hx - 0.45, 0.88, 0.72],
+        95.0,
+    );
     for (k, z) in [-1.2, -0.7, -0.1, 0.5].into_iter().enumerate() {
         b.deco(
             "westend smithy tool",
@@ -1757,7 +1781,7 @@ fn shrine(b: &mut Builder) {
         );
     }
     b.light(
-        "westend shrine light",
+        "westend shrine candle light",
         [0.0, 1.4, 0.2],
         260.0,
         5.0,

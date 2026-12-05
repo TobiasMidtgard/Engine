@@ -591,7 +591,10 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
                 stopped_bleeding: true,
                 ..
             } => (ToastKind::Good, "heart", "", 2.4),
-            RpgEvent::OpenTrade { .. } | RpgEvent::Used { .. } => continue,
+            // A book's pages are its own screen; what it taught comes as skill toasts.
+            RpgEvent::OpenTrade { .. } | RpgEvent::Used { .. } | RpgEvent::Read { .. } => {
+                continue;
+            }
         };
         toast::notify(world, kind, icon, title, &text, secs);
     }
@@ -669,6 +672,26 @@ pub fn item_looks(
                 },
                 0x4f7a34,
                 0.9,
+                0.0,
+            ),
+            // A bound book in leather of its own colour; a letter, a sheet of paper.
+            Some(("document", d)) if d.type_name == "Book" => (
+                Shape::RoundedCuboid {
+                    size: [0.17, 0.045, 0.24],
+                    radius: 0.008,
+                    segments: 0,
+                },
+                [0x6a2e22, 0x3e4a2e, 0x2e3a4a, 0x5a4a2a]
+                    [w.item.bytes().map(usize::from).sum::<usize>() % 4],
+                0.75,
+                0.0,
+            ),
+            Some(("document", _)) => (
+                Shape::Cuboid {
+                    size: [0.15, 0.004, 0.21],
+                },
+                0xd8ccb0,
+                0.95,
                 0.0,
             ),
             Some(("tool", _)) if w.item == "coil_of_rope" => (

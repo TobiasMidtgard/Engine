@@ -3653,7 +3653,7 @@
     "blocks": [
      {
       "from": 22,
-      "to": 6,
+      "to": 5,
       "activity": "sleep",
       "room": "westend.brand"
      },

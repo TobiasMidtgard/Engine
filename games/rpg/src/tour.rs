@@ -539,11 +539,12 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "41_westend_smithy",
-            // Ten o'clock: into the smithy's open front, the smith at the anvil, the forge
-            // glowing behind.
+            // Ten o'clock: just inside the smithy's open front, the smith at the anvil, the
+            // forge glowing in the back corner, the bench and its tools on the right.
             enter: |w| {
                 to_hour(w, 10.0);
-                at_lane(w, [21.6, -2.2], [-0.25, -1.0], 3.0, -0.16);
+                at_lane(w, [22.8, -7.2], [-1.0, -0.87], 1.8, -0.2);
+                shoulder(w, 0.6, -0.2);
             },
             frames: 60,
             check: None,
@@ -568,7 +569,7 @@ fn steps() -> Vec<Step> {
                 shoulder(w, 0.7, -0.3);
             },
             frames: 60,
-            check: None,
+            check: Some(people_check),
         },
         Step {
             name: "44_halfbell_bunks",
@@ -586,7 +587,7 @@ fn steps() -> Vec<Step> {
                 shoulder(w, 0.6, -0.3);
             },
             frames: 60,
-            check: None,
+            check: Some(people_check),
         },
         Step {
             name: "45_market",
@@ -835,6 +836,93 @@ fn changed(then: &serde_json::Value, now: &serde_json::Value) -> String {
         .collect();
     format!(" ({})", fields.join(", "))
 }
+
+/// The people within [`PEOPLE_CHECK_M`] of the player, and what their bodies are doing: phase,
+/// spot, detail, the animation states playing and where the hips are. A sleeper whose hips lie
+/// more than [`ABOVE_BED_M`] over the mattress is reported. Writes `<step>_people.txt`.
+fn people_check(w: &mut World) {
+    use engine::world::character::CharacterQuality;
+    use engine::world::smart::{SpotTaken, UseSpot};
+    use engine_anim::Animator;
+    use engine_anim::build::humanoid::{MATTRESS_HEIGHT, skeleton};
+    use engine_npc::days::{Resident, ResidentState};
+    let tour = w.resource::<Tour>().clone();
+    let name = steps().get(tour.step).map_or("step", |s| s.name);
+    let Some(at) = hero(w)
+        .and_then(|h| w.get::<Transform>(h))
+        .map(|t| t.translation)
+    else {
+        return;
+    };
+    let hips = skeleton().bone("hips");
+    let mut spots = w.query::<(&UseSpot, &GlobalTransform, &SpotTaken)>();
+    let taken: Vec<(Entity, String, DVec3)> = spots
+        .iter(w)
+        .map(|(s, g, t)| (t.by, format!("{:?}", s.kind), g.translation()))
+        .collect();
+    let mut q = w.query::<(
+        Entity,
+        &Resident,
+        &ResidentState,
+        &Transform,
+        Option<&GlobalTransform>,
+        Option<&CharacterQuality>,
+        Option<&Animator>,
+    )>();
+    let mut lines = Vec::new();
+    let mut report = Vec::new();
+    for (e, r, st, t, g, quality, anim) in q.iter(w) {
+        if t.translation.distance(at) > PEOPLE_CHECK_M {
+            continue;
+        }
+        let spot = taken.iter().find(|s| s.0 == e);
+        let hips_at = match (anim, g) {
+            (Some(a), Some(g)) if a.posed() => Some(a.bone_world(g, hips).0),
+            _ => None,
+        };
+        let states = anim
+            .and_then(Animator::graph)
+            .map(|g| g.active_states().join("+"))
+            .unwrap_or_default();
+        lines.push(format!(
+            "{}: {:?} {:?} at {:.2}, spot {}, {:?}, states {states}, hips {}",
+            r.id,
+            st.activity,
+            st.phase,
+            t.translation,
+            spot.map_or("none".to_string(), |s| format!("{} at {:.2}", s.1, s.2)),
+            quality,
+            hips_at.map_or("-".to_string(), |h| format!("{h:.2}")),
+        ));
+        if let (Some((_, kind, s)), Some(h)) = (spot, hips_at)
+            && kind == "Bed"
+        {
+            let over = h.y - s.y - f64::from(MATTRESS_HEIGHT);
+            let off = DVec2::new(h.x - s.x, h.z - s.z).length();
+            if over > ABOVE_BED_M || off > 1.2 {
+                report.push(format!(
+                    "{} lies {over:.2} m over the mattress and {off:.2} m from the bed's middle",
+                    r.id
+                ));
+            }
+        }
+    }
+    let text = if report.is_empty() {
+        format!("ok: {} people near\n{}", lines.len(), lines.join("\n"))
+    } else {
+        format!("{}\n\n{}", report.join("\n"), lines.join("\n"))
+    };
+    tracing::info!(
+        "tour: {name}: people check: {}",
+        text.lines().next().unwrap_or("")
+    );
+    let _ = std::fs::write(tour.dir.join(format!("{name}_people.txt")), text + "\n");
+}
+
+/// How far from the player [`people_check`] looks, m.
+const PEOPLE_CHECK_M: f64 = 12.0;
+/// How far a sleeper's hips may lie over the mattress, m.
+const ABOVE_BED_M: f64 = 0.3;
 
 /// After the quickload: everything the save keeps (each kept thing in the world with each of
 /// its kept parts, every kept resource) is what the quicksave file holds. The clock and the play

@@ -5,7 +5,7 @@
 //! Y), so their numbers read as the plan of the house.
 
 use engine::prelude::*;
-use engine::render::MaterialPreset;
+use engine::render::{LampFlicker, MaterialPreset};
 use engine::world::interior::{Portal, PortalKind, Room, RoomBox};
 use engine::world::{Combustible, Saved, UseSpot};
 use engine_fire::rooms::{FireRoom, Lining, RoomLining};
@@ -354,17 +354,24 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
         e
     }
 
+    /// A light. One named for a flame flickers as that flame does, its shadows as soft as the
+    /// flame is big (see [`flame`]).
     pub fn light(&mut self, name: &str, at: [f64; 3], lm: f32, range: f32, color: [f32; 3]) {
-        self.c.spawn((
+        let p = self.p(at[0], at[1], at[2]);
+        let (flicker, radius) = flame(name, p);
+        let mut e = self.c.spawn((
             Name::new(name.to_string()),
-            Transform::from_translation(self.p(at[0], at[1], at[2])),
+            Transform::from_translation(p),
             PointLight {
                 color,
                 intensity_lm: lm,
                 range,
-                radius: 0.06,
+                radius,
             },
         ));
+        if let Some(f) = flicker {
+            e.insert(f);
+        }
     }
 
     /// Something to pick up, kept in saves.
@@ -482,5 +489,64 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
             open,
         );
         e
+    }
+}
+
+/// The flame a light named `name` at `at` stands for: how it flickers (a hearth, oven, forge
+/// or fire wavers deep and slow, a candle sways, a lantern or lamp barely, a torch gusts),
+/// seeded by its name and place so neighbours don't waver together, and its size, m, which
+/// sets how soft its shadows are. Anything else burns steady.
+pub fn flame(name: &str, at: DVec3) -> (Option<LampFlicker>, f32) {
+    let n = name.to_lowercase();
+    let seed = name
+        .bytes()
+        .chain(
+            (at * 100.0)
+                .round()
+                .as_ivec3()
+                .to_array()
+                .iter()
+                .flat_map(|v| v.to_le_bytes()),
+        )
+        .fold(0x811c_9dc5u32, |h, b| {
+            (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+        });
+    let lit = |f: LampFlicker, r: f32| (Some(f.with_seed(seed)), r);
+    if ["hearth", "oven", "forge", "fire", "embers"]
+        .iter()
+        .any(|k| n.contains(k))
+    {
+        lit(LampFlicker::hearth(), 0.25)
+    } else if n.contains("candle") {
+        lit(LampFlicker::candle(), 0.01)
+    } else if n.contains("lantern") || n.contains("lamp") {
+        lit(LampFlicker::lantern(), 0.03)
+    } else if n.contains("torch") {
+        lit(LampFlicker::torch(), 0.06)
+    } else {
+        (None, 0.06)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Flames flicker by what they are and where, steady lights stay steady.
+    #[test]
+    fn flames_flicker_by_their_names() {
+        let at = DVec3::new(1.0, 2.0, 3.0);
+        let (f, r) = flame("tavern hearth glow", at);
+        assert_eq!(f.map(|f| f.depth), Some(LampFlicker::hearth().depth));
+        assert_eq!(r, 0.25);
+        assert_eq!(flame("mill cellar candle", at).1, 0.01);
+        let (a, _) = flame("tavern lamp", at);
+        let (b, _) = flame("tavern lamp", at + DVec3::X);
+        assert_ne!(
+            a.unwrap().seed,
+            b.unwrap().seed,
+            "two lamps don't flicker in step"
+        );
+        assert!(flame("mill wheelhouse light", at).0.is_none());
     }
 }

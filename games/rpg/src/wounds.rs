@@ -7,15 +7,22 @@
 //!
 //! `rpg.wound` opens one for the story (the opening's "one of them got its teeth into my arm").
 //!
+//! A bandage used by someone standing or walking plays the animation module's `bandage` clip
+//! (the left forearm lifted, the linen wound round it, the knot pulled), and at its
+//! `bandage_tied` event the linen turns stay on the forearm for [`BANDAGE_KEPT_S`].
+//!
 //! Only people bleed this way (bodies whose health the RPG or the NPC module keeps); a bitten
 //! sheep is the wildlife module's.
 
+use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
+use engine::world::animation::{AnimationEvent, AnimationTrigger};
 use engine::world::combat::{BodyInjuries, BodyZone};
 use engine::world::{DamageEvent, DamageKind};
+use engine_anim::build::humanoid::BANDAGE;
 use engine_npc::agent::NpcVitals;
 use engine_npc::wildlife::Animal;
-use engine_rpg::Vitals;
+use engine_rpg::{RpgEvent, RpgRecords, Vitals};
 
 /// A bite this hard (health) bleeds fully; a weak one bleeds at least [`LEAST_BLEED`].
 const FULL_BLEED_AT: f32 = 40.0;
@@ -109,9 +116,95 @@ pub fn open_wound(world: &mut World, e: Entity, zone: BodyZone, bleeding: f32, w
     world.entity_mut(e).insert(inj);
 }
 
+/// The clip's event when the knot is pulled tight.
+pub const BANDAGE_TIED_EVENT: &str = "bandage_tied";
+/// How long a tied bandage stays on the forearm (play seconds).
+pub const BANDAGE_KEPT_S: f64 = 600.0;
+
+/// Linen wound round someone's left forearm: the parts
+/// [`spawn_bandage`](engine_anim::props::spawn_bandage) made, and when it was tied.
+#[derive(Component, Debug, Clone, Default)]
+pub struct Bandaged {
+    pub parts: Vec<Entity>,
+    pub since: f64,
+}
+
+/// Someone who used a bandage (`rpg.use_item`) binds it on: the body's `bandage` clip (which
+/// plays only from standing or walking).
+pub fn bind_bandages(
+    used: Option<MessageReader<RpgEvent>>,
+    records: Option<Res<RpgRecords>>,
+    mut clips: MessageWriter<AnimationTrigger>,
+) {
+    let Some(mut used) = used else { return };
+    for ev in used.read() {
+        let RpgEvent::Used {
+            who,
+            item,
+            stopped_bleeding,
+        } = ev
+        else {
+            continue;
+        };
+        let linen = records
+            .as_ref()
+            .and_then(|r| r.items.get(item))
+            .and_then(|d| d.use_)
+            .is_some_and(|u| u.stops_bleeding);
+        if *stopped_bleeding || linen {
+            clips.write(AnimationTrigger {
+                entity: *who,
+                name: BANDAGE.into(),
+            });
+        }
+    }
+}
+
+/// At the knot (`bandage_tied`) the linen goes on; it comes off after [`BANDAGE_KEPT_S`].
+pub fn tie_bandages(world: &mut World, mut cursor: Local<MessageCursor<AnimationEvent>>) {
+    let tied: Vec<Entity> = match world.get_resource::<Messages<AnimationEvent>>() {
+        Some(m) => cursor
+            .read(m)
+            .filter(|e| e.name == BANDAGE_TIED_EVENT)
+            .map(|e| e.entity)
+            .collect(),
+        None => return,
+    };
+    let now = world.resource::<Time>().elapsed_secs_f64();
+    for e in tied {
+        if world.get_entity(e).is_err() {
+            continue;
+        }
+        take_off(world, e);
+        let parts = engine_anim::props::spawn_bandage(world, e, 0);
+        world.entity_mut(e).insert(Bandaged { parts, since: now });
+    }
+    let old: Vec<Entity> = world
+        .query::<(Entity, &Bandaged)>()
+        .iter(world)
+        .filter(|(_, b)| now - b.since >= BANDAGE_KEPT_S)
+        .map(|(e, _)| e)
+        .collect();
+    for e in old {
+        take_off(world, e);
+    }
+}
+
+/// Takes `e`'s bandage off, if it has one.
+fn take_off(world: &mut World, e: Entity) {
+    let Some(b) = world.entity_mut(e).take::<Bandaged>() else {
+        return;
+    };
+    for p in b.parts {
+        if world.get_entity(p).is_ok() {
+            world.despawn(p);
+        }
+    }
+}
+
 /// The wound systems, and `rpg.wound`.
 pub fn register(app: &mut App) {
-    app.add_systems(Update, bites_bleed);
+    app.add_systems(Update, (bites_bleed, bind_bandages, tie_bandages));
     app.register_api(
         "rpg.wound",
         "Opens a bleeding wound for the story: {who: name (the hero when left out), zone: \
@@ -232,5 +325,61 @@ mod tests {
         open_wound(&mut app.world, hand, BodyZone::ForearmL, 0.3, 0.1);
         let inj = app.world.get::<BodyInjuries>(hand).unwrap();
         assert!(inj.get(BodyZone::ForearmL).bleeding > 0.4);
+    }
+
+    #[test]
+    fn a_bandage_is_bound_on_at_the_knot_and_kept_a_while() {
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+        app.add_plugins(engine::world::WorldPlugin);
+        app.world.init_resource::<Messages<RpgEvent>>();
+        app.world.init_resource::<Messages<AnimationTrigger>>();
+        app.world.init_resource::<Messages<AnimationEvent>>();
+        register(&mut app);
+        let t = Transform::from_xyz(0.0, 0.95, 0.0);
+        let hand = app
+            .world
+            .spawn((Name::new("Valley hand"), t, GlobalTransform::from(t)))
+            .id();
+        let used = |stopped_bleeding| RpgEvent::Used {
+            who: hand,
+            item: "bandage".into(),
+            stopped_bleeding,
+        };
+        app.world.write_message(used(true));
+        app.update();
+        let m = app.world.resource::<Messages<AnimationTrigger>>();
+        let asked: Vec<_> = m.get_cursor().read(m).cloned().collect();
+        assert_eq!(asked.len(), 1);
+        assert_eq!((asked[0].entity, asked[0].name.as_str()), (hand, BANDAGE));
+        assert!(
+            app.world.get::<Bandaged>(hand).is_none(),
+            "the linen goes on at the knot, not before"
+        );
+        let knot = || AnimationEvent {
+            entity: hand,
+            name: BANDAGE_TIED_EVENT.into(),
+            bone: None,
+        };
+        app.world.write_message(knot());
+        app.update();
+        let first = app.world.get::<Bandaged>(hand).unwrap().parts.clone();
+        assert!(first.len() >= 8, "eight turns of linen and the blood");
+        // A second bandage takes the first off.
+        app.world.write_message(knot());
+        app.update();
+        assert!(first.iter().all(|p| app.world.get_entity(*p).is_err()));
+        let second = app.world.get::<Bandaged>(hand).unwrap().parts.clone();
+        assert!(second.iter().all(|p| app.world.get_entity(*p).is_ok()));
+        // And it comes off after a while.
+        app.world.get_mut::<Bandaged>(hand).unwrap().since -= BANDAGE_KEPT_S;
+        app.update();
+        assert!(app.world.get::<Bandaged>(hand).is_none());
+        assert!(second.iter().all(|p| app.world.get_entity(*p).is_err()));
     }
 }

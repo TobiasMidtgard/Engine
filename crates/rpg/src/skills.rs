@@ -165,6 +165,8 @@ pub struct Skills {
     pub heat: BTreeMap<String, f32>,
     /// Subjects met before, newest last (at most [`SEEN_CAP`]).
     pub seen: Vec<String>,
+    /// Books read whose lesson was learned (item ids): a book teaches once.
+    pub read: Vec<String>,
 }
 
 /// How many subjects a body remembers having met.

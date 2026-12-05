@@ -944,6 +944,14 @@ fn common_room(b: &mut Builder) {
     );
     // On the tables: a jug, bread.
     b.item("tavern table jug", "ale", 1, [-1.2, y + 0.78, -2.1], 0.0);
+    // A tale someone left on the back table.
+    b.item(
+        "tavern table book",
+        "the_crownless_king_and_the_well",
+        1,
+        [-2.3, y + 0.785, 0.85],
+        25.0,
+    );
     b.item(
         "tavern table bread",
         "festival_bread",
@@ -969,7 +977,7 @@ fn kitchen(b: &mut Builder) {
         StandardMaterial::hex(0x2a1a10).with_emissive([1.0, 0.45, 0.15], 2.0),
     );
     b.light(
-        "tavern kitchen glow",
+        "tavern kitchen fire glow",
         [3.0, y + 0.8, 2.4],
         1100.0,
         6.0,

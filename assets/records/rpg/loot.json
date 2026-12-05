@@ -489,6 +489,16 @@
     {
      "level": 1,
      "list": "tools_farm"
+    },
+    {
+     "level": 1,
+     "item": "how_to_read_a_seal",
+     "chance": 0.5
+    },
+    {
+     "level": 1,
+     "item": "the_charter_of_the_road",
+     "chance": 0.4
     }
    ]
   },
@@ -540,6 +550,11 @@
     {
      "level": 1,
      "list": "armour_light"
+    },
+    {
+     "level": 1,
+     "item": "the_long_strike",
+     "chance": 0.3
     }
    ]
   },
@@ -717,6 +732,11 @@
       2,
       5
      ]
+    },
+    {
+     "level": 1,
+     "item": "a_hedge_herbal",
+     "chance": 0.5
     }
    ]
   },

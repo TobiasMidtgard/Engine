@@ -107,6 +107,53 @@ fn with_skills<R>(
     Ok(r)
 }
 
+/// Opens a book to read (see `rpg.read`): the first time a character reads one that teaches,
+/// its skill rises by the book's points.
+fn read_book(world: &mut World, e: Entity, item: &str, carried: bool) -> Result<Value, String> {
+    let records = world.resource::<RpgRecords>().clone();
+    let def = records.item(item)?;
+    if def.category != "document" {
+        return Ok(fail(format!("{} isn't something to read", def.name)));
+    }
+    if carried
+        && world
+            .get::<Belongings>(e)
+            .is_none_or(|b| b.count(item) == 0)
+    {
+        return Ok(fail(format!("you have no {}", def.name)));
+    }
+    let lesson = def
+        .teaches
+        .clone()
+        .filter(|t| t.levels > 0 && records.skill(&t.skill).is_ok());
+    let taught = match lesson {
+        Some(t) => with_skills(world, e, |s, mut p, r, _, ev| {
+            if s.read.iter().any(|b| b == item) {
+                return None;
+            }
+            s.read.push(item.to_string());
+            let st = s.skills.entry(t.skill.clone()).or_default();
+            let mut n = 0;
+            while n < t.levels && st.level < 100 {
+                skills::raise(e, &t.skill, st, p.as_deref_mut(), r, ev);
+                n += 1;
+            }
+            Some((t.skill.clone(), n))
+        })?,
+        None => None,
+    };
+    world.resource_mut::<RpgEvents>().push(RpgEvent::Read {
+        who: e,
+        item: item.to_string(),
+        taught: taught.clone(),
+    });
+    bump(world);
+    Ok(json!({
+        "ok": true,
+        "taught": taught.map(|(skill, levels)| json!({"skill": skill, "levels": levels})),
+    }))
+}
+
 /// A body's whole sheet as JSON.
 pub fn describe(world: &mut World, e: Entity) -> Value {
     let records = world.resource::<RpgRecords>().clone();
@@ -628,6 +675,10 @@ pub fn register(app: &mut App) {
             let item = arg_str(&args, "item")?.to_string();
             let records = world.resource::<RpgRecords>().clone();
             let def = records.item(&item)?;
+            // A book is read, not used up.
+            if def.category == "document" && def.teaches.is_some() {
+                return read_book(world, e, &item, true);
+            }
             let Some(u) = def.use_ else {
                 return Ok(fail(format!("{} can't be used like that", def.name)));
             };
@@ -664,6 +715,21 @@ pub fn register(app: &mut App) {
             });
             bump(world);
             Ok(json!({"ok": true, "stopped_bleeding": stopped}))
+        },
+    )
+    .register_api(
+        "rpg.read",
+        "Opens a book or letter to read: {item, who, shelf}. The game shows its pages \
+         (RpgEvent::Read, story event `read` item.<id>). The first time a character reads a \
+         book that teaches, its skill rises by the book's points (`taught`: {skill, levels}); \
+         after that it is only read. It must be carried, unless `shelf` is true (read where it \
+         lies).",
+        r#"{"item": "a_hedge_herbal"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let item = arg_str(&args, "item")?.to_string();
+            let shelf = args.get("shelf").and_then(Value::as_bool).unwrap_or(false);
+            read_book(world, e, &item, !shelf)
         },
     )
     .register_api(

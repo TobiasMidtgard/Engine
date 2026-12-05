@@ -685,10 +685,51 @@ def items():
     thing("lantern", "Lantern", "misc", 1.0, 6, effect="Lights the way, held or hung")
     thing("cheese_wedge", "Wedge of cheese", "food", 0.4, 4, stack=10, use={"stamina": 15},
           effect="Gnawed at one end")
+    for book in books():
+        add(book)
     for item in out.values():
         for k in [k for k, v in item.items() if v is None]:
             del item[k]
     return sorted(out.values(), key=lambda i: (i["category"], i["id"]))
+
+
+# ---------------------------------------------------------------- books
+
+def infobox(path):
+    """The title and the ```infobox fields of a wiki page."""
+    text = path.read_text()
+    title = re.search(r"^# (.+)$", text, re.M).group(1).strip()
+    box = re.search(r"```infobox\n(.*?)```", text, re.S)
+    fields = {}
+    for line in (box.group(1) if box else "").splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            fields[k.strip().lower()] = strip_md(v.strip())
+    return title, fields
+
+
+def books():
+    """Every book in wiki lore/books as a document item: its price, and the skill it teaches
+    the first time it is read ("Alchemy +2"; a lesson that isn't a skill stays in the effect)."""
+    skill_ids = {slug(s["name"]): s["id"] for s in skills()}
+    out = []
+    for path in sorted((WIKI / "lore" / "books").glob("*.md")):
+        if path.stem == "index":
+            continue
+        title, f = infobox(path)
+        price = re.search(r"([\d.]+)\s*(chit|mark|ascent)", f.get("value", ""))
+        value = chits(price.group(0)) if price else None
+        book = {
+            "id": slug(path.stem), "name": title, "category": "document", "type": "Book",
+            "weight_kg": 0.6, "value_chits": value or 0, "rarity": "Common", "stack": 10,
+            "for_sale": value is not None, "effect": f.get("summary"),
+            "where": f.get("where"),
+        }
+        m = re.match(r"([A-Za-z ]+?)(?: \([^)]*\))? \+(\d+)", f.get("teaches", ""))
+        if m and slug(m.group(1)) in skill_ids:
+            book["teaches"] = {"skill": skill_ids[slug(m.group(1))], "levels": int(m.group(2))}
+        out.append(book)
+    return out
 
 
 # ---------------------------------------------------------------- origins
@@ -843,7 +884,10 @@ def loot():
             {"level": 1, "item": "coil_of_rope"},
             {"level": 1, "item": "bedroll_and_tent", "chance": 0.6},
             {"level": 1, "list": "weapon_common"}, {"level": 1, "list": "armour_light"},
-            {"level": 1, "list": "tools_farm"}]},
+            {"level": 1, "list": "tools_farm"},
+            # Books for the road (wiki lore/books).
+            {"level": 1, "item": "how_to_read_a_seal", "chance": 0.5},
+            {"level": 1, "item": "the_charter_of_the_road", "chance": 0.4}]},
         # The West End's traders (village.rs, people.json).
         {"id": "smith_stock", "use_all": True, "entries": [
             {"level": 1, "item": "hatchet"}, {"level": 1, "item": "kitchen_knife", "count": [1, 2]},
@@ -851,7 +895,8 @@ def loot():
             {"level": 1, "item": "iron_ingot", "count": [2, 5]},
             {"level": 1, "item": "steel_ingot", "count": [0, 2]},
             {"level": 1, "list": "weapon_common"}, {"level": 1, "list": "weapon_common"},
-            {"level": 1, "list": "armour_light"}]},
+            {"level": 1, "list": "armour_light"},
+            {"level": 1, "item": "the_long_strike", "chance": 0.3}]},
         {"id": "baker_stock", "use_all": True, "entries": [
             {"level": 1, "item": "festival_bread", "count": [4, 8]},
             {"level": 1, "item": "ration", "count": [3, 6]},
@@ -875,7 +920,8 @@ def loot():
             {"level": 1, "item": "healing_potion", "count": [0, 2]},
             {"level": 1, "item": "clean_blood_tonic", "chance": 0.5},
             {"level": 1, "item": "bone_knit_salve", "chance": 0.3},
-            {"level": 1, "item": "herbs", "count": [2, 5]}]},
+            {"level": 1, "item": "herbs", "count": [2, 5]},
+            {"level": 1, "item": "a_hedge_herbal", "chance": 0.5}]},
         {"id": "coppersmith_stock", "use_all": True, "entries": [
             {"level": 1, "item": "lantern", "count": [1, 2]},
             {"level": 1, "item": "candle", "count": [3, 6]},

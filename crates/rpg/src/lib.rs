@@ -176,6 +176,13 @@ pub enum RpgEvent {
         item: String,
         stopped_bleeding: bool,
     },
+    /// A book opened to read (`rpg.read`): the game shows its pages. `taught` is the skill and
+    /// the points it raised, the first time only.
+    Read {
+        who: Entity,
+        item: String,
+        taught: Option<(String, u32)>,
+    },
 }
 
 impl RpgEvent {
@@ -247,6 +254,12 @@ impl RpgEvent {
                 ..
             } => "The bleeding stops".into(),
             RpgEvent::Used { item, .. } => item_name(item),
+            RpgEvent::Read {
+                item,
+                taught: Some((s, n)),
+                ..
+            } => format!("{}: {} +{n}", item_name(item), skill_name(s)),
+            RpgEvent::Read { item, .. } => item_name(item),
         }
     }
 
@@ -265,7 +278,8 @@ impl RpgEvent {
             | RpgEvent::Sold { who, .. }
             | RpgEvent::Trained { who, .. }
             | RpgEvent::OpenTrade { who, .. }
-            | RpgEvent::Used { who, .. } => *who,
+            | RpgEvent::Used { who, .. }
+            | RpgEvent::Read { who, .. } => *who,
         }
     }
 }
@@ -552,6 +566,13 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
         },
         RpgEvent::Used { who, item: i, .. } => StoryEvent {
             kind: "use".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: 1.0,
+            ..Default::default()
+        },
+        RpgEvent::Read { who, item: i, .. } => StoryEvent {
+            kind: "read".into(),
             actor: Some(*who),
             item: item(i),
             amount: 1.0,

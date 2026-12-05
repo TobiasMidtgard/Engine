@@ -610,3 +610,82 @@ fn a_bandage_stops_a_bite_bleeding() {
         .collect();
     assert_eq!(toasts[1], "The bleeding stops");
 }
+
+/// A skill book teaches once (Daggerfall's and Skyrim's skill books): read the first time, its
+/// skill rises by the book's points; read again, nothing. Using it reads it and keeps it. A
+/// book on a shelf is read where it lies; one not carried can't be read from the pack. The
+/// story hears each reading.
+#[test]
+fn a_book_teaches_once_and_is_kept() {
+    let mut app = app();
+    app.world.init_resource::<Stories>();
+    app.add_systems(Last, stories);
+    let e = hero(&mut app);
+    let records = RpgRecords::base();
+    let book = &records.items["a_hedge_herbal"];
+    assert_eq!(book.category, "document");
+    let t = book.teaches.clone().expect("the herbal teaches");
+    assert_eq!((t.skill.as_str(), t.levels), ("alchemy", 2));
+    let level = |app: &App| app.world.get::<Skills>(e).unwrap().level("alchemy");
+    let before = level(&app);
+    let r = call_api(
+        &mut app.world,
+        "rpg.read",
+        json!({"item": "a_hedge_herbal"}),
+    )
+    .unwrap();
+    assert_eq!(r["ok"], false, "not carried: {r}");
+    let r = call_api(
+        &mut app.world,
+        "rpg.read",
+        json!({"item": "a_hedge_herbal", "shelf": true}),
+    )
+    .unwrap();
+    assert_eq!(r["taught"], json!({"skill": "alchemy", "levels": 2}), "{r}");
+    assert_eq!(level(&app), before + 2);
+    call_api(
+        &mut app.world,
+        "rpg.give",
+        json!({"item": "a_hedge_herbal"}),
+    )
+    .unwrap();
+    let r = call_api(
+        &mut app.world,
+        "rpg.use_item",
+        json!({"item": "a_hedge_herbal"}),
+    )
+    .unwrap();
+    assert_eq!(r["ok"], true);
+    assert_eq!(r["taught"], serde_json::Value::Null, "only once: {r}");
+    assert_eq!(level(&app), before + 2);
+    let bag = app.world.get::<Belongings>(e).unwrap();
+    assert_eq!(bag.count("a_hedge_herbal"), 1, "reading doesn't use it up");
+    app.update();
+    let read: Vec<_> = app
+        .world
+        .resource::<Stories>()
+        .0
+        .iter()
+        .filter(|s| s.kind == "read")
+        .map(|s| s.item.as_str())
+        .collect();
+    assert_eq!(read, ["item.a_hedge_herbal", "item.a_hedge_herbal"]);
+    let r = call_api(
+        &mut app.world,
+        "rpg.read",
+        json!({"item": "apple", "shelf": true}),
+    )
+    .unwrap();
+    assert_eq!(r["ok"], false, "{r}");
+    // Every book in the records teaches a skill that exists, or nothing.
+    for (id, def) in &records.items {
+        if let Some(t) = &def.teaches {
+            assert!(
+                records.skills.contains_key(&t.skill),
+                "{id} teaches {}",
+                t.skill
+            );
+            assert!(t.levels > 0 && t.levels <= 5, "{id}");
+        }
+    }
+}

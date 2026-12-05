@@ -1213,6 +1213,23 @@
    "stack": 1
   },
   {
+   "id": "a_hedge_herbal",
+   "name": "A Hedge Herbal",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 50,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "The plant book every apothecary keeps under the counter: sixty years old, still right, and written by a gatherer who didn't trust anything she hadn't tasted.",
+   "where": "Every apothecary and bookseller; Root Ledger chapter houses",
+   "teaches": {
+    "skill": "alchemy",
+    "levels": 2
+   }
+  },
+  {
    "id": "boat_letter",
    "name": "Letter from the boat",
    "category": "document",
@@ -1249,6 +1266,53 @@
    "stack": 1
   },
   {
+   "id": "first_tiles",
+   "name": "First Tiles",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 30,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "The Pattern Office's primer for every child in Tessara: what a tile is, how a chain works, how to read any machine you meet, and why every pattern must be readable.",
+   "where": "Every school, library and public workshop in Tessara, free; booksellers elsewhere",
+   "teaches": {
+    "skill": "engineering",
+    "levels": 2
+   }
+  },
+  {
+   "id": "free_hearths",
+   "name": "Free Hearths",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 0,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": false,
+   "effect": "Tamsin Reeve's book of every cantrip she knows, written so anyone can copy it and nobody can charge for it. It only exists if the Common Hearths stay free.",
+   "where": "The Common Hearths in Veyrhold, free; copied by hand in every city afterwards"
+  },
+  {
+   "id": "how_to_read_a_seal",
+   "name": "How to Read a Seal",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "The Weighhouse's primer for new traders: the five seals, what each lets you do, how to tell a forgery, and what you must never say to a Seal Warden.",
+   "where": "The Weighhouse; booksellers on the Copper tier; every Chartered Road factor",
+   "teaches": {
+    "skill": "trade",
+    "levels": 2
+   }
+  },
+  {
    "id": "kits_case",
    "name": "Kit's case",
    "category": "document",
@@ -1259,6 +1323,138 @@
    "quest": true,
    "effect": "Black leather, locked, with a Chartered Road tag",
    "stack": 1
+  },
+  {
+   "id": "notes_on_the_chorus",
+   "name": "Notes on the Chorus",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "A Tessaran engineer's account of a season spent in Oruvai, the city that is one mind: how the vines carry it, how its animals step in and out of it, and why it frightened her.",
+   "where": "Booksellers in Tessara and the Gilded Ascent; the Mnemeion",
+   "teaches": {
+    "skill": "animal_handling",
+    "levels": 2
+   }
+  },
+  {
+   "id": "the_book_of_the_unregistered",
+   "name": "The Book of the Unregistered",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 0,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": false,
+   "effect": "Teodor Voss's book of the 212 people the Broker's registrar shelved in the Pale Archive's catacombs: their names, their lives, and the seals they were buried in. It only exists if they are laid to rest.",
+   "where": "The Pale Archive, the Second City; a copy in every temple of Orath",
+   "teaches": {
+    "skill": "necromancy",
+    "levels": 2
+   }
+  },
+  {
+   "id": "the_charter_of_the_road",
+   "name": "The Charter of the Road",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 30,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "The founding agreement of the Chartered Road, sworn at the Middle Well four hundred and twenty years ago: how a caravan is insured, how goods are weighed, and who pays when a road goes wrong.",
+   "where": "The Charter House (the original); every factor's office (a copy); the keep wall of the Old Toll Fort (the oldest)",
+   "teaches": {
+    "skill": "trade",
+    "levels": 2
+   }
+  },
+  {
+   "id": "the_crownless_king_and_the_well",
+   "name": "The Crownless King and the Well",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "The story every child in the Gilded Ascent is told at bedtime: the king who traded his crown for a well, and the five quarrelling merchants who drank from it.",
+   "where": "Every nursery, school and Commons stall in the Gilded Ascent",
+   "teaches": {
+    "skill": "persuasion",
+    "levels": 2
+   }
+  },
+  {
+   "id": "the_journal_of_silas_morrow",
+   "name": "The Journal of Silas Morrow",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 0,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": false,
+   "effect": "Thirty years of a necromancer's journal, kept in the lantern room of the Weeping Tower: the night his wife drowned, the night she came back, and everything after.",
+   "where": "The lantern room of the Weeping Tower",
+   "teaches": {
+    "skill": "necromancy",
+    "levels": 2
+   }
+  },
+  {
+   "id": "the_kings_of_ruthven",
+   "name": "The Kings of Ruthven",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 400,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "A history of the kingdom of the central plains, written in Saffra before the sand came: twelve kings, nine barrows, and the last king who sold his crown for a well.",
+   "where": "The library of Saffra, in the Sand-drowned City; one copy in the Charter House"
+  },
+  {
+   "id": "the_long_strike",
+   "name": "The Long Strike",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "A smith's account of the year the hammers stopped: how the smiths of a dozen cities laid down their tools, how three kingdoms ran out of swords, and how the Makers' Compact was born.",
+   "where": "Every lodge hall of the Makers' Compact; given free on Peace Day",
+   "teaches": {
+    "skill": "smithing",
+    "levels": 2
+   }
+  },
+  {
+   "id": "the_spillward_rules",
+   "name": "The Spillward Rules",
+   "category": "document",
+   "type": "Book",
+   "weight_kg": 0.6,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 10,
+   "for_sale": true,
+   "effect": "The rules every warden of the Spillward learns by heart: what a spill is, how to tell how bad it is, and what to do in the first minute, which is usually nothing.",
+   "where": "Every Spillward Wardhouse; booksellers in Veyrhold",
+   "teaches": {
+    "skill": "vitalism",
+    "levels": 2
+   }
   },
   {
    "id": "wardens_letter",
