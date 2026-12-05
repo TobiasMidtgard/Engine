@@ -386,12 +386,18 @@ impl Continent {
 
     /// The ground without rivers, roads and places: baked heights and their detail.
     pub fn ground(&self, x: f64, z: f64) -> f64 {
-        let px = self.to_map(DVec2::new(x, z));
         let g = &self.grids;
-        let macro_h = g.height_bicubic(px);
-        // Off the map the edge's coast doesn't carry on (it would draw the edge's land out to
-        // sea in stripes): it ends a pixel out.
-        let coast = g.bilinear(&g.coast, px) - (g.outside(px) as f32 * 0.5);
+        // Past the map the land is the map mirrored, falling into the sea some way out: its
+        // coast is where that fall takes it under (a map pixel per 40 m of height).
+        let (px, fade) = g.edge(self.to_map(DVec2::new(x, z)));
+        let mut coast = g.bilinear(&g.coast, px);
+        let macro_h = if fade > 0.0 {
+            let h = bake::Grids::faded(g.bicubic_height(px), fade);
+            coast = coast.min((h / 40.0) as f32);
+            h
+        } else {
+            g.bicubic_height(px)
+        };
         if coast <= 0.0 {
             return macro_h;
         }
@@ -625,9 +631,20 @@ impl Continent {
         let p = DVec2::new(x, z);
         let px = self.to_map(p);
         let g = &self.grids;
-        let (i, j) = g.cell(px);
+        let (q, fade) = g.edge(px);
+        let height_m = if fade > 0.0 {
+            bake::Grids::faded(g.bicubic_height(q), fade)
+        } else {
+            g.bicubic_height(q)
+        };
+        let (i, j) = g.cell(q);
         let k = j * g.w + i;
-        let water = match if g.outside(px) > 2.0 { 1 } else { g.water[k] } {
+        // Past the map, where the mirrored land has fallen under, it's the outer sea.
+        let water = match if fade > 0.0 && height_m <= 0.0 {
+            1
+        } else {
+            g.water[k]
+        } {
             1 => Water::Sea,
             2 => Water::Lake,
             _ => Water::Land,
@@ -661,15 +678,20 @@ impl Continent {
                 (1.0 - smoothstep(half * 0.8, half, q.distance(p))) as f32
             })
             .fold(0.0, f32::max);
+        let coast = g.bilinear(&g.coast, q) as f64;
         Sample {
-            height_m: g.height_bicubic(px),
+            height_m,
             water,
             region: g.region[k] as usize,
-            arid: g.bilinear(&g.arid, px),
-            forest: g.bilinear(&g.forest, px),
-            wet: g.bilinear(&g.wet, px),
-            mountain: g.bilinear(&g.mountain, px),
-            coast_m: g.bilinear(&g.coast, px) as f64 * self.spec.m_per_px,
+            arid: g.bilinear(&g.arid, q),
+            forest: g.bilinear(&g.forest, q),
+            wet: g.bilinear(&g.wet, q),
+            mountain: g.bilinear(&g.mountain, q),
+            coast_m: if fade > 0.0 {
+                coast.min(height_m / 40.0)
+            } else {
+                coast
+            } * self.spec.m_per_px,
             road,
             river,
         }

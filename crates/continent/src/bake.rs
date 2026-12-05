@@ -25,28 +25,32 @@ pub(crate) struct Grids {
     pub coast: Vec<f32>,
 }
 
-/// Beyond the map's edge the land falls to a sea this deep, m, over [`EDGE_FADE_PX`].
+/// Past the map's frame the land carries on mirrored, then falls to a sea this deep, m.
 const OUTER_SEA_M: f64 = -300.0;
-const EDGE_FADE_PX: f64 = 16.0;
+/// Where that fall starts and ends, map pixels past the frame, and how ragged the coast it
+/// draws is (± map pixels), so the land ends in a coastline rather than along the frame.
+const EDGE_FADE_PX: (f64, f64) = (60.0, 260.0);
+const EDGE_RAGGED_PX: f64 = 80.0;
+/// How far the mirrored land's lookup wanders, map pixels, so the mirror's seam isn't straight.
+const EDGE_WARP_PX: f64 = 110.0;
+const EDGE_SEED: u64 = 0x5eed_ed6e;
 /// The map's parchment frame, map pixels (`scripts/continent-trace.py`'s margin).
 const FRAME_PX: f64 = 24.0;
 
 impl Grids {
-    /// The cell holding map point `px`, clamped to the map.
+    /// The cell holding map point `px`; past the painted map, its mirror image (see [`fold`]).
     pub fn cell(&self, px: DVec2) -> (usize, usize) {
         (
-            (px.x.max(0.0) as usize).min(self.w - 1),
-            (px.y.max(0.0) as usize).min(self.h - 1),
+            fold(px.x.floor() as isize, self.w),
+            fold(px.y.floor() as isize, self.h),
         )
     }
 
     fn at(&self, g: &[f32], i: isize, j: isize) -> f32 {
-        let i = i.clamp(0, self.w as isize - 1) as usize;
-        let j = j.clamp(0, self.h as isize - 1) as usize;
-        g[j * self.w + i]
+        g[fold(j, self.h) * self.w + fold(i, self.w)]
     }
 
-    /// `g` at map point `px`, bilinear between cell centers, edges clamped.
+    /// `g` at map point `px`, bilinear between cell centers, mirrored past the painted map.
     pub fn bilinear(&self, g: &[f32], px: DVec2) -> f32 {
         let q = px - 0.5;
         let (i, j) = (q.x.floor(), q.y.floor());
@@ -55,6 +59,31 @@ impl Grids {
         let a = self.at(g, i, j) + (self.at(g, i + 1, j) - self.at(g, i, j)) * fx;
         let b = self.at(g, i, j + 1) + (self.at(g, i + 1, j + 1) - self.at(g, i, j + 1)) * fx;
         a + (b - a) * fy
+    }
+
+    /// Where map point `px` reads the grids, and how far it has fallen into the outer sea
+    /// (0 on the map, 1 far out). Past the frame the land carries on as the map mirrored, its
+    /// lookup wandering a little so the seam isn't straight, and falls into the sea along a
+    /// ragged line some 7 to 32 km out, not along the frame.
+    pub fn edge(&self, px: DVec2) -> (DVec2, f64) {
+        let out = self.outside(px);
+        if out <= 0.0 {
+            return (px, 0.0);
+        }
+        let n = |scale: f64, k: u64| fbm2(px.x / scale, px.y / scale, EDGE_SEED + k, 4, 2.0, 0.5);
+        let warp = DVec2::new(n(170.0, 0) as f64, n(170.0, 1) as f64)
+            * EDGE_WARP_PX
+            * (out / EDGE_WARP_PX).min(1.0);
+        let ragged = out + EDGE_RAGGED_PX * n(150.0, 2) as f64;
+        (
+            px + warp,
+            smoothstep(EDGE_FADE_PX.0, EDGE_FADE_PX.1, ragged),
+        )
+    }
+
+    /// A height `h` read past the map, fallen `fade` (from [`edge`](Self::edge)) into the sea.
+    pub fn faded(h: f64, fade: f64) -> f64 {
+        h + (OUTER_SEA_M.min(h) - h) * fade
     }
 
     /// How far `px` lies outside the painted map, in map pixels (0 on it): past its parchment
@@ -68,9 +97,20 @@ impl Grids {
         .length()
     }
 
-    /// Height at map point `px`, bicubic (Catmull-Rom) between cell centers; off the map the
-    /// edge's height falls away to a deep sea.
+    /// Height at map point `px`, bicubic (Catmull-Rom) between cell centers; past the map the
+    /// mirrored land falls away to a deep sea ([`edge`](Self::edge)).
     pub fn height_bicubic(&self, px: DVec2) -> f64 {
+        let (q, fade) = self.edge(px);
+        let h = self.bicubic(&self.height, q);
+        if fade > 0.0 { Self::faded(h, fade) } else { h }
+    }
+
+    /// The baked height at grid point `px` (already through [`edge`](Self::edge)), bicubic.
+    pub fn bicubic_height(&self, px: DVec2) -> f64 {
+        self.bicubic(&self.height, px)
+    }
+
+    fn bicubic(&self, g: &[f32], px: DVec2) -> f64 {
         let q = px - 0.5;
         let (i, j) = (q.x.floor(), q.y.floor());
         let (fx, fy) = (q.x - i, q.y - j);
@@ -82,17 +122,20 @@ impl Grids {
                 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t)
         };
         let row = |jj: isize| {
-            let v = |di: isize| self.at(&self.height, i + di, jj) as f64;
+            let v = |di: isize| self.at(g, i + di, jj) as f64;
             cr(v(-1), v(0), v(1), v(2), fx)
         };
-        let h = cr(row(j - 1), row(j), row(j + 1), row(j + 2), fy);
-        let out = self.outside(px);
-        if out > 0.0 {
-            h + (OUTER_SEA_M.min(h) - h) * smoothstep(0.0, EDGE_FADE_PX, out)
-        } else {
-            h
-        }
+        cr(row(j - 1), row(j), row(j + 1), row(j + 2), fy)
     }
+}
+
+/// Cell index `i` on an axis of `n` cells, mirrored back and forth across the painted map
+/// (inside the parchment frame), so the land past the map's edge is the map's edge reflected.
+fn fold(i: isize, n: usize) -> usize {
+    let lo = FRAME_PX as isize;
+    let span = (n as isize - 2 * lo).max(1);
+    let t = (i - lo).rem_euclid(2 * span);
+    (lo + if t < span { t } else { 2 * span - 1 - t }) as usize
 }
 
 /// Chamfer distance (in cells) from every cell to the nearest cell where `target` is true.
