@@ -129,7 +129,10 @@
     {
       "id": "found",
       "log": "STAND-IN. They found me. The taller one smiled as if we were old friends, and asked about the case again.",
-      "do": [{ "scene": "dialogue/valley/wardens", "node": "Found", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] }],
+      "do": [
+        { "scene": "dialogue/valley/wardens", "node": "Found", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] },
+        { "errand": "ask", "who": "Grey coat 1", "name": "wardens.come" }
+      ],
       "objectives": [{ "text": "Talk, or hand the case over", "at": "Grey coat 1" }],
       "next": [
         { "to": "talked", "when": "$lied_to_wardens or $told_wardens_truth" },
@@ -138,13 +141,37 @@
       "position": [3150, -80]
     },
     { "id": "talked", "log": "I talked to them at the door. They listened, and thanked me, and didn't believe a word.", "set": { "warden_way": "talked" }, "next": [{ "to": "fire" }], "position": [2940, 320] },
-    { "id": "ran", "log": "I went out of the window at the back while they were at the door.", "set": { "warden_way": "ran" }, "next": [{ "to": "fire" }], "position": [2940, 480] },
-    { "id": "handed", "log": "I handed the case over. They thanked me and left. One of them looked back.", "set": { "warden_way": "handed" }, "next": [{ "to": "fire" }], "position": [2940, 640] },
+    {
+      "id": "ran",
+      "log": "I went out of the window at the back while they were at the door.",
+      "set": { "warden_way": "ran" },
+      "do": [
+        { "watch": "Grey coat*", "name": "wardens.watch", "range": 12 },
+        { "errand": "go_to", "who": "Grey coat 2", "at": "tavern.back", "run": true, "name": "wardens.round", "after": 8 }
+      ],
+      "objectives": [{ "text": "Get away before they see you", "at": "river_bank" }],
+      "next": [
+        { "to": "found", "when": "happened(\"spotted\", \"wardens.watch\")" },
+        { "to": "fire", "when": "inside(\"river_bank\")" }
+      ],
+      "position": [2940, 480]
+    },
+    {
+      "id": "handed",
+      "log": "I handed the case over. They thanked me and left. One of them looked back.",
+      "set": { "warden_way": "handed" },
+      "do": [
+        { "scene": "dialogue/valley/wardens", "node": "Thanks", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] },
+        { "leave": "Grey coat*", "to": "river_road", "name": "wardens.leave", "after": 3, "look_back": { "who": "Grey coat 2", "after": 2.5, "secs": 2.5 } }
+      ],
+      "next": [{ "to": "fire", "when": "happened(\"left\", \"wardens.leave\")" }],
+      "position": [2940, 640]
+    },
     {
       "id": "fire",
       "log": "STAND-IN. The wardens set fire to the tavern on their way out. Smoke filled the rooms upstairs first.",
       "do": [
-        { "remove": "Grey coat*" },
+        { "leave": "Grey coat*", "to": "river_road", "name": "wardens.leave" },
         { "api": "fire.ignite_room", "args": { "room": "tavern.common" }, "stand_in": "the common room catches; smoke climbs the stairs and fills the rooms upstairs first" },
         { "scene": "dialogue/valley/fire", "node": "Fire", "owner": "@innkeeper", "earshot": 20 }
       ],

@@ -8701,3 +8701,298 @@ fn a_rat_in_the_cellar_hides_live_while_they_search() {
         Some(&json!("hid"))
     );
 }
+
+const LEAVE_QUEST: &str = r#"{
+  "id": "leave",
+  "title": "Leaving",
+  "stages": [
+    { "id": "start",
+      "do": [
+        { "spawn": "Warden", "count": 2, "at": [4, 0, 0] },
+        { "leave": "Warden*", "to": [20, 0, 0], "name": "w.leave",
+          "look_back": { "who": "Warden 2", "after": 1, "secs": 1 } }
+      ],
+      "next": [{ "to": "gone", "when": "happened(\"left\", \"w.leave\")" }] },
+    { "id": "gone", "complete": true }
+  ]
+}"#;
+
+fn stages(app: &App, quest: &str) -> Vec<String> {
+    app.world.resource::<crate::story::QuestBook>().runs[quest]
+        .active
+        .clone()
+}
+
+fn yaw_dir(app: &App, e: Entity) -> engine_core::math::Vec3 {
+    app.world.get::<Transform>(e).unwrap().rotation * -engine_core::math::Vec3::Z
+}
+
+/// People a stage sends off walk away (a stand-in glide where nobody walks them), one of
+/// them stopping on the way to turn and look back at the player; they stay in the world while
+/// the camera sees them, even where they were going, and go only once it looks away (Skyrim's
+/// camera-clipped sight; open worlds take people out where nobody sees it). The last one gone
+/// says `left` with the leave's name, and the quest goes on.
+#[test]
+fn people_leave_out_of_sight_and_one_looks_back() {
+    use engine_core::math::Quat;
+    let folder = Folder::new();
+    folder.write("quests/leave.quest", LEAVE_QUEST);
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    // The player's camera looks along +x, at them.
+    let cam = app
+        .world
+        .spawn((
+            engine_render::Camera::perspective(60.0),
+            Transform::from_translation(DVec3::new(0.0, 1.6, 0.0))
+                .with_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2)),
+        ))
+        .id();
+    app.update_n(2);
+    call_api(&mut app.world, "story.quests", json!({"start": "leave"})).unwrap();
+    app.update_n(3);
+    let w1 = crate::story::named(&mut app.world, "Warden 1").unwrap();
+    let w2 = crate::story::named(&mut app.world, "Warden 2").unwrap();
+    // After a second and a half Warden 2 has stopped, turned to the player.
+    app.update_n(45);
+    let d = yaw_dir(&app, w2);
+    assert!(d.x < -0.9, "Warden 2 isn't looking back: {d:?}");
+    let happened = |app: &App, kind: &str, who: &str| {
+        crate::quest_world::has_happened(
+            app.world.resource::<crate::quest_world::StoryWorld>(),
+            kind,
+            who,
+        )
+    };
+    assert!(happened(&app, "looked_back", "Warden 2"));
+    assert!(!happened(&app, "looked_back", "Warden 1"));
+    // Then walks on; in plain view they reach where they were going and stay there.
+    app.update_n(30 * 16);
+    for e in [w1, w2] {
+        let x = app.world.get::<Transform>(e).unwrap().translation.x;
+        assert!((x - 20.0).abs() < 0.5, "not there: {x}");
+    }
+    assert_eq!(stages(&app, "leave"), vec!["start".to_string()]);
+    assert!(app.world.get_entity(w1).is_ok() && app.world.get_entity(w2).is_ok());
+    // The camera turns away: a second later they are gone.
+    app.world.get_mut::<Transform>(cam).unwrap().rotation =
+        Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+    app.update_n(50);
+    assert!(app.world.get_entity(w1).is_err() && app.world.get_entity(w2).is_err());
+    assert!(happened(&app, "left", "w.leave"));
+    assert!(happened(&app, "left", "Warden 1"));
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "leave")["state"], "completed");
+    let log = app
+        .world
+        .resource::<crate::quest_do::StageLog>()
+        .lines
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(log.contains("Warden 2 looks back"), "{log}");
+    assert!(
+        log.contains("Warden 1 has gone, out of sight (w.leave)"),
+        "{log}"
+    );
+}
+
+/// Without a camera nobody is looking: they go once 8 m from the player. The planner doesn't
+/// wait for the walk, and plays the leave through.
+#[test]
+fn people_leave_at_once_where_nobody_looks_and_the_planner_plays_it() {
+    let folder = Folder::new();
+    folder.write("quests/leave.quest", LEAVE_QUEST);
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.update_n(2);
+    let ways = call_api(&mut app.world, "story.play", json!({"quest": "leave"})).unwrap();
+    let moves = ways["paths"][0]["moves"].to_string();
+    assert!(moves.contains("start ➡ gone"), "{ways:#}");
+    assert_eq!(ways["paths"][0]["end"], json!("completed"), "{ways:#}");
+    call_api(&mut app.world, "story.quests", json!({"start": "leave"})).unwrap();
+    // Warden 1 starts 5.6 m out: at 1.4 m/s it is 8 m out in under two seconds.
+    app.update_n(30 * 3);
+    assert!(crate::story::named(&mut app.world, "Warden 1").is_none());
+    assert!(crate::story::named(&mut app.world, "Warden 2").is_some());
+    app.update_n(30 * 6);
+    assert!(crate::story::named(&mut app.world, "Warden 2").is_none());
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "leave")["state"], "completed");
+}
+
+const GUARD_QUEST: &str = r#"{
+  "id": "guarded",
+  "title": "Guarded",
+  "stages": [
+    { "id": "start",
+      "do": [
+        { "spawn": "Guard", "at": [0, 0, -10] },
+        { "watch": "Guard", "name": "g.watch", "range": 15 },
+        { "event": { "kind": "bell", "place": "yard" }, "after": 2 }
+      ],
+      "next": [
+        { "to": "seen", "when": "happened(\"spotted\", \"g.watch\")" },
+        { "to": "rang", "when": "happened(\"bell\", \"yard\")" }
+      ] },
+    { "id": "rang", "next": [{ "to": "seen", "when": "happened(\"spotted\", \"g.watch\")" }] },
+    { "id": "seen", "complete": true }
+  ]
+}"#;
+
+/// A stage's `watch` says `spotted` the first time the one watching sees the player: not
+/// while they face away (the player is 10 m behind them), at once when they turn round. A
+/// step with `after` waits its seconds, and one whose stage has passed is dropped; the watch
+/// lasts while the stage that gave it does.
+#[test]
+fn a_watch_says_spotted_when_they_see_the_player_and_steps_wait_after() {
+    use engine_core::math::Quat;
+    let folder = Folder::new();
+    folder.write("quests/guarded.quest", GUARD_QUEST);
+    let make = || {
+        let mut app = app_in(&folder.0);
+        app.add_message::<engine_world::StoryEvent>();
+        app.world.spawn((
+            Name::new("Player"),
+            Transform::default(),
+            engine_world::Interactor,
+        ));
+        app.update_n(2);
+        app
+    };
+    let mut app = make();
+    let ways = call_api(&mut app.world, "story.play", json!({"quest": "guarded"})).unwrap();
+    let all = ways["paths"].to_string();
+    assert!(all.contains("start ➡ seen"), "{ways:#}");
+    assert!(all.contains("rang ➡ seen"), "{ways:#}");
+    call_api(&mut app.world, "story.quests", json!({"start": "guarded"})).unwrap();
+    app.update_n(30);
+    // Facing -z, away from the player at the origin: nothing yet, and the bell waits.
+    assert_eq!(stages(&app, "guarded"), vec!["start".to_string()]);
+    assert_eq!(
+        app.world
+            .resource::<crate::quest_world::StoryWorld>()
+            .watches
+            .len(),
+        1
+    );
+    app.update_n(45);
+    assert_eq!(stages(&app, "guarded"), vec!["rang".to_string()]);
+    // The stage that gave it has passed: the watch is off.
+    app.update_n(10);
+    assert!(
+        app.world
+            .resource::<crate::quest_world::StoryWorld>()
+            .watches
+            .is_empty()
+    );
+    // Again, turned round this time before the bell: spotted, and the bell never rings.
+    let mut app = make();
+    call_api(&mut app.world, "story.quests", json!({"start": "guarded"})).unwrap();
+    app.update_n(5);
+    let guard = crate::story::named(&mut app.world, "Guard").unwrap();
+    app.world.get_mut::<Transform>(guard).unwrap().rotation =
+        Quat::from_rotation_y(std::f32::consts::PI);
+    app.update_n(15);
+    assert_eq!(quest(&mut app, "guarded")["state"], "completed");
+    assert!(
+        app.world
+            .resource::<crate::quest_world::StoryWorld>()
+            .delayed
+            .is_empty()
+    );
+    let log = app
+        .world
+        .resource::<crate::quest_do::StageLog>()
+        .lines
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(log.contains("Guard sees the player (g.watch)"), "{log}");
+}
+
+/// A Rat in the Cellar's hand-over played live: the player hands Kit's case to the grey coats
+/// at the door, they thank them and leave down the river road (Grey coat 2 looking back on
+/// the way), and the fire waits until they are gone, out of the player's sight; in this world
+/// with no camera that is once they are 8 m off.
+#[test]
+fn a_rat_in_the_cellar_hand_over_waits_for_them_to_leave() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, _player, bag) = valley(&shipped);
+    let ways = call_api(
+        &mut app.world,
+        "story.play",
+        json!({"quest": "a_rat_in_the_cellar", "max_paths": 128}),
+    )
+    .unwrap();
+    let all = ways["paths"].to_string();
+    for m in ["handed ➡ fire", "ran ➡ found", "ran ➡ fire"] {
+        assert!(all.contains(m), "{m}: {ways:#}");
+    }
+    let moves = ways["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["moves"].clone())
+        .find(|m| {
+            let has = |x: &str| m.as_array().unwrap().iter().any(|l| l == x);
+            has("cellar ➡ killed") && has("door ➡ handed")
+        })
+        .unwrap_or_else(|| panic!("{ways:#}"));
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "a_rat_in_the_cellar", "moves": moves, "speed": 4}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let status = |app: &mut App| call_api(&mut app.world, "story.live", json!({})).unwrap();
+    for frame in 0.. {
+        app.update_n(1);
+        let s = status(&mut app);
+        if s["playing"] != json!(true) {
+            assert!(s["failure"].is_null(), "{s:#}");
+            break;
+        }
+        assert!(frame < 30 * 900, "{s:#}");
+    }
+    let s = status(&mut app);
+    assert_eq!(s["ended"], "completed", "{s:#}");
+    assert!(
+        s["log"]
+            .to_string()
+            .contains("wait for left (wardens.leave)"),
+        "{s:#}"
+    );
+    let log = app
+        .world
+        .resource::<crate::quest_do::StageLog>()
+        .lines
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(log.contains("Grey coat 2 looks back"), "{log}");
+    assert!(
+        log.contains("Grey coat 1 has gone, out of sight (wardens.leave)"),
+        "{log}"
+    );
+    assert_eq!(
+        app.world
+            .resource::<crate::story::StoryFacts>()
+            .get("warden_way"),
+        Some(&json!("handed"))
+    );
+    assert_eq!(bag.lock().unwrap().get("kits_case"), None);
+}

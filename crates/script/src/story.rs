@@ -3752,6 +3752,8 @@ pub(crate) fn run_story(world: &mut World) {
     }
     crate::quest_do::run_actions(world, false);
     crate::quest_do::keep_standing(world);
+    crate::quest_do::step_delayed(world);
+    crate::quest_sight::step(world);
     crate::scenes::step_walks(world);
     crate::live::step(world);
     send_to_journal(world);

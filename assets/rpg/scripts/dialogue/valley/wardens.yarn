@@ -1,8 +1,9 @@
 // The Seal Wardens at the tavern (A Rat in the Cellar): their questions at supper (stage
 // wardens, once Grey coat 1 has walked up to you: NPC AI's ask errand "wardens.ask"), at the
 // door after Kit dies (stage door), the search of the house while you hide in the cellar
-// (stage hiding, the search errand "wardens.search") and what they say if they find you
-// (stage found). STAND-IN LINES. What the player does at the door (hide, talk, run, hand it
+// (stage hiding, the search errand "wardens.search"), what they say if they find you (stage
+// found, also when one of them sees you running) and their thanks when you hand the case over
+// (stage handed; then they leave, and one looks back). STAND-IN LINES. What the player does at the door (hide, talk, run, hand it
 // over) is the quest's exits; talking is the wardens' topic in dialogue/shared/opening.yarn.
 #status:stand_in
 
@@ -46,4 +47,10 @@ title: Found
 Grey coat 2: Here. #line:9f3344d5
 Grey coat 1: There you are. We did wonder where you'd got to. #line:a754ac3e
 Grey coat 1: The case, then. Black leather, a Chartered Road tag. Take your time. #line:d3b9c9d9
+===
+
+title: Thanks
+---
+Grey coat 1: Thank you. That saves everyone a great deal of trouble. #line:aa64f8a0
+Grey coat 2: Good night. #line:24bc1fcd
 ===

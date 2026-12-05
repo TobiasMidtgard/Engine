@@ -10923,6 +10923,7 @@ const LIVE_PLACES: [(&str, [f64; 3], f64); 11] = [
 /// One moment the live shots wait for: when it holds, the world stops, the camera goes there
 /// and the shot is taken.
 struct LiveMoment {
+    /// The shot's name; empty: the camera only moves there (no shot, time goes on).
     name: &'static str,
     when: fn(&mut World) -> bool,
     /// Where the camera goes (from, looking at), worked out when the moment comes.
@@ -11386,9 +11387,11 @@ fn live_director(
         match st.1 {
             None => {
                 if (m.when)(world) {
-                    world
-                        .resource_mut::<Time>()
-                        .set_source(TimeSource::Manual { step_secs: 0.0 });
+                    if !m.name.is_empty() {
+                        world
+                            .resource_mut::<Time>()
+                            .set_source(TimeSource::Manual { step_secs: 0.0 });
+                    }
                     world.resource_mut::<EditorDock>().0 = (m.layout)();
                     // The shot's own framing, not the conversation camera's.
                     let _ = call_api(world, "anim.talk_camera", json!({"off": true}));
@@ -11404,6 +11407,11 @@ fn live_director(
                     }
                     world.resource_mut::<crate::story::StoryTab>().scroll_to =
                         Some("live panel a_rat_in_the_cellar".into());
+                    if m.name.is_empty() {
+                        // Only a camera move: on to the next moment.
+                        st.0 += 1;
+                        return;
+                    }
                     st.1 = Some(6);
                 }
             }
@@ -11644,6 +11652,306 @@ pub fn errand_shots(dir: String) -> ShotScript {
         })));
     }
     ShotScript::new(dir, steps)
+}
+
+/// Where the tavern's places stand for the grey coats' last two ways (round 31): the door
+/// in front of the courtyard's back wall (z -6, x -7..7), the back yard round the wall's end,
+/// the river bank well beyond it, and the road the wardens leave by off to the front left.
+const GREY_PLACES: [(&str, [f64; 3], f64); 11] = [
+    ("tavern", [0.0, 0.88, 0.0], 9.0),
+    ("tavern.common", [0.0, 0.88, 1.5], 2.6),
+    ("tavern.door", [-1.5, 0.88, 6.0], 1.5),
+    ("tavern.hearth", [2.6, 0.88, -0.4], 1.5),
+    // Past the wall's west end, 16 m from the door: over the wardens' 12 m watch.
+    ("tavern.back", [-10.0, 0.88, -8.0], 2.0),
+    ("tavern.kitchen", [6.5, 0.88, 2.5], 2.2),
+    ("tavern.rooms", [-4.5, 0.88, -0.8], 2.2),
+    ("tavern.cellar", [12.5, 0.88, -12.0], 2.4),
+    ("tavern.coal_store", [15.5, 0.88, -14.5], 1.4),
+    ("river_bank", [-10.0, 0.88, -36.0], 3.0),
+    ("river_road", [-24.0, 0.88, 26.0], 4.0),
+];
+
+/// Where a place of [`GREY_PLACES`] is.
+fn grey_place(id: &str) -> DVec3 {
+    GREY_PLACES
+        .iter()
+        .find(|(n, _, _)| *n == id)
+        .map_or(DVec3::ZERO, |(_, a, _)| DVec3::new(a[0], a[1], a[2]))
+}
+
+/// Whether the story heard `kind` with `who` (an actor, a target, an item).
+fn story_heard(world: &mut World, kind: &str, who: &str) -> bool {
+    world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .is_some_and(|w| engine_script::quest_world::has_happened(w, kind, who))
+}
+
+/// Grey coat 2 has turned round to the player on the way out.
+fn looking_back(world: &mut World) -> bool {
+    if !story_heard(world, "looked_back", "Grey coat 2") {
+        return false;
+    }
+    let Some(me) = live_player_at(world) else {
+        return false;
+    };
+    let mut q = world.query::<(&Name, &Transform)>();
+    let Some(t) = q
+        .iter(world)
+        .find(|(n, _)| n.as_str() == "Grey coat 2")
+        .map(|(_, t)| *t)
+    else {
+        return false;
+    };
+    let to = DVec3::new(me.x - t.translation.x, 0.0, me.z - t.translation.z).normalize_or_zero();
+    let fwd = (t.rotation * -Vec3::Z)
+        .as_dvec3()
+        .with_y(0.0)
+        .normalize_or_zero();
+    fwd.dot(to) > 0.85
+}
+
+/// Every grey coat still about is at least `m` from the player.
+fn grey_coats_off(world: &mut World, m: f64) -> bool {
+    let me = live_player_at(world).unwrap_or(OPENING_PLAYER_AT);
+    let mut q = world.query::<(&Name, &Transform)>();
+    let far: Vec<f64> = q
+        .iter(world)
+        .filter(|(n, _)| n.as_str().starts_with("Grey coat"))
+        .map(|(_, t)| DVec3::new(t.translation.x - me.x, 0.0, t.translation.z - me.z).length())
+        .collect();
+    !far.is_empty() && far.iter().all(|d| *d >= m)
+}
+
+/// From behind the player, over their shoulder onto the grey coats going.
+fn behind_player_onto_grey_coats(world: &mut World) -> (DVec3, DVec3) {
+    let me = live_player_at(world).unwrap_or(OPENING_PLAYER_AT);
+    let mut q = world.query::<(&Name, &Transform)>();
+    let them: Vec<DVec3> = q
+        .iter(world)
+        .filter(|(n, _)| n.as_str().starts_with("Grey coat"))
+        .map(|(_, t)| t.translation)
+        .collect();
+    let mid = if them.is_empty() {
+        grey_place("river_road")
+    } else {
+        them.iter().copied().sum::<DVec3>() / them.len() as f64
+    };
+    let d = DVec3::new(mid.x - me.x, 0.0, mid.z - me.z).normalize_or_zero();
+    (me - d * 4.5 + DVec3::Y * 2.6, mid + DVec3::Y * 0.6)
+}
+
+/// Shared by the hand-over and run shots: the courtyard with [`GREY_PLACES`], the quest put at
+/// the door with Kit's case in hand, then the way whose moves include `through` played live
+/// from the door, shot at each of `moments`.
+fn grey_coat_shots(
+    dir: String,
+    through: &'static str,
+    first: &'static str,
+    wide: (DVec3, DVec3),
+    moments: Vec<LiveMoment>,
+) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &GREY_PLACES);
+        }
+    };
+    let go = |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        // NPC AI's residents keep the game's clock: one standing still at the same evening.
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(0, 18.4)
+        });
+        for line in [
+            "start a_rat_in_the_cellar",
+            "set rat_job_taken true",
+            "set rat_way \"killed\"",
+            "set has_kits_case 1",
+            "setstage a_rat_in_the_cellar door",
+        ] {
+            if let Err(e) = engine_script::quest_play::console(world, line) {
+                engine::core::log::warn!("grey coat shots: {line}: {e}");
+            }
+        }
+    };
+    let live = move |world: &mut World, _: &mut Editor| {
+        world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+            crate::story::play_quest(world, &mut tab, "a_rat_in_the_cellar");
+            let ways = tab
+                .plays
+                .get("a_rat_in_the_cellar")
+                .and_then(|r| r["paths"].as_array().cloned())
+                .unwrap_or_default();
+            let way = ways.iter().position(|p| {
+                p["moves"]
+                    .as_array()
+                    .is_some_and(|m| m.iter().any(|l| l == through))
+            });
+            match way {
+                Some(n) => {
+                    let moves: Vec<Value> = ways[n]["moves"]
+                        .as_array()
+                        .map(|m| {
+                            m.iter()
+                                .skip_while(|l| !l.as_str().is_some_and(|l| l.starts_with("door")))
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let r = call_api(
+                        world,
+                        "story.live",
+                        json!({"quest": "a_rat_in_the_cellar", "moves": moves, "speed": 1, "restart": false}),
+                    );
+                    if let Err(e) = r {
+                        engine::core::log::warn!("grey coat shots: {e}");
+                    }
+                }
+                None => engine::core::log::warn!("grey coat shots: no way with {through}"),
+            }
+            tab.scroll_to = Some("live panel a_rat_in_the_cellar".into());
+        });
+    };
+    let director = std::sync::Arc::new(live_director(dir.clone(), moments));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(wide.0, wide.1),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(8),
+        Step::Do(Box::new(live)),
+        Step::Wait(16),
+        Step::Shot(first),
+    ];
+    for _ in 0..2400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script hand_over`: the grey coats'
+/// hand-over way (round 31, research §36). The player hands Kit's case over at the door; the
+/// wardens thank them and leave down the road, one stopping to look back; they stay in the
+/// world while the camera sees them, and go only once it has turned away (`leave`).
+pub fn hand_over_shots(dir: String) -> ShotScript {
+    let wide = (DVec3::new(6.0, 9.0, 18.0), DVec3::new(-4.0, 0.9, 8.0));
+    let moments = vec![
+        LiveMoment {
+            name: "r31_01_the_case_handed_over",
+            when: |w| said(w, "Grey coat 1", "Thank you."),
+            camera: |w| frame_on(w, &["Grey coat"]),
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r31_02_one_of_them_looks_back",
+            when: looking_back,
+            camera: |w| frame_on(w, &["Grey coat"]),
+            layout: scene_layout,
+        },
+        // Over the player's shoulder down the road, so both stay in sight as they go.
+        LiveMoment {
+            name: "",
+            when: |_| true,
+            camera: behind_player_onto_grey_coats,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r31_03_walking_off_down_the_road",
+            when: |w| grey_coats_off(w, 11.0),
+            camera: behind_player_onto_grey_coats,
+            layout: scene_layout,
+        },
+        // The camera turns back to the tavern: nobody sees them now.
+        LiveMoment {
+            name: "",
+            when: |_| true,
+            camera: |_| (DVec3::new(3.0, 3.5, 11.0), DVec3::new(2.0, 0.9, -2.0)),
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r31_04_gone_where_nobody_saw",
+            when: |w| story_heard(w, "left", "wardens.leave"),
+            camera: |_| (DVec3::new(4.0, 6.0, 4.0), grey_place("river_road")),
+            layout: story_layout,
+        },
+    ];
+    grey_coat_shots(
+        dir,
+        "door ➡ handed",
+        "r31_00_hand_over_way_played_live",
+        wide,
+        moments,
+    )
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script run_away`: the grey coats' run
+/// way (round 31, research §36). The player slips round behind the tavern while the wardens
+/// wait at the door; they watch for the player (`watch`), and after a few seconds one runs
+/// round the back (an errand with `after`) and finds nobody: the player is off towards the
+/// river, too far for them to see.
+pub fn run_away_shots(dir: String) -> ShotScript {
+    let wide = (DVec3::new(16.0, 18.0, 6.0), DVec3::new(-3.0, 0.9, -8.0));
+    let moments = vec![
+        LiveMoment {
+            name: "r31_06_out_the_back_while_they_wait",
+            when: |w| rat_stage(w, "ran"),
+            camera: |_| (DVec3::new(16.0, 18.0, 6.0), DVec3::new(-3.0, 0.9, -8.0)),
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r31_07_one_comes_round_the_back",
+            when: |w| {
+                let back = grey_place("tavern.back");
+                let mut q = w.query::<(&Name, &Transform)>();
+                q.iter(w).any(|(n, t)| {
+                    n.as_str() == "Grey coat 2"
+                        && DVec3::new(t.translation.x - back.x, 0.0, t.translation.z - back.z)
+                            .length()
+                            < 3.0
+                })
+            },
+            camera: |w| frame_on(w, &["Grey coat 2"]),
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r31_08_away_unseen",
+            when: |w| rat_stage(w, "fire") || rat_stage(w, "road") || rat_stage(w, "found"),
+            camera: |_| (DVec3::new(10.0, 22.0, 2.0), DVec3::new(-6.0, 0.9, -20.0)),
+            layout: story_layout,
+        },
+    ];
+    grey_coat_shots(
+        dir,
+        "ran ➡ fire",
+        "r31_05_run_way_played_live",
+        wide,
+        moments,
+    )
 }
 
 /// The quest map shots' layout: the Story tab alone.

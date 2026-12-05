@@ -695,17 +695,19 @@ fn plan(world: &mut World, run: &mut LiveRun, acts: &[Act]) -> Vec<Step> {
                         target: ev.place.clone(),
                         near: NEAR_M,
                     }),
-                    // What NPC AI's errands say: wait for it where the player is (hidden,
-                    // say); to be found, go to whoever is searching.
-                    k if ERRAND_SAYS.contains(&k) => {
+                    // What NPC AI's errands and the story's sight say: wait for it where
+                    // the player is (hidden, say); to be found or seen, go to whoever is
+                    // searching or watching; for people to leave, let them.
+                    k if ERRAND_SAYS.contains(&k) || SIGHT_SAYS.contains(&k) => {
                         let who = event_who(&ev);
-                        if k == "found"
-                            && let Some(searcher) = crate::quest_errands::on_errand(world, &who)
-                                .first()
-                                .cloned()
-                        {
+                        let seeker = match k {
+                            "found" => crate::quest_errands::on_errand(world, &who),
+                            "spotted" => crate::quest_sight::on_watch(world, &who),
+                            _ => Vec::new(),
+                        };
+                        if let Some(seeker) = seeker.first().cloned() {
                             out.push(Step::Go {
-                                target: searcher,
+                                target: seeker,
                                 near: TALK_M,
                             });
                         }
@@ -1383,6 +1385,9 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
 
 /// What NPC AI's errands say happened (crates/npc/src/errands.rs).
 const ERRAND_SAYS: [&str; 5] = ["arrive", "ask", "found", "searched", "lost"];
+/// What the story's sight says (crate::quest_sight): someone on a watch saw the player,
+/// someone leaving has gone or looked back.
+const SIGHT_SAYS: [&str; 3] = ["spotted", "left", "looked_back"];
 /// How long the live player waits for an errand to say so before standing in: a search of a
 /// house room by room takes about a minute.
 const ERRAND_SECS: f64 = 120.0;

@@ -213,6 +213,14 @@ pub struct StoryWorld {
     pub standing: Vec<crate::quest_do::Standing>,
     /// The errands the quests' stages gave people ([`crate::quest_errands`]), by person.
     pub errands: Vec<crate::quest_do::Standing>,
+    /// Stage steps waiting their `after` seconds ([`crate::quest_do`]).
+    pub delayed: Vec<crate::quest_do::Delayed>,
+    /// People on their way out ([`crate::quest_sight`]): taken out once out of sight.
+    pub leaving: Vec<crate::quest_sight::Leaving>,
+    /// Who watches for the player while a stage lasts ([`crate::quest_sight`]), by person.
+    pub watches: Vec<crate::quest_do::Standing>,
+    #[serde(skip)]
+    pub last_sight: f64,
     #[serde(skip)]
     pub next_standing: f64,
     #[serde(skip)]

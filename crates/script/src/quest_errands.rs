@@ -54,7 +54,7 @@ fn note(world: &mut World, line: String) {
 }
 
 /// Everyone a stage's `who` names: `"@role"`, `"Name"`, or `"Prefix*"`.
-fn people(world: &mut World, quest: &str, who: &str) -> Vec<(Entity, String)> {
+pub(crate) fn people(world: &mut World, quest: &str, who: &str) -> Vec<(Entity, String)> {
     let who = resolve_name(world, quest, who);
     if !who.contains('*') {
         return named(world, &who).map(|e| (e, who)).into_iter().collect();
@@ -234,7 +234,7 @@ fn whom_json(world: &mut World, whom: Entity) -> Json {
 }
 
 /// Gives `e` the errand `a` (its `who` and `whom` resolved); says how.
-fn apply(world: &mut World, e: Entity, a: &Json) -> Result<&'static str, String> {
+pub(crate) fn apply(world: &mut World, e: Entity, a: &Json) -> Result<&'static str, String> {
     let task = s(a, "errand").unwrap_or_default().to_string();
     let name = s(a, "errand_name").unwrap_or_default().to_string();
     let run = a.get("run").and_then(Json::as_bool).unwrap_or(false);
@@ -351,7 +351,7 @@ fn says(task: &str) -> &'static str {
 /// Whether quest `quest` still wants errand `st`: it is in the stage that gave it, or for
 /// `keep` it is running, or for `until` it hasn't reached that stage. A walk somewhere or
 /// up to someone ends once it got there (`arrive`, `ask`): they don't trail the player.
-fn wanted(book: Option<&QuestBook>, sw: Option<&StoryWorld>, st: &Standing) -> bool {
+pub(crate) fn wanted(book: Option<&QuestBook>, sw: Option<&StoryWorld>, st: &Standing) -> bool {
     let Some(run) = book.and_then(|b| b.runs.get(&st.quest)) else {
         return false;
     };

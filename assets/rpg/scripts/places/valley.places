@@ -10,7 +10,9 @@
 // each mill place where it really stands, and spawns find that first). The rest are STAND-IN
 // POSITIONS until their places are built. A place
 // whose id is also a room's name (engine_world's interiors: "tavern.cellar") is that room once
-// the room exists; its `at` and radius only count until then.
+// the room exists; its `at` and radius only count until then. "tavern.back" is the yard behind
+// the tavern: where you land climbing out of the common room's back window (onto the woodshed
+// roof, then down) and the coal store's back door.
 {
   "places": [
     { "id": "farm", "name": "the Ostrow farm", "kind": "farm", "region": "the Valley", "at": [125, 0, -35], "radius": 30 },
@@ -34,7 +36,7 @@
     { "id": "westend.brand", "name": "the Brand house", "kind": "house", "region": "the Valley", "at": [-94.1, 0, 95.2], "radius": 4, "height": 1.5 },
     { "id": "tavern", "name": "the tavern", "kind": "inn", "region": "the Valley", "at": [75, 2.5, 70], "radius": 10 },
     { "id": "tavern.door", "name": "the tavern door", "kind": "door", "region": "the Valley", "at": [71.5, 2.5, 65.3], "radius": 2 },
-    { "id": "tavern.back", "name": "behind the tavern", "kind": "yard", "region": "the Valley", "at": [69.9, 0, 75], "radius": 3 },
+    { "id": "tavern.back", "name": "behind the tavern", "kind": "yard", "region": "the Valley", "at": [72.2, 0, 75.4], "radius": 3.5 },
     { "id": "tavern.common", "name": "the common room", "kind": "room", "region": "the Valley", "at": [72.5, 2.5, 70], "radius": 5, "height": 1.5 },
     { "id": "tavern.hearth", "name": "the hearth", "kind": "hearth", "region": "the Valley", "at": [69.4, 2.5, 70], "radius": 1.5, "height": 1.5 },
     { "id": "tavern.kitchen", "name": "the kitchen", "kind": "room", "region": "the Valley", "at": [79.4, 2.5, 70], "radius": 2.5, "height": 1.5 },

@@ -68,7 +68,7 @@ fn flat(a: DVec3, b: DVec3) -> f64 {
 }
 
 /// Turns `e` (about its up axis) to look at `target`.
-fn face(world: &mut World, e: Entity, target: DVec3) {
+pub(crate) fn face(world: &mut World, e: Entity, target: DVec3) {
     let Some(at) = pos_of(world, e) else {
         return;
     };

@@ -399,6 +399,25 @@ fn quest_file(
                     );
                 }
             }
+            // Someone looking back as they leave must be one of those leaving.
+            if let Some(who) = s("leave")
+                && let Some(lb) = step.get("look_back")
+            {
+                let back = lb.get("who").and_then(Json::as_str).unwrap_or_default();
+                if back.is_empty()
+                    || (!who.starts_with('@') && !crate::quest_world::glob(who, back))
+                {
+                    scan.end(
+                        "error",
+                        file,
+                        n("\"look_back\""),
+                        format!(
+                            "stage {}: leave \"{who}\": look_back names \"{back}\", who isn't leaving",
+                            st.id
+                        ),
+                    );
+                }
+            }
             // A scene, or someone brought in to talk to: the file and node must be there.
             let talk = s("scene").or(s("talk"));
             if let Some(p) = talk {

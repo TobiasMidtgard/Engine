@@ -41,6 +41,11 @@
 //!   starts a quest.
 //! * `errand` gives people one of NPC AI's errands (go to, ask, search, follow) for as long
 //!   as the quest is in the stage ([`crate::quest_errands`]).
+//! * `after` (seconds) on any step: it waits that long, and is dropped if the quest has left
+//!   the stage by then (saved with the story).
+//! * `leave` walks people off and takes them out once the player can't see them; `remove`
+//!   with `unseen` takes them out where they stand once unseen; `watch` says `spotted` when one
+//!   of them sees the player ([`crate::quest_sight`]).
 //!
 //! The planner (`story.play`) does the steps that change who is where (spawn, remove,
 //! script, move, start) and skips the rest.
@@ -76,6 +81,62 @@ pub struct Standing {
     pub name: String,
     /// The step, with its place resolved to where it was first done.
     pub action: Json,
+}
+
+/// A stage's step waiting its `after` seconds.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Delayed {
+    pub quest: String,
+    pub stage: String,
+    pub action: Json,
+    /// Seconds still to wait.
+    pub left: f64,
+}
+
+/// Steps whose `after` has passed are done, if their quest is still in the stage; those of a
+/// stage the quest has left are dropped.
+pub(crate) fn step_delayed(world: &mut World) {
+    let dt = world
+        .get_resource::<engine_core::prelude::Time>()
+        .map(|t| t.delta_secs_f64())
+        .unwrap_or(0.0)
+        .clamp(0.0, 0.5);
+    let mut list = match world.get_resource::<StoryWorld>() {
+        Some(sw) if !sw.delayed.is_empty() => sw.delayed.clone(),
+        _ => return,
+    };
+    let mut due = Vec::new();
+    {
+        let book = world.get_resource::<QuestBook>();
+        list.retain_mut(|d| {
+            let in_stage = book
+                .and_then(|b| b.runs.get(&d.quest))
+                .is_some_and(|r| r.active.contains(&d.stage));
+            if !in_stage {
+                return false;
+            }
+            d.left -= dt;
+            if d.left <= 0.0 {
+                due.push(d.clone());
+                return false;
+            }
+            true
+        });
+    }
+    if let Some(mut sw) = world.get_resource_mut::<StoryWorld>() {
+        sw.delayed = list;
+        if !due.is_empty() {
+            sw.version += 1;
+        }
+    }
+    for d in due {
+        if let Err(e) = act(world, &d.quest, &d.stage, &d.action, false) {
+            let line = format!("{}, stage {}: {e}", d.quest, d.stage);
+            engine_core::log::warn!("{line}");
+            note(world, line);
+        }
+    }
 }
 
 /// The last steps done and what was missed (for the console, the editor and tests).
@@ -193,6 +254,26 @@ pub(crate) fn run_actions(world: &mut World, planning: bool) {
         };
         for (quest, stage, actions) in list {
             for a in &actions {
+                // `after`: the step waits that many seconds, and is dropped if the quest has
+                // left the stage by then (the planner doesn't wait).
+                if !planning
+                    && let Some(secs) = a.get("after").and_then(Json::as_f64)
+                    && secs > 0.0
+                {
+                    let mut step = a.clone();
+                    if let Some(o) = step.as_object_mut() {
+                        o.remove("after");
+                    }
+                    let mut sw = world.get_resource_or_insert_with(StoryWorld::default);
+                    sw.delayed.push(Delayed {
+                        quest: quest.clone(),
+                        stage: stage.clone(),
+                        action: step,
+                        left: secs,
+                    });
+                    sw.version += 1;
+                    continue;
+                }
                 // A role nothing fitted at the start may fit now (an earlier step spawned it).
                 if a.to_string().contains("\"@") {
                     crate::quest_world::fill_late(world, &quest);
@@ -264,6 +345,13 @@ fn act(
         attach(world, quest, &step);
         return Ok(());
     }
+    if let Some(who) = s(a, "leave") {
+        let line = crate::quest_sight::leave(world, quest, a, who, planning)?;
+        if !planning {
+            note(world, format!("{quest}, stage {stage}: {line}"));
+        }
+        return Ok(());
+    }
     if let Some(v) = a.get("remove") {
         let names: Vec<String> = match v {
             Json::Array(l) => l
@@ -274,9 +362,22 @@ fn act(
             Json::String(n) => vec![n.clone()],
             _ => return Err("remove: a name or a list of names".into()),
         };
+        // `unseen`: they go once the player isn't looking (a leave on the spot).
+        let unseen = a.get("unseen").and_then(Json::as_bool) == Some(true);
         for n in names {
             let n = resolve_name(world, quest, &n);
-            remove(world, &n);
+            if unseen {
+                let mut step = a.clone();
+                if let Some(o) = step.as_object_mut() {
+                    o.remove("to");
+                }
+                let line = crate::quest_sight::leave(world, quest, &step, &n, planning)?;
+                if !planning {
+                    note(world, format!("{quest}, stage {stage}: {line}"));
+                }
+            } else {
+                remove(world, &n);
+            }
         }
         return Ok(());
     }
@@ -320,6 +421,11 @@ fn act(
     }
     if a.get("errand").is_some() {
         return crate::quest_errands::give(world, quest, stage, a);
+    }
+    if a.get("watch").is_some() {
+        let line = crate::quest_sight::watch(world, quest, stage, a)?;
+        note(world, format!("{quest}, stage {stage}: {line}"));
+        return Ok(());
     }
     if let Some(item) = s(a, "give") {
         let count = a.get("count").and_then(Json::as_u64).unwrap_or(1);
@@ -551,6 +657,7 @@ pub fn remove(world: &mut World, pattern: &str) {
         }
     }
     crate::quest_errands::forget(world, pattern);
+    crate::quest_sight::forget(world, Some(pattern), None, false);
 }
 
 fn take_out(world: &mut World, e: Entity, prop: bool) {
@@ -605,6 +712,7 @@ pub fn forget_quest(world: &mut World, id: &str) {
         sw.errands.retain(|x| x.quest != id);
         sw.version += 1;
     }
+    crate::quest_sight::forget(world, None, Some(id), true);
     restore_standing(world);
 }
 
