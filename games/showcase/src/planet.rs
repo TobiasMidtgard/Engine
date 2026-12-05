@@ -385,12 +385,8 @@ pub fn continent_height(land: &Landscape, c: &Continent, passes: &Passes, x: f64
     // The roads and rivers leaving the valley go through passes in its mountains.
     let open = smooth(CONTINENT_LINES.0, CONTINENT_LINES.1, r)
         * (1.0 - smooth(CONTINENT_OUTER, CONTINENT_OUTER + PASS_REACH_M, r));
-    if open > 0.0
-        && w < 1.0
-        && let Some(floor) = passes.floor(DVec2::new(x, z))
-        && floor < sea
-    {
-        sea += (floor - sea) * open * (1.0 - w);
+    if open > 0.0 && w < 1.0 {
+        sea += (passes.lower(DVec2::new(x, z), sea) - sea) * open * (1.0 - w);
     }
     if w > 0.0 {
         sea += (c.ground(x, z) - sea) * w;
@@ -402,12 +398,15 @@ pub fn continent_height(land: &Landscape, c: &Continent, passes: &Passes, x: f64
     sea - home - curve
 }
 
-/// How far a pass through the valley's mountains reaches from its road or river, m.
-const PASS_REACH_M: f64 = 1_600.0;
+/// How far a pass through the valley's mountains reaches from its road or river, m: its sides
+/// rise from the floor, then blend back into the mountains over the outer half.
+const PASS_REACH_M: f64 = 3_000.0;
 /// Its floor beside the road or the river's banks, m.
-const PASS_FLOOR_M: f64 = 60.0;
-/// How steeply its sides rise from the floor (rise over run), steepening toward the reach.
-const PASS_SIDE: f64 = 0.4;
+const PASS_FLOOR_M: f64 = 80.0;
+/// How steeply its sides rise from the floor (rise over run): a broad valley, not a cutting.
+const PASS_SIDE: f64 = 0.3;
+/// How far its sides wander in and out along it, m, so they don't run ruler-straight.
+const PASS_WANDER_M: f64 = 350.0;
 
 /// The continent's roads and rivers where they cross the valley's mountains: the ground they
 /// need, so the landscape's ridges open into passes and gorges for them instead of walls.
@@ -451,10 +450,24 @@ impl Passes {
         Self { runs, grid }
     }
 
-    /// The lowest ground any pass wants at `p` (m above sea), if one reaches it.
-    pub fn floor(&self, p: DVec2) -> Option<f64> {
-        let mut best: Option<f64> = None;
-        for &(li, si) in self.grid.near(p) {
+    /// Ground height `sea` (m above sea) at `p` with the passes cut into it: each pass's
+    /// floor and sides where they lie lower, blended back to `sea` toward its reach.
+    pub fn lower(&self, p: DVec2, sea: f64) -> f64 {
+        let near = self.grid.near(p);
+        if near.is_empty() {
+            return sea;
+        }
+        let wander = PASS_WANDER_M
+            * engine::core::math::noise::fbm2(
+                p.x / 1_400.0,
+                p.y / 1_400.0,
+                LANDSCAPE_SEED + 91,
+                4,
+                2.0,
+                0.5,
+            ) as f64;
+        let mut best = sea;
+        for &(li, si) in near {
             let (pts, level) = &self.runs[li as usize];
             let (i, j) = (si as usize, si as usize + 1);
             let (q, t) = engine_continent::lines::closest_on_segment(p, pts[i], pts[j]);
@@ -463,10 +476,14 @@ impl Passes {
                 continue;
             }
             let base = level[i] + (level[j] - level[i]) * t;
-            let run = (d - PASS_FLOOR_M).max(0.0);
-            let steep = smooth(0.35 * PASS_REACH_M, PASS_REACH_M, d);
-            let h = base + run * PASS_SIDE * (1.0 + 7.0 * steep * steep);
-            best = Some(best.map_or(h, |b: f64| b.min(h)));
+            // The floor stays flat by the road or river; the wander moves only the sides.
+            let run = (d + wander * smooth(0.0, PASS_FLOOR_M * 2.0, d) - PASS_FLOOR_M).max(0.0);
+            let floor = base + run * PASS_SIDE;
+            if floor >= sea {
+                continue;
+            }
+            let keep = 1.0 - smooth(0.45 * PASS_REACH_M, PASS_REACH_M, d + wander);
+            best = best.min(sea + (floor - sea) * keep);
         }
         best
     }

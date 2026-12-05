@@ -745,12 +745,14 @@ impl Continent {
                 tint_amount: 0.2,
             });
         }
+        // Fens and marshes: sedge and reed green with mud showing through in the wettest
+        // (bare mud reads mauve from the air).
         if s.wet > 0.35 {
             return Some(Paint {
                 layer: "mud",
-                weight: ((s.wet - 0.35) * 1.6).min(0.85),
-                tint: [0.14, 0.17, 0.08],
-                tint_amount: 0.6,
+                weight: ((s.wet - 0.35) * 0.9).min(0.4),
+                tint: [0.11, 0.15, 0.06],
+                tint_amount: 0.75,
             });
         }
         if s.arid > 0.62 && s.mountain < 0.6 {
