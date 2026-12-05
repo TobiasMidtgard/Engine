@@ -581,6 +581,7 @@ pub fn gait(scale: f32) -> LeggedGait {
                 } else {
                     Vec3::new(0.0, 0.0, -0.04 * s)
                 },
+                fold: 1.0,
             });
         }
     }

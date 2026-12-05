@@ -458,6 +458,7 @@ pub fn gait() -> LeggedGait {
                 sole: 0.18,
                 stance_offset: Vec3::ZERO,
                 release: RIG.release[legs.len()].into(),
+                fold: 1.0,
             });
         }
     }

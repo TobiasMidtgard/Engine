@@ -491,6 +491,7 @@ pub fn gait() -> LeggedGait {
                 } else {
                     String::new()
                 },
+                fold: 1.0,
             });
         }
     }

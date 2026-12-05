@@ -413,14 +413,16 @@ fn frame(kind: Wild) -> Frame {
                 v(0.09, 1.0, -0.42),
                 v(0.15, 0.76, -0.6),
                 v(0.16, 0.5, -0.48),
-                v(0.15, 0.19, -0.55),
-                v(0.15, 0.115, -0.66),
+                v(0.15, 0.17, -0.52),
+                v(0.15, 0.115, -0.62),
             ],
+            // Columnar hind legs: the knee under the hip, the heel down behind it and the
+            // sole reaching forward from it.
             hind: [
                 v(0.15, 0.9, 0.42),
-                v(0.17, 0.56, 0.28),
-                v(0.15, 0.19, 0.52),
-                v(0.15, 0.115, 0.32),
+                v(0.17, 0.52, 0.35),
+                v(0.15, 0.14, 0.45),
+                v(0.15, 0.115, 0.25),
             ],
             body: v(0.0, 0.84, -0.2),
             loin: v(0.0, 0.87, 0.22),
@@ -2481,6 +2483,8 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
                 } else {
                     v(0.0, 0.0, 0.5 * (hip.z - foot.z) * s)
                 },
+                // A bear's soles lift nearly flat; hooves and paws curl under.
+                fold: if kind == Wild::Bear { 0.25 } else { 1.0 },
             });
         }
     }
@@ -2567,9 +2571,9 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
                 stage("amble", 1.6, [0.05, 0.55, 0.0, 0.5], 0.48, 0.014, 1.0),
                 stage("gallop", 4.0, [0.58, 0.46, 0.05, 0.0], 0.3, 0.025, 6.0),
             ],
-            0.8,
-            0.24,
-            0.1,
+            1.0,
+            0.3,
+            0.08,
             15.0,
         ),
     };

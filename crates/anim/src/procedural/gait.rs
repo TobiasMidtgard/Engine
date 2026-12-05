@@ -77,6 +77,9 @@ pub struct GaitLeg {
     /// from the planted pose. The foot stays where it was planted and the leg comes back
     /// down onto it as the curve falls.
     pub release: String,
+    /// How far a hoofed leg's ankle segment folds back in the swing: 1 for a horse's cannon
+    /// or a dog's paw curling under, less for a sole that lifts nearly flat (a bear's).
+    pub fold: f32,
 }
 
 impl Default for GaitLeg {
@@ -91,6 +94,7 @@ impl Default for GaitLeg {
             sole: 0.05,
             stance_offset: Vec3::ZERO,
             release: String::new(),
+            fold: 1.0,
         }
     }
 }
@@ -711,6 +715,7 @@ pub fn step_gait(
                     target,
                     def.pole,
                     swing,
+                    def.fold,
                     up_model,
                     fwd_axis,
                 );
@@ -724,6 +729,7 @@ pub fn step_gait(
                     target,
                     def.pole,
                     swing,
+                    def.fold,
                     up_model,
                     fwd_axis,
                 );
@@ -764,6 +770,7 @@ fn hoofed(
     target: Vec3,
     pole: Vec3,
     swing: f32,
+    fold_scale: f32,
     up_model: Vec3,
     fwd: Vec3,
 ) {
@@ -771,7 +778,7 @@ fn hoofed(
     let lift = (std::f32::consts::PI * swing.clamp(0.0, 1.0)).sin();
     // A knee that bends forward (the stifle) marks a hind leg, whose hock folds less.
     let hind = pole.dot(fwd) > 0.0;
-    let fold = lift * if hind { 0.8 } else { 1.1 };
+    let fold = lift * fold_scale * if hind { 0.8 } else { 1.1 };
     let lateral = up_model.cross(pole).normalize_or(Vec3::X);
     let flip = Quat::from_axis_angle(lateral, -fold);
     // A foot the leg can't reach with the cannon as animated pivots on its toe: the cannon

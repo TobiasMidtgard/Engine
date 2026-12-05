@@ -7,7 +7,7 @@
 //! * `lineup`: a stag, a hind, a fawn, a wolf, a boar, a piglet and a rabbit side by side.
 //! * `close`: each one close up, three-quarter on (`only`: a comma-separated list, as `stag,hind`).
 //! * `actions`: the held poses and the one-shots (graze, lie, alert, rear, howl, fallen).
-//! * `gaits`: frames of each one walking, trotting and running past.
+//! * `gaits`: frames of each one walking, trotting and running past (`only`: kinds, as `bear`).
 //! * `new`: the sheep and the bear beside the boars NPC AI stood in for them, close up.
 //! * `asked`: the sheep grazing and lying, the bear standing, huffing and slapping the
 //!   ground, the wolf snarling, dragging and barking.
@@ -284,8 +284,19 @@ fn main() {
                 ("boar_gallop", "boar", 6.0, 4.0, 0.45),
                 ("rabbit_hop", "rabbit", 0.6, 1.1, 0.12),
                 ("rabbit_bound", "rabbit", 4.0, 1.6, 0.12),
+                ("sheep_walk", "sheep", 0.9, 3.0, 0.4),
+                ("sheep_trot", "sheep", 2.2, 3.2, 0.4),
+                ("bear_walk", "bear", 1.2, 5.0, 0.6),
+                ("bear_amble", "bear", 2.8, 5.2, 0.6),
+                ("bear_gallop", "bear", 8.0, 6.0, 0.6),
             ];
             for (i, (name, kind, speed, back, look)) in runs.iter().enumerate() {
+                if only
+                    .as_deref()
+                    .is_some_and(|o| !o.split(',').any(|k| k == *kind))
+                {
+                    continue;
+                }
                 let start = DVec3::new(40.0 * i as f64, 0.0, 0.0);
                 // Running along −X, its right side to the camera... its left: facing −X.
                 let e = s.animal(kind, None, i as u64 + 1, start, 90.0);
