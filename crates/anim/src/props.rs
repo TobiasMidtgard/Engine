@@ -899,7 +899,7 @@ pub(crate) fn fly_arrows(
 
 /// Where a bolt went in under the left ribs, in the `spine` bone's frame, and the way its
 /// shaft stands out of the wound (out to the left, a little forward and up).
-pub const BOLT_WOUND: Vec3 = Vec3::new(-0.115, 0.05, -0.05);
+pub const BOLT_WOUND: Vec3 = Vec3::new(-0.115, 0.09, -0.06);
 pub const BOLT_OUT: Vec3 = Vec3::new(-0.78, 0.2, -0.59);
 
 /// A crossbow bolt stuck in `person`'s left side under the ribs, where [`CLUTCH`]'s hand and a

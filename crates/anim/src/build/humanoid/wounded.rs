@@ -273,13 +273,17 @@ fn roll_head(posed: &mut [(&'static str, Xf)], deg: f32) {
     }
 }
 
+/// Where the right wrist is held while clutching, from the feet (standing): before the belly,
+/// the hand reaching on to the left side under the ribs.
+const CLUTCH_WRIST: Vec3 = Vec3::new(-0.04, 1.11, -0.17);
+
 /// The right arm of someone holding a wound in the left side as they walk.
 fn clutch_arm() -> Arm {
     Arm {
-        flex: 6.0,
-        twist: 72.0,
-        abduct: -20.0,
-        elbow: 98.0,
+        flex: 4.0,
+        twist: 80.0,
+        abduct: -18.0,
+        elbow: 84.0,
         wrist: 16.0,
         protract: 10.0,
         elevate: 2.0,
@@ -366,10 +370,13 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         .with_curve("floor", 2, |_| 1.0);
     // Clutching the wound on the move: the right arm (over the walk's), and a hunch toward the
     // left side added to it.
+    // (The wrist held by IK in front of the belly, the hand flat on the left side under the
+    // ribs; only the arm's bones are layered, so it rides on whatever the trunk does.)
     let clutch_arm = AnimationClip::from_fn("clutch_arm", 1.0, 2, true, |_| {
-        let mut p = super::PoseBuilder::new(s);
-        super::arm(&mut p, 1, clutch_arm());
-        p.take()
+        let mut k = stand_key(0.0);
+        k.arm[1] = clutch_arm();
+        k.plant[1] = Some(CLUTCH_WRIST);
+        pose(s, k)
     });
     let hunch = AnimationClip::from_fn("clutch_hunch", 1.0, 2, true, |_| {
         let mut p = super::PoseBuilder::new(s);
