@@ -3471,3 +3471,55 @@ pub fn items(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 38: notice boards and trainers.
+pub fn notices(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::balance_ui::Page;
+    use crate::records_ui::{Act, View};
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("notice", "mill_gang"),
+        records_do(|tab| tab.raw_fields = true),
+        Step::Wait(30),
+        Step::Shot("215_before_a_notice_as_plain_fields"),
+        records_do(|tab| tab.raw_fields = false),
+        Step::Wait(30),
+        Step::Shot("216_halfbell_s_board_as_the_game_shows_it"),
+        // The bounty raised and its text written, unsaved.
+        records_do(|tab| {
+            let key = ("notice".to_string(), "mill_gang".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                d.insert("reward".into(), serde_json::json!(125));
+                d.insert(
+                    "text".into(),
+                    serde_json::json!(
+                        "STAND-IN. Old Sorrel and her people stop carts on the Bell Road from the \
+                         Burnt Mill. One ascent and a quarter for an end to it."
+                    ),
+                );
+                tab.drafts.insert(key, d);
+            }
+        }),
+        Step::Wait(30),
+        Step::Shot("217_the_bounty_raised_unsaved"),
+        records_do(|tab| tab.drafts.clear()),
+        records_pick("notice", "dunmore_hands"),
+        Step::Wait(30),
+        Step::Shot("218_the_caravan_job_that_starts_the_bell_road"),
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::Balance));
+            tab.balance.page = Page::Trainers;
+        }),
+        Step::Wait(30),
+        Step::Shot("219_who_trains_what"),
+    ];
+    ShotScript::new(dir, steps)
+}

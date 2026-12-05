@@ -41,6 +41,7 @@ mod materials;
 mod matrix;
 mod measure;
 mod models;
+mod notices_ui;
 mod ojson;
 mod origins_ui;
 mod outline;
@@ -191,6 +192,7 @@ fn main() {
             Some("skills") => shots::skills(dir),
             Some("origins") => shots::origins(dir),
             Some("items") => shots::items(dir),
+            Some("notices") => shots::notices(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

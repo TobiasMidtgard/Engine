@@ -1687,7 +1687,7 @@ fn details(
             });
     }
 
-    if ["loot", "skill", "origin", "item"].contains(&rec.kind.as_str()) {
+    if ["loot", "skill", "origin", "item", "notice"].contains(&rec.kind.as_str()) {
         ui.add_space(4.0);
         ui.checkbox(&mut tab.raw_fields, "Show as plain fields")
             .on_hover_text("The record's fields as they are in the file, without its own editor");
@@ -1711,7 +1711,8 @@ fn details(
         crate::items_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data);
     }
     let origin = rec.kind == "origin" && !tab.raw_fields;
-    if origin {
+    let notice = rec.kind == "notice" && !tab.raw_fields;
+    if origin || notice {
         let st = &mut tab.places_map;
         st.read(&records::records_root(world), tab.generation);
         let places: Vec<(String, String)> = st
@@ -1722,7 +1723,11 @@ fn details(
                 (id, name)
             })
             .collect();
-        crate::origins_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &places, acts);
+        if origin {
+            crate::origins_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &places, acts);
+        } else {
+            crate::notices_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &places, acts);
+        }
     }
 
     // The fields.
@@ -1763,6 +1768,9 @@ fn details(
                     continue;
                 }
                 if origin && crate::origins_ui::FIELDS.contains(&k.as_str()) {
+                    continue;
+                }
+                if notice && crate::notices_ui::FIELDS.contains(&k.as_str()) {
                     continue;
                 }
                 let source = rec.field_sources.get(&k).cloned().unwrap_or_default();

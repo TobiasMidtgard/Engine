@@ -213,6 +213,7 @@ mod tests {
             include_str!("skills_ui.rs"),
             include_str!("origins_ui.rs"),
             include_str!("items_ui.rs"),
+            include_str!("notices_ui.rs"),
             include_str!("sheet_ui.rs"),
         ];
         let faces: Vec<_> = [
