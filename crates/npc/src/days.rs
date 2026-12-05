@@ -1212,7 +1212,7 @@ pub(crate) fn live_days(
     let now = w.time.elapsed_secs_f64();
     let raining = wet(w.weather.as_deref());
     let indoors = w.indoors.as_deref();
-    let infos: Vec<SpotInfo> = spots
+    let mut infos: Vec<SpotInfo> = spots
         .iter()
         .map(|(e, s, t, g, child, taken)| {
             // A root spot by its own transform (current at once, before transforms
@@ -1268,12 +1268,24 @@ pub(crate) fn live_days(
         .collect();
     order.sort();
     let mut claimed: Vec<Entity> = Vec::new();
-    // Spots held by residents keep them for this step's choices.
+    let mut released: Vec<Entity> = Vec::new();
+    // Spots held by residents keep them for this step's choices. After a time skip those whose
+    // block has ended give theirs up first, so a bed someone leaves at the new hour is free for
+    // whoever comes to it then, whatever the order (a watchman's bed by day, a sleeper's by
+    // night): everyone is where the new hour puts them at once.
     for (_, e) in &order {
-        if let Ok((_, _, st, ..)) = residents.get(*e)
+        if let Ok((_, who, st, ..)) = residents.get(*e)
             && let Some(s) = st.spot
         {
-            claimed.push(s);
+            let weekday = clock.weekday(who.schedule.week.max(1) as u64);
+            if skip && who.schedule.block_at(clock.hour(), weekday) != st.block {
+                if let Some(i) = infos.iter_mut().find(|i| i.entity == s) {
+                    i.taken_by = None;
+                }
+                released.push(s);
+            } else {
+                claimed.push(s);
+            }
         }
     }
     for (_, e) in order {
@@ -1323,8 +1335,10 @@ pub(crate) fn live_days(
         }
         // Where the mover holds it this step, if anywhere (it walks otherwise).
         let mut hold: Option<Hold> = None;
-        // Its own spot is free for it to keep.
-        claimed.retain(|&s| Some(s) != st.spot);
+        // Its own spot is free for it to keep (one it gave up is someone else's claim now).
+        if !st.spot.is_some_and(|s| released.contains(&s)) {
+            claimed.retain(|&s| Some(s) != st.spot);
+        }
         // A spot found again after a load (by where it is).
         if st.spot.is_none()
             && let Some(at) = st.target
@@ -1400,6 +1414,7 @@ pub(crate) fn live_days(
             // Leave the old spot.
             if let Some(old) = st.spot.take()
                 && Some(old) != wanted.spot
+                && !claimed.contains(&old)
                 && let Ok(mut ec) = commands.get_entity(old)
             {
                 ec.remove::<SpotTaken>();
@@ -1496,6 +1511,14 @@ pub(crate) fn live_days(
                 } else {
                     Phase::Idle
                 };
+            }
+            // A body moved by a time skip goes straight into what it is doing there (in bed,
+            // at the bench), not through the one-shot of getting there.
+            if hold.is_some() && !resting {
+                triggers.push(AnimationTrigger {
+                    entity: me,
+                    name: "settle".into(),
+                });
             }
         } else if let Some(s) = st.spot {
             claimed.push(s);

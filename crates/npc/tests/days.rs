@@ -13,6 +13,7 @@ use engine_npc::days::{Activity, Block, Phase, Resident, ResidentState, Schedule
 use engine_npc::nav::{NavLink, NavLinkKind, NavLinks};
 use engine_npc::roads::NavRoads;
 use engine_npc::*;
+use engine_world::animation::AnimationTrigger;
 use engine_world::physics::Collider;
 use engine_world::{
     GameClock, Portal, PortalKind, PrecipitationKind, Room, SaveRegistry, SimulationFocus,
@@ -516,6 +517,74 @@ fn a_wait_puts_him_where_the_new_hour_puts_him() {
         pos(&app, tobin)
     );
     assert!(app.world.get::<SpotTaken>(v.anvil).is_none());
+    // Moved by the wait, his body goes straight into sitting, not through sitting down.
+    let settled = app
+        .world
+        .resource_mut::<Messages<AnimationTrigger>>()
+        .drain()
+        .any(|t| t.entity == tobin && t.name == "settle");
+    assert!(settled, "settled into the chair");
+}
+
+#[test]
+fn a_wait_swaps_a_shared_bunk_at_once_whoever_is_seen_to_first() {
+    let mut app = app();
+    let v = village(&mut app);
+    app.insert_resource(GameClock {
+        timescale: 0.0,
+        ..GameClock::at(0, 12.0)
+    });
+    // One bunk at the inn for two hands: the watchman sleeps by day, the potboy by night.
+    let bunk = spot(
+        &mut app,
+        DVec3::new(-15.0, 0.0, 2.0),
+        Vec3::Z,
+        UseSpot {
+            kind: SpotKind::Bed,
+            owner: "household.bunk".into(),
+            action: "sleep".into(),
+            room: "village.inn".into(),
+            ..Default::default()
+        },
+    );
+    let hand = |id: &str, sleep: (f32, f32)| {
+        Resident::new(
+            id,
+            Schedule {
+                blocks: vec![
+                    Block::new(sleep.0, sleep.1, Activity::Sleep).in_room("village.inn"),
+                    Block::new(sleep.1, sleep.0, Activity::Inn).in_room("village.inn"),
+                ],
+                week: 7,
+            },
+        )
+        .of("household.bunk")
+    };
+    // The potboy's turn comes first (by id), while the watchman still holds the bunk.
+    let potboy = app
+        .world
+        .spawn((Transform::default(), hand("npc.a_potboy", (23.0, 8.0))))
+        .id();
+    let watchman = app
+        .world
+        .spawn((Transform::default(), hand("npc.b_watchman", (8.0, 23.0))))
+        .id();
+    app.update_n(3);
+    assert!(using(&app, watchman, bunk), "the watchman sleeps by day");
+    assert!(using(&app, potboy, v.inn_chair), "the potboy sits by day");
+    app.world.write_message(WaitRequest { hours: 11.5 });
+    app.update();
+    app.update();
+    assert!(using(&app, potboy, bunk), "the potboy in the bunk at once");
+    assert!(
+        using(&app, watchman, v.inn_chair),
+        "the watchman up at once"
+    );
+    assert_eq!(app.world.get::<SpotTaken>(bunk).map(|t| t.by), Some(potboy));
+    assert_eq!(
+        app.world.get::<SpotTaken>(v.inn_chair).map(|t| t.by),
+        Some(watchman)
+    );
 }
 
 #[test]
