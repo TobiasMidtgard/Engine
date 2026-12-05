@@ -95,6 +95,14 @@ pub struct CrowdDistrict {
     /// Filled already.
     #[serde(skip)]
     pub filled: bool,
+    /// The next group's number, when the last of the frightened left (world s), and when the
+    /// next newcomers may walk in.
+    #[serde(skip)]
+    pub next_group: u32,
+    #[serde(skip)]
+    pub last_left: f64,
+    #[serde(skip)]
+    pub next_arrival: f64,
 }
 
 impl Default for CrowdDistrict {
@@ -107,6 +115,9 @@ impl Default for CrowdDistrict {
             exits: Vec::new(),
             calm_after_s: None,
             filled: false,
+            next_group: 0,
+            last_left: 0.0,
+            next_arrival: 0.0,
         }
     }
 }
@@ -196,12 +207,22 @@ fn mix(parts: impl Hash) -> u64 {
     h.finish()
 }
 
-/// Fills every district once (in `Update`, off the fixed step: its spawns land at the
-/// frame's end and add no sync point to the simulation).
+/// Within this (m) of a way out, someone running from a fright has left the district.
+pub const LEAVE_M: f64 = 2.0;
+/// Once a district has calmed, newcomers walk in by its ways out, a group this often (s).
+pub const ARRIVE_S: f64 = 1.5;
+
+/// Fills every district once, sends those who ran out by a way out on their way (they are
+/// gone), and in a district that calms, lets people back in by its ways out a group at a time
+/// once nobody there is frightened. In `Update`, off the fixed step: its spawns and despawns
+/// land at the frame's end and add no sync point to the simulation.
 pub(crate) fn fill_districts(
     mut commands: Commands,
+    time: Res<Time>,
     mut districts: Query<(Entity, &Transform, &mut CrowdDistrict)>,
+    agents: Query<(Entity, &Transform, &CrowdAgent)>,
 ) {
+    let now = time.elapsed_secs_f64();
     for (de, t, mut d) in &mut districts {
         if d.filled {
             continue;
@@ -209,63 +230,132 @@ pub(crate) fn fill_districts(
         d.filled = true;
         let c = t.translation;
         let mut k = 0u32;
-        let mut group = 0u32;
         while k < d.count {
-            let h = mix((d.seed, &d.name, group));
-            let r = |salt: u64| (mix((h, salt)) >> 11) as f64 / (1u64 << 53) as f64;
-            // 60% in groups of two to four (Moussaïd et al.: most walk with someone).
-            let size = if r(1) < 0.6 {
-                2 + (r(2) * 3.0) as u32
-            } else {
-                1
-            }
-            .min(d.count - k);
-            let at = c + DVec3::new(
-                (r(3) * 2.0 - 1.0) * d.half.x * 0.9,
-                0.0,
-                (r(4) * 2.0 - 1.0) * d.half.y * 0.9,
-            );
-            // Pace N(1.3, 0.2) m/s (Box-Muller), 0.05 m/s slower for each in the group.
-            let n = (-2.0 * r(5).max(1e-9).ln()).sqrt() * (std::f64::consts::TAU * r(6)).cos();
-            let pace = (1.3 + 0.2 * n - 0.05 * (size as f64 - 1.0)).clamp(0.8, 1.9) as f32;
-            for s in 0..size {
-                let off = DVec3::new(s as f64 * 0.8, 0.0, 0.0);
-                let mut e = commands.spawn((
-                    Transform::from_translation(at + off),
-                    Npc {
-                        active: false,
-                        ..Default::default()
-                    },
-                    NpcMotor {
-                        walk_speed: pace,
-                        ..Default::default()
-                    },
-                    MoveIntent::default(),
-                    LocomotionState::default(),
-                    crate::visuals::StandIn::default(),
-                    CrowdAgent {
-                        district: de,
-                        // Told apart from other districts' groups by its district's name.
-                        group: (h >> 32) as u32,
-                        slot: s as u8,
-                        pace,
-                        mood: Mood::Calm,
-                        errand: Errand::None,
-                        heading: Vec3::NEG_Z,
-                        rng: mix((h, s, "rng")) | 1,
-                        next_steer: 0.0,
-                        next_plan: r(7) * 2.0,
-                        frightened_at: None,
-                    },
-                ));
-                // No side in a fight and no fighter's eyes: nobody targets them, and they
-                // cost no looking (their own fright comes from noises, blows and deaths).
-                e.remove::<(crate::Faction, crate::skills::Perception)>();
-            }
-            k += size;
-            group += 1;
+            let g = d.next_group;
+            k += spawn_group(&mut commands, de, &d, c, g, None, d.count - k);
+            d.next_group += 1;
         }
     }
+    // Out: the frightened who reach a way out.
+    let mut present: Vec<(Entity, u32, bool)> = Vec::new();
+    for (e, t, a) in &agents {
+        let Ok((_, _, mut d)) = districts.get_mut(a.district) else {
+            continue;
+        };
+        let p = t.translation;
+        let out = matches!(a.mood, Mood::Panic { cower_until, .. } if now >= cower_until)
+            && d.exits
+                .iter()
+                .any(|x| DVec2::new(x.x - p.x, x.z - p.z).length() <= LEAVE_M);
+        if out {
+            commands.entity(e).despawn();
+            d.last_left = now;
+            continue;
+        }
+        match present.iter_mut().find(|x| x.0 == a.district) {
+            Some(x) => {
+                x.1 += 1;
+                x.2 |= a.frightened();
+            }
+            None => present.push((a.district, 1, a.frightened())),
+        }
+    }
+    // In: newcomers, once it has calmed.
+    for (de, t, mut d) in &mut districts {
+        let Some(calm) = d.calm_after_s else {
+            continue;
+        };
+        let (n, scared) = present
+            .iter()
+            .find(|x| x.0 == de)
+            .map_or((0, false), |x| (x.1, x.2));
+        if scared || n >= d.count || d.exits.is_empty() {
+            continue;
+        }
+        if now - d.last_left < calm as f64 || now < d.next_arrival {
+            continue;
+        }
+        let g = d.next_group;
+        let way = d.exits[(mix((d.seed, &d.name, g, "way")) % d.exits.len() as u64) as usize];
+        spawn_group(
+            &mut commands,
+            de,
+            &d,
+            t.translation,
+            g,
+            Some(way),
+            d.count - n,
+        );
+        d.next_group += 1;
+        d.next_arrival = now + ARRIVE_S;
+    }
+}
+
+/// One group (or someone alone) of district `de`, number `g`: somewhere in the district, or
+/// at `at`. At most `max` people; returns how many.
+fn spawn_group(
+    commands: &mut Commands,
+    de: Entity,
+    d: &CrowdDistrict,
+    c: DVec3,
+    g: u32,
+    at: Option<DVec3>,
+    max: u32,
+) -> u32 {
+    let h = mix((d.seed, &d.name, g));
+    let r = |salt: u64| (mix((h, salt)) >> 11) as f64 / (1u64 << 53) as f64;
+    // 60% in groups of two to four (Moussaïd et al.: most walk with someone).
+    let size = if r(1) < 0.6 {
+        2 + (r(2) * 3.0) as u32
+    } else {
+        1
+    }
+    .min(max);
+    let at = at.unwrap_or_else(|| {
+        c + DVec3::new(
+            (r(3) * 2.0 - 1.0) * d.half.x * 0.9,
+            0.0,
+            (r(4) * 2.0 - 1.0) * d.half.y * 0.9,
+        )
+    });
+    // Pace N(1.3, 0.2) m/s (Box-Muller), 0.05 m/s slower for each in the group.
+    let n = (-2.0 * r(5).max(1e-9).ln()).sqrt() * (std::f64::consts::TAU * r(6)).cos();
+    let pace = (1.3 + 0.2 * n - 0.05 * (size as f64 - 1.0)).clamp(0.8, 1.9) as f32;
+    for s in 0..size {
+        let off = DVec3::new(s as f64 * 0.8, 0.0, 0.0);
+        let mut e = commands.spawn((
+            Transform::from_translation(at + off),
+            Npc {
+                active: false,
+                ..Default::default()
+            },
+            NpcMotor {
+                walk_speed: pace,
+                ..Default::default()
+            },
+            MoveIntent::default(),
+            LocomotionState::default(),
+            crate::visuals::StandIn::default(),
+            CrowdAgent {
+                district: de,
+                // Told apart from other districts' groups by its district's name.
+                group: (h >> 32) as u32,
+                slot: s as u8,
+                pace,
+                mood: Mood::Calm,
+                errand: Errand::None,
+                heading: Vec3::NEG_Z,
+                rng: mix((h, s, "rng")) | 1,
+                next_steer: 0.0,
+                next_plan: r(7) * 2.0,
+                frightened_at: None,
+            },
+        ));
+        // No side in a fight and no fighter's eyes: nobody targets them, and they cost no
+        // looking (their own fright comes from noises, blows and deaths).
+        e.remove::<(crate::Faction, crate::skills::Perception)>();
+    }
+    size
 }
 
 /// What frightens a crowd this step: where, how much (a death or a blow counts as the

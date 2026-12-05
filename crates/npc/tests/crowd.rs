@@ -207,21 +207,58 @@ fn a_shot_sends_them_running_for_the_ways_out_and_the_nearest_cower_first() {
     );
     app.update_n(60 * 12);
     let later = people(&mut app);
-    let away = |v: &[(Entity, DVec3, CrowdAgent)]| {
-        v.iter().map(|p| p.1.distance(shot)).sum::<f64>() / v.len() as f64
+    // Those who reached a way out (about 40 m off) are gone from the market.
+    let gone = before.len() - later.len();
+    let away = |v: &[(Entity, DVec3, CrowdAgent)], gone: usize| {
+        (v.iter().map(|p| p.1.distance(shot)).sum::<f64>() + gone as f64 * 40.0)
+            / (v.len() + gone) as f64
     };
+    assert!(gone > 0, "some got out");
     assert!(
-        away(&later) > away(&before) + 8.0,
-        "they got away: {:.1} m to {:.1} m",
-        away(&before),
-        away(&later)
+        away(&later, gone) > away(&before, 0) + 8.0,
+        "they got away: {:.1} m to {:.1} m ({gone} gone)",
+        away(&before, 0),
+        away(&later, gone)
     );
-    let frightened = later.iter().filter(|p| p.2.frightened()).count();
+    let frightened = later.iter().filter(|p| p.2.frightened()).count() + gone;
     assert!(
-        frightened * 10 > later.len() * 8,
+        frightened * 10 > before.len() * 8,
         "fright spread: {frightened} of {}",
-        later.len()
+        before.len()
     );
+}
+
+#[test]
+fn once_the_fright_is_over_people_come_back_in_by_the_ways_out() {
+    let mut app = app();
+    let d = market(&mut app, 30);
+    app.world.get_mut::<CrowdDistrict>(d).unwrap().calm_after_s = Some(15.0);
+    player(&mut app, DVec3::new(0.0, 1.7, 0.0));
+    app.update_n(60 * 5);
+    let first: Vec<Entity> = people(&mut app).iter().map(|p| p.0).collect();
+    app.world.write_message(NoiseEvent {
+        position: DVec3::new(0.0, 1.0, 0.0),
+        radius: 120.0,
+        source: None,
+    });
+    app.update_n(60 * 15);
+    let fewest = people(&mut app).len();
+    assert!(fewest < 30, "the market emptied: {fewest} left");
+    let mut came_in = false;
+    for _ in 0..(60 * 60) {
+        app.update();
+        let n = people(&mut app);
+        // Newcomers walk in calm from a way out.
+        came_in |= n.iter().any(|p| {
+            !first.contains(&p.0)
+                && !p.2.frightened()
+                && EXITS.iter().any(|x| x.distance(p.1.with_y(0.0)) < 3.0)
+        });
+    }
+    let all = people(&mut app);
+    assert!(came_in, "nobody came in by a way out");
+    assert_eq!(all.len(), 30, "full again");
+    assert!(all.iter().all(|p| !p.2.frightened()), "and calm");
 }
 
 #[test]
