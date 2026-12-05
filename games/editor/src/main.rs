@@ -14,6 +14,8 @@
 //! The UI is egui, drawn as a render overlay on top of the scene (`egui_bridge`), and talks to
 //! the world only through the type registry and the engine's contracts, like the AI bridge.
 
+mod balance;
+mod balance_ui;
 mod bookmarks;
 mod browser;
 mod camera;
@@ -175,6 +177,7 @@ fn main() {
             Some("records") => shots::records(dir),
             Some("people") => shots::people(dir),
             Some("sheets") => shots::sheets(dir),
+            Some("balance") => shots::balance(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

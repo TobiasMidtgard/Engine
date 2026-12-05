@@ -2992,3 +2992,63 @@ pub fn sheets(dir: impl Into<PathBuf>) -> ShotScript {
     let _ = home;
     ShotScript::new(dir, steps)
 }
+
+/// RPG wave 2, balance: items charted against each other, a loot list rolled, origins' starts.
+pub fn balance(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::balance_ui::Page;
+    use crate::records_ui::{Act, View};
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(|tab| tab.pending.push(Act::Show(View::Balance))),
+        Step::Wait(30),
+        Step::Shot("175_weapons_damage_against_value"),
+        records_do(|tab| {
+            tab.balance.category = "armour".into();
+            tab.balance.x = "weight_kg".into();
+            tab.balance.y = "value_chits".into();
+            tab.balance.log_y = true;
+        }),
+        Step::Wait(20),
+        Step::Shot("176_armour_weight_against_value_log"),
+        // The cohort spear priced like a treasure, unsaved: its point jumps.
+        records_do(|tab| {
+            tab.balance.category = "weapon".into();
+            tab.balance.x = "damage".into();
+            tab.balance.y = "value_chits".into();
+            tab.balance.log_y = false;
+            let key = ("item".to_string(), "cohort_spear".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                d.insert("value_chits".into(), serde_json::json!(1400));
+                tab.drafts.insert(key, d);
+            }
+        }),
+        Step::Wait(20),
+        Step::Shot("177_an_unsaved_price_moves_its_point"),
+        records_do(|tab| {
+            tab.drafts.clear();
+            tab.balance.page = Page::Loot;
+            tab.balance.list = "weapon_common".into();
+            tab.balance.level = 8;
+        }),
+        Step::Wait(30),
+        Step::Shot("178_common_weapons_rolled_at_level_8"),
+        records_do(|tab| {
+            tab.balance.list = "valley_farm_chest".into();
+            tab.balance.level = 3;
+        }),
+        Step::Wait(30),
+        Step::Shot("179_the_farm_chest_at_level_3"),
+        records_do(|tab| tab.balance.page = Page::Origins),
+        Step::Wait(20),
+        Step::Shot("180_origins_starting_wealth"),
+    ];
+    ShotScript::new(dir, steps)
+}

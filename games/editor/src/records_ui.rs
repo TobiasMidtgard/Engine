@@ -58,6 +58,8 @@ pub enum View {
     Problems,
     /// Every unsaved edit, new record and sheet conflict.
     Changes,
+    /// Items charted, loot rolled, origins compared.
+    Balance,
 }
 
 /// A record's fields in each file that names it (None: the file says nothing of it).
@@ -120,6 +122,9 @@ pub struct RecordsTab {
     pub clip_base: Option<(String, sheet::Rows)>,
     /// Text for the clipboard at the end of the frame.
     clipboard: Option<String>,
+    pub balance: crate::balance_ui::BalanceState,
+    /// Counts the catalog's rebuilds, so cached sums know when records changed.
+    pub generation: u64,
 }
 
 impl Default for RecordsTab {
@@ -159,6 +164,8 @@ impl Default for RecordsTab {
             sheets: Sheets::default(),
             clip_base: None,
             clipboard: None,
+            balance: Default::default(),
+            generation: 0,
         }
     }
 }
@@ -205,6 +212,7 @@ fn now(world: &World) -> f64 {
 
 /// Read every record and quest again (after the engine reloaded the records).
 pub fn rebuild(world: &mut World, tab: &mut RecordsTab) {
+    tab.generation += 1;
     let root = records::records_root(world);
     if world.get_resource::<Records>().is_none() {
         world.insert_resource(Records::default());
@@ -346,6 +354,7 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         .show(ui, |ui| match tab.view.clone() {
             View::Problems => problems(ui, &catalog, &mut acts),
             View::Changes => sheet_ui::changes(ui, &catalog, &mut tab, &mut acts),
+            View::Balance => crate::balance_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             view => table(ui, &catalog, &mut tab, &view, &mut acts),
         });
 
@@ -579,6 +588,16 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
         acts.push(Act::Show(View::Problems));
     }
     sheet_ui::sidebar_line(ui, tab, acts);
+    if ui
+        .selectable_label(
+            tab.view == View::Balance,
+            RichText::new("📈  Balance").size(14.0),
+        )
+        .on_hover_text("Items charted against each other, loot lists rolled, origins' starts")
+        .clicked()
+    {
+        acts.push(Act::Show(View::Balance));
+    }
 
     ui.add_space(14.0);
     ui.label(RichText::new("LOAD ORDER").small().color(theme::TEXT_DIM))
@@ -656,7 +675,7 @@ fn rows<'a>(catalog: &'a Catalog, view: &View, search: &str) -> Vec<&'a Rec> {
             .values()
             .filter(|r| r.sources.contains(f))
             .collect(),
-        View::Problems | View::Changes => Vec::new(),
+        View::Problems | View::Changes | View::Balance => Vec::new(),
     };
     out.retain(|r| matches_search(r, search));
     out
@@ -684,7 +703,7 @@ fn table(
             Some(k.clone()),
         ),
         View::File(f) => (format!("📄  {f}"), None),
-        View::Problems | View::Changes => (String::new(), None),
+        View::Problems | View::Changes | View::Balance => (String::new(), None),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(17.0).strong());
