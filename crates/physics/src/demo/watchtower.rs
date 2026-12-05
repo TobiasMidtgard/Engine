@@ -208,11 +208,19 @@ pub(super) fn watchtower(y: &mut Yard, middle: DVec3) {
             peg(y, rail, Some(post), at, RAILING_PEG);
         }
     }
-    // The lookout's stores: crates on the deck, loose.
+    // The lookout's stores: crates on the deck, loose, stacked a little toward one side. Off
+    // both of the deck's diagonals, so a deck left on two opposite posts tips off them (with
+    // its load square in the middle it balanced on two posts in some joint orders and stayed
+    // up after the ball took the other two out).
     let crate_half = Vec3::splat(0.25);
     let stores = [(0.4f32, 0.4f32), (-0.4, -0.4), (0.4, -0.4), (-0.4, 0.4)];
+    let (off_x, off_z) = (0.2, 0.05);
     for (k, (x, z)) in stores.into_iter().enumerate() {
-        let at = place(Vec3::new(x, deck_top + crate_half.y + 0.003, z));
+        let at = place(Vec3::new(
+            x + off_x,
+            deck_top + crate_half.y + 0.003,
+            z + off_z,
+        ));
         let e = y.crate_of(
             at,
             crate_half,
