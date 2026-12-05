@@ -103,6 +103,9 @@ fn render(room: Room, name: &str) -> Option<(App, RgbaImage)> {
         s.probe_gi = false;
         s.screen_space_gi = false;
         s.ambient_occlusion = false;
+        // What's tested is the room keeping the lamp in, not the walls' shadows: lamps here
+        // have none, so without a room the lamp lights through its walls.
+        s.lamp_shadows = 0;
     }
     app.world.resource_mut::<FogSettings>().density = 0.0;
     app.world.resource_mut::<Atmosphere>().enabled = false;
