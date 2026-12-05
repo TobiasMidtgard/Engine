@@ -43,6 +43,8 @@ engine_movement.workspace = true
 engine_audio.workspace = true
 engine_softbody.workspace = true
 engine_script.workspace = true
+# The RPG's typed reading of its records (wrong-typed fields) and loot rolls, in the Records tab.
+engine_rpg.workspace = true
 
 [dev-dependencies]
 # The glyph test reads egui's built-in fonts directly.

@@ -37,11 +37,14 @@ mod materials;
 mod matrix;
 mod measure;
 mod models;
+mod ojson;
 mod outline;
 mod partition;
 mod picking;
 mod prefab;
 mod prefab_ui;
+mod records;
+mod records_ui;
 mod remap;
 mod rewind;
 mod rigs;
@@ -166,6 +169,7 @@ fn main() {
             Some("round26") => shots::round26(dir),
             Some("round27") => shots::round27(dir),
             Some("round27b") => shots::round27b(dir),
+            Some("records") => shots::records(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),
             Some("props") => scripts::props_shots(dir),

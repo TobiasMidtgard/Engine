@@ -31,7 +31,13 @@ pub fn default_layout() -> DockState<Tab> {
 
 /// The default layout with the scene view taking `scene` of the middle column's height.
 pub fn layout(scene: f32) -> DockState<Tab> {
-    let mut dock = DockState::new(vec![Tab::Viewport, Tab::Scripts, Tab::Graphs, Tab::Story]);
+    let mut dock = DockState::new(vec![
+        Tab::Viewport,
+        Tab::Scripts,
+        Tab::Graphs,
+        Tab::Story,
+        Tab::Records,
+    ]);
     let surface = dock.main_surface_mut();
     let [center, _right] = surface.split_right(
         NodeIndex::root(),
@@ -109,6 +115,11 @@ fn draw(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, dock: &mut Do
                 .show_leaf_collapse_buttons(false)
                 .show_inside(ui, &mut Viewer { world, editor });
         });
+    if let Some(tab) = editor.open_tab.take()
+        && let Some(path) = dock.find_tab(&tab)
+    {
+        let _ = dock.set_active_tab(path);
+    }
     if !editor.file_drops.is_empty() {
         crate::import::import_dropped(world, editor, None, None);
     }
@@ -146,6 +157,7 @@ impl TabViewer for Viewer<'_> {
             Tab::Sequencer => "🎬 Sequencer",
             Tab::Story => "📖 Story",
             Tab::Grips => "✋ Grips",
+            Tab::Records => "📂 Records",
         }
         .into()
     }
@@ -177,6 +189,7 @@ impl TabViewer for Viewer<'_> {
             Tab::Sequencer => crate::sequencer::panel(ui, world, editor),
             Tab::Story => crate::story::panel(ui, world, editor),
             Tab::Grips => crate::grips::panel(ui, world, editor),
+            Tab::Records => crate::records_ui::panel(ui, world, editor),
         }
     }
 

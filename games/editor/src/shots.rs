@@ -2490,3 +2490,160 @@ fn sculpt(
     };
     crate::landscape::dab(world, editor, landscape, dab);
 }
+
+/// Copies the records and quests into a folder of their own, with two stand-in plugins (a few
+/// of the slice's people, a pitchfork changed twice) so the pictures show a load order, links,
+/// a broken link and a conflict without touching the game's files.
+fn records_stage(world: &mut World) {
+    use std::fs;
+    let assets = crate::records::records_root(world);
+    let root = std::env::temp_dir().join("editor-records-shots");
+    let _ = fs::remove_dir_all(&root);
+    let copy = |from: PathBuf, to: PathBuf, exts: &[&str]| {
+        for f in crate::records::files_with(&from, exts) {
+            let dest = to.join(f.strip_prefix(&from).unwrap_or(&f));
+            let _ = fs::create_dir_all(dest.parent().unwrap_or(&to));
+            let _ = fs::copy(&f, &dest);
+        }
+    };
+    copy(assets.join("records"), root.join("records"), &["json"]);
+    copy(
+        assets.join("rpg/scripts"),
+        root.join("rpg/scripts"),
+        &["quest", "yarn", "luau"],
+    );
+    let plugins = root.join("plugins");
+    let _ = fs::create_dir_all(&plugins);
+    let _ = fs::write(
+        plugins.join("load_order.txt"),
+        "# Stand-ins for the editor's pictures, not the game's data.\nvalley_people.json\nharder_valley.json\n",
+    );
+    let people = serde_json::json!({"records": [
+        {"kind": "person", "id": "ostrow", "name": "Ostrow", "title": "Farmer",
+         "origin": "valley_hand", "home": "ostrow_farm", "work": "ostrow_farm",
+         "items": ["pitchfork", "work_clothes", "hatchet"], "loot": "coins_poor",
+         "day": [{"at": 5.5, "do": "rows"}, {"at": 12.0, "do": "bench"}, {"at": 21.0, "do": "bed"}],
+         "note": "stand-in: the RPG thread makes the slice's people"},
+        {"kind": "person", "id": "kit_fenn", "name": "Kit Fenn", "title": "Courier",
+         "origin": "valley_hand", "home": "the_tavern",
+         "items": ["work_clothes", "dirk", "kits_case"], "loot": "coins_poor",
+         "note": "stand-in: his case is not an item yet"},
+        {"kind": "person", "id": "old_sorrel", "name": "Old Sorrel", "title": "Bandit chief",
+         "home": "burnt_mill", "items": ["work_clothes", "short_spear"], "loot": "weapon_common",
+         "note": "stand-in"},
+        {"kind": "item", "id": "pitchfork", "damage": 16, "weight_kg": 2.4}
+    ]});
+    let harder = serde_json::json!({"kind": "item", "records": [
+        {"id": "pitchfork", "damage": 12, "value_chits": 9},
+        {"id": "hatchet", "name": "Wood hatchet"}
+    ]});
+    let _ = fs::write(
+        plugins.join("valley_people.json"),
+        serde_json::to_string_pretty(&people).unwrap_or_default(),
+    );
+    let _ = fs::write(
+        plugins.join("harder_valley.json"),
+        serde_json::to_string_pretty(&harder).unwrap_or_default(),
+    );
+    world.insert_resource(engine::world::records::RecordsConfig {
+        load_at_startup: true,
+        root: Some(root.to_string_lossy().into()),
+    });
+    engine::world::records::reload(world);
+    let mut tab = crate::records_ui::RecordsTab::default();
+    tab.dry_run = true;
+    crate::records_ui::rebuild(world, &mut tab);
+    world.insert_resource(tab);
+}
+
+fn records_do(f: impl Fn(&mut crate::records_ui::RecordsTab) + Send + Sync + 'static) -> Step {
+    Step::Do(Box::new(move |world, _| {
+        if let Some(mut tab) = world.get_resource_mut::<crate::records_ui::RecordsTab>() {
+            f(&mut tab);
+        }
+    }))
+}
+
+fn records_pick(kind: &'static str, id: &'static str) -> Step {
+    use crate::records_ui::{Act, View};
+    records_do(move |tab| {
+        tab.pending.push(Act::Show(View::Kind(kind.into())));
+        tab.pending.push(Act::Select(kind.into(), id.into()));
+    })
+}
+
+/// RPG wave 2: the Records tab (record editors over the load order).
+pub fn records(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            editor.browser.folder = Some(crate::content::Asset {
+                root: crate::content::Root::Assets,
+                rel: "records/rpg".into(),
+            });
+        })),
+        Step::Tab(Tab::Content),
+        Step::Wait(40),
+        Step::Shot("140_before_records_are_only_files"),
+        Step::Tab(Tab::Records),
+        records_pick("item", "pitchfork"),
+        Step::Wait(30),
+        Step::Shot("141_records_tab_in_the_editor"),
+        // The tab alone, as it is used for long edits (any tab can be dragged out like this).
+        Step::Do(Box::new(|world, _| {
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        Step::Wait(20),
+        Step::Shot("142_item_pitchfork_load_order_and_conflict"),
+        records_pick("person", "ostrow"),
+        Step::Wait(20),
+        Step::Shot("143_people_ostrow"),
+        records_pick("person", "kit_fenn"),
+        Step::Wait(20),
+        Step::Shot("144_kit_fenn_broken_link"),
+        records_pick("origin", "valley_hand"),
+        records_do(|tab| {
+            tab.pending
+                .push(Act::Play("origin".into(), "valley_hand".into()))
+        }),
+        Step::Wait(20),
+        Step::Shot("145_origin_play_from_here"),
+        records_pick("loot", "weapon_common"),
+        records_do(|tab| tab.loot_level = 8),
+        Step::Wait(20),
+        Step::Shot("146_loot_list_rolled_at_level_8"),
+        records_pick("quest", "board_and_bed"),
+        Step::Wait(20),
+        Step::Shot("147_quest_board_and_bed_links"),
+        records_do(|tab| tab.pending.push(Act::Show(View::Problems))),
+        Step::Wait(20),
+        Step::Shot("148_problems"),
+        records_pick("item", "hatchet"),
+        records_do(|tab| {
+            let key = ("item".to_string(), "hatchet".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                d.insert("damage".into(), serde_json::json!(19.0));
+                d.insert("weight_kg".into(), serde_json::json!(1.2));
+                tab.drafts.insert(key, d);
+            }
+        }),
+        Step::Wait(20),
+        Step::Shot("149_hatchet_edited_not_saved"),
+        records_do(|tab| tab.pending.push(Act::Save)),
+        Step::Wait(20),
+        Step::Shot("150_hatchet_saved_into_the_plugin"),
+        records_do(|tab| {
+            tab.pending
+                .push(Act::Show(View::File("plugins/editor.json".into())))
+        }),
+        Step::Wait(20),
+        Step::Shot("151_what_the_editor_plugin_changes"),
+    ];
+    ShotScript::new(dir, steps)
+}

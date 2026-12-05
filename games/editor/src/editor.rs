@@ -61,6 +61,7 @@ pub enum Tab {
     Sequencer,
     Story,
     Grips,
+    Records,
 }
 
 /// A message in the console.
@@ -235,6 +236,8 @@ pub struct Editor {
     pub partition: crate::partition::Partition,
     /// The Property Matrix.
     pub matrix: crate::matrix::Matrix,
+    /// A tab to bring to the front after this frame (a panel asks, the dock does it).
+    pub open_tab: Option<Tab>,
     /// Scene views: the layout, each view's state (see [`Pane`]), the one being drawn, the
     /// active one, and the one maximized (when it fills the tab alone).
     pub layout: Layout,
@@ -308,6 +311,7 @@ impl Editor {
             browser: Default::default(),
             partition: Default::default(),
             matrix: Default::default(),
+            open_tab: None,
             layout: Layout::One,
             panes: vec![Pane::new(camera)],
             pane: 0,
