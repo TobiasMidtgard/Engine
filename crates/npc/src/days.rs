@@ -436,7 +436,15 @@ pub fn spot_action(s: &UseSpot) -> &str {
         SpotKind::Anvil => "hammer",
         SpotKind::Field => "hoe",
         SpotKind::Lean => "lean",
-        _ => "",
+        // The animation module's work loops, each taking up and putting away its own tool
+        // (a ladle, a knife, a cloth and tankard, a staff).
+        SpotKind::Hearth => "cook",
+        SpotKind::Workbench => "chop",
+        SpotKind::Counter => "serve",
+        SpotKind::Stall => "sell",
+        SpotKind::Altar => "pray",
+        SpotKind::Post => "watch",
+        SpotKind::Other(_) => "",
     }
 }
 
@@ -446,6 +454,8 @@ fn get_up_secs(action: &str) -> Option<f64> {
     match action {
         "sit" => Some(1.0),
         "sleep" => Some(1.5),
+        // Up off the knees.
+        "pray" => Some(2.0),
         _ => None,
     }
 }
@@ -1622,6 +1632,27 @@ pub fn describe(who: &Resident, st: &ResidentState) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_kind_of_spot_but_a_games_own_has_work_for_the_hands() {
+        for (kind, action) in [
+            (SpotKind::Hearth, "cook"),
+            (SpotKind::Workbench, "chop"),
+            (SpotKind::Counter, "serve"),
+            (SpotKind::Stall, "sell"),
+            (SpotKind::Altar, "pray"),
+            (SpotKind::Post, "watch"),
+            (SpotKind::Anvil, "hammer"),
+            (SpotKind::Other("loom".into()), ""),
+        ] {
+            assert_eq!(spot_action(&UseSpot::new(kind.clone())), action, "{kind:?}");
+        }
+        // The spot's own word wins.
+        let mut bench = UseSpot::new(SpotKind::Workbench);
+        bench.action = "saw".into();
+        assert_eq!(spot_action(&bench), "saw");
+        assert_eq!(get_up_secs("pray"), Some(2.0));
+    }
 
     #[test]
     fn the_first_block_that_runs_wins() {
