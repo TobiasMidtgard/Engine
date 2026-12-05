@@ -54,6 +54,28 @@ pub enum Post {
     Barricade { at: DVec3 },
 }
 
+impl Post {
+    /// Into a new frame (`WorldShift`).
+    pub(crate) fn shift(&mut self, s: &engine_world::WorldShift) {
+        match self {
+            Post::Free => {}
+            Post::Lookout { at, watch, .. } => {
+                *at = s.point(*at);
+                *watch = s.point(*watch);
+            }
+            Post::Ambush { at, zone, .. } => {
+                *at = s.point(*at);
+                *zone = s.point(*zone);
+            }
+            Post::Window { at, fall_back } => {
+                *at = s.point(*at);
+                *fall_back = s.point(*fall_back);
+            }
+            Post::Barricade { at } => *at = s.point(*at),
+        }
+    }
+}
+
 /// A member of a gang. Put it on an NPC fighter.
 #[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]

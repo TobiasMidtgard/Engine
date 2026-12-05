@@ -29,9 +29,24 @@ fn combined(shifts: &mut MessageReader<WorldShift>) -> Option<WorldShift> {
 }
 
 /// A level heading (XZ, same length) in the new frame.
-fn level(s: &WorldShift, v: Vec3) -> Vec3 {
+pub(crate) fn level(s: &WorldShift, v: Vec3) -> Vec3 {
     let d = s.direction(v);
     Vec3::new(d.x, 0.0, d.z).normalize_or_zero() * v.length()
+}
+
+/// A yaw (radians about +Y, 0 faces -Z) in the new frame.
+pub(crate) fn yaw(s: &WorldShift, y: f32) -> f32 {
+    let f = level(s, Quat::from_rotation_y(y) * Vec3::NEG_Z);
+    if f.length_squared() < 1e-8 {
+        return y;
+    }
+    (-f.x).atan2(-f.z)
+}
+
+/// A point on the ground plane (X/Z) in the new frame.
+pub(crate) fn flat_point(s: &WorldShift, p: DVec2) -> DVec2 {
+    let q = s.point(DVec3::new(p.x, 0.0, p.y));
+    DVec2::new(q.x, q.z)
 }
 
 /// Fighters' homes, orders, destinations, chosen spots, memories, aim points, paths and dashes
@@ -155,4 +170,42 @@ pub(crate) fn shift_world_model(
         g.from = s.point(g.from);
         g.at = s.point(g.at);
     }
+}
+
+/// The RPG's people and places kept in world space: residents' spots, crossings, roads and
+/// holds, errands and fire alarms; raiders' woods, dens, dogs' posts, bandits' posts; and the
+/// road graph.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn shift_rpg(
+    mut shifts: MessageReader<WorldShift>,
+    mut residents: Query<&mut crate::days::ResidentState>,
+    mut errands: Query<&mut crate::errands::Errand>,
+    mut raiders: Query<&mut crate::raid::Raider>,
+    mut dens: Query<&mut crate::den::Denned>,
+    mut dogs: Query<&mut crate::guard::GuardDog>,
+    mut bandits: Query<&mut crate::camp::Bandit>,
+    mut roads: ResMut<crate::roads::NavRoads>,
+) {
+    let Some(s) = combined(&mut shifts) else {
+        return;
+    };
+    for mut r in &mut residents {
+        r.shift(&s);
+    }
+    for mut e in &mut errands {
+        e.task.shift(&s);
+    }
+    for mut r in &mut raiders {
+        r.shift(&s);
+    }
+    for mut d in &mut dens {
+        d.shift(&s);
+    }
+    for mut g in &mut dogs {
+        g.post = s.point(g.post);
+    }
+    for mut b in &mut bandits {
+        b.post.shift(&s);
+    }
+    roads.shift(&s);
 }

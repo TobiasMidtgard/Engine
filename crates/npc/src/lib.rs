@@ -291,6 +291,7 @@ impl Plugin for NpcPlugin {
                     shift::shift_agents,
                     shift::shift_wildlife,
                     shift::shift_world_model,
+                    shift::shift_rpg,
                 )
                     .in_set(WorldShiftSet::Apply),
             );

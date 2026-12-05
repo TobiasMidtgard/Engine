@@ -92,6 +92,14 @@ impl Denned {
         }
     }
 
+    /// Into a new frame (`WorldShift`).
+    pub(crate) fn shift(&mut self, s: &engine_world::WorldShift) {
+        self.bed = s.point(self.bed);
+        self.mouth = s.point(self.mouth);
+        self.veer = self.veer.map(|p| s.point(p));
+        self.last = self.last.map(|(p, t)| (s.point(p), t));
+    }
+
     fn set(&mut self, mood: DenMood, now: f64) {
         if self.mood != mood {
             self.mood = mood;

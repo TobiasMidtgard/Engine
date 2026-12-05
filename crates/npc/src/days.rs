@@ -363,6 +363,36 @@ pub struct ResidentState {
     run: bool,
 }
 
+impl ResidentState {
+    /// Into a new frame (`WorldShift`): its spot, crossing, road, hold, errand and alarm.
+    pub(crate) fn shift(&mut self, s: &engine_world::WorldShift) {
+        let p = |v: DVec3| s.point(v);
+        self.target = self.target.map(p);
+        self.facing = self.facing.map(|f| crate::shift::level(s, f));
+        if let Some(c) = &mut self.crossing {
+            c.0 = p(c.0);
+            c.1 = p(c.1);
+        }
+        for r in &mut self.road {
+            *r = crate::shift::flat_point(s, *r);
+        }
+        self.road_for = self.road_for.map(p);
+        if let Some(r) = &mut self.rise {
+            r.0 = p(r.0);
+            r.1 = r.1.map(|y| crate::shift::yaw(s, y));
+        }
+        if let Some(h) = &mut self.hold {
+            h.at = p(h.at);
+            h.yaw = h.yaw.map(|y| crate::shift::yaw(s, y));
+        }
+        self.errand.shift(s);
+        if let Some(a) = &mut self.alarm {
+            a.shift(s);
+        }
+        self.look = self.look.map(p);
+    }
+}
+
 /// A resident held in place for a step ([`ResidentState::hold`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Hold {

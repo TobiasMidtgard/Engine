@@ -142,6 +142,30 @@ pub struct ErrandProgress {
     pub goal: Option<DVec3>,
 }
 
+impl Task {
+    /// Into a new frame (`WorldShift`).
+    pub(crate) fn shift(&mut self, s: &engine_world::WorldShift) {
+        if let Task::GoTo { at, facing, .. } = self {
+            *at = s.point(*at);
+            *facing = facing.map(|f| crate::shift::level(s, f));
+        }
+    }
+}
+
+impl ErrandProgress {
+    /// Into a new frame (`WorldShift`).
+    pub(crate) fn shift(&mut self, s: &engine_world::WorldShift) {
+        if let Some(t) = &mut self.of {
+            t.shift(s);
+        }
+        for p in &mut self.stops {
+            *p = s.point(*p);
+        }
+        self.mark = self.mark.map(|p| s.point(p));
+        self.goal = self.goal.map(|p| s.point(p));
+    }
+}
+
 /// Talking distance: an asker stops this far from whom it asks (meters).
 pub const ASK_GAP_M: f64 = 1.4;
 /// An asker whose listener walks this far off goes after them again (meters).
@@ -325,6 +349,16 @@ pub struct Alarm {
 }
 
 impl Alarm {
+    /// Into a new frame (`WorldShift`).
+    pub(crate) fn shift(&mut self, s: &engine_world::WorldShift) {
+        self.fire = s.point(self.fire);
+        self.well = self.well.map(|p| s.point(p));
+        self.goal = self.goal.map(|p| s.point(p));
+        self.watch = self
+            .watch
+            .map(|(p, f)| (s.point(p), crate::shift::level(s, f)));
+    }
+
     pub fn new(fire: DVec3, now: f64) -> Self {
         Self {
             fire,

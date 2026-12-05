@@ -47,6 +47,7 @@ mod ground_cache;
 mod landscape;
 mod loops;
 mod meshgen;
+mod npc_roads;
 mod pack;
 mod paddock;
 mod paint_cache;
@@ -196,6 +197,10 @@ impl Plugin for Valley {
         zones::set_game_footprints(self.footprints.clone());
         if self.continent && self.planet {
             app.add_plugins(engine_continent::ContinentPlugin);
+            // NPCs plan long trips along the map's roads.
+            if self.modules {
+                npc_roads::add(app);
+            }
         }
         if let Some(m) = self.trees_within {
             app.insert_resource(scenery::TreeReach(m));

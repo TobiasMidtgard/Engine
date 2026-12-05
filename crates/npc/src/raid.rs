@@ -116,6 +116,12 @@ pub struct Raider {
 }
 
 impl Raider {
+    /// Into a new frame (`WorldShift`).
+    pub(crate) fn shift(&mut self, s: &engine_world::WorldShift) {
+        self.woods = self.woods.map(|p| s.point(p));
+        self.came_from = self.came_from.map(|p| s.point(p));
+    }
+
     pub fn new(fold: Entity) -> Self {
         Self {
             fold,
