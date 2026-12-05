@@ -1043,6 +1043,15 @@ pub fn emit_outputs(
             .unwrap_or_else(|| FlameShape::from_fuel(b.fuel0_kg));
         let center = shape.center(gt.translation());
         let top = shape.base(gt.translation()) + DVec3::Y * shape.height as f64;
+        // Its heat to the shared field, as the ground fire's: what people feel and flee
+        // (a hearth or a campfire, kept, does not alarm anyone).
+        if contained.is_none() && b.intensity > 0.05 {
+            heat.grid.modify_disc(
+                shape.base(gt.translation()),
+                shape.radius + 1.0,
+                600.0 * b.intensity.min(1.0),
+            );
+        }
         // Small fires burn less completely (cool edges, logs smoldering where they leave the
         // flames), so a campfire or torch makes up to half as much again smoke per kg as a
         // bonfire. (More, and a campfire's smoke filled the air around it as a thick veil.)
@@ -1115,7 +1124,40 @@ pub fn emit_outputs(
             });
         }
     }
+    // A room's heat over its floor (the field is flat: every storey's over the same
+    // ground), so whoever is in or beside a burning house feels it: its gas at head height
+    // or, once it has flashed over, flames.
+    for r in &rooms.rooms {
+        let gas = r.gas_c_at(r.floor_y + 1.6) - r.ambient_c;
+        let hot = if r.flashed_over && r.hrr_w > 0.0 {
+            gas.max(600.0)
+        } else {
+            gas
+        };
+        if hot < 5.0 {
+            continue;
+        }
+        let lo = heat.grid.cell_at(r.min);
+        let hi = heat.grid.cell_at(r.max);
+        for y in lo.y..=hi.y {
+            for x in lo.x..=hi.x {
+                let c = IVec2::new(x, y);
+                let at = heat.grid.cell_center3(c, r.floor_y + 0.5);
+                if !r.holds(at) {
+                    continue;
+                }
+                if let Some(v) = heat.grid.get_mut(c) {
+                    *v = v.max(hot);
+                }
+            }
+        }
+    }
     for (k, f) in rooms.flames.iter().enumerate() {
+        heat.grid.modify_disc(
+            f.top + (f.out * 0.5).as_dvec3(),
+            f.height_m.max(0.5) + 1.0,
+            500.0,
+        );
         // Out in the flame, clear of the wall: a light hard against it would burn the
         // facade white. Most of a window flame's heat goes up with its gas, not out as light.
         let at = f.top + (f.out * 1.2 + Vec3::Y * f.height_m * 0.4).as_dvec3();

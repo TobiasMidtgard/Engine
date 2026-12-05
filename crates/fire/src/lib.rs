@@ -536,6 +536,12 @@ mod tests {
         assert!(room.to_string().contains("hrr_kw"), "{room}");
         let hot = room["rooms"][0]["layer_c"].as_f64().unwrap_or(0.0);
         assert!(hot > 30.0, "{room}");
+        // People in and by the room feel it (residents flee heat in the shared field).
+        let felt = app
+            .world
+            .resource::<engine_world::HeatField>()
+            .sample(DVec3::new(1.5, 0.0, 1.0));
+        assert!(felt > 12.0, "heat field {felt}");
     }
 
     #[test]
