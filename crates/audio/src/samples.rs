@@ -2035,7 +2035,7 @@ impl FootstepSamples {
         // covers anything, and a puddle (or wading) is water whatever is under it.
         let snow = surfaces.snow();
         let cover = smooth(0.005, 0.07, cell.snow_m);
-        let puddle = smooth(0.002, 0.03, cell.puddle_m);
+        let puddle = crate::footstep::visible_puddle(cell.puddle_m);
         let (ground, path, path_t) = if cover >= 0.5 && dry.crunch < snow.crunch {
             (("snow", snow), "packed_snow", worn.packed)
         } else if (puddle >= 0.5 || wading_m > 0.05) && material != "water" {
@@ -2698,7 +2698,7 @@ mod tests {
                 })
                 .sum::<f32>()
         };
-        let shares: Vec<f32> = [0.3, 0.4, 0.5, 0.6, 0.7].map(path_power).to_vec();
+        let shares: Vec<f32> = [0.375, 0.5, 0.625, 0.75, 0.875].map(path_power).to_vec();
         assert!(shares.windows(2).all(|w| w[1] > w[0]), "{shares:?}");
         assert!((0.3..0.7).contains(&shares[2]), "{shares:?}");
         assert_eq!(share("grass", 1.0, &dry, 1_700.0), 1.0);
@@ -2764,7 +2764,7 @@ mod tests {
             c.sort_by(f32::total_cmp);
             c
         };
-        let wears = [0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0];
+        let wears = [0.0, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0];
         let all: Vec<Vec<f32>> = wears.iter().map(|&w| centroids(w)).collect();
         let median: Vec<f32> = all.iter().map(|c| c[c.len() / 2]).collect();
         // Rising with the wear (the path's take is a little brighter on ground not quite
@@ -2777,7 +2777,7 @@ mod tests {
         for (w, c) in wears.iter().zip(&all) {
             let (a, z) = (c[0], c[c.len() - 1]);
             assert!(z - a < 0.2 * (hi - lo), "{w}: {a}..{z}");
-            if (0.4..=0.6).contains(w) {
+            if (0.5..=0.75).contains(w) {
                 assert!(
                     a > lo + 0.1 * (hi - lo) && z < hi - 0.1 * (hi - lo),
                     "{w}: {a}..{z}"
@@ -2839,7 +2839,7 @@ mod tests {
         // Damp: every step plays an earth take with a mud take on it, onsets together, mud's
         // share of the power the path's mud share, rising with the wetness.
         let mut last = 0.0;
-        for wetness in [0.4, 0.5, 0.575, 0.65, 0.75] {
+        for wetness in [0.7, 0.72, 0.74, 0.76] {
             let mud = mud_of(wetness);
             assert!(
                 mud > LAYER_FROM && mud < 1.0 - LAYER_FROM,
@@ -2890,7 +2890,7 @@ mod tests {
             c.sort_by(f32::total_cmp);
             c
         };
-        let (dry, damp, soaked) = (centroids(0.0), centroids(0.575), centroids(1.0));
+        let (dry, damp, soaked) = (centroids(0.0), centroids(0.73), centroids(1.0));
         let (lo, hi) = (dry[15], soaked[15]);
         assert!(hi > lo * 1.4, "{lo} {hi}");
         let (a, z) = (damp[0], damp[29]);
@@ -2901,7 +2901,7 @@ mod tests {
         assert!(z - a < 0.3 * (hi - lo), "{a}..{z}");
         // Half worn and damp: the grass's take under both, at 1 - t of the power.
         let mut s = FootstepSamples::from_bank(b.clone());
-        let (_, r) = worn_step(&mut s, "grass", 0.5, &at(0.575), 11);
+        let (_, r) = worn_step(&mut s, "grass", 0.625, &at(0.73), 11);
         let top = r.unwrap().1;
         let hz: Vec<f32> = top.layers().map(tone_hz).collect();
         assert_eq!(hz.len(), 3, "{hz:?}");

@@ -17,9 +17,9 @@
 //! fresh snow covers whatever is under it, scorched grass crackles like ash, and frozen mud
 //! turns hard.
 //!
-//! Worn paths ([`engine_world::GroundWear`]) change it too: as wear passes about 0.5 a
-//! meadow's step turns to the dull thud and light grit of bare earth ([`WornPath`]), mud once
-//! the ground is wet, and trodden snow packs into a tight crunch that squeaks when it is
+//! Worn paths ([`engine_world::GroundWear`]) change it too: as the terrain shows bare earth
+//! (half of it at wear 0.625) a meadow's step turns to the dull thud and light grit of bare
+//! earth ([`WornPath`]), mud where the path looks muddy (the terrain's rule, [`visible_mud`]), and trodden snow packs into a tight crunch that squeaks when it is
 //! cold.
 
 use std::collections::BTreeMap;
@@ -326,9 +326,11 @@ impl SurfaceSound {
             self.splash += 0.12 * w * w;
             self.brightness *= 1.0 - 0.3 * w;
         }
-        let puddle = smooth(0.002, 0.03, cell.puddle_m);
+        // As much of the ground as looks under water splashes, a film less than a puddle.
+        let puddle = visible_puddle(cell.puddle_m);
         if puddle > 0.0 {
-            self.splash += 1.1 * puddle;
+            let deep = 0.6 + 0.4 * smooth(0.003, 0.03, cell.puddle_m);
+            self.splash += 1.1 * puddle * deep;
             self.thump *= 1.0 - 0.3 * puddle;
         }
         if cell.scorch > 0.0 {
@@ -458,11 +460,19 @@ impl FootstepSurfaces {
         } else {
             self.snow()
         };
-        let mud = smooth(0.3, 0.85, cell.wetness);
+        let mud = visible_mud(cell.wetness);
         match PathGround::of(material) {
             PathGround::Earth if t > 0.0 => WornPath {
                 t,
-                sound: self.named("path").blend(&self.named("mud"), mud),
+                sound: {
+                    let mut s = self.named("path").blend(&self.named("mud"), mud);
+                    // Pools in the soaked path's hollows: that share of the steps lands in
+                    // water.
+                    let pools = visible_pools(cell.wetness);
+                    s.splash += 0.9 * pools;
+                    s.thump *= 1.0 - 0.3 * pools;
+                    s
+                },
                 path: "path",
                 mud,
                 packed: t,
@@ -487,11 +497,84 @@ impl FootstepSurfaces {
     }
 }
 
-/// How far a path worn `wear` deep (0..1) has turned a step into the path's sound: none
-/// below 0.2, half at 0.5, all of it from 0.8 (smooth in between, so there is no line where it
-/// switches).
+/// How far a path worn `wear` deep (0..1) has turned a step into the path's sound: as much
+/// of it as the terrain shows bare (`terrain.wgsl`: earth from `smoothstep(0.45, 0.85, wear)`
+/// with the wear roughened by tufts and grain, about ±0.15, so bare patches show from about
+/// 0.3 and half the ground is bare at 0.65). Its average over that roughness, within 0.02:
+/// none below 0.25, half at 0.625, all of it at 1. Smooth, so there is no line where it
+/// switches.
 pub fn path_blend(wear: f32) -> f32 {
-    smooth(0.2, 0.8, wear)
+    smooth(0.25, 1.0, wear)
+}
+
+/// Samples across a surface's bumps (midpoints of `n` equal steps of 0..1).
+fn across(n: usize) -> impl Iterator<Item = f32> {
+    (0..n).map(move |k| (k as f32 + 0.5) / n as f32)
+}
+
+/// The terrain's `fill_low` (`terrain.wgsl`): how much of a spot `height` (0..1) high a layer
+/// of `amount` covers. Low spots fill first.
+fn fill_low(amount: f32, height: f32) -> f32 {
+    smooth(height - 0.12, height + 0.12, amount * 1.5 - 0.25)
+}
+
+/// A worn path's surface heights (the terrain flattens a path's bumps to 0..0.4) and mud's
+/// (0..0.6), as `terrain.wgsl` lays them.
+const PATH_BUMPS: f32 = 0.4;
+const MUD_BUMPS: f32 = 0.6;
+
+/// How much of a worn earth path looks like mud at `wetness` (0..1, the
+/// [`SurfaceCell`]'s), by the terrain's own rule (`terrain.wgsl`: mud is
+/// `wet * smoothstep(0.55, 0.9, wet) * 0.8` of soaked bare soil, laid into the path's low
+/// spots first), over the path's bumps. None up to about 0.68, then all of it by 0.8: a path
+/// squelches when it looks muddy, not while it only looks damp.
+pub fn visible_mud(wetness: f32) -> f32 {
+    let w = wetness.clamp(0.0, 1.0);
+    let amount = w * smooth(0.55, 0.9, w) * 0.8;
+    across(8)
+        .map(|h| fill_low(amount, h * PATH_BUMPS))
+        .sum::<f32>()
+        / 8.0
+}
+
+/// How much of a worn earth path at `wetness` lies under pools (`terrain.wgsl`: water stands
+/// in the hollows of soaked soil and mud up to `smoothstep(0.7, 1.0, wet) * 0.2` of their
+/// height, a mud-covered spot's height its mud's). None below about 0.78; about a quarter of
+/// a soaked path.
+pub fn visible_pools(wetness: f32) -> f32 {
+    let w = wetness.clamp(0.0, 1.0);
+    let line = smooth(0.7, 1.0, w) * 0.2;
+    if line * 0.5 < 0.01 {
+        return 0.0;
+    }
+    let amount = w * smooth(0.55, 0.9, w) * 0.8;
+    let mut sum = 0.0;
+    for h in across(8).map(|h| h * PATH_BUMPS) {
+        let mud = fill_low(amount, h) * 0.9;
+        let water = line * mud.max(0.5);
+        if water < 0.01 {
+            continue;
+        }
+        for m in across(8).map(|m| m * MUD_BUMPS) {
+            let at = h + (m - h) * mud;
+            sum += smooth(water + 0.01, water - 0.04, at);
+        }
+    }
+    sum / 64.0
+}
+
+/// How much of the ground looks under water with `depth_m` of standing water on it
+/// (`terrain.wgsl`: water from 0.5 mm, its edge raggedly ±1 cm, covering where that is over
+/// 1.5 cm deep), averaged over the edge's raggedness. A fifth of the ground at 1 mm, half at
+/// about 8 mm, all of it from about 2.5 cm.
+pub fn visible_puddle(depth_m: f32) -> f32 {
+    if depth_m <= 0.0005 {
+        return 0.0;
+    }
+    across(16)
+        .map(|n| smooth(0.0, 0.015, depth_m + (n - 0.5) * 0.02))
+        .sum::<f32>()
+        / 16.0
 }
 
 /// What a material wears to under many feet, as a footstep hears it. Mirrors the terrain's
@@ -1986,7 +2069,7 @@ mod tests {
             "path {b_path} dirt {b_dirt}"
         );
         // Half worn is half of each, and no step of wear makes a jump.
-        let half = worn("grass", 0.5, &dry);
+        let half = worn("grass", 0.625, &dry);
         assert!(
             (half.rustle - 0.5 * grass.rustle).abs() < 0.05,
             "{}",
@@ -2029,11 +2112,61 @@ mod tests {
             "grass",
             1.0,
             &SurfaceCell {
-                wetness: 0.55,
+                wetness: 0.73,
                 ..Default::default()
             },
         );
         assert!(damp.suction > 0.1 && damp.suction < path.suction);
+    }
+
+    /// A path sounds like it looks (`terrain.wgsl`): damp earth stays earth until the picture
+    /// turns it to mud, a soaked path splashes in its pools, and a step splashes where the
+    /// ground looks under water, not only in deep water.
+    #[test]
+    fn mud_and_puddles_are_heard_where_they_are_seen() {
+        let at = |wetness: f32, puddle_m: f32| SurfaceCell {
+            wetness,
+            puddle_m,
+            ..Default::default()
+        };
+        let mats = SurfaceMaterials::default();
+        let m = mats.get(mats.id("grass").unwrap());
+        let surfaces = FootstepSurfaces::default();
+        let mud_at = |w: f32| surfaces.worn_path(m, 1.0, &at(w, 0.0)).mud;
+        // Looks damp: no mud. Looks muddy: all mud.
+        assert_eq!(visible_mud(0.6), 0.0);
+        assert_eq!(mud_at(0.6), 0.0);
+        assert!(mud_at(0.72) > 0.2 && mud_at(0.72) < 0.7, "{}", mud_at(0.72));
+        assert!(mud_at(0.85) > 0.97);
+        let mut last = 0.0;
+        for k in 0..=50 {
+            let v = visible_mud(k as f32 / 50.0);
+            assert!(v >= last - 1e-6 && v - last < 0.25);
+            last = v;
+        }
+        // Pools only on a soaked path, about a quarter of it.
+        assert_eq!(visible_pools(0.7), 0.0);
+        assert!(
+            (0.15..0.4).contains(&visible_pools(1.0)),
+            "{}",
+            visible_pools(1.0)
+        );
+        let soaked = worn("grass", 1.0, &at(1.0, 0.0));
+        let muddy = worn("grass", 1.0, &at(0.8, 0.0));
+        assert!(
+            soaked.splash > muddy.splash + 0.15,
+            "{} {}",
+            soaked.splash,
+            muddy.splash
+        );
+        // Standing water: a film is a few wet patches, a centimetre a puddle.
+        assert_eq!(visible_puddle(0.0004), 0.0);
+        assert!(visible_puddle(0.001) < 0.3);
+        assert!((0.4..0.75).contains(&visible_puddle(0.008)));
+        assert!(visible_puddle(0.025) > 0.97);
+        let grass = |d: f32| worn("grass", 0.0, &at(0.0, d)).splash;
+        assert!(grass(0.01) > 0.4, "{}", grass(0.01));
+        assert!(grass(0.001) < grass(0.01) * 0.4);
     }
 
     #[test]

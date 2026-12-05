@@ -18,11 +18,14 @@ the same grass sounds different wet, frozen, snowed on or burnt.
   speed). The ground's state (`SurfaceLayers`) changes them: wet ground
   squelches, puddles splash, snow cover crunches over whatever is under it, burnt ground
   crackles, mud freezes hard below 0 °C, and wading drags through water. Worn paths
-  (`GroundWear`) change them too: from about wear 0.5 a meadow, leaf litter or soil sounds
-  like trodden bare earth (the `path` surface: a full dull thud, a firm heel, a toe scrape
-  and a little grit), mud as the ground gets wet, and trodden snow packs into a short, tight,
+  (`GroundWear`) change them too: as the terrain shows bare earth through a meadow, leaf
+  litter or soil (from about wear 0.3, half at 0.625), it sounds like trodden bare earth (the `path` surface: a full dull thud, a firm heel, a toe scrape
+  and a little grit), mud where the path looks muddy (wetness from about 0.68, all by 0.8)
+  with splashes from the pools in a soaked path's hollows, and trodden snow packs into a short, tight,
   squeaky crunch (`packed_snow`), as does snow lying on a path. The blend is smooth
-  (`footstep::path_blend`: none below 0.2, all from 0.8); mud, sand, gravel and hard ground
+  (`footstep::path_blend`: none below 0.25, all at 1). Mud, pools and puddles follow the
+  terrain's own rules (`visible_mud`, `visible_pools`, `visible_puddle`), so a step splashes
+  where the ground looks under water (half the ground at about 8 mm). Mud, sand, gravel and hard ground
   sound the same worn. With recordings, a share of the steps rising with the wear plays the
   path's takes: bare earth has no recordings, so it borrows gravel's under a 1.8 kHz low-pass,
   cut to 0.3 s; packed snow plays snow's cut to 0.2 s, brighter and higher; a soaked path

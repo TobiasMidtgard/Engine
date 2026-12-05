@@ -12,8 +12,10 @@
 //! `<ground>_w<wear>_synth.wav` (the same steps synthesized only); `grass_ab.wav` (wear 0,
 //! 0.5, 1 a second apart), `snow_ab.wav`, `mild_snow_ab.wav`, `wet_ab.wav` (0, 1),
 //! `grass_walk24_w<wear>.wav` (24 steps on grass worn 0, 0.5 and 1, for how alike its steps
-//! are), `path_walk24_wet<wetness>.wav` (24 steps on the worn path at wetness 0, 0.45, 0.575,
-//! 0.7 and 1: dry earth through damp to mud), `damp_w<wear>.wav` (wetness 0.575, half mud),
+//! are), `path_walk24_wet<wetness>.wav` (24 steps on the worn path at wetness 0, 0.7, 0.73,
+//! 0.76 and 1: dry earth through damp to mud), `damp_w<wear>.wav` (wetness 0.73, half mud),
+//! `rain_path.wav` (30 steps on the worn path from dry to soaked), `puddle_steps.wav` (wet
+//! grass into standing water 0 to 40 mm deep),
 //! `crossing.wav` (twenty steps along a meadow that wears from untouched to a bare path and
 //! back) and `wheels.wav` (a car's tyre at 8 m/s across a meadow, onto a worn path and off,
 //! then on powder snow onto a packed track, at -8 °C). Without the fetched recordings the
@@ -41,13 +43,27 @@ fn walk(
     surfaces: &FootstepSurfaces,
     samples: Option<&mut FootstepSamples>,
 ) -> Vec<f32> {
+    let steps: Vec<(f32, SurfaceCell)> = wears.iter().map(|w| (*w, *cell)).collect();
+    walk_on(ground, &steps, temperature_c, surfaces, samples)
+}
+
+/// Walking steps on `ground`, the k-th worn `steps[k].0` deep in the ground's state
+/// `steps[k].1`.
+fn walk_on(
+    ground: &str,
+    steps: &[(f32, SurfaceCell)],
+    temperature_c: f32,
+    surfaces: &FootstepSurfaces,
+    samples: Option<&mut FootstepSamples>,
+) -> Vec<f32> {
     let mats = SurfaceMaterials::default();
     let material = mats.get(mats.id(ground).expect("a default material"));
-    let len = wears.len() as f32 * GAP_S + 1.2;
+    let len = steps.len() as f32 * GAP_S + 1.2;
     let mut track = vec![0.0f32; (len * FS) as usize];
     let dry = surfaces.get(material);
     let mut samples = samples;
-    for (k, &wear) in wears.iter().enumerate() {
+    for (k, (wear, cell)) in steps.iter().enumerate() {
+        let (wear, cell) = (*wear, cell);
         let worn = surfaces.worn_path(material, wear, cell);
         let sound = worn.apply(&dry).with_state(
             cell,
@@ -123,9 +139,9 @@ fn main() {
         wetness: 1.0,
         ..Default::default()
     };
-    // Damp: half the worn path's earth has turned to mud (wetness 0.575).
+    // Damp: half the worn path's earth has turned to mud (wetness 0.73).
     let damp = SurfaceCell {
-        wetness: 0.575,
+        wetness: 0.73,
         ..Default::default()
     };
     let cases: [(&str, &str, &SurfaceCell, f32, &[f32]); 5] = [
@@ -186,9 +202,9 @@ fn main() {
         let name = format!("grass_walk24_w{w:.1}.wav");
         write_wav(&out.join(name), &long, 1, FS as u32).expect("write");
     }
-    // 24 steps on the worn path (wear 1) as it gets wetter: dry earth, a quarter, half and
+    // 24 steps on the worn path (wear 1) as it gets wetter: dry earth, a fifth, half and
     // most of the way to mud, and soaked.
-    for wetness in [0.0, 0.45, 0.575, 0.7, 1.0] {
+    for wetness in [0.0, 0.7, 0.73, 0.76, 1.0] {
         let cell = SurfaceCell {
             wetness,
             ..Default::default()
@@ -205,6 +221,36 @@ fn main() {
         let name = format!("path_walk24_wet{wetness:.3}.wav");
         write_wav(&out.join(name), &long, 1, FS as u32).expect("write");
     }
+    // A worn path through a shower, 30 steps from dry to soaked: it turns to mud, then pools,
+    // where the picture does.
+    let rain: Vec<(f32, SurfaceCell)> = (0..30)
+        .map(|k| {
+            let cell = SurfaceCell {
+                wetness: k as f32 / 29.0,
+                ..Default::default()
+            };
+            (1.0, cell)
+        })
+        .collect();
+    let mut samples = FootstepSamples::from_bank(bank.clone());
+    let rain_path = walk_on("grass", &rain, 12.0, &surfaces, Some(&mut samples));
+    write_wav(&out.join("rain_path.wav"), &rain_path, 1, FS as u32).expect("write");
+    // Across wet grass into ever deeper standing water, two steps each: none, 1, 3, 6, 10,
+    // 15, 25 and 40 mm.
+    let puddles: Vec<(f32, SurfaceCell)> = [0.0, 0.001, 0.003, 0.006, 0.01, 0.015, 0.025, 0.04]
+        .iter()
+        .flat_map(|d| {
+            let cell = SurfaceCell {
+                wetness: 0.8,
+                puddle_m: *d,
+                ..Default::default()
+            };
+            [(0.0, cell), (0.0, cell)]
+        })
+        .collect();
+    let mut samples = FootstepSamples::from_bank(bank.clone());
+    let puddle_steps = walk_on("grass", &puddles, 12.0, &surfaces, Some(&mut samples));
+    write_wav(&out.join("puddle_steps.wav"), &puddle_steps, 1, FS as u32).expect("write");
     let mut samples = FootstepSamples::from_bank(bank);
     let crossing = walk("grass", &wears, &dry, 12.0, &surfaces, Some(&mut samples));
     write_wav(&out.join("crossing.wav"), &crossing, 1, FS as u32).expect("write");
