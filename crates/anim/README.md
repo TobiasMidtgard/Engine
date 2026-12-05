@@ -401,7 +401,12 @@ compresses and stretches.
   chest, a shrug, hands together, pointing: `talk_gesture`, `talk_gesture_kind`); the
   listener turns to the speaker and nods at phrase ends. `ConversationCamera` (or the
   `anim.talk_camera` API) frames whoever speaks over the other's shoulder, keeping to one
-  side of the line and cutting on each new line.
+  side of the line and cutting on each new line. Each mood is strong enough to read across
+  a room: a smile with raised cheeks, anger's lowered knitted brows and lifted lip, fear's
+  raised brows and wide eyes (also on Biped face rigs), sadness's lifted inner brows and
+  drooping mouth, pain's squinting grimace. The tongue (a joint ending in `tongue`) is
+  shaded as inside the mouth (`SkinVertex::cavity`), so it no longer mirrors the sky.
+  `talk_shots moods` draws the same line said in each mood.
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

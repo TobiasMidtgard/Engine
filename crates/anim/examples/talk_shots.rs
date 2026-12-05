@@ -9,7 +9,7 @@
 //! (a lookout keeping watch, bandits running scared, one cowering).
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire|mill> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire|mill|moods> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -540,6 +540,27 @@ fn main() {
                 );
                 s.run(1.3);
                 s.shoot_as_is(&out.join("ots_b_after.png"));
+            }
+        }
+        "moods" => {
+            // One woman says the same line in each mood, a close shot of her face partway
+            // through each. `off`: said with no mood.
+            let a = s.person(DVec3::new(0.0, 0.0, 0.0), 0.0, 41);
+            let b = s.person(DVec3::new(0.0, 0.0, -1.5), std::f32::consts::PI, 44);
+            s.ready();
+            for mood in ["neutral", "happy", "angry", "afraid", "sad", "pained"] {
+                let said = if off { "" } else { mood };
+                s.say(a, "Go round by the mill, not over the bridge.", b, said);
+                s.run(1.25);
+                let head = s.head(a);
+                s.fov(20.0);
+                s.shoot(
+                    &out.join(format!("mood_{mood}_{when}.png")),
+                    head + DVec3::new(0.12, 0.08, -0.75),
+                    head + DVec3::new(0.0, 0.06, 0.0),
+                );
+                // Let the line end and the face settle before the next.
+                s.run(2.85);
             }
         }
         "fp" => {

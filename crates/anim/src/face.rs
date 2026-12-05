@@ -285,6 +285,7 @@ impl FaceRig {
         );
         let lids = c.lids.clamp(0.0, 1.0);
         let squint = c.squint.clamp(0.0, 1.0);
+        let wide = c.wide.clamp(0.0, 1.0);
         let k = self.scale;
         let mut edits: Vec<Xf> = Vec::with_capacity(self.joints.len());
         for j in &self.joints {
@@ -296,16 +297,19 @@ impl FaceRig {
                 ),
                 Role::LidTop(s) => {
                     // Follows the eye up and down; closing turns it down over the eye.
-                    let angle =
-                        0.6 * gaze.y - self.lid_travel[0] * (lids + 0.2 * squint * (1.0 - lids));
+                    // Wide (fear, a shout's start) lifts it off the iris.
+                    let angle = 0.6 * gaze.y
+                        - self.lid_travel[0] * (lids + 0.2 * squint * (1.0 - lids))
+                        + self.lid_travel[0] * 0.22 * wide * (1.0 - lids);
                     about(
                         self.eyes[s].unwrap_or(j.rest.t),
                         Quat::from_axis_angle(right, angle),
                     )
                 }
                 Role::LidBottom(s) => {
-                    let angle =
-                        0.3 * gaze.y + self.lid_travel[1] * (lids + 0.8 * squint * (1.0 - lids));
+                    let angle = 0.3 * gaze.y
+                        + self.lid_travel[1] * (lids + 0.45 * squint * (1.0 - lids))
+                        - self.lid_travel[1] * 0.15 * wide * (1.0 - lids);
                     about(
                         self.eyes[s].unwrap_or(j.rest.t),
                         Quat::from_axis_angle(right, angle),
@@ -712,16 +716,21 @@ fn talk_face(c: &mut FaceControls, t: &crate::talk::TalkFace, x: f32) {
         t.mood(Mood::Sad) * x,
         t.mood(Mood::Pained) * x,
     );
-    c.corners_up += 0.0035 * happy - 0.001 * angry - 0.0028 * sad - 0.0012 * pained;
-    c.cheeks += 0.003 * happy;
-    c.squint = (c.squint + 0.25 * happy + 0.35 * angry + 0.55 * pained).min(1.0);
-    c.brow_inner += -0.005 * angry + 0.006 * afraid + 0.0045 * sad - 0.003 * pained;
-    c.brow_outer += 0.001 * happy - 0.002 * angry + 0.003 * afraid - 0.001 * sad;
-    c.brow_knit += 0.004 * angry + 0.002 * afraid + 0.002 * sad + 0.004 * pained;
-    c.upper_lip += 0.002 * angry + 0.0015 * pained;
-    c.corners_out += 0.002 * afraid + 0.003 * pained;
-    c.lids = c.lids.max(0.12 * sad);
-    c.wide = (0.7 * afraid).min(1.0);
+    // Strong enough to read across a room (the earlier few millimetres left every mood
+    // looking alike): a smile lifts and widens the corners and raises the cheeks; anger drops
+    // and knits the inner brows and lifts the upper lip; fear lifts the whole brow, knits it
+    // and opens the eyes wide; sadness lifts the inner brow, drops the outer, turns the
+    // mouth down and lowers the lids; pain knits the brows, squints and pulls a grimace.
+    c.corners_up += 0.011 * happy - 0.002 * angry - 0.001 * afraid - 0.0065 * sad - 0.002 * pained;
+    c.corners_out += 0.003 * happy + 0.004 * afraid + 0.006 * pained;
+    c.cheeks += 0.008 * happy + 0.002 * pained;
+    c.squint = (c.squint + 0.3 * happy + 0.35 * angry + 0.6 * pained).min(1.0);
+    c.brow_inner += -0.009 * angry + 0.010 * afraid + 0.008 * sad - 0.002 * pained;
+    c.brow_outer += 0.001 * happy + 0.001 * angry + 0.005 * afraid - 0.003 * sad;
+    c.brow_knit += 0.007 * angry + 0.004 * afraid + 0.003 * sad + 0.007 * pained;
+    c.upper_lip += 0.003 * angry + 0.003 * pained;
+    c.lids = c.lids.max(0.22 * sad);
+    c.wide = c.wide.max(afraid.min(1.0));
     // Brows up on stressed words and a question's end.
     c.brow_inner += 0.004 * t.brows;
     c.brow_outer += 0.003 * t.brows;
@@ -1029,5 +1038,33 @@ mod tests {
             );
             assert!(c.lids < 0.9);
         }
+    }
+
+    #[test]
+    fn moods_are_strong_enough_to_tell_apart() {
+        let face = |i: usize| {
+            let mut t = crate::talk::TalkFace::default();
+            t.moods[i] = 1.0;
+            let mut c = FaceControls::default();
+            talk_face(&mut c, &t, 1.0);
+            c
+        };
+        // Neutral, happy, angry, afraid, sad, pained.
+        let happy = face(1);
+        assert!(happy.corners_up > 0.008 && happy.cheeks > 0.006, "a smile");
+        let angry = face(2);
+        assert!(
+            angry.brow_inner < -0.007 && angry.brow_knit > 0.005,
+            "brows down"
+        );
+        let afraid = face(3);
+        assert!(afraid.wide > 0.99 && afraid.brow_inner > 0.008, "wide-eyed");
+        let sad = face(4);
+        assert!(
+            sad.corners_up < -0.005 && sad.brow_inner > 0.006,
+            "mouth down"
+        );
+        let pained = face(5);
+        assert!(pained.squint > 0.5 && pained.brow_knit > 0.005, "a grimace");
     }
 }

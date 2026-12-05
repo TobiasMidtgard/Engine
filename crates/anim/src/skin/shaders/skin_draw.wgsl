@@ -82,6 +82,7 @@ struct VertexOut {
     @location(8) activation: f32,
     @location(9) @interpolate(flat) material: u32,
     @location(10) shell: vec2<f32>,  // shell height (0 = the skin), shells drawn over it (0/1)
+    @location(11) cavity: f32,  // shut in from the sky (inside the mouth)
 };
 
 @vertex
@@ -118,6 +119,7 @@ fn vs_main(in: VertexIn) -> VertexOut {
     out.pattern = in.pattern;
     out.shell = vec2<f32>(h, select(0.0, 1.0, in.extra.w > 0u));
     out.axis = in.axis.xyz;
+    out.cavity = in.axis.w;
     out.mask = in.mask;
     out.tension = tension;
     out.activation = in.normal_activation.w;
@@ -323,7 +325,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     s.reflectance = surf.extra.w;
     s.normal = n;
     s.subsurface = max(surf.extra.z, mat.params.z * skin);
-    s.occlusion = 1.0 - compress * 0.25;
+    s.occlusion = (1.0 - compress * 0.25) * (1.0 - 0.92 * in.cavity);
     if (shell_h > 0.0) {
         // Light scatters through the coat; strands deep in it see less sky.
         s.subsurface = max(s.subsurface, 0.35);

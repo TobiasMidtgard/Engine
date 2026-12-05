@@ -1056,7 +1056,7 @@ impl SkinningFeature {
                 _pad: [0.0; 2],
                 color: v.color.to_array(),
                 pattern: v.pattern.extend(v.fur).to_array(),
-                axis: v.axis.extend(0.0).to_array(),
+                axis: v.axis.extend(v.cavity).to_array(),
                 mask: v.mask.to_array(),
             });
         }

@@ -48,6 +48,9 @@ pub struct SkinVertex {
     /// How much fur grows here, 0..1 of the material's [`SkinMaterial::fur_length`] (0 on
     /// noses, pads, eyes and anything without fur).
     pub fur: f32,
+    /// How shut in from the sky this spot is, 0..1 (inside the mouth: the tongue); it dims the
+    /// sky's light and reflection there.
+    pub cavity: f32,
 }
 
 impl Default for SkinVertex {
@@ -63,6 +66,7 @@ impl Default for SkinVertex {
             axis: Vec3::Y,
             mask: Vec4::ZERO,
             fur: 0.0,
+            cavity: 0.0,
         }
     }
 }

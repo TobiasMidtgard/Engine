@@ -435,6 +435,7 @@ impl Body {
                 axis: axis.normalize_or(Vec3::Y),
                 mask: mask / paint_w.max(1e-6),
                 fur: fur / paint_w.max(1e-6),
+                cavity: 0.0,
             });
         }
         self.add_muscles(&mut mesh);

@@ -564,7 +564,8 @@ fn skin_likeness([r, g, b]: [f32; 3]) -> f32 {
 }
 
 /// Fill each vertex's detail mask (x cloth, y skin, z veins, w sheen) from its surface's base
-/// color texture. Heads and hair cards get skin detail but never cloth folds.
+/// color texture, and mark the tongue as in the mouth's shade. Heads and hair cards get skin
+/// detail but never cloth folds.
 fn classify_detail(mesh: &mut SkinnedMesh, materials: &[ImportedMaterial], images: &[Image]) {
     let surfaces = vertex_surfaces(mesh);
     let joints: Vec<String> = main_joints(mesh).into_iter().map(String::from).collect();
@@ -589,6 +590,10 @@ fn classify_detail(mesh: &mut SkinnedMesh, materials: &[ImportedMaterial], image
             0.0
         };
         v.mask = Vec4::new(cloth, skin, veins, cloth * 0.5);
+        // The tongue lies in the mouth's shadow: without this it mirrors the open sky (blue).
+        if joint.to_ascii_lowercase().ends_with("tongue") {
+            v.cavity = 0.85;
+        }
     }
 }
 
