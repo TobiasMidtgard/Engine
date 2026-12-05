@@ -262,8 +262,6 @@ pub fn write(world: &mut World, id: &str) -> Result<(), String> {
     if world.contains_resource::<engine_script::story::StoryFacts>() {
         engine_script::quest_world::pull_rpg_facts(world);
     }
-    // The rooms alight now (the fire module keeps none of its fires in a save).
-    crate::burning::remember(world);
     let mut card = engine_ui::saves::current_slot(world, id);
     card.kind = ui_kind(kind);
     if card.chapter.is_empty() {
@@ -390,8 +388,6 @@ fn finish_load(world: &mut World) {
         p.autosave_in = 0.0;
         p.since_autosave = 0.0;
     }
-    // A house that was burning at the save burns again.
-    crate::burning::rekindle(world);
     flow::start_play(world);
 }
 
@@ -628,7 +624,6 @@ mod tests {
         if let Some(site) = site {
             app.insert_resource(site);
             app.add_plugins(engine_fire::FirePlugin);
-            crate::burning::register(&mut app);
         }
         app.insert_resource(GameArgs {
             saves: Some(dir.to_path_buf()),
@@ -1164,7 +1159,8 @@ mod tests {
     /// Wave 2's bar: a save in the middle of the Valley opening (the cellar rat dead, Kit Fenn
     /// dead on the floor and his case in the pack, the tavern on fire) comes back as it was
     /// after more play (out on the river road, the outrider's coat given): the quest at the
-    /// fire, the dead still dead, the case kept, the coat not yet given, the fire written down.
+    /// fire, the dead still dead, the case kept, the coat not yet given, the house burning again
+    /// (after the fire was put out).
     #[test]
     fn a_save_in_the_burning_tavern_comes_back_burning() {
         use engine_fire::rooms::RoomFires;
@@ -1244,6 +1240,16 @@ mod tests {
         // Hidden in the cellar from the grey coats at the door; they set the house alight
         // going.
         app.update_n(30);
+        if quest(&mut app.world)["active"] == json!(["hiding"]) {
+            // The wardens' search ("wardens.search") ends; NPC AI says so after walking the
+            // rooms.
+            app.world.write_message(engine::world::StoryEvent {
+                kind: "searched".into(),
+                item: "wardens.search".into(),
+                ..Default::default()
+            });
+            app.update_n(10);
+        }
         let q = quest(&mut app.world);
         assert_eq!(q["active"], json!(["fire"]), "{q}");
         for went in ["door", "hidden"] {
@@ -1266,19 +1272,16 @@ mod tests {
         assert!(alight(&app.world), "the common room burns");
         write(&mut app.world, "mid_opening").unwrap();
         app.update();
-        let saved = app.world.resource::<crate::burning::HouseFires>().clone();
-        assert!(
-            saved.burning().any(|f| f.room == crate::tavern::COMMON),
-            "{saved:?}"
-        );
 
         // More play: out by the river, onto the road; the outrider's coat given.
         stand(&mut app.world, "river_bank");
         app.update_n(30);
         assert_eq!(quest(&mut app.world)["active"], json!(["road"]));
         assert!(has(&app.world, "outrider_coat"));
-        app.world
-            .insert_resource(crate::burning::HouseFires::default());
+        // And the fire put out (as if it had burnt out by now).
+        call_api(&mut app.world, "fire.reset", json!({})).unwrap();
+        app.update_n(5);
+        assert!(!alight(&app.world), "out");
 
         app.world.write_message(LoadRequest {
             slot: "mid_opening".into(),
@@ -1288,16 +1291,14 @@ mod tests {
         assert_eq!(quest(w)["active"], json!(["fire"]), "back in the fire");
         assert!(has(w, "kits_case"), "the case kept");
         assert!(!has(w, "outrider_coat"), "the coat not given yet");
-        assert_eq!(
-            w.resource::<crate::burning::HouseFires>(),
-            &saved,
-            "the burning rooms as saved"
-        );
-        assert_eq!(
-            crate::burning::rekindle(w),
-            0,
-            "still burning here: lit once"
-        );
+        for _ in 0..300 {
+            if alight(&app.world) {
+                break;
+            }
+            app.update();
+        }
+        assert!(alight(&app.world), "the common room burns again, as saved");
+        let w = &mut app.world;
         assert_eq!(named(w, "Kit Fenn"), Some(kit), "the same Kit");
         assert_eq!(w.get::<crate::people::Fallen>(kit).unwrap().cause, "bolt");
         app.update_n(5);

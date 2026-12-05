@@ -817,7 +817,8 @@ fn yard_things(commands: &mut Commands) {
         [0.7, 0.9, 0.7],
         0.0,
     );
-    // The fence: posts every 2 m round 32 x 28 m, two rails, a gate gap in front.
+    // The fence: posts every 2 m round 32 x 28 m, two rails, a gate gap in front and one on
+    // the east side facing the sheepfold's gate.
     let (x0, x1, z0, z1) = (-16.0_f64, 16.0_f64, -14.0_f64, 14.0_f64);
     let post = mat(MaterialPreset::Bark, [0.75, 0.65, 0.55]);
     let rail = dark_wood();
@@ -830,10 +831,13 @@ fn yard_things(commands: &mut Commands) {
         }
         x += 2.0;
     }
+    let fold_z = crate::sheepfold::FOLD.z;
     let mut z = z0 + 2.0;
     while z < z1 - 1e-6 {
         posts.push(DVec3::new(x0, 0.0, z));
-        posts.push(DVec3::new(x1, 0.0, z));
+        if (z - fold_z).abs() > 1.0 {
+            posts.push(DVec3::new(x1, 0.0, z));
+        }
         z += 2.0;
     }
     for p in &posts {
@@ -847,10 +851,13 @@ fn yard_things(commands: &mut Commands) {
         );
     }
     // Rails: whole sides, the front in two halves either side of the gate.
-    let rails: [(DVec3, f32, f32); 5] = [
+    // The east gap: from the post before the fold's gate to the one after it.
+    let (g0, g1) = (fold_z - 2.0, fold_z + 2.0);
+    let rails: [(DVec3, f32, f32); 6] = [
         (DVec3::new(0.0, 0.0, z0), 32.0, 0.0),
         (DVec3::new(x0, 0.0, 0.0), 28.0, 90.0),
-        (DVec3::new(x1, 0.0, 0.0), 28.0, 90.0),
+        (DVec3::new(x1, 0.0, (z0 + g0) * 0.5), (g0 - z0) as f32, 90.0),
+        (DVec3::new(x1, 0.0, (g1 + z1) * 0.5), (z1 - g1) as f32, 90.0),
         (DVec3::new(-8.8, 0.0, z1), 14.4, 0.0),
         (DVec3::new(8.8, 0.0, z1), 14.4, 0.0),
     ];

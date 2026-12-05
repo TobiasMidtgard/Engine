@@ -27,7 +27,6 @@
 mod arena;
 mod beds;
 mod builder;
-mod burning;
 mod doors;
 mod farmer;
 mod flow;
@@ -224,7 +223,6 @@ fn main() {
     engine_ui::kit::brass::install(&mut app.world.resource_mut::<engine_ui::Theme>());
     screens::register(&mut app);
     saves::register(&mut app);
-    burning::register(&mut app);
     map::register(&mut app);
     hud::register(&mut app);
     sheepfold::register(&mut app);

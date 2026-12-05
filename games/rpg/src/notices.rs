@@ -1,5 +1,5 @@
 //! Notice boards: notices pinned where travellers stop (Halfbell's, outside its gate). Each
-//! notice is a record (`assets/records/rpg/notices.json`: board, kind, title, text, from, a
+//! notice is a record (`assets/records/rpg/notices.json`: board, sort, title, text, from, a
 //! reward, a quest); the story pins more and takes them down with `game.notice`. Using a
 //! board opens it on the screen (`rpg_notices`); the story hears the `use` of the board by
 //! its name, as with anything used. Taking a job or a bounty off the board is a `take` of
@@ -33,8 +33,9 @@ pub struct Notice {
     pub id: String,
     /// The board it hangs on (`halfbell`).
     pub board: String,
-    /// `job`, `bounty`, `notice` or `news`: jobs and bounties can be taken.
-    pub kind: String,
+    /// `job`, `bounty`, `notice` or `news`: jobs and bounties can be taken. (Not `kind`: in
+    /// the records a record's own `kind` names its record kind.)
+    pub sort: String,
     pub title: String,
     pub text: String,
     /// Who put it up.
@@ -47,7 +48,7 @@ pub struct Notice {
 
 impl Notice {
     pub fn can_take(&self) -> bool {
-        matches!(self.kind.as_str(), "job" | "bounty")
+        matches!(self.sort.as_str(), "job" | "bounty")
     }
 }
 
@@ -202,9 +203,9 @@ fn board_title(board: &str) -> String {
         .unwrap_or_default()
 }
 
-/// A pinned sheet: its kind, title, text, who put it up, the reward, and Take for a job.
+/// A pinned sheet: its sort, title, text, who put it up, the reward, and Take for a job.
 fn sheet(n: &Notice, i: usize) -> El {
-    let (label, label_color) = match n.kind.as_str() {
+    let (label, label_color) = match n.sort.as_str() {
         "bounty" => ("WANTED", Colors::bad_ink()),
         "job" => ("WORK", Colors::good_ink()),
         "news" => ("NEWS", Colors::ink_dim()),
@@ -417,10 +418,10 @@ pub fn register(app: &mut App) {
         .add_systems(Update, (prompt_boards, use_boards));
     app.register_api(
         "game.notice",
-        "Pins a notice on a board, or takes one down: {board: halfbell, id, kind: job | bounty | \
+        "Pins a notice on a board, or takes one down: {board: halfbell, id, sort: job | bounty | \
          notice | news, title, text, from, reward (chits), quest (started when it is taken)} \
          pins; {id, remove: true} takes it down. {board} alone lists what hangs there.",
-        r#"{"board": "halfbell", "id": "wolf_bounty", "kind": "bounty", "title": "Wolves", "text": "Two chits a pelt.", "from": "The Valley", "reward": 2}"#,
+        r#"{"board": "halfbell", "id": "wolf_bounty", "sort": "bounty", "title": "Wolves", "text": "Two chits a pelt.", "from": "The Valley", "reward": 2}"#,
         |world, args: Value| {
             let id = args.get("id").and_then(Value::as_str).map(str::to_string);
             let remove = args.get("remove").and_then(Value::as_bool) == Some(true);
@@ -448,7 +449,7 @@ pub fn register(app: &mut App) {
             let board = args.get("board").and_then(Value::as_str).unwrap_or("halfbell");
             let list: Vec<Value> = on_board(world, board)
                 .iter()
-                .map(|n| json!({"id": n.id, "kind": n.kind, "title": n.title}))
+                .map(|n| json!({"id": n.id, "sort": n.sort, "title": n.title}))
                 .collect();
             Ok(json!({"board": board, "notices": list}))
         },
@@ -472,13 +473,32 @@ mod tests {
         let w = world();
         let all = on_board(&w, "halfbell");
         assert!(all.len() >= 4, "{all:?}");
-        assert!(all.iter().any(|n| n.kind == "bounty" && n.reward > 0));
+        assert!(all.iter().any(|n| n.sort == "bounty" && n.reward > 0));
         assert!(
             all.iter()
                 .any(|n| n.quest.as_deref() == Some("the_bell_road"))
         );
         assert!(all[0].can_take(), "jobs and bounties first");
         assert!(on_board(&w, "nowhere").is_empty());
+    }
+
+    /// Loaded as the game loads them (the records), every notice is a notice: none named
+    /// its own record kind.
+    #[test]
+    fn every_notice_loads_as_a_notice_record() {
+        let mut r = Records::default();
+        r.apply(
+            "records/rpg/notices.json",
+            serde_json::from_str(BASE).unwrap(),
+        );
+        let file: Value = serde_json::from_str(BASE).unwrap();
+        let mut w = world();
+        w.insert_resource(r);
+        assert_eq!(
+            records(&w).len(),
+            file["records"].as_array().unwrap().len(),
+            "every notice in the file"
+        );
     }
 
     #[test]
@@ -494,7 +514,7 @@ mod tests {
         w.resource_mut::<Notices>().pinned.push(Notice {
             id: "wolf_pelts".into(),
             board: "halfbell".into(),
-            kind: "bounty".into(),
+            sort: "bounty".into(),
             title: "Wolf pelts".into(),
             ..Default::default()
         });
