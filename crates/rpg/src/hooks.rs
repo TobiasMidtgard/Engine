@@ -303,10 +303,10 @@ pub fn vitals(
         Option<&LocomotionState>,
     )>,
 ) {
+    // The maxima follow the level and attributes even while the game is paused (a level
+    // gained in a menu shows on the sheet, and a save made there keeps the new tops); the
+    // pools only fill while time runs.
     let dt = time.delta_secs();
-    if dt <= 0.0 {
-        return;
-    }
     let game_dt = match &clock {
         Some(c) => c.game_seconds(f64::from(dt)) as f32,
         None => dt * settings.timescale,
@@ -330,6 +330,9 @@ pub fn vitals(
             }
             *top = new;
             *cur = cur.clamp(0.0, new);
+        }
+        if dt <= 0.0 {
+            continue;
         }
         v.since_hurt_s += dt;
         if settings.regen {

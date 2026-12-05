@@ -241,7 +241,12 @@ fn changed(then: &serde_json::Value, now: &serde_json::Value) -> String {
         .iter()
         .filter(|(k, v)| !saves::same_value(&b.get(*k).cloned().unwrap_or_default(), v))
         .take(4)
-        .map(|(k, _)| k.clone())
+        .map(|(k, v)| match (v, b.get(k)) {
+            (v, Some(n)) if v.is_number() || v.is_string() || v.is_boolean() => {
+                format!("{k} {v} then, {n} now")
+            }
+            _ => k.clone(),
+        })
         .collect();
     format!(" ({})", fields.join(", "))
 }

@@ -251,6 +251,11 @@ pub fn write(world: &mut World, id: &str) -> Result<(), String> {
         return Err("nothing to save yet: the character isn't made".into());
     }
     let kind = kind_of(id);
+    // The story's copy of the rules (skill_*, level, has_*, ...) is refreshed only while time
+    // runs; a save made in a menu after a level up would keep the old one.
+    if world.contains_resource::<engine_script::story::StoryFacts>() {
+        engine_script::quest_world::pull_rpg_facts(world);
+    }
     let mut card = engine_ui::saves::current_slot(world, id);
     card.kind = ui_kind(kind);
     if card.chapter.is_empty() {
@@ -498,7 +503,13 @@ pub fn answers(
         match b.result {
             Ok(()) => {
                 finish_load(world);
-                toast::notify(world, ToastKind::Info, "map_scroll", "Loaded", &b.slot, 2.0);
+                // The slot as the save screen names it: "quick" is the quicksave.
+                let what = match b.slot.as_str() {
+                    s if s.starts_with("quick") => "Quicksave".to_string(),
+                    s if s.starts_with("auto") => "Autosave".to_string(),
+                    s => s.replace('_', " "),
+                };
+                toast::notify(world, ToastKind::Info, "map_scroll", "Loaded", &what, 2.0);
             }
             Err(e) => {
                 toast::notify(world, ToastKind::Bad, "ui_info", "Not loaded", &e, 3.5);
@@ -846,6 +857,114 @@ mod tests {
         assert!(!card_for(&card(K::Manual, "save_1"), "auto-1"));
         assert!(card_for(&card(K::Auto, "autosave"), "auto-3"));
     }
+    /// The tour's quickload: levels gained in a menu (the game paused) and a quicksave made
+    /// there, then more play and the load in one frame, then a second of play. The player's
+    /// rules state and the story are as saved (only what ticks by itself runs on).
+    #[test]
+    fn a_quickload_in_the_middle_of_play_stays_as_saved() {
+        let dir = std::env::temp_dir().join(format!("rpg_quick_{}", std::process::id()));
+        let mut app = app_with(&dir, true);
+        let hero = player(&mut app.world);
+        app.world.entity_mut(hero).insert((
+            engine::world::SimulationFocus::default(),
+            engine::world::interact::Interactor,
+        ));
+        flow::start_story(&mut app.world);
+        for _ in 0..90 {
+            app.update();
+        }
+        let step = |app: &mut App, secs: f64| {
+            app.world
+                .resource_mut::<Time>()
+                .set_source(TimeSource::Manual { step_secs: secs });
+        };
+        // Paused, as in a menu: the levels come from the skill uses below.
+        step(&mut app, 0.0);
+        let before = app
+            .world
+            .get::<engine_rpg::Vitals>(hero)
+            .unwrap()
+            .max_health;
+        for i in 0..40 {
+            call_api(
+                &mut app.world,
+                "rpg.use_skill",
+                json!({"who": hero.to_bits(), "skill": "athletics", "xp": 30.0, "difficulty": 30, "subject": format!("t{i}")}),
+            )
+            .unwrap();
+        }
+        for _ in 0..10 {
+            app.update();
+        }
+        let after = app
+            .world
+            .get::<engine_rpg::Vitals>(hero)
+            .unwrap()
+            .max_health;
+        assert!(
+            after > before,
+            "the new level's health shows while paused: {before} {after}"
+        );
+        write(&mut app.world, "quicksave").unwrap();
+        app.update();
+        step(&mut app, 1.0 / 60.0);
+        let body = read_body(&app.world, "quick").unwrap();
+        {
+            let w = &mut app.world;
+            call_api(
+                w,
+                "rpg.give",
+                json!({"who": hero.to_bits(), "item": "great_axe"}),
+            )
+            .unwrap();
+            call_api(w, "rpg.grant_xp", json!({"who": hero.to_bits(), "xp": 500})).unwrap();
+            call_api(
+                w,
+                "rpg.drop",
+                json!({"who": hero.to_bits(), "item": "apple"}),
+            )
+            .unwrap();
+            w.resource_mut::<GameClock>().seconds += 3.0 * 3600.0;
+            load(w, "quicksave").unwrap();
+        }
+        for _ in 0..30 {
+            app.update();
+        }
+        let w = &mut app.world;
+        let (_, now) = engine::save::capture(w, "check", engine::world::SaveKind::Manual);
+        let pick = |b: &Value| -> Value {
+            b["entities"]
+                .as_array()
+                .and_then(|l| l.iter().find(|e| e["id"] == json!(hero_id().0)))
+                .map(|e| e["components"].clone())
+                .unwrap_or(Value::Null)
+        };
+        let (then, here) = (pick(&body), pick(&now));
+        for k in ["Progress", "Attributes", "Belongings"] {
+            assert!(
+                same_value(&then[k], &here[k]),
+                "{k}: {} then, {} now",
+                then[k],
+                here[k]
+            );
+        }
+        // Everything but the time since last hurt, which runs on like the clock.
+        let mut v = here["Vitals"].clone();
+        v["since_hurt_s"] = then["Vitals"]["since_hurt_s"].clone();
+        assert!(
+            same_value(&then["Vitals"], &v),
+            "{} then, {v} now",
+            then["Vitals"]
+        );
+        let (a, b) = (&body["resources"]["Story"], &now["resources"]["Story"]);
+        assert!(
+            a["facts"]["values"]["level"].as_u64().unwrap_or(0) >= 2,
+            "{a}"
+        );
+        assert!(same_value(a, b), "the story as saved: {a} then, {b} now");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// Wave 1's bar: a save made in the farmhouse comes back exactly, with the farmer at work
     /// at his bench behind the door the player walked through (no load), the first quest at
     /// the stage it had reached and the time of day; after more play (the quest finished, the
