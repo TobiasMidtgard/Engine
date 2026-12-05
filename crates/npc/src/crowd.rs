@@ -38,7 +38,7 @@ use engine_world::{
     UseSpot, Water,
 };
 
-use crate::agent::{Npc, NpcMotor};
+use crate::agent::{Npc, NpcMotor, NpcWeapon};
 use crate::bark::{BarkLine, Barks};
 use crate::nav::{NavAgent, NavGrid};
 use crate::rest::Resting;
@@ -335,6 +335,8 @@ fn spawn_group(
             },
             MoveIntent::default(),
             LocomotionState::default(),
+            // Empty-handed, in townsfolk's clothes (no side: see `visuals::character`).
+            NpcWeapon::fists(),
             crate::visuals::StandIn::default(),
             CrowdAgent {
                 district: de,

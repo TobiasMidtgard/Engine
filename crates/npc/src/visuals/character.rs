@@ -512,12 +512,21 @@ pub(crate) fn appearance_request(
     };
     let level = skills.map_or(0.5, |s| s.level()).clamp(0.0, 1.0);
     let young = 18.0 + 16.0 * level;
-    let (outfit, headgear) = team_kit(seed, faction.as_ref(), skills, weapon);
+    let mut age = [young, young + 8.0 + 10.0 * level];
+    let (outfit, headgear) = match faction {
+        Some(f) => team_kit(seed, Some(&f), skills, weapon),
+        None => {
+            // Someone with no side (a crowd's people): any age from 16 to about 70.
+            let a = 16.0 + (mix(seed.0 ^ 0xa9e) % 50) as f32;
+            age = [a, a + 6.0];
+            civilian_kit(seed, sex)
+        }
+    };
     AppearanceRequest {
         seed: seed.0,
         family,
         sex: Some(sex),
-        age: Some([young, young + 8.0 + 10.0 * level]),
+        age: Some(age),
         ancestry: None,
         outfit: Some(outfit),
         headgear: Some(headgear),
@@ -739,6 +748,35 @@ pub(crate) fn team_kit(
         accent_on: "tabard".into(),
     };
     (outfit, if ranged { "hood" } else { "mail_coif" }.into())
+}
+
+/// Linen and dyed wool for a townsperson's shirt (the cheap dyes: madder, woad, weld, walnut).
+const SHIRTS: [u32; 8] = [
+    0xd8ccb0, 0xb9a98a, 0x8c3b2e, 0x3d5874, 0x9a8a3a, 0x5e4632, 0x6e7a5a, 0x7a5b6e,
+];
+
+/// What someone with no side wears (see [`appearance_request`]): a shirt in linen or a cheap
+/// dye, trousers in the hose wools (or a skirt, on most women), no tabard, bare-headed or (one
+/// in five) hooded. No coif, so no helmet goes on.
+pub(crate) fn civilian_kit(seed: Seed, sex: f32) -> (Outfit, String) {
+    let pick =
+        |cloths: &[u32], salt: u64| cloths[(mix(seed.0 ^ salt) % cloths.len() as u64) as usize];
+    let roll = |salt: u64| (mix(seed.0 ^ salt) % 100) as u32;
+    let skirt = sex < 0.5 && roll(0x5c1) < 70;
+    let outfit = Outfit {
+        top: "shirt".into(),
+        top_color: linear(pick(&SHIRTS, 0x51f7)),
+        bottom: if skirt { "skirt" } else { "trousers" }.into(),
+        bottom_color: linear(if skirt {
+            pick(&SHIRTS, 0x5c2)
+        } else {
+            pick(&HOSE, 0x7a05)
+        }),
+        accent: [0.0; 3],
+        accent_on: "none".into(),
+    };
+    let hood = roll(0x400d) < 20;
+    (outfit, if hood { "hood" } else { "none" }.into())
 }
 
 type WearItem<'a> = (

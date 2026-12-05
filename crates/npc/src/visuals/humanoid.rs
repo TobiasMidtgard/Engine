@@ -361,7 +361,11 @@ pub(super) fn parts(
         (POUCH_R, Piece::Pouch),
         (POUCH_L, Piece::Pouch),
     ];
-    if !stand_in.plain {
+    // Someone with no side (a crowd's townsfolk) wears no team's tabards, no fighter's belt
+    // pouches and no crest.
+    if faction.is_none() {
+        list.retain(|(p, _)| ![TABARD_FRONT, TABARD_BACK, POUCH_R, POUCH_L].contains(p));
+    } else if !stand_in.plain {
         list.push((Part::Band, Piece::Crest));
     }
     if medic {
