@@ -33,7 +33,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use engine_core::math::DVec2;
-use engine_core::math::noise::{fbm2, ridged2};
+use engine_core::math::noise::quick::{fbm2, ridged2};
 use engine_core::prelude::*;
 use serde_json::json;
 

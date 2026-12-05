@@ -458,7 +458,7 @@ impl Passes {
             return sea;
         }
         let wander = PASS_WANDER_M
-            * engine::core::math::noise::fbm2(
+            * engine::core::math::noise::quick::fbm2(
                 p.x / 1_400.0,
                 p.y / 1_400.0,
                 LANDSCAPE_SEED + 91,
