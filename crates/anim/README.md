@@ -446,6 +446,13 @@ compresses and stretches.
   hauls a well rope hand over hand (before `carry` and `throw`). A planted hand's elbow can
   point where the pose needs it (`Key::elbow`): down under a hand at the mouth, out to the
   sides with the hands on the head. `talk_shots fire` draws them at night by a burning house.
+- **Fright and the watch** (`build/humanoid/fright.rs`): `afraid` hunches a person over their
+  walk or run and turns them to glance back over one shoulder and then the other, the eyes
+  wide (a gang breaking, an archer put to flight, villagers running from a raid); `cower`
+  drops them onto their heels with the hands on the back of the head and the elbows round the
+  face, trembling, peeking out now and then; `lookout` shades the eyes and scans the view,
+  then stands hands on hips shifting from foot to foot. `talk_shots mill` draws the Burnt
+  Mill's yard as the gang breaks.
 
 ## Using it
 
@@ -649,7 +656,9 @@ walks Kit in holding his side, sits him down to breathe his last and keeps him d
 him alive slumped if `dying` drops in time. `tests/fire.rs` runs a person out through the
 smoke with the arm over the face, coughs them three times on the `cough` events and lets them
 walk on, has a watcher's hands go up to the head with the eyes wide and a hauler's hands
-climb the rope, and lets both go back to standing.
+climb the rope, and lets both go back to standing. `tests/fright.rs` runs a person scared and
+checks the head turns back past 50 degrees each way, cowers one low with both hands over the
+head and stands them up again, and has a lookout's hand at the brow and then both on the hips.
 
 ## Not yet
 

@@ -5,10 +5,11 @@
 //! hearth, chopping at a bench, a tankard polished behind a counter, a stall-keeper calling,
 //! prayer at an altar, a watchman at his post), and Kit Fenn's death (in with a bolt in his
 //! side, holding it, then dying slumped by the fire), and the tavern burning (out through
-//! the smoke coughing, watching aghast, hauling water up the well).
+//! the smoke coughing, watching aghast, hauling water up the well), and the Burnt Mill's gang breaking
+//! (a lookout keeping watch, bandits running scared, one cowering).
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire|mill> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -17,11 +18,11 @@
 
 use engine_anim::AnimationPlugin;
 use engine_anim::build::humanoid::{
-    AGHAST, AGHAST_WATCHING, BENCH_AHEAD, BENCH_HEIGHT, CARRY, CAST_ONE_HAND, CAST_RELEASE,
-    CAST_TWO_HAND, CHANNELING_PARAM, CHOP, CLUTCH, COOK, COUGH, COUGHS, COUNTER_HEIGHT, DRAW_WATER,
-    DRAWING_WATER, DYING, DYING_SLUMPED, LAME, LAST_BREATH, POT, PRAY, SELL, SERVE, SHOUT, SLING,
-    SLUMP_BACK, SLUMPED, SMOKE, SPRING, STALL_EDGE, SURRENDER, THROW, THROW_RELEASE, WATCH,
-    WEAPON_DROP,
+    AFRAID, AGHAST, AGHAST_WATCHING, BENCH_AHEAD, BENCH_HEIGHT, CARRY, CAST_ONE_HAND, CAST_RELEASE,
+    CAST_TWO_HAND, CHANNELING_PARAM, CHOP, CLUTCH, COOK, COUGH, COUGHS, COUNTER_HEIGHT, COWER,
+    DRAW_WATER, DRAWING_WATER, DYING, DYING_SLUMPED, LAME, LAST_BREATH, LOOKOUT, POT, PRAY, SELL,
+    SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SMOKE, SPRING, STALL_EDGE, SURRENDER, THROW,
+    THROW_RELEASE, WATCH, WEAPON_DROP,
 };
 use engine_anim::first_person::FirstPersonView;
 use engine_anim::talk::ConversationCamera;
@@ -431,6 +432,51 @@ fn well(w: &mut World, drawer: DVec3) {
         StandardMaterial::hex(0x9c8459).with_roughness(0.9),
         Quat::IDENTITY,
     );
+}
+
+/// The mill yard: a horse trough, flour sacks, a tent and a cold fire.
+fn yard(w: &mut World) {
+    let wood = StandardMaterial::hex(0x4f3a28).with_roughness(0.9);
+    // The trough the lookout watches, ahead of her.
+    cuboid(w, DVec3::new(4.0, 0.3, -4.2), [2.2, 0.6, 0.7], wood);
+    cuboid(
+        w,
+        DVec3::new(4.0, 0.58, -4.2),
+        [2.0, 0.04, 0.5],
+        StandardMaterial::hex(0x2d4a52).with_roughness(0.1),
+    );
+    // Sorrel's barricade of sacks behind her.
+    let sack = StandardMaterial::hex(0xbdaa84).with_roughness(0.95);
+    for i in 0..7 {
+        let (x, y) = (
+            -1.5 + (i % 4) as f64 * 0.9 + 0.45 * (i / 4) as f64,
+            0.25 + 0.42 * (i / 4) as f64,
+        );
+        part(
+            w,
+            DVec3::new(x, y, -5.3),
+            Shape::RoundedCuboid {
+                size: [0.85, 0.45, 0.55],
+                radius: 0.16,
+                segments: 4,
+            },
+            sack,
+            Quat::from_rotation_y(0.1 * (i as f32 - 3.0)),
+        );
+    }
+    // A tent by the cowering bandit.
+    part(
+        w,
+        DVec3::new(-5.6, 1.1, -3.0),
+        Shape::Cone {
+            radius: 1.6,
+            height: 2.2,
+            segments: 6,
+        },
+        StandardMaterial::hex(0x8a7d64).with_roughness(0.95),
+        Quat::IDENTITY,
+    );
+    log(w, DVec3::new(1.8, 0.2, 0.8), true);
 }
 
 fn main() {
@@ -1350,6 +1396,123 @@ fn main() {
                 state(&s, aghast),
                 state(&s, well_hand)
             );
+        }
+        "mill" => {
+            // The Burnt Mill's yard when the gang breaks: the lookout at the trough shading
+            // her eyes, then hands on hips; two bandits running scared, looking back; one
+            // cowering by a tent with his arms over his head; Old Sorrel down on her knees,
+            // her sword laid down. `off`: the same people, nothing asked of them.
+            yard(&mut s.app.world);
+            let lookout = s.person(DVec3::new(3.2, 0.0, -1.4), 0.25, 111);
+            let sorrel = s.person(DVec3::new(0.0, 0.0, -4.0), std::f32::consts::PI, 112);
+            let runners = [
+                s.person(DVec3::new(-1.6, 0.0, -7.0), std::f32::consts::PI, 113),
+                s.person(
+                    DVec3::new(-3.0, 0.0, -8.2),
+                    std::f32::consts::PI + 0.08,
+                    114,
+                ),
+            ];
+            let cowerer = s.person(DVec3::new(-4.8, 0.0, -0.6), std::f32::consts::PI + 0.5, 115);
+            let sword = engine_anim::props::spawn_sword(&mut s.app.world, sorrel);
+            for &e in &runners {
+                engine_anim::props::spawn_sword(&mut s.app.world, e);
+            }
+            s.ready();
+            s.set(sorrel, "sword_stance", 1.0);
+            s.run(1.0);
+            let speed = 4.2;
+            for &e in &runners {
+                s.set(e, "speed", speed as f32);
+            }
+            if !off {
+                s.set(lookout, LOOKOUT, 1.0);
+                s.set(cowerer, COWER, 1.0);
+                s.set(sorrel, SURRENDER, 1.0);
+                for &e in &runners {
+                    s.set(e, AFRAID, 1.0);
+                }
+            }
+            let near = |s: &Stage, e: Entity| s.app.world.get::<Transform>(e).unwrap().translation;
+            let mut walkers: Vec<(Entity, f64)> = runners.iter().map(|&e| (e, speed)).collect();
+            let now = std::cell::Cell::new(0.0);
+            let until = |s: &mut Stage, walkers: &[(Entity, f64)], t: f64| {
+                s.go(walkers, t - now.get());
+                now.set(t);
+            };
+            let mut dropped = false;
+            for (name, t) in [
+                ("run_0", 0.9),
+                ("cower", 1.3),
+                ("run_1", 1.6),
+                ("cower_peek", 2.2),
+                ("run_2", 2.4),
+                ("lookout_shade", 3.0),
+                ("sorrel", 3.6),
+                ("lookout_hips", 9.0),
+            ] {
+                until(&mut s, &walkers, t);
+                if !dropped && t > WEAPON_DROP as f64 + 0.2 && !off {
+                    // The game lets go of the sword where her hand put it.
+                    for &e in &sword {
+                        s.app
+                            .world
+                            .entity_mut(e)
+                            .remove::<engine_anim::BoneAttachment>();
+                    }
+                    s.app
+                        .world
+                        .entity_mut(sorrel)
+                        .remove::<engine_anim::grip::HeldItems>();
+                    dropped = true;
+                }
+                let path = out.join(format!("mill_{name}_{when}.png"));
+                match name {
+                    "run_0" | "run_1" | "run_2" => {
+                        let p = near(&s, runners[0]);
+                        s.shoot(
+                            &path,
+                            p + DVec3::new(2.2, 1.5, 4.6),
+                            p + DVec3::new(-0.6, 1.1, 0.0),
+                        );
+                    }
+                    "cower" | "cower_peek" => {
+                        let p = near(&s, cowerer);
+                        s.shoot(
+                            &path,
+                            p + DVec3::new(1.9, 1.1, 2.1),
+                            p + DVec3::new(0.0, 0.55, 0.0),
+                        );
+                    }
+                    "lookout_shade" | "lookout_hips" => {
+                        let p = near(&s, lookout);
+                        s.shoot(
+                            &path,
+                            p + DVec3::new(-0.6, 1.55, -2.6),
+                            p + DVec3::new(0.0, 1.2, 0.0),
+                        );
+                        if name == "lookout_shade" {
+                            s.shoot(
+                                &out.join(format!("mill_all_{when}.png")),
+                                DVec3::new(1.0, 2.4, 8.5),
+                                DVec3::new(-0.8, 0.9, -2.5),
+                            );
+                            walkers.clear();
+                            for &e in &runners {
+                                s.set(e, "speed", 0.0);
+                            }
+                        }
+                    }
+                    _ => {
+                        let p = near(&s, sorrel);
+                        s.shoot(
+                            &path,
+                            p + DVec3::new(1.2, 1.2, 2.6),
+                            p + DVec3::new(0.0, 0.7, 0.0),
+                        );
+                    }
+                }
+            }
         }
         other => panic!("unknown mode {other}"),
     }

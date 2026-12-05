@@ -30,6 +30,7 @@ mod acts;
 mod cast;
 mod chores;
 mod fire;
+mod fright;
 mod talk;
 mod trades;
 mod wounded;
@@ -41,6 +42,7 @@ pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, 
 pub use fire::{
     AGHAST, AGHAST_WATCHING, COUGH, COUGHING, COUGHS, DRAW_WATER, DRAWING_WATER, SMOKE,
 };
+pub use fright::{AFRAID, COWER, COWERING, LOOKING_OUT, LOOKOUT};
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND};
 pub use trades::{
     BENCH_AHEAD, BENCH_HEIGHT, CHOP, CHOPPING, COOK, COOKING, COUNTER_HEIGHT, KNEEL_TO_PRAY, POT,
@@ -4382,6 +4384,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(acts::clips(s))
     .chain(trades::clips(s))
     .chain(fire::clips(s))
+    .chain(fright::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4752,7 +4755,9 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             states: vec![
                 state(
                     "move",
-                    fire::through_smoke(wounded::clutching(acts::carrying(leaning))),
+                    fire::through_smoke(fright::afraid(wounded::clutching(acts::carrying(
+                        leaning,
+                    )))),
                 ),
                 state("heavy_swing", NodeDef::one_shot("heavy_swing")),
                 state("block", crouched_legs(NodeDef::clip("block"))),
@@ -4793,6 +4798,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
             .chain(fire::states(&walking_legs))
+            .chain(fright::states())
             .chain(wounded::states())
             .collect(),
             transitions: vec![
@@ -4937,6 +4943,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(acts::transitions())
             .chain(trades::transitions())
             .chain(fire::transitions())
+            .chain(fright::transitions())
             .chain(wounded::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
