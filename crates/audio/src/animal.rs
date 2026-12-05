@@ -1,0 +1,680 @@
+//! Animal calls, synthesized: a wolf's howl, a dog's barks, a growl, a yelp, a sheep's
+//! quavering bleat, a boar's grunts and squeal, a horse's whinny, a deer's snort, a bear's
+//! huffs and jaw pops.
+//!
+//! Each call is a source-filter voice like the stand-in speech ([`crate::babble`]): a glottal
+//! pulse train (or, for snorts and huffs, breath alone) through three formant bands, shaped
+//! by a pitch contour, vibrato and tremolo (the bleat's quaver is both at ~18 Hz), jitter, a
+//! subharmonic for the rasp of a growl, and breath noise. Calls repeat where the animal does
+//! (a dog barks two to four times, a boar grunts in a string). Urgency raises the pitch,
+//! tightens the gaps and roughens the voice. The numbers come from bioacoustics where there
+//! are some (wolf howls rise to a 300–700 Hz plateau for 3–7 s; dog barks are 0.1–0.2 s with
+//! energy across 0.5–3 kHz; a sheep's bleat has a 15–25 Hz quaver over a 200–350 Hz pitch),
+//! by ear elsewhere.
+
+use engine_core::prelude::*;
+use engine_world::AnimalCall;
+
+use crate::dsp::{Biquad, Noise};
+use crate::mixer::{Sound, VoiceId};
+use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
+
+/// Animals are loud: a dog barking a few meters off is far louder than footsteps. The
+/// shapes' levels are relative; this sets them against the rest of the mix.
+const CALL_GAIN: f32 = 3.0;
+
+/// Animal calls playing at once; more are dropped (the farthest first).
+pub const MAX_CALLS: usize = 8;
+
+/// How one call sounds.
+#[derive(Debug, Clone, Copy)]
+pub struct CallShape {
+    /// Length of one utterance, s (min, max).
+    pub secs: (f32, f32),
+    /// Pitch contour across the utterance: (0..1 of its length, Hz).
+    pub pitch: &'static [(f32, f32)],
+    /// Cycle-to-cycle pitch randomness (fraction).
+    pub jitter: f32,
+    /// Vibrato (Hz, depth as a fraction of the pitch).
+    pub vibrato: (f32, f32),
+    /// Tremolo (Hz, depth 0..1).
+    pub tremolo: (f32, f32),
+    /// Formant bands (Hz, Q, gain).
+    pub formants: [(f32, f32, f32); 3],
+    /// 1 voiced .. 0 breath only.
+    pub voiced: f32,
+    /// Breath and rasp mixed in (0..1 of the voiced level).
+    pub noise: f32,
+    /// A subharmonic at half the pitch (0..1): the rasp of a growl or a grunt.
+    pub sub: f32,
+    /// Attack and release, s.
+    pub attack: f32,
+    pub release: f32,
+    /// How many utterances (min, max), and the gaps between them, s.
+    pub repeats: (u32, u32),
+    pub gap: (f32, f32),
+    /// Peak level at 1 m (linear, before distance).
+    pub level: f32,
+    /// How far it carries, m (the voice's maximum distance).
+    pub range_m: f32,
+}
+
+const HOWL: CallShape = CallShape {
+    secs: (2.8, 5.5),
+    pitch: &[
+        (0.0, 300.0),
+        (0.15, 520.0),
+        (0.35, 560.0),
+        (0.8, 540.0),
+        (1.0, 380.0),
+    ],
+    jitter: 0.004,
+    vibrato: (5.0, 0.012),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (700.0, 4.0, 1.0),
+        (1_400.0, 6.0, 0.45),
+        (2_600.0, 8.0, 0.12),
+    ],
+    voiced: 1.0,
+    noise: 0.06,
+    sub: 0.0,
+    attack: 0.3,
+    release: 0.7,
+    repeats: (1, 1),
+    gap: (0.0, 0.0),
+    level: 0.09,
+    range_m: 1_200.0,
+};
+
+const GROWL: CallShape = CallShape {
+    secs: (0.8, 2.0),
+    pitch: &[(0.0, 92.0), (0.5, 108.0), (1.0, 88.0)],
+    jitter: 0.09,
+    vibrato: (7.0, 0.04),
+    tremolo: (9.0, 0.25),
+    formants: [(450.0, 3.0, 1.0), (1_100.0, 4.0, 0.6), (2_400.0, 5.0, 0.3)],
+    voiced: 1.0,
+    noise: 0.55,
+    sub: 0.6,
+    attack: 0.08,
+    release: 0.2,
+    repeats: (1, 2),
+    gap: (0.15, 0.35),
+    level: 0.06,
+    range_m: 45.0,
+};
+
+const BARK: CallShape = CallShape {
+    secs: (0.1, 0.2),
+    pitch: &[(0.0, 420.0), (0.3, 540.0), (1.0, 360.0)],
+    jitter: 0.05,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [(800.0, 3.0, 1.0), (1_600.0, 4.0, 0.7), (2_800.0, 6.0, 0.3)],
+    voiced: 1.0,
+    noise: 0.35,
+    sub: 0.15,
+    attack: 0.008,
+    release: 0.06,
+    repeats: (2, 4),
+    gap: (0.22, 0.45),
+    level: 0.14,
+    range_m: 400.0,
+};
+
+const YELP: CallShape = CallShape {
+    secs: (0.12, 0.25),
+    pitch: &[(0.0, 1_150.0), (0.3, 1_250.0), (1.0, 700.0)],
+    jitter: 0.02,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (1_200.0, 4.0, 1.0),
+        (2_400.0, 6.0, 0.5),
+        (3_500.0, 8.0, 0.2),
+    ],
+    voiced: 1.0,
+    noise: 0.15,
+    sub: 0.0,
+    attack: 0.01,
+    release: 0.05,
+    repeats: (1, 3),
+    gap: (0.12, 0.3),
+    level: 0.08,
+    range_m: 150.0,
+};
+
+const WHINE: CallShape = CallShape {
+    secs: (0.6, 1.2),
+    pitch: &[(0.0, 880.0), (0.5, 1_080.0), (1.0, 780.0)],
+    jitter: 0.01,
+    vibrato: (6.0, 0.03),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (1_000.0, 5.0, 1.0),
+        (2_200.0, 8.0, 0.4),
+        (3_300.0, 8.0, 0.1),
+    ],
+    voiced: 1.0,
+    noise: 0.1,
+    sub: 0.0,
+    attack: 0.08,
+    release: 0.2,
+    repeats: (1, 2),
+    gap: (0.2, 0.5),
+    level: 0.035,
+    range_m: 40.0,
+};
+
+const BLEAT: CallShape = CallShape {
+    secs: (0.5, 1.0),
+    pitch: &[(0.0, 235.0), (0.2, 300.0), (0.7, 280.0), (1.0, 215.0)],
+    jitter: 0.015,
+    vibrato: (18.0, 0.04),
+    tremolo: (18.0, 0.45),
+    formants: [(750.0, 5.0, 1.0), (1_250.0, 6.0, 0.7), (2_600.0, 8.0, 0.3)],
+    voiced: 1.0,
+    noise: 0.12,
+    sub: 0.0,
+    attack: 0.05,
+    release: 0.15,
+    repeats: (1, 1),
+    gap: (0.0, 0.0),
+    level: 0.06,
+    range_m: 150.0,
+};
+
+const SNORT: CallShape = CallShape {
+    secs: (0.15, 0.3),
+    pitch: &[(0.0, 100.0), (1.0, 100.0)],
+    jitter: 0.0,
+    vibrato: (0.0, 0.0),
+    tremolo: (25.0, 0.35),
+    formants: [(600.0, 2.0, 1.0), (1_400.0, 3.0, 0.5), (3_000.0, 3.0, 0.3)],
+    voiced: 0.0,
+    noise: 1.0,
+    sub: 0.0,
+    attack: 0.005,
+    release: 0.12,
+    repeats: (1, 2),
+    gap: (0.25, 0.5),
+    level: 0.06,
+    range_m: 60.0,
+};
+
+const DEER_BARK: CallShape = CallShape {
+    secs: (0.15, 0.25),
+    pitch: &[(0.0, 260.0), (0.4, 300.0), (1.0, 220.0)],
+    jitter: 0.06,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [(650.0, 3.0, 1.0), (1_300.0, 4.0, 0.6), (2_500.0, 5.0, 0.3)],
+    voiced: 0.8,
+    noise: 0.5,
+    sub: 0.2,
+    attack: 0.01,
+    release: 0.08,
+    repeats: (1, 3),
+    gap: (0.8, 1.5),
+    level: 0.1,
+    range_m: 300.0,
+};
+
+const GRUNT: CallShape = CallShape {
+    secs: (0.12, 0.25),
+    pitch: &[(0.0, 92.0), (1.0, 78.0)],
+    jitter: 0.1,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [(400.0, 3.0, 1.0), (900.0, 4.0, 0.6), (2_000.0, 5.0, 0.2)],
+    voiced: 1.0,
+    noise: 0.3,
+    sub: 0.4,
+    attack: 0.02,
+    release: 0.08,
+    repeats: (2, 5),
+    gap: (0.2, 0.45),
+    level: 0.07,
+    range_m: 60.0,
+};
+
+const SQUEAL: CallShape = CallShape {
+    secs: (0.4, 0.9),
+    pitch: &[(0.0, 1_100.0), (0.3, 1_500.0), (1.0, 1_200.0)],
+    jitter: 0.04,
+    vibrato: (9.0, 0.03),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (1_500.0, 4.0, 1.0),
+        (3_000.0, 5.0, 0.6),
+        (4_200.0, 6.0, 0.3),
+    ],
+    voiced: 1.0,
+    noise: 0.3,
+    sub: 0.1,
+    attack: 0.02,
+    release: 0.1,
+    repeats: (1, 2),
+    gap: (0.15, 0.3),
+    level: 0.1,
+    range_m: 200.0,
+};
+
+const WHINNY: CallShape = CallShape {
+    secs: (1.0, 1.6),
+    pitch: &[(0.0, 1_100.0), (0.15, 1_300.0), (0.6, 900.0), (1.0, 480.0)],
+    jitter: 0.02,
+    vibrato: (11.0, 0.07),
+    tremolo: (11.0, 0.4),
+    formants: [(900.0, 4.0, 1.0), (1_800.0, 5.0, 0.6), (2_900.0, 6.0, 0.3)],
+    voiced: 1.0,
+    noise: 0.15,
+    sub: 0.0,
+    attack: 0.04,
+    release: 0.3,
+    repeats: (1, 1),
+    gap: (0.0, 0.0),
+    level: 0.1,
+    range_m: 300.0,
+};
+
+const HUFF: CallShape = CallShape {
+    secs: (0.15, 0.3),
+    pitch: &[(0.0, 80.0), (1.0, 80.0)],
+    jitter: 0.0,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [(500.0, 1.5, 1.0), (1_100.0, 2.0, 0.5), (2_400.0, 2.0, 0.2)],
+    voiced: 0.0,
+    noise: 1.0,
+    sub: 0.0,
+    attack: 0.01,
+    release: 0.12,
+    repeats: (2, 4),
+    gap: (0.25, 0.4),
+    level: 0.08,
+    range_m: 50.0,
+};
+
+const JAW_POP: CallShape = CallShape {
+    secs: (0.012, 0.02),
+    pitch: &[(0.0, 80.0), (1.0, 80.0)],
+    jitter: 0.0,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [(1_800.0, 6.0, 1.0), (3_200.0, 6.0, 0.5), (900.0, 4.0, 0.4)],
+    voiced: 0.0,
+    noise: 1.0,
+    sub: 0.0,
+    attack: 0.001,
+    release: 0.01,
+    repeats: (2, 4),
+    gap: (0.1, 0.2),
+    level: 0.12,
+    range_m: 60.0,
+};
+
+/// How `species` makes `call`, and how much lower or higher than the call's usual pitch.
+/// Unknown pairs fall back on the call alone, then on a bark.
+pub fn shape(species: &str, call: &str) -> (CallShape, f32) {
+    let s = species.to_ascii_lowercase();
+    let c = call.to_ascii_lowercase();
+    match (s.as_str(), c.as_str()) {
+        ("deer", "bark") => (DEER_BARK, 1.0),
+        ("deer" | "horse", "snort") => (SNORT, if s == "horse" { 0.8 } else { 1.0 }),
+        ("boar", "snort") => (SNORT, 0.8),
+        ("bear", "growl" | "roar" | "bellow") => (GROWL, 0.68),
+        ("bear", "huff") => (HUFF, 1.0),
+        ("wolf", "bark") => (BARK, 0.75),
+        ("dog", "howl") => (HOWL, 1.15),
+        ("rabbit" | "hare", "squeal" | "scream") => (SQUEAL, 1.3),
+        (_, "howl") => (HOWL, 1.0),
+        (_, "growl" | "snarl") => (GROWL, 1.0),
+        (_, "bark") => (BARK, 1.0),
+        (_, "yelp") => (YELP, 1.0),
+        (_, "whine" | "whimper") => (WHINE, 1.0),
+        (_, "bleat" | "baa") => (BLEAT, 1.0),
+        (_, "snort") => (SNORT, 1.0),
+        (_, "grunt") => (GRUNT, 1.0),
+        (_, "squeal" | "scream") => (SQUEAL, 1.0),
+        (_, "whinny" | "neigh") => (WHINNY, 1.0),
+        (_, "huff") => (HUFF, 1.0),
+        (_, "jaw_pop" | "jaw-pop") => (JAW_POP, 1.0),
+        _ => (BARK, 1.0),
+    }
+}
+
+/// One utterance of a call: where it starts, how long, its pitch scale.
+#[derive(Debug, Clone, Copy)]
+struct Utterance {
+    start: u32,
+    len: u32,
+    pitch: f32,
+}
+
+/// One animal's call. Mono, placed at the animal.
+pub struct AnimalCallSound {
+    shape: CallShape,
+    fs: f32,
+    rng: Noise,
+    utterances: Vec<Utterance>,
+    end: u32,
+    t: u32,
+    /// Glottal phase (cycles) and the subharmonic's.
+    phase: f32,
+    prev_pulse: f32,
+    cycle_jitter: f32,
+    formants: [Biquad; 3],
+    breath: Biquad,
+    urgency: f32,
+    gain: f32,
+}
+
+impl AnimalCallSound {
+    /// `urgency` 0 calm .. 1 frantic; `size` scales the pitch for a big or small animal
+    /// (1 typical; a lamb ~1.5, a big dog ~0.8).
+    pub fn new(fs: f32, species: &str, call: &str, urgency: f32, size: f32, seed: u64) -> Self {
+        let (shape, species_pitch) = shape(species, call);
+        let mut rng = Noise::new(seed);
+        let u = urgency.clamp(0.0, 1.0);
+        let (lo, hi) = shape.repeats;
+        // Urgent animals call more times, with shorter gaps.
+        let extra = (u * 2.0).round() as u32;
+        let n = (lo + (rng.uniform() * (hi - lo + 1) as f32) as u32).min(hi) + extra;
+        let individual = rng.range(0.92, 1.08) * species_pitch / size.clamp(0.3, 3.0);
+        let mut utterances = Vec::with_capacity(n as usize);
+        let mut at = 0.0f32;
+        for i in 0..n {
+            let len = rng.range(shape.secs.0, shape.secs.1) * (1.0 - 0.25 * u);
+            utterances.push(Utterance {
+                start: (at * fs) as u32,
+                len: (len * fs).max(1.0) as u32,
+                // Each in a string a little different; urgency pitches it up.
+                pitch: individual * (1.0 + 0.18 * u) * rng.range(0.96, 1.04),
+            });
+            at += len;
+            if i + 1 < n {
+                at += rng.range(shape.gap.0, shape.gap.1) * (1.0 - 0.4 * u);
+            }
+        }
+        let end = (at * fs) as u32 + (0.05 * fs) as u32;
+        let formants = shape.formants.map(|(f, q, _)| {
+            Biquad::bandpass(fs, (f * (0.7 + 0.3 * individual)).min(0.45 * fs), q)
+        });
+        Self {
+            shape,
+            fs,
+            rng,
+            utterances,
+            end,
+            t: 0,
+            phase: 0.0,
+            prev_pulse: 0.0,
+            cycle_jitter: 1.0,
+            formants,
+            breath: Biquad::highpass(fs, 300.0, 0.7),
+            urgency: u,
+            gain: shape.level * (0.8 + 0.4 * u) * CALL_GAIN,
+        }
+    }
+
+    pub fn shape(&self) -> &CallShape {
+        &self.shape
+    }
+
+    /// Length, seconds.
+    pub fn secs(&self) -> f32 {
+        self.end as f32 / self.fs
+    }
+
+    /// Utterances in the call.
+    pub fn utterances(&self) -> usize {
+        self.utterances.len()
+    }
+
+    fn contour(&self, x: f32) -> f32 {
+        let p = self.shape.pitch;
+        let mut prev = p[0];
+        for &q in p {
+            if x <= q.0 {
+                let span = (q.0 - prev.0).max(1e-6);
+                let k = ((x - prev.0) / span).clamp(0.0, 1.0);
+                // Glide on a log scale, as pitch is heard.
+                return prev.1 * (q.1 / prev.1).powf(k);
+            }
+            prev = q;
+        }
+        prev.1
+    }
+}
+
+/// A Rosenberg glottal pulse over one cycle (`p` 0..1): open, closing, closed.
+fn pulse(p: f32) -> f32 {
+    const OPEN: f32 = 0.55;
+    const CLOSE: f32 = 0.2;
+    if p < OPEN {
+        0.5 * (1.0 - (std::f32::consts::PI * p / OPEN).cos())
+    } else if p < OPEN + CLOSE {
+        (std::f32::consts::FRAC_PI_2 * (p - OPEN) / CLOSE).cos()
+    } else {
+        0.0
+    }
+}
+
+impl Sound for AnimalCallSound {
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let fs = self.fs;
+        let s = self.shape;
+        let mut done = 0;
+        for o in out.iter_mut() {
+            if self.t >= self.end {
+                break;
+            }
+            let t = self.t;
+            self.t += 1;
+            done += 1;
+            let Some(u) = self
+                .utterances
+                .iter()
+                .find(|u| t >= u.start && t < u.start + u.len)
+                .copied()
+            else {
+                // Between utterances: let the formants ring out.
+                let mut y = 0.0;
+                for (f, (_, _, g)) in self.formants.iter_mut().zip(s.formants) {
+                    y += f.process(0.0) * g;
+                }
+                *o = y * self.gain;
+                continue;
+            };
+            let i = t - u.start;
+            let x = i as f32 / u.len as f32;
+            let secs = i as f32 / fs;
+            let left = (u.len - i) as f32 / fs;
+            let env = (secs / s.attack.max(1e-4)).min(1.0) * (left / s.release.max(1e-4)).min(1.0);
+            let trem = 1.0
+                - s.tremolo.1 * 0.5 * (1.0 - (std::f32::consts::TAU * s.tremolo.0 * secs).cos());
+            let vib = 1.0 + s.vibrato.1 * (std::f32::consts::TAU * s.vibrato.0 * secs).sin();
+            let f0 = self.contour(x) * u.pitch * vib * self.cycle_jitter;
+            self.phase += f0 / fs;
+            if self.phase >= 1.0 {
+                self.phase -= 1.0;
+                // A new cycle: a new jitter, rougher when urgent.
+                let j = s.jitter * (1.0 + self.urgency);
+                self.cycle_jitter = 1.0 + j * self.rng.white() * 1.7;
+            }
+            // The pulse's slope is the source (as the glottal flow derivative excites the
+            // tract); normalized so the level doesn't follow the pitch.
+            let g = pulse(self.phase);
+            let mut src = (g - self.prev_pulse) * fs / (4.0 * f0.max(40.0));
+            self.prev_pulse = g;
+            if s.sub > 0.0 {
+                // Every other cycle weaker: a subharmonic rasp.
+                let odd = (t as f32 * f0 / fs) as u32 % 2 == 1;
+                if odd {
+                    src *= 1.0 - s.sub * 0.8;
+                }
+            }
+            let noise = self.breath.process(self.rng.white()) * (s.noise + 0.25 * self.urgency);
+            let excite = (src * s.voiced + noise) * env * trem;
+            let mut y = 0.0;
+            for (f, (_, _, g)) in self.formants.iter_mut().zip(s.formants) {
+                y += f.process(excite) * g;
+            }
+            *o = crate::dsp::soft_clip(y * self.gain);
+        }
+        done
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct AnimalVoices {
+    /// Who is calling, the voice, and how loud it is where the listener is.
+    playing: Vec<(Entity, VoiceId, f32)>,
+}
+
+/// Voice every [`AnimalCall`] within its reach, placed on the animal (or where it called
+/// when the animal is gone). A new call from the same animal cuts its last one.
+pub(crate) fn animal_calls(
+    mut audio: ResMut<Audio>,
+    settings: Res<AudioSettings>,
+    mut calls: MessageReader<AnimalCall>,
+    alive: Query<(), With<GlobalTransform>>,
+    mut cues: MessageWriter<AudioCue>,
+    mut state: Local<AnimalVoices>,
+) {
+    if !audio.is_running() || !settings.animals {
+        calls.clear();
+        return;
+    }
+    state.playing.retain(|(_, id, _)| audio.is_playing(*id));
+    let listener = audio.listener_position();
+    let fs = audio.sample_rate();
+    for c in calls.read() {
+        let (shape, _) = shape(&c.species, &c.call);
+        let d = c.position.distance(listener) as f32;
+        if d > shape.range_m {
+            continue;
+        }
+        // How loud here (inverse distance from 1 m): the quietest give way when full.
+        let heard = shape.level / d.max(1.0);
+        if let Some(i) = state.playing.iter().position(|p| p.0 == c.entity) {
+            audio.stop(state.playing[i].1, 0.05);
+            state.playing.swap_remove(i);
+        }
+        if state.playing.len() >= MAX_CALLS {
+            let (i, quietest) = state
+                .playing
+                .iter()
+                .enumerate()
+                .min_by(|a, b| a.1.2.total_cmp(&b.1.2))
+                .map(|(i, p)| (i, p.2))
+                .unwrap_or((0, 0.0));
+            if quietest >= heard {
+                continue;
+            }
+            audio.stop(state.playing[i].1, 0.1);
+            state.playing.swap_remove(i);
+        }
+        let seed = audio.next_seed();
+        let sound = AnimalCallSound::new(fs, &c.species, &c.call, c.urgency, 1.0, seed);
+        let mut opts = PlayOptions::at(c.position)
+            .range(1.0, shape.range_m)
+            .reverb(0.3);
+        if alive.contains(c.entity) {
+            opts = opts.follow(c.entity);
+        }
+        let id = audio.play(sound, opts);
+        if id.is_none() {
+            continue;
+        }
+        state.playing.push((c.entity, id, heard));
+        cues.write(AudioCue {
+            voice: id,
+            position: Some(c.position),
+            name: format!("animal.{}.{}", c.species, c.call),
+            loudness: (shape.level * 4.0).min(1.0),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FS: f32 = 48_000.0;
+
+    fn render(s: &mut AnimalCallSound) -> Vec<f32> {
+        let mut out = vec![0.0; (s.secs() * FS) as usize + 4_800];
+        let n = s.fill(&mut out);
+        out.truncate(n);
+        out
+    }
+
+    fn rms(x: &[f32]) -> f32 {
+        (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    /// Pitch from zero crossings of the signal low-passed at `below` Hz, Hz.
+    fn pitch(x: &[f32], below: f32) -> f32 {
+        let mut lp = [Biquad::lowpass(FS, below, 0.7); 3];
+        let y: Vec<f32> = x
+            .iter()
+            .map(|v| lp.iter_mut().fold(*v, |a, f| f.process(a)))
+            .collect();
+        let crossings = y.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        crossings as f32 / (x.len() as f32 / FS)
+    }
+
+    #[test]
+    fn calls_are_as_long_and_as_many_as_the_animal_makes_them() {
+        let mut howl = AnimalCallSound::new(FS, "wolf", "howl", 0.0, 1.0, 1);
+        assert!((2.8..6.0).contains(&howl.secs()), "{}", howl.secs());
+        assert_eq!(howl.utterances(), 1);
+        let mut barks = AnimalCallSound::new(FS, "dog", "bark", 0.0, 1.0, 2);
+        assert!((2..=4).contains(&barks.utterances()));
+        let alarm = AnimalCallSound::new(FS, "dog", "bark", 1.0, 1.0, 2);
+        assert!(
+            alarm.utterances() > barks.utterances(),
+            "an alarm barks more"
+        );
+        for s in [&mut howl, &mut barks] {
+            let x = render(s);
+            let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(x.iter().all(|v| v.is_finite()));
+            assert!(peak > 0.01 && peak < 0.9, "peak {peak}");
+        }
+    }
+
+    #[test]
+    fn a_howl_is_high_and_a_growl_is_low() {
+        let howl = render(&mut AnimalCallSound::new(FS, "wolf", "howl", 0.0, 1.0, 3));
+        let growl = render(&mut AnimalCallSound::new(FS, "wolf", "growl", 0.0, 1.0, 3));
+        // The middle of the howl sits on its plateau.
+        let mid = &howl[howl.len() / 3..howl.len() * 2 / 3];
+        let (ph, pg) = (pitch(mid, 900.0), pitch(&growl, 160.0));
+        assert!((380.0..760.0).contains(&ph), "howl at {ph} Hz");
+        assert!(pg < ph * 0.6, "growl {pg} vs howl {ph}");
+        let bear = render(&mut AnimalCallSound::new(FS, "bear", "growl", 0.0, 1.0, 3));
+        assert!(
+            pitch(&bear, 160.0) < pg * 1.05,
+            "a bear growls deeper than a wolf"
+        );
+    }
+
+    #[test]
+    fn a_bleat_quavers() {
+        let x = render(&mut AnimalCallSound::new(FS, "sheep", "bleat", 0.0, 1.0, 4));
+        // Its envelope swings at ~18 Hz: compare the level in 5 ms windows.
+        let w = (0.005 * FS) as usize;
+        let mid = &x[x.len() / 4..x.len() * 3 / 4];
+        let levels: Vec<f32> = mid.chunks(w).map(rms).collect();
+        let max = levels.iter().fold(0.0f32, |m, v| m.max(*v));
+        let min = levels.iter().fold(f32::MAX, |m, v| m.min(*v));
+        assert!(max > min * 2.0, "quaver {min}..{max}");
+        // And a snort is breath, with no pitch to it.
+        let snort = render(&mut AnimalCallSound::new(FS, "deer", "snort", 0.0, 1.0, 5));
+        assert!(rms(&snort) > 1e-3);
+    }
+}

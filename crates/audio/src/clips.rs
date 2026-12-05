@@ -687,3 +687,107 @@ fn render_roof_and_layer_clips() {
         );
     }
 }
+
+/// Every animal call in turn, half a second apart, and a raid on the fold: the evidence for
+/// the animal voices.
+#[test]
+#[ignore]
+fn render_animal_clips() {
+    use crate::animal::AnimalCallSound;
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut out: Vec<f32> = Vec::new();
+    for (i, (species, call, urgency)) in [
+        ("wolf", "howl", 0.0),
+        ("wolf", "growl", 0.5),
+        ("dog", "bark", 0.3),
+        ("dog", "bark", 1.0),
+        ("dog", "yelp", 0.5),
+        ("dog", "whine", 0.0),
+        ("sheep", "bleat", 0.0),
+        ("sheep", "bleat", 0.9),
+        ("deer", "bark", 0.5),
+        ("deer", "snort", 0.3),
+        ("boar", "grunt", 0.0),
+        ("boar", "squeal", 0.8),
+        ("horse", "whinny", 0.2),
+        ("bear", "huff", 0.5),
+        ("bear", "jaw_pop", 0.8),
+        ("bear", "growl", 0.8),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut s = AnimalCallSound::new(FS, species, call, urgency, 1.0, 40 + i as u64);
+        let mut buf = vec![0.0; (s.secs() * FS) as usize + 10];
+        let n = s.fill(&mut buf);
+        buf.truncate(n);
+        out.extend(buf.iter().flat_map(|v| [*v, *v]));
+        out.extend(std::iter::repeat_n(0.0, (0.5 * FS) as usize * 2));
+        println!("{species} {call} {urgency}: {:.2} s", n as f32 / FS);
+    }
+    crate::save_wav(&dir.join("animal_calls.wav"), &out, FS).unwrap();
+    let raid = raid().out;
+    crate::save_wav(&dir.join("raid_on_the_fold.wav"), &raid, FS).unwrap();
+}
+
+/// Night at the sheepfold: wolves howl far off, the flock murmurs; then they come. The dog
+/// raises the alarm, the wolves growl at the fence, the sheep panic, a wolf yelps.
+fn raid() -> Scene {
+    use crate::animal::AnimalCallSound;
+    let mut s = Scene::new();
+    s.listener(DVec3::new(0.0, 1.6, 0.0));
+    let mut seed = 100u64;
+    let mut call = |s: &mut Scene, species: &str, c: &str, urgency: f32, at: DVec3| {
+        seed += 1;
+        let sound = AnimalCallSound::new(FS, species, c, urgency, 1.0, seed);
+        let range = sound.shape().range_m;
+        s.play(
+            Box::new(sound),
+            Bus::World,
+            0.0,
+            Some((at, 1.0, range)),
+            0.3,
+            false,
+            0.0,
+            1.0,
+        );
+    };
+    let sheep = [
+        DVec3::new(-4.0, 0.6, 6.0),
+        DVec3::new(3.0, 0.6, 8.0),
+        DVec3::new(6.0, 0.6, 4.0),
+        DVec3::new(-2.0, 0.6, 10.0),
+    ];
+    // Calm: far howls, a sheep or two.
+    call(&mut s, "wolf", "howl", 0.0, DVec3::new(-380.0, 20.0, 600.0));
+    s.run(2.0);
+    call(&mut s, "sheep", "bleat", 0.0, sheep[0]);
+    s.run(2.5);
+    call(&mut s, "wolf", "howl", 0.0, DVec3::new(-300.0, 20.0, 520.0));
+    s.run(1.5);
+    call(&mut s, "sheep", "bleat", 0.0, sheep[2]);
+    s.run(3.0);
+    // They come: the dog's alarm.
+    call(&mut s, "dog", "bark", 0.6, DVec3::new(2.0, 0.5, 2.0));
+    s.run(1.5);
+    call(&mut s, "wolf", "growl", 0.7, DVec3::new(-9.0, 0.7, 14.0));
+    call(&mut s, "sheep", "bleat", 0.9, sheep[1]);
+    s.run(1.0);
+    call(&mut s, "dog", "bark", 1.0, DVec3::new(0.0, 0.5, 6.0));
+    call(&mut s, "sheep", "bleat", 0.9, sheep[3]);
+    s.run(1.2);
+    call(&mut s, "wolf", "growl", 0.9, DVec3::new(-6.0, 0.7, 11.0));
+    call(&mut s, "sheep", "bleat", 1.0, sheep[0]);
+    s.run(1.5);
+    call(&mut s, "dog", "bark", 1.0, DVec3::new(-3.0, 0.5, 9.0));
+    s.run(1.0);
+    call(&mut s, "wolf", "yelp", 0.8, DVec3::new(-7.0, 0.7, 13.0));
+    call(&mut s, "sheep", "bleat", 0.8, sheep[2]);
+    s.run(2.0);
+    call(&mut s, "dog", "bark", 0.5, DVec3::new(-5.0, 0.5, 14.0));
+    s.run(4.0);
+    s
+}

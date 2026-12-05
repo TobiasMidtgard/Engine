@@ -1193,3 +1193,56 @@ fn indoors_the_rain_drums_on_the_roof_and_pours_off_the_eaves_at_the_door() {
         rms(&shut)
     );
 }
+
+#[test]
+fn animal_calls_are_heard_as_far_as_they_carry() {
+    use engine_world::AnimalCall;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+    let wolf = app.world.spawn(Transform::from_xyz(300.0, 0.8, 0.0)).id();
+    let call = |app: &mut App, species: &str, call: &str, x: f64| {
+        app.world.write_message(AnimalCall {
+            entity: wolf,
+            position: DVec3::new(x, 0.8, 0.0),
+            species: species.into(),
+            call: call.into(),
+            urgency: 0.5,
+        });
+    };
+    let cues = |app: &mut App| -> Vec<String> {
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    app.update();
+    // A howl carries 300 m; a growl doesn't.
+    call(&mut app, "wolf", "howl", 300.0);
+    app.update();
+    assert!(cues(&mut app).contains(&"animal.wolf.howl".to_string()));
+    call(&mut app, "wolf", "growl", 300.0);
+    app.update();
+    assert!(cues(&mut app).iter().all(|c| !c.starts_with("animal.")));
+    // A dog barking in the yard is heard over the quiet (the howl rings on).
+    let dog = app.world.spawn(Transform::from_xyz(8.0, 0.5, 3.0)).id();
+    let quiet = record(&mut app, "no_barks", 60, |_, _| {});
+    let barks = record(&mut app, "barks", 60, |app, i| {
+        if i == 2 {
+            app.world.write_message(AnimalCall {
+                entity: dog,
+                position: DVec3::new(8.0, 0.5, 3.0),
+                species: "dog".into(),
+                call: "bark".into(),
+                urgency: 1.0,
+            });
+        }
+    });
+    assert!(
+        rms(&barks) > rms(&quiet) * 2.5,
+        "{} vs {}",
+        rms(&barks),
+        rms(&quiet)
+    );
+}

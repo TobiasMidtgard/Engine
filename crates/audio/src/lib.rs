@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod ambience;
+pub mod animal;
 mod api;
 pub mod babble;
 #[cfg(test)]
@@ -84,7 +85,7 @@ impl Plugin for AudioPlugin {
                  dilation lowers pitch), min_pitch, slow_motion_darken (0..1), space_is_silent, \
                  footstep_distance_m, recorded_footsteps (play fetched recordings of real \
                  steps), max_voices, weather_ambience, occlusion (walls muffle sounds), fires, \
-                 water, vehicles, nature (birds, owls, crickets, cicadas).",
+                 water, vehicles, nature (birds, owls, crickets, cicadas), animals (their calls).",
             )
             .register_resource::<AudioMix>(
                 "Bus volumes in dB: world (footsteps, impacts, explosions), ambience (rain, wind, \
@@ -130,6 +131,7 @@ impl Plugin for AudioPlugin {
                     recordings::recordings_root,
                     systems::update_listener,
                     speech::speak_lines,
+                    animal::animal_calls,
                     crowd::crowd_sounds,
                     music::direct_music,
                     thunder::play_lightning,
@@ -226,6 +228,8 @@ pub struct AudioSettings {
     /// Play birds singing in the trees around the listener by day, owls and crickets at night
     /// and cicadas on hot afternoons, by time of day, weather and how wild the ground is.
     pub nature: bool,
+    /// Voice animals' calls ([`engine_world::AnimalCall`]): howls, barks, bleats, grunts.
+    pub animals: bool,
     /// Say lines that have no recorded voice with a STAND-IN voice (a murmur in the speaker's
     /// register that follows the text), until real voices exist.
     pub stand_in_voices: bool,
@@ -257,6 +261,7 @@ impl Default for AudioSettings {
             water: true,
             vehicles: true,
             nature: true,
+            animals: true,
             stand_in_voices: true,
             ducking: true,
             music_library: String::new(),
