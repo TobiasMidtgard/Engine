@@ -11,12 +11,19 @@ use engine_npc::wildlife::{Animal, AnimalMind, AnimalState, Herd, Species};
 use engine_npc::*;
 use engine_world::locomotion::{LocomotionMode, LocomotionState};
 use engine_world::physics::Collider;
-use engine_world::{DamageEvent, DamageKind, WorldPlugin};
+use engine_world::{AnimalCall, DamageEvent, DamageKind, WorldPlugin};
 
 #[derive(Resource, Default)]
 struct Bitten(Vec<DamageEvent>);
 
 fn log_damage(mut r: MessageReader<DamageEvent>, mut log: ResMut<Bitten>) {
+    log.0.extend(r.read().cloned());
+}
+
+#[derive(Resource, Default)]
+struct Calls(Vec<AnimalCall>);
+
+fn log_calls(mut r: MessageReader<AnimalCall>, mut log: ResMut<Calls>) {
     log.0.extend(r.read().cloned());
 }
 
@@ -30,7 +37,8 @@ fn app() -> App {
         });
     app.add_plugins((WorldPlugin, NpcPlugin));
     app.init_resource::<Bitten>();
-    app.add_systems(Last, log_damage);
+    app.init_resource::<Calls>();
+    app.add_systems(Last, (log_damage, log_calls));
     for (_, schedule) in app.world.resource_mut::<Schedules>().iter_mut() {
         schedule.set_executor(engine_core::ecs::schedule::SingleThreadedExecutor::new());
     }
@@ -171,6 +179,19 @@ fn unguarded_the_pack_circles_goes_in_and_drags_a_sheep_to_the_woods() {
         .fold(0.0, f64::max);
     assert!(dragged > 25.0, "dragged out toward the woods: {dragged:.1}");
     assert!(bunched > 0.5, "the flock pressed together: {bunched:.2}");
+    // Heard: the flock bleating in fright, a wolf growling as it closes.
+    let calls = &app.world.resource::<Calls>().0;
+    let frantic = calls
+        .iter()
+        .filter(|c| c.species == "sheep" && c.call == "bleat" && c.urgency >= 0.8)
+        .count();
+    assert!(frantic >= 5, "frightened bleats: {frantic}");
+    assert!(
+        calls
+            .iter()
+            .any(|c| c.species == "wolf" && c.call == "growl"),
+        "a growl"
+    );
 }
 
 #[test]

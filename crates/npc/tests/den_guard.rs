@@ -12,21 +12,24 @@ use engine_npc::wildlife::{Animal, Species};
 use engine_npc::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 use engine_world::locomotion::{LocomotionMode, LocomotionState};
-use engine_world::{DamageEvent, DamageKind, NoiseEvent, WorldPlugin};
+use engine_world::{AnimalCall, DamageEvent, DamageKind, NoiseEvent, WorldPlugin};
 
 #[derive(Resource, Default)]
 struct Log {
     hurt: Vec<DamageEvent>,
     noise: Vec<NoiseEvent>,
     anim: Vec<AnimationTrigger>,
+    calls: Vec<AnimalCall>,
 }
 
 fn log(
     mut d: MessageReader<DamageEvent>,
     mut n: MessageReader<NoiseEvent>,
     mut a: MessageReader<AnimationTrigger>,
+    mut c: MessageReader<AnimalCall>,
     mut log: ResMut<Log>,
 ) {
+    log.calls.extend(c.read().cloned());
     log.hurt.extend(d.read().cloned());
     log.noise.extend(n.read().copied());
     log.anim.extend(a.read().cloned());
@@ -167,6 +170,12 @@ fn a_woken_bear_stands_warns_and_lets_someone_who_backs_away_go() {
     assert!(
         log.noise.iter().any(|n| n.source == Some(b)),
         "the huff is heard"
+    );
+    assert!(
+        log.calls
+            .iter()
+            .any(|c| c.entity == b && c.species == "bear" && c.call == "huff"),
+        "and voiced"
     );
     // Backs away slowly: let go, and the bear goes back to bed.
     for k in 0..(60 * 60) {
@@ -365,6 +374,12 @@ fn a_guard_dog_barks_from_a_stand_off_goes_for_one_at_its_post_and_runs_when_hur
         .count();
     assert!(barks >= 10, "its people hear it: {barks}");
     assert!(log.anim.iter().any(|a| a.entity == g && a.name == "bark"));
+    let voiced = log
+        .calls
+        .iter()
+        .filter(|c| c.entity == g && c.species == "dog" && c.call == "bark")
+        .count();
+    assert!(voiced >= 10, "barks voiced: {voiced}");
     assert!(gap > 4.5 && gap < 9.0, "it stood off: {gap:.1} m");
     assert!(flat(pos(&app, g), DVec3::ZERO) < 25.5, "on its leash");
     assert!(hurt_of(&app, p).is_empty());
@@ -400,6 +415,14 @@ fn a_guard_dog_barks_from_a_stand_off_goes_for_one_at_its_post_and_runs_when_hur
         app.update();
     }
     assert_eq!(app.world.get::<GuardDog>(g).unwrap().mood, DogMood::Flee);
+    assert!(
+        app.world
+            .resource::<Log>()
+            .calls
+            .iter()
+            .any(|c| c.entity == g && c.call == "yelp"),
+        "it yelped"
+    );
     assert!(
         flat(pos(&app, g), pos(&app, p)) > 6.0,
         "away from them: {:.1}",

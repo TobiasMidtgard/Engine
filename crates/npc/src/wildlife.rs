@@ -36,8 +36,9 @@ use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 use engine_world::locomotion::{LocomotionMode, LocomotionState, MoveIntent};
 use engine_world::{
-    CombatDifficulty, DamageEvent, DamageKind, DifficultyTier, Ground, GroundWear, HeatField,
-    NoiseEvent, Obscurance, ProjectileTrace, Water, WeatherState, WindField, WorldImpulse,
+    AnimalCall, CombatDifficulty, DamageEvent, DamageKind, DifficultyTier, Ground, GroundWear,
+    HeatField, NoiseEvent, Obscurance, ProjectileTrace, Water, WeatherState, WindField,
+    WorldImpulse,
 };
 
 use crate::agent::{NpcClock, NpcMotor, NpcVitals};
@@ -819,6 +820,9 @@ pub struct AnimalMind {
     zig: f32,
     next_zig: f64,
     next_howl: f64,
+    /// When it may next call ([`AnimalCall`]), and whether it was hurt since it last did.
+    next_call: f64,
+    yelp: bool,
     /// Boars: when its flight last found no way out, when its tusks last struck, and the
     /// earliest it charges again after breaking off.
     cornered_at: Option<f64>,
@@ -1236,6 +1240,64 @@ type AnimalItem<'a> = (
 );
 
 #[allow(clippy::too_many_arguments)]
+/// Sheep keep bleating this often while they flee, seconds (more or less).
+const BLEAT_FLEEING_S: f64 = 1.6;
+
+/// What an animal calls out this tick, if anything: hurt (a yelp, a squeal), what its order
+/// says (a bark, a huff), startled into flight (a deer's bark), fleeing in a raid (bleats),
+/// and now and then at ease (a sheep's bleat, a boar's grunt). One call at a time, a few
+/// seconds apart at most.
+fn animal_call(
+    species: Species,
+    was: AnimalState,
+    from_order: Option<(&'static str, f32)>,
+    mind: &mut AnimalMind,
+    now: f64,
+) -> Option<(&'static str, f32)> {
+    let hurt = std::mem::take(&mut mind.yelp) && mind.state != AnimalState::Dead;
+    let startled = was != AnimalState::Flee && mind.state == AnimalState::Flee;
+    let call = if hurt {
+        match species {
+            Species::Wolf | Species::Dog => Some(("yelp", 1.0)),
+            Species::Boar => Some(("squeal", 1.0)),
+            Species::Bear => Some(("growl", 1.0)),
+            Species::Sheep => Some(("bleat", 1.0)),
+            Species::Deer => Some(("bark", 1.0)),
+            _ => None,
+        }
+    } else if from_order.is_some() {
+        from_order
+    } else if startled && species == Species::Deer {
+        Some(("bark", 0.8))
+    } else if now < mind.next_call || mind.state == AnimalState::Dead {
+        None
+    } else {
+        let r = mind.random();
+        match (species, mind.state) {
+            (Species::Sheep, AnimalState::Flee) => Some(("bleat", 0.85 + 0.15 * r)),
+            (Species::Sheep, _) if r < 0.3 => Some(("bleat", 0.0)),
+            (Species::Boar, AnimalState::Charge) => Some(("squeal", 0.9)),
+            (Species::Boar, AnimalState::Graze | AnimalState::Feed) if r < 0.4 => {
+                Some(("grunt", 0.1))
+            }
+            _ => {
+                // Nothing to say: look again in a while.
+                mind.next_call = now + 4.0 + 6.0 * mind.random() as f64;
+                None
+            }
+        }
+    };
+    if call.is_some() {
+        let gap = if species == Species::Sheep && mind.state == AnimalState::Flee {
+            BLEAT_FLEEING_S * (0.7 + 0.8 * mind.random() as f64)
+        } else {
+            2.5 + 3.0 * mind.random() as f64
+        };
+        mind.next_call = now + gap;
+    }
+    call
+}
+
 pub(crate) fn animal_think(
     mut w: AnimalWorld,
     mut q: Query<AnimalItem, Without<crate::rest::Resting>>,
@@ -1244,6 +1306,7 @@ pub(crate) fn animal_think(
     seeds: Query<&crate::seed::Seed>,
     mut triggers: MessageWriter<AnimationTrigger>,
     fold_q: Query<(Entity, &Fold, &Transform), Without<Animal>>,
+    mut calls: MessageWriter<AnimalCall>,
 ) {
     if !w.settings.enabled {
         return;
@@ -1637,11 +1700,13 @@ pub(crate) fn animal_think(
                     .and_then(|p| snaps.get(&p))
                     .is_some_and(|p| p.species == Species::Boar && !p.young && !p.dead);
             if baying && mind.hurt_from.take().is_some() {
+                mind.yelp = true;
                 mind.flee_until = now + 0.9;
                 mind.bite_ready = mind.bite_ready.max(now + 1.2);
             }
             // Being hurt: run, whatever it is.
             if let Some(from) = mind.hurt_from.take() {
+                mind.yelp = true;
                 danger = danger.max(2.0);
                 danger_at = Some(from);
                 mind.threat_pos = Some(from);
@@ -1918,6 +1983,7 @@ pub(crate) fn animal_think(
             order = Some(guard::step(g, pos, now, health, &about));
         }
         let raided = order.is_some();
+        let mut order_call: Option<(&'static str, f32)> = None;
         if let Some(o) = order {
             if let Some(s) = o.state {
                 mind.set(s, now);
@@ -1983,6 +2049,32 @@ pub(crate) fn animal_think(
                     entity: e,
                     name: name.into(),
                 });
+                // What it sounds like: a dog's bark (frantic when it goes for them), a bear's
+                // huff, and its jaws popping as it slaps the ground.
+                order_call = match name {
+                    "bark" => Some((
+                        "bark",
+                        if mind.state == AnimalState::Chase {
+                            1.0
+                        } else {
+                            0.5
+                        },
+                    )),
+                    "huff" => Some(("huff", 0.6)),
+                    "ground_slap" => Some(("jaw_pop", 0.8)),
+                    _ => None,
+                };
+            }
+            // A wolf or dog closing on what it goes for growls; a bear charging roars.
+            if order_call.is_none()
+                && now >= mind.next_call
+                && let Some(to) = o.to
+                && matches!(mind.state, AnimalState::Chase | AnimalState::Charge)
+            {
+                let d = flat(to - pos).length();
+                if d < 10.0 {
+                    order_call = Some(("growl", (1.0 - d / 10.0) as f32 * 0.6 + 0.4));
+                }
             }
             if let Some(a) = anim.as_mut() {
                 a.set("snarl", if o.snarl { 1.0 } else { 0.0 });
@@ -2262,8 +2354,25 @@ pub(crate) fn animal_think(
                     entity: e,
                     name: "howl".into(),
                 });
+                calls.write(AnimalCall {
+                    entity: e,
+                    position: pos + DVec3::Y * 0.8,
+                    species: species.name().into(),
+                    call: "howl".into(),
+                    urgency: 0.2,
+                });
             }
             mind.next_howl = now + 40.0 + 60.0 * mind.random() as f64;
+        }
+        // What audio voices (`AnimalCall`; the NoiseEvents are what other minds hear).
+        if let Some((call, urgency)) = animal_call(species, was, order_call, &mut mind, now) {
+            calls.write(AnimalCall {
+                entity: e,
+                position: pos + DVec3::Y * species.body_height() as f64 * 0.8,
+                species: species.name().into(),
+                call: call.into(),
+                urgency,
+            });
         }
         // A deer startled by something close rears as it bolts (`animal_body.rs`).
         if species == Species::Deer
