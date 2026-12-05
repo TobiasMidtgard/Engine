@@ -58,6 +58,11 @@
         },
         {
           "give": "bandage"
+        },
+        {
+          "api": "rpg.wound",
+          "args": { "zone": "forearm_l", "bleeding": 0.5 },
+          "stand_in": "The bite in my left forearm bleeds."
         }
       ],
       "objectives": [

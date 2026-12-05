@@ -1,7 +1,9 @@
 // Services anyone can offer, as topics (shown while their when: holds). The commands call
 // the RPG (engine_rpg): <<trade>> opens the speaker's trade screen and waits for it to close;
-// <<train>> pays them to raise their skill; <<rent_room 10>> pays for a bed and sleeps till
-// morning. ok() is whether the last one worked, and why() what stopped it. STAND-IN LINES.
+// <<train>> opens their train screen, where the player buys points one at a time (ok even
+// if they bought none; <<train skill N>> trains at once); <<rent_room 10>> pays for a bed and
+// sleeps till morning. ok() is whether the last one worked, and why() what stopped it.
+// STAND-IN LINES.
 #status:stand_in
 
 title: Trade
@@ -20,10 +22,10 @@ topic: Can you teach me?
 when: speaker_has("Trainer")
 ---
 _: I can. It isn't free, and it isn't quick. #line:20b30697
--> Teach me. (pays for one point) #line:d64b00d6
+-> Show me what you can teach. #line:d64b00d6
     <<train>>
     <<if ok()>>
-        _: There. Do it again a hundred times, and you'll know it. #line:3db45506
+        _: Practise what you've learned. Come back when you want more. #line:3db45506
     <<else>>
         _: Not yet. {why()} #line:601fa5a2
     <<endif>>
