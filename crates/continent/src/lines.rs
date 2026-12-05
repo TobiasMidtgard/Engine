@@ -7,6 +7,11 @@ pub const STEP_M: f64 = 25.0;
 
 /// A smooth line through `points` (Catmull-Rom), sampled about every [`STEP_M`].
 pub fn densify(points: &[DVec2]) -> Vec<DVec2> {
+    densify_every(points, STEP_M)
+}
+
+/// A smooth line through `points` (Catmull-Rom), sampled about every `step` m.
+pub fn densify_every(points: &[DVec2], step: f64) -> Vec<DVec2> {
     if points.len() < 2 {
         return points.to_vec();
     }
@@ -15,7 +20,7 @@ pub fn densify(points: &[DVec2]) -> Vec<DVec2> {
         let p0 = points[i.saturating_sub(1)];
         let (p1, p2) = (points[i], points[i + 1]);
         let p3 = points[(i + 2).min(points.len() - 1)];
-        let n = ((p2 - p1).length() / STEP_M).ceil().max(1.0) as usize;
+        let n = ((p2 - p1).length() / step).ceil().max(1.0) as usize;
         for k in 1..=n {
             let t = k as f64 / n as f64;
             let (t2, t3) = (t * t, t * t * t);

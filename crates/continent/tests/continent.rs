@@ -325,6 +325,49 @@ fn the_bell_road_has_banks_not_cliffs_from_halfbell_to_the_burnt_mill() {
 }
 
 #[test]
+fn rivers_meander_in_broad_valleys() {
+    let c = continent();
+    let r = c.rivers.iter().find(|r| r.id == "bell_river").unwrap();
+    // Its loops: over each kilometer of river, it gets on less than nine tenths of that.
+    let (mut loops, mut reaches) = (0, 0);
+    let step = (1000.0 * r.points.len() as f64 / r.length_m).round() as usize;
+    for k in (0..r.points.len().saturating_sub(step)).step_by(step) {
+        let path: f64 = (k..k + step)
+            .map(|i| r.points[i].distance(r.points[i + 1]))
+            .sum();
+        reaches += 1;
+        loops += usize::from(r.points[k].distance(r.points[k + step]) < 0.9 * path);
+    }
+    assert!(
+        loops * 2 > reaches,
+        "{loops} of {reaches} km of the Bell River meander"
+    );
+    // Its valley's sides: from 40 m to 600 m out, the dry ground seldom steeper than 22°.
+    let wet = |q: DVec2, h: f64| c.water(q.x, q.y).is_some_and(|w| w.level_m > h);
+    let (mut steps, mut steep) = (0, 0);
+    for k in (1..r.points.len() - 1).step_by(40) {
+        let way = (r.points[k + 1] - r.points[k - 1]).normalize();
+        let side = DVec2::new(-way.y, way.x);
+        for sign in [-1.0, 1.0] {
+            for i in 0..56 {
+                let a = r.points[k] + side * sign * (40.0 + 10.0 * i as f64);
+                let b = a + side * sign * 10.0;
+                let (ha, hb) = (c.height(a.x, a.y), c.height(b.x, b.y));
+                if wet(a, ha) || wet(b, hb) || c.fields(a.x, a.y).road > 0.0 {
+                    continue;
+                }
+                steps += 1;
+                steep += usize::from((hb - ha).abs() > 4.0);
+            }
+        }
+    }
+    assert!(
+        steep * 20 < steps,
+        "{steep} of {steps} steps beside the Bell River steeper than 22°"
+    );
+}
+
+#[test]
 fn the_ground_is_continuous() {
     let c = continent();
     // Walk the Bell Road's line 10 m at a time beside the road: no cliffs from the bake.
