@@ -55,7 +55,13 @@ pub fn register(app: &mut App) {
             "rpg_prompt".into(),
         ],
     })
-    .init_resource::<MapState>();
+    .init_resource::<MapState>()
+    // The pause menu's Map and the journal's "Show on map" open this map, not the star map.
+    .insert_resource(engine_ui::menus::MapScreen {
+        screen: "rpg_map".into(),
+        label: "Map".into(),
+        icon: "map_scroll".into(),
+    });
 }
 
 fn xz(site: &Site, local: [f64; 2]) -> [f64; 2] {

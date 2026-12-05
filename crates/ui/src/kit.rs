@@ -89,9 +89,190 @@ pub mod brass {
         )
     }
 
-    /// Add the kit's classes to `theme` (and make its humanist sans the body font, and its
-    /// tooltips parchment cards).
+    /// Navy lacquer, brass and cream for the built-in classes.
+    pub fn palette() -> crate::theme::Palette {
+        crate::theme::Palette {
+            panel_top: Color::hexa(0x23394af0),
+            panel_bottom: Color::hexa(0x0d1820f4),
+            line: Color::hexa(0xd8ab5859),
+            surface: Color::hexa(0x1a2b38e8),
+            surface_hover: Color::hexa(0x24394ae8),
+            well: Color::hexa(0x060b10c8),
+            text: Colors::cream(),
+            text_dim: Colors::cream_dim(),
+            text_faint: Color::hex(0x7d7360),
+            accent: Colors::brass(),
+            accent_light: Colors::brass_light(),
+            accent_dark: Colors::brass_dark(),
+            info: Color::hex(0x7fb6d8),
+            good: Colors::good(),
+            bad: Colors::bad(),
+            warn: Color::hex(0xf0b24a),
+            ..Default::default()
+        }
+    }
+
+    /// The built-in screens' classes (panels, list rows, buttons, tabs, chips, titles) in
+    /// brass: lacquered plates with brass bezels and corners, brass-lit selections, the
+    /// display serif for titles. Kept apart from the kit's own classes, which
+    /// [`install`] adds on top.
+    pub fn restyled() -> Theme {
+        let mut t = Theme::from_palette(palette());
+        let lacquer = Fill::vertical(Colors::lacquer_top(), Colors::lacquer_bottom());
+        let mut patch = |name: &str, f: &dyn Fn(&mut ClassStyle)| {
+            if let Some(c) = t.classes.get_mut(name) {
+                f(c);
+            }
+        };
+        let (near, far) = depth(10.0, 46.0);
+        for name in ["panel", "glass", "dialogue_box"] {
+            patch(name, &|c| {
+                c.base.merge(
+                    &s().background(lacquer)
+                        .material(Material::new(MaterialKind::Lacquer))
+                        .backdrop_blur(0.0)
+                        .radius(Corners::all(6.0))
+                        .border(1.0, Colors::outline())
+                        .bevel(Bevel::raised(2.5, 0.14, 0.5).with_line(
+                            Colors::brass().with_alpha(0.45),
+                            1.0,
+                            14.0,
+                        ))
+                        .shadow(near)
+                        .shadow2(far)
+                        .frame(Frame::new("frame_brass", 44.0, 30.0).outset(6.0))
+                        .color(Colors::cream()),
+                )
+            });
+        }
+        patch("hud_panel", &|c| {
+            c.base.merge(
+                &s().background(Fill::vertical(
+                    Colors::lacquer_top().with_alpha(0.9),
+                    Colors::lacquer_bottom().with_alpha(0.92),
+                ))
+                .material(Material::new(MaterialKind::Lacquer).seed(5.0))
+                .radius(Corners::all(5.0))
+                .border(1.0, Colors::outline())
+                .bevel(Bevel::raised(1.5, 0.14, 0.5).with_line(
+                    Colors::brass().with_alpha(0.35),
+                    1.0,
+                    8.0,
+                )),
+            )
+        });
+        for name in ["card", "list_item", "menu_item", "setting_row"] {
+            patch(name, &|c| {
+                c.base.merge(
+                    &s().background(Fill::vertical(
+                        Color::hexa(0x1f3242e0),
+                        Color::hexa(0x122130e8),
+                    ))
+                    .radius(Corners::all(4.0))
+                    .border(1.0, Colors::brass().with_alpha(0.22)),
+                );
+                c.hover
+                    .merge(&s().border_color(Colors::brass().with_alpha(0.55)));
+                c.selected.merge(
+                    &s().background(Fill::vertical(
+                        Color::hexa(0x5a4622ec),
+                        Color::hexa(0x2c2413f0),
+                    ))
+                    .border_color(Colors::brass_light().with_alpha(0.9))
+                    .shadow(Shadow::glow(Colors::brass().with_alpha(0.3), 12.0)),
+                );
+            });
+        }
+        patch("slot", &|c| {
+            c.base.merge(
+                &s().background(Color::hexa(0x0a131ad8))
+                    .border(1.0, Colors::brass().with_alpha(0.3))
+                    .inset_shadow(Shadow::new(Color::hexa(0x000000a0), 10.0, 0.0)),
+            );
+            c.selected
+                .merge(&s().border_color(Colors::brass_light().with_alpha(0.9)));
+        });
+        patch("button", &|c| {
+            c.base.merge(
+                &s().background(lacquer)
+                    .material(Material::new(MaterialKind::Lacquer).seed(7.0))
+                    .corner_shape(CornerShape::Chamfer)
+                    .radius(Corners::all(5.0))
+                    .border(1.0, Colors::brass().with_alpha(0.6))
+                    .bevel(Bevel::raised(1.5, 0.18, 0.4))
+                    .color(Colors::cream()),
+            );
+            c.hover.merge(
+                &s().border_color(Colors::brass_light())
+                    .shadow(Shadow::glow(Colors::brass().with_alpha(0.3), 12.0)),
+            );
+        });
+        patch("primary", &|c| {
+            c.base.merge(
+                &s().background(Fill::vertical(Color::hex(0xf2d692), Color::hex(0xa7772d)))
+                    .material(Material::new(MaterialKind::Metal).strength(0.8))
+                    .border(1.0, Colors::outline())
+                    .color(Colors::ink()),
+            )
+        });
+        patch("danger", &|c| {
+            c.base
+                .merge(&s().border_color(Colors::bad().with_alpha(0.8)))
+        });
+        patch("tab", &|c| {
+            c.base.merge(
+                &s().corner_shape(CornerShape::Chamfer)
+                    .radius(Corners::all(4.0))
+                    .border(1.0, Colors::brass().with_alpha(0.3))
+                    .font_family(DISPLAY_FONT),
+            );
+            c.selected.merge(
+                &s().background(Fill::vertical(Color::hex(0xf2d692), Color::hex(0xa7772d)))
+                    .material(Material::new(MaterialKind::Metal).strength(0.8))
+                    .border_color(Colors::outline())
+                    .color(Colors::ink()),
+            );
+        });
+        for name in ["chip", "kbd", "badge", "icon_button", "header_icon"] {
+            patch(name, &|c| {
+                c.base.merge(
+                    &s().background(Color::hexa(0x0d1820e8))
+                        .radius(Corners::all(4.0))
+                        .border(1.0, Colors::brass().with_alpha(0.5))
+                        .color(Colors::brass_light()),
+                )
+            });
+        }
+        patch("bar_track", &|c| {
+            c.base.merge(
+                &s().background(Color::hexa(0x060b10d0))
+                    .border(1.0, Colors::brass().with_alpha(0.3)),
+            )
+        });
+        for name in ["title", "heading"] {
+            patch(name, &|c| {
+                c.base
+                    .merge(&s().font_family(DISPLAY_FONT).color(Colors::cream()))
+            });
+        }
+        patch("label_caps", &|c| {
+            c.base.merge(
+                &s().font_family(DISPLAY_CAPS_FONT)
+                    .color(Colors::brass_light().with_alpha(0.85)),
+            )
+        });
+        t
+    }
+
+    /// Restyle the built-in classes in brass ([`restyled`]) and add the kit's classes to
+    /// `theme` (and make its humanist sans the body font, and its tooltips parchment cards).
+    /// Classes a game added itself are kept.
     pub fn install(theme: &mut Theme) {
+        let r = restyled();
+        theme.palette = r.palette;
+        for (k, v) in r.classes {
+            theme.classes.insert(k, v);
+        }
         theme.font_family = HUMANIST_FONT.into();
         theme.font_size = 16.0;
         let c = &mut theme.classes;

@@ -1068,6 +1068,30 @@ fn details(world: &World, st: &JournalScreen) -> El {
                         ),
                 );
         }
+        // No place on the star map, but a map at walking scale: the sheet round the quest's
+        // markers.
+        None if active
+            && world
+                .get_resource::<crate::localmap::LocalMap>()
+                .is_some_and(|m| !m.features.is_empty()) =>
+        {
+            banner = banner.with_style(|s| s.height(190.0)).child(
+                El::new()
+                    .id("journal_local_map")
+                    .paint("local_map")
+                    .attach(
+                        "LocalMapView",
+                        &crate::localmap::LocalMapView {
+                            span_m: 26.0,
+                            span_range: [12.0, 200.0],
+                            focus: q.title.clone(),
+                            furniture: false,
+                            ..Default::default()
+                        },
+                    )
+                    .with_style(|s| s.fill_parent()),
+            );
+        }
         None => {
             banner = banner.with_style(|s| s.center()).child(
                 El::icon(q.kind.icon())
@@ -1482,9 +1506,12 @@ fn rebuild(world: &mut World, root: Entity) {
 }
 
 fn open_map_at(world: &mut World, place: &str) {
+    let map = world
+        .get_resource::<crate::menus::MapScreen>()
+        .map_or_else(|| "map".to_string(), |m| m.screen.clone());
     let r = screens::show(
         world,
-        "map",
+        &map,
         &json!({"zoom": 0.3, "focus": true, "select": {"type": "poi", "id": place}}),
     );
     if let Err(e) = r {

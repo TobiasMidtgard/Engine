@@ -14,6 +14,7 @@ use bevy_ecs::message::MessageCursor;
 use bevy_ecs::prelude::*;
 use engine_core::prelude::*;
 use engine_input::{Binding, ButtonInput, InputMap, KeyCode};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::color::Color;
@@ -34,6 +35,26 @@ use crate::widgets::{self, Slider};
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct PauseState {
     pub resume_scale: Option<f32>,
+}
+
+/// Which map the pause menu and the journal open: the star map by default; a game with a map
+/// of its own names its screen, label and icon.
+#[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MapScreen {
+    pub screen: String,
+    pub label: String,
+    pub icon: String,
+}
+
+impl Default for MapScreen {
+    fn default() -> Self {
+        Self {
+            screen: "map".into(),
+            label: "Star Map".into(),
+            icon: "ui_galaxy".into(),
+        }
+    }
 }
 
 /// The pause screen's root.
@@ -74,6 +95,49 @@ fn pause_el(world: &World) -> El {
     let data = world.get_resource::<UiData>();
     let s = |path: &str| data.and_then(|d| d.get_str(path)).unwrap_or("").to_string();
     let chapter = s("quest.title");
+    // The game's own words where it gives them (UiData), the showcase's otherwise; an empty
+    // value hides the line.
+    let or = |path: &str, fallback: &str| {
+        data.and_then(|d| d.get_str(path))
+            .unwrap_or(fallback)
+            .to_string()
+    };
+    let num = |path: &str| data.and_then(|d| d.get_f64(path));
+    let game_title = or("game.title", "THE VEIL");
+    let game_chapter = or("game.chapter", "Chapter II");
+    let portrait = or("player.portrait", "portrait:pilot");
+    let player_title = or("player.title", "Courier");
+    let build = or("game.build", "Engine UI showcase  ·  build 0.1");
+    let playtime = num("player.playtime_s").map_or_else(
+        || "12 h 41 m".to_string(),
+        |t| {
+            let m = (t / 60.0).floor() as u64;
+            format!("{} h {} m", m / 60, m % 60)
+        },
+    );
+    let second_bar =
+        if num("player.shield_max").is_some_and(|v| v > 0.0) || num("player.mana_max").is_none() {
+            (
+                "Shield",
+                "player.shield",
+                "player.shield_max",
+                0x2f8fe0,
+                0x7fe0ff,
+            )
+        } else {
+            (
+                "Magic",
+                "player.mana",
+                "player.mana_max",
+                0x2c63c9,
+                0x63a7ff,
+            )
+        };
+    let map = world
+        .get_resource::<MapScreen>()
+        .cloned()
+        .unwrap_or_default();
+    let map_action = format!("pause.open:{}", map.screen);
     let menu = El::new()
         .class("col")
         .id("pause_menu")
@@ -107,9 +171,9 @@ fn pause_el(world: &World) -> El {
             "pause_skills",
         ))
         .child(menu_item(
-            "ui_galaxy",
-            "Star Map",
-            "pause.open:map",
+            &map.icon,
+            &map.label,
+            &map_action,
             "M",
             "pause_map",
         ))
@@ -165,16 +229,17 @@ fn pause_el(world: &World) -> El {
                         .class("label_caps")
                         .with_style(|s| s.font_size(13.0).color(p.accent)),
                 )
-                .child(
-                    El::text("THE VEIL")
+                .child_opt((!game_title.is_empty()).then(|| {
+                    El::text(game_title.clone())
+                        .class("title")
                         .text_style(|t| t.bold().nowrap())
-                        .with_style(|s| s.font_size(64.0).color(p.text)),
-                )
+                        .with_style(|s| s.font_size(64.0).color(p.text))
+                }))
                 .child(
-                    El::text(if chapter.is_empty() {
-                        "Chapter II".to_string()
-                    } else {
-                        format!("Chapter II  ·  {chapter}")
+                    El::text(match (game_chapter.is_empty(), chapter.is_empty()) {
+                        (_, true) => game_chapter.clone(),
+                        (true, false) => chapter.clone(),
+                        (false, false) => format!("{game_chapter}  ·  {chapter}"),
                     })
                     .text_style(|t| t.nowrap())
                     .with_style(|s| s.font_size(17.0).font_weight(600).color(p.text_dim)),
@@ -224,7 +289,7 @@ fn pause_el(world: &World) -> El {
                 .class("row")
                 .with_style(|s| s.gap(16.0))
                 .child(
-                    El::icon("portrait:pilot")
+                    El::icon(portrait.clone())
                         .with_style(|s| {
                             s.size(96.0, 96.0)
                                 .radius(Corners::all(48.0))
@@ -234,7 +299,7 @@ fn pause_el(world: &World) -> El {
                                 })
                                 .border(2.0, p.accent.fade(0.85))
                         })
-                        .component("Icon", json!({"name": "portrait:pilot", "cover": true}))
+                        .component("Icon", json!({"name": portrait, "cover": true}))
                         .pick_ignore(),
                 )
                 .child(
@@ -246,7 +311,14 @@ fn pause_el(world: &World) -> El {
                                 .class("heading")
                                 .with_style(|s| s.font_size(22.0)),
                         )
-                        .child(El::text("Courier  ·  Level {player.level}").class("caption"))
+                        .child(
+                            El::text(if player_title.is_empty() {
+                                "Level {player.level}".to_string()
+                            } else {
+                                format!("{player_title}  ·  Level {{player.level}}")
+                            })
+                            .class("caption"),
+                        )
                         .child(
                             widgets::currency("{player.gold}", 18.0)
                                 .with_style(|s| s.margin([6.0, 0.0, 0.0, 0.0])),
@@ -261,11 +333,11 @@ fn pause_el(world: &World) -> El {
             0xff8a5c,
         ))
         .child(stat_bar(
-            "Shield",
-            "player.shield",
-            "player.shield_max",
-            0x2f8fe0,
-            0x7fe0ff,
+            second_bar.0,
+            second_bar.1,
+            second_bar.2,
+            second_bar.3,
+            second_bar.4,
         ))
         .child(stat_bar(
             "Experience",
@@ -299,7 +371,7 @@ fn pause_el(world: &World) -> El {
         )
         .child(widgets::divider())
         .child(widgets::stat_row("Location", "{location.name}", None))
-        .child(widgets::stat_row("Play time", "12 h 41 m", None));
+        .child(widgets::stat_row("Play time", &playtime, None));
     El::new()
         .class("screen")
         .child(El::new().with_style(|s| {
@@ -315,7 +387,7 @@ fn pause_el(world: &World) -> El {
         .child(left)
         .child(card)
         .child(
-            El::text("Engine UI showcase  ·  build 0.1")
+            El::text(build)
                 .class("caption")
                 .with_style(|s| s.position(Position::Absolute).left(120.0).bottom(40.0)),
         )

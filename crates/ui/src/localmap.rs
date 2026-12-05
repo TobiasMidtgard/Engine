@@ -191,6 +191,12 @@ pub struct LocalMapView {
     pub center: Option<[f64; 2]>,
     /// Data path of the tracked quest's title.
     pub tracked: String,
+    /// A quest's title: the sheet centres on its markers (when `center` is `None`) and shows
+    /// them as the tracked ones (the journal's banner). Empty: the tracked quest, round the
+    /// player.
+    pub focus: String,
+    /// Draw the compass rose and the scale bar.
+    pub furniture: bool,
     /// Easing toward `span_m` (what is drawn).
     #[serde(skip)]
     pub shown_span: f32,
@@ -205,6 +211,8 @@ impl Default for LocalMapView {
             span_range: [40.0, 900.0],
             center: None,
             tracked: "quest.title".into(),
+            focus: String::new(),
+            furniture: true,
             shown_span: 0.0,
             drag: None,
         }
@@ -999,8 +1007,20 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let Some(view) = world.get::<LocalMapView>(e).cloned() else {
         return;
     };
-    let tracked = tracked_title(world, &view.tracked);
+    let tracked = if view.focus.is_empty() {
+        tracked_title(world, &view.tracked)
+    } else {
+        view.focus.clone()
+    };
     let marks = marker_points(world, &tracked);
+    let focus = (!view.focus.is_empty())
+        .then(|| {
+            marks
+                .iter()
+                .find(|m| m.subtitle == view.focus)
+                .map(|m| [m.at.x, m.at.z])
+        })
+        .flatten();
     let Some(map) = world.get_resource::<LocalMap>() else {
         return;
     };
@@ -1014,6 +1034,7 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     .max(1.0);
     let center = view
         .center
+        .or(focus)
         .or_else(|| map.player.map(|p| [p.at.x, p.at.z]))
         .unwrap_or([0.0, 0.0]);
     let fr = Frame {
@@ -1247,68 +1268,69 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         }
     });
 
-    // The compass rose (top right) and the scale bar (bottom left).
-    let rose = 110.0 * px;
-    ctx.faded(0.85, |ctx| {
-        ctx.icon(
-            "map_rose",
-            Rect::new(r.x + r.w - rose - 30.0 * px, r.y + 48.0 * px, rose, rose),
-            Color::WHITE,
+    if view.furniture {
+        // The compass rose (top right) and the scale bar (bottom left).
+        let rose = 110.0 * px;
+        ctx.faded(0.85, |ctx| {
+            ctx.icon(
+                "map_rose",
+                Rect::new(r.x + r.w - rose - 30.0 * px, r.y + 48.0 * px, rose, rose),
+                Color::WHITE,
+            );
+        });
+        words(
+            ctx,
+            "N",
+            20.0,
+            700,
+            Color::hex(0x9b2a1e),
+            Some(DISPLAY_CAPS_FONT),
+            false,
+            Vec2::new(r.x + r.w - rose * 0.5 - 30.0 * px, r.y + 46.0 * px),
+            Vec2::new(0.5, 1.0),
         );
-    });
-    words(
-        ctx,
-        "N",
-        20.0,
-        700,
-        Color::hex(0x9b2a1e),
-        Some(DISPLAY_CAPS_FONT),
-        false,
-        Vec2::new(r.x + r.w - rose * 0.5 - 30.0 * px, r.y + 46.0 * px),
-        Vec2::new(0.5, 1.0),
-    );
-    let want = 160.0 * px / fr.scale;
-    let len_m = nice_length(want);
-    let len = len_m * fr.scale;
-    let base = Vec2::new(r.x + 34.0 * px, r.y + r.h - 34.0 * px);
-    let h = 7.0 * px;
-    ctx.rect(
-        Rect::new(
-            base.x - 1.0 * px,
-            base.y - h - 1.0 * px,
-            len + 2.0 * px,
-            h + 2.0 * px,
-        ),
-        ink::line(),
-        0.0,
-        0.0,
-        Color::TRANSPARENT,
-    );
-    for i in 0..4 {
-        if i % 2 == 1 {
-            ctx.rect(
-                Rect::new(base.x + len * i as f32 / 4.0, base.y - h, len / 4.0, h),
-                Colors::paper_top(),
-                0.0,
-                0.0,
-                Color::TRANSPARENT,
+        let want = 160.0 * px / fr.scale;
+        let len_m = nice_length(want);
+        let len = len_m * fr.scale;
+        let base = Vec2::new(r.x + 34.0 * px, r.y + r.h - 34.0 * px);
+        let h = 7.0 * px;
+        ctx.rect(
+            Rect::new(
+                base.x - 1.0 * px,
+                base.y - h - 1.0 * px,
+                len + 2.0 * px,
+                h + 2.0 * px,
+            ),
+            ink::line(),
+            0.0,
+            0.0,
+            Color::TRANSPARENT,
+        );
+        for i in 0..4 {
+            if i % 2 == 1 {
+                ctx.rect(
+                    Rect::new(base.x + len * i as f32 / 4.0, base.y - h, len / 4.0, h),
+                    Colors::paper_top(),
+                    0.0,
+                    0.0,
+                    Color::TRANSPARENT,
+                );
+            }
+        }
+        for (t, text) in [(0.0, "0".to_string()), (1.0, format_distance(len_m as f64))] {
+            words(
+                ctx,
+                &text,
+                13.0,
+                600,
+                Colors::ink(),
+                None,
+                false,
+                Vec2::new(base.x + len * t, base.y - h - 4.0 * px),
+                Vec2::new(0.5, 1.0),
             );
         }
     }
-    for (t, text) in [(0.0, "0".to_string()), (1.0, format_distance(len_m as f64))] {
-        words(
-            ctx,
-            &text,
-            13.0,
-            600,
-            Colors::ink(),
-            None,
-            false,
-            Vec2::new(base.x + len * t, base.y - h - 4.0 * px),
-            Vec2::new(0.5, 1.0),
-        );
-    }
-
     // A thin ink border inside the sheet's edge.
     let b = r.inflate(-12.0 * px);
     outline(

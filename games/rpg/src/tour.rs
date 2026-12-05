@@ -2,8 +2,8 @@
 //! character (two origins), play in the yard, inside the farmhouse (the farmer at work), the
 //! inventory, the character sheet, the journal (the first quest), the saves, a quickload,
 //! the pause menu and the map; then the opening's places: the sheepfold, the tavern from the
-//! street, its common room, bar, kitchen, cellar, rooms upstairs and the coal store's door
-//! opened. Each shot waits for the people to be built.
+//! street, its common room, bar, kitchen, cellar, rooms upstairs, the coal store's door opened,
+//! Halfbell and the Burnt Mill; last a conversation. Each shot waits for the people to be built.
 
 use std::path::PathBuf;
 
@@ -334,6 +334,29 @@ fn steps() -> Vec<Step> {
                 shoulder(w, 0.6, -0.15);
             },
             frames: 40,
+            check: None,
+        },
+        Step {
+            name: "25_dialogue",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let tree = json!({
+                    "start": "a",
+                    "speakers": {"ostrow": {"name": "Ostrow", "title": "Farmer", "side": "right"}},
+                    "nodes": {"a": {
+                        "speaker": "ostrow",
+                        "text": "Wood first, then we talk wages. The hatchet's on the block by the shed, and mind the edge, it bites.",
+                        "choices": [
+                            {"text": "I'll split your wood."},
+                            {"text": "What does the work pay?"},
+                            {"text": "Pay me half up front.", "tag": "Persuade", "chance": 0.45},
+                            {"text": "Later."}
+                        ]
+                    }}
+                });
+                let _ = engine_ui::screens::show(w, "dialogue", &json!({"tree": tree, "speed": 0}));
+            },
+            frames: 24,
             check: None,
         },
     ]

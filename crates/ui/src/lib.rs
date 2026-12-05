@@ -130,7 +130,8 @@ impl Plugin for UiPlugin {
             .init_resource::<skills::SkillTree>()
             .init_resource::<crafting::RecipeBook>()
             .init_resource::<saves::SaveSlots>()
-            .init_resource::<menus::PauseState>();
+            .init_resource::<menus::PauseState>()
+            .init_resource::<menus::MapScreen>();
         {
             let mut screens = app.world.resource_mut::<ScreenRegistry>();
             screens.add(
@@ -355,6 +356,9 @@ fn register_types(app: &mut App) {
     )
     .register_resource::<localmap::LocalMap>(
         "The map at walking scale: title, subtitle, features [{kind (building, road, path, field, water, fence, wall, tree, rock, well, meadow), shape {shape: box {center [x, z], half [x, z], yaw} | line {points, width} | dot {at, radius}}, label}], places [{name, icon, at [x, z], discovered}], player {at, heading_deg}.",
+    )
+    .register_resource::<menus::MapScreen>(
+        "The map the pause menu and the journal open: screen (default \"map\", the star map), label, icon.",
     )
     .register_resource::<hud::MarkerSettings>(
         "Which HUD screen the world markers belong to (host, default \"hud\"): they fade with it and behind its panels (panels: element ids).",

@@ -353,10 +353,43 @@ pub fn update(world: &mut World) {
             d.get_f64("rpg.quest_on").unwrap_or(0.0) as f32,
         )
     };
+    let origin = crate::flow::hero(world)
+        .and_then(|h| world.get::<engine_rpg::Progress>(h))
+        .map(|p| p.origin.clone())
+        .and_then(|id| {
+            world
+                .get_resource::<engine_rpg::RpgRecords>()
+                .and_then(|r| r.origins.get(&id).map(|o| o.name.clone()))
+        })
+        .unwrap_or_default();
     {
         let mut d = world.resource_mut::<UiData>();
-        d.set("rpg.xp", (frac * 100.0).round());
+        let xp = (frac * 100.0).round();
+        d.set("rpg.xp", xp);
         d.set("rpg.xp_max", 100.0);
+        d.set("player.xp", xp);
+        d.set("player.xp_max", 100.0);
+        // The pause menu's words (engine_ui's defaults are the showcase's): the place as its
+        // title, the origin under the name, no build line.
+        // "Farmhouse, Ostrow farm" is titled by the farm.
+        let place = d
+            .get_str("rpg.place")
+            .unwrap_or("")
+            .rsplit(", ")
+            .next()
+            .unwrap_or("")
+            .to_uppercase();
+        for (k, v) in [
+            ("game.title", place),
+            ("game.chapter", String::new()),
+            ("game.build", String::new()),
+            ("player.title", origin),
+            ("player.portrait", "star".to_string()),
+        ] {
+            if d.get_str(k) != Some(v.as_str()) {
+                d.set(k, v);
+            }
+        }
     }
     let menu = crate::flow::menu_open(world);
     let hud_alpha = if menu { 0.0 } else { 1.0 };

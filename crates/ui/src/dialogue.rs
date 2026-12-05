@@ -453,7 +453,10 @@ fn build(world: &World, st: &DialogueScreen) -> El {
             })
             .pick(Pick::Ignore)
     }));
-    if let Some((k, s)) = &left {
+    // Speakers without a portrait (people standing in the world) show none.
+    if let Some((k, s)) = &left
+        && !s.portrait.is_empty()
+    {
         root = root.child(portrait_el(
             s,
             Side::Left,
@@ -461,7 +464,9 @@ fn build(world: &World, st: &DialogueScreen) -> El {
             "dlg_portrait_left",
         ));
     }
-    if let Some((k, s)) = &right {
+    if let Some((k, s)) = &right
+        && !s.portrait.is_empty()
+    {
         root = root.child(portrait_el(
             s,
             Side::Right,
@@ -1008,7 +1013,11 @@ pub fn dialogue_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>
         st.t += dt;
         // Typewriter with short pauses after punctuation.
         if st.typing() {
-            if st.pause > 0.0 {
+            if st.speed <= 0.0 {
+                // Speed 0: the whole line at once.
+                st.reveal = st.total as f32;
+                st.pause = 0.0;
+            } else if st.pause > 0.0 {
                 st.pause -= dt;
             } else {
                 let before = st.reveal as usize;
