@@ -1,0 +1,145 @@
+{
+  "about": "What the RPG builds in the Valley (rpg --footprints): world x z, meters; yaw_deg about +Y as Quat::from_rotation_y.",
+  "buildings": [
+    {
+      "center": [
+        117.0,
+        -44.0
+      ],
+      "half": [
+        4.5,
+        3.5
+      ],
+      "id": "farmhouse",
+      "kind": "building",
+      "name": "Farmhouse",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        134.0,
+        -43.0
+      ],
+      "half": [
+        3.2,
+        2.7
+      ],
+      "id": "shed",
+      "kind": "building",
+      "name": "Shed",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        129.0,
+        -34.5
+      ],
+      "half": [
+        1.2,
+        1.2
+      ],
+      "id": "well",
+      "kind": "well",
+      "name": "Well",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        125.0,
+        -26.5
+      ],
+      "half": [
+        1.1,
+        5.7
+      ],
+      "id": "farm_track",
+      "kind": "path",
+      "name": "Track to the gate",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        120.4,
+        -32.6
+      ],
+      "half": [
+        1.1,
+        5.4
+      ],
+      "id": "farm_path",
+      "kind": "path",
+      "name": "Path to the shed",
+      "yaw_deg": -35.523
+    },
+    {
+      "center": [
+        134.5,
+        -30.5
+      ],
+      "half": [
+        3.1,
+        2.1
+      ],
+      "id": "vegetable_rows",
+      "kind": "field",
+      "name": "Vegetable rows",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        149.5,
+        -39.0
+      ],
+      "half": [
+        7.0,
+        5.5
+      ],
+      "id": "sheepfold",
+      "kind": "yard",
+      "name": "Sheepfold",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        75.0,
+        70.0
+      ],
+      "half": [
+        7.6,
+        5.6
+      ],
+      "id": "tavern",
+      "kind": "building",
+      "name": "Tavern",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        48.0,
+        -250.0
+      ],
+      "half": [
+        16.5,
+        12.0
+      ],
+      "id": "halfbell",
+      "kind": "compound",
+      "name": "Halfbell",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        225.5,
+        -345.0
+      ],
+      "half": [
+        17.0,
+        11.0
+      ],
+      "id": "burnt_mill",
+      "kind": "compound",
+      "name": "The Burnt Mill",
+      "yaw_deg": 13.298
+    }
+  ]
+}

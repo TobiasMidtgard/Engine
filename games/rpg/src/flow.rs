@@ -366,7 +366,41 @@ pub fn play_from_here(world: &mut World, args: &GameArgs) -> Result<(), String> 
         let feet = t.translation.with_y(t.translation.y.max(0.0)) + (ahead * 2.0).as_dvec3();
         place_hero(world, hero, feet, -ahead);
     }
+    if let Some(id) = &args.at {
+        let feet = story_place(world, id)?;
+        let hero = hero(world).ok_or("no hero")?;
+        place_hero(world, hero, feet, Vec3::NEG_Z);
+    }
     Ok(())
+}
+
+/// Where a story place (places/*.places) is: its room's floor, the entity it names, or its
+/// `at`, lifted onto the ground where that is higher.
+pub fn story_place(world: &mut World, id: &str) -> Result<DVec3, String> {
+    use engine_script::quest_world::{StoryWorld, place_center};
+    let root = engine_script::scripts_root(world);
+    world
+        .get_resource_or_insert_with(StoryWorld::default)
+        .reload(&root);
+    let def = world
+        .resource::<StoryWorld>()
+        .place(id)
+        .cloned()
+        .ok_or_else(|| format!("--at: no place '{id}' in the places files"))?;
+    let mut feet =
+        place_center(world, &def).ok_or_else(|| format!("--at: '{id}' has no middle"))?;
+    let outdoors = world
+        .get_resource::<engine::world::interior::Indoors>()
+        .is_none_or(|i| i.room_at(feet + DVec3::Y * 0.5).is_none());
+    if let Some(h) = world
+        .get_resource::<engine::world::Ground>()
+        .and_then(|g| g.0.height(DVec3::new(feet.x, 1000.0, feet.z)))
+        && h > feet.y
+        && outdoors
+    {
+        feet.y = h;
+    }
+    Ok(feet)
 }
 
 /// A person by record id (`ostrow`, `npc.ostrow`) or by name, any case.

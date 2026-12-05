@@ -89,6 +89,47 @@ pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 10] = [
     ),
 ];
 
+/// What each of [`BUILT_OVER`] is, in order: an id, a name for maps, and its kind.
+pub const BUILT_NAMES: [(&str, &str, &str); 10] = [
+    ("farmhouse", "Farmhouse", "building"),
+    ("shed", "Shed", "building"),
+    ("well", "Well", "well"),
+    ("farm_track", "Track to the gate", "path"),
+    ("farm_path", "Path to the shed", "path"),
+    ("vegetable_rows", "Vegetable rows", "field"),
+    ("sheepfold", "Sheepfold", "yard"),
+    ("tavern", "Tavern", "building"),
+    ("halfbell", "Halfbell", "compound"),
+    ("burnt_mill", "The Burnt Mill", "compound"),
+];
+
+/// The footprints of what the game builds, in the world at `site`, for maps (the editor's
+/// Places map reads `assets/rpg/footprints.json`, written by `rpg --footprints <file>`).
+/// `center` and `half` are x and z in meters; `yaw_deg` turns about +Y as
+/// `Quat::from_rotation_y` does (local +X points along world (cos, -sin) in x and z).
+pub fn footprints(site: &Site) -> serde_json::Value {
+    let list: Vec<serde_json::Value> = BUILT_OVER
+        .iter()
+        .zip(BUILT_NAMES)
+        .map(|((c, h, yaw), (id, name, kind))| {
+            let w = site.at(DVec3::new(c[0], 0.0, c[1]));
+            let r = |v: f64| (v * 1000.0).round() / 1000.0;
+            serde_json::json!({
+                "id": id,
+                "name": name,
+                "kind": kind,
+                "center": [r(w.x), r(w.z)],
+                "half": [r(h[0]), r(h[1])],
+                "yaw_deg": r(yaw.to_degrees()),
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "about": "What the RPG builds in the Valley (rpg --footprints): world x z, meters; yaw_deg about +Y as Quat::from_rotation_y.",
+        "buildings": list,
+    })
+}
+
 /// Where a new character stands (feet, the farm's frame).
 pub const SPAWN: DVec3 = DVec3::new(1.5, 0.0, 7.0);
 /// The farmhouse's room name (scripts, quests and saves use it).
@@ -941,4 +982,31 @@ pub fn plant_trees(world: &mut World) {
 /// Whether a point (the farm's frame) is inside the farmhouse's walls.
 pub fn in_farmhouse(p: DVec3) -> bool {
     (p.x + 8.0).abs() < 3.9 && (p.z + 9.0).abs() < 2.9 && p.y < 3.4
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The footprints the editor's map draws (assets/rpg/footprints.json) are what is built;
+    /// `rpg --footprints assets/rpg/footprints.json` writes them again.
+    #[test]
+    fn the_footprints_file_is_what_the_game_builds() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/rpg/footprints.json"
+        );
+        let file: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(
+            file,
+            footprints(&Site::VALLEY),
+            "run rpg --footprints {path}"
+        );
+        assert_eq!(
+            file["buildings"][7]["center"],
+            serde_json::json!([75.0, 70.0]),
+            "the tavern"
+        );
+    }
 }

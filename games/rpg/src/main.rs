@@ -20,7 +20,9 @@
 //! - `--origin <id>`: skip the title and start as that origin (`valley_hand`, `lamplighter`, ...).
 //! - `--load <slot>`: skip the title and load a save (`quicksave`, `autosave`, `save_1`, ...).
 //! - Play from here (the editor): `--quest <id> [--stage <stage>]` starts that quest there,
-//!   `--give <item> [--count <n>]` puts it in the pack, `--near <person>` starts beside them.
+//!   `--give <item> [--count <n>]` puts it in the pack, `--near <person>` starts beside them,
+//!   `--at <place id>` starts at a story place (its room, or its middle).
+//! - `--footprints <file>`: writes what the game builds (world footprints, JSON) and quits.
 
 mod arena;
 mod beds;
@@ -89,12 +91,16 @@ pub struct GameArgs {
     pub count: u32,
     /// Start beside this person (a person record's id or a name).
     pub near: Option<String>,
+    /// Start at this story place (an id from places/*.places: its room, or its middle).
+    pub at: Option<String>,
+    /// Write the footprints of what the game builds (JSON) to this file and quit.
+    pub footprints: Option<PathBuf>,
 }
 
 impl GameArgs {
     /// Whether the editor's Play from here asked for anything.
     pub fn plays_from_here(&self) -> bool {
-        self.quest.is_some() || self.give.is_some() || self.near.is_some()
+        self.quest.is_some() || self.give.is_some() || self.near.is_some() || self.at.is_some()
     }
 
     fn from_env() -> Self {
@@ -117,6 +123,8 @@ impl GameArgs {
             give: value("--give"),
             count: value("--count").and_then(|c| c.parse().ok()).unwrap_or(1),
             near: value("--near"),
+            at: value("--at"),
+            footprints: value("--footprints").map(PathBuf::from),
         }
     }
 }
@@ -125,6 +133,15 @@ fn main() {
     let mut app = App::new();
     engine::core::log::init("info,wgpu=warn,naga=warn");
     let args = GameArgs::from_env();
+    if let Some(file) = &args.footprints {
+        let text = serde_json::to_string_pretty(&stage::footprints(&stage::Site::VALLEY))
+            .unwrap_or_default();
+        if let Err(e) = std::fs::write(file, text + "\n") {
+            eprintln!("--footprints {}: {e}", file.display());
+            std::process::exit(1);
+        }
+        return;
+    }
     {
         let mut config = app.world.resource_mut::<EngineConfig>();
         config.app_name = "RPG".into();

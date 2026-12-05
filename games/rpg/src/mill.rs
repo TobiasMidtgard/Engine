@@ -111,7 +111,7 @@ pub fn build(world: &mut World) {
         // The outdoor places the quests name, as entities they find by name (the rooms they
         // find as rooms).
         for (name, at) in [
-            (MILL_NAME, [-4.0, 0.0, 0.0]),
+            (MILL_NAME, [-6.5, 0.0, 0.0]),
             ("mill.yard", [-10.0, 0.0, 0.0]),
             ("mill.trough", [-16.0, 0.0, 8.5]),
         ] {

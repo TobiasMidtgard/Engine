@@ -41,7 +41,7 @@
     { "id": "halfbell.common", "name": "the caravanserai's common room", "kind": "room", "region": "the Bell Road", "at": [57.4, 0, -251], "radius": 6, "height": 1.5 },
     { "id": "halfbell.stable", "name": "the caravanserai stable", "kind": "stable", "region": "the Bell Road", "at": [43.5, 0, -241.1], "radius": 6 },
     { "id": "bell_road", "name": "the Bell Road", "kind": "road", "region": "the Bell Road", "at": [250, 0, -530], "radius": 40 },
-    { "id": "burnt_mill", "name": "the Burnt Mill", "kind": "ruin", "keywords": ["bandits"], "region": "the Bell Foothills", "at": [221.6, 20, -344.1], "radius": 20 },
+    { "id": "burnt_mill", "name": "the Burnt Mill", "kind": "ruin", "keywords": ["bandits"], "region": "the Bell Foothills", "at": [219.2, 20, -343.5], "radius": 20 },
     { "id": "mill.trough", "name": "the trough", "kind": "trough", "region": "the Bell Foothills", "at": [211.9, 20, -333.0], "radius": 3 },
     { "id": "mill.yard", "name": "the mill yard", "kind": "yard", "region": "the Bell Foothills", "at": [215.8, 20, -342.7], "radius": 7 },
     { "id": "mill.wheelhouse", "name": "the wheelhouse", "kind": "room", "region": "the Bell Foothills", "at": [231.0, 20, -346.3], "radius": 5, "height": 1.5 },

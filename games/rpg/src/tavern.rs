@@ -1204,6 +1204,35 @@ mod tests {
             .map(|(e, _)| e)
     }
 
+    /// `--at <place>` (the editor's Play from here): a room's floor, or a place's middle.
+    #[test]
+    fn play_from_a_place_starts_on_its_floor() {
+        let mut app = app();
+        app.insert_resource(engine_script::ScriptSettings {
+            folder: "rpg/scripts".into(),
+            ..Default::default()
+        });
+        app.world.resource_mut::<EngineConfig>().asset_root =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets").into();
+        for (id, room) in [
+            ("tavern.cellar", Some(CELLAR)),
+            ("tavern.common", Some(COMMON)),
+        ] {
+            let feet = crate::flow::story_place(&mut app.world, id).unwrap();
+            let indoors = app.world.resource::<Indoors>();
+            assert_eq!(
+                indoors
+                    .room_at(feet + DVec3::Y * 0.5)
+                    .map(|r| r.name.as_str()),
+                room,
+                "{id}: {feet:?}"
+            );
+        }
+        let village = crate::flow::story_place(&mut app.world, "village").unwrap();
+        assert!(village.length() < 1.0, "the market square: {village:?}");
+        assert!(crate::flow::story_place(&mut app.world, "nowhere").is_err());
+    }
+
     #[test]
     fn every_room_is_where_the_quests_and_the_fire_look_for_it() {
         let app = app();
