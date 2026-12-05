@@ -254,6 +254,8 @@ pub struct Continent {
 #[derive(Debug, Clone, Default)]
 struct Valley {
     points: Vec<DVec2>,
+    /// The river's point level with each.
+    at: Vec<usize>,
     floor: Vec<f64>,
     belt: Vec<f64>,
     run: Vec<f64>,
@@ -361,6 +363,13 @@ impl Continent {
             }
         }
         if !c.races.is_empty() {
+            // The plains beside water a weir holds up stand clear of it too.
+            for (v, r) in c.valleys.iter_mut().zip(&c.rivers) {
+                for (floor, &i) in v.floor.iter_mut().zip(&v.at) {
+                    let water = r.water[i].max(r.water[(i + 1).min(r.water.len() - 1)]);
+                    *floor = floor.max(water + BANK_M);
+                }
+            }
             c.index_rivers();
         }
         c.roads = c.spec.roads.iter().map(|l| c.road(l)).collect();
@@ -993,6 +1002,7 @@ impl Continent {
             let floor = water[i] + BANK_M;
             let deep = (self.smooth_height(axis[k], 300.0) - floor).max(0.0);
             valley.points.push(axis[k]);
+            valley.at.push(i);
             valley.floor.push(floor);
             valley.belt.push(half + river_plain(half) + swing);
             valley
@@ -1216,6 +1226,9 @@ impl Continent {
         let way: Vec<DVec2> = (0..n)
             .map(|k| (points[(k + 1).min(n - 1)] - points[k.saturating_sub(1)]).normalize_or_zero())
             .collect();
+        // Each pushed point's nearest on the valley's axis, the axis's left there, and the
+        // signed distance out to that side it was put at.
+        let mut pushed: Vec<Option<(DVec2, DVec2, f64)>> = vec![None; n];
         for k in 0..n {
             let p = points[k];
             let mut best: Option<(f64, DVec2, DVec2, f64)> = None;
@@ -1246,8 +1259,92 @@ impl Continent {
                 let s = DVec2::new(-along.y, along.x);
                 if (points[0] - q).dot(s) >= 0.0 { s } else { -s }
             };
+            let normal = DVec2::new(-along.y, along.x);
+            pushed[k] = Some((q, normal, keep * side.dot(normal).signum()));
             points[k] = q + side * keep;
         }
+        // It fords where the river runs at its own level, not in water a weir holds up: a
+        // crossing there moves to the nearest place the river is shallow again (the points
+        // between keep to the side they come from). That is by the weir, so it crosses its mill
+        // race too, and goes over squarely rather than along beside the race.
+        const SEEK: usize = 80;
+        let mut square = vec![false; n];
+        for k in 0..n - 1 {
+            let (Some(a), Some(b)) = (pushed[k], pushed[k + 1]) else {
+                continue;
+            };
+            if a.2 * b.2 >= 0.0 || !self.held_up(a.0.lerp(b.0, 0.5)) {
+                continue;
+            }
+            let shallow = |j: usize| {
+                j + 1 < n
+                    && match (pushed[j], pushed[j + 1]) {
+                        (Some(a), Some(b)) => !self.held_up(a.0.lerp(b.0, 0.5)),
+                        _ => false,
+                    }
+            };
+            let to = (1..SEEK).find_map(|d| {
+                [k.checked_sub(d), Some(k + d)]
+                    .into_iter()
+                    .flatten()
+                    .find(|&j| shallow(j) && (j.min(k)..=j.max(k) + 1).all(|i| pushed[i].is_some()))
+            });
+            let Some(to) = to else {
+                continue;
+            };
+            square[to] = true;
+            let (range, keep) = if to < k {
+                (to + 1..=k, b.2)
+            } else {
+                (k + 1..=to, a.2)
+            };
+            for j in range {
+                if let Some((q, normal, out)) = pushed[j].as_mut() {
+                    *out = out.abs() * keep.signum();
+                    points[j] = *q + *normal * *out;
+                }
+            }
+        }
+        // Where it changes sides it fords the river on a slant over 150 m or so, not straight
+        // across at a right angle.
+        const EASE: usize = 3;
+        for k in 0..n - 1 {
+            let (Some(a), Some(b)) = (pushed[k], pushed[k + 1]) else {
+                continue;
+            };
+            if a.2 * b.2 >= 0.0 {
+                continue;
+            }
+            let ease = if square[k] { 1 } else { EASE };
+            let (lo, hi) = (k.saturating_sub(ease), (k + 1 + ease).min(n - 1));
+            let (Some(from), Some(to)) = (pushed[lo], pushed[hi]) else {
+                continue;
+            };
+            for (j, point) in points.iter_mut().enumerate().take(hi + 1).skip(lo) {
+                if let Some((q, normal, _)) = pushed[j] {
+                    let t = smoothstep(lo as f64, hi as f64, j as f64);
+                    *point = q + normal * (from.2 + (to.2 - from.2) * t);
+                }
+            }
+        }
+    }
+
+    /// Whether a weir holds the nearest river up over its own level at `p`.
+    fn held_up(&self, p: DVec2) -> bool {
+        let mut best: Option<(f64, &Line, usize, f64)> = None;
+        for &(li, si) in self.river_index.near(p) {
+            let r = &self.rivers[li as usize];
+            let i = si as usize;
+            let (q, t) = closest_on_segment(p, r.points[i], r.points[i + 1]);
+            let d = q.distance(p);
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, r, i, t));
+            }
+        }
+        best.is_some_and(|(_, r, i, t)| {
+            let bed = r.profile[i] + (r.profile[i + 1] - r.profile[i]) * t;
+            r.water_on(i, t) > bed + RIVER_FILL_M + 0.1
+        })
     }
 
     /// Index the rivers for [`lines`](Self::lines) and [`water`](Self::water), each as far

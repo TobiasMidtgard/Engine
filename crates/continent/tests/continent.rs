@@ -208,9 +208,21 @@ fn the_burnt_mill_has_its_race() {
         crest >= race.water[0] && above.level_m > crest - 0.1,
         "{above:?}"
     );
-    // Its water fills its channel, its pit lies below the tail water, and its banks stand
-    // clear of it.
-    for (s, depth) in [(30.0, 0.8), (race.wheel_s, 1.2)] {
+    // Its water fills its channel (on the headrace, away from where the Bell Road fords it),
+    // its pit lies below the tail water, and its banks stand clear of it.
+    let road = c.road_by_id("bell_road").unwrap();
+    let off_road = |s: f64| {
+        let p = race.points[race.along.partition_point(|&a| a < s)];
+        road.points
+            .iter()
+            .map(|q| q.distance(p))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let head_s = (3..race.drop_s as usize / 10 - 1)
+        .map(|k| k as f64 * 10.0)
+        .max_by(|a, b| off_road(*a).total_cmp(&off_road(*b)))
+        .unwrap();
+    for (s, depth) in [(head_s, 0.8), (race.wheel_s, 1.2)] {
         let i = race.along.partition_point(|&a| a < s);
         let p = race.points[i];
         let w = c.water(p.x, p.y).expect("race water");
@@ -228,7 +240,6 @@ fn the_burnt_mill_has_its_race() {
         );
     }
     // The Bell Road dips to cross it: at the ford its ground is just under the race's water.
-    let road = c.road_by_id("bell_road").unwrap();
     let ford = road
         .points
         .iter()
@@ -278,7 +289,7 @@ fn roads_keep_out_of_the_rivers_beside_them() {
 }
 
 #[test]
-fn the_bell_road_has_banks_not_cliffs_from_halfbell_to_the_burnt_mill() {
+fn the_bell_road_has_banks_not_cliffs_from_halfbell_on() {
     let c = continent();
     let road = c.road_by_id("bell_road").unwrap();
     let halfbell = c.place("halfbell").unwrap();
@@ -296,7 +307,7 @@ fn the_bell_road_has_banks_not_cliffs_from_halfbell_to_the_burnt_mill() {
                 road.profile[k] - halfbell.height_m
             );
         }
-        if !(7_000.0..19_000.0).contains(&s) || road.widths[k] == 0.0 {
+        if s < 7_000.0 || road.widths[k] == 0.0 {
             continue;
         }
         // Out to 40 m either side (dry ground only), nothing steeper than 37°.
