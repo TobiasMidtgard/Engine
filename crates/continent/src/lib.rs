@@ -49,11 +49,22 @@ pub const EARTH_RADIUS_M: f64 = 6_371_000.0;
 
 /// Steepest a road climbs, rise over run.
 const ROAD_GRADE: f64 = 0.07;
-/// Shoulders blend a road back into the ground over this, m.
+/// A road's shoulders, m: where a race crossing it fords it (the road ramps down to the water).
 const ROAD_SHOULDER_M: f64 = 14.0;
+/// A road's verge, level with it, before its cuttings and embankments, m.
+const ROAD_VERGE_M: f64 = 1.0;
+/// A road's cuttings and embankments slope this much (rise over run, about 31°: grass holds on
+/// them, unlike the cliffs a road held to its grade otherwise leaves through the hills).
+const ROAD_BATTER: f64 = 0.6;
+/// How far out from its edge a road's cuttings and embankments may reach, m (a cutting or
+/// embankment 47 m high; they fade out over the last 30 m).
+const ROAD_BATTER_M: f64 = 80.0;
 /// A river's valley sides rise no steeper than this beyond its flood plain (rise over run,
 /// about 22°): a river cut deep through hills runs in a broad valley, not a slot.
 const VALLEY_WALL: f64 = 0.4;
+/// Where a place's pad stands out over a river's flood plain, it falls to the plain this
+/// steeply (rise over run, about 34°).
+const PAD_BANK: f64 = 0.67;
 /// A river's water stands this far over its bed at the channel's edge, m.
 const RIVER_FILL_M: f64 = 0.6;
 /// A river's water reaches this far out over its banks, m (the 1-in-2 banks rise clear of
@@ -326,7 +337,7 @@ impl Continent {
                 .map(|r| {
                     (
                         r.points.as_slice(),
-                        r.widths.iter().copied().fold(0.0, f64::max) * 0.5 + ROAD_SHOULDER_M + 2.0,
+                        r.widths.iter().copied().fold(0.0, f64::max) * 0.5 + ROAD_BATTER_M + 2.0,
                     )
                 })
                 .collect::<Vec<_>>(),
@@ -436,24 +447,58 @@ impl Continent {
             }
         }
         h = self.cut_rivers(p, h, false);
-        let mut best: Option<(f64, f64)> = None;
+        // The roads: each one's surface, a verge, then cuttings and embankments out to the
+        // ground, rounded where they meet it and faded out at the end of their reach. Where two
+        // roads' reaches overlap (at a junction and where they part) the nearer one weighs more,
+        // so the ground never steps from one to the other.
+        let mut near: [(usize, f64, f64); 4] = [(usize::MAX, f64::MAX, 0.0); 4];
         for &(li, si) in self.road_index.near(p) {
             let r = &self.roads[li as usize];
             let (i, j) = (si as usize, si as usize + 1);
-            let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
-            let d = q.distance(p);
             let half = r.widths[i] * 0.5;
-            if half > 0.0 && d < half + ROAD_SHOULDER_M {
-                let w = 1.0 - smoothstep(half, half + ROAD_SHOULDER_M, d);
-                let top = r.profile[i] + (r.profile[j] - r.profile[i]) * t;
-                if best.is_none_or(|b| w > b.0) {
-                    best = Some((w, top));
+            if half <= 0.0 {
+                continue;
+            }
+            let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
+            let out = q.distance(p) - half;
+            if out >= ROAD_BATTER_M {
+                continue;
+            }
+            let top = r.profile[i] + (r.profile[j] - r.profile[i]) * t;
+            let li = li as usize;
+            // Each road's nearest segment, for up to four roads.
+            match near.iter_mut().find(|n| n.0 == li) {
+                Some(n) if out < n.1 => *n = (li, out, top),
+                Some(_) => {}
+                None => {
+                    if let Some(n) = near.iter_mut().max_by(|a, b| a.1.total_cmp(&b.1))
+                        && out < n.1
+                    {
+                        *n = (li, out, top);
+                    }
                 }
             }
         }
-        let on_road = best.map_or(0.0, |b| b.0);
-        if let Some((w, top)) = best {
-            h += (top - h) * w;
+        let mut on_road = 0.0f64;
+        let (mut sum, mut weights) = (0.0, 0.0);
+        let river_floor = self.river_floor(p);
+        for &(li, out, top) in &near {
+            if li == usize::MAX {
+                continue;
+            }
+            on_road = on_road.max(1.0 - smoothstep(0.0, ROAD_SHOULDER_M, out));
+            let run = (out - ROAD_VERGE_M).max(0.0) * ROAD_BATTER;
+            let k = run.min(1.5);
+            let shaped = smooth_max(smooth_min(h, top + run, k), top - run, k);
+            // Never banked up into a river's channel (where a road stops at the water).
+            let shaped = shaped.min(h.max(river_floor));
+            let w = 1.0 - smoothstep(ROAD_BATTER_M - 30.0, ROAD_BATTER_M, out);
+            let weight = (out.max(0.0) + 1.0).powi(-4);
+            sum += weight * (h + (shaped - h) * w);
+            weights += weight;
+        }
+        if weights > 0.0 {
+            h = sum / weights;
         }
         for race in self.races_near(p) {
             let carved = race.carve(p, h, on_road);
@@ -511,16 +556,15 @@ impl Continent {
             if x <= plain {
                 water_hi = water_hi.max(water);
             }
-            if !valley {
-                if x > plain {
-                    continue;
-                }
+            if !valley && x <= plain {
                 shore_max = shore_max.max(water - 0.4 + 0.9 * smoothstep(0.0, 3.0, x));
             }
-            // Banks clear of the water, a flood plain rising gently, then the valley's sides.
+            // Banks clear of the water, a flood plain rising gently, then the valley's sides (on
+            // the second pass steeper, trimming only a place's pad built out over the plain).
             let u = x - plain;
             let k = 6.0;
-            let rise = VALLEY_WALL * 0.5 * (u + (u * u + k * k).sqrt());
+            let wall = if valley { VALLEY_WALL } else { PAD_BANK };
+            let rise = wall * 0.5 * (u + (u * u + k * k).sqrt());
             let ramp = bed + RIVER_FILL_M + 0.5 * x;
             wall_min = wall_min.min((bed + 1.5).max(water + BANK_M).min(ramp) + rise);
             if x <= plain {
@@ -873,42 +917,40 @@ impl Continent {
                 }
             })
             .collect();
-        // The ground under it, with the places' pads and the rivers' banks (it fords them).
+        // The ground under it, with the rivers' banks (it fords them); the places' pads it
+        // passes through and the water beside it are also held as hard limits.
+        let n = points.len();
+        let mut pads: Vec<Option<f64>> = vec![None; n];
+        let mut floor: Vec<f64> = vec![0.8; n];
         let ground: Vec<f64> = points
             .iter()
-            .map(|p| {
+            .enumerate()
+            .map(|(k, p)| {
                 let mut h = self.cut_rivers(*p, self.smooth_height(*p, 40.0), true);
                 for place in &self.places {
                     if place.pad_m > 0.0 && place.at.distance(*p) < place.pad_m {
                         h = place.height_m;
+                        pads[k] = Some(h);
                     }
                 }
                 // Beside a river it keeps out of the water, on its own bank if need be.
                 if let Some(w) = self.river_water(*p) {
-                    h = h.max(w.level_m + 0.8);
+                    floor[k] = floor[k].max(w.level_m + 0.8);
                 }
-                h.max(0.8)
+                h.max(floor[k])
             })
             .collect();
-        // Smooth over about 400 m, then hold the grade.
-        let n = ground.len();
+        // Smooth over about 400 m.
         let half = 8usize;
-        let mut profile: Vec<f64> = (0..n)
+        let smooth: Vec<f64> = (0..n)
             .map(|i| {
                 let (a, b) = (i.saturating_sub(half), (i + half).min(n - 1));
                 ground[a..=b].iter().sum::<f64>() / (b - a + 1) as f64
             })
             .collect();
-        for i in 1..n {
-            let ds = s[i] - s[i - 1];
-            let lim = ROAD_GRADE * ds;
-            profile[i] = profile[i].clamp(profile[i - 1] - lim, profile[i - 1] + lim);
-        }
-        for i in (0..n.saturating_sub(1)).rev() {
-            let ds = s[i + 1] - s[i];
-            let lim = ROAD_GRADE * ds;
-            profile[i] = profile[i].clamp(profile[i + 1] - lim, profile[i + 1] + lim);
-        }
+        // Then hold the grade, cutting into the high ground about as much as it banks over the
+        // low, level with each pad it passes through and clear of the water beside it.
+        let profile = hold_grade(&s, &smooth, &pads, &floor);
         Line {
             id: l.id.clone(),
             name: l.name.clone(),
@@ -1221,6 +1263,143 @@ pub(crate) fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Heights `h` at arc lengths `s` moved as little as they need to be (least squares) so that
+/// they never climb or fall faster than [`ROAD_GRADE`], each level with its pin where it has
+/// one (a place's pad) and none below its `floor`: the high ground cut about as much as the low
+/// ground is banked.
+///
+/// Dynamic programming down the line: `f_i(x)`, the least cost of the heights up to `i` with
+/// `x` at `i`, is convex, and kept as its slope (piecewise linear, with jumps), so each step is
+/// a shift of the slope's two sides apart by the grade's allowance and the next point's own
+/// cost added; then back up the line, each height as near its own best as the next allows.
+fn hold_grade(s: &[f64], h: &[f64], pins: &[Option<f64>], floor: &[f64]) -> Vec<f64> {
+    /// A knot of the slope: where, the slope just left and just right of it (linear between).
+    #[derive(Clone, Copy)]
+    struct Knot {
+        x: f64,
+        l: f64,
+        r: f64,
+    }
+    /// The lowest point of the cost whose slope `k` is, and where it falls among the knots.
+    fn lowest(k: &[Knot]) -> (f64, usize, bool) {
+        if k[0].r >= 0.0 {
+            return (k[0].x, 0, true);
+        }
+        for i in 1..k.len() {
+            if k[i].l >= 0.0 {
+                let (a, b) = (k[i - 1], k[i]);
+                if b.l > 0.0 && b.x > a.x {
+                    // Between two knots: the slope crosses zero there.
+                    let t = -a.r / (b.l - a.r);
+                    return (a.x + (b.x - a.x) * t, i, false);
+                }
+                return (b.x, i, true);
+            }
+            if k[i].r >= 0.0 {
+                return (k[i].x, i, true);
+            }
+        }
+        (k[k.len() - 1].x, k.len() - 1, true)
+    }
+    let n = h.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    const FAR: f64 = 1.0e5;
+    let mut best = vec![0.0; n];
+    let mut k: Vec<Knot> = Vec::new();
+    for i in 0..n {
+        if i == 0 {
+            k = vec![
+                Knot {
+                    x: -FAR,
+                    l: 0.0,
+                    r: 0.0,
+                },
+                Knot {
+                    x: FAR,
+                    l: 0.0,
+                    r: 0.0,
+                },
+            ];
+        } else {
+            // Any height within the grade's allowance of the last one's best: the slope's left
+            // side (falling) moves down by it, its right side (rising) up, flat between.
+            let lim = ROAD_GRADE * (s[i] - s[i - 1]);
+            let (m, at, on_knot) = lowest(&k);
+            let mut next = Vec::with_capacity(k.len() + 2);
+            for q in &k[..at] {
+                next.push(Knot { x: q.x - lim, ..*q });
+            }
+            let (ml, mr) = if on_knot {
+                let q = k[at];
+                (if at == 0 { 0.0 } else { q.l.min(0.0) }, q.r.max(0.0))
+            } else {
+                (0.0, 0.0)
+            };
+            next.push(Knot {
+                x: m - lim,
+                l: ml,
+                r: 0.0,
+            });
+            next.push(Knot {
+                x: m + lim,
+                l: 0.0,
+                r: mr,
+            });
+            let start = if on_knot { at + 1 } else { at };
+            for q in &k[start..] {
+                next.push(Knot { x: q.x + lim, ..*q });
+            }
+            k = next;
+        }
+        if let Some(pin) = pins[i] {
+            let pin = pin.max(floor[i]);
+            k = vec![Knot {
+                x: pin,
+                l: f64::NEG_INFINITY,
+                r: f64::INFINITY,
+            }];
+        } else {
+            // Its own cost, (x - h)^2.
+            for q in &mut k {
+                q.l += 2.0 * (q.x - h[i]);
+                q.r += 2.0 * (q.x - h[i]);
+            }
+            // Nothing under its floor.
+            if let Some(cut) = k.iter().position(|q| q.x > floor[i])
+                && cut > 0
+            {
+                let (a, b) = (k[cut - 1], k[cut]);
+                let t = ((floor[i] - a.x) / (b.x - a.x).max(1e-12)).clamp(0.0, 1.0);
+                let d = a.r + (b.l - a.r) * t;
+                k.drain(..cut);
+                k.insert(
+                    0,
+                    Knot {
+                        x: floor[i],
+                        l: d,
+                        r: d,
+                    },
+                );
+            } else if k.iter().all(|q| q.x <= floor[i]) {
+                k = vec![Knot {
+                    x: floor[i],
+                    l: f64::NEG_INFINITY,
+                    r: f64::INFINITY,
+                }];
+            }
+        }
+        best[i] = lowest(&k).0;
+    }
+    let mut p = best.clone();
+    for i in (0..n - 1).rev() {
+        let lim = ROAD_GRADE * (s[i + 1] - s[i]);
+        p[i] = best[i].clamp(p[i + 1] - lim, p[i + 1] + lim);
+    }
+    p
+}
+
 /// Width of a river's flood plain beside its channel (half width `half`), m.
 fn river_plain(half: f64) -> f64 {
     12.0 + half * 2.5
@@ -1228,11 +1407,16 @@ fn river_plain(half: f64) -> f64 {
 
 /// The lower of `a` and `b`, rounded over `k` where they meet.
 fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
-    if b == f64::MAX {
-        return a;
+    if b == f64::MAX || k <= 1e-9 {
+        return a.min(b);
     }
     let h = (k - (a - b).abs()).max(0.0) / k;
     a.min(b) - h * h * k * 0.25
+}
+
+/// The higher of `a` and `b`, rounded over `k` where they meet.
+fn smooth_max(a: f64, b: f64, k: f64) -> f64 {
+    -smooth_min(-a, -b, k)
 }
 
 /// The loaded continent, for systems and APIs.

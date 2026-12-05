@@ -278,6 +278,53 @@ fn roads_keep_out_of_the_rivers_beside_them() {
 }
 
 #[test]
+fn the_bell_road_has_banks_not_cliffs_from_halfbell_to_the_burnt_mill() {
+    let c = continent();
+    let road = c.road_by_id("bell_road").unwrap();
+    let halfbell = c.place("halfbell").unwrap();
+    let wet = |q: DVec2, h: f64| c.water(q.x, q.y).is_some_and(|w| w.level_m > h);
+    let (mut sides, mut steep) = (0, 0);
+    let mut s = 0.0;
+    for k in 1..road.points.len() - 1 {
+        s += road.points[k].distance(road.points[k - 1]);
+        let p = road.points[k];
+        // Level with the waystation where it passes through it.
+        if halfbell.at.distance(p) < halfbell.pad_m {
+            assert!(
+                (road.profile[k] - halfbell.height_m).abs() < 0.5,
+                "the road stands {:.1} m over Halfbell's ground",
+                road.profile[k] - halfbell.height_m
+            );
+        }
+        if !(7_000.0..19_000.0).contains(&s) || road.widths[k] == 0.0 {
+            continue;
+        }
+        // Out to 40 m either side (dry ground only), nothing steeper than 37°.
+        let way = (road.points[k + 1] - road.points[k - 1]).normalize();
+        let side = DVec2::new(-way.y, way.x);
+        let half = road.widths[k] * 0.5;
+        for sign in [-1.0, 1.0] {
+            let mut most = 0.0f64;
+            for i in 0..40 {
+                let a = p + side * sign * (half + 1.0 + i as f64);
+                let b = a + side * sign;
+                let (ha, hb) = (c.height(a.x, a.y), c.height(b.x, b.y));
+                if !wet(a, ha) && !wet(b, hb) {
+                    most = most.max((hb - ha).abs());
+                }
+            }
+            sides += 1;
+            steep += usize::from(most > 0.75);
+        }
+    }
+    assert!(sides > 500, "{sides}");
+    assert!(
+        steep * 50 < sides,
+        "{steep} of {sides} road sides steeper than 37°"
+    );
+}
+
+#[test]
 fn the_ground_is_continuous() {
     let c = continent();
     // Walk the Bell Road's line 10 m at a time beside the road: no cliffs from the bake.
