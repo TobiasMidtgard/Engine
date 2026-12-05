@@ -71,6 +71,7 @@ fn lying(lift: f32, arms: [Arm; 2], legs: [[f32; 4]; 2]) -> Key {
         leg: legs,
         plant: [None; 4],
         knee: [Vec3::NEG_Y; 2],
+        elbow: super::Key::ELBOWS_BACK,
         effort: 0.6,
     }
 }
@@ -254,6 +255,7 @@ fn kneel_key() -> Key {
             Some(Vec3::new(0.14, 0.1, hz + 0.5)),
         ],
         knee: [Vec3::NEG_Y; 2],
+        elbow: super::Key::ELBOWS_BACK,
         effort: 0.4,
     }
 }

@@ -102,6 +102,7 @@ fn pose(
         leg,
         plant: [None; 4],
         knee: [Vec3::NEG_Z; 2],
+        elbow: super::Key::ELBOWS_BACK,
         effort: 0.6,
     }
 }
@@ -572,6 +573,7 @@ fn wall_run_pose(s: &Skeleton, w: f32, phase: f32) -> (Vec<(&'static str, Xf)>, 
         leg: [[30.0, 0.0, 40.0, 0.0]; 2],
         plant: [None; 4],
         knee: [Vec3::NEG_Z; 2],
+        elbow: super::Key::ELBOWS_BACK,
         effort: 0.9,
     };
     let poles = [

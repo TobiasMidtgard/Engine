@@ -29,6 +29,7 @@ use crate::xform::Xf;
 mod acts;
 mod cast;
 mod chores;
+mod fire;
 mod talk;
 mod trades;
 mod wounded;
@@ -37,6 +38,9 @@ pub use acts::{
     SURRENDER_UP, SURRENDERED, THROW, THROW_RELEASE, WEAPON_DROP,
 };
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
+pub use fire::{
+    AGHAST, AGHAST_WATCHING, COUGH, COUGHING, COUGHS, DRAW_WATER, DRAWING_WATER, SMOKE,
+};
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND};
 pub use trades::{
     BENCH_AHEAD, BENCH_HEIGHT, CHOP, CHOPPING, COOK, COOKING, COUNTER_HEIGHT, KNEEL_TO_PRAY, POT,
@@ -3115,6 +3119,9 @@ struct Key {
     /// Which way each planted leg's knee points, character frame (it bends in the plane of
     /// this and the line from hip to ankle).
     knee: [Vec3; 2],
+    /// Which way each planted arm's elbow points, in the chest's frame (back and out unless
+    /// a pose says otherwise: down for a hand at the mouth, forward for a hug).
+    elbow: [Vec3; 2],
     /// How hard the body works (the `effort` curve).
     effort: f32,
 }
@@ -3164,8 +3171,12 @@ impl Key {
         leg: [[4.0, 1.5, 4.0, 0.0], [4.0, 1.5, 4.0, 0.0]],
         plant: [None; 4],
         knee: [Vec3::NEG_Z; 2],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.0,
     };
+
+    /// Elbows back and out, the usual pole for a planted hand.
+    const ELBOWS_BACK: [Vec3; 2] = [Vec3::new(-0.6, 0.0, 1.0), Vec3::new(0.6, 0.0, 1.0)];
 
     /// Joint angles between `self` and `o` (plants are handled by [`Key::sample`]).
     fn lerp(&self, o: &Key, w: f32) -> Key {
@@ -3184,6 +3195,7 @@ impl Key {
                 k.leg[side][j] = l(self.leg[side][j], o.leg[side][j]);
             }
             k.knee[side] = self.knee[side].lerp(o.knee[side], w);
+            k.elbow[side] = self.elbow[side].lerp(o.elbow[side], w);
         }
         k.effort = l(self.effort, o.effort);
         k
@@ -3250,9 +3262,7 @@ impl Key {
             let (upper, lower, end) = (s.bone(upper), s.bone(lower), s.bone(end));
             let target = ends_a[limb].lerp(ends_b[limb], w);
             let pole = if limb < 2 {
-                // Elbows back and out.
-                let side = if limb == 0 { -1.0 } else { 1.0 };
-                edit.model[s.bone("chest")].r * Vec3::new(0.6 * side, 0.0, 1.0)
+                edit.model[s.bone("chest")].r * key.elbow[limb]
             } else {
                 key.knee[limb - 2]
             };
@@ -3337,6 +3347,7 @@ fn get_up_back_keys() -> [Key; 8] {
             Some(Vec3::new(0.18, 0.1, hz - 0.88)),
         ],
         knee: [Vec3::Y; 2],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.0,
     };
     let sitting = Key {
@@ -3527,6 +3538,7 @@ fn riposted(s: &Skeleton) -> AnimationClip {
         leg: [[10.0, 4.0, 18.0, 6.0], [8.0, 4.0, 22.0, 6.0]],
         plant: [None, None, feet[0], feet[1]],
         knee: [Vec3::NEG_Z; 2],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.6,
     };
     // The blade goes in: the trunk folds round it, the hands come in toward it.
@@ -3682,6 +3694,7 @@ fn leg_out(s: &Skeleton, side: usize) -> AnimationClip {
         leg,
         plant,
         knee,
+        elbow: Key::ELBOWS_BACK,
         effort: 0.5,
     };
     let keys = [at(0.0, 0.0), at(0.5, 0.012), at(1.0, 0.0)];
@@ -3723,6 +3736,7 @@ fn leg_drag(s: &Skeleton, side: usize) -> AnimationClip {
             leg,
             plant,
             knee,
+            elbow: Key::ELBOWS_BACK,
             effort: 0.8,
         }
     };
@@ -3822,6 +3836,7 @@ fn knees_down(s: &Skeleton, walk: bool) -> AnimationClip {
             leg,
             plant,
             knee,
+            elbow: Key::ELBOWS_BACK,
             effort: if walk { 0.7 } else { 0.4 },
         }
     };
@@ -3885,6 +3900,7 @@ fn collapse_back(s: &Skeleton) -> AnimationClip {
         leg: [[34.0, 4.0, 56.0, 12.0], [30.0, 6.0, 58.0, 12.0]],
         plant: [None, None, feet[0], feet[1]],
         knee: [Vec3::NEG_Z; 2],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.3,
     };
     // Down on the right knee, slumped.
@@ -3962,6 +3978,7 @@ fn kneel_tend(s: &Skeleton) -> AnimationClip {
             Some(Vec3::new(0.13, 0.08, 0.6)),
         ],
         knee: [Vec3::new(0.0, -1.0, -0.4); 2],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.5,
     };
     // Weight over the hands, pressing down.
@@ -4026,6 +4043,7 @@ fn kneel_hurt(s: &Skeleton) -> AnimationClip {
         leg: [[34.0, 4.0, 56.0, 12.0], [26.0, 6.0, 58.0, 12.0]],
         plant: [None, None, feet[0], feet[1]],
         knee: [Vec3::NEG_Z; 2],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.6,
     };
     // Left foot where it stood, right knee on the floor behind, the left forearm on the knee.
@@ -4134,6 +4152,7 @@ fn get_up_front(s: &Skeleton) -> AnimationClip {
             None,
         ],
         knee: [Vec3::NEG_Y; 2],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.0,
     };
     // Hands under the shoulders, elbows bent.
@@ -4362,6 +4381,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(cast::clips(s))
     .chain(acts::clips(s))
     .chain(trades::clips(s))
+    .chain(fire::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4730,7 +4750,10 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
         // An arm in a sling over all of it.
         root: wounded::layer(NodeDef::StateMachine {
             states: vec![
-                state("move", wounded::clutching(acts::carrying(leaning))),
+                state(
+                    "move",
+                    fire::through_smoke(wounded::clutching(acts::carrying(leaning))),
+                ),
                 state("heavy_swing", NodeDef::one_shot("heavy_swing")),
                 state("block", crouched_legs(NodeDef::clip("block"))),
                 state("hammer_block", crouched_legs(NodeDef::clip("hammer_block"))),
@@ -4769,6 +4792,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
+            .chain(fire::states(&walking_legs))
             .chain(wounded::states())
             .collect(),
             transitions: vec![
@@ -4912,6 +4936,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())
+            .chain(fire::transitions())
             .chain(wounded::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())

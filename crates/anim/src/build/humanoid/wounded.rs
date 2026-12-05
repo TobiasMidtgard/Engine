@@ -113,6 +113,7 @@ fn slumped_key(at: f32, breath: f32) -> Key {
             Some(FEET[1]),
         ],
         knee: [Vec3::new(-0.2, 1.0, -0.3), Vec3::new(0.3, 1.0, -0.4)],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.3,
     }
 }
@@ -154,6 +155,7 @@ fn crouch_key(at: f32) -> Key {
             Some(Vec3::new(0.16, 0.08, -0.26)),
         ],
         knee: [Vec3::new(-0.2, 0.3, -1.0), Vec3::new(0.2, 0.3, -1.0)],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.7,
     }
 }

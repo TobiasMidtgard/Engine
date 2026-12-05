@@ -438,6 +438,14 @@ compresses and stretches.
   `sell` leans on a stall's front edge (`STALL_EDGE`), offers, calls and beckons, `pray`
   kneels with the hands together and the head bowed and gets up when it drops, `watch` stands
   with a staff, the weight shifting, looking about.
+- **A house on fire** (`build/humanoid/fire.rs`): `smoke` holds the left forearm across the
+  mouth and nose and bows the head over walking and running; `cough` bends the person over a
+  fist at the mouth for three coughs (a `cough` event each, the legs walking on under it);
+  `aghast` watches it burn, the hands to the head, then one over the mouth and the other arm
+  across the belly, then the hands clasped, the head shaking, the eyes wide; `draw_water`
+  hauls a well rope hand over hand (before `carry` and `throw`). A planted hand's elbow can
+  point where the pose needs it (`Key::elbow`): down under a hand at the mouth, out to the
+  sides with the hands on the head. `talk_shots fire` draws them at night by a burning house.
 
 ## Using it
 
@@ -638,7 +646,10 @@ up on the trigger, carries a bucket on a straight arm and heaves it with both ha
 plays a war cry into a spring that leaves the ground. `tests/trades.rs` puts each trade
 in its state with its tool and back out, and kneels a priest to pray and stands her up. `tests/dying.rs`
 walks Kit in holding his side, sits him down to breathe his last and keeps him dead, or keeps
-him alive slumped if `dying` drops in time.
+him alive slumped if `dying` drops in time. `tests/fire.rs` runs a person out through the
+smoke with the arm over the face, coughs them three times on the `cough` events and lets them
+walk on, has a watcher's hands go up to the head with the eyes wide and a hauler's hands
+climb the rope, and lets both go back to standing.
 
 ## Not yet
 

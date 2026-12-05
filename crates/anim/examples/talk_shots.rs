@@ -4,10 +4,11 @@
 //! and thrown at a fire, a war cry, a leap from hiding), and villagers at work (a cook at the
 //! hearth, chopping at a bench, a tankard polished behind a counter, a stall-keeper calling,
 //! prayer at an altar, a watchman at his post), and Kit Fenn's death (in with a bolt in his
-//! side, holding it, then dying slumped by the fire).
+//! side, holding it, then dying slumped by the fire), and the tavern burning (out through
+//! the smoke coughing, watching aghast, hauling water up the well).
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -16,10 +17,11 @@
 
 use engine_anim::AnimationPlugin;
 use engine_anim::build::humanoid::{
-    BENCH_AHEAD, BENCH_HEIGHT, CARRY, CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNELING_PARAM,
-    CHOP, CLUTCH, COOK, COUNTER_HEIGHT, DYING, DYING_SLUMPED, LAME, LAST_BREATH, POT, PRAY, SELL,
-    SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SPRING, STALL_EDGE, SURRENDER, THROW, THROW_RELEASE,
-    WATCH, WEAPON_DROP,
+    AGHAST, AGHAST_WATCHING, BENCH_AHEAD, BENCH_HEIGHT, CARRY, CAST_ONE_HAND, CAST_RELEASE,
+    CAST_TWO_HAND, CHANNELING_PARAM, CHOP, CLUTCH, COOK, COUGH, COUGHS, COUNTER_HEIGHT, DRAW_WATER,
+    DRAWING_WATER, DYING, DYING_SLUMPED, LAME, LAST_BREATH, POT, PRAY, SELL, SERVE, SHOUT, SLING,
+    SLUMP_BACK, SLUMPED, SMOKE, SPRING, STALL_EDGE, SURRENDER, THROW, THROW_RELEASE, WATCH,
+    WEAPON_DROP,
 };
 use engine_anim::first_person::FirstPersonView;
 use engine_anim::talk::ConversationCamera;
@@ -158,6 +160,18 @@ impl Stage {
         }
     }
 
+    /// Run `secs` with each walker going along −Z (its own facing) at its own speed.
+    fn go(&mut self, walkers: &[(Entity, f64)], secs: f64) {
+        for _ in 0..(secs / STEP).round() as usize {
+            for &(e, speed) in walkers {
+                let mut t = self.app.world.get_mut::<Transform>(e).unwrap();
+                let fwd = (t.rotation * Vec3::NEG_Z).as_dvec3();
+                t.translation += fwd * speed * STEP;
+            }
+            self.app.update();
+        }
+    }
+
     /// Run `secs` with `walkers` going along −Z at `speed` (their own facing).
     fn walk(&mut self, walkers: &[Entity], speed: f64, secs: f64) {
         for _ in 0..(secs / STEP).round() as usize {
@@ -278,6 +292,144 @@ fn log(w: &mut World, at: DVec3, along_x: bool) {
         },
         StandardMaterial::hex(0x5a4330).with_roughness(0.85),
         r,
+    );
+}
+
+/// A burning house front: charred timbers, the door and windows glowing, flames along the
+/// roof and smoke over it, lit orange.
+fn burning(w: &mut World, at: DVec3) {
+    let timber = StandardMaterial::hex(0x2c2119).with_roughness(0.9);
+    cuboid(w, at + DVec3::new(0.0, 2.0, 0.0), [10.0, 4.0, 0.4], timber);
+    for x in [-4.6, -1.6, 1.6, 4.6] {
+        cuboid(w, at + DVec3::new(x, 2.0, 0.25), [0.3, 4.0, 0.2], timber);
+    }
+    let glow = StandardMaterial::hex(0xff7a20).with_emissive([1.0, 0.42, 0.08], 0.18);
+    cuboid(w, at + DVec3::new(0.0, 1.1, 0.22), [1.2, 2.2, 0.05], glow);
+    for x in [-3.0, 3.0] {
+        cuboid(w, at + DVec3::new(x, 2.2, 0.22), [1.0, 0.8, 0.05], glow);
+    }
+    // Flames: tall glowing tongues, hotter low down.
+    let tongue = |w: &mut World, at: DVec3, r: f32, h: f32, hot: bool| {
+        let m = if hot {
+            StandardMaterial::hex(0xffc060).with_emissive([1.0, 0.62, 0.22], 0.35)
+        } else {
+            StandardMaterial::hex(0xff7a18).with_emissive([1.0, 0.34, 0.05], 0.22)
+        };
+        let t = Transform::from_translation(at).with_scale(Vec3::new(1.0, h / r, 0.7));
+        w.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(
+                Shape::Sphere {
+                    radius: r,
+                    segments: 14,
+                },
+                m,
+            ),
+        ));
+    };
+    for i in 0..17 {
+        let x = -4.6 + i as f64 * 0.575;
+        let f = ((i * 7 + 3) % 5) as f32 / 4.0;
+        let h = 0.7 + 0.9 * f;
+        tongue(
+            w,
+            at + DVec3::new(x, 4.0 + h as f64 * 0.6, 0.1),
+            0.3,
+            h,
+            false,
+        );
+        tongue(
+            w,
+            at + DVec3::new(x + 0.2, 4.0 + h as f64 * 0.3, 0.25),
+            0.2,
+            h * 0.5,
+            true,
+        );
+    }
+    for x in [-3.0, 0.0, 3.0] {
+        let y = if x == 0.0 { 2.3 } else { 2.75 };
+        tongue(w, at + DVec3::new(x, y, 0.32), 0.28, 0.7, false);
+        tongue(w, at + DVec3::new(x, y - 0.2, 0.36), 0.18, 0.4, true);
+    }
+    let smoke = StandardMaterial::hex(0x2a2826).with_roughness(1.0);
+    for (x, y, r) in [
+        (-3.0, 6.6, 1.6),
+        (0.2, 7.2, 2.0),
+        (3.2, 6.8, 1.7),
+        (1.4, 8.6, 2.2),
+    ] {
+        part(
+            w,
+            at + DVec3::new(x, y, -0.8),
+            Shape::Sphere {
+                radius: r,
+                segments: 16,
+            },
+            smoke,
+            Quat::IDENTITY,
+        );
+    }
+    for (x, y) in [(-3.0, 3.0), (0.0, 1.8), (3.0, 3.0), (0.0, 4.6)] {
+        w.spawn((
+            PointLight {
+                intensity_lm: 14_000.0,
+                color: [1.0, 0.5, 0.18],
+                range: 22.0,
+                ..Default::default()
+            },
+            Transform::from_translation(at + DVec3::new(x, y, 1.2)),
+        ));
+    }
+}
+
+/// A well before `drawer` (who faces −Z): a stone ring, two posts, a crossbar and the rope.
+fn well(w: &mut World, drawer: DVec3) {
+    let c = drawer + DVec3::new(0.0, 0.0, -0.8);
+    let stone = StandardMaterial::hex(0x77736a).with_roughness(0.95);
+    part(
+        w,
+        c + DVec3::Y * 0.37,
+        Shape::Cylinder {
+            radius: 0.46,
+            height: 0.74,
+            segments: 20,
+        },
+        stone,
+        Quat::IDENTITY,
+    );
+    part(
+        w,
+        c + DVec3::Y * 0.38,
+        Shape::Cylinder {
+            radius: 0.36,
+            height: 0.75,
+            segments: 20,
+        },
+        StandardMaterial::hex(0x0c0b0a).with_roughness(1.0),
+        Quat::IDENTITY,
+    );
+    let wood = StandardMaterial::hex(0x5a4330).with_roughness(0.85);
+    let bar = drawer.z - 0.42;
+    for x in [-0.6, 0.6] {
+        cuboid(
+            w,
+            DVec3::new(drawer.x + x, 1.05, bar),
+            [0.1, 2.1, 0.1],
+            wood,
+        );
+    }
+    cuboid(w, DVec3::new(drawer.x, 2.07, bar), [1.32, 0.1, 0.1], wood);
+    part(
+        w,
+        DVec3::new(drawer.x, 1.35, bar),
+        Shape::Cylinder {
+            radius: 0.012,
+            height: 1.4,
+            segments: 6,
+        },
+        StandardMaterial::hex(0x9c8459).with_roughness(0.9),
+        Quat::IDENTITY,
     );
 }
 
@@ -1058,6 +1210,146 @@ fn main() {
                 .and_then(|a| a.graph().map(|g| g.active_states()))
                 .unwrap_or_default();
             println!("kit's state at the end: {state:?} (dying is {DYING_SLUMPED})");
+        }
+        "fire" => {
+            // The tavern burning at dusk: one runs out through the smoke with an arm over
+            // the face and coughs, one stops to cough, two watch aghast, one hauls water up
+            // the well and one carries a bucket to the fire. `off`: the same people, nothing
+            // asked of them.
+            // Night: no sun, a little cold sky light, the fire lighting everyone.
+            let suns: Vec<Entity> = s
+                .app
+                .world
+                .query_filtered::<Entity, With<DirectionalLight>>()
+                .iter(&s.app.world)
+                .collect();
+            for e in suns {
+                s.app.world.despawn(e);
+            }
+            {
+                let mut a = s.app.world.resource_mut::<AmbientLight>();
+                a.color = [0.55, 0.65, 1.0];
+                a.brightness = 0.05;
+            }
+            let cam = s.camera;
+            s.app.world.get_mut::<Camera>(cam).unwrap().exposure = Exposure::Manual { ev100: 3.2 };
+            burning(&mut s.app.world, DVec3::new(0.0, 0.0, -8.0));
+            let runner = s.person(DVec3::new(-1.0, 0.0, -5.0), std::f32::consts::PI, 101);
+            let cougher = s.person(DVec3::new(0.7, 0.0, -1.6), std::f32::consts::PI + 0.4, 102);
+            let aghast = s.person(DVec3::new(2.4, 0.0, 0.5), 0.15, 103);
+            let second = s.person(DVec3::new(3.5, 0.0, 1.0), -0.12, 104);
+            let drawer = DVec3::new(-3.8, 0.0, 0.8);
+            let well_hand = s.person(drawer, 0.0, 105);
+            well(&mut s.app.world, drawer);
+            let carrier = s.person(DVec3::new(-2.2, 0.0, 2.2), 0.1, 106);
+            engine_anim::props::spawn_bucket(&mut s.app.world, carrier);
+            s.ready();
+            let (run_speed, carry_speed) = (2.4, 1.2);
+            s.set(runner, "speed", run_speed as f32);
+            s.set(carrier, "speed", carry_speed as f32);
+            if !off {
+                s.set(runner, SMOKE, 1.0);
+                s.set(aghast, AGHAST, 1.0);
+                s.set(well_hand, DRAW_WATER, 1.0);
+                s.set(carrier, CARRY, 1.0);
+            }
+            let near = |s: &Stage, e: Entity| s.app.world.get::<Transform>(e).unwrap().translation;
+            let mut walkers = vec![(runner, run_speed), (carrier, carry_speed)];
+            let now = std::cell::Cell::new(0.0);
+            let until = |s: &mut Stage, walkers: &[(Entity, f64)], t: f64| {
+                s.go(walkers, t - now.get());
+                now.set(t);
+            };
+            until(&mut s, &walkers, 0.9);
+            let p = near(&s, runner);
+            s.shoot(
+                &out.join(format!("fire_run_0_{when}.png")),
+                p + DVec3::new(1.5, 1.3, 3.2),
+                p + DVec3::new(0.0, 1.0, 0.0),
+            );
+            if !off {
+                s.trigger(runner, COUGH);
+                s.set(second, AGHAST, 1.0);
+            }
+            until(&mut s, &walkers, 0.9 + COUGHS[0] as f64 + 0.15);
+            let p = near(&s, runner);
+            s.shoot(
+                &out.join(format!("fire_run_cough_{when}.png")),
+                p + DVec3::new(1.5, 1.3, 3.2),
+                p + DVec3::new(0.0, 1.0, 0.0),
+            );
+            walkers.retain(|w| w.0 != runner);
+            s.set(runner, "speed", 0.0);
+            if !off {
+                s.trigger(cougher, COUGH);
+            }
+            let t = now.get();
+            until(&mut s, &walkers, t + COUGHS[1] as f64 + 0.15);
+            let p = near(&s, cougher);
+            s.shoot(
+                &out.join(format!("fire_cough_{when}.png")),
+                p + DVec3::new(1.4, 1.2, 2.4),
+                p + DVec3::new(0.0, 0.95, 0.0),
+            );
+            // The carrier on the way to the fire, from ahead.
+            until(&mut s, &walkers, 2.6);
+            let p = near(&s, carrier);
+            s.shoot(
+                &out.join(format!("fire_carry_{when}.png")),
+                p + DVec3::new(-1.5, 1.3, -3.0),
+                p + DVec3::new(0.0, 0.85, 0.0),
+            );
+            walkers.clear();
+            s.set(carrier, "speed", 0.0);
+            // Watching it burn: the hands to the head, over the mouth, the arms round.
+            let p = near(&s, aghast);
+            for (name, t) in [("head", 2.6), ("mouth", 5.6), ("clasped", 8.6)] {
+                until(&mut s, &walkers, t);
+                s.shoot(
+                    &out.join(format!("fire_aghast_{name}_{when}.png")),
+                    p + DVec3::new(1.0, 1.45, -2.6),
+                    p + DVec3::new(0.3, 1.2, 0.0),
+                );
+                if name == "mouth" {
+                    let head = s.head(aghast);
+                    s.shoot(
+                        &out.join(format!("fire_aghast_face_{when}.png")),
+                        head + DVec3::new(0.25, -0.05, -0.75),
+                        head + DVec3::new(0.0, -0.05, 0.0),
+                    );
+                    s.shoot(
+                        &out.join(format!("fire_all_{when}.png")),
+                        DVec3::new(-0.2, 2.2, -5.8),
+                        DVec3::new(-0.2, 1.0, 1.0),
+                    );
+                    s.shoot(
+                        &out.join(format!("fire_all_back_{when}.png")),
+                        DVec3::new(4.5, 2.6, 7.5),
+                        DVec3::new(-0.5, 1.4, -3.5),
+                    );
+                }
+            }
+            // A haul and the next hand, from the side.
+            for (k, t) in [8.9, 9.3, 9.7].into_iter().enumerate() {
+                until(&mut s, &walkers, t);
+                s.shoot(
+                    &out.join(format!("fire_well_{k}_{when}.png")),
+                    drawer + DVec3::new(2.2, 1.35, 0.9),
+                    drawer + DVec3::new(0.0, 1.1, -0.3),
+                );
+            }
+            let state = |s: &Stage, e: Entity| {
+                s.app
+                    .world
+                    .get::<engine_anim::animator::Animator>(e)
+                    .and_then(|a| a.graph().map(|g| g.active_states()))
+                    .unwrap_or_default()
+            };
+            println!(
+                "states: watcher {:?}, well {:?} (want {AGHAST_WATCHING}, {DRAWING_WATER})",
+                state(&s, aghast),
+                state(&s, well_hand)
+            );
         }
         other => panic!("unknown mode {other}"),
     }

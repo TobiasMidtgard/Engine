@@ -57,7 +57,7 @@ const KNEEL_SECS: f32 = 2.0;
 const WATCH_SECS: f32 = 10.0;
 
 /// The pose of `k`, with the neck and head turned `look` degrees to the left.
-fn pose(s: &Skeleton, k: Key, look: f32) -> Vec<(&'static str, Xf)> {
+pub(super) fn pose(s: &Skeleton, k: Key, look: f32) -> Vec<(&'static str, Xf)> {
     let mut out = Key::sample(s, &[Key { at: 0.0, ..k }, Key { at: 1.0, ..k }], 0.0).1;
     if look != 0.0 {
         for (bone, share) in [("neck", 0.4), ("head", 0.6)] {
@@ -70,7 +70,7 @@ fn pose(s: &Skeleton, k: Key, look: f32) -> Vec<(&'static str, Xf)> {
 }
 
 /// A looping clip of `key(phase)` with the head turned by `look(phase)`, and its effort.
-fn looped(
+pub(super) fn looped(
     s: &Skeleton,
     name: &str,
     secs: f32,
@@ -86,7 +86,7 @@ fn looped(
 }
 
 /// Standing at work: feet apart, knees soft, bowed `bow` degrees over what is ahead.
-fn at_work(bow: f32, feet: [Vec3; 2], wrists: [Vec3; 2], effort: f32) -> Key {
+pub(super) fn at_work(bow: f32, feet: [Vec3; 2], wrists: [Vec3; 2], effort: f32) -> Key {
     Key {
         hips: Vec3::new(0.0, 0.95 - 0.001 * bow, 0.02),
         pitch: -bow,
@@ -238,7 +238,7 @@ fn selling(s: &Skeleton) -> AnimationClip {
 }
 
 /// The hands clasped before the chest, the head bowed.
-fn clasped() -> Arm {
+pub(super) fn clasped() -> Arm {
     Arm {
         flex: 15.0,
         twist: 0.0,
