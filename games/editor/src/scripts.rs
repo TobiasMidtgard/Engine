@@ -11431,10 +11431,11 @@ const ERRAND_PLACES: [(&str, [f64; 3], f64); 11] = [
     ("tavern.back", [-24.0, 0.88, 24.0], 2.0),
     ("tavern.kitchen", [6.5, 0.88, 2.5], 2.2),
     ("tavern.rooms", [-4.5, 0.88, -0.8], 2.2),
-    ("tavern.cellar", [10.8, 0.88, -9.2], 2.4),
-    ("tavern.coal_store", [13.5, 0.88, -11.0], 1.4),
-    ("river_bank", [16.0, 0.88, -13.0], 3.0),
-    ("river_road", [12.0, 0.88, -20.0], 4.0),
+    // Over 10 m (a searcher's sight) from every room they search, even at the ring's edge.
+    ("tavern.cellar", [12.5, 0.88, -12.0], 2.4),
+    ("tavern.coal_store", [15.5, 0.88, -14.5], 1.4),
+    ("river_bank", [18.5, 0.88, -16.5], 3.0),
+    ("river_road", [14.0, 0.88, -23.0], 4.0),
 ];
 
 /// The rooms of [`ERRAND_PLACES`] the errands need (a search goes to each room's floor, and
@@ -11519,6 +11520,13 @@ pub fn errand_shots(dir: String) -> ShotScript {
                 json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
             );
         }
+        // NPC AI's residents (and so their errands) keep the game's clock: the editor has
+        // none, so one stands still at the same evening.
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(0, 18.4)
+        });
         for line in [
             "start a_rat_in_the_cellar",
             "set rat_job_taken true",
@@ -11580,8 +11588,9 @@ pub fn errand_shots(dir: String) -> ShotScript {
             layout: scene_layout,
         },
         LiveMoment {
+            // As the search begins: the wardens go about it while they talk.
             name: "r30_02_down_to_the_cellar_as_they_split_up",
-            when: |w| said(w, "Grey coat 1", "The kitchen too."),
+            when: |w| said(w, "Grey coat 1", "Nobody at the door"),
             camera: |_| ERRAND_WIDE,
             layout: scene_layout,
         },

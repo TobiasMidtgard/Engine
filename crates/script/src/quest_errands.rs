@@ -259,6 +259,10 @@ fn apply(world: &mut World, e: Entity, a: &Json) -> Result<&'static str, String>
             }
         }
         call_api(world, "npc.errand", args).map_err(|e| format!("npc.errand: {e}"))?;
+        // NPC AI's residents keep the game's clock, and stand still where there is none.
+        if !world.contains_resource::<engine_world::GameClock>() {
+            return Ok("NPC AI, but it waits: this world has no game clock");
+        }
         return Ok("NPC AI");
     }
     if !can_save_insert(world, "Errand") {

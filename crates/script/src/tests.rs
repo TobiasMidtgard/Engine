@@ -8468,6 +8468,52 @@ const SEARCH_QUEST: &str = r#"{
   ]
 }"#;
 
+/// A way played live that the world turns another way (the searchers find you hiding) stops
+/// as the world's doing, not as a move done.
+#[test]
+fn a_live_way_the_world_turns_another_way_stops_as_the_worlds() {
+    let folder = Folder::new();
+    folder.write("quests/watch.quest", SEARCH_QUEST);
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "watch", "moves": ["start ➡ hidden"], "speed": 4}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    app.update_n(20);
+    let status = |app: &mut App| call_api(&mut app.world, "story.live", json!({})).unwrap();
+    assert_eq!(
+        status(&mut app)["playing"],
+        json!(true),
+        "{:#}",
+        status(&mut app)
+    );
+    app.world.write_message(engine_world::StoryEvent {
+        kind: "found".into(),
+        item: "w.search".into(),
+        ..Default::default()
+    });
+    for _ in 0..120 {
+        app.update_n(1);
+        if status(&mut app)["playing"] != json!(true) {
+            break;
+        }
+    }
+    let s = status(&mut app);
+    assert_eq!(s["playing"], json!(false), "{s:#}");
+    let failure = s["failure"].to_string();
+    assert!(failure.contains("world"), "{s:#}");
+    assert!(failure.contains("went another way (now found)"), "{s:#}");
+}
+
 /// A stage's `errand` step gives NPC AI's errand to everyone it names, through engine_world's
 /// save registry (as residents, whom by a `PersistentId` given from the name); the searchers
 /// saying they found nobody (their errand's name as the event's item) moves the quest on, and

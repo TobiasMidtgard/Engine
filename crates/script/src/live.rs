@@ -443,6 +443,24 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
     // The move done once the quest moved on (the rest of its steps aren't needed).
     if let Some((label, before)) = run.making.clone() {
         let now = where_now(world, &quest);
+        // Moved on, but not where the way goes (the wardens found you hiding): the world
+        // chose another way, as it may for a player.
+        let (_, to) = move_ends(&label);
+        if now != before
+            && now.0 == QuestState::Active
+            && !to.is_empty()
+            && !to.iter().any(|t| now.1.contains(t) || now.2.contains(t))
+        {
+            run.fail(
+                "world",
+                format!(
+                    "{label}: the quest went another way (now {}), not to {}",
+                    now.1.join(" + "),
+                    to.join(" + ")
+                ),
+            );
+            return;
+        }
         if now != before {
             run.note("ok", format!("{label} (now {})", now.1.join(" + ")));
             run.making = None;
