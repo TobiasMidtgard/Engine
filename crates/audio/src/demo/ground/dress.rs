@@ -2018,6 +2018,7 @@ pub(super) fn capped_kit(round: bool) -> &'static [Mesh] {
                 let lump = if round { 0.16 } else { 0.34 };
                 let full = rock(i as u32 * 53 + 11, 1, Vec3::ONE, lump, 0.5, Vec3::ONE);
                 let mut m = Mesh::default();
+                let mut kept = vec![u32::MAX; full.vertices.len()];
                 for t in full.indices.as_chunks::<3>().0 {
                     let top = t
                         .iter()
@@ -2026,11 +2027,14 @@ pub(super) fn capped_kit(round: bool) -> &'static [Mesh] {
                     if top < -0.02 {
                         continue;
                     }
-                    let base = m.vertices.len() as u32;
                     for &k in t {
-                        m.vertices.push(full.vertices[k as usize]);
+                        let slot = &mut kept[k as usize];
+                        if *slot == u32::MAX {
+                            *slot = m.vertices.len() as u32;
+                            m.vertices.push(full.vertices[k as usize]);
+                        }
+                        m.indices.push(*slot);
                     }
-                    m.indices.extend_from_slice(&[base, base + 1, base + 2]);
                 }
                 m
             })

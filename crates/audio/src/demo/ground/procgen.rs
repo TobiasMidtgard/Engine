@@ -642,35 +642,45 @@ pub fn rock(seed: u32, subdiv: u32, size: Vec3, lump: f32, bury: f32, color: Vec
         }
     }
     let h = (max_y - min_y + 1e-3) * size.y * 0.5;
+    let uv_off = Vec2::new(unit(seed) * 3.0, unit(seed ^ 0xabc) * 3.0);
+    // Faces projecting their UVs along the same axis share their corners: each sphere vertex
+    // is written once per axis its faces use (about 1.3 times), not once per face (6 times).
+    let mut written = vec![[u32::MAX; 3]; scaled.len()];
     let mut m = Mesh::default();
+    m.indices.reserve(tris.len() * 3);
     for t in &tris {
         let [a, b, c] = t.map(|i| scaled[i as usize]);
         let fnorm = (b - a).cross(c - a).abs();
         // Project UVs along the face's main axis (meters).
-        let proj = |p: Vec3| {
-            if fnorm.y >= fnorm.x && fnorm.y >= fnorm.z {
-                Vec2::new(p.x, p.z)
-            } else if fnorm.x >= fnorm.z {
-                Vec2::new(p.z, p.y)
-            } else {
-                Vec2::new(p.x, p.y)
-            }
+        let axis = if fnorm.y >= fnorm.x && fnorm.y >= fnorm.z {
+            0
+        } else if fnorm.x >= fnorm.z {
+            1
+        } else {
+            2
         };
-        let uv_off = Vec2::new(unit(seed) * 3.0, unit(seed ^ 0xabc) * 3.0);
         for &i in t {
-            let p = scaled[i as usize];
-            let up = ((p.y / h) + 0.15).clamp(0.0, 1.0);
-            let mottle = 0.82 + 0.3 * fbm3(unit_pos[i as usize] * 3.0 + offset, 2, seed + 5);
-            let c = color * mottle * (0.55 + 0.45 * up.sqrt());
-            m.vertices.push(vert(
-                p,
-                normals[i as usize].normalize_or(Vec3::Y),
-                proj(p) + uv_off,
-                c.extend(1.0),
-            ));
+            let slot = &mut written[i as usize][axis];
+            if *slot == u32::MAX {
+                let p = scaled[i as usize];
+                let uv = match axis {
+                    0 => Vec2::new(p.x, p.z),
+                    1 => Vec2::new(p.z, p.y),
+                    _ => Vec2::new(p.x, p.y),
+                };
+                let up = ((p.y / h) + 0.15).clamp(0.0, 1.0);
+                let mottle = 0.82 + 0.3 * fbm3(unit_pos[i as usize] * 3.0 + offset, 2, seed + 5);
+                let c = color * mottle * (0.55 + 0.45 * up.sqrt());
+                *slot = m.vertices.len() as u32;
+                m.vertices.push(vert(
+                    p,
+                    normals[i as usize].normalize_or(Vec3::Y),
+                    uv + uv_off,
+                    c.extend(1.0),
+                ));
+            }
+            m.indices.push(*slot);
         }
-        let base = m.vertices.len() as u32 - 3;
-        m.indices.extend_from_slice(&[base, base + 1, base + 2]);
     }
     m
 }

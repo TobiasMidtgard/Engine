@@ -50,10 +50,45 @@ fn main() {
     let worst = frames.iter().copied().fold(0.0, f64::max);
     let total: f64 = frames.iter().sum();
     let over_33 = frames.iter().filter(|&&ms| ms > 33.0).count();
+    let mut images: Vec<(usize, u32, u32)> = app
+        .world
+        .resource::<engine_assets::Assets<Image>>()
+        .iter()
+        .map(|(_, i)| (i.data.len(), i.width, i.height))
+        .collect();
+    images.sort_unstable_by(|a, b| b.cmp(a));
+    let image_mb = images.iter().map(|i| i.0).sum::<usize>() as f64 / 1e6;
+    let (mesh_count, mesh_mb) = {
+        let meshes = app.world.resource::<engine_assets::Assets<Mesh>>();
+        let bytes: usize = meshes
+            .iter()
+            .map(|(_, m)| {
+                m.vertices.len() * std::mem::size_of::<engine_render::Vertex>()
+                    + m.indices.len() * 4
+            })
+            .sum();
+        let mut sizes: Vec<(usize, usize)> = meshes
+            .iter()
+            .map(|(_, m)| (m.vertices.len(), m.indices.len()))
+            .collect();
+        sizes.sort_unstable_by(|a, b| b.cmp(a));
+        println!(
+            "largest meshes (vertices, indices): {:?}",
+            &sizes[..sizes.len().min(24)]
+        );
+        let small = sizes.iter().filter(|s| s.0 < 5000).count();
+        println!("{small} meshes under 5000 vertices");
+        (meshes.iter().count(), bytes as f64 / 1e6)
+    };
     println!(
         "{}: {meshes} meshes in {all_in:.2} s over {} frames; main thread {total:.0} ms in all, \
          longest frame {worst:.1} ms, {over_33} frames over 33 ms",
         if inline { "inline" } else { "off-frame" },
         frames.len(),
+    );
+    println!(
+        "assets: {} images {image_mb:.1} MB (largest {:?}), {mesh_count} meshes {mesh_mb:.1} MB",
+        images.len(),
+        &images[..images.len().min(8)],
     );
 }
