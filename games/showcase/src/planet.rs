@@ -77,10 +77,11 @@ pub fn spawn(
         // the map's farthest corner, the landscape's within the valley's mountains.
         Some(c) => {
             let (h, c2) = (height.clone(), c.clone());
+            let passes = Passes::new(&c);
             let cache = crate::paint_cache::PaintCache::new(land, paint);
             earth
                 .with_overlay(c.reach_m(), CONTINENT_BLEND, move |x, z| {
-                    continent_height(&h, &c2, x, z)
+                    continent_height(&h, &c2, &passes, x, z)
                 })
                 .with_overlay_paint(move |x, z| Some(continent_paint(&cache, &c, x, z)))
         }
@@ -369,7 +370,7 @@ fn smooth(e0: f64, e1: f64, x: f64) -> f64 {
 /// World height at (x, z) with the valley set into the continent: the landscape near the
 /// plaza, the continent beyond [`CONTINENT_OUTER`], and the continent's roads (the Bell Road
 /// out of the valley), rivers and places cut into both from [`CONTINENT_LINES`] out.
-pub fn continent_height(land: &Landscape, c: &Continent, x: f64, z: f64) -> f64 {
+pub fn continent_height(land: &Landscape, c: &Continent, passes: &Passes, x: f64, z: f64) -> f64 {
     let r = (x * x + z * z).sqrt();
     let curve = (x * x + z * z) / (2.0 * PLANET_RADIUS);
     let home = c.spec.home_height_m;
@@ -380,6 +381,16 @@ pub fn continent_height(land: &Landscape, c: &Continent, x: f64, z: f64) -> f64 
     } else {
         0.0
     };
+    // The roads and rivers leaving the valley go through passes in its mountains.
+    let open = smooth(CONTINENT_LINES.0, CONTINENT_LINES.1, r)
+        * (1.0 - smooth(CONTINENT_OUTER, CONTINENT_OUTER + PASS_REACH_M, r));
+    if open > 0.0
+        && w < 1.0
+        && let Some(floor) = passes.floor(DVec2::new(x, z))
+        && floor < sea
+    {
+        sea += (floor - sea) * open * (1.0 - w);
+    }
     if w > 0.0 {
         sea += (c.ground(x, z) - sea) * w;
     }
@@ -388,6 +399,76 @@ pub fn continent_height(land: &Landscape, c: &Continent, x: f64, z: f64) -> f64 
         sea += (c.lines(x, z, sea) - sea) * lines;
     }
     sea - home - curve
+}
+
+/// How far a pass through the valley's mountains reaches from its road or river, m.
+const PASS_REACH_M: f64 = 1_600.0;
+/// Its floor beside the road or the river's banks, m.
+const PASS_FLOOR_M: f64 = 60.0;
+/// How steeply its sides rise from the floor (rise over run), steepening toward the reach.
+const PASS_SIDE: f64 = 0.4;
+
+/// The continent's roads and rivers where they cross the valley's mountains: the ground they
+/// need, so the landscape's ridges open into passes and gorges for them instead of walls.
+pub struct Passes {
+    /// Each run of a line near the valley: points about 100 m apart and their levels (a
+    /// road's surface, a river's banks), m above sea.
+    runs: Vec<(Vec<DVec2>, Vec<f64>)>,
+    grid: engine_continent::lines::SegmentGrid,
+}
+
+impl Passes {
+    pub fn new(c: &Continent) -> Self {
+        let near = CONTINENT_OUTER + 2.0 * PASS_REACH_M;
+        let mut runs = Vec::new();
+        let lines = c
+            .roads
+            .iter()
+            .map(|l| (l, 0.0))
+            .chain(c.rivers.iter().map(|l| (l, 1.5)));
+        for (line, lift) in lines {
+            let mut run: (Vec<DVec2>, Vec<f64>) = (Vec::new(), Vec::new());
+            for k in (0..line.points.len()).step_by(4) {
+                let p = line.points[k];
+                if p.length() < near && line.widths[k] > 0.0 {
+                    run.0.push(p);
+                    run.1.push(line.profile[k] + lift);
+                } else if !run.0.is_empty() {
+                    runs.push(std::mem::take(&mut run));
+                }
+            }
+            if run.0.len() > 1 {
+                runs.push(run);
+            }
+        }
+        runs.retain(|r| r.0.len() > 1);
+        let index: Vec<(&[DVec2], f64)> = runs
+            .iter()
+            .map(|r| (r.0.as_slice(), PASS_REACH_M))
+            .collect();
+        let grid = engine_continent::lines::SegmentGrid::new(&index, 250.0);
+        Self { runs, grid }
+    }
+
+    /// The lowest ground any pass wants at `p` (m above sea), if one reaches it.
+    pub fn floor(&self, p: DVec2) -> Option<f64> {
+        let mut best: Option<f64> = None;
+        for &(li, si) in self.grid.near(p) {
+            let (pts, level) = &self.runs[li as usize];
+            let (i, j) = (si as usize, si as usize + 1);
+            let (q, t) = engine_continent::lines::closest_on_segment(p, pts[i], pts[j]);
+            let d = q.distance(p);
+            if d >= PASS_REACH_M {
+                continue;
+            }
+            let base = level[i] + (level[j] - level[i]) * t;
+            let run = (d - PASS_FLOOR_M).max(0.0);
+            let steep = smooth(0.35 * PASS_REACH_M, PASS_REACH_M, d);
+            let h = base + run * PASS_SIDE * (1.0 + 7.0 * steep * steep);
+            best = Some(best.map_or(h, |b: f64| b.min(h)));
+        }
+        best
+    }
 }
 
 /// The ground's paint with the valley set into the continent: the landscape's within the

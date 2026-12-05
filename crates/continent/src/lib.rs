@@ -247,7 +247,7 @@ impl Continent {
                 .map(|r| {
                     (
                         r.points.as_slice(),
-                        r.widths[0] * 0.5 + ROAD_SHOULDER_M + 2.0,
+                        r.widths.iter().copied().fold(0.0, f64::max) * 0.5 + ROAD_SHOULDER_M + 2.0,
                     )
                 })
                 .collect::<Vec<_>>(),
@@ -364,7 +364,7 @@ impl Continent {
             let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
             let d = q.distance(p);
             let half = r.widths[i] * 0.5;
-            if d < half + ROAD_SHOULDER_M {
+            if half > 0.0 && d < half + ROAD_SHOULDER_M {
                 let w = 1.0 - smoothstep(half, half + ROAD_SHOULDER_M, d);
                 let top = r.profile[i] + (r.profile[j] - r.profile[i]) * t;
                 if best.is_none_or(|b| w > b.0) {
@@ -399,18 +399,23 @@ impl Continent {
             2 => Water::Lake,
             _ => Water::Land,
         };
-        let road = self
-            .road_index
-            .near(p)
-            .iter()
-            .map(|&(li, si)| {
-                let r = &self.roads[li as usize];
-                let (q, _) =
-                    closest_on_segment(p, r.points[si as usize], r.points[si as usize + 1]);
-                let half = r.widths[si as usize] * 0.5;
-                (1.0 - smoothstep(half - 0.5, half + 1.5, q.distance(p))) as f32
-            })
-            .fold(0.0, f32::max);
+        // Roads stop at the waterline (crossings are ferries and bridges).
+        let road = if water != Water::Land {
+            &[][..]
+        } else {
+            self.road_index.near(p)
+        }
+        .iter()
+        .map(|&(li, si)| {
+            let r = &self.roads[li as usize];
+            let (q, _) = closest_on_segment(p, r.points[si as usize], r.points[si as usize + 1]);
+            let half = r.widths[si as usize] * 0.5;
+            if half <= 0.0 {
+                return 0.0;
+            }
+            (1.0 - smoothstep(half - 0.5, half + 1.5, q.distance(p))) as f32
+        })
+        .fold(0.0, f32::max);
         let river = self
             .river_index
             .near(p)
@@ -471,8 +476,8 @@ impl Continent {
             return Some(Paint {
                 layer: "mud",
                 weight: ((s.wet - 0.35) * 1.6).min(0.85),
-                tint: [0.10, 0.12, 0.06],
-                tint_amount: 0.5,
+                tint: [0.14, 0.17, 0.08],
+                tint_amount: 0.6,
             });
         }
         if s.arid > 0.62 && s.mountain < 0.6 {
@@ -480,8 +485,8 @@ impl Continent {
             return Some(Paint {
                 layer: "sand",
                 weight: w,
-                tint: [0.55, 0.33, 0.18],
-                tint_amount: 0.5 * w,
+                tint: [0.60, 0.47, 0.30],
+                tint_amount: 0.45 * w,
             });
         }
         // Grass from lush green to straw with the region's dryness.
@@ -570,7 +575,18 @@ impl Continent {
         let points = lines::densify(&pts);
         let s = lines::arc_lengths(&points);
         let length_m = s.last().copied().unwrap_or(0.0);
-        let widths = vec![l.width_m.at(0.0); points.len()];
+        // No road over open water: crossings there are ferries or bridges, not causeways.
+        let widths: Vec<f64> = points
+            .iter()
+            .map(|p| {
+                let (i, j) = self.grids.cell(self.to_map(*p));
+                if self.grids.water[j * self.grids.w + i] == 0 {
+                    l.width_m.at(0.0)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
         // The ground under it, with the places' pads and the rivers' banks (it fords them).
         let ground: Vec<f64> = points
             .iter()

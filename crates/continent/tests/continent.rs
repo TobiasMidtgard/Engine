@@ -110,6 +110,29 @@ fn rivers_run_downhill_and_roads_hold_their_grade() {
 }
 
 #[test]
+fn roads_stop_at_open_water_and_towns_sit_on_their_ground() {
+    let c = continent();
+    for road in &c.roads {
+        for (k, p) in road.points.iter().enumerate() {
+            if c.fields(p.x, p.y).water != Water::Land {
+                assert_eq!(road.widths[k], 0.0, "{} builds a causeway at {p}", road.id);
+                assert_eq!(c.fields(p.x, p.y).road, 0.0, "{} paints water", road.id);
+            }
+        }
+    }
+    // A town's level is the mean of the ground round it, not half of it.
+    for id in ["halfbell", "burnt_mill", "wolfsgate"] {
+        let place = c.place(id).expect(id);
+        let ground = c.fields(place.at.x, place.at.y).height_m;
+        assert!(
+            (place.height_m - ground).abs() < 0.25 * ground.abs() + 25.0,
+            "{id}: pad at {:.0} m, ground {ground:.0} m",
+            place.height_m
+        );
+    }
+}
+
+#[test]
 fn the_ground_is_continuous() {
     let c = continent();
     // Walk the Bell Road's line 10 m at a time beside the road: no cliffs from the bake.
