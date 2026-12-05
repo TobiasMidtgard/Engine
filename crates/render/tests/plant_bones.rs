@@ -191,13 +191,16 @@ fn render_tree_as(
     Some(image::open(&path).expect("png").to_rgba8())
 }
 
-/// Mean column of the post's red in rows `y0..y1`.
+/// Mean column of the post's red in rows `y0..y1` (the post's own red, not the ground's).
 fn red_column(img: &RgbaImage, y0: u32, y1: u32) -> f32 {
     let cols: Vec<u32> = (0..W)
         .filter(|&x| {
             (y0..y1).any(|y| {
                 let p = img.get_pixel(x, y);
-                p[0] as i32 > p[2] as i32 + 40
+                // Red over green too: the sunlit ground below the horizon is
+                // olive, its red some 40 over its blue, and its pixels flipped in
+                // and out of a red-over-blue test from run to run.
+                p[0] as i32 > p[1] as i32 + 40 && p[0] as i32 > p[2] as i32 + 40
             })
         })
         .collect();
