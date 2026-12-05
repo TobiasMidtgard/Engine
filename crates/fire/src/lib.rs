@@ -7,6 +7,7 @@ pub mod flipbook;
 pub mod fuel;
 pub mod grass;
 pub mod ground;
+pub mod hearth;
 pub mod objects;
 pub mod props;
 pub mod render;
@@ -31,6 +32,7 @@ pub use field::{Cell, CellState, FireField, SpreadParams};
 pub use fuel::{FuelKind, FuelPatch, PatchShape};
 pub use grass::{GrassBurn, GrassMeadow};
 pub use ground::{GroundKind, GroundPaint, PaintedGround};
+pub use hearth::{Bellows, Firewood, Flue, forge, hearth};
 pub use objects::{BurnTime, Burning, Charring, ContainedFire, FlameLine, FlameLines, FlameShape};
 pub use settings::FireSettings;
 pub use sim::{FireCommand, FireCommands, FireLight, FireVulnerable};
@@ -93,6 +95,20 @@ impl Plugin for FirePlugin {
             .register_component::<ContainedFire>(
                 "A campfire, brazier, fireplace or torch: never lights the ground and its sparks \
                  can't start fires. `perpetual` keeps it fed and relights it.",
+            )
+            .register_component::<hearth::Flue>(
+                "A kept fire's chimney: its smoke leaves at `outlet` (m, in the fire's own \
+                 frame: the chimney's top) rising at draft_m_s, radius_m wide, pale and slow, \
+                 instead of where it burns; plume: kg of smoke, tar and steam that show per kg \
+                 of wood burnt (0.9 a fireplace, 0.3 a forge).",
+            )
+            .register_component::<hearth::Firewood>(
+                "Logs on a bed of charcoal laid in a kept fire: a firebox width_m wide, its \
+                 front toward -Z; seed picks how they lie (its FlameLines stand on them).",
+            )
+            .register_component::<hearth::Bellows>(
+                "A forge's bellows: every period_s a breath makes its flames stand `boost` \
+                 times taller and its coals glow, then settle.",
             )
             .register_component::<FireDemo>(
                 "The burning-meadow demo: warmup_secs (how far along the first fire is), \
@@ -189,6 +205,8 @@ impl Plugin for FirePlugin {
                     demo::contain_demos,
                     grass::update_grass,
                     rooms::fall_timbers,
+                    hearth::blow_bellows,
+                    hearth::lay_firewood,
                 ),
             )
             .add_systems(PostUpdate, shift::shift_fire.in_set(WorldShiftSet::Apply))
@@ -568,6 +586,68 @@ mod tests {
             .resource::<engine_world::HeatField>()
             .sample(DVec3::new(1.5, 0.0, 1.0));
         assert!(felt > 12.0, "heat field {felt}");
+    }
+
+    #[test]
+    fn a_hearth_warms_its_room_without_setting_it_alight_and_smokes_up_the_chimney() {
+        use engine_world::{Room, RoomBox, SmokeEmission, StoryEvent};
+        let mut app = app();
+        app.world.spawn((
+            Transform::from_xyz(0.0, 1.4, 0.0),
+            Room {
+                name: "cottage.kitchen".into(),
+                boxes: vec![RoomBox {
+                    center: Vec3::ZERO,
+                    half_extents: Vec3::new(3.0, 1.4, 2.5),
+                }],
+                indoor: true,
+                ..Default::default()
+            },
+            rooms::FireRoom {
+                pace: 4.0,
+                ..Default::default()
+            },
+        ));
+        // On the hearthstone by the back wall, its chimney's top 5 m up through the roof.
+        app.world.spawn((
+            hearth(1.1, Vec3::new(0.0, 5.0, -0.3)),
+            Transform::from_xyz(0.0, 0.0, -2.2),
+        ));
+        let (mut caught, mut up_chimney, mut in_room) = (false, 0, 0);
+        for _ in 0..150 {
+            app.update();
+            let msgs = app.world.resource::<Messages<StoryEvent>>();
+            caught |= msgs
+                .get_cursor()
+                .read(msgs)
+                .any(|e| e.kind == "room_on_fire");
+            let msgs = app.world.resource::<Messages<SmokeEmission>>();
+            for e in msgs.get_cursor().read(msgs) {
+                if (e.position - DVec3::new(0.0, 5.0, -2.5)).length() < 0.01 {
+                    up_chimney += 1;
+                    assert!(e.velocity.y > 0.0 && e.darkness < 0.5, "{e:?}");
+                } else {
+                    in_room += 1;
+                }
+            }
+        }
+        assert!(!caught, "a kept fire set its room alight");
+        assert!(up_chimney > 0, "no smoke left by the chimney");
+        assert_eq!(in_room, 0, "a hearth smoked into its room");
+        let room = engine_core::registry::call_api(
+            &mut app.world,
+            "fire.rooms",
+            json!({"name": "cottage.kitchen"}),
+        )
+        .unwrap();
+        let layer = room["rooms"][0]["layer_c"].as_f64().unwrap_or(0.0);
+        assert!(layer < 30.0, "{room}");
+        // And it still burns, and lights the room (a kept fire alarms no one: no heat in the
+        // shared field).
+        let mut burning = app.world.query::<&Burning>();
+        let b = burning.iter(&app.world).next().unwrap();
+        assert!(b.intensity > 0.5, "{b:?}");
+        assert!(!app.world.resource::<sim::FireLights>().targets.is_empty());
     }
 
     #[test]

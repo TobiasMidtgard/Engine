@@ -9,7 +9,11 @@ shadowed volumes.
 - **Smoke lives in boxes of simulated air** (`SmokeVolume`): a grid of voxels (0.25–2 m)
   holding air velocity, smoke density (kg/m³), temperature and color. Place a volume over a
   battlefield, a burning meadow or a room. Smoke released anywhere else gets a volume of its
-  own (`SmokeSettings::auto_size_m`), which goes away once its smoke has gone. Where volumes
+  own (`SmokeSettings::auto_size_m`), which goes away once its smoke has gone. That volume
+  is placed with the smoke a quarter or more of the way in from every side (smoke does not
+  cross from one volume into the next, so a chimney on a volume's edge once smoked into
+  nothing), and smoke let out of a narrow opening (`fine_below_radius_m`, a chimney) gets
+  one of cells half as big, so its plume is a ribbon, not a string of meter puffs. Where volumes
   overlap, smoke goes to the finest one, so a small fine box around a campfire (0.3 m) inside a
   meadow's coarse one keeps its thin wisp; volumes finer than 0.5 m also draw smaller billows
   and erode thin smoke less.

@@ -743,8 +743,18 @@ pub fn prop_materials(images: &mut Assets<Image>) -> PropMaterials {
             ..textured(&straw)
         },
         granite: textured(&granite),
-        firewood: textured(&firewood).with_emissive([1.0, 0.26, 0.04], 60.0),
+        firewood: firewood_of(&firewood),
     }
+}
+
+fn firewood_of(t: &TexHandles) -> StandardMaterial {
+    textured(t).with_emissive([1.0, 0.26, 0.04], 60.0)
+}
+
+/// Firewood alone ([`campfire_wood`], [`hearth_wood`]): split wood, charred where it burns,
+/// its cracks glowing.
+pub fn firewood_material(images: &mut Assets<Image>) -> StandardMaterial {
+    firewood_of(&register_set(images, "firewood", || make_set("firewood")))
 }
 
 /// Leaves that burn away: as the crown chars (`Burning::char`), its leaves first scorch brown,
@@ -1718,37 +1728,43 @@ struct LogPlace {
     seed: u32,
 }
 
+/// A split log `length` long whose middle is at `mid`, turned `yaw` about the vertical and
+/// tilted `tilt` up from level, rolled at random, its split (`wedge`) at random.
+fn log_at(rng: &mut Rng, mid: Vec3, yaw: f32, tilt: f32, length: f32, radius: f32) -> LogPlace {
+    let wedge = match rng.range_i32(0, 3) {
+        0 => TAU,
+        1 => PI,
+        _ => rng.range(1.6, 2.4),
+    };
+    let rot = Quat::from_rotation_y(-yaw) * Quat::from_rotation_z(tilt);
+    let dir = rot * Vec3::X;
+    let side = dir.cross(Vec3::Y).normalize_or(Vec3::Z);
+    let upish = side.cross(dir);
+    let roll = rng.range(0.0, TAU);
+    let (s, c) = roll.sin_cos();
+    let y_axis = upish * c + side * s;
+    let z_axis = dir.cross(y_axis);
+    let p0 = mid - dir * (0.5 * length);
+    LogPlace {
+        m: Mat4::from_cols(
+            dir.extend(0.0),
+            y_axis.extend(0.0),
+            z_axis.extend(0.0),
+            p0.extend(1.0),
+        ),
+        length,
+        radius,
+        wedge,
+        seed: rng.next_u32(),
+    }
+}
+
 /// How the campfire's logs lie: two side by side on the embers, two across them, and two more
 /// leaning over the lot. They cross in the fire's heart and burn there, their ends out of it.
 fn campfire_logs(rng: &mut Rng) -> Vec<LogPlace> {
     let mut logs = Vec::new();
     let mut place = |rng: &mut Rng, mid: Vec3, yaw: f32, tilt: f32, length: f32, radius: f32| {
-        let wedge = match rng.range_i32(0, 3) {
-            0 => TAU,
-            1 => PI,
-            _ => rng.range(1.6, 2.4),
-        };
-        let rot = Quat::from_rotation_y(-yaw) * Quat::from_rotation_z(tilt);
-        let dir = rot * Vec3::X;
-        let side = dir.cross(Vec3::Y).normalize_or(Vec3::Z);
-        let upish = side.cross(dir);
-        let roll = rng.range(0.0, TAU);
-        let (s, c) = roll.sin_cos();
-        let y_axis = upish * c + side * s;
-        let z_axis = dir.cross(y_axis);
-        let p0 = mid - dir * (0.5 * length);
-        logs.push(LogPlace {
-            m: Mat4::from_cols(
-                dir.extend(0.0),
-                y_axis.extend(0.0),
-                z_axis.extend(0.0),
-                p0.extend(1.0),
-            ),
-            length,
-            radius,
-            wedge,
-            seed: rng.next_u32(),
-        });
+        logs.push(log_at(rng, mid, yaw, tilt, length, radius));
     };
     let turn = rng.range(0.0, TAU);
     let at = |x: f32, y: f32, z: f32| Quat::from_rotation_y(-turn) * Vec3::new(x, y, z);
@@ -1793,11 +1809,69 @@ fn campfire_logs(rng: &mut Rng) -> Vec<LogPlace> {
     logs
 }
 
-/// The lines the campfire's flames stand along ([`campfire_wood`]'s logs, for the same
-/// `seed`), in the prop's own frame.
-pub fn campfire_flame_lines(seed: u64) -> Vec<FlameLine> {
-    campfire_logs(&mut Rng::new(seed))
-        .iter()
+/// A lump of charcoal `size` across, from the live-coal region of the firewood atlas.
+fn coal_lump(rng: &mut Rng, size: Vec3) -> Mesh {
+    let s = rng.next_u32();
+    let (du, dv) = (rng.range(-0.02, 0.02), rng.range(-0.06, 0.06));
+    let mut lump = rounded_box(size, size.min_element() * 0.35, Vec4::ONE, &|_, q| {
+        Vec2::new(
+            0.9375 + du + (q.x + q.z) * 0.5,
+            0.375 + dv + q.y + (q.x - q.z) * 0.5,
+        )
+    });
+    for v in &mut lump.vertices {
+        let p = Vec3::from(v.position);
+        let k = 1.0 + 0.25 * noise3(p * 40.0, s);
+        v.position = (p * k).to_array();
+    }
+    lump
+}
+
+/// How a fireplace's logs lie in a firebox `width` wide (its front toward −Z): two on the
+/// embers along the fire, back and front, a third across them, and a split piece leaning
+/// against the back.
+fn hearth_logs(width: f32, rng: &mut Rng) -> Vec<LogPlace> {
+    let len = (width * 0.62).clamp(0.4, 0.8);
+    let mut logs = Vec::new();
+    // On the embers, back and front.
+    let back = rng.range(0.075, 0.09);
+    let (x, yaw) = (rng.range(-0.04, 0.04), rng.range(-0.12, 0.12));
+    logs.push(log_at(
+        rng,
+        Vec3::new(x, back + 0.01, 0.1),
+        yaw,
+        0.0,
+        len,
+        back,
+    ));
+    let front = rng.range(0.06, 0.072);
+    let yaw = rng.range(-0.12, 0.12);
+    let mid = Vec3::new(0.0, front + 0.01, -0.08);
+    logs.push(log_at(rng, mid, yaw, 0.0, len * 0.92, front));
+    // Across them.
+    let top = rng.range(0.055, 0.065);
+    let (x, yaw, tilt) = (
+        rng.range(-0.06, 0.06),
+        rng.range(-0.12, 0.12),
+        rng.range(-0.08, 0.08),
+    );
+    let mid = Vec3::new(x, back * 1.8 + top * 0.8, 0.02);
+    logs.push(log_at(rng, mid, yaw, tilt, len * 0.85, top));
+    // Leaning against the back of the firebox, its foot on the embers.
+    let r = rng.range(0.045, 0.055);
+    let (tilt, x, yaw) = (
+        rng.range(0.6, 0.8),
+        rng.range(-0.2, 0.2) * width,
+        std::f32::consts::FRAC_PI_2 + rng.range(-0.2, 0.2),
+    );
+    let l = len * 0.6;
+    let mid = Vec3::new(x, r + 0.5 * l * tilt.sin(), 0.08);
+    logs.push(log_at(rng, mid, yaw, tilt, l, r));
+    logs
+}
+
+fn flame_lines_of(logs: &[LogPlace]) -> Vec<FlameLine> {
+    logs.iter()
         .map(|l| FlameLine {
             from: l.m.transform_point3(Vec3::ZERO).to_array(),
             to: l.m.transform_point3(Vec3::X * l.length).to_array(),
@@ -1807,6 +1881,55 @@ pub fn campfire_flame_lines(seed: u64) -> Vec<FlameLine> {
             wedge: l.wedge,
         })
         .collect()
+}
+
+/// The lines a fireplace's flames stand along ([`hearth_wood`]'s logs for the same `width`
+/// and `seed`), in the fire's own frame.
+pub fn hearth_flame_lines(width: f32, seed: u64) -> Vec<FlameLine> {
+    flame_lines_of(&hearth_logs(width, &mut Rng::new(seed)))
+}
+
+/// A fireplace's wood: logs on a bed of glowing charcoal across the firebox, `width` wide,
+/// its front toward −Z (`logs` false: the charcoal alone, a forge's bed). Uses the
+/// [`textures::firewood`] atlas, as [`campfire_wood`].
+pub fn hearth_wood(width: f32, seed: u64, logs: bool) -> Mesh {
+    let mut rng = Rng::new(seed);
+    let mut b = MeshBuilder::default();
+    let placed = hearth_logs(width, &mut rng);
+    if logs {
+        for l in placed {
+            split_log(&mut b, l.length, l.radius, l.wedge, 0.5, l.seed, l.m);
+        }
+    }
+    // Without logs, a forge's bed: more coals, heaped higher in the middle.
+    let (hx, hz) = (
+        (width * 0.42).clamp(0.25, 0.5),
+        if logs { 0.2 } else { 0.25 },
+    );
+    let (count, high) = if logs { (90, 0.04) } else { (160, 0.07) };
+    for _ in 0..count {
+        let (x, z) = (rng.range(-1.0, 1.0f32), rng.range(-1.0, 1.0f32));
+        let size = Vec3::new(
+            rng.range(0.03, 0.07),
+            rng.range(0.02, 0.04),
+            rng.range(0.028, 0.055),
+        );
+        let heap = high * (1.0 - x.abs().max(z.abs())).powi(2) * rng.range(0.2, 1.0);
+        let lump = coal_lump(&mut rng, size);
+        let m = Mat4::from_rotation_translation(
+            Quat::from_rotation_y(rng.range(0.0, TAU))
+                * Quat::from_rotation_x(rng.range(-0.4, 0.4)),
+            Vec3::new(x * hx, size.y * 0.4 + heap, z * hz),
+        );
+        b.add(lump, m);
+    }
+    b.finish()
+}
+
+/// The lines the campfire's flames stand along ([`campfire_wood`]'s logs, for the same
+/// `seed`), in the prop's own frame.
+pub fn campfire_flame_lines(seed: u64) -> Vec<FlameLine> {
+    flame_lines_of(&campfire_logs(&mut Rng::new(seed)))
 }
 
 /// The campfire's wood: split logs lying across one another in the fire, burnt black where
@@ -1830,19 +1953,7 @@ pub fn campfire_wood(seed: u64) -> Mesh {
             rng.range(0.028, 0.06),
         ) * big;
         let heap = 0.06 * (1.0 - (d / 0.33).min(1.0)).powi(2) * rng.range(0.2, 1.0);
-        let s = rng.next_u32();
-        let (du, dv) = (rng.range(-0.02, 0.02), rng.range(-0.06, 0.06));
-        let mut lump = rounded_box(size, size.min_element() * 0.35, Vec4::ONE, &|_, q| {
-            Vec2::new(
-                0.9375 + du + (q.x + q.z) * 0.5,
-                0.375 + dv + q.y + (q.x - q.z) * 0.5,
-            )
-        });
-        for v in &mut lump.vertices {
-            let p = Vec3::from(v.position);
-            let k = 1.0 + 0.25 * noise3(p * 40.0, s);
-            v.position = (p * k).to_array();
-        }
+        let lump = coal_lump(&mut rng, size);
         let m = Mat4::from_rotation_translation(
             Quat::from_rotation_y(rng.range(0.0, TAU))
                 * Quat::from_rotation_x(rng.range(-0.4, 0.4)),
@@ -1985,6 +2096,25 @@ mod tests {
         assert!(b.min.y.abs() < 0.012, "{b:?}");
         assert!(b.max.y > 1.0 && b.max.y < 1.3, "{b:?}");
         assert!((b.max.x - BALE_WIDTH * 0.5).abs() < 0.02, "{b:?}");
+    }
+
+    #[test]
+    fn hearth_wood_lies_in_its_firebox_and_its_flames_on_its_logs() {
+        for width in [0.6f32, 1.1, 1.6] {
+            let m = hearth_wood(width, 7, true);
+            check_mesh(&m);
+            for v in &m.vertices {
+                let p = Vec3::from(v.position);
+                assert!(
+                    p.x.abs() < width * 0.5 && p.z.abs() < 0.3 && p.y > -0.01,
+                    "{p}"
+                );
+            }
+            let lines = hearth_flame_lines(width, 7);
+            assert_eq!(lines.len(), 4);
+            assert!(lines.iter().all(|l| l.from[1] >= -0.01 && l.to[1] < 0.5));
+        }
+        check_mesh(&hearth_wood(0.7, 7, false));
     }
 
     #[test]

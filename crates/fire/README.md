@@ -34,6 +34,16 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   (a burning tree lights the grass under it), throw embers, smoke and light. Their flames fill
   a `FlameShape` (a trunk, a crown). `Charring` darkens and shrinks simple props as they burn.
   `ContainedFire` is a campfire, brazier or torch that never spreads; `perpetual` keeps it lit.
+- **Kept fires of a house** (`hearth.rs`): `hearth(width_m, outlet)` is a fireplace's fire,
+  already burning well, and `forge(outlet)` a smithy's coals whose `Bellows` make them flare
+  every few seconds. A kept fire lights and warms its room but never sets it alight or fills
+  its smoke layer (rooms count only fires that are not `ContainedFire`), and with a `Flue` its
+  smoke leaves at the chimney's top (`outlet`, in the fire's frame), pale and slow, not where
+  it burns: its smoke and the steam and tar that condense over a chimney on a cool evening
+  (`Flue::plume`, 0.9 of the wood burnt for a fireplace). `Firewood` lays split logs on a bed
+  of charcoal in the firebox (the flames stand on them; front toward −Z), or a forge's coals,
+  and the fire's light shines from the mouth of the firebox, so the box's sooty walls stay
+  dark behind the flames.
 - **Embers** are lofted by the plume, carried by the wind and can start spot fires where they
   land, which is how fires jump roads.
 - **Flame volumes** (`volume.rs`; `FireSettings::volumes`, off by default): the compact
@@ -165,6 +175,12 @@ commands.spawn((transform, Combustible { fuel_kg: 40.0, moisture: 0.3, ..default
     Charring { shrink: 0.55, ..default() }));
 ```
 
+```rust,ignore
+// A cottage's hearth on its hearthstone, its chimney's top 5.3 m up and 0.2 m back; a forge.
+commands.spawn((engine_fire::hearth(1.1, Vec3::new(0.0, 5.3, 0.2)), Transform::from_translation(at)));
+commands.spawn((engine_fire::forge(Vec3::new(0.0, 3.6, 0.05)), Transform::from_translation(coals)));
+```
+
 AI bridge: `fire.ignite`, `fire.ignite_room`, `fire.rooms`, `fire.reset`, `fire.extinguish`, `fire.clear`, `fire.status`, `fire.sample`,
 `fire.demo`; tune `FireSettings` (spread, embers, damage, lights) and the demo live.
 
@@ -205,6 +221,11 @@ be `key@secs` to take it at another time).
 toward the ridge (`fire_hill [out_dir] [view@secs,...] [width] [height]`): the check for slope
 spread and for grass and ground that follow a hill.
 
+`examples/hearths.rs` (showcase) is a stone cottage and a smithy at dusk, `before` with a
+glowing box and a lamp as the Valley had them, `after` with `hearth` and `forge`:
+`cargo run -p showcase --example hearths --release -- out after all 2560x1440`
+(views lane, roofs, hearth, forge; `HEARTH_FILM=forge:90` films one).
+
 `examples/flame_look.rs` is a bench for the flames alone (a grass fire, a campfire, a burning
 crate, by day or night: `flame_look [out_dir] [secs] [views] [hour] [WxH]`); `flame_look sheet`
 writes the flipbook as a contact sheet. `FLAME_SPRITES=1` turns the flame volumes off for a
@@ -241,6 +262,9 @@ a cell a step, skips 4-cell bricks with no flame within its folds' reach and sto
 - Wood of other fires: only the campfire prop gives `FlameLines`; a brazier, a hearth, a
   crate or a pile of planks burns from a dome over it until it says where its wood lies,
   and its flames' feet are held still only in the simulation, not in the picture's folds.
+- Chimney plumes are faint: a few tenths of a gram of smoke a second spreads within a meter
+  or two over the smoke grid's cells, so the plume reads as a thin wisp over the chimney and
+  a haze down the wind, not the ribbon a still evening shows.
 - Gas flames for wide fires (crowns, roofs, a whole grass front): they are sprites. It
   takes finer cells than a box of this size has, or detail added below the cells.
 - Flame volumes do not yet cast their own light (the fire's point lights do), throw the

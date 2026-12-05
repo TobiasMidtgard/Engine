@@ -885,6 +885,7 @@ pub fn emit_outputs(
         &Burning,
         Option<&FlameShape>,
         Option<&ContainedFire>,
+        Option<&crate::hearth::Flue>,
     )>,
     diagnostics: Res<Metrics>,
     rooms: Res<crate::rooms::RoomFires>,
@@ -1034,7 +1035,7 @@ pub fn emit_outputs(
     }
 
     // Burning objects: smoke from the top of the flames, embers, light, updraft.
-    for (gt, c, b, shape, contained) in &objects {
+    for (gt, c, b, shape, contained, flue) in &objects {
         if b.hrr_w <= 0.0 && b.glow <= 0.0 || !clock.awake.contains(gt.translation()) {
             continue;
         }
@@ -1058,7 +1059,24 @@ pub fn emit_outputs(
         let small = 1.5 - 0.5 * ((b.fuel0_kg - 0.5) / 4.5).clamp(0.0, 1.0);
         let mass = b.consumed_kg * settings.smoke_yield * (1.0 + c.moisture) * small
             + b.glow * 0.0002 * shape.radius * dt;
-        if mass > 0.0 {
+        if mass > 0.0
+            && let Some(flue) = flue
+        {
+            // Up the chimney: out of its top at the flue's draft, cooled on the way up, the
+            // pale plume of a fire burning slow in a grate: its smoke and the tar and steam
+            // that condense as it meets the evening air (`Flue::plume` of the wood burnt).
+            smoke.write(SmokeEmission {
+                position: gt.transform_point(flue.outlet.as_dvec3()),
+                // (Mostly its heat lifts it: a jet pushed into a voxel or two of the smoke's
+                // grid splashes out sideways and down round itself.)
+                velocity: Vec3::Y * flue.draft_m_s * 0.25,
+                radius: flue.radius_m,
+                mass_kg: mass.max(b.consumed_kg * flue.plume),
+                temperature_c: 60.0 + 120.0 * b.intensity.clamp(0.0, 1.0),
+                darkness: 0.3,
+            });
+            emissions += 1;
+        } else if mass > 0.0 {
             let hot = (b.intensity).clamp(0.0, 1.0);
             let room = rooms.room_at(center).map(|i| &rooms.rooms[i]);
             // Indoors its smoke joins the room's hot layer: as hot as the room's gas is (a
@@ -1073,7 +1091,7 @@ pub fn emit_outputs(
                 temperature_c: (150.0 + 450.0 * hot).max(layer_c),
                 // Indoors the fire is short of air and its smoke is black with soot (as out
                 // of a burning room's windows).
-                darkness: if room.is_some() {
+                darkness: if room.is_some() && contained.is_none() {
                     0.85
                 } else {
                     0.6 * (1.0 - 0.5 * (c.moisture / 0.6).clamp(0.0, 1.0))
@@ -1083,9 +1101,20 @@ pub fn emit_outputs(
         }
         let indoors_here = rooms.room_at(center);
         if b.intensity > 0.0 {
+            // A fire in a fireplace lights the room from the mouth of its firebox (its front,
+            // −Z in its own frame): a point light inside the box burns its walls white and
+            // outshines the flames, where the flames' own light falls off over their size.
+            let lit_from = if flue.is_some() {
+                gt.transform_point(DVec3::new(0.0, shape.height as f64 * 0.6, -0.45))
+            } else {
+                center
+            };
+            // (And its glowing walls and hearthstone throw into the room the light a fire in
+            // the open sends back and sideways: about two and a half times as much.)
+            let thrown = if flue.is_some() { 2.5 } else { 1.0 };
             light_candidates.push(FireLightTarget {
-                position: center,
-                lumens: b.hrr_w / 1000.0 * settings.light_lm_per_kw,
+                position: lit_from,
+                lumens: b.hrr_w / 1000.0 * settings.light_lm_per_kw * thrown,
                 range: 0.0,
                 seed: gt.translation().x.to_bits() as u32,
                 merge_m: if indoors_here.is_some() { 2.5 } else { 10.0 },

@@ -38,6 +38,10 @@ pub struct SmokeSettings {
     pub auto_cell_m: f32,
     /// Size of those volumes, m (x, y, z).
     pub auto_size_m: [f32; 3],
+    /// Smoke let out through an opening narrower than this (radius, m: a chimney) gets a
+    /// volume of cells half as big, half the size: a chimney's plume is a ribbon a few
+    /// voxels wide, not a string of meter-sized puffs. 0 turns it off.
+    pub fine_below_radius_m: f32,
     /// Most smoke volumes at once.
     pub max_volumes: u32,
     /// Volumes farther than this from every focus point (or camera) pause.
@@ -84,6 +88,7 @@ impl Default for SmokeSettings {
             extinction_m2_kg: 3000.0,
             auto_cell_m: 1.0,
             auto_size_m: [48.0, 40.0, 48.0],
+            fine_below_radius_m: 0.3,
             max_volumes: 8,
             sim_radius_m: 1500.0,
             bullet_clear: 0.99,

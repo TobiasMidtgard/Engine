@@ -827,7 +827,7 @@ fn deposit(
             },
             _ => match room {
                 Some(room) => domains.add(None, building_domain(indoors, &room.name, ground)),
-                None => domains.add(None, auto_domain(settings, e.position, ground)),
+                None => domains.add(None, auto_domain(settings, e.position, e.radius, ground)),
             },
         };
         let d = &mut domains.list[i];
@@ -1102,13 +1102,24 @@ pub fn mark_buildings(indoors: Res<Indoors>, mut domains: ResMut<SmokeDomains>) 
     }
 }
 
-/// A volume around released smoke, snapped to a world grid so neighbors line up.
-fn auto_domain(settings: &SmokeSettings, p: DVec3, ground: &Ground) -> Domain {
-    let cell = settings.auto_cell_m.max(0.1);
-    let size = Vec3::from(settings.auto_size_m).max(Vec3::splat(cell * 4.0));
+/// A volume around released smoke, its corner snapped to a world grid a quarter of its size
+/// (cells of neighbors line up) so the smoke starts at least a quarter of the way in from
+/// every side: smoke does not cross from one volume into the next, so a chimney on the
+/// edge of a volume smoked into nothing.
+fn auto_domain(settings: &SmokeSettings, p: DVec3, radius: f32, ground: &Ground) -> Domain {
+    let fine = if radius < settings.fine_below_radius_m {
+        0.5
+    } else {
+        1.0
+    };
+    let cell = (settings.auto_cell_m * fine).max(0.1);
+    let size = (Vec3::from(settings.auto_size_m) * fine).max(Vec3::splat(cell * 4.0));
     let dims = (size / cell).ceil().as_uvec3();
     let size = dims.as_dvec3() * cell as f64;
-    let snap = |v: f64, s: f64| (v / s).floor() * s;
+    let snap = |v: f64, s: f64| {
+        let step = ((s * 0.25) / cell as f64).floor().max(1.0) * cell as f64;
+        ((v - s * 0.5) / step).floor() * step
+    };
     let ground_y = ground.height(p).unwrap_or(p.y).min(p.y);
     let origin = DVec3::new(
         snap(p.x, size.x),
@@ -1406,6 +1417,31 @@ pub fn age_tunnels(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smoke_released_anywhere_starts_well_inside_its_volume() {
+        let settings = SmokeSettings::default();
+        let ground = Ground::default();
+        for x in [0.0, 0.01, 11.99, 12.0, 23.5, 47.9, 48.0, -3.2, -48.0] {
+            let p = DVec3::new(x, 5.4, x * 0.5 + 2.6);
+            let d = auto_domain(&settings, p, 1.0, &ground);
+            let size = d.dims.as_dvec3() * d.cell as f64;
+            for (at, lo, len) in [(p.x, d.origin.x, size.x), (p.z, d.origin.z, size.z)] {
+                let inside = at - lo;
+                assert!(
+                    inside >= len * 0.25 && inside <= len * 0.75,
+                    "{p} in {lo} + {len}"
+                );
+                // On the grid of cells: a neighbor's cells line up.
+                assert!((lo / d.cell as f64).fract().abs() < 1e-9);
+            }
+        }
+        // Out of a chimney: finer cells, the same count of them.
+        let wide = auto_domain(&settings, DVec3::ZERO, 1.0, &ground);
+        let chimney = auto_domain(&settings, DVec3::ZERO, 0.2, &ground);
+        assert_eq!(chimney.cell, wide.cell * 0.5);
+        assert_eq!(chimney.dims, wide.dims);
+    }
 
     /// A step in the background lands as the same step on the spot would have, with what was
     /// done to the air while it ran done again on top.

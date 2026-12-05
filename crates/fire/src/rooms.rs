@@ -1001,12 +1001,17 @@ pub fn step_rooms(
     mut fires: ResMut<RoomFires>,
     mut heat: ResMut<BoardHeat>,
     rooms: Query<&FireRoom>,
-    objects: Query<(
-        &GlobalTransform,
-        &Combustible,
-        &Burning,
-        Option<&FlameShape>,
-    )>,
+    objects: Query<
+        (
+            &GlobalTransform,
+            &Combustible,
+            &Burning,
+            Option<&FlameShape>,
+        ),
+        // A kept fire (a hearth, a brazier, a forge) is no room fire: it neither fills the
+        // room's smoke layer nor sets it alight (a hearth's smoke goes up its chimney).
+        Without<crate::objects::ContainedFire>,
+    >,
     mut portals: Query<&mut engine_world::Portal>,
     mut story: MessageWriter<StoryEvent>,
 ) {
