@@ -52,6 +52,27 @@ pub use wounded::{
     CLUTCH, DEAD_SLUMPED, DYING, DYING_SECS, DYING_SLUMPED, LAME, LAST_BREATH, SLING, SLUMP_BACK,
     SLUMP_DOWN, SLUMP_UP, SLUMPED, SLUMPED_SITTING,
 };
+/// Poses a scene or a script can put a person in by name (`anim.pose`, Yarn's `<<pose>>`),
+/// with the parameter each raises. One pose at a time: setting one drops the others, and
+/// `stand` drops them all.
+pub const POSES: &[(&str, &str)] = &[
+    ("slumped", SLUMPED),
+    ("dying", DYING),
+    ("kneel", PRAY),
+    ("pray", PRAY),
+    ("surrender", SURRENDER),
+    ("sit", chores::SIT),
+    ("sleep", chores::SLEEP),
+    ("lean", chores::LEAN),
+    ("cower", COWER),
+    ("lookout", LOOKOUT),
+    ("aghast", AGHAST),
+    ("watch", WATCH),
+];
+
+/// The pose name that stands a person up again from any of [`POSES`].
+pub const STAND: &str = "stand";
+
 mod parkour;
 mod prone;
 pub use chores::{

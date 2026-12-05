@@ -510,7 +510,10 @@ Tunable at runtime (JSON, console, scripts, AI agents): `AnimatorSettings`, `Foo
 
 API: `anim.list`, `anim.state` (graph state, curves, events, muscles, gait), `anim.clips`,
 `anim.set_param`, `anim.trigger`, `anim.add_graph`, `anim.set_graph`, `anim.spawn`,
-`anim.demo`, `anim.demo_restart` (start the paddock's test cases over).
+`anim.demo`, `anim.demo_restart` (start the paddock's test cases over), `anim.pose` (a
+scene's `<<pose "Kit Fenn" slumped>>`: `{"who": name or id, "pose": ..., "now": bool}` with the
+poses in `build::humanoid::POSES`, slumped, dying, kneel, pray, surrender, sit, sleep, lean,
+cower, lookout, aghast, watch, or `stand`; one at a time; `now` settles straight into it).
 
 ## The paddock (showcase test cases)
 

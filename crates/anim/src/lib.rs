@@ -523,6 +523,48 @@ fn register_api(app: &mut App) {
         },
     )
     .register_api(
+        "anim.pose",
+        "Put a person in a named pose (slumped, dying, kneel, pray, surrender, sit, sleep, lean, \
+         cower, lookout, aghast, watch) or stand them up (stand); now: true skips the getting there.",
+        r#"{"who": "Kit Fenn", "pose": "slumped", "now": false}"#,
+        |world, args| {
+            let selector = args
+                .get("who")
+                .or_else(|| args.get("entity"))
+                .ok_or("pass the person as \"who\" (an id or a Name)")?;
+            let e = resolve_entity(world, selector)?;
+            let pose = args
+                .get("pose")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase();
+            use build::humanoid::{POSES, STAND};
+            let param = POSES.iter().find(|p| p.0 == pose).map(|p| p.1);
+            if param.is_none() && !matches!(pose.as_str(), STAND | "none" | "") {
+                let names: Vec<_> = POSES.iter().map(|p| p.0).chain([STAND]).collect();
+                return Err(format!("no pose {pose:?}; the poses are {}", names.join(", ")));
+            }
+            let mut params = world
+                .get_mut::<AnimationParams>(e)
+                .ok_or("that entity has no AnimationParams")?;
+            for &(_, p) in POSES {
+                if params.get(p) != 0.0 {
+                    params.set(p, 0.0);
+                }
+            }
+            if let Some(p) = param {
+                params.set(p, 1.0);
+            }
+            if args.get("now").and_then(Value::as_bool).unwrap_or(false)
+                && let Some(mut a) = world.get_mut::<Animator>(e)
+            {
+                a.settle();
+            }
+            Ok(json!({ "ok": true, "param": param }))
+        },
+    )
+    .register_api(
         "anim.state",
         "A character's graph state, curves, events this frame and muscle activations.",
         r#"{"entity": "Athlete"}"#,
