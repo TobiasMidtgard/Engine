@@ -26,6 +26,8 @@ pub struct ContinentSpec {
     pub places: Vec<PlaceSpec>,
     pub roads: Vec<LineSpec>,
     pub rivers: Vec<LineSpec>,
+    /// Mill races led off the rivers, laid out in meters around a place.
+    pub races: Vec<RaceSpec>,
 }
 
 /// A region (the wiki's): where it lies (seed points; each map pixel belongs to the nearest
@@ -98,6 +100,50 @@ impl WidthSpec {
         match self {
             Self::One(w) => w,
             Self::Range([a, b]) => a + (b - a) * t.clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// A mill race: a channel led off a river above a weir, nearly level along the ground to a
+/// waterwheel, where it falls into the wheel pit, and back to the river (the tailrace). Laid
+/// out in meters around a place, so it can be drawn finer than the map's pixels.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RaceSpec {
+    pub id: String,
+    pub name: String,
+    /// The place its points are measured from (the mill).
+    pub place: String,
+    /// The river it leaves and returns to.
+    pub river: String,
+    /// Meters east and north of the place: the intake on the river's bank, the headrace, the
+    /// wheel, the tailrace and the outfall on the river's bank.
+    pub points: Vec<[f64; 2]>,
+    /// Which of `points` the wheel turns at.
+    pub wheel: usize,
+    /// Width of the channel and depth of its water, m.
+    pub width_m: f64,
+    pub depth_m: f64,
+    /// How far the water falls at the wheel, m (the weir holds the river up to give it).
+    pub head_m: f64,
+    /// Length of the wheel pit along the race (the wheel in its middle), and how far its
+    /// floor lies under the tail water, m.
+    pub pit_m: [f64; 2],
+}
+
+impl Default for RaceSpec {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            place: String::new(),
+            river: String::new(),
+            points: Vec::new(),
+            wheel: 0,
+            width_m: 2.6,
+            depth_m: 0.8,
+            head_m: 2.0,
+            pit_m: [6.0, 1.2],
         }
     }
 }

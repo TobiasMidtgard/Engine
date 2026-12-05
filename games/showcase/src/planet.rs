@@ -24,7 +24,7 @@ use engine_space::look::{FarGround, GroundDrawn, GroundPoint};
 use engine_space::nearby::WorldClass;
 use engine_terrain::far_look::FAR_LOOK_WIDTH;
 use engine_terrain::{
-    FarLook, FarLookMap, FlatPad, OverlayPaint, PlanetTerrain, WorldKind, WorldRecipe,
+    FarLook, FarLookMap, FlatPad, OverlayPaint, OverlayWater, PlanetTerrain, WorldKind, WorldRecipe,
 };
 use std::sync::Arc;
 
@@ -76,7 +76,7 @@ pub fn spawn(
         // The valley set into the traced continent at its pin: the continent's ground out to
         // the map's farthest corner, the landscape's within the valley's mountains.
         Some(c) => {
-            let (h, c2) = (height.clone(), c.clone());
+            let (h, c2, c3) = (height.clone(), c.clone(), c.clone());
             let passes = Passes::new(&c);
             let cache = crate::paint_cache::PaintCache::new(land, paint);
             earth
@@ -84,6 +84,7 @@ pub fn spawn(
                     continent_height(&h, &c2, &passes, x, z)
                 })
                 .with_overlay_paint(move |x, z| Some(continent_paint(&cache, &c, x, z)))
+                .with_overlay_water(move |x, z| continent_water(&c3, x, z))
         }
         None => earth
             // World heights as the scenery sees them (with the curvature drop): the terrain
@@ -469,6 +470,23 @@ impl Passes {
         }
         best
     }
+}
+
+/// The continent's rivers and mill races as the terrain's water, where its lines reach (the
+/// valley keeps its own water within).
+pub fn continent_water(c: &Continent, x: f64, z: f64) -> Option<OverlayWater> {
+    let r = (x * x + z * z).sqrt();
+    let lines = smooth(CONTINENT_LINES.0, CONTINENT_LINES.1, r);
+    if lines <= 0.0 {
+        return None;
+    }
+    let w = c.water(x, z)?;
+    let curve = (x * x + z * z) / (2.0 * PLANET_RADIUS);
+    Some(OverlayWater {
+        level: w.level_m - c.spec.home_height_m - curve,
+        reach: w.reach * lines as f32,
+        flow: w.flow,
+    })
 }
 
 /// The ground's paint with the valley set into the continent: the landscape's within the

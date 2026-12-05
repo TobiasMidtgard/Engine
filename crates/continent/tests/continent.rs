@@ -120,15 +120,160 @@ fn roads_stop_at_open_water_and_towns_sit_on_their_ground() {
             }
         }
     }
-    // A town's level is the mean of the ground round it, not half of it.
+    // A town's level is the mean of the ground round it (in its river's valley, if it lies
+    // in one), not half of it.
     for id in ["halfbell", "burnt_mill", "wolfsgate"] {
         let place = c.place(id).expect(id);
-        let ground = c.fields(place.at.x, place.at.y).height_m;
+        let ring = place.pad_m * 1.5 + 20.0;
+        let ground = (0..8)
+            .map(|k| {
+                let a = k as f64 / 8.0 * std::f64::consts::TAU;
+                let q = place.at + DVec2::new(a.cos(), a.sin()) * ring;
+                c.height(q.x, q.y)
+            })
+            .sum::<f64>()
+            / 8.0;
         assert!(
             (place.height_m - ground).abs() < 0.25 * ground.abs() + 25.0,
             "{id}: pad at {:.0} m, ground {ground:.0} m",
             place.height_m
         );
+    }
+}
+
+#[test]
+fn rivers_run_in_valleys_with_water_in_them() {
+    let c = continent();
+    for r in &c.rivers {
+        assert_eq!(r.water.len(), r.points.len(), "{}", r.id);
+        assert!(
+            r.water.iter().zip(&r.profile).all(|(w, b)| w > b),
+            "{}",
+            r.id
+        );
+    }
+    // The Bell River runs from its higher end down to the bay, through the Bell Foothills in
+    // a broad valley: its sides no steeper than about 22° above the flood plain.
+    let bell = c.rivers.iter().find(|r| r.id == "bell_river").unwrap();
+    let (first, last) = (bell.points[0], *bell.points.last().unwrap());
+    assert!(c.ground(first.x, first.y) > c.ground(last.x, last.y));
+    let k = bell.points.len() / 2;
+    let p = bell.points[k];
+    let way = (bell.points[k + 1] - bell.points[k - 1]).normalize();
+    let side = DVec2::new(-way.y, way.x);
+    let half = bell.widths[k] * 0.5;
+    for sign in [-1.0, 1.0] {
+        let at = |d: f64| {
+            let q = p + side * sign * d;
+            c.height(q.x, q.y)
+        };
+        let (bank, near, far) = (at(half + 3.0), at(150.0), at(300.0));
+        assert!(
+            bank > bell.water[k] && bank < bell.water[k] + 2.5,
+            "bank {bank} over water {}",
+            bell.water[k]
+        );
+        assert!(
+            (far - near) / 150.0 < 0.45,
+            "a wall of {} in 150 m",
+            far - near
+        );
+        // Its water is there to wade in, with a current downstream.
+        let w = c.water(p.x, p.y).expect("water");
+        assert!((w.level_m - bell.water[k]).abs() < 0.01 && w.flow.dot(way) > 0.2);
+    }
+}
+
+#[test]
+fn the_burnt_mill_has_its_race() {
+    let c = continent();
+    let race = c
+        .races
+        .iter()
+        .find(|r| r.id == "burnt_mill_race")
+        .expect("the race");
+    let mill = c.place("burnt_mill").unwrap();
+    assert!(race.wheel.distance(mill.at) < 40.0);
+    // The headrace falls gently to the pit, the water drops its head there, and the tailrace
+    // runs back down to the river.
+    let k = race.along.partition_point(|&a| a < race.drop_s);
+    let head = &race.water[..k];
+    assert!(head.windows(2).all(|w| w[1] <= w[0] && w[0] - w[1] < 0.01));
+    assert!((race.water[k - 1] - race.water[k] - 2.0).abs() < 0.05);
+    assert!(race.water[k..].windows(2).all(|w| w[1] <= w[0] + 1e-9));
+    // The weir holds the river up to the intake's level.
+    let (weir, _, crest) = race.weir.expect("a weir");
+    let above = c.water(weir.x, weir.y).unwrap();
+    assert!(
+        crest >= race.water[0] && above.level_m > crest - 0.1,
+        "{above:?}"
+    );
+    // Its water fills its channel, its pit lies below the tail water, and its banks stand
+    // clear of it.
+    for (s, depth) in [(30.0, 0.8), (race.wheel_s, 1.2)] {
+        let i = race.along.partition_point(|&a| a < s);
+        let p = race.points[i];
+        let w = c.water(p.x, p.y).expect("race water");
+        let floor = c.height(p.x, p.y);
+        assert!(
+            w.level_m - floor > depth * 0.9,
+            "{} over {floor} at {s}",
+            w.level_m
+        );
+        let way = (race.points[i + 1] - race.points[i - 1]).normalize();
+        let bank = p + DVec2::new(-way.y, way.x) * (race.half_width_m + 1.0);
+        assert!(
+            c.height(bank.x, bank.y) > w.level_m,
+            "a bank under water at {s}"
+        );
+    }
+    // The Bell Road dips to cross it: at the ford its ground is just under the race's water.
+    let road = c.road_by_id("bell_road").unwrap();
+    let ford = road
+        .points
+        .iter()
+        .filter_map(|p| {
+            c.races[0]
+                .points
+                .iter()
+                .map(|q| (q.distance(*p), *q))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("a crossing");
+    assert!(ford.0 < 15.0, "the road misses the race by {} m", ford.0);
+    let w = c.water(ford.1.x, ford.1.y).unwrap();
+    let floor = c.height(ford.1.x, ford.1.y);
+    assert!(
+        (0.1..0.5).contains(&(w.level_m - floor)),
+        "{} over {floor}",
+        w.level_m
+    );
+}
+
+#[test]
+fn roads_keep_out_of_the_rivers_beside_them() {
+    let c = continent();
+    for road in &c.roads {
+        for (k, p) in road.points.iter().enumerate() {
+            if road.widths[k] == 0.0 {
+                continue;
+            }
+            if let Some(w) = c.water(p.x, p.y)
+                && w.reach > 0.5
+                && c.races
+                    .iter()
+                    .all(|r| r.points.iter().all(|q| q.distance(*p) > 30.0))
+            {
+                assert!(
+                    road.profile[k] > w.level_m,
+                    "{} under water at {p}: {} < {}",
+                    road.id,
+                    road.profile[k],
+                    w.level_m
+                );
+            }
+        }
     }
 }
 

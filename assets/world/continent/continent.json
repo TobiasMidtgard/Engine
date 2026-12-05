@@ -28,7 +28,7 @@
     {"id": "valley", "name": "The Valley", "kind": "region", "at": [614.4, 174.08], "page": "world/regions/the-valley.md"},
     {"id": "halfbell", "name": "Halfbell", "kind": "waystation", "at": [637.5, 227.5], "pad_m": 140, "note": "Night 1; where the Valley road meets the Bell Road"},
     {"id": "cold_ford", "name": "Cold Ford", "kind": "waystation", "at": [652.5, 275.0], "pad_m": 100, "note": "Night 2"},
-    {"id": "burnt_mill", "name": "The Burnt Mill", "kind": "dungeon", "at": [660.0, 317.0], "pad_m": 70, "page": "world/dungeons/the-burnt-mill.md"},
+    {"id": "burnt_mill", "name": "The Burnt Mill", "kind": "dungeon", "at": [662.7, 316.22], "pad_m": 0, "page": "world/dungeons/the-burnt-mill.md", "note": "On the Bell River's valley floor at the foot of its west side, no pad of its own: the wheel sits in its race beside the road, the race crossing the road above and below it"},
     {"id": "wolfsgate", "name": "Wolfsgate", "kind": "waystation", "at": [692.5, 375.0], "pad_m": 100, "note": "Night 3"},
     {"id": "first_toll_ring", "name": "First Toll Ring", "kind": "gate", "at": [727.5, 430.0], "pad_m": 160, "note": "Day 4: your seal is asked for"},
     {"id": "gilded_ascent", "name": "The Gilded Ascent", "kind": "city", "at": [744.96, 470.02], "pad_m": 3000, "page": "cities/gilded-ascent.md"},
@@ -60,7 +60,7 @@
     {"id": "under_the_dam", "name": "Under the Dam", "kind": "dungeon", "at": [838.66, 116.74], "page": "world/dungeons/under-the-dam.md"}
   ],
   "roads": [
-    {"id": "bell_road", "name": "The Bell Road", "kind": "trade", "width_m": 7, "points": [[614.4, 174.08], [637.5, 227.5], [652.5, 275.0], [660.0, 317.0], [692.5, 375.0], [727.5, 430.0], [744.96, 470.02]]},
+    {"id": "bell_road", "name": "The Bell Road", "kind": "trade", "width_m": 7, "points": [[614.4, 174.08], [637.5, 227.5], [652.5, 275.0], [662.7, 316.22], [692.5, 375.0], [727.5, 430.0], [744.96, 470.02]]},
     {"id": "crown_road", "name": "The Crown Road (stand-in name)", "kind": "trade", "width_m": 5, "points": [[637.5, 227.5], [700, 232], [765, 175], [800.26, 95.23]]},
     {"id": "tree_road", "name": "The Tree Road (stand-in name)", "kind": "trade", "width_m": 7, "points": [[744.96, 470.02], [690, 400], [600, 330], [489.98, 249.86]]},
     {"id": "coast_road", "name": "The Coast Road (stand-in name)", "kind": "trade", "width_m": 6, "points": [[489.98, 249.86], [380, 220], [290, 172], [215.04, 149.5]]},
@@ -81,6 +81,9 @@
     {"id": "mire_river", "name": "The Mire River (stand-in name)", "width_m": [10, 60], "points": [[400, 300], [320, 320], [240, 350], [150, 368], [60, 380]]},
     {"id": "orath_river", "name": "The Orath River (stand-in name)", "width_m": [8, 40], "points": [[1160, 510], [1240, 545], [1330, 560], [1420, 560]]},
     {"id": "salt_delta", "name": "The Salt Delta (stand-in name)", "width_m": [20, 90], "points": [[420, 640], [350, 700], [280, 760], [200, 820], [120, 880]]}
+  ],
+  "races": [
+    {"id": "burnt_mill_race", "name": "The Burnt Mill's race", "place": "burnt_mill", "river": "bell_river", "points": [[99, -159], [70, -120], [30, -60], [8, -30], [-12, -14], [-14, 0], [-14, 8], [-4, 26], [16, 44], [33, 58]], "wheel": 5, "width_m": 2.6, "depth_m": 0.8, "head_m": 2.0, "pit_m": [6.0, 1.2]}
   ],
   "land_fixes": [
     {"why": "the Whitecrowns' snow reads like sea ice on the painting", "polygon": [[470, 0], [1250, 0], [1250, 95], [1190, 102], [470, 108]]}

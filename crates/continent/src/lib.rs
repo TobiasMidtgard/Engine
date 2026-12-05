@@ -38,7 +38,7 @@ use serde_json::json;
 
 use crate::bake::Grids;
 use crate::lines::{SegmentGrid, closest_on_segment};
-use crate::spec::{ContinentSpec, LineSpec};
+use crate::spec::{ContinentSpec, LineSpec, RaceSpec};
 
 /// Where the continent's files are, from the asset root.
 pub const DEFAULT_DIR: &str = "world/continent";
@@ -50,6 +50,19 @@ pub const EARTH_RADIUS_M: f64 = 6_371_000.0;
 const ROAD_GRADE: f64 = 0.07;
 /// Shoulders blend a road back into the ground over this, m.
 const ROAD_SHOULDER_M: f64 = 14.0;
+/// A river's valley sides rise no steeper than this beyond its flood plain (rise over run,
+/// about 22°): a river cut deep through hills runs in a broad valley, not a slot.
+const VALLEY_WALL: f64 = 0.4;
+/// A river's water stands this far over its bed at the channel's edge, m.
+const RIVER_FILL_M: f64 = 0.6;
+/// A river's water reaches this far out over its banks, m (the 1-in-2 banks rise clear of
+/// 3.6 m of water held up behind a weir within it).
+const RIVER_SHORE_M: f64 = 12.0;
+/// A river's banks stand this far over its water, m.
+const BANK_M: f64 = 0.9;
+/// A mill race's water falls 1 in this many meters along its headrace, and its tailrace's.
+const HEADRACE_FALL: f64 = 2000.0;
+const TAILRACE_FALL: f64 = 1000.0;
 
 /// What a point of the continent is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,8 +107,66 @@ pub struct Line {
     pub widths: Vec<f64>,
     /// A road's surface or a river's bed at each point, m above sea.
     pub profile: Vec<f64>,
+    /// A river's water surface at each point, m above sea (held up behind a mill's weir);
+    /// empty for a road. A river's points run downstream.
+    pub water: Vec<f64>,
     /// Its length, m.
     pub length_m: f64,
+    /// A river's weirs: the point each stands at and the water just below it (the water steps
+    /// down there instead of sloping to the next point).
+    pub weirs: Vec<(usize, f64)>,
+}
+
+impl Line {
+    /// A river's water surface on its segment `i` at `t` (0..1 to the next point).
+    pub fn water_on(&self, i: usize, t: f64) -> f64 {
+        let next = self.water[i + 1];
+        let here = match self.weirs.iter().find(|w| w.0 == i) {
+            Some(&(_, below)) => below,
+            None => self.water[i],
+        };
+        here + (next - here) * t
+    }
+}
+
+/// A mill race as baked: dense in world X/Z (about a point a meter), with its water.
+#[derive(Debug, Clone)]
+pub struct Race {
+    pub id: String,
+    pub name: String,
+    pub points: Vec<DVec2>,
+    /// Distance along at each point, m.
+    pub along: Vec<f64>,
+    /// The water's surface at each point, m above sea.
+    pub water: Vec<f64>,
+    pub half_width_m: f64,
+    pub depth_m: f64,
+    /// Where along it the water falls into the wheel pit (the pit's head wall), and where the
+    /// wheel turns, m.
+    pub drop_s: f64,
+    pub wheel_s: f64,
+    /// The wheel's spot and the way the water runs there (world X/Z).
+    pub wheel: DVec2,
+    pub wheel_dir: DVec2,
+    /// The pit's length along the race, m; its floor and the top of its walls, m above sea.
+    pub pit_m: f64,
+    pub pit_floor_m: f64,
+    pub pit_top_m: f64,
+    /// The weir across the river that holds it up to feed the race: its middle, the river's
+    /// way there, and its crest (m above sea). No weir when the river stands high enough.
+    pub weir: Option<(DVec2, DVec2, f64)>,
+}
+
+/// Water at a point of the continent (see [`Continent::water`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaterAt {
+    /// The surface, m above sea level.
+    pub level_m: f64,
+    /// 0..1 how far it reaches here: 1 over a channel and its banks, 0 where no ground could
+    /// lie under it. The ground draws the shore: water shows only where it stands above it.
+    pub reach: f32,
+    /// The current at the surface, world X/Z, m/s.
+    pub flow: DVec2,
 }
 
 /// How the continent paints its ground at a point (the terrain maps it to its layers).
@@ -138,9 +209,11 @@ pub struct Continent {
     pub places: Vec<Place>,
     pub roads: Vec<Line>,
     pub rivers: Vec<Line>,
+    pub races: Vec<Race>,
     grids: Grids,
     road_index: SegmentGrid,
     river_index: SegmentGrid,
+    race_index: SegmentGrid,
     seed: u64,
 }
 
@@ -152,6 +225,7 @@ impl std::fmt::Debug for Continent {
             .field("places", &self.places.len())
             .field("roads", &self.roads.len())
             .field("rivers", &self.rivers.len())
+            .field("races", &self.races.len())
             .finish()
     }
 }
@@ -204,25 +278,16 @@ impl Continent {
             places: Vec::new(),
             roads: Vec::new(),
             rivers: Vec::new(),
+            races: Vec::new(),
             grids,
             road_index: SegmentGrid::default(),
             river_index: SegmentGrid::default(),
+            race_index: SegmentGrid::default(),
             seed,
             spec,
         };
         c.rivers = c.spec.rivers.iter().map(|l| c.river(l)).collect();
-        c.river_index = SegmentGrid::new(
-            &c.rivers
-                .iter()
-                .map(|r| {
-                    (
-                        r.points.as_slice(),
-                        river_reach(r.widths.last().copied().unwrap_or(10.0)),
-                    )
-                })
-                .collect::<Vec<_>>(),
-            1000.0,
-        );
+        c.index_rivers();
         c.places = c
             .spec
             .places
@@ -234,12 +299,25 @@ impl Continent {
                     name: p.name.clone(),
                     kind: p.kind.clone(),
                     at,
-                    height_m: c.smooth_height(at, p.pad_m.max(150.0)).max(1.0),
+                    // On the ground the rivers' valleys leave.
+                    height_m: c.carved_height(at, p.pad_m.max(40.0)).max(1.0),
                     pad_m: p.pad_m,
                     page: p.page.clone(),
                 }
             })
             .collect();
+        // Mill races before the roads: their weirs hold the rivers up, and the roads keep
+        // above the rivers' water.
+        let specs = c.spec.races.clone();
+        for spec in &specs {
+            match c.race(spec) {
+                Ok(race) => c.races.push(race),
+                Err(e) => engine_core::log::warn!("continent: race {}: {e}", spec.id),
+            }
+        }
+        if !c.races.is_empty() {
+            c.index_rivers();
+        }
         c.roads = c.spec.roads.iter().map(|l| c.road(l)).collect();
         c.road_index = SegmentGrid::new(
             &c.roads
@@ -252,6 +330,13 @@ impl Continent {
                 })
                 .collect::<Vec<_>>(),
             1000.0,
+        );
+        c.race_index = SegmentGrid::new(
+            &c.races
+                .iter()
+                .map(|r| (r.points.as_slice(), r.half_width_m + 60.0))
+                .collect::<Vec<_>>(),
+            250.0,
         );
         Ok(c)
     }
@@ -329,7 +414,9 @@ impl Continent {
     /// (m above sea). Lets a hand-made landscape blended in take the continent's lines.
     pub fn lines(&self, x: f64, z: f64, mut h: f64) -> f64 {
         let p = DVec2::new(x, z);
-        // Places first: a town's ground, then its roads and river through it.
+        // The rivers' valleys first, then the places' ground in them, then the rivers' channels
+        // through the places, the roads, and the mill races (which ford the roads).
+        h = self.cut_rivers(p, h, true);
         for place in &self.places {
             if place.pad_m <= 0.0 {
                 continue;
@@ -341,24 +428,7 @@ impl Continent {
                 h += (place.height_m - h) * w;
             }
         }
-        for &(li, si) in self.river_index.near(p) {
-            let r = &self.rivers[li as usize];
-            let (i, j) = (si as usize, si as usize + 1);
-            let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
-            let d = q.distance(p);
-            let half = (r.widths[i] + (r.widths[j] - r.widths[i]) * t) * 0.5;
-            let reach = river_reach(half * 2.0);
-            if d < reach {
-                let bed = r.profile[i] + (r.profile[j] - r.profile[i]) * t;
-                let banks = bed + 1.5 + (h - bed - 1.5).max(0.0) * smoothstep(half, reach, d);
-                let carved = if d < half {
-                    bed - 1.5 * (1.0 - (d / half).powi(2))
-                } else {
-                    banks
-                };
-                h = h.min(carved);
-            }
-        }
+        h = self.cut_rivers(p, h, false);
         let mut best: Option<(f64, f64)> = None;
         for &(li, si) in self.road_index.near(p) {
             let r = &self.roads[li as usize];
@@ -374,10 +444,171 @@ impl Continent {
                 }
             }
         }
+        let on_road = best.map_or(0.0, |b| b.0);
         if let Some((w, top)) = best {
             h += (top - h) * w;
         }
+        for race in self.races_near(p) {
+            let carved = race.carve(p, h, on_road);
+            // A race never builds up a river's own channel (where it leaves and rejoins it).
+            h = if carved > h {
+                h + (carved - h).min((self.river_floor(p) - h).max(0.0))
+            } else {
+                carved
+            };
+        }
         h
+    }
+
+    /// The rivers' valleys (`valley`) or only their channels, banks and flood plains, cut into
+    /// ground `h` at `p` (m above sea).
+    fn cut_rivers(&self, p: DVec2, h: f64, valley: bool) -> f64 {
+        // The lowest wall and channel floor any river puts here, then the ground rounded
+        // into them once (rounding segment by segment would sink it a little each time).
+        let (mut wall_min, mut floor_min) = (f64::MAX, f64::MAX);
+        // And the highest shore: ground in a hollow beside a river rises out of its water
+        // within 3 m of its edge, so the water never ends where its reach does.
+        let mut shore_max = f64::MIN;
+        // And the highest water nearby with the gentlest rise: no bank stands lower than that
+        // water (by a weir, the held-up water's banks hold beside the lower water's too).
+        let (mut water_hi, mut rise_lo) = (f64::MIN, f64::MAX);
+        // Banks slope up from the water at the channel's edge (1 in 2), never a wall straight up.
+        let mut ramp_lo = f64::MAX;
+        for &(li, si) in self.river_index.near(p) {
+            let r = &self.rivers[li as usize];
+            let (i, j) = (si as usize, si as usize + 1);
+            let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
+            let d = q.distance(p);
+            let half = (r.widths[i] + (r.widths[j] - r.widths[i]) * t) * 0.5;
+            let bed = r.profile[i] + (r.profile[j] - r.profile[i]) * t;
+            if d < half {
+                let mut floor = bed - 1.5 * (1.0 - (d / half).powi(2));
+                // A weir's sill across the channel, just under its crest.
+                for race in &self.races {
+                    if let Some((at, way, crest)) = race.weir
+                        && (p - at).dot(way).abs() < 1.2
+                        && (p - at).length() < half + 2.0
+                    {
+                        floor = floor.max(crest - 0.12);
+                    }
+                }
+                floor_min = floor_min.min(floor);
+                water_hi = water_hi.max(r.water_on(i, t));
+                rise_lo = rise_lo.min(0.0);
+                ramp_lo = ramp_lo.min(bed);
+                continue;
+            }
+            let water = r.water_on(i, t);
+            let plain = river_plain(half);
+            let x = d - half;
+            if x <= plain {
+                water_hi = water_hi.max(water);
+            }
+            if !valley {
+                if x > plain {
+                    continue;
+                }
+                shore_max = shore_max.max(water - 0.4 + 0.9 * smoothstep(0.0, 3.0, x));
+            }
+            // Banks clear of the water, a flood plain rising gently, then the valley's sides.
+            let u = x - plain;
+            let k = 6.0;
+            let rise = VALLEY_WALL * 0.5 * (u + (u * u + k * k).sqrt());
+            let ramp = bed + RIVER_FILL_M + 0.5 * x;
+            wall_min = wall_min.min((bed + 1.5).max(water + BANK_M).min(ramp) + rise);
+            if x <= plain {
+                rise_lo = rise_lo.min(rise);
+                ramp_lo = ramp_lo.min(ramp);
+            }
+        }
+        if water_hi > f64::MIN && wall_min < f64::MAX {
+            wall_min = wall_min.max((water_hi + BANK_M).min(ramp_lo) + rise_lo);
+        }
+        let mut h = h;
+        if valley {
+            h = smooth_min(h, wall_min, 4.0);
+        } else {
+            // (The valley's pass rounded the rim already.)
+            h = h.max(shore_max).min(wall_min);
+        }
+        h.min(floor_min)
+    }
+
+    /// The lowest channel floor any river has at `p`, or `f64::MAX` off their channels.
+    fn river_floor(&self, p: DVec2) -> f64 {
+        let mut floor = f64::MAX;
+        for &(li, si) in self.river_index.near(p) {
+            let r = &self.rivers[li as usize];
+            let (i, j) = (si as usize, si as usize + 1);
+            let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
+            let half = (r.widths[i] + (r.widths[j] - r.widths[i]) * t) * 0.5;
+            if q.distance(p) < half {
+                floor = floor.min(r.profile[i] + (r.profile[j] - r.profile[i]) * t);
+            }
+        }
+        floor
+    }
+
+    /// The races whose reach covers `p`, each once.
+    fn races_near(&self, p: DVec2) -> impl Iterator<Item = &Race> {
+        let near = self.race_index.near(p);
+        let mut seen = 0u64;
+        near.iter().filter_map(move |&(li, _)| {
+            let bit = 1u64 << (li as u64 % 64);
+            if seen & bit != 0 {
+                return None;
+            }
+            seen |= bit;
+            self.races.get(li as usize)
+        })
+    }
+
+    /// The water at world X/Z: a mill race's, or a river's (with its banks), or `None`.
+    pub fn water(&self, x: f64, z: f64) -> Option<WaterAt> {
+        let p = DVec2::new(x, z);
+        for race in self.races_near(p) {
+            if let Some(w) = race.water_at(p) {
+                return Some(w);
+            }
+        }
+        self.river_water(p)
+    }
+
+    /// The water of the river nearest `p`, out over its banks.
+    fn river_water(&self, p: DVec2) -> Option<WaterAt> {
+        let mut best: Option<(f64, WaterAt)> = None;
+        for &(li, si) in self.river_index.near(p) {
+            let r = &self.rivers[li as usize];
+            let (i, j) = (si as usize, si as usize + 1);
+            let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
+            let d = q.distance(p);
+            if best.is_some_and(|b| b.0 <= d) {
+                continue;
+            }
+            let half = (r.widths[i] + (r.widths[j] - r.widths[i]) * t) * 0.5;
+            // Out over its banks to where they rise clear of the water (also behind a weir), not
+            // across its flood plain: the water's edge is the ground's, and a weir's step down
+            // stops with the water instead of running on through the grass.
+            let reach_m = (half + RIVER_SHORE_M).min(half + river_plain(half));
+            if d >= reach_m {
+                continue;
+            }
+            let water = r.water_on(i, t);
+            let bed = r.profile[i] + (r.profile[j] - r.profile[i]) * t;
+            // Slower where a weir holds it up: the same flow through a deeper channel.
+            let normal = RIVER_FILL_M + 1.0;
+            let speed = (0.35 + 0.015 * half * 2.0) * normal / (water - bed + 1.0).max(normal);
+            let way = (r.points[j] - r.points[i]).normalize_or_zero();
+            best = Some((
+                d,
+                WaterAt {
+                    level_m: water,
+                    reach: (1.0 - smoothstep(reach_m - 4.0, reach_m, d)) as f32,
+                    flow: way * speed,
+                },
+            ));
+        }
+        best.map(|b| b.1)
     }
 
     /// Everything known at a point.
@@ -466,6 +697,24 @@ impl Continent {
                 tint_amount: 0.4 * s.road,
             });
         }
+        // A mill's yard round its wheel and mown banks along its race: no woods there.
+        let p = DVec2::new(x, z);
+        let mut yard = 0.0f64;
+        for race in self.races_near(p) {
+            yard = yard.max(1.0 - smoothstep(16.0, 30.0, p.distance(race.wheel)));
+            if let Some((d, ..)) = race.locate(p) {
+                let bank = race.half_width_m + 5.0;
+                yard = yard.max(1.0 - smoothstep(bank, bank + 8.0, d));
+            }
+        }
+        if yard > 0.0 {
+            return Some(Paint {
+                layer: "grass",
+                weight: yard as f32,
+                tint: [0.09, 0.15, 0.05],
+                tint_amount: 0.35,
+            });
+        }
         if s.river > 0.3 || (s.coast_m < 40.0 && s.height_m < 2.5) {
             return Some(Paint {
                 layer: if s.wet > 0.5 { "mud" } else { "sand" },
@@ -535,7 +784,13 @@ impl Continent {
             .iter()
             .map(|p| self.to_world(DVec2::from_array(*p)))
             .collect();
-        let points = lines::densify(&pts);
+        let mut points = lines::densify(&pts);
+        // A river runs from its higher end, whichever way it was traced, and widens downstream.
+        if let (Some(&a), Some(&b)) = (points.first(), points.last())
+            && self.smooth_height(b, 300.0) > self.smooth_height(a, 300.0)
+        {
+            points.reverse();
+        }
         let s = lines::arc_lengths(&points);
         let length_m = s.last().copied().unwrap_or(0.0);
         let widths: Vec<f64> = s
@@ -553,6 +808,7 @@ impl Continent {
             profile.push(bed);
             last = bed;
         }
+        let water = profile.iter().map(|b| b + RIVER_FILL_M).collect();
         Line {
             id: l.id.clone(),
             name: l.name.clone(),
@@ -564,7 +820,9 @@ impl Continent {
             points,
             widths,
             profile,
+            water,
             length_m,
+            weirs: Vec::new(),
         }
     }
 
@@ -574,7 +832,8 @@ impl Continent {
             .iter()
             .map(|p| self.to_world(DVec2::from_array(*p)))
             .collect();
-        let points = lines::densify(&pts);
+        let mut points = lines::densify(&pts);
+        self.keep_off_rivers(&mut points);
         let s = lines::arc_lengths(&points);
         let length_m = s.last().copied().unwrap_or(0.0);
         // No road over open water: crossings there are ferries or bridges, not causeways.
@@ -593,11 +852,15 @@ impl Continent {
         let ground: Vec<f64> = points
             .iter()
             .map(|p| {
-                let mut h = self.smooth_height(*p, 40.0);
+                let mut h = self.cut_rivers(*p, self.smooth_height(*p, 40.0), true);
                 for place in &self.places {
                     if place.pad_m > 0.0 && place.at.distance(*p) < place.pad_m {
                         h = place.height_m;
                     }
+                }
+                // Beside a river it keeps out of the water, on its own bank if need be.
+                if let Some(w) = self.river_water(*p) {
+                    h = h.max(w.level_m + 0.8);
                 }
                 h.max(0.8)
             })
@@ -628,8 +891,302 @@ impl Continent {
             points,
             widths,
             profile,
+            water: Vec::new(),
             length_m,
+            weirs: Vec::new(),
         }
+    }
+
+    /// Move a road's points that run along a river inside its channel or flood plain out to
+    /// the plain's edge on their own side (where they cross it, they stay: a ford or bridge).
+    fn keep_off_rivers(&self, points: &mut [DVec2]) {
+        let n = points.len();
+        if n < 2 {
+            return;
+        }
+        let way: Vec<DVec2> = (0..n)
+            .map(|k| (points[(k + 1).min(n - 1)] - points[k.saturating_sub(1)]).normalize_or_zero())
+            .collect();
+        for k in 0..n {
+            let p = points[k];
+            let mut best: Option<(f64, DVec2, DVec2, f64)> = None;
+            for &(li, si) in self.river_index.near(p) {
+                let r = &self.rivers[li as usize];
+                let (i, j) = (si as usize, si as usize + 1);
+                let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
+                let d = q.distance(p);
+                if best.is_none_or(|b| d < b.0) {
+                    let half = (r.widths[i] + (r.widths[j] - r.widths[i]) * t) * 0.5;
+                    let along = (r.points[j] - r.points[i]).normalize_or_zero();
+                    best = Some((d, q, along, half + river_plain(half) * 0.8));
+                }
+            }
+            let Some((d, q, along, keep)) = best else {
+                continue;
+            };
+            if d >= keep || way[k].dot(along).abs() < 0.8 {
+                continue;
+            }
+            let mut out = p - q;
+            out -= along * out.dot(along);
+            let side = if out.length() > 0.5 {
+                out.normalize()
+            } else {
+                // On the river's line: the side its start lies on.
+                let s = DVec2::new(-along.y, along.x);
+                if (points[0] - q).dot(s) >= 0.0 { s } else { -s }
+            };
+            points[k] = q + side * keep;
+        }
+    }
+
+    /// Index the rivers for [`lines`](Self::lines) and [`water`](Self::water), each as far
+    /// out as its valley reaches.
+    fn index_rivers(&mut self) {
+        let reach: Vec<f64> = self
+            .rivers
+            .iter()
+            .map(|r| {
+                (0..r.points.len())
+                    .step_by(8)
+                    .map(|k| {
+                        let half = r.widths[k] * 0.5;
+                        let deep = (self.smooth_height(r.points[k], 60.0) - r.profile[k]).max(0.0);
+                        half + river_plain(half) + deep / VALLEY_WALL + 40.0
+                    })
+                    .fold(0.0, f64::max)
+            })
+            .collect();
+        self.river_index = SegmentGrid::new(
+            &self
+                .rivers
+                .iter()
+                .zip(&reach)
+                .map(|(r, &reach)| (r.points.as_slice(), reach))
+                .collect::<Vec<_>>(),
+            1000.0,
+        );
+    }
+
+    /// [`smooth_height`](Self::smooth_height) of the ground the rivers' valleys leave.
+    fn carved_height(&self, p: DVec2, radius: f64) -> f64 {
+        let mut sum = 0.0;
+        for k in 0..13 {
+            let q = if k == 0 {
+                p
+            } else {
+                let a = k as f64 / 12.0 * std::f64::consts::TAU;
+                p + DVec2::new(a.cos(), a.sin()) * radius * if k % 2 == 0 { 1.0 } else { 0.5 }
+            };
+            sum += self.cut_rivers(q, self.grids.height_bicubic(self.to_map(q)), true);
+        }
+        sum / 13.0
+    }
+
+    /// Bake a mill race: its points from the place, its water from the river's (the tailrace
+    /// falls to the river at its outfall, the wheel drops `head_m`, the headrace rises gently
+    /// back to its intake) and the weir that holds the river up to the intake's level.
+    fn race(&mut self, spec: &RaceSpec) -> Result<Race, String> {
+        let place = self
+            .place(&spec.place)
+            .ok_or_else(|| format!("no place {}", spec.place))?
+            .at;
+        let ri = self
+            .rivers
+            .iter()
+            .position(|r| r.id == spec.river)
+            .ok_or_else(|| format!("no river {}", spec.river))?;
+        if spec.points.len() < 3 || spec.wheel == 0 || spec.wheel + 1 >= spec.points.len() {
+            return Err("a race needs an intake, a wheel between and an outfall".into());
+        }
+        // Meters east and north of the place (east is −X).
+        let corners: Vec<DVec2> = spec
+            .points
+            .iter()
+            .map(|[e, n]| place + DVec2::new(-e, *n))
+            .collect();
+        let mut points = vec![corners[0]];
+        let mut wheel_k = 0;
+        for i in 0..corners.len() - 1 {
+            let n = corners[i].distance(corners[i + 1]).ceil().max(1.0) as usize;
+            for k in 1..=n {
+                points.push(corners[i].lerp(corners[i + 1], k as f64 / n as f64));
+            }
+            if i + 1 == spec.wheel {
+                wheel_k = points.len() - 1;
+            }
+        }
+        let along = lines::arc_lengths(&points);
+        let wheel_s = along[wheel_k];
+        let pit_m = spec.pit_m[0].max(1.0);
+        let drop_k = along.partition_point(|&a| a < wheel_s - pit_m * 0.5).max(1);
+        let drop_s = along[drop_k];
+        let n = points.len();
+        let river = &self.rivers[ri];
+        let near = |p: DVec2| {
+            (0..river.points.len())
+                .min_by(|&a, &b| {
+                    river.points[a]
+                        .distance(p)
+                        .total_cmp(&river.points[b].distance(p))
+                })
+                .unwrap_or(0)
+        };
+        let (intake_k, outfall_k) = (near(points[0]), near(points[n - 1]));
+        let outfall = river.water[outfall_k];
+        // The tail water: from the pit down to the outfall, 1 in 1,000, and as fast as the
+        // ground where that falls faster; never under the river's.
+        let tail_len = along[n - 1] - drop_s;
+        let mut water = vec![0.0; n];
+        water[drop_k] = outfall + tail_len / TAILRACE_FALL;
+        for k in drop_k + 1..n {
+            let ground = self.height(points[k].x, points[k].y);
+            let ds = along[k] - along[k - 1];
+            water[k] = (water[k - 1] - ds / TAILRACE_FALL)
+                .min((ground - spec.depth_m * 0.75).max(outfall));
+        }
+        // The head water: `head_m` over the pit's tail water, rising 1 in 2,000 to the intake.
+        let pit_floor_m = water[drop_k] - spec.pit_m[1];
+        let head = water[drop_k] + spec.head_m;
+        for k in (0..drop_k).rev() {
+            water[k] = head + (drop_s - along[k]) / HEADRACE_FALL;
+        }
+        let pit_top_m = head + 0.4;
+        // The weir, just below the intake: the river stands at the intake's level behind it,
+        // falling back to its own level upstream.
+        let crest = water[0] + 0.05;
+        let weir = if crest > river.water[intake_k] + 0.02 {
+            let k = (intake_k + 1).min(river.points.len() - 2);
+            let way = (river.points[k + 1] - river.points[k]).normalize_or_zero();
+            let at = river.points[k];
+            let r = &mut self.rivers[ri];
+            r.weirs.push((k, r.water[k]));
+            let mut level = crest;
+            for i in (0..=k).rev() {
+                if i < k {
+                    level -= r.points[i + 1].distance(r.points[i]) * 0.0001;
+                }
+                if r.water[i] >= level {
+                    break;
+                }
+                r.water[i] = level;
+            }
+            Some((at, way, crest))
+        } else {
+            None
+        };
+        let wheel_dir = (points[(wheel_k + 1).min(n - 1)] - points[wheel_k.saturating_sub(1)])
+            .normalize_or_zero();
+        Ok(Race {
+            id: spec.id.clone(),
+            name: spec.name.clone(),
+            wheel: points[wheel_k],
+            points,
+            along,
+            water,
+            half_width_m: spec.width_m * 0.5,
+            depth_m: spec.depth_m,
+            drop_s,
+            wheel_s,
+            wheel_dir,
+            pit_m,
+            pit_floor_m,
+            pit_top_m,
+            weir,
+        })
+    }
+}
+
+impl Race {
+    /// Where `p` lies by the race: distance from its line, distance along, the water there and
+    /// the way it runs. `None` beyond its ends.
+    fn locate(&self, p: DVec2) -> Option<(f64, f64, f64, DVec2)> {
+        let mut best: Option<(f64, f64, f64, DVec2)> = None;
+        let mut past_end = false;
+        let last = self.points.len() - 2;
+        for k in 0..=last {
+            let (a, b) = (self.points[k], self.points[k + 1]);
+            let ab = b - a;
+            let raw = (p - a).dot(ab) / ab.length_squared().max(1e-9);
+            let t = raw.clamp(0.0, 1.0);
+            let d = (a + ab * t).distance(p);
+            if best.is_some_and(|b| b.0 <= d) {
+                continue;
+            }
+            // Nothing past its ends (round them, the next segment's end would make a disc).
+            if (k == 0 && raw < 0.0) || (k == last && raw > 1.0) {
+                past_end = true;
+                best = Some((d, 0.0, 0.0, DVec2::ZERO));
+                continue;
+            }
+            past_end = false;
+            let s = self.along[k] + t * (self.along[k + 1] - self.along[k]);
+            // The water steps at the pit's head wall, not between the points around it.
+            let level = if k + 1 < self.along.len() && (s - self.drop_s).abs() < 1.5 {
+                if s < self.drop_s {
+                    self.water[k]
+                } else {
+                    self.water[k + 1]
+                }
+            } else {
+                self.water[k] + t * (self.water[k + 1] - self.water[k])
+            };
+            best = Some((d, s, level, ab.normalize_or_zero()));
+        }
+        best.filter(|_| !past_end)
+    }
+
+    /// Ground `h` at `p` with the race dug into it: a flat-floored channel, a ford where it
+    /// crosses a road (`on_road` 0..1), the wheel pit, a bank beside it where the ground falls
+    /// away and a cutting 2 in 3 where it rises.
+    fn carve(&self, p: DVec2, h: f64, on_road: f64) -> f64 {
+        let Some((d, s, level, _)) = self.locate(p) else {
+            return h;
+        };
+        let reach = self.half_width_m + 60.0;
+        if d > reach {
+            return h;
+        }
+        let in_pit = (s - self.wheel_s).abs() < self.pit_m * 0.5;
+        let ford = if in_pit { 0.0 } else { on_road.clamp(0.0, 1.0) };
+        let floor = if in_pit {
+            self.pit_floor_m
+        } else {
+            let floor = level - self.depth_m;
+            floor + (level - 0.25 - floor).max(0.0) * smoothstep(0.2, 0.6, ford)
+        };
+        if d < self.half_width_m {
+            return floor + 0.15 * (d / self.half_width_m).powi(4);
+        }
+        let top = if in_pit { self.pit_top_m } else { level + 0.35 };
+        let out = d - self.half_width_m;
+        // Cut 2 in 3 into rising ground; over a ford the road ramps down to the water at 1 in 10.
+        let hi = top + out * (0.67 - 0.57 * ford);
+        let lo = top - (out - 1.6).max(0.0) * 0.6;
+        // Fade out at the edge of its reach, so nothing steps there.
+        let w = 1.0 - smoothstep(reach - 15.0, reach, d);
+        h + (h.clamp(lo, hi) - h) * w
+    }
+
+    /// The race's water at `p`, if `p` is over its channel.
+    fn water_at(&self, p: DVec2) -> Option<WaterAt> {
+        let (d, s, level, way) = self.locate(p)?;
+        if d > self.half_width_m + 2.5 {
+            return None;
+        }
+        // Quick down the last stretch to the wheel and in the pit, slower elsewhere.
+        let speed = if s < self.drop_s && s > self.drop_s - 20.0 {
+            1.4
+        } else if (s - self.wheel_s).abs() < self.pit_m {
+            1.8
+        } else {
+            0.6
+        };
+        Some(WaterAt {
+            level_m: level,
+            reach: (1.0 - smoothstep(self.half_width_m + 0.5, self.half_width_m + 2.5, d)) as f32,
+            flow: way * speed,
+        })
     }
 }
 
@@ -639,9 +1196,18 @@ pub(crate) fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// How far a river of width `w` m shapes its banks, m.
-fn river_reach(w: f64) -> f64 {
-    w * 0.5 + 40.0 + w * 5.0
+/// Width of a river's flood plain beside its channel (half width `half`), m.
+fn river_plain(half: f64) -> f64 {
+    12.0 + half * 2.5
+}
+
+/// The lower of `a` and `b`, rounded over `k` where they meet.
+fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
+    if b == f64::MAX {
+        return a;
+    }
+    let h = (k - (a - b).abs()).max(0.0) / k;
+    a.min(b) - h * h * k * 0.25
 }
 
 /// The loaded continent, for systems and APIs.
