@@ -1,9 +1,15 @@
 // The tavern fire, a scene (A Rat in the Cellar, stage fire), said by the innkeeper (the
-// quest's role) while the player gets out. STAND-IN LINES.
+// quest's role) while the player gets out. STAND-IN LINES. It goes with the Fire module's
+// room fire: the first lines once the common room is burning (room_on_fire), the last once
+// it flashes over (room_flashover); in a game without it, after a few seconds.
+#status:stand_in
 
 title: Fire
 ---
-_: Fire! The roof's alight! #shout
-_: Out, everyone out! Not the front, they're at the front! #shout
-_: The cellar! There's a door at the bottom onto the river. Go! #shout
+<<wait_event room_on_fire "tavern.common" 4>>
+_: Fire! The common room's alight! #shout #line:1e057344
+_: Out, everyone out! Not the front, they're at the front! #shout #line:4a079305
+_: The cellar! There's a door at the bottom onto the river. Go! #shout #line:8f917fb7
+<<wait_event room_flashover "tavern.common" 120>>
+_: The whole room's gone up! Keep low, and don't you stop! #shout #line:af11e0c6
 ===

@@ -2,15 +2,16 @@
 // the RPG (engine_rpg): <<trade>> opens the speaker's trade screen and waits for it to close;
 // <<train>> pays them to raise their skill; <<rent_room 10>> pays for a bed and sleeps till
 // morning. ok() is whether the last one worked, and why() what stopped it. STAND-IN LINES.
+#status:stand_in
 
 title: Trade
 topic: What do you have for sale?
 when: speaker_has("Merchant") or speaker_tag("merchant")
 ---
-_: Have a look. Prices are what they are.
+_: Have a look. Prices are what they are. #line:d6e7b6ee
 <<trade>>
 <<if not ok()>>
-    _: Not today. {why()}
+    _: Not today. {why()} #line:dd658abb
 <<endif>>
 ===
 
@@ -18,15 +19,15 @@ title: Train
 topic: Can you teach me?
 when: speaker_has("Trainer")
 ---
-_: I can. It isn't free, and it isn't quick.
--> Teach me. (pays for one point)
+_: I can. It isn't free, and it isn't quick. #line:20b30697
+-> Teach me. (pays for one point) #line:d64b00d6
     <<train>>
     <<if ok()>>
-        _: There. Do it again a hundred times, and you'll know it.
+        _: There. Do it again a hundred times, and you'll know it. #line:3db45506
     <<else>>
-        _: Not yet. {why()}
+        _: Not yet. {why()} #line:601fa5a2
     <<endif>>
--> Another time.
+-> Another time. #line:ad02697a
 ===
 
 title: Rent
@@ -35,9 +36,9 @@ when: speaker_tag("innkeeper") and not quest_reached("a_rat_in_the_cellar", "fir
 ---
 <<rent_room 10>>
 <<if ok()>>
-    _: Upstairs, second door.
+    _: Upstairs, second door. #line:d6c79a3e
 <<else>>
-    _: Ten chits. {why()}
+    _: Ten chits. {why()} #line:c4690ec8
 <<endif>>
 ===
 
@@ -45,9 +46,9 @@ title: Rumours
 topic: Heard anything?
 when: speaker_tag("innkeeper") or speaker_tag("gossip")
 ---
-=> _: The well's a hand lower than it was at midsummer. Nobody can say why. <<if not quest_reached("a_rat_in_the_cellar", "fire")>>
-=> _: Wolves down at the woodline again. The shepherd's lost two. <<if not quest_done("wolves_at_the_woodline")>>
-=> _: There's a boat comes ashore every morning with nobody in it. Ask the fisherman. <<if not quest_done("boat_on_the_lake")>>
-=> _: The arena's trainer wants fresh faces. First blood wins. <<if not quest_done("first_blood")>>
-=> _: Quiet, for once.
+=> _: The well's a hand lower than it was at midsummer. Nobody can say why. <<if not quest_reached("a_rat_in_the_cellar", "fire")>> #line:efb53362
+=> _: Wolves down at the woodline again. The shepherd's lost two. <<if not quest_done("wolves_at_the_woodline")>> #line:4131c128
+=> _: There's a boat comes ashore every morning with nobody in it. Ask the fisherman. <<if not quest_done("boat_on_the_lake")>> #line:fc79afbc
+=> _: The arena's trainer wants fresh faces. First blood wins. <<if not quest_done("first_blood")>> #line:d252eb46
+=> _: Quiet, for once. #line:bbb44a25
 ===

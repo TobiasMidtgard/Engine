@@ -126,7 +126,7 @@
       "log": "I jammed the wheel with the beam and the mill race filled the cellar. Old Sorrel came up the stairs to me.",
       "do": [{ "move": "Old Sorrel", "to": "mill.floor" }],
       "next": [
-        { "to": "surrender", "when": "$sorrel_yields or (count_dead(\"Bandit*\") >= 2 and alive(\"Old Sorrel\"))" },
+        { "to": "surrender", "when": "happened(\"surrender\", \"Old Sorrel\") or (count_dead(\"Bandit*\") >= 2 and alive(\"Old Sorrel\"))" },
         { "to": "sorrel_dead", "when": "dead(\"Old Sorrel\")" }
       ],
       "position": [3360, 440]

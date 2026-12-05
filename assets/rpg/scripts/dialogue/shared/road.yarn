@@ -2,43 +2,44 @@
 // Sorrel's surrender. STAND-IN LINES until the story is written.
 
 // -------------------------------------------------------------------------- Halfbell
+#status:stand_in
 
 title: Greeting
 when: quest_stage("the_bell_road") == "halfbell" and speaker_is("Imke Dunmore")
 ---
-=> _: You've a Chartered Road coat on. I've a guard who quit on me. Where's your charter?
+=> _: You've a Chartered Road coat on. I've a guard who quit on me. Where's your charter? #line:dfec703c
 ===
 
 title: Caravan
 topic: About the road south.
 when: quest_stage("the_bell_road") == "halfbell" and speaker_is("Imke Dunmore")
 ---
-_: The Dunmore and Daughters leaves at first bell. I'm a guard short since this morning.
-_: That coat says you know the charter. Tell me: who pays the toll at the First Ring, the carrier or the cargo?
--> The cargo. The carrier only pays for the cart.
-    _: Huh. You've read it. You're hired.
+_: The Dunmore and Daughters leaves at first bell. I'm a guard short since this morning. #line:2bd9b906
+_: That coat says you know the charter. Tell me: who pays the toll at the First Ring, the carrier or the cargo? #line:909337d2
+-> The cargo. The carrier only pays for the cart. #line:fe58f06f
+    _: Huh. You've read it. You're hired. #line:fb29ce16
     <<set $caravan_job to true>>
--> The carrier, as always.
-    _: Wrong. So the coat isn't yours.
-    -> Let me show you on the practice post instead. #check:one_handed:7
+-> The carrier, as always. #line:1ece2644
+    _: Wrong. So the coat isn't yours. #line:5322156c
+    -> Let me show you on the practice post instead. #check:one_handed:7 #line:dc47246a
         <<if passed()>>
-            _: All right. You can hold a fork, at least. You're hired.
+            _: All right. You can hold a fork, at least. You're hired. #line:1acd358d
             <<set $caravan_job to true>>
         <<else>>
-            _: Keep practising.
+            _: Keep practising. #line:6427edeb
         <<endif>>
-    -> I'll pay for my seat. (5 marks)
+    -> I'll pay for my seat. (5 marks) #line:4cc30f5e
         <<pay 50>>
         <<if ok()>>
-            _: Money talks. Get in the back.
+            _: Money talks. Get in the back. #line:2fa97aec
             <<set $caravan_job to true>>
         <<else>>
-            _: With what? {why()}
+            _: With what? {why()} #line:af6a0770
         <<endif>>
-    -> Then I'll walk.
+    -> Then I'll walk. #line:adf74d3e
         <<set $walk_alone to true>>
--> I'll walk the road myself.
-    _: Suit yourself. Mind the mill.
+-> I'll walk the road myself. #line:b3907660
+    _: Suit yourself. Mind the mill. #line:ee99da89
     <<set $walk_alone to true>>
 ===
 
@@ -47,43 +48,43 @@ _: That coat says you know the charter. Tell me: who pays the toll at the First 
 title: Greeting
 when: quest_stage("the_bell_road") == "catch_up" and speaker_tag("warden")
 ---
-=> _: There you are. You're a hard person to find, for a nobody.
+=> _: There you are. You're a hard person to find, for a nobody. #line:fb8daf0d
 ===
 
 title: MillWardens
 topic: What do you want?
 when: quest_stage("the_bell_road") == "catch_up" and speaker_tag("warden")
 ---
-_: The case. And your name, which no register seems to have.
--> There's shelter at the mill. We can talk out of the rain.
-    _: Lead on, then.
+_: The case. And your name, which no register seems to have. #line:89c866c9
+-> There's shelter at the mill. We can talk out of the rain. #line:f15a7e21
+    _: Lead on, then. #line:ff53e5ca
     <<walk "Grey coat 1" "mill.yard">>
     <<walk "Grey coat 2" "mill.yard">>
     <<set $led_wardens_in to true>>
--> Hide me, Imke. <<if $caravan_job>>
-    _: Hide you? From whom? There's nobody in this caravan but my drivers.
+-> Hide me, Imke. <<if $caravan_job>> #line:14e1598e
+    _: Hide you? From whom? There's nobody in this caravan but my drivers. #line:5a9b04a2
     <<set $hid_in_caravan to true>>
--> (Say nothing, and walk off into the woods.)
+-> (Say nothing, and walk off into the woods.) #line:ba263c0d
     <<set $lost_wardens to true>>
 ===
 
 title: Greeting
 when: quest_stage("the_bell_road") == "surrender" and speaker_is("Old Sorrel")
 ---
-=> _: Enough. I'm too old to die on a sack of flour.
+=> _: Enough. I'm too old to die on a sack of flour. #line:ca9bff9d
 ===
 
 title: Sorrel
 topic: Talk, then.
 when: quest_stage("the_bell_road") == "surrender" and speaker_is("Old Sorrel")
 ---
-_: A man in a grey coat came through a week back. Paid me to watch the road.
-_: For a courier in an outrider's coat. Wanted him stopped before he reached the Valley.
-_: My boys put a bolt in him and he rode on anyway. Tough lad.
+_: A man in a grey coat came through a week back. Paid me to watch the road. #line:fb434026
+_: For a courier in an outrider's coat. Wanted him stopped before he reached the Valley. #line:349be4d5
+_: My boys put a bolt in him and he rode on anyway. Tough lad. #line:70c1f6dc
 <<set $sorrel_talked to true>>
--> Go. Don't come back to this road.
-    _: You won't see me again.
+-> Go. Don't come back to this road. #line:b169c485
+    _: You won't see me again. #line:e6389824
     <<set $sorrel_spared to true>>
--> You'll answer for Kit Fenn.
-    _: Then get it over with.
+-> You'll answer for Kit Fenn. #line:d3986083
+    _: Then get it over with. #line:c87aa925
 ===

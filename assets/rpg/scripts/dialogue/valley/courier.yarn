@@ -2,22 +2,23 @@
 // while the player walks about. Kit's last words are the wiki's; THE OTHER LINES ARE
 // STAND-INS. Stage directions: walk, pose, face, wait_near, camera, die (scenes.rs). The
 // conversation camera holds on Kit only for his last words, once the player is beside him.
+#status:stand_in
 
 title: Arrives
 ---
 <<walk "Kit Fenn" "tavern.hearth" wait>>
 <<pose "Kit Fenn" slumped>>
-Innkeeper: Gods. Get him by the fire. Somebody run for the healer!
-Kit Fenn: No healer. There's no time for a healer. #pained
+Innkeeper: Gods. Get him by the fire. Somebody run for the healer! #line:970aa68d
+Kit Fenn: No healer. There's no time for a healer. #pained #line:f0c5d368
 <<face "Kit Fenn" player>>
-Kit Fenn: You. Come here. #pained
+Kit Fenn: You. Come here. #pained #line:5938f71c
 <<wait_near player "Kit Fenn" 2.5>>
 <<camera "Kit Fenn">>
-Kit Fenn: You're nobody, aren't you. No seal. Good. Then they can't see you. #whisper
-Kit Fenn: Take this to Ivo Tarrant, at the Charter House, on the Ledger Floor. #whisper
+Kit Fenn: You're nobody, aren't you. No seal. Good. Then they can't see you. #whisper #status:written #line:9abf4b0c
+Kit Fenn: Take this to Ivo Tarrant, at the Charter House, on the Ledger Floor. #whisper #status:written #line:981d9371
 <<give kits_case>>
-Kit Fenn: Don't let them seal it. Don't let them seal you. #whisper
+Kit Fenn: Don't let them seal it. Don't let them seal you. #whisper #status:written #line:86a24d03
 <<die "Kit Fenn">>
 <<camera off>>
-Innkeeper: He's gone. And my husband not even back with the healer. #sad
+Innkeeper: He's gone. And my husband not even back with the healer. #sad #line:ce74a43f
 ===

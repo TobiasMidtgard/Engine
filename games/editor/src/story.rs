@@ -48,6 +48,7 @@ use egui::{
 use engine::core::registry::call_api;
 use engine::prelude::*;
 use engine_script::Script;
+use engine_script::lines::{LineProblem, LineRow};
 use engine_script::spots::{SpotChoice, SpotChoices, SpotView, StorySpot};
 use engine_script::story::{
     self, CheckInfo, Compiled, NodeInfo, ObjectiveDef, OptionInfo, QuestBook, QuestDef, QuestRun,
@@ -153,6 +154,27 @@ pub struct StoryTab {
     pub plays: HashMap<String, Value>,
     /// Something drawn in the side panel to scroll to once (a `drawn_at` key; shot scripts).
     pub scroll_to: Option<String>,
+    /// What the middle shows: the node map, every line, or the story's loose ends.
+    pub view: StoryView,
+    /// What 🔀 Walk every way found (story.walk's answer), for the file it walked.
+    pub walk: Option<Value>,
+    /// The line table and the loose ends, as last read (and when).
+    lines: Option<(Vec<LineRow>, Vec<LineProblem>, f64)>,
+    loose: Option<(Value, f64)>,
+    /// The Lines view's filters: text, speaker, status, this file only.
+    pub lines_find: String,
+    pub lines_speaker: String,
+    pub lines_status: String,
+    pub lines_here: bool,
+}
+
+/// What the Story tab's middle shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StoryView {
+    #[default]
+    Map,
+    Lines,
+    Loose,
 }
 
 impl Default for StoryTab {
@@ -179,6 +201,14 @@ impl Default for StoryTab {
             console_log: Vec::new(),
             plays: HashMap::new(),
             scroll_to: None,
+            view: StoryView::Map,
+            walk: None,
+            lines: None,
+            loose: None,
+            lines_find: String::new(),
+            lines_speaker: String::new(),
+            lines_status: String::new(),
+            lines_here: false,
         }
     }
 }
@@ -215,6 +245,31 @@ pub fn open(world: &mut World, path: &str) {
     tab.fit = true;
 }
 
+/// Reads the file, the line table and the loose ends again (after files changed on disk).
+pub fn reread(world: &mut World) {
+    let mut tab = world.resource_mut::<StoryTab>();
+    tab.doc = None;
+    tab.next_poll = 0.0;
+    tab.lines = None;
+    tab.loose = None;
+}
+
+/// Selects node `title` of the file shown and brings its card to the middle at full size.
+pub fn focus(world: &mut World, title: &str) {
+    let mut tab = world.resource_mut::<StoryTab>();
+    let Some(doc) = tab.doc.as_ref() else {
+        return;
+    };
+    let Some(i) = doc.compiled.nodes.iter().position(|n| n.title == title) else {
+        return;
+    };
+    let center = doc.places[i] + doc.sizes[i] * 0.5;
+    tab.selected = Some(i);
+    tab.center = center;
+    tab.zoom = 1.0;
+    tab.fit = false;
+}
+
 pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     let mut tab = world.remove_resource::<StoryTab>().unwrap_or_default();
     let now = editor::now(world);
@@ -234,7 +289,11 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         .frame(egui::Frame::NONE)
         .show(ui, |ui| {
             tool_bar(ui, world, editor, &mut tab, now);
-            map(ui, world, editor, &mut tab, now);
+            match tab.view {
+                StoryView::Map => map(ui, world, editor, &mut tab, now),
+                StoryView::Lines => lines_view(ui, world, &mut tab, now),
+                StoryView::Loose => loose_view(ui, world, &mut tab, now),
+            }
         });
     if let Some((text, until, error)) = &tab.toast {
         if now < *until {
@@ -519,6 +578,34 @@ fn tool_bar(
 ) {
     ui.horizontal(|ui| {
         ui.add_space(6.0);
+        for (view, label, tip) in [
+            (
+                StoryView::Map,
+                "🗺 Map",
+                "The file's nodes and where they go",
+            ),
+            (
+                StoryView::Lines,
+                "📋 Lines",
+                "Every line of every .yarn file: its id, who says it, its mood, whether it is a \
+                 stand-in or written; for voices and translation",
+            ),
+            (
+                StoryView::Loose,
+                "⚠ Loose ends",
+                "The story's files checked against each other: facts waited for that nothing \
+                 sets, scenes and places that aren't there",
+            ),
+        ] {
+            let b = ui
+                .selectable_label(tab.view == view, label)
+                .on_hover_text(tip);
+            tab.drawn_at.insert(format!("view {label}"), b.rect);
+            if b.clicked() {
+                tab.view = view;
+            }
+        }
+        ui.separator();
         let mut pick = None;
         egui::ComboBox::from_id_salt("story file")
             .selected_text(RichText::new(&tab.path).monospace())
@@ -571,6 +658,7 @@ fn tool_bar(
             }
         } else {
             talk_button(ui, world, tab, playing, now);
+            walk_button(ui, world, tab, now);
         }
         if ui
             .button("📜 Edit text")
@@ -651,6 +739,598 @@ fn talk_button(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing
     tab.drawn_at.insert("talk".into(), talk.rect);
     if talk.clicked() {
         talk_from(world, tab, &node, now);
+    }
+}
+
+/// 🔀 Walk every way: plays the conversation from the selected node (or Start) every way
+/// it can go, with nothing done in the world (story.walk); the lines no way reached are
+/// marked on the cards and listed in the side panel.
+fn walk_button(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64) {
+    let node = tab
+        .selected
+        .and_then(|i| tab.doc.as_ref()?.compiled.nodes.get(i))
+        .map(|n| n.title.clone())
+        .unwrap_or_else(|| "Start".into());
+    let b = ui.button("🔀 Walk every way").on_hover_text(
+        "Plays the conversation from the selected node (or Start) every way it can go, as a \
+         tester would: each option in turn, each skill check passing and failing, with \
+         nothing done in the world. Lines no way reaches are marked red on the cards",
+    );
+    tab.drawn_at.insert("walk".into(), b.rect);
+    if b.clicked() {
+        walk_from(world, tab, &node, now);
+    }
+}
+
+/// Walks this file from `node` (story.walk) and keeps what it found.
+pub fn walk_from(world: &mut World, tab: &mut StoryTab, node: &str, now: f64) {
+    let mut args = json!({"path": tab.path, "node": node});
+    if let Some(owner) = owner_of(world, &tab.path) {
+        args["owner"] = json!(owner);
+    }
+    match call_api(world, "story.walk", args) {
+        Ok(r) => {
+            tab.toast = Some((
+                format!(
+                    "{} ways · {} of {} lines reached",
+                    r["ways"].as_array().map_or(0, Vec::len),
+                    r["lines_reached"],
+                    r["lines"]
+                ),
+                now + 4.0,
+                false,
+            ));
+            tab.walk = Some(r);
+        }
+        Err(e) => tab.toast = Some((e, now + 6.0, true)),
+    }
+}
+
+/// The lines of the file shown that the last walk never reached.
+fn never_reached(tab: &StoryTab) -> HashSet<u32> {
+    let Some(w) = &tab.walk else {
+        return HashSet::new();
+    };
+    w["unreached"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|u| u["file"].as_str() == Some(tab.path.as_str()))
+        .filter_map(|u| u["line"].as_u64().map(|n| n as u32))
+        .collect()
+}
+
+/// The side panel's account of the last walk: each way (what was picked, where it ended, what
+/// it set) and the lines no way reached.
+fn walked(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    let Some(w) = tab.walk.clone() else {
+        return;
+    };
+    if w["path"].as_str() != Some(tab.path.as_str()) {
+        return;
+    }
+    let top = ui.cursor().min;
+    ui.horizontal(|ui| {
+        heading(ui, "🔀 Every way through");
+        if ui
+            .small_button("✖")
+            .on_hover_text("Forget the walk")
+            .clicked()
+        {
+            tab.walk = None;
+        }
+    });
+    let ways = w["ways"].as_array().cloned().unwrap_or_default();
+    let (lines, hit) = (
+        w["lines"].as_u64().unwrap_or(0),
+        w["lines_reached"].as_u64().unwrap_or(0),
+    );
+    ui.label(theme::dim(format!(
+        "From {} · {} ways{} · {hit} of {lines} lines reached",
+        w["node"].as_str().unwrap_or("Start"),
+        ways.len(),
+        if w["cut_short"] == json!(true) {
+            " (cut short)"
+        } else {
+            ""
+        }
+    )));
+    let frac = if lines > 0 {
+        hit as f32 / lines as f32
+    } else {
+        1.0
+    };
+    let bar = ui.allocate_space(Vec2::new(ui.available_width(), 6.0)).1;
+    ui.painter()
+        .rect_filled(bar, 3.0, ERROR.gamma_multiply(0.45));
+    ui.painter().rect_filled(
+        Rect::from_min_size(bar.min, Vec2::new(bar.width() * frac, bar.height())),
+        3.0,
+        NOW.gamma_multiply(0.8),
+    );
+    ui.add_space(4.0);
+    for (k, way) in ways.iter().enumerate().take(24) {
+        let picks: Vec<&str> = way["picks"]
+            .as_array()
+            .map(|a| a.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let ended = way["ended"].as_str().unwrap_or("");
+        let color = match ended {
+            "error" => ERROR,
+            "end" | "stop" => theme::TEXT,
+            _ => theme::TEXT_DIM,
+        };
+        let mut job = LayoutJob::default();
+        let f = FontId::proportional(12.5);
+        job.append(
+            &format!("{}. ", k + 1),
+            0.0,
+            TextFormat::simple(f.clone(), theme::TEXT_DIM),
+        );
+        job.append(
+            &if picks.is_empty() {
+                "(no choice)".to_string()
+            } else {
+                picks.join(" › ")
+            },
+            0.0,
+            TextFormat::simple(f.clone(), OPTION),
+        );
+        job.append(
+            &format!("  ➡ {}", way["node"].as_str().unwrap_or(ended)),
+            0.0,
+            TextFormat::simple(f.clone(), color),
+        );
+        if let Some(m) = way["sets"].as_object().filter(|m| !m.is_empty()) {
+            let sets: Vec<String> = m.iter().map(|(k, v)| format!("${k} = {v}")).collect();
+            job.append(
+                &format!("   {}", sets.join(", ")),
+                0.0,
+                TextFormat::simple(FontId::monospace(11.0), FACT),
+            );
+        }
+        if let Some(e) = way["error"].as_str() {
+            job.append(
+                &format!("   {e}"),
+                0.0,
+                TextFormat::simple(f.clone(), ERROR),
+            );
+        }
+        job.wrap.max_width = ui.available_width();
+        ui.label(job);
+    }
+    if ways.len() > 24 {
+        ui.label(theme::dim(format!("… {} more", ways.len() - 24)));
+    }
+    let never = w["unreached"].as_array().cloned().unwrap_or_default();
+    if !never.is_empty() {
+        ui.add_space(4.0);
+        ui.label(RichText::new(format!("Never reached ({})", never.len())).color(ERROR));
+        for u in never.iter().take(16) {
+            let text = format!(
+                "{}:{}  {}",
+                u["node"].as_str().unwrap_or(""),
+                u["line"],
+                u["text"].as_str().unwrap_or("")
+            );
+            if ui
+                .add(
+                    egui::Label::new(RichText::new(short(&text, 70)).color(theme::TEXT_DIM))
+                        .sense(Sense::click()),
+                )
+                .on_hover_text("Click to see it in the Scripts tab")
+                .clicked()
+            {
+                let file = u["file"].as_str().unwrap_or("").to_string();
+                show_in_scripts(world, &file, u["line"].as_u64().map(|n| n as u32));
+            }
+        }
+    }
+    tab.drawn_at
+        .insert("walked".into(), Rect::from_min_max(top, ui.cursor().min));
+    ui.add_space(8.0);
+}
+
+/// A status's chip color: stand-in amber, draft blue, written green, final bright, rework red.
+fn status_color(status: &str) -> Color32 {
+    match status {
+        "stand_in" => Color32::from_rgb(0xe8, 0xa8, 0x48),
+        "draft" => Color32::from_rgb(0x6c, 0xa8, 0xff),
+        "written" => Color32::from_rgb(0x6c, 0xd8, 0x8c),
+        "final" => Color32::from_rgb(0x9c, 0xf0, 0x6c),
+        "rework" => ERROR,
+        _ => theme::TEXT_DIM,
+    }
+}
+
+fn chip(ui: &mut egui::Ui, text: &str, color: Color32) {
+    let g = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), FontId::monospace(11.0), color);
+    let size = g.size() + Vec2::new(10.0, 4.0);
+    let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(r, 4.0, color.gamma_multiply(0.16));
+    ui.painter().galley(r.min + Vec2::new(5.0, 2.0), g, color);
+}
+
+/// The Lines view: every line of every .yarn file, as a recording script or a translator's
+/// sheet reads it, with its stable id, who says it, its mood and how far its writing is.
+fn lines_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64) {
+    let root = engine_script::scripts_root(world);
+    if tab.lines.as_ref().is_none_or(|l| now - l.2 > 2.0) {
+        let (rows, problems) = engine_script::lines::line_table(&root, None);
+        tab.lines = Some((rows, problems, now));
+    }
+    let Some((rows, problems, _)) = tab.lines.clone() else {
+        return;
+    };
+    let outer = ui.available_rect_before_wrap();
+    ui.painter().rect_filled(outer, 0.0, CANVAS_BG);
+    let mut speakers: Vec<String> = rows
+        .iter()
+        .filter(|r| r.kind != "option")
+        .map(|r| r.speaker.clone())
+        .collect();
+    speakers.sort();
+    speakers.dedup();
+    let mut by_status: BTreeMap<String, usize> = BTreeMap::new();
+    for r in &rows {
+        *by_status.entry(r.status.clone()).or_default() += 1;
+    }
+    let bare = rows.iter().filter(|r| r.id.is_empty()).count();
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(format!("{} lines", rows.len()))
+                .strong()
+                .size(15.0)
+                .color(theme::TEXT),
+        );
+        for (st, n) in &by_status {
+            let label = if st.is_empty() {
+                format!("{n} unmarked")
+            } else {
+                format!("{n} {}", st.replace('_', "-"))
+            };
+            chip(ui, &label, status_color(st));
+        }
+        if bare > 0 {
+            chip(ui, &format!("{bare} without an id"), ERROR);
+        } else {
+            chip(ui, "every line has an id", NOW);
+        }
+        ui.separator();
+        let tag = ui
+            .add_enabled(bare > 0, egui::Button::new("🏷 Give lines ids"))
+            .on_hover_text(
+                "Writes a #line: id on every line that has none (8 hex digits, unique in the \
+                 project). An id never changes once written: voices and translations stay \
+                 with their lines whatever happens to the text",
+            );
+        tab.drawn_at.insert("tag lines".into(), tag.rect);
+        if tag.clicked() {
+            match call_api(world, "story.tag_lines", json!({})) {
+                Ok(r) => {
+                    tab.toast = Some((format!("{} lines given ids", r["tagged"]), now + 4.0, false))
+                }
+                Err(e) => tab.toast = Some((e, now + 6.0, true)),
+            }
+            tab.lines = None;
+            tab.doc = None;
+            tab.next_poll = 0.0;
+        }
+        let export = ui.button("💾 Export lines.csv").on_hover_text(
+            "Writes dialogue/lines.csv: a row a line (id, speaker, text, mood, status, file, \
+             node, line, lock), for a recording script or a translator. Each row's lock is a \
+             hash of its text: compare a new table with an old one to see what changed",
+        );
+        if export.clicked() {
+            match call_api(world, "story.lines", json!({"csv": "dialogue/lines.csv"})) {
+                Ok(_) => tab.toast = Some(("Wrote dialogue/lines.csv".into(), now + 4.0, false)),
+                Err(e) => tab.toast = Some((e, now + 6.0, true)),
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.label("🔍");
+        ui.add(
+            egui::TextEdit::singleline(&mut tab.lines_find)
+                .hint_text("Find in the text, a speaker, an id…")
+                .desired_width(240.0),
+        );
+        egui::ComboBox::from_id_salt("lines speaker")
+            .selected_text(if tab.lines_speaker.is_empty() {
+                "Anyone".to_string()
+            } else {
+                tab.lines_speaker.clone()
+            })
+            .width(150.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut tab.lines_speaker, String::new(), "Anyone");
+                for sp in &speakers {
+                    let label = if sp.is_empty() {
+                        "(nobody named)"
+                    } else if sp == "_" {
+                        "_ (whoever you talk to)"
+                    } else {
+                        sp.as_str()
+                    };
+                    ui.selectable_value(&mut tab.lines_speaker, sp.clone(), label);
+                }
+            });
+        egui::ComboBox::from_id_salt("lines status")
+            .selected_text(if tab.lines_status.is_empty() {
+                "Any status".to_string()
+            } else {
+                tab.lines_status.replace('_', "-")
+            })
+            .width(120.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut tab.lines_status, String::new(), "Any status");
+                for st in engine_script::lines::STATUSES {
+                    ui.selectable_value(
+                        &mut tab.lines_status,
+                        st.to_string(),
+                        st.replace('_', "-"),
+                    );
+                }
+            });
+        ui.checkbox(&mut tab.lines_here, format!("Only {}", tab.path));
+    });
+    for (f, l, m) in &problems {
+        ui.horizontal(|ui| {
+            ui.add_space(10.0);
+            ui.label(RichText::new(format!("⚠ {f}:{l} {m}")).color(ERROR));
+        });
+    }
+    ui.add_space(4.0);
+    let find = tab.lines_find.to_lowercase();
+    let shown: Vec<&LineRow> = rows
+        .iter()
+        .filter(|r| tab.lines_speaker.is_empty() || r.speaker == tab.lines_speaker)
+        .filter(|r| tab.lines_status.is_empty() || r.status == tab.lines_status)
+        .filter(|r| !tab.lines_here || r.file == tab.path)
+        .filter(|r| {
+            find.is_empty()
+                || r.text.to_lowercase().contains(&find)
+                || r.speaker.to_lowercase().contains(&find)
+                || r.id.contains(&find)
+        })
+        .collect();
+    let mut open = None;
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            egui::Grid::new("story lines")
+                .striped(true)
+                .spacing(Vec2::new(14.0, 5.0))
+                .min_col_width(40.0)
+                .show(ui, |ui| {
+                    for h in ["  id", "who", "line", "mood", "status", "where"] {
+                        ui.label(RichText::new(h).small().color(theme::TEXT_DIM));
+                    }
+                    ui.end_row();
+                    let mut last_file = "";
+                    for r in shown {
+                        if r.file != last_file {
+                            last_file = &r.file;
+                            ui.label(
+                                RichText::new(format!("  {}", r.file))
+                                    .strong()
+                                    .color(theme::ACCENT),
+                            );
+                            ui.end_row();
+                        }
+                        ui.label(
+                            RichText::new(format!(
+                                "  {}",
+                                if r.id.is_empty() {
+                                    "—"
+                                } else {
+                                    r.id.as_str()
+                                }
+                            ))
+                            .monospace()
+                            .size(11.5)
+                            .color(if r.id.is_empty() {
+                                ERROR
+                            } else {
+                                theme::TEXT_DIM
+                            }),
+                        );
+                        let who = match (r.kind.as_str(), r.speaker.as_str()) {
+                            ("option", _) => "› you".to_string(),
+                            (_, "_") => "(whoever you talk to)".to_string(),
+                            (_, "") => "".to_string(),
+                            (_, s) => s.to_string(),
+                        };
+                        ui.label(RichText::new(who).color(if r.kind == "option" {
+                            OPTION
+                        } else {
+                            SPEAKER
+                        }));
+                        let text = ui.add(
+                            egui::Label::new(RichText::new(short(&r.text, 96)).color(
+                                if r.kind == "option" {
+                                    OPTION
+                                } else {
+                                    theme::TEXT
+                                },
+                            ))
+                            .sense(Sense::click()),
+                        );
+                        let text = if r.note.is_empty() {
+                            text
+                        } else {
+                            text.on_hover_text(format!("Note: {}", r.note))
+                        };
+                        if text.clicked() {
+                            open = Some((r.file.clone(), r.line));
+                        }
+                        if r.mood.is_empty() {
+                            ui.label("");
+                        } else {
+                            chip(ui, &r.mood, WHEN);
+                        }
+                        if r.status.is_empty() {
+                            ui.label(theme::dim("—"));
+                        } else {
+                            chip(ui, &r.status.replace('_', "-"), status_color(&r.status));
+                        }
+                        ui.label(
+                            RichText::new(format!("{} :{}", r.node, r.line))
+                                .monospace()
+                                .size(11.0)
+                                .color(theme::TEXT_DIM),
+                        );
+                        ui.end_row();
+                    }
+                });
+        });
+    if let Some((f, l)) = open {
+        show_in_scripts(world, &f, Some(l));
+    }
+}
+
+/// The Loose ends view: the story's files checked against each other (story.loose_ends).
+fn loose_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64) {
+    if tab.loose.as_ref().is_none_or(|l| now - l.1 > 2.0) {
+        match call_api(world, "story.loose_ends", json!({})) {
+            Ok(r) => tab.loose = Some((r, now)),
+            Err(e) => {
+                ui.label(RichText::new(e).color(ERROR));
+                return;
+            }
+        }
+    }
+    let Some((r, _)) = tab.loose.clone() else {
+        return;
+    };
+    let outer = ui.available_rect_before_wrap();
+    ui.painter().rect_filled(outer, 0.0, CANVAS_BG);
+    ui.add_space(6.0);
+    let (errors, notes) = (
+        r["errors"].as_u64().unwrap_or(0),
+        r["notes"].as_u64().unwrap_or(0),
+    );
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(if errors == 0 {
+                "No loose ends".to_string()
+            } else {
+                format!("{errors} loose end{}", if errors == 1 { "" } else { "s" })
+            })
+            .strong()
+            .size(15.0)
+            .color(if errors == 0 { NOW } else { ERROR }),
+        );
+        ui.label(theme::dim(format!(
+            "{notes} notes · {} files read: every .yarn, .quest, .luau and .places",
+            r["files"]
+        )));
+    });
+    let mut open = None;
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.add_space(4.0);
+            for e in r["ends"].as_array().into_iter().flatten() {
+                let error = e["severity"] == json!("error");
+                let ask = e["message"]
+                    .as_str()
+                    .is_some_and(|m| m.contains("waits for the game"));
+                let (mark, color) = match (error, ask) {
+                    (true, _) => ("✖", ERROR),
+                    (false, true) => ("➡", SPEAKER),
+                    _ => ("•", theme::TEXT_DIM),
+                };
+                ui.horizontal(|ui| {
+                    ui.add_space(10.0);
+                    ui.label(RichText::new(mark).color(color));
+                    let place = ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{}:{}",
+                                e["file"].as_str().unwrap_or(""),
+                                e["line"]
+                            ))
+                            .monospace()
+                            .size(11.5)
+                            .color(theme::ACCENT),
+                        )
+                        .sense(Sense::click()),
+                    );
+                    if place.clicked() {
+                        open = Some((
+                            e["file"].as_str().unwrap_or("").to_string(),
+                            e["line"].as_u64().unwrap_or(0) as u32,
+                        ));
+                    }
+                    ui.label(
+                        RichText::new(e["message"].as_str().unwrap_or("")).color(if error {
+                            theme::TEXT
+                        } else {
+                            theme::TEXT_DIM
+                        }),
+                    );
+                });
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.add_space(10.0);
+                heading(ui, "Facts: who waits for each, and who sets it");
+            });
+            egui::Grid::new("loose facts")
+                .striped(true)
+                .spacing(Vec2::new(16.0, 4.0))
+                .show(ui, |ui| {
+                    for h in ["  fact", "waited for in", "set by"] {
+                        ui.label(RichText::new(h).small().color(theme::TEXT_DIM));
+                    }
+                    ui.end_row();
+                    let at = |l: &Value| -> String {
+                        let list: Vec<String> = l
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .map(|a| format!("{}:{}", a[0].as_str().unwrap_or(""), a[1]))
+                            .collect();
+                        let n = list.len();
+                        let mut s = list.into_iter().take(2).collect::<Vec<_>>().join(", ");
+                        if n > 2 {
+                            s += &format!(" +{}", n - 2);
+                        }
+                        s
+                    };
+                    for f in r["facts"].as_array().into_iter().flatten() {
+                        let set = at(&f["set_by"]);
+                        let read = at(&f["read_by"]);
+                        let game = f["game"] == json!(true);
+                        ui.label(
+                            RichText::new(format!("  ${}", f["name"].as_str().unwrap_or("")))
+                                .monospace()
+                                .color(FACT),
+                        );
+                        ui.label(theme::dim(if read.is_empty() {
+                            "—".to_string()
+                        } else {
+                            read
+                        }));
+                        let (text, color) = match (set.is_empty(), game) {
+                            (_, true) if set.is_empty() => ("the game".to_string(), SPEAKER),
+                            (true, false) => ("nothing".to_string(), ERROR),
+                            _ => (set, theme::TEXT_DIM),
+                        };
+                        ui.label(RichText::new(text).color(color));
+                        ui.end_row();
+                    }
+                });
+        });
+    if let Some((f, l)) = open {
+        show_in_scripts(world, &f, Some(l));
     }
 }
 
@@ -845,6 +1525,7 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
         .unwrap_or_default();
     let groups = group_sizes(nodes);
     let spot_names = engine_script::spots::spot_names(world);
+    let never = never_reached(tab);
     let facts = world
         .get_resource::<StoryFacts>()
         .cloned()
@@ -1080,6 +1761,19 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
                 .filter(|run| !run.done)
                 .and_then(|run| run.lines.last())
                 .is_some_and(|l| l.line == *line && is_now);
+            if never.contains(line) {
+                // No way through the conversation reaches it (🔀 Walk every way).
+                let band = Rect::from_min_size(
+                    Pos2::new(r.left() + 3.0 * zoom, y),
+                    Vec2::new(r.width() - 6.0 * zoom, LINE_H * zoom),
+                );
+                painter.rect_filled(band, 3.0 * zoom, ERROR.gamma_multiply(0.16));
+                painter.rect_filled(
+                    Rect::from_min_size(band.min, Vec2::new(3.0 * zoom, band.height())),
+                    1.5 * zoom,
+                    ERROR,
+                );
+            }
             if said_now {
                 painter.rect_filled(
                     Rect::from_min_size(
@@ -1502,6 +2196,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     let playing = editor.mode != Mode::Edit;
     conversation(ui, world, tab, playing);
     ui.add_space(8.0);
+    walked(ui, world, tab);
     checks(ui, world, tab);
     walk_plan(ui, world, editor, tab);
     facts(ui, world, tab);
@@ -1520,7 +2215,8 @@ fn story_console(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playi
     heading(ui, "🔧 Console");
     if !playing {
         ui.label(theme::dim(
-            "In Play: setstage, sqo, startquest, set, get, wait, visit, talk, event, play              (type help for all).",
+            "In Play: setstage, sqo, startquest, set, get, wait, visit, talk, event, play, \
+             walk, lines, taglines, loose (type help for all).",
         ));
         return;
     }
@@ -1594,7 +2290,8 @@ fn story_events(ui: &mut egui::Ui, world: &mut World) {
     .show(ui, |ui| {
         if events.is_empty() {
             ui.label(theme::dim(
-                "Kills, uses, places entered and left, talks, checks, and what the RPG sends                  (take, crime, buy, learn...) show here; quests start and count from them.",
+                "Kills, uses, places entered and left, talks, checks, and what the RPG sends \
+                 (take, crime, buy, learn...) show here; quests start and count from them.",
             ));
         }
         for e in events.iter().rev().take(10) {
@@ -1602,14 +2299,27 @@ fn story_events(ui: &mut egui::Ui, world: &mut World) {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 if let Some(h) = e["hours"].as_f64() {
                     ui.label(
-                        RichText::new(format!("{:02}:{:02}", (h % 24.0) as u32, ((h * 60.0) % 60.0) as u32))
-                            .monospace()
-                            .small()
-                            .color(theme::TEXT_DIM),
+                        RichText::new(format!(
+                            "{:02}:{:02}",
+                            (h % 24.0) as u32,
+                            ((h * 60.0) % 60.0) as u32
+                        ))
+                        .monospace()
+                        .small()
+                        .color(theme::TEXT_DIM),
                     );
                 }
-                ui.label(RichText::new(e["kind"].as_str().unwrap_or("?")).small().strong().color(WHEN));
-                ui.label(RichText::new(e["text"].as_str().unwrap_or("")).small().color(theme::TEXT));
+                ui.label(
+                    RichText::new(e["kind"].as_str().unwrap_or("?"))
+                        .small()
+                        .strong()
+                        .color(WHEN),
+                );
+                ui.label(
+                    RichText::new(e["text"].as_str().unwrap_or(""))
+                        .small()
+                        .color(theme::TEXT),
+                );
             });
         }
     });

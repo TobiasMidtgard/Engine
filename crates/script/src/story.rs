@@ -526,6 +526,35 @@ pub struct Compiled {
     /// `<<declare>>`d facts and their starting values.
     pub declares: Vec<(String, Json)>,
     pub problems: Vec<Problem>,
+    /// Every line, option and line-group item, as written (the line table's rows: voices,
+    /// subtitles, translation; [`crate::lines`]).
+    pub said: Vec<SaidLine>,
+    /// File tags: `#status:stand_in` lines above the first node (Yarn Spinner's file tags).
+    pub file_tags: Vec<String>,
+}
+
+/// A line of a `.yarn` file that is said or picked: a line, an option or a line group's item.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct SaidLine {
+    pub line: u32,
+    /// Its node, an index into [`Compiled::nodes`].
+    pub node: usize,
+    /// "line", "option" or "group".
+    pub kind: &'static str,
+    pub speaker: Option<String>,
+    pub text: String,
+    pub tags: Vec<String>,
+    /// The `//` comment lines right above it (a note for the actor or the translator).
+    pub note: String,
+}
+
+/// A tag's value among `tags`: `line` of `#line:a1b2c3d4` is "a1b2c3d4".
+pub fn tag_value<'a>(tags: &'a [String], key: &str) -> Option<&'a str> {
+    tags.iter().find_map(|t| {
+        t.strip_prefix(key)
+            .and_then(|r| r.strip_prefix(':'))
+            .filter(|v| !v.is_empty())
+    })
 }
 
 /// `persuade:8` → ("persuade", 8).
@@ -769,6 +798,8 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
     let mut nodes = Vec::new();
     let mut declares = Vec::new();
     let mut problems = Vec::new();
+    let mut said: Vec<SaidLine> = Vec::new();
+    let mut file_tags = Vec::new();
     let lines: Vec<&str> = text.lines().collect();
     out.put(1, HEAD);
     let mut i = 0;
@@ -784,6 +815,17 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
             let l = lines[i].trim();
             let n = i as u32 + 1;
             if l.is_empty() || l.starts_with("//") {
+                i += 1;
+                continue;
+            }
+            // File tags (`#status:stand_in`) above the first node.
+            if nodes.is_empty() && header_start.is_none() && l.starts_with('#') {
+                file_tags.extend(
+                    l.split_whitespace()
+                        .filter_map(|t| t.strip_prefix('#'))
+                        .filter(|t| !t.is_empty())
+                        .map(str::to_string),
+                );
                 i += 1;
                 continue;
             }
@@ -897,9 +939,20 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
         // The body.
         let mut stack: Vec<Open> = Vec::new();
         let mut closed = false;
+        // `//` comment lines right above a line: its note.
+        let mut note: Vec<&str> = Vec::new();
         while i < lines.len() {
             let raw = lines[i];
             let n = i as u32 + 1;
+            if let Some(c) = raw.trim().strip_prefix("//") {
+                note.push(c.trim());
+                i += 1;
+                continue;
+            }
+            if raw.trim().is_empty() {
+                note.clear();
+            }
+            let note_now = std::mem::take(&mut note).join(" ");
             if raw.trim() == "===" {
                 close_choices(&mut out, &mut stack, 0, n);
                 if let Some(Open::If { line, .. }) =
@@ -953,6 +1006,15 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
                             None => text.clone(),
                         },
                     ));
+                    said.push(SaidLine {
+                        line: n,
+                        node: nodes.len(),
+                        kind: "line",
+                        speaker: speaker.clone(),
+                        text: text.clone(),
+                        tags: tags.clone(),
+                        note: note_now,
+                    });
                     match interpolate(&text) {
                         Ok(t) => {
                             let call = format!(
@@ -979,6 +1041,15 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
                     tags,
                 } => {
                     info.lines.push((n, format!("-> {text}")));
+                    said.push(SaidLine {
+                        line: n,
+                        node: nodes.len(),
+                        kind: "option",
+                        speaker: None,
+                        text: text.clone(),
+                        tags: tags.clone(),
+                        note: note_now,
+                    });
                     let open = matches!(stack.last(), Some(Open::Choices { indent: at, group: false, .. }) if *at == indent);
                     if open {
                         out.put(n, "end)");
@@ -1068,6 +1139,15 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
                             None => format!("=> {text}"),
                         },
                     ));
+                    said.push(SaidLine {
+                        line: n,
+                        node: nodes.len(),
+                        kind: "group",
+                        speaker: speaker.clone(),
+                        text: text.clone(),
+                        tags: tags.clone(),
+                        note: note_now,
+                    });
                     let open = matches!(stack.last(), Some(Open::Choices { indent: at, group: true, .. }) if *at == indent);
                     if open {
                         out.put(n, "end)");
@@ -1180,11 +1260,27 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
             }
         }
     }
+    // `#line:` ids are each line's own (a voice, a subtitle, a translation is keyed by it).
+    let mut ids: HashMap<&str, u32> = HashMap::new();
+    for l in &said {
+        if let Some(id) = tag_value(&l.tags, "line")
+            && let Some(first) = ids.insert(id, l.line)
+        {
+            problems.push(Problem {
+                line: l.line,
+                message: format!(
+                    "the line id #line:{id} is on line {first} too; each line needs its own"
+                ),
+            });
+        }
+    }
     Compiled {
         luau: out.slots.join("\n"),
         nodes,
         declares,
         problems,
+        said,
+        file_tags,
     }
 }
 
@@ -1852,6 +1948,10 @@ pub struct QuestDef {
     pub fail_when: Option<String>,
     /// Facts it starts with, unless they are set already.
     pub facts: BTreeMap<String, Json>,
+    /// Facts it waits for that the game sets, not a conversation, script or stage: name →
+    /// who sets it (`"bout_1_won": "the arena's referee, when a fighter yields"`). The loose
+    /// ends check ([`crate::loose_ends`]) lists them as asks rather than as errors.
+    pub from_game: BTreeMap<String, String>,
     pub objectives: Vec<ObjectiveDef>,
     pub stages: Vec<StageDef>,
     /// The stage it starts at (the first one otherwise).
@@ -2910,7 +3010,7 @@ type SpeakArgs = (
 );
 
 /// Moods a line's Yarn tags can carry (engine_world's speech contract).
-const MOODS: [&str; 8] = [
+pub(crate) const MOODS: [&str; 8] = [
     "angry", "afraid", "sad", "happy", "pained", "whisper", "shout", "scared",
 ];
 
@@ -3548,6 +3648,13 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     ),
                     "hours" => json!(crate::quest_world::game_hours(w)),
                     "hour" => json!(crate::quest_world::game_hours(w).rem_euclid(24.0)),
+                    "happened" => {
+                        let who = b.clone().unwrap_or_default();
+                        json!(
+                            w.get_resource::<crate::quest_world::StoryWorld>()
+                                .is_some_and(|s| crate::quest_world::has_happened(s, &text, &who))
+                        )
+                    }
                     "dead" | "count_dead" => {
                         let n = w
                             .get_resource::<crate::quest_world::StoryWorld>()

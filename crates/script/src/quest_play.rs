@@ -87,6 +87,7 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     w.visited = sw.visited;
     w.inside = sw.inside;
     w.dead = sw.dead;
+    w.happened = sw.happened;
     w.seed = sw.seed;
     w.standing = sw.standing;
     w.queue.clear();
@@ -433,7 +434,7 @@ fn call_ways(f: &str, args: &[Ex], want: bool) -> Result<Vec<Vec<Act>>, String> 
         // Most of these are false until something happens: assume they are.
         return match f {
             "near" | "visited" | "quest_done" | "quest_active" | "quest_reached"
-            | "visited_place" | "inside" | "passed" | "dead" | "at_place" => nothing(),
+            | "visited_place" | "inside" | "passed" | "dead" | "at_place" | "happened" => nothing(),
             "alive" => Ok(vec![vec![Act::Kill(
                 str_arg(args, 0).ok_or("alive() needs a name the planner can read")?,
                 1,
@@ -453,6 +454,13 @@ fn call_ways(f: &str, args: &[Ex], want: bool) -> Result<Vec<Vec<Act>>, String> 
             Ok(vec![vec![Act::SetStage(a0()?, s)]])
         }
         "dead" => Ok(vec![vec![Act::Kill(a0()?, 1)]]),
+        // `happened("surrender", "Old Sorrel")`: the event, with them as its actor.
+        "happened" => {
+            let who = str_arg(args, 1).ok_or("happened(kind, who)")?;
+            let mut ev = StoryEvent::new(&a0()?);
+            ev.actor = who.trim_end_matches('*').to_string();
+            Ok(vec![vec![Act::Fire(ev)]])
+        }
         // Assumed: who a quest names is about until they die.
         "alive" => nothing(),
         "at_place" => {
@@ -1021,7 +1029,8 @@ getstage <quest>, setstage <quest> <stage>, startquest <quest>, completequest <q
 failquest <quest>, resetquest <quest>, setobjectivecompleted <quest> <n> [0|1], \
 movetoqt <quest> (to its target), roles <quest>, play <quest> (every path). Facts: set \
 <fact> <value>, get <fact>, facts [prefix]. World: event <kind> [key=value...], wait <hours>, \
-places, visit <place>, talk <entity>, events.";
+places, visit <place>, talk <entity>, events. Talk: walk <file> [node] (every way through), \
+lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends).";
 
 fn value_of(s: &str) -> Json {
     match s {
@@ -1424,6 +1433,113 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
             }
             for p in r["problems"].as_array().cloned().unwrap_or_default() {
                 out += &format!("\n  ! {}", p.as_str().unwrap_or(""));
+            }
+            out
+        }
+        "walk" => {
+            let path = arg(0, "file")?;
+            let mut o = crate::walk::WalkOpts {
+                path,
+                ..Default::default()
+            };
+            if let Some(n) = args.get(1) {
+                o.node = n.to_string();
+            }
+            let r = crate::walk::walk(world, &o)?;
+            let mut out = format!(
+                "{}: {} ways, {} of {} lines reached{}",
+                r["path"].as_str().unwrap_or(""),
+                r["ways"].as_array().map_or(0, Vec::len),
+                r["lines_reached"],
+                r["lines"],
+                if r["cut_short"] == json!(true) {
+                    " (cut short)"
+                } else {
+                    ""
+                }
+            );
+            for w in r["ways"].as_array().cloned().unwrap_or_default() {
+                let picks: Vec<&str> = w["picks"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Json::as_str).collect())
+                    .unwrap_or_default();
+                out += &format!(
+                    "\n  {} ➡ {}{}",
+                    if picks.is_empty() {
+                        "(no picks)".to_string()
+                    } else {
+                        picks.join(" › ")
+                    },
+                    w["ended"].as_str().unwrap_or(""),
+                    match w["sets"].as_object() {
+                        Some(m) if !m.is_empty() => format!(
+                            "; sets {}",
+                            m.iter()
+                                .map(|(k, v)| format!("${k}={v}"))
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        ),
+                        _ => String::new(),
+                    }
+                );
+            }
+            for u in r["unreached"].as_array().cloned().unwrap_or_default() {
+                out += &format!(
+                    "\n  never: {}:{} {}",
+                    u["file"].as_str().unwrap_or(""),
+                    u["line"],
+                    u["text"].as_str().unwrap_or("")
+                );
+            }
+            out
+        }
+        "lines" => {
+            let (rows, problems) = crate::lines::line_table(&root, args.first().copied());
+            let bare = rows.iter().filter(|r| r.id.is_empty()).count();
+            let mut by: BTreeMap<String, usize> = BTreeMap::new();
+            for r in &rows {
+                *by.entry(if r.status.is_empty() {
+                    "unmarked".into()
+                } else {
+                    r.status.clone()
+                })
+                .or_default() += 1;
+            }
+            let mut out = format!(
+                "{} lines ({}), {bare} without an id",
+                rows.len(),
+                by.iter()
+                    .map(|(k, n)| format!("{n} {k}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            for (f, l, m) in problems {
+                out += &format!("\n  ! {f}:{l} {m}");
+            }
+            out
+        }
+        "taglines" => {
+            let done = crate::lines::tag_lines(&root, args.first().copied())?;
+            let mut out = format!(
+                "{} lines given ids",
+                done.iter().map(|(_, n)| n).sum::<usize>()
+            );
+            for (f, n) in done.iter().filter(|(_, n)| *n > 0) {
+                out += &format!("\n  {f}: {n}");
+            }
+            out
+        }
+        "loose" => {
+            let game = crate::loose_ends::game_facts(world);
+            let r = crate::loose_ends::loose_ends(&root, &game);
+            let mut out = format!(
+                "{} errors, {} notes in {} files",
+                r.errors().count(),
+                r.ends.len() - r.errors().count(),
+                r.files
+            );
+            for e in &r.ends {
+                out += &format!("\n  {} {}:{} {}", e.severity, e.file, e.line, e.message);
             }
             out
         }

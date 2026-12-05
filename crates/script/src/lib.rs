@@ -356,6 +356,8 @@ pub mod graph;
 pub mod graph_board;
 #[cfg(feature = "hotpatch")]
 pub mod hotpatch;
+pub mod lines;
+pub mod loose_ends;
 mod math;
 mod profiler;
 pub mod props;
@@ -372,6 +374,7 @@ pub mod story;
 pub mod testing;
 pub mod tween;
 mod types;
+pub mod walk;
 
 use std::path::PathBuf;
 
@@ -687,6 +690,9 @@ impl Plugin for ScriptPlugin {
         cutscene::register(app);
         story::register(app);
         quest_play::register(app);
+        lines::register(app);
+        walk::register(app);
+        loose_ends::register(app);
     }
 }
 

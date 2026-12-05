@@ -11,6 +11,8 @@
 // Murmur nodes below are said as barks (<<barks Murmur>>), the one that fits the moment best.
 // The muster starts the quest quests/dawn_parley.quest, whose stages go on from what you
 // answered: the facts each node sets pick the branch. See "Story" in the scripts README.
+// $read_orders is the game's (the recruit has read the parley orders): a file tag says so.
+#from_game:read_orders
 
 title: Start
 position: 0,0
@@ -19,22 +21,22 @@ position: 0,0
 <<declare $skill_nerve = 0>>
 <<call_to_order>>
 <<quest start dawn_parley>>
-Captain: Company! The gate opens at dawn, and someone speaks for us at the parley.
-Captain: You there, out of the line already? Back in it. <<if not standing_at("rank")>>
+Captain: Company! The gate opens at dawn, and someone speaks for us at the parley. #line:96e99384
+Captain: You there, out of the line already? Back in it. <<if not standing_at("rank")>> #line:cad1f261
 <<if $read_orders>>
     <<bonus persuade 2 "You read the parley orders">>
 <<endif>>
-Captain: Who speaks for the company? Step up, or hold your place.
+Captain: Who speaks for the company? Step up, or hold your place. #line:fb823ecc
 <<watch Soldier*>>
 <<barks Murmur>>
 <<spots 12>>
--> Hold your place in the rank #spot:rank #fallback
+-> Hold your place in the rank #spot:rank #fallback #line:0e1c7893
     <<jump Rank>>
--> Step past him and take the front #spot:forward #check:nerve:9 #red
+-> Step past him and take the front #spot:forward #check:nerve:9 #red #line:374614c2
     <<jump Forward>>
--> Lean in and whisper him an idea #spot:ear #check:persuade:8
+-> Lean in and whisper him an idea #spot:ear #check:persuade:8 #line:1be0b2ea
     <<jump Whisper>>
--> Slip behind him, a hand on your knife #spot:behind
+-> Slip behind him, a hand on your knife #spot:behind #line:444db4c7
     <<jump Behind>>
 ===
 
@@ -42,8 +44,8 @@ title: Rank
 position: 420,-120
 ---
 <<set $spoke_up to false>>
-Captain: Nobody. Then I speak for you, as I always have.
-Captain: Dismissed.
+Captain: Nobody. Then I speak for you, as I always have. #line:393443f1
+Captain: Dismissed. #line:ece57595
 ===
 
 title: Forward
@@ -53,11 +55,11 @@ position: 420,80
 <<if passed()>>
     <<set $spoke_up to true>>
     <<step_aside>>
-    Captain: Bold. Then you speak at dawn, and you answer for every word.
-    Captain: The company will remember who stood in front.
+    Captain: Bold. Then you speak at dawn, and you answer for every word. #line:de26b381
+    Captain: The company will remember who stood in front. #line:337a4601
 <<else>>
     <<set $regard_captain to -1>>
-    Captain: Back in line, recruit. When I want a speaker, I will point at one.
+    Captain: Back in line, recruit. When I want a speaker, I will point at one. #line:72c752f6
     <<bark Laugh>>
 <<endif>>
 ===
@@ -68,11 +70,11 @@ position: 420,280
 <<if passed()>>
     <<set $whispered to true>>
     <<nod>>
-    Captain: ...Clever. Quietly now.
-    Captain: If it works, it was my idea. If it fails, it was yours.
+    Captain: ...Clever. Quietly now. #line:54f80c50
+    Captain: If it works, it was my idea. If it fails, it was yours. #line:58db376c
 <<else>>
     <<set $whispered to false>>
-    Captain: Not now, recruit. Whatever it is, it keeps until after the parley.
+    Captain: Not now, recruit. Whatever it is, it keeps until after the parley. #line:07a97a17
 <<endif>>
 ===
 
@@ -81,51 +83,51 @@ position: 420,480
 ---
 <<set $drew_on_captain to true>>
 <<turn_around>>
-Captain: I hear you, recruit. I always hear the ones behind me.
-=> Captain: Put it away, and we never speak of this.
-=> Captain: Again? The rest of them are watching now. <<if visited("Behind")>>
+Captain: I hear you, recruit. I always hear the ones behind me. #line:a4ca12bc
+=> Captain: Put it away, and we never speak of this. #line:2c9767ac
+=> Captain: Again? The rest of them are watching now. <<if visited("Behind")>> #line:53cce78c
 ===
 
 title: Murmur
 position: 860,-120
 when: moment() == "out"
 ---
-=> Soldier 2: Where's he going?
-=> Soldier 3: Here we go...
+=> Soldier 2: Where's he going? #line:cb370ad5
+=> Soldier 3: Here we go... #line:1d1baadc
 ===
 
 title: Murmur
 position: 860,40
 when: moment() == "near" and standing_at("forward")
 ---
-Soldier 2: He's not serious.
-Soldier 3: Somebody stop him.
+Soldier 2: He's not serious. #line:ab368f16
+Soldier 3: Somebody stop him. #line:8397d14a
 ===
 
 title: Murmur
 position: 860,200
 when: moment() == "near" and standing_at("ear")
 ---
-Soldier 1: What's he whispering?
+Soldier 1: What's he whispering? #line:d23897ee
 ===
 
 title: Murmur
 position: 860,320
 when: moment() == "near" and standing_at("behind")
 ---
-Soldier 4: Is that a knife?
+Soldier 4: Is that a knife? #line:ab785916
 ===
 
 title: Murmur
 position: 860,440
 when: moment() == "hurry"
 ---
-Soldier 3: Make up your mind, green.
+Soldier 3: Make up your mind, green. #line:98ac012b
 ===
 
 title: Laugh
 position: 860,580
 ---
-Soldier 1: Ha!
-Soldier 4: Front of the line, he says.
+Soldier 1: Ha! #line:825deeed
+Soldier 4: Front of the line, he says. #line:36dbaa1d
 ===

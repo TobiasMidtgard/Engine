@@ -316,6 +316,11 @@ local Funcs: { [string]: (...any) -> any } = {
 	dead = function(name: string): boolean
 		return story_info("dead", resolve_name(text_of(name))) == true
 	end,
+	-- Whether a story event of that kind happened by, to or at them: happened("surrender",
+	-- "Old Sorrel"), happened("room_flashover", "tavern.common") (kept in the save).
+	happened = function(kind: string, who: string): boolean
+		return story_info("happened", text_of(kind), resolve_name(text_of(who))) == true
+	end,
 	count_dead = function(name: string): number
 		return story_info("count_dead", resolve_name(text_of(name))) :: number
 	end,
@@ -648,7 +653,8 @@ function Run:remember(entry: any)
 	end
 end
 
--- The line's stable id (the key of its voice): `<file>:<node>:<#line: tag, else L<n>>`.
+-- The line's stable id (the key of its voice): `<file>:<node>:<#line: tag, else L<n>>`
+-- (lines.rs gives every line a #line: tag).
 function Run:line_id(l: any): string
 	local tag = nil
 	for _, t in l.tags or {} do
@@ -682,6 +688,11 @@ function Run:line(speaker: string?, text: string, tags: any, n: number)
 	self.last = l
 	self:remember({ speaker = speaker, text = text, line = n })
 	self.dirty = true
+	if self.walking then
+		-- story.walk: what was said, nothing shown or voiced.
+		table.insert(self.walking.lines, { path = self.path, line = n })
+		return
+	end
 	if self.bark or self.scene then
 		-- Over the speaker's head while play goes on, then the next line (as Valve's
 		-- follow-ups go once a line is said).
@@ -824,6 +835,11 @@ end
 -- before them read first, the last stays up as the speaker's bubble, the player walks. The
 -- option picked (from 1), or nil when they show as a menu after all.
 function Run:walk(items: { any }, texts: { string }, checks: any): number?
+	if self.walking then
+		-- story.walk picks like a menu.
+		self.spot_opts, self.watch, self.barks_node = nil, nil, nil
+		return nil
+	end
 	local list = {}
 	local any = false
 	for n, it in items do
@@ -1114,6 +1130,13 @@ function Run:settle(spec: any, text: string, forced: boolean?, screen: boolean?,
 		check_set(spec.key, { shut = spec.value })
 	end
 	luck_op(if r.passed then "pass" else "fail")
+	self.passed = r.passed
+	self.last_roll = r
+	if self.walking then
+		-- story.walk: the RPG and the quests hear nothing.
+		table.insert(self.walking.picked, if r.passed then "(passed)" else "(failed)")
+		return
+	end
 	-- The RPG raises the skill by use; quests hear of it (story event check).
 	if has_api("rpg.use_skill") then
 		local ok, err = pcall(call_api, "rpg.use_skill", {
@@ -1130,8 +1153,6 @@ function Run:settle(spec: any, text: string, forced: boolean?, screen: boolean?,
 		target = if self.owner then self.owner.name else "",
 		data = { skill = spec.skill, passed = r.passed, red = spec.red, difficulty = spec.difficulty },
 	})
-	self.passed = r.passed
-	self.last_roll = r
 	local said = roll_text(r)
 	self:remember({ text = said, roll = true, passed = r.passed })
 	self.dirty = true
@@ -1198,10 +1219,15 @@ function Options:pick(): any
 	c.dirty = true
 	c.walked = nil
 	local i = c:walk(items, texts, checks)
+	if c.walking then
+		for _, it in items do
+			table.insert(c.walking.lines, { path = c.path, line = it.line })
+		end
+	end
 	if i == nil then
 		if c.ui then
 			c:show(texts, false, checks)
-		else
+		elseif not c.walking then
 			for n, t in texts do
 				say(`  {n}. {t}{if checks[n] then `  [{check_label(checks[n])}]` else ""}`)
 			end
@@ -1219,7 +1245,7 @@ function Options:pick(): any
 	end
 	c.picked = it.text
 	c:remember({ text = it.text, choice = true, line = it.line })
-	if not c.ui then
+	if not c.ui and not c.walking then
 		say(`  > {it.text}`)
 	end
 	local forced, screen = c.forced, c.screen_result
@@ -1445,6 +1471,18 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 		return function()
 			local v = F[k]
 			return v ~= nil and v ~= false and v ~= 0 and v ~= ""
+		end
+	end,
+	-- `<<wait_event room_on_fire "tavern.common" 6>>`: holds until a story event of that kind
+	-- happened by, to or at them (`happened()`), or that many seconds passed (no limit
+	-- without), so a scene still goes on in a game without the module that sends it.
+	wait_event = function(c, kind: any, who: any, secs: number?): any
+		local k, w, limit = text_of(kind), text_of(who), tonumber(secs)
+		local waited = 0
+		c:read_first()
+		return function()
+			waited += dt_now()
+			return story_info("happened", k, w) == true or (limit ~= nil and waited >= limit)
 		end
 	end,
 	-- `<<give wolf_pelt 2>>`: to the player. `<<take wolf_pelt 3>>`: from the player.
@@ -1681,11 +1719,45 @@ function Run:topics_menu()
 	self.goodbye = nil
 end
 
+-- In story.walk, these commands run as in play (they only steer the conversation). Every
+-- other is noted, not done: nothing happens in the world.
+local WALK_RUNS = {
+	spots = true,
+	bonus = true,
+	watch = true,
+	barks = true,
+	talk = true,
+	greet = true,
+	topics = true,
+	hide = true,
+}
+
+-- A command met in story.walk: noted; `<<give>>` and `<<take>>` change the has_<item> facts
+-- as the RPG's would, and services work (ok() is true).
+function Run:walk_command(name: string, args: { any }): any
+	local parts = {}
+	for _, a in args do
+		table.insert(parts, text_of(a))
+	end
+	table.insert(self.walking.effects, { command = name, args = parts, node = self.node })
+	if (name == "give" or name == "take") and args[1] ~= nil then
+		local key = `has_{text_of(args[1])}`
+		local count = tonumber(args[2]) or 1
+		local now = tonumber(F[key]) or 0
+		F[key] = if name == "give" then now + count else math.max(0, now - count)
+	end
+	self.service_ok, self.service_why = true, nil
+	return nil
+end
+
 -- `<<name args>>`: a built-in, one of dialogue.commands, or a method of the script that
 -- started the conversation. A command that returns a function holds the conversation until
 -- the function returns true.
 function Run:command(name: string, args: { any }, n: number): any
 	self.jumps = 0
+	if self.walking and not WALK_RUNS[name] then
+		return self:walk_command(name, args)
+	end
 	if name == "spots" then
 		-- `<<spots 12 0.35>>`: the next options walked to have 12 s (then the #fallback),
 		-- the world at 0.35 speed meanwhile. Nothing to read first: the lines stay up.
@@ -2182,6 +2254,103 @@ end
 -- `<node>_Interrupted` plays instead when there is one. opts.pace stretches every line's time.
 function D.scene(path: string, node: string?, opts: any?): any
 	return new_run("dialogue.scene", path, node, opts, false, true)
+end
+
+-- One way through a conversation, for story.walk (walk.rs): node `node` of `path` run with
+-- nothing shown, said or done in the world (commands are noted; give and take change the
+-- has_<item> facts), the player picking `picks` in turn ({i, pass}: the option, and how its
+-- check goes). Returns the lines it reached ({path, line}: said, or options offered), the
+-- commands it met, what was picked, and where it stopped: "end", "stop", "options" (with
+-- the options open there: {text, check, red}) or "error".
+function D.walk_once(path: string, node: string?, picks: any, opts: any?): any
+	local o = opts or {}
+	local w = { lines = {}, effects = {}, picked = {} }
+	local c = setmetatable({
+		id = 0,
+		path = path,
+		start = node or "Start",
+		opts = o,
+		owner = o.owner,
+		ui = false,
+		bark = false,
+		scene = false,
+		buf = {},
+		taken = {},
+		jumps = 0,
+		said = {},
+		dirty = false,
+		done = false,
+		walking = w,
+	}, Run)
+	local out: any = { lines = w.lines, effects = w.effects, picked = w.picked }
+	local loaded, why = pcall(function()
+		c:load()
+	end)
+	if not loaded then
+		out.ended, out.error = "error", tostring(why)
+		return out
+	end
+	-- The node asked for, even when its when: doesn't hold now (a topic, a greeting for a
+	-- later stage): of a group, the one that fits, else the first.
+	local picked, first = pcall(function()
+		return c:pick_node(c.start, true)
+	end)
+	if not picked then
+		first = nil
+	end
+	if first == nil then
+		first = c.by[c.start] and c.by[c.start][1]
+		out.when_ignored = first ~= nil
+	end
+	if first == nil then
+		out.ended, out.error = "error", `there is no node called '{c.start}' in {path}`
+		return out
+	end
+	local co = coroutine.create(function()
+		return c:run_exact(first)
+	end)
+	local k, arg = 0, nil
+	for _ = 1, 10000 do
+		local before = owner_now()
+		set_owner(c.owner)
+		local fine, a, b = resume(co, arg)
+		set_owner(before)
+		arg = nil
+		if not fine then
+			out.ended, out.error, out.node = "error", tostring(a), c.node
+			return out
+		end
+		if status(co) == "dead" then
+			out.ended = if a == STOP then "stop" else "end"
+			out.node = c.node
+			return out
+		end
+		if a == PAUSE and b == "options" then
+			k += 1
+			local p = picks[k]
+			local texts = c.options_now or {}
+			if p == nil then
+				local list = {}
+				for i, t in texts do
+					list[i] = { text = t }
+				end
+				for _, info in c.checks_now or {} do
+					local it = list[info.option]
+					if it then
+						it.check, it.red = info.skill, info.red == true
+					end
+				end
+				out.ended, out.options, out.node = "options", list, c.node
+				return out
+			end
+			c.forced = p.pass
+			table.insert(w.picked, texts[p.i] or `#{p.i}`)
+			arg = p.i
+		end
+		-- Anything else (a wait, a held command) goes on at once.
+	end
+	out.ended, out.node = "too long", c.node
+	return out
 end
 
 -- Whether a conversation is going on (barks aside).

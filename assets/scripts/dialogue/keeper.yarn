@@ -10,20 +10,20 @@ when: $seal_opened
 position: 0,540
 ---
 <<bow>>
-Keeper: The door stands open. Listen... the crystal sings again.
+Keeper: The door stands open. Listen... the crystal sings again. #line:a11b3bd2
 <<once>>
-    Keeper: A hundred winters I kept that seal. I had forgotten what the light looked like.
+    Keeper: A hundred winters I kept that seal. I had forgotten what the light looked like. #line:f219a05a
     <<set $keeper_thanked to true>>
-    -> What now?
-        Keeper: Now the way across is ours. Watch.
+    -> What now? #line:29ff2619
+        Keeper: Now the way across is ours. Watch. #line:e8f89f31
         <<cutscene cutscenes/courtyard>>
-        Keeper: Go well, traveller. The courtyard will remember you.
-    -> I should go.
-        Keeper: Then go with the light at your back.
+        Keeper: Go well, traveller. The courtyard will remember you. #line:3386eafb
+    -> I should go. #line:1155e644
+        Keeper: Then go with the light at your back. #line:54a0b1c7
 <<else>>
-    => Keeper: Every lantern burns a little brighter tonight.
-    => Keeper: The herald has not flown so high since I was young.
-    => Keeper: You again. The runes still hum your name. <<if visited_count("Start") > 3>>
+    => Keeper: Every lantern burns a little brighter tonight. #line:2ec993c4
+    => Keeper: The herald has not flown so high since I was young. #line:2b19a79e
+    => Keeper: You again. The runes still hum your name. <<if visited_count("Start") > 3>> #line:bae62fed
 <<endonce>>
 ===
 
@@ -33,20 +33,20 @@ position: 0,0
 ---
 <<declare $skill_lore = 2>>
 <<bow>>
-Keeper: Ah. A traveller, and at this hour.
-Keeper: I keep the seal. Three runes, one door, and a hundred winters since anyone opened it.
--> Who sealed it?
+Keeper: Ah. A traveller, and at this hour. #line:a08a19ef
+Keeper: I keep the seal. Three runes, one door, and a hundred winters since anyone opened it. #line:9f67ba4f
+-> Who sealed it? #line:4ae7a9dc
     <<jump Lore>>
--> Can it be opened?
+-> Can it be opened? #line:0fea7ce8
     <<jump Offer>>
--> I'll leave you to it.
-    Keeper: Most do. The door does not mind.
--> I can read old runes. #check:lore:9
+-> I'll leave you to it. #line:2e497366
+    Keeper: Most do. The door does not mind. #line:aee7249d
+-> I can read old runes. #check:lore:9 #line:9e0126e1
     <<if passed()>>
         <<set $read_runes to true>>
-        Keeper: You can? Then you know the third one lies. It is no stone at all.
+        Keeper: You can? Then you know the third one lies. It is no stone at all. #line:13735225
     <<else>>
-        Keeper: Those are not letters, traveller. That is moss.
+        Keeper: Those are not letters, traveller. That is moss. #line:f9c06145
     <<endif>>
 ===
 
@@ -54,39 +54,39 @@ title: Start
 when: always
 position: 0,280
 ---
-=> Keeper: Back again?
-=> Keeper: {$runes_lit} of three. The seal is listening. <<if $runes_lit > 0>>
-=> Keeper: The drone has been watching you. Mind its light. <<if quest_active("sealed_bridge")>>
--> Tell me about the seal again.
+=> Keeper: Back again? #line:4f8cd1fe
+=> Keeper: {$runes_lit} of three. The seal is listening. <<if $runes_lit > 0>> #line:7cdcacf7
+=> Keeper: The drone has been watching you. Mind its light. <<if quest_active("sealed_bridge")>> #line:1e451607
+-> Tell me about the seal again. #line:6cbd3c1e
     <<jump Lore>>
--> I'll try the runes. <<if quest_state("sealed_bridge") == "inactive">>
+-> I'll try the runes. <<if quest_state("sealed_bridge") == "inactive">> #line:30a7330d
     <<jump Offer>>
--> Nothing. Goodbye.
+-> Nothing. Goodbye. #line:860ca6a6
 ===
 
 title: Lore
 position: 440,0
 ---
-Keeper: Those who built this courtyard were afraid of what sleeps behind that door.
-Keeper: Or of who would come looking for it. The old songs disagree.
-Keeper: Each rune answers a touch: the left stone, the right, and the plate in the floor.
--> And if all three are lit?
-    Keeper: Then the seal lets go. That is all a seal is: a promise kept until it is not.
+Keeper: Those who built this courtyard were afraid of what sleeps behind that door. #line:6e832f32
+Keeper: Or of who would come looking for it. The old songs disagree. #line:121cfcee
+Keeper: Each rune answers a touch: the left stone, the right, and the plate in the floor. #line:5821e240
+-> And if all three are lit? #line:b68d9a5b
+    Keeper: Then the seal lets go. That is all a seal is: a promise kept until it is not. #line:2cbc06e1
     <<if quest_state("sealed_bridge") == "inactive">>
         <<jump Offer>>
     <<endif>>
--> Enough stories.
+-> Enough stories. #line:9f1ed77f
 ===
 
 title: Offer
 position: 440,300
 ---
 <<if quest_active("sealed_bridge")>>
-    Keeper: You carry the task already. {$runes_lit} of three, so far.
+    Keeper: You carry the task already. {$runes_lit} of three, so far. #line:0fcce05f
     <<stop>>
 <<endif>>
-Keeper: Then the seal is yours to try.
+Keeper: Then the seal is yours to try. #line:e2208f7d
 <<raise_staff>>
 <<quest start sealed_bridge>>
-Keeper: Touch each rune. When the door sinks, come and tell me what you saw.
+Keeper: Touch each rune. When the door sinks, come and tell me what you saw. #line:8a6491df
 ===

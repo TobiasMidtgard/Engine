@@ -2,24 +2,25 @@
 // (stage wardens) and at the door after Kit dies (stage door). STAND-IN LINES. What the
 // player does at the door (hide, talk, run, hand it over) is the quest's exits; talking is
 // the wardens' topic in dialogue/shared/opening.yarn.
+#status:stand_in
 
 title: Questions
 ---
-Grey coat 1: Good evening. Forgive the interruption.
-Grey coat 1: We're looking for a courier. A young man in a Chartered Road coat. He may have come this way.
-Grey coat 2: He's carrying something that belongs to the Registry.
-Grey coat 1: If anyone sees him, the Seal Wardens would be grateful. We'll be at supper.
+Grey coat 1: Good evening. Forgive the interruption. #line:5d7a7c04
+Grey coat 1: We're looking for a courier. A young man in a Chartered Road coat. He may have come this way. #line:a3d5e550
+Grey coat 2: He's carrying something that belongs to the Registry. #line:8369e0d7
+Grey coat 1: If anyone sees him, the Seal Wardens would be grateful. We'll be at supper. #line:07d724ca
 ===
 
 title: Questions_Interrupted
 ---
-Innkeeper: Not in my house! Not in my house!
+Innkeeper: Not in my house! Not in my house! #line:de14309c
 ===
 
 title: AtTheDoor
 ---
-Grey coat 1: Good evening again. We heard there was trouble at supper.
-Grey coat 1: A courier came in, and died. He had a case with him. Black leather, a Chartered Road tag.
-Grey coat 2: The case is Registry property. We would like it back. Nobody needs to be in any trouble.
-Grey coat 1: Take your time.
+Grey coat 1: Good evening again. We heard there was trouble at supper. #line:a1043565
+Grey coat 1: A courier came in, and died. He had a case with him. Black leather, a Chartered Road tag. #line:20b68aca
+Grey coat 2: The case is Registry property. We would like it back. Nobody needs to be in any trouble. #line:0b63b0cb
+Grey coat 1: Take your time. #line:d38df451
 ===

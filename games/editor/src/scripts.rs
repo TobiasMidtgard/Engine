@@ -10765,6 +10765,139 @@ pub fn opening_shots(dir: String) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// Round 28's shots: the opening's lines as round 27 left them and with this round's ids and
+/// statuses (the Lines view), Kit Fenn's lines, every way through the wardens' question at
+/// the door (a walk), and the story's loose ends.
+pub fn lines_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let rpg = std::sync::Arc::new(std::sync::Mutex::new(std::path::PathBuf::new()));
+    // Before: the opening's files with no #line: ids and no #status: marks (round 27's).
+    let before = {
+        let root = root.clone();
+        let rpg = rpg.clone();
+        move |world: &mut World, _: &mut Editor| {
+            dusk_sky(world);
+            let from = engine_script::scripts_root(world)
+                .parent()
+                .map(|p| p.join("rpg").join("scripts"))
+                .unwrap_or_default();
+            *rpg.lock().unwrap() = from.clone();
+            for folder in ["quests", "dialogue", "places", "actors"] {
+                copy_dir(&from.join(folder), &root.join(folder));
+            }
+            for f in engine_script::story::find_files(&root, "dialogue", "yarn") {
+                let path = root.join(&f);
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let bare: Vec<String> = text
+                    .lines()
+                    .filter(|l| !l.trim_start().starts_with("#status:"))
+                    .map(|l| {
+                        l.split(' ')
+                            .filter(|w| !w.starts_with("#line:") && !w.starts_with("#status:"))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .collect();
+                let _ = std::fs::write(&path, bare.join("\n") + "\n");
+            }
+            // And the quests as round 27 left them: the arena's bouts and Sorrel's surrender
+            // waited for facts nothing set.
+            let fb = root.join("quests/first_blood.quest");
+            let text = std::fs::read_to_string(&fb).unwrap_or_default();
+            let mut kept = Vec::new();
+            let mut skip = false;
+            for l in text.lines() {
+                if l.trim_start().starts_with("\"from_game\"") {
+                    skip = true;
+                } else if skip {
+                    skip = !l.trim_start().starts_with('}');
+                } else {
+                    kept.push(l);
+                }
+            }
+            let _ = std::fs::write(&fb, kept.join("\n") + "\n");
+            let br = root.join("quests/the_bell_road.quest");
+            let text = std::fs::read_to_string(&br).unwrap_or_default();
+            let _ = std::fs::write(
+                &br,
+                text.replace(
+                    r#"happened(\"surrender\", \"Old Sorrel\")"#,
+                    "$sorrel_yields",
+                ),
+            );
+            world.resource_mut::<ScriptSettings>().folder = root.to_string_lossy().to_string();
+            world.remove_resource::<ScriptRuntime>();
+            let _ = call_api(world, "story.quests", json!({"reset": true}));
+            world.resource_mut::<EditorDock>().0 = graph_layout();
+            crate::story::open(world, "dialogue/valley/courier.yarn");
+            world.resource_mut::<crate::story::StoryTab>().view = crate::story::StoryView::Lines;
+        }
+    };
+    // After: the files as this round leaves them.
+    let after = move |world: &mut World, _: &mut Editor| {
+        let from = rpg.lock().unwrap().clone();
+        for folder in ["quests", "dialogue"] {
+            copy_dir(&from.join(folder), &root.join(folder));
+        }
+        crate::story::reread(world);
+        world.resource_mut::<crate::story::StoryTab>().view = crate::story::StoryView::Lines;
+    };
+    let steps = vec![
+        Step::Do(Box::new(before)),
+        Step::Wait(20),
+        Step::Shot("lines_00_before_no_ids"),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            world.resource_mut::<crate::story::StoryTab>().view = crate::story::StoryView::Loose;
+        })),
+        Step::Wait(10),
+        Step::Shot("lines_01_before_loose_ends"),
+        Step::Do(Box::new(after)),
+        Step::Wait(12),
+        Step::Shot("lines_02_every_line_has_an_id"),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            world.resource_mut::<crate::story::StoryTab>().lines_speaker = "Kit Fenn".into();
+        })),
+        Step::Wait(8),
+        Step::Shot("lines_03_kit_fenn"),
+        // Every way through the wardens' question at the door.
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            {
+                let mut tab = world.resource_mut::<crate::story::StoryTab>();
+                tab.lines_speaker.clear();
+                tab.view = crate::story::StoryView::Map;
+            }
+            crate::story::open(world, "dialogue/shared/opening.yarn");
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            crate::story::focus(world, "WardensCase");
+            world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+                crate::story::walk_from(world, &mut tab, "WardensCase", 0.0);
+            });
+        })),
+        Step::Wait(10),
+        Step::Shot("lines_04_every_way_through_the_wardens_question"),
+        // With the case in hand (set in the Facts panel), "Here. Take it." is offered too.
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            let _ = call_api(world, "story.facts", json!({"set": {"has_kits_case": 1}}));
+            world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+                crate::story::walk_from(world, &mut tab, "WardensCase", 0.0);
+            });
+        })),
+        Step::Wait(10),
+        Step::Shot("lines_05_with_the_case_in_hand"),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            world.resource_mut::<crate::story::StoryTab>().view = crate::story::StoryView::Loose;
+        })),
+        Step::Wait(10),
+        Step::Shot("lines_06_no_loose_ends"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
 /// The quest map shots' layout: the Story tab alone.
 fn graph_layout() -> DockState<Tab> {
     DockState::new(vec![Tab::Story, Tab::Scripts])

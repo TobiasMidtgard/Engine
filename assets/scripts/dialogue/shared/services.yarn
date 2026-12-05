@@ -8,10 +8,10 @@ title: Trade
 topic: What do you have for sale?
 when: speaker_has("Merchant") or speaker_tag("merchant")
 ---
-_: Have a look. Prices are fair, and I don't haggle before noon.
+_: Have a look. Prices are fair, and I don't haggle before noon. #line:3ee01add
 <<trade>>
 <<if not ok()>>
-    _: Not today. {why()}
+    _: Not today. {why()} #line:dd658abb
 <<endif>>
 ===
 
@@ -19,15 +19,15 @@ title: Train
 topic: Can you teach me?
 when: speaker_has("Trainer")
 ---
-_: I can. It isn't free, and it isn't quick.
--> Teach me. (pays for one point)
+_: I can. It isn't free, and it isn't quick. #line:20b30697
+-> Teach me. (pays for one point) #line:d64b00d6
     <<train>>
     <<if ok()>>
-        _: There. Do it again a hundred times, and you'll know it.
+        _: There. Do it again a hundred times, and you'll know it. #line:3db45506
     <<else>>
-        _: Not yet. {why()}
+        _: Not yet. {why()} #line:601fa5a2
     <<endif>>
--> Another time.
+-> Another time. #line:ad02697a
 ===
 
 title: Rent
@@ -36,9 +36,9 @@ when: speaker_tag("innkeeper")
 ---
 <<rent_room 10>>
 <<if ok()>>
-    _: Upstairs, second door. Breakfast is whatever's left.
+    _: Upstairs, second door. Breakfast is whatever's left. #line:d9b237fe
 <<else>>
-    _: Ten chits, friend. {why()}
+    _: Ten chits, friend. {why()} #line:872f05ec
 <<endif>>
 ===
 
@@ -46,10 +46,10 @@ title: Rumours
 topic: Heard anything?
 when: speaker_tag("innkeeper") or speaker_tag("gossip")
 ---
-=> _: Wolves again, down by the old den. The board has a bounty on them. <<if not quest_active("wolf_bounty")>>
-=> _: The keeper hasn't slept since the runes went dark. <<if not quest_done("sealed_bridge")>>
-=> _: The captain wants someone to speak at dawn. Better you than me. <<if quest_active("dawn_parley")>>
-=> _: Quiet, for once. I don't trust it.
+=> _: Wolves again, down by the old den. The board has a bounty on them. <<if not quest_active("wolf_bounty")>> #line:b4ff38cd
+=> _: The keeper hasn't slept since the runes went dark. <<if not quest_done("sealed_bridge")>> #line:5365cee9
+=> _: The captain wants someone to speak at dawn. Better you than me. <<if quest_active("dawn_parley")>> #line:810bcfd1
+=> _: Quiet, for once. I don't trust it. #line:503c0083
 ===
 
 title: Bounty
@@ -57,10 +57,10 @@ topic: About the wolves.
 when: quest_active("wolf_bounty") and speaker_is(quest_role("wolf_bounty", "giver"))
 ---
 <<if quest_stage("wolf_bounty") == "collect">>
-    _: Three wolves fewer. Here's your coin, and the board's thanks.
+    _: Three wolves fewer. Here's your coin, and the board's thanks. #line:bf47653d
     <<give chit 25>>
     <<set $wolf_bounty_paid to true>>
 <<else>>
-    _: The den's at {quest_role_text("wolf_bounty", "den")}. Three of them, maybe more.
+    _: The den's at {quest_role_text("wolf_bounty", "den")}. Three of them, maybe more. #line:0b7ef531
 <<endif>>
 ===

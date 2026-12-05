@@ -112,8 +112,7 @@
       "log": "STAND-IN. The wardens set fire to the tavern on their way out. Smoke filled the rooms upstairs first.",
       "do": [
         { "remove": "Grey coat*" },
-        { "api": "fire.ignite", "args": { "at": "tavern.rooms", "radius": 5, "temperature_c": 700 }, "stand_in": "the tavern catches, upstairs first" },
-        { "api": "fire.ignite", "args": { "at": "tavern.common", "radius": 4, "temperature_c": 650 }, "stand_in": "the common room catches" },
+        { "api": "fire.ignite_room", "args": { "room": "tavern.common" }, "stand_in": "the common room catches; smoke climbs the stairs and fills the rooms upstairs first" },
         { "scene": "dialogue/valley/fire", "node": "Fire", "owner": "@innkeeper", "earshot": 20 }
       ],
       "objectives": [

@@ -21,38 +21,38 @@ title: Talk
 title: Greeting
 when: always
 ---
-=> _: Well met.
-=> _: Traveller.
-=> _: Something you need?
+=> _: Well met. #line:19cb78ab
+=> _: Traveller. #line:801aef4a
+=> _: Something you need? #line:7fec005d
 ===
 
 title: Greeting
 when: hour() < 6 or hour() >= 21
 ---
-=> _: Late to be about. Mind the dark.
-=> _: Can't sleep either?
+=> _: Late to be about. Mind the dark. #line:9c3476b1
+=> _: Can't sleep either? #line:f7aaba83
 ===
 
 title: Greeting
 when: $level >= 10
 ---
-=> _: I've heard your name at the gate. Good things, mostly.
+=> _: I've heard your name at the gate. Good things, mostly. #line:13716e9d
 ===
 
 title: Greeting
 when: $health > 0 and $health < 40
 ---
-=> _: You're bleeding. Sit, before you fall.
+=> _: You're bleeding. Sit, before you fall. #line:73fe9de7
 ===
 
 title: Greeting
 when: quest_stage("wolf_bounty") == "hunt" and speaker_is(quest_role("wolf_bounty", "giver"))
 ---
-=> _: The wolves still howl at {quest_role_text("wolf_bounty", "den")}. You said you'd see to them.
+=> _: The wolves still howl at {quest_role_text("wolf_bounty", "den")}. You said you'd see to them. #line:ad744e2e
 ===
 
 title: Greeting
 when: quest_stage("wolf_bounty") == "collect" and speaker_is(quest_role("wolf_bounty", "giver"))
 ---
-=> _: Quiet out at {quest_role_text("wolf_bounty", "den")} tonight. That your doing?
+=> _: Quiet out at {quest_role_text("wolf_bounty", "den")} tonight. That your doing? #line:3bc49de2
 ===

@@ -203,6 +203,9 @@ pub struct StoryWorld {
     pub inside: Vec<String>,
     /// Who has died (by name): roles skip them unless they allow the dead.
     pub dead: BTreeSet<String>,
+    /// What has happened, for `happened(kind, who)`: each story event's kind with its actor,
+    /// its target and its place ("surrender\u{1}Old Sorrel", "room_flashover\u{1}tavern.common").
+    pub happened: BTreeSet<String>,
     /// The random picks' state (roles, pools, chances), so a run replays the same way.
     pub seed: u64,
     /// What the quests' stages brought into the world (`spawn`) or put scripts on, kept
@@ -324,6 +327,11 @@ impl StoryWorld {
     }
 
     fn remember(&mut self, ev: &StoryEvent) {
+        for who in [&ev.actor, &ev.target, &ev.place] {
+            if !who.is_empty() {
+                self.happened.insert(happened_key(&ev.kind, who));
+            }
+        }
         self.log.push_back(ev.clone());
         while self.log.len() > LOG_LEN {
             self.log.pop_front();
@@ -1289,6 +1297,24 @@ fn scan_places(world: &mut World, sw: &mut StoryWorld, hours: f64) {
         sw.inside = now_in;
         sw.version += 1;
     }
+}
+
+/// The key of `kind` happening to or by `who` (or at a place) in [`StoryWorld::happened`].
+pub fn happened_key(kind: &str, who: &str) -> String {
+    format!("{kind}\u{1}{who}")
+}
+
+/// Whether a story event of `kind` has happened with `who` as its actor, its target or its
+/// place (`"Bandit*"` matches any name that starts so).
+pub fn has_happened(sw: &StoryWorld, kind: &str, who: &str) -> bool {
+    if !who.ends_with('*') {
+        return sw.happened.contains(&happened_key(kind, who));
+    }
+    let prefix = happened_key(kind, "");
+    sw.happened
+        .range(prefix.clone()..)
+        .take_while(|k| k.starts_with(&prefix))
+        .any(|k| glob(who, &k[prefix.len()..]))
 }
 
 /// The RPG module's state as facts (`rpg.facts`: skill_*, attr_*, level, chits, ...), when it

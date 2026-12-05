@@ -4,29 +4,30 @@
 // STAND-IN LINES until the story is written; facts and beats are what the quests test.
 
 // ------------------------------------------------------------------ Wolves at Dawn
+#status:stand_in
 
 title: Greeting
 when: quest_stage("valley_dawn") == "fold" and speaker_is("Ostrow")
 ---
-=> _: Wolves in the fold! Don't stand there, get the fork!
+=> _: Wolves in the fold! Don't stand there, get the fork! #line:f64b81ed
 ===
 
 title: Greeting
 when: quest_stage("valley_dawn") == "bitten" and speaker_is("Ostrow")
 ---
-=> _: Are they gone? Let me see that arm.
+=> _: Are they gone? Let me see that arm. #line:98588300
 ===
 
 title: FarmSold
 topic: The wolves are gone from the fold.
 when: quest_stage("valley_dawn") == "bitten" and speaker_is("Ostrow")
 ---
-_: Two dead and one over the wall. Good work. Wrap that bite before it goes bad.
-_: Sit down a moment. I've news, and it isn't good.
-_: The farm's sold. The new man comes at the end of the week with his own hands.
-_: I'm sorry. Here's what I owe you, and a bit over.
+_: Two dead and one over the wall. Good work. Wrap that bite before it goes bad. #line:49cd6e34
+_: Sit down a moment. I've news, and it isn't good. #line:53b45d43
+_: The farm's sold. The new man comes at the end of the week with his own hands. #line:a10b0d48
+_: I'm sorry. Here's what I owe you, and a bit over. #line:b0089068
 <<give chit 20>>
-_: The tavern in the village wants help. Try there.
+_: The tavern in the village wants help. Try there. #line:b006c170
 <<set $heard_farm_sold to true>>
 ===
 
@@ -35,20 +36,20 @@ _: The tavern in the village wants help. Try there.
 title: Greeting
 when: quest_stage("a_rat_in_the_cellar") == "job" and speaker_tag("innkeeper")
 ---
-=> _: You look like someone who wants work.
+=> _: You look like someone who wants work. #line:ff5d1422
 ===
 
 title: RatJob
 topic: Have you any work?
 when: quest_stage("a_rat_in_the_cellar") == "job" and speaker_tag("innkeeper")
 ---
-_: I might. There's a rat in my cellar the size of a cat, and it's eating the cheese.
-_: Nobody else will go down there. Two marks and a bed for the night.
--> I'll do it.
-    _: The lantern's on the hook by the stairs. Mind the barrels.
+_: I might. There's a rat in my cellar the size of a cat, and it's eating the cheese. #line:66e4f7c6
+_: Nobody else will go down there. Two marks and a bed for the night. #line:48547825
+-> I'll do it. #line:41bb1328
+    _: The lantern's on the hook by the stairs. Mind the barrels. #line:6daa04da
     <<set $rat_job_taken to true>>
--> Two marks for a rat?
-    _: For that rat? You'll see. Two marks and a bed. It's the best offer you'll get today.
+-> Two marks for a rat? #line:74433548
+    _: For that rat? You'll see. Two marks and a bed. It's the best offer you'll get today. #line:bb787241
     <<set $rat_job_taken to true>>
 ===
 
@@ -57,16 +58,16 @@ topic: The rat's dealt with.
 when: quest_stage("a_rat_in_the_cellar") == "report" and speaker_tag("innkeeper")
 ---
 <<if $rat_way == "cheese">>
-    _: In a barrel? With my good cheese? Well. It's done, I suppose.
+    _: In a barrel? With my good cheese? Well. It's done, I suppose. #line:ed4b5a36
 <<elseif $rat_way == "cat">>
-    _: The cat had it? Then the cat gets the marks. No, take them, take them.
+    _: The cat had it? Then the cat gets the marks. No, take them, take them. #line:e2ee3236
 <<elseif $rat_way == "coal_store">>
-    _: In the coal store. Lovely. I'll let my husband open that.
+    _: In the coal store. Lovely. I'll let my husband open that. #line:3f291781
 <<else>>
-    _: Dead? Truly? Show me... no, don't show me.
+    _: Dead? Truly? Show me... no, don't show me. #line:07b08174
 <<endif>>
 <<give chit 20>>
-_: Two marks, and the bed upstairs is yours. Stay for supper, there's stew.
+_: Two marks, and the bed upstairs is yours. Stay for supper, there's stew. #line:dd269923
 <<set $rat_paid to true>>
 ===
 
@@ -75,27 +76,27 @@ _: Two marks, and the bed upstairs is yours. Stay for supper, there's stew.
 title: Greeting
 when: quest_stage("a_rat_in_the_cellar") == "door" and speaker_tag("warden")
 ---
-=> _: Good evening. We won't keep you long.
+=> _: Good evening. We won't keep you long. #line:ad9334f7
 ===
 
 title: WardensCase
 topic: About the case.
 when: quest_stage("a_rat_in_the_cellar") == "door" and speaker_tag("warden")
 ---
-_: The courier's case. Black leather, a Chartered Road tag. Have you seen it?
--> I never saw a case. #check:lie:8
+_: The courier's case. Black leather, a Chartered Road tag. Have you seen it? #line:91fdb6b1
+-> I never saw a case. #check:lie:8 #line:d557edf9
     <<if passed()>>
-        _: No. Of course not. Forgive us.
+        _: No. Of course not. Forgive us. #line:bc22316e
     <<else>>
-        _: No. Of course not.
+        _: No. Of course not. #line:70fadc76
     <<endif>>
     <<set $lied_to_wardens to true>>
--> He gave it to me. I'm carrying it where he asked.
-    _: Are you. Then we'll be seeing more of each other.
+-> He gave it to me. I'm carrying it where he asked. #line:a38516cb
+    _: Are you. Then we'll be seeing more of each other. #line:86fd5c96
     <<set $told_wardens_truth to true>>
--> Here. Take it. <<if $has_kits_case > 0>>
+-> Here. Take it. <<if $has_kits_case > 0>> #line:4c9d6b2e
     <<take kits_case>>
-    _: Thank you. That's very sensible of you.
+    _: Thank you. That's very sensible of you. #line:ebd4fb25
     <<set $case_handed_over to true>>
--> Nothing. Goodnight.
+-> Nothing. Goodnight. #line:5c474bce
 ===

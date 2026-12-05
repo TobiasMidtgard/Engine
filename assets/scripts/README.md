@@ -707,7 +707,8 @@ Skyrim's: `sqo` (running quests and their stages), `sqs id`, `getstage id`, `set
 stage`, `startquest id`, `completequest id`, `failquest id`, `resetquest id`,
 `setobjectivecompleted id n`, `movetoqt id` (the player to the quest's target), `roles id`,
 `set name value`, `get name`, `facts`, `event kind key value ...`, `wait hours`, `places`,
-`visit place`, `talk name`, `events`, `play id`.
+`visit place`, `talk name`, `events`, `play id`; and for talk, `walk file [node]`, `lines
+[file]`, `taglines [file]` and `loose` (below).
 
 **`story.play {quest}`** (⏵ Play every path in the editor) plays a quest through every way it
 can go, as a player would: at each stage it takes each exit in turn, making its condition true
@@ -746,7 +747,10 @@ stand-in used.
 Places can be rooms: a place whose id is a room's name (`tavern.cellar`) is that room once the
 game builds it; until then its `at`, `radius` and `height`. Conditions: `inside("tavern.cellar")`,
 `at_place("Cellar rat", "tavern.coal_store")`, `dead("Kit Fenn")`, `alive(name)`,
-`count_dead("Sheepfold wolf*")`, `count_alive(...)`.
+`count_dead("Sheepfold wolf*")`, `count_alive(...)`, and `happened(kind, who)`: whether a story
+event of that kind has happened by, to or at them (`happened("surrender", "Old Sorrel")` from
+the NPC module, `happened("room_flashover", "tavern.common")` from the Fire module; kept in the
+save, and the planner sends the event to reach it).
 
 ### Scenes: conversations said in the world
 
@@ -765,6 +769,7 @@ places to walk to with `#spot:`. Stage directions:
 <<pose "Kit Fenn" slumped>>                  // the animation module's anim.pose
 <<wait_near player "Kit Fenn" 2.5>>           // holds until the player is there
 <<wait_for case_taken>>                       // holds until a fact is true
+<<wait_event room_on_fire "tavern.common" 4>>  // until that happened (happened()), at most 4 s
 <<die "Kit Fenn">>                            // rpg.kill, else the story marks him dead
 <<ignite tavern.common 5>>                    // fire.ignite
 ```
@@ -780,6 +785,59 @@ Every line said (conversations, barks, scenes) goes out as engine_world's `Spoke
 speaker's entity, to the player, with a mood from its tags (`#whisper`, `#shout`, `#pained`,
 `#sad`...) and the id `<file>:<node>:<#line: tag, else L<line>>`, so faces move, voices play
 and subtitles show wherever those modules are.
+
+### Lines for voices and translation: ids, statuses, the table
+
+Every line, option and line-group item carries a stable id, its `#line:` tag (Yarn Spinner's):
+
+```yarn
+#status:stand_in
+title: Arrives
+---
+// Barely a breath now.
+Kit Fenn: Take this to Ivo Tarrant, at the Charter House. #whisper #status:written #line:981d9371
+```
+
+**`story.tag_lines {file?}`** (🏷 Give lines ids in the Story tab's Lines view; `taglines` in
+the console) writes an id on every line that has none: 8 hex digits, unique in the project. An
+id never changes once written, whatever happens to the text, so a voice recorded for it
+(`voices/<file>/<node>/<id>.ogg`, Audio's) and its translations stay with the line. The same id
+twice is a problem the file shows.
+
+How far a line's writing is: `#status:` `stand_in` (a placeholder), `draft`, `written`,
+`final` (locked for recording) or `rework`, on the line, else among its node's `tags:`, else a
+file tag above the first node (`#status:stand_in`). A `//` comment right above a line is its
+note for the actor or the translator.
+
+**`story.lines {file?, speaker?, status?, csv?, since?}`** (📋 Lines in the Story tab) is the
+table: each line's id, speaker (`_` is whoever you talk to, `player` an option), text, mood,
+status, file, node and a `lock` (a hash of its text). `csv: "dialogue/lines.csv"` writes it
+for a recording script or a translation tool; `since: "dialogue/lines.csv"` compares with one
+written before and lists the lines whose text changed since (their voice is out of date), the
+new ones and the ones gone.
+
+### Walking every way through a conversation
+
+**`story.walk {path, node, owner?, facts?, max_paths: 256}`** (🔀 Walk every way in the Story
+tab; `walk` in the console) plays a conversation again and again from the same facts, as
+Inkle's Ink-Tester does: each option in turn, each skill check both passing and failing, a
+topic list asked round until it comes back to where it was, with nothing shown, said or done
+in the world (commands are noted; `<<give>>` and `<<take>>` change `has_<item>`). It returns
+every way through (what was picked, where it ended, the facts it set, the commands it met) and
+the lines no way reached: in the Story tab they turn red on their cards. The node walked starts
+even when its `when:` doesn't hold now; `facts` sets some for the walk. The facts are put back.
+
+### Loose ends: the files checked against each other
+
+**`story.loose_ends`** (⚠ Loose ends in the Story tab; `loose` in the console) reads every
+`.yarn`, `.quest`, `.luau` and `.places` file and lists, as errors, a fact a quest or a
+conversation waits for that nothing sets (a `<<set>>`, a script's `facts.name = `, a stage's
+`set`, `on_done`, a `give`; a `<<declare>>` or a quest's `facts` is only a starting value), a
+scene or a talk in a file or node that isn't there, and a place, role, quest or script named
+that isn't; and as notes a fact set that nothing reads and a node nothing starts. The game's
+own facts (`rpg.facts`: `skill_*`, `has_*`...) count as set. A fact the game is to set goes in
+the quest's `from_game` (`{"bout_1_won": "the arena, when a fighter yields"}`) or a Yarn file
+tag (`#from_game:read_orders`): it is listed as an ask, not an error.
 
 ## In the editor's view: `construct`, gizmos and handles
 

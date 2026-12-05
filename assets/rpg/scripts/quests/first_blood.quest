@@ -7,6 +7,11 @@
   "region": "the Valley",
   "summary": "Three bouts in the arena: fists, blades, then anything goes. STAND-IN: a bout is won when the other fighter goes down, until NPC AI can yield.",
   "roles": [{ "id": "trainer", "tag": "trainer", "optional": true }],
+  "from_game": {
+    "bout_1_won": "the arena (RPG thread): the fighter yields or is down without dying",
+    "bout_2_won": "the arena (RPG thread): the fighter yields or is down without dying",
+    "bout_3_won": "the arena (RPG thread): the fighter yields or is down without dying"
+  },
   "start": "offer",
   "stages": [
     {
@@ -61,7 +66,7 @@
       "id": "done",
       "complete": true,
       "do": [
-        { "api": "rpg.train_free", "args": { "skills": ["unarmed", "one_handed"], "to": 25 }, "stand_in": "Unarmed and One-handed blades trained to 25 for free" }
+        { "api": "rpg.train_free", "args": { "skills": ["unarmed", "one_handed_blades"], "to": 25 }, "stand_in": "Unarmed and One-handed blades trained to 25 for free" }
       ],
       "position": [2100, 0]
     }

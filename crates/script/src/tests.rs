@@ -7626,7 +7626,7 @@ fn the_valley_opening_plays_start_to_finish() {
         .collect();
     assert!(
         log.iter()
-            .any(|l| l.contains("fire.ignite isn't in this game")),
+            .any(|l| l.contains("fire.ignite_room isn't in this game")),
         "{log:?}"
     );
     go(&mut app, "tavern.cellar");
@@ -7687,4 +7687,373 @@ fn the_valley_opening_plays_start_to_finish() {
         "the case is still mine"
     );
     assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// Lines get stable ids written into the file: every line, option and line-group item once,
+/// none twice, the same id after its text is rewritten (a new line alone gets a new one); the
+/// table says who says each, its mood, how far its writing is (line, node, then file) and its
+/// note; the CSV reads back; a table compared with one written before lists what changed.
+#[test]
+fn lines_get_ids_that_stay_through_rewrites_and_go_to_a_table() {
+    use crate::lines::{compare, line_table, parse_csv, tag_lines, tag_yarn, to_csv};
+    use std::collections::HashSet;
+    let folder = Folder::new();
+    let text = "// A test.\n#status:stand_in\n\ntitle: Start\ntags: draft\n---\n\
+                // Quietly, as if someone might hear.\n\
+                Keeper: Welcome, \"traveller\", to the seal. #whisper\n\
+                Keeper: The bridge is out. <<if $bridge_out>>\n\
+                -> Ask about the bridge\n    Keeper: Washed away. #status:written\n\
+                -> Leave <<if true>>\n\
+                => Keeper: Safe roads.\n=> Keeper: Mind the wolves.\n===\n";
+    folder.write("dialogue/keeper.yarn", text);
+    folder.write(
+        "dialogue/other.yarn",
+        "title: Start\n---\nGuard: Halt. #line:aaaa0001\n===\n",
+    );
+    let mut taken = HashSet::new();
+    let (tagged, n) = tag_yarn(text, "dialogue/keeper", &mut taken);
+    assert_eq!(n, 7, "{tagged}");
+    // Nothing else changed: the same lines, each with " #line:xxxxxxxx" at its end.
+    for (a, b) in text.lines().zip(tagged.lines()) {
+        assert!(b.starts_with(a.trim_end()), "{a} / {b}");
+    }
+    let c = crate::story::compile_yarn(&tagged, "dialogue/keeper.yarn");
+    assert!(c.problems.is_empty(), "{:?}", c.problems);
+    let ids: Vec<&str> = c
+        .said
+        .iter()
+        .map(|l| crate::story::tag_value(&l.tags, "line").unwrap())
+        .collect();
+    assert_eq!(ids.iter().collect::<HashSet<_>>().len(), 7);
+    assert!(
+        ids.iter()
+            .all(|i| i.len() == 8 && i.chars().all(|c| c.is_ascii_hexdigit()))
+    );
+    // Tagged again: nothing to do. A line rewritten keeps its id; a new line gets one.
+    assert_eq!(tag_yarn(&tagged, "dialogue/keeper", &mut taken).1, 0);
+    let rewritten = tagged
+        .replace("The bridge is out.", "The bridge went in the flood.")
+        .replace("-> Leave", "Keeper: One more thing.\n-> Leave");
+    let (again, n) = tag_yarn(&rewritten, "dialogue/keeper", &mut taken);
+    assert_eq!(n, 1);
+    let c2 = crate::story::compile_yarn(&again, "dialogue/keeper.yarn");
+    let flood = c2.said.iter().find(|l| l.text.contains("flood")).unwrap();
+    assert_eq!(crate::story::tag_value(&flood.tags, "line"), Some(ids[1]));
+    // The same id twice in a file is a problem.
+    let twice = again.replace(ids[2], ids[1]);
+    assert!(
+        crate::story::check_yarn(&twice, "dialogue/keeper")
+            .is_some_and(|(_, m)| m.contains("is on line")),
+    );
+    // The whole folder: the other file's id is taken already, so it isn't given again.
+    let done = tag_lines(&folder.0, None).unwrap();
+    assert_eq!(
+        done,
+        vec![
+            ("dialogue/keeper.yarn".to_string(), 7),
+            ("dialogue/other.yarn".to_string(), 0)
+        ]
+    );
+    let (rows, problems) = line_table(&folder.0, None);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(rows.len(), 8);
+    assert!(rows.iter().all(|r| !r.id.is_empty()));
+    let welcome = &rows[0];
+    assert_eq!(welcome.speaker, "Keeper");
+    assert_eq!(welcome.mood, "whisper");
+    assert_eq!(welcome.status, "draft", "the node's tags: over the file's");
+    assert_eq!(welcome.note, "Quietly, as if someone might hear.");
+    assert_eq!(
+        welcome.key,
+        format!("dialogue/keeper.yarn:Start:{}", welcome.id)
+    );
+    let washed = rows.iter().find(|r| r.text == "Washed away.").unwrap();
+    assert_eq!(washed.status, "written", "the line's own tag first");
+    let ask = rows.iter().find(|r| r.kind == "option").unwrap();
+    assert_eq!(ask.speaker, "player");
+    let halt = rows
+        .iter()
+        .find(|r| r.file == "dialogue/other.yarn")
+        .unwrap();
+    assert_eq!((halt.id.as_str(), halt.status.as_str()), ("aaaa0001", ""));
+    // CSV: a header, then a row a line; quotes and commas survive the trip.
+    let csv = to_csv(&rows);
+    let back = parse_csv(&csv);
+    assert_eq!(back.len(), 9);
+    assert_eq!(back[0][..3], ["id", "speaker", "text"]);
+    assert_eq!(back[1][2], "Welcome, \"traveller\", to the seal.");
+    assert_eq!(
+        compare(&rows, &csv).unwrap(),
+        crate::lines::Changes::default()
+    );
+    // Rewritten since: changed (its voice is out of date), new, gone.
+    let mut before = rows.clone();
+    for r in &mut before {
+        if r.text == "Washed away." {
+            r.text = "Gone.".into();
+            r.lock = crate::lines::lock_of(&r.text);
+        }
+        if r.id == halt.id {
+            r.id = "bbbb0002".into();
+        }
+    }
+    let old = to_csv(&before);
+    let ch = compare(&rows, &old).unwrap();
+    assert_eq!(ch.changed, vec![washed.id.clone()]);
+    assert_eq!(ch.new, vec!["aaaa0001".to_string()]);
+    assert_eq!(ch.gone, vec!["bbbb0002".to_string()]);
+    // An id used in two files is the table's problem.
+    folder.write(
+        "dialogue/third.yarn",
+        &format!(
+            "title: Start\n---\nGuard: Again. #line:{}\n===\n",
+            welcome.id
+        ),
+    );
+    let (_, problems) = line_table(&folder.0, None);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].2.contains("also dialogue/keeper.yarn"));
+}
+
+/// story.walk plays every way through a conversation: each option in turn, a skill check
+/// passing and failing, a topic list asked round until goodbye; it says which lines no way
+/// reached, what each way set and the commands it met, does nothing in the world, and puts
+/// the facts back.
+#[test]
+fn story_walk_plays_every_way_through_a_conversation() {
+    let folder = Folder::new();
+    folder.write(
+        "dialogue/gate.yarn",
+        r#"title: Start
+---
+Guard: Halt.
+<<if $never_set>>
+    Guard: You again! I'd know that face anywhere.
+<<endif>>
+-> Bribe him #check:persuade:20
+    <<if passed()>>
+        Guard: Fine. Go on through.
+        <<set $let_in to true>>
+        <<give gate_pass>>
+    <<else>>
+        Guard: Are you trying to bribe me?
+        <<jump Cells>>
+    <<endif>>
+-> Ask about the road
+    Guard: Washed out.
+    <<open_gate>>
+-> Sneak past <<if $never_set>>
+    <<jump Sneak>>
+-> Leave
+===
+
+title: Sneak
+---
+Guard: Hey! You there!
+===
+
+title: Cells
+---
+Guard: Into the cells with you.
+<<set $jailed to true>>
+===
+
+title: Unused
+---
+Guard: Nobody comes here.
+===
+"#,
+    );
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::SpokenLine>();
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"skill_persuade": 1, "met_guard": true}}),
+    )
+    .unwrap();
+    let before = app.world.resource::<crate::story::StoryFacts>().clone();
+    let r = call_api(
+        &mut app.world,
+        "story.walk",
+        json!({"path": "dialogue/gate"}),
+    )
+    .unwrap();
+    // Four ways: the bribe passes, the bribe fails, ask, leave.
+    let ways = r["ways"].as_array().unwrap();
+    assert_eq!(ways.len(), 4, "{r:#}");
+    assert_eq!(r["errors"], json!(0), "{r:#}");
+    let way = |pick: &str, how: &str| {
+        ways.iter()
+            .find(|w| {
+                let p = w["picks"].as_array().unwrap();
+                p[0] == json!(pick) && p.get(1).is_none_or(|x| x == &json!(how))
+            })
+            .unwrap_or_else(|| panic!("{pick} {how}: {r:#}"))
+    };
+    let passed = way("Bribe him", "(passed)");
+    assert_eq!(passed["sets"]["let_in"], json!(true));
+    assert_eq!(passed["sets"]["has_gate_pass"], json!(1));
+    assert_eq!(passed["commands"], json!(["give gate_pass"]));
+    let failed = way("Bribe him", "(failed)");
+    assert_eq!(failed["sets"]["jailed"], json!(true));
+    assert_eq!(failed["node"], json!("Cells"));
+    let ask = way("Ask about the road", "");
+    assert_eq!(ask["commands"], json!(["open_gate"]), "noted, not run");
+    // The line behind a fact nothing set, and the node nothing goes to.
+    let unreached: Vec<&str> = r["unreached"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["text"].as_str().unwrap())
+        .collect();
+    // (Unused is no part of this conversation: nothing in it goes there.)
+    assert_eq!(
+        unreached,
+        vec![
+            "Guard: You again! I'd know that face anywhere.",
+            "Sneak past",
+            "Guard: Hey! You there!"
+        ],
+        "{r:#}"
+    );
+    assert_eq!(
+        r["nodes_not_entered"],
+        json!([{"file": "dialogue/gate.yarn", "node": "Sneak", "line": 24}])
+    );
+    assert_eq!(
+        r["lines"].as_u64().unwrap(),
+        r["lines_reached"].as_u64().unwrap() + 3
+    );
+    // Nothing happened: the facts as they were, no line said in the world, no conversation.
+    assert_eq!(*app.world.resource::<crate::story::StoryFacts>(), before);
+    let said = app
+        .world
+        .resource::<bevy_ecs::message::Messages<engine_world::SpokenLine>>();
+    assert_eq!(said.get_cursor().read(said).count(), 0);
+    let state = call_api(&mut app.world, "story.state", json!({})).unwrap();
+    assert!(state["conversation"].is_null(), "{state:#}");
+    // With the fact set for the walk, the line is reached.
+    let r = call_api(
+        &mut app.world,
+        "story.walk",
+        json!({"path": "dialogue/gate", "facts": {"never_set": true}, "max_paths": 2}),
+    )
+    .unwrap();
+    assert_eq!(r["ways"].as_array().unwrap().len(), 2, "{r:#}");
+    assert_eq!(r["cut_short"], json!(true));
+    assert!(
+        r["unreached"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|u| !u["text"].as_str().unwrap().contains("You again"))
+    );
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// The story's files checked against each other: a fact a quest waits for that nothing sets
+/// (one with only a starting value too), one the game is to set (an ask, not an error), a
+/// scene node and a place that aren't there; a fact set that nothing reads and a node nothing
+/// starts are notes.
+#[test]
+fn loose_ends_find_what_the_story_waits_for_that_never_comes() {
+    use crate::loose_ends::{GAME_FACTS, loose_ends};
+    let folder = Folder::new();
+    folder.write(
+        "places/town.places",
+        r#"{"places": [{"id": "square", "name": "the square", "at": [0, 0, 0], "radius": 5}]}"#,
+    );
+    folder.write(
+        "dialogue/town.yarn",
+        "#from_game:weather\ntitle: Start\n---\n<<declare $gate_open = false>>\n\
+         Crier: Hear ye. <<if $weather == \"rain\" and $skill_persuade > 2>>\n\
+         <<set $heard_crier to true>>\n<<set $told_crier to true>>\n===\n\
+         title: Lonely\n---\nCrier: Nobody asks me this.\n===\n",
+    );
+    folder.write(
+        "quests/town.quest",
+        r#"{
+  "id": "town", "title": "Town",
+  "facts": {"gate_open": false},
+  "from_game": {"rung_bell": "the bell tower (a prop script, not written yet)"},
+  "stages": [
+    { "id": "a",
+      "do": [{ "scene": "dialogue/town", "node": "Hello" }],
+      "objectives": [{ "text": "Hear the crier", "place": "market", "done_when": "$heard_crier and $rung_bell" }],
+      "next": [{ "to": "b", "when": "$gate_open or $bridge_mended or inside(\"square\")" }] },
+    { "id": "b", "objectives": [{ "text": "Done", "done_when": "true" }] }
+  ]
+}"#,
+    );
+    let game: Vec<String> = GAME_FACTS.iter().map(|s| s.to_string()).collect();
+    let r = loose_ends(&folder.0, &game);
+    let errors: Vec<&str> = r.errors().map(|e| e.message.as_str()).collect();
+    let has = |list: &[&str], s: &str| list.iter().any(|m| m.contains(s));
+    assert!(has(&errors, "$bridge_mended is waited for"), "{errors:#?}");
+    assert!(has(&errors, "$gate_open is waited for"), "{errors:#?}");
+    assert!(has(&errors, "only a starting value"), "{errors:#?}");
+    assert!(has(&errors, "has no node 'Hello'"), "{errors:#?}");
+    assert!(has(&errors, "place \"market\""), "{errors:#?}");
+    assert!(!has(&errors, "heard_crier"), "a <<set>> sets it");
+    assert!(!has(&errors, "skill_persuade"), "the game's");
+    assert!(
+        !has(&errors, "rung_bell") && !has(&errors, "weather"),
+        "asks"
+    );
+    assert_eq!(errors.len(), 4, "{errors:#?}");
+    let notes: Vec<&str> = r
+        .ends
+        .iter()
+        .filter(|e| e.severity == "note")
+        .map(|e| e.message.as_str())
+        .collect();
+    assert!(
+        has(
+            &notes,
+            "$rung_bell waits for the game to set it: the bell tower"
+        ),
+        "{notes:#?}"
+    );
+    assert!(has(&notes, "$weather waits for the game"), "{notes:#?}");
+    assert!(
+        has(&notes, "$told_crier is set but nothing reads it"),
+        "{notes:#?}"
+    );
+    assert!(has(&notes, "node Lonely: nothing starts it"), "{notes:#?}");
+    let bridge = r.facts.iter().find(|f| f.name == "bridge_mended").unwrap();
+    assert_eq!(bridge.read_by, vec![("quests/town.quest".to_string(), 9)]);
+    assert!(bridge.set_by.is_empty());
+}
+
+/// The game's own story has no loose ends (its asks to the game aside), and every line has an
+/// id: the opening's are stand-ins but Kit's last words (the wiki's).
+#[test]
+fn the_shipped_story_has_no_loose_ends_and_every_line_an_id() {
+    let game: Vec<String> = crate::loose_ends::GAME_FACTS
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    for dir in ["../../assets/rpg/scripts", "../../assets/scripts"] {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
+        let r = crate::loose_ends::loose_ends(&root, &game);
+        let errors: Vec<_> = r.errors().collect();
+        assert!(errors.is_empty(), "{dir}: {errors:#?}");
+        let (rows, problems) = crate::lines::line_table(&root, None);
+        assert!(problems.is_empty(), "{dir}: {problems:?}");
+        let bare: Vec<_> = rows.iter().filter(|r| r.id.is_empty()).collect();
+        assert!(bare.is_empty(), "{dir}: lines with no #line: id {bare:#?}");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (rows, _) = crate::lines::line_table(&root, None);
+    let written: Vec<&str> = rows
+        .iter()
+        .filter(|r| r.status == "written")
+        .map(|r| r.speaker.as_str())
+        .collect();
+    assert_eq!(written, vec!["Kit Fenn"; 3]);
+    assert!(
+        rows.iter()
+            .all(|r| r.status == "stand_in" || r.status == "written")
+    );
 }

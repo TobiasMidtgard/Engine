@@ -1,23 +1,24 @@
 // The Valley's side jobs as topics: First Blood (the arena's trainer), Wolves at the Woodline
 // (the shepherd), The Boat on the Lake (the fisherman). STAND-IN LINES.
+#status:stand_in
 
 title: Bouts
 topic: I want to fight in the arena.
 when: quest_state("first_blood") == "inactive" and speaker_tag("trainer")
 ---
-_: Three bouts. Fists, then blades, then anything goes. First blood wins.
--> Sign me up.
+_: Three bouts. Fists, then blades, then anything goes. First blood wins. #line:ab20ed07
+-> Sign me up. #line:7a20f3e9
     <<quest start first_blood>>
     <<set $first_blood_signed to true>>
-    _: Into the ring, then.
--> Not today.
+    _: Into the ring, then. #line:e343bf77
+-> Not today. #line:e1bda709
 ===
 
 title: BoutsPaid
 topic: That's three.
 when: quest_stage("first_blood") == "paid" and speaker_tag("trainer")
 ---
-_: So it is. Five marks, and I'll show you what you did wrong, free.
+_: So it is. Five marks, and I'll show you what you did wrong, free. #line:00bb6b48
 <<give chit 50>>
 <<set $first_blood_paid to true>>
 ===
@@ -26,12 +27,12 @@ title: Woodline
 topic: You look worried.
 when: quest_state("wolves_at_the_woodline") == "inactive" and speaker_tag("shepherd")
 ---
-_: Wolves took two of mine at the woodline. Wolves don't come this low for nothing.
--> I'll see to them.
+_: Wolves took two of mine at the woodline. Wolves don't come this low for nothing. #line:c7568f7d
+-> I'll see to them. #line:2184a4bd
     <<quest start wolves_at_the_woodline>>
     <<set $woodline_taken to true>>
-    _: Ten marks if you do.
--> Not my business.
+    _: Ten marks if you do. #line:78271221
+-> Not my business. #line:5a7c973e
 ===
 
 title: WoodlinePaid
@@ -39,9 +40,9 @@ topic: Your wolves won't trouble you.
 when: quest_stage("wolves_at_the_woodline") == "report" and speaker_tag("shepherd")
 ---
 <<if $woodline_way == "bear">>
-    _: A bear in the den? That explains it. Here.
+    _: A bear in the den? That explains it. Here. #line:ec71995c
 <<else>>
-    _: The whole pack? Here.
+    _: The whole pack? Here. #line:cfa0129d
 <<endif>>
 <<give chit 100>>
 <<set $woodline_paid to true>>
@@ -51,8 +52,8 @@ title: Boat
 topic: Whose boat is that on the beach?
 when: quest_state("boat_on_the_lake") == "inactive" and speaker_tag("fisherman")
 ---
-_: Comes ashore every morning, dry as a bone, nobody in it.
-_: Belonged to a man who went to the Gilded Ascent a year back. Never wrote.
+_: Comes ashore every morning, dry as a bone, nobody in it. #line:ac8a597d
+_: Belonged to a man who went to the Gilded Ascent a year back. Never wrote. #line:5bbdc0d7
 <<quest start boat_on_the_lake>>
 <<set $boat_asked to true>>
 ===
@@ -61,6 +62,6 @@ title: BoatFound
 topic: I found a letter in the boat.
 when: quest_stage("boat_on_the_lake") == "report" and speaker_tag("fisherman")
 ---
-_: A letter? Then he meant to send it. The boat's yours, if you want it. Nobody else will touch it.
+_: A letter? Then he meant to send it. The boat's yours, if you want it. Nobody else will touch it. #line:dcac69a7
 <<set $boat_reported to true>>
 ===

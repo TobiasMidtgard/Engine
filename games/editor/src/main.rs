@@ -188,6 +188,7 @@ fn main() {
             Some("story") => scripts::story_shots(dir),
             Some("jobs") => scripts::jobs_shots(dir),
             Some("opening") => scripts::opening_shots(dir),
+            Some("lines") => scripts::lines_shots(dir),
             Some("graphs") => graphs::shots(dir),
             Some("grips") => grips::shots(dir),
             Some("graph_signals") => graphs::signals_shots(dir),
