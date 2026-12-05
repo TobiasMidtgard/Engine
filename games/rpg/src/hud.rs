@@ -1,4 +1,4 @@
-//! The HUD in play: health in the middle, magic to its left and stamina to its right along the
+//! The HUD in play: the compass along the top (quest markers by bearing), health in the middle, magic to its left and stamina to its right along the
 //! bottom (the rules' vitals), name, level and progress top left, the time and the place top
 //! right with the quest followed under them, and the prompt for what is in reach.
 
@@ -13,15 +13,50 @@ use engine_ui::style::{Align, Corners, Justify, Pick, Position, pct};
 use engine_ui::widgets::{Bar, KeyHint};
 use serde_json::Value;
 
-fn bar(bind: &str, max: &str, width: f32, c1: u32, c2: u32) -> El {
-    El::new()
-        .class("bar_track")
-        .with_style(|s| s.width(width).height(14.0))
-        .paint("bar")
-        .attach(
-            "Bar",
-            &Bar::bound(bind, max, Color::hex(c1), Color::hex(c2)),
-        )
+/// A vital in a brass-rimmed lacquer capsule with its badge at the outer end (`left` puts the
+/// badge on the left).
+fn bar(bind: &str, max: &str, width: f32, c1: u32, c2: u32, icon: &str, left: bool) -> El {
+    let track = El::new()
+        .with_style(move |s| {
+            s.width(width)
+                .height(18.0)
+                .padding(3.0)
+                .radius(Corners::all(9.0))
+                .background(Color::hexa(0x0a1218d8))
+                .border(1.5, Colors::brass().fade(0.75))
+                .shadow(engine_ui::style::Shadow::new(
+                    Color::hexa(0x00000090),
+                    8.0,
+                    2.0,
+                ))
+        })
+        .child(
+            El::new()
+                .class("bar_track")
+                .with_style(|s| {
+                    s.width(pct(100.0))
+                        .height(12.0)
+                        .radius(Corners::all(6.0))
+                        .background(Color::hexa(0x00000060))
+                        .border(0.0, Color::TRANSPARENT)
+                })
+                .paint("bar")
+                .attach(
+                    "Bar",
+                    &Bar::bound(bind, max, Color::hex(c1), Color::hex(c2)),
+                ),
+        );
+    let badge = El::icon(icon)
+        .with_style(|s| s.size(26.0, 26.0))
+        .pick_ignore();
+    let row = El::new()
+        .class("row")
+        .with_style(|s| s.gap(8.0).align_items(Align::Center));
+    if left {
+        row.child(badge).child(track)
+    } else {
+        row.child(track).child(badge)
+    }
 }
 
 fn vitals() -> El {
@@ -30,32 +65,75 @@ fn vitals() -> El {
             s.position(Position::Absolute)
                 .left(0.0)
                 .right(0.0)
-                .bottom(46.0)
+                .bottom(42.0)
                 .row()
                 .justify(Justify::Center)
                 .align_items(Align::Center)
-                .gap(46.0)
                 .pick(Pick::Ignore)
         })
-        .child(bar("rpg.mana", "rpg.mana_max", 250.0, 0x2c63c9, 0x63a7ff))
-        .child(bar(
-            "rpg.health",
-            "rpg.health_max",
-            340.0,
-            0x9e1f1f,
-            0xe0503c,
-        ))
-        .child(bar(
-            "rpg.stamina",
-            "rpg.stamina_max",
-            250.0,
-            0x2f7d3a,
-            0x86d06a,
-        ))
+        .child(
+            El::new()
+                .id("rpg_vitals")
+                .class("row")
+                .with_style(|s| s.gap(34.0).align_items(Align::Center))
+                .child(bar(
+                    "rpg.mana",
+                    "rpg.mana_max",
+                    240.0,
+                    0x2c63c9,
+                    0x63a7ff,
+                    "potion_mana",
+                    true,
+                ))
+                .child(bar(
+                    "rpg.health",
+                    "rpg.health_max",
+                    360.0,
+                    0x9e1f1f,
+                    0xe0503c,
+                    "heart",
+                    true,
+                ))
+                .child(bar(
+                    "rpg.stamina",
+                    "rpg.stamina_max",
+                    240.0,
+                    0x2f7d3a,
+                    0x86d06a,
+                    "stamina",
+                    false,
+                )),
+        )
+}
+
+/// The compass along the top: the cardinal points, places in range and the quests' markers
+/// by bearing, the followed quest's in gold with its distance (engine_ui's `world_compass`).
+fn compass() -> El {
+    El::new()
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .right(0.0)
+                .top(22.0)
+                .row()
+                .justify(Justify::Center)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            El::new()
+                .id("rpg_compass")
+                .with_style(|s| s.size(760.0, 66.0).pick(Pick::Ignore))
+                .paint("world_compass")
+                .attach(
+                    "WorldCompass",
+                    &engine_ui::localmap::WorldCompass::default(),
+                ),
+        )
 }
 
 fn who() -> El {
     El::new()
+        .id("rpg_who")
         .class("row")
         .with_style(|s| {
             s.position(Position::Absolute)
@@ -100,6 +178,7 @@ fn who() -> El {
 
 fn when_where() -> El {
     El::new()
+        .id("rpg_when")
         .class("col")
         .with_style(|s| {
             s.position(Position::Absolute)
@@ -126,36 +205,68 @@ fn when_where() -> El {
         )
 }
 
-/// The quest followed, under the time and place: its title in brass, what to do next.
+/// The quest followed, under the time and place: a quest diamond and its title in the display
+/// serif, what to do next under it, a brass rule down its right edge.
 fn quest() -> El {
     El::new()
         .id("rpg_quest")
-        .class("col")
+        .class("row")
         .with_style(|s| {
             s.position(Position::Absolute)
                 .right(48.0)
                 .top(150.0)
-                .max_width(400.0)
-                .gap(4.0)
-                .padding([12.0, 16.0])
-                .radius(Corners::all(6.0))
-                .background(Color::hexa(0x0d1820a0))
-                .border(1.0, Colors::brass().fade(0.45))
-                .align_items(Align::End)
+                .gap(12.0)
+                .align_items(Align::Stretch)
                 .opacity(0.0)
                 .transition(0.3)
                 .pick(Pick::Ignore)
         })
         .child(
-            El::text("{quest.title}")
-                .text_style(|t| t.bold().shadow())
-                .with_style(|s| s.font_size(19.0).color(Colors::brass_light())),
+            El::new()
+                .class("col")
+                .with_style(|s| {
+                    s.gap(6.0)
+                        .max_width(380.0)
+                        .padding([10.0, 16.0, 12.0, 22.0])
+                        .background(engine_ui::style::Fill::Linear {
+                            from: Color::hexa(0x0d182000),
+                            to: Color::hexa(0x0d1820b8),
+                            angle_deg: 0.0,
+                        })
+                        .align_items(Align::End)
+                })
+                .child(
+                    El::new()
+                        .class("row")
+                        .with_style(|s| s.gap(8.0).align_items(Align::Center))
+                        .child(
+                            El::text("{quest.title}")
+                                .text_style(|t| t.bold().shadow().nowrap())
+                                .with_style(|s| {
+                                    s.font_size(21.0)
+                                        .font_family(engine_ui::text::DISPLAY_FONT)
+                                        .color(Colors::brass_light())
+                                }),
+                        )
+                        .child(
+                            El::icon("marker_quest")
+                                .with_style(|s| s.size(20.0, 20.0))
+                                .pick_ignore(),
+                        ),
+                )
+                .child(
+                    El::text("{quest.step}")
+                        .text_style(|t| t.shadow().align(engine_ui::node::TextAlign::Right))
+                        .with_style(|s| s.font_size(17.0).color(Colors::cream()).max_width(340.0)),
+                ),
         )
-        .child(
-            El::text("{quest.step}")
-                .text_style(|t| t.shadow())
-                .with_style(|s| s.font_size(16.0).color(Colors::cream())),
-        )
+        .child(El::new().with_style(|s| {
+            s.width(2.0).background(engine_ui::style::Fill::Linear {
+                from: Colors::brass_light(),
+                to: Colors::brass_dark().fade(0.0),
+                angle_deg: 90.0,
+            })
+        }))
 }
 
 fn prompt() -> El {
@@ -209,6 +320,7 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
     let el = El::new()
         .class("screen")
         .with_style(|s| s.pick(Pick::Ignore))
+        .child(compass())
         .child(who())
         .child(when_where())
         .child(quest())

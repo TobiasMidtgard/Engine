@@ -1024,6 +1024,26 @@ fn step_aside_for_menus(world: &mut World) {
     }
 }
 
+/// Which HUD screen the world markers belong to: they fade in and out with it and behind its
+/// panels. A game with its own HUD names it here (`host`) with the ids of its panels.
+#[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MarkerSettings {
+    /// The HUD screen's key.
+    pub host: String,
+    /// Ids of the elements in it that markers fade behind.
+    pub panels: Vec<String>,
+}
+
+impl Default for MarkerSettings {
+    fn default() -> Self {
+        Self {
+            host: "hud".into(),
+            panels: HUD_PANELS.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+}
+
 /// HUD panels world markers fade behind.
 const HUD_PANELS: [&str; 7] = [
     "hud_vitals",
@@ -1036,7 +1056,11 @@ const HUD_PANELS: [&str; 7] = [
 ];
 
 fn markers_update(world: &mut World) {
-    let hud = screens::find_screen(world, "hud").map_or(0.0, |e| {
+    let settings = world
+        .get_resource::<MarkerSettings>()
+        .cloned()
+        .unwrap_or_default();
+    let hud = screens::find_screen(world, &settings.host).map_or(0.0, |e| {
         let presence = world.get::<Screen>(e).map_or(0.0, |s| s.presence);
         let shown = world
             .get::<Node>(e)
@@ -1050,9 +1074,10 @@ fn markers_update(world: &mut World) {
     });
     let hud = hud * wheel;
     // HUD panels in front of a marker: the marker fades so the panel stays readable.
-    let panels: Vec<Rect> = screens::find_screen(world, "hud")
+    let panels: Vec<Rect> = screens::find_screen(world, &settings.host)
         .map(|root| {
-            HUD_PANELS
+            settings
+                .panels
                 .iter()
                 .filter_map(|id| screens::find_in(world, root, id))
                 .filter_map(|e| world.get::<ComputedNode>(e).map(|c| c.rect))

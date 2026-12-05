@@ -1,7 +1,7 @@
 //! `--tour <dir>`: shoots every screen headless, at 2560x1440 by default: the title, making a
 //! character (two origins), play in the yard, inside the farmhouse (the farmer at work), the
-//! inventory, the character sheet, the journal (the first quest), the saves, a quickload and
-//! the pause menu. Each shot waits for the people to be built.
+//! inventory, the character sheet, the journal (the first quest), the saves, a quickload,
+//! the pause menu and the map. Each shot waits for the people to be built.
 
 use std::path::PathBuf;
 
@@ -76,6 +76,19 @@ fn steps() -> Vec<Step> {
                 let _ = flow::begin(w);
                 let feet = w.resource::<stage::Site>().at(stage::SPAWN);
                 let _ = flow::spawn_hero(w, feet);
+                // A line as Audio would hand it to the subtitles (until voices exist).
+                w.insert_resource(engine::world::Subtitles {
+                    lines: vec![engine::world::HeardLine {
+                        speaker_name: crate::farmer::FARMER.into(),
+                        text: "Mind the gate, it sticks. Come in, the kettle's on.".into(),
+                        age_s: 1.0,
+                        secs: 4.0,
+                        loudness: 0.9,
+                        direction: Vec3::new(-0.6, 0.0, -1.0),
+                        ..Default::default()
+                    }],
+                    version: 1,
+                });
             },
             frames: 70,
             check: None,
@@ -87,6 +100,7 @@ fn steps() -> Vec<Step> {
                 // east window (and the first quest's "Find Ostrow" done by it).
                 // Looking north-east past the table toward the hearth: he stands right of the
                 // middle at his bench under the east window, the front wall out of the frame.
+                w.insert_resource(engine::world::Subtitles::default());
                 let feet = w.resource::<stage::Site>().at(DVec3::new(-8.6, 0.21, -8.4));
                 if let Ok(h) = flow::spawn_hero(w, feet) {
                     flow::face(w, h, Vec3::new(0.819, 0.0, -0.574));
@@ -168,6 +182,15 @@ fn steps() -> Vec<Step> {
                 let _ = engine_ui::screens::show(w, "pause", &json!({}));
             },
             frames: 20,
+            check: None,
+        },
+        Step {
+            name: "12_map",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                crate::map::open(w);
+            },
+            frames: 30,
             check: None,
         },
     ]

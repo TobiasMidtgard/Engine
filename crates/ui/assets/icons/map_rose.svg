@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <g fill="none" stroke="#3b2814" stroke-linecap="round">
+    <circle cx="64" cy="64" r="46" stroke-width="2.2"/>
+    <circle cx="64" cy="64" r="41" stroke-width="0.9"/>
+    <circle cx="64" cy="64" r="17" stroke-width="1.2"/>
+    <path d="M64 18 L64 23 M64 105 L64 110 M18 64 L23 64 M105 64 L110 64" stroke-width="2"/>
+    <path d="M31.5 31.5 L34.4 34.4 M96.5 31.5 L93.6 34.4 M31.5 96.5 L34.4 93.6 M96.5 96.5 L93.6 93.6" stroke-width="1.4"/>
+  </g>
+  <g stroke="#2c1f12" stroke-width="1.1" stroke-linejoin="round">
+    <!-- the diagonal points -->
+    <path d="M64 64 L86 42 L70 64 Z" fill="#c9a66b"/>
+    <path d="M64 64 L86 42 L64 58 Z" fill="#6f4c25"/>
+    <path d="M64 64 L42 42 L58 64 Z" fill="#6f4c25"/>
+    <path d="M64 64 L42 42 L64 58 Z" fill="#c9a66b"/>
+    <path d="M64 64 L42 86 L58 64 Z" fill="#c9a66b"/>
+    <path d="M64 64 L42 86 L64 70 Z" fill="#6f4c25"/>
+    <path d="M64 64 L86 86 L70 64 Z" fill="#6f4c25"/>
+    <path d="M64 64 L86 86 L64 70 Z" fill="#c9a66b"/>
+    <!-- the cardinal points -->
+    <path d="M64 6 L72 64 L64 64 Z" fill="#9b2a1e"/>
+    <path d="M64 6 L56 64 L64 64 Z" fill="#d6503a"/>
+    <path d="M64 122 L56 64 L64 64 Z" fill="#3b2814"/>
+    <path d="M64 122 L72 64 L64 64 Z" fill="#e8d6a8"/>
+    <path d="M122 64 L64 56 L64 64 Z" fill="#e8d6a8"/>
+    <path d="M122 64 L64 72 L64 64 Z" fill="#3b2814"/>
+    <path d="M6 64 L64 72 L64 64 Z" fill="#e8d6a8"/>
+    <path d="M6 64 L64 56 L64 64 Z" fill="#3b2814"/>
+  </g>
+  <circle cx="64" cy="64" r="4.2" fill="#d8ab58" stroke="#2c1f12" stroke-width="1.4"/>
+</svg>

@@ -7,7 +7,7 @@
 //! flat pad east of the village; `--yard` starts the farm alone on open grass instead (quick,
 //! for tests).
 //!
-//! Keys in play: I inventory, K character sheet, J journal, Esc pause, F5 quicksave, F9
+//! Keys in play: I inventory, K character sheet, J journal, M map, Esc pause, F5 quicksave, F9
 //! quickload, E take, search, open. Saves are the engine's save games, in the platform's save
 //! folder (`--saves <dir>` puts them elsewhere).
 //!
@@ -23,6 +23,7 @@
 mod farmer;
 mod flow;
 mod hud;
+mod map;
 mod mirror;
 mod saves;
 mod screens;
@@ -162,7 +163,8 @@ fn main() {
     engine_ui::kit::brass::install(&mut app.world.resource_mut::<engine_ui::Theme>());
     screens::register(&mut app);
     saves::register(&mut app);
-    app.add_systems(Startup, (stage::build, flow::start).chain())
+    map::register(&mut app);
+    app.add_systems(Startup, (stage::build, map::fill, flow::start).chain())
         .add_systems(
             Update,
             (
@@ -180,6 +182,7 @@ fn main() {
                 .chain(),
         )
         .add_systems(Update, (flow::title_camera, flow::create_camera))
+        .add_systems(Update, map::update.after(flow::keys))
         .add_systems(Last, flow::menu_pause);
     if let Some(dir) = args.tour.clone() {
         let only = std::env::args()

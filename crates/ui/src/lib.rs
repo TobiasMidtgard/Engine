@@ -18,6 +18,7 @@ pub mod items;
 pub mod kit;
 pub mod layout;
 pub mod loading;
+pub mod localmap;
 pub mod map;
 pub mod menus;
 pub mod node;
@@ -29,6 +30,7 @@ pub mod settings_help;
 pub mod shop;
 pub mod skills;
 pub mod style;
+pub mod subtitles;
 pub mod text;
 pub mod theme;
 pub mod title;
@@ -108,6 +110,7 @@ impl Plugin for UiPlugin {
             widgets::add_painters(&mut painters);
             hud::add_painters(&mut painters);
             map::add_painters(&mut painters);
+            localmap::add_painters(&mut painters);
             wheel::add_painters(&mut painters);
             skills::add_painters(&mut painters);
             crafting::add_painters(&mut painters);
@@ -121,6 +124,8 @@ impl Plugin for UiPlugin {
         app.init_resource::<items::ItemDatabase>()
             .init_resource::<dialogue::DialogueLibrary>()
             .init_resource::<map::MapData>()
+            .init_resource::<localmap::LocalMap>()
+            .init_resource::<hud::MarkerSettings>()
             .init_resource::<quests::QuestLog>()
             .init_resource::<skills::SkillTree>()
             .init_resource::<crafting::RecipeBook>()
@@ -329,6 +334,12 @@ fn register_types(app: &mut App) {
     .register_component::<hud::Minimap>(
         "Round minimap (paint: minimap) of the player's planet around them: span_deg, heading (path).",
     )
+    .register_component::<localmap::WorldCompass>(
+        "Heading strip at walking scale (paint: world_compass), turned by the camera: fov_deg, range_m (places), tracked (path of the tracked quest's title). Shows LocalMap places and world markers.",
+    )
+    .register_component::<localmap::LocalMapView>(
+        "Map sheet at walking scale (paint: local_map) of LocalMap: span_m across, span_range, center [x, z] (none follows the player), tracked. Wheel zooms, drag pans, Home recenters.",
+    )
     .register_component::<hud::Crosshair>("Crosshair (paint: crosshair): spread 0..1 or bind.")
     .register_component::<kit::brass::SocketState>(
         "What an item in a brass socket is doing (paint: brass_socket_state): cooldown, fill, acting, pips, ready, inert, color, label.",
@@ -341,6 +352,12 @@ fn register_types(app: &mut App) {
     .register_component::<hud::MarkerArrow>("The edge arrow inside a world marker.")
     .register_component::<hud::Marker>(
         "World marker: title, subtitle, icon, color, show_distance. Pair with WorldAnchor on a top-level node.",
+    )
+    .register_resource::<localmap::LocalMap>(
+        "The map at walking scale: title, subtitle, features [{kind (building, road, path, field, water, fence, wall, tree, rock, well, meadow), shape {shape: box {center [x, z], half [x, z], yaw} | line {points, width} | dot {at, radius}}, label}], places [{name, icon, at [x, z], discovered}], player {at, heading_deg}.",
+    )
+    .register_resource::<hud::MarkerSettings>(
+        "Which HUD screen the world markers belong to (host, default \"hud\"): they fade with it and behind its panels (panels: element ids).",
     )
     .register_resource::<map::MapData>(
         "The universe the map shows: galaxy, systems [{id, name, x, y, star_color, star_class, faction, discovered, planets [{id, name, kind, seed, radius_km, orbit_au, rings, moons, pois}]}], lanes, player {system, planet, lon, lat}, waypoint.",
@@ -382,6 +399,8 @@ pub fn ui_screens_system(world: &mut World) {
         "dialogue" => dialogue::dialogue_system,
         "hud" => hud::hud_system,
         "map" => map::map_system,
+        "local map" => localmap::localmap_system,
+        "subtitles" => subtitles::subtitles_system,
         "quests" => quests::quests_system,
         "wheel" => wheel::wheel_system,
         "skills" => skills::skills_system,
