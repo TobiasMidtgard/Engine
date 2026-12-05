@@ -3206,7 +3206,7 @@ impl MeshFeature {
                     && view
                         .lamp_shadows
                         .iter()
-                        .any(|l| l.reaches(i.center, i.radius))
+                        .any(|l| l.casts(i.center, i.radius))
             })
             .map(|(n, item)| {
                 let key = (u64::from(item.masked)) << 63
@@ -3226,7 +3226,7 @@ impl MeshFeature {
             let mut moved = false;
             for &(_, n) in &order {
                 let item = &self.items[n as usize];
-                if !lamp.reaches(item.center, item.radius) {
+                if !lamp.casts(item.center, item.radius) {
                     continue;
                 }
                 casters = casters

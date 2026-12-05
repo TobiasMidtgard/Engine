@@ -31,6 +31,10 @@ pub const LAMP_SHADOW_LAYERS: usize = MAX_LAMP_SHADOWS * LAMP_SHADOW_FACES;
 pub const LAMP_SHADOW_NEAR_M: f32 = 0.05;
 /// Lamps farther from the camera than this get no shadow map (meters past their range).
 pub const LAMP_SHADOW_REACH_M: f32 = 30.0;
+/// A caster this small (bounding radius, meters) holding a lamp is the lamp's own housing: a
+/// lantern's frame and glass, a candle's holder, a sconce. It casts no shadow from its own lamp
+/// ([`LampShadow::casts`]).
+pub const LAMP_HOUSING_M: f32 = 0.5;
 
 /// Each face's right, up and forward axes (`lamp_face_axes` in lib_frame.wgsl): +x, -x, +y,
 /// -y, +z, -z, right = forward × up.
@@ -81,9 +85,19 @@ impl LampShadow {
         (center - self.center).length_squared() < (self.range + radius) * (self.range + radius)
     }
 
+    /// Whether a caster with this camera-relative bounding sphere goes in the lamp's map: in its
+    /// reach, and not its housing (smaller than [`LAMP_HOUSING_M`] and holding the lamp). The
+    /// map sees out from the flame, so a lantern's frame round it would hide all but its open
+    /// top: a hanging lantern lit its ceiling and left the floor under it dark.
+    pub fn casts(&self, center: Vec3, radius: f32) -> bool {
+        self.reaches(center, radius)
+            && !(radius < LAMP_HOUSING_M
+                && (center - self.center).length_squared() < radius * radius)
+    }
+
     /// Whether a caster with this camera-relative bounding sphere shows in face `face`.
     pub fn face_holds(&self, face: usize, center: Vec3, radius: f32) -> bool {
-        self.reaches(center, radius) && self.frusta[face].intersects_sphere(center, radius)
+        self.casts(center, radius) && self.frusta[face].intersects_sphere(center, radius)
     }
 }
 
@@ -147,6 +161,26 @@ impl LampShadowSlots {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A lantern's frame round its flame casts nothing from it; the table under it, a jug
+    /// beside it and a sconce's flame outside its bracket still do.
+    #[test]
+    fn a_lamps_own_housing_casts_no_shadow() {
+        let lamp = LampShadow::new(0, DVec3::new(2.0, 1.7, 0.0), DVec3::ZERO, 8.0, true);
+        let at = lamp.center;
+        // The lantern: 0.2 m round, the flame a little under its middle.
+        assert!(!lamp.casts(at + Vec3::new(0.0, 0.05, 0.0), 0.2));
+        // The table under it, larger than a housing though the flame is in its sphere.
+        assert!(lamp.casts(at - Vec3::new(0.0, 0.9, 0.0), 1.2));
+        // A jug beside it, and a bracket the flame sits just outside of.
+        assert!(lamp.casts(at + Vec3::new(0.4, -0.2, 0.0), 0.12));
+        assert!(lamp.casts(at + Vec3::new(0.0, 0.0, 0.16), 0.15));
+        // Out of reach.
+        assert!(!lamp.casts(at + Vec3::new(20.0, 0.0, 0.0), 1.0));
+        for face in 0..LAMP_SHADOW_FACES {
+            assert!(!lamp.face_holds(face, at + Vec3::new(0.0, 0.05, 0.0), 0.2));
+        }
+    }
 
     /// A point seen by a face lands where lamp_shadow in lib_frame.wgsl looks for it: the
     /// face by the major axis, (right, up) / forward for its place, standard depth from the
