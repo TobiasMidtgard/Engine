@@ -74,6 +74,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<FootstepSamples>()
             .init_resource::<VoiceLibrary>()
             .init_resource::<recordings::Recordings>()
+            .init_resource::<woods::Canopy>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",

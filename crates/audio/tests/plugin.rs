@@ -1405,3 +1405,46 @@ fn a_wood_on_one_side_rustles_on_that_side() {
     assert!(r1 > 1.5 * l1, "on the right: L {l1} R {r1}");
     let _ = l0;
 }
+
+#[test]
+fn under_trees_the_crowns_catch_the_rain_and_drip_after_it_stops() {
+    use engine_audio::woods::Canopy;
+    use engine_world::{ForestCover, ForestQuery, ForestSample, WeatherState};
+    struct Beech;
+    impl ForestQuery for Beech {
+        fn sample(&self, _p: DVec3) -> Option<ForestSample> {
+            Some(ForestSample {
+                density: 0.9,
+                conifer: 0.0,
+            })
+        }
+    }
+    let mut app = app();
+    app.world.resource_mut::<AudioSettings>().woods = true;
+    app.insert_resource(ForestCover(std::sync::Arc::new(Beech)));
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+    {
+        let mut w = app.world.resource_mut::<WeatherState>();
+        w.precipitation_mm_h = 5.0;
+        w.precipitation_kind = engine_world::PrecipitationKind::Rain;
+    }
+    let mut heard = false;
+    for _ in 0..60 {
+        app.update();
+        heard |= app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .any(|c| c.name == "woods.rain");
+    }
+    assert!(heard, "rain on the crowns is heard");
+    assert!(app.world.resource::<Canopy>().interception > 0.5);
+    // Rain fills the crowns; once it stops they go on dripping.
+    for _ in 0..600 {
+        app.update();
+    }
+    app.world.resource_mut::<WeatherState>().precipitation_mm_h = 0.0;
+    let drips = record(&mut app, "drips", 90, |_, _| {});
+    assert!(rms(&drips) > 1e-4, "drips: {}", rms(&drips));
+}

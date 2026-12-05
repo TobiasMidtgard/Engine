@@ -519,6 +519,7 @@ pub(crate) fn weather_ambience(
     time: Res<Time>,
     strikes: Res<thunder::Strikes>,
     indoors: Option<Res<engine_world::Indoors>>,
+    canopy: Res<crate::woods::Canopy>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<AmbienceState>,
 ) {
@@ -592,7 +593,13 @@ pub(crate) fn weather_ambience(
         let id = state.rain;
         // Under a porch roof the rain falls a step away instead of on you.
         let porch = roof.is_some() && room.is_none();
-        audio.set_param(id, "intensity", rain * if porch { 0.75 } else { 1.0 });
+        // Under trees the crowns catch much of it (heard as patter and drips in `woods`).
+        let caught = 1.0 - canopy.interception;
+        audio.set_param(
+            id,
+            "intensity",
+            rain * caught * if porch { 0.75 } else { 1.0 },
+        );
         let total = mix.iter().sum::<f32>().max(1.0);
         for (i, name) in ["soft", "hard", "water", "metal"].into_iter().enumerate() {
             audio.set_param(id, name, mix[i] / total);

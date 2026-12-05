@@ -14,12 +14,17 @@
 //! and then rises 50 to 55 dB per decade (amplitude ∝ v^2.6). Spectra are by ear: leaf rustle
 //! 2 to 6 kHz with crisp clatter, conifer sough 0.4 to 1.5 kHz with the needle whistle near
 //! 200·v Hz (a 1 mm needle at a Strouhal number of 0.2), grass hiss 3 to 6 kHz.
+//!
+//! Under the trees the rain changes too ([`CanopyRainSound`]): the crowns catch most of it
+//! (broadleaf crowns intercept more than needles), so overhead it patters on the leaves, and
+//! below it falls as fewer, heavier drips that knock on the leaf litter and go on for minutes
+//! after the shower has passed, while the canopy drains.
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{Env, ForestCover};
 
-use crate::dsp::{Biquad, Noise, OnePole, Resonator, decay_coef, soft_clip};
+use crate::dsp::{Biquad, Noise, OnePole, Resonator, decay_coef, pan_gains, soft_clip};
 use crate::mixer::{Sound, VoiceId};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
@@ -295,6 +300,181 @@ fn grassy(material: &str) -> f32 {
     }
 }
 
+/// Rain on a canopy overhead and the drips falling from it. Stereo. Params: `intensity`
+/// (mm/h above the crowns), `broadleaf` and `conifer` (canopy overhead, 0..1), `wet` (how
+/// much water the crowns hold, 0..1: drips go on while it drains).
+pub struct CanopyRainSound {
+    fs: f32,
+    rng: Noise,
+    t: u32,
+    intensity: f32,
+    broadleaf: f32,
+    conifer: f32,
+    wet: f32,
+    target: [f32; 4],
+    patter: [Biquad; 2],
+    patter_lp: [Biquad; 2],
+    flicker: [f32; 2],
+    drips: Vec<Drip>,
+}
+
+#[derive(Clone, Copy)]
+struct Drip {
+    left: u32,
+    len: u32,
+    amp: f32,
+    knock: Biquad,
+    ring: Resonator,
+    gl: f32,
+    gr: f32,
+}
+
+/// Drips playing at once.
+const MAX_DRIPS: usize = 24;
+
+impl CanopyRainSound {
+    pub fn new(fs: f32, seed: u64) -> Self {
+        Self {
+            fs,
+            rng: Noise::new(seed ^ 0x6472_6970),
+            t: 0,
+            intensity: 0.0,
+            broadleaf: 0.0,
+            conifer: 0.0,
+            wet: 0.0,
+            target: [0.0; 4],
+            patter: [
+                Biquad::bandpass(fs, 3_000.0, 0.6),
+                Biquad::bandpass(fs, 3_400.0, 0.6),
+            ],
+            patter_lp: [Biquad::lowpass(fs, 7_000.0, 0.7); 2],
+            flicker: [0.0; 2],
+            drips: Vec::with_capacity(MAX_DRIPS),
+        }
+    }
+
+    /// Drips per second below a canopy holding `wet` water, `density` thick.
+    pub fn drip_rate(wet: f32, density: f32, mm_h: f32) -> f32 {
+        density * (10.0 * wet + 1.5 * mm_h.max(0.0).powf(0.6))
+    }
+
+    fn drip(&mut self) {
+        let fs = self.fs;
+        let rng = &mut self.rng;
+        // Big drops off the leaves: most land a few meters off on the litter; some close by,
+        // some on a leaf below that rings a little.
+        let near = rng.uniform().powi(2);
+        let amp = (0.04 + 0.2 * near) * rng.range(0.6, 1.0);
+        let (gl, gr) = pan_gains(rng.range(-1.0, 1.0));
+        let leaf = rng.chance(0.35);
+        let d = Drip {
+            left: (rng.range(0.0006, 0.0018) * fs) as u32,
+            len: 1,
+            amp,
+            knock: Biquad::bandpass(fs, rng.range(700.0, 1_800.0), 1.1),
+            ring: if leaf {
+                Resonator::new(fs, rng.range(1_800.0, 3_500.0), rng.range(0.015, 0.04))
+            } else {
+                Resonator::default()
+            },
+            gl,
+            gr,
+        };
+        let d = Drip { len: d.left, ..d };
+        if self.drips.len() < MAX_DRIPS {
+            self.drips.push(d);
+        } else if let Some(slot) = self
+            .drips
+            .iter_mut()
+            .find(|d| d.left == 0 && d.ring.quiet())
+        {
+            *slot = d;
+        }
+    }
+}
+
+impl Sound for CanopyRainSound {
+    fn channels(&self) -> usize {
+        2
+    }
+
+    fn set_param(&mut self, name: &str, value: f32) {
+        let v = value.max(0.0);
+        match name {
+            "intensity" => self.target[0] = v,
+            "broadleaf" => self.target[1] = v.min(1.0),
+            "conifer" => self.target[2] = v.min(1.0),
+            "wet" => self.target[3] = v.min(1.0),
+            _ => {}
+        }
+    }
+
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let frames = out.len() / 2;
+        let fs = self.fs;
+        for f in 0..frames {
+            if self.t.is_multiple_of(64) {
+                let k = 1.0 - (-64.0 / (0.8 * fs)).exp();
+                self.intensity += (self.target[0] - self.intensity) * k;
+                self.broadleaf += (self.target[1] - self.broadleaf) * k;
+                self.conifer += (self.target[2] - self.conifer) * k;
+                self.wet += (self.target[3] - self.wet) * k;
+            }
+            self.t = self.t.wrapping_add(1);
+            let i = self.intensity;
+            // Needles shed smaller, fewer drips than broad leaves.
+            let density = (self.broadleaf + 0.6 * self.conifer).min(1.0);
+            // Rain on the crowns: a busy patter, brighter and louder on broad leaves than on
+            // needles, which take the drops almost silently.
+            let crowns = self.broadleaf + 0.35 * self.conifer;
+            let patter = 0.03 * (i / 10.0).powf(0.55).min(2.2) * crowns;
+            let mut ch = [0.0f32; 2];
+            if patter > 1e-5 {
+                for (c, o) in ch.iter_mut().enumerate() {
+                    // Leaves struck one after another: the hiss flickers.
+                    if self.rng.uniform() < (400.0 * (i / 10.0).sqrt()).min(3_000.0) / fs {
+                        self.flicker[c] = self.rng.range(0.5, 1.0);
+                    }
+                    self.flicker[c] *= 0.996;
+                    let n = self.rng.white();
+                    let x = self.patter_lp[c].process(self.patter[c].process(n));
+                    *o += x * patter * (0.45 + 0.9 * self.flicker[c]);
+                }
+            }
+            if self.rng.uniform() * fs < Self::drip_rate(self.wet, density, i) {
+                self.drip();
+            }
+            for d in &mut self.drips {
+                let mut x = 0.0;
+                if d.left > 0 {
+                    let e = d.left as f32 / d.len as f32;
+                    x = self.rng.white() * d.amp * e;
+                    d.left -= 1;
+                }
+                let y = d.knock.process(x) * 2.0 + d.ring.process(x) * 0.5;
+                ch[0] += y * d.gl;
+                ch[1] += y * d.gr;
+            }
+            out[f * 2] = soft_clip(ch[0]);
+            out[f * 2 + 1] = soft_clip(ch[1]);
+        }
+        frames
+    }
+}
+
+/// How much of the rain the canopy over the listener catches (the rain bed is turned down by
+/// it), written by [`woods_wind`] and read by the weather ambience.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct Canopy {
+    /// Share of the rain caught overhead, 0..~0.8.
+    pub interception: f32,
+}
+
+/// Share of rain a canopy catches: broad leaves more than needles.
+pub fn interception(broadleaf: f32, conifer: f32) -> f32 {
+    (0.75 * broadleaf + 0.55 * conifer).min(0.85)
+}
+
 #[derive(Default)]
 pub(crate) struct WoodsState {
     sides: [VoiceId; 4],
@@ -302,6 +482,9 @@ pub(crate) struct WoodsState {
     next_scan: f64,
     next_creak: f64,
     rng: Option<Noise>,
+    canopy_rain: VoiceId,
+    /// Water held in the crowns overhead, 0..1.
+    wet: f32,
 }
 
 /// The four sides around the listener: offsets on the ground (north, east, south, west).
@@ -338,12 +521,14 @@ fn sample_side(env: &Env, forest: Option<&ForestCover>, at: DVec3, dir: (f64, f6
     s
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn woods_wind(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
     env: Env,
     forest: Option<Res<ForestCover>>,
     time: Res<Time>,
+    mut canopy: ResMut<Canopy>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<WoodsState>,
 ) {
@@ -352,14 +537,21 @@ pub(crate) fn woods_wind(
     if now < state.next_scan {
         return;
     }
+    let dt = if state.next_scan > 0.0 {
+        (now - state.next_scan + SCAN_INTERVAL) as f32
+    } else {
+        0.0
+    };
     state.next_scan = now + SCAN_INTERVAL;
     if !audio.is_running() || !settings.weather_ambience || !settings.woods {
-        for id in state.sides {
+        for id in state.sides.into_iter().chain([state.canopy_rain]) {
             if !id.is_none() {
                 audio.stop(id, 1.5);
             }
         }
         state.sides = [VoiceId::NONE; 4];
+        state.canopy_rain = VoiceId::NONE;
+        canopy.interception = 0.0;
         return;
     }
     let listener = audio.listener_position();
@@ -422,6 +614,58 @@ pub(crate) fn woods_wind(
         let trees = stand.broadleaf + stand.conifer;
         if trees > 0.35 && strongest.is_none_or(|s| stand.wind > s.0) {
             strongest = Some((stand.wind, at));
+        }
+    }
+
+    // Rain on the crowns overhead, and the drips under them.
+    let mut over = (0.0, 0.0);
+    for (dx, dz) in [(0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)] {
+        if let Some(f) = forest
+            .as_deref()
+            .and_then(|f| f.sample(listener + DVec3::new(dx, 0.0, dz)))
+        {
+            over.0 += f.density * (1.0 - f.conifer) / 5.0;
+            over.1 += f.density * f.conifer / 5.0;
+        }
+    }
+    let (broadleaf, conifer) = (over.0 * away, over.1 * away);
+    let w = &env.weather;
+    let rain = if w.is_raining() {
+        w.precipitation_mm_h
+    } else {
+        0.0
+    };
+    // The crowns fill in a minute of rain and drain over several after it stops.
+    let fill = (rain / 3.0).min(1.0);
+    let tau = if fill > state.wet { 60.0 } else { 300.0 };
+    state.wet += (fill - state.wet) * (1.0 - (-dt / tau).exp());
+    canopy.interception = interception(broadleaf, conifer);
+    let density = broadleaf + conifer;
+    let heard = density > 0.05 && (rain > 0.05 || state.wet > 0.03);
+    if heard && !audio.is_playing(state.canopy_rain) {
+        let seed = audio.next_seed();
+        state.canopy_rain = audio.play(
+            CanopyRainSound::new(fs, seed),
+            PlayOptions::ambience().outdoors().fade_in(2.0),
+        );
+        if !state.canopy_rain.is_none() {
+            cues.write(AudioCue {
+                voice: state.canopy_rain,
+                position: None,
+                name: "woods.rain".into(),
+                loudness: 0.2,
+            });
+        }
+    }
+    if !state.canopy_rain.is_none() {
+        let id = state.canopy_rain;
+        audio.set_param(id, "intensity", rain);
+        audio.set_param(id, "broadleaf", broadleaf);
+        audio.set_param(id, "conifer", conifer);
+        audio.set_param(id, "wet", state.wet);
+        if !heard {
+            audio.stop(id, 3.0);
+            state.canopy_rain = VoiceId::NONE;
         }
     }
 
@@ -511,6 +755,38 @@ mod tests {
         let mut bare = stand(6.0, 1.0, 0.0, 0.0);
         bare.leaves = 0.0;
         assert!(c(stand(6.0, 1.0, 0.0, 0.0)) > c(bare) * 1.3);
+    }
+
+    #[test]
+    fn under_leaves_the_rain_patters_overhead_and_drips_after_it_stops() {
+        let level = |mm: f32, broadleaf: f32, conifer: f32, wet: f32| {
+            let mut s = CanopyRainSound::new(FS, 4);
+            for (n, v) in [
+                ("intensity", mm),
+                ("broadleaf", broadleaf),
+                ("conifer", conifer),
+                ("wet", wet),
+            ] {
+                s.set_param(n, v);
+            }
+            s.intensity = mm;
+            s.broadleaf = broadleaf;
+            s.conifer = conifer;
+            s.wet = wet;
+            let mut out = vec![0.0; (6.0 * FS) as usize * 2];
+            s.fill(&mut out);
+            rms(&out[(FS as usize) * 2..])
+        };
+        assert!(level(5.0, 1.0, 0.0, 0.0) > 1.4 * level(5.0, 0.0, 1.0, 0.0));
+        // The shower has passed: the drips go on.
+        let after = level(0.0, 1.0, 0.0, 0.8);
+        let during = level(5.0, 1.0, 0.0, 1.0);
+        assert!(
+            after > 0.0005 && after < during,
+            "after {after}, during {during}"
+        );
+        assert_eq!(level(0.0, 1.0, 0.0, 0.0), 0.0);
+        assert!(interception(1.0, 0.0) > interception(0.0, 1.0));
     }
 
     #[test]

@@ -1151,3 +1151,64 @@ fn road_walk(after: bool) -> Scene {
     }
     s
 }
+
+/// Rain under the trees, before and after: a shower over a meadow, then under a beech wood,
+/// then the shower passes and the wood goes on dripping.
+#[test]
+#[ignore]
+fn render_canopy_rain_clips() {
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    crate::save_wav(&dir.join("wood_rain_before.wav"), &wood_rain(false).out, FS).unwrap();
+    crate::save_wav(&dir.join("wood_rain_after.wav"), &wood_rain(true).out, FS).unwrap();
+}
+
+fn wood_rain(after: bool) -> Scene {
+    use crate::woods::{CanopyRainSound, interception};
+    let mut s = Scene::new();
+    s.listener(DVec3::new(0.0, 1.6, 0.0));
+    let rain = s.play(
+        Box::new(RainSound::new(FS, 21)),
+        Bus::Ambience,
+        0.0,
+        None,
+        0.0,
+        true,
+        1.0,
+        1.0,
+    );
+    let canopy = after.then(|| {
+        s.play(
+            Box::new(CanopyRainSound::new(FS, 22)),
+            Bus::Ambience,
+            0.0,
+            None,
+            0.0,
+            true,
+            1.0,
+            1.0,
+        )
+    });
+    let set = |s: &mut Scene, id: VoiceId, name: &'static str, value: f32| {
+        s.cmd(Command::SetParam { id, name, value });
+    };
+    // (seconds, mm/h, beech overhead, water in the crowns)
+    for (secs, mm, beech, wet) in [
+        (6.0, 4.0, 0.0, 0.0),
+        (8.0, 4.0, 0.9, 1.0),
+        (8.0, 0.0, 0.9, 0.8),
+    ] {
+        let caught = if after { interception(beech, 0.0) } else { 0.0 };
+        set(&mut s, rain, "intensity", mm * (1.0 - caught));
+        set(&mut s, rain, "soft", 1.0);
+        if let Some(id) = canopy {
+            set(&mut s, id, "intensity", mm);
+            set(&mut s, id, "broadleaf", beech);
+            set(&mut s, id, "wet", wet);
+        }
+        s.run(secs);
+    }
+    s
+}
