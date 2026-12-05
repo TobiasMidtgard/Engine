@@ -30,6 +30,7 @@ mod acts;
 mod cast;
 mod chores;
 mod talk;
+mod trades;
 mod wounded;
 pub use acts::{
     BUCKET_THROW, CARRY, HANDS_UP, SHOUT, SHOUTING, SPRING, SPRINGING, SURRENDER, SURRENDER_DOWN,
@@ -37,6 +38,10 @@ pub use acts::{
 };
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND};
+pub use trades::{
+    BENCH_AHEAD, BENCH_HEIGHT, CHOP, CHOPPING, COOK, COOKING, COUNTER_HEIGHT, KNEEL_TO_PRAY, POT,
+    PRAY, PRAYING, RISE_FROM_PRAYER, SELL, SELLING, SERVE, SERVING, STALL_EDGE, WATCH, WATCHING,
+};
 pub use wounded::{LAME, SLING, SLUMP_BACK, SLUMP_DOWN, SLUMP_UP, SLUMPED, SLUMPED_SITTING};
 mod parkour;
 mod prone;
@@ -4353,6 +4358,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(talk::clips(s))
     .chain(cast::clips(s))
     .chain(acts::clips(s))
+    .chain(trades::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4759,6 +4765,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(chores::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
+            .chain(trades::states())
             .chain(wounded::states())
             .collect(),
             transitions: vec![
@@ -4901,6 +4908,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(chores::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
+            .chain(trades::transitions())
             .chain(wounded::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
@@ -4934,6 +4942,14 @@ fn down_and_kneel() -> Vec<TransitionDef> {
             RIFLE_AIM,
             RIFLE_FIRE,
             RIFLE_RELOAD,
+            COOKING,
+            CHOPPING,
+            SERVING,
+            SELLING,
+            WATCHING,
+            KNEEL_TO_PRAY,
+            PRAYING,
+            RISE_FROM_PRAYER,
         ])
         .map(|from| TransitionDef::new(from, COLLAPSE, downed(), 0.2))
         .collect();

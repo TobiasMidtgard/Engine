@@ -423,6 +423,13 @@ compresses and stretches.
   its water two-handed, the mouth at the fire at `water_release`; `shout` is a war cry (the
   face's `shout` curve opens the mouth wide), `spring` a leap from hiding into a fighting
   crouch.
+- **Villagers at work** (`build/humanoid/trades.rs`), each while its parameter is up, with
+  its tool from `tools.rs`: `cook` stirs a pot at `POT` with a ladle and tastes, `chop`
+  chops on a bench `BENCH_HEIGHT` high and `BENCH_AHEAD` ahead (a `chop` event each cut),
+  `serve` polishes a tankard over a counter `COUNTER_HEIGHT` high and holds it to the light,
+  `sell` leans on a stall's front edge (`STALL_EDGE`), offers, calls and beckons, `pray`
+  kneels with the hands together and the head bowed and gets up when it drops, `watch` stands
+  with a staff, the weight shifting, looking about.
 
 ## Using it
 
@@ -620,7 +627,8 @@ stands them up again, makes bodies already slumped or asleep start there, holds 
 across the belly standing and slumped, and limps a lame leg with no wound. `tests/acts.rs`
 takes a bandit with his sword up down to kneel with his hands up and back up, throws hands
 up on the trigger, carries a bucket on a straight arm and heaves it with both hands, and
-plays a war cry into a spring that leaves the ground.
+plays a war cry into a spring that leaves the ground. `tests/trades.rs` puts each trade
+in its state with its tool and back out, and kneels a priest to pray and stands her up.
 
 ## Not yet
 

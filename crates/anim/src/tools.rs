@@ -1,7 +1,9 @@
 //! Tools in a person's hands while they work a spot ([`crate::build::humanoid::HAMMER`],
 //! [`crate::build::humanoid::HOE`]): a smith's hand hammer in the right fist while `hammer`
 //! is up, a long-handled hoe while `hoe` is, its blade on the ground ahead of the fists
-//! (wherever the hoeing takes them). Taken up when the parameter rises, gone when it drops.
+//! (wherever the hoeing takes them); a ladle to `cook`, a kitchen knife to `chop`, a tankard
+//! and a cloth to `serve`, a staff to `watch` with ([`crate::build::humanoid::COOK`] and the
+//! rest). Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
 use engine_render::{MeshRenderer, Shape, StandardMaterial};
@@ -10,8 +12,8 @@ use engine_world::animation::AnimationParams;
 use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
-use crate::build::humanoid::{HAMMER, HOE};
-use crate::build::weapons::GRIP;
+use crate::build::humanoid::{CHOP, COOK, HAMMER, HOE, SERVE, WATCH};
+use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
 use crate::xform::Xf;
 
@@ -20,6 +22,11 @@ use crate::xform::Xf;
 pub enum Tool {
     Hammer,
     Hoe,
+    Ladle,
+    Knife,
+    /// A tankard in the left hand, a cloth in the right.
+    Tankard,
+    Staff,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -56,6 +63,105 @@ fn iron() -> StandardMaterial {
         .with_roughness(0.5)
 }
 
+/// A ladle's handle leaves the little-finger side of the fist, tipped toward the fingers, so
+/// the bowl hangs below a hand held over the pot.
+const LADLE_DIR: Vec3 = Vec3::new(0.0, -0.55, 0.835);
+/// A staff's length above and below the fist, m.
+const STAFF_UP: f32 = 0.42;
+const STAFF_DOWN: f32 = 1.12;
+
+/// The parts of a small held tool: (bone, shape, material, offset and rotation in the fist).
+fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Quat)> {
+    let cyl = |radius: f32, height: f32| Shape::Cylinder {
+        radius,
+        height,
+        segments: 12,
+    };
+    let along = |dir: Vec3| Quat::from_rotation_arc(Vec3::Y, dir.normalize());
+    match tool {
+        Tool::Ladle => {
+            let d = LADLE_DIR.normalize();
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.011, 0.42),
+                    wood(),
+                    GRIP + d * 0.15,
+                    along(d),
+                ),
+                (
+                    "hand_r",
+                    Shape::Sphere {
+                        radius: 0.045,
+                        segments: 12,
+                    },
+                    iron(),
+                    GRIP + d * 0.37,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
+        Tool::Knife => {
+            let d = BLADE_AXIS.normalize();
+            let edge = BLADE_EDGE.normalize();
+            let blade = Quat::from_mat3(&Mat3::from_cols(edge.cross(d), d, edge)).normalize();
+            vec![
+                ("hand_r", cyl(0.014, 0.11), wood(), GRIP + d * 0.0, along(d)),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.003, 0.17, 0.035],
+                    },
+                    StandardMaterial::hex(0xbfc3c8)
+                        .with_metallic(1.0)
+                        .with_roughness(0.3),
+                    GRIP + d * 0.14 + edge * 0.008,
+                    blade,
+                ),
+            ]
+        }
+        Tool::Tankard => {
+            // The tankard upright by its handle in the left fist (its body toward the palm),
+            // a folded cloth in the right.
+            let up = HANDLE_AXIS.normalize();
+            let pewter = StandardMaterial::hex(0x9a9a94)
+                .with_metallic(0.9)
+                .with_roughness(0.35);
+            vec![
+                (
+                    "hand_l",
+                    cyl(0.045, 0.14),
+                    pewter,
+                    GRIP + Vec3::X * 0.065 + up * 0.01,
+                    along(-up),
+                ),
+                (
+                    "hand_r",
+                    Shape::RoundedCuboid {
+                        size: [0.06, 0.11, 0.07],
+                        radius: 0.012,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0xd8d0bd).with_roughness(0.95),
+                    GRIP,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
+        _ => {
+            // Upright in the fist, its foot on the ground beside the right foot.
+            let up = HANDLE_AXIS.normalize();
+            vec![(
+                "hand_r",
+                cyl(0.017, STAFF_UP + STAFF_DOWN),
+                wood(),
+                GRIP + up * (0.5 * (STAFF_UP - STAFF_DOWN)),
+                along(up),
+            )]
+        }
+    }
+}
+
 /// Take tools up and put them away as the work parameters change.
 #[allow(clippy::type_complexity)]
 pub(crate) fn take_up_tools(
@@ -78,6 +184,14 @@ pub(crate) fn take_up_tools(
             Some(Tool::Hammer)
         } else if params.get(HOE) > 0.5 {
             Some(Tool::Hoe)
+        } else if params.get(COOK) > 0.5 {
+            Some(Tool::Ladle)
+        } else if params.get(CHOP) > 0.5 {
+            Some(Tool::Knife)
+        } else if params.get(SERVE) > 0.5 {
+            Some(Tool::Tankard)
+        } else if params.get(WATCH) > 0.5 {
+            Some(Tool::Staff)
         } else {
             None
         };
@@ -177,6 +291,43 @@ pub(crate) fn take_up_tools(
                             ))
                             .id(),
                     );
+                }
+            }
+            Some(tool @ (Tool::Ladle | Tool::Knife | Tool::Tankard | Tool::Staff)) => {
+                for (bone, shape, material, offset, rotation) in held_parts(tool) {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                BoneAttachment::new(person, bone)
+                                    .with_offset(offset, rotation)
+                                    .in_fist(),
+                            ))
+                            .id(),
+                    );
+                }
+                if held.is_none() {
+                    let (side, name, axis) = match tool {
+                        Tool::Ladle => (1, "ladle", LADLE_DIR),
+                        Tool::Knife => (1, "knife", BLADE_AXIS),
+                        Tool::Tankard => (0, "tankard", HANDLE_AXIS),
+                        _ => (1, "staff", HANDLE_AXIS),
+                    };
+                    let preset = match presets.as_deref() {
+                        Some(p) => p.get(name),
+                        None => GripPresets::builtin().get(name),
+                    };
+                    commands
+                        .entity(person)
+                        .insert(HeldItems::default().hold_preset(
+                            side,
+                            preset.handle(axis.normalize(), 0.0),
+                            name,
+                            &preset,
+                        ));
+                    gripped = true;
                 }
             }
             None => {}

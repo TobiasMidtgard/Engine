@@ -1,10 +1,12 @@
 //! Renders the RPG's people, offscreen: talking (lip sync, moods, gestures, the conversation
 //! camera), first person with a body, casting, the badly hurt (slumped by a fire, an arm
-//! in a sling, a lame leg), people in lamplight, and NPC acts (giving up, a bucket carried
-//! and thrown at a fire, a war cry, a leap from hiding).
+//! in a sling, a lame leg), people in lamplight, NPC acts (giving up, a bucket carried
+//! and thrown at a fire, a war cry, a leap from hiding), and villagers at work (a cook at the
+//! hearth, chopping at a bench, a tankard polished behind a counter, a stall-keeper calling,
+//! prayer at an altar, a watchman at his post).
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -13,8 +15,9 @@
 
 use engine_anim::AnimationPlugin;
 use engine_anim::build::humanoid::{
-    CARRY, CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNELING_PARAM, LAME, SHOUT, SLING,
-    SLUMP_BACK, SLUMPED, SPRING, SURRENDER, THROW, THROW_RELEASE, WEAPON_DROP,
+    BENCH_AHEAD, BENCH_HEIGHT, CARRY, CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNELING_PARAM,
+    CHOP, COOK, COUNTER_HEIGHT, LAME, POT, PRAY, SELL, SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED,
+    SPRING, STALL_EDGE, SURRENDER, THROW, THROW_RELEASE, WATCH, WEAPON_DROP,
 };
 use engine_anim::first_person::FirstPersonView;
 use engine_anim::talk::ConversationCamera;
@@ -691,6 +694,301 @@ fn main() {
                 near(&s, kneel) + DVec3::new(-0.3, 1.25, -1.0),
                 s.head(kneel),
             );
+        }
+        "trades" => {
+            // Villagers at the spots NPC AI sends them to, 2 m apart, all facing -Z: a cook
+            // stirring a pot over the hearth, chopping at a kitchen bench, polishing a tankard
+            // behind a counter, a stall-keeper leaning on her stall, prayer at an altar, a
+            // watchman at his post. `off`: the same people standing at the same spots.
+            let xs = [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0];
+            let params = [COOK, CHOP, SERVE, SELL, PRAY, WATCH];
+            let names = ["cook", "chop", "serve", "sell", "pray", "watch"];
+            let people: Vec<Entity> = xs
+                .iter()
+                .enumerate()
+                .map(|(i, &x)| s.person(DVec3::new(x, 0.0, 0.0), 0.0, 101 + i as u64))
+                .collect();
+            let w = &mut s.app.world;
+            let wood = || StandardMaterial::hex(0x7a5a3a).with_roughness(0.8);
+            let dark_wood = || StandardMaterial::hex(0x4e3826).with_roughness(0.85);
+            let iron = || {
+                StandardMaterial::hex(0x2c2b2a)
+                    .with_metallic(0.7)
+                    .with_roughness(0.55)
+            };
+            let cloth = |c| StandardMaterial::hex(c).with_roughness(0.9);
+            let ball = |w: &mut World, at: DVec3, r: f32, m: StandardMaterial| {
+                part(
+                    w,
+                    at,
+                    Shape::Sphere {
+                        radius: r,
+                        segments: 12,
+                    },
+                    m,
+                    Quat::IDENTITY,
+                )
+            };
+            let rod = |w: &mut World, at: DVec3, r: f32, h: f32, m: StandardMaterial| {
+                part(
+                    w,
+                    at,
+                    Shape::Cylinder {
+                        radius: r,
+                        height: h,
+                        segments: 14,
+                    },
+                    m,
+                    Quat::IDENTITY,
+                )
+            };
+            // The hearth: a pot over the fire on a tripod, its middle under where the ladle
+            // stirs.
+            let o = DVec3::new(xs[0], 0.0, 0.0);
+            let pot = o + DVec3::new(POT.x as f64, 0.0, POT.z as f64 - 0.12);
+            campfire(w, pot);
+            rod(w, pot + DVec3::Y * 0.58, 0.25, 0.34, iron());
+            part(
+                w,
+                pot + DVec3::Y * 0.75,
+                Shape::Cylinder {
+                    radius: 0.22,
+                    height: 0.01,
+                    segments: 20,
+                },
+                StandardMaterial::hex(0x8a5a2a).with_roughness(0.4),
+                Quat::IDENTITY,
+            );
+            for k in 0..3 {
+                let a = k as f64 / 3.0 * std::f64::consts::TAU + 0.5;
+                let foot = pot + DVec3::new(0.45 * a.cos(), 0.0, 0.45 * a.sin());
+                let top = pot + DVec3::Y * 1.25;
+                let mid = (foot + top) * 0.5;
+                let dir = (top - foot).normalize().as_vec3();
+                part(
+                    w,
+                    mid,
+                    Shape::Cylinder {
+                        radius: 0.02,
+                        height: (top - foot).length() as f32,
+                        segments: 8,
+                    },
+                    dark_wood(),
+                    Quat::from_rotation_arc(Vec3::Y, dir),
+                );
+            }
+            // The kitchen bench, a board and a carrot on it, a bowl.
+            let o = DVec3::new(xs[1], 0.0, 0.0);
+            let bench = BENCH_HEIGHT as f64;
+            let near = -(BENCH_AHEAD as f64);
+            cuboid(
+                w,
+                o + DVec3::new(0.0, bench * 0.5, near - 0.3),
+                [1.3, bench as f32, 0.6],
+                wood(),
+            );
+            cuboid(
+                w,
+                o + DVec3::new(0.0, bench + 0.015, near - 0.13),
+                [0.42, 0.03, 0.26],
+                StandardMaterial::hex(0xb08a5a).with_roughness(0.7),
+            );
+            for k in 0..5 {
+                rod(
+                    w,
+                    o + DVec3::new(-0.02 - 0.03 * k as f64, bench + 0.045, near - 0.12),
+                    0.018,
+                    0.025,
+                    cloth(0xe07020),
+                );
+            }
+            ball(
+                w,
+                o + DVec3::new(-0.42, bench + 0.06, near - 0.25),
+                0.11,
+                StandardMaterial::hex(0x9a7a5a).with_roughness(0.6),
+            );
+            // The counter, a keg and tankards on it.
+            let o = DVec3::new(xs[2], 0.0, 0.0);
+            let top = COUNTER_HEIGHT as f64;
+            cuboid(
+                w,
+                o + DVec3::new(0.0, top * 0.5, near - 0.28),
+                [1.6, top as f32, 0.56],
+                dark_wood(),
+            );
+            part(
+                w,
+                o + DVec3::new(0.55, top + 0.2, near - 0.35),
+                Shape::Cylinder {
+                    radius: 0.17,
+                    height: 0.4,
+                    segments: 16,
+                },
+                wood(),
+                Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+            );
+            for k in 0..3 {
+                rod(
+                    w,
+                    o + DVec3::new(-0.6 + 0.13 * k as f64, top + 0.07, near - 0.3),
+                    0.04,
+                    0.14,
+                    StandardMaterial::hex(0x8f8f8a)
+                        .with_metallic(0.8)
+                        .with_roughness(0.4),
+                );
+            }
+            // The stall: a table of goods under an awning.
+            let o = DVec3::new(xs[3], 0.0, 0.0);
+            let (edge_y, edge_z) = (STALL_EDGE.x as f64, -(STALL_EDGE.y as f64));
+            cuboid(
+                w,
+                o + DVec3::new(0.0, edge_y * 0.5, edge_z - 0.35),
+                [1.6, edge_y as f32, 0.7],
+                wood(),
+            );
+            for (k, c) in [0xb02a20, 0xd8b030, 0x6a9a30].into_iter().enumerate() {
+                let x = -0.5 + 0.5 * k as f64;
+                cuboid(
+                    w,
+                    o + DVec3::new(x, edge_y + 0.04, edge_z - 0.4),
+                    [0.38, 0.08, 0.32],
+                    StandardMaterial::hex(0x9a7a50).with_roughness(0.85),
+                );
+                for j in 0..6 {
+                    let (dx, dz) = ((j % 3) as f64 * 0.1 - 0.1, (j / 3) as f64 * 0.1 - 0.05);
+                    ball(
+                        w,
+                        o + DVec3::new(x + dx, edge_y + 0.12, edge_z - 0.4 + dz),
+                        0.045,
+                        StandardMaterial::hex(c).with_roughness(0.5),
+                    );
+                }
+            }
+            for x in [-0.8, 0.8] {
+                for z in [edge_z - 0.05, edge_z - 0.7] {
+                    rod(w, o + DVec3::new(x, 1.1, z), 0.03, 2.2, dark_wood());
+                }
+            }
+            part(
+                w,
+                o + DVec3::new(0.0, 2.15, edge_z - 0.3),
+                Shape::Cuboid {
+                    size: [1.75, 0.02, 1.1],
+                },
+                cloth(0xc0402a),
+                Quat::from_rotation_x(-0.18),
+            );
+            // The altar, candles on it.
+            let o = DVec3::new(xs[4], 0.0, 0.0);
+            cuboid(
+                w,
+                o + DVec3::new(0.0, 0.5, -1.15),
+                [1.1, 1.0, 0.5],
+                StandardMaterial::hex(0xb8b0a0).with_roughness(0.8),
+            );
+            cuboid(
+                w,
+                o + DVec3::new(0.0, 1.015, -1.15),
+                [1.2, 0.03, 0.55],
+                cloth(0xe8e2d0),
+            );
+            for x in [-0.4, 0.4] {
+                rod(
+                    w,
+                    o + DVec3::new(x, 1.13, -1.15),
+                    0.025,
+                    0.2,
+                    cloth(0xf0ead8),
+                );
+                ball(
+                    w,
+                    o + DVec3::new(x, 1.26, -1.15),
+                    0.018,
+                    StandardMaterial::hex(0xffc060).with_emissive([1.0, 0.7, 0.3], 30.0),
+                );
+                w.spawn((
+                    PointLight {
+                        intensity_lm: 120.0,
+                        color: [1.0, 0.7, 0.4],
+                        range: 4.0,
+                        ..Default::default()
+                    },
+                    Transform::from_translation(o + DVec3::new(x, 1.3, -1.15)),
+                ));
+            }
+            // The watch post: a post with a lantern, beside the watchman.
+            let o = DVec3::new(xs[5], 0.0, 0.0);
+            rod(w, o + DVec3::new(0.75, 1.2, -0.35), 0.07, 2.4, dark_wood());
+            cuboid(
+                w,
+                o + DVec3::new(0.62, 2.1, -0.35),
+                [0.22, 0.05, 0.08],
+                dark_wood(),
+            );
+            cuboid(
+                w,
+                o + DVec3::new(0.54, 1.95, -0.35),
+                [0.12, 0.18, 0.12],
+                StandardMaterial::hex(0xffd080).with_emissive([1.0, 0.75, 0.4], 6.0),
+            );
+            s.ready();
+            if !off {
+                for (&e, p) in people.iter().zip(params) {
+                    s.set(e, p, 1.0);
+                }
+            }
+            let near = |s: &Stage, e: Entity| s.app.world.get::<Transform>(e).unwrap().translation;
+            // From ahead and up a little to the left, over whatever they work at.
+            let close = |at: DVec3, low: bool| {
+                if low {
+                    (
+                        at + DVec3::new(-1.3, 1.25, -2.4),
+                        at + DVec3::new(0.0, 0.75, -0.2),
+                    )
+                } else {
+                    (
+                        at + DVec3::new(-1.3, 1.85, -2.4),
+                        at + DVec3::new(0.0, 1.05, -0.2),
+                    )
+                }
+            };
+            // Two moments each: a little into the work, and the second beat of it (a taste,
+            // the tankard held up, the offer, kneeling in prayer, a look the other way); the
+            // stall-keeper's beckon and the watchman's other look come later.
+            let mut t = 0.0;
+            for (beat, until) in [(0, 2.2), (1, 4.75), (2, 6.9)] {
+                s.run(until - t);
+                t = until;
+                for (i, &e) in people.iter().enumerate() {
+                    let wanted = match beat {
+                        2 => matches!(i, 1 | 3 | 5),
+                        _ => true,
+                    };
+                    if !wanted {
+                        continue;
+                    }
+                    let (eye, at) = close(near(&s, e), i == 4);
+                    s.shoot(
+                        &out.join(format!("trades_{}_{beat}_{when}.png", names[i])),
+                        eye,
+                        at,
+                    );
+                }
+                if beat == 1 {
+                    s.shoot(
+                        &out.join(format!("trades_all_{when}.png")),
+                        DVec3::new(0.0, 2.6, -13.0),
+                        DVec3::new(0.0, 0.9, -0.5),
+                    );
+                    s.shoot(
+                        &out.join(format!("trades_pray_face_{when}.png")),
+                        near(&s, people[4]) + DVec3::new(-0.35, 0.95, -0.9),
+                        s.head(people[4]),
+                    );
+                }
+            }
         }
         other => panic!("unknown mode {other}"),
     }
