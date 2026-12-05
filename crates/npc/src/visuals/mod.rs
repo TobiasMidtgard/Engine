@@ -214,6 +214,9 @@ fn species_color(s: Species) -> u32 {
         Species::Sheep => 0xd9d1bf,
         Species::Dog => 0x6e5639,
         Species::Bear => 0x4a3222,
+        // A bay horse, a red fox.
+        Species::Horse => 0x6b3f22,
+        Species::Fox => 0xb5591f,
     }
 }
 

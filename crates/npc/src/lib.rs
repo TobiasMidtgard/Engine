@@ -21,6 +21,7 @@ pub mod faction;
 pub mod features;
 pub mod grenade;
 pub mod guard;
+pub mod habitat;
 pub mod instinct;
 pub mod intent_body;
 pub mod learning;
@@ -123,6 +124,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<OpponentModels>()
             .init_resource::<WildlifeSettings>()
             .init_resource::<seed::SeedsGiven>()
+            .init_resource::<habitat::AmbientCells>()
             .register_component::<Npc>(
                 "An AI fighter: home and patrol radius, active flag, preferred range override. \
                  Adds skills, perception, weapon, vitals, faction and runtime state.",
@@ -305,6 +307,7 @@ impl Plugin for NpcPlugin {
             // Crowds fill their districts off the fixed step (spawning there would add a sync
             // point to the simulation).
             .add_systems(Update, crowd::fill_districts)
+            .add_systems(Update, habitat::keep_ambient_life)
             // Re-anchoring: what NPCs and animals keep in world space follows the world.
             .add_systems(
                 PostUpdate,

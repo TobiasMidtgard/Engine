@@ -83,6 +83,21 @@ fn style(species: Species) -> Option<FurStyle> {
             stiffness: 0.75,
             ..base
         },
+        // Short and sleek.
+        Species::Horse => FurStyle {
+            length: 0.012,
+            density: 300.0,
+            tip: [1.05, 1.02, 0.98],
+            ..base
+        },
+        // Long and soft, paler at the tips.
+        Species::Fox => FurStyle {
+            length: 0.04,
+            density: 300.0,
+            tip: [1.2, 1.12, 1.0],
+            stiffness: 0.75,
+            ..base
+        },
     })
 }
 

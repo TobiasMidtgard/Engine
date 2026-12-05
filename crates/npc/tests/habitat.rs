@@ -1,0 +1,291 @@
+//! Ambient life (the Valley's roads): animals placed round the player by what the land is,
+//! the season and the hour. Birds and hares in the open by day, foxes and deer at night, sheep
+//! and horses at grass in summer but not in snow, nothing popping up beside the player, the
+//! same animals for the same place and hour, and those far behind let go.
+
+use std::sync::Arc;
+
+use engine_core::prelude::*;
+use engine_core::time::TimeSource;
+use engine_npc::habitat::{Ambient, AmbientLife};
+use engine_npc::wildlife::{Animal, Species};
+use engine_npc::*;
+use engine_world::{
+    CoverCell, CoverKind, ForestCover, ForestQuery, ForestSample, GameClock, GroundCover,
+    LocomotionState, PrecipitationKind, SimulationFocus, WeatherState, WorldPlugin, WorldShift,
+    WorldShiftSet,
+};
+
+fn app() -> App {
+    let mut app = App::new();
+    app.world.resource_mut::<EngineConfig>().headless = true;
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual {
+            step_secs: 1.0 / 60.0,
+        });
+    app.add_plugins((WorldPlugin, NpcPlugin));
+    for (_, schedule) in app.world.resource_mut::<Schedules>().iter_mut() {
+        schedule.set_executor(engine_core::ecs::schedule::SingleThreadedExecutor::new());
+    }
+    app
+}
+
+/// Woods east of x = 80 (broadleaf), open land west of it.
+struct EastWoods;
+impl ForestQuery for EastWoods {
+    fn sample(&self, p: DVec3) -> Option<ForestSample> {
+        (p.x > 80.0).then_some(ForestSample {
+            density: 0.85,
+            conifer: 0.1,
+        })
+    }
+}
+
+/// June (`summer`) or January, at `hour`, frozen.
+fn clock(summer: bool, hour: f64) -> GameClock {
+    // The first day is the spring equinox (day of year 80): June is ~85 days on, January ~295.
+    GameClock {
+        timescale: 0.0,
+        ..GameClock::at(if summer { 85 } else { 295 }, hour)
+    }
+}
+
+fn world(app: &mut App, clock: GameClock, woods: bool, turf: bool) -> Entity {
+    app.world.insert_resource(AmbientLife::default());
+    app.world.insert_resource(clock);
+    if woods {
+        app.world.insert_resource(ForestCover(Arc::new(EastWoods)));
+    }
+    if turf {
+        let mut cover = GroundCover::around(DVec2::ZERO, 600.0, 4.0);
+        cover.grid.fill(CoverCell {
+            kind: CoverKind::Turf,
+            height_m: 0.08,
+            density: 0.9,
+            ..Default::default()
+        });
+        app.world.insert_resource(cover);
+    }
+    app.world
+        .spawn((
+            Transform::default(),
+            SimulationFocus::default(),
+            LocomotionState::default(),
+        ))
+        .id()
+}
+
+/// Every ambient animal: where it appeared, its species.
+#[derive(Default)]
+struct Seen {
+    first: Vec<(Entity, Species, DVec3)>,
+}
+
+fn run(app: &mut App, frames: u32, seen: &mut Seen, focus: Entity) -> f64 {
+    let mut nearest = f64::INFINITY;
+    for _ in 0..frames {
+        app.update();
+        let f = app.world.get::<Transform>(focus).unwrap().translation;
+        let mut q = app.world.query::<(Entity, &Transform, &Animal, &Ambient)>();
+        for (e, t, a, _) in q.iter(&app.world) {
+            if !seen.first.iter().any(|s| s.0 == e) {
+                let p = t.translation;
+                nearest = nearest.min(DVec2::new(p.x - f.x, p.z - f.z).length());
+                seen.first.push((e, a.species, p));
+            }
+        }
+    }
+    nearest
+}
+
+fn count(seen: &Seen, s: Species) -> usize {
+    seen.first.iter().filter(|x| x.1 == s).count()
+}
+
+fn census(seen: &Seen) -> String {
+    let mut out = String::new();
+    for s in Species::ALL {
+        let n = count(seen, s);
+        if n > 0 {
+            out += &format!("{} {n}, ", s.name());
+        }
+    }
+    out
+}
+
+#[test]
+fn birds_by_day_foxes_by_night_and_none_beside_the_player() {
+    let mut day = app();
+    let focus = world(&mut day, clock(true, 12.0), true, false);
+    let mut noon = Seen::default();
+    let nearest = run(&mut day, 150, &mut noon, focus);
+    let n = census(&noon);
+    eprintln!("summer noon: {n}");
+    assert!(noon.first.len() >= 8, "a summer noon has life: {n}");
+    assert!(count(&noon, Species::Bird) > 0, "birds by day: {n}");
+    assert_eq!(count(&noon, Species::Fox), 0, "no fox at noon: {n}");
+    assert_eq!(count(&noon, Species::Wolf), 0, "no wolves by day: {n}");
+    // Nothing kept grazes open land with no farm or turf.
+    assert_eq!(
+        count(&noon, Species::Sheep) + count(&noon, Species::Horse),
+        0
+    );
+    assert!(
+        nearest >= 40.0 - 4.0,
+        "none appears beside the player ({nearest:.1} m)"
+    );
+    assert!(noon.first.len() <= AmbientLife::default().max_animals + 24);
+
+    let mut night = app();
+    let focus = world(&mut night, clock(true, 23.5), true, false);
+    let mut dark = Seen::default();
+    run(&mut night, 150, &mut dark, focus);
+    let n = census(&dark);
+    eprintln!("summer night: {n}");
+    assert_eq!(count(&dark, Species::Bird), 0, "no birds at night: {n}");
+    assert!(
+        count(&dark, Species::Fox) + count(&dark, Species::Rabbit) + count(&dark, Species::Deer)
+            > 0,
+        "foxes, hares or deer at night: {n}"
+    );
+    // The woods (east) hold woodland animals, the open land birds and hares.
+    let east = |s: &Seen, sp: Species| s.first.iter().filter(|x| x.1 == sp && x.2.x > 80.0).count();
+    assert_eq!(
+        east(&noon, Species::Bird),
+        0,
+        "no field birds in the closed woods: {n}"
+    );
+}
+
+#[test]
+fn stock_grazes_in_summer_and_stays_in_in_snow_and_winter() {
+    let mut summer = app();
+    let focus = world(&mut summer, clock(true, 11.0), false, true);
+    let mut s = Seen::default();
+    run(&mut summer, 150, &mut s, focus);
+    let n = census(&s);
+    eprintln!("summer pasture: {n}");
+    assert!(count(&s, Species::Sheep) > 0, "sheep at grass in June: {n}");
+
+    let mut snowy = app();
+    let focus = world(&mut snowy, clock(true, 11.0), false, true);
+    {
+        let mut w = snowy.world.resource_mut::<WeatherState>();
+        w.precipitation_kind = PrecipitationKind::Snow;
+        w.precipitation_mm_h = 2.0;
+    }
+    let mut s = Seen::default();
+    run(&mut snowy, 150, &mut s, focus);
+    let n = census(&s);
+    assert_eq!(
+        count(&s, Species::Sheep) + count(&s, Species::Horse),
+        0,
+        "in in snow: {n}"
+    );
+
+    let mut winter = app();
+    let focus = world(&mut winter, clock(false, 11.0), false, true);
+    let mut s = Seen::default();
+    run(&mut winter, 150, &mut s, focus);
+    let n = census(&s);
+    assert_eq!(
+        count(&s, Species::Sheep),
+        0,
+        "no sheep at grass in January: {n}"
+    );
+}
+
+#[test]
+fn the_same_place_and_hour_hold_the_same_animals() {
+    let take = || {
+        let mut a = app();
+        let focus = world(&mut a, clock(true, 6.0), true, false);
+        let mut s = Seen::default();
+        run(&mut a, 120, &mut s, focus);
+        let mut v: Vec<(String, i64, i64)> = s
+            .first
+            .iter()
+            .map(|x| {
+                (
+                    x.1.name().to_string(),
+                    x.2.x.round() as i64,
+                    x.2.z.round() as i64,
+                )
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    let a = take();
+    assert!(!a.is_empty());
+    assert_eq!(a, take());
+}
+
+#[test]
+fn animals_far_behind_are_let_go_and_new_ones_met_ahead() {
+    let mut a = app();
+    let focus = world(&mut a, clock(true, 12.0), false, false);
+    let mut s = Seen::default();
+    run(&mut a, 120, &mut s, focus);
+    let before: Vec<Entity> = s.first.iter().map(|x| x.0).collect();
+    assert!(!before.is_empty());
+    a.world.get_mut::<Transform>(focus).unwrap().translation = DVec3::new(900.0, 0.0, 0.0);
+    let mut ahead = Seen::default();
+    run(&mut a, 120, &mut ahead, focus);
+    let left = before
+        .iter()
+        .filter(|e| a.world.get_entity(**e).is_ok())
+        .count();
+    assert_eq!(left, 0, "{left} of {} still kept far behind", before.len());
+    assert!(
+        ahead.first.iter().any(|x| x.2.x > 600.0),
+        "new life met ahead: {}",
+        census(&ahead)
+    );
+}
+
+/// A shift to write once, in `WorldShiftSet::Write` as the engine's floating origin does.
+#[derive(Resource)]
+struct ShiftNow(Option<WorldShift>);
+
+fn shift_now(world: &mut World) {
+    if let Some(s) = world
+        .get_resource_mut::<ShiftNow>()
+        .and_then(|mut n| n.0.take())
+    {
+        world.write_message(s);
+    }
+}
+
+#[test]
+fn a_moved_origin_keeps_the_same_fields_and_their_animals() {
+    let mut a = app();
+    a.add_systems(PostUpdate, shift_now.in_set(WorldShiftSet::Write));
+    let focus = world(&mut a, clock(true, 12.0), false, false);
+    let mut s = Seen::default();
+    run(&mut a, 120, &mut s, focus);
+    let before = s.first.len();
+    assert!(before > 0);
+    a.world
+        .insert_resource(ShiftNow(Some(WorldShift::translate(DVec3::new(
+            -4000.0, 0.0, 2500.0,
+        )))));
+    run(&mut a, 120, &mut s, focus);
+    let f = a.world.get::<Transform>(focus).unwrap().translation;
+    assert!(
+        (f.x + 4000.0).abs() < 1.0,
+        "the focus moved with the origin: {f}"
+    );
+    assert_eq!(
+        s.first.len(),
+        before,
+        "nothing new appears where the same fields already hold their animals"
+    );
+    let kept = s
+        .first
+        .iter()
+        .filter(|x| a.world.get_entity(x.0).is_ok())
+        .count();
+    assert_eq!(kept, before, "and none is let go");
+}

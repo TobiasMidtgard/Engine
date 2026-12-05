@@ -182,7 +182,7 @@ pub(super) fn parts(
             Species::Rabbit => 0.03,
             Species::Bird => 0.015,
             Species::Boar => 0.07,
-            Species::Sheep | Species::Dog | Species::Bear => 0.07,
+            Species::Sheep | Species::Dog | Species::Bear | Species::Horse | Species::Fox => 0.07,
         },
         segments: 6,
     };
@@ -327,7 +327,9 @@ pub(super) fn animal(i: &Input, m: &mut Motion) -> Pose {
         }
         Species::Rabbit => rabbit(i, m, &k, &mut out),
         Species::Bird => bird(i, m, &k, &mut out),
-        Species::Sheep | Species::Dog | Species::Bear => unreachable!("posed on its rig"),
+        Species::Sheep | Species::Dog | Species::Bear | Species::Horse | Species::Fox => {
+            unreachable!("posed on its rig")
+        }
     }
     for p in &mut out.0 {
         p.pos *= scale;

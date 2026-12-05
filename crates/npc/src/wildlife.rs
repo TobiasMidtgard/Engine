@@ -69,10 +69,15 @@ pub enum Species {
     Dog,
     /// Brown bear: sleeps in its den, warns, bluffs and charges ([`crate::den::Denned`]).
     Bear,
+    /// A farm's horse out at grass in its paddock: tame, grazes with the others.
+    Horse,
+    /// Red fox: out at dawn, dusk and night, alone, mousing in the meadow (listens, then
+    /// leaps); slips away from people at 50 m.
+    Fox,
 }
 
 impl Species {
-    pub const ALL: [Species; 8] = [
+    pub const ALL: [Species; 10] = [
         Species::Deer,
         Species::Rabbit,
         Species::Wolf,
@@ -81,6 +86,8 @@ impl Species {
         Species::Sheep,
         Species::Dog,
         Species::Bear,
+        Species::Horse,
+        Species::Fox,
     ];
 
     pub fn name(self) -> &'static str {
@@ -93,6 +100,8 @@ impl Species {
             Species::Sheep => "sheep",
             Species::Dog => "dog",
             Species::Bear => "bear",
+            Species::Horse => "horse",
+            Species::Fox => "fox",
         }
     }
 
@@ -103,6 +112,8 @@ impl Species {
             Species::Sheep => (Species::Boar, 0.95),
             Species::Dog => (Species::Wolf, 0.82),
             Species::Bear => (Species::Boar, 1.7),
+            Species::Horse => (Species::Deer, 1.25),
+            Species::Fox => (Species::Wolf, 0.55),
             s => (s, 1.0),
         }
     }
@@ -214,6 +225,29 @@ impl Species {
                 stamina_regen: 1.0 / 15.0,
                 bite: 35.0,
             },
+            // Tame: walks off from someone at a couple of metres, and only if hurried.
+            Species::Horse => Traits {
+                sight: 45.0,
+                hearing: 1.4,
+                smell: 0.0,
+                flight: 3.0,
+                health: 160.0,
+                stamina_drain: 1.0 / 20.0,
+                stamina_regen: 1.0 / 12.0,
+                bite: 0.0,
+            },
+            // Keen ears (it hears voles under the grass), and a fox that knows people keeps
+            // well clear of them.
+            Species::Fox => Traits {
+                sight: 45.0,
+                hearing: 1.8,
+                smell: 60.0,
+                flight: 50.0,
+                health: 25.0,
+                stamina_drain: 1.0 / 16.0,
+                stamina_regen: 1.0 / 10.0,
+                bite: 0.0,
+            },
         }
     }
 
@@ -309,6 +343,28 @@ impl Species {
                 step_height: 0.5,
                 ..NpcMotor::default()
             },
+            Species::Horse => NpcMotor {
+                walk_speed: 1.4,
+                run_speed: 5.0,
+                sprint_speed: 13.0,
+                acceleration: 10.0,
+                turn_rate: 4.0,
+                radius: 0.5,
+                height: 1.6,
+                step_height: 0.5,
+                ..NpcMotor::default()
+            },
+            Species::Fox => NpcMotor {
+                walk_speed: 1.1,
+                run_speed: 5.5,
+                sprint_speed: 13.0,
+                acceleration: 22.0,
+                turn_rate: 10.0,
+                radius: 0.18,
+                height: 0.4,
+                step_height: 0.3,
+                ..NpcMotor::default()
+            },
         }
     }
 
@@ -362,6 +418,18 @@ impl Species {
                 size: [0.15, 0.25],
                 stride: 1.1,
             },
+            Species::Horse => Footfall {
+                kind: FootKind::Hoof,
+                mass_kg: 500.0,
+                size: [0.12, 0.14],
+                stride: 1.5,
+            },
+            Species::Fox => Footfall {
+                kind: FootKind::Paw,
+                mass_kg: 6.0,
+                size: [0.045, 0.055],
+                stride: 0.45,
+            },
         }
     }
 
@@ -375,6 +443,8 @@ impl Species {
             Species::Sheep => 0.85,
             Species::Dog => 0.65,
             Species::Bear => 1.05,
+            Species::Horse => 1.55,
+            Species::Fox => 0.38,
         }
     }
 }
@@ -447,6 +517,8 @@ impl Animal {
                 Species::Sheep => 15.0,
                 Species::Dog => 25.0,
                 Species::Bear => 50.0,
+                Species::Horse => 25.0,
+                Species::Fox => 40.0,
             },
             skittishness: 1.0,
             male: false,
@@ -604,9 +676,17 @@ impl DayPart {
 }
 
 /// Deer and boar keep the day's hours ([`DayPart`]); rabbits bed down in the dark, wolves
-/// hunt through it.
+/// hunt through it (and a fox is out at dawn, dusk and night: see [`fox_out`]).
 fn keeps_hours(species: Species) -> bool {
-    matches!(species, Species::Deer | Species::Boar)
+    matches!(species, Species::Deer | Species::Boar | Species::Fox)
+}
+
+/// Between a fox's leaps on voles while it hunts the meadow (s, its own clock).
+pub const FOX_POUNCE_S: (f64, f64) = (50.0, 150.0);
+
+/// A fox is about at dawn, dusk and through the night, and lies up by day.
+pub fn fox_out(part: DayPart) -> bool {
+    matches!(part, DayPart::Night | DayPart::Dawn | DayPart::Dusk)
 }
 
 /// How far ahead of an animal's middle its muzzle reaches with its head down (m): it stands
@@ -621,6 +701,8 @@ fn drink_reach(species: Species, young: bool) -> f64 {
         Species::Sheep => 0.7,
         Species::Dog => 0.6,
         Species::Bear => 1.0,
+        Species::Horse => 1.2,
+        Species::Fox => 0.3,
     };
     if young { full * 0.6 } else { full }
 }
@@ -746,6 +828,9 @@ impl AnimalState {
 #[derive(Component, Debug, Clone, Default)]
 pub struct AnimalMind {
     pub state: AnimalState,
+    /// A fox: when it next leaps on a vole it has heard under the grass (animal clock; 0 not
+    /// listening yet).
+    pub pounce_at: f64,
     /// Animal clock time the state started.
     pub since: f64,
     /// What it is watching or running from, and when it last sensed it (animal clock).
@@ -1259,6 +1344,7 @@ type AnimalItem<'a> = (
         Option<&'a mut Denned>,
         Option<&'a mut GuardDog>,
         Option<&'a Folded>,
+        Option<&'a crate::habitat::Ambient>,
     ),
 );
 
@@ -1387,7 +1473,8 @@ pub(crate) fn animal_think(
         list.sort_by_key(|m| m.entity);
     }
     let mut drags: Vec<(Entity, DVec3, Quat)> = Vec::new();
-    for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, (.., folded)) in q.iter()
+    for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, (_, _, _, folded, _)) in
+        q.iter()
     {
         let ago = |at: Option<f64>| at.map(|at| (clock.now - at).max(0.0));
         snaps.insert(
@@ -1455,7 +1542,7 @@ pub(crate) fn animal_think(
         mut nav,
         bird,
         mut anim,
-        (mut raider, mut denned, mut guard_dog, folded),
+        (mut raider, mut denned, mut guard_dog, folded, ambient),
     ) in &mut q
     {
         let dt = clock.dt;
@@ -1501,8 +1588,13 @@ pub(crate) fn animal_think(
                 loco.velocity = b.velocity;
             }
             let respawn = w.settings.respawn_secs;
-            // A farm's sheep killed stays killed.
-            if respawn > 0.0 && folded.is_none() && now - mind.since > respawn as f64 {
+            // A farm's sheep killed stays killed, and so does ambient life (its cell stays empty
+            // a while: crate::habitat).
+            if respawn > 0.0
+                && folded.is_none()
+                && ambient.is_none()
+                && now - mind.since > respawn as f64
+            {
                 let a = mind.random() * TAU;
                 let r = animal.range * (0.5 + 0.4 * mind.random());
                 let mut p = home + DVec3::new((a.cos() * r) as f64, 0.0, (a.sin() * r) as f64);
@@ -2418,6 +2510,22 @@ pub(crate) fn animal_think(
                 name: "rear".into(),
             });
         }
+        // A fox nosing about the meadow listens, then leaps on what it heard (every minute or
+        // two).
+        if species == Species::Fox && mind.state == AnimalState::Graze {
+            if mind.pounce_at <= 0.0 {
+                mind.pounce_at = now + 20.0 + 100.0 * mind.random() as f64;
+            } else if now >= mind.pounce_at {
+                mind.pounce_at =
+                    now + FOX_POUNCE_S.0 + (FOX_POUNCE_S.1 - FOX_POUNCE_S.0) * mind.random() as f64;
+                triggers.write(AnimationTrigger {
+                    entity: e,
+                    name: "pounce".into(),
+                });
+            }
+        } else if species == Species::Fox {
+            mind.pounce_at = 0.0;
+        }
         if let Some(mut a) = anim {
             let head_down = matches!(
                 mind.state,
@@ -2766,7 +2874,9 @@ fn decide(
     // ---------------------------------------------------------------- calm life
     // Deer and boar bed down at midday and in the dark (`DayPart`); rabbits in the dark;
     // wolves are about at night.
-    let bed_time = if keeps_hours(species) {
+    let bed_time = if species == Species::Fox {
+        mind.day.is_some_and(|d| !fox_out(d))
+    } else if keeps_hours(species) {
         mind.day.is_some_and(DayPart::bed_time)
     } else {
         night && species == Species::Rabbit

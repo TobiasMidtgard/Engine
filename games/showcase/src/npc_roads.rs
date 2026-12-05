@@ -71,6 +71,10 @@ fn fill_nav_roads(
 
 /// After this frame's shift has moved the road graph (so roads added now are already in the
 /// new frame).
+///
+/// Animals along the roads too (`engine_npc::habitat`): placed round the player by what the
+/// land is, the season and the hour.
 pub fn add(app: &mut App) {
+    app.insert_resource(engine_npc::habitat::AmbientLife::default());
     app.add_systems(PostUpdate, fill_nav_roads.after(WorldShiftSet::Apply));
 }

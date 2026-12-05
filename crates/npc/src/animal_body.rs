@@ -29,6 +29,8 @@ pub fn kind_of(species: Species) -> Option<&'static str> {
         Species::Dog => Some("dog"),
         Species::Sheep => Some("sheep"),
         Species::Bear => Some("bear"),
+        Species::Horse => Some("horse"),
+        Species::Fox => Some("fox"),
         Species::Bird => None,
     }
 }
@@ -44,6 +46,8 @@ pub fn withers(animal: &Animal) -> Option<f32> {
         Species::Dog => 0.6,
         Species::Sheep => 0.7,
         Species::Bear => 1.0,
+        Species::Horse => 1.6,
+        Species::Fox => 0.4,
         Species::Bird => return None,
     };
     if animal.young {
