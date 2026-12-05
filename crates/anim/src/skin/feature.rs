@@ -72,6 +72,7 @@ use engine_render::features::{
     FeatureStats, FrameContext, GpuShared, GrowBuffer, PrepareOut, RenderFeature, RenderPhase,
 };
 use engine_render::frame::ViewData;
+use engine_render::lamp_shadows::{LAMP_SHADOW_FACES, LAMP_SHADOW_LAYERS, MAX_LAMP_SHADOWS};
 use engine_render::mesh_feature::MeshInstance;
 use engine_render::settings::RenderSettings;
 use engine_render::shadows::{MAX_CASCADES, ShadowTiles};
@@ -962,6 +963,14 @@ pub struct SkinningFeature {
     /// Items per inset shadow map (`ViewData::shadow_insets`): the casters each person's own
     /// sun shadow map keeps (`ShadowInset::casts`).
     inset_shadow: Vec<Vec<u32>>,
+    /// Items per lamp shadow face (`slot * LAMP_SHADOW_FACES + face`), the casters in each
+    /// lamp's reach; whether a slot's people moved, came or went since its faces were drawn;
+    /// and what stood there then (an order-free hash of where each was and how it stood).
+    lamp_shadow: Vec<Vec<u32>>,
+    lamp_changed: [bool; MAX_LAMP_SHADOWS],
+    lamp_casters: [u64; MAX_LAMP_SHADOWS],
+    /// Per item this frame: where it stands and how, to the nearest few millimeters.
+    item_pose: Vec<u64>,
     stats: FeatureStats,
 }
 
@@ -1413,6 +1422,42 @@ impl SkinningFeature {
         true
     }
 
+    /// Each lamp shadow face's casters, and whether each lamp's people changed since its
+    /// faces were last drawn (`lamp_shadow_changed`).
+    fn lamp_shadow_lists(&mut self, view: &ViewData) {
+        if self.lamp_shadow.len() < LAMP_SHADOW_LAYERS {
+            self.lamp_shadow.resize_with(LAMP_SHADOW_LAYERS, Vec::new);
+        }
+        self.lamp_changed = [false; MAX_LAMP_SHADOWS];
+        for lamp in &view.lamp_shadows {
+            let slot = lamp.slot;
+            if slot >= MAX_LAMP_SHADOWS {
+                continue;
+            }
+            let mut stood = 0u64;
+            for (i, item) in self.items.iter().enumerate() {
+                if !item.casts || !lamp.reaches(item.center, item.radius) {
+                    continue;
+                }
+                // Order-free: the same people in any order hash the same.
+                stood = stood.wrapping_add(self.item_pose[i]);
+                for face in 0..LAMP_SHADOW_FACES {
+                    if lamp.face_holds(face, item.center, item.radius) {
+                        self.lamp_shadow[slot * LAMP_SHADOW_FACES + face].push(i as u32);
+                    }
+                }
+            }
+            self.lamp_changed[slot] = stood != self.lamp_casters[slot];
+            self.lamp_casters[slot] = stood;
+        }
+        // A slot no lamp holds now forgets what stood there, so a lamp taking it draws anew.
+        for slot in 0..MAX_LAMP_SHADOWS {
+            if !view.lamp_shadows.iter().any(|l| l.slot == slot) {
+                self.lamp_casters[slot] = 0;
+            }
+        }
+    }
+
     fn parts_of(&self, item: &Instance) -> &[Part] {
         let start = item.part_base as usize;
         &self.parts[start..start + item.part_count as usize]
@@ -1687,6 +1732,10 @@ impl RenderFeature for SkinningFeature {
         for s in &mut self.inset_shadow {
             s.clear();
         }
+        for s in &mut self.lamp_shadow {
+            s.clear();
+        }
+        self.item_pose.clear();
         if let Some(surfaces) = &mut self.surfaces {
             surfaces.frame += 1;
         }
@@ -1841,7 +1890,8 @@ impl RenderFeature for SkinningFeature {
             // Limbs swing beyond the bind-pose bounds.
             let radius = slot.radius * scale * 1.35 + 0.25;
             let visible = view.frustum.intersects_sphere(center, radius);
-            let casts = shadows && renderer.cast_shadows;
+            let in_lamp_reach = view.lamp_shadows.iter().any(|l| l.reaches(center, radius));
+            let casts = (shadows || in_lamp_reach) && renderer.cast_shadows;
             if !visible && !casts {
                 culled += 1;
                 continue;
@@ -1924,6 +1974,21 @@ impl RenderFeature for SkinningFeature {
                     push(sm.first, sm.count, surface_of(sm.surface as usize));
                 }
             }
+            // Where it stands and how, for the lamps' cached shadow maps: the joints' and the
+            // body's positions to the nearest 2 cm (a breath doesn't redraw a lamp's six faces;
+            // a step, a turn or a gesture does).
+            let snap = |v: f32| (v * 50.0).round() as i32 as u32 as u64;
+            let mut stance = mix_bits(
+                snap(center.x) ^ snap(center.y) << 21 ^ snap(center.z) << 42 ^ u64::from(index),
+            );
+            if in_lamp_reach {
+                for j in &self.joint_data[joint_base as usize..] {
+                    stance = mix_bits(
+                        stance ^ snap(j[0][3]) ^ snap(j[1][3]) << 21 ^ snap(j[2][3]) << 42,
+                    );
+                }
+            }
+            self.item_pose.push(stance);
             self.items.push(Instance {
                 mesh: index,
                 out_base,
@@ -1981,6 +2046,10 @@ impl RenderFeature for SkinningFeature {
                 }
             }
         }
+
+        // Lamp shadows: each lamp's cube faces hold the people in its reach. A slot is drawn
+        // again when they moved (a step, a gesture), came or went.
+        self.lamp_shadow_lists(view);
 
         // Upload.
         let device = &gpu.device;
@@ -2195,6 +2264,22 @@ impl RenderFeature for SkinningFeature {
         }
     }
 
+    fn draw_lamp_shadow(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        lamp: usize,
+        face: usize,
+        _ctx: &FrameContext,
+    ) {
+        if let Some(list) = self.lamp_shadow.get(lamp * LAMP_SHADOW_FACES + face) {
+            self.draw_depth(pass, list);
+        }
+    }
+
+    fn lamp_shadow_changed(&self, lamp: usize) -> bool {
+        self.lamp_changed.get(lamp).copied().unwrap_or(false)
+    }
+
     fn stats(&self) -> FeatureStats {
         self.stats
     }
@@ -2211,6 +2296,14 @@ impl RenderFeature for SkinningFeature {
             "static_waste_mb": self.statics.as_ref().map_or(0.0, |s| s.waste as f64 / 1048576.0),
         })
     }
+}
+
+/// A 64-bit mix (SplitMix64's finalizer).
+fn mix_bits(x: u64) -> u64 {
+    let mut z = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
 }
 
 #[cfg(test)]

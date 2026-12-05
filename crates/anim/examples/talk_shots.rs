@@ -488,6 +488,72 @@ fn main() {
                 );
             }
         }
+        "lamp" => {
+            // Night by a campfire and a lantern on a post before a wall: two people by the
+            // fire, one walking past between it and the wall. `off` draws people into no
+            // lamp's shadow map (as before people cast lamp shadows).
+            let suns: Vec<Entity> = s
+                .app
+                .world
+                .query_filtered::<Entity, With<DirectionalLight>>()
+                .iter(&s.app.world)
+                .collect();
+            for e in suns {
+                s.app.world.despawn(e);
+            }
+            {
+                let mut a = s.app.world.resource_mut::<AmbientLight>();
+                a.color = [0.55, 0.65, 1.0];
+                a.brightness = 0.04;
+            }
+            let cam = s.camera;
+            s.app.world.get_mut::<Camera>(cam).unwrap().exposure = Exposure::Manual { ev100: 3.2 };
+            let w = &mut s.app.world;
+            let plaster = StandardMaterial::hex(0xb9ab92).with_roughness(0.92);
+            cuboid(w, DVec3::new(0.0, 1.6, -2.6), [9.0, 3.2, 0.3], plaster);
+            let wood = StandardMaterial::hex(0x4a3524).with_roughness(0.85);
+            cuboid(w, DVec3::new(2.2, 1.1, -1.4), [0.12, 2.2, 0.12], wood);
+            cuboid(w, DVec3::new(2.05, 2.12, -1.4), [0.42, 0.06, 0.06], wood);
+            w.spawn((
+                PointLight {
+                    intensity_lm: 1600.0,
+                    color: [1.0, 0.75, 0.45],
+                    range: 9.0,
+                    radius: 0.04,
+                },
+                Transform::from_translation(DVec3::new(1.88, 1.92, -1.4)),
+            ));
+            campfire(w, DVec3::new(-0.3, 0.0, 1.9));
+            let a = s.person(DVec3::new(-1.2, 0.0, 0.7), std::f32::consts::PI - 0.5, 81);
+            let b = s.person(DVec3::new(0.7, 0.0, 0.6), std::f32::consts::PI + 0.6, 82);
+            let walker = s.person(
+                DVec3::new(-2.6, 0.0, -1.2),
+                -std::f32::consts::FRAC_PI_2,
+                83,
+            );
+            s.ready();
+            if off {
+                let mut q = s.app.world.query::<&mut engine_anim::SkinnedMeshRenderer>();
+                for mut r in q.iter_mut(&mut s.app.world) {
+                    r.cast_shadows = false;
+                }
+            }
+            let _ = (a, b);
+            s.run(1.5);
+            for (k, secs) in [0.8, 1.4, 1.4].into_iter().enumerate() {
+                s.walk(&[walker], 1.1, secs);
+                s.shoot(
+                    &out.join(format!("lamp_{k}_{when}.png")),
+                    DVec3::new(0.5, 1.9, 6.8),
+                    DVec3::new(-0.1, 1.15, -0.8),
+                );
+            }
+            s.shoot(
+                &out.join(format!("lamp_close_{when}.png")),
+                DVec3::new(-3.4, 1.5, 3.2),
+                DVec3::new(-0.4, 1.1, -0.9),
+            );
+        }
         "limp_film" => {
             // Old Sorrel, lame in the left leg, beside someone sound, walking toward the camera
             // as it backs away with them: frames for a film.
