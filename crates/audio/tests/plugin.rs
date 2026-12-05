@@ -1630,3 +1630,49 @@ fn a_wolf_bites_and_a_boar_gores_instead_of_swinging_swords() {
         }
     }
 }
+
+#[test]
+fn people_about_outdoors_near_you_are_heard_as_a_street_crowd() {
+    use engine_audio::Crowd;
+    use engine_audio::crowd::{RoomCrowd, STREET};
+    use engine_world::Appearance;
+    let mut app = app();
+    let ears = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)))
+        .id();
+    // Five at a market 12 m off, two far up the road.
+    for i in 0..5 {
+        app.world.spawn((
+            Appearance::default(),
+            Transform::from_xyz(10.0 + i as f64, 0.0, 6.0),
+        ));
+    }
+    for i in 0..2 {
+        app.world.spawn((
+            Appearance::default(),
+            Transform::from_xyz(0.0, 0.0, 200.0 + i as f64),
+        ));
+    }
+    for _ in 0..40 {
+        app.update();
+    }
+    let street = |app: &mut App| -> Vec<(u32, f64)> {
+        app.world
+            .query::<(&RoomCrowd, &Crowd, &Transform)>()
+            .iter(&app.world)
+            .filter(|(r, _, _)| r.room == STREET)
+            .map(|(_, c, t)| (c.people, t.translation.x))
+            .collect()
+    };
+    let got = street(&mut app);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0, 5);
+    assert!((got[0].1 - 12.0).abs() < 0.6, "{got:?}");
+    // Walk up the road: the market falls out of reach and the two there are no crowd.
+    *app.world.get_mut::<Transform>(ears).unwrap() = Transform::from_xyz(0.0, 1.6, 190.0);
+    for _ in 0..40 {
+        app.update();
+    }
+    assert_eq!(street(&mut app)[0].0, 2);
+}

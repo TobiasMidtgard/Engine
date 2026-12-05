@@ -473,13 +473,17 @@ const PANIC_BED: &str = "fetched/audio/ambience/crowd/ienba_panic_491405.ogg";
 /// RMS a recorded bed is brought to before the crowd's level (`crowd_level_db`, -3.8 dB for
 /// 20 people) sets it: a full taproom around you sits near -21 dBFS, under close voices.
 const BED_RMS: f32 = 0.14;
+/// The [`RoomCrowd::room`] of the crowd of people about outdoors near the listener.
+pub const STREET: &str = "outdoors";
+/// People outdoors this close to the listener make up the street crowd, m.
+const STREET_REACH_M: f64 = 30.0;
 /// How often rooms are counted, seconds.
 const COUNT_EVERY_S: f64 = 0.5;
 
 /// On a [`Crowd`] this module made for a room (see [`room_crowds`]).
 #[derive(Component, Debug, Clone)]
 pub struct RoomCrowd {
-    /// The room's name.
+    /// The room's name, or [`STREET`] for the people about outdoors near you.
     pub room: String,
 }
 
@@ -497,6 +501,7 @@ pub(crate) fn room_crowds(
     spots: Query<(&GlobalTransform, &UseSpot, &SpotTaken)>,
     placed: Query<(Entity, &GlobalTransform), (With<Crowd>, Without<RoomCrowd>)>,
     mut made: Query<(Entity, &RoomCrowd, &mut Crowd, &mut Transform)>,
+    audio: Res<Audio>,
     mut next: Local<f64>,
 ) {
     let now = time.real_elapsed_secs_f64();
@@ -538,13 +543,18 @@ pub(crate) fn room_crowds(
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(e, _)| e)
     });
+    let listener = audio.listener_position();
     let mut counts: Vec<(usize, u32)> = Vec::new();
+    let mut street: Vec<engine_core::math::DVec3> = Vec::new();
     for (e, g) in &people {
         if Some(e) == me || asleep.contains(&e) {
             continue;
         }
-        let Some(room) = indoors.room_at(g.translation() + engine_core::math::DVec3::Y * 0.9)
-        else {
+        let p = g.translation();
+        let Some(room) = indoors.room_at(p + engine_core::math::DVec3::Y * 0.9) else {
+            if p.distance(listener) < STREET_REACH_M {
+                street.push(p);
+            }
             continue;
         };
         let i = indoors
@@ -559,7 +569,24 @@ pub(crate) fn room_crowds(
     }
     // Update or remove the crowds made before.
     let mut have: Vec<String> = Vec::new();
+    let (street_mid, street_half) = spread(&street);
     for (e, rc, mut crowd, mut t) in &mut made {
+        if rc.room == STREET {
+            let n = street.len() as u32;
+            if crowd.people != n {
+                crowd.people = n;
+            }
+            if n > 0 {
+                if t.translation.distance(street_mid) > 1.0 {
+                    t.translation = street_mid;
+                }
+                if (crowd.half_extents - street_half).abs().max_element() > 1.0 {
+                    crowd.half_extents = street_half;
+                }
+            }
+            have.push(STREET.into());
+            continue;
+        }
         let Some(i) = indoors.rooms.iter().position(|r| r.name == rc.room) else {
             commands.entity(e).despawn();
             continue;
@@ -577,6 +604,23 @@ pub(crate) fn room_crowds(
             t.translation = center;
         }
         have.push(rc.room.clone());
+    }
+    // The people about outdoors near you: one crowd at their middle.
+    if street.len() >= 3 && !have.iter().any(|h| h == STREET) {
+        commands.spawn((
+            Name::new("crowd outdoors"),
+            RoomCrowd {
+                room: STREET.into(),
+            },
+            Crowd {
+                people: street.len() as u32,
+                half_extents: street_half,
+                bed: YARD_BED.into(),
+                panic_bed: PANIC_BED.into(),
+                ..Default::default()
+            },
+            Transform::from_translation(street_mid),
+        ));
     }
     // New crowds where three or more have gathered.
     for &(i, n) in &counts {
@@ -609,6 +653,20 @@ pub(crate) fn room_crowds(
             Transform::from_translation(center),
         ));
     }
+}
+
+/// Where a street crowd stands (the middle of everyone heard outdoors) and how far it spreads
+/// (half size, at least a 6 m circle).
+fn spread(at: &[engine_core::math::DVec3]) -> (engine_core::math::DVec3, Vec3) {
+    if at.is_empty() {
+        return (engine_core::math::DVec3::ZERO, Vec3::new(6.0, 2.0, 6.0));
+    }
+    let mid = at.iter().sum::<engine_core::math::DVec3>() / at.len() as f64;
+    let r = at
+        .iter()
+        .map(|p| ((p.x - mid.x).hypot(p.z - mid.z)) as f32)
+        .fold(6.0f32, f32::max);
+    (mid, Vec3::new(r, 2.0, r))
 }
 
 /// A room's middle (world) and the half size of the box round all its boxes (room axes).

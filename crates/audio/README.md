@@ -99,8 +99,10 @@ the same grass sounds different wet, frozen, snowed on or burnt.
 - **Crowds**: a room with three or more people awake in it (anyone with an `Appearance`,
   the player and sleepers in their beds left out) is heard as a crowd of that many: a few
   voices and clinks while it fills, a recorded bar crowd as it gets full (a town's bustle in a
-  roofless courtyard), frightened shouting and a panic bed when a big fire is near. The game
-  can place its own `Crowd` instead (`crowd.rs`; `AudioSettings.room_crowds`).
+  roofless courtyard), frightened shouting and a panic bed when a big fire is near. Three or
+  more people out of doors within 30 m of the listener (a market, a yard) are one street crowd
+  spread over where they stand. The game can place its own `Crowd` instead (`crowd.rs`;
+  `AudioSettings.room_crowds`).
 - **Animals**: every `engine_world::AnimalCall` is voiced at the animal (howls, barks,
   growls, yelps, bleats, grunts, squeals, whinnies, snorts, huffs). Wolf howls, dog barks,
   sheep bleats and a red deer's rut roar are field recordings cut into single calls
