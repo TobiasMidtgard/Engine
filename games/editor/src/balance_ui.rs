@@ -24,6 +24,7 @@ pub enum Page {
     Loot,
     Origins,
     Shops,
+    Skills,
 }
 
 /// What the Balance view shows, and its cached sums.
@@ -97,6 +98,7 @@ pub fn panel(
             (Page::Loot, "Loot lists rolled"),
             (Page::Origins, "Origins' starts"),
             (Page::Shops, "Traders' shops"),
+            (Page::Skills, "Skill trees"),
         ] {
             ui.selectable_value(&mut tab.balance.page, page, name);
         }
@@ -109,6 +111,7 @@ pub fn panel(
     ui.add_space(4.0);
     match tab.balance.page {
         Page::Items => items_page(ui, catalog, tab, acts),
+        Page::Skills => crate::skills_ui::page(ui, catalog, tab, acts),
         Page::Loot | Page::Origins | Page::Shops => {
             let Some(records) = world.get_resource::<Records>() else {
                 return;

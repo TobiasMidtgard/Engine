@@ -85,6 +85,10 @@ pub struct RecordsTab {
     /// The selected record's fields in each file that names it.
     per_file: Option<((String, String), PerFile)>,
     pub loot_level: u32,
+    /// The skill editor's climb choices and picked perk.
+    pub skill: crate::skills_ui::SkillState,
+    /// Loot lists and skills shown as plain fields instead of their own editors.
+    pub raw_fields: bool,
     /// The id typed for ➕ New, and for 📋 Copy.
     new_id: Option<String>,
     copy_id: Option<String>,
@@ -145,6 +149,8 @@ impl Default for RecordsTab {
             active: EDITOR_PLUGIN.into(),
             per_file: None,
             loot_level: 5,
+            skill: Default::default(),
+            raw_fields: false,
             new_id: None,
             copy_id: None,
             status: None,
@@ -1681,7 +1687,12 @@ fn details(
             });
     }
 
-    let loot = rec.kind == "loot";
+    if rec.kind == "loot" || rec.kind == "skill" {
+        ui.add_space(4.0);
+        ui.checkbox(&mut tab.raw_fields, "Show as plain fields")
+            .on_hover_text("The record's fields as they are in the file, without its own editor");
+    }
+    let loot = rec.kind == "loot" && !tab.raw_fields;
     if loot {
         crate::loot_ui::editor(
             ui,
@@ -1691,6 +1702,10 @@ fn details(
             &rec.data,
             &mut tab.loot_level,
         );
+    }
+    let skill = rec.kind == "skill" && !tab.raw_fields;
+    if skill {
+        crate::skills_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &mut tab.skill);
     }
 
     // The fields.
@@ -1725,6 +1740,9 @@ fn details(
                     continue;
                 }
                 if loot && crate::loot_ui::FIELDS.contains(&k.as_str()) {
+                    continue;
+                }
+                if skill && crate::skills_ui::FIELDS.contains(&k.as_str()) {
                     continue;
                 }
                 let source = rec.field_sources.get(&k).cloned().unwrap_or_default();

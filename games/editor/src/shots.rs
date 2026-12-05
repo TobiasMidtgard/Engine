@@ -3296,3 +3296,96 @@ pub fn valley_day(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 35: skills, their perk trees and how fast they rise.
+pub fn skills(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::balance_ui::Page;
+    use crate::records_ui::{Act, View};
+    use crate::skills_ui::SkillState;
+    let state = |id: &'static str, f: fn(&mut SkillState)| {
+        records_do(move |tab| {
+            let mut st = SkillState {
+                skill: id.into(),
+                ..Default::default()
+            };
+            f(&mut st);
+            tab.skill = st;
+        })
+    };
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("skill", "one_handed_blades"),
+        records_do(|tab| tab.raw_fields = true),
+        Step::Wait(30),
+        Step::Shot("199_before_a_skill_as_plain_fields"),
+        records_do(|tab| tab.raw_fields = false),
+        state("one_handed_blades", |_| {}),
+        Step::Wait(20),
+        Step::Shot("200_one_handed_blades_tree_and_climb"),
+        // A Master perk reworded and the skill made to learn faster, unsaved.
+        records_do(|tab| {
+            let key = ("skill".to_string(), "one_handed_blades".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                d.insert("use_mult".into(), serde_json::json!(1.5));
+                if let Some(m) = d
+                    .get_mut("perks")
+                    .and_then(|p| p.get_mut("master"))
+                    .and_then(serde_json::Value::as_array_mut)
+                    .and_then(|a| a.first_mut())
+                {
+                    m["name"] = serde_json::json!("Bladesong");
+                    m["text"] = serde_json::json!(
+                        "STAND-IN. Every third blow in a chain cannot be parried"
+                    );
+                }
+                tab.drafts.insert(key, d);
+            }
+        }),
+        state("one_handed_blades", |st| {
+            st.perk = Some(("master".into(), 0));
+            st.novelty = 2.0;
+        }),
+        Step::Wait(20),
+        Step::Shot("201_a_master_perk_reworded_learning_faster"),
+        records_do(|tab| {
+            tab.drafts.clear();
+        }),
+        records_pick("skill", "athletics"),
+        Step::Wait(10),
+        state("athletics", |st| st.way = 0),
+        Step::Wait(20),
+        Step::Shot("202_athletics_by_the_kilometre"),
+        records_pick("skill", "lockcraft"),
+        Step::Wait(10),
+        state("lockcraft", |st| {
+            st.way = 9;
+            st.custom_xp = 25.0;
+            st.difficulty = Some(60.0);
+            st.novelty = 2.0;
+            st.from = 0;
+            st.perk = Some(("adept".into(), 1));
+        }),
+        Step::Wait(20),
+        Step::Shot("203_lockcraft_on_new_hard_locks"),
+        records_pick("skill", "evocation"),
+        Step::Wait(10),
+        state("evocation", |st| st.perk = Some(("ascended".into(), 0))),
+        Step::Wait(20),
+        Step::Shot("204_evocation_and_its_branches"),
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::Balance));
+            tab.balance.page = Page::Skills;
+        }),
+        Step::Wait(30),
+        Step::Shot("205_every_skill_tree_side_by_side"),
+    ];
+    ShotScript::new(dir, steps)
+}
