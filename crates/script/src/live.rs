@@ -32,8 +32,8 @@ use bevy_ecs::prelude::*;
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::{Name, Time, Transform};
 use engine_core::registry::{ApiRegistry, call_api};
-use engine_world::Interact;
 use engine_world::locomotion::MoveIntent;
+use engine_world::{DamageEvent, DamageKind, Interact};
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
@@ -59,6 +59,8 @@ const MOVE_SECS: f64 = 60.0;
 const STEP_SECS: f64 = 150.0;
 /// Seconds before an option is picked (read, then chosen).
 const PICK_SECS: f64 = 1.4;
+/// How long a killing blow may take to kill before the death is stood in for.
+const BLOW_SECS: f64 = 2.0;
 
 /// One line of what a live run did.
 #[derive(Clone, Debug, Serialize)]
@@ -1237,8 +1239,31 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
             Going::Done
         }
         Step::Kill { target } => {
-            kill(world, run, target);
-            Going::Done
+            let dead = |w: &World| {
+                w.get_resource::<StoryWorld>()
+                    .is_some_and(|x| x.dead.contains(target))
+            };
+            if dead(world) {
+                return Going::Done;
+            }
+            match st.mark {
+                // The blow: the RPG's kill, else a killing blow as damage to whoever owns the
+                // body's health (NPC AI's animals and people), which then says it died.
+                None => {
+                    st.mark = Some((DVec3::ZERO, run.clock));
+                    if !strike(world, run, target) {
+                        kill(world, run, target);
+                        return Going::Done;
+                    }
+                    Going::On
+                }
+                Some((_, since)) if run.clock - since < BLOW_SECS => Going::On,
+                Some(_) => {
+                    // Nothing took the blow (no health on that body): a stand-in death.
+                    kill(world, run, target);
+                    Going::Done
+                }
+            }
         }
         Step::WaitDead { target } => {
             let dead = world
@@ -1248,7 +1273,9 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
                 Going::Done
             } else if run.clock - st.mark.map_or(run.clock, |m| m.1) > STEP_SECS * 0.8 {
                 run.note("note", format!("{target}'s scene never let them die"));
-                kill(world, run, target);
+                if !strike(world, run, target) {
+                    kill(world, run, target);
+                }
                 Going::Done
             } else {
                 if st.mark.is_none() {
@@ -1288,7 +1315,10 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
 }
 
 /// Someone dies at once: `rpg.kill` (the game's death), else the story marks them dead.
-fn kill(world: &mut World, run: &mut LiveRun, target: &str) {
+/// The player's killing blow on `target`: the RPG's `rpg.kill`, NPC AI's `npc.kill`, else
+/// engine_world's `DamageEvent` (whoever owns that body's health reads it and says it died).
+/// False when none can be sent (no such body, no damage in this world).
+fn strike(world: &mut World, run: &mut LiveRun, target: &str) -> bool {
     if has_api(world, "rpg.kill")
         && call_api(
             world,
@@ -1297,8 +1327,43 @@ fn kill(world: &mut World, run: &mut LiveRun, target: &str) {
         )
         .is_ok()
     {
-        return;
+        run.note("note", format!("{target} is killed (rpg.kill)"));
+        return true;
     }
+    // NPC AI's people and animals: its kill, the same blow its fights land.
+    if has_api(world, "npc.kill") {
+        let mut args = json!({"name": target, "cause": "slash"});
+        if let Some(p) = player(world) {
+            args["killer"] = json!(name_of(world, p));
+        }
+        if call_api(world, "npc.kill", args).is_ok() {
+            run.note("note", format!("{target} is killed (npc.kill)"));
+            return true;
+        }
+    }
+    let Some(e) = crate::story::named(world, target) else {
+        return false;
+    };
+    let me = player(world);
+    let point = pos_of(world, e).unwrap_or_default();
+    let Some(mut out) = world.get_resource_mut::<Messages<DamageEvent>>() else {
+        return false;
+    };
+    out.write(DamageEvent {
+        target: e,
+        amount: 100_000.0,
+        kind: DamageKind::Slash,
+        point,
+        impulse: Vec3::ZERO,
+        source: me,
+    });
+    run.note("note", format!("a killing blow on {target} (damage)"));
+    true
+}
+
+/// A death stood in for: nothing in this world kills `target`, so the story marks them dead
+/// and hears of it.
+fn kill(world: &mut World, run: &mut LiveRun, target: &str) {
     run.note(
         "note",
         format!("stand-in: {target} dies at once (no fight in this world)"),

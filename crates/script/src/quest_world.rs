@@ -680,6 +680,33 @@ pub fn fill_roles(
     Ok(out)
 }
 
+/// A game loaded: what was said before the load (deaths, uses, the game's story events still
+/// waiting to be read) belongs to the world that was left, so the story skips it.
+pub fn skip_messages_before_load(world: &mut World) {
+    let died = world
+        .get_resource::<Messages<Died>>()
+        .map(Messages::get_cursor_current);
+    let interacts = world
+        .get_resource::<Messages<Interact>>()
+        .map(Messages::get_cursor_current);
+    let told = world
+        .get_resource::<Messages<engine_world::StoryEvent>>()
+        .map(Messages::get_cursor_current);
+    let Some(mut sw) = world.get_resource_mut::<StoryWorld>() else {
+        return;
+    };
+    if let Some(c) = died {
+        sw.died = c;
+    }
+    if let Some(c) = interacts {
+        sw.interacts = c;
+    }
+    if let Some(c) = told {
+        sw.told = c;
+    }
+    sw.queue.clear();
+}
+
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage
 /// spawned the innkeeper its role asks for, so `"@innkeeper"` names them from then on). Roles
 /// filled from the starting event stay as they were.

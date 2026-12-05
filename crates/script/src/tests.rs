@@ -6742,6 +6742,22 @@ fn the_story_saves_and_loads_through_save_games() {
         "story.start",
         json!({"path": "dialogue/none", "node": "Start", "headless": true}),
     );
+    // The game said something just before the load (a kill at the den) that no one read yet:
+    // it belongs to the world that was left, not to the one loaded.
+    if app
+        .world
+        .get_resource::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .is_none()
+    {
+        app.add_message::<engine_world::StoryEvent>();
+    }
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "kill".into(),
+            place: den.as_str().unwrap_or_default().into(),
+            ..Default::default()
+        });
     // Back as saved (through JSON text, as the file has it).
     let text = serde_json::to_string(&saved).unwrap();
     (entry.set)(&mut app.world, serde_json::from_str(&text).unwrap()).unwrap();
@@ -8247,6 +8263,78 @@ fn a_quest_plays_live_walking_talking_and_picking_what_it_needs() {
             .unwrap()
             .contains("\"paid ➡ done (objectives done)\" isn't open now"),
         "{s:#}"
+    );
+}
+
+/// A body whose health something owns (NPC AI's animals and people): the live player kills it
+/// with a blow (engine_world's DamageEvent), the owner says it died (Died), and the quest moves
+/// on from that, with no stand-in death.
+#[test]
+fn a_live_kill_is_a_killing_blow_when_something_owns_the_body() {
+    use bevy_ecs::message::{MessageReader, MessageWriter};
+    use engine_world::{DamageEvent, Died};
+    let folder = Folder::new();
+    folder.write("quests/chores.quest", CHORES_QUEST);
+    folder.write("dialogue/shared/talk.yarn", CHORES_TALK);
+    let mut app = app_in(&folder.0);
+    app.add_message::<Died>().add_message::<DamageEvent>();
+    // The health owner: any blow of 10 or more kills.
+    app.add_systems(
+        Update,
+        |mut hits: MessageReader<DamageEvent>, mut died: MessageWriter<Died>| {
+            for h in hits.read() {
+                if h.amount >= 10.0 {
+                    died.write(Died {
+                        entity: h.target,
+                        killer: h.source,
+                        cause: h.kind,
+                        point: h.point,
+                    });
+                }
+            }
+        },
+    );
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.world.spawn((
+        Name::new("Keeper"),
+        Transform::from_xyz(6.0, 0.0, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+    ));
+    app.world
+        .spawn((Name::new("Lantern"), Transform::from_xyz(6.0, 0.0, 8.0)));
+    app.world
+        .spawn((Name::new("Rat"), Transform::from_xyz(-4.0, 0.0, 8.0)));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "chores", "way": 0, "speed": 4}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let mut s = json!({});
+    for _ in 0..30 * 240 {
+        app.update_n(1);
+        s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+        if s["playing"] != json!(true) {
+            break;
+        }
+    }
+    assert_eq!(s["ended"], "completed", "{s:#}");
+    let log = s["log"].to_string();
+    assert!(log.contains("a killing blow on Rat (damage)"), "{s:#}");
+    assert!(!log.contains("stand-in: Rat dies"), "{s:#}");
+    assert!(
+        app.world
+            .resource::<crate::quest_world::StoryWorld>()
+            .dead
+            .contains("Rat")
     );
 }
 

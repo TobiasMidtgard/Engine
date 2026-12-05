@@ -10949,8 +10949,49 @@ fn live_pos(world: &mut World, name: &str) -> Option<DVec3> {
         })
 }
 
-/// A camera on the player and `who` together: from the open side of the courtyard (+x, +z),
-/// a little behind the player, far enough back for both, looking between them.
+/// What stands in the starter courtyard (`sample.rs`) that a camera mustn't look through: posts,
+/// crates, the barrel, the plank, the ball and the rocks as circles (x, z, radius), and the back
+/// and side walls as segments.
+const COURTYARD_BLOCKS: [(f64, f64, f64); 9] = [
+    (2.5, 1.5, 0.35),
+    (-2.5, -3.5, 1.3),
+    (1.8, -4.2, 0.6),
+    (3.0, -1.5, 0.6),
+    (4.0, -1.5, 0.6),
+    (5.0, -1.5, 0.6),
+    (6.2, -1.5, 0.8),
+    (-4.5, 2.5, 1.1),
+    (-2.8, 3.6, 0.7),
+];
+const COURTYARD_WALLS: [((f64, f64), (f64, f64)); 2] =
+    [((-7.4, -6.0), (7.4, -6.0)), ((-7.0, -6.5), (-7.0, 7.5))];
+
+/// How far point p is from the segment a-b (on the ground plane).
+fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dz) = (b.0 - a.0, b.1 - a.1);
+    let len2 = dx * dx + dz * dz;
+    let t = if len2 > 1e-9 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dz) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (x, z) = (a.0 + dx * t - p.0, a.1 + dz * t - p.1);
+    (x * x + z * z).sqrt()
+}
+
+/// Whether segments a-b and c-d cross (on the ground plane).
+fn crosses(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+    let side = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+    };
+    let (d1, d2) = (side(c, d, a), side(c, d, b));
+    let (d3, d4) = (side(a, b, c), side(a, b, d));
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
+}
+
+/// A camera on the player and `who` together: round them in steps, the angle whose view of
+/// both is clear of the courtyard's things and walls, nearest the open side (+x, +z), a
+/// little above, far enough back for both, looking between them.
 fn frame_with(world: &mut World, who: &str) -> (DVec3, DVec3) {
     let a = crate::shots::find(world, "Player")
         .and_then(|p| world.get::<Transform>(p))
@@ -10965,13 +11006,90 @@ fn frame_with(world: &mut World, who: &str) -> (DVec3, DVec3) {
     } else {
         DVec3::new(0.0, 0.0, -1.0)
     };
-    let mut side = DVec3::new(-dir.z, 0.0, dir.x);
-    if side.z + 0.4 * side.x < 0.0 {
-        side = -side;
+    let back = (gap * 1.1 + 2.8).max(3.6);
+    let open = DVec3::new(0.45, 0.0, 0.9).normalize();
+    let mut best = (f64::MAX, mid + open * back);
+    for k in 0..24 {
+        let ang = k as f64 * std::f64::consts::TAU / 24.0;
+        let (sn, cs) = ang.sin_cos();
+        // Around the pair, measured from square-on to the line between them.
+        let side = DVec3::new(-dir.z, 0.0, dir.x);
+        let off = side * cs + dir * sn;
+        let cam = mid + off * back;
+        let c = (cam.x, cam.z);
+        let mut cost = (1.0 - off.dot(open)) * 4.0 + (sn.abs() * 3.0);
+        for target in [(a.x, a.z), (b.x, b.z), (mid.x, mid.z)] {
+            for (x, z, r) in COURTYARD_BLOCKS {
+                if seg_dist((x, z), c, target) < r + 0.25 {
+                    cost += 100.0;
+                }
+            }
+            for (p, q) in COURTYARD_WALLS {
+                if crosses(c, target, p, q) {
+                    cost += 200.0;
+                }
+            }
+        }
+        for (p, q) in COURTYARD_WALLS {
+            if seg_dist(c, p, q) < 0.8 {
+                cost += 300.0;
+            }
+        }
+        if cost < best.0 {
+            best = (cost, cam);
+        }
     }
-    let back = (gap * 1.1 + 2.6).max(3.4);
-    let from = mid + side * back * 0.9 - dir * back * 0.45 + DVec3::new(0.0, 1.5, 0.0);
-    (from, DVec3::new(mid.x, 1.05, mid.z))
+    let from = best.1 + DVec3::new(0.0, 1.9, 0.0);
+    engine::core::log::info!(
+        "live shots: framing the player at {a:.1} with {who} at {b:.1} from {from:.1}"
+    );
+    (from, DVec3::new(mid.x, 1.0, mid.z))
+}
+
+/// A camera high on the courtyard's open side (+x, +z) over the player and everyone whose
+/// name begins with one of `who` (within 15 m of the player), far enough back for them all:
+/// from up there the crates, posts and barrel don't hide anyone, and the walls stand behind.
+fn frame_on(world: &mut World, who: &[&str]) -> (DVec3, DVec3) {
+    let me = crate::shots::find(world, "Player")
+        .and_then(|p| world.get::<Transform>(p))
+        .map(|t| t.translation)
+        .unwrap_or(OPENING_PLAYER_AT);
+    let mut at = vec![me];
+    let mut q = world.query::<(&Name, &Transform)>();
+    for (n, t) in q.iter(world) {
+        if n.as_str() != "Player"
+            && who.iter().any(|w| n.as_str().starts_with(w))
+            && (t.translation - me).length() < 15.0
+        {
+            at.push(t.translation);
+        }
+    }
+    let lo = at.iter().fold(DVec3::splat(f64::MAX), |m, p| m.min(*p));
+    let hi = at.iter().fold(DVec3::splat(f64::MIN), |m, p| m.max(*p));
+    let mid = (lo + hi) * 0.5;
+    let reach = at
+        .iter()
+        .map(|p| DVec3::new(p.x - mid.x, 0.0, p.z - mid.z).length())
+        .fold(0.0, f64::max);
+    let back = (reach * 1.8 + 3.4).max(4.6);
+    let open = DVec3::new(0.45, 0.0, 0.9).normalize();
+    let from = DVec3::new(mid.x, 0.88, mid.z) + open * back + DVec3::new(0.0, back * 0.62, 0.0);
+    engine::core::log::info!(
+        "live shots: framing {} people round {mid:.1} from {from:.1}",
+        at.len()
+    );
+    (from, DVec3::new(mid.x, 1.25, mid.z))
+}
+
+/// The live run's log has had a line containing `text` for at least `secs` of its clock.
+fn live_said_ago(world: &mut World, text: &str, secs: f64) -> bool {
+    world
+        .get_resource::<engine_script::live::LiveRun>()
+        .is_some_and(|r| {
+            r.log
+                .iter()
+                .any(|l| l.text.contains(text) && r.clock - l.t >= secs)
+        })
 }
 
 /// The live run's log has a line containing `text`.
@@ -11152,7 +11270,16 @@ pub fn live_shots(dir: String) -> ShotScript {
         },
         LiveMoment {
             name: "r29_02_down_in_the_cellar_for_the_rat",
-            when: |w| live_said(w, "Cellar rat dies at once"),
+            // Struck down (npc.kill, a blow, or the stand-in), and fallen.
+            when: |w| {
+                [
+                    "Cellar rat is killed",
+                    "killing blow on Cellar rat",
+                    "Cellar rat dies",
+                ]
+                .iter()
+                .any(|t| live_said_ago(w, t, 1.6))
+            },
             camera: |w| frame_with(w, "Cellar rat"),
             layout: scene_layout,
         },
@@ -11164,20 +11291,21 @@ pub fn live_shots(dir: String) -> ShotScript {
         },
         LiveMoment {
             name: "r29_04_the_lie_at_the_door",
-            when: |w| live_said(w, "“I never saw a case.”"),
-            camera: |w| frame_with(w, "Grey coat"),
+            // As the talk opens: the option that answers them sends them off at once.
+            when: |w| live_said_ago(w, "talk to Grey coat", 0.6),
+            camera: |w| frame_on(w, &["Grey coat"]),
             layout: scene_layout,
         },
         LiveMoment {
             name: "r29_05_led_out_through_the_kitchen",
             when: |w| player_near(w, "tavern.kitchen", 2.4, "fire"),
-            camera: |w| frame_with(w, "Innkeeper"),
+            camera: |w| frame_on(w, &["Innkeeper"]),
             layout: scene_layout,
         },
         LiveMoment {
             name: "r29_06_out_by_the_coal_store_door",
             when: |w| said(w, "Innkeeper", "There, the back door."),
-            camera: |w| frame_with(w, "Innkeeper"),
+            camera: |w| frame_on(w, &["Innkeeper"]),
             layout: scene_layout,
         },
         LiveMoment {

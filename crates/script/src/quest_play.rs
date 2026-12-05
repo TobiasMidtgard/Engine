@@ -1660,7 +1660,11 @@ pub(crate) fn register(app: &mut engine_core::App) {
             reg.resources.push(engine_world::save::SavedResource {
                 name: SAVE_NAME.into(),
                 get: |w| Some(save_state(w)),
-                set: |w, v| load_state(w, &v),
+                set: |w, v| {
+                    load_state(w, &v)?;
+                    crate::quest_world::skip_messages_before_load(w);
+                    Ok(())
+                },
             });
         }
     }
@@ -1736,6 +1740,7 @@ pub(crate) fn register(app: &mut engine_core::App) {
                 args.get("state")
                     .ok_or("pass story.save's value as \"state\"")?,
             )?;
+            crate::quest_world::skip_messages_before_load(world);
             crate::story::send_to_journal(world);
             Ok(json!({ "ok": true }))
         },
