@@ -67,6 +67,18 @@ pub(crate) fn register(app: &mut App) {
         alert,
     )
     .register_api(
+        "npc.errand",
+        "Send someone on an errand (they become a resident with no day of their own if they \
+         are not one): task go_to (at [x,y,z], optional facing [x,y,z], action), ask (walk up \
+         to whom and ask), search (rooms: names or name prefixes, for whom) or follow (whom, \
+         gap m, default 6). whom: an id or name, default the player (the simulation focus). \
+         run: bool; name: the errand's name, the item of the arrive/ask/found/searched/lost \
+         story events. A fighter's own mind waits while it is on one. {who, off: true} takes \
+         it off. Returns {who, errand}.",
+        r#"{"who": "warden_1", "task": "search", "rooms": ["valley.inn"], "name": "wardens.search"}"#,
+        errand,
+    )
+    .register_api(
         "npc.kill",
         "Kill an NPC or animal outright, as a blow past all its health: it falls (an animal \
          lies where it fell, a fighter goes down) and a Died goes out with the next step. \
@@ -471,6 +483,104 @@ fn alert(world: &mut World, args: Value) -> Result<Value, String> {
         source: None,
     });
     Ok(json!({ "ok": true }))
+}
+
+/// Someone an errand is about: by their persistent id when they have one (it survives a save),
+/// else by entity.
+fn whom_of(world: &mut World, args: &Value) -> Result<crate::errands::Whom, String> {
+    use crate::errands::Whom;
+    let e = match args.get("whom") {
+        Some(w) => resolve_entity(world, w)?,
+        None => {
+            // The player: the simulation focus, one with a persistent id first.
+            let mut q = world.query::<(
+                Entity,
+                &engine_world::SimulationFocus,
+                Option<&engine_world::PersistentId>,
+            )>();
+            let mut all: Vec<(Entity, bool)> =
+                q.iter(world).map(|(e, _, id)| (e, id.is_some())).collect();
+            all.sort_by_key(|&(e, id)| (!id, e));
+            all.first()
+                .map(|&(e, _)| e)
+                .ok_or("no whom, and no player")?
+        }
+    };
+    Ok(match world.get::<engine_world::PersistentId>(e) {
+        Some(&id) => Whom::id(id),
+        None => Whom::entity(e),
+    })
+}
+
+fn errand(world: &mut World, args: Value) -> Result<Value, String> {
+    use crate::days::{Resident, Schedule};
+    use crate::errands::{Errand, Task};
+    let who = resolve_entity(world, args.get("who").ok_or("missing who")?)?;
+    if args.get("off").and_then(|v| v.as_bool()) == Some(true) {
+        let had = world.entity_mut(who).take::<Errand>().is_some();
+        // A fighter sent on it thinks for itself again.
+        if had && let Some(mut npc) = world.get_mut::<Npc>(who) {
+            npc.active = true;
+        }
+        return Ok(json!({ "who": who.to_bits(), "off": had }));
+    }
+    let point = |k: &str| args.get(k).map(|v| vec3(v, k)).transpose();
+    let task = match args
+        .get("task")
+        .and_then(|v| v.as_str())
+        .ok_or("missing task")?
+    {
+        "go_to" | "goto" => Task::GoTo {
+            at: point("at")?.ok_or("go_to needs at")?,
+            facing: point("facing")?.map(|f| f.as_vec3().with_y(0.0).normalize_or_zero()),
+            action: args
+                .get("action")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .into(),
+        },
+        "ask" => Task::Ask {
+            whom: whom_of(world, &args)?,
+        },
+        "search" => Task::Search {
+            rooms: args
+                .get("rooms")
+                .and_then(|v| v.as_array())
+                .ok_or("search needs rooms")?
+                .iter()
+                .filter_map(|r| r.as_str().map(String::from))
+                .collect(),
+            whom: whom_of(world, &args)?,
+        },
+        "follow" => Task::Follow {
+            whom: whom_of(world, &args)?,
+            gap: args.get("gap").and_then(|v| v.as_f64()).unwrap_or(6.0) as f32,
+        },
+        t => return Err(format!("unknown task {t:?} (go_to, ask, search, follow)")),
+    };
+    let mut errand = Errand::new(task);
+    errand.run = args.get("run").and_then(|v| v.as_bool()).unwrap_or(false);
+    errand.name = args
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .into();
+    if world.get::<Resident>(who).is_none() {
+        let id = world
+            .get::<Name>(who)
+            .map(|n| format!("npc.{}", n.as_str()))
+            .unwrap_or_else(|| format!("npc.errand_{}", who.index()));
+        world
+            .entity_mut(who)
+            .insert(Resident::new(id, Schedule::default()));
+    }
+    // A fighter on an errand walks it as a resident does (its own mind waits till it is off).
+    if let Some(mut npc) = world.get_mut::<Npc>(who) {
+        npc.active = false;
+    }
+    let out = serde_json::to_value(&errand).map_err(|e| e.to_string())?;
+    world.entity_mut(who).insert(errand);
+    Ok(json!({ "who": who.to_bits(), "errand": out }))
 }
 
 fn kill(world: &mut World, args: Value) -> Result<Value, String> {

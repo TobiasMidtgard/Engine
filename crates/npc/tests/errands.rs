@@ -514,3 +514,57 @@ fn a_falling_beam_or_a_flashover_is_heard_and_everyone_near_takes_the_alarm_at_o
         pos(&app, near)
     );
 }
+
+#[test]
+fn npc_errand_sends_anyone_named_and_takes_it_off_again() {
+    let mut app = app();
+    let _focus = hand(&mut app, DVec3::new(0.0, 0.0, 30.0));
+    let coat = app
+        .world
+        .spawn((Transform::default(), Name::new("grey_coat")))
+        .id();
+    let call = |app: &mut App, args: serde_json::Value| {
+        engine_core::registry::call_api(&mut app.world, "npc.errand", args)
+    };
+    call(
+        &mut app,
+        serde_json::json!({"who": "grey_coat", "task": "go_to", "at": [10, 0, 0], "name": "wardens.door", "run": true}),
+    )
+    .unwrap();
+    assert!(app.world.get::<Resident>(coat).is_some(), "made a resident");
+    steps(&mut app, 8.0);
+    assert!(flat(pos(&app, coat), DVec3::new(10.0, 0.0, 0.0)) < 0.6);
+    assert!(
+        told(&app, "arrive")
+            .iter()
+            .any(|e| e.item == "wardens.door")
+    );
+    // Ask the player (the focus, by its persistent id).
+    let r = call(
+        &mut app,
+        serde_json::json!({"who": "grey_coat", "task": "ask"}),
+    )
+    .unwrap();
+    assert_eq!(r["errand"]["task"]["whom"]["id"], 77);
+    steps(&mut app, 30.0);
+    assert!(
+        flat(pos(&app, coat), DVec3::new(0.0, 0.0, 30.0)) < 2.5,
+        "{:.1?}",
+        pos(&app, coat)
+    );
+    assert!(!told(&app, "ask").is_empty());
+    let r = call(
+        &mut app,
+        serde_json::json!({"who": "grey_coat", "off": true}),
+    )
+    .unwrap();
+    assert_eq!(r["off"], true);
+    assert!(app.world.get::<Errand>(coat).is_none());
+    assert!(
+        call(
+            &mut app,
+            serde_json::json!({"who": "grey_coat", "task": "dance"})
+        )
+        .is_err()
+    );
+}
