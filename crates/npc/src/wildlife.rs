@@ -36,8 +36,8 @@ use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 use engine_world::locomotion::{LocomotionMode, LocomotionState, MoveIntent};
 use engine_world::{
-    AnimalCall, CombatDifficulty, DamageEvent, DamageKind, DifficultyTier, Ground, GroundWear,
-    HeatField, NoiseEvent, Obscurance, ProjectileTrace, Water, WeatherState, WindField,
+    AnimalCall, CombatDifficulty, DamageEvent, DamageKind, Died, DifficultyTier, Ground,
+    GroundWear, HeatField, NoiseEvent, Obscurance, ProjectileTrace, Water, WeatherState, WindField,
     WorldImpulse,
 };
 
@@ -1033,6 +1033,7 @@ pub(crate) fn animal_senses(
     mut impulses: MessageReader<WorldImpulse>,
     mut hurts: MessageReader<DamageEvent>,
     mut flinches: MessageWriter<AnimationTrigger>,
+    mut died: MessageWriter<Died>,
     positions: Query<&Transform>,
     packs: Query<&Herd>,
     mut q: Query<SenseItem, Without<crate::rest::Resting>>,
@@ -1124,6 +1125,7 @@ pub(crate) fn animal_senses(
                 vitals.health = 0.0;
                 vitals.downed = true;
                 mind.set(AnimalState::Dead, clock.now);
+                died.write(death(h, t.translation));
             }
             continue;
         }
@@ -1146,7 +1148,23 @@ pub(crate) fn animal_senses(
             vitals.downed = true;
             let now = clock.now;
             mind.set(AnimalState::Dead, now);
+            died.write(death(h, t.translation));
         }
+    }
+}
+
+/// The [`Died`] for a killing blow: who struck it, how, where (the blow's point, or the body
+/// when the blow has none).
+pub(crate) fn death(h: &DamageEvent, body: DVec3) -> Died {
+    Died {
+        entity: h.target,
+        killer: h.source,
+        cause: h.kind,
+        point: if h.point == DVec3::ZERO {
+            body
+        } else {
+            h.point
+        },
     }
 }
 

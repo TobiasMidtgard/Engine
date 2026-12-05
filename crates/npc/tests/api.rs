@@ -197,3 +197,78 @@ fn bad_arguments_are_explained() {
         assert!(!err.is_empty());
     }
 }
+
+#[derive(Resource, Default)]
+struct Deaths(Vec<engine_world::Died>);
+
+fn deaths(mut r: MessageReader<engine_world::Died>, mut d: ResMut<Deaths>) {
+    d.0.extend(r.read().cloned());
+}
+
+#[test]
+fn a_killing_blow_or_npc_kill_lays_an_animal_or_a_fighter_down_and_says_who_died() {
+    let mut app = app();
+    app.init_resource::<Deaths>();
+    app.add_systems(Last, deaths);
+    let rat = id(&call(
+        &mut app,
+        "npc.spawn_animal",
+        json!({"species": "rabbit", "position": [0, 0, 0], "name": "the rat"}),
+    ));
+    let wolf = id(&call(
+        &mut app,
+        "npc.spawn_animal",
+        json!({"species": "wolf", "position": [20, 0, 0]}),
+    ));
+    let bandit = id(&call(
+        &mut app,
+        "npc.spawn",
+        json!({"position": [-20, 0, 0], "faction": "enemy", "weapon": "sword"}),
+    ));
+    let hero = app.world.spawn(Transform::default()).id();
+    for _ in 0..10 {
+        app.update();
+    }
+    // A live player's killing blow.
+    app.world.write_message(engine_world::DamageEvent {
+        target: rat,
+        amount: 100_000.0,
+        kind: engine_world::DamageKind::Slash,
+        point: DVec3::ZERO,
+        impulse: Vec3::ZERO,
+        source: Some(hero),
+    });
+    // The story's kill, by name and by id.
+    call(&mut app, "npc.kill", json!({"name": "the rat"}));
+    call(
+        &mut app,
+        "npc.kill",
+        json!({"id": wolf.to_bits(), "cause": "pierce"}),
+    );
+    call(
+        &mut app,
+        "npc.kill",
+        json!({"id": bandit.to_bits(), "killer": hero.to_bits()}),
+    );
+    for _ in 0..10 {
+        app.update();
+    }
+    let d = &app.world.resource::<Deaths>().0;
+    let of = |e: Entity| d.iter().filter(|x| x.entity == e).collect::<Vec<_>>();
+    assert_eq!(of(rat).len(), 1, "once, by the blow that killed it: {d:?}");
+    assert_eq!(of(rat)[0].killer, Some(hero));
+    assert_eq!(of(rat)[0].cause, engine_world::DamageKind::Slash);
+    assert_eq!(of(wolf).len(), 1);
+    assert_eq!(of(wolf)[0].cause, engine_world::DamageKind::Pierce);
+    assert_eq!(of(bandit).len(), 1);
+    assert_eq!(of(bandit)[0].killer, Some(hero));
+    for e in [rat, wolf, bandit] {
+        assert!(app.world.get::<NpcVitals>(e).unwrap().downed);
+    }
+    assert_eq!(
+        app.world.get::<wildlife::AnimalMind>(rat).unwrap().state,
+        wildlife::AnimalState::Dead
+    );
+    let again = call_api(&mut app.world, "npc.kill", json!({"id": wolf.to_bits()}));
+    assert!(again.unwrap_err().contains("already dead"));
+}

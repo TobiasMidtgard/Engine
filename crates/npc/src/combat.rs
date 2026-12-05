@@ -11,7 +11,7 @@ use engine_world::combat::{BodyInjuries, Loadout};
 use engine_world::locomotion::{LocomotionMode, MoveIntent};
 use engine_world::physics::{PhysicsBackend, PhysicsQueries, QueryFilter};
 use engine_world::{
-    AttackEvent, AttackKind, DamageEvent, DamageKind, Ground, NoiseEvent, Obscurance,
+    AttackEvent, AttackKind, DamageEvent, DamageKind, Died, Ground, NoiseEvent, Obscurance,
     ProjectileTrace,
 };
 
@@ -929,10 +929,14 @@ type VictimItem<'a> = (
     &'a mut MoveIntent,
 );
 
-/// Apply `DamageEvent`s to NPC health and balance; down NPCs at 0 health.
+/// Apply `DamageEvent`s to NPC health and balance; down NPCs at 0 health, with a [`Died`]
+/// for the story (a revive gets them up again: a game that wants its dead to stay dead turns
+/// revives off).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_damage(
     mut commands: Commands,
     mut hurts: MessageReader<DamageEvent>,
+    mut died: MessageWriter<Died>,
     mut q: Query<VictimItem>,
     mut tokens: ResMut<AttackTokens>,
     mut revives: ResMut<ReviveClaims>,
@@ -955,6 +959,7 @@ pub(crate) fn apply_damage(
         if vitals.health <= 0.0 {
             vitals.health = 0.0;
             vitals.downed = true;
+            died.write(crate::wildlife::death(h, t.translation));
             brain.switch(NpcAction::Down, now);
             brain.destination = None;
             brain.revive = None;

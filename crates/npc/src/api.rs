@@ -3,7 +3,7 @@
 
 use engine_core::prelude::*;
 use engine_core::registry::resolve_entity;
-use engine_world::NoiseEvent;
+use engine_world::{DamageEvent, DamageKind, NoiseEvent};
 use serde_json::{Map, Value, json};
 
 use crate::agent::{Npc, NpcBrain, NpcCombat, NpcOrder, NpcVitals, NpcWeapon};
@@ -65,6 +65,15 @@ pub(crate) fn register(app: &mut App) {
         "Make a noise NPCs and animals hear (they investigate, animals may flee). radius in m.",
         r#"{"position": [0, 1, 0], "radius": 40}"#,
         alert,
+    )
+    .register_api(
+        "npc.kill",
+        "Kill an NPC or animal outright, as a blow past all its health: it falls (an animal \
+         lies where it fell, a fighter goes down) and a Died goes out with the next step. \
+         Optional cause (slash, pierce, blunt, fire, ...; default blunt) and killer (an id or \
+         name). Returns {killed: id}, or an error if it is already dead.",
+        r#"{"id": 4294967301, "cause": "slash"}"#,
+        kill,
     )
     .register_api(
         "npc.despawn",
@@ -462,6 +471,51 @@ fn alert(world: &mut World, args: Value) -> Result<Value, String> {
         source: None,
     });
     Ok(json!({ "ok": true }))
+}
+
+fn kill(world: &mut World, args: Value) -> Result<Value, String> {
+    let e = resolve_entity(world, &args)?;
+    let vitals = world
+        .get::<NpcVitals>(e)
+        .filter(|_| world.get::<Npc>(e).is_some() || world.get::<Animal>(e).is_some())
+        .ok_or("not an NPC or animal")?;
+    if vitals.downed {
+        return Err("already dead".into());
+    }
+    let amount = vitals.max_health.max(vitals.health) + 1.0e5;
+    let cause = args
+        .get("cause")
+        .and_then(|v| v.as_str())
+        .unwrap_or("blunt");
+    let kind = match cause {
+        "blunt" => DamageKind::Blunt,
+        "slash" => DamageKind::Slash,
+        "pierce" => DamageKind::Pierce,
+        "ballistic" | "shot" => DamageKind::Ballistic,
+        "explosive" => DamageKind::Explosive,
+        "fire" => DamageKind::Fire,
+        "cold" => DamageKind::Cold,
+        "magic" => DamageKind::Magic,
+        "fall" => DamageKind::Fall,
+        _ => return Err(format!("unknown cause {cause:?}")),
+    };
+    let source = match args.get("killer") {
+        Some(k) => Some(resolve_entity(world, k)?),
+        None => None,
+    };
+    let point = world
+        .get::<Transform>(e)
+        .map(|t| t.translation)
+        .unwrap_or_default();
+    world.write_message(DamageEvent {
+        target: e,
+        amount,
+        kind,
+        point,
+        impulse: Vec3::ZERO,
+        source,
+    });
+    Ok(json!({ "killed": e.to_bits() }))
 }
 
 fn despawn(world: &mut World, args: Value) -> Result<Value, String> {
