@@ -415,6 +415,9 @@ pub enum Act {
     Delete(String, String),
     SetActive(String),
     Play(String, String),
+    /// Start the game at a story place, optionally at a quest's stage (`--at`, `--quest`,
+    /// `--stage`).
+    PlayAt(String, Option<(String, String)>),
     OpenQuest(String),
     /// A kind out to `sheets/<kind>.csv`.
     Export(String),
@@ -1669,6 +1672,18 @@ fn details(
             });
     }
 
+    let loot = rec.kind == "loot";
+    if loot {
+        crate::loot_ui::editor(
+            ui,
+            catalog,
+            &reference,
+            &mut data,
+            &rec.data,
+            &mut tab.loot_level,
+        );
+    }
+
     // The fields.
     ui.add_space(8.0);
     ui.label(RichText::new("FIELDS").small().color(theme::TEXT_DIM));
@@ -1698,6 +1713,9 @@ fn details(
             });
             for k in keys {
                 if person && (k == "day" || k == "look") {
+                    continue;
+                }
+                if loot && crate::loot_ui::FIELDS.contains(&k.as_str()) {
                     continue;
                 }
                 let source = rec.field_sources.get(&k).cloned().unwrap_or_default();
@@ -2381,6 +2399,33 @@ fn run(world: &mut World, editor: &mut Editor, tab: &mut RecordsTab, act: Act) {
                 return;
             };
             match launch(&args, tab.dry_run) {
+                Ok(text) => say(tab, t, text, false),
+                Err(e) => say(tab, t, e, true),
+            }
+        }
+        Act::PlayAt(place, stage) => {
+            if tab.places_map.unsaved() > 0
+                && let Err(e) = crate::places_ui::save(&mut tab.places_map)
+            {
+                say(tab, t, e, true);
+                return;
+            }
+            if !tab.drafts.is_empty()
+                && let Err(e) = save(world, tab)
+            {
+                say(tab, t, e, true);
+                return;
+            }
+            let mut args = vec!["--at".to_string(), place];
+            if let Some((quest, stage)) = stage {
+                args.extend(["--quest".to_string(), quest, "--stage".to_string(), stage]);
+            }
+            let said = launch(&args, tab.dry_run);
+            tab.places_map.status = Some(match &said {
+                Ok(text) => (text.clone(), false),
+                Err(e) => (e.clone(), true),
+            });
+            match said {
                 Ok(text) => say(tab, t, text, false),
                 Err(e) => say(tab, t, e, true),
             }

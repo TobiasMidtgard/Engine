@@ -42,6 +42,8 @@ enum Drag {
 pub struct PlacesState {
     /// The places files as last read, and the catalog generation they were checked against.
     pub places: Option<Places>,
+    /// What the RPG builds (assets/rpg/footprints.json, `rpg --footprints`).
+    pub footprints: Vec<Footprint>,
     read_at: u64,
     /// Edited and new places by id, unsaved.
     pub drafts: BTreeMap<String, Map<String, Value>>,
@@ -72,6 +74,7 @@ impl Default for PlacesState {
     fn default() -> Self {
         Self {
             places: None,
+            footprints: Vec::new(),
             read_at: u64::MAX,
             drafts: BTreeMap::new(),
             new_ids: BTreeSet::new(),
@@ -269,6 +272,92 @@ fn texture(ctx: &egui::Context, name: &str, p: &Painted) -> TextureHandle {
     ctx.load_texture(name, img, egui::TextureOptions::LINEAR)
 }
 
+// ------------------------------------------------------------------------- buildings
+
+/// A building, path, field or yard the RPG builds, in world meters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Footprint {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub center: [f64; 2],
+    pub half: [f64; 2],
+    pub yaw_deg: f64,
+}
+
+impl Footprint {
+    /// Its corners in world X/Z (yaw about +Y as Quat::from_rotation_y: local +X goes to
+    /// (cos, -sin), local +Z to (sin, cos)).
+    pub fn corners(&self) -> [[f64; 2]; 4] {
+        let (s, c) = self.yaw_deg.to_radians().sin_cos();
+        let ax = [c * self.half[0], -s * self.half[0]];
+        let az = [s * self.half[1], c * self.half[1]];
+        let at = |i: f64, j: f64| {
+            [
+                self.center[0] + ax[0] * i + az[0] * j,
+                self.center[1] + ax[1] * i + az[1] * j,
+            ]
+        };
+        [at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0)]
+    }
+}
+
+/// The RPG's footprints file under the records root (none when it is missing).
+pub fn footprints(root: &std::path::Path) -> Vec<Footprint> {
+    let Ok(text) = std::fs::read_to_string(root.join("rpg/footprints.json")) else {
+        return Vec::new();
+    };
+    let Ok(v) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let pair = |v: Option<&Value>| -> Option<[f64; 2]> {
+        let a = v?.as_array()?;
+        Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?])
+    };
+    v.get("buildings")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|b| {
+            let text = |f: &str| b.get(f).and_then(Value::as_str).unwrap_or("").to_string();
+            Some(Footprint {
+                id: text("id"),
+                name: text("name"),
+                kind: text("kind"),
+                center: pair(b.get("center"))?,
+                half: pair(b.get("half"))?,
+                yaw_deg: b.get("yaw_deg").and_then(Value::as_f64).unwrap_or(0.0),
+            })
+        })
+        .collect()
+}
+
+fn footprint_colors(kind: &str) -> (Color32, Color32) {
+    match kind {
+        "building" => (
+            Color32::from_rgb(0x5a, 0x4a, 0x3c),
+            Color32::from_rgb(0xd8, 0xc8, 0xa8),
+        ),
+        "well" => (
+            Color32::from_rgb(0x50, 0x5c, 0x66),
+            Color32::from_rgb(0xb8, 0xc8, 0xd8),
+        ),
+        "path" => (Color32::from_rgb(0x9a, 0x86, 0x66), Color32::TRANSPARENT),
+        "field" => (
+            Color32::from_rgb(0x6a, 0x5a, 0x34),
+            Color32::from_rgb(0x9a, 0x8a, 0x54),
+        ),
+        "yard" => (
+            Color32::from_rgba_unmultiplied(0xc8, 0xb8, 0x90, 70),
+            Color32::from_rgb(0xc8, 0xb8, 0x90),
+        ),
+        _ => (
+            Color32::from_rgba_unmultiplied(0xd8, 0xc8, 0xa8, 36),
+            Color32::from_rgb(0xd8, 0xc8, 0xa8),
+        ),
+    }
+}
+
 // ------------------------------------------------------------------------- colours
 
 /// A colour for each kind of place.
@@ -341,6 +430,7 @@ pub fn panel(
     let st = &mut tab.places_map;
     if st.places.is_none() || st.read_at != generation {
         st.places = Some(places::load(&root));
+        st.footprints = footprints(&root);
         st.read_at = generation;
     }
     let used = {
@@ -872,6 +962,41 @@ fn map_view(
     st.center = Some(view.center);
     st.zoom = view.zoom;
 
+    // What the RPG builds, under the rings.
+    for f in &st.footprints {
+        let pts: Vec<Pos2> = f
+            .corners()
+            .iter()
+            .map(|c| view.to_screen(c[0], c[1]))
+            .collect();
+        let (fill, edge) = footprint_colors(&f.kind);
+        if f.kind == "compound" {
+            let mut ring = pts.clone();
+            ring.push(pts[0]);
+            painter.add(Shape::convex_polygon(pts.clone(), fill, Stroke::NONE));
+            painter.extend(Shape::dashed_line(&ring, Stroke::new(1.5, edge), 7.0, 5.0));
+        } else {
+            painter.add(Shape::convex_polygon(
+                pts.clone(),
+                fill,
+                Stroke::new(1.2, edge),
+            ));
+        }
+        if f.kind == "building" || f.kind == "compound" {
+            let c = view.to_screen(f.center[0], f.center[1]);
+            let size = (f.half[0].min(f.half[1]) as f32 * view.zoom).max(1.0);
+            if size > 14.0 {
+                painter.text(
+                    c,
+                    Align2::CENTER_CENTER,
+                    &f.name,
+                    FontId::proportional(12.0),
+                    Color32::from_rgb(0xf0, 0xe4, 0xc8),
+                );
+            }
+        }
+    }
+
     // Rings, biggest first so the small ones sit on top.
     let all = st.all();
     let mut order: Vec<&(String, Map<String, Value>)> = all
@@ -1194,7 +1319,11 @@ fn side_panel(
     acts: &mut Vec<Act>,
 ) {
     let Some(id) = st.selected.clone() else {
-        person_panel(ui, catalog, st, acts);
+        if st.quest.is_some() && st.person.is_none() {
+            quest_panel(ui, catalog, st, acts);
+        } else {
+            person_panel(ui, catalog, st, acts);
+        }
         return;
     };
     let Some(mut d) = st.data(&id) else {
@@ -1368,6 +1497,34 @@ fn side_panel(
         st.selected = Some(new_id);
         return;
     }
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        if ui
+            .button(RichText::new("▶ Play here").color(theme::PLAY))
+            .on_hover_text(format!(
+                "Starts the game at {id} (saves first): rpg --at {id}"
+            ))
+            .clicked()
+        {
+            acts.push(Act::PlayAt(id.clone(), None));
+        }
+        if let Some(q) = &st.quest {
+            let known: BTreeSet<String> = st.all().into_iter().map(|(i, _)| i).collect();
+            let stage = catalog
+                .get("quest", q)
+                .map(|r| places::quest_route(&r.data, &known))
+                .and_then(|route| route.into_iter().find(|(_, ids)| ids.contains(&id)))
+                .map(|(s, _)| s);
+            if let Some(stage) = stage
+                && ui
+                    .button(format!("▶ at {stage} of {q}"))
+                    .on_hover_text("Starts the quest at that stage, here")
+                    .clicked()
+            {
+                acts.push(Act::PlayAt(id.clone(), Some((q.clone(), stage))));
+            }
+        }
+    });
     ui.add_space(10.0);
     let users = used.get(&id).cloned().unwrap_or_default();
     ui.label(
@@ -1426,6 +1583,60 @@ fn side_panel(
             .color(CONFLICT),
         );
     }
+}
+
+/// The chosen quest's stages in play order, each with its place and a way to start there.
+fn quest_panel(ui: &mut egui::Ui, catalog: &Catalog, st: &mut PlacesState, acts: &mut Vec<Act>) {
+    let Some(q) = st.quest.clone() else {
+        return;
+    };
+    let Some(rec) = catalog.get("quest", &q) else {
+        st.quest = None;
+        return;
+    };
+    ui.label(RichText::new(rec.label()).size(18.0).strong().color(ROUTE));
+    ui.label(
+        RichText::new(format!(
+            "quest.{q} · its stages in the order they are played"
+        ))
+        .size(12.0)
+        .color(theme::TEXT_DIM),
+    );
+    ui.add_space(6.0);
+    let known: BTreeSet<String> = st.all().into_iter().map(|(i, _)| i).collect();
+    let route = places::quest_route(&rec.data, &known);
+    let mut n = 0;
+    egui::Grid::new(("quest stages", &q))
+        .striped(true)
+        .spacing([10.0, 6.0])
+        .show(ui, |ui| {
+            for (stage, ids) in &route {
+                match ids.first() {
+                    Some(place) => {
+                        n += 1;
+                        ui.label(RichText::new(n.to_string()).strong().color(ROUTE));
+                        ui.label(stage);
+                        if ui.link(place).clicked() {
+                            st.selected = Some(place.clone());
+                        }
+                        if ui
+                            .small_button("▶")
+                            .on_hover_text(format!("rpg --at {place} --quest {q} --stage {stage}"))
+                            .clicked()
+                        {
+                            acts.push(Act::PlayAt(place.clone(), Some((q.clone(), stage.clone()))));
+                        }
+                    }
+                    None => {
+                        ui.label("");
+                        ui.label(theme::dim(stage));
+                        ui.label(theme::dim("no place of its own"));
+                        ui.label("");
+                    }
+                }
+                ui.end_row();
+            }
+        });
 }
 
 fn person_panel(ui: &mut egui::Ui, catalog: &Catalog, st: &mut PlacesState, acts: &mut Vec<Act>) {

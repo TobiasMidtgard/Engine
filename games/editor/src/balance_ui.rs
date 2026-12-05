@@ -23,6 +23,7 @@ pub enum Page {
     Items,
     Loot,
     Origins,
+    Shops,
 }
 
 /// What the Balance view shows, and its cached sums.
@@ -39,6 +40,7 @@ pub struct BalanceState {
     rpg: Option<(u64, RpgRecords)>,
     /// The loot list's sums at the level and over levels 1 to 40, by what they were made from.
     loot: Option<LootCache>,
+    pub shops: crate::shops_ui::ShopsState,
 }
 
 impl Default for BalanceState {
@@ -53,6 +55,7 @@ impl Default for BalanceState {
             level: 8,
             rpg: None,
             loot: None,
+            shops: Default::default(),
         }
     }
 }
@@ -93,6 +96,7 @@ pub fn panel(
             (Page::Items, "Items against each other"),
             (Page::Loot, "Loot lists rolled"),
             (Page::Origins, "Origins' starts"),
+            (Page::Shops, "Traders' shops"),
         ] {
             ui.selectable_value(&mut tab.balance.page, page, name);
         }
@@ -105,7 +109,7 @@ pub fn panel(
     ui.add_space(4.0);
     match tab.balance.page {
         Page::Items => items_page(ui, catalog, tab, acts),
-        Page::Loot | Page::Origins => {
+        Page::Loot | Page::Origins | Page::Shops => {
             let Some(records) = world.get_resource::<Records>() else {
                 return;
             };
@@ -122,6 +126,11 @@ pub fn panel(
             }
             if tab.balance.page == Page::Loot {
                 loot_page(ui, catalog, tab, key, acts);
+            } else if tab.balance.page == Page::Shops {
+                if let Some(cached) = tab.balance.rpg.take() {
+                    crate::shops_ui::page(ui, catalog, &cached.1, tab, acts);
+                    tab.balance.rpg = Some(cached);
+                }
             } else {
                 origins_page(ui, tab, acts);
             }

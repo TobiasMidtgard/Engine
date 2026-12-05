@@ -2512,6 +2512,10 @@ fn records_stage(world: &mut World) {
         root.join("rpg/scripts"),
         &["quest", "yarn", "luau", "places"],
     );
+    let _ = fs::copy(
+        assets.join("rpg/footprints.json"),
+        root.join("rpg/footprints.json"),
+    );
     let plugins = root.join("plugins");
     let _ = fs::create_dir_all(&plugins);
     let _ = fs::write(
@@ -3135,6 +3139,94 @@ pub fn places(dir: impl Into<PathBuf>) -> ShotScript {
         }),
         Step::Wait(20),
         Step::Shot("186_saved_and_checked_again"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
+/// Round 33: loot lists edited by their odds, traders' shops, Play here from the places map.
+pub fn loot_shops(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::balance_ui::Page;
+    use crate::records_ui::{Act, View};
+    let wait_map = || records_do(|tab| tab.places_map.wait_for_map());
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("loot", "weapon_common"),
+        records_do(|tab| tab.loot_level = 8),
+        Step::Wait(30),
+        Step::Shot("187_common_weapons_by_their_odds"),
+        // A Fine sword moved down to level 3 and made rarer, unsaved.
+        records_do(|tab| {
+            let key = ("loot".to_string(), "weapon_common".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                if let Some(last) = d
+                    .get_mut("entries")
+                    .and_then(serde_json::Value::as_array_mut)
+                    .and_then(|es| es.last_mut())
+                {
+                    last["level"] = serde_json::json!(3);
+                    last["chance"] = serde_json::json!(0.4);
+                }
+                tab.drafts.insert(key, d);
+            }
+            tab.loot_level = 4;
+        }),
+        Step::Wait(20),
+        Step::Shot("188_an_entry_moved_to_level_3_at_40_percent"),
+        records_do(|tab| {
+            tab.drafts.clear();
+            tab.selected = None;
+            tab.pending.push(Act::Show(View::Balance));
+            tab.balance.page = Page::Shops;
+            tab.balance.level = 1;
+            tab.balance.shops.shop = Some("innkeeper".into());
+            tab.balance.shops.origin = Some("valley_hand".into());
+        }),
+        Step::Wait(30),
+        Step::Shot("189_the_innkeeper_s_counter_for_a_valley_hand"),
+        records_do(|tab| {
+            tab.balance.level = 6;
+            tab.balance.shops.shop = Some("imke_dunmore".into());
+            tab.balance.shops.origin = Some("dismissed_servant".into());
+        }),
+        Step::Wait(30),
+        Step::Shot("190_the_caravan_for_a_dismissed_servant"),
+        // The farm as the game builds it, under its places.
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::Places));
+            let st = &mut tab.places_map;
+            st.look_at([132.0, -40.0], 9.0);
+            st.selected = Some("sheepfold".into());
+            st.quest = Some("wolves_at_the_woodline".into());
+        }),
+        Step::Wait(10),
+        wait_map(),
+        Step::Wait(8),
+        wait_map(),
+        Step::Wait(20),
+        Step::Shot("191_the_farm_built_under_its_places"),
+        records_do(|tab| {
+            let st = &mut tab.places_map;
+            st.look_at([74.0, 69.0], 22.0);
+            st.selected = None;
+            st.person = None;
+            st.quest = Some("a_rat_in_the_cellar".into());
+            tab.pending.push(Act::PlayAt(
+                "tavern.cellar".into(),
+                Some(("a_rat_in_the_cellar".into(), "cellar".into())),
+            ));
+        }),
+        Step::Wait(10),
+        wait_map(),
+        Step::Wait(20),
+        Step::Shot("192_play_the_rat_from_the_cellar"),
     ];
     ShotScript::new(dir, steps)
 }

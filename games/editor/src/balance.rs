@@ -228,6 +228,110 @@ pub fn starts(rpg: &RpgRecords) -> Vec<Start> {
         .collect()
 }
 
+/// Someone who trades (a people record with a `merchant`), as the game makes them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shop {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    /// Their place (`at`).
+    pub at: String,
+    pub chits: u64,
+    /// Categories they buy (empty: anything).
+    pub buys: Vec<String>,
+    pub fence: bool,
+    pub restock: Option<String>,
+    /// Their stock's seed: the merchant's own, else the person's (games/rpg PersonDef::seed:
+    /// the look seed, else FNV-1a of the id, 24 bits).
+    pub seed: u64,
+}
+
+impl Shop {
+    pub fn buys(&self, category: &str) -> bool {
+        self.buys.is_empty() || self.buys.iter().any(|b| b == category)
+    }
+}
+
+/// The traders among these people records (id and fields), in id order.
+pub fn shops<'a>(people: impl Iterator<Item = (&'a str, &'a Map<String, Value>)>) -> Vec<Shop> {
+    let mut out: Vec<Shop> = people
+        .filter_map(|(id, d)| {
+            let m = d.get("merchant")?.as_object()?;
+            let text = |f: &str| d.get(f).and_then(Value::as_str).unwrap_or("").to_string();
+            let own = m.get("seed").and_then(Value::as_u64).unwrap_or(0);
+            let look = d
+                .get("look")
+                .and_then(|l| l.get("seed"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let seed = if own != 0 {
+                own
+            } else if look != 0 {
+                look
+            } else {
+                crate::records::hash_str(id) & 0xff_ffff
+            };
+            Some(Shop {
+                id: id.to_string(),
+                name: if text("name").is_empty() {
+                    id.to_string()
+                } else {
+                    text("name")
+                },
+                role: text("role"),
+                at: text("at"),
+                chits: m.get("chits").and_then(Value::as_u64).unwrap_or(500),
+                buys: m
+                    .get("buys")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect(),
+                fence: m.get("fence").and_then(Value::as_bool).unwrap_or(false),
+                restock: m
+                    .get("restock")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string),
+                seed,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
+}
+
+/// What a shop holds when a player of `level` first trades (engine_rpg's restock: its list
+/// rolled once with its seed; money adds to its chits): stock and chits.
+pub fn stock(rpg: &RpgRecords, shop: &Shop, level: u32) -> (Vec<(String, u32)>, u64) {
+    let mut chits = shop.chits;
+    let mut out: Vec<(String, u32)> = Vec::new();
+    if let Some(list) = &shop.restock {
+        for (item, n) in engine_rpg::loot::roll(rpg, list, level, shop.seed) {
+            if rpg.items.get(&item).is_some_and(|d| d.category == "money") {
+                chits += u64::from(n);
+            } else if let Some(e) = out.iter_mut().find(|(i, _)| *i == item) {
+                e.1 += n;
+            } else {
+                out.push((item, n));
+            }
+        }
+    }
+    (out, chits)
+}
+
+/// What a player pays a merchant for one item of `value`, and what they get selling one (as
+/// engine_rpg's `prices`: presence from 4 and the trade skill move both).
+pub fn prices(value: u32, presence: i32, trade: u32) -> (u64, u64) {
+    let (p, t) = (presence as f32, trade as f32);
+    let buy = (1.2 - 0.02 * (p - 4.0) - 0.002 * t).max(0.9);
+    let sell = (0.35 + 0.02 * (p - 4.0) + 0.0025 * t).min(0.85);
+    let v = value as f32;
+    ((v * buy).ceil().max(1.0) as u64, (v * sell).floor() as u64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,6 +390,40 @@ mod tests {
         let edited = with_drafts(&records, &drafts);
         let s2 = simulate(&edited, "coins_poor", 1, 50);
         assert!((s2.value - 100.0).abs() < 1e-9, "{s2:?}");
+    }
+
+    #[test]
+    fn shops_stock_from_their_lists_and_price_like_the_game() {
+        let (records, rpg) = rpg();
+        let people: Value = serde_json::from_str(
+            &std::fs::read_to_string(format!(
+                "{}/../../assets/records/rpg/people.json",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        let list: Vec<(String, Map<String, Value>)> = people["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|r| Some((r["id"].as_str()?.to_string(), r.as_object()?.clone())))
+            .collect();
+        let shops = shops(list.iter().map(|(id, d)| (id.as_str(), d)));
+        let inn = shops
+            .iter()
+            .find(|s| s.id == "innkeeper")
+            .expect("the innkeeper trades");
+        assert_eq!(inn.restock.as_deref(), Some("tavern_stock"));
+        assert!(inn.buys("food") && !inn.buys("weapon"));
+        let (goods, chits) = stock(&rpg, inn, 1);
+        assert!(!goods.is_empty() && chits >= inn.chits, "{goods:?}");
+        // The same seed and level stock the same every time.
+        assert_eq!(stock(&rpg, inn, 1), (goods, chits));
+        // f32 as the game does it: 100 × 1.2 comes out a hair over 120 and rounds up.
+        assert_eq!(prices(100, 4, 0), (121, 35));
+        assert_eq!(prices(100, 14, 100), (90, 79));
+        let _ = records;
     }
 
     #[test]

@@ -34,6 +34,7 @@ mod hide;
 mod import;
 mod inspector;
 mod landscape;
+mod loot_ui;
 mod material_edit;
 mod materials;
 mod matrix;
@@ -60,6 +61,7 @@ mod scripts;
 mod sequencer;
 mod sheet;
 mod sheet_ui;
+mod shops_ui;
 mod shots;
 mod show;
 mod snap;
@@ -181,6 +183,7 @@ fn main() {
             Some("sheets") => shots::sheets(dir),
             Some("balance") => shots::balance(dir),
             Some("places") => shots::places(dir),
+            Some("loot_shops") => shots::loot_shops(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),
