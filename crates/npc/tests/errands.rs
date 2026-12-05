@@ -495,6 +495,11 @@ fn a_falling_beam_or_a_flashover_is_heard_and_everyone_near_takes_the_alarm_at_o
     let near = folk(&mut app, "near", DVec3::new(8.0, 0.0, 6.0));
     let far = folk(&mut app, "far", DVec3::new(-50.0, 0.0, 10.0));
     let barn = folk(&mut app, "barn", DVec3::new(112.0, 0.0, 10.0));
+    // One right under the beam drops and covers its head before it runs.
+    let under = folk(&mut app, "under", DVec3::new(2.5, 0.0, 1.5));
+    app.world
+        .entity_mut(under)
+        .insert(engine_world::animation::AnimationParams::default());
     steps(&mut app, 1.0);
     assert!(state(&app, near).alarm.is_none(), "no heat, no alarm");
     app.world.write_message(StoryEvent {
@@ -516,6 +521,25 @@ fn a_falling_beam_or_a_flashover_is_heard_and_everyone_near_takes_the_alarm_at_o
         "50 m off it is only a noise"
     );
     assert!(state(&app, barn).alarm.is_none());
+    let cower = |app: &App, e: Entity| {
+        app.world
+            .get::<engine_world::animation::AnimationParams>(e)
+            .unwrap()
+            .get("cower")
+    };
+    assert_eq!(cower(&app, under), 1.0, "the one under it cowers");
+    let start = pos(&app, under);
+    steps(&mut app, 1.5);
+    assert_eq!(cower(&app, under), 1.0);
+    assert!(
+        flat(pos(&app, under), start) < 0.3,
+        "where it stands: {:.2?}",
+        pos(&app, under)
+    );
+    assert!(
+        state(&app, near).alarm.unwrap().cower_until == 0.0,
+        "10 m off it runs at once"
+    );
     let heard = &app.world.resource::<Heard>().0;
     assert!(
         heard
@@ -540,6 +564,12 @@ fn a_falling_beam_or_a_flashover_is_heard_and_everyone_near_takes_the_alarm_at_o
         flat(pos(&app, near), DVec3::ZERO) > 14.0,
         "it moves off: {:.1?}",
         pos(&app, near)
+    );
+    assert_eq!(cower(&app, under), 0.0, "then it is up");
+    assert!(
+        flat(pos(&app, under), DVec3::ZERO) > 10.0,
+        "and away: {:.1?}",
+        pos(&app, under)
     );
 }
 

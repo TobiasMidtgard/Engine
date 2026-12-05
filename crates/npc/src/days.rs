@@ -879,7 +879,15 @@ fn fire_want(
         ..Default::default()
     };
     let (mut carry, mut smoke, mut aghast, mut draw) = (0.0, 0.0, 0.0, 0.0);
+    // Something came down right beside it: it drops where it stands, hands over its head,
+    // and only then runs.
+    let cower = if a.now < alarm.cower_until { 1.0 } else { 0.0 };
+    if cower > 0.0 {
+        want.at = None;
+        alarm.next_cough = alarm.cower_until;
+    }
     match alarm.role {
+        _ if cower > 0.0 => {}
         FireRole::Flee => {
             if flat >= errands::CLEAR_M && !scorched {
                 alarm.role = errands::fire_role(&who.id, !a.wells.is_empty(), frail);
@@ -915,6 +923,7 @@ fn fire_want(
         FireRole::Water => {}
     }
     match alarm.role {
+        _ if cower > 0.0 => {}
         FireRole::Flee => {}
         FireRole::Watch => {
             let (at, face) = *alarm
@@ -999,6 +1008,9 @@ fn fire_want(
         an.set("smoke", smoke);
         an.set("aghast", aghast);
         an.set("draw_water", draw);
+        if an.values.get("cower").copied().unwrap_or(0.0) != cower {
+            an.set("cower", cower);
+        }
     }
     want
 }
@@ -1186,7 +1198,7 @@ pub(crate) fn live_days(
         {
             st.alarm = None;
             if let Some(an) = anim.as_deref_mut() {
-                for p in ["carry", "smoke", "aghast", "draw_water"] {
+                for p in ["carry", "smoke", "aghast", "draw_water", "cower"] {
                     an.set(p, 0.0);
                 }
             }

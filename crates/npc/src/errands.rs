@@ -320,6 +320,10 @@ pub fn crash(kind: &str) -> Option<(f64, f32)> {
 }
 /// Out of the fire's way (meters from it, and no heat where it stands).
 pub const CLEAR_M: f64 = 14.0;
+/// Those this close to a crash (a beam coming down, a flashover, a flour blast) cower for
+/// [`COWER_S`] before they run (Hitman's nested panic zones: prone within 5 m).
+pub const COWER_M: f64 = 5.0;
+pub const COWER_S: f64 = 2.5;
 /// Bystanders watch from this far (meters); the children and the old from further.
 pub const WATCH_M: [f64; 2] = [16.0, 24.0];
 pub const WATCH_FAR_M: [f64; 2] = [28.0, 34.0];
@@ -374,6 +378,9 @@ pub struct Alarm {
     pub throws: u32,
     /// Getting out through the smoke: when it next coughs (world seconds).
     pub next_cough: f64,
+    /// A crash right beside it: down on its knees, hands over its head, until then (world
+    /// seconds), before it runs.
+    pub cower_until: f64,
 }
 
 impl Alarm {
@@ -400,6 +407,7 @@ impl Alarm {
             watch: None,
             throws: 0,
             next_cough: now,
+            cower_until: 0.0,
         }
     }
 }
@@ -514,12 +522,14 @@ pub(crate) fn hear_the_fire(
             source: ev.target,
         });
         for (t, mut st) in &mut residents {
-            if t.translation.distance(at) > reach {
+            let d = t.translation.distance(at);
+            if d > reach {
                 continue;
             }
-            match st.alarm.as_mut() {
-                Some(a) => a.burning = now,
-                None => st.alarm = Some(Alarm::new(at, now)),
+            let a = st.alarm.get_or_insert_with(|| Alarm::new(at, now));
+            a.burning = now;
+            if d <= COWER_M {
+                a.cower_until = now + COWER_S;
             }
         }
     }
