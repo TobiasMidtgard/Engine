@@ -1,0 +1,257 @@
+{
+ "files": [
+  {
+   "species": "wolf",
+   "calls": [
+    "howl"
+   ],
+   "file": "audio/animals/wolf/betchkal_500646.ogg",
+   "cuts": [
+    {
+     "start": 1.8,
+     "end": 11.19,
+     "rms": 0.04019,
+     "snr": 47.2
+    },
+    {
+     "start": 11.3,
+     "end": 20.37,
+     "rms": 0.03946,
+     "snr": 44.1
+    },
+    {
+     "start": 29.2,
+     "end": 38.27,
+     "rms": 0.05393,
+     "snr": 48.1
+    },
+    {
+     "start": 40.6,
+     "end": 48.99,
+     "rms": 0.05594,
+     "snr": 47.4
+    }
+   ]
+  },
+  {
+   "species": "wolf",
+   "calls": [
+    "howl"
+   ],
+   "file": "audio/animals/wolf/eminyildirim_541282.ogg",
+   "cuts": [
+    {
+     "start": 0.26,
+     "end": 4.71,
+     "rms": 0.15656,
+     "snr": 38.1
+    }
+   ]
+  },
+  {
+   "species": "sheep",
+   "calls": [
+    "bleat",
+    "baa"
+   ],
+   "file": "audio/animals/sheep/yuval_210511.ogg",
+   "cuts": [
+    {
+     "start": 1.26,
+     "end": 2.55,
+     "rms": 0.04077,
+     "snr": 54.0
+    },
+    {
+     "start": 5.98,
+     "end": 7.19,
+     "rms": 0.03554,
+     "snr": 51.7
+    },
+    {
+     "start": 10.0,
+     "end": 11.07,
+     "rms": 0.00771,
+     "snr": 41.9
+    },
+    {
+     "start": 12.9,
+     "end": 13.95,
+     "rms": 0.02375,
+     "snr": 48.6
+    },
+    {
+     "start": 21.54,
+     "end": 22.87,
+     "rms": 0.03919,
+     "snr": 52.9
+    },
+    {
+     "start": 28.74,
+     "end": 29.97,
+     "rms": 0.02561,
+     "snr": 49.1
+    }
+   ]
+  },
+  {
+   "species": "sheep",
+   "calls": [
+    "bleat",
+    "baa"
+   ],
+   "file": "audio/animals/sheep/zachrau_362283.ogg",
+   "cuts": [
+    {
+     "start": 0.04,
+     "end": 1.85,
+     "rms": 0.07392,
+     "snr": 30.7
+    },
+    {
+     "start": 2.08,
+     "end": 5.08,
+     "rms": 0.12595,
+     "snr": 38.6
+    },
+    {
+     "start": 9.1,
+     "end": 11.45,
+     "rms": 0.09558,
+     "snr": 33.2
+    },
+    {
+     "start": 11.72,
+     "end": 12.85,
+     "rms": 0.21579,
+     "snr": 38.6
+    },
+    {
+     "start": 14.16,
+     "end": 15.47,
+     "rms": 0.06048,
+     "snr": 36.0
+    }
+   ]
+  },
+  {
+   "species": "sheep",
+   "calls": [
+    "bleat",
+    "baa"
+   ],
+   "file": "audio/animals/sheep/klankbeeld_360455.ogg",
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.01,
+     "rms": 0.10106,
+     "snr": 19.8
+    }
+   ]
+  },
+  {
+   "species": "deer",
+   "calls": [
+    "bellow",
+    "roar"
+   ],
+   "file": "audio/animals/deer/naturenotesuk_757773.ogg",
+   "cuts": [
+    {
+     "start": 4.24,
+     "end": 6.75,
+     "rms": 0.07802,
+     "snr": 28.6
+    },
+    {
+     "start": 32.24,
+     "end": 37.27,
+     "rms": 0.06301,
+     "snr": 29.0
+    },
+    {
+     "start": 61.1,
+     "end": 66.67,
+     "rms": 0.06655,
+     "snr": 30.3
+    },
+    {
+     "start": 89.54,
+     "end": 95.54,
+     "rms": 0.07791,
+     "snr": 32.1
+    },
+    {
+     "start": 109.96,
+     "end": 115.96,
+     "rms": 0.08429,
+     "snr": 31.1
+    },
+    {
+     "start": 133.92,
+     "end": 139.92,
+     "rms": 0.09559,
+     "snr": 33.7
+    }
+   ]
+  },
+  {
+   "species": "dog",
+   "calls": [
+    "bark"
+   ],
+   "file": "audio/animals/dog/nick121087_274471.ogg",
+   "cuts": [
+    {
+     "start": 0.56,
+     "end": 2.21,
+     "rms": 0.09931,
+     "snr": 50.1
+    },
+    {
+     "start": 2.88,
+     "end": 3.69,
+     "rms": 0.12149,
+     "snr": 49.6
+    },
+    {
+     "start": 4.86,
+     "end": 5.63,
+     "rms": 0.09395,
+     "snr": 49.9
+    },
+    {
+     "start": 6.52,
+     "end": 7.59,
+     "rms": 0.09613,
+     "snr": 49.2
+    },
+    {
+     "start": 9.06,
+     "end": 9.57,
+     "rms": 0.10712,
+     "snr": 48.8
+    },
+    {
+     "start": 11.78,
+     "end": 12.63,
+     "rms": 0.09867,
+     "snr": 49.4
+    },
+    {
+     "start": 13.58,
+     "end": 15.27,
+     "rms": 0.08422,
+     "snr": 48.9
+    },
+    {
+     "start": 16.84,
+     "end": 17.69,
+     "rms": 0.13102,
+     "snr": 49.8
+    }
+   ]
+  }
+ ]
+}

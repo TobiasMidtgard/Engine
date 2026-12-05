@@ -780,3 +780,70 @@ sha256 = "445979e15ade26211aa4558b38f4438197483bce9c119518c2f7aee81b61eab0"
 license = "CC0-1.0"
 source = "https://freesound.org/people/benniknop/sounds/351359/"
 author = "benniknop"
+
+# ---- Animal calls (engine_audio::animal layers them under the synthesized calls, by species
+# and call; without them every call is synthesized).
+
+# A solitary grey wolf howling, very clear, over a creek (Cooper Creek, Alaska; field recording).
+[[file]]
+path = "audio/animals/wolf/betchkal_500646.ogg"
+url = "https://cdn.freesound.org/previews/500/500646_339183-hq.ogg"
+sha256 = "9d04d3ad7f0484510d3af2613300c4d619509fb90f524fad9e19441fefea8631"
+license = "CC0-1.0"
+source = "https://freesound.org/people/betchkal/sounds/500646/"
+author = "betchkal"
+
+
+# One wolf's crying howl, close (Zoom H6).
+[[file]]
+path = "audio/animals/wolf/eminyildirim_541282.ogg"
+url = "https://cdn.freesound.org/previews/541/541282_10912485-hq.ogg"
+sha256 = "d911400d73bb851b1471ba9130b7520ec8ddd911c022298a3fab3e66805700d5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/EminYILDIRIM/sounds/541282/"
+author = "EminYILDIRIM"
+
+# Sheep bleating in a field, close (Schoeps CMIT 5u).
+[[file]]
+path = "audio/animals/sheep/yuval_210511.ogg"
+url = "https://cdn.freesound.org/previews/210/210511_770707-hq.ogg"
+sha256 = "0c7fe304e4bb33149ef4cbd6320fc0d79315ba95e28e2cc513eb795aeae5a4a2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Yuval/sounds/210511/"
+author = "Yuval"
+
+# Sheep bleating on a farm.
+[[file]]
+path = "audio/animals/sheep/zachrau_362283.ogg"
+url = "https://cdn.freesound.org/previews/362/362283_676927-hq.ogg"
+sha256 = "9fc7ca5b9c588be5e44de252937ad8e16d881941a41fd921e11deefbadf0ae36"
+license = "CC0-1.0"
+source = "https://freesound.org/people/zachrau/sounds/362283/"
+author = "zachrau"
+
+# One sheep's bleat (Rode NT4).
+[[file]]
+path = "audio/animals/sheep/klankbeeld_360455.ogg"
+url = "https://cdn.freesound.org/previews/360/360455_1648170-hq.ogg"
+sha256 = "60620cfbc6d648bee60fae65876c5d2e6d8275695485e19e84f8bd74e841397e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/360455/"
+author = "klankbeeld"
+
+# A red deer stag bellowing in the rut, birds and jackdaws round (Essex).
+[[file]]
+path = "audio/animals/deer/naturenotesuk_757773.ogg"
+url = "https://cdn.freesound.org/previews/757/757773_7455632-hq.ogg"
+sha256 = "72fd2c1523dd95459a147fbcc42647afc895d262a09e44f3ff1885c1fd60377e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/naturenotesuk/sounds/757773/"
+author = "naturenotesuk"
+
+# A dog barking (Rode NTG-2, Sound Devices 442).
+[[file]]
+path = "audio/animals/dog/nick121087_274471.ogg"
+url = "https://cdn.freesound.org/previews/274/274471_3840537-hq.ogg"
+sha256 = "6868d4e4aa1d7c888a8c5bfb956633a31a5945053cb3d8eb020c82cef0f4441c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/nick121087/sounds/274471/"
+author = "nick121087"

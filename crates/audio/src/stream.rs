@@ -126,21 +126,58 @@ impl OggStream {
             return;
         };
         let mut landed = 0;
+        self.skip = frame;
         if frame > 0 && r.seek_absgp_pg(frame).is_ok() {
-            // After a seek the first packet decodes to the page's start; its granule position
-            // is known only after reading, so count from what the packet reports.
-            landed = frame;
-            self.skip = 0;
-            if let Ok(Some(p)) = r.read_dec_packet_itl() {
-                let frames = (p.len() / self.channels) as u64;
-                let end = r.get_last_absgp().unwrap_or(frame + frames);
-                let first = end.saturating_sub(frames);
-                let from = frame.saturating_sub(first).min(frames) as usize * self.channels;
-                self.pending
-                    .extend(p[from..].iter().map(|&s| s as f32 / 32_768.0 * self.gain));
+            // After a seek, packets decode from the start of the page holding `frame`. The
+            // reader knows only the granule position at the end of the page it is in, so read
+            // until the next page starts: the packets before it end at the first page's
+            // granule, which places all that was read.
+            let mut read: Vec<i16> = Vec::new();
+            let mut first_page: Option<(u64, usize)> = None;
+            while let Ok(Some(p)) = r.read_dec_packet_itl() {
+                let gp = r.get_last_absgp();
+                match (first_page, gp) {
+                    (None, Some(g)) => {
+                        read.extend_from_slice(&p);
+                        first_page = Some((g, read.len()));
+                    }
+                    (Some((g0, _)), Some(g)) if g == g0 => {
+                        read.extend_from_slice(&p);
+                        first_page = Some((g0, read.len()));
+                    }
+                    (Some(_), _) => {
+                        read.extend_from_slice(&p);
+                        break;
+                    }
+                    (None, None) => read.extend_from_slice(&p),
+                }
             }
-        } else {
-            self.skip = frame;
+            let placed = first_page.and_then(|(g0, through)| {
+                let begins = g0.checked_sub((through / self.channels) as u64)?;
+                let from = frame.checked_sub(begins)? as usize * self.channels;
+                (from <= read.len()).then_some(from)
+            });
+            match placed {
+                Some(from) => {
+                    landed = frame;
+                    self.skip = 0;
+                    self.pending.extend(
+                        read[from..]
+                            .iter()
+                            .map(|&s| s as f32 / 32_768.0 * self.gain),
+                    );
+                }
+                None => {
+                    // Couldn't place it (a target in the first audio page, or the last page):
+                    // decode from the start and drop what comes before it instead.
+                    let Ok(fresh) = OggStreamReader::new(Cursor::new(Bytes(self.bytes.clone())))
+                    else {
+                        self.reader = None;
+                        return;
+                    };
+                    r = fresh;
+                }
+            }
         }
         self.frame = landed;
         self.reader = Some(r);

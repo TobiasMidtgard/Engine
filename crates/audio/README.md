@@ -96,6 +96,12 @@ the same grass sounds different wet, frozen, snowed on or burnt.
   and towns and bare rock have fewer than woods and meadows (from the ground around you).
   Crickets chirp on warm evenings and nights at the rate the temperature sets (Dolbear's law;
   silent below 8 °C), and cicadas buzz on hot days.
+- **Animals**: every `engine_world::AnimalCall` is voiced at the animal (howls, barks,
+  growls, yelps, bleats, grunts, squeals, whinnies, snorts, huffs). Wolf howls, dog barks,
+  sheep bleats and a red deer's rut roar are field recordings cut into single calls
+  (`assets/audio/animals.json`: file, calls, and each cut's start, end and RMS), played at
+  the loudness the synthesized call has and never the same cut twice running; the rest, and
+  any call whose recording isn't fetched, are synthesized (`animal.rs`).
 - **Slow motion**: world sounds slow down and drop in pitch with `TimeDilation`, and the
   world gets darker and roomier. Anything with a `LocalTimeScale` that ignores dilation (a
   time-dilated hero) keeps its own pitch.

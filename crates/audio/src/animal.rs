@@ -17,6 +17,7 @@ use engine_world::AnimalCall;
 
 use crate::dsp::{Biquad, Noise};
 use crate::mixer::{Sound, VoiceId};
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
 /// Animals are loud: a dog barking a few meters off is far louder than footsteps. The
@@ -326,6 +327,8 @@ pub fn shape(species: &str, call: &str) -> (CallShape, f32) {
         ("boar", "snort") => (SNORT, 0.8),
         ("bear", "growl" | "roar" | "bellow") => (GROWL, 0.68),
         ("bear", "huff") => (HUFF, 1.0),
+        // A stag's rut roar: no synthesis of its own yet, a low growl stands in.
+        ("deer", "bellow" | "roar") => (GROWL, 0.8),
         ("wolf", "bark") => (BARK, 0.75),
         ("dog", "howl") => (HOWL, 1.15),
         ("rabbit" | "hare", "squeal" | "scream") => (SQUEAL, 1.3),
@@ -532,6 +535,73 @@ impl Sound for AnimalCallSound {
 pub(crate) struct AnimalVoices {
     /// Who is calling, the voice, and how loud it is where the listener is.
     playing: Vec<(Entity, VoiceId, f32)>,
+    /// RMS of the synthesized call while it sounds, by (species, call): a recorded cut plays
+    /// at this level.
+    synth_rms: std::collections::HashMap<(String, String), f32>,
+    /// The last cut played per species and call, so the same one doesn't come twice running.
+    last_cut: std::collections::HashMap<(String, String), usize>,
+}
+
+/// RMS of `species`' `call` while it sounds (blocks of 10 ms quieter than 1/1000 of the peak
+/// left out), averaged over a few renders.
+pub fn sounding_rms(fs: f32, species: &str, call: &str) -> f32 {
+    let mut sum = 0.0f64;
+    let mut n = 0usize;
+    for seed in 1..=4u64 {
+        let mut s = AnimalCallSound::new(fs, species, call, 0.3, 1.0, seed * 7919);
+        let mut out = vec![0.0; (s.secs() * fs) as usize + 1];
+        let got = s.fill(&mut out);
+        out.truncate(got);
+        let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        for b in out.chunks((fs * 0.01) as usize) {
+            let e = b.iter().map(|v| v * v).sum::<f32>() / b.len() as f32;
+            if e.sqrt() > peak * 1e-3 {
+                sum += (e * b.len() as f32) as f64;
+                n += b.len();
+            }
+        }
+    }
+    (sum / n.max(1) as f64).sqrt() as f32
+}
+
+/// A recorded cut of `species`' `call` when there is one and its file is loaded (a file not
+/// loaded yet starts loading, and this call is synthesized). Plays at `level` RMS, pitched
+/// up a little with urgency.
+fn recorded_call(
+    fs: f32,
+    c: &AnimalCall,
+    level: f32,
+    seed: u64,
+    recordings: &mut Recordings,
+    last: &mut std::collections::HashMap<(String, String), usize>,
+) -> Option<crate::animal_takes::TakeSound> {
+    let cuts = crate::animal_takes::cuts_for(&c.species, &c.call);
+    if cuts.is_empty() {
+        return None;
+    }
+    // Start every file of the call loading, so the next call has its pick of them.
+    let mut ready = Vec::new();
+    for (i, (file, _)) in cuts.iter().enumerate() {
+        if let Some(Some(rec)) = recordings.get(&file.file) {
+            ready.push((i, rec));
+        }
+    }
+    if ready.is_empty() {
+        return None;
+    }
+    let key = (c.species.to_ascii_lowercase(), c.call.to_ascii_lowercase());
+    let prev = last.get(&key).copied();
+    let mut k = (seed % ready.len() as u64) as usize;
+    if ready.len() > 1 && Some(ready[k].0) == prev {
+        k = (k + 1) % ready.len();
+    }
+    let (i, rec) = &ready[k];
+    last.insert(key, *i);
+    let cut = cuts[*i].1;
+    // The recording's RMS was measured over all its channels; folded to mono, a stereo pair
+    // that is mostly the same in both keeps it.
+    let pitch = 1.0 + 0.06 * c.urgency.clamp(0.0, 1.0) + ((seed >> 8) % 100) as f32 * 0.0006;
+    crate::animal_takes::TakeSound::new(fs, rec, cut, pitch, level / cut.rms.max(1e-5))
 }
 
 /// Voice every [`AnimalCall`] within its reach, placed on the animal (or where it called
@@ -543,6 +613,7 @@ pub(crate) fn animal_calls(
     alive: Query<(), With<GlobalTransform>>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<AnimalVoices>,
+    mut recordings: ResMut<Recordings>,
 ) {
     if !audio.is_running() || !settings.animals {
         calls.clear();
@@ -578,14 +649,31 @@ pub(crate) fn animal_calls(
             state.playing.swap_remove(i);
         }
         let seed = audio.next_seed();
-        let sound = AnimalCallSound::new(fs, &c.species, &c.call, c.urgency, 1.0, seed);
+        let AnimalVoices {
+            synth_rms,
+            last_cut,
+            ..
+        } = &mut *state;
+        let level = *synth_rms
+            .entry((c.species.to_ascii_lowercase(), c.call.to_ascii_lowercase()))
+            .or_insert_with(|| sounding_rms(fs, &c.species, &c.call));
+        let recorded = settings
+            .animal_recordings
+            .then(|| recorded_call(fs, c, level, seed, &mut recordings, last_cut))
+            .flatten();
+        let sound: Box<dyn Sound> = match recorded {
+            Some(take) => Box::new(take),
+            None => Box::new(AnimalCallSound::new(
+                fs, &c.species, &c.call, c.urgency, 1.0, seed,
+            )),
+        };
         let mut opts = PlayOptions::at(c.position)
             .range(1.0, shape.range_m)
             .reverb(0.3);
         if alive.contains(c.entity) {
             opts = opts.follow(c.entity);
         }
-        let id = audio.play(sound, opts);
+        let id = audio.play_boxed(sound, opts);
         if id.is_none() {
             continue;
         }

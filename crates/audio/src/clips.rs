@@ -734,6 +734,65 @@ fn render_animal_clips() {
     crate::save_wav(&dir.join("raid_on_the_fold.wav"), &raid, FS).unwrap();
 }
 
+/// The calls that have recordings, synthesized (before) and recorded (after), each twice,
+/// at the level the game plays them: the evidence for the recorded calls.
+#[test]
+#[ignore]
+fn render_recorded_calls() {
+    use crate::animal::{AnimalCallSound, sounding_rms};
+    use crate::animal_takes::{TakeSound, cuts_for};
+    use crate::recordings::Recording;
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fetched");
+    let (mut before, mut after) = (Vec::<f32>::new(), Vec::<f32>::new());
+    let gap = |out: &mut Vec<f32>, secs: f32| {
+        out.extend(std::iter::repeat_n(0.0, (secs * FS) as usize * 2));
+    };
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt();
+    let dbfs = |x: f32| 20.0 * x.max(1e-9).log10();
+    for (species, call) in [
+        ("wolf", "howl"),
+        ("dog", "bark"),
+        ("sheep", "bleat"),
+        ("deer", "bellow"),
+    ] {
+        let level = sounding_rms(FS, species, call);
+        let cuts = cuts_for(species, call);
+        for k in 0..2 {
+            let mut s = AnimalCallSound::new(FS, species, call, 0.3, 1.0, 90 + k);
+            let mut buf = vec![0.0; (s.secs() * FS) as usize + 10];
+            let n = s.fill(&mut buf);
+            buf.truncate(n);
+            before.extend(buf.iter().flat_map(|v| [*v, *v]));
+            gap(&mut before, 0.6);
+            // Cuts from different files where there are several.
+            let (file, cut) = cuts[(k as usize * cuts.len() / 2 + 1) % cuts.len()];
+            let bytes: Arc<[u8]> = std::fs::read(root.join(&file.file))
+                .expect("fetched recording (cargo run -p fetch-assets -- audio)")
+                .into();
+            let rec = Recording::from_bytes(bytes).unwrap();
+            let mut t = TakeSound::new(FS, &rec, cut, 1.0, level / cut.rms).unwrap();
+            let mut buf = vec![0.0; (t.secs(FS) * FS) as usize + 10];
+            let n = t.fill(&mut buf);
+            buf.truncate(n);
+            println!(
+                "{species} {call}: synth {:.1} dB, {} @{:.1}s {:.1} dB",
+                dbfs(level),
+                file.file,
+                cut.start,
+                dbfs(rms(&buf))
+            );
+            after.extend(buf.iter().flat_map(|v| [*v, *v]));
+            gap(&mut after, 0.6);
+        }
+    }
+    crate::save_wav(&dir.join("animals_recorded_before.wav"), &before, FS).unwrap();
+    crate::save_wav(&dir.join("animals_recorded_after.wav"), &after, FS).unwrap();
+}
+
 /// Night at the sheepfold: wolves howl far off, the flock murmurs; then they come. The dog
 /// raises the alarm, the wolves growl at the fence, the sheep panic, a wolf yelps.
 fn raid() -> Scene {

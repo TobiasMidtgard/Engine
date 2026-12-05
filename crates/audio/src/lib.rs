@@ -2,6 +2,7 @@
 
 pub mod ambience;
 pub mod animal;
+pub mod animal_takes;
 mod api;
 pub mod babble;
 #[cfg(test)]
@@ -238,6 +239,9 @@ pub struct AudioSettings {
     pub nature: bool,
     /// Voice animals' calls ([`engine_world::AnimalCall`]): howls, barks, bleats, grunts.
     pub animals: bool,
+    /// Play recorded calls (`assets/audio/animals.json`) where a species has them, instead
+    /// of the synthesized ones.
+    pub animal_recordings: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -275,6 +279,7 @@ impl Default for AudioSettings {
             vehicles: true,
             nature: true,
             animals: true,
+            animal_recordings: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
