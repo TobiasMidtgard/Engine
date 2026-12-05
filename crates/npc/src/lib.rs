@@ -226,7 +226,7 @@ impl Plugin for NpcPlugin {
                     // Residents' days: after the far ones are put to rest, sharing that step's
                     // command sync (its spot claims), before the grid is warmed.
                     (errands::hear_the_fire, days::live_days)
-                        .chain()
+                        .chain_ignore_deferred()
                         .after_ignore_deferred(rest::rest_far_agents)
                         .before(nav::warm_nav)
                         .in_set(NpcSet::Prepare),
