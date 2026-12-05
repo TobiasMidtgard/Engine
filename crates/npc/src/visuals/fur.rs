@@ -98,6 +98,11 @@ fn style(species: Species) -> Option<FurStyle> {
             stiffness: 0.75,
             ..base
         },
+        Species::Rat => FurStyle {
+            length: 0.008,
+            density: 500.0,
+            ..base
+        },
     })
 }
 

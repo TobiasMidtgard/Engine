@@ -214,7 +214,13 @@ pub const LIFE: &[Life] = &[
     },
     Life {
         range: 25.0,
-        ..life(Species::Deer, &[Edge, Broadleaf], (1, 2), 0.10, Hours::Day)
+        ..life(
+            Species::Deer,
+            &[Edge, Broadleaf, Meadow],
+            (1, 2),
+            0.14,
+            Hours::Day,
+        )
     },
     Life {
         range: 40.0,
@@ -356,7 +362,7 @@ pub const LIFE: &[Life] = &[
         ..life(
             Species::Sheep,
             &[Pasture, Heath],
-            (8, 16),
+            (6, 12),
             0.45,
             Hours::Light,
         )
@@ -366,6 +372,11 @@ pub const LIFE: &[Life] = &[
         months: months(11, 3),
         stock: true,
         ..life(Species::Sheep, &[Farmyard], (3, 6), 0.35, Hours::Day)
+    },
+    // Rats about the yard at night.
+    Life {
+        range: 8.0,
+        ..life(Species::Rat, &[Farmyard], (1, 3), 0.25, Hours::Night)
     },
     // Horses in the paddock.
     Life {
@@ -497,6 +508,15 @@ pub(crate) struct AmbientCells {
     home: WorldShift,
 }
 
+/// What an animal counts for against [`AmbientLife::max_animals`]: a small bird a quarter (it
+/// has no fur or skinned body).
+fn weight(s: Species) -> f32 {
+    if s == Species::Bird { 0.25 } else { 1.0 }
+}
+
+/// The most of the places one kind may take.
+const SHARE: f32 = 0.4;
+
 /// How often the cells round the foci are looked at (s), and at most how many new cells a
 /// look decides.
 const SCAN_S: f64 = 0.5;
@@ -528,6 +548,7 @@ pub(crate) struct LifeWorld<'w, 's> {
             Entity,
             &'static Transform,
             &'static Ambient,
+            &'static Animal,
             Option<&'static AnimalMind>,
         ),
     >,
@@ -585,8 +606,9 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
     });
     // Let go of what is far behind or belonged to a stale cell out of reach; mark cells where
     // one was killed.
-    let mut live = 0usize;
-    for (e, t, a, mind) in &w.born {
+    let mut live = 0.0f32;
+    let mut kinds = [0.0f32; Species::ALL.len()];
+    for (e, t, a, animal, mind) in &w.born {
         if mind.is_some_and(|m| m.state == AnimalState::Dead) {
             w.cells.hunted.insert(a.cell, hours + HUNTED_H);
         }
@@ -594,7 +616,8 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
         if d > life.forget_m || (d > life.spawn_max_m && stale.contains(&a.cell)) {
             commands.entity(e).despawn();
         } else {
-            live += 1;
+            live += weight(animal.species);
+            kinds[animal.species as usize] += weight(animal.species);
         }
     }
     w.cells.hunted.retain(|_, until| *until > hours);
@@ -631,7 +654,7 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
     let folds: Vec<DVec3> = w.folds.iter().map(|t| t.translation).collect();
     for (k, _) in new.into_iter().take(CELLS_PER_SCAN) {
         w.cells.seen.insert(k, (day, part));
-        if w.cells.hunted.contains_key(&k) || live >= life.max_animals {
+        if w.cells.hunted.contains_key(&k) || live >= life.max_animals as f32 {
             continue;
         }
         let mid = center(k);
@@ -674,6 +697,12 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                 life.seed ^ hash_u64((k.0 as u64) << 32 ^ k.1 as u64) ^ i as u64 ^ day << 20,
             );
             let n = row.group.0 + (h % (row.group.1 - row.group.0 + 1) as u64) as u32;
+            // No one kind takes more than half the places (a flock of sheep by the road
+            // leaves room for the deer at the wood).
+            let wn = weight(row.species) * n as f32;
+            if kinds[row.species as usize] + wn > SHARE * life.max_animals as f32 {
+                continue;
+            }
             let Some(at) = place(&w, k, c, here, h, &foci, life.spawn_min_m) else {
                 continue;
             };
@@ -705,8 +734,9 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                     StandIn::default(),
                     Ambient { cell: k },
                 ));
-                live += 1;
             }
+            live += wn;
+            kinds[row.species as usize] += wn;
         }
     }
 }
@@ -723,7 +753,8 @@ fn look(w: &LifeWorld, p: DVec3, spots: &[(DVec3, SpotKind)], folds: &[DVec3]) -
             s.woods = here.density;
             s.conifer = here.conifer;
         }
-        for (dx, dz) in [(40.0, 0.0), (-40.0, 0.0), (0.0, 40.0), (0.0, -40.0)] {
+        let r = w.life.as_deref().map_or(48.0, |l| l.cell_m * 0.75);
+        for (dx, dz) in [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)] {
             if let Some(o) = f.sample(at(p + DVec3::new(dx, 0.0, dz))) {
                 s.woods_near = s.woods_near.max(o.density);
             }

@@ -256,6 +256,7 @@ fn framing(shot: &Shot, at: DVec3) -> (DVec3, DVec3) {
         Species::Bear => (0.85, 0.35),
         Species::Horse => (1.1, 0.5),
         Species::Fox => (0.25, 0.15),
+        Species::Rat => (0.05, 0.03),
     };
     let h = match pose.state {
         AnimalState::Rest | AnimalState::Dead => h * 0.5,
@@ -275,6 +276,7 @@ fn framing(shot: &Shot, at: DVec3) -> (DVec3, DVec3) {
             Species::Bear => (0.9, 1.1),
             Species::Horse => (1.5, 1.2),
             Species::Fox => (0.32, 0.3),
+            Species::Rat => (0.06, 0.08),
         }
     } else if name.ends_with("_feet") {
         match pose.species {
@@ -1719,6 +1721,7 @@ fn motion_strips(only: Option<&[&str]>, size: (u32, u32)) {
             Species::Bear => (4.2, 0.9),
             Species::Horse => (3.6, 1.0),
             Species::Fox => (1.2, 0.25),
+            Species::Rat => (0.4, 0.08),
         };
         // Lower for a strip that ends with the animal on the ground.
         let down = s

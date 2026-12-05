@@ -407,9 +407,12 @@ fn species_key(s: Species) -> &'static str {
         Species::Bird => "bird",
         Species::Boar => "boar",
         // Stand-ins: the borrowed body's meshes.
-        Species::Sheep | Species::Dog | Species::Bear | Species::Horse | Species::Fox => {
-            species_key(s.rig().0)
-        }
+        Species::Sheep
+        | Species::Dog
+        | Species::Bear
+        | Species::Horse
+        | Species::Fox
+        | Species::Rat => species_key(s.rig().0),
     }
 }
 
@@ -528,7 +531,12 @@ fn piece_list(species: Species, male: bool, young: bool) -> Vec<(Piece, Skin)> {
                 ]);
             }
         }
-        Species::Sheep | Species::Dog | Species::Bear | Species::Horse | Species::Fox => {
+        Species::Sheep
+        | Species::Dog
+        | Species::Bear
+        | Species::Horse
+        | Species::Fox
+        | Species::Rat => {
             unreachable!("a stand-in's rig")
         }
     }
@@ -679,7 +687,12 @@ pub fn species_jobs(species: Species) -> Vec<Job> {
             bird::jobs(&mut jobs);
         }
         Species::Boar => boar::jobs(&mut jobs),
-        Species::Sheep | Species::Dog | Species::Bear | Species::Horse | Species::Fox => {}
+        Species::Sheep
+        | Species::Dog
+        | Species::Bear
+        | Species::Horse
+        | Species::Fox
+        | Species::Rat => {}
     }
     jobs
 }
@@ -2056,7 +2069,12 @@ fn coat_texture(species: Species) -> TextureSet {
             let tufts = fur_tufts(&f);
             TextureSet::bake(512, 0.2, |uv| fur_texel(&f, &tufts, uv))
         }
-        Species::Sheep | Species::Dog | Species::Bear | Species::Horse | Species::Fox => {
+        Species::Sheep
+        | Species::Dog
+        | Species::Bear
+        | Species::Horse
+        | Species::Fox
+        | Species::Rat => {
             unreachable!("a stand-in's rig")
         }
     }

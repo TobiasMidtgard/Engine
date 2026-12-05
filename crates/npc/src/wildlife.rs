@@ -74,10 +74,12 @@ pub enum Species {
     /// Red fox: out at dawn, dusk and night, alone, mousing in the meadow (listens, then
     /// leaps); slips away from people at 50 m.
     Fox,
+    /// Brown rat: about the cellars and yards at night, quick and wary, washes its face.
+    Rat,
 }
 
 impl Species {
-    pub const ALL: [Species; 10] = [
+    pub const ALL: [Species; 11] = [
         Species::Deer,
         Species::Rabbit,
         Species::Wolf,
@@ -88,6 +90,7 @@ impl Species {
         Species::Bear,
         Species::Horse,
         Species::Fox,
+        Species::Rat,
     ];
 
     pub fn name(self) -> &'static str {
@@ -102,6 +105,7 @@ impl Species {
             Species::Bear => "bear",
             Species::Horse => "horse",
             Species::Fox => "fox",
+            Species::Rat => "rat",
         }
     }
 
@@ -114,6 +118,7 @@ impl Species {
             Species::Bear => (Species::Boar, 1.7),
             Species::Horse => (Species::Deer, 1.25),
             Species::Fox => (Species::Wolf, 0.55),
+            Species::Rat => (Species::Rabbit, 0.45),
             s => (s, 1.0),
         }
     }
@@ -248,6 +253,17 @@ impl Species {
                 stamina_regen: 1.0 / 10.0,
                 bite: 0.0,
             },
+            // Near-sighted, all nose and ears; bolts for a hole from a few metres.
+            Species::Rat => Traits {
+                sight: 12.0,
+                hearing: 1.6,
+                smell: 25.0,
+                flight: 6.0,
+                health: 4.0,
+                stamina_drain: 1.0 / 10.0,
+                stamina_regen: 1.0 / 6.0,
+                bite: 0.0,
+            },
         }
     }
 
@@ -365,6 +381,18 @@ impl Species {
                 step_height: 0.3,
                 ..NpcMotor::default()
             },
+            // It gallops from about 0.75 m/s.
+            Species::Rat => NpcMotor {
+                walk_speed: 0.3,
+                run_speed: 1.2,
+                sprint_speed: 2.6,
+                acceleration: 20.0,
+                turn_rate: 12.0,
+                radius: 0.05,
+                height: 0.09,
+                step_height: 0.08,
+                ..NpcMotor::default()
+            },
         }
     }
 
@@ -430,6 +458,12 @@ impl Species {
                 size: [0.045, 0.055],
                 stride: 0.45,
             },
+            Species::Rat => Footfall {
+                kind: FootKind::Paw,
+                mass_kg: 0.45,
+                size: [0.012, 0.018],
+                stride: 0.09,
+            },
         }
     }
 
@@ -445,6 +479,7 @@ impl Species {
             Species::Bear => 1.05,
             Species::Horse => 1.55,
             Species::Fox => 0.38,
+            Species::Rat => 0.08,
         }
     }
 }
@@ -519,6 +554,7 @@ impl Animal {
                 Species::Bear => 50.0,
                 Species::Horse => 25.0,
                 Species::Fox => 40.0,
+                Species::Rat => 8.0,
             },
             skittishness: 1.0,
             male: false,
@@ -684,6 +720,9 @@ fn keeps_hours(species: Species) -> bool {
 /// Between a fox's leaps on voles while it hunts the meadow (s, its own clock).
 pub const FOX_POUNCE_S: (f64, f64) = (50.0, 150.0);
 
+/// Between a rat's face washes while it sits (s, its own clock).
+pub const RAT_GROOM_S: (f64, f64) = (15.0, 50.0);
+
 /// A fox is about at dawn, dusk and through the night, and lies up by day.
 pub fn fox_out(part: DayPart) -> bool {
     matches!(part, DayPart::Night | DayPart::Dawn | DayPart::Dusk)
@@ -703,6 +742,7 @@ fn drink_reach(species: Species, young: bool) -> f64 {
         Species::Bear => 1.0,
         Species::Horse => 1.2,
         Species::Fox => 0.3,
+        Species::Rat => 0.06,
     };
     if young { full * 0.6 } else { full }
 }
@@ -2523,7 +2563,21 @@ pub(crate) fn animal_think(
                     name: "pounce".into(),
                 });
             }
-        } else if species == Species::Fox {
+        } else if species == Species::Rat
+            && matches!(mind.state, AnimalState::Graze | AnimalState::Rest)
+        {
+            // A rat sat still stops now and then to wash its face.
+            if mind.pounce_at <= 0.0 {
+                mind.pounce_at = now + 5.0 + 20.0 * mind.random() as f64;
+            } else if now >= mind.pounce_at {
+                mind.pounce_at =
+                    now + RAT_GROOM_S.0 + (RAT_GROOM_S.1 - RAT_GROOM_S.0) * mind.random() as f64;
+                triggers.write(AnimationTrigger {
+                    entity: e,
+                    name: "groom".into(),
+                });
+            }
+        } else if matches!(species, Species::Fox | Species::Rat) {
             mind.pounce_at = 0.0;
         }
         if let Some(mut a) = anim {

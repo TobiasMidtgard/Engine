@@ -135,7 +135,13 @@ fn birds_by_day_foxes_by_night_and_none_beside_the_player() {
         nearest >= 40.0 - 4.0,
         "none appears beside the player ({nearest:.1} m)"
     );
-    assert!(noon.first.len() <= AmbientLife::default().max_animals + 24);
+    // Small birds count a quarter against the cap; a group that starts below it may end a
+    // little over.
+    let places = noon.first.len() - count(&noon, Species::Bird) * 3 / 4;
+    assert!(
+        places <= AmbientLife::default().max_animals + 12,
+        "{places}: {n}"
+    );
 
     let mut night = app();
     let focus = world(&mut night, clock(true, 23.5), true, false);
