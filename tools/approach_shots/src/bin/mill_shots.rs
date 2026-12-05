@@ -124,6 +124,31 @@ const VIEWS: &[View] = &[
         target: [18_400.0, 0.0, 1.0],
         fov: 60.0,
     },
+    // On past the mill to Wolfsgate (26.9 km) and the Gilded Ascent.
+    View {
+        name: "road_ford",
+        eye: [18_650.0, -60.0, 60.0],
+        target: [18_830.0, 0.0, 0.0],
+        fov: 60.0,
+    },
+    View {
+        name: "road_wolfsgate",
+        eye: [26_400.0, 1.0, 1.7],
+        target: [26_600.0, 0.0, 1.0],
+        fov: 60.0,
+    },
+    View {
+        name: "road_beyond",
+        eye: [31_000.0, 1.0, 1.7],
+        target: [31_200.0, 0.0, 1.0],
+        fov: 60.0,
+    },
+    View {
+        name: "road_ascent",
+        eye: [37_000.0, 1.0, 1.7],
+        target: [37_200.0, 0.0, 1.0],
+        fov: 60.0,
+    },
     View {
         name: "road_above",
         eye: [11_900.0, -40.0, 45.0],
