@@ -365,8 +365,30 @@ fn villagers_run_out_of_a_burning_house_fetch_water_from_the_well_and_the_rest_s
     burn(&mut app, fire, 6.0, 400.0);
     let mut out_at = vec![None; folk.len()];
     let mut carried = false;
+    let (mut smoke, mut drew, mut aghast) = (false, false, false);
+    let cough_cursor = app
+        .world
+        .resource::<Messages<engine_world::animation::AnimationTrigger>>()
+        .get_cursor();
+    let mut cough_cursor = cough_cursor;
+    let mut coughs = 0;
     for k in 0..(90 * 60) {
         app.update();
+        coughs += cough_cursor
+            .read(
+                app.world
+                    .resource::<Messages<engine_world::animation::AnimationTrigger>>(),
+            )
+            .filter(|t| t.name == "cough")
+            .count();
+        let param = |e: Entity, p: &str| {
+            app.world
+                .get::<engine_world::animation::AnimationParams>(e)
+                .is_some_and(|a| a.get(p) > 0.5)
+        };
+        smoke |= folk.iter().any(|&e| param(e, "smoke"));
+        drew |= folk.iter().any(|&e| param(e, "draw_water"));
+        aghast |= folk.iter().any(|&e| param(e, "aghast"));
         for (i, &e) in folk.iter().enumerate() {
             if out_at[i].is_none() && flat(pos(&app, e), fire) >= errands::CLEAR_M - 1.0 {
                 out_at[i] = Some(k);
@@ -398,6 +420,12 @@ fn villagers_run_out_of_a_burning_house_fetch_water_from_the_well_and_the_rest_s
     let fetchers = roles.iter().filter(|r| **r == FireRole::Water).count();
     assert!((2..=6).contains(&fetchers), "{roles:?}");
     assert!(carried, "buckets carried");
+    assert!(
+        smoke && coughs >= 3,
+        "out through the smoke, coughing: {coughs}"
+    );
+    assert!(drew, "water drawn at the well");
+    assert!(aghast, "the watchers aghast");
     let thrown: u32 = folk
         .iter()
         .map(|&e| state(&app, e).alarm.unwrap().throws)

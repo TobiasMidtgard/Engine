@@ -328,6 +328,14 @@ pub const THROW_M: f64 = 6.5;
 /// Drawing water at the well (seconds), and the throw (seconds).
 pub const DRAW_S: f64 = 3.0;
 pub const THROW_S: f64 = 1.2;
+/// Getting out through the smoke, a resident coughs about this often (seconds; its hash
+/// spreads it over the next second and a half so a crowd does not cough as one).
+pub const COUGH_S: f64 = 3.0;
+
+/// When a resident getting out next coughs.
+pub fn next_cough(id: &str, now: f64, coughs: u64) -> f64 {
+    now + COUGH_S + (mix((id, "cough", coughs)) % 1500) as f64 / 1000.0
+}
 /// Of every hundred residents, this many fetch water (when there is a well).
 pub const FETCHERS_PCT: u64 = 35;
 
@@ -364,6 +372,8 @@ pub struct Alarm {
     pub watch: Option<(DVec3, Vec3)>,
     /// Buckets thrown.
     pub throws: u32,
+    /// Getting out through the smoke: when it next coughs (world seconds).
+    pub next_cough: f64,
 }
 
 impl Alarm {
@@ -389,6 +399,7 @@ impl Alarm {
             goal: None,
             watch: None,
             throws: 0,
+            next_cough: now,
         }
     }
 }

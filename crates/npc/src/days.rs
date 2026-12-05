@@ -878,7 +878,7 @@ fn fire_want(
         look: Some(fire),
         ..Default::default()
     };
-    let mut carry = 0.0;
+    let (mut carry, mut smoke, mut aghast, mut draw) = (0.0, 0.0, 0.0, 0.0);
     match alarm.role {
         FireRole::Flee => {
             if flat >= errands::CLEAR_M && !scorched {
@@ -897,6 +897,18 @@ fn fire_want(
                     .get_or_insert_with(|| errands::flee_point(fire, a.pos));
                 want.at = Some(goal);
                 want.run = true;
+                // Out through the smoke: an arm over the face, coughing now and then.
+                smoke = 1.0;
+                if a.now >= alarm.next_cough {
+                    if a.now > alarm.since + 0.5 {
+                        triggers.push(AnimationTrigger {
+                            entity: a.me,
+                            name: "cough".into(),
+                        });
+                    }
+                    alarm.next_cough =
+                        errands::next_cough(&who.id, a.now, a.now.to_bits() & 0xffff);
+                }
             }
         }
         FireRole::Watch => {}
@@ -910,6 +922,10 @@ fn fire_want(
                 .get_or_insert_with(|| errands::watch_point(fire, a.pos, &who.id, frail));
             want.at = Some(at);
             want.facing = Some(face);
+            // At the watch point, watching in horror.
+            if a.arrived_at(at) {
+                aghast = 1.0;
+            }
         }
         FireRole::Water => {
             let Some(well) = alarm.well else {
@@ -931,6 +947,7 @@ fn fire_want(
                 1 => {
                     want.at = Some(well);
                     want.look = None;
+                    draw = 1.0;
                     if since >= errands::DRAW_S {
                         alarm.step = 2;
                         alarm.step_at = a.now;
@@ -979,6 +996,9 @@ fn fire_want(
     }
     if let Some(an) = anim {
         an.set("carry", carry);
+        an.set("smoke", smoke);
+        an.set("aghast", aghast);
+        an.set("draw_water", draw);
     }
     want
 }
@@ -1166,7 +1186,9 @@ pub(crate) fn live_days(
         {
             st.alarm = None;
             if let Some(an) = anim.as_deref_mut() {
-                an.set("carry", 0.0);
+                for p in ["carry", "smoke", "aghast", "draw_water"] {
+                    an.set(p, 0.0);
+                }
             }
         }
         // Where the mover holds it this step, if anywhere (it walks otherwise).
