@@ -21,6 +21,7 @@ use std::collections::HashMap;
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
+use engine_world::animation::BodyRequest;
 use engine_world::physics::Collider;
 use engine_world::{
     Appearance, AttackPhase, AttackWindow, BodyHit, BodyZone, DamageEvent, DamageKind, Env,
@@ -39,6 +40,42 @@ const MAX_HITS_PER_FRAME: usize = 8;
 /// How far a blow carries, m.
 const HIT_RANGE_M: f32 = 120.0;
 
+/// How long a bite's snarl lasts, s: one rasp through the teeth, not a whole growl.
+const SNARL_S: f32 = 0.7;
+
+/// The first `secs` of a mono sound, faded out over its last `fade` seconds.
+pub struct Clipped<S: Sound> {
+    inner: S,
+    at: u32,
+    len: u32,
+    fade: u32,
+}
+
+impl<S: Sound> Clipped<S> {
+    pub fn new(inner: S, fs: f32, secs: f32, fade: f32) -> Self {
+        let len = (secs * fs) as u32;
+        Self {
+            inner,
+            at: 0,
+            len,
+            fade: ((fade * fs) as u32).clamp(1, len.max(1)),
+        }
+    }
+}
+
+impl<S: Sound> Sound for Clipped<S> {
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let want = out.len().min((self.len - self.at) as usize);
+        let n = self.inner.fill(&mut out[..want]);
+        for (i, v) in out[..n].iter_mut().enumerate() {
+            let left = self.len - (self.at + i as u32);
+            *v *= (left as f32 / self.fade as f32).min(1.0);
+        }
+        self.at += n as u32;
+        n
+    }
+}
+
 /// What struck.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Striker {
@@ -55,6 +92,10 @@ pub enum Striker {
     Torch,
     Arrow,
     Bullet,
+    /// A wolf's or a dog's jaws.
+    Bite,
+    /// A boar's tusks, a stag's antlers: a heavy head driven in.
+    Tusk,
 }
 
 impl Striker {
@@ -81,10 +122,21 @@ impl Striker {
         }
     }
 
+    /// An animal's blow, from the body it asked for (`BodyRequest::kind`): a boar's or a
+    /// deer's head, else jaws.
+    pub fn animal(body: Option<&str>) -> Self {
+        match body {
+            Some("boar" | "deer") => Striker::Tusk,
+            _ => Striker::Bite,
+        }
+    }
+
     /// Mass behind the blow, kg (the weapon, or the fist and forearm).
     pub fn mass_kg(self) -> f32 {
         match self {
             Striker::Fist => 0.8,
+            Striker::Bite => 1.5,
+            Striker::Tusk => 6.0,
             Striker::Dagger => 0.4,
             Striker::Blade => 1.2,
             Striker::GreatBlade => 2.4,
@@ -103,7 +155,12 @@ impl Striker {
     pub fn steel(self) -> bool {
         !matches!(
             self,
-            Striker::Fist | Striker::ShieldBash | Striker::Torch | Striker::Arrow
+            Striker::Fist
+                | Striker::ShieldBash
+                | Striker::Torch
+                | Striker::Arrow
+                | Striker::Bite
+                | Striker::Tusk
         )
     }
 
@@ -145,6 +202,7 @@ impl Striker {
                 | Striker::GreatAxe
                 | Striker::Spear
                 | Striker::Arrow
+                | Striker::Tusk
         )
     }
 
@@ -163,6 +221,8 @@ impl Striker {
             Striker::Torch => "torch",
             Striker::Arrow => "arrow",
             Striker::Bullet => "bullet",
+            Striker::Bite => "bite",
+            Striker::Tusk => "tusk",
         }
     }
 }
@@ -545,6 +605,67 @@ impl MeleeHitSound {
         self.burst(0.0, 0.0005, 0.006, hp, amp * 1.5);
     }
 
+    /// Jaws closing on what they caught: the teeth snap, the head shakes and the grip tears
+    /// cloth and skin; on mail or plate the teeth grate and clack.
+    fn bite(&mut self, s: f32) {
+        let b = self.blow;
+        let fs = self.fs;
+        // The snap: teeth meeting, twice (upper on lower, then the grip).
+        let snap = self.band(2_900.0, 1.4);
+        self.burst(0.0, 0.0004, 0.01, snap, 1.3);
+        let snap = self.band(2_300.0, 1.4);
+        self.burst(0.014, 0.0004, 0.008, snap, 0.7);
+        // The head's weight behind it.
+        self.punch(120.0, 60.0, 0.08, 0.18 * s.min(1.5));
+        match b.struck {
+            Struck::Flesh | Struck::Cloth => {
+                let meat = self.band(420.0, 0.8);
+                self.burst(0.006, 0.002, 0.06, meat, 2.2);
+                // The shake: a wet tear in two pulls.
+                for (k, at) in [0.03f32, 0.14].into_iter().enumerate() {
+                    let wet = self.band(950.0, 1.1);
+                    let i = self.burst(at, 0.01, 0.09, wet, 1.3 - 0.4 * k as f32);
+                    self.bursts[i].grit = 0.55;
+                    self.bursts[i].sweep = Some((1_300.0, 650.0, 1.1));
+                    if b.struck == Struck::Cloth {
+                        let rip = self.band(3_300.0, 0.9);
+                        let i = self.burst(at + 0.01, 0.006, 0.12, rip, 0.9 - 0.3 * k as f32);
+                        self.bursts[i].grit = 0.65;
+                        self.bursts[i].sweep = Some((3_900.0, 2_400.0, 0.9));
+                    }
+                }
+                // Crunch: small grains as the teeth sink in.
+                let n = 3 + (self.rng.uniform() * 3.0) as usize;
+                for k in 0..n {
+                    let at = 0.01 + k as f32 * self.rng.range(0.006, 0.014);
+                    let f = Biquad::bandpass(fs, self.rng.range(1_400.0, 2_800.0), 0.9);
+                    self.burst(at, 0.0003, 0.006, f, 0.6);
+                }
+            }
+            Struck::Padded => {
+                let meat = self.band(300.0, 0.7);
+                self.burst(0.006, 0.002, 0.05, meat, 1.6);
+                let f = self.band(1_700.0, 1.0);
+                let i = self.burst(0.03, 0.006, 0.1, f, 0.8);
+                self.bursts[i].grit = 0.55;
+            }
+            Struck::Mail => {
+                self.rings(14, 0.25, 0.08);
+                let hp = Biquad::highpass(fs, 3_500.0, 0.7);
+                let i = self.burst(0.02, 0.004, 0.08, hp, 0.6);
+                self.bursts[i].grit = 0.85;
+            }
+            _ => {
+                // Teeth on something hard: a clack and a grate.
+                let f = self.band(2_100.0, 1.6);
+                self.burst(0.004, 0.0003, 0.02, f, 1.1);
+                let hp = Biquad::highpass(fs, 3_000.0, 0.7);
+                let i = self.burst(0.02, 0.004, 0.05, hp, 0.4);
+                self.bursts[i].grit = 0.8;
+            }
+        }
+    }
+
     fn build(&mut self) {
         let b = self.blow;
         let st = b.striker;
@@ -554,6 +675,10 @@ impl MeleeHitSound {
         let cut = st.edged() && b.kind != DamageKind::Blunt;
         let stab = matches!(b.kind, DamageKind::Pierce | DamageKind::Ballistic);
         let fs = self.fs;
+        if st == Striker::Bite {
+            self.bite(s);
+            return;
+        }
         match b.struck {
             Struck::Flesh | Struck::Cloth | Struck::Padded => {
                 let padded = b.struck == Struck::Padded;
@@ -970,6 +1095,7 @@ pub(crate) fn melee_sounds(
     mut hits: MessageReader<BodyHit>,
     judge: Option<Res<MeleeJudge>>,
     bodies: Query<BodyItem>,
+    animals: Query<Option<&BodyRequest>, (Without<Appearance>, Without<Loadout>)>,
     windows: Query<(Entity, &AttackWindow, Option<&Loadout>, &GlobalTransform)>,
     fighters: Query<(Entity, &GlobalTransform, &Loadout)>,
     colliders: Query<&Collider>,
@@ -1026,7 +1152,15 @@ pub(crate) fn melee_sounds(
             .map(|c| c.0)
             .or_else(|| aload.map(|l| l.main))
             .unwrap_or_default();
-        let striker = Striker::of(item, d.kind);
+        // Something with neither a person's look nor a loadout that strikes bare: an animal.
+        let animal = match (contact, d.source.map(|s| animals.get(s))) {
+            (None, Some(Ok(body))) => Some(body.map(|b| b.kind.as_str())),
+            _ => None,
+        };
+        let striker = match animal {
+            Some(body) => Striker::animal(body),
+            None => Striker::of(item, d.kind),
+        };
         let hit = body_hits.get(&key);
         let zone_here = || {
             let h = tpos.map_or(1.2, |t| (d.point.y - t.translation().y) as f32);
@@ -1069,6 +1203,22 @@ pub(crate) fn melee_sounds(
                 name: format!("melee.{}.{}", striker.name(), struck.name()),
                 loudness: (0.5 * blow.strength).min(1.0),
             });
+        }
+        // Most bites come with a snarl through the teeth.
+        if striker == Striker::Bite && seed % 10 < 6 {
+            let species = match animal.flatten() {
+                Some(kind) if kind != "human" => kind.to_string(),
+                _ => "wolf".to_string(),
+            };
+            let snarl = crate::animal::AnimalCallSound::new(fs, &species, "snarl", 0.8, 1.0, seed);
+            audio.play(
+                Clipped::new(snarl, fs, SNARL_S, 0.15),
+                PlayOptions::at(d.point)
+                    .range(1.0, 60.0)
+                    .clock(clock_for(d.source, &scales))
+                    .source(d.source)
+                    .reverb(0.3),
+            );
         }
     }
 

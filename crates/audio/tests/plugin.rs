@@ -1570,3 +1570,63 @@ fn render_the_tavern_filling_up() {
         .expect("stop");
     println!("{}", path.display());
 }
+
+#[test]
+fn a_wolf_bites_and_a_boar_gores_instead_of_swinging_swords() {
+    use engine_world::animation::BodyRequest;
+    use engine_world::{Appearance, DamageEvent, DamageKind};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+    let hand = app
+        .world
+        .spawn((Transform::from_xyz(0.0, 0.0, -2.0), Appearance::default()))
+        .id();
+    let wolf = app
+        .world
+        .spawn((
+            Transform::from_xyz(0.0, 0.0, -1.0),
+            BodyRequest::new("wolf"),
+        ))
+        .id();
+    // A bear with no body of its own yet: still an animal, so still jaws.
+    let bear = app.world.spawn(Transform::from_xyz(1.0, 0.0, -1.0)).id();
+    let boar = app
+        .world
+        .spawn((
+            Transform::from_xyz(-1.0, 0.0, -1.0),
+            BodyRequest::new("boar"),
+        ))
+        .id();
+    let cues = |app: &mut App| -> Vec<String> {
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    app.update();
+    for (who, y, want) in [
+        (wolf, 0.6, "melee.bite."),
+        (bear, 1.0, "melee.bite."),
+        (boar, 0.6, "melee.tusk."),
+    ] {
+        app.world.write_message(DamageEvent {
+            target: hand,
+            amount: 8.0,
+            kind: DamageKind::Slash,
+            point: DVec3::new(0.0, y, -1.6),
+            impulse: Vec3::ZERO,
+            source: Some(who),
+        });
+        app.update();
+        let heard = cues(&mut app);
+        assert!(
+            heard.iter().any(|c| c.starts_with(want)),
+            "{want}: {heard:?}"
+        );
+        for _ in 0..3 {
+            app.update();
+        }
+    }
+}

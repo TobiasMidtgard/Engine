@@ -854,6 +854,62 @@ fn raid() -> Scene {
 
 /// Melee, before and after the combat round: a catalogue of blows (each with its swing) and
 /// a sword-and-shield fighter in mail against an axeman in a gambeson.
+/// Wolves biting the Valley hand (shirt, bare arm, a mail sleeve) and a boar goring: before,
+/// an animal's bite played as a sword's cut; now jaws and tusks, most bites with a snarl.
+#[test]
+#[ignore]
+fn render_bite_clips() {
+    use crate::animal::AnimalCallSound;
+    use crate::combat::{Blow, MeleeHitSound, Striker, Struck};
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mono = |s: &mut dyn Sound, secs: f32| {
+        let mut buf = vec![0.0; (secs * FS) as usize];
+        let n = s.fill(&mut buf);
+        buf.truncate(n);
+        buf
+    };
+    let struck = [Struck::Cloth, Struck::Flesh, Struck::Mail, Struck::Cloth];
+    for after in [false, true] {
+        let mut out: Vec<f32> = Vec::new();
+        for (i, sk) in struck.into_iter().enumerate() {
+            let seed = 700 + i as u64;
+            let st = match (after, i) {
+                (false, _) => Striker::Blade,
+                (true, 3) => Striker::Tusk,
+                (true, _) => Striker::Bite,
+            };
+            let blow = Blow::new(st, sk, 0.6).kind(DamageKind::Slash).clean(0.6);
+            let mut buf = mono(&mut MeleeHitSound::new(FS, blow, seed), 1.2);
+            if after && st == Striker::Bite && i != 1 {
+                let snarl = mono(
+                    &mut crate::combat::Clipped::new(
+                        AnimalCallSound::new(FS, "wolf", "snarl", 0.8, 1.0, seed),
+                        FS,
+                        0.7,
+                        0.15,
+                    ),
+                    2.0,
+                );
+                buf.resize(buf.len().max(snarl.len()), 0.0);
+                for (k, v) in snarl.iter().enumerate() {
+                    buf[k] += v;
+                }
+            }
+            out.extend(buf.iter().flat_map(|v| [*v, *v]));
+            out.extend(std::iter::repeat_n(0.0, (0.7 * FS) as usize * 2));
+        }
+        let name = if after {
+            "bites_after.wav"
+        } else {
+            "bites_before.wav"
+        };
+        crate::save_wav(&dir.join(name), &out, FS).unwrap();
+    }
+}
+
 #[test]
 #[ignore]
 fn render_combat_clips() {
