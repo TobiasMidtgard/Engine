@@ -707,8 +707,9 @@ Skyrim's: `sqo` (running quests and their stages), `sqs id`, `getstage id`, `set
 stage`, `startquest id`, `completequest id`, `failquest id`, `resetquest id`,
 `setobjectivecompleted id n`, `movetoqt id` (the player to the quest's target), `roles id`,
 `set name value`, `get name`, `facts`, `event kind key value ...`, `wait hours`, `places`,
-`visit place`, `talk name`, `events`, `play id`; and for talk, `walk file [node]`, `lines
-[file]`, `taglines [file]` and `loose` (below).
+`visit place`, `talk name`, `events`, `play id`, `live id [way] [speed]` (`live` says how it
+goes, `live stop`); and for talk, `walk file [node]`, `lines [file]`, `taglines [file]` and
+`loose` (below).
 
 **`story.play {quest}`** (⏵ Play every path in the editor) plays a quest through every way it
 can go, as a player would: at each stage it takes each exit in turn, making its condition true
@@ -717,6 +718,21 @@ objective counts, finishing the quests it waits for), and puts the story back be
 reports each path to an end and the problems: stages no path reaches, exits that hold before
 anything happened (an unset fact equals false), conditions it can't make true, roles nothing
 fits. A test can assert `unreached` and `problems` are empty.
+
+**`story.live {quest, way: n | moves: [labels], speed: 1, restart: true}`** (▶ Live beside
+each way under ⏵ Play every path; `live` in the console) plays one of those ways in the game,
+the way a player would, as The Division's test bots do: the player walks (its `MoveIntent`, so
+the movement module carries it; a glide in a game without one), talks to whoever sets the fact
+a move needs (the walker below picks the options that set it, skill checks the way the move
+wants), uses props, walks over when a scene asks (`<<wait_near player ...>>`), watches a scene
+play out rather than walking off, and waits for people to die in theirs. Someone to be killed
+in a world with no fight dies at once (a stand-in, noted). After each move the quest must have
+moved on; when it doesn't, the run stops and says whose fault it was: the **story**'s (the move
+isn't open, or nothing moves the quest on), the **world**'s or the **player**'s (a step took too
+long; the player is put where it was going when stuck or far, and that is noted as a cut).
+`{}` returns how it goes (the moves, what it is doing, its log, the failure); `{stop: true}`
+stops it. The Story tab shows it as it plays: the way move by move, what it is doing, the log,
+■ Stop and 1×/2×/4×.
 
 The story's state (facts, quests with their roles and progress, places, the clock) is one
 entry of the save game (engine_world's saves); a load ends the conversations that were going.
@@ -733,6 +749,10 @@ A stage's `do` list runs as the stage begins (Skyrim's stage fragments, as data)
     { "scene": "dialogue/valley/courier", "node": "Arrives", "owner": "Kit Fenn", "actors": ["Kit Fenn"] }
   ] }
 ```
+
+A role nothing fitted when the quest started (an `optional` one) is filled as soon as
+something fits, so a stage that spawns the innkeeper its `@innkeeper` role asks for can use the
+role in its next steps.
 
 `spawn` brings someone in at a place, a role or a position (`count` makes "Name 1", "Name 2";
 `tags` and `talk` make them talkable; `script` gives them one; `unless_tag` skips it when
@@ -767,7 +787,9 @@ places to walk to with `#spot:`. Stage directions:
 <<camera "Kit Fenn">>                         // the conversation camera on Kit and the player
 <<camera off>>                                // (anim.talk_camera; the scene's end lets go too)
 <<pose "Kit Fenn" slumped>>                  // the animation module's anim.pose
-<<wait_near player "Kit Fenn" 2.5>>           // holds until the player is there
+<<wait_near player "Kit Fenn" 2.5>>           // holds until the player is there (the scene
+                                              // asks the player over: a live run goes)
+<<door "Cellar trap door" open>>              // or shut, lock, unlock: game.door, else noted
 <<wait_for case_taken>>                       // holds until a fact is true
 <<wait_event room_on_fire "tavern.common" 4>>  // until that happened (happened()), at most 4 s
 <<die "Kit Fenn">>                            // rpg.kill, else the story marks him dead

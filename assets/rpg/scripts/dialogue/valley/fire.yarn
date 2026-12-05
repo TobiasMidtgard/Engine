@@ -1,7 +1,10 @@
 // The tavern fire, a scene (A Rat in the Cellar, stage fire), said by the innkeeper (the
 // quest's role) while the player gets out. STAND-IN LINES. It goes with the Fire module's
-// room fire: the first lines once the common room is burning (room_on_fire), the last once
-// it flashes over (room_flashover); in a game without it, after a few seconds.
+// room fire: the first lines once the common room is burning (room_on_fire; in a game without
+// it, after a few seconds). Then she leads the way out as a player is led: through the
+// kitchen, down through the trap door, and out of the coal store's back door onto the river
+// bank, waiting for the player at each (wait_near) and opening the doors (the RPG's
+// game.door). The smoke fills the rooms upstairs first; the cellar stays clear a while.
 #status:stand_in
 
 title: Fire
@@ -9,7 +12,15 @@ title: Fire
 <<wait_event room_on_fire "tavern.common" 4>>
 _: Fire! The common room's alight! #shout #line:1e057344
 _: Out, everyone out! Not the front, they're at the front! #shout #line:4a079305
-_: The cellar! There's a door at the bottom onto the river. Go! #shout #line:8f917fb7
-<<wait_event room_flashover "tavern.common" 120>>
-_: The whole room's gone up! Keep low, and don't you stop! #shout #line:af11e0c6
+<<run Innkeeper "tavern.kitchen">>
+_: The cellar! There's a door at the bottom onto the river. Follow me! #shout #line:8f917fb7
+<<wait_near player "tavern.kitchen" 3>>
+<<door "Cellar trap door" open>>
+<<run Innkeeper "tavern.cellar">>
+_: Down, quick! Mind the steps! #shout #line:7224641f
+<<wait_near player "tavern.cellar" 3>>
+<<run Innkeeper "tavern.coal_store" wait>>
+<<door "Coal store back door" open>>
+_: There, the back door. Out onto the bank! #shout #line:7bdf07a4
+_: The whole room's going up behind us! Keep low, and don't you stop! #shout #line:af11e0c6
 ===

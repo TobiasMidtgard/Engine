@@ -151,9 +151,22 @@ fn explore(world: &mut World, o: &WalkOpts, start: &StoryFacts) -> Result<Json, 
                 .get_resource::<StoryFacts>()
                 .cloned()
                 .unwrap_or_default();
+            let visited: Vec<&String> = after
+                .visits
+                .iter()
+                .filter(|(k, n)| start.visits.get(*k).copied().unwrap_or(0) < **n)
+                .map(|(k, _)| k)
+                .collect();
             json!({
                 // (An empty Luau table reads as a map.)
                 "picks": r["picked"].as_array().cloned().unwrap_or_default(),
+                // The same picks for story.choose: the option (from 1) and how its check went.
+                "choices": picks
+                    .iter()
+                    .map(|(i, pass)| json!({"i": i, "pass": pass}))
+                    .collect::<Vec<_>>(),
+                // The nodes it left (by title).
+                "visited": visited,
                 "ended": how,
                 "node": r["node"],
                 "error": r["error"],

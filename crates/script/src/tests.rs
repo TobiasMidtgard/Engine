@@ -8057,3 +8057,306 @@ fn the_shipped_story_has_no_loose_ends_and_every_line_an_id() {
             .all(|r| r.status == "stand_in" || r.status == "written")
     );
 }
+
+// ------------------------------------------------------------------ playing a quest live
+
+const CHORES_QUEST: &str = r#"{
+  "id": "chores",
+  "title": "Chores",
+  "roles": [{ "id": "keeper", "tag": "innkeeper" }],
+  "stages": [
+    { "id": "ask", "objectives": [{ "text": "Ask {keeper} for work", "at": "@keeper", "done_when": "$job_taken" }],
+      "next": [{ "to": "lantern" }] },
+    { "id": "lantern", "objectives": [{ "text": "Take the lantern", "at": "Lantern", "done_when": "$has_lantern > 0" }],
+      "next": [{ "to": "rat" }] },
+    { "id": "rat", "objectives": [{ "text": "Kill the rat", "at": "Rat" }],
+      "next": [{ "to": "paid", "when": "dead(\"Rat\")" }] },
+    { "id": "paid", "objectives": [{ "text": "Get paid", "at": "@keeper", "done_when": "$job_paid" }],
+      "next": [{ "to": "done" }] },
+    { "id": "done", "complete": true }
+  ]
+}"#;
+
+const CHORES_TALK: &str = r#"title: Talk
+---
+<<talk>>
+===
+
+title: Greeting
+when: always
+---
+_: Morning.
+===
+
+title: Weather
+topic: Nice day.
+when: speaker_tag("innkeeper")
+---
+_: Too nice to work.
+===
+
+title: Work
+topic: Any work?
+when: speaker_tag("innkeeper") and quest_stage("chores") == "ask"
+---
+_: There's a rat in the cellar.
+-> Not today.
+    _: Suit yourself.
+-> I'll see to it.
+    _: Mind the barrels.
+    <<set $job_taken to true>>
+===
+
+title: Pay
+topic: The rat's dead.
+when: speaker_tag("innkeeper") and quest_stage("chores") == "paid"
+---
+_: Here's your pay.
+<<set $job_paid to true>>
+===
+"#;
+
+/// A quest played live, as a player would (research §34): the player walks to the keeper
+/// (where the objective's role is), talks, and the walker's picks take the job (the topic,
+/// then "I'll see to it", not "Not today"); the lantern the game would give is gone to and
+/// used, then set as a stand-in (nothing in this world sets it); the rat is walked to and
+/// dies; the pay is talked for; each move moves the quest on, to the end. Nothing teleports:
+/// the player walks the whole way, so it takes time.
+#[test]
+fn a_quest_plays_live_walking_talking_and_picking_what_it_needs() {
+    let folder = Folder::new();
+    folder.write("quests/chores.quest", CHORES_QUEST);
+    folder.write("dialogue/shared/talk.yarn", CHORES_TALK);
+    let mut app = app_in(&folder.0);
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::default(),
+            engine_world::Interactor,
+        ))
+        .id();
+    app.world.spawn((
+        Name::new("Keeper"),
+        Transform::from_xyz(6.0, 0.0, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+    ));
+    app.world
+        .spawn((Name::new("Lantern"), Transform::from_xyz(6.0, 0.0, 8.0)));
+    app.world
+        .spawn((Name::new("Rat"), Transform::from_xyz(-4.0, 0.0, 8.0)));
+    app.update_n(2);
+    let r = call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "chores", "way": 0}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        r["moves"],
+        json!([
+            "ask ➡ lantern (objectives done)",
+            "lantern ➡ rat (objectives done)",
+            "rat ➡ paid",
+            "paid ➡ done (objectives done)"
+        ]),
+        "{r}"
+    );
+    let status = |app: &mut App| call_api(&mut app.world, "story.live", json!({})).unwrap();
+    let mut frames = 0;
+    let mut nearest_keeper = f64::MAX;
+    loop {
+        app.update_n(1);
+        frames += 1;
+        let at = app.world.get::<Transform>(player).unwrap().translation;
+        nearest_keeper = nearest_keeper.min((at - DVec3::new(6.0, 0.0, 0.0)).length());
+        let s = status(&mut app);
+        if s["playing"] != json!(true) {
+            assert!(s["failure"].is_null(), "{s:#}");
+            assert_eq!(s["ended"], "completed", "{s:#}");
+            break;
+        }
+        assert!(frames < 30 * 240, "{s:#}");
+    }
+    assert_eq!(quest(&mut app, "chores")["state"], "completed");
+    let s = status(&mut app);
+    let log: Vec<String> = s["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            format!(
+                "{} {}",
+                l["kind"].as_str().unwrap(),
+                l["text"].as_str().unwrap()
+            )
+        })
+        .collect();
+    let has = |want: &str| log.iter().any(|l| l.contains(want));
+    assert!(has("step go to Keeper"), "{log:#?}");
+    assert!(has("step talk to Keeper"), "{log:#?}");
+    assert!(has("pick “Any work?”"), "{log:#?}");
+    assert!(has("pick “I'll see to it.”"), "{log:#?}");
+    assert!(!has("pick “Not today.”"), "{log:#?}");
+    assert!(
+        has("step go to Lantern") && has("step use Lantern"),
+        "{log:#?}"
+    );
+    assert!(has("stand-in: $has_lantern set"), "{log:#?}");
+    assert!(
+        has("step go to Rat") && has("stand-in: Rat dies"),
+        "{log:#?}"
+    );
+    assert!(has("pick “The rat's dead.”"), "{log:#?}");
+    assert!(has("end the quest is completed"), "{log:#?}");
+    assert!(!has("put there"), "nothing teleports here: {log:#?}");
+    assert!(nearest_keeper < 2.2, "{nearest_keeper}");
+    // 6 m, 8 m, 10 m and back about 11 m at a walk, with the talk read at reading pace.
+    assert!(frames > 30 * 25, "{frames}");
+    // The console says how it went.
+    let said = crate::quest_play::console(&mut app.world, "live").unwrap();
+    assert!(said.starts_with("chores: stopped, move 4 of 4"), "{said}");
+    assert!(said.contains("end the quest is completed"), "{said}");
+    // A way that isn't open stops it, as a failure of the story.
+    let _ = call_api(&mut app.world, "story.quests", json!({"reset": true}));
+    let _ = call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"job_taken": false, "has_lantern": 0, "job_paid": false}}),
+    );
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "chores", "moves": ["ask ➡ lantern (objectives done)", "paid ➡ done (objectives done)"]}),
+    )
+    .unwrap();
+    for _ in 0..30 * 120 {
+        app.update_n(1);
+        if status(&mut app)["playing"] != json!(true) {
+            break;
+        }
+    }
+    let s = status(&mut app);
+    assert_eq!(s["failure"]["kind"], "story", "{s:#}");
+    assert!(
+        s["failure"]["why"]
+            .as_str()
+            .unwrap()
+            .contains("\"paid ➡ done (objectives done)\" isn't open now"),
+        "{s:#}"
+    );
+}
+
+/// A Rat in the Cellar as shipped, played live from the planner's way with the rat killed and
+/// a lie told at the door: the player walks to the innkeeper and takes the job (the walker's
+/// picks), goes down for the lantern and the rat, is paid, stays for supper, walks over to Kit
+/// Fenn when his scene waits for it and takes the case from him as he dies, waits for the grey
+/// coats' scene at the door to finish and then lies to them, and gets out by the river bank
+/// and down the river road.
+#[test]
+fn a_rat_in_the_cellar_plays_live_scenes_and_all() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, player, bag) = valley(&shipped);
+    let ways = call_api(
+        &mut app.world,
+        "story.play",
+        json!({"quest": "a_rat_in_the_cellar", "max_paths": 64}),
+    )
+    .unwrap();
+    let moves = ways["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["moves"].clone())
+        .find(|m| {
+            let has = |x: &str| m.as_array().unwrap().iter().any(|l| l == x);
+            has("cellar ➡ killed") && has("door ➡ talked")
+        })
+        .unwrap_or_else(|| panic!("{ways:#}"));
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "a_rat_in_the_cellar", "moves": moves, "speed": 4}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let status = |app: &mut App| call_api(&mut app.world, "story.live", json!({})).unwrap();
+    let mut beside_kit = false;
+    let kitchen = crate::quest_do::where_of(&mut app.world, "", &json!("tavern.kitchen")).unwrap();
+    let mut through_kitchen = false;
+    for frame in 0.. {
+        app.update_n(1);
+        if quest(&mut app, "a_rat_in_the_cellar")["active"] == json!(["fire"]) {
+            let a = app.world.get::<Transform>(player).unwrap().translation;
+            through_kitchen |= (a - kitchen).length() < 3.2;
+        }
+        if let Some(kit) = crate::story::named(&mut app.world, "Kit Fenn") {
+            let a = app.world.get::<Transform>(player).unwrap().translation;
+            let b = app.world.get::<Transform>(kit).unwrap().translation;
+            beside_kit |= DVec3::new(a.x - b.x, 0.0, a.z - b.z).length() < 2.6;
+        }
+        let s = status(&mut app);
+        if s["playing"] != json!(true) {
+            assert!(s["failure"].is_null(), "{s:#}");
+            break;
+        }
+        assert!(frame < 30 * 900, "{s:#}");
+    }
+    let s = status(&mut app);
+    assert_eq!(s["ended"], "completed", "{s:#}");
+    let log: Vec<String> = s["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            format!(
+                "{} {}",
+                l["kind"].as_str().unwrap(),
+                l["text"].as_str().unwrap()
+            )
+        })
+        .collect();
+    let has = |want: &str| log.iter().any(|l| l.contains(want));
+    assert!(has("pick “Have you any work?”"), "{log:#?}");
+    assert!(has("step go to Cellar rat"), "{log:#?}");
+    // Kit dies in his scene while it holds the player (who watches), or the live player waits
+    // for it: either way his death moves the quest on, not a stand-in kill.
+    assert!(
+        has("step wait for Kit Fenn to die in their scene")
+            || has("courier ➡ door (it happened by itself"),
+        "{log:#?}"
+    );
+    assert!(!has("Kit Fenn dies at once"), "{log:#?}");
+    assert!(beside_kit, "the player walked over to Kit: {log:#?}");
+    assert_eq!(bag.lock().unwrap().get("kits_case"), Some(&1), "{log:#?}");
+    assert!(has("step talk to Grey coat 1"), "{log:#?}");
+    assert!(has("pick “About the case.”"), "{log:#?}");
+    assert!(has("pick “I never saw a case.”"), "{log:#?}");
+    assert!(has("step go to river_road"), "{log:#?}");
+    // The fire: the innkeeper leads the way out through the kitchen and the cellar.
+    assert!(through_kitchen, "led out through the kitchen: {log:#?}");
+    assert!(
+        has("the scene asks the player over to tavern.kitchen"),
+        "{log:#?}"
+    );
+    assert!(
+        has("the scene asks the player over to tavern.cellar"),
+        "{log:#?}"
+    );
+    let said: Vec<String> = app
+        .world
+        .resource::<crate::story::StoryRuns>()
+        .runs
+        .iter()
+        .filter(|r| r.node == "Fire")
+        .flat_map(|r| r.lines.iter().map(|l| l.text.clone()))
+        .collect();
+    assert!(
+        said.iter().any(|l| l.starts_with("There, the back door.")),
+        "{said:?}"
+    );
+    assert_eq!(quest(&mut app, "a_rat_in_the_cellar")["state"], "completed");
+    assert_eq!(bag.lock().unwrap().get("outrider_coat"), Some(&1));
+}

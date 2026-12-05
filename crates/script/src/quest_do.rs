@@ -186,7 +186,16 @@ pub(crate) fn run_actions(world: &mut World, planning: bool) {
         };
         for (quest, stage, actions) in list {
             for a in &actions {
-                if let Err(e) = act(world, &quest, &stage, a, planning) {
+                // A role nothing fitted at the start may fit now (an earlier step spawned it).
+                if a.to_string().contains("\"@") {
+                    crate::quest_world::fill_late(world, &quest);
+                }
+                let spawned = a.get("spawn").is_some();
+                let done = act(world, &quest, &stage, a, planning);
+                if spawned {
+                    crate::quest_world::fill_late(world, &quest);
+                }
+                if let Err(e) = done {
                     let line = format!("{quest}, stage {stage}: {e}");
                     engine_core::log::warn!("{line}");
                     note(world, line);

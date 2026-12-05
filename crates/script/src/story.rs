@@ -2774,6 +2774,12 @@ pub struct RunInfo {
     pub scene: bool,
     /// Whose line waits for the player to come within earshot ("" when none does).
     pub earshot_of: String,
+    /// Where a scene waits for the player to be (`<<wait_near player "tavern.cellar" 2>>`:
+    /// the place or person, and how near), "" when it doesn't.
+    pub near: String,
+    pub near_m: f64,
+    /// The node it was started at.
+    pub start: String,
     /// What ended it early ("Kit Fenn died").
     pub ended_by: String,
     /// The skill checks among the options shown now.
@@ -3747,6 +3753,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::quest_do::run_actions(world, false);
     crate::quest_do::keep_standing(world);
     crate::scenes::step_walks(world);
+    crate::live::step(world);
     send_to_journal(world);
     sync_markers(world);
 }

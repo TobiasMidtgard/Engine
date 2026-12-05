@@ -357,6 +357,7 @@ pub mod graph_board;
 #[cfg(feature = "hotpatch")]
 pub mod hotpatch;
 pub mod lines;
+pub mod live;
 pub mod loose_ends;
 mod math;
 mod profiler;
@@ -651,7 +652,7 @@ impl Plugin for ScriptPlugin {
         .add_systems(Update, script_frame_system.in_set(UpdateSet::Logic))
         .add_systems(
             FixedUpdate,
-            spots::spare_choosers
+            (spots::spare_choosers, live::drive_intent)
                 .after(SimSet::Input)
                 .before(SimSet::Gameplay),
         )
@@ -692,6 +693,7 @@ impl Plugin for ScriptPlugin {
         quest_play::register(app);
         lines::register(app);
         walk::register(app);
+        live::register(app);
         loose_ends::register(app);
     }
 }

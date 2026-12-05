@@ -1460,9 +1460,45 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	wait_near = function(c, who: any, where: any, meters: number?): any
 		local a, b, m = text_of(who), text_of(where), tonumber(meters) or 2
 		c:read_first()
+		-- What it waits for, so a player played live (live.rs) goes there.
+		c.near_of = { who = string.lower(a), where = b, m = m }
+		c.dirty = true
 		return function()
-			return direct("near", a, b, m) == true
+			local there = direct("near", a, b, m) == true
+			if there then
+				c.near_of = nil
+				c.dirty = true
+			end
+			return there
 		end
+	end,
+	-- `<<door "Coal store back door" open>>` (or shut, lock, unlock): the game's door
+	-- (`game.door`, the RPG's), else a stand-in note.
+	door = function(c, name: any, how: any?): any
+		local n = text_of(name)
+		local h = string.lower(if how ~= nil then text_of(how) else "open")
+		c:read_first()
+		local args: any = { name = n }
+		if h == "open" then
+			args.open = true
+		elseif h == "shut" or h == "close" then
+			args.open = false
+		elseif h == "lock" then
+			args.open, args.locked = false, true
+		elseif h == "unlock" then
+			args.locked = false
+		else
+			fail(`<<door>>: write open, shut, lock or unlock after the door's name, not '{h}'`)
+		end
+		if has_api("game.door") then
+			local ok, err = pcall(call_api, "game.door", args)
+			if not ok then
+				warn_log(`<<door {n} {h}>>: {err}`)
+			end
+		else
+			say(`  (the {n}: {h}; a stand-in, no game.door here)`)
+		end
+		return nil
 	end,
 	-- `<<wait_for cellar_open>>`: holds until that fact is set (true, or not 0 / "").
 	wait_for = function(c, fact: any): any
@@ -1886,6 +1922,9 @@ function Run:report()
 		bark = self.bark or nil,
 		scene = self.scene or nil,
 		earshot_of = self.earshot_of,
+		near = if self.near_of and self.near_of.who == "player" then self.near_of.where else nil,
+		near_m = if self.near_of then self.near_of.m else nil,
+		start = self.start,
 		ended_by = self.ended_by,
 		checks = self.checks_now,
 		shut = self.shut_now,

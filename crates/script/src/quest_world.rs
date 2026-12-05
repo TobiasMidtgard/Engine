@@ -680,6 +680,47 @@ pub fn fill_roles(
     Ok(out)
 }
 
+/// Optional roles nothing fitted when the quest started, filled once something fits (a stage
+/// spawned the innkeeper its role asks for, so `"@innkeeper"` names them from then on). Roles
+/// filled from the starting event stay as they were.
+pub fn fill_late(world: &mut World, quest: &str) {
+    let Some((def, mut filled)) = world.get_resource::<QuestBook>().and_then(|b| {
+        let run = b.runs.get(quest)?;
+        (run.state == QuestState::Active).then(|| (b.def(quest).cloned(), run.roles.clone()))
+    }) else {
+        return;
+    };
+    let Some(def) = def else {
+        return;
+    };
+    let open: Vec<RoleDef> = def
+        .roles
+        .iter()
+        .filter(|r| r.optional && r.event.is_none() && !filled.contains_key(&r.id))
+        .cloned()
+        .collect();
+    if open.is_empty() {
+        return;
+    }
+    let held = reserved(world, quest);
+    let player_at = player(world).and_then(|p| pos_of(world, p));
+    let mut changed = false;
+    for r in &open {
+        if let Some(f) = fill_one(world, r, &filled, None, &held, player_at, None)
+            && f.kind != "value"
+        {
+            filled.insert(r.id.clone(), f);
+            changed = true;
+        }
+    }
+    if changed
+        && let Some(mut b) = world.get_resource_mut::<QuestBook>()
+        && let Some(run) = b.runs.get_mut(quest)
+    {
+        run.roles = filled;
+    }
+}
+
 /// What a role asks for, in words.
 pub fn describe_role(r: &RoleDef) -> String {
     let mut parts = Vec::new();

@@ -49,6 +49,7 @@ use engine::core::registry::call_api;
 use engine::prelude::*;
 use engine_script::Script;
 use engine_script::lines::{LineProblem, LineRow};
+use engine_script::live::LiveRun;
 use engine_script::spots::{SpotChoice, SpotChoices, SpotView, StorySpot};
 use engine_script::story::{
     self, CheckInfo, Compiled, NodeInfo, ObjectiveDef, OptionInfo, QuestBook, QuestDef, QuestRun,
@@ -2784,6 +2785,7 @@ fn parse_value(text: &str) -> Value {
 
 fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool) {
     heading(ui, "📜 Quests");
+    let now = editor::now(world);
     let Some(book) = world.get_resource::<QuestBook>().cloned() else {
         return;
     };
@@ -2796,6 +2798,9 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
     let mut act: Option<(&str, String)> = None;
     let mut show: Option<String> = None;
     let mut play: Option<String> = None;
+    // ▶ Live: the quest played live as a player would (story.live), and what was clicked.
+    let live_now = world.get_resource::<LiveRun>().map(LiveView::of);
+    let mut live: Option<LiveAsk> = None;
     for d in &book.defs {
         let run = book.runs.get(&d.id).cloned().unwrap_or_default();
         // The objectives to show: a staged quest's in the stages it is in.
@@ -2996,8 +3001,16 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
                 if let Some(e) = &run.error {
                     ui.label(RichText::new(e).small().color(ERROR));
                 }
-                if let Some(r) = tab.plays.get(&d.id) {
-                    play_result(ui, r);
+                if let Some(v) = live_now.as_ref().filter(|v| v.quest == d.id)
+                    && let Some(a) = live_panel(ui, &mut tab.drawn_at, &mut tab.scroll_to, v)
+                {
+                    live = Some(a);
+                }
+                if let Some(r) = tab.plays.get(&d.id)
+                    && let Some(n) = play_result(ui, &mut tab.drawn_at, &d.id, r, playing)
+                {
+                    let moves = r["paths"][n]["moves"].clone();
+                    live = Some(LiveAsk::Start(d.id.clone(), n, moves));
                 }
                 ui.horizontal(|ui| {
                     if d.staged()
@@ -3054,6 +3067,36 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
     if let Some(id) = play {
         play_quest(world, tab, &id);
     }
+    match live {
+        Some(LiveAsk::Start(quest, n, moves)) => {
+            let speed = world
+                .get_resource::<LiveRun>()
+                .map_or(1.0, |r| r.speed.max(0.1));
+            match call_api(
+                world,
+                "story.live",
+                json!({ "quest": quest, "moves": moves, "speed": speed }),
+            ) {
+                Ok(_) => {
+                    tab.toast = Some((
+                        format!("▶ Playing {quest} live, way {}", n + 1),
+                        now + 4.0,
+                        false,
+                    ))
+                }
+                Err(e) => tab.toast = Some((e, now + 6.0, true)),
+            }
+        }
+        Some(LiveAsk::Stop) => {
+            let _ = call_api(world, "story.live", json!({ "stop": true }));
+        }
+        Some(LiveAsk::Speed(x)) => {
+            if let Some(mut r) = world.get_resource_mut::<LiveRun>() {
+                r.speed = x;
+            }
+        }
+        None => {}
+    }
     if let Some(id) = show {
         let root = engine_script::scripts_root(world);
         let path = story::find_files(&root, story::QUEST_FOLDER, "quest")
@@ -3086,7 +3129,15 @@ pub fn play_quest(world: &mut World, tab: &mut StoryTab, id: &str) {
 }
 
 /// What playing every path found: the ways to each end, stages no way reaches, problems.
-fn play_result(ui: &mut egui::Ui, r: &Value) {
+/// Each way has ▶ Live (in Play): the way it clicked.
+fn play_result(
+    ui: &mut egui::Ui,
+    drawn_at: &mut HashMap<String, Rect>,
+    quest: &str,
+    r: &Value,
+    playing: bool,
+) -> Option<usize> {
+    let mut clicked = None;
     egui::Frame::new()
         .fill(Color32::from_rgb(0x17, 0x19, 0x1c))
         .corner_radius(4.0)
@@ -3118,7 +3169,7 @@ fn play_result(ui: &mut egui::Ui, r: &Value) {
                 .strong()
                 .color(if ok { NOW } else { WHEN }),
             );
-            for p in paths.iter().take(6) {
+            for (n, p) in paths.iter().enumerate().take(PATHS_SHOWN) {
                 let stages: Vec<String> = p["stages"]
                     .as_array()
                     .map(|a| {
@@ -3150,7 +3201,30 @@ fn play_result(ui: &mut egui::Ui, r: &Value) {
                         .small()
                         .color(theme::TEXT_DIM),
                     );
+                    if playing {
+                        let b = ui.small_button("▶ Live").on_hover_text(
+                            "Plays this way live, as a player would: walks there, talks to \
+                             whoever sets what the quest needs (picking the options that set \
+                             it), uses things, waits out the scenes, and checks every move \
+                             moves the quest on",
+                        );
+                        drawn_at.insert(format!("live {quest} {n}"), b.rect);
+                        if b.clicked() {
+                            clicked = Some(n);
+                        }
+                    }
                 });
+            }
+            if paths.len() > PATHS_SHOWN {
+                ui.label(
+                    RichText::new(format!(
+                        "and {} more (the console's play {quest} lists them; live {quest} <n> \
+                         plays one)",
+                        paths.len() - PATHS_SHOWN
+                    ))
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
             }
             if !unreached.is_empty() {
                 let names: Vec<&str> = unreached.iter().filter_map(Value::as_str).collect();
@@ -3168,6 +3242,192 @@ fn play_result(ui: &mut egui::Ui, r: &Value) {
                 );
             }
         });
+    clicked
+}
+
+/// Ways shown under ⏵ Play every path.
+const PATHS_SHOWN: usize = 10;
+
+/// What ▶ Live asked for.
+enum LiveAsk {
+    /// Play this quest's way n (its moves).
+    Start(String, usize, Value),
+    Stop,
+    Speed(f64),
+}
+
+/// The live run as the panel shows it (read once a frame).
+struct LiveView {
+    quest: String,
+    moves: Vec<String>,
+    next: usize,
+    playing: bool,
+    speed: f64,
+    doing: String,
+    failure: Option<(String, String)>,
+    ended: Option<String>,
+    clock: f64,
+    log: Vec<(f64, &'static str, String)>,
+}
+
+impl LiveView {
+    fn of(r: &LiveRun) -> Self {
+        let skip = r.log.len().saturating_sub(60);
+        Self {
+            quest: r.quest.clone(),
+            moves: r.moves.clone(),
+            next: r.next,
+            playing: r.playing,
+            speed: r.speed,
+            doing: r.doing(),
+            failure: r.failure.clone(),
+            ended: r.ended.clone(),
+            clock: r.clock,
+            log: r
+                .log
+                .iter()
+                .skip(skip)
+                .map(|l| (l.t, l.kind, l.text.clone()))
+                .collect(),
+        }
+    }
+}
+
+/// ▶ Live: the way being played, move by move, what it is doing, and its log (✔ a move made,
+/// ✖ what stopped it and whose fault: the story's, the world's or the player's).
+fn live_panel(
+    ui: &mut egui::Ui,
+    drawn_at: &mut HashMap<String, Rect>,
+    scroll_to: &mut Option<String>,
+    v: &LiveView,
+) -> Option<LiveAsk> {
+    let mut ask = None;
+    let r = egui::Frame::new()
+        .fill(Color32::from_rgb(0x14, 0x1d, 0x18))
+        .stroke(egui::Stroke::new(
+            1.0,
+            if v.failure.is_some() {
+                ERROR
+            } else if v.playing {
+                NOW
+            } else {
+                TAKEN
+            },
+        ))
+        .corner_radius(4.0)
+        .inner_margin(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (head, color) = match (&v.failure, &v.ended, v.playing) {
+                    (Some(_), _, _) => ("✖ Stopped".to_string(), ERROR),
+                    (_, Some(e), _) => (format!("🏁 Played live: {e}"), NOW),
+                    (_, _, true) => ("▶ Playing live".to_string(), NOW),
+                    _ => ("■ Stopped".to_string(), theme::TEXT_DIM),
+                };
+                ui.label(RichText::new(head).small().strong().color(color));
+                ui.label(
+                    RichText::new(format!(
+                        "move {} of {} · {:.0} s",
+                        (v.next + 1).min(v.moves.len()),
+                        v.moves.len(),
+                        v.clock
+                    ))
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if v.playing && ui.small_button("■ Stop").clicked() {
+                        ask = Some(LiveAsk::Stop);
+                    }
+                    for x in [4.0, 2.0, 1.0] {
+                        let on = (v.speed - x).abs() < 0.01;
+                        if ui
+                            .selectable_label(on, RichText::new(format!("{x}×")).small())
+                            .on_hover_text("How fast it plays (the player's walk, reading)")
+                            .clicked()
+                        {
+                            ask = Some(LiveAsk::Speed(x));
+                        }
+                    }
+                });
+            });
+            // The way, move by move: made, being made, to come.
+            for (i, m) in v.moves.iter().enumerate() {
+                let (mark, color) = if i < v.next {
+                    ("✔", NOW)
+                } else if i == v.next && v.playing {
+                    ("▶", PICKED)
+                } else if i == v.next && v.failure.is_some() {
+                    ("✖", ERROR)
+                } else {
+                    ("○", theme::TEXT_DIM)
+                };
+                ui.label(
+                    RichText::new(format!("{mark} {m}"))
+                        .monospace()
+                        .small()
+                        .color(color),
+                );
+            }
+            if v.playing && !v.doing.is_empty() {
+                ui.label(
+                    RichText::new(format!("   doing: {}", v.doing))
+                        .small()
+                        .italics()
+                        .color(PICKED),
+                );
+            }
+            if let Some((kind, why)) = &v.failure {
+                let whose = match kind.as_str() {
+                    "story" => "the story's",
+                    "world" => "the world's",
+                    _ => "the player's",
+                };
+                ui.label(
+                    RichText::new(format!("✖ {why} ({whose} fault)"))
+                        .small()
+                        .strong()
+                        .color(ERROR),
+                );
+            }
+            ui.add_space(2.0);
+            egui::ScrollArea::vertical()
+                .id_salt("live log")
+                .max_height(220.0)
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    for (t, kind, text) in &v.log {
+                        let (mark, color) = match *kind {
+                            "move" => ("➡", theme::ACCENT),
+                            "step" => ("•", theme::TEXT),
+                            "pick" => ("💬", OPTION),
+                            "ok" => ("✔", NOW),
+                            "fail" => ("✖", ERROR),
+                            "end" => ("🏁", NOW),
+                            _ if text.starts_with("stand-in") => ("⚠", WHEN),
+                            _ => ("ℹ", COMMENT),
+                        };
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.label(
+                                RichText::new(format!("{t:>5.1}"))
+                                    .monospace()
+                                    .small()
+                                    .color(COMMENT),
+                            );
+                            ui.label(RichText::new(format!("{mark} {text}")).small().color(color));
+                        });
+                    }
+                });
+        });
+    let key = format!("live panel {}", v.quest);
+    if scroll_to.as_ref() == Some(&key) {
+        r.response.scroll_to_me(Some(egui::Align::Center));
+        *scroll_to = None;
+    }
+    drawn_at.insert(key, r.response.rect);
+    ask
 }
 
 fn toast(ui: &egui::Ui, text: &str, error: bool) {

@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy_ecs::prelude::*;
 use engine_core::math::DVec3;
 use engine_core::prelude::Transform;
+use engine_core::registry::call_api;
 use serde_json::{Value as Json, json};
 
 use crate::quest_world::{
@@ -520,7 +521,7 @@ fn event_fields(when: &Ex, ev: &mut StoryEvent) -> Result<(), String> {
 
 // ------------------------------------------------------------------------------ acting
 
-fn resolve(world: &World, quest: &str, name: &str) -> Option<RoleFill> {
+pub(crate) fn resolve(world: &World, quest: &str, name: &str) -> Option<RoleFill> {
     let r = name.strip_prefix('@')?;
     world
         .get_resource::<QuestBook>()?
@@ -531,7 +532,7 @@ fn resolve(world: &World, quest: &str, name: &str) -> Option<RoleFill> {
         .cloned()
 }
 
-fn teleport_player(world: &mut World, to: DVec3) -> bool {
+pub(crate) fn teleport_player(world: &mut World, to: DVec3) -> bool {
     let Some(p) = player(world) else {
         return false;
     };
@@ -545,7 +546,7 @@ fn teleport_player(world: &mut World, to: DVec3) -> bool {
 }
 
 /// Where a name the planner walks to is: a role, an entity, a place.
-fn where_is(world: &mut World, quest: &str, name: &str) -> Option<DVec3> {
+pub(crate) fn where_is(world: &mut World, quest: &str, name: &str) -> Option<DVec3> {
     if let Some(f) = resolve(world, quest, name) {
         return fill_pos(world, &f);
     }
@@ -559,7 +560,7 @@ fn where_is(world: &mut World, quest: &str, name: &str) -> Option<DVec3> {
 }
 
 /// Does `act` in the world. Err when it can't (nobody to walk to).
-fn act(world: &mut World, quest: &str, a: &Act) -> Result<(), String> {
+pub(crate) fn act(world: &mut World, quest: &str, a: &Act) -> Result<(), String> {
     match a {
         Act::Set(k, v) => {
             world
@@ -685,7 +686,7 @@ fn settle(world: &mut World) {
 // ----------------------------------------------------------------------------- playing
 
 /// Where a quest is: its state, the stages it is in and went through.
-fn where_now(world: &World, quest: &str) -> (QuestState, Vec<String>, Vec<String>) {
+pub(crate) fn where_now(world: &World, quest: &str) -> (QuestState, Vec<String>, Vec<String>) {
     let run = world
         .get_resource::<QuestBook>()
         .and_then(|b| b.runs.get(quest).cloned())
@@ -696,12 +697,12 @@ fn where_now(world: &World, quest: &str) -> (QuestState, Vec<String>, Vec<String
 }
 
 /// One way the planner can move a quest on from where it is: an exit of a stage it is in.
-struct Move {
-    label: String,
-    acts: Vec<Act>,
+pub(crate) struct Move {
+    pub(crate) label: String,
+    pub(crate) acts: Vec<Act>,
 }
 
-fn moves(world: &mut World, def: &QuestDef) -> (Vec<Move>, Vec<String>) {
+pub(crate) fn moves(world: &mut World, def: &QuestDef) -> (Vec<Move>, Vec<String>) {
     let mut out = Vec::new();
     let mut problems = Vec::new();
     let (_, active, _) = where_now(world, &def.id);
@@ -886,7 +887,7 @@ pub fn play(world: &mut World, id: &str, max_paths: usize) -> Result<Json, Strin
                  condition already holds (a fact never set reads as 0, \"\" or false)"
             ));
         }
-        let mut steps = Vec::new();
+        let mut steps: Vec<(String, String)> = Vec::new();
         explore(world, &def, &mut rep, &mut steps, 0, max_paths);
     }
     let all: Vec<String> = def.stage_list().iter().map(|s| s.id.clone()).collect();
@@ -925,11 +926,22 @@ pub fn play(world: &mut World, id: &str, max_paths: usize) -> Result<Json, Strin
     }))
 }
 
+/// A way through a quest as `play` returns it: the stages, how it ended, each step (what was
+/// done) and the moves taken by label (what `story.live` follows).
+fn path_json(stages: &[String], end: &str, steps: &[(String, String)]) -> Json {
+    json!({
+        "stages": stages,
+        "end": end,
+        "steps": steps.iter().map(|(_, d)| d).collect::<Vec<_>>(),
+        "moves": steps.iter().map(|(l, _)| l).collect::<Vec<_>>(),
+    })
+}
+
 fn explore(
     world: &mut World,
     def: &QuestDef,
     rep: &mut PlayReport,
-    steps: &mut Vec<String>,
+    steps: &mut Vec<(String, String)>,
     depth: usize,
     max_paths: usize,
 ) {
@@ -942,8 +954,7 @@ fn explore(
     path.extend(active.iter().cloned());
     if state != QuestState::Active || depth > 24 {
         let end = if depth > 24 { "too long" } else { state.name() };
-        rep.paths
-            .push(json!({ "stages": path, "end": end, "steps": steps.clone() }));
+        rep.paths.push(path_json(&path, end, steps));
         return;
     }
     let (list, problems) = moves(world, def);
@@ -953,8 +964,7 @@ fn explore(
         }
     }
     if list.is_empty() {
-        rep.paths
-            .push(json!({ "stages": path, "end": "stuck", "steps": steps.clone() }));
+        rep.paths.push(path_json(&path, "stuck", steps));
         return;
     }
     let here = save_state(world);
@@ -981,18 +991,21 @@ fn explore(
         let now = where_now(world, &def.id);
         let moved = now.0 != state || now.1 != active || now.2 != passed;
         let n = steps.len();
-        steps.push(format!(
-            "{}: {}",
-            m.label,
-            if m.acts.is_empty() {
-                "nothing to do".to_string()
-            } else {
-                m.acts
-                    .iter()
-                    .map(Act::describe)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            }
+        steps.push((
+            m.label.clone(),
+            format!(
+                "{}: {}",
+                m.label,
+                if m.acts.is_empty() {
+                    "nothing to do".to_string()
+                } else {
+                    m.acts
+                        .iter()
+                        .map(Act::describe)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            ),
         ));
         match (failed, moved) {
             (Some(e), _) => {
@@ -1002,7 +1015,7 @@ fn explore(
                 }
             }
             (None, false) => {
-                let p = format!("{}: the quest didn't move on after {}", m.label, steps[n]);
+                let p = format!("{}: the quest didn't move on after {}", m.label, steps[n].1);
                 if !rep.problems.contains(&p) {
                     rep.problems.push(p);
                 }
@@ -1027,10 +1040,46 @@ fn explore(
 const HELP: &str = "Quests: sqo (running quests and their objectives), sqs <quest> (its stages), \
 getstage <quest>, setstage <quest> <stage>, startquest <quest>, completequest <quest>, \
 failquest <quest>, resetquest <quest>, setobjectivecompleted <quest> <n> [0|1], \
-movetoqt <quest> (to its target), roles <quest>, play <quest> (every path). Facts: set \
+movetoqt <quest> (to its target), roles <quest>, play <quest> (every path), live <quest> \
+[way] [speed] (play a way live, as a player would; live: how it goes; live stop). Facts: set \
 <fact> <value>, get <fact>, facts [prefix]. World: event <kind> [key=value...], wait <hours>, \
 places, visit <place>, talk <entity>, events. Talk: walk <file> [node] (every way through), \
 lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends).";
+
+/// story.live's status, for the console.
+fn live_text(s: &Json) -> String {
+    let Some(quest) = s["quest"].as_str() else {
+        return "not playing a quest live (live <quest> [way] [speed])".into();
+    };
+    let mut out = format!(
+        "{quest}: {}, move {} of {}",
+        if s["playing"] == json!(true) {
+            "playing"
+        } else {
+            "stopped"
+        },
+        (s["next"].as_u64().unwrap_or(0) + 1).min(s["moves"].as_array().map_or(0, Vec::len) as u64),
+        s["moves"].as_array().map_or(0, Vec::len)
+    );
+    if let Some(d) = s["doing"].as_str() {
+        out += &format!(", doing: {d}");
+    }
+    if let Some(e) = s["ended"].as_str() {
+        out += &format!(", ended: {e}");
+    }
+    if let Some(k) = s["failure"]["kind"].as_str() {
+        out += &format!("\n  ✖ {k}: {}", s["failure"]["why"].as_str().unwrap_or(""));
+    }
+    let log = s["log"].as_array().cloned().unwrap_or_default();
+    for l in log.iter().skip(log.len().saturating_sub(12)) {
+        out += &format!(
+            "\n  {} {}",
+            l["kind"].as_str().unwrap_or(""),
+            l["text"].as_str().unwrap_or("")
+        );
+    }
+    out
+}
 
 fn value_of(s: &str) -> Json {
     match s {
@@ -1417,9 +1466,16 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
             let q = arg(0, "quest")?;
             let r = play(world, &q, 32)?;
             let mut out = format!("{q}: {} paths", r["paths"].as_array().map_or(0, Vec::len));
-            for p in r["paths"].as_array().cloned().unwrap_or_default() {
+            for (n, p) in r["paths"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .enumerate()
+            {
                 out += &format!(
-                    "\n  {} ➡ {}",
+                    "\n  {}. {} ➡ {}",
+                    n + 1,
                     p["stages"]
                         .as_array()
                         .map(|a| a
@@ -1436,6 +1492,48 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
             }
             out
         }
+        "live" => match args.first().copied() {
+            None => {
+                let s = call_api(world, "story.live", json!({}))?;
+                live_text(&s)
+            }
+            Some("stop") => {
+                call_api(world, "story.live", json!({"stop": true}))?;
+                "stopped".into()
+            }
+            Some(q) => {
+                let n = args
+                    .get(1)
+                    .and_then(|w| w.parse::<usize>().ok())
+                    .unwrap_or(1)
+                    .max(1);
+                let speed = args
+                    .get(2)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(1.0);
+                let r = play(world, q, 32)?;
+                let moves = r["paths"]
+                    .get(n - 1)
+                    .map(|p| p["moves"].clone())
+                    .ok_or_else(|| format!("{q} has no way {n} (play {q} lists them)"))?;
+                call_api(
+                    world,
+                    "story.live",
+                    json!({"quest": q, "moves": moves, "speed": speed}),
+                )?;
+                format!(
+                    "playing {q} live, way {n}: {} (live: how it goes; live stop)",
+                    moves
+                        .as_array()
+                        .map(|a| a
+                            .iter()
+                            .filter_map(Json::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", "))
+                        .unwrap_or_default()
+                )
+            }
+        },
         "walk" => {
             let path = arg(0, "file")?;
             let mut o = crate::walk::WalkOpts {
