@@ -28,17 +28,23 @@ pub const CAST_RELEASE: [f32; 2] = [0.55, 0.85];
 const ONE_SECS: f32 = 1.3;
 const TWO_SECS: f32 = 1.75;
 const CHANNEL_SECS: f32 = 2.2;
+/// Which way about the hand's own z a wrist bends back.
+const BEND_SIGN: f32 = 1.0;
 
-/// An arm angle set with the forearm turned (`turn` degrees, + palm up) after posing.
+/// An arm angle set with the forearm turned (`turn` degrees: − palm down, + palm up) and the
+/// wrist bent back (`bend` degrees, the back of the hand toward the forearm) after posing.
+/// (The arm's own `wrist` angle tips the hand toward the thumb or the little finger.)
 #[derive(Clone, Copy)]
 struct Hand {
     arm: Arm,
     turn: f32,
+    bend: f32,
 }
 
 const DOWN: Hand = Hand {
     arm: RELAXED,
     turn: 0.0,
+    bend: 0.0,
 };
 
 /// A key's pose with the forearms turned.
@@ -54,11 +60,23 @@ fn posed(s: &Skeleton, keys: &[(Key, [Hand; 2])], phase: f32) -> Vec<(&'static s
     let t = ((phase - a.0.at) / (b.0.at - a.0.at).max(1e-6)).clamp(0.0, 1.0);
     let w = t * t * (3.0 - 2.0 * t);
     for side in 0..2 {
-        let turn = a.1[side].turn + (b.1[side].turn - a.1[side].turn) * w;
-        let bone = super::LOWER_ARM[side];
-        if let Some(x) = out.iter_mut().find(|(n, _)| *n == bone) {
-            x.1.r =
-                (x.1.r * Quat::from_rotation_y((turn * super::S[side]).to_radians())).normalize();
+        let (ha, hb) = (a.1[side], b.1[side]);
+        let turn = ha.turn + (hb.turn - ha.turn) * w;
+        let bend = ha.bend + (hb.bend - ha.bend) * w;
+        let sgn = super::S[side];
+        for (bone, q) in [
+            (
+                super::LOWER_ARM[side],
+                Quat::from_rotation_y((-turn * sgn).to_radians()),
+            ),
+            (
+                super::HAND[side],
+                Quat::from_rotation_z((BEND_SIGN * bend * sgn).to_radians()),
+            ),
+        ] {
+            if let Some(x) = out.iter_mut().find(|(n, _)| *n == bone) {
+                x.1.r = (x.1.r * q).normalize();
+            }
         }
     }
     out
@@ -112,11 +130,12 @@ fn thrust(flex: f32, elbow: f32) -> Hand {
             twist: -8.0,
             abduct: -6.0,
             elbow,
-            wrist: -55.0,
+            wrist: 0.0,
             protract: 10.0,
             elevate: 4.0,
         },
         turn: -85.0,
+        bend: 70.0,
     }
 }
 
@@ -129,11 +148,12 @@ fn one_hand(s: &Skeleton) -> AnimationClip {
             twist: -60.0,
             abduct: 40.0,
             elbow: 120.0,
-            wrist: -40.0,
+            wrist: 0.0,
             protract: -6.0,
             elevate: 8.0,
         },
         turn: -60.0,
+        bend: 60.0,
     };
     let guide = Hand {
         arm: Arm {
@@ -141,11 +161,12 @@ fn one_hand(s: &Skeleton) -> AnimationClip {
             twist: -10.0,
             abduct: -10.0,
             elbow: 40.0,
-            wrist: -10.0,
+            wrist: 0.0,
             protract: 6.0,
             elevate: 2.0,
         },
         turn: -40.0,
+        bend: 20.0,
     };
     let pulled = Hand {
         arm: Arm {
@@ -158,6 +179,7 @@ fn one_hand(s: &Skeleton) -> AnimationClip {
             elevate: 0.0,
         },
         turn: 0.0,
+        bend: 0.0,
     };
     let keys = vec![
         stand(0.0),
@@ -222,6 +244,7 @@ fn two_hand(s: &Skeleton) -> AnimationClip {
             elevate: 0.0,
         },
         turn: 0.0,
+        bend: 0.0,
     };
     let keys = vec![
         stand(0.0),

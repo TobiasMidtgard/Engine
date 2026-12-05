@@ -32,7 +32,8 @@ struct TalkArm {
 fn talk_arm(p: &mut PoseBuilder, side: usize, a: TalkArm) {
     let s = S[side];
     arm(p, side, a.arm);
-    p.rot(LOWER_ARM[side], a.arm.elbow, a.supinate * s, 0.0)
+    // (About the forearm's own axis a turn of −s is palm up on either side.)
+    p.rot(LOWER_ARM[side], a.arm.elbow, -a.supinate * s, 0.0)
         .rot(HAND[side], a.arm.wrist, 0.0, a.deviate * s);
 }
 
@@ -80,12 +81,12 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
                 relaxed(),
                 TalkArm {
                     arm: Arm {
-                        flex: 38.0 + 3.0 * d,
+                        flex: 26.0 + 3.0 * d,
                         twist: -15.0,
-                        abduct: 2.0,
-                        elbow: 55.0 - 4.0 * d,
-                        wrist: -10.0,
-                        protract: 8.0,
+                        abduct: 0.0,
+                        elbow: 80.0 - 4.0 * d,
+                        wrist: -6.0,
+                        protract: 5.0,
                         elevate: 2.0,
                     },
                     supinate: 75.0,

@@ -39,11 +39,14 @@ pub const NEAR: f32 = 0.05;
 pub const MAX_TWIST_DEG: f32 = 80.0;
 /// How the look is shared from spine to head.
 pub const LOOK_CHAIN: [(&str, f32); 4] = [
-    ("spine", 0.2),
-    ("chest", 0.35),
-    ("neck", 0.2),
-    ("head", 0.25),
+    ("spine", 0.1),
+    ("chest", 0.25),
+    ("neck", 0.25),
+    ("head", 0.4),
 ];
+/// How far ahead of the chest the eyes may go (a bowed head, a bent back), m: looking down,
+/// the view stays over the chest so it sees the body and the feet.
+pub const EYE_MAX_AHEAD: f32 = 0.2;
 /// How far a steadied hand may be moved, m.
 pub const STEADY_MAX: f32 = 0.1;
 
@@ -160,8 +163,8 @@ pub(crate) fn first_person_camera(
         let Ok((body, bt, pose, fp)) = bodies.get_mut(view.body) else {
             continue;
         };
-        let head = pose.and_then(|p| p.index_of("head").map(|h| p.bones[h].translation));
-        let Some(head) = head else {
+        let bone = |name: &str| pose.and_then(|p| p.index_of(name).map(|i| p.bones[i].translation));
+        let Some(head) = bone("head") else {
             continue;
         };
         // Up and down settles; side to side and ahead follows at once.
@@ -176,7 +179,16 @@ pub(crate) fn first_person_camera(
         };
         view.eye = Some(eye);
         let look = t.rotation * Vec3::NEG_Z;
-        let world = bt.translation + (bt.rotation * eye).as_dvec3() + (look * EYE_AHEAD).as_dvec3();
+        // Ahead of the head along the view's heading (not down into the chest), but never
+        // far out over the chest.
+        let flat = (bt.rotation.inverse() * look)
+            .with_y(0.0)
+            .normalize_or(Vec3::NEG_Z);
+        let mut at = eye + flat * EYE_AHEAD;
+        if let Some(chest) = bone("chest") {
+            at.z = at.z.max(chest.z - EYE_MAX_AHEAD);
+        }
+        let world = bt.translation + (bt.rotation * at).as_dvec3();
         t.translation = world;
         seen.push(body);
         // (A body named by a view gets its `FirstPerson` in setup, the frame before.)
