@@ -3523,3 +3523,136 @@ pub fn notices(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// The game's own data as it is, with no stand-ins: the records, quests, places and footprints
+/// copied to a temp root (saves there change nothing), plus `extra` plugins to show a fix on.
+fn real_records_stage(world: &mut World, extra: &[(&str, serde_json::Value)]) {
+    use std::fs;
+    // The game's records root, as first found (later stages point the world at the copy).
+    static ASSETS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let assets = ASSETS
+        .get_or_init(|| crate::records::records_root(world))
+        .clone();
+    let root = std::env::temp_dir().join("editor-problems-shots");
+    let _ = fs::remove_dir_all(&root);
+    for (from, exts) in [
+        ("records", &["json"][..]),
+        ("rpg/scripts", &["quest", "yarn", "luau", "places"][..]),
+    ] {
+        for f in crate::records::files_with(&assets.join(from), exts) {
+            let dest = root
+                .join(from)
+                .join(f.strip_prefix(assets.join(from)).unwrap_or(&f));
+            let _ = fs::create_dir_all(dest.parent().unwrap_or(&root));
+            let _ = fs::copy(&f, &dest);
+        }
+    }
+    let _ = fs::copy(
+        assets.join("rpg/footprints.json"),
+        root.join("rpg/footprints.json"),
+    );
+    let plugins = root.join("plugins");
+    let _ = fs::create_dir_all(&plugins);
+    let mut order = String::new();
+    for (name, body) in extra {
+        let _ = fs::write(
+            plugins.join(name),
+            serde_json::to_string_pretty(body).unwrap_or_default(),
+        );
+        order.push_str(name);
+        order.push('\n');
+    }
+    let _ = fs::write(plugins.join("load_order.txt"), order);
+    world.insert_resource(engine::world::records::RecordsConfig {
+        load_at_startup: true,
+        root: Some(root.to_string_lossy().into()),
+    });
+    engine::world::records::reload(world);
+    let mut tab = crate::records_ui::RecordsTab::default();
+    tab.dry_run = true;
+    crate::records_ui::rebuild(world, &mut tab);
+    world.insert_resource(tab);
+}
+
+/// The Problems list's "did you mean" fix for its `n`th broken link, as the button makes it.
+fn fix_link(n: usize) -> Step {
+    use crate::records_ui::{Act, View};
+    records_do(move |tab| {
+        let Some(c) = tab.catalog.clone() else {
+            return;
+        };
+        if let Some(l) = c.broken().nth(n)
+            && let Some((key, field, v)) = crate::records_ui::link_repair(&c, tab, l)
+        {
+            tab.pending.push(Act::SetField(key, field, v));
+            tab.pending.push(Act::Show(View::Problems));
+        }
+    })
+}
+
+/// Round 39: the Problems list read the way the game reads the records, grouped, with fixes.
+pub fn problems(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(world, &[]);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(|tab| tab.pending.push(Act::Show(View::Problems))),
+        Step::Wait(30),
+        Step::Shot("220_the_problems_list"),
+        // The one real problem: Harl's breakfast sits under his night's sleep.
+        records_pick("person", "harl"),
+        Step::Wait(30),
+        Step::Shot("221_harl_s_day_and_its_fix"),
+        records_do(|tab| {
+            let Some(day) = tab
+                .record("person", "harl")
+                .and_then(|r| r.data.get("day"))
+                .cloned()
+            else {
+                return;
+            };
+            if let Some(&b) = crate::people_ui::dead_blocks(&day).first()
+                && let Some((_, _, fixed)) = crate::people_ui::dead_block_fix(&day, b)
+            {
+                tab.pending.push(Act::SetField(
+                    ("person".into(), "harl".into()),
+                    "day".into(),
+                    fixed,
+                ));
+            }
+        }),
+        Step::Wait(30),
+        Step::Shot("222_breakfast_moved_above_sleep"),
+        records_do(|tab| tab.pending.push(Act::Show(View::Problems))),
+        Step::Wait(30),
+        Step::Shot("223_fixed_in_a_draft"),
+        // Two typos planted in a plugin, to show "did you mean".
+        Step::Do(Box::new(|world, _| {
+            real_records_stage(
+                world,
+                &[(
+                    "typo_check.json",
+                    serde_json::json!({"kind": "loot", "records": [{
+                        "id": "woodcutters_shed",
+                        "entries": [{"level": 1, "item": "hatchit"},
+                                    {"level": 2, "item": "Kitchen_Knife"}]}]}),
+                )],
+            );
+        })),
+        records_do(|tab| tab.pending.push(Act::Show(View::Problems))),
+        Step::Wait(30),
+        Step::Shot("224_planted_typos_and_did_you_mean"),
+        fix_link(0),
+        Step::Wait(10),
+        fix_link(1),
+        Step::Wait(30),
+        Step::Shot("225_both_fixed_in_a_draft"),
+    ];
+    ShotScript::new(dir, steps)
+}

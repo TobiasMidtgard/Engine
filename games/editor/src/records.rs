@@ -102,6 +102,8 @@ pub struct Catalog {
     pub files: Vec<String>,
     /// Records that don't fit their kind's type (from the game's own reading of them), by ref.
     pub type_problems: BTreeMap<String, Vec<String>>,
+    /// People's days read the way the NPC module reads them ([`crate::people_ui::day_problems`]).
+    pub day_problems: BTreeMap<String, Vec<String>>,
 }
 
 impl Catalog {
@@ -199,6 +201,25 @@ impl Catalog {
     /// Links that point nowhere.
     pub fn broken(&self) -> impl Iterator<Item = &Link> {
         self.links.iter().filter(|l| !l.found)
+    }
+
+    /// The id of `kind` a broken `id` most likely meant: the same but for case, `_` and `-`,
+    /// or the nearest by edits (at most 2, and at most a third of its letters).
+    pub fn suggest(&self, kind: &str, id: &str) -> Option<String> {
+        let norm = |s: &str| s.to_lowercase().replace(['-', ' '], "_");
+        let want = norm(id);
+        let mut best: Option<(usize, String)> = None;
+        for r in self.of_kind(kind) {
+            let d = if norm(&r.id) == want {
+                0
+            } else {
+                edits(&norm(&r.id), &want)
+            };
+            if d <= 2.min(want.chars().count() / 3) && best.as_ref().is_none_or(|b| d < b.0) {
+                best = Some((d, r.id.clone()));
+            }
+        }
+        best.map(|b| b.1)
     }
 
     /// Who uses `reference` (links into it).
@@ -351,8 +372,15 @@ fn walk(
                         id: p.id.clone(),
                         found: true,
                     });
-                } else if !c.people_kinds().is_empty() && !s.contains(' ') {
-                    // A sentence ("The innkeeper") describes someone; an id names them.
+                } else if !c.people_kinds().is_empty()
+                    && !s.contains(' ')
+                    && field != "reach"
+                    && !s.starts_with('{')
+                    && !s.starts_with('@')
+                {
+                    // A sentence ("The innkeeper") describes someone; an id names them. A
+                    // "{giver}" or "@recipient" is a slot a board or errand fills in, and a
+                    // place to reach may be any named thing in the world, not only a person.
                     out.push(Link {
                         from: from.to_string(),
                         at: path.to_string(),
@@ -823,6 +851,24 @@ pub fn cell_text(v: Option<&Value>) -> String {
     }
 }
 
+/// Levenshtein distance: the fewest letters added, removed or changed to turn `a` into `b`.
+pub fn edits(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let here = row[j + 1];
+            row[j + 1] = (prev + usize::from(ca != *cb))
+                .min(row[j] + 1)
+                .min(here + 1);
+            prev = here;
+        }
+    }
+    row[b.len()]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -945,6 +991,36 @@ mod tests {
             ]
         );
         assert_eq!(c.users("origin.valley_hand").len(), 1);
+    }
+
+    #[test]
+    fn slots_and_world_things_are_not_broken_links_and_typos_get_a_suggestion() {
+        let c = catalog();
+        let mut r = Records::default();
+        r.apply(
+            "records/people.json",
+            json!({"kind": "person", "records": [{"id": "ostrow", "name": "Ostrow"}]}),
+        );
+        let quest = Rec {
+            kind: "quest".into(),
+            id: "letter".into(),
+            data: json!({"giver": "{giver}", "stages": [{"objectives": [
+                {"reach": "@recipient"}, {"reach": "Drawbridge"}, {"talk_to": "ostrwo"}]}]})
+            .as_object()
+            .unwrap()
+            .clone(),
+            sources: Vec::new(),
+            field_sources: BTreeMap::new(),
+            quest_file: Some("rpg/scripts/quests/letter.quest".into()),
+        };
+        let q = Catalog::build(&r, vec![quest], &[]);
+        let broken: Vec<String> = q.broken().map(Link::target).collect();
+        assert_eq!(broken, ["person.ostrwo"]);
+        assert_eq!(q.suggest("person", "ostrwo").as_deref(), Some("ostrow"));
+        assert_eq!(c.suggest("item", "Hatchet").as_deref(), Some("hatchet"));
+        assert_eq!(c.suggest("item", "hatchit").as_deref(), Some("hatchet"));
+        assert_eq!(c.suggest("item", "no_such"), None);
+        assert_eq!(edits("kitten", "sitting"), 3);
     }
 
     #[test]

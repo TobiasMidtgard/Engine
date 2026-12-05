@@ -96,51 +96,109 @@ pub fn covers(from: f32, to: f32, h: f32) -> bool {
     segments(from, to).iter().any(|(a, b)| h >= *a && h < *b)
 }
 
-/// Problems with a day: blocks that overlap on the same weekdays, hours outside 0 to 24,
-/// and whatever the NPC module can't read.
+/// Blocks of a day that never run: at every hour they cover, a block listed before them runs.
+pub fn dead_blocks(day: &Value) -> Vec<usize> {
+    let Ok(schedule) = serde_json::from_value::<engine_npc::days::Schedule>(day.clone()) else {
+        return Vec::new();
+    };
+    let week = u64::from(schedule.week.max(1));
+    let mut wins = vec![0usize; schedule.blocks.len()];
+    for d in 0..week {
+        for q in 0..96 {
+            if let Some(i) = schedule.block_at(f64::from(q) / 4.0 + 0.125, d) {
+                wins[i] += 1;
+            }
+        }
+    }
+    (0..wins.len()).filter(|i| wins[*i] == 0).collect()
+}
+
+/// The fix for a block that never runs: moved up to just above the block that hides it, the
+/// lowest place where it gets hours of its own. The block's new place, the block it now sits
+/// above, and the changed day.
+pub fn dead_block_fix(day: &Value, block: usize) -> Option<(usize, String, Value)> {
+    let blocks = day.get("blocks")?.as_array()?;
+    if block >= blocks.len() {
+        return None;
+    }
+    for to in (0..block).rev() {
+        let mut list = blocks.clone();
+        let b = list.remove(block);
+        list.insert(to, b);
+        let mut fixed = day.clone();
+        fixed["blocks"] = Value::Array(list);
+        if !dead_blocks(&fixed).contains(&to) {
+            let above = &blocks[to];
+            let (f, t) = hours(above);
+            return Some((
+                to,
+                format!("{} {}-{}", activity(above), clock(f), clock(t)),
+                fixed,
+            ));
+        }
+    }
+    None
+}
+
+/// A block in a line of text: "eat 05:00-06:00".
+pub fn block_text(day: &Value, block: usize) -> String {
+    day.get("blocks")
+        .and_then(|b| b.get(block))
+        .map(|b| {
+            let (f, t) = hours(b);
+            format!("{} {}-{}", activity(b), clock(f), clock(t))
+        })
+        .unwrap_or_default()
+}
+
+/// Problems with a day, read the way engine_npc reads it ([`Schedule::block_at`]: at any hour
+/// the first listed block that runs wins, so a later block overlapping an earlier one is an
+/// override, not a mistake). A problem is what the NPC module can't read, hours outside 0 to
+/// 24, and a block that never runs because earlier blocks take all its hours. Hours no block
+/// covers are not one: the module spends them wandering near home.
+///
+/// [`Schedule::block_at`]: engine_npc::days::Schedule::block_at
 pub fn day_problems(day: &Value) -> Vec<String> {
     let mut out = Vec::new();
-    if let Err(e) = serde_json::from_value::<engine_npc::days::Schedule>(day.clone()) {
-        out.push(format!("day: the NPC module can't read it: {e}"));
-        return out;
-    }
+    let schedule = match serde_json::from_value::<engine_npc::days::Schedule>(day.clone()) {
+        Ok(s) => s,
+        Err(e) => {
+            out.push(format!("day: the NPC module can't read it: {e}"));
+            return out;
+        }
+    };
     let blocks = day
         .get("blocks")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let days_of = |b: &Value| -> BTreeSet<u64> {
-        b.get("days")
-            .and_then(Value::as_array)
-            .map(|d| d.iter().filter_map(Value::as_u64).collect())
-            .unwrap_or_default()
-    };
     for (i, a) in blocks.iter().enumerate() {
         let (af, at) = hours(a);
         if !(0.0..=24.0).contains(&af) || !(0.0..=24.0).contains(&at) {
             out.push(format!("day: block {} has hours outside 0 to 24", i + 1));
         }
-        for (j, b) in blocks.iter().enumerate().skip(i + 1) {
-            let (da, db) = (days_of(a), days_of(b));
-            if !da.is_empty() && !db.is_empty() && da.is_disjoint(&db) {
-                continue;
-            }
-            let (bf, bt) = hours(b);
-            // Any quarter hour both run.
-            let clash = (0..96)
-                .map(|q| q as f32 / 4.0 + 0.125)
-                .find(|&h| covers(af, at, h) && covers(bf, bt, h));
-            if let Some(h) = clash {
-                out.push(format!(
-                    "day: blocks {} ({}) and {} ({}) overlap at {}",
-                    i + 1,
-                    activity(a),
-                    j + 1,
-                    activity(b),
-                    clock(h.floor())
-                ));
-            }
-        }
+    }
+    if schedule.blocks.is_empty() {
+        return out;
+    }
+    let week = u64::from(schedule.week.max(1));
+    for i in dead_blocks(day) {
+        let b = &blocks[i];
+        let runs = (0..week)
+            .any(|d| (0..96).any(|q| schedule.blocks[i].runs(f64::from(q) / 4.0 + 0.125, d)));
+        out.push(if runs {
+            format!(
+                "day: block {} ({}) never runs: blocks listed before it take all its hours",
+                i + 1,
+                activity(b)
+            )
+        } else {
+            format!(
+                "day: block {} ({}) never runs: none of its days is in the {week}-day week",
+                i + 1,
+                activity(b)
+            )
+        });
     }
     out
 }
@@ -537,7 +595,9 @@ pub fn timeline(
         }
     }
     let mut changed: Option<(usize, f32, f32)> = None;
-    for (i, b) in blocks.iter().enumerate() {
+    // Last listed first: where blocks overlap, the one the game picks (the first listed that
+    // runs) is drawn on top and takes the pointer.
+    for (i, b) in blocks.iter().enumerate().rev() {
         let (from, to) = hours(b);
         let act = activity(b);
         let color = activity_color(act);
@@ -1020,14 +1080,33 @@ mod tests {
             {"from": 12, "to": 14, "activity": "inn", "days": [2]},
         ]});
         assert!(day_problems(&ok).is_empty(), "{:?}", day_problems(&ok));
+        // An earlier block overriding a later one is how days are written: no problem.
+        let over = json!({"blocks": [
+            {"from": 6, "to": 18, "activity": "worship", "days": [6]},
+            {"from": 0, "to": 0, "activity": "work"},
+        ]});
+        assert!(day_problems(&over).is_empty(), "{:?}", day_problems(&over));
         let bad = json!({"blocks": [
             {"from": 22, "to": 6, "activity": "sleep"},
-            {"from": 5, "to": 9, "activity": "work"},
+            {"from": 23, "to": 5, "activity": "work"},
+            {"from": 6, "to": 20, "activity": "work"},
         ]});
         assert_eq!(
             day_problems(&bad),
-            ["day: blocks 1 (sleep) and 2 (work) overlap at 05:00"]
+            ["day: block 2 (work) never runs: blocks listed before it take all its hours"]
         );
+        // Breakfast under the night's sleep: moved above it, it gets its hour.
+        let hidden = json!({"blocks": [
+            {"from": 22, "to": 6, "activity": "sleep"},
+            {"from": 5, "to": 6, "activity": "eat"},
+            {"from": 6, "to": 18, "activity": "guard"},
+        ]});
+        assert_eq!(dead_blocks(&hidden), [1]);
+        let (to, above, fixed) = dead_block_fix(&hidden, 1).unwrap();
+        assert_eq!((to, above.as_str()), (0, "sleep 22:00-06:00"));
+        assert!(dead_blocks(&fixed).is_empty());
+        assert_eq!(fixed["blocks"][0]["activity"], "eat");
+        assert_eq!(block_text(&hidden, 1), "eat 05:00-06:00");
         let unreadable = json!({"blocks": [{"from": 1, "to": 2, "activity": "juggle"}]});
         assert!(day_problems(&unreadable)[0].contains("can't read"));
         assert_eq!(

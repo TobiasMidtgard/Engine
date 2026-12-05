@@ -69,7 +69,7 @@ type PerFile = Vec<(String, Option<Map<String, Value>>)>;
 
 #[derive(Resource)]
 pub struct RecordsTab {
-    catalog: Option<Catalog>,
+    pub(crate) catalog: Option<Catalog>,
     /// What the catalog was built from (records' files and count) and the files' times.
     built_from: (usize, usize, usize),
     stamps: Vec<(PathBuf, Option<SystemTime>)>,
@@ -268,9 +268,7 @@ pub fn rebuild(world: &mut World, tab: &mut RecordsTab) {
             })
             .filter(|(_, p)| !p.is_empty())
             .collect();
-        for (r, p) in found {
-            catalog.type_problems.entry(r).or_default().extend(p);
-        }
+        catalog.day_problems.extend(found);
     }
     tab.places = crate::people_ui::known_places(&root, &catalog);
     tab.built_from = (recs.files.len(), recs.len(), recs.errors.len());
@@ -371,7 +369,7 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(4)))
         .show(ui, |ui| match tab.view.clone() {
-            View::Problems => problems(ui, &catalog, &mut acts),
+            View::Problems => problems(ui, &catalog, &tab, &mut acts),
             View::Changes => sheet_ui::changes(ui, &catalog, &mut tab, &mut acts),
             View::Balance => crate::balance_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             View::Places => crate::places_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
@@ -448,6 +446,8 @@ pub enum Act {
     ResolveAll(bool),
     DiscardNew(Key),
     RevertField(Key, String),
+    /// A fix from the Problems list: one top-level field of a record set, as a draft.
+    SetField(Key, String, Value),
 }
 
 // ------------------------------------------------------------------------- bars
@@ -595,7 +595,8 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
     let problems = catalog.broken().count()
         + catalog.errors.len()
         + catalog.conflicts.len()
-        + catalog.type_problems.values().map(Vec::len).sum::<usize>();
+        + catalog.type_problems.values().map(Vec::len).sum::<usize>()
+        + catalog.day_problems.values().map(Vec::len).sum::<usize>();
     ui.add_space(2.0);
     let text = RichText::new(format!("⚠  Problems  {problems}"))
         .size(14.0)
@@ -990,7 +991,8 @@ fn table(
                 let draft = tab.drafts.get(&key);
                 let data = draft.unwrap_or(&r.data);
                 let broken = catalog.uses_of(&reference).iter().any(|l| !l.found)
-                    || catalog.type_problems.contains_key(&reference);
+                    || catalog.type_problems.contains_key(&reference)
+                    || catalog.day_problems.contains_key(&reference);
                 let conflict = !catalog.conflicts_of(&r.kind, &r.id).is_empty();
                 let (mark, color) = if draft.is_some() {
                     ("⏺", DRAFT)
@@ -1406,84 +1408,272 @@ fn new_record_ui(
 
 // ------------------------------------------------------------------------- problems
 
-fn problems(ui: &mut egui::Ui, catalog: &Catalog, acts: &mut Vec<Act>) {
+fn problems(ui: &mut egui::Ui, catalog: &Catalog, tab: &RecordsTab, acts: &mut Vec<Act>) {
     ui.label(RichText::new("⚠  Problems").size(17.0).strong());
+    ui.label(theme::dim(
+        "What the game would trip on, read the way it reads the records. A fix makes a draft: \
+         Save writes it.",
+    ));
     ui.add_space(4.0);
+    let broken: Vec<&Link> = catalog.broken().collect();
+    let days: usize = catalog.day_problems.values().map(Vec::len).sum();
+    let typed: usize = catalog.type_problems.values().map(Vec::len).sum();
+    if broken.is_empty()
+        && days == 0
+        && typed == 0
+        && catalog.conflicts.is_empty()
+        && catalog.errors.is_empty()
+    {
+        ui.add_space(12.0);
+        ui.label(
+            RichText::new("✔  Nothing to fix: the game reads every record, link and day.")
+                .size(15.0)
+                .color(WINNER),
+        );
+        return;
+    }
     egui::ScrollArea::vertical()
         .id_salt("records problems")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let broken: Vec<&Link> = catalog.broken().collect();
-            section(
-                ui,
-                &format!("Links that point nowhere ({})", broken.len()),
-                |ui| {
-                    for l in broken {
-                        ui.horizontal(|ui| {
-                            link_from(ui, catalog, l, acts);
-                            ui.label(theme::dim(&l.at));
-                            ui.label(
-                                RichText::new(format!("➡ no {} '{}'", l.kind, l.id))
-                                    .color(CONFLICT),
-                            );
-                        });
-                    }
-                },
-            );
-            section(
-                ui,
-                &format!(
-                    "Fields of the wrong type ({})",
-                    catalog.type_problems.values().map(Vec::len).sum::<usize>()
-                ),
-                |ui| {
-                    for (r, list) in &catalog.type_problems {
-                        for why in list {
+            if !broken.is_empty() {
+                group(
+                    ui,
+                    &format!("Links that point nowhere ({})", broken.len()),
+                    "The game looks these up by id and finds nothing: the item is never given, \
+                     the person never comes. Slots like {giver} or @recipient, and places to \
+                     reach, are filled in by the game and are not counted.",
+                    |ui| {
+                        for l in broken {
                             ui.horizontal(|ui| {
-                                ref_button(ui, catalog, r, acts);
-                                ui.label(RichText::new(why).color(CONFLICT));
+                                link_from(ui, catalog, l, acts);
+                                ui.label(theme::dim(&l.at));
+                                ui.label(
+                                    RichText::new(format!("➡ no {} '{}'", l.kind, l.id))
+                                        .color(CONFLICT),
+                                );
+                                link_fix(ui, catalog, tab, l, acts);
                             });
                         }
-                    }
-                },
-            );
-            section(
-                ui,
-                &format!(
-                    "Conflicts: two plugins set a field differently ({})",
-                    catalog.conflicts.len()
-                ),
-                |ui| {
-                    for c in &catalog.conflicts {
-                        ui.horizontal(|ui| {
-                            ref_button(ui, catalog, &format!("{}.{}", c.kind, c.id), acts);
-                            ui.label(RichText::new(&c.field).strong());
-                            ui.label(RichText::new(format!("{} wins", c.winner)).color(WINNER));
-                            ui.label(
-                                RichText::new(format!("over {}", c.overridden.join(", ")))
-                                    .color(CONFLICT),
-                            );
-                        });
-                    }
-                },
-            );
-            section(
-                ui,
-                &format!("Files that didn't load ({})", catalog.errors.len()),
-                |ui| {
-                    for e in &catalog.errors {
-                        ui.label(RichText::new(e).color(CONFLICT));
-                    }
-                },
-            );
+                    },
+                );
+            }
+            if days > 0 {
+                group(
+                    ui,
+                    &format!("Days with hours nobody lives ({days})"),
+                    "At any hour a person does the first listed block that runs then, so a \
+                     block listed under one that covers all its hours never happens. Moving it \
+                     up makes it the one that wins its hours.",
+                    |ui| {
+                        for (r, list) in &catalog.day_problems {
+                            for why in list {
+                                ui.horizontal(|ui| {
+                                    ref_button(ui, catalog, r, acts);
+                                    ui.label(RichText::new(why).color(CONFLICT));
+                                });
+                            }
+                            if let Some((kind, id)) = r.split_once('.') {
+                                day_fixes(ui, catalog, tab, kind, id, acts);
+                            }
+                        }
+                    },
+                );
+            }
+            if typed > 0 {
+                group(
+                    ui,
+                    &format!("Fields the game can't read ({typed})"),
+                    "The game skips these values when it builds its view of the record: a \
+                     number written as text, a name it doesn't know.",
+                    |ui| {
+                        for (r, list) in &catalog.type_problems {
+                            for why in list {
+                                ui.horizontal(|ui| {
+                                    ref_button(ui, catalog, r, acts);
+                                    ui.label(RichText::new(why).color(CONFLICT));
+                                });
+                            }
+                        }
+                    },
+                );
+            }
+            if !catalog.conflicts.is_empty() {
+                group(
+                    ui,
+                    &format!(
+                        "Two plugins set a field differently ({})",
+                        catalog.conflicts.len()
+                    ),
+                    "Not wrong in itself: the later file in the load order wins. Check the \
+                     winner is the one you meant.",
+                    |ui| {
+                        for c in &catalog.conflicts {
+                            ui.horizontal(|ui| {
+                                ref_button(ui, catalog, &format!("{}.{}", c.kind, c.id), acts);
+                                ui.label(RichText::new(&c.field).strong());
+                                ui.label(RichText::new(format!("{} wins", c.winner)).color(WINNER));
+                                ui.label(
+                                    RichText::new(format!("over {}", c.overridden.join(", ")))
+                                        .color(CONFLICT),
+                                );
+                            });
+                        }
+                    },
+                );
+            }
+            if !catalog.errors.is_empty() {
+                group(
+                    ui,
+                    &format!("Files that didn't load ({})", catalog.errors.len()),
+                    "Nothing in these files reaches the game until they read again.",
+                    |ui| {
+                        for e in &catalog.errors {
+                            ui.label(RichText::new(e).color(CONFLICT));
+                        }
+                    },
+                );
+            }
         });
 }
 
-fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
-    ui.add_space(6.0);
-    egui::CollapsingHeader::new(RichText::new(title).strong())
-        .default_open(true)
-        .show(ui, body);
+/// A Problems group: its heading, what it means for the game, and the rows.
+fn group(ui: &mut egui::Ui, title: &str, why: &str, body: impl FnOnce(&mut egui::Ui)) {
+    ui.add_space(8.0);
+    egui::Frame::new()
+        .fill(theme::WIDGET)
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(title).strong().size(15.0));
+            ui.label(theme::dim(why));
+            ui.add_space(6.0);
+            body(ui);
+        });
+}
+
+/// The record's data as it is now: its draft when it has one.
+fn current<'a>(
+    catalog: &'a Catalog,
+    tab: &'a RecordsTab,
+    kind: &str,
+    id: &str,
+) -> Option<&'a Map<String, Value>> {
+    tab.drafts
+        .get(&(kind.to_string(), id.to_string()))
+        .or_else(|| catalog.get(kind, id).map(|r| &r.data))
+}
+
+/// The draft change that points a broken link at the id it most likely meant: the record, its
+/// top-level field and that field's new value. None for quests and scripts (their own files:
+/// the suggestion is shown, the fix is theirs to make) and when there's nothing to suggest.
+pub(crate) fn link_repair(
+    catalog: &Catalog,
+    tab: &RecordsTab,
+    l: &Link,
+) -> Option<(Key, String, Value)> {
+    let want = catalog.suggest(&l.kind, &l.id)?;
+    let (kind, id) = l.from.split_once('.')?;
+    let rec = catalog.get(kind, id)?;
+    if rec.quest_file.is_some() || !l.at.starts_with('/') {
+        return None;
+    }
+    let field = l.at[1..].split('/').next()?.to_string();
+    let mut whole = Value::Object(current(catalog, tab, kind, id)?.clone());
+    let at = whole.pointer_mut(&l.at)?;
+    let text = at.as_str()?.to_string();
+    let fixed = if text == l.id {
+        want
+    } else {
+        text.replace(
+            &format!("{}.{}", l.kind, l.id),
+            &format!("{}.{want}", l.kind),
+        )
+    };
+    if fixed == text {
+        return None;
+    }
+    *at = Value::String(fixed);
+    let v = whole.get(&field)?.clone();
+    Some(((kind.to_string(), id.to_string()), field, v))
+}
+
+/// "Did you mean" beside a broken link, and its one-click fix.
+fn link_fix(ui: &mut egui::Ui, catalog: &Catalog, tab: &RecordsTab, l: &Link, acts: &mut Vec<Act>) {
+    let Some(want) = catalog.suggest(&l.kind, &l.id) else {
+        return;
+    };
+    let already = (|| {
+        let (kind, id) = l.from.split_once('.')?;
+        let draft = tab.drafts.get(&(kind.to_string(), id.to_string()))?;
+        let v = Value::Object(draft.clone());
+        let now = v.pointer(&l.at)?.as_str()?;
+        Some(now == want || now.ends_with(&format!(".{want}")) || !now.contains(&l.id))
+    })()
+    .unwrap_or(false);
+    if already {
+        ui.label(RichText::new("✔ fixed in a draft").color(WINNER));
+    } else if let Some((key, field, v)) = link_repair(catalog, tab, l) {
+        if ui
+            .button(format!("🔧 Did you mean '{want}'?"))
+            .on_hover_text(format!("Write '{want}' there (a draft until Save)"))
+            .clicked()
+        {
+            acts.push(Act::SetField(key, field, v));
+        }
+    } else {
+        ui.label(theme::dim(format!("did you mean '{want}'?")));
+    }
+}
+
+/// One button per block of a person's day that never runs: move it up above the block that
+/// hides it.
+fn day_fixes(
+    ui: &mut egui::Ui,
+    catalog: &Catalog,
+    tab: &RecordsTab,
+    kind: &str,
+    id: &str,
+    acts: &mut Vec<Act>,
+) {
+    let Some(saved) = catalog.get(kind, id).and_then(|r| r.data.get("day")) else {
+        return;
+    };
+    let Some(day) = current(catalog, tab, kind, id).and_then(|d| d.get("day")) else {
+        return;
+    };
+    let dead = crate::people_ui::dead_blocks(day);
+    if day != saved && dead.len() < crate::people_ui::dead_blocks(saved).len() {
+        ui.label(
+            RichText::new("    ✔ fixed in a draft: Save writes it into the active file")
+                .color(WINNER),
+        );
+    }
+    for b in dead {
+        let Some((_, above, fixed)) = crate::people_ui::dead_block_fix(day, b) else {
+            continue;
+        };
+        ui.horizontal(|ui| {
+            ui.add_space(18.0);
+            if ui
+                .button(format!(
+                    "🔧 Move {} above {above}",
+                    crate::people_ui::block_text(day, b)
+                ))
+                .on_hover_text(
+                    "Earlier in the list wins: it then has its hours (a draft until Save)",
+                )
+                .clicked()
+            {
+                acts.push(Act::SetField(
+                    (kind.to_string(), id.to_string()),
+                    "day".into(),
+                    fixed,
+                ));
+            }
+        });
+    }
 }
 
 fn ref_button(ui: &mut egui::Ui, catalog: &Catalog, reference: &str, acts: &mut Vec<Act>) {
@@ -1633,7 +1823,8 @@ fn details(
         .filter(|l| !l.found)
         .collect();
     let typed = catalog.type_problems.get(&reference);
-    if !broken.is_empty() || typed.is_some() {
+    let days = catalog.day_problems.get(&reference);
+    if !broken.is_empty() || typed.is_some() || days.is_some() {
         egui::Frame::new()
             .fill(CONFLICT_BG)
             .corner_radius(4.0)
@@ -1641,18 +1832,27 @@ fn details(
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 for l in &broken {
-                    ui.label(
-                        RichText::new(format!(
-                            "⚠ {} names {} '{}', which doesn't exist",
-                            l.at, l.kind, l.id
-                        ))
-                        .color(CONFLICT),
-                    );
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "⚠ {} names {} '{}', which doesn't exist",
+                                l.at, l.kind, l.id
+                            ))
+                            .color(CONFLICT),
+                        );
+                        link_fix(ui, catalog, tab, l, acts);
+                    });
                 }
                 for why in typed.into_iter().flatten() {
                     ui.label(
                         RichText::new(format!("⚠ the game can't read it: {why}")).color(CONFLICT),
                     );
+                }
+                for why in days.into_iter().flatten() {
+                    ui.label(RichText::new(format!("⚠ {why}")).color(CONFLICT));
+                }
+                if days.is_some() {
+                    day_fixes(ui, catalog, tab, &key.0, &key.1, acts);
                 }
             });
     }
@@ -2616,6 +2816,11 @@ fn sheet_act(tab: &mut RecordsTab, catalog: &Catalog, act: Act) -> Option<(Strin
         }
         Act::DiscardNew(key) => {
             tab.new_rows.remove(&key);
+            None
+        }
+        Act::SetField(key, field, v) => {
+            sheet_ui::set_field(tab, catalog, &key, &field, Some(v));
+            select(tab, key.0, key.1);
             None
         }
         Act::RevertField(key, field) => {
