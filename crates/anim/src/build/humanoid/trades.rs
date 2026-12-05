@@ -121,9 +121,10 @@ fn cooking(s: &Skeleton) -> AnimationClip {
         let a = std::f32::consts::TAU * (t / 4.0 * 3.0).min(3.0);
         let round = Vec3::new(0.07 * a.cos(), 0.06, -0.07 * a.sin());
         let stir = POT + round;
-        let mouth = Vec3::new(0.12, 1.42, -0.2);
+        // Lifting the ladle out to let it pour back and look at what it brings up.
+        let mouth = POT + Vec3::new(0.02, 0.3, 0.06);
         at_work(
-            10.0 - 6.0 * taste,
+            10.0 + 6.0 * taste,
             [Vec3::new(-0.15, 0.08, -0.08), Vec3::new(0.15, 0.08, 0.08)],
             [Vec3::new(-0.24, 1.0, -0.02), stir.lerp(mouth, taste)],
             0.25,
@@ -199,15 +200,15 @@ fn selling(s: &Skeleton) -> AnimationClip {
         let beckon = keyed(t, &[(6.0, 0.0), (6.3, 1.0), (7.2, 1.0), (7.6, 0.0)]);
         let wave = 0.06 * (std::f32::consts::TAU * 2.5 * (t - 6.3)).sin() * beckon;
         let edge = |x: f32| Vec3::new(x, STALL_EDGE.x + 0.03, -STALL_EDGE.y);
-        let lean = 1.0 - 0.6 * offer.max(beckon);
+        let lean = 1.0 - 0.2 * offer - 0.6 * beckon;
         Key {
             yaw: 10.0 * offer - 8.0 * beckon,
             ..at_work(
                 6.0 + 10.0 * lean,
                 [Vec3::new(-0.15, 0.08, 0.04), Vec3::new(0.13, 0.08, -0.04)],
                 [
-                    edge(-0.26).lerp(Vec3::new(-0.3, 1.32 + wave, -0.42), beckon),
-                    edge(0.26).lerp(Vec3::new(0.42, 1.2, -0.5), offer),
+                    edge(-0.26).lerp(Vec3::new(-0.36, 1.45 + wave, -0.36), beckon),
+                    edge(0.26).lerp(Vec3::new(0.24, 1.0, -0.66), offer),
                 ],
                 0.1 + 0.3 * offer,
             )
@@ -239,13 +240,13 @@ fn selling(s: &Skeleton) -> AnimationClip {
 /// The hands clasped before the chest, the head bowed.
 fn clasped() -> Arm {
     Arm {
-        flex: 40.0,
-        twist: 30.0,
-        abduct: -20.0,
-        elbow: 115.0,
-        wrist: 10.0,
-        protract: 6.0,
-        elevate: 2.0,
+        flex: 15.0,
+        twist: 0.0,
+        abduct: 6.0,
+        elbow: 130.0,
+        wrist: 0.0,
+        protract: 4.0,
+        elevate: 0.0,
     }
 }
 
@@ -261,8 +262,8 @@ fn kneeling(at: f32, breath: f32) -> Key {
         arm: [clasped(); 2],
         leg: [[0.0, 6.0, 95.0, -40.0]; 2],
         plant: [
-            Some(Vec3::new(-0.03, hips.y + 0.44 + 0.004 * breath, -0.2)),
-            Some(Vec3::new(0.03, hips.y + 0.44 + 0.004 * breath, -0.2)),
+            Some(Vec3::new(-0.035, hips.y + 0.4 + 0.004 * breath, -0.1)),
+            Some(Vec3::new(0.035, hips.y + 0.4 + 0.004 * breath, -0.1)),
             Some(Vec3::new(-0.14, 0.09, 0.6)),
             Some(Vec3::new(0.14, 0.09, 0.6)),
         ],
@@ -535,8 +536,13 @@ mod tests {
             (at(&s, &m, "hand_r").y - STALL_EDGE.x).abs() < 0.1,
             "on the edge"
         );
+        let edge = at(&s, &m, "hand_r");
         let m = model_at(&s, SELLING, 4.2);
-        assert!(at(&s, &m, "hand_r").x > 0.35, "offering");
+        let offer = at(&s, &m, "hand_r");
+        assert!(
+            offer.z < edge.z - 0.15,
+            "out over the goods: {offer} from {edge}"
+        );
     }
 
     #[test]

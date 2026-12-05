@@ -38,11 +38,13 @@ pub struct WorkTool {
     gripped: bool,
 }
 
-/// A hoe's part, placed each frame from `person`'s right fist to the ground ahead.
+/// A hoe's part, placed each frame from `person`'s right fist to the ground ahead; or a
+/// watchman's staff, stood upright from the ground under the fist.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct HoePart {
     pub(crate) person: Entity,
     blade: bool,
+    staff: bool,
 }
 
 /// The hand hammer in the right hand's frame: the handle leaves the fist across it, tipped a
@@ -66,9 +68,9 @@ fn iron() -> StandardMaterial {
 /// A ladle's handle leaves the little-finger side of the fist, tipped toward the fingers, so
 /// the bowl hangs below a hand held over the pot.
 const LADLE_DIR: Vec3 = Vec3::new(0.0, -0.55, 0.835);
-/// A staff's length above and below the fist, m.
+/// A staff's length above the fist, and all of it, m.
 const STAFF_UP: f32 = 0.42;
-const STAFF_DOWN: f32 = 1.12;
+const STAFF_LENGTH: f32 = 1.55;
 
 /// The parts of a small held tool: (bone, shape, material, offset and rotation in the fist).
 fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Quat)> {
@@ -148,17 +150,8 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
-        _ => {
-            // Upright in the fist, its foot on the ground beside the right foot.
-            let up = HANDLE_AXIS.normalize();
-            vec![(
-                "hand_r",
-                cyl(0.017, STAFF_UP + STAFF_DOWN),
-                wood(),
-                GRIP + up * (0.5 * (STAFF_UP - STAFF_DOWN)),
-                along(up),
-            )]
-        }
+        // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
+        _ => Vec::new(),
     }
 }
 
@@ -287,13 +280,40 @@ pub(crate) fn take_up_tools(
                                 at,
                                 GlobalTransform::from(at),
                                 MeshRenderer::new(shape, material),
-                                HoePart { person, blade },
+                                HoePart {
+                                    person,
+                                    blade,
+                                    staff: false,
+                                },
                             ))
                             .id(),
                     );
                 }
             }
             Some(tool @ (Tool::Ladle | Tool::Knife | Tool::Tankard | Tool::Staff)) => {
+                if tool == Tool::Staff {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(
+                                    Shape::Cylinder {
+                                        radius: 0.017,
+                                        height: STAFF_LENGTH,
+                                        segments: 12,
+                                    },
+                                    wood(),
+                                ),
+                                HoePart {
+                                    person,
+                                    blade: false,
+                                    staff: true,
+                                },
+                            ))
+                            .id(),
+                    );
+                }
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     parts.push(
                         commands
@@ -355,6 +375,12 @@ pub(crate) fn hoe_pose(
     let (fist, _) = animator_world(owner, Xf::from_tr(fist, Quat::IDENTITY));
     let (hips, _) = animator_world(owner, *animator.model.get(hips)?);
     let ground = owner.translation().y + 0.01;
+    if part.staff {
+        // Upright through the fist, its foot by the ground under it (the watchman's fist is
+        // about 1.12 m up).
+        let top = fist + DVec3::Y * STAFF_UP as f64;
+        return Some((top - DVec3::Y * STAFF_LENGTH as f64 * 0.5, Quat::IDENTITY));
+    }
     // Ahead, swung a little toward where the fists are.
     let ahead = (owner.rotation() * Vec3::NEG_Z).as_dvec3();
     let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
