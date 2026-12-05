@@ -176,7 +176,16 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "merchant": {
+    "restock": "tavern_stock",
+    "chits": 300,
+    "buys": [
+     "food",
+     "potion",
+     "misc"
+    ]
+   }
   },
   {
    "id": "cook",
@@ -446,7 +455,17 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "trainer": {
+    "skills": [
+     "one_handed_blades",
+     "two_handed_blades",
+     "shields",
+     "spears",
+     "unarmed"
+    ],
+    "rank": 2
+   }
   },
   {
    "id": "kit_fenn",
@@ -501,7 +520,14 @@
      "accent_on": "collar"
     },
     "headgear": "none"
-   }
+   },
+   "params": {
+    "clutch": 1.0,
+    "lame_l": 0.6
+   },
+   "props": [
+    "bolt"
+   ]
   },
   {
    "id": "imke_dunmore",
@@ -548,7 +574,11 @@
     "headgear": "none"
    },
    "spawn": "story",
-   "stand_in": true
+   "stand_in": true,
+   "merchant": {
+    "restock": "caravan_stock",
+    "chits": 800
+   }
   },
   {
    "id": "seal_warden",

@@ -1142,11 +1142,13 @@ fn bedrooms(b: &mut Builder) {
             10.0,
             true,
         );
+        // A lamp under the ceiling in the middle of the room: a light right against the
+        // plaster rang its shadows in circles on the wall.
         b.light(
-            "tavern room candle",
-            [x + 1.0, y + 0.7, -IZ + 0.3],
-            120.0,
-            4.0,
+            "tavern room lamp",
+            [x + 0.4, y + 2.0, -1.0],
+            260.0,
+            5.5,
             [1.0, 0.68, 0.36],
         );
     }
@@ -1351,7 +1353,7 @@ mod tests {
     #[test]
     fn the_story_brings_people_in_by_name_and_kills_them() {
         use engine::world::Died;
-        use engine::world::animation::Ragdoll;
+        use engine::world::animation::{AnimationParams, Ragdoll};
         use engine_npc::days::Resident;
         use engine_script::quest_world::Talk;
         let mut app = app();
@@ -1393,6 +1395,11 @@ mod tests {
             "under his own name, his own id"
         );
         let kit = Entity::from_bits(kit["entity"].as_u64().unwrap());
+        assert_eq!(
+            app.world.get::<AnimationParams>(kit).unwrap().get("clutch"),
+            1.0,
+            "he comes in holding the bolt in his side"
+        );
         let r = call(
             &mut app,
             "rpg.kill",
@@ -1405,7 +1412,17 @@ mod tests {
             "the quests hear of it"
         );
         app.update_n(2);
-        assert_eq!(app.world.get::<Ragdoll>(kit).unwrap().weight, 1.0, "limp");
+        let dying = |app: &App| {
+            app.world
+                .get::<AnimationParams>(kit)
+                .map_or(0.0, |p| p.get("dying"))
+        };
+        assert_eq!(
+            dying(&app),
+            1.0,
+            "a bolt: he sits down and breathes his last"
+        );
+        assert!(app.world.get::<Ragdoll>(kit).is_none(), "not limp");
         assert!(app.world.get::<Talk>(kit).is_none(), "says nothing");
         assert_eq!(
             app.world.get::<crate::people::Fallen>(kit).unwrap().cause,
@@ -1418,10 +1435,22 @@ mod tests {
                 .entity_mut(kit)
                 .insert(Resident::new("npc.kit_fenn", day));
         }
-        app.world.entity_mut(kit).insert(Ragdoll { weight: 0.0 });
+        app.world.entity_mut(kit).insert(AnimationParams::default());
         app.update_n(2);
         assert!(app.world.get::<Resident>(kit).is_none());
-        assert_eq!(app.world.get::<Ragdoll>(kit).unwrap().weight, 1.0);
+        assert_eq!(dying(&app), 1.0, "still dead");
+        // A death by the sword leaves the body limp.
+        call(
+            &mut app,
+            "rpg.kill",
+            serde_json::json!({"who": "Grey coat 2", "cause": "sword"}),
+        );
+        app.update_n(2);
+        assert_eq!(
+            app.world.get::<Ragdoll>(warden).unwrap().weight,
+            1.0,
+            "limp"
+        );
         let r = call(
             &mut app,
             "rpg.kill",

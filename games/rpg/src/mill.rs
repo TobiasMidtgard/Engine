@@ -1022,13 +1022,42 @@ pub fn place_beam(
     }
 }
 
+/// Once the wheel is jammed the race floods the cellar: Old Sorrel, driven up to the grinding
+/// floor (the quest moves her), gives up there.
+pub fn flood_out_sorrel(
+    mut commands: Commands,
+    beams: Query<&WheelBeam>,
+    indoors: Option<Res<engine::world::interior::Indoors>>,
+    sorrel: Query<(Entity, &Name, &GlobalTransform), Without<crate::arena::Yielded>>,
+) {
+    let (true, Some(indoors)) = (beams.iter().any(|b| b.jammed), indoors) else {
+        return;
+    };
+    for (e, name, t) in &sorrel {
+        if name.as_str() == crate::arena::SORREL
+            && indoors
+                .room_at(t.translation())
+                .is_some_and(|r| r.name == FLOOR)
+        {
+            commands.entity(e).insert(crate::arena::YieldNow);
+        }
+    }
+}
+
 /// The mill's systems: seating, the wheel, the beam.
 pub fn register(app: &mut App) {
     app.add_systems(
         Update,
         (
             seat,
-            (use_beam, place_beam, turn_wheel, enlist_gang).chain(),
+            (
+                use_beam,
+                place_beam,
+                turn_wheel,
+                enlist_gang,
+                flood_out_sorrel,
+            )
+                .chain(),
         )
             .chain(),
     );
@@ -1130,6 +1159,20 @@ mod tests {
         assert!(r0.angle_between(r1) > 0.2, "it turns");
         let beam = named(&mut app.world, WHEEL_BEAM);
         let leaning = app.world.get::<Transform>(beam).unwrap().translation;
+        // Sorrel up on the grinding floor, where the quest moves her once the cellar floods.
+        let o = Site::VALLEY.at(MILL);
+        let sorrel = app
+            .world
+            .spawn((
+                Name::new(crate::arena::SORREL),
+                Transform::from_translation(o + DVec3::new(0.0, FLOOR_Y + 1.0, 0.0)),
+            ))
+            .id();
+        app.update_n(2);
+        assert!(
+            app.world.get::<crate::arena::YieldNow>(sorrel).is_none(),
+            "the wheel still turns"
+        );
         let someone = app.world.spawn(Transform::default()).id();
         app.world.write_message(Interact {
             actor: someone,
@@ -1145,5 +1188,9 @@ mod tests {
         let r3 = app.world.get::<Transform>(wheel).unwrap().rotation;
         assert_eq!(r2, r3, "stopped");
         assert!(!app.world.get::<Interactable>(beam).unwrap().enabled);
+        assert!(
+            app.world.get::<crate::arena::YieldNow>(sorrel).is_some(),
+            "flooded out, she gives up"
+        );
     }
 }

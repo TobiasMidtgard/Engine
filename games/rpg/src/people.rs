@@ -17,12 +17,12 @@ use std::collections::BTreeMap;
 
 use engine::prelude::*;
 use engine::world::animation::BodyRequest;
-use engine::world::animation::Ragdoll;
+use engine::world::animation::{AnimationParams, Ragdoll};
 use engine::world::character::{AppearanceRequest, CharacterQuality};
 use engine::world::records::Records;
 use engine::world::{DamageKind, Died, Faction, Saved};
 use engine_npc::days::{Resident, Schedule};
-use engine_rpg::{Belongings, RpgRecords};
+use engine_rpg::{Belongings, Merchant, RpgRecords, Trainer};
 use engine_script::quest_world::Talk;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -70,6 +70,15 @@ pub struct PersonDef {
     pub spawn: String,
     /// A placeholder name until the story has one.
     pub stand_in: bool,
+    /// What they sell and buy (`restock`: a loot list their stock is rolled from; the seed
+    /// comes from the id when 0).
+    pub merchant: Option<Merchant>,
+    /// The skills they teach and up to which rank.
+    pub trainer: Option<Trainer>,
+    /// Animation params they come in with (`clutch` for a wound held, `lame_l`).
+    pub params: BTreeMap<String, f32>,
+    /// Props on their body from the animation module: `bolt` (a crossbow bolt in the side).
+    pub props: Vec<String>,
 }
 
 impl PersonDef {
@@ -102,7 +111,8 @@ pub struct Person {
     pub id: String,
 }
 
-/// Someone the story killed (`rpg.kill`): limp where they fell, with no day and nothing to say.
+/// Someone the story killed (`rpg.kill`): limp where they fell or slumped where they died, with
+/// no day and nothing to say.
 /// Kept in saves, so a load finds them dead.
 #[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -235,6 +245,23 @@ pub fn spawn_as(
     if def.faction == "bandit" {
         e.insert(Faction::ENEMY);
     }
+    if let Some(m) = &def.merchant {
+        let mut m = m.clone();
+        if m.seed == 0 {
+            m.seed = def.seed();
+        }
+        e.insert(m);
+    }
+    if let Some(t) = &def.trainer {
+        e.insert(t.clone());
+    }
+    if !def.params.is_empty() {
+        let mut p = AnimationParams::default();
+        for (k, v) in &def.params {
+            p.set(k, *v);
+        }
+        e.insert(p);
+    }
     let id = e.id();
     if !def.items.is_empty()
         && let Some(records) = world.get_resource::<RpgRecords>().cloned()
@@ -246,6 +273,14 @@ pub fn spawn_as(
             }
         }
         world.entity_mut(id).insert(bag);
+    }
+    for prop in &def.props {
+        match prop.as_str() {
+            "bolt" => {
+                engine_anim::props::spawn_bolt(world, id);
+            }
+            other => tracing::warn!("person.{}: no prop '{other}'", def.id),
+        }
     }
     Ok(id)
 }
@@ -318,7 +353,7 @@ pub fn kill(world: &mut World, e: Entity, cause: &str) -> bool {
         v.health = 0.0;
         v.down = true;
     }
-    lay_down(world, e);
+    lay_down(world, e, cause);
     world.entity_mut(e).insert(Fallen {
         cause: cause.to_string(),
     });
@@ -339,25 +374,52 @@ pub fn kill(world: &mut World, e: Entity, cause: &str) -> bool {
     true
 }
 
-/// A dead body: limp, with no day and nothing to say.
-fn lay_down(world: &mut World, e: Entity) {
+/// A death the story wrote (`cause` "story", a scene's `die`) or a slow wound ("bolt") is
+/// played: they sit down slumped and breathe their last (the animation module's `dying`; they
+/// need a wall or bench about 0.36 m behind), and stay so. Any other is a limp body.
+fn played(cause: &str) -> bool {
+    matches!(cause, "story" | "bolt" | "wound")
+}
+
+/// A dead body, with no day and nothing to say: limp, or played out (see [`played`]).
+fn lay_down(world: &mut World, e: Entity, cause: &str) {
     let mut body = world.entity_mut(e);
     body.remove::<(Resident, Talk)>();
-    body.insert(Ragdoll { weight: 1.0 });
+    if played(cause) {
+        let mut p = body.get::<AnimationParams>().cloned().unwrap_or_default();
+        p.set("clutch", 0.0);
+        p.set("dying", 1.0);
+        body.insert(p);
+    } else {
+        body.insert(Ragdoll { weight: 1.0 });
+    }
 }
 
 /// The fallen stay down: after a load (their record gave them a day again) and whatever
 /// else stands them up.
 pub fn keep_fallen_down(world: &mut World) {
-    let mut q = world
-        .query_filtered::<(Entity, Option<&Ragdoll>, Has<Resident>, Has<Talk>), With<Fallen>>();
-    let up: Vec<Entity> = q
+    let mut q = world.query::<(
+        Entity,
+        &Fallen,
+        Option<&Ragdoll>,
+        Option<&AnimationParams>,
+        Has<Resident>,
+        Has<Talk>,
+    )>();
+    let up: Vec<(Entity, String)> = q
         .iter(world)
-        .filter(|(_, r, day, talk)| *day || *talk || r.is_none_or(|r| r.weight < 1.0))
-        .map(|(e, ..)| e)
+        .filter(|(_, f, r, p, day, talk)| {
+            let down = if played(&f.cause) {
+                p.is_some_and(|p| p.get("dying") >= 1.0)
+            } else {
+                r.is_some_and(|r| r.weight >= 1.0)
+            };
+            *day || *talk || !down
+        })
+        .map(|(e, f, ..)| (e, f.cause.clone()))
         .collect();
-    for e in up {
-        lay_down(world, e);
+    for (e, cause) in up {
+        lay_down(world, e, &cause);
     }
 }
 
@@ -426,9 +488,11 @@ pub fn register(app: &mut App) {
     )
     .register_api(
         "rpg.kill",
-        "Kills someone for the story: {who: name or person id, cause}. They go limp where they \
-         stand, keep no day and say nothing, a Died goes out (the quests hear a kill), and saves \
-         keep them dead.",
+        "Kills someone for the story: {who: name or person id, cause}. A story death (cause \
+         \"story\", the default) or a slow wound (\"bolt\", \"wound\") sits them down slumped \
+         for their last breaths; any other cause leaves them limp where they stand. They keep \
+         no day and say nothing, a Died goes out (the quests hear a kill), and saves keep them \
+         dead.",
         r#"{"who": "Kit Fenn", "cause": "bolt"}"#,
         |world, args: Value| {
             let who = args
@@ -511,6 +575,29 @@ mod tests {
             }
         }
         assert!(!people.0["kit_fenn"].at_start(), "the story brings Kit in");
+        assert!(records.problems.is_empty(), "{:?}", records.problems);
+    }
+
+    /// The innkeeper and the caravan master sell (their stock rolled from real lists), and the
+    /// arena's trainer teaches real skills.
+    #[test]
+    fn the_valley_has_traders_and_a_trainer() {
+        let people = base();
+        let records = RpgRecords::base();
+        for id in ["innkeeper", "imke_dunmore"] {
+            let m = people.0[id].merchant.as_ref().expect(id);
+            let list = m.restock.as_deref().expect(id);
+            let stock = engine_rpg::loot::roll(&records, list, 1, people.0[id].seed());
+            assert!(stock.len() >= 4, "{id}: {stock:?}");
+            for (item, _) in &stock {
+                assert!(records.items.contains_key(item), "{id} sells {item}");
+            }
+        }
+        let t = people.0["arena_trainer"].trainer.as_ref().unwrap();
+        assert_eq!(t.rank, 2);
+        for s in &t.skills {
+            assert!(records.skills.contains_key(s), "Hedd teaches {s}");
+        }
     }
 
     /// Every person a quest brings in (`"person": "<id>"` in a spawn step) has a record, with

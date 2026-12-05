@@ -270,10 +270,9 @@ fn steps() -> Vec<Step> {
             name: "20_coal_store_door",
             enter: |w| {
                 // The way out when the house burns: the back door opened with the use key.
-                // From the cellar, through the open coal-store door to the back door and the
-                // daylight beyond it.
-                at_place(w, TAVERN, [-2.15, 0.05, 1.37], [-0.606, 0.0, 0.795], 1.6);
-                shoulder(w, 0.9, -0.06);
+                // From behind the house: the back door thrown open, the coal store and the
+                // cellar beyond it.
+                at_place_pitched(w, TAVERN, [-4.6, 0.0, 6.4], [-0.15, 0.0, -1.0], 2.6, -0.08);
                 if let Some(door) = named(w, crate::tavern::BACK_DOOR)
                     && let Some(h) = hero(w)
                 {
@@ -321,8 +320,9 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "23_burnt_mill",
-            // From the gang's camp: the fire, the burnt mill and its wheel in the stream.
-            enter: |w| at_mill(w, [-15.0, 0.0, -7.5], [1.0, 0.0, 0.55], 5.0, -0.08),
+            // From downstream: the wheel turning in its race, the wheelhouse, the burnt mill
+            // and the gang's tents beyond.
+            enter: |w| at_mill(w, [8.5, 0.0, 10.5], [-0.45, 0.0, -1.0], 4.5, -0.1),
             frames: 40,
             check: None,
         },

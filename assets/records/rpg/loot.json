@@ -320,6 +320,116 @@
      "list": "tools_farm"
     }
    ]
+  },
+  {
+   "id": "tavern_stock",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "ale",
+     "count": [
+      4,
+      8
+     ]
+    },
+    {
+     "level": 1,
+     "item": "festival_bread",
+     "count": [
+      2,
+      4
+     ]
+    },
+    {
+     "level": 1,
+     "item": "cheese_wedge",
+     "count": [
+      2,
+      4
+     ]
+    },
+    {
+     "level": 1,
+     "item": "ration",
+     "count": [
+      3,
+      6
+     ]
+    },
+    {
+     "level": 1,
+     "item": "apple",
+     "count": [
+      3,
+      6
+     ]
+    },
+    {
+     "level": 1,
+     "item": "candle",
+     "count": [
+      2,
+      4
+     ]
+    },
+    {
+     "level": 1,
+     "item": "drunkards_draught",
+     "chance": 0.5
+    }
+   ]
+  },
+  {
+   "id": "caravan_stock",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "ration",
+     "count": [
+      4,
+      8
+     ]
+    },
+    {
+     "level": 1,
+     "item": "bandage",
+     "count": [
+      2,
+      5
+     ]
+    },
+    {
+     "level": 1,
+     "item": "healing_potion",
+     "count": [
+      1,
+      3
+     ]
+    },
+    {
+     "level": 1,
+     "item": "coil_of_rope"
+    },
+    {
+     "level": 1,
+     "item": "bedroll_and_tent",
+     "chance": 0.6
+    },
+    {
+     "level": 1,
+     "list": "weapon_common"
+    },
+    {
+     "level": 1,
+     "list": "armour_light"
+    },
+    {
+     "level": 1,
+     "list": "tools_farm"
+    }
+   ]
   }
  ]
 }
