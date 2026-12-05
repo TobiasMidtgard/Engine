@@ -971,13 +971,14 @@ pub struct RenderSettings {
     /// Lamps with shadows (`crate::lamp_shadows`): the lamps nearest the camera that can light
     /// what it sees each get a cube shadow map, drawn again only when the lamp or something in
     /// its reach moves. At most [`crate::lamp_shadows::MAX_LAMP_SHADOWS`]; 0 = off (lamps light
-    /// through everything but walls, `crate::interiors`).
+    /// through everything but walls, `crate::interiors`). `ENGINE_LAMP_SHADOWS=on|off` overrides
+    /// it in any game.
     pub lamp_shadows: u32,
     /// Texels across each face of a lamp's cube shadow map.
     pub lamp_shadow_size: u32,
     /// Dust in the air of indoor rooms (`engine_world` rooms), extinction per meter: sunlight
     /// through a window and a lamp's light past the table show as shafts in the volumetric fog.
-    /// 0: clear air indoors.
+    /// 0: clear air indoors. `ENGINE_ROOM_DUST=off` clears it in any game.
     pub room_dust: f32,
     /// Cloud shadows: when a module draws the cloud shadow map (the weather's clouds; see
     /// `cloud_shadows`), the sunlight on every surface and in the fog is shaded by it. Off: the
@@ -1310,6 +1311,19 @@ pub(crate) fn effective(world: &World) -> RenderSettings {
     static DISTANT: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     if let Some(on) = switch_from_env("ENGINE_DISTANT_SHADOWS", &DISTANT) {
         s.distant_shadows = if on { s.distant_shadows.max(1.0) } else { 0.0 };
+    }
+    static LAMP_SHADOWS: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    if let Some(on) = switch_from_env("ENGINE_LAMP_SHADOWS", &LAMP_SHADOWS) {
+        s.lamp_shadows = if on {
+            s.lamp_shadows
+                .max(crate::lamp_shadows::MAX_LAMP_SHADOWS as u32)
+        } else {
+            0
+        };
+    }
+    static ROOM_DUST: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    if let Some(false) = switch_from_env("ENGINE_ROOM_DUST", &ROOM_DUST) {
+        s.room_dust = 0.0;
     }
     static CLOUD_SHADOWS: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     if let Some(on) = switch_from_env("ENGINE_CLOUD_SHADOWS", &CLOUD_SHADOWS) {
