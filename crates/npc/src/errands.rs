@@ -30,7 +30,8 @@ use std::hash::{Hash, Hasher};
 
 use engine_core::prelude::*;
 use engine_world::{
-    HeatField, Indoors, NoiseEvent, PersistentId, PersistentIds, Room, SpotKind, StoryEvent,
+    DamageEvent, DamageKind, HeatField, Indoors, NoiseEvent, PersistentId, PersistentIds, Room,
+    SpotKind, StoryEvent,
 };
 
 use crate::world_model::Sight;
@@ -510,6 +511,36 @@ pub(crate) fn hear_the_fire(
                 None => st.alarm = Some(Alarm::new(at, now)),
             }
         }
+    }
+}
+
+/// A fighter walking an errand (its own mind paused, as `npc.errand` leaves it) that takes a
+/// blow fights back: its mind comes back on at once and it writes `broke_off` (the errand's
+/// name as the `item`, the attacker as the `actor`). The errand stays on it until the game
+/// takes it off. (`FixedUpdate`, `NpcSet::Decide`, before attacks are noticed.)
+pub(crate) fn wake_on_blows(
+    mut hurts: MessageReader<DamageEvent>,
+    mut q: Query<(&mut crate::agent::Npc, &Errand, &crate::agent::NpcVitals)>,
+    mut story: MessageWriter<StoryEvent>,
+) {
+    for h in hurts.read() {
+        if h.kind == DamageKind::Bleed || h.amount <= 0.0 {
+            continue;
+        }
+        let Ok((mut npc, errand, vitals)) = q.get_mut(h.target) else {
+            continue;
+        };
+        if npc.active || vitals.downed {
+            continue;
+        }
+        npc.active = true;
+        story.write(StoryEvent {
+            kind: "broke_off".into(),
+            actor: h.source,
+            target: Some(h.target),
+            item: errand.name.clone(),
+            ..Default::default()
+        });
     }
 }
 

@@ -568,3 +568,45 @@ fn npc_errand_sends_anyone_named_and_takes_it_off_again() {
         .is_err()
     );
 }
+
+#[test]
+fn a_fighter_struck_while_on_an_errand_breaks_off_and_thinks_for_itself() {
+    let mut app = app();
+    let hand = hand(&mut app, DVec3::new(0.0, 0.0, 12.0));
+    let call = |app: &mut App, name: &str, args: serde_json::Value| {
+        engine_core::registry::call_api(&mut app.world, name, args).unwrap()
+    };
+    let w = call(
+        &mut app,
+        "npc.spawn",
+        serde_json::json!({"position": [0, 0, 0], "faction": "enemy", "weapon": "sword", "name": "warden"}),
+    );
+    let warden = Entity::try_from_bits(w["id"].as_u64().unwrap()).unwrap();
+    call(
+        &mut app,
+        "npc.errand",
+        serde_json::json!({"who": "warden", "task": "follow", "gap": 5, "name": "wardens.tail"}),
+    );
+    steps(&mut app, 2.0);
+    assert!(
+        !app.world.get::<Npc>(warden).unwrap().active,
+        "its mind waits"
+    );
+    app.world.write_message(engine_world::DamageEvent {
+        target: warden,
+        amount: 10.0,
+        kind: engine_world::DamageKind::Slash,
+        point: DVec3::ZERO,
+        impulse: Vec3::ZERO,
+        source: Some(hand),
+    });
+    steps(&mut app, 0.5);
+    assert!(
+        app.world.get::<Npc>(warden).unwrap().active,
+        "it fights back"
+    );
+    let broke = told(&app, "broke_off");
+    assert_eq!(broke.len(), 1);
+    assert_eq!(broke[0].item, "wardens.tail");
+    assert_eq!(broke[0].actor, Some(hand));
+}

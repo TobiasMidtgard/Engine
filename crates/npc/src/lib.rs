@@ -239,6 +239,7 @@ impl Plugin for NpcPlugin {
                     (
                         squad::plan_squads,
                         camp::run_gangs,
+                        errands::wake_on_blows,
                         learning::learn_aims,
                         combat::notice_attacks,
                         combat::defend,
