@@ -3230,3 +3230,69 @@ pub fn loot_shops(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 34: the Valley through a day on the places map.
+pub fn valley_day(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    let wait_map = || records_do(|tab| tab.places_map.wait_for_map());
+    let at = |h: f32| {
+        records_do(move |tab| {
+            let st = &mut tab.places_map;
+            st.hour = Some(h);
+            st.playing = false;
+        })
+    };
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::Places));
+            tab.places_map.look_at([95.0, 20.0], 4.2);
+        }),
+        Step::Wait(10),
+        wait_map(),
+        Step::Wait(8),
+        wait_map(),
+        at(5.5),
+        Step::Wait(20),
+        Step::Shot("193_the_valley_at_05_30"),
+        at(12.5),
+        Step::Wait(20),
+        Step::Shot("194_the_valley_at_12_30"),
+        // Just after the inn opens: the shepherd on the road to the tavern.
+        at(18.1),
+        Step::Wait(20),
+        Step::Shot("195_walking_to_the_inn_at_18_05"),
+        at(20.0),
+        Step::Wait(20),
+        Step::Shot("196_the_valley_at_20_00"),
+        records_do(|tab| {
+            let st = &mut tab.places_map;
+            st.hour = None;
+            st.quest = Some("a_rat_in_the_cellar".into());
+            st.look_at([72.0, 40.0], 5.0);
+        }),
+        Step::Wait(8),
+        wait_map(),
+        Step::Wait(20),
+        Step::Shot("197_what_each_stage_brings_in"),
+        // Halfbell's notice board: notices name their board by its place.
+        records_do(|tab| {
+            let st = &mut tab.places_map;
+            st.quest = None;
+            st.selected = Some("halfbell".into());
+            st.look_at([50.0, -248.0], 9.0);
+        }),
+        Step::Wait(8),
+        wait_map(),
+        Step::Wait(20),
+        Step::Shot("198_notices_on_the_halfbell_board"),
+    ];
+    ShotScript::new(dir, steps)
+}

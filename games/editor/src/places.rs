@@ -434,6 +434,19 @@ pub fn uses(catalog: &Catalog, places: &Places) -> BTreeMap<String, Vec<Use>> {
             }
         }
     }
+    // Notices hang on a board named by its place id ("board": "halfbell").
+    for r in catalog.of_kind("notice") {
+        if let Some(s) = r.data.get("board").and_then(Value::as_str)
+            && !s.is_empty()
+        {
+            out.entry(s.to_string()).or_default().push(Use {
+                kind: r.kind.clone(),
+                id: r.id.clone(),
+                path: "/board".into(),
+                what: format!("notice on the board: {}", r.label()),
+            });
+        }
+    }
     for r in catalog.of_kind("quest") {
         let mut found = Vec::new();
         walk(&Value::Object(r.data.clone()), "", "", &known, &mut found);

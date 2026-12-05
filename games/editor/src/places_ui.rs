@@ -54,6 +54,10 @@ pub struct PlacesState {
     pub person: Option<String>,
     pub quest: Option<String>,
     pub show_people: bool,
+    /// The clock: people where their day puts them at this hour (None: at their record's place).
+    pub hour: Option<f32>,
+    /// The clock runs (a game hour a second).
+    pub playing: bool,
     /// Map centre (world X, Z) and scale (points a meter); None until fitted.
     pub center: Option<[f64; 2]>,
     pub zoom: f32,
@@ -83,6 +87,8 @@ impl Default for PlacesState {
             person: None,
             quest: None,
             show_people: true,
+            hour: None,
+            playing: false,
             center: None,
             zoom: 1.0,
             search: String::new(),
@@ -447,6 +453,47 @@ pub fn panel(
         ui.add_space(12.0);
         ui.checkbox(&mut st.show_people, "People");
         ui.add_space(8.0);
+        let mut on = st.hour.is_some();
+        if ui
+            .checkbox(&mut on, "🕑 Clock")
+            .on_hover_text("Everyone where their day puts them at the hour")
+            .changed()
+        {
+            st.hour = on.then_some(8.0);
+            st.playing = false;
+        }
+        if let Some(mut h) = st.hour {
+            // Dragged in five-minute steps, but only a drag snaps: the running clock (and a
+            // script's 18:06) keep their minutes.
+            let mut dragged = h;
+            if ui
+                .add(
+                    egui::Slider::new(&mut dragged, 0.0..=23.99)
+                        .show_value(false)
+                        .step_by(1.0 / 12.0),
+                )
+                .changed()
+            {
+                h = dragged;
+                st.playing = false;
+            }
+            ui.label(RichText::new(clock(f64::from(h))).monospace().strong());
+            let label = if st.playing { "⏸" } else { "▶" };
+            if ui
+                .button(label)
+                .on_hover_text("Run the clock, an hour a second")
+                .clicked()
+            {
+                st.playing = !st.playing;
+            }
+            if st.playing {
+                let dt = ui.input(|i| i.stable_dt).min(0.1);
+                h = (h + dt).rem_euclid(24.0);
+                ui.ctx().request_repaint();
+            }
+            st.hour = Some(h);
+        }
+        ui.add_space(8.0);
         ui.label("Quest route");
         let quests: Vec<(String, String)> = catalog
             .of_kind("quest")
@@ -677,6 +724,138 @@ impl View {
         let b = self.to_world(self.rect.max);
         [a[0], a[1], b[0], b[1]]
     }
+}
+
+/// A person on the map now: id, name, where (world X/Z) and what they're doing.
+pub struct Placed {
+    pub id: String,
+    pub name: String,
+    pub at: [f64; 2],
+    pub doing: String,
+    pub place: String,
+    /// On the way to `place` (the clock is in the first quarter hour of its block).
+    pub walking: bool,
+}
+
+/// The place a person's day puts them at hour `h`, and what they do there (sleep at home,
+/// work at work when a block names no room).
+fn place_at(data: &Map<String, Value>, h: f32) -> Option<(String, String)> {
+    let field = |f: &str| {
+        data.get(f)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
+    let (act, room) = crate::people_ui::doing_at(data.get("day"), h)?;
+    let base = act.split(' ').next().unwrap_or("").to_string();
+    let place = if !room.is_empty() {
+        room
+    } else {
+        match base.as_str() {
+            "sleep" => field("home"),
+            "work" => field("work"),
+            _ => field("at"),
+        }
+    };
+    let place = if place.is_empty() { field("at") } else { place };
+    Some((place, act))
+}
+
+/// Everyone on the map: at their record's place and spot, or with the clock at the place
+/// their day gives for the hour, walking there over the first quarter hour of a block, spread
+/// round the place so people in one room don't stand on each other.
+pub fn people_now(catalog: &Catalog, st: &PlacesState) -> Vec<Placed> {
+    let mut out: Vec<Placed> = Vec::new();
+    let pos = |id: &str| {
+        st.data(id)
+            .and_then(|d| places::position(&d))
+            .map(|p| [p[0], p[2]])
+    };
+    for kind in records::PEOPLE_KINDS {
+        for r in catalog.of_kind(kind) {
+            let name = r.label();
+            match st.hour {
+                None => {
+                    if let Some(at) = person_at(st, &r.data) {
+                        out.push(Placed {
+                            id: r.id.clone(),
+                            name,
+                            at,
+                            doing: String::new(),
+                            walking: false,
+                            place: r
+                                .data
+                                .get("at")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .into(),
+                        });
+                    }
+                }
+                Some(h) => {
+                    // People only the quests bring in aren't about on an ordinary day.
+                    if r.data.get("spawn").and_then(Value::as_str) == Some("story") {
+                        continue;
+                    }
+                    let Some((place, doing)) = place_at(&r.data, h) else {
+                        continue;
+                    };
+                    let Some(to) = pos(&place) else {
+                        continue;
+                    };
+                    // Walking from the place before over the block's first quarter hour:
+                    // how long ago the place changed says how far along the walk is.
+                    let mut at = to;
+                    let mut walking = false;
+                    for step in 1..=10 {
+                        let ago = step as f32 * 0.025;
+                        if let Some((prev, _)) = place_at(&r.data, (h - ago).rem_euclid(24.0))
+                            && prev != place
+                        {
+                            if let Some(from) = pos(&prev) {
+                                walking = ago < 0.25;
+                                let along = f64::from(ago / 0.25).clamp(0.0, 1.0);
+                                at = [
+                                    from[0] + (to[0] - from[0]) * along,
+                                    from[1] + (to[1] - from[1]) * along,
+                                ];
+                            }
+                            break;
+                        }
+                    }
+                    out.push(Placed {
+                        id: r.id.clone(),
+                        name,
+                        at,
+                        doing,
+                        place,
+                        walking,
+                    });
+                }
+            }
+        }
+    }
+    if st.hour.is_some() {
+        // Spread those who share a place on a small ring round it.
+        let mut by_place: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, p) in out.iter().enumerate() {
+            by_place.entry(p.place.clone()).or_default().push(i);
+        }
+        for list in by_place.values() {
+            if list.len() < 2 {
+                continue;
+            }
+            let r = st
+                .data(&out[list[0]].place)
+                .map_or(2.0, |d| (places::radius(&d) * 0.4).clamp(0.8, 4.0));
+            for (k, &i) in list.iter().enumerate() {
+                let a = k as f64 / list.len() as f64 * std::f64::consts::TAU;
+                out[i].at[0] += a.cos() * r;
+                out[i].at[1] += a.sin() * r;
+            }
+        }
+    }
+    out
 }
 
 /// Where a person stands: their place (`at`) plus their spot in it.
@@ -1076,29 +1255,48 @@ fn map_view(
 
     // People where they stand, and the chosen one's day.
     if st.show_people {
-        for kind in records::PEOPLE_KINDS {
-            for r in catalog.of_kind(kind) {
-                let Some(p) = person_at(st, &r.data) else {
-                    continue;
+        for p in people_now(catalog, st) {
+            let c = view.to_screen(p.at[0], p.at[1]);
+            let sel = st.person.as_deref() == Some(p.id.as_str());
+            let base = p.doing.split(' ').next().unwrap_or("");
+            let fill = if p.doing.is_empty() {
+                PERSON
+            } else {
+                crate::people_ui::activity_color(base)
+            };
+            painter.circle(
+                c,
+                if sel { 8.0 } else { 6.5 },
+                fill,
+                Stroke::new(
+                    if sel { 2.5 } else { 1.5 },
+                    if sel { DRAFT } else { Color32::WHITE },
+                ),
+            );
+            if sel || view.zoom > 1.2 {
+                let text = if p.doing.is_empty() {
+                    p.name.clone()
+                } else if p.walking {
+                    format!("{} · on the way to {}", p.name, p.doing)
+                } else {
+                    format!("{} · {}", p.name, p.doing)
                 };
-                let c = view.to_screen(p[0], p[1]);
-                let sel = st.person.as_deref() == Some(r.id.as_str());
-                painter.circle(
-                    c,
-                    if sel { 7.0 } else { 5.5 },
-                    PERSON,
-                    Stroke::new(if sel { 2.0 } else { 1.0 }, Color32::BLACK),
-                );
-                if sel || view.zoom > 2.5 {
-                    let name = r.label();
-                    let galley = painter.layout_no_wrap(name, FontId::proportional(12.5), PERSON);
-                    let pos = c + vec2(9.0, -galley.size().y * 0.5);
-                    let lr = Rect::from_min_size(pos, galley.size()).expand(2.0);
-                    if sel || !labels.iter().any(|l| l.intersects(lr)) {
-                        painter.rect_filled(lr, 3.0, Color32::from_black_alpha(160));
-                        painter.galley(pos, galley, PERSON);
-                        labels.push(lr);
-                    }
+                let galley =
+                    painter.layout_no_wrap(text, FontId::proportional(12.5), Color32::WHITE);
+                let pos = c + vec2(10.0, -galley.size().y * 0.5);
+                let lr = Rect::from_min_size(pos, galley.size()).expand(2.0);
+                if sel || !labels.iter().any(|l| l.intersects(lr)) {
+                    painter.rect_filled(lr, 3.0, Color32::from_black_alpha(170));
+                    painter.galley(
+                        pos,
+                        galley,
+                        if p.doing.is_empty() {
+                            PERSON
+                        } else {
+                            Color32::WHITE
+                        },
+                    );
+                    labels.push(lr);
                 }
             }
         }
@@ -1262,13 +1460,11 @@ fn nice_meters(m: f32) -> u32 {
 }
 
 fn person_hit(catalog: &Catalog, st: &PlacesState, view: &View, p: Pos2) -> Option<String> {
-    records::PEOPLE_KINDS
-        .iter()
-        .flat_map(|k| catalog.of_kind(k))
-        .filter_map(|r| {
-            let at = person_at(st, &r.data)?;
-            let d = view.to_screen(at[0], at[1]).distance(p);
-            (d < 9.0).then(|| (r.id.clone(), d))
+    people_now(catalog, st)
+        .into_iter()
+        .filter_map(|q| {
+            let d = view.to_screen(q.at[0], q.at[1]).distance(p);
+            (d < 9.0).then_some((q.id, d))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(id, _)| id)
@@ -1540,7 +1736,7 @@ fn side_panel(
             let label = catalog
                 .get(&u.kind, &u.id)
                 .map_or_else(|| u.id.clone(), |r| r.label());
-            let icon = if u.kind == "quest" { "📜" } else { "👤" };
+            let icon = crate::records_ui::kind_icon(&u.kind);
             if ui.link(format!("{icon} {label}")).clicked() {
                 if u.kind == "quest" {
                     st.quest = Some(u.id.clone());
@@ -1585,6 +1781,28 @@ fn side_panel(
     }
 }
 
+/// Who a quest's stage puts in the world (its `do` list's spawns), with how many.
+fn stage_spawns(quest: &Map<String, Value>, stage: &str) -> Vec<String> {
+    quest
+        .get("stages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|s| s.get("id").and_then(Value::as_str) == Some(stage))
+        .flat_map(|s| {
+            s.get("do")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter_map(|d| {
+            let who = d.get("spawn")?.as_str()?.to_string();
+            let n = d.get("count").and_then(Value::as_u64).unwrap_or(1);
+            Some(if n > 1 { format!("{who} ×{n}") } else { who })
+        })
+        .collect()
+}
+
 /// The chosen quest's stages in play order, each with its place and a way to start there.
 fn quest_panel(ui: &mut egui::Ui, catalog: &Catalog, st: &mut PlacesState, acts: &mut Vec<Act>) {
     let Some(q) = st.quest.clone() else {
@@ -1606,6 +1824,8 @@ fn quest_panel(ui: &mut egui::Ui, catalog: &Catalog, st: &mut PlacesState, acts:
     let known: BTreeSet<String> = st.all().into_iter().map(|(i, _)| i).collect();
     let route = places::quest_route(&rec.data, &known);
     let mut n = 0;
+    // Number, stage (its place and who it brings in under it), play button.
+    let wide = (ui.available_width() - 70.0).max(160.0);
     egui::Grid::new(("quest stages", &q))
         .striped(true)
         .spacing([10.0, 6.0])
@@ -1615,10 +1835,25 @@ fn quest_panel(ui: &mut egui::Ui, catalog: &Catalog, st: &mut PlacesState, acts:
                     Some(place) => {
                         n += 1;
                         ui.label(RichText::new(n.to_string()).strong().color(ROUTE));
-                        ui.label(stage);
-                        if ui.link(place).clicked() {
-                            st.selected = Some(place.clone());
-                        }
+                        ui.vertical(|ui| {
+                            ui.set_min_width(wide);
+                            ui.set_max_width(wide);
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(stage).strong());
+                                ui.label(theme::dim("at"));
+                                if ui.link(place).clicked() {
+                                    st.selected = Some(place.clone());
+                                }
+                            });
+                            let who = stage_spawns(&rec.data, stage);
+                            if !who.is_empty() {
+                                ui.label(
+                                    RichText::new(format!("brings in {}", who.join(", ")))
+                                        .size(12.0)
+                                        .color(PERSON),
+                                );
+                            }
+                        });
                         if ui
                             .small_button("▶")
                             .on_hover_text(format!("rpg --at {place} --quest {q} --stage {stage}"))
@@ -1629,8 +1864,11 @@ fn quest_panel(ui: &mut egui::Ui, catalog: &Catalog, st: &mut PlacesState, acts:
                     }
                     None => {
                         ui.label("");
-                        ui.label(theme::dim(stage));
-                        ui.label(theme::dim("no place of its own"));
+                        ui.horizontal(|ui| {
+                            ui.set_min_width(wide);
+                            ui.label(theme::dim(stage));
+                            ui.label(theme::dim("· no place of its own"));
+                        });
                         ui.label("");
                     }
                 }
@@ -1641,6 +1879,51 @@ fn quest_panel(ui: &mut egui::Ui, catalog: &Catalog, st: &mut PlacesState, acts:
 
 fn person_panel(ui: &mut egui::Ui, catalog: &Catalog, st: &mut PlacesState, acts: &mut Vec<Act>) {
     let Some(id) = st.person.clone() else {
+        if let Some(h) = st.hour {
+            ui.label(
+                RichText::new(format!("The Valley at {}", clock(f64::from(h))))
+                    .size(18.0)
+                    .strong(),
+            );
+            ui.label(theme::dim(
+                "Who is where, by their days (people only the quests bring in are left out)",
+            ));
+            ui.add_space(6.0);
+            let mut by_place: BTreeMap<String, Vec<Placed>> = BTreeMap::new();
+            for p in people_now(catalog, st) {
+                by_place.entry(p.place.clone()).or_default().push(p);
+            }
+            for (place, list) in by_place {
+                let name = st
+                    .data(&place)
+                    .map_or_else(|| place.clone(), |d| places::name_of(&d));
+                if ui.link(RichText::new(name).strong()).clicked() {
+                    st.selected = Some(place.clone());
+                }
+                for p in list {
+                    ui.horizontal(|ui| {
+                        ui.add_space(12.0);
+                        let base = p.doing.split(' ').next().unwrap_or("").to_string();
+                        let (dot, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
+                        ui.painter().circle_filled(
+                            dot.center(),
+                            4.5,
+                            crate::people_ui::activity_color(&base),
+                        );
+                        if ui.link(&p.name).clicked() {
+                            st.person = Some(p.id.clone());
+                        }
+                        if p.walking {
+                            ui.label(theme::dim(format!("on the way, to {}", p.doing)));
+                        } else {
+                            ui.label(theme::dim(&p.doing));
+                        }
+                    });
+                }
+                ui.add_space(4.0);
+            }
+            return;
+        }
         ui.label(
             RichText::new("Pick a place or a person")
                 .size(16.0)

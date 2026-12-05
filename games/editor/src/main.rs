@@ -184,6 +184,7 @@ fn main() {
             Some("balance") => shots::balance(dir),
             Some("places") => shots::places(dir),
             Some("loot_shops") => shots::loot_shops(dir),
+            Some("valley_day") => shots::valley_day(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

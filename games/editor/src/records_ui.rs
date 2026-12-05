@@ -192,12 +192,20 @@ pub(crate) fn kind_title(kind: &str) -> String {
         "keepsake" => "Keepsakes".into(),
         k => {
             let p = crate::inspector::pretty(k);
-            if p.ends_with('s') { p } else { format!("{p}s") }
+            if p.ends_with('s') {
+                p
+            } else if let Some(stem) = p.strip_suffix('y')
+                && !stem.ends_with(['a', 'e', 'o', 'u'])
+            {
+                format!("{stem}ies")
+            } else {
+                format!("{p}s")
+            }
         }
     }
 }
 
-fn kind_icon(kind: &str) -> &'static str {
+pub(crate) fn kind_icon(kind: &str) -> &'static str {
     match kind {
         k if records::PEOPLE_KINDS.contains(&k) => "👤",
         "item" => "🗡",
@@ -206,6 +214,7 @@ fn kind_icon(kind: &str) -> &'static str {
         "quest" => "📜",
         "skill" => "📈",
         "keepsake" => "💍",
+        "notice" => "📌",
         _ => "📄",
     }
 }
