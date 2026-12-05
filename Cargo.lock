@@ -1257,6 +1257,7 @@ dependencies = [
  "rapier3d",
  "serde",
  "serde_json",
+ "showcase",
  "transform-gizmo-egui",
  "ttf-parser",
  "ufbx",

@@ -2510,7 +2510,7 @@ fn records_stage(world: &mut World) {
     copy(
         assets.join("rpg/scripts"),
         root.join("rpg/scripts"),
-        &["quest", "yarn", "luau"],
+        &["quest", "yarn", "luau", "places"],
     );
     let plugins = root.join("plugins");
     let _ = fs::create_dir_all(&plugins);
@@ -3049,6 +3049,92 @@ pub fn balance(dir: impl Into<PathBuf>) -> ShotScript {
         records_do(|tab| tab.balance.page = Page::Origins),
         Step::Wait(20),
         Step::Shot("180_origins_starting_wealth"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
+/// Round 32: the story's places on the Valley map (Records tab, Places).
+pub fn places(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    let wait_map = || records_do(|tab| tab.places_map.wait_for_map());
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(|tab| tab.pending.push(Act::Show(View::Places))),
+        Step::Wait(10),
+        wait_map(),
+        Step::Wait(20),
+        Step::Shot("181_the_valley_places_on_its_ground"),
+        // Round the tavern: the innkeeper's day through its rooms.
+        records_do(|tab| {
+            let st = &mut tab.places_map;
+            st.look_at([74.0, 69.0], 26.0);
+            st.selected = Some("tavern.cellar".into());
+            st.person = Some("innkeeper".into());
+        }),
+        Step::Wait(6),
+        wait_map(),
+        Step::Wait(20),
+        Step::Shot("182_the_innkeeper_s_day_round_the_tavern"),
+        // The Bell Road stage by stage, from the tavern to the mill.
+        records_do(|tab| {
+            let st = &mut tab.places_map;
+            st.look_at([130.0, -150.0], 1.55);
+            st.selected = None;
+            st.person = None;
+            st.quest = Some("the_bell_road".into());
+        }),
+        Step::Wait(6),
+        wait_map(),
+        Step::Wait(20),
+        Step::Shot("183_the_bell_road_stage_by_stage"),
+        // The sheepfold dragged east and widened, unsaved.
+        records_do(|tab| {
+            let st = &mut tab.places_map;
+            st.quest = None;
+            st.look_at([140.0, -38.0], 7.0);
+            if let Some(mut d) = st.data("sheepfold") {
+                d.insert("at".into(), serde_json::json!([156.5, 0, -41]));
+                d.insert("radius".into(), serde_json::json!(12.5));
+                st.drafts.insert("sheepfold".into(), d);
+            }
+            st.selected = Some("sheepfold".into());
+            st.person = Some("shepherd".into());
+        }),
+        Step::Wait(6),
+        wait_map(),
+        Step::Wait(20),
+        Step::Shot("184_the_sheepfold_moved_unsaved"),
+        // Ostrow's farmhouse is named by his record but no places file has it: put it down.
+        records_do(|tab| {
+            let st = &mut tab.places_map;
+            st.drafts.clear();
+            crate::places_ui::new_place(st, "yard.farmhouse", [117.0, -44.0]);
+            if let Some(mut d) = st.data("yard.farmhouse") {
+                d.insert("name".into(), serde_json::json!("the farmhouse"));
+                d.insert("kind".into(), serde_json::json!("room"));
+                d.insert("radius".into(), serde_json::json!(4.5));
+                st.drafts.insert("yard.farmhouse".into(), d);
+            }
+            st.person = Some("ostrow".into());
+        }),
+        Step::Wait(20),
+        Step::Shot("185_the_missing_farmhouse_put_down"),
+        records_do(|tab| {
+            let st = &mut tab.places_map;
+            st.status = match crate::places_ui::save(st) {
+                Ok(n) => Some((format!("✔ Saved {n} places"), false)),
+                Err(e) => Some((e, true)),
+            };
+        }),
+        Step::Wait(20),
+        Step::Shot("186_saved_and_checked_again"),
     ];
     ShotScript::new(dir, steps)
 }

@@ -60,6 +60,8 @@ pub enum View {
     Changes,
     /// Items charted, loot rolled, origins compared.
     Balance,
+    /// The story's places on the Valley map.
+    Places,
 }
 
 /// A record's fields in each file that names it (None: the file says nothing of it).
@@ -123,6 +125,7 @@ pub struct RecordsTab {
     /// Text for the clipboard at the end of the frame.
     clipboard: Option<String>,
     pub balance: crate::balance_ui::BalanceState,
+    pub places_map: crate::places_ui::PlacesState,
     /// Counts the catalog's rebuilds, so cached sums know when records changed.
     pub generation: u64,
 }
@@ -165,6 +168,7 @@ impl Default for RecordsTab {
             clip_base: None,
             clipboard: None,
             balance: Default::default(),
+            places_map: Default::default(),
             generation: 0,
         }
     }
@@ -355,6 +359,7 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             View::Problems => problems(ui, &catalog, &mut acts),
             View::Changes => sheet_ui::changes(ui, &catalog, &mut tab, &mut acts),
             View::Balance => crate::balance_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
+            View::Places => crate::places_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             view => table(ui, &catalog, &mut tab, &view, &mut acts),
         });
 
@@ -598,6 +603,21 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
     {
         acts.push(Act::Show(View::Balance));
     }
+    let unsaved = tab.places_map.unsaved();
+    let text = if unsaved > 0 {
+        RichText::new(format!("⛺  Places  ⏺ {unsaved}"))
+            .size(14.0)
+            .color(DRAFT)
+    } else {
+        RichText::new("⛺  Places").size(14.0)
+    };
+    if ui
+        .selectable_label(tab.view == View::Places, text)
+        .on_hover_text("The story's places on the Valley map, with who uses each")
+        .clicked()
+    {
+        acts.push(Act::Show(View::Places));
+    }
 
     ui.add_space(14.0);
     ui.label(RichText::new("LOAD ORDER").small().color(theme::TEXT_DIM))
@@ -675,7 +695,7 @@ fn rows<'a>(catalog: &'a Catalog, view: &View, search: &str) -> Vec<&'a Rec> {
             .values()
             .filter(|r| r.sources.contains(f))
             .collect(),
-        View::Problems | View::Changes | View::Balance => Vec::new(),
+        View::Problems | View::Changes | View::Balance | View::Places => Vec::new(),
     };
     out.retain(|r| matches_search(r, search));
     out
@@ -703,7 +723,7 @@ fn table(
             Some(k.clone()),
         ),
         View::File(f) => (format!("📄  {f}"), None),
-        View::Problems | View::Changes | View::Balance => (String::new(), None),
+        View::Problems | View::Changes | View::Balance | View::Places => (String::new(), None),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(17.0).strong());

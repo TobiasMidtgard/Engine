@@ -44,6 +44,8 @@ mod outline;
 mod partition;
 mod people_ui;
 mod picking;
+mod places;
+mod places_ui;
 mod prefab;
 mod prefab_ui;
 mod records;
@@ -178,6 +180,7 @@ fn main() {
             Some("people") => shots::people(dir),
             Some("sheets") => shots::sheets(dir),
             Some("balance") => shots::balance(dir),
+            Some("places") => shots::places(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

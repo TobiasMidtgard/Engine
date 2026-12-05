@@ -44,7 +44,8 @@ mod film;
 mod forest;
 mod garden;
 mod ground_cache;
-mod landscape;
+/// The Valley's ground; the editor's places map reads it (read-only).
+pub mod landscape;
 mod loops;
 mod meshgen;
 mod npc_roads;
