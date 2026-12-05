@@ -72,6 +72,20 @@ const VIEWS: &[View] = &[
         target: [40.0, 0.0, 0.0],
         fov: 55.0,
     },
+    // The Bell River's valley south from 1.8 km over Halfbell (these two from the mill).
+    View {
+        name: "river_above",
+        eye: [-3_100.0, 11_000.0, 1_800.0],
+        target: [-1_900.0, 4_500.0, 0.0],
+        fov: 55.0,
+    },
+    // Its plain and meanders from a low hill beside it.
+    View {
+        name: "river_low",
+        eye: [-900.0, 6_700.0, 40.0],
+        target: [-1_500.0, 7_400.0, 0.0],
+        fov: 60.0,
+    },
     // Halfbell from the road coming down to it, the Bell River on the right.
     View {
         name: "road_waystation",
