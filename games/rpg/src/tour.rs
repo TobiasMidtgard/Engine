@@ -3,7 +3,8 @@
 //! inventory, the character sheet, the journal (the first quest), the saves, a quickload,
 //! the pause menu and the map; then the opening's places: the sheepfold, the tavern from the
 //! street, its common room, bar, kitchen, cellar, rooms upstairs, the coal store's door opened,
-//! Halfbell and the Burnt Mill; last a conversation. Each shot waits for the people to be built.
+//! Halfbell and the Burnt Mill; last a conversation, waiting, trade and training. Each shot
+//! waits for the people to be built.
 
 use std::path::PathBuf;
 
@@ -359,6 +360,76 @@ fn steps() -> Vec<Step> {
             frames: 24,
             check: None,
         },
+        Step {
+            name: "26_wait",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                crate::hud::wait::open_wait(w);
+                w.resource_mut::<crate::hud::wait::WaitState>().hours = 9;
+                crate::hud::wait::refresh(w);
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "27_trade",
+            // The innkeeper's shelf (a stand-in one where her record gives her none).
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let m = stand_in(w, "Wenna Kell");
+                if w.get::<engine_rpg::Merchant>(m).is_none() {
+                    w.entity_mut(m).insert(engine_rpg::Merchant {
+                        stock: [
+                            ("ration", 6),
+                            ("ale", 8),
+                            ("cheese_wedge", 4),
+                            ("festival_bread", 5),
+                            ("bandage", 3),
+                            ("plain_hood", 1),
+                            ("work_clothes", 1),
+                            ("kitchen_knife", 2),
+                        ]
+                        .into_iter()
+                        .map(|(i, n)| engine_rpg::Stack::new(i, n))
+                        .collect(),
+                        chits: 342,
+                        buys: vec!["food".into(), "clothing".into(), "material".into()],
+                        stocked: true,
+                        ..Default::default()
+                    });
+                }
+                purse_for_shots(w);
+                call(w, "rpg.trade", json!({"merchant": "Wenna Kell"}));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "28_train",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let t = stand_in(w, "Hedd Mallory");
+                if w.get::<engine_rpg::Trainer>(t).is_none() {
+                    w.entity_mut(t).insert(engine_rpg::Trainer {
+                        skills: vec![
+                            "one_handed_blades".into(),
+                            "shields".into(),
+                            "unarmed".into(),
+                            "athletics".into(),
+                        ],
+                        rank: 2,
+                    });
+                }
+                purse_for_shots(w);
+                call(
+                    w,
+                    "rpg.train",
+                    json!({"trainer": "Hedd Mallory", "skill": "one_handed_blades"}),
+                );
+            },
+            frames: 24,
+            check: None,
+        },
     ]
 }
 
@@ -431,6 +502,27 @@ fn shoulder(w: &mut World, m: f32, pitch: f32) {
     for mut c in q.iter_mut(w) {
         c.shoulder = m;
         c.pitch = pitch;
+    }
+}
+
+/// Someone by name, or a stand-in body with that name for a screen's shot.
+fn stand_in(w: &mut World, name: &str) -> Entity {
+    named(w, name).unwrap_or_else(|| w.spawn(Name::new(name.to_string())).id())
+}
+
+/// Money and a few things to sell, for the trade and train shots.
+fn purse_for_shots(w: &mut World) {
+    let Some(h) = crate::flow::hero(w) else {
+        return;
+    };
+    let records = w.resource::<engine_rpg::RpgRecords>().clone();
+    if let Some(mut bag) = w.get_mut::<engine_rpg::Belongings>(h) {
+        bag.chits = bag.chits.max(268);
+        for (item, n) in [("apple", 7), ("leather_cap", 1), ("blackwater_lacquer", 2)] {
+            if bag.count(item) == 0 {
+                let _ = bag.add(&records, item, n, None);
+            }
+        }
     }
 }
 

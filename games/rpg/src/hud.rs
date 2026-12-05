@@ -1,6 +1,13 @@
 //! The HUD in play: the compass along the top (quest markers by bearing), health in the middle, magic to its left and stamina to its right along the
 //! bottom (the rules' vitals), name, level and progress top left, the time and the place top
 //! right with the quest followed under them, and the prompt for what is in reach.
+//!
+//! The screens play opens beside it: waiting and sleeping ([`wait`]), trade ([`trade`]) and
+//! training ([`train`]).
+
+pub mod trade;
+pub mod train;
+pub mod wait;
 
 use engine::prelude::*;
 use engine_ui::color::Color;
@@ -407,4 +414,15 @@ pub fn update(world: &mut World) {
             n.style.opacity = Some(want);
         }
     }
+}
+
+/// Registers the wait, trade and train screens (after the RPG plugin and the UI plugin).
+pub fn register(app: &mut App) {
+    wait::register(app);
+    trade::register(app);
+    train::register(app);
+    app.add_systems(
+        Update,
+        (wait::update, trade::update, train::update).after(crate::flow::keys),
+    );
 }

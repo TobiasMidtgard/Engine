@@ -45,7 +45,8 @@ pub fn use_beds(mut commands: Commands, mut used: MessageReader<Interact>, beds:
             if crate::flow::hero(world) != Some(actor) {
                 return;
             }
-            sleep(world, bed);
+            // The sleep screen: how long, and what it gives (it sleeps through `sleep`).
+            crate::hud::wait::open_sleep(world, bed);
         });
     }
 }

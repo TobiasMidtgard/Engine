@@ -7,7 +7,7 @@
 //! flat pad east of the village; `--yard` starts the farm alone on open grass instead (quick,
 //! for tests).
 //!
-//! Keys in play: I inventory, K character sheet, J journal, M map, Esc pause, F5 quicksave, F9
+//! Keys in play: I inventory, K character sheet, J journal, M map, T wait, Esc pause, F5 quicksave, F9
 //! quickload, E take, search, open. Saves are the engine's save games, in the platform's save
 //! folder (`--saves <dir>` puts them elsewhere).
 //!
@@ -222,6 +222,7 @@ fn main() {
     screens::register(&mut app);
     saves::register(&mut app);
     map::register(&mut app);
+    hud::register(&mut app);
     sheepfold::register(&mut app);
     people::register(&mut app);
     doors::register(&mut app);
