@@ -823,6 +823,9 @@ pub struct AnimalMind {
     /// When it may next call ([`AnimalCall`]), and whether it was hurt since it last did.
     next_call: f64,
     yelp: bool,
+    /// A wolf's or dog's bite on its way: whom, how hard, and when the jaws shut (animal
+    /// clock).
+    bite_due: Option<(Entity, f32, f64)>,
     /// Boars: when its flight last found no way out, when its tusks last struck, and the
     /// earliest it charges again after breaking off.
     cornered_at: Option<f64>,
@@ -3978,13 +3981,35 @@ fn fly(
     }
 }
 
-/// Wolves' bites and boars' tusks land as damage.
+/// When a wolf's or dog's jaws shut after its lunge starts (the animation module's
+/// `attack_light` lunge sends its "bite" event 0.34 s in): the damage lands then.
+pub const JAWS_SHUT_S: f64 = 0.35;
+
+/// Wolves' bites and boars' tusks land as damage: a boar's tusks at once, a wolf's or dog's
+/// jaws when they shut ([`JAWS_SHUT_S`] after the lunge starts), unless it died meanwhile.
 pub(crate) fn animal_bites(
-    mut q: Query<(Entity, &Animal, &Transform, &mut AnimalMind)>,
+    mut q: Query<(Entity, &Animal, &Transform, &NpcClock, &mut AnimalMind)>,
     mut damage: MessageWriter<DamageEvent>,
     mut triggers: MessageWriter<AnimationTrigger>,
 ) {
-    for (e, animal, t, mut mind) in &mut q {
+    for (e, animal, t, clock, mut mind) in &mut q {
+        let now = clock.now;
+        let blow = |target: Entity, amount: f32| DamageEvent {
+            target,
+            amount,
+            kind: DamageKind::Slash,
+            point: t.translation + DVec3::Y * 0.6,
+            impulse: (t.forward() * 120.0),
+            source: Some(e),
+        };
+        if let Some((target, amount, at)) = mind.bite_due
+            && now >= at
+        {
+            mind.bite_due = None;
+            if mind.state != AnimalState::Dead {
+                damage.write(blow(target, amount));
+            }
+        }
         let Some(target) = mind.bite.take() else {
             continue;
         };
@@ -3993,18 +4018,19 @@ pub(crate) fn animal_bites(
         } else {
             animal.species.traits().bite
         };
-        damage.write(DamageEvent {
-            target,
-            amount,
-            kind: DamageKind::Slash,
-            point: t.translation + DVec3::Y * 0.6,
-            impulse: (t.forward() * 120.0),
-            source: Some(e),
-        });
         triggers.write(AnimationTrigger {
             entity: e,
             name: "attack_light".into(),
         });
+        if matches!(animal.species, Species::Wolf | Species::Dog) {
+            // One bite at a time: a new lunge lands the one still in the air at once.
+            if let Some((was, hard, _)) = mind.bite_due.take() {
+                damage.write(blow(was, hard));
+            }
+            mind.bite_due = Some((target, amount, now + JAWS_SHUT_S));
+        } else {
+            damage.write(blow(target, amount));
+        }
     }
 }
 
