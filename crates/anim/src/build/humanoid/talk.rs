@@ -55,7 +55,31 @@ fn gesture(s: &Skeleton, name: &str, arms: impl Fn(f32) -> [TalkArm; 2]) -> Anim
     })
 }
 
+/// How each gesture holds its hands (in [`CLIPS`] order): the curve and how far. Open palms
+/// and an offered hand are flat, a hand on the chest lies flat on it, a shrug turns the palms
+/// up half open, hands together stay as they are, and the pointing hand points.
+const HANDS: [&[(&str, f32)]; 6] = [
+    &[("open", 1.0)],
+    &[("open_r", 1.0)],
+    &[("open_r", 0.9)],
+    &[("open", 0.7)],
+    &[],
+    &[("point_r", 1.0)],
+];
+
 pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
+    shaped_clips(s)
+        .into_iter()
+        .zip(HANDS)
+        .map(|(clip, hands)| {
+            hands
+                .iter()
+                .fold(clip, |c, &(name, v)| c.with_curve(name, 2, move |_| v))
+        })
+        .collect()
+}
+
+fn shaped_clips(s: &Skeleton) -> Vec<AnimationClip> {
     let drift = |ph: f32| crate::build::cycle_sin(ph);
     let open = |ph: f32, spread: f32| {
         let d = drift(ph);

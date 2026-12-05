@@ -87,11 +87,16 @@ enum Drive {
 struct FingerBone {
     bone: u16,
     hand: usize,
+    /// Which finger, thumb first.
+    finger: u8,
     /// Curl axis in the bone's own rest frame.
     axis: Vec3,
     /// Its curl in a fist, and in the relaxed hand (radians).
     angle: f32,
     relaxed: Option<f32>,
+    /// The turn that straightens the model's rest bend toward the palm (radians, ≤ 0): the
+    /// flat hand's.
+    flat: f32,
 }
 
 /// A prepared mapping from a logic skeleton to a target skeleton.
@@ -263,6 +268,7 @@ impl Retargeter {
                 } else {
                     hand.curl_deg
                 };
+                let mut before = along;
                 for (k, name) in chain.iter().enumerate() {
                     let b = t_index(name)?;
                     let head = target.rest_model[b].t;
@@ -277,14 +283,25 @@ impl Retargeter {
                     // Rotating `dir` about `dir × palm` turns it toward the palm.
                     let axis_model = dir.cross(palm).normalize_or(Vec3::X);
                     let axis = target.rest_model[b].r.conjugate() * axis_model;
+                    // How far the model's rest pose already bends this joint toward the palm
+                    // (many are modelled half curled); the thumb's own frame is left be.
+                    let bend = before.cross(dir).dot(axis_model).atan2(before.dot(dir));
+                    let flat = if f == 0 {
+                        0.0
+                    } else {
+                        -bend.clamp(0.0, MAX_FLATTEN)
+                    };
+                    before = dir;
                     fingers[b] = Some(FingerBone {
                         bone: b as u16,
                         hand: h,
+                        finger: f as u8,
                         axis,
                         angle: curls.get(k).copied().unwrap_or(0.0).to_radians(),
                         relaxed: hand
                             .cascade_deg
                             .and_then(|c| c.get(f)?.get(k).map(|d| d.to_radians())),
+                        flat,
                     });
                 }
             }
@@ -381,12 +398,25 @@ impl Retargeter {
                     (Some(g), Some(false)) => g.left,
                     _ => 0.0,
                 };
+                // A flat hand (the `open` curves) opens the fingers from the relaxed
+                // cascade toward straight; anything closing the hand wins over it.
+                let open = open_of(animator, *right);
+                let rest = h.relaxed * (1.0 - OPEN_FLAT * open);
                 h.curves
                     .iter()
                     .map(|c| animator.curve(c))
-                    .fold(h.relaxed.max(held), f32::max)
+                    .fold(rest.max(held), f32::max)
                     .clamp(0.0, 1.0)
             })
+            .collect()
+    }
+
+    /// How far each hand points (the `point` curves, 0..1): the index finger straight, the
+    /// others curled in.
+    pub fn hand_point(&self, animator: &Animator) -> Vec<f32> {
+        self.right_hand
+            .iter()
+            .map(|right| sided_curve(animator, POINT_CURVES, *right))
             .collect()
     }
 
@@ -401,6 +431,19 @@ impl Retargeter {
         &self,
         source_model: &[Xf],
         closure: &[f32],
+        wraps: &[Option<&[f32]>],
+        out: &mut Vec<Xf>,
+    ) {
+        self.apply_shaped(source_model, closure, &[], wraps, out);
+    }
+
+    /// [`apply_holding`](Self::apply_holding), with hands pointing as far as `point` says
+    /// (per hand, [`hand_point`](Self::hand_point)).
+    pub fn apply_shaped(
+        &self,
+        source_model: &[Xf],
+        closure: &[f32],
+        point: &[f32],
         wraps: &[Option<&[f32]>],
         out: &mut Vec<Xf>,
     ) {
@@ -428,20 +471,33 @@ impl Retargeter {
             let parent = target.parents[b].map(|p| out[p as usize]);
             let mut local = target.rest[b];
             if let Some(f) = &self.fingers[b] {
-                let c = closure.get(f.hand).copied().unwrap_or(0.0);
-                let angle = match wraps.get(f.hand).copied().flatten() {
+                let mut c = closure.get(f.hand).copied().unwrap_or(0.0);
+                let wrap = wraps.get(f.hand).copied().flatten();
+                // Pointing: the index straight, the other fingers into the palm and the thumb
+                // over them (not on a hand closed round something).
+                let p = point.get(f.hand).copied().unwrap_or(0.0);
+                if p > 0.0 && wrap.is_none() {
+                    c = match f.finger {
+                        1 => c * (1.0 - p),
+                        0 => c + (POINT_THUMB - c).max(0.0) * p,
+                        _ => c + (1.0 - c) * p,
+                    };
+                }
+                let angle = match wrap {
                     Some(w) => w.get(b).copied().unwrap_or(f.angle),
                     None => f.angle,
                 };
-                let turn = match f.relaxed {
-                    // From the relaxed cascade at the hand's rest closure to the fist (or
-                    // the wrap round a handle) at 1.
-                    Some(relaxed) => {
-                        let rest = self.hands[f.hand].relaxed;
-                        let s = ((c - rest) / (1.0 - rest).max(1e-3)).clamp(0.0, 1.0);
-                        relaxed + (angle - relaxed) * s
-                    }
-                    None => angle * c,
+                // From the relaxed hand at its rest closure to the fist (or the wrap round a
+                // handle) at 1; below it, toward flat at 0.
+                let rest = self.hands[f.hand].relaxed;
+                let relaxed = f.relaxed.unwrap_or(f.angle * rest);
+                let turn = if c < rest {
+                    f.flat + (relaxed - f.flat) * c / rest.max(1e-3)
+                } else if f.relaxed.is_some() {
+                    let s = ((c - rest) / (1.0 - rest).max(1e-3)).clamp(0.0, 1.0);
+                    relaxed + (angle - relaxed) * s
+                } else {
+                    angle * c
                 };
                 if turn != 0.0 {
                     local.r = (local.r * Quat::from_axis_angle(f.axis, turn)).normalize();
@@ -468,6 +524,35 @@ impl Retargeter {
             done[b] = true;
         }
     }
+}
+
+/// How much of the relaxed curl a fully open hand (`open` 1) lets go of: a little bend is
+/// left, as in a real flat hand.
+const OPEN_FLAT: f32 = 0.85;
+/// How far the thumb closes over the curled fingers of a pointing hand.
+const POINT_THUMB: f32 = 0.9;
+/// Most a finger joint is straightened from its modelled rest bend (radians).
+const MAX_FLATTEN: f32 = 1.0;
+
+/// The curves that open a hand flat: both hands, the left, the right.
+pub const OPEN_CURVES: [&str; 3] = ["open", "open_l", "open_r"];
+/// The curves that make a hand point: both hands, the left, the right.
+pub const POINT_CURVES: [&str; 3] = ["point", "point_l", "point_r"];
+
+/// A hand's value of a curve that comes for both hands and for each (`[both, left, right]`):
+/// the larger. A hand of unknown side reads only the shared one.
+pub fn sided_curve(animator: &Animator, names: [&str; 3], right: Option<bool>) -> f32 {
+    let one = match right {
+        Some(true) => animator.curve(names[2]),
+        Some(false) => animator.curve(names[1]),
+        None => 0.0,
+    };
+    animator.curve(names[0]).max(one).clamp(0.0, 1.0)
+}
+
+/// How open a hand is held (the `open` curves).
+fn open_of(animator: &Animator, right: Option<bool>) -> f32 {
+    sided_curve(animator, OPEN_CURVES, right)
 }
 
 /// How far a fist's handle axis sits behind the knuckles toward the wrist, and below the
@@ -963,8 +1048,9 @@ pub(crate) fn retarget_poses(
                     .iter()
                     .map(|w| w.as_ref().map(|(_, _, a)| a.as_slice()))
                     .collect();
+                let point = r.retargeter.hand_point(animator);
                 r.retargeter
-                    .apply_holding(&animator.model, &closure, &wraps, &mut r.model);
+                    .apply_shaped(&animator.model, &closure, &point, &wraps, &mut r.model);
             })();
         }
     });

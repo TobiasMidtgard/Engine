@@ -212,7 +212,15 @@ fn aghast(s: &Skeleton) -> AnimationClip {
         let shake = keyed(t, &[(3.9, 0.0), (4.3, 1.0), (6.0, 1.0), (6.4, 0.0)]);
         14.0 * shake * (std::f32::consts::TAU * t / 1.3).sin()
     };
-    looped(s, AGHAST_WATCHING, AGHAST_SECS, key, look).with_curve("fear", 2, |_| 0.7)
+    // Hands flat on the head, then the right half open over the mouth (the fingers curving
+    // round it).
+    let head_open = |t: f32| keyed(t, &[(0.3, 0.0), (0.9, 0.8), (3.2, 0.8), (3.9, 0.0)]);
+    let mouth_open = |t: f32| keyed(t, &[(3.2, 0.0), (3.9, 0.45), (6.4, 0.45), (7.0, 0.0)]);
+    let keys = (AGHAST_SECS * 10.0) as usize + 1;
+    looped(s, AGHAST_WATCHING, AGHAST_SECS, key, look)
+        .with_curve("fear", 2, |_| 0.7)
+        .with_curve("open", keys, move |ph| head_open(ph * AGHAST_SECS))
+        .with_curve("open_r", keys, move |ph| mouth_open(ph * AGHAST_SECS))
 }
 
 /// Hauling a well rope hand over hand: one hand reaches up the rope as the other pulls down.

@@ -607,7 +607,14 @@ pub(crate) fn hand_controls_system(
         }
         let grip = held.map(|h| closed.max(h).clamp(0.0, 1.0));
         let fist = animator.curve("fist");
-        let hands = [0, 1].map(|side| hand_pose(items, side, grip[side], fist));
+        let hands = [0, 1].map(|side| {
+            let right = Some(side == 1);
+            let shaped = [
+                crate::retarget::sided_curve(animator, crate::retarget::OPEN_CURVES, right),
+                crate::retarget::sided_curve(animator, crate::retarget::POINT_CURVES, right),
+            ];
+            hand_pose(items, side, grip[side], fist, shaped)
+        });
         if out.grip != grip || out.hands != hands {
             out.grip = grip;
             out.hands = hands;
@@ -617,8 +624,15 @@ pub(crate) fn hand_controls_system(
 
 /// The hand pose library shape for one hand: closed on what it holds (a shield's strap, a
 /// bow's grip, a handle of its own radius), else a fist as far as the `fist` curve says, a
-/// grip as far as the other closing curves do, or relaxed (the natural cascade).
-fn hand_pose(items: Option<&HeldItems>, side: usize, grip: f32, fist: f32) -> HandPose {
+/// grip as far as the other closing curves do, pointing or flat as far as the `point` and
+/// `open` curves do (`shaped`: open, point), or relaxed (the natural cascade).
+fn hand_pose(
+    items: Option<&HeldItems>,
+    side: usize,
+    grip: f32,
+    fist: f32,
+    shaped: [f32; 2],
+) -> HandPose {
     if let Some(items) = items
         && let Some(handle) = items.hands[side]
     {
@@ -643,6 +657,16 @@ fn hand_pose(items: Option<&HeldItems>, side: usize, grip: f32, fist: f32) -> Ha
             weight: fist.min(1.0),
             ..Default::default()
         };
+    }
+    let [open, point] = shaped;
+    for (shape, w) in [(HandShape::Point, point), (HandShape::Open, open)] {
+        if w > 0.01 && w > grip.max(fist) {
+            return HandPose {
+                shape,
+                weight: w.min(1.0),
+                ..Default::default()
+            };
+        }
     }
     if grip > 0.01 {
         return HandPose {

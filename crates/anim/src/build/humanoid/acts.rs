@@ -267,7 +267,10 @@ fn hands_up(s: &Skeleton) -> AnimationClip {
     keys.push(standing_up(0.85, 0.3, [Vec3::ZERO; 2]));
     keys.push(stand(1.0));
     let fear = [(0.0, 0.0), (0.08, 1.0), (0.75, 1.0), (1.0, 0.0)];
-    clip(s, HANDS_UP, HANDS_UP_SECS, false, keys).with_curve("fear", 31, move |ph| keyed(ph, &fear))
+    // The hands up are open, palms out.
+    clip(s, HANDS_UP, HANDS_UP_SECS, false, keys)
+        .with_curve("fear", 31, move |ph| keyed(ph, &fear))
+        .with_curve("open", 31, move |ph| keyed(ph, &fear))
 }
 
 fn surrender_down(s: &Skeleton) -> AnimationClip {
@@ -305,9 +308,20 @@ fn surrender_down(s: &Skeleton) -> AnimationClip {
         (1.0, 1.0),
     ];
     let fear = [(0.0, 0.0), (0.1, 1.0), (1.0, 1.0)];
+    let open = [
+        (0.0, 0.0),
+        (0.12, 0.8),
+        (drop - 0.12, 0.8),
+        (drop - 0.04, 0.0),
+        (drop + 0.1, 0.0),
+        (0.62, 1.0),
+        (1.0, 1.0),
+    ];
     clip(s, SURRENDER_DOWN, DOWN_SECS, false, keys)
         .with_curve("floor", 31, move |ph| keyed(ph, &floor))
         .with_curve("fear", 31, move |ph| keyed(ph, &fear))
+        // Open as they rise, closing to lay the weapon down, open again above the head.
+        .with_curve("open", 61, move |ph| keyed(ph, &open))
         .with_event(drop, "weapon_drop", Some("hand_r"))
 }
 
@@ -322,6 +336,7 @@ fn surrendered(s: &Skeleton) -> AnimationClip {
     .with_curve("effort", 2, |_| 0.35)
     .with_curve("floor", 2, |_| 1.0)
     .with_curve("fear", 2, |_| 1.0)
+    .with_curve("open", 2, |_| 1.0)
 }
 
 fn surrender_up(s: &Skeleton) -> AnimationClip {
@@ -369,9 +384,11 @@ fn surrender_up(s: &Skeleton) -> AnimationClip {
     ];
     let floor = [(0.0, 1.0), (0.45, 1.0), (0.62, 0.0)];
     let fear = [(0.0, 1.0), (0.7, 0.8), (1.0, 0.0)];
+    let open = [(0.0, 1.0), (0.82, 0.6), (1.0, 0.0)];
     clip(s, SURRENDER_UP, UP_SECS, false, keys)
         .with_curve("floor", 31, move |ph| keyed(ph, &floor))
         .with_curve("fear", 31, move |ph| keyed(ph, &fear))
+        .with_curve("open", 31, move |ph| keyed(ph, &open))
 }
 
 /// The right arm carrying the bucket.

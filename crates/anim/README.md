@@ -164,7 +164,13 @@ compresses and stretches.
   `SkeletonPose` but no fetched model and no mesh of this crate's (`tests/appearance.rs`).
   Requested people also get `HandControls`: each hand's grip from the clips' `grip`, `flex`
   and `fist` curves, at least what it holds (`HandGrip`), for the character module to curl
-  the fingers (`tests/hands.rs`).
+  the fingers (`tests/hands.rs`). Hands also take the shape of what people do: the `open`
+  curves (`open`, `open_l`, `open_r`) hold a hand flat (the lookout's hand over her brow,
+  hands up in surrender, open palms and an offered hand as people talk, hands on the head in
+  dismay) and the `point` curves point the index finger (talking). Imported models straighten
+  their fingers past the model's own half-curled rest pose (`HandShape::Open` and `Point` in
+  `HandControls` for the character module; `tests/hand_shapes.rs`). `talk_shots hands` draws
+  them close up.
 - **Bodies on request.** A module that moves an entity itself puts `BodyRequest` on it
   (`human`, `horse`, `dog` or `spider`, an optional model path, height and seed) and gets a body:
   the paddock's rigs and models, animated from the entity's motion (`LocomotionState` or

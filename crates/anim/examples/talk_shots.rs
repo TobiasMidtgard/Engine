@@ -9,7 +9,7 @@
 //! (a lookout keeping watch, bandits running scared, one cowering).
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire|mill|moods> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire|mill|moods|hands> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -21,8 +21,8 @@ use engine_anim::build::humanoid::{
     AFRAID, AGHAST, AGHAST_WATCHING, BENCH_AHEAD, BENCH_HEIGHT, CARRY, CAST_ONE_HAND, CAST_RELEASE,
     CAST_TWO_HAND, CHANNELING_PARAM, CHOP, CLUTCH, COOK, COUGH, COUGHS, COUNTER_HEIGHT, COWER,
     DRAW_WATER, DRAWING_WATER, DYING, DYING_SLUMPED, LAME, LAST_BREATH, LOOKOUT, POT, PRAY, SELL,
-    SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SMOKE, SPRING, STALL_EDGE, SURRENDER, THROW,
-    THROW_RELEASE, WATCH, WEAPON_DROP,
+    SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SMOKE, SPRING, STALL_EDGE, SURRENDER, TALK_GESTURE,
+    TALK_GESTURE_KIND, THROW, THROW_RELEASE, WATCH, WEAPON_DROP,
 };
 use engine_anim::first_person::FirstPersonView;
 use engine_anim::talk::ConversationCamera;
@@ -561,6 +561,61 @@ fn main() {
                 );
                 // Let the line end and the face settle before the next.
                 s.run(2.85);
+            }
+        }
+        "hands" => {
+            // Hands shaped to what people do, close up: the lookout's hand flat over her
+            // brow, hands up in surrender, a hand flat over the mouth, open palms and a
+            // pointing finger as people talk. `off`: the same people, nothing asked of them.
+            let people: Vec<Entity> = (0..5)
+                .map(|i| s.person(DVec3::new(-4.0 + 2.0 * i as f64, 0.0, 0.0), 0.0, 121 + i))
+                .collect();
+            s.ready();
+            if !off {
+                s.set(people[0], LOOKOUT, 1.0);
+                s.set(people[1], SURRENDER, 1.0);
+                s.set(people[2], AGHAST, 1.0);
+                for (k, e) in [(0.0, people[3]), (5.0, people[4])] {
+                    s.set(e, TALK_GESTURE_KIND, k);
+                    s.set(e, TALK_GESTURE, 1.0);
+                }
+            }
+            s.run(3.2);
+            s.fov(24.0);
+            let hand = |s: &Stage, e: Entity, side: usize| {
+                let p = s.app.world.get::<SkeletonPose>(e).expect("a pose");
+                let g = s.app.world.get::<GlobalTransform>(e).unwrap();
+                let name = ["hand_l", "hand_r"][side];
+                p.bone_world(g, p.index_of(name).unwrap()).unwrap().0
+            };
+            // The hand over the mouth comes a little later in the aghast loop.
+            for (i, name) in [
+                (0, "lookout"),
+                (1, "surrender"),
+                (3, "open"),
+                (4, "point"),
+                (2, "aghast"),
+            ] {
+                if name == "aghast" {
+                    s.run(1.4);
+                }
+                let e = people[i];
+                let (l, r) = (hand(&s, e, 0), hand(&s, e, 1));
+                let at = match name {
+                    "lookout" | "point" | "aghast" => r,
+                    _ => (l + r) * 0.5,
+                };
+                // From ahead and a little to the right, near enough to see the fingers.
+                let back = if matches!(name, "surrender" | "open") {
+                    1.3
+                } else {
+                    0.95
+                };
+                s.shoot(
+                    &out.join(format!("hands_{name}_{when}.png")),
+                    at + DVec3::new(0.35, 0.12, -back),
+                    at,
+                );
             }
         }
         "fp" => {

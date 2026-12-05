@@ -135,6 +135,8 @@ fn cowering(s: &Skeleton) -> AnimationClip {
         },
     )
     .with_curve("fear", 2, |_| 1.0)
+    // The hands spread over the back of the head.
+    .with_curve("open", 2, |_| 0.7)
 }
 
 /// The lookout's loop: shading the eyes and scanning (0 to 6 s), then hands on the hips.
@@ -223,7 +225,12 @@ fn looking_out(s: &Skeleton) -> AnimationClip {
             );
         s * scan + (1.0 - s) * about
     };
-    looped(s, LOOKING_OUT, LOOKOUT_SECS, key, look)
+    // The shading hand held flat.
+    looped(s, LOOKING_OUT, LOOKOUT_SECS, key, look).with_curve(
+        "open_r",
+        (LOOKOUT_SECS * 10.0) as usize + 1,
+        move |ph| shade(ph * LOOKOUT_SECS),
+    )
 }
 
 pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
