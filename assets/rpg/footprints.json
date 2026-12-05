@@ -140,6 +140,300 @@
       "kind": "compound",
       "name": "The Burnt Mill",
       "yaw_deg": 13.298
+    },
+    {
+      "center": [
+        -73.868,
+        69.016
+      ],
+      "half": [
+        29.5,
+        2.2
+      ],
+      "id": "westend_lane",
+      "kind": "path",
+      "name": "The West End",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -72.225,
+        55.663
+      ],
+      "half": [
+        3.95,
+        3.05
+      ],
+      "id": "westend_holm",
+      "kind": "building",
+      "name": "The smith's house",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -79.772,
+        62.224
+      ],
+      "half": [
+        3.65,
+        2.95
+      ],
+      "id": "westend_tull",
+      "kind": "building",
+      "name": "The potter's house",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -87.32,
+        68.784
+      ],
+      "half": [
+        4.05,
+        3.15
+      ],
+      "id": "westend_wainer",
+      "kind": "building",
+      "name": "The carpenter's house",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -94.867,
+        75.345
+      ],
+      "half": [
+        3.95,
+        3.05
+      ],
+      "id": "westend_marsh",
+      "kind": "building",
+      "name": "The Marshes' house",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -53.247,
+        63.015
+      ],
+      "half": [
+        4.15,
+        3.25
+      ],
+      "id": "westend_brisk",
+      "kind": "building",
+      "name": "The bakery",
+      "yaw_deg": 221.0
+    },
+    {
+      "center": [
+        -60.794,
+        69.576
+      ],
+      "half": [
+        3.95,
+        3.05
+      ],
+      "id": "westend_saddler",
+      "kind": "building",
+      "name": "The Saddlers' house",
+      "yaw_deg": 221.0
+    },
+    {
+      "center": [
+        -75.888,
+        82.697
+      ],
+      "half": [
+        4.25,
+        3.25
+      ],
+      "id": "westend_penn",
+      "kind": "building",
+      "name": "The reeve's house",
+      "yaw_deg": 221.0
+    },
+    {
+      "center": [
+        -83.812,
+        89.586
+      ],
+      "half": [
+        4.45,
+        3.55
+      ],
+      "id": "westend_lowe",
+      "kind": "building",
+      "name": "The Lowes' house",
+      "yaw_deg": 221.0
+    },
+    {
+      "center": [
+        -102.66,
+        85.432
+      ],
+      "half": [
+        3.75,
+        3.05
+      ],
+      "id": "westend_vell",
+      "kind": "building",
+      "name": "The healer's house",
+      "yaw_deg": 131.0
+    },
+    {
+      "center": [
+        -94.132,
+        95.243
+      ],
+      "half": [
+        3.95,
+        3.05
+      ],
+      "id": "westend_brand",
+      "kind": "building",
+      "name": "The watch house",
+      "yaw_deg": 131.0
+    },
+    {
+      "center": [
+        -65.056,
+        49.43
+      ],
+      "half": [
+        3.9,
+        2.9
+      ],
+      "id": "westend_smithy",
+      "kind": "building",
+      "name": "The smithy",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -64.962,
+        78.499
+      ],
+      "half": [
+        1.8,
+        1.2
+      ],
+      "id": "westend_shrine",
+      "kind": "building",
+      "name": "The shrine",
+      "yaw_deg": 221.0
+    },
+    {
+      "center": [
+        -72.622,
+        76.546
+      ],
+      "half": [
+        1.0,
+        1.0
+      ],
+      "id": "westend_well",
+      "kind": "well",
+      "name": "The West End well",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -77.146,
+        50.003
+      ],
+      "half": [
+        3.0,
+        2.2
+      ],
+      "id": "westend_garden_holm",
+      "kind": "field",
+      "name": "The smith's garden",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -84.693,
+        56.563
+      ],
+      "half": [
+        2.6,
+        2.2
+      ],
+      "id": "westend_garden_tull",
+      "kind": "field",
+      "name": "The potter's garden",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -100.115,
+        69.307
+      ],
+      "half": [
+        3.6,
+        3.0
+      ],
+      "id": "westend_garden_marsh",
+      "kind": "field",
+      "name": "The Marshes' garden",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -55.873,
+        75.236
+      ],
+      "half": [
+        3.4,
+        2.8
+      ],
+      "id": "westend_garden_saddler",
+      "kind": "field",
+      "name": "The Saddlers' garden",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -70.967,
+        88.357
+      ],
+      "half": [
+        3.0,
+        2.0
+      ],
+      "id": "westend_garden_penn",
+      "kind": "field",
+      "name": "The reeve's garden",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -78.564,
+        95.623
+      ],
+      "half": [
+        3.2,
+        2.4
+      ],
+      "id": "westend_garden_lowe",
+      "kind": "field",
+      "name": "The Lowes' garden",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
+        -103.857,
+        77.197
+      ],
+      "half": [
+        2.6,
+        1.8
+      ],
+      "id": "westend_garden_vell",
+      "kind": "field",
+      "name": "The healer's herb garden",
+      "yaw_deg": 41.0
     }
   ]
 }

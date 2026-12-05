@@ -915,7 +915,7 @@ fn kitchen(b: &mut Builder) {
             kind: SpotKind::Workbench,
             owner: HOUSEHOLD.into(),
             room: KITCHEN.into(),
-            hours: [6.0, 22.0],
+            hours: [5.0, 22.0],
             ..Default::default()
         },
     );
@@ -1134,6 +1134,41 @@ fn bedrooms(b: &mut Builder) {
                 hours: [21.0, 7.0],
             },
         );
+        // The innkeepers' room has a second bed, the cook's, by the east wall.
+        if k == 2 {
+            let x2 = x + 2.4;
+            b.furniture(
+                "tavern cook's bed",
+                [x2 - 0.5, y, z0],
+                [x2 + 0.5, y + 0.3, z1],
+                25.0,
+                true,
+            );
+            b.deco(
+                "tavern bed blanket",
+                [x2 - 0.48, y + 0.3, z0 + 0.35],
+                [x2 + 0.48, y + 0.5, z1],
+                StandardMaterial::hex(0x3e5a4a).with_roughness(0.95),
+            );
+            b.deco(
+                "tavern bed bolster",
+                [x2 - 0.45, y + 0.3, z0 + 0.05],
+                [x2 + 0.45, y + 0.55, z0 + 0.35],
+                StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
+            );
+            b.spot(
+                "tavern bed 4",
+                [x2, y, (z0 + z1) * 0.5],
+                Vec3::Z,
+                UseSpot {
+                    kind: SpotKind::Bed,
+                    owner: owner.into(),
+                    action: "sleep".into(),
+                    room: UPSTAIRS.into(),
+                    hours: [21.0, 7.0],
+                },
+            );
+        }
         // A chest at the foot, a candle.
         b.furniture(
             "tavern room chest",

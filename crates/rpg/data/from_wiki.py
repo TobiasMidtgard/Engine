@@ -844,6 +844,45 @@ def loot():
             {"level": 1, "item": "bedroll_and_tent", "chance": 0.6},
             {"level": 1, "list": "weapon_common"}, {"level": 1, "list": "armour_light"},
             {"level": 1, "list": "tools_farm"}]},
+        # The West End's traders (village.rs, people.json).
+        {"id": "smith_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "hatchet"}, {"level": 1, "item": "kitchen_knife", "count": [1, 2]},
+            {"level": 1, "item": "pitchfork", "chance": 0.7},
+            {"level": 1, "item": "iron_ingot", "count": [2, 5]},
+            {"level": 1, "item": "steel_ingot", "count": [0, 2]},
+            {"level": 1, "list": "weapon_common"}, {"level": 1, "list": "weapon_common"},
+            {"level": 1, "list": "armour_light"}]},
+        {"id": "baker_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "festival_bread", "count": [4, 8]},
+            {"level": 1, "item": "ration", "count": [3, 6]},
+            {"level": 1, "item": "apple", "count": [2, 5]},
+            {"level": 1, "item": "cheese_wedge", "count": [1, 3]}]},
+        {"id": "cloth_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "work_clothes", "count": [1, 3]},
+            {"level": 1, "item": "plain_coat"}, {"level": 1, "item": "plain_hood", "count": [1, 2]},
+            {"level": 1, "item": "plain_shoes", "count": [1, 2]},
+            {"level": 1, "item": "good_coat", "chance": 0.4},
+            {"level": 1, "item": "servants_livery", "chance": 0.3}]},
+        {"id": "greengrocer_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "apple", "count": [4, 9]},
+            {"level": 1, "item": "cheese_wedge", "count": [1, 3]},
+            {"level": 1, "item": "herbs", "count": [1, 4]},
+            {"level": 1, "item": "ration", "count": [1, 3]},
+            {"level": 1, "item": "lamplight_cap", "count": [1, 3], "chance": 0.4}]},
+        {"id": "healer_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "bandage", "count": [3, 6]},
+            {"level": 1, "item": "mending_draught", "count": [1, 3]},
+            {"level": 1, "item": "healing_potion", "count": [0, 2]},
+            {"level": 1, "item": "clean_blood_tonic", "chance": 0.5},
+            {"level": 1, "item": "bone_knit_salve", "chance": 0.3},
+            {"level": 1, "item": "herbs", "count": [2, 5]}]},
+        {"id": "coppersmith_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "lantern", "count": [1, 2]},
+            {"level": 1, "item": "candle", "count": [3, 6]},
+            {"level": 1, "item": "signal_lamp"},
+            {"level": 1, "item": "sieve", "count": [1, 2]},
+            {"level": 1, "item": "dark_lantern", "chance": 0.4},
+            {"level": 1, "item": "key_blanks_and_files", "chance": 0.3}]},
     ]
 
 

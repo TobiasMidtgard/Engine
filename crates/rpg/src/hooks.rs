@@ -193,6 +193,33 @@ pub fn skill_uses(
     }
 }
 
+/// Experience per meter of each kind of movement (see [`motion`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotionRates {
+    /// Athletics, per meter sprinted and swum.
+    pub sprint: f32,
+    pub swim: f32,
+    /// Climbing, per meter climbed up or down and per meter across.
+    pub climb_up: f32,
+    pub climb_across: f32,
+    /// Acrobatics, per meter of wall run and per meter mantled up.
+    pub wall_run: f32,
+    pub mantle_up: f32,
+    /// Sneak, per meter moved crouched.
+    pub crouch: f32,
+}
+
+/// The rates [`motion`] teaches at.
+pub const MOTION_XP: MotionRates = MotionRates {
+    sprint: 1.1,
+    swim: 1.6,
+    climb_up: 11.0,
+    climb_across: 2.0,
+    wall_run: 3.0,
+    mantle_up: 5.0,
+    crouch: 1.5,
+};
+
 /// Distance and height a body has moved, per kind of movement, until it is worth a lesson.
 #[derive(Component, Debug, Clone, Default)]
 pub struct MotionTally {
@@ -206,7 +233,12 @@ pub struct MotionTally {
 }
 
 /// Sprinting and swimming teach Athletics, climbing Climbing, wall runs, mantles and long
-/// falls landed Acrobatics, moving while crouched a little Sneak.
+/// falls landed Acrobatics, moving while crouched Sneak.
+///
+/// The rates per meter ([`MOTION_XP`]) are set so a body skill reaches Apprentice (25, from an
+/// origin's 10) in about as much play as a weapon skill does from its blows (some 260): about
+/// 4 km sprinted, 400 m climbed, 1.5 km of wall runs or 3 km crept. The editor's Balance view
+/// found the first rates 10 to 75 times slower (44 km of sprinting, 222 km of creeping).
 #[allow(clippy::type_complexity)]
 pub fn motion(
     mut commands: Commands,
@@ -246,13 +278,14 @@ pub fn motion(
         }
         let h = (step.x * step.x + step.z * step.z).sqrt() as f32;
         let dy = step.y as f32;
+        let r = &MOTION_XP;
         match loc.mode {
-            LocomotionMode::Sprint => tally.athletics += 0.1 * h,
-            LocomotionMode::Swim => tally.athletics += 0.15 * h,
-            LocomotionMode::Climb => tally.climbing += 0.5 * dy.abs() + 0.1 * h,
-            LocomotionMode::WallRun => tally.acrobatics += 0.3 * h,
-            LocomotionMode::Mantle => tally.acrobatics += 0.5 * dy.max(0.0),
-            LocomotionMode::Crouch if h > 0.0 => tally.sneak += 0.02 * h,
+            LocomotionMode::Sprint => tally.athletics += r.sprint * h,
+            LocomotionMode::Swim => tally.athletics += r.swim * h,
+            LocomotionMode::Climb => tally.climbing += r.climb_up * dy.abs() + r.climb_across * h,
+            LocomotionMode::WallRun => tally.acrobatics += r.wall_run * h,
+            LocomotionMode::Mantle => tally.acrobatics += r.mantle_up * dy.max(0.0),
+            LocomotionMode::Crouch if h > 0.0 => tally.sneak += r.crouch * h,
             _ => {}
         }
         let air = !loc.grounded && matches!(loc.mode, LocomotionMode::Air);
@@ -652,6 +685,29 @@ pub fn waited(
         }
         if let Some(mut s) = skills {
             skills::cool(&mut s, h * 3600.0, settings.novelty_half_life_s);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A body skill reaches Apprentice from an origin's 10 in a few kilometers of its movement,
+    /// not tens or hundreds (the editor's Balance view, 2026-12-05).
+    #[test]
+    fn body_skills_reach_apprentice_in_an_evenings_play() {
+        let settings = RpgSettings::default();
+        let need: f32 = (10..25).map(|l| crate::skills::cost(l, &settings)).sum();
+        let r = MOTION_XP;
+        for (what, per_m, lo, hi) in [
+            ("sprinting", r.sprint, 2_000.0, 6_000.0),
+            ("climbing up", r.climb_up, 200.0, 800.0),
+            ("wall running", r.wall_run, 800.0, 3_000.0),
+            ("creeping", r.crouch, 1_500.0, 5_000.0),
+        ] {
+            let m = need / per_m;
+            assert!((lo..hi).contains(&m), "{what}: {m:.0} m to Apprentice");
         }
     }
 }

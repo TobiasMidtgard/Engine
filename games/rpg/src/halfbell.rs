@@ -23,6 +23,11 @@ pub const HALFBELL_HALF: [f64; 2] = [16.5, 12.0];
 pub const HALFBELL_NAME: &str = "halfbell";
 pub const COMMON: &str = "halfbell.common";
 pub const STABLE: &str = "halfbell.stable";
+/// The hands' bunkhouse against the common house's south end, and the yard (outdoor spots).
+pub const BUNKS: &str = "halfbell.bunks";
+pub const YARD: &str = "halfbell.yard";
+/// Bunks in the bunkhouse: Imke and her hands who sleep at night (the guards sleep by day).
+pub const BUNK_COUNT: usize = 8;
 /// The board outside the gate (the quests use it by this name).
 pub const NOTICE_BOARD: &str = "Halfbell notice board";
 /// Imke's household: the counter and the hearth.
@@ -65,6 +70,8 @@ pub fn build(world: &mut World) {
         house(&mut b);
         common_room(&mut b);
         stable(&mut b);
+        bunkhouse(&mut b);
+        work(&mut b);
         b.c.spawn((
             Name::new(HALFBELL_NAME),
             Transform::from_translation(site.at(HALFBELL)),
@@ -230,7 +237,7 @@ fn yard(b: &mut Builder) {
                 kind: SpotKind::Lean,
                 owner: String::new(),
                 action: "lean".into(),
-                room: String::new(),
+                room: YARD.into(),
                 hours: [6.0, 22.0],
             },
         );
@@ -626,7 +633,7 @@ fn common_room(b: &mut Builder) {
             owner: HOUSEHOLD.into(),
             action: String::new(),
             room: COMMON.into(),
-            hours: [6.0, 23.0],
+            hours: [4.0, 23.0],
         },
     );
     // The long table down the middle and its benches; a seat at each place.
@@ -693,7 +700,7 @@ fn common_room(b: &mut Builder) {
         Vec3::new(0.0, 0.0, -1.0),
         UseSpot {
             kind: SpotKind::Counter,
-            owner: HOUSEHOLD.into(),
+            owner: "npc.imke_dunmore".into(),
             action: String::new(),
             room: COMMON.into(),
             hours: [6.0, 23.0],
@@ -877,6 +884,303 @@ fn stable(b: &mut Builder) {
         [x1 - 3.7, 0.52, front - 0.48],
         StandardMaterial::hex(0x18282e).with_roughness(0.05),
     );
+}
+
+/// The hands' bunkhouse against the common house's south end: a lean-to of the yard's stone
+/// with a door and a window onto the yard, a row of bunks, a chest, pegs, a lamp.
+fn bunkhouse(b: &mut Builder) {
+    let (x0, x1) = (HOUSE_X.0, YX);
+    let (z0, z1) = (-YZ, HOUSE_Z.0 - 0.25);
+    let t = 0.5;
+    let h = 2.5;
+    b.room(
+        BUNKS,
+        &[([x0 + t * 0.5, 0.0, z0], [x1, h, z1])],
+        FireRoom {
+            lining: Lining::Timber,
+            lining_kg_m2: 6.0,
+            pace: 3.0,
+        },
+        -1.0,
+    );
+    // The west wall onto the yard: the door and a window.
+    b.wall(
+        "halfbell bunkhouse wall",
+        0,
+        x0,
+        (z0, z1 + t * 0.5),
+        (0.0, 2.75),
+        t,
+        &[[-10.4, -9.4, 1.0, 1.9], [-8.6, -7.5, 0.0, 2.1]],
+        stone(),
+        None,
+    );
+    b.deco(
+        "halfbell bunkhouse wall",
+        [x0 - t * 0.5, 2.75, -9.2],
+        [x0 + t * 0.5, 3.25, z1 + t * 0.5],
+        stone(),
+    );
+    b.window(
+        "halfbell bunkhouse window",
+        [x0, 1.45, -9.9],
+        -90.0,
+        [0.5, 0.45],
+        ("", BUNKS),
+    );
+    b.door(
+        "halfbell bunkhouse door",
+        [x0, 1.05, -8.05],
+        -90.0,
+        [0.55, 1.05],
+        100.0,
+        false,
+        ("", BUNKS),
+    );
+    b.bx(
+        "halfbell bunkhouse floor",
+        [x0 + t * 0.5, -0.05, z0],
+        [x1, 0.06, z1],
+        boards(),
+    );
+    b.deco(
+        "halfbell bunkhouse ceiling",
+        [x0 + t * 0.5, h - 0.04, z0],
+        [x1, h, z1],
+        boards(),
+    );
+    // A lean-to roof from the common house's end wall down over the yard wall.
+    let (y_hi, y_lo) = (3.25, 2.8);
+    let run = z1 + t - (z0 - WALL_T);
+    let a = ((y_hi - y_lo) / run).atan() as f32;
+    prop(
+        b.c,
+        "halfbell bunkhouse roof",
+        Transform::from_translation(b.p(
+            (x0 + x1) * 0.5 + 0.2,
+            (y_hi + y_lo) * 0.5 + 0.07,
+            (z1 + t + z0 - WALL_T) * 0.5,
+        ))
+        .with_rotation(b.turn() * Quat::from_rotation_x(-a)),
+        Shape::Cuboid {
+            size: [(x1 - x0) as f32 + 1.4, 0.14, run as f32 + 0.3],
+        },
+        roof_tiles(),
+    );
+    // The bunks, heads to the south wall; a peg rail over them.
+    for k in 0..BUNK_COUNT {
+        let x = x0 + 0.85 + 1.05 * k as f64;
+        let bed = b.furniture(
+            "halfbell bunk",
+            [x - 0.45, 0.0, z0],
+            [x + 0.45, 0.3, z0 + 2.0],
+            18.0,
+            true,
+        );
+        let _ = bed;
+        b.deco(
+            "halfbell bunk blanket",
+            [x - 0.43, 0.3, z0 + 0.35],
+            [x + 0.43, 0.45, z0 + 1.98],
+            StandardMaterial::hex([0x6a4a2a, 0x4a5a4a, 0x5a3a3a][k % 3]).with_roughness(0.95),
+        );
+        b.deco(
+            "halfbell bunk bolster",
+            [x - 0.4, 0.3, z0 + 0.05],
+            [x + 0.4, 0.5, z0 + 0.35],
+            StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
+        );
+        b.spot(
+            &format!("halfbell bunk {}", k + 1),
+            [x, 0.0, z0 + 1.0],
+            Vec3::Z,
+            UseSpot {
+                kind: SpotKind::Bed,
+                owner: HOUSEHOLD.into(),
+                action: "sleep".into(),
+                room: BUNKS.into(),
+                hours: [0.0, 0.0],
+            },
+        );
+    }
+    b.deco(
+        "halfbell peg rail",
+        [x0 + 0.4, 1.6, z0 + 0.02],
+        [x1 - 0.2, 1.68, z0 + 0.1],
+        timber(),
+    );
+    let chest = b.bx(
+        "halfbell bunkhouse chest",
+        [x1 - 1.0, 0.0, z1 - 0.6],
+        [x1 - 0.1, 0.5, z1 - 0.05],
+        timber(),
+    );
+    b.c.entity(chest).insert((
+        engine_rpg::ItemContainer::with_loot("Chest", "valley_farm_chest"),
+        crate::stage::stage_id("halfbell bunkhouse chest"),
+        engine::world::Saved,
+    ));
+    b.light(
+        "halfbell bunkhouse lamp",
+        [(x0 + x1) * 0.5, 2.1, (z0 + z1) * 0.5 + 0.5],
+        300.0,
+        7.0,
+        [1.0, 0.66, 0.34],
+    );
+}
+
+/// The hands' places: a second place to serve in the common room, the farrier's anvil in the
+/// yard's north-east corner, mucking out in the stable, the carter's cart, the wash copper,
+/// the guards' posts inside the gate.
+fn work(b: &mut Builder) {
+    let spot = |b: &mut Builder,
+                name: &str,
+                at: [f64; 3],
+                f: Vec3,
+                kind: SpotKind,
+                owner: &str,
+                action: &str,
+                room: &str| {
+        b.spot(
+            name,
+            at,
+            f,
+            UseSpot {
+                kind,
+                owner: owner.into(),
+                action: action.into(),
+                room: room.into(),
+                hours: [0.0, 0.0],
+            },
+        );
+    };
+    // Serving at the long table's end.
+    spot(
+        b,
+        "halfbell serving spot",
+        [9.0, 0.0, 1.6],
+        Vec3::NEG_Z,
+        SpotKind::Counter,
+        HOUSEHOLD,
+        "serve",
+        COMMON,
+    );
+    // The farrier's corner: an anvil on its stump, shoes on the wall.
+    let (ax, az) = (7.0, 8.6);
+    prop(
+        b.c,
+        "halfbell anvil stump",
+        Transform::from_translation(b.p(ax, 0.25, az)),
+        Shape::Cylinder {
+            radius: 0.3,
+            height: 0.5,
+            segments: 0,
+        },
+        mat(MaterialPreset::Bark, [0.7, 0.6, 0.5]),
+    );
+    b.bx(
+        "halfbell anvil",
+        [ax - 0.3, 0.5, az - 0.13],
+        [ax + 0.25, 0.8, az + 0.13],
+        StandardMaterial::hex(0x2c2c2e)
+            .with_metallic(0.85)
+            .with_roughness(0.45),
+    );
+    for k in 0..5 {
+        let x = 5.5 + 0.5 * f64::from(k);
+        b.deco(
+            "halfbell horseshoe",
+            [x - 0.08, 1.6, YZ - 0.06],
+            [x + 0.08, 1.75, YZ],
+            StandardMaterial::hex(0x3a3a3c).with_metallic(0.8),
+        );
+    }
+    spot(
+        b,
+        "halfbell anvil spot",
+        [ax, 0.0, az - 0.8],
+        Vec3::Z,
+        SpotKind::Anvil,
+        "npc.bertil",
+        "hammer",
+        YARD,
+    );
+    // Mucking out three of the stalls.
+    let (x0, x1) = STABLE_X;
+    for k in [0, 2, 4] {
+        let x = x0 + (x1 - x0) * (f64::from(k) + 0.5) / 6.0;
+        spot(
+            b,
+            &format!("halfbell mucking {}", k / 2 + 1),
+            [x, 0.0, 8.6],
+            Vec3::Z,
+            SpotKind::Field,
+            HOUSEHOLD,
+            "hoe",
+            STABLE,
+        );
+    }
+    // The carter at his cart's wheel.
+    spot(
+        b,
+        "halfbell cart spot",
+        [-7.2, 0.0, -6.9],
+        Vec3::NEG_X,
+        SpotKind::Workbench,
+        HOUSEHOLD,
+        "hammer",
+        YARD,
+    );
+    // The wash copper on its fire.
+    let (wx, wz) = (-1.5, -9.3);
+    b.bx(
+        "halfbell copper hearth",
+        [wx - 0.55, 0.0, wz - 0.55],
+        [wx + 0.55, 0.45, wz + 0.55],
+        stone(),
+    );
+    prop(
+        b.c,
+        "halfbell wash copper",
+        Transform::from_translation(b.p(wx, 0.72, wz)),
+        Shape::Cylinder {
+            radius: 0.45,
+            height: 0.55,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xc07a52)
+            .with_metallic(0.9)
+            .with_roughness(0.35),
+    );
+    b.deco(
+        "halfbell copper fire",
+        [wx - 0.3, 0.2, wz + 0.5],
+        [wx + 0.3, 0.42, wz + 0.56],
+        StandardMaterial::hex(0x2a1a10).with_emissive([1.0, 0.42, 0.12], 2.5),
+    );
+    spot(
+        b,
+        "halfbell copper spot",
+        [wx, 0.0, wz + 0.9],
+        Vec3::NEG_Z,
+        SpotKind::Hearth,
+        HOUSEHOLD,
+        "cook",
+        YARD,
+    );
+    // The guards' posts inside the gate, looking out at the road.
+    for (k, z) in [-3.0, 3.0].into_iter().enumerate() {
+        spot(
+            b,
+            &format!("halfbell gate post {}", k + 1),
+            [-YX + 1.0, 0.0, z],
+            Vec3::NEG_X,
+            SpotKind::Post,
+            HOUSEHOLD,
+            "watch",
+            YARD,
+        );
+    }
 }
 
 #[cfg(test)]

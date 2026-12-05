@@ -1240,16 +1240,15 @@ mod tests {
         // Hidden in the cellar from the grey coats at the door; they set the house alight
         // going.
         app.update_n(30);
-        if quest(&mut app.world)["active"] == json!(["hiding"]) {
-            // The wardens' search ("wardens.search") ends; NPC AI says so after walking the
-            // rooms.
-            app.world.write_message(engine::world::StoryEvent {
-                kind: "searched".into(),
-                item: "wardens.search".into(),
-                ..Default::default()
-            });
-            app.update_n(10);
-        }
+        let q = quest(&mut app.world);
+        assert_eq!(q["active"], json!(["hiding"]), "{q}");
+        // The wardens' search ("wardens.search") ends; NPC AI says so after walking the rooms.
+        app.world.write_message(engine::world::StoryEvent {
+            kind: "searched".into(),
+            item: "wardens.search".into(),
+            ..Default::default()
+        });
+        app.update_n(10);
         let q = quest(&mut app.world);
         assert_eq!(q["active"], json!(["fire"]), "{q}");
         for went in ["door", "hidden"] {

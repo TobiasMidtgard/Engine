@@ -1,0 +1,2177 @@
+//! The West End: the village's own lane, where its people live. Ten cottages either side of a
+//! packed-earth lane on the flat green west of the market square (where the showcase's
+//! animation paddock is when its demos run), the smithy at the lane's mouth by the road from
+//! the square, the bakery across from it, a green in the middle with the well and the shrine,
+//! kitchen gardens behind the rows, lanterns along the lane.
+//!
+//! Every cottage is a seamless interior (a `Room` with a hinged door and glazed windows, so
+//! doors open with no loading), with a bed for each of its household, a hearth (the bakery an
+//! oven), a table with a seat for each, a chest, and what its trade needs (a loom, the reeve's
+//! desk, the healer's herb table). The NPC module's days use their spots ([`UseSpot`]): beds,
+//! hearths and seats are the household's (`household.<house>`), a worker's own place is theirs
+//! (`npc.<id>`), the green's benches, the well and the shrine are anyone's. The person records
+//! (`assets/records/rpg/people.json`) name each house as `westend.<house>`, its household
+//! `household.<house>`.
+//!
+//! The market square's five stalls (the showcase's plaza: cloth, potter, coppersmith,
+//! greengrocer, baker) get their keepers' places here too; alone on the yard's grass (`--yard`)
+//! the game puts up plain stand-in stalls at the same places.
+//!
+//! The lane is built in its own frame ([`LANE_YAW`]): +X runs up the lane to the road from the
+//! square, the north row's fronts face +Z, the south row's −Z. Everything is in the farm's
+//! frame and moved to the [`Site`].
+
+use engine::prelude::*;
+use engine::render::MaterialPreset;
+use engine::world::interior::PortalKind;
+use engine::world::{Saved, SpotKind, UseSpot};
+use engine_fire::rooms::{FireRoom, Lining};
+use engine_rpg::ItemContainer;
+
+use crate::builder::{Builder, boards, flags, plaster, roof_tiles, stone, timber};
+use crate::stage::{Site, mat, prop, stage_id};
+
+/// The lane's middle on the ground, in the farm's frame (world −75, 0, 70: the flat pad west of
+/// the market square).
+pub const WESTEND: DVec3 = DVec3::new(-200.0, 0.0, 105.0);
+/// How far the lane's frame is turned about Y, degrees: its +X runs up the lane toward the road
+/// from the square, which ends at the pad's north-east edge.
+pub const LANE_YAW: f32 = 41.0;
+/// The place's name (quests and places call it so).
+pub const WESTEND_NAME: &str = "westend";
+/// The market square's middle on the ground (the showcase's plaza, world 0, 0, 0), farm frame.
+pub const MARKET: DVec3 = DVec3::new(-125.0, 0.0, 35.0);
+/// Outdoor spots' areas (a block's `room` takes them as a prefix: "westend" is the whole lane).
+pub const LANE: &str = "westend.lane";
+pub const GREEN: &str = "westend.green";
+pub const GARDENS: &str = "westend.gardens";
+pub const SMITHY: &str = "westend.smithy";
+pub const MARKET_STALLS: &str = "market.stalls";
+/// The village watch, who keep the posts at the lane's mouth and on the square.
+pub const WATCH: &str = "faction.village_watch";
+/// A cottage's walls: to the eaves, and thick.
+const EAVES: f64 = 2.6;
+const WALL_T: f64 = 0.45;
+/// Where the smithy, the green's well and the shrine stand (the lane's frame).
+const SMITHY_AT: [f64; 2] = [21.0, -9.0];
+const WELL_AT: [f64; 2] = [-2.5, 6.5];
+const SHRINE_AT: [f64; 2] = [2.0, 13.0];
+/// The lane: from its west end to where it meets the road, and its half width.
+const LANE_X: (f64, f64) = (-28.0, 31.0);
+const LANE_HALF: f64 = 2.2;
+/// The stalls round the square: trade, angle (degrees, as the showcase lays them out: −90 is
+/// north), and whose (the keeper's household or own id). They stand 19.5 m from the fountain,
+/// their counters toward it.
+pub const STALLS: [(&str, f64, &str); 5] = [
+    ("cloth", -160.0, "household.penn"),
+    ("potter", -113.0, "household.tull"),
+    ("coppersmith", -67.0, "npc.corwen"),
+    ("greengrocer", -20.0, "household.saddler"),
+    ("baker", 160.0, "household.brisk"),
+];
+const STALL_R: f64 = 19.5;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Roof {
+    Thatch,
+    Tiles,
+}
+
+/// What a house holds besides beds, hearth and table.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Trade {
+    Home,
+    /// The bakery: an oven for a hearth, a kneading table.
+    Oven,
+    /// The carpenter's: a loom by the right wall (its seat `owner`'s) and a sawhorse in the
+    /// front yard.
+    Joinery(&'static str),
+    /// A desk under the right window, its seat `owner`'s.
+    Desk(&'static str),
+    /// The healer's herb table.
+    Herbs,
+    /// A potter's wheel in the front yard, its seat `owner`'s.
+    Wheel(&'static str),
+    /// A wash copper in the front yard and a chopping block by the woodpile.
+    Wash,
+}
+
+/// A cottage of the West End.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct House {
+    /// Its room is `westend.<id>`, its household `household.<id>`.
+    pub id: &'static str,
+    /// For maps.
+    pub name: &'static str,
+    /// Its middle on the ground, the lane's frame (x, z).
+    at: [f64; 2],
+    /// Which way its front faces, degrees about Y in the lane's frame (0: +Z).
+    yaw: f32,
+    /// Inside width (along the front) and depth, m.
+    inner: [f64; 2],
+    /// Beds: one for each of the household.
+    pub beds: usize,
+    roof: Roof,
+    trade: Trade,
+}
+
+impl House {
+    pub fn room(&self) -> String {
+        format!("{WESTEND_NAME}.{}", self.id)
+    }
+
+    pub fn household(&self) -> String {
+        format!("household.{}", self.id)
+    }
+
+    fn half(&self) -> (f64, f64) {
+        (self.inner[0] * 0.5, self.inner[1] * 0.5)
+    }
+
+    /// The door's middle along the front.
+    fn door_x(&self) -> f64 {
+        self.half().0 - 1.25
+    }
+
+    /// A point of the house (its own frame: front toward +Z) in the farm's frame.
+    pub fn point(&self, x: f64, y: f64, z: f64) -> DVec3 {
+        lane(self.at[0], self.at[1])
+            + (Quat::from_rotation_y((LANE_YAW + self.yaw).to_radians())
+                * Vec3::new(x as f32, y as f32, z as f32))
+            .as_dvec3()
+    }
+
+    /// Outside its door, a step out (farm frame).
+    pub fn doorstep(&self) -> DVec3 {
+        let (_, hz) = self.half();
+        self.point(self.door_x(), 0.0, hz + WALL_T + 1.0)
+    }
+}
+
+/// The cottages: the north row (fronts toward the lane, +Z), the south row (−Z), the two at
+/// the lane's west end (+X). The smithy stands at the north row's east end, the green between
+/// the Saddlers' and the reeve's.
+pub const HOUSES: [House; 10] = [
+    House {
+        id: "holm",
+        name: "The smith's house",
+        at: [11.5, -9.0],
+        yaw: 0.0,
+        inner: [6.4, 4.6],
+        beds: 3,
+        roof: Roof::Thatch,
+        trade: Trade::Home,
+    },
+    House {
+        id: "tull",
+        name: "The potter's house",
+        at: [1.5, -9.0],
+        yaw: 0.0,
+        inner: [5.8, 4.4],
+        beds: 2,
+        roof: Roof::Thatch,
+        trade: Trade::Wheel("npc.brannoc"),
+    },
+    House {
+        id: "wainer",
+        name: "The carpenter's house",
+        at: [-8.5, -9.0],
+        yaw: 0.0,
+        inner: [6.6, 4.8],
+        beds: 3,
+        roof: Roof::Tiles,
+        trade: Trade::Joinery("npc.mira"),
+    },
+    House {
+        id: "marsh",
+        name: "The Marshes' house",
+        at: [-18.5, -9.0],
+        yaw: 0.0,
+        inner: [6.4, 4.6],
+        beds: 3,
+        roof: Roof::Thatch,
+        trade: Trade::Home,
+    },
+    House {
+        id: "brisk",
+        name: "The bakery",
+        at: [21.0, 9.0],
+        yaw: 180.0,
+        inner: [6.8, 5.0],
+        beds: 2,
+        roof: Roof::Tiles,
+        trade: Trade::Oven,
+    },
+    House {
+        id: "saddler",
+        name: "The Saddlers' house",
+        at: [11.0, 9.0],
+        yaw: 180.0,
+        inner: [6.4, 4.6],
+        beds: 3,
+        roof: Roof::Thatch,
+        trade: Trade::Home,
+    },
+    House {
+        id: "penn",
+        name: "The reeve's house",
+        at: [-9.0, 9.0],
+        yaw: 180.0,
+        inner: [7.0, 5.0],
+        beds: 3,
+        roof: Roof::Tiles,
+        trade: Trade::Desk("npc.aldous"),
+    },
+    House {
+        id: "lowe",
+        name: "The Lowes' house",
+        at: [-19.5, 9.0],
+        yaw: 180.0,
+        inner: [7.4, 5.6],
+        beds: 4,
+        roof: Roof::Thatch,
+        trade: Trade::Wash,
+    },
+    House {
+        id: "vell",
+        name: "The healer's house",
+        at: [-31.0, -6.5],
+        yaw: 90.0,
+        inner: [6.0, 4.6],
+        beds: 2,
+        roof: Roof::Thatch,
+        trade: Trade::Herbs,
+    },
+    House {
+        id: "brand",
+        name: "The watch house",
+        at: [-31.0, 6.5],
+        yaw: 90.0,
+        inner: [6.4, 4.6],
+        beds: 3,
+        roof: Roof::Thatch,
+        trade: Trade::Home,
+    },
+];
+
+/// A point of the lane's frame in the farm's frame.
+pub fn lane(x: f64, z: f64) -> DVec3 {
+    WESTEND
+        + (Quat::from_rotation_y(LANE_YAW.to_radians()) * Vec3::new(x as f32, 0.0, z as f32))
+            .as_dvec3()
+}
+
+/// Where a West End place is, farm frame: a house (`westend.holm`: outside its door), the
+/// smithy, the green, the gardens, or the lane (`westend`). `None` if `at` isn't the West End.
+pub fn place(at: &str) -> Option<DVec3> {
+    let rest = at.strip_prefix(WESTEND_NAME)?;
+    if !(rest.is_empty() || rest.starts_with('.')) {
+        return None;
+    }
+    let id = rest.trim_start_matches('.');
+    if let Some(h) = HOUSES.iter().find(|h| h.id == id) {
+        return Some(h.doorstep());
+    }
+    Some(match id {
+        "smithy" => lane(SMITHY_AT[0], SMITHY_AT[1] + 4.0),
+        "green" => lane(WELL_AT[0] + 2.0, WELL_AT[1]),
+        "gardens" => lane(0.0, -15.0),
+        _ => lane(0.0, 0.0),
+    })
+}
+
+/// Where a stall's keeper stands, behind its counter facing the fountain (farm frame, on the
+/// paving in the Valley), and the way out from the fountain.
+pub fn stall_keeper(site: &Site, a_deg: f64) -> (DVec3, DVec3) {
+    let a = a_deg.to_radians();
+    let out = DVec3::new(a.cos(), 0.0, a.sin());
+    let floor = if site.valley { 0.2 } else { 0.0 };
+    (MARKET + out * (STALL_R + 0.35) + DVec3::Y * floor, out)
+}
+
+/// What the West End builds over, for the ground (no grass through floors) and maps: id, name,
+/// kind, middle (x, z), half size (x, z) and yaw (radians, as `Quat::from_rotation_y`), farm
+/// frame.
+pub struct Over {
+    pub id: String,
+    pub name: String,
+    pub kind: &'static str,
+    pub center: [f64; 2],
+    pub half: [f64; 2],
+    pub yaw: f64,
+}
+
+/// Everything the West End stands on ([`Over`]).
+pub fn built_over() -> Vec<Over> {
+    let yaw = |extra: f32| f64::from((LANE_YAW + extra).to_radians());
+    let at = |p: DVec3| [p.x, p.z];
+    let mut out = vec![Over {
+        id: "westend_lane".into(),
+        name: "The West End".into(),
+        kind: "path",
+        center: at(lane((LANE_X.0 + LANE_X.1) * 0.5, 0.0)),
+        half: [(LANE_X.1 - LANE_X.0) * 0.5, LANE_HALF],
+        yaw: yaw(0.0),
+    }];
+    for h in &HOUSES {
+        let (hx, hz) = h.half();
+        out.push(Over {
+            id: format!("westend_{}", h.id),
+            name: h.name.into(),
+            kind: "building",
+            center: at(lane(h.at[0], h.at[1])),
+            half: [hx + WALL_T + 0.3, hz + WALL_T + 0.3],
+            yaw: yaw(h.yaw),
+        });
+    }
+    out.push(Over {
+        id: "westend_smithy".into(),
+        name: "The smithy".into(),
+        kind: "building",
+        center: at(lane(SMITHY_AT[0], SMITHY_AT[1])),
+        half: [3.9, 2.9],
+        yaw: yaw(0.0),
+    });
+    out.push(Over {
+        id: "westend_shrine".into(),
+        name: "The shrine".into(),
+        kind: "building",
+        center: at(lane(SHRINE_AT[0], SHRINE_AT[1])),
+        half: [1.8, 1.2],
+        yaw: yaw(180.0),
+    });
+    out.push(Over {
+        id: "westend_well".into(),
+        name: "The West End well".into(),
+        kind: "well",
+        center: at(lane(WELL_AT[0], WELL_AT[1])),
+        half: [1.0, 1.0],
+        yaw: yaw(0.0),
+    });
+    for g in GARDEN_PLOTS {
+        out.push(Over {
+            id: format!("westend_garden_{}", g.0),
+            name: format!("{} garden", g.1),
+            kind: "field",
+            center: at(lane(g.2[0], g.2[1])),
+            half: g.3,
+            yaw: yaw(0.0),
+        });
+    }
+    out
+}
+
+/// The kitchen gardens behind the rows: whose (house id), a name, middle and half size (the
+/// lane's frame), how many places to hoe and whose they are.
+type Plot = (
+    &'static str,
+    &'static str,
+    [f64; 2],
+    [f64; 2],
+    usize,
+    &'static str,
+);
+const GARDEN_PLOTS: [Plot; 7] = [
+    (
+        "holm",
+        "The smith's",
+        [11.5, -16.5],
+        [3.0, 2.2],
+        1,
+        "household.holm",
+    ),
+    (
+        "tull",
+        "The potter's",
+        [1.5, -16.5],
+        [2.6, 2.2],
+        1,
+        "household.tull",
+    ),
+    (
+        "marsh",
+        "The Marshes'",
+        [-18.5, -17.0],
+        [3.6, 3.0],
+        3,
+        "household.marsh",
+    ),
+    (
+        "saddler",
+        "The Saddlers'",
+        [11.0, 16.5],
+        [3.4, 2.8],
+        3,
+        "household.saddler",
+    ),
+    (
+        "penn",
+        "The reeve's",
+        [-9.0, 16.5],
+        [3.0, 2.0],
+        1,
+        "household.penn",
+    ),
+    (
+        "lowe",
+        "The Lowes'",
+        [-19.5, 17.0],
+        [3.2, 2.4],
+        1,
+        "household.lowe",
+    ),
+    (
+        "vell",
+        "The healer's herb",
+        [-26.5, -13.5],
+        [2.6, 1.8],
+        2,
+        "household.vell",
+    ),
+];
+
+/// The West End and the stall keepers' places, in the world (after the farm has moved to its
+/// [`Site`]).
+pub fn build(world: &mut World) {
+    let site = world.get_resource::<Site>().copied().unwrap_or_default();
+    let mut queue = bevy_ecs::world::CommandQueue::default();
+    {
+        let mut commands = Commands::new(&mut queue, world);
+        {
+            let mut b = Builder {
+                c: &mut commands,
+                o: site.at(WESTEND),
+                yaw: LANE_YAW,
+            };
+            lane_and_green(&mut b);
+            gardens(&mut b);
+        }
+        for h in &HOUSES {
+            let mut b = Builder {
+                c: &mut commands,
+                o: site.at(lane(h.at[0], h.at[1])),
+                yaw: LANE_YAW + h.yaw,
+            };
+            house(&mut b, h);
+        }
+        smithy(&mut Builder {
+            c: &mut commands,
+            o: site.at(lane(SMITHY_AT[0], SMITHY_AT[1])),
+            yaw: LANE_YAW,
+        });
+        shrine(&mut Builder {
+            c: &mut commands,
+            o: site.at(lane(SHRINE_AT[0], SHRINE_AT[1])),
+            yaw: LANE_YAW + 180.0,
+        });
+        market(&mut commands, &site);
+        commands.spawn((
+            Name::new(WESTEND_NAME),
+            Transform::from_translation(site.at(WESTEND)),
+        ));
+    }
+    queue.apply(world);
+}
+
+/// An oak on the green and trees behind the gardens, from the foliage module (after its plugin
+/// has started).
+pub fn plant_trees(world: &mut World) {
+    let site = world.get_resource::<Site>().copied().unwrap_or_default();
+    for (k, (x, z, species, size)) in [
+        (-2.0, 12.0, "oak", 1.0),
+        (-8.0, -22.0, "rowan", 0.8),
+        (12.0, -21.5, "hazel", 0.85),
+        (16.0, 21.5, "birch", 0.8),
+        (-14.0, 22.0, "beech", 0.75),
+        (-26.0, -19.0, "alder", 0.8),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = site.at(lane(x, z));
+        let _ = engine::core::registry::call_api(
+            world,
+            "foliage.plant",
+            serde_json::json!({"species": species, "at": [at.x, at.y, at.z], "size": size, "seed": 900 + k}),
+        );
+    }
+}
+
+fn thatch() -> StandardMaterial {
+    mat(MaterialPreset::Bark, [0.86, 0.72, 0.46]).with_roughness(1.0)
+}
+
+fn earth() -> StandardMaterial {
+    mat(MaterialPreset::ForestSoil, [0.62, 0.52, 0.42])
+}
+
+fn greens() -> StandardMaterial {
+    mat(MaterialPreset::Grass, [0.45, 0.62, 0.3]).with_roughness(0.9)
+}
+
+fn iron() -> StandardMaterial {
+    StandardMaterial::hex(0x2c2c2e)
+        .with_metallic(0.85)
+        .with_roughness(0.45)
+}
+
+fn copper() -> StandardMaterial {
+    StandardMaterial::hex(0xc07a52)
+        .with_metallic(0.9)
+        .with_roughness(0.35)
+}
+
+fn embers() -> StandardMaterial {
+    StandardMaterial::hex(0x2a1a10).with_emissive([1.0, 0.42, 0.12], 2.5)
+}
+
+/// Low and high corners of a box from two opposite corners in any order.
+fn corners(a: [f64; 3], b: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (
+        [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2])],
+        [a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])],
+    )
+}
+
+/// A spot in a builder's frame.
+#[allow(clippy::too_many_arguments)]
+fn spot(
+    b: &mut Builder,
+    name: &str,
+    at: [f64; 3],
+    facing: Vec3,
+    kind: SpotKind,
+    owner: &str,
+    action: &str,
+    room: &str,
+    hours: [f32; 2],
+) {
+    b.spot(
+        name,
+        at,
+        facing,
+        UseSpot {
+            kind,
+            owner: owner.into(),
+            hours,
+            action: action.into(),
+            room: room.into(),
+        },
+    );
+}
+
+/// The lane, the green's well, the lanterns, the watch's post at the lane's mouth.
+fn lane_and_green(b: &mut Builder) {
+    b.deco(
+        "westend lane",
+        [LANE_X.0, 0.0, -LANE_HALF],
+        [LANE_X.1, 0.025, LANE_HALF],
+        earth(),
+    );
+    // A path from each door to the lane.
+    for h in &HOUSES {
+        let (_, hz) = h.half();
+        let a = h.point(h.door_x(), 0.0, hz + WALL_T);
+        let local = |p: DVec3| {
+            let v = (Quat::from_rotation_y(-LANE_YAW.to_radians()) * (p - WESTEND).as_vec3())
+                .as_dvec3();
+            [v.x, v.z]
+        };
+        let [x, z] = local(a);
+        if h.yaw == 90.0 {
+            b.deco(
+                "westend door path",
+                [x, 0.0, z - 0.6],
+                [LANE_X.0 + 0.5, 0.02, z + 0.6],
+                earth(),
+            );
+        } else {
+            let to = LANE_HALF.copysign(z);
+            let (lo, hi) = corners([x - 0.6, 0.0, z], [x + 0.6, 0.02, to]);
+            b.deco("westend door path", lo, hi, earth());
+        }
+    }
+    // The well: a stone ring under a little roof on two posts, a windlass.
+    let [wx, wz] = WELL_AT;
+    b.bx(
+        "westend well",
+        [wx - 0.8, 0.0, wz - 0.8],
+        [wx + 0.8, 0.8, wz + 0.8],
+        stone(),
+    );
+    b.deco(
+        "westend well water",
+        [wx - 0.55, 0.62, wz - 0.55],
+        [wx + 0.55, 0.64, wz + 0.55],
+        StandardMaterial::hex(0x14232a).with_roughness(0.05),
+    );
+    for x in [wx - 0.85, wx + 0.85] {
+        b.bx(
+            "westend well post",
+            [x - 0.07, 0.8, wz - 0.07],
+            [x + 0.07, 2.4, wz + 0.07],
+            timber(),
+        );
+    }
+    b.deco(
+        "westend well roof",
+        [wx - 1.2, 2.4, wz - 1.1],
+        [wx + 1.2, 2.5, wz + 1.1],
+        roof_tiles(),
+    );
+    b.deco(
+        "westend well windlass",
+        [wx - 0.8, 1.8, wz - 0.05],
+        [wx + 0.8, 1.9, wz + 0.05],
+        timber(),
+    );
+    // Folk stand about the well and talk.
+    for (k, (dx, dz)) in [(1.35, 0.0), (0.0, 1.35), (-1.35, 0.0)]
+        .into_iter()
+        .enumerate()
+    {
+        spot(
+            b,
+            &format!("westend well lean {}", k + 1),
+            [wx + dx, 0.0, wz + dz],
+            Vec3::new(-dx as f32, 0.0, -dz as f32),
+            SpotKind::Lean,
+            "",
+            "lean",
+            GREEN,
+            [6.0, 22.0],
+        );
+    }
+    // Lanterns on posts along the lane.
+    for (k, (x, z)) in [(15.0, 2.9), (-3.0, -2.9), (-21.0, 2.9)]
+        .into_iter()
+        .enumerate()
+    {
+        b.bx(
+            "westend lantern post",
+            [x - 0.08, 0.0, z - 0.08],
+            [x + 0.08, 2.6, z + 0.08],
+            timber(),
+        );
+        b.deco(
+            "westend lantern",
+            [x - 0.14, 2.3, z - 0.14],
+            [x + 0.14, 2.62, z + 0.14],
+            StandardMaterial::hex(0x3a2a18).with_emissive([1.0, 0.66, 0.32], 3.0),
+        );
+        b.light(
+            &format!("westend lantern light {}", k + 1),
+            [x, 2.3, z],
+            650.0,
+            10.0,
+            [1.0, 0.64, 0.32],
+        );
+    }
+    // The watch's post at the lane's mouth, looking down the road to the square.
+    spot(
+        b,
+        "westend watch post",
+        [28.5, 0.0, -3.0],
+        Vec3::X,
+        SpotKind::Post,
+        WATCH,
+        "watch",
+        LANE,
+        [0.0, 0.0],
+    );
+}
+
+/// The kitchen gardens behind the rows: dark beds with rows of greens, places to hoe.
+fn gardens(b: &mut Builder) {
+    for (id, _, c, half, places, owner) in GARDEN_PLOTS {
+        let [cx, cz] = c;
+        let [hx, hz] = half;
+        b.deco(
+            &format!("westend garden {id}"),
+            [cx - hx, 0.0, cz - hz],
+            [cx + hx, 0.05, cz + hz],
+            mat(MaterialPreset::ForestSoil, [0.42, 0.34, 0.28]),
+        );
+        // Rows across the plot, along X.
+        let rows = ((hz * 2.0) / 0.9).floor().max(1.0) as usize;
+        for r in 0..rows {
+            let z = cz - hz + 0.45 + r as f64 * 0.9;
+            b.deco(
+                "westend garden row",
+                [cx - hx + 0.3, 0.05, z - 0.14],
+                [cx + hx - 0.3, 0.2, z + 0.14],
+                greens(),
+            );
+        }
+        for k in 0..places {
+            // Along the plot's lane-side edge, hoeing along the rows.
+            let x = cx - hx + 0.6 + (2.0 * hx - 1.2) * (k as f64 + 0.5) / places as f64;
+            let z = cz - hz + 0.9 + 0.9 * (k % 2) as f64;
+            spot(
+                b,
+                &format!("westend garden {id} {}", k + 1),
+                [x, 0.0, z],
+                Vec3::X,
+                SpotKind::Field,
+                owner,
+                "hoe",
+                GARDENS,
+                [0.0, 0.0],
+            );
+        }
+    }
+}
+
+/// A cottage in its own frame (front toward +Z): stone course and whitewashed walls under a
+/// thatched or tiled roof, the door, windows front, back and right, the hearth (or oven) in
+/// the back right corner, beds along the left wall, a table with its seats, a chest, and what
+/// the house's trade needs.
+fn house(b: &mut Builder, h: &House) {
+    let (hx, hz) = h.half();
+    let t = WALL_T;
+    let room = h.room();
+    let r = room.as_str();
+    let hh = h.household();
+    let name = |what: &str| format!("westend {} {what}", h.id);
+    b.room(
+        r,
+        &[([-hx, 0.0, -hz], [hx, EAVES, hz])],
+        FireRoom {
+            lining: Lining::Plaster,
+            lining_kg_m2: 4.0,
+            pace: 3.0,
+        },
+        -1.0,
+    );
+    let dx = h.door_x();
+    let wx = -hx * 0.45;
+    let course = 0.45;
+    // The front: the door and a window.
+    b.wall(
+        &name("wall"),
+        2,
+        hz + t * 0.5,
+        (-hx - t, hx + t),
+        (0.0, course),
+        t,
+        &[[dx - 0.55, dx + 0.55, 0.0, course]],
+        stone(),
+        None,
+    );
+    b.wall(
+        &name("wall"),
+        2,
+        hz + t * 0.5,
+        (-hx - t, hx + t),
+        (course, EAVES),
+        t,
+        &[
+            [dx - 0.55, dx + 0.55, course, 2.1],
+            [wx - 0.5, wx + 0.5, 1.0, 1.95],
+        ],
+        plaster(),
+        None,
+    );
+    // The back with a window; the sides, a window on the right.
+    b.wall(
+        &name("wall"),
+        2,
+        -hz - t * 0.5,
+        (-hx - t, hx + t),
+        (0.0, course),
+        t,
+        &[],
+        stone(),
+        None,
+    );
+    b.wall(
+        &name("wall"),
+        2,
+        -hz - t * 0.5,
+        (-hx - t, hx + t),
+        (course, EAVES),
+        t,
+        &[[-0.3, 0.7, 1.0, 1.95]],
+        plaster(),
+        None,
+    );
+    for (x, holes) in [
+        (-hx - t * 0.5, vec![]),
+        (hx + t * 0.5, vec![[-0.2, 0.8, 1.0, 1.95]]),
+    ] {
+        b.wall(
+            &name("wall"),
+            0,
+            x,
+            (-hz, hz),
+            (0.0, course),
+            t,
+            &[],
+            stone(),
+            None,
+        );
+        b.wall(
+            &name("wall"),
+            0,
+            x,
+            (-hz, hz),
+            (course, EAVES),
+            t,
+            &holes,
+            plaster(),
+            None,
+        );
+    }
+    b.window(
+        &name("front window"),
+        [wx, 1.475, hz + t * 0.5],
+        0.0,
+        [0.5, 0.475],
+        ("", r),
+    );
+    b.window(
+        &name("back window"),
+        [0.2, 1.475, -hz - t * 0.5],
+        180.0,
+        [0.5, 0.475],
+        ("", r),
+    );
+    b.window(
+        &name("side window"),
+        [hx + t * 0.5, 1.475, 0.3],
+        90.0,
+        [0.5, 0.475],
+        ("", r),
+    );
+    b.door(
+        &name("door"),
+        [dx, 1.05, hz + t * 0.5],
+        0.0,
+        [0.55, 1.05],
+        100.0,
+        false,
+        ("", r),
+    );
+    // Timber framing outside: corner posts, the wall plates under the eaves, studs either side
+    // of the front window.
+    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        let (x, z) = (sx * (hx + t), sz * (hz + t));
+        b.deco(
+            &name("corner post"),
+            [x - 0.1, course, z - 0.1],
+            [x + 0.1, EAVES, z + 0.1],
+            timber(),
+        );
+    }
+    for s in [-1.0, 1.0] {
+        let (lo, hi) = corners(
+            [-hx - t - 0.1, EAVES - 0.2, s * (hz + t - 0.05)],
+            [hx + t + 0.1, EAVES + 0.4, s * (hz + t + 0.1)],
+        );
+        b.deco(&name("wall plate"), lo, hi, timber());
+    }
+    for x in [wx - 0.62, wx + 0.62] {
+        b.deco(
+            &name("stud"),
+            [x - 0.07, course, hz + t - 0.02],
+            [x + 0.07, EAVES - 0.2, hz + t + 0.06],
+            timber(),
+        );
+    }
+    b.deco(
+        &name("doorstep"),
+        [dx - 0.65, 0.0, hz + t],
+        [dx + 0.65, 0.08, hz + t + 0.5],
+        flags(),
+    );
+    // Floor, ceiling, two beams.
+    b.bx(&name("floor"), [-hx, -0.05, -hz], [hx, 0.06, hz], boards());
+    b.deco(
+        &name("ceiling"),
+        [-hx, EAVES - 0.04, -hz],
+        [hx, EAVES, hz],
+        boards(),
+    );
+    for z in [-hz * 0.4, hz * 0.4] {
+        b.deco(
+            &name("beam"),
+            [-hx, EAVES - 0.22, z - 0.09],
+            [hx, EAVES - 0.04, z + 0.09],
+            timber(),
+        );
+    }
+    roof(b, h);
+    // The hearth (or the bakery's oven) in the back right corner, its chimney.
+    if h.trade == Trade::Oven {
+        b.bx(
+            &name("oven base"),
+            [hx - 1.9, 0.0, -hz],
+            [hx - 0.1, 0.75, -hz + 1.5],
+            stone(),
+        );
+        prop(
+            b.c,
+            &name("oven"),
+            Transform::from_translation(b.p(hx - 1.0, 0.75, -hz + 0.75))
+                .with_rotation(b.turn())
+                .with_scale(Vec3::new(1.0, 0.7, 0.85)),
+            Shape::Sphere {
+                radius: 0.85,
+                segments: 0,
+            },
+            mat(MaterialPreset::Plaster, [0.78, 0.6, 0.48]),
+        );
+        b.deco(
+            &name("oven mouth"),
+            [hx - 1.3, 0.78, -hz + 1.38],
+            [hx - 0.7, 1.08, -hz + 1.5],
+            embers(),
+        );
+        b.light(
+            &name("oven glow"),
+            [hx - 1.0, 0.9, -hz + 1.9],
+            1300.0,
+            7.0,
+            [1.0, 0.5, 0.22],
+        );
+        spot(
+            b,
+            &name("oven spot"),
+            [hx - 1.0, 0.0, -hz + 2.1],
+            Vec3::NEG_Z,
+            SpotKind::Hearth,
+            &hh,
+            "cook",
+            r,
+            [0.0, 0.0],
+        );
+        // The kneading table along the right wall, loaves on it and on a shelf.
+        b.furniture(
+            &name("kneading table"),
+            [hx - 0.75, 0.0, 0.1],
+            [hx - 0.1, 0.85, 1.7],
+            25.0,
+            true,
+        );
+        spot(
+            b,
+            &name("kneading spot"),
+            [hx - 1.15, 0.0, 0.9],
+            Vec3::X,
+            SpotKind::Workbench,
+            &hh,
+            "chop",
+            r,
+            [0.0, 0.0],
+        );
+        for (k, z) in [0.35, 0.75, 1.15, 1.5].into_iter().enumerate() {
+            prop(
+                b.c,
+                &name("loaf"),
+                Transform::from_translation(b.p(hx - 0.42, 0.92, z)).with_scale(Vec3::new(
+                    0.8,
+                    0.5,
+                    1.0 + 0.1 * k as f32,
+                )),
+                Shape::Sphere {
+                    radius: 0.14,
+                    segments: 0,
+                },
+                StandardMaterial::hex(0xa8642c).with_roughness(0.8),
+            );
+        }
+        b.bx(
+            &name("chimney"),
+            [hx - 1.25, 1.2, -hz - 0.1],
+            [hx - 0.65, EAVES + 2.8, -hz + 0.5],
+            stone(),
+        );
+    } else {
+        b.bx(
+            &name("hearth"),
+            [hx - 1.3, 0.0, -hz],
+            [hx, 0.9, -hz + 0.75],
+            stone(),
+        );
+        b.deco(
+            &name("hearth fire"),
+            [hx - 1.05, 0.9, -hz + 0.05],
+            [hx - 0.25, 1.15, -hz + 0.5],
+            embers(),
+        );
+        b.deco(
+            &name("chimney breast"),
+            [hx - 1.2, 1.15, -hz],
+            [hx - 0.1, EAVES, -hz + 0.6],
+            stone(),
+        );
+        b.light(
+            &name("hearth glow"),
+            [hx - 0.65, 1.2, -hz + 1.1],
+            1100.0,
+            7.0,
+            [1.0, 0.52, 0.24],
+        );
+        spot(
+            b,
+            &name("hearth spot"),
+            [hx - 0.65, 0.0, -hz + 1.3],
+            Vec3::NEG_Z,
+            SpotKind::Hearth,
+            &hh,
+            "",
+            r,
+            [0.0, 0.0],
+        );
+        b.bx(
+            &name("chimney"),
+            [hx - 1.0, EAVES, -hz - 0.1],
+            [hx - 0.35, EAVES + 2.6, -hz + 0.5],
+            stone(),
+        );
+    }
+    // Beds along the left wall, heads to it.
+    for k in 0..h.beds {
+        let z = -hz + 0.55 + k as f64 * 1.15;
+        b.furniture(
+            &name("bed"),
+            [-hx, 0.0, z - 0.45],
+            [-hx + 2.0, 0.3, z + 0.45],
+            20.0,
+            true,
+        );
+        b.deco(
+            &name("blanket"),
+            [-hx + 0.35, 0.3, z - 0.43],
+            [-hx + 1.98, 0.46, z + 0.43],
+            StandardMaterial::hex([0x7a3b2e, 0x3e5a4a, 0x6a4a2a, 0x4a4a6a][k % 4])
+                .with_roughness(0.95),
+        );
+        b.deco(
+            &name("bolster"),
+            [-hx + 0.05, 0.3, z - 0.4],
+            [-hx + 0.35, 0.52, z + 0.4],
+            StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
+        );
+        spot(
+            b,
+            &format!("westend {} bed {}", h.id, k + 1),
+            [-hx + 1.0, 0.0, z],
+            Vec3::X,
+            SpotKind::Bed,
+            &hh,
+            "sleep",
+            r,
+            [0.0, 0.0],
+        );
+    }
+    // The table, a stool and a place at it for each of the household.
+    let (tx, tz) = (0.35, 0.0);
+    b.furniture(
+        &name("table"),
+        [tx - 0.6, 0.0, tz - 0.42],
+        [tx + 0.6, 0.76, tz + 0.42],
+        20.0,
+        true,
+    );
+    let seats = [(-0.3, -1.0), (-0.3, 1.0), (0.3, -1.0), (0.3, 1.0)];
+    for (k, (along, side)) in seats.into_iter().take(h.beds.clamp(2, 4)).enumerate() {
+        let (x, z) = (tx + along, tz + side * 0.72);
+        prop(
+            b.c,
+            &name("stool"),
+            Transform::from_translation(b.p(x, 0.225, z)),
+            Shape::Cylinder {
+                radius: 0.17,
+                height: 0.45,
+                segments: 0,
+            },
+            timber(),
+        );
+        spot(
+            b,
+            &format!("westend {} seat {}", h.id, k + 1),
+            [x, 0.0, tz + side * 0.34],
+            Vec3::new(0.0, 0.0, -side as f32),
+            SpotKind::Chair,
+            &hh,
+            "sit",
+            r,
+            [0.0, 0.0],
+        );
+    }
+    b.light(&name("lamp"), [tx, 2.2, tz], 320.0, 6.0, [1.0, 0.7, 0.4]);
+    // A shelf with jars on the back wall, the chest in the front left corner.
+    b.deco(
+        &name("shelf"),
+        [-0.7, 1.55, -hz],
+        [0.5, 1.6, -hz + 0.28],
+        boards(),
+    );
+    for (k, x) in [-0.5, -0.2, 0.15].into_iter().enumerate() {
+        prop(
+            b.c,
+            &name("jar"),
+            Transform::from_translation(b.p(x, 1.72, -hz + 0.14)),
+            Shape::Cylinder {
+                radius: 0.08,
+                height: 0.22 + 0.04 * k as f32,
+                segments: 0,
+            },
+            StandardMaterial::hex([0x8a4a2a, 0x5a6a4a, 0x9a7a4a][k]).with_roughness(0.6),
+        );
+    }
+    let chest = b.bx(
+        &name("chest"),
+        [-hx + 0.05, 0.0, hz - 0.6],
+        [-hx + 0.95, 0.5, hz - 0.05],
+        timber(),
+    );
+    b.c.entity(chest).insert((
+        ItemContainer::with_loot("Chest", "valley_farm_chest"),
+        stage_id(&name("chest")),
+        Saved,
+    ));
+    // A bench under the front window: the household sits out on summer evenings.
+    b.deco(
+        &name("bench"),
+        [wx - 0.7, 0.0, hz + t + 0.12],
+        [wx + 0.7, 0.45, hz + t + 0.5],
+        timber(),
+    );
+    spot(
+        b,
+        &name("bench spot"),
+        [wx, 0.0, hz + t + 0.7],
+        Vec3::Z,
+        SpotKind::Chair,
+        &hh,
+        "sit",
+        LANE,
+        [0.0, 0.0],
+    );
+    trade(b, h);
+}
+
+/// The roof: two pitches with the ridge along the front, gable ends, a ridge roll on thatch.
+fn roof(b: &mut Builder, h: &House) {
+    let (hx, hz) = h.half();
+    let t = WALL_T;
+    let (ox, oz) = (hx + t + 0.45, hz + t + 0.55);
+    let (rise, thick, m) = match h.roof {
+        Roof::Thatch => (2.1, 0.38, thatch()),
+        Roof::Tiles => (1.7, 0.14, roof_tiles()),
+    };
+    let a = (rise / oz).atan() as f32;
+    let len = ((oz * oz + rise * rise).sqrt() + 0.15) as f32;
+    for s in [-1.0_f64, 1.0] {
+        prop(
+            b.c,
+            &format!("westend {} roof", h.id),
+            Transform::from_translation(b.p(
+                0.0,
+                EAVES + rise * 0.5 - 0.1 + thick * 0.5,
+                s * oz * 0.5,
+            ))
+            .with_rotation(b.turn() * Quat::from_rotation_x(s as f32 * a)),
+            Shape::Cuboid {
+                size: [(ox * 2.0) as f32, thick as f32, len],
+            },
+            m,
+        );
+    }
+    let ridge_y = EAVES + rise - 0.1 + thick * 0.6;
+    match h.roof {
+        Roof::Thatch => {
+            prop(
+                b.c,
+                &format!("westend {} ridge", h.id),
+                Transform::from_translation(b.p(0.0, ridge_y, 0.0))
+                    .with_rotation(b.turn() * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+                Shape::Cylinder {
+                    radius: 0.24,
+                    height: (ox * 2.0) as f32,
+                    segments: 0,
+                },
+                thatch(),
+            );
+        }
+        Roof::Tiles => {
+            b.deco(
+                &format!("westend {} ridge", h.id),
+                [-ox, ridge_y - 0.08, -0.16],
+                [ox, ridge_y + 0.06, 0.16],
+                roof_tiles(),
+            );
+        }
+    }
+    // The gables: plaster stepped up under the pitches.
+    for s in [-1.0_f64, 1.0] {
+        for k in 0..6 {
+            let f = (k as f64 + 0.5) / 6.0;
+            let w = (hz + t) * (1.0 - f) + 0.1;
+            let y = EAVES + rise * k as f64 / 6.0;
+            let (lo, hi) = corners([s * hx, y, -w], [s * (hx + t), y + rise / 6.0, w]);
+            b.deco(&format!("westend {} gable", h.id), lo, hi, plaster());
+        }
+    }
+}
+
+/// What a house's trade puts in it or in front of it.
+fn trade(b: &mut Builder, h: &House) {
+    let (hx, hz) = h.half();
+    let t = WALL_T;
+    let room = h.room();
+    let r = room.as_str();
+    let hh = h.household();
+    let name = |what: &str| format!("westend {} {what}", h.id);
+    let yard = hz + t;
+    match h.trade {
+        Trade::Home | Trade::Oven => {}
+        Trade::Joinery(owner) => {
+            // A loom by the right wall in front of the side window, a cloth on it.
+            for (z0, z1) in [(0.9, 1.0), (1.9, 2.0)] {
+                b.deco(
+                    &name("loom post"),
+                    [hx - 0.75, 0.0, z0],
+                    [hx - 0.65, 1.7, z1],
+                    timber(),
+                );
+            }
+            b.deco(
+                &name("loom cloth"),
+                [hx - 0.72, 0.7, 1.0],
+                [hx - 0.68, 1.5, 1.9],
+                StandardMaterial::hex(0x5a3a6a).with_roughness(0.95),
+            );
+            b.deco(
+                &name("loom beam"),
+                [hx - 0.75, 0.75, 0.95],
+                [hx - 0.35, 0.82, 1.95],
+                timber(),
+            );
+            spot(
+                b,
+                &name("loom seat"),
+                [hx - 1.1, 0.0, 1.45],
+                Vec3::X,
+                SpotKind::Chair,
+                owner,
+                "sit",
+                r,
+                [0.0, 0.0],
+            );
+            // A sawhorse and planks in the front yard.
+            let (x, z) = (h.door_x() + 1.1, yard + 2.0);
+            b.bx(
+                &name("sawhorse"),
+                [x - 0.6, 0.0, z - 0.2],
+                [x + 0.6, 0.7, z + 0.2],
+                boards(),
+            );
+            b.deco(
+                &name("planks"),
+                [x - 1.0, 0.7, z - 0.12],
+                [x + 1.0, 0.76, z + 0.12],
+                boards(),
+            );
+            spot(
+                b,
+                &name("sawhorse spot"),
+                [x, 0.0, z + 0.75],
+                Vec3::NEG_Z,
+                SpotKind::Workbench,
+                &hh,
+                "chop",
+                LANE,
+                [0.0, 0.0],
+            );
+        }
+        Trade::Desk(owner) => {
+            b.furniture(
+                &name("desk"),
+                [hx - 0.7, 0.0, -0.2],
+                [hx - 0.05, 0.78, 1.0],
+                15.0,
+                true,
+            );
+            b.deco(
+                &name("ledger"),
+                [hx - 0.5, 0.78, 0.2],
+                [hx - 0.2, 0.83, 0.6],
+                StandardMaterial::hex(0x5a2a1a).with_roughness(0.7),
+            );
+            spot(
+                b,
+                &name("desk seat"),
+                [hx - 1.1, 0.0, 0.4],
+                Vec3::X,
+                SpotKind::Chair,
+                owner,
+                "sit",
+                r,
+                [0.0, 0.0],
+            );
+        }
+        Trade::Herbs => {
+            b.furniture(
+                &name("herb table"),
+                [hx - 0.7, 0.0, -0.2],
+                [hx - 0.05, 0.85, 1.2],
+                15.0,
+                true,
+            );
+            for k in 0..5 {
+                let x = -1.4 + 0.55 * k as f64;
+                b.deco(
+                    &name("drying herbs"),
+                    [x - 0.08, EAVES - 0.75, -hz * 0.4 - 0.08],
+                    [x + 0.08, EAVES - 0.22, -hz * 0.4 + 0.08],
+                    StandardMaterial::hex([0x5a6a3a, 0x7a6a3a, 0x4a5a2a][k % 3])
+                        .with_roughness(1.0),
+                );
+            }
+            spot(
+                b,
+                &name("herb table spot"),
+                [hx - 1.1, 0.0, 0.5],
+                Vec3::X,
+                SpotKind::Workbench,
+                &hh,
+                "chop",
+                r,
+                [0.0, 0.0],
+            );
+        }
+        Trade::Wheel(owner) => {
+            // The potter's wheel in the front yard, pots drying on a plank.
+            let (x, z) = (-hx + 0.4, yard + 2.0);
+            b.bx(
+                &name("wheel stand"),
+                [x - 0.3, 0.0, z - 0.3],
+                [x + 0.3, 0.55, z + 0.3],
+                boards(),
+            );
+            prop(
+                b.c,
+                &name("wheel"),
+                Transform::from_translation(b.p(x, 0.6, z)),
+                Shape::Cylinder {
+                    radius: 0.32,
+                    height: 0.06,
+                    segments: 0,
+                },
+                timber(),
+            );
+            prop(
+                b.c,
+                &name("clay"),
+                Transform::from_translation(b.p(x, 0.72, z)),
+                Shape::Cylinder {
+                    radius: 0.12,
+                    height: 0.18,
+                    segments: 0,
+                },
+                StandardMaterial::hex(0x9a5a3a).with_roughness(0.7),
+            );
+            spot(
+                b,
+                &name("wheel seat"),
+                [x, 0.0, z + 0.4],
+                Vec3::NEG_Z,
+                SpotKind::Chair,
+                owner,
+                "sit",
+                LANE,
+                [0.0, 0.0],
+            );
+            b.deco(
+                &name("drying plank"),
+                [x + 1.0, 0.5, z - 0.2],
+                [x + 2.4, 0.55, z + 0.2],
+                boards(),
+            );
+            for k in 0..4 {
+                prop(
+                    b.c,
+                    &name("drying pot"),
+                    Transform::from_translation(b.p(x + 1.15 + 0.35 * k as f64, 0.67, z)),
+                    Shape::Cylinder {
+                        radius: 0.1,
+                        height: 0.24,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0xa8704a).with_roughness(0.8),
+                );
+            }
+        }
+        Trade::Wash => {
+            // The wash copper on its fire in the front yard.
+            let (x, z) = (-hx + 1.0, yard + 1.9);
+            b.bx(
+                &name("copper hearth"),
+                [x - 0.55, 0.0, z - 0.55],
+                [x + 0.55, 0.45, z + 0.55],
+                stone(),
+            );
+            prop(
+                b.c,
+                &name("wash copper"),
+                Transform::from_translation(b.p(x, 0.72, z)),
+                Shape::Cylinder {
+                    radius: 0.45,
+                    height: 0.55,
+                    segments: 0,
+                },
+                copper(),
+            );
+            b.deco(
+                &name("copper fire"),
+                [x - 0.3, 0.2, z + 0.5],
+                [x + 0.3, 0.42, z + 0.56],
+                embers(),
+            );
+            spot(
+                b,
+                &name("copper spot"),
+                [x, 0.0, z + 0.9],
+                Vec3::NEG_Z,
+                SpotKind::Hearth,
+                &hh,
+                "cook",
+                LANE,
+                [0.0, 0.0],
+            );
+            // The woodpile against the right wall outside, the chopping block in front of it.
+            b.bx(
+                &name("woodpile"),
+                [hx + t + 0.05, 0.0, -hz],
+                [hx + t + 0.95, 1.1, hz * 0.4],
+                mat(MaterialPreset::Bark, [0.62, 0.5, 0.38]),
+            );
+            let (cx, cz) = (hx + t + 0.55, hz * 0.4 + 1.0);
+            prop(
+                b.c,
+                &name("chopping block"),
+                Transform::from_translation(b.p(cx, 0.28, cz)),
+                Shape::Cylinder {
+                    radius: 0.3,
+                    height: 0.55,
+                    segments: 0,
+                },
+                mat(MaterialPreset::Bark, [0.8, 0.7, 0.6]),
+            );
+            spot(
+                b,
+                &name("chopping spot"),
+                [cx, 0.0, cz + 0.7],
+                Vec3::NEG_Z,
+                SpotKind::Workbench,
+                &hh,
+                "chop",
+                LANE,
+                [0.0, 0.0],
+            );
+        }
+    }
+}
+
+/// The smithy at the lane's mouth (its own frame, open front toward +Z): stone back wall,
+/// plank sides, a tiled roof on posts, the forge with its hood and chimney, the anvil, the
+/// quench trough, the grindstone, a bench along the right wall.
+fn smithy(b: &mut Builder) {
+    let (hx, hz) = (3.6, 2.6);
+    let h = 2.8;
+    b.room(
+        SMITHY,
+        &[([-hx + 0.25, 0.0, -hz + 0.5], [hx - 0.1, h, hz])],
+        FireRoom {
+            lining: Lining::Stone,
+            lining_kg_m2: 0.0,
+            pace: 3.0,
+        },
+        -0.4,
+    );
+    b.portal(
+        "westend smithy front",
+        [0.0, h * 0.5, hz],
+        0.0,
+        false,
+        [hx as f32 - 0.2, h as f32 * 0.5],
+        PortalKind::Opening,
+        1.0,
+        ("", SMITHY),
+    );
+    b.deco(
+        "westend smithy floor",
+        [-hx, 0.0, -hz],
+        [hx, 0.03, hz],
+        mat(MaterialPreset::ForestSoil, [0.4, 0.36, 0.32]),
+    );
+    b.wall(
+        "westend smithy wall",
+        2,
+        -hz + 0.25,
+        (-hx, hx),
+        (0.0, h),
+        0.5,
+        &[],
+        stone(),
+        None,
+    );
+    for (x, top) in [(-hx + 0.1, h), (hx - 0.1, 1.2)] {
+        b.wall(
+            "westend smithy side",
+            0,
+            x,
+            (-hz + 0.5, hz - 0.2),
+            (0.0, top),
+            0.15,
+            &[],
+            boards(),
+            None,
+        );
+    }
+    for x in [-hx + 0.1, 0.0, hx - 0.1] {
+        b.bx(
+            "westend smithy post",
+            [x - 0.12, 0.0, hz - 0.32],
+            [x + 0.12, h, hz - 0.08],
+            timber(),
+        );
+    }
+    b.deco(
+        "westend smithy plate",
+        [-hx - 0.1, h - 0.2, hz - 0.35],
+        [hx + 0.1, h + 0.05, hz - 0.05],
+        timber(),
+    );
+    // A tiled roof, both pitches, the ridge along the front.
+    let (ox, oz, rise) = (hx + 0.4, hz + 0.5, 1.3);
+    let a = (rise / oz).atan() as f32;
+    let len = ((oz * oz + rise * rise).sqrt() + 0.15) as f32;
+    for s in [-1.0_f64, 1.0] {
+        prop(
+            b.c,
+            "westend smithy roof",
+            Transform::from_translation(b.p(0.0, h + rise * 0.5, s * oz * 0.5))
+                .with_rotation(b.turn() * Quat::from_rotation_x(s as f32 * a)),
+            Shape::Cuboid {
+                size: [(ox * 2.0) as f32, 0.14, len],
+            },
+            roof_tiles(),
+        );
+        for k in 0..4 {
+            let f = (k as f64 + 0.5) / 4.0;
+            let w = hz * (1.0 - f) + 0.1;
+            let y = h + rise * k as f64 / 4.0;
+            let (lo, hi) = corners(
+                [s * (hx - 0.18), y, -w],
+                [s * (hx - 0.02), y + rise / 4.0, w],
+            );
+            b.deco("westend smithy gable", lo, hi, boards());
+        }
+    }
+    // The forge in the back left corner: stone hearth, glowing coals, hood, chimney, bellows.
+    b.bx(
+        "westend forge",
+        [-hx + 0.25, 0.0, -hz + 0.5],
+        [-hx + 1.85, 0.85, -hz + 1.6],
+        stone(),
+    );
+    b.deco(
+        "westend forge coals",
+        [-hx + 0.55, 0.85, -hz + 0.7],
+        [-hx + 1.55, 0.93, -hz + 1.4],
+        StandardMaterial::hex(0x2a1208).with_emissive([1.0, 0.36, 0.08], 4.0),
+    );
+    b.deco(
+        "westend forge hood",
+        [-hx + 0.25, 1.85, -hz + 0.5],
+        [-hx + 1.85, 2.15, -hz + 1.7],
+        stone(),
+    );
+    b.bx(
+        "westend forge chimney",
+        [-hx + 0.7, 2.15, -hz + 0.5],
+        [-hx + 1.4, h + rise + 1.4, -hz + 1.1],
+        stone(),
+    );
+    b.deco(
+        "westend bellows",
+        [-hx + 1.9, 0.5, -hz + 0.55],
+        [-hx + 2.6, 0.82, -hz + 1.05],
+        StandardMaterial::hex(0x3a2418).with_roughness(0.8),
+    );
+    b.light(
+        "westend forge glow",
+        [-hx + 1.05, 1.2, -hz + 1.9],
+        1700.0,
+        7.0,
+        [1.0, 0.45, 0.16],
+    );
+    // The anvil on its stump, the smith's place before it.
+    let (ax, az) = (-1.0, 0.1);
+    prop(
+        b.c,
+        "westend anvil stump",
+        Transform::from_translation(b.p(ax, 0.25, az)),
+        Shape::Cylinder {
+            radius: 0.3,
+            height: 0.5,
+            segments: 0,
+        },
+        mat(MaterialPreset::Bark, [0.7, 0.6, 0.5]),
+    );
+    b.bx(
+        "westend anvil",
+        [ax - 0.32, 0.5, az - 0.14],
+        [ax + 0.22, 0.82, az + 0.14],
+        iron(),
+    );
+    prop(
+        b.c,
+        "westend anvil horn",
+        Transform::from_translation(b.p(ax + 0.34, 0.74, az))
+            .with_rotation(b.turn() * Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2)),
+        Shape::Cone {
+            radius: 0.08,
+            height: 0.26,
+            segments: 0,
+        },
+        iron(),
+    );
+    spot(
+        b,
+        "westend anvil spot",
+        [ax, 0.0, az + 0.8],
+        Vec3::NEG_Z,
+        SpotKind::Anvil,
+        "household.holm",
+        "hammer",
+        SMITHY,
+        [0.0, 0.0],
+    );
+    // The quench trough and the grindstone.
+    b.bx(
+        "westend quench trough",
+        [-0.2, 0.0, -hz + 0.55],
+        [1.0, 0.6, -hz + 1.05],
+        stone(),
+    );
+    b.deco(
+        "westend quench water",
+        [-0.1, 0.55, -hz + 0.62],
+        [0.9, 0.57, -hz + 0.98],
+        StandardMaterial::hex(0x101a1c).with_roughness(0.05),
+    );
+    prop(
+        b.c,
+        "westend grindstone",
+        Transform::from_translation(b.p(1.7, 0.75, -1.2))
+            .with_rotation(b.turn() * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        Shape::Cylinder {
+            radius: 0.4,
+            height: 0.12,
+            segments: 0,
+        },
+        stone(),
+    );
+    b.bx(
+        "westend grindstone frame",
+        [1.5, 0.0, -1.45],
+        [1.9, 0.4, -0.95],
+        boards(),
+    );
+    // The bench along the right wall, tools on it; the apprentice's place.
+    b.furniture(
+        "westend smithy bench",
+        [hx - 0.75, 0.0, -1.6],
+        [hx - 0.15, 0.85, 0.9],
+        25.0,
+        true,
+    );
+    for (k, z) in [-1.2, -0.7, -0.1, 0.5].into_iter().enumerate() {
+        b.deco(
+            "westend smithy tool",
+            [hx - 0.6, 0.85, z],
+            [hx - 0.25, 0.88 + 0.02 * k as f64, z + 0.08],
+            iron(),
+        );
+    }
+    spot(
+        b,
+        "westend smithy bench spot",
+        [hx - 1.15, 0.0, -0.3],
+        Vec3::X,
+        SpotKind::Workbench,
+        "household.holm",
+        "hammer",
+        SMITHY,
+        [0.0, 0.0],
+    );
+    // Horseshoes and a blade or two hung on the back wall.
+    for k in 0..6 {
+        let x = 0.2 + 0.4 * k as f64;
+        b.deco(
+            "westend smithy ware",
+            [x - 0.1, 1.5 + 0.1 * (k % 2) as f64, -hz + 0.5],
+            [x + 0.1, 1.7 + 0.1 * (k % 2) as f64, -hz + 0.55],
+            iron(),
+        );
+    }
+}
+
+/// The shrine on the green (its own frame, front toward +Z, toward the lane): a stone altar on
+/// a plinth before a standing stone, candles, two benches before it.
+fn shrine(b: &mut Builder) {
+    b.bx(
+        "westend shrine plinth",
+        [-1.6, 0.0, -1.0],
+        [1.6, 0.18, 1.0],
+        flags(),
+    );
+    b.bx(
+        "westend shrine altar",
+        [-0.7, 0.18, -0.5],
+        [0.7, 1.0, 0.05],
+        stone(),
+    );
+    prop(
+        b.c,
+        "westend shrine stone",
+        Transform::from_translation(b.p(0.0, 1.25, -0.75)).with_rotation(b.turn()),
+        Shape::Rock {
+            size: [0.85, 2.3, 0.45],
+            seed: 77,
+            detail: 0,
+        },
+        mat(MaterialPreset::Rock, [0.7, 0.68, 0.64]),
+    );
+    for x in [-0.45, 0.45] {
+        b.deco(
+            "westend shrine candle",
+            [x - 0.04, 1.0, -0.3],
+            [x + 0.04, 1.18, -0.22],
+            StandardMaterial::hex(0xf0e0c0).with_emissive([1.0, 0.75, 0.4], 1.5),
+        );
+    }
+    b.light(
+        "westend shrine light",
+        [0.0, 1.4, 0.2],
+        260.0,
+        5.0,
+        [1.0, 0.72, 0.42],
+    );
+    for (k, x) in [-0.35, 0.35].into_iter().enumerate() {
+        spot(
+            b,
+            &format!("westend shrine place {}", k + 1),
+            [x, 0.18, 0.75],
+            Vec3::NEG_Z,
+            SpotKind::Altar,
+            if k == 0 { "npc.agnet" } else { "" },
+            "pray",
+            GREEN,
+            [0.0, 0.0],
+        );
+    }
+    for (k, z) in [2.2, 3.3].into_iter().enumerate() {
+        b.deco(
+            "westend shrine bench",
+            [-1.2, 0.0, z - 0.17],
+            [1.2, 0.45, z + 0.17],
+            timber(),
+        );
+        for (j, x) in [-0.6, 0.6].into_iter().enumerate() {
+            spot(
+                b,
+                &format!("westend shrine bench {}", k * 2 + j + 1),
+                [x, 0.0, z - 0.38],
+                Vec3::NEG_Z,
+                SpotKind::Chair,
+                "",
+                "sit",
+                GREEN,
+                [0.0, 0.0],
+            );
+        }
+    }
+}
+
+/// The stall keepers' places round the market square and the watch's post there; alone on the
+/// yard's grass, plain stand-in stalls where the showcase's stand.
+fn market(commands: &mut Commands, site: &Site) {
+    for (trade, a, owner) in STALLS {
+        let (at, out) = stall_keeper(site, a);
+        let facing = -out.as_vec3();
+        commands.spawn((
+            Name::new(format!("market {trade} stall keeper")),
+            Transform::from_translation(site.at(at))
+                .with_rotation(Quat::from_rotation_y((-facing.x).atan2(-facing.z))),
+            UseSpot {
+                kind: SpotKind::Stall,
+                owner: owner.into(),
+                hours: [0.0, 0.0],
+                action: "sell".into(),
+                room: MARKET_STALLS.into(),
+            },
+        ));
+        if !site.valley {
+            stand_in_stall(commands, site, trade, a);
+        }
+    }
+    // The watch's post on the square's south side, looking down the road.
+    let floor = if site.valley { 0.2 } else { 0.0 };
+    commands.spawn((
+        Name::new("market watch post"),
+        Transform::from_translation(site.at(MARKET + DVec3::new(0.0, floor, 26.0)))
+            .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+        UseSpot {
+            kind: SpotKind::Post,
+            owner: WATCH.into(),
+            hours: [0.0, 0.0],
+            action: "watch".into(),
+            room: "market.watch".into(),
+        },
+    ));
+}
+
+/// A plain stall (posts, counter, awning) where the showcase's square has one.
+fn stand_in_stall(commands: &mut Commands, site: &Site, trade: &str, a_deg: f64) {
+    let a = a_deg.to_radians();
+    let out = DVec3::new(a.cos(), 0.0, a.sin());
+    let c = site.at(MARKET + out * STALL_R);
+    // The stall's front (+Z) toward the fountain.
+    let yaw = (-out.x).atan2(-out.z) as f32;
+    let mut b = Builder {
+        c: commands,
+        o: c,
+        yaw: yaw.to_degrees(),
+    };
+    for (x, z, h) in [
+        (-1.75, 0.95, 2.3),
+        (1.75, 0.95, 2.3),
+        (-1.75, -0.95, 2.75),
+        (1.75, -0.95, 2.75),
+    ] {
+        b.bx(
+            &format!("market {trade} stall post"),
+            [x - 0.06, 0.0, z - 0.06],
+            [x + 0.06, h, z + 0.06],
+            timber(),
+        );
+    }
+    b.bx(
+        &format!("market {trade} stall counter"),
+        [-1.7, 0.0, 0.15],
+        [1.7, 0.95, 0.95],
+        boards(),
+    );
+    let color = match trade {
+        "cloth" => 0x2b4f86,
+        "potter" => 0x9c2a22,
+        "coppersmith" => 0x2f5d3a,
+        "greengrocer" => 0xc99a2e,
+        _ => 0xb5562a,
+    };
+    let rise = 0.45_f64;
+    let a = (rise / 2.1).atan() as f32;
+    prop(
+        b.c,
+        &format!("market {trade} stall awning"),
+        Transform::from_translation(b.p(0.0, 2.55, 0.0))
+            .with_rotation(b.turn() * Quat::from_rotation_x(a)),
+        Shape::Cuboid {
+            size: [3.8, 0.05, 2.4],
+        },
+        StandardMaterial::hex(color).with_roughness(0.85),
+    );
+    for k in 0..5 {
+        let x = -1.3 + 0.65 * k as f64;
+        b.deco(
+            &format!("market {trade} wares"),
+            [x - 0.2, 0.95, 0.35],
+            [x + 0.2, 1.15, 0.75],
+            StandardMaterial::hex([color, 0xd8c8a8, 0x8a6a4a][k % 3]).with_roughness(0.8),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every house's household and room names follow the people records' pattern, every
+    /// house stands inside the flat pad (40 m round its middle) and clear of the others, and
+    /// the lane's mouth meets the road from the square.
+    #[test]
+    fn the_lane_fits_its_pad() {
+        let pad = DVec3::new(-75.0, 0.0, 70.0);
+        let site = Site::VALLEY;
+        let mut boxes: Vec<(String, DVec3, f64)> = Vec::new();
+        for o in built_over() {
+            let c = site.at(DVec3::new(o.center[0], 0.0, o.center[1]));
+            let reach = o.half[0].hypot(o.half[1]);
+            if o.kind != "path" {
+                assert!(
+                    c.distance(pad) + reach < 38.0,
+                    "{} at {:.1} m from the pad's middle",
+                    o.id,
+                    c.distance(pad)
+                );
+            }
+            if o.kind == "building" {
+                boxes.push((o.id, c, o.half[0].min(o.half[1])));
+            }
+        }
+        for (i, (a, pa, ra)) in boxes.iter().enumerate() {
+            for (b, pb, rb) in &boxes[i + 1..] {
+                assert!(pa.distance(*pb) > ra + rb, "{a} and {b} overlap");
+            }
+        }
+        // The road from the square ends at about world (−55, 52.5).
+        let mouth = site.at(lane(LANE_X.1, 0.0));
+        assert!(
+            DVec2::new(mouth.x + 55.0, mouth.z - 52.5).length() < 6.0,
+            "{mouth}"
+        );
+        for h in &HOUSES {
+            assert_eq!(h.room(), format!("westend.{}", h.id));
+            assert!(place(&h.room()).is_some());
+            assert!(h.beds >= 1 && h.beds <= 4);
+        }
+        assert_eq!(place("westendish"), None);
+        assert_eq!(place("tavern"), None);
+    }
+
+    use crate::people::PersonDef;
+    use engine::core::time::TimeSource;
+    use engine::world::interior::Indoors;
+    use engine::world::{GameClock, SpotTaken, WaitRequest};
+    use engine_npc::days::{Activity, Phase, Resident, ResidentState};
+
+    /// The Valley as built (the farm, the tavern, Halfbell, the mill, the West End and the
+    /// square), with its people and their days when `living`.
+    fn valley(living: bool) -> App {
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+        app.add_plugins((
+            engine::world::WorldPlugin,
+            engine_rpg::RpgPlugin {
+                records: Some(engine_rpg::RpgRecords::base()),
+            },
+        ));
+        app.insert_resource(Site::VALLEY);
+        crate::doors::register(&mut app);
+        if living {
+            app.add_plugins(engine_npc::NpcPlugin);
+            app.insert_resource(GameClock {
+                timescale: 0.0,
+                ..GameClock::at(0, 9.0)
+            });
+            crate::people::register(&mut app);
+            app.add_systems(
+                Startup,
+                (crate::stage::build, crate::people::spawn_all).chain(),
+            );
+        } else {
+            app.add_systems(Startup, crate::stage::build);
+        }
+        app.update_n(3);
+        app
+    }
+
+    /// Everyone in the person records who keeps a day.
+    fn people() -> Vec<PersonDef> {
+        let file: serde_json::Value =
+            serde_json::from_str(include_str!("../../../assets/records/rpg/people.json")).unwrap();
+        file["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| serde_json::from_value::<PersonDef>(v.clone()).unwrap())
+            .filter(|p| p.day.is_some())
+            .collect()
+    }
+
+    /// A spot as the days see it: its kind, owner, hours and room (its own, else the room it
+    /// stands in).
+    struct Spot {
+        spot: UseSpot,
+        room: String,
+    }
+
+    fn spots(app: &mut App) -> Vec<Spot> {
+        let mut q = app.world.query::<(&UseSpot, &GlobalTransform)>();
+        let indoors = app.world.resource::<Indoors>();
+        q.iter(&app.world)
+            .map(|(s, g)| Spot {
+                spot: s.clone(),
+                room: if s.room.is_empty() {
+                    indoors
+                        .room_at(g.translation())
+                        .map(|r| r.name.clone())
+                        .unwrap_or_default()
+                } else {
+                    s.room.clone()
+                },
+            })
+            .collect()
+    }
+
+    /// Every hour of every day of the week, everyone whose day has them asleep, at work or on
+    /// watch finds a free place of their own (their bed, their household's, their workplace,
+    /// a post of their watch) in the room their day names, after everyone before them took
+    /// theirs: no household has more sleepers than beds, no two smiths share one anvil. Every
+    /// other block (meals, the inn, wandering, worship) has somewhere to go: a spot of its
+    /// kind in its room, or a room by that name to stand about in.
+    #[test]
+    fn everyone_has_a_bed_and_a_place_to_work() {
+        let mut app = valley(false);
+        let spots = spots(&mut app);
+        let indoors = app.world.resource::<Indoors>();
+        let people = people();
+        assert!(people.len() >= 40, "{} people keep a day", people.len());
+        // What is wrong, and when it first is.
+        let mut wrong: std::collections::BTreeMap<String, String> = Default::default();
+        for weekday in 0..7u64 {
+            for half in 0..48 {
+                let hour = half as f64 * 0.5 + 0.25;
+                let mut taken = vec![false; spots.len()];
+                for p in &people {
+                    let day = p.day.as_ref().unwrap();
+                    let Some(i) = day.block_at(hour, weekday % day.week.max(1) as u64) else {
+                        continue;
+                    };
+                    let b = &day.blocks[i];
+                    let id = p.npc_id();
+                    let mut groups: Vec<&str> = p.groups.iter().map(String::as_str).collect();
+                    if !p.household.is_empty() {
+                        groups.push(&p.household);
+                    }
+                    let kinds = b.kinds();
+                    let own = b.activity.own_only();
+                    // Their own, then their household's or faction's, then anyone's.
+                    let tier = |s: &Spot| {
+                        if s.spot.owner == id {
+                            Some(0)
+                        } else if !s.spot.owner.is_empty() && groups.contains(&&*s.spot.owner) {
+                            Some(1)
+                        } else if s.spot.owner.is_empty() && !own {
+                            Some(2)
+                        } else {
+                            None
+                        }
+                    };
+                    let fits = |s: &Spot| {
+                        kinds.contains(&s.spot.kind)
+                            && s.spot.open_at(hour)
+                            && (b.room.is_empty() || s.room.starts_with(&b.room))
+                    };
+                    let what = format!(
+                        "{} ({}): {} in '{}'",
+                        p.id,
+                        p.name,
+                        b.activity.name(),
+                        b.room
+                    );
+                    let when = format!("from day {weekday} at {:.1}", hour - 0.25);
+                    let mut fail = |why: &str| {
+                        wrong
+                            .entry(format!("{what}: {why}"))
+                            .or_insert(when.clone());
+                    };
+                    if kinds.is_empty() {
+                        continue;
+                    }
+                    if matches!(
+                        b.activity,
+                        Activity::Sleep | Activity::Work | Activity::Guard
+                    ) {
+                        let best = (0..spots.len())
+                            .filter(|&k| !taken[k] && fits(&spots[k]))
+                            .filter_map(|k| tier(&spots[k]).map(|t| (t, k)))
+                            .min();
+                        match best {
+                            // With no room named, only a place of their very own keeps them
+                            // from wandering off to any bed or post in the Valley.
+                            Some((t, _)) if b.room.is_empty() && t > 0 => {
+                                fail("no room, and no place of their own")
+                            }
+                            Some((_, k)) => taken[k] = true,
+                            None => fail("no free place"),
+                        }
+                    } else if !spots.iter().any(|s| fits(s) && tier(s).is_some())
+                        && (b.room.is_empty() || indoors.room(&b.room).is_none())
+                    {
+                        fail("nowhere to go");
+                    }
+                }
+            }
+        }
+        let wrong: Vec<String> = wrong.iter().map(|(w, t)| format!("{w} ({t})")).collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// Played: at three in the morning everyone home in bed, at ten everyone at work or on
+    /// watch, each at a place of their own.
+    #[test]
+    fn the_valley_sleeps_at_night_and_works_by_day() {
+        let mut app = valley(true);
+        let check = |app: &mut App, hours: f64, want: &[Activity], label: &str| {
+            app.world.write_message(WaitRequest { hours });
+            // Placed at once; one who finds their bed still held by a hand who slept in it by
+            // day takes it a step later, a few seconds' walk across the room.
+            app.update_n(300);
+            let mut q = app
+                .world
+                .query::<(Entity, &Resident, &ResidentState, &Transform)>();
+            let mut spots = app
+                .world
+                .query::<(Entity, &UseSpot, &GlobalTransform, Option<&SpotTaken>)>();
+            let held: Vec<(Entity, DVec3, Entity, String)> = spots
+                .iter(&app.world)
+                .filter_map(|(e, s, g, t)| Some((t?.by, g.translation(), e, s.owner.clone())))
+                .collect();
+            let mut busy = 0;
+            let mut idle: Vec<String> = Vec::new();
+            for (e, r, st, t) in q.iter(&app.world) {
+                if !want.contains(&st.activity) {
+                    continue;
+                }
+                busy += 1;
+                let at_it = held
+                    .iter()
+                    .find(|h| h.0 == e)
+                    .is_some_and(|h| h.1.distance(t.translation) < 0.5);
+                if st.phase != Phase::Using || !at_it {
+                    idle.push(format!(
+                        "{} {:?} {:?} at {:.1}",
+                        r.id, st.activity, st.phase, t.translation
+                    ));
+                }
+            }
+            assert!(busy >= 35, "{label}: only {busy} of them");
+            assert!(idle.is_empty(), "{label}:\n{}", idle.join("\n"));
+        };
+        // 9:00 on the first day to 3:00 the next, then on to 10:00.
+        check(
+            &mut app,
+            18.0,
+            &[Activity::Sleep],
+            "at three in the morning",
+        );
+        check(
+            &mut app,
+            7.0,
+            &[Activity::Work, Activity::Guard],
+            "at ten in the morning",
+        );
+    }
+}

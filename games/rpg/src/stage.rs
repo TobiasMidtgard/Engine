@@ -89,6 +89,20 @@ pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 10] = [
     ),
 ];
 
+/// Everything the game builds over (the farm's [`BUILT_OVER`] and the West End's), as the
+/// Valley's ground takes it: middle (x, z), half size (x, z), yaw (radians), farm frame.
+pub fn built_over() -> Vec<([f64; 2], [f64; 2], f64)> {
+    BUILT_OVER
+        .iter()
+        .copied()
+        .chain(
+            crate::village::built_over()
+                .into_iter()
+                .map(|o| (o.center, o.half, o.yaw)),
+        )
+        .collect()
+}
+
 /// What each of [`BUILT_OVER`] is, in order: an id, a name for maps, and its kind.
 pub const BUILT_NAMES: [(&str, &str, &str); 10] = [
     ("farmhouse", "Farmhouse", "building"),
@@ -108,10 +122,18 @@ pub const BUILT_NAMES: [(&str, &str, &str); 10] = [
 /// `center` and `half` are x and z in meters; `yaw_deg` turns about +Y as
 /// `Quat::from_rotation_y` does (local +X points along world (cos, -sin) in x and z).
 pub fn footprints(site: &Site) -> serde_json::Value {
-    let list: Vec<serde_json::Value> = BUILT_OVER
+    let farm = BUILT_OVER
         .iter()
         .zip(BUILT_NAMES)
-        .map(|((c, h, yaw), (id, name, kind))| {
+        .map(|(&(c, h, yaw), (id, name, kind))| {
+            (id.to_string(), name.to_string(), kind, c, h, yaw)
+        });
+    let village = crate::village::built_over()
+        .into_iter()
+        .map(|o| (o.id, o.name, o.kind, o.center, o.half, o.yaw));
+    let list: Vec<serde_json::Value> = farm
+        .chain(village)
+        .map(|(id, name, kind, c, h, yaw)| {
             let w = site.at(DVec3::new(c[0], 0.0, c[1]));
             let r = |v: f64| (v * 1000.0).round() / 1000.0;
             serde_json::json!({
@@ -949,11 +971,13 @@ pub fn build(world: &mut World) {
     crate::tavern::build(world);
     crate::halfbell::build(world);
     crate::mill::build(world);
+    crate::village::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the
-/// Valley has its own woods.
+/// Valley has its own woods. The West End's trees either way.
 pub fn plant_trees(world: &mut World) {
+    crate::village::plant_trees(world);
     if world.get_resource::<Site>().is_some_and(|s| s.valley) {
         return;
     }

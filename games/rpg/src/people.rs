@@ -161,7 +161,9 @@ pub fn records(world: &mut World) -> People {
 }
 
 /// The middle of a place, in the world: `farm` (and its rooms, `yard.*`), `sheepfold`,
-/// `tavern` (and its rooms). `None` for places not built yet.
+/// `tavern` (and its rooms), `halfbell`, the mill, the West End (`westend`, and each house
+/// by its room, `westend.holm`: that house's floor) and the market square (`market`). `None`
+/// for places not built yet.
 pub fn place(site: &Site, at: &str) -> Option<DVec3> {
     let root = at.split('.').next().unwrap_or(at);
     match root {
@@ -170,6 +172,8 @@ pub fn place(site: &Site, at: &str) -> Option<DVec3> {
         "tavern" => Some(site.at(crate::tavern::TAVERN)),
         "halfbell" => Some(site.at(crate::halfbell::HALFBELL)),
         "burnt_mill" | "mill" => Some(site.at(crate::mill::MILL)),
+        "westend" => crate::village::place(at).map(|p| site.at(p)),
+        "market" => Some(site.at(crate::village::MARKET)),
         _ => None,
     }
 }
@@ -219,7 +223,9 @@ pub fn spawn_as(
         Person { id: def.id.clone() },
         BodyRequest::new("human").with_seed(seed),
         look,
-        CharacterQuality::Mid,
+        // A crowd's detail until [`rank_detail`] finds them near the camera: forty villagers
+        // at mid detail would hold some 2.5 GB.
+        CharacterQuality::Crowd,
         Saved,
         stage_id(&id),
     ));
@@ -506,7 +512,84 @@ pub fn register(app: &mut App) {
             Ok(json!({"entity": e.to_bits(), "already": !killed}))
         },
     );
-    app.add_systems(Update, keep_fallen_down);
+    app.add_systems(Update, (keep_fallen_down, rank_detail));
+}
+
+/// How near the camera (m) someone comes into close-up and leaves it, and how many at most;
+/// the same for mid detail. Everyone else is drawn as a crowd. The NPC module ranks its
+/// fighters so (a close-up person holds about 156 MB, mid 62, a crowd's 7).
+const CLOSE_UP: (f64, f64, usize) = (5.0, 6.5, 2);
+const MID: (f64, f64, usize) = (20.0, 25.0, 8);
+/// How often the detail is ranked again, s (a change rebuilds the body in the background).
+const RANK_EVERY: f64 = 0.5;
+
+/// The details `people` (distance from the camera, the detail each has now) are built at:
+/// nearest first, the nearest [`CLOSE_UP`] few in close-up, the next [`MID`] at mid detail,
+/// the rest as a crowd. Whoever has a detail keeps it a little farther out than it is given,
+/// so two people about as far don't trade it on every ranking.
+pub fn details(people: &[(f64, CharacterQuality)]) -> Vec<CharacterQuality> {
+    let mut order: Vec<usize> = (0..people.len()).collect();
+    let mut out = vec![CharacterQuality::Crowd; people.len()];
+    for (tier, (near, keep, most)) in [
+        (CharacterQuality::CloseUp, CLOSE_UP),
+        (CharacterQuality::Mid, MID),
+    ] {
+        let holds = |q: CharacterQuality| match tier {
+            CharacterQuality::CloseUp => q == CharacterQuality::CloseUp,
+            _ => q != CharacterQuality::Crowd,
+        };
+        let key = |i: usize| {
+            let (d, q) = people[i];
+            if holds(q) { d - (keep - near) } else { d }
+        };
+        order.sort_by(|&a, &b| key(a).total_cmp(&key(b)));
+        let mut taken = 0;
+        order.retain(|&i| {
+            let (d, q) = people[i];
+            let reach = if holds(q) { keep } else { near };
+            if taken < most && d < reach {
+                taken += 1;
+                out[i] = tier;
+                false
+            } else {
+                true
+            }
+        });
+    }
+    out
+}
+
+/// The Valley's people are drawn at the detail their distance from the camera earns
+/// ([`details`]), every [`RANK_EVERY`] s.
+#[allow(clippy::type_complexity)]
+pub fn rank_detail(
+    time: Res<Time>,
+    cameras: Query<(&Transform, &Camera)>,
+    mut people: Query<(&Transform, &mut CharacterQuality), (With<Person>, Without<Fallen>)>,
+    mut next: Local<f64>,
+) {
+    let now = time.elapsed_secs_f64();
+    if now < *next {
+        return;
+    }
+    *next = now + RANK_EVERY;
+    let Some(eye) = cameras
+        .iter()
+        .find(|(_, c)| c.active)
+        .map(|(t, _)| t.translation)
+    else {
+        return;
+    };
+    let now: Vec<(f64, CharacterQuality)> = people
+        .iter()
+        .map(|(t, q)| (t.translation.distance(eye), *q))
+        .collect();
+    let want = details(&now);
+    for ((_, mut q), w) in people.iter_mut().zip(want) {
+        if *q != w {
+            *q = w;
+        }
+    }
 }
 
 /// The record `id`: from the loaded people, else read now.
@@ -537,6 +620,23 @@ mod tests {
             out.insert(p.id.clone(), p);
         }
         People(out)
+    }
+
+    /// The nearest two are in close-up, the next eight at mid detail, the rest a crowd; one
+    /// who has a detail keeps it a little past where another would get it.
+    #[test]
+    fn the_nearest_are_drawn_finest() {
+        use CharacterQuality::{CloseUp, Crowd, Mid};
+        let far: Vec<(f64, CharacterQuality)> = (0..14).map(|k| (1.0 + k as f64, Crowd)).collect();
+        let d = details(&far);
+        assert_eq!(&d[..2], &[CloseUp, CloseUp]);
+        assert!(d[2..10].iter().all(|q| *q == Mid), "{d:?}");
+        assert!(d[10..].iter().all(|q| *q == Mid || *q == Crowd));
+        assert_eq!(d.iter().filter(|q| **q == Mid).count(), 8);
+        // At 5.5 m: a newcomer stays mid, one already in close-up keeps it.
+        assert_eq!(details(&[(5.5, Mid)]), vec![Mid]);
+        assert_eq!(details(&[(5.5, CloseUp)]), vec![CloseUp]);
+        assert_eq!(details(&[(40.0, Mid)]), vec![Crowd]);
     }
 
     #[test]
@@ -584,7 +684,21 @@ mod tests {
     fn the_valley_has_traders_and_a_trainer() {
         let people = base();
         let records = RpgRecords::base();
-        for id in ["innkeeper", "imke_dunmore", "ostrow", "arena_trainer"] {
+        for id in [
+            "innkeeper",
+            "imke_dunmore",
+            "ostrow",
+            "arena_trainer",
+            // The West End's smith, baker, clothier, greengrocer, healer and coppersmith, and
+            // Halfbell's smith.
+            "garr",
+            "ama",
+            "merrit",
+            "hild",
+            "una",
+            "corwen",
+            "bertil",
+        ] {
             let m = people.0[id].merchant.as_ref().expect(id);
             let list = m.restock.as_deref().expect(id);
             let stock = engine_rpg::loot::roll(&records, list, 1, people.0[id].seed());
@@ -613,8 +727,17 @@ mod tests {
         }
         let t = people.0["arena_trainer"].trainer.as_ref().unwrap();
         assert_eq!(t.rank, 2);
-        for s in &t.skills {
-            assert!(records.skills.contains_key(s), "Hedd teaches {s}");
+        for p in people.0.values() {
+            if let Some(t) = &p.trainer {
+                for s in &t.skills {
+                    assert!(records.skills.contains_key(s), "{} teaches {s}", p.id);
+                }
+            }
+        }
+        // The smith, the healer and the watch teach their crafts in the West End.
+        for (id, skill) in [("garr", "smithing"), ("una", "alchemy"), ("harl", "spears")] {
+            let t = people.0[id].trainer.as_ref().expect(id);
+            assert!(t.skills.iter().any(|s| s == skill), "{id}: {:?}", t.skills);
         }
     }
 

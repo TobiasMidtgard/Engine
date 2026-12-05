@@ -555,7 +555,7 @@
    "role": "Caravan master at Halfbell",
    "talk": "caravan_master",
    "household": "household.dunmore",
-   "home": "halfbell",
+   "home": "halfbell.bunks",
    "work": "halfbell.yard",
    "at": "halfbell",
    "faction": "villager",
@@ -598,6 +598,32 @@
    "merchant": {
     "restock": "caravan_stock",
     "chits": 1200
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 7,
+      "to": 22,
+      "activity": "work",
+      "spots": [
+       "counter"
+      ],
+      "room": "halfbell.common"
+     }
+    ]
    }
   },
   {
@@ -696,6 +722,4003 @@
     },
     "headgear": "none"
    }
+  },
+  {
+   "id": "garr",
+   "name": "Garr Holm",
+   "role": "Smith",
+   "talk": "smith",
+   "household": "household.holm",
+   "home": "westend.holm",
+   "work": "westend.smithy",
+   "at": "westend.holm",
+   "faction": "villager",
+   "items": [
+    {
+     "item": "hatchet",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     44,
+     50
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.22,
+      0.16,
+      0.12
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.08,
+      0.07,
+      0.06
+     ],
+     "accent": [
+      0.3,
+      0.2,
+      0.12
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.holm"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "anvil"
+      ],
+      "room": "westend.smithy"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "anvil"
+      ],
+      "room": "westend.smithy"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true,
+   "merchant": {
+    "restock": "smith_stock",
+    "chits": 400,
+    "buys": [
+     "weapon",
+     "armour",
+     "material",
+     "tool"
+    ]
+   },
+   "trainer": {
+    "skills": [
+     "smithing"
+    ],
+    "rank": 1
+   }
+  },
+  {
+   "id": "hesse",
+   "name": "Hesse Holm",
+   "role": "Spinner",
+   "talk": "spinner",
+   "household": "household.holm",
+   "home": "westend.holm",
+   "work": "westend.holm",
+   "at": "westend.holm",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     40,
+     46
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.42,
+      0.34,
+      0.22
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.2,
+      0.14,
+      0.1
+     ],
+     "accent": [
+      0.8,
+      0.74,
+      0.6
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.holm"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "hearth"
+      ],
+      "room": "westend.holm"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "edric",
+   "name": "Edric Holm",
+   "role": "Smith's apprentice",
+   "talk": "apprentice",
+   "household": "household.holm",
+   "home": "westend.holm",
+   "work": "westend.smithy",
+   "at": "westend.holm",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     16,
+     19
+    ],
+    "outfit": {
+     "top": "tshirt",
+     "top_color": [
+      0.5,
+      0.44,
+      0.34
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.14,
+      0.12,
+      0.1
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.holm"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.holm"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.smithy"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.smithy"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "brannoc",
+   "name": "Brannoc Tull",
+   "role": "Potter",
+   "talk": "potter",
+   "household": "household.tull",
+   "home": "westend.tull",
+   "work": "westend.tull",
+   "at": "westend.tull",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     58,
+     66
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.36,
+      0.3,
+      0.26
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.16,
+      0.13,
+      0.1
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.tull"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.tull"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.tull"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.tull"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "ilse",
+   "name": "Ilse Tull",
+   "role": "Potter's wife, at the stall",
+   "talk": "potter_stall",
+   "household": "household.tull",
+   "home": "westend.tull",
+   "work": "market",
+   "at": "westend.tull",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     55,
+     62
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.5,
+      0.2,
+      0.14
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.16,
+      0.12,
+      0.1
+     ],
+     "accent": [
+      0.85,
+      0.8,
+      0.66
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.tull"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.tull"
+     },
+     {
+      "from": 17,
+      "to": 18,
+      "activity": "eat",
+      "room": "westend.tull"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 9,
+      "to": 16,
+      "activity": "work",
+      "spots": [
+       "stall"
+      ],
+      "room": "market"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "corin",
+   "name": "Corin Wainer",
+   "role": "Carpenter",
+   "talk": "carpenter",
+   "household": "household.wainer",
+   "home": "westend.wainer",
+   "work": "westend.wainer",
+   "at": "westend.wainer",
+   "faction": "villager",
+   "items": [
+    {
+     "item": "hatchet",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     36,
+     42
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.3,
+      0.32,
+      0.22
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.12,
+      0.1,
+      0.08
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "mira",
+   "name": "Mira Wainer",
+   "role": "Weaver",
+   "talk": "weaver",
+   "household": "household.wainer",
+   "home": "westend.wainer",
+   "work": "westend.wainer",
+   "at": "westend.wainer",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     33,
+     39
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.3,
+      0.2,
+      0.36
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.12,
+      0.1,
+      0.12
+     ],
+     "accent": [
+      0.7,
+      0.62,
+      0.4
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 8,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.wainer"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.wainer"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "pell",
+   "name": "Pell Wainer",
+   "role": "Weaver's daughter",
+   "talk": "weaver_daughter",
+   "household": "household.wainer",
+   "home": "westend.wainer",
+   "work": "westend.wainer",
+   "at": "westend.wainer",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     16,
+     18
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.56,
+      0.5,
+      0.36
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.24,
+      0.16,
+      0.12
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 7,
+      "activity": "sleep",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 7,
+      "to": 8,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.wainer"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 8,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.wainer"
+     },
+     {
+      "from": 13,
+      "to": 16,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.wainer"
+     },
+     {
+      "from": 16,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "cobb",
+   "name": "Cobb Marsh",
+   "role": "Field hand",
+   "talk": "field_hand",
+   "household": "household.marsh",
+   "home": "westend.marsh",
+   "work": "westend.gardens",
+   "at": "westend.marsh",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     27,
+     32
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.32,
+      0.28,
+      0.18
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.12,
+      0.1,
+      0.08
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 6,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "lark",
+   "name": "Lark Marsh",
+   "role": "Field hand",
+   "talk": "field_hand",
+   "household": "household.marsh",
+   "home": "westend.marsh",
+   "work": "westend.gardens",
+   "at": "westend.marsh",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     25,
+     30
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.48,
+      0.36,
+      0.2
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.2,
+      0.16,
+      0.1
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 6,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "fenwick",
+   "name": "Fenwick Marsh",
+   "role": "Old field hand",
+   "talk": "elder",
+   "household": "household.marsh",
+   "home": "westend.marsh",
+   "work": "westend.marsh",
+   "at": "westend.marsh",
+   "groups": [
+    "elder"
+   ],
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     66,
+     72
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.4,
+      0.36,
+      0.3
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.14,
+      0.12,
+      0.1
+     ]
+    },
+    "headgear": "hood"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 7,
+      "activity": "sleep",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 7,
+      "to": 8,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 17,
+      "to": 18,
+      "activity": "eat",
+      "room": "westend.marsh"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 9,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 14,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 18,
+      "to": 21,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "rolf",
+   "name": "Rolf Brisk",
+   "role": "Baker",
+   "talk": "baker",
+   "household": "household.brisk",
+   "home": "westend.brisk",
+   "work": "westend.brisk",
+   "at": "westend.brisk",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     52,
+     58
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.78,
+      0.74,
+      0.66
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.2,
+      0.18,
+      0.14
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 20,
+      "to": 4,
+      "activity": "sleep",
+      "room": "westend.brisk"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.brisk"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.brisk"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 4,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "hearth"
+      ],
+      "room": "westend.brisk"
+     },
+     {
+      "from": 13,
+      "to": 15,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.brisk"
+     },
+     {
+      "from": 15,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "ama",
+   "name": "Ama Brisk",
+   "role": "Baker, at the stall",
+   "talk": "baker_stall",
+   "household": "household.brisk",
+   "home": "westend.brisk",
+   "work": "westend.brisk",
+   "at": "westend.brisk",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     48,
+     54
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.74,
+      0.7,
+      0.62
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.3,
+      0.18,
+      0.12
+     ],
+     "accent": [
+      0.6,
+      0.28,
+      0.14
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 5,
+      "activity": "sleep",
+      "room": "westend.brisk"
+     },
+     {
+      "from": 15,
+      "to": 16,
+      "activity": "eat",
+      "room": "westend.brisk"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.brisk"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 5,
+      "to": 9,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.brisk"
+     },
+     {
+      "from": 9,
+      "to": 15,
+      "activity": "work",
+      "spots": [
+       "stall"
+      ],
+      "room": "market"
+     },
+     {
+      "from": 16,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.brisk"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true,
+   "merchant": {
+    "restock": "baker_stock",
+    "chits": 80,
+    "buys": [
+     "food"
+    ]
+   }
+  },
+  {
+   "id": "hild",
+   "name": "Hild Saddler",
+   "role": "Greengrocer",
+   "talk": "greengrocer",
+   "household": "household.saddler",
+   "home": "westend.saddler",
+   "work": "westend.saddler",
+   "at": "westend.saddler",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     38,
+     44
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.36,
+      0.42,
+      0.22
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.18,
+      0.14,
+      0.1
+     ],
+     "accent": [
+      0.8,
+      0.6,
+      0.2
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 13,
+      "to": 14,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 8,
+      "to": 13,
+      "activity": "work",
+      "spots": [
+       "stall"
+      ],
+      "room": "market"
+     },
+     {
+      "from": 14,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true,
+   "merchant": {
+    "restock": "greengrocer_stock",
+    "chits": 60,
+    "buys": [
+     "food",
+     "material"
+    ]
+   }
+  },
+  {
+   "id": "orm",
+   "name": "Orm Saddler",
+   "role": "Gardener",
+   "talk": "gardener",
+   "household": "household.saddler",
+   "home": "westend.saddler",
+   "work": "westend.gardens",
+   "at": "westend.saddler",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     42,
+     48
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.26,
+      0.3,
+      0.2
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.12,
+      0.11,
+      0.08
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 6,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "wat",
+   "name": "Wat Saddler",
+   "role": "Gardener's son",
+   "talk": "gardener_son",
+   "household": "household.saddler",
+   "home": "westend.saddler",
+   "work": "westend.gardens",
+   "at": "westend.saddler",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     17,
+     19
+    ],
+    "outfit": {
+     "top": "tshirt",
+     "top_color": [
+      0.6,
+      0.52,
+      0.38
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.18,
+      0.15,
+      0.1
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.saddler"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 17,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "aldous",
+   "name": "Aldous Penn",
+   "role": "Reeve of the Valley",
+   "talk": "reeve",
+   "household": "household.penn",
+   "home": "westend.penn",
+   "work": "westend.penn",
+   "at": "westend.penn",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     56,
+     62
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.18,
+      0.2,
+      0.28
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.08,
+      0.08,
+      0.09
+     ],
+     "accent": [
+      0.7,
+      0.58,
+      0.28
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.penn"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 8,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.penn"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.penn"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "merrit",
+   "name": "Merrit Penn",
+   "role": "Cloth merchant",
+   "talk": "cloth_merchant",
+   "household": "household.penn",
+   "home": "westend.penn",
+   "work": "market",
+   "at": "westend.penn",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     52,
+     58
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.2,
+      0.28,
+      0.46
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.12,
+      0.12,
+      0.18
+     ],
+     "accent": [
+      0.86,
+      0.8,
+      0.64
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.penn"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 16,
+      "to": 17,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 9,
+      "to": 16,
+      "activity": "work",
+      "spots": [
+       "stall"
+      ],
+      "room": "market"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true,
+   "merchant": {
+    "restock": "cloth_stock",
+    "chits": 250,
+    "buys": [
+     "clothing"
+    ]
+   }
+  },
+  {
+   "id": "bryn",
+   "name": "Old Bryn Penn",
+   "role": "The reeve's mother",
+   "talk": "elder",
+   "household": "household.penn",
+   "home": "westend.penn",
+   "work": "westend.penn",
+   "at": "westend.penn",
+   "groups": [
+    "elder"
+   ],
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     74,
+     80
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.24,
+      0.22,
+      0.24
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.1,
+      0.1,
+      0.1
+     ]
+    },
+    "headgear": "hood"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 7,
+      "activity": "sleep",
+      "room": "westend.penn"
+     },
+     {
+      "from": 7,
+      "to": 8,
+      "activity": "worship",
+      "room": "westend.green"
+     },
+     {
+      "from": 8,
+      "to": 9,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 17,
+      "to": 18,
+      "activity": "eat",
+      "room": "westend.penn"
+     },
+     {
+      "from": 9,
+      "to": 12,
+      "activity": "wander",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "wander",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 18,
+      "to": 21,
+      "activity": "eat",
+      "spots": [
+       "hearth",
+       "chair"
+      ],
+      "room": "westend.penn"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "gerda",
+   "name": "Gerda Lowe",
+   "role": "Laundress",
+   "talk": "laundress",
+   "household": "household.lowe",
+   "home": "westend.lowe",
+   "work": "westend.lowe",
+   "at": "westend.lowe",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     35,
+     41
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.6,
+      0.56,
+      0.5
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.22,
+      0.2,
+      0.18
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "hearth"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "hearth"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "tobb",
+   "name": "Tobb Lowe",
+   "role": "Woodcutter",
+   "talk": "woodcutter",
+   "household": "household.lowe",
+   "home": "westend.lowe",
+   "work": "westend.lowe",
+   "at": "westend.lowe",
+   "faction": "villager",
+   "items": [
+    {
+     "item": "hatchet",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     40,
+     45
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.3,
+      0.18,
+      0.12
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.1,
+      0.09,
+      0.07
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.lane"
+     },
+     {
+      "from": 18,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "ash",
+   "name": "Ash Lowe",
+   "role": "Laundress's son",
+   "talk": "laundress_son",
+   "household": "household.lowe",
+   "home": "westend.lowe",
+   "work": "westend.gardens",
+   "at": "westend.lowe",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     17,
+     19
+    ],
+    "outfit": {
+     "top": "tshirt",
+     "top_color": [
+      0.44,
+      0.4,
+      0.32
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.16,
+      0.14,
+      0.12
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "bee",
+   "name": "Bee Lowe",
+   "role": "Laundress's daughter",
+   "talk": "laundress_daughter",
+   "household": "household.lowe",
+   "home": "westend.lowe",
+   "work": "westend.lowe",
+   "at": "westend.lowe",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     16,
+     17
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.62,
+      0.46,
+      0.4
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.3,
+      0.22,
+      0.18
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 7,
+      "activity": "sleep",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 7,
+      "to": 8,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.lowe"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 8,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lowe"
+     },
+     {
+      "from": 13,
+      "to": 16,
+      "activity": "work",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.lowe"
+     },
+     {
+      "from": 16,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "una",
+   "name": "Una Vell",
+   "role": "Healer",
+   "talk": "healer",
+   "household": "household.vell",
+   "home": "westend.vell",
+   "work": "westend.vell",
+   "at": "westend.vell",
+   "faction": "villager",
+   "items": [
+    {
+     "item": "bandage",
+     "count": 3
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     45,
+     51
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.28,
+      0.34,
+      0.3
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.14,
+      0.16,
+      0.14
+     ],
+     "accent": [
+      0.62,
+      0.7,
+      0.5
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.vell"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.vell"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.vell"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.vell"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 8,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.vell"
+     },
+     {
+      "from": 13,
+      "to": 16,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 16,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "westend.vell"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true,
+   "merchant": {
+    "restock": "healer_stock",
+    "chits": 200,
+    "buys": [
+     "potion",
+     "material"
+    ]
+   },
+   "trainer": {
+    "skills": [
+     "alchemy"
+    ],
+    "rank": 1
+   }
+  },
+  {
+   "id": "agnet",
+   "name": "Mother Agnet",
+   "role": "Keeper of the shrine",
+   "talk": "shrine_keeper",
+   "household": "household.vell",
+   "home": "westend.vell",
+   "work": "westend.vell",
+   "at": "westend.vell",
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     62,
+     68
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.82,
+      0.8,
+      0.74
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.3,
+      0.3,
+      0.32
+     ]
+    },
+    "headgear": "hood"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.vell"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.vell"
+     },
+     {
+      "from": 11,
+      "to": 13,
+      "activity": "eat",
+      "room": "westend.vell"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.vell"
+     },
+     {
+      "from": 7,
+      "to": 11,
+      "activity": "work",
+      "spots": [
+       "altar"
+      ],
+      "room": "westend.green"
+     },
+     {
+      "from": 13,
+      "to": 16,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "westend.gardens"
+     },
+     {
+      "from": 16,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "altar"
+      ],
+      "room": "westend.green"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "harl",
+   "name": "Harl Brand",
+   "role": "Village watch",
+   "talk": "watch",
+   "household": "household.brand",
+   "home": "westend.brand",
+   "work": "market",
+   "at": "westend.brand",
+   "groups": [
+    "faction.village_watch"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "short_spear",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     33,
+     39
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.3,
+      0.26,
+      0.18
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.1,
+      0.09,
+      0.08
+     ],
+     "accent": [
+      0.2,
+      0.36,
+      0.2
+     ],
+     "accent_on": "tabard"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "westend.brand"
+     },
+     {
+      "from": 5,
+      "to": 6,
+      "activity": "eat",
+      "room": "westend.brand"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "westend.brand"
+     },
+     {
+      "from": 6,
+      "to": 18,
+      "activity": "guard",
+      "spots": [
+       "post"
+      ],
+      "room": "market"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true,
+   "trainer": {
+    "skills": [
+     "spears",
+     "shields"
+    ],
+    "rank": 1
+   }
+  },
+  {
+   "id": "edda",
+   "name": "Edda Brand",
+   "role": "Village watch",
+   "talk": "night_watch",
+   "household": "household.brand",
+   "home": "westend.brand",
+   "work": "westend.lane",
+   "at": "westend.brand",
+   "groups": [
+    "faction.village_watch"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "short_spear",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     29,
+     35
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.3,
+      0.26,
+      0.18
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.1,
+      0.09,
+      0.08
+     ],
+     "accent": [
+      0.2,
+      0.36,
+      0.2
+     ],
+     "accent_on": "tabard"
+    },
+    "headgear": "hood"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 7,
+      "to": 15,
+      "activity": "sleep",
+      "room": "westend.brand"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "westend.brand"
+     },
+     {
+      "from": 15,
+      "to": 16,
+      "activity": "eat",
+      "room": "westend.brand"
+     },
+     {
+      "from": 19,
+      "to": 20,
+      "activity": "eat",
+      "room": "westend.brand"
+     },
+     {
+      "from": 16,
+      "to": 19,
+      "activity": "wander",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "westend"
+     },
+     {
+      "from": 20,
+      "to": 6,
+      "activity": "guard",
+      "spots": [
+       "post"
+      ],
+      "room": "westend"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "corwen",
+   "name": "Corwen",
+   "role": "Coppersmith and fiddler",
+   "talk": "fiddler",
+   "household": "household.brand",
+   "home": "westend.brand",
+   "work": "market",
+   "at": "westend.brand",
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     28,
+     33
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.46,
+      0.22,
+      0.14
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.14,
+      0.1,
+      0.08
+     ],
+     "accent": [
+      0.8,
+      0.5,
+      0.3
+     ],
+     "accent_on": "armband_r"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 23,
+      "to": 7,
+      "activity": "sleep",
+      "room": "westend.brand"
+     },
+     {
+      "from": 7,
+      "to": 8,
+      "activity": "eat",
+      "room": "westend.brand"
+     },
+     {
+      "from": 16,
+      "to": 17,
+      "activity": "eat",
+      "room": "westend.brand"
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 11,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "chair",
+       "lean"
+      ],
+      "room": "westend",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 9,
+      "to": 16,
+      "activity": "work",
+      "spots": [
+       "stall"
+      ],
+      "room": "market"
+     },
+     {
+      "from": 18,
+      "to": 23,
+      "activity": "inn",
+      "spots": [
+       "lean",
+       "chair"
+      ],
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true,
+   "merchant": {
+    "restock": "coppersmith_stock",
+    "chits": 120,
+    "buys": [
+     "misc",
+     "tool"
+    ]
+   }
+  },
+  {
+   "id": "bertil",
+   "name": "Bertil Dunmore",
+   "role": "Farrier",
+   "talk": "farrier",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.yard",
+   "at": "halfbell",
+   "spot": [
+    -9.0,
+    0.0,
+    -1.5
+   ],
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     50,
+     56
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.24,
+      0.2,
+      0.16
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.08,
+      0.07,
+      0.06
+     ],
+     "accent": [
+      0.55,
+      0.42,
+      0.2
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 5,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 5,
+      "to": 6,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 6,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "anvil"
+      ],
+      "room": "halfbell.yard"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "anvil"
+      ],
+      "room": "halfbell.yard"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "halfbell.common"
+     }
+    ]
+   },
+   "stand_in": true,
+   "merchant": {
+    "restock": "smith_stock",
+    "chits": 250,
+    "buys": [
+     "weapon",
+     "armour",
+     "tool"
+    ]
+   }
+  },
+  {
+   "id": "maddy",
+   "name": "Maddy Croft",
+   "role": "Cook at Halfbell",
+   "talk": "halfbell_cook",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.common",
+   "at": "halfbell",
+   "spot": [
+    -7.4,
+    0.0,
+    -1.5
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "kitchen_knife",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     58,
+     64
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.7,
+      0.66,
+      0.58
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.2,
+      0.16,
+      0.12
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 4,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 4,
+      "to": 21,
+      "activity": "work",
+      "spots": [
+       "hearth"
+      ],
+      "room": "halfbell.common"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "tilde",
+   "name": "Tilde Rush",
+   "role": "Serving at Halfbell",
+   "talk": "server",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.common",
+   "at": "halfbell",
+   "spot": [
+    -5.8,
+    0.0,
+    -1.5
+   ],
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     19,
+     23
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.5,
+      0.18,
+      0.16
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.14,
+      0.1,
+      0.08
+     ],
+     "accent": [
+      0.85,
+      0.8,
+      0.66
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 23,
+      "to": 7,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 7,
+      "to": 8,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 8,
+      "to": 23,
+      "activity": "work",
+      "spots": [
+       "counter"
+      ],
+      "room": "halfbell.common"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "pim",
+   "name": "Pim Hale",
+   "role": "Stable hand",
+   "talk": "stable_hand",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.stable",
+   "at": "halfbell",
+   "spot": [
+    -4.199999999999999,
+    0.0,
+    -1.5
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "pitchfork",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     18,
+     21
+    ],
+    "outfit": {
+     "top": "tshirt",
+     "top_color": [
+      0.4,
+      0.34,
+      0.24
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.12,
+      0.1,
+      0.08
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 5,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 5,
+      "to": 6,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 6,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "halfbell.stable"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "halfbell.stable"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean"
+      ],
+      "room": "halfbell.yard"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "rook",
+   "name": "Rook Varr",
+   "role": "Stable hand",
+   "talk": "stable_hand",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.stable",
+   "at": "halfbell",
+   "spot": [
+    -2.5999999999999996,
+    0.0,
+    -1.5
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "pitchfork",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     22,
+     27
+    ],
+    "outfit": {
+     "top": "tshirt",
+     "top_color": [
+      0.26,
+      0.24,
+      0.2
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.12,
+      0.1,
+      0.08
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 5,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 5,
+      "to": 6,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 6,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "halfbell.stable"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "field"
+      ],
+      "room": "halfbell.stable"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean"
+      ],
+      "room": "halfbell.yard"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "ewan",
+   "name": "Ewan Dray",
+   "role": "Carter",
+   "talk": "carter",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.yard",
+   "at": "halfbell",
+   "spot": [
+    -1.0,
+    0.0,
+    -1.5
+   ],
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     42,
+     48
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.34,
+      0.26,
+      0.18
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.12,
+      0.1,
+      0.08
+     ]
+    },
+    "headgear": "hood"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "halfbell.yard"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "halfbell.yard"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "halfbell.common"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "grete",
+   "name": "Grete Moss",
+   "role": "Washerwoman at Halfbell",
+   "talk": "washerwoman",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.yard",
+   "at": "halfbell",
+   "spot": [
+    -9.0,
+    0.0,
+    1.5
+   ],
+   "faction": "villager",
+   "look": {
+    "sex": 0.0,
+    "age": [
+     35,
+     41
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.58,
+      0.54,
+      0.48
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.2,
+      0.18,
+      0.16
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21,
+      "to": 6,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 17,
+      "to": 18,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "hearth"
+      ],
+      "room": "halfbell.yard"
+     },
+     {
+      "from": 13,
+      "to": 17,
+      "activity": "work",
+      "spots": [
+       "hearth"
+      ],
+      "room": "halfbell.yard"
+     },
+     {
+      "from": 19,
+      "to": 21,
+      "activity": "wander",
+      "spots": [
+       "lean"
+      ],
+      "room": "halfbell.yard"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "vessa",
+   "name": "Vessa Thorn",
+   "role": "Caravan guard",
+   "talk": "caravan_guard",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.yard",
+   "at": "halfbell",
+   "spot": [
+    -7.4,
+    0.0,
+    1.5
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "short_spear",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     31,
+     37
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.22,
+      0.2,
+      0.16
+     ],
+     "bottom": "hose",
+     "bottom_color": [
+      0.1,
+      0.08,
+      0.06
+     ],
+     "accent": [
+      0.55,
+      0.42,
+      0.2
+     ],
+     "accent_on": "tabard"
+    },
+    "headgear": "mail_coif"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 8,
+      "to": 15,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 15,
+      "to": 16,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 16,
+      "to": 19,
+      "activity": "wander",
+      "spots": [
+       "lean"
+      ],
+      "room": "halfbell.yard"
+     },
+     {
+      "from": 19,
+      "to": 20,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 20,
+      "to": 8,
+      "activity": "guard",
+      "spots": [
+       "post"
+      ],
+      "room": "halfbell.yard"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "hob",
+   "name": "Hob Garrow",
+   "role": "Caravan guard",
+   "talk": "caravan_guard",
+   "household": "household.dunmore",
+   "home": "halfbell.bunks",
+   "work": "halfbell.yard",
+   "at": "halfbell",
+   "spot": [
+    -5.8,
+    0.0,
+    1.5
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "short_spear",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     38,
+     44
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.22,
+      0.2,
+      0.16
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.1,
+      0.08,
+      0.06
+     ],
+     "accent": [
+      0.55,
+      0.42,
+      0.2
+     ],
+     "accent_on": "tabard"
+    },
+    "headgear": "mail_coif"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 8,
+      "to": 15,
+      "activity": "sleep",
+      "room": "halfbell.bunks"
+     },
+     {
+      "from": 15,
+      "to": 16,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 16,
+      "to": 19,
+      "activity": "wander",
+      "spots": [
+       "lean"
+      ],
+      "room": "halfbell.yard"
+     },
+     {
+      "from": 19,
+      "to": 20,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 20,
+      "to": 8,
+      "activity": "guard",
+      "spots": [
+       "post"
+      ],
+      "room": "halfbell.yard"
+     }
+    ]
+   },
+   "stand_in": true
   }
  ]
 }

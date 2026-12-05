@@ -43,6 +43,7 @@ mod sheepfold;
 mod stage;
 mod tavern;
 mod tour;
+mod village;
 mod wounds;
 
 use std::path::PathBuf;
@@ -190,9 +191,9 @@ fn main() {
         // no camera of its own), no grass through what the farm builds. `--lean`: no planet,
         // fewer trees, no kitchen gardens (the cloud machine's memory).
         let site = stage::Site::VALLEY;
-        let footprints = stage::BUILT_OVER
-            .iter()
-            .map(|&(c, h, yaw)| showcase::Footprint {
+        let footprints = stage::built_over()
+            .into_iter()
+            .map(|(c, h, yaw)| showcase::Footprint {
                 center: DVec2::new(site.origin.x + c[0], site.origin.z + c[1]),
                 half: DVec2::from_array(h),
                 yaw,
@@ -206,6 +207,9 @@ fn main() {
         app.add_plugins(showcase::Valley {
             camera: false,
             footprints,
+            // The market square (its fountain, maypole and five stalls, whose keepers live in
+            // the West End); no module's demo.
+            zones: Some(vec!["plaza".into()]),
             ..base
         })
         .insert_resource(site);
