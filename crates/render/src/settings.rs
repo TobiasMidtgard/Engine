@@ -978,8 +978,9 @@ pub struct RenderSettings {
     pub lamp_shadow_size: u32,
     /// Dust in the air of indoor rooms (`engine_world` rooms), extinction per meter: sunlight
     /// through a window and a lamp's light past the table show as shafts in the volumetric fog.
-    /// 0: clear air indoors (the default for now: froxels by the walls catch the sunlight
-    /// outside them, a grey haze through the whole room; about 0.012 once that is fixed).
+    /// 0: clear air indoors. The air in a room sees the sky only through its openings
+    /// (`sky_volume_air_light`), so the dust glows toward the windows and round the lamps and
+    /// stays dark elsewhere.
     /// `ENGINE_ROOM_DUST=on|off` overrides it in any game.
     pub room_dust: f32,
     /// Cloud shadows: when a module draws the cloud shadow map (the weather's clouds; see
@@ -1200,7 +1201,7 @@ impl Default for RenderSettings {
             shadow_inset_size: 2048,
             lamp_shadows: crate::lamp_shadows::MAX_LAMP_SHADOWS as u32,
             lamp_shadow_size: 512,
-            room_dust: 0.0,
+            room_dust: 0.012,
             cloud_shadows: true,
             night_exposure_bias: 2.5,
             interior_exposure_bias: 1.25,
