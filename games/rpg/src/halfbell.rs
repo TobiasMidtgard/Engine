@@ -23,6 +23,8 @@ pub const HALFBELL_HALF: [f64; 2] = [16.5, 12.0];
 pub const HALFBELL_NAME: &str = "halfbell";
 pub const COMMON: &str = "halfbell.common";
 pub const STABLE: &str = "halfbell.stable";
+/// The board outside the gate (the quests use it by this name).
+pub const NOTICE_BOARD: &str = "Halfbell notice board";
 /// Imke's household: the counter and the hearth.
 pub const HOUSEHOLD: &str = "household.dunmore";
 /// A bed for the night, chits.
@@ -383,6 +385,59 @@ fn gate(b: &mut Builder) {
             detail: 0,
         },
         stone(),
+    );
+    notice_board(b);
+}
+
+/// The notice board outside the gate, north of it against the yard wall, facing the road:
+/// two posts, a board of planks under a little tiled roof, sheets pinned on it.
+fn notice_board(b: &mut Builder) {
+    let x = -YX - WALL_T - 0.45;
+    let (z0, z1) = (5.0, 7.0);
+    for z in [z0 + 0.06, z1 - 0.06] {
+        b.bx(
+            "halfbell notice post",
+            [x - 0.06, 0.0, z - 0.06],
+            [x + 0.06, 2.35, z + 0.06],
+            timber(),
+        );
+    }
+    let board = b.bx(
+        NOTICE_BOARD,
+        [x - 0.03, 0.95, z0 + 0.12],
+        [x + 0.05, 2.05, z1 - 0.12],
+        boards(),
+    );
+    b.c.entity(board)
+        .insert(crate::notices::NoticeBoard(HALFBELL_NAME.into()));
+    b.deco(
+        "halfbell notice roof",
+        [x - 0.32, 2.35, z0 - 0.15],
+        [x + 0.22, 2.42, z1 + 0.15],
+        roof_tiles(),
+    );
+    // The sheets: parchment, one wanted poster with its dark band, a scrap or two.
+    let paper = || mat(MaterialPreset::Plaster, [0.86, 0.8, 0.66]).with_roughness(0.9);
+    for (z, y, w, h) in [
+        (5.35, 1.55, 0.36, 0.44),
+        (5.85, 1.62, 0.32, 0.46),
+        (6.35, 1.5, 0.38, 0.36),
+        (5.6, 1.12, 0.3, 0.26),
+        (6.4, 1.08, 0.24, 0.2),
+        (6.75, 1.7, 0.2, 0.28),
+    ] {
+        b.deco(
+            "halfbell notice",
+            [x - 0.045, y - h * 0.5, z - w * 0.5],
+            [x - 0.035, y + h * 0.5, z + w * 0.5],
+            paper(),
+        );
+    }
+    b.deco(
+        "halfbell notice band",
+        [x - 0.05, 1.74, 5.7],
+        [x - 0.044, 1.8, 6.0],
+        StandardMaterial::hex(0x5a1810).with_roughness(0.9),
     );
 }
 
@@ -878,8 +933,22 @@ mod tests {
             .iter(&app.world)
             .map(|n| n.as_str().to_string())
             .collect();
-        for n in ["Halfbell bell", "halfbell door", HALFBELL_NAME] {
+        for n in [
+            "Halfbell bell",
+            "halfbell door",
+            HALFBELL_NAME,
+            NOTICE_BOARD,
+        ] {
             assert!(names.iter().any(|x| x == n), "{n}");
         }
+        // The board outside the gate, on the road side of the wall, with its notices.
+        let mut q = app
+            .world
+            .query::<(&Name, &crate::notices::NoticeBoard, &Transform)>();
+        let (_, board, t) = q.iter(&app.world).next().expect("a notice board");
+        assert_eq!(board.0, HALFBELL_NAME);
+        let local = t.translation - Site::VALLEY.at(HALFBELL);
+        assert!(local.x < -YX - WALL_T, "outside the wall: {local:?}");
+        assert!(!crate::notices::on_board(&app.world, &board.0).is_empty());
     }
 }

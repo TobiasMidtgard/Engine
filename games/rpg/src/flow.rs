@@ -113,10 +113,17 @@ pub fn start(world: &mut World) {
         if let Some(origin) = args.origin.clone() {
             world.resource_mut::<Draft>().origin = origin;
         }
+        // Play from here keeps the game's hour: the origin's dawn is for a new game.
+        let clock = world.get_resource::<engine::world::GameClock>().copied();
         if let Err(e) = begin(world) {
             tracing::warn!("--origin: {e}");
-        } else if let Err(e) = play_from_here(world, &args) {
-            tracing::warn!("play from here: {e}");
+        } else {
+            if let Some(c) = clock.filter(|_| args.plays_from_here()) {
+                world.insert_resource(c);
+            }
+            if let Err(e) = play_from_here(world, &args) {
+                tracing::warn!("play from here: {e}");
+            }
         }
     } else {
         show_title(world);
@@ -260,8 +267,9 @@ pub fn begin(world: &mut World) -> Result<(), String> {
     apply_draft(world)?;
     let hero = hero(world).ok_or("no hero")?;
     world.entity_mut(hero).insert(PlayerControlled::default());
-    // Off toward the house.
+    // Off toward the house, or where and when the origin begins.
     face(world, hero, Vec3::new(-0.45, 0.0, -1.0));
+    origin_start(world, hero);
     let cams: Vec<Entity> = world
         .query_filtered::<Entity, With<CreateCamera>>()
         .iter(world)
@@ -273,6 +281,53 @@ pub fn begin(world: &mut World) -> Result<(), String> {
     start_story(world);
     world.resource_mut::<saves::Playtime>().autosave_in = 4.0;
     Ok(())
+}
+
+/// Where and when the draft's origin begins (its record's `start_at` and `start_hour`): the
+/// Valley hand outside the sheepfold gate before light.
+pub fn origin_start(world: &mut World, hero: Entity) {
+    let origin = world
+        .get_resource::<Draft>()
+        .map(|d| d.origin.clone())
+        .unwrap_or_default();
+    let Some(def) = world
+        .get_resource::<RpgRecords>()
+        .and_then(|r| r.origins.get(&origin))
+        .cloned()
+    else {
+        return;
+    };
+    if let Some(h) = def.start_hour
+        && let Some(mut clock) = world.get_resource_mut::<engine::world::GameClock>()
+    {
+        clock.set_hour(h);
+    }
+    let Some(at) = def.start_at else {
+        return;
+    };
+    let spot = if at == crate::sheepfold::FOLD_NAME {
+        let site = world.get_resource::<Site>().copied().unwrap_or_default();
+        let (feet, dir) = crate::sheepfold::outside_gate(site);
+        Ok((on_ground(world, feet), dir))
+    } else {
+        story_place(world, &at).map(|feet| (feet, Vec3::NEG_Z))
+    };
+    match spot {
+        Ok((feet, dir)) => place_hero(world, hero, feet, dir),
+        Err(e) => tracing::warn!("{origin} begins at {at}: {e}"),
+    }
+}
+
+/// `feet` lifted onto the ground where that is higher (outdoors).
+fn on_ground(world: &World, mut feet: DVec3) -> DVec3 {
+    if let Some(h) = world
+        .get_resource::<engine::world::Ground>()
+        .and_then(|g| g.0.height(DVec3::new(feet.x, 1000.0, feet.z)))
+        && h > feet.y
+    {
+        feet.y = h;
+    }
+    feet
 }
 
 /// The first quest of a new game when the origin has none of its own yet (`story.quests` is
@@ -392,13 +447,8 @@ pub fn story_place(world: &mut World, id: &str) -> Result<DVec3, String> {
     let outdoors = world
         .get_resource::<engine::world::interior::Indoors>()
         .is_none_or(|i| i.room_at(feet + DVec3::Y * 0.5).is_none());
-    if let Some(h) = world
-        .get_resource::<engine::world::Ground>()
-        .and_then(|g| g.0.height(DVec3::new(feet.x, 1000.0, feet.z)))
-        && h > feet.y
-        && outdoors
-    {
-        feet.y = h;
+    if outdoors {
+        feet = on_ground(world, feet);
     }
     Ok(feet)
 }
@@ -536,6 +586,8 @@ pub fn actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
         };
         let result = if let Some(a) = action.strip_prefix("rpg.create.") {
             creation_action(world, a)
+        } else if let Some(id) = action.strip_prefix("rpg.notice.take:") {
+            crate::notices::take(world, id)
         } else if let Some(id) = action.strip_prefix("game.save:") {
             saves::write(world, id).map(|_| ())
         } else if let Some(id) = action.strip_prefix("game.load:") {
@@ -751,5 +803,42 @@ mod tests {
         // No story module here, so no quest of that id: the stand-in.
         assert_eq!(opening_quest(&mut world, "valley_hand"), FIRST_QUEST);
         assert_eq!(opening_quest(&mut world, "lamplighter"), FIRST_QUEST);
+    }
+
+    #[test]
+    fn the_valley_hand_begins_outside_the_fold_before_light() {
+        let mut world = World::new();
+        world.insert_resource(RpgRecords::base());
+        world.insert_resource(Site::VALLEY);
+        world.insert_resource(engine::world::GameClock::at(0, 8.5));
+        world.insert_resource(Draft::default());
+        let hero = world
+            .spawn((
+                Transform::from_translation(Site::VALLEY.at(SPAWN)),
+                GlobalTransform::default(),
+            ))
+            .id();
+        origin_start(&mut world, hero);
+        let hour = world.resource::<engine::world::GameClock>().hour();
+        assert!((hour - 5.6).abs() < 1e-6, "before light: {hour}");
+        let (gate, inward) = crate::sheepfold::outside_gate(Site::VALLEY);
+        let t = world.get::<Transform>(hero).unwrap();
+        assert!((t.translation - (gate + DVec3::Y * 0.95)).length() < 1e-6);
+        assert!(
+            (t.rotation * Vec3::NEG_Z).dot(inward) > 0.99,
+            "looking into the fold"
+        );
+        // The fold's gate is 3 m off its west wall, toward the yard.
+        let fold = Site::VALLEY.at(crate::sheepfold::FOLD);
+        assert!((fold.x - gate.x - 10.0).abs() < 1e-9 && (fold.z - gate.z).abs() < 1e-9);
+        // An origin with no start of its own leaves the hero and the hour be.
+        world.resource_mut::<Draft>().origin = "lamplighter".into();
+        world
+            .resource_mut::<engine::world::GameClock>()
+            .set_hour(8.5);
+        let before = *world.get::<Transform>(hero).unwrap();
+        origin_start(&mut world, hero);
+        assert_eq!(*world.get::<Transform>(hero).unwrap(), before);
+        assert_eq!(world.resource::<engine::world::GameClock>().hour(), 8.5);
     }
 }

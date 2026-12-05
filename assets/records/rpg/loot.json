@@ -372,11 +372,72 @@
       2,
       4
      ]
+    }
+   ]
+  },
+  {
+   "id": "farm_stock",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "list": "tools_farm"
     },
     {
      "level": 1,
-     "item": "drunkards_draught",
+     "list": "food_farm"
+    }
+   ]
+  },
+  {
+   "id": "arena_stock",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "club"
+    },
+    {
+     "level": 1,
+     "item": "short_spear"
+    },
+    {
+     "level": 1,
+     "item": "arming_sword",
      "chance": 0.5
+    },
+    {
+     "level": 1,
+     "item": "buckler"
+    },
+    {
+     "level": 1,
+     "item": "round_shield",
+     "chance": 0.6
+    },
+    {
+     "level": 1,
+     "item": "arrow",
+     "count": [
+      10,
+      30
+     ]
+    },
+    {
+     "level": 1,
+     "list": "weapon_common"
+    },
+    {
+     "level": 1,
+     "list": "armour_light"
+    },
+    {
+     "level": 1,
+     "item": "bandage",
+     "count": [
+      2,
+      4
+     ]
     }
    ]
   },

@@ -584,7 +584,7 @@ mod tests {
     fn the_valley_has_traders_and_a_trainer() {
         let people = base();
         let records = RpgRecords::base();
-        for id in ["innkeeper", "imke_dunmore"] {
+        for id in ["innkeeper", "imke_dunmore", "ostrow", "arena_trainer"] {
             let m = people.0[id].merchant.as_ref().expect(id);
             let list = m.restock.as_deref().expect(id);
             let stock = engine_rpg::loot::roll(&records, list, 1, people.0[id].seed());
@@ -592,6 +592,24 @@ mod tests {
             for (item, _) in &stock {
                 assert!(records.items.contains_key(item), "{id} sells {item}");
             }
+        }
+        // The Valley hand's kit sells in the Valley, before the Bell Road (to someone who is
+        // there from the start, not brought in by the story).
+        let valley: Vec<&PersonDef> = people
+            .0
+            .values()
+            .filter(|p| p.spawn != "story" && p.merchant.is_some())
+            .collect();
+        for k in &records.origins["valley_hand"].kit {
+            let cat = &records.items[&k.item].category;
+            assert!(
+                valley.iter().any(|p| {
+                    let m = p.merchant.as_ref().unwrap();
+                    m.buys.is_empty() || m.buys.contains(cat)
+                }),
+                "nobody in the Valley buys {} ({cat})",
+                k.item
+            );
         }
         let t = people.0["arena_trainer"].trainer.as_ref().unwrap();
         assert_eq!(t.rank, 2);

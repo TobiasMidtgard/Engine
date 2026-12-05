@@ -1,0 +1,51 @@
+{
+ "kind": "notice",
+ "records": [
+  {
+   "id": "dunmore_hands",
+   "board": "halfbell",
+   "kind": "job",
+   "title": "Hands wanted south",
+   "text": "STAND-IN. Dunmore & Daughters leave for the south on the Bell Road at first bell. Hands wanted to walk with the carts: board, a blanket and two chits a day. No drinkers.",
+   "from": "Imke Dunmore, at the counter",
+   "reward": 0,
+   "quest": "the_bell_road"
+  },
+  {
+   "id": "mill_gang",
+   "board": "halfbell",
+   "kind": "bounty",
+   "title": "Wanted: the Burnt Mill gang",
+   "text": "STAND-IN. The woman called Old Sorrel and those with her, who stop carts on the Bell Road from the Burnt Mill by the falls. Forty chits for an end to it, brought to any warden of the Seal.",
+   "from": "By order of the Seal",
+   "reward": 40
+  },
+  {
+   "id": "courier_held",
+   "board": "halfbell",
+   "kind": "notice",
+   "title": "Couriers to be held",
+   "text": "STAND-IN. Any courier of the Chartered Road on this road is to be held and brought to the Seal's wardens, with whatever they carry, unopened. A reward to whoever does.",
+   "from": "The Seal's wardens",
+   "reward": 0
+  },
+  {
+   "id": "grey_mare",
+   "board": "halfbell",
+   "kind": "job",
+   "title": "Lost: a grey mare",
+   "text": "STAND-IN. Grey, white blaze, a nick out of the left ear, answers to Pell. Last seen going up the river road at dusk. Five chits to whoever brings her back to the stable here.",
+   "from": "Tam, the stable lad",
+   "reward": 5
+  },
+  {
+   "id": "ford_high",
+   "board": "halfbell",
+   "kind": "news",
+   "title": "The ford is high",
+   "text": "STAND-IN. The ford below the falls runs high after the rains. Carts go round by the bridge until the water drops.",
+   "from": "Halfbell",
+   "reward": 0
+  }
+ ]
+}

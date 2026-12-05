@@ -96,7 +96,16 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "merchant": {
+    "restock": "farm_stock",
+    "chits": 150,
+    "buys": [
+     "tool",
+     "material",
+     "food"
+    ]
+   }
   },
   {
    "id": "innkeeper",
@@ -465,6 +474,17 @@
      "unarmed"
     ],
     "rank": 2
+   },
+   "merchant": {
+    "restock": "arena_stock",
+    "chits": 400,
+    "buys": [
+     "weapon",
+     "armour",
+     "shield",
+     "clothing",
+     "ammo"
+    ]
    }
   },
   {
@@ -577,7 +597,7 @@
    "stand_in": true,
    "merchant": {
     "restock": "caravan_stock",
-    "chits": 800
+    "chits": 1200
    }
   },
   {

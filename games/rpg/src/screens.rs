@@ -47,6 +47,12 @@ pub fn register(app: &mut App) {
         "{}",
         build_sheet,
     );
+    reg.add(
+        crate::notices::SCREEN,
+        "A notice board: the notices pinned on it; jobs and bounties can be taken.",
+        r#"{"board": "halfbell"}"#,
+        crate::notices::build_screen,
+    );
 }
 
 /// Builds a screen's content again in place (after its data changed).

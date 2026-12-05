@@ -27,6 +27,7 @@
 mod arena;
 mod beds;
 mod builder;
+mod burning;
 mod doors;
 mod farmer;
 mod flow;
@@ -35,6 +36,7 @@ mod hud;
 mod map;
 mod mill;
 mod mirror;
+mod notices;
 mod people;
 mod saves;
 mod screens;
@@ -42,6 +44,7 @@ mod sheepfold;
 mod stage;
 mod tavern;
 mod tour;
+mod wounds;
 
 use std::path::PathBuf;
 
@@ -221,6 +224,7 @@ fn main() {
     engine_ui::kit::brass::install(&mut app.world.resource_mut::<engine_ui::Theme>());
     screens::register(&mut app);
     saves::register(&mut app);
+    burning::register(&mut app);
     map::register(&mut app);
     hud::register(&mut app);
     sheepfold::register(&mut app);
@@ -229,6 +233,8 @@ fn main() {
     beds::register(&mut app);
     arena::register(&mut app);
     mill::register(&mut app);
+    wounds::register(&mut app);
+    notices::register(&mut app);
     app.add_systems(
         Startup,
         (stage::build, people::spawn_all, map::fill, flow::start).chain(),

@@ -169,6 +169,13 @@ pub enum RpgEvent {
         who: Entity,
         merchant: Entity,
     },
+    /// One of an item eaten, drunk or applied (`rpg.use_item`); `stopped_bleeding` when a
+    /// bandage closed bleeding wounds.
+    Used {
+        who: Entity,
+        item: String,
+        stopped_bleeding: bool,
+    },
 }
 
 impl RpgEvent {
@@ -235,6 +242,11 @@ impl RpgEvent {
                 format!("Trained {} to {level}", skill_name(skill))
             }
             RpgEvent::OpenTrade { .. } => "Trade".into(),
+            RpgEvent::Used {
+                stopped_bleeding: true,
+                ..
+            } => "The bleeding stops".into(),
+            RpgEvent::Used { item, .. } => item_name(item),
         }
     }
 
@@ -252,7 +264,8 @@ impl RpgEvent {
             | RpgEvent::Bought { who, .. }
             | RpgEvent::Sold { who, .. }
             | RpgEvent::Trained { who, .. }
-            | RpgEvent::OpenTrade { who, .. } => *who,
+            | RpgEvent::OpenTrade { who, .. }
+            | RpgEvent::Used { who, .. } => *who,
         }
     }
 }
@@ -535,6 +548,13 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             actor: Some(*who),
             item: skill(s),
             amount: f64::from(*level),
+            ..Default::default()
+        },
+        RpgEvent::Used { who, item: i, .. } => StoryEvent {
+            kind: "use".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: 1.0,
             ..Default::default()
         },
         RpgEvent::LevelUp { who, level } => StoryEvent {

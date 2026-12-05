@@ -33,6 +33,13 @@ const WALL: f64 = 0.5;
 const WALL_H: f32 = 1.1;
 const GATE: f64 = 2.6;
 
+/// Where someone stands outside the gate looking in (the Valley hand's first morning starts
+/// here): feet in the world, and the way in.
+pub fn outside_gate(site: Site) -> (DVec3, Vec3) {
+    let [hx, _] = FOLD_HALF;
+    (site.at(FOLD + DVec3::new(-hx - 3.0, 0.0, 0.0)), Vec3::X)
+}
+
 /// The fold in the world: its walls, the gate posts, the sheep. Built after the farm has been
 /// moved to the [`Site`], in world coordinates (the sheep's home is a world point).
 pub fn build(world: &mut World) {

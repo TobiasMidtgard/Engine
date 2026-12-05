@@ -619,8 +619,9 @@ pub fn register(app: &mut App) {
     )
     .register_api(
         "rpg.use_item",
-        "Eats, drinks or applies one of an item (food, potions): heals, restores stamina or \
-         mana.",
+        "Eats, drinks or applies one of an item (food, potions, bandages): heals, restores \
+         stamina or mana, or stops the body's wounds bleeding (`stopped_bleeding` says if any \
+         did).",
         r#"{"item": "healing_potion"}"#,
         |world, args| {
             let e = who(world, &args)?;
@@ -645,8 +646,24 @@ pub fn register(app: &mut App) {
                 v.stamina = (v.stamina + u.stamina).min(v.max_stamina);
                 v.mana = (v.mana + u.mana).min(v.max_mana);
             }
+            let mut stopped = false;
+            if u.stops_bleeding
+                && let Some(mut inj) = world.get_mut::<engine_world::combat::BodyInjuries>(e)
+            {
+                stopped = inj.zones.iter().any(|z| z.bleeding > 0.0);
+                if stopped {
+                    for z in &mut inj.zones {
+                        z.bleeding = 0.0;
+                    }
+                }
+            }
+            world.resource_mut::<RpgEvents>().push(RpgEvent::Used {
+                who: e,
+                item,
+                stopped_bleeding: stopped,
+            });
             bump(world);
-            Ok(json!({"ok": true}))
+            Ok(json!({"ok": true, "stopped_bleeding": stopped}))
         },
     )
     .register_api(

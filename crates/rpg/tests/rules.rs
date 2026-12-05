@@ -552,3 +552,61 @@ fn follows_the_engine_records() {
     let loaded = app.world.resource::<engine_world::records::Records>();
     assert!(loaded.get("item", "arming_sword").unwrap().sources[0].starts_with("records/rpg/"));
 }
+
+#[test]
+fn a_bandage_stops_a_bite_bleeding() {
+    use engine_world::combat::{BodyInjuries, BodyZone};
+    let mut app = app();
+    app.world.init_resource::<Stories>();
+    app.add_systems(Last, stories);
+    let e = hero(&mut app);
+    let mut bitten = BodyInjuries::default();
+    bitten.get_mut(BodyZone::ShinL).bleeding = 0.6;
+    bitten.get_mut(BodyZone::ShinL).wound = 0.3;
+    app.world.entity_mut(e).insert(bitten);
+    call_api(
+        &mut app.world,
+        "rpg.give",
+        json!({"item": "bandage", "count": 2}),
+    )
+    .unwrap();
+    call_api(&mut app.world, "rpg.give", json!({"item": "apple"})).unwrap();
+    let ate = call_api(&mut app.world, "rpg.use_item", json!({"item": "apple"})).unwrap();
+    assert_eq!(ate["stopped_bleeding"], false, "an apple is no bandage");
+    let bound = call_api(&mut app.world, "rpg.use_item", json!({"item": "bandage"})).unwrap();
+    assert_eq!(bound["stopped_bleeding"], true);
+    let inj = app.world.get::<BodyInjuries>(e).unwrap();
+    assert_eq!(inj.get(BodyZone::ShinL).bleeding, 0.0);
+    assert_eq!(
+        inj.get(BodyZone::ShinL).wound,
+        0.3,
+        "the bite stays, closed"
+    );
+    assert!(
+        app.world.get::<Vitals>(e).unwrap().healing > 0.0,
+        "and it heals a little"
+    );
+    let again = call_api(&mut app.world, "rpg.use_item", json!({"item": "bandage"})).unwrap();
+    assert_eq!(again["ok"], true);
+    assert_eq!(again["stopped_bleeding"], false, "nothing left to stop");
+    // The story hears it ("Bandage the bite": a `use` of item.bandage).
+    app.update();
+    let used: Vec<_> = app
+        .world
+        .resource::<Stories>()
+        .0
+        .iter()
+        .filter(|s| s.kind == "use")
+        .map(|s| s.item.as_str())
+        .collect();
+    assert_eq!(used, ["item.apple", "item.bandage", "item.bandage"]);
+    let toasts: Vec<_> = app
+        .world
+        .resource::<Seen>()
+        .events
+        .iter()
+        .filter(|ev| matches!(ev, RpgEvent::Used { .. }))
+        .map(|ev| ev.text(&RpgRecords::base()))
+        .collect();
+    assert_eq!(toasts[1], "The bleeding stops");
+}

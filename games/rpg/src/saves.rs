@@ -262,6 +262,8 @@ pub fn write(world: &mut World, id: &str) -> Result<(), String> {
     if world.contains_resource::<engine_script::story::StoryFacts>() {
         engine_script::quest_world::pull_rpg_facts(world);
     }
+    // The rooms alight now (the fire module keeps none of its fires in a save).
+    crate::burning::remember(world);
     let mut card = engine_ui::saves::current_slot(world, id);
     card.kind = ui_kind(kind);
     if card.chapter.is_empty() {
@@ -388,6 +390,8 @@ fn finish_load(world: &mut World) {
         p.autosave_in = 0.0;
         p.since_autosave = 0.0;
     }
+    // A house that was burning at the save burns again.
+    crate::burning::rekindle(world);
     flow::start_play(world);
 }
 
@@ -590,6 +594,12 @@ mod tests {
     /// `living`: with the NPC module (the farmer lives his day) and scripting (the game's
     /// quests, from assets/rpg/scripts).
     fn app_with(dir: &std::path::Path, living: bool) -> App {
+        app_at(dir, living, None)
+    }
+
+    /// `site`: build the farm there (`Site::VALLEY`: where the places files have the tavern
+    /// and the rest), with the fire module (the story's burning tavern).
+    fn app_at(dir: &std::path::Path, living: bool, site: Option<stage::Site>) -> App {
         let _ = std::fs::remove_dir_all(dir);
         let mut app = App::new();
         // Headless: saves and loads happen in the frame they are asked for.
@@ -614,6 +624,11 @@ mod tests {
                 ..Default::default()
             });
             app.add_plugins((engine_npc::NpcPlugin, engine_script::ScriptPlugin));
+        }
+        if let Some(site) = site {
+            app.insert_resource(site);
+            app.add_plugins(engine_fire::FirePlugin);
+            crate::burning::register(&mut app);
         }
         app.insert_resource(GameArgs {
             saves: Some(dir.to_path_buf()),
@@ -1144,5 +1159,159 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Wave 2's bar: a save in the middle of the Valley opening (the cellar rat dead, Kit Fenn
+    /// dead on the floor and his case in the pack, the tavern on fire) comes back as it was
+    /// after more play (out on the river road, the outrider's coat given): the quest at the
+    /// fire, the dead still dead, the case kept, the coat not yet given, the fire written down.
+    #[test]
+    fn a_save_in_the_burning_tavern_comes_back_burning() {
+        use engine_fire::rooms::RoomFires;
+        let dir = std::env::temp_dir().join(format!("rpg_wave2_{}", std::process::id()));
+        let mut app = app_at(&dir, true, Some(stage::Site::VALLEY));
+        app.world.resource_mut::<EngineConfig>().asset_root =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets").into();
+        let hero = player(&mut app.world);
+        app.world.entity_mut(hero).insert((
+            engine::world::SimulationFocus::default(),
+            engine::world::interact::Interactor,
+        ));
+        const Q: &str = "a_rat_in_the_cellar";
+        let quest = |w: &mut World| -> Value {
+            let all = call_api(w, "story.quests", json!({})).unwrap();
+            all.as_array()
+                .and_then(|l| l.iter().find(|q| q["id"] == Q))
+                .cloned()
+                .unwrap_or(Value::Null)
+        };
+        let stand = |w: &mut World, place: &str| {
+            let feet = flow::story_place(w, place).unwrap();
+            w.get_mut::<Transform>(hero).unwrap().translation = feet + DVec3::Y * CENTER_OVER_FEET;
+        };
+        let has = |w: &World, item: &str| {
+            w.get::<Belongings>(hero)
+                .is_some_and(|b| b.stacks.iter().any(|s| s.item == item))
+        };
+        // Down in the cellar with the rat, and the rat killed.
+        stand(&mut app.world, "tavern.cellar");
+        call_api(&mut app.world, "story.quests", json!({"start": Q})).unwrap();
+        call_api(
+            &mut app.world,
+            "story.quests",
+            json!({"id": Q, "stage": "cellar"}),
+        )
+        .unwrap();
+        app.update_n(10);
+        let rat = named(&mut app.world, "Cellar rat").expect("the rat is in the cellar");
+        call_api(
+            &mut app.world,
+            "rpg.kill",
+            json!({"who": "Cellar rat", "cause": "pitchfork"}),
+        )
+        .unwrap();
+        app.update_n(10);
+        assert!(
+            quest(&mut app.world)["passed"]
+                .as_array()
+                .is_some_and(|p| p.contains(&json!("killed"))),
+            "{}",
+            quest(&mut app.world)
+        );
+        // Supper: Kit Fenn comes in with the bolt in his side and dies; his case is mine.
+        call_api(
+            &mut app.world,
+            "story.quests",
+            json!({"id": Q, "stage": "courier"}),
+        )
+        .unwrap();
+        app.update_n(10);
+        let kit = named(&mut app.world, "Kit Fenn").expect("Kit comes in");
+        call_api(
+            &mut app.world,
+            "rpg.kill",
+            json!({"who": "Kit Fenn", "cause": "bolt"}),
+        )
+        .unwrap();
+        if !has(&app.world, "kits_case") {
+            call_api(
+                &mut app.world,
+                "rpg.give",
+                json!({"who": hero.to_bits(), "item": "kits_case"}),
+            )
+            .unwrap();
+        }
+        // Hidden in the cellar from the grey coats at the door; they set the house alight
+        // going.
+        app.update_n(30);
+        let q = quest(&mut app.world);
+        assert_eq!(q["active"], json!(["fire"]), "{q}");
+        for went in ["door", "hidden"] {
+            assert!(
+                q["passed"].as_array().unwrap().contains(&json!(went)),
+                "{q}"
+            );
+        }
+        let alight = |w: &World| {
+            w.resource::<RoomFires>()
+                .room(crate::tavern::COMMON)
+                .is_some_and(|r| r.alight)
+        };
+        for _ in 0..600 {
+            if alight(&app.world) {
+                break;
+            }
+            app.update();
+        }
+        assert!(alight(&app.world), "the common room burns");
+        write(&mut app.world, "mid_opening").unwrap();
+        app.update();
+        let saved = app.world.resource::<crate::burning::HouseFires>().clone();
+        assert!(
+            saved.burning().any(|f| f.room == crate::tavern::COMMON),
+            "{saved:?}"
+        );
+
+        // More play: out by the river, onto the road; the outrider's coat given.
+        stand(&mut app.world, "river_bank");
+        app.update_n(30);
+        assert_eq!(quest(&mut app.world)["active"], json!(["road"]));
+        assert!(has(&app.world, "outrider_coat"));
+        app.world
+            .insert_resource(crate::burning::HouseFires::default());
+
+        app.world.write_message(LoadRequest {
+            slot: "mid_opening".into(),
+        });
+        app.update_n(3);
+        let w = &mut app.world;
+        assert_eq!(quest(w)["active"], json!(["fire"]), "back in the fire");
+        assert!(has(w, "kits_case"), "the case kept");
+        assert!(!has(w, "outrider_coat"), "the coat not given yet");
+        assert_eq!(
+            w.resource::<crate::burning::HouseFires>(),
+            &saved,
+            "the burning rooms as saved"
+        );
+        assert_eq!(
+            crate::burning::rekindle(w),
+            0,
+            "still burning here: lit once"
+        );
+        assert_eq!(named(w, "Kit Fenn"), Some(kit), "the same Kit");
+        assert_eq!(w.get::<crate::people::Fallen>(kit).unwrap().cause, "bolt");
+        app.update_n(5);
+        let w = &mut app.world;
+        assert_eq!(
+            w.get::<engine::world::animation::AnimationParams>(kit)
+                .map_or(0.0, |p| p.get("dying")),
+            1.0,
+            "Kit stays down"
+        );
+        assert!(
+            w.get_entity(rat).is_err() || w.get::<engine::world::animation::Ragdoll>(rat).is_some(),
+            "the rat stays dead"
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

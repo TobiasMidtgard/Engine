@@ -201,6 +201,9 @@ pub struct ItemUse {
     pub over_s: f32,
     pub stamina: f32,
     pub mana: f32,
+    /// Closes every bleeding wound (a bandage): the body's
+    /// [`BodyInjuries`](engine_world::combat::BodyInjuries) stop bleeding.
+    pub stops_bleeding: bool,
 }
 
 /// An item record (wiki items/*.md, made by data/from_wiki.py).

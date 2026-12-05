@@ -666,8 +666,8 @@ def items():
     thing("iron_key", "Iron key", "key", 0.05, 0, quest=True)
     # The Valley opening's things (wiki quests/main/a-rat-in-the-cellar.md; stand-ins until the
     # story is written).
-    thing("bandage", "Bandage", "misc", 0.05, 2, stack=20, use={"heal": 6, "over_s": 10},
-          effect="Stops a wound bleeding")
+    thing("bandage", "Bandage", "misc", 0.05, 2, stack=20,
+          use={"heal": 6, "over_s": 10, "stops_bleeding": True}, effect="Stops a wound bleeding")
     thing("kits_case", "Kit's case", "document", 1.5, 0, quest=True,
           effect="Black leather, locked, with a Chartered Road tag")
     clothes("outrider_coat", "Outrider's coat", "gambeson", [0.24, 0.17, 0.1], "hose",
@@ -716,6 +716,8 @@ DRESSED = {"work_clothes", "grooms_coat", "good_coat", "servants_livery", "sand_
 EXTRA = {"washed_out_recruit": [("arrow", 10)]}
 # Each origin's own opening quest (assets/rpg/scripts/quests); the rest wait for the story.
 OPENING = {"valley_hand": "valley_dawn"}
+# Where and when each origin's game begins (a story place, an hour); the rest begin in the yard.
+START = {"valley_hand": {"start_at": "sheepfold", "start_hour": 5.6}}
 
 
 def origins(item_ids):
@@ -745,6 +747,7 @@ def origins(item_ids):
             "kit": kit, "marks": marks,
             "story": " ".join(stories.get(name, "").split()),
             **({"quest": OPENING[oid]} if oid in OPENING else {}),
+            **START.get(oid, {}),
         })
     assert len(out) == 13
     return out
@@ -816,6 +819,30 @@ def loot():
             {"level": 1, "list": "coins_poor"}, {"level": 1, "list": "potions_common"}]},
         {"id": "cellar_crate", "use_all": True, "entries": [
             {"level": 1, "list": "food_farm"}, {"level": 1, "item": "ale", "count": [0, 4]},
+            {"level": 1, "list": "tools_farm"}]},
+        # What the Valley's traders sell (engine_rpg Merchant.restock, people.json).
+        {"id": "tavern_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "ale", "count": [4, 8]},
+            {"level": 1, "item": "festival_bread", "count": [2, 4]},
+            {"level": 1, "item": "cheese_wedge", "count": [2, 4]},
+            {"level": 1, "item": "ration", "count": [3, 6]},
+            {"level": 1, "item": "apple", "count": [3, 6]},
+            {"level": 1, "item": "candle", "count": [2, 4]}]},
+        {"id": "farm_stock", "use_all": True, "entries": [
+            {"level": 1, "list": "tools_farm"}, {"level": 1, "list": "food_farm"}]},
+        {"id": "arena_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "club"}, {"level": 1, "item": "short_spear"},
+            {"level": 1, "item": "arming_sword", "chance": 0.5},
+            {"level": 1, "item": "buckler"}, {"level": 1, "item": "round_shield", "chance": 0.6},
+            {"level": 1, "item": "arrow", "count": [10, 30]}, {"level": 1, "list": "weapon_common"},
+            {"level": 1, "list": "armour_light"}, {"level": 1, "item": "bandage", "count": [2, 4]}]},
+        {"id": "caravan_stock", "use_all": True, "entries": [
+            {"level": 1, "item": "ration", "count": [4, 8]},
+            {"level": 1, "item": "bandage", "count": [2, 5]},
+            {"level": 1, "item": "healing_potion", "count": [1, 3]},
+            {"level": 1, "item": "coil_of_rope"},
+            {"level": 1, "item": "bedroll_and_tent", "chance": 0.6},
+            {"level": 1, "list": "weapon_common"}, {"level": 1, "list": "armour_light"},
             {"level": 1, "list": "tools_farm"}]},
     ]
 

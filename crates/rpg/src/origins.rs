@@ -38,6 +38,11 @@ pub struct OriginDef {
     pub story: String,
     /// The origin's own starting quest (filled by the story).
     pub quest: Option<String>,
+    /// Where its game begins: a story place id (the Valley hand: `sheepfold`). None: wherever
+    /// the game puts a new character.
+    pub start_at: Option<String>,
+    /// The hour its game begins (the Valley hand: 5.6, before light). None: the game's own.
+    pub start_hour: Option<f64>,
 }
 
 /// A keepsake record.

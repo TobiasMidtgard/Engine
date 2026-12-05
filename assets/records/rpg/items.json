@@ -1877,7 +1877,8 @@
    "stack": 20,
    "use": {
     "heal": 6,
-    "over_s": 10
+    "over_s": 10,
+    "stops_bleeding": true
    },
    "effect": "Stops a wound bleeding"
   },

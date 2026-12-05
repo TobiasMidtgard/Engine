@@ -587,7 +587,11 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             RpgEvent::Down { .. } => (ToastKind::Bad, "heart", "", 3.0),
             RpgEvent::Bought { .. } | RpgEvent::Sold { .. } => (ToastKind::Info, "coins", "", 2.4),
             RpgEvent::Trained { .. } => (ToastKind::Good, "spellbook", "Trained", 3.0),
-            RpgEvent::OpenTrade { .. } => continue,
+            RpgEvent::Used {
+                stopped_bleeding: true,
+                ..
+            } => (ToastKind::Good, "heart", "", 2.4),
+            RpgEvent::OpenTrade { .. } | RpgEvent::Used { .. } => continue,
         };
         toast::notify(world, kind, icon, title, &text, secs);
     }

@@ -3,7 +3,8 @@
 //! inventory, the character sheet, the journal (the first quest), the saves, a quickload,
 //! the pause menu and the map; then the opening's places: the sheepfold, the tavern from the
 //! street, its common room, bar, kitchen, cellar, rooms upstairs, the coal store's door opened,
-//! Halfbell and the Burnt Mill; last a conversation, waiting, trade and training. Each shot
+//! Halfbell and the Burnt Mill; last a conversation, waiting, trade and training; then the
+//! Valley hand's dawn at the sheepfold, and Halfbell's notice board and its screen. Each shot
 //! waits for the people to be built.
 
 use std::path::PathBuf;
@@ -426,6 +427,71 @@ fn steps() -> Vec<Step> {
                     "rpg.train",
                     json!({"trainer": "Hedd Mallory", "skill": "one_handed_blades"}),
                 );
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "29_dawn_fold",
+            // The Valley hand's first morning: before light outside the sheepfold gate, the
+            // flock bunched in the far corner, wolves over the wall.
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                if let Some(mut c) = w.get_resource_mut::<engine::world::GameClock>() {
+                    c.set_hour(5.6);
+                }
+                let site = *w.resource::<stage::Site>();
+                let (gate, inward) = crate::sheepfold::outside_gate(site);
+                let local = site.local(gate);
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    [local.x - 1.5, 0.0, local.z + 1.2],
+                    (inward + Vec3::new(0.0, 0.0, -0.25)).to_array(),
+                    3.6,
+                    -0.1,
+                );
+                let fold = site.at(crate::sheepfold::FOLD);
+                for (i, (dx, dz)) in [(3.5, -2.5), (4.5, 1.0), (2.0, 3.0)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    call(
+                        w,
+                        "npc.spawn_animal",
+                        json!({"species": "wolf", "position": [fold.x + dx, fold.y, fold.z + dz], "herd": 41, "name": format!("Tour wolf {i}")}),
+                    );
+                }
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "30_notice_board",
+            // Halfbell's notice board outside the gate, from the road.
+            enter: |w| {
+                if let Some(mut c) = w.get_resource_mut::<engine::world::GameClock>() {
+                    c.set_hour(8.5);
+                }
+                at_place(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-17.6, 0.0, 4.9],
+                    [1.0, 0.0, 0.45],
+                    2.4,
+                );
+                shoulder(w, 0.7, -0.06);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "31_notice_screen",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                if let Err(e) = crate::notices::open(w, crate::halfbell::HALFBELL_NAME) {
+                    tracing::warn!("tour: notice board: {e}");
+                }
             },
             frames: 24,
             check: None,
