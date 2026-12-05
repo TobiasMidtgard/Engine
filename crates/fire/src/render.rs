@@ -493,7 +493,9 @@ impl FireFeature {
                 self.scratch.push(FlameInstance {
                     pos_height: [rel.x, rel.y, rel.z, tall],
                     shape: [
-                        (half_w * 2.0 / count as f32 * 1.8).clamp(0.25, tall * 0.45),
+                        (half_w * 2.0 / count as f32 * 1.8)
+                            .min(tall * 0.45)
+                            .max(0.25),
                         strength,
                         h(4) * 113.0,
                         0.0,

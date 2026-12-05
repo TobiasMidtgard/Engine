@@ -786,16 +786,19 @@ fn main() {
         });
     app.add_plugins((RenderPlugin, WorldPlugin, FirePlugin, SmokePlugin));
     app.add_systems(Update, open_covers);
-    app.world
-        .resource_mut::<engine_world::WeatherState>()
-        .temperature_c = 12.0;
+    {
+        let mut weather = app.world.resource_mut::<engine_world::WeatherState>();
+        weather.temperature_c = 12.0;
+        // A light breeze from the street, so the smoke leans back over the roof.
+        weather.wind = Vec3::new(0.8, 0.0, 2.0);
+    }
     spawn_tavern(&mut app.world, pace);
-    // Night, a little moon.
+    // Late dusk under a bright moon: enough light to see the smoke against the sky.
     let to_moon = Vec3::new(0.4, 0.5, -0.6).normalize();
     app.world.spawn((
         DirectionalLight {
             color: [0.7, 0.8, 1.0],
-            illuminance: 0.25,
+            illuminance: 1.5,
             ..Default::default()
         },
         Transform::default().looking_at(-to_moon.as_dvec3(), Vec3::Y),

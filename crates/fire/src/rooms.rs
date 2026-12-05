@@ -1151,10 +1151,14 @@ pub fn char_linings(
             0.0
         };
         let burning = r.lining_burning;
+        // A lining's mesh is often the wall itself, both faces of it: it glows once the
+        // boards are burning through, not while only their inner face is alight (the
+        // room's flame sprites show that), or the whole outside of a house would glow.
+        let through = ((used - 0.3) / 0.6).clamp(0.0, 1.0);
         let next = Burning {
             fuel0_kg: r.lining0_kg,
             intensity: 0.0,
-            glow: burning.max(b.glow * 0.999),
+            glow: (burning * through).max(b.glow * 0.999),
             hrr_w: 0.0,
             consumed_kg: 0.0,
             // Char deepens with the heat it has had, long before the boards are burnt through.

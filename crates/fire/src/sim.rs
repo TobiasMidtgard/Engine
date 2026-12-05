@@ -426,6 +426,7 @@ pub fn handle_ignition(
     mut heat: ResMut<HeatField>,
     time: Res<Time>,
     clock: Res<FireClock>,
+    rooms: Res<crate::rooms::RoomFires>,
 ) {
     let mut events: Vec<FireCommand> = std::mem::take(&mut commands_queue.0);
     for r in ignites.read() {
@@ -492,7 +493,9 @@ pub fn handle_ignition(
                 radius,
                 temperature_c,
             } => {
-                if temperature_c >= 250.0 {
+                // Indoors it lights what is there, not the ground under the floorboards.
+                if rooms.room_at(at).is_some() {
+                } else if temperature_c >= 250.0 {
                     field.ignite(at, radius, &mut fuel);
                 } else {
                     field.add_heat(at, radius, temperature_c * 600.0, &mut fuel);
@@ -1113,10 +1116,12 @@ pub fn emit_outputs(
         }
     }
     for (k, f) in rooms.flames.iter().enumerate() {
-        let at = f.top + (f.out * 0.6 + Vec3::Y * f.height_m * 0.4).as_dvec3();
+        // Out in the flame, clear of the wall: a light hard against it would burn the
+        // facade white. Most of a window flame's heat goes up with its gas, not out as light.
+        let at = f.top + (f.out * 1.2 + Vec3::Y * f.height_m * 0.4).as_dvec3();
         light_candidates.push(FireLightTarget {
             position: at,
-            lumens: f.hrr_w / 1000.0 * settings.light_lm_per_kw,
+            lumens: f.hrr_w / 1000.0 * settings.light_lm_per_kw * 0.35,
             range: 0.0,
             seed: 0x85eb_ca6bu32.wrapping_mul(k as u32 + 7),
             merge_m: 2.5,
@@ -1146,8 +1151,16 @@ pub fn emit_outputs(
             if mass <= 0.0 {
                 continue;
             }
+            // Out of a window in flames, the smoke leaves from the flame's tip: the flame
+            // burns in front of it, not behind a curtain of its own smoke.
+            let edge = DVec3::new(v.center.x, top, v.center.z);
+            let lift = rooms
+                .flames
+                .iter()
+                .find(|f| f.top.distance(edge) < 0.5)
+                .map_or(-0.25, |f| f.height_m as f64 * 0.9);
             smoke.write(SmokeEmission {
-                position: DVec3::new(v.center.x, top - 0.25, v.center.z) + (out * 0.4).as_dvec3(),
+                position: edge + DVec3::Y * lift + (out * 0.4).as_dvec3(),
                 velocity: out * speed + Vec3::Y * 1.0,
                 radius: (width * 0.5).clamp(0.3, 1.5),
                 mass_kg: mass,
