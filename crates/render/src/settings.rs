@@ -978,7 +978,9 @@ pub struct RenderSettings {
     pub lamp_shadow_size: u32,
     /// Dust in the air of indoor rooms (`engine_world` rooms), extinction per meter: sunlight
     /// through a window and a lamp's light past the table show as shafts in the volumetric fog.
-    /// 0: clear air indoors. `ENGINE_ROOM_DUST=off` clears it in any game.
+    /// 0: clear air indoors (the default for now: froxels by the walls catch the sunlight
+    /// outside them, a grey haze through the whole room; about 0.012 once that is fixed).
+    /// `ENGINE_ROOM_DUST=on|off` overrides it in any game.
     pub room_dust: f32,
     /// Cloud shadows: when a module draws the cloud shadow map (the weather's clouds; see
     /// `cloud_shadows`), the sunlight on every surface and in the fog is shaded by it. Off: the
@@ -1198,7 +1200,7 @@ impl Default for RenderSettings {
             shadow_inset_size: 2048,
             lamp_shadows: crate::lamp_shadows::MAX_LAMP_SHADOWS as u32,
             lamp_shadow_size: 512,
-            room_dust: 0.012,
+            room_dust: 0.0,
             cloud_shadows: true,
             night_exposure_bias: 2.5,
             interior_exposure_bias: 1.25,
@@ -1322,8 +1324,8 @@ pub(crate) fn effective(world: &World) -> RenderSettings {
         };
     }
     static ROOM_DUST: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    if let Some(false) = switch_from_env("ENGINE_ROOM_DUST", &ROOM_DUST) {
-        s.room_dust = 0.0;
+    if let Some(on) = switch_from_env("ENGINE_ROOM_DUST", &ROOM_DUST) {
+        s.room_dust = if on { s.room_dust.max(0.012) } else { 0.0 };
     }
     static CLOUD_SHADOWS: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     if let Some(on) = switch_from_env("ENGINE_CLOUD_SHADOWS", &CLOUD_SHADOWS) {
