@@ -1,0 +1,656 @@
+{
+ "kind": "person",
+ "records": [
+  {
+   "id": "ostrow",
+   "name": "Ostrow",
+   "role": "Farmer",
+   "talk": "farmer",
+   "household": "household.ostrow",
+   "home": "yard.farmhouse",
+   "work": "yard.farmhouse",
+   "at": "farm",
+   "spot": [
+    -5.19,
+    0.2,
+    -9.0
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "hatchet",
+     "count": 1
+    }
+   ],
+   "look": {
+    "seed": 358926,
+    "sex": 1.0,
+    "age": [
+     56,
+     64
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.2,
+      0.15,
+      0.09
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.06,
+      0.05,
+      0.045
+     ],
+     "accent_on": "none"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 6,
+      "activity": "sleep",
+      "room": "yard.farmhouse"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "room": "yard.farmhouse"
+     },
+     {
+      "from": 7,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ]
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "yard.farmhouse"
+     },
+     {
+      "from": 13,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "field"
+      ]
+     },
+     {
+      "from": 18,
+      "to": 19,
+      "activity": "eat",
+      "room": "yard.farmhouse"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "wander"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "wenna_kell",
+   "name": "Wenna Kell",
+   "role": "Innkeeper",
+   "talk": "innkeeper",
+   "household": "household.tavern",
+   "home": "tavern.upstairs",
+   "work": "tavern.common",
+   "at": "tavern",
+   "spot": [
+    1.35,
+    2.5,
+    -0.6
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "kitchen_knife",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     44,
+     52
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.32,
+      0.12,
+      0.1
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.09,
+      0.07,
+      0.06
+     ],
+     "accent": [
+      0.8,
+      0.74,
+      0.6
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 23.5,
+      "to": 6,
+      "activity": "sleep",
+      "room": "tavern.upstairs"
+     },
+     {
+      "from": 6,
+      "to": 7,
+      "activity": "eat",
+      "spots": [
+       "hearth"
+      ],
+      "room": "tavern.kitchen"
+     },
+     {
+      "from": 7,
+      "to": 23.5,
+      "activity": "work",
+      "spots": [
+       "counter"
+      ],
+      "room": "tavern.common"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "tam_kell",
+   "name": "Tam Kell",
+   "role": "Cook",
+   "talk": "cook",
+   "household": "household.tavern",
+   "home": "tavern.upstairs",
+   "work": "tavern.kitchen",
+   "at": "tavern",
+   "spot": [
+    4.25,
+    2.5,
+    -0.2
+   ],
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     46,
+     55
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.7,
+      0.66,
+      0.58
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.12,
+      0.1,
+      0.08
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 5,
+      "activity": "sleep",
+      "room": "tavern.upstairs"
+     },
+     {
+      "from": 5,
+      "to": 12,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "tavern.kitchen"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "spots": [
+       "hearth"
+      ],
+      "room": "tavern.kitchen"
+     },
+     {
+      "from": 13,
+      "to": 21,
+      "activity": "work",
+      "spots": [
+       "workbench"
+      ],
+      "room": "tavern.kitchen"
+     },
+     {
+      "from": 21,
+      "to": 22,
+      "activity": "inn",
+      "spots": [
+       "lean"
+      ],
+      "room": "tavern.common"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "joss_arn",
+   "name": "Joss Arn",
+   "role": "Shepherd",
+   "talk": "shepherd",
+   "household": "household.arn",
+   "home": "",
+   "work": "sheepfold",
+   "at": "sheepfold",
+   "spot": [
+    -5.0,
+    0.0,
+    2.0
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "shepherds_crook",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     30,
+     40
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.3,
+      0.27,
+      0.2
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.16,
+      0.13,
+      0.1
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 5,
+      "to": 18,
+      "activity": "work",
+      "spots": [
+       "field"
+      ]
+     },
+     {
+      "from": 18,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     },
+     {
+      "from": 22,
+      "to": 5,
+      "activity": "guard",
+      "spots": [
+       "post"
+      ]
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "perrin_dace",
+   "name": "Perrin Dace",
+   "role": "Fisherman",
+   "talk": "fisherman",
+   "household": "household.dace",
+   "home": "",
+   "work": "lake",
+   "at": "tavern",
+   "spot": [
+    0.2,
+    2.5,
+    1.6
+   ],
+   "faction": "villager",
+   "look": {
+    "sex": 1.0,
+    "age": [
+     50,
+     62
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.18,
+      0.22,
+      0.24
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.1,
+      0.1,
+      0.09
+     ]
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 17,
+      "to": 23,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "hedd_mallory",
+   "name": "Hedd Mallory",
+   "role": "Arena trainer",
+   "talk": "trainer",
+   "household": "household.mallory",
+   "home": "",
+   "work": "arena",
+   "at": "tavern",
+   "spot": [
+    -5.6,
+    2.5,
+    -1.6
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "arming_sword",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     34,
+     42
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.36,
+      0.3,
+      0.22
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.08,
+      0.07,
+      0.06
+     ],
+     "accent": [
+      0.55,
+      0.1,
+      0.06
+     ],
+     "accent_on": "armband_l"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 19,
+      "to": 23,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "kit_fenn",
+   "name": "Kit Fenn",
+   "role": "Courier, outrider of the Chartered Road",
+   "talk": "courier",
+   "household": "",
+   "home": "",
+   "work": "",
+   "at": "tavern",
+   "spot": [
+    -5.3,
+    2.5,
+    0.6
+   ],
+   "faction": "chartered_road",
+   "spawn": "story",
+   "items": [
+    {
+     "item": "kits_case",
+     "count": 1
+    },
+    {
+     "item": "outrider_coat",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     20,
+     24
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.24,
+      0.17,
+      0.1
+     ],
+     "bottom": "hose",
+     "bottom_color": [
+      0.05,
+      0.04,
+      0.03
+     ],
+     "accent": [
+      0.42,
+      0.08,
+      0.05
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   }
+  },
+  {
+   "id": "warden_grey_1",
+   "name": "Grey coat",
+   "role": "Seal Warden",
+   "talk": "warden",
+   "household": "faction.seal_wardens",
+   "home": "",
+   "work": "",
+   "at": "tavern",
+   "spot": [
+    -3.5,
+    0.0,
+    -8.0
+   ],
+   "faction": "seal_wardens",
+   "spawn": "story",
+   "items": [
+    {
+     "item": "arming_sword",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     36,
+     46
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.3,
+      0.31,
+      0.32
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.07,
+      0.07,
+      0.08
+     ],
+     "accent": [
+      0.72,
+      0.56,
+      0.24
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "stand_in": true
+  },
+  {
+   "id": "warden_grey_2",
+   "name": "Grey coat",
+   "role": "Seal Warden",
+   "talk": "warden",
+   "household": "faction.seal_wardens",
+   "home": "",
+   "work": "",
+   "at": "tavern",
+   "spot": [
+    -2.0,
+    0.0,
+    -8.5
+   ],
+   "faction": "seal_wardens",
+   "spawn": "story",
+   "items": [
+    {
+     "item": "arming_sword",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     30,
+     40
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.3,
+      0.31,
+      0.32
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.07,
+      0.07,
+      0.08
+     ],
+     "accent": [
+      0.72,
+      0.56,
+      0.24
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "stand_in": true
+  },
+  {
+   "id": "old_sorrel",
+   "name": "Old Sorrel",
+   "role": "Bandit chief",
+   "talk": "bandit",
+   "household": "faction.sorrels_gang",
+   "home": "",
+   "work": "",
+   "at": "burnt_mill",
+   "spot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "faction": "bandit",
+   "spawn": "story",
+   "items": [
+    {
+     "item": "boathook",
+     "count": 1
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     52,
+     62
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.22,
+      0.2,
+      0.16
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.09,
+      0.08,
+      0.06
+     ]
+    },
+    "headgear": "none"
+   }
+  }
+ ]
+}

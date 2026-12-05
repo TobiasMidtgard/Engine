@@ -1411,14 +1411,14 @@
    "name": "Wedge of cheese",
    "category": "food",
    "type": "Food",
-   "weight_kg": 0.3,
-   "value_chits": 3,
+   "weight_kg": 0.4,
+   "value_chits": 4,
    "rarity": "Common",
-   "stack": 20,
+   "stack": 10,
    "use": {
-    "heal": 8,
-    "over_s": 40
-   }
+    "stamina": 15
+   },
+   "effect": "Gnawed at one end"
   },
   {
    "id": "festival_bread",
@@ -1866,6 +1866,17 @@
    "value_chits": 1,
    "rarity": "Common",
    "stack": 50
+  },
+  {
+   "id": "lantern",
+   "name": "Lantern",
+   "category": "misc",
+   "type": "Misc",
+   "weight_kg": 1.0,
+   "value_chits": 6,
+   "rarity": "Common",
+   "effect": "Lights the way, held or hung",
+   "stack": 1
   },
   {
    "id": "chit",
@@ -2869,6 +2880,32 @@
    "stack": 1
   },
   {
+   "id": "boathook",
+   "name": "Boathook",
+   "category": "weapon",
+   "type": "Spears",
+   "class": "Spear",
+   "skill": "spears",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": true,
+   "damage": 17,
+   "damage_kinds": [
+    "Pierce"
+   ],
+   "poise_damage": 12.0,
+   "stamina": 10.0,
+   "swing_s": 1.0,
+   "reach_m": 2.3,
+   "weight_kg": 2.4,
+   "value_chits": 20,
+   "rarity": "Common",
+   "stack": 1,
+   "where": "Old Sorrel, at the Burnt Mill",
+   "effect": "A boatman's pole with an iron hook: pulls a guard down, or a foe off a ledge"
+  },
+  {
    "id": "brass_knuckles",
    "name": "Brass knuckles",
    "category": "weapon",
@@ -3724,6 +3761,31 @@
    "value_chits": 90,
    "rarity": "Common",
    "stack": 1
+  },
+  {
+   "id": "shepherds_crook",
+   "name": "Shepherd's crook",
+   "category": "weapon",
+   "type": "Maces",
+   "class": "Mace",
+   "skill": "maces",
+   "slots": [
+    "main_hand"
+   ],
+   "two_handed": false,
+   "damage": 7,
+   "damage_kinds": [
+    "Blunt"
+   ],
+   "poise_damage": 18.0,
+   "stamina": 9.0,
+   "swing_s": 0.9,
+   "reach_m": 1.6,
+   "weight_kg": 1.2,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 1,
+   "effect": "Catches a ewe by the leg"
   },
   {
    "id": "short_bow",

@@ -228,6 +228,8 @@ pub fn register(app: &mut App) {
         ..Default::default()
     })
     .save_component::<engine_character::Appearance>()
+    // Doors the player or a villager opened or shut.
+    .save_component::<engine::world::interior::Portal>()
     .save_resource::<QuestLog>()
     .save_resource::<Playtime>()
     .init_resource::<PendingCards>()
@@ -607,8 +609,10 @@ mod tests {
         })
         .init_resource::<Playtime>()
         .init_resource::<Phase>()
-        .add_systems(Startup, stage::build);
+        .add_systems(Startup, (stage::build, crate::people::spawn_all).chain());
         register(&mut app);
+        crate::people::register(&mut app);
+        crate::doors::register(&mut app);
         app.update();
         remember_initial(&mut app.world);
         app

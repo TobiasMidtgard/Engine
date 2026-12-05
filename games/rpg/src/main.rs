@@ -19,15 +19,21 @@
 //! - `--lean`: a lighter Valley (no planet, trees only near, no kitchen gardens).
 //! - `--origin <id>`: skip the title and start as that origin (`valley_hand`, `lamplighter`, ...).
 //! - `--load <slot>`: skip the title and load a save (`quicksave`, `autosave`, `save_1`, ...).
+//! - Play from here (the editor): `--quest <id> [--stage <stage>]` starts that quest there,
+//!   `--give <item> [--count <n>]` puts it in the pack, `--near <person>` starts beside them.
 
+mod doors;
 mod farmer;
 mod flow;
 mod hud;
 mod map;
 mod mirror;
+mod people;
 mod saves;
 mod screens;
+mod sheepfold;
 mod stage;
+mod tavern;
 mod tour;
 
 use std::path::PathBuf;
@@ -68,9 +74,22 @@ pub struct GameArgs {
     pub load: Option<String>,
     /// Where saves go (None: the platform's save folder).
     pub saves: Option<PathBuf>,
+    /// Play from here (the editor's button): start this quest, at this stage.
+    pub quest: Option<String>,
+    pub stage: Option<String>,
+    /// Put this item in the pack, `count` of it.
+    pub give: Option<String>,
+    pub count: u32,
+    /// Start beside this person (a person record's id or a name).
+    pub near: Option<String>,
 }
 
 impl GameArgs {
+    /// Whether the editor's Play from here asked for anything.
+    pub fn plays_from_here(&self) -> bool {
+        self.quest.is_some() || self.give.is_some() || self.near.is_some()
+    }
+
     fn from_env() -> Self {
         let args: Vec<String> = std::env::args().collect();
         let value = |flag: &str| {
@@ -86,6 +105,11 @@ impl GameArgs {
             origin: value("--origin"),
             load: value("--load"),
             saves: value("--saves").map(PathBuf::from),
+            quest: value("--quest"),
+            stage: value("--stage"),
+            give: value("--give"),
+            count: value("--count").and_then(|c| c.parse().ok()).unwrap_or(1),
+            near: value("--near"),
         }
     }
 }
@@ -164,26 +188,32 @@ fn main() {
     screens::register(&mut app);
     saves::register(&mut app);
     map::register(&mut app);
-    app.add_systems(Startup, (stage::build, map::fill, flow::start).chain())
-        .add_systems(
-            Update,
-            (
-                flow::actions,
-                flow::keys,
-                mirror::item_looks,
-                mirror::weapon_look,
-                mirror::sync_inventory,
-                mirror::hud_data,
-                hud::update,
-                mirror::events,
-                saves::answers,
-                saves::tick,
-            )
-                .chain(),
+    sheepfold::register(&mut app);
+    people::register(&mut app);
+    doors::register(&mut app);
+    app.add_systems(
+        Startup,
+        (stage::build, people::spawn_all, map::fill, flow::start).chain(),
+    )
+    .add_systems(
+        Update,
+        (
+            flow::actions,
+            flow::keys,
+            mirror::item_looks,
+            mirror::weapon_look,
+            mirror::sync_inventory,
+            mirror::hud_data,
+            hud::update,
+            mirror::events,
+            saves::answers,
+            saves::tick,
         )
-        .add_systems(Update, (flow::title_camera, flow::create_camera))
-        .add_systems(Update, map::update.after(flow::keys))
-        .add_systems(Last, flow::menu_pause);
+            .chain(),
+    )
+    .add_systems(Update, (flow::title_camera, flow::create_camera))
+    .add_systems(Update, map::update.after(flow::keys))
+    .add_systems(Last, flow::menu_pause);
     if let Some(dir) = args.tour.clone() {
         let only = std::env::args()
             .skip_while(|a| a != "--shots")

@@ -10,7 +10,8 @@ publish = false
 engine.workspace = true
 bevy_ecs.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# Floats read back exactly as written: a save reloads every position bit for bit.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 tracing.workspace = true
 engine_rpg.workspace = true
 engine_ui.workspace = true
@@ -23,6 +24,7 @@ engine_combat.workspace = true
 engine_weather.workspace = true
 engine_foliage.workspace = true
 engine_npc.workspace = true
+engine_fire.workspace = true
 engine_script.workspace = true
 flate2 = "1"
 showcase = { path = "../showcase" }

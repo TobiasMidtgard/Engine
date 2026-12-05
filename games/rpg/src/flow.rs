@@ -108,11 +108,15 @@ pub fn start(world: &mut World) {
             tracing::warn!("--load {slot}: {e}");
             show_title(world);
         }
-    } else if let Some(origin) = args.origin {
+    } else if args.origin.is_some() || args.plays_from_here() {
         new_game(world);
-        world.resource_mut::<Draft>().origin = origin;
+        if let Some(origin) = args.origin.clone() {
+            world.resource_mut::<Draft>().origin = origin;
+        }
         if let Err(e) = begin(world) {
             tracing::warn!("--origin: {e}");
+        } else if let Err(e) = play_from_here(world, &args) {
+            tracing::warn!("play from here: {e}");
         }
     } else {
         show_title(world);
@@ -271,23 +275,128 @@ pub fn begin(world: &mut World) -> Result<(), String> {
     Ok(())
 }
 
-/// The first quest of a new game (`story.quests` is the scripting module's; without it, as in
-/// tests, there are no quests).
+/// The first quest of a new game when the origin has none of its own yet (`story.quests` is
+/// the scripting module's; without it, as in tests, there are no quests).
 pub const FIRST_QUEST: &str = "board_and_bed";
 
-/// A new game's story: every quest inactive, then the first one started.
+/// Calls `story.quests` when the scripting module is there: `Ok(None)` when it isn't.
+fn quests(world: &mut World, args: Value) -> Result<Option<Value>, String> {
+    if world
+        .get_resource::<engine::core::registry::ApiRegistry>()
+        .is_some_and(|r| r.get("story.quests").is_some())
+    {
+        engine::core::registry::call_api(world, "story.quests", args).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// Whether `story.quests` knows a quest of this id.
+fn quest_exists(world: &mut World, id: &str) -> bool {
+    quests(world, json!({}))
+        .ok()
+        .flatten()
+        .is_some_and(|all| find_quest(&all, id).is_some())
+}
+
+/// A quest in what `story.quests` returns (a list of quests, or an object holding one).
+fn find_quest<'a>(all: &'a Value, id: &str) -> Option<&'a Value> {
+    let list = all
+        .as_array()
+        .or_else(|| all.get("quests").and_then(Value::as_array))?;
+    list.iter()
+        .find(|q| q.get("id").and_then(Value::as_str) == Some(id))
+}
+
+/// The quest a new game of this origin opens with: the origin's own (the Valley hand's dawn
+/// at the sheepfold) when the story has it, else the stand-in first quest.
+pub fn opening_quest(world: &mut World, origin: &str) -> String {
+    let own = world
+        .get_resource::<RpgRecords>()
+        .and_then(|r| r.origins.get(origin))
+        .and_then(|o| o.quest.clone());
+    match own {
+        Some(q) if quest_exists(world, &q) => q,
+        _ => FIRST_QUEST.into(),
+    }
+}
+
+/// A new game's story: every quest inactive, then the origin's opening started.
 pub fn start_story(world: &mut World) {
-    let api = |world: &mut World, args: Value| {
-        if world
-            .get_resource::<engine::core::registry::ApiRegistry>()
-            .is_some_and(|r| r.get("story.quests").is_some())
-            && let Err(e) = engine::core::registry::call_api(world, "story.quests", args)
-        {
+    let origin = world
+        .get_resource::<Draft>()
+        .map(|d| d.origin.clone())
+        .unwrap_or_default();
+    let first = opening_quest(world, &origin);
+    for args in [json!({"reset": true}), json!({"start": first})] {
+        if let Err(e) = quests(world, args) {
             tracing::warn!("the story: {e}");
         }
-    };
-    api(world, json!({"reset": true}));
-    api(world, json!({"start": FIRST_QUEST}));
+    }
+}
+
+/// The editor's Play from here, after a new game has begun: a quest started (at a stage),
+/// things in the pack, the hero beside a person.
+pub fn play_from_here(world: &mut World, args: &GameArgs) -> Result<(), String> {
+    if let Some(q) = &args.quest {
+        quests(world, json!({"start": q}))?;
+        if let Some(stage) = &args.stage {
+            quests(world, json!({"id": q, "stage": stage}))?;
+        }
+    }
+    if let Some(item) = &args.give {
+        let hero = hero(world).ok_or("no hero")?;
+        let r = engine::core::registry::call_api(
+            world,
+            "rpg.give",
+            json!({"who": hero.to_bits(), "item": item, "count": args.count.max(1)}),
+        )?;
+        if r.get("ok").and_then(Value::as_bool) == Some(false) {
+            return Err(format!("--give {item}: {r}"));
+        }
+    }
+    if let Some(who) = &args.near {
+        let them = find_person(world, who).ok_or_else(|| format!("--near: no one called {who}"))?;
+        let hero = hero(world).ok_or("no hero")?;
+        let t = *world
+            .get::<Transform>(them)
+            .ok_or("--near: they have no place")?;
+        // Two metres in front of them, facing them.
+        let ahead = (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::Z);
+        let feet = t.translation.with_y(t.translation.y.max(0.0)) + (ahead * 2.0).as_dvec3();
+        place_hero(world, hero, feet, -ahead);
+    }
+    Ok(())
+}
+
+/// A person by record id (`ostrow`, `npc.ostrow`) or by name, any case.
+pub fn find_person(world: &mut World, who: &str) -> Option<Entity> {
+    let want = who.trim().to_lowercase();
+    let bare = want.trim_start_matches("npc.").to_string();
+    let mut q = world.query::<(Entity, &Name, Option<&crate::people::Person>)>();
+    q.iter(world)
+        .find(|(_, n, p)| {
+            n.as_str().to_lowercase() == want || p.is_some_and(|p| p.id == bare || p.id == want)
+        })
+        .map(|(e, _, _)| e)
+}
+
+/// Puts the hero's feet at `feet` facing `dir`, standing still (as the movement module does
+/// when it takes up a parked pilot).
+pub fn place_hero(world: &mut World, h: Entity, feet: DVec3, dir: Vec3) {
+    let center = feet + DVec3::Y * 0.95;
+    if let Some(mut t) = world.get_mut::<Transform>(h) {
+        t.translation = center;
+    }
+    if let Some(mut m) = world.get_mut::<engine_movement::mover::Mover>(h) {
+        m.reset_motion();
+        m.grounded = false;
+    }
+    face(world, h, dir);
+    let t = *world.get::<Transform>(h).unwrap();
+    if let Some(mut g) = world.get_mut::<GlobalTransform>(h) {
+        *g = GlobalTransform::from(t);
+    }
 }
 
 /// Into play: the HUD, the clock running.
@@ -582,4 +691,31 @@ pub fn create_camera(world: &mut World) {
     let mut camera = Camera::perspective(34.0);
     camera.order = 20;
     world.spawn((Name::new("Creation camera"), camera, want, CreateCamera));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quest_is_found_in_what_the_story_lists() {
+        let all = json!([{"id": "board_and_bed"}, {"id": "valley_dawn"}]);
+        assert!(find_quest(&all, "valley_dawn").is_some());
+        assert!(find_quest(&json!({"quests": [{"id": "x"}]}), "x").is_some());
+        assert!(find_quest(&all, "rat_in_the_cellar").is_none());
+    }
+
+    #[test]
+    fn an_origin_whose_opening_isnt_written_yet_starts_the_stand_in() {
+        let mut world = World::new();
+        world.insert_resource(RpgRecords::base());
+        assert_eq!(
+            RpgRecords::base().origins["valley_hand"].quest.as_deref(),
+            Some("valley_dawn"),
+            "the Valley hand's own opening"
+        );
+        // No story module here, so no quest of that id: the stand-in.
+        assert_eq!(opening_quest(&mut world, "valley_hand"), FIRST_QUEST);
+        assert_eq!(opening_quest(&mut world, "lamplighter"), FIRST_QUEST);
+    }
 }

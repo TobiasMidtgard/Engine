@@ -1,0 +1,149 @@
+//! Doors that open: a plank leaf hung in a doorway [`Portal`], swung open or shut by the use key
+//! (E) or by a villager walking through (the NPC module sets `Portal::open` and shuts it behind
+//! it). The portal is the truth: the leaf swings to follow its `open`, and while it is shut a
+//! solid board stands in the doorway. A portal with `Saved` and a [`PersistentId`] keeps its
+//! state in saves (`saves` saves `Portal`).
+//!
+//! [`PersistentId`]: engine::world::PersistentId
+
+use engine::prelude::*;
+use engine::world::interact::{Interact, Interactable};
+use engine::world::interior::Portal;
+use engine::world::physics::{Collider, RigidBody};
+
+/// A doorway's leaf: hinged on the opening's left as seen from its front (+Z), swinging
+/// `swing_deg` (positive: toward the front) when open. Lives on the portal's entity.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Hinged {
+    pub leaf: Entity,
+    /// The board that closes the doorway while it is shut.
+    pub blocker: Entity,
+    pub swing_deg: f32,
+    /// The leaf's size (width, height, thickness), m.
+    pub size: Vec3,
+    /// How far it has swung, 0 shut .. 1 open (follows the portal's `open`).
+    pub angle: f32,
+    /// Locked: E does nothing (the story unlocks it).
+    pub locked: bool,
+}
+
+/// Seconds a full swing takes.
+const SWING_SECS: f32 = 0.8;
+
+/// Hangs a door in `portal` (an entity with a [`Portal`] and a `Transform`), open or shut.
+/// `swing_deg` > 0 swings it out toward the portal's front.
+pub fn hang(
+    commands: &mut Commands,
+    portal: Entity,
+    at: &Transform,
+    half: Vec2,
+    swing_deg: f32,
+    material: StandardMaterial,
+    open: bool,
+) {
+    let size = Vec3::new(half.x * 2.0 - 0.04, half.y * 2.0 - 0.03, 0.06);
+    let leaf = commands
+        .spawn((
+            Name::new("door leaf"),
+            leaf_transform(at, size, if open { 1.0 } else { 0.0 }, swing_deg),
+            MeshRenderer::new(
+                Shape::RoundedCuboid {
+                    size: size.to_array(),
+                    radius: 0.01,
+                    segments: 0,
+                },
+                material,
+            ),
+        ))
+        .id();
+    let mut blocker = commands.spawn((Name::new("door board"), *at));
+    if !open {
+        blocker.insert((
+            RigidBody::fixed(),
+            Collider::cuboid(Vec3::new(half.x, half.y, 0.05)),
+        ));
+    }
+    let blocker = blocker.id();
+    commands.entity(portal).insert((
+        Hinged {
+            leaf,
+            blocker,
+            swing_deg,
+            size,
+            angle: if open { 1.0 } else { 0.0 },
+            locked: false,
+        },
+        Interactable::new(if open { "Shut" } else { "Open" }).reach(2.2),
+    ));
+}
+
+/// The leaf `angle` (0..1) of the way open, in the world: its hinge on the opening's left
+/// edge, at the leaf's middle height.
+fn leaf_transform(portal: &Transform, size: Vec3, angle: f32, swing_deg: f32) -> Transform {
+    let a = (swing_deg * smooth(angle)).to_radians();
+    let turn = portal.rotation * Quat::from_rotation_y(-a);
+    let hinge = portal.translation
+        + (portal.rotation * Vec3::new(-size.x * 0.5 - 0.02, 0.0, 0.0)).as_dvec3();
+    Transform::from_translation(hinge + (turn * Vec3::new(size.x * 0.5, 0.0, 0.0)).as_dvec3())
+        .with_rotation(turn)
+}
+
+fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The use key on a door opens or shuts it.
+pub fn use_doors(mut used: MessageReader<Interact>, mut doors: Query<(&mut Portal, &Hinged)>) {
+    for u in used.read() {
+        if let Ok((mut p, h)) = doors.get_mut(u.target)
+            && !h.locked
+        {
+            p.open = if p.open > 0.5 { 0.0 } else { 1.0 };
+        }
+    }
+}
+
+/// Leaves swing to follow their portals; a shut door's board stands in the doorway.
+pub fn swing_doors(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut doors: Query<(&Portal, &Transform, &mut Hinged, &mut Interactable)>,
+    mut leaves: Query<&mut Transform, Without<Hinged>>,
+) {
+    let dt = time.delta_secs().max(0.0);
+    for (p, at, mut h, mut use_it) in &mut doors {
+        let target = if p.open > 0.5 { 1.0 } else { 0.0 };
+        if (h.angle - target).abs() < 1e-4 {
+            continue;
+        }
+        let was_open = h.angle > 0.5;
+        let step = dt / SWING_SECS;
+        h.angle = if h.angle < target {
+            (h.angle + step).min(target)
+        } else {
+            (h.angle - step).max(target)
+        };
+        if let Ok(mut t) = leaves.get_mut(h.leaf) {
+            *t = leaf_transform(at, h.size, h.angle, h.swing_deg);
+        }
+        let open = h.angle > 0.5;
+        if open != was_open {
+            use_it.verb = if open { "Shut" } else { "Open" }.into();
+            if open {
+                commands.entity(h.blocker).remove::<(RigidBody, Collider)>();
+            } else {
+                let half = Vec3::new(h.size.x * 0.5 + 0.02, h.size.y * 0.5 + 0.015, 0.05);
+                commands
+                    .entity(h.blocker)
+                    .insert((RigidBody::fixed(), Collider::cuboid(half)));
+            }
+        }
+        use_it.enabled = !h.locked;
+    }
+}
+
+/// The door systems.
+pub fn register(app: &mut App) {
+    app.add_systems(Update, (use_doors, swing_doors).chain());
+}

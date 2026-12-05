@@ -59,13 +59,23 @@ impl Default for Site {
 /// yaw as `Quat::from_rotation_y`): the farmhouse, the shed, the well, the two paths and the
 /// vegetable rows. No
 /// grass grows through them in the Valley.
-pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 6] = [
+pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 8] = [
     ([-8.0, -9.0], [4.5, 3.5], 0.0),
     ([9.0, -8.0], [3.2, 2.7], 0.0),
     ([4.0, 0.5], [1.2, 1.2], 0.0),
     ([0.0, 8.5], [1.1, 5.7], 0.0),
     ([-4.6, 2.4], [1.1, 5.4], -0.62),
     (crate::farmer::ROWS.0, crate::farmer::ROWS.1, 0.0),
+    (
+        [crate::sheepfold::FOLD.x, crate::sheepfold::FOLD.z],
+        crate::sheepfold::FOLD_HALF,
+        0.0,
+    ),
+    (
+        [crate::tavern::TAVERN.x, crate::tavern::TAVERN.z],
+        crate::tavern::TAVERN_HALF,
+        0.0,
+    ),
 ];
 
 /// Where a new character stands (feet, the farm's frame).
@@ -861,20 +871,23 @@ pub fn build(world: &mut World) {
         crate::farmer::build(&mut commands);
     }
     queue.apply(world);
-    if site.origin == DVec3::ZERO {
-        return;
-    }
-    // Everything the farm built is a root in its frame: moved to the site.
-    let built: Vec<Entity> = world
-        .query::<Entity>()
-        .iter(world)
-        .filter(|e| !before.contains(e))
-        .collect();
-    for e in built {
-        if let Some(mut t) = world.get_mut::<Transform>(e) {
-            t.translation += site.origin;
+    if site.origin != DVec3::ZERO {
+        // Everything the farm built is a root in its frame: moved to the site.
+        let built: Vec<Entity> = world
+            .query::<Entity>()
+            .iter(world)
+            .filter(|e| !before.contains(e))
+            .collect();
+        for e in built {
+            if let Some(mut t) = world.get_mut::<Transform>(e) {
+                t.translation += site.origin;
+            }
         }
     }
+    // The fold and the tavern are built in the world's frame (the sheep keep a world point as
+    // home).
+    crate::sheepfold::build(world);
+    crate::tavern::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the
@@ -893,8 +906,13 @@ pub fn plant_trees(world: &mut World) {
             let a = (i as f64 + jitter * 0.6) / count as f64 * std::f64::consts::TAU;
             let r = 31.0 + ring as f64 * 14.0 + jitter * 7.0;
             let at = [a.cos() * r, 0.0, a.sin() * r];
-            // Keep the view from the gate open.
+            // Keep the view from the gate open, and the sheepfold clear.
             if at[2] > 0.0 && at[0].abs() < 9.0 {
+                continue;
+            }
+            let fold = crate::sheepfold::FOLD;
+            let [fx, fz] = crate::sheepfold::FOLD_HALF;
+            if (at[0] - fold.x).abs() < fx + 4.0 && (at[2] - fold.z).abs() < fz + 4.0 {
                 continue;
             }
             let s = species[(n as usize * 7 + ring) % species.len()];

@@ -673,6 +673,14 @@ def items():
     clothes("outrider_coat", "Outrider's coat", "gambeson", [0.24, 0.17, 0.1], "hose",
             [0.05, 0.04, 0.03], v=60, accent=[0.42, 0.08, 0.05], accent_on="collar",
             effect="A Chartered Road outrider's: a seat on any of its caravans")
+    like("gaff_spear", id="boathook", name="Boathook", damage=17, value_chits=20, rarity="Common",
+         weight_kg=2.4, reach_m=2.3, where="Old Sorrel, at the Burnt Mill",
+         effect="A boatman's pole with an iron hook: pulls a guard down, or a foe off a ledge")
+    like("club", id="shepherds_crook", name="Shepherd's crook", damage=7, reach_m=1.6,
+         damage_kinds=["Blunt"], value_chits=8, effect="Catches a ewe by the leg")
+    thing("lantern", "Lantern", "misc", 1.0, 6, effect="Lights the way, held or hung")
+    thing("cheese_wedge", "Wedge of cheese", "food", 0.4, 4, stack=10, use={"stamina": 15},
+          effect="Gnawed at one end")
     for item in out.values():
         for k in [k for k, v in item.items() if v is None]:
             del item[k]

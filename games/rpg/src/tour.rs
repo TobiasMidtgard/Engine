@@ -1,7 +1,9 @@
 //! `--tour <dir>`: shoots every screen headless, at 2560x1440 by default: the title, making a
 //! character (two origins), play in the yard, inside the farmhouse (the farmer at work), the
 //! inventory, the character sheet, the journal (the first quest), the saves, a quickload,
-//! the pause menu and the map. Each shot waits for the people to be built.
+//! the pause menu and the map; then the opening's places: the sheepfold, the tavern from the
+//! street, its common room, bar, kitchen, cellar, rooms upstairs and the coal store's door
+//! opened. Each shot waits for the people to be built.
 
 use std::path::PathBuf;
 
@@ -193,7 +195,110 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: None,
         },
+        // The opening's places.
+        Step {
+            name: "13_sheepfold",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                at_place(
+                    w,
+                    crate::sheepfold::FOLD,
+                    [-11.5, 0.0, 3.5],
+                    [1.0, 0.0, -0.35],
+                    5.0,
+                );
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "14_tavern_street",
+            enter: |w| at_place(w, TAVERN, [-2.0, 0.0, -15.5], [0.12, 0.0, 1.0], 5.5),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "15_tavern_common",
+            enter: |w| at_place(w, TAVERN, [-1.2, 2.5, -0.4], [-1.0, 0.0, 0.25], 2.6),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "16_tavern_bar",
+            enter: |w| at_place(w, TAVERN, [-3.6, 2.5, -1.0], [1.0, 0.0, 0.18], 2.4),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "17_tavern_kitchen",
+            enter: |w| at_place(w, TAVERN, [3.4, 2.5, -2.4], [0.85, 0.0, 1.0], 2.0),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "18_tavern_cellar",
+            enter: |w| at_place(w, TAVERN, [4.6, 0.05, 2.6], [-1.0, 0.0, -0.55], 2.4),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "19_tavern_upstairs",
+            enter: |w| at_place(w, TAVERN, [-4.6, 5.5, 2.2], [1.0, 0.0, -0.05], 2.2),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "20_coal_store_door",
+            enter: |w| {
+                // The way out when the house burns: the back door opened with the use key.
+                at_place(w, TAVERN, [-4.6, 0.05, 1.2], [-0.35, 0.0, 1.0], 2.0);
+                if let Some(door) = named(w, "tavern coal store back door")
+                    && let Some(h) = hero(w)
+                {
+                    w.write_message(engine::world::Interact {
+                        actor: h,
+                        target: door,
+                        from: DVec3::ZERO,
+                    });
+                }
+            },
+            frames: 40,
+            check: None,
+        },
     ]
+}
+
+const TAVERN: DVec3 = crate::tavern::TAVERN;
+
+/// Puts the hero at `feet` in the frame of a place (`origin`, the farm's frame) facing `dir`,
+/// the camera's boom `boom` m long (shorter in small rooms).
+fn at_place(w: &mut World, origin: DVec3, feet: [f64; 3], dir: [f32; 3], boom: f32) {
+    let feet = w
+        .resource::<stage::Site>()
+        .at(origin + DVec3::from_array(feet));
+    let dir = Vec3::from_array(dir);
+    let h = match hero(w) {
+        Some(h) => {
+            flow::place_hero(w, h, feet, dir);
+            Some(h)
+        }
+        None => flow::spawn_hero(w, feet).ok(),
+    };
+    if let Some(h) = h {
+        flow::face(w, h, dir);
+    }
+    let yaw = (-dir.x).atan2(-dir.z);
+    let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
+    for mut c in q.iter_mut(w) {
+        c.distance = boom;
+        c.yaw = yaw;
+        c.pitch = -0.12;
+    }
+}
+
+fn named(w: &mut World, name: &str) -> Option<Entity> {
+    let mut q = w.query::<(Entity, &Name)>();
+    q.iter(w).find(|(_, n)| n.as_str() == name).map(|(e, _)| e)
 }
 
 /// Changes the world after the quicksave (the hearth sword taken, every container emptied,

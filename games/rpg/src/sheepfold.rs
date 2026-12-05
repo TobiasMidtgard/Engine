@@ -1,0 +1,250 @@
+//! The sheepfold east of the farm: a drystone pen 14 by 11 m with its gate toward the yard,
+//! the farm's ten sheep in it, and the wolves the Valley opening sends at dawn.
+//!
+//! The raid itself is the NPC module's (`engine_npc::raid`): a pack of [`Raider`]s approaches,
+//! circles, strikes (feinting at whoever guards the fold) and drags a sheep off toward the
+//! woods, and breaks off when two wolves are hurt. The game builds the fold and sends the pack:
+//! `game.wolves {count, from}` (quests call it at their dawn stage).
+
+use engine::prelude::*;
+use engine::render::MaterialPreset;
+use engine::world::{SpotKind, UseSpot};
+use engine_npc::raid::{Fold, Folded, Raider};
+use engine_npc::wildlife::{Animal, Herd, Species};
+use serde_json::{Value, json};
+
+use crate::stage::{Site, block, mat};
+
+/// The fold's middle, in the farm's frame (east of the yard's fence, which ends at x 16).
+pub const FOLD: DVec3 = DVec3::new(24.5, 0.0, -4.0);
+/// Its outer half size (x, z).
+pub const FOLD_HALF: [f64; 2] = [7.0, 5.5];
+/// Its name: quests and places call it so.
+pub const FOLD_NAME: &str = "sheepfold";
+/// Where the pack comes from and drags its kill to (the farm's frame): the woods to the east.
+pub const WOODS: DVec3 = DVec3::new(75.0, 0.0, -35.0);
+/// The shepherd's record id: the owner of his places at the fold.
+const SHEPHERD: &str = "npc.joss_arn";
+/// The flock's herd id (the NPC module keeps herds together by it).
+const FLOCK: u32 = 4_100;
+/// The pack's.
+const PACK: u32 = 4_200;
+const WALL: f64 = 0.5;
+const WALL_H: f32 = 1.1;
+const GATE: f64 = 2.6;
+
+/// The fold in the world: its walls, the gate posts, the sheep. Built after the farm has been
+/// moved to the [`Site`], in world coordinates (the sheep's home is a world point).
+pub fn build(world: &mut World) {
+    let site = world.get_resource::<Site>().copied().unwrap_or_default();
+    let mut queue = bevy_ecs::world::CommandQueue::default();
+    {
+        let mut commands = Commands::new(&mut queue, world);
+        build_at(&mut commands, site);
+    }
+    queue.apply(world);
+}
+
+fn build_at(commands: &mut Commands, site: Site) {
+    let c = site.at(FOLD);
+    let [hx, hz] = FOLD_HALF;
+    let stone = mat(MaterialPreset::Cobblestone, [0.62, 0.6, 0.56]);
+    let y = f64::from(WALL_H) * 0.5;
+    // North, south and east walls whole; the west wall (toward the yard) split by the gate.
+    let walls: [(DVec3, [f32; 3]); 3] = [
+        (
+            DVec3::new(0.0, y, -hz + WALL * 0.5),
+            [(hx * 2.0) as f32, WALL_H, WALL as f32],
+        ),
+        (
+            DVec3::new(0.0, y, hz - WALL * 0.5),
+            [(hx * 2.0) as f32, WALL_H, WALL as f32],
+        ),
+        (
+            DVec3::new(hx - WALL * 0.5, y, 0.0),
+            [WALL as f32, WALL_H, (hz * 2.0) as f32],
+        ),
+    ];
+    for (at, size) in walls {
+        block(commands, "sheepfold wall", c + at, size, 0.0, stone);
+    }
+    let side = hz - GATE * 0.5;
+    for s in [-1.0, 1.0] {
+        let z = s * (GATE * 0.5 + side * 0.5);
+        block(
+            commands,
+            "sheepfold wall",
+            c + DVec3::new(-hx + WALL * 0.5, y, z),
+            [WALL as f32, WALL_H, side as f32],
+            0.0,
+            stone,
+        );
+        // A taller post either side of the gate.
+        block(
+            commands,
+            "sheepfold gate post",
+            c + DVec3::new(-hx + WALL * 0.5, 0.75, s * (GATE * 0.5 + 0.15)),
+            [0.3, 1.5, 0.3],
+            0.0,
+            mat(MaterialPreset::Bark, [0.6, 0.52, 0.42]),
+        );
+    }
+    // A hay rack against the east wall.
+    block(
+        commands,
+        "sheepfold hay rack",
+        c + DVec3::new(hx - 1.2, 0.5, 0.0),
+        [0.9, 1.0, 3.0],
+        0.0,
+        mat(MaterialPreset::WoodPlanks, [0.55, 0.45, 0.32]),
+    );
+    // The shepherd's places: inside by the hay rack by day, outside the gate on watch by night.
+    for (name, at, facing, kind) in [
+        (
+            "shepherd's place",
+            DVec3::new(hx - 2.4, 0.0, 2.2),
+            Vec3::X,
+            SpotKind::Field,
+        ),
+        (
+            "shepherd's watch",
+            DVec3::new(-hx - 1.2, 0.0, 1.6),
+            Vec3::NEG_X,
+            SpotKind::Post,
+        ),
+    ] {
+        commands.spawn((
+            Name::new(name),
+            Transform::from_translation(c + at)
+                .with_rotation(Quat::from_rotation_y((-facing.x).atan2(-facing.z))),
+            UseSpot {
+                kind,
+                owner: SHEPHERD.into(),
+                ..Default::default()
+            },
+        ));
+    }
+    let fold = commands
+        .spawn((
+            Name::new(FOLD_NAME),
+            Transform::from_translation(c),
+            Fold {
+                half_extents: Vec2::new((hx - WALL) as f32, (hz - WALL) as f32),
+            },
+        ))
+        .id();
+    for k in 0..10u32 {
+        let (i, j) = (k % 5, k / 5);
+        let at = c + DVec3::new(-4.0 + f64::from(i) * 1.8, 0.0, -1.5 + f64::from(j) * 3.0);
+        commands.spawn((
+            Name::new(format!("sheep {}", k + 1)),
+            Transform::from_translation(at),
+            Animal {
+                home: Some(c),
+                range: 4.0,
+                ..Animal::new(Species::Sheep)
+            },
+            Herd(FLOCK),
+            Folded(fold),
+        ));
+    }
+}
+
+/// The fold's entity, if built.
+pub fn fold(world: &mut World) -> Option<Entity> {
+    let mut q = world.query::<(Entity, &Name, &Fold)>();
+    q.iter(world)
+        .find(|(_, n, _)| n.as_str() == FOLD_NAME)
+        .map(|(e, _, _)| e)
+}
+
+/// Sends a pack at the fold from the woods' edge: `count` wolves (3 when not given), from
+/// `from` (a world point) or 45 m east of the fold. Their ids.
+pub fn send_wolves(
+    world: &mut World,
+    count: u32,
+    from: Option<DVec3>,
+) -> Result<Vec<Entity>, String> {
+    let f = fold(world).ok_or("there is no sheepfold")?;
+    let site = world.get_resource::<Site>().copied().unwrap_or_default();
+    let start = from.unwrap_or_else(|| site.at(FOLD + DVec3::new(45.0, 0.0, -12.0)));
+    let woods = site.at(WOODS);
+    let ids = (0..count.max(1))
+        .map(|k| {
+            let a = f64::from(k) * 2.1;
+            let at = start + DVec3::new(a.cos() * 3.0, 0.0, a.sin() * 3.0);
+            world
+                .spawn((
+                    Name::new(format!("wolf {}", k + 1)),
+                    Transform::from_translation(at),
+                    Animal::new(Species::Wolf),
+                    Herd(PACK),
+                    Raider::new(f).toward(woods),
+                ))
+                .id()
+        })
+        .collect();
+    Ok(ids)
+}
+
+/// `game.wolves`.
+pub fn register(app: &mut App) {
+    app.register_api(
+        "game.wolves",
+        "Sends a wolf pack to raid the sheepfold: {count (3), from: [x, y, z] (the woods' edge)}. Their ids.",
+        r#"{"count": 3}"#,
+        |world, args: Value| {
+            let count = args.get("count").and_then(Value::as_u64).unwrap_or(3) as u32;
+            let from = args.get("from").and_then(Value::as_array).and_then(|a| {
+                let v: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+                (v.len() == 3).then(|| DVec3::new(v[0], v[1], v[2]))
+            });
+            let ids = send_wolves(world, count, from)?;
+            Ok(json!({"ids": ids.iter().map(|e| e.to_bits()).collect::<Vec<_>>()}))
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::core::time::TimeSource;
+
+    #[test]
+    fn the_fold_holds_ten_sheep_and_a_pack_can_be_sent_at_it() {
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+        app.add_plugins(engine::world::WorldPlugin);
+        app.insert_resource(Site::VALLEY);
+        register(&mut app);
+        build(&mut app.world);
+        let f = fold(&mut app.world).expect("the fold");
+        let sheep = app
+            .world
+            .query::<&Folded>()
+            .iter(&app.world)
+            .filter(|x| x.0 == f)
+            .count();
+        assert_eq!(sheep, 10);
+        let r =
+            engine::core::registry::call_api(&mut app.world, "game.wolves", json!({"count": 3}))
+                .unwrap();
+        let ids = r["ids"].as_array().unwrap();
+        assert_eq!(ids.len(), 3);
+        let fold_at = Site::VALLEY.at(FOLD);
+        for id in ids {
+            let e = Entity::from_bits(id.as_u64().unwrap());
+            assert!(app.world.get::<Raider>(e).is_some());
+            let d = app.world.get::<Transform>(e).unwrap().translation - fold_at;
+            assert!(
+                (40.0..55.0).contains(&d.with_y(0.0).length()),
+                "off at the woods' edge"
+            );
+        }
+    }
+}

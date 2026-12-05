@@ -5,27 +5,26 @@
 //! clock, so a save keeps only the clock and a walk under way, and a save made while he works
 //! behind the farmhouse door reloads him at work.
 //!
-//! His body is the animation module's person ([`BodyRequest`]) with a face and clothes from
-//! the character module ([`AppearanceRequest`]); the spots' actions (`sleep`, `sit`, `hammer`,
+//! He comes from his person record (`people`, `assets/records/rpg/people.json`): his body is the
+//! animation module's person with a face and clothes from the character module, and his day
+//! there is [`day`]. This module builds his spots, bench, stool and rows; the spots' actions (`sleep`, `sit`, `hammer`,
 //! `hoe`, `lean`) are the animation module's chores.
 
 use engine::prelude::*;
 use engine::render::MaterialPreset;
-use engine::world::animation::BodyRequest;
-use engine::world::character::{AppearanceRequest, CharacterQuality, Outfit};
 use engine::world::physics::{Collider, RigidBody};
-use engine::world::{Saved, SpotKind, UseSpot};
-use engine_npc::days::{Activity, Block, Resident, Schedule};
+use engine::world::{SpotKind, UseSpot};
+#[cfg(test)]
+use engine_npc::days::{Activity, Block, Schedule};
 
-use crate::stage::{FARMHOUSE, block, mat, prop, stage_id};
+use crate::stage::{FARMHOUSE, block, mat, prop};
 
-/// His name: quests find him by it.
+/// His name: quests and the map find him by it (his record gives it; a test keeps the two
+/// the same).
 pub const FARMER: &str = "Ostrow";
 /// His record id: the owner of his bed, bench and rows.
 pub const FARMER_ID: &str = "npc.ostrow";
 const HOUSEHOLD: &str = "household.ostrow";
-/// The seed of his face and build (never an entity id).
-const SEED: u64 = 0x05_7a0e;
 
 /// Where his spots are, in the farm's frame (the farmhouse's floor is 0.2 m up).
 pub const BENCH_SPOT: DVec3 = DVec3::new(-5.19, 0.2, -9.0);
@@ -36,8 +35,9 @@ pub const WALL_SPOT: DVec3 = DVec3::new(-6.2, 0.0, -5.63);
 /// The vegetable rows: center and half size in the farm's frame.
 pub const ROWS: ([f64; 2], [f64; 2]) = ([9.5, 4.5], [3.1, 2.1]);
 
-/// Ostrow's day. Breakfast, dinner and supper by the hearth; the bench in the morning, the
+/// Ostrow's day, as his person record writes it (a test keeps the two the same). Breakfast, dinner and supper by the hearth; the bench in the morning, the
 /// rows in the afternoon, the house wall in the evening, bed at ten.
+#[cfg(test)]
 pub fn day() -> Schedule {
     Schedule {
         blocks: vec![
@@ -157,33 +157,7 @@ pub fn build(commands: &mut Commands) {
         Vec3::Z,
         use_spot(SpotKind::Lean, FARMER_ID, "lean", ""),
     );
-
-    commands.spawn((
-        Name::new(FARMER),
-        Transform::from_translation(BENCH_SPOT),
-        Resident::new(FARMER_ID, day())
-            .of(HOUSEHOLD)
-            .home(FARMHOUSE),
-        BodyRequest::new("human").with_seed(SEED),
-        AppearanceRequest {
-            seed: SEED,
-            sex: Some(1.0),
-            age: Some([56.0, 64.0]),
-            outfit: Some(Outfit {
-                top: "shirt".into(),
-                top_color: [0.2, 0.15, 0.09],
-                bottom: "trousers".into(),
-                bottom_color: [0.06, 0.05, 0.045],
-                accent_on: "none".into(),
-                ..Default::default()
-            }),
-            headgear: Some("none".into()),
-            ..Default::default()
-        },
-        CharacterQuality::Mid,
-        Saved,
-        stage_id(FARMER_ID),
-    ));
+    // Ostrow himself comes from his person record (`people`).
 }
 
 /// Six ridges of dark soil, the first four planted with cabbages, the last two freshly hoed.

@@ -439,7 +439,8 @@ pub fn hud_data(world: &mut World) {
         .unwrap_or_default();
     let indoors = world
         .get::<GlobalTransform>(h)
-        .is_some_and(|t| stage::in_farmhouse(site.local(t.translation())));
+        .map(|t| site.local(t.translation()))
+        .is_some_and(|p| stage::in_farmhouse(p) || crate::tavern::in_tavern(p));
     // The quest the HUD follows: the tracked one, else the first going (main story first).
     let quest = world
         .get_resource::<engine_ui::quests::QuestLog>()
