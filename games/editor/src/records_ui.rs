@@ -85,6 +85,13 @@ pub struct RecordsTab {
     new_field: String,
     /// Things to do at the next frame (shot scripts ask here).
     pub pending: Vec<Act>,
+    /// People: everyone's day on one chart instead of the table, at this hour.
+    pub people_days: bool,
+    pub hour: f32,
+    /// The block chosen in the person's day.
+    pub block: Option<usize>,
+    /// Place ids people can be at.
+    places: Vec<String>,
 }
 
 impl Default for RecordsTab {
@@ -109,6 +116,10 @@ impl Default for RecordsTab {
             dry_run: false,
             new_field: String::new(),
             pending: Vec::new(),
+            people_days: false,
+            hour: 19.0,
+            block: None,
+            places: Vec::new(),
         }
     }
 }
@@ -180,6 +191,22 @@ pub fn rebuild(world: &mut World, tab: &mut RecordsTab) {
             }
         }
     }
+    for kind in records::PEOPLE_KINDS {
+        let found: Vec<(String, Vec<String>)> = catalog
+            .of_kind(kind)
+            .filter_map(|r| {
+                Some((
+                    r.reference(),
+                    crate::people_ui::day_problems(r.data.get("day")?),
+                ))
+            })
+            .filter(|(_, p)| !p.is_empty())
+            .collect();
+        for (r, p) in found {
+            catalog.type_problems.entry(r).or_default().extend(p);
+        }
+    }
+    tab.places = crate::people_ui::known_places(&root, &catalog);
     tab.built_from = (recs.files.len(), recs.len(), recs.errors.len());
     let mut watched: Vec<PathBuf> = recs.files.iter().map(|f| root.join(f)).collect();
     watched.extend(
@@ -612,6 +639,19 @@ fn table(
         ui.label(RichText::new(title).size(17.0).strong());
         ui.label(theme::dim(format!("{} records", list.len())));
         if let Some(kind) = &kind {
+            if records::PEOPLE_KINDS.contains(&kind.as_str()) {
+                ui.add_space(12.0);
+                if ui.selectable_label(!tab.people_days, "☰ Table").clicked() {
+                    tab.people_days = false;
+                }
+                if ui
+                    .selectable_label(tab.people_days, "🕐 Days")
+                    .on_hover_text("Everyone's day on one chart")
+                    .clicked()
+                {
+                    tab.people_days = true;
+                }
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 new_record_ui(ui, catalog, tab, kind, acts);
             });
@@ -636,6 +676,28 @@ fn table(
                 tab.active
             )));
         });
+        return;
+    }
+    if tab.people_days
+        && kind
+            .as_deref()
+            .is_some_and(|k| records::PEOPLE_KINDS.contains(&k))
+    {
+        let people: Vec<(String, String, Map<String, Value>)> = list
+            .iter()
+            .map(|r| {
+                let key = (r.kind.clone(), r.id.clone());
+                let data = tab
+                    .drafts
+                    .get(&key)
+                    .cloned()
+                    .unwrap_or_else(|| r.data.clone());
+                (r.kind.clone(), r.id.clone(), data)
+            })
+            .collect();
+        if let Some((k, id)) = crate::people_ui::days_chart(ui, &people, &mut tab.hour) {
+            acts.push(Act::Select(k, id));
+        }
         return;
     }
     let mut cols = records::table_columns(list.iter().copied(), MAX_COLUMNS);
@@ -1142,10 +1204,39 @@ fn details(
             });
     }
 
+    let mut data = draft.clone().unwrap_or_else(|| rec.data.clone());
+    let person = records::PEOPLE_KINDS.contains(&rec.kind.as_str());
+    if person {
+        ui.add_space(8.0);
+        ui.label(RichText::new("DAY").small().color(theme::TEXT_DIM));
+        let mut day = data.get("day").cloned().unwrap_or(Value::Null);
+        crate::people_ui::day_editor(ui, &rec.id, &mut day, &tab.places, &mut tab.block);
+        if data.get("day") != Some(&day)
+            && !(day
+                .get("blocks")
+                .is_some_and(|b| b.as_array().is_some_and(Vec::is_empty))
+                && !data.contains_key("day"))
+        {
+            data.insert("day".into(), day);
+        }
+        ui.add_space(8.0);
+        egui::CollapsingHeader::new(RichText::new("LOOK").small().color(theme::TEXT_DIM))
+            .id_salt(("look", &reference))
+            .default_open(true)
+            .show(ui, |ui| {
+                let mut look = data.get("look").cloned().unwrap_or(Value::Null);
+                crate::people_ui::look_editor(ui, &rec.id, &mut look);
+                if data.get("look") != Some(&look)
+                    && (data.contains_key("look") || look.as_object().is_some_and(|o| o.len() > 2))
+                {
+                    data.insert("look".into(), look);
+                }
+            });
+    }
+
     // The fields.
     ui.add_space(8.0);
     ui.label(RichText::new("FIELDS").small().color(theme::TEXT_DIM));
-    let mut data = draft.clone().unwrap_or_else(|| rec.data.clone());
     let conflicts = catalog.conflicts_of(&rec.kind, &rec.id);
     let kinds: BTreeSet<String> = catalog.kinds().into_keys().collect();
     let later_than_active = |file: &str| -> bool {
@@ -1171,6 +1262,9 @@ fn details(
                 _ => 2,
             });
             for k in keys {
+                if person && (k == "day" || k == "look") {
+                    continue;
+                }
                 let source = rec.field_sources.get(&k).cloned().unwrap_or_default();
                 let changed = rec.data.get(&k) != data.get(&k);
                 let label = RichText::new(crate::inspector::pretty(&k));
@@ -1195,7 +1289,19 @@ fn details(
                 let v = data.get_mut(&k).expect("key listed");
                 ui.vertical(|ui| {
                     ui.set_min_width(320.0);
-                    edit_json(ui, catalog, &kinds, &format!("/{k}"), &k, v, acts);
+                    match v {
+                        Value::String(place)
+                            if person && crate::people_ui::PLACE_FIELDS.contains(&k.as_str()) =>
+                        {
+                            crate::people_ui::place_picker(
+                                ui,
+                                (&reference, &k),
+                                place,
+                                &tab.places,
+                            );
+                        }
+                        v => edit_json(ui, catalog, &kinds, &format!("/{k}"), &k, v, acts),
+                    }
                 });
                 // The file this field's value comes from.
                 let conflict = conflicts.iter().any(|c| c.field == k);
@@ -1548,6 +1654,13 @@ fn edit_json(
                 }
             }
         }
+        Value::Array(items)
+            if field.ends_with("color")
+                && (3..=4).contains(&items.len())
+                && items.iter().all(Value::is_number) =>
+        {
+            crate::people_ui::color_edit(ui, items);
+        }
         Value::Array(items) => {
             let short = items.len() <= 6
                 && items
@@ -1867,6 +1980,7 @@ fn select(tab: &mut RecordsTab, kind: String, id: String) {
     tab.selected = Some(key);
     tab.new_id = None;
     tab.copy_id = None;
+    tab.block = None;
 }
 
 /// A new record's fields: the kind's usual fields, empty.

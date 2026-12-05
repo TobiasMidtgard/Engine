@@ -2518,21 +2518,82 @@ fn records_stage(world: &mut World) {
         plugins.join("load_order.txt"),
         "# Stand-ins for the editor's pictures, not the game's data.\nvalley_people.json\nharder_valley.json\n",
     );
-    let people = serde_json::json!({"records": [
-        {"kind": "person", "id": "ostrow", "name": "Ostrow", "title": "Farmer",
-         "origin": "valley_hand", "home": "ostrow_farm", "work": "ostrow_farm",
-         "items": ["pitchfork", "work_clothes", "hatchet"], "loot": "coins_poor",
-         "day": [{"at": 5.5, "do": "rows"}, {"at": 12.0, "do": "bench"}, {"at": 21.0, "do": "bed"}],
-         "note": "stand-in: the RPG thread makes the slice's people"},
-        {"kind": "person", "id": "kit_fenn", "name": "Kit Fenn", "title": "Courier",
-         "origin": "valley_hand", "home": "the_tavern",
-         "items": ["work_clothes", "dirk", "kits_case"], "loot": "coins_poor",
-         "note": "stand-in: his case is not an item yet"},
-        {"kind": "person", "id": "old_sorrel", "name": "Old Sorrel", "title": "Bandit chief",
-         "home": "burnt_mill", "items": ["work_clothes", "short_spear"], "loot": "weapon_common",
-         "note": "stand-in"},
-        {"kind": "item", "id": "pitchfork", "damage": 16, "weight_kg": 2.4}
-    ]});
+    // Stand-ins in the RPG thread's person format (its people.json replaces them when it lands).
+    let day = |blocks: serde_json::Value| serde_json::json!({"week": 7, "blocks": blocks});
+    let mut people = vec![
+        serde_json::json!({"id": "ostrow", "name": "Ostrow", "role": "Farmer", "talk": "farmer",
+         "household": "household.ostrow", "home": "yard.farmhouse", "work": "yard.farmhouse", "at": "farm",
+         "faction": "villager", "items": [{"item": "hatchet", "count": 1}, {"item": "pitchfork", "count": 1}],
+         "look": {"seed": 359950, "sex": 1.0, "age": [56, 64], "outfit": {"top": "shirt", "top_color": [0.2, 0.15, 0.09], "bottom": "trousers", "bottom_color": [0.06, 0.05, 0.045], "accent_on": "none"}, "headgear": "none"},
+         "day": day(serde_json::json!([
+            {"from": 22, "to": 5.5, "activity": "sleep", "room": "yard.farmhouse"},
+            {"from": 5.5, "to": 6.5, "activity": "eat", "room": "yard.farmhouse", "spots": ["hearth"]},
+            {"from": 7, "to": 12, "activity": "work", "spots": ["workbench"]},
+            {"from": 12, "to": 13, "activity": "eat", "room": "yard.farmhouse"},
+            {"from": 13, "to": 18, "activity": "work", "spots": ["field"], "shelter_in_rain": true},
+            {"from": 19, "to": 21.5, "activity": "inn", "room": "tavern", "days": [4, 5]}]))}),
+        serde_json::json!({"id": "kit_fenn", "name": "Kit Fenn", "role": "Courier", "talk": "courier",
+         "home": "tavern.upstairs", "at": "tavern", "faction": "registry",
+         "items": [{"item": "dirk", "count": 1}, {"item": "kits_case", "count": 1}],
+         "look": {"seed": 18822, "sex": 1.0, "age": [27, 33], "outfit": {"top": "coat", "top_color": [0.12, 0.1, 0.16], "bottom": "trousers", "bottom_color": [0.05, 0.05, 0.06]}},
+         "day": day(serde_json::json!([
+            {"from": 0, "to": 7, "activity": "sleep", "room": "tavern.upstairs"},
+            {"from": 18, "to": 23, "activity": "inn", "room": "tavern.common", "spots": ["chair"]}]))}),
+        serde_json::json!({"id": "marta_hale", "name": "Marta Hale", "role": "Innkeeper", "talk": "innkeeper",
+         "home": "tavern.upstairs", "work": "tavern.common", "at": "tavern", "faction": "villager",
+         "look": {"seed": 51, "sex": 0.0, "age": [44, 50], "outfit": {"top": "dress", "top_color": [0.35, 0.12, 0.1], "bottom": "skirt", "bottom_color": [0.2, 0.16, 0.12]}},
+         "day": day(serde_json::json!([
+            {"from": 1, "to": 8, "activity": "sleep", "room": "tavern.upstairs"},
+            {"from": 8, "to": 11, "activity": "work", "room": "tavern.kitchen", "spots": ["hearth"]},
+            {"from": 10, "to": 24, "activity": "work", "room": "tavern.common", "spots": ["counter"]}]))}),
+        serde_json::json!({"id": "tomas_reed", "name": "Tomas Reed", "role": "Shepherd", "talk": "shepherd",
+         "home": "reed_cottage", "work": "sheepfold", "at": "sheepfold", "faction": "villager",
+         "day": day(serde_json::json!([
+            {"from": 21, "to": 4.5, "activity": "sleep", "room": "reed_cottage"},
+            {"from": 4.5, "to": 11, "activity": "work", "spots": ["post"], "room": "sheepfold"},
+            {"from": 11, "to": 12, "activity": "eat"},
+            {"from": 12, "to": 19, "activity": "work", "room": "sheepfold", "shelter_in_rain": true},
+            {"from": 19, "to": 21, "activity": "wander", "spots": [{"other": "well"}]}]))}),
+        serde_json::json!({"id": "brother_aldo", "name": "Brother Aldo", "role": "Priest", "talk": "priest",
+         "home": "chapel", "work": "chapel", "faction": "villager",
+         "day": day(serde_json::json!([
+            {"from": 21, "to": 5, "activity": "sleep", "room": "chapel"},
+            {"from": 5, "to": 7, "activity": "worship", "spots": ["altar"]},
+            {"from": 9, "to": 12, "activity": "worship", "spots": ["altar"], "days": [6]},
+            {"from": 13, "to": 17, "activity": "wander", "room": "farm"}]))}),
+        serde_json::json!({"id": "warden_ines", "name": "Ines Val", "role": "Seal Warden", "talk": "warden",
+         "home": "halfbell", "at": "tavern", "faction": "seal_wardens",
+         "items": [{"item": "arming_sword", "count": 1}],
+         "day": day(serde_json::json!([
+            {"from": 0, "to": 6, "activity": "sleep", "room": "halfbell"},
+            {"from": 6, "to": 18, "activity": "guard", "spots": ["post"], "room": "tavern"},
+            {"from": 18, "to": 24, "activity": "inn", "room": "tavern.common"}]))}),
+        serde_json::json!({"id": "old_sorrel", "name": "Old Sorrel", "role": "Bandit chief", "talk": "sorrel",
+         "home": "burnt_mill", "at": "burnt_mill", "faction": "mill_bandits",
+         "items": [{"item": "short_spear", "count": 1}],
+         "day": day(serde_json::json!([
+            {"from": 2, "to": 10, "activity": "sleep", "room": "burnt_mill.cellar"},
+            {"from": 10, "to": 2, "activity": "guard", "room": "burnt_mill", "spots": ["post"], "shelter_in_rain": true}]))}),
+    ];
+    for p in &mut people {
+        p["kind"] = serde_json::json!("person");
+    }
+    let mut list: Vec<serde_json::Value> = Vec::new();
+    if !root.join("records/rpg/people.json").exists() {
+        list.extend(people);
+    }
+    list.push(
+        serde_json::json!({"kind": "item", "id": "pitchfork", "damage": 16, "weight_kg": 2.4}),
+    );
+    let people = serde_json::json!({"records": list});
+    let places = root.join("rpg/scripts/places");
+    if !places.join("valley.places").exists() {
+        let _ = fs::create_dir_all(&places);
+        let _ = fs::write(
+            places.join("valley.places"),
+            "// Stand-in for the editor's pictures.\n{\"places\": [\n {\"id\": \"farm\"}, {\"id\": \"sheepfold\"}, {\"id\": \"tavern\"}, {\"id\": \"chapel\"}, {\"id\": \"halfbell\"}, {\"id\": \"burnt_mill\"}, {\"id\": \"river_road\"}\n]}\n",
+        );
+    }
     let harder = serde_json::json!({"kind": "item", "records": [
         {"id": "pitchfork", "damage": 12, "value_chits": 9},
         {"id": "hatchet", "name": "Wood hatchet"}
@@ -2644,6 +2705,93 @@ pub fn records(dir: impl Into<PathBuf>) -> ShotScript {
         }),
         Step::Wait(20),
         Step::Shot("151_what_the_editor_plugin_changes"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
+/// Play for a moment and Stop, headless: for reading the log Stop leaves (no pictures needed).
+pub fn play_stop(dir: impl Into<PathBuf>) -> ShotScript {
+    let steps = vec![
+        Step::Wait(20),
+        Step::Do(Box::new(editor::play)),
+        Step::Wait(90),
+        Step::Do(Box::new(|world, editor| {
+            engine::core::log::info!("play-stop: stopping");
+            editor::stop(world, editor);
+        })),
+        Step::Wait(30),
+        Step::Shot("after_stop"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
+/// RPG wave 2, people: everyone's day on one chart, a person's day as a timeline to edit.
+pub fn people(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("person", "ostrow"),
+        Step::Wait(30),
+        Step::Shot("152_ostrow_in_the_people_editor"),
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::Kind("person".into())));
+            tab.selected = None;
+            tab.people_days = true;
+            tab.hour = 19.5;
+        }),
+        Step::Wait(20),
+        Step::Shot("153_everyones_day_at_19_30"),
+        records_do(|tab| tab.hour = 6.0),
+        Step::Wait(20),
+        Step::Shot("154_everyones_day_at_06_00"),
+        records_pick("person", "ostrow"),
+        records_do(|tab| {
+            tab.people_days = false;
+            tab.block = Some(4);
+        }),
+        Step::Wait(20),
+        Step::Shot("155_ostrow_day_timeline_field_block"),
+        records_pick("person", "marta_hale"),
+        records_do(|tab| tab.block = Some(2)),
+        Step::Wait(20),
+        Step::Shot("156_innkeeper_blocks_overlap"),
+        records_pick("person", "ostrow"),
+        records_do(|tab| {
+            let key = ("person".to_string(), "ostrow".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                if let Some(b) = d
+                    .get_mut("day")
+                    .and_then(|v| v.get_mut("blocks"))
+                    .and_then(|v| v.get_mut(2))
+                {
+                    b["from"] = serde_json::json!(6.5);
+                    b["to"] = serde_json::json!(11.0);
+                    b["spots"] = serde_json::json!(["workbench", "anvil"]);
+                }
+                if let Some(c) = d.get_mut("look").and_then(|v| v.get_mut("outfit")) {
+                    c["top_color"] = serde_json::json!([0.32, 0.22, 0.1]);
+                }
+                tab.drafts.insert(key, d);
+            }
+            tab.block = Some(2);
+        }),
+        Step::Wait(20),
+        Step::Shot("157_ostrow_edited_earlier_start"),
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::Kind("person".into())));
+            tab.people_days = true;
+            tab.hour = 6.75;
+        }),
+        Step::Wait(20),
+        Step::Shot("158_the_change_on_the_chart"),
     ];
     ShotScript::new(dir, steps)
 }

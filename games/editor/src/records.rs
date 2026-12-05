@@ -240,6 +240,8 @@ impl Catalog {
                 self.of_kind(k).find(|r| {
                     r.label().to_lowercase() == lower
                         || r.label().to_lowercase().split(' ').next() == Some(lower.as_str())
+                        // The Talk tag quests look people up by.
+                        || r.data.get("talk").and_then(Value::as_str) == Some(name)
                 })
             })
         })
@@ -272,6 +274,13 @@ impl Catalog {
             false,
         ))
     }
+}
+
+/// A stable hash of a text (FNV-1a), for seeds.
+pub fn hash_str(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 fn escape(key: &str) -> String {

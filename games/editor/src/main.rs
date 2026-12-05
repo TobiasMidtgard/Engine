@@ -40,6 +40,7 @@ mod models;
 mod ojson;
 mod outline;
 mod partition;
+mod people_ui;
 mod picking;
 mod prefab;
 mod prefab_ui;
@@ -170,6 +171,8 @@ fn main() {
             Some("round27") => shots::round27(dir),
             Some("round27b") => shots::round27b(dir),
             Some("records") => shots::records(dir),
+            Some("people") => shots::people(dir),
+            Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),
             Some("props") => scripts::props_shots(dir),

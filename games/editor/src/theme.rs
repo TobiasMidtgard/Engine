@@ -202,6 +202,7 @@ mod tests {
             include_str!("grips.rs"),
             include_str!("records.rs"),
             include_str!("records_ui.rs"),
+            include_str!("people_ui.rs"),
         ];
         let faces: Vec<_> = [
             epaint_default_fonts::UBUNTU_LIGHT,
