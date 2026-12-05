@@ -80,6 +80,25 @@ pub(crate) fn register(app: &mut App) {
         errand,
     )
     .register_api(
+        "npc.companion",
+        "Make someone a companion, or tell one what to do. leader: an id or name, default the \
+         player (the simulation focus); it joins the leader's faction. command: follow \
+         (default), wait (at [x,y,z], default where it stands; it fights from there and goes \
+         home after 72 game hours), attack (target: an id or name; then it follows again) or \
+         dismiss. It walks behind and to one side, keeps up, fights the leader's foes, crouches \
+         and goes unseen while the leader sneaks. Returns {who, command, approval}.",
+        r#"{"who": "Brannoc", "command": "wait"}"#,
+        companion,
+    )
+    .register_api(
+        "npc.approve",
+        "Change what a companion thinks of its leader by delta (approval −100..100). At −20 and \
+         −40 it warns (story event companion_warns), at −50 it leaves (companion_leaves). \
+         Returns {who, approval, said}.",
+        r#"{"who": "Brannoc", "delta": -10}"#,
+        approve,
+    )
+    .register_api(
         "npc.kill",
         "Kill an NPC or animal outright, as a blow past all its health: it falls (an animal \
          lies where it fell, a fighter goes down) and a Died goes out with the next step. \
@@ -534,6 +553,109 @@ fn whom_of(world: &mut World, args: &Value) -> Result<crate::errands::Whom, Stri
         Some(&id) => Whom::id(id),
         None => Whom::entity(e),
     })
+}
+
+fn companion_json(who: Entity, c: &crate::companion::Companion) -> Value {
+    use crate::companion::CompanionCommand as C;
+    let command = match &c.command {
+        C::Follow => json!("follow"),
+        C::Wait { at, .. } => json!({ "wait": [at.x, at.y, at.z] }),
+        C::Attack { target } => json!({ "attack": target.entity.map(|e| e.to_bits()) }),
+        C::Gone => json!("gone"),
+    };
+    json!({ "who": who.to_bits(), "command": command, "approval": c.approval })
+}
+
+fn companion(world: &mut World, args: Value) -> Result<Value, String> {
+    use crate::companion::{Companion, CompanionCommand as C};
+    let who = resolve_entity(world, args.get("who").ok_or("missing who")?)?;
+    if world.get::<Npc>(who).is_none() {
+        return Err("only an NPC fighter can be a companion".into());
+    }
+    let leader = match args.get("leader") {
+        Some(l) => {
+            let e = resolve_entity(world, l)?;
+            Some(match world.get::<engine_world::PersistentId>(e) {
+                Some(&id) => crate::errands::Whom::id(id),
+                None => crate::errands::Whom::entity(e),
+            })
+        }
+        None if world.get::<Companion>(who).is_none() => Some(whom_of(world, &json!({}))?),
+        None => None,
+    };
+    let here = world
+        .get::<Transform>(who)
+        .map(|t| t.translation)
+        .unwrap_or_default();
+    let since = world
+        .get_resource::<engine_world::GameClock>()
+        .map(|c| c.total_hours())
+        .unwrap_or_else(|| world.resource::<Time>().elapsed_secs_f64());
+    let command = match args.get("command").and_then(|v| v.as_str()) {
+        None | Some("follow") => C::Follow,
+        Some("wait") => C::Wait {
+            at: args
+                .get("at")
+                .map(|v| vec3(v, "at"))
+                .transpose()?
+                .unwrap_or(here),
+            since,
+        },
+        Some("attack") => {
+            let t = resolve_entity(world, args.get("target").ok_or("attack needs target")?)?;
+            C::Attack {
+                target: match world.get::<engine_world::PersistentId>(t) {
+                    Some(&id) => crate::errands::Whom::id(id),
+                    None => crate::errands::Whom::entity(t),
+                },
+            }
+        }
+        Some("dismiss") => C::Gone,
+        Some(c) => {
+            return Err(format!(
+                "unknown command {c:?} (follow, wait, attack, dismiss)"
+            ));
+        }
+    };
+    // Off any errand: it thinks for itself, with its leader.
+    world.entity_mut(who).remove::<crate::errands::Errand>();
+    let mut e = world.entity_mut(who);
+    let mut c = e.take::<Companion>().unwrap_or_default();
+    if let Some(l) = leader {
+        c.leader = l;
+    }
+    c.command = command;
+    let out = companion_json(who, &c);
+    e.insert(c);
+    if let Some(mut npc) = world.get_mut::<Npc>(who) {
+        npc.active = true;
+    }
+    Ok(out)
+}
+
+fn approve(world: &mut World, args: Value) -> Result<Value, String> {
+    let who = resolve_entity(world, args.get("who").ok_or("missing who")?)?;
+    let delta = args
+        .get("delta")
+        .and_then(|v| v.as_i64())
+        .ok_or("missing delta (a whole number)")? as i32;
+    let (said, approval, leader) = {
+        let mut c = world
+            .get_mut::<crate::companion::Companion>(who)
+            .ok_or("not a companion")?;
+        let said = c.approve(delta);
+        (said, c.approval, c.leader.entity)
+    };
+    if let Some(kind) = said {
+        world.write_message(engine_world::StoryEvent {
+            kind: kind.into(),
+            actor: Some(who),
+            target: leader,
+            amount: approval as f64,
+            ..Default::default()
+        });
+    }
+    Ok(json!({ "who": who.to_bits(), "approval": approval, "said": said }))
 }
 
 fn errand(world: &mut World, args: Value) -> Result<Value, String> {

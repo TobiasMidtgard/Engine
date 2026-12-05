@@ -2546,6 +2546,12 @@ fn drive(
                     );
                 }
             }
+            Some(NpcOrder::Escort { at, pace }) => {
+                let arrived = follow(pos, at, pace.min(1.0), nav, now, w, s, &mut out);
+                if !arrived && pace > 1.0 {
+                    out.sprint = true;
+                }
+            }
             Some(NpcOrder::Attack { .. }) | None => {
                 brain.action = NpcAction::Engage;
             }

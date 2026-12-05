@@ -73,7 +73,9 @@ pub(crate) fn shift_agents(
         b.destination = b.destination.map(moved);
         b.high_ground = b.high_ground.map(moved);
         b.guard = b.guard.map(moved);
-        if let Some(NpcOrder::Hold { at } | NpcOrder::MoveTo { at }) = &mut b.order {
+        if let Some(NpcOrder::Hold { at } | NpcOrder::MoveTo { at } | NpcOrder::Escort { at, .. }) =
+            &mut b.order
+        {
             *at = moved(*at);
         }
         for spot in &mut b.spots {
@@ -184,6 +186,7 @@ pub(crate) fn shift_rpg(
     mut dens: Query<&mut crate::den::Denned>,
     mut dogs: Query<&mut crate::guard::GuardDog>,
     mut bandits: Query<&mut crate::camp::Bandit>,
+    mut companions: Query<&mut crate::companion::Companion>,
     mut roads: ResMut<crate::roads::NavRoads>,
 ) {
     let Some(s) = combined(&mut shifts) else {
@@ -206,6 +209,9 @@ pub(crate) fn shift_rpg(
     }
     for mut b in &mut bandits {
         b.post.shift(&s);
+    }
+    for mut c in &mut companions {
+        c.shift(&s);
     }
     roads.shift(&s);
 }

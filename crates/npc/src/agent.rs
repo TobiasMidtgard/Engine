@@ -426,6 +426,9 @@ pub enum NpcOrder {
     MoveTo { at: DVec3 },
     /// Attack this entity (by bits, see `Entity::to_bits`).
     Attack { target: u64 },
+    /// Keep making for a point that moves (a companion's slot behind its leader), at `pace`
+    /// (a share of the run speed; over 1 sprints). Never done: the giver changes or ends it.
+    Escort { at: DVec3, pace: f32 },
 }
 
 /// The NPC's decision state. Read it to see what an NPC is thinking (`npc.inspect`).

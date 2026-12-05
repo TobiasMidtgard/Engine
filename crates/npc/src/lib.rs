@@ -10,6 +10,7 @@ pub mod besiege;
 pub mod brain;
 pub mod camp;
 pub mod combat;
+pub mod companion;
 pub mod days;
 pub mod demo;
 pub mod den;
@@ -106,6 +107,7 @@ impl Plugin for NpcPlugin {
             .save_component::<errands::Errand>()
             .save_component::<camp::Bandit>()
             .save_component::<wounds::Bearing>()
+            .save_component::<companion::Companion>()
             .init_resource::<camp::Gangs>()
             .init_resource::<Perceivables>()
             .init_resource::<AttackTokens>()
@@ -169,6 +171,10 @@ impl Plugin for NpcPlugin {
                 "How someone carries an old hurt: lame [left, right] (0..1, a limp), sling \
                  [left, right] (0..1, the arm in a sling), slumped (sitting slumped). Played on \
                  any person's animation body.",
+            )
+            .register_component::<companion::Companion>(
+                "Travels with a leader (npc.companion): command follow / wait / attack / gone, \
+                 approval −100..100, former faction.",
             )
             .register_component::<days::Resident>(
                 "Someone who lives by a schedule on the game clock: id (owner name of its use \
@@ -245,11 +251,13 @@ impl Plugin for NpcPlugin {
                     (
                         squad::plan_squads,
                         camp::run_gangs,
+                        companion::lead_companions,
                         errands::wake_on_blows,
                         learning::learn_aims,
                         combat::notice_attacks,
                         combat::defend,
                         brain::think_and_act,
+                        companion::companion_stance,
                         wildlife::animal_think,
                         wildlife::animal_bites,
                         intent_body::drive_bodies,

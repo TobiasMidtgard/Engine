@@ -228,6 +228,9 @@ pub struct Perceivable {
     /// 0 seen .. 1 gone: a veil spell ([`engine_world::Statuses::veil`], or
     /// [`crate::minds::Spellbound`]); from [`crate::minds::VEIL_UNSEEN`] it isn't seen at all.
     pub veil: f32,
+    /// A companion keeping still with its sneaking leader: unseen by anyone not already in a
+    /// fight ([`crate::companion`]).
+    pub shadow: bool,
 }
 
 /// Everything with a [`Faction`] this tick, with a spatial hash (rebuilt every tick).
@@ -298,6 +301,7 @@ type PerceivableItem<'a> = (
     Option<&'a NpcWeapon>,
     Option<&'a engine_world::Statuses>,
     Option<&'a crate::minds::Spellbound>,
+    Option<&'a crate::companion::Companion>,
 );
 
 pub(crate) fn tick_clocks(time: Res<Time>, mut q: Query<(&mut NpcClock, Option<&LocalTimeScale>)>) {
@@ -336,6 +340,7 @@ pub(crate) fn collect_perceivables(
         weapon,
         statuses,
         mind,
+        companion,
     ) in &q
     {
         if vitals.is_some_and(|v| v.downed) {
@@ -378,6 +383,7 @@ pub(crate) fn collect_perceivables(
                     0.0
                 },
             ),
+            shadow: companion.is_some_and(|c| c.state.shadowing),
         });
         out.index.insert(e, i);
         let key = (
@@ -566,11 +572,17 @@ pub(crate) fn perceive(
             k.visible = false;
         }
         seen.near(pos, range as f64, &mut near);
+        // Already in a fight (sure of a foe it saw lately): a sneaking companion shows.
+        let fighting = memory
+            .known
+            .iter()
+            .any(|k| k.awareness >= 0.8 && now - k.last_seen < 6.0);
         for &i in &near {
             let other = seen.list[i as usize];
             if other.entity == me
                 || !relevant(&factions, *faction, other.faction)
                 || other.veil >= crate::minds::VEIL_UNSEEN
+                || (other.shadow && !fighting)
             {
                 continue;
             }

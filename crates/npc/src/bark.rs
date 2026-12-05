@@ -26,6 +26,14 @@ pub enum BarkLine {
     FallBack,
     /// "Get behind them!": one of a pair of fighters sends the other round behind its foe.
     Flank,
+    /// A companion told to follow again: "Right behind you."
+    WithYou,
+    /// A companion told to wait: "I'll wait here."
+    WaitHere,
+    /// A companion sent at someone: "On it."
+    OnIt,
+    /// A companion dismissed, or leaving: "Fare you well."
+    Parting,
 }
 
 impl BarkLine {
@@ -37,6 +45,10 @@ impl BarkLine {
             BarkLine::Lob => "lob",
             BarkLine::FallBack => "fall_back",
             BarkLine::Flank => "flank",
+            BarkLine::WithYou => "with_you",
+            BarkLine::WaitHere => "wait_here",
+            BarkLine::OnIt => "on_it",
+            BarkLine::Parting => "parting",
         }
     }
 }
@@ -59,6 +71,18 @@ pub struct Barks {
 }
 
 impl Barks {
+    /// Say `line` from `speaker` at `at` (feet) for the game to voice and subtitle, with no
+    /// noise: a companion's word to its leader shouldn't give them away.
+    pub(crate) fn say_quietly(&mut self, now: f64, speaker: Entity, line: BarkLine, at: DVec3) {
+        self.said.retain(|b| now - b.time < KEEP);
+        self.said.push(Bark {
+            time: now,
+            speaker,
+            line,
+            at: at + DVec3::Y * 1.6,
+        });
+    }
+
     /// Shout `line` from `speaker` at `at` (feet): kept here, and a noise for whoever is near.
     pub(crate) fn say(
         &mut self,

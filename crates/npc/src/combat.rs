@@ -1021,6 +1021,7 @@ type ReviveItem<'a> = (
     &'a mut NpcMemory,
     &'a mut Transform,
     Option<&'a mut crate::intent_body::IntentBody>,
+    Option<&'a mut crate::companion::Companion>,
 );
 
 /// What the revive pass saw of the NPCs this step (kept between steps to reuse the space).
@@ -1072,13 +1073,20 @@ pub(crate) fn revive(
     mut scratch: Local<ReviveScratch>,
 ) {
     let s = &mut *scratch;
+    // A companion lost behind its leader is brought up behind them here, where NPCs are moved
+    // (its leader can't see the spot; `companion::lead_companions` picked it).
+    for (.., mut t, _, companion) in &mut q {
+        if let Some(at) = companion.and_then(|mut c| c.state.warp.take()) {
+            t.translation = at;
+        }
+    }
     s.done.clear();
     s.tended.clear();
     s.standing.clear();
     // Squad revives off: nobody is being revived (those on their way give up at their next
     // think).
     let on = settings.ally_revive_secs > 0.0;
-    for (e, npc, clock, skills, (faction, squad, _), vitals, brain, _, _, t, _) in q.iter() {
+    for (e, npc, clock, skills, (faction, squad, _), vitals, brain, _, _, t, ..) in q.iter() {
         if vitals.downed {
             continue;
         }
@@ -1142,6 +1150,7 @@ pub(crate) fn revive(
         mut memory,
         mut t,
         body,
+        _,
     ) in &mut q
     {
         let Some(downed) = downed else {
@@ -1294,6 +1303,7 @@ mod tests {
             reloading: false,
             shooter: false,
             veil: 0.0,
+            shadow: false,
         };
         let swing = |at: f64, heavy: bool, moving: bool| Strike {
             attacker: Entity::PLACEHOLDER,

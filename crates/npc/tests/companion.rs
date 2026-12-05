@@ -1,0 +1,275 @@
+//! Companions (G10): one travels with the player, keeps out of the way, keeps up, waits when
+//! told, fights the player's foes, keeps still and unseen while the player sneaks, and leaves
+//! when pushed too far.
+
+use engine_core::prelude::*;
+use engine_core::registry::call_api;
+use engine_core::time::TimeSource;
+use engine_npc::companion::{Companion, CompanionCommand};
+use engine_npc::*;
+use engine_world::{
+    LocomotionMode, LocomotionState, MoveIntent, PersistentId, SimulationFocus, StoryEvent,
+    WorldPlugin,
+};
+use serde_json::{Value, json};
+
+fn app() -> App {
+    let mut app = App::new();
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual {
+            step_secs: 1.0 / 60.0,
+        });
+    app.add_plugins((WorldPlugin, NpcPlugin));
+    for (_, schedule) in app.world.resource_mut::<Schedules>().iter_mut() {
+        schedule.set_executor(engine_core::ecs::schedule::SingleThreadedExecutor::new());
+    }
+    app
+}
+
+fn call(app: &mut App, name: &str, args: Value) -> Value {
+    call_api(&mut app.world, name, args).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+fn id(v: &Value) -> Entity {
+    Entity::try_from_bits(v["id"].as_u64().unwrap()).unwrap()
+}
+
+/// The player: a focus with a persistent id, on the player's side.
+fn player(app: &mut App, at: DVec3) -> Entity {
+    app.world
+        .spawn((
+            Transform::from_translation(at),
+            Faction::PLAYER,
+            PersistentId(77),
+            SimulationFocus::default(),
+            LocomotionState::default(),
+        ))
+        .id()
+}
+
+fn pos(app: &App, e: Entity) -> DVec3 {
+    app.world.get::<Transform>(e).unwrap().translation
+}
+
+fn flat(a: DVec3, b: DVec3) -> f64 {
+    DVec2::new(a.x - b.x, a.z - b.z).length()
+}
+
+/// Walk the player a step toward `to` at `speed` (m/s), facing the way it goes.
+fn walk(app: &mut App, p: Entity, to: DVec3, speed: f64) {
+    let at = pos(app, p);
+    let d = DVec3::new(to.x - at.x, 0.0, to.z - at.z);
+    let step = speed / 60.0;
+    let mut t = *app.world.get::<Transform>(p).unwrap();
+    if d.length() > step {
+        t.translation = at + d.normalize() * step;
+        t.look_to(d.normalize().as_vec3(), Vec3::Y);
+    } else {
+        t.translation = DVec3::new(to.x, at.y, to.z);
+    }
+    *app.world.get_mut::<Transform>(p).unwrap() = t;
+}
+
+fn companion(app: &mut App, at: [f64; 3]) -> Entity {
+    let c = id(&call(
+        app,
+        "npc.spawn",
+        json!({"position": at, "faction": 7, "weapon": "sword", "skills": "veteran", "name": "Brannoc"}),
+    ));
+    let r = call(app, "npc.companion", json!({"who": "Brannoc"}));
+    assert_eq!(r["command"], "follow");
+    c
+}
+
+#[test]
+fn it_walks_behind_out_of_the_way_and_keeps_up() {
+    let mut app = app();
+    let p = player(&mut app, DVec3::ZERO);
+    let c = companion(&mut app, [3.0, 0.0, 3.0]);
+    app.update_n(30);
+    assert_eq!(
+        app.world.get::<Faction>(c),
+        Some(&Faction::PLAYER),
+        "it joins its leader's side"
+    );
+    // Walk 40 m north (−z), then turn round and walk back 20 m.
+    let mut worst = 0.0f64;
+    let mut ahead = 0;
+    for k in 0..(60 * 45) {
+        let goal = if k < 60 * 30 {
+            DVec3::new(0.0, 0.0, -40.0)
+        } else {
+            DVec3::new(0.0, 0.0, -20.0)
+        };
+        walk(&mut app, p, goal, 1.4);
+        app.update();
+        let (pp, cp) = (pos(&app, p), pos(&app, c));
+        if k > 60 * 4 && k < 60 * 30 {
+            worst = worst.max(flat(pp, cp));
+            // Never in front of a player walking on.
+            if cp.z < pp.z - 0.5 && flat(pp, cp) < 3.0 {
+                ahead += 1;
+            }
+        }
+    }
+    assert!(worst < 5.5, "kept up: at most {worst:.1} m off");
+    assert!(ahead < 30, "in the way for {ahead} steps");
+    // After the turn it is behind again (south of a player going south: z bigger).
+    let (pp, cp) = (pos(&app, p), pos(&app, c));
+    assert!(flat(pp, cp) < 4.5, "{pp} {cp}");
+
+    // A player who goes far off (a fast horse, a door) and looks away: it is brought up
+    // behind, out of sight.
+    let mut t = *app.world.get::<Transform>(p).unwrap();
+    t.translation = DVec3::new(0.0, 0.0, -90.0);
+    t.look_to(Vec3::NEG_Z, Vec3::Y);
+    *app.world.get_mut::<Transform>(p).unwrap() = t;
+    app.update_n(10);
+    let (pp, cp) = (pos(&app, p), pos(&app, c));
+    assert!(flat(pp, cp) < 6.0, "brought up: {pp} {cp}");
+    assert!(cp.z > pp.z, "behind the player, not in front: {pp} {cp}");
+}
+
+#[test]
+fn told_to_wait_it_stays_then_comes_on_follow() {
+    let mut app = app();
+    let p = player(&mut app, DVec3::ZERO);
+    let c = companion(&mut app, [2.0, 0.0, 2.0]);
+    app.update_n(60);
+    let r = call(
+        &mut app,
+        "npc.companion",
+        json!({"who": "Brannoc", "command": "wait"}),
+    );
+    assert!(r["command"]["wait"].is_array(), "{r}");
+    let here = pos(&app, c);
+    for _ in 0..(60 * 12) {
+        walk(&mut app, p, DVec3::new(20.0, 0.0, 0.0), 1.6);
+        app.update();
+    }
+    assert!(flat(pos(&app, c), here) < 1.5, "it waited");
+    let said: Vec<_> = app
+        .world
+        .resource::<bark::Barks>()
+        .said
+        .iter()
+        .filter(|b| b.speaker == c)
+        .map(|b| b.line.name())
+        .collect();
+    assert!(said.contains(&"wait_here"), "{said:?}");
+    call(
+        &mut app,
+        "npc.companion",
+        json!({"who": "Brannoc", "command": "follow"}),
+    );
+    app.update_n(60 * 10);
+    assert!(flat(pos(&app, c), pos(&app, p)) < 4.0, "and came");
+}
+
+#[test]
+fn it_fights_the_players_foes_and_goes_for_the_one_it_is_sent_at() {
+    let mut app = app();
+    let _p = player(&mut app, DVec3::ZERO);
+    let c = companion(&mut app, [2.0, 0.0, 2.0]);
+    app.update_n(30);
+    let a = id(&call(
+        &mut app,
+        "npc.spawn",
+        json!({"position": [0, 0, -12], "faction": "enemy", "weapon": "sword", "face": [0, 0, 0]}),
+    ));
+    let b = id(&call(
+        &mut app,
+        "npc.spawn",
+        json!({"position": [6, 0, -14], "faction": "enemy", "weapon": "sword", "face": [0, 0, 0]}),
+    ));
+    app.update_n(60 * 3);
+    let target = app.world.get::<NpcBrain>(c).unwrap().target;
+    assert!(
+        target == Some(a) || target == Some(b),
+        "it fights: {target:?}"
+    );
+    call(
+        &mut app,
+        "npc.companion",
+        json!({"who": "Brannoc", "command": "attack", "target": b.to_bits()}),
+    );
+    app.update_n(30);
+    assert_eq!(app.world.get::<NpcBrain>(c).unwrap().target, Some(b));
+    // Once that one is down it follows again.
+    call(&mut app, "npc.kill", json!({"id": b.to_bits()}));
+    app.update_n(30);
+    assert_eq!(
+        app.world.get::<Companion>(c).unwrap().command,
+        CompanionCommand::Follow
+    );
+}
+
+#[test]
+fn while_the_player_sneaks_it_crouches_and_goes_unseen() {
+    let mut app = app();
+    let p = player(&mut app, DVec3::ZERO);
+    let c = companion(&mut app, [2.0, 0.0, 2.0]);
+    app.update_n(60);
+    app.world.get_mut::<LocomotionState>(p).unwrap().mode = LocomotionMode::Crouch;
+    app.update_n(5);
+    // A sentry looking straight at them from 16 m, in the open, by day.
+    let sentry = id(&call(
+        &mut app,
+        "npc.spawn",
+        json!({"position": [2, 0, -14], "faction": "enemy", "weapon": "sword", "face": [2, 0, 10]}),
+    ));
+    // The player keeps out of its sight (no `Faction` while hidden, for the test).
+    app.world.entity_mut(p).remove::<Faction>();
+    app.update_n(60 * 4);
+    let knows = |app: &App| {
+        app.world
+            .get::<NpcMemory>(sentry)
+            .unwrap()
+            .known
+            .iter()
+            .any(|k| k.entity == c)
+    };
+    assert!(!knows(&app), "the sentry never saw the companion");
+    assert!(
+        app.world.get::<MoveIntent>(c).unwrap().crouch,
+        "it crouches"
+    );
+    // Standing up again, it is a person to be seen like any other.
+    app.world.get_mut::<LocomotionState>(p).unwrap().mode = LocomotionMode::Walk;
+    app.update_n(60 * 3);
+    assert!(knows(&app), "seen once it stands");
+}
+
+#[test]
+fn pushed_too_far_it_warns_then_leaves_and_goes_back_to_its_own_side() {
+    let mut app = app();
+    let _p = player(&mut app, DVec3::ZERO);
+    let c = companion(&mut app, [2.0, 0.0, 2.0]);
+    app.update_n(10);
+    let r = call(
+        &mut app,
+        "npc.approve",
+        json!({"who": "Brannoc", "delta": -25}),
+    );
+    assert_eq!(r["said"], "companion_warns");
+    let r = call(
+        &mut app,
+        "npc.approve",
+        json!({"who": "Brannoc", "delta": -30}),
+    );
+    assert_eq!(r["said"], "companion_leaves");
+    let kinds: Vec<String> = app
+        .world
+        .resource_mut::<Messages<StoryEvent>>()
+        .drain()
+        .map(|e| e.kind)
+        .collect();
+    assert!(kinds.iter().any(|k| k == "companion_leaves"), "{kinds:?}");
+    app.update_n(10);
+    assert_eq!(app.world.get::<Faction>(c), Some(&Faction(7)));
+    assert_eq!(
+        app.world.get::<Companion>(c).unwrap().command,
+        CompanionCommand::Gone
+    );
+}
