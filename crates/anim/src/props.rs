@@ -897,6 +897,77 @@ pub(crate) fn fly_arrows(
     }
 }
 
+/// Where a bolt went in under the left ribs, in the `spine` bone's frame, and the way its
+/// shaft stands out of the wound (out to the left, a little forward and up).
+pub const BOLT_WOUND: Vec3 = Vec3::new(-0.115, 0.05, -0.05);
+pub const BOLT_OUT: Vec3 = Vec3::new(-0.78, 0.2, -0.59);
+
+/// A crossbow bolt stuck in `person`'s left side under the ribs, where [`CLUTCH`]'s hand and a
+/// slumped person's hand press (Kit Fenn's wound): an ash shaft standing out about 28 cm with
+/// three grey fletchings. Returns its parts (despawn them to draw it).
+///
+/// [`CLUTCH`]: crate::build::humanoid::CLUTCH
+pub fn spawn_bolt(world: &mut World, person: Entity) -> Vec<Entity> {
+    let out = BOLT_OUT.normalize();
+    let along = Quat::from_rotation_arc(Vec3::Y, out);
+    let (shaft, buried) = (0.36_f32, 0.08_f32);
+    let ash = StandardMaterial::hex(0x6e5434).with_roughness(0.7);
+    let feather = StandardMaterial::hex(0x4e4a44).with_roughness(0.95);
+    let blood = StandardMaterial::hex(0x4a0a08).with_roughness(0.35);
+    let mut parts = vec![
+        (
+            Shape::Cylinder {
+                radius: 0.0055,
+                height: shaft,
+                segments: 10,
+            },
+            ash,
+            BOLT_WOUND + out * (shaft * 0.5 - buried),
+            along,
+        ),
+        // Blood round where it went in.
+        (
+            Shape::Cylinder {
+                radius: 0.03,
+                height: 0.004,
+                segments: 16,
+            },
+            blood,
+            BOLT_WOUND + out * 0.012,
+            along,
+        ),
+    ];
+    for k in 0..3 {
+        let turn = Quat::from_axis_angle(out, k as f32 * std::f32::consts::TAU / 3.0);
+        let side = turn * along * Vec3::X;
+        parts.push((
+            Shape::Cuboid {
+                size: [0.022, 0.07, 0.002],
+            },
+            feather,
+            BOLT_WOUND + out * (shaft - buried - 0.045) + side * 0.011,
+            turn * along,
+        ));
+    }
+    let at = world
+        .get::<GlobalTransform>(person)
+        .map_or(DVec3::ZERO, |gt| gt.translation());
+    parts
+        .into_iter()
+        .map(|(shape, material, offset, rotation)| {
+            let t = Transform::from_translation(at);
+            world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(shape, material),
+                    BoneAttachment::new(person, "spine").with_offset(offset, rotation),
+                ))
+                .id()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

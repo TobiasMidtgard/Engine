@@ -1,7 +1,7 @@
 //! Renders the wild animals (deer, wolf, boar, rabbit, sheep, bear) offscreen, asked for as NPC AI asks.
 //!
 //! ```text
-//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked> [out_dir] [width] [height] [only]
+//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked|fight> [out_dir] [width] [height] [only]
 //! ```
 //!
 //! * `lineup`: a stag, a hind, a fawn, a wolf, a boar, a piglet and a rabbit side by side.
@@ -11,6 +11,7 @@
 //! * `new`: the sheep and the bear beside the boars NPC AI stood in for them, close up.
 //! * `asked`: the sheep grazing and lying, the bear standing, huffing and slapping the
 //!   ground, the wolf snarling, dragging and barking.
+//! * `fight`: a wolf low before its lunge, and its bite gathered, open, snapped shut and shaking.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps, so the
 //! pictures are the same on every run.
@@ -382,6 +383,70 @@ fn main() {
                 {
                     continue;
                 }
+                let at = DVec3::new(30.0 * i as f64, 0.0, 0.0);
+                let e = s.animal(kind, *h, i as u64 + 1, at, -90.0);
+                s.run(0.6);
+                if *trigger {
+                    s.trigger(e, what);
+                } else {
+                    s.set(e, what, 1.0);
+                }
+                s.run(*when);
+                let eye = at + DVec3::new(back * 0.35, look + back * 0.12, *back);
+                s.shoot(
+                    &out.join(format!("{name}.png")),
+                    eye,
+                    at + DVec3::new(0.0, *look, 0.0),
+                );
+            }
+        }
+        "fight" => {
+            // The opening's wolf fight: the low tell before the lunge, and the bite in four
+            // moments (gathered, the jaws wide in the air, snapped shut, the shake).
+            let shots: [Action; 5] = [
+                ("wolf_crouch", "wolf", None, "crouch", false, 1.0, 2.6, 0.4),
+                (
+                    "wolf_bite_gather",
+                    "wolf",
+                    None,
+                    "attack_light",
+                    true,
+                    0.17,
+                    2.6,
+                    0.5,
+                ),
+                (
+                    "wolf_bite_open",
+                    "wolf",
+                    None,
+                    "attack_light",
+                    true,
+                    0.33,
+                    2.6,
+                    0.5,
+                ),
+                (
+                    "wolf_bite_snap",
+                    "wolf",
+                    None,
+                    "attack_light",
+                    true,
+                    0.42,
+                    2.6,
+                    0.5,
+                ),
+                (
+                    "wolf_bite_shake",
+                    "wolf",
+                    None,
+                    "attack_light",
+                    true,
+                    0.54,
+                    2.6,
+                    0.5,
+                ),
+            ];
+            for (i, (name, kind, h, what, trigger, when, back, look)) in shots.iter().enumerate() {
                 let at = DVec3::new(30.0 * i as f64, 0.0, 0.0);
                 let e = s.animal(kind, *h, i as u64 + 1, at, -90.0);
                 s.run(0.6);

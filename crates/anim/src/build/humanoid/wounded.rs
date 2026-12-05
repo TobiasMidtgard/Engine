@@ -8,6 +8,14 @@
 //! leant on [`SLUMP_BACK`] behind. `sling_l` / `sling_r` (0..1) carry that forearm across
 //! the belly, the hand at the far side of the chest. A lame leg (`lame_l` / `lame_r`) is
 //! [`crate::wounds`]'s limp and stiff knee without a wound.
+//!
+//! Dying of a wound (Kit Fenn with a bolt in his side): `clutch` (0..1) walks hunched toward
+//! the left side with the right hand pressed to it (with `lame_l` it staggers). With `dying`
+//! up (0 or 1) the person sits down slumped as for `slumped` (if not already), and there the
+//! breaths slow and grow shallow, one last deep breath (the `last_breath` event), and they go:
+//! the head rolls and drops, the hand slides off the wound, the eyes half close (the `slack`
+//! curve). Then they stay dead ([`DEAD_SLUMPED`]); dropping `dying` before the last breath
+//! keeps them alive and slumped.
 
 use engine_core::prelude::*;
 
@@ -23,6 +31,21 @@ pub const SLUMPED: &str = "slumped";
 pub const SLING: [&str; 2] = ["sling_l", "sling_r"];
 /// Limping on a lame left or right leg (0..1): the wound pass's limp and a stiff knee.
 pub const LAME: [&str; 2] = ["lame_l", "lame_r"];
+
+/// Walking hunched with a hand pressed to the left side (0..1).
+pub const CLUTCH: &str = "clutch";
+/// Dying where they sit slumped (0 or 1).
+pub const DYING: &str = "dying";
+/// The states of a death: the breaths running out, and dead.
+pub const DYING_SLUMPED: &str = "dying_slumped";
+pub const DEAD_SLUMPED: &str = "dead_slumped";
+/// How long the dying takes, and when the last breath is drawn, s.
+pub const DYING_SECS: f32 = 8.0;
+pub const LAST_BREATH: f32 = 5.9;
+/// From the last breath until still, s.
+const GOING: f32 = 1.3;
+/// How far the dead head rolls toward the right shoulder, degrees.
+const HEAD_ROLL: f32 = 26.0;
 
 /// The states: getting down, sitting slumped, getting up again.
 pub const SLUMP_DOWN: &str = "slump_down";
@@ -163,6 +186,106 @@ fn stand_key(at: f32) -> Key {
     }
 }
 
+/// Dead where they sat: sunk a little lower, the head hanging forward and over, the right
+/// hand fallen from the wound to the ground beside the hip, both arms slack.
+fn dead_key(at: f32) -> Key {
+    Key {
+        hips: Vec3::new(0.0, 0.12, SLUMP_BACK - 0.17),
+        pitch: 28.0,
+        yaw: 4.0,
+        roll: 3.0,
+        spine: [-16.0, -14.0, -26.0, -44.0],
+        arm: [
+            Arm {
+                flex: 8.0,
+                twist: -14.0,
+                abduct: -4.0,
+                elbow: 14.0,
+                wrist: 14.0,
+                protract: 0.0,
+                elevate: -2.0,
+            },
+            Arm {
+                flex: 14.0,
+                twist: 10.0,
+                abduct: -8.0,
+                elbow: 30.0,
+                wrist: 20.0,
+                protract: 2.0,
+                elevate: -2.0,
+            },
+        ],
+        plant: [
+            Some(Vec3::new(-0.3, 0.04, 0.05)),
+            Some(Vec3::new(0.26, 0.04, -0.04)),
+            Some(FEET[0]),
+            Some(FEET[1] + Vec3::new(0.03, 0.0, -0.06)),
+        ],
+        effort: 0.0,
+        ..slumped_key(at, -1.0)
+    }
+}
+
+/// The last breaths: from slumped breathing hard (the time `t` into [`DYING_SLUMPED`]),
+/// slower and shallower, one deep breath at [`LAST_BREATH`], out, gone.
+fn dying_at(s: &Skeleton, t: f32) -> Vec<(&'static str, Xf)> {
+    let mut posed = if t < LAST_BREATH - 0.7 {
+        // Half a breath a second slowing to a quarter, each shallower than the last.
+        let phase = 0.5 * t - 0.025 * t * t;
+        let depth = 1.0 - 0.1 * t;
+        pose(
+            s,
+            slumped_key(0.0, depth * (std::f32::consts::TAU * phase).sin()),
+        )
+    } else if t < LAST_BREATH {
+        // The last breath: drawn deep, the chest lifting and the head coming up a little.
+        let x = (t - (LAST_BREATH - 0.7)) / 0.7;
+        let b = -0.4 + 2.0 * (x * std::f32::consts::FRAC_PI_2).sin();
+        let mut k = slumped_key(0.0, b);
+        k.spine[3] += 8.0 * x;
+        pose(s, k)
+    } else {
+        let u = ((t - LAST_BREATH) / GOING).clamp(0.0, 1.0);
+        let u = u * u * (3.0 - 2.0 * u);
+        let mut first = slumped_key(0.0, 1.6);
+        first.spine[3] += 8.0;
+        Key::sample(s, &[first, dead_key(1.0)], u).1
+    };
+    let roll = HEAD_ROLL * dead_share(t);
+    roll_head(&mut posed, roll);
+    posed
+}
+
+/// How far into being dead at `t` into the dying, 0..1.
+fn dead_share(t: f32) -> f32 {
+    let u = ((t - LAST_BREATH) / GOING).clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Tip the head over toward the right shoulder by `deg`.
+fn roll_head(posed: &mut [(&'static str, Xf)], deg: f32) {
+    for (name, x) in posed.iter_mut() {
+        match *name {
+            "head" => x.r *= Quat::from_rotation_z(-(deg * 0.6).to_radians()),
+            "neck" => x.r *= Quat::from_rotation_z(-(deg * 0.4).to_radians()),
+            _ => {}
+        }
+    }
+}
+
+/// The right arm of someone holding a wound in the left side as they walk.
+fn clutch_arm() -> Arm {
+    Arm {
+        flex: 6.0,
+        twist: 72.0,
+        abduct: -20.0,
+        elbow: 98.0,
+        wrist: 16.0,
+        protract: 10.0,
+        elevate: 2.0,
+    }
+}
+
 /// The forearm across the belly in a sling, the shoulder drawn up a little to hold it.
 fn sling_arm() -> (Arm, f32) {
     (
@@ -221,7 +344,47 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
             p.take()
         })
     });
-    [slumped, down, up].into_iter().chain(sling).collect()
+    // Dying: the breaths running out, then still.
+    let samples = (DYING_SECS * 30.0) as usize + 1;
+    let dying = AnimationClip::from_fn(DYING_SLUMPED, DYING_SECS, samples, false, |ph| {
+        dying_at(s, ph * DYING_SECS)
+    })
+    .with_curve("effort", samples, |ph| {
+        let t = ph * DYING_SECS;
+        let gasp = if (LAST_BREATH - 0.7..LAST_BREATH).contains(&t) {
+            0.3
+        } else {
+            0.0
+        };
+        ((0.35 - 0.03 * t).max(0.1) + gasp) * (1.0 - dead_share(t))
+    })
+    .with_curve("slack", samples, |ph| dead_share(ph * DYING_SECS))
+    .with_curve("floor", 2, |_| 1.0)
+    .with_event(LAST_BREATH / DYING_SECS, "last_breath", Some("chest"));
+    let dead = AnimationClip::from_fn(DEAD_SLUMPED, 2.0, 2, true, |_| dying_at(s, DYING_SECS))
+        .with_curve("slack", 2, |_| 1.0)
+        .with_curve("floor", 2, |_| 1.0);
+    // Clutching the wound on the move: the right arm (over the walk's), and a hunch toward the
+    // left side added to it.
+    let clutch_arm = AnimationClip::from_fn("clutch_arm", 1.0, 2, true, |_| {
+        let mut p = super::PoseBuilder::new(s);
+        super::arm(&mut p, 1, clutch_arm());
+        p.take()
+    });
+    let hunch = AnimationClip::from_fn("clutch_hunch", 1.0, 2, true, |_| {
+        let mut p = super::PoseBuilder::new(s);
+        super::spine(
+            &mut p,
+            [-7.0, -7.0, -2.0, 6.0],
+            [0.0, -2.0, -2.0, 0.0],
+            [5.0, 4.0, -3.0, -4.0],
+        );
+        p.take()
+    });
+    [slumped, down, up, dying, dead, clutch_arm, hunch]
+        .into_iter()
+        .chain(sling)
+        .collect()
 }
 
 pub(super) fn states() -> Vec<StateDef> {
@@ -235,19 +398,62 @@ pub(super) fn states() -> Vec<StateDef> {
         state(SLUMP_DOWN, NodeDef::one_shot(SLUMP_DOWN)),
         state(SLUMPED_SITTING, NodeDef::clip(SLUMPED_SITTING)),
         state(SLUMP_UP, NodeDef::one_shot(SLUMP_UP)),
+        state(DYING_SLUMPED, NodeDef::one_shot(DYING_SLUMPED)),
+        state(DEAD_SLUMPED, NodeDef::clip(DEAD_SLUMPED)),
     ]
 }
 
 pub(super) fn transitions() -> Vec<TransitionDef> {
-    let up = Condition::param(SLUMPED, Cmp::Gt, 0.5);
-    let down = Condition::param(SLUMPED, Cmp::Lt, 0.5);
+    // Down for either; up again only when neither is up.
+    let up = Condition::Any(vec![
+        Condition::param(SLUMPED, Cmp::Gt, 0.5),
+        Condition::param(DYING, Cmp::Gt, 0.5),
+    ]);
+    let down = Condition::All(vec![
+        Condition::param(SLUMPED, Cmp::Lt, 0.5),
+        Condition::param(DYING, Cmp::Lt, 0.5),
+    ]);
     vec![
         TransitionDef::new("move", SLUMP_DOWN, up, 0.35),
         TransitionDef::new(SLUMP_DOWN, SLUMPED_SITTING, Condition::Finished, 0.3),
         TransitionDef::new(SLUMP_DOWN, SLUMP_UP, down.clone(), 0.4),
+        TransitionDef::new(
+            SLUMPED_SITTING,
+            DYING_SLUMPED,
+            Condition::param(DYING, Cmp::Gt, 0.5),
+            0.4,
+        ),
         TransitionDef::new(SLUMPED_SITTING, SLUMP_UP, down, 0.4),
+        TransitionDef::new(DYING_SLUMPED, DEAD_SLUMPED, Condition::Finished, 0.2),
+        TransitionDef::new(
+            DYING_SLUMPED,
+            SLUMPED_SITTING,
+            Condition::param(DYING, Cmp::Lt, 0.5),
+            0.6,
+        ),
         TransitionDef::new(SLUMP_UP, "move", Condition::Finished, 0.35).inertialize(),
     ]
+}
+
+/// Walking or standing with a hand on the wound, hunched over it, by `clutch`.
+pub(super) fn clutching(base: NodeDef) -> NodeDef {
+    NodeDef::Layer {
+        base: Box::new(NodeDef::Additive {
+            base: Box::new(base),
+            additive: Box::new(NodeDef::clip("clutch_hunch")),
+            weight: Weight::param(CLUTCH),
+        }),
+        overlay: Box::new(NodeDef::clip("clutch_arm")),
+        mask: BoneMaskDef {
+            bones: vec![
+                super::UPPER_ARM[1].to_string(),
+                super::CLAVICLE[1].to_string(),
+            ],
+            include_children: true,
+        },
+        weight: Weight::param(CLUTCH),
+        additive: false,
+    }
 }
 
 /// The sling arms over whatever the body does (the whole graph: standing, sitting, slumped).

@@ -201,3 +201,54 @@ fn a_bolting_deer_rears_a_howling_wolf_sits_and_a_hurt_boar_flinches_on_the_run(
     assert!(bone_y(&app, rabbit, "head") > crouched + 0.05);
     let _ = (wild::ALL, app.world.get::<Animator>(rabbit).is_some());
 }
+
+#[test]
+fn a_wolf_drops_low_before_its_lunge_and_bites_with_its_jaws_wide() {
+    use engine_world::MoveIntent;
+    use engine_world::animation::AnimationEvent;
+    #[derive(Resource, Default)]
+    struct Heard(Vec<String>);
+    fn listen(mut heard: ResMut<Heard>, mut events: MessageReader<AnimationEvent>) {
+        heard.0.extend(events.read().map(|e| e.name.clone()));
+    }
+    let mut app = app();
+    app.world.init_resource::<Heard>();
+    app.add_systems(Last, listen);
+    let wolf = animal(&mut app, BodyRequest::new("wolf").with_seed(7), 0.0);
+    run(&mut app, 0.8);
+    let standing = bone_y(&app, wolf, "neck_1");
+    // NPC AI's tell: a crouching intent (the `crouch` parameter does the same).
+    app.world.entity_mut(wolf).insert(MoveIntent {
+        crouch: true,
+        ..Default::default()
+    });
+    run(&mut app, 1.0);
+    assert_eq!(playing(&app, wolf).as_deref(), Some("crouch"));
+    let low = bone_y(&app, wolf, "neck_1");
+    assert!(low < standing - 0.06, "low: {low} from {standing}");
+    // Stalking on: still low on the move.
+    walk(&mut app, wolf, 1.0, 0.6);
+    assert_eq!(playing(&app, wolf).as_deref(), Some("crouch"));
+    app.world.get_mut::<MoveIntent>(wolf).unwrap().crouch = false;
+    // The lunge: NPC AI's bite sends `attack_light`.
+    app.world.write_message(AnimationTrigger {
+        entity: wolf,
+        name: "attack_light".into(),
+    });
+    let mut opened = 0.0_f32;
+    let mut bit = false;
+    for _ in 0..30 {
+        app.update();
+        let a = app.world.get::<Animator>(wolf).unwrap();
+        let jaw = a.skeleton.index_of("jaw").unwrap();
+        let open = a.local[jaw]
+            .r
+            .angle_between(a.skeleton.rest[jaw].r)
+            .to_degrees();
+        opened = opened.max(open);
+        bit |= app.world.resource::<Heard>().0.iter().any(|n| n == "bite");
+    }
+    assert_eq!(playing(&app, wolf).as_deref(), Some("bite"));
+    assert!(opened > 20.0, "jaws wide: {opened}");
+    assert!(bit, "the jaws close on a `bite` event");
+}

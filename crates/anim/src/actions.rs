@@ -22,16 +22,19 @@
 //! The wild animals ([`crate::build::wild`]: deer, wolf, boar, rabbit, sheep, bear) also
 //! *hold* actions while a parameter is up: `downed` (it falls on its side), `lie` or `rest`,
 //! `stand` (a bear up on its hind legs), `drag` (a wolf backing away with its kill, on the
-//! move), `snarl` (a wolf), `alert` and `graze`, in that order of precedence. The clip plays to its held pose and stays there; when
+//! move), `snarl` (a wolf), `crouch` (a wolf low before it lunges, or stalking, on the move),
+//! `alert` and `graze`, in that order of precedence. The clip plays to its held pose and stays there; when
 //! the parameter falls it plays on to its end (the animal gets up, lifts its head). A higher
 //! one cuts in at once only for `downed`; the others wait for the one playing to finish. The
-//! triggers `flinch`, `rear`, `howl`, `bark` (a wolf), `huff` and `ground_slap` (a bear) cut
-//! in at once and, like a fall, play on the move.
+//! triggers `flinch`, `rear`, `howl`, `bark` and `bite` (a wolf; `attack_light` is its bite
+//! too, with the `bite` event as the jaws close), `huff` and `ground_slap` (a bear) cut in at
+//! once and, like a fall, play on the move.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use engine_core::prelude::*;
+use engine_world::MoveIntent;
 use engine_world::animation::AnimationParams;
 
 use crate::build::quadruped::sized_name;
@@ -237,6 +240,8 @@ const WOLF_ACTIONS: &[ActionDef] = &[
     held("snarl", &["wolf_snarl"], wild::SNARL_HOLD),
     held_moving("drag", &["wolf_drag"], wild::DRAG_HOLD),
     jolt("bark", &["wolf_bark"]),
+    held_moving("crouch", &["wolf_crouch"], wild::CROUCH_HOLD),
+    jolt("bite", &["wolf_bite"]),
 ];
 const BOAR_ACTIONS: &[ActionDef] = &[
     held("graze", &["boar_graze"], wild::GRAZE_HOLD),
@@ -271,19 +276,38 @@ const RABBIT_ACTIONS: &[ActionDef] = &[
 ];
 
 /// Held actions by the parameter that holds them, first the one that wins.
-const HELD_BY: [(&str, &str); 8] = [
+const HELD_BY: [(&str, &str); 9] = [
     ("downed", "fall"),
     ("lie", "lie"),
     ("rest", "lie"),
     ("stand", "stand"),
     ("drag", "drag"),
     ("snarl", "snarl"),
+    ("crouch", "crouch"),
     ("alert", "alert"),
     ("graze", "graze"),
 ];
 
 /// Triggers that play a wild animal's action at once.
-const TRIGGERED: [&str; 6] = ["flinch", "rear", "howl", "bark", "huff", "ground_slap"];
+const TRIGGERED: [&str; 8] = [
+    "flinch",
+    "rear",
+    "howl",
+    "bark",
+    "huff",
+    "ground_slap",
+    "bite",
+    "attack_light",
+];
+
+/// The action a trigger plays: an `attack_light` (a wild animal's attack, as NPC AI sends it)
+/// is a wolf's `bite`.
+fn triggered_action(trigger: &str) -> &str {
+    match trigger {
+        "attack_light" => "bite",
+        t => t,
+    }
+}
 
 impl AnimalKind {
     /// The animal a skeleton is, if it is one with actions.
@@ -509,10 +533,11 @@ pub(crate) fn run_animal_actions(
         &mut AnimalActions,
         Option<&AnimationParams>,
         Option<&LocalTimeScale>,
+        Option<&MoveIntent>,
     )>,
     mut cache: Local<HashMap<String, Arc<Vec<Vec3>>>>,
 ) {
-    for (gt, mut animator, mut actions, params, local) in &mut q {
+    for (gt, mut animator, mut actions, params, local, intent) in &mut q {
         let dt = time.delta_for(local);
         if dt <= 0.0 {
             continue;
@@ -582,7 +607,12 @@ pub(crate) fn run_animal_actions(
         if let Some(params) = params {
             let want = HELD_BY
                 .iter()
-                .find(|(param, action)| params.get(param) > 0.5 && kind.def(action).is_some())
+                .find(|(param, action)| {
+                    // A crouching MoveIntent crouches as the parameter does.
+                    let up = params.get(param) > 0.5
+                        || (*param == "crouch" && intent.is_some_and(|i| i.crouch));
+                    up && kind.def(action).is_some()
+                })
                 .map(|(_, action)| *action);
             if let Some(p) = &actions.playing
                 && let Some(hold) = kind.def(&p.action).and_then(|d| d.hold)
@@ -612,12 +642,12 @@ pub(crate) fn run_animal_actions(
             .triggers
             .iter()
             .map(|t| t.0.clone())
-            .filter(|t| TRIGGERED.contains(&t.as_str()) && kind.def(t).is_some())
+            .filter(|t| TRIGGERED.contains(&t.as_str()) && kind.def(triggered_action(t)).is_some())
             .collect();
         if !pulled.is_empty() {
             animator.triggers.retain(|t| !pulled.contains(&t.0));
             if !fallen {
-                actions.urgent = pulled.last().cloned();
+                actions.urgent = pulled.last().map(|t| triggered_action(t).to_string());
             }
         }
 

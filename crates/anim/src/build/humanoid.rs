@@ -42,7 +42,10 @@ pub use trades::{
     BENCH_AHEAD, BENCH_HEIGHT, CHOP, CHOPPING, COOK, COOKING, COUNTER_HEIGHT, KNEEL_TO_PRAY, POT,
     PRAY, PRAYING, RISE_FROM_PRAYER, SELL, SELLING, SERVE, SERVING, STALL_EDGE, WATCH, WATCHING,
 };
-pub use wounded::{LAME, SLING, SLUMP_BACK, SLUMP_DOWN, SLUMP_UP, SLUMPED, SLUMPED_SITTING};
+pub use wounded::{
+    CLUTCH, DEAD_SLUMPED, DYING, DYING_SECS, DYING_SLUMPED, LAME, LAST_BREATH, SLING, SLUMP_BACK,
+    SLUMP_DOWN, SLUMP_UP, SLUMPED, SLUMPED_SITTING,
+};
 mod parkour;
 mod prone;
 pub use chores::{
@@ -4727,7 +4730,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
         // An arm in a sling over all of it.
         root: wounded::layer(NodeDef::StateMachine {
             states: vec![
-                state("move", acts::carrying(leaning)),
+                state("move", wounded::clutching(acts::carrying(leaning))),
                 state("heavy_swing", NodeDef::one_shot("heavy_swing")),
                 state("block", crouched_legs(NodeDef::clip("block"))),
                 state("hammer_block", crouched_legs(NodeDef::clip("hammer_block"))),

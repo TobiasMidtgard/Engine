@@ -8,7 +8,8 @@
 //! is doing: the `effort`, `brace`, `flex` and `strike` curves and the `move_effort`
 //! parameter squint the eyes, lower and knit the brows and pull the mouth into a grimace, the
 //! `shout` curve opens the mouth wide in a snarl (a war cry), the `fear` curve widens the eyes
-//! and lifts the brows (hands up), and a body gone limp (`Ragdoll` weight) lets its lids droop
+//! and lifts the brows (hands up), and a body gone limp (`Ragdoll` weight, or a clip's `slack`
+//! curve: a death played as a clip) lets its lids droop
 //! and its jaw hang.
 //!
 //! It runs after retargeting, on the imported skeleton's pose: [`FaceRig`] finds the face
@@ -565,7 +566,7 @@ pub(crate) fn face_system(targets: Query<&GlobalTransform>, mut q: Query<FaceQue
             .or_else(|| look_target(&face, look, &targets));
         let input = FaceInputs {
             effort: effort(animator, params),
-            slack: slack(ragdoll),
+            slack: slack(ragdoll).max(animator.curve("slack").clamp(0.0, 1.0)),
             look: target.map(|t| {
                 rig.gaze_to(&retarget.model, to_model(gt, t)) + talk.map_or(Vec2::ZERO, |t| t.away)
             }),
@@ -794,7 +795,7 @@ pub(crate) fn appearance_face_system(
             .or_else(|| look_target(&face, look, &targets));
         let input = FaceInputs {
             effort: effort(animator, params),
-            slack: slack(ragdoll),
+            slack: slack(ragdoll).max(animator.curve("slack").clamp(0.0, 1.0)),
             look: target.map(|t| {
                 humanoid_gaze(&animator.model, head, to_model(gt, t))
                     + talk.map_or(Vec2::ZERO, |t| t.away)

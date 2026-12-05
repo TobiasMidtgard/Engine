@@ -2807,7 +2807,7 @@ pub fn muzzle(kind: Wild) -> (Vec3, f32) {
 
 /// The actions every size of `kind` has (base names; [`sized_name`] adds the size):
 /// `{kind}_graze`, `_lie`, `_alert`, `_flinch`, `_fall`, and `deer_rear`; `wolf_howl`,
-/// `_snarl`, `_drag`, `_bark`; `bear_stand`, `_huff`, `_ground_slap`.
+/// `_snarl`, `_drag`, `_bark`, `_crouch`, `_bite`; `bear_stand`, `_huff`, `_ground_slap`.
 pub fn action_names(kind: Wild) -> Vec<String> {
     let mut out: Vec<String> = ["graze", "lie", "alert", "flinch", "fall"]
         .iter()
@@ -2815,7 +2815,7 @@ pub fn action_names(kind: Wild) -> Vec<String> {
         .collect();
     let more: &[&str] = match kind {
         Wild::Deer => &["rear"],
-        Wild::Wolf => &["howl", "snarl", "drag", "bark"],
+        Wild::Wolf => &["howl", "snarl", "drag", "bark", "crouch", "bite"],
         Wild::Bear => &["stand", "huff", "ground_slap"],
         _ => &[],
     };
@@ -2831,6 +2831,7 @@ pub fn hold_at(kind: Wild, action: &str) -> Option<f32> {
         "stand" => Some(STAND_HOLD),
         "snarl" => Some(SNARL_HOLD),
         "drag" => Some(DRAG_HOLD),
+        "crouch" => Some(CROUCH_HOLD),
         "graze" => Some(GRAZE_HOLD),
         "lie" => Some(LIE_HOLD),
         "alert" => Some(ALERT_HOLD),
@@ -2846,6 +2847,9 @@ pub const FALL_HOLD: f32 = 1.4;
 pub const STAND_HOLD: f32 = 1.5;
 pub const SNARL_HOLD: f32 = 0.5;
 pub const DRAG_HOLD: f32 = 0.6;
+pub const CROUCH_HOLD: f32 = 0.45;
+/// When a wolf's jaws close in its `bite`, s.
+pub const BITE_AT: f32 = 0.34;
 
 /// A leg off the gait: its cannon's top at `joint` (scale-1 model space), the cannon along
 /// `cannon`, the foot bent back `end` degrees, the joint above bending toward `pole`.
@@ -3573,6 +3577,94 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
                 ],
                 &[(0.0, 0.0)],
             ));
+            // Crouch: the lunge's tell and the stalk, belly low on bent legs, the head low and
+            // level, reaching ahead, the ears forward, the tail down and still. Held, and on the
+            // move (the legs stay the gait's, bent under the low body).
+            let low = Stance {
+                body: v(0.0, -0.24 * w, 0.03 * w),
+                pitch: -2.0,
+                loin: -6.0,
+                neck: [-30.0, -2.0, 0.0, 24.0],
+                jaw: 3.0,
+                tail: -24.0,
+                ..rest
+            };
+            out.push(clip(
+                "crouch",
+                &[
+                    rest.at(0.0),
+                    low.at(CROUCH_HOLD),
+                    rest.at(CROUCH_HOLD + 0.5),
+                ],
+                &[
+                    ears(0.0, 0.0, 0.0),
+                    ears(CROUCH_HOLD, -12.0, -6.0),
+                    ears(CROUCH_HOLD + 0.5, 0.0, 0.0),
+                ],
+                &[(0.0, 0.0)],
+            ));
+            // Bite: a lunge from wherever it is, the haunches driving the body forward and the
+            // forequarters up, the head thrust out with the jaws wide, snapped shut at
+            // [`BITE_AT`] (the `bite` event), a hard shake of the head, and back.
+            // At full stretch the forepaws leave the ground, reaching ahead.
+            let [fl, fr] = pair(free(
+                v(0.075, 0.36, -0.66),
+                v(0.0, -0.5, -0.5),
+                20.0,
+                v(0.0, 0.0, 1.0),
+            ));
+            let lunge = |at: f32, reach: f32, open: f32| Stance {
+                at,
+                body: v(0.0, 0.07 * w * reach, -0.3 * w * reach),
+                pitch: 13.0 * reach,
+                loin: -8.0 * reach,
+                neck: [-12.0 * reach, 12.0 * reach, 0.0, -8.0 * reach],
+                jaw: 2.0 + 44.0 * open,
+                tail: -6.0,
+                legs: if reach > 0.9 {
+                    [fl, fr, Leg::Planted, Leg::Planted]
+                } else {
+                    [Leg::Planted; 4]
+                },
+                ..rest
+            };
+            let shake = |at: f32, side: f32| Stance {
+                neck_yaw: [0.0, 10.0 * side, 0.0, 14.0 * side],
+                head_roll: 18.0 * side,
+                jaw: 4.0,
+                ..lunge(at, 0.6, 0.0)
+            };
+            let gathered = Stance {
+                body: v(0.0, -0.06 * w, 0.04 * w),
+                pitch: -4.0,
+                neck: [-14.0, -8.0, 0.0, 12.0],
+                jaw: 10.0,
+                tail: -10.0,
+                ..rest
+            };
+            out.push(
+                clip(
+                    "bite",
+                    &[
+                        rest.at(0.0),
+                        gathered.at(0.12),
+                        lunge(0.27, 1.0, 1.0),
+                        lunge(BITE_AT, 1.0, 0.0),
+                        shake(0.44, 1.0),
+                        shake(0.52, -1.0),
+                        shake(0.6, 0.7),
+                        rest.at(0.85),
+                    ],
+                    &[
+                        ears(0.0, 0.0, 0.0),
+                        ears(0.12, 40.0, 12.0),
+                        ears(0.6, 40.0, 12.0),
+                        ears(0.85, 0.0, 0.0),
+                    ],
+                    &[(0.0, 0.0)],
+                )
+                .with_event(BITE_AT / 0.85, "bite", Some("head")),
+            );
         }
         // Stand: a bear up on its hind legs to see and smell, the forelegs hanging before its
         // chest, the head level; held while `stand` is up, then down again on all fours.

@@ -423,6 +423,14 @@ compresses and stretches.
   its water two-handed, the mouth at the fire at `water_release`; `shout` is a war cry (the
   face's `shout` curve opens the mouth wide), `spring` a leap from hiding into a fighting
   crouch.
+- **Dying of a wound** (`build/humanoid/wounded.rs`): `clutch` walks hunched with the right
+  hand pressed to the left side (`props::spawn_bolt` puts a crossbow bolt there); `dying` sits
+  the person down slumped, the breaths slow to one last deep one (the `last_breath` event), the
+  head drops, the hand falls from the wound and the eyes half close (the face's `slack` curve),
+  and they stay dead (`dead_slumped`); dropped before the last breath, they live on slumped.
+- **The wolf's fight**: `crouch` (or a crouching `MoveIntent`) holds a wolf low, its head level
+  and reaching (the lunge's tell, and stalking on the move); `bite` or `attack_light` lunges
+  with the forepaws off the ground, the jaws wide and shut on the `bite` event, and a shake.
 - **Villagers at work** (`build/humanoid/trades.rs`), each while its parameter is up, with
   its tool from `tools.rs`: `cook` stirs a pot at `POT` with a ladle and tastes, `chop`
   chops on a bench `BENCH_HEIGHT` high and `BENCH_AHEAD` ahead (a `chop` event each cut),
@@ -628,7 +636,9 @@ across the belly standing and slumped, and limps a lame leg with no wound. `test
 takes a bandit with his sword up down to kneel with his hands up and back up, throws hands
 up on the trigger, carries a bucket on a straight arm and heaves it with both hands, and
 plays a war cry into a spring that leaves the ground. `tests/trades.rs` puts each trade
-in its state with its tool and back out, and kneels a priest to pray and stands her up.
+in its state with its tool and back out, and kneels a priest to pray and stands her up. `tests/dying.rs`
+walks Kit in holding his side, sits him down to breathe his last and keeps him dead, or keeps
+him alive slumped if `dying` drops in time.
 
 ## Not yet
 

@@ -3,10 +3,11 @@
 //! in a sling, a lame leg), people in lamplight, NPC acts (giving up, a bucket carried
 //! and thrown at a fire, a war cry, a leap from hiding), and villagers at work (a cook at the
 //! hearth, chopping at a bench, a tankard polished behind a counter, a stall-keeper calling,
-//! prayer at an altar, a watchman at his post).
+//! prayer at an altar, a watchman at his post), and Kit Fenn's death (in with a bolt in his
+//! side, holding it, then dying slumped by the fire).
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -16,8 +17,9 @@
 use engine_anim::AnimationPlugin;
 use engine_anim::build::humanoid::{
     BENCH_AHEAD, BENCH_HEIGHT, CARRY, CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNELING_PARAM,
-    CHOP, COOK, COUNTER_HEIGHT, LAME, POT, PRAY, SELL, SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED,
-    SPRING, STALL_EDGE, SURRENDER, THROW, THROW_RELEASE, WATCH, WEAPON_DROP,
+    CHOP, CLUTCH, COOK, COUNTER_HEIGHT, DYING, DYING_SLUMPED, LAME, LAST_BREATH, POT, PRAY, SELL,
+    SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SPRING, STALL_EDGE, SURRENDER, THROW, THROW_RELEASE,
+    WATCH, WEAPON_DROP,
 };
 use engine_anim::first_person::FirstPersonView;
 use engine_anim::talk::ConversationCamera;
@@ -989,6 +991,73 @@ fn main() {
                     );
                 }
             }
+        }
+        "kit" => {
+            // Kit Fenn staggers in holding the bolt in his side, and dies by the fire against
+            // a log. `off`: as before, walking in like anyone, and sitting slumped.
+            let walker = s.person(
+                DVec3::new(-4.0, 0.0, -2.6),
+                -std::f32::consts::FRAC_PI_2,
+                71,
+            );
+            let kit = s.person(DVec3::new(0.0, 0.0, 0.0), 0.0, 71);
+            log(
+                &mut s.app.world,
+                DVec3::new(0.0, 0.2, SLUMP_BACK as f64 + 0.2),
+                true,
+            );
+            campfire(&mut s.app.world, DVec3::new(0.2, 0.0, -1.4));
+            if !off {
+                for e in [walker, kit] {
+                    engine_anim::props::spawn_bolt(&mut s.app.world, e);
+                }
+            }
+            s.ready();
+            if off {
+                s.set(kit, SLUMPED, 1.0);
+            } else {
+                s.set(walker, CLUTCH, 1.0);
+                s.set(walker, LAME[0], 1.0);
+                s.set(kit, DYING, 1.0);
+            }
+            // In through the door: two moments of the stagger, from ahead on his left.
+            for k in 0..2 {
+                s.walk(&[walker], 0.8, if k == 0 { 1.4 } else { 0.35 });
+                let at = s.app.world.get::<Transform>(walker).unwrap().translation;
+                s.shoot(
+                    &out.join(format!("kit_walk_{k}_{when}.png")),
+                    at + DVec3::new(2.4, 1.3, -2.0),
+                    at + DVec3::new(0.0, 1.0, 0.0),
+                );
+            }
+            let side = (DVec3::new(-1.0, 0.95, -1.5), DVec3::new(0.0, 0.5, 0.05));
+            // From `dying` up: 1.8 s sitting down, then the dying.
+            let (t0, mut elapsed) = (1.85, 1.75);
+            // Breathing hard, the last breath, dead.
+            for (name, at) in [
+                ("breathing", t0 + 2.0),
+                ("last_breath", t0 + LAST_BREATH as f64 - 0.05),
+                ("dead", t0 + 9.0),
+            ] {
+                s.run(at - elapsed);
+                elapsed = at;
+                s.shoot(&out.join(format!("kit_{name}_{when}.png")), side.0, side.1);
+                if name != "breathing" {
+                    let head = s.head(kit);
+                    s.shoot(
+                        &out.join(format!("kit_{name}_face_{when}.png")),
+                        head + DVec3::new(-0.25, -0.2, -0.55),
+                        head + DVec3::new(0.0, -0.06, 0.0),
+                    );
+                }
+            }
+            let state = s
+                .app
+                .world
+                .get::<engine_anim::animator::Animator>(kit)
+                .and_then(|a| a.graph().map(|g| g.active_states()))
+                .unwrap_or_default();
+            println!("kit's state at the end: {state:?} (dying is {DYING_SLUMPED})");
         }
         other => panic!("unknown mode {other}"),
     }
