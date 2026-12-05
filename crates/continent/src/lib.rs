@@ -304,7 +304,9 @@ impl Continent {
         let px = self.to_map(DVec2::new(x, z));
         let g = &self.grids;
         let macro_h = g.height_bicubic(px);
-        let coast = g.bilinear(&g.coast, px);
+        // Off the map the edge's coast doesn't carry on (it would draw the edge's land out to
+        // sea in stripes): it ends a pixel out.
+        let coast = g.bilinear(&g.coast, px) - (g.outside(px) as f32 * 0.5);
         if coast <= 0.0 {
             return macro_h;
         }
@@ -394,7 +396,7 @@ impl Continent {
         let g = &self.grids;
         let (i, j) = g.cell(px);
         let k = j * g.w + i;
-        let water = match g.water[k] {
+        let water = match if g.outside(px) > 2.0 { 1 } else { g.water[k] } {
             1 => Water::Sea,
             2 => Water::Lake,
             _ => Water::Land,

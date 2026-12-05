@@ -27,7 +27,9 @@ pub(crate) struct Grids {
 
 /// Beyond the map's edge the land falls to a sea this deep, m, over [`EDGE_FADE_PX`].
 const OUTER_SEA_M: f64 = -300.0;
-const EDGE_FADE_PX: f64 = 60.0;
+const EDGE_FADE_PX: f64 = 16.0;
+/// The map's parchment frame, map pixels (`scripts/continent-trace.py`'s margin).
+const FRAME_PX: f64 = 24.0;
 
 impl Grids {
     /// The cell holding map point `px`, clamped to the map.
@@ -55,6 +57,17 @@ impl Grids {
         a + (b - a) * fy
     }
 
+    /// How far `px` lies outside the painted map, in map pixels (0 on it): past its parchment
+    /// frame, whose traced water is only the nearest map pixel carried out.
+    pub fn outside(&self, px: DVec2) -> f64 {
+        let (w, h) = (self.w as f64 - FRAME_PX, self.h as f64 - FRAME_PX);
+        DVec2::new(
+            (FRAME_PX - px.x).max(px.x - w).max(0.0),
+            (FRAME_PX - px.y).max(px.y - h).max(0.0),
+        )
+        .length()
+    }
+
     /// Height at map point `px`, bicubic (Catmull-Rom) between cell centers; off the map the
     /// edge's height falls away to a deep sea.
     pub fn height_bicubic(&self, px: DVec2) -> f64 {
@@ -73,11 +86,7 @@ impl Grids {
             cr(v(-1), v(0), v(1), v(2), fx)
         };
         let h = cr(row(j - 1), row(j), row(j + 1), row(j + 2), fy);
-        let out = DVec2::new(
-            (-px.x).max(px.x - self.w as f64).max(0.0),
-            (-px.y).max(px.y - self.h as f64).max(0.0),
-        )
-        .length();
+        let out = self.outside(px);
         if out > 0.0 {
             h + (OUTER_SEA_M.min(h) - h) * smoothstep(0.0, EDGE_FADE_PX, out)
         } else {
