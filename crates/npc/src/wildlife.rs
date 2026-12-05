@@ -1245,6 +1245,15 @@ type AnimalItem<'a> = (
 /// Sheep keep bleating this often while they flee, seconds (more or less).
 const BLEAT_FLEEING_S: f64 = 1.6;
 
+/// A 0..1 roll for what an animal says that leaves its own random stream alone, so being
+/// heard never changes what it does.
+fn call_roll(mind: &AnimalMind, now: f64, salt: u64) -> f32 {
+    let h = hash_u64(
+        mind.rng ^ now.to_bits().rotate_left(17) ^ salt.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+    );
+    (h >> 40) as f32 / (1u64 << 24) as f32
+}
+
 /// What an animal calls out this tick, if anything: hurt (a yelp, a squeal), what its order
 /// says (a bark, a huff), startled into flight (a deer's bark), fleeing in a raid (bleats),
 /// and now and then at ease (a sheep's bleat, a boar's grunt). One call at a time, a few
@@ -1274,7 +1283,7 @@ fn animal_call(
     } else if now < mind.next_call || mind.state == AnimalState::Dead {
         None
     } else {
-        let r = mind.random();
+        let r = call_roll(mind, now, 1);
         match (species, mind.state) {
             (Species::Sheep, AnimalState::Flee) => Some(("bleat", 0.85 + 0.15 * r)),
             (Species::Sheep, _) if r < 0.3 => Some(("bleat", 0.0)),
@@ -1284,16 +1293,16 @@ fn animal_call(
             }
             _ => {
                 // Nothing to say: look again in a while.
-                mind.next_call = now + 4.0 + 6.0 * mind.random() as f64;
+                mind.next_call = now + 4.0 + 6.0 * call_roll(mind, now, 2) as f64;
                 None
             }
         }
     };
     if call.is_some() {
         let gap = if species == Species::Sheep && mind.state == AnimalState::Flee {
-            BLEAT_FLEEING_S * (0.7 + 0.8 * mind.random() as f64)
+            BLEAT_FLEEING_S * (0.7 + 0.8 * call_roll(mind, now, 3) as f64)
         } else {
-            2.5 + 3.0 * mind.random() as f64
+            2.5 + 3.0 * call_roll(mind, now, 4) as f64
         };
         mind.next_call = now + gap;
     }
