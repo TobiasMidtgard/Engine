@@ -72,6 +72,13 @@ const VIEWS: &[View] = &[
         target: [40.0, 0.0, 0.0],
         fov: 55.0,
     },
+    // Halfbell from the road coming down to it, the Bell River on the right.
+    View {
+        name: "road_waystation",
+        eye: [6_850.0, -50.0, 25.0],
+        target: [7_250.0, 20.0, 0.0],
+        fov: 60.0,
+    },
     // The Bell Road from Halfbell (7.2 km) to the mill (18.7 km), at eye height.
     View {
         name: "road_halfbell",
