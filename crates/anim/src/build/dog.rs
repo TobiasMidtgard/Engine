@@ -796,8 +796,17 @@ const RIG: Rig = Rig {
 };
 
 /// The dog's actions ([`crate::actions`]): `dog_sit`, `dog_lie` (and `dog_lie_from_sit`, the
-/// same down begun from a sit), `dog_play_bow`, `dog_shake_off` and `dog_sniff`.
-pub const ACTIONS: [&str; 5] = ["sit", "lie", "play_bow", "shake_off", "sniff"];
+/// same down begun from a sit), `dog_play_bow`, `dog_shake_off`, `dog_sniff`, `dog_bark` (two
+/// snaps of the jaw) and `dog_snarl` (head low, lips back, held).
+pub const ACTIONS: [&str; 7] = [
+    "sit",
+    "lie",
+    "play_bow",
+    "shake_off",
+    "sniff",
+    "bark",
+    "snarl",
+];
 
 /// Where the nose is in the head bone's frame, m (scale 1).
 pub const MUZZLE: Vec3 = Vec3::new(0.0, -0.05, -0.17);
@@ -998,7 +1007,44 @@ pub fn action_clips(s: &Skeleton, scale: f32) -> Vec<AnimationClip> {
         nose_down(3.6, 10.0),
         rest.at(4.4),
     ];
+    // Bark: two sharp barks, the head jerking up and the jaw snapping open, the forequarters
+    // bouncing.
+    let bark = |at: f32, open: f32| Stance {
+        at,
+        body: Vec3::new(0.0, -0.015 * open, -0.008 * open),
+        neck: [6.0 * open, 6.0 * open, 0.0, 10.0 * open],
+        jaw: 2.0 + 26.0 * open,
+        tail: 12.0,
+        ..rest
+    };
+    let bark_keys = [
+        rest.at(0.0),
+        bark(0.1, 1.0),
+        bark(0.22, 0.1),
+        bark(0.36, 1.0),
+        bark(0.5, 0.1),
+        rest.at(0.8),
+    ];
+    // Snarl: head low and thrust forward, the jaw open on bared teeth, the body gathered low,
+    // the tail down; held while `snarl` is up.
+    let snarling = |at: f32, open: f32| Stance {
+        at,
+        body: Vec3::new(0.0, -0.025, -0.015),
+        pitch: -5.0,
+        neck: [-14.0, -6.0, 0.0, 10.0],
+        jaw: 8.0 + 10.0 * open,
+        tail: -18.0,
+        ..rest
+    };
+    let snarl_keys = [
+        rest.at(0.0),
+        snarling(0.3, 1.0),
+        snarling(super::wild::SNARL_HOLD, 0.8),
+        rest.at(super::wild::SNARL_HOLD + 0.6),
+    ];
     vec![
+        clip("dog_bark", &bark_keys, &[(0.0, 0.0)]),
+        clip("dog_snarl", &snarl_keys, &[(0.0, 0.0)]),
         clip("dog_sit", &sit_keys, &[(0.0, 0.0)]),
         clip("dog_lie", &lie_keys, &[(0.0, 0.0)]),
         clip("dog_lie_from_sit", &from_sit, &[(0.0, 0.0)]),

@@ -1,9 +1,10 @@
 //! Renders the RPG's people, offscreen: talking (lip sync, moods, gestures, the conversation
-//! camera), first person with a body, casting, and the badly hurt (slumped by a fire, an arm
-//! in a sling, a lame leg).
+//! camera), first person with a body, casting, the badly hurt (slumped by a fire, an arm
+//! in a sling, a lame leg), people in lamplight, and NPC acts (giving up, a bucket carried
+//! and thrown at a fire, a war cry, a leap from hiding).
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -12,7 +13,8 @@
 
 use engine_anim::AnimationPlugin;
 use engine_anim::build::humanoid::{
-    CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNELING_PARAM, LAME, SLING, SLUMP_BACK, SLUMPED,
+    CARRY, CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNELING_PARAM, LAME, SHOUT, SLING,
+    SLUMP_BACK, SLUMPED, SPRING, SURRENDER, THROW, THROW_RELEASE, WEAPON_DROP,
 };
 use engine_anim::first_person::FirstPersonView;
 use engine_anim::talk::ConversationCamera;
@@ -573,6 +575,122 @@ fn main() {
                     mid + DVec3::new(0.0, 0.8, 0.0),
                 );
             }
+        }
+        "acts" => {
+            // Bandits and villagers on NPC AI's word: a bandit lays down his sword and kneels
+            // with his hands up, another throws his hands up where he stands, a villager
+            // throws a bucket of water at a fire while another carries one past, a bandit
+            // shouts a war cry and another springs at the camera. `off`: the same people,
+            // nothing asked of them.
+            let kneel = s.person(DVec3::new(-2.6, 0.0, 0.0), 0.15, 91);
+            let hands = s.person(DVec3::new(-1.3, 0.0, 0.2), -0.1, 92);
+            let thrower = s.person(DVec3::new(5.4, 0.0, 0.0), 0.0, 93);
+            let carrier = s.person(DVec3::new(1.4, 0.0, 2.6), 0.0, 94);
+            let crier = s.person(DVec3::new(2.6, 0.0, 0.1), 0.2, 95);
+            let springer = s.person(DVec3::new(3.9, 0.0, 0.0), -0.1, 96);
+            campfire(&mut s.app.world, DVec3::new(5.45, 0.0, -2.1));
+            let sword = engine_anim::props::spawn_sword(&mut s.app.world, kneel);
+            for e in [crier, springer] {
+                engine_anim::props::spawn_sword(&mut s.app.world, e);
+            }
+            for e in [thrower, carrier] {
+                engine_anim::props::spawn_bucket(&mut s.app.world, e);
+            }
+            s.ready();
+            for e in [kneel, crier, springer] {
+                s.set(e, "sword_stance", 1.0);
+            }
+            if !off {
+                s.set(thrower, CARRY, 1.0);
+                s.set(carrier, CARRY, 1.0);
+            }
+            s.run(1.0);
+            let near = |s: &Stage, e: Entity| s.app.world.get::<Transform>(e).unwrap().translation;
+            let close = |at: DVec3| {
+                (
+                    at + DVec3::new(-1.0, 1.35, -3.0),
+                    at + DVec3::new(0.0, 0.9, 0.0),
+                )
+            };
+            // Giving up: the sword laid down, then kneeling.
+            if !off {
+                s.set(kneel, SURRENDER, 1.0);
+            }
+            s.run(WEAPON_DROP as f64);
+            let (eye, at) = close(near(&s, kneel));
+            s.shoot(&out.join(format!("acts_drop_{when}.png")), eye, at);
+            if !off {
+                // The game lets go of it where the hand put it.
+                for e in sword {
+                    s.app
+                        .world
+                        .entity_mut(e)
+                        .remove::<engine_anim::BoneAttachment>();
+                }
+                s.app
+                    .world
+                    .entity_mut(kneel)
+                    .remove::<engine_anim::grip::HeldItems>();
+                s.trigger(hands, SURRENDER);
+            }
+            s.run(0.9);
+            let (eye, at) = close(near(&s, hands));
+            s.shoot(&out.join(format!("acts_hands_up_{when}.png")), eye, at);
+            // The throw, at the release, from the side.
+            if !off {
+                s.trigger(thrower, THROW);
+            }
+            // Back, coming up, the release, the follow-through.
+            s.run(THROW_RELEASE as f64 - 0.26);
+            let at = near(&s, thrower);
+            for (k, dt) in [0.0, 0.16, 0.1, 0.24].into_iter().enumerate() {
+                s.run(dt);
+                s.shoot(
+                    &out.join(format!("acts_throw_{k}_{when}.png")),
+                    at + DVec3::new(3.0, 1.3, -1.0),
+                    at + DVec3::new(0.0, 1.0, -0.4),
+                );
+            }
+            let (eye, at) = close(near(&s, kneel));
+            s.shoot(&out.join(format!("acts_kneel_{when}.png")), eye, at);
+            // The war cry and the spring.
+            if !off {
+                s.trigger(crier, SHOUT);
+            }
+            s.run(0.62);
+            let (eye, at) = close(near(&s, crier));
+            s.shoot(&out.join(format!("acts_shout_{when}.png")), eye, at);
+            s.shoot(
+                &out.join(format!("acts_shout_face_{when}.png")),
+                near(&s, crier) + DVec3::new(-0.25, 1.6, -0.9),
+                s.head(crier),
+            );
+            if !off {
+                s.trigger(springer, SPRING);
+            }
+            for (k, dt) in [0.6, 0.12, 0.25].into_iter().enumerate() {
+                s.run(dt);
+                let (eye, at) = close(near(&s, springer));
+                s.shoot(&out.join(format!("acts_spring_{k}_{when}.png")), eye, at);
+            }
+            // The carrier walks past toward the camera.
+            s.walk(&[carrier], 1.0, 1.6);
+            let at = near(&s, carrier);
+            s.shoot(
+                &out.join(format!("acts_carry_{when}.png")),
+                at + DVec3::new(-1.6, 1.3, -3.2),
+                at + DVec3::new(0.0, 0.85, 0.0),
+            );
+            s.shoot(
+                &out.join(format!("acts_all_{when}.png")),
+                DVec3::new(1.4, 2.2, -11.0),
+                DVec3::new(1.4, 0.8, 0.0),
+            );
+            s.shoot(
+                &out.join(format!("acts_kneel_face_{when}.png")),
+                near(&s, kneel) + DVec3::new(-0.3, 1.25, -1.0),
+                s.head(kneel),
+            );
         }
         other => panic!("unknown mode {other}"),
     }

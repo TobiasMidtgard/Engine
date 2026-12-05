@@ -6,8 +6,10 @@
 //! where its [`LookAt`] or [`Face::look_at`] points (the eyes lead the head and stop at their
 //! sockets' limits), glances about when it has nothing to look at, and shows what the body
 //! is doing: the `effort`, `brace`, `flex` and `strike` curves and the `move_effort`
-//! parameter squint the eyes, lower and knit the brows and pull the mouth into a grimace, and
-//! a body gone limp (`Ragdoll` weight) lets its lids droop and its jaw hang.
+//! parameter squint the eyes, lower and knit the brows and pull the mouth into a grimace, the
+//! `shout` curve opens the mouth wide in a snarl (a war cry), the `fear` curve widens the eyes
+//! and lifts the brows (hands up), and a body gone limp (`Ragdoll` weight) lets its lids droop
+//! and its jaw hang.
 //!
 //! It runs after retargeting, on the imported skeleton's pose: [`FaceRig`] finds the face
 //! joints and reads their axes from the rest pose (left from eye to eye, ahead from the head
@@ -351,6 +353,10 @@ pub struct FaceInputs {
     pub look: Option<Vec2>,
     /// Talking or listening ([`crate::talk::Talker`]).
     pub talk: Option<crate::talk::TalkFace>,
+    /// Shouting (a war cry), 0..1: the jaw wide, the brows down and knit, the lip up.
+    pub shout: f32,
+    /// Afraid (hands up, kneeling), 0..1: the eyes wide, the inner brows up.
+    pub fear: f32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -495,6 +501,19 @@ impl Face {
         if let Some(talk) = input.talk {
             talk_face(&mut s.controls, &talk, x * (1.0 - l));
         }
+        let c = &mut s.controls;
+        let (shout, fear) = (
+            input.shout.clamp(0.0, 1.0) * x * (1.0 - l),
+            input.fear.clamp(0.0, 1.0) * x * (1.0 - l),
+        );
+        c.jaw = c.jaw.max(0.9 * shout).max(0.15 * fear);
+        c.brow_inner += -0.006 * shout + 0.007 * fear;
+        c.brow_outer += -0.002 * shout + 0.003 * fear;
+        c.brow_knit += 0.004 * shout + 0.002 * fear;
+        c.upper_lip += 0.003 * shout;
+        c.corners_out += 0.004 * shout + 0.003 * fear;
+        c.squint = (c.squint + 0.4 * shout).min(1.0) * (1.0 - fear);
+        c.wide = c.wide.max(0.8 * fear);
         s.controls
     }
 }
@@ -551,6 +570,8 @@ pub(crate) fn face_system(targets: Query<&GlobalTransform>, mut q: Query<FaceQue
                 rig.gaze_to(&retarget.model, to_model(gt, t)) + talk.map_or(Vec2::ZERO, |t| t.away)
             }),
             talk,
+            shout: animator.curve("shout"),
+            fear: animator.curve("fear"),
         };
         let controls = face.update(animator.dt, input);
         rig.apply(&controls, &mut retarget.model);
@@ -779,6 +800,8 @@ pub(crate) fn appearance_face_system(
                     + talk.map_or(Vec2::ZERO, |t| t.away)
             }),
             talk,
+            shout: animator.curve("shout"),
+            fear: animator.curve("fear"),
         };
         let controls = face.update(animator.dt, input);
         controls.write_arkit(&mut out);

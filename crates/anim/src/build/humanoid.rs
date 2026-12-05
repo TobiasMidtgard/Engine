@@ -26,10 +26,15 @@ use crate::skeleton::Skeleton;
 use crate::skin::SkinnedMesh;
 use crate::xform::Xf;
 
+mod acts;
 mod cast;
 mod chores;
 mod talk;
 mod wounded;
+pub use acts::{
+    BUCKET_THROW, CARRY, HANDS_UP, SHOUT, SHOUTING, SPRING, SPRINGING, SURRENDER, SURRENDER_DOWN,
+    SURRENDER_UP, SURRENDERED, THROW, THROW_RELEASE, WEAPON_DROP,
+};
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND};
 pub use wounded::{LAME, SLING, SLUMP_BACK, SLUMP_DOWN, SLUMP_UP, SLUMPED, SLUMPED_SITTING};
@@ -4347,6 +4352,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(chores::clips(s))
     .chain(talk::clips(s))
     .chain(cast::clips(s))
+    .chain(acts::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4715,7 +4721,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
         // An arm in a sling over all of it.
         root: wounded::layer(NodeDef::StateMachine {
             states: vec![
-                state("move", leaning),
+                state("move", acts::carrying(leaning)),
                 state("heavy_swing", NodeDef::one_shot("heavy_swing")),
                 state("block", crouched_legs(NodeDef::clip("block"))),
                 state("hammer_block", crouched_legs(NodeDef::clip("hammer_block"))),
@@ -4752,6 +4758,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(prone::states())
             .chain(chores::states())
             .chain(cast::states(&walking_legs))
+            .chain(acts::states(&walking_legs))
             .chain(wounded::states())
             .collect(),
             transitions: vec![
@@ -4893,6 +4900,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(parkour::transitions())
             .chain(chores::transitions())
             .chain(cast::transitions())
+            .chain(acts::transitions())
             .chain(wounded::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())

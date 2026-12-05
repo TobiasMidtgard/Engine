@@ -2,7 +2,8 @@
 //! shield, a great sword, a bow and a carbine, built from primitives and held by the hands
 //! ([`BoneAttachment`]) where the clips put the grip, plus the bow's string (from both tips
 //! to the draw hand while the clip's `draw` curve is on), the arrow on it (while `nocked` is),
-//! arrows in flight, and the carbine's magazines where a reload has them ([`RifleMag`]).
+//! arrows in flight, and the carbine's magazines where a reload has them ([`RifleMag`]); and a
+//! wooden bucket of water carried by its bail ([`spawn_bucket`]).
 //!
 //! The shapes match what the attack sets strike with ([`Striker::sword`],
 //! [`Striker::greatsword`], [`Striker::shield`]) and what a [`Shield`] blocks with.
@@ -15,7 +16,7 @@ use engine_core::prelude::*;
 use engine_render::{MeshRenderer, Shape, StandardMaterial};
 
 use crate::animator::Animator;
-use crate::attach::BoneAttachment;
+use crate::attach::{BoneAttachment, Hang};
 use crate::build::weapons::{
     BLADE_AXIS, BLADE_EDGE, BOW_HALF, BOW_TIP_BACK, GREATSWORD_BLADE, GREATSWORD_HANDS, GRIP,
     HANDLE_AXIS, HANDLE_FACE, RIFLE_AXIS, RIFLE_BORE, RIFLE_BUTT, RIFLE_FORE, RIFLE_MAG,
@@ -700,6 +701,113 @@ pub(crate) fn rifle_mag_system(
             renderer.visible = visible;
         }
     }
+}
+
+/// The bucket in the right fist while both hands hold it (the throw's `grip` curve on): from
+/// the fist down the bucket toward its bottom, in the standard fist's frame. Measured from the
+/// throw's release pose so the mouth faces the fire then; while carried it hangs plumb.
+pub const BUCKET_AXIS: Vec3 = Vec3::new(-0.872, 0.489, -0.036);
+/// From the fist down to the bucket's rim, and the bucket's radius and depth, meters.
+pub const BUCKET_RIM: f32 = 0.135;
+pub const BUCKET_RADIUS: f32 = 0.13;
+pub const BUCKET_DEPTH: f32 = 0.285;
+
+/// A wooden bucket of water in `person`'s right hand, held by its iron bail: it hangs plumb
+/// from the fist while carried (the `carry` parameter holds the arm for it) and turns with
+/// the hand while a clip's `grip` curve is on (the `throw`, both hands on it).
+pub fn spawn_bucket(world: &mut World, person: Entity) -> Vec<Entity> {
+    hold(world, person, 1, "bucket", Vec3::NEG_Z, 0.0);
+    let axis = BUCKET_AXIS.normalize();
+    let q = Quat::from_rotation_arc(Vec3::NEG_Y, axis);
+    let wood = StandardMaterial::hex(0x7a5534).with_roughness(0.75);
+    let iron = StandardMaterial::hex(0x3c3a38)
+        .with_metallic(0.8)
+        .with_roughness(0.55);
+    let water = StandardMaterial::hex(0x1c2a30).with_roughness(0.06);
+    let ring = |radius: f32, tube: f32| Shape::Torus {
+        radius,
+        tube,
+        segments: 32,
+    };
+    let rim = BUCKET_RIM;
+    let wall = BUCKET_DEPTH - 0.035;
+    // (shape, material, how far below the fist, turned upright-bucket-frame)
+    let parts = [
+        // The bail across the fist, its ends at the rim.
+        (
+            ring(BUCKET_RADIUS + 0.004, 0.006),
+            iron,
+            rim,
+            Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        ),
+        (
+            Shape::Cylinder {
+                radius: BUCKET_RADIUS,
+                height: wall,
+                segments: 24,
+            },
+            wood,
+            rim + 0.035 + wall * 0.5,
+            Quat::IDENTITY,
+        ),
+        // The water just under the rim, and the staves' top edge round it.
+        (
+            Shape::Cylinder {
+                radius: BUCKET_RADIUS - 0.008,
+                height: 0.004,
+                segments: 24,
+            },
+            water,
+            rim + 0.033,
+            Quat::IDENTITY,
+        ),
+        (
+            ring(BUCKET_RADIUS - 0.004, 0.01),
+            wood,
+            rim + 0.012,
+            Quat::IDENTITY,
+        ),
+        // Two iron hoops.
+        (
+            ring(BUCKET_RADIUS + 0.003, 0.006),
+            iron,
+            rim + 0.07,
+            Quat::IDENTITY,
+        ),
+        (
+            ring(BUCKET_RADIUS + 0.003, 0.006),
+            iron,
+            rim + BUCKET_DEPTH - 0.03,
+            Quat::IDENTITY,
+        ),
+    ];
+    let at = world
+        .get::<GlobalTransform>(person)
+        .map_or(DVec3::ZERO, |gt| gt.translation());
+    parts
+        .into_iter()
+        .map(|(shape, material, below, turn)| {
+            let t = Transform::from_translation(at);
+            world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(shape, material),
+                    BoneAttachment::new(person, "hand_r")
+                        .with_offset(GRIP + axis * below, q * turn)
+                        .in_fist()
+                        .with_hang(Hang {
+                            pivot: GRIP,
+                            fist: -GRIP.y,
+                            palm: Vec3::new(-0.025, 0.0, 0.0),
+                            axis,
+                            toward: Vec3::NEG_Y,
+                            curves: vec!["grip".into()],
+                        }),
+                ))
+                .id()
+        })
+        .collect()
 }
 
 /// An arrow in flight: it falls under gravity and sticks where it has flown `left` meters

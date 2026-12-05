@@ -1,13 +1,16 @@
-//! Renders the wild animals (deer, wolf, boar, rabbit) offscreen, asked for as NPC AI asks.
+//! Renders the wild animals (deer, wolf, boar, rabbit, sheep, bear) offscreen, asked for as NPC AI asks.
 //!
 //! ```text
-//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits> [out_dir] [width] [height] [only]
+//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked> [out_dir] [width] [height] [only]
 //! ```
 //!
 //! * `lineup`: a stag, a hind, a fawn, a wolf, a boar, a piglet and a rabbit side by side.
 //! * `close`: each one close up, three-quarter on (`only`: a comma-separated list, as `stag,hind`).
 //! * `actions`: the held poses and the one-shots (graze, lie, alert, rear, howl, fallen).
 //! * `gaits`: frames of each one walking, trotting and running past.
+//! * `new`: the sheep and the bear beside the boars NPC AI stood in for them, close up.
+//! * `asked`: the sheep grazing and lying, the bear standing, huffing and slapping the
+//!   ground, the wolf snarling, dragging and barking.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps, so the
 //! pictures are the same on every run.
@@ -301,6 +304,88 @@ fn main() {
                         frames += 1;
                     }
                 }
+            }
+        }
+        "new" => {
+            // The sheep and the bear NPC AI asked for, beside the stand-ins it had (a boar at
+            // 0.95 and at 1.7), then each up close.
+            let pairs: [(&str, &str, Option<f32>); 4] = [
+                ("sheep_before", "boar", Some(0.85 * 0.95)),
+                ("sheep", "sheep", None),
+                ("bear_before", "boar", Some(0.85 * 1.7)),
+                ("bear", "bear", None),
+            ];
+            for (i, (name, kind, h)) in pairs.iter().enumerate() {
+                let at = DVec3::new(30.0 * i as f64, 0.0, 0.0);
+                s.animal(kind, *h, 11 + i as u64, at, -60.0);
+                s.run(1.2);
+                let big = kind == &"bear" || name.starts_with("bear");
+                let (back, look) = if big { (5.2, 0.8) } else { (3.2, 0.5) };
+                s.shoot(
+                    &out.join(format!("new_{name}.png")),
+                    at + DVec3::new(back * 0.55, look * 1.25, back * 0.85),
+                    at + DVec3::new(0.0, look, 0.0),
+                );
+                s.shoot(
+                    &out.join(format!("new_{name}_front.png")),
+                    at + DVec3::new(-back * 0.7, look * 1.1, -back * 0.55),
+                    at + DVec3::new(0.0, look * 1.1, -0.05 * back),
+                );
+            }
+        }
+        "asked" => {
+            // The poses and one-shots NPC AI asked for.
+            let shots: [Action; 9] = [
+                ("sheep_graze", "sheep", None, "graze", false, 3.0, 3.0, 0.4),
+                ("sheep_lie", "sheep", None, "lie", false, 3.0, 3.0, 0.35),
+                ("bear_stand", "bear", None, "stand", false, 2.2, 5.6, 1.1),
+                ("bear_huff", "bear", None, "huff", true, 0.3, 5.0, 0.7),
+                (
+                    "bear_ground_slap",
+                    "bear",
+                    None,
+                    "ground_slap",
+                    true,
+                    0.36,
+                    5.0,
+                    0.7,
+                ),
+                (
+                    "bear_slap_down",
+                    "bear",
+                    None,
+                    "ground_slap",
+                    true,
+                    0.55,
+                    5.0,
+                    0.7,
+                ),
+                ("wolf_snarl", "wolf", None, "snarl", false, 1.0, 2.6, 0.55),
+                ("wolf_drag", "wolf", None, "drag", false, 1.2, 2.6, 0.45),
+                ("wolf_bark", "wolf", None, "bark", true, 0.1, 2.6, 0.6),
+            ];
+            for (i, (name, kind, h, what, trigger, when, back, look)) in shots.iter().enumerate() {
+                if only
+                    .as_ref()
+                    .is_some_and(|o| !o.split(',').any(|n| n == *name))
+                {
+                    continue;
+                }
+                let at = DVec3::new(30.0 * i as f64, 0.0, 0.0);
+                let e = s.animal(kind, *h, i as u64 + 1, at, -90.0);
+                s.run(0.6);
+                if *trigger {
+                    s.trigger(e, what);
+                } else {
+                    s.set(e, what, 1.0);
+                }
+                s.run(*when);
+                let eye = at + DVec3::new(back * 0.35, look + back * 0.12, *back);
+                s.shoot(
+                    &out.join(format!("{name}.png")),
+                    eye,
+                    at + DVec3::new(0.0, *look, 0.0),
+                );
             }
         }
         other => eprintln!("unknown mode {other}"),

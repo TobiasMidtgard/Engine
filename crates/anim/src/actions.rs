@@ -19,12 +19,14 @@
 //! An idle picker plays one of the animal's idle actions (deterministic by seed) when it has
 //! stood still a while.
 //!
-//! The wild animals ([`crate::build::wild`]: deer, wolf, boar, rabbit) also *hold* actions
-//! while a parameter is up: `downed` (it falls on its side), `lie` or `rest`, `alert` and
-//! `graze`, in that order of precedence. The clip plays to its held pose and stays there; when
+//! The wild animals ([`crate::build::wild`]: deer, wolf, boar, rabbit, sheep, bear) also
+//! *hold* actions while a parameter is up: `downed` (it falls on its side), `lie` or `rest`,
+//! `stand` (a bear up on its hind legs), `drag` (a wolf backing away with its kill, on the
+//! move), `snarl` (a wolf), `alert` and `graze`, in that order of precedence. The clip plays to its held pose and stays there; when
 //! the parameter falls it plays on to its end (the animal gets up, lifts its head). A higher
 //! one cuts in at once only for `downed`; the others wait for the one playing to finish. The
-//! triggers `flinch`, `rear` and `howl` cut in at once and, like a fall, play on the move.
+//! triggers `flinch`, `rear`, `howl`, `bark` (a wolf), `huff` and `ground_slap` (a bear) cut
+//! in at once and, like a fall, play on the move.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -139,6 +141,8 @@ const HORSE_ACTIONS: &[ActionDef] = &[
 ];
 
 const DOG_ACTIONS: &[ActionDef] = &[
+    jolt("bark", &["dog_bark"]),
+    held("snarl", &["dog_snarl"], wild::SNARL_HOLD),
     ActionDef {
         name: "sit",
         entries: &["dog_sit"],
@@ -189,6 +193,15 @@ const fn held(name: &'static str, entries: &'static [&'static str], hold: f32) -
     }
 }
 
+/// A held action that goes on while it moves (a wolf backing away dragging its kill).
+const fn held_moving(name: &'static str, entries: &'static [&'static str], hold: f32) -> ActionDef {
+    ActionDef {
+        hold: Some(hold),
+        moving_ok: true,
+        ..ActionDef::new(name, entries, false)
+    }
+}
+
 /// A one-shot that cuts in and plays on the move.
 const fn jolt(name: &'static str, entries: &'static [&'static str]) -> ActionDef {
     ActionDef {
@@ -221,6 +234,9 @@ const WOLF_ACTIONS: &[ActionDef] = &[
     fall(&["wolf_fall"]),
     jolt("flinch", &["wolf_flinch"]),
     ActionDef::new("howl", &["wolf_howl"], false),
+    held("snarl", &["wolf_snarl"], wild::SNARL_HOLD),
+    held_moving("drag", &["wolf_drag"], wild::DRAG_HOLD),
+    jolt("bark", &["wolf_bark"]),
 ];
 const BOAR_ACTIONS: &[ActionDef] = &[
     held("graze", &["boar_graze"], wild::GRAZE_HOLD),
@@ -228,6 +244,23 @@ const BOAR_ACTIONS: &[ActionDef] = &[
     held("alert", &["boar_alert"], wild::ALERT_HOLD),
     fall(&["boar_fall"]),
     jolt("flinch", &["boar_flinch"]),
+];
+const SHEEP_ACTIONS: &[ActionDef] = &[
+    held("graze", &["sheep_graze"], wild::GRAZE_HOLD),
+    held("lie", &["sheep_lie"], wild::LIE_HOLD),
+    held("alert", &["sheep_alert"], wild::ALERT_HOLD),
+    fall(&["sheep_fall"]),
+    jolt("flinch", &["sheep_flinch"]),
+];
+const BEAR_ACTIONS: &[ActionDef] = &[
+    held("graze", &["bear_graze"], wild::GRAZE_HOLD),
+    held("lie", &["bear_lie"], wild::LIE_HOLD),
+    held("alert", &["bear_alert"], wild::ALERT_HOLD),
+    held("stand", &["bear_stand"], wild::STAND_HOLD),
+    fall(&["bear_fall"]),
+    jolt("flinch", &["bear_flinch"]),
+    jolt("huff", &["bear_huff"]),
+    jolt("ground_slap", &["bear_ground_slap"]),
 ];
 const RABBIT_ACTIONS: &[ActionDef] = &[
     held("graze", &["rabbit_graze"], wild::GRAZE_HOLD),
@@ -238,16 +271,19 @@ const RABBIT_ACTIONS: &[ActionDef] = &[
 ];
 
 /// Held actions by the parameter that holds them, first the one that wins.
-const HELD_BY: [(&str, &str); 5] = [
+const HELD_BY: [(&str, &str); 8] = [
     ("downed", "fall"),
     ("lie", "lie"),
     ("rest", "lie"),
+    ("stand", "stand"),
+    ("drag", "drag"),
+    ("snarl", "snarl"),
     ("alert", "alert"),
     ("graze", "graze"),
 ];
 
 /// Triggers that play a wild animal's action at once.
-const TRIGGERED: [&str; 3] = ["flinch", "rear", "howl"];
+const TRIGGERED: [&str; 6] = ["flinch", "rear", "howl", "bark", "huff", "ground_slap"];
 
 impl AnimalKind {
     /// The animal a skeleton is, if it is one with actions.
@@ -269,6 +305,8 @@ impl AnimalKind {
             AnimalKind::Wild(wild::Wild::Wolf) => WOLF_ACTIONS,
             AnimalKind::Wild(wild::Wild::Boar) => BOAR_ACTIONS,
             AnimalKind::Wild(wild::Wild::Rabbit) => RABBIT_ACTIONS,
+            AnimalKind::Wild(wild::Wild::Sheep) => SHEEP_ACTIONS,
+            AnimalKind::Wild(wild::Wild::Bear) => BEAR_ACTIONS,
         }
     }
 

@@ -43,9 +43,18 @@ pub enum Wild {
     Wolf,
     Boar,
     Rabbit,
+    Sheep,
+    Bear,
 }
 
-pub const ALL: [Wild; 4] = [Wild::Deer, Wild::Wolf, Wild::Boar, Wild::Rabbit];
+pub const ALL: [Wild; 6] = [
+    Wild::Deer,
+    Wild::Wolf,
+    Wild::Boar,
+    Wild::Rabbit,
+    Wild::Sheep,
+    Wild::Bear,
+];
 
 const SIDE: [&str; 2] = ["l", "r"];
 
@@ -57,6 +66,8 @@ impl Wild {
             "wolf" | "grey_wolf" | "gray_wolf" => Some(Wild::Wolf),
             "boar" | "wild_boar" | "sow" | "pig" => Some(Wild::Boar),
             "rabbit" | "hare" | "bunny" => Some(Wild::Rabbit),
+            "sheep" | "ewe" | "ram" | "lamb" => Some(Wild::Sheep),
+            "bear" | "brown_bear" => Some(Wild::Bear),
             _ => None,
         }
     }
@@ -73,6 +84,8 @@ impl Wild {
             Wild::Wolf => "wolf",
             Wild::Boar => "boar",
             Wild::Rabbit => "rabbit",
+            Wild::Sheep => "sheep",
+            Wild::Bear => "bear",
         }
     }
 
@@ -83,6 +96,9 @@ impl Wild {
             Wild::Wolf => 0.8,
             Wild::Boar => 0.85,
             Wild::Rabbit => 0.2,
+            Wild::Sheep => 0.68,
+            // At the shoulder hump.
+            Wild::Bear => 1.0,
         }
     }
 
@@ -93,6 +109,8 @@ impl Wild {
             Wild::Wolf => 40.0,
             Wild::Boar => 100.0,
             Wild::Rabbit => 1.8,
+            Wild::Sheep => 70.0,
+            Wild::Bear => 250.0,
         }
     }
 
@@ -106,7 +124,7 @@ impl Wild {
     }
 
     fn hoofed(self) -> bool {
-        matches!(self, Wild::Deer | Wild::Boar)
+        matches!(self, Wild::Deer | Wild::Boar | Wild::Sheep)
     }
 }
 
@@ -356,6 +374,75 @@ fn frame(kind: Wild) -> Frame {
             flank: 0.055,
             muzzle: v(0.0, -0.012, -0.062),
         },
+        // A domestic ewe: short legs under a deep, round body, the head carried forward.
+        Wild::Sheep => Frame {
+            front: [
+                v(0.055, 0.66, -0.27),
+                v(0.085, 0.52, -0.37),
+                v(0.09, 0.38, -0.3),
+                v(0.08, 0.2, -0.32),
+                v(0.08, 0.07, -0.33),
+            ],
+            hind: [
+                v(0.08, 0.62, 0.3),
+                v(0.095, 0.42, 0.2),
+                v(0.08, 0.25, 0.38),
+                v(0.08, 0.07, 0.36),
+            ],
+            body: v(0.0, 0.56, -0.12),
+            loin: v(0.0, 0.6, 0.16),
+            neck: [v(0.0, 0.58, -0.36), v(0.0, 0.7, -0.45), v(0.0, 0.8, -0.5)],
+            jaw: v(0.0, 0.72, -0.56),
+            ear: v(0.06, 0.82, -0.5),
+            tail: [
+                v(0.0, 0.6, 0.42),
+                v(0.0, 0.55, 0.45),
+                v(0.0, 0.5, 0.46),
+                v(0.0, 0.45, 0.465),
+                v(0.0, 0.41, 0.47),
+            ],
+            sole: 0.07,
+            belly: 0.22,
+            flank: 0.21,
+            muzzle: v(0.0, -0.12, -0.22),
+        },
+        // A brown bear: the muscle hump over the shoulders, a heavy low head, and it walks on
+        // its soles: the wrist and the heel come near the ground, the paw reaching ahead.
+        Wild::Bear => Frame {
+            front: [
+                v(0.09, 1.0, -0.42),
+                v(0.15, 0.76, -0.6),
+                v(0.16, 0.5, -0.48),
+                v(0.15, 0.19, -0.55),
+                v(0.15, 0.115, -0.66),
+            ],
+            hind: [
+                v(0.15, 0.9, 0.42),
+                v(0.17, 0.56, 0.28),
+                v(0.15, 0.19, 0.52),
+                v(0.15, 0.115, 0.32),
+            ],
+            body: v(0.0, 0.84, -0.2),
+            loin: v(0.0, 0.87, 0.22),
+            neck: [
+                v(0.0, 0.86, -0.62),
+                v(0.0, 0.84, -0.78),
+                v(0.0, 0.82, -0.92),
+            ],
+            jaw: v(0.0, 0.7, -1.02),
+            ear: v(0.11, 0.97, -0.9),
+            tail: [
+                v(0.0, 0.88, 0.62),
+                v(0.0, 0.85, 0.66),
+                v(0.0, 0.82, 0.68),
+                v(0.0, 0.79, 0.69),
+                v(0.0, 0.76, 0.7),
+            ],
+            sole: 0.115,
+            belly: 0.4,
+            flank: 0.3,
+            muzzle: v(0.0, -0.06, -0.33),
+        },
     }
 }
 
@@ -512,6 +599,31 @@ fn coat(kind: Wild, look: Look) -> Coat {
             ear: f([0.2, 0.14, 0.08], 0.35),
             tail: f([0.66, 0.62, 0.56], 1.0),
         },
+        // A ewe in full fleece: creamy wool over a tan face and legs, dark hooves.
+        Wild::Sheep => Coat {
+            back: f([0.5, 0.46, 0.38], 1.0),
+            side: f([0.55, 0.5, 0.41], 1.0),
+            under: f([0.46, 0.42, 0.35], 0.9),
+            leg: f([0.3, 0.25, 0.19], 0.15),
+            foot: f([0.22, 0.18, 0.14], 0.1),
+            face: f([0.36, 0.3, 0.23], 0.12),
+            muzzle: f([0.2, 0.16, 0.13], 0.05),
+            ear: f([0.33, 0.27, 0.21], 0.1),
+            tail: f([0.52, 0.47, 0.39], 1.0),
+        },
+        // Brown bear: dark brown, the hump and back grizzled paler at the tips (the
+        // material's), darker legs, a paler muzzle.
+        Wild::Bear => Coat {
+            back: f([0.07, 0.042, 0.024], 1.1),
+            side: f([0.085, 0.052, 0.03], 1.0),
+            under: f([0.055, 0.034, 0.02], 0.85),
+            leg: f([0.04, 0.026, 0.016], 0.75),
+            foot: f([0.035, 0.022, 0.014], 0.5),
+            face: f([0.09, 0.058, 0.034], 0.55),
+            muzzle: f([0.13, 0.09, 0.055], 0.25),
+            ear: f([0.06, 0.038, 0.022], 0.7),
+            tail: f([0.07, 0.042, 0.024], 0.9),
+        },
     }
 }
 
@@ -568,6 +680,26 @@ fn girth(kind: Wild) -> Girth {
             thigh: (0.03, 0.02),
             gaskin: (0.016, 0.009),
             hind_cannon: (0.009, 0.009),
+        },
+        Wild::Sheep => Girth {
+            scapula: v(0.05, 0.11, 0.09),
+            arm: (0.07, 0.055),
+            forearm: (0.04, 0.025),
+            front_cannon: (0.021, 0.019),
+            haunch: v(0.05, 0.11, 0.11),
+            thigh: (0.07, 0.05),
+            gaskin: (0.048, 0.025),
+            hind_cannon: (0.021, 0.019),
+        },
+        Wild::Bear => Girth {
+            scapula: v(0.1, 0.2, 0.16),
+            arm: (0.14, 0.11),
+            forearm: (0.1, 0.078),
+            front_cannon: (0.075, 0.07),
+            haunch: v(0.1, 0.2, 0.2),
+            thigh: (0.13, 0.1),
+            gaskin: (0.095, 0.072),
+            hind_cannon: (0.072, 0.068),
         },
     }
 }
@@ -820,6 +952,14 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
                 paw(g, &fr("foot"), ft, 0.1, c.foot);
                 paw(g, &hn("foot"), hf, 0.09, c.foot);
             }
+            Wild::Sheep => {
+                cloven(g, &fr("foot"), ft, 0.055, c.foot);
+                cloven(g, &hn("foot"), hf, 0.052, c.foot);
+            }
+            Wild::Bear => {
+                paw(g, &fr("foot"), ft, 0.24, c.foot);
+                paw(g, &hn("foot"), hf, 0.22, c.foot);
+            }
             Wild::Rabbit => {
                 g.el(
                     &fr("foot"),
@@ -835,10 +975,12 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
         // Muscles (named as the dog's, so the same muscle rig drives them).
         let m = |n: &str| format!("{n}_{}", SIDE[side]);
         let gk = gr.haunch / v(0.052, 0.098, 0.085);
+        // A sheep's muscles move under the fleece's surface, well out from the frame.
+        let fleece = if kind == Wild::Sheep { 0.06 } else { 0.0 };
         g.muscle(
             &m("haunch"),
             v(
-                x * (hip.x.abs() + gr.haunch.x * 0.75),
+                x * (hip.x.abs() + gr.haunch.x * 0.75 + fleece),
                 hip.y - 0.05 * k,
                 hip.z - 0.01 * k,
             ),
@@ -849,7 +991,7 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
         .muscle(
             &m("shoulder"),
             v(
-                x * (sh.x.abs() + gr.arm.0 * 0.8),
+                x * (sh.x.abs() + gr.arm.0 * 0.8 + fleece),
                 sh.y + 0.02 * k,
                 sh.z + 0.04 * k,
             ),
@@ -878,6 +1020,8 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
         Wild::Wolf => 0.09,
         Wild::Boar => 0.17,
         Wild::Rabbit => 0.03,
+        Wild::Sheep => 0.08,
+        Wild::Bear => 0.2,
     };
     g.muscle(
         "neck",
@@ -1754,6 +1898,268 @@ fn boar_body(g: &mut Grow, f: &Frame, c: &Coat, look: Look) {
     );
 }
 
+fn sheep_body(g: &mut Grow, f: &Frame, c: &Coat) {
+    // The fleece: one deep, round bale of wool from the shoulders to the rump, standing well
+    // out from the frame, so the short legs come out from under it.
+    let wool = Paint { fur: 2.4, ..c.side };
+    let top = Paint { fur: 2.4, ..c.back };
+    let belly = Paint {
+        fur: 2.0,
+        ..c.under
+    };
+    g.el("body", v(0.0, 0.57, -0.14), v(0.215, 0.21, 0.3), wool, 0.09)
+        .el("body", v(0.0, 0.64, -0.26), v(0.17, 0.14, 0.18), top, 0.08)
+        .el("body", v(0.0, 0.44, -0.12), v(0.15, 0.1, 0.24), belly, 0.07)
+        .el("body", v(0.0, 0.52, -0.34), v(0.16, 0.16, 0.13), wool, 0.08)
+        .el("loin", v(0.0, 0.58, 0.16), v(0.21, 0.2, 0.24), wool, 0.09)
+        .el("loin", v(0.0, 0.65, 0.12), v(0.16, 0.12, 0.2), top, 0.08)
+        .el("loin", v(0.0, 0.55, 0.34), v(0.17, 0.17, 0.13), wool, 0.08)
+        .el("loin", v(0.0, 0.45, 0.14), v(0.14, 0.09, 0.2), belly, 0.07);
+    // Wool down over the tops of the legs: the shoulders and the breeches.
+    for side in 0..2 {
+        g.el(
+            &name("front", "upper", side),
+            sided(v(0.1, 0.46, -0.36), side),
+            v(0.07, 0.1, 0.08),
+            wool,
+            0.05,
+        )
+        .el(
+            &name("hind", "upper", side),
+            sided(v(0.1, 0.46, 0.3), side),
+            v(0.075, 0.13, 0.1),
+            wool,
+            0.05,
+        );
+    }
+    // A woolly neck into a bare, tan face.
+    let n = f.neck;
+    g.cap(
+        "neck_1",
+        v(0.0, 0.6, -0.33),
+        n[1] + v(0.0, 0.0, 0.01),
+        0.13,
+        0.1,
+        wool,
+        0.06,
+    )
+    .cap(
+        "neck_2",
+        n[1],
+        n[2] + v(0.0, 0.0, 0.03),
+        0.095,
+        0.075,
+        wool,
+        0.04,
+    );
+    g.el(
+        "head",
+        v(0.0, 0.815, -0.53),
+        v(0.06, 0.062, 0.075),
+        c.face,
+        0.02,
+    )
+    .cap(
+        "head",
+        v(0.0, 0.8, -0.55),
+        v(0.0, 0.705, -0.7),
+        0.055,
+        0.035,
+        c.face,
+        0.02,
+    )
+    // The forelock of wool on the poll.
+    .el("head", v(0.0, 0.865, -0.5), v(0.06, 0.04, 0.055), top, 0.02)
+    .el(
+        "head",
+        v(0.0, 0.69, -0.715),
+        v(0.032, 0.026, 0.022),
+        c.muzzle,
+        0.008,
+    );
+    for side in 0..2 {
+        g.b.cut(
+            "head",
+            Shape::ellipsoid(
+                sided(v(0.014, 0.7, -0.73), side) * g.s,
+                v(0.006, 0.009, 0.006) * g.s,
+            ),
+            BLACK,
+            0.003 * g.s,
+        );
+    }
+    g.cap(
+        "jaw",
+        f.jaw + v(0.0, 0.0, -0.02),
+        v(0.0, 0.675, -0.69),
+        0.032,
+        0.022,
+        c.face,
+        0.008,
+    );
+    eyes(g, v(0.048, 0.8, -0.575), 0.011, [0.36, 0.26, 0.06]);
+    // Ears held out sideways, a little drooping.
+    for side in 0..2 {
+        let x = if side == 0 { -1.0 } else { 1.0 };
+        let ear = format!("ear_{}", SIDE[side]);
+        let q = Quat::from_rotation_z(0.25 * x) * Quat::from_rotation_y(0.3 * x);
+        g.el_rot(
+            &ear,
+            sided(v(0.1, 0.815, -0.5), side),
+            v(0.05, 0.016, 0.026),
+            q,
+            c.ear,
+            0.008,
+        );
+    }
+    // A short tail, woolly.
+    for k in 0..3 {
+        g.cap(
+            &format!("tail_{}", k + 1),
+            f.tail[k],
+            f.tail[k + 1],
+            0.045,
+            0.04,
+            Paint { fur: 2.0, ..c.tail },
+            0.02,
+        );
+    }
+}
+
+fn bear_body(g: &mut Grow, f: &Frame, c: &Coat) {
+    // A huge barrel of a body: deep in front under the hump of the shoulders, the back
+    // falling to the rump, the belly low between the legs.
+    g.el(
+        "body",
+        v(0.0, 0.79, -0.22),
+        v(0.33, 0.33, 0.48),
+        c.side,
+        0.12,
+    )
+    .el(
+        "body",
+        v(0.0, 0.98, -0.44),
+        v(0.21, 0.15, 0.24),
+        c.back,
+        0.1,
+    )
+    .el("body", v(0.0, 0.62, -0.52), v(0.24, 0.25, 0.2), c.side, 0.1)
+    .el(
+        "body",
+        v(0.0, 0.53, -0.14),
+        v(0.23, 0.15, 0.36),
+        c.under,
+        0.09,
+    )
+    .el(
+        "loin",
+        v(0.0, 0.83, 0.16),
+        v(0.31, 0.29, 0.34),
+        c.side,
+        0.12,
+    )
+    .el("loin", v(0.0, 0.92, 0.1), v(0.22, 0.14, 0.26), c.back, 0.1)
+    .el("loin", v(0.0, 0.84, 0.42), v(0.26, 0.24, 0.19), c.side, 0.1)
+    .el(
+        "loin",
+        v(0.0, 0.58, 0.14),
+        v(0.2, 0.13, 0.26),
+        c.under,
+        0.08,
+    );
+    for side in 0..2 {
+        g.el(
+            &name("front", "scapula", side),
+            sided(v(0.17, 0.8, -0.54), side),
+            v(0.12, 0.22, 0.18),
+            c.side,
+            0.08,
+        )
+        .el(
+            &name("hind", "upper", side),
+            sided(v(0.16, 0.74, 0.4), side),
+            v(0.12, 0.2, 0.18),
+            c.side,
+            0.08,
+        );
+    }
+    // A thick neck, as wide as the head, the ruff of the cheeks round it.
+    let n = f.neck;
+    g.cap("neck_1", v(0.0, 0.88, -0.56), n[1], 0.25, 0.2, c.side, 0.1)
+        .el(
+            "neck_2",
+            v(0.0, 0.83, -0.82),
+            v(0.2, 0.2, 0.14),
+            c.face,
+            0.08,
+        );
+    // A broad, round skull, small ears set wide, a long muzzle with a black nose.
+    g.el(
+        "head",
+        v(0.0, 0.86, -0.95),
+        v(0.16, 0.14, 0.15),
+        c.face,
+        0.05,
+    )
+    .el(
+        "head",
+        v(0.0, 0.92, -0.96),
+        v(0.12, 0.08, 0.11),
+        c.back,
+        0.04,
+    );
+    for side in 0..2 {
+        g.el(
+            "head",
+            sided(v(0.1, 0.8, -0.97), side),
+            v(0.09, 0.1, 0.1),
+            c.face,
+            0.04,
+        );
+    }
+    g.cap(
+        "head",
+        v(0.0, 0.8, -1.02),
+        v(0.0, 0.775, -1.2),
+        0.085,
+        0.058,
+        c.muzzle,
+        0.03,
+    )
+    .el(
+        "head",
+        v(0.0, 0.783, -1.235),
+        v(0.045, 0.034, 0.03),
+        BLACK,
+        0.008,
+    )
+    .cap(
+        "jaw",
+        f.jaw + v(0.0, 0.01, -0.02),
+        v(0.0, 0.715, -1.17),
+        0.06,
+        0.04,
+        c.muzzle,
+        0.015,
+    );
+    eyes(g, v(0.075, 0.875, -1.04), 0.012, [0.09, 0.05, 0.02]);
+    for side in 0..2 {
+        let x = if side == 0 { -1.0 } else { 1.0 };
+        let ear = format!("ear_{}", SIDE[side]);
+        let q = Quat::from_rotation_z(-0.4 * x);
+        g.el_rot(
+            &ear,
+            sided(v(0.12, 1.0, -0.9), side),
+            v(0.045, 0.045, 0.02),
+            q,
+            c.ear,
+            0.012,
+        );
+    }
+    // A stub of a tail.
+    g.el("tail_1", f.tail[1], v(0.05, 0.045, 0.05), c.tail, 0.02);
+}
+
 fn rabbit_body(g: &mut Grow, f: &Frame, c: &Coat) {
     // An egg of a body, the big round haunches behind, a white belly.
     g.el(
@@ -1968,6 +2374,8 @@ pub fn body(kind: Wild, scale: f32, look: Look) -> Body {
         Wild::Wolf => wolf_body(&mut g, &f, &c),
         Wild::Boar => boar_body(&mut g, &f, &c, look),
         Wild::Rabbit => rabbit_body(&mut g, &f, &c),
+        Wild::Sheep => sheep_body(&mut g, &f, &c),
+        Wild::Bear => bear_body(&mut g, &f, &c),
     }
     legs(&mut g, kind, &f, &c);
     // (Over the shoulders and hams too, so after the legs.)
@@ -2003,6 +2411,10 @@ pub fn material(kind: Wild, scale: f32) -> SkinMaterial {
         Wild::Boar => (0.032, 340.0, 0.25, 0.6, [1.3, 1.25, 1.2]),
         // Dense, soft and short.
         Wild::Rabbit => (0.012, 2400.0, 0.3, 0.7, [1.35, 1.3, 1.2]),
+        // Deep, dense, crimped wool that stands rather than lies.
+        Wild::Sheep => (0.045, 1500.0, 0.12, 0.15, [1.12, 1.1, 1.04]),
+        // Long and shaggy, the guard hairs' tips paler (a grizzly's frosting).
+        Wild::Bear => (0.06, 520.0, 0.5, 0.65, [1.7, 1.55, 1.3]),
     };
     SkinMaterial {
         skin_roughness: 0.66,
@@ -2060,6 +2472,8 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
                     Wild::Wolf => [0.08 * s, 0.1 * s],
                     Wild::Boar => [0.06 * s, 0.07 * s],
                     Wild::Rabbit => [0.02 * s, if prefix == "front" { 0.025 } else { 0.11 } * s],
+                    Wild::Sheep => [0.045 * s, 0.055 * s],
+                    Wild::Bear => [0.16 * s, if prefix == "front" { 0.24 } else { 0.3 } * s],
                 },
                 sole: f.sole * s,
                 stance_offset: if prefix == "front" || kind == Wild::Rabbit {
@@ -2133,6 +2547,31 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
             0.035,
             12.0,
         ),
+        Wild::Sheep => (
+            vec![
+                stage("walk", 0.0, [0.25, 0.75, 0.0, 0.5], 0.65, 0.01, 1.0),
+                stage("trot", 1.1, [0.0, 0.5, 0.5, 0.0], 0.44, 0.016, 1.0),
+                // A flock running: a bouncing gallop.
+                stage("gallop", 3.0, [0.58, 0.46, 0.05, 0.0], 0.3, 0.03, 6.0),
+            ],
+            1.35,
+            0.42,
+            0.05,
+            11.0,
+        ),
+        // A bear ambles (the legs of a side nearly together), and gallops with its back
+        // rolling.
+        Wild::Bear => (
+            vec![
+                stage("walk", 0.0, [0.1, 0.6, 0.0, 0.5], 0.68, 0.01, 1.0),
+                stage("amble", 1.6, [0.05, 0.55, 0.0, 0.5], 0.48, 0.014, 1.0),
+                stage("gallop", 4.0, [0.58, 0.46, 0.05, 0.0], 0.3, 0.025, 6.0),
+            ],
+            0.8,
+            0.24,
+            0.1,
+            15.0,
+        ),
     };
     LeggedGait {
         body: "body".into(),
@@ -2154,6 +2593,7 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
                 amplitude_deg: match kind {
                     Wild::Rabbit => 16.0,
                     Wild::Wolf => 9.0,
+                    Wild::Bear => 8.0,
                     _ => 5.0,
                 },
                 frequency: 1.0,
@@ -2186,6 +2626,8 @@ pub fn springs(kind: Wild, scale: f32) -> Vec<SpringChainDef> {
         Wild::Deer => (0.45, 0.15, 0.5, 0.05),
         Wild::Boar => (0.2, 0.4, 0.45, 0.08),
         Wild::Rabbit => (0.7, 0.05, 0.4, 0.06),
+        Wild::Sheep => (0.5, 0.2, 0.4, 0.12),
+        Wild::Bear => (0.8, 0.1, 0.75, 0.02),
     };
     let tail = SpringChainDef {
         bones: (1..=4).map(|k| format!("tail_{k}")).collect(),
@@ -2254,6 +2696,34 @@ fn idle(kind: Wild, s: &Skeleton) -> AnimationClip {
                     .rot("ear_r", -8.0 * ear_r, -10.0 * ear_r, 0.0)
                     .rot("tail_1", 0.0, 25.0 * cycle_sin(ph * 6.0), 0.0)
                     .rot("tail_2", 0.0, 20.0 * cycle_sin(ph * 6.0 - 0.1), 0.0);
+            }
+            Wild::Sheep => {
+                // Chewing the cud, side to side, an ear flicking now and then.
+                let chew = cycle_sin(ph * 14.0);
+                let flick = super::bump(ph, 0.45, 0.012);
+                p.rot("neck_1", -2.0, 6.0 * look, 0.0)
+                    .rot("head", 2.0 * cycle_sin(ph * 2.0), 8.0 * look, 0.0)
+                    .rot("jaw", 3.0 + 2.0 * chew, 5.0 * chew, 0.0)
+                    .rot("ear_l", -6.0 * ear_l, 0.0, 12.0 * flick)
+                    .rot("ear_r", -6.0 * ear_r, 0.0, 0.0)
+                    .rot("tail_1", 0.0, 12.0 * cycle_sin(ph * 5.0), 0.0);
+            }
+            Wild::Bear => {
+                // Swaying the head low, nose up to the wind now and then.
+                let sniff = cycle_sin(ph * 20.0);
+                let nose_up = super::bump(ph, 0.6, 0.06);
+                p.rot("body", 0.0, 0.0, 1.5 * cycle_sin(ph * 2.0))
+                    .rot("neck_1", -2.0 + 10.0 * nose_up, 6.0 * look, 0.0)
+                    .rot("neck_2", 0.0, 5.0 * look, 0.0)
+                    .rot(
+                        "head",
+                        12.0 * nose_up + 1.5 * sniff * nose_up,
+                        9.0 * look,
+                        0.0,
+                    )
+                    .rot("jaw", 1.0, 0.0, 0.0)
+                    .rot("ear_l", -6.0 * ear_l, 8.0 * ear_l, 0.0)
+                    .rot("ear_r", -6.0 * ear_r, -8.0 * ear_r, 0.0);
             }
             Wild::Rabbit => {
                 let twitch = cycle_sin(ph * 40.0);
@@ -2332,17 +2802,20 @@ pub fn muzzle(kind: Wild) -> (Vec3, f32) {
 }
 
 /// The actions every size of `kind` has (base names; [`sized_name`] adds the size):
-/// `{kind}_graze`, `_lie`, `_alert`, `_flinch`, `_fall`, and `deer_rear` / `wolf_howl`.
+/// `{kind}_graze`, `_lie`, `_alert`, `_flinch`, `_fall`, and `deer_rear`; `wolf_howl`,
+/// `_snarl`, `_drag`, `_bark`; `bear_stand`, `_huff`, `_ground_slap`.
 pub fn action_names(kind: Wild) -> Vec<String> {
     let mut out: Vec<String> = ["graze", "lie", "alert", "flinch", "fall"]
         .iter()
         .map(|a| format!("{}_{a}", kind.name()))
         .collect();
-    match kind {
-        Wild::Deer => out.push("deer_rear".into()),
-        Wild::Wolf => out.push("wolf_howl".into()),
-        _ => {}
-    }
+    let more: &[&str] = match kind {
+        Wild::Deer => &["rear"],
+        Wild::Wolf => &["howl", "snarl", "drag", "bark"],
+        Wild::Bear => &["stand", "huff", "ground_slap"],
+        _ => &[],
+    };
+    out.extend(more.iter().map(|a| format!("{}_{a}", kind.name())));
     out
 }
 
@@ -2351,6 +2824,9 @@ pub fn action_names(kind: Wild) -> Vec<String> {
 pub fn hold_at(kind: Wild, action: &str) -> Option<f32> {
     let _ = kind;
     match action {
+        "stand" => Some(STAND_HOLD),
+        "snarl" => Some(SNARL_HOLD),
+        "drag" => Some(DRAG_HOLD),
         "graze" => Some(GRAZE_HOLD),
         "lie" => Some(LIE_HOLD),
         "alert" => Some(ALERT_HOLD),
@@ -2363,6 +2839,9 @@ pub const GRAZE_HOLD: f32 = 2.6;
 pub const LIE_HOLD: f32 = 2.4;
 pub const ALERT_HOLD: f32 = 1.2;
 pub const FALL_HOLD: f32 = 1.4;
+pub const STAND_HOLD: f32 = 1.5;
+pub const SNARL_HOLD: f32 = 0.5;
+pub const DRAG_HOLD: f32 = 0.6;
 
 /// A leg off the gait: its cannon's top at `joint` (scale-1 model space), the cannon along
 /// `cannon`, the foot bent back `end` degrees, the joint above bending toward `pole`.
@@ -2588,6 +3067,12 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
             pitch: -3.0,
             ..rest
         },
+        // A bear foraging drops its forequarters, elbows out.
+        Wild::Bear => Stance {
+            body: v(0.0, -0.1 * w, -0.03 * w),
+            pitch: -12.0,
+            ..rest
+        },
         _ => Stance {
             body: v(0.0, -0.03 * w, 0.0),
             pitch: -5.0,
@@ -2601,6 +3086,8 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
         Wild::Wolf => [-100.0, -10.0, 0.0, 40.0],
         Wild::Boar => [-30.0, -10.0, 0.0, 0.0],
         Wild::Rabbit => [-60.0, -10.0, 0.0, 25.0],
+        Wild::Sheep => [-90.0, -10.0, 0.0, 40.0],
+        Wild::Bear => [-100.0, -10.0, 0.0, 40.0],
     };
     let ground = match kind {
         Wild::Boar => -0.01 * w,
@@ -2754,6 +3241,15 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
         Wild::Boar => Stance {
             neck: [12.0, 6.0, 0.0, 6.0],
             tail: 25.0,
+            ..rest
+        },
+        Wild::Sheep => Stance {
+            neck: [20.0, 10.0, 0.0, -10.0],
+            ..rest
+        },
+        // Nose up into the wind.
+        Wild::Bear => Stance {
+            neck: [18.0, 10.0, 0.0, 14.0],
             ..rest
         },
     };
@@ -2989,6 +3485,204 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
                     ears(1.4, 20.0, 4.0),
                     ears(4.4, 20.0, 4.0),
                     ears(5.8, 0.0, 0.0),
+                ],
+                &[(0.0, 0.0)],
+            ));
+            // Snarl: head low and thrust forward, the jaw a little open on bared teeth, the ears
+            // flat back, the body gathered low on stiff legs, the tail down. Held.
+            let snarling = |at: f32, open: f32| Stance {
+                at,
+                body: v(0.0, -0.035 * w, -0.02 * w),
+                pitch: -5.0,
+                neck: [-14.0, -6.0, 0.0, 10.0],
+                jaw: 8.0 + 10.0 * open,
+                tail: -18.0,
+                ..rest
+            };
+            out.push(clip(
+                "snarl",
+                &[
+                    rest.at(0.0),
+                    snarling(0.3, 1.0),
+                    snarling(SNARL_HOLD, 0.8),
+                    rest.at(SNARL_HOLD + 0.6),
+                ],
+                &[
+                    ears(0.0, 0.0, 0.0),
+                    ears(0.25, 45.0, 14.0),
+                    ears(SNARL_HOLD, 45.0, 14.0),
+                    ears(SNARL_HOLD + 0.6, 0.0, 0.0),
+                ],
+                &[(0.0, 0.0)],
+            ));
+            // Drag: something heavy held in the jaws low to the ground, the body leaning back
+            // against it as it backs away. Held, on the move (the legs stay the gait's).
+            let low = neck_to(kind, &unit, rest, [-70.0, -10.0, 0.0, 30.0], 0.22 * w);
+            let pulling = Stance {
+                body: v(0.0, -0.04 * w, 0.03 * w),
+                pitch: -4.0,
+                loin: -6.0,
+                neck: low,
+                jaw: 2.0,
+                tail: -10.0,
+                ..rest
+            };
+            out.push(clip(
+                "drag",
+                &[
+                    rest.at(0.0),
+                    pulling.at(0.45),
+                    pulling.at(DRAG_HOLD),
+                    rest.at(DRAG_HOLD + 0.6),
+                ],
+                &[
+                    ears(0.0, 0.0, 0.0),
+                    ears(0.45, 20.0, 8.0),
+                    ears(DRAG_HOLD + 0.6, 0.0, 0.0),
+                ],
+                &[(0.0, 0.0)],
+            ));
+            // Bark: two sharp barks, the head jerking up and the jaw snapping open, the
+            // forequarters bouncing.
+            let bark = |at: f32, open: f32| Stance {
+                at,
+                body: v(0.0, -0.02 * w * open, -0.01 * w * open),
+                neck: [6.0 * open, 6.0 * open, 0.0, 10.0 * open],
+                jaw: 2.0 + 24.0 * open,
+                tail: 10.0,
+                ..rest
+            };
+            out.push(clip(
+                "bark",
+                &[
+                    rest.at(0.0),
+                    bark(0.1, 1.0),
+                    bark(0.22, 0.1),
+                    bark(0.36, 1.0),
+                    bark(0.5, 0.1),
+                    rest.at(0.8),
+                ],
+                &[
+                    ears(0.0, 0.0, 0.0),
+                    ears(0.1, -15.0, -4.0),
+                    ears(0.8, 0.0, 0.0),
+                ],
+                &[(0.0, 0.0)],
+            ));
+        }
+        // Stand: a bear up on its hind legs to see and smell, the forelegs hanging before its
+        // chest, the head level; held while `stand` is up, then down again on all fours.
+        Wild::Bear => {
+            let hang = free(
+                v(0.17, 1.36, -0.34),
+                v(0.0, -0.75, -0.45),
+                25.0,
+                v(0.0, 0.0, 1.0),
+            );
+            let [fl, fr] = pair(hang);
+            let up = Stance {
+                body: v(0.0, 0.6, 0.34),
+                pitch: 70.0,
+                loin: -12.0,
+                neck: [-30.0, -18.0, 0.0, -18.0],
+                legs: [fl, fr, Leg::Planted, Leg::Planted],
+                ..rest
+            };
+            let rising = Stance {
+                body: v(0.0, 0.3, 0.2),
+                pitch: 36.0,
+                loin: -6.0,
+                neck: [-14.0, -8.0, 0.0, -8.0],
+                legs: [fl, fr, Leg::Planted, Leg::Planted],
+                ..rest
+            };
+            out.push(clip(
+                "stand",
+                &[
+                    rest.at(0.0),
+                    rising.at(0.55),
+                    up.at(1.1),
+                    Stance {
+                        neck_yaw: [10.0, 8.0, 0.0, 12.0],
+                        neck: [-26.0, -16.0, 0.0, -10.0],
+                        ..up.at(STAND_HOLD - 0.1)
+                    },
+                    up.at(STAND_HOLD),
+                    rising.at(STAND_HOLD + 0.6),
+                    rest.at(STAND_HOLD + 1.2),
+                ],
+                &[
+                    ears(0.0, 0.0, 0.0),
+                    ears(1.1, -15.0, -4.0),
+                    ears(STAND_HOLD + 1.2, 0.0, 0.0),
+                ],
+                &[(0.0, 0.0)],
+            ));
+            // Huff: a warning, the head low, the jaw popping open and shut twice with a blow
+            // of breath, a jolt forward onto the forelegs.
+            let huff = |at: f32, open: f32| Stance {
+                at,
+                body: v(0.0, -0.03, -0.05 * open),
+                pitch: -4.0,
+                neck: [-12.0, -4.0, 0.0, 6.0],
+                jaw: 3.0 + 20.0 * open,
+                ..rest
+            };
+            out.push(clip(
+                "huff",
+                &[
+                    rest.at(0.0),
+                    huff(0.18, 0.0),
+                    huff(0.3, 1.0),
+                    huff(0.42, 0.0),
+                    huff(0.56, 1.0),
+                    huff(0.7, 0.0),
+                    rest.at(1.2),
+                ],
+                &[
+                    ears(0.0, 0.0, 0.0),
+                    ears(0.2, 35.0, 10.0),
+                    ears(0.9, 35.0, 10.0),
+                    ears(1.2, 0.0, 0.0),
+                ],
+                &[(0.0, 0.0)],
+            ));
+            // Ground slap: the forequarters rear a little and both forepaws come down hard on
+            // the ground ahead, the head low; a bluff before a charge.
+            let lift = free(
+                f.front[3] + v(0.0, 0.3, -0.06),
+                v(0.0, -0.4, -1.0),
+                30.0,
+                v(0.0, 0.0, 1.0),
+            );
+            let [ll, lr] = pair(lift);
+            let reared = Stance {
+                body: v(0.0, 0.14, 0.06),
+                pitch: 16.0,
+                neck: [-6.0, -4.0, 0.0, -6.0],
+                legs: [ll, lr, Leg::Planted, Leg::Planted],
+                ..rest
+            };
+            let slam = Stance {
+                body: v(0.0, -0.08, -0.08),
+                pitch: -6.0,
+                neck: [-14.0, -6.0, 0.0, 4.0],
+                jaw: 12.0,
+                ..rest
+            };
+            out.push(clip(
+                "ground_slap",
+                &[
+                    rest.at(0.0),
+                    reared.at(0.35),
+                    slam.at(0.5),
+                    slam.at(0.75),
+                    rest.at(1.3),
+                ],
+                &[
+                    ears(0.0, 0.0, 0.0),
+                    ears(0.35, 30.0, 10.0),
+                    ears(1.3, 0.0, 0.0),
                 ],
                 &[(0.0, 0.0)],
             ));

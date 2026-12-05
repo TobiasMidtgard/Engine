@@ -35,20 +35,24 @@ const BEND_SIGN: f32 = 1.0;
 /// wrist bent back (`bend` degrees, the back of the hand toward the forearm) after posing.
 /// (The arm's own `wrist` angle tips the hand toward the thumb or the little finger.)
 #[derive(Clone, Copy)]
-struct Hand {
-    arm: Arm,
-    turn: f32,
-    bend: f32,
+pub(super) struct Hand {
+    pub(super) arm: Arm,
+    pub(super) turn: f32,
+    pub(super) bend: f32,
 }
 
-const DOWN: Hand = Hand {
+pub(super) const DOWN: Hand = Hand {
     arm: RELAXED,
     turn: 0.0,
     bend: 0.0,
 };
 
 /// A key's pose with the forearms turned.
-fn posed(s: &Skeleton, keys: &[(Key, [Hand; 2])], phase: f32) -> Vec<(&'static str, Xf)> {
+pub(super) fn posed(
+    s: &Skeleton,
+    keys: &[(Key, [Hand; 2])],
+    phase: f32,
+) -> Vec<(&'static str, Xf)> {
     let bare: Vec<Key> = keys.iter().map(|k| k.0).collect();
     let (_, mut out) = Key::sample(s, &bare, phase);
     // The turn between the two keys about it.
@@ -82,14 +86,14 @@ fn posed(s: &Skeleton, keys: &[(Key, [Hand; 2])], phase: f32) -> Vec<(&'static s
     out
 }
 
-fn key(at: f32, body: Key, hands: [Hand; 2]) -> (Key, [Hand; 2]) {
+pub(super) fn key(at: f32, body: Key, hands: [Hand; 2]) -> (Key, [Hand; 2]) {
     let mut k = body;
     k.at = at;
     k.arm = [hands[0].arm, hands[1].arm];
     (k, hands)
 }
 
-fn clip(
+pub(super) fn clip(
     s: &Skeleton,
     name: &str,
     secs: f32,
@@ -106,12 +110,18 @@ fn clip(
 }
 
 /// Standing square with the hands down.
-fn stand(at: f32) -> (Key, [Hand; 2]) {
+pub(super) fn stand(at: f32) -> (Key, [Hand; 2]) {
     key(at, Key::STAND, [DOWN, DOWN])
 }
 
 /// The trunk: `yaw` degrees to the left (+), `pitch` back (+), the hips `drop` m lower.
-fn trunk(yaw: f32, pitch: f32, drop: f32, wrists: [Option<Vec3>; 2], effort: f32) -> Key {
+pub(super) fn trunk(
+    yaw: f32,
+    pitch: f32,
+    drop: f32,
+    wrists: [Option<Vec3>; 2],
+    effort: f32,
+) -> Key {
     Key {
         hips: Vec3::new(0.0, super::HIPS_HEIGHT - 0.008 - drop, 0.0),
         spine: [pitch * 0.4, pitch * 0.4, 0.0, -pitch * 0.5],
