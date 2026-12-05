@@ -37,6 +37,9 @@ pub const COAL_STORE: &str = "tavern.coal_store";
 /// The doors and props the quests find by name (and put their scripts on).
 pub const COAL_STORE_DOOR: &str = "Coal store door";
 pub const BACK_DOOR: &str = "Coal store back door";
+/// The common room's back window: a casement that opens (the use key, or `game.door`) to climb
+/// out onto the lean-to behind the house, the "run" way past the grey coats at the door.
+pub const BACK_WINDOW: &str = "Tavern back window";
 pub const TRAP_DOOR: &str = "Cellar trap door";
 pub const CHEESE_BARREL: &str = "Cheese barrel";
 /// The innkeepers' household: their bed, the bar, the kitchen.
@@ -64,6 +67,10 @@ const SX: f64 = 6.6;
 const SZ: f64 = 3.6;
 /// The partition between the common room and the kitchen, x.
 const PART_X: f64 = 2.0;
+/// The common room's back window: its middle along the back wall, and its sill over the hall
+/// floor, m.
+const BACK_WINDOW_X: f64 = -1.0;
+const BACK_WINDOW_SILL: f64 = 0.55;
 
 /// The tavern in the world (after the farm has moved to its [`Site`]).
 pub fn build(world: &mut World) {
@@ -135,6 +142,68 @@ fn rooms(b: &mut Builder) {
         stone_room,
         -2.5,
     );
+}
+
+/// Under the common room's back window: a woodshed's lean-to roof on two posts, a step down
+/// from the sill, with the woodpile under it and a water butt at its corner, so whoever climbs
+/// out of the window gets down to the back yard (`tavern.back`) roof, butt, ground.
+fn back_lean_to(b: &mut Builder) {
+    let (x0, x1) = (BACK_WINDOW_X - 1.2, BACK_WINDOW_X + 1.2);
+    let (z0, z1) = (HZ, HZ + 1.7);
+    // The roof's top: just under the sill at the wall, lower at its outer edge.
+    let (y_hi, y_lo) = (HALL_Y + BACK_WINDOW_SILL - 0.12, HALL_Y - 0.05);
+    let a = ((y_hi - y_lo) / (z1 - z0)).atan() as f32;
+    let thick = 0.1;
+    let len = (z1 - z0).hypot(y_hi - y_lo) + 0.2;
+    let size = Vec3::new((x1 - x0) as f32 + 0.2, thick as f32, len as f32);
+    let roof = prop(
+        b.c,
+        "tavern lean-to roof",
+        Transform::from_translation(b.p(
+            (x0 + x1) * 0.5,
+            (y_hi + y_lo) * 0.5 - thick * 0.5,
+            (z0 + z1) * 0.5,
+        ))
+        .with_rotation(b.turn() * Quat::from_rotation_x(a)),
+        Shape::Cuboid {
+            size: size.to_array(),
+        },
+        boards(),
+    );
+    b.c.entity(roof)
+        .insert((RigidBody::fixed(), Collider::cuboid(size * 0.5)));
+    for x in [x0 + 0.1, x1 - 0.1] {
+        b.bx(
+            "tavern lean-to post",
+            [x - 0.07, 0.0, z1 - 0.22],
+            [x + 0.07, y_lo - 0.1, z1 - 0.08],
+            timber(),
+        );
+    }
+    // The woodpile under it, against the undercroft wall.
+    b.bx(
+        "tavern woodpile",
+        [x0 + 0.25, 0.0, z0 + 0.02],
+        [x1 - 0.6, 1.15, z0 + 0.85],
+        mat(MaterialPreset::Bark, [0.62, 0.5, 0.38]),
+    );
+    // The water butt at the outer corner: off the roof's edge onto its lid, then the ground.
+    let (bx, bz, r, h) = (x1 - 0.15, z1 + 0.35, 0.36, 0.95);
+    let butt = prop(
+        b.c,
+        "tavern water butt",
+        Transform::from_translation(b.p(bx, h * 0.5, bz)),
+        Shape::Cylinder {
+            radius: r as f32,
+            height: h as f32,
+            segments: 0,
+        },
+        mat(MaterialPreset::WoodPlanks, [0.5, 0.36, 0.24]),
+    );
+    b.c.entity(butt).insert((
+        RigidBody::fixed(),
+        Collider::cuboid(Vec3::new(r as f32 * 0.85, h as f32 * 0.5, r as f32 * 0.85)),
+    ));
 }
 
 /// The stone undercroft: walls, flagged floor, the coal store's walls, vents.
@@ -313,7 +382,12 @@ fn hall(b: &mut Builder) {
         (-HX, PART_X),
         wy,
         t,
-        &[win(-1.0)],
+        &[[
+            BACK_WINDOW_X - 0.5,
+            BACK_WINDOW_X + 0.5,
+            HALL_Y + BACK_WINDOW_SILL,
+            HALL_Y + BACK_WINDOW_SILL + 1.6,
+        ]],
         plaster(),
         Some(COMMON),
     );
@@ -372,15 +446,23 @@ fn hall(b: &mut Builder) {
             (room, ""),
         );
     }
-    for (x, room) in [(-1.0, COMMON), (4.0, KITCHEN)] {
-        b.window(
-            "tavern back window",
-            [x, HALL_Y + 1.475, HZ - t * 0.5],
-            0.0,
-            [0.5, 0.525],
-            ("", room),
-        );
-    }
+    b.window(
+        "tavern kitchen back window",
+        [4.0, HALL_Y + 1.475, HZ - t * 0.5],
+        0.0,
+        [0.5, 0.525],
+        ("", KITCHEN),
+    );
+    // The common room's back window opens outward, low and tall enough to climb out of.
+    b.casement(
+        BACK_WINDOW,
+        [BACK_WINDOW_X, HALL_Y + BACK_WINDOW_SILL + 0.8, HZ - t * 0.5],
+        0.0,
+        [0.5, 0.8],
+        100.0,
+        ("", COMMON),
+    );
+    back_lean_to(b);
     b.window(
         "tavern kitchen east window",
         [HX - t * 0.5, HALL_Y + 1.475, -2.0],
@@ -1412,6 +1494,53 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// The common room's back window opens by name like a door, outward, and once open the
+    /// board that stands in it while shut is gone, so it can be climbed through; under it the
+    /// lean-to's roof is a step down from the sill, the water butt below its edge.
+    #[test]
+    fn the_back_window_opens_onto_the_lean_to() {
+        let mut app = app();
+        let window = named(&mut app.world, BACK_WINDOW).unwrap();
+        let p = app.world.get::<Portal>(window).unwrap();
+        assert_eq!(
+            p.kind,
+            PortalKind::Window,
+            "a window, not a doorway for people's paths"
+        );
+        assert_eq!((p.front.as_str(), p.back.as_str()), ("", COMMON));
+        let board = app
+            .world
+            .get::<crate::doors::Hinged>(window)
+            .unwrap()
+            .blocker;
+        assert!(
+            app.world.get::<Collider>(board).is_some(),
+            "shut: in the way"
+        );
+        let r = engine::core::registry::call_api(
+            &mut app.world,
+            "game.door",
+            serde_json::json!({"name": "tavern back window", "open": true}),
+        )
+        .unwrap();
+        assert_eq!(r["open"], true);
+        app.update_n(90);
+        assert!(app.world.get::<Collider>(board).is_none(), "open: clear");
+        // The roof's top at the wall just under the sill, outside.
+        let site = Site::VALLEY;
+        let sill = site.at(TAVERN).y + HALL_Y + BACK_WINDOW_SILL;
+        let roof = named(&mut app.world, "tavern lean-to roof").unwrap();
+        let t = *app.world.get::<Transform>(roof).unwrap();
+        assert!(app.world.get::<Collider>(roof).is_some(), "stood on");
+        let wall_end = t.translation + (t.rotation * Vec3::new(0.0, 0.05, -0.95)).as_dvec3();
+        assert!(
+            (sill - 0.3..sill).contains(&wall_end.y),
+            "roof {:.2} under the sill {sill:.2}",
+            wall_end.y
+        );
+        assert!(named(&mut app.world, "tavern water butt").is_some());
     }
 
     #[test]

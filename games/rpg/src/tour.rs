@@ -5,7 +5,9 @@
 //! street, its common room, bar, kitchen, cellar, rooms upstairs, the coal store's door opened,
 //! Halfbell and the Burnt Mill; last a conversation, waiting, trade and training; then the
 //! Valley hand's dawn at the sheepfold, Halfbell's notice board and its screen, and the world
-//! map. Each shot waits for the people to be built.
+//! map; then the West End through a day (the lane in the morning, the smithy, the green at
+//! noon, a cottage and Halfbell's bunks asleep at night) and the market's keepers. Each shot
+//! waits for the people to be built.
 
 use std::path::PathBuf;
 
@@ -33,6 +35,9 @@ pub struct Tour {
     /// Shoot only the steps whose names start with one of these (`--shots 05,09`); the others
     /// still run, a few frames each. Empty: all.
     pub only: Vec<String>,
+    /// Start at the step whose name starts with this (`--from 32`); those before it are left
+    /// out but for [`SETUP`].
+    pub from: Option<String>,
     step: usize,
     waited: u32,
     entered: bool,
@@ -519,7 +524,140 @@ fn steps() -> Vec<Step> {
             frames: 20,
             check: None,
         },
+        // The West End and its people through a day.
+        Step {
+            name: "40_westend_lane",
+            // Half past nine: from the lane's mouth by the road from the square, up the lane
+            // between the two rows, past the smithy and the bakery.
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                to_hour(w, 9.5);
+                at_lane(w, [24.0, 1.2], [-1.0, -0.1], 5.0, -0.12);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "41_westend_smithy",
+            // Ten o'clock: into the smithy's open front, the smith at the anvil, the forge
+            // glowing behind.
+            enter: |w| {
+                to_hour(w, 10.0);
+                at_lane(w, [21.6, -2.2], [-0.25, -1.0], 3.0, -0.16);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "42_westend_green",
+            // Noon: the green, the well and the shrine, neighbours at the well.
+            enter: |w| {
+                to_hour(w, 12.5);
+                at_lane(w, [-9.5, 1.5], [0.75, 1.0], 5.0, -0.12);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "43_westend_night",
+            // Eleven at night inside the Lowes' house: four asleep in their beds along the
+            // wall, the hearth burning low.
+            enter: |w| {
+                to_hour(w, 23.0);
+                at_house(w, "lowe", [2.6, 1.9], [-1.0, -0.6], 1.6, -0.3);
+                shoulder(w, 0.7, -0.3);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "44_halfbell_bunks",
+            // Half past eleven: Halfbell's hands asleep in their bunks, the watchman out at
+            // the gate.
+            enter: |w| {
+                to_hour(w, 23.5);
+                at_place(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [13.0, 0.0, -7.8],
+                    [-1.0, 0.0, -0.45],
+                    1.5,
+                );
+                shoulder(w, 0.6, -0.3);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "45_market",
+            // Ten the next morning: the market square's keepers at their stalls (stand-in
+            // stalls on the yard's grass; the showcase's own in the Valley).
+            enter: |w| {
+                to_hour(w, 10.0);
+                // From the fountain's side, between the coppersmith's and the greengrocer's.
+                let site = *w.resource::<stage::Site>();
+                let (at, out) = crate::village::stall_keeper(&site, -43.0);
+                let feet = at - out * 6.5;
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    feet.to_array(),
+                    out.as_vec3().to_array(),
+                    5.0,
+                    -0.1,
+                );
+            },
+            frames: 60,
+            check: None,
+        },
     ]
+}
+
+/// On to `hour` today, or tomorrow if it has passed, as if waited: everyone is where their
+/// day puts them at once.
+fn to_hour(w: &mut World, hour: f64) {
+    let Some(now) = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour())
+    else {
+        return;
+    };
+    let hours = (hour - now).rem_euclid(24.0);
+    if hours > 0.01 {
+        w.write_message(engine::world::WaitRequest { hours });
+    }
+}
+
+/// [`at_place_pitched`] in the West End lane's frame (`feet` x along the lane toward the
+/// road, z across it), facing `dir` in that frame.
+fn at_lane(w: &mut World, feet: [f64; 2], dir: [f64; 2], boom: f32, pitch: f32) {
+    let p = crate::village::lane(feet[0], feet[1]);
+    let d = crate::village::lane(feet[0] + dir[0], feet[1] + dir[1]) - p;
+    at_place_pitched(
+        w,
+        DVec3::ZERO,
+        p.to_array(),
+        d.as_vec3().to_array(),
+        boom,
+        pitch,
+    );
+}
+
+/// [`at_place_pitched`] inside a West End cottage (its own frame, front toward +Z).
+fn at_house(w: &mut World, id: &str, feet: [f64; 2], dir: [f64; 2], boom: f32, pitch: f32) {
+    let Some(h) = crate::village::HOUSES.iter().find(|h| h.id == id) else {
+        return;
+    };
+    let p = h.point(feet[0], 0.0, feet[1]);
+    let d = h.point(feet[0] + dir[0], 0.0, feet[1] + dir[1]) - p;
+    at_place_pitched(
+        w,
+        DVec3::ZERO,
+        p.to_array(),
+        d.as_vec3().to_array(),
+        boom,
+        pitch,
+    );
 }
 
 /// [`at_place_pitched`] in the Burnt Mill's frame (turned with its stream, on its ground).
@@ -842,8 +980,11 @@ fn quickload_check(w: &mut World) {
     let _ = std::fs::write(dir.join("quickload_check.txt"), text + "\n");
 }
 
+/// The steps a tour started later on (`--from`) still runs: a new game and into play.
+const SETUP: [&str; 3] = ["01_", "02_", "04_"];
+
 /// Adds the tour: fixed time steps and the shot runner.
-pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>) {
+pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>, from: Option<String>) {
     let _ = std::fs::create_dir_all(&dir);
     app.world
         .resource_mut::<Time>()
@@ -853,6 +994,7 @@ pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>) {
     app.insert_resource(Tour {
         dir,
         only,
+        from,
         step: 0,
         waited: 0,
         entered: false,
@@ -862,7 +1004,8 @@ pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>) {
     .add_systems(Last, run);
 }
 
-/// The hero and everyone else with a face (the farmer) are built.
+/// The hero and everyone else with a face (the farmer) are built, the people near the camera
+/// at the detail their distance earns.
 fn hero_built(world: &mut World) -> bool {
     let hero_done = match hero(world) {
         None => true,
@@ -870,7 +1013,7 @@ fn hero_built(world: &mut World) -> bool {
     };
     let mut people =
         world.query_filtered::<Has<BuiltCharacter>, With<engine::world::character::Appearance>>();
-    hero_done && people.iter(world).all(|built| built)
+    hero_done && people.iter(world).all(|built| built) && crate::people::details_settled(world)
 }
 
 fn run(world: &mut World) {
@@ -884,6 +1027,18 @@ fn run(world: &mut World) {
         world.write_message(engine::core::app::AppExit::Success);
         return;
     };
+    if !tour.entered
+        && let Some(from) = &tour.from
+        && steps
+            .iter()
+            .position(|s| s.name.starts_with(from.as_str()))
+            .is_some_and(|first| tour.step < first)
+        && !SETUP.iter().any(|p| step.name.starts_with(p))
+    {
+        tour.step += 1;
+        world.insert_resource(tour);
+        return;
+    }
     if !tour.entered {
         tracing::info!("tour: {}", step.name);
         (step.enter)(world);

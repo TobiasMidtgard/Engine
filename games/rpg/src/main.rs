@@ -15,6 +15,8 @@
 //! - `--tour <dir>`: headless shots of every screen at 2560x1440 (`--size WxH` overrides).
 //! - `--shots 05,09`: with `--tour`, shoot only the steps whose names start so (the rest
 //!   still run).
+//! - `--from 32`: with `--tour`, start at that step: the ones before it are left out, but for
+//!   making a character and starting play (less in memory for the later places).
 //! - `--yard`: the farm alone, without the Valley.
 //! - `--lean`: a lighter Valley (no planet, trees only near, no kitchen gardens).
 //! - `--origin <id>`: skip the title and start as that origin (`valley_hand`, `lamplighter`, ...).
@@ -266,7 +268,8 @@ fn main() {
             .nth(1)
             .map(|v| v.split(',').map(str::to_string).collect())
             .unwrap_or_default();
-        tour::install(&mut app, dir, only);
+        let from = std::env::args().skip_while(|a| a != "--from").nth(1);
+        tour::install(&mut app, dir, only, from);
     }
     app.run();
 }

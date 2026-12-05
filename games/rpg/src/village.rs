@@ -2126,9 +2126,8 @@ mod tests {
         let mut app = valley(true);
         let check = |app: &mut App, hours: f64, want: &[Activity], label: &str| {
             app.world.write_message(WaitRequest { hours });
-            // Placed at once; one who finds their bed still held by a hand who slept in it by
-            // day takes it a step later, a few seconds' walk across the room.
-            app.update_n(300);
+            // Placed at once, a hot-bunked bed handed on in the same step.
+            app.update_n(5);
             let mut q = app
                 .world
                 .query::<(Entity, &Resident, &ResidentState, &Transform)>();

@@ -394,6 +394,45 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
         self.hung(name, at, yaw_deg, false, half, swing_deg, open, rooms)
     }
 
+    /// A casement window: a glazed leaf in a window's opening, hinged on its left as seen from
+    /// the front and swinging `swing_deg` toward the front when open, by the use key or the
+    /// story's `game.door` by name. Shut, a board stands in the opening; open, it can be climbed
+    /// through. Its open or shut state is kept in saves.
+    #[allow(clippy::too_many_arguments)]
+    pub fn casement(
+        &mut self,
+        name: &str,
+        at: [f64; 3],
+        yaw_deg: f32,
+        half: [f32; 2],
+        swing_deg: f32,
+        rooms: (&str, &str),
+    ) -> Entity {
+        let (e, t) = self.portal(
+            name,
+            at,
+            yaw_deg,
+            false,
+            half,
+            PortalKind::Window,
+            0.0,
+            rooms,
+        );
+        self.c.entity(e).insert((stage_id(name), Saved));
+        crate::doors::hang(
+            self.c,
+            e,
+            &t,
+            Vec2::new(half[0], half[1]),
+            swing_deg,
+            StandardMaterial::hex(0x2a3a40)
+                .with_roughness(0.06)
+                .with_metallic(0.5),
+            false,
+        );
+        e
+    }
+
     /// A trap door: a door laid flat in a floor with its front up, hinged on the edge the yaw
     /// turns its left to, swinging up `swing_deg` when open.
     #[allow(clippy::too_many_arguments)]

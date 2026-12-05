@@ -21,6 +21,7 @@ use engine::world::animation::{AnimationParams, Ragdoll};
 use engine::world::character::{AppearanceRequest, CharacterQuality};
 use engine::world::records::Records;
 use engine::world::{DamageKind, Died, Faction, Saved};
+use engine_character::{BuildOptions, BuiltCharacter, CharacterBuild};
 use engine_npc::days::{Resident, Schedule};
 use engine_rpg::{Belongings, Merchant, RpgRecords, Trainer};
 use engine_script::quest_world::Talk;
@@ -559,13 +560,44 @@ pub fn details(people: &[(f64, CharacterQuality)]) -> Vec<CharacterQuality> {
     out
 }
 
+/// Rebuilds a change of detail may have running at once. Each holds a whole build in memory
+/// until it lands, and a wait or a cut can bring the camera past a dozen people in one step:
+/// all of them rebuilt together would spike memory (the cloud machine ran out at the smithy).
+pub const REBUILDS_AT_ONCE: usize = 2;
+
+/// Is a person drawn at the detail it is asked for (built, at that quality's options)?
+pub fn at_detail(q: CharacterQuality, built: Option<&BuiltCharacter>) -> bool {
+    let want = CharacterBuild::for_quality(q).options();
+    built.is_some_and(|b| {
+        b.options
+            == BuildOptions {
+                severed: b.options.severed,
+                ..want
+            }
+    })
+}
+
+/// Everyone drawn at the detail they are asked for, no rebuild running (the tour waits for
+/// it before a shot).
+pub fn details_settled(world: &mut World) -> bool {
+    let mut q = world.query_filtered::<(&CharacterQuality, Option<&BuiltCharacter>), (
+        With<Person>,
+        Without<Fallen>,
+    )>();
+    q.iter(world).all(|(q, b)| at_detail(*q, b))
+}
+
 /// The Valley's people are drawn at the detail their distance from the camera earns
-/// ([`details`]), every [`RANK_EVERY`] s.
+/// ([`details`]), every [`RANK_EVERY`] s: the nearest changes first, at most
+/// [`REBUILDS_AT_ONCE`] rebuilding at a time.
 #[allow(clippy::type_complexity)]
 pub fn rank_detail(
     time: Res<Time>,
     cameras: Query<(&Transform, &Camera)>,
-    mut people: Query<(&Transform, &mut CharacterQuality), (With<Person>, Without<Fallen>)>,
+    mut people: Query<
+        (&Transform, &mut CharacterQuality, Option<&BuiltCharacter>),
+        (With<Person>, Without<Fallen>),
+    >,
     mut next: Local<f64>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -582,12 +614,19 @@ pub fn rank_detail(
     };
     let now: Vec<(f64, CharacterQuality)> = people
         .iter()
-        .map(|(t, q)| (t.translation.distance(eye), *q))
+        .map(|(t, q, _)| (t.translation.distance(eye), *q))
         .collect();
+    let busy = people
+        .iter()
+        .filter(|(_, q, b)| !at_detail(**q, *b))
+        .count();
     let want = details(&now);
-    for ((_, mut q), w) in people.iter_mut().zip(want) {
-        if *q != w {
-            *q = w;
+    let mut change: Vec<usize> = (0..now.len()).filter(|&i| now[i].1 != want[i]).collect();
+    change.sort_by(|&a, &b| now[a].0.total_cmp(&now[b].0));
+    change.truncate(REBUILDS_AT_ONCE.saturating_sub(busy));
+    for (i, (_, mut q, _)) in people.iter_mut().enumerate() {
+        if change.contains(&i) {
+            *q = want[i];
         }
     }
 }
