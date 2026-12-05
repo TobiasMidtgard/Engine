@@ -36,7 +36,7 @@ use std::collections::HashMap;
 use engine_core::math::{DAffine3, DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::physics::{BodyKind, RigidBody};
-use engine_world::{BurnState, Combustible, Indoors, PortalKind};
+use engine_world::{BurnState, Combustible, Indoors, PortalKind, StoryEvent};
 
 use crate::field::{COMBUSTION_EFFICIENCY, HEAT_OF_COMBUSTION};
 use crate::objects::{Burning, FlameShape};
@@ -294,6 +294,8 @@ pub struct RoomFire {
     pub ejected_w: f32,
     /// Burnt as much as its air allowed (fully developed).
     pub flashed_over: bool,
+    /// Something in it has burnt (a story's "the room is on fire").
+    pub alight: bool,
     /// Outside air temperature, °C.
     pub ambient_c: f32,
     /// Unburnt gas pouring in as flames from the rooms beside, last step: where (the
@@ -945,6 +947,45 @@ fn room_bounds(to_local: &DAffine3, boxes: &[engine_world::RoomBox]) -> (DVec3, 
     (min, max, area, perimeter)
 }
 
+/// A fire started in a room on purpose (a lamp knocked over, a torch thrown in by the
+/// wardens): spilt oil and straw on the floor, already burning, 0.7 m across. What stands
+/// near it catches from it, and the room's fire grows from there.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct StartedFire;
+
+/// Start a fire on the floor at `at` (its y is dropped to the floor of the room it is in):
+/// a few hundred kW at its height, burnt out in about four minutes.
+pub fn start_fire(world: &mut World, at: DVec3) -> Entity {
+    let floor = {
+        let fires = world.resource::<RoomFires>();
+        fires
+            .room_at(at)
+            .map(|i| fires.rooms[i].floor_y)
+            .unwrap_or(at.y)
+    };
+    let kg = 4.0;
+    world
+        .spawn((
+            Name::new("Started fire"),
+            StartedFire,
+            Transform::from_translation(DVec3::new(at.x, floor + 0.05, at.z)),
+            Combustible {
+                fuel_kg: kg,
+                moisture: 0.02,
+                ignition_c: 250.0,
+                temperature_c: 900.0,
+                ..Default::default()
+            },
+            crate::objects::BurnTime(240.0),
+            FlameShape {
+                radius: 0.35,
+                height: 0.9,
+                offset: [0.0, 0.0, 0.0],
+            },
+        ))
+        .id()
+}
+
 /// Rebuild the rooms and openings from [`Indoors`] (keeping each room's fire), and step them.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn step_rooms(
@@ -961,6 +1002,7 @@ pub fn step_rooms(
         Option<&FlameShape>,
     )>,
     mut portals: Query<&mut engine_world::Portal>,
+    mut story: MessageWriter<StoryEvent>,
 ) {
     let dt = clock.stepped;
     if dt <= 0.0 {
@@ -1005,6 +1047,7 @@ pub fn step_rooms(
             hrr_w: 0.0,
             ejected_w: 0.0,
             flashed_over: false,
+            alight: false,
             ambient_c,
             fuel_in: Vec::new(),
             to_world: DAffine3::IDENTITY,
@@ -1118,7 +1161,33 @@ pub fn step_rooms(
         return;
     }
     fires.break_openings(dt, &mut heat.0);
+    let was: Vec<(bool, bool)> = fires
+        .rooms
+        .iter()
+        .map(|r| (r.alight, r.flashed_over))
+        .collect();
     fires.step(dt, &blazes);
+    // For stories: a room catching, a room fully alight.
+    for (i, r) in fires.rooms.iter_mut().enumerate() {
+        if !r.alight && (blazes.get(i).is_some_and(|b| !b.is_empty()) || r.hrr_w > 20_000.0) {
+            r.alight = true;
+        }
+        let (alight, flashed) = was[i];
+        if r.alight && !alight {
+            story.write(StoryEvent {
+                kind: "room_on_fire".into(),
+                place: r.name.clone(),
+                ..Default::default()
+            });
+        }
+        if r.flashed_over && !flashed {
+            story.write(StoryEvent {
+                kind: "room_flashover".into(),
+                place: r.name.clone(),
+                ..Default::default()
+            });
+        }
+    }
     // Tell the doors and windows that burnt or broke open.
     for (k, &entity) in fires.portal_of.iter().enumerate() {
         if fires.opened.contains_key(&entity)
@@ -1187,6 +1256,7 @@ pub fn char_timbers(
         Option<&mut RigidBody>,
     )>,
     mut ignite: MessageWriter<engine_world::IgniteRequest>,
+    mut story: MessageWriter<StoryEvent>,
 ) {
     let dt = clock.stepped;
     if dt <= 0.0 || fires.rooms.is_empty() {
@@ -1228,6 +1298,12 @@ pub fn char_timbers(
             continue;
         }
         timber.fallen = true;
+        story.write(StoryEvent {
+            kind: "beam_falls".into(),
+            target: Some(entity),
+            place: r.name.clone(),
+            ..Default::default()
+        });
         // It gives way: a physics body falls by itself; otherwise fire swings it down on its
         // hinge until its free end lies on the floor under it.
         if let Some(mut body) = body {
@@ -1410,6 +1486,7 @@ mod tests {
             hrr_w: 0.0,
             ejected_w: 0.0,
             flashed_over: false,
+            alight: false,
             ambient_c: 15.0,
             fuel_in: Vec::new(),
             to_world: DAffine3::IDENTITY,

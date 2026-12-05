@@ -107,6 +107,7 @@ impl Plugin for FirePlugin {
                  Dirt, Gravel, Mud, Ash) and paints [{kind, center [x, z], shape, blend_m, \
                  ragged_m, strength}] blended with soft, ragged, height-aware edges.",
             )
+            .add_message::<engine_world::StoryEvent>()
             .init_resource::<rooms::RoomFires>()
             .init_resource::<rooms::BoardHeat>()
             .init_resource::<rooms::DustFlashes>()
@@ -234,7 +235,60 @@ fn register_apis(app: &mut App) {
                     radius,
                     temperature_c,
                 });
-            Ok(json!({"queued": true, "at": at.to_array(), "radius": radius}))
+            // Indoors the floor is not fuel: where nothing that burns is in reach, a fire is
+            // started on the floor so the room still catches.
+            let room = {
+                let fires = world.resource::<rooms::RoomFires>();
+                fires.room_at(at).map(|i| fires.rooms[i].name.clone())
+            };
+            let mut started = false;
+            if temperature_c >= 250.0 && room.is_some() {
+                let mut q = world.query::<(&GlobalTransform, &engine_world::Combustible)>();
+                let near = q
+                    .iter(world)
+                    .any(|(gt, _)| gt.translation().distance(at) <= radius as f64 + 0.5);
+                if !near {
+                    rooms::start_fire(world, at);
+                    started = true;
+                }
+            }
+            Ok(json!({"queued": true, "at": at.to_array(), "radius": radius,
+                "room": room, "started_on_floor": started}))
+        },
+    )
+    .register_api(
+        "fire.ignite_room",
+        "Set a room of a building alight by name (an engine_world Room, e.g. a place id): a \
+         fire starts on its floor (at `at` if given, else the middle of the room) and grows \
+         from what stands near it; smoke and flames then spread room by room. Stories hear \
+         StoryEvents room_on_fire, room_flashover (fully alight) and beam_falls, place = room.",
+        r#"{"room": "tavern.common", "at": [0.2, 0, 2.1]}"#,
+        |world, args| {
+            let name = args
+                .get("room")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "needs \"room\": a room's name".to_string())?;
+            let at = {
+                let fires = world.resource::<rooms::RoomFires>();
+                let Some(r) = fires.room(name) else {
+                    let known: Vec<&str> = fires.rooms.iter().map(|r| r.name.as_str()).collect();
+                    return Err(format!("no room named {name:?}; rooms: {known:?}"));
+                };
+                match args.get("at") {
+                    Some(_) => vec3_arg(&args, "at")?,
+                    None => r.point(0, Vec3::new(0.5, 0.0, 0.5)),
+                }
+            };
+            let e = rooms::start_fire(world, at);
+            world
+                .resource_mut::<FireCommands>()
+                .0
+                .push(FireCommand::Ignite {
+                    at,
+                    radius: 0.5,
+                    temperature_c: 700.0,
+                });
+            Ok(json!({"room": name, "at": at.to_array(), "fire": e.to_bits()}))
         },
     )
     .register_api(
@@ -331,6 +385,7 @@ fn register_apis(app: &mut App) {
                         "visibility_m": r.visibility_m(),
                         "hrr_kw": r.hrr_w / 1000.0,
                         "out_of_openings_kw": r.ejected_w / 1000.0,
+                        "alight": r.alight,
                         "flashed_over": r.flashed_over,
                         "walls_burning": r.lining_burning,
                         "pace": r.pace,
@@ -423,6 +478,64 @@ mod tests {
             });
         app.add_plugins(FirePlugin);
         app
+    }
+
+    #[test]
+    fn a_room_set_alight_by_name_catches_and_tells_the_story() {
+        use engine_world::{Room, RoomBox, StoryEvent};
+        let mut app = app();
+        app.world.spawn((
+            Transform::from_xyz(0.0, 1.4, 0.0),
+            Room {
+                name: "inn.taproom".into(),
+                boxes: vec![RoomBox {
+                    center: Vec3::ZERO,
+                    half_extents: Vec3::new(3.0, 1.4, 2.5),
+                }],
+                indoor: true,
+                ..Default::default()
+            },
+            rooms::FireRoom {
+                pace: 4.0,
+                ..Default::default()
+            },
+        ));
+        app.update_n(3);
+        let err = engine_core::registry::call_api(
+            &mut app.world,
+            "fire.ignite_room",
+            json!({"room": "inn.cellar"}),
+        )
+        .unwrap_err();
+        assert!(err.contains("inn.taproom"), "{err}");
+        let r = engine_core::registry::call_api(
+            &mut app.world,
+            "fire.ignite_room",
+            json!({"room": "inn.taproom"}),
+        )
+        .unwrap();
+        // On the floor in the middle of the room.
+        assert!(r["at"][1].as_f64().unwrap().abs() < 0.01, "{r}");
+        let mut heard = Vec::new();
+        for _ in 0..90 {
+            app.update();
+            let msgs = app.world.resource::<Messages<StoryEvent>>();
+            let mut cursor = msgs.get_cursor();
+            heard.extend(cursor.read(msgs).map(|e| (e.kind.clone(), e.place.clone())));
+        }
+        assert!(
+            heard.contains(&("room_on_fire".to_string(), "inn.taproom".to_string())),
+            "{heard:?}"
+        );
+        let room = engine_core::registry::call_api(
+            &mut app.world,
+            "fire.rooms",
+            json!({"name": "inn.taproom"}),
+        )
+        .unwrap();
+        assert!(room.to_string().contains("hrr_kw"), "{room}");
+        let hot = room["rooms"][0]["layer_c"].as_f64().unwrap_or(0.0);
+        assert!(hot > 30.0, "{room}");
     }
 
     #[test]

@@ -110,7 +110,10 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   Quintiere and Harkleroad's measured room temperatures (within 20%). `Timber` beams char
   (Butler, by the heat on them) and fall; `Flour` sacks flash into fireballs. Hot smoke at
   head height hurts (`FireVulnerable`). `FireRoom::pace` runs a building's fire faster for a
-  story. Demo: `cargo run -p showcase --example house_fire --release`.
+  story. `fire.ignite_room {"room": name}` starts a fire on a room's floor; stories hear
+  `StoryEvent`s `room_on_fire`, `room_flashover` and `beam_falls` (place: the room). Heat
+  from a burning thing reaches only its own room, and a fire indoors never lights the ground.
+  Demo: `cargo run -p showcase --example house_fire --release`.
 
 ## Contracts
 
@@ -150,7 +153,7 @@ commands.spawn((transform, Combustible { fuel_kg: 40.0, moisture: 0.3, ..default
     Charring { shrink: 0.55, ..default() }));
 ```
 
-AI bridge: `fire.ignite`, `fire.extinguish`, `fire.clear`, `fire.status`, `fire.sample`,
+AI bridge: `fire.ignite`, `fire.ignite_room`, `fire.rooms`, `fire.extinguish`, `fire.clear`, `fire.status`, `fire.sample`,
 `fire.demo`; tune `FireSettings` (spread, embers, damage, lights) and the demo live.
 
 ## Demo
@@ -232,4 +235,3 @@ a cell a step, skips 4-cell bricks with no flame within its folds' reach and sto
   embers, or know of walls: gas passes through whatever stands in the box but the ground
   and a fire's own wood.
 - Fuel from foliage instances (each grass blade or bush as fuel) once foliage exposes them.
-- Building interiors: fire spreading room to room through openings.
