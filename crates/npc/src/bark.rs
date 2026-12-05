@@ -34,6 +34,8 @@ pub enum BarkLine {
     OnIt,
     /// A companion dismissed, or leaving: "Fare you well."
     Parting,
+    /// Someone in a crowd shoved aside by a runner: "Watch it!"
+    WatchIt,
 }
 
 impl BarkLine {
@@ -49,6 +51,7 @@ impl BarkLine {
             BarkLine::WaitHere => "wait_here",
             BarkLine::OnIt => "on_it",
             BarkLine::Parting => "parting",
+            BarkLine::WatchIt => "watch_it",
         }
     }
 }

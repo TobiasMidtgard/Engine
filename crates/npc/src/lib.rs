@@ -11,6 +11,7 @@ pub mod brain;
 pub mod camp;
 pub mod combat;
 pub mod companion;
+pub mod crowd;
 pub mod days;
 pub mod demo;
 pub mod den;
@@ -237,7 +238,7 @@ impl Plugin for NpcPlugin {
                         .in_set(NpcSet::Prepare),
                     // Residents' days: after the far ones are put to rest, sharing that step's
                     // command sync (its spot claims), before the grid is warmed.
-                    (errands::hear_the_fire, days::live_days)
+                    (errands::hear_the_fire, days::live_days, crowd::move_crowds)
                         .chain_ignore_deferred()
                         .after_ignore_deferred(rest::rest_far_agents)
                         .before(nav::warm_nav)
@@ -301,6 +302,9 @@ impl Plugin for NpcPlugin {
                         .in_set(NpcSet::Show),
                 ),
             )
+            // Crowds fill their districts off the fixed step (spawning there would add a sync
+            // point to the simulation).
+            .add_systems(Update, crowd::fill_districts)
             // Re-anchoring: what NPCs and animals keep in world space follows the world.
             .add_systems(
                 PostUpdate,

@@ -1,0 +1,774 @@
+//! Crowds (wave 3, the Lowmarket): a market district full of people who stroll in twos and
+//! threes, stop at stalls, stop to talk, keep to the right, make way, are shoved aside by
+//! someone barging through, and run for the ways out when something terrible happens.
+//!
+//! Research: engine-design/rpg-gap-plan/npc-wave3-research.md (Assassin's Creed Unity's crowd
+//! tiers, Hitman's crowd zones and panic, Watch Dogs 2's relayed reactions, the pedestrian
+//! studies on groups and passing on the right, Karamouzas et al.'s time-to-collision steering).
+//!
+//! * A [`CrowdDistrict`] (a box about its transform, how many, a seed, its ways out) fills
+//!   itself with [`CrowdAgent`]s once: people with a body (an inactive [`Npc`], so they get
+//!   looks and a body as villagers do) but no fighter's mind. 60% come in groups of two to
+//!   four.
+//! * **Where they go**: a stall in the district (its [`UseSpot`] of kind `Stall` or
+//!   `Counter`: they stand before it a while and look), else somewhere in the district. The
+//!   way is found on the NPC grid; groups walk abreast behind their first member.
+//! * **How they walk**: each looks a few seconds ahead and steps out of the way of whoever it
+//!   would walk into (the time-to-collision power law), passes oncoming people on the right,
+//!   and keeps its own pace (N(1.3, 0.2) m/s, slower in a bigger group).
+//! * **Detail by distance** (AC Unity's tiers): within [`NEAR_M`] of a focus it steers every
+//!   step, within [`MID_M`] ten times a second, beyond four times; between, it keeps going the
+//!   way it was.
+//! * **The player**: barging into someone at a run shoves them aside, they stumble and shout
+//!   after you ("Watch it!", [`BarkLine::WatchIt`]) and give you a wide berth for a while.
+//! * **Panic** (Hitman's nested zones): a loud noise (a shot, a crash, a scream: a
+//!   [`NoiseEvent`] of [`PANIC_LOUD`] m or more), a blow or a death in the district. Within
+//!   [`COWER_M`] they cower first; within [`FLEE_M`] they run for the way out away from it;
+//!   within [`ALERT_M`] they stop and stare; and fright spreads: a calm one near someone
+//!   running joins them a moment later (Watch Dogs 2). A frightened district stays frightened
+//!   ([`CrowdDistrict::calm_after_s`] `None`), or calms down after that long.
+
+use std::hash::{Hash, Hasher};
+
+use bevy_platform::collections::HashMap;
+use engine_core::prelude::*;
+use engine_world::animation::{AnimationParams, AnimationTrigger};
+use engine_world::{
+    DamageEvent, Died, Ground, LocomotionState, MoveIntent, NoiseEvent, SimulationFocus, SpotKind,
+    UseSpot, Water,
+};
+
+use crate::agent::{Npc, NpcMotor};
+use crate::bark::{BarkLine, Barks};
+use crate::nav::{NavAgent, NavGrid};
+use crate::rest::Resting;
+use crate::world_model::TacticalWorld;
+
+/// Steering every step within this of a focus (m) ...
+pub const NEAR_M: f64 = 12.0;
+/// ... ten times a second within this, four times a second beyond.
+pub const MID_M: f64 = 40.0;
+/// How far ahead (s) it looks for someone to walk into, and how far round (m).
+const HORIZON_S: f32 = 3.0;
+const LOOK_M: f64 = 5.0;
+/// A body's radius for keeping apart (m).
+const BODY_R: f32 = 0.32;
+/// Noises at least this loud (their radius, m) frighten a crowd.
+pub const PANIC_LOUD: f32 = 40.0;
+/// Hitman's zones about what frightened them (m): cower, run, stop and stare.
+pub const COWER_M: f64 = 5.0;
+pub const FLEE_M: f64 = 25.0;
+pub const ALERT_M: f64 = 45.0;
+/// Fright spreads to the calm this near someone running (m), after a moment (s).
+const SPREAD_M: f64 = 6.0;
+const SPREAD_S: (f64, f64) = (0.3, 1.2);
+/// Barged at this speed or more (m/s), within this (m), they are shoved and stumble.
+const BARGE_MPS: f32 = 2.6;
+const BARGE_M: f64 = 0.9;
+/// How long one shoved keeps a wide berth (s).
+const ANNOYED_S: f64 = 20.0;
+/// How long at a stall (s) and in a talk (s), as ranges.
+const BROWSE_S: (f64, f64) = (8.0, 40.0);
+const CHAT_S: (f64, f64) = (10.0, 30.0);
+/// Chance two calm strollers passing near stop to talk (Skyrim's 10% within 7 m, a little
+/// closer here: the market is busy).
+const CHAT_CHANCE: f64 = 0.1;
+const CHAT_M: f64 = 2.5;
+/// The run speed `MoveIntent::direction` is a share of (the crowd's motors keep the default).
+const RUN: f32 = 4.5;
+/// Path plans a step at most (the rest wait their turn).
+const PLANS_PER_STEP: usize = 6;
+
+/// A district that keeps a crowd: a box `half` (X/Z, m) about its transform.
+#[derive(Component, Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CrowdDistrict {
+    pub name: String,
+    pub half: DVec2,
+    pub count: u32,
+    pub seed: u64,
+    /// Ways out (world points): where the frightened run.
+    pub exits: Vec<DVec3>,
+    /// A frightened district calms after this long (s); `None`: it never does while you are
+    /// there (Hitman's crowds).
+    pub calm_after_s: Option<f32>,
+    /// Filled already.
+    #[serde(skip)]
+    pub filled: bool,
+}
+
+impl Default for CrowdDistrict {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            half: DVec2::new(30.0, 30.0),
+            count: 100,
+            seed: 1,
+            exits: Vec::new(),
+            calm_after_s: None,
+            filled: false,
+        }
+    }
+}
+
+impl CrowdDistrict {
+    fn contains(&self, center: DVec3, p: DVec3) -> bool {
+        (p.x - center.x).abs() <= self.half.x && (p.z - center.z).abs() <= self.half.y
+    }
+}
+
+/// How someone in the crowd feels.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Mood {
+    #[default]
+    Calm,
+    /// Shoved: keeps a wide berth until then (world s).
+    Annoyed { until: f64 },
+    /// Heard or saw something: stops and stares that way until then.
+    Alert { at: DVec3, until: f64 },
+    /// Running from `from` for the way out since `since`; cowering first until `cower_until`.
+    Panic {
+        from: DVec3,
+        since: f64,
+        cower_until: f64,
+    },
+}
+
+/// What it is about.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Errand {
+    /// Not decided.
+    #[default]
+    None,
+    /// Walking to a point.
+    Stroll { to: DVec3 },
+    /// At a stall (where it stands, which way it faces), until then.
+    Browse { at: DVec3, face: Vec3, until: f64 },
+    /// Talking with someone, until then.
+    Chat { with: Entity, until: f64 },
+}
+
+/// Someone in a crowd.
+#[derive(Component, Debug, Clone)]
+pub struct CrowdAgent {
+    pub district: Entity,
+    /// Its group (agents walking together share it) and its place in it (0 leads).
+    pub group: u32,
+    pub slot: u8,
+    /// Its own pace (m/s).
+    pub pace: f32,
+    pub mood: Mood,
+    pub errand: Errand,
+    /// Which way it walks now (for the next steering, and those steering round it).
+    pub heading: Vec3,
+    /// Its own random stream.
+    pub rng: u64,
+    /// When it next steers (world s) and when it may next plan a path.
+    pub next_steer: f64,
+    pub next_plan: f64,
+    /// When fright reaches it (spread from someone running near).
+    pub frightened_at: Option<(f64, DVec3)>,
+}
+
+impl CrowdAgent {
+    fn roll(&mut self) -> f64 {
+        // xorshift64*
+        let mut x = self.rng.max(1);
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.rng = x;
+        (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn between(&mut self, (a, b): (f64, f64)) -> f64 {
+        a + (b - a) * self.roll()
+    }
+
+    pub fn frightened(&self) -> bool {
+        matches!(self.mood, Mood::Panic { .. })
+    }
+}
+
+fn mix(parts: impl Hash) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    parts.hash(&mut h);
+    h.finish()
+}
+
+/// Fills every district once (in `Update`, off the fixed step: its spawns land at the
+/// frame's end and add no sync point to the simulation).
+pub(crate) fn fill_districts(
+    mut commands: Commands,
+    mut districts: Query<(Entity, &Transform, &mut CrowdDistrict)>,
+) {
+    for (de, t, mut d) in &mut districts {
+        if d.filled {
+            continue;
+        }
+        d.filled = true;
+        let c = t.translation;
+        let mut k = 0u32;
+        let mut group = 0u32;
+        while k < d.count {
+            let h = mix((d.seed, &d.name, group));
+            let r = |salt: u64| (mix((h, salt)) >> 11) as f64 / (1u64 << 53) as f64;
+            // 60% in groups of two to four (Moussaïd et al.: most walk with someone).
+            let size = if r(1) < 0.6 {
+                2 + (r(2) * 3.0) as u32
+            } else {
+                1
+            }
+            .min(d.count - k);
+            let at = c + DVec3::new(
+                (r(3) * 2.0 - 1.0) * d.half.x * 0.9,
+                0.0,
+                (r(4) * 2.0 - 1.0) * d.half.y * 0.9,
+            );
+            // Pace N(1.3, 0.2) m/s (Box-Muller), 0.05 m/s slower for each in the group.
+            let n = (-2.0 * r(5).max(1e-9).ln()).sqrt() * (std::f64::consts::TAU * r(6)).cos();
+            let pace = (1.3 + 0.2 * n - 0.05 * (size as f64 - 1.0)).clamp(0.8, 1.9) as f32;
+            for s in 0..size {
+                let off = DVec3::new(s as f64 * 0.8, 0.0, 0.0);
+                let mut e = commands.spawn((
+                    Transform::from_translation(at + off),
+                    Npc {
+                        active: false,
+                        ..Default::default()
+                    },
+                    NpcMotor {
+                        walk_speed: pace,
+                        ..Default::default()
+                    },
+                    MoveIntent::default(),
+                    LocomotionState::default(),
+                    crate::visuals::StandIn::default(),
+                    CrowdAgent {
+                        district: de,
+                        // Told apart from other districts' groups by its district's name.
+                        group: (h >> 32) as u32,
+                        slot: s as u8,
+                        pace,
+                        mood: Mood::Calm,
+                        errand: Errand::None,
+                        heading: Vec3::NEG_Z,
+                        rng: mix((h, s, "rng")) | 1,
+                        next_steer: 0.0,
+                        next_plan: r(7) * 2.0,
+                        frightened_at: None,
+                    },
+                ));
+                // No side in a fight and no fighter's eyes: nobody targets them, and they
+                // cost no looking (their own fright comes from noises, blows and deaths).
+                e.remove::<(crate::Faction, crate::skills::Perception)>();
+            }
+            k += size;
+            group += 1;
+        }
+    }
+}
+
+/// What frightens a crowd this step: where, how much (a death or a blow counts as the
+/// loudest noise).
+fn frights(
+    noise: &mut MessageReader<NoiseEvent>,
+    hurts: &mut MessageReader<DamageEvent>,
+    died: &mut MessageReader<Died>,
+) -> Vec<DVec3> {
+    let mut out: Vec<DVec3> = noise
+        .read()
+        .filter(|n| n.radius >= PANIC_LOUD)
+        .map(|n| n.position)
+        .collect();
+    out.extend(hurts.read().map(|h| h.point));
+    out.extend(died.read().map(|d| d.point));
+    out
+}
+
+type PlayerItem = (&'static Transform, Option<&'static LocomotionState>);
+
+#[derive(bevy_ecs::system::SystemParam)]
+pub(crate) struct CrowdWorld<'w, 's> {
+    time: Res<'w, Time>,
+    nav: ResMut<'w, NavGrid>,
+    world: Res<'w, TacticalWorld>,
+    ground: Res<'w, Ground>,
+    water: Res<'w, Water>,
+    districts: Query<'w, 's, (&'static Transform, &'static CrowdDistrict), Without<CrowdAgent>>,
+    stalls: Query<'w, 's, (&'static Transform, &'static UseSpot), Without<CrowdAgent>>,
+    players: Query<'w, 's, PlayerItem, (With<SimulationFocus>, Without<CrowdAgent>)>,
+    noise: MessageReader<'w, 's, NoiseEvent>,
+    hurts: MessageReader<'w, 's, DamageEvent>,
+    died: MessageReader<'w, 's, Died>,
+    barks: ResMut<'w, Barks>,
+    triggers: MessageWriter<'w, AnimationTrigger>,
+}
+
+type AgentItem<'a> = (
+    Entity,
+    &'a Transform,
+    &'a mut CrowdAgent,
+    &'a mut MoveIntent,
+    &'a mut NavAgent,
+    Option<&'a mut AnimationParams>,
+    Has<Resting>,
+);
+
+/// What the steering sees of everyone this step (kept between steps for the space).
+#[derive(Default)]
+pub(crate) struct CrowdScratch {
+    /// Everyone: entity, where, velocity, group, frightened.
+    seen: Vec<(Entity, DVec3, Vec3, u32, bool)>,
+    cells: HashMap<(i32, i32), Vec<u32>>,
+    /// Groups' leaders: where they are and which way they go.
+    leaders: HashMap<u32, (DVec3, Vec3, f32)>,
+}
+
+const CELL: f64 = 2.5;
+
+fn cell(p: DVec3) -> (i32, i32) {
+    ((p.x / CELL).floor() as i32, (p.z / CELL).floor() as i32)
+}
+
+/// Moves every crowd (`NpcSet::Prepare`, after the residents' days, sharing their grid).
+pub(crate) fn move_crowds(
+    mut w: CrowdWorld,
+    mut agents: Query<AgentItem>,
+    mut scratch: Local<CrowdScratch>,
+) {
+    let now = w.time.elapsed_secs_f64();
+    let new_frights = frights(&mut w.noise, &mut w.hurts, &mut w.died);
+    if agents.is_empty() {
+        return;
+    }
+    let s = &mut *scratch;
+    s.seen.clear();
+    s.leaders.clear();
+    for v in s.cells.values_mut() {
+        v.clear();
+    }
+    for (e, t, a, intent, ..) in &agents {
+        let v = intent.direction * RUN;
+        let i = s.seen.len() as u32;
+        s.seen.push((e, t.translation, v, a.group, a.frightened()));
+        s.cells.entry(cell(t.translation)).or_default().push(i);
+        if a.slot == 0 {
+            s.leaders
+                .insert(a.group, (t.translation, a.heading, a.pace));
+        }
+    }
+    s.cells.retain(|_, v| !v.is_empty());
+    let players: Vec<(DVec3, Vec3)> = w
+        .players
+        .iter()
+        .map(|(t, l)| (t.translation, l.map_or(Vec3::ZERO, |l| l.velocity)))
+        .collect();
+    let stalls: Vec<(DVec3, Vec3)> = w
+        .stalls
+        .iter()
+        .filter(|(_, s)| matches!(s.kind, SpotKind::Stall | SpotKind::Counter))
+        .map(|(t, _)| {
+            let f = t.rotation * Vec3::NEG_Z;
+            (
+                t.translation,
+                Vec3::new(f.x, 0.0, f.z).normalize_or(Vec3::NEG_Z),
+            )
+        })
+        .collect();
+    let mut plans = 0usize;
+    for (me, t, mut a, mut intent, mut nav, mut anim, resting) in &mut agents {
+        if resting {
+            continue;
+        }
+        let a = &mut *a;
+        let pos = t.translation;
+        let Ok((dt, district)) = w.districts.get(a.district) else {
+            continue;
+        };
+        let center = dt.translation;
+        // Fright: what happened near, or someone running past.
+        for &f in &new_frights {
+            if !district.contains(center, f) && f.distance(pos) > ALERT_M {
+                continue;
+            }
+            let d = DVec2::new(f.x - pos.x, f.z - pos.z).length();
+            if d <= FLEE_M {
+                let cower = if d <= COWER_M { now + 1.5 } else { now };
+                a.mood = Mood::Panic {
+                    from: f,
+                    since: now,
+                    cower_until: cower,
+                };
+                a.next_steer = now;
+                nav.clear();
+            } else if d <= ALERT_M && !a.frightened() {
+                a.mood = Mood::Alert {
+                    at: f,
+                    until: now + 4.0,
+                };
+                // Some take fright anyway, a moment later.
+                if a.roll() < 0.3 {
+                    let at = now + a.between(SPREAD_S);
+                    a.frightened_at = Some((at, f));
+                }
+            }
+        }
+        if !a.frightened()
+            && a.frightened_at.is_none()
+            && let Some(&(_, p, ..)) = s
+                .seen
+                .iter()
+                .find(|x| x.4 && x.1.distance(pos) < SPREAD_M && x.0 != me)
+        {
+            let at = now + a.between(SPREAD_S);
+            a.frightened_at = Some((at, p));
+        }
+        if let Some((at, from)) = a.frightened_at
+            && now >= at
+            && !a.frightened()
+        {
+            a.mood = Mood::Panic {
+                from,
+                since: now,
+                cower_until: now,
+            };
+            a.frightened_at = None;
+            a.next_steer = now;
+            nav.clear();
+        }
+        // Moods wear off (fright too, in a district that calms).
+        match a.mood {
+            Mood::Annoyed { until } | Mood::Alert { until, .. } if now >= until => {
+                a.mood = Mood::Calm;
+            }
+            Mood::Panic { since, .. }
+                if district
+                    .calm_after_s
+                    .is_some_and(|c| now - since >= c as f64) =>
+            {
+                a.mood = Mood::Calm;
+                a.errand = Errand::None;
+                nav.clear();
+            }
+            _ => {}
+        }
+        // Barged into by someone at a run: shoved aside, stumbles, shouts.
+        if let Some(&(pp, pv)) = players.iter().find(|(p, v)| {
+            v.length() >= BARGE_MPS && DVec2::new(p.x - pos.x, p.z - pos.z).length() < BARGE_M
+        }) && !matches!(a.mood, Mood::Annoyed { .. } | Mood::Panic { .. })
+        {
+            let away = (pos - pp)
+                .with_y(0.0)
+                .normalize_or(pv.as_dvec3().normalize_or_zero());
+            let side = DVec3::new(-pv.z as f64, 0.0, pv.x as f64).normalize_or_zero();
+            let side = if (pos - pp).dot(side) >= 0.0 {
+                side
+            } else {
+                -side
+            };
+            intent.dash_to = Some(pos + (away + side).normalize_or_zero() * 1.2);
+            w.triggers.write(AnimationTrigger {
+                entity: me,
+                name: "stumble".into(),
+            });
+            w.barks.say_quietly(now, me, BarkLine::WatchIt, pos);
+            a.mood = Mood::Annoyed {
+                until: now + ANNOYED_S,
+            };
+            a.next_steer = now + 0.6;
+            continue;
+        }
+        if now < a.next_steer {
+            continue;
+        }
+        // Detail by distance from the nearest focus.
+        let near = players
+            .iter()
+            .map(|(p, _)| p.distance(pos))
+            .fold(f64::INFINITY, f64::min);
+        a.next_steer = now
+            + if near <= NEAR_M {
+                0.0
+            } else if near <= MID_M {
+                0.1
+            } else {
+                0.25
+            };
+        intent.dash_to = None;
+        let mut afraid = 0.0;
+        let mut cower = 0.0;
+        let mut talk = 0.0;
+        // What it wants: where to, how fast, which way to face when there.
+        let (goal, speed, face): (Option<DVec3>, f32, Option<Vec3>) = match a.mood {
+            Mood::Panic {
+                from, cower_until, ..
+            } => {
+                if now < cower_until {
+                    cower = 1.0;
+                    (
+                        None,
+                        0.0,
+                        Some((from - pos).as_vec3().with_y(0.0).normalize_or_zero()),
+                    )
+                } else {
+                    afraid = 1.0;
+                    // The way out furthest round from what frightened it.
+                    let out = district
+                        .exits
+                        .iter()
+                        .copied()
+                        .max_by(|x, y| {
+                            let score = |e: DVec3| e.distance(from) - 0.5 * e.distance(pos);
+                            score(*x).total_cmp(&score(*y))
+                        })
+                        .unwrap_or(pos + (pos - from).with_y(0.0).normalize_or_zero() * 40.0);
+                    (Some(out), 4.2, None)
+                }
+            }
+            Mood::Alert { at, .. } => (
+                None,
+                0.0,
+                Some((at - pos).as_vec3().with_y(0.0).normalize_or_zero()),
+            ),
+            Mood::Calm | Mood::Annoyed { .. } => {
+                // A group member walks abreast of its leader.
+                let lead = (a.slot > 0)
+                    .then(|| s.leaders.get(&a.group).copied())
+                    .flatten();
+                if let Some((lp, lh, lpace)) = lead {
+                    let right = Vec3::new(-lh.z, 0.0, lh.x).as_dvec3();
+                    let side = if a.slot % 2 == 1 {
+                        (a.slot as f64).div_euclid(2.0) + 1.0
+                    } else {
+                        -(a.slot as f64 / 2.0)
+                    };
+                    let spot = lp + right * side * 0.8 - lh.as_dvec3() * 0.2;
+                    let gap = DVec2::new(spot.x - pos.x, spot.z - pos.z).length();
+                    let sp = if gap < 0.4 {
+                        0.0
+                    } else {
+                        lpace * (1.0 + (gap as f32 * 0.3).min(0.6))
+                    };
+                    (Some(spot), sp, Some(lh))
+                } else {
+                    match a.errand {
+                        Errand::Browse { at, face, until } if now < until => {
+                            if DVec2::new(at.x - pos.x, at.z - pos.z).length() < 0.6 {
+                                (None, 0.0, Some(face))
+                            } else {
+                                (Some(at), a.pace, Some(face))
+                            }
+                        }
+                        Errand::Chat { with, until } if now < until => {
+                            talk = 1.0;
+                            let to = s
+                                .seen
+                                .iter()
+                                .find(|x| x.0 == with)
+                                .map(|x| (x.1 - pos).as_vec3().with_y(0.0).normalize_or_zero());
+                            (None, 0.0, to)
+                        }
+                        Errand::Stroll { to }
+                            if DVec2::new(to.x - pos.x, to.z - pos.z).length() > 1.0 =>
+                        {
+                            (Some(to), a.pace, None)
+                        }
+                        _ => {
+                            // Something new: a stall (2 in 3), else somewhere in the district.
+                            a.errand = if !stalls.is_empty() && a.roll() < 0.67 {
+                                let k = (a.roll() * stalls.len() as f64) as usize;
+                                let (sp, sf) = stalls[k.min(stalls.len() - 1)];
+                                let lateral =
+                                    Vec3::new(-sf.z, 0.0, sf.x).as_dvec3() * (a.roll() * 2.4 - 1.2);
+                                let at = sp + sf.as_dvec3() * 1.3 + lateral;
+                                let until = now + 1e9;
+                                Errand::Browse {
+                                    at: DVec3::new(at.x, pos.y, at.z),
+                                    face: -sf,
+                                    until,
+                                }
+                            } else {
+                                let to = center
+                                    + DVec3::new(
+                                        (a.roll() * 2.0 - 1.0) * district.half.x * 0.9,
+                                        0.0,
+                                        (a.roll() * 2.0 - 1.0) * district.half.y * 0.9,
+                                    );
+                                Errand::Stroll {
+                                    to: DVec3::new(to.x, pos.y, to.z),
+                                }
+                            };
+                            nav.clear();
+                            (None, 0.0, None)
+                        }
+                    }
+                }
+            }
+        };
+        // Arrived at a stall: it stays a while (the clock starts when it gets there).
+        if let Errand::Browse { at, face, until } = a.errand
+            && until > now + 1e8
+            && DVec2::new(at.x - pos.x, at.z - pos.z).length() < 0.6
+        {
+            let stay = a.between(BROWSE_S);
+            a.errand = Errand::Browse {
+                at,
+                face,
+                until: now + stay,
+            };
+        }
+        // Two calm strollers passing close may stop to talk.
+        if matches!(a.mood, Mood::Calm)
+            && a.slot == 0
+            && matches!(a.errand, Errand::Stroll { .. })
+            && let Some(&(other, ..)) = s.seen.iter().find(|x| {
+                x.0 != me
+                    && x.3 != a.group
+                    && !x.4
+                    && x.1.distance(pos) < CHAT_M
+                    && x.2.length() > 0.3
+            })
+        {
+            // Both sides decide alike: by the pair, not by who saw whom first.
+            let pair = if me < other { (me, other) } else { (other, me) };
+            let k = (mix((pair, (now / 10.0) as i64)) >> 11) as f64 / (1u64 << 53) as f64;
+            if k < CHAT_CHANCE {
+                let until = now + CHAT_S.0 + (CHAT_S.1 - CHAT_S.0) * k / CHAT_CHANCE;
+                a.errand = Errand::Chat { with: other, until };
+            }
+        }
+        // The way there on the grid, a few plans a step.
+        let mut dir = Vec3::ZERO;
+        if let Some(goal) = goal {
+            let replan = nav.goal.is_none_or(|g| g.distance(goal) > 1.5)
+                || (nav.path.is_empty() && now >= a.next_plan);
+            if replan && plans < PLANS_PER_STEP && now >= a.next_plan {
+                plans += 1;
+                let mut ctx = w.nav.ctx(&w.world, &w.ground, &w.water);
+                let mut path = std::mem::take(&mut nav.path);
+                let status = ctx.find_path(pos, goal, &mut |_| 0.0, &mut path);
+                nav.path = path;
+                nav.status = Some(status);
+                nav.goal = Some(goal);
+                nav.planned_at = now;
+                a.next_plan = now + 1.0;
+            }
+            let next = if a.slot > 0 && !a.frightened() {
+                Some(goal)
+            } else {
+                nav.next_waypoint(pos, 0.5).or(Some(goal))
+            };
+            if let Some(n) = next {
+                dir = (n - pos).as_vec3().with_y(0.0).normalize_or_zero();
+            }
+        }
+        let want_v = dir * speed;
+        // Out of everyone's way: the time to collision with each one near (Karamouzas, Skinner
+        // and Guy's power law), the player too, with a nudge to pass oncoming people on the
+        // right.
+        let mut push = Vec3::ZERO;
+        let berth = if matches!(a.mood, Mood::Annoyed { .. }) {
+            0.5
+        } else {
+            0.0
+        };
+        let c0 = cell(pos);
+        // (Its own group only when they touch: they walk close, abreast.)
+        let mut others: Vec<(DVec3, Vec3, f32, bool)> = Vec::new();
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                if let Some(v) = s.cells.get(&(c0.0 + dx, c0.1 + dz)) {
+                    for &i in v {
+                        let (oe, op, ov, og, _) = s.seen[i as usize];
+                        if oe != me && op.distance(pos) < LOOK_M {
+                            let kin = og == a.group && !a.frightened();
+                            others.push((op, ov, BODY_R * 2.0, kin));
+                        }
+                    }
+                }
+            }
+        }
+        for &(pp, pv) in &players {
+            if pp.distance(pos) < LOOK_M {
+                others.push((pp, pv, BODY_R * 2.0 + 0.2 + berth, false));
+            }
+        }
+        for (op, ov, r, kin) in others {
+            let x = (pos - op).as_vec3().with_y(0.0);
+            let v = want_v - ov;
+            let a2 = v.length_squared();
+            let b = x.dot(v);
+            let c = x.length_squared() - r * r;
+            if c < 0.0 {
+                // Overlapping: straight apart.
+                push += x.normalize_or(Vec3::X) * 1.5;
+                continue;
+            }
+            if kin {
+                continue;
+            }
+            let disc = b * b - a2 * c;
+            if a2 < 1e-6 || b >= 0.0 || disc <= 0.0 {
+                continue;
+            }
+            let tau = (-b - disc.sqrt()) / a2;
+            if tau <= 0.0 || tau > HORIZON_S {
+                continue;
+            }
+            // Where they would touch, pushed apart, harder the sooner.
+            let n = (x + v * tau).normalize_or_zero();
+            let k = 1.5 * (HORIZON_S - tau) / (tau * tau + 0.3) / HORIZON_S;
+            push += n * k;
+            // Oncoming: a little to the right (about 70% pass that way).
+            if dir != Vec3::ZERO && ov.normalize_or_zero().dot(dir) < -0.5 {
+                push += Vec3::new(-dir.z, 0.0, dir.x) * 0.3 * k;
+            }
+        }
+        let mut v = want_v + push.clamp_length_max(speed.max(0.6) * 1.2);
+        let top = speed.max(0.6) * 1.15;
+        v = v.clamp_length_max(top);
+        if speed == 0.0 && push.length() < 0.25 {
+            v = Vec3::ZERO;
+        }
+        intent.direction = v / RUN;
+        intent.sprint = false;
+        intent.look = face.filter(|f| *f != Vec3::ZERO && v.length() < 0.3);
+        if v.length() > 0.2 {
+            a.heading = v.normalize();
+        }
+        if let Some(an) = anim.as_deref_mut() {
+            for (name, value) in [("afraid", afraid), ("cower", cower), ("talk", talk)] {
+                if an.values.get(name).copied().unwrap_or(0.0) != value {
+                    an.set(name, value);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_random_stream_is_even_and_its_own() {
+        let mut a = CrowdAgent {
+            district: Entity::PLACEHOLDER,
+            group: 0,
+            slot: 0,
+            pace: 1.3,
+            mood: Mood::Calm,
+            errand: Errand::None,
+            heading: Vec3::NEG_Z,
+            rng: 12345,
+            next_steer: 0.0,
+            next_plan: 0.0,
+            frightened_at: None,
+        };
+        let n = 10_000;
+        let mean = (0..n).map(|_| a.roll()).sum::<f64>() / n as f64;
+        assert!((mean - 0.5).abs() < 0.02, "{mean}");
+        let x = a.between((10.0, 20.0));
+        assert!((10.0..20.0).contains(&x));
+    }
+}
