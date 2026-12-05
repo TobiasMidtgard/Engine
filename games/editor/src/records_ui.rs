@@ -62,6 +62,8 @@ pub enum View {
     Balance,
     /// The story's places on the Valley map.
     Places,
+    /// What the records, quests and dialogue still fake.
+    StandIns,
 }
 
 /// A record's fields in each file that names it (None: the file says nothing of it).
@@ -130,6 +132,7 @@ pub struct RecordsTab {
     clipboard: Option<String>,
     pub balance: crate::balance_ui::BalanceState,
     pub places_map: crate::places_ui::PlacesState,
+    pub standins: crate::standins_ui::StandinsState,
     /// Counts the catalog's rebuilds, so cached sums know when records changed.
     pub generation: u64,
 }
@@ -175,6 +178,7 @@ impl Default for RecordsTab {
             clipboard: None,
             balance: Default::default(),
             places_map: Default::default(),
+            standins: Default::default(),
             generation: 0,
         }
     }
@@ -373,6 +377,7 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             View::Changes => sheet_ui::changes(ui, &catalog, &mut tab, &mut acts),
             View::Balance => crate::balance_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             View::Places => crate::places_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
+            View::StandIns => crate::standins_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             view => table(ui, &catalog, &mut tab, &view, &mut acts),
         });
 
@@ -448,6 +453,8 @@ pub enum Act {
     RevertField(Key, String),
     /// A fix from the Problems list: one top-level field of a record set, as a draft.
     SetField(Key, String, Value),
+    /// One top-level field set (or removed) as a draft, staying where you are.
+    Draft(Key, String, Option<Value>),
 }
 
 // ------------------------------------------------------------------------- bars
@@ -637,6 +644,16 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
     {
         acts.push(Act::Show(View::Places));
     }
+    if ui
+        .selectable_label(
+            tab.view == View::StandIns,
+            RichText::new("📝  Stand-ins").size(14.0),
+        )
+        .on_hover_text("What the records, quests and dialogue still fake, for whoever writes it")
+        .clicked()
+    {
+        acts.push(Act::Show(View::StandIns));
+    }
 
     ui.add_space(14.0);
     ui.label(RichText::new("LOAD ORDER").small().color(theme::TEXT_DIM))
@@ -714,7 +731,9 @@ fn rows<'a>(catalog: &'a Catalog, view: &View, search: &str) -> Vec<&'a Rec> {
             .values()
             .filter(|r| r.sources.contains(f))
             .collect(),
-        View::Problems | View::Changes | View::Balance | View::Places => Vec::new(),
+        View::Problems | View::Changes | View::Balance | View::Places | View::StandIns => {
+            Vec::new()
+        }
     };
     out.retain(|r| matches_search(r, search));
     out
@@ -742,7 +761,9 @@ fn table(
             Some(k.clone()),
         ),
         View::File(f) => (format!("📄  {f}"), None),
-        View::Problems | View::Changes | View::Balance | View::Places => (String::new(), None),
+        View::Problems | View::Changes | View::Balance | View::Places | View::StandIns => {
+            (String::new(), None)
+        }
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(17.0).strong());
@@ -774,7 +795,7 @@ fn table(
             if !words.is_empty() {
                 ui.label(RichText::new(format!("🔍 {}", words.join("  "))).color(theme::ACCENT))
                     .on_hover_text(
-                        "Field tests in the search: >=, <=, >, <, = (contains), != and has:field",
+                        "Field tests in the search: >=, <=, >, <, = (contains), !=, has:field and no:field",
                     );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1538,7 +1559,7 @@ fn problems(ui: &mut egui::Ui, catalog: &Catalog, tab: &RecordsTab, acts: &mut V
 }
 
 /// A Problems group: its heading, what it means for the game, and the rows.
-fn group(ui: &mut egui::Ui, title: &str, why: &str, body: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn group(ui: &mut egui::Ui, title: &str, why: &str, body: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(8.0);
     egui::Frame::new()
         .fill(theme::WIDGET)
@@ -1676,7 +1697,12 @@ fn day_fixes(
     }
 }
 
-fn ref_button(ui: &mut egui::Ui, catalog: &Catalog, reference: &str, acts: &mut Vec<Act>) {
+pub(crate) fn ref_button(
+    ui: &mut egui::Ui,
+    catalog: &Catalog,
+    reference: &str,
+    acts: &mut Vec<Act>,
+) {
     let kind = reference.split('.').next().unwrap_or("");
     let label = catalog
         .by_ref(reference)
@@ -2816,6 +2842,10 @@ fn sheet_act(tab: &mut RecordsTab, catalog: &Catalog, act: Act) -> Option<(Strin
         }
         Act::DiscardNew(key) => {
             tab.new_rows.remove(&key);
+            None
+        }
+        Act::Draft(key, field, v) => {
+            sheet_ui::set_field(tab, catalog, &key, &field, v);
             None
         }
         Act::SetField(key, field, v) => {

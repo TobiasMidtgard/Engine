@@ -3656,3 +3656,43 @@ pub fn problems(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 40: Records › Stand-ins, what the Valley opening still fakes.
+pub fn standins(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(world, &[]);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("person", "harl"),
+        Step::Wait(30),
+        Step::Shot("226_before_one_stand_in_tag_per_page"),
+        records_do(|tab| {
+            tab.selected = None;
+            tab.pending.push(Act::Show(View::StandIns));
+        }),
+        Step::Wait(40),
+        Step::Shot("227_what_the_valley_still_fakes"),
+        records_do(|tab| {
+            tab.pending.push(Act::Draft(
+                ("person".into(), "harl".into()),
+                "stand_in".into(),
+                Some(false.into()),
+            ))
+        }),
+        Step::Wait(20),
+        Step::Shot("228_one_name_kept_unsaved"),
+        records_do(|tab| {
+            tab.search = "no:look category=armour".into();
+            tab.pending.push(Act::Show(View::Kind("item".into())));
+        }),
+        Step::Wait(30),
+        Step::Shot("229_armour_without_a_look"),
+    ];
+    ShotScript::new(dir, steps)
+}

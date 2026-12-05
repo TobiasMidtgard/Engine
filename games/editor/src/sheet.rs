@@ -461,8 +461,8 @@ pub fn stats<'a>(values: impl Iterator<Item = &'a Value>) -> Option<(f64, f64, f
 // ------------------------------------------------------------------------- queries
 
 /// Whether a record matches a search. Words are matched in the id, name and text fields; a
-/// word like `damage>=10`, `rarity=rare`, `skill!=blade` or `has:effect` tests one field
-/// (`=` is "contains" for text and "equals" for numbers). Every word must match.
+/// word like `damage>=10`, `rarity=rare`, `skill!=blade`, `has:effect` or `no:look` tests one
+/// field (`=` is "contains" for text and "equals" for numbers). Every word must match.
 pub fn matches(id: &str, data: &Map<String, Value>, search: &str) -> bool {
     search
         .split_whitespace()
@@ -471,7 +471,7 @@ pub fn matches(id: &str, data: &Map<String, Value>, search: &str) -> bool {
 
 /// The field tests a search holds, for the table to say what it filters.
 pub fn is_query(word: &str) -> bool {
-    word.starts_with("has:") || split_test(word).is_some()
+    word.starts_with("has:") || word.starts_with("no:") || split_test(word).is_some()
 }
 
 fn split_test(word: &str) -> Option<(&str, &str, &str)> {
@@ -491,6 +491,9 @@ fn word_matches(id: &str, data: &Map<String, Value>, word: &str) -> bool {
     let lower = word.to_lowercase();
     if let Some(f) = lower.strip_prefix("has:") {
         return data.contains_key(f);
+    }
+    if let Some(f) = lower.strip_prefix("no:") {
+        return !data.contains_key(f);
     }
     if let Some((field, op, want)) = split_test(&lower) {
         let have = if field == "id" {
@@ -724,6 +727,7 @@ mod tests {
         assert!(!matches("hatchet", d, "damage>9"));
         assert!(matches("hatchet", d, "has:skill rarity!=rare"));
         assert!(!matches("hatchet", d, "has:effect"));
+        assert!(matches("hatchet", d, "no:effect") && !matches("hatchet", d, "no:skill"));
         assert!(matches("hatchet", d, "hatch"));
         assert!(matches("hatchet", d, "id=hat"));
         assert!(!matches("hatchet", d, "armour>1"));

@@ -69,6 +69,8 @@ mod shots;
 mod show;
 mod skills_ui;
 mod snap;
+mod standins;
+mod standins_ui;
 mod states;
 mod story;
 mod theme;
@@ -194,6 +196,7 @@ fn main() {
             Some("items") => shots::items(dir),
             Some("notices") => shots::notices(dir),
             Some("problems") => shots::problems(dir),
+            Some("standins") => shots::standins(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),
