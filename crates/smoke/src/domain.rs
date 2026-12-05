@@ -31,6 +31,24 @@ pub const WALL: u8 = 1;
 /// or air indoors, out of the wind.
 pub const INDOOR: u8 = 2;
 
+/// The thickest smoke indoors is drawn and seen (by NPCs, through `Obscurance`) as, kg/m³:
+/// at the default extinction about 1.2/m, so one sees a few meters through a burning room's
+/// smoke and the flames across it. A real room's hot layer gets ten to a hundred times
+/// thicker (a hand's breadth of sight once it flashes over), which would show a player
+/// nothing but the smoke at their face; it is still all there for the air to carry, and the
+/// fire module's own smoke layer still decides who chokes and burns in it.
+pub const INDOOR_SEEN_MAX_KG_M3: f32 = 4.0e-4;
+
+/// Density as smoke is seen: no thicker than [`INDOOR_SEEN_MAX_KG_M3`] indoors (`wall` is
+/// the voxel's mark, `None` without buildings).
+pub fn seen_density(density: f32, wall: Option<u8>) -> f32 {
+    if wall == Some(INDOOR) {
+        density.min(INDOOR_SEEN_MAX_KG_M3)
+    } else {
+        density
+    }
+}
+
 /// Is voxel `i` in a wall? (`walls` empty: no buildings.)
 #[inline]
 fn walled(walls: &[u8], i: usize) -> bool {
@@ -2186,6 +2204,16 @@ mod tests {
             hole < dense * 0.5,
             "blast should clear its center: {dense} -> {hole}"
         );
+    }
+
+    #[test]
+    fn smoke_indoors_is_seen_no_thicker_than_the_cap() {
+        let thick = INDOOR_SEEN_MAX_KG_M3 * 50.0;
+        assert_eq!(seen_density(thick, Some(INDOOR)), INDOOR_SEEN_MAX_KG_M3);
+        assert_eq!(seen_density(thick, Some(AIR)), thick);
+        assert_eq!(seen_density(thick, None), thick);
+        let thin = INDOOR_SEEN_MAX_KG_M3 * 0.5;
+        assert_eq!(seen_density(thin, Some(INDOOR)), thin);
     }
 
     #[test]

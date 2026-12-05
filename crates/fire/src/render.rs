@@ -34,6 +34,10 @@ pub struct FlameInstance {
     pub pos_height: [f32; 4],
     pub shape: [f32; 4],
     pub extra: [f32; 4],
+    /// How much smoke lies between the camera and it (x: 0 clear .. 1 hidden; yzw unused).
+    /// Flames are drawn after the smoke, so the smoke in front dims them by this and the smoke
+    /// behind them doesn't.
+    pub hidden: [f32; 4],
 }
 
 #[repr(C)]
@@ -59,9 +63,10 @@ struct FireMap {
 /// Largest fire map side, texels (at 0.5 m cells, 512 m).
 const MAX_MAP: u32 = 1024;
 
-/// What the heat haze draws this frame, handed from [`FireFeature`] to [`HazeFeature`].
+/// What the heat haze or the flames draw this frame, handed from [`FireFeature`] to
+/// [`HazeFeature`] and [`FlamesFeature`].
 #[derive(Default)]
-struct HazeDraw {
+struct SpriteDraw {
     pipeline: Option<wgpu::RenderPipeline>,
     group: Option<wgpu::BindGroup>,
     count: u32,
@@ -107,7 +112,8 @@ pub struct FireFeature {
     map_valid: bool,
     count: u32,
     stats: FeatureStats,
-    haze: Arc<Mutex<HazeDraw>>,
+    haze: Arc<Mutex<SpriteDraw>>,
+    flames: Arc<Mutex<SpriteDraw>>,
     /// The fires nearest the camera, burning as gas (`volume.rs`).
     volumes: FlameVolumes,
     /// What burns near the main view's camera, for the volumes.
@@ -122,6 +128,13 @@ impl FireFeature {
     pub fn haze_feature(&self) -> HazeFeature {
         HazeFeature {
             draw: self.haze.clone(),
+        }
+    }
+
+    /// The flame sprites and embers, as their own feature drawn after the smoke.
+    pub fn flames_feature(&self) -> FlamesFeature {
+        FlamesFeature {
+            draw: self.flames.clone(),
         }
     }
 
@@ -323,6 +336,7 @@ impl FireFeature {
                     let left = 1.0 - self.volumes.plan.cover(p, true) * ground_share(flame);
                     let kind = if left < 0.05 { 2.0 } else { 0.0 };
                     self.scratch.push(FlameInstance {
+                        hidden: [0.0; 4],
                         pos_height: [rel.x, rel.y, rel.z, h.max(0.2)],
                         // Ground flames overlap a lot along a front: each one is dimmer.
                         shape: [
@@ -382,6 +396,7 @@ impl FireFeature {
                 // air: their roots fade in over a third of their height.
                 let root = if i == 0 { 0.15 } else { 0.35 };
                 self.scratch.push(FlameInstance {
+                    hidden: [0.0; 4],
                     pos_height: [rel.x, rel.y, rel.z, h],
                     shape: [
                         // No wider than about half the height: the flipbook's tongues smear
@@ -422,6 +437,7 @@ impl FireFeature {
                     let at = rel_c + dir * r * h(4).sqrt() * 0.8 + Vec3::Y * (t * r * 0.6);
                     let tall = r * (0.6 + 0.6 * h(5)) * (0.5 + grow);
                     self.scratch.push(FlameInstance {
+                        hidden: [0.0; 4],
                         pos_height: [at.x, at.y - tall * 0.4, at.z, tall],
                         shape: [tall * 0.7, fade * fade, h(6) * 113.0, 0.0],
                         extra: [dir.x * 0.4, dir.z * 0.4, fade, 0.3],
@@ -438,6 +454,7 @@ impl FireFeature {
                     continue;
                 }
                 self.scratch.push(FlameInstance {
+                    hidden: [0.0; 4],
                     pos_height: [rel.x, rel.y, rel.z, 0.0],
                     shape: [
                         // The glowing core: a few millimeters of a flake that's mostly ash.
@@ -465,6 +482,9 @@ impl FireFeature {
         self.keyed.sort_by(|a, b| b.0.total_cmp(&a.0));
         self.scratch.clear();
         self.scratch.extend(self.keyed.iter().map(|(_, i)| *i));
+        if let Some(obscurance) = world.get_resource::<engine_world::Obscurance>() {
+            veil_in_smoke(&mut self.scratch, obscurance, view.origin);
+        }
     }
 
     /// Sprites for the fires of rooms: out of openings, under ceilings, up walls.
@@ -491,6 +511,7 @@ impl FireFeature {
                 let tall = (f.height_m + f.opening_m * 0.35) * (0.55 + 0.6 * h(3) * h(3));
                 let rel = (root - origin).as_vec3();
                 self.scratch.push(FlameInstance {
+                    hidden: [0.0; 4],
                     pos_height: [rel.x, rel.y, rel.z, tall],
                     shape: [
                         (half_w * 2.0 / count as f32 * 1.8)
@@ -529,6 +550,7 @@ impl FireFeature {
                 let rel = (p - DVec3::Y * (tall as f64 + 0.05) - origin).as_vec3();
                 let a = h(4) * std::f32::consts::TAU;
                 self.scratch.push(FlameInstance {
+                    hidden: [0.0; 4],
                     pos_height: [rel.x, rel.y, rel.z, tall],
                     shape: [tall * 1.4, rolling, h(5) * 113.0, 0.0],
                     extra: [a.cos() * 1.2, a.sin() * 1.2, rolling, 0.3],
@@ -556,6 +578,7 @@ impl FireFeature {
                     let tall = (height - y0).min(0.6 + 1.2 * h(4));
                     let rel = (floor + DVec3::Y * y0 as f64 - origin).as_vec3();
                     self.scratch.push(FlameInstance {
+                        hidden: [0.0; 4],
                         pos_height: [rel.x, rel.y, rel.z, tall],
                         shape: [0.35 + 0.3 * h(5), r.lining_burning, h(6) * 113.0, 0.0],
                         extra: [0.0, 0.0, r.lining_burning, 0.35],
@@ -758,12 +781,60 @@ pub fn f16(v: f32) -> u16 {
     (h + ((mant >> 12) & 1)) as u16
 }
 
+/// How much the smoke between the camera (`origin`) and each flame hides it: flames are drawn
+/// after the smoke, so the smoke in front of a flame dims it and the smoke behind it doesn't
+/// (drawn before, the smoke veiled every flame in a smoke-filled room as if the whole room
+/// stood in front of it). Looked up a little up each flame, where its light is.
+fn veil_in_smoke(
+    instances: &mut [FlameInstance],
+    obscurance: &engine_world::Obscurance,
+    origin: DVec3,
+) {
+    // Only the smoke module's own smoke, which is drawn before the flames: fog already dims
+    // them in their shader, and foliage (also a source) is drawn and depth-tested anyway.
+    let mut smoke = obscurance.clone();
+    let others: Vec<String> = smoke
+        .names()
+        .filter(|n| *n != SMOKE_SOURCE)
+        .map(str::to_string)
+        .collect();
+    for n in &others {
+        smoke.remove(n);
+    }
+    if smoke.names().next().is_none() {
+        return;
+    }
+    let obscurance = &smoke;
+    engine_core::tasks::par_chunks_mut(instances, 64, |_, chunk| {
+        for i in chunk {
+            let base = Vec3::new(i.pos_height[0], i.pos_height[1], i.pos_height[2]);
+            let ember = i.shape[3] > 0.5 && i.shape[3] < 1.5;
+            let at = if ember {
+                base
+            } else {
+                base + Vec3::Y * i.pos_height[3] * 0.4
+            };
+            let t = obscurance.transmittance(origin, origin + at.as_dvec3());
+            // The raymarch breaks thin smoke into billows with gaps between them, so it shows
+            // a little less smoke than the simulation holds.
+            i.hidden[0] = 1.0 - t.powf(VEIL_POWER);
+        }
+    });
+}
+
+/// The name the smoke module's smoke goes by in [`engine_world::Obscurance`].
+const SMOKE_SOURCE: &str = "smoke";
+
+/// How much thinner the drawn smoke is than the simulated smoke, as a power of transmittance.
+const VEIL_POWER: f32 = 0.8;
+
 impl RenderFeature for FireFeature {
     fn name(&self) -> &str {
         "fire"
     }
 
-    /// After water and before smoke, so smoke drawn later veils the flames.
+    /// After water and before smoke: the scorched ground and the flame volumes, which smoke
+    /// drawn later veils.
     fn order(&self) -> i32 {
         40
     }
@@ -1142,8 +1213,15 @@ impl RenderFeature for FireFeature {
             }));
         }
         if let Ok(mut haze) = self.haze.lock() {
-            *haze = HazeDraw {
+            *haze = SpriteDraw {
                 pipeline: self.haze_pipeline.clone(),
+                group: self.flame_group.clone(),
+                count: self.count,
+            };
+        }
+        if let Ok(mut flames) = self.flames.lock() {
+            *flames = SpriteDraw {
+                pipeline: self.flame_pipeline.clone(),
                 group: self.flame_group.clone(),
                 count: self.count,
             };
@@ -1154,11 +1232,8 @@ impl RenderFeature for FireFeature {
         if phase != RenderPhase::Transparent {
             return;
         }
-        // The heat haze was drawn first in the transparent phase, by `HazeFeature`.
-        let flames = match (&self.flame_pipeline, &self.flame_group) {
-            (Some(p), Some(g)) if self.count > 0 => Some((p, g)),
-            _ => None,
-        };
+        // The heat haze was drawn first in the transparent phase, by `HazeFeature`; the flame
+        // sprites and embers are drawn after the smoke, by `FlamesFeature`.
         if self.map_valid
             && let (Some(p), Some(g)) = (&self.scorch_pipeline, &self.scorch_group)
         {
@@ -1166,13 +1241,8 @@ impl RenderFeature for FireFeature {
             pass.set_bind_group(1, g, &[]);
             pass.draw(0..3, 0..1);
         }
-        // The flame volumes, then the sprites of the fires farther off and the embers.
+        // The flame volumes.
         self.volumes.draw(pass);
-        if let Some((p, g)) = flames {
-            pass.set_pipeline(p);
-            pass.set_bind_group(1, g, &[]);
-            pass.draw(0..FLAME_VERTICES, 0..self.count);
-        }
     }
 
     fn stats(&self) -> FeatureStats {
@@ -1185,7 +1255,7 @@ impl RenderFeature for FireFeature {
 /// before it (water, clouds in front of the hills, rain, the fire's own scorch decal) would be
 /// erased where the air shimmers. So it draws first, and those draw over it unbent.
 pub struct HazeFeature {
-    draw: Arc<Mutex<HazeDraw>>,
+    draw: Arc<Mutex<SpriteDraw>>,
 }
 
 impl RenderFeature for HazeFeature {
@@ -1221,6 +1291,44 @@ impl RenderFeature for HazeFeature {
     }
 }
 
+/// The flame sprites and embers, drawn after the smoke: each one dimmed by the smoke between it
+/// and the camera ([`FlameInstance::hidden`]) and not by the smoke behind it, so a burning room
+/// full of smoke shows the flames at its front instead of a uniform fog.
+pub struct FlamesFeature {
+    draw: Arc<Mutex<SpriteDraw>>,
+}
+
+impl RenderFeature for FlamesFeature {
+    fn name(&self) -> &str {
+        "fire flames"
+    }
+
+    /// After the smoke (50).
+    fn order(&self) -> i32 {
+        55
+    }
+
+    fn needs_scene_copy(&self) -> bool {
+        true
+    }
+
+    fn draw(&self, phase: RenderPhase, pass: &mut wgpu::RenderPass<'_>, _ctx: &FrameContext) {
+        if phase != RenderPhase::Transparent {
+            return;
+        }
+        let Ok(flames) = self.draw.lock() else {
+            return;
+        };
+        if let (Some(p), Some(g)) = (&flames.pipeline, &flames.group)
+            && flames.count > 0
+        {
+            pass.set_pipeline(p);
+            pass.set_bind_group(1, g, &[]);
+            pass.draw(0..FLAME_VERTICES, 0..flames.count);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1231,6 +1339,49 @@ mod tests {
         for (name, src) in [("flames", FLAMES_SHADER), ("scorch", SCORCH_SHADER)] {
             validate_wgsl(name, &compose_shader(src, true)).unwrap();
         }
+    }
+
+    /// Smoke between the camera and a flame dims it; other obscurance sources (foliage,
+    /// drawn and depth-tested anyway) don't.
+    #[test]
+    fn only_the_smoke_in_front_of_a_flame_veils_it() {
+        struct Bank;
+        impl engine_world::ObscuranceQuery for Bank {
+            // A bank of smoke from z = 5 m on: a tenth of the light gets through it.
+            fn transmittance(&self, from: DVec3, to: DVec3) -> f32 {
+                if from.z.max(to.z) > 5.0 { 0.1 } else { 1.0 }
+            }
+            fn extinction(&self, _: DVec3) -> f32 {
+                0.0
+            }
+        }
+        struct Opaque;
+        impl engine_world::ObscuranceQuery for Opaque {
+            fn transmittance(&self, _: DVec3, _: DVec3) -> f32 {
+                0.0
+            }
+            fn extinction(&self, _: DVec3) -> f32 {
+                1.0
+            }
+        }
+        let mut o = engine_world::Obscurance::default();
+        o.set(SMOKE_SOURCE, Arc::new(Bank));
+        o.set("foliage", Arc::new(Opaque));
+        let flame = |z: f32| FlameInstance {
+            pos_height: [0.0, 0.0, z, 1.0],
+            shape: [0.3, 1.0, 0.0, 0.0],
+            extra: [0.0; 4],
+            hidden: [0.0; 4],
+        };
+        let origin = DVec3::new(100.0, 0.0, 0.0);
+        let mut list = vec![flame(2.0), flame(8.0)];
+        veil_in_smoke(&mut list, &o, DVec3::ZERO);
+        assert_eq!(list[0].hidden[0], 0.0);
+        assert!((list[1].hidden[0] - (1.0 - 0.1f32.powf(VEIL_POWER))).abs() < 1e-4);
+        // Instances are camera-relative: the camera's world position doesn't matter.
+        let mut moved = vec![flame(8.0)];
+        veil_in_smoke(&mut moved, &o, origin);
+        assert!(moved[0].hidden[0] > 0.5);
     }
 
     #[test]

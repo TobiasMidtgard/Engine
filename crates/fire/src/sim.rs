@@ -1060,13 +1060,24 @@ pub fn emit_outputs(
             + b.glow * 0.0002 * shape.radius * dt;
         if mass > 0.0 {
             let hot = (b.intensity).clamp(0.0, 1.0);
+            let room = rooms.room_at(center).map(|i| &rooms.rooms[i]);
+            // Indoors its smoke joins the room's hot layer: as hot as the room's gas is (a
+            // flashed-over room's, over 1000 °C, burns as it rolls: smoke.wgsl draws flames
+            // in it).
+            let layer_c = room.map_or(0.0, |r| r.layer_c(r.ambient_c) - r.ambient_c);
             smoke.write(SmokeEmission {
                 position: if b.intensity > 0.0 { top } else { center },
                 velocity: Vec3::Y * (1.0 + 4.0 * hot),
                 radius: shape.radius.max(0.3),
                 mass_kg: mass,
-                temperature_c: 150.0 + 450.0 * hot,
-                darkness: 0.6 * (1.0 - 0.5 * (c.moisture / 0.6).clamp(0.0, 1.0)),
+                temperature_c: (150.0 + 450.0 * hot).max(layer_c),
+                // Indoors the fire is short of air and its smoke is black with soot (as out
+                // of a burning room's windows).
+                darkness: if room.is_some() {
+                    0.85
+                } else {
+                    0.6 * (1.0 - 0.5 * (c.moisture / 0.6).clamp(0.0, 1.0))
+                },
             });
             emissions += 1;
         }

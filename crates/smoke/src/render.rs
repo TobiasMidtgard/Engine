@@ -84,7 +84,8 @@ struct VolumeGpu {
     density_views: [wgpu::TextureView; 2],
     light_view: wgpu::TextureView,
     glow_view: wgpu::TextureView,
-    /// How much hotter than the air the smoke is (°C), for the firelight under a plume.
+    /// How much hotter than the air the smoke is (°C), for the firelight under a plume, and
+    /// the walls of the buildings in the box (which light does not pass).
     heat: wgpu::Texture,
     /// Which bricks of [`BRICK`]³ voxels the raymarch must look in (R8, 1 = smoke may be there).
     occupancy: wgpu::Texture,
@@ -140,7 +141,7 @@ pub struct SmokeFeature {
     /// Indices into `volumes` whose smoke or shadow is in view, back to front.
     order: Vec<usize>,
     pack: Vec<[u16; 4]>,
-    pack_heat: Vec<u16>,
+    pack_heat: Vec<[u16; 2]>,
     pack_occupancy: Vec<u8>,
     frames_since_light: u32,
     stats: FeatureStats,
@@ -242,12 +243,13 @@ pub fn occupancy_reach(detail: f32) -> Option<i32> {
 pub fn pack_density(domain: &Domain, extinction_m2_kg: f32, out: &mut Vec<[u16; 4]>) {
     out.clear();
     out.reserve(domain.voxels.len());
-    for v in &domain.voxels {
+    for (i, v) in domain.voxels.iter().enumerate() {
         if v.density <= 1e-9 {
             out.push([0; 4]);
             continue;
         }
-        let sigma = v.density * extinction_m2_kg;
+        let sigma =
+            crate::domain::seen_density(v.density, domain.walls.get(i).copied()) * extinction_m2_kg;
         let albedo = v.albedo();
         out.push([
             f16(sigma),
@@ -258,15 +260,18 @@ pub fn pack_density(domain: &Domain, extinction_m2_kg: f32, out: &mut Vec<[u16; 
     }
 }
 
-/// Pack a domain's heat (°C above the air, where there is smoke) as half floats.
-pub fn pack_heat(domain: &Domain, out: &mut Vec<u16>) {
+/// Pack a domain's heat (°C above the air, where there is smoke) and its walls
+/// (`domain::AIR`, `WALL`, `INDOOR`; all air without buildings) as half floats.
+pub fn pack_heat(domain: &Domain, out: &mut Vec<[u16; 2]>) {
     out.clear();
-    out.extend(domain.voxels.iter().map(|v| {
-        if v.density <= 1e-9 {
+    out.extend(domain.voxels.iter().enumerate().map(|(i, v)| {
+        let heat = if v.density <= 1e-9 {
             0
         } else {
             f16(v.heat.clamp(0.0, 2000.0))
-        }
+        };
+        let wall = domain.walls.get(i).copied().unwrap_or(crate::domain::AIR);
+        [heat, f16(wall as f32)]
     }));
 }
 
@@ -326,7 +331,7 @@ impl SmokeFeature {
             density[1].create_view(&Default::default()),
         ];
         let heat = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("smoke heat"),
+            label: Some("smoke heat and walls"),
             size: wgpu::Extent3d {
                 width: dims.x,
                 height: dims.y,
@@ -335,7 +340,7 @@ impl SmokeFeature {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D3,
-            format: wgpu::TextureFormat::R16Float,
+            format: wgpu::TextureFormat::Rg16Float,
             usage: sampled,
             view_formats: &[],
         });
@@ -494,7 +499,7 @@ impl SmokeFeature {
             bytemuck::cast_slice(&self.pack_heat),
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(dims.x * 2),
+                bytes_per_row: Some(dims.x * 4),
                 rows_per_image: Some(dims.y),
             },
             wgpu::Extent3d {
@@ -1400,8 +1405,11 @@ mod tests {
         assert_eq!(out.len(), 64);
         let i = d.index(2, 2, 2);
         assert!(d.voxels[i].heat > 100.0);
-        assert_eq!(out[i], f16(d.voxels[i].heat));
-        assert_eq!(out[clear], 0);
+        assert_eq!(out[i], [f16(d.voxels[i].heat), 0]);
+        assert_eq!(out[clear], [0, 0]);
+        d.set_walls(1, |_| crate::domain::WALL);
+        pack_heat(&d, &mut out);
+        assert_eq!(out[clear][1], f16(1.0));
     }
 
     #[test]

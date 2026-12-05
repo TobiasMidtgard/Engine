@@ -30,12 +30,34 @@ const FIRELIT_FULL_C: f32 = 500.0;
 // Illuminance from the flames on fully hot smoke, lux.
 const FIRELIT_LUX: f32 = 300.0;
 const FLAME_COLOR: vec3<f32> = vec3<f32>(1.0, 0.42, 0.12);
+// Smoke indoors this hot (°C over the air) is a burning room's gas: flames start to roll
+// through it here (the gas of a room near flashover, ~500 °C)...
+const FLAMING_FROM_C: f32 = 450.0;
+// ...and fill it at this (a flashed-over room's, the fire module's smoke from a burning
+// room is as hot as the room's gas).
+const FLAMING_FULL_C: f32 = 800.0;
+// A building's walls, floors and roof stop light like this much smoke (1/m): a 25 cm wall
+// lets through under 1%. So smoke indoors is lit by the fire in its room and what comes in at
+// the open doors and windows, not by the night sky through the roof. Only for smoke indoors:
+// the smoke outside a house still sees the sky over and around it as before.
+const WALL_SIGMA: f32 = 20.0;
+
+// Walls count for the rays from this voxel (1 indoors, 0 in the open).
+var<private> walled: f32 = 0.0;
 
 // Extinction (1/m) at voxel-space point `q` (0 outside the box).
 fn sigma_at(q: vec3<f32>) -> f32 {
     let uvw = q / smoke.dims.xyz;
     if (any(uvw < vec3(0.0)) || any(uvw > vec3(1.0))) { return 0.0; }
     return textureSampleLevel(density, linear_clamp, uvw, 0.0).x;
+}
+
+// 1 where voxel-space `q` is in a wall (the heat texture's second channel: 1 in a wall, 2
+// indoors, 0 in the open), else 0.
+fn wall_at(q: vec3<f32>) -> f32 {
+    if (walled == 0.0 || any(q < vec3(0.0)) || any(q >= smoke.dims.xyz)) { return 0.0; }
+    let w = textureLoad(heat, vec3<i32>(floor(q)), 0).y;
+    return select(0.0, 1.0, abs(w - 1.0) < 0.5);
 }
 
 // Optical depth from the edge of the voxel at voxel-space `q` along unit `dir`, with steps that
@@ -48,7 +70,10 @@ fn optical_depth(q: vec3<f32>, dir: vec3<f32>, steps: i32, first: f32, growth: f
     var p = q + dir * (0.5 + first * 0.5);
     for (var i = 0; i < steps; i++) {
         if (any(p < vec3(-1.0)) || any(p > smoke.dims.xyz + vec3(1.0))) { break; }
-        tau += sigma_at(p) * step;
+        // Walls are a voxel or two thick: looked for twice a step, so a long step can't
+        // pass over one.
+        let wall = max(wall_at(p), wall_at(p - dir * (step * 0.5)));
+        tau += (sigma_at(p) + wall * WALL_SIGMA) * step;
         p += dir * step;
         step *= growth;
     }
@@ -61,6 +86,7 @@ fn cs_light(@builtin(global_invocation_id) id: vec3<u32>) {
     if (any(id >= dims)) { return; }
     let q = vec3<f32>(id) + 0.5;
     let cell = smoke.min_rel.w;
+    walled = select(0.0, 1.0, abs(textureLoad(heat, vec3<i32>(id), 0).y - 2.0) < 0.5);
 
     var tau_sun = 0.0;
     let sun = frame.sun_dir.xyz;
@@ -102,5 +128,9 @@ fn cs_light(@builtin(global_invocation_id) id: vec3<u32>) {
     let hot = saturate((textureLoad(heat, vec3<i32>(id), 0).x - FIRELIT_FROM_C)
         / (FIRELIT_FULL_C - FIRELIT_FROM_C));
     glow += FLAME_COLOR * FIRELIT_LUX * hot * sqrt(hot);
-    textureStore(glow_out, id, vec4<f32>(glow / smoke.dims.w, 0.0));
+    // How much of this smoke is burning (indoors only: the smoke outside a window is lit by
+    // the window's own flames, drawn as flames). The raymarch draws flames rolling through it.
+    let flaming = walled * saturate((textureLoad(heat, vec3<i32>(id), 0).x - FLAMING_FROM_C)
+        / (FLAMING_FULL_C - FLAMING_FROM_C));
+    textureStore(glow_out, id, vec4<f32>(glow / smoke.dims.w, flaming));
 }

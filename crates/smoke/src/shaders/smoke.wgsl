@@ -77,6 +77,22 @@ fn vs_smoke(@builtin(vertex_index) i: u32) -> VsOut {
     return out;
 }
 
+// Flames burning in a room's smoke (smoke_light.wgsl marks where): the size of their noise
+// (m), how fast they rise (m/s), and their colors where they are thin and where they are bright.
+const FLAMES_TILE: f32 = 3.0;
+const FLAMES_RISE: f32 = 1.4;
+const FLAMES_DIM: vec3<f32> = vec3<f32>(1.0, 0.3, 0.06);
+const FLAMES_BRIGHT: vec3<f32> = vec3<f32>(1.0, 0.6, 0.24);
+
+// Brightness of flames in exposed units, as the flame sprites have it (flames.wgsl,
+// `flame_peak`): physically about 10 000 cd/m², kept between a little over the scene's white
+// and a few stops above it.
+fn burning_peak() -> f32 {
+    let stops = log2(max(9000.0 * frame.exposure.x, 1e-6));
+    let raised = -0.6 + log2(1.0 + exp2(stops + 0.6));
+    return exp2(1.0 - log2(1.0 + exp2(1.0 - raised)));
+}
+
 fn hg(cos_t: f32, g: f32) -> f32 {
     let g2 = g * g;
     return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * cos_t, 1e-4), 1.5));
@@ -216,6 +232,8 @@ fn fs_smoke(in: VsOut) -> @location(0) vec4<f32> {
 
     var transmittance = 1.0;
     var color = vec3(0.0);
+    // Light of flames burning in the smoke itself, in exposed units (see `burning_peak`).
+    var emit = vec3(0.0);
     var t_weighted = 0.0;
     let spin = step_jitter(in.clip.xy, frame.time.w);
     var t = t0 + ds * spin;
@@ -343,11 +361,23 @@ fn fs_smoke(in: VsOut) -> @location(0) vec4<f32> {
             var sky = 0.35 * amb_up * (exp(-light.y) + ms * exp(-light.y * 0.15));
             sky += 0.4 * amb_side * (exp(-light.w) + ms * exp(-light.w * 0.15));
             sky += 0.25 * amb_down * (exp(-light.z * 0.6) + ms * exp(-light.z * 0.12));
-            let glow = textureSampleLevel(glow_tex, linear_clamp, uvw, 0.0).rgb * smoke.dims.w;
+            let lit_by = textureSampleLevel(glow_tex, linear_clamp, uvw, 0.0);
+            let glow = lit_by.rgb * smoke.dims.w;
             inscatter = (inscatter + tint * sky) * crease + tint * glow * (0.25 * INV_PI);
             let step_t = exp(-sigma * ds);
             let absorbed = transmittance * (1.0 - step_t);
             color += inscatter * absorbed;
+            if (lit_by.a > 0.01) {
+                // A burning room's gas: flames roll through it. Tongues stretched upright that
+                // rise and wander (the detail noise, squashed and scrolled up), bright where
+                // they are and the soot between them glowing dull red.
+                let fp = (tiling_pos(p) - drift) * vec3<f32>(1.0, 0.4, 1.0)
+                    - vec3<f32>(0.0, frame.time.x * FLAMES_RISE, 0.0);
+                let fl = textureSampleLevel(detail_tex, linear_repeat, fp / FLAMES_TILE, 0.0);
+                let tongue = smoothstep(0.5, 0.78, fl.g * 0.55 + fl.b * 0.3 + fl.a * 0.15);
+                let hue = mix(FLAMES_DIM, FLAMES_BRIGHT, tongue);
+                emit += hue * (lit_by.a * mix(0.03, 1.0, tongue * tongue)) * absorbed;
+            }
             t_weighted += absorbed * t;
             transmittance *= step_t;
             if (transmittance < 0.004) { break; }
@@ -360,6 +390,7 @@ fn fs_smoke(in: VsOut) -> @location(0) vec4<f32> {
     // Fog between the camera and the smoke (at its weighted depth) veils it like anything else.
     let rel_mid = dir * (t_weighted / alpha);
     let veil = surface_fog(rel_mid);
-    let lit = pre_expose(color) * veil.transmittance + veil.inscatter * alpha;
+    let lit = (pre_expose(color) + emit * burning_peak()) * veil.transmittance
+        + veil.inscatter * alpha;
     return vec4<f32>(max(lit, vec3(0.0)), alpha);
 }

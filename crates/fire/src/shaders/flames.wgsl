@@ -8,6 +8,7 @@ struct FlameInstance {
     pos_height: vec4<f32>, // camera-relative base (flames) or center (embers), height (m)
     shape: vec4<f32>,      // half-width (m), intensity 0..1, seed, kind (0 flame, 1 ember, 2 a flame a flame volume shows: only its heat haze is drawn)
     extra: vec4<f32>,      // flames: lean x, lean z (m per m of height), heat, root fade; embers: velocity xyz, heat
+    hidden: vec4<f32>,     // x: how much smoke lies between the camera and it (0 clear .. 1 hidden)
 };
 
 @group(1) @binding(0) var<storage, read> instances: array<FlameInstance>;
@@ -29,6 +30,7 @@ struct VsOut {
     @location(4) @interpolate(flat) pixels_per_m: f32, // screen pixels per meter at the flame
     @location(5) @interpolate(flat) base: vec3<f32>,   // flames: camera-relative base
     @location(6) @interpolate(flat) lean: vec2<f32>,   // flames: lean x, z (m per m of height)
+    @location(7) @interpolate(flat) seen: f32,         // how much of it shows through the smoke in front
 };
 
 // Linear sRGB color of a blackbody at `kelvin`, normalized to luminance 1.
@@ -102,6 +104,7 @@ fn flame_vertex(inst: FlameInstance, c: vec2<f32>, grow: f32, widen: f32) -> VsO
     out.pixels_per_m = frame.proj[1].y * 0.5 * frame.viewport.y / d;
     out.base = base;
     out.lean = lean.xz;
+    out.seen = 1.0 - inst.hidden.x;
     return out;
 }
 
@@ -150,6 +153,7 @@ fn vs_flame(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     out.size = vec2<f32>(w, len);
     out.rel = p;
     out.pixels_per_m = 0.0;
+    out.seen = 1.0 - inst.hidden.x;
     return out;
 }
 
@@ -251,10 +255,14 @@ fn flame_volume(in: VsOut, seed: f32, t: f32) -> vec2<f32> {
 // Brightness of a flame's hottest gas, in exposed units: physically about 10 000 cd/m², but
 // kept between a little over the scene's white (so flames show by day) and a few stops above
 // it (so at night they're yellow-white at the core and orange through the body, not a white
-// smear).
-fn flame_peak(intensity: f32) -> f32 {
-    let stops = log2(max(9000.0 * frame.exposure.x, 1e-6));
-    let lo = -0.6;
+// smear). `seen` is the share of its light that gets through the smoke in front of it, taken
+// off before that cap: a flame is so much brighter than the smoke around it that it still
+// shows through smoke that hides everything else in the room, dimmed, and fades
+// out only deep in it.
+fn flame_peak(intensity: f32, seen: f32) -> f32 {
+    let through = log2(max(seen, 1e-6));
+    let stops = log2(max(9000.0 * frame.exposure.x, 1e-6)) + through;
+    let lo = -0.6 + through;
     let hi = 1.0;
     // Smooth max with lo, then smooth min with hi.
     let raised = lo + log2(1.0 + exp2(stops - lo));
@@ -280,7 +288,7 @@ fn fs_flame(in: VsOut) -> @location(0) vec4<f32> {
         let flick = 0.75 + 0.25 * sin(t * 23.0 + seed * 40.0);
         // Glowing coal (cd/m²) spread over its streak: bright against the night, faint
         // against a daylit sky.
-        let v = 40000.0 * heat * flick * core * intensity * frame.exposure.x;
+        let v = 40000.0 * heat * flick * core * intensity * frame.exposure.x * in.seen;
         // One right by the lens would be a blur out of focus: it fades out within a meter or so
         // instead of glaring across the frame.
         let near = smoothstep(0.4, 1.6, view_depth(in.rel));
@@ -315,13 +323,13 @@ fn fs_flame(in: VsOut) -> @location(0) vec4<f32> {
     let body = smoothstep(0.2, 0.42, heat);
     // Deep red where the gas is cooling, through orange to yellow in the hottest gas.
     let kelvin = mix(1150.0, 2150.0, pow(heat, 1.4));
-    let glow = flame_peak(intensity) * pow(heat, 2.6) * body;
+    let glow = flame_peak(intensity, in.seen) * pow(heat, 2.6) * body;
     let c = blackbody(kelvin) * glow;
 
     // Soot over the tips: dark smoke lit only by the sky and the fire under it.
     let soot_a = saturate(soot * 1.4) * 0.45 * saturate(intensity * 2.0);
     let soot_c = pre_expose(sky_ambient(vec3<f32>(0.0, 1.0, 0.0))) * 0.04
-        + blackbody(1300.0) * flame_peak(intensity) * 0.015;
+        + blackbody(1300.0) * flame_peak(intensity, in.seen) * 0.015;
     // A flame is mostly emission, but bright enough to hide part of what's behind it, other
     // flames included (so dozens of overlapping sprites in a fire front don't add up to a
     // washed-out cream). Only the hot core: thin edges stay see-through (no dark rims by day).
@@ -329,8 +337,11 @@ fn fs_flame(in: VsOut) -> @location(0) vec4<f32> {
     // Fog dims the light and lays its own glow over only what the flame covers: the clear
     // gas round its tongues adds no second helping of fog (pale halos at night).
     let fog = surface_fog(in.rel);
-    let col = ((c + soot_c * soot_a) * fog.transmittance + fog.inscatter * cover) * fade;
-    return vec4<f32>(col, cover * fade);
+    // Drawn after the smoke: the smoke in front of it dims it (its light already, in
+    // `flame_peak`; its soot and what it covers here), the smoke behind it is covered like
+    // anything else.
+    let col = (c * fog.transmittance + (soot_c * soot_a * fog.transmittance + fog.inscatter * cover) * in.seen) * fade;
+    return vec4<f32>(col, cover * in.seen * fade);
 }
 
 // ---------------------------------------------------------------- heat haze

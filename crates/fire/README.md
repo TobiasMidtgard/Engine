@@ -115,6 +115,10 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   room). A flour flash's fireball burns whoever stands in it (Fire damage, up to three times a
   fire's, its sack as the source). Heat
   from a burning thing reaches only its own room, and a fire indoors never lights the ground.
+  Flames and embers are drawn after the smoke, each dimmed by the smoke between it and the
+  camera only (its light before the tone cap, so a flame still shows through smoke that
+  hides the rest of the room). Smoke from a fire indoors is black and as hot as its room's
+  gas, so the smoke module draws a flashed-over room's gas burning.
   Saves keep building fires (`FireSave`, registered with `save_resource`): each room's smoke
   layer, lining, flashover and alight, every burning or burnt object (`Burning`,
   `Combustible`, `Timber` char and fallen beams, flashed `Flour`), started floor fires and

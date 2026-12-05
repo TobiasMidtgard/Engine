@@ -420,7 +420,7 @@ impl SmokeDomain {
             }
             work.sample_wind(&wind);
             work.step_sampled(&params);
-            let density = crate::obscurance::densities(&work.voxels, work.dims);
+            let density = crate::obscurance::densities(&work.voxels, &work.walls, work.dims);
             let ahead = match spare {
                 Some(mut a) => {
                     a.copy_from(&work);
@@ -1590,7 +1590,7 @@ mod tests {
             scratch.copy_from(&d.domain);
             copy_air += ms(t);
             let t = std::time::Instant::now();
-            let v = crate::obscurance::densities(&d.domain.voxels, d.domain.dims);
+            let v = crate::obscurance::densities(&d.domain.voxels, &d.domain.walls, d.domain.dims);
             copy_density += ms(t);
             drop(v);
             let t = std::time::Instant::now();

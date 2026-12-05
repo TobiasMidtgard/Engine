@@ -65,7 +65,13 @@ shadowed volumes.
   stairwells and hatches are holes, and the wind doesn't blow inside. Smoke released indoors
   gets a fine volume (0.25 m voxels) round the whole building with room above it, so a fire's
   smoke gathers under the ceiling, stays hot there, climbs the stairs and pours out of the
-  windows.
+  windows. Indoors the walls and roof keep the sky's light off it (only what comes in at the
+  openings, and the fire's own light, reach it), so a burning room's smoke is black and
+  lit orange from below, not grey. Smoke indoors hotter than about 450 °C over the air is
+  burning gas: flames roll through it (a flashed-over room). It is drawn and seen (by NPCs
+  too) no thicker than `domain::INDOOR_SEEN_MAX_KG_M3`, about a few meters of sight: a real
+  hot layer gets far thicker, a hand's breadth of sight, which would show nothing but the
+  smoke at your face.
 
 ## Contracts
 
