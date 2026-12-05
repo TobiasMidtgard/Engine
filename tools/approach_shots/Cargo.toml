@@ -12,4 +12,5 @@ engine_world.workspace = true
 engine_render.workspace = true
 engine_space.workspace = true
 engine_terrain.workspace = true
+engine_continent.workspace = true
 image.workspace = true
