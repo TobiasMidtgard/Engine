@@ -1375,6 +1375,7 @@ pub fn apply_damage(
     )>,
     mut damage: MessageWriter<DamageEvent>,
     rooms: Res<crate::rooms::RoomFires>,
+    flashes: Res<crate::rooms::DustFlashes>,
 ) {
     clock.damage_acc += clock.stepped;
     if clock.damage_acc < 0.25 {
@@ -1417,6 +1418,21 @@ pub fn apply_damage(
             let gas = rooms.rooms[i].gas_c_at(head.y.min(rooms.rooms[i].ceiling_y - 0.05));
             exposure = exposure.max(((gas - 120.0) / 480.0).clamp(0.0, 1.0));
         }
+        // Caught in a flash of dust (a flour sack bursting in the flames): the fireball
+        // engulfs whoever stands in it, worse than standing in a fire, for as long as it
+        // lasts (Old Sorrel fighting behind her sacks).
+        let mut source = None;
+        for f in &flashes.0 {
+            let d = (p + DVec3::Y * 0.9).distance(f.center) as f32;
+            let inside = 1.0 - d / (f.radius * 1.15);
+            if inside > 0.0 {
+                let hit = 1.5 + 1.5 * inside.min(1.0);
+                if hit > exposure {
+                    exposure = hit;
+                    source = f.source;
+                }
+            }
+        }
         if exposure <= 0.0 {
             continue;
         }
@@ -1427,7 +1443,7 @@ pub fn apply_damage(
             kind: DamageKind::Fire,
             point: p,
             impulse: Vec3::ZERO,
-            source: None,
+            source,
         });
     }
 }

@@ -539,6 +539,66 @@ mod tests {
     }
 
     #[test]
+    fn a_flour_sack_bursting_in_the_flames_burns_whoever_stands_by_it() {
+        use engine_world::{DamageEvent, StoryEvent};
+        let mut app = app();
+        let sack = app
+            .world
+            .spawn((
+                Transform::from_xyz(0.0, 0.3, 0.0),
+                rooms::Flour {
+                    kg: 40.0,
+                    ..Default::default()
+                },
+                Combustible {
+                    fuel_kg: 40.0,
+                    ..Default::default()
+                },
+            ))
+            .id();
+        let miller = app
+            .world
+            .spawn((
+                Transform::from_xyz(0.8, 0.0, 0.0),
+                sim::FireVulnerable::default(),
+            ))
+            .id();
+        let bystander = app
+            .world
+            .spawn((
+                Transform::from_xyz(12.0, 0.0, 0.0),
+                sim::FireVulnerable::default(),
+            ))
+            .id();
+        app.update_n(2);
+        app.world
+            .get_mut::<Combustible>(sack)
+            .unwrap()
+            .temperature_c = 400.0;
+        let (mut hurt, mut far, mut told) = (0.0, 0.0, false);
+        for _ in 0..20 {
+            app.update();
+            let msgs = app.world.resource::<Messages<DamageEvent>>();
+            for d in msgs.get_cursor().read(msgs) {
+                if d.target == miller {
+                    hurt += d.amount;
+                    assert_eq!(d.source, Some(sack));
+                } else if d.target == bystander {
+                    far += d.amount;
+                }
+            }
+            let msgs = app.world.resource::<Messages<StoryEvent>>();
+            told |= msgs
+                .get_cursor()
+                .read(msgs)
+                .any(|e| e.kind == "flour_flash" && e.target == Some(sack));
+        }
+        assert!(told, "no flour_flash story event");
+        assert!(hurt > 5.0, "the miller took {hurt}");
+        assert_eq!(far, 0.0);
+    }
+
+    #[test]
     fn in_play_a_long_line_of_fire_asks_its_ground_off_the_frame() {
         use engine_core::ecs::system::RunSystemOnce;
         engine_core::tasks::init_task_pools();

@@ -111,7 +111,9 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   (Butler, by the heat on them) and fall; `Flour` sacks flash into fireballs. Hot smoke at
   head height hurts (`FireVulnerable`). `FireRoom::pace` runs a building's fire faster for a
   story. `fire.ignite_room {"room": name}` starts a fire on a room's floor; stories hear
-  `StoryEvent`s `room_on_fire`, `room_flashover` and `beam_falls` (place: the room). Heat
+  `StoryEvent`s `room_on_fire`, `room_flashover`, `beam_falls` and `flour_flash` (place: the
+  room). A flour flash's fireball burns whoever stands in it (Fire damage, up to three times a
+  fire's, its sack as the source). Heat
   from a burning thing reaches only its own room, and a fire indoors never lights the ground.
   Demo: `cargo run -p showcase --example house_fire --release`.
 

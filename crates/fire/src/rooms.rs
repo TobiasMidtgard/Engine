@@ -1386,6 +1386,8 @@ pub struct DustFlash {
     pub center: DVec3,
     pub radius: f32,
     pub age: f32,
+    /// The sack it burst from.
+    pub source: Option<Entity>,
 }
 
 /// Dust flashes still burning.
@@ -1405,6 +1407,8 @@ pub fn flash_flour(
     mut impulse: MessageWriter<engine_world::WorldImpulse>,
     mut ignite: MessageWriter<engine_world::IgniteRequest>,
     mut smoke: MessageWriter<engine_world::SmokeEmission>,
+    mut story: MessageWriter<StoryEvent>,
+    fires: Res<RoomFires>,
 ) {
     let dt = time.delta_secs();
     flashes.0.retain_mut(|f| {
@@ -1429,6 +1433,17 @@ pub fn flash_flour(
             center: p + DVec3::Y * (r as f64 * 0.4),
             radius: r,
             age: 0.0,
+            source: Some(entity),
+        });
+        story.write(StoryEvent {
+            kind: "flour_flash".into(),
+            target: Some(entity),
+            place: fires
+                .room_at(p)
+                .map(|i| fires.rooms[i].name.clone())
+                .unwrap_or_default(),
+            amount: flour.kg as f64,
+            ..Default::default()
         });
         impulse.write(engine_world::WorldImpulse {
             center: p,
