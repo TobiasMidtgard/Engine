@@ -264,7 +264,7 @@ pub fn training(from: u32, to: u32) -> (u32, u64, u32) {
     (points, chits, points.div_ceil(5))
 }
 
-fn nice(n: f64) -> String {
+pub(crate) fn nice(n: f64) -> String {
     let n = n.round();
     if n >= 10_000.0 {
         let s = format!("{:.0}", n);

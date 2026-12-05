@@ -116,6 +116,15 @@ impl PlacesState {
         self.places.as_ref()?.get(id).map(|p| p.data.clone())
     }
 
+    /// Reads the places files (and the RPG's footprints) again if the records were reloaded.
+    pub fn read(&mut self, root: &std::path::Path, generation: u64) {
+        if self.places.is_none() || self.read_at != generation {
+            self.places = Some(places::load(root));
+            self.footprints = footprints(root);
+            self.read_at = generation;
+        }
+    }
+
     /// Every place as it is now, in file order then new ones.
     pub fn all(&self) -> Vec<(String, Map<String, Value>)> {
         let mut out: Vec<(String, Map<String, Value>)> = Vec::new();
@@ -434,11 +443,7 @@ pub fn panel(
     let root = records::records_root(world);
     let generation = tab.generation;
     let st = &mut tab.places_map;
-    if st.places.is_none() || st.read_at != generation {
-        st.places = Some(places::load(&root));
-        st.footprints = footprints(&root);
-        st.read_at = generation;
-    }
+    st.read(&root, generation);
     let used = {
         let ps = st.places.as_ref().expect("read above");
         let mut u = places::uses(catalog, ps);

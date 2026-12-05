@@ -3389,3 +3389,44 @@ pub fn skills(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 36: origins, how each character starts.
+pub fn origins(dir: impl Into<PathBuf>) -> ShotScript {
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("origin", "valley_hand"),
+        records_do(|tab| tab.raw_fields = true),
+        Step::Wait(30),
+        Step::Shot("206_before_an_origin_as_plain_fields"),
+        records_do(|tab| tab.raw_fields = false),
+        Step::Wait(30),
+        Step::Shot("207_the_valley_hand_as_it_starts"),
+        // A sheath knife added, more marks, and an hour later, unsaved.
+        records_do(|tab| {
+            let key = ("origin".to_string(), "valley_hand".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                if let Some(kit) = d.get_mut("kit").and_then(serde_json::Value::as_array_mut) {
+                    kit.push(serde_json::json!({"item": "gutting_knife", "count": 1}));
+                }
+                d.insert("marks".into(), serde_json::json!(12));
+                d.insert("start_hour".into(), serde_json::json!(6.5));
+                tab.drafts.insert(key, d);
+            }
+        }),
+        Step::Wait(30),
+        Step::Shot("208_a_knife_more_marks_and_an_hour_later"),
+        records_do(|tab| tab.drafts.clear()),
+        records_pick("origin", "raft_runner"),
+        Step::Wait(30),
+        Step::Shot("209_the_raft_runner_and_its_checks"),
+    ];
+    ShotScript::new(dir, steps)
+}

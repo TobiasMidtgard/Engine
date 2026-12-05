@@ -41,6 +41,7 @@ mod matrix;
 mod measure;
 mod models;
 mod ojson;
+mod origins_ui;
 mod outline;
 mod partition;
 mod people_ui;
@@ -187,6 +188,7 @@ fn main() {
             Some("loot_shops") => shots::loot_shops(dir),
             Some("valley_day") => shots::valley_day(dir),
             Some("skills") => shots::skills(dir),
+            Some("origins") => shots::origins(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

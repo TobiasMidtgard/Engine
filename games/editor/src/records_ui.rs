@@ -1687,7 +1687,7 @@ fn details(
             });
     }
 
-    if rec.kind == "loot" || rec.kind == "skill" {
+    if rec.kind == "loot" || rec.kind == "skill" || rec.kind == "origin" {
         ui.add_space(4.0);
         ui.checkbox(&mut tab.raw_fields, "Show as plain fields")
             .on_hover_text("The record's fields as they are in the file, without its own editor");
@@ -1706,6 +1706,20 @@ fn details(
     let skill = rec.kind == "skill" && !tab.raw_fields;
     if skill {
         crate::skills_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &mut tab.skill);
+    }
+    let origin = rec.kind == "origin" && !tab.raw_fields;
+    if origin {
+        let st = &mut tab.places_map;
+        st.read(&records::records_root(world), tab.generation);
+        let places: Vec<(String, String)> = st
+            .all()
+            .into_iter()
+            .map(|(id, d)| {
+                let name = crate::places::name_of(&d);
+                (id, name)
+            })
+            .collect();
+        crate::origins_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &places, acts);
     }
 
     // The fields.
@@ -1743,6 +1757,9 @@ fn details(
                     continue;
                 }
                 if skill && crate::skills_ui::FIELDS.contains(&k.as_str()) {
+                    continue;
+                }
+                if origin && crate::origins_ui::FIELDS.contains(&k.as_str()) {
                     continue;
                 }
                 let source = rec.field_sources.get(&k).cloned().unwrap_or_default();
