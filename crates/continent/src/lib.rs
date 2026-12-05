@@ -62,6 +62,22 @@ const ROAD_BATTER_M: f64 = 80.0;
 /// A river's valley sides rise no steeper than this beyond its flood plain (rise over run,
 /// about 22°): a river cut deep through hills runs in a broad valley, not a slot.
 const VALLEY_WALL: f64 = 0.4;
+/// A river's broad valley: the ground falls to its flood plain no steeper than this on average
+/// (rise over run, about 8.5°), over a run that grows with how deep the river lies under the
+/// ground around (a river through a plain has low banks, one through hills a wide valley).
+const BROAD_SLOPE: f64 = 0.15;
+/// The shortest and longest runs of a broad valley's sides, m.
+const BROAD_RUN_M: (f64, f64) = (150.0, 3_000.0);
+/// A river's broad valley axis is its line before it meanders, a point every this many m.
+const AXIS_STEP_M: f64 = 200.0;
+/// A river's points, every this many m (it meanders).
+const RIVER_STEP_M: f64 = 10.0;
+/// A meandering river is walked down its valley this many m a step.
+const MEANDER_STEP_M: f64 = 2.0;
+/// A river meanders with a wavelength of this many of its widths (no shorter than
+/// [`MEANDER_MIN_M`]), swinging out a quarter of a wavelength either side at most.
+const MEANDER_WIDTHS: f64 = 12.0;
+const MEANDER_MIN_M: f64 = 200.0;
 /// Where a place's pad stands out over a river's flood plain, it falls to the plain this
 /// steeply (rise over run, about 34°).
 const PAD_BANK: f64 = 0.67;
@@ -225,8 +241,22 @@ pub struct Continent {
     grids: Grids,
     road_index: SegmentGrid,
     river_index: SegmentGrid,
+    /// Each river's broad valley (its line before it meanders), indexed as far as it reaches.
+    valleys: Vec<Valley>,
+    valley_index: SegmentGrid,
     race_index: SegmentGrid,
     seed: u64,
+}
+
+/// A river's broad valley: its axis (the river's line before it meanders, coarse), the flood
+/// plain's level, how far out its meanders swing (the plain is flat out to there), and how far
+/// beyond that its sides run up to the ground.
+#[derive(Debug, Clone, Default)]
+struct Valley {
+    points: Vec<DVec2>,
+    floor: Vec<f64>,
+    belt: Vec<f64>,
+    run: Vec<f64>,
 }
 
 impl std::fmt::Debug for Continent {
@@ -294,11 +324,14 @@ impl Continent {
             grids,
             road_index: SegmentGrid::default(),
             river_index: SegmentGrid::default(),
+            valleys: Vec::new(),
+            valley_index: SegmentGrid::default(),
             race_index: SegmentGrid::default(),
             seed,
             spec,
         };
-        c.rivers = c.spec.rivers.iter().map(|l| c.river(l)).collect();
+        let (rivers, valleys) = c.spec.rivers.iter().map(|l| c.river(l)).unzip();
+        (c.rivers, c.valleys) = (rivers, valleys);
         c.index_rivers();
         c.places = c
             .spec
@@ -515,6 +548,7 @@ impl Continent {
     /// The rivers' valleys (`valley`) or only their channels, banks and flood plains, cut into
     /// ground `h` at `p` (m above sea).
     fn cut_rivers(&self, p: DVec2, h: f64, valley: bool) -> f64 {
+        let h = if valley { self.broad_valleys(p, h) } else { h };
         // The lowest wall and channel floor any river puts here, then the ground rounded
         // into them once (rounding segment by segment would sink it a little each time).
         let (mut wall_min, mut floor_min) = (f64::MAX, f64::MAX);
@@ -583,6 +617,30 @@ impl Continent {
             h = h.max(shore_max).min(wall_min);
         }
         h.min(floor_min)
+    }
+
+    /// Ground `h` at `p` let down into the rivers' broad valleys: flat over the plain their
+    /// meanders swing across, then rising to the ground around (smoothly, the hills beside a
+    /// river eased down towards it rather than cut by a wall).
+    fn broad_valleys(&self, p: DVec2, h: f64) -> f64 {
+        let mut out = h;
+        for &(vi, si) in self.valley_index.near(p) {
+            let v = &self.valleys[vi as usize];
+            let (i, j) = (si as usize, si as usize + 1);
+            let (q, t) = closest_on_segment(p, v.points[i], v.points[j]);
+            let lerp = |a: &[f64]| a[i] + (a[j] - a[i]) * t;
+            let floor = lerp(&v.floor);
+            if h <= floor {
+                continue;
+            }
+            let u = q.distance(p) - lerp(&v.belt);
+            let run = lerp(&v.run);
+            if u >= run {
+                continue;
+            }
+            out = out.min(floor + (h - floor) * smoothstep(0.0, run, u));
+        }
+        out
     }
 
     /// The lowest channel floor any river has at `p`, or `f64::MAX` off their channels.
@@ -847,25 +905,54 @@ impl Continent {
         sum / n
     }
 
-    fn river(&self, l: &LineSpec) -> Line {
+    fn river(&self, l: &LineSpec) -> (Line, Valley) {
         let pts: Vec<DVec2> = l
             .points
             .iter()
             .map(|p| self.to_world(DVec2::from_array(*p)))
             .collect();
-        let mut points = lines::densify(&pts);
+        let mut axis = lines::densify_every(&pts, RIVER_STEP_M);
         // A river runs from its higher end, whichever way it was traced, and widens downstream.
-        if let (Some(&a), Some(&b)) = (points.first(), points.last())
+        if let (Some(&a), Some(&b)) = (axis.first(), axis.last())
             && self.smooth_height(b, 300.0) > self.smooth_height(a, 300.0)
         {
-            points.reverse();
+            axis.reverse();
         }
+        let s0 = lines::arc_lengths(&axis);
+        let length0 = s0.last().copied().unwrap_or(0.0).max(1.0);
+        let widths0: Vec<f64> = s0.iter().map(|d| l.width_m.at(d / length0)).collect();
+        // It meanders, except near its ends, places, fords and mill races (they stay put): a
+        // walk down its valley, `x` along the line and `y` out to its left, every 2 m.
+        let walk = self.meander_walk(&axis, &s0, &widths0);
+        let on_axis = |x: f64| {
+            let k = s0.partition_point(|&d| d < x).clamp(1, axis.len() - 1);
+            let t = ((x - s0[k - 1]) / (s0[k] - s0[k - 1]).max(1e-9)).clamp(0.0, 1.0);
+            let way = (axis[k] - axis[k - 1]).normalize_or_zero();
+            (
+                axis[k - 1] + (axis[k] - axis[k - 1]) * t,
+                DVec2::new(-way.y, way.x),
+            )
+        };
+        let every = (RIVER_STEP_M / MEANDER_STEP_M).round().max(1.0) as usize;
+        let mut picks: Vec<usize> = (0..walk.len()).step_by(every).collect();
+        if picks.last() != Some(&(walk.len() - 1)) {
+            picks.push(walk.len() - 1);
+        }
+        let xs: Vec<f64> = picks
+            .iter()
+            .map(|&i| walk[i].0.clamp(0.0, length0))
+            .collect();
+        let points: Vec<DVec2> = picks
+            .iter()
+            .zip(&xs)
+            .map(|(&i, &x)| {
+                let (at, left) = on_axis(x);
+                at + left * walk[i].1
+            })
+            .collect();
+        let widths: Vec<f64> = xs.iter().map(|x| l.width_m.at(x / length0)).collect();
         let s = lines::arc_lengths(&points);
         let length_m = s.last().copied().unwrap_or(0.0);
-        let widths: Vec<f64> = s
-            .iter()
-            .map(|d| l.width_m.at(d / length_m.max(1.0)))
-            .collect();
         // The bed runs downhill all the way: below the ground beside it, and never up again.
         let mut profile = Vec::with_capacity(points.len());
         let mut last = f64::MAX;
@@ -877,8 +964,42 @@ impl Continent {
             profile.push(bed);
             last = bed;
         }
-        let water = profile.iter().map(|b| b + RIVER_FILL_M).collect();
-        Line {
+        let water: Vec<f64> = profile.iter().map(|b| b + RIVER_FILL_M).collect();
+        // The broad valley: its axis every AXIS_STEP_M, the plain flat out over the meanders,
+        // its sides running out further the deeper the river lies under the ground around.
+        let every = (AXIS_STEP_M / RIVER_STEP_M).round().max(1.0) as usize;
+        let mut on: Vec<usize> = (0..axis.len()).step_by(every).collect();
+        if on.last() != Some(&(axis.len() - 1)) {
+            on.push(axis.len() - 1);
+        }
+        let mut valley = Valley::default();
+        let (mut i, mut w) = (0usize, 0usize);
+        for &k in &on {
+            let x = s0[k];
+            // The river's own water where it comes level with this point of the valley.
+            while i + 1 < xs.len() && xs[i] < x {
+                i += 1;
+            }
+            // And the most its meanders swing out near here.
+            let reach = 0.75 * (MEANDER_WIDTHS * widths0[k]).max(MEANDER_MIN_M);
+            while w < walk.len() && walk[w].0 < x - reach {
+                w += 1;
+            }
+            let swing = walk[w..]
+                .iter()
+                .take_while(|p| p.0 <= x + reach)
+                .fold(0.0f64, |m, p| m.max(p.1.abs()));
+            let half = widths0[k] * 0.5;
+            let floor = water[i] + BANK_M;
+            let deep = (self.smooth_height(axis[k], 300.0) - floor).max(0.0);
+            valley.points.push(axis[k]);
+            valley.floor.push(floor);
+            valley.belt.push(half + river_plain(half) + swing);
+            valley
+                .run
+                .push((1.5 * deep / BROAD_SLOPE).clamp(BROAD_RUN_M.0, BROAD_RUN_M.1));
+        }
+        let line = Line {
             id: l.id.clone(),
             name: l.name.clone(),
             kind: if l.kind.is_empty() {
@@ -892,7 +1013,128 @@ impl Continent {
             water,
             length_m,
             weirs: Vec::new(),
+        };
+        (line, valley)
+    }
+
+    /// A river meandering down its valley (the line `axis`, distances `s` along it, its widths
+    /// there): a walk every [`MEANDER_STEP_M`] along the river, each step as (m along the
+    /// valley's line, m out to its left).
+    fn meander_walk(&self, axis: &[DVec2], s: &[f64], widths: &[f64]) -> Vec<(f64, f64)> {
+        let n = axis.len();
+        let length = s.last().copied().unwrap_or(0.0);
+        // Where it must stay put: the places (and a mill race's, further), and the roads that
+        // cross it.
+        let mut fixed: Vec<(DVec2, f64)> = Vec::new();
+        for p in &self.spec.places {
+            let at = self.to_world(DVec2::from_array(p.at));
+            let race = self.spec.races.iter().any(|r| r.place == p.id);
+            fixed.push((at, if race { 600.0 } else { p.pad_m + 60.0 }));
         }
+        let roads: Vec<Vec<DVec2>> = self
+            .spec
+            .roads
+            .iter()
+            .map(|r| {
+                let pts: Vec<DVec2> = r
+                    .points
+                    .iter()
+                    .map(|p| self.to_world(DVec2::from_array(*p)))
+                    .collect();
+                lines::densify(&pts)
+            })
+            .collect();
+        let grid = SegmentGrid::new(
+            &roads
+                .iter()
+                .map(|r| (r.as_slice(), 40.0))
+                .collect::<Vec<_>>(),
+            1000.0,
+        );
+        let mut crossings: Vec<f64> = Vec::new();
+        for k in 0..n.saturating_sub(1) {
+            let (a, b) = (axis[k], axis[k + 1]);
+            for &(li, si) in grid.near(a) {
+                let r = &roads[li as usize];
+                let (c, d) = (r[si as usize], r[si as usize + 1]);
+                if segments_cross(a, b, c, d) {
+                    crossings.push(s[k]);
+                }
+            }
+        }
+        // How still it must be at each point (0 at a place, a ford or its ends, 1 free).
+        let calm: Vec<f64> = (0..n)
+            .map(|k| {
+                let mut calm = smoothstep(0.0, 300.0, s[k]) * smoothstep(0.0, 300.0, length - s[k]);
+                for &(at, r) in &fixed {
+                    calm *= smoothstep(r, r + 300.0, at.distance(axis[k]));
+                }
+                for &c in &crossings {
+                    calm *= smoothstep(120.0, 400.0, (s[k] - c).abs());
+                }
+                calm
+            })
+            .collect();
+        let lambda = |k: usize| (MEANDER_WIDTHS * widths[k]).max(MEANDER_MIN_M);
+        // A sine-generated curve (Langbein and Leopold, with Kinoshita's skew and flattening):
+        // the river's heading swings by up to `omega` either side of the valley's, so its loops
+        // are round and, where the swing is large, nearly close. Each river has its own rhythm,
+        // the swing and the wavelength wandering over several loops.
+        let seed = axis
+            .first()
+            .map_or(0.0, |p| (p.x * 0.013 + p.y * 0.007).sin() * 1000.0);
+        let wander = |x: f64, rate: f64, salt: f64| {
+            0.6 * (x * rate + seed * salt).sin()
+                + 0.4 * (x * rate * 2.37 + seed * salt * 1.7 + 1.0).sin()
+        };
+        let (mut x, mut y, mut k) = (0.0f64, 0.0f64, 0usize);
+        // The loops, and two slower swings under them (a loop is never quite like the last).
+        let mut phase = [seed, seed * 1.3 + 2.0, seed * 0.7 + 4.0];
+        let mut walk: Vec<(f64, f64)> = vec![(0.0, 0.0)];
+        let (mut xs, mut calms) = (vec![0.0], vec![calm[0]]);
+        while x < length && walk.len() < 4_000_000 {
+            while k + 1 < n && s[k + 1] <= x {
+                k += 1;
+            }
+            let lam = lambda(k);
+            let omega = (0.95 + 0.5 * wander(x, 1.0 / (2.3 * lam), 1.0)) * calm[k];
+            // A wavelength down the valley is a longer one along the river.
+            let o2 = omega * omega;
+            let j0 = 1.0 - o2 / 4.0 + o2 * o2 / 64.0 - o2 * o2 * o2 / 2304.0;
+            let rate = 1.0 + 0.4 * wander(x, 1.0 / (1.1 * lam), 2.0);
+            let step = std::f64::consts::TAU * MEANDER_STEP_M * j0.max(0.3) / lam;
+            phase[0] += step * rate;
+            phase[1] += step / 2.7;
+            phase[2] += step / 6.1;
+            let f = phase[0];
+            let theta = omega * f.sin()
+                + omega * o2 * (0.03 * (3.0 * f).cos() - 0.02 * (3.0 * f).sin())
+                + calm[k] * (0.4 * phase[1].sin() + 0.3 * phase[2].sin());
+            x += theta.cos() * MEANDER_STEP_M;
+            y += theta.sin() * MEANDER_STEP_M;
+            walk.push((x, y));
+            xs.push(x);
+            calms.push(calm[k]);
+        }
+        // Any drift from the valley's line taken out (a running mean over about a wavelength),
+        // and none at all where it must be still.
+        let m = walk.len();
+        let mut sum = vec![0.0; m + 1];
+        for i in 0..m {
+            sum[i + 1] = sum[i] + walk[i].1;
+        }
+        let mut k = 0usize;
+        (0..m)
+            .map(|i| {
+                while k + 1 < n && s[k + 1] <= xs[i] {
+                    k += 1;
+                }
+                let half = (lambda(k) * 1.5 / MEANDER_STEP_M) as usize;
+                let (a, b) = (i.saturating_sub(half), (i + half).min(m - 1));
+                let mean = (sum[b + 1] - sum[a]) / (b + 1 - a) as f64;
+                (walk[i].0, (walk[i].1 - mean) * calms[i])
+            })
+            .collect()
     }
 
     fn road(&self, l: &LineSpec) -> Line {
@@ -977,15 +1219,16 @@ impl Continent {
         for k in 0..n {
             let p = points[k];
             let mut best: Option<(f64, DVec2, DVec2, f64)> = None;
-            for &(li, si) in self.river_index.near(p) {
-                let r = &self.rivers[li as usize];
+            // (From the valley's axis: clear of the plain the river meanders across.)
+            for &(vi, si) in self.valley_index.near(p) {
+                let v = &self.valleys[vi as usize];
                 let (i, j) = (si as usize, si as usize + 1);
-                let (q, t) = closest_on_segment(p, r.points[i], r.points[j]);
+                let (q, t) = closest_on_segment(p, v.points[i], v.points[j]);
                 let d = q.distance(p);
-                if best.is_none_or(|b| d < b.0) {
-                    let half = (r.widths[i] + (r.widths[j] - r.widths[i]) * t) * 0.5;
-                    let along = (r.points[j] - r.points[i]).normalize_or_zero();
-                    best = Some((d, q, along, half + river_plain(half) * 0.8));
+                let belt = v.belt[i] + (v.belt[j] - v.belt[i]) * t;
+                if d < belt + 50.0 && best.is_none_or(|b| d < b.0) {
+                    let along = (v.points[j] - v.points[i]).normalize_or_zero();
+                    best = Some((d, q, along, belt));
                 }
             }
             let Some((d, q, along, keep)) = best else {
@@ -1010,18 +1253,13 @@ impl Continent {
     /// Index the rivers for [`lines`](Self::lines) and [`water`](Self::water), each as far
     /// out as its valley reaches.
     fn index_rivers(&mut self) {
+        // The channels, banks and plains (out to where their walls meet the broad valley's).
         let reach: Vec<f64> = self
             .rivers
             .iter()
             .map(|r| {
-                (0..r.points.len())
-                    .step_by(8)
-                    .map(|k| {
-                        let half = r.widths[k] * 0.5;
-                        let deep = (self.smooth_height(r.points[k], 60.0) - r.profile[k]).max(0.0);
-                        half + river_plain(half) + deep / VALLEY_WALL + 40.0
-                    })
-                    .fold(0.0, f64::max)
+                let half = r.widths.iter().copied().fold(0.0, f64::max) * 0.5;
+                half + river_plain(half) + 100.0
             })
             .collect();
         self.river_index = SegmentGrid::new(
@@ -1030,6 +1268,22 @@ impl Continent {
                 .iter()
                 .zip(&reach)
                 .map(|(r, &reach)| (r.points.as_slice(), reach))
+                .collect::<Vec<_>>(),
+            1000.0,
+        );
+        self.valley_index = SegmentGrid::new(
+            &self
+                .valleys
+                .iter()
+                .map(|v| {
+                    let reach = v
+                        .belt
+                        .iter()
+                        .zip(&v.run)
+                        .map(|(b, r)| b + r)
+                        .fold(0.0, f64::max);
+                    (v.points.as_slice(), reach + 10.0)
+                })
                 .collect::<Vec<_>>(),
             1000.0,
         );
@@ -1398,6 +1652,14 @@ fn hold_grade(s: &[f64], h: &[f64], pins: &[Option<f64>], floor: &[f64]) -> Vec<
         p[i] = best[i].clamp(p[i + 1] - lim, p[i + 1] + lim);
     }
     p
+}
+
+/// Whether segments `a..b` and `c..d` cross.
+fn segments_cross(a: DVec2, b: DVec2, c: DVec2, d: DVec2) -> bool {
+    let side = |p: DVec2, q: DVec2, r: DVec2| (q - p).perp_dot(r - p);
+    let (d1, d2) = (side(c, d, a), side(c, d, b));
+    let (d3, d4) = (side(a, b, c), side(a, b, d));
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
 }
 
 /// Width of a river's flood plain beside its channel (half width `half`), m.
