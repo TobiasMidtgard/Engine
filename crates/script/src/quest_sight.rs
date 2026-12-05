@@ -660,3 +660,220 @@ pub fn describe(a: &Json) -> String {
         None => format!("{who} go once out of sight"),
     }
 }
+
+// ------------------------------------------------------------------------------------- show
+
+/// Whether the story's sight is drawn while the script gizmos show ([`crate::ScriptGizmos`]):
+/// what each watcher sees, where people leaving are going and whether the camera holds them,
+/// and who is looking back. Unreal's AI debugger draws perception the same way. On unless
+/// this says otherwise; the editor's Story tab has the switch (👁 Sight).
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct ShowSight(pub bool);
+
+impl Default for ShowSight {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+/// Over the ground, so the lines aren't lost in it (m).
+const LIFT: f64 = 0.06;
+/// Watching: their sight. Sees the player: red.
+const WATCHING: engine_debug::Color = [1.0, 0.55, 0.1, 1.0];
+const SEES: engine_debug::Color = [1.0, 0.12, 0.1, 1.0];
+/// On their way; the ring over the head is the camera holding them (yellow) or not (grey).
+const GOING: engine_debug::Color = [0.25, 0.85, 1.0, 1.0];
+const HELD: engine_debug::Color = [1.0, 0.9, 0.15, 1.0];
+const FREE: engine_debug::Color = [0.6, 0.62, 0.66, 1.0];
+
+/// Where someone's feet and the top of their head are: a capsule body is centred on them (the
+/// editor's stand-ins); anyone else stands on their position, 1.8 m tall.
+fn feet_and_top(world: &World, e: Entity, at: DVec3) -> (DVec3, DVec3) {
+    use engine_core::prelude::Transform;
+    use engine_render::{MeshRef, MeshRenderer, Shape};
+    if let Some(MeshRenderer {
+        mesh: MeshRef::Shape(Shape::Capsule { height, .. }),
+        ..
+    }) = world.get::<MeshRenderer>(e)
+    {
+        let scale = world.get::<Transform>(e).map_or(1.0, |t| t.scale.y as f64);
+        let half = DVec3::Y * (*height as f64 * scale * 0.5);
+        return (at - half, at + half);
+    }
+    (at, at + DVec3::Y * 1.8)
+}
+
+/// Whether there is sight to draw this frame: the gizmos show, 👁 Sight is on, and someone is
+/// watching or leaving ([`draw_sight`] runs only then, as it needs the whole world).
+pub fn sight_to_draw(
+    gizmos: Option<Res<crate::ScriptGizmos>>,
+    show: Option<Res<ShowSight>>,
+    sw: Option<Res<StoryWorld>>,
+    debug: Option<Res<engine_debug::DebugDraw>>,
+) -> bool {
+    gizmos.is_some_and(|g| g.all())
+        && show.is_none_or(|s| s.0)
+        && debug.is_some()
+        && sw.is_some_and(|w| !w.watches.is_empty() || !w.leaving.is_empty())
+}
+
+/// Draws the story's sight for this frame (see [`ShowSight`]).
+pub fn draw_sight(world: &mut World) {
+    use engine_debug::{DebugDraw, DebugShape, DepthMode, ShapeStyle};
+    if !world
+        .get_resource::<crate::ScriptGizmos>()
+        .is_some_and(|g| g.all())
+        || world.get_resource::<ShowSight>().is_some_and(|s| !s.0)
+        || !world.contains_resource::<DebugDraw>()
+    {
+        return;
+    }
+    let Some((watches, leaving)) = world
+        .get_resource::<StoryWorld>()
+        .map(|w| (w.watches.clone(), w.leaving.clone()))
+    else {
+        return;
+    };
+    if watches.is_empty() && leaving.is_empty() {
+        return;
+    }
+    // The player's chest, for arrows to them.
+    let me_body = player(world).and_then(|p| {
+        let at = pos_of(world, p)?;
+        let (feet, top) = feet_and_top(world, p, at);
+        Some(feet.lerp(top, 0.6))
+    });
+    let mut shapes = Vec::new();
+    // A line drawn twice, a hand's width apart, to read at a distance.
+    type Shapes = Vec<(DebugShape, engine_debug::Color, DepthMode)>;
+    let bold = |a: DVec3, b: DVec3, c: engine_debug::Color, out: &mut Shapes| {
+        let side = (b - a).cross(DVec3::Y).normalize_or_zero() * 0.03;
+        for o in [DVec3::ZERO, side] {
+            out.push((
+                DebugShape::Line { a: a + o, b: b + o },
+                c,
+                DepthMode::Tested,
+            ));
+        }
+    };
+    let up = DVec3::Y * LIFT;
+    let mut drawn: Vec<String> = Vec::new();
+    for st in &watches {
+        if drawn.contains(&st.name) {
+            continue;
+        }
+        drawn.push(st.name.clone());
+        let Some(e) = named(world, &st.name) else {
+            continue;
+        };
+        let Some(at) = pos_of(world, e) else {
+            continue;
+        };
+        let range = st
+            .action
+            .get("range")
+            .and_then(Json::as_f64)
+            .unwrap_or(WATCH_M);
+        let rot = crate::cutscene::world_pose(world, e).map_or(Quat::IDENTITY, |t| t.rotation);
+        let fwd = (rot * -Vec3::Z).as_dvec3().with_y(0.0).normalize_or_zero();
+        let sees = sees_player(world, e, range);
+        let c = if sees { SEES } else { WATCHING };
+        let (feet, top) = feet_and_top(world, e, at);
+        // About Y by `a`: the edges of what is ahead of them, and the arc at their range.
+        let turn = |a: f64| {
+            let (s, co) = a.sin_cos();
+            DVec3::new(fwd.x * co + fwd.z * s, 0.0, -fwd.x * s + fwd.z * co)
+        };
+        let half = AHEAD_DOT.acos();
+        let o = feet + up;
+        bold(o, o + turn(half) * range, c, &mut shapes);
+        bold(o, o + turn(-half) * range, c, &mut shapes);
+        const ARC: usize = 32;
+        for i in 0..ARC {
+            let a0 = -half + 2.0 * half * i as f64 / ARC as f64;
+            let a1 = -half + 2.0 * half * (i + 1) as f64 / ARC as f64;
+            bold(o + turn(a0) * range, o + turn(a1) * range, c, &mut shapes);
+        }
+        shapes.push((
+            DebugShape::Circle {
+                center: o,
+                normal: Vec3::Y,
+                radius: SENSE_M as f32,
+            },
+            c,
+            DepthMode::Tested,
+        ));
+        if sees && let Some(p) = me_body {
+            shapes.push((
+                DebugShape::Arrow {
+                    from: top - DVec3::Y * 0.15,
+                    to: p,
+                    head: 0.4,
+                },
+                SEES,
+                DepthMode::OnTop,
+            ));
+        }
+    }
+    for l in &leaving {
+        let Some(e) = named(world, &l.who) else {
+            continue;
+        };
+        let Some(at) = pos_of(world, e) else {
+            continue;
+        };
+        let (feet, top) = feet_and_top(world, e, at);
+        if let Some(to) = l.to.map(DVec3::from_array) {
+            let to = DVec3::new(to.x, feet.y, to.z) + up;
+            bold(feet + up, to, GOING, &mut shapes);
+            shapes.push((
+                DebugShape::Circle {
+                    center: to,
+                    normal: Vec3::Y,
+                    radius: ARRIVE_M as f32,
+                },
+                GOING,
+                DepthMode::Tested,
+            ));
+        }
+        // Seen at the last check: the camera holds them here.
+        let held = l.unseen <= 0.0;
+        for r in [0.32, 0.36] {
+            shapes.push((
+                DebugShape::Circle {
+                    center: top + DVec3::Y * 0.25,
+                    normal: Vec3::Y,
+                    radius: r,
+                },
+                if held { HELD } else { FREE },
+                DepthMode::OnTop,
+            ));
+        }
+        let looking = l
+            .look_back
+            .as_ref()
+            .is_some_and(|lb| lb.until.is_some() && !lb.done);
+        if looking && let Some(p) = me_body {
+            shapes.push((
+                DebugShape::Arrow {
+                    from: top - DVec3::Y * 0.15,
+                    to: p,
+                    head: 0.4,
+                },
+                GOING,
+                DepthMode::OnTop,
+            ));
+        }
+    }
+    let mut debug = world.resource_mut::<DebugDraw>();
+    for (shape, color, depth) in &shapes {
+        debug.styled(
+            shape,
+            ShapeStyle {
+                color: *color,
+                duration: 0.0,
+                depth: *depth,
+            },
+        );
+    }
+}

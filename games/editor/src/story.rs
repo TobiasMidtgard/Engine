@@ -679,6 +679,18 @@ fn tool_bar(
         {
             tab.fit = true;
         }
+        let sight = world
+            .get_resource::<engine_script::quest_sight::ShowSight>()
+            .is_none_or(|s| s.0);
+        let b = ui.selectable_label(sight, "👁 Sight").on_hover_text(
+            "Draws the story's sight in the scene while scripts' gizmos show: what each \
+             watcher sees (orange, red once they see you), where people leaving are going, the \
+             ring over them yellow while the camera holds them there, and who looks back",
+        );
+        tab.drawn_at.insert("sight".into(), b.rect);
+        if b.clicked() {
+            world.insert_resource(engine_script::quest_sight::ShowSight(!sight));
+        }
         if let Some(doc) = &tab.doc {
             ui.separator();
             if let Some(q) = &doc.quest {

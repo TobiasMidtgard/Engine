@@ -8901,6 +8901,55 @@ const GUARD_QUEST: &str = r#"{
   ]
 }"#;
 
+/// With the script gizmos on, the story's sight is drawn: the watcher's view (two edges and
+/// an arc at its range, and the 2 m all round) in orange, red with an arrow to the player once
+/// they see them; nothing with 👁 Sight off.
+#[test]
+fn the_sight_overlay_draws_what_a_watcher_sees() {
+    use engine_debug::{DebugDraw, DepthMode};
+    let folder = Folder::new();
+    folder.write("quests/guarded.quest", GUARD_QUEST);
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.update_n(2);
+    call_api(&mut app.world, "story.quests", json!({"start": "guarded"})).unwrap();
+    app.update_n(10);
+    app.world.insert_resource(crate::ScriptGizmos {
+        show: true,
+        ..Default::default()
+    });
+    app.world.insert_resource(DebugDraw::default());
+    let lines = |app: &mut App| {
+        app.world.resource_mut::<DebugDraw>().clear();
+        crate::quest_sight::draw_sight(&mut app.world);
+        let d = app.world.resource::<DebugDraw>();
+        let c = |m| d.lines(m).map(|l| l.color).collect::<Vec<_>>();
+        (c(DepthMode::Tested), c(DepthMode::OnTop))
+    };
+    // Facing away: the view, orange, and no arrow.
+    let (ground, top) = lines(&mut app);
+    assert!(ground.len() > 60, "{}", ground.len());
+    assert!(ground.iter().all(|c| c[1] > 0.5), "not orange: {ground:?}");
+    assert!(top.is_empty());
+    app.world
+        .insert_resource(crate::quest_sight::ShowSight(false));
+    assert!(lines(&mut app).0.is_empty());
+    app.world
+        .insert_resource(crate::quest_sight::ShowSight(true));
+    // Turned round: red, and an arrow from their eyes to the player.
+    let g = crate::story::named(&mut app.world, "Guard").unwrap();
+    app.world.get_mut::<Transform>(g).unwrap().rotation =
+        engine_core::math::Quat::from_rotation_y(std::f32::consts::PI);
+    let (ground, top) = lines(&mut app);
+    assert!(ground.iter().all(|c| c[1] < 0.3), "not red: {ground:?}");
+    assert!(!top.is_empty());
+}
+
 /// A stage's `watch` says `spotted` the first time the one watching sees the player: not
 /// while they face away (the player is 10 m behind them), at once when they turn round. A
 /// step with `after` waits its seconds, and one whose stage has passed is dropped; the watch

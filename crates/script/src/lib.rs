@@ -671,6 +671,12 @@ impl Plugin for ScriptPlugin {
         .add_systems(Update, board::draw_boards.after(script_frame_system))
         .add_systems(
             Update,
+            quest_sight::sight_to_draw
+                .pipe(engine_core::schedule::queue_when(quest_sight::draw_sight))
+                .after(script_frame_system),
+        )
+        .add_systems(
+            Update,
             board::draw_profile_boards.after(board::draw_boards),
         )
         .add_systems(
