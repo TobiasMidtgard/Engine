@@ -1215,6 +1215,8 @@ pub(crate) struct AnimalWorld<'w> {
     difficulty: Res<'w, CombatDifficulty>,
     /// Tall grass and leaves to hide in, and smoke that blinds.
     obscurance: Res<'w, Obscurance>,
+    /// Howls, barks, bleats and growls for audio to voice.
+    calls: MessageWriter<'w, AnimalCall>,
 }
 
 type AnimalItem<'a> = (
@@ -1306,7 +1308,6 @@ pub(crate) fn animal_think(
     seeds: Query<&crate::seed::Seed>,
     mut triggers: MessageWriter<AnimationTrigger>,
     fold_q: Query<(Entity, &Fold, &Transform), Without<Animal>>,
-    mut calls: MessageWriter<AnimalCall>,
 ) {
     if !w.settings.enabled {
         return;
@@ -2073,7 +2074,7 @@ pub(crate) fn animal_think(
             {
                 let d = flat(to - pos).length();
                 if d < 10.0 {
-                    order_call = Some(("growl", (1.0 - d / 10.0) as f32 * 0.6 + 0.4));
+                    order_call = Some(("growl", (1.0 - d / 10.0) * 0.6 + 0.4));
                 }
             }
             if let Some(a) = anim.as_mut() {
@@ -2354,7 +2355,7 @@ pub(crate) fn animal_think(
                     entity: e,
                     name: "howl".into(),
                 });
-                calls.write(AnimalCall {
+                w.calls.write(AnimalCall {
                     entity: e,
                     position: pos + DVec3::Y * 0.8,
                     species: species.name().into(),
@@ -2366,7 +2367,7 @@ pub(crate) fn animal_think(
         }
         // What audio voices (`AnimalCall`; the NoiseEvents are what other minds hear).
         if let Some((call, urgency)) = animal_call(species, was, order_call, &mut mind, now) {
-            calls.write(AnimalCall {
+            w.calls.write(AnimalCall {
                 entity: e,
                 position: pos + DVec3::Y * species.body_height() as f64 * 0.8,
                 species: species.name().into(),
