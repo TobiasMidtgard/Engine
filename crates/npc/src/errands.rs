@@ -14,6 +14,11 @@
 //!   safe distance and watch it, the children and the old further back (a resident in a
 //!   `child` or `elder` group). Bystanders of a burning timber building in the fire services'
 //!   reports keep about 15 to 30 meters; a bucket thrower comes to 6 or 7.
+//! * A fire is heard too ([`hear_the_fire`]): a beam giving way, a room flashing over, a cloud
+//!   of flour going up (the fire module's `beam_falls`, `room_flashover` and `flour_flash`
+//!   [`StoryEvent`]s) is a crash or a bang that everyone near takes the alarm from at once,
+//!   without waiting to feel the heat, and a [`NoiseEvent`] that animals bolt from and
+//!   fighters turn to.
 //!
 //! Searching follows the stealth games' searchers (Thief's guards, Hitman's, Alien:
 //! Isolation's): a fixed list of places (the room's middle, then every hiding place in it,
@@ -24,7 +29,9 @@
 use std::hash::{Hash, Hasher};
 
 use engine_core::prelude::*;
-use engine_world::{HeatField, Indoors, PersistentId, PersistentIds, SpotKind};
+use engine_world::{
+    HeatField, Indoors, NoiseEvent, PersistentId, PersistentIds, Room, SpotKind, StoryEvent,
+};
 
 use crate::world_model::Sight;
 
@@ -300,6 +307,16 @@ pub const ALARM_PASS_M: f64 = 25.0;
 pub const ALARM_PASS_S: f64 = 1.5;
 /// A fire cold this long (seconds) is out: the alarm ends.
 pub const ALARM_END_S: f64 = 60.0;
+/// How far a fire's crash carries as an alarm (m) and as a noise, by its story word: a beam
+/// falling, a room flashing over (windows bursting, the roar), a flour cloud going up.
+pub fn crash(kind: &str) -> Option<(f64, f32)> {
+    match kind {
+        "beam_falls" => Some((30.0, 70.0)),
+        "room_flashover" => Some((30.0, 80.0)),
+        "flour_flash" => Some((45.0, 150.0)),
+        _ => None,
+    }
+}
 /// Out of the fire's way (meters from it, and no heat where it stands).
 pub const CLEAR_M: f64 = 14.0;
 /// Bystanders watch from this far (meters); the children and the old from further.
@@ -443,6 +460,57 @@ pub(crate) fn mix(parts: impl Hash) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     parts.hash(&mut h);
     h.finish()
+}
+
+/// A fire is heard: everyone within [`crash`]'s reach of a beam falling, a room flashing over
+/// or a flour cloud going up takes the alarm at once (from where it happened), and the crash
+/// is a [`NoiseEvent`] for animals and fighters. Before the residents' day
+/// (`FixedUpdate`, `NpcSet::Prepare`).
+pub(crate) fn hear_the_fire(
+    mut story: MessageReader<StoryEvent>,
+    time: Res<Time>,
+    things: Query<&GlobalTransform>,
+    rooms: Query<(&Room, &GlobalTransform)>,
+    mut residents: Query<(&Transform, &mut crate::days::ResidentState)>,
+    mut noise: MessageWriter<NoiseEvent>,
+) {
+    let now = time.elapsed_secs_f64();
+    for ev in story.read() {
+        let Some((reach, loud)) = crash(&ev.kind) else {
+            continue;
+        };
+        // Where: the beam or the sack, else the room's middle.
+        let at = ev
+            .target
+            .and_then(|t| things.get(t).ok())
+            .map(|g| g.translation())
+            .or_else(|| {
+                rooms
+                    .iter()
+                    .find(|(r, _)| !ev.place.is_empty() && r.name == ev.place)
+                    .and_then(|(r, g)| {
+                        let b = r.boxes.first()?;
+                        Some(g.transform_point(b.center.as_dvec3()))
+                    })
+            });
+        let Some(at) = at else {
+            continue;
+        };
+        noise.write(NoiseEvent {
+            position: at,
+            radius: loud,
+            source: ev.target,
+        });
+        for (t, mut st) in &mut residents {
+            if t.translation.distance(at) > reach {
+                continue;
+            }
+            match st.alarm.as_mut() {
+                Some(a) => a.burning = now,
+                None => st.alarm = Some(Alarm::new(at, now)),
+            }
+        }
+    }
 }
 
 #[cfg(test)]

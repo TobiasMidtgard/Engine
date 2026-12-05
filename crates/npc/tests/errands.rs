@@ -2,7 +2,8 @@
 //! search the tavern room by room and find the one hiding behind the bar only from beside it,
 //! and tail the hand down the road at a distance; villagers run out of a burning house, a third
 //! of them fetch water from the well and throw it, and the rest stand back and watch, the
-//! children further off.
+//! children further off; a beam falling or a room flashing over is heard, and everyone near
+//! takes the alarm at once.
 
 use engine_core::prelude::*;
 use engine_core::time::TimeSource;
@@ -425,4 +426,91 @@ fn villagers_run_out_of_a_burning_house_fetch_water_from_the_well_and_the_rest_s
     app.world.resource_mut::<HeatField>().grid.fill(0.0);
     steps(&mut app, errands::ALARM_END_S + 3.0);
     assert!(folk.iter().all(|&e| state(&app, e).alarm.is_none()));
+}
+
+#[derive(Resource, Default)]
+struct Heard(Vec<(DVec3, f32)>);
+
+fn hear(mut r: MessageReader<engine_world::NoiseEvent>, mut heard: ResMut<Heard>) {
+    heard.0.extend(r.read().map(|n| (n.position, n.radius)));
+}
+
+#[test]
+fn a_falling_beam_or_a_flashover_is_heard_and_everyone_near_takes_the_alarm_at_once() {
+    let mut app = app();
+    app.init_resource::<Heard>();
+    app.add_systems(Last, hear);
+    let _focus = hand(&mut app, DVec3::new(0.0, 0.0, 30.0));
+    let beam = app
+        .world
+        .spawn(Transform::from_translation(DVec3::new(0.0, 3.0, 0.0)))
+        .id();
+    app.world.spawn((
+        Transform::from_translation(DVec3::new(100.0, 0.0, 0.0)),
+        Room {
+            name: "valley.barn".into(),
+            boxes: vec![engine_world::RoomBox {
+                center: Vec3::new(0.0, 2.0, 0.0),
+                half_extents: Vec3::new(5.0, 2.0, 4.0),
+            }],
+            ..Default::default()
+        },
+    ));
+    let folk = |app: &mut App, name: &str, at: DVec3| {
+        app.world
+            .spawn((
+                Transform::from_translation(at),
+                Resident::new(format!("npc.{name}"), Schedule::default()),
+            ))
+            .id()
+    };
+    let near = folk(&mut app, "near", DVec3::new(8.0, 0.0, 6.0));
+    let far = folk(&mut app, "far", DVec3::new(-50.0, 0.0, 10.0));
+    let barn = folk(&mut app, "barn", DVec3::new(112.0, 0.0, 10.0));
+    steps(&mut app, 1.0);
+    assert!(state(&app, near).alarm.is_none(), "no heat, no alarm");
+    app.world.write_message(StoryEvent {
+        kind: "beam_falls".into(),
+        target: Some(beam),
+        place: "valley.home".into(),
+        ..Default::default()
+    });
+    steps(&mut app, 0.2);
+    let a = state(&app, near)
+        .alarm
+        .expect("the one near takes the alarm at once");
+    assert!(
+        a.fire.distance(DVec3::new(0.0, 3.0, 0.0)) < 1e-6,
+        "from the beam"
+    );
+    assert!(
+        state(&app, far).alarm.is_none(),
+        "50 m off it is only a noise"
+    );
+    assert!(state(&app, barn).alarm.is_none());
+    let heard = &app.world.resource::<Heard>().0;
+    assert!(
+        heard
+            .iter()
+            .any(|(p, r)| p.distance(DVec3::new(0.0, 3.0, 0.0)) < 1e-6 && *r > 50.0),
+        "the crash is a noise: {heard:?}"
+    );
+    // A room flashing over has no thing to point at: the room's middle.
+    app.world.write_message(StoryEvent {
+        kind: "room_flashover".into(),
+        place: "valley.barn".into(),
+        ..Default::default()
+    });
+    steps(&mut app, 0.2);
+    let a = state(&app, barn)
+        .alarm
+        .expect("the barn's neighbour takes it");
+    assert!(a.fire.distance(DVec3::new(100.0, 2.0, 0.0)) < 1e-6);
+    // The one near gets away from it.
+    steps(&mut app, 8.0);
+    assert!(
+        flat(pos(&app, near), DVec3::ZERO) > 14.0,
+        "it moves off: {:.1?}",
+        pos(&app, near)
+    );
 }
