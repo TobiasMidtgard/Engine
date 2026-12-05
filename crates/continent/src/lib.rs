@@ -27,6 +27,7 @@ pub mod spec;
 
 mod bake;
 pub mod lines;
+pub mod outline;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -1408,6 +1409,21 @@ fn register_apis(app: &mut App) {
                 "px": m.x, "py": m.y, "height_m": p.height_m, "pad_m": p.pad_m,
                 "world_y": c.world_y(p.at.x, p.at.y, EARTH_RADIUS_M),
             }))
+        },
+    )
+    .register_api(
+        "continent.outline",
+        "The continent as a map to draw: coast and lake rings (fill coasts even-odd for the \
+         land), rivers and roads as lines, places and region labels, all world x/z m (north \
+         +Z, east -X), thinned to `tolerance_m` (default 120).",
+        r#"{"tolerance_m": 120}"#,
+        |world, args| {
+            let c = continent(world)?;
+            let tol = args
+                .get("tolerance_m")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(120.0);
+            serde_json::to_value(c.outline(tol.max(1.0))).map_err(|e| e.to_string())
         },
     )
     .register_api(

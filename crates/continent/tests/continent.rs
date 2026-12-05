@@ -318,3 +318,37 @@ fn print_heights() {
         );
     }
 }
+
+#[test]
+fn the_map_outline_has_closed_coasts_round_the_valley_and_the_bell_road() {
+    let c = continent();
+    let o = c.outline(120.0);
+    assert!(!o.coasts.is_empty() && !o.lakes.is_empty());
+    // The Valley's home lies on land: inside an odd number of coast rings.
+    let inside = |r: &Vec<[f64; 2]>, p: [f64; 2]| {
+        let mut odd = false;
+        for k in 0..r.len() {
+            let (a, b) = (r[k], r[(k + 1) % r.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1])
+                && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1])
+            {
+                odd = !odd;
+            }
+        }
+        odd
+    };
+    let rings_round = o.coasts.iter().filter(|r| inside(r, [0.0, 0.0])).count();
+    assert!(rings_round % 2 == 1, "home in {rings_round} coast rings");
+    // Thinned: the whole outline stays small enough to send to a map screen.
+    let points: usize = o.coasts.iter().chain(&o.lakes).map(Vec::len).sum();
+    assert!((500..60_000).contains(&points), "{points} shore points");
+    let bell = o
+        .roads
+        .iter()
+        .find(|r| r.id == "bell_road")
+        .expect("the Bell Road");
+    assert!(bell.points.len() >= 6 && bell.width_m > 5.0);
+    assert!(o.places.iter().any(|p| p.id == "halfbell"));
+    let [lo, hi] = o.bounds;
+    assert!(lo[0] < 0.0 && hi[0] > 0.0 && lo[1] < 0.0 && hi[1] > 0.0);
+}
