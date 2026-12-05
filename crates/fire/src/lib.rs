@@ -11,6 +11,7 @@ pub mod objects;
 pub mod props;
 pub mod render;
 pub mod rooms;
+pub mod save;
 pub mod settings;
 mod shift;
 pub mod sim;
@@ -21,7 +22,7 @@ pub mod volume;
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_render::RenderAppExt;
-use engine_world::{WorldPlugin, WorldShiftSet};
+use engine_world::{SaveAppExt, WorldPlugin, WorldShiftSet};
 use serde_json::{Value, json};
 
 pub use demo::FireDemo;
@@ -190,6 +191,13 @@ impl Plugin for FirePlugin {
                 ),
             )
             .add_systems(PostUpdate, shift::shift_fire.in_set(WorldShiftSet::Apply))
+            // Fires in save games: kept the frame a save is asked for, set back after a load.
+            .add_message::<engine_world::SaveRequest>()
+            .add_message::<engine_world::GameLoaded>()
+            .init_resource::<save::FireSave>()
+            .save_resource::<save::FireSave>()
+            .add_systems(PostUpdate, save::keep_for_save)
+            .add_systems(Update, save::restore_after_load)
             .add_render_feature(fire)
             .add_render_feature(haze)
             .add_render_feature(grass::GrassFeature::default())
@@ -289,6 +297,22 @@ fn register_apis(app: &mut App) {
                     temperature_c: 700.0,
                 });
             Ok(json!({"room": name, "at": at.to_array(), "fire": e.to_bits()}))
+        },
+    )
+    .register_api(
+        "fire.reset",
+        "Put out every building fire and make what burnt whole: rooms clear and cold, things \
+         back to their fuel, char gone, fallen beams back up, opened doors and windows as they \
+         were; and clear the ground fire. (A load does this by itself, then sets the saved \
+         fire back.)",
+        "{}",
+        |world, _| {
+            save::reset_all(world);
+            world
+                .resource_mut::<FireCommands>()
+                .0
+                .push(FireCommand::Clear);
+            Ok(json!({"reset": true}))
         },
     )
     .register_api(
@@ -602,6 +626,138 @@ mod tests {
         assert!(told, "no flour_flash story event");
         assert!(hurt > 5.0, "the miller took {hurt}");
         assert_eq!(far, 0.0);
+    }
+
+    #[test]
+    fn a_save_keeps_a_burning_room_and_a_load_sets_it_back() {
+        use engine_world::{GameLoaded, Room, RoomBox, SaveRequest};
+        let mut app = app();
+        app.world.spawn((
+            Transform::from_xyz(0.0, 1.4, 0.0),
+            Room {
+                name: "inn.taproom".into(),
+                boxes: vec![RoomBox {
+                    center: Vec3::ZERO,
+                    half_extents: Vec3::new(3.0, 1.4, 2.5),
+                }],
+                indoor: true,
+                ..Default::default()
+            },
+            rooms::FireRoom {
+                pace: 4.0,
+                ..Default::default()
+            },
+        ));
+        let table = app
+            .world
+            .spawn((
+                Transform::from_xyz(1.0, 0.4, 0.5),
+                Combustible {
+                    fuel_kg: 20.0,
+                    ..Default::default()
+                },
+            ))
+            .id();
+        let beam = app
+            .world
+            .spawn((
+                Transform::from_xyz(0.0, 2.7, 0.0),
+                rooms::Timber {
+                    length_m: 6.0,
+                    section_m: [0.1, 0.12],
+                    holds: 0.9,
+                    ..Default::default()
+                },
+            ))
+            .id();
+        app.update_n(3);
+        let save = |app: &mut App| -> save::FireSave {
+            app.world.write_message(SaveRequest::default());
+            app.update();
+            // Through JSON, as a save file.
+            let json = serde_json::to_string(app.world.resource::<save::FireSave>()).unwrap();
+            serde_json::from_str(&json).unwrap()
+        };
+        let load = |app: &mut App, s: &save::FireSave| {
+            app.world.insert_resource(s.clone());
+            app.world.write_message(GameLoaded {
+                slot: "test".into(),
+                result: Ok(()),
+            });
+            app.update();
+        };
+        let before = save(&mut app);
+        assert!(
+            before.rooms.is_empty() && before.things.is_empty(),
+            "{before:?}"
+        );
+        engine_core::registry::call_api(
+            &mut app.world,
+            "fire.ignite_room",
+            json!({"room": "inn.taproom", "at": [1.0, 0.0, 0.5]}),
+        )
+        .unwrap();
+        app.update_n(150);
+        let during = save(&mut app);
+        let room = |app: &App| {
+            app.world
+                .resource::<rooms::RoomFires>()
+                .room("inn.taproom")
+                .cloned()
+                .unwrap()
+        };
+        let saved_room = room(&app);
+        assert!(
+            saved_room.alight && saved_room.layer_kg > 1.0,
+            "{saved_room:?}"
+        );
+        let saved_table = *app.world.get::<Combustible>(table).unwrap();
+        assert_eq!(saved_table.state, BurnState::Burning);
+        assert!(
+            during.things.iter().any(|t| t.started),
+            "{:?}",
+            during.things
+        );
+        // Play on, then load the save made during the fire: as it was.
+        app.update_n(60);
+        load(&mut app, &during);
+        let r = room(&app);
+        assert!(r.alight, "{r:?}");
+        assert!(
+            (r.layer_kg - saved_room.layer_kg).abs() < saved_room.layer_kg * 0.2,
+            "{} vs {}",
+            r.layer_kg,
+            saved_room.layer_kg
+        );
+        let t = app.world.get::<Combustible>(table).unwrap();
+        assert_eq!(t.state, BurnState::Burning);
+        assert!(
+            (t.fuel_kg - saved_table.fuel_kg).abs() < 1.0,
+            "{t:?} vs {saved_table:?}"
+        );
+        let started = app
+            .world
+            .query_filtered::<(), With<rooms::StartedFire>>()
+            .iter(&app.world)
+            .count();
+        assert_eq!(started, 1);
+        // Load the save from before: the room cold, the table whole, the beam sound.
+        load(&mut app, &before);
+        let r = room(&app);
+        assert!(!r.alight && !r.flashed_over && r.layer_kg < 0.5, "{r:?}");
+        let t = app.world.get::<Combustible>(table).unwrap();
+        assert_eq!(t.state, BurnState::Intact);
+        assert!((t.fuel_kg - 20.0).abs() < 1e-3, "{t:?}");
+        let b = app.world.get::<rooms::Timber>(beam).unwrap();
+        assert!(!b.fallen && b.charred_m == 0.0, "{b:?}");
+        let started = app
+            .world
+            .query_filtered::<(), With<rooms::StartedFire>>()
+            .iter(&app.world)
+            .count();
+        assert_eq!(started, 0);
+        app.update_n(30);
+        assert!(!room(&app).alight);
     }
 
     #[test]

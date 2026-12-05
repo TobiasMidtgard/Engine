@@ -439,6 +439,8 @@ pub struct RoomFires {
     pub flames: Vec<VentFlame>,
     /// Openings that broke or burnt open, by their portal entity.
     pub opened: HashMap<Entity, f32>,
+    /// How open each of those stood, and its glass, before the fire opened it.
+    pub was: HashMap<Entity, (f32, f32)>,
     /// Portal entity of each vent (same order as `vents`).
     pub portal_of: Vec<Entity>,
     by_name: HashMap<String, usize>,
@@ -963,27 +965,31 @@ pub fn start_fire(world: &mut World, at: DVec3) -> Entity {
             .map(|i| fires.rooms[i].floor_y)
             .unwrap_or(at.y)
     };
-    let kg = 4.0;
     world
-        .spawn((
-            Name::new("Started fire"),
-            StartedFire,
-            Transform::from_translation(DVec3::new(at.x, floor + 0.05, at.z)),
-            Combustible {
-                fuel_kg: kg,
-                moisture: 0.02,
-                ignition_c: 250.0,
-                temperature_c: 900.0,
-                ..Default::default()
-            },
-            crate::objects::BurnTime(240.0),
-            FlameShape {
-                radius: 0.35,
-                height: 0.9,
-                offset: [0.0, 0.0, 0.0],
-            },
-        ))
+        .spawn(started_fire(DVec3::new(at.x, floor + 0.05, at.z)))
         .id()
+}
+
+/// What [`start_fire`] spawns, standing at `at`.
+pub fn started_fire(at: DVec3) -> impl Bundle {
+    (
+        Name::new("Started fire"),
+        StartedFire,
+        Transform::from_translation(at),
+        Combustible {
+            fuel_kg: 4.0,
+            moisture: 0.02,
+            ignition_c: 250.0,
+            temperature_c: 900.0,
+            ..Default::default()
+        },
+        crate::objects::BurnTime(240.0),
+        FlameShape {
+            radius: 0.35,
+            height: 0.9,
+            offset: [0.0, 0.0, 0.0],
+        },
+    )
 }
 
 /// Rebuild the rooms and openings from [`Indoors`] (keeping each room's fire), and step them.
@@ -1195,6 +1201,7 @@ pub fn step_rooms(
             && p.open < 1.0
             && fires.vents[k].breaks != Breaks::Never
         {
+            fires.was.entry(entity).or_insert((p.open, p.glass));
             p.open = 1.0;
             p.glass = 0.0;
         }

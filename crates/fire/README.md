@@ -115,6 +115,12 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   room). A flour flash's fireball burns whoever stands in it (Fire damage, up to three times a
   fire's, its sack as the source). Heat
   from a burning thing reaches only its own room, and a fire indoors never lights the ground.
+  Saves keep building fires (`FireSave`, registered with `save_resource`): each room's smoke
+  layer, lining, flashover and alight, every burning or burnt object (`Burning`,
+  `Combustible`, `Timber` char and fallen beams, flashed `Flour`), started floor fires and
+  opened windows. A load puts every building fire out, makes what burnt whole, then sets the
+  saved fire back; `fire.reset` does the first half alone. The ground fire and smoke already in
+  the air are not kept.
   Demo: `cargo run -p showcase --example house_fire --release`.
 
 ## Contracts
@@ -155,7 +161,7 @@ commands.spawn((transform, Combustible { fuel_kg: 40.0, moisture: 0.3, ..default
     Charring { shrink: 0.55, ..default() }));
 ```
 
-AI bridge: `fire.ignite`, `fire.ignite_room`, `fire.rooms`, `fire.extinguish`, `fire.clear`, `fire.status`, `fire.sample`,
+AI bridge: `fire.ignite`, `fire.ignite_room`, `fire.rooms`, `fire.reset`, `fire.extinguish`, `fire.clear`, `fire.status`, `fire.sample`,
 `fire.demo`; tune `FireSettings` (spread, embers, damage, lights) and the demo live.
 
 ## Demo
