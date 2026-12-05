@@ -3,6 +3,7 @@
 pub mod chunk;
 pub mod collider;
 pub mod cube;
+pub mod cutout;
 pub mod deform;
 pub mod demo;
 pub mod edits;
@@ -38,6 +39,7 @@ use engine_world::{
 
 pub use chunk::{ChunkMesh, ChunkSource, TerrainVertex};
 pub use cube::{NodeKey, SurfaceMap, TerrainDomain, home_rotation};
+pub use cutout::TerrainCutout;
 pub use deform::{DeformationMap, DeformationSettings};
 pub use edits::{EditLayer, LocalEdit, OverlayPaint, PAINT_NAMES, paint_index};
 pub use far_look::{FarLook, FarLookMap};
@@ -433,6 +435,7 @@ impl TerrainRuntime {
                 edits: Arc::new(edits.clone()),
                 map,
                 ocean_surface: config.ocean_surface,
+                cuts: Default::default(),
             },
             edits,
             config: config.clone(),
@@ -559,6 +562,12 @@ impl Plugin for TerrainPlugin {
                 "Procedural planet or flat terrain on this entity (shape, palette, level of \
                  detail, ocean, ground query, colliders). Lengths in meters.",
             )
+            .register_component::<TerrainCutout>(
+                "A box of open space in the terrain (half extents in meters, along the entity's \
+                 own axes): a cellar stair, a cave mouth or a cellar room. The terrain's surface \
+                 is cut away inside it (drawing, colliders, rays, ground query), so the way \
+                 leads down under the ground with no loading; the game's own meshes line it.",
+            )
             .register_component::<demo::DemoWalker>(
                 "Demo walker that follows a looped path and leaves footprints (speed m/s, \
                  step length m, load kg, contact kind).",
@@ -578,6 +587,7 @@ impl Plugin for TerrainPlugin {
                 (
                     sync_terrains,
                     lights::register_lamps,
+                    cutout::gather_cutouts,
                     apply_edits,
                     collider::update_colliders,
                     rocks::update_rocks,
@@ -651,13 +661,14 @@ fn sync_terrains(
         if reset {
             terrains.next_version += 1;
             let version = terrains.next_version;
-            let (edits, log) = terrains
+            let (edits, log, cuts) = terrains
                 .entries
                 .get(&e)
-                .map(|t| (t.edits.clone(), t.edit_log.clone()))
+                .map(|t| (t.edits.clone(), t.edit_log.clone(), t.source.cuts.clone()))
                 .unwrap_or_default();
             let mut runtime = TerrainRuntime::new(&config, edits, version);
             runtime.edit_log = log;
+            runtime.source.cuts = cuts;
             // Solve the planet's rivers now, off the frame: the first patch or collider
             // outside the hand-made ground needs them, and they take a second or two.
             if runtime.source.shape.river_network_solved().is_none() {
@@ -1320,6 +1331,59 @@ mod tests {
         app
     }
 
+    /// A cellar's stairwell and its room: no ground where the stairwell opens it nor in the
+    /// room under the surface, the ground as before beside them, and all of it back when they
+    /// go.
+    #[test]
+    fn cut_outs_open_the_ground_and_close_it_when_they_go() {
+        let mut app = app_with_planet();
+        let stair = app
+            .world
+            .spawn((
+                Transform::from_xyz(3.0, -0.75, 4.0).with_rotation(Quat::from_rotation_y(0.5)),
+                TerrainCutout::new(Vec3::new(1.2, 1.75, 2.0)),
+            ))
+            .id();
+        let room = app
+            .world
+            .spawn((
+                Transform::from_xyz(3.0, -4.0, 9.0),
+                TerrainCutout::new(Vec3::new(3.0, 1.5, 3.0)),
+            ))
+            .id();
+        app.update_n(2);
+        let ground = app.world.resource::<engine_world::Ground>().clone();
+        let at = |x: f64, y: f64, z: f64| ground.height(DVec3::new(x, y, z));
+        assert!(at(3.0, 5.0, 4.0).is_none(), "the stairwell is open");
+        assert!(at(3.0, -2.0, 4.0).is_none(), "and so is the way down it");
+        assert!(
+            at(8.0, 5.0, 4.0).is_some_and(|h| h.abs() < 0.1),
+            "beside it"
+        );
+        assert!(at(3.0, 5.0, 9.0).is_some(), "the ground over the room");
+        assert!(
+            at(3.0, -4.5, 9.0).is_none(),
+            "in the room: its floor is the game's"
+        );
+        let cuts = app
+            .world
+            .resource::<Terrains>()
+            .entries
+            .values()
+            .next()
+            .unwrap()
+            .source
+            .cuts
+            .len();
+        assert_eq!(cuts, 2);
+        app.world.despawn(stair);
+        app.world.despawn(room);
+        app.update();
+        let ground = app.world.resource::<engine_world::Ground>().clone();
+        assert!(ground.height(DVec3::new(3.0, 5.0, 4.0)).is_some());
+        assert!(ground.height(DVec3::new(3.0, -4.5, 9.0)).is_some());
+    }
+
     /// A town's lamps in a streamed cell: they keep glowing after the cell unloads, are
     /// replaced (not doubled) when it loads again, and go with its scene.
     #[test]
@@ -1764,6 +1828,7 @@ mod tests {
             shape: std::sync::Arc::new(shape),
             edits: std::sync::Arc::new(EditLayer::default()),
             ocean_surface: true,
+            cuts: Default::default(),
         };
         let inv = tf.rotation.as_dquat().inverse();
         let at = |x: f64, z: f64| {
@@ -1805,6 +1870,7 @@ mod tests {
             shape: std::sync::Arc::new(t.shape.clone()),
             edits: std::sync::Arc::new(EditLayer::default()),
             ocean_surface: true,
+            cuts: Default::default(),
         };
         let local =
             tf.rotation.as_dquat().inverse() * (DVec3::new(1_500.0, 5.0, 1_500.0) - tf.translation);

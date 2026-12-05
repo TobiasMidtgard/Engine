@@ -225,6 +225,7 @@ pub fn landmarks_near(terrain: &PlanetTerrain, local: DVec3, reach_m: f64) -> Ve
         edits: std::sync::Arc::new(EditLayer::default()),
         map: SurfaceMap::new(TerrainDomain::Sphere, terrain.shape.radius_m),
         ocean_surface: terrain.ocean_surface,
+        cuts: Default::default(),
     };
     let level = level_for(&source.map);
     let mut out: Vec<Landmark> = cells_around(&source.map, local, level, reach_m)

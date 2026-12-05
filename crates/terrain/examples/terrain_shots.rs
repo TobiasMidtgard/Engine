@@ -142,6 +142,20 @@ struct View {
     town: bool,
     /// Someone walked along the dirt road and the grass beside it (footprints).
     steps: bool,
+    /// A way down under the ground ([`Dig`]): the view looks at it, wherever the ground
+    /// suits it near `eye`.
+    dig: Dig,
+}
+
+/// A way down under the ground, cut out of the terrain with `TerrainCutout`s (none with
+/// `NO_CUTS` set, for a before picture), lined with stone and timber.
+#[derive(Clone, Copy, PartialEq)]
+enum Dig {
+    None,
+    /// A cellar's stairwell on level ground: stone steps down to a door under the ground.
+    Cellar,
+    /// A mine's mouth in a hillside: a timbered tunnel into the slope.
+    Cave,
 }
 
 /// A path walked `passes` times along a line of (meters ahead of the eye, meters to its
@@ -208,6 +222,7 @@ const BASE: View = View {
     trips: 0,
     town: false,
     steps: false,
+    dig: Dig::None,
 };
 
 /// A farm by the meadow's edge and four places its people walk to (and between).
@@ -225,6 +240,23 @@ const MEADOW_FRAME: (DVec3, DVec3) = (
 
 fn views() -> Vec<View> {
     vec![
+        // Terrain cut-outs: a cellar's stairwell in the meadow, and a mine's mouth in a hill
+        // near it (`NO_CUTS=1`: the same stone and timber with the ground over them).
+        View {
+            name: "cut_cellar",
+            eye: DVec3::new(900.0, 0.0, 300.0),
+            sun: (200.0, 62.0),
+            dig: Dig::Cellar,
+            ..BASE
+        },
+        View {
+            name: "cut_cave",
+            eye: DVec3::new(-12_300.0, 0.0, -22_050.0),
+            sun: (175.0, 32.0),
+            fov: 50.0,
+            dig: Dig::Cave,
+            ..BASE
+        },
         View {
             name: "lab_prints",
             eye: DVec3::new(-21.0, 1.9, 9.0),
@@ -1186,6 +1218,269 @@ fn painted_ground(x: f64, z: f64) -> Option<OverlayPaint> {
 /// sodium-lit side streets every 80 m, a lamp every 40 m, thinning out toward a ragged edge.
 /// With `NO_CITY=1` the terrain doesn't see them (a before picture): each is registered
 /// below the lamps' threshold, with its color scaled so the renderer lights the same.
+/// The spot within `reach` meters of `around` (looked at every `step`) whose slope is nearest `degrees` and most even over the
+/// 12 m around it: the spot on the ground, the way uphill (level; any way on flat ground)
+/// and the slope, degrees.
+fn find_slope(
+    ground: &engine_world::Ground,
+    around: DVec3,
+    degrees: f64,
+    reach: f64,
+    step: f64,
+) -> (DVec3, DVec3, f64) {
+    // (Asked again from just above: away from home the planet's vertical leans, and from high
+    // up the answer lies to the side.)
+    let h = |x: f64, z: f64| {
+        let mut y = 5_000.0;
+        for _ in 0..3 {
+            y = ground.height(DVec3::new(x, y + 10.0, z)).unwrap_or(0.0);
+        }
+        y
+    };
+    let gradient = |x: f64, z: f64| {
+        let e = 3.0;
+        DVec3::new(
+            (h(x + e, z) - h(x - e, z)) / (2.0 * e),
+            0.0,
+            (h(x, z + e) - h(x, z - e)) / (2.0 * e),
+        )
+    };
+    let slope = |g: DVec3| g.length().atan().to_degrees();
+    let mut best = (f64::MAX, around, DVec3::Z, 0.0);
+    let n = (reach / step) as i32;
+    for i in -n..=n {
+        for j in -n..=n {
+            let (x, z) = (around.x + i as f64 * step, around.z + j as f64 * step);
+            let g = gradient(x, z);
+            let s = slope(g);
+            // (It can't beat the best so far.)
+            if (s - degrees).abs() >= best.0 {
+                continue;
+            }
+            let up = if g.length() > 1e-4 {
+                g.normalize()
+            } else {
+                DVec3::Z
+            };
+            let side = DVec3::new(-up.z, 0.0, up.x);
+            // Even ground around it: the slope a few meters each way and across.
+            let uneven = [up * 6.0, -up * 6.0, side * 6.0, -side * 6.0]
+                .iter()
+                .map(|d| (slope(gradient(x + d.x, z + d.z)) - s).abs())
+                .fold(0.0, f64::max);
+            let score = (s - degrees).abs() + uneven;
+            if score < best.0 {
+                best = (score, DVec3::new(x, h(x, z), z), up, s);
+            }
+        }
+    }
+    eprintln!(
+        "dig at ({:.0}, {:.1}, {:.0}), slope {:.1} degrees",
+        best.1.x, best.1.y, best.1.z, best.3
+    );
+    (best.1, best.2, best.3)
+}
+
+/// Builds a [`Dig`] on the ground near `around`, and returns the eye and target to see it from.
+fn dig(app: &mut App, ground: &engine_world::Ground, kind: Dig, around: DVec3) -> (DVec3, DVec3) {
+    use engine_render::{MaterialPreset, MeshRenderer, Shape, StandardMaterial};
+    use engine_terrain::TerrainCutout;
+    let cut = std::env::var_os("NO_CUTS").is_none();
+    let h = |p: DVec3| {
+        let mut y = 5_000.0;
+        for _ in 0..3 {
+            y = ground.height(DVec3::new(p.x, y + 10.0, p.z)).unwrap_or(0.0);
+        }
+        y
+    };
+    let (spot, uphill, slope) = match kind {
+        Dig::Cave => find_slope(ground, around, 48.0, 600.0, 15.0),
+        _ => find_slope(ground, around, 0.0, 200.0, 10.0),
+    };
+    // The dig's own frame: x across, y up, z forward (down the stair, into the hill).
+    let f = uphill;
+    let up = DVec3::Y;
+    let r = up.cross(f);
+    let rotation = Quat::from_mat3(&Mat3::from_cols(r.as_vec3(), up.as_vec3(), f.as_vec3()));
+    let at = |x: f64, y: f64, z: f64| spot + r * x + up * y + f * z;
+    let stone = StandardMaterial {
+        base_color: [0.62, 0.58, 0.52, 1.0],
+        perceptual_roughness: 0.85,
+        ..StandardMaterial::preset(MaterialPreset::Cobblestone).with_triplanar()
+    };
+    let brick = StandardMaterial {
+        base_color: [0.9, 0.82, 0.74, 1.0],
+        ..StandardMaterial::preset(MaterialPreset::Brick).with_triplanar()
+    };
+    let rock = StandardMaterial {
+        base_color: [0.55, 0.52, 0.48, 1.0],
+        perceptual_roughness: 0.95,
+        ..StandardMaterial::preset(MaterialPreset::Rock).with_triplanar()
+    };
+    let timber = StandardMaterial {
+        base_color: [0.55, 0.42, 0.3, 1.0],
+        ..StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar()
+    };
+    let block =
+        |app: &mut App, lo: [f64; 3], hi: [f64; 3], tilt: f64, material: &StandardMaterial| {
+            let c = at(
+                (lo[0] + hi[0]) * 0.5,
+                (lo[1] + hi[1]) * 0.5,
+                (lo[2] + hi[2]) * 0.5,
+            );
+            let size = [
+                (hi[0] - lo[0]) as f32,
+                (hi[1] - lo[1]) as f32,
+                (hi[2] - lo[2]) as f32,
+            ];
+            app.world.spawn((
+                Transform::from_translation(c)
+                    .with_rotation(rotation * Quat::from_rotation_x(-tilt as f32)),
+                MeshRenderer::new(Shape::Cuboid { size }, *material),
+            ));
+        };
+    let hole = |app: &mut App, center: [f64; 3], half: [f64; 3], tilt: f64| {
+        if cut {
+            app.world.spawn((
+                Transform::from_translation(at(center[0], center[1], center[2]))
+                    .with_rotation(rotation * Quat::from_rotation_x(-tilt as f32)),
+                TerrainCutout::new(Vec3::new(half[0] as f32, half[1] as f32, half[2] as f32)),
+            ));
+        }
+    };
+    let lamp = |app: &mut App, p: DVec3, lumens: f32| {
+        app.world.spawn((
+            PointLight {
+                color: [1.0, 0.68, 0.38],
+                intensity_lm: lumens,
+                range: 14.0,
+                radius: 0.05,
+            },
+            Transform::from_translation(p),
+        ));
+    };
+    match kind {
+        Dig::None => (around, around),
+        Dig::Cellar => {
+            // The stairwell (2 m wide, from 3 m down to half a meter up, 5.2 m long) and the
+            // cellar under the ground past its door.
+            hole(app, [0.0, -1.25, 0.0], [1.0, 1.75, 2.6], 0.0);
+            hole(app, [0.0, -1.8, 5.75], [2.5, 1.2, 3.0], 0.0);
+            // Eleven steps of 25 cm, a sill at the top and a landing at the door.
+            block(app, [-1.0, -3.2, -2.75], [1.0, 0.06, -2.4], 0.0, &stone);
+            for i in 0..11 {
+                let z = -2.4 + 0.4 * i as f64;
+                let top = -0.25 * (i + 1) as f64;
+                block(app, [-1.0, -3.2, z], [1.0, top, z + 0.4], 0.0, &stone);
+            }
+            block(app, [-1.0, -3.2, 2.0], [1.0, -3.0, 2.7], 0.0, &stone);
+            // Brick walls, their tops a curb a hand above the grass.
+            for side in [-1.0, 1.0] {
+                let (a, b) = if side < 0.0 {
+                    (-1.28, -0.98)
+                } else {
+                    (0.98, 1.28)
+                };
+                block(app, [a, -3.2, -2.75], [b, 0.25, 2.62], 0.0, &brick);
+                // A capstone along the curb.
+                block(
+                    app,
+                    [a - 0.04, 0.25, -2.79],
+                    [b + 0.04, 0.33, 2.66],
+                    0.0,
+                    &stone,
+                );
+            }
+            // The end wall and its door, lintel and lamp.
+            block(app, [-1.28, -3.2, 2.58], [-0.5, 0.25, 2.88], 0.0, &brick);
+            block(app, [0.5, -3.2, 2.58], [1.28, 0.25, 2.88], 0.0, &brick);
+            block(app, [-0.5, -0.95, 2.58], [0.5, 0.25, 2.88], 0.0, &brick);
+            block(app, [-0.62, -1.08, 2.54], [0.62, -0.92, 2.9], 0.0, &timber);
+            block(app, [-1.28, 0.25, 2.58], [1.28, 0.33, 2.92], 0.0, &stone);
+            block(app, [-0.5, -3.0, 2.8], [0.5, -1.0, 2.88], 0.0, &timber);
+            lamp(app, at(0.75, -1.3, 2.4), 600.0);
+            // Standing at the top of the stair, a little to one side, looking down it.
+            let eye = at(0.9, 0.0, -4.6);
+            let eye = DVec3::new(eye.x, h(eye) + 3.0, eye.z);
+            (eye, at(0.0, -2.6, 0.6))
+        }
+        Dig::Cave => {
+            // The tunnel: 2.6 m wide and 2.6 m high, level, 16 m into the hill from its foot.
+            let tan = slope.to_radians().tan();
+            hole(app, [0.0, 1.1, 7.0], [1.3, 1.3, 8.0], 0.0);
+            // Rock floor, walls along the hillside (their tops just above it), a rock roof
+            // where the hill closes over, and the far end.
+            block(app, [-1.7, -0.6, -0.9], [1.7, -0.2, 15.2], 0.0, &rock);
+            let reach = (2.6 + 0.3) / tan;
+            let along = (reach * reach + (2.6f64 + 0.3).powi(2)).sqrt();
+            for side in [-1.0, 1.0] {
+                let (a, b) = if side < 0.0 {
+                    (-1.75, -1.28)
+                } else {
+                    (1.28, 1.75)
+                };
+                // In the slope: tilted up the hill, from its foot to where the roof starts.
+                // (Its top face a hand above the hillside's line through the mouth.)
+                let tilt = slope.to_radians();
+                let mid_z = reach * 0.5;
+                let normal = (-tilt.sin(), tilt.cos());
+                let c = at(
+                    (a + b) * 0.5,
+                    mid_z * tan + normal.1 * (0.25 - 1.9),
+                    mid_z + normal.0 * (0.25 - 1.9),
+                );
+                app.world.spawn((
+                    Transform::from_translation(c)
+                        .with_rotation(rotation * Quat::from_rotation_x(-tilt as f32)),
+                    MeshRenderer::new(
+                        Shape::Cuboid {
+                            size: [(b - a) as f32, 3.8, along as f32],
+                        },
+                        rock,
+                    ),
+                ));
+                block(app, [a, -0.6, reach * 0.6], [b, 2.8, 15.2], 0.0, &rock);
+            }
+            block(
+                app,
+                [-1.75, 2.4, reach - 0.25],
+                [1.75, 3.2, 15.2],
+                0.0,
+                &rock,
+            );
+            block(app, [-1.75, -0.6, 15.0], [1.75, 3.2, 15.4], 0.0, &rock);
+            // Timber sets: posts and a cap every 2.5 m from the mouth's head.
+            let mut z = reach - 0.15;
+            while z < 14.5 {
+                for x in [-1.22, 1.06] {
+                    block(app, [x, -0.2, z], [x + 0.16, 2.24, z + 0.18], 0.0, &timber);
+                }
+                block(
+                    app,
+                    [-1.3, 2.24, z - 0.02],
+                    [1.3, 2.42, z + 0.2],
+                    0.0,
+                    &timber,
+                );
+                z += 2.5;
+            }
+            lamp(app, at(0.9, 1.7, reach + 1.6), 1500.0);
+            lamp(app, at(-0.9, 1.7, 11.5), 900.0);
+            // Level with the mouth, out from the slope (above the ground below there).
+            let back = at(2.2, 1.2, -9.0);
+            let eye = DVec3::new(back.x, back.y.max(h(back) + 1.7), back.z);
+            eprintln!(
+                "cave: mouth {:?} eye {:?} ({:.1} m away), hillside {:.1} m up 4 m in",
+                spot,
+                eye,
+                eye.distance(spot),
+                h(at(0.0, 0.0, 4.0)) - spot.y
+            );
+            (eye, at(0.0, 1.0, reach * 0.5))
+        }
+    }
+}
+
 fn spawn_town(app: &mut App, place: &dyn Fn(DVec3, Option<f64>) -> DVec3) {
     let hidden = std::env::var_os("NO_CITY").is_some();
     let mut lamps = 0;
@@ -1573,6 +1868,9 @@ fn main() {
         }
         if view.steps {
             walk_steps(&mut app, &place);
+        }
+        if view.dig != Dig::None {
+            (eye, target) = dig(&mut app, &ground, view.dig, view.eye);
         }
         if (!view.paths.is_empty() || !view.places.is_empty())
             && std::env::var_os("NO_PATHS").is_none()

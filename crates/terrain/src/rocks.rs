@@ -574,6 +574,9 @@ fn build_cell(
         let Some((point, up)) = ground(local) else {
             continue;
         };
+        if source.cut_at(point) {
+            continue;
+        }
         // The ground's tilt under the rock, from two samples half its size away.
         let t1 = up.any_orthonormal_vector();
         let t2 = up.cross(t1);

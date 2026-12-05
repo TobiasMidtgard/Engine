@@ -85,9 +85,16 @@ pub struct ChunkSource {
     pub map: SurfaceMap,
     /// Draw the sea as a surface at sea level (when no water module does it).
     pub ocean_surface: bool,
+    /// Boxes of open space where the surface is cut away ([`crate::cutout`]).
+    pub cuts: crate::cutout::Cuts,
 }
 
 impl ChunkSource {
+    /// Is the terrain-local point `p` in a cut-out (open space, no ground)?
+    pub fn cut_at(&self, p: DVec3) -> bool {
+        !self.cuts.is_empty() && crate::cutout::inside_any(&self.cuts, p)
+    }
+
     /// Height and paint at face coordinates, with detail down to `min_wavelength`.
     pub fn height_at(&self, face: u8, a: f64, b: f64, min_wavelength: f64) -> Sample {
         let (base, up, dir) = self.map.base(face, a, b);
@@ -205,6 +212,12 @@ pub struct ChunkMesh {
     pub water: bool,
     /// What drawing the patch without some of its grid lines would cost.
     pub skip: SkipCost,
+    /// A cut-out reaches the patch: it is drawn with the pipelines that cut the ground away
+    /// in the boxes ([`crate::cutout`]).
+    pub cut: bool,
+    /// Then its whole grid and skirts ([`chunk_indices`]) without the triangles in a box, for
+    /// the ray-traced scene.
+    pub ray_indices: Option<Vec<u16>>,
 }
 
 /// What a patch loses drawn with only every second or fourth grid line along an axis
@@ -704,6 +717,23 @@ pub fn build_chunk(src: &ChunkSource, key: NodeKey) -> ChunkMesh {
     }
 
     let skip = SkipCost::measure(|i, j| Vec3::from(vertices[j * GRID + i].position));
+    let radius = radius2.sqrt();
+    let cuts: Vec<&crate::cutout::Cut> =
+        crate::cutout::touching(&src.cuts, center, radius).collect();
+    let ray_indices = (!cuts.is_empty()).then(|| {
+        let at = |k: u16| DVec3::from(vertices[k as usize].position.map(f64::from)) + origin;
+        let list = chunk_indices();
+        list.as_chunks::<3>()
+            .0
+            .iter()
+            .filter(|t| {
+                let mid = (at(t[0]) + at(t[1]) + at(t[2])) / 3.0;
+                !cuts.iter().any(|c| c.contains(mid))
+            })
+            .flatten()
+            .copied()
+            .collect::<Vec<u16>>()
+    });
     ChunkMesh {
         key,
         origin,
@@ -711,10 +741,12 @@ pub fn build_chunk(src: &ChunkSource, key: NodeKey) -> ChunkMesh {
         min_height: min_h,
         max_height: max_h,
         center,
-        radius: radius2.sqrt(),
+        radius,
         spacing,
         water,
         skip,
+        cut: !cuts.is_empty(),
+        ray_indices,
     }
 }
 
@@ -806,6 +838,7 @@ mod tests {
             shape: Arc::new(shape),
             edits: Arc::new(EditLayer::default()),
             ocean_surface: true,
+            cuts: Default::default(),
         }
     }
 
@@ -824,6 +857,7 @@ mod tests {
             shape: Arc::new(shape),
             edits: Arc::new(EditLayer::default()),
             ocean_surface: false,
+            cuts: Default::default(),
         };
         // A level-8 patch (about 40 km across) in the middle of a face (|a|, |b| < 0.5, where
         // its grid is nearly square), its floor deeper than 100 m everywhere.

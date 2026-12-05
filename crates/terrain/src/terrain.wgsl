@@ -75,6 +75,31 @@ struct Print {
 // tint amount, painted; layer 1 = sqrt of the tint's linear color.
 @group(1) @binding(14) var paint_tex: texture_2d_array<f32>;
 
+// Cut-outs near the camera (cutout.rs): boxes of open space where the ground is cut away.
+// Must match `CutsGpu` in render.rs (and `Cuts` in terrain_shadow.wgsl): for each box three
+// rows taking a camera-relative point into the box's frame, the box the unit cube.
+struct Cuts {
+    count: vec4<u32>,
+    rows: array<vec4<f32>, 96>,
+};
+@group(1) @binding(15) var<uniform> cuts: Cuts;
+
+// Is the camera-relative point `rel` in a cut-out?
+fn in_cut(rel: vec3<f32>) -> bool {
+    let p = vec4<f32>(rel, 1.0);
+    for (var i = 0u; i < cuts.count.x; i++) {
+        let q = abs(vec3<f32>(
+            dot(cuts.rows[i * 3u], p),
+            dot(cuts.rows[i * 3u + 1u], p),
+            dot(cuts.rows[i * 3u + 2u], p),
+        ));
+        if (all(q < vec3<f32>(1.0))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Must match `MaterialsGpu` in render.rs.
 struct Materials {
     info: array<vec4<f32>, 30>,  // per layer: (mean albedo, tile m), (mean roughness, mean occlusion, height m, 0)
@@ -1383,7 +1408,8 @@ fn under_mirror(rel: vec3<f32>) -> bool {
 
 @fragment
 fn fs_prepass(in: PrepassOut) -> PrepassOutput {
-    if (under_mirror(in.rel)) {
+    // (Under a lake's mirror, or in a cellar's stairwell.)
+    if (under_mirror(in.rel) || in_cut(in.rel)) {
         discard;
     }
     // Rain from the surface layers (or the weather where they don't reach), standing water and
@@ -1603,6 +1629,9 @@ fn cost_taps(n: f32) {
 // no depth writes), which already left the clipped ones out, and a shader without `discard`
 // keeps the GPU's early depth test.
 override MIRROR_CLIP: bool = false;
+// The ground's own pass for the patches a cut-out reaches (render.rs `ground_cut_pipeline`):
+// the pixels in the boxes are cut away. Off for the rest, which keep their early depth test.
+override TERRAIN_CUT: bool = false;
 
 fn mat_tile(i: u32) -> f32 {
     return mats.info[i * 2u].w;
@@ -3349,6 +3378,9 @@ struct GroundOut {
 
 @fragment
 fn fs_ground(in: VertexOut) -> GroundOut {
+    if (TERRAIN_CUT && in_cut(in.rel)) {
+        discard;
+    }
     let planet = planets[in.planet];
     // The prepass's part, as `fs_prepass` works it out.
     let layers = surface_layers(in.rel);
@@ -3522,6 +3554,9 @@ fn vs_water(in: VertexIn) -> WaterOut {
 
 @fragment
 fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
+    if (in_cut(in.rel)) {
+        discard;
+    }
     let planet = planets[in.planet];
     let up = normalize(in.up);
     let dist = length(in.rel);

@@ -136,6 +136,7 @@ mod tests {
                 shape,
                 edits: Arc::new(EditLayer::default()),
                 ocean_surface: true,
+                cuts: Default::default(),
             },
             palette: planet.palette.clone(),
             position: DVec3::ZERO,

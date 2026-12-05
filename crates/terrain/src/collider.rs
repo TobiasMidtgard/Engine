@@ -27,7 +27,7 @@
 use std::collections::{HashMap, HashSet};
 use std::thread::JoinHandle;
 
-use engine_core::math::{DMat3, DQuat, DVec3};
+use engine_core::math::{DMat3, DQuat, DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::physics::{BodyKind, Collider, ColliderShape, RigidBody};
 use engine_world::{FocusPoints, SimulationRange, SurfaceMaterials};
@@ -172,6 +172,8 @@ fn tile_shape(
     };
     let mut extent_x: f64 = 0.0;
     let mut extent_z: f64 = 0.0;
+    // The samples in the tile's own frame (x, up, z), for a tile a cut-out reaches.
+    let mut points = Vec::new();
     for row in 0..n {
         for col in 0..n {
             let a = lo.x + col as f64 * step;
@@ -186,23 +188,84 @@ fn tile_shape(
             heights[(row * n + col) as usize] = p.dot(up) as f32;
             extent_x = extent_x.max(p.dot(x_axis).abs());
             extent_z = extent_z.max(p.dot(z_axis).abs());
+            points.push(DVec3::new(p.dot(x_axis), p.dot(up), p.dot(z_axis)));
         }
     }
     let surface = palette.classify(&center, 0.0, center.height < 0.0 && source.shape.ocean, ids);
-    let collider = Collider {
-        shape: ColliderShape::Heightfield {
+    let rotation = DQuat::from_mat3(&DMat3::from_cols(x_axis, up, z_axis));
+    let (lowest, highest) = heights
+        .iter()
+        .fold((0.0f32, 0.0f32), |(a, b), &h| (a.min(h), b.max(h)));
+    let reach = DVec3::new(extent_x, (highest - lowest) as f64 * 0.5 + 1.0, extent_z).length();
+    let mid = origin + up * (highest + lowest) as f64 * 0.5;
+    let cuts: Vec<crate::cutout::Cut> = crate::cutout::touching(&source.cuts, mid, reach)
+        .map(|c| c.into_frame(origin, rotation.inverse()))
+        .collect();
+    let shape = if cuts.is_empty() {
+        ColliderShape::Heightfield {
             heights,
             rows: n,
             cols: n,
             size: [(extent_x * 2.0) as f32, (extent_z * 2.0) as f32],
-        },
+        }
+    } else {
+        cut_mesh(&points, n as usize, &cuts)
+    };
+    let collider = Collider {
+        shape,
         surface,
         ..Default::default()
     };
     TileShape {
         origin,
-        rotation: DQuat::from_mat3(&DMat3::from_cols(x_axis, up, z_axis)),
+        rotation,
         collider,
+    }
+}
+
+/// A tile's ground as a triangle mesh with the cut-outs' insides clipped away: `points` the
+/// tile's `n` x `n` samples (rows along +z, columns along +x), `cuts` in the tile's frame.
+/// Cells no cut reaches keep their two triangles as they are; the others are clipped to the
+/// boxes exactly ([`crate::cutout::clip_outside`]), so the hole's edge is where the drawn
+/// ground's is, not on the grid.
+fn cut_mesh(points: &[DVec3], n: usize, cuts: &[crate::cutout::Cut]) -> ColliderShape {
+    let mut vertices: Vec<Vec3> = points.iter().map(|p| p.as_vec3()).collect();
+    let mut indices: Vec<[u32; 3]> = Vec::with_capacity((n - 1) * (n - 1) * 2);
+    let mut pieces = Vec::new();
+    for row in 0..n - 1 {
+        for col in 0..n - 1 {
+            let i = (row * n + col) as u32;
+            let n32 = n as u32;
+            // Wound to face up (+y): x across, z down the rows, so z x x is up.
+            let tris = [[i, i + n32, i + 1], [i + 1, i + n32, i + n32 + 1]];
+            let corners = [
+                points[i as usize],
+                points[i as usize + 1],
+                points[i as usize + n],
+                points[i as usize + n + 1],
+            ];
+            let mid = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25;
+            let reach = corners.iter().map(|c| c.distance(mid)).fold(0.0, f64::max);
+            let near: Vec<&crate::cutout::Cut> =
+                crate::cutout::touching(cuts, mid, reach).collect();
+            if near.is_empty() {
+                indices.extend(tris);
+                continue;
+            }
+            for t in tris {
+                pieces.clear();
+                crate::cutout::clip_outside(t.map(|k| points[k as usize]), &near, &mut pieces);
+                for p in &pieces {
+                    let first = vertices.len() as u32;
+                    vertices.extend(p.iter().map(|v| v.as_vec3()));
+                    indices.push([first, first + 1, first + 2]);
+                }
+            }
+        }
+    }
+    ColliderShape::TriMesh {
+        vertices: vertices.into(),
+        indices: indices.into(),
     }
 }
 
@@ -409,6 +472,9 @@ pub fn update_colliders(
         if seen < t.edit_log.len() {
             let mut touched = Vec::new();
             for &(c, r) in &t.edit_log[seen..] {
+                // (Measured at sea level, where the tiles' centers are: an edit or a cut-out
+                // on a hill a few hundred meters up is over the tiles below it.)
+                let c = t.source.map.locate(c).map_or(c, |(_, _, base)| base);
                 let known = state.tiles.keys().chain(state.building.keys());
                 for &(te, key) in known.chain(state.spare.keys()) {
                     if te != e {
@@ -695,6 +761,69 @@ mod tests {
     /// Time to build one collider tile in the hills beyond the pad, and how far its heights
     /// stray from the ground at full detail.
     /// `cargo test --release -p engine_terrain tile_cost -- --ignored --nocapture`
+    /// A tile a cellar's stairwell reaches is a mesh with the ground in the box clipped away
+    /// exactly, and the rest of it where the height field had it.
+    #[test]
+    fn a_cut_tile_has_its_hole_and_keeps_the_rest() {
+        let pad = FlatPad::default();
+        let config = PlanetTerrain::earthlike(2).with_pad(pad);
+        let mut t = TerrainRuntime::new(&config, Default::default(), 1);
+        let tf = config.home_transform(pad);
+        t.position = tf.translation;
+        t.rotation = tf.rotation.as_dquat().normalize();
+        let level = tile_level(&t, 64.0);
+        let key = t
+            .source
+            .map
+            .node_at(t.to_local(DVec3::ZERO), level)
+            .unwrap();
+        let ids = SurfaceIds::new(&SurfaceMaterials::default());
+        let (_, plain) = build_tile(&t, key, 65, &ids);
+        // A stairwell 2.4 x 4 m, turned 30 degrees, from 2.5 m down to 1 m up.
+        let world = crate::cutout::Cut {
+            center: DVec3::new(3.0, -0.75, 4.0),
+            rotation: DQuat::from_rotation_y(0.52),
+            half: DVec3::new(1.2, 1.75, 2.0),
+        };
+        let inv = t.rotation.inverse();
+        let cut = crate::cutout::Cut {
+            center: inv * (world.center - t.position),
+            rotation: inv * world.rotation,
+            half: world.half,
+        };
+        assert!(crate::cutout::set_cuts(&mut t, vec![cut]));
+        assert!(!t.edit_log.is_empty(), "the tiles there are built again");
+        let (tf, collider) = build_tile(&t, key, 65, &ids);
+        let ColliderShape::TriMesh { vertices, indices } = collider.shape else {
+            panic!("not a mesh");
+        };
+        let ColliderShape::Heightfield { size, .. } = plain.shape else {
+            panic!("not a heightfield");
+        };
+        let at = |k: u32| tf.transform_point(vertices[k as usize].as_dvec3());
+        let mut area = 0.0;
+        for tri in indices.iter() {
+            let [a, b, c] = tri.map(at);
+            let n = (b - a).cross(c - a);
+            assert!(n.y > 0.0, "faces up");
+            area += n.length() * 0.5;
+            assert!(
+                !world.contains((a + b + c) / 3.0),
+                "no ground in the stairwell"
+            );
+        }
+        let whole = (size[0] * size[1]) as f64;
+        let hole = 2.4 * 4.0;
+        assert!(
+            (whole - area - hole).abs() < 0.05 * hole,
+            "tile {whole:.1} m2, kept {area:.1} m2, hole {hole} m2"
+        );
+        // Taken out again, the tile is a height field.
+        assert!(crate::cutout::set_cuts(&mut t, Vec::new()));
+        let (_, again) = build_tile(&t, key, 65, &ids);
+        assert!(matches!(again.shape, ColliderShape::Heightfield { .. }));
+    }
+
     #[test]
     #[ignore = "timing; run in release"]
     fn tile_cost() {

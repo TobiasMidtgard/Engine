@@ -56,6 +56,9 @@ impl GroundTerrain {
             // together (foot IK and particle effects ask this every frame).
             let height = self.source.ground_height(base, up, dir, 0.0);
             let point_local = base + up * height;
+            if self.cut_away(local, up, point_local) {
+                return None;
+            }
             let under_sea = height < 0.0 && self.source.shape.ocean;
             if !under_sea && !self.edit_painted(base, up, dir, point_local) {
                 let world_point = self.position + self.rotation * point_local;
@@ -69,6 +72,9 @@ impl GroundTerrain {
         // Solid ground, also under the sea (the sea itself is the water module's `Water`).
         let s = self.source.sample(base, up, dir, 0.0);
         let point_local = base + up * s.height;
+        if self.cut_away(local, up, point_local) {
+            return None;
+        }
         let n = self.local_normal(base, up, point_local, 0.5, 0.0);
         let slope = 1.0 - n.dot(up);
         let under_sea = s.height < 0.0 && self.source.shape.ocean;
@@ -101,7 +107,20 @@ impl GroundTerrain {
         let local = self.rotation.inverse() * (p - self.position);
         let (dir, up, base) = self.source.map.locate(local)?;
         let height = self.source.ground_height(base, up, dir, 0.0);
-        Some(self.position + self.rotation * (base + up * height))
+        let point_local = base + up * height;
+        if self.cut_away(local, up, point_local) {
+            return None;
+        }
+        Some(self.position + self.rotation * point_local)
+    }
+
+    /// No ground at `point_local` (the surface over a column) for a query from `local`: the
+    /// surface lies in a cut-out, or `local` lies in one under the surface (a cellar room or
+    /// a tunnel, whose floor is the game's own, not the ground overhead).
+    fn cut_away(&self, local: DVec3, up: DVec3, point_local: DVec3) -> bool {
+        !self.source.cuts.is_empty()
+            && (self.source.cut_at(point_local)
+                || ((local - point_local).dot(up) < 0.0 && self.source.cut_at(local)))
     }
 
     /// Terrain-local ground normal at `point_local` (the surface over `base`), from two

@@ -188,6 +188,10 @@ impl GroundTerrain {
             return None;
         }
         let point_local = base + up * s.height;
+        // (No trees in a cellar's stairwell or a cave's mouth.)
+        if self.source.cut_at(point_local) {
+            return None;
+        }
         let slope = || {
             (1.0 - self
                 .local_normal(base, up, point_local, DETAIL_M, DETAIL_M)

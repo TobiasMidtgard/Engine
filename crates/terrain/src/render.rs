@@ -118,6 +118,41 @@ impl ChunkInstance {
     }
 }
 
+/// Most cut-outs the shaders test a pixel against (the nearest to the camera).
+const MAX_DRAWN_CUTS: usize = 32;
+
+/// The cut-outs near the camera (uniform). Matches `Cuts` in terrain.wgsl and
+/// terrain_shadow.wgsl: for each box three rows taking a camera-relative point to the box's
+/// own frame, scaled so the box is the unit cube (inside: every |row · (p, 1)| under 1).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+struct CutsGpu {
+    count: [u32; 4],
+    rows: [[f32; 4]; MAX_DRAWN_CUTS * 3],
+}
+
+impl CutsGpu {
+    /// The nearest [`MAX_DRAWN_CUTS`] of `cuts` (camera-relative center, world rotation, half
+    /// extents).
+    fn new(mut cuts: Vec<(DVec3, DQuat, DVec3)>) -> Self {
+        cuts.sort_by(|a, b| {
+            (a.0.length() - a.2.length()).total_cmp(&(b.0.length() - b.2.length()))
+        });
+        let mut out = Self::zeroed();
+        for (i, (center, rotation, half)) in cuts.iter().take(MAX_DRAWN_CUTS).enumerate() {
+            for (k, (axis, h)) in [(DVec3::X, half.x), (DVec3::Y, half.y), (DVec3::Z, half.z)]
+                .into_iter()
+                .enumerate()
+            {
+                let a = *rotation * axis / h.max(1e-3);
+                out.rows[i * 3 + k] = [a.x as f32, a.y as f32, a.z as f32, -a.dot(*center) as f32];
+            }
+            out.count[0] = i as u32 + 1;
+        }
+        out
+    }
+}
+
 /// Ground material info (uniform). Matches `Materials` in terrain.wgsl.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
@@ -272,6 +307,11 @@ struct Gpu {
     /// carry at each pixel, the triangle over the screen that colors the pixels from that,
     /// its targets' layout as group 2, and the targets while the main view is drawn that way.
     ground_pipeline: wgpu::RenderPipeline,
+    /// The same for the patches a cut-out reaches, and the shadow maps' (they discard the
+    /// pixels in the boxes, [`crate::cutout`]), with the boxes near the camera.
+    ground_cut_pipeline: wgpu::RenderPipeline,
+    shadow_cut_pipeline: wgpu::RenderPipeline,
+    cuts: wgpu::Buffer,
     once_pipeline: wgpu::RenderPipeline,
     once_layout: wgpu::BindGroupLayout,
     once: Option<OnceTargets>,
@@ -437,6 +477,11 @@ struct ChunkGpu {
     /// A river's or lake's surface shows over the patch.
     water: bool,
     skip: SkipCost,
+    /// A cut-out reaches the patch ([`crate::cutout`]): drawn with the pipelines that cut.
+    cut: bool,
+    /// Then its grid without the triangles in a cut-out, for the ray-traced scene (with ray
+    /// queries): the index buffer and its count.
+    ray_index: Option<(Arc<wgpu::Buffer>, u32)>,
 }
 
 /// The ground patches a shadow map's still image holds, each with its upload stamp.
@@ -714,6 +759,16 @@ struct Draw {
     instance: u32,
     /// Which of [`SKIP_LISTS`] it is drawn with.
     list: u8,
+    /// A cut-out reaches it: drawn with the pipeline that cuts (each list holds these
+    /// first, [`split_cut`]).
+    cut: bool,
+}
+
+/// Where a list's patches a cut-out reaches end (they come first: drawn with the pipeline that
+/// discards, they write their depth late, and the patches behind them, drawn after, still
+/// meet it early).
+fn split_cut(draws: &[Draw]) -> usize {
+    draws.partition_point(|d| d.cut)
 }
 
 /// `draw_indexed_indirect` arguments (wgpu's `DrawIndexedIndirectArgs` layout).
@@ -908,6 +963,8 @@ struct RayPatch {
     key: RayKey,
     version: u64,
     slot: u32,
+    /// A cut patch's own index list ([`ChunkGpu::ray_index`]).
+    index: Option<(Arc<wgpu::Buffer>, u32)>,
     to_world: DAffine3,
     sphere: RaySphere,
     /// From the camera to the patch's bounding sphere, meters.
@@ -1442,6 +1499,10 @@ impl TerrainFeature {
                         wgpu::BindGroupEntry {
                             binding: 14,
                             resource: wgpu::BindingResource::TextureView(&gpu.paint_tex.1),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 15,
+                            resource: gpu.cuts.as_entire_binding(),
                         },
                     ],
                 }),
@@ -2240,6 +2301,16 @@ impl RenderFeature for TerrainFeature {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 15,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
             ],
         });
         let buffers = [Some(TerrainVertex::layout()), Some(ChunkInstance::layout())];
@@ -2349,30 +2420,39 @@ impl RenderFeature for TerrainFeature {
                 })
             }))
             .collect();
-        let ground_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("terrain ground"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &buffers,
-            },
-            primitive: wgpu::PrimitiveState {
-                cull_mode: Some(wgpu::Face::Back),
-                ..Default::default()
-            },
-            depth_stencil: Some(gpu.depth_state(true)),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_ground"),
-                compilation_options: Default::default(),
-                targets: &ground_targets,
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        // (Only the patches a cut-out reaches take `TERRAIN_CUT`'s `discard`: with depth writes
+        // it moves the depth test after the shader.)
+        let ground_pipeline = |label: &str, cut: bool| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pl),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &buffers,
+                },
+                primitive: wgpu::PrimitiveState {
+                    cull_mode: Some(wgpu::Face::Back),
+                    ..Default::default()
+                },
+                depth_stencil: Some(gpu.depth_state(true)),
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_ground"),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &[("TERRAIN_CUT", if cut { 1.0 } else { 0.0 })],
+                        ..Default::default()
+                    },
+                    targets: &ground_targets,
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let ground_cut_pipeline = ground_pipeline("terrain ground cut", true);
+        let ground_pipeline = ground_pipeline("terrain ground", false);
         let once_entries: Vec<_> = ONCE_FORMATS
             .iter()
             .enumerate()
@@ -2534,6 +2614,39 @@ impl RenderFeature for TerrainFeature {
             multiview_mask: None,
             cache: None,
         });
+        let shadow_cut_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("terrain shadow cut"),
+            layout: Some(&spl),
+            vertex: wgpu::VertexState {
+                module: &shadow_shader,
+                entry_point: Some("vs_shadow_cut"),
+                compilation_options: Default::default(),
+                buffers: &buffers,
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                unclipped_depth: gpu.features.contains(wgpu::Features::DEPTH_CLIP_CONTROL),
+                ..Default::default()
+            },
+            depth_stencil: Some(gpu.shadow_depth_state()),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shadow_shader,
+                entry_point: Some("fs_shadow_cut"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let cuts = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("terrain cut-outs"),
+            size: std::mem::size_of::<CutsGpu>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        gpu.queue
+            .write_buffer(&cuts, 0, bytemuck::bytes_of(&CutsGpu::zeroed()));
         let mut indices = Vec::new();
         let index_lists = SKIP_LISTS.map(|(step_a, step_b)| {
             let list = chunk_indices_skipping(step_a, step_b);
@@ -2597,6 +2710,9 @@ impl RenderFeature for TerrainFeature {
             prepass_pipeline,
             shadow_pipeline,
             ground_pipeline,
+            ground_cut_pipeline,
+            shadow_cut_pipeline,
+            cuts,
             once_pipeline,
             once_layout,
             once: None,
@@ -2903,6 +3019,8 @@ impl RenderFeature for TerrainFeature {
         let cascades = (view.cascades.count as usize).min(FAR_STILL);
         let still_wanted: [bool; FAR_STILL] =
             std::array::from_fn(|i| !mirror && i < cascades && self.stills[i].wanted);
+        // The cut-outs near the camera, for the shaders that cut ([`CutsGpu`]).
+        let mut drawn_cuts = Vec::new();
         for (pi, e) in entities.iter().enumerate() {
             let t = &terrains.entries[e];
             let src = t.source.clone();
@@ -2937,6 +3055,12 @@ impl RenderFeature for TerrainFeature {
                 state.last_position = Some(pos);
             }
             let cam_local = rot.inverse() * (view.origin - pos);
+            drawn_cuts.extend(
+                t.source
+                    .cuts
+                    .iter()
+                    .map(|c| (pos + rot * c.center - view.origin, rot * c.rotation, c.half)),
+            );
             let frustum = view.frustum;
             let origin = view.origin;
             let visible = move |c: DVec3, r: f64| {
@@ -3186,6 +3310,7 @@ impl RenderFeature for TerrainFeature {
                         key: ray_key(*e, *k),
                         version: ray_version(state.version, c.stamp),
                         slot: c.slot,
+                        index: c.ray_index.clone(),
                         to_world: DAffine3::from_rotation_translation(rot, pos + rot * c.origin),
                         sphere: RaySphere {
                             center,
@@ -3335,12 +3460,14 @@ impl RenderFeature for TerrainFeature {
                     slot: c.slot,
                     instance,
                     list,
+                    cut: c.cut,
                 });
                 if night[3] >= 0.0 {
                     self.glow_draws.push(Draw {
                         slot: c.slot,
                         instance,
                         list,
+                        cut: c.cut,
                     });
                 }
                 if c.water && !mirror {
@@ -3348,6 +3475,7 @@ impl RenderFeature for TerrainFeature {
                         slot: c.slot,
                         instance,
                         list: 0,
+                        cut: c.cut,
                     });
                 }
                 if casts {
@@ -3367,6 +3495,7 @@ impl RenderFeature for TerrainFeature {
                                 slot: c.slot,
                                 instance,
                                 list,
+                                cut: c.cut,
                             });
                         }
                     }
@@ -3406,6 +3535,7 @@ impl RenderFeature for TerrainFeature {
                         slot: c.slot,
                         instance,
                         list: 0,
+                        cut: c.cut,
                     });
                 }
             }
@@ -3436,6 +3566,7 @@ impl RenderFeature for TerrainFeature {
                     slot: c.slot,
                     instance,
                     list: 0,
+                    cut: c.cut,
                 });
             }
 
@@ -3553,15 +3684,21 @@ impl RenderFeature for TerrainFeature {
             .map(|i| Vec3::from_array(i.origin).length_squared())
             .collect();
         let near = |d: &Draw| nears[d.instance as usize];
-        let front_to_back =
-            |a: &Draw, b: &Draw| page(a).cmp(&page(b)).then(near(a).total_cmp(&near(b)));
+        // (The patches a cut-out reaches first, [`split_cut`].)
+        let front_to_back = |a: &Draw, b: &Draw| {
+            b.cut
+                .cmp(&a.cut)
+                .then(page(a).cmp(&page(b)))
+                .then(near(a).total_cmp(&near(b)))
+        };
+        let by_page = |d: &Draw| (!d.cut, page(d));
         self.draws.sort_by(front_to_back);
         self.glow_draws.sort_by(front_to_back);
         self.water_draws.sort_by(front_to_back);
         for s in &mut self.shadow_draws {
-            s.sort_by_key(page);
+            s.sort_by_key(by_page);
         }
-        self.far_shadow_draws.sort_by_key(page);
+        self.far_shadow_draws.sort_by_key(by_page);
         self.write_draw_args(gpu_shared, render_settings);
 
         let mut maps = maps;
@@ -3585,6 +3722,9 @@ impl RenderFeature for TerrainFeature {
         gpu_shared
             .queue
             .write_buffer(&gpu.maps, 0, bytemuck::bytes_of(&maps));
+        gpu_shared
+            .queue
+            .write_buffer(&gpu.cuts, 0, bytemuck::bytes_of(&CutsGpu::new(drawn_cuts)));
         if regroup || gpu.group.is_none() {
             self.rebuild_group(gpu_shared);
         }
@@ -3698,7 +3838,7 @@ impl RenderFeature for TerrainFeature {
             };
             pass.set_bind_group(2, water, &[]);
         }
-        self.draw_indices(pass, gpu, list, draws, indices);
+        self.draw_indices(pass, gpu, list, draws, 0, indices);
     }
 
     fn has_prepass_own(&self) -> bool {
@@ -3776,10 +3916,15 @@ impl RenderFeature for TerrainFeature {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(&gpu.ground_pipeline);
         pass.set_bind_group(0, targets.group, &[]);
         pass.set_bind_group(1, group, &[]);
-        self.draw_list(&mut pass, gpu, DrawList::Scene, &self.draws);
+        self.draw_cut_first(
+            &mut pass,
+            gpu,
+            DrawList::Scene,
+            &self.draws,
+            [&gpu.ground_cut_pipeline, &gpu.ground_pipeline],
+        );
     }
 
     fn needs_scene_copy(&self) -> bool {
@@ -3894,12 +4039,17 @@ impl RenderFeature for TerrainFeature {
             let Some(page) = self.pool.pages.get((p.slot / SLOTS_PER_PAGE) as usize) else {
                 continue;
             };
+            // (A patch a cut-out reaches without its triangles in the boxes.)
+            let (index, first_index, index_count) = match &p.index {
+                Some((buffer, count)) => (&**buffer, 0, *count),
+                None => (&gpu.index, first_index, index_count),
+            };
             let source = RaySource::Buffers {
                 vertex: page,
                 first_vertex: (p.slot % SLOTS_PER_PAGE) * VERTS_PER_CHUNK as u32,
                 vertex_count: VERTS_PER_CHUNK as u32,
                 vertex_stride: std::mem::size_of::<TerrainVertex>() as u32,
-                index: &gpu.index,
+                index,
                 index_format: wgpu::IndexFormat::Uint16,
                 first_index,
                 index_count,
@@ -3961,6 +4111,7 @@ impl RenderFeature for TerrainFeature {
                 slot: p.slot,
                 instance: instances.len() as u32,
                 list: 0,
+                cut: false,
             });
             instances.push(ChunkInstance {
                 origin: (p.origin - view.origin).as_vec3().to_array(),
@@ -4112,9 +4263,14 @@ impl TerrainFeature {
         let Some(group) = &gpu.group else {
             return;
         };
-        pass.set_pipeline(&gpu.shadow_pipeline);
         pass.set_bind_group(1, group, &[]);
-        self.draw_list(pass, gpu, list, draws);
+        self.draw_cut_first(
+            pass,
+            gpu,
+            list,
+            draws,
+            [&gpu.shadow_cut_pipeline, &gpu.shadow_pipeline],
+        );
     }
 
     fn draw_list(
@@ -4124,23 +4280,45 @@ impl TerrainFeature {
         list: DrawList,
         draws: &[Draw],
     ) {
-        self.draw_indices(pass, gpu, list, draws, None);
+        self.draw_indices(pass, gpu, list, draws, 0, None);
+    }
+
+    /// A list's patches a cut-out reaches with `pipelines[0]` (it discards the pixels in the
+    /// boxes), then the rest with `pipelines[1]`.
+    fn draw_cut_first(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        gpu: &Gpu,
+        list: DrawList,
+        draws: &[Draw],
+        pipelines: [&wgpu::RenderPipeline; 2],
+    ) {
+        let split = split_cut(draws);
+        if split > 0 {
+            pass.set_pipeline(pipelines[0]);
+            self.draw_indices(pass, gpu, list, &draws[..split], 0, None);
+        }
+        if split < draws.len() {
+            pass.set_pipeline(pipelines[1]);
+            self.draw_indices(pass, gpu, list, &draws[split..], split, None);
+        }
     }
 
     /// Draw the patches, each with its list of indices (the grid, then the skirts), or with
-    /// the first `count` of the whole grid's.
+    /// the first `count` of the whole grid's. `draws` start `offset` patches into the list.
     fn draw_indices(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         gpu: &Gpu,
         list: DrawList,
         draws: &[Draw],
+        offset: usize,
         count: Option<u32>,
     ) {
         pass.set_index_buffer(gpu.index.slice(..), wgpu::IndexFormat::Uint16);
         pass.set_vertex_buffer(1, gpu.instances.buffer.slice(..));
         let indirect = gpu.draw_args.as_ref().filter(|_| self.multi_draw);
-        let first_arg = self.list_args[list.index()] as u64;
+        let first_arg = (self.list_args[list.index()] as usize + offset) as u64;
         let mut i = 0;
         while i < draws.len() {
             let p = draws[i].slot / SLOTS_PER_PAGE;
@@ -4725,9 +4903,28 @@ fn upload(
             spacing: m.spacing,
             water: m.water,
             skip: m.skip,
+            cut: m.cut,
+            ray_index: m
+                .ray_indices
+                .as_deref()
+                .filter(|_| pool.blas)
+                .map(|list| ray_index_buffer(&gpu_shared.device, list)),
         },
     );
     true
+}
+
+/// An index buffer the ray-traced scene builds a patch from (a cut patch's own list).
+fn ray_index_buffer(device: &wgpu::Device, list: &[u16]) -> (Arc<wgpu::Buffer>, u32) {
+    use wgpu::util::DeviceExt;
+    let mut bytes: Vec<u8> = bytemuck::cast_slice(list).to_vec();
+    bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
+    let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("terrain cut patch rays"),
+        contents: &bytes,
+        usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::BLAS_INPUT,
+    });
+    (Arc::new(buffer), list.len() as u32)
 }
 
 /// Latitude (radians) up to which rock is hot enough to melt (about 1000 °C at the surface,
@@ -5336,6 +5533,8 @@ mod tests {
                     spacing: map.node_size(k.level) / QUADS as f64,
                     water: false,
                     skip: SkipCost::default(),
+                    cut: false,
+                    ray_index: None,
                 };
                 chunks.insert(k, c);
             }
@@ -5477,6 +5676,7 @@ mod tests {
             shape: Arc::new(shape),
             edits: Arc::new(EditLayer::default()),
             ocean_surface: false,
+            cuts: Default::default(),
         };
         let planet = Entity::from_raw_u32(7).expect("an entity");
         let key = |x: u32| NodeKey {
@@ -5560,6 +5760,10 @@ mod tests {
             16 * (3 + 1 + 10 + 7 + MAX_RAYED + MAX_YOUNG)
         );
         assert_eq!(std::mem::size_of::<MapsGpu>(), 16 * 14);
+        assert_eq!(
+            std::mem::size_of::<CutsGpu>(),
+            16 * (1 + 3 * MAX_DRAWN_CUTS)
+        );
         assert_eq!(std::mem::size_of::<TerrainVertex>(), 56);
     }
 }

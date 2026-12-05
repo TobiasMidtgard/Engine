@@ -27,6 +27,13 @@ struct PlanetGpu {
 @group(0) @binding(0) var<uniform> shadow_view: ShadowView;
 @group(1) @binding(0) var<storage, read> planets: array<PlanetGpu>;
 
+// Must match `CutsGpu` in render.rs (see `Cuts` in terrain.wgsl).
+struct Cuts {
+    count: vec4<u32>,
+    rows: array<vec4<f32>, 96>,
+};
+@group(1) @binding(15) var<uniform> cuts: Cuts;
+
 struct VertexIn {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec4<f32>,
@@ -37,6 +44,39 @@ struct VertexIn {
 
 @vertex
 fn vs_shadow(in: VertexIn) -> @builtin(position) vec4<f32> {
+    return shadow_clip(shadow_rel(in));
+}
+
+// The patches a cut-out reaches (render.rs `shadow_cut_pipeline`): no shadow from the ground
+// cut away in the boxes.
+struct CutOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) rel: vec3<f32>,
+};
+
+@vertex
+fn vs_shadow_cut(in: VertexIn) -> CutOut {
+    let rel = shadow_rel(in);
+    return CutOut(shadow_clip(rel), rel);
+}
+
+@fragment
+fn fs_shadow_cut(in: CutOut) {
+    let p = vec4<f32>(in.rel, 1.0);
+    for (var i = 0u; i < cuts.count.x; i++) {
+        let q = abs(vec3<f32>(
+            dot(cuts.rows[i * 3u], p),
+            dot(cuts.rows[i * 3u + 1u], p),
+            dot(cuts.rows[i * 3u + 2u], p),
+        ));
+        if (all(q < vec3<f32>(1.0))) {
+            discard;
+        }
+    }
+}
+
+// Where a vertex lies, camera-relative.
+fn shadow_rel(in: VertexIn) -> vec3<f32> {
     let p = planets[in.planet];
     let rot = mat3x3<f32>(p.rot[0].xyz, p.rot[1].xyz, p.rot[2].xyz);
     var rel = in.origin + rot * in.position;
@@ -49,6 +89,10 @@ fn vs_shadow(in: VertexIn) -> @builtin(position) vec4<f32> {
         let k = smoothstep(in.lod.z, in.lod.w, length(rel));
         rel += up * (in.normal.w * in.lod.x * 16.0 * k);
     }
+    return rel;
+}
+
+fn shadow_clip(rel: vec3<f32>) -> vec4<f32> {
     var clip = shadow_view.view_proj * vec4<f32>(rel, 1.0);
     // Pancake casters behind the near plane onto it so they still cast shadows.
     clip.z = max(clip.z, 0.0);
