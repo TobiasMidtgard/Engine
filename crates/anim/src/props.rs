@@ -2,8 +2,9 @@
 //! shield, a great sword, a bow and a carbine, built from primitives and held by the hands
 //! ([`BoneAttachment`]) where the clips put the grip, plus the bow's string (from both tips
 //! to the draw hand while the clip's `draw` curve is on), the arrow on it (while `nocked` is),
-//! arrows in flight, and the carbine's magazines where a reload has them ([`RifleMag`]); and a
-//! wooden bucket of water carried by its bail ([`spawn_bucket`]).
+//! arrows in flight, and the carbine's magazines where a reload has them ([`RifleMag`]); a
+//! wooden bucket of water carried by its bail ([`spawn_bucket`]); and the hurt's: a bolt in
+//! the side ([`spawn_bolt`]) and a bandage round a forearm ([`spawn_bandage`]).
 //!
 //! The shapes match what the attack sets strike with ([`Striker::sword`],
 //! [`Striker::greatsword`], [`Striker::shield`]) and what a [`Shield`] blocks with.
@@ -962,6 +963,74 @@ pub fn spawn_bolt(world: &mut World, person: Entity) -> Vec<Entity> {
                     GlobalTransform::from(t),
                     MeshRenderer::new(shape, material),
                     BoneAttachment::new(person, "spine").with_offset(offset, rotation),
+                ))
+                .id()
+        })
+        .collect()
+}
+
+/// A linen bandage wound round `person`'s forearm (`side` 0 left, 1 right) where
+/// [`BANDAGING`] binds it: eight turns overlapping along the middle of the forearm, each a
+/// little slanted, with a spot of blood come through. Put it on at the clip's `bandage_tied`
+/// event; returns its parts (despawn them to take it off).
+///
+/// [`BANDAGING`]: crate::build::humanoid::BANDAGING
+pub fn spawn_bandage(world: &mut World, person: Entity, side: usize) -> Vec<Entity> {
+    let s = crate::build::humanoid::skeleton();
+    let bone = crate::build::humanoid::LOWER_ARM[side.min(1)];
+    let hand = ["hand_l", "hand_r"][side.min(1)];
+    let elbow = s.rest_model[s.bone(bone)].t;
+    let wrist = s.rest_model[s.bone(hand)].t;
+    let length = (wrist - elbow).length();
+    let along = (wrist - elbow) / length.max(1e-4);
+    // The bone's frame at rest (offsets are in it).
+    let to_bone = s.rest_model[s.bone(bone)].r.inverse();
+    let linen = StandardMaterial::hex(0xd8cfbd).with_roughness(0.92);
+    let blood = StandardMaterial::hex(0x6a1a14).with_roughness(0.6);
+    let side_of = along.any_orthonormal_vector();
+    // Eight turns, each overlapping the last, round the middle of the forearm (narrowing toward
+    // the wrist), slanted alternately as a wound bandage lies.
+    let girth = |u: f32| 0.035 + (0.027 - 0.035) * u + 0.003;
+    let mut parts = Vec::new();
+    for k in 0..8 {
+        let u = 0.41 + 0.03 * k as f32;
+        let slant = Quat::from_axis_angle(side_of, if k % 2 == 0 { 0.1 } else { -0.08 });
+        parts.push((
+            Shape::Torus {
+                radius: girth(u),
+                tube: 0.007,
+                segments: 28,
+            },
+            linen,
+            to_bone * (along * length * u),
+            to_bone * slant * Quat::from_rotation_arc(Vec3::Y, along),
+        ));
+    }
+    // Blood come through on top, over the bite.
+    let up = (Vec3::Y - along * along.y).normalize();
+    let mid = 0.5;
+    parts.push((
+        Shape::Sphere {
+            radius: 0.008,
+            segments: 12,
+        },
+        blood,
+        to_bone * (along * length * mid + up * (girth(mid) + 0.004)),
+        Quat::IDENTITY,
+    ));
+    let at = world
+        .get::<GlobalTransform>(person)
+        .map_or(DVec3::ZERO, |gt| gt.translation());
+    parts
+        .into_iter()
+        .map(|(shape, material, offset, rotation)| {
+            let t = Transform::from_translation(at);
+            world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(shape, material),
+                    BoneAttachment::new(person, bone).with_offset(offset, rotation),
                 ))
                 .id()
         })

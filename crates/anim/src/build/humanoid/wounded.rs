@@ -16,10 +16,17 @@
 //! the head rolls and drops, the hand slides off the wound, the eyes half close (the `slack`
 //! curve). Then they stay dead ([`DEAD_SLUMPED`]); dropping `dying` before the last breath
 //! keeps them alive and slumped.
+//!
+//! Binding a wound (the bite from the sheepfold's wolves): the trigger `bandage` lifts the
+//! left forearm across the front, the head bowed over it, and the right hand winds a bandage
+//! round it four times, working toward the wrist, then pulls the end tight twice (the
+//! `bandage_tied` event at [`BANDAGE_TIED`]: the game puts [`crate::props::spawn_bandage`] on
+//! the arm) and the arm comes down, the hand flexed once to try it. Standing, the feet set.
 
 use engine_core::prelude::*;
 
 use super::{Arm, Key, RELAXED};
+use crate::build::keyed;
 use crate::clip::AnimationClip;
 use crate::graph::{BoneMaskDef, Cmp, Condition, NodeDef, StateDef, TransitionDef, Weight};
 use crate::skeleton::Skeleton;
@@ -54,12 +61,189 @@ pub const SLUMP_UP: &str = "slump_up";
 /// How far behind the spot the slumped back rests (the face of a log, a wall), m.
 pub const SLUMP_BACK: f32 = 0.36;
 
+/// Binding a bite on the left forearm (a trigger), and its state.
+pub const BANDAGE: &str = "bandage";
+pub const BANDAGING: &str = "bandaging";
+/// How long it takes, and when the knot is pulled tight (the `bandage_tied` event), s.
+pub const BANDAGE_SECS: f32 = 4.6;
+pub const BANDAGE_TIED: f32 = 3.75;
+/// Where the left wrist is held across the front while it's bound (character frame, m).
+const BANDAGE_WRIST: Vec3 = Vec3::new(0.06, 1.2, -0.42);
+/// Where the winding hand's wrist is from the forearm's line: out from it (the palm on the
+/// bandage) and back along the way the hand goes round (the fingers lead), m.
+const WRAP_OUT: f32 = 0.045;
+const WRAP_BEHIND: f32 = 0.075;
+/// The turns of the bandage, and when they start and end, s.
+const WRAPS: f32 = 4.0;
+const WRAP_FROM: f32 = 0.7;
+const WRAP_TO: f32 = 3.0;
+
 /// The sling clips (in [`SLING`] order).
 const SLING_CLIPS: [&str; 2] = ["sling_arm_l", "sling_arm_r"];
 
 /// The pose of one key on its own: joint angles, with planted hands and feet held by IK.
 fn pose(s: &Skeleton, k: Key) -> Vec<(&'static str, Xf)> {
     Key::sample(s, &[Key { at: 0.0, ..k }, Key { at: 1.0, ..k }], 0.0).1
+}
+
+/// The model-space pose of `posed` (local transforms of the bones it names).
+fn model_of(s: &Skeleton, posed: &[(&'static str, Xf)]) -> Vec<Xf> {
+    let mut local = s.rest.clone();
+    for (b, x) in posed {
+        let k = s.bone(b);
+        local[k].r = x.r;
+        if x.t != Vec3::ZERO {
+            local[k].t = x.t;
+        }
+    }
+    let mut model = s.rest_model.clone();
+    s.to_model(&local, &mut model);
+    model
+}
+
+/// The forearm held up to be bound: the left wrist across the front, the elbow out to the
+/// side and down, the head bowed over it.
+fn held_out() -> Key {
+    Key {
+        hips: Key::STAND.hips - Vec3::new(0.0, 0.012, 0.0),
+        pitch: -2.0,
+        spine: [-3.0, -5.0, -14.0, -24.0],
+        plant: [Some(BANDAGE_WRIST), None, None, None],
+        elbow: [Vec3::new(-1.0, -0.6, 0.15), Vec3::new(1.0, -0.6, 0.3)],
+        effort: 0.15,
+        ..Key::STAND
+    }
+}
+
+/// Where the bite is bound (character frame, m): the middle of the held forearm, its line
+/// (elbow to wrist) and two directions square to it (up, and toward the body).
+fn forearm(s: &Skeleton) -> (Vec3, Vec3, Vec3, Vec3) {
+    let k = super::body_scale(s);
+    let m = model_of(s, &pose(s, held_out()));
+    let elbow = m[s.bone("lower_arm_l")].t / k;
+    let wrist = m[s.bone("hand_l")].t / k;
+    let along = (wrist - elbow).normalize();
+    let up = (Vec3::Y - along * along.y).normalize();
+    let mid = elbow + (wrist - elbow) * 0.55;
+    (mid, along, up, along.cross(up))
+}
+
+/// The pose `t` seconds into binding the forearm.
+fn bandaging_at(s: &Skeleton, t: f32, bite: (Vec3, Vec3, Vec3, Vec3)) -> Vec<(&'static str, Xf)> {
+    let (mid, along, up, toward) = bite;
+    let k = super::body_scale(s);
+    let rest = model_of(s, &pose(s, Key::STAND));
+    let hang = |side: usize| rest[s.bone(["hand_l", "hand_r"][side])].t / k;
+    let smooth = |x: f32| {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    // Up, held, and down again at the end.
+    let lift = smooth(t / 0.55) * (1.0 - smooth((t - 4.0) / 0.6));
+    // Round the forearm, a little further toward the wrist each turn; over the top first.
+    let wrap = ((t - WRAP_FROM) / (WRAP_TO - WRAP_FROM)).clamp(0.0, 1.0);
+    // Out from the forearm and the way round, `u` through the winding.
+    let dirs = |u: f32| {
+        let a = std::f32::consts::TAU * WRAPS * u;
+        let out = up * a.cos() + toward * a.sin();
+        (out, along.cross(out))
+    };
+    let round = |u: f32| {
+        let (out, ahead) = dirs(u);
+        mid + along * (-0.035 + 0.07 * u) + out * WRAP_OUT - ahead * WRAP_BEHIND
+    };
+    // The end pulled tight out to the right, twice.
+    let tug = keyed(
+        t,
+        &[
+            (WRAP_TO, 0.0),
+            (3.3, 0.15),
+            (3.45, 1.0),
+            (3.6, 0.45),
+            (BANDAGE_TIED, 1.0),
+            (3.95, 0.5),
+        ],
+    );
+    let pulled = round(1.0).lerp(mid + Vec3::new(0.17, 0.07, -0.03), tug);
+    let right = if t < WRAP_FROM {
+        hang(1).lerp(round(0.0), smooth(t / WRAP_FROM))
+    } else if t < WRAP_TO {
+        round(wrap)
+    } else if t < 4.0 {
+        pulled
+    } else {
+        pulled.lerp(hang(1), smooth((t - 4.0) / 0.6))
+    };
+    let mut key = Key::STAND.lerp(&held_out(), lift);
+    key.plant = [
+        Some(hang(0).lerp(BANDAGE_WRIST, lift)),
+        Some(right),
+        None,
+        None,
+    ];
+    // Bowed lower over the knot.
+    key.spine[3] -= 6.0 * tug;
+    key.yaw = -6.0 * lift;
+    key.effort = 0.15 * lift + 0.45 * tug;
+    let mut posed = pose(s, key);
+    // The winding hand's palm on the bandage, its fingers leading round the forearm.
+    let winding = smooth((t - (WRAP_FROM - 0.25)) / 0.25) * (1.0 - smooth((t - WRAP_TO) / 0.3));
+    if winding > 0.0 {
+        let (out, ahead) = dirs(wrap);
+        // The hand's own frame: the fingers down its −Y, the palm toward its −X (the right
+        // hand hangs palm in).
+        let want = Quat::from_mat3(&Mat3::from_cols(out, -ahead, out.cross(-ahead)));
+        let want = if want.is_finite() {
+            want.normalize()
+        } else {
+            Quat::IDENTITY
+        };
+        let model = model_of(s, &posed);
+        let (hand, arm) = (s.bone("hand_r"), s.bone("lower_arm_r"));
+        let now = model[hand].r;
+        let turned = now.slerp(want, winding);
+        let local = model[arm].r.inverse() * turned;
+        match posed.iter_mut().find(|(b, _)| *b == "hand_r") {
+            Some((_, x)) => x.r = local,
+            None => posed.push(("hand_r", Xf::from_tr(Vec3::ZERO, local))),
+        }
+    }
+    posed
+}
+
+fn bandaging(s: &Skeleton) -> AnimationClip {
+    let bite = forearm(s);
+    let samples = (BANDAGE_SECS * 30.0) as usize + 1;
+    AnimationClip::from_fn(BANDAGING, BANDAGE_SECS, samples, false, move |ph| {
+        bandaging_at(s, ph * BANDAGE_SECS, bite)
+    })
+    .with_curve("effort", samples, |ph| {
+        let t = ph * BANDAGE_SECS;
+        keyed(
+            t,
+            &[
+                (0.0, 0.0),
+                (0.6, 0.15),
+                (WRAP_TO, 0.15),
+                (3.45, 0.6),
+                (3.6, 0.3),
+                (BANDAGE_TIED, 0.6),
+                (4.1, 0.1),
+                (BANDAGE_SECS, 0.0),
+            ],
+        )
+    })
+    // The held hand loose and open; it closes once, trying the binding, as it comes down.
+    .with_curve("open_l", samples, |ph| {
+        keyed(
+            ph * BANDAGE_SECS,
+            &[(0.0, 0.0), (0.6, 0.4), (4.0, 0.4), (4.2, 0.0)],
+        )
+    })
+    .with_curve("fist", samples, |ph| {
+        keyed(ph * BANDAGE_SECS, &[(4.1, 0.0), (4.3, 0.8), (4.5, 0.0)])
+    })
+    .with_event(BANDAGE_TIED / BANDAGE_SECS, "bandage_tied", Some("hand_r"))
 }
 
 /// A clip through `keys` (sorted by phase), with their effort.
@@ -390,10 +574,19 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         );
         p.take()
     });
-    [slumped, down, up, dying, dead, clutch_arm, hunch]
-        .into_iter()
-        .chain(sling)
-        .collect()
+    [
+        slumped,
+        down,
+        up,
+        dying,
+        dead,
+        clutch_arm,
+        hunch,
+        bandaging(s),
+    ]
+    .into_iter()
+    .chain(sling)
+    .collect()
 }
 
 pub(super) fn states() -> Vec<StateDef> {
@@ -409,6 +602,7 @@ pub(super) fn states() -> Vec<StateDef> {
         state(SLUMP_UP, NodeDef::one_shot(SLUMP_UP)),
         state(DYING_SLUMPED, NodeDef::one_shot(DYING_SLUMPED)),
         state(DEAD_SLUMPED, NodeDef::clip(DEAD_SLUMPED)),
+        state(BANDAGING, NodeDef::one_shot(BANDAGING)),
     ]
 }
 
@@ -441,6 +635,14 @@ pub(super) fn transitions() -> Vec<TransitionDef> {
             0.6,
         ),
         TransitionDef::new(SLUMP_UP, "move", Condition::Finished, 0.35).inertialize(),
+        TransitionDef::new("move", BANDAGING, Condition::trigger(BANDAGE), 0.3),
+        TransitionDef::new(BANDAGING, "move", Condition::Finished, 0.35).inertialize(),
+        TransitionDef::new(
+            BANDAGING,
+            super::COLLAPSE,
+            Condition::param("downed", Cmp::Gt, 0.5),
+            0.2,
+        ),
     ]
 }
 
@@ -480,4 +682,51 @@ pub(super) fn layer(base: NodeDef) -> NodeDef {
         weight: Weight::param(SLING[side]),
         additive: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bandage_is_wound_round_the_held_forearm_and_tied() {
+        let s = super::super::skeleton();
+        let clip = bandaging(&s);
+        let (mid, along, up, toward) = forearm(&s);
+        let at = |t: f32| model_of(&s, &bandaging_at(&s, t, (mid, along, up, toward)));
+        // The forearm is held up across the front.
+        let m = at(2.0);
+        let wrist = m[s.bone("hand_l")].t;
+        assert!(
+            wrist.distance(BANDAGE_WRIST) < 0.02,
+            "the left wrist at {wrist}"
+        );
+        // The winding hand stays at the forearm and goes round it: over and under, four
+        // times.
+        let mut sides = Vec::new();
+        let n = 80;
+        for i in 0..=n {
+            let t = WRAP_FROM + (WRAP_TO - WRAP_FROM) * i as f32 / n as f32;
+            let m = at(t);
+            let hand = m[s.bone("hand_r")];
+            // The palm's middle, a little down the hand.
+            let palm = hand.transform_point(Vec3::new(0.0, -0.07, 0.0));
+            let off = palm - mid;
+            let across = off - along * off.dot(along);
+            assert!(
+                across.length() < 0.1,
+                "the hand {across} from the forearm at {t}"
+            );
+            sides.push(across.dot(up) > 0.0);
+        }
+        let changes = sides.windows(2).filter(|w| w[0] != w[1]).count();
+        assert!(changes >= 7, "over and under {changes} times");
+        let _ = toward;
+        assert!(
+            clip.events
+                .iter()
+                .any(|e| e.name == "bandage_tied" && (e.time - BANDAGE_TIED).abs() < 0.02),
+            "the knot's event"
+        );
+    }
 }

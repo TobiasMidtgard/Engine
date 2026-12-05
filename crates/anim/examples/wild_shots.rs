@@ -1,7 +1,7 @@
-//! Renders the wild animals (deer, wolf, boar, rabbit, sheep, bear) offscreen, asked for as NPC AI asks.
+//! Renders the wild animals (deer, wolf, boar, rabbit, sheep, bear, rat) offscreen, asked for as NPC AI asks.
 //!
 //! ```text
-//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked|fight> [out_dir] [width] [height] [only]
+//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked|fight|rat> [out_dir] [width] [height] [only]
 //! ```
 //!
 //! * `lineup`: a stag, a hind, a fawn, a wolf, a boar, a piglet and a rabbit side by side.
@@ -12,6 +12,8 @@
 //! * `asked`: the sheep grazing and lying, the bear standing, huffing and slapping the
 //!   ground, the wolf snarling, dragging and barking.
 //! * `fight`: a wolf low before its lunge, and its bite gathered, open, snapped shut and shaking.
+//! * `rat`: the cellar rat beside the rabbit that stood in for it, close up; then eating,
+//!   rearing, washing its face and dead, and frames of it walking and galloping.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps, so the
 //! pictures are the same on every run.
@@ -462,6 +464,85 @@ fn main() {
                     eye,
                     at + DVec3::new(0.0, *look, 0.0),
                 );
+            }
+        }
+        "rat" => {
+            // Close up, three-quarter on and from the front: the rabbit the quest stood in,
+            // then the rat.
+            for (i, (name, kind)) in [("rat_before", "rabbit"), ("rat", "rat")]
+                .iter()
+                .enumerate()
+            {
+                let at = DVec3::new(30.0 * i as f64, 0.0, 0.0);
+                s.animal(kind, None, 21 + i as u64, at, -60.0);
+                s.run(1.2);
+                let (back, look) = if *kind == "rabbit" {
+                    (1.15, 0.13)
+                } else {
+                    (0.62, 0.075)
+                };
+                s.shoot(
+                    &out.join(format!("{name}.png")),
+                    at + DVec3::new(back * 0.55, look * 2.0, back * 0.85),
+                    at + DVec3::new(0.0, look, 0.0),
+                );
+                s.shoot(
+                    &out.join(format!("{name}_front.png")),
+                    at + DVec3::new(-back * 0.7, look * 1.6, -back * 0.55),
+                    at + DVec3::new(0.0, look * 1.1, -0.02),
+                );
+            }
+            let shots: [Action; 6] = [
+                ("rat_eat", "rat", None, "graze", false, 2.0, 0.5, 0.08),
+                ("rat_rear", "rat", None, "alert", false, 1.5, 0.55, 0.1),
+                ("rat_groom", "rat", None, "groom", true, 0.62, 0.5, 0.08),
+                (
+                    "rat_groom_down",
+                    "rat",
+                    None,
+                    "groom",
+                    true,
+                    0.84,
+                    0.5,
+                    0.08,
+                ),
+                ("rat_dead", "rat", None, "downed", false, 2.5, 0.5, 0.04),
+                ("rat_lie", "rat", None, "lie", false, 3.0, 0.5, 0.05),
+            ];
+            for (i, (name, kind, h, what, trigger, when, back, look)) in shots.iter().enumerate() {
+                let at = DVec3::new(30.0 * (i + 2) as f64, 0.0, 0.0);
+                let e = s.animal(kind, *h, i as u64 + 1, at, -90.0);
+                s.run(0.6);
+                if *trigger {
+                    s.trigger(e, what);
+                } else {
+                    s.set(e, what, 1.0);
+                }
+                s.run(*when);
+                let eye = at + DVec3::new(back * 0.35, look + back * 0.12, *back);
+                s.shoot(
+                    &out.join(format!("{name}.png")),
+                    eye,
+                    at + DVec3::new(0.0, *look, 0.0),
+                );
+            }
+            for (i, (name, speed)) in [("rat_walk", 0.2), ("rat_gallop", 1.6)].iter().enumerate() {
+                let start = DVec3::new(300.0 + 40.0 * i as f64, 0.0, 0.0);
+                let e = s.animal("rat", None, 31 + i as u64, start, 90.0);
+                let mut frames = 0;
+                for f in 0..150 {
+                    s.app.world.get_mut::<Transform>(e).unwrap().translation.x -= speed * STEP;
+                    s.app.update();
+                    if f >= 90 && f % 3 == 0 && frames < 6 {
+                        let p = s.at(e);
+                        s.shoot(
+                            &out.join(format!("{name}_{frames}.png")),
+                            p + DVec3::new(-0.05, 0.12, 0.6),
+                            p + DVec3::new(0.0, 0.05, 0.0),
+                        );
+                        frames += 1;
+                    }
+                }
             }
         }
         other => eprintln!("unknown mode {other}"),

@@ -49,8 +49,9 @@ pub use trades::{
     PRAY, PRAYING, RISE_FROM_PRAYER, SELL, SELLING, SERVE, SERVING, STALL_EDGE, WATCH, WATCHING,
 };
 pub use wounded::{
-    CLUTCH, DEAD_SLUMPED, DYING, DYING_SECS, DYING_SLUMPED, LAME, LAST_BREATH, SLING, SLUMP_BACK,
-    SLUMP_DOWN, SLUMP_UP, SLUMPED, SLUMPED_SITTING,
+    BANDAGE, BANDAGE_SECS, BANDAGE_TIED, BANDAGING, CLUTCH, DEAD_SLUMPED, DYING, DYING_SECS,
+    DYING_SLUMPED, LAME, LAST_BREATH, SLING, SLUMP_BACK, SLUMP_DOWN, SLUMP_UP, SLUMPED,
+    SLUMPED_SITTING,
 };
 /// Poses a scene or a script can put a person in by name (`anim.pose`, Yarn's `<<pose>>`),
 /// with the parameter each raises. One pose at a time: setting one drops the others, and

@@ -6,10 +6,11 @@
 //! prayer at an altar, a watchman at his post), and Kit Fenn's death (in with a bolt in his
 //! side, holding it, then dying slumped by the fire), and the tavern burning (out through
 //! the smoke coughing, watching aghast, hauling water up the well), and the Burnt Mill's gang breaking
-//! (a lookout keeping watch, bandits running scared, one cowering).
+//! (a lookout keeping watch, bandits running scared, one cowering), and a wolf bite bound
+//! with a bandage.
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire|mill|moods|hands> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire|mill|moods|hands|bandage> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -18,11 +19,12 @@
 
 use engine_anim::AnimationPlugin;
 use engine_anim::build::humanoid::{
-    AFRAID, AGHAST, AGHAST_WATCHING, BENCH_AHEAD, BENCH_HEIGHT, CARRY, CAST_ONE_HAND, CAST_RELEASE,
-    CAST_TWO_HAND, CHANNELING_PARAM, CHOP, CLUTCH, COOK, COUGH, COUGHS, COUNTER_HEIGHT, COWER,
-    DRAW_WATER, DRAWING_WATER, DYING, DYING_SLUMPED, LAME, LAST_BREATH, LOOKOUT, POT, PRAY, SELL,
-    SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SMOKE, SPRING, STALL_EDGE, SURRENDER, TALK_GESTURE,
-    TALK_GESTURE_KIND, THROW, THROW_RELEASE, WATCH, WEAPON_DROP,
+    AFRAID, AGHAST, AGHAST_WATCHING, BANDAGE, BANDAGE_TIED, BENCH_AHEAD, BENCH_HEIGHT, CARRY,
+    CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNELING_PARAM, CHOP, CLUTCH, COOK, COUGH,
+    COUGHS, COUNTER_HEIGHT, COWER, DRAW_WATER, DRAWING_WATER, DYING, DYING_SLUMPED, LAME,
+    LAST_BREATH, LOOKOUT, POT, PRAY, SELL, SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SMOKE, SPRING,
+    STALL_EDGE, SURRENDER, TALK_GESTURE, TALK_GESTURE_KIND, THROW, THROW_RELEASE, WATCH,
+    WEAPON_DROP,
 };
 use engine_anim::first_person::FirstPersonView;
 use engine_anim::talk::ConversationCamera;
@@ -1262,6 +1264,44 @@ fn main() {
                         &out.join(format!("trades_pray_face_{when}.png")),
                         near(&s, people[4]) + DVec3::new(-0.35, 0.95, -0.9),
                         s.head(people[4]),
+                    );
+                }
+            }
+        }
+        "bandage" => {
+            // Binding the wolf's bite on the left forearm: the arm up, two moments of the
+            // winding, the knot pulled tight (the bandage on from there), and after. `off`:
+            // as before, using a bandage did nothing to the body.
+            let e = s.person(DVec3::ZERO, 0.0, 72);
+            s.ready();
+            if !off {
+                s.trigger(e, BANDAGE);
+            }
+            let (eye, look) = (DVec3::new(-0.85, 1.62, -1.45), DVec3::new(0.0, 1.22, -0.2));
+            let mut elapsed = 0.0;
+            let mut tied = false;
+            for (name, at) in [
+                ("up", 0.65),
+                ("wind", 1.45),
+                ("wind2", 2.3),
+                ("tie", BANDAGE_TIED as f64 + 0.02),
+                ("done", 5.4),
+            ] {
+                if !off && !tied && at > BANDAGE_TIED as f64 {
+                    s.run(BANDAGE_TIED as f64 - elapsed);
+                    elapsed = BANDAGE_TIED as f64;
+                    engine_anim::props::spawn_bandage(&mut s.app.world, e, 0);
+                    tied = true;
+                }
+                s.run(at - elapsed);
+                elapsed = at;
+                s.shoot(&out.join(format!("bandage_{name}_{when}.png")), eye, look);
+                if name == "tie" {
+                    // The forearm close up as the knot is pulled.
+                    s.shoot(
+                        &out.join(format!("bandage_arm_{when}.png")),
+                        DVec3::new(-0.5, 1.38, -0.95),
+                        DVec3::new(-0.04, 1.14, -0.3),
                     );
                 }
             }

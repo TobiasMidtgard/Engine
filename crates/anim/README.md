@@ -54,10 +54,14 @@ compresses and stretches.
   the pose shown plays, with a fade from that distance (a sitting dog lies down from the
   sit), and an `ActionSpot` (a trough) names its action and the point it is about, the neck
   reaching the muzzle to it by CCD while the clip's `reach` curve is up. The dog also barks
-  and snarls. The wild animals (`build::wild`: deer, wolf, boar, rabbit, sheep, bear) hold
+  and snarls. The wild animals (`build::wild`: deer, wolf, boar, rabbit, sheep, bear, rat) hold
   actions while a parameter is up (`downed`, `lie`, `rest`, a bear's `stand` on its hind
   legs, a wolf's `drag` backing away with its kill and `snarl`, `alert`, `graze`) and cut in
-  on triggers (`flinch`, `rear`, `howl`, `bark`, a bear's `huff` and `ground_slap`).
+  on triggers (`flinch`, `rear`, `howl`, `bark`, a bear's `huff` and `ground_slap`). The
+  tavern cellar's brown rat (`rat`, 7.5 cm at the shoulder, a bare ringed tail nearly as long
+  as its body) walks, trots and gallops in a half-bound; its `graze` sits up on its haunches
+  to eat from its hands, `alert` rears up on its hind feet, and `groom` washes its face
+  (`wild_shots rat`).
 - **Locomotion warping.** Before foot IK, `LocomotionWarp` (Unreal's Animation Warping, as
   Lyra uses it) fits the captured walk to how the body actually moves. Orientation warping
   turns the hips toward the travel, up to 60°, while the spine, chest, neck and head take the
@@ -434,7 +438,11 @@ compresses and stretches.
 - **The badly hurt.** `slumped` sits a person down against something 0.36 m behind, a hand
   pressed under the ribs, the head hanging, breathing hard; `sling_l` / `sling_r` carry
   that forearm across the belly in any state; `lame_l` / `lame_r` limp on that leg with a
-  stiff knee, no wound needed.
+  stiff knee, no wound needed. The `bandage` trigger binds a bite on the left forearm: the
+  arm up across the front, the head bowed over it, the right hand winding round it four
+  times with its palm on the bandage, two pulls on the knot (the `bandage_tied` event, where
+  the game puts on `props::spawn_bandage`), the hand tried as the arm comes down
+  (`talk_shots bandage`).
 - **NPC acts** (`build/humanoid/acts.rs`). `surrender` up lays the weapon down (the
   `weapon_drop` event) and kneels with the hands up beside the head, afraid, getting up when
   it drops; the `surrender` trigger throws the hands up standing. `carry` holds the right arm

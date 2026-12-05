@@ -1,6 +1,7 @@
 //! Wild animals for the NPC module's wildlife (characters week A4): a red deer, a grey wolf, a
 //! wild boar and a European rabbit, asked for as `BodyRequest` kinds `deer`, `wolf`, `boar` and
-//! `rabbit`.
+//! `rabbit`; then a sheep, a brown bear and a brown rat (`sheep`, `bear`, `rat`: the tavern
+//! cellar's).
 //!
 //! All four share one rig, the dog's ([`super::dog`]): a body and a loin, a two-bone neck and
 //! the head with its jaw, two ears, a four-bone tail, forelegs hung from shoulder blades and
@@ -45,15 +46,17 @@ pub enum Wild {
     Rabbit,
     Sheep,
     Bear,
+    Rat,
 }
 
-pub const ALL: [Wild; 6] = [
+pub const ALL: [Wild; 7] = [
     Wild::Deer,
     Wild::Wolf,
     Wild::Boar,
     Wild::Rabbit,
     Wild::Sheep,
     Wild::Bear,
+    Wild::Rat,
 ];
 
 const SIDE: [&str; 2] = ["l", "r"];
@@ -68,6 +71,7 @@ impl Wild {
             "rabbit" | "hare" | "bunny" => Some(Wild::Rabbit),
             "sheep" | "ewe" | "ram" | "lamb" => Some(Wild::Sheep),
             "bear" | "brown_bear" => Some(Wild::Bear),
+            "rat" | "brown_rat" | "black_rat" | "house_rat" => Some(Wild::Rat),
             _ => None,
         }
     }
@@ -86,6 +90,7 @@ impl Wild {
             Wild::Rabbit => "rabbit",
             Wild::Sheep => "sheep",
             Wild::Bear => "bear",
+            Wild::Rat => "rat",
         }
     }
 
@@ -99,6 +104,8 @@ impl Wild {
             Wild::Sheep => 0.68,
             // At the shoulder hump.
             Wild::Bear => 1.0,
+            // A big buck brown rat at the shoulder (the back arches higher over the hips).
+            Wild::Rat => 0.075,
         }
     }
 
@@ -111,6 +118,7 @@ impl Wild {
             Wild::Rabbit => 1.8,
             Wild::Sheep => 70.0,
             Wild::Bear => 250.0,
+            Wild::Rat => 0.45,
         }
     }
 
@@ -123,19 +131,24 @@ impl Wild {
         format!("{}_idle", self.name())
     }
 
+    /// Sized to millimeters rather than centimeters.
+    fn small(self) -> bool {
+        matches!(self, Wild::Rabbit | Wild::Rat)
+    }
+
     fn hoofed(self) -> bool {
         matches!(self, Wild::Deer | Wild::Boar | Wild::Sheep)
     }
 }
 
 /// The skeleton name for `kind` at `scale` (sizes kept to whole centimeters at the withers;
-/// a rabbit's to millimeters).
+/// a rabbit's and a rat's to millimeters).
 pub fn skeleton_name(kind: Wild, scale: f32) -> String {
-    let unit = if kind == Wild::Rabbit { 1000.0 } else { 100.0 };
+    let unit = if kind.small() { 1000.0 } else { 100.0 };
     let here = (scale * kind.withers() * unit).round() as i32;
     if here == (kind.withers() * unit).round() as i32 {
         kind.name().into()
-    } else if kind == Wild::Rabbit {
+    } else if kind.small() {
         format!("{}@{here}mm", kind.name())
     } else {
         format!("{}@{here}cm", kind.name())
@@ -145,7 +158,7 @@ pub fn skeleton_name(kind: Wild, scale: f32) -> String {
 /// The scale a requested withers height asks for (rounded as [`skeleton_name`] rounds).
 pub fn scale_for_height(kind: Wild, height: f32) -> f32 {
     let w = kind.withers();
-    let unit = if kind == Wild::Rabbit { 1000.0 } else { 100.0 };
+    let unit = if kind.small() { 1000.0 } else { 100.0 };
     let h = (height.clamp(w * 0.3, w * 1.6) * unit).round() / unit;
     h / w
 }
@@ -445,6 +458,45 @@ fn frame(kind: Wild) -> Frame {
             flank: 0.3,
             muzzle: v(0.0, -0.06, -0.33),
         },
+        // A brown rat: 24 cm nose to rump, low at the shoulder with the back arched up over
+        // the hips, short forelegs, long hind feet that lie flat from the heel (it walks on
+        // its soles behind), a pointed head and a scaly tail nearly as long as the body,
+        // carried low.
+        Wild::Rat => Frame {
+            front: [
+                v(0.012, 0.068, -0.05),
+                v(0.017, 0.046, -0.066),
+                v(0.019, 0.03, -0.046),
+                v(0.017, 0.011, -0.06),
+                v(0.017, 0.007, -0.07),
+            ],
+            hind: [
+                v(0.02, 0.07, 0.05),
+                v(0.028, 0.042, 0.022),
+                v(0.024, 0.011, 0.06),
+                v(0.024, 0.007, 0.024),
+            ],
+            body: v(0.0, 0.062, -0.03),
+            loin: v(0.0, 0.072, 0.04),
+            neck: [
+                v(0.0, 0.058, -0.068),
+                v(0.0, 0.06, -0.085),
+                v(0.0, 0.062, -0.1),
+            ],
+            jaw: v(0.0, 0.05, -0.112),
+            ear: v(0.014, 0.077, -0.098),
+            tail: [
+                v(0.0, 0.056, 0.1),
+                v(0.0, 0.044, 0.148),
+                v(0.0, 0.032, 0.196),
+                v(0.0, 0.021, 0.244),
+                v(0.0, 0.013, 0.29),
+            ],
+            sole: 0.007,
+            belly: 0.03,
+            flank: 0.035,
+            muzzle: v(0.0, -0.014, -0.05),
+        },
     }
 }
 
@@ -626,6 +678,19 @@ fn coat(kind: Wild, look: Look) -> Coat {
             ear: f([0.06, 0.038, 0.022], 0.7),
             tail: f([0.07, 0.042, 0.024], 0.9),
         },
+        // Brown rat: grizzled grey-brown above (dark guard hairs over brown underfur), a pale
+        // grey belly; pinkish-grey bare skin on the ears, feet, nose and the scaly tail.
+        Wild::Rat => Coat {
+            back: f([0.065, 0.048, 0.033], 1.0),
+            side: f([0.09, 0.07, 0.05], 0.95),
+            under: f([0.3, 0.28, 0.25], 0.8),
+            leg: f([0.1, 0.08, 0.06], 0.5),
+            foot: Paint::skin([0.42, 0.27, 0.24]),
+            face: f([0.08, 0.06, 0.042], 0.6),
+            muzzle: f([0.11, 0.085, 0.065], 0.35),
+            ear: Paint::skin([0.3, 0.2, 0.18]),
+            tail: Paint::skin([0.17, 0.13, 0.12]),
+        },
     }
 }
 
@@ -702,6 +767,16 @@ fn girth(kind: Wild) -> Girth {
             thigh: (0.13, 0.1),
             gaskin: (0.095, 0.072),
             hind_cannon: (0.072, 0.068),
+        },
+        Wild::Rat => Girth {
+            scapula: v(0.008, 0.016, 0.014),
+            arm: (0.009, 0.007),
+            forearm: (0.005, 0.0035),
+            front_cannon: (0.003, 0.003),
+            haunch: v(0.013, 0.02, 0.022),
+            thigh: (0.013, 0.009),
+            gaskin: (0.008, 0.0045),
+            hind_cannon: (0.0045, 0.004),
         },
     }
 }
@@ -973,6 +1048,12 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
                 // The long hind foot lies along the cannon; the toes end it.
                 g.el(&hn("foot"), hf, v(0.012, 0.008, 0.02), c.foot, 0.004);
             }
+            // Small pink hands in front; behind, the long bare sole (the cannon, from the
+            // heel) ends in splayed toes.
+            Wild::Rat => {
+                paw(g, &fr("foot"), ft, 0.011, c.foot);
+                paw(g, &hn("foot"), hf, 0.014, c.foot);
+            }
         }
         // Muscles (named as the dog's, so the same muscle rig drives them).
         let m = |n: &str| format!("{n}_{}", SIDE[side]);
@@ -1024,6 +1105,7 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
         Wild::Rabbit => 0.03,
         Wild::Sheep => 0.08,
         Wild::Bear => 0.2,
+        Wild::Rat => 0.012,
     };
     g.muscle(
         "neck",
@@ -2313,6 +2395,159 @@ fn rabbit_body(g: &mut Grow, f: &Frame, c: &Coat) {
     );
 }
 
+/// A brown rat: a long body thickening to the hips, a pointed head with a pink nose and
+/// whisker pads, round bare ears, bulging black eyes and a long, tapering, bare tail.
+fn rat_body(g: &mut Grow, f: &Frame, c: &Coat) {
+    // The chest, the back's arch rising to the hips, a pale belly.
+    g.el(
+        "body",
+        v(0.0, 0.054, -0.036),
+        v(0.025, 0.023, 0.04),
+        c.side,
+        0.01,
+    )
+    .el(
+        "body",
+        v(0.0, 0.066, -0.026),
+        v(0.019, 0.013, 0.036),
+        c.back,
+        0.008,
+    )
+    .el(
+        "body",
+        v(0.0, 0.038, -0.03),
+        v(0.017, 0.012, 0.03),
+        c.under,
+        0.008,
+    )
+    .el(
+        "body",
+        v(0.0, 0.058, 0.008),
+        v(0.028, 0.026, 0.035),
+        c.side,
+        0.012,
+    )
+    .el(
+        "loin",
+        v(0.0, 0.06, 0.048),
+        v(0.031, 0.029, 0.045),
+        c.side,
+        0.012,
+    )
+    .el(
+        "loin",
+        v(0.0, 0.077, 0.04),
+        v(0.023, 0.015, 0.042),
+        c.back,
+        0.008,
+    )
+    .el(
+        "loin",
+        v(0.0, 0.037, 0.035),
+        v(0.019, 0.013, 0.034),
+        c.under,
+        0.008,
+    );
+    let n = f.neck;
+    g.cap(
+        "neck_1",
+        v(0.0, 0.056, -0.058),
+        n[1],
+        0.02,
+        0.017,
+        c.side,
+        0.008,
+    )
+    .cap("neck_2", n[1], n[2], 0.017, 0.015, c.face, 0.006);
+    // The head tapers to the nose; the whisker pads swell either side of it.
+    let nose_tip = n[2] + f.muzzle;
+    g.el(
+        "head",
+        v(0.0, 0.063, -0.107),
+        v(0.016, 0.016, 0.022),
+        c.face,
+        0.006,
+    )
+    .cap(
+        "head",
+        v(0.0, 0.058, -0.118),
+        nose_tip + v(0.0, 0.0015, 0.004),
+        0.011,
+        0.0045,
+        c.muzzle,
+        0.005,
+    )
+    .el(
+        "head",
+        nose_tip,
+        v(0.0042, 0.0036, 0.0032),
+        Paint::skin([0.46, 0.24, 0.24]),
+        0.0012,
+    );
+    for side in 0..2 {
+        g.el(
+            "head",
+            sided(v(0.0055, 0.0505, -0.137), side),
+            v(0.0055, 0.0055, 0.008),
+            c.muzzle,
+            0.002,
+        );
+    }
+    g.cap(
+        "jaw",
+        f.jaw,
+        v(0.0, 0.046, -0.137),
+        0.0075,
+        0.0035,
+        c.under,
+        0.003,
+    );
+    eyes(g, v(0.0105, 0.0685, -0.117), 0.0034, [0.008, 0.006, 0.006]);
+    // Round, thin, nearly bare ears, cupped forward and out, pinker inside.
+    for side in 0..2 {
+        let x = if side == 0 { -1.0 } else { 1.0 };
+        let ear = format!("ear_{}", SIDE[side]);
+        let q = Quat::from_rotation_z(-0.35 * x)
+            * Quat::from_rotation_x(0.15)
+            * Quat::from_rotation_y(0.6 * x);
+        let base = sided(v(0.015, 0.081, -0.097), side);
+        g.el_rot(&ear, base, v(0.0085, 0.0095, 0.0022), q, c.ear, 0.0018)
+            .el_rot(
+                &ear,
+                base + q * v(0.0, 0.0005, -0.0008),
+                v(0.0065, 0.0075, 0.0012),
+                q,
+                Paint::skin([0.42, 0.24, 0.23]),
+                0.0008,
+            );
+    }
+    // The tail: thick at the root, tapering to a thin tip, bare and ringed with scales (the
+    // rings darker).
+    let radius = [0.0052, 0.0038, 0.0027, 0.0019, 0.0011];
+    g.cap(
+        "loin",
+        v(0.0, 0.062, 0.082),
+        f.tail[0],
+        0.008,
+        radius[0],
+        c.tail,
+        0.004,
+    );
+    let ring = Paint::skin([0.11, 0.085, 0.08]);
+    for k in 0..4 {
+        let bone = format!("tail_{}", k + 1);
+        let (a, b) = (f.tail[k], f.tail[k + 1]);
+        g.cap(&bone, a, b, radius[k], radius[k + 1], c.tail, 0.0015);
+        for j in 1..6 {
+            let u = j as f32 / 6.0;
+            let r = radius[k] + (radius[k + 1] - radius[k]) * u;
+            let p = a + (b - a) * u;
+            let d = (b - a).normalize() * 0.0007;
+            g.cap(&bone, p - d, p + d, r * 1.04, r * 1.04, ring, 0.0003);
+        }
+    }
+}
+
 /// A piglet's humbug stripes: pale bands along each flank, from the shoulder to the ham,
 /// painted onto the coat (each band is a chain of capsules lying just inside the body's
 /// surface, so it colours the skin without raising it).
@@ -2378,6 +2613,7 @@ pub fn body(kind: Wild, scale: f32, look: Look) -> Body {
         Wild::Rabbit => rabbit_body(&mut g, &f, &c),
         Wild::Sheep => sheep_body(&mut g, &f, &c),
         Wild::Bear => bear_body(&mut g, &f, &c),
+        Wild::Rat => rat_body(&mut g, &f, &c),
     }
     legs(&mut g, kind, &f, &c);
     // (Over the shoulders and hams too, so after the legs.)
@@ -2417,6 +2653,8 @@ pub fn material(kind: Wild, scale: f32) -> SkinMaterial {
         Wild::Sheep => (0.045, 1500.0, 0.12, 0.15, [1.12, 1.1, 1.04]),
         // Long and shaggy, the guard hairs' tips paler (a grizzly's frosting).
         Wild::Bear => (0.06, 520.0, 0.5, 0.65, [1.7, 1.55, 1.3]),
+        // Short, sleek and lying flat, the guard hairs paler at the tips (grizzled).
+        Wild::Rat => (0.008, 2600.0, 0.45, 0.85, [1.45, 1.38, 1.3]),
     };
     SkinMaterial {
         skin_roughness: 0.66,
@@ -2476,9 +2714,10 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
                     Wild::Rabbit => [0.02 * s, if prefix == "front" { 0.025 } else { 0.11 } * s],
                     Wild::Sheep => [0.045 * s, 0.055 * s],
                     Wild::Bear => [0.16 * s, if prefix == "front" { 0.24 } else { 0.3 } * s],
+                    Wild::Rat => [0.012 * s, if prefix == "front" { 0.014 } else { 0.04 } * s],
                 },
                 sole: f.sole * s,
-                stance_offset: if prefix == "front" || kind == Wild::Rabbit {
+                stance_offset: if prefix == "front" || kind.small() {
                     Vec3::ZERO
                 } else {
                     v(0.0, 0.0, 0.5 * (hip.z - foot.z) * s)
@@ -2576,6 +2815,19 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
             0.08,
             15.0,
         ),
+        // A rat walks (lateral sequence), trots, and gallops in a half-bound, the hind feet
+        // landing together, the back flexing; its stride rates are a small animal's.
+        Wild::Rat => (
+            vec![
+                stage("walk", 0.0, [0.25, 0.75, 0.0, 0.5], 0.62, 0.02, 1.0),
+                stage("trot", 0.35, [0.0, 0.5, 0.5, 0.0], 0.45, 0.03, 1.5),
+                stage("gallop", 0.75, [0.0, 0.12, 0.55, 0.57], 0.32, 0.06, 8.0),
+            ],
+            3.2,
+            2.4,
+            0.012,
+            3.5,
+        ),
     };
     LeggedGait {
         body: "body".into(),
@@ -2596,6 +2848,7 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
                 axis: Vec3::X,
                 amplitude_deg: match kind {
                     Wild::Rabbit => 16.0,
+                    Wild::Rat => 14.0,
                     Wild::Wolf => 9.0,
                     Wild::Bear => 8.0,
                     _ => 5.0,
@@ -2632,6 +2885,8 @@ pub fn springs(kind: Wild, scale: f32) -> Vec<SpringChainDef> {
         Wild::Rabbit => (0.7, 0.05, 0.4, 0.06),
         Wild::Sheep => (0.5, 0.2, 0.4, 0.12),
         Wild::Bear => (0.8, 0.1, 0.75, 0.02),
+        // The long tail half-stiff, swinging behind; small stiff ears.
+        Wild::Rat => (0.4, 0.2, 0.7, 0.02),
     };
     let tail = SpringChainDef {
         bones: (1..=4).map(|k| format!("tail_{k}")).collect(),
@@ -2737,6 +2992,22 @@ fn idle(kind: Wild, s: &Skeleton) -> AnimationClip {
                     .rot("ear_l", -10.0 * ear_l, 12.0 * ear_l, 0.0)
                     .rot("ear_r", -10.0 * ear_r, -12.0 * ear_r, 0.0);
             }
+            Wild::Rat => {
+                // Sniffing: the nose working fast, the head bobbing and casting about, the
+                // tail's end swinging slowly.
+                let sniff = cycle_sin(ph * 56.0);
+                let cast = cycle_sin(ph * 3.0 + 0.1);
+                let bob = cycle_sin(ph * 7.0);
+                p.rot("neck_1", 4.0 * bob, 12.0 * look, 0.0)
+                    .rot("neck_2", 2.0 * bob, 8.0 * cast, 0.0)
+                    .rot("head", 3.0 * bob + 1.2 * sniff, 10.0 * cast, 4.0 * look)
+                    .rot("jaw", 1.5 + 1.0 * sniff.max(0.0), 0.0, 0.0)
+                    .rot("ear_l", -8.0 * ear_l, 10.0 * ear_l, 0.0)
+                    .rot("ear_r", -8.0 * ear_r, -10.0 * ear_r, 0.0)
+                    .rot("tail_2", 0.0, 6.0 * cycle_sin(ph * 2.0), 0.0)
+                    .rot("tail_3", 0.0, 9.0 * cycle_sin(ph * 2.0 - 0.08), 0.0)
+                    .rot("tail_4", 0.0, 12.0 * cycle_sin(ph * 2.0 - 0.16), 0.0);
+            }
         }
         p.take()
     })
@@ -2817,6 +3088,7 @@ pub fn action_names(kind: Wild) -> Vec<String> {
         Wild::Deer => &["rear"],
         Wild::Wolf => &["howl", "snarl", "drag", "bark", "crouch", "bite"],
         Wild::Bear => &["stand", "huff", "ground_slap"],
+        Wild::Rat => &["groom"],
         _ => &[],
     };
     out.extend(more.iter().map(|a| format!("{}_{a}", kind.name())));
@@ -3066,7 +3338,7 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
     // up a little to look about before going down again. A boar roots, nodding into the soil;
     // a rabbit crouches lower and nibbles fast.
     let crouch = match kind {
-        Wild::Rabbit => Stance {
+        Wild::Rabbit | Wild::Rat => Stance {
             body: v(0.0, -0.012, 0.0),
             pitch: -6.0,
             ..rest
@@ -3096,6 +3368,7 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
         Wild::Rabbit => [-60.0, -10.0, 0.0, 25.0],
         Wild::Sheep => [-90.0, -10.0, 0.0, 40.0],
         Wild::Bear => [-100.0, -10.0, 0.0, 40.0],
+        Wild::Rat => [-50.0, -10.0, 0.0, 20.0],
     };
     let ground = match kind {
         Wild::Boar => -0.01 * w,
@@ -3112,7 +3385,7 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
         ..crouch
     };
     let mut graze = vec![rest.at(0.0), feed(0.9, 0.0, 0.0)];
-    let chew_rate = if kind == Wild::Rabbit { 0.12 } else { 0.25 };
+    let chew_rate = if kind.small() { 0.12 } else { 0.25 };
     let mut t = 1.0;
     while t < GRAZE_HOLD - 0.05 {
         let n = (t / chew_rate) as i32;
@@ -3145,6 +3418,11 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
             st.body.z -= 0.01 * w * (st.at * 4.0).sin();
         }
     }
+    // A rat sits up to eat what it found, holding it in its hands.
+    let sits = kind == Wild::Rat;
+    if sits {
+        graze = rat_eat(&unit, &f);
+    }
     out.push(clip(
         "graze",
         &graze,
@@ -3155,12 +3433,16 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
             ears(GRAZE_HOLD + 0.6, -10.0, 0.0),
             ears(GRAZE_HOLD + 2.2, 0.0, 0.0),
         ],
-        &[
-            (0.0, 0.0),
-            (0.6, 1.0),
-            (GRAZE_HOLD, 1.0),
-            (GRAZE_HOLD + 0.4, 0.0),
-        ],
+        if sits {
+            &[(0.0, 0.0)]
+        } else {
+            &[
+                (0.0, 0.0),
+                (0.6, 1.0),
+                (GRAZE_HOLD, 1.0),
+                (GRAZE_HOLD + 0.4, 0.0),
+            ]
+        },
     ));
 
     // Lie: down on the chest (a deer's hindquarters go first, then it kneels in front), the
@@ -3217,6 +3499,7 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
     // Alert: still, the head up and the ears forward at the danger; a deer's tail flares, a
     // boar's crest rises, a rabbit sits up on its haunches.
     let alert = match kind {
+        Wild::Rat => rat_rear(&unit),
         Wild::Rabbit => {
             let tuck = free(
                 f.front[3] + v(0.0, 0.1 * w, 0.15 * w),
@@ -3783,9 +4066,191 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
                 &[(0.0, 0.0)],
             ));
         }
+        // Groom: it sits up and washes its face, both hands stroking down from behind the
+        // ears over the eyes to the nose, the head bowing into each stroke.
+        Wild::Rat => out.push(clip(
+            "groom",
+            &rat_groom(&unit, &f),
+            &[
+                ears(0.0, 0.0, 0.0),
+                ears(0.5, 18.0, 10.0),
+                ears(GROOM_SECS - 0.4, 18.0, 10.0),
+                ears(GROOM_SECS, 0.0, 0.0),
+            ],
+            &[(0.0, 0.0)],
+        )),
         _ => {}
     }
     out
+}
+
+/// How long a rat's `groom` lasts, s.
+pub const GROOM_SECS: f32 = 2.6;
+
+/// Where `local` (in `bone`'s frame) is with the animal (at scale 1) posed as `st`, its legs
+/// as they stand.
+fn posed_point(s: &Skeleton, st: Stance, bone: &str, local: Vec3) -> Vec3 {
+    let st = Stance {
+        legs: [Leg::Planted; 4],
+        ..st
+    };
+    let (posed, _) = sample(&RIG, s, 1.0, &[st.at(0.0), st.at(1.0)], 0.0);
+    let mut l = s.rest.clone();
+    for (b, x) in &posed {
+        let k = s.bone(b);
+        l[k].r = x.r;
+        if x.t != Vec3::ZERO {
+            l[k].t = x.t;
+        }
+    }
+    let mut model = s.rest_model.clone();
+    s.to_model(&l, &mut model);
+    model[s.bone(bone)].transform_point(local)
+}
+
+/// A rat's forelegs off the ground with the right hand at `paw` (scale-1 model space) and the
+/// left at its mirror: the wrist under and behind the hand, the elbow back.
+fn rat_hands(paw: Vec3) -> [Leg; 2] {
+    let joint = paw + v(0.005, -0.017, 0.012);
+    pair(free(
+        joint,
+        (paw - joint).normalize(),
+        25.0,
+        v(0.3, 0.0, 1.0),
+    ))
+}
+
+/// Sitting up on the haunches, the body raised and tipped back, the rump down.
+fn rat_sit() -> Stance {
+    Stance {
+        body: v(0.0, 0.04, 0.016),
+        pitch: 50.0,
+        loin: -22.0,
+        neck: [-16.0, -10.0, 0.0, -18.0],
+        // Laid back along the ground behind.
+        tail: 14.0,
+        ..Stance::REST
+    }
+}
+
+/// A rat's `graze`: nose down to pick the food up, then up on its haunches with it held in
+/// both hands at its mouth, nibbling, turning it; down again when it's done.
+fn rat_eat(unit: &Skeleton, f: &Frame) -> Vec<Stance> {
+    let rest = Stance::REST;
+    let sit = rat_sit();
+    let nose = posed_point(unit, sit, "head", f.muzzle);
+    let hold = |chew: f32, turn: f32| {
+        let [l, r] = rat_hands(nose + v(0.005 - 0.002 * turn, -0.01 - 0.002 * chew, 0.004));
+        Stance {
+            jaw: 2.0 + 8.0 * chew,
+            neck: [sit.neck[0], sit.neck[1], 0.0, sit.neck[3] - 3.0 * chew],
+            neck_yaw: [0.0, 4.0 * turn, 0.0, 6.0 * turn],
+            legs: [l, r, Leg::Planted, Leg::Planted],
+            ..sit
+        }
+    };
+    let pick = Stance {
+        body: v(0.0, -0.006, -0.004),
+        pitch: -8.0,
+        neck: [-30.0, -10.0, 0.0, 10.0],
+        jaw: 8.0,
+        ..rest
+    };
+    let mut keys = vec![rest.at(0.0), pick.at(0.3), hold(0.0, 0.0).at(0.7)];
+    let mut t = 0.82;
+    let mut n = 0;
+    while t < GRAZE_HOLD - 0.05 {
+        let turn = cycle_sin(t * 0.4);
+        keys.push(hold((n % 2) as f32, turn).at(t));
+        t += 0.11;
+        n += 1;
+    }
+    keys.extend([
+        hold(0.0, 0.0).at(GRAZE_HOLD),
+        Stance {
+            body: v(0.0, 0.004, 0.008),
+            pitch: 18.0,
+            loin: -8.0,
+            ..rest
+        }
+        .at(GRAZE_HOLD + 0.45),
+        rest.at(GRAZE_HOLD + 0.9),
+    ]);
+    keys
+}
+
+/// A rat's `alert`: up on its hind feet, stretched tall, the hands hanging at its chest, the
+/// nose up into the air.
+fn rat_rear(unit: &Skeleton) -> Stance {
+    let up = Stance {
+        body: v(0.0, 0.062, 0.02),
+        pitch: 72.0,
+        loin: -30.0,
+        neck: [-30.0, -12.0, 0.0, -16.0],
+        tail: 17.0,
+        ..Stance::REST
+    };
+    let shoulder = posed_point(unit, up, "front_upper_r", Vec3::ZERO);
+    let [l, r] = pair(free(
+        shoulder + v(-0.003, -0.026, -0.016),
+        v(0.0, -1.0, -0.35).normalize(),
+        40.0,
+        v(0.0, 0.0, 1.0),
+    ));
+    Stance {
+        legs: [l, r, Leg::Planted, Leg::Planted],
+        ..up
+    }
+}
+
+/// A rat's `groom`: sitting up, four strokes of both hands down the face.
+fn rat_groom(unit: &Skeleton, f: &Frame) -> Vec<Stance> {
+    let rest = Stance::REST;
+    let sit = rat_sit();
+    // Behind the ear (head frame) at the top of a stroke, the nose at its end.
+    let ear = v(0.013, 0.012, 0.004);
+    let at = |bow: f32, point: Vec3| {
+        let st = Stance {
+            neck: [
+                sit.neck[0],
+                sit.neck[1] - 6.0 * bow,
+                0.0,
+                sit.neck[3] - 14.0 * bow,
+            ],
+            ..sit
+        };
+        let [l, r] = rat_hands(posed_point(unit, st, "head", point));
+        Stance {
+            legs: [l, r, Leg::Planted, Leg::Planted],
+            ..st
+        }
+    };
+    let mut keys = vec![
+        rest.at(0.0),
+        at(0.0, f.muzzle + v(0.005, -0.01, 0.006)).at(0.45),
+    ];
+    for i in 0..4 {
+        let t = 0.62 + 0.38 * i as f32;
+        keys.push(at(1.0, ear).at(t));
+        keys.push(
+            Stance {
+                jaw: 4.0,
+                ..at(0.3, f.muzzle + v(0.004, -0.004, 0.008))
+            }
+            .at(t + 0.22),
+        );
+    }
+    keys.extend([
+        Stance {
+            body: v(0.0, 0.004, 0.008),
+            pitch: 18.0,
+            loin: -8.0,
+            ..rest
+        }
+        .at(GROOM_SECS - 0.45),
+        rest.at(GROOM_SECS),
+    ]);
+    keys
 }
 
 #[cfg(test)]
@@ -4039,7 +4504,11 @@ mod tests {
                 let (muzzle, _) = muzzle(kind);
                 let model = pose_at(get("graze"), &s, GRAZE_HOLD - 0.05);
                 let nose = model[s.bone("head")].transform_point(muzzle * scale).y;
-                assert!(nose < 0.12 * w, "{kind:?} {scale}: nose at {nose} grazing");
+                // (A rat sits up to eat from its hands instead: its own test.)
+                assert!(
+                    nose < 0.12 * w || kind == Wild::Rat,
+                    "{kind:?} {scale}: nose at {nose} grazing"
+                );
                 let model = pose_at(get("lie"), &s, LIE_HOLD - 0.05);
                 let body = model[s.bone("body")].t.y;
                 assert!(body < 0.55 * w, "{kind:?} {scale}: body at {body} lying");
@@ -4059,7 +4528,9 @@ mod tests {
                 let model = pose_at(get("fall"), &s, FALL_HOLD);
                 let body = model[s.bone("body")].t.y;
                 let head = model[s.bone("head")].t.y;
-                assert!(body < 0.35 * w, "{kind:?}: body at {body} fallen");
+                // On its side: about half its width up (a rat is as wide as it is high).
+                let side_up = (0.35 * w).max(1.15 * frame(kind).flank * scale);
+                assert!(body < side_up, "{kind:?}: body at {body} fallen");
                 assert!(head < 0.45 * w, "{kind:?}: head at {head} fallen");
                 for name in action_names(kind) {
                     let n = sized_name(&name, &s.name);
@@ -4067,6 +4538,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_rat_has_a_long_tail_and_sits_up_to_eat_from_its_hands() {
+        let m = mesh(Wild::Rat, 1.0, Look::PLAIN);
+        let (nose, tip) = m.vertices.iter().fold((0.0f32, 0.0f32), |(a, b), v| {
+            (a.min(v.position.z), b.max(v.position.z))
+        });
+        // About 24 cm nose to rump and a tail of 20 behind it.
+        assert!(
+            nose < -0.14 && tip > 0.28,
+            "nose at {nose}, tail tip at {tip}"
+        );
+        let s = skeleton(Wild::Rat, 1.0);
+        let clips = action_clips(Wild::Rat, &s, 1.0);
+        let eat = clips.iter().find(|c| c.name == "rat_graze").unwrap();
+        let model = pose_at(eat, &s, GRAZE_HOLD);
+        let nose = model[s.bone("head")].transform_point(frame(Wild::Rat).muzzle);
+        assert!(nose.y > 0.1, "sitting up, the nose at {nose}");
+        for side in SIDE {
+            let paw = model[s.bone(&format!("front_foot_{side}"))].t;
+            assert!(
+                paw.distance(nose) < 0.035,
+                "the {side} hand at {paw}, the nose {nose}"
+            );
+        }
+        let rear = clips.iter().find(|c| c.name == "rat_alert").unwrap();
+        let head = pose_at(rear, &s, ALERT_HOLD)[s.bone("head")].t.y;
+        assert!(head > 0.13, "up on its hind feet, the head at {head}");
+        let groom = clips.iter().find(|c| c.name == "rat_groom").unwrap();
+        assert!((groom.duration - GROOM_SECS).abs() < 1e-3);
     }
 
     #[test]

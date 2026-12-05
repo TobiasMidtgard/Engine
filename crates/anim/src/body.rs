@@ -18,6 +18,9 @@
 //!   gallop (a rabbit hops and bounds) from the motion; the parameters `graze`, `lie` (or
 //!   `rest`), `alert` and `downed` hold a pose, and the triggers `flinch`, `rear` (deer) and
 //!   `howl` (wolf) play once ([`crate::actions`]).
+//! * `sheep`, `bear` and `rat` (or `brown_rat`, `black_rat`, `house_rat`; 7.5 cm at the
+//!   shoulder): a rat walks, trots and gallops; its `graze` sits up to eat from its hands,
+//!   `alert` rears up on its hind feet, and the trigger `groom` washes its face.
 //!
 //! Other kinds get no body (one warning per kind), so the requester's stand-in stays.
 //!
@@ -726,7 +729,7 @@ fn build(world: &mut World, entity: Entity, request: BodyRequest) {
             if warned.get_or_insert_default().insert(other.to_string()) {
                 tracing::warn!(
                     "body request: no {other:?} body yet (human, horse, dog, spider, deer, \
-                     wolf, boar and rabbit are built); the stand-in stays"
+                     wolf, boar, rabbit, sheep, bear and rat are built); the stand-in stays"
                 );
             }
             return;
