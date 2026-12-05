@@ -6,21 +6,21 @@
 //! the cheese, a lantern on its hook, the coal store with its own door out the back). The
 //! cellar sits on the ground rather than in it, so it needs no cut in the terrain.
 //!
-//! Every room is a seamless interior (a [`Room`] with [`Portal`]s), named as the quests and the
+//! Every room is a seamless interior (a `Room` with `Portal`s), named as the quests and the
 //! fire module use them: `tavern.common`, `tavern.kitchen`, `tavern.rooms` (upstairs),
 //! `tavern.cellar`, `tavern.coal_store`. The timber rooms are [`FireRoom`]s with their boards
 //! as [`RoomLining`]s, so the story's fire burns the house room by room.
 
 use engine::prelude::*;
 use engine::render::MaterialPreset;
-use engine::world::interior::{Portal, PortalKind, Room, RoomBox};
+use engine::world::interior::PortalKind;
 use engine::world::physics::{Collider, RigidBody};
-use engine::world::{Combustible, Saved, SpotKind, UseSpot};
-use engine_fire::rooms::{FireRoom, Flour, Lining, RoomLining};
-use engine_fire::{BurnTime, Burning, Charring, FlameShape};
-use engine_rpg::{ItemContainer, WorldItem};
+use engine::world::{Saved, SpotKind, UseSpot};
+use engine_fire::rooms::{FireRoom, Flour, Lining, Timber};
+use engine_rpg::ItemContainer;
 
-use crate::stage::{Site, block, mat, prop, stage_id};
+use crate::builder::{Builder, boards, flags, plaster, roof_tiles, stone, timber};
+use crate::stage::{Site, mat, prop, stage_id};
 
 /// The tavern's middle on the ground, in the farm's frame: on the Valley's market street
 /// (75, 0, 70 in the world), a short walk west of the farm.
@@ -41,6 +41,8 @@ pub const TRAP_DOOR: &str = "Cellar trap door";
 pub const CHEESE_BARREL: &str = "Cheese barrel";
 /// The innkeepers' household: their bed, the bar, the kitchen.
 pub const HOUSEHOLD: &str = "household.tavern";
+/// A night in a room upstairs, chits.
+pub const ROOM_RENT: u32 = 10;
 /// How much faster than real the house burns (the story's pace).
 const FIRE_PACE: f32 = 3.0;
 
@@ -63,406 +65,13 @@ const SZ: f64 = 3.6;
 /// The partition between the common room and the kitchen, x.
 const PART_X: f64 = 2.0;
 
-fn stone() -> StandardMaterial {
-    mat(MaterialPreset::Cobblestone, [0.66, 0.63, 0.58])
-}
-
-fn flags() -> StandardMaterial {
-    mat(MaterialPreset::Cobblestone, [0.5, 0.48, 0.45])
-}
-
-fn plaster() -> StandardMaterial {
-    mat(MaterialPreset::Plaster, [0.93, 0.88, 0.78])
-}
-
-fn boards() -> StandardMaterial {
-    mat(MaterialPreset::WoodPlanks, [0.62, 0.47, 0.34])
-}
-
-fn timber() -> StandardMaterial {
-    mat(MaterialPreset::WoodPlanks, [0.33, 0.24, 0.17])
-}
-
-fn roof_tiles() -> StandardMaterial {
-    mat(MaterialPreset::WoodPlanks, [0.42, 0.22, 0.17])
-}
-
-/// Builds in the tavern's frame (its middle on the ground), in the world.
-struct Builder<'a, 'w, 's> {
-    c: &'a mut Commands<'w, 's>,
-    o: DVec3,
-}
-
-impl Builder<'_, '_, '_> {
-    fn p(&self, x: f64, y: f64, z: f64) -> DVec3 {
-        self.o + DVec3::new(x, y, z)
-    }
-
-    /// A solid box from its low and high corners.
-    fn bx(&mut self, name: &str, lo: [f64; 3], hi: [f64; 3], m: StandardMaterial) -> Entity {
-        let c = self.p(
-            (lo[0] + hi[0]) * 0.5,
-            (lo[1] + hi[1]) * 0.5,
-            (lo[2] + hi[2]) * 0.5,
-        );
-        let size = [
-            (hi[0] - lo[0]) as f32,
-            (hi[1] - lo[1]) as f32,
-            (hi[2] - lo[2]) as f32,
-        ];
-        block(self.c, name, c, size, 0.0, m)
-    }
-
-    /// A drawn box nothing collides with.
-    fn deco(&mut self, name: &str, lo: [f64; 3], hi: [f64; 3], m: StandardMaterial) -> Entity {
-        let c = self.p(
-            (lo[0] + hi[0]) * 0.5,
-            (lo[1] + hi[1]) * 0.5,
-            (lo[2] + hi[2]) * 0.5,
-        );
-        prop(
-            self.c,
-            name,
-            Transform::from_translation(c),
-            Shape::Cuboid {
-                size: [
-                    (hi[0] - lo[0]) as f32,
-                    (hi[1] - lo[1]) as f32,
-                    (hi[2] - lo[2]) as f32,
-                ],
-            },
-            m,
-        )
-    }
-
-    /// A solid box that is part of a room's burnable lining.
-    fn lined(&mut self, name: &str, lo: [f64; 3], hi: [f64; 3], m: StandardMaterial, room: &str) {
-        let e = self.bx(name, lo, hi, m);
-        self.c.entity(e).insert((
-            RoomLining { room: room.into() },
-            Charring {
-                shrink: 0.0,
-                char_secs: 60.0,
-                ..Default::default()
-            },
-            Burning::default(),
-        ));
-    }
-
-    /// A wall `t` thick across X (`axis` 2: at z = `at`, from x `from` to `to`) or across Z
-    /// (`axis` 0: at x = `at`, from z `from` to `to`), from `y0` to `y1`, with rectangular
-    /// holes `[a0, a1, b0, b1]` (along it, and up). `room`: whose lining it is, if it burns.
-    #[allow(clippy::too_many_arguments)]
-    fn wall(
-        &mut self,
-        name: &str,
-        axis: usize,
-        at: f64,
-        (from, to): (f64, f64),
-        (y0, y1): (f64, f64),
-        t: f64,
-        holes: &[[f64; 4]],
-        m: StandardMaterial,
-        room: Option<&str>,
-    ) {
-        let mut pieces: Vec<[f64; 4]> = Vec::new();
-        let mut holes = holes.to_vec();
-        holes.sort_by(|a, b| a[0].total_cmp(&b[0]));
-        let mut x = from;
-        for h in &holes {
-            pieces.push([x, h[0], y0, y1]);
-            pieces.push([h[0], h[1], y0, h[2]]);
-            pieces.push([h[0], h[1], h[3], y1]);
-            x = h[1];
-        }
-        pieces.push([x, to, y0, y1]);
-        for [a0, a1, b0, b1] in pieces {
-            if a1 - a0 < 1e-3 || b1 - b0 < 1e-3 {
-                continue;
-            }
-            let (lo, hi) = if axis == 0 {
-                ([at - t * 0.5, b0, a0], [at + t * 0.5, b1, a1])
-            } else {
-                ([a0, b0, at - t * 0.5], [a1, b1, at + t * 0.5])
-            };
-            match room {
-                Some(r) => self.lined(name, lo, hi, m, r),
-                None => {
-                    self.bx(name, lo, hi, m);
-                }
-            }
-        }
-    }
-
-    /// A room of boxes (low and high corners), with its fire.
-    fn room(&mut self, name: &str, boxes: &[([f64; 3], [f64; 3])], fire: FireRoom, ev: f32) {
-        let (lo, hi) = boxes[0];
-        let center = DVec3::new(
-            (lo[0] + hi[0]) * 0.5,
-            (lo[1] + hi[1]) * 0.5,
-            (lo[2] + hi[2]) * 0.5,
-        );
-        let boxes = boxes
-            .iter()
-            .map(|(lo, hi)| RoomBox {
-                center: Vec3::new(
-                    ((lo[0] + hi[0]) * 0.5 - center.x) as f32,
-                    ((lo[1] + hi[1]) * 0.5 - center.y) as f32,
-                    ((lo[2] + hi[2]) * 0.5 - center.z) as f32,
-                ),
-                half_extents: Vec3::new(
-                    ((hi[0] - lo[0]) * 0.5) as f32,
-                    ((hi[1] - lo[1]) * 0.5) as f32,
-                    ((hi[2] - lo[2]) * 0.5) as f32,
-                ),
-            })
-            .collect();
-        self.c.spawn((
-            Name::new(name.to_string()),
-            Transform::from_translation(self.o + center),
-            Room {
-                name: name.into(),
-                boxes,
-                indoor: true,
-                reverb_s: if name == CELLAR || name == COAL_STORE {
-                    0.9
-                } else {
-                    0.55
-                },
-                exposure_ev: ev,
-                ..Default::default()
-            },
-            fire,
-        ));
-    }
-
-    /// An opening: its middle, which way its front faces (yaw about Y from +Z; `up` lays it
-    /// flat with its front up, turned by the yaw), half size, kind, how open, and the rooms in
-    /// front and behind.
-    #[allow(clippy::too_many_arguments)]
-    fn portal(
-        &mut self,
-        name: &str,
-        at: [f64; 3],
-        yaw_deg: f32,
-        up: bool,
-        half: [f32; 2],
-        kind: PortalKind,
-        open: f32,
-        (front, back): (&str, &str),
-    ) -> (Entity, Transform) {
-        let rotation = if up {
-            Quat::from_rotation_y(yaw_deg.to_radians())
-                * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
-        } else {
-            Quat::from_rotation_y(yaw_deg.to_radians())
-        };
-        let t = Transform::from_translation(self.p(at[0], at[1], at[2])).with_rotation(rotation);
-        let e = self
-            .c
-            .spawn((
-                Name::new(name.to_string()),
-                t,
-                Portal {
-                    kind,
-                    half_size: Vec2::new(half[0], half[1]),
-                    open,
-                    glass: if kind == PortalKind::Window { 1.0 } else { 0.0 },
-                    front: front.into(),
-                    back: back.into(),
-                },
-            ))
-            .id();
-        (e, t)
-    }
-
-    /// A glazed window: the pane (dark glass) and the portal.
-    #[allow(clippy::too_many_arguments)]
-    fn window(
-        &mut self,
-        name: &str,
-        at: [f64; 3],
-        yaw_deg: f32,
-        half: [f32; 2],
-        (front, back): (&str, &str),
-    ) {
-        let (_, t) = self.portal(
-            name,
-            at,
-            yaw_deg,
-            false,
-            half,
-            PortalKind::Window,
-            0.0,
-            (front, back),
-        );
-        prop(
-            self.c,
-            "tavern window pane",
-            t,
-            Shape::Cuboid {
-                size: [half[0] * 2.0, half[1] * 2.0, 0.03],
-            },
-            StandardMaterial::hex(0x2a3a40)
-                .with_roughness(0.06)
-                .with_metallic(0.5),
-        );
-        // Mullions: a cross of dark timber.
-        for (sx, sy) in [(0.05, half[1] * 2.0), (half[0] * 2.0, 0.05)] {
-            prop(
-                self.c,
-                "tavern window mullion",
-                t,
-                Shape::Cuboid {
-                    size: [sx, sy, 0.08],
-                },
-                timber(),
-            );
-        }
-    }
-
-    /// A spot where people sit, sleep, serve or lean (the NPC module's days use them).
-    fn spot(&mut self, name: &str, at: [f64; 3], facing: Vec3, s: UseSpot) {
-        self.c.spawn((
-            Name::new(name.to_string()),
-            Transform::from_translation(self.p(at[0], at[1], at[2]))
-                .with_rotation(Quat::from_rotation_y((-facing.x).atan2(-facing.z))),
-            s,
-        ));
-    }
-
-    /// Furniture that burns: a box with its fuel.
-    fn furniture(&mut self, name: &str, lo: [f64; 3], hi: [f64; 3], kg: f32, solid: bool) {
-        let e = if solid {
-            self.bx(name, lo, hi, boards())
-        } else {
-            self.deco(name, lo, hi, boards())
-        };
-        let (x, y, z) = (hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-        let faces = (2.0 * (x * y + y * z + x * z)) as f32;
-        self.c.entity(e).insert((
-            Combustible {
-                fuel_kg: kg,
-                moisture: 0.08,
-                ignition_c: 300.0,
-                ..Default::default()
-            },
-            BurnTime::wood(kg, faces),
-            FlameShape {
-                radius: ((x.max(z)) * 0.5).max(0.3) as f32,
-                height: (1.2 + kg / 40.0).min(2.6),
-                offset: [0.0, -(y as f32) * 0.5, 0.0],
-            },
-            Charring {
-                shrink: 0.15,
-                char_secs: 40.0,
-                ..Default::default()
-            },
-        ));
-    }
-
-    fn light(&mut self, name: &str, at: [f64; 3], lm: f32, range: f32, color: [f32; 3]) {
-        self.c.spawn((
-            Name::new(name.to_string()),
-            Transform::from_translation(self.p(at[0], at[1], at[2])),
-            PointLight {
-                color,
-                intensity_lm: lm,
-                range,
-                radius: 0.06,
-            },
-        ));
-    }
-
-    /// Something to pick up, kept in saves.
-    fn item(&mut self, name: &str, id: &str, count: u32, at: [f64; 3], yaw_deg: f32) {
-        self.c.spawn((
-            Name::new(name.to_string()),
-            Transform::from_translation(self.p(at[0], at[1], at[2]))
-                .with_rotation(Quat::from_rotation_y(yaw_deg.to_radians())),
-            WorldItem::new(id, count),
-            stage_id(name),
-            Saved,
-        ));
-    }
-
-    /// A door that opens, hung in a portal, kept in saves.
-    #[allow(clippy::too_many_arguments)]
-    fn door(
-        &mut self,
-        name: &str,
-        at: [f64; 3],
-        yaw_deg: f32,
-        half: [f32; 2],
-        swing_deg: f32,
-        open: bool,
-        rooms: (&str, &str),
-    ) -> Entity {
-        self.hung(name, at, yaw_deg, false, half, swing_deg, open, rooms)
-    }
-
-    /// A trap door: a door laid flat in a floor with its front up, hinged on the edge the yaw
-    /// turns its left to, swinging up `swing_deg` when open.
-    #[allow(clippy::too_many_arguments)]
-    fn hatch(
-        &mut self,
-        name: &str,
-        at: [f64; 3],
-        yaw_deg: f32,
-        half: [f32; 2],
-        swing_deg: f32,
-        open: bool,
-        rooms: (&str, &str),
-    ) -> Entity {
-        self.hung(name, at, yaw_deg, true, half, swing_deg, open, rooms)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn hung(
-        &mut self,
-        name: &str,
-        at: [f64; 3],
-        yaw_deg: f32,
-        up: bool,
-        half: [f32; 2],
-        swing_deg: f32,
-        open: bool,
-        rooms: (&str, &str),
-    ) -> Entity {
-        let (e, t) = self.portal(
-            name,
-            at,
-            yaw_deg,
-            up,
-            half,
-            PortalKind::Door,
-            if open { 1.0 } else { 0.0 },
-            rooms,
-        );
-        self.c.entity(e).insert((stage_id(name), Saved));
-        crate::doors::hang(
-            self.c,
-            e,
-            &t,
-            Vec2::new(half[0], half[1]),
-            swing_deg,
-            timber(),
-            open,
-        );
-        e
-    }
-}
-
 /// The tavern in the world (after the farm has moved to its [`Site`]).
 pub fn build(world: &mut World) {
     let site = world.get_resource::<Site>().copied().unwrap_or_default();
     let mut queue = bevy_ecs::world::CommandQueue::default();
     {
         let mut commands = Commands::new(&mut queue, world);
-        let mut b = Builder {
-            c: &mut commands,
-            o: site.at(TAVERN),
-        };
+        let mut b = Builder::at(&mut commands, site.at(TAVERN));
         rooms(&mut b);
         undercroft(&mut b);
         hall(&mut b);
@@ -835,15 +444,29 @@ fn hall(b: &mut Builder) {
             );
         }
     }
-    // Ceiling joists in the common room.
+    // Ceiling joists in the common room: load-bearing timbers that char in a fire and fall
+    // when too little of them is left (each a little different: where it gives first, which
+    // end hangs on).
     for k in 0..6 {
         let x = -6.2 + f64::from(k) * 1.6;
-        b.deco(
+        let length = (IZ * 2.0) as f32;
+        let e = prop(
+            b.c,
             "tavern joist",
-            [x - 0.09, HALL_TOP - 0.18, -IZ],
-            [x + 0.09, HALL_TOP, IZ],
+            Transform::from_translation(b.p(x, HALL_TOP - 0.09, 0.0))
+                .with_rotation(b.turn() * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+            Shape::Cuboid {
+                size: [length, 0.18, 0.18],
+            },
             dark,
         );
+        b.c.entity(e).insert(Timber {
+            length_m: length,
+            section_m: [0.18, 0.18],
+            holds: [0.38, 0.31, 0.44, 0.35, 0.42, 0.33][k as usize],
+            hinge: [1.0, -1.0, 0.0, 1.0, -1.0, 1.0][k as usize],
+            ..Default::default()
+        });
     }
 }
 
@@ -1476,13 +1099,17 @@ fn bedrooms(b: &mut Builder) {
         let owner = if k == 2 { HOUSEHOLD } else { "" };
         // A bed against the front wall, drawn half a meter high but solid only to 0.3 m.
         let (z0, z1) = (-IZ, -IZ + 2.0);
-        b.furniture(
+        let bed = b.furniture(
             "tavern bed",
             [x - 0.5, y, z0],
             [x + 0.5, y + 0.3, z1],
             25.0,
             true,
         );
+        // The two rooms to let are the player's for a night's rent.
+        if k < 2 {
+            b.c.entity(bed).insert(crate::beds::Bed { rent: ROOM_RENT });
+        }
         b.deco(
             "tavern bed blanket",
             [x - 0.48, y + 0.3, z0 + 0.35],
@@ -1533,6 +1160,7 @@ fn bedrooms(b: &mut Builder) {
 }
 
 /// Whether a point (the farm's frame) is inside the tavern's walls.
+#[cfg(test)]
 pub fn in_tavern(p: DVec3) -> bool {
     let l = p - TAVERN;
     l.x.abs() < HX && l.z.abs() < HZ && l.y < UPPER_TOP
@@ -1543,7 +1171,7 @@ mod tests {
     use super::*;
     use engine::core::time::TimeSource;
     use engine::world::Interact;
-    use engine::world::interior::Indoors;
+    use engine::world::interior::{Indoors, Portal};
 
     fn app() -> App {
         let mut app = App::new();

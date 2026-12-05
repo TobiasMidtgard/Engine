@@ -59,7 +59,7 @@ impl Default for Site {
 /// yaw as `Quat::from_rotation_y`): the farmhouse, the shed, the well, the two paths and the
 /// vegetable rows. No
 /// grass grows through them in the Valley.
-pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 8] = [
+pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 10] = [
     ([-8.0, -9.0], [4.5, 3.5], 0.0),
     ([9.0, -8.0], [3.2, 2.7], 0.0),
     ([4.0, 0.5], [1.2, 1.2], 0.0),
@@ -75,6 +75,17 @@ pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 8] = [
         [crate::tavern::TAVERN.x, crate::tavern::TAVERN.z],
         crate::tavern::TAVERN_HALF,
         0.0,
+    ),
+    (
+        [crate::halfbell::HALFBELL.x, crate::halfbell::HALFBELL.z],
+        crate::halfbell::HALFBELL_HALF,
+        0.0,
+    ),
+    // The mill turns 13.3 degrees with its stream.
+    (
+        [crate::mill::MILL.x, crate::mill::MILL.z],
+        crate::mill::MILL_HALF,
+        0.2321,
     ),
 ];
 
@@ -888,6 +899,8 @@ pub fn build(world: &mut World) {
     // home).
     crate::sheepfold::build(world);
     crate::tavern::build(world);
+    crate::halfbell::build(world);
+    crate::mill::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

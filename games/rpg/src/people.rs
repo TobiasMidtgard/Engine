@@ -158,6 +158,8 @@ pub fn place(site: &Site, at: &str) -> Option<DVec3> {
         "farm" | "yard" | "" => Some(site.origin),
         "sheepfold" => Some(site.at(crate::sheepfold::FOLD)),
         "tavern" => Some(site.at(crate::tavern::TAVERN)),
+        "halfbell" => Some(site.at(crate::halfbell::HALFBELL)),
+        "burnt_mill" | "mill" => Some(site.at(crate::mill::MILL)),
         _ => None,
     }
 }

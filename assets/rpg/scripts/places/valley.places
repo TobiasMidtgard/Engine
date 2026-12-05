@@ -3,7 +3,11 @@
 // tavern and its rooms stand where the RPG game builds them (the tavern on the market street,
 // its common room and kitchen on the hall floor 2.5 m up, the rooms at 5.5 m, the cellar and
 // coal store on the ground); the village is the Valley's own round the market square and its
-// fountain. The rest are STAND-IN POSITIONS until their places are built. A place
+// fountain. Halfbell and the Burnt Mill stand on STAND-IN SITES in the Valley until the Bell
+// Road is walked: Halfbell on the empty pad by the south road, the mill by the stream above
+// the falls (its height comes from the ground, about 20 m; the game names an entity after
+// each mill place where it really stands, and spawns find that first). The rest are STAND-IN
+// POSITIONS until their places are built. A place
 // whose id is also a room's name (engine_world's interiors: "tavern.cellar") is that room once
 // the room exists; its `at` and radius only count until then.
 {
@@ -32,17 +36,17 @@
     { "id": "bear_den", "name": "the bear's den", "kind": "den", "keywords": ["bear"], "region": "the Valley", "at": [-280, 0, -200], "radius": 8 },
 
     { "id": "ditch", "name": "a ditch by the road", "kind": "ditch", "region": "the Bell Road", "at": [120, 0, -260], "radius": 5 },
-    { "id": "halfbell", "name": "Halfbell", "kind": "town", "region": "the Bell Road", "at": [180, 0, -420], "radius": 40 },
-    { "id": "halfbell.yard", "name": "the caravanserai yard", "kind": "yard", "region": "the Bell Road", "at": [180, 0, -420], "radius": 12 },
-    { "id": "halfbell.common", "name": "the caravanserai's common room", "kind": "room", "region": "the Bell Road", "at": [188, 0, -414], "radius": 6, "height": 1.5 },
-    { "id": "halfbell.stable", "name": "the caravanserai stable", "kind": "stable", "region": "the Bell Road", "at": [172, 0, -426], "radius": 6 },
+    { "id": "halfbell", "name": "Halfbell", "kind": "town", "region": "the Bell Road", "at": [48, 0, -250], "radius": 22 },
+    { "id": "halfbell.yard", "name": "the caravanserai yard", "kind": "yard", "region": "the Bell Road", "at": [44, 0, -250], "radius": 12 },
+    { "id": "halfbell.common", "name": "the caravanserai's common room", "kind": "room", "region": "the Bell Road", "at": [57.4, 0, -251], "radius": 6, "height": 1.5 },
+    { "id": "halfbell.stable", "name": "the caravanserai stable", "kind": "stable", "region": "the Bell Road", "at": [43.5, 0, -241.1], "radius": 6 },
     { "id": "bell_road", "name": "the Bell Road", "kind": "road", "region": "the Bell Road", "at": [250, 0, -530], "radius": 40 },
-    { "id": "burnt_mill", "name": "the Burnt Mill", "kind": "ruin", "keywords": ["bandits"], "region": "the Bell Foothills", "at": [320, 0, -640], "radius": 35 },
-    { "id": "mill.trough", "name": "the trough", "kind": "trough", "region": "the Bell Foothills", "at": [306, 0, -628], "radius": 3 },
-    { "id": "mill.yard", "name": "the mill yard", "kind": "yard", "region": "the Bell Foothills", "at": [318, 0, -636], "radius": 10 },
-    { "id": "mill.wheelhouse", "name": "the wheelhouse", "kind": "room", "region": "the Bell Foothills", "at": [331, 0, -646], "radius": 5, "height": 1.5 },
-    { "id": "mill.floor", "name": "the grinding floor", "kind": "room", "region": "the Bell Foothills", "at": [322, 3, -642], "radius": 6, "height": 1.5 },
-    { "id": "mill.cellar", "name": "the mill cellar", "kind": "cellar", "region": "the Bell Foothills", "at": [322, -3, -642], "radius": 6, "height": 1.5 },
+    { "id": "burnt_mill", "name": "the Burnt Mill", "kind": "ruin", "keywords": ["bandits"], "region": "the Bell Foothills", "at": [221.6, 20, -344.1], "radius": 20 },
+    { "id": "mill.trough", "name": "the trough", "kind": "trough", "region": "the Bell Foothills", "at": [211.9, 20, -333.0], "radius": 3 },
+    { "id": "mill.yard", "name": "the mill yard", "kind": "yard", "region": "the Bell Foothills", "at": [215.8, 20, -342.7], "radius": 7 },
+    { "id": "mill.wheelhouse", "name": "the wheelhouse", "kind": "room", "region": "the Bell Foothills", "at": [231.0, 20, -346.3], "radius": 5, "height": 1.5 },
+    { "id": "mill.floor", "name": "the grinding floor", "kind": "room", "region": "the Bell Foothills", "at": [224.6, 22.9, -344.3], "radius": 6, "height": 1.5 },
+    { "id": "mill.cellar", "name": "the mill cellar", "kind": "cellar", "region": "the Bell Foothills", "at": [224.0, 20, -344.7], "radius": 6, "height": 1.5 },
     { "id": "bell_road_south", "name": "the Bell Road south of the mill", "kind": "road", "region": "the Bell Foothills", "at": [360, 0, -760], "radius": 30 }
   ]
 }

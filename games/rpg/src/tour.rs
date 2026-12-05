@@ -236,7 +236,10 @@ fn steps() -> Vec<Step> {
         Step {
             name: "17_tavern_kitchen",
             enter: |w| {
-                at_place(w, TAVERN, [3.4, 2.5, -2.4], [0.85, 0.0, 1.0], 2.0);
+                // From the table end: the cook at work, the hearth and flour on the back wall,
+                // and the trap door lifted on the stair down.
+                at_place(w, TAVERN, [5.5, 2.5, -1.9], [-0.25, 0.0, 1.0], 1.4);
+                shoulder(w, 0.8, -0.24);
                 // The trap door lifted on the stair down.
                 let _ = engine::core::registry::call_api(
                     w,
@@ -255,7 +258,11 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "19_tavern_upstairs",
-            enter: |w| at_place(w, TAVERN, [-4.6, 5.5, 2.2], [1.0, 0.0, -0.05], 2.2),
+            // A room to let: the bed by the window, the chest at its foot.
+            enter: |w| {
+                at_place(w, TAVERN, [-4.6, 5.5, 0.0], [-0.3, 0.0, -1.0], 1.4);
+                shoulder(w, 0.8, -0.22);
+            },
             frames: 40,
             check: None,
         },
@@ -263,7 +270,10 @@ fn steps() -> Vec<Step> {
             name: "20_coal_store_door",
             enter: |w| {
                 // The way out when the house burns: the back door opened with the use key.
-                at_place(w, TAVERN, [-4.6, 0.05, 1.2], [-0.35, 0.0, 1.0], 2.0);
+                // From the cellar, through the open coal-store door to the back door and the
+                // daylight beyond it.
+                at_place(w, TAVERN, [-2.15, 0.05, 1.37], [-0.606, 0.0, 0.795], 1.6);
+                shoulder(w, 0.9, -0.06);
                 if let Some(door) = named(w, crate::tavern::BACK_DOOR)
                     && let Some(h) = hero(w)
                 {
@@ -277,7 +287,74 @@ fn steps() -> Vec<Step> {
             frames: 40,
             check: None,
         },
+        Step {
+            name: "21_halfbell",
+            // From the road: the gate under its half bell, the yard and the common house.
+            enter: |w| {
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-22.0, 0.0, -5.5],
+                    [1.0, 0.0, 0.3],
+                    5.5,
+                    -0.06,
+                )
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "22_halfbell_common",
+            enter: |w| {
+                // From by the door: the long table, the hearth and the beds to rent.
+                at_place(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [7.4, 0.0, -4.8],
+                    [0.58, 0.0, 0.81],
+                    2.0,
+                );
+                shoulder(w, 0.6, -0.18);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "23_burnt_mill",
+            // From the gang's camp: the fire, the burnt mill and its wheel in the stream.
+            enter: |w| at_mill(w, [-15.0, 0.0, -7.5], [1.0, 0.0, 0.55], 5.0, -0.08),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "24_mill_cellar",
+            // Sorrel's corner behind her flour sacks.
+            enter: |w| {
+                at_mill(w, [-1.6, 0.05, -1.4], [1.0, 0.0, 0.4], 1.8, -0.15);
+                shoulder(w, 0.6, -0.15);
+            },
+            frames: 40,
+            check: None,
+        },
     ]
+}
+
+/// [`at_place_pitched`] in the Burnt Mill's frame (turned with its stream, on its ground).
+fn at_mill(w: &mut World, feet: [f64; 3], dir: [f32; 3], boom: f32, pitch: f32) {
+    let turn = Quat::from_rotation_y(crate::mill::MILL_YAW.to_radians());
+    let local = turn * Vec3::new(feet[0] as f32, 0.0, feet[2] as f32);
+    let site = *w.resource::<stage::Site>();
+    let lift = w
+        .get_resource::<crate::mill::MillSeat>()
+        .map_or(0.0, |s| s.0 - site.at(crate::mill::MILL).y);
+    at_place_pitched(
+        w,
+        crate::mill::MILL,
+        [f64::from(local.x), feet[1] + lift, f64::from(local.z)],
+        (turn * Vec3::from_array(dir)).to_array(),
+        boom,
+        pitch,
+    );
 }
 
 const TAVERN: DVec3 = crate::tavern::TAVERN;
@@ -316,6 +393,20 @@ fn at_place_pitched(
     for mut c in q.iter_mut(w) {
         c.distance = boom;
         c.yaw = yaw;
+        c.pitch = pitch;
+        c.shoulder = SHOULDER;
+    }
+}
+
+/// The camera's usual offset over the right shoulder, m.
+const SHOULDER: f32 = 0.5;
+
+/// In a small room: the camera further over the shoulder (so the player stands aside and the
+/// room shows past them), pitched `pitch`.
+fn shoulder(w: &mut World, m: f32, pitch: f32) {
+    let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
+    for mut c in q.iter_mut(w) {
+        c.shoulder = m;
         c.pitch = pitch;
     }
 }

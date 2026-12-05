@@ -232,6 +232,8 @@ pub fn register(app: &mut App) {
     .save_component::<engine::world::interior::Portal>()
     // The story's dead stay dead.
     .save_component::<crate::people::Fallen>()
+    // The beam in the mill wheel's spokes.
+    .save_component::<crate::mill::WheelBeam>()
     .save_resource::<QuestLog>()
     .save_resource::<Playtime>()
     .init_resource::<PendingCards>()
@@ -296,6 +298,18 @@ pub fn load(world: &mut World, id: &str) -> Result<(), String> {
     if hero(world).is_none() {
         let feet = world.resource::<stage::Site>().at(stage::SPAWN);
         flow::spawn_hero(world, feet)?;
+    }
+    // What happened since the last frame belongs to the play being thrown away: the story
+    // must not hear it after the load (an item given a moment before a quickload would count
+    // as taken in the loaded game).
+    if let Some(mut e) = world.get_resource_mut::<engine_rpg::RpgEvents>() {
+        e.0.clear();
+    }
+    if let Some(mut m) = world.get_resource_mut::<Messages<engine::world::StoryEvent>>() {
+        m.clear();
+    }
+    if let Some(mut m) = world.get_resource_mut::<Messages<engine::world::Died>>() {
+        m.clear();
     }
     world.resource_mut::<Loading>().0 = Some(slot.into());
     world.write_message(LoadRequest { slot: slot.into() });

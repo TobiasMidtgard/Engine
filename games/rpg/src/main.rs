@@ -22,11 +22,16 @@
 //! - Play from here (the editor): `--quest <id> [--stage <stage>]` starts that quest there,
 //!   `--give <item> [--count <n>]` puts it in the pack, `--near <person>` starts beside them.
 
+mod arena;
+mod beds;
+mod builder;
 mod doors;
 mod farmer;
 mod flow;
+mod halfbell;
 mod hud;
 mod map;
+mod mill;
 mod mirror;
 mod people;
 mod saves;
@@ -203,6 +208,9 @@ fn main() {
     sheepfold::register(&mut app);
     people::register(&mut app);
     doors::register(&mut app);
+    beds::register(&mut app);
+    arena::register(&mut app);
+    mill::register(&mut app);
     app.add_systems(
         Startup,
         (stage::build, people::spawn_all, map::fill, flow::start).chain(),

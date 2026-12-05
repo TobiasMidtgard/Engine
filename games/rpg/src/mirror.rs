@@ -440,7 +440,10 @@ pub fn hud_data(world: &mut World) {
     let indoors = world
         .get::<GlobalTransform>(h)
         .map(|t| site.local(t.translation()))
-        .is_some_and(|p| stage::in_farmhouse(p) || crate::tavern::in_tavern(p));
+        .is_some_and(stage::in_farmhouse);
+    let story_place = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .and_then(place_label);
     // The quest the HUD follows: the tracked one, else the first going (main story first).
     let quest = world
         .get_resource::<engine_ui::quests::QuestLog>()
@@ -493,10 +496,11 @@ pub fn hud_data(world: &mut World) {
     d.set("player.gold", chits);
     d.set("rpg.carry", format!("{carried:.0} / {limit:.0} kg"));
     d.set("player.playtime_s", playtime);
-    let place = if indoors {
-        format!("Farmhouse, {}", stage::PLACE)
-    } else {
-        stage::PLACE.to_string()
+    let place = match story_place {
+        Some(p) => p,
+        None if indoors => format!("Farmhouse, {}", stage::PLACE),
+        None if site.valley => "The Valley".to_string(),
+        None => stage::PLACE.to_string(),
     };
     d.set("rpg.place", place.clone());
     d.set("location.name", place);
@@ -515,6 +519,36 @@ pub fn hud_data(world: &mut World) {
     };
     d.set("rpg.prompt", verb);
     d.set("rpg.prompt_on", show);
+}
+
+/// Where the player is, from the story's places they are in (its place files name them): the
+/// smallest, then the next larger one round it ("The common room, the tavern"). Spots under
+/// 2.5 m (a door, the hearth, a well) are left out. `None` when they are in none.
+fn place_label(story: &engine_script::quest_world::StoryWorld) -> Option<String> {
+    let mut inside: Vec<(f64, String)> = story
+        .inside
+        .iter()
+        .filter_map(|id| story.place(id))
+        .filter(|p| p.radius_m() >= 2.5)
+        .map(|p| (p.radius_m(), p.title()))
+        .collect();
+    inside.sort_by(|a, b| a.0.total_cmp(&b.0));
+    inside.dedup_by(|a, b| a.1 == b.1);
+    let mut it = inside.into_iter().map(|(_, t)| t);
+    let first = it.next()?;
+    let mut label = capitalize(&first);
+    if let Some(around) = it.next() {
+        label.push_str(", ");
+        label.push_str(&around);
+    }
+    Some(label)
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 /// Toasts for what the rules say happened to the player (`Update`).
@@ -690,5 +724,42 @@ pub fn weapon_look(world: &mut World) {
         {
             r.visible = show;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_script::quest_world::{PlaceDef, StoryWorld};
+
+    fn place(id: &str, name: &str, radius: f32) -> PlaceDef {
+        PlaceDef {
+            id: id.into(),
+            name: name.into(),
+            radius,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_hud_names_the_room_and_the_house_round_it() {
+        let mut story = StoryWorld::default();
+        story.places = vec![
+            place("village", "the village", 45.0),
+            place("tavern", "the tavern", 10.0),
+            place("tavern.common", "the common room", 5.0),
+            place("tavern.hearth", "the hearth", 1.5),
+        ];
+        assert_eq!(place_label(&story), None, "in none");
+        story.inside = vec!["village".into()];
+        assert_eq!(place_label(&story).as_deref(), Some("The village"));
+        story.inside = ["village", "tavern", "tavern.common", "tavern.hearth"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(
+            place_label(&story).as_deref(),
+            Some("The common room, the tavern"),
+            "the hearth is a spot, not a place to name"
+        );
     }
 }
