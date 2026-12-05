@@ -67,8 +67,8 @@ fn wall(w: &mut World, at: DVec3, size: [f32; 3]) {
 /// back wall (`toward_window` false) or at the window wall. Its room is an `engine_world`
 /// room with a window portal; looking toward the window it is a `SkyLightVolume` whose walls
 /// take the sky only within 0.3 m of the window (with probe light off, walls take it within
-/// 4 m of a room's opening and the wall beside the window would be as bright as outdoors),
-/// its dust a `FogVolume`.
+/// 4 m of a room's opening and the wall beside the window would be as bright as outdoors).
+/// Both get the dust.
 fn render(dust: f32, toward_window: bool, name: &str) -> Option<(App, RgbaImage)> {
     engine_core::log::init("error");
     let mut app = App::new();
@@ -144,13 +144,6 @@ fn render(dust: f32, toward_window: bool, name: &str) -> Option<(App, RgbaImage)
         );
         room.fade = 0.3;
         w.spawn((Transform::from_translation(ROOM_CENTER), room));
-        // `room_dust` fills `engine_world` rooms only: the same dust, placed by hand.
-        if dust > 0.0 {
-            w.spawn((
-                Transform::from_translation(ROOM_CENTER),
-                engine_render::volumetrics::room_dust(dust, Vec3::from(ROOM_HALF)),
-            ));
-        }
     } else {
         w.spawn((
             Transform::from_translation(ROOM_CENTER),

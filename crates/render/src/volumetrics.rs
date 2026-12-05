@@ -39,7 +39,7 @@ use bevy_ecs::prelude::*;
 use bytemuck::{Pod, Zeroable};
 use engine_core::prelude::*;
 
-use crate::components::{FogShape, FogVolume};
+use crate::components::{FogShape, FogVolume, SkyLightVolume};
 use crate::features::{GpuShared, GrowBuffer};
 use crate::frame::ViewData;
 use crate::renderer::layout_entry;
@@ -282,6 +282,8 @@ pub(crate) struct Volumetrics {
     prepass: [wgpu::TextureView; 2],
     grid: Option<Grid>,
     query: Option<QueryState<(&'static FogVolume, &'static GlobalTransform)>>,
+    /// The indoor volumes marked by hand, for their dust (`RenderSettings::room_dust`).
+    marked: Option<QueryState<(&'static SkyLightVolume, &'static GlobalTransform)>>,
     nearest: Vec<(f32, GpuFogVolume)>,
     packed: Vec<GpuFogVolume>,
     /// Scatter volume written this frame.
@@ -500,6 +502,7 @@ impl Volumetrics {
             ],
             grid: None,
             query: None,
+            marked: None,
             nearest: Vec::new(),
             packed: Vec::new(),
             current: 0,
@@ -598,11 +601,29 @@ impl Volumetrics {
         self.query = Some(query);
         // Dust in the air of the rooms (`RenderSettings::room_dust`), so light through a window
         // or past a lamp's casters shows as shafts.
-        if settings.room_dust > 0.0
-            && let Some(indoors) = world.get_resource::<engine_world::Indoors>()
-        {
-            for (_, ri, bi) in crate::interiors::room_boxes(indoors, view.origin) {
-                let (at, rotation, half) = crate::interiors::box_placement(indoors, ri, bi);
+        // The caves and interiors marked by hand (`SkyLightVolume`) get the same dust.
+        if settings.room_dust > 0.0 {
+            let mut boxes: Vec<(DVec3, Quat, Vec3)> = Vec::new();
+            if let Some(indoors) = world.get_resource::<engine_world::Indoors>() {
+                boxes.extend(
+                    crate::interiors::room_boxes(indoors, view.origin)
+                        .into_iter()
+                        .map(|(_, ri, bi)| crate::interiors::box_placement(indoors, ri, bi)),
+                );
+            }
+            let mut marked = self
+                .marked
+                .take()
+                .unwrap_or_else(|| world.query::<(&SkyLightVolume, &GlobalTransform)>());
+            boxes.extend(marked.iter(world).map(|(volume, gt)| {
+                (
+                    gt.translation(),
+                    gt.rotation(),
+                    Vec3::from(volume.half_extents),
+                )
+            }));
+            self.marked = Some(marked);
+            for (at, rotation, half) in boxes {
                 let Some(gpu) = GpuFogVolume::placed(
                     &room_dust(settings.room_dust, half),
                     at,

@@ -976,7 +976,8 @@ pub struct RenderSettings {
     pub lamp_shadows: u32,
     /// Texels across each face of a lamp's cube shadow map.
     pub lamp_shadow_size: u32,
-    /// Dust in the air of indoor rooms (`engine_world` rooms), extinction per meter: sunlight
+    /// Dust in the air of indoor rooms (`engine_world` rooms, and caves and interiors marked
+    /// with a `SkyLightVolume`), extinction per meter: sunlight
     /// through a window and a lamp's light past the table show as shafts in the volumetric fog.
     /// 0: clear air indoors. The air in a room sees the sky only through its openings
     /// (`sky_volume_air_light`), so the dust glows toward the windows and round the lamps and
