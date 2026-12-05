@@ -168,7 +168,8 @@ compresses and stretches.
   curves (`open`, `open_l`, `open_r`) hold a hand flat (the lookout's hand over her brow,
   hands up in surrender, open palms and an offered hand as people talk, hands on the head in
   dismay) and the `point` curves point the index finger (talking). Imported models straighten
-  their fingers past the model's own half-curled rest pose (`HandShape::Open` and `Point` in
+  their fingers past the model's own half-curled rest pose, the thumb laid in along the
+  flat fingers rather than sticking out (`HandShape::Open` and `Point` in
   `HandControls` for the character module; `tests/hand_shapes.rs`). `talk_shots hands` draws
   them close up.
 - **Bodies on request.** A module that moves an entity itself puts `BodyRequest` on it

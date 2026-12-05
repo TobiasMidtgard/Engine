@@ -97,6 +97,9 @@ struct FingerBone {
     /// The turn that straightens the model's rest bend toward the palm (radians, ≤ 0): the
     /// flat hand's.
     flat: f32,
+    /// The thumb's base on a flat hand: turned in about this axis (its rest frame) by this
+    /// angle (radians), to lie along the fingers instead of sticking out.
+    tuck: Option<(Vec3, f32)>,
 }
 
 /// A prepared mapping from a logic skeleton to a target skeleton.
@@ -291,6 +294,18 @@ impl Retargeter {
                     } else {
                         -bend.clamp(0.0, MAX_FLATTEN)
                     };
+                    // The thumb's base turns in toward the fingers (in the palm's plane, part
+                    // of the way: a flat hand keeps a little gap).
+                    let tuck = (f == 0 && k == 0)
+                        .then(|| {
+                            let across = dir.cross(along);
+                            let angle = dir.angle_between(along) * THUMB_TUCK;
+                            (across.length() > 1e-4).then(|| {
+                                let axis = target.rest_model[b].r.conjugate() * across.normalize();
+                                (axis, angle.min(MAX_FLATTEN))
+                            })
+                        })
+                        .flatten();
                     before = dir;
                     fingers[b] = Some(FingerBone {
                         bone: b as u16,
@@ -302,6 +317,7 @@ impl Retargeter {
                             .cascade_deg
                             .and_then(|c| c.get(f)?.get(k).map(|d| d.to_radians())),
                         flat,
+                        tuck,
                     });
                 }
             }
@@ -499,6 +515,12 @@ impl Retargeter {
                 } else {
                     angle * c
                 };
+                if let Some((axis, angle)) = f.tuck
+                    && c < rest
+                {
+                    let open = 1.0 - c / rest.max(1e-3);
+                    local.r = (local.r * Quat::from_axis_angle(axis, angle * open)).normalize();
+                }
                 if turn != 0.0 {
                     local.r = (local.r * Quat::from_axis_angle(f.axis, turn)).normalize();
                 }
@@ -531,6 +553,8 @@ impl Retargeter {
 const OPEN_FLAT: f32 = 0.85;
 /// How far the thumb closes over the curled fingers of a pointing hand.
 const POINT_THUMB: f32 = 0.9;
+/// How much of the way toward the fingers a flat hand's thumb turns in.
+const THUMB_TUCK: f32 = 0.6;
 /// Most a finger joint is straightened from its modelled rest bend (radians).
 const MAX_FLATTEN: f32 = 1.0;
 
@@ -1258,6 +1282,33 @@ mod tests {
             ..Default::default()
         };
         (logic, target, map)
+    }
+
+    #[test]
+    fn a_flat_hand_lays_its_thumb_along_the_fingers() {
+        let (logic, target, mut map) = right_hand(0.0);
+        map.hands[0].relaxed = 0.15;
+        map.hands[0].cascade_deg = Some(RELAXED_CASCADE_DEG);
+        let r = Retargeter::new(&logic, target.clone(), &map).unwrap();
+        let (mut flat, mut relaxed) = (Vec::new(), Vec::new());
+        r.apply(&logic.rest_model, &[0.0], &mut flat);
+        r.apply(&logic.rest_model, &[0.15], &mut relaxed);
+        let bone = |n: &str| target.index_of(n).unwrap();
+        let (hand, middle, base, tip) = (bone("R Hand"), bone("F20"), bone("F00"), bone("F02"));
+        let along = |p: &[Xf]| (p[middle].t - p[hand].t).normalize();
+        let thumb = |p: &[Xf]| (p[tip].t - p[base].t).normalize();
+        let (a, b) = (
+            thumb(&flat).dot(along(&flat)),
+            thumb(&relaxed).dot(along(&relaxed)),
+        );
+        assert!(
+            a > b + 0.05,
+            "the thumb turns in toward the fingers: {a} against {b}"
+        );
+        // And the fingers straighten past the relaxed curl.
+        let ftip = bone("F22");
+        let reach = |p: &[Xf]| (p[ftip].t - p[hand].t).length();
+        assert!(reach(&flat) > reach(&relaxed) + 0.002);
     }
 
     #[test]
