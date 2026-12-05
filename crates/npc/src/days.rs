@@ -361,7 +361,122 @@ pub struct ResidentState {
     look: Option<DVec3>,
     #[serde(skip)]
     run: bool,
+    /// A long walk the clock carries it along while nobody is near ([`Trip`]).
+    #[serde(skip)]
+    pub(crate) trip: Option<Trip>,
 }
+
+/// A long walk (to another village, down the road to town) that a resident far from every
+/// focus makes by the clock, as Watch Dogs: Legion's far people move along the way between
+/// their places: where it is follows from when it set out and its walking pace, the same pace
+/// it walks at near (so it gets there when it would have with someone following it, not twice
+/// as fast as Oblivion's travellers did), and wherever someone meets it on the road, there it
+/// is, walking on.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Trip {
+    /// The way (X/Z): where it set out from, the road, its goal.
+    pub way: Vec<DVec2>,
+    /// The way's length so far at each point (m).
+    lengths: Vec<f64>,
+    /// When it set out (game hours, `GameClock::total_hours`).
+    pub set_out: f64,
+    /// Its pace, meters per world second, and the clock's game seconds per world second.
+    pub pace: f64,
+    pub timescale: f64,
+    /// When it is next moved on (world seconds).
+    next: f64,
+}
+
+impl Trip {
+    pub(crate) fn new(way: Vec<DVec2>, set_out: f64, pace: f64, timescale: f64) -> Self {
+        let mut lengths = Vec::with_capacity(way.len());
+        let mut sum = 0.0;
+        for (i, p) in way.iter().enumerate() {
+            if i > 0 {
+                sum += way[i - 1].distance(*p);
+            }
+            lengths.push(sum);
+        }
+        Self {
+            way,
+            lengths,
+            set_out,
+            pace,
+            timescale,
+            next: 0.0,
+        }
+    }
+
+    pub(crate) fn length(&self) -> f64 {
+        self.lengths.last().copied().unwrap_or(0.0)
+    }
+
+    /// Meters walked by game hour `hours`.
+    pub(crate) fn walked(&self, hours: f64) -> f64 {
+        ((hours - self.set_out) * 3600.0 / self.timescale.max(1e-6) * self.pace).max(0.0)
+    }
+
+    /// Where it is (X/Z) and which way it goes at game hour `hours`; `None` once it is there.
+    pub(crate) fn at(&self, hours: f64) -> Option<(DVec2, DVec2)> {
+        let d = self.walked(hours);
+        if d >= self.length() {
+            return None;
+        }
+        let i = self.lengths.partition_point(|&l| l <= d).max(1);
+        let (a, b) = (self.way[i - 1], self.way[i]);
+        let seg = (self.lengths[i] - self.lengths[i - 1]).max(1e-9);
+        let k = (d - self.lengths[i - 1]) / seg;
+        Some((a.lerp(b, k), (b - a).normalize_or_zero()))
+    }
+
+    fn shift(&mut self, s: &engine_world::WorldShift) {
+        for p in &mut self.way {
+            *p = crate::shift::flat_point(s, *p);
+        }
+    }
+}
+
+/// The trip a resident placed by the clock (far, after a wait, just spawned) is on, from
+/// `from` to its block's `to`, if the way is long: set out when its block began, or now
+/// (`fresh`: one left behind halfway, which goes on from where it is).
+#[allow(clippy::too_many_arguments)]
+fn plan_trip(
+    who: &Resident,
+    clock: &GameClock,
+    block: Option<usize>,
+    from: DVec3,
+    to: DVec3,
+    pace: f64,
+    roads: Option<&crate::roads::NavRoads>,
+    fresh: bool,
+) -> Option<Trip> {
+    let (a, b) = (DVec2::new(from.x, from.z), DVec2::new(to.x, to.z));
+    if a.distance(b) <= TRIP_M {
+        return None;
+    }
+    let blk = who.schedule.blocks.get(block?)?;
+    let since = if fresh {
+        0.0
+    } else {
+        (clock.hour() - blk.from as f64).rem_euclid(24.0)
+    };
+    let mut way = vec![a];
+    if let Some(r) = roads {
+        way.extend(r.route(a, b));
+    }
+    way.push(b);
+    Some(Trip::new(
+        way,
+        clock.total_hours() - since,
+        pace,
+        clock.timescale,
+    ))
+}
+
+/// Trips longer than this (meters across) are walked by the clock while nobody is near.
+const TRIP_M: f64 = 80.0;
+/// A far traveller is moved on along its way this often (world seconds).
+const TRIP_STEP_S: f64 = 0.5;
 
 impl ResidentState {
     /// Into a new frame (`WorldShift`): its spot, crossing, road, hold, errand and alarm.
@@ -390,6 +505,9 @@ impl ResidentState {
             a.shift(s);
         }
         self.look = self.look.map(p);
+        if let Some(t) = &mut self.trip {
+            t.shift(s);
+        }
     }
 }
 
@@ -1328,7 +1446,37 @@ pub(crate) fn live_days(
             } else {
                 Phase::Idle
             };
-            if place && let Some(at) = st.target {
+            // A long way to go since its block began: on the way, where its walk has got to.
+            let on_the_way = st
+                .target
+                .filter(|_| place && !emergency)
+                .and_then(|at| {
+                    plan_trip(
+                        who,
+                        &clock,
+                        st.block,
+                        t.translation,
+                        at,
+                        motor.map_or(1.6, |m| m.walk_speed) as f64,
+                        w.roads.as_deref(),
+                        false,
+                    )
+                })
+                .and_then(|tr| tr.at(clock.total_hours()).map(|p| (tr, p)));
+            if let Some((tr, (p, dir))) = on_the_way {
+                let y = w
+                    .ground
+                    .height(DVec3::new(p.x, t.translation.y, p.y))
+                    .unwrap_or(t.translation.y);
+                hold = Some(Hold {
+                    at: DVec3::new(p.x, y, p.y),
+                    yaw: yaw_of(Some(Vec3::new(dir.x as f32, 0.0, dir.y as f32))),
+                    blend: 1.0,
+                    walk: false,
+                });
+                st.phase = Phase::Going;
+                st.trip = resting.then_some(tr);
+            } else if place && let Some(at) = st.target {
                 // Where the clock puts it, at once: nobody is looking (far, or the time was
                 // skipped, or it was just spawned).
                 let mut ctx = w.nav.ctx(&w.world, &w.ground, &w.water);
@@ -1361,6 +1509,49 @@ pub(crate) fn live_days(
         st.look = wanted.look;
         st.run = wanted.run;
         'body: {
+            // Far and on its way: the clock walks it along (and once there, it is placed at its
+            // spot as anyone far is: from scratch, next step). Woken, it walks on itself.
+            if !resting {
+                st.trip = None;
+            } else if st.trip.is_none()
+                && st.phase == Phase::Going
+                && !emergency
+                && let Some(at) = st.target
+            {
+                // Left behind halfway there: it goes on from where it is, from now.
+                st.trip = plan_trip(
+                    who,
+                    &clock,
+                    st.block,
+                    t.translation,
+                    at,
+                    motor.map_or(1.6, |m| m.walk_speed) as f64,
+                    w.roads.as_deref(),
+                    true,
+                );
+            } else if let Some(tr) = &mut st.trip
+                && now >= tr.next
+            {
+                tr.next = now + TRIP_STEP_S;
+                match tr.at(clock.total_hours()) {
+                    Some((p, dir)) => {
+                        let y = w
+                            .ground
+                            .height(DVec3::new(p.x, t.translation.y, p.y))
+                            .unwrap_or(t.translation.y);
+                        hold = Some(Hold {
+                            at: DVec3::new(p.x, y, p.y),
+                            yaw: yaw_of(Some(Vec3::new(dir.x as f32, 0.0, dir.y as f32))),
+                            blend: 1.0,
+                            walk: false,
+                        });
+                    }
+                    None => {
+                        st.trip = None;
+                        st.phase = Phase::New;
+                    }
+                }
+            }
             if resting {
                 *intent = MoveIntent::default();
                 break 'body;
