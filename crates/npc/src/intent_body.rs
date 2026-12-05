@@ -56,7 +56,8 @@ use engine_world::combat::{
 };
 
 use crate::agent::{
-    AttackPhase, Npc, NpcBrain, NpcClock, NpcCombat, NpcSettings, NpcVitals, NpcWeapon, WeaponStyle,
+    AttackPhase, Npc, NpcAction, NpcBrain, NpcClock, NpcCombat, NpcSettings, NpcVitals, NpcWeapon,
+    WeaponStyle,
 };
 use crate::seed::Seed;
 use crate::skills::NpcSkills;
@@ -363,6 +364,16 @@ pub(crate) fn drive_bodies(mut q: Query<Driving>, mut triggers: MessageWriter<An
         let kneel = if brain.kneeling() { 1.0 } else { 0.0 };
         if params.values.get("kneel") != Some(&kneel) {
             params.set("kneel", kneel);
+        }
+        // Running in a fright (a terror spell, the gang put to flight): hunched, glancing
+        // back over its shoulders.
+        let afraid = if brain.action == NpcAction::Flee {
+            1.0
+        } else {
+            0.0
+        };
+        if params.values.get("afraid").copied().unwrap_or(0.0) != afraid {
+            params.set("afraid", afraid);
         }
         // A rifleman shoulders its gun as its brain winds a shot up (and for a moment after),
         // fires as the shot goes, and changes the magazine after every few: a real pause,

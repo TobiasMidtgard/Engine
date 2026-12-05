@@ -389,6 +389,14 @@ pub(crate) fn run_gangs(
                 }
             }
             Post::Lookout { at, .. } => {
+                // At its post and not yet raised: shading its eyes, scanning the road.
+                let looking = !raised && flat(pos, at) < 1.0;
+                if let Some(a) = anim.as_mut() {
+                    let v = if looking { 1.0 } else { 0.0 };
+                    if a.get("lookout") != v {
+                        a.set("lookout", v);
+                    }
+                }
                 if !raised {
                     give(&mut brain, Some(NpcOrder::Hold { at }));
                 } else if matches!(brain.order, Some(NpcOrder::Hold { .. })) {

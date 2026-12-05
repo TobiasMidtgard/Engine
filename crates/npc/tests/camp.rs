@@ -211,8 +211,18 @@ fn stopping_at_the_trough_raises_the_gang_and_the_ambush_springs_in_the_yard() {
         .set_allied(Faction::ENEMY, traveller, true);
     let p = hand(&mut app, DVec3::new(-30.0, 0.0, 0.0));
     *app.world.get_mut::<Faction>(p).unwrap() = traveller;
+    app.world
+        .entity_mut(m.lookout)
+        .insert(engine_world::animation::AnimationParams::default());
+    let looking = |app: &App| {
+        app.world
+            .get::<engine_world::animation::AnimationParams>(m.lookout)
+            .unwrap()
+            .get("lookout")
+    };
     app.update_n(30);
     assert!(!active(&app, m.ambush[0]), "hidden");
+    assert_eq!(looking(&app), 1.0, "the lookout scans the road");
     // Up the road to the trough, and a drink.
     for _ in 0..(40 * 60) {
         walk(&mut app, p, DVec3::new(10.0, 0.0, 0.0), 1.4);
@@ -226,6 +236,8 @@ fn stopping_at_the_trough_raises_the_gang_and_the_ambush_springs_in_the_yard() {
     assert_eq!(raise[0].actor, Some(m.lookout), "by the lookout's shout");
     assert_eq!(raise[0].target, Some(p));
     assert_eq!(raise[0].place, GANG);
+    app.update_n(5);
+    assert_eq!(looking(&app), 0.0, "and stops once he has raised them");
     assert!(
         flat(pos(&app, p), DVec3::new(10.0, 0.0, 0.0)) < 0.5,
         "raised when he stopped at the trough: {:.1?}",
