@@ -53,7 +53,11 @@ compresses and stretches.
   none of its code or data: of an action's entry clips the one whose first pose is nearest
   the pose shown plays, with a fade from that distance (a sitting dog lies down from the
   sit), and an `ActionSpot` (a trough) names its action and the point it is about, the neck
-  reaching the muzzle to it by CCD while the clip's `reach` curve is up.
+  reaching the muzzle to it by CCD while the clip's `reach` curve is up. The dog also barks
+  and snarls. The wild animals (`build::wild`: deer, wolf, boar, rabbit, sheep, bear) hold
+  actions while a parameter is up (`downed`, `lie`, `rest`, a bear's `stand` on its hind
+  legs, a wolf's `drag` backing away with its kill and `snarl`, `alert`, `graze`) and cut in
+  on triggers (`flinch`, `rear`, `howl`, `bark`, a bear's `huff` and `ground_slap`).
 - **Locomotion warping.** Before foot IK, `LocomotionWarp` (Unreal's Animation Warping, as
   Lyra uses it) fits the captured walk to how the body actually moves. Orientation warping
   turns the hips toward the travel, up to 60°, while the spine, chest, neck and head take the
@@ -412,6 +416,13 @@ compresses and stretches.
   pressed under the ribs, the head hanging, breathing hard; `sling_l` / `sling_r` carry
   that forearm across the belly in any state; `lame_l` / `lame_r` limp on that leg with a
   stiff knee, no wound needed.
+- **NPC acts** (`build/humanoid/acts.rs`). `surrender` up lays the weapon down (the
+  `weapon_drop` event) and kneels with the hands up beside the head, afraid, getting up when
+  it drops; the `surrender` trigger throws the hands up standing. `carry` holds the right arm
+  straight down for a bucket (`props::spawn_bucket` hangs one from the fist), `throw` heaves
+  its water two-handed, the mouth at the fire at `water_release`; `shout` is a war cry (the
+  face's `shout` curve opens the mouth wide), `spring` a leap from hiding into a fighting
+  crouch.
 
 ## Using it
 
@@ -606,7 +617,10 @@ with the look; walking, the view bobs less than half as much as the head and the
 held channel move under 2 cm in it; and the cast triggers throw and heave the hands.
 `tests/wounded.rs` slumps a person against what is behind with a hand on the wound and
 stands them up again, makes bodies already slumped or asleep start there, holds a sling
-across the belly standing and slumped, and limps a lame leg with no wound.
+across the belly standing and slumped, and limps a lame leg with no wound. `tests/acts.rs`
+takes a bandit with his sword up down to kneel with his hands up and back up, throws hands
+up on the trigger, carries a bucket on a straight arm and heaves it with both hands, and
+plays a war cry into a spring that leaves the ground.
 
 ## Not yet
 
