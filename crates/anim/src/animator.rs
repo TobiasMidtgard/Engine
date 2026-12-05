@@ -21,6 +21,19 @@ pub const TRIGGER_LIFETIME: f32 = 0.35;
 /// so a far crowd isn't frozen in place.
 pub const REST_POSE_SECS: f32 = 2.0;
 
+/// The `AnimationTrigger` that settles a body straight into what its parameters say it is
+/// doing (after a time skip, a teleport or a reload): asleep in bed, not lying down. See
+/// [`Animator::settle`].
+pub const SETTLE: &str = "settle";
+
+/// Frames a new or settled animator keeps settling, so parameters written a frame or two
+/// after the body is made (or the trigger sent) still count.
+const SETTLE_FRAMES: u8 = 3;
+
+/// Spread of the time a settled body starts into its state, seconds, so a sleeping house
+/// doesn't breathe in step.
+const SETTLE_SPREAD_SECS: f32 = 4.0;
+
 /// Largest step procedural layers see on the first frame after a rest (the graph itself
 /// catches up the whole time).
 const WAKE_DT: f32 = 1.0 / 30.0;
@@ -182,6 +195,8 @@ pub struct Animator {
     shake: (f32, f32),
     /// Which side the shake is on this frame.
     shake_side: bool,
+    /// Frames left that settle the graph before evaluating it ([`Animator::settle`]).
+    settling: u8,
 }
 
 /// A clip playing over an [`Animator`]'s graph, from [`Animator::play_over`].
@@ -232,6 +247,7 @@ impl Animator {
             freeze: 0.0,
             shake: (0.0, 0.0),
             shake_side: false,
+            settling: SETTLE_FRAMES,
         }
     }
 
@@ -245,6 +261,32 @@ impl Animator {
     pub fn refresh_model(&mut self) {
         let skeleton = self.skeleton.clone();
         skeleton.to_model(&self.local, &mut self.model);
+    }
+
+    /// Put the body straight into what its parameters say it is doing over the next few
+    /// frames, as if they had been set long ago (see [`GraphInstance::settle`]): a villager
+    /// time-skipped into bed is asleep there, not lying down. A new animator does this by
+    /// itself, so a body loaded mid-chore starts in it; the [`SETTLE`] trigger asks for it.
+    pub fn settle(&mut self) {
+        self.settling = SETTLE_FRAMES;
+    }
+
+    /// Settle the graph at `params` now; `spread` seconds of the settled state then play
+    /// (without their events). Returns whether any state changed.
+    pub fn settle_now(&mut self, params: &AnimationParams, spread: f32) -> bool {
+        let Some(graph) = &mut self.graph else {
+            return false;
+        };
+        if !graph.settle(params) {
+            return false;
+        }
+        let triggers = std::mem::take(&mut self.triggers);
+        self.evaluate(params, spread);
+        self.triggers = triggers;
+        self.events.clear();
+        self.curves.clear();
+        self.root_delta = Vec3::ZERO;
+        true
     }
 
     /// Queue a trigger (what `AnimationTrigger` messages do).
@@ -605,7 +647,11 @@ pub(crate) fn queue_triggers(
 ) {
     for t in triggers.read() {
         if let Ok(mut a) = q.get_mut(t.entity) {
-            a.trigger(&t.name);
+            if t.name == SETTLE {
+                a.settle();
+            } else {
+                a.trigger(&t.name);
+            }
         }
     }
 }
@@ -683,6 +729,14 @@ pub(crate) fn evaluate_animators(
                 }
                 animator.fresh = !animator.posed;
                 animator.posed = true;
+                if animator.settling > 0 {
+                    animator.settling -= 1;
+                    let spread = (entity.to_bits() % 89) as f32 / 89.0 * SETTLE_SPREAD_SECS;
+                    if animator.settle_now(params, spread) {
+                        // Feet, springs and other motion history start over in the new pose.
+                        animator.fresh = true;
+                    }
+                }
                 // Far away: update at a quarter rate (accumulating time so speed is unchanged).
                 if !animator.fresh
                     && settings.lod_distance > 0.0

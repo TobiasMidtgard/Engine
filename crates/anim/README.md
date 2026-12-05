@@ -390,6 +390,13 @@ compresses and stretches.
   (`bvh.rs` reads the files, `mocap.rs` retargets a stretch of a take onto the stock
   skeleton); without the fetched files posed clips stand in under the same names.
   `cargo run -p engine_anim --release --example chores_shots -- yard` draws them.
+  A body made while its spot parameter is already up (a villager loaded, or time-skipped into
+  bed) starts in the chore: asleep in bed, not lying down; seated, not sitting down. The
+  graph settles into the state its parameters hold it in, as if they had been set long ago
+  (`GraphInstance::settle`, one-shots counted as played out, without their events), and each
+  body starts at its own point in the loop. A new animator settles over its first frames by
+  itself; after a time skip or a teleport, send the `settle` `AnimationTrigger`
+  (`engine_anim::SETTLE`). `chores_shots loaded` draws the yard loaded mid-evening.
 - **Talking.** Put `talk::Speaking` (the line's text, when it started, who it is said `to`,
   Yarn mood tags) on a body and `talk.rs` does the rest: the line is spelled out into
   Meta's 15 visemes with Klatt-style durations (about four syllables a second, pauses at

@@ -1235,6 +1235,71 @@ impl GraphInstance {
         self.give_pose(tmp);
     }
 
+    /// Put every state machine straight into the state `params` hold it in, as if they had
+    /// been set long ago: transitions on parameters fire at once and one-shot states count as
+    /// played out (a person made with `sleep` up is asleep in bed, not lying down; one made
+    /// with `dying` up is already dead), with no blending and without their events. Triggers
+    /// and exit times play no part. Returns whether any state changed.
+    pub fn settle(&mut self, params: &AnimationParams) -> bool {
+        let mut changed = false;
+        let mut stack = vec![self.root];
+        while let Some(i) = stack.pop() {
+            if matches!(self.nodes[i], Node::StateMachine(_)) {
+                // Bounded, so a cycle of transitions can't hang it.
+                for _ in 0..SETTLE_STEPS {
+                    let Node::StateMachine(sm) = &self.nodes[i] else {
+                        unreachable!()
+                    };
+                    let current = sm.current;
+                    let played = self.ends(sm.states[current].node);
+                    let Some(to) = sm
+                        .transitions
+                        .iter()
+                        .filter(|t| {
+                            t.from.map_or(t.to != current, |f| f == current) && t.to != current
+                        })
+                        .find(|t| holds(&t.when, params, played))
+                        .map(|t| t.to)
+                    else {
+                        break;
+                    };
+                    let Node::StateMachine(sm) = &mut self.nodes[i] else {
+                        unreachable!()
+                    };
+                    sm.current = to;
+                    sm.state_time = 0.0;
+                    sm.fade = None;
+                    sm.last_dt = 0.0;
+                    let target = sm.states[to].node;
+                    self.reset(target);
+                    changed = true;
+                }
+            }
+            match &self.nodes[i] {
+                Node::Rest | Node::Clip(_) => {}
+                Node::Blend1d(b) => stack.extend(b.points.iter().map(|p| p.1)),
+                Node::Blend2d(b) => stack.extend(b.points.iter().map(|p| p.1)),
+                Node::Additive { base, add, .. } => stack.extend([*base, *add]),
+                Node::Layer { base, overlay, .. } => stack.extend([*base, *overlay]),
+                Node::StateMachine(sm) => stack.push(sm.states[sm.current].node),
+                Node::MotionMatch { fallback, .. } => stack.push(*fallback),
+            }
+        }
+        changed
+    }
+
+    /// Whether a node comes to an end (a one-shot clip, or blends and states of them).
+    fn ends(&self, i: usize) -> bool {
+        match &self.nodes[i] {
+            Node::Clip(c) => !c.looping,
+            Node::Blend1d(b) => b.points.iter().all(|(_, c)| self.ends(*c)),
+            Node::Blend2d(b) => b.points.iter().all(|(_, c)| self.ends(*c)),
+            Node::Additive { base, .. } | Node::Layer { base, .. } => self.ends(*base),
+            Node::StateMachine(sm) => self.ends(sm.states[sm.current].node),
+            Node::Rest | Node::MotionMatch { .. } => false,
+        }
+    }
+
     /// The current state of every state machine, outermost first.
     pub fn active_states(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -1399,6 +1464,31 @@ fn check(c: &Condition, ctx: &EvalCtx, finished: bool, used: &mut Option<String>
             let mut ignore = None;
             !check(c, ctx, finished, &mut ignore)
         }
+    }
+}
+
+/// Most transitions one state machine takes while settling.
+const SETTLE_STEPS: usize = 16;
+
+/// Whether `c` holds for a graph settled at `params`: one-shots played out (`played`), no
+/// triggers pending.
+fn holds(c: &Condition, params: &AnimationParams, played: bool) -> bool {
+    match c {
+        Condition::Always => true,
+        Condition::Finished => played,
+        Condition::Trigger(_) => false,
+        Condition::Param { name, op, value } => {
+            let v = params.get(name);
+            match op {
+                Cmp::Gt => v > *value,
+                Cmp::Lt => v < *value,
+                Cmp::Ge => v >= *value,
+                Cmp::Le => v <= *value,
+            }
+        }
+        Condition::All(cs) => cs.iter().all(|c| holds(c, params, played)),
+        Condition::Any(cs) => cs.iter().any(|c| holds(c, params, played)),
+        Condition::Not(c) => !holds(c, params, played),
     }
 }
 

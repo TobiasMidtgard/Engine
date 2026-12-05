@@ -48,7 +48,7 @@ pub mod warp;
 pub mod wounds;
 pub mod xform;
 
-pub use animator::{AnimationLibrary, Animator, AnimatorSettings, PoseEdit};
+pub use animator::{AnimationLibrary, Animator, AnimatorSettings, PoseEdit, SETTLE};
 pub use attach::{BoneAttachment, Hang};
 pub use body::{Body, BodyKind, BodyMotion};
 pub use character::{HumanModel, HumanModels};

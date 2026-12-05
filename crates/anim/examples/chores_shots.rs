@@ -3,12 +3,14 @@
 //! parameters NPC schedules set (`sit`, `sleep`, `hammer`, `hoe`, `lean`, `climb`).
 //!
 //! ```text
-//! cargo run -p engine_anim --example chores_shots --release -- <yard|close|film> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example chores_shots --release -- <yard|close|film|loaded> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! * `yard`: the yard in two halves (`yard_a`, `yard_b`), the people at work (`off`: the parameters left down, as before
 //!   the clips existed).
 //! * `close`: each spot close up through its clip (`sit_0..`, `bed_0..`, ...).
+//! * `loaded`: the people made with their spot parameters already up (a villager loaded or
+//!   time-skipped into bed), a fifth of a second later (`loaded_a`, `loaded_b`).
 //! * `film`: frames at 30 fps (`film_000.png`..) panning along the yard while the people
 //!   take their spots, work, and leave them.
 //!
@@ -318,6 +320,24 @@ fn main() {
         .enumerate()
         .map(|(i, &(_, _, x))| s.person(DVec3::new(x, 0.0, 0.0), 31 + i as u64))
         .collect();
+    if mode == "loaded" {
+        // Loaded mid-evening: everyone's spot parameter is already up when the body is made.
+        for (i, &(_, param, _)) in STATIONS.iter().enumerate().take(5) {
+            s.set(people[i], param, 1.0);
+        }
+        s.ready();
+        let mut climbing = 0.0;
+        run(&mut s, &people, &mut climbing, 0.2);
+        let when = if off { "before" } else { "after" };
+        for (half, x) in [("a", -3.9), ("b", 3.9)] {
+            s.shoot(
+                &out.join(format!("loaded_{half}_{when}.png")),
+                DVec3::new(x + 0.3, 1.9, -7.4),
+                DVec3::new(x, 0.95, 0.0),
+            );
+        }
+        return;
+    }
     s.ready();
     s.run_idle();
     let mut climbing = 0.0;
