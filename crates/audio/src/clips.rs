@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use engine_core::math::{DVec3, Vec3};
+use engine_world::DamageKind;
 
 use crate::ambience::RainSound;
 use crate::babble::{Babble, VoiceProfile};
@@ -789,5 +790,217 @@ fn raid() -> Scene {
     s.run(2.0);
     call(&mut s, "dog", "bark", 0.5, DVec3::new(-5.0, 0.5, 14.0));
     s.run(4.0);
+    s
+}
+
+/// Melee, before and after the combat round: a catalogue of blows (each with its swing) and
+/// a sword-and-shield fighter in mail against an axeman in a gambeson.
+#[test]
+#[ignore]
+fn render_combat_clips() {
+    use crate::combat::{Blow, GearSound, MeleeHitSound, Striker, Struck, SwingSound};
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mono = |s: &mut dyn Sound, secs: f32| {
+        let mut buf = vec![0.0; (secs * FS) as usize];
+        let n = s.fill(&mut buf);
+        buf.truncate(n);
+        buf
+    };
+    let mut out: Vec<f32> = Vec::new();
+    let list = [
+        (Striker::Blade, Struck::Flesh, 1.0, DamageKind::Slash),
+        (Striker::Blade, Struck::Cloth, 1.0, DamageKind::Slash),
+        (Striker::Blade, Struck::Padded, 1.0, DamageKind::Slash),
+        (Striker::Blade, Struck::Mail, 1.0, DamageKind::Slash),
+        (Striker::Blade, Struck::Plate, 1.0, DamageKind::Slash),
+        (Striker::Blade, Struck::Shield, 1.0, DamageKind::Slash),
+        (Striker::Blade, Struck::Steel, 1.0, DamageKind::Slash),
+        (Striker::Dagger, Struck::Flesh, 0.8, DamageKind::Pierce),
+        (Striker::Spear, Struck::Mail, 1.2, DamageKind::Pierce),
+        (Striker::Axe, Struck::Shield, 1.3, DamageKind::Slash),
+        (Striker::GreatAxe, Struck::Padded, 1.6, DamageKind::Slash),
+        (Striker::Mace, Struck::Plate, 1.3, DamageKind::Blunt),
+        (Striker::Mace, Struck::Mail, 1.3, DamageKind::Blunt),
+        (Striker::Mace, Struck::Flesh, 1.5, DamageKind::Blunt),
+        (Striker::Fist, Struck::Flesh, 0.8, DamageKind::Blunt),
+        (Striker::Blade, Struck::Wood, 1.0, DamageKind::Slash),
+        (Striker::Blade, Struck::Stone, 1.0, DamageKind::Slash),
+    ];
+    for (i, (st, sk, strength, kind)) in list.into_iter().enumerate() {
+        let seed = 500 + i as u64;
+        let mut swing = mono(&mut SwingSound::new(FS, st, 0.35, strength, seed), 1.0);
+        let hit_at = (0.2 * FS) as usize;
+        let blow = Blow::new(st, sk, strength).kind(kind).clean(0.7);
+        let hit = mono(&mut MeleeHitSound::new(FS, blow, seed), 3.0);
+        swing.resize(swing.len().max(hit_at + hit.len()), 0.0);
+        for (k, v) in hit.iter().enumerate() {
+            swing[hit_at + k] += v;
+        }
+        let peak = swing.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        println!(
+            "{} on {}: {:.2} s, peak {:.1} dBFS",
+            st.name(),
+            sk.name(),
+            swing.len() as f32 / FS,
+            crate::dsp::to_db(peak)
+        );
+        out.extend(swing.iter().flat_map(|v| [*v, *v]));
+        out.extend(std::iter::repeat_n(0.0, (0.6 * FS) as usize * 2));
+    }
+    // Walking in mail with a sword at the hip: gear on each step.
+    for k in 0..8 {
+        let g = mono(&mut GearSound::new(FS, 0.9, true, 1.0, 900 + k), 1.0);
+        let mut step = vec![0.0; (0.55 * FS) as usize];
+        for (j, v) in g.iter().enumerate().take(step.len()) {
+            step[j] = *v;
+        }
+        out.extend(step.iter().flat_map(|v| [*v, *v]));
+    }
+    crate::save_wav(&dir.join("combat_blows.wav"), &out, FS).unwrap();
+    crate::save_wav(&dir.join("duel_before.wav"), &duel(false).out, FS).unwrap();
+    crate::save_wav(&dir.join("duel_after.wav"), &duel(true).out, FS).unwrap();
+}
+
+/// A sword-and-shield fighter in mail (left) against an axeman in a gambeson (right), three
+/// meters off. Before: the swings' whoosh only, as `AttackEvent` gave it, and silent blows.
+fn duel(after: bool) -> Scene {
+    use crate::combat::{Blow, MeleeHitSound, Striker, Struck, SwingSound};
+    use crate::effects::WhooshSound;
+    let mut s = Scene::new();
+    s.listener(DVec3::new(0.0, 1.6, 0.0));
+    let left = DVec3::new(-0.8, 1.3, -3.0);
+    let right = DVec3::new(0.8, 1.3, -3.2);
+    let mid = (left + right) * 0.5;
+    // (start s, swinger on the left, striker, struck, strength, kind, clean)
+    let exchanges = [
+        (
+            0.3,
+            true,
+            Striker::Blade,
+            Struck::Steel,
+            1.0,
+            DamageKind::Slash,
+            0.4,
+        ),
+        (
+            1.3,
+            false,
+            Striker::Axe,
+            Struck::Shield,
+            1.2,
+            DamageKind::Slash,
+            0.7,
+        ),
+        (
+            2.3,
+            true,
+            Striker::Blade,
+            Struck::Padded,
+            1.0,
+            DamageKind::Slash,
+            0.7,
+        ),
+        (
+            3.2,
+            false,
+            Striker::Axe,
+            Struck::Mail,
+            1.2,
+            DamageKind::Slash,
+            0.6,
+        ),
+        (
+            4.2,
+            true,
+            Striker::Blade,
+            Struck::Flesh,
+            1.1,
+            DamageKind::Slash,
+            0.9,
+        ),
+        (
+            5.0,
+            false,
+            Striker::Axe,
+            Struck::Shield,
+            1.4,
+            DamageKind::Slash,
+            0.5,
+        ),
+        (
+            5.9,
+            true,
+            Striker::Blade,
+            Struck::Padded,
+            1.0,
+            DamageKind::Pierce,
+            0.8,
+        ),
+        (
+            6.9,
+            false,
+            Striker::Axe,
+            Struck::Steel,
+            1.3,
+            DamageKind::Slash,
+            0.3,
+        ),
+        (
+            7.8,
+            true,
+            Striker::Blade,
+            Struck::Flesh,
+            1.6,
+            DamageKind::Slash,
+            0.95,
+        ),
+    ];
+    let mut t = 0.0;
+    for (i, (at, from_left, st, sk, strength, kind, clean)) in exchanges.into_iter().enumerate() {
+        s.run(at - t);
+        t = at;
+        let seed = 700 + i as u64;
+        let swinger = if from_left { left } else { right };
+        let target = if from_left { right } else { left };
+        let swing: Box<dyn Sound> = if after {
+            Box::new(SwingSound::new(FS, st, 0.35, strength, seed))
+        } else {
+            Box::new(WhooshSound::new(FS, 0.33, 1.0, seed))
+        };
+        s.play(
+            swing,
+            Bus::World,
+            0.0,
+            Some((swinger, 1.5, 40.0)),
+            0.2,
+            false,
+            0.0,
+            1.0,
+        );
+        s.run(0.2);
+        t += 0.2;
+        if after {
+            let blow = Blow::new(st, sk, strength).kind(kind).clean(clean);
+            let at = if matches!(sk, Struck::Steel | Struck::Shield) {
+                mid
+            } else {
+                target
+            };
+            s.play(
+                Box::new(MeleeHitSound::new(FS, blow, seed)),
+                Bus::World,
+                0.0,
+                Some((at, 2.0, 120.0)),
+                0.35,
+                false,
+                0.0,
+                1.0,
+            );
+        }
+    }
+    s.run(2.0);
     s
 }

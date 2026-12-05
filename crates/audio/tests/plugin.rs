@@ -1246,3 +1246,119 @@ fn animal_calls_are_heard_as_far_as_they_carry() {
         rms(&quiet)
     );
 }
+
+#[test]
+fn blows_are_heard_by_what_they_strike_and_guards_ring() {
+    use engine_world::{
+        Appearance, AttackPhase, AttackWindow, BodyHit, BodyZone, DamageEvent, DamageKind,
+        ItemClass, Loadout, MeleeContact, MeleeJudge,
+    };
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+    let mut look = Appearance::default();
+    look.outfit.top = "mail".into();
+    let sword = Loadout {
+        main: ItemClass::OneHandedBlade,
+        off: ItemClass::Shield,
+        two_handed: false,
+    };
+    let axe = Loadout {
+        main: ItemClass::Axe,
+        ..Default::default()
+    };
+    let knight = app
+        .world
+        .spawn((Transform::from_xyz(0.0, 0.0, -3.0), look, sword))
+        .id();
+    let axeman = app
+        .world
+        .spawn((Transform::from_xyz(0.0, 0.0, -1.5), axe))
+        .id();
+    let cues = |app: &mut App| -> Vec<String> {
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    let blow = |target, source, y: f64| DamageEvent {
+        target,
+        amount: 20.0,
+        kind: DamageKind::Slash,
+        point: DVec3::new(0.0, y, -2.5),
+        impulse: Vec3::ZERO,
+        source: Some(source),
+    };
+    app.update();
+    // No judge: the struck part comes from the blow's height; the knight's chest wears mail.
+    app.world.write_message(blow(knight, axeman, 1.3));
+    app.update();
+    assert!(cues(&mut app).contains(&"melee.axe.mail".to_string()));
+    // A judge names the part: the hand is bare.
+    app.insert_resource(MeleeJudge {
+        judged_by: "test".into(),
+    });
+    app.world.write_message(MeleeContact {
+        blow: blow(knight, axeman, 1.0),
+        item: ItemClass::Axe,
+        off_hand: false,
+        entry: None,
+        edge_dir: None,
+        bone: None,
+    });
+    app.world.write_message(blow(knight, axeman, 1.0));
+    app.world.write_message(BodyHit {
+        target: knight,
+        attacker: Some(axeman),
+        zone: BodyZone::HandL,
+        approach: Default::default(),
+        bone: None,
+        point: Vec3::ZERO,
+        kind: DamageKind::Slash,
+        energy_j: 50.0,
+        cut_quality: 0.9,
+        blocked_by: None,
+    });
+    app.update();
+    assert!(cues(&mut app).contains(&"melee.axe.flesh".to_string()));
+    // Judged with no body hit: the knight's shield took it.
+    app.world.write_message(MeleeContact {
+        blow: blow(knight, axeman, 1.2),
+        item: ItemClass::Axe,
+        off_hand: false,
+        entry: None,
+        edge_dir: None,
+        bone: None,
+    });
+    app.world.write_message(blow(knight, axeman, 1.2));
+    app.update();
+    assert!(cues(&mut app).contains(&"melee.axe.shield".to_string()));
+    // The knight swings: a sword's swing; then it snaps back with nothing landed, turned
+    // aside by the axe's haft.
+    let window = |phase| AttackWindow {
+        phase: Some(phase),
+        name: "attack_light".into(),
+        phase_secs: 0.0,
+        phase_length_secs: 0.12,
+        ..Default::default()
+    };
+    for _ in 0..10 {
+        app.update();
+    }
+    app.world.entity_mut(knight).insert((
+        window(AttackPhase::Active),
+        Transform::from_xyz(0.0, 0.0, -3.0).looking_at(DVec3::new(0.0, 0.0, -1.5), Vec3::Y),
+    ));
+    app.update();
+    assert!(cues(&mut app).contains(&"swing.blade".to_string()));
+    app.world
+        .entity_mut(knight)
+        .insert(window(AttackPhase::Cancel));
+    app.update();
+    assert!(
+        cues(&mut app).contains(&"parry.blade.steel".to_string()),
+        "{:?}",
+        cues(&mut app)
+    );
+}

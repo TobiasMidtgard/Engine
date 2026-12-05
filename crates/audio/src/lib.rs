@@ -6,6 +6,7 @@ mod api;
 pub mod babble;
 #[cfg(test)]
 mod clips;
+pub mod combat;
 pub mod crowd;
 pub mod demo;
 pub mod dsp;
@@ -85,7 +86,8 @@ impl Plugin for AudioPlugin {
                  dilation lowers pitch), min_pitch, slow_motion_darken (0..1), space_is_silent, \
                  footstep_distance_m, recorded_footsteps (play fetched recordings of real \
                  steps), max_voices, weather_ambience, occlusion (walls muffle sounds), fires, \
-                 water, vehicles, nature (birds, owls, crickets, cicadas), animals (their calls).",
+                 water, vehicles, nature (birds, owls, crickets, cicadas), animals (their calls), combat (blows, parries, swings, \
+                 mail and scabbards).",
             )
             .register_resource::<AudioMix>(
                 "Bus volumes in dB: world (footsteps, impacts, explosions), ambience (rain, wind, \
@@ -131,7 +133,11 @@ impl Plugin for AudioPlugin {
                     recordings::recordings_root,
                     systems::update_listener,
                     speech::speak_lines,
-                    animal::animal_calls,
+                    (
+                        animal::animal_calls,
+                        combat::melee_sounds,
+                        combat::gear_foley,
+                    ),
                     crowd::crowd_sounds,
                     music::direct_music,
                     thunder::play_lightning,
@@ -230,6 +236,9 @@ pub struct AudioSettings {
     pub nature: bool,
     /// Voice animals' calls ([`engine_world::AnimalCall`]): howls, barks, bleats, grunts.
     pub animals: bool,
+    /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
+    /// by weapon, and mail and scabbards with each step.
+    pub combat: bool,
     /// Say lines that have no recorded voice with a STAND-IN voice (a murmur in the speaker's
     /// register that follows the text), until real voices exist.
     pub stand_in_voices: bool,
@@ -262,6 +271,7 @@ impl Default for AudioSettings {
             vehicles: true,
             nature: true,
             animals: true,
+            combat: true,
             stand_in_voices: true,
             ducking: true,
             music_library: String::new(),

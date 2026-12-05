@@ -309,6 +309,7 @@ pub(crate) fn play_world_events(
     mut attacks: MessageReader<AttackEvent>,
     mut contacts: MessageReader<ContactEvent>,
     transforms: Query<&GlobalTransform>,
+    windows: Query<(), With<engine_world::AttackWindow>>,
     colliders: Query<&Collider>,
     scales: Query<&LocalTimeScale>,
     env: Env,
@@ -391,6 +392,10 @@ pub(crate) fn play_world_events(
             AttackKind::Spell => (0.5, 0.7),
             AttackKind::Ranged => continue,
         };
+        // Fighters the animation module drives get their swing from the strike itself.
+        if a.kind == AttackKind::Melee && windows.contains(a.attacker) {
+            continue;
+        }
         let Ok(t) = transforms.get(a.attacker) else {
             continue;
         };
