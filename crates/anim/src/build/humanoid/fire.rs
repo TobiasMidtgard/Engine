@@ -141,11 +141,24 @@ fn coughing(s: &Skeleton) -> AnimationClip {
     clip
 }
 
-/// Watching it burn: hands to the head, a hand over the mouth, the hands clasped.
-fn aghast(s: &Skeleton) -> AnimationClip {
+/// The right hand over the mouth: the palm on the lips, the fingers across toward the left
+/// cheek (found by search: `tests::probe_mouth_arm`).
+const MOUTH_ARM: Arm = Arm {
+    flex: 1.0,
+    twist: 36.0,
+    abduct: 51.0,
+    elbow: 145.0,
+    wrist: 10.0,
+    protract: 4.0,
+    elevate: 6.0,
+};
+
+/// The aghast watcher's pose `t` seconds into the loop, with `mouth` the right arm's joint
+/// angles while its hand is over the mouth.
+fn aghast_key(t: f32, mouth: Arm) -> Key {
     // Each pose's wrists (left, right) from the feet.
     let head = [Vec3::new(-0.11, 1.74, 0.0), Vec3::new(0.11, 1.74, 0.0)];
-    let mouth = [Vec3::new(0.1, 1.06, -0.15), Vec3::new(0.02, 1.565, -0.165)];
+    let at_mouth = [Vec3::new(0.1, 1.06, -0.15), MOUTH_WRIST];
     let wring = [Vec3::new(-0.035, 1.36, -0.2), Vec3::new(0.035, 1.36, -0.2)];
     let down = [Vec3::new(-0.24, 0.9, -0.02), Vec3::new(0.24, 0.9, -0.02)];
     // Where each pose's elbows point (chest frame): back and out at rest, out to the sides
@@ -153,69 +166,73 @@ fn aghast(s: &Skeleton) -> AnimationClip {
     // the arm across the belly), down with the hands clasped before the mouth.
     let back = Key::ELBOWS_BACK;
     let out = [Vec3::new(-1.0, 0.2, -0.3), Vec3::new(1.0, 0.2, -0.3)];
-    let under = [Vec3::new(-1.0, -0.6, 0.3), Vec3::new(0.3, -1.0, -0.4)];
+    let under = [Vec3::new(-1.0, -0.6, 0.3), MOUTH_ELBOW];
     let tucked = [Vec3::new(-0.4, -1.0, 0.0), Vec3::new(0.4, -1.0, 0.0)];
     let poses = [
         (0.0, down, back),
         (0.9, head, out),
         (3.2, head, out),
-        (3.9, mouth, under),
-        (6.4, mouth, under),
+        (3.9, at_mouth, under),
+        (6.4, at_mouth, under),
         (7.0, wring, tucked),
         (9.3, wring, tucked),
         (AGHAST_SECS, down, back),
     ];
-    let at = move |t: f32| {
-        let i = poses
-            .windows(2)
-            .position(|w| t <= w[1].0)
-            .unwrap_or(poses.len() - 2);
-        let (a, b) = (poses[i], poses[i + 1]);
-        let u = ((t - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
-        let u = u * u * (3.0 - 2.0 * u);
-        let wrists = [a.1[0].lerp(b.1[0], u), a.1[1].lerp(b.1[1], u)];
-        let elbows = [a.2[0].lerp(b.2[0], u), a.2[1].lerp(b.2[1], u)];
-        // The joint angles the hands are held at: the prayer clasp at the end.
-        let clasp = |t: f32| if t > 6.6 && t < 9.6 { 1.0 } else { 0.0 };
-        let c = clasp(a.0) * (1.0 - u) + clasp(b.0) * u;
-        (wrists, elbows, c)
+    let i = poses
+        .windows(2)
+        .position(|w| t <= w[1].0)
+        .unwrap_or(poses.len() - 2);
+    let (a, b) = (poses[i], poses[i + 1]);
+    let u = ((t - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
+    let u = u * u * (3.0 - 2.0 * u);
+    let wrists = [a.1[0].lerp(b.1[0], u), a.1[1].lerp(b.1[1], u)];
+    let elbow = [a.2[0].lerp(b.2[0], u), a.2[1].lerp(b.2[1], u)];
+    // The joint angles the hands are held at: the prayer clasp at the end, the right hand
+    // turned onto the mouth.
+    let clasp = keyed(t, &[(6.4, 0.0), (7.0, 1.0), (9.3, 1.0), (AGHAST_SECS, 0.0)]);
+    let over = keyed(t, &[(3.2, 0.0), (3.9, 1.0), (6.4, 1.0), (7.0, 0.0)]);
+    let ph = t / AGHAST_SECS;
+    let sway = (std::f32::consts::TAU * ph * 2.0).sin();
+    let raised = Arm {
+        flex: 50.0,
+        twist: -20.0,
+        abduct: 40.0,
+        elbow: 120.0,
+        wrist: 0.0,
+        protract: 4.0,
+        elevate: 6.0,
     };
-    let key = move |ph: f32| {
-        let t = ph * AGHAST_SECS;
-        let sway = (std::f32::consts::TAU * ph * 2.0).sin();
-        let (wrists, elbow, c) = at(t);
-        let raised = Arm {
-            flex: 50.0,
-            twist: -20.0,
-            abduct: 40.0,
-            elbow: 120.0,
-            wrist: 0.0,
-            protract: 4.0,
-            elevate: 6.0,
-        };
-        Key {
-            elbow,
-            arm: [raised.lerp(&clasped(), c); 2],
-            spine: [-2.0, -3.0, 2.0, 3.0 + 2.0 * sway],
-            hips: Vec3::new(0.012 * sway, 0.975, 0.0),
-            ..at_work(
-                0.0,
-                [Vec3::new(-0.13, 0.08, 0.0), Vec3::new(0.14, 0.08, 0.04)],
-                wrists,
-                0.15,
-            )
-        }
-    };
+    let held = raised.lerp(&clasped(), clasp);
+    Key {
+        elbow,
+        arm: [held, held.lerp(&mouth, over)],
+        spine: [-2.0, -3.0, 2.0, 3.0 + 2.0 * sway],
+        hips: Vec3::new(0.012 * sway, 0.975, 0.0),
+        ..at_work(
+            0.0,
+            [Vec3::new(-0.13, 0.08, 0.0), Vec3::new(0.14, 0.08, 0.04)],
+            wrists,
+            0.15,
+        )
+    }
+}
+
+/// The right wrist with the hand over the mouth, and where its elbow points (chest frame).
+const MOUTH_WRIST: Vec3 = Vec3::new(0.07, 1.64, -0.17);
+const MOUTH_ELBOW: Vec3 = Vec3::new(0.3, -1.0, -0.4);
+
+/// Watching it burn: hands to the head, a hand over the mouth, the hands clasped.
+fn aghast(s: &Skeleton) -> AnimationClip {
+    let key = move |ph: f32| aghast_key(ph * AGHAST_SECS, MOUTH_ARM);
     // The head shaking slowly, "no", behind the hand.
     let look = |ph: f32| {
         let t = ph * AGHAST_SECS;
         let shake = keyed(t, &[(3.9, 0.0), (4.3, 1.0), (6.0, 1.0), (6.4, 0.0)]);
         14.0 * shake * (std::f32::consts::TAU * t / 1.3).sin()
     };
-    // Hands flat on the head, then the right half open over the mouth (the fingers curving
-    // round it).
+    // Hands flat on the head, then the right flat over the mouth.
     let head_open = |t: f32| keyed(t, &[(0.3, 0.0), (0.9, 0.8), (3.2, 0.8), (3.9, 0.0)]);
-    let mouth_open = |t: f32| keyed(t, &[(3.2, 0.0), (3.9, 0.45), (6.4, 0.45), (7.0, 0.0)]);
+    let mouth_open = |t: f32| keyed(t, &[(3.2, 0.0), (3.9, 0.8), (6.4, 0.8), (7.0, 0.0)]);
     let keys = (AGHAST_SECS * 10.0) as usize + 1;
     looped(s, AGHAST_WATCHING, AGHAST_SECS, key, look)
         .with_curve("fear", 2, |_| 0.7)
@@ -348,6 +365,84 @@ mod tests {
 
     fn at(s: &Skeleton, m: &[Xf], bone: &str) -> Vec3 {
         m[s.index_of(bone).unwrap()].t
+    }
+
+    #[test]
+    fn the_hand_over_the_mouth_lies_across_it() {
+        let s = super::super::skeleton();
+        let m = model_at(&s, AGHAST_WATCHING, 5.0);
+        let hand = s.index_of("hand_r").unwrap();
+        let fingers = m[hand].r * Vec3::NEG_Y;
+        assert!(fingers.x < -0.8, "across toward the left cheek: {fingers}");
+        let palm = m[hand].r * crate::grip::PALM[1];
+        assert!(palm.z > 0.5, "the palm toward the face: {palm}");
+    }
+
+    /// Search for the right arm's joint angles that lay the palm on the mouth with the
+    /// fingers across toward the left cheek. Run with `--ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn probe_mouth_arm() {
+        let s = super::super::skeleton();
+        let hand = s.index_of("hand_r").unwrap();
+        let fore = s.index_of("lower_arm_r").unwrap();
+        let rest_dir = (s.rest_model[hand].t - s.rest_model[fore].t).normalize();
+        let finger_local = s.rest_model[hand].r.conjugate() * rest_dir;
+        println!(
+            "fingers in the hand frame (from rest): {finger_local}; rest hand r {:?}",
+            s.rest_model[hand].r
+        );
+        let score = |arm: Arm| {
+            let k = aghast_key(5.0, arm);
+            let clip = AnimationClip::from_fn("probe", 1.0, 2, false, |_| pose(&s, k, 0.0));
+            let mut l = s.rest.clone();
+            clip.sample(0.0, &ClipBinding::new(&clip, &s), &mut l);
+            let mut m = s.rest_model.clone();
+            s.to_model(&l, &mut m);
+            let r = m[hand].r;
+            let fingers = r * finger_local;
+            let palm = r * crate::grip::PALM[1];
+            // Across toward the left (−X) and a little down; the palm toward the face (+Z).
+            let want = Vec3::new(-0.95, -0.3, 0.0).normalize();
+            (
+                fingers.dot(want) + palm.dot(Vec3::Z),
+                fingers,
+                palm,
+                m[hand].t,
+            )
+        };
+        let mut best = (f32::MIN, MOUTH_ARM);
+        let mut seed = 7u64;
+        let mut rnd = |lo: f32, hi: f32| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            lo + (hi - lo) * ((seed >> 33) as f32 / (1u64 << 31) as f32)
+        };
+        for _ in 0..4000 {
+            let arm = Arm {
+                flex: rnd(0.0, 130.0),
+                twist: rnd(-40.0, 40.0),
+                abduct: rnd(-40.0, 90.0),
+                elbow: rnd(60.0, 150.0),
+                wrist: rnd(-45.0, 45.0),
+                protract: 4.0,
+                elevate: 6.0,
+            };
+            let (v, ..) = score(arm);
+            if v > best.0 {
+                best = (v, arm);
+            }
+        }
+        let (v, f, p, t) = score(best.1);
+        println!("best {v} fingers {f} palm {p} wrist {t}");
+        let a = best.1;
+        println!(
+            "flex {} twist {} abduct {} elbow {} wrist {}",
+            a.flex, a.twist, a.abduct, a.elbow, a.wrist
+        );
+        let (v0, f0, p0, _) = score(MOUTH_ARM);
+        println!("now {v0} fingers {f0} palm {p0}");
     }
 
     #[test]
