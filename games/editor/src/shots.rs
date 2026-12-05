@@ -2725,7 +2725,8 @@ pub fn play_stop(dir: impl Into<PathBuf>) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
-/// RPG wave 2, people: everyone's day on one chart, a person's day as a timeline to edit.
+/// RPG wave 2, people: everyone's day on one chart, a person's day as a timeline to edit. With
+/// the game's people.json present the pictures show the real Valley people.
 pub fn people(dir: impl Into<PathBuf>) -> ShotScript {
     use crate::records_ui::{Act, View};
     let steps = vec![
@@ -2739,7 +2740,7 @@ pub fn people(dir: impl Into<PathBuf>) -> ShotScript {
         })),
         records_pick("person", "ostrow"),
         Step::Wait(30),
-        Step::Shot("152_ostrow_in_the_people_editor"),
+        Step::Shot("168_ostrow_in_the_people_editor"),
         records_do(|tab| {
             tab.pending.push(Act::Show(View::Kind("person".into())));
             tab.selected = None;
@@ -2747,34 +2748,36 @@ pub fn people(dir: impl Into<PathBuf>) -> ShotScript {
             tab.hour = 19.5;
         }),
         Step::Wait(20),
-        Step::Shot("153_everyones_day_at_19_30"),
-        records_do(|tab| tab.hour = 6.0),
+        Step::Shot("169_the_valley_at_19_30"),
+        records_do(|tab| tab.hour = 6.5),
         Step::Wait(20),
-        Step::Shot("154_everyones_day_at_06_00"),
-        records_pick("person", "ostrow"),
+        Step::Shot("170_the_valley_at_06_30"),
+        records_pick("person", "innkeeper"),
         records_do(|tab| {
             tab.people_days = false;
-            tab.block = Some(4);
+            tab.block = Some(2);
         }),
         Step::Wait(20),
-        Step::Shot("155_ostrow_day_timeline_field_block"),
-        records_pick("person", "marta_hale"),
-        records_do(|tab| tab.block = Some(2)),
+        Step::Shot("171_the_innkeeper_at_her_counter"),
+        records_pick("person", "imke_dunmore"),
         Step::Wait(20),
-        Step::Shot("156_innkeeper_blocks_overlap"),
+        Step::Shot("172_imke_dunmore_brought_in_by_the_quests"),
         records_pick("person", "ostrow"),
         records_do(|tab| {
             let key = ("person".to_string(), "ostrow".to_string());
             if let Some(rec) = tab.record(&key.0, &key.1) {
                 let mut d = rec.data.clone();
-                if let Some(b) = d
+                if let Some(blocks) = d
                     .get_mut("day")
                     .and_then(|v| v.get_mut("blocks"))
-                    .and_then(|v| v.get_mut(2))
+                    .and_then(|v| v.as_array_mut())
+                    && blocks.len() > 2
                 {
-                    b["from"] = serde_json::json!(6.5);
-                    b["to"] = serde_json::json!(11.0);
-                    b["spots"] = serde_json::json!(["workbench", "anvil"]);
+                    blocks[0]["to"] = serde_json::json!(5.5);
+                    blocks[1]["from"] = serde_json::json!(5.5);
+                    blocks[1]["to"] = serde_json::json!(6.5);
+                    blocks[2]["from"] = serde_json::json!(6.5);
+                    blocks[2]["spots"] = serde_json::json!(["workbench", "anvil"]);
                 }
                 if let Some(c) = d.get_mut("look").and_then(|v| v.get_mut("outfit")) {
                     c["top_color"] = serde_json::json!([0.32, 0.22, 0.1]);
@@ -2784,14 +2787,14 @@ pub fn people(dir: impl Into<PathBuf>) -> ShotScript {
             tab.block = Some(2);
         }),
         Step::Wait(20),
-        Step::Shot("157_ostrow_edited_earlier_start"),
+        Step::Shot("173_ostrow_up_earlier_edited"),
         records_do(|tab| {
             tab.pending.push(Act::Show(View::Kind("person".into())));
             tab.people_days = true;
             tab.hour = 6.75;
         }),
         Step::Wait(20),
-        Step::Shot("158_the_change_on_the_chart"),
+        Step::Shot("174_the_change_on_the_chart"),
     ];
     ShotScript::new(dir, steps)
 }

@@ -753,11 +753,16 @@ pub fn days_chart(
             for (kind, id, data) in people {
                 ui.horizontal(|ui| {
                     let name = data.get("name").and_then(Value::as_str).unwrap_or(id);
-                    let role = data
-                        .get("role")
-                        .or(data.get("title"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
+                    let mut role = crate::inspector::pretty(
+                        data.get("role")
+                            .or(data.get("title"))
+                            .and_then(Value::as_str)
+                            .unwrap_or(""),
+                    );
+                    let stand_in = data.get("stand_in").and_then(Value::as_bool) == Some(true);
+                    if stand_in {
+                        role.push_str("  · stand-in name");
+                    }
                     let (nr, nresp) = ui.allocate_exact_size(vec2(name_w, 26.0), Sense::click());
                     ui.painter().text(
                         nr.left_center() + vec2(4.0, -6.0),
@@ -771,7 +776,11 @@ pub fn days_chart(
                         Align2::LEFT_CENTER,
                         role,
                         FontId::proportional(11.0),
-                        theme::TEXT_DIM,
+                        if stand_in {
+                            Color32::from_rgb(0xc9, 0xa2, 0x3c)
+                        } else {
+                            theme::TEXT_DIM
+                        },
                     );
                     if nresp.clicked() {
                         clicked = Some((kind.clone(), id.clone()));
@@ -783,6 +792,33 @@ pub fn days_chart(
                         .cloned()
                         .unwrap_or_default();
                     let width = (ui.available_width() - doing_w).max(200.0);
+                    // Someone the quests bring in has no day of their own.
+                    let story = data.get("spawn").and_then(Value::as_str) == Some("story");
+                    if data.get("day").is_none() {
+                        let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
+                        ui.painter()
+                            .rect_filled(r.shrink2(vec2(0.0, 3.0)), 3.0, theme::WIDGET);
+                        ui.painter().text(
+                            r.left_center() + vec2(10.0, 0.0),
+                            Align2::LEFT_CENTER,
+                            if story {
+                                "No day of their own: the quests bring them in"
+                            } else {
+                                "No day yet"
+                            },
+                            FontId::proportional(12.0),
+                            theme::TEXT_DIM,
+                        );
+                        if resp.clicked() {
+                            clicked = Some((kind.clone(), id.clone()));
+                        }
+                        ui.label(theme::dim(if story {
+                            "where the story puts them"
+                        } else {
+                            ""
+                        }));
+                        return;
+                    }
                     let r = ui
                         .allocate_ui(vec2(width, 26.0), |ui| {
                             timeline(ui, id, &mut blocks, &mut None, false, 26.0)
@@ -844,7 +880,9 @@ fn look_fields(ui: &mut egui::Ui, person: &str, look: &mut Value) {
         .show(ui, |ui| {
             ui.label("Seed");
             ui.horizontal(|ui| {
-                let mut seed = o.get("seed").and_then(Value::as_u64).unwrap_or(0);
+                // No seed (or 0): the game takes one from the id (games/rpg people.rs, PersonDef::seed).
+                let own = o.get("seed").and_then(Value::as_u64).filter(|s| *s != 0);
+                let mut seed = own.unwrap_or(crate::records::hash_str(person) & 0xff_ffff);
                 if ui.add(egui::DragValue::new(&mut seed)).changed() {
                     o.insert("seed".into(), json!(seed));
                 }
@@ -855,6 +893,11 @@ fn look_fields(ui: &mut egui::Ui, person: &str, look: &mut Value) {
                 {
                     let next = crate::records::hash_str(&format!("{person}{seed}")) % 1_000_000;
                     o.insert("seed".into(), json!(next));
+                }
+                if own.is_none() {
+                    ui.label(theme::dim("from the id")).on_hover_text(
+                        "No seed in the record: the game makes this one from the id",
+                    );
                 }
             });
             ui.end_row();
@@ -906,7 +949,7 @@ fn look_fields(ui: &mut egui::Ui, person: &str, look: &mut Value) {
                     ui.label(theme::dim(crate::inspector::pretty(&k)));
                     let v = of.get_mut(&k).expect("listed");
                     match v {
-                        Value::Array(c) if k.ends_with("color") && (3..=4).contains(&c.len()) => {
+                        Value::Array(c) if is_color(&k, c) => {
                             color_edit(ui, c);
                         }
                         Value::String(s) => {
@@ -933,6 +976,14 @@ fn look_fields(ui: &mut egui::Ui, person: &str, look: &mut Value) {
 }
 
 /// A colour of 3 or 4 numbers in 0..1, as a swatch with a picker.
+/// A colour field: named "...color" or "accent", three or four numbers from 0 to 1.
+pub fn is_color(name: &str, c: &[Value]) -> bool {
+    (name.ends_with("color") || name.ends_with("colour") || name == "accent")
+        && (3..=4).contains(&c.len())
+        && c.iter()
+            .all(|v| v.as_f64().is_some_and(|f| (0.0..=1.0).contains(&f)))
+}
+
 pub fn color_edit(ui: &mut egui::Ui, c: &mut [Value]) {
     let mut rgb = [0.0f32; 3];
     for (i, v) in c.iter().take(3).enumerate() {

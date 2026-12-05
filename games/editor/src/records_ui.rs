@@ -1490,6 +1490,13 @@ fn details(
         if edited {
             ui.label(RichText::new("⏺ edited").color(DRAFT));
         }
+        if rec.data.get("stand_in").and_then(Value::as_bool) == Some(true) {
+            ui.label(RichText::new("stand-in name").color(DRAFT).small())
+                .on_hover_text("stand_in: true, a placeholder until the story names them");
+        }
+        if rec.data.get("spawn").and_then(Value::as_str) == Some("story") {
+            ui.label(theme::dim("brought in by the quests"));
+        }
     });
     ui.label(RichText::new(&reference).monospace().color(theme::TEXT_DIM));
     ui.add_space(4.0);
@@ -1688,6 +1695,18 @@ fn details(
                                 place,
                                 &tab.places,
                             );
+                        }
+                        Value::String(spawn) if person && k == "spawn" => {
+                            ui.horizontal(|ui| {
+                                ui.selectable_value(spawn, "start".to_string(), "At the start")
+                                    .on_hover_text("In the world when a game begins");
+                                ui.selectable_value(
+                                    spawn,
+                                    "story".to_string(),
+                                    "When a quest brings them",
+                                )
+                                .on_hover_text("Only the quests put them in the world");
+                            });
                         }
                         v => edit_json(ui, catalog, &kinds, &format!("/{k}"), &k, v, acts),
                     }
@@ -2043,11 +2062,7 @@ fn edit_json(
                 }
             }
         }
-        Value::Array(items)
-            if field.ends_with("color")
-                && (3..=4).contains(&items.len())
-                && items.iter().all(Value::is_number) =>
-        {
+        Value::Array(items) if crate::people_ui::is_color(field, items) => {
             crate::people_ui::color_edit(ui, items);
         }
         Value::Array(items) => {
