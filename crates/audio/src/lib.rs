@@ -141,7 +141,7 @@ impl Plugin for AudioPlugin {
                         combat::melee_sounds,
                         combat::gear_foley,
                     ),
-                    crowd::crowd_sounds,
+                    (crowd::room_crowds, crowd::crowd_sounds).chain(),
                     music::direct_music,
                     thunder::play_lightning,
                     systems::play_footsteps,
@@ -242,6 +242,9 @@ pub struct AudioSettings {
     /// Play recorded calls (`assets/audio/animals.json`) where a species has them, instead
     /// of the synthesized ones.
     pub animal_recordings: bool,
+    /// Hear every room with three or more people awake in it as a crowd of that many, where
+    /// the game put no `Crowd` of its own (`crowd::room_crowds`).
+    pub room_crowds: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -280,6 +283,7 @@ impl Default for AudioSettings {
             nature: true,
             animals: true,
             animal_recordings: true,
+            room_crowds: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

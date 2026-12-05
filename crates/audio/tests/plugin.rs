@@ -1448,3 +1448,125 @@ fn under_trees_the_crowns_catch_the_rain_and_drip_after_it_stops() {
     let drips = record(&mut app, "drips", 90, |_, _| {});
     assert!(rms(&drips) > 1e-4, "drips: {}", rms(&drips));
 }
+
+#[test]
+fn a_room_full_of_people_is_heard_as_a_crowd_of_that_many() {
+    use engine_audio::Crowd;
+    use engine_audio::crowd::RoomCrowd;
+    use engine_world::{Appearance, Room, SpotKind, SpotTaken, UseSpot};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+    // A taproom 10 x 4 x 8 m with no crowd of the game's own: six at the tables, one asleep
+    // on a bench bed, and nobody else.
+    app.world.spawn((
+        Room::new("valley.tavern", Vec3::new(5.0, 2.0, 4.0)),
+        Transform::from_xyz(0.0, 2.0, 0.0),
+    ));
+    let guests: Vec<Entity> = (0..6)
+        .map(|i| {
+            app.world
+                .spawn((
+                    Appearance::default(),
+                    Transform::from_xyz(-3.0 + i as f64, 0.0, 1.5),
+                ))
+                .id()
+        })
+        .collect();
+    let sleeper = app
+        .world
+        .spawn((Appearance::default(), Transform::from_xyz(4.0, 0.3, -3.0)))
+        .id();
+    app.world.spawn((
+        UseSpot::new(SpotKind::Bed),
+        SpotTaken { by: sleeper },
+        Transform::from_xyz(4.0, 0.3, -3.2),
+    ));
+    let full = record(&mut app, "room_crowd_full", 120, |_, _| {});
+    let crowds: Vec<(String, u32)> = app
+        .world
+        .query::<(&RoomCrowd, &Crowd)>()
+        .iter(&app.world)
+        .map(|(r, c)| (r.room.clone(), c.people))
+        .collect();
+    assert_eq!(crowds, vec![("valley.tavern".to_string(), 6)]);
+    // Four go home: two left are no crowd, and it fades out.
+    for &g in &guests[..4] {
+        *app.world.get_mut::<Transform>(g).unwrap() = Transform::from_xyz(0.0, 0.0, 40.0);
+    }
+    let emptied = record(&mut app, "room_crowd_emptied", 150, |_, _| {});
+    let people = app
+        .world
+        .query::<&Crowd>()
+        .iter(&app.world)
+        .map(|c| c.people)
+        .collect::<Vec<_>>();
+    assert_eq!(people, vec![2]);
+    let tail = |x: &[f32]| x[x.len() * 3 / 4..].to_vec();
+    assert!(
+        rms(&tail(&full)) > 0.003 && rms(&tail(&emptied)) < rms(&tail(&full)) * 0.1,
+        "full {} vs emptied {}",
+        rms(&tail(&full)),
+        rms(&tail(&emptied))
+    );
+}
+
+/// Evidence for the room crowds: a taproom filling from 1 to 24 guests over 48 s with the
+/// listener at a table, then emptying. `ENGINE_AUDIO_CLIPS=<dir>`.
+#[test]
+#[ignore]
+fn render_the_tavern_filling_up() {
+    use engine_world::{Appearance, Room};
+    let dir = std::path::PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = app();
+    app.insert_resource(engine_audio::recordings::Recordings::with_root(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"),
+    ));
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.2, 0.0)));
+    app.world.spawn((
+        Room {
+            reverb_s: 0.55,
+            ..Room::new("valley.tavern.common", Vec3::new(6.0, 2.0, 5.0))
+        },
+        Transform::from_xyz(0.0, 2.0, 0.0),
+    ));
+    // Let the recordings load before the clip starts.
+    for _ in 0..60 {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let path = dir.join("tavern_filling.wav");
+    app.world
+        .resource_mut::<Audio>()
+        .start_recording(&path, 120.0)
+        .expect("record");
+    let mut guests: Vec<Entity> = Vec::new();
+    for frame in 0..(30 * 64) {
+        let t = frame as f64 / 30.0;
+        // One more every 2 s up to 24, a hold, then they leave two a second.
+        let want = if t < 48.0 {
+            (t / 2.0) as usize + 1
+        } else {
+            24usize.saturating_sub(((t - 52.0).max(0.0) * 2.0) as usize)
+        };
+        while guests.len() < want {
+            let i = guests.len() as f64;
+            let at = Transform::from_xyz(-5.0 + (i * 2.3) % 10.0, 0.0, -4.0 + (i * 1.7) % 8.0);
+            guests.push(app.world.spawn((Appearance::default(), at)).id());
+        }
+        while guests.len() > want {
+            let g = guests.pop().unwrap();
+            app.world.despawn(g);
+        }
+        app.update();
+    }
+    app.world
+        .resource_mut::<Audio>()
+        .stop_recording()
+        .expect("stop");
+    println!("{}", path.display());
+}

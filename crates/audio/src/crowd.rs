@@ -14,12 +14,20 @@
 //!   scraped,
 //! * agitation (a fire close by, or the game's `agitation`): the talk turns into frightened
 //!   shouting, the laughs and clinks stop, and the `panic_bed` takes over where fetched.
+//!
+//! Rooms the game puts no crowd in are heard by who is in them ([`room_crowds`]): every
+//! [`engine_world::Room`] with three or more people awake in it (anyone with an
+//! [`engine_world::Appearance`], the player and sleepers in their beds left out) gets a crowd
+//! of that many, with a recorded bar crowd indoors and a town's bustle in a courtyard, so the
+//! tavern fills up at supper and empties at closing without the game counting anyone.
 
 use std::sync::Arc;
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
-use engine_world::{BurnState, Combustible};
+use engine_world::{
+    Appearance, BurnState, Combustible, FocusPoints, Indoors, SpotKind, SpotTaken, UseSpot,
+};
 
 use crate::babble::{Babble, VoiceProfile};
 use crate::dsp::{Biquad, Noise, Resonator, pan_gains};
@@ -74,6 +82,12 @@ pub fn crowd_level_db(people: f32) -> f32 {
         // Voices add up like noise: +3 dB per doubling (3 → -12, 8 → -7.7, 20 → -3.8, 40 → -0.8).
         -12.0 + 10.0 * (people / 3.0).log10()
     }
+}
+
+/// How full a place is for its recorded bed: 0 for a handful (4 or fewer) .. 1 from 14.
+fn fullness(people: f32) -> f32 {
+    let x = ((people - 4.0) / 10.0).clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
 }
 
 struct Talker {
@@ -261,8 +275,10 @@ impl CrowdSound {
 
     fn count_wanted(&self) -> usize {
         let base = if self.bed.is_some() {
-            // The recording carries the walla; voices only close by.
-            (self.people * 0.08).clamp(0.0, 3.0)
+            // The recording carries the walla of a full room; voices close by, and while the
+            // room is not yet full they are most of what is heard.
+            let f = fullness(self.people);
+            (self.people * (0.35 * (1.0 - f) + 0.08 * f)).clamp(0.0, 4.0)
         } else {
             (self.people * 0.35).clamp(0.0, MAX_TALKERS as f32)
         };
@@ -286,7 +302,11 @@ impl Sound for CrowdSound {
 
         // --- recorded beds, crossfaded by agitation
         let bed_target = if active {
-            crate::dsp::db(level) * if self.panic.is_some() { calm } else { 1.0 }
+            // A recording of a full bar is a full bar: a handful of people get only a trace
+            // of it under their own voices.
+            crate::dsp::db(level)
+                * fullness(self.people).max(0.12)
+                * if self.panic.is_some() { calm } else { 1.0 }
         } else {
             0.0
         };
@@ -442,6 +462,169 @@ struct PlayingCrowd {
     sent: (f32, f32),
 }
 
+/// Recorded beds for the crowds of rooms (see [`room_crowds`]): a bar or a full restaurant
+/// indoors, a town's bustle in a courtyard, panic for both.
+const ROOM_BEDS: [&str; 2] = [
+    "fetched/audio/ambience/crowd/wjb88_828867.ogg",
+    "fetched/audio/ambience/crowd/bonnyorbit_334140.ogg",
+];
+const YARD_BED: &str = "fetched/audio/ambience/crowd/ogsoundfx_medieval_city_423119.ogg";
+const PANIC_BED: &str = "fetched/audio/ambience/crowd/ienba_panic_491405.ogg";
+/// RMS a recorded bed is brought to before the crowd's level (`crowd_level_db`, -3.8 dB for
+/// 20 people) sets it: a full taproom around you sits near -21 dBFS, under close voices.
+const BED_RMS: f32 = 0.14;
+/// How often rooms are counted, seconds.
+const COUNT_EVERY_S: f64 = 0.5;
+
+/// On a [`Crowd`] this module made for a room (see [`room_crowds`]).
+#[derive(Component, Debug, Clone)]
+pub struct RoomCrowd {
+    /// The room's name.
+    pub room: String,
+}
+
+/// Count the people awake in every room the game put no [`Crowd`] on, and keep a crowd of
+/// that many in it: spawned at the room's middle with its size, its count kept up to date
+/// (under three it falls silent), removed with the room.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub(crate) fn room_crowds(
+    mut commands: Commands,
+    settings: Res<AudioSettings>,
+    time: Res<Time>,
+    indoors: Res<Indoors>,
+    focus: Res<FocusPoints>,
+    people: Query<(Entity, &GlobalTransform), With<Appearance>>,
+    spots: Query<(&GlobalTransform, &UseSpot, &SpotTaken)>,
+    placed: Query<(Entity, &GlobalTransform), (With<Crowd>, Without<RoomCrowd>)>,
+    mut made: Query<(Entity, &RoomCrowd, &mut Crowd, &mut Transform)>,
+    mut next: Local<f64>,
+) {
+    let now = time.real_elapsed_secs_f64();
+    if now < *next {
+        return;
+    }
+    *next = now + COUNT_EVERY_S;
+    if !settings.room_crowds {
+        for (e, ..) in &made {
+            commands.entity(e).despawn();
+        }
+        return;
+    }
+    // Rooms that have a crowd of the game's own (on the room or standing in it) keep only that.
+    let own: Vec<Entity> = placed
+        .iter()
+        .filter_map(|(e, g)| {
+            if indoors.rooms.iter().any(|r| r.entity == e) {
+                return Some(e);
+            }
+            indoors.room_at(g.translation()).map(|r| r.entity)
+        })
+        .collect();
+    // In bed (a claimed bed with its sleeper on it): asleep, so not talking.
+    let asleep: Vec<Entity> = spots
+        .iter()
+        .filter(|(_, spot, _)| spot.kind == SpotKind::Bed)
+        .filter_map(|(g, _, taken)| {
+            let (_, p) = people.get(taken.by).ok()?;
+            (p.translation().distance(g.translation()) < 1.5).then_some(taken.by)
+        })
+        .collect();
+    // The player: whoever stands nearest the primary focus, within a meter.
+    let me = focus.points.first().and_then(|f| {
+        people
+            .iter()
+            .map(|(e, g)| (e, g.translation().distance(*f)))
+            .filter(|(_, d)| *d < 1.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(e, _)| e)
+    });
+    let mut counts: Vec<(usize, u32)> = Vec::new();
+    for (e, g) in &people {
+        if Some(e) == me || asleep.contains(&e) {
+            continue;
+        }
+        let Some(room) = indoors.room_at(g.translation() + engine_core::math::DVec3::Y * 0.9)
+        else {
+            continue;
+        };
+        let i = indoors
+            .rooms
+            .iter()
+            .position(|r| r.entity == room.entity)
+            .unwrap_or(0);
+        match counts.iter_mut().find(|c| c.0 == i) {
+            Some(c) => c.1 += 1,
+            None => counts.push((i, 1)),
+        }
+    }
+    // Update or remove the crowds made before.
+    let mut have: Vec<String> = Vec::new();
+    for (e, rc, mut crowd, mut t) in &mut made {
+        let Some(i) = indoors.rooms.iter().position(|r| r.name == rc.room) else {
+            commands.entity(e).despawn();
+            continue;
+        };
+        if own.contains(&indoors.rooms[i].entity) {
+            commands.entity(e).despawn();
+            continue;
+        }
+        let n = counts.iter().find(|c| c.0 == i).map_or(0, |c| c.1);
+        if crowd.people != n {
+            crowd.people = n;
+        }
+        let (center, _) = room_middle(&indoors.rooms[i]);
+        if t.translation.distance(center) > 0.5 {
+            t.translation = center;
+        }
+        have.push(rc.room.clone());
+    }
+    // New crowds where three or more have gathered.
+    for &(i, n) in &counts {
+        let r = &indoors.rooms[i];
+        if n < 3 || own.contains(&r.entity) || have.contains(&r.name) {
+            continue;
+        }
+        let (center, half) = room_middle(r);
+        let bed = if r.indoor {
+            let h = r
+                .name
+                .bytes()
+                .fold(0u32, |h, b| h.wrapping_mul(31) ^ b as u32);
+            ROOM_BEDS[h as usize % ROOM_BEDS.len()]
+        } else {
+            YARD_BED
+        };
+        commands.spawn((
+            Name::new(format!("crowd in {}", r.name)),
+            RoomCrowd {
+                room: r.name.clone(),
+            },
+            Crowd {
+                people: n,
+                half_extents: half,
+                bed: bed.into(),
+                panic_bed: PANIC_BED.into(),
+                ..Default::default()
+            },
+            Transform::from_translation(center),
+        ));
+    }
+}
+
+/// A room's middle (world) and the half size of the box round all its boxes (room axes).
+fn room_middle(r: &engine_world::interior::RoomEntry) -> (engine_core::math::DVec3, Vec3) {
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for b in &r.boxes {
+        lo = lo.min(b.center - b.half_extents);
+        hi = hi.max(b.center + b.half_extents);
+    }
+    if r.boxes.is_empty() {
+        (lo, hi) = (Vec3::ZERO, Vec3::ZERO);
+    }
+    let mid = ((lo + hi) * 0.5).as_dvec3();
+    (r.to_local.inverse().transform_point3(mid), (hi - lo) * 0.5)
+}
+
 #[derive(Default)]
 pub(crate) struct CrowdState {
     playing: Vec<PlayingCrowd>,
@@ -522,12 +705,16 @@ pub(crate) fn crowd_sounds(
         else {
             continue;
         };
-        let (bed, panic) = (bed.map(|r| r.bytes), panic.map(|r| r.bytes));
+        let (bed, panic) = (
+            bed.map(|r| (r.bytes.clone(), r.gain_for(BED_RMS))),
+            panic.map(|r| (r.bytes.clone(), r.gain_for(BED_RMS))),
+        );
         let fs = audio.sample_rate();
         let seed = audio.next_seed();
         // Recordings are at their own rate (44.1 kHz mostly), the synthesis at the mixer's.
-        let open = |b: Option<Arc<[u8]>>, salt: u64| -> Option<Box<dyn Sound>> {
-            let s = OggStream::new(b?).ok()?;
+        let open = |b: Option<(Arc<[u8]>, f32)>, salt: u64| -> Option<Box<dyn Sound>> {
+            let (b, gain) = b?;
+            let s = OggStream::new(b).ok()?.gain(gain);
             let len = s.duration_s();
             let rate = s.sample_rate() as f32;
             // Start somewhere along it so two rooms with one recording don't speak in unison.
