@@ -2,7 +2,9 @@
 //! (E) or by a villager walking through (the NPC module sets `Portal::open` and shuts it behind
 //! it). The portal is the truth: the leaf swings to follow its `open`, and while it is shut a
 //! solid board stands in the doorway. A portal with `Saved` and a [`PersistentId`] keeps its
-//! state in saves (`saves` saves `Portal`).
+//! state in saves (`saves` saves `Portal`). A portal laid flat (its front up) makes a trap
+//! door that lifts. The story opens, shuts, locks and unlocks doors by name with
+//! `game.door {name, open, locked}`.
 //!
 //! [`PersistentId`]: engine::world::PersistentId
 
@@ -10,6 +12,7 @@ use engine::prelude::*;
 use engine::world::interact::{Interact, Interactable};
 use engine::world::interior::Portal;
 use engine::world::physics::{Collider, RigidBody};
+use serde_json::{Value, json};
 
 /// A doorway's leaf: hinged on the opening's left as seen from its front (+Z), swinging
 /// `swing_deg` (positive: toward the front) when open. Lives on the portal's entity.
@@ -113,6 +116,9 @@ pub fn swing_doors(
 ) {
     let dt = time.delta_secs().max(0.0);
     for (p, at, mut h, mut use_it) in &mut doors {
+        if use_it.enabled == h.locked {
+            use_it.enabled = !h.locked;
+        }
         let target = if p.open > 0.5 { 1.0 } else { 0.0 };
         if (h.angle - target).abs() < 1e-4 {
             continue;
@@ -139,11 +145,46 @@ pub fn swing_doors(
                     .insert((RigidBody::fixed(), Collider::cuboid(half)));
             }
         }
-        use_it.enabled = !h.locked;
     }
+}
+
+/// The door called `name` (any case).
+fn named_door(world: &mut World, name: &str) -> Option<Entity> {
+    let want = name.trim().to_lowercase();
+    let mut q = world.query_filtered::<(Entity, &Name), With<Hinged>>();
+    q.iter(world)
+        .find(|(_, n)| n.as_str().to_lowercase() == want)
+        .map(|(e, _)| e)
 }
 
 /// The door systems.
 pub fn register(app: &mut App) {
     app.add_systems(Update, (use_doors, swing_doors).chain());
+    app.register_api(
+        "game.door",
+        "A door by name: {name, open: bool, locked: bool} -> {open, locked}. Either field may be \
+         left out (then it stays); a locked door ignores the use key but the story can still \
+         open it.",
+        r#"{"name": "Coal store back door", "open": true}"#,
+        |world, args: Value| {
+            let name = args
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or("name: the door's name")?;
+            let e = named_door(world, name).ok_or_else(|| format!("no door called '{name}'"))?;
+            if let Some(open) = args.get("open").and_then(Value::as_bool)
+                && let Some(mut p) = world.get_mut::<Portal>(e)
+            {
+                p.open = if open { 1.0 } else { 0.0 };
+            }
+            if let Some(locked) = args.get("locked").and_then(Value::as_bool)
+                && let Some(mut h) = world.get_mut::<Hinged>(e)
+            {
+                h.locked = locked;
+            }
+            let open = world.get::<Portal>(e).is_some_and(|p| p.open > 0.5);
+            let locked = world.get::<Hinged>(e).is_some_and(|h| h.locked);
+            Ok(json!({"open": open, "locked": locked}))
+        },
+    );
 }

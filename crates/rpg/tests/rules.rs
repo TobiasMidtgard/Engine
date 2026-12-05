@@ -325,6 +325,20 @@ fn training_and_trade_cost_money() {
     )
     .unwrap();
     assert_eq!(r["ok"], false, "five points a level");
+    // A reward: First Blood trains two skills to 25 for nothing.
+    let chits = app.world.get::<Belongings>(e).unwrap().chits;
+    let r = call_api(
+        &mut app.world,
+        "rpg.train_free",
+        json!({"skills": ["unarmed", "one_handed_blades", "no_such_skill"], "to": 25}),
+    )
+    .unwrap();
+    assert_eq!(r["levels"]["unarmed"], 25, "{r}");
+    assert_eq!(r["unknown"], json!(["no_such_skill"]));
+    let skills = app.world.get::<Skills>(e).unwrap();
+    assert_eq!(skills.level("one_handed_blades"), 25);
+    assert_eq!(skills.level("persuasion"), 2, "others untouched");
+    assert_eq!(app.world.get::<Belongings>(e).unwrap().chits, chits, "free");
     let m = app
         .world
         .spawn((

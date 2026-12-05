@@ -8,14 +8,19 @@
 //! and `spot` where in that place's frame they first stand. Every body keeps one id in saves
 //! (`npc.<id>`), the same as its [`Resident`] id, so a save finds them again. Names marked
 //! `stand_in` are placeholders until the story names them.
+//!
+//! The quests bring people in and kill them through `rpg.spawn_person {person, name, at}` (one
+//! record can be several bodies by name: two grey coats from `seal_warden`) and `rpg.kill {who,
+//! cause}` (the body goes limp, keeps no day, says nothing, and stays [`Fallen`] in saves).
 
 use std::collections::BTreeMap;
 
 use engine::prelude::*;
 use engine::world::animation::BodyRequest;
+use engine::world::animation::Ragdoll;
 use engine::world::character::{AppearanceRequest, CharacterQuality};
 use engine::world::records::Records;
-use engine::world::{Faction, Saved};
+use engine::world::{DamageKind, Died, Faction, Saved};
 use engine_npc::days::{Resident, Schedule};
 use engine_rpg::{Belongings, RpgRecords};
 use engine_script::quest_world::Talk;
@@ -97,6 +102,14 @@ pub struct Person {
     pub id: String,
 }
 
+/// Someone the story killed (`rpg.kill`): limp where they fell, with no day and nothing to say.
+/// Kept in saves, so a load finds them dead.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fallen {
+    pub cause: String,
+}
+
 /// The person records, by id.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct People(pub BTreeMap<String, PersonDef>);
@@ -151,6 +164,25 @@ pub fn place(site: &Site, at: &str) -> Option<DVec3> {
 
 /// Puts a person in the world from their record: at `at` (a world point) or their own spot.
 pub fn spawn(world: &mut World, def: &PersonDef, at: Option<DVec3>) -> Result<Entity, String> {
+    spawn_as(world, def, None, at)
+}
+
+/// The save id (and resident id) of `def`'s body called `name`: `npc.<id>` under the record's
+/// own name, `npc.<id>:<name>` for another body of the same record.
+pub fn body_id(def: &PersonDef, name: Option<&str>) -> String {
+    match name {
+        Some(n) if !n.is_empty() && n != def.name => format!("{}:{n}", def.npc_id()),
+        _ => def.npc_id(),
+    }
+}
+
+/// [`spawn`], called `name` instead of the record's name when given.
+pub fn spawn_as(
+    world: &mut World,
+    def: &PersonDef,
+    name: Option<&str>,
+    at: Option<DVec3>,
+) -> Result<Entity, String> {
     let site = world.get_resource::<Site>().copied().unwrap_or_default();
     let feet = match at {
         Some(p) => p,
@@ -164,18 +196,23 @@ pub fn spawn(world: &mut World, def: &PersonDef, at: Option<DVec3>) -> Result<En
         seed,
         ..def.look.clone()
     };
+    let id = body_id(def, name);
     let mut e = world.spawn((
-        Name::new(def.name.clone()),
+        Name::new(
+            name.filter(|n| !n.is_empty())
+                .unwrap_or(&def.name)
+                .to_string(),
+        ),
         Transform::from_translation(feet),
         Person { id: def.id.clone() },
         BodyRequest::new("human").with_seed(seed),
         look,
         CharacterQuality::Mid,
         Saved,
-        stage_id(&def.npc_id()),
+        stage_id(&id),
     ));
     if let Some(day) = &def.day {
-        let mut r = Resident::new(def.npc_id(), day.clone());
+        let mut r = Resident::new(id.clone(), day.clone());
         if !def.household.is_empty() {
             r = r.of(def.household.clone());
         }
@@ -232,6 +269,96 @@ pub fn body(world: &mut World, id: &str) -> Option<Entity> {
     q.iter(world).find(|(_, p)| p.id == id).map(|(e, _)| e)
 }
 
+/// The body of record `id` called `name`.
+fn body_named(world: &mut World, id: &str, name: &str) -> Option<Entity> {
+    let mut q = world.query::<(Entity, &Person, &Name)>();
+    q.iter(world)
+        .find(|(_, p, n)| p.id == id && n.as_str() == name)
+        .map(|(e, _, _)| e)
+}
+
+/// A `[x, y, z]` from `args[key]`.
+fn point(args: &Value, key: &str) -> Option<DVec3> {
+    let v: Vec<f64> = args
+        .get(key)?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_f64)
+        .collect();
+    (v.len() == 3).then(|| DVec3::new(v[0], v[1], v[2]))
+}
+
+/// What a story death's `cause` was, as engine_world says it.
+fn cause_kind(cause: &str) -> DamageKind {
+    match cause {
+        "slash" | "blade" | "sword" | "axe" => DamageKind::Slash,
+        "pierce" | "arrow" | "bolt" | "stab" | "knife" => DamageKind::Pierce,
+        "shot" | "gun" | "ballistic" => DamageKind::Ballistic,
+        "fire" | "burn" | "smoke" => DamageKind::Fire,
+        "cold" | "frost" => DamageKind::Cold,
+        "magic" | "spell" => DamageKind::Magic,
+        "fall" => DamageKind::Fall,
+        "bleed" | "wound" => DamageKind::Bleed,
+        _ => DamageKind::Blunt,
+    }
+}
+
+/// Kills `e` for the story: down in the RPG's vitals, limp, no day, nothing to say, [`Fallen`],
+/// and a [`Died`] for everyone who reacts to deaths (the quests' `kill` event among them).
+/// `false` if they were already dead.
+pub fn kill(world: &mut World, e: Entity, cause: &str) -> bool {
+    if world.get::<Fallen>(e).is_some() {
+        return false;
+    }
+    let mut was_down = false;
+    if let Some(mut v) = world.get_mut::<engine_rpg::Vitals>(e) {
+        was_down = v.down;
+        v.health = 0.0;
+        v.down = true;
+    }
+    lay_down(world, e);
+    world.entity_mut(e).insert(Fallen {
+        cause: cause.to_string(),
+    });
+    if !was_down {
+        let point = world
+            .get::<Transform>(e)
+            .map(|t| t.translation)
+            .unwrap_or_default();
+        if let Some(mut died) = world.get_resource_mut::<Messages<Died>>() {
+            died.write(Died {
+                entity: e,
+                killer: None,
+                cause: cause_kind(cause),
+                point,
+            });
+        }
+    }
+    true
+}
+
+/// A dead body: limp, with no day and nothing to say.
+fn lay_down(world: &mut World, e: Entity) {
+    let mut body = world.entity_mut(e);
+    body.remove::<(Resident, Talk)>();
+    body.insert(Ragdoll { weight: 1.0 });
+}
+
+/// The fallen stay down: after a load (their record gave them a day again) and whatever
+/// else stands them up.
+pub fn keep_fallen_down(world: &mut World) {
+    let mut q = world
+        .query_filtered::<(Entity, Option<&Ragdoll>, Has<Resident>, Has<Talk>), With<Fallen>>();
+    let up: Vec<Entity> = q
+        .iter(world)
+        .filter(|(_, r, day, talk)| *day || *talk || r.is_none_or(|r| r.weight < 1.0))
+        .map(|(e, ..)| e)
+        .collect();
+    for e in up {
+        lay_down(world, e);
+    }
+}
+
 /// `game.people`.
 pub fn register(app: &mut App) {
     app.init_resource::<People>();
@@ -245,17 +372,8 @@ pub fn register(app: &mut App) {
                 if let Some(e) = body(world, id) {
                     return Ok(json!({"id": e.to_bits(), "already": true}));
                 }
-                let def = world
-                    .resource::<People>()
-                    .0
-                    .get(id)
-                    .cloned()
-                    .ok_or_else(|| format!("no person '{id}'"))?;
-                let at = args.get("at").and_then(Value::as_array).and_then(|a| {
-                    let v: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
-                    (v.len() == 3).then(|| DVec3::new(v[0], v[1], v[2]))
-                });
-                let e = spawn(world, &def, at)?;
+                let def = def_of(world, id)?;
+                let e = spawn(world, &def, point(&args, "at"))?;
                 return Ok(json!({"id": e.to_bits()}));
             }
             if let Some(id) = args.get("remove").and_then(Value::as_str) {
@@ -277,7 +395,68 @@ pub fn register(app: &mut App) {
                 .collect();
             Ok(json!({"people": list}))
         },
+    )
+    .register_api(
+        "rpg.spawn_person",
+        "Brings someone in from the person records: {person: id, name, at: [x, y, z]} -> \
+         {entity}. `name` (default the record's) makes another body of the same record (two \
+         grey coats from seal_warden); asking again for the same person and name gives the one \
+         already there. Without `at`, their own spot.",
+        r#"{"person": "kit_fenn", "name": "Kit Fenn", "at": [71.5, 2.5, 65.0]}"#,
+        |world, args: Value| {
+            let id = args
+                .get("person")
+                .and_then(Value::as_str)
+                .ok_or("person: a person record id")?;
+            let def = def_of(world, id)?;
+            let name = args
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|n| !n.is_empty())
+                .unwrap_or(&def.name)
+                .to_string();
+            if let Some(e) = body_named(world, id, &name) {
+                return Ok(json!({"entity": e.to_bits(), "already": true}));
+            }
+            let e = spawn_as(world, &def, Some(&name), point(&args, "at"))?;
+            Ok(json!({"entity": e.to_bits(), "save_id": body_id(&def, Some(&name))}))
+        },
+    )
+    .register_api(
+        "rpg.kill",
+        "Kills someone for the story: {who: name or person id, cause}. They go limp where they \
+         stand, keep no day and say nothing, a Died goes out (the quests hear a kill), and saves \
+         keep them dead.",
+        r#"{"who": "Kit Fenn", "cause": "bolt"}"#,
+        |world, args: Value| {
+            let who = args
+                .get("who")
+                .and_then(Value::as_str)
+                .ok_or("who: a name or person id")?;
+            let cause = args.get("cause").and_then(Value::as_str).unwrap_or("story");
+            let e = crate::flow::find_person(world, who)
+                .ok_or_else(|| format!("there is no {who} to kill"))?;
+            let killed = kill(world, e, cause);
+            Ok(json!({"entity": e.to_bits(), "already": !killed}))
+        },
     );
+    app.add_systems(Update, keep_fallen_down);
+}
+
+/// The record `id`: from the loaded people, else read now.
+fn def_of(world: &mut World, id: &str) -> Result<PersonDef, String> {
+    if let Some(d) = world.get_resource::<People>().and_then(|p| p.0.get(id)) {
+        return Ok(d.clone());
+    }
+    let people = records(world);
+    let def = people.0.get(id).cloned();
+    if world
+        .get_resource::<People>()
+        .is_none_or(|p| p.0.is_empty())
+    {
+        world.insert_resource(people);
+    }
+    def.ok_or_else(|| format!("no person '{id}'"))
 }
 
 #[cfg(test)]
@@ -330,5 +509,38 @@ mod tests {
             }
         }
         assert!(!people.0["kit_fenn"].at_start(), "the story brings Kit in");
+    }
+
+    /// Every person a quest brings in (`"person": "<id>"` in a spawn step) has a record, with
+    /// the talk tag the quest's lines go to.
+    #[test]
+    fn the_quests_find_everyone_they_bring_in() {
+        let people = base();
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/rpg/scripts/quests"
+        );
+        let mut asked = 0;
+        for f in std::fs::read_dir(dir).unwrap() {
+            let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
+            for part in text.split("\"person\":").skip(1) {
+                let id = part.split('"').nth(1).unwrap_or_default();
+                assert!(people.0.contains_key(id), "a quest brings in '{id}'");
+                asked += 1;
+            }
+        }
+        assert!(asked >= 8, "{asked}");
+        for (id, tag) in [
+            ("innkeeper", "innkeeper"),
+            ("shepherd", "shepherd"),
+            ("fisherman", "fisherman"),
+            ("arena_trainer", "trainer"),
+            ("seal_warden", "warden"),
+            ("imke_dunmore", "caravan_master"),
+            ("old_sorrel", "bandit_chief"),
+            ("ostrow", "farmer"),
+        ] {
+            assert_eq!(people.0[id].talk, tag, "{id}");
+        }
     }
 }

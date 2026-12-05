@@ -200,12 +200,15 @@ fn steps() -> Vec<Step> {
             name: "13_sheepfold",
             enter: |w| {
                 engine_ui::screens::hide_all(w, &["rpg_hud"], true);
-                at_place(
+                // From the open grass east of the fold, looking down over its wall at the
+                // flock and the shepherd, the farm behind.
+                at_place_pitched(
                     w,
                     crate::sheepfold::FOLD,
-                    [-11.5, 0.0, 3.5],
-                    [1.0, 0.0, -0.35],
-                    5.0,
+                    [10.5, 0.0, 5.0],
+                    [-1.0, 0.0, -0.45],
+                    4.5,
+                    -0.32,
                 );
             },
             frames: 40,
@@ -213,7 +216,8 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "14_tavern_street",
-            enter: |w| at_place(w, TAVERN, [-2.0, 0.0, -15.5], [0.12, 0.0, 1.0], 5.5),
+            // From down the street to the east: the steps and the landing up to the door.
+            enter: |w| at_place_pitched(w, TAVERN, [7.0, 0.0, -12.5], [-0.5, 0.0, 1.0], 5.5, -0.02),
             frames: 40,
             check: None,
         },
@@ -231,7 +235,15 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "17_tavern_kitchen",
-            enter: |w| at_place(w, TAVERN, [3.4, 2.5, -2.4], [0.85, 0.0, 1.0], 2.0),
+            enter: |w| {
+                at_place(w, TAVERN, [3.4, 2.5, -2.4], [0.85, 0.0, 1.0], 2.0);
+                // The trap door lifted on the stair down.
+                let _ = engine::core::registry::call_api(
+                    w,
+                    "game.door",
+                    serde_json::json!({"name": crate::tavern::TRAP_DOOR, "open": true}),
+                );
+            },
             frames: 40,
             check: None,
         },
@@ -252,7 +264,7 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 // The way out when the house burns: the back door opened with the use key.
                 at_place(w, TAVERN, [-4.6, 0.05, 1.2], [-0.35, 0.0, 1.0], 2.0);
-                if let Some(door) = named(w, "tavern coal store back door")
+                if let Some(door) = named(w, crate::tavern::BACK_DOOR)
                     && let Some(h) = hero(w)
                 {
                     w.write_message(engine::world::Interact {
@@ -273,6 +285,18 @@ const TAVERN: DVec3 = crate::tavern::TAVERN;
 /// Puts the hero at `feet` in the frame of a place (`origin`, the farm's frame) facing `dir`,
 /// the camera's boom `boom` m long (shorter in small rooms).
 fn at_place(w: &mut World, origin: DVec3, feet: [f64; 3], dir: [f32; 3], boom: f32) {
+    at_place_pitched(w, origin, feet, dir, boom, -0.12);
+}
+
+/// [`at_place`] with the camera pitched `pitch` rad (below 0 looks down).
+fn at_place_pitched(
+    w: &mut World,
+    origin: DVec3,
+    feet: [f64; 3],
+    dir: [f32; 3],
+    boom: f32,
+    pitch: f32,
+) {
     let feet = w
         .resource::<stage::Site>()
         .at(origin + DVec3::from_array(feet));
@@ -292,7 +316,7 @@ fn at_place(w: &mut World, origin: DVec3, feet: [f64; 3], dir: [f32; 3], boom: f
     for mut c in q.iter_mut(w) {
         c.distance = boom;
         c.yaw = yaw;
-        c.pitch = -0.12;
+        c.pitch = pitch;
     }
 }
 
@@ -587,6 +611,17 @@ fn run(world: &mut World) {
         tour.waited += 1;
     } else {
         tour.unbuilt += 1;
+        if tour.unbuilt.is_multiple_of(200) {
+            let mut q = world.query_filtered::<(Entity, Option<&Name>), (
+                With<engine::world::character::Appearance>,
+                Without<BuiltCharacter>,
+            )>();
+            let waiting: Vec<String> = q
+                .iter(world)
+                .map(|(e, n)| n.map_or_else(|| format!("{e:?}"), |n| n.as_str().to_string()))
+                .collect();
+            tracing::info!("tour: {}: waiting for {waiting:?} to be built", step.name);
+        }
         if tour.unbuilt == 1200 {
             tracing::warn!("tour: {}: shooting without every body built", step.name);
         }

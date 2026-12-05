@@ -230,6 +230,8 @@ pub fn register(app: &mut App) {
     .save_component::<engine_character::Appearance>()
     // Doors the player or a villager opened or shut.
     .save_component::<engine::world::interior::Portal>()
+    // The story's dead stay dead.
+    .save_component::<crate::people::Fallen>()
     .save_resource::<QuestLog>()
     .save_resource::<Playtime>()
     .init_resource::<PendingCards>()

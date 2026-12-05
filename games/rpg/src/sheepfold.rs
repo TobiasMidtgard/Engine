@@ -24,7 +24,7 @@ pub const FOLD_NAME: &str = "sheepfold";
 /// Where the pack comes from and drags its kill to (the farm's frame): the woods to the east.
 pub const WOODS: DVec3 = DVec3::new(75.0, 0.0, -35.0);
 /// The shepherd's record id: the owner of his places at the fold.
-const SHEPHERD: &str = "npc.joss_arn";
+const SHEPHERD: &str = "npc.shepherd";
 /// The flock's herd id (the NPC module keeps herds together by it).
 const FLOCK: u32 = 4_100;
 /// The pack's.

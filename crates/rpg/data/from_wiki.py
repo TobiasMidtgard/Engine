@@ -678,6 +678,10 @@ def items():
          effect="A boatman's pole with an iron hook: pulls a guard down, or a foe off a ledge")
     like("club", id="shepherds_crook", name="Shepherd's crook", damage=7, reach_m=1.6,
          damage_kinds=["Blunt"], value_chits=8, effect="Catches a ewe by the leg")
+    thing("wardens_letter", "Warden's letter", "document", 0.05, 0, quest=True,
+          effect="Grey paper, a brass seal: orders about a courier and a case")
+    thing("boat_letter", "Letter from the boat", "document", 0.05, 0, quest=True,
+          effect="Water-stained, found aboard the boat on the lake")
     thing("lantern", "Lantern", "misc", 1.0, 6, effect="Lights the way, held or hung")
     thing("cheese_wedge", "Wedge of cheese", "food", 0.4, 4, stack=10, use={"stamina": 15},
           effect="Gnawed at one end")

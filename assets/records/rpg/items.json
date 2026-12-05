@@ -1213,6 +1213,18 @@
    "stack": 1
   },
   {
+   "id": "boat_letter",
+   "name": "Letter from the boat",
+   "category": "document",
+   "type": "Document",
+   "weight_kg": 0.05,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "Water-stained, found aboard the boat on the lake",
+   "stack": 1
+  },
+  {
    "id": "cracked_clay_seal",
    "name": "Cracked Clay Seal",
    "category": "document",
@@ -1246,6 +1258,18 @@
    "rarity": "Common",
    "quest": true,
    "effect": "Black leather, locked, with a Chartered Road tag",
+   "stack": 1
+  },
+  {
+   "id": "wardens_letter",
+   "name": "Warden's letter",
+   "category": "document",
+   "type": "Document",
+   "weight_kg": 0.05,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "Grey paper, a brass seal: orders about a courier and a case",
    "stack": 1
   },
   {

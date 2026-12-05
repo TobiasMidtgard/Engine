@@ -7,7 +7,7 @@
 //! cellar sits on the ground rather than in it, so it needs no cut in the terrain.
 //!
 //! Every room is a seamless interior (a [`Room`] with [`Portal`]s), named as the quests and the
-//! fire module use them: `tavern.common`, `tavern.kitchen`, `tavern.upstairs`,
+//! fire module use them: `tavern.common`, `tavern.kitchen`, `tavern.rooms` (upstairs),
 //! `tavern.cellar`, `tavern.coal_store`. The timber rooms are [`FireRoom`]s with their boards
 //! as [`RoomLining`]s, so the story's fire burns the house room by room.
 
@@ -31,9 +31,14 @@ pub const TAVERN_HALF: [f64; 2] = [7.6, 5.6];
 pub const TAVERN_NAME: &str = "tavern";
 pub const COMMON: &str = "tavern.common";
 pub const KITCHEN: &str = "tavern.kitchen";
-pub const UPSTAIRS: &str = "tavern.upstairs";
+pub const UPSTAIRS: &str = "tavern.rooms";
 pub const CELLAR: &str = "tavern.cellar";
 pub const COAL_STORE: &str = "tavern.coal_store";
+/// The doors and props the quests find by name (and put their scripts on).
+pub const COAL_STORE_DOOR: &str = "Coal store door";
+pub const BACK_DOOR: &str = "Coal store back door";
+pub const TRAP_DOOR: &str = "Cellar trap door";
+pub const CHEESE_BARREL: &str = "Cheese barrel";
 /// The innkeepers' household: their bed, the bar, the kitchen.
 pub const HOUSEHOLD: &str = "household.tavern";
 /// How much faster than real the house burns (the story's pace).
@@ -232,7 +237,8 @@ impl Builder<'_, '_, '_> {
     }
 
     /// An opening: its middle, which way its front faces (yaw about Y from +Z; `up` lays it
-    /// flat with its front up), half size, kind, how open, and the rooms in front and behind.
+    /// flat with its front up, turned by the yaw), half size, kind, how open, and the rooms in
+    /// front and behind.
     #[allow(clippy::too_many_arguments)]
     fn portal(
         &mut self,
@@ -246,7 +252,8 @@ impl Builder<'_, '_, '_> {
         (front, back): (&str, &str),
     ) -> (Entity, Transform) {
         let rotation = if up {
-            Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
+            Quat::from_rotation_y(yaw_deg.to_radians())
+                * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
         } else {
             Quat::from_rotation_y(yaw_deg.to_radians())
         };
@@ -391,11 +398,42 @@ impl Builder<'_, '_, '_> {
         open: bool,
         rooms: (&str, &str),
     ) -> Entity {
+        self.hung(name, at, yaw_deg, false, half, swing_deg, open, rooms)
+    }
+
+    /// A trap door: a door laid flat in a floor with its front up, hinged on the edge the yaw
+    /// turns its left to, swinging up `swing_deg` when open.
+    #[allow(clippy::too_many_arguments)]
+    fn hatch(
+        &mut self,
+        name: &str,
+        at: [f64; 3],
+        yaw_deg: f32,
+        half: [f32; 2],
+        swing_deg: f32,
+        open: bool,
+        rooms: (&str, &str),
+    ) -> Entity {
+        self.hung(name, at, yaw_deg, true, half, swing_deg, open, rooms)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hung(
+        &mut self,
+        name: &str,
+        at: [f64; 3],
+        yaw_deg: f32,
+        up: bool,
+        half: [f32; 2],
+        swing_deg: f32,
+        open: bool,
+        rooms: (&str, &str),
+    ) -> Entity {
         let (e, t) = self.portal(
             name,
             at,
             yaw_deg,
-            false,
+            up,
             half,
             PortalKind::Door,
             if open { 1.0 } else { 0.0 },
@@ -583,10 +621,10 @@ fn undercroft(b: &mut Builder) {
         1.0,
         ("", CELLAR),
     );
-    // Doors: into the coal store (open), and from it out the back (shut: the way out when
-    // the house burns).
+    // Doors: into the coal store (open; the quest shuts the rat in with it), and from it out
+    // the back (shut: the way out when the house burns).
     b.door(
-        "tavern coal store door",
+        COAL_STORE_DOOR,
         [-3.5, CELLAR_Y + 0.95, 1.65],
         90.0,
         [0.45, 0.95],
@@ -595,7 +633,7 @@ fn undercroft(b: &mut Builder) {
         (CELLAR, COAL_STORE),
     );
     b.door(
-        "tavern coal store back door",
+        BACK_DOOR,
         [-5.1, CELLAR_Y + 0.95, HZ - t * 0.5],
         0.0,
         [0.5, 0.95],
@@ -993,17 +1031,20 @@ fn roof(b: &mut Builder) {
 /// Stone steps up the front to a landing at the door.
 fn steps(b: &mut Builder) {
     let (z0, z1) = (-HZ - 1.3, -HZ);
+    // A landing wide enough for a few to stand at the door (the grey coats come in pairs),
+    // and the flight down toward the east from its end.
+    let top_x = -1.7;
     b.bx(
         "tavern landing",
-        [-4.3, 0.0, z0],
-        [-2.7, HALL_Y, z1],
+        [-5.3, 0.0, z0],
+        [top_x, HALL_Y, z1],
         stone(),
     );
     let n = 11;
     let rise = HALL_Y / f64::from(n + 1);
     for k in 0..n {
         let top = HALL_Y - rise * f64::from(k + 1);
-        let x = -2.7 + 0.3 * f64::from(k);
+        let x = top_x + 0.3 * f64::from(k);
         b.bx("tavern step", [x, 0.0, z0], [x + 0.3, top, z1], stone());
     }
     // A rail along the open side.
@@ -1012,7 +1053,7 @@ fn steps(b: &mut Builder) {
     prop(
         b.c,
         "tavern step rail",
-        Transform::from_translation(b.p(-2.7 + len * 0.5, HALL_Y * 0.5 + 0.95, z0 + 0.05))
+        Transform::from_translation(b.p(top_x + len * 0.5, HALL_Y * 0.5 + 0.95, z0 + 0.05))
             .with_rotation(Quat::from_rotation_z(-a as f32)),
         Shape::Cuboid {
             size: [(len / a.cos()) as f32, 0.07, 0.07],
@@ -1020,7 +1061,7 @@ fn steps(b: &mut Builder) {
         timber(),
     );
     for k in [0, 5, 10] {
-        let x = -2.7 + 0.3 * f64::from(k) + 0.15;
+        let x = top_x + 0.3 * f64::from(k) + 0.15;
         let top = HALL_Y - rise * f64::from(k + 1);
         b.deco(
             "tavern step post",
@@ -1279,25 +1320,15 @@ fn kitchen(b: &mut Builder) {
             ..Default::default()
         });
     }
-    // The trap door lid, standing open against the east wall, and the stair down.
-    prop(
-        b.c,
-        "Cellar trap door",
-        Transform::from_translation(b.p(IX - 0.04, y + 1.2, 0.7))
-            .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
-        Shape::Cuboid {
-            size: [2.4, 1.1, 0.05],
-        },
-        timber(),
-    );
-    b.portal(
-        "tavern trap door",
-        [6.175, HALL_Y - 0.1, 0.7],
-        0.0,
-        true,
+    // The trap door over the stair down: flush with the floor while shut (you can stand on
+    // it), hinged along the east wall, and lifted up against it when open.
+    b.hatch(
+        TRAP_DOOR,
+        [6.175, HALL_Y - 0.03, 0.7],
+        180.0,
         [0.575, 1.2],
-        PortalKind::Door,
-        1.0,
+        86.0,
+        false,
         (KITCHEN, CELLAR),
     );
     let n = 9;
@@ -1356,16 +1387,11 @@ fn cellar(b: &mut Builder) {
         );
     }
     // The cheese barrel, the rat's.
-    let cheese = b.bx(
-        "Cheese barrel",
-        [2.6, y, -2.9],
-        [3.3, y + 0.9, -2.2],
-        barrel,
-    );
+    let cheese = b.bx(CHEESE_BARREL, [2.6, y, -2.9], [3.3, y + 0.9, -2.2], barrel);
     b.c.entity(cheese).insert((
-        stage_id("Cheese barrel"),
+        stage_id(CHEESE_BARREL),
         Saved,
-        ItemContainer::with_loot("Cheese barrel", "cellar_crate"),
+        ItemContainer::with_loot(CHEESE_BARREL, "cellar_crate"),
     ));
     b.item(
         "cellar cheese",
@@ -1421,10 +1447,6 @@ fn cellar(b: &mut Builder) {
         },
         StandardMaterial::hex(0x111214).with_roughness(0.7),
     );
-    b.c.spawn((
-        Name::new("Coal store door"),
-        Transform::from_translation(b.p(-5.1, 1.0, SZ - 0.4)),
-    ));
 }
 
 /// A barrel on its side along Z.
@@ -1587,7 +1609,7 @@ mod tests {
     #[test]
     fn the_coal_store_door_opens_with_the_use_key_and_lets_you_out() {
         let mut app = app();
-        let door = named(&mut app.world, "tavern coal store back door").unwrap();
+        let door = named(&mut app.world, BACK_DOOR).unwrap();
         assert_eq!(app.world.get::<Portal>(door).unwrap().open, 0.0, "shut");
         let h = *app.world.get::<crate::doors::Hinged>(door).unwrap();
         assert!(app.world.get::<Collider>(h.blocker).is_some(), "barred");
@@ -1616,10 +1638,175 @@ mod tests {
     }
 
     #[test]
+    fn the_props_the_quests_script_are_there_by_name() {
+        let mut app = app();
+        for name in [COAL_STORE_DOOR, BACK_DOOR, TRAP_DOOR, CHEESE_BARREL] {
+            let e = named(&mut app.world, name).expect(name);
+            assert!(
+                app.world.get::<engine::world::Interactable>(e).is_some(),
+                "{name} can be used"
+            );
+        }
+        // The trap door lies shut in the kitchen floor, and you can stand on it.
+        let trap = named(&mut app.world, TRAP_DOOR).unwrap();
+        let p = app.world.get::<Portal>(trap).unwrap().clone();
+        assert_eq!(
+            (p.open, p.front.as_str(), p.back.as_str()),
+            (0.0, KITCHEN, CELLAR)
+        );
+        let h = *app.world.get::<crate::doors::Hinged>(trap).unwrap();
+        assert!(app.world.get::<Collider>(h.blocker).is_some(), "a floor");
+        let floor = Site::VALLEY.at(TAVERN).y + HALL_Y;
+        let shut = app.world.get::<Transform>(h.leaf).unwrap().translation;
+        assert!((shut.y - floor).abs() < 0.06, "flush: {shut:?}");
+        let someone = app.world.spawn(Transform::default()).id();
+        app.world.write_message(Interact {
+            actor: someone,
+            target: trap,
+            from: DVec3::ZERO,
+        });
+        app.update_n(90);
+        let open = app.world.get::<Transform>(h.leaf).unwrap().translation;
+        assert!(open.y > floor + 0.5, "lifted: {open:?}");
+        let east = Site::VALLEY.at(TAVERN).x + IX;
+        assert!(
+            (open.x - east).abs() < 0.12,
+            "against the east wall: {open:?}"
+        );
+        assert!(
+            app.world.get::<Collider>(h.blocker).is_none(),
+            "the way down"
+        );
+    }
+
+    #[test]
+    fn the_story_opens_and_locks_doors_by_name() {
+        let mut app = app();
+        let call = |app: &mut App, args| {
+            engine::core::registry::call_api(&mut app.world, "game.door", args).unwrap()
+        };
+        let r = call(
+            &mut app,
+            serde_json::json!({"name": "coal store back door", "locked": true}),
+        );
+        assert_eq!(r, serde_json::json!({"open": false, "locked": true}));
+        let door = named(&mut app.world, BACK_DOOR).unwrap();
+        let someone = app.world.spawn(Transform::default()).id();
+        app.world.write_message(Interact {
+            actor: someone,
+            target: door,
+            from: DVec3::ZERO,
+        });
+        app.update_n(5);
+        assert_eq!(app.world.get::<Portal>(door).unwrap().open, 0.0, "locked");
+        assert!(
+            !app.world
+                .get::<engine::world::Interactable>(door)
+                .unwrap()
+                .enabled
+        );
+        let r = call(
+            &mut app,
+            serde_json::json!({"name": BACK_DOOR, "open": true}),
+        );
+        assert_eq!(r["open"], true, "the story can still open it");
+        assert!(
+            engine::core::registry::call_api(
+                &mut app.world,
+                "game.door",
+                serde_json::json!({"name": "no such door"})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn the_story_brings_people_in_by_name_and_kills_them() {
+        use engine::world::Died;
+        use engine::world::animation::Ragdoll;
+        use engine_npc::days::Resident;
+        use engine_script::quest_world::Talk;
+        let mut app = app();
+        let door = Site::VALLEY.at(TAVERN + DVec3::new(-3.5, HALL_Y, -HZ - 1.0));
+        let call = |app: &mut App, api: &str, args: serde_json::Value| {
+            engine::core::registry::call_api(&mut app.world, api, args).unwrap()
+        };
+        let one = call(
+            &mut app,
+            "rpg.spawn_person",
+            serde_json::json!({"person": "seal_warden", "name": "Grey coat 1", "at": door.to_array()}),
+        );
+        let two = call(
+            &mut app,
+            "rpg.spawn_person",
+            serde_json::json!({"person": "seal_warden", "name": "Grey coat 2", "at": door.to_array()}),
+        );
+        let again = call(
+            &mut app,
+            "rpg.spawn_person",
+            serde_json::json!({"person": "seal_warden", "name": "Grey coat 1"}),
+        );
+        assert_ne!(one["entity"], two["entity"], "two bodies of one record");
+        assert_eq!(one["entity"], again["entity"], "asked twice, one body");
+        assert_eq!(two["save_id"], "npc.seal_warden:Grey coat 2");
+        let warden = Entity::from_bits(two["entity"].as_u64().unwrap());
+        assert_eq!(
+            app.world.get::<Name>(warden).unwrap().as_str(),
+            "Grey coat 2"
+        );
+        assert_eq!(app.world.get::<Talk>(warden).unwrap().tags, vec!["warden"]);
+        let kit = call(
+            &mut app,
+            "rpg.spawn_person",
+            serde_json::json!({"person": "kit_fenn", "name": "Kit Fenn", "at": door.to_array()}),
+        );
+        assert_eq!(
+            kit["save_id"], "npc.kit_fenn",
+            "under his own name, his own id"
+        );
+        let kit = Entity::from_bits(kit["entity"].as_u64().unwrap());
+        let r = call(
+            &mut app,
+            "rpg.kill",
+            serde_json::json!({"who": "Kit Fenn", "cause": "bolt"}),
+        );
+        assert_eq!(r["already"], false);
+        let died = app.world.resource::<Messages<Died>>();
+        assert!(
+            died.get_cursor().read(died).any(|d| d.entity == kit),
+            "the quests hear of it"
+        );
+        app.update_n(2);
+        assert_eq!(app.world.get::<Ragdoll>(kit).unwrap().weight, 1.0, "limp");
+        assert!(app.world.get::<Talk>(kit).is_none(), "says nothing");
+        assert_eq!(
+            app.world.get::<crate::people::Fallen>(kit).unwrap().cause,
+            "bolt"
+        );
+        // What a load does: his record stands him up with a day again; he stays down.
+        let def = crate::people::records(&mut app.world).0["innkeeper"].clone();
+        if let Some(day) = def.day {
+            app.world
+                .entity_mut(kit)
+                .insert(Resident::new("npc.kit_fenn", day));
+        }
+        app.world.entity_mut(kit).insert(Ragdoll { weight: 0.0 });
+        app.update_n(2);
+        assert!(app.world.get::<Resident>(kit).is_none());
+        assert_eq!(app.world.get::<Ragdoll>(kit).unwrap().weight, 1.0);
+        let r = call(
+            &mut app,
+            "rpg.kill",
+            serde_json::json!({"who": "npc.kit_fenn"}),
+        );
+        assert_eq!(r["already"], true, "once");
+    }
+
+    #[test]
     fn the_innkeepers_are_at_work_inside() {
         let mut app = app();
         let site = Site::VALLEY;
-        for id in ["wenna_kell", "tam_kell"] {
+        for id in ["innkeeper", "cook"] {
             let e = crate::people::body(&mut app.world, id).expect(id);
             let p = app.world.get::<Transform>(e).unwrap().translation;
             assert!(in_tavern(site.local(p)), "{id} at {p:?}");

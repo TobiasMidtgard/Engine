@@ -42,6 +42,8 @@ use engine::prelude::*;
 
 /// The game's scripts folder under the asset root (its quests are in `quests/`).
 pub const SCRIPTS: &str = "rpg/scripts";
+/// The music library under the asset root (engine_audio's `MusicLibrary`).
+pub const MUSIC: &str = "audio/music.json";
 
 /// Tobias plays at 2560x1440: shots and the exe default to it (`--size WxH` overrides).
 pub const SIZE: (u32, u32) = (2560, 1440);
@@ -134,6 +136,12 @@ fn main() {
         folder: SCRIPTS.into(),
         ..Default::default()
     });
+    // The Valley's score (dawn, the village, the tavern's band, the silent cellar, fights, the
+    // night road), steered by the scripts' `audio.music`; the audio plugin keeps this.
+    app.insert_resource(engine_audio::AudioSettings {
+        music_library: MUSIC.into(),
+        ..Default::default()
+    });
     app.add_plugins(DefaultPlugins);
     if args.yard {
         app.add_plugins((
@@ -147,7 +155,11 @@ fn main() {
             engine_character::CharacterPlugin,
             engine_combat::CombatPlugin,
         ))
-        .add_plugins((engine_npc::NpcPlugin, engine_script::ScriptPlugin))
+        .add_plugins((
+            engine_npc::NpcPlugin,
+            engine_script::ScriptPlugin,
+            engine_audio::AudioPlugin,
+        ))
         .insert_resource(stage::Site::ALONE);
     } else {
         // The Valley with every module its world needs (no module demos, no showcase play,

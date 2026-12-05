@@ -99,12 +99,12 @@
    "stand_in": true
   },
   {
-   "id": "wenna_kell",
+   "id": "innkeeper",
    "name": "Wenna Kell",
    "role": "Innkeeper",
    "talk": "innkeeper",
    "household": "household.tavern",
-   "home": "tavern.upstairs",
+   "home": "tavern.rooms",
    "work": "tavern.common",
    "at": "tavern",
    "spot": [
@@ -154,7 +154,7 @@
       "from": 23.5,
       "to": 6,
       "activity": "sleep",
-      "room": "tavern.upstairs"
+      "room": "tavern.rooms"
      },
      {
       "from": 6,
@@ -179,12 +179,12 @@
    "stand_in": true
   },
   {
-   "id": "tam_kell",
+   "id": "cook",
    "name": "Tam Kell",
    "role": "Cook",
    "talk": "cook",
    "household": "household.tavern",
-   "home": "tavern.upstairs",
+   "home": "tavern.rooms",
    "work": "tavern.kitchen",
    "at": "tavern",
    "spot": [
@@ -222,7 +222,7 @@
       "from": 22,
       "to": 5,
       "activity": "sleep",
-      "room": "tavern.upstairs"
+      "room": "tavern.rooms"
      },
      {
       "from": 5,
@@ -265,7 +265,7 @@
    "stand_in": true
   },
   {
-   "id": "joss_arn",
+   "id": "shepherd",
    "name": "Joss Arn",
    "role": "Shepherd",
    "talk": "shepherd",
@@ -337,7 +337,7 @@
    "stand_in": true
   },
   {
-   "id": "perrin_dace",
+   "id": "fisherman",
    "name": "Perrin Dace",
    "role": "Fisherman",
    "talk": "fisherman",
@@ -387,7 +387,7 @@
    "stand_in": true
   },
   {
-   "id": "hedd_mallory",
+   "id": "arena_trainer",
    "name": "Hedd Mallory",
    "role": "Arena trainer",
    "talk": "trainer",
@@ -504,7 +504,54 @@
    }
   },
   {
-   "id": "warden_grey_1",
+   "id": "imke_dunmore",
+   "name": "Imke Dunmore",
+   "role": "Caravan master at Halfbell",
+   "talk": "caravan_master",
+   "household": "household.dunmore",
+   "home": "halfbell",
+   "work": "halfbell.yard",
+   "at": "halfbell",
+   "faction": "villager",
+   "items": [
+    {
+     "item": "ration",
+     "count": 2
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     48,
+     58
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.22,
+      0.2,
+      0.16
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.1,
+      0.08,
+      0.06
+     ],
+     "accent": [
+      0.55,
+      0.42,
+      0.2
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "spawn": "story",
+   "stand_in": true
+  },
+  {
+   "id": "seal_warden",
    "name": "Grey coat",
    "role": "Seal Warden",
    "talk": "warden",
@@ -556,62 +603,10 @@
    "stand_in": true
   },
   {
-   "id": "warden_grey_2",
-   "name": "Grey coat",
-   "role": "Seal Warden",
-   "talk": "warden",
-   "household": "faction.seal_wardens",
-   "home": "",
-   "work": "",
-   "at": "tavern",
-   "spot": [
-    -2.0,
-    0.0,
-    -8.5
-   ],
-   "faction": "seal_wardens",
-   "spawn": "story",
-   "items": [
-    {
-     "item": "arming_sword",
-     "count": 1
-    }
-   ],
-   "look": {
-    "sex": 0.0,
-    "age": [
-     30,
-     40
-    ],
-    "outfit": {
-     "top": "gambeson",
-     "top_color": [
-      0.3,
-      0.31,
-      0.32
-     ],
-     "bottom": "trousers",
-     "bottom_color": [
-      0.07,
-      0.07,
-      0.08
-     ],
-     "accent": [
-      0.72,
-      0.56,
-      0.24
-     ],
-     "accent_on": "collar"
-    },
-    "headgear": "none"
-   },
-   "stand_in": true
-  },
-  {
    "id": "old_sorrel",
    "name": "Old Sorrel",
    "role": "Bandit chief",
-   "talk": "bandit",
+   "talk": "bandit_chief",
    "household": "faction.sorrels_gang",
    "home": "",
    "work": "",

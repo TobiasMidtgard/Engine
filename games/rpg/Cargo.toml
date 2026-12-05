@@ -26,5 +26,6 @@ engine_foliage.workspace = true
 engine_npc.workspace = true
 engine_fire.workspace = true
 engine_script.workspace = true
+engine_audio.workspace = true
 flate2 = "1"
 showcase = { path = "../showcase" }

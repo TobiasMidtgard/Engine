@@ -491,6 +491,44 @@ pub fn register(app: &mut App) {
         },
     )
     .register_api(
+        "rpg.train_free",
+        "Raises skills to a level for nothing (a reward: First Blood's sparring): {skills: [id] or \
+         id, to, who}. Skills already there stay. Each point counts as gained (perks, level xp). Unknown \
+         ids are named back under `unknown`.",
+        r#"{"skills": ["one_handed_blades", "block"], "to": 15}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let to = arg_u32(&args, "to", 0).min(100);
+            let ids: Vec<String> = match args.get("skills") {
+                Some(Value::String(s)) => vec![s.clone()],
+                Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+                _ => return Err("skills: a skill id or a list of them".into()),
+            };
+            let records = world.resource::<RpgRecords>().clone();
+            // A reward trains what it can: unknown ids are named back, not fatal.
+            let (ids, unknown): (Vec<String>, Vec<String>) =
+                ids.into_iter().partition(|id| records.skill(id).is_ok());
+            if ids.is_empty() {
+                return Err(format!("no such skills: {unknown:?}"));
+            }
+            if !unknown.is_empty() {
+                tracing::warn!("rpg.train_free: no such skills {unknown:?}");
+            }
+            let levels = with_skills(world, e, |s, mut p, r, _, ev| {
+                let mut out = serde_json::Map::new();
+                for id in &ids {
+                    let st = s.skills.entry(id.clone()).or_default();
+                    while st.level < to {
+                        skills::raise(e, id, st, p.as_deref_mut(), r, ev);
+                    }
+                    out.insert(id.clone(), json!(st.level));
+                }
+                out
+            })?;
+            Ok(json!({"ok": true, "levels": levels, "unknown": unknown}))
+        },
+    )
+    .register_api(
         "rpg.give",
         "Gives the player (or `who`) items: {item, count}. Money: item \"chit\".",
         r#"{"item": "healing_potion", "count": 2}"#,
