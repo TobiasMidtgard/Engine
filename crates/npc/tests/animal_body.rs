@@ -69,7 +69,7 @@ fn parts_shown(app: &mut App, e: Entity) -> (usize, usize) {
 }
 
 #[test]
-fn deer_wolves_boars_and_rabbits_ask_for_bodies_and_birds_keep_the_stand_in() {
+fn every_animal_asks_for_a_body_and_birds_keep_the_stand_in() {
     let mut app = app();
     let all: Vec<(Species, Entity)> = Species::ALL
         .iter()
