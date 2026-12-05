@@ -3430,3 +3430,44 @@ pub fn origins(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 37: items against their peers.
+pub fn items(dir: impl Into<PathBuf>) -> ShotScript {
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("item", "sabre"),
+        records_do(|tab| tab.raw_fields = true),
+        Step::Wait(30),
+        Step::Shot("210_before_an_item_as_plain_fields"),
+        records_do(|tab| tab.raw_fields = false),
+        Step::Wait(30),
+        Step::Shot("211_the_sabre_among_one_handed_blades"),
+        // The Sabre made harder hitting and slower, unsaved.
+        records_do(|tab| {
+            let key = ("item".to_string(), "sabre".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                d.insert("damage".into(), serde_json::json!(22));
+                d.insert("swing_s".into(), serde_json::json!(1.1));
+                tab.drafts.insert(key, d);
+            }
+        }),
+        Step::Wait(30),
+        Step::Shot("212_a_heavier_sabre_unsaved"),
+        records_do(|tab| tab.drafts.clear()),
+        records_pick("item", "ash_coat"),
+        Step::Wait(30),
+        Step::Shot("213_the_ash_coat_among_medium_armour"),
+        records_pick("item", "pitchfork"),
+        Step::Wait(30),
+        Step::Shot("214_the_valley_hand_s_pitchfork"),
+    ];
+    ShotScript::new(dir, steps)
+}

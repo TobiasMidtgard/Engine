@@ -33,6 +33,7 @@ mod grips;
 mod hide;
 mod import;
 mod inspector;
+mod items_ui;
 mod landscape;
 mod loot_ui;
 mod material_edit;
@@ -189,6 +190,7 @@ fn main() {
             Some("valley_day") => shots::valley_day(dir),
             Some("skills") => shots::skills(dir),
             Some("origins") => shots::origins(dir),
+            Some("items") => shots::items(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

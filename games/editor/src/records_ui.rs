@@ -1687,7 +1687,7 @@ fn details(
             });
     }
 
-    if rec.kind == "loot" || rec.kind == "skill" || rec.kind == "origin" {
+    if ["loot", "skill", "origin", "item"].contains(&rec.kind.as_str()) {
         ui.add_space(4.0);
         ui.checkbox(&mut tab.raw_fields, "Show as plain fields")
             .on_hover_text("The record's fields as they are in the file, without its own editor");
@@ -1706,6 +1706,9 @@ fn details(
     let skill = rec.kind == "skill" && !tab.raw_fields;
     if skill {
         crate::skills_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &mut tab.skill);
+    }
+    if rec.kind == "item" && !tab.raw_fields {
+        crate::items_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data);
     }
     let origin = rec.kind == "origin" && !tab.raw_fields;
     if origin {

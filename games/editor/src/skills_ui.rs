@@ -132,6 +132,7 @@ pub fn weapons(skill: &str, catalog: &Catalog) -> Vec<(f64, String)> {
 /// What teaches a skill in play (engine_rpg::hooks), then always "uses" for scripts.
 pub fn ways(skill: &str, catalog: &Catalog) -> Vec<Way> {
     let mut out = Vec::new();
+    let m = engine_rpg::hooks::MOTION_XP;
     let arms = weapons(skill, catalog);
     if !arms.is_empty() {
         let mut picks = vec![0, arms.len() / 2, arms.len() - 1];
@@ -160,16 +161,45 @@ pub fn ways(skill: &str, catalog: &Catalog) -> Vec<Way> {
             out.push(way("hits taken in it (10 damage)", "hits", 5.0, true));
             out.push(way("hits taken in it (30 damage)", "hits", 15.0, true));
         }
+        // engine_rpg::hooks::MOTION_XP, experience a metre.
         "athletics" => {
-            out.push(way("kilometres sprinted", "km", 100.0, false));
-            out.push(way("kilometres swum", "km", 150.0, false));
+            out.push(way(
+                "kilometres sprinted",
+                "km",
+                1000.0 * f64::from(m.sprint),
+                false,
+            ));
+            out.push(way(
+                "kilometres swum",
+                "km",
+                1000.0 * f64::from(m.swim),
+                false,
+            ));
         }
-        "climbing" => out.push(way("metres climbed", "m", 0.5, false)),
+        "climbing" => {
+            out.push(way("metres climbed up", "m", f64::from(m.climb_up), false));
+            out.push(way(
+                "metres climbed across",
+                "m",
+                f64::from(m.climb_across),
+                false,
+            ));
+        }
         "acrobatics" => {
-            out.push(way("metres run along walls", "m", 0.3, false));
-            out.push(way("metres mantled up", "m", 0.5, false));
+            out.push(way(
+                "metres run along walls",
+                "m",
+                f64::from(m.wall_run),
+                false,
+            ));
+            out.push(way("metres mantled up", "m", f64::from(m.mantle_up), false));
         }
-        "sneak" => out.push(way("kilometres crept crouching", "km", 20.0, false)),
+        "sneak" => out.push(way(
+            "kilometres crept crouching",
+            "km",
+            1000.0 * f64::from(m.crouch),
+            false,
+        )),
         _ => {}
     }
     out.push(Way {
