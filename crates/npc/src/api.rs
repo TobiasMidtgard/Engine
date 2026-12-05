@@ -25,7 +25,8 @@ pub(crate) fn register(app: &mut App) {
         "npc.spawn",
         "Spawn an AI fighter. skills: preset name (rookie, soldier, veteran, elite, master), a \
          level 0..1, or an object of skill fields; weapon: sword, sword_and_shield, rifle, bow, \
-         claws; faction: player, enemy, rival or a number; squad: number; name. Returns {id}.",
+         claws; faction: player, enemy, rival or a number; squad: number; name; lame / sling: \
+         \"left\" or \"right\" (an old limp, an arm in a sling); slumped: bool. Returns {id}.",
         r#"{"position": [0, 0, -20], "skills": "veteran", "weapon": "rifle", "faction": "enemy", "squad": 1, "face": [0, 0, 0]}"#,
         spawn,
     )
@@ -274,7 +275,30 @@ fn spawn(world: &mut World, args: Value) -> Result<Value, String> {
     }
     let id = e.id();
     name_arg(world, id, &args);
+    if let Some(b) = bearing_arg(&args)? {
+        world.entity_mut(id).insert(b);
+    }
     Ok(json!({ "id": id.to_bits() }))
+}
+
+/// `lame` / `sling`: "left" or "right"; `slumped`: bool.
+fn bearing_arg(args: &Value) -> Result<Option<crate::wounds::Bearing>, String> {
+    use crate::wounds::Bearing;
+    let mut b = Bearing::default();
+    for (key, into) in [("lame", &mut b.lame), ("sling", &mut b.sling)] {
+        if let Some(v) = args.get(key) {
+            let side = v
+                .as_str()
+                .and_then(Bearing::side)
+                .ok_or_else(|| format!("{key} must be \"left\" or \"right\""))?;
+            into[side] = 1.0;
+        }
+    }
+    b.slumped = args
+        .get("slumped")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    Ok((b != Bearing::default()).then_some(b))
 }
 
 fn spawn_animal(world: &mut World, args: Value) -> Result<Value, String> {

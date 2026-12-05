@@ -105,6 +105,7 @@ impl Plugin for NpcPlugin {
             .save_component::<days::ResidentState>()
             .save_component::<errands::Errand>()
             .save_component::<camp::Bandit>()
+            .save_component::<wounds::Bearing>()
             .init_resource::<camp::Gangs>()
             .init_resource::<Perceivables>()
             .init_resource::<AttackTokens>()
@@ -163,6 +164,11 @@ impl Plugin for NpcPlugin {
             )
             .register_component::<Herd>(
                 "Herd id: animals with the same id graze, move and flee together (herd, pack, flock).",
+            )
+            .register_component::<wounds::Bearing>(
+                "How someone carries an old hurt: lame [left, right] (0..1, a limp), sling \
+                 [left, right] (0..1, the arm in a sling), slumped (sitting slumped). Played on \
+                 any person's animation body.",
             )
             .register_component::<days::Resident>(
                 "Someone who lives by a schedule on the game clock: id (owner name of its use \
@@ -247,6 +253,7 @@ impl Plugin for NpcPlugin {
                         wildlife::animal_think,
                         wildlife::animal_bites,
                         intent_body::drive_bodies,
+                        wounds::show_bearing,
                     )
                         .chain()
                         .in_set(NpcSet::Decide),

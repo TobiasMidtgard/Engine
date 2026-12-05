@@ -272,3 +272,60 @@ fn a_killing_blow_or_npc_kill_lays_an_animal_or_a_fighter_down_and_says_who_died
     let again = call_api(&mut app.world, "npc.kill", json!({"id": wolf.to_bits()}));
     assert!(again.unwrap_err().contains("already dead"));
 }
+
+#[test]
+fn old_sorrel_limps_on_her_left_leg_whatever_body_she_gets() {
+    let mut app = app();
+    let sorrel = id(&call(
+        &mut app,
+        "npc.spawn",
+        json!({"position": [0, 0, 0], "faction": "enemy", "weapon": "sword", "name": "Old Sorrel", "lame": "left"}),
+    ));
+    assert_eq!(
+        app.world.get::<wounds::Bearing>(sorrel).unwrap().lame,
+        [1.0, 0.0]
+    );
+    // Her body comes after her (the animation module adds the params with it, if they are
+    // not there yet).
+    if app
+        .world
+        .get::<engine_world::animation::AnimationParams>(sorrel)
+        .is_none()
+    {
+        app.update();
+        app.world
+            .entity_mut(sorrel)
+            .insert(engine_world::animation::AnimationParams::default());
+    }
+    for _ in 0..30 {
+        app.update();
+    }
+    let a = app
+        .world
+        .get::<engine_world::animation::AnimationParams>(sorrel)
+        .unwrap();
+    assert_eq!(
+        (a.get("lame_l"), a.get("lame_r"), a.get("slumped")),
+        (1.0, 0.0, 0.0)
+    );
+    // A body that comes again with fresh params limps too.
+    app.world
+        .entity_mut(sorrel)
+        .insert(engine_world::animation::AnimationParams::default());
+    for _ in 0..5 {
+        app.update();
+    }
+    let a = app
+        .world
+        .get::<engine_world::animation::AnimationParams>(sorrel)
+        .unwrap();
+    assert_eq!(a.get("lame_l"), 1.0);
+    assert!(
+        call_api(
+            &mut app.world,
+            "npc.spawn",
+            json!({"position": [0, 0, 0], "lame": "up"})
+        )
+        .is_err()
+    );
+}

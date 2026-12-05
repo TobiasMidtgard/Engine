@@ -16,6 +16,7 @@
 //!   `BodyHit`s, [`OpponentModel::aim_share`](crate::OpponentModel::aim_share)) and its own
 //!   wounds (a wounded knee is guarded harder): [`guard_weight`].
 
+use engine_core::prelude::*;
 use engine_world::combat::{BodyInjuries, BodyZone, ItemClass, Loadout};
 
 use crate::agent::NpcWeapon;
@@ -189,5 +190,53 @@ mod tests {
         let fists = NpcWeapon::fists();
         let w = Wounds::of(None, Some(&Loadout::default()), &fists);
         assert!(!w.disarmed);
+    }
+}
+
+/// How someone carries an old hurt that no fight gave them: a lame leg (Old Sorrel), an arm
+/// in a sling, sitting slumped against something. Set from a game's records (or `npc.spawn`'s
+/// `lame`, `sling`, `slumped`); the animation module plays it on any person's body, fighter
+/// or villager, through the params `lame_l`/`lame_r`, `sling_l`/`sling_r` and `slumped`.
+/// Saved.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Bearing {
+    /// Lame in the left, right leg (0..1).
+    pub lame: [f32; 2],
+    /// The left, right arm carried in a sling (0..1).
+    pub sling: [f32; 2],
+    /// Sitting slumped on the ground.
+    pub slumped: bool,
+}
+
+impl Bearing {
+    /// Parse "left" / "right" (or "l" / "r").
+    pub fn side(s: &str) -> Option<usize> {
+        match s {
+            "left" | "l" => Some(0),
+            "right" | "r" => Some(1),
+            _ => None,
+        }
+    }
+}
+
+/// Hand each [`Bearing`] to the animation module, wherever its params lack it (a body that
+/// came, or came again, with fresh params). `FixedUpdate`, after the bodies are driven.
+pub(crate) fn show_bearing(
+    mut q: Query<(&Bearing, &mut engine_world::animation::AnimationParams)>,
+) {
+    for (b, mut a) in &mut q {
+        let want = [
+            ("lame_l", b.lame[0]),
+            ("lame_r", b.lame[1]),
+            ("sling_l", b.sling[0]),
+            ("sling_r", b.sling[1]),
+            ("slumped", if b.slumped { 1.0 } else { 0.0 }),
+        ];
+        for (name, v) in want {
+            if a.get(name) != v {
+                a.set(name, v);
+            }
+        }
     }
 }
