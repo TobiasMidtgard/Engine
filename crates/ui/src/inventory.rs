@@ -63,6 +63,11 @@ impl SlotRef {
     }
 }
 
+/// Items with something written in them (books, letters, notes), by id: the inventory offers
+/// Read for them, and Read sends `inventory.read:<item>` for the game to open.
+#[derive(Resource, Debug, Clone, Default, PartialEq)]
+pub struct Readable(pub std::collections::BTreeSet<String>);
+
 /// State of an open inventory screen (on its root).
 #[derive(Component, Debug, Clone)]
 pub struct InventoryScreen {
@@ -634,6 +639,10 @@ fn build(world: &mut World, st: &InventoryScreen) -> El {
 fn details(world: &World, st: &InventoryScreen) -> El {
     let theme = world.resource::<Theme>().clone();
     let db = world.resource::<ItemDatabase>().clone();
+    let readable = world
+        .get_resource::<Readable>()
+        .cloned()
+        .unwrap_or_default();
     let inv = world
         .get::<Inventory>(st.owner)
         .cloned()
@@ -675,6 +684,18 @@ fn details(world: &World, st: &InventoryScreen) -> El {
                 );
             }
             _ => {}
+        }
+        if matches!(r, SlotRef::Bag(_)) && readable.0.contains(&s.item) {
+            actions.push(
+                El::button("Read", "inv.read")
+                    .class(if actions.is_empty() {
+                        "primary"
+                    } else {
+                        "ghost"
+                    })
+                    .id("inv_read")
+                    .with_style(|s| s.grow(1.0)),
+            );
         }
         if matches!(r, SlotRef::Bag(_)) && def.category != ItemCategory::Quest {
             actions.push(El::button("Drop", "inv.drop").class("ghost").id("inv_drop"));
@@ -864,6 +885,20 @@ pub fn inventory_screen_system(world: &mut World, mut seen: Local<MessageCursor<
                             }
                         }
                         dirty = true;
+                    } else if action == "inv.read" {
+                        // The game opens what is written in it (a book, a letter).
+                        if let Some(r) = st.shown.or(st.selected)
+                            && let Some(item) = world
+                                .get::<Inventory>(st.owner)
+                                .and_then(|inv| r.stack(inv).map(|s| s.item.clone()))
+                        {
+                            world.write_message(UiEvent::Action {
+                                action: format!("inventory.read:{item}"),
+                                id: None,
+                                alt: false,
+                                entity: None,
+                            });
+                        }
                     } else if action == "inv.drop"
                         && let Some(SlotRef::Bag(i)) = st.shown.or(st.selected)
                     {

@@ -1,5 +1,7 @@
 //! The local map and what feeds the compass: the farm drawn from what `stage` builds (the
 //! farmhouse, the shed, the well, the paths, the vegetable rows, the fence with its gate),
+//! the places round it by name (the sheepfold, the tavern, Halfbell, the Burnt Mill and the
+//! West End's lane and houses),
 //! the trees round it from the foliage module, the farmer where he is, and the player.
 //! M opens the map sheet (`rpg_map`): parchment in a brass frame, the tracked quest beside it.
 //! Its second page (Q/E, or the tabs beside it) is the continent ([`WorldMap`]), read from
@@ -13,14 +15,14 @@ use engine::prelude::*;
 use engine_ui::el::El;
 use engine_ui::hud::MarkerSettings;
 use engine_ui::input::UiEvent;
-use engine_ui::kit::brass::{self, Colors};
+use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::localmap::{
     self, FeatureKind, LocalMap, LocalMapView, MapFeature, MapPlace, MapPlayer,
 };
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Pick};
-use engine_ui::text::DISPLAY_FONT;
+use engine_ui::text::TITLE_FONT;
 use engine_ui::widgets;
 use engine_ui::worldmap::WorldMap;
 use serde_json::{Value, json};
@@ -31,7 +33,7 @@ use crate::stage::{self, Site};
 /// The trees and the farmer are looked for again this often (s).
 const REFRESH_S: f32 = 2.0;
 /// Trees farther from the farm than this (m) are left off the map.
-const TREES_WITHIN: f64 = 180.0;
+const TREES_WITHIN: f64 = 260.0;
 
 #[derive(Resource, Debug, Default)]
 pub struct MapState {
@@ -136,6 +138,7 @@ pub fn fill(world: &mut World) {
         ],
         2.6,
     ));
+    places(&site, &mut f);
     world.resource_mut::<MapState>().built = f;
     let mut map = world.resource_mut::<LocalMap>();
     map.title = stage::PLACE.into();
@@ -144,6 +147,119 @@ pub fn fill(world: &mut World) {
     } else {
         "Open country".into()
     };
+}
+
+/// The corners of a box (middle, half size, yaw as `Quat::from_rotation_y`), closed.
+fn ring(center: [f64; 2], half: [f64; 2], yaw: f64) -> Vec<[f64; 2]> {
+    // The box's own x axis in the world is (cos, -sin), its z axis (sin, cos).
+    let (sn, cs) = yaw.sin_cos();
+    let at = |x: f64, z: f64| [center[0] + x * cs + z * sn, center[1] - x * sn + z * cs];
+    let (hx, hz) = (half[0], half[1]);
+    vec![
+        at(-hx, -hz),
+        at(hx, -hz),
+        at(hx, hz),
+        at(-hx, hz),
+        at(-hx, -hz),
+    ]
+}
+
+/// The Valley's other places round the farm, by name: the sheepfold, the tavern, Halfbell and
+/// the Burnt Mill (`stage::BUILT_NAMES` 6 on), and the West End's lane, houses, smithy,
+/// shrine, well and gardens (`village::built_over`).
+fn places(site: &Site, f: &mut Vec<MapFeature>) {
+    let named = stage::BUILT_OVER
+        .iter()
+        .zip(stage::BUILT_NAMES)
+        .skip(6)
+        .map(|(&(c, h, yaw), (_, name, kind))| (c, h, yaw, name.to_string(), kind));
+    let village = crate::village::built_over()
+        .into_iter()
+        .map(|o| (o.center, o.half, o.yaw, o.name, o.kind));
+    for (c, h, yaw, name, kind) in named.chain(village) {
+        let at = xz(site, c);
+        let half = [h[0] as f32, h[1] as f32];
+        match kind {
+            "building" => f.push(MapFeature::building(at, half, yaw as f32, &name)),
+            // A yard or a walled compound: trodden ground inside a dry-stone wall, named on
+            // the ground; the compound's own roofs come from its rooms ([`compound_roofs`]).
+            "yard" | "compound" => {
+                let mut ground = MapFeature::area(FeatureKind::Path, at, half, yaw as f32);
+                ground.label = name;
+                f.push(ground);
+                let wall = ring(c, [h[0] + 0.3, h[1] + 0.3], yaw)
+                    .into_iter()
+                    .map(|p| xz(site, p))
+                    .collect();
+                f.push(MapFeature::line(FeatureKind::Wall, wall, 0.6));
+            }
+            "path" => {
+                let mut lane = MapFeature::area(FeatureKind::Path, at, half, yaw as f32);
+                lane.label = name;
+                f.push(lane);
+            }
+            "well" => f.push(MapFeature::dot(FeatureKind::Well, at, 1.1)),
+            "field" => f.push(MapFeature::area(FeatureKind::Field, at, half, yaw as f32)),
+            _ => {}
+        }
+    }
+}
+
+/// The roofs inside the walled compounds (Halfbell, the Burnt Mill), from their rooms: each
+/// roofed room's floor plan, the rooms above or below another left out.
+fn compound_roofs(world: &mut World, site: &Site) -> Vec<MapFeature> {
+    let compounds: Vec<([f64; 2], [f64; 2], f64)> = stage::BUILT_OVER
+        .iter()
+        .zip(stage::BUILT_NAMES)
+        .filter(|(_, (_, _, kind))| *kind == "compound")
+        .map(|(&(c, h, yaw), _)| (xz(site, c), h, yaw))
+        .collect();
+    let inside = |p: [f64; 2], (c, h, yaw): &([f64; 2], [f64; 2], f64)| {
+        let (sn, cs) = yaw.sin_cos();
+        let (dx, dz) = (p[0] - c[0], p[1] - c[1]);
+        let (x, z) = (dx * cs - dz * sn, dx * sn + dz * cs);
+        x.abs() <= h[0] + 0.5 && z.abs() <= h[1] + 0.5
+    };
+    let mut boxes: Vec<([f64; 2], [f64; 2], f64)> = Vec::new();
+    let mut q = world.query::<(&engine::world::interior::Room, &Transform)>();
+    for (room, t) in q.iter(world) {
+        if !room.indoor {
+            continue;
+        }
+        let x = t.rotation * Vec3::X;
+        let yaw = f64::from((-x.z).atan2(x.x));
+        for b in &room.boxes {
+            let c = t.translation + (t.rotation * b.center).as_dvec3();
+            let at = [c.x, c.z];
+            // A cellar or an upper floor shares its roof with the floor it is under or on
+            // (left out below).
+            if !compounds.iter().any(|k| inside(at, k)) {
+                continue;
+            }
+            // The walls stand round the room.
+            let half = [
+                f64::from(b.half_extents.x) + 0.3,
+                f64::from(b.half_extents.z) + 0.3,
+            ];
+            boxes.push((at, half, yaw));
+        }
+    }
+    // Largest first, and a box that lies within one kept is the same roof (an upper floor).
+    boxes.sort_by(|a, b| (b.1[0] * b.1[1]).total_cmp(&(a.1[0] * a.1[1])));
+    let mut kept: Vec<([f64; 2], [f64; 2], f64)> = Vec::new();
+    for b in boxes {
+        let corners = ring(b.0, b.1, b.2);
+        let covered = kept.iter().any(|k| {
+            let grown = (k.0, [k.1[0] + 0.2, k.1[1] + 0.2], k.2);
+            corners[..4].iter().all(|p| inside(*p, &grown))
+        });
+        if !covered {
+            kept.push(b);
+        }
+    }
+    kept.into_iter()
+        .map(|(c, h, yaw)| MapFeature::building(c, [h[0] as f32, h[1] as f32], yaw as f32, ""))
+        .collect()
 }
 
 /// The player's place and heading, the trees and the farmer now and then, and M for the map
@@ -263,6 +379,7 @@ pub fn pages(world: &mut World, mut seen: Local<bevy_ecs::message::MessageCursor
 fn refresh(world: &mut World) {
     let site = world.get_resource::<Site>().copied().unwrap_or_default();
     let mut features = world.resource::<MapState>().built.clone();
+    features.extend(compound_roofs(world, &site));
     let near = |p: DVec3| {
         let d = p - site.origin;
         (d.x * d.x + d.z * d.z).sqrt() < TREES_WITHIN
@@ -311,7 +428,7 @@ fn refresh(world: &mut World) {
 fn display(text: impl Into<String>, size: f32, color: engine_ui::color::Color) -> El {
     El::text(text)
         .text_style(|t| t.bold().nowrap().shadow())
-        .with_style(move |s| s.font_size(size).font_family(DISPLAY_FONT).color(color))
+        .with_style(move |s| s.font_size(size).font_family(TITLE_FONT).color(color))
         .pick_ignore()
 }
 
@@ -430,7 +547,7 @@ fn content(world: &mut World) -> El {
                 },
             )
     };
-    let framed = brass::plate()
+    let framed = meridian::plate()
         .class("col")
         .with_style(|s| s.padding(14.0).gap(0.0))
         .child(sheet);
@@ -444,7 +561,7 @@ fn content(world: &mut World) -> El {
                 .text_style(|t| t.bold())
                 .with_style(|s| {
                     s.font_size(21.0)
-                        .font_family(DISPLAY_FONT)
+                        .font_family(TITLE_FONT)
                         .color(Colors::ink())
                         .max_width(300.0)
                 })
@@ -497,11 +614,11 @@ fn content(world: &mut World) -> El {
             .child(icon_row("marker_quest", "Quest target"))
             .child(icon_row("map_arrow", "You"))
     };
-    let side = brass::parchment()
+    let side = meridian::parchment()
         .class("col")
         .with_style(|s| s.width(340.0).padding([22.0, 24.0]).gap(18.0))
         .child(quest)
-        .child(brass::divider(290.0))
+        .child(meridian::divider(290.0))
         .child(legend);
 
     El::new()
@@ -516,8 +633,8 @@ fn content(world: &mut World) -> El {
                         .width(1608.0)
                         .margin([0.0, 0.0, 12.0, 0.0])
                 })
-                .child(display(title, 34.0, Colors::cream()))
-                .child(display(subtitle, 20.0, Colors::brass_light()))
+                .child(display(title, 34.0, Colors::text()))
+                .child(display(subtitle, 20.0, Colors::accent_light()))
                 .child(El::new().with_style(|s| s.grow(1.0)))
                 .child(
                     El::new()

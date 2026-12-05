@@ -603,6 +603,33 @@ impl DrawCtx<'_> {
         Vec2::new(size[0], size[1])
     }
 
+    /// A paragraph wrapped to `width` physical px (`spec.align` lays its lines, `Justify`
+    /// included), its top-left at `pos`. Returns its size.
+    pub fn paragraph(&mut self, spec: &TextSpec, pos: Vec2, width: f32) -> Vec2 {
+        let (opacity, clip) = (self.opacity, self.clip);
+        let (buffer, size, system, swash) = self.fonts.label_and_raster_within(spec, Some(width));
+        draw_buffer(
+            self.list,
+            self.atlases,
+            system,
+            swash,
+            buffer,
+            pos,
+            spec.color,
+            opacity,
+            clip,
+            None,
+            false,
+        );
+        Vec2::new(size[0], size[1])
+    }
+
+    /// The size of [`DrawCtx::paragraph`] without drawing it.
+    pub fn measure_paragraph(&mut self, spec: &TextSpec, width: f32) -> Vec2 {
+        let (_, size) = self.fonts.label_within(spec, Some(width));
+        Vec2::new(size[0], size[1])
+    }
+
     /// Measure a label without drawing it.
     pub fn measure(&mut self, spec: &TextSpec) -> Vec2 {
         let (_, size) = self.fonts.label(spec);

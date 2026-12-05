@@ -14,11 +14,11 @@ use engine_ui::color::Color;
 use engine_ui::el::El;
 use engine_ui::input::UiEvent;
 use engine_ui::items::{ItemDatabase, ItemStack};
-use engine_ui::kit::brass::{self, Colors};
+use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Corners, Fill, Pick};
-use engine_ui::text::DISPLAY_FONT;
+use engine_ui::text::TITLE_FONT;
 use engine_ui::theme::Theme;
 use engine_ui::widgets;
 use serde_json::{Value, json};
@@ -241,7 +241,7 @@ pub fn purse(chits: u64, size: f32) -> El {
             .child(
                 El::text(n.to_string())
                     .text_style(|t| t.bold().tabular().nowrap())
-                    .with_style(move |s| s.font_size(size).color(Colors::cream()))
+                    .with_style(move |s| s.font_size(size).color(Colors::text()))
                     .pick_ignore(),
             )
     };
@@ -269,13 +269,13 @@ fn text(t: impl Into<String>, size: f32, color: Color) -> El {
 fn display(t: impl Into<String>, size: f32, color: Color) -> El {
     El::text(t)
         .text_style(|t| t.bold().nowrap().shadow())
-        .with_style(move |s| s.font_size(size).font_family(DISPLAY_FONT).color(color))
+        .with_style(move |s| s.font_size(size).font_family(TITLE_FONT).color(color))
         .pick_ignore()
 }
 
 fn caps(t: &str) -> El {
     El::text(t)
-        .class("brass_label")
+        .class("m_label")
         .text_style(|t| t.nowrap().bold())
         .with_style(|s| s.font_size(14.0))
         .pick_ignore()
@@ -292,8 +292,8 @@ fn row_el(theme: &Theme, db: &ItemDatabase, side: Side, r: &Row, selected: bool)
     };
     let dim = r.blocked.is_some();
     let price_color = match (side, dim) {
-        (_, true) => Colors::cream_dim().fade(0.6),
-        (Side::Wares, false) => Colors::brass_light(),
+        (_, true) => Colors::text_dim().fade(0.6),
+        (Side::Wares, false) => Colors::accent_light(),
         (Side::Pack, false) => Color::hex(0x9fd08a),
     };
     let mut name_col = El::new()
@@ -304,9 +304,9 @@ fn row_el(theme: &Theme, db: &ItemDatabase, side: Side, r: &Row, selected: bool)
                 .text_style(|t| t.semibold().nowrap())
                 .with_style(move |s| {
                     s.font_size(17.0).color(if dim {
-                        Colors::cream_dim()
+                        Colors::text_dim()
                     } else {
-                        Colors::cream()
+                        Colors::text()
                     })
                 })
                 .pick_ignore(),
@@ -317,7 +317,7 @@ fn row_el(theme: &Theme, db: &ItemDatabase, side: Side, r: &Row, selected: bool)
         name_col = name_col.child(text(
             format!("{} in stock", r.count),
             13.0,
-            Colors::cream_dim(),
+            Colors::text_dim(),
         ));
     }
     El::new()
@@ -390,7 +390,7 @@ fn column(
                 Side::Wares => "Nothing left on the shelf.",
                 Side::Pack => "Nothing in your pack to sell.",
             })
-            .with_style(|s| s.font_size(16.0).color(Colors::cream_dim()).margin(20.0))
+            .with_style(|s| s.font_size(16.0).color(Colors::text_dim()).margin(20.0))
             .pick_ignore(),
         );
     }
@@ -400,7 +400,7 @@ fn column(
             .is_some_and(|(s, i)| *s == side && *i == r.item);
         items = items.child(row_el(&theme, &db, side, r, on));
     }
-    brass::plate()
+    meridian::plate()
         .class("col")
         .with_style(|s| s.width(520.0).padding([18.0, 18.0]).gap(10.0))
         .child(
@@ -412,16 +412,16 @@ fn column(
                 .child(text(
                     format!("{} things", list.iter().map(|r| r.count).sum::<u32>()),
                     14.0,
-                    Colors::cream_dim(),
+                    Colors::text_dim(),
                 )),
         )
         .child(items)
-        .child(brass::divider(480.0))
+        .child(meridian::divider(480.0))
         .child(
             El::new()
                 .class("row")
                 .with_style(|s| s.align_items(Align::Center).gap(10.0))
-                .child(text(format!("{who} purse"), 15.0, Colors::cream_dim()))
+                .child(text(format!("{who} purse"), 15.0, Colors::text_dim()))
                 .child(El::new().with_style(|s| s.grow(1.0)))
                 .child(purse(chits, 20.0)),
         )
@@ -456,16 +456,17 @@ fn middle(world: &mut World, st: &TradeState) -> El {
                     .class("row")
                     .with_style(|s| s.gap(10.0).align_items(Align::Center))
                     .child(
-                        brass::medallion("ui_minus", 38.0, "rpg.trade.count:-1").disabled(n <= 1),
+                        meridian::medallion("ui_minus", 38.0, "rpg.trade.count:-1")
+                            .disabled(n <= 1),
                     )
                     .child(
                         El::new()
-                            .class("brass_well")
+                            .class("m_well")
                             .with_style(|s| s.width(96.0).height(44.0).center())
-                            .child(display(format!("{n}"), 24.0, Colors::cream())),
+                            .child(display(format!("{n}"), 24.0, Colors::text())),
                     )
                     .child(
-                        brass::medallion("ui_plus", 38.0, "rpg.trade.count:1")
+                        meridian::medallion("ui_plus", 38.0, "rpg.trade.count:1")
                             .disabled(n >= r.count),
                     )
                     .child(
@@ -474,7 +475,7 @@ fn middle(world: &mut World, st: &TradeState) -> El {
                             .on_click("rpg.trade.count:all")
                             .focusable(true)
                             .with_style(|s| s.padding([6.0, 12.0]))
-                            .child(text("All", 15.0, Colors::cream())),
+                            .child(text("All", 15.0, Colors::text())),
                     ),
             )
             .child(
@@ -488,16 +489,16 @@ fn middle(world: &mut World, st: &TradeState) -> El {
                             "You get"
                         },
                         16.0,
-                        Colors::cream_dim(),
+                        Colors::text_dim(),
                     ))
                     .child(purse(total, 22.0)),
             )
             .child(
                 El::new()
                     .class(if *side == Side::Wares {
-                        "brass_button"
+                        "m_button"
                     } else {
-                        "brass_button_dark"
+                        "m_button_dark"
                     })
                     .on_click("rpg.trade.deal")
                     .focusable(true)
@@ -535,13 +536,13 @@ fn middle(world: &mut World, st: &TradeState) -> El {
             line.clone(),
             14.0,
             if *bought {
-                Colors::brass_light()
+                Colors::accent_light()
             } else {
                 Color::hex(0x9fd08a)
             },
         ));
     }
-    let mut col = brass::plate()
+    let mut col = meridian::plate()
         .class("col")
         .with_style(|s| s.width(420.0).padding([20.0, 22.0]).gap(14.0).height(706.0))
         .child(
@@ -551,11 +552,11 @@ fn middle(world: &mut World, st: &TradeState) -> El {
                 .child(details),
         );
     if chosen.is_some() {
-        col = col.child(brass::divider(370.0)).child(deal);
+        col = col.child(meridian::divider(370.0)).child(deal);
     }
     if !st.deals.is_empty() {
         col = col
-            .child(brass::divider(370.0))
+            .child(meridian::divider(370.0))
             .child(caps("THIS VISIT"))
             .child(ledger);
     }
@@ -627,19 +628,19 @@ fn content(world: &mut World) -> El {
                         .align_items(Align::Center)
                         .margin([0.0, 0.0, 14.0, 0.0])
                 })
-                .child(brass::badge("marker_vendor", 54.0))
+                .child(meridian::badge("marker_vendor", 54.0))
                 .child(
                     El::new()
                         .class("col")
                         .with_style(|s| s.gap(2.0))
-                        .child(display(name, 36.0, Colors::cream()))
+                        .child(display(name, 36.0, Colors::text()))
                         .child(text(
                             format!(
                                 "{role} · {buys}{}",
                                 if m.fence { " · buys stolen goods" } else { "" }
                             ),
                             16.0,
-                            Colors::brass_light(),
+                            Colors::accent_light(),
                         )),
                 ),
         )

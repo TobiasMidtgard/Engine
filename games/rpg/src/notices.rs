@@ -13,7 +13,7 @@ use engine::world::interact::{Interact, Interactable};
 use engine::world::records::Records;
 use engine_ui::color::Color;
 use engine_ui::el::{self, El};
-use engine_ui::kit::brass::{self, Colors};
+use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::Screen;
 use engine_ui::screens;
 use engine_ui::style::{Align, Corners, Material, MaterialKind, Pick, Shadow};
@@ -214,7 +214,7 @@ fn sheet(n: &Notice, i: usize) -> El {
     // Each sheet hangs a little askew, never the same way twice in a row.
     let tilt = [-2.2_f32, 1.6, -0.8, 2.4, -1.5, 0.9][i % 6];
     let text = n.text.trim_start_matches("STAND-IN. ").to_string();
-    let mut card = brass::parchment()
+    let mut card = meridian::parchment()
         .class("col")
         .id(format!("notice_{}", n.id))
         .with_style(move |s| {
@@ -282,7 +282,7 @@ fn sheet(n: &Notice, i: usize) -> El {
     if n.can_take() {
         card = card.child(
             El::new()
-                .class("brass_button_dark")
+                .class("m_button_dark")
                 .id(format!("take_{}", n.id))
                 .on_click(format!("rpg.notice.take:{}", n.id))
                 .focusable(true)
@@ -313,7 +313,7 @@ pub fn content(world: &World, board: &str) -> El {
     if notices.is_empty() {
         sheets = sheets.child(
             El::text("Nothing pinned up but old nail holes.")
-                .with_style(|s| s.font_size(17.0).color(Colors::cream_dim()))
+                .with_style(|s| s.font_size(17.0).color(Colors::text_dim()))
                 .pick_ignore(),
         );
     }
@@ -335,7 +335,7 @@ pub fn content(world: &World, board: &str) -> El {
                 .with_style(|s| {
                     s.font_size(32.0)
                         .font_family(DISPLAY_FONT)
-                        .color(Colors::cream())
+                        .color(Colors::text())
                 })
                 .pick_ignore(),
         )

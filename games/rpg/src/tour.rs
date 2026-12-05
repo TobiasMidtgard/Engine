@@ -639,6 +639,47 @@ fn steps() -> Vec<Step> {
             frames: 90,
             check: None,
         },
+        // The farm's page again, on the West End: the lane, its houses, the smithy and the
+        // shrine by name.
+        Step {
+            name: "50_map_village",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                w.resource_mut::<crate::map::MapState>().world = false;
+                crate::map::open(w);
+                map_view(w, crate::village::lane(1.5, 0.0), 95.0);
+            },
+            frames: 30,
+            check: None,
+        },
+        // Out to the Valley's places round the farm: the tavern, the West End, Halfbell and
+        // the Burnt Mill.
+        Step {
+            name: "51_map_valley",
+            enter: |w| map_view(w, DVec3::new(-55.0, 0.0, -100.0), 520.0),
+            frames: 20,
+            check: None,
+        },
+        // Two books open at their title pages and first pages: a herbal, then a manual with
+        // a chapter heading.
+        Step {
+            name: "52_book",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                crate::hud::book::open(w, "a_hedge_herbal");
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "53_book_manual",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                crate::hud::book::open(w, "the_spillward_rules");
+            },
+            frames: 24,
+            check: None,
+        },
     ]
 }
 
@@ -687,6 +728,18 @@ fn at_house(w: &mut World, id: &str, feet: [f64; 2], dir: [f64; 2], boom: f32, p
         boom,
         pitch,
     );
+}
+
+/// Points the open map at `at` (farm frame) across `span` m, at once.
+fn map_view(w: &mut World, at: DVec3, span: f32) {
+    let site = *w.resource::<stage::Site>();
+    let c = site.origin + at;
+    let mut q = w.query::<&mut engine_ui::localmap::LocalMapView>();
+    for mut v in q.iter_mut(w) {
+        v.span_m = span;
+        v.shown_span = span;
+        v.center = Some([c.x, c.z]);
+    }
 }
 
 /// [`at_place_pitched`] in the Burnt Mill's frame (turned with its stream, on its ground).

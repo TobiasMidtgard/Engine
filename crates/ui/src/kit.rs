@@ -8,6 +8,102 @@
 //!
 //! [`glass`]: chamfered smoked-glass plates with scanlines, neon cyan hairlines and glows and a
 //! squared technical face, made by restyling the built-in screens' classes.
+//!
+//! [`meridian`]: near-black smoked panels, ivory type, hairlines and corner ticks, inscriptional
+//! capitals, one accent that follows the city. A modern, timeless look for role-playing games.
+//!
+//! Each is a [`Preset`] a game (or a settings screen) can pick by name with [`use_preset`].
+
+pub mod meridian;
+
+use bevy_ecs::prelude::*;
+
+/// The looks there are, by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Preset {
+    /// The engine's own neutral theme ([`crate::Theme::plain`]).
+    #[default]
+    Plain,
+    /// Brass and lacquer: the Brightsund (Anno-like) look.
+    Brass,
+    /// Smoked glass and neon: the sci-fi showcase look.
+    Glass,
+    /// Smoke, ivory and one accent per city: the RPG's look.
+    Meridian,
+}
+
+impl Preset {
+    pub const ALL: [Preset; 4] = [
+        Preset::Plain,
+        Preset::Brass,
+        Preset::Glass,
+        Preset::Meridian,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Preset::Plain => "plain",
+            Preset::Brass => "brass",
+            Preset::Glass => "glass",
+            Preset::Meridian => "meridian",
+        }
+    }
+
+    /// What it looks like, for a settings screen.
+    pub fn describe(self) -> &'static str {
+        match self {
+            Preset::Plain => "The engine's neutral look.",
+            Preset::Brass => "Navy lacquer, brass bezels, parchment: a harbour city of the 1800s.",
+            Preset::Glass => "Smoked glass, cyan hairlines, a technical face: the near future.",
+            Preset::Meridian => "Smoke, ivory and fine lines, one accent from the city around you.",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Preset> {
+        Preset::ALL
+            .into_iter()
+            .find(|p| p.name().eq_ignore_ascii_case(name.trim()))
+    }
+
+    /// Restyles `theme` in this look (its palette and the built-in classes; the kit's own
+    /// classes added; classes a game added itself kept).
+    pub fn install(self, theme: &mut crate::Theme) {
+        match self {
+            Preset::Plain => {
+                let plain = crate::Theme::plain();
+                theme.palette = plain.palette;
+                theme.font_family = plain.font_family;
+                theme.font_size = plain.font_size;
+                for (k, v) in plain.classes {
+                    theme.classes.insert(k, v);
+                }
+            }
+            Preset::Brass => brass::install(theme),
+            Preset::Glass => glass::install(theme),
+            Preset::Meridian => meridian::install(theme),
+        }
+    }
+}
+
+/// The look in use ([`use_preset`]); painters that draw their own furniture (the compass,
+/// the map's frame) follow it.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct ActivePreset(pub Preset);
+
+/// Restyles the UI in `preset` and remembers it ([`ActivePreset`]).
+pub fn use_preset(world: &mut World, preset: Preset) {
+    if let Some(mut theme) = world.get_resource_mut::<crate::Theme>() {
+        preset.install(&mut theme);
+    }
+    world.insert_resource(ActivePreset(preset));
+}
+
+/// The look in use.
+pub fn active(world: &World) -> Preset {
+    world
+        .get_resource::<ActivePreset>()
+        .map_or(Preset::Plain, |a| a.0)
+}
 
 pub mod brass {
     use crate::color::Color;

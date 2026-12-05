@@ -11,11 +11,11 @@ use engine_ui::color::Color;
 use engine_ui::draw::{DrawCtx, Painters};
 use engine_ui::el::El;
 use engine_ui::input::UiEvent;
-use engine_ui::kit::brass::{self, Colors};
+use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::{Rect, Screen};
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Fill, Pick};
-use engine_ui::text::{DISPLAY_FONT, TextSpec};
+use engine_ui::text::{TITLE_FONT, TextSpec};
 use engine_ui::widgets;
 use serde_json::{Value, json};
 
@@ -136,7 +136,7 @@ fn text(t: impl Into<String>, size: f32, color: Color) -> El {
 fn display(t: impl Into<String>, size: f32, color: Color) -> El {
     El::text(t)
         .text_style(|t| t.bold().nowrap().shadow())
-        .with_style(move |s| s.font_size(size).font_family(DISPLAY_FONT).color(color))
+        .with_style(move |s| s.font_size(size).font_family(TITLE_FONT).color(color))
         .pick_ignore()
 }
 
@@ -180,17 +180,17 @@ fn content(world: &World) -> El {
             El::new()
                 .class("col")
                 .with_style(|s| s.align_items(Align::Center).gap(2.0))
-                .child(text("NOW", 13.0, Colors::cream_dim()))
-                .child(display(hhmm(hour), 30.0, Colors::cream()))
+                .child(text("NOW", 13.0, Colors::text_dim()))
+                .child(display(hhmm(hour), 30.0, Colors::text()))
                 .child(text(
                     format!("Day {} · {}", now.day() + 1, part(hour)),
                     15.0,
-                    Colors::cream_dim(),
+                    Colors::text_dim(),
                 )),
         )
         .child(
             El::icon("ui_arrow_right")
-                .with_style(|s| s.size(26.0, 26.0).color(Colors::brass()))
+                .with_style(|s| s.size(26.0, 26.0).color(Colors::accent()))
                 .pick_ignore(),
         )
         .child(
@@ -200,13 +200,13 @@ fn content(world: &World) -> El {
                 .child(text(
                     if sleeping { "YOU WAKE" } else { "UNTIL" },
                     13.0,
-                    Colors::brass_light(),
+                    Colors::accent_light(),
                 ))
-                .child(display(hhmm(until), 30.0, Colors::brass_light()))
+                .child(display(hhmm(until), 30.0, Colors::accent_light()))
                 .child(text(
                     format!("Day {} · {}", next_day + 1, part(until)),
                     15.0,
-                    Colors::cream_dim(),
+                    Colors::text_dim(),
                 )),
         );
 
@@ -214,19 +214,21 @@ fn content(world: &World) -> El {
     let stepper = El::new()
         .class("row")
         .with_style(|s| s.gap(12.0).align_items(Align::Center))
-        .child(brass::medallion("ui_minus", 44.0, "rpg.wait.less").disabled(fixed || st.hours <= 1))
+        .child(
+            meridian::medallion("ui_minus", 44.0, "rpg.wait.less").disabled(fixed || st.hours <= 1),
+        )
         .child(
             El::new()
-                .class("brass_well")
+                .class("m_well")
                 .with_style(|s| s.width(200.0).height(52.0).center())
                 .child(display(
                     format!("{} hour{}", st.hours, if st.hours == 1 { "" } else { "s" }),
                     24.0,
-                    Colors::cream(),
+                    Colors::text(),
                 )),
         )
         .child(
-            brass::medallion("ui_plus", 44.0, "rpg.wait.more")
+            meridian::medallion("ui_plus", 44.0, "rpg.wait.more")
                 .disabled(fixed || st.hours >= MAX_HOURS),
         );
 
@@ -267,7 +269,7 @@ fn content(world: &World) -> El {
     };
     let busy = st.sweep.is_some();
     let go = El::new()
-        .class("brass_button")
+        .class("m_button")
         .on_click("rpg.wait.go")
         .focusable(true)
         .disabled(busy)
@@ -283,7 +285,7 @@ fn content(world: &World) -> El {
         .class("col")
         .with_style(|s| s.gap(22.0).align_items(Align::Center).width(560.0))
         .child(when)
-        .child(brass::divider(480.0));
+        .child(meridian::divider(480.0));
     if !fixed {
         side = side.child(stepper).child(presets);
     }
@@ -291,16 +293,12 @@ fn content(world: &World) -> El {
         .child(
             El::text(gives)
                 .text_style(|t| t.center())
-                .with_style(|s| {
-                    s.font_size(16.0)
-                        .color(Colors::cream_dim())
-                        .max_width(480.0)
-                })
+                .with_style(|s| s.font_size(16.0).color(Colors::text_dim()).max_width(480.0))
                 .pick_ignore(),
         )
         .child(go);
 
-    let plate = brass::plate()
+    let plate = meridian::plate()
         .class("row")
         .with_style(|s| s.padding([34.0, 44.0]).gap(40.0).align_items(Align::Center))
         .child(dial)
@@ -317,7 +315,7 @@ fn content(world: &World) -> El {
                         .align_items(Align::End)
                         .margin([0.0, 0.0, 14.0, 0.0])
                 })
-                .child(display(title, 38.0, Colors::cream())),
+                .child(display(title, 38.0, Colors::text())),
         )
         .child(plate)
         .child(
@@ -414,18 +412,18 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
     ctx.rect_fill(
         face,
         Fill::Radial {
-            inner: Color::hex(0x1d2c3c),
-            outer: Color::hex(0x0b141c),
+            inner: Color::hex(0x1e2024),
+            outer: Color::hex(0x0a0b0d),
         },
         [rad; 4],
         3.0 * px,
-        Colors::brass(),
+        Colors::accent(),
     );
     ctx.ring(
         c,
         Vec2::splat(rad - 7.0 * px),
         1.2 * px,
-        Colors::brass_dark(),
+        Colors::accent_dark(),
         0.0,
         0.0,
         0.0,
@@ -445,7 +443,7 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
         c,
         Vec2::splat(rim + band * 0.5 + 1.0 * px),
         1.5 * px,
-        Colors::brass_dark(),
+        Colors::accent_dark(),
         0.0,
         0.0,
         0.0,
@@ -454,7 +452,7 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
         c,
         Vec2::splat(rim - band * 0.5 - 1.0 * px),
         1.5 * px,
-        Colors::brass_dark(),
+        Colors::accent_dark(),
         0.0,
         0.0,
         0.0,
@@ -510,9 +508,9 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
             at(c, a, inner - len),
             if long { 2.4 } else { 1.4 } * px,
             if long {
-                Colors::brass_light()
+                Colors::accent_light()
             } else {
-                Colors::brass().fade(0.8)
+                Colors::accent().fade(0.8)
             },
             0.0,
         );
@@ -522,8 +520,8 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
             text: label.into(),
             size: 17.0 * px,
             weight: 700,
-            color: Colors::cream_dim(),
-            family: Some(DISPLAY_FONT.into()),
+            color: Colors::text_dim(),
+            family: Some(TITLE_FONT.into()),
             ..Default::default()
         };
         ctx.text_spec(&spec, at(c, angle(h), inner - 30.0 * px), Vec2::splat(0.5));
@@ -537,7 +535,7 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
             c,
             Vec2::splat(sweep_r),
             16.0 * px,
-            Colors::brass().fade(0.38),
+            Colors::accent().fade(0.38),
             angle(now),
             hours / 24.0 * std::f32::consts::TAU,
             0.0,
@@ -546,7 +544,7 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
             c,
             Vec2::splat(sweep_r + 8.0 * px),
             1.5 * px,
-            Colors::brass_light().fade(0.8),
+            Colors::accent_light().fade(0.8),
             angle(now),
             hours / 24.0 * std::f32::consts::TAU,
             0.0,
@@ -571,23 +569,23 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
             0.0,
         );
     };
-    hand(ctx, now, inner - 18.0 * px, 4.0 * px, Colors::cream_dim());
+    hand(ctx, now, inner - 18.0 * px, 4.0 * px, Colors::text_dim());
     if hours > 0.01 {
         hand(
             ctx,
             until,
             inner - 4.0 * px,
             6.0 * px,
-            Colors::brass_light(),
+            Colors::accent_light(),
         );
         let tip = at(c, angle(until), inner - 4.0 * px);
-        ctx.glow(tip, 14.0 * px, Colors::brass_light().fade(0.6), 1.8);
+        ctx.glow(tip, 14.0 * px, Colors::accent_light().fade(0.6), 1.8);
     }
     ctx.rect_fill(
         Rect::new(c.x - 13.0 * px, c.y - 13.0 * px, 26.0 * px, 26.0 * px),
         Fill::Radial {
-            inner: Colors::brass_light(),
-            outer: Colors::brass_dark(),
+            inner: Colors::accent_light(),
+            outer: Colors::accent_dark(),
         },
         [13.0 * px; 4],
         1.0 * px,
@@ -599,8 +597,8 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
         text: hhmm(until),
         size: 34.0 * px,
         weight: 700,
-        color: Colors::cream(),
-        family: Some(DISPLAY_FONT.into()),
+        color: Colors::text(),
+        family: Some(TITLE_FONT.into()),
         ..Default::default()
     };
     ctx.text_spec(&spec, c + Vec2::new(0.0, 62.0 * px), Vec2::splat(0.5));
@@ -608,7 +606,7 @@ fn paint_dial(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
         text: format!("+{} h", st.hours),
         size: 16.0 * px,
         weight: 600,
-        color: Colors::brass_light(),
+        color: Colors::accent_light(),
         ..Default::default()
     };
     ctx.text_spec(&spec, c + Vec2::new(0.0, 92.0 * px), Vec2::splat(0.5));

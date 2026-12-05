@@ -1,0 +1,236 @@
+{
+ "kind": "book",
+ "records": [
+  {
+   "id": "a_hedge_herbal",
+   "title": "A Hedge Herbal",
+   "kind": "Herbal",
+   "author": "Marit Fell, gatherer of the Root Ledger's fourteenth tunnel",
+   "written": "About 60 years ago",
+   "teaches": "Alchemy +2; the second effect of every common plant",
+   "summary": "The plant book every apothecary keeps under the counter: sixty years old, still right, and written by a gatherer who didn't trust anything she hadn't tasted.",
+   "chapters": [
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "[b]Woundwort.[/b] Grows where people walk, as if it knew they would need it. Bruise a leaf and lay it on a cut and the cut closes cleaner. Brew it and it does the same from the inside. Too much and you will be sick in the hedge you picked it from, which I have been, so you need not be.",
+      "[b]Dusk poppy.[/b] Pick it at dusk, as the name says, when the petals close. Picked in the full sun it is half the plant it should be, and I have watched a whole chapter's harvest wasted by a sower who liked to sleep in the evenings. A spoon of the syrup sends a grown man to sleep. Two spoons send a child somewhere you cannot fetch her back from. Write the dose on the jar.",
+      "[b]Wolfsbane.[/b] Pretty, and it knows it. Wear gloves. The hill people say a werewolf cannot cross a line of it, which is not true, but it burns them where it touches, which is better."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "first_tiles",
+   "title": "First Tiles",
+   "kind": "Manual",
+   "author": "The Pattern Office",
+   "written": "Revised every Greening, after the Open Measure",
+   "teaches": "Engineering +2; read a simple Patternwork chain",
+   "summary": "The Pattern Office's primer for every child in Tessara: what a tile is, how a chain works, how to read any machine you meet, and why every pattern must be readable.",
+   "chapters": [
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "A tile does one thing. A chain of tiles does what the tiles do, in order. If a machine does something you didn't expect, it is not magic, and it is not the machine's fault. Find the tile.",
+      "Every machine with power over a person must show its pattern. If a door will not tell you why it is shut, it is breaking the law, and so is whoever laid it."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "free_hearths",
+   "title": "Free Hearths",
+   "kind": "Manual",
+   "author": "[Tamsin Reeve](../../people/companions/tamsin-reeve.md)",
+   "written": "During the game, if her classes stay free",
+   "teaches": "Six Novice spell effects of Evocation and Vitalism, without a trainer",
+   "summary": "Tamsin Reeve's book of every cantrip she knows, written so anyone can copy it and nobody can charge for it. It only exists if the Common Hearths stay free.",
+   "chapters": [
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "Nobody owns this. If somebody sold it to you, go back and ask for your money, and then come to the Hearths and I'll teach you the rest for nothing.",
+      "Every spill I have ever cleaned up was somebody's first spell. That's not a reason to stop people casting. It's a reason to teach them properly.",
+      "The ward on page nine is the one Pim Arden cast in the Binding Yards. He cast it right. Read the chapter on the cheap stone before you cast it near a workbench."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "how_to_read_a_seal",
+   "title": "How to Read a Seal",
+   "kind": "Manual",
+   "author": "The Weighhouse clerks, for the Registry of Seals",
+   "written": "Revised every seventh year, after the Restriking",
+   "teaches": "Trade +2; spot forged seals in conversation",
+   "summary": "The Weighhouse's primer for new traders: the five seals, what each lets you do, how to tell a forgery, and what you must never say to a Seal Warden.",
+   "chapters": [
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "A true seal is heavier than it looks, warm a moment longer than it should be, and numbered on the rim in the Registry's own hand. A forged seal is usually too perfect. The Registry has never made a perfect seal in four hundred years, and does not intend to start.",
+      "Never tell a Seal Warden that you have lost your seal. Tell them it is being restruck. A lost seal is a missing person; a seal being restruck is paperwork."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "notes_on_the_chorus",
+   "title": "Notes on the Chorus",
+   "kind": "Travel",
+   "author": "Isel Thorne, engineer of the Pattern Office",
+   "written": "About 30 years ago",
+   "teaches": "Animal handling +2; you know to wear a listener bloom in Oruvai, and what it does",
+   "summary": "A Tessaran engineer's account of a season spent in Oruvai, the city that is one mind: how the vines carry it, how its animals step in and out of it, and why it frightened her.",
+   "chapters": [
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "I went expecting a machine. I found a conversation. Every animal in the valley is part of it while its paws are on the vines, and none of them is in charge, and nothing I could find was ever forgotten.",
+      "A fox stepped off the vines in front of me and was a fox: hungry, curious, rude. An hour later it stepped back on and apologised, through the bloom, for the whole species.",
+      "In Tessara a machine must show its pattern. The Chorus has no pattern I could read, and it never needs to show it, because there is nobody outside it to show it to. That is what frightened me. I think it frightened the Chorus a little that I was frightened."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the_book_of_the_unregistered",
+   "title": "The Book of the Unregistered",
+   "kind": "Memorial",
+   "author": "[Teodor Voss](../../people/companions/teodor-voss.md)",
+   "written": "During the game, if the dead are laid to rest",
+   "teaches": "Necromancy +2; the dead of the Second City don't rise against you",
+   "summary": "Teodor Voss's book of the 212 people the Broker's registrar shelved in the Pale Archive's catacombs: their names, their lives, and the seals they were buried in. It only exists if they are laid to rest.",
+   "chapters": [
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "Number forty-one. Brannoc Tull, a lamplighter of the Eaves. Forty years old. He lit the lamps on the Dusk Stair for nineteen years and was never late. His sister says he was afraid of the dark, and lit the lamps so that nobody else would have to be.",
+      "They wanted them to be numbers. I have given them names, and I have given them each a page, and the pages are not for sale."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the_charter_of_the_road",
+   "title": "The Charter of the Road",
+   "kind": "Charter",
+   "author": "The five caravan houses of the Middle Well",
+   "written": "About 420 years ago, and amended 316 times since",
+   "teaches": "Trade +2; the Chartered Road's factors treat you as someone who has read it",
+   "summary": "The founding agreement of the Chartered Road, sworn at the Middle Well four hundred and twenty years ago: how a caravan is insured, how goods are weighed, and who pays when a road goes wrong.",
+   "chapters": [
+    {
+     "title": "From the charter",
+     "paragraphs": [
+      "[b]The first article.[/b] No house shall own a road. A road is owned by those who walk it, while they walk it, and by nobody when it is empty.",
+      "[b]The ninth article.[/b] A caravan robbed on a chartered road shall be made whole by the Road, and the Road shall find who robbed it, and the Road shall not rest.",
+      "[b]The fortieth article, as amended.[/b] A traveller without a seal may walk a chartered road under the protection of the Road, provided a Charter Captain vouches for them."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the_crownless_king_and_the_well",
+   "title": "The Crownless King and the Well",
+   "kind": "Tale",
+   "author": "Nobody knows",
+   "written": "Retold for four hundred years",
+   "teaches": "Persuasion +2, the first time; swearing \"on the Crownless King\" means something to you",
+   "summary": "The story every child in the Gilded Ascent is told at bedtime: the king who traded his crown for a well, and the five quarrelling merchants who drank from it.",
+   "chapters": [
+    {
+     "title": "The story",
+     "paragraphs": [
+      "Five merchants met at a crossroads, each with a cart and a thirst, and found one well. They fought over it until all five carts were broken and nobody had drunk. A king came by with no soldiers and a crown on his head, and asked what the matter was. Each merchant told him the well was theirs.",
+      "The king took off his crown and asked the first merchant how much water it was worth. The merchant said a great deal. So the king gave the crown to the well's owner, who was a farmer nobody had asked, and bought the well, and gave it to all five merchants at once, on one condition: that they never again let one of them own a thing all of them needed. The merchants agreed, and drank, and built a city around the well so they could keep an eye on each other.",
+      "The king lived in the city for the rest of his life, and anything traded fairly in front of him could not be undone. When he died, there was no crown to bury."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the_journal_of_silas_morrow",
+   "title": "The Journal of Silas Morrow",
+   "kind": "Journal",
+   "author": "Silas Morrow, necromancer of the Pale Archive",
+   "written": "Over the last thirty years",
+   "teaches": "Necromancy +2; how to beat Silas Morrow without killing him",
+   "summary": "Thirty years of a necromancer's journal, kept in the lantern room of the Weeping Tower: the night his wife drowned, the night she came back, and everything after.",
+   "chapters": [
+    {
+     "title": "From the journal",
+     "paragraphs": [
+      "The first night. The boat came in without her. They say the sea off Fogwick keeps what it takes. I am an archivist of the dead. I know where things are kept.",
+      "The third year. She came up the causeway with the tide. She knew my name. She did not know her own. I will mend it. Everything that is broken can be mended if you are patient enough, and I am very patient.",
+      "The eleventh year. I have stopped eating. It saves time. The lens keeps her here as long as it is lit, and I do not sleep any more, so it is always lit.",
+      "Last week. Someone has seen the light from the coast. Good. Let them come. Let them tell me what I should have done instead."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the_kings_of_ruthven",
+   "title": "The Kings of Ruthven",
+   "kind": "History",
+   "author": "Tamar, archivist of Saffra",
+   "written": "About 430 years ago",
+   "teaches": "Where the Long Barrow's door is, and what the Barrow King wants",
+   "summary": "A history of the kingdom of the central plains, written in Saffra before the sand came: twelve kings, nine barrows, and the last king who sold his crown for a well.",
+   "chapters": [
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "The old king would not come to the crossroads. He said a king who sells his crown has sold his father's grave with it, and that he would lie in the barrow without one and wait for it to be brought back. His son wept, and went to the well, and was a better man than any king of Ruthven before him. I do not think the old man ever forgave him. I do not think he has stopped waiting."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the_long_strike",
+   "title": "The Long Strike",
+   "kind": "History",
+   "author": "Oda Strom, a striker of Orravell's forges",
+   "written": "About 115 years ago",
+   "teaches": "Smithing +2; members of the Compact like you a little better",
+   "summary": "A smith's account of the year the hammers stopped: how the smiths of a dozen cities laid down their tools, how three kingdoms ran out of swords, and how the Makers' Compact was born.",
+   "chapters": [
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "They told us the kingdoms would starve us out. They forgot who makes ploughs. By the second month the farmers were feeding us, because nobody else would mend their tools, and by the fourth the generals were coming to our yards to ask, very politely, what we wanted.",
+      "We wanted to own our forges. We wanted to set our own prices, and to teach whom we liked. We wanted nobody to be made to strike a blade for a war they had not chosen. We got the first two."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the_spillward_rules",
+   "title": "The Spillward Rules",
+   "kind": "Manual",
+   "author": "The Spillward; this edition revised by Inspector Halvard Cray",
+   "written": "Revised every few years; this edition 4 years ago",
+   "teaches": "Vitalism (Warding) +2; spills show their grade when you look at them",
+   "summary": "The rules every warden of the Spillward learns by heart: what a spill is, how to tell how bad it is, and what to do in the first minute, which is usually nothing.",
+   "chapters": [
+    {
+     "title": "The grades of spill",
+     "paragraphs": [
+      "[b]Grade One.[/b] Milk sours, doors stick, a candle burns blue. Note it. Find whoever cast nearby, and teach them.",
+      "[b]Grade Two.[/b] Furniture moves, rain falls indoors, voices from the wrong room. Clear the building. Ward the doors. Send for a warden.",
+      "[b]Grade Three.[/b] The street changes: glass flows, stone breathes, people forget their names. Clear the street. Hold it with hushstone. Send for three wardens and the Spillmaster.",
+      "[b]Grade Four.[/b] The district is somewhere else. Do not enter. Nobody who has entered a grade four has been the same."
+     ]
+    },
+    {
+     "title": "From the book",
+     "paragraphs": [
+      "[b]The first rule.[/b] In the first minute of a spill, do nothing. Most spills end in a minute. Most wardens who die, die in the first minute, doing something.",
+      "[b]The ninth rule.[/b] A spill is not a crime. Causing one is. Causing one with unlicensed magic is a worse one. (Preface, Cray: the ninth rule shall be enforced.)"
+     ]
+    }
+   ]
+  }
+ ]
+}

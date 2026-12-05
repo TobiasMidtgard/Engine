@@ -33,10 +33,19 @@ pub const DISPLAY_CAPS_FONT: &str = "Harbour Serif SC";
 /// A warm humanist sans for body text in period themes (Alegreya Sans, OFL).
 pub const HUMANIST_FONT: &str = "Alegreya Sans";
 
+/// Roman inscriptional capitals for titles, names and labels in timeless themes (Cinzel,
+/// OFL: medium, bold). Capitals only: lower case sets as small capitals.
+pub const TITLE_FONT: &str = "Cinzel";
+/// A book face for reading: long text in books, letters and notes (Alegreya, OFL: regular,
+/// italic, bold).
+pub const BOOK_FONT: &str = "Alegreya";
+/// A quick pen hand: margin notes, letters, a name on a label (Caveat, OFL).
+pub const HAND_FONT: &str = "Caveat";
+
 /// A squared, technical sans for sci-fi titles, readouts and buttons (Chakra Petch, OFL).
 pub const TECH_FONT: &str = "Chakra Petch";
 
-const EXTRA_FONTS: [&[u8]; 10] = [
+const EXTRA_FONTS: [&[u8]; 16] = [
     include_bytes!("../assets/fonts/HarbourSerif-Bold.ttf"),
     include_bytes!("../assets/fonts/HarbourSerif-Black.ttf"),
     include_bytes!("../assets/fonts/HarbourSerifSC-Bold.ttf"),
@@ -47,13 +56,21 @@ const EXTRA_FONTS: [&[u8]; 10] = [
     include_bytes!("../assets/fonts/ChakraPetch-Medium.ttf"),
     include_bytes!("../assets/fonts/ChakraPetch-SemiBold.ttf"),
     include_bytes!("../assets/fonts/ChakraPetch-Bold.ttf"),
+    include_bytes!("../assets/fonts/Alegreya-Regular.ttf"),
+    include_bytes!("../assets/fonts/Alegreya-Italic.ttf"),
+    include_bytes!("../assets/fonts/Alegreya-Bold.ttf"),
+    include_bytes!("../assets/fonts/Caveat-Medium.ttf"),
+    include_bytes!("../assets/fonts/Cinzel-Medium.ttf"),
+    include_bytes!("../assets/fonts/Cinzel-Bold.ttf"),
 ];
 
 /// Fonts and the glyph rasterizer.
 ///
 /// Built-in: Inter (regular, italic, semibold, bold; Latin, Greek, Cyrillic), the display
 /// serif [`DISPLAY_FONT`] (bold, black) and its small caps, and [`HUMANIST_FONT`] (regular,
-/// medium, bold, italic) and [`TECH_FONT`] (medium, semibold, bold). Add fonts with
+/// medium, bold, italic), [`TECH_FONT`] (medium, semibold, bold), the book face
+/// [`BOOK_FONT`] (regular, italic, bold), the pen hand [`HAND_FONT`] and the inscriptional
+/// capitals [`TITLE_FONT`] (medium, bold). Add fonts with
 /// [`Fonts::add_font`] (for other scripts or a game's own typeface); set
 /// `UiSettings::system_fonts` to also use the fonts installed on the machine as fallback.
 #[derive(Resource)]
@@ -105,13 +122,18 @@ impl Fonts {
     /// Shape a one-off label (map names, painter text) and cache it for a few frames.
     /// Returns the buffer and its size in physical px.
     pub fn label(&mut self, spec: &TextSpec) -> (&Buffer, [f32; 2]) {
-        let key = spec.hash_key();
+        self.label_within(spec, None)
+    }
+
+    /// Like [`Fonts::label`], wrapped to `width` physical px when given (a paragraph).
+    pub fn label_within(&mut self, spec: &TextSpec, width: Option<f32>) -> (&Buffer, [f32; 2]) {
+        let key = label_key(spec, width);
         let frame = self.frame;
         let system = &mut self.system;
         let label = self.labels.entry(key).or_insert_with(|| {
             let mut buffer = Buffer::new(system, spec.metrics());
             spec.apply(&mut buffer);
-            buffer.set_size(None, None);
+            buffer.set_size(width, None);
             buffer.shape_until_scroll(system, false);
             let size = buffer_size(&buffer);
             Label {
@@ -130,8 +152,17 @@ impl Fonts {
         &mut self,
         spec: &TextSpec,
     ) -> (&Buffer, [f32; 2], &mut FontSystem, &mut SwashCache) {
-        let key = spec.hash_key();
-        self.label(spec);
+        self.label_and_raster_within(spec, None)
+    }
+
+    /// [`Fonts::label_and_raster`] wrapped to `width` physical px when given.
+    pub fn label_and_raster_within(
+        &mut self,
+        spec: &TextSpec,
+        width: Option<f32>,
+    ) -> (&Buffer, [f32; 2], &mut FontSystem, &mut SwashCache) {
+        let key = label_key(spec, width);
+        self.label_within(spec, width);
         let label = &self.labels[&key];
         (&label.buffer, label.size, &mut self.system, &mut self.swash)
     }
@@ -143,6 +174,15 @@ impl Fonts {
         if self.labels.len() > 512 {
             self.labels.retain(|_, l| frame - l.last_used < 120);
         }
+    }
+}
+
+/// A label's cache key: its spec, and the width it wraps to.
+fn label_key(spec: &TextSpec, width: Option<f32>) -> u64 {
+    let key = spec.hash_key();
+    match width {
+        Some(w) => key ^ (u64::from(w.to_bits()) | 1 << 40).wrapping_mul(0x9e37_79b9_7f4a_7c15),
+        None => key,
     }
 }
 

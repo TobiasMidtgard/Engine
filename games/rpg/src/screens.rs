@@ -1,4 +1,4 @@
-//! The game's own screens, in the brass kit: the title, the creation screen and the character
+//! The game's own screens, in the meridian kit: the title, the creation screen and the character
 //! sheet (which takes the `skills` key, so the pause menu's Skills opens it). The inventory,
 //! journal, saves, pause and settings are engine_ui's, fed by `mirror` and `saves`.
 
@@ -9,11 +9,11 @@ use engine_rpg::skills::Rank;
 use engine_rpg::{Attributes, Belongings, CharacterStats, Progress, RpgRecords, Skills, Vitals};
 use engine_ui::color::Color;
 use engine_ui::el::{self, El};
-use engine_ui::kit::brass::{self, Colors};
+use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Justify, Pick, Position};
-use engine_ui::text::DISPLAY_FONT;
+use engine_ui::text::TITLE_FONT;
 use engine_ui::widgets;
 use serde_json::Value;
 
@@ -92,7 +92,7 @@ fn spawn(
 fn display(text: impl Into<String>, size: f32, color: Color) -> El {
     El::text(text)
         .text_style(|t| t.bold().nowrap().shadow())
-        .with_style(move |s| s.font_size(size).font_family(DISPLAY_FONT).color(color))
+        .with_style(move |s| s.font_size(size).font_family(TITLE_FONT).color(color))
         .pick_ignore()
 }
 
@@ -104,7 +104,7 @@ fn small(text: impl Into<String>, size: f32, color: Color) -> El {
 
 fn heading(text: &str) -> El {
     El::text(text.to_uppercase())
-        .class("brass_label")
+        .class("m_label")
         .text_style(|t| t.nowrap().bold())
         .with_style(|s| s.font_size(13.0).margin([10.0, 0.0, 2.0, 0.0]))
         .pick_ignore()
@@ -112,11 +112,7 @@ fn heading(text: &str) -> El {
 
 fn button(label: &str, action: &str, dark: bool) -> El {
     El::new()
-        .class(if dark {
-            "brass_button_dark"
-        } else {
-            "brass_button"
-        })
+        .class(if dark { "m_button_dark" } else { "m_button" })
         .on_click(action)
         .focusable(true)
         .child(
@@ -139,7 +135,7 @@ fn title(world: &mut World) -> El {
     let has_save = crate::saves::newest(world).is_some();
     let item = |label: &str, action: &str, icon: &str| {
         El::new()
-            .class("row brass_tile")
+            .class("row m_tile")
             .on_click(action)
             .focusable(true)
             .with_style(|s| {
@@ -171,14 +167,14 @@ fn title(world: &mut World) -> El {
         .child(small(
             "EVERY STORY STARTS IN THE VALLEY",
             15.0,
-            Colors::brass_light(),
+            Colors::accent_light(),
         ))
-        .child(display("The Valley", 112.0, Colors::cream()))
-        .child(brass::divider(320.0))
+        .child(display("The Valley", 112.0, Colors::text()))
+        .child(meridian::divider(320.0))
         .child(small(
             "A working title. The world, its cities and its people are in the wiki.",
             17.0,
-            Colors::cream_dim(),
+            Colors::text_dim(),
         ));
     let left = El::new()
         .class("col")
@@ -195,8 +191,8 @@ fn title(world: &mut World) -> El {
     let shade = El::new().with_style(|s| {
         s.fill_parent()
             .background(engine_ui::Fill::Linear {
-                from: Color::hexa(0x05080ee0),
-                to: Color::hexa(0x05080e00),
+                from: Color::hexa(0x0b0c0ee0),
+                to: Color::hexa(0x0b0c0e00),
                 angle_deg: 0.0,
             })
             .pick(Pick::Ignore)
@@ -244,7 +240,7 @@ fn create(world: &mut World) -> El {
     for o in origins {
         list = list.child(
             El::new()
-                .class("col brass_tile")
+                .class("col m_tile")
                 .id(format!("origin_{}", o.id))
                 .on_click(format!("rpg.create.origin:{}", o.id))
                 .focusable(true)
@@ -259,7 +255,7 @@ fn create(world: &mut World) -> El {
                 .child(small(&o.home, 13.0, Colors::ink_dim())),
         );
     }
-    let left = brass::plate()
+    let left = meridian::plate()
         .class("col")
         .with_style(|s| {
             s.position(Position::Absolute)
@@ -270,11 +266,11 @@ fn create(world: &mut World) -> El {
                 .padding([22.0, 18.0])
                 .gap(10.0)
         })
-        .child(display("Who were you?", 30.0, Colors::cream()))
+        .child(display("Who were you?", 30.0, Colors::text()))
         .child(small(
             "Where you come from: what you know, what you carry, and how your story starts.",
             14.0,
-            Colors::cream_dim(),
+            Colors::text_dim(),
         ))
         .child(list);
 
@@ -303,7 +299,7 @@ fn create(world: &mut World) -> El {
             .with_style(|s| s.gap(10.0).align_items(Align::Center).height(30.0))
             .child(
                 El::text(attribute_name(a))
-                    .with_style(|s| s.font_size(16.0).color(Colors::cream()).width(130.0))
+                    .with_style(|s| s.font_size(16.0).color(Colors::text()).width(130.0))
                     .pick_ignore(),
             )
             .child(
@@ -315,12 +311,12 @@ fn create(world: &mut World) -> El {
                             .color(if v > base.get(a).unwrap_or(4) {
                                 Colors::good()
                             } else {
-                                Colors::brass_light()
+                                Colors::accent_light()
                             })
                     })
                     .pick_ignore(),
             )
-            .child(brass::meter(150.0, v as f32 / 10.0));
+            .child(meridian::meter(150.0, v as f32 / 10.0));
         row = row.child(if spent > 0 {
             button("−", &format!("rpg.create.unpoint:{a}"), true)
         } else {
@@ -330,7 +326,7 @@ fn create(world: &mut World) -> El {
             row = row.child(button("+", &format!("rpg.create.point:{a}"), false));
         }
         if from_origin {
-            row = row.child(small("origin", 12.0, Colors::brass()));
+            row = row.child(small("origin", 12.0, Colors::accent()));
         }
         attr_rows = attr_rows.child(row);
     }
@@ -353,11 +349,11 @@ fn create(world: &mut World) -> El {
         };
         kit = kit.child(
             El::new()
-                .class("row brass_well")
+                .class("row m_well")
                 .tooltip(&def.name, &def.type_name)
                 .with_style(|s| s.gap(6.0).padding([3.0, 10.0, 3.0, 4.0]))
-                .child(brass::badge(icon_for(def), 26.0))
-                .child(small(&def.name, 14.0, Colors::cream())),
+                .child(meridian::badge(icon_for(def), 26.0))
+                .child(small(&def.name, 14.0, Colors::text())),
         );
     }
     let mut keepsakes = El::new().class("row").with_style(|s| s.gap(6.0).wrap(true));
@@ -366,7 +362,7 @@ fn create(world: &mut World) -> El {
     for k in ks {
         keepsakes = keepsakes.child(
             El::new()
-                .class("brass_tile")
+                .class("m_tile")
                 .on_click(format!("rpg.create.keepsake:{}", k.id))
                 .focusable(true)
                 .selected(k.id == d.keepsake)
@@ -384,7 +380,7 @@ fn create(world: &mut World) -> El {
         .preset
         .and_then(|i| engine_character::Appearance::presets().into_iter().nth(i))
         .map_or_else(|| "A face of their own".to_string(), |(n, _)| title_cap(n));
-    let story = brass::parchment()
+    let story = meridian::parchment()
         .class("col")
         .with_style(|s| s.padding([12.0, 16.0]).gap(4.0))
         .child(
@@ -399,7 +395,7 @@ fn create(world: &mut World) -> El {
                 .with_style(|s| s.font_size(14.0))
                 .pick_ignore(),
         );
-    let right = brass::plate()
+    let right = meridian::plate()
         .class("col")
         .with_style(|s| {
             s.position(Position::Absolute)
@@ -414,7 +410,7 @@ fn create(world: &mut World) -> El {
             El::new()
                 .class("row")
                 .with_style(|s| s.gap(12.0).align_items(Align::Center))
-                .child(display(&d.name, 38.0, Colors::cream()))
+                .child(display(&d.name, 38.0, Colors::text()))
                 .child(El::new().with_style(|s| s.grow(1.0)))
                 .child(button("Another name", "rpg.create.name", true)),
         )
@@ -424,7 +420,7 @@ fn create(world: &mut World) -> El {
         )))
         .child(attr_rows)
         .child(heading("Skills at 10"))
-        .child(small(&skills, 16.0, Colors::cream()))
+        .child(small(&skills, 16.0, Colors::text()))
         .child(heading("What you carry"))
         .child(kit)
         .child(heading("Keepsake"))
@@ -437,7 +433,7 @@ fn create(world: &mut World) -> El {
                 .child(button("‹", "rpg.create.face:prev", true))
                 .child(button("Random", "rpg.create.face:random", true))
                 .child(button("›", "rpg.create.face:next", true))
-                .child(small(&face_name, 15.0, Colors::cream_dim())),
+                .child(small(&face_name, 15.0, Colors::text_dim())),
         );
     let foot = El::new()
         .class("row")
@@ -452,7 +448,7 @@ fn create(world: &mut World) -> El {
         .child(button("Back", "rpg.create.back", true))
         .child(
             El::new()
-                .class("brass_button")
+                .class("m_button")
                 .id("create_begin")
                 .on_click("rpg.create.begin")
                 .focusable(true)
@@ -485,7 +481,7 @@ fn sheet(world: &mut World) -> El {
     let records = world.resource::<RpgRecords>().clone();
     let settings = world.resource::<engine_rpg::RpgSettings>().clone();
     let Some(h) = flow::hero(world) else {
-        return small("No character yet.", 18.0, Colors::cream());
+        return small("No character yet.", 18.0, Colors::text());
     };
     let p = world.get::<Progress>(h).cloned().unwrap_or_default();
     let a = world.get::<Attributes>(h).cloned().unwrap_or_default();
@@ -504,13 +500,13 @@ fn sheet(world: &mut World) -> El {
             .with_style(|s| s.gap(8.0).height(26.0).align_items(Align::Center))
             .child(
                 El::text(label)
-                    .with_style(|s| s.font_size(15.0).color(Colors::cream_dim()).grow(1.0))
+                    .with_style(|s| s.font_size(15.0).color(Colors::text_dim()).grow(1.0))
                     .pick_ignore(),
             )
             .child(
                 El::text(value)
                     .text_style(|t| t.bold().tabular().nowrap())
-                    .with_style(|s| s.font_size(16.0).color(Colors::cream()))
+                    .with_style(|s| s.font_size(16.0).color(Colors::text()))
                     .pick_ignore(),
             )
     };
@@ -523,25 +519,25 @@ fn sheet(world: &mut World) -> El {
                 .with_style(|s| s.gap(10.0).height(28.0).align_items(Align::Center))
                 .child(
                     El::text(attribute_name(n))
-                        .with_style(|s| s.font_size(16.0).color(Colors::cream()).width(120.0))
+                        .with_style(|s| s.font_size(16.0).color(Colors::text()).width(120.0))
                         .pick_ignore(),
                 )
-                .child(brass::meter(140.0, val as f32 / 10.0))
+                .child(meridian::meter(140.0, val as f32 / 10.0))
                 .child(
                     El::text(val.to_string())
                         .text_style(|t| t.bold().tabular())
-                        .with_style(|s| s.font_size(17.0).color(Colors::brass_light()))
+                        .with_style(|s| s.font_size(17.0).color(Colors::accent_light()))
                         .pick_ignore(),
                 ),
         );
     }
-    let left = brass::plate()
+    let left = meridian::plate()
         .class("col")
         .with_style(|s| s.width(400.0).padding([22.0, 22.0]).gap(6.0))
         .child(display(
             if p.name.is_empty() { "Wren" } else { &p.name },
             36.0,
-            Colors::cream(),
+            Colors::text(),
         ))
         .child(small(
             format!(
@@ -549,7 +545,7 @@ fn sheet(world: &mut World) -> El {
                 title_cap(&format!("{:?}", p.being).to_lowercase())
             ),
             15.0,
-            Colors::brass_light(),
+            Colors::accent_light(),
         ))
         .child(
             El::new()
@@ -559,13 +555,13 @@ fn sheet(world: &mut World) -> El {
                         .align_items(Align::Center)
                         .margin([8.0, 0.0, 4.0, 0.0])
                 })
-                .child(brass::badge("star", 40.0))
+                .child(meridian::badge("star", 40.0))
                 .child(
                     El::new()
                         .class("col")
                         .with_style(|s| s.gap(4.0).grow(1.0))
-                        .child(small(format!("Level {}", p.level), 18.0, Colors::cream()))
-                        .child(brass::meter(250.0, p.fraction())),
+                        .child(small(format!("Level {}", p.level), 18.0, Colors::text()))
+                        .child(meridian::meter(250.0, p.fraction())),
                 ),
         )
         .child(stat("Attribute points", p.attribute_points.to_string()))
@@ -606,10 +602,10 @@ fn sheet(world: &mut World) -> El {
         .map(|_| (0, El::new().class("col").with_style(|s| s.gap(14.0))))
         .collect();
     for (group, ids) in &groups {
-        let mut card = brass::plate()
+        let mut card = meridian::plate()
             .class("col")
             .with_style(|s| s.padding([14.0, 16.0]).gap(3.0).width(300.0))
-            .child(display(title_cap(group), 20.0, Colors::brass_light()));
+            .child(display(title_cap(group), 20.0, Colors::accent_light()));
         for id in ids {
             let def = &records.skills[id];
             let st = sk.skills.get(id).cloned().unwrap_or_default();
@@ -638,9 +634,9 @@ fn sheet(world: &mut World) -> El {
                                     .text_style(|t| t.nowrap())
                                     .with_style(move |s| {
                                         s.font_size(15.0).grow(1.0).color(if trained {
-                                            Colors::cream()
+                                            Colors::text()
                                         } else {
-                                            Colors::cream_dim()
+                                            Colors::text_dim()
                                         })
                                     })
                                     .pick_ignore(),
@@ -650,15 +646,15 @@ fn sheet(world: &mut World) -> El {
                                     .text_style(|t| t.bold().tabular())
                                     .with_style(move |s| {
                                         s.font_size(16.0).color(if trained {
-                                            Colors::brass_light()
+                                            Colors::accent_light()
                                         } else {
-                                            Colors::cream_dim()
+                                            Colors::text_dim()
                                         })
                                     })
                                     .pick_ignore(),
                             ),
                     )
-                    .child(brass::meter(268.0, frac)),
+                    .child(meridian::meter(268.0, frac)),
             );
         }
         let shortest = (0..columns.len())
@@ -680,11 +676,11 @@ fn sheet(world: &mut World) -> El {
             El::new()
                 .class("row")
                 .with_style(|s| s.gap(14.0).align_items(Align::Center))
-                .child(display("Skills", 32.0, Colors::cream()))
+                .child(display("Skills", 32.0, Colors::text()))
                 .child(small(
                     "Every skill rises by use: harder uses teach more, new ones most.",
                     15.0,
-                    Colors::cream_dim(),
+                    Colors::text_dim(),
                 )),
         )
         .child(grid);

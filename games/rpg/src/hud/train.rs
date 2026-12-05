@@ -13,11 +13,11 @@ use engine_rpg::{Belongings, Progress, Rank, RpgRecords, Skills, Trainer};
 use engine_ui::color::Color;
 use engine_ui::el::El;
 use engine_ui::input::UiEvent;
-use engine_ui::kit::brass::{self, Colors};
+use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Corners, Fill, Pick, pct};
-use engine_ui::text::DISPLAY_FONT;
+use engine_ui::text::TITLE_FONT;
 use engine_ui::widgets;
 use serde_json::{Value, json};
 
@@ -170,13 +170,13 @@ fn text(t: impl Into<String>, size: f32, color: Color) -> El {
 fn display(t: impl Into<String>, size: f32, color: Color) -> El {
     El::text(t)
         .text_style(|t| t.bold().nowrap().shadow())
-        .with_style(move |s| s.font_size(size).font_family(DISPLAY_FONT).color(color))
+        .with_style(move |s| s.font_size(size).font_family(TITLE_FONT).color(color))
         .pick_ignore()
 }
 
 fn caps(t: &str) -> El {
     El::text(t)
-        .class("brass_label")
+        .class("m_label")
         .text_style(|t| t.nowrap().bold())
         .with_style(|s| s.font_size(14.0))
         .pick_ignore()
@@ -191,8 +191,8 @@ fn level_bar(level: u32, cap: u32, width: f32) -> El {
             s.width(width)
                 .height(14.0)
                 .radius(Corners::all(7.0))
-                .background(Color::hexa(0x0a1218e0))
-                .border(1.0, Colors::brass().fade(0.6))
+                .background(Color::hexa(0x0b0c0ee0))
+                .border(1.0, Colors::accent().fade(0.6))
         })
         .child(
             // What the trainer can still teach.
@@ -204,7 +204,7 @@ fn level_bar(level: u32, cap: u32, width: f32) -> El {
                         .width(cap_x)
                         .height(pct(100.0))
                         .radius(Corners::all(7.0))
-                        .background(Colors::brass().fade(0.16))
+                        .background(Colors::accent().fade(0.16))
                 })
                 .pick_ignore(),
         )
@@ -218,8 +218,8 @@ fn level_bar(level: u32, cap: u32, width: f32) -> El {
                         .height(pct(100.0))
                         .radius(Corners::all(7.0))
                         .background(Fill::Linear {
-                            from: Colors::brass_dark(),
-                            to: Colors::brass_light(),
+                            from: Colors::accent_dark(),
+                            to: Colors::accent_light(),
                             angle_deg: 90.0,
                         })
                 })
@@ -234,7 +234,7 @@ fn level_bar(level: u32, cap: u32, width: f32) -> El {
                         .width(3.0)
                         .height(22.0)
                         .radius(Corners::all(1.5))
-                        .background(Colors::cream())
+                        .background(Colors::text())
                 })
                 .pick_ignore(),
         )
@@ -284,7 +284,7 @@ fn content(world: &mut World) -> El {
         };
         let on = st.selected.as_deref() == Some(id.as_str());
         let button = El::new()
-            .class("brass_button")
+            .class("m_button")
             .on_click(format!("rpg.train.one:{id}"))
             .focusable(true)
             .disabled(why.is_some())
@@ -306,7 +306,7 @@ fn content(world: &mut World) -> El {
                 El::new()
                     .class("row")
                     .with_style(|s| s.gap(10.0).align_items(Align::End))
-                    .child(display(def.name.clone(), 22.0, Colors::cream()))
+                    .child(display(def.name.clone(), 22.0, Colors::text()))
                     .child(text(
                         if rank == Rank::Untrained {
                             "Untrained".to_string()
@@ -314,7 +314,7 @@ fn content(world: &mut World) -> El {
                             rank.name()
                         },
                         15.0,
-                        Colors::brass_light(),
+                        Colors::accent_light(),
                     )),
             )
             .child(level_bar(level, cap, 340.0));
@@ -328,14 +328,14 @@ fn content(world: &mut World) -> El {
                 .on_click(format!("rpg.train.pick:{id}"))
                 .focusable(true)
                 .with_style(|s| s.gap(18.0).align_items(Align::Center).padding([12.0, 16.0]))
-                .child(brass::badge(skill_icon(id, &def.group), 52.0))
+                .child(meridian::badge(skill_icon(id, &def.group), 52.0))
                 .child(words)
                 .child(
                     El::new()
                         .class("col")
                         .with_style(|s| s.align_items(Align::Center).width(90.0))
-                        .child(display(level.to_string(), 34.0, Colors::cream()))
-                        .child(text(format!("of {cap}"), 13.0, Colors::cream_dim())),
+                        .child(display(level.to_string(), 34.0, Colors::text()))
+                        .child(text(format!("of {cap}"), 13.0, Colors::text_dim())),
                 )
                 .child(button),
         );
@@ -351,20 +351,20 @@ fn content(world: &mut World) -> El {
                     let s = s
                         .size(26.0, 26.0)
                         .radius(Corners::all(13.0))
-                        .border(2.0, Colors::brass());
+                        .border(2.0, Colors::accent());
                     if full {
                         s.background(Fill::Radial {
-                            inner: Colors::brass_light(),
-                            outer: Colors::brass_dark(),
+                            inner: Colors::accent_light(),
+                            outer: Colors::accent_dark(),
                         })
                     } else {
-                        s.background(Color::hexa(0x0a121880))
+                        s.background(Color::hexa(0x0b0c0e80))
                     }
                 })
                 .pick_ignore(),
         );
     }
-    let mut side = brass::parchment()
+    let mut side = meridian::parchment()
         .class("col")
         .with_style(|s| s.width(360.0).padding([24.0, 26.0]).gap(16.0))
         .child(
@@ -382,7 +382,7 @@ fn content(world: &mut World) -> El {
             .with_style(|s| s.font_size(16.0).color(Colors::ink()).max_width(300.0))
             .pick_ignore(),
         )
-        .child(brass::divider(300.0))
+        .child(meridian::divider(300.0))
         .child(
             El::text("WHAT IT COSTS")
                 .text_style(|t| t.semibold().nowrap())
@@ -398,7 +398,7 @@ fn content(world: &mut World) -> El {
             .pick_ignore(),
         );
     if !st.lessons.is_empty() {
-        side = side.child(brass::divider(300.0)).child(
+        side = side.child(meridian::divider(300.0)).child(
             El::text("THIS VISIT")
                 .text_style(|t| t.semibold().nowrap())
                 .with_style(|s| s.font_size(13.0).color(Colors::ink_dim()))
@@ -413,7 +413,7 @@ fn content(world: &mut World) -> El {
         }
     }
 
-    let plate = brass::plate()
+    let plate = meridian::plate()
         .class("col")
         .with_style(|s| s.padding([20.0, 20.0]).gap(12.0))
         .child(
@@ -422,7 +422,7 @@ fn content(world: &mut World) -> El {
                 .with_style(|s| s.align_items(Align::Center).gap(10.0))
                 .child(caps("THEY TEACH"))
                 .child(El::new().with_style(|s| s.grow(1.0)))
-                .child(text("Your purse", 15.0, Colors::cream_dim()))
+                .child(text("Your purse", 15.0, Colors::text_dim()))
                 .child(purse(chits, 20.0)),
         )
         .child(list);
@@ -438,16 +438,16 @@ fn content(world: &mut World) -> El {
                         .align_items(Align::Center)
                         .margin([0.0, 0.0, 14.0, 0.0])
                 })
-                .child(brass::badge("spellbook", 54.0))
+                .child(meridian::badge("spellbook", 54.0))
                 .child(
                     El::new()
                         .class("col")
                         .with_style(|s| s.gap(2.0))
-                        .child(display(name.clone(), 36.0, Colors::cream()))
+                        .child(display(name.clone(), 36.0, Colors::text()))
                         .child(text(
                             format!("{role} · {} trainer, teaches to {cap}", rank_name(tr.rank)),
                             16.0,
-                            Colors::brass_light(),
+                            Colors::accent_light(),
                         )),
                 ),
         )

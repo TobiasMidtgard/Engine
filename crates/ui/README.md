@@ -94,8 +94,11 @@ strategy HUD made from the kit (`kit_brass.png`) in a few seconds, without a 3D 
 
 Fonts are OFL-1.1, with their licenses next to them in `assets/fonts`: Inter (The Inter
 Project Authors), Alegreya Sans (The Alegreya Sans Project Authors) and Harbour Serif, a Latin
-subset of Playfair Display (The Playfair Display Project Authors), renamed as the OFL requires because
-"Playfair Display" is a Reserved Font Name, and Chakra Petch (The Chakra Petch Project Authors).
+subset of Playfair Display (The Playfair Display Project Authors), renamed as the OFL requires
+because "Playfair Display" is a Reserved Font Name, Chakra Petch (The Chakra Petch Project
+Authors), Alegreya (The Alegreya Project Authors) for books and letters, Caveat (The Caveat
+Project Authors) for handwriting, and Cinzel (The Cinzel Project Authors) for the meridian
+kit's titles.
 
 ## Quests
 

@@ -2,9 +2,10 @@
 //! bottom (the rules' vitals), name, level and progress top left, the time and the place top
 //! right with the quest followed under them, and the prompt for what is in reach.
 //!
-//! The screens play opens beside it: waiting and sleeping ([`wait`]), trade ([`trade`]) and
-//! training ([`train`]).
+//! The screens play opens beside it: waiting and sleeping ([`wait`]), trade ([`trade`]),
+//! training ([`train`]) and reading ([`book`]).
 
+pub mod book;
 pub mod trade;
 pub mod train;
 pub mod wait;
@@ -13,57 +14,52 @@ use engine::prelude::*;
 use engine_ui::color::Color;
 use engine_ui::data::UiData;
 use engine_ui::el::El;
-use engine_ui::kit::brass::{self, Colors};
+use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::{Node, Screen};
 use engine_ui::screens;
 use engine_ui::style::{Align, Corners, Justify, Pick, Position, pct};
 use engine_ui::widgets::{Bar, KeyHint};
 use serde_json::Value;
 
-/// A vital in a brass-rimmed lacquer capsule with its badge at the outer end (`left` puts the
-/// badge on the left).
-fn bar(bind: &str, max: &str, width: f32, c1: u32, c2: u32, icon: &str, left: bool) -> El {
+/// A vital: a slim bar on smoke with a hairline round it, its name in small capitals above
+/// its outer end (`left` puts the name at the left).
+fn bar(bind: &str, max: &str, width: f32, c1: u32, c2: u32, name: &str, left: bool) -> El {
     let track = El::new()
+        .class("bar_track")
         .with_style(move |s| {
             s.width(width)
-                .height(18.0)
-                .padding(3.0)
-                .radius(Corners::all(9.0))
-                .background(Color::hexa(0x0a1218d8))
-                .border(1.5, Colors::brass().fade(0.75))
+                .height(7.0)
+                .radius(Corners::all(1.0))
+                .background(Color::hexa(0x0b0c0ec8))
+                .border(1.0, Color::hexa(0xece6da30))
                 .shadow(engine_ui::style::Shadow::new(
-                    Color::hexa(0x00000090),
-                    8.0,
+                    Color::hexa(0x00000080),
+                    10.0,
                     2.0,
                 ))
         })
-        .child(
-            El::new()
-                .class("bar_track")
-                .with_style(|s| {
-                    s.width(pct(100.0))
-                        .height(12.0)
-                        .radius(Corners::all(6.0))
-                        .background(Color::hexa(0x00000060))
-                        .border(0.0, Color::TRANSPARENT)
-                })
-                .paint("bar")
-                .attach(
-                    "Bar",
-                    &Bar::bound(bind, max, Color::hex(c1), Color::hex(c2)),
-                ),
+        .paint("bar")
+        .attach(
+            "Bar",
+            &Bar::bound(bind, max, Color::hex(c1), Color::hex(c2)),
         );
-    let badge = El::icon(icon)
-        .with_style(|s| s.size(26.0, 26.0))
+    let label = El::text(name)
+        .text_style(|t| t.nowrap().shadow().caps(0.18))
+        .with_style(|s| {
+            s.font_size(11.0)
+                .font_family(engine_ui::text::TITLE_FONT)
+                .font_weight(700)
+                .color(Colors::text_dim())
+        })
         .pick_ignore();
-    let row = El::new()
-        .class("row")
-        .with_style(|s| s.gap(8.0).align_items(Align::Center));
-    if left {
-        row.child(badge).child(track)
-    } else {
-        row.child(track).child(badge)
-    }
+    El::new()
+        .class("col")
+        .with_style(move |s| {
+            s.gap(5.0)
+                .align_items(if left { Align::Start } else { Align::End })
+        })
+        .child(label)
+        .child(track)
 }
 
 fn vitals() -> El {
@@ -82,32 +78,32 @@ fn vitals() -> El {
             El::new()
                 .id("rpg_vitals")
                 .class("row")
-                .with_style(|s| s.gap(34.0).align_items(Align::Center))
+                .with_style(|s| s.gap(28.0).align_items(Align::End))
                 .child(bar(
                     "rpg.mana",
                     "rpg.mana_max",
-                    240.0,
-                    0x2c63c9,
-                    0x63a7ff,
-                    "potion_mana",
+                    220.0,
+                    0x34568f,
+                    0x7aa3dc,
+                    "Magic",
                     true,
                 ))
                 .child(bar(
                     "rpg.health",
                     "rpg.health_max",
-                    360.0,
-                    0x9e1f1f,
-                    0xe0503c,
-                    "heart",
+                    340.0,
+                    0x7e2420,
+                    0xc95a48,
+                    "Health",
                     true,
                 ))
                 .child(bar(
                     "rpg.stamina",
                     "rpg.stamina_max",
-                    240.0,
-                    0x2f7d3a,
-                    0x86d06a,
-                    "stamina",
+                    220.0,
+                    0x546f36,
+                    0xa3c27a,
+                    "Stamina",
                     false,
                 )),
         )
@@ -150,7 +146,7 @@ fn who() -> El {
                 .align_items(Align::Center)
                 .pick(Pick::Ignore)
         })
-        .child(brass::badge("star", 46.0))
+        .child(meridian::badge("star", 44.0))
         .child(
             El::new()
                 .class("col")
@@ -158,25 +154,34 @@ fn who() -> El {
                 .child(
                     El::text("{rpg.name}")
                         .text_style(|t| t.bold().nowrap().shadow())
-                        .with_style(|s| s.font_size(22.0).color(Colors::cream())),
+                        .with_style(|s| {
+                            s.font_size(20.0)
+                                .font_family(engine_ui::text::TITLE_FONT)
+                                .color(Colors::text())
+                        }),
                 )
                 .child(
                     El::text("Level {rpg.level}")
-                        .text_style(|t| t.nowrap().shadow())
-                        .with_style(|s| s.font_size(14.0).color(Colors::brass_light())),
+                        .text_style(|t| t.nowrap().shadow().caps(0.18))
+                        .with_style(|s| {
+                            s.font_size(11.0)
+                                .font_family(engine_ui::text::TITLE_FONT)
+                                .font_weight(700)
+                                .color(Colors::accent())
+                        }),
                 )
                 .child(
                     El::new()
                         .class("bar_track")
-                        .with_style(|s| s.width(170.0).height(6.0))
+                        .with_style(|s| s.width(170.0).height(4.0))
                         .paint("bar")
                         .attach(
                             "Bar",
                             &Bar::bound(
                                 "rpg.xp",
                                 "rpg.xp_max",
-                                Colors::brass_dark(),
-                                Colors::brass_light(),
+                                Colors::accent_dark(),
+                                Colors::accent_light(),
                             ),
                         ),
                 ),
@@ -197,23 +202,28 @@ fn when_where() -> El {
         })
         .child(
             El::text("{rpg.time}")
-                .text_style(|t| t.bold().nowrap().shadow().tabular())
-                .with_style(|s| s.font_size(30.0).color(Colors::cream())),
+                .text_style(|t| t.nowrap().shadow().tabular())
+                .with_style(|s| s.font_size(30.0).color(Colors::text())),
         )
         .child(
             El::text("{rpg.day}")
-                .text_style(|t| t.nowrap().shadow())
-                .with_style(|s| s.font_size(14.0).color(Colors::brass_light())),
+                .text_style(|t| t.nowrap().shadow().caps(0.18))
+                .with_style(|s| {
+                    s.font_size(11.0)
+                        .font_family(engine_ui::text::TITLE_FONT)
+                        .font_weight(700)
+                        .color(Colors::accent())
+                }),
         )
         .child(
             El::text("{rpg.place}")
                 .text_style(|t| t.nowrap().shadow())
-                .with_style(|s| s.font_size(14.0).color(Colors::cream_dim())),
+                .with_style(|s| s.font_size(14.0).color(Colors::text_dim())),
         )
 }
 
-/// The quest followed, under the time and place: a quest diamond and its title in the display
-/// serif, what to do next under it, a brass rule down its right edge.
+/// The quest followed, under the time and place: a quest diamond and its title in capitals,
+/// what to do next under it, a hairline in the accent down its right edge.
 fn quest() -> El {
     El::new()
         .id("rpg_quest")
@@ -236,8 +246,8 @@ fn quest() -> El {
                         .max_width(380.0)
                         .padding([10.0, 16.0, 12.0, 22.0])
                         .background(engine_ui::style::Fill::Linear {
-                            from: Color::hexa(0x0d182000),
-                            to: Color::hexa(0x0d1820b8),
+                            from: Color::hexa(0x0b0c0e00),
+                            to: Color::hexa(0x0b0c0ea8),
                             angle_deg: 0.0,
                         })
                         .align_items(Align::End)
@@ -250,9 +260,9 @@ fn quest() -> El {
                             El::text("{quest.title}")
                                 .text_style(|t| t.bold().shadow().nowrap())
                                 .with_style(|s| {
-                                    s.font_size(21.0)
-                                        .font_family(engine_ui::text::DISPLAY_FONT)
-                                        .color(Colors::brass_light())
+                                    s.font_size(18.0)
+                                        .font_family(engine_ui::text::TITLE_FONT)
+                                        .color(Colors::accent_light())
                                 }),
                         )
                         .child(
@@ -264,13 +274,13 @@ fn quest() -> El {
                 .child(
                     El::text("{quest.step}")
                         .text_style(|t| t.shadow().align(engine_ui::node::TextAlign::Right))
-                        .with_style(|s| s.font_size(17.0).color(Colors::cream()).max_width(340.0)),
+                        .with_style(|s| s.font_size(17.0).color(Colors::text()).max_width(340.0)),
                 ),
         )
         .child(El::new().with_style(|s| {
-            s.width(2.0).background(engine_ui::style::Fill::Linear {
-                from: Colors::brass_light(),
-                to: Colors::brass_dark().fade(0.0),
+            s.width(1.0).background(engine_ui::style::Fill::Linear {
+                from: Colors::accent_light(),
+                to: Colors::accent_dark().fade(0.0),
                 angle_deg: 90.0,
             })
         }))
@@ -294,9 +304,9 @@ fn prompt() -> El {
                 .with_style(|s| {
                     s.gap(12.0)
                         .padding([8.0, 18.0, 8.0, 10.0])
-                        .radius(Corners::all(999.0))
-                        .background(Color::hexa(0x0d1820c8))
-                        .border(1.0, Colors::brass().fade(0.5))
+                        .radius(Corners::all(2.0))
+                        .background(Color::hexa(0x0b0c0ed0))
+                        .border(1.0, Color::hexa(0xece6da30))
                         .align_items(Align::Center)
                         .opacity(0.0)
                         .transition(0.15)
@@ -317,7 +327,7 @@ fn prompt() -> El {
                 .child(
                     El::text("{rpg.prompt}")
                         .text_style(|t| t.semibold().nowrap())
-                        .with_style(|s| s.font_size(18.0).color(Colors::cream())),
+                        .with_style(|s| s.font_size(18.0).color(Colors::text())),
                 ),
         )
 }
@@ -421,8 +431,16 @@ pub fn register(app: &mut App) {
     wait::register(app);
     trade::register(app);
     train::register(app);
+    book::register(app);
     app.add_systems(
         Update,
-        (wait::update, trade::update, train::update).after(crate::flow::keys),
+        (
+            wait::update,
+            trade::update,
+            train::update,
+            book::update,
+            book::on_read,
+        )
+            .after(crate::flow::keys),
     );
 }

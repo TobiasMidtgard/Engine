@@ -229,8 +229,8 @@ fn main() {
         .init_resource::<flow::MenuPause>()
         .init_resource::<mirror::InvMirror>()
         .init_resource::<saves::Playtime>();
-    // The look: parchment, brass and a display serif.
-    engine_ui::kit::brass::install(&mut app.world.resource_mut::<engine_ui::Theme>());
+    // The look: meridian (smoke, ivory, one accent from the city; brass stays Brightsund's).
+    engine_ui::kit::use_preset(&mut app.world, engine_ui::kit::Preset::Meridian);
     screens::register(&mut app);
     saves::register(&mut app);
     map::register(&mut app);

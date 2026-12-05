@@ -347,6 +347,74 @@ pub(crate) fn chevron(ctx: &mut DrawCtx, tip: Vec2, dir: Vec2, size: f32, color:
 
 // --------------------------------------------------------------------------------- compass
 
+/// The compass strip's colors and faces: brass and lacquer, or (in the meridian kit) smoke,
+/// ivory hairlines and inscriptional capitals, north in the city's accent.
+struct CompassLook {
+    backing: Color,
+    depth: f32,
+    line: Color,
+    line_alpha: f32,
+    line_w: f32,
+    tick: Color,
+    cardinal: Color,
+    cardinal_size: f32,
+    north: Color,
+    north_glow: bool,
+    inter: Color,
+    inter_size: f32,
+    font: &'static str,
+    readout_font: &'static str,
+    readout_italic: bool,
+    glow: Color,
+    notch: Color,
+}
+
+impl CompassLook {
+    fn of(world: &World) -> Self {
+        if crate::kit::active(world) == crate::kit::Preset::Meridian {
+            use crate::kit::meridian::Colors as M;
+            return Self {
+                backing: Color::hex(0x0b0c0e),
+                depth: 0.55,
+                line: M::text(),
+                line_alpha: 0.38,
+                line_w: 1.0,
+                tick: M::text(),
+                cardinal: M::text(),
+                cardinal_size: 17.0,
+                north: M::accent_light(),
+                north_glow: false,
+                inter: M::text_dim(),
+                inter_size: 11.0,
+                font: crate::text::TITLE_FONT,
+                readout_font: crate::text::TITLE_FONT,
+                readout_italic: false,
+                glow: M::accent(),
+                notch: M::accent_light(),
+            };
+        }
+        Self {
+            backing: Colors::lacquer_bottom(),
+            depth: 0.82,
+            line: Colors::brass(),
+            line_alpha: 0.9,
+            line_w: 1.3,
+            tick: Colors::brass_light(),
+            cardinal: Colors::brass_light(),
+            cardinal_size: 21.0,
+            north: Color::hex(0xff8a6a),
+            north_glow: true,
+            inter: Colors::cream_dim(),
+            inter_size: 13.0,
+            font: DISPLAY_CAPS_FONT,
+            readout_font: DISPLAY_FONT,
+            readout_italic: true,
+            glow: Colors::brass(),
+            notch: Colors::brass(),
+        }
+    }
+}
+
 fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let Some(c) = world.get::<WorldCompass>(e).cloned() else {
         return;
@@ -398,10 +466,11 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
 
     // Lacquer backing, darkest in the middle, gone at the ends; brass hairlines above and
     // below that fade the same way.
-    let lacquer = Colors::lacquer_bottom();
+    let look = CompassLook::of(world);
+    let lacquer = look.backing;
     for (x0, from_c, to_c) in [
-        (r.x, lacquer.with_alpha(0.0), lacquer.with_alpha(0.82)),
-        (cx, lacquer.with_alpha(0.82), lacquer.with_alpha(0.0)),
+        (r.x, lacquer.with_alpha(0.0), lacquer.with_alpha(look.depth)),
+        (cx, lacquer.with_alpha(look.depth), lacquer.with_alpha(0.0)),
     ] {
         ctx.rect_fill(
             Rect::new(x0, top, r.w * 0.5, strip_h),
@@ -415,14 +484,14 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             Color::TRANSPARENT,
         );
         for (y, k) in [(top, 1.0), (top + strip_h - 1.2 * px, 0.7)] {
-            let brass = Colors::brass();
+            let brass = look.line;
             let (a, b) = if x0 < cx {
-                (brass.with_alpha(0.0), brass.with_alpha(0.9 * k))
+                (brass.with_alpha(0.0), brass.with_alpha(look.line_alpha * k))
             } else {
-                (brass.with_alpha(0.9 * k), brass.with_alpha(0.0))
+                (brass.with_alpha(look.line_alpha * k), brass.with_alpha(0.0))
             };
             ctx.rect_fill(
-                Rect::new(x0, y, r.w * 0.5, 1.3 * px),
+                Rect::new(x0, y, r.w * 0.5, look.line_w * px),
                 Fill::Linear {
                     from: a,
                     to: b,
@@ -461,7 +530,7 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             ctx.faded(a, |ctx| {
                 if label.is_none() {
                     let len = [3.0, 6.0][major] * px;
-                    let col = Colors::brass_light().with_alpha([0.28, 0.5][major]);
+                    let col = look.tick.with_alpha([0.28, 0.5][major]);
                     for (y0, s) in [(top + 2.0 * px, 1.0), (top + strip_h - 2.0 * px, -1.0)] {
                         ctx.line(
                             Vec2::new(x, y0),
@@ -476,7 +545,7 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 let l = label.unwrap_or("");
                 if major == 3 {
                     let north = l == "N";
-                    if north {
+                    if north && look.north_glow {
                         ctx.glow(
                             Vec2::new(x, mid_y),
                             18.0 * px,
@@ -487,14 +556,10 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                     words(
                         ctx,
                         l,
-                        21.0,
+                        look.cardinal_size,
                         700,
-                        if north {
-                            Color::hex(0xff8a6a)
-                        } else {
-                            Colors::brass_light()
-                        },
-                        Some(DISPLAY_CAPS_FONT),
+                        if north { look.north } else { look.cardinal },
+                        Some(look.font),
                         false,
                         Vec2::new(x, mid_y + 1.0 * px),
                         Vec2::splat(0.5),
@@ -503,10 +568,10 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                     words(
                         ctx,
                         l,
-                        13.0,
+                        look.inter_size,
                         700,
-                        Colors::cream_dim(),
-                        Some(DISPLAY_CAPS_FONT),
+                        look.inter,
+                        Some(look.font),
                         false,
                         Vec2::new(x, mid_y + 1.0 * px),
                         Vec2::splat(0.5),
@@ -530,7 +595,7 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             ctx.icon(
                 icon,
                 Rect::new(x - size * 0.5, mid_y - size * 0.5, size, size),
-                Colors::brass_light(),
+                look.cardinal,
             );
         });
         if d.abs() < 7.0 && named.as_ref().is_none_or(|n| d.abs() < n.0) {
@@ -559,7 +624,7 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             ctx.glow(
                 Vec2::new(x, mid_y),
                 22.0 * px,
-                Colors::brass().with_alpha(0.55 * pulse),
+                look.glow.with_alpha(0.55 * pulse),
                 1.4,
             );
             let size = 24.0 * px;
@@ -575,7 +640,7 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                     Vec2::new(x + dir * 19.0 * px, mid_y),
                     Vec2::new(dir, 0.0),
                     7.0 * px,
-                    Colors::brass_light(),
+                    look.cardinal,
                 );
             }
             if readout.as_ref().is_none_or(|r| dist < r.1) {
@@ -599,13 +664,13 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         Vec2::new(cx, top + 5.0 * px),
         Vec2::new(0.0, 1.0),
         7.0 * px,
-        Colors::brass(),
+        look.notch,
     );
     ctx.line(
         Vec2::new(cx, top + 5.0 * px),
         Vec2::new(cx, top + strip_h - 3.0 * px),
-        1.2 * px,
-        Colors::brass().with_alpha(0.55),
+        1.0 * px,
+        look.notch.with_alpha(0.55),
         0.0,
     );
 
@@ -619,8 +684,8 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             &format_distance(dist),
             15.0,
             700,
-            Colors::brass_light(),
-            Some(DISPLAY_FONT),
+            look.cardinal,
+            Some(look.readout_font),
             false,
             Vec2::new(x, below),
             Vec2::new(0.5, 0.0),
@@ -635,7 +700,7 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 ),
                 Vec2::new(0.0, if up { -1.0 } else { 1.0 }),
                 6.0 * px,
-                Colors::brass_light(),
+                look.cardinal,
             );
         }
     } else if let Some((_, name, x)) = named {
@@ -644,9 +709,9 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             &name,
             14.0,
             600,
-            Colors::cream_dim(),
-            Some(DISPLAY_FONT),
-            true,
+            look.inter,
+            Some(look.readout_font),
+            look.readout_italic,
             Vec2::new(x, below),
             Vec2::new(0.5, 0.0),
         );
@@ -989,6 +1054,133 @@ pub(crate) fn outline(
     }
 }
 
+/// The features' names. Grounds (a lane, a yard, a compound) are named on the ground in
+/// upright ink; a roof large enough on the sheet carries its name in cream, a smaller one in
+/// ink under its eaves. Names that would run into one already written are left off, the
+/// grounds first and then the larger roofs, so zooming in brings the small houses' names.
+fn feature_labels(ctx: &mut DrawCtx, features: &[MapFeature], fr: &Frame, sheet: Rect) {
+    let px = ctx.px;
+    let mut named: Vec<(&MapFeature, f32)> = features
+        .iter()
+        .filter(|f| !f.label.is_empty())
+        .map(|f| {
+            let size = match &f.shape {
+                Shape::Box { half, .. } => half[0] * half[1],
+                Shape::Dot { radius, .. } => radius * radius,
+                Shape::Line { .. } => 0.0,
+            };
+            let ground = if f.kind == FeatureKind::Building {
+                0.0
+            } else {
+                1e6
+            };
+            (f, ground + size)
+        })
+        .collect();
+    named.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut taken: Vec<Rect> = Vec::new();
+    let inner = sheet.inflate(-24.0 * px);
+    for (f, _) in named {
+        let Some(m) = feature_middle(f) else {
+            continue;
+        };
+        let c = fr.at(m[0], m[1]);
+        if !inner.contains(c) {
+            continue;
+        }
+        let building = f.kind == FeatureKind::Building;
+        let (size, weight, italic) = if building {
+            (12.5, 600, true)
+        } else {
+            (15.0, 700, false)
+        };
+        let spec = TextSpec {
+            text: f.label.clone(),
+            size: size * px,
+            weight,
+            italic,
+            wrap: false,
+            rich: false,
+            family: Some(DISPLAY_FONT.to_string()),
+            ..Default::default()
+        };
+        let wh = ctx.measure(&spec);
+        // Where it goes: on the roof when it fits there, else under it.
+        let (at, anchor, on_roof) = match (&f.shape, building) {
+            (Shape::Box { half, yaw, .. }, true) => {
+                let axis = Vec2::new(yaw.cos(), -yaw.sin());
+                let normal = Vec2::new(-axis.y, axis.x);
+                let h = Vec2::new(half[0], half[1]) * fr.scale;
+                // The roof's upright box on the sheet, and the widest level band through it.
+                let ext = Vec2::new(
+                    axis.x.abs() * h.x + normal.x.abs() * h.y,
+                    axis.y.abs() * h.x + normal.y.abs() * h.y,
+                );
+                if h.x.min(h.y) < 4.0 * px {
+                    // A speck at this zoom: no name yet.
+                    continue;
+                }
+                // Fits when the name's corners all lie on the roof, inside its eaves.
+                let fits = [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
+                    .iter()
+                    .all(|(sx, sy)| {
+                        let d = Vec2::new(sx * (wh.x * 0.5 + 3.0 * px), sy * wh.y * 0.45);
+                        d.dot(axis).abs() <= h.x - 2.0 * px && d.dot(normal).abs() <= h.y - 2.0 * px
+                    });
+                if fits {
+                    (c, Vec2::splat(0.5), true)
+                } else {
+                    (
+                        Vec2::new(c.x, c.y + ext.y + 3.0 * px),
+                        Vec2::new(0.5, 0.0),
+                        false,
+                    )
+                }
+            }
+            _ => (c, Vec2::splat(0.5), false),
+        };
+        let bx = Rect::new(at.x - wh.x * anchor.x, at.y - wh.y * anchor.y, wh.x, wh.y);
+        if !inner.contains(Vec2::new(bx.x, bx.y))
+            || !inner.contains(Vec2::new(bx.x + bx.w, bx.y + bx.h))
+            || taken.iter().any(|t| !t.intersect(&bx).is_empty())
+        {
+            continue;
+        }
+        taken.push(bx.inflate(2.0 * px));
+        let ink_color = if on_roof {
+            Colors::cream()
+        } else {
+            // A paper halo keeps an ink name readable over roofs, furrows and trees.
+            let halo = Colors::paper_top().with_alpha(0.78);
+            for d in [
+                Vec2::new(-1.0, -1.0),
+                Vec2::new(1.0, -1.0),
+                Vec2::new(-1.0, 1.0),
+                Vec2::new(1.0, 1.0),
+                Vec2::new(0.0, 1.6),
+            ] {
+                ctx.text_spec(
+                    &TextSpec {
+                        color: halo,
+                        ..spec.clone()
+                    },
+                    at + d * 1.3 * px,
+                    anchor,
+                );
+            }
+            ink::line()
+        };
+        ctx.text_spec(
+            &TextSpec {
+                color: ink_color,
+                ..spec
+            },
+            at,
+            anchor,
+        );
+    }
+}
+
 fn feature_middle(f: &MapFeature) -> Option<[f64; 2]> {
     match &f.shape {
         Shape::Box { center, .. } => Some(*center),
@@ -1140,21 +1332,7 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 draw_feature(ctx, f, &fr);
             }
         }
-        for f in map.features.iter().filter(|f| !f.label.is_empty()) {
-            if let Some(m) = feature_middle(f) {
-                words(
-                    ctx,
-                    &f.label,
-                    13.0,
-                    600,
-                    Colors::cream(),
-                    Some(DISPLAY_FONT),
-                    true,
-                    fr.at(m[0], m[1]),
-                    Vec2::splat(0.5),
-                );
-            }
-        }
+        feature_labels(ctx, &map.features, &fr, r);
 
         // Named places.
         for p in map.places.iter().filter(|p| p.discovered) {
