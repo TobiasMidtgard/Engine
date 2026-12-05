@@ -11,8 +11,8 @@ use engine_core::time::TimeSource;
 use engine_render::prelude::*;
 use engine_render::{RenderDisabled, capture_now};
 use engine_terrain::{
-    FlatPad, OverlayPaint, PathWear, PlanetTerrain, TerrainPlugin, WorldKind, WorldRecipe,
-    WornGround, demo,
+    FlatPad, OverlayPaint, OverlayWater, PathWear, PlanetTerrain, TerrainPlugin, WorldKind,
+    WorldRecipe, WornGround, demo,
 };
 use engine_world::{PrecipitationKind, SimulationFocus, SurfaceLayers, WeatherState};
 
@@ -156,6 +156,9 @@ enum Dig {
     Cellar,
     /// A mine's mouth in a hillside: a timbered tunnel into the slope.
     Cave,
+    /// A mill race on the hand-made ground: a headrace nearly level along a falling meadow, a
+    /// wheel pit where it drops, and the tailrace below, all with their water.
+    Race,
 }
 
 /// A path walked `passes` times along a line of (meters ahead of the eye, meters to its
@@ -255,6 +258,28 @@ fn views() -> Vec<View> {
             sun: (175.0, 32.0),
             fov: 50.0,
             dig: Dig::Cave,
+            ..BASE
+        },
+        View {
+            name: "race",
+            eye: DVec3::new(250.0, 0.0, -158.0),
+            above_ground: Some(3.2),
+            target: DVec3::new(230.0, 0.0, -138.0),
+            target_above_ground: Some(-0.5),
+            sun: (200.0, 38.0),
+            fov: 55.0,
+            dig: Dig::Race,
+            ..BASE
+        },
+        View {
+            name: "race_far",
+            eye: DVec3::new(186.0, 0.0, -78.0),
+            above_ground: Some(4.0),
+            target: DVec3::new(246.0, 0.0, -150.0),
+            target_above_ground: Some(-2.0),
+            sun: (200.0, 38.0),
+            fov: 55.0,
+            dig: Dig::Race,
             ..BASE
         },
         View {
@@ -1218,6 +1243,190 @@ fn painted_ground(x: f64, z: f64) -> Option<OverlayPaint> {
 /// sodium-lit side streets every 80 m, a lamp every 40 m, thinning out toward a ragged edge.
 /// With `NO_CITY=1` the terrain doesn't see them (a before picture): each is registered
 /// below the lamps' threshold, with its color scaled so the renderer lights the same.
+/// A hillside falling east, 1 in 20, for the race to run along.
+fn race_meadow(x: f64, z: f64) -> f64 {
+    painted_height(x, z) * 0.5 - (x - 180.0) * 0.05
+}
+
+/// A mill race laid on a hand-made ground: water levels along it (the headrace falls 1 in
+/// 2,000 to the wheel, drops `head_m` into the pit, the tailrace falls 1 in 1,000), the
+/// ground clamped between a cutting and an embankment around the channel.
+struct Race {
+    points: Vec<DVec2>,
+    /// Water level at each point, world y; distance along at each point.
+    level: Vec<f64>,
+    along: Vec<f64>,
+    /// Distance along of the wheel, and of the pit's head wall where the water falls; the
+    /// pit's length and its floor under the tail water.
+    wheel_s: f64,
+    drop_s: f64,
+    /// The banks' top round the pit: above the head water.
+    pit_top: f64,
+    pit: (f64, f64),
+    half: f64,
+    depth: f64,
+}
+
+impl Race {
+    fn meadow() -> Self {
+        // The headrace along the hillside's contour, the wheel where it turns down the slope,
+        // the tailrace down to the bottom.
+        let pts = [
+            DVec2::new(196.0, 60.0),
+            DVec2::new(199.0, -40.0),
+            DVec2::new(204.0, -112.0),
+            DVec2::new(216.0, -132.0),
+            DVec2::new(232.0, -140.0),
+            DVec2::new(252.0, -146.0),
+            DVec2::new(290.0, -150.0),
+            DVec2::new(340.0, -150.0),
+        ];
+        let wheel = 4;
+        // Dense, every meter or so (straight between the points: a race is dug straight).
+        let mut points = vec![pts[0]];
+        let mut wheel_k = 0;
+        for i in 0..pts.len() - 1 {
+            let n = (pts[i].distance(pts[i + 1]) / 1.0).ceil() as usize;
+            for k in 1..=n {
+                points.push(pts[i].lerp(pts[i + 1], k as f64 / n as f64));
+            }
+            if i + 1 == wheel {
+                wheel_k = points.len() - 1;
+            }
+        }
+        let mut along = vec![0.0];
+        for w in points.windows(2) {
+            along.push(along.last().unwrap() + w[0].distance(w[1]));
+        }
+        let wheel_s = along[wheel_k];
+        let pit = (6.0, 1.3);
+        // The headrace falls 1 in 2,000 from its intake to the pit's head wall, where it pours
+        // onto the wheel; the tail water in the pit and below falls 1 in 1,000, and as fast as
+        // the ground where it falls faster (a tailrace runs off).
+        let drop_k = along.partition_point(|&a| a < wheel_s - pit.0 * 0.5);
+        let head = 2.4;
+        let mut level = Vec::with_capacity(points.len());
+        for (k, p) in points.iter().enumerate() {
+            let ground = race_meadow(p.x, p.y);
+            let l = if k == 0 {
+                ground - 0.5
+            } else if k == drop_k {
+                level[k - 1] - head
+            } else if k < drop_k {
+                level[k - 1] - (along[k] - along[k - 1]) / 2000.0
+            } else {
+                f64::min(
+                    level[k - 1] - (along[k] - along[k - 1]) / 1000.0,
+                    ground - 0.6,
+                )
+            };
+            level.push(l);
+        }
+        let (drop_s, pit_top) = (along[drop_k], level[drop_k - 1] + 0.4);
+        Self {
+            points,
+            level,
+            along,
+            wheel_s,
+            drop_s,
+            pit_top,
+            pit,
+            half: 1.4,
+            depth: 0.8,
+        }
+    }
+
+    /// Distance from the race's line, distance along it, its water level there and its way.
+    fn nearest(&self, x: f64, z: f64) -> (f64, f64, f64, DVec2) {
+        let p = DVec2::new(x, z);
+        let mut best = (f64::MAX, 0.0, 0.0, DVec2::X);
+        for k in 0..self.points.len() - 1 {
+            let (a, b) = (self.points[k], self.points[k + 1]);
+            let ab = b - a;
+            let t = ((p - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            let d = (a + ab * t).distance(p);
+            if d < best.0 {
+                let s = self.along[k] + t * (self.along[k + 1] - self.along[k]);
+                // The level steps at the pit's head wall, not between the points around it.
+                let level = if (s - self.drop_s).abs() < 1.5 {
+                    if s < self.drop_s {
+                        self.level[k]
+                    } else {
+                        self.level[k + 1]
+                    }
+                } else {
+                    self.level[k] + t * (self.level[k + 1] - self.level[k])
+                };
+                best = (d, s, level, ab.normalize_or_zero());
+            }
+        }
+        best
+    }
+
+    /// The ground with the race dug into it (and banked up where the ground falls away).
+    fn height(&self, x: f64, z: f64, ground: f64) -> f64 {
+        let (d, s, level, _) = self.nearest(x, z);
+        if d > 60.0 {
+            return ground;
+        }
+        let in_pit = (s - self.wheel_s).abs() < self.pit.0 * 0.5;
+        let floor = if in_pit {
+            // The pit's floor, under the tail water.
+            let tail = self.level[self.along.partition_point(|&a| a < self.drop_s + 0.5)];
+            tail - self.pit.1
+        } else {
+            level - self.depth
+        };
+        if d < self.half {
+            // A flat floor with the walls' foot rounded off.
+            return floor + 0.15 * (d / self.half).powi(4);
+        }
+        // Cut no steeper than 1:1 above the bank's top, bank up to it beside the channel and
+        // slope the bank's back down 1 in 1.7.
+        let top = if in_pit { self.pit_top } else { level + 0.35 };
+        let out = d - self.half;
+        let hi = top + out;
+        let lo = top - (out - 1.6).max(0.0) * 0.6;
+        ground.clamp(lo, hi)
+    }
+
+    fn water(&self, x: f64, z: f64) -> Option<OverlayWater> {
+        let (d, s, level, way) = self.nearest(x, z);
+        if d > self.half + 2.5 {
+            return None;
+        }
+        // Faster down the last stretch before the wheel and spilling into the pit.
+        let speed = if s < self.drop_s && s > self.drop_s - 20.0 {
+            1.4
+        } else {
+            0.7
+        };
+        Some(OverlayWater {
+            level,
+            reach: (1.0 - ((d - self.half - 0.5) / 2.0).clamp(0.0, 1.0)) as f32,
+            flow: way * speed,
+        })
+    }
+
+    fn paint(&self, x: f64, z: f64) -> Option<OverlayPaint> {
+        let (d, s, _, _) = self.nearest(x, z);
+        let in_pit = (s - self.wheel_s).abs() < self.pit.0 * 0.5;
+        if d < self.half + 0.3 {
+            // Stone in the pit, mud on the race's floor.
+            return Some(if in_pit {
+                OverlayPaint::layer("rock", 1.0)
+            } else {
+                OverlayPaint::layer("mud", 1.0).tinted([0.12, 0.10, 0.07], 0.5)
+            });
+        }
+        if d < self.half + 2.2 {
+            // The trodden bank.
+            return Some(OverlayPaint::layer("dirt", 0.7).tinted([0.16, 0.13, 0.08], 0.3));
+        }
+        Some(OverlayPaint::layer("grass", 1.0).tinted([0.08, 0.15, 0.035], 0.6))
+    }
+}
+
 /// The spot within `reach` meters of `around` (looked at every `step`) whose slope is nearest `degrees` and most even over the
 /// 12 m around it: the spot on the ground, the way uphill (level; any way on flat ground)
 /// and the slope, degrees.
@@ -1279,6 +1488,109 @@ fn find_slope(
         best.1.x, best.1.y, best.1.z, best.3
     );
     (best.1, best.2, best.3)
+}
+
+/// The race's wheel turning in its pit, and the pit's stone walls (the game builds its own;
+/// these show the scale).
+fn race_props(app: &mut App, race: &Race) {
+    use engine_render::{MaterialPreset, MeshRenderer, Shape, StandardMaterial};
+    let k = race.along.partition_point(|&a| a < race.wheel_s);
+    let (c, way) = (
+        race.points[k],
+        (race.points[k + 1] - race.points[k.saturating_sub(1)]).normalize(),
+    );
+    let across = DVec2::new(-way.y, way.x);
+    let tail = race.level[race.along.partition_point(|&a| a < race.drop_s + 0.5)];
+    let floor = tail - race.pit.1;
+    let top = race.pit_top + 0.3;
+    let (f, r) = (
+        DVec3::new(way.x, 0.0, way.y),
+        DVec3::new(across.x, 0.0, across.y),
+    );
+    let rotation = Quat::from_mat3(&Mat3::from_cols(r.as_vec3(), Vec3::Y, f.as_vec3()));
+    let at = |x: f64, y: f64, z: f64| DVec3::new(c.x, 0.0, c.y) + r * x + DVec3::Y * y + f * z;
+    let stone = StandardMaterial {
+        base_color: [0.6, 0.57, 0.52, 1.0],
+        perceptual_roughness: 0.9,
+        ..StandardMaterial::preset(MaterialPreset::Cobblestone).with_triplanar()
+    };
+    let timber = StandardMaterial {
+        base_color: [0.42, 0.33, 0.24, 1.0],
+        ..StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar()
+    };
+    let mut put = |p: DVec3, rot: Quat, shape: Shape, m: StandardMaterial| {
+        app.world.spawn((
+            Transform::from_translation(p).with_rotation(rot),
+            MeshRenderer::new(shape, m),
+        ));
+    };
+    // The pit's walls, from below its floor to above the banks.
+    let len = race.pit.0 + 1.0;
+    for side in [-1.0, 1.0] {
+        let x = side * (race.half + 0.25);
+        put(
+            at(x, (floor - 0.5 + top) * 0.5, 0.0),
+            rotation,
+            Shape::Cuboid {
+                size: [0.5, (top - floor + 0.5) as f32, len as f32],
+            },
+            stone,
+        );
+    }
+    // The wheel: 4 m across, a meter wide, sixteen paddles, its foot just off the pit's floor.
+    let radius = 1.9;
+    let hub = at(0.0, floor + 0.3 + radius, 0.4);
+    let axis = rotation * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    for side in [-0.48, 0.48] {
+        put(
+            hub + r * side,
+            axis,
+            Shape::Torus {
+                radius: radius as f32,
+                tube: 0.07,
+                segments: 48,
+            },
+            timber,
+        );
+    }
+    put(
+        hub,
+        axis,
+        Shape::Cylinder {
+            radius: 0.16,
+            height: 2.0 * race.half as f32 + 1.0,
+            segments: 16,
+        },
+        timber,
+    );
+    for i in 0..16 {
+        let a = i as f32 / 16.0 * std::f32::consts::TAU + 0.1;
+        let spin = rotation * Quat::from_rotation_x(a);
+        let p = hub + (spin * Vec3::new(0.0, 0.0, radius as f32 - 0.25)).as_dvec3();
+        put(
+            p,
+            spin,
+            Shape::Cuboid {
+                size: [1.0, 0.06, 0.5],
+            },
+            timber,
+        );
+        // Spokes, every other paddle.
+        if i % 2 == 0 {
+            for side in [-0.45, 0.45] {
+                let q =
+                    hub + r * side + (spin * Vec3::new(0.0, 0.0, radius as f32 * 0.5)).as_dvec3();
+                put(
+                    q,
+                    spin,
+                    Shape::Cuboid {
+                        size: [0.08, 0.08, radius as f32],
+                    },
+                    timber,
+                );
+            }
+        }
+    }
 }
 
 /// Builds a [`Dig`] on the ground near `around`, and returns the eye and target to see it from.
@@ -1360,7 +1672,7 @@ fn dig(app: &mut App, ground: &engine_world::Ground, kind: Dig, around: DVec3) -
         ));
     };
     match kind {
-        Dig::None => (around, around),
+        Dig::None | Dig::Race => (around, around),
         Dig::Cellar => {
             // The stairwell (2 m wide, from 3 m down to half a meter up, 5.2 m long) and the
             // cellar under the ground past its door.
@@ -1646,7 +1958,19 @@ fn build(view: &View, size: (u32, u32)) -> App {
     if std::env::var_os("NO_ROCKS").is_some() {
         planet.rocks.per_100m2 = 0.0;
     }
-    let planet = if view.painted {
+    let planet = if view.dig == Dig::Race {
+        let race = std::sync::Arc::new(Race::meadow());
+        let (r1, r2) = (race.clone(), race.clone());
+        planet
+            .with_overlay(600.0, 300.0, move |x, z| r1.height(x, z, race_meadow(x, z)))
+            .with_overlay_paint(move |x, z| r2.paint(x, z))
+            .with_overlay_water(move |x, z| {
+                if std::env::var_os("NO_WATER").is_some() {
+                    return None;
+                }
+                race.water(x, z)
+            })
+    } else if view.painted {
         planet
             .with_overlay(400.0, 300.0, painted_height)
             .with_overlay_paint(painted_ground)
@@ -1869,7 +2193,9 @@ fn main() {
         if view.steps {
             walk_steps(&mut app, &place);
         }
-        if view.dig != Dig::None {
+        if view.dig == Dig::Race {
+            race_props(&mut app, &Race::meadow());
+        } else if view.dig != Dig::None {
             (eye, target) = dig(&mut app, &ground, view.dig, view.eye);
         }
         if (!view.paths.is_empty() || !view.places.is_empty())

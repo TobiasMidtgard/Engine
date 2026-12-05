@@ -48,8 +48,8 @@ pub use landmarks::{Landmark, LandmarkField, LandmarkKind, landmarks_near};
 pub use paint_map::{PaintMap, paint_footprint};
 pub use palette::TerrainPalette;
 pub use shape::{
-    Climate, FlatPad, HeightOverlay, OverlayPaintFn, PlanetShape, ShapeSample, dir_from_lat_lon,
-    lat_lon_from_dir,
+    Climate, FlatPad, HeightOverlay, OverlayPaintFn, OverlayWater, OverlayWaterFn, PlanetShape,
+    ShapeSample, dir_from_lat_lon, lat_lon_from_dir,
 };
 pub use wear::{PathWear, TrailWalk, WearSettings, WornGround};
 pub use worlds::{WorldKind, WorldRecipe};
@@ -256,6 +256,35 @@ impl PlanetTerrain {
             Some(overlay) => overlay.paint = Some(std::sync::Arc::new(paint)),
             None => engine_core::log::warn!("with_overlay_paint needs with_overlay first"),
         }
+        self
+    }
+
+    /// Water on the hand-made ground of [`with_overlay`](Self::with_overlay): `water(x, z)`
+    /// returns the surface (world y, the frame of the height), how far it reaches and its
+    /// current at world `(x, z)`, or `None` where there is none near. Rivers, mill races,
+    /// ponds: the overlay's ground carves the channel, this fills it. The terrain draws it as
+    /// it draws its own rivers (the water shows where it reaches and stands above the ground,
+    /// so the banks draw the shore), and the world's `Water` answers from it, so people wade
+    /// and swim and things float. The planet's own rivers stay out of the overlay. Call it
+    /// after `with_overlay`.
+    ///
+    /// ```ignore
+    /// let terrain = PlanetTerrain::earthlike(7)
+    ///     .with_pad(FlatPad::default())
+    ///     .with_overlay(20_000.0, 6_000.0, |x, z| valley_height(x, z))
+    ///     .with_overlay_water(|x, z| {
+    ///         let (level, reach, flow) = river_at(x, z)?;
+    ///         Some(OverlayWater { level, reach, flow })
+    ///     });
+    /// ```
+    pub fn with_overlay_water(
+        mut self,
+        water: impl Fn(f64, f64) -> Option<OverlayWater> + Send + Sync + 'static,
+    ) -> Self {
+        if self.shape.overlay.is_none() {
+            engine_core::log::warn!("with_overlay_water needs with_overlay first");
+        }
+        self.shape.overlay_water = Some(OverlayWaterFn(std::sync::Arc::new(water)));
         self
     }
 
@@ -1846,6 +1875,79 @@ mod tests {
         let edge = at(-9_500.0, 0.0);
         assert!(edge.paint.1 > 0.0 && edge.paint.1 < 1.0, "{}", edge.paint.1);
         assert_eq!(at(-12_000.0, 0.0).paint.1, 0.0);
+    }
+
+    /// A hand-made ground's water fills its channel: drawn (the vertices carry its level and
+    /// reach) and answered by the world's water, with its current, and nowhere else.
+    #[test]
+    fn overlay_water_fills_its_channel() {
+        let mut app = App::new();
+        app.add_plugins(engine_world::WorldPlugin)
+            .add_plugins(TerrainPlugin);
+        let pad = FlatPad::default();
+        // A ditch 4 m wide and 2 m deep running north, half full.
+        let ground = |x: f64, _z: f64| 5.0 - 2.0 * (1.0 - (x / 2.0).powi(2)).max(0.0);
+        let t = PlanetTerrain::earthlike(3)
+            .with_radius(6_371_000.0)
+            .with_pad(pad)
+            .with_overlay(8_000.0, 3_000.0, ground)
+            .with_overlay_water(|x, _z| {
+                (x.abs() < 10.0).then_some(OverlayWater {
+                    level: 4.0,
+                    reach: 1.0,
+                    flow: engine_core::math::DVec2::new(0.0, 0.8),
+                })
+            });
+        let shape = t.shape.clone();
+        let tf = t.home_transform(pad);
+        app.world.spawn((tf, t));
+        app.world.spawn((
+            Transform::from_xyz(0.0, 2.0, 0.0),
+            engine_world::SimulationFocus::default(),
+        ));
+        app.update_n(2);
+        let water = app.world.resource::<engine_world::Water>().clone();
+        let w = water
+            .sample(DVec3::new(0.0, 3.5, 30.0))
+            .expect("water in the ditch");
+        assert!(
+            (w.surface_height - 4.0).abs() < 0.02,
+            "{}",
+            w.surface_height
+        );
+        assert!((w.depth - 1.0).abs() < 0.05, "{}", w.depth);
+        assert!(
+            (w.velocity - Vec3::new(0.0, 0.0, 0.8)).length() < 0.01,
+            "{}",
+            w.velocity
+        );
+        // The banks stand out of it, and beyond its reach there is none at all.
+        assert!(water.sample(DVec3::new(6.0, 5.5, 30.0)).is_none());
+        assert!(water.sample(DVec3::new(30.0, 5.5, 30.0)).is_none());
+
+        let src = ChunkSource {
+            map: SurfaceMap::new(TerrainDomain::Sphere, shape.radius_m),
+            shape: std::sync::Arc::new(shape),
+            edits: std::sync::Arc::new(EditLayer::default()),
+            ocean_surface: true,
+            cuts: Default::default(),
+        };
+        let inv = tf.rotation.as_dquat().inverse();
+        let at = |x: f64, z: f64| {
+            let local = inv * (DVec3::new(x, 5.0, z) - tf.translation);
+            let (dir, up, base) = src.map.locate(local).unwrap();
+            src.sample(base, up, dir, 0.0)
+        };
+        let mid = at(0.0, 30.0);
+        assert!(mid.water_near > 0.99 && mid.water > 0.99, "{mid:?}");
+        let home_m = pad.height_m;
+        assert!(
+            (mid.water_level_m - (4.0 + home_m)).abs() < 0.05,
+            "{} over {}",
+            mid.water_level_m,
+            mid.height
+        );
+        assert_eq!(at(30.0, 30.0).water_near, 0.0);
     }
 
     /// Far patches show hand-made ground as the mean over each vertex's cell: covers changing

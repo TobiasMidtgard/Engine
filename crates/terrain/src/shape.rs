@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use engine_core::math::{DMat3, DQuat, DVec3};
+use engine_core::math::{DMat3, DQuat, DVec2, DVec3};
 use engine_core::prelude::*;
 
 use crate::edits::OverlayPaint;
@@ -159,6 +159,48 @@ pub struct HeightOverlay {
 /// Paint of a hand-made ground at world `(x, z)`.
 pub type OverlayPaintFn = Arc<dyn Fn(f64, f64) -> Option<OverlayPaint> + Send + Sync>;
 
+/// Water over a hand-made ground at one world point (see
+/// [`PlanetTerrain::with_overlay_water`](crate::PlanetTerrain::with_overlay_water)): a river's,
+/// a mill race's, a pond's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OverlayWater {
+    /// The surface, world y (the frame of the overlay's height).
+    pub level: f64,
+    /// 0..1 how far the surface reaches here: 1 over the channel and its banks, falling to 0
+    /// where no ground could lie below it. The water shows where it reaches and stands above
+    /// the ground, so the ground's own shape draws the shore.
+    pub reach: f32,
+    /// The current at the surface, world X/Z, m/s; zero for still water (a pond, a mill pond:
+    /// drawn clearer, nothing drifts).
+    pub flow: DVec2,
+}
+
+/// Water of a hand-made ground at world `(x, z)`, `None` where there is none near.
+#[derive(Clone)]
+pub struct OverlayWaterFn(pub Arc<dyn Fn(f64, f64) -> Option<OverlayWater> + Send + Sync>);
+
+impl std::fmt::Debug for OverlayWaterFn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OverlayWaterFn")
+    }
+}
+
+impl PartialEq for OverlayWaterFn {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// The overlay's water at one direction, as the shape samples it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WaterHere {
+    /// The surface, m above sea level.
+    pub level_m: f64,
+    pub reach: f64,
+    /// Planet-local, m/s.
+    pub current: DVec3,
+}
+
 impl std::fmt::Debug for HeightOverlay {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HeightOverlay")
@@ -235,10 +277,9 @@ impl HeightOverlay {
         w.y > 0.0 && p.x.hypot(p.z) < reach
     }
 
-    /// The paint of the ground at planet-local direction `dir`, `h` above sea level on a
-    /// planet of radius `r`, faded out with the overlay's blend.
-    pub(crate) fn paint_at(&self, dir: DVec3, r: f64, h: f64) -> Option<OverlayPaint> {
-        let paint = self.paint.as_ref()?;
+    /// World `(x, z)` of the ground at planet-local direction `dir`, `h` above sea level on a
+    /// planet of radius `r`, and the overlay's weight there (0 outside it: `None`).
+    fn world_xz(&self, dir: DVec3, r: f64, h: f64) -> Option<(f64, f64, f64)> {
         let w = self.rotation * dir;
         if w.y <= 0.0 {
             return None;
@@ -249,10 +290,46 @@ impl HeightOverlay {
             let p = self.translation + w * (r + h);
             (p.x, p.z)
         };
-        let t = 1.0 - smooth(self.radius_m, self.radius_m + self.blend_m, x.hypot(z)) as f32;
-        if t <= 0.0 {
-            return None;
+        let t = 1.0 - smooth(self.radius_m, self.radius_m + self.blend_m, x.hypot(z));
+        (t > 0.0).then_some((x, z, t))
+    }
+
+    /// Height above sea level, along planet-local direction `dir`, of the point at world y
+    /// `y` (the overlay's frame) on a planet of radius `r`.
+    fn height_of(&self, dir: DVec3, r: f64, y: f64) -> f64 {
+        let w = self.rotation * dir;
+        if self.flat {
+            y - self.translation.y
+        } else {
+            (y - self.translation.y) / w.y.max(1e-9) - r
         }
+    }
+
+    /// The water `water` puts over the ground at planet-local direction `dir`, `h` above sea
+    /// level on a planet of radius `r`, faded out with the overlay's blend.
+    pub(crate) fn water_at(
+        &self,
+        water: &OverlayWaterFn,
+        dir: DVec3,
+        r: f64,
+        h: f64,
+    ) -> Option<WaterHere> {
+        let (x, z, t) = self.world_xz(dir, r, h)?;
+        let o = (water.0)(x, z)?;
+        let reach = o.reach.clamp(0.0, 1.0) as f64 * t;
+        (reach > 0.0).then(|| WaterHere {
+            level_m: self.height_of(dir, r, o.level),
+            reach,
+            current: self.rotation.inverse() * DVec3::new(o.flow.x, 0.0, o.flow.y),
+        })
+    }
+
+    /// The paint of the ground at planet-local direction `dir`, `h` above sea level on a
+    /// planet of radius `r`, faded out with the overlay's blend.
+    pub(crate) fn paint_at(&self, dir: DVec3, r: f64, h: f64) -> Option<OverlayPaint> {
+        let paint = self.paint.as_ref()?;
+        let (x, z, t) = self.world_xz(dir, r, h)?;
+        let t = t as f32;
         let mut out = paint(x, z)?;
         out.weight = out.weight.clamp(0.0, 1.0) * t;
         out.tint_amount = out.tint_amount.clamp(0.0, 1.0) * t;
@@ -383,6 +460,10 @@ pub struct PlanetShape {
     /// Hand-made ground around the home spot (not saved; set it in code).
     #[serde(skip)]
     pub overlay: Option<HeightOverlay>,
+    /// Rivers, races and ponds of the hand-made ground (not saved; see
+    /// [`PlanetTerrain::with_overlay_water`](crate::PlanetTerrain::with_overlay_water)).
+    #[serde(skip)]
+    pub overlay_water: Option<OverlayWaterFn>,
 }
 
 impl Default for PlanetShape {
@@ -425,6 +506,7 @@ impl PlanetShape {
             river_cache: RiverCache::default(),
             pads: Vec::new(),
             overlay: None,
+            overlay_water: None,
         }
     }
 
@@ -468,6 +550,7 @@ impl PlanetShape {
             river_cache: RiverCache::default(),
             pads: Vec::new(),
             overlay: None,
+            overlay_water: None,
         }
     }
 
@@ -516,6 +599,7 @@ impl PlanetShape {
             river_cache: RiverCache::default(),
             pads: Vec::new(),
             overlay: None,
+            overlay_water: None,
         }
     }
 
@@ -549,6 +633,15 @@ impl PlanetShape {
                 .overlay
                 .as_ref()
                 .is_some_and(|o| o.near(dir, r, -o.blend_m))
+    }
+
+    /// The hand-made ground's water over ground `h` m above sea level at planet-local
+    /// direction `dir`, where it has any.
+    pub(crate) fn overlay_water_at(&self, dir: DVec3, h: f64) -> Option<WaterHere> {
+        let water = self.overlay_water.as_ref()?;
+        self.overlay
+            .as_ref()?
+            .water_at(water, dir, self.radius_m, h)
     }
 
     /// Sample at a planet-local unit direction. `min_wavelength_m` limits the finest detail
@@ -847,7 +940,23 @@ impl PlanetShape {
             let (_, ground) = overlay_hit.expect("overlaid");
             let mut scratch = ground;
             let marks = self.landforms.apply(dir, r, finest, s, &mut scratch);
-            return self.climate_sample(p, dir, cl.v, ground, marks.ice, 0.0, [0.0; 3], finest);
+            let here = self.overlay_water_at(dir, ground);
+            let mut out = self.climate_sample(
+                p,
+                dir,
+                cl.v,
+                ground,
+                marks.ice,
+                0.0,
+                [overlay_water_cover(here, ground), 0.0, 0.0],
+                finest,
+            );
+            if let Some(w) = here {
+                out.water_level_m = w.level_m;
+                out.water_near = w.reach as f32;
+                out.current = w.current;
+            }
+            return out;
         }
 
         let (base, coast) = if self.ocean {
@@ -1055,13 +1164,20 @@ impl PlanetShape {
             banks *= 1.0 - w;
             near *= 1.0 - w;
         }
-        // A hand-made ground replaces all of the above around the home spot.
+        // A hand-made ground replaces all of the above around the home spot, its own water
+        // (where it has any) the planet's.
         if let Some((t, ground)) = overlay_hit {
             h = lerp(h, ground, t);
             water *= 1.0 - t;
             lake *= 1.0 - t;
             banks *= 1.0 - t;
             near *= 1.0 - t;
+            if let Some(w) = self.overlay_water_at(dir, h) {
+                water = water.max(overlay_water_cover(Some(w), h));
+                if w.reach >= near {
+                    (level, near, current) = (w.level_m, w.reach, w.current);
+                }
+            }
         }
 
         let mut out = self.climate_sample(
@@ -2031,6 +2147,12 @@ impl std::ops::Mul<D> for f64 {
     fn mul(self, o: D) -> D {
         o * self
     }
+}
+
+/// How much of the ground is under the overlay's water `w` over ground `h` m above sea level
+/// (the share of river water the ground is painted with from afar).
+fn overlay_water_cover(w: Option<WaterHere>, h: f64) -> f64 {
+    w.map_or(0.0, |w| smooth(0.0, 0.25, w.level_m - h) * w.reach)
 }
 
 #[cfg(test)]

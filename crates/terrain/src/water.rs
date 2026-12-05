@@ -41,14 +41,19 @@ impl WaterQuery for TerrainWater {
 impl GroundTerrain {
     /// The river or lake water over the ground under (or around) world point `p`.
     pub fn water(&self, p: DVec3) -> Option<WaterSample> {
-        let rivers = self.source.shape.river_network_solved()??;
         let local = self.rotation.inverse() * (p - self.position);
         let (dir, up, base) = self.source.map.locate(local)?;
-        // Most of the world has no river or lake near (and the hand-made ground none at all):
-        // answered without sampling the shape.
+        // Most of the world has no river or lake near (and the hand-made ground only what its
+        // own water function gives it): answered without sampling the shape.
         let shape = &self.source.shape;
-        if shape.inside_hand_made(dir) || !rivers.may_hold_water(dir, shape.radius_m) {
-            return None;
+        let overlay_water = shape.overlay_water.is_some()
+            && shape.near_hand_made(dir, 0.0)
+            && shape.overlay_water_at(dir, 0.0).is_some();
+        if !overlay_water {
+            let rivers = shape.river_network_solved()??;
+            if shape.inside_hand_made(dir) || !rivers.may_hold_water(dir, shape.radius_m) {
+                return None;
+            }
         }
         let s = self.source.sample(base, up, dir, 1.0);
         let depth = s.water_level_m - s.height;
