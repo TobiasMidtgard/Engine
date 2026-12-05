@@ -1676,3 +1676,52 @@ fn people_about_outdoors_near_you_are_heard_as_a_street_crowd() {
     }
     assert_eq!(street(&mut app)[0].0, 2);
 }
+
+#[test]
+fn a_lit_hearth_is_heard_and_its_flames_and_glow_are_one_fire() {
+    use engine_audio::hearths::Hearth;
+    let mut app = app();
+    let ears = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)))
+        .id();
+    // The tavern's hearth as the game names it: its flames and its glow, half a metre apart.
+    app.world.spawn((
+        Name::new("tavern hearth fire"),
+        Transform::from_xyz(5.0, 0.3, 0.0),
+    ));
+    app.world.spawn((
+        Name::new("tavern hearth glow"),
+        Transform::from_xyz(5.4, 0.6, 0.0),
+    ));
+    // A fire the game marked as out, and a campfire far off.
+    app.world.spawn((
+        Hearth {
+            lit: false,
+            ..Hearth::FIREPLACE
+        },
+        Transform::from_xyz(-3.0, 0.3, 0.0),
+    ));
+    app.world
+        .spawn((Name::new("campfire"), Transform::from_xyz(0.0, 0.0, 150.0)));
+    let mut heard = Vec::new();
+    let run = |app: &mut App, heard: &mut Vec<DVec3>| {
+        for _ in 0..30 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            heard.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name == "hearth")
+                    .filter_map(|c| c.position),
+            );
+        }
+    };
+    run(&mut app, &mut heard);
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert!((heard[0].x - 5.0).abs() < 0.5, "{heard:?}");
+    // Walk to the campfire: it is heard too.
+    *app.world.get_mut::<Transform>(ears).unwrap() = Transform::from_xyz(0.0, 1.6, 145.0);
+    run(&mut app, &mut heard);
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert!((heard[1].z - 150.0).abs() < 0.5, "{heard:?}");
+}

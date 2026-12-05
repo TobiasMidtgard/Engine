@@ -745,6 +745,15 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/craigsmith/sounds/483318/"
 author = "craigsmith"
 
+# Fire: logs burning indoors in an open fireplace (hearths).
+[[file]]
+path = "audio/ambience/fire/juskiddink_fireplace_215658.ogg"
+url = "https://cdn.freesound.org/previews/215/215658_649468-hq.ogg"
+sha256 = "673e9f422eef0e713b8850a70d8e062b26f3d2d26e5cfe87740c56b0bbbfbbfe"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/215658/"
+author = "juskiddink"
+
 # Fire: a wooden building crashing down.
 [[file]]
 path = "audio/ambience/fire/craigsmith_collapse_487142.ogg"

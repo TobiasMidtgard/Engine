@@ -106,6 +106,13 @@ the same grass sounds different wet, frozen, snowed on or burnt.
   more people out of doors within 30 m of the listener (a market, a yard) are one street crowd
   spread over where they stand. The game can place its own `Crowd` instead (`crowd.rs`;
   `AudioSettings.room_crowds`).
+- **Hearths**: fires people keep lit (`hearths::Hearth`: fireplaces, kitchen fires,
+  braziers, campfires, bonfires) are heard where they burn: soft roar and crackle with a
+  recorded fireplace under it, sap hissing from a log, a log settling now and then with a
+  knock, a shower of embers and a flare, and in a chimney the draft breathing low. Entities
+  named as a lit fire ("tavern hearth fire", "farmhouse hearth glow", "campfire", ...) get one
+  when the game marked none; a fire's flames and glow are one hearth (`hearths.rs`;
+  `AudioSettings.hearths`).
 - **Animals**: every `engine_world::AnimalCall` is voiced at the animal (howls, barks,
   growls, yelps, bleats, grunts, squeals, whinnies, snorts, huffs). Wolf howls, dog barks,
   sheep bleats and a red deer's rut roar are field recordings cut into single calls

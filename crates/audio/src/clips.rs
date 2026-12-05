@@ -1327,3 +1327,44 @@ fn wood_rain(after: bool) -> Scene {
     }
     s
 }
+
+/// The tavern's hearth from a table 2.5 m away, 45 s: synthesized only, and with the fetched
+/// fireplace recording under it.
+#[test]
+#[ignore]
+fn render_hearth_clips() {
+    use crate::hearths::{HEARTH_BED, HearthSound, bed_rms};
+    use crate::layers::{Layer, Layered};
+    use crate::recordings::Recordings;
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut recs =
+        Recordings::with_root(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets"));
+    let size = 0.35;
+    let mut render = |name: &str, bed: Option<&str>| {
+        let hearth = HearthSound::new(FS, size, true, 21);
+        let mut s: Box<dyn Sound> = match bed.and_then(|b| recs.wait(b, 10.0)) {
+            Some(rec) => {
+                let stream = rec.open(FS, 3.0, Some(0.0)).unwrap();
+                Box::new(
+                    Layered::new(hearth, FS)
+                        .with(Layer::new(stream).gain(rec.gain_for(bed_rms(size)))),
+                )
+            }
+            None if bed.is_some() => return,
+            None => Box::new(hearth),
+        };
+        let mut buf = vec![0.0; (45.0 * FS) as usize];
+        for c in buf.chunks_mut(1024) {
+            s.fill(c);
+        }
+        let out: Vec<f32> = buf.iter().flat_map(|v| [v / 2.5, v / 2.5]).collect();
+        let rms = (out.iter().map(|v| v * v).sum::<f32>() / out.len() as f32).sqrt();
+        println!("{name}: {:.1} dBFS", 20.0 * rms.max(1e-9).log10());
+        crate::save_wav(&dir.join(name), &out, FS).unwrap();
+    };
+    render("hearth_synth.wav", None);
+    render("hearth.wav", Some(HEARTH_BED));
+}

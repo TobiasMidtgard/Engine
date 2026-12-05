@@ -14,6 +14,7 @@ pub mod dsp;
 pub mod effects;
 mod fires;
 pub mod footstep;
+pub mod hearths;
 pub mod layers;
 mod mill;
 pub mod mixer;
@@ -148,7 +149,7 @@ impl Plugin for AudioPlugin {
                     systems::play_world_events,
                     water::play_splashes,
                     (systems::weather_ambience, woods::woods_wind),
-                    fires::fire_ambience,
+                    (fires::fire_ambience, hearths::hearth_sounds),
                     water::water_ambience,
                     nature::nature_ambience,
                     vehicle::vehicle_sounds,
@@ -245,6 +246,9 @@ pub struct AudioSettings {
     /// Hear every room with three or more people awake in it as a crowd of that many, where
     /// the game put no `Crowd` of its own (`crowd::room_crowds`).
     pub room_crowds: bool,
+    /// Hear the fires people keep lit (hearths, kitchen fires, braziers, campfires): each
+    /// [`hearths::Hearth`], or an entity named as one (`hearths.rs`).
+    pub hearths: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -284,6 +288,7 @@ impl Default for AudioSettings {
             animals: true,
             animal_recordings: true,
             room_crowds: true,
+            hearths: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
