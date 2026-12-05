@@ -408,17 +408,23 @@ fn cs_scatter(
                 incoming += frame.sun_color.rgb * sun_transmittance(lit_at) * (shadow * phase);
             }
         }
-        // Sky, scattered about evenly; dark in caves and rooms. The occlusion map's visibility is
-        // interpolated between the block's corners, the indoor volumes are exact.
-        let f = (vec3<f32>(id - block * BLOCK) + jitter) / f32(BLOCK);
-        let y0 = mix(mix(block_sky[0], block_sky[1], f.x), mix(block_sky[2], block_sky[3], f.x), f.y);
-        let y1 = mix(mix(block_sky[4], block_sky[5], f.x), mix(block_sky[6], block_sky[7], f.x), f.y);
-        let sky_vis = mix(y0, y1, f.z) * sky_volume_factor(lit_at);
+        // Sky, scattered about evenly outdoors. The occlusion map's visibility is interpolated
+        // between the block's corners. In caves and rooms the air sees the outside only through
+        // the openings (`sky_volume_air_light`), so it stays dark but toward them.
+        let here = sky_volume_at(rel);
+        var sky_vis = 0.0;
+        if (here != 0u) {
+            sky_vis = sky_volume_air_light(here - 1u, rel, view_dir, g);
+        } else {
+            let f = (vec3<f32>(id - block * BLOCK) + jitter) / f32(BLOCK);
+            let y0 = mix(mix(block_sky[0], block_sky[1], f.x), mix(block_sky[2], block_sky[3], f.x), f.y);
+            let y1 = mix(mix(block_sky[4], block_sky[5], f.x), mix(block_sky[6], block_sky[7], f.x), f.y);
+            sky_vis = mix(y0, y1, f.z) * sky_volume_factor(lit_at);
+        }
         incoming += block_sky_light * sky_vis + frame.ambient.rgb;
         // Point lights, with the falloff surfaces get (`shade_surface`), shadowed by their maps
         // (`lamp_shadow_point`: a lamp's light falls in shafts past the table and the beams); a
         // lamp's glow stays in its room but for the openings (`lamp_reach`).
-        let here = sky_volume_at(rel);
         for (var word = 0u; word < 8u; word++) {
             var bits = atomicLoad(&light_mask[word]);
             while (bits != 0u) {

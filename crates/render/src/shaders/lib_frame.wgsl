@@ -1479,6 +1479,57 @@ fn sky_volume_factor_within(rel: vec3<f32>, margin: f32) -> f32 {
     return f;
 }
 
+// Sky light reaching the air at camera-relative `rel` inside indoor volume `i` (0-based), as a
+// share of `fog_sky_light`, weighted by the phase function with anisotropy `g` for a camera
+// looking along `view_dir`: what the air sees of the outside through each opening (its solid
+// angle, its glass, the phase toward it) plus the light left deep inside. Surfaces take
+// `sky_volume_factor`'s fade from an opening, which stands for the sky a wall or a floor sees
+// over its own half of the sphere; the air sees the whole sphere, and of the outside only the
+// openings, so the dust in a room glows toward its windows and stays dark elsewhere, and the
+// light through a window or past a lamp's casters stands out in it as shafts.
+fn sky_volume_air_light(i: u32, rel: vec3<f32>, view_dir: vec3<f32>, g: f32) -> f32 {
+    let v = frame.sky_volumes[i];
+    let half = v.half_fade.xyz;
+    let p = vec4<f32>(rel, 1.0);
+    let q = clamp(vec3<f32>(dot(v.to_local[0], p), dot(v.to_local[1], p), dot(v.to_local[2], p)), -half, half);
+    var light = v.params.x;
+    let range = sky_volume_openings(v);
+    for (var k = range.x; k < range.y; k++) {
+        let o = frame.sky_openings[k];
+        let bits = u32(o.z);
+        if ((bits & SKY_OPENING_INNER) != 0u) { continue; }
+        let glass = sky_opening_light(o);
+        if (glass <= 0.0) { continue; }
+        let face = bits & 7u;
+        let axis = face / 2u;
+        let s = select(1.0, -1.0, (face & 1u) == 1u);
+        let z = max(half[axis] - s * q[axis], 1e-3);
+        // The opening's rectangle seen from the foot of the point on its face's plane.
+        let rect = sky_volume_opening_rect(o) - sky_volume_face_point(q, axis).xyxy;
+        let omega = rect_solid_angle(rect, z);
+        if (omega <= 0.0) { continue; }
+        let mid = 0.5 * (rect.xy + rect.zw);
+        var d = vec3<f32>(mid.x, mid.y, s * z);
+        if (axis == 0u) { d = vec3<f32>(s * z, mid.y, mid.x); }
+        if (axis == 1u) { d = vec3<f32>(mid.x, s * z, mid.y); }
+        let dir = normalize(d.x * v.to_local[0].xyz + d.y * v.to_local[1].xyz + d.z * v.to_local[2].xyz);
+        light += glass * omega * henyey_greenstein(dot(view_dir, dir), g);
+    }
+    return min(light, 8.0);
+}
+
+// Solid angle (sr) of the rectangle `r` (lowest corner xy, highest zw) in a plane `z` meters
+// from the point, its coordinates measured from the point's foot on the plane.
+fn rect_solid_angle(r: vec4<f32>, z: f32) -> f32 {
+    return max(rect_corner_angle(r.z, r.w, z) - rect_corner_angle(r.x, r.w, z)
+        - rect_corner_angle(r.z, r.y, z) + rect_corner_angle(r.x, r.y, z), 0.0);
+}
+
+// Solid angle of the rectangle from the foot to (x, y), signed by the quadrant.
+fn rect_corner_angle(x: f32, y: f32, z: f32) -> f32 {
+    return atan(x * y / (z * sqrt(x * x + y * y + z * z)));
+}
+
 // An opening's `z` (frame.rs `GpuSkyVolume::new`): its face in the low 3 bits (+x 0, -x 1, +y 2,
 // -y 3, +z 4, -z 5), the light it lets through in the next 8 (glass, 255 for none), and
 // SKY_OPENING_INNER when it opens onto another room rather than the outside.
