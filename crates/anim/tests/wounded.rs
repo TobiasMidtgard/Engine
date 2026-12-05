@@ -1,8 +1,8 @@
 //! The badly hurt: `slumped` lowers a person to sit against something behind with a hand
 //! on the wound and the head hanging (and straight there for a body made with it up);
 //! `sling_l` carries that forearm across the belly whatever else the body does; `lame_r`
-//! limps on that leg with no wound at all. And a villager made while its chore is already
-//! up (loaded into bed) is in the chore at once.
+//! limps on that leg with no wound at all, swinging it stiff round the side. And a villager
+//! made while its chore is already up (loaded into bed) is in the chore at once.
 
 use engine_anim::AnimationPlugin;
 use engine_anim::build::humanoid::{
@@ -166,6 +166,8 @@ fn a_lame_leg_limps_without_a_wound() {
         move_both(&mut app);
     }
     let (mut low, mut low_sound, mut knee) = (f32::MAX, f32::MAX, 0.0f32);
+    // How far the lame (right) foot swings out to the side, and the head leans over.
+    let (mut out, mut out_sound, mut lean) = (0.0f32, 0.0f32, 0.0f32);
     for _ in 0..150 {
         move_both(&mut app);
         let w = app
@@ -175,8 +177,18 @@ fn a_lame_leg_limps_without_a_wound() {
         knee = knee.max(w.shown[2][1]);
         low = low.min(bone(&app, sorrel, "hips").y);
         low_sound = low_sound.min(bone(&app, sound, "hips").y);
+        out = out.max(bone(&app, sorrel, "foot_r").x);
+        out_sound = out_sound.max(bone(&app, sound, "foot_r").x);
+        lean = lean.max(bone(&app, sorrel, "head").x);
     }
-    eprintln!("lowest hips {low} vs {low_sound}, stiff {knee}");
+    eprintln!(
+        "lowest hips {low} vs {low_sound}, stiff {knee}, foot out {out} vs {out_sound}, head over {lean}"
+    );
     assert!(knee > 0.5, "the knee stiff");
-    assert!(low < low_sound - 0.015, "sinks onto the lame leg");
+    assert!(low < low_sound - 0.025, "sinks onto the lame leg");
+    assert!(
+        out > out_sound + 0.05,
+        "the stiff leg swings out round the side"
+    );
+    assert!(lean > 0.06, "leans over the lame leg");
 }

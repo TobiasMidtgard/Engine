@@ -12,7 +12,8 @@
 //!   the leg swings through stiff.
 //! - **A limp** (a locked knee, or a thigh or shin wounded to [`LEG_GIVES_OUT`]): walking, the
 //!   body sinks onto the hurt leg while it holds and leans its trunk over it
-//!   ([`LIMP_DIP`], [`LIMP_LEAN_DEG`]).
+//!   ([`LIMP_DIP`], [`LIMP_LEAN_DEG`]); a stiff one swings through with the hip hiked and
+//!   the leg swung out round the side ([`LIMP_HIKE_DEG`], [`LIMP_SWING_OUT_DEG`]).
 //! - **A ruined arm** (upper arm, forearm or hand wounded to [`ARM_HANGS`]) hangs dead from
 //!   the shoulder ([`ARMS_LIMP`]). The combat module empties that hand's [`Loadout`] slot,
 //!   so its props go too.
@@ -130,8 +131,12 @@ pub const LAME_STIFF: f32 = 0.6;
 
 /// How far a limping body sinks onto its hurt leg, m, and leans its trunk over it, degrees,
 /// at walking pace.
-pub const LIMP_DIP: f32 = 0.035;
-pub const LIMP_LEAN_DEG: f32 = 7.0;
+pub const LIMP_DIP: f32 = 0.045;
+pub const LIMP_LEAN_DEG: f32 = 11.0;
+/// How far the hip on a stiff leg's side hikes up as it swings through, degrees, and how far
+/// that leg swings out round the side to clear the ground.
+pub const LIMP_HIKE_DEG: f32 = 6.0;
+pub const LIMP_SWING_OUT_DEG: f32 = 6.0;
 
 /// Moving this fast (m/s) or more with a leg out, the body drags itself along on the knee
 /// fully; slower, it blends from kneeling still.
@@ -262,32 +267,68 @@ pub(crate) fn wound_pose(
             }
         }
         // A limp: while the hurt leg holds the body, it sinks onto it and leans the trunk
-        // over it (taking the weight off the hip), and is quick to get off it again.
+        // over it (taking the weight off the hip), and is quick to get off it again. While a
+        // stiff one swings through, the hip on that side hikes up and the leg swings out
+        // round the side to clear the ground.
         let limping = (speed / 1.0).clamp(0.0, 1.0);
         if limping > 0.0 && shown[3].iter().any(|w| *w > 0.0) {
             animator.refresh_model();
             let feet = [LEG_BONES[0][2], LEG_BONES[1][2]].map(|b| skeleton.index_of(b));
+            let thighs = [LEG_BONES[0][0], LEG_BONES[1][0]].map(|b| skeleton.index_of(b));
             if let ([Some(fl), Some(fr)], Some(hips), Some(spine)) =
                 (feet, skeleton.index_of("hips"), skeleton.index_of("spine"))
             {
                 let y = [animator.model[fl].t.y, animator.model[fr].t.y];
+                // The body's forward axis in a bone's parent frame.
+                let forward_in = |animator: &Animator, bone: usize| {
+                    skeleton.parents[bone]
+                        .map_or(Quat::IDENTITY, |p| animator.model[usize::from(p)].r)
+                        .conjugate()
+                        * Vec3::NEG_Z
+                };
                 for side in 0..2 {
                     let w = shown[3][side] * limping;
+                    // (A turn about −Z tips +Y toward +X: the body's right goes down.)
+                    let toward = [-1.0, 1.0][side];
                     // On it: that foot down while the other is up.
                     let on = ((y[1 - side] - y[side]) / 0.06).clamp(0.0, 1.0) * w;
-                    if on <= 0.0 {
-                        continue;
+                    if on > 0.0 {
+                        animator.local[hips].t.y -= LIMP_DIP * on;
+                        // Lean over the hurt side, in the spine's parent frame.
+                        let forward = forward_in(&animator, spine);
+                        let lean = Quat::from_axis_angle(
+                            forward,
+                            (LIMP_LEAN_DEG * toward * on).to_radians(),
+                        );
+                        animator.local[spine].r = (lean * animator.local[spine].r).normalize();
                     }
-                    animator.local[hips].t.y -= LIMP_DIP * on;
-                    // Lean over the hurt side: about the body's forward axis, in the spine's
-                    // parent frame.
-                    let parent = skeleton.parents[spine].map_or(hips, usize::from);
-                    let forward = animator.model[parent].r.conjugate() * Vec3::NEG_Z;
-                    // (A turn about −Z tips the trunk toward +X, the body's right.)
-                    let toward = [-1.0, 1.0][side];
-                    let lean =
-                        Quat::from_axis_angle(forward, (LIMP_LEAN_DEG * toward * on).to_radians());
-                    animator.local[spine].r = (lean * animator.local[spine].r).normalize();
+                    // Swinging through stiff: up off the ground while the other holds.
+                    let swing = ((y[side] - y[1 - side]) / 0.06).clamp(0.0, 1.0)
+                        * w
+                        * (shown[2][side] / LAME_STIFF).min(1.0);
+                    if swing > 0.0 {
+                        // The hip hikes (the pelvis tips that side up; the trunk stays).
+                        let hike = Quat::from_axis_angle(
+                            forward_in(&animator, hips),
+                            (-LIMP_HIKE_DEG * toward * swing).to_radians(),
+                        );
+                        animator.local[hips].r = (hike * animator.local[hips].r).normalize();
+                        let forward = forward_in(&animator, spine);
+                        let level = Quat::from_axis_angle(
+                            forward,
+                            (LIMP_HIKE_DEG * toward * swing).to_radians(),
+                        );
+                        animator.local[spine].r = (level * animator.local[spine].r).normalize();
+                        // The leg swings out round the side.
+                        if let Some(thigh) = thighs[side] {
+                            animator.refresh_model();
+                            let out = Quat::from_axis_angle(
+                                forward_in(&animator, thigh),
+                                (-LIMP_SWING_OUT_DEG * toward * swing).to_radians(),
+                            );
+                            animator.local[thigh].r = (out * animator.local[thigh].r).normalize();
+                        }
+                    }
                 }
             }
         }

@@ -451,7 +451,8 @@ fn main() {
             s.ready();
             s.run(2.5);
             // Sorrel walks across (to +X) at a slow pace.
-            for (k, secs) in [0.9, 0.25, 0.25].into_iter().enumerate() {
+            // Six moments through one stride, from the side and from ahead.
+            for (k, secs) in [0.9, 0.18, 0.18, 0.18, 0.18, 0.18].into_iter().enumerate() {
                 s.walk(&[sorrel], 0.9, secs);
                 let at = s.app.world.get::<Transform>(sorrel).unwrap().translation;
                 if k == 0 {
@@ -479,6 +480,31 @@ fn main() {
                     &out.join(format!("limp_{k}_{when}.png")),
                     at + DVec3::new(0.3, 1.0, -3.4),
                     at + DVec3::new(0.0, 0.85, 0.0),
+                );
+                s.shoot(
+                    &out.join(format!("limp_ahead_{k}_{when}.png")),
+                    at + DVec3::new(3.4, 1.0, -0.6),
+                    at + DVec3::new(0.0, 0.85, 0.0),
+                );
+            }
+        }
+        "limp_film" => {
+            // Old Sorrel, lame in the left leg, beside someone sound, walking toward the camera
+            // as it backs away with them: frames for a film.
+            let sorrel = s.person(DVec3::new(-0.6, 0.0, 0.0), 0.0, 73);
+            let sound = s.person(DVec3::new(0.6, 0.0, 0.0), 0.0, 74);
+            s.set(sorrel, LAME[0], 1.0);
+            s.ready();
+            s.run(1.0);
+            s.walk(&[sorrel, sound], 0.9, 1.5);
+            for frame in 0..120 {
+                s.walk(&[sorrel, sound], 0.9, 2.0 * STEP);
+                let at = s.app.world.get::<Transform>(sorrel).unwrap().translation;
+                let mid = at + DVec3::new(0.6, 0.0, 0.0);
+                s.shoot(
+                    &out.join(format!("limp_film_{frame:03}.png")),
+                    mid + DVec3::new(0.9, 1.15, -3.6),
+                    mid + DVec3::new(0.0, 0.8, 0.0),
                 );
             }
         }
