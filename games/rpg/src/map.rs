@@ -2,6 +2,9 @@
 //! farmhouse, the shed, the well, the paths, the vegetable rows, the fence with its gate),
 //! the trees round it from the foliage module, the farmer where he is, and the player.
 //! M opens the map sheet (`rpg_map`): parchment in a brass frame, the tracked quest beside it.
+//! Its second page (Q/E, or the tabs beside it) is the continent ([`WorldMap`]), read from
+//! engine_continent's `continent.outline` (or from the continent's files when the Valley isn't
+//! loaded, as in `--yard`).
 //!
 //! The quests' world markers live in the RPG's own HUD (`rpg_hud`), so they fade with it and
 //! behind its panels ([`MarkerSettings`]).
@@ -9,6 +12,7 @@
 use engine::prelude::*;
 use engine_ui::el::El;
 use engine_ui::hud::MarkerSettings;
+use engine_ui::input::UiEvent;
 use engine_ui::kit::brass::{self, Colors};
 use engine_ui::localmap::{
     self, FeatureKind, LocalMap, LocalMapView, MapFeature, MapPlace, MapPlayer,
@@ -18,6 +22,7 @@ use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Pick};
 use engine_ui::text::DISPLAY_FONT;
 use engine_ui::widgets;
+use engine_ui::worldmap::WorldMap;
 use serde_json::{Value, json};
 
 use crate::Phase;
@@ -33,6 +38,10 @@ pub struct MapState {
     /// The fixed part (the farm) as built; trees and people are added to it.
     built: Vec<MapFeature>,
     since: f32,
+    /// The sheet shows the continent, not the farm.
+    pub world: bool,
+    /// The continent was looked for (found or not).
+    looked: bool,
 }
 
 /// Registers the map screen and puts the quests' markers in the RPG's HUD (after the UI
@@ -40,7 +49,7 @@ pub struct MapState {
 pub fn register(app: &mut App) {
     app.world.resource_mut::<ScreenRegistry>().add(
         "rpg_map",
-        "The local map: the farm and round it on parchment, the player, the quests' markers; wheel zooms, drag pans, Home recenters.",
+        "The map: the farm and round it on parchment, or the continent ({\"world\": true}); the player, the quests' markers; wheel zooms, drag pans, Home recenters, Q/E turns the page.",
         "{}",
         build_screen,
     );
@@ -186,6 +195,70 @@ pub fn open(world: &mut World) {
     }
 }
 
+/// Opens the map on the continent's page.
+pub fn open_world(world: &mut World) {
+    refresh(world);
+    if let Err(e) = screens::show(world, "rpg_map", &json!({"world": true})) {
+        tracing::warn!("map: {e}");
+    }
+}
+
+/// The continent for the world map: the loaded Valley's (`continent.outline`), else read from
+/// its files. Looked for once.
+fn load_world(world: &mut World) {
+    if world.resource::<MapState>().looked {
+        return;
+    }
+    world.resource_mut::<MapState>().looked = true;
+    let args = json!({"tolerance_m": 60.0});
+    let outline = match engine::core::registry::call_api(world, "continent.outline", args) {
+        Ok(v) => Ok(v),
+        Err(_) => engine_continent::Continent::load(std::path::Path::new(&format!(
+            "assets/{}",
+            engine_continent::DEFAULT_DIR
+        )))
+        .and_then(|c| serde_json::to_value(c.outline(60.0)).map_err(|e| e.to_string())),
+    };
+    match outline.and_then(|v| WorldMap::from_outline(WORLD_TITLE, &v)) {
+        Ok(m) => WorldMap::set(world, m),
+        Err(e) => tracing::warn!("world map: no continent ({e})"),
+    }
+}
+
+/// The world map's title (a stand-in until the continent has its name).
+const WORLD_TITLE: &str = "The Continent";
+
+/// Q/E (or the bumpers, or the tabs) turn the map's page (`Update`).
+pub fn pages(world: &mut World, mut seen: Local<bevy_ecs::message::MessageCursor<UiEvent>>) {
+    let events = engine_ui::input::read_events(world, &mut seen);
+    if screens::find_screen(world, "rpg_map").is_none() {
+        return;
+    }
+    let mut to = None;
+    for ev in events {
+        match ev {
+            UiEvent::Tab { screen, .. } if screen == "rpg_map" => {
+                to = Some(!world.resource::<MapState>().world);
+            }
+            UiEvent::Action { action, .. } if action == "rpg.map.farm" => to = Some(false),
+            UiEvent::Action { action, .. } if action == "rpg.map.world" => to = Some(true),
+            _ => {}
+        }
+    }
+    if let Some(w) = to
+        && w != world.resource::<MapState>().world
+    {
+        world.resource_mut::<MapState>().world = w;
+        if w {
+            load_world(world);
+        }
+        if let Some(root) = screens::find_screen(world, "rpg_map") {
+            let el = El::new().class("screen").child(content(world));
+            let _ = engine_ui::el::replace_children(world, root, &[el]);
+        }
+    }
+}
+
 /// The farm, the trees near it and the farmer where he stands.
 fn refresh(world: &mut World) {
     let site = world.get_resource::<Site>().copied().unwrap_or_default();
@@ -272,26 +345,91 @@ fn swatch(color: u32, round: bool, border: u32) -> El {
         .pick_ignore()
 }
 
-fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> {
-    let (title, subtitle) = {
+fn tab(label: &str, action: &str, on: bool) -> El {
+    El::new()
+        .class("tab")
+        .selected(on)
+        .on_click(action)
+        .focusable(true)
+        .with_style(|s| s.padding([8.0, 18.0]))
+        .child(
+            El::text(label)
+                .text_style(|t| t.semibold().nowrap())
+                .with_style(|s| s.font_size(16.0))
+                .pick_ignore(),
+        )
+}
+
+fn icon_row(icon: &str, kind: &str) -> El {
+    El::new()
+        .class("row")
+        .with_style(|s| s.gap(10.0).align_items(Align::Center).height(30.0))
+        .child(
+            El::icon(icon)
+                .with_style(|s| s.size(22.0, 22.0))
+                .pick_ignore(),
+        )
+        .child(
+            El::text(kind)
+                .with_style(|s| s.font_size(15.0).color(Colors::ink()))
+                .pick_ignore(),
+        )
+}
+
+fn caps(t: &str) -> El {
+    El::text(t)
+        .text_style(|t| t.semibold().nowrap())
+        .with_style(|s| {
+            s.font_size(13.0)
+                .color(Colors::ink_dim())
+                .margin([0.0, 0.0, 6.0, 0.0])
+        })
+        .pick_ignore()
+}
+
+fn content(world: &mut World) -> El {
+    let on_world = world.resource::<MapState>().world;
+    let (title, subtitle) = if on_world {
+        let m = world.resource::<WorldMap>();
+        let here = world.resource::<LocalMap>().title.clone();
+        (m.title.clone(), format!("You are at {here}"))
+    } else {
         let m = world.resource::<LocalMap>();
         (m.title.clone(), m.subtitle.clone())
     };
-    let sheet = El::new()
-        .id("rpg_map_sheet")
-        .with_style(|s| {
-            s.size(1240.0, 820.0)
-                .radius(engine_ui::style::Corners::all(6.0))
-        })
-        .paint("local_map")
-        .attach(
-            "LocalMapView",
-            &LocalMapView {
-                span_m: 66.0,
-                span_range: [30.0, 600.0],
-                ..Default::default()
-            },
-        );
+    let sheet = if on_world {
+        El::new()
+            .id("rpg_map_sheet")
+            .with_style(|s| {
+                s.size(1240.0, 820.0)
+                    .radius(engine_ui::style::Corners::all(6.0))
+            })
+            .paint("world_map")
+            .attach(
+                "LocalMapView",
+                &LocalMapView {
+                    span_m: 60_000.0,
+                    span_range: [1_500.0, 260_000.0],
+                    ..Default::default()
+                },
+            )
+    } else {
+        El::new()
+            .id("rpg_map_sheet")
+            .with_style(|s| {
+                s.size(1240.0, 820.0)
+                    .radius(engine_ui::style::Corners::all(6.0))
+            })
+            .paint("local_map")
+            .attach(
+                "LocalMapView",
+                &LocalMapView {
+                    span_m: 66.0,
+                    span_range: [30.0, 600.0],
+                    ..Default::default()
+                },
+            )
+    };
     let framed = brass::plate()
         .class("col")
         .with_style(|s| s.padding(14.0).gap(0.0))
@@ -300,12 +438,7 @@ fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> {
     let quest = El::new()
         .class("col")
         .with_style(|s| s.gap(6.0))
-        .child(
-            El::text("TRACKED QUEST")
-                .text_style(|t| t.semibold().nowrap())
-                .with_style(|s| s.font_size(13.0).color(Colors::ink_dim()))
-                .pick_ignore(),
-        )
+        .child(caps("TRACKED QUEST"))
         .child(
             El::text("{quest.title}")
                 .text_style(|t| t.bold())
@@ -322,61 +455,48 @@ fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> {
                 .with_style(|s| s.font_size(16.0).color(Colors::ink_dim()).max_width(300.0))
                 .pick_ignore(),
         );
-    let legend = El::new()
-        .class("col")
-        .with_style(|s| s.gap(2.0))
-        .child(
-            El::text("LEGEND")
-                .text_style(|t| t.semibold().nowrap())
-                .with_style(|s| {
-                    s.font_size(13.0)
-                        .color(Colors::ink_dim())
-                        .margin([0.0, 0.0, 6.0, 0.0])
-                })
-                .pick_ignore(),
-        )
-        .child(legend_row("Building", swatch(0xa8754a, false, 0x3b2814)))
-        .child(legend_row(
-            "Path and track",
-            swatch(0xc8a978, false, 0xa08452),
-        ))
-        .child(legend_row("Field", swatch(0xb4a46a, false, 0x5e5228)))
-        .child(legend_row(
-            "Fence",
-            swatch(0x3b2814, false, 0x3b2814).with_style(|s| s.height(3.0)),
-        ))
-        .child(legend_row("Tree", swatch(0x6c8446, true, 0x34462a)))
-        .child(legend_row("Well", swatch(0x928b7c, true, 0x3b2814)))
-        .child(
-            El::new()
-                .class("row")
-                .with_style(|s| s.gap(10.0).align_items(Align::Center).height(30.0))
-                .child(
-                    El::icon("marker_quest")
-                        .with_style(|s| s.size(22.0, 22.0))
-                        .pick_ignore(),
-                )
-                .child(
-                    El::text("Quest target")
-                        .with_style(|s| s.font_size(15.0).color(Colors::ink()))
-                        .pick_ignore(),
-                ),
-        )
-        .child(
-            El::new()
-                .class("row")
-                .with_style(|s| s.gap(10.0).align_items(Align::Center).height(30.0))
-                .child(
-                    El::icon("map_arrow")
-                        .with_style(|s| s.size(22.0, 22.0))
-                        .pick_ignore(),
-                )
-                .child(
-                    El::text("You")
-                        .with_style(|s| s.font_size(15.0).color(Colors::ink()))
-                        .pick_ignore(),
-                ),
-        );
+    let legend = if on_world {
+        El::new()
+            .class("col")
+            .with_style(|s| s.gap(2.0))
+            .child(caps("LEGEND"))
+            .child(legend_row("City", swatch(0x9b2a1e, true, 0x3b2814)))
+            .child(legend_row("Waystation", swatch(0xf3e6c4, true, 0x3b2814)))
+            .child(legend_row(
+                "Road",
+                swatch(0x8a3a22, false, 0x8a3a22).with_style(|s| s.height(4.0)),
+            ))
+            .child(legend_row(
+                "River",
+                swatch(0x8fb4bb, false, 0x4f7480).with_style(|s| s.height(5.0)),
+            ))
+            .child(legend_row(
+                "Sea and lakes",
+                swatch(0x9fb8b2, false, 0x5d7f80),
+            ))
+            .child(icon_row("marker_danger", "Danger"))
+            .child(icon_row("marker_quest", "Quest target"))
+            .child(icon_row("map_arrow", "You"))
+    } else {
+        El::new()
+            .class("col")
+            .with_style(|s| s.gap(2.0))
+            .child(caps("LEGEND"))
+            .child(legend_row("Building", swatch(0xa8754a, false, 0x3b2814)))
+            .child(legend_row(
+                "Path and track",
+                swatch(0xc8a978, false, 0xa08452),
+            ))
+            .child(legend_row("Field", swatch(0xb4a46a, false, 0x5e5228)))
+            .child(legend_row(
+                "Fence",
+                swatch(0x3b2814, false, 0x3b2814).with_style(|s| s.height(3.0)),
+            ))
+            .child(legend_row("Tree", swatch(0x6c8446, true, 0x34462a)))
+            .child(legend_row("Well", swatch(0x928b7c, true, 0x3b2814)))
+            .child(icon_row("marker_quest", "Quest target"))
+            .child(icon_row("map_arrow", "You"))
+    };
     let side = brass::parchment()
         .class("col")
         .with_style(|s| s.width(340.0).padding([22.0, 24.0]).gap(18.0))
@@ -384,7 +504,7 @@ fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> {
         .child(brass::divider(290.0))
         .child(legend);
 
-    let content = El::new()
+    El::new()
         .with_style(|s| s.fill_parent().column().center().pick(Pick::Ignore))
         .child(El::new().with_style(|_| widgets::scrim(0.8)))
         .child(
@@ -393,10 +513,19 @@ fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> {
                 .with_style(|s| {
                     s.gap(16.0)
                         .align_items(Align::End)
+                        .width(1608.0)
                         .margin([0.0, 0.0, 12.0, 0.0])
                 })
                 .child(display(title, 34.0, Colors::cream()))
-                .child(display(subtitle, 20.0, Colors::brass_light())),
+                .child(display(subtitle, 20.0, Colors::brass_light()))
+                .child(El::new().with_style(|s| s.grow(1.0)))
+                .child(
+                    El::new()
+                        .class("row")
+                        .with_style(|s| s.gap(6.0))
+                        .child(tab("The farm", "rpg.map.farm", !on_world))
+                        .child(tab("The continent", "rpg.map.world", on_world)),
+                ),
         )
         .child(
             El::new()
@@ -410,11 +539,24 @@ fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> {
                 .class("row")
                 .with_style(|s| s.gap(22.0).margin([16.0, 0.0, 0.0, 0.0]))
                 .child(widgets::key_hint("M", "", "Close"))
+                .child(widgets::key_hint2(["Q", "E"], ["", ""], "Turn the page"))
                 .child(widgets::key_hint("Wheel", "", "Zoom"))
                 .child(widgets::key_hint("Drag", "", "Move"))
                 .child(widgets::key_hint("Home", "", "Back to you"))
                 .child(widgets::key_hint("J", "", "Journal")),
-        );
+        )
+}
+
+fn build_screen(world: &mut World, args: &Value) -> Result<Entity, String> {
+    let on_world = args
+        .get("world")
+        .and_then(Value::as_bool)
+        .unwrap_or(world.resource::<MapState>().world);
+    world.resource_mut::<MapState>().world = on_world;
+    if on_world {
+        load_world(world);
+    }
+    let content = content(world);
     let sp = screens::spawn_screen(
         world,
         Screen {

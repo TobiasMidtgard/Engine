@@ -4407,6 +4407,7 @@ dependencies = [
  "engine_audio",
  "engine_character",
  "engine_combat",
+ "engine_continent",
  "engine_fire",
  "engine_foliage",
  "engine_movement",

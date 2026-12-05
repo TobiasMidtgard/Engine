@@ -2,8 +2,8 @@
 //! [`crate::map`] is for planets and systems).
 //!
 //! The game fills [`LocalMap`] with what stands where (buildings, roads, paths, fields, water,
-//! fences, trees, wells), the places worth naming and the player, in world metres (x east,
-//! -z north). Two painters draw it, and both show the world markers ([`Marker`] +
+//! fences, trees, wells), the places worth naming and the player, in world metres on the
+//! engine's compass (north +Z, east -X, as the weather and the continent have it). Two painters draw it, and both show the world markers ([`Marker`] +
 //! [`WorldAnchor`], what the quests put over their objectives), the tracked quest's in gold:
 //!
 //! - `world_compass` ([`WorldCompass`]): a brass heading strip, turned by the camera, with the
@@ -264,23 +264,23 @@ pub fn marker_points(world: &mut World, tracked: &str) -> Vec<MarkPoint> {
         .collect()
 }
 
-/// The camera's heading in degrees (0 = north = -Z, clockwise) and its position.
+/// The camera's heading in degrees (0 = north = +Z, 90 = east = -X) and its position.
 pub fn camera_heading(world: &mut World) -> Option<(f32, DVec3)> {
     let (pos, rot, ..) = crate::layout::active_camera(world)?;
     let fwd = rot * Vec3::NEG_Z;
     if fwd.x.abs() + fwd.z.abs() < 1e-4 {
         return None;
     }
-    Some((fwd.x.atan2(-fwd.z).to_degrees().rem_euclid(360.0), pos))
+    Some(((-fwd.x).atan2(fwd.z).to_degrees().rem_euclid(360.0), pos))
 }
 
-/// The bearing from `from` to `to` (0 = north, clockwise), degrees.
+/// The bearing from `from` to `to` (0 = north = +Z, 90 = east = -X), degrees.
 pub fn bearing(from: DVec3, to: DVec3) -> f32 {
     let d = to - from;
-    (d.x.atan2(-d.z).to_degrees() as f32).rem_euclid(360.0)
+    ((-d.x).atan2(d.z).to_degrees() as f32).rem_euclid(360.0)
 }
 
-fn tracked_title(world: &World, path: &str) -> String {
+pub(crate) fn tracked_title(world: &World, path: &str) -> String {
     world
         .get_resource::<UiData>()
         .and_then(|d| d.get_str(path))
@@ -289,7 +289,7 @@ fn tracked_title(world: &World, path: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn words(
+pub(crate) fn words(
     ctx: &mut DrawCtx,
     text: &str,
     size: f32,
@@ -326,7 +326,7 @@ fn disc(ctx: &mut DrawCtx, c: Vec2, r: f32, fill: Color, border: f32, border_col
 }
 
 /// A small filled triangle pointing along `dir` (built from lines narrowing to the tip).
-fn chevron(ctx: &mut DrawCtx, tip: Vec2, dir: Vec2, size: f32, color: Color) {
+pub(crate) fn chevron(ctx: &mut DrawCtx, tip: Vec2, dir: Vec2, size: f32, color: Color) {
     let d = dir.normalize_or_zero();
     let n = Vec2::new(-d.y, d.x);
     let base = tip - d * size;
@@ -656,7 +656,7 @@ fn paint_world_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
 // ------------------------------------------------------------------------------------- map
 
 /// Ink colors of the map.
-mod ink {
+pub(crate) mod ink {
     use crate::color::Color;
     pub fn line() -> Color {
         Color::hex(0x3b2814)
@@ -706,17 +706,18 @@ struct Frame {
 }
 
 impl Frame {
+    /// North (+Z) up, east (-X) right.
     fn at(&self, x: f64, z: f64) -> Vec2 {
         self.mid
             + Vec2::new(
-                ((x - self.center[0]) as f32) * self.scale,
-                ((z - self.center[1]) as f32) * self.scale,
+                ((self.center[0] - x) as f32) * self.scale,
+                ((self.center[1] - z) as f32) * self.scale,
             )
     }
 
     fn world(&self, p: Vec2) -> [f64; 2] {
         let d = (p - self.mid) / self.scale;
-        [self.center[0] + d.x as f64, self.center[1] + d.y as f64]
+        [self.center[0] - d.x as f64, self.center[1] - d.y as f64]
     }
 }
 
@@ -927,7 +928,7 @@ fn draw_feature(ctx: &mut DrawCtx, f: &MapFeature, fr: &Frame) {
 }
 
 /// A steady 0..1 number from a place.
-fn hash2(x: f64, z: f64) -> f32 {
+pub(crate) fn hash2(x: f64, z: f64) -> f32 {
     let h = (x * 12.9898 + z * 78.233).sin() * 43_758.545_3;
     h.fract().abs() as f32
 }
@@ -968,7 +969,15 @@ fn draw_meadow(ctx: &mut DrawCtx, f: &MapFeature, fr: &Frame, lo: [f64; 2], hi: 
     }
 }
 
-fn outline(ctx: &mut DrawCtx, c: Vec2, axis: Vec2, normal: Vec2, h: Vec2, w: f32, color: Color) {
+pub(crate) fn outline(
+    ctx: &mut DrawCtx,
+    c: Vec2,
+    axis: Vec2,
+    normal: Vec2,
+    h: Vec2,
+    w: f32,
+    color: Color,
+) {
     let corners = [
         c - axis * h.x - normal * h.y,
         c + axis * h.x - normal * h.y,
@@ -989,7 +998,7 @@ fn feature_middle(f: &MapFeature) -> Option<[f64; 2]> {
 }
 
 /// A round "nice" length near `m`: 1, 2 or 5 times a power of ten.
-fn nice_length(m: f32) -> f32 {
+pub(crate) fn nice_length(m: f32) -> f32 {
     let p = 10f32.powf(m.max(0.01).log10().floor());
     let f = m / p;
     p * if f < 1.5 {
@@ -1386,7 +1395,7 @@ pub fn localmap_system(world: &mut World) {
             if rx.abs() > 0.15 || ry.abs() > 0.15 {
                 let c = v.center.unwrap_or(player);
                 let k = v.shown_span as f64 * 0.8 * dt as f64;
-                v.center = Some([c[0] + rx as f64 * k, c[1] - ry as f64 * k]);
+                v.center = Some([c[0] - rx as f64 * k, c[1] + ry as f64 * k]);
             }
         }
         if let Some(k) = &keys {
@@ -1425,7 +1434,8 @@ pub fn localmap_system(world: &mut World) {
         {
             let d = (p - from) / scale;
             if d.length() > 0.5 || v.center.is_some() {
-                v.center = Some([c[0] - d.x as f64, c[1] - d.y as f64]);
+                // The sheet's x runs west to east (-X), its y south (-Z).
+                v.center = Some([c[0] + d.x as f64, c[1] + d.y as f64]);
             }
         }
         let target = v.span_m;
@@ -1444,10 +1454,11 @@ mod tests {
     #[test]
     fn bearings_run_clockwise_from_north() {
         let o = DVec3::ZERO;
-        assert!((bearing(o, DVec3::new(0.0, 0.0, -10.0)) - 0.0).abs() < 1e-3);
-        assert!((bearing(o, DVec3::new(10.0, 0.0, 0.0)) - 90.0).abs() < 1e-3);
-        assert!((bearing(o, DVec3::new(0.0, 0.0, 10.0)) - 180.0).abs() < 1e-3);
-        assert!((bearing(o, DVec3::new(-10.0, 0.0, 0.0)) - 270.0).abs() < 1e-3);
+        // The engine's compass: north +Z, east -X.
+        assert!((bearing(o, DVec3::new(0.0, 0.0, 10.0)) - 0.0).abs() < 1e-3);
+        assert!((bearing(o, DVec3::new(-10.0, 0.0, 0.0)) - 90.0).abs() < 1e-3);
+        assert!((bearing(o, DVec3::new(0.0, 0.0, -10.0)) - 180.0).abs() < 1e-3);
+        assert!((bearing(o, DVec3::new(10.0, 0.0, 0.0)) - 270.0).abs() < 1e-3);
     }
 
     #[test]

@@ -27,5 +27,7 @@ engine_npc.workspace = true
 engine_fire.workspace = true
 engine_script.workspace = true
 engine_audio.workspace = true
+# The world map reads the continent's files when the Valley isn't loaded (--yard).
+engine_continent.workspace = true
 flate2 = "1"
 showcase = { path = "../showcase" }

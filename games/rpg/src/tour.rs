@@ -4,8 +4,8 @@
 //! the pause menu and the map; then the opening's places: the sheepfold, the tavern from the
 //! street, its common room, bar, kitchen, cellar, rooms upstairs, the coal store's door opened,
 //! Halfbell and the Burnt Mill; last a conversation, waiting, trade and training; then the
-//! Valley hand's dawn at the sheepfold, and Halfbell's notice board and its screen. Each shot
-//! waits for the people to be built.
+//! Valley hand's dawn at the sheepfold, Halfbell's notice board and its screen, and the world
+//! map. Each shot waits for the people to be built.
 
 use std::path::PathBuf;
 
@@ -494,6 +494,29 @@ fn steps() -> Vec<Step> {
                 }
             },
             frames: 24,
+            check: None,
+        },
+        Step {
+            name: "32_world_map",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                crate::map::open_world(w);
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "33_world_whole",
+            // Zoomed out to the whole continent.
+            enter: |w| {
+                let mut q = w.query::<&mut engine_ui::localmap::LocalMapView>();
+                for mut v in q.iter_mut(w) {
+                    v.span_m = 150_000.0;
+                    v.shown_span = 150_000.0;
+                    v.center = Some([-15_000.0, -42_000.0]);
+                }
+            },
+            frames: 20,
             check: None,
         },
     ]

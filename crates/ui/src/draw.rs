@@ -534,6 +534,25 @@ impl DrawCtx<'_> {
         self.icon_rotated(name, r, tint, 0.0);
     }
 
+    /// A picture ([`IconLibrary::add_picture`]) stretched over `r`, rasterized once at its own
+    /// size (at most 2048 px a side), so a map can zoom far past it without new rasters each
+    /// frame; the clip cuts it as usual.
+    pub fn picture(&mut self, name: &str, r: Rect, tint: Color) {
+        if !self.clip_ok(&r) {
+            return;
+        }
+        let Some((pw, ph)) = self.icons.size(name) else {
+            return;
+        };
+        let (w, h) = ((pw as u32).clamp(1, 2048), (ph as u32).clamp(1, 2048));
+        if let Some(slot) = self.atlases.icon(self.icons, name, w, h, false) {
+            let mut i = UiInstance::new(kind::IMAGE, r, self.clip);
+            i.uv = slot.uv;
+            i.color = tint.fade(self.opacity).to_array();
+            self.list.push(i);
+        }
+    }
+
     /// An icon fitted into `r`, turned by `angle` radians (clockwise) about its center.
     pub fn icon_rotated(&mut self, name: &str, r: Rect, tint: Color, angle: f32) {
         if !self.clip_ok(&r.inflate(r.w.max(r.h) * 0.25)) {

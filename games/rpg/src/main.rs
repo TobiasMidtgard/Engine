@@ -258,7 +258,7 @@ fn main() {
             .chain(),
     )
     .add_systems(Update, (flow::title_camera, flow::create_camera))
-    .add_systems(Update, map::update.after(flow::keys))
+    .add_systems(Update, (map::update, map::pages).chain().after(flow::keys))
     .add_systems(Last, flow::menu_pause);
     if let Some(dir) = args.tour.clone() {
         let only = std::env::args()

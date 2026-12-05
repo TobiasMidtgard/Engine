@@ -37,6 +37,7 @@ pub mod title;
 pub mod toast;
 pub mod wheel;
 pub mod widgets;
+pub mod worldmap;
 
 pub use color::Color;
 pub use data::UiData;
@@ -111,6 +112,7 @@ impl Plugin for UiPlugin {
             hud::add_painters(&mut painters);
             map::add_painters(&mut painters);
             localmap::add_painters(&mut painters);
+            worldmap::add_painters(&mut painters);
             wheel::add_painters(&mut painters);
             skills::add_painters(&mut painters);
             crafting::add_painters(&mut painters);
@@ -125,6 +127,7 @@ impl Plugin for UiPlugin {
             .init_resource::<dialogue::DialogueLibrary>()
             .init_resource::<map::MapData>()
             .init_resource::<localmap::LocalMap>()
+            .init_resource::<worldmap::WorldMap>()
             .init_resource::<hud::MarkerSettings>()
             .init_resource::<quests::QuestLog>()
             .init_resource::<skills::SkillTree>()
@@ -357,6 +360,9 @@ fn register_types(app: &mut App) {
     .register_resource::<localmap::LocalMap>(
         "The map at walking scale: title, subtitle, features [{kind (building, road, path, field, water, fence, wall, tree, rock, well, meadow), shape {shape: box {center [x, z], half [x, z], yaw} | line {points, width} | dot {at, radius}}, label}], places [{name, icon, at [x, z], discovered}], player {at, heading_deg}.",
     )
+    .register_resource::<worldmap::WorldMap>(
+        "The world map (paint: world_map, viewed through a LocalMapView): title, bounds [[min x, min z], [max x, max z]], coasts and lakes as closed rings of [x, z] (land = inside an odd number of coasts), rivers and roads [{id, name, kind, points, width_m}], places [{id, name, kind (city, waystation, dungeon, gate, region), at, discovered}]; engine_continent's continent.outline reads straight in.",
+    )
     .register_resource::<menus::MapScreen>(
         "The map the pause menu and the journal open: screen (default \"map\", the star map), label, icon.",
     )
@@ -404,6 +410,7 @@ pub fn ui_screens_system(world: &mut World) {
         "hud" => hud::hud_system,
         "map" => map::map_system,
         "local map" => localmap::localmap_system,
+        "world map" => worldmap::worldmap_system,
         "subtitles" => subtitles::subtitles_system,
         "quests" => quests::quests_system,
         "wheel" => wheel::wheel_system,
