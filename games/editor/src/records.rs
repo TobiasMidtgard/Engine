@@ -324,7 +324,15 @@ fn walk(
             {
                 // `"item": "item.hatchet"` names the same thing as `"item": "hatchet"`.
                 let id = s.strip_prefix(&format!("{kind}.")).unwrap_or(s).to_string();
-                let found = c.get(&kind, &id).is_some();
+                // A person may be named by their Talk tag ("innkeeper").
+                let person = PEOPLE_KINDS
+                    .contains(&kind.as_str())
+                    .then(|| c.person(&id))
+                    .flatten();
+                let (kind, id, found) = match person {
+                    Some(p) => (p.kind.clone(), p.id.clone(), true),
+                    None => (kind.clone(), id.clone(), c.get(&kind, &id).is_some()),
+                };
                 out.push(Link {
                     from: from.to_string(),
                     at: path.to_string(),
@@ -343,7 +351,8 @@ fn walk(
                         id: p.id.clone(),
                         found: true,
                     });
-                } else if !c.people_kinds().is_empty() {
+                } else if !c.people_kinds().is_empty() && !s.contains(' ') {
+                    // A sentence ("The innkeeper") describes someone; an id names them.
                     out.push(Link {
                         from: from.to_string(),
                         at: path.to_string(),
@@ -372,7 +381,21 @@ fn walk(
             }
         }
         Value::Object(map) => {
+            // An NPC call's arguments are its own words ("skills": "rookie" is a preset).
+            let npc_call = map
+                .get("api")
+                .and_then(Value::as_str)
+                .is_some_and(|a| a.starts_with("npc."));
             for (k, item) in map {
+                if npc_call && k == "args" {
+                    if let Value::Object(args) = item {
+                        for (a, v) in args {
+                            let at = format!("{path}/args/{}", escape(a));
+                            walk(c, kinds, from, v, &at, "", out);
+                        }
+                    }
+                    continue;
+                }
                 walk(
                     c,
                     kinds,
@@ -838,15 +861,23 @@ mod tests {
         r.apply(
             "records/people.json",
             json!({"kind": "person", "records": [
-                {"id": "ostrow", "name": "Ostrow", "origin": "valley_hand", "items": ["hatchet"]},
+                {"id": "ostrow", "name": "Ostrow", "origin": "valley_hand", "items": ["hatchet"],
+                 "talk": "farmer"},
             ]}),
+        );
+        r.apply(
+            "records/skills.json",
+            json!({"kind": "skill", "records": [{"id": "athletics"}]}),
         );
         let quest = Rec {
             kind: "quest".into(),
             id: "board_and_bed".into(),
             data: json!({"giver": "Ostrow", "stages": [{"objectives": [
                 {"reach": "Ostrow"}, {"on": {"when": "event(\"item\") == \"item.hatchet\""}},
-                {"on": {"when": "\"item.no_such\""}}]}]})
+                {"on": {"when": "\"item.no_such\""}}]},
+                // A Talk tag, a sentence about someone, an NPC call's preset.
+                {"do": [{"person": "farmer"}, {"talk_to": "A fisherman on the jetty"},
+                        {"api": "npc.spawn", "args": {"skills": "rookie"}}]}]})
             .as_object()
             .unwrap()
             .clone(),
@@ -891,12 +922,19 @@ mod tests {
             .iter()
             .map(|l| l.at.clone())
             .collect();
-        assert_eq!(ostrow, ["/giver", "/stages/0/objectives/0/reach"]);
+        assert_eq!(
+            ostrow,
+            [
+                "/giver",
+                "/stages/0/objectives/0/reach",
+                "/stages/1/do/0/person"
+            ]
+        );
         let broken: Vec<String> = c
             .broken()
             .map(|l| format!("{} {}", l.from, l.target()))
             .collect();
-        // `skills` names no kind here (no skill records), so it links nowhere and isn't broken.
+        // No link from the fisherman sentence or from the NPC call's "skills": "rookie".
         assert_eq!(
             broken,
             [

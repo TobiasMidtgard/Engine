@@ -14,6 +14,10 @@
 //! Edits are drafts (marked ⏺) until Save writes them into the active file: a plugin gets only
 //! the fields that changed, a master file only that line (see [`crate::records`]). New, Copy and
 //! Delete write at once. Files changed outside the editor are read again within a second.
+//!
+//! The table is also a spreadsheet ([`crate::sheet_ui`]): double-click a cell to type into it,
+//! pick rows with Ctrl/Shift+click to change a field on all of them, send a kind out as CSV and
+//! read it back, and see every unsaved change in one view.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -26,6 +30,8 @@ use serde_json::{Map, Value};
 
 use crate::editor::{self, Editor, Tab};
 use crate::records::{self, Catalog, Change, EDITOR_PLUGIN, Link, Rec};
+use crate::sheet;
+use crate::sheet_ui::{self, Bulk, CellEdit, Conflict, Key, Sheets};
 use crate::theme;
 
 /// Kinds listed even before any record of them exists (the brief's five).
@@ -38,10 +44,10 @@ const MAX_COLUMNS: usize = 6;
 /// xEdit's colors: an override that wins (green on yellow), a value a later file replaced
 /// (dim), a conflict (red).
 const OVERRIDE_BG: Color32 = Color32::from_rgb(0x3a, 0x36, 0x16);
-const WINNER: Color32 = Color32::from_rgb(0x7c, 0xd9, 0x7a);
-const CONFLICT: Color32 = Color32::from_rgb(0xf0, 0x5a, 0x5a);
+pub(crate) const WINNER: Color32 = Color32::from_rgb(0x7c, 0xd9, 0x7a);
+pub(crate) const CONFLICT: Color32 = Color32::from_rgb(0xf0, 0x5a, 0x5a);
 const CONFLICT_BG: Color32 = Color32::from_rgb(0x46, 0x1c, 0x1c);
-const DRAFT: Color32 = Color32::from_rgb(0xf5, 0xc5, 0x4a);
+pub(crate) const DRAFT: Color32 = Color32::from_rgb(0xf5, 0xc5, 0x4a);
 
 /// What the table shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +56,8 @@ pub enum View {
     /// The records one file adds or changes.
     File(String),
     Problems,
+    /// Every unsaved edit, new record and sheet conflict.
+    Changes,
 }
 
 /// A record's fields in each file that names it (None: the file says nothing of it).
@@ -92,6 +100,26 @@ pub struct RecordsTab {
     pub block: Option<usize>,
     /// Place ids people can be at.
     places: Vec<String>,
+    /// Rows picked for a bulk change or a copy (Ctrl/Shift+click), and where Shift starts.
+    pub picked: BTreeSet<Key>,
+    anchor: Option<Key>,
+    /// The table cell being typed into.
+    pub cell: Option<CellEdit>,
+    /// The change the bulk bar previews.
+    pub bulk: Option<Bulk>,
+    /// Cells a sheet and the editor both changed, to decide.
+    pub conflicts: Vec<Conflict>,
+    /// Records a sheet brought that don't exist yet; Save makes them.
+    pub new_rows: BTreeMap<Key, Map<String, Value>>,
+    /// Cells of the last sheet read back that couldn't be read.
+    pub import_errors: Vec<String>,
+    /// The columns chosen for each kind's table (default: its commonest fields).
+    pub columns: BTreeMap<String, Vec<String>>,
+    pub sheets: Sheets,
+    /// The rows last copied, which a paste of them is weighed against.
+    pub clip_base: Option<(String, sheet::Rows)>,
+    /// Text for the clipboard at the end of the frame.
+    clipboard: Option<String>,
 }
 
 impl Default for RecordsTab {
@@ -120,6 +148,17 @@ impl Default for RecordsTab {
             hour: 19.0,
             block: None,
             places: Vec::new(),
+            picked: BTreeSet::new(),
+            anchor: None,
+            cell: None,
+            bulk: None,
+            conflicts: Vec::new(),
+            new_rows: BTreeMap::new(),
+            import_errors: Vec::new(),
+            columns: BTreeMap::new(),
+            sheets: Sheets::default(),
+            clip_base: None,
+            clipboard: None,
         }
     }
 }
@@ -131,7 +170,7 @@ impl RecordsTab {
     }
 }
 
-fn kind_title(kind: &str) -> String {
+pub(crate) fn kind_title(kind: &str) -> String {
     match kind {
         "person" => "People".into(),
         "item" => "Items".into(),
@@ -306,12 +345,16 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(4)))
         .show(ui, |ui| match tab.view.clone() {
             View::Problems => problems(ui, &catalog, &mut acts),
+            View::Changes => sheet_ui::changes(ui, &catalog, &mut tab, &mut acts),
             view => table(ui, &catalog, &mut tab, &view, &mut acts),
         });
 
     tab.catalog = Some(catalog);
     for act in acts {
         run(world, editor, &mut tab, act);
+    }
+    if let Some(text) = tab.clipboard.take() {
+        ui.ctx().copy_text(text);
     }
     let t = now(world);
     if let Some((text, until, error)) = &tab.status {
@@ -359,6 +402,20 @@ pub enum Act {
     SetActive(String),
     Play(String, String),
     OpenQuest(String),
+    /// A kind out to `sheets/<kind>.csv`.
+    Export(String),
+    /// A sheet read back into a kind.
+    Import(String, PathBuf),
+    /// Rows pasted into a kind (TSV or CSV text).
+    Paste(String, String),
+    /// The picked rows of a kind to the clipboard.
+    CopyRows(String),
+    ApplyBulk,
+    /// A conflict decided: true takes the sheet's value.
+    Resolve(usize, bool),
+    ResolveAll(bool),
+    DiscardNew(Key),
+    RevertField(Key, String),
 }
 
 // ------------------------------------------------------------------------- bars
@@ -380,7 +437,7 @@ fn tool_bar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &m
                 .desired_width(260.0),
         );
         ui.separator();
-        let n = tab.drafts.len();
+        let n = tab.drafts.len() + tab.new_rows.len();
         let save = egui::Button::new(
             RichText::new(format!(
                 "💾 Save {}",
@@ -521,6 +578,7 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
     {
         acts.push(Act::Show(View::Problems));
     }
+    sheet_ui::sidebar_line(ui, tab, acts);
 
     ui.add_space(14.0);
     ui.label(RichText::new("LOAD ORDER").small().color(theme::TEXT_DIM))
@@ -583,17 +641,10 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
 
 // ------------------------------------------------------------------------- table
 
+/// Words match the id, name and text fields; `damage>=10`, `rarity=rare`, `has:effect` test a
+/// field ([`sheet::matches`]).
 fn matches_search(r: &Rec, search: &str) -> bool {
-    if search.is_empty() {
-        return true;
-    }
-    let s = search.to_lowercase();
-    r.reference().to_lowercase().contains(&s)
-        || r.label().to_lowercase().contains(&s)
-        || r.data.values().any(|v| match v {
-            Value::String(x) => x.to_lowercase().contains(&s),
-            _ => false,
-        })
+    search.trim().is_empty() || sheet::matches(&r.id, &r.data, search)
 }
 
 /// The records a view lists.
@@ -605,7 +656,7 @@ fn rows<'a>(catalog: &'a Catalog, view: &View, search: &str) -> Vec<&'a Rec> {
             .values()
             .filter(|r| r.sources.contains(f))
             .collect(),
-        View::Problems => Vec::new(),
+        View::Problems | View::Changes => Vec::new(),
     };
     out.retain(|r| matches_search(r, search));
     out
@@ -633,7 +684,7 @@ fn table(
             Some(k.clone()),
         ),
         View::File(f) => (format!("📄  {f}"), None),
-        View::Problems => (String::new(), None),
+        View::Problems | View::Changes => (String::new(), None),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(17.0).strong());
@@ -651,6 +702,22 @@ fn table(
                 {
                     tab.people_days = true;
                 }
+            }
+            ui.add_space(12.0);
+            sheet_ui::sheet_menu(ui, tab, kind, acts);
+            if !tab.people_days || !records::PEOPLE_KINDS.contains(&kind.as_str()) {
+                columns_menu(ui, tab, catalog, kind);
+            }
+            let words: Vec<&str> = tab
+                .search
+                .split_whitespace()
+                .filter(|w| sheet::is_query(w))
+                .collect();
+            if !words.is_empty() {
+                ui.label(RichText::new(format!("🔍 {}", words.join("  "))).color(theme::ACCENT))
+                    .on_hover_text(
+                        "Field tests in the search: >=, <=, >, <, = (contains), != and has:field",
+                    );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 new_record_ui(ui, catalog, tab, kind, acts);
@@ -700,9 +767,23 @@ fn table(
         }
         return;
     }
-    let mut cols = records::table_columns(list.iter().copied(), MAX_COLUMNS);
-    if matches!(view, View::File(_)) {
-        cols.clear();
+    let mut cols = match &kind {
+        Some(k) => visible_columns(tab, catalog, k),
+        None => Vec::new(),
+    };
+    if tab.picked.len() > 1
+        && let Some(k) = &kind
+    {
+        sheet_ui::bulk_bar(ui, tab, catalog, k, &cols, acts);
+        ui.add_space(4.0);
+        if let Some(b) = &tab.bulk
+            && !b.field.is_empty()
+            && b.field != "name"
+            && b.field != "title"
+            && !cols.contains(&b.field)
+        {
+            cols.insert(0, b.field.clone());
+        }
     }
     if let Some((col, up)) = &tab.sort {
         list.sort_by(|a, b| {
@@ -792,6 +873,23 @@ fn table(
         }
     }
 
+    // The field each column edits (None: not a field).
+    let col_fields: Vec<Option<String>> = heads
+        .iter()
+        .map(|(k, _)| match k.as_str() {
+            "#name" => Some("name".to_string()),
+            "" | "#id" | "#users" | "#file" => None,
+            c => Some(c.to_string()),
+        })
+        .collect();
+    let order: Vec<Key> = list
+        .iter()
+        .map(|r| (r.kind.clone(), r.id.clone()))
+        .collect();
+    table_keys(ui, tab, &order, kind.as_deref(), acts);
+    let mods = ui.input(|i| i.modifiers);
+    let mut done: Option<(bool, bool, bool, bool)> = None;
+
     egui::ScrollArea::vertical()
         .id_salt(("records table", format!("{view:?}")))
         .auto_shrink([false, false])
@@ -800,8 +898,11 @@ fn table(
                 let key = (r.kind.clone(), r.id.clone());
                 let (rect, resp) = ui.allocate_exact_size(vec2(w, ROW_H), Sense::click());
                 let selected = tab.selected.as_ref() == Some(&key);
+                let picked = tab.picked.len() > 1 && tab.picked.contains(&key);
                 let fill = if selected {
                     theme::ACCENT_DIM
+                } else if picked {
+                    Color32::from_rgb(0x24, 0x34, 0x4e)
                 } else if resp.hovered() {
                     theme::HOVER
                 } else if (range.start + n) % 2 == 1 {
@@ -811,7 +912,22 @@ fn table(
                 };
                 ui.painter().rect_filled(rect, 0.0, fill);
                 if resp.clicked() {
+                    pick(tab, &order, &key, mods);
                     acts.push(Act::Select(r.kind.clone(), r.id.clone()));
+                }
+                if resp.double_clicked()
+                    && let Some(pos) = resp.interact_pointer_pos()
+                {
+                    let mut x = rect.left();
+                    for (i, cw) in widths.iter().enumerate() {
+                        if pos.x >= x && pos.x < x + cw {
+                            if let Some(Some(f)) = col_fields.get(i) {
+                                start_cell(tab, catalog, &key, f);
+                            }
+                            break;
+                        }
+                        x += cw;
+                    }
                 }
                 let reference = r.reference();
                 let draft = tab.drafts.get(&key);
@@ -845,11 +961,37 @@ fn table(
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .into(),
-                        theme::TEXT,
+                        if draft.is_some()
+                            && (data.get("name") != r.data.get("name")
+                                || data.get("title") != r.data.get("title"))
+                        {
+                            DRAFT
+                        } else {
+                            theme::TEXT
+                        },
                     ),
                 ];
                 for c in &cols {
-                    cells.push((records::cell_text(data.get(c)), theme::TEXT));
+                    let v = data.get(c);
+                    match sheet_ui::preview(tab, &key, c, v) {
+                        Some(after) => cells.push((
+                            format!(
+                                "{} ➡ {}",
+                                records::cell_text(v),
+                                after
+                                    .as_ref()
+                                    .map_or("(none)".into(), |a| records::cell_text(Some(a)))
+                            ),
+                            if after.is_some() { WINNER } else { CONFLICT },
+                        )),
+                        None => {
+                            let edited = draft.is_some() && r.data.get(c) != v;
+                            cells.push((
+                                records::cell_text(v),
+                                if edited { DRAFT } else { theme::TEXT },
+                            ));
+                        }
+                    }
                 }
                 let users = catalog.users(&reference).len();
                 cells.push((
@@ -883,14 +1025,261 @@ fn table(
                     let i = cells.len() - 1;
                     cells[i].1 = if loses { CONFLICT } else { WINNER };
                 }
-                for ((text, color), cw) in cells.iter().zip(&widths) {
+                let editing = tab
+                    .cell
+                    .as_ref()
+                    .filter(|c| c.key == key)
+                    .map(|c| c.field.clone());
+                for (i, ((text, color), cw)) in cells.iter().zip(&widths).enumerate() {
                     let cell =
                         egui::Rect::from_min_size(egui::pos2(x, rect.top()), vec2(*cw, ROW_H));
                     x += cw;
-                    paint_cell(ui, cell, text, *color, false);
+                    let here = editing.is_some()
+                        && col_fields.get(i).and_then(|f| f.as_deref()) == editing.as_deref();
+                    if here && let Some(edit) = tab.cell.as_mut() {
+                        if let Some(d) = cell_editor(ui, cell, edit) {
+                            done = Some(d);
+                        }
+                    } else {
+                        paint_cell(ui, cell, text, *color, false);
+                    }
                 }
             }
         });
+    if let Some((enter, tabbed, back, esc)) = done {
+        finish_cell(tab, catalog, &order, &col_fields, enter, tabbed, back, esc);
+    }
+}
+
+/// The columns a kind's table shows: chosen in ☰ Columns, else its commonest fields.
+pub(crate) fn visible_columns(tab: &RecordsTab, catalog: &Catalog, kind: &str) -> Vec<String> {
+    tab.columns
+        .get(kind)
+        .cloned()
+        .unwrap_or_else(|| records::table_columns(catalog.of_kind(kind), MAX_COLUMNS))
+}
+
+fn columns_menu(ui: &mut egui::Ui, tab: &mut RecordsTab, catalog: &Catalog, kind: &str) {
+    ui.menu_button("☰ Columns", |ui| {
+        let all: BTreeSet<String> = catalog
+            .of_kind(kind)
+            .flat_map(|r| r.data.keys().cloned())
+            .filter(|f| f != "name" && f != "title")
+            .collect();
+        let mut cols = visible_columns(tab, catalog, kind);
+        egui::ScrollArea::vertical()
+            .max_height(420.0)
+            .show(ui, |ui| {
+                for f in all {
+                    let mut on = cols.contains(&f);
+                    if ui.checkbox(&mut on, crate::inspector::pretty(&f)).changed() {
+                        if on {
+                            cols.push(f.clone());
+                        } else {
+                            cols.retain(|c| *c != f);
+                        }
+                        tab.columns.insert(kind.to_string(), cols.clone());
+                    }
+                }
+            });
+        ui.separator();
+        if ui.button("↺ The commonest fields").clicked() {
+            tab.columns.remove(kind);
+            ui.close();
+        }
+    });
+}
+
+/// A click on a row: Ctrl adds or takes it away, Shift picks the run from the last click.
+fn pick(tab: &mut RecordsTab, order: &[Key], key: &Key, mods: egui::Modifiers) {
+    let anchor = tab
+        .anchor
+        .as_ref()
+        .and_then(|a| order.iter().position(|k| k == a));
+    if mods.shift
+        && let Some(a) = anchor
+        && let Some(i) = order.iter().position(|k| k == key)
+    {
+        tab.picked = order[a.min(i)..=a.max(i)].iter().cloned().collect();
+        return;
+    }
+    if mods.command {
+        if tab.picked.is_empty()
+            && let Some(sel) = tab.selected.clone()
+        {
+            tab.picked.insert(sel);
+        }
+        if !tab.picked.remove(key) {
+            tab.picked.insert(key.clone());
+        }
+    } else {
+        tab.picked = BTreeSet::from([key.clone()]);
+    }
+    tab.anchor = Some(key.clone());
+}
+
+/// Ctrl+A, Ctrl+C, Ctrl+V and Esc over the table, when nothing is being typed.
+fn table_keys(
+    ui: &egui::Ui,
+    tab: &mut RecordsTab,
+    order: &[Key],
+    kind: Option<&str>,
+    acts: &mut Vec<Act>,
+) {
+    if tab.cell.is_some()
+        || ui.memory(|m| m.focused().is_some())
+        || !ui.rect_contains_pointer(ui.max_rect())
+    {
+        return;
+    }
+    let (all, copy, paste, esc) = ui.input(|i| {
+        (
+            i.modifiers.command && i.key_pressed(egui::Key::A),
+            i.events.iter().any(|e| matches!(e, egui::Event::Copy)),
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Paste(t) => Some(t.clone()),
+                _ => None,
+            }),
+            i.key_pressed(egui::Key::Escape),
+        )
+    });
+    if all {
+        tab.picked = order.iter().cloned().collect();
+    }
+    if esc {
+        tab.picked.clear();
+    }
+    if let Some(kind) = kind {
+        if copy {
+            acts.push(Act::CopyRows(kind.to_string()));
+        }
+        if let Some(text) = paste {
+            acts.push(Act::Paste(kind.to_string(), text));
+        }
+    }
+}
+
+/// Starts typing into a record's field in the table.
+pub(crate) fn start_cell(tab: &mut RecordsTab, catalog: &Catalog, key: &Key, field: &str) {
+    let data = sheet_ui::data_of(tab, catalog, key);
+    let field = if field == "name"
+        && data.is_some_and(|d| !d.contains_key("name") && d.contains_key("title"))
+    {
+        "title"
+    } else {
+        field
+    };
+    tab.cell = Some(CellEdit {
+        key: key.clone(),
+        field: field.to_string(),
+        text: sheet::cell_of(data.and_then(|d| d.get(field))),
+        focused: false,
+        error: None,
+    });
+}
+
+/// The text box over a cell being typed into; when it is left, whether by Enter, Tab,
+/// Shift+Tab or Esc.
+fn cell_editor(
+    ui: &mut egui::Ui,
+    cell: egui::Rect,
+    edit: &mut CellEdit,
+) -> Option<(bool, bool, bool, bool)> {
+    ui.painter().rect_filled(cell, 0.0, theme::BG);
+    let r = ui.put(
+        cell.shrink(1.0),
+        egui::TextEdit::singleline(&mut edit.text)
+            .font(FontId::proportional(13.0))
+            .margin(vec2(4.0, 1.0))
+            .text_color(DRAFT),
+    );
+    let stroke = if edit.error.is_some() {
+        CONFLICT
+    } else {
+        theme::ACCENT
+    };
+    ui.painter().rect_stroke(
+        cell,
+        0.0,
+        Stroke::new(1.5, stroke),
+        egui::StrokeKind::Inside,
+    );
+    if !edit.focused {
+        r.request_focus();
+        edit.focused = true;
+    }
+    let lost = r.lost_focus();
+    if let Some(e) = &edit.error {
+        r.on_hover_text(e.as_str());
+    }
+    lost.then(|| {
+        ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::Enter),
+                i.key_pressed(egui::Key::Tab),
+                i.modifiers.shift,
+                i.key_pressed(egui::Key::Escape),
+            )
+        })
+    })
+}
+
+/// Ends typing into a cell: keeps the value (Esc drops it) and moves down (Enter) or along (Tab).
+#[allow(clippy::too_many_arguments)]
+fn finish_cell(
+    tab: &mut RecordsTab,
+    catalog: &Catalog,
+    order: &[Key],
+    col_fields: &[Option<String>],
+    enter: bool,
+    tabbed: bool,
+    back: bool,
+    esc: bool,
+) {
+    let Some(edit) = tab.cell.take() else {
+        return;
+    };
+    if esc {
+        return;
+    }
+    let now = sheet_ui::data_of(tab, catalog, &edit.key)
+        .and_then(|d| d.get(&edit.field))
+        .cloned();
+    match sheet::value_of(&edit.text, now.as_ref()) {
+        Err(e) => {
+            tab.cell = Some(CellEdit {
+                error: Some(e),
+                focused: false,
+                ..edit
+            });
+            return;
+        }
+        Ok(v) => {
+            if !sheet::same(v.as_ref(), now.as_ref()) {
+                sheet_ui::set_field(tab, catalog, &edit.key, &edit.field, v);
+            }
+        }
+    }
+    let field = if edit.field == "title" {
+        "name".to_string()
+    } else {
+        edit.field.clone()
+    };
+    if enter {
+        if let Some(i) = order.iter().position(|k| *k == edit.key)
+            && let Some(next) = order.get(i + 1)
+        {
+            start_cell(tab, catalog, next, &field);
+        }
+    } else if tabbed {
+        let fields: Vec<&String> = col_fields.iter().flatten().collect();
+        if let Some(i) = fields.iter().position(|f| **f == field) {
+            let j = if back { i.checked_sub(1) } else { Some(i + 1) };
+            if let Some(f) = j.and_then(|j| fields.get(j)) {
+                start_cell(tab, catalog, &edit.key, f);
+            }
+        }
+    }
 }
 
 fn paint_cell(ui: &egui::Ui, cell: egui::Rect, text: &str, color: Color32, strong: bool) {
@@ -1853,7 +2242,12 @@ fn run(world: &mut World, editor: &mut Editor, tab: &mut RecordsTab, act: Act) {
             ),
             Err(e) => say(tab, t, e, true),
         },
-        Act::Revert(None) => tab.drafts.clear(),
+        Act::Revert(None) => {
+            tab.drafts.clear();
+            tab.new_rows.clear();
+            tab.conflicts.clear();
+            tab.import_errors.clear();
+        }
         Act::Revert(Some(key)) => {
             tab.drafts.remove(&key);
         }
@@ -1960,6 +2354,125 @@ fn run(world: &mut World, editor: &mut Editor, tab: &mut RecordsTab, act: Act) {
                 ),
             }
         }
+        act => {
+            let catalog = tab.catalog.take().unwrap_or_default();
+            let said = sheet_act(tab, &catalog, act);
+            tab.catalog = Some(catalog);
+            if let Some((text, error)) = said {
+                say(tab, t, text, error);
+            }
+        }
+    }
+}
+
+/// The spreadsheet's acts; what to say.
+fn sheet_act(tab: &mut RecordsTab, catalog: &Catalog, act: Act) -> Option<(String, bool)> {
+    let what = |k: &str| kind_title(k).to_lowercase();
+    match act {
+        Act::Export(kind) => {
+            let first = visible_columns(tab, catalog, &kind);
+            Some(match sheet_ui::export(tab, catalog, &kind, &first) {
+                Ok((path, n)) => (
+                    format!(
+                        "Wrote {n} {} to {}. Edit it in Excel or Google Sheets, then 📄 Sheet, {} \
+                         reads it back.",
+                        what(&kind),
+                        path.display(),
+                        path.file_name()
+                            .map(|f| f.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    ),
+                    false,
+                ),
+                Err(e) => (e, true),
+            })
+        }
+        Act::Import(kind, path) => {
+            let r = sheet_ui::import_file(tab, catalog, &kind, &path);
+            if r.is_ok() {
+                tab.view = View::Changes;
+            }
+            Some(match r {
+                Ok(text) => (text, false),
+                Err(e) => (e, true),
+            })
+        }
+        Act::Paste(kind, text) => {
+            let base = tab
+                .clip_base
+                .clone()
+                .filter(|(k, _)| *k == kind)
+                .map(|(_, rows)| rows);
+            let r = sheet_ui::import_text(tab, catalog, &kind, &text, "the paste", base.as_ref());
+            if r.is_ok() {
+                tab.view = View::Changes;
+            }
+            Some(match r {
+                Ok(text) => (text, false),
+                Err(e) => (format!("The paste isn't a sheet: {e}"), true),
+            })
+        }
+        Act::CopyRows(kind) => {
+            let first = visible_columns(tab, catalog, &kind);
+            let (text, n) = sheet_ui::copy_rows(tab, catalog, &kind, &first);
+            tab.clipboard = Some(text);
+            Some((
+                format!(
+                    "Copied {n} {} as a sheet: paste them into Excel or Google Sheets, and paste \
+                     them back here (Ctrl+V)",
+                    what(&kind)
+                ),
+                false,
+            ))
+        }
+        Act::ApplyBulk => {
+            let field = tab
+                .bulk
+                .as_ref()
+                .map(|b| b.field.clone())
+                .unwrap_or_default();
+            let n = sheet_ui::apply_bulk(tab, catalog);
+            Some((
+                format!(
+                    "Changed {} on {n} record{}: unsaved until 💾 Save",
+                    crate::inspector::pretty(&field),
+                    if n == 1 { "" } else { "s" }
+                ),
+                false,
+            ))
+        }
+        Act::Resolve(i, take) => {
+            if i < tab.conflicts.len() {
+                let c = tab.conflicts.remove(i);
+                if take {
+                    let key = (c.kind.clone(), c.cell.id.clone());
+                    sheet_ui::set_field(tab, catalog, &key, &c.cell.field, c.cell.theirs);
+                }
+            }
+            None
+        }
+        Act::ResolveAll(take) => {
+            for c in std::mem::take(&mut tab.conflicts) {
+                if take {
+                    let key = (c.kind.clone(), c.cell.id.clone());
+                    sheet_ui::set_field(tab, catalog, &key, &c.cell.field, c.cell.theirs);
+                }
+            }
+            None
+        }
+        Act::DiscardNew(key) => {
+            tab.new_rows.remove(&key);
+            None
+        }
+        Act::RevertField(key, field) => {
+            let was = catalog
+                .get(&key.0, &key.1)
+                .and_then(|r| r.data.get(&field))
+                .cloned();
+            sheet_ui::set_field(tab, catalog, &key, &field, was);
+            None
+        }
+        _ => None,
     }
 }
 
@@ -2046,6 +2559,7 @@ pub fn save(world: &mut World, tab: &mut RecordsTab) -> Result<usize, String> {
         return Ok(0);
     };
     let mut n = 0;
+    tab.cell = None;
     for ((kind, id), after) in &tab.drafts {
         let Some(rec) = catalog.get(kind, id) else {
             continue;
@@ -2067,6 +2581,11 @@ pub fn save(world: &mut World, tab: &mut RecordsTab) -> Result<usize, String> {
         records::write_change(&root, &file, kind, id, &Change::Fields(d))?;
         n += 1;
     }
+    for ((kind, id), data) in &tab.new_rows {
+        records::write_change(&root, &tab.active, kind, id, &Change::Create(data.clone()))?;
+        n += 1;
+    }
+    tab.new_rows.clear();
     if n > 0 {
         records::ensure_loaded(&root, &tab.active)?;
     }

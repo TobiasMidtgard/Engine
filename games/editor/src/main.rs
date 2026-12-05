@@ -54,6 +54,8 @@ mod scatter;
 mod scene_ops;
 mod scripts;
 mod sequencer;
+mod sheet;
+mod sheet_ui;
 mod shots;
 mod show;
 mod snap;
@@ -172,6 +174,7 @@ fn main() {
             Some("round27b") => shots::round27b(dir),
             Some("records") => shots::records(dir),
             Some("people") => shots::people(dir),
+            Some("sheets") => shots::sheets(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

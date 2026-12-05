@@ -2561,7 +2561,7 @@ fn records_stage(world: &mut World) {
             {"from": 5, "to": 7, "activity": "worship", "spots": ["altar"]},
             {"from": 9, "to": 12, "activity": "worship", "spots": ["altar"], "days": [6]},
             {"from": 13, "to": 17, "activity": "wander", "room": "farm"}]))}),
-        serde_json::json!({"id": "warden_ines", "name": "Ines Val", "role": "Seal Warden", "talk": "warden",
+        serde_json::json!({"id": "warden_ines", "name": "Ines Val", "role": "Seal Warden", "talk": "seal_warden",
          "home": "halfbell", "at": "tavern", "faction": "seal_wardens",
          "items": [{"item": "arming_sword", "count": 1}],
          "day": day(serde_json::json!([
@@ -2793,5 +2793,199 @@ pub fn people(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Wait(20),
         Step::Shot("158_the_change_on_the_chart"),
     ];
+    ShotScript::new(dir, steps)
+}
+
+/// RPG wave 2, records as a spreadsheet: field tests in the search, typing into cells, a bulk
+/// change previewed and applied, a sheet out to Excel and back with a three-way merge, rows
+/// pasted from a spreadsheet, and Save.
+pub fn sheets(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    use crate::sheet_ui::{Bulk, BulkOp, CellEdit};
+    fn item(id: &str) -> (String, String) {
+        ("item".to_string(), id.to_string())
+    }
+    /// An unsaved edit of one item's field, as typing it would make.
+    fn edit(tab: &mut crate::records_ui::RecordsTab, id: &str, field: &str, v: serde_json::Value) {
+        let key = item(id);
+        let Some(rec) = tab.record(&key.0, &key.1) else {
+            return;
+        };
+        let mut d = tab
+            .drafts
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| rec.data.clone());
+        d.insert(field.into(), v);
+        tab.drafts.insert(key, d);
+    }
+    const SPEARS: [&str; 8] = [
+        "cohort_spear",
+        "dory",
+        "gaff_spear",
+        "javelin",
+        "lamplighters_pole",
+        "pitchfork",
+        "short_spear",
+        "spear",
+    ];
+    let home = std::env::temp_dir().join("editor-records-shots");
+    let csv = home.join("sheets/items.csv");
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            records_stage(world);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(move |tab| {
+            tab.sheets.home = std::env::temp_dir().join("editor-records-shots");
+            tab.pending.push(Act::Show(View::Kind("item".into())));
+            tab.columns.insert(
+                "item".into(),
+                [
+                    "category",
+                    "skill",
+                    "damage",
+                    "reach_m",
+                    "weight_kg",
+                    "value_chits",
+                    "rarity",
+                ]
+                .map(String::from)
+                .to_vec(),
+            );
+            tab.search = "skill=spears".into();
+        }),
+        Step::Wait(30),
+        Step::Shot("159_spears_found_by_a_field_test"),
+        records_do(|tab| {
+            tab.cell = Some(CellEdit {
+                key: item("gaff_spear"),
+                field: "damage".into(),
+                text: "23.5".into(),
+                focused: false,
+                error: None,
+            });
+        }),
+        Step::Wait(20),
+        Step::Shot("160_typing_into_a_cell"),
+        records_do(|tab| {
+            tab.cell = None;
+            edit(tab, "gaff_spear", "damage", serde_json::json!(23.5));
+            tab.picked = SPEARS.iter().map(|id| item(id)).collect();
+            tab.bulk = Some(Bulk {
+                field: "damage".into(),
+                op: BulkOp::Percent,
+                text: "10".into(),
+                whole: true,
+            });
+        }),
+        Step::Wait(20),
+        Step::Shot("161_eight_spears_damage_plus_10_percent_preview"),
+        records_do(|tab| tab.pending.push(Act::ApplyBulk)),
+        Step::Wait(20),
+        Step::Shot("162_applied_as_unsaved_edits"),
+        records_do(|tab| {
+            tab.picked.clear();
+            tab.search.clear();
+            tab.pending.push(Act::Export("item".into()));
+        }),
+        Step::Wait(20),
+        Step::Shot("163_items_written_to_a_sheet"),
+        // Someone edits the sheet in Excel (semicolons and decimal commas), while the editor
+        // changes the hatchet's damage too.
+        Step::Do(Box::new(move |_, _| {
+            let Ok(text) = std::fs::read_to_string(&csv) else {
+                return;
+            };
+            let Ok(mut table) = crate::sheet::read(&text, ';') else {
+                return;
+            };
+            let head = table[0].clone();
+            let col = |name: &str| head.iter().position(|h| h == name);
+            let set = |table: &mut Vec<Vec<String>>, id: &str, field: &str, v: &str| {
+                if let (Some(c), Some(row)) = (col(field), table.iter_mut().find(|r| r[0] == id)) {
+                    row[c] = v.to_string();
+                }
+            };
+            set(&mut table, "hatchet", "damage", "18");
+            set(&mut table, "hatchet", "value_chits", "35");
+            set(&mut table, "bearded_axe", "name", "Bearded war axe");
+            set(&mut table, "javelin", "damage", "26,5");
+            for id in ["ash_water", "bull_tonic", "clarity"] {
+                set(&mut table, id, "value_chits", "75");
+            }
+            set(&mut table, "arrow", "weight_kg", "lots");
+            let mut new = vec![String::new(); head.len()];
+            for (field, v) in [
+                ("id", "ash_spear"),
+                ("name", "Ash spear"),
+                ("category", "weapon"),
+                ("type", "Spears"),
+                ("skill", "spears"),
+                ("damage", "19,5"),
+                ("reach_m", "2,4"),
+                ("weight_kg", "2,2"),
+                ("value_chits", "40"),
+                ("rarity", "Common"),
+                ("stack", "1"),
+            ] {
+                if let Some(c) = col(field) {
+                    new[c] = v.into();
+                }
+            }
+            table.push(new);
+            let _ = std::fs::write(
+                &csv,
+                format!("\u{feff}{}", crate::sheet::write(&table, ';')),
+            );
+        })),
+        records_do(|tab| edit(tab, "hatchet", "damage", serde_json::json!(16.0))),
+        records_do(move |tab| {
+            tab.pending.push(Act::Import(
+                "item".into(),
+                std::env::temp_dir().join("editor-records-shots/sheets/items.csv"),
+            ))
+        }),
+        Step::Wait(20),
+        Step::Shot("164_the_sheet_read_back_three_ways"),
+        records_do(|tab| {
+            tab.pending.push(Act::Resolve(0, true));
+            tab.pending.push(Act::Show(View::Kind("item".into())));
+            tab.search = "skill=axes".into();
+        }),
+        Step::Wait(20),
+        Step::Shot("165_conflict_decided_axes_in_the_table"),
+        // Three rows pasted from Google Sheets (tabs, decimal points), without a copy to weigh
+        // them against.
+        records_do(|tab| {
+            tab.pending.push(Act::Paste(
+                "item".into(),
+                "id\tname\tweight_kg\tvalue_chits\n\
+                 bandage\tBandage\t0.1\t8\n\
+                 rope\tRope\t1.5\t12\n\
+                 lantern\tLantern\t0.9\t30\n"
+                    .into(),
+            ));
+        }),
+        Step::Wait(20),
+        Step::Shot("166_rows_pasted_from_a_spreadsheet"),
+        records_do(|tab| {
+            tab.import_errors.clear();
+            tab.search.clear();
+            tab.pending.push(Act::Save);
+            tab.pending
+                .push(Act::Show(View::File("plugins/editor.json".into())));
+        }),
+        Step::Wait(30),
+        Step::Shot("167_saved_into_the_plugin"),
+        records_do(|tab| tab.pending.push(Act::Show(View::Problems))),
+        Step::Wait(20),
+        Step::Shot("zz_problems_check"),
+    ];
+    let _ = home;
     ShotScript::new(dir, steps)
 }
