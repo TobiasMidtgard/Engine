@@ -108,14 +108,19 @@ pub fn slice_depth(p: [f32; 4], s: f32) -> f32 {
     ((s / (p[3] * p[2])).exp2() - 1.0) / p[1]
 }
 
+/// The half extent (m) up to which a room's dust is as thick as `RenderSettings::room_dust`.
+pub const ROOM_DUST_REACH_M: f32 = 4.0;
+
 /// The dust in a room's air (`RenderSettings::room_dust`): a box as big as the room, faintly
 /// warm, scattering mostly forward (light shafts show best looking toward the window) and
-/// broken into slow drifting motes.
+/// broken into slow drifting motes. Thinner in a hall or a cave than in a room, by its longest
+/// half extent past [`ROOM_DUST_REACH_M`], so the far wall of a cave stays as clear as a room's.
 pub fn room_dust(density: f32, half_extents: Vec3) -> FogVolume {
+    let longest = half_extents.max_element().max(ROOM_DUST_REACH_M);
     FogVolume {
         shape: FogShape::Box,
         half_extents: half_extents.to_array(),
-        density,
+        density: density * ROOM_DUST_REACH_M / longest,
         albedo: [0.82, 0.78, 0.7],
         emission: [0.0; 3],
         edge_falloff: 0.1,
@@ -615,13 +620,20 @@ impl Volumetrics {
                 .marked
                 .take()
                 .unwrap_or_else(|| world.query::<(&SkyLightVolume, &GlobalTransform)>());
-            boxes.extend(marked.iter(world).map(|(volume, gt)| {
-                (
-                    gt.translation(),
-                    gt.rotation(),
-                    Vec3::from(volume.half_extents),
-                )
-            }));
+            // Not the shades open on more than one face (a pool's under an overhang): those
+            // are outdoors with less sky, not rooms.
+            boxes.extend(
+                marked
+                    .iter(world)
+                    .filter(|(volume, _)| volume.open_faces.len() <= 1)
+                    .map(|(volume, gt)| {
+                        (
+                            gt.translation(),
+                            gt.rotation(),
+                            Vec3::from(volume.half_extents),
+                        )
+                    }),
+            );
             self.marked = Some(marked);
             for (at, rotation, half) in boxes {
                 let Some(gpu) = GpuFogVolume::placed(

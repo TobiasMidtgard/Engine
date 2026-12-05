@@ -1479,15 +1479,33 @@ fn sky_volume_factor_within(rel: vec3<f32>, margin: f32) -> f32 {
     return f;
 }
 
-// Sky light reaching the air at camera-relative `rel` inside indoor volume `i` (0-based), as a
-// share of `fog_sky_light`, weighted by the phase function with anisotropy `g` for a camera
-// looking along `view_dir`: what the air sees of the outside through each opening (its solid
-// angle, its glass, the phase toward it) plus the light left deep inside. Surfaces take
-// `sky_volume_factor`'s fade from an opening, which stands for the sky a wall or a floor sees
-// over its own half of the sphere; the air sees the whole sphere, and of the outside only the
-// openings, so the dust in a room glows toward its windows and stays dark elsewhere, and the
-// light through a window or past a lamp's casters stands out in it as shafts.
-fn sky_volume_air_light(i: u32, rel: vec3<f32>, view_dir: vec3<f32>, g: f32) -> f32 {
+// Sky light reaching the air at camera-relative `rel`, as a share of `fog_sky_light`, weighted
+// by the phase function with anisotropy `g` for a camera looking along `view_dir`, or -1
+// outside every indoor volume. Inside, the air sees the outside only through the openings
+// (`sky_volume_air_light_in`); in volumes inside each other (a pool's shade in a cave), the
+// least any of them lets in, as `sky_volume_factor` does for surfaces.
+fn sky_volume_air_light(rel: vec3<f32>, view_dir: vec3<f32>, g: f32) -> f32 {
+    var f = -1.0;
+    if (shade_skip(SKIP_SKY_VOLUMES)) { return f; }
+    let p = vec4<f32>(rel, 1.0);
+    for (var i = 0u; i < min(frame.counts.w, 16u); i++) {
+        let v = frame.sky_volumes[i];
+        let local = vec3<f32>(dot(v.to_local[0], p), dot(v.to_local[1], p), dot(v.to_local[2], p));
+        if (any(abs(local) >= v.half_fade.xyz)) { continue; }
+        let light = sky_volume_air_light_in(i, rel, view_dir, g);
+        f = select(min(f, light), light, f < 0.0);
+    }
+    return f;
+}
+
+// `sky_volume_air_light` for indoor volume `i` (0-based) alone: what the air sees of the outside
+// through each opening (its solid angle, its glass, the phase toward it) plus the light left
+// deep inside. Surfaces take `sky_volume_factor`'s fade from an opening, which stands for the
+// sky a wall or a floor sees over its own half of the sphere; the air sees the whole sphere,
+// and of the outside only the openings, so the dust in a room glows toward its windows and
+// stays dark elsewhere, and the light through a window or past a lamp's casters stands out in
+// it as shafts.
+fn sky_volume_air_light_in(i: u32, rel: vec3<f32>, view_dir: vec3<f32>, g: f32) -> f32 {
     let v = frame.sky_volumes[i];
     let half = v.half_fade.xyz;
     let p = vec4<f32>(rel, 1.0);
