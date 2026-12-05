@@ -20,6 +20,8 @@ fn app() -> App {
         output: AudioOutput::Offline,
         // Birds and insects would add voices to every test; the nature test turns them on.
         nature: false,
+        // Wind in the grass and trees likewise; the woods test turns it on.
+        woods: false,
         ..Default::default()
     });
     app.add_plugins(AudioPlugin);
@@ -1361,4 +1363,45 @@ fn blows_are_heard_by_what_they_strike_and_guards_ring() {
         "{:?}",
         cues(&mut app)
     );
+}
+
+#[test]
+fn a_wood_on_one_side_rustles_on_that_side() {
+    use engine_world::{ForestCover, ForestQuery, ForestSample};
+    struct EastWood;
+    impl ForestQuery for EastWood {
+        fn sample(&self, p: DVec3) -> Option<ForestSample> {
+            (p.x > 4.0).then_some(ForestSample {
+                density: 0.9,
+                conifer: 0.0,
+            })
+        }
+    }
+    let run = |wood: bool| {
+        let mut app = app();
+        app.world.resource_mut::<AudioSettings>().woods = true;
+        app.world
+            .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+        app.world.resource_mut::<engine_world::WeatherState>().wind = Vec3::new(0.0, 0.0, 14.0);
+        if wood {
+            app.insert_resource(ForestCover(std::sync::Arc::new(EastWood)));
+        }
+        for _ in 0..30 {
+            app.update();
+        }
+        let x = record(
+            &mut app,
+            if wood { "east_wood" } else { "no_wood" },
+            90,
+            |_, _| {},
+        );
+        let side = |c: usize| -> Vec<f32> { x.iter().skip(c).step_by(2).copied().collect() };
+        (rms(&side(0)), rms(&side(1)))
+    };
+    let (l0, r0) = run(false);
+    let (l1, r1) = run(true);
+    // In a strong wind a wood roars over the meadow grass it replaces.
+    assert!(r1 > 1.5 * r0.max(1e-5), "the wood is heard: {r0} -> {r1}");
+    assert!(r1 > 1.5 * l1, "on the right: L {l1} R {r1}");
+    let _ = l0;
 }

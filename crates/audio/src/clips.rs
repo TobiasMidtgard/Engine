@@ -1004,3 +1004,150 @@ fn duel(after: bool) -> Scene {
     s.run(2.0);
     s
 }
+
+/// Wind on the road, before and after the woods round: a walk from open meadow past a beech
+/// wood on the left into spruce, an 8 m/s wind with gusts, a storm gust at the end.
+#[test]
+#[ignore]
+fn render_woods_clips() {
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    crate::save_wav(&dir.join("road_wind_before.wav"), &road_walk(false).out, FS).unwrap();
+    crate::save_wav(&dir.join("road_wind_after.wav"), &road_walk(true).out, FS).unwrap();
+    // Each kind alone at 4, 8 and 12 m/s: leaves, bare branches, conifers, grass.
+    let mut out: Vec<f32> = Vec::new();
+    use crate::woods::{FoliageWindSound, Stand};
+    for (b, c, g, l) in [
+        (1.0, 0.0, 0.0, 1.0),
+        (1.0, 0.0, 0.0, 0.0),
+        (0.0, 1.0, 0.0, 1.0),
+        (0.0, 0.0, 1.0, 1.0),
+    ] {
+        for v in [4.0, 8.0, 12.0] {
+            let stand = Stand {
+                wind: v,
+                broadleaf: b,
+                conifer: c,
+                grass: g,
+                leaves: l,
+            };
+            let mut s = FoliageWindSound::new(FS, stand, 3);
+            let mut buf = vec![0.0; (2.5 * FS) as usize];
+            s.fill(&mut buf);
+            // Four sides' worth, as the bed plays it.
+            out.extend(buf.iter().flat_map(|v| [*v * 2.0, *v * 2.0]));
+        }
+        out.extend(std::iter::repeat_n(0.0, (0.5 * FS) as usize * 2));
+    }
+    crate::save_wav(&dir.join("woods_kinds.wav"), &out, FS).unwrap();
+}
+
+fn road_walk(after: bool) -> Scene {
+    use crate::ambience::WindSound;
+    use crate::woods::{CreakSound, FoliageWindSound, Stand};
+    let mut s = Scene::new();
+    s.listener(DVec3::new(0.0, 1.6, 0.0));
+    let wind = s.play(
+        Box::new(WindSound::new(FS, 9)),
+        Bus::Ambience,
+        0.0,
+        None,
+        0.0,
+        true,
+        1.0,
+        1.0,
+    );
+    // North, east, south, west, 18 m out in the crowns.
+    let at = [
+        DVec3::new(0.0, 9.6, -18.0),
+        DVec3::new(18.0, 9.6, 0.0),
+        DVec3::new(0.0, 9.6, 18.0),
+        DVec3::new(-18.0, 9.6, 0.0),
+    ];
+    let mut sides = Vec::new();
+    if after {
+        for (i, p) in at.iter().enumerate() {
+            let id = s.play(
+                Box::new(FoliageWindSound::new(FS, Stand::default(), 30 + i as u64)),
+                Bus::Ambience,
+                0.0,
+                Some((*p, 18.0, 200.0)),
+                0.0,
+                false,
+                1.0,
+                1.0,
+            );
+            sides.push(id);
+        }
+    }
+    // (seconds, wind at the crowns, per side: broadleaf, conifer, grass)
+    type Sides = [(f32, f32, f32); 4];
+    let legs: [(f32, f32, Sides); 5] = [
+        // Open meadow.
+        (6.0, 7.0, [(0.0, 0.0, 1.0); 4]),
+        // A beech wood on the left (west), meadow on the right.
+        (
+            6.0,
+            8.0,
+            [
+                (0.3, 0.0, 0.6),
+                (0.0, 0.0, 1.0),
+                (0.3, 0.0, 0.6),
+                (0.9, 0.0, 0.1),
+            ],
+        ),
+        // Into mixed wood.
+        (5.0, 8.0, [(0.6, 0.3, 0.0); 4]),
+        // Spruce.
+        (6.0, 9.0, [(0.05, 0.85, 0.0); 4]),
+        // A storm gust through the spruce.
+        (5.0, 13.0, [(0.05, 0.85, 0.0); 4]),
+    ];
+    let mut seed = 50;
+    for (secs, v, stands) in legs {
+        s.cmd(Command::SetParam {
+            id: wind,
+            name: "speed",
+            value: v * 0.6,
+        });
+        for (id, (b, c, g)) in sides.iter().zip(stands) {
+            for (name, value) in [
+                ("wind", v),
+                ("broadleaf", b),
+                ("conifer", c),
+                ("grass", g),
+                ("leaves", 1.0),
+            ] {
+                s.cmd(Command::SetParam {
+                    id: *id,
+                    name,
+                    value,
+                });
+            }
+        }
+        let creaky = after && stands[0].1 > 0.5;
+        let mut t = 0.0;
+        while t < secs {
+            let step = 1.0f32.min(secs - t);
+            if creaky && (seed % 4 == 0 || (v > 12.0 && seed % 2 == 0)) {
+                let p = DVec3::new(((seed * 7) % 30) as f64 - 15.0, 8.0, -12.0);
+                s.play(
+                    Box::new(CreakSound::new(FS, ((v - 7.0) / 8.0).clamp(0.2, 1.2), seed)),
+                    Bus::Ambience,
+                    0.0,
+                    Some((p, 6.0, 120.0)),
+                    0.1,
+                    false,
+                    0.0,
+                    1.0,
+                );
+            }
+            seed += 1;
+            s.run(step);
+            t += step;
+        }
+    }
+    s
+}

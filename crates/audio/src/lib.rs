@@ -30,6 +30,7 @@ pub mod thunder;
 pub mod vehicle;
 mod water;
 pub mod wav;
+pub mod woods;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -87,7 +88,7 @@ impl Plugin for AudioPlugin {
                  footstep_distance_m, recorded_footsteps (play fetched recordings of real \
                  steps), max_voices, weather_ambience, occlusion (walls muffle sounds), fires, \
                  water, vehicles, nature (birds, owls, crickets, cicadas), animals (their calls), combat (blows, parries, swings, \
-                 mail and scabbards).",
+                 mail and scabbards), woods (wind in leaves, conifers and grass).",
             )
             .register_resource::<AudioMix>(
                 "Bus volumes in dB: world (footsteps, impacts, explosions), ambience (rain, wind, \
@@ -144,7 +145,7 @@ impl Plugin for AudioPlugin {
                     systems::play_footsteps,
                     systems::play_world_events,
                     water::play_splashes,
-                    systems::weather_ambience,
+                    (systems::weather_ambience, woods::woods_wind),
                     fires::fire_ambience,
                     water::water_ambience,
                     nature::nature_ambience,
@@ -239,6 +240,8 @@ pub struct AudioSettings {
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
+    /// Wind in the vegetation around the listener: leaves, conifers, grass, creaking trunks.
+    pub woods: bool,
     /// Say lines that have no recorded voice with a STAND-IN voice (a murmur in the speaker's
     /// register that follows the text), until real voices exist.
     pub stand_in_voices: bool,
@@ -272,6 +275,7 @@ impl Default for AudioSettings {
             nature: true,
             animals: true,
             combat: true,
+            woods: true,
             stand_in_voices: true,
             ducking: true,
             music_library: String::new(),
