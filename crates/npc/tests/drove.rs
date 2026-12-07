@@ -294,3 +294,210 @@ fn droves_come_down_the_farm_roads_of_sheep_country() {
     let went = (DVec2::new(middle(&later).x, middle(&later).z) - DVec2::new(m.x, m.z)).dot(heading);
     assert!(went > 8.0, "the drove walks on: {went:.1} m");
 }
+
+// --- Penning: the farm dog brings the flock into its fold at dusk, lets it out in the morning.
+
+use engine_npc::drove::{FoldDog, FoldGate, Pen};
+use engine_npc::raid::{Fold, FoldInfo, Folded};
+
+/// A fold 14 by 11 m, turned, its gate in its -X wall.
+fn fold(app: &mut App) -> (Entity, Pen) {
+    let yaw = 0.5f32;
+    let at = DVec3::new(40.0, 0.0, 60.0);
+    let half = Vec2::new(7.0, 5.5);
+    let gate = FoldGate {
+        at: Vec2::new(-7.0, 0.0),
+        width: 2.6,
+    };
+    let e = app
+        .world
+        .spawn((
+            Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw)),
+            Fold { half_extents: half },
+            gate,
+        ))
+        .id();
+    let pen = Pen::new(
+        FoldInfo {
+            center: at,
+            yaw,
+            half,
+        },
+        Some(&gate),
+    );
+    (e, pen)
+}
+
+fn clock(app: &mut App, hour: f64) {
+    app.world.insert_resource(GameClock {
+        timescale: 1.0,
+        ..GameClock::at(120, hour)
+    });
+}
+
+/// Did any sheep cross a wall (in or out) anywhere but the gate? Each sheep's last spot.
+fn through_walls(pen: &Pen, last: &mut [DVec3], now: &[DVec3]) -> usize {
+    let mut bad = 0;
+    for (l, p) in last.iter_mut().zip(now) {
+        if pen.holds(*l, 0.0) != pen.holds(*p, 0.0) {
+            let (_, side) = pen.from_gate((*l + *p) * 0.5);
+            if side.abs() > pen.width * 0.5 + 0.4 {
+                bad += 1;
+            }
+        }
+        *l = *p;
+    }
+    bad
+}
+
+#[test]
+fn the_farm_dog_pens_its_flock_at_dusk_through_the_gate() {
+    let mut a = app();
+    let (f, pen) = fold(&mut a);
+    clock(&mut a, 19.7);
+    // Out at pasture, off to one side of the gate; two behind the fold.
+    let mut sheep = Vec::new();
+    for i in 0..18u32 {
+        let local = if i < 2 {
+            Vec2::new(11.0, i as f32 * 3.0 - 1.5)
+        } else {
+            Vec2::new(-24.0 - (i % 4) as f32 * 1.7, 10.0 + (i / 4) as f32 * 1.6)
+        };
+        let mut animal = Animal::new(Species::Sheep);
+        animal.range = 18.0;
+        sheep.push(
+            a.world
+                .spawn((
+                    Transform::from_translation(pen.fold.at(local)),
+                    animal,
+                    Herd(FLOCK),
+                ))
+                .id(),
+        );
+    }
+    let dog = a
+        .world
+        .spawn((
+            Transform::from_translation(pen.fold.at(Vec2::new(-34.0, 14.0))),
+            Animal::new(Species::Dog),
+            FoldDog {
+                out: true,
+                flock: Some(FLOCK),
+                ..FoldDog::new(f, Vec2::new(-26.0, 12.0))
+            },
+        ))
+        .id();
+    // Someone standing by the gate, holding it.
+    a.world.spawn((
+        Transform::from_translation(pen.by_gate(2.0, -3.5)),
+        engine_world::Faction::PLAYER,
+        LocomotionState::default(),
+    ));
+    let mut last = spots(&a, &sheep);
+    let mut bad = 0;
+    let mut penned_at = None;
+    for frame in 0..60 * 300 {
+        a.update();
+        let now = spots(&a, &sheep);
+        bad += through_walls(&pen, &mut last, &now);
+        if a.world.get::<Drove>(dog).is_none() && frame > 10 {
+            penned_at = Some(frame as f32 / 60.0);
+            break;
+        }
+    }
+    let p = spots(&a, &sheep);
+    let inside = p.iter().filter(|q| pen.holds(**q, 0.0)).count();
+    let d = a.world.get::<Transform>(dog).unwrap().translation;
+    let (dog_along, _) = pen.from_gate(d);
+    eprintln!(
+        "penned after {penned_at:?} s: {inside} of {} in, {bad} over a wall, dog {dog_along:.1} m out",
+        sheep.len()
+    );
+    assert!(penned_at.is_some(), "the drove ended: {inside} in");
+    assert_eq!(inside, sheep.len(), "every sheep in the fold");
+    assert_eq!(bad, 0, "all in through the gate, none over the walls");
+    for e in &sheep {
+        assert_eq!(a.world.get::<Folded>(*e).map(|x| x.0), Some(f), "folded");
+        assert!(a.world.get::<Droven>(*e).is_none(), "no longer droven");
+        assert!(a.world.get::<Animal>(*e).unwrap().range < 5.0);
+    }
+    assert!(
+        dog_along > 0.5 && !pen.holds(d, -0.5),
+        "the dog stays out by the gate ({dog_along:.1} m)"
+    );
+    // A while later they are still in.
+    for _ in 0..60 * 30 {
+        a.update();
+    }
+    let p = spots(&a, &sheep);
+    assert!(
+        p.iter().all(|q| pen.holds(*q, -0.3)),
+        "they stay in the fold"
+    );
+}
+
+#[test]
+fn the_flock_is_let_out_in_the_morning_and_taken_to_pasture() {
+    let mut a = app();
+    let (f, pen) = fold(&mut a);
+    clock(&mut a, 7.1);
+    let mut sheep = Vec::new();
+    for i in 0..16u32 {
+        let local = Vec2::new(-3.0 + (i % 4) as f32 * 2.0, -3.0 + (i / 4) as f32 * 2.0);
+        let mut animal = Animal::new(Species::Sheep);
+        animal.range = 3.0;
+        animal.home = Some(pen.fold.center);
+        sheep.push(
+            a.world
+                .spawn((
+                    Transform::from_translation(pen.fold.at(local)),
+                    animal,
+                    Herd(FLOCK),
+                    Folded(f),
+                ))
+                .id(),
+        );
+    }
+    let pasture = Vec2::new(-30.0, 8.0);
+    let dog = a
+        .world
+        .spawn((
+            Transform::from_translation(pen.by_gate(4.0, -3.0)),
+            Animal::new(Species::Dog),
+            FoldDog::new(f, pasture),
+        ))
+        .id();
+    let mut last = spots(&a, &sheep);
+    let mut bad = 0;
+    let mut out_at = None;
+    let mut started = false;
+    for frame in 0..60 * 240 {
+        a.update();
+        let now = spots(&a, &sheep);
+        bad += through_walls(&pen, &mut last, &now);
+        let droving = a.world.get::<Drove>(dog).is_some();
+        started |= droving;
+        if started && !droving {
+            out_at = Some(frame as f32 / 60.0);
+            break;
+        }
+    }
+    let p = spots(&a, &sheep);
+    let m = middle(&p);
+    let from_pasture = (m - pen.fold.at(pasture)).length();
+    let out = p.iter().filter(|q| !pen.holds(**q, -0.5)).count();
+    eprintln!(
+        "out after {out_at:?} s: {out} of {} out, {bad} over a wall, middle {from_pasture:.1} m from pasture",
+        sheep.len()
+    );
+    assert!(out_at.is_some(), "the drove ended");
+    assert_eq!(out, sheep.len(), "every sheep out of the fold");
+    assert_eq!(bad, 0, "all out through the gate");
+    assert!(from_pasture < 14.0, "at pasture: {from_pasture:.1} m off");
+    for e in &sheep {
+        assert!(a.world.get::<Folded>(*e).is_none());
+        assert!(a.world.get::<Droven>(*e).is_none());
+        assert!(a.world.get::<Animal>(*e).unwrap().range > 10.0);
+    }
+    assert!(a.world.get::<FoldDog>(dog).unwrap().out);
+}

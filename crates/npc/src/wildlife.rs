@@ -2183,6 +2183,8 @@ pub(crate) fn animal_think(
             }
             if let Some(woods) = o.settle {
                 mind.home = Some(woods);
+                // Nothing left over from where it was told to go.
+                mind.destination = None;
                 mind.hunger = 0.0;
                 mind.wait_until = now + 30.0;
             }
@@ -3082,8 +3084,13 @@ fn decide(
                     && mind.random() < often
                 {
                     let a = mind.random() * TAU;
-                    let dir =
+                    let mut dir =
                         lean_to_wear(w.wear.as_deref(), pos, Vec3::new(a.cos(), 0.0, a.sin()));
+                    // Not on out past its range (a penned sheep stays in its fold).
+                    let off = flat(pos - home);
+                    if off.length() > animal.range && dir.dot(off) > 0.0 {
+                        dir = -dir;
+                    }
                     mind.destination = Some(pos + dir.as_dvec3() * step);
                 }
                 return;

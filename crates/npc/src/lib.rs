@@ -310,6 +310,8 @@ impl Plugin for NpcPlugin {
             // point to the simulation).
             .add_systems(Update, crowd::fill_districts)
             .add_systems(Update, habitat::keep_ambient_life)
+            // Farm dogs pen their flocks at dusk and let them out in the morning.
+            .add_systems(Update, drove::pen_flocks)
             // Re-anchoring: what NPCs and animals keep in world space follows the world.
             .add_systems(
                 PostUpdate,
