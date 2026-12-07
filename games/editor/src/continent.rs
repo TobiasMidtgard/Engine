@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 use engine_continent::spec::{ContinentSpec, RegionSpec};
 use serde_json::Value;
 
+use crate::ojson::{self, OJson};
+
 /// Where the continent's files are.
 pub fn dir(asset_root: &Path) -> PathBuf {
     asset_root.join("world/continent")
@@ -350,6 +352,13 @@ pub fn save_text(text: &str, saved: &ContinentSpec, now: &ContinentSpec) -> Resu
         &mut changes,
     )?;
     for (section, id, fields) in changes {
+        if !lines.iter().any(|l| {
+            l.trim_start()
+                .starts_with(&format!("{{\"id\": {}", Value::String(id.clone())))
+        }) {
+            // Added since: written whole below.
+            continue;
+        }
         let start = lines
             .iter()
             .position(|l| l.trim_start().starts_with(&format!("\"{section}\":")))
@@ -369,11 +378,102 @@ pub fn save_text(text: &str, saved: &ContinentSpec, now: &ContinentSpec) -> Resu
         }
         lines[i] = line;
     }
+    // Entries added and taken out, a line each.
+    adds_and_removals(&mut lines, "regions", &saved.regions, &now.regions, |r| {
+        &r.id
+    })?;
+    adds_and_removals(&mut lines, "places", &saved.places, &now.places, |r| &r.id)?;
+    adds_and_removals(&mut lines, "roads", &saved.roads, &now.roads, |r| &r.id)?;
+    adds_and_removals(&mut lines, "rivers", &saved.rivers, &now.rivers, |r| &r.id)?;
     let mut out = lines.join("\n");
     if text.ends_with('\n') {
         out.push('\n');
     }
     Ok(out)
+}
+
+/// One entry on a line, its keys in the struct's order, as the file writes them:
+/// `{"id": "x", "name": "Y", "at": [1, 2]}`. Nulls and empty texts are left out.
+pub fn entry_line<T: serde::Serialize>(v: &T) -> Result<String, String> {
+    fn one(o: &OJson) -> String {
+        match o {
+            OJson::Num(t) => t.parse::<f64>().map_or_else(|_| t.clone(), num),
+            OJson::Arr(a) => format!("[{}]", a.iter().map(one).collect::<Vec<_>>().join(", ")),
+            OJson::Obj(fields) => format!(
+                "{{{}}}",
+                fields
+                    .iter()
+                    .filter(|(_, v)| !matches!(v, OJson::Null) && *v != OJson::Str(String::new()))
+                    .map(|(k, v)| format!("{}: {}", Value::String(k.clone()), one(v)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            other => other.print(0),
+        }
+    }
+    let text = serde_json::to_string(v).map_err(|e| e.to_string())?;
+    Ok(one(&ojson::parse(&text)?))
+}
+
+/// Writes the entries of `now` that `saved` hasn't at the end of `section` and takes out the
+/// lines of those `now` hasn't, keeping the list's commas right.
+fn adds_and_removals<T: serde::Serialize>(
+    lines: &mut Vec<String>,
+    section: &str,
+    saved: &[T],
+    now: &[T],
+    id: impl Fn(&T) -> &str,
+) -> Result<(), String> {
+    let line_of = |lines: &[String], key: &str| {
+        let want = format!("{{\"id\": {}", Value::String(key.to_string()));
+        lines.iter().position(|l| l.trim_start().starts_with(&want))
+    };
+    for old in saved {
+        if now.iter().any(|n| id(n) == id(old)) {
+            continue;
+        }
+        let Some(i) = line_of(lines, id(old)) else {
+            return Err(format!(
+                "{section} '{}' isn't on a line of its own",
+                id(old)
+            ));
+        };
+        let was_last = !lines[i].trim_end().ends_with(',');
+        lines.remove(i);
+        if was_last && i > 0 && lines[i - 1].trim_start().starts_with('{') {
+            let l = lines[i - 1].trim_end().trim_end_matches(',').to_string();
+            lines[i - 1] = l;
+        }
+    }
+    let added: Vec<&T> = now
+        .iter()
+        .filter(|n| !saved.iter().any(|o| id(o) == id(n)))
+        .collect();
+    if added.is_empty() {
+        return Ok(());
+    }
+    let start = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with(&format!("\"{section}\":")))
+        .ok_or_else(|| format!("no \"{section}\" in the file"))?;
+    let end = (start + 1..lines.len())
+        .find(|&i| lines[i].trim_start().starts_with(']'))
+        .ok_or_else(|| format!("\"{section}\" has no end"))?;
+    let indent = if end > start + 1 {
+        let l = &lines[end - 1];
+        l[..l.len() - l.trim_start().len()].to_string()
+    } else {
+        "    ".to_string()
+    };
+    if end > start + 1 && !lines[end - 1].trim_end().ends_with(',') {
+        lines[end - 1].push(',');
+    }
+    let n = added.len();
+    for (k, a) in added.into_iter().enumerate() {
+        let comma = if k + 1 < n { "," } else { "" };
+        lines.insert(end + k, format!("{indent}{}{comma}", entry_line(a)?));
+    }
+    Ok(())
 }
 
 /// Move a place, and every road and river point that sat exactly on it with it (roads name
@@ -492,6 +592,37 @@ mod tests {
             .filter(|(a, b)| a != b)
             .count();
         assert!(differing <= 4, "{differing} lines changed");
+
+        // A place and a road added, a river taken out: the file still reads back the same.
+        let mut now = src.spec.clone();
+        now.places.push(engine_continent::spec::PlaceSpec {
+            id: "new_waystation".into(),
+            name: "New waystation".into(),
+            kind: "waystation".into(),
+            at: [700.5, 300.25],
+            pad_m: 60.0,
+            ..Default::default()
+        });
+        now.roads.push(engine_continent::spec::LineSpec {
+            id: "new_road".into(),
+            name: "The New Road".into(),
+            kind: "track".into(),
+            points: vec![[700.5, 300.25], [720.0, 310.0]],
+            ..Default::default()
+        });
+        let gone = now.rivers.pop();
+        let out = save_text(&src.text, &src.spec, &now).unwrap();
+        let back: ContinentSpec = serde_json::from_str(&out).unwrap();
+        assert_eq!(back.places.len(), now.places.len());
+        assert_eq!(back.places.last().unwrap().at, [700.5, 300.25]);
+        assert_eq!(back.roads.last().unwrap().id, "new_road");
+        assert_eq!(back.rivers.len(), now.rivers.len());
+        assert!(out.contains(
+            "{\"id\": \"new_waystation\", \"name\": \"New waystation\", \"kind\": \"waystation\", \"at\": [700.5, 300.25], \"pad_m\": 60}"
+        ));
+        if let Some(g) = gone {
+            assert!(!out.contains(&format!("\"id\": \"{}\"", g.id)));
+        }
     }
 
     #[test]

@@ -96,6 +96,10 @@ pub struct RoadTools {
     pub error: Option<String>,
     /// The selected road as the game lays it (bake key, road, its points' key).
     laid: Option<((u64, usize, u64), Measure)>,
+    /// A road just built, laid along the ground once the bake has it.
+    pub pending: Option<usize>,
+    /// The place "Build a road to" has picked.
+    pub build_to: Option<usize>,
 }
 
 impl Default for RoadTools {
@@ -106,6 +110,8 @@ impl Default for RoadTools {
             proposal: None,
             error: None,
             laid: None,
+            pending: None,
+            build_to: None,
         }
     }
 }
@@ -444,6 +450,15 @@ pub fn panel(ui: &mut egui::Ui, src: &Source, st: &mut WorldState, i: usize) {
         st.selected = None;
         return;
     }
+    // A road just built: laid along the ground as soon as the bake has it.
+    if st.road_tools.pending == Some(i) && !st.road_tools.busy() {
+        let baked_it = st.baked.as_ref().is_some_and(|(_, c)| {
+            c.spec.roads.get(i).map(|l| &l.points) == Some(&st.roads[i].points)
+        });
+        if baked_it && lay(src, st, i) {
+            st.road_tools.pending = None;
+        }
+    }
     let r = &st.roads[i];
     let file = src.spec.roads.iter().find(|f| f.id == r.id);
     let edited = file.is_none_or(|f| f.points != r.points);
@@ -474,6 +489,11 @@ pub fn panel(ui: &mut egui::Ui, src: &Source, st: &mut WorldState, i: usize) {
     {
         let pts = f.points.clone();
         st.roads[i].points = pts;
+    }
+
+    crate::build_ui::road_tools(ui, src, st, i);
+    if i >= st.roads.len() {
+        return;
     }
 
     // As the game lays it (cuttings and embankments in), from the last bake.

@@ -3950,6 +3950,86 @@ pub fn roads(dir: impl Into<PathBuf>) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// Round 47: building on the World map: a dungeon joined to the roads, a waystation added.
+pub fn build(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::continent_ui::{Mode, Sel};
+    use crate::records_ui::{Act, View};
+    let wait_bake = || records_do(|tab| tab.world_map.wait_for_relief());
+    let place = |tab: &crate::records_ui::RecordsTab, id: &str| {
+        tab.world_map.places.iter().position(|p| p.id == id)
+    };
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(world, &[]);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::World));
+            tab.world_map.mode = Mode::Relief;
+        }),
+        Step::Wait(10),
+        wait_bake(),
+        records_do(move |tab| {
+            tab.world_map.selected = place(tab, "the_old_toll_fort").map(Sel::Place);
+            tab.world_map.look_at([520.0, 770.0], 6.5);
+        }),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(20),
+        Step::Shot("260_before_the_old_toll_fort_has_no_road"),
+        records_do(move |tab| {
+            if let Some(i) = place(tab, "the_old_toll_fort") {
+                crate::build_ui::join_nearest(&mut tab.world_map, i);
+            }
+        }),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(3),
+        records_do(|tab| tab.world_map.road_tools.wait()),
+        Step::Wait(20),
+        Step::Shot("261_a_track_to_the_fort_laid_along_the_ground"),
+        records_do(|tab| crate::road_ui::use_proposal(&mut tab.world_map)),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(3),
+        records_do(move |tab| {
+            let (a, b) = (place(tab, "arena_city"), place(tab, "the_old_toll_fort"));
+            tab.world_map.journey = a.zip(b);
+            tab.world_map.selected = None;
+        }),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(20),
+        Step::Shot("262_arena_city_to_the_fort_as_a_journey"),
+        // A waystation halfway along the new track, on one of its points.
+        records_do(|tab| {
+            let st = &mut tab.world_map;
+            st.journey = None;
+            let Some(r) = st
+                .roads
+                .iter()
+                .position(|r| r.id.starts_with("old_toll_fort_"))
+            else {
+                return;
+            };
+            let pts = &st.roads[r].points;
+            let mid = pts[pts.len() / 2];
+            let i = crate::build_ui::add_place(st, "waystation", mid);
+            st.places[i].name = "Fortgate Camp".into();
+            st.places[i].id = "fortgate_camp".into();
+        }),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(20),
+        Step::Shot("263_a_new_waystation_on_the_track"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
 /// Writes `lines` as the stage's `plugins/load_order.txt`, then reloads the records.
 fn mods_order(lines: &'static [&'static str]) -> Step {
     use crate::records_ui::Act;

@@ -18,6 +18,7 @@ mod balance;
 mod balance_ui;
 mod bookmarks;
 mod browser;
+mod build_ui;
 mod camera;
 mod camera_preview;
 mod collision;
@@ -214,6 +215,7 @@ fn main() {
             Some("journeys") => shots::journeys(dir),
             Some("mods") => shots::mods(dir),
             Some("roads") => shots::roads(dir),
+            Some("build") => shots::build(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

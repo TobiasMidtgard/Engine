@@ -105,6 +105,8 @@ pub struct WorldState {
     drag: Option<Drag>,
     pub status: Option<(String, bool)>,
     pub road_tools: crate::road_ui::RoadTools,
+    /// A kind of place the next click on the map adds.
+    pub adding: Option<&'static str>,
 }
 
 impl Default for WorldState {
@@ -139,6 +141,7 @@ impl Default for WorldState {
             drag: None,
             status: None,
             road_tools: Default::default(),
+            adding: None,
         }
     }
 }
@@ -980,7 +983,9 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
         && let Some(p) = resp.interact_pointer_pos()
     {
         let ctrl = ui.input(|i| i.modifiers.command);
-        if ctrl && let Some(r) = sel_region {
+        if let Some(kind) = st.adding.take() {
+            crate::build_ui::add_place(st, kind, view.to_map(p));
+        } else if ctrl && let Some(r) = sel_region {
             st.regions[r].seeds.push(round(view.to_map(p)));
         } else if ctrl
             && let Some(r) = sel_road
@@ -1017,6 +1022,12 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
             }
             _ => {}
         }
+    }
+    if st.adding.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        st.adding = None;
+    }
+    if st.adding.is_some() && resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
     st.center = Some(view.center);
     st.zoom = view.zoom;
@@ -1295,7 +1306,12 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
 fn side_panel(ui: &mut egui::Ui, src: &Source, st: &mut WorldState) {
     match st.selected {
         Some(Sel::Region(i)) if i < st.regions.len() => region_panel(ui, src, st, i),
-        Some(Sel::Place(i)) if i < st.places.len() => place_panel(ui, src, st, i),
+        Some(Sel::Place(i)) if i < st.places.len() => {
+            place_panel(ui, src, st, i);
+            if i < st.places.len() {
+                crate::build_ui::place_tools(ui, src, st, i);
+            }
+        }
         Some(Sel::Road(i)) if i < st.roads.len() => crate::road_ui::panel(ui, src, st, i),
         _ => overview(ui, src, st),
     }
@@ -1722,6 +1738,7 @@ fn overview(ui: &mut egui::Ui, src: &Source, st: &mut WorldState) {
         f64::from(src.spec.size_px[1]) * src.spec.m_per_px / 1000.0,
         src.path.display()
     )));
+    crate::build_ui::build_bar(ui, st);
     crate::journey_ui::panel(ui, src, st);
     // The Bell Road's climb.
     if let Some(road) = st.roads.iter().find(|r| r.id == "bell_road") {

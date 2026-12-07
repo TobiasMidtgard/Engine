@@ -221,6 +221,7 @@ mod tests {
             include_str!("journey_ui.rs"),
             include_str!("mods_ui.rs"),
             include_str!("road_ui.rs"),
+            include_str!("build_ui.rs"),
             include_str!("sheet_ui.rs"),
         ];
         let faces: Vec<_> = [
