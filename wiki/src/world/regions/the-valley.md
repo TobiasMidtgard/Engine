@@ -11,6 +11,7 @@ Planet: [Home world](../planets/home-world.md)
 Terrain: Meadows, woods, lake, mountains
 Climate: Temperate
 Danger: 1/5
+Levels: 1 to 5
 ```
 
 **The Valley** is a green mountain valley on the [home world](../planets/home-world.md), ringed
