@@ -53,6 +53,13 @@ pub enum FireCommand {
         radius: f32,
         water_kg_m2: f32,
     },
+    /// Water thrown at a fire (a bucket is about 10 kg): it lands within `radius` of `at`
+    /// and wets, cools and steams what burns there ([`crate::douse`]).
+    Douse {
+        at: DVec3,
+        radius: f32,
+        water_kg: f32,
+    },
     /// Spill burning petrol (a Molotov): see [`FireField::splash`].
     Splash {
         at: DVec3,
@@ -175,7 +182,25 @@ pub struct FireLightTarget {
 pub struct FireLights {
     pub targets: Vec<FireLightTarget>,
     pub entities: Vec<Entity>,
+    /// What each light entity shows now: it stays with one fire, and eases toward it.
+    pub slots: Vec<LightSlot>,
 }
+
+/// One of the fire's point lights as drawn ([`sync_lights`]): it follows the same fire
+/// from frame to frame and eases its brightness and place toward that fire's, so a light
+/// never jumps to another fire or pops when the strongest fires change order.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LightSlot {
+    pub position: DVec3,
+    pub lumens: f32,
+    pub range: f32,
+    pub seed: u32,
+}
+
+/// How fast a fire light's brightness follows its fire, s.
+const LIGHT_EASE_S: f32 = 0.3;
+/// How fast a fire light moves to where its fire's middle is now, s.
+const LIGHT_MOVE_S: f32 = 0.5;
 
 /// Marks a point light owned by the fire module.
 #[derive(Component, Debug, Clone, Copy)]
@@ -427,6 +452,7 @@ pub fn handle_ignition(
     time: Res<Time>,
     clock: Res<FireClock>,
     rooms: Res<crate::rooms::RoomFires>,
+    mut thrown: ResMut<crate::douse::Thrown>,
 ) {
     let mut events: Vec<FireCommand> = std::mem::take(&mut commands_queue.0);
     for r in ignites.read() {
@@ -510,24 +536,8 @@ pub fn handle_ignition(
                     }
                 }
             }
-            FireCommand::Extinguish {
-                at,
-                radius,
-                water_kg_m2,
-            } => {
-                field.extinguish(at, radius, water_kg_m2);
-                for (gt, mut c, shape) in &mut objects {
-                    let shape = shape
-                        .copied()
-                        .unwrap_or_else(|| FlameShape::from_fuel(c.fuel_kg));
-                    let d = shape.center(gt.translation()).distance(at) as f32;
-                    if d <= radius + shape.radius {
-                        let area = std::f32::consts::PI * shape.radius * shape.radius;
-                        c.moisture += water_kg_m2 * area / c.fuel_kg.max(0.5);
-                        c.temperature_c = c.temperature_c.min(100.0);
-                    }
-                }
-            }
+            // Water runs next, in `douse::quench`.
+            FireCommand::Extinguish { .. } | FireCommand::Douse { .. } => thrown.0.push(e),
             FireCommand::Splash {
                 at,
                 radius,
@@ -1531,14 +1541,83 @@ pub fn apply_damage(
 }
 
 /// Spawn, move and flicker the fire's point lights (every frame, for smooth flicker).
+///
+/// Each light keeps to one fire (the nearest it had), eases in, out and along with it, and
+/// wavers as a flame's light does: at the rate its flames puff, about 1.5/√D a second for a
+/// fire D across (Cetegen and Ahmed: some 2 Hz for a hearth, under 1 Hz for a burning
+/// house), by some ±12 %. It stays where its fire is (see below).
 pub fn sync_lights(
     mut commands: Commands,
     time: Res<Time>,
+    settings: Res<FireSettings>,
     mut lights: ResMut<FireLights>,
     mut q: Query<(&FireLight, &mut Transform, &mut PointLight)>,
 ) {
-    let want = lights.targets.len();
-    while lights.entities.len() < want {
+    let dt = time.delta_secs().clamp(0.0, 0.1);
+    let lights = &mut *lights;
+    // Keep each light with its fire: strongest fires first, each to the nearest light that
+    // was showing a fire close by; new fires take a dark light (or a new one) and fade in.
+    let mut taken = vec![false; lights.slots.len()];
+    let mut assigned: Vec<Option<usize>> = vec![None; lights.targets.len()];
+    for (i, t) in lights.targets.iter().enumerate() {
+        let reach = (t.merge_m as f64).max(2.0);
+        assigned[i] = lights
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(k, sl)| !taken[*k] && sl.lumens > 0.0)
+            .map(|(k, sl)| (k, sl.position.distance(t.position)))
+            .filter(|(_, d)| *d < reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(k, _)| k);
+        if let Some(k) = assigned[i] {
+            taken[k] = true;
+        }
+    }
+    let cap = (settings.max_lights as usize * 2).max(1);
+    for (i, t) in lights.targets.iter().enumerate() {
+        if assigned[i].is_some() {
+            continue;
+        }
+        let free = (0..lights.slots.len()).find(|&k| !taken[k] && lights.slots[k].lumens <= 0.0);
+        let k = match free {
+            Some(k) => k,
+            None if lights.slots.len() < cap => {
+                lights.slots.push(LightSlot::default());
+                taken.push(false);
+                lights.slots.len() - 1
+            }
+            None => continue,
+        };
+        lights.slots[k] = LightSlot {
+            position: t.position,
+            lumens: 0.0,
+            range: t.range,
+            seed: t.seed,
+        };
+        taken[k] = true;
+        assigned[i] = Some(k);
+    }
+    let ease = 1.0 - (-dt / LIGHT_EASE_S).exp();
+    let follow = 1.0 - (-dt / LIGHT_MOVE_S).exp() as f64;
+    let mut showing = vec![false; lights.slots.len()];
+    for (t, k) in lights.targets.iter().zip(&assigned) {
+        let Some(k) = *k else { continue };
+        let sl = &mut lights.slots[k];
+        showing[k] = true;
+        sl.lumens += (t.lumens - sl.lumens) * ease;
+        sl.position += (t.position - sl.position) * follow;
+        sl.range = sl.range.max(t.range) + (t.range - sl.range.max(t.range)) * ease;
+    }
+    for (sl, on) in lights.slots.iter_mut().zip(&showing) {
+        if !on {
+            sl.lumens *= 1.0 - ease;
+            if sl.lumens < 1.0 {
+                sl.lumens = 0.0;
+            }
+        }
+    }
+    while lights.entities.len() < lights.slots.len() {
         let slot = lights.entities.len();
         let e = commands
             .spawn((
@@ -1556,22 +1635,29 @@ pub fn sync_lights(
         lights.entities.push(e);
     }
     let t = time.elapsed_secs_f64();
+    let lm_per_kw = settings.light_lm_per_kw.max(1e-3);
     for (light, mut transform, mut point) in &mut q {
-        match lights.targets.get(light.slot) {
-            Some(target) => {
-                let s = target.seed as f64 * 0.001;
-                let n = engine_core::math::noise::perlin2(t * 6.0 + s, s * 3.0, 7) * 0.5
-                    + engine_core::math::noise::perlin2(t * 17.0 + s, s, 11) * 0.25;
-                let flicker = (0.82 + 0.3 * n).clamp(0.4, 1.3);
-                transform.translation = target.position
-                    + DVec3::new(n as f64 * 0.3, (n * 0.2) as f64, (n * -0.2) as f64);
-                point.intensity_lm = target.lumens * flicker;
-                point.range = target.range;
-                point.radius = (target.range * 0.05).clamp(0.3, 3.0);
+        match lights.slots.get(light.slot) {
+            Some(sl) if sl.lumens > 0.0 => {
+                // The fire's size from its heat (a flame about as tall as wide: Q* near 1).
+                let kw = sl.lumens / lm_per_kw;
+                let across = (kw / 1100.0).powf(0.4).clamp(0.2, 20.0);
+                let hz = (1.5 / across.sqrt()).clamp(0.5, 3.0) as f64;
+                let s = (sl.seed % 10_000) as f64 * 0.37;
+                let n = engine_core::math::noise::perlin2(t * hz + s, s * 3.0, 7) * 0.7
+                    + engine_core::math::noise::perlin2(t * hz * 2.7 + s, s, 11) * 0.3;
+                let flicker = 0.82 * (1.0 + 0.25 * n).clamp(0.7, 1.3);
+                // It stays put: the flames' wander is in their own drawing, and a point light
+                // that moves even a centimetre redraws its shadows with dark blotches for a
+                // frame or two.
+                transform.translation = sl.position;
+                point.intensity_lm = sl.lumens * flicker;
+                point.range = sl.range;
+                // As big as the flames that give it (a light wider than a firebox's mouth
+                // would reach into its jambs and lintel).
+                point.radius = (across * 0.5).clamp(0.08, 3.0);
             }
-            None => {
-                point.intensity_lm = 0.0;
-            }
+            _ => point.intensity_lm = 0.0,
         }
     }
 }

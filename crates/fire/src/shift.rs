@@ -71,10 +71,14 @@ pub(crate) fn shift_fire(
     for t in &mut lights.targets {
         t.position = s.point(t.position);
     }
+    for sl in &mut lights.slots {
+        sl.position = s.point(sl.position);
+    }
     for c in &mut queued.0 {
         match c {
             FireCommand::Ignite { at, .. }
             | FireCommand::Extinguish { at, .. }
+            | FireCommand::Douse { at, .. }
             | FireCommand::Splash { at, .. } => {
                 *at = s.point(*at);
             }

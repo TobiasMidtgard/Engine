@@ -119,7 +119,10 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   flames show by day and stay orange at night instead of burning out to white. Heat haze bends
   the scene above them. Embers are motion-blurred streaks; a screen-space decal chars the
   ground (and the grass on it), with ragged edges, glowing coal cracks and the burning litter
-  under the flames. Point lights flicker with the fire.
+  under the flames. Point lights waver with the fire: each stays with one fire, eases in and
+  out, and wavers about ±12 % at the rate its flames puff (about 1.5/√D Hz, some 2 Hz for a
+  hearth, under 1 Hz for a burning house), while the light itself stays put
+  (a point light that moves redraws its shadows with dark blotches for a frame or two).
 
 - **Buildings on fire, room by room** (`rooms.rs`): every indoor `Room` holds a hot smoke
   layer under its ceiling, as fire engineers' zone models do (CFAST, BRANZFIRE). Plumes take

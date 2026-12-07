@@ -1116,10 +1116,13 @@ fn reset(world: &mut World, demo_entity: Entity, place: Place, demo: &FireDemo) 
     let mut embers = world.resource_mut::<Embers>();
     embers.list.retain(|e| !near(e.position));
     embers.landings.retain(|(p, _)| !near(*p));
-    world
-        .resource_mut::<sim::FireLights>()
-        .targets
-        .retain(|t| !near(t.position));
+    let mut lights = world.resource_mut::<sim::FireLights>();
+    lights.targets.retain(|t| !near(t.position));
+    for sl in &mut lights.slots {
+        if near(sl.position) {
+            sl.lumens = 0.0;
+        }
+    }
     let half = DVec2::new(demo.bounds[0] as f64, demo.bounds[1] as f64);
     let center = DVec2::new(place.origin.x, place.origin.z);
     // Turned or not, the bounds fit in this square.

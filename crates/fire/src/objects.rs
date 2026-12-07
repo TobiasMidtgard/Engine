@@ -187,6 +187,18 @@ pub struct Burning {
     pub char: f32,
     /// Seconds the object has been burning.
     pub burning_secs: f32,
+    /// Water standing on it, kg ([`crate::douse`]): it keeps the surface under it from
+    /// burning until the heat has boiled it off.
+    pub water_kg: f32,
+    /// Water boiled off it since the steam was last sent up, kg.
+    pub steam_kg: f32,
+}
+
+impl Burning {
+    /// The share of its burning face that water covers (`water_kg` spread over it), 0..1.
+    pub fn covered(&self, shape: &FlameShape) -> f32 {
+        (self.water_kg * crate::douse::WETS_M2_PER_KG / shape.face_area().max(0.05)).min(1.0)
+    }
 }
 
 /// Moisture above which an object won't sustain flames.
@@ -242,7 +254,10 @@ pub fn step_object(c: &mut Combustible, b: &mut Burning, shape: &FlameShape, env
         let water = env.rain_mm_h / 3600.0 * area * 0.2 * dt;
         c.moisture = (c.moisture + water / c.fuel_kg.max(0.5)).min(2.0);
     }
-    let damping = moisture_damping(c.moisture, OBJECT_EXTINCTION_MOISTURE);
+    // Water thrown on it keeps the surface it covers from burning, until it boils off.
+    crate::douse::dry(c, b, shape, dt);
+    let damping =
+        moisture_damping(c.moisture, OBJECT_EXTINCTION_MOISTURE) * (1.0 - b.covered(shape));
     b.consumed_kg = 0.0;
     match c.state {
         BurnState::Intact | BurnState::Smoldering if b.intensity <= 0.0 && c.fuel_kg > 0.0 => {
@@ -308,6 +323,10 @@ pub fn step_object(c: &mut Combustible, b: &mut Burning, shape: &FlameShape, env
             return;
         }
         _ => {}
+    }
+    if c.state == BurnState::Intact {
+        // Put out with fuel left: its char cools and stops glowing within a minute or so.
+        b.glow = (b.glow - dt / 60.0).max(0.0);
     }
     b.hrr_w = b.glow * 2000.0 * b.fuel0_kg.sqrt();
     if c.state == BurnState::Burnt {

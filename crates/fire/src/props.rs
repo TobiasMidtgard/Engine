@@ -1926,6 +1926,55 @@ pub fn hearth_wood(width: f32, seed: u64, logs: bool) -> Mesh {
     b.finish()
 }
 
+/// A load of split firewood stacked in a box `size` (its base at the origin, logs along X,
+/// about 0.5 m long and end to end where the box is longer): a cart's load, a woodpile. The
+/// top courses are charred in places as if the fire has been at them; the rest is fresh.
+/// Uses the [`textures::firewood`] atlas, as [`campfire_wood`].
+pub fn woodpile(size: Vec3, seed: u64) -> Mesh {
+    let mut rng = Rng::new(seed);
+    let mut b = MeshBuilder::default();
+    let columns = (size.x / 0.55).round().max(1.0) as i32;
+    let len = size.x / columns as f32;
+    let mut y = 0.0;
+    let mut course = 0;
+    while y < size.y - 0.04 {
+        let r = rng.range(0.05, 0.065);
+        let per_row = ((size.z / (2.0 * r)).floor() as i32).max(1);
+        let pitch = size.z / per_row as f32;
+        let top = y + 2.0 * r * 0.9 >= size.y - 0.04;
+        for col in 0..columns {
+            let x0 = -0.5 * size.x + (col as f32 + 0.5) * len;
+            for k in 0..per_row {
+                // Courses sit in the hollows of the one below.
+                let shift = if course % 2 == 1 { 0.5 * pitch } else { 0.0 };
+                let z = -0.5 * size.z + (k as f32 + 0.5) * pitch + shift;
+                if z > 0.5 * size.z - 0.5 * pitch + 1e-3 {
+                    continue;
+                }
+                let radius = r * rng.range(0.8, 1.1);
+                let mid = Vec3::new(
+                    x0 + rng.range(-0.03, 0.03),
+                    y + radius * rng.range(0.85, 1.0),
+                    z + rng.range(-0.01, 0.01),
+                );
+                let (yaw, tilt) = (rng.range(-0.06, 0.06), rng.range(-0.04, 0.04));
+                let length = len * rng.range(0.88, 0.98);
+                let l = log_at(&mut rng, mid, yaw, tilt, length, radius);
+                // Fresh wood (out of the atlas's char) below; burnt patches on top.
+                let burnt_at = if top || rng.range(0.0, 1.0) < 0.15 {
+                    rng.range(0.1, 0.9)
+                } else {
+                    -1.0
+                };
+                split_log(&mut b, l.length, l.radius, l.wedge, burnt_at, l.seed, l.m);
+            }
+        }
+        y += 2.0 * r * 0.88;
+        course += 1;
+    }
+    b.finish()
+}
+
 /// The lines the campfire's flames stand along ([`campfire_wood`]'s logs, for the same
 /// `seed`), in the prop's own frame.
 pub fn campfire_flame_lines(seed: u64) -> Vec<FlameLine> {

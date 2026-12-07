@@ -163,7 +163,7 @@ pub struct FallingTimber {
 // ---------------------------------------------------------------- physics of a room
 
 /// Specific heat of air, J/kg·K.
-const CP: f32 = 1012.0;
+pub(crate) const CP: f32 = 1012.0;
 /// Air density times temperature at sea level, kg·K/m³ (ρ = 353 / T).
 const RHO_T: f32 = 353.0;
 const G: f32 = 9.81;
@@ -289,6 +289,9 @@ pub struct RoomFire {
     pub lining0_kg: f32,
     /// Share of the lining's surface in flames, 0..1.
     pub lining_burning: f32,
+    /// Water thrown on its walls and floor, kg ([`crate::douse`]): the lining it covers
+    /// doesn't burn until the heat has boiled it off.
+    pub wet_kg: f32,
     /// Heat released in the room and outside its openings this step, W.
     pub hrr_w: f32,
     pub ejected_w: f32,
@@ -574,9 +577,13 @@ impl RoomFires {
                 0.0
             };
             let lit = r.lining_burning > 0.0 || t >= catches || touches_ceiling;
+            // Where water was thrown on it, it doesn't burn.
+            let covered =
+                (r.wet_kg * crate::douse::WETS_M2_PER_KG / r.lining_area().max(1.0)).min(1.0);
             let target = if lit && left > 0.03 {
                 (((t - 250.0) / 450.0).clamp(0.0, 1.0))
                     .max((touching / r.lining_area().max(1.0)).min(0.2))
+                    * (1.0 - covered)
             } else {
                 0.0
             };
@@ -588,6 +595,20 @@ impl RoomFires {
                 .min(r.lining_left_kg / dtp.max(1e-3));
             r.lining_left_kg = (r.lining_left_kg - lining_kg_s * dtp).max(0.0);
             let lining_w = lining_kg_s * WOOD_J_KG;
+            if r.wet_kg > 0.0 {
+                // The water on the walls and floor boils off in the heat of the lining's own
+                // flames and the hot layer's glow, its steam joining the layer.
+                let wetted = (r.wet_kg * crate::douse::WETS_M2_PER_KG).min(r.lining_area());
+                let heat = crate::douse::SURFACE_FEEDBACK * lining_w + r.flux_down() * wetted * 0.5;
+                let boiled = (heat * dtp / crate::douse::WATER_J_KG).min(r.wet_kg);
+                r.wet_kg -= boiled;
+                r.layer_kg += boiled;
+                r.layer_j += boiled * CP * 373.15;
+                r.wet_kg *= (-dtp / 900.0).exp();
+                if r.wet_kg < 1e-3 {
+                    r.wet_kg = 0.0;
+                }
+            }
             let incoming_w: f32 = r.fuel_in.iter().map(|f| f.1).sum();
             let total = objects_w + lining_w + incoming_w;
             // As much as its openings let air in (a shut room smoulders on a leak).
@@ -1055,6 +1076,7 @@ pub fn step_rooms(
             lining_left_kg: f32::NAN,
             lining0_kg: 0.0,
             lining_burning: 0.0,
+            wet_kg: 0.0,
             hrr_w: 0.0,
             ejected_w: 0.0,
             flashed_over: false,
@@ -1245,6 +1267,7 @@ pub fn char_linings(
             // Char deepens with the heat it has had, long before the boards are burnt through.
             char: b.char.max((used * 4.0).min(1.0)).max(burning.min(0.6)),
             burning_secs: b.burning_secs + if burning > 0.05 { clock.stepped } else { 0.0 },
+            ..*b
         };
         if (next.char - b.char).abs() > 0.01 || (next.glow - b.glow).abs() > 0.02 {
             *b = next;
@@ -1510,6 +1533,7 @@ mod tests {
             lining_left_kg: f32::NAN,
             lining0_kg: 0.0,
             lining_burning: 0.0,
+            wet_kg: 0.0,
             hrr_w: 0.0,
             ejected_w: 0.0,
             flashed_over: false,

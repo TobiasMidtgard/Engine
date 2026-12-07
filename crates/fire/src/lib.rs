@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod demo;
+pub mod douse;
 pub mod embers;
 pub mod field;
 pub mod flipbook;
@@ -175,6 +176,7 @@ impl Plugin for FirePlugin {
                 (
                     sim::index_patches,
                     sim::handle_ignition,
+                    douse::quench,
                     sim::wake_fire,
                     rooms::step_rooms,
                     sim::step_objects,
@@ -220,6 +222,8 @@ impl Plugin for FirePlugin {
             )
             // Carried flames move every frame: their sprites and lights keep up with the hand.
             .init_resource::<lamps::LampFlames>()
+            .init_resource::<douse::DouseStats>()
+            .init_resource::<douse::Thrown>()
             .add_systems(Update, lamps::step_lamps)
             .add_systems(PostUpdate, shift::shift_fire.in_set(WorldShiftSet::Apply))
             // Fires in save games: kept the frame a save is asked for, set back after a load.
@@ -364,6 +368,25 @@ fn register_apis(app: &mut App) {
                     water_kg_m2,
                 });
             Ok(json!({"queued": true}))
+        },
+    )
+    .register_api(
+        "fire.douse",
+        "Throw water at a fire: kg of water (a bucket is about 10) lands within radius m of \
+         at, wetting, cooling and steaming what burns there (thrown water: about 0.3 of it \
+         reaches the fire, as a solid stream does at best). Returns the water that has reached fires and boiled so far.",
+        r#"{"at": [130, 1, 150], "kg": 10, "radius": 1}"#,
+        |world, args| {
+            let at = vec3_arg(&args, "at")?;
+            let water_kg = f32_arg(&args, "kg", 10.0).clamp(0.0, 10_000.0);
+            let radius = f32_arg(&args, "radius", 1.0).clamp(0.2, 50.0);
+            world.resource_mut::<FireCommands>().0.push(FireCommand::Douse {
+                at,
+                radius,
+                water_kg,
+            });
+            let s = world.resource::<douse::DouseStats>();
+            Ok(json!({"queued": true, "on_fire_kg": s.on_fire_kg, "steam_kg": s.steam_kg}))
         },
     )
     .register_api(
@@ -1109,5 +1132,227 @@ mod tests {
         .unwrap();
         assert_eq!(c["state"], "Burning", "{c}");
         assert!(engine_core::registry::call_api(&mut app.world, "fire.ignite", json!({})).is_err());
+    }
+
+    /// A thing burning at `at` on bare ground, lit and left to catch well.
+    fn burning(app: &mut App, at: DVec3, fuel_kg: f32, shape: FlameShape) -> Entity {
+        app.world.spawn((
+            Name::new("bare yard"),
+            Transform::from_translation(at),
+            FuelPatch::firebreak(PatchShape::Disc { radius: 20.0 }),
+        ));
+        let e = app
+            .world
+            .spawn((
+                Transform::from_translation(at),
+                Combustible {
+                    fuel_kg,
+                    moisture: 0.1,
+                    ..Default::default()
+                },
+                shape,
+            ))
+            .id();
+        app.update();
+        app.world
+            .resource_mut::<FireCommands>()
+            .0
+            .push(FireCommand::Ignite {
+                at: shape.center(at),
+                radius: shape.radius,
+                temperature_c: 900.0,
+            });
+        app.update_n(30 * 40);
+        e
+    }
+
+    fn flames(app: &App, e: Entity) -> f32 {
+        app.world.get::<Burning>(e).map_or(0.0, |b| b.intensity)
+    }
+
+    fn bucket(app: &mut App, at: DVec3) {
+        app.world
+            .resource_mut::<FireCommands>()
+            .0
+            .push(FireCommand::Douse {
+                at,
+                radius: 0.8,
+                water_kg: 10.0,
+            });
+    }
+
+    #[test]
+    fn two_buckets_put_out_a_burning_chair_in_a_cloud_of_steam() {
+        let mut app = app();
+        calm(&mut app);
+        let shape = FlameShape {
+            radius: 0.4,
+            height: 1.0,
+            offset: [0.0, 0.5, 0.0],
+        };
+        let at = DVec3::new(0.0, 0.0, 0.0);
+        let chair = burning(&mut app, at, 15.0, shape);
+        assert!(
+            flames(&app, chair) > 0.5,
+            "it burns: {}",
+            flames(&app, chair)
+        );
+        let mut steam = 0.0f32;
+        for k in 0..2 {
+            if k == 0 {
+                bucket(&mut app, shape.center(at));
+            } else {
+                // The second from a villager in the game (the shared contract).
+                app.world.write_message(engine_world::Douse {
+                    at: shape.center(at),
+                    radius: 0.8,
+                    water_kg: 10.0,
+                    velocity: Vec3::new(0.0, -2.0, 4.0),
+                    source: None,
+                });
+            }
+            for _ in 0..90 {
+                app.update();
+                steam += app
+                    .world
+                    .resource::<Messages<engine_world::SmokeEmission>>()
+                    .iter_current_update_messages()
+                    .filter(|e| e.darkness == 0.0)
+                    .map(|e| e.mass_kg)
+                    .sum::<f32>();
+            }
+        }
+        assert_eq!(flames(&app, chair), 0.0, "out");
+        assert!(steam > 0.0, "it steamed");
+        let stats = app.world.resource::<douse::DouseStats>().clone();
+        assert_eq!(stats.count, 2, "both buckets landed: {stats:?}");
+        assert!(stats.on_fire_kg > 2.0 && stats.steam_kg > 0.5, "{stats:?}");
+        // Wet through, it doesn't light again by itself.
+        app.update_n(30 * 60);
+        assert_eq!(flames(&app, chair), 0.0, "stays out");
+    }
+
+    #[test]
+    fn one_bucket_knocks_a_bonfire_down_and_it_flares_back() {
+        let mut app = app();
+        calm(&mut app);
+        let shape = FlameShape {
+            radius: 1.2,
+            height: 2.5,
+            offset: [0.0, 0.8, 0.0],
+        };
+        let at = DVec3::new(0.0, 0.0, 0.0);
+        let pile = burning(&mut app, at, 250.0, shape);
+        let before = flames(&app, pile);
+        assert!(before > 0.6, "it blazes: {before}");
+        bucket(&mut app, shape.center(at));
+        app.update_n(15);
+        let knocked = flames(&app, pile);
+        assert!(
+            knocked < before * 0.9,
+            "knocked down: {before} -> {knocked}"
+        );
+        app.update_n(30 * 60);
+        let back = flames(&app, pile);
+        assert!(back > before * 0.9, "flares back: {knocked} -> {back}");
+    }
+
+    #[test]
+    fn a_bucket_puts_out_a_torch_but_a_lantern_keeps_burning_in_a_splash() {
+        let mut app = app();
+        calm(&mut app);
+        let torch = app
+            .world
+            .spawn((lamps::Lamp::torch(), Transform::from_xyz(0.0, 1.0, 0.0)))
+            .id();
+        let lantern = app
+            .world
+            .spawn((lamps::Lamp::lantern(), Transform::from_xyz(5.0, 1.0, 0.0)))
+            .id();
+        app.update_n(5);
+        bucket(&mut app, DVec3::new(0.0, 1.5, 0.0));
+        app.world
+            .resource_mut::<FireCommands>()
+            .0
+            .push(FireCommand::Douse {
+                at: DVec3::new(5.0, 1.1, 0.0),
+                radius: 0.5,
+                water_kg: 1.0,
+            });
+        app.update_n(5);
+        assert!(!lamp_state(&mut app, torch).0.lit, "the torch is out");
+        assert!(lamp_state(&mut app, lantern).0.lit, "the lantern burns on");
+    }
+
+    /// A fire light keeps to its fire when a stronger fire appears (no jumping across the
+    /// scene), new fires fade in, gone ones fade out, and none strobes from frame to frame.
+    #[test]
+    fn fire_lights_stay_with_their_fires_and_waver_gently() {
+        let mut app = App::new();
+        app.world
+            .resource_mut::<Time>()
+            .set_source(engine_core::time::TimeSource::Manual {
+                step_secs: 1.0 / 30.0,
+            });
+        app.world.init_resource::<FireSettings>();
+        app.world.init_resource::<sim::FireLights>();
+        app.add_systems(Update, sim::sync_lights);
+        let fire = |x: f64, lumens: f32, seed: u32| sim::FireLightTarget {
+            position: DVec3::new(x, 1.0, 0.0),
+            lumens,
+            range: 10.0,
+            seed,
+            merge_m: 10.0,
+        };
+        let lit = |app: &mut App| -> Vec<(DVec3, f32)> {
+            let mut q = app
+                .world
+                .query::<(&sim::FireLight, &Transform, &engine_render::PointLight)>();
+            let mut v: Vec<_> = q
+                .iter(&app.world)
+                .map(|(l, t, p)| (l.slot, t.translation, p.intensity_lm))
+                .collect();
+            v.sort_by_key(|x| x.0);
+            v.into_iter().map(|(_, p, i)| (p, i)).collect()
+        };
+        app.world.resource_mut::<sim::FireLights>().targets = vec![fire(0.0, 3000.0, 1)];
+        let mut last = 0.0;
+        let mut worst: f32 = 0.0;
+        for frame in 0..90 {
+            app.update();
+            let i = lit(&mut app)[0].1;
+            // (Once it has faded in.)
+            if frame > 45 {
+                worst = worst.max((i / last - 1.0).abs());
+            }
+            last = i;
+        }
+        assert!(worst < 0.1, "frame-to-frame change {worst}");
+        assert!(last > 1800.0 && last < 3500.0, "{last}");
+        // A stronger fire far off comes first in the list now.
+        app.world.resource_mut::<sim::FireLights>().targets =
+            vec![fire(20.0, 9000.0, 2), fire(0.0, 3000.0, 1)];
+        app.update();
+        let now = lit(&mut app);
+        assert!(
+            now[0].0.distance(DVec3::new(0.0, 1.0, 0.0)) < 0.5,
+            "{now:?}"
+        );
+        assert!((now[0].1 / last - 1.0).abs() < 0.15, "{now:?} after {last}");
+        // (Its light is made this frame and lit from the next.)
+        app.update();
+        let now = lit(&mut app);
+        assert!(
+            now[1].1 > 0.0 && now[1].1 < 4000.0,
+            "the new fire's light popped on: {now:?}"
+        );
+        // The first fire goes out: its light fades rather than snapping off.
+        app.world.resource_mut::<sim::FireLights>().targets = vec![fire(20.0, 9000.0, 2)];
+        app.update();
+        assert!(lit(&mut app)[0].1 > 500.0, "{:?}", lit(&mut app));
+        app.update_n(60);
+        let now = lit(&mut app);
+        assert!(now[0].1 < 10.0, "{now:?}");
+        assert!(now[1].1 > 5000.0, "{now:?}");
     }
 }
