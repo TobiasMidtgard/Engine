@@ -19,7 +19,7 @@
 //! An idle picker plays one of the animal's idle actions (deterministic by seed) when it has
 //! stood still a while.
 //!
-//! The wild animals ([`crate::build::wild`]: deer, wolf, boar, rabbit, sheep, bear, rat) also
+//! The wild animals ([`crate::build::wild`]: deer, wolf, boar, rabbit, sheep, bear, rat, fox) also
 //! *hold* actions while a parameter is up: `downed` (it falls on its side), `lie` or `rest`,
 //! `stand` (a bear up on its hind legs), `drag` (a wolf backing away with its kill, on the
 //! move), `snarl` (a wolf), `crouch` (a wolf low before it lunges, or stalking, on the move),
@@ -29,7 +29,7 @@
 //! triggers `flinch`, `rear`, `howl`, `bark` and `bite` (a wolf; `attack_light` is its bite
 //! too, with the `bite` event as the jaws close), `huff` and `ground_slap` (a bear) cut in at
 //! once and, like a fall, play on the move; so does a rat's `groom` (it sits up and washes its
-//! face).
+//! face) and a fox's `pounce` (its mousing leap, the `pounce_land` event as it comes down).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -278,6 +278,17 @@ const RAT_ACTIONS: &[ActionDef] = &[
     jolt("flinch", &["rat_flinch"]),
     jolt("groom", &["rat_groom"]),
 ];
+/// A fox: `graze` is mousing (the nose over the grass, listening), `lie` curls it up with
+/// its brush over its nose, `alert` points with a forepaw lifted, `pounce` is the mousing
+/// leap.
+const FOX_ACTIONS: &[ActionDef] = &[
+    held("graze", &["fox_graze"], wild::GRAZE_HOLD),
+    held("lie", &["fox_lie"], wild::LIE_HOLD),
+    held("alert", &["fox_alert"], wild::ALERT_HOLD),
+    fall(&["fox_fall"]),
+    jolt("flinch", &["fox_flinch"]),
+    jolt("pounce", &["fox_pounce"]),
+];
 const RABBIT_ACTIONS: &[ActionDef] = &[
     held("graze", &["rabbit_graze"], wild::GRAZE_HOLD),
     held("lie", &["rabbit_lie"], wild::LIE_HOLD),
@@ -300,9 +311,10 @@ const HELD_BY: [(&str, &str); 9] = [
 ];
 
 /// Triggers that play a wild animal's action at once.
-const TRIGGERED: [&str; 9] = [
+const TRIGGERED: [&str; 10] = [
     "flinch",
     "groom",
+    "pounce",
     "rear",
     "howl",
     "bark",
@@ -344,6 +356,7 @@ impl AnimalKind {
             AnimalKind::Wild(wild::Wild::Sheep) => SHEEP_ACTIONS,
             AnimalKind::Wild(wild::Wild::Bear) => BEAR_ACTIONS,
             AnimalKind::Wild(wild::Wild::Rat) => RAT_ACTIONS,
+            AnimalKind::Wild(wild::Wild::Fox) => FOX_ACTIONS,
         }
     }
 

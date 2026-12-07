@@ -1,7 +1,7 @@
-//! Renders the wild animals (deer, wolf, boar, rabbit, sheep, bear, rat) offscreen, asked for as NPC AI asks.
+//! Renders the wild animals (deer, wolf, boar, rabbit, sheep, bear, rat, fox) offscreen, asked for as NPC AI asks.
 //!
 //! ```text
-//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked|fight|rat> [out_dir] [width] [height] [only]
+//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked|fight|rat|fox> [out_dir] [width] [height] [only]
 //! ```
 //!
 //! * `lineup`: a stag, a hind, a fawn, a wolf, a boar, a piglet and a rabbit side by side.
@@ -14,6 +14,8 @@
 //! * `fight`: a wolf low before its lunge, and its bite gathered, open, snapped shut and shaking.
 //! * `rat`: the cellar rat beside the rabbit that stood in for it, close up; then eating,
 //!   rearing, washing its face and dead, and frames of it walking and galloping.
+//! * `fox`: the red fox beside a wolf and close up; mousing, pointing, curled up and dead;
+//!   its pounce frame by frame; frames of it walking, trotting and galloping.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps, so the
 //! pictures are the same on every run.
@@ -539,6 +541,100 @@ fn main() {
                             &out.join(format!("{name}_{frames}.png")),
                             p + DVec3::new(-0.05, 0.12, 0.6),
                             p + DVec3::new(0.0, 0.05, 0.0),
+                        );
+                        frames += 1;
+                    }
+                }
+            }
+        }
+        "fox" => {
+            // Close up, three-quarter on and from the front, beside a wolf for scale.
+            let at = DVec3::new(0.0, 0.0, 0.0);
+            s.animal("fox", None, 41, at, -60.0);
+            s.animal("wolf", None, 42, at + DVec3::new(-1.3, 0.0, -0.9), -60.0);
+            s.run(1.2);
+            s.shoot(
+                &out.join("fox_wolf.png"),
+                at + DVec3::new(1.5, 0.75, 2.6),
+                at + DVec3::new(-0.6, 0.35, -0.4),
+            );
+            s.shoot(
+                &out.join("fox.png"),
+                at + DVec3::new(0.62, 0.42, 0.95),
+                at + DVec3::new(0.0, 0.27, 0.0),
+            );
+            s.shoot(
+                &out.join("fox_front.png"),
+                at + DVec3::new(1.2, 0.45, -0.2),
+                at + DVec3::new(0.1, 0.3, -0.05),
+            );
+            s.shoot(
+                &out.join("fox_head.png"),
+                at + DVec3::new(0.66, 0.47, -0.2),
+                at + DVec3::new(0.3, 0.42, -0.15),
+            );
+            let shots: [Action; 4] = [
+                ("fox_mousing", "fox", None, "graze", false, 2.0, 1.1, 0.2),
+                ("fox_alert", "fox", None, "alert", false, 1.5, 1.1, 0.28),
+                ("fox_curled", "fox", None, "lie", false, 3.0, 0.9, 0.08),
+                ("fox_dead", "fox", None, "downed", false, 2.5, 1.0, 0.08),
+            ];
+            for (i, (name, kind, h, what, trigger, when, back, look)) in shots.iter().enumerate() {
+                let at = DVec3::new(30.0 * (i + 2) as f64, 0.0, 0.0);
+                let e = s.animal(kind, *h, i as u64 + 1, at, -90.0);
+                s.run(0.6);
+                if *trigger {
+                    s.trigger(e, what);
+                } else {
+                    s.set(e, what, 1.0);
+                }
+                s.run(*when);
+                let eye = at + DVec3::new(back * 0.35, look + back * 0.3, *back);
+                s.shoot(
+                    &out.join(format!("{name}.png")),
+                    eye,
+                    at + DVec3::new(0.0, *look, 0.0),
+                );
+                if *what == "lie" {
+                    s.shoot(
+                        &out.join(format!("{name}_above.png")),
+                        at + DVec3::new(0.25, 1.1, 0.35),
+                        at + DVec3::new(0.0, 0.05, 0.0),
+                    );
+                }
+            }
+            // The pounce, side on, frame by frame (in place: the mover carries it ahead).
+            for (k, when) in [0.45, 1.15, 1.36, 1.56, 1.74, 1.9, 2.35, 2.75]
+                .iter()
+                .enumerate()
+            {
+                let at = DVec3::new(-40.0 - 18.0 * k as f64, 0.0, 0.0);
+                let e = s.animal("fox", None, 51, at, -90.0);
+                s.run(0.6);
+                s.trigger(e, "pounce");
+                s.run(*when);
+                s.shoot(
+                    &out.join(format!("fox_pounce_{k}.png")),
+                    at + DVec3::new(0.0, 0.45, 2.3),
+                    at + DVec3::new(0.0, 0.42, 0.0),
+                );
+            }
+            for (i, (name, speed)) in [("fox_walk", 0.6), ("fox_trot", 1.8), ("fox_gallop", 8.0)]
+                .iter()
+                .enumerate()
+            {
+                let start = DVec3::new(60.0 + 40.0 * i as f64, 0.0, 40.0);
+                let e = s.animal("fox", None, 61 + i as u64, start, 90.0);
+                let mut frames = 0;
+                for f in 0..150 {
+                    s.app.world.get_mut::<Transform>(e).unwrap().translation.x -= speed * STEP;
+                    s.app.update();
+                    if f >= 90 && f % 3 == 0 && frames < 6 {
+                        let p = s.at(e);
+                        s.shoot(
+                            &out.join(format!("{name}_{frames}.png")),
+                            p + DVec3::new(-0.1, 0.4, 2.0),
+                            p + DVec3::new(0.0, 0.25, 0.0),
                         );
                         frames += 1;
                     }

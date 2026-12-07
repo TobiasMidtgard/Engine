@@ -54,14 +54,21 @@ compresses and stretches.
   the pose shown plays, with a fade from that distance (a sitting dog lies down from the
   sit), and an `ActionSpot` (a trough) names its action and the point it is about, the neck
   reaching the muzzle to it by CCD while the clip's `reach` curve is up. The dog also barks
-  and snarls. The wild animals (`build::wild`: deer, wolf, boar, rabbit, sheep, bear, rat) hold
+  and snarls. The wild animals (`build::wild`: deer, wolf, boar, rabbit, sheep, bear, rat, fox)
+  hold
   actions while a parameter is up (`downed`, `lie`, `rest`, a bear's `stand` on its hind
   legs, a wolf's `drag` backing away with its kill and `snarl`, `alert`, `graze`) and cut in
   on triggers (`flinch`, `rear`, `howl`, `bark`, a bear's `huff` and `ground_slap`). The
   tavern cellar's brown rat (`rat`, 7.5 cm at the shoulder, a bare ringed tail nearly as long
   as its body) walks, trots and gallops in a half-bound; its `graze` sits up on its haunches
   to eat from its hands, `alert` rears up on its hind feet, and `groom` washes its face
-  (`wild_shots rat`).
+  (`wild_shots rat`). The red fox along the Valley roads (`fox`, 0.4 m, black stockings
+  and ear backs, a white bib and a white-tipped brush) walks, trots, canters and gallops; its
+  `graze` is mousing (the nose over the grass, the head cocked to listen), `lie` curls it up
+  (the back bent sideways at the loin, `Stance::loin_yaw`) with the brush round its nose,
+  `alert` points with a forepaw lifted, and `pounce` is the mousing leap, high and nose first
+  (event `pounce_land`; it leaps in place, so the mover carries it `POUNCE_REACH` ahead)
+  (`wild_shots fox`).
 - **Locomotion warping.** Before foot IK, `LocomotionWarp` (Unreal's Animation Warping, as
   Lyra uses it) fits the captured walk to how the body actually moves. Orientation warping
   turns the hips toward the travel, up to 60°, while the spine, chest, neck and head take the

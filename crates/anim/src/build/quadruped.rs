@@ -52,6 +52,9 @@ pub(crate) struct Stance {
     pub roll: f32,
     /// The loin's pitch against the body (dogs), degrees.
     pub loin: f32,
+    /// The loin's yaw against the body (+ turns its front left, swinging the hindquarters
+    /// right), degrees: a fox curling up bends its back sideways.
+    pub loin_yaw: f32,
     /// Each neck bone's pitch (+ up) and yaw, degrees, base first; the head last.
     pub neck: [f32; 4],
     pub neck_yaw: [f32; 4],
@@ -73,6 +76,7 @@ impl Stance {
         yaw: 0.0,
         roll: 0.0,
         loin: 0.0,
+        loin_yaw: 0.0,
         neck: [0.0; 4],
         neck_yaw: [0.0; 4],
         head_roll: 0.0,
@@ -128,7 +132,12 @@ pub(crate) fn sample(
         lerp(a.roll, b.roll, w),
     );
     if let Some(loin) = rig.loin {
-        p.rot(loin, lerp(a.loin, b.loin, w), 0.0, 0.0);
+        p.rot(
+            loin,
+            lerp(a.loin, b.loin, w),
+            lerp(a.loin_yaw, b.loin_yaw, w),
+            0.0,
+        );
     }
     let (neck, yaw) = (lerp4(a.neck, b.neck, w), lerp4(a.neck_yaw, b.neck_yaw, w));
     let last = rig.neck.len() - 1;

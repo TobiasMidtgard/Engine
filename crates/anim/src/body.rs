@@ -21,6 +21,11 @@
 //! * `sheep`, `bear` and `rat` (or `brown_rat`, `black_rat`, `house_rat`; 7.5 cm at the
 //!   shoulder): a rat walks, trots and gallops; its `graze` sits up to eat from its hands,
 //!   `alert` rears up on its hind feet, and the trigger `groom` washes its face.
+//! * `fox` (or `red_fox`, `vixen`; 0.4 m): walks, trots, canters and gallops; its
+//!   `graze` is mousing (the nose over the grass, listening), `lie` curls it up with its brush
+//!   over its nose, `alert` points with a forepaw lifted, and the trigger `pounce` is the
+//!   mousing leap (event `pounce_land`; it leaps in place, so the mover carries it
+//!   `wild::POUNCE_REACH` m ahead between `POUNCE_LEAP` and `POUNCE_LAND`).
 //!
 //! Other kinds get no body (one warning per kind), so the requester's stand-in stays.
 //!
@@ -729,7 +734,7 @@ fn build(world: &mut World, entity: Entity, request: BodyRequest) {
             if warned.get_or_insert_default().insert(other.to_string()) {
                 tracing::warn!(
                     "body request: no {other:?} body yet (human, horse, dog, spider, deer, \
-                     wolf, boar, rabbit, sheep, bear and rat are built); the stand-in stays"
+                     wolf, boar, rabbit, sheep, bear, rat and fox are built); the stand-in stays"
                 );
             }
             return;
