@@ -28,6 +28,8 @@ mod curves;
 mod demos;
 mod editor;
 mod egui_bridge;
+mod factions;
+mod factions_ui;
 mod folder;
 mod graphs;
 mod grips;
@@ -199,6 +201,7 @@ fn main() {
             Some("problems") => shots::problems(dir),
             Some("standins") => shots::standins(dir),
             Some("creation") => shots::creation(dir),
+            Some("factions") => shots::factions(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

@@ -64,6 +64,8 @@ pub enum View {
     Places,
     /// What the records, quests and dialogue still fake.
     StandIns,
+    /// Who fights whom: the people's factions and the quests' fights.
+    Factions,
 }
 
 /// A record's fields in each file that names it (None: the file says nothing of it).
@@ -383,6 +385,7 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             View::Balance => crate::balance_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             View::Places => crate::places_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             View::StandIns => crate::standins_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
+            View::Factions => crate::factions_ui::panel(ui, &catalog, &mut tab, &mut acts),
             view => table(ui, &catalog, &mut tab, &view, &mut acts),
         });
 
@@ -659,6 +662,16 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
     {
         acts.push(Act::Show(View::StandIns));
     }
+    if ui
+        .selectable_label(
+            tab.view == View::Factions,
+            RichText::new("⚔  Factions").size(14.0),
+        )
+        .on_hover_text("Who fights whom: the people's factions and the fights quests set up")
+        .clicked()
+    {
+        acts.push(Act::Show(View::Factions));
+    }
 
     ui.add_space(14.0);
     ui.label(RichText::new("LOAD ORDER").small().color(theme::TEXT_DIM))
@@ -736,9 +749,12 @@ fn rows<'a>(catalog: &'a Catalog, view: &View, search: &str) -> Vec<&'a Rec> {
             .values()
             .filter(|r| r.sources.contains(f))
             .collect(),
-        View::Problems | View::Changes | View::Balance | View::Places | View::StandIns => {
-            Vec::new()
-        }
+        View::Problems
+        | View::Changes
+        | View::Balance
+        | View::Places
+        | View::StandIns
+        | View::Factions => Vec::new(),
     };
     out.retain(|r| matches_search(r, search));
     out
@@ -766,9 +782,12 @@ fn table(
             Some(k.clone()),
         ),
         View::File(f) => (format!("📄  {f}"), None),
-        View::Problems | View::Changes | View::Balance | View::Places | View::StandIns => {
-            (String::new(), None)
-        }
+        View::Problems
+        | View::Changes
+        | View::Balance
+        | View::Places
+        | View::StandIns
+        | View::Factions => (String::new(), None),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(17.0).strong());

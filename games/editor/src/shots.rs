@@ -3745,3 +3745,28 @@ pub fn creation(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 42: Records › Factions, who fights whom as the game reads it.
+pub fn factions(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(world, &[]);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("person", "seal_warden"),
+        Step::Wait(30),
+        Step::Shot("234_before_a_faction_is_a_text_field"),
+        records_do(|tab| {
+            tab.selected = None;
+            tab.pending.push(Act::Show(View::Factions));
+        }),
+        Step::Wait(40),
+        Step::Shot("235_who_fights_whom"),
+    ];
+    ShotScript::new(dir, steps)
+}
