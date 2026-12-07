@@ -106,8 +106,8 @@
       "position": [2520, 0]
     },
     { "id": "fought", "log": "I fought the wardens at the trough. At my level it was a bad idea, and I am still here.", "next": [{ "to": "bandits" }], "position": [2520, 120] },
-    { "id": "hid", "log": "I hid in the caravan, and Imke Dunmore lied for me.", "do": [{ "remove": "Grey coat*" }], "next": [{ "to": "bandits" }], "position": [2520, 240] },
-    { "id": "lost", "log": "I left the road and lost them in the woods.", "do": [{ "remove": "Grey coat*" }], "next": [{ "to": "bandits" }], "position": [2520, 360] },
+    { "id": "hid", "log": "I hid in the caravan, and Imke Dunmore lied for me.", "do": [{ "leave": "Grey coat*", "to": "bell_road_south", "name": "wardens.ride_on" }], "next": [{ "to": "bandits" }], "position": [2520, 240] },
+    { "id": "lost", "log": "I left the road and lost them in the woods.", "do": [{ "leave": "Grey coat*", "to": "bell_road_south", "name": "wardens.ride_on" }], "next": [{ "to": "bandits" }], "position": [2520, 360] },
     {
       "id": "bandits",
       "log": "Old Sorrel has run the Burnt Mill's gang for twelve years. She fights from behind a barricade of flour sacks in the cellar while her people try to get round you.",

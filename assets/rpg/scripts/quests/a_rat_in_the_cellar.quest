@@ -28,7 +28,7 @@
       "id": "cellar",
       "log": "A house rat the size of a cat has been eating the cheese, and nobody else will go down there. Two marks and a bed. It is the best offer I have had all month.",
       "do": [
-        { "spawn": "Cellar rat", "at": "tavern.cellar", "api": "npc.spawn_animal", "args": { "species": "rabbit", "range": 3 }, "stand_in": "a rabbit stands in for the rat until NPC AI has one" },
+        { "spawn": "Cellar rat", "at": "tavern.cellar", "api": "npc.spawn_animal", "args": { "species": "rat", "range": 3 } },
         { "script": "actors/coal_store_door", "on": "Coal store door" },
         { "script": "actors/cheese_barrel", "on": "Cheese barrel" },
         { "script": "actors/trap_door", "on": "Cellar trap door" },

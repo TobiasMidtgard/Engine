@@ -11724,6 +11724,32 @@ fn grey_coats_off(world: &mut World, m: f64) -> bool {
 }
 
 /// From behind the player, over their shoulder onto the grey coats going.
+/// High beside the player and `who`, both in view: from the side of the line between them
+/// away from the tavern's walls (-x: behind it, nothing is in the way), back as far as they
+/// are apart.
+fn over_player_and(world: &mut World, who: &str) -> (DVec3, DVec3) {
+    let me = live_player_at(world).unwrap_or(OPENING_PLAYER_AT);
+    let them = {
+        let mut q = world.query::<(&Name, &Transform)>();
+        q.iter(world)
+            .find(|(n, _)| n.as_str() == who)
+            .map(|(_, t)| t.translation)
+    }
+    .unwrap_or_else(|| grey_place("tavern.back"));
+    let mid = (me + them) * 0.5;
+    let line = DVec3::new(them.x - me.x, 0.0, them.z - me.z);
+    let mut side = DVec3::new(-line.z, 0.0, line.x).normalize_or_zero();
+    if side.x > 0.0 {
+        side = -side;
+    }
+    let back = line.length() * 0.85 + 7.0;
+    engine::core::log::info!("live shots: over the player and {who} round {mid:.1}");
+    (
+        mid + side * back + DVec3::Y * (back * 0.75),
+        DVec3::new(mid.x, 1.0, mid.z),
+    )
+}
+
 fn behind_player_onto_grey_coats(world: &mut World) -> (DVec3, DVec3) {
     let me = live_player_at(world).unwrap_or(OPENING_PLAYER_AT);
     let mut q = world.query::<(&Name, &Transform)>();
@@ -11923,6 +11949,7 @@ pub fn run_away_shots(dir: String) -> ShotScript {
             camera: |_| (DVec3::new(16.0, 18.0, 6.0), DVec3::new(-3.0, 0.9, -8.0)),
             layout: story_layout,
         },
+        // High on the open side, over both: the one round the back and the player beyond.
         LiveMoment {
             name: "r31_07_one_comes_round_the_back",
             when: |w| {
@@ -11935,14 +11962,24 @@ pub fn run_away_shots(dir: String) -> ShotScript {
                             < 3.0
                 })
             },
-            camera: |w| frame_on(w, &["Grey coat 2"]),
+            camera: |w| over_player_and(w, "Grey coat 2"),
             layout: scene_layout,
         },
+        // From behind the player at the river, back at the tavern: nobody saw them go.
         LiveMoment {
             name: "r31_08_away_unseen",
             when: |w| rat_stage(w, "fire") || rat_stage(w, "road") || rat_stage(w, "found"),
-            camera: |_| (DVec3::new(10.0, 22.0, 2.0), DVec3::new(-6.0, 0.9, -20.0)),
-            layout: story_layout,
+            camera: |w| {
+                let me = live_player_at(w).unwrap_or(OPENING_PLAYER_AT);
+                let back = grey_place("tavern.back");
+                let away = DVec3::new(me.x - back.x, 0.0, me.z - back.z).normalize_or_zero();
+                let side = DVec3::new(-away.z, 0.0, away.x);
+                (
+                    me + away * 6.0 + side * 2.0 + DVec3::Y * 3.2,
+                    back.lerp(me, 0.35) + DVec3::Y * 1.0,
+                )
+            },
+            layout: scene_layout,
         },
     ];
     grey_coat_shots(
