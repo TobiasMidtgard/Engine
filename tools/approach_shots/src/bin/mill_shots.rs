@@ -8,7 +8,8 @@
 //!
 //! The planet is the showcase's Earth with the continent as its hand-made ground (no Valley
 //! landscape: the mill is 18 km out). A waterwheel, a weir and the mill's burnt shell stand in
-//! for the game's own (they show the scale). `NO_WATER=1` leaves the water out.
+//! for the game's own (they show the scale). `NO_WATER=1` leaves the water out. The `any_…`
+//! views look along any road: `ROAD=<id>` and `ROAD_S=<m along it>`.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -19,7 +20,9 @@ use engine_core::time::TimeSource;
 use engine_render::capture_now;
 use engine_render::prelude::*;
 use engine_render::{MaterialPreset, MeshRenderer, RenderDisabled, Shape, StandardMaterial};
-use engine_terrain::{FlatPad, OverlayPaint, OverlayWater, PlanetTerrain, TerrainPlugin};
+use engine_terrain::{
+    FlatPad, OverlayLandmarks, OverlayPaint, OverlayWater, PlanetTerrain, TerrainPlugin,
+};
 use engine_world::{SimulationFocus, WeatherState};
 
 const RADIUS: f64 = 6_371_000.0;
@@ -149,6 +152,20 @@ const VIEWS: &[View] = &[
         target: [37_200.0, 0.0, 1.0],
         fov: 60.0,
     },
+    // Any road (`ROAD=<id>`, from `ROAD_S` m along it, half its length if unset): at
+    // horseback height looking on along it, and from 90 m up behind.
+    View {
+        name: "any_eye",
+        eye: [0.0, 1.0, 2.5],
+        target: [220.0, 0.0, 1.5],
+        fov: 65.0,
+    },
+    View {
+        name: "any_high",
+        eye: [-260.0, -70.0, 90.0],
+        target: [260.0, 0.0, 0.0],
+        fov: 60.0,
+    },
     View {
         name: "road_above",
         eye: [11_900.0, -40.0, 45.0],
@@ -201,7 +218,7 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
         heading_deg: 180.0,
         ..FlatPad::default()
     };
-    let (c1, c2, c3) = (c.clone(), c.clone(), c.clone());
+    let (c1, c2, c3, c4) = (c.clone(), c.clone(), c.clone(), c.clone());
     let planet = PlanetTerrain::earthlike(7)
         .with_radius(RADIUS)
         .with_pad(pad)
@@ -209,6 +226,10 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
         .with_overlay_paint(move |x, z| {
             c2.paint(x, z)
                 .map(|p| OverlayPaint::layer(p.layer, p.weight).tinted(p.tint, p.tint_amount))
+        })
+        .with_overlay_landmarks(move |x, z| {
+            c4.formations(x, z)
+                .map(|(weights, density)| OverlayLandmarks { weights, density })
         })
         .with_overlay_water(move |x, z| {
             if std::env::var_os("NO_WATER").is_some() {
@@ -258,9 +279,24 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
             Some(DVec2::new(x.parse().ok()?, z.parse().ok()?))
         })
         .unwrap_or_else(|| c.place("burnt_mill").expect("the mill").at);
-    let road = c.road_by_id("bell_road").expect("the Bell Road");
-    let on_road = view.name.starts_with("road_");
+    let any = view.name.starts_with("any_");
+    let road_id = if any {
+        std::env::var("ROAD").unwrap_or_else(|_| "bell_road".into())
+    } else {
+        "bell_road".into()
+    };
+    let road = c.road_by_id(&road_id).expect("the road");
+    let from = if any {
+        std::env::var("ROAD_S")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(road.length_m * 0.5)
+    } else {
+        0.0
+    };
+    let on_road = any || view.name.starts_with("road_");
     let at = |[a, b, up]: [f64; 3]| {
+        let a = a + from;
         let p = if on_road {
             // Along the road from its start, then to the right of the way it runs.
             let mut s = 0.0;
@@ -282,6 +318,29 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
         DVec3::new(p.x, world_y(c, h, p.x, p.y) + up, p.y)
     };
     let (eye, target) = (at(view.eye), at(view.target));
+    if std::env::var_os("FORMATIONS").is_some() {
+        // The rock formations the camera may see (within 2 km of the eye).
+        let mut q = app.world.query::<(&Transform, &PlanetTerrain)>();
+        for (tf, planet) in q.iter(&app.world) {
+            let local = tf.rotation.as_dquat().inverse() * (eye - tf.translation);
+            let near = engine_terrain::landmarks_near(planet, local, 2_000.0);
+            let mut kinds = std::collections::BTreeMap::<String, usize>::new();
+            for l in &near {
+                *kinds.entry(format!("{:?}", l.kind)).or_default() += 1;
+            }
+            for l in near.iter().take(3) {
+                let world = tf.translation + tf.rotation.as_dquat() * l.position;
+                println!(
+                    "  {:?} {:.0} m tall at {:.0?} ({:.0} m from the eye)",
+                    l.kind,
+                    l.height_m,
+                    world,
+                    world.distance(eye)
+                );
+            }
+            println!("formations within 2 km: {kinds:?}");
+        }
+    }
     props(&mut app, c);
 
     let mut focus = app
@@ -333,9 +392,35 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
         }
         app.update();
     }
+    // Formations stream in a few at a time (where there are none, nothing is placed).
+    for i in 0..3_000 {
+        let cells = app
+            .world
+            .resource::<engine_terrain::landmarks::LandmarkCells>();
+        if cells.is_settled() && (cells.placed > 0 || i > 200) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        app.update();
+    }
+    if std::env::var_os("FORMATIONS").is_some() {
+        let cells = app
+            .world
+            .resource::<engine_terrain::landmarks::LandmarkCells>();
+        println!(
+            "formation cells drawn {}, far groups shown {}, placed {}",
+            cells.drawn(),
+            cells.far_shown(),
+            cells.placed
+        );
+    }
     // Let the exposure settle.
     app.update_n(30);
-    let path = out.join(format!("{}.png", view.name));
+    let path = if any {
+        out.join(format!("{road_id}_{}.png", view.name))
+    } else {
+        out.join(format!("{}.png", view.name))
+    };
     match capture_now(&mut app.world, &path) {
         Ok(_) => println!(
             "{:<12} {:>6.1}s -> {}",

@@ -19,6 +19,10 @@ pub(crate) struct Grids {
     pub arid: Vec<f32>,
     pub forest: Vec<f32>,
     pub region: Vec<u8>,
+    /// The next nearest region and its share of the cell (0..255 for 0..½), for blending
+    /// the regions' looks across their borders.
+    pub region2: Vec<u8>,
+    pub share2: Vec<u8>,
     /// 0 land, 1 sea, 2 inland water.
     pub water: Vec<u8>,
     /// Map pixels from the coast: + on land, − on water.
@@ -48,6 +52,24 @@ impl Grids {
 
     fn at(&self, g: &[f32], i: isize, j: isize) -> f32 {
         g[fold(j, self.h) * self.w + fold(i, self.w)]
+    }
+
+    /// The four cells around map point `px` and their bilinear weights (as [`bilinear`]
+    /// reads them).
+    ///
+    /// [`bilinear`]: Self::bilinear
+    pub fn corners(&self, px: DVec2) -> [(usize, f32); 4] {
+        let q = px - 0.5;
+        let (i, j) = (q.x.floor(), q.y.floor());
+        let (fx, fy) = ((q.x - i) as f32, (q.y - j) as f32);
+        let (i, j) = (i as isize, j as isize);
+        let k = |i: isize, j: isize| fold(j, self.h) * self.w + fold(i, self.w);
+        [
+            (k(i, j), (1.0 - fx) * (1.0 - fy)),
+            (k(i + 1, j), fx * (1.0 - fy)),
+            (k(i, j + 1), (1.0 - fx) * fy),
+            (k(i + 1, j + 1), fx * fy),
+        ]
     }
 
     /// `g` at map point `px`, bilinear between cell centers, mirrored past the painted map.
@@ -264,6 +286,8 @@ pub(crate) fn bake(
         arid: f32,
         forest: f32,
         region: u8,
+        region2: u8,
+        share2: u8,
     }
     let mut cells: Vec<Cell> = (0..n)
         .map(|_| Cell {
@@ -274,6 +298,8 @@ pub(crate) fn bake(
             arid: 0.0,
             forest: 0.0,
             region: 0,
+            region2: 0,
+            share2: 0,
         })
         .collect();
     let (dw, dh) = (dry_img.width() as f64, dry_img.height() as f64);
@@ -296,6 +322,7 @@ pub(crate) fn bake(
             ) * 22.0;
             let q = px + warp;
             let mut best = (f64::MAX, 0usize);
+            let mut next = (f64::MAX, 0usize);
             for (r, region) in regions.iter().enumerate() {
                 let d = region
                     .seeds
@@ -305,9 +332,17 @@ pub(crate) fn bake(
                     .sqrt();
                 dist[r] = d;
                 if d < best.0 {
+                    next = best;
                     best = (d, r);
+                } else if d < next.0 {
+                    next = (d, r);
                 }
             }
+            let w2 = if next.0 < f64::MAX {
+                (-(next.0 - best.0) / 12.0).exp()
+            } else {
+                0.0
+            };
             // Soft borders about 3 km wide.
             let (mut wsum, mut p) = (0.0, [0.0f64; 8]);
             for (r, region) in regions.iter().enumerate() {
@@ -371,6 +406,8 @@ pub(crate) fn bake(
                 arid: (0.65 * arid + 0.35 * dry_at(px) as f64) as f32,
                 forest: forest as f32,
                 region: best.1 as u8,
+                region2: next.1 as u8,
+                share2: (w2 / (1.0 + w2) * 510.0).round().min(255.0) as u8,
             };
         }
     });
@@ -421,6 +458,8 @@ pub(crate) fn bake(
         arid: cells.iter().map(|c| c.arid).collect(),
         forest: cells.iter().map(|c| c.forest).collect(),
         region: cells.iter().map(|c| c.region).collect(),
+        region2: cells.iter().map(|c| c.region2).collect(),
+        share2: cells.iter().map(|c| c.share2).collect(),
         height,
         water,
         coast,

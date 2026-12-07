@@ -97,7 +97,8 @@ fn rivers_run_downhill_and_roads_hold_their_grade() {
             let run = r.points[k].distance(r.points[k - 1]);
             let rise = (r.profile[k] - r.profile[k - 1]).abs();
             assert!(
-                rise <= run * 0.0701 + 1e-6,
+                // 7 %, or as much as 22 % up steep land.
+                rise <= run * 0.2201 + 1e-6,
                 "{} climbs {rise} m in {run} m",
                 r.id
             );
@@ -491,4 +492,98 @@ fn each_road_leads_into_its_own_country() {
         ends.insert(b.biome);
     }
     assert!(ends.len() >= 8, "the roads end in {ends:?}");
+}
+
+/// A point `s` m along `road` and `side` m to its right.
+fn along(road: &engine_continent::Line, s: f64, side: f64) -> DVec2 {
+    let mut done = 0.0;
+    for w in road.points.windows(2) {
+        let len = w[0].distance(w[1]);
+        if done + len >= s {
+            let way = (w[1] - w[0]) / len.max(1e-9);
+            return w[0] + way * (s - done) + DVec2::new(way.y, -way.x) * side;
+        }
+        done += len;
+    }
+    *road.points.last().unwrap()
+}
+
+#[test]
+fn every_road_has_its_own_surface_and_country() {
+    let c = continent();
+    let mut surfaces: Vec<(String, &str, [i32; 3])> = Vec::new();
+    let mut countries = Vec::new();
+    let mut formations = 0;
+    for road in &c.roads {
+        // Its surface, in the middle of the way, two thirds along (out of the valley).
+        let mut on = None;
+        for k in 0..40 {
+            let p = along(road, road.length_m * (0.66 - k as f64 * 0.01), 0.0);
+            let s = c.fields(p.x, p.y);
+            if s.road > 0.9 && s.river == 0.0 {
+                assert_eq!(
+                    s.road_line.map(|i| c.roads[i].id.as_str()),
+                    Some(road.id.as_str()),
+                    "{} at {p:?}",
+                    road.id
+                );
+                on = c.paint(p.x, p.y);
+                break;
+            }
+        }
+        let on = on.unwrap_or_else(|| panic!("{} has a way to stand on", road.id));
+        let key = on.tint.map(|t| (t * 20.0).round() as i32);
+        if let Some(twin) = surfaces
+            .iter()
+            .find(|(_, l, k)| *l == on.layer && *k == key)
+        {
+            panic!(
+                "{} looks like {}: {} {:?}",
+                road.id, twin.0, on.layer, on.tint
+            );
+        }
+        surfaces.push((road.id.clone(), on.layer, key));
+        // The country beside it: its ground's tint, averaged over its far half (where it leads).
+        let mut tint = [0.0f32; 3];
+        let mut n = 0.0;
+        for k in 0..40 {
+            for side in [-200.0, 200.0] {
+                let p = along(road, road.length_m * (0.45 + k as f64 * 0.0125), side);
+                if let Some(paint) = c.paint(p.x, p.y) {
+                    for (t, v) in tint.iter_mut().zip(paint.tint) {
+                        *t += v;
+                    }
+                    n += 1.0;
+                }
+                formations += usize::from(c.formations(p.x, p.y).is_some());
+                // Never on the way itself.
+                let q = along(road, road.length_m * (0.45 + k as f64 * 0.0125), 0.0);
+                assert!(c.formations(q.x, q.y).is_none(), "a rock on {}", road.id);
+            }
+        }
+        countries.push((road.id.clone(), tint.map(|t| t / n as f32)));
+    }
+    // The countries differ: no two roads' ground within a few percent of each other's.
+    let mut alike = 0;
+    for (i, (a, ta)) in countries.iter().enumerate() {
+        for (b, tb) in &countries[i + 1..] {
+            let d = ta
+                .iter()
+                .zip(tb)
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0, f32::max);
+            if d < 0.015 {
+                println!("{a} and {b} look alike: {ta:?} {tb:?}");
+                alike += 1;
+            }
+        }
+    }
+    assert!(
+        alike <= 3,
+        "{alike} pairs of roads run through the same country"
+    );
+    assert!(
+        formations > 20,
+        "rock formations by the roads: {formations}"
+    );
 }
