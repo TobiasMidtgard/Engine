@@ -285,7 +285,9 @@ fn pick_lamp_shadows(
     settings: &RenderSettings,
     extra_view: bool,
 ) -> Vec<crate::lamp_shadows::LampShadow> {
-    use crate::lamp_shadows::{LAMP_SHADOW_REACH_M, LampShadow, LampShadowSlots};
+    use crate::lamp_shadows::{
+        LAMP_SHADOW_REACH_M, LAMP_SHADOW_SLACK, LampShadow, LampShadowSlots,
+    };
     if extra_view {
         return Vec::new();
     }
@@ -308,20 +310,32 @@ fn pick_lamp_shadows(
         .collect();
     candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
     candidates.truncate(count);
-    let picked: Vec<(Entity, DVec3, f32)> = candidates
+    // Each may stray by half its radius (at most half a meter) before its faces are drawn
+    // again: its penumbra hides the map drawn from a little aside.
+    let picked: Vec<(Entity, DVec3, f32, f32)> = candidates
         .iter()
-        .map(|&(_, i)| (lights[i].2, lights[i].3, lights[i].1.position_range[3]))
+        .map(|&(_, i)| {
+            let l = &lights[i].1;
+            let slack = (l.color_radius[3].abs() * LAMP_SHADOW_SLACK).min(0.5);
+            (lights[i].2, lights[i].3, l.position_range[3], slack)
+        })
         .collect();
-    let slots = world
-        .get_resource_or_insert_with(LampShadowSlots::default)
-        .assign(&picked, count);
+    let mut slots_res = world.get_resource_or_insert_with(LampShadowSlots::default);
+    let slots = slots_res.assign(&picked, count);
+    let drawn: Vec<Option<(DVec3, f32)>> = slots
+        .iter()
+        .map(|&(slot, _)| slots_res.drawn_from(slot))
+        .collect();
     candidates
         .iter()
         .zip(&slots)
-        .map(|(&(_, i), &(slot, still))| {
+        .zip(&drawn)
+        .map(|((&(_, i), &(slot, still)), drawn)| {
             let l = &mut lights[i].1;
             l.color_radius[3] = lamp_radius_with_shadow(l.color_radius[3], Some(slot));
-            LampShadow::new(slot, lights[i].3, origin, l.position_range[3], still)
+            // A still lamp's faces stay as drawn from where it stood then.
+            let (at, range) = drawn.unwrap_or((lights[i].3, l.position_range[3]));
+            LampShadow::new(slot, at, origin, range, still)
         })
         .collect()
 }

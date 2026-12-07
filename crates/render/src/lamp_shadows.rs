@@ -118,30 +118,45 @@ pub fn face_view_proj(face: usize, at: Vec3, range: f32) -> Mat4 {
     proj * view
 }
 
+/// How far a shadowed lamp may stray from where its faces were drawn, as a share of its
+/// radius, before they are drawn again: a fire's light dancing about its flames or a swinging
+/// lantern would redraw six faces every frame, while its own penumbra (as wide as its
+/// radius) hides the map being drawn from a little aside.
+pub const LAMP_SHADOW_SLACK: f32 = 0.5;
+
 /// Which lamps were shadowed last frame, and where: a lamp keeps its slot while it stays
 /// among the shadowed ones, so its faces need not be drawn again.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct LampShadowSlots {
-    /// Each slot's lamp: its entity and where it was.
+    /// Each slot's lamp: its entity, where its faces were drawn from and its range then.
     pub slots: [Option<(Entity, DVec3, f32)>; MAX_LAMP_SHADOWS],
 }
 
 impl LampShadowSlots {
-    /// Slots for this frame's `picked` lamps (entity, world position, range), most important
-    /// first, at most `count`: a lamp shadowed last frame keeps its slot; the rest take the free
-    /// ones. Each with whether it stands where it stood.
-    pub fn assign(&mut self, picked: &[(Entity, DVec3, f32)], count: usize) -> Vec<(usize, bool)> {
+    /// Slots for this frame's `picked` lamps (entity, world position, range, how far it may
+    /// stray, meters), most important first, at most `count`: a lamp shadowed last frame keeps
+    /// its slot; the rest take the free ones. Each with whether it stands where its faces were
+    /// drawn (within its slack, and with the same range: the shading measures depth by the
+    /// lamp's range now). [`Self::drawn_from`] says where
+    /// that was.
+    pub fn assign(
+        &mut self,
+        picked: &[(Entity, DVec3, f32, f32)],
+        count: usize,
+    ) -> Vec<(usize, bool)> {
         let picked = &picked[..picked.len().min(count.min(MAX_LAMP_SHADOWS))];
         let mut out = vec![(usize::MAX, false); picked.len()];
         let mut taken = [false; MAX_LAMP_SHADOWS];
-        for (k, (e, p, r)) in picked.iter().enumerate() {
+        for (k, (e, p, r, slack)) in picked.iter().enumerate() {
             if let Some(s) = self
                 .slots
                 .iter()
                 .position(|s| s.is_some_and(|(se, _, _)| se == *e))
             {
                 let (_, was, range) = self.slots[s].unwrap();
-                out[k] = (s, (was - *p).length() < 1e-4 && range == *r);
+                let still = (was - *p).length() < f64::from(slack.max(1e-4))
+                    && (range - *r).abs() <= 1e-3 * range;
+                out[k] = (s, still);
                 taken[s] = true;
             }
         }
@@ -150,11 +165,26 @@ impl LampShadowSlots {
             taken[s] = true;
             *o = (s, false);
         }
+        let last = self.slots;
         self.slots = [None; MAX_LAMP_SHADOWS];
-        for (k, &(e, p, r)) in picked.iter().enumerate() {
-            self.slots[out[k].0] = Some((e, p, r));
+        for (k, &(e, p, r, _)) in picked.iter().enumerate() {
+            let (slot, still) = out[k];
+            // A still lamp keeps where its faces were drawn from; the others are drawn anew.
+            self.slots[slot] = match (still, last[slot]) {
+                (true, Some(kept)) => Some(kept),
+                _ => Some((e, p, r)),
+            };
         }
         out
+    }
+
+    /// Where slot `slot`'s faces were drawn from (world) and their range.
+    pub fn drawn_from(&self, slot: usize) -> Option<(DVec3, f32)> {
+        self.slots
+            .get(slot)
+            .copied()
+            .flatten()
+            .map(|(_, p, r)| (p, r))
     }
 }
 
@@ -254,19 +284,46 @@ mod tests {
         );
         let p = DVec3::new(1.0, 2.0, 3.0);
         assert_eq!(
-            slots.assign(&[(a, p, 5.0), (b, p, 5.0)], 4),
+            slots.assign(&[(a, p, 5.0, 0.0), (b, p, 5.0, 0.0)], 4),
             vec![(0, false), (1, false)]
         );
         // b first now, c new, a moved.
         let q = p + DVec3::X;
         assert_eq!(
-            slots.assign(&[(b, p, 5.0), (c, p, 5.0), (a, q, 5.0)], 4),
+            slots.assign(&[(b, p, 5.0, 0.0), (c, p, 5.0, 0.0), (a, q, 5.0, 0.0)], 4),
             vec![(1, true), (2, false), (0, false)]
         );
         // Only two allowed: c is dropped.
         assert_eq!(
-            slots.assign(&[(a, q, 5.0), (b, p, 5.0), (c, p, 5.0)], 2),
+            slots.assign(&[(a, q, 5.0, 0.0), (b, p, 5.0, 0.0), (c, p, 5.0, 0.0)], 2),
             vec![(0, true), (1, true)]
         );
+    }
+
+    /// A fire's light dancing a little about its flames keeps its faces; one that strays past
+    /// its slack, or whose reach changes, has them drawn again from where it is.
+    #[test]
+    fn a_lamp_dancing_within_its_slack_keeps_its_faces() {
+        let mut slots = LampShadowSlots::default();
+        let mut world = World::new();
+        let a = world.spawn_empty().id();
+        let p = DVec3::new(1.0, 2.0, 3.0);
+        assert_eq!(slots.assign(&[(a, p, 8.0, 0.25)], 4), vec![(0, false)]);
+        // Dancing about p: still, and still drawn from p.
+        for d in [0.1, -0.2, 0.24, 0.05] {
+            let at = p + DVec3::new(d, d * 0.25, 0.0);
+            assert_eq!(
+                slots.assign(&[(a, at, 8.0, 0.25)], 4),
+                vec![(0, true)],
+                "{d}"
+            );
+            assert_eq!(slots.drawn_from(0), Some((p, 8.0)));
+        }
+        // Past its slack: drawn again, from there.
+        let q = p + DVec3::new(0.3, 0.0, 0.0);
+        assert_eq!(slots.assign(&[(a, q, 8.0, 0.25)], 4), vec![(0, false)]);
+        assert_eq!(slots.drawn_from(0), Some((q, 8.0)));
+        // Its reach changed: drawn again.
+        assert_eq!(slots.assign(&[(a, q, 9.6, 0.25)], 4), vec![(0, false)]);
     }
 }
