@@ -3696,3 +3696,52 @@ pub fn standins(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 41: the level 1 character an origin and a keepsake make, tried in the editor.
+pub fn creation(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(world, &[]);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_pick("keepsake", "mothers_whetstone"),
+        records_do(|tab| tab.raw_fields = true),
+        Step::Wait(30),
+        Step::Shot("230_before_a_keepsake_as_plain_fields"),
+        records_do(|tab| {
+            tab.raw_fields = false;
+            tab.try_origin = "valley_hand".into();
+        }),
+        Step::Wait(30),
+        Step::Shot("231_the_whetstone_and_the_body_it_starts"),
+        records_pick("origin", "valley_hand"),
+        records_do(|tab| {
+            tab.try_state.points = ["strength".into(), "endurance".into()];
+            tab.try_state.keepsake = "mothers_whetstone".into();
+        }),
+        Step::Wait(30),
+        Step::Shot("232_the_valley_hand_tried"),
+        // An unsaved edit: a heavier kit, seen at once in the body it makes.
+        records_do(|tab| {
+            let key = ("origin".to_string(), "valley_hand".to_string());
+            if let Some(rec) = tab.record(&key.0, &key.1) {
+                let mut d = rec.data.clone();
+                if let Some(kit) = d.get_mut("kit").and_then(|k| k.as_array_mut()) {
+                    kit.push(serde_json::json!({"item": "mail_shirt", "count": 1}));
+                }
+                tab.pending
+                    .push(Act::SetField(key, "kit".into(), d["kit"].clone()));
+            }
+        }),
+        Step::Wait(30),
+        Step::Shot("233_a_mail_shirt_added_unsaved"),
+        records_do(|tab| tab.pending.push(Act::Show(View::Kind("keepsake".into())))),
+        Step::Wait(10),
+    ];
+    ShotScript::new(dir, steps)
+}

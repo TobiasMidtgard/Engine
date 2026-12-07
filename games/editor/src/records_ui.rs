@@ -133,6 +133,9 @@ pub struct RecordsTab {
     pub balance: crate::balance_ui::BalanceState,
     pub places_map: crate::places_ui::PlacesState,
     pub standins: crate::standins_ui::StandinsState,
+    /// The origin editor's "Try it" picks, and the origin the keepsake editor tries.
+    pub try_state: crate::creation_ui::TryState,
+    pub try_origin: String,
     /// Counts the catalog's rebuilds, so cached sums know when records changed.
     pub generation: u64,
 }
@@ -179,6 +182,8 @@ impl Default for RecordsTab {
             balance: Default::default(),
             places_map: Default::default(),
             standins: Default::default(),
+            try_state: Default::default(),
+            try_origin: String::new(),
             generation: 0,
         }
     }
@@ -1733,6 +1738,19 @@ fn link_from(ui: &mut egui::Ui, catalog: &Catalog, l: &Link, acts: &mut Vec<Act>
 
 // ------------------------------------------------------------------------- details
 
+/// The game's typed view of the records with the unsaved edits, brought up to date in
+/// `tab.balance.rpg`; false when the RPG's records aren't loaded.
+fn rpg_view(world: &World, tab: &mut RecordsTab) -> bool {
+    let Some(records) = world.get_resource::<Records>() else {
+        return false;
+    };
+    if !engine_rpg::RpgRecords::present_in(records) {
+        return false;
+    }
+    crate::balance_ui::refresh_rpg(records, tab);
+    true
+}
+
 fn details(
     ui: &mut egui::Ui,
     world: &mut World,
@@ -1913,7 +1931,7 @@ fn details(
             });
     }
 
-    if ["loot", "skill", "origin", "item", "notice"].contains(&rec.kind.as_str()) {
+    if ["loot", "skill", "origin", "item", "notice", "keepsake"].contains(&rec.kind.as_str()) {
         ui.add_space(4.0);
         ui.checkbox(&mut tab.raw_fields, "Show as plain fields")
             .on_hover_text("The record's fields as they are in the file, without its own editor");
@@ -1950,10 +1968,33 @@ fn details(
             })
             .collect();
         if origin {
+            // The character it makes first: what an edit below changes shows here at once.
+            let rpg = rpg_view(world, tab);
+            let rpg = rpg
+                .then(|| tab.balance.rpg.as_ref().map(|r| &r.1))
+                .flatten();
+            crate::creation_ui::try_panel(ui, rpg, &rec.id, &mut tab.try_state, None);
             crate::origins_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &places, acts);
         } else {
             crate::notices_ui::editor(ui, catalog, &rec.id, &mut data, &rec.data, &places, acts);
         }
+    }
+
+    if rec.kind == "keepsake" && !tab.raw_fields {
+        let rpg = rpg_view(world, tab);
+        let rpg = rpg
+            .then(|| tab.balance.rpg.as_ref().map(|r| &r.1))
+            .flatten();
+        crate::creation_ui::keepsake_editor(
+            ui,
+            catalog,
+            rpg,
+            &rec.id,
+            &data,
+            &mut tab.try_state,
+            &mut tab.try_origin,
+            acts,
+        );
     }
 
     // The fields.

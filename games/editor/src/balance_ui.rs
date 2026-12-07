@@ -39,7 +39,7 @@ pub struct BalanceState {
     pub list: String,
     pub level: u32,
     /// The RPG's records with the unsaved edits, by what they were made from.
-    rpg: Option<(u64, RpgRecords)>,
+    pub(crate) rpg: Option<(u64, RpgRecords)>,
     /// The loot list's sums at the level and over levels 1 to 40, by what they were made from.
     loot: Option<LootCache>,
     pub shops: crate::shops_ui::ShopsState,
@@ -125,11 +125,7 @@ pub fn panel(
                 ));
                 return;
             }
-            let key = crate::records::hash_str(&format!("{}{:?}", tab.generation, tab.drafts));
-            if tab.balance.rpg.as_ref().is_none_or(|(k, _)| *k != key) {
-                tab.balance.rpg = Some((key, balance::with_drafts(records, &tab.drafts)));
-                tab.balance.loot = None;
-            }
+            let key = refresh_rpg(records, tab);
             if tab.balance.page == Page::Loot {
                 loot_page(ui, catalog, tab, key, acts);
             } else if tab.balance.page == Page::Shops {
@@ -825,4 +821,15 @@ fn origins_page(ui: &mut egui::Ui, tab: &mut RecordsTab, acts: &mut Vec<Act>) {
             "·  the grey tick is the mean; totals in red are half again away from it",
         ));
     });
+}
+
+/// Brings `tab.balance.rpg` (the game's typed view of the records with the unsaved edits) up to
+/// date. Its key.
+pub(crate) fn refresh_rpg(records: &Records, tab: &mut RecordsTab) -> u64 {
+    let key = crate::records::hash_str(&format!("{}{:?}", tab.generation, tab.drafts));
+    if tab.balance.rpg.as_ref().is_none_or(|(k, _)| *k != key) {
+        tab.balance.rpg = Some((key, balance::with_drafts(records, &tab.drafts)));
+        tab.balance.loot = None;
+    }
+    key
 }

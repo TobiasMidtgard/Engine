@@ -23,6 +23,7 @@ mod camera_preview;
 mod collision;
 mod content;
 mod convert;
+mod creation_ui;
 mod curves;
 mod demos;
 mod editor;
@@ -197,6 +198,7 @@ fn main() {
             Some("notices") => shots::notices(dir),
             Some("problems") => shots::problems(dir),
             Some("standins") => shots::standins(dir),
+            Some("creation") => shots::creation(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),
