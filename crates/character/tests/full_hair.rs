@@ -186,3 +186,53 @@ fn long_wavy_hair_waves_from_where_the_back_of_the_head_stands_upright() {
         "wavy hair bends {wavy} rad a metre there, straight {straight}"
     );
 }
+
+/// How far (m, the median) a hair lies, 0.6 of the way down it, from the hair rooted nearest
+/// beside it (within 2 mm): how closely hairs that grow side by side hang side by side.
+fn apart(set: &StrandSet) -> f32 {
+    let hairs: Vec<Vec<Vec3>> = hanging(set)
+        .map(|h| h.iter().map(|p| Vec3::new(p[0], p[1], p[2])).collect())
+        .collect();
+    let to_hair = |p: Vec3, hair: &[Vec3]| {
+        hair.windows(2)
+            .map(|w| {
+                let along = w[1] - w[0];
+                let t = ((p - w[0]).dot(along) / along.length_squared().max(1e-12)).clamp(0.0, 1.0);
+                p.distance(w[0] + along * t)
+            })
+            .fold(f32::MAX, f32::min)
+    };
+    let mut gaps = Vec::new();
+    for (i, hair) in hairs.iter().enumerate().step_by(4) {
+        let beside = hairs
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, other)| (other[0].distance_squared(hair[0]), other))
+            .filter(|(d, _)| *d < 0.002 * 0.002)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, other)) = beside {
+            gaps.push(to_hair(hair[hair.len() * 6 / 10], other));
+        }
+    }
+    assert!(gaps.len() > 500, "hairs rooted side by side");
+    gaps.sort_by(f32::total_cmp);
+    gaps[gaps.len() / 2]
+}
+
+#[test]
+fn wavy_hair_hangs_in_strings_of_hairs_that_lie_side_by_side() {
+    let Some(pack) = pack() else {
+        return;
+    };
+    let wavy = apart(&scalp(&pack, "halfup", 0.35));
+    let long = apart(&scalp(&pack, "long", 0.35));
+    let straight = apart(&scalp(&pack, "long", 0.0));
+    eprintln!("apart: wavy under a knot {wavy}, long wavy {long}, long straight {straight}");
+    // (Each hair waving its own way about its lock, half a centimetre either way: 3.2 mm
+    // from the hair rooted beside it, an even field of single hairs. Now 1 mm.)
+    assert!(wavy < 0.0018, "{wavy} m apart under a knot");
+    assert!(long < 0.0018, "{long} m apart");
+    // Straight hair is combed and stays a smooth sheet of single hairs (2.9 mm).
+    assert!(straight > 0.0022, "straight hair {straight} m apart");
+}

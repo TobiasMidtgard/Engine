@@ -69,6 +69,25 @@ const CHUNK_GATHER: f32 = 0.6;
 /// How tightly the hairs of a hanging lock gather into strands a few millimetres wide (0..1).
 /// (At 0.75 every lock split into strings with dark between them, the look of wet hair.)
 const HANGING_STRANDS: f32 = 0.4;
+/// And how tightly on hair that waves ([`fullness`]), which hangs in strings: the hairs of a
+/// strand lie side by side as one string a millimetre or two wide, with the darker hair
+/// under it showing between it and the next. (The GTA VI stills' sunlit wavy hair is such
+/// strings, each lit along a hand's width of its length, crossing one another over a dark
+/// ground; ours, every hair a little apart from the next and waving its own way, was an
+/// even field of fine hairs with a speck of light on each, the surface of a fur.)
+const HANGING_STRINGS: f32 = 0.85;
+/// How much of its own wave ([`CHILD_WAVE`]) and of the way its end strays a hair of such
+/// hair shares with its strand: the string waves as one, out of step with the strings
+/// beside it, and crosses them.
+const STRING_AS_ONE: f32 = 0.9;
+/// The hairs of such a string are rooted within this much more than a strand's 4 mm (m): some
+/// forty hairs to a string, a millimetre wide.
+const STRING_CELL: f32 = 0.006;
+/// And on long hair ([`long_cut`]) a string waves this much further about its lock than a
+/// hair of its own would: a lock is a loose bundle of strings that cross each other and the
+/// strings of the locks beside it. (Not on hair that ends at the jaw: a centimetre either way
+/// on hair a hand long, its strings stood out of it all round and its curls fell flat.)
+const STRING_WAVES: f32 = 1.0;
 /// How much shorter than the longest a hanging lock can end (a share of its length).
 const LAYERED: f32 = 0.25;
 /// How far out of step neighboring hanks of wavy hair wave (rad, end to end of the range).
@@ -1370,7 +1389,7 @@ fn grow_scalp_as(
         let strand = strand_center(
             sp.rest,
             if g.gravity > 0.5 {
-                0.004
+                0.004 + STRING_CELL * fullness(curl)
             } else {
                 0.003 + 0.012 * curl
             },
@@ -1440,11 +1459,19 @@ fn grow_scalp_as(
             } else {
                 // (Short hair's strands gather more loosely, 0.3-0.5 at the tip in groomers'
                 // practice: gathered tightly its tips meet in gelled spikes.)
-                (if g.gravity > 0.5 {
-                    HANGING_STRANDS
+                ((if g.gravity > 0.5 {
+                    HANGING_STRANDS + (HANGING_STRINGS - HANGING_STRANDS) * fullness(curl)
                 } else {
                     0.45
-                }) * (0.7 + 0.6 * hash01(strand * 1000.0))
+                }) * (0.7 + 0.6 * hash01(strand * 1000.0)))
+                .min(0.92)
+            };
+            // What the hair shares with its strand, drawn by lot for the strand (0..1 each).
+            let string = |k: f32| hash01(strand * 1000.0 + Vec3::splat(k));
+            let as_one = if g.gravity > 0.5 && tight > 0.0 {
+                STRING_AS_ONE * (fullness(curl) / 0.5).min(1.0)
+            } else {
+                0.0
             };
             // The hairs of a lock share most of its tone, and a strand some of its own.
             lock_tone = Some(0.6 * hash01(gsp.rest) + 0.4 * hash01(strand * 1000.0 + Vec3::X));
@@ -1464,6 +1491,8 @@ fn grow_scalp_as(
             let reach = scale.min(1.0) * layer;
             let end = if g.gravity > 0.5 {
                 let e = Vec3::new(r.normal(), r.normal() * 0.3, r.normal()) * 0.02;
+                let shared = Vec3::new(string(41.0) - 0.5, 0.0, string(43.0) - 0.5) * 0.07;
+                let e = e + (shared - e) * as_one;
                 (e - sp.n * e.dot(sp.n) * 0.5) * (1.0 - 0.6 * pointed)
             } else {
                 Vec3::ZERO
@@ -1544,6 +1573,20 @@ fn grow_scalp_as(
                     * (g.length / 0.45).max(0.5)
                     * (own / g.length).min(1.0);
                 let phase = r.range(0.0, std::f32::consts::TAU);
+                // The wave of its string ([`STRING_AS_ONE`]), which the string's hairs share
+                // where they lie side by side: by how far down the hair a point is (m), not
+                // by its share of the hair's own length, or a shorter hair of the string would
+                // wave out of step with a longer one.
+                let d = Vec3::new(string(17.0), string(19.0), string(23.0)) - 0.5;
+                let string_dir = (d - axis * d.dot(axis)).normalize_or(Vec3::X);
+                let string_amp = CHILD_WAVE
+                    * (1.0 + STRING_WAVES * long_cut(g.length))
+                    * (0.6 + 0.8 * string(29.0))
+                    * (own / 0.15).min(1.0);
+                let string_turns = 2.35 * (0.85 + 0.35 * string(31.0)) * (g.length / 0.45).max(0.5)
+                    / g.length
+                    * std::f32::consts::TAU;
+                let string_phase = string(37.0) * std::f32::consts::TAU;
                 let full = fullness(curl);
                 for (k, p) in pts.iter_mut().enumerate() {
                     let t = k as f32 / last as f32;
@@ -1552,7 +1595,10 @@ fn grow_scalp_as(
                     // with one highlight across it.)
                     let env = smoothstep(0.1 - 0.07 * full, 0.45 - 0.25 * full, t)
                         * waves_free(*p, full, region == Region::Under, lm);
-                    *p += dir * (amp * env * (phase + t * waves * std::f32::consts::TAU).sin());
+                    let alone = dir * (amp * (phase + t * waves * std::f32::consts::TAU).sin());
+                    let with_string =
+                        string_dir * (string_amp * (string_phase + t * own * string_turns).sin());
+                    *p += (alone + (with_string - alone) * as_one) * env;
                 }
             }
         }
