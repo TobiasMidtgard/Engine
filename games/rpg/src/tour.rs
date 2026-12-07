@@ -614,11 +614,11 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "46_westend_dusk",
-            // A quarter to seven in the evening: up the lane from its mouth at dusk, smoke from
+            // Half past five in the evening, the sun low: up the lane from its mouth, smoke from
             // the cottages' chimneys going up against the sky.
             enter: |w| {
-                to_hour(w, 18.75);
-                at_lane(w, [27.0, 0.0], [-1.0, -0.04], 6.5, 0.02);
+                to_hour(w, 17.5);
+                at_lane(w, [27.0, 0.0], [-1.0, -0.04], 6.5, 0.06);
             },
             frames: 120,
             check: None,
@@ -632,9 +632,11 @@ fn steps() -> Vec<Step> {
                 let Some(h) = crate::village::HOUSES.iter().find(|h| h.id == "lowe") else {
                     return;
                 };
+                // From the middle of the room toward the fireplace in the back corner, the
+                // player stood aside so the camera looks past them into the firebox.
                 let (hx, hz) = h.half();
-                at_house(w, "lowe", [hx - 1.6, -hz + 3.0], [0.35, -1.0], 1.5, -0.12);
-                shoulder(w, 0.7, -0.12);
+                at_house(w, "lowe", [hx - 2.1, -hz + 2.3], [0.72, -1.0], 1.3, -0.16);
+                shoulder(w, -0.75, -0.16);
             },
             frames: 90,
             check: None,
