@@ -273,7 +273,10 @@ impl Plugin for RenderPlugin {
             .register_component::<ExtraView>(
                 "Renders this camera too, besides the main one: target \"Window\" (at the camera's Viewport, over the main view: split screen, picture-in-picture) or {\"Image\": {image, size: [w, h]}} (into an image materials and UI show; make it with Image::render_target); quality: a Scalability for this view instead of the game's.",
             )
-            .register_component::<Portal>(
+            // "ViewPortal": engine_world's `Portal` (a door or window between rooms) has the
+            // short name.
+            .register_component_named::<Portal>(
+                "ViewPortal",
                 "A door to another place: a rectangle size [w, h] (m) in this entity's XY plane, seen from its +Z side, showing what lies beyond exit (an entity; the view comes out of its +Z side, as if walked through), seamlessly (HDR, the main view's exposure, motion through it). resolution: picture pixels per screen pixel it covers (0.05..2); quality: a Scalability for the view through it. Costs an extra view while the camera sees it from the front. Portal::carry(entry, exit) maps what goes through.",
             )
             .register_component::<PlanarReflection>(

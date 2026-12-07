@@ -181,8 +181,19 @@ impl TypeRegistry {
     where
         T: Component<Mutability = Mutable> + Serialize + DeserializeOwned,
     {
+        let name = short_type_name(std::any::type_name::<T>());
+        self.register_component_named::<T>(&name, doc);
+    }
+
+    /// [`register_component`](Self::register_component) under a name of its own, for a type
+    /// whose short name another module's type already has (scenes, scripts and the AI bridge
+    /// know it by this name).
+    pub fn register_component_named<T>(&mut self, name: &str, doc: &str)
+    where
+        T: Component<Mutability = Mutable> + Serialize + DeserializeOwned,
+    {
         let type_name = std::any::type_name::<T>();
-        let name = short_type_name(type_name);
+        let name = name.to_string();
         if let Some(existing) = self.components.get(&name)
             && existing.type_name != type_name
         {
@@ -682,6 +693,30 @@ mod tests {
                 current: 7.0,
                 max: 10.0
             }
+        );
+    }
+
+    #[test]
+    fn a_type_can_take_a_name_of_its_own() {
+        mod other {
+            #[derive(bevy_ecs::component::Component, serde::Serialize, serde::Deserialize)]
+            pub struct Health(pub f32);
+        }
+        let mut app = App::new();
+        app.register_component::<Health>("hp")
+            .register_component_named::<other::Health>("OtherHealth", "theirs");
+        let reg = app.world.resource::<TypeRegistry>();
+        assert!(
+            reg.component("Health")
+                .unwrap()
+                .type_name
+                .ends_with("tests::Health")
+        );
+        assert!(
+            reg.component("OtherHealth")
+                .unwrap()
+                .type_name
+                .ends_with("other::Health")
         );
     }
 

@@ -396,6 +396,18 @@ impl App {
         self
     }
 
+    /// [`register_component`](Self::register_component) under a name of its own, for a type
+    /// whose short name another module's type already has.
+    pub fn register_component_named<T>(&mut self, name: &str, doc: &str) -> &mut Self
+    where
+        T: Component<Mutability = bevy_ecs::component::Mutable> + Serialize + DeserializeOwned,
+    {
+        self.world
+            .resource_mut::<TypeRegistry>()
+            .register_component_named::<T>(name, doc);
+        self
+    }
+
     /// Make a resource visible to the AI bridge, scripting and inspectors by name.
     pub fn register_resource<T>(&mut self, doc: &str) -> &mut Self
     where
