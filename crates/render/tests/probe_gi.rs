@@ -48,8 +48,10 @@ fn app(probe_gi: bool) -> App {
         s.saturation = 1.0;
         s.sharpness = 0.0;
         s.anti_aliasing = AntiAliasing::None;
-        // Only the probes bounce light here.
+        // Only the probes bounce light here, and no dust in a room's air glows in front of
+        // the walls they light (a closed volume over a sunlit roofless room has it).
         s.screen_space_gi = false;
+        s.room_dust = 0.0;
         s.probe_gi = probe_gi;
         s.gi_probe_spacing = 1.0;
         s.gi_probe_grid = [16, 8, 16];
