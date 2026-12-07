@@ -1306,7 +1306,9 @@ const ROLL_GRAIN_M: f32 = 0.006;
 // head and its crest is not a ruled line.
 // Fronts under `TUMBLE_FROM_M` high stand as their bank alone; water that neither runs at
 // `TUMBLE_FROM_MS` nor slopes by `TUMBLE_FROM_SLOPE` (over twice `TUMBLE_LOOK_M`) has no
-// front. (x and z push, lift, height over the foot.)
+// front; and a front tumbles only where it has broken (`swash_white` there or the foam
+// behind it from `TUMBLE_FROM_WHITE`, wholly at `TUMBLE_FULL_WHITE`). (x and z push, lift,
+// height over the foot.)
 const TUMBLE_FROM_M: f32 = 0.1;
 const TUMBLE_REACH_M: f32 = 1.2;
 const TUMBLE_PUSH: f32 = 0.85;
@@ -1317,6 +1319,8 @@ const TUMBLE_BELLY: f32 = 0.75;
 const TUMBLE_FROM_MS: f32 = 0.5;
 const TUMBLE_FROM_SLOPE: f32 = 0.2;
 const TUMBLE_LOOK_M: f32 = 0.25;
+const TUMBLE_FROM_WHITE: f32 = 0.25;
+const TUMBLE_FULL_WHITE: f32 = 0.6;
 // A front this far over its foot is all tumbling froth, and this far over it is lit as the
 // pushed mesh faces; and how much of its height over the foot its froth's pattern is laid
 // out ahead by (`froth_shift`: none at the foot, so the froth on the water ahead of it and
@@ -1367,10 +1371,20 @@ fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
     // roll, not a ramp, and starts from nothing at the foot (a push that leapt out at the
     // foot left the roll standing on a ragged undercut, like a shelf of ice).
     var high = sw.level;
+    var behind = vec2<f32>(0.0);
     for (var i = 1; i <= 3; i++) {
         let t = swash_at(rest - dir * (0.2 + 0.1 * f32(i)) * f32(i));
-        if (t.w > 0.0) { high = max(high, t.level); }
+        if (t.w > 0.0) {
+            high = max(high, t.level);
+            behind += vec2<f32>(t.foam, 1.0);
+        }
     }
+    // Only a front that has broken tumbles: white here, or white behind it (a wave still
+    // running in green behind a line of foam at its toe keeps its face: a boat's wake on
+    // the tarn's beach came out a white slab two meters wide).
+    let white = max(sw.foam * 1.2 + froth_at(rest).y * 1.3, 1.2 * behind.x / max(behind.y, 1.0));
+    let broken = smoothstep(TUMBLE_FROM_WHITE, TUMBLE_FULL_WHITE, white);
+    if (broken <= 0.0) { return vec4<f32>(0.0); }
     let whole = max(high - low - TUMBLE_FROM_M, over);
     let share = pow(over / whole, TUMBLE_BELLY);
     let up = share * share * (3.0 - 2.0 * share);
@@ -1382,11 +1396,11 @@ fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
     let t = time_s();
     let lobe = value_noise2(wp * 0.9 + vec2<f32>(t * 0.35, 3.1)) + value_noise2(wp.yx * 1.3 + vec2<f32>(11.7, -t * 0.3)) - 1.0;
     let lump = value_noise2(wp * 1.9 + vec2<f32>(-t * 0.7, t * 0.4)) + value_noise2(wp.yx * 2.3 + vec2<f32>(5.3 + t * 0.6, 1.9)) - 1.0;
-    let far = min(TUMBLE_PUSH * max(1.0 + 0.9 * lobe + 0.4 * lump, 0.15) * whole * up * front, TUMBLE_MOST_M);
+    let far = min(TUMBLE_PUSH * max(1.0 + 0.9 * lobe + 0.4 * lump, 0.15) * whole * up * front, TUMBLE_MOST_M) * broken;
     // The crest stands over the water behind it (a roll's head), higher and lower from
     // lobe to lobe.
-    let lift = (TUMBLE_HEAD * front + TUMBLE_LIFT * (0.6 * lobe + 0.4 * lump)) * over * front;
-    return vec4<f32>(dir.x * far, lift, dir.y * far, over * front);
+    let lift = (TUMBLE_HEAD * front + TUMBLE_LIFT * (0.6 * lobe + 0.4 * lump)) * over * front * broken;
+    return vec4<f32>(dir.x * far, lift, dir.y * far, over * front * broken);
 }
 
 // Froth's big bubbles: the cell one stands in (m; it is 0.4 to 0.9 of that wide), how steep
