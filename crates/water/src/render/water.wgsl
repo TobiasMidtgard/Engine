@@ -1288,6 +1288,46 @@ const ROLL_STANDS: f32 = 0.8;
 const ROLL_LUMP_M: f32 = 0.025;
 const ROLL_GRAIN_M: f32 = 0.006;
 
+// Froth's big bubbles: the cell one stands in (m; it is 0.4 to 0.9 of that wide), how steep
+// its dome is, how much brighter its rim is than the froth round it, how much of the froth
+// its clear dome takes away, and how bright the sun's glint in it, as a share of the sun.
+const BUBBLE_M: f32 = 0.04;
+const BUBBLE_TALL: f32 = 0.3;
+const BUBBLE_RIM: f32 = 0.22;
+const BUBBLE_CLEAR: f32 = 0.6;
+const BUBBLE_GLINT: f32 = 0.6;
+
+// Froth's grain, at the finest size the eye can tell apart from where it is (cells
+// `GRAIN_PIXELS` pixels wide, never under `GRAIN_M`, in sizes that double, each fading into
+// the next): froth is not a white skin but bubbles with gaps between their clusters, so some
+// cells hold a dark pore and a few a bubble's glint; each comes, stands a second and goes
+// (froth fizzes). `x`: how far inside a pore, `y`: inside a glint.
+const GRAIN_M: f32 = 0.006;
+const GRAIN_PIXELS: f32 = 3.5;
+// A pore in thick froth is this much darker; in a film it takes this much of the froth away.
+const PORE_DARK: f32 = 0.5;
+const PORE_CLEAR: f32 = 0.6;
+fn froth_grain(wp: vec2<f32>, pixel: f32, fresh: f32) -> vec2<f32> {
+    let lv = log2(max(pixel * GRAIN_PIXELS, GRAIN_M) / GRAIN_M);
+    let l0 = floor(lv);
+    let f = lv - l0;
+    let t = time_s();
+    var g = vec2<f32>(0.0);
+    for (var k = 0; k < 2; k++) {
+        let level = l0 + f32(k);
+        let c = stone_cell(wp / (GRAIN_M * exp2(level)) + vec2<f32>(17.3, 5.9) * level);
+        let own = hash12(c.id + vec2<f32>(7.1, 3.3) + level * 13.7);
+        let age = fract(own * 13.0 + t * (0.4 + 0.8 * own));
+        let lives = smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.8, 1.0, age));
+        let kind = fract(own * 5.3);
+        let wide = 0.24 + 0.22 * fract(own * 9.7);
+        let w = select(1.0 - f, f, k == 1) * lives;
+        g.x += w * (1.0 - smoothstep(0.45 * wide, wide, c.d1)) * step(kind, 0.55);
+        g.y += w * (1.0 - smoothstep(0.2 * wide, 0.7 * wide, c.d1)) * step(0.9 - 0.05 * fresh, kind);
+    }
+    return g;
+}
+
 // How white the swash is at a camera-relative x/z, for telling where a front is: the foam it
 // carries and what breaks there this moment.
 fn swash_white(rel_xz: vec2<f32>) -> f32 {
@@ -1634,6 +1674,15 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     var tall = FROTH_FILM_M + FROTH_BODY_M;
     // How much of the froth's cover is left between its clumps.
     var gaps = 1.0;
+    // Its big bubbles, where the eye is near enough to tell them apart: how far inside one's
+    // clear dome this is, how far on its bright rim, and how bright the sun's glint in it.
+    var window = 0.0;
+    var rim = 0.0;
+    var glint = 0.0;
+    var bubble_tilt = vec2<f32>(0.0);
+    // Its grain: how far inside a pore this is, and how thick the froth is there.
+    var pore = 0.0;
+    var packed = 0.0;
     if (foam > 0.001) {
         let wp = tiling_pos(rel).xz;
         var pattern = fbm2(wp * 2.3 + vec2<f32>(time_s() * 0.07, 0.0), 4);
@@ -1699,7 +1748,54 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
             let rough = max(saturate(roller / ROLL_LEAST_M), back) * (ROLL_LUMP_M * clumps + ROLL_GRAIN_M * grain);
             tall += roller;
             froth_m += (bank + rough) * smoothstep(0.0, 0.3, cover);
-            gaps = mix(1.0, smoothstep(0.08, 0.4, lumps.x), 0.7 * back * near * (1.0 - saturate(roller / ROLL_LEAST_M)));
+            // Behind the front the white is torn: rafts of froth with a film between them
+            // that the water shows through, drawn out along the flow, and between the
+            // clumps of a raft the water shows too. Froth is clumps of bubbles, not a skin.
+            let thin = 1.0 - smoothstep(0.36, 0.56, pattern);
+            let torn = mix(1.0, 0.3, thin) * mix(1.0, smoothstep(0.08, 0.4, lumps.x), 0.7 * near);
+            gaps = mix(1.0, torn, back * (1.0 - saturate(roller / ROLL_LEAST_M)));
+        }
+        // Froth is bubbles. Most are too fine to tell apart (its grain), but here and
+        // there one has grown as wide as a thumb, more of them as the froth ages into a
+        // film: near enough, each is a clear dome that the water shows through, with a
+        // bright rim where it stands in the froth and the sun's glint in it. Each swells,
+        // stands a while and bursts, and another comes up somewhere else (they are not
+        // carried by the water: on racing water they are left out, a blur). Further off,
+        // where a pixel spans a few, what is left of them is the glints: a sparkle that
+        // comes and goes.
+        let slow = 1.0 - racing;
+        let apart = (1.0 - smoothstep(0.15 * BUBBLE_M, 0.3 * BUBBLE_M, pixel)) * slow;
+        if (apart > 0.0 && cover > 0.0) {
+            let c = stone_cell(wp / BUBBLE_M);
+            let own = hash12(c.id + vec2<f32>(7.1, 3.3));
+            let age = fract(own * 13.0 + time_s() * (0.15 + 0.35 * own));
+            let there = step(mix(0.3, 0.68, fresh), fract(own * 5.3));
+            let swollen = smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.96, 1.0, age)) * apart * there
+                * smoothstep(0.0, 0.3, cover);
+            let wide = 0.2 + 0.25 * fract(own * 9.7);
+            let d = c.d1 / wide;
+            window = (1.0 - smoothstep(0.8, 1.0, d)) * swollen;
+            rim = smoothstep(0.65, 0.95, d) * (1.0 - smoothstep(0.95, 1.15, d)) * swollen;
+            // (Its slope is known outright: lit from how its height changes across the
+            // screen, a bubble three pixels wide came out a weave of squares.)
+            let dd = min(d, 0.9);
+            bubble_tilt = -c.off / max(c.d1, 1e-4) * (dd / sqrt(1.0 - dd * dd)) * BUBBLE_TALL * window;
+            // The sun's image in a dome sits where its skin faces half-way between the
+            // sun and the eye.
+            let half_way = normalize(l - normalize(rel));
+            let at = c.off / wide - half_way.xz;
+            glint = (1.0 - smoothstep(0.06, 0.25, length(at))) * step(0.0, half_way.y) * window;
+        }
+        // And its grain everywhere, the bank included: pores that are dark pits where
+        // the froth is thick and show the water where it is a film (to about where a pixel
+        // spans a centimeter and a half), and glints, which carry further off as a sparkle
+        // that comes and goes.
+        let grain_seen = 1.0 - smoothstep(0.08, 0.24, pixel);
+        if (grain_seen > 0.0 && cover > 0.0) {
+            let g = froth_grain(wp, pixel, fresh);
+            pore = g.x * (1.0 - smoothstep(0.008, 0.02, pixel)) * (1.0 - window);
+            glint = max(glint, g.y * grain_seen * 0.8);
+            packed = max(saturate(roller / ROLL_LEAST_M), fresh * smoothstep(0.2, 0.7, body));
         }
     }
     let froth_dx = dpdx(froth_m);
@@ -1715,7 +1811,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         var tilt = (froth_dx * r1 + froth_dy * r2) * (sign(det) / max(abs(det), 1e-9));
         let steep = length(tilt);
         if (steep > FROTH_STEEPEST) { tilt *= FROTH_STEEPEST / steep; }
-        let nf = normalize(n - tilt);
+        let nf = normalize(n - tilt - vec3<f32>(bubble_tilt.x, 0.0, bubble_tilt.y));
         // The hollows between mounds see less of the sky; the mounds' sunward sides are
         // bright and their far sides in their own shade. Thin froth lets the water through.
         let stands = saturate(froth_m / tall);
@@ -1729,7 +1825,14 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // fifth, Dierssen 2019. Ours is a little over, fresh froth on clear water; any
         // brighter and the sunlit sheet clips to white and its relief with it.)
         let albedo = mix(0.34, 0.66, body);
-        let foam_col = pre_expose(albedo * (sun * shadow * wrap + up) * INV_PI) * foam_tint(look);
+        var foam_col = pre_expose(albedo * (sun * shadow * wrap + up) * INV_PI) * foam_tint(look);
+        // A big bubble's rim is froth piled against it, brighter; its dome is a clear
+        // skin (the water shows through); the glint is the sun itself, small (the skin
+        // mirrors a few percent of it).
+        foam_col = foam_col * (1.0 + BUBBLE_RIM * rim) + pre_expose(sun * shadow * BUBBLE_GLINT) * glint;
+        gaps *= 1.0 - BUBBLE_CLEAR * window * (1.0 - glint);
+        foam_col *= 1.0 - PORE_DARK * pore * packed * (1.0 - glint);
+        gaps *= 1.0 - PORE_CLEAR * pore * (1.0 - packed) * (1.0 - glint);
         let hides = cover * mix(0.8, 0.95, saturate(foam * 2.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.5, body)) * gaps;
         color = mix(color, foam_col * fizz_lit, hides);
     }
