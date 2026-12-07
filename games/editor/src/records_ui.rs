@@ -66,6 +66,8 @@ pub enum View {
     StandIns,
     /// Who fights whom: the people's factions and the quests' fights.
     Factions,
+    /// The great continent: regions, their ground and levels, over the painted map.
+    World,
 }
 
 /// A record's fields in each file that names it (None: the file says nothing of it).
@@ -134,6 +136,7 @@ pub struct RecordsTab {
     clipboard: Option<String>,
     pub balance: crate::balance_ui::BalanceState,
     pub places_map: crate::places_ui::PlacesState,
+    pub world_map: crate::continent_ui::WorldState,
     pub standins: crate::standins_ui::StandinsState,
     /// The origin editor's "Try it" picks, and the origin the keepsake editor tries.
     pub try_state: crate::creation_ui::TryState,
@@ -183,6 +186,7 @@ impl Default for RecordsTab {
             clipboard: None,
             balance: Default::default(),
             places_map: Default::default(),
+            world_map: Default::default(),
             standins: Default::default(),
             try_state: Default::default(),
             try_origin: String::new(),
@@ -386,6 +390,7 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             View::Places => crate::places_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             View::StandIns => crate::standins_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             View::Factions => crate::factions_ui::panel(ui, &catalog, &mut tab, &mut acts),
+            View::World => crate::continent_ui::panel(ui, world, &mut tab),
             view => table(ui, &catalog, &mut tab, &view, &mut acts),
         });
 
@@ -672,6 +677,23 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
     {
         acts.push(Act::Show(View::Factions));
     }
+    let unsaved = tab.world_map.unsaved();
+    let text = if unsaved > 0 {
+        RichText::new(format!("🗺  World map  ⏺ {unsaved}"))
+            .size(14.0)
+            .color(DRAFT)
+    } else {
+        RichText::new("🗺  World map").size(14.0)
+    };
+    if ui
+        .selectable_label(tab.view == View::World, text)
+        .on_hover_text(
+            "The great continent: its regions, their ground and levels, roads and places",
+        )
+        .clicked()
+    {
+        acts.push(Act::Show(View::World));
+    }
 
     ui.add_space(14.0);
     ui.label(RichText::new("LOAD ORDER").small().color(theme::TEXT_DIM))
@@ -754,7 +776,8 @@ fn rows<'a>(catalog: &'a Catalog, view: &View, search: &str) -> Vec<&'a Rec> {
         | View::Balance
         | View::Places
         | View::StandIns
-        | View::Factions => Vec::new(),
+        | View::Factions
+        | View::World => Vec::new(),
     };
     out.retain(|r| matches_search(r, search));
     out
@@ -787,7 +810,8 @@ fn table(
         | View::Balance
         | View::Places
         | View::StandIns
-        | View::Factions => (String::new(), None),
+        | View::Factions
+        | View::World => (String::new(), None),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(17.0).strong());

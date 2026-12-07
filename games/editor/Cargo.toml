@@ -45,6 +45,8 @@ engine_softbody.workspace = true
 engine_script.workspace = true
 # The RPG's typed reading of its records (wrong-typed fields) and loot rolls, in the Records tab.
 engine_rpg.workspace = true
+# The continent's source file, painted and edited as the World map in the Records tab.
+engine_continent.workspace = true
 # The Valley's ground (height, cover and colour) drawn as the places map in the Records tab.
 showcase = { path = "../showcase" }
 

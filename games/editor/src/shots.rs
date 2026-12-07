@@ -3770,3 +3770,69 @@ pub fn factions(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 43: Records › 🗺 World map, the great continent's regions, ground and levels.
+pub fn worldmap(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::continent_ui::{Mode, Sel};
+    use crate::records_ui::{Act, View};
+    let wait_relief = || records_do(|tab| tab.world_map.wait_for_relief());
+    let mode = |m: Mode| records_do(move |tab| tab.world_map.mode = m);
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(world, &[]);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(|tab| tab.pending.push(Act::Show(View::Places))),
+        Step::Wait(10),
+        records_do(|tab| tab.places_map.wait_for_map()),
+        Step::Wait(20),
+        Step::Shot("236_before_the_only_map_is_the_valley"),
+        records_do(|tab| tab.pending.push(Act::Show(View::World))),
+        mode(Mode::Painting),
+        Step::Wait(30),
+        Step::Shot("237_the_continent_over_its_painting"),
+        mode(Mode::Regions),
+        Step::Wait(20),
+        Step::Shot("238_its_fourteen_regions"),
+        mode(Mode::Levels),
+        Step::Wait(20),
+        Step::Shot("239_levels_from_the_wiki_and_the_bell_road"),
+        mode(Mode::Relief),
+        Step::Wait(4),
+        wait_relief(),
+        Step::Wait(20),
+        Step::Shot("240_the_ground_as_the_game_bakes_it"),
+        // The Bell Foothills up close, selected.
+        records_do(|tab| {
+            let st = &mut tab.world_map;
+            st.mode = Mode::Regions;
+            st.selected = st.region_index("bell_foothills").map(Sel::Region);
+            st.look_at([680.0, 320.0], 3.2);
+        }),
+        Step::Wait(20),
+        Step::Shot("241_the_bell_foothills_and_their_ground"),
+        // Made into steep hills with a seed moved west, unsaved, and baked again.
+        records_do(|tab| {
+            let st = &mut tab.world_map;
+            if let Some(i) = st.region_index("bell_foothills") {
+                let r = &mut st.regions[i];
+                r.relief_m = 750.0;
+                r.mountain = 0.7;
+                r.rough_m = 90.0;
+                if let Some(s) = r.seeds.first_mut() {
+                    s[0] -= 30.0;
+                }
+            }
+            st.mode = Mode::Relief;
+        }),
+        Step::Wait(4),
+        wait_relief(),
+        Step::Wait(20),
+        Step::Shot("242_steeper_foothills_baked_unsaved"),
+    ];
+    ShotScript::new(dir, steps)
+}

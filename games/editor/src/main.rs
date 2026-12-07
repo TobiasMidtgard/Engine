@@ -22,6 +22,8 @@ mod camera;
 mod camera_preview;
 mod collision;
 mod content;
+mod continent;
+mod continent_ui;
 mod convert;
 mod creation_ui;
 mod curves;
@@ -202,6 +204,7 @@ fn main() {
             Some("standins") => shots::standins(dir),
             Some("creation") => shots::creation(dir),
             Some("factions") => shots::factions(dir),
+            Some("worldmap") => shots::worldmap(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),
