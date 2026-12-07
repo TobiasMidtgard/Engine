@@ -3,7 +3,7 @@
 
 use engine_core::math::{DVec3, Quat, Vec2, Vec3};
 use engine_core::prelude::*;
-use engine_core::registry::call_api;
+use engine_core::registry::{TypeRegistry, call_api};
 use engine_world::*;
 
 fn inn() -> App {
@@ -126,4 +126,36 @@ fn the_player_room_follows_the_focus_and_the_api_reports_it() {
     .unwrap();
     assert_eq!(r["room"]["name"], "valley.inn.pantry");
     assert_eq!(r["player_room"], "valley.inn.taproom");
+}
+
+#[test]
+fn a_building_loads_from_a_scene_by_name() {
+    let mut app = App::new();
+    app.add_plugins(WorldPlugin);
+    let e = app.world.spawn_empty().id();
+    let entry = app
+        .world
+        .resource::<TypeRegistry>()
+        .component("Building")
+        .expect("registered")
+        .clone();
+    let json = serde_json::json!({
+        "place": "westend.brisk", "name": "Brisk bakery", "use": "Workshop",
+        "household": "household.brisk"
+    });
+    (entry.insert)(&mut app.world, e, json.clone()).unwrap();
+    let b = app.world.get::<Building>(e).unwrap();
+    assert_eq!(b.use_, BuildingUse::Workshop);
+    assert_eq!(b.household, "household.brisk");
+    assert_eq!((entry.get)(&app.world, e).unwrap(), json);
+    (entry.patch)(
+        &mut app.world,
+        e,
+        serde_json::json!({"use": {"Other": "lighthouse"}}),
+    )
+    .unwrap();
+    assert_eq!(
+        app.world.get::<Building>(e).unwrap().use_,
+        BuildingUse::Other("lighthouse".into())
+    );
 }

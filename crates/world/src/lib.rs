@@ -92,7 +92,7 @@ pub use faction::{Faction, Factions, Squad};
 pub use grid::{Blend, Grid2, Grid3};
 pub use gusts::{GUST_WAVES_WGSL, GustWave, GustWaves};
 pub use interact::{Interact, InteractTarget, Interactable, Interactor, Readouts, Using};
-pub use interior::{Indoors, Portal, PortalKind, Room, RoomBox};
+pub use interior::{Building, BuildingUse, Indoors, Portal, PortalKind, Room, RoomBox};
 pub use locomotion::{
     ClimbLine, Climbable, EngineKind, EngineState, Exhaust, ExhaustEffects, ExhaustKind, Exhausts,
     LocomotionMode, LocomotionState, MoveIntent, VehicleControls, WheelContact, WheelContacts,

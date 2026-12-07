@@ -90,6 +90,48 @@ impl Room {
     }
 }
 
+/// What a [`Building`] is for.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum BuildingUse {
+    /// People live here.
+    #[default]
+    Home,
+    /// A smithy, a mill, a bakery: made things.
+    Workshop,
+    Shop,
+    /// An inn or a tavern.
+    Tavern,
+    Farm,
+    /// A chapel, a shrine, a temple.
+    Shrine,
+    Barracks,
+    /// A barn, a granary, a warehouse.
+    Store,
+    /// Outdoors (its [`Room`] is not `indoor`): a market square, gardens, a farmyard.
+    Yard,
+    /// Anything a game adds ("lighthouse").
+    Other(String),
+}
+
+/// A building as a whole, on its root entity (which also carries its [`Room`]; its walls,
+/// doors and furniture are its children): which place it is, what it is for and whose home it
+/// is. NPC schedules find homes and workplaces by it, fire and quests name it, the map labels
+/// it.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Building {
+    /// Place id, the same as its [`Room::name`] and its people's home or work ("westend.brisk").
+    pub place: String,
+    /// Shown name ("Brisk bakery").
+    pub name: String,
+    /// What it is for.
+    #[serde(rename = "use")]
+    pub use_: BuildingUse,
+    /// The household that lives here ("household.brisk"), as [`crate::UseSpot::owner`] names
+    /// it; empty if none.
+    pub household: String,
+}
+
 /// What kind of opening a [`Portal`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum PortalKind {
@@ -281,6 +323,12 @@ pub(crate) fn register(app: &mut App) {
             "A space inside a building or under ground: name (stable), boxes (center, \
              half_extents in the entity's frame), indoor (roofed: no rain, sky light only \
              through portals), reverb_s, exposure_ev, priority (nested rooms).",
+        )
+        .register_component::<Building>(
+            "A building on its root entity (with its Room; pieces are children): place (id, \
+             the same as its Room's name), name (shown), use (Home, Workshop, Shop, Tavern, \
+             Farm, Shrine, Barracks, Store, Yard outdoors, or {\"Other\": name}), household \
+             (\"household.brisk\"; owns its beds and stalls).",
         )
         .register_component::<Portal>(
             "An opening in a wall in the entity's XY plane, front +Z: kind (Door, Window, \
