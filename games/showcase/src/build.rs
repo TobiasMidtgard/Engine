@@ -556,6 +556,16 @@ pub fn start(world: &mut World) {
     } else {
         None
     };
+    // The valley keeps its own hand-made meadows: the continent's wild grass stays out past its
+    // mountains.
+    if continent.is_some()
+        && let Some(mut grass) = world.get_resource_mut::<engine_foliage::WildGrass>()
+    {
+        grass.keep_clear = vec![engine_foliage::KeepClear {
+            center: DVec3::ZERO,
+            radius: planet::CONTINENT_INNER as f32,
+        }];
+    }
     with_commands(world, |c| {
         if planet {
             planet::spawn(c, land.clone(), ground, continent);
