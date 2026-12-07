@@ -28,7 +28,7 @@ use engine::world::{Saved, SpotKind, UseSpot};
 use engine_fire::rooms::{FireRoom, Lining};
 use engine_rpg::ItemContainer;
 
-use crate::builder::{Builder, boards, flags, plaster, roof_tiles, stone, timber};
+use crate::builder::{Builder, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber};
 use crate::stage::{Site, mat, prop, stage_id};
 
 /// The lane's middle on the ground, in the farm's frame (world −75, 0, 70: the flat pad west of
@@ -1028,14 +1028,14 @@ fn house(b: &mut Builder, h: &House) {
         b.deco(
             &name("blanket"),
             [-hx + 0.35, 0.3, z - 0.43],
-            [-hx + 1.98, 0.46, z + 0.43],
+            [-hx + 1.98, MATTRESS, z + 0.43],
             StandardMaterial::hex([0x7a3b2e, 0x3e5a4a, 0x6a4a2a, 0x4a4a6a][k % 4])
                 .with_roughness(0.95),
         );
         b.deco(
             &name("bolster"),
             [-hx + 0.05, 0.3, z - 0.4],
-            [-hx + 0.35, 0.52, z + 0.4],
+            [-hx + 0.35, MATTRESS + 0.08, z + 0.4],
             StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
         );
         spot(

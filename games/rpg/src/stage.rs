@@ -498,14 +498,14 @@ fn farmhouse(commands: &mut Commands) {
             dark_wood(),
         );
     }
-    // The bed is drawn half a meter high but solid only to 0.3 m, a step: the farmer walks
+    // The bed is drawn to the mattress's height but solid only to 0.3 m, a step: the farmer walks
     // onto it to lie down (the NPC module's paths step up at most 0.4 m).
     prop(
         commands,
         "farmhouse bed",
-        Transform::from_translation(at(-2.7, 0.2 + 0.25, -1.6)),
+        Transform::from_translation(at(-2.7, 0.2 + 0.21, -1.6)),
         Shape::RoundedCuboid {
-            size: [1.0, 0.5, 2.0],
+            size: [1.0, 0.42, 2.0],
             radius: 0.03,
             segments: 0,
         },
@@ -520,7 +520,8 @@ fn farmhouse(commands: &mut Commands) {
     prop(
         commands,
         "farmhouse bed blanket",
-        Transform::from_translation(at(-2.7, 0.2 + 0.53, -1.35)),
+        // Its top at the mattress height sleepers lie at.
+        Transform::from_translation(at(-2.7, 0.2 + crate::builder::MATTRESS - 0.04, -1.35)),
         Shape::RoundedCuboid {
             size: [0.96, 0.08, 1.45],
             radius: 0.03,

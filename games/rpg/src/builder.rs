@@ -14,6 +14,11 @@ use engine_rpg::WorldItem;
 
 use crate::stage::{block, mat, prop, stage_id};
 
+/// A bed's top (its blanket) over the floor, m: the animation module's mattress
+/// (`engine_anim::build::humanoid::MATTRESS_HEIGHT`), so sleepers lie on it, not in it or over
+/// it. A bed is solid only to 0.3 m, a step the NPC paths climb.
+pub const MATTRESS: f64 = 0.5;
+
 /// How far a fireplace's hearthstone stands over the floor, m (its firebox floor).
 pub const HEARTHSTONE_M: f64 = 0.12;
 
@@ -623,6 +628,15 @@ pub fn flame(name: &str, at: DVec3) -> (Option<LampFlicker>, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Beds are made to the animation module's mattress, so sleepers lie on them.
+    #[test]
+    fn beds_are_as_high_as_the_animations_mattress() {
+        assert_eq!(
+            MATTRESS as f32,
+            engine_anim::build::humanoid::MATTRESS_HEIGHT
+        );
+    }
 
     /// Flames flicker by what they are and where, steady lights stay steady.
     #[test]

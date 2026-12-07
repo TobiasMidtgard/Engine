@@ -13,7 +13,7 @@ use engine::render::MaterialPreset;
 use engine::world::{SpotKind, UseSpot};
 use engine_fire::rooms::{FireRoom, Lining};
 
-use crate::builder::{Builder, boards, flags, plaster, roof_tiles, stone, timber};
+use crate::builder::{Builder, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber};
 use crate::stage::{Site, mat, prop};
 
 /// The yard's middle on the ground, in the farm's frame (world 48, 0, -250).
@@ -718,13 +718,13 @@ fn common_room(b: &mut Builder) {
         b.deco(
             "halfbell blanket",
             [x - 0.43, 0.3, z0],
-            [x + 0.43, 0.46, z1 - 0.35],
+            [x + 0.43, MATTRESS, z1 - 0.35],
             StandardMaterial::hex(if k == 1 { 0x3e5a4a } else { 0x6a4a2a }).with_roughness(0.95),
         );
         b.deco(
             "halfbell bolster",
             [x - 0.4, 0.3, z1 - 0.35],
-            [x + 0.4, 0.52, z1 - 0.05],
+            [x + 0.4, MATTRESS + 0.08, z1 - 0.05],
             StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
         );
         b.spot(
@@ -979,13 +979,13 @@ fn bunkhouse(b: &mut Builder) {
         b.deco(
             "halfbell bunk blanket",
             [x - 0.43, 0.3, z0 + 0.35],
-            [x + 0.43, 0.45, z0 + 1.98],
+            [x + 0.43, MATTRESS, z0 + 1.98],
             StandardMaterial::hex([0x6a4a2a, 0x4a5a4a, 0x5a3a3a][k % 3]).with_roughness(0.95),
         );
         b.deco(
             "halfbell bunk bolster",
             [x - 0.4, 0.3, z0 + 0.05],
-            [x + 0.4, 0.5, z0 + 0.35],
+            [x + 0.4, MATTRESS + 0.08, z0 + 0.35],
             StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
         );
         b.spot(
