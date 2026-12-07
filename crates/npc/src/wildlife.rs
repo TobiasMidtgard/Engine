@@ -530,6 +530,9 @@ pub struct Animal {
     pub male: bool,
     /// Young (boars: a striped piglet that keeps with its mother's sounder).
     pub young: bool,
+    /// Its size against the species' typical adult (a chamois is a deer at 0.62, a moor pony
+    /// a horse at 0.78): body, footsteps, the body asked for and the stand-in.
+    pub scale: f32,
 }
 
 impl Default for Animal {
@@ -559,6 +562,7 @@ impl Animal {
             skittishness: 1.0,
             male: false,
             young: false,
+            scale: 1.0,
         }
     }
 }
@@ -720,6 +724,12 @@ fn keeps_hours(species: Species) -> bool {
 /// Between a fox's leaps on voles while it hunts the meadow (s, its own clock).
 pub const FOX_POUNCE_S: (f64, f64) = (50.0, 150.0);
 
+/// A fox's mousing leap (the animation module's `pounce`): it leaves the ground this long
+/// after the trigger, lands at the second, a metre on at full size.
+pub const POUNCE_LEAP_S: f64 = 1.32;
+pub const POUNCE_LAND_S: f64 = 1.88;
+pub const POUNCE_REACH_M: f64 = 1.0;
+
 /// Between a rat's face washes while it sits (s, its own clock).
 pub const RAT_GROOM_S: (f64, f64) = (15.0, 50.0);
 
@@ -871,6 +881,8 @@ pub struct AnimalMind {
     /// A fox: when it next leaps on a vole it has heard under the grass (animal clock; 0 not
     /// listening yet).
     pub pounce_at: f64,
+    /// A fox: when its last leap began (animal clock; 0 none).
+    pub pounced: f64,
     /// Animal clock time the state started.
     pub since: f64,
     /// What it is watching or running from, and when it last sensed it (animal clock).
@@ -1082,6 +1094,8 @@ pub(crate) fn init_animals(
             (false, true) => (1.1, 1.4, 1.3),
             _ => (1.0, 1.0, 1.0),
         };
+        let k = animal.scale.clamp(0.1, 10.0);
+        let (size, mass, health) = (size * k, mass * k * k * k, health * k.min(1.0));
         if *motor == NpcMotor::default() {
             *motor = s.motor();
             motor.radius *= size;
@@ -2558,10 +2572,23 @@ pub(crate) fn animal_think(
             } else if now >= mind.pounce_at {
                 mind.pounce_at =
                     now + FOX_POUNCE_S.0 + (FOX_POUNCE_S.1 - FOX_POUNCE_S.0) * mind.random() as f64;
+                mind.pounced = now;
                 triggers.write(AnimationTrigger {
                     entity: e,
                     name: "pounce".into(),
                 });
+            }
+            // The leap is played in place: carry the fox forward while it is in the air, so it
+            // lands a metre ahead.
+            let air = now - mind.pounced;
+            let step = dt as f64;
+            if mind.pounced > 0.0 && air > POUNCE_LEAP_S && air - step < POUNCE_LAND_S {
+                let from = (air - step).max(POUNCE_LEAP_S);
+                let to = air.min(POUNCE_LAND_S);
+                let reach = POUNCE_REACH_M * animal.scale as f64;
+                let ahead = (t.rotation * Vec3::NEG_Z).as_dvec3();
+                let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
+                t.translation += ahead * reach * (to - from) / (POUNCE_LAND_S - POUNCE_LEAP_S);
             }
         } else if species == Species::Rat
             && matches!(mind.state, AnimalState::Graze | AnimalState::Rest)

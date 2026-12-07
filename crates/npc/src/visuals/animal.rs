@@ -148,7 +148,8 @@ pub(super) fn parts(
 ) -> Vec<(Part, MeshRenderer, Vec3)> {
     let male = animal.is_some_and(|a| a.male);
     let young = animal.is_some_and(|a| a.young);
-    let scale = Vec3::splat(body_scale(species, male, young));
+    let size = animal.map_or(1.0, |a| a.scale);
+    let scale = Vec3::splat(body_scale(species, male, young) * size);
     // A stand-in species wears its own colour on the body it borrows.
     let rig = species.rig().0;
     let own = (rig != species).then(|| species_color(species));
@@ -160,7 +161,8 @@ pub(super) fn parts(
             want[1] / have[1].max(0.01),
             want[2] / have[2].max(0.01),
         )
-        .min(Vec3::splat(2.0))
+        // A starling's near-black wants a big lift to make a gull white.
+        .min(Vec3::splat(if rig == Species::Bird { 12.0 } else { 2.0 }))
     });
     let species = rig;
     if let Some(pieces) = art::pieces(species, male, young, tint, art) {
@@ -204,6 +206,8 @@ pub(super) struct Input {
     pub species: Species,
     pub male: bool,
     pub young: bool,
+    /// [`Animal::scale`].
+    pub size: f32,
     pub state: AnimalState,
     /// When the state began and the time now (NPC clock, s).
     pub since: f64,
@@ -320,7 +324,7 @@ impl Pose {
 
 /// Pose an animal for this step, carrying its motion on.
 pub(super) fn animal(i: &Input, m: &mut Motion) -> Pose {
-    let scale = body_scale(i.species, i.male, i.young);
+    let scale = body_scale(i.species, i.male, i.young) * i.size;
     let k = tick(i, m, scale);
     let mut out = Pose::new();
     match i.species.rig().0 {
@@ -372,6 +376,7 @@ pub(super) fn animal_pose(
         species,
         male,
         young: false,
+        size: 1.0,
         state,
         since,
         now,
@@ -1483,7 +1488,7 @@ fn quad(
     out: &mut Pose,
 ) {
     let st = i.state;
-    let scale = body_scale(i.species, i.male, i.young);
+    let scale = body_scale(i.species, i.male, i.young) * i.size;
     // Killed: how long ago, and how limp it has gone.
     let fall = (st == AnimalState::Dead).then_some(k.t);
     let dead = fall.map_or(0.0, |t| smooth(0.1, 0.7, t));
@@ -3594,6 +3599,7 @@ mod tests {
                     species: Species::Bird,
                     male: false,
                     young: false,
+                    size: 1.0,
                     state: AnimalState::Dead,
                     since: 1.0,
                     now,
@@ -3782,6 +3788,7 @@ mod tests {
                 species,
                 male,
                 young,
+                size: 1.0,
                 state,
                 since: 0.0,
                 now: 1.0 + f64::from(t),
@@ -3853,6 +3860,7 @@ mod tests {
                         species: Species::Rabbit,
                         male: false,
                         young: false,
+                        size: 1.0,
                         state: AnimalState::Flee,
                         since: 0.0,
                         now,
@@ -4281,6 +4289,7 @@ mod tests {
             species,
             male: false,
             young: false,
+            size: 1.0,
             state,
             since,
             now,
@@ -4538,6 +4547,7 @@ mod tests {
                 species: Species::Boar,
                 male: true,
                 young: false,
+                size: 1.0,
                 state: AnimalState::Charge,
                 since: 1.0,
                 now: 1.0 + f64::from(t),

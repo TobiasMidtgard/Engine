@@ -31,8 +31,8 @@ use bevy_platform::collections::HashMap;
 use engine_core::math::hash_u64;
 use engine_core::prelude::*;
 use engine_world::{
-    Creeks, ForestCover, GameClock, Ground, GroundCover, SimulationFocus, SpotKind, UseSpot, Water,
-    WeatherState, WorldShift,
+    Biome, BiomeMap, Creeks, ForestCover, GameClock, Ground, GroundCover, SimulationFocus,
+    SpotKind, UseSpot, Water, WeatherState, WorldShift,
 };
 
 use crate::raid::Fold;
@@ -155,6 +155,9 @@ const fn months(from: u16, to: u16) -> u16 {
 pub struct Life {
     pub species: Species,
     pub habitats: &'static [Habitat],
+    /// The kinds of country it lives in ([`Biome`] bits; see [`biomes`]). Without a biome map
+    /// the land counts as [`Biome::Temperate`].
+    pub biomes: u16,
     /// How many, at least and at most.
     pub group: (u32, u32),
     /// Chance a cell of the habitat holds it, at the hours and months it is out.
@@ -169,7 +172,27 @@ pub struct Life {
     pub young: u16,
     /// Livestock: kept in in snow.
     pub stock: bool,
+    /// Its size against the species' (a chamois is a small deer, a pony a small horse, an
+    /// eagle a big bird).
+    pub scale: f32,
+    /// Multiplies its flight distance (wild ponies are warier than a farm's horses).
+    pub skittish: f32,
+    /// Its stand-in's colour (sRGB hex): a rook black, a gull white.
+    pub color: Option<u32>,
 }
+
+/// Biomes as bits, for [`Life::biomes`].
+pub const fn biomes(list: &[Biome]) -> u16 {
+    let mut m = 0u16;
+    let mut i = 0;
+    while i < list.len() {
+        m |= 1 << list[i] as u16;
+        i += 1;
+    }
+    m
+}
+
+const ANY_BIOME: u16 = (1 << Biome::COUNT) - 1;
 
 const fn life(
     species: Species,
@@ -181,6 +204,7 @@ const fn life(
     Life {
         species,
         habitats,
+        biomes: ANY_BIOME,
         group,
         chance,
         hours,
@@ -189,21 +213,95 @@ const fn life(
         male_first: false,
         young: 0,
         stock: false,
+        scale: 1.0,
+        skittish: 1.0,
+        color: None,
     }
 }
 
+use Biome as B;
 use Habitat::*;
+
+/// Green lowland country, woods and fields.
+const LOWLAND: u16 = biomes(&[
+    B::Temperate,
+    B::Foothills,
+    B::OldForest,
+    B::Farmland,
+    B::Downland,
+    B::MarshWood,
+    B::Moorland,
+]);
+/// Where boar root.
+const BOAR_LAND: u16 = biomes(&[
+    B::Temperate,
+    B::Foothills,
+    B::OldForest,
+    B::MarshWood,
+    B::Farmland,
+    B::Mediterranean,
+    B::Delta,
+]);
+/// Grass and stubble that field birds work.
+const FIELD_BIRDS: u16 = biomes(&[
+    B::Temperate,
+    B::Foothills,
+    B::Downland,
+    B::Steppe,
+    B::Mediterranean,
+    B::Delta,
+]);
+/// Open country hares live in.
+const HARE_LAND: u16 = biomes(&[
+    B::Temperate,
+    B::Foothills,
+    B::Alpine,
+    B::Farmland,
+    B::Downland,
+    B::Moorland,
+    B::Steppe,
+    B::DryHills,
+]);
+/// Where sheep are put out to grass.
+const SHEEP_LAND: u16 = biomes(&[
+    B::Temperate,
+    B::Foothills,
+    B::Alpine,
+    B::Moorland,
+    B::DryHills,
+    B::Mediterranean,
+]);
+/// Wild enough for wolves.
+const WOLF_LAND: u16 = biomes(&[
+    B::Foothills,
+    B::Alpine,
+    B::OldForest,
+    B::Moorland,
+    B::Steppe,
+    B::DryHills,
+]);
+/// High, rocky country: chamois on the crags.
+const CRAGS: u16 = biomes(&[B::Alpine, B::Foothills, B::DryHills]);
+/// Wet country: herons, ducks.
+const WETLAND: u16 = biomes(&[B::MarshWood, B::Delta, B::Temperate, B::OldForest]);
+
+/// A rook or crow, a raven: black.
+const BLACK: Option<u32> = Some(0x1d1d22);
 
 /// The life table (densities after the research brief: roe deer are the commonest large
 /// animal of farmland and wood edges, out at dawn and dusk; a fox is seen at dawn and dusk; a
 /// boar sounder is 4-20 with the young in spring; the red deer rut is September to November;
-/// cattle and sheep are out April to October; flocks of field birds grow big in winter).
+/// sheep are out April to October; flocks of field birds grow big in winter), and each kind of
+/// country's own (Planets and terrain's split by road: chamois and eagles up the Crown Road,
+/// wild ponies and grouse on the moor, rooks on the farmland, herons and gulls in the marsh
+/// and delta, horse herds on the steppe, vultures over the desert).
 pub const LIFE: &[Life] = &[
-    // Roe deer at the woods' edge and out in the fields at dawn and dusk; a few in the woods
-    // by day; bigger groups on the winter fields.
+    // Roe deer at the woods' edge and out in the fields at dawn and dusk; a few by day; bigger
+    // groups on the winter fields.
     Life {
         range: 35.0,
         young: months(5, 7),
+        biomes: LOWLAND,
         ..life(
             Species::Deer,
             &[Edge, Field, Meadow],
@@ -214,6 +312,7 @@ pub const LIFE: &[Life] = &[
     },
     Life {
         range: 25.0,
+        biomes: LOWLAND,
         ..life(
             Species::Deer,
             &[Edge, Broadleaf, Meadow],
@@ -225,36 +324,50 @@ pub const LIFE: &[Life] = &[
     Life {
         range: 40.0,
         months: months(11, 2),
+        biomes: LOWLAND,
         ..life(Species::Deer, &[Field, Edge], (3, 6), 0.18, Hours::Light)
     },
     // Roe coming down to drink at dawn and dusk; birds along the water by day.
     Life {
         range: 20.0,
+        biomes: LOWLAND,
         ..life(Species::Deer, &[Creek], (1, 3), 0.30, Hours::Twilight)
     },
     Life {
         range: 12.0,
+        biomes: ANY_BIOME & !biomes(&[B::Desert]),
         ..life(Species::Bird, &[Creek], (2, 5), 0.30, Hours::Light)
     },
     // On bare ground, a pair of ravens by day and seldom a hare at night.
     Life {
         range: 40.0,
+        color: BLACK,
+        scale: 1.9,
         ..life(Species::Bird, &[Barren], (2, 3), 0.15, Hours::Light)
     },
     Life {
         range: 20.0,
+        biomes: HARE_LAND,
         ..life(Species::Rabbit, &[Barren], (1, 1), 0.06, Hours::Dark)
     },
-    // Red deer: a stag with his hinds in the autumn rut, hinds and calves otherwise.
+    // Red deer: a stag with his hinds in the autumn rut, hinds and calves otherwise; most in
+    // the old forest and on the moor.
     Life {
         range: 50.0,
         male_first: true,
         months: months(9, 11),
+        biomes: biomes(&[
+            B::Foothills,
+            B::OldForest,
+            B::Moorland,
+            B::Alpine,
+            B::Temperate,
+        ]),
         ..life(
             Species::Deer,
             &[Broadleaf, Conifer, Heath, Edge],
             (4, 8),
-            0.10,
+            0.12,
             Hours::Dark,
         )
     },
@@ -262,11 +375,12 @@ pub const LIFE: &[Life] = &[
         range: 50.0,
         young: months(6, 9),
         months: months(12, 8),
+        biomes: biomes(&[B::Foothills, B::OldForest, B::Moorland, B::Alpine]),
         ..life(
             Species::Deer,
-            &[Broadleaf, Conifer, Heath],
+            &[Broadleaf, Conifer, Heath, Meadow],
             (3, 6),
-            0.06,
+            0.12,
             Hours::Dark,
         )
     },
@@ -274,6 +388,7 @@ pub const LIFE: &[Life] = &[
     Life {
         range: 40.0,
         young: months(4, 8),
+        biomes: BOAR_LAND,
         ..life(
             Species::Boar,
             &[Broadleaf, Edge, Field, Creek],
@@ -285,6 +400,7 @@ pub const LIFE: &[Life] = &[
     Life {
         range: 30.0,
         male_first: true,
+        biomes: BOAR_LAND,
         ..life(
             Species::Boar,
             &[Broadleaf, Conifer],
@@ -296,6 +412,7 @@ pub const LIFE: &[Life] = &[
     // Hares in the open, lying up by day.
     Life {
         range: 14.0,
+        biomes: HARE_LAND,
         ..life(
             Species::Rabbit,
             &[Meadow, Field, Heath, Pasture],
@@ -306,6 +423,7 @@ pub const LIFE: &[Life] = &[
     },
     Life {
         range: 10.0,
+        biomes: HARE_LAND,
         ..life(
             Species::Rabbit,
             &[Meadow, Field, Heath],
@@ -314,7 +432,7 @@ pub const LIFE: &[Life] = &[
             Hours::Day,
         )
     },
-    // A fox mousing in the meadow, or about the farm at night.
+    // A fox mousing in the meadow, or about the farm at night (foxes live everywhere).
     Life {
         range: 40.0,
         ..life(
@@ -329,10 +447,11 @@ pub const LIFE: &[Life] = &[
         range: 30.0,
         ..life(Species::Fox, &[Farmyard], (1, 1), 0.10, Hours::Night)
     },
-    // Flocks of field birds by day (bigger in winter), and in the farmyard.
+    // Flocks of small field birds by day (bigger in winter), and in the farmyard.
     Life {
         range: 15.0,
         months: months(3, 10),
+        biomes: FIELD_BIRDS,
         ..life(
             Species::Bird,
             &[Field, Pasture, Meadow, Farmyard],
@@ -344,6 +463,7 @@ pub const LIFE: &[Life] = &[
     Life {
         range: 20.0,
         months: months(11, 2),
+        biomes: FIELD_BIRDS,
         ..life(
             Species::Bird,
             &[Field, Pasture, Meadow, Farmyard],
@@ -353,17 +473,33 @@ pub const LIFE: &[Life] = &[
         )
     },
     // Sheep at grass from spring to autumn (lambs in spring), on the heath too; by the
-    // farm in winter.
+    // farm in winter. The downs are sheep country: big flocks on the turf all year but deep
+    // winter.
     Life {
         range: 22.0,
         months: months(4, 10),
         young: months(4, 5),
         stock: true,
+        biomes: SHEEP_LAND,
         ..life(
             Species::Sheep,
             &[Pasture, Heath],
             (6, 12),
             0.45,
+            Hours::Light,
+        )
+    },
+    Life {
+        range: 30.0,
+        months: months(3, 12),
+        young: months(3, 5),
+        stock: true,
+        biomes: biomes(&[B::Downland]),
+        ..life(
+            Species::Sheep,
+            &[Pasture, Meadow, Heath, Field],
+            (10, 18),
+            0.55,
             Hours::Light,
         )
     },
@@ -382,6 +518,7 @@ pub const LIFE: &[Life] = &[
     Life {
         range: 20.0,
         stock: true,
+        biomes: biomes(&[B::Temperate, B::Farmland, B::Foothills, B::Downland]),
         ..life(Species::Horse, &[Pasture], (2, 4), 0.35, Hours::Light)
     },
     Life {
@@ -392,34 +529,174 @@ pub const LIFE: &[Life] = &[
     // Seldom: a wolf pack in the deep woods at night (more in winter), a bear in summer.
     Life {
         range: 60.0,
+        biomes: WOLF_LAND,
         ..life(
             Species::Wolf,
-            &[Conifer, Broadleaf],
+            &[Conifer, Broadleaf, Heath],
             (3, 5),
-            0.02,
+            0.03,
             Hours::Night,
         )
     },
     Life {
         range: 60.0,
         months: months(11, 2),
+        biomes: WOLF_LAND,
         ..life(
             Species::Wolf,
-            &[Conifer, Broadleaf, Edge],
+            &[Conifer, Broadleaf, Edge, Heath],
             (3, 6),
-            0.04,
+            0.05,
             Hours::Dark,
         )
     },
     Life {
         range: 50.0,
         months: months(4, 10),
+        biomes: biomes(&[B::OldForest, B::Foothills, B::Alpine]),
         ..life(
             Species::Bear,
             &[Conifer, Broadleaf],
             (1, 1),
-            0.015,
+            0.03,
             Hours::Any,
+        )
+    },
+    // ------------------------------------------------------------ each country's own
+    // Chamois on the high pastures and crags: small, quick, in herds of nannies and kids.
+    Life {
+        range: 45.0,
+        scale: 0.62,
+        skittish: 1.3,
+        young: months(6, 9),
+        biomes: CRAGS,
+        ..life(
+            Species::Deer,
+            &[Heath, Barren, Pasture, Meadow, Conifer],
+            (3, 8),
+            0.30,
+            Hours::Light,
+        )
+    },
+    // An eagle (or a buzzard lower down) sitting out on a knoll.
+    Life {
+        range: 80.0,
+        scale: 3.4,
+        color: Some(0x4a3424),
+        biomes: biomes(&[B::Alpine, B::Foothills, B::Moorland, B::DryHills]),
+        ..life(
+            Species::Bird,
+            &[Heath, Barren, Meadow, Pasture],
+            (1, 1),
+            0.10,
+            Hours::Day,
+        )
+    },
+    // Wild ponies on the moor, wary; red grouse in the heather.
+    Life {
+        range: 60.0,
+        scale: 0.78,
+        skittish: 6.0,
+        young: months(5, 8),
+        biomes: biomes(&[B::Moorland]),
+        ..life(
+            Species::Horse,
+            &[Heath, Meadow, Pasture, Creek],
+            (4, 9),
+            0.30,
+            Hours::Any,
+        )
+    },
+    Life {
+        range: 20.0,
+        scale: 1.5,
+        color: Some(0x6b3a22),
+        biomes: biomes(&[B::Moorland, B::DryHills]),
+        ..life(Species::Bird, &[Heath], (2, 5), 0.35, Hours::Light)
+    },
+    // Rooks and crows on the farmland's fields, in big black flocks.
+    Life {
+        range: 25.0,
+        scale: 1.7,
+        color: BLACK,
+        biomes: biomes(&[B::Farmland, B::Temperate, B::Downland]),
+        ..life(
+            Species::Bird,
+            &[Field, Meadow, Pasture],
+            (6, 14),
+            0.40,
+            Hours::Light,
+        )
+    },
+    // A grey heron stalking the shallows; ducks on the water's edge.
+    Life {
+        range: 20.0,
+        scale: 3.0,
+        color: Some(0x8a9299),
+        biomes: WETLAND,
+        ..life(Species::Bird, &[Creek], (1, 2), 0.35, Hours::Light)
+    },
+    Life {
+        range: 15.0,
+        scale: 1.5,
+        color: Some(0x5b4a33),
+        biomes: WETLAND,
+        ..life(Species::Bird, &[Creek, Meadow], (3, 8), 0.30, Hours::Light)
+    },
+    // Gulls over the delta's mud and the coast.
+    Life {
+        range: 30.0,
+        scale: 1.9,
+        color: Some(0xe9e9e4),
+        biomes: biomes(&[B::Delta, B::Moorland, B::Mediterranean]),
+        ..life(
+            Species::Bird,
+            &[Creek, Meadow, Barren, Heath],
+            (4, 10),
+            0.35,
+            Hours::Light,
+        )
+    },
+    // Herds of wild horses on the steppe; ravens.
+    Life {
+        range: 80.0,
+        scale: 0.88,
+        skittish: 8.0,
+        young: months(5, 8),
+        biomes: biomes(&[B::Steppe]),
+        ..life(
+            Species::Horse,
+            &[Heath, Meadow, Pasture, Barren],
+            (5, 12),
+            0.30,
+            Hours::Any,
+        )
+    },
+    Life {
+        range: 60.0,
+        scale: 1.9,
+        color: BLACK,
+        biomes: biomes(&[B::Steppe, B::DryHills, B::Alpine]),
+        ..life(
+            Species::Bird,
+            &[Heath, Meadow, Barren],
+            (2, 4),
+            0.20,
+            Hours::Light,
+        )
+    },
+    // Vultures down on the sand and rock: little else shows in the desert by day.
+    Life {
+        range: 80.0,
+        scale: 4.2,
+        color: Some(0x3a2c22),
+        biomes: biomes(&[B::Desert, B::DryHills, B::Mediterranean]),
+        ..life(
+            Species::Bird,
+            &[Barren, Heath, Meadow],
+            (2, 5),
+            0.15,
+            Hours::Day,
         )
     },
 ];
@@ -508,6 +785,11 @@ pub(crate) struct AmbientCells {
     home: WorldShift,
 }
 
+/// The month (1..12) of day of the year `doy` (wrapped into the year).
+fn month_of(doy: f64, year: f64) -> u16 {
+    ((doy.rem_euclid(year) / year * 12.0).floor() as u16).min(11) + 1
+}
+
 /// What an animal counts for against [`AmbientLife::max_animals`]: a small bird a quarter (it
 /// has no fur or skinned body).
 fn weight(s: Species) -> f32 {
@@ -535,6 +817,7 @@ pub(crate) struct LifeWorld<'w, 's> {
     ground: Res<'w, Ground>,
     water: Res<'w, Water>,
     forest: Option<Res<'w, ForestCover>>,
+    biome: Option<Res<'w, BiomeMap>>,
     cover: Option<Res<'w, GroundCover>>,
     creeks: Option<Res<'w, Creeks>>,
     roads: Option<Res<'w, NavRoads>>,
@@ -641,9 +924,12 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
         }
     }
     new.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let month = w.clock.as_deref().map_or(6, |c| {
-        ((c.day_of_year() / c.year_days.max(1.0) * 12.0).floor() as u16).min(11) + 1
-    });
+    // The calendar's day of the year (midsummer without a clock); each region shifts it by its
+    // own season below.
+    let (doy, year) = w
+        .clock
+        .as_deref()
+        .map_or((172.0, 365.0), |c| (c.day_of_year(), c.year_days.max(1.0)));
     let snow = w.weather.as_deref().is_some_and(|x| x.is_snowing());
     let rain = w.weather.as_deref().is_some_and(|x| x.is_raining());
     let spots: Vec<(DVec3, SpotKind)> = w
@@ -660,23 +946,34 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
         let mid = center(k);
         let spot = look(&w, mid, &spots, &folds);
         let here = habitat(&spot);
+        // The kind of country, and its season (the high passes stand in autumn while the
+        // Valley is in summer).
+        let country = w.biome.as_deref().and_then(|b| b.sample(mid));
+        let biome = country.map_or(Biome::Temperate, |c| c.biome);
+        let month = month_of(doy + country.map_or(0.0, |c| c.season_days as f64), year);
         // Livelier by a road (the walker sees it), half as much far from one.
-        let by_road = w
-            .roads
-            .as_deref()
-            .and_then(|r| r.nearest(DVec2::new(mid.x, mid.z)))
-            .map_or(1.0, |(_, d)| {
-                if d < 70.0 {
-                    1.0
-                } else if d < 160.0 {
-                    0.7
-                } else {
-                    0.5
-                }
+        let road_m = country
+            .map(|c| c.road_m as f64)
+            .filter(|d| d.is_finite())
+            .or_else(|| {
+                w.roads
+                    .as_deref()
+                    .and_then(|r| r.nearest(DVec2::new(mid.x, mid.z)))
+                    .map(|(_, d)| d)
             });
+        let by_road = road_m.map_or(1.0, |d| {
+            if d < 70.0 {
+                1.0
+            } else if d < 160.0 {
+                0.7
+            } else {
+                0.5
+            }
+        });
         for (i, roll) in rolls(life.seed, k, day, part) {
             let row = &LIFE[i];
             if !row.habitats.contains(&here)
+                || row.biomes & (1 << biome as u16) == 0
                 || !row.hours.has(part)
                 || row.months & (1 << (month - 1)) == 0
             {
@@ -715,6 +1012,10 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                 let a = r(1) * std::f64::consts::TAU;
                 let d = if m == 0 { 0.0 } else { spread * r(2).sqrt() };
                 let mut p = at + DVec3::new(a.cos() * d, 0.0, a.sin() * d);
+                // The group spreads round where it was placed: none of it beside a focus.
+                if near(p) < life.spawn_min_m {
+                    continue;
+                }
                 if let Some(y) = w.ground.height(p) {
                     p.y = y;
                 }
@@ -728,10 +1029,15 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                         range: row.range,
                         male,
                         young,
+                        scale: row.scale,
+                        skittishness: row.skittish,
                         ..Animal::new(row.species)
                     },
                     Herd(herd),
-                    StandIn::default(),
+                    StandIn {
+                        color: row.color,
+                        ..Default::default()
+                    },
                     Ambient { cell: k },
                 ));
             }

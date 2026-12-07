@@ -656,6 +656,7 @@ pub(crate) fn pose_stand_ins(
                     species,
                     male: animal.is_some_and(|a| a.male),
                     young: animal.is_some_and(|a| a.young),
+                    size: animal.map_or(1.0, |a| a.scale),
                     state: mind.map(|m| m.state).unwrap_or_default(),
                     since: mind.map(|m| m.since).unwrap_or(0.0),
                     now,

@@ -11,9 +11,9 @@ use engine_npc::habitat::{Ambient, AmbientLife};
 use engine_npc::wildlife::{Animal, Species};
 use engine_npc::*;
 use engine_world::{
-    CoverCell, CoverKind, ForestCover, ForestQuery, ForestSample, GameClock, GroundCover,
-    LocomotionState, PrecipitationKind, SimulationFocus, WeatherState, WorldPlugin, WorldShift,
-    WorldShiftSet,
+    Biome, BiomeMap, BiomeQuery, BiomeSample, CoverCell, CoverKind, ForestCover, ForestQuery,
+    ForestSample, GameClock, GroundCover, LocomotionState, PrecipitationKind, SimulationFocus,
+    WeatherState, WorldPlugin, WorldShift, WorldShiftSet,
 };
 
 fn app() -> App {
@@ -294,4 +294,121 @@ fn a_moved_origin_keeps_the_same_fields_and_their_animals() {
         .filter(|x| a.world.get_entity(x.0).is_ok())
         .count();
     assert_eq!(kept, before, "and none is let go");
+}
+
+/// West of x = 0 one country, east of it another, each with its season.
+struct Halves {
+    west: Biome,
+    east: Biome,
+    season_days: f32,
+}
+impl BiomeQuery for Halves {
+    fn sample(&self, x: f64, _z: f64) -> Option<BiomeSample> {
+        Some(BiomeSample {
+            biome: if x < 0.0 { self.west } else { self.east },
+            season_days: self.season_days,
+            road_m: x.abs() as f32,
+            ..Default::default()
+        })
+    }
+}
+
+/// Open land of `cover` in two countries, at noon in June; every animal that appears.
+fn two_countries(
+    west: Biome,
+    east: Biome,
+    season_days: f32,
+    cover: CoverKind,
+) -> Vec<(Animal, DVec3)> {
+    let mut a = app();
+    let focus = world(&mut a, clock(true, 12.0), false, false);
+    a.world.insert_resource(BiomeMap::new(Arc::new(Halves {
+        west,
+        east,
+        season_days,
+    })));
+    let mut grid = GroundCover::around(DVec2::ZERO, 600.0, 4.0);
+    grid.grid.fill(CoverCell {
+        kind: cover,
+        height_m: 0.3,
+        density: 0.9,
+        ..Default::default()
+    });
+    a.world.insert_resource(grid);
+    let mut s = Seen::default();
+    run(&mut a, 150, &mut s, focus);
+    let mut q = a.world.query::<(&Animal, &Transform, &Ambient)>();
+    q.iter(&a.world)
+        .map(|(an, t, _)| (an.clone(), t.translation))
+        .collect()
+}
+
+fn list(v: &[(Animal, DVec3)]) -> String {
+    v.iter()
+        .map(|(a, p)| format!("{}x{:.2}@{:.0} ", a.species.name(), a.scale, p.x))
+        .collect()
+}
+
+#[test]
+fn each_country_has_its_own_animals() {
+    // Chamois up on the alpine heath (west), wild ponies on the moor (east).
+    let v = two_countries(Biome::Alpine, Biome::Moorland, 0.0, CoverKind::Heather);
+    let n = list(&v);
+    eprintln!("alpine | moor: {n}");
+    let chamois: Vec<_> = v
+        .iter()
+        .filter(|(a, _)| a.species == Species::Deer && a.scale < 0.7)
+        .collect();
+    let ponies: Vec<_> = v
+        .iter()
+        .filter(|(a, _)| a.species == Species::Horse)
+        .collect();
+    assert!(!chamois.is_empty(), "chamois in the mountains: {n}");
+    assert!(!ponies.is_empty(), "ponies on the moor: {n}");
+    // (They roam a little from where they appeared: the line is the cells', 64 m wide.)
+    assert!(
+        chamois.iter().all(|(_, p)| p.x < 30.0),
+        "chamois only up high: {n}"
+    );
+    assert!(
+        ponies.iter().all(|(_, p)| p.x > -30.0),
+        "ponies only on the moor: {n}"
+    );
+    assert!(
+        ponies
+            .iter()
+            .all(|(a, _)| a.scale < 0.8 && a.skittishness > 2.0),
+        "moor ponies are small and wary: {n}"
+    );
+
+    // The steppe has its horse herds, the desert next to nothing but vultures.
+    let v = two_countries(Biome::Steppe, Biome::Desert, 0.0, CoverKind::Bare);
+    let n = list(&v);
+    eprintln!("steppe | desert: {n}");
+    assert!(
+        v.iter()
+            .filter(|(_, p)| p.x > 30.0)
+            .all(|(a, _)| matches!(a.species, Species::Bird | Species::Rabbit | Species::Fox)),
+        "nothing big in the desert: {n}"
+    );
+    assert!(
+        v.iter()
+            .any(|(a, p)| a.species == Species::Horse && p.x < 0.0),
+        "wild horses on the steppe: {n}"
+    );
+}
+
+#[test]
+fn a_region_keeps_its_own_season() {
+    // The downs' sheep are out in June; on downs whose season runs eight months on (February)
+    // they are in.
+    let summer = two_countries(Biome::Downland, Biome::Downland, 0.0, CoverKind::Turf);
+    let sheep = |v: &[(Animal, DVec3)]| {
+        v.iter()
+            .filter(|(a, _)| a.species == Species::Sheep)
+            .count()
+    };
+    assert!(sheep(&summer) > 0, "{}", list(&summer));
+    let late = two_countries(Biome::Downland, Biome::Downland, 240.0, CoverKind::Turf);
+    assert_eq!(sheep(&late), 0, "{}", list(&late));
 }

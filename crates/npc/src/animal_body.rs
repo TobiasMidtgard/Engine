@@ -52,10 +52,13 @@ pub fn withers(animal: &Animal) -> Option<f32> {
         Species::Rat => 0.075,
         Species::Bird => return None,
     };
+    let k = animal.scale;
     if animal.young {
-        Some(adult * 0.5)
+        Some(adult * 0.5 * k)
     } else if animal.male && matches!(animal.species, Species::Deer | Species::Boar) {
-        Some(adult * 1.1)
+        Some(adult * 1.1 * k)
+    } else if k != 1.0 {
+        Some(adult * k)
     } else {
         None
     }
