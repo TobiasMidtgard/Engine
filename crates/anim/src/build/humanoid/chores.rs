@@ -82,20 +82,48 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         t.measured(SIT_MEASURE.0, SIT_MEASURE.1)
             .seated_at(0.0, SEAT_BACK)
     };
+    let on_seat = |clip| on_furniture(clip, s, SEAT_HEIGHT + 0.12);
+    let on_bed = |clip| on_furniture(clip, s, MATTRESS_HEIGHT + 0.1);
     vec![
-        mocap(SIT_FILE, seated(Take::new(SIT_DOWN, 1.45, 2.9))).unwrap_or_else(|| sit_down(s)),
-        mocap(SIT_FILE, seated(Take::new(SEATED, 3.0, 6.6).looped(0.6)))
-            .unwrap_or_else(|| sitting(s)),
-        mocap(SIT_FILE, seated(Take::new(SIT_UP, 6.7, 7.75))).unwrap_or_else(|| sit_up(s)),
-        lie_down(s, LIE_DOWN, false),
-        asleep(s),
-        lie_down(s, GET_OUT_OF_BED, true),
+        on_seat(
+            mocap(SIT_FILE, seated(Take::new(SIT_DOWN, 1.45, 2.9))).unwrap_or_else(|| sit_down(s)),
+        ),
+        on_seat(
+            mocap(SIT_FILE, seated(Take::new(SEATED, 3.0, 6.6).looped(0.6)))
+                .unwrap_or_else(|| sitting(s)),
+        ),
+        on_seat(mocap(SIT_FILE, seated(Take::new(SIT_UP, 6.7, 7.75))).unwrap_or_else(|| sit_up(s))),
+        on_bed(lie_down(s, LIE_DOWN, false)),
+        on_bed(asleep(s)),
+        on_bed(lie_down(s, GET_OUT_OF_BED, true)),
         hammering(s),
         mocap(HOE_FILE, Take::new(HOEING, 7.1, 11.1).looped(0.4)).unwrap_or_else(|| hoeing(s)),
         leaning(s),
         climbing(s, LADDER_UP, 1.0),
         climbing(s, LADDER_DOWN, -1.0),
     ]
+}
+
+/// `clip` with a [`FURNITURE`](crate::animator::FURNITURE) curve from how far its hips have
+/// come down from standing to `seated` (their height on the seat or mattress): 0 standing, 1
+/// sat, so every build sits on the same seat and lies on the same mattress.
+fn on_furniture(clip: AnimationClip, s: &Skeleton, seated: f32) -> AnimationClip {
+    let stand = super::HIPS_HEIGHT * super::body_scale(s);
+    let hips = clip
+        .tracks
+        .iter()
+        .find(|t| t.bone == "hips")
+        .map(|t| t.translation.clone());
+    let keys = (clip.duration * 30.0) as usize + 1;
+    let duration = clip.duration;
+    clip.with_curve(crate::animator::FURNITURE, keys, |ph| {
+        let y = hips
+            .as_ref()
+            .and_then(|t| t.sample(ph * duration))
+            .map_or(seated, |h| h.y);
+        let u = ((stand - y) / (stand - seated).max(1e-3)).clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    })
 }
 
 /// The pose of one key on its own: joint angles, with planted hands and feet held by IK.

@@ -3,7 +3,7 @@
 //! parameters NPC schedules set (`sit`, `sleep`, `hammer`, `hoe`, `lean`, `climb`).
 //!
 //! ```text
-//! cargo run -p engine_anim --example chores_shots --release -- <yard|close|film|loaded> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example chores_shots --release -- <yard|close|film|loaded|sizes> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! * `yard`: the yard in two halves (`yard_a`, `yard_b`), the people at work (`off`: the parameters left down, as before
@@ -11,6 +11,9 @@
 //! * `close`: each spot close up through its clip (`sit_0..`, `bed_0..`, ...).
 //! * `loaded`: the people made with their spot parameters already up (a villager loaded or
 //!   time-skipped into bed), a fifth of a second later (`loaded_a`, `loaded_b`).
+//! * `sizes`: a short build (the stock person's joints at 0.8, `BUILD=0.8`, the default) or a
+//!   tall one (`BUILD=1.18`) seated, asleep and kneeling, as character creator bodies fit the
+//!   skeleton (`sizes_short`, `sizes_tall`; `off` names them `_before`).
 //! * `film`: frames at 30 fps (`film_000.png`..) panning along the yard while the people
 //!   take their spots, work, and leave them.
 //!
@@ -336,6 +339,53 @@ fn main() {
                 DVec3::new(x, 0.95, 0.0),
             );
         }
+        return;
+    }
+    if mode == "sizes" {
+        // Generated people on the stock skeleton, fitted to the build as a character creator
+        // body fits it: one on the chair, one in bed, one kneeling in prayer.
+        for &e in &people[..3] {
+            s.app
+                .world
+                .entity_mut(e)
+                .insert(BodyRequest::human(31).with_model("anim/characters/unfetched.glb"));
+        }
+        s.ready();
+        let stock = engine_anim::build::humanoid::skeleton();
+        let k: f32 = std::env::var("BUILD")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.8);
+        let fit = engine_world::character::BodyFit {
+            names: stock.names.to_vec(),
+            parents: stock.parents.to_vec(),
+            rest: stock
+                .rest_model
+                .iter()
+                .map(|x| engine_world::animation::BonePose {
+                    translation: x.t * k,
+                    rotation: x.r,
+                    scale: Vec3::ONE,
+                })
+                .collect(),
+            height: 1.75 * k,
+        };
+        for &e in &people[..3] {
+            s.app.world.entity_mut(e).insert(fit.clone());
+        }
+        s.run_idle();
+        s.set(people[0], "sit", 1.0);
+        s.set(people[1], "sleep", 1.0);
+        s.set(people[2], "pray", 1.0);
+        let mut climbing = 0.0;
+        run(&mut s, &people, &mut climbing, 5.0);
+        let size = if k < 1.0 { "short" } else { "tall" };
+        let when = if off { "_before" } else { "" };
+        s.shoot(
+            &out.join(format!("sizes_{size}{when}.png")),
+            DVec3::new(-3.7, 1.7, -6.6),
+            DVec3::new(-3.9, 0.55, 0.1),
+        );
         return;
     }
     s.ready();

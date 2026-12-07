@@ -26,6 +26,13 @@ pub const REST_POSE_SECS: f32 = 2.0;
 /// [`Animator::settle`].
 pub const SETTLE: &str = "settle";
 
+/// The clip curve (0..1) saying the hips rest on something built to a fixed height (a seat, a
+/// mattress): while it is 1 the hips keep the clip's own heights above the floor, whatever the
+/// body's build, where otherwise they scale with the build's legs (see
+/// `Animator::fit_hips_to_build`): a short person would sit in the air below the seat and a
+/// tall one above it.
+pub const FURNITURE: &str = "furniture";
+
 /// Frames a new or settled animator keeps settling, so parameters written a frame or two
 /// after the body is made (or the trigger sent) still count.
 const SETTLE_FRAMES: u8 = 3;
@@ -524,6 +531,7 @@ impl Animator {
             }
         }
         self.apply_overlay(dt);
+        self.fit_hips_to_build();
         self.base.clone_from(&self.local);
     }
 
@@ -536,6 +544,36 @@ impl Animator {
             self.curves.clear();
             self.root_delta = Vec3::ZERO;
         }
+    }
+
+    /// Fit the clip's hips height to the build. Clips are made on the stock humanoid, and a
+    /// fitted skeleton's root holds how much higher or lower its hips stand (see
+    /// [`fit_skeleton`](crate::build::humanoid::fit_skeleton)). That whole offset is right
+    /// standing; once the hips are down near a crouch it shrinks in proportion to their
+    /// height, so a short person
+    /// kneels, sits on the ground and lies on the floor on their own shorter legs instead of
+    /// sinking through it (and a tall one doesn't float). While a clip's [`FURNITURE`] curve is
+    /// up the offset goes entirely: a seat or a mattress is the same height for everyone.
+    fn fit_hips_to_build(&mut self) {
+        let (Some(root), Some(hips)) = (
+            self.skeleton.index_of("root"),
+            self.skeleton.index_of("hips"),
+        ) else {
+            return;
+        };
+        let offset = self.skeleton.rest[root].t;
+        let stand = self.skeleton.rest[hips].t.y;
+        if offset == Vec3::ZERO || stand < 0.1 || self.local.len() <= root.max(hips) {
+            return;
+        }
+        let furniture = self.curve(FURNITURE).clamp(0.0, 1.0);
+        // Upright (walking, running, ducking a punch) the whole offset stays, as the clips
+        // were tuned with it; from a deep crouch down it follows the hips' height.
+        let height = (self.local[hips].t.y / stand).max(0.0);
+        let upright = ((height - 0.55) / 0.25).clamp(0.0, 1.0);
+        let upright = upright * upright * (3.0 - 2.0 * upright);
+        let keep = (height + (1.0 - height) * upright) * (1.0 - furniture);
+        self.local[root].t.y -= offset.y * (1.0 - keep);
     }
 
     /// Keep last frame's final pose without advancing the graph.

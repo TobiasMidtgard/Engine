@@ -218,3 +218,94 @@ fn a_villager_hoes_leans_on_a_wall_and_climbs_a_ladder() {
     );
     assert!(lift > 0.35, "a foot lifts to the next rung: {lift}");
 }
+
+/// A person of their own proportions (`BodyFit`, as the character module writes it): short or
+/// tall, they lie on the same mattress and sit on the same seat. The furniture is built to
+/// [`MATTRESS_HEIGHT`] and [`SEAT_HEIGHT`], not to the person.
+#[test]
+fn people_of_every_size_lie_on_the_mattress_and_sit_on_the_seat() {
+    use engine_world::animation::BonePose;
+    use engine_world::character::BodyFit;
+    let mut app = app();
+    let builds = [0.8f32, 1.0, 1.18];
+    // Generated people on the stock skeleton the whole time (a fetched model, loading in the
+    // background, would take its own skeleton halfway through).
+    let people: Vec<Entity> = builds
+        .iter()
+        .map(|_| {
+            let t = Transform::default();
+            app.world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    BodyRequest::new("human").with_model("anim/characters/unfetched.glb"),
+                    AnimationParams::default(),
+                ))
+                .id()
+        })
+        .collect();
+    run(&mut app, 0.5);
+    let stock = app
+        .world
+        .get::<engine_anim::Animator>(people[0])
+        .unwrap()
+        .skeleton
+        .clone();
+    for (&k, &e) in builds.iter().zip(&people) {
+        if k == 1.0 {
+            continue;
+        }
+        let fit = BodyFit {
+            names: stock.names.to_vec(),
+            parents: stock.parents.to_vec(),
+            rest: stock
+                .rest_model
+                .iter()
+                .map(|x| BonePose {
+                    translation: x.t * k,
+                    rotation: x.r,
+                    scale: Vec3::ONE,
+                })
+                .collect(),
+            height: 1.75 * k,
+        };
+        app.world.entity_mut(e).insert(fit);
+    }
+    run(&mut app, 0.3);
+    for (param, low, high) in [
+        (SLEEP, MATTRESS_HEIGHT, MATTRESS_HEIGHT + 0.16),
+        (SIT, SEAT_HEIGHT, SEAT_HEIGHT + 0.14),
+    ] {
+        for &e in &people {
+            set(&mut app, e, param, 1.0);
+        }
+        run(&mut app, 4.0);
+        for (&k, &e) in builds.iter().zip(&people) {
+            let hips = bone(&app, e, "hips");
+            eprintln!("{param} build {k}: hips {hips}");
+            assert!(
+                hips.y > low && hips.y < high,
+                "{param}, a build of {k}: the hips at {hips}"
+            );
+        }
+        for &e in &people {
+            set(&mut app, e, param, 0.0);
+        }
+        run(&mut app, 3.0);
+    }
+    // Kneeling on the floor, the hips stand in proportion to the legs (not the stock height
+    // moved by the build's difference, which sinks a short person's knees into the floor).
+    for &e in &people {
+        set(&mut app, e, "pray", 1.0);
+    }
+    run(&mut app, 4.0);
+    let stock = bone(&app, people[1], "hips").y;
+    for (&k, &e) in builds.iter().zip(&people) {
+        let hips = bone(&app, e, "hips");
+        eprintln!("pray build {k}: hips {hips}, stock {stock}");
+        assert!(
+            (hips.y - stock * k).abs() < 0.05,
+            "kneeling, a build of {k}: the hips at {hips}, the stock person's at {stock}"
+        );
+    }
+}
