@@ -52,6 +52,11 @@ pub struct RegionSpec {
     pub forest: f64,
     /// 0 dry ground .. 1 swamp at the water's level.
     pub wet: f64,
+    /// Its kind of country (`engine_world::Biome::key`: "alpine", "old_forest", ..); empty or
+    /// unknown is temperate.
+    pub biome: String,
+    /// Its fixed season: days its plants run ahead (+) or behind (−) the calendar.
+    pub season_days: f64,
 }
 
 /// A named spot: a city, a waystation, a dungeon, a region's label.

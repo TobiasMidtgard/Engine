@@ -453,3 +453,42 @@ fn the_map_outline_has_closed_coasts_round_the_valley_and_the_bell_road() {
     let [lo, hi] = o.bounds;
     assert!(lo[0] < 0.0 && hi[0] > 0.0 && lo[1] < 0.0 && hi[1] > 0.0);
 }
+
+#[test]
+fn each_road_leads_into_its_own_country() {
+    let c = continent();
+    for r in &c.spec.regions {
+        assert!(
+            engine_world::Biome::from_key(&r.biome).is_some(),
+            "{} has no known biome: {:?}",
+            r.id,
+            r.biome
+        );
+    }
+    let mut ends = std::collections::HashSet::new();
+    for id in [
+        "crown_road",
+        "tree_road",
+        "coast_road",
+        "mire_road",
+        "downs_road",
+        "salt_spur",
+        "sun_road",
+        "glass_road",
+        "basin_road",
+        "anchorage_road",
+    ] {
+        let road = c.road_by_id(id).expect(id);
+        // Late on the road, on land (not on a causeway over the sea).
+        let n = road.points.len();
+        let b = (0..8)
+            .find_map(|k| {
+                let p = road.points[n * (17 - k) / 20];
+                c.biome(p.x, p.y)
+            })
+            .expect("land under the road");
+        assert!(b.road_m < 1.0, "{id}: {} m from its own road", b.road_m);
+        ends.insert(b.biome);
+    }
+    assert!(ends.len() >= 8, "the roads end in {ends:?}");
+}

@@ -35,6 +35,7 @@ use std::sync::Arc;
 use engine_core::math::DVec2;
 use engine_core::math::noise::quick::{fbm2, ridged2};
 use engine_core::prelude::*;
+use engine_world::{Biome, BiomeMap, BiomeQuery, BiomeSample, WorldShiftAppExt};
 use serde_json::json;
 
 use crate::bake::Grids;
@@ -107,6 +108,10 @@ pub enum Water {
 pub struct Region {
     pub id: String,
     pub name: String,
+    /// Its kind of country.
+    pub biome: Biome,
+    /// Its fixed season (days ahead of the calendar).
+    pub season_days: f32,
 }
 
 /// A place in world X/Z with its ground height.
@@ -317,6 +322,8 @@ impl Continent {
                 .map(|r| Region {
                     id: r.id.clone(),
                     name: r.name.clone(),
+                    biome: Biome::from_key(&r.biome).unwrap_or_default(),
+                    season_days: r.season_days as f32,
                 })
                 .collect(),
             places: Vec::new(),
@@ -814,6 +821,51 @@ impl Continent {
         let px = self.to_map(DVec2::new(x, z));
         let (i, j) = self.grids.cell(px);
         &self.regions[self.grids.region[j * self.grids.w + i] as usize]
+    }
+
+    /// Meters from (x, z) to the nearest road's edge, 0 on one, `f64::INFINITY` farther than
+    /// its batters reach (about 80 m).
+    pub fn road_edge_m(&self, x: f64, z: f64) -> f64 {
+        let p = DVec2::new(x, z);
+        self.road_index
+            .near(p)
+            .iter()
+            .map(|&(li, si)| {
+                let r = &self.roads[li as usize];
+                let (q, _) =
+                    closest_on_segment(p, r.points[si as usize], r.points[si as usize + 1]);
+                (q.distance(p) - r.widths[si as usize] * 0.5).max(0.0)
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// The kind of country at world X/Z (`engine_world::BiomeMap`), `None` at sea. Regions'
+    /// borders interleave over about a kilometer and their seasons ease into each other over
+    /// a few.
+    pub fn biome(&self, x: f64, z: f64) -> Option<BiomeSample> {
+        let s = self.fields(x, z);
+        if s.water == Water::Sea {
+            return None;
+        }
+        let ragged = |seed: u64| fbm2(x / 1400.0, z / 1400.0, seed, 3, 2.0, 0.5) as f64 * 900.0;
+        let here = self.region_at(x + ragged(0xb10e), z + ragged(0xb10f));
+        let mut season = 0.0;
+        for k in 0..6 {
+            let a = k as f64 / 6.0 * std::f64::consts::TAU;
+            season += self
+                .region_at(x + a.cos() * 2500.0, z + a.sin() * 2500.0)
+                .season_days;
+        }
+        let season = (season / 6.0 + here.season_days) * 0.5;
+        Some(BiomeSample {
+            biome: here.biome,
+            dry: s.arid,
+            wet: s.wet,
+            woods: s.forest,
+            mountain: s.mountain,
+            road_m: self.road_edge_m(x, z) as f32,
+            season_days: season,
+        })
     }
 
     /// How the ground is painted at world X/Z (roads, beaches, swamps, deserts), or `None` to
@@ -1817,6 +1869,7 @@ impl ContinentPlugin {
             Ok(Ok(c)) => {
                 let c = Arc::new(c);
                 world.insert_resource(ContinentMap(c.clone()));
+                world.insert_resource(BiomeMap::new(Arc::new(Biomes(c.clone()))));
                 Some(c)
             }
             Ok(Err(e)) => {
@@ -1828,6 +1881,19 @@ impl ContinentPlugin {
                 None
             }
         }
+    }
+}
+
+/// The continent's regions as the world's [`BiomeMap`].
+pub struct Biomes(pub Arc<Continent>);
+
+impl BiomeQuery for Biomes {
+    fn sample(&self, x: f64, z: f64) -> Option<BiomeSample> {
+        self.0.biome(x, z)
+    }
+
+    fn road_m(&self, x: f64, z: f64) -> f32 {
+        self.0.road_edge_m(x, z) as f32
     }
 }
 
@@ -1871,10 +1937,12 @@ impl Plugin for ContinentPlugin {
                 c
             })
             .expect("spawn the continent bake");
-        app.insert_resource(ContinentJob(Some(handle))).add_systems(
-            First,
-            job_ready.pipe(engine_core::schedule::queue_when(take_when_baked)),
-        );
+        app.insert_resource(ContinentJob(Some(handle)))
+            .add_systems(
+                First,
+                job_ready.pipe(engine_core::schedule::queue_when(take_when_baked)),
+            )
+            .shift_resource::<BiomeMap>();
         register_apis(app);
     }
 }
