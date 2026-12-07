@@ -368,7 +368,7 @@ fn fit_words(ctx: &mut DrawCtx, text: &str, width: f32, max_h: f32, px: f32) -> 
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
         let (head, _) = split_words(text, mid);
-        if ctx.measure_paragraph(&body(px, &head), width).y <= max_h + 0.5 {
+        if ctx.measure_paragraph(&body(px, &head), width).y <= max_h + line_h(px) * 0.3 {
             lo = mid;
         } else {
             hi = mid - 1;
@@ -909,7 +909,9 @@ fn title_page(ctx: &mut DrawCtx, book: &Book, area: Rect) {
 
     // The pencilled note.
     if !book.teaches.is_empty() {
+        // Caveat has one weight (500); asking for another sends the text to a fallback face.
         let note = TextSpec {
+            weight: 500,
             align: TextAlign::Left,
             line_height: 1.05,
             ..spec(&book.teaches, 27.0 * px, HAND_FONT, PENCIL)
