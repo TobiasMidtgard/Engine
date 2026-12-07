@@ -179,6 +179,13 @@ pub struct Life {
     pub skittish: f32,
     /// Its stand-in's colour (sRGB hex): a rook black, a gull white.
     pub color: Option<u32>,
+    /// Rides the thermals ([`Animal::soars`]).
+    pub soars: bool,
+    /// The animation module's body for it ([`Animal::breed`]): a bird's gull, heron, eagle.
+    pub breed: Option<&'static str>,
+    /// Placed by a road, it is put on one side with its home across it, so it crosses ahead
+    /// of the walker (roe deer at dusk).
+    pub crosses: bool,
 }
 
 /// Biomes as bits, for [`Life::biomes`].
@@ -216,6 +223,9 @@ const fn life(
         scale: 1.0,
         skittish: 1.0,
         color: None,
+        soars: false,
+        crosses: false,
+        breed: None,
     }
 }
 
@@ -302,6 +312,7 @@ pub const LIFE: &[Life] = &[
         range: 35.0,
         young: months(5, 7),
         biomes: LOWLAND,
+        crosses: true,
         ..life(
             Species::Deer,
             &[Edge, Field, Meadow],
@@ -343,6 +354,7 @@ pub const LIFE: &[Life] = &[
         range: 40.0,
         color: BLACK,
         scale: 1.9,
+        breed: Some("raven"),
         ..life(Species::Bird, &[Barren], (2, 3), 0.15, Hours::Light)
     },
     Life {
@@ -389,6 +401,7 @@ pub const LIFE: &[Life] = &[
         range: 40.0,
         young: months(4, 8),
         biomes: BOAR_LAND,
+        crosses: true,
         ..life(
             Species::Boar,
             &[Broadleaf, Edge, Field, Creek],
@@ -583,6 +596,8 @@ pub const LIFE: &[Life] = &[
         range: 80.0,
         scale: 3.4,
         color: Some(0x4a3424),
+        breed: Some("eagle"),
+        soars: true,
         biomes: biomes(&[B::Alpine, B::Foothills, B::Moorland, B::DryHills]),
         ..life(
             Species::Bird,
@@ -611,6 +626,7 @@ pub const LIFE: &[Life] = &[
         range: 20.0,
         scale: 1.5,
         color: Some(0x6b3a22),
+        breed: Some("grouse"),
         biomes: biomes(&[B::Moorland, B::DryHills]),
         ..life(Species::Bird, &[Heath], (2, 5), 0.35, Hours::Light)
     },
@@ -619,6 +635,7 @@ pub const LIFE: &[Life] = &[
         range: 25.0,
         scale: 1.7,
         color: BLACK,
+        breed: Some("rook"),
         biomes: biomes(&[B::Farmland, B::Temperate, B::Downland]),
         ..life(
             Species::Bird,
@@ -633,6 +650,7 @@ pub const LIFE: &[Life] = &[
         range: 20.0,
         scale: 3.0,
         color: Some(0x8a9299),
+        breed: Some("heron"),
         biomes: WETLAND,
         ..life(Species::Bird, &[Creek], (1, 2), 0.35, Hours::Light)
     },
@@ -640,6 +658,7 @@ pub const LIFE: &[Life] = &[
         range: 15.0,
         scale: 1.5,
         color: Some(0x5b4a33),
+        breed: Some("mallard"),
         biomes: WETLAND,
         ..life(Species::Bird, &[Creek, Meadow], (3, 8), 0.30, Hours::Light)
     },
@@ -648,6 +667,7 @@ pub const LIFE: &[Life] = &[
         range: 30.0,
         scale: 1.9,
         color: Some(0xe9e9e4),
+        breed: Some("gull"),
         biomes: biomes(&[B::Delta, B::Moorland, B::Mediterranean]),
         ..life(
             Species::Bird,
@@ -676,6 +696,7 @@ pub const LIFE: &[Life] = &[
         range: 60.0,
         scale: 1.9,
         color: BLACK,
+        breed: Some("raven"),
         biomes: biomes(&[B::Steppe, B::DryHills, B::Alpine]),
         ..life(
             Species::Bird,
@@ -690,6 +711,8 @@ pub const LIFE: &[Life] = &[
         range: 80.0,
         scale: 4.2,
         color: Some(0x3a2c22),
+        breed: Some("vulture"),
+        soars: true,
         biomes: biomes(&[B::Desert, B::DryHills, B::Mediterranean]),
         ..life(
             Species::Bird,
@@ -784,6 +807,13 @@ pub(crate) struct AmbientCells {
     /// field keeps its cell (and its deer) however the origin moves.
     home: WorldShift,
 }
+
+/// A crossing group is placed this far from a road (its near side, plus up to 8 m), its home
+/// this far across, and it keeps within this of its home: so it walks over.
+const CROSS_WITHIN_M: f64 = 70.0;
+const CROSS_FROM_M: f64 = 22.0;
+const CROSS_TO_M: f64 = 18.0;
+const CROSS_RANGE_M: f32 = 10.0;
 
 /// The month (1..12) of day of the year `doy` (wrapped into the year).
 fn month_of(doy: f64, year: f64) -> u16 {
@@ -958,8 +988,8 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
             .or_else(|| {
                 w.roads
                     .as_deref()
-                    .and_then(|r| r.nearest(DVec2::new(mid.x, mid.z)))
-                    .map(|(_, d)| d)
+                    .and_then(|r| r.closest(DVec2::new(mid.x, mid.z), 170.0))
+                    .map(|(_, _, d)| d)
             });
         let by_road = road_m.map_or(1.0, |d| {
             if d < 70.0 {
@@ -1004,6 +1034,36 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                 continue;
             };
             let herd = (hash_u64(h ^ 0x4e2d) as u32) | 0x8000_0000;
+            // By a road, three in four of those that cross are set to: they start on one side
+            // with their home on the other.
+            let crossing = if row.crosses && hash_u64(h ^ 0xc055) & 3 != 0 {
+                w.roads
+                    .as_deref()
+                    .and_then(|r| r.closest(DVec2::new(at.x, at.z), CROSS_WITHIN_M))
+                    .and_then(|(q, dir, _)| {
+                        let across = DVec2::new(-dir.y, dir.x);
+                        let side = if (DVec2::new(at.x, at.z) - q).dot(across) >= 0.0 {
+                            1.0
+                        } else {
+                            -1.0
+                        };
+                        let start =
+                            q + across * side * (CROSS_FROM_M + 8.0 * (h >> 50 & 7) as f64 / 7.0);
+                        let home = q - across * side * CROSS_TO_M;
+                        let start = DVec3::new(start.x, at.y, start.y);
+                        (near(start) >= life.spawn_min_m)
+                            .then_some((start, DVec3::new(home.x, at.y, home.y)))
+                    })
+            } else {
+                None
+            };
+            let (at, home) = match crossing {
+                Some((start, home)) => {
+                    let y = w.ground.height(home).unwrap_or(home.y);
+                    (start, Some(DVec3::new(home.x, y, home.z)))
+                }
+                None => (at, None),
+            };
             let young_now = row.young & (1 << (month - 1)) != 0;
             for m in 0..n {
                 let hm = hash_u64(h ^ (m as u64 + 7));
@@ -1026,11 +1086,18 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                         (r(4) * std::f64::consts::TAU) as f32,
                     )),
                     Animal {
-                        range: row.range,
+                        home,
+                        range: if home.is_some() {
+                            CROSS_RANGE_M
+                        } else {
+                            row.range
+                        },
                         male,
                         young,
                         scale: row.scale,
                         skittishness: row.skittish,
+                        soars: row.soars,
+                        breed: row.breed.map(String::from),
                         ..Animal::new(row.species)
                     },
                     Herd(herd),

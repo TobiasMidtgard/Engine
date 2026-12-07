@@ -174,6 +174,43 @@ impl NavRoads {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
+    /// The nearest point on any stretch of road within `within` m of `p` (X/Z), with the
+    /// stretch's direction (unit, X/Z) and the distance. Looks only at nearby cells once the
+    /// roads are filed (else at every stretch).
+    pub fn closest(&self, p: DVec2, within: f64) -> Option<(DVec2, DVec2, f64)> {
+        let mut best: Option<(DVec2, DVec2, f64)> = None;
+        let mut look = |k: u32| {
+            let (a, b) = self.edges[k as usize];
+            let (a, b) = (self.points[a as usize], self.points[b as usize]);
+            let ab = b - a;
+            let len2 = ab.length_squared();
+            if len2 < 1e-9 {
+                return;
+            }
+            let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
+            let q = a + ab * t;
+            let d = q.distance(p);
+            if d <= within && best.is_none_or(|b| d < b.2) {
+                best = Some((q, ab / len2.sqrt(), d));
+            }
+        };
+        if self.cells.is_empty() {
+            (0..self.edges.len() as u32).for_each(&mut look);
+        } else {
+            // A stretch is filed under its ends' cells, and is at most a spacing long.
+            let r = ((within + SPACING_M) / CELL_M).ceil() as i64;
+            let c = cell(p);
+            for dx in -r..=r {
+                for dz in -r..=r {
+                    if let Some((_, e)) = self.cells.get(&(c.0 + dx, c.1 + dz)) {
+                        e.iter().copied().for_each(&mut look);
+                    }
+                }
+            }
+        }
+        best
+    }
+
     /// The road points to follow from `from` to `to` (X/Z), joining the road at the point
     /// nearest each end. Empty when getting to and from the road is as far as the trip, or no
     /// road joins the two ends. Walkers ask it only for trips longer than the grid searches.

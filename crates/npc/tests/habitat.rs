@@ -412,3 +412,77 @@ fn a_region_keeps_its_own_season() {
     let late = two_countries(Biome::Downland, Biome::Downland, 240.0, CoverKind::Turf);
     assert_eq!(sheep(&late), 0, "{}", list(&late));
 }
+
+#[test]
+fn deer_cross_the_road_ahead_at_dusk() {
+    let mut a = app();
+    let focus = world(&mut a, clock(true, 19.8), true, false);
+    a.world
+        .resource_mut::<engine_npc::roads::NavRoads>()
+        .add_road(&[DVec2::new(0.0, -400.0), DVec2::new(0.0, 400.0)]);
+    let mut s = Seen::default();
+    run(&mut a, 150, &mut s, focus);
+    // Those set to cross: their home is across the road from where they appeared.
+    let crossers: Vec<(Entity, f64)> = {
+        let mut q = a.world.query::<(Entity, &Animal, &Transform, &Ambient)>();
+        q.iter(&a.world)
+            .filter_map(|(e, an, t, _)| {
+                let home = an.home?;
+                (home.x.signum() != t.translation.x.signum()).then_some((e, t.translation.x))
+            })
+            .collect()
+    };
+    assert!(
+        !crossers.is_empty(),
+        "some set out to cross: {}",
+        census(&s)
+    );
+    // A minute on, most are over.
+    run(&mut a, 60 * 60, &mut s, focus);
+    let over = crossers
+        .iter()
+        .filter(|(e, x0)| {
+            a.world
+                .get::<Transform>(*e)
+                .is_some_and(|t| t.translation.x.signum() != x0.signum())
+        })
+        .count();
+    assert!(
+        over * 2 >= crossers.len(),
+        "{over} of {} crossed the road",
+        crossers.len()
+    );
+}
+
+#[test]
+fn an_eagle_goes_up_circles_high_and_comes_down() {
+    let mut a = app();
+    world(&mut a, clock(true, 12.0), false, false);
+    a.world.remove_resource::<AmbientLife>();
+    let home = DVec3::new(60.0, 0.0, 0.0);
+    let eagle = a
+        .world
+        .spawn((
+            Transform::from_translation(home),
+            Animal {
+                scale: 3.4,
+                soars: true,
+                ..Animal::new(Species::Bird)
+            },
+        ))
+        .id();
+    let (mut top, mut wide, mut landed_after_top) = (0.0f64, 0.0f64, false);
+    for k in 0..(60 * 260) {
+        a.update();
+        let p = a.world.get::<Transform>(eagle).unwrap().translation;
+        top = top.max(p.y);
+        wide = wide.max(DVec2::new(p.x - home.x, p.z - home.z).length());
+        if top > 30.0 && p.y < 0.2 && k > 60 {
+            landed_after_top = true;
+            break;
+        }
+    }
+    assert!(top > 30.0, "up high: {top:.1} m");
+    assert!(wide > 25.0, "circling wide: {wide:.1} m");
+    assert!(landed_after_top, "and down again");
+}

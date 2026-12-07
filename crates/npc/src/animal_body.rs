@@ -36,6 +36,12 @@ pub fn kind_of(species: Species) -> Option<&'static str> {
     }
 }
 
+/// The body kind `animal` asks for: its breed's (a bird's gull, heron, eagle), else its
+/// species'.
+pub fn body_kind(animal: &Animal) -> Option<&str> {
+    animal.breed.as_deref().or(kind_of(animal.species))
+}
+
 /// The shoulder height to ask for, m: `None` (the module's typical adult) but for the young
 /// (half grown) and the big males (a stag, a tusker).
 pub fn withers(animal: &Animal) -> Option<f32> {
@@ -66,7 +72,7 @@ pub fn withers(animal: &Animal) -> Option<f32> {
 
 /// The body `animal` asks for.
 pub fn request(animal: &Animal, seed: u64) -> Option<BodyRequest> {
-    let kind = kind_of(animal.species)?;
+    let kind = body_kind(animal)?;
     Some(BodyRequest {
         height: withers(animal),
         ..BodyRequest::new(kind).with_seed(seed)
@@ -94,7 +100,7 @@ pub(crate) fn give_animal_bodies(
     q: &Query<Asking, Without<crate::Npc>>,
 ) {
     for (e, animal, seed, asked, ours) in q {
-        let want = settings.anim_bodies && kind_of(animal.species).is_some();
+        let want = settings.anim_bodies && body_kind(animal).is_some();
         match (want, asked) {
             (true, None) => {
                 let Some(req) = request(animal, seed.map_or(0, |s| s.0)) else {
@@ -145,5 +151,12 @@ mod tests {
         assert_eq!(request(&doe, 7).unwrap().seed, 7);
         assert_eq!(withers(&doe), None);
         assert!(withers(&fawn).unwrap() < withers(&stag).unwrap());
+        // A bird with a breed asks for that bird's body.
+        let gull = Animal {
+            breed: Some("gull".into()),
+            ..Animal::new(Species::Bird)
+        };
+        assert_eq!(request(&gull, 3).unwrap().kind, "gull");
+        assert_eq!(request(&gull, 3).unwrap().height, None);
     }
 }

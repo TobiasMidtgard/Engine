@@ -533,6 +533,13 @@ pub struct Animal {
     /// Its size against the species' typical adult (a chamois is a deer at 0.62, a moor pony
     /// a horse at 0.78): body, footsteps, the body asked for and the stand-in.
     pub scale: f32,
+    /// A big bird that rides the thermals (an eagle, a vulture): it takes off on its own
+    /// after a while sat, circles high and wide over its home, and comes down again.
+    pub soars: bool,
+    /// The animation module's body kind to ask for instead of the species' own: a bird's
+    /// `gull`, `heron`, `raven`, `rook`, `mallard`, `eagle`, `vulture`, `grouse` (`None`: the
+    /// species' body, or the starling stand-in for a bird).
+    pub breed: Option<String>,
 }
 
 impl Default for Animal {
@@ -563,6 +570,8 @@ impl Animal {
             male: false,
             young: false,
             scale: 1.0,
+            soars: false,
+            breed: None,
         }
     }
 }
@@ -2268,6 +2277,7 @@ pub(crate) fn animal_think(
                 &mut loco,
                 e,
                 crate::seed::seed_of(&seeds, e),
+                animal,
                 home,
                 mates,
                 snaps,
@@ -2277,6 +2287,23 @@ pub(crate) fn animal_think(
             );
             if let Some(mut a) = anim {
                 a.set("flap", b.flap);
+                // A bird body (the animation module's rig): up in the air, gliding, or on the
+                // ground pecking; it plays its landing as it comes in to its spot.
+                let flaring = b
+                    .landing
+                    .is_some_and(|l| l.distance(t.translation) < LAND_FLARE_M);
+                let up = mind.state == AnimalState::Flying && !flaring;
+                a.set("fly", if up { 1.0 } else { 0.0 });
+                let glide = if up && animal.soars && b.velocity.y < 0.5 {
+                    1.0
+                } else if up && b.landing.is_some() {
+                    0.6
+                } else {
+                    0.0
+                };
+                a.set("glide", glide);
+                let perched = mind.state == AnimalState::Perched;
+                a.set("peck", if perched { 1.0 } else { 0.0 });
             }
             continue;
         }
@@ -3992,6 +4019,7 @@ fn fly(
     loco: &mut LocomotionState,
     me: Entity,
     seed: u64,
+    animal: &Animal,
     home: DVec3,
     mates: &[Entity],
     snaps: &HashMap<Entity, Snap>,
@@ -4000,14 +4028,20 @@ fn fly(
     w: &AnimalWorld,
 ) {
     let pos = t.translation;
+    let soars = animal.soars;
     let floor = w.world.surface_height(pos, pos.y + 0.5, 0.6, &w.ground);
     match mind.state {
         AnimalState::Perched => {
-            // Peck and hop about.
+            // Peck and hop about; a big bird (a heron, a crow, an eagle) walks a step instead.
             if now >= b.hop_at {
-                b.hop_at = now + 0.8 + 2.5 * mind.random() as f64;
+                let big = animal.scale >= 1.4;
+                b.hop_at = now + if big { 2.5 } else { 0.8 } + 2.5 * mind.random() as f64;
                 let a = mind.random() * TAU;
-                b.velocity = Vec3::new(a.cos() * 0.8, 1.6, a.sin() * 0.8);
+                b.velocity = if big {
+                    Vec3::new(a.cos() * 0.5, 0.0, a.sin() * 0.5)
+                } else {
+                    Vec3::new(a.cos() * 0.8, 1.6, a.sin() * 0.8)
+                };
             }
             b.velocity.y -= 9.81 * dt;
             let mut p = pos + (b.velocity * dt).as_dvec3();
@@ -4019,7 +4053,13 @@ fn fly(
             let floor = w.world.surface_height(p, pos.y + 0.3, 0.4, &w.ground);
             if p.y <= floor {
                 p.y = floor;
-                b.velocity = Vec3::ZERO;
+                // (A big bird keeps walking for the first second or so of its step.)
+                let walking = animal.scale >= 1.4 && now < b.hop_at - 1.8;
+                b.velocity = if walking {
+                    Vec3::new(b.velocity.x, 0.0, b.velocity.z)
+                } else {
+                    Vec3::ZERO
+                };
             }
             let flat = Vec3::new(b.velocity.x, 0.0, b.velocity.z);
             if flat.length() > 0.1 {
@@ -4039,6 +4079,10 @@ fn fly(
             });
             if flock_up && mind.contagion_at.is_none() {
                 mind.contagion_at = Some(now + 0.05 + 0.3 * mind.random() as f64);
+            }
+            // A soaring bird sits a while, then goes up on its own.
+            if soars && now - mind.since > SOAR_SIT_S.0 + spread(seed, 1) as f64 * SOAR_SIT_S.1 {
+                mind.set(AnimalState::Flying, now);
             }
             if mind.contagion_at.is_some_and(|at| now >= at) {
                 mind.contagion_at = None;
@@ -4096,16 +4140,29 @@ fn fly(
                     return;
                 }
             } else {
-                // Climb to cruising height and circle home.
-                let cruise =
-                    floor + 12.0 + 4.0 * ((now * 0.3 + (seed >> 40) as f64 / 1024.0).sin());
-                acc.y += ((cruise - pos.y) as f32 * 1.5 - b.velocity.y).clamp(-8.0, 8.0);
-                let off = (pos - home).as_vec3();
+                // Climb to cruising height and circle home: a flock low and tight, a soaring
+                // bird high and wide, slowly (a thermal), drifting with it.
+                let phase = (seed >> 40) as f64 / 1024.0;
+                let (height, swing, wide) = if soars {
+                    (SOAR_HEIGHT_M, 12.0, SOAR_RADIUS_M)
+                } else {
+                    (12.0, 4.0, 14.0)
+                };
+                let cruise = floor + height + swing * ((now * 0.3 + phase).sin());
+                let climb = if soars { 0.5 } else { 1.5 };
+                acc.y += ((cruise - pos.y) as f32 * climb - b.velocity.y).clamp(-8.0, 8.0);
+                let center = if soars {
+                    let drift = now * 0.02 + phase;
+                    home + DVec3::new(drift.cos() * 25.0, 0.0, drift.sin() * 25.0)
+                } else {
+                    home
+                };
+                let off = (pos - center).as_vec3();
                 let flat = Vec3::new(off.x, 0.0, off.z);
                 let r = flat.length();
                 if r > 1.0 {
                     let tangent = Vec3::new(-flat.z, 0.0, flat.x) / r;
-                    acc += tangent * 2.0 - flat / r * (r - 14.0).max(-4.0) * 0.25;
+                    acc += tangent * 2.0 - flat / r * (r - wide).max(-4.0) * 0.25;
                 }
                 if let Some(tp) = mind.threat_pos
                     && calm < 3.0
@@ -4119,7 +4176,12 @@ fn fly(
                 if airborne < 0.8 {
                     acc.y += 10.0;
                 }
-                if airborne > 10.0 && calm > 8.0 {
+                let aloft = if soars {
+                    SOAR_FOR_S.0 + spread(seed, 2) * SOAR_FOR_S.1
+                } else {
+                    10.0
+                };
+                if airborne > aloft && calm > 8.0 {
                     let a = mind.random() * TAU;
                     let r = 8.0 * mind.random().sqrt();
                     let mut spot = home
@@ -4157,7 +4219,10 @@ fn fly(
                     * Quat::from_rotation_z(bank);
             }
             let flap_rate = if v.y > 0.5 || airborne < 1.5 {
-                18.0
+                if soars { 7.0 } else { 18.0 }
+            } else if soars {
+                // Gliding: a slow beat now and then.
+                1.2
             } else {
                 9.0
             };
@@ -4170,6 +4235,22 @@ fn fly(
             mind.set(AnimalState::Perched, now);
         }
     }
+}
+
+/// A bird coming in to land starts its landing (the body's `fly` off) this far from its spot.
+pub const LAND_FLARE_M: f64 = 2.5;
+
+/// A soaring bird (an eagle, a vulture) sits this long, s (least, plus up to), circles this
+/// high over the ground and this wide, and stays up this long.
+pub const SOAR_SIT_S: (f64, f64) = (20.0, 60.0);
+pub const SOAR_HEIGHT_M: f64 = 45.0;
+pub const SOAR_RADIUS_M: f32 = 40.0;
+pub const SOAR_FOR_S: (f32, f32) = (60.0, 120.0);
+
+/// 0..1, fixed for a seed and a salt.
+fn spread(seed: u64, salt: u64) -> f32 {
+    (engine_core::math::hash_u64(seed ^ salt.wrapping_mul(0x9e37_79b9_7f4a_7c15)) >> 40) as f32
+        / (1u64 << 24) as f32
 }
 
 /// When a wolf's or dog's jaws shut after its lunge starts (the animation module's
