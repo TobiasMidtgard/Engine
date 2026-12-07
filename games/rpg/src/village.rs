@@ -124,7 +124,7 @@ impl House {
         format!("household.{}", self.id)
     }
 
-    fn half(&self) -> (f64, f64) {
+    pub fn half(&self) -> (f64, f64) {
         (self.inner[0] * 0.5, self.inner[1] * 0.5)
     }
 
@@ -987,30 +987,15 @@ fn house(b: &mut Builder, h: &House) {
             stone(),
         );
     } else {
-        b.bx(
+        // An open fireplace in the back wall, a kept fire in it, its smoke up the chimney.
+        b.fireplace(
             &name("hearth"),
-            [hx - 1.3, 0.0, -hz],
-            [hx, 0.9, -hz + 0.75],
-            stone(),
-        );
-        b.deco(
-            &name("hearth fire"),
-            [hx - 1.05, 0.9, -hz + 0.05],
-            [hx - 0.25, 1.15, -hz + 0.5],
-            embers(),
-        );
-        b.deco(
-            &name("chimney breast"),
-            [hx - 1.2, 1.15, -hz],
-            [hx - 0.1, EAVES, -hz + 0.6],
-            stone(),
-        );
-        b.light(
-            &name("hearth glow"),
-            [hx - 0.65, 1.2, -hz + 1.1],
-            1100.0,
-            7.0,
-            [1.0, 0.52, 0.24],
+            [hx - 0.65, 0.0, -hz + 0.3],
+            Vec3::Z,
+            [0.9, 0.85, 0.6],
+            0.2,
+            EAVES,
+            [hx - 0.675, EAVES + 2.6, -hz + 0.2],
         );
         spot(
             b,
@@ -1595,11 +1580,11 @@ fn smithy(b: &mut Builder) {
         [-hx + 1.85, 0.85, -hz + 1.6],
         stone(),
     );
-    b.deco(
-        "westend forge coals",
-        [-hx + 0.55, 0.85, -hz + 0.7],
-        [-hx + 1.55, 0.93, -hz + 1.4],
-        StandardMaterial::hex(0x2a1208).with_emissive([1.0, 0.36, 0.08], 4.0),
+    b.forge_fire(
+        "westend forge fire",
+        [-hx + 1.05, 0.85, -hz + 1.05],
+        Vec3::Z,
+        [-hx + 1.05, h + rise + 1.4, -hz + 0.8],
     );
     b.deco(
         "westend forge hood",
@@ -1618,13 +1603,6 @@ fn smithy(b: &mut Builder) {
         [-hx + 1.9, 0.5, -hz + 0.55],
         [-hx + 2.6, 0.82, -hz + 1.05],
         StandardMaterial::hex(0x3a2418).with_roughness(0.8),
-    );
-    b.light(
-        "westend forge glow",
-        [-hx + 1.05, 1.2, -hz + 1.9],
-        4500.0,
-        8.0,
-        [1.0, 0.45, 0.16],
     );
     // The anvil on its stump, the smith's place before it.
     let (ax, az) = (-1.0, 0.1);
@@ -1925,6 +1903,71 @@ fn stand_in_stall(commands: &mut Commands, site: &Site, trade: &str, a_deg: f64)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every hearth burns: a kept fire in the farmhouse, the tavern, Halfbell's common house,
+    /// each cottage that has a hearth and the smithy's forge, each with its smoke going out at
+    /// the top of a chimney straight over it (no smoke into a roof or a room), and its front
+    /// turned away from the wall it stands against.
+    #[test]
+    fn every_hearth_burns_with_its_smoke_up_a_chimney() {
+        use engine::world::physics::{Collider, ColliderShape};
+        let mut app = valley(false);
+        let mut q = app.world.query::<(&Name, &Transform, &engine_fire::Flue)>();
+        let fires: Vec<(String, DVec3, Vec3, DVec3)> = q
+            .iter(&app.world)
+            .map(|(n, t, f)| {
+                let out = t.translation + (t.rotation * f.outlet).as_dvec3();
+                (n.to_string(), t.translation, t.rotation * Vec3::NEG_Z, out)
+            })
+            .collect();
+        let mut q = app.world.query::<(&Name, &Transform, &Collider)>();
+        let solid: Vec<(String, DVec3, Vec3)> = q
+            .iter(&app.world)
+            .filter_map(|(n, t, c)| match c.shape {
+                ColliderShape::Cuboid { half_extents } => {
+                    Some((n.to_string(), t.translation, half_extents))
+                }
+                _ => None,
+            })
+            .collect();
+        let named = |k: &str| fires.iter().filter(|f| f.0.contains(k)).count();
+        assert_eq!(named("farmhouse"), 1, "{fires:?}");
+        assert_eq!(named("tavern"), 1);
+        assert_eq!(named("halfbell"), 1);
+        assert_eq!(named("forge"), 1);
+        let cottages = HOUSES
+            .iter()
+            .filter(|h| !matches!(h.trade, Trade::Oven))
+            .count();
+        assert_eq!(
+            named("westend") - 1,
+            cottages,
+            "a fire in every cottage hearth"
+        );
+        for (name, at, front, out) in &fires {
+            // The chimney it smokes up: a solid stack whose top is the outlet.
+            let chimney = solid.iter().find(|(n, c, h)| {
+                n.contains("chimney")
+                    && (out.x - c.x).abs() <= f64::from(h.x) + 0.05
+                    && (out.z - c.z).abs() <= f64::from(h.z) + 0.05
+                    && (out.y - (c.y + f64::from(h.y))).abs() < 0.1
+            });
+            assert!(chimney.is_some(), "{name}: no chimney top at {out:.2}");
+            assert!(out.y - at.y > 2.5, "{name}: its chimney is too short");
+            assert!(
+                DVec2::new(out.x - at.x, out.z - at.z).length() < 1.0,
+                "{name}: the chimney isn't over the fire"
+            );
+            // A meter in front of it is clear of the fireplace's own stone: the room.
+            let ahead = *at + (*front * 1.0).as_dvec3() + DVec3::Y * 0.6;
+            let blocked = solid.iter().find(|(_, c, h)| {
+                (ahead.x - c.x).abs() < f64::from(h.x)
+                    && (ahead.y - c.y).abs() < f64::from(h.y)
+                    && (ahead.z - c.z).abs() < f64::from(h.z)
+            });
+            assert!(blocked.is_none(), "{name} faces into {blocked:?}");
+        }
+    }
 
     /// Every house's household and room names follow the people records' pattern, every
     /// house stands inside the flat pad (40 m round its middle) and clear of the others, and

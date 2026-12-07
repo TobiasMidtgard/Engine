@@ -44,6 +44,13 @@ const WALL_T: f64 = 0.6;
 const HOUSE_X: (f64, f64) = (5.0, YX - 0.25);
 const HOUSE_Z: (f64, f64) = (-7.0, 5.0);
 const HOUSE_H: f64 = 3.4;
+/// How high the common house's roof rises over its walls to the ridge, m.
+const ROOF_RISE: f64 = 2.6;
+
+/// The top of the common house's chimney, a meter over the ridge.
+fn chimney_top() -> f64 {
+    HOUSE_H + ROOF_RISE + 1.0
+}
 /// The stable along the north wall: x from..to, its open front's z.
 const STABLE_X: (f64, f64) = (-12.5, 3.5);
 const STABLE_FRONT: f64 = 6.8;
@@ -549,7 +556,7 @@ fn house(b: &mut Builder) {
     // The roof: two pitches with the ridge along z, gable ends of plaster and timber.
     let cx = (x0 + x1) * 0.5;
     let half = (x1 - x0) * 0.5 + 0.5;
-    let rise = 2.6;
+    let rise = ROOF_RISE;
     let a = (rise / half).atan() as f32;
     let len = (half * half + rise * rise).sqrt() as f32;
     for s in [-1.0_f32, 1.0] {
@@ -586,7 +593,7 @@ fn house(b: &mut Builder) {
     b.bx(
         "halfbell chimney",
         [x1 - 0.9, HOUSE_H, -1.6],
-        [x1 - 0.1, HOUSE_H + rise + 1.0, -0.4],
+        [x1 - 0.1, chimney_top(), -0.4],
         stone(),
     );
     // A sign over the door: the bell.
@@ -604,25 +611,16 @@ fn common_room(b: &mut Builder) {
     let (x0, x1) = HOUSE_X;
     let (_, z1) = HOUSE_Z;
     let back = x1 - 0.25;
-    // The hearth in the back wall, its fire and glow.
-    b.bx(
+    // The hearth in the back wall: an open fireplace with a kept fire, its smoke up the
+    // chimney.
+    b.fireplace(
         "halfbell hearth",
-        [back - 0.7, 0.0, -2.1],
-        [back, 1.4, 0.1],
-        stone(),
-    );
-    b.deco(
-        "halfbell hearth fire",
-        [back - 0.75, 0.06, -1.6],
-        [back - 0.6, 0.45, -0.4],
-        StandardMaterial::hex(0x2a1a10).with_emissive([1.0, 0.42, 0.12], 2.5),
-    );
-    b.light(
-        "halfbell hearth glow",
-        [back - 1.1, 0.6, -1.0],
-        1500.0,
-        8.0,
-        [1.0, 0.5, 0.22],
+        [back - 0.325, 0.0, -1.0],
+        Vec3::NEG_X,
+        [1.2, 0.95, 0.65],
+        0.5,
+        HOUSE_H,
+        [x1 - 0.5, chimney_top(), -1.0],
     );
     b.spot(
         "halfbell hearth spot",

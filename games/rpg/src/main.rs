@@ -186,6 +186,10 @@ fn main() {
             engine_npc::NpcPlugin,
             engine_script::ScriptPlugin,
             engine_audio::AudioPlugin,
+            // Kept fires in the hearths and the forge, their smoke up the chimneys; the
+            // tavern burning.
+            engine_fire::FirePlugin,
+            engine_smoke::SmokePlugin,
         ))
         .insert_resource(stage::Site::ALONE);
     } else {

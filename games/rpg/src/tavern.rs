@@ -728,9 +728,14 @@ fn roof(b: &mut Builder) {
     b.bx(
         "tavern chimney",
         [-HX - 0.4, HALL_TOP, -0.6],
-        [-HX + 0.6, eaves + rise + 1.0, 0.6],
+        [-HX + 0.6, chimney_top(), 0.6],
         stone(),
     );
+}
+
+/// The top of the chimney, a meter over the roof's ridge.
+fn chimney_top() -> f64 {
+    UPPER_TOP + 0.2 + (HZ + 0.6) * 40f64.to_radians().tan() + 1.0
 }
 
 /// Stone steps up the front to a landing at the door.
@@ -793,25 +798,16 @@ fn steps(b: &mut Builder) {
 /// Tables and benches, the hearth, the bar, the stair up.
 fn common_room(b: &mut Builder) {
     let y = HALL_Y;
-    // The hearth on the west wall, its fire, its glow.
-    b.bx(
+    // The hearth on the west wall: an open fireplace with a kept fire, its smoke up the
+    // chimney at the west end.
+    b.fireplace(
         "tavern hearth",
-        [-IX, y, -1.0],
-        [-6.05, HALL_TOP, 1.0],
-        stone(),
-    );
-    b.deco(
-        "tavern hearth fire",
-        [-6.1, y + 0.05, -0.45],
-        [-5.95, y + 0.45, 0.45],
-        StandardMaterial::hex(0x2a1a10).with_emissive([1.0, 0.42, 0.12], 2.5),
-    );
-    b.light(
-        "tavern hearth glow",
-        [-5.7, y + 0.6, 0.0],
-        1600.0,
-        7.0,
-        [1.0, 0.5, 0.22],
+        [-IX + 0.325, y, 0.0],
+        Vec3::X,
+        [1.2, 0.95, 0.65],
+        0.4,
+        HALL_TOP - y,
+        [-HX + 0.1, chimney_top(), 0.0],
     );
     for (x, z) in [(-1.6, -3.2), (-4.0, 1.7)] {
         b.light(

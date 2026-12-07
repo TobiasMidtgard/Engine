@@ -528,12 +528,23 @@ fn farmhouse(commands: &mut Commands) {
         },
         StandardMaterial::hex(0x7a3b2e).with_roughness(0.95),
     );
-    block(
-        commands,
+    // The hearth in the back corner: an open fireplace with a kept fire, its smoke up a
+    // chimney through the roof.
+    let mut b = crate::builder::Builder::at(commands, at(0.0, 0.2, 0.0));
+    b.fireplace(
         "farmhouse hearth",
-        at(3.3, 0.2 + 0.6, -2.4),
-        [1.2, 1.2, 0.9],
-        0.0,
+        [3.3, 0.0, -hd + f64::from(t) * 0.5 + 0.3],
+        Vec3::Z,
+        [0.85, 0.85, 0.6],
+        0.175,
+        eaves - 0.22,
+        // The chimney's top, 4.6 m over the ground (this frame is on the floor, 0.2 up).
+        [3.3, 4.4, -hd],
+    );
+    b.bx(
+        "farmhouse chimney",
+        [2.95, eaves - 0.2, -hd - 0.3],
+        [3.65, 4.6 - 0.2, -hd + 0.3],
         stone(),
     );
     commands.spawn((
@@ -544,16 +555,6 @@ fn farmhouse(commands: &mut Commands) {
             intensity_lm: 1800.0,
             range: 9.0,
             radius: 0.05,
-        },
-    ));
-    commands.spawn((
-        Name::new("farmhouse hearth glow"),
-        Transform::from_translation(at(3.3, 0.2 + 0.5, -1.8)),
-        PointLight {
-            color: [1.0, 0.5, 0.22],
-            intensity_lm: 1200.0,
-            range: 6.0,
-            radius: 0.2,
         },
     ));
     // The room and its door: indoors without a load.

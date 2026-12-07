@@ -540,7 +540,8 @@ fn steps() -> Vec<Step> {
         Step {
             name: "41_westend_smithy",
             // Ten o'clock: just inside the smithy's open front, the smith at the anvil, the
-            // forge glowing in the back corner, the bench and its tools on the right.
+            // forge's coals burning in the back corner under its bellows, the bench and its
+            // tools on the right.
             enter: |w| {
                 to_hour(w, 10.0);
                 at_lane(w, [22.8, -7.2], [-1.0, -0.87], 1.8, -0.2);
@@ -562,7 +563,7 @@ fn steps() -> Vec<Step> {
         Step {
             name: "43_westend_night",
             // Eleven at night inside the Lowes' house: four asleep in their beds along the
-            // wall, the hearth burning low.
+            // wall, the fire burning in the hearth.
             enter: |w| {
                 to_hour(w, 23.0);
                 at_house(w, "lowe", [2.6, 1.9], [-1.0, -0.6], 1.6, -0.3);
@@ -609,6 +610,33 @@ fn steps() -> Vec<Step> {
                 );
             },
             frames: 60,
+            check: None,
+        },
+        Step {
+            name: "46_westend_dusk",
+            // A quarter to seven in the evening: up the lane from its mouth at dusk, smoke from
+            // the cottages' chimneys going up against the sky.
+            enter: |w| {
+                to_hour(w, 18.75);
+                at_lane(w, [27.0, 0.0], [-1.0, -0.04], 6.5, 0.02);
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "47_westend_hearth",
+            // Half past eight: inside the Lowes' house, the fire in the open hearth lighting
+            // the room, the logs and the flames on them, the sooty back of the firebox.
+            enter: |w| {
+                to_hour(w, 20.5);
+                let Some(h) = crate::village::HOUSES.iter().find(|h| h.id == "lowe") else {
+                    return;
+                };
+                let (hx, hz) = h.half();
+                at_house(w, "lowe", [hx - 1.6, -hz + 3.0], [0.35, -1.0], 1.5, -0.12);
+                shoulder(w, 0.7, -0.12);
+            },
+            frames: 90,
             check: None,
         },
     ]

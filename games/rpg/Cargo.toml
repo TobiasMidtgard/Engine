@@ -25,6 +25,7 @@ engine_weather.workspace = true
 engine_foliage.workspace = true
 engine_npc.workspace = true
 engine_fire.workspace = true
+engine_smoke.workspace = true
 engine_script.workspace = true
 engine_audio.workspace = true
 # The world map reads the continent's files when the Valley isn't loaded (--yard).

@@ -4415,6 +4415,7 @@ dependencies = [
  "engine_physics",
  "engine_rpg",
  "engine_script",
+ "engine_smoke",
  "engine_softbody",
  "engine_ui",
  "engine_weather",

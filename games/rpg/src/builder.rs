@@ -14,6 +14,9 @@ use engine_rpg::WorldItem;
 
 use crate::stage::{block, mat, prop, stage_id};
 
+/// How far a fireplace's hearthstone stands over the floor, m (its firebox floor).
+pub const HEARTHSTONE_M: f64 = 0.12;
+
 pub(crate) fn stone() -> StandardMaterial {
     mat(MaterialPreset::Cobblestone, [0.66, 0.63, 0.58])
 }
@@ -372,6 +375,95 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
         if let Some(f) = flicker {
             e.insert(f);
         }
+    }
+
+    /// An open fireplace with a kept fire burning in it (`engine_fire::hearth`): a
+    /// hearthstone out into the room, stone cheeks either side of a firebox `opening`
+    /// ([width, height, depth]) `cheek` wide each, the chimney breast over it up to `top` (from
+    /// the floor), a sooty back, and the fire on the firebox floor with its smoke up the chimney
+    /// whose top is `chimney`. `at` is the middle of the firebox on the room's floor and `room`
+    /// the way into the room, both in this frame. Returns the fire (its light comes with it).
+    #[allow(clippy::too_many_arguments)]
+    pub fn fireplace(
+        &mut self,
+        name: &str,
+        at: [f64; 3],
+        room: Vec3,
+        opening: [f64; 3],
+        cheek: f64,
+        top: f64,
+        chimney: [f64; 3],
+    ) -> Entity {
+        let [w, h, d] = opening;
+        // The fireplace's own frame, the fire's too: its middle on the floor, the room to −Z.
+        let yaw = self.yaw + (-room.x).atan2(-room.z).to_degrees();
+        let o = self.p(at[0], at[1], at[2]);
+        let turn = Quat::from_rotation_y(yaw.to_radians());
+        let fire_at = o + DVec3::Y * HEARTHSTONE_M;
+        let outlet =
+            turn.inverse() * (self.p(chimney[0], chimney[1], chimney[2]) - fire_at).as_vec3();
+        let mut f = Builder {
+            c: &mut *self.c,
+            o,
+            yaw,
+        };
+        let (hw, hd, lift, out) = (w * 0.5, d * 0.5, HEARTHSTONE_M, w * 0.5 + cheek);
+        f.bx(
+            &format!("{name} hearthstone"),
+            [-out - 0.1, 0.0, -hd - 0.45],
+            [out + 0.1, lift, hd],
+            stone(),
+        );
+        for x in [-1.0, 1.0] {
+            let (a, b) = (x * hw, x * out);
+            f.bx(
+                &format!("{name} cheek"),
+                [a.min(b), lift, -hd - 0.05],
+                [a.max(b), lift + h, hd],
+                stone(),
+            );
+        }
+        f.bx(
+            &format!("{name} breast"),
+            [-out, lift + h, -hd - 0.05],
+            [out, top.max(lift + h + 0.2), hd],
+            stone(),
+        );
+        f.deco(
+            &format!("{name} soot"),
+            [-hw, lift, hd - 0.03],
+            [hw, lift + h, hd - 0.005],
+            StandardMaterial::hex(0x17120f).with_roughness(0.97),
+        );
+        self.c
+            .spawn((
+                engine_fire::hearth((w * 0.85) as f32, outlet),
+                Transform::from_translation(fire_at).with_rotation(turn),
+            ))
+            .insert(Name::new(format!("{name} fire")))
+            .id()
+    }
+
+    /// A smithy's forge fire (`engine_fire::forge`) on a forge's top at `at`, its front to
+    /// `room`, its smoke up the chimney whose top is `chimney` (this frame).
+    pub fn forge_fire(
+        &mut self,
+        name: &str,
+        at: [f64; 3],
+        room: Vec3,
+        chimney: [f64; 3],
+    ) -> Entity {
+        let yaw = self.yaw + (-room.x).atan2(-room.z).to_degrees();
+        let turn = Quat::from_rotation_y(yaw.to_radians());
+        let p = self.p(at[0], at[1], at[2]);
+        let outlet = turn.inverse() * (self.p(chimney[0], chimney[1], chimney[2]) - p).as_vec3();
+        self.c
+            .spawn((
+                engine_fire::forge(outlet),
+                Transform::from_translation(p).with_rotation(turn),
+            ))
+            .insert(Name::new(name.to_string()))
+            .id()
     }
 
     /// Something to pick up, kept in saves.
