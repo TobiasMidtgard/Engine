@@ -70,6 +70,10 @@ fn app(step: f64, time_scale: f32, aa: AntiAliasing) -> App {
         s.vignette = 0.0;
         s.bloom_intensity = 0.0;
         s.volumetric_fog = false;
+        // The streaks are measured by how bright they look: no local exposure holding the
+        // bright bar back.
+        s.local_exposure_highlights = 1.0;
+        s.local_exposure_shadows = 1.0;
     }
     app.world.resource_mut::<FogSettings>().density = 0.0;
     app.add_systems(Update, (spin, drive));

@@ -18,12 +18,17 @@ struct PostParams {
     // rgb: the sun's illuminance reaching the camera, pre-exposed; w: the luminance its disc
     // has in the image when nothing covers it, pre-exposed
     sun_light: vec4<f32>,
+    // Local exposure (`LocalExposure::uniform`): [0] the highlights' and shadows' scales and
+    // their knees (stops); [1] xy uv to the grid's uv, z w the grid's depth at log2 luminance
+    // 0 and per stop; [2] x the middle gray's log2, y 1 when on
+    local: array<vec4<f32>, 3>,
 };
 
 @group(0) @binding(0) var hdr_tex: texture_2d<f32>;
 @group(0) @binding(1) var post_sampler: sampler;
 @group(0) @binding(2) var<uniform> post: PostParams;
 @group(0) @binding(3) var bloom_tex: texture_2d<f32>;
+@group(0) @binding(4) var local_grid: texture_3d<f32>;
 
 fn agx_contrast(x: vec3<f32>) -> vec3<f32> {
     let x2 = x * x;
@@ -189,6 +194,29 @@ fn cas(c: vec3<f32>, n: vec3<f32>, s: vec3<f32>, e: vec3<f32>, w: vec3<f32>, amo
     return r / max(1.0 - r, vec3<f32>(1e-4));
 }
 
+// Local exposure (local_exposure.rs): the mean log luminance around the pixel among pixels
+// about as bright (the bilateral grid, sliced at the pixel's place and its own luminance) is
+// the base the pixel's detail sits on. A base beyond the knees over or under the middle gray
+// is pulled toward it by the scales; the detail stays. A pixel unlike its neighbors (a
+// flame's core in a dark room) is its own base.
+fn local_exposure(uv: vec2<f32>, c: vec3<f32>) -> vec3<f32> {
+    if (post.local[2].y <= 0.0) { return c; }
+    let log_l = log2(max(luminance(max(c, vec3<f32>(0.0))), 1e-10));
+    let at = vec3<f32>(uv * post.local[1].xy, log_l * post.local[1].w + post.local[1].z);
+    let g = textureSampleLevel(local_grid, post_sampler, at, 0.0).xy;
+    let base = mix(log_l, g.x / max(g.y, 1e-6), saturate(g.y * 20.0));
+    let d = base - post.local[2].x;
+    let knee_hi = post.local[0].z;
+    let knee_lo = post.local[0].w;
+    var pulled = d;
+    if (d > knee_hi) {
+        pulled = knee_hi + (d - knee_hi) * post.local[0].x;
+    } else if (d < -knee_lo) {
+        pulled = -knee_lo + (d + knee_lo) * post.local[0].y;
+    }
+    return c * exp2(pulled - d);
+}
+
 @fragment
 fn fs_tonemap(in: TonemapOut) -> @location(0) vec4<f32> {
     var c = sharpened(in.uv, post.params3.x);
@@ -208,6 +236,7 @@ fn fs_tonemap(in: TonemapOut) -> @location(0) vec4<f32> {
         let tint = vec3<f32>(1.0 + 0.1 * wb, 1.0, 1.0 - 0.1 * wb);
         c = c * tint * (luminance(c) / max(luminance(c * tint), 1e-6));
     }
+    c = local_exposure(in.uv, c);
     let mode = u32(post.params.x);
     var mapped: vec3<f32>;
     if (mode == 0u) {

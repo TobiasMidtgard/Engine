@@ -87,6 +87,7 @@ mod inline_materials;
 pub mod interiors;
 pub mod lamp_shadows;
 mod lens;
+pub mod local_exposure;
 pub mod material;
 pub mod material_library;
 pub mod mesh;

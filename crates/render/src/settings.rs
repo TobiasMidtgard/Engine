@@ -1006,6 +1006,15 @@ pub struct RenderSettings {
     pub bright_scene_exposure: f32,
     /// 0..1 loss of color in very dark areas (scotopic vision: moonlight looks blue-gray).
     pub night_desaturation: f32,
+    /// Local exposure (`crate::local_exposure`): how much of its brightness a bright part of
+    /// the picture keeps beyond 2 stops over the middle gray, in stops (1 all of it, off; 0.6
+    /// holds a window onto daylight 5 stops over at 3.8), its own detail kept. A sky 2 stops
+    /// over is left as it is. Not with no tonemapper. `ENGINE_LOCAL_EXPOSURE=on|off` overrides
+    /// both scales in any game.
+    pub local_exposure_highlights: f32,
+    /// As `local_exposure_highlights`, for the dark parts beyond 1 stop under the middle gray:
+    /// 0.8 lifts a corner 4 stops under it by 0.6 stops.
+    pub local_exposure_shadows: f32,
     /// Virtual geometry: dense opaque meshes are drawn as clusters whose level of detail and
     /// culling are picked on the GPU every frame (see `virtual_geometry`). Off = every mesh
     /// takes the regular instanced path.
@@ -1208,6 +1217,8 @@ impl Default for RenderSettings {
             interior_exposure_bias: 1.25,
             bright_scene_exposure: 2.0,
             night_desaturation: 0.7,
+            local_exposure_highlights: 0.6,
+            local_exposure_shadows: 0.8,
             virtual_geometry: true,
             virtual_geometry_min_triangles: 50_000,
             virtual_geometry_occlusion: true,
@@ -1323,6 +1334,18 @@ pub(crate) fn effective(world: &World) -> RenderSettings {
                 .max(crate::lamp_shadows::MAX_LAMP_SHADOWS as u32)
         } else {
             0
+        };
+    }
+    static LOCAL_EXPOSURE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    if let Some(on) = switch_from_env("ENGINE_LOCAL_EXPOSURE", &LOCAL_EXPOSURE) {
+        let d = RenderSettings::default();
+        (s.local_exposure_highlights, s.local_exposure_shadows) = if on {
+            (
+                s.local_exposure_highlights.min(d.local_exposure_highlights),
+                s.local_exposure_shadows.min(d.local_exposure_shadows),
+            )
+        } else {
+            (1.0, 1.0)
         };
     }
     static ROOM_DUST: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();

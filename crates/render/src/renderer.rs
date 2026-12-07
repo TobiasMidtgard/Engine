@@ -144,6 +144,8 @@ struct PostUniform {
     sun: [f32; 4],
     /// Its illuminance at the camera and its uncovered disc's luminance, both pre-exposed.
     sun_light: [f32; 4],
+    /// Local exposure (`LocalExposure::uniform`).
+    local: [[f32; 4]; 3],
 }
 
 #[repr(C)]
@@ -701,6 +703,8 @@ struct PostResources {
     tonemap_layout: wgpu::BindGroupLayout,
     tonemap_bind_group: wgpu::BindGroup,
     params: wgpu::Buffer,
+    /// The bilateral grid of the image's luminance the tonemap reads (local_exposure.rs).
+    local_exposure: crate::local_exposure::LocalExposure,
     bloom_layout: wgpu::BindGroupLayout,
     bloom_down: wgpu::RenderPipeline,
     bloom_up: wgpu::RenderPipeline,
@@ -4120,6 +4124,12 @@ impl Renderer {
             pass.draw(0..3, 0..1);
         }
 
+        // Local exposure's grid of the image the tonemap reads (local_exposure.rs).
+        if !mirror && crate::local_exposure::LocalExposure::on(&settings) {
+            self.perf.pass(&mut cpu, &mut encoder, "local exposure");
+            self.post.local_exposure.encode(&mut encoder);
+        }
+
         // Tonemap (not in a planar reflection's view either).
         self.perf.pass(&mut cpu, &mut encoder, "tonemap");
         if !mirror {
@@ -4612,6 +4622,7 @@ impl Renderer {
             ],
             sun: [0.0; 4],
             sun_light: [0.0; 4],
+            local: self.post.local_exposure.uniform(settings),
         };
         let u = sun_glare_params(u, settings, view, sun_camera);
         self.shared
@@ -5342,7 +5353,49 @@ fn create_post(
     surface_format: Option<wgpu::TextureFormat>,
 ) -> PostResources {
     let device = &shared.device;
-    let tonemap_layout = texture_sampler_layout(shared, "tonemap layout", true, true);
+    // The HDR image, its sampler, the parameters, bloom and local exposure's grid.
+    let tonemap_layout = {
+        use wgpu::ShaderStages as S;
+        let texture = |binding, view_dimension| {
+            layout_entry(
+                binding,
+                S::VERTEX_FRAGMENT,
+                wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension,
+                    multisampled: false,
+                },
+            )
+        };
+        shared.bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("tonemap layout"),
+            entries: &[
+                texture(0, wgpu::TextureViewDimension::D2),
+                layout_entry(
+                    1,
+                    S::VERTEX_FRAGMENT,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
+                layout_entry(
+                    2,
+                    S::VERTEX_FRAGMENT,
+                    wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                ),
+                texture(3, wgpu::TextureViewDimension::D2),
+                texture(4, wgpu::TextureViewDimension::D3),
+            ],
+        })
+    };
+    let local_exposure = crate::local_exposure::LocalExposure::new(
+        shared,
+        &targets.post().view,
+        targets.post().width,
+        targets.post().height,
+    );
     let bloom_layout = texture_sampler_layout(shared, "bloom layout", true, false);
     let blit_layout = texture_sampler_layout(shared, "blit layout", false, false);
 
@@ -5489,6 +5542,10 @@ fn create_post(
                 binding: 3,
                 resource: wgpu::BindingResource::TextureView(&targets.bloom[0].view),
             },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(local_exposure.view()),
+            },
         ],
     });
     let blit_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -5511,6 +5568,7 @@ fn create_post(
         tonemap_layout,
         tonemap_bind_group,
         params,
+        local_exposure,
         bloom_layout,
         bloom_down,
         bloom_up,
