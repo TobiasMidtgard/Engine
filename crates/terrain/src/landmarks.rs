@@ -252,6 +252,11 @@ const MAX_BUILDING: usize = 2;
 const MAX_PART_VERTICES: usize = 250_000;
 const MAX_CELL_VERTICES: usize = 900_000;
 
+/// Formations a square kilometer of hand-made ground holds at most (its density 1; see
+/// [`OverlayLandmarks`](crate::OverlayLandmarks)): enough that a road through tor country
+/// passes a few at every bend.
+const OVERLAY_PER_KM2: f64 = 2.5;
+
 /// The quadtree level whose nodes are about [`CELL_M`] across.
 fn level_for(map: &SurfaceMap) -> u8 {
     (map.root_size() / CELL_M).log2().round().clamp(0.0, 24.0) as u8
@@ -300,6 +305,30 @@ fn badlands(p: DVec3, seed: u64) -> f64 {
 fn smooth(e0: f64, e1: f64, x: f64) -> f64 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// A kind by its weight (arches, hoodoos, buttes, tors, ice spires; `roll` in 0..1), if any.
+fn choose_weighted(weights: &[f32; 5], roll: f64) -> Option<LandmarkKind> {
+    let kinds = [
+        LandmarkKind::Arch,
+        LandmarkKind::Hoodoos,
+        LandmarkKind::Butte,
+        LandmarkKind::Tor,
+        LandmarkKind::IceSpires,
+    ];
+    let total: f64 = weights.iter().map(|w| w.max(0.0) as f64).sum();
+    if total <= 0.0 {
+        return None;
+    }
+    let mut pick = roll * total;
+    for (kind, w) in kinds.into_iter().zip(weights) {
+        let w = w.max(0.0) as f64;
+        if pick < w {
+            return Some(kind);
+        }
+        pick -= w;
+    }
+    None
 }
 
 /// Which kind of formation suits the ground (`roll` in 0..1), if any.
@@ -365,9 +394,17 @@ fn sites_in(source: &ChunkSource, field: &LandmarkField, key: NodeKey, seed: u64
     let salt = ((key.face as u64) << 56) ^ ((key.level as u64) << 48) ^ 0x1A4D_3A4C;
     let rand = |i: u64, j: u64| cell_random(key.x as i64, key.y as i64, i as i64, seed, salt ^ j);
     let center = map.position(key.face, lo.x + s * 0.5, lo.y + s * 0.5, 0.0);
-    let expected = field.per_km2 * size * size / 1e6 * badlands(center, seed);
-    let count = expected.floor() as u64 + u64::from(rand(0, 1) < expected.fract());
     let shape = &source.shape;
+    // On hand-made ground that lets formations stand, a cell holds up to
+    // [`OVERLAY_PER_KM2`], thinned by the ground's own say at each spot.
+    let hand_made = shape.overlay_landmarks.is_some()
+        && shape.near_hand_made(center.normalize_or(DVec3::Y), CELL_M);
+    let expected = if hand_made {
+        OVERLAY_PER_KM2 * size * size / 1e6
+    } else {
+        field.per_km2 * size * size / 1e6 * badlands(center, seed)
+    };
+    let count = expected.floor() as u64 + u64::from(rand(0, 1) < expected.fract());
     let ground = |local: DVec3| -> Option<(DVec3, DVec3, Sample)> {
         let (dir, up, base) = map.locate(local)?;
         let s = source.sample(base, up, dir, 0.0);
@@ -382,10 +419,19 @@ fn sites_in(source: &ChunkSource, field: &LandmarkField, key: NodeKey, seed: u64
         if (shape.ocean && sample.height < 3.0) || sample.water > 0.05 || sample.lake > 0.0 {
             continue;
         }
-        if shape.near_hand_made(up, field.clearance_m) {
-            continue;
-        }
-        let Some(kind) = choose(field, &sample, rand(i, 4)) else {
+        let kind = if shape.near_hand_made(up, field.clearance_m) {
+            // The hand-made ground decides, where it has a say.
+            let Some(hint) = shape.overlay_landmarks_at(up, sample.height) else {
+                continue;
+            };
+            if rand(i, 9) >= hint.density as f64 {
+                continue;
+            }
+            choose_weighted(&hint.weights, rand(i, 4))
+        } else {
+            choose(field, &sample, rand(i, 4))
+        };
+        let Some(kind) = kind else {
             continue;
         };
         let (height_m, width_m) = size_of(kind, rand(i, 5), rand(i, 6));
@@ -2357,6 +2403,53 @@ mod tests {
         let at = pad.direction() * t.shape.radius_m;
         let near = landmarks_near(&t, at, 3_000.0);
         assert!(near.is_empty(), "{}", near.len());
+    }
+
+    #[test]
+    fn hand_made_ground_says_which_formations_stand_on_it() {
+        let pad = crate::FlatPad::default();
+        // Tors on the east half (world x > 0) of a hand-made ground, nothing on the west.
+        let t = PlanetTerrain::earthlike(7)
+            .with_pad(pad)
+            .with_overlay(30_000.0, 5_000.0, |x, z| {
+                300.0 + 20.0 * (x / 700.0).sin() + z * 0.0
+            })
+            .with_overlay_landmarks(|x, _| {
+                (x > 0.0).then_some(crate::OverlayLandmarks {
+                    weights: [0.0, 0.0, 0.0, 1.0, 0.0],
+                    density: 1.0,
+                })
+            });
+        let r = t.shape.radius_m;
+        let up = pad.direction();
+        let east = up.any_orthonormal_vector();
+        let mut found = Vec::new();
+        for k in 0..8 {
+            let a = k as f64 * std::f64::consts::TAU / 8.0;
+            let side = east * a.cos() + up.cross(east) * a.sin();
+            let at = (up * r + side * 12_000.0).normalize() * r;
+            found.extend(landmarks_near(&t, at, 3_000.0));
+        }
+        assert!(found.len() > 20, "{} formations", found.len());
+        for l in &found {
+            assert_eq!(l.kind, LandmarkKind::Tor);
+            // Only where the ground said they may stand.
+            assert!(
+                t.shape
+                    .overlay_landmarks_at(l.up, l.position.length() - r)
+                    .is_some()
+            );
+        }
+        // And none at all where it says none may: about half the ring is bare.
+        let bare = (0..8)
+            .filter(|&k| {
+                let a = k as f64 * std::f64::consts::TAU / 8.0;
+                let side = east * a.cos() + up.cross(east) * a.sin();
+                let at = (up * r + side * 12_000.0).normalize() * r;
+                landmarks_near(&t, at, 1_500.0).is_empty()
+            })
+            .count();
+        assert!((2..=6).contains(&bare), "{bare} of 8 spots bare");
     }
 
     #[test]

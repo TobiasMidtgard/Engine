@@ -191,6 +191,32 @@ impl PartialEq for OverlayWaterFn {
     }
 }
 
+/// Rock formations a hand-made ground allows at world `(x, z)` (see
+/// [`PlanetTerrain::with_overlay_landmarks`](crate::PlanetTerrain::with_overlay_landmarks)).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct OverlayLandmarks {
+    /// How likely each kind is: arches, hoodoos, buttes, tors, ice spires.
+    pub weights: [f32; 5],
+    /// How many stand here, 0..1 (1: about 2.5 a square kilometer).
+    pub density: f32,
+}
+
+/// [`OverlayLandmarks`] at world `(x, z)`, `None` where none may stand.
+#[derive(Clone)]
+pub struct OverlayLandmarksFn(pub Arc<dyn Fn(f64, f64) -> Option<OverlayLandmarks> + Send + Sync>);
+
+impl std::fmt::Debug for OverlayLandmarksFn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OverlayLandmarksFn")
+    }
+}
+
+impl PartialEq for OverlayLandmarksFn {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// The overlay's water at one direction, as the shape samples it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct WaterHere {
@@ -464,6 +490,10 @@ pub struct PlanetShape {
     /// [`PlanetTerrain::with_overlay_water`](crate::PlanetTerrain::with_overlay_water)).
     #[serde(skip)]
     pub overlay_water: Option<OverlayWaterFn>,
+    /// Rock formations on the hand-made ground (not saved; see
+    /// [`PlanetTerrain::with_overlay_landmarks`](crate::PlanetTerrain::with_overlay_landmarks)).
+    #[serde(skip)]
+    pub overlay_landmarks: Option<OverlayLandmarksFn>,
 }
 
 impl Default for PlanetShape {
@@ -507,6 +537,7 @@ impl PlanetShape {
             pads: Vec::new(),
             overlay: None,
             overlay_water: None,
+            overlay_landmarks: None,
         }
     }
 
@@ -551,6 +582,7 @@ impl PlanetShape {
             pads: Vec::new(),
             overlay: None,
             overlay_water: None,
+            overlay_landmarks: None,
         }
     }
 
@@ -600,6 +632,7 @@ impl PlanetShape {
             pads: Vec::new(),
             overlay: None,
             overlay_water: None,
+            overlay_landmarks: None,
         }
     }
 
@@ -620,6 +653,27 @@ impl PlanetShape {
                 .overlay
                 .as_ref()
                 .is_some_and(|o| o.near(dir, r, margin_m))
+    }
+
+    /// The formations the hand-made ground allows at planet-local direction `dir` (`h` above
+    /// sea level), if it is the overlay's there and it has any: `None` on a pad's ground, or
+    /// where the overlay has no say.
+    pub(crate) fn overlay_landmarks_at(&self, dir: DVec3, h: f64) -> Option<OverlayLandmarks> {
+        let f = self.overlay_landmarks.as_ref()?;
+        let r = self.radius_m;
+        if self
+            .pads
+            .iter()
+            .any(|p| great_circle(dir, p.direction(), r) < p.radius_m + p.blend_m * 3.0)
+        {
+            return None;
+        }
+        let (x, z, t) = self.overlay.as_ref()?.world_xz(dir, r, h)?;
+        // Fully the overlay's ground only: where it blends into the planet, neither decides.
+        if t < 0.999 {
+            return None;
+        }
+        (f.0)(x, z)
     }
 
     /// Whether planet-local direction `dir` lies inside a flat pad or the hand-made overlay

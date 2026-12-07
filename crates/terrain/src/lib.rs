@@ -48,8 +48,8 @@ pub use landmarks::{Landmark, LandmarkField, LandmarkKind, landmarks_near};
 pub use paint_map::{PaintMap, paint_footprint};
 pub use palette::TerrainPalette;
 pub use shape::{
-    Climate, FlatPad, HeightOverlay, OverlayPaintFn, OverlayWater, OverlayWaterFn, PlanetShape,
-    ShapeSample, dir_from_lat_lon, lat_lon_from_dir,
+    Climate, FlatPad, HeightOverlay, OverlayLandmarks, OverlayLandmarksFn, OverlayPaintFn,
+    OverlayWater, OverlayWaterFn, PlanetShape, ShapeSample, dir_from_lat_lon, lat_lon_from_dir,
 };
 pub use wear::{PathWear, TrailWalk, WearSettings, WornGround};
 pub use worlds::{WorldKind, WorldRecipe};
@@ -256,6 +256,21 @@ impl PlanetTerrain {
             Some(overlay) => overlay.paint = Some(std::sync::Arc::new(paint)),
             None => engine_core::log::warn!("with_overlay_paint needs with_overlay first"),
         }
+        self
+    }
+
+    /// Let rock formations ([`LandmarkField`]) stand on the hand-made ground of
+    /// [`with_overlay`](Self::with_overlay), which otherwise keeps them off: `landmarks(x, z)`
+    /// says which kinds suit world `(x, z)` (the frame of the height) and how many, or `None`
+    /// where none may stand (on roads, by rivers, in towns).
+    pub fn with_overlay_landmarks(
+        mut self,
+        landmarks: impl Fn(f64, f64) -> Option<OverlayLandmarks> + Send + Sync + 'static,
+    ) -> Self {
+        if self.shape.overlay.is_none() {
+            engine_core::log::warn!("with_overlay_landmarks needs with_overlay first");
+        }
+        self.shape.overlay_landmarks = Some(OverlayLandmarksFn(std::sync::Arc::new(landmarks)));
         self
     }
 
