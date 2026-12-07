@@ -1048,7 +1048,8 @@ const HELP: &str = "Quests: sqo (running quests and their objectives), sqs <ques
 getstage <quest>, setstage <quest> <stage>, startquest <quest>, completequest <quest>, \
 failquest <quest>, resetquest <quest>, setobjectivecompleted <quest> <n> [0|1], \
 movetoqt <quest> (to its target), roles <quest>, play <quest> (every path), live <quest> \
-[way] [speed] (play a way live, as a player would; live: how it goes; live stop). Facts: set \
+[way] [speed] (play a way live, as a player would; live: how it goes; live stop), film \
+<name> [speed] (play a film's quests live, filmed; film: how it goes; film stop; film list). Facts: set \
 <fact> <value>, get <fact>, facts [prefix]. World: event <kind> [key=value...], wait <hours>, \
 places, visit <place>, talk <entity>, events. Talk: walk <file> [node] (every way through), \
 lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends).";
@@ -1499,6 +1500,45 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
             }
             out
         }
+        "film" => match args.first().copied() {
+            None => crate::film::text(&call_api(world, "story.film", json!({}))?),
+            Some("stop") => {
+                call_api(world, "story.film", json!({"stop": true}))?;
+                "stopped".into()
+            }
+            Some("list") => {
+                let r = call_api(world, "story.film", json!({"list": true}))?;
+                format!(
+                    "films: {}",
+                    r["films"]
+                        .as_array()
+                        .map(|a| a
+                            .iter()
+                            .filter_map(Json::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", "))
+                        .unwrap_or_default()
+                )
+            }
+            Some(name) => {
+                let mut a = json!({"film": name});
+                if let Some(s) = args.get(1).and_then(|v| v.parse::<f64>().ok()) {
+                    a["speed"] = json!(s);
+                }
+                let r = call_api(world, "story.film", a)?;
+                format!(
+                    "filming {name}: {} (film: how it goes; film stop)",
+                    r["parts"]
+                        .as_array()
+                        .map(|a| a
+                            .iter()
+                            .filter_map(Json::as_str)
+                            .collect::<Vec<_>>()
+                            .join(" ➡ "))
+                        .unwrap_or_default()
+                )
+            }
+        },
         "live" => match args.first().copied() {
             None => {
                 let s = call_api(world, "story.live", json!({}))?;

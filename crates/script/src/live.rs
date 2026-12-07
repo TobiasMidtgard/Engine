@@ -249,6 +249,25 @@ impl LiveRun {
             .unwrap_or_default()
     }
 
+    /// What it is doing now, as what and to whom (a role's filling): "go", "fight" (going
+    /// for someone it then kills), "talk", "use", "kill", "wait_dead", "wait" or "do".
+    pub fn doing_what(&self, world: &World) -> Option<(&'static str, String)> {
+        let (s, _, _) = self.current.as_ref()?;
+        let kills = |t: &str| matches!(self.steps.front(), Some(Step::Kill { target } | Step::WaitDead { target }) if target == t);
+        let who = |n: &str| name_for(world, &self.quest, n);
+        Some(match s {
+            Step::Go { target, .. } if kills(target) => ("fight", who(target)),
+            Step::Go { target, .. } => ("go", who(target)),
+            Step::Talk { owner, .. } => ("talk", who(owner)),
+            Step::Use { target } => ("use", who(target)),
+            Step::Kill { target } => ("kill", who(target)),
+            Step::WaitDead { target } => ("wait_dead", who(target)),
+            Step::WaitFact { name, .. } => ("wait", name.clone()),
+            Step::WaitEvent { ev, .. } => ("wait", ev.kind.clone()),
+            Step::Do(_) => ("do", String::new()),
+        })
+    }
+
     pub fn to_json(&self) -> Json {
         json!({
             "quest": self.quest,

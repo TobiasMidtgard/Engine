@@ -10416,10 +10416,14 @@ pub fn jobs_shots(dir: String) -> ShotScript {
 }
 
 /// Stand-in bodies for the people a stage brings in (Kit Fenn, the grey coats), stood on the
-/// ground when brought in at its height; the dead lie down.
+/// ground when brought in at its height; the dead lie down. Anyone NPC AI already gives a body
+/// (the wolves, the rat) keeps theirs.
 fn dress(world: &mut World) {
     let bare: Vec<(Entity, String)> = world
-        .query_filtered::<(Entity, &Name, &engine_script::quest_do::QuestSpawned), Without<MeshRenderer>>()
+        .query_filtered::<(Entity, &Name, &engine_script::quest_do::QuestSpawned), (
+            Without<MeshRenderer>,
+            Without<engine_npc::StandIn>,
+        )>()
         .iter(world)
         .filter(|(_, _, q)| !q.prop)
         .map(|(e, n, _)| (e, n.as_str().to_string()))
@@ -11130,7 +11134,7 @@ fn story_courtyard(
         .parent()
         .map(|p| p.join("rpg").join("scripts"))
         .unwrap_or_default();
-    for folder in ["quests", "dialogue", "places", "actors"] {
+    for folder in ["quests", "dialogue", "places", "actors", "films"] {
         copy_dir(&from.join(folder), &root.join(folder));
     }
     let path = root.join("places/valley.places");
@@ -11357,6 +11361,15 @@ fn live_director(
     dir: String,
     moments: Vec<LiveMoment>,
 ) -> impl Fn(&mut World, &mut Editor) + Send + Sync + 'static {
+    live_director_at(dir, moments, "live panel a_rat_in_the_cellar")
+}
+
+/// [`live_director`], with the Story tab's side panel kept on `panel` (a `drawn_at` key).
+fn live_director_at(
+    dir: String,
+    moments: Vec<LiveMoment>,
+    panel: &'static str,
+) -> impl Fn(&mut World, &mut Editor) + Send + Sync + 'static {
     // (the moment, frames left before the shot, frames left after it).
     let state = std::sync::Arc::new(std::sync::Mutex::new((0usize, None::<u32>, None::<u32>)));
     let shots_dir = std::path::PathBuf::from(&dir);
@@ -11405,8 +11418,7 @@ fn live_director(
                             *cam = crate::camera::EditorCamera::looking(fwd);
                         }
                     }
-                    world.resource_mut::<crate::story::StoryTab>().scroll_to =
-                        Some("live panel a_rat_in_the_cellar".into());
+                    world.resource_mut::<crate::story::StoryTab>().scroll_to = Some(panel.into());
                     if m.name.is_empty() {
                         // Only a camera move: on to the next moment.
                         st.0 += 1;
@@ -11989,6 +12001,439 @@ pub fn run_away_shots(dir: String) -> ShotScript {
         wide,
         moments,
     )
+}
+
+/// The Valley opening laid out round the starter courtyard for the film shots: the tavern in
+/// the courtyard as for the live shots, the farm and its fold off to the west, and the Bell
+/// Road running south past Halfbell to the Burnt Mill (the real Valley is kilometres across;
+/// the live run would put the player there at each cut, and there is nothing to film between).
+const FILM_PLACES: [(&str, [f64; 3], f64); 30] = [
+    ("farm", [-34.0, 0.88, 26.0], 10.0),
+    ("sheepfold", [-46.0, 0.88, 38.0], 6.0),
+    ("village", [-18.0, 0.88, 12.0], 6.0),
+    ("village_well", [-18.0, 0.88, 12.0], 2.0),
+    ("tavern", [0.0, 0.88, 0.0], 9.0),
+    ("tavern.common", [0.0, 0.88, 1.0], 6.0),
+    ("tavern.door", [-1.5, 0.88, 6.0], 1.5),
+    ("tavern.hearth", [2.6, 0.88, -0.4], 1.5),
+    ("tavern.back", [0.0, 0.88, -4.6], 2.0),
+    ("tavern.kitchen", [6.5, 0.88, 2.5], 2.0),
+    ("tavern.rooms", [0.0, 3.6, 0.0], 5.0),
+    ("tavern.cellar", [9.5, 0.88, -2.0], 2.5),
+    ("tavern.coal_store", [11.0, 0.88, -5.0], 1.4),
+    ("river_bank", [13.0, 0.88, -10.0], 3.0),
+    ("river_road", [9.0, 0.88, -18.0], 4.0),
+    ("ditch", [24.0, 0.88, -36.0], 3.0),
+    ("halfbell", [10.0, 0.88, -52.0], 10.0),
+    ("halfbell.yard", [6.0, 0.88, -52.0], 5.0),
+    ("halfbell.common", [16.0, 0.88, -53.0], 3.0),
+    ("halfbell.stable", [5.0, 0.88, -46.0], 3.0),
+    ("halfbell.bunks", [16.0, 0.88, -58.0], 2.0),
+    ("bell_road", [30.0, 0.88, -72.0], 12.0),
+    ("burnt_mill", [46.0, 0.88, -94.0], 10.0),
+    ("mill.trough", [39.0, 0.88, -86.0], 2.0),
+    ("mill.yard", [44.0, 0.88, -93.0], 5.0),
+    ("mill.wheelhouse", [53.0, 0.88, -97.0], 3.0),
+    ("mill.floor", [49.0, 3.6, -95.0], 3.0),
+    ("mill.cellar", [49.0, 0.88, -96.0], 3.0),
+    ("bell_road_south", [64.0, 0.88, -122.0], 8.0),
+    ("woodline", [-60.0, 0.88, -40.0], 12.0),
+];
+
+/// What the film's director is shooting now.
+fn film_shot(world: &World) -> Option<engine_script::film::ShotLog> {
+    world
+        .get_resource::<engine_script::film::Filming>()
+        .and_then(engine_script::film::Filming::shot_now)
+}
+
+/// The film's shot is `idioms`' (any of them) and has been held `secs`.
+fn film_held(world: &World, idioms: &[&str], secs: f64) -> bool {
+    let clock = world
+        .get_resource::<engine_script::film::Filming>()
+        .map_or(0.0, |f| f.clock);
+    film_shot(world).is_some_and(|s| idioms.contains(&s.idiom) && clock - s.t >= secs)
+}
+
+/// Where the film's camera is: the scene view looks through it.
+fn film_pose(world: &mut World) -> (DVec3, DVec3) {
+    film_shot(world).map_or(
+        (DVec3::new(-30.0, 14.0, 40.0), DVec3::new(-40.0, 0.9, 30.0)),
+        |s| (DVec3::from_array(s.from), DVec3::from_array(s.at)),
+    )
+}
+
+/// The conversation and speaker of the first over-the-shoulder shot taken.
+static FILM_FIRST_OTS: std::sync::Mutex<Option<(u64, String, i8)>> = std::sync::Mutex::new(None);
+
+/// A block of the miniature valley: a box of `size` at `at` (its middle), solid so that the
+/// director's clear shots go round it.
+fn film_block(
+    world: &mut World,
+    editor: &mut Editor,
+    name: &str,
+    at: DVec3,
+    size: Vec3,
+    yaw: f32,
+    material: StandardMaterial,
+) {
+    let mesh = MeshRenderer::new(
+        Shape::Cuboid {
+            size: size.to_array(),
+        },
+        material,
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        name.into(),
+        vec![
+            (
+                "MeshRenderer",
+                serde_json::to_value(mesh).unwrap_or_default(),
+            ),
+            (
+                "RigidBody",
+                serde_json::to_value(engine::world::physics::RigidBody::fixed())
+                    .unwrap_or_default(),
+            ),
+            (
+                "Collider",
+                serde_json::to_value(engine::world::physics::Collider::cuboid(size * 0.5))
+                    .unwrap_or_default(),
+            ),
+        ],
+        Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw)),
+    );
+}
+
+/// The miniature valley round the courtyard: grass to the horizon, the farmhouse and the
+/// fold's fence, the roads, Halfbell's inn and stable, the Burnt Mill's black walls.
+fn film_valley(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    let ground = MeshRenderer::new(
+        Shape::Plane {
+            size: [420.0, 420.0],
+            subdivisions: 1,
+        },
+        preset(MaterialPreset::Grass),
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        "Valley ground".into(),
+        vec![(
+            "MeshRenderer",
+            serde_json::to_value(ground).unwrap_or_default(),
+        )],
+        Transform::from_translation(DVec3::new(10.0, -0.03, -40.0)),
+    );
+    // Roads: from the courtyard down to the river road, on past Halfbell and the mill.
+    let road = [
+        (DVec3::new(-26.0, 0.0, 19.0), DVec3::new(-6.0, 0.0, 6.0)),
+        (DVec3::new(9.0, 0.0, -18.0), DVec3::new(9.0, 0.0, -48.0)),
+        (DVec3::new(12.0, 0.0, -56.0), DVec3::new(39.0, 0.0, -86.0)),
+        (DVec3::new(48.0, 0.0, -100.0), DVec3::new(64.0, 0.0, -122.0)),
+    ];
+    for (i, (a, b)) in road.into_iter().enumerate() {
+        let d = b - a;
+        let mid = (a + b) * 0.5;
+        let yaw = (d.x).atan2(d.z) as f32;
+        let strip = MeshRenderer::new(
+            Shape::Cuboid {
+                size: [3.2, 0.04, d.length() as f32],
+            },
+            preset(MaterialPreset::Gravel),
+        );
+        editor::spawn_with(
+            world,
+            editor,
+            format!("Road {}", i + 1),
+            vec![(
+                "MeshRenderer",
+                serde_json::to_value(strip).unwrap_or_default(),
+            )],
+            Transform::from_translation(mid + DVec3::Y * 0.0)
+                .with_rotation(Quat::from_rotation_y(yaw)),
+        );
+    }
+    let fold = DVec3::new(-46.0, 0.0, 38.0);
+    for (k, (off, len, yaw)) in [
+        (DVec3::new(0.0, 0.5, -5.0), 10.0, 0.0),
+        (DVec3::new(0.0, 0.5, 5.0), 10.0, 0.0),
+        (
+            DVec3::new(-5.0, 0.5, 0.0),
+            10.0,
+            std::f32::consts::FRAC_PI_2,
+        ),
+        (DVec3::new(5.0, 0.5, -2.5), 5.0, std::f32::consts::FRAC_PI_2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        film_block(
+            world,
+            editor,
+            &format!("Fold fence {}", k + 1),
+            fold + off,
+            Vec3::new(len, 1.0, 0.2),
+            yaw,
+            preset(MaterialPreset::WoodPlanks),
+        );
+    }
+    let blocks = [
+        (
+            "Farmhouse",
+            DVec3::new(-38.0, 2.0, 18.0),
+            Vec3::new(7.0, 4.0, 5.0),
+            0.3,
+            MaterialPreset::Plaster,
+        ),
+        (
+            "Farmhouse roof",
+            DVec3::new(-38.0, 4.4, 18.0),
+            Vec3::new(7.6, 0.8, 5.6),
+            0.3,
+            MaterialPreset::Bark,
+        ),
+        (
+            "Halfbell inn",
+            DVec3::new(19.0, 2.5, -53.0),
+            Vec3::new(6.0, 5.0, 9.0),
+            0.0,
+            MaterialPreset::Plaster,
+        ),
+        (
+            "Halfbell roof",
+            DVec3::new(19.0, 5.4, -53.0),
+            Vec3::new(6.6, 0.8, 9.6),
+            0.0,
+            MaterialPreset::Bark,
+        ),
+        (
+            "Halfbell stable",
+            DVec3::new(2.0, 1.6, -44.0),
+            Vec3::new(5.0, 3.2, 4.0),
+            0.0,
+            MaterialPreset::WoodPlanks,
+        ),
+        (
+            "Mill walls",
+            DVec3::new(51.0, 3.0, -96.0),
+            Vec3::new(7.0, 6.0, 6.0),
+            0.4,
+            MaterialPreset::Bark,
+        ),
+        (
+            "Mill wheelhouse",
+            DVec3::new(56.0, 1.8, -99.0),
+            Vec3::new(3.0, 3.6, 3.0),
+            0.4,
+            MaterialPreset::Rock,
+        ),
+        (
+            "Mill trough",
+            DVec3::new(39.0, 0.4, -84.0),
+            Vec3::new(2.4, 0.8, 0.9),
+            0.2,
+            MaterialPreset::WoodPlanks,
+        ),
+    ];
+    for (name, at, size, yaw, p) in blocks {
+        film_block(world, editor, name, at, size, yaw, preset(p));
+    }
+    // What the Bell Road's ways use at the mill (as the game's own props).
+    editor::spawn_with(
+        world,
+        editor,
+        "Wheel beam".into(),
+        vec![(
+            "Interactable",
+            json!({"verb": "Use", "reach_m": 2.0, "offset": [0.0, 1.0, 0.0], "enabled": true}),
+        )],
+        Transform::from_translation(DVec3::new(53.0, 0.88, -97.0)),
+    );
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script film`: the Valley opening filmed
+/// as it is played (story.film, round 32, research §37). The three quests are played live one
+/// after the other in a miniature valley round the courtyard, and the director picks the
+/// shots; the scene view looks through its camera (🎥 Watch). Shots are taken as the director
+/// takes each kind of shot, and the editor quits after the last, on the film's shot list.
+pub fn film_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &FILM_PLACES);
+            film_valley(world, editor);
+            // The courtyard's lamp post stands in the common room the conversations are
+            // filmed in: over by the wall instead.
+            let lamp: Vec<Entity> = world
+                .query::<(Entity, &Name)>()
+                .iter(world)
+                .filter(|(_, n)| n.as_str() == "Lamp post")
+                .map(|(e, _)| e)
+                .collect();
+            for e in lamp {
+                if let Some(mut t) = world.get_mut::<Transform>(e) {
+                    t.translation = DVec3::new(6.4, 0.0, -5.2);
+                }
+            }
+            // The player starts at the farm, where the wolves come at dawn.
+            let me = live_player_at(world);
+            let player = engine_script::quest_world::player(world);
+            if let (Some(_), Some(p)) = (me, player)
+                && let Some(mut t) = world.get_mut::<Transform>(p)
+            {
+                t.translation = DVec3::new(-30.0, 0.88, 24.0);
+            }
+        }
+    };
+    let go = |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        // A clock standing still on a June evening, past the hour the courier comes (18:00;
+        // a clock that doesn't move can't be waited on).
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(0, 18.4)
+        });
+        *FILM_FIRST_OTS.lock().unwrap() = None;
+        world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+            tab.film_watch = true;
+            tab.film_speed = 2.0;
+            tab.scroll_to = Some("film panel".into());
+            if let Err(e) = call_api(world, "story.film", json!({"film": "opening", "speed": 2})) {
+                engine::core::log::warn!("film shots: {e}");
+            }
+        });
+    };
+    let moments = vec![
+        LiveMoment {
+            name: "r32_01_going_for_a_wolf",
+            when: |w| film_held(w, &["fight"], 0.8),
+            camera: film_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r32_02_arriving",
+            when: |w| film_held(w, &["establish"], 1.2),
+            camera: film_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r32_03_a_conversation_opens",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.2)
+                    && film_shot(w).is_some_and(|s| s.who.is_empty())
+            },
+            camera: film_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r32_04_over_the_shoulder",
+            when: |w| {
+                let Some(s) = film_shot(w) else {
+                    return false;
+                };
+                let ok = film_held(w, &["talk", "scene"], 1.2)
+                    && !s.who.is_empty()
+                    && s.who != "@player";
+                if ok {
+                    *FILM_FIRST_OTS.lock().unwrap() = Some((s.run, s.who.clone(), s.side));
+                }
+                ok
+            },
+            camera: film_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r32_05_the_other_one_answers",
+            when: |w| {
+                let Some(s) = film_shot(w) else {
+                    return false;
+                };
+                let first = FILM_FIRST_OTS.lock().unwrap().clone();
+                film_held(w, &["talk", "scene"], 1.2)
+                    && !s.who.is_empty()
+                    && s.who != "@player"
+                    && first.is_some_and(|(_, who, _)| who != s.who)
+            },
+            camera: film_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r32_06_the_tavern_burns",
+            when: |w| film_held(w, &["moment"], 1.6),
+            camera: film_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r32_07_on_the_bell_road",
+            when: |w| {
+                film_held(w, &["establish"], 1.5)
+                    && film_shot(w).is_some_and(|s| s.who == "halfbell")
+            },
+            camera: film_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r32_08_at_the_burnt_mill",
+            when: |w| {
+                w.get_resource::<engine_script::film::Filming>()
+                    .is_some_and(|f| f.part >= 2)
+                    && film_held(w, &["talk", "scene", "fight", "moment"], 1.2)
+                    && live_player_at(w).is_some_and(|p| p.z < -78.0)
+            },
+            camera: film_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r32_09_the_shot_list",
+            when: |w| {
+                w.get_resource::<engine_script::film::Filming>()
+                    .is_some_and(|f| f.ended || f.failure.is_some())
+            },
+            camera: film_pose,
+            layout: story_layout,
+        },
+    ];
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "film panel"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(-20.0, 16.0, 46.0), DVec3::new(-38.0, 0.9, 28.0)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(10),
+        Step::Shot("r32_00_the_film_begins"),
+    ];
+    for _ in 0..4200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
 }
 
 /// The quest map shots' layout: the Story tab alone.

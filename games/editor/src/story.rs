@@ -48,6 +48,7 @@ use egui::{
 use engine::core::registry::call_api;
 use engine::prelude::*;
 use engine_script::Script;
+use engine_script::film::Filming;
 use engine_script::lines::{LineProblem, LineRow};
 use engine_script::live::LiveRun;
 use engine_script::spots::{SpotChoice, SpotChoices, SpotView, StorySpot};
@@ -167,6 +168,11 @@ pub struct StoryTab {
     pub lines_speaker: String,
     pub lines_status: String,
     pub lines_here: bool,
+    /// 🎬 Films: how fast a film plays, whether the scene view watches through its camera,
+    /// and the film files (read again every few seconds).
+    pub film_speed: f64,
+    pub film_watch: bool,
+    films: (Vec<String>, f64),
 }
 
 /// What the Story tab's middle shows.
@@ -210,6 +216,9 @@ impl Default for StoryTab {
             lines_speaker: String::new(),
             lines_status: String::new(),
             lines_here: false,
+            film_speed: 1.0,
+            film_watch: true,
+            films: (Vec::new(), 0.0),
         }
     }
 }
@@ -2214,6 +2223,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     walk_plan(ui, world, editor, tab);
     facts(ui, world, tab);
     ui.add_space(8.0);
+    film_panel(ui, world, editor, tab, playing);
     quests(ui, world, tab, playing);
     ui.add_space(8.0);
     story_console(ui, world, tab, playing);
@@ -2829,6 +2839,367 @@ fn facts(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
 fn parse_value(text: &str) -> Value {
     let t = text.trim();
     serde_json::from_str(t).unwrap_or_else(|_| json!(t))
+}
+
+/// A director's idiom's colour in the shot strip.
+fn idiom_color(idiom: &str) -> Color32 {
+    match idiom {
+        "talk" => OPTION,
+        "scene" => SPEAKER,
+        "fight" => ERROR,
+        "establish" => FACT,
+        "leave" | "let_go" => GROUP_LINE,
+        "moment" => WHEN,
+        "travel" => JUMP,
+        _ => COMMENT,
+    }
+}
+
+/// What a film's idiom is called in the panel.
+fn idiom_name(idiom: &str) -> &'static str {
+    match idiom {
+        "talk" => "talk",
+        "scene" => "scene",
+        "fight" => "fight",
+        "establish" => "arrival",
+        "leave" => "leaving",
+        "let_go" => "let go",
+        "moment" => "moment",
+        "travel" => "walking",
+        _ => "standing",
+    }
+}
+
+/// A film as the panel shows it (read once a frame).
+struct FilmState {
+    title: String,
+    parts: Vec<(String, String)>,
+    part: usize,
+    playing: bool,
+    ended: bool,
+    failure: Option<String>,
+    clock: f64,
+    shot: Option<engine_script::film::ShotLog>,
+    shots: Vec<engine_script::film::ShotLog>,
+    cues: Vec<engine_script::film::Cue>,
+    log: Vec<(f64, String)>,
+}
+
+impl FilmState {
+    fn of(f: &Filming) -> Self {
+        Self {
+            title: if f.film.title.is_empty() {
+                f.name.clone()
+            } else {
+                f.film.title.clone()
+            },
+            parts: f
+                .film
+                .parts
+                .iter()
+                .map(|p| (p.quest.clone(), p.title.clone()))
+                .collect(),
+            part: f.part,
+            playing: f.playing,
+            ended: f.ended,
+            failure: f.failure.clone(),
+            clock: f.clock,
+            shot: f.shot_now(),
+            shots: f.shots.clone(),
+            cues: f.cues.clone(),
+            log: f.log.iter().rev().take(8).rev().cloned().collect(),
+        }
+    }
+}
+
+/// 🎬 Films: the film files (`films/*.film`), each ▶ played and filmed (story.film, research
+/// §37): its quests live one after the other as they chain, the shot being taken and why, the
+/// shot list as a strip coloured by idiom (hover for each shot), its cues and log. 🎥 Watch
+/// keeps the scene view on the film's camera while it plays.
+fn film_panel(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    editor: &mut Editor,
+    tab: &mut StoryTab,
+    playing: bool,
+) {
+    let now = editor::now(world);
+    if now >= tab.films.1 {
+        let root = engine_script::scripts_root(world);
+        tab.films = (engine_script::film::list(&root), now + 2.0);
+    }
+    let state = world
+        .get_resource::<Filming>()
+        .filter(|f| !f.film.parts.is_empty())
+        .map(FilmState::of);
+    if tab.films.0.is_empty() && state.is_none() {
+        return;
+    }
+    heading(ui, "🎬 Films");
+    let mut start: Option<String> = None;
+    let mut stop = false;
+    let r = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1a, 0x18, 0x22))
+        .stroke(egui::Stroke::new(
+            1.0,
+            match &state {
+                Some(v) if v.failure.is_some() => ERROR,
+                Some(v) if v.playing => NOW,
+                _ => Color32::from_rgb(0x3a, 0x34, 0x4a),
+            },
+        ))
+        .corner_radius(4.0)
+        .inner_margin(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                for name in &tab.films.0 {
+                    let b = ui
+                        .add_enabled(
+                            playing,
+                            egui::Button::new(RichText::new(format!("▶ {name}")).small()),
+                        )
+                        .on_hover_text(
+                            "Play the film's quests live one after the other, filmed by the \
+                             director",
+                        )
+                        .on_disabled_hover_text("Press ▶ Play first: a film plays in the game");
+                    if b.clicked() {
+                        start = Some(name.clone());
+                    }
+                }
+                ui.separator();
+                for x in [1.0, 2.0, 4.0] {
+                    let on = (tab.film_speed - x).abs() < 0.01;
+                    if ui
+                        .selectable_label(on, RichText::new(format!("{x}×")).small())
+                        .on_hover_text("How fast the film plays (walking, reading)")
+                        .clicked()
+                    {
+                        tab.film_speed = x;
+                    }
+                }
+                ui.checkbox(&mut tab.film_watch, RichText::new("🎥 Watch").small())
+                    .on_hover_text("The scene view looks through the film's camera while it plays");
+            });
+            let Some(v) = &state else {
+                ui.label(theme::dim(
+                    "A film plays quests live, one after the other, and a director picks the \
+                     shots: two-shots and over the shoulder from one side of the line, fights, \
+                     arrivals, people let go unseen, walking.",
+                ));
+                return;
+            };
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                let (head, color) = match (&v.failure, v.ended, v.playing) {
+                    (Some(_), _, _) => (format!("✖ {}", v.title), ERROR),
+                    (_, true, _) => (format!("🏁 {}", v.title), NOW),
+                    (_, _, true) => (format!("🎬 {}", v.title), NOW),
+                    _ => (format!("■ {}", v.title), theme::TEXT_DIM),
+                };
+                ui.label(RichText::new(head).small().strong().color(color));
+                ui.label(
+                    RichText::new(format!(
+                        "part {} of {} · {} shots · {:.0} s",
+                        (v.part + 1).min(v.parts.len()),
+                        v.parts.len(),
+                        v.shots.len(),
+                        v.clock
+                    ))
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if v.playing && ui.small_button("■ Stop").clicked() {
+                        stop = true;
+                    }
+                });
+            });
+            for (i, (quest, title)) in v.parts.iter().enumerate() {
+                let (mark, color) = if i < v.part || v.ended {
+                    ("✔", NOW)
+                } else if i == v.part && v.playing {
+                    ("▶", PICKED)
+                } else if i == v.part && v.failure.is_some() {
+                    ("✖", ERROR)
+                } else {
+                    ("○", theme::TEXT_DIM)
+                };
+                let name = if title.is_empty() { quest } else { title };
+                ui.label(
+                    RichText::new(format!("{mark} {name}  ({quest})"))
+                        .small()
+                        .color(color),
+                );
+            }
+            if let Some(s) = &v.shot {
+                ui.label(
+                    RichText::new(format!(
+                        "🎥 {} on {}: {}",
+                        idiom_name(s.idiom),
+                        if s.who == "@player" {
+                            "the player"
+                        } else {
+                            s.who.as_str()
+                        },
+                        s.why
+                    ))
+                    .small()
+                    .strong()
+                    .color(idiom_color(s.idiom)),
+                );
+            }
+            // The shot list as a strip: each shot as long as it was held, coloured by idiom;
+            // ticks over it where a part began.
+            let width = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 26.0), egui::Sense::hover());
+            let painter = ui.painter_at(rect);
+            painter.rect_filled(rect, 2.0, Color32::from_rgb(0x12, 0x12, 0x16));
+            let total = v.clock.max(1.0);
+            let x_of = |t: f64| rect.left() + (t / total).clamp(0.0, 1.0) as f32 * rect.width();
+            let strip = egui::Rect::from_min_max(
+                egui::pos2(rect.left(), rect.top() + 6.0),
+                rect.right_bottom(),
+            );
+            let hover = ui.ctx().pointer_hover_pos().filter(|p| strip.contains(*p));
+            let mut hovered = None;
+            for (i, s) in v.shots.iter().enumerate() {
+                let end = v.shots.get(i + 1).map_or(v.clock, |n| n.t);
+                let r = egui::Rect::from_min_max(
+                    egui::pos2(x_of(s.t), strip.top()),
+                    egui::pos2(x_of(end).max(x_of(s.t) + 1.0), strip.bottom()),
+                );
+                painter.rect_filled(r.shrink2(egui::vec2(0.5, 0.0)), 1.0, idiom_color(s.idiom));
+                if hover.is_some_and(|p| p.x >= r.left() && p.x < r.right()) {
+                    hovered = Some(s.clone());
+                }
+            }
+            for c in v
+                .cues
+                .iter()
+                .filter(|c| c.kind == "part" || c.kind == "moment")
+            {
+                let x = x_of(c.t);
+                painter.line_segment(
+                    [egui::pos2(x, rect.top()), egui::pos2(x, strip.top() + 4.0)],
+                    egui::Stroke::new(2.0, if c.kind == "part" { theme::TEXT } else { WHEN }),
+                );
+            }
+            if let Some(s) = hovered {
+                egui::Tooltip::always_open(
+                    ui.ctx().clone(),
+                    ui.layer_id(),
+                    egui::Id::new("film shot tip"),
+                    egui::PopupAnchor::Pointer,
+                )
+                .show(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{:.1} s: {} on {}{}",
+                            s.t,
+                            idiom_name(s.idiom),
+                            s.who,
+                            if s.run != 0 {
+                                format!(" (conversation {}, side {:+})", s.run, s.side)
+                            } else {
+                                String::new()
+                            }
+                        ))
+                        .strong(),
+                    );
+                    ui.label(&s.why);
+                });
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                for i in [
+                    "talk",
+                    "scene",
+                    "fight",
+                    "establish",
+                    "leave",
+                    "moment",
+                    "travel",
+                    "still",
+                ] {
+                    let n = v
+                        .shots
+                        .iter()
+                        .filter(|s| {
+                            idiom_name(s.idiom) == idiom_name(i)
+                                || (i == "leave" && s.idiom == "let_go")
+                        })
+                        .count();
+                    ui.label(
+                        RichText::new(format!("■ {} {n}", idiom_name(i)))
+                            .small()
+                            .color(idiom_color(i)),
+                    );
+                }
+            });
+            if let Some(f) = &v.failure {
+                ui.label(
+                    RichText::new(format!("✖ {f}"))
+                        .small()
+                        .strong()
+                        .color(ERROR),
+                );
+            }
+            for (t, line) in &v.log {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(
+                        RichText::new(format!("{t:>5.1}"))
+                            .monospace()
+                            .small()
+                            .color(COMMENT),
+                    );
+                    ui.label(RichText::new(line).small().color(theme::TEXT_DIM));
+                });
+            }
+        });
+    tab.drawn_at.insert("film panel".into(), r.response.rect);
+    if tab.scroll_to.as_deref() == Some("film panel") {
+        r.response.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    if let Some(name) = start {
+        match call_api(
+            world,
+            "story.film",
+            json!({"film": name, "speed": tab.film_speed}),
+        ) {
+            Ok(_) => tab.toast = Some((format!("🎬 Filming {name}"), now + 4.0, false)),
+            Err(e) => tab.toast = Some((e, now + 6.0, true)),
+        }
+    }
+    if stop {
+        let _ = call_api(world, "story.film", json!({"stop": true}));
+    }
+    // 🎥 Watch: the scene view looks through the film's camera (then the film needs no camera
+    // of its own: the scene view is the one the story's sight checks use).
+    let watch = tab.film_watch && playing;
+    if let Some(mut f) = world.get_resource_mut::<Filming>()
+        && f.own_view == watch
+    {
+        f.own_view = !watch;
+    }
+    let shot = world
+        .get_resource::<Filming>()
+        .filter(|f| f.showing())
+        .and_then(Filming::shot_now);
+    if watch
+        && let Some(s) = shot
+        && let Some(mut t) = world.get_mut::<Transform>(editor.camera)
+    {
+        *t = Transform::from_translation(DVec3::from_array(s.from))
+            .looking_at(DVec3::from_array(s.at), Vec3::Y);
+        let fwd = t.forward();
+        if let Some(mut cam) = world.get_mut::<EditorCamera>(editor.camera) {
+            *cam = EditorCamera::looking(fwd);
+        }
+    }
 }
 
 fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool) {

@@ -352,6 +352,7 @@ mod draw;
 pub mod ease;
 pub mod editing;
 mod entity;
+pub mod film;
 pub mod graph;
 pub mod graph_board;
 #[cfg(feature = "hotpatch")]
@@ -702,6 +703,7 @@ impl Plugin for ScriptPlugin {
         lines::register(app);
         walk::register(app);
         live::register(app);
+        film::register(app);
         loose_ends::register(app);
     }
 }

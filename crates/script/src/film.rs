@@ -1,0 +1,1872 @@
+//! Filming a run of quests as it is played (scripting-research.md §37).
+//!
+//! A film file (`films/*.film`) names quests in order and the way through each, by the moves
+//! `story.play` finds (`through: ["cellar ➡ barrel"]`), or by the n-th way. Each part is played
+//! live ([`crate::live`]), one after the other, the way the quests chain (`start_when`): when a
+//! part's quest is over, the next one is waited for until it starts by itself, and started by
+//! hand if it doesn't.
+//!
+//! A director picks the shots as it goes, the way the Virtual Cinematographer's idioms do (He,
+//! Cohen and Salesin 1996):
+//!
+//! * a conversation opens on a two-shot, then cuts over the listener's shoulder onto whoever
+//!   speaks, always from the same side of the line between the two (the 180° rule), the player
+//!   while they pick what to say;
+//! * a fight frames both, from the side;
+//! * a new place gets an establishing shot, wide and high, with the player in it;
+//! * people leaving are watched for a moment and then let go: the camera turns to the player,
+//!   away from them, so that they can go unseen ([`crate::quest_sight`]);
+//! * walking is followed from behind and above, and now and then led from in front;
+//! * moments the film file names (a stage, something heard, a line said) get their own shot.
+//!
+//! Each shot is held at least `min_shot` seconds (a conversation's speaker changing back and
+//! forth doesn't make a cut each line). Within a shot the camera follows smoothly; between shots
+//! it cuts. A shot whose subject has been hidden for `activate_after` seconds is changed for a
+//! clear one, as Cinemachine's ClearShot does: places round the subject are scored by rays to
+//! their shin, chest and head, and the clearest, nearest the idiom's own place, wins.
+//!
+//! The film's camera ("Film view", order [`VIEW_ORDER`]) sits in front of the game's and under
+//! cutscenes'. What the director did is kept as a shot list (an EDL: when, which idiom, on whom,
+//! why), with cues (a part begins, a stage, a moment, the end) for a host's titles.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use bevy_ecs::prelude::*;
+use engine_core::math::{DQuat, DVec3, Vec3};
+use engine_core::prelude::{Name, Time, Transform};
+use engine_render::{Camera, ExtraView, Projection};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value as Json, json};
+
+use crate::live::LiveRun;
+use crate::quest_sight::PICKS;
+use crate::quest_world::{StoryWorld, player, pos_of};
+use crate::story::{QuestBook, QuestState, StoryRuns, named};
+
+/// Where film files are, under the scripts folder.
+pub const FOLDER: &str = "films";
+/// The film's camera: in front of the game's, under cutscenes' (100).
+pub const VIEW_ORDER: i32 = 99;
+/// Who `@player` is in a shot: the player's body.
+const PLAYER: &str = "@player";
+/// Seconds a part waits for its quest to start by itself before it is started.
+const WAIT_START_SECS: f64 = 3.0;
+/// A conversation's two-shot, before it goes over the shoulder.
+const OPEN_SECS: f64 = 2.5;
+/// People leaving are watched this long, then let go.
+const LEAVE_WATCH_SECS: f64 = 3.5;
+/// Leavers farther than this aren't filmed.
+const LEAVE_NEAR_M: f64 = 40.0;
+/// A follow shot this long swaps to a lead shot (and back).
+const TRAVEL_SWAP_SECS: f64 = 9.0;
+/// Faster than this the player walks (m/s); a jump faster than [`JUMP_MPS`] is a teleport.
+const MOVING_MPS: f64 = 0.5;
+const JUMP_MPS: f64 = 30.0;
+/// A more wanted idiom cuts in after this many seconds of a shot.
+pub const RISE_SECS: f64 = 1.0;
+/// How often the shot is checked for being blocked, seconds.
+const CHECK_EVERY: f64 = 0.2;
+/// Over the shoulder only this close: farther apart, a medium shot of whoever speaks.
+const OTS_M: f64 = 3.5;
+/// A conversation farther than this from the player isn't filmed as one.
+const TALK_NEAR_M: f64 = 14.0;
+/// A fight farther than this isn't filmed as one.
+const FIGHT_NEAR_M: f64 = 14.0;
+/// How far round the player bodies count for a shot.
+const BODIES_NEAR_M: f64 = 45.0;
+/// Heights looked for on someone fought who isn't a stand-in (an animal, as low as a wolf).
+const LOW_PICKS: [f64; 3] = [0.25, 0.6, 1.0];
+/// Yaw offsets tried round the idiom's own place, degrees, best first.
+const YAWS: [f64; 9] = [0.0, 20.0, -20.0, 40.0, -40.0, 70.0, -70.0, 110.0, -110.0];
+
+// ------------------------------------------------------------------------------- the file
+
+/// A film: the parts in order, how fast, the director's settings, the moments.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FilmFile {
+    pub title: String,
+    pub parts: Vec<PartDef>,
+    /// The live runs' speed (reading, picking, walking when there is no movement module).
+    pub speed: f64,
+    pub director: DirectorDef,
+    pub moments: Vec<MomentDef>,
+    /// Who wrote what (the story's own, or stand-ins).
+    pub stand_in: Option<String>,
+}
+
+impl Default for FilmFile {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            parts: Vec::new(),
+            speed: 1.0,
+            director: DirectorDef::default(),
+            moments: Vec::new(),
+            stand_in: None,
+        }
+    }
+}
+
+/// One quest of a film and the way through it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PartDef {
+    pub quest: String,
+    pub title: String,
+    /// Moves the way must make, by label (`"cellar ➡ barrel"`; a label's note in brackets
+    /// may be left off): the first way `story.play` finds that makes them all, a completed one
+    /// first.
+    pub through: Vec<String>,
+    /// Else the n-th way `story.play` finds (from 0).
+    pub way: Option<usize>,
+    /// This part's speed (else the film's).
+    pub speed: Option<f64>,
+}
+
+/// How the director films.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DirectorDef {
+    /// Seconds a shot is held at least.
+    pub min_shot: f64,
+    /// Seconds a shot's subject may be hidden before the shot is changed.
+    pub activate_after: f64,
+    /// Vertical field of view, degrees.
+    pub fov: f32,
+    /// How far behind the listener's shoulder a conversation is filmed, meters.
+    pub talk_m: f64,
+    /// How far behind the player walking is followed, meters.
+    pub travel_m: f64,
+    /// Seconds a new place's establishing shot lasts.
+    pub establish_secs: f64,
+    /// Seconds the last shot is held when the film ends.
+    pub end_secs: f64,
+}
+
+impl Default for DirectorDef {
+    fn default() -> Self {
+        Self {
+            min_shot: 2.5,
+            activate_after: 0.4,
+            fov: 45.0,
+            talk_m: 2.0,
+            travel_m: 5.5,
+            establish_secs: 4.0,
+            end_secs: 3.0,
+        }
+    }
+}
+
+/// A moment the film asks for: when it happens, a shot of its own.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MomentDef {
+    pub name: String,
+    pub on: MomentOn,
+    pub shot: MomentShot,
+    /// How long the shot lasts (3 s unless given).
+    pub secs: f64,
+}
+
+/// When a moment happens: a stage begins (`"quest.stage"`), something is heard (an event's
+/// kind, and `who` did it), or a line is said (its text, and `who` said it).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MomentOn {
+    pub stage: Option<String>,
+    pub heard: Option<String>,
+    pub said: Option<String>,
+    pub who: Option<String>,
+}
+
+/// A moment's shot: `"on"` someone or a place, close; `"wide"` round them, high.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MomentShot {
+    pub kind: String,
+    pub who: Option<String>,
+    pub place: Option<String>,
+}
+
+/// Reads `films/<name>.film` (comment lines `//` allowed).
+pub fn read(root: &Path, name: &str) -> Result<FilmFile, String> {
+    let bare = name
+        .trim_start_matches("films/")
+        .trim_end_matches(".film")
+        .replace('\\', "/");
+    let path = root.join(FOLDER).join(format!("{bare}.film"));
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("can't read {FOLDER}/{bare}.film: {e}"))?;
+    parse(&text).map_err(|e| format!("{FOLDER}/{bare}.film: {e}"))
+}
+
+/// A film file's text (comment lines `//` blanked, so error lines still match).
+pub fn parse(text: &str) -> Result<FilmFile, String> {
+    let text: String = text
+        .lines()
+        .map(|l| {
+            if l.trim_start().starts_with("//") {
+                ""
+            } else {
+                l
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let film: FilmFile = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    if film.parts.is_empty() {
+        return Err("a film needs parts".into());
+    }
+    if let Some(p) = film.parts.iter().find(|p| p.quest.is_empty()) {
+        return Err(format!("part '{}' names no quest", p.title));
+    }
+    Ok(film)
+}
+
+/// The film files there are (`films/opening.film` → "opening").
+pub fn list(root: &Path) -> Vec<String> {
+    crate::story::find_files(root, FOLDER, "film")
+        .into_iter()
+        .map(|f| {
+            f.trim_start_matches(&format!("{FOLDER}/"))
+                .trim_end_matches(".film")
+                .to_string()
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------------------- the run
+
+/// One shot the director took (a line of the film's EDL).
+#[derive(Clone, Debug, Serialize)]
+pub struct ShotLog {
+    /// Seconds since the film began.
+    pub t: f64,
+    pub part: usize,
+    /// talk, scene, fight, establish, leave, let_go, travel, still or moment.
+    pub idiom: &'static str,
+    /// On whom (`@player`, a name, a place).
+    pub who: String,
+    pub why: String,
+    /// The conversation it films (0: none).
+    pub run: u64,
+    /// Which side of the line between the two it is on (talk and scene: kept per run).
+    pub side: i8,
+    pub from: [f64; 3],
+    pub at: [f64; 3],
+}
+
+/// Something a host may show a title for: a part begins, a stage, a moment, the end.
+#[derive(Clone, Debug, Serialize)]
+pub struct Cue {
+    pub t: f64,
+    /// part, stage, moment or end.
+    pub kind: &'static str,
+    pub name: String,
+    pub quest: String,
+}
+
+/// The film being played.
+#[derive(Resource, Default)]
+pub struct Filming {
+    /// The film file's name ("opening"), or "" for one given inline.
+    pub name: String,
+    pub film: FilmFile,
+    /// The part playing.
+    pub part: usize,
+    pub playing: bool,
+    /// Game seconds since it began.
+    pub clock: f64,
+    pub failure: Option<String>,
+    /// Every part played.
+    pub ended: bool,
+    pub shots: Vec<ShotLog>,
+    pub cues: Vec<Cue>,
+    pub log: Vec<(f64, String)>,
+    /// Changes whenever the log, the cues or the shots do.
+    pub version: u64,
+    /// The film has its own camera ("Film view"); a host that looks through
+    /// [`Filming::shot_now`] itself (the editor's scene view) turns it off.
+    pub own_view: bool,
+    /// Since when the part waits for its quest to start (none once it plays).
+    waiting: Option<f64>,
+    /// When it ended, to hold the last shot.
+    ended_at: Option<f64>,
+    dir: Director,
+    view: Option<Entity>,
+}
+
+/// The film's camera.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct FilmView;
+
+/// What the director wants filmed now.
+#[derive(Clone, Debug, Default)]
+struct Want {
+    idiom: &'static str,
+    /// The subject: whoever speaks, the one fought, a place, `@player`.
+    who: String,
+    /// The other one: a conversation's partner, a moment's kind.
+    with: String,
+    /// The conversation (0: none).
+    run: u64,
+    why: String,
+}
+
+impl Want {
+    fn same(&self, o: &Want) -> bool {
+        self.idiom == o.idiom && self.who == o.who && self.with == o.with && self.run == o.run
+    }
+}
+
+/// The shot being taken.
+#[derive(Clone, Debug)]
+struct Shot {
+    want: Want,
+    since: f64,
+    side: f64,
+    yaw: f64,
+    /// A lead shot (from in front) instead of a follow.
+    lead: bool,
+    from: DVec3,
+    at: DVec3,
+    /// Its subject went missing: change it at once.
+    lost: bool,
+}
+
+impl Shot {
+    fn angle(&self) -> Angle {
+        Angle {
+            side: self.side,
+            yaw: self.yaw,
+            lead: self.lead,
+        }
+    }
+}
+
+/// Where a shot is taken from round its idiom's own place: the side of the line, degrees
+/// round, and (walking) from in front instead of behind.
+#[derive(Clone, Copy)]
+struct Angle {
+    side: f64,
+    yaw: f64,
+    lead: bool,
+}
+
+/// A stand-in's body, which the camera keeps out of and can't see through: a capsule's axis
+/// and radius (rays see only colliders, and the editor's stand-ins have none).
+struct Body {
+    e: Entity,
+    a: DVec3,
+    b: DVec3,
+    r: f64,
+}
+
+/// Where a shot is from, where it looks, and what must be clear to see.
+struct Frame {
+    from: DVec3,
+    at: DVec3,
+    targets: Vec<DVec3>,
+    ignore: Vec<Entity>,
+}
+
+#[derive(Default)]
+struct Director {
+    shot: Option<Shot>,
+    /// The side of the line kept per conversation (the 180° rule).
+    sides: HashMap<u64, f64>,
+    /// When each conversation was first filmed.
+    talk_began: HashMap<u64, f64>,
+    blocked_since: Option<f64>,
+    next_check: f64,
+    /// The top places the player was in, and the ones given an establishing shot.
+    inside: Vec<String>,
+    established: HashSet<String>,
+    establishing: Option<(String, f64)>,
+    /// The moment filmed (its index) and until when.
+    moment: Option<(usize, f64)>,
+    fired: HashSet<usize>,
+    /// Since when each leave step's people have been filmed going (by the leave's name).
+    watched: HashMap<String, f64>,
+    last_me: Option<DVec3>,
+    heading: DVec3,
+    speed: f64,
+    /// The player was put somewhere (a teleport): cut.
+    jumped: bool,
+    /// Each part's quest's stages, for stage cues.
+    stages: HashMap<String, Vec<String>>,
+    /// What had happened (StoryWorld's `happened`), for heard moments.
+    happened: HashSet<String>,
+    /// Conversation lines already looked at for said moments: (run, lines seen).
+    said_seen: HashMap<u64, usize>,
+}
+
+impl Filming {
+    fn note(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        tracing::info!(target: "story.film", "{text}");
+        self.log.push((self.clock, text));
+        if self.log.len() > 300 {
+            self.log.remove(0);
+        }
+        self.version += 1;
+    }
+
+    fn cue(&mut self, kind: &'static str, name: &str, quest: &str) {
+        self.cues.push(Cue {
+            t: self.clock,
+            kind,
+            name: name.into(),
+            quest: quest.into(),
+        });
+        self.version += 1;
+    }
+
+    fn fail(&mut self, why: String) {
+        self.note(format!("✖ {why}"));
+        self.failure = Some(why);
+        self.playing = false;
+    }
+
+    /// The part playing's quest ("" once over).
+    pub fn quest(&self) -> &str {
+        self.film
+            .parts
+            .get(self.part)
+            .map_or("", |p| p.quest.as_str())
+    }
+
+    /// The shot being taken now, where the camera is this frame (`t`: when it began).
+    pub fn shot_now(&self) -> Option<ShotLog> {
+        let s = self.dir.shot.as_ref()?;
+        Some(ShotLog {
+            t: s.since,
+            part: self.part,
+            idiom: s.want.idiom,
+            who: s.want.who.clone(),
+            why: s.want.why.clone(),
+            run: s.want.run,
+            side: if s.side > 0.0 { 1 } else { -1 },
+            from: s.from.to_array(),
+            at: s.at.to_array(),
+        })
+    }
+
+    /// Whether the director is filming (playing, or holding the last shot).
+    pub fn showing(&self) -> bool {
+        self.playing || self.ended_at.is_some()
+    }
+
+    pub fn to_json(&self) -> Json {
+        let shot = self.dir.shot.as_ref().map(|s| {
+            json!({
+                "idiom": s.want.idiom,
+                "who": s.want.who,
+                "why": s.want.why,
+                "since": s.since,
+                "side": s.side,
+            })
+        });
+        json!({
+            "film": self.name,
+            "title": self.film.title,
+            "playing": self.playing,
+            "ended": self.ended,
+            "failure": self.failure,
+            "part": self.part,
+            "parts": self.film.parts.iter().map(|p| json!({"quest": p.quest, "title": p.title})).collect::<Vec<_>>(),
+            "quest": self.quest(),
+            "clock": self.clock,
+            "waiting": self.waiting.is_some(),
+            "shot": shot,
+            "shots": self.shots,
+            "cues": self.cues,
+            "log": self.log.iter().map(|(t, l)| json!({"t": t, "text": l})).collect::<Vec<_>>(),
+        })
+    }
+}
+
+/// Begins filming `film` from part `from` (its quests started again first when `restart`).
+pub fn start(
+    world: &mut World,
+    name: &str,
+    film: FilmFile,
+    from: usize,
+    restart: bool,
+) -> Result<(), String> {
+    if from >= film.parts.len() {
+        return Err(format!("the film has {} parts", film.parts.len()));
+    }
+    let root = crate::scripts_root(world);
+    world
+        .get_resource_or_insert_with(QuestBook::default)
+        .reload(&root);
+    for p in &film.parts {
+        if world.resource::<QuestBook>().def(&p.quest).is_none() {
+            return Err(format!("there is no quest '{}'", p.quest));
+        }
+    }
+    stop(world);
+    crate::live::stop(world);
+    if restart {
+        let mut b = world.resource_mut::<QuestBook>();
+        for p in &film.parts[from..] {
+            b.runs.remove(&p.quest);
+            b.blocked.remove(&p.quest);
+        }
+    }
+    let mut f = Filming {
+        name: name.into(),
+        part: from,
+        playing: true,
+        own_view: true,
+        waiting: Some(0.0),
+        ..Default::default()
+    };
+    // What is already so isn't news: stages already begun, things already heard.
+    for p in &film.parts {
+        let (_, active, _) = crate::quest_play::where_now(world, &p.quest);
+        f.dir.stages.insert(p.quest.clone(), active);
+    }
+    if let Some(sw) = world.get_resource::<StoryWorld>() {
+        f.dir.happened = sw.happened.iter().cloned().collect();
+    }
+    f.film = film;
+    let parts: Vec<String> = f.film.parts[from..]
+        .iter()
+        .map(|p| p.quest.clone())
+        .collect();
+    f.note(format!(
+        "filming {}: {}",
+        if f.film.title.is_empty() {
+            name
+        } else {
+            &f.film.title
+        },
+        parts.join(" ➡ ")
+    ));
+    world.insert_resource(f);
+    Ok(())
+}
+
+/// Stops the film (and its live run); the camera goes back to the game's.
+pub fn stop(world: &mut World) {
+    let Some(mut f) = world.remove_resource::<Filming>() else {
+        return;
+    };
+    if f.playing {
+        f.playing = false;
+        f.note("stopped");
+        crate::live::stop(world);
+    }
+    f.ended_at = None;
+    drop_view(world, &mut f);
+    world.insert_resource(f);
+}
+
+/// The film, one frame (after the live run's).
+pub(crate) fn step(world: &mut World) {
+    let Some(mut f) = world.remove_resource::<Filming>() else {
+        return;
+    };
+    if f.playing || f.ended_at.is_some() {
+        let dt = world
+            .get_resource::<Time>()
+            .map(|t| t.delta_secs_f64())
+            .unwrap_or(1.0 / 60.0)
+            .clamp(1e-4, 0.5);
+        f.clock += dt;
+        if f.playing {
+            parts(world, &mut f);
+        }
+        let holding = f
+            .ended_at
+            .is_some_and(|t| f.clock - t < f.film.director.end_secs);
+        if f.playing || holding {
+            direct(world, &mut f, dt);
+        } else {
+            f.ended_at = None;
+            drop_view(world, &mut f);
+        }
+    }
+    world.insert_resource(f);
+}
+
+fn drop_view(world: &mut World, f: &mut Filming) {
+    if let Some(v) = f.view.take()
+        && world.get_entity(v).is_ok()
+    {
+        world.despawn(v);
+    }
+}
+
+// ------------------------------------------------------------------------------- the parts
+
+/// The way through a part: the moves `story.play` finds that make all of `through` (a
+/// completed way first), or its `way`, or the first completed way.
+pub fn way(world: &mut World, part: &PartDef) -> Result<Vec<String>, String> {
+    let ways = crate::quest_play::play(world, &part.quest, 256)?;
+    let paths = ways["paths"].as_array().cloned().unwrap_or_default();
+    let moves_of = |p: &Json| -> Vec<String> {
+        p["moves"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Json::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    if let Some(n) = part.way {
+        return paths
+            .get(n)
+            .map(moves_of)
+            .ok_or_else(|| format!("{} has {} ways, not {}", part.quest, paths.len(), n + 1));
+    }
+    let makes = |m: &[String], t: &str| {
+        m.iter()
+            .any(|l| l == t || l.strip_prefix(t).is_some_and(|r| r.starts_with(" (")))
+    };
+    let fits = |p: &Json| {
+        let m = moves_of(p);
+        part.through.iter().all(|t| makes(&m, t))
+    };
+    paths
+        .iter()
+        .filter(|p| p["end"] == "completed")
+        .chain(paths.iter())
+        .find(|p| fits(p))
+        .map(moves_of)
+        .ok_or_else(|| {
+            // The moves there are from the stages named, so the author can see what to write.
+            let mut near: Vec<String> = paths
+                .iter()
+                .flat_map(moves_of)
+                .filter(|l| {
+                    part.through.iter().any(|t| {
+                        let stage = t.split(' ').next().unwrap_or(t);
+                        l.split(' ').next() == Some(stage)
+                    })
+                })
+                .collect();
+            near.sort();
+            near.dedup();
+            // And what the planner found, when it found little.
+            let ends: Vec<String> = paths
+                .iter()
+                .take(4)
+                .map(|p| {
+                    format!(
+                        "{} ({})",
+                        moves_of(p).join(", "),
+                        p["end"].as_str().unwrap_or("")
+                    )
+                })
+                .collect();
+            let problems: Vec<&str> = ways["problems"]
+                .as_array()
+                .map(|a| a.iter().take(4).filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            format!(
+                "no way through {} makes {} (moves there are: {}; {} ways: {}; problems: {})",
+                part.quest,
+                part.through.join(", "),
+                near.join("; "),
+                paths.len(),
+                ends.join(" | "),
+                problems.join(" | ")
+            )
+        })
+}
+
+fn parts(world: &mut World, f: &mut Filming) {
+    stage_cues(world, f);
+    let Some(part) = f.film.parts.get(f.part).cloned() else {
+        finish(f);
+        return;
+    };
+    if let Some(since) = f.waiting {
+        let state = world
+            .get_resource::<QuestBook>()
+            .map_or(QuestState::Inactive, |b| b.state(&part.quest));
+        match state {
+            QuestState::Completed | QuestState::Failed => {
+                f.note(format!("{} is already over: skipped", part.quest));
+                next_part(f);
+            }
+            QuestState::Active => begin(world, f, &part, "it began by itself"),
+            QuestState::Inactive if f.clock - since >= WAIT_START_SECS || f.part == 0 => {
+                begin(world, f, &part, "started for the film")
+            }
+            QuestState::Inactive => {}
+        }
+        return;
+    }
+    let Some(run) = world.get_resource::<LiveRun>() else {
+        f.fail(format!("{}: the live run is gone", part.quest));
+        return;
+    };
+    if run.quest != part.quest {
+        let other = run.quest.clone();
+        f.fail(format!("another live run ({other}) took over"));
+        return;
+    }
+    if let Some((kind, why)) = run.failure.clone() {
+        f.fail(format!("{}: {kind}: {why}", part.quest));
+        return;
+    }
+    if !run.playing {
+        match run.ended.clone() {
+            Some(end) => {
+                f.note(format!("{}: {end}", part.quest));
+                next_part(f);
+            }
+            None => f.fail(format!("{}: the live run was stopped", part.quest)),
+        }
+    }
+}
+
+fn next_part(f: &mut Filming) {
+    f.part += 1;
+    f.waiting = Some(f.clock);
+    if f.part >= f.film.parts.len() {
+        finish(f);
+    }
+}
+
+fn finish(f: &mut Filming) {
+    if !f.playing {
+        return;
+    }
+    f.playing = false;
+    f.ended = true;
+    f.ended_at = Some(f.clock);
+    f.cue("end", "", "");
+    let mut by: std::collections::BTreeMap<&str, usize> = Default::default();
+    for s in &f.shots {
+        *by.entry(s.idiom).or_default() += 1;
+    }
+    let by: Vec<String> = by.iter().map(|(k, n)| format!("{k} {n}")).collect();
+    f.note(format!(
+        "the end: {} parts, {} shots ({})",
+        f.film.parts.len(),
+        f.shots.len(),
+        by.join(", ")
+    ));
+}
+
+fn begin(world: &mut World, f: &mut Filming, part: &PartDef, how: &str) {
+    let speed = part.speed.unwrap_or(f.film.speed);
+    let moves = match way(world, part) {
+        Ok(m) => m,
+        Err(e) => {
+            f.fail(e);
+            return;
+        }
+    };
+    if let Err(e) = crate::live::start(world, &part.quest, moves.clone(), speed, false) {
+        f.fail(format!("{}: {e}", part.quest));
+        return;
+    }
+    f.waiting = None;
+    f.note(format!(
+        "part {}: {} ({how}), {} moves: {}",
+        f.part + 1,
+        part.quest,
+        moves.len(),
+        moves.join(", ")
+    ));
+    let title = if part.title.is_empty() {
+        part.quest.clone()
+    } else {
+        part.title.clone()
+    };
+    f.cue("part", &title, &part.quest);
+}
+
+/// Stages begun since the last frame: cues, and the moments they bring.
+fn stage_cues(world: &mut World, f: &mut Filming) {
+    let quests: Vec<String> = f.film.parts.iter().map(|p| p.quest.clone()).collect();
+    for q in quests {
+        let (_, active, _) = crate::quest_play::where_now(world, &q);
+        let before = f.dir.stages.get(&q).cloned().unwrap_or_default();
+        for s in active.iter().filter(|s| !before.contains(s)) {
+            f.cue("stage", s, &q);
+            let key = format!("{q}.{s}");
+            let hit = f
+                .film
+                .moments
+                .iter()
+                .position(|m| m.on.stage.as_deref() == Some(key.as_str()));
+            if let Some(i) = hit {
+                fire(f, i);
+            }
+        }
+        f.dir.stages.insert(q, active);
+    }
+}
+
+fn fire(f: &mut Filming, i: usize) {
+    if !f.dir.fired.insert(i) {
+        return;
+    }
+    let m = f.film.moments[i].clone();
+    let secs = if m.secs > 0.0 { m.secs } else { 3.0 };
+    f.dir.moment = Some((i, f.clock + secs));
+    f.cue("moment", &m.name, "");
+    f.note(format!("moment: {}", m.name));
+}
+
+/// Moments heard or said since the last frame.
+fn listen(world: &mut World, f: &mut Filming) {
+    if let Some(sw) = world.get_resource::<StoryWorld>()
+        && sw.happened.len() != f.dir.happened.len()
+    {
+        let new: Vec<String> = sw
+            .happened
+            .iter()
+            .filter(|h| !f.dir.happened.contains(*h))
+            .cloned()
+            .collect();
+        for h in new {
+            let mut parts = h.split('\u{1}');
+            let kind = parts.next().unwrap_or("");
+            let rest: Vec<&str> = parts.collect();
+            let hit = f.film.moments.iter().position(|m| {
+                m.on.heard.as_deref() == Some(kind)
+                    && m.on
+                        .who
+                        .as_ref()
+                        .is_none_or(|w| rest.iter().any(|r| r == w))
+            });
+            f.dir.happened.insert(h);
+            if let Some(i) = hit {
+                fire(f, i);
+            }
+        }
+    }
+    let lines: Vec<(u64, Vec<(String, String)>)> = world
+        .get_resource::<StoryRuns>()
+        .map(|r| {
+            r.runs
+                .iter()
+                .filter(|r| !r.done)
+                .map(|r| {
+                    (
+                        r.id,
+                        r.lines
+                            .iter()
+                            .map(|l| (l.speaker.clone(), l.text.clone()))
+                            .collect(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    for (id, said) in lines {
+        let seen = f
+            .dir
+            .said_seen
+            .get(&id)
+            .copied()
+            .unwrap_or(0)
+            .min(said.len());
+        for (who, text) in &said[seen..] {
+            let hit = f.film.moments.iter().position(|m| {
+                m.on.said
+                    .as_ref()
+                    .is_some_and(|s| text.contains(s.as_str()))
+                    && m.on.who.as_ref().is_none_or(|w| w == who)
+            });
+            if let Some(i) = hit {
+                fire(f, i);
+            }
+        }
+        f.dir.said_seen.insert(id, said.len());
+    }
+}
+
+// ------------------------------------------------------------------------------- the director
+
+fn direct(world: &mut World, f: &mut Filming, dt: f64) {
+    let Some(me_e) = player(world) else {
+        return;
+    };
+    let Some(me) = stand(world, me_e) else {
+        return;
+    };
+    track(world, &mut f.dir, me_e, me, dt);
+    if f.playing {
+        listen(world, f);
+    }
+    let d = f.film.director.clone();
+    let now = f.clock;
+    let want = choose(world, f, me);
+    let why = match &f.dir.shot {
+        None => Some(want.why.clone()),
+        Some(s) => {
+            let held = now - s.since;
+            if s.lost || f.dir.jumped {
+                Some(if f.dir.jumped {
+                    format!("{} (the player was put there)", want.why)
+                } else if s.want.idiom == "let_go" {
+                    format!("{} (they went unseen)", want.why)
+                } else {
+                    format!("{} ({} is gone)", want.why, s.want.who)
+                })
+            } else if !s.want.same(&want)
+                && (held >= d.min_shot
+                    || want.idiom == "moment"
+                    || (rank(want.idiom) > rank(s.want.idiom) && held >= RISE_SECS))
+            {
+                Some(want.why.clone())
+            } else if f
+                .dir
+                .blocked_since
+                .is_some_and(|b| now - b >= d.activate_after)
+                && held >= d.activate_after
+            {
+                let hidden = if s.want.who.is_empty() {
+                    &s.want.with
+                } else {
+                    &s.want.who
+                };
+                Some(format!("{}: {hidden} was hidden", want.why))
+            } else if s.want.idiom == "travel" && held >= TRAVEL_SWAP_SECS {
+                Some("walking on: the other way round".into())
+            } else {
+                None
+            }
+        }
+    };
+    f.dir.jumped = false;
+    match why {
+        Some(why) => {
+            let swap = f
+                .dir
+                .shot
+                .as_ref()
+                .is_some_and(|s| s.want.idiom == "travel" && want.idiom == "travel" && !s.lead);
+            cut(world, f, Want { why, ..want }, swap, me_e, me);
+        }
+        None => follow(world, f, me_e, me, dt),
+    }
+    check_blocked(world, f, me_e);
+    place_view(world, f);
+}
+
+/// How much an idiom matters: a more wanted one cuts in after [`RISE_SECS`] instead of
+/// waiting out the shot (a conversation beginning while the player walks).
+pub fn rank(idiom: &str) -> u8 {
+    match idiom {
+        "moment" => 5,
+        "talk" | "scene" => 4,
+        "fight" | "leave" | "let_go" => 3,
+        "establish" => 2,
+        _ => 1,
+    }
+}
+
+/// The player's heading and pace, from how they move (else where they face).
+fn track(world: &mut World, dir: &mut Director, me_e: Entity, me: DVec3, dt: f64) {
+    if let Some(last) = dir.last_me {
+        let v = (me - last).with_y(0.0);
+        let mps = v.length() / dt;
+        if mps > JUMP_MPS {
+            dir.jumped = true;
+            dir.speed = 0.0;
+        } else {
+            let k = 1.0 - (-dt / 0.4).exp();
+            dir.speed += (mps - dir.speed) * k;
+            if v.length() > 1e-4 {
+                let h = (dir.heading + (v.normalize() - dir.heading) * (1.0 - (-dt / 0.6).exp()))
+                    .with_y(0.0);
+                dir.heading = h.normalize_or_zero();
+            }
+        }
+    }
+    if dir.heading.length_squared() < 0.5 {
+        dir.heading = facing(world, me_e);
+    }
+    dir.last_me = Some(me);
+}
+
+/// Where someone faces, flat.
+fn facing(world: &World, e: Entity) -> DVec3 {
+    let rot = crate::cutscene::world_pose(world, e)
+        .map_or(engine_core::math::Quat::IDENTITY, |t| t.rotation);
+    let f = (rot * -Vec3::Z).as_dvec3().with_y(0.0);
+    if f.length_squared() < 1e-6 {
+        DVec3::NEG_Z
+    } else {
+        f.normalize()
+    }
+}
+
+/// Where someone stands: their feet (a capsule stand-in is centred on its position, as the
+/// editor's are; anyone else stands on theirs).
+fn stand(world: &World, e: Entity) -> Option<DVec3> {
+    let at = pos_of(world, e)?;
+    if let Some((radius, height)) = capsule(world, e) {
+        let scale = world.get::<Transform>(e).map_or(1.0, |t| t.scale.y as f64);
+        return Some(at - DVec3::Y * (height * 0.5 + radius) * scale);
+    }
+    Some(at)
+}
+
+/// A capsule stand-in's radius and height (between its caps).
+fn capsule(world: &World, e: Entity) -> Option<(f64, f64)> {
+    use engine_render::{MeshRef, MeshRenderer, Shape};
+    match world.get::<MeshRenderer>(e) {
+        Some(MeshRenderer {
+            mesh: MeshRef::Shape(Shape::Capsule { radius, height, .. }),
+            ..
+        }) => Some((*radius as f64, *height as f64)),
+        _ => None,
+    }
+}
+
+fn ent(world: &mut World, who: &str, me_e: Entity) -> Option<Entity> {
+    if who == PLAYER {
+        Some(me_e)
+    } else {
+        named(world, who)
+    }
+}
+
+fn flat(a: DVec3, b: DVec3) -> f64 {
+    (b - a).with_y(0.0).length()
+}
+
+fn flat_dir(from: DVec3, to: DVec3) -> Option<DVec3> {
+    let d = (to - from).with_y(0.0);
+    (d.length() > 0.05).then(|| d.normalize())
+}
+
+/// Left of a flat direction.
+fn left(d: DVec3) -> DVec3 {
+    DVec3::new(-d.z, 0.0, d.x)
+}
+
+fn rot_y(v: DVec3, deg: f64) -> DVec3 {
+    DQuat::from_rotation_y(deg.to_radians()) * v
+}
+
+fn picks(at: DVec3) -> Vec<DVec3> {
+    PICKS.iter().map(|h| at + DVec3::Y * *h).collect()
+}
+
+/// What to film now, most wanted first: a moment, a conversation, a fight, people leaving, a
+/// new place, the player walking or standing.
+fn choose(world: &mut World, f: &mut Filming, me: DVec3) -> Want {
+    let now = f.clock;
+    // A moment the film asks for.
+    if let Some((i, until)) = f.dir.moment {
+        if now < until {
+            let m = &f.film.moments[i];
+            let who = m
+                .shot
+                .who
+                .clone()
+                .or_else(|| m.shot.place.clone())
+                .unwrap_or_else(|| PLAYER.into());
+            return Want {
+                idiom: "moment",
+                who,
+                with: if m.shot.kind == "wide" { "wide" } else { "on" }.into(),
+                run: 0,
+                why: format!("moment: {}", m.name),
+            };
+        }
+        f.dir.moment = None;
+    }
+    // A conversation: its two-shot, then whoever speaks over the other's shoulder.
+    let talk = world.get_resource::<StoryRuns>().and_then(|r| {
+        r.current().map(|c| {
+            (
+                c.id,
+                c.scene,
+                c.owner.clone(),
+                c.speaker.clone(),
+                c.waiting.clone(),
+            )
+        })
+    });
+    if let Some((id, scene, owner, speaker, waiting)) = talk {
+        let picking = waiting == "options" || waiting == "spots";
+        let other = if owner.is_empty() {
+            speaker.clone()
+        } else {
+            owner.clone()
+        };
+        let other_e = (!other.is_empty()).then(|| named(world, &other)).flatten();
+        let near = other_e
+            .and_then(|e| pos_of(world, e))
+            .is_some_and(|o| flat(me, o) <= TALK_NEAR_M);
+        if near {
+            let began = *f.dir.talk_began.entry(id).or_insert(now);
+            let idiom = if scene { "scene" } else { "talk" };
+            if now - began < OPEN_SECS {
+                return Want {
+                    idiom,
+                    who: String::new(),
+                    with: other,
+                    run: id,
+                    why: format!("{idiom} with {owner}: both in the shot"),
+                };
+            }
+            let who = if picking || speaker.is_empty() {
+                PLAYER.to_string()
+            } else {
+                speaker.clone()
+            };
+            let why = if picking {
+                "the player picks what to say".to_string()
+            } else {
+                format!("{speaker} speaks")
+            };
+            // Whoever speaks must be someone there (a line from off is the other's).
+            let who = if who != PLAYER && named(world, &who).is_none() {
+                other.clone()
+            } else {
+                who
+            };
+            return Want {
+                idiom,
+                who,
+                with: other,
+                run: id,
+                why,
+            };
+        }
+    }
+    // A fight: the live run going for someone to kill.
+    let fight = world
+        .get_resource::<LiveRun>()
+        .filter(|r| r.playing)
+        .and_then(|r| r.doing_what(world));
+    if let Some((what, whom)) = fight
+        && matches!(what, "fight" | "kill" | "wait_dead")
+        && let Some(e) = named(world, &whom)
+        && pos_of(world, e).is_some_and(|p| flat(me, p) <= FIGHT_NEAR_M)
+    {
+        return Want {
+            idiom: "fight",
+            who: whom.clone(),
+            with: PLAYER.into(),
+            run: 0,
+            why: format!("going for {whom}"),
+        };
+    }
+    // People leaving (one leave step's people together): watched for a moment, then let go.
+    let leavers: Vec<(String, String)> = world
+        .get_resource::<StoryWorld>()
+        .map(|w| {
+            w.leaving
+                .iter()
+                .map(|l| (l.name.clone(), l.who.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    f.dir
+        .watched
+        .retain(|k, _| leavers.iter().any(|(n, _)| n == k));
+    let mut near = None;
+    for (group, who) in leavers {
+        if let Some(e) = named(world, &who)
+            && pos_of(world, e).is_some_and(|p| flat(me, p) <= LEAVE_NEAR_M)
+        {
+            near = Some((group, who));
+            break;
+        }
+    }
+    if let Some((group, who)) = near {
+        let watched = f
+            .dir
+            .watched
+            .get(&group)
+            .is_some_and(|t| now - t >= LEAVE_WATCH_SECS);
+        return if watched {
+            Want {
+                idiom: "let_go",
+                who: PLAYER.into(),
+                with: group,
+                run: 0,
+                why: format!("letting {who} go unseen"),
+            }
+        } else {
+            Want {
+                idiom: "leave",
+                who: who.clone(),
+                with: group,
+                run: 0,
+                why: format!("{who} leaves"),
+            }
+        };
+    }
+    // A new place: wide, with the player in it.
+    let inside: Vec<String> = world
+        .get_resource::<StoryWorld>()
+        .map(|w| {
+            w.inside
+                .iter()
+                .filter(|p| !p.contains('.'))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    for p in &inside {
+        if !f.dir.inside.contains(p) && f.dir.established.insert(p.clone()) {
+            f.dir.establishing = Some((p.clone(), now + f.film.director.establish_secs));
+        }
+    }
+    f.dir.inside = inside;
+    if let Some((place, until)) = f.dir.establishing.clone() {
+        if now < until {
+            return Want {
+                idiom: "establish",
+                who: place.clone(),
+                with: String::new(),
+                run: 0,
+                why: format!("arriving at {place}"),
+            };
+        }
+        f.dir.establishing = None;
+    }
+    if f.dir.speed > MOVING_MPS {
+        Want {
+            idiom: "travel",
+            who: PLAYER.into(),
+            with: String::new(),
+            run: 0,
+            why: "walking".into(),
+        }
+    } else {
+        Want {
+            idiom: "still",
+            who: PLAYER.into(),
+            with: String::new(),
+            run: 0,
+            why: "standing".into(),
+        }
+    }
+}
+
+/// The idiom's shot at `side` of the line and `yaw` degrees round its own place.
+fn framing(
+    world: &mut World,
+    f: &Filming,
+    want: &Want,
+    angle: Angle,
+    me_e: Entity,
+    me: DVec3,
+) -> Option<Frame> {
+    let Angle { side, yaw, lead } = angle;
+    let d = &f.film.director;
+    let heading = f.dir.heading;
+    let up = DVec3::Y;
+    match want.idiom {
+        "talk" | "scene" => {
+            let other_e = ent(world, &want.with, me_e)?;
+            let o = stand(world, other_e)?;
+            // The line runs from the player to the other one, whoever speaks: the side kept
+            // per conversation keeps every shot of it on one side of the line.
+            let axis = flat_dir(me, o).unwrap_or(heading);
+            let side_v = left(axis) * side;
+            if want.who.is_empty() {
+                let mid = (me + o) * 0.5;
+                let gap = flat(me, o);
+                let off = rot_y(side_v * (gap * 0.9 + 3.2), yaw * 0.5);
+                let mut targets = picks(me);
+                targets.extend(picks(o));
+                return Some(Frame {
+                    from: mid + off + up * 1.7,
+                    at: mid + up * 1.25,
+                    targets,
+                    ignore: vec![me_e, other_e],
+                });
+            }
+            let s_e = ent(world, &want.who, me_e)?;
+            let s = stand(world, s_e)?;
+            let (l_e, l) = if s_e == me_e {
+                (other_e, o)
+            } else {
+                (me_e, me)
+            };
+            let toward = flat_dir(l, s).unwrap_or(axis);
+            let gap = flat(l, s);
+            if gap > OTS_M {
+                // Too far apart for over the shoulder (a scene across a room): a medium shot
+                // of whoever speaks from the listener's side of them, still on the line's side.
+                let near = (gap * 0.45).clamp(2.2, 3.4);
+                let off = rot_y(-toward * near + side_v * 0.9, yaw * 0.5);
+                return Some(Frame {
+                    from: s + off + up * 1.7,
+                    at: s + up * 1.4,
+                    targets: picks(s),
+                    ignore: vec![s_e, l_e],
+                });
+            }
+            // Behind the listener and to the side, just over their shoulder (far enough out
+            // that the shoulder is an edge of the frame, not half of it).
+            let off = rot_y(-toward * d.talk_m + side_v * 1.15, yaw * 0.4);
+            Some(Frame {
+                from: l + off + up * 1.75,
+                at: s + up * 1.45,
+                targets: picks(s),
+                ignore: vec![s_e, l_e],
+            })
+        }
+        "fight" => {
+            let t_e = named(world, &want.who)?;
+            let t = stand(world, t_e)?;
+            let axis = flat_dir(me, t).unwrap_or(heading);
+            // From behind the player and to the side, high enough to see over a fold's wall
+            // what they go for; an animal is looked for low down.
+            let off = rot_y(-axis * 3.4 + left(axis) * side * 2.2, yaw * 0.5);
+            let mut targets = picks(me);
+            if capsule(world, t_e).is_some() {
+                targets.extend(picks(t));
+            } else {
+                targets.extend(LOW_PICKS.iter().map(|h| t + up * *h));
+            }
+            Some(Frame {
+                from: me + off + up * 2.5,
+                at: t.lerp(me, 0.3) + up * 0.7,
+                targets,
+                ignore: vec![me_e, t_e],
+            })
+        }
+        "establish" => {
+            let c = crate::quest_do::where_of(world, "", &json!(want.who))?;
+            let u = flat_dir(c, me).unwrap_or(-heading);
+            // Behind the player, looking past them into the place: the player stands in the
+            // lower third with the place beyond.
+            let off = rot_y(u * 12.0 + left(u) * side * 5.0, yaw);
+            let mut targets = picks(me);
+            targets.push(c + up * 2.0);
+            Some(Frame {
+                from: me + off + up * 4.0,
+                at: c.lerp(me, 0.4) + up * 1.0,
+                targets,
+                ignore: vec![me_e],
+            })
+        }
+        "leave" | "let_go" => {
+            // Whoever of the leave step's people is still there (the subject first).
+            let group: Vec<String> = world
+                .get_resource::<StoryWorld>()
+                .map(|w| {
+                    w.leaving
+                        .iter()
+                        .filter(|l| l.name == want.with)
+                        .map(|l| l.who.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut ordered = vec![want.who.clone()];
+            ordered.extend(group);
+            let (g_e, g) = ordered.iter().filter(|n| *n != PLAYER).find_map(|n| {
+                let e = named(world, n)?;
+                Some((e, stand(world, e)?))
+            })?;
+            let v = flat_dir(me, g).unwrap_or(heading);
+            if want.idiom == "leave" {
+                let off = rot_y(-v * 3.0 + left(v) * side * 1.0, yaw * 0.5);
+                Some(Frame {
+                    from: me + off + up * 2.1,
+                    at: g + up * 1.2,
+                    targets: picks(g),
+                    ignore: vec![me_e, g_e],
+                })
+            } else {
+                // From between the player and them, looking back at the player: they are
+                // behind the camera, so they can go unseen.
+                let off = rot_y(v * 2.8 + left(v) * side * 0.8, yaw * 0.3);
+                Some(Frame {
+                    from: me + off + up * 1.7,
+                    at: me + up * 1.35,
+                    targets: picks(me),
+                    ignore: vec![me_e],
+                })
+            }
+        }
+        "travel" => {
+            let h = heading;
+            let (from, at) = if lead {
+                (
+                    me + rot_y(h * 5.0 + left(h) * side * 1.4, yaw) + up * 1.9,
+                    me + up * 1.3,
+                )
+            } else {
+                (
+                    me + rot_y(-h * d.travel_m + left(h) * side * 0.8, yaw) + up * 2.6,
+                    me + h * 3.0 + up * 1.2,
+                )
+            };
+            Some(Frame {
+                from,
+                at,
+                targets: picks(me),
+                ignore: vec![me_e],
+            })
+        }
+        "moment" => {
+            let t_e = if want.who == PLAYER {
+                Some(me_e)
+            } else {
+                named(world, &want.who)
+            };
+            let t = match t_e {
+                Some(e) => stand(world, e)?,
+                None => crate::quest_do::where_of(world, "", &json!(want.who))?,
+            };
+            let v = flat_dir(t, me).unwrap_or(-heading);
+            let ignore: Vec<Entity> = t_e.into_iter().chain([me_e]).collect();
+            if want.with == "wide" {
+                let r = world
+                    .get_resource::<StoryWorld>()
+                    .and_then(|w| w.place(&want.who).map(|p| p.radius_m()))
+                    .unwrap_or(8.0)
+                    .min(30.0);
+                let off = rot_y(v * (r * 0.9 + 8.0) + left(v) * side * 3.0, yaw);
+                Some(Frame {
+                    from: t + off + up * (r * 0.35 + 5.0),
+                    at: t + up * 1.5,
+                    targets: vec![t + up * 1.5, t + up * 3.0],
+                    ignore,
+                })
+            } else {
+                let off = rot_y(v * 4.0 + left(v) * side * 1.2, yaw);
+                Some(Frame {
+                    from: t + off + up * 2.0,
+                    at: t + up * 1.3,
+                    targets: picks(t),
+                    ignore,
+                })
+            }
+        }
+        // Standing: from in front, a little to the side.
+        _ => {
+            let fwd = facing(world, me_e);
+            let off = rot_y(fwd * 3.6 + left(fwd) * side * 1.3, yaw);
+            Some(Frame {
+                from: me + off + up * 1.8,
+                at: me + up * 1.3,
+                targets: picks(me),
+                ignore: vec![me_e],
+            })
+        }
+    }
+}
+
+/// How much of what a shot must show it shows: targets in the frame, with rays to them past
+/// walls and anyone else's body, and a ray from the subject back to the camera, so that the
+/// camera isn't inside a wall.
+fn clear_part(world: &World, fr: &Frame, bodies: &[Body], fov_deg: f64) -> f64 {
+    if fr.targets.is_empty() {
+        return 1.0;
+    }
+    let rot = Transform::from_translation(fr.from)
+        .looking_at(fr.at, Vec3::Y)
+        .rotation;
+    let cam = (fr.from, rot, fov_deg.to_radians());
+    let seen = fr
+        .targets
+        .iter()
+        .filter(|t| {
+            crate::quest_sight::in_view(cam, **t)
+                && crate::quest_sight::clear(world, fr.from, **t, &fr.ignore)
+                && !bodies.iter().any(|b| {
+                    !fr.ignore.contains(&b.e) && seg_dist(fr.from, **t, b.a, b.b) < b.r * 0.9
+                })
+        })
+        .count();
+    let back =
+        crate::quest_sight::clear(world, fr.targets[fr.targets.len() / 2], fr.from, &fr.ignore);
+    seen as f64 / fr.targets.len() as f64 * if back { 1.0 } else { 0.3 }
+}
+
+/// Whether a camera at `from` would be inside or against someone in the shot (within 0.7 m of
+/// their body, feet to head): the listener a medium shot looks past, the player.
+fn inside_someone(world: &World, from: DVec3, people: &[Entity], bodies: &[Body]) -> bool {
+    let body = bodies
+        .iter()
+        .any(|b| seg_dist(from, from, b.a, b.b) < b.r + 0.4);
+    body || people.iter().filter_map(|e| stand(world, *e)).any(|feet| {
+        let y = from.y.clamp(feet.y, feet.y + 1.9);
+        from.distance(DVec3::new(feet.x, y, feet.z)) < 0.7
+    })
+}
+
+/// The capsule bodies within [`BODIES_NEAR_M`] of `near` (anyone else in a shot, as well as
+/// its people: a camera mustn't stand in a crowd's bodies or look through them).
+fn bodies(world: &mut World, near: DVec3) -> Vec<Body> {
+    use engine_render::{MeshRef, MeshRenderer, Shape};
+    let caps: Vec<(Entity, f64, f64)> = world
+        .query::<(Entity, &MeshRenderer)>()
+        .iter(world)
+        .filter_map(|(e, m)| match &m.mesh {
+            MeshRef::Shape(Shape::Capsule { radius, height, .. }) => {
+                Some((e, *radius as f64, *height as f64))
+            }
+            _ => None,
+        })
+        .collect();
+    caps.into_iter()
+        .filter_map(|(e, r, h)| {
+            let pose = crate::cutscene::world_pose(world, e)?;
+            if pose.translation.distance(near) > BODIES_NEAR_M {
+                return None;
+            }
+            let s = pose.scale.y as f64;
+            let half = (pose.rotation * Vec3::Y).as_dvec3() * (h * 0.5 * s);
+            Some(Body {
+                e,
+                a: pose.translation - half,
+                b: pose.translation + half,
+                r: r * s,
+            })
+        })
+        .collect()
+}
+
+/// The least distance between segments `p1`-`q1` and `p2`-`q2` (Ericson, Real-Time Collision
+/// Detection, 5.1.9).
+fn seg_dist(p1: DVec3, q1: DVec3, p2: DVec3, q2: DVec3) -> f64 {
+    let d1 = q1 - p1;
+    let d2 = q2 - p2;
+    let r = p1 - p2;
+    let a = d1.length_squared();
+    let e = d2.length_squared();
+    let f = d2.dot(r);
+    const TINY: f64 = 1e-9;
+    let (s, t) = if a <= TINY && e <= TINY {
+        (0.0, 0.0)
+    } else if a <= TINY {
+        (0.0, (f / e).clamp(0.0, 1.0))
+    } else {
+        let c = d1.dot(r);
+        if e <= TINY {
+            ((-c / a).clamp(0.0, 1.0), 0.0)
+        } else {
+            let b = d1.dot(d2);
+            let denom = a * e - b * b;
+            let s = if denom > TINY {
+                ((b * f - c * e) / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let t = (b * s + f) / e;
+            if t < 0.0 {
+                ((-c / a).clamp(0.0, 1.0), 0.0)
+            } else if t > 1.0 {
+                (((b - c) / a).clamp(0.0, 1.0), 1.0)
+            } else {
+                (s, t)
+            }
+        }
+    };
+    ((p1 + d1 * s) - (p2 + d2 * t)).length()
+}
+
+/// A cut: the clearest place for the wanted shot, nearest its own.
+fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity, me: DVec3) {
+    let talk = matches!(want.idiom, "talk" | "scene");
+    let kept = talk.then(|| f.dir.sides.get(&want.run).copied()).flatten();
+    let last_side = f.dir.shot.as_ref().map_or(1.0, |s| s.side);
+    let bodies = bodies(world, me);
+    let fov = f64::from(f.film.director.fov);
+    let mut best: Option<(f64, f64, f64, Frame)> = None;
+    for side in [1.0, -1.0] {
+        for yaw in YAWS {
+            let angle = Angle {
+                side,
+                yaw,
+                lead: swap,
+            };
+            let Some(fr) = framing(world, f, &want, angle, me_e, me) else {
+                continue;
+            };
+            let mut score = clear_part(world, &fr, &bodies, fov) * 10.0 - yaw.abs() / 90.0;
+            if inside_someone(world, fr.from, &fr.ignore, &bodies) {
+                score -= 8.0;
+            }
+            match kept {
+                // Crossing the line only when nothing on this side shows them.
+                Some(k) if k != side => score -= 6.0,
+                Some(_) => {}
+                // A new conversation: the side nearest where the camera was.
+                None if talk => {
+                    if let Some(s) = &f.dir.shot {
+                        score -= s.from.distance(fr.from) * 0.02;
+                    }
+                }
+                None if side != last_side => score -= 0.5,
+                None => {}
+            }
+            if best.as_ref().is_none_or(|b| score > b.0) {
+                best = Some((score, side, yaw, fr));
+            }
+        }
+    }
+    let Some((_, side, yaw, fr)) = best else {
+        // Nobody to film: the player standing.
+        if want.idiom != "still" {
+            let still = Want {
+                idiom: "still",
+                who: PLAYER.into(),
+                why: format!("{} (not there)", want.why),
+                ..Default::default()
+            };
+            cut(world, f, still, false, me_e, me);
+        }
+        return;
+    };
+    if talk {
+        if let Some(k) = kept
+            && k != side
+        {
+            f.note(format!(
+                "crossed the line in conversation {}: nothing on its side was clear",
+                want.run
+            ));
+        }
+        f.dir.sides.insert(want.run, side);
+    }
+    f.shots.push(ShotLog {
+        t: f.clock,
+        part: f.part,
+        idiom: want.idiom,
+        who: want.who.clone(),
+        why: want.why.clone(),
+        run: want.run,
+        side: if side > 0.0 { 1 } else { -1 },
+        from: fr.from.to_array(),
+        at: fr.at.to_array(),
+    });
+    if f.shots.len() > 2000 {
+        f.shots.remove(0);
+    }
+    f.version += 1;
+    f.dir.blocked_since = None;
+    if want.idiom == "leave" {
+        f.dir.watched.entry(want.with.clone()).or_insert(f.clock);
+    }
+    f.dir.shot = Some(Shot {
+        want,
+        since: f.clock,
+        side,
+        yaw,
+        lead: swap,
+        from: fr.from,
+        at: fr.at,
+        lost: false,
+    });
+}
+
+/// Within a shot: the camera follows its subject smoothly.
+fn follow(world: &mut World, f: &mut Filming, me_e: Entity, me: DVec3, dt: f64) {
+    let Some(s) = f.dir.shot.clone() else {
+        return;
+    };
+    match framing(world, f, &s.want, s.angle(), me_e, me) {
+        Some(fr) => {
+            let tau = match s.want.idiom {
+                "travel" => 0.7,
+                "talk" | "scene" => 0.35,
+                _ => 0.5,
+            };
+            let k = 1.0 - (-dt / tau).exp();
+            if let Some(shot) = f.dir.shot.as_mut() {
+                shot.from += (fr.from - shot.from) * k;
+                shot.at += (fr.at - shot.at) * k;
+            }
+        }
+        None => {
+            if let Some(shot) = f.dir.shot.as_mut() {
+                shot.lost = true;
+            }
+        }
+    }
+}
+
+/// Whether the shot still shows its subject (checked a few times a second).
+fn check_blocked(world: &mut World, f: &mut Filming, me_e: Entity) {
+    if f.clock < f.dir.next_check {
+        return;
+    }
+    f.dir.next_check = f.clock + CHECK_EVERY;
+    let Some(s) = f.dir.shot.clone() else {
+        return;
+    };
+    let Some(me) = stand(world, me_e) else {
+        return;
+    };
+    let Some(mut fr) = framing(world, f, &s.want, s.angle(), me_e, me) else {
+        return;
+    };
+    fr.from = s.from;
+    fr.at = s.at;
+    let bodies = bodies(world, me);
+    let fov = f64::from(f.film.director.fov);
+    if clear_part(world, &fr, &bodies, fov) < 0.5
+        || inside_someone(world, fr.from, &fr.ignore, &bodies)
+    {
+        f.dir.blocked_since.get_or_insert(f.clock);
+    } else {
+        f.dir.blocked_since = None;
+    }
+}
+
+/// Puts the film's camera where the shot is (spawning it the first time).
+fn place_view(world: &mut World, f: &mut Filming) {
+    if !f.own_view {
+        drop_view(world, f);
+        return;
+    }
+    let Some(s) = &f.dir.shot else {
+        return;
+    };
+    let pose = Transform::from_translation(s.from).looking_at(s.at, Vec3::Y);
+    let projection = Projection::Perspective {
+        fov_y_deg: f.film.director.fov,
+        near: 0.05,
+    };
+    match f.view.filter(|v| world.get_entity(*v).is_ok()) {
+        Some(v) => {
+            if let Some(mut t) = world.get_mut::<Transform>(v) {
+                *t = pose;
+            }
+            if let Some(mut c) = world.get_mut::<Camera>(v) {
+                c.projection = projection;
+                c.active = true;
+            }
+        }
+        None => {
+            // The game camera's exposure, so the film looks as the game does.
+            let mut q = world.query_filtered::<&Camera, (Without<FilmView>, Without<ExtraView>)>();
+            let exposure = q
+                .iter(world)
+                .filter(|c| c.active && c.order < VIEW_ORDER)
+                .max_by_key(|c| c.order)
+                .map(|c| c.exposure)
+                .unwrap_or_default();
+            let v = world
+                .spawn((
+                    Name::new("Film view"),
+                    FilmView,
+                    pose,
+                    Camera {
+                        projection,
+                        exposure,
+                        active: true,
+                        order: VIEW_ORDER,
+                    },
+                ))
+                .id();
+            f.view = Some(v);
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------- api
+
+/// The film as text (the console's `film`).
+pub fn text(s: &Json) -> String {
+    if s["parts"].as_array().is_none_or(Vec::is_empty) {
+        return "not filming (film <name> [speed]; films are in films/*.film)".into();
+    }
+    let parts = s["parts"].as_array().map_or(0, Vec::len);
+    let mut out = format!(
+        "{}: {}, part {} of {} ({}), {} shots",
+        s["title"]
+            .as_str()
+            .filter(|t| !t.is_empty())
+            .unwrap_or(s["film"].as_str().unwrap_or("")),
+        if s["playing"] == json!(true) {
+            "filming"
+        } else if s["ended"] == json!(true) {
+            "ended"
+        } else {
+            "stopped"
+        },
+        (s["part"].as_u64().unwrap_or(0) + 1).min(parts as u64),
+        parts,
+        s["quest"].as_str().unwrap_or(""),
+        s["shots"].as_array().map_or(0, Vec::len)
+    );
+    if let Some(sh) = s["shot"].as_object() {
+        out += &format!(
+            "\n  shot: {} on {} ({})",
+            sh["idiom"].as_str().unwrap_or(""),
+            sh["who"].as_str().unwrap_or(""),
+            sh["why"].as_str().unwrap_or("")
+        );
+    }
+    if let Some(w) = s["failure"].as_str() {
+        out += &format!("\n  ✖ {w}");
+    }
+    let log = s["log"].as_array().cloned().unwrap_or_default();
+    for l in log.iter().skip(log.len().saturating_sub(10)) {
+        out += &format!("\n  {}", l["text"].as_str().unwrap_or(""));
+    }
+    out
+}
+
+pub(crate) fn register(app: &mut engine_core::App) {
+    app.register_api(
+        "story.film",
+        "Films a run of quests as it is played (scripting-research.md §37): {film: \"opening\" \
+         (films/opening.film) or inline: {title, parts: [{quest, through: [move labels] or \
+         way: n, speed}], speed, director: {min_shot, activate_after, fov, talk_m, travel_m, \
+         establish_secs, end_secs}, moments: [{name, on: {stage: \"quest.stage\" | heard: \
+         kind | said: text, who}, shot: {kind: on|wide, who | place}, secs}]}, from: part, \
+         speed, restart: false}. Each part is played live (story.live), one after the other \
+         as the quests chain; a director picks the shots (two-shots and over the shoulder on \
+         one side of the line, fights, establishing shots, people leaving let go unseen, \
+         following) through a \"Film view\" camera (order 99). {} says how it goes (the shot \
+         list, cues, log); {stop: true} stops it; {list: true} lists the films.",
+        r#"{"film": "opening"}"#,
+        |world, args| {
+            if args.get("stop").and_then(Json::as_bool) == Some(true) {
+                stop(world);
+                return Ok(json!({"stopped": true}));
+            }
+            if args.get("list").and_then(Json::as_bool) == Some(true) {
+                let root = crate::scripts_root(world);
+                return Ok(json!({"films": list(&root)}));
+            }
+            let (name, mut film) = if let Some(n) = args.get("film").and_then(Json::as_str) {
+                let root = crate::scripts_root(world);
+                (n.to_string(), read(&root, n)?)
+            } else if let Some(inline) = args.get("inline") {
+                let film: FilmFile =
+                    serde_json::from_value(inline.clone()).map_err(|e| e.to_string())?;
+                if film.parts.is_empty() {
+                    return Err("a film needs parts".into());
+                }
+                (String::new(), film)
+            } else {
+                return Ok(world
+                    .get_resource::<Filming>()
+                    .map(Filming::to_json)
+                    .unwrap_or_else(|| json!({"playing": false, "parts": []})));
+            };
+            if let Some(s) = args.get("speed").and_then(Json::as_f64) {
+                film.speed = s;
+                for p in &mut film.parts {
+                    p.speed = None;
+                }
+            }
+            let from = args.get("from").and_then(Json::as_u64).unwrap_or(0) as usize;
+            let restart = args.get("restart").and_then(Json::as_bool).unwrap_or(false);
+            let parts: Vec<String> = film.parts.iter().map(|p| p.quest.clone()).collect();
+            start(world, &name, film, from, restart)?;
+            Ok(json!({"playing": true, "parts": parts}))
+        },
+    );
+}

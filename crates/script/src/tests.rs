@@ -9097,3 +9097,199 @@ fn a_rat_in_the_cellar_hand_over_waits_for_them_to_leave() {
     );
     assert_eq!(bag.lock().unwrap().get("kits_case"), None);
 }
+
+/// The Valley opening filmed start to finish (`story.film`, films/opening.film): the three
+/// quests played live one after the other as they chain, and the director's shot list: the
+/// wolves fought, Ostrow and the innkeeper talked to over the shoulder from one side of the
+/// line each, the places arrived at, the grey coats let go unseen, the tavern's fire as a
+/// moment, and the Burnt Mill.
+#[test]
+fn the_valley_opening_films_start_to_finish() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, _player, _bag) = valley(&shipped);
+    let listed = call_api(&mut app.world, "story.film", json!({"list": true})).unwrap();
+    assert!(listed["films"].to_string().contains("opening"), "{listed}");
+    let r = call_api(
+        &mut app.world,
+        "story.film",
+        json!({"film": "opening", "speed": 4}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        r["parts"],
+        json!(["valley_dawn", "a_rat_in_the_cellar", "the_bell_road"])
+    );
+    let status = |app: &mut App| call_api(&mut app.world, "story.film", json!({})).unwrap();
+    let views = |app: &mut App| {
+        let mut q = app
+            .world
+            .query_filtered::<Entity, With<crate::film::FilmView>>();
+        q.iter(&app.world).count()
+    };
+    let mut filmed = false;
+    for frame in 0.. {
+        app.update_n(1);
+        if frame % 20 == 0 {
+            filmed |= views(&mut app) == 1;
+            let s = status(&mut app);
+            if s["playing"] != json!(true) {
+                break;
+            }
+        }
+        assert!(
+            frame < 60 * 60 * 25,
+            "{}",
+            crate::film::text(&status(&mut app))
+        );
+    }
+    let s = status(&mut app);
+    let live = call_api(&mut app.world, "story.live", json!({})).unwrap();
+    let shots = s["shots"].as_array().cloned().unwrap_or_default();
+    let edl = shots
+        .iter()
+        .map(|x| {
+            format!(
+                "{:7.1} {} {} {:+} on {} ({})",
+                x["t"].as_f64().unwrap_or(0.0),
+                x["part"],
+                x["idiom"].as_str().unwrap_or(""),
+                x["side"].as_i64().unwrap_or(0),
+                x["who"].as_str().unwrap_or(""),
+                x["why"].as_str().unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        s["failure"].is_null(),
+        "{}\n{edl}\nlive: {live:#}",
+        crate::film::text(&s)
+    );
+    assert_eq!(s["ended"], json!(true), "{}", crate::film::text(&s));
+    assert!(filmed, "the film's camera was up while it played");
+    for q in ["valley_dawn", "a_rat_in_the_cellar", "the_bell_road"] {
+        assert_eq!(quest(&mut app, q)["state"], "completed", "{q}\n{edl}");
+    }
+    // The idioms the opening needs.
+    let idioms: std::collections::BTreeSet<&str> =
+        shots.iter().filter_map(|x| x["idiom"].as_str()).collect();
+    for i in ["talk", "scene", "fight", "establish", "moment"] {
+        assert!(idioms.contains(i), "no {i} shot:\n{edl}");
+    }
+    assert!(
+        idioms.contains("travel") || idioms.contains("still"),
+        "{edl}"
+    );
+    // The 180° rule: every shot of a conversation from one side of the line.
+    let mut sides: std::collections::BTreeMap<u64, i64> = Default::default();
+    for x in &shots {
+        let run = x["run"].as_u64().unwrap_or(0);
+        if run == 0 {
+            continue;
+        }
+        let side = x["side"].as_i64().unwrap();
+        assert_eq!(
+            *sides.entry(run).or_insert(side),
+            side,
+            "conversation {run} crossed the line:\n{edl}"
+        );
+    }
+    assert!(sides.len() >= 3, "{edl}");
+    // Shots are held: a quicker cut only for something more wanted (a conversation cutting
+    // into a walk), a moment, someone gone or the player put there.
+    for w in shots.windows(2) {
+        let held = w[1]["t"].as_f64().unwrap() - w[0]["t"].as_f64().unwrap();
+        let why = w[1]["why"].as_str().unwrap_or("");
+        let rank = |x: &Value| crate::film::rank(x["idiom"].as_str().unwrap_or(""));
+        let min = if rank(&w[1]) > rank(&w[0]) {
+            crate::film::RISE_SECS
+        } else {
+            2.5
+        };
+        assert!(
+            held >= min - 1e-6
+                || w[1]["idiom"] == "moment"
+                || why.contains("put there")
+                || why.contains(" is gone")
+                || why.contains("went unseen")
+                || why.contains("hidden"),
+            "{held:.2} s:\n{edl}"
+        );
+    }
+    // Cues for a host: each part, the stages, the moments, the end.
+    let cues = s["cues"].to_string();
+    for c in [
+        "\"kind\":\"part\",\"name\":\"Wolves at dawn\"",
+        "\"name\":\"fire\",\"quest\":\"a_rat_in_the_cellar\"",
+        "\"kind\":\"moment\",\"name\":\"the tavern burns\"",
+        "\"kind\":\"moment\",\"name\":\"Sorrel gives up\"",
+        "\"kind\":\"part\",\"name\":\"The Bell Road\"",
+        "\"kind\":\"end\"",
+    ] {
+        assert!(cues.contains(c), "{c}: {cues}");
+    }
+    // The last shot is held, then the camera goes back to the game's.
+    app.update_n(60 * 4);
+    assert_eq!(views(&mut app), 0);
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// A film lets people leave: the director watches the wardens go for a few seconds, then turns
+/// to the player, away from them, and they go unseen (with the film's camera on them the whole
+/// time, they would stand where they were going for good); the quest moves on by itself.
+#[test]
+fn a_film_lets_people_leave_unseen() {
+    let folder = Folder::new();
+    folder.write("quests/leave.quest", LEAVE_QUEST);
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"inline": {"title": "Leaving", "parts": [{"quest": "leave"}]}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..60 * 40 {
+        app.update_n(1);
+        if app.world.resource::<crate::film::Filming>().ended {
+            break;
+        }
+    }
+    let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    let live = call_api(&mut app.world, "story.live", json!({})).unwrap();
+    assert_eq!(
+        s["ended"],
+        json!(true),
+        "{}\n{live:#}",
+        crate::film::text(&s)
+    );
+    assert_eq!(quest(&mut app, "leave")["state"], "completed");
+    assert!(!live["log"].to_string().contains("stand-in"), "{live:#}");
+    for w in ["Warden 1", "Warden 2"] {
+        assert!(
+            crate::story::named(&mut app.world, w).is_none(),
+            "{w} stayed"
+        );
+    }
+    let shots = s["shots"].as_array().unwrap();
+    let at = |idiom: &str| {
+        shots
+            .iter()
+            .find(|x| x["idiom"] == idiom)
+            .and_then(|x| x["t"].as_f64())
+            .unwrap_or_else(|| panic!("no {idiom} shot: {shots:#?}"))
+    };
+    assert!(at("let_go") - at("leave") >= 3.0, "{shots:#?}");
+    assert!(
+        shots
+            .iter()
+            .any(|x| x["why"].as_str().unwrap_or("").contains("went unseen")),
+        "{shots:#?}"
+    );
+}

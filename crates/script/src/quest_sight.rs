@@ -147,7 +147,7 @@ pub fn main_camera(world: &mut World) -> Option<(DVec3, Quat, f64)> {
 
 /// Whether nothing solid stands between `from` and `to` (the last 0.4 m, where the one looked
 /// at stands, doesn't count).
-fn clear(world: &World, from: DVec3, to: DVec3, ignore: &[Entity]) -> bool {
+pub(crate) fn clear(world: &World, from: DVec3, to: DVec3, ignore: &[Entity]) -> bool {
     let Some(q) = world.get_resource::<PhysicsQueries>() else {
         return true;
     };
