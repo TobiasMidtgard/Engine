@@ -111,6 +111,22 @@ fn rivers_run_downhill_and_roads_hold_their_grade() {
 }
 
 #[test]
+fn every_place_stands_on_land_but_the_raft_city() {
+    // Vantress floats on rafts in a blackwater basin: open water, no pad. The Weeping Tower
+    // stands on its sea stack (a hand fix: too small for the trace).
+    let c = continent();
+    for p in &c.places {
+        let water = c.fields(p.at.x, p.at.y).water;
+        if p.id == "vantress" {
+            assert_ne!(water, Water::Land, "Vantress floats");
+            assert_eq!(p.pad_m, 0.0, "Vantress floats");
+        } else {
+            assert_eq!(water, Water::Land, "{} stands on the water", p.id);
+        }
+    }
+}
+
+#[test]
 fn roads_stop_at_open_water_and_towns_sit_on_their_ground() {
     let c = continent();
     for road in &c.roads {

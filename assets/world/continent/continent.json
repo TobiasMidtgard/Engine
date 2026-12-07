@@ -42,10 +42,10 @@
     {"id": "sifting_basin", "name": "The Sifting Basin", "kind": "city", "at": [1328.64, 831.49], "pad_m": 2000, "page": "cities/sifting-basin.md"},
     {"id": "sky_city", "name": "Sky City", "kind": "city", "at": [918.53, 364.54], "pad_m": 1200, "page": "cities/sky-city.md"},
     {"id": "tessara", "name": "Tessara", "kind": "city", "at": [998.4, 711.68], "pad_m": 1800, "page": "cities/tessara.md"},
-    {"id": "vantress", "name": "Vantress", "kind": "city", "at": [230.4, 737.28], "pad_m": 1800, "page": "cities/vantress/index.md"},
+    {"id": "vantress", "name": "Vantress", "kind": "city", "at": [230.4, 737.28], "pad_m": 0, "page": "cities/vantress/index.md"},
     {"id": "veyrhold", "name": "Veyrhold", "kind": "city", "at": [1198.08, 289.79], "pad_m": 1800, "page": "cities/veyrhold.md"},
     {"id": "barrows_of_ruthven", "name": "The Barrows of Ruthven", "kind": "dungeon", "at": [629.76, 522.24], "page": "world/dungeons/barrows-of-ruthven.md"},
-    {"id": "pale_archive_catacombs", "name": "The Pale Archive Catacombs", "kind": "dungeon", "at": [251.9, 122.88], "page": "world/dungeons/pale-archive-catacombs.md"},
+    {"id": "pale_archive_catacombs", "name": "The Pale Archive Catacombs", "kind": "dungeon", "at": [251.9, 126.5], "page": "world/dungeons/pale-archive-catacombs.md"},
     {"id": "the_counting_deep", "name": "The Counting Deep", "kind": "dungeon", "at": [780.29, 497.66], "page": "world/dungeons/the-counting-deep.md"},
     {"id": "the_deepworks", "name": "The Deepworks", "kind": "dungeon", "at": [949.25, 391.17], "page": "world/dungeons/the-deepworks.md"},
     {"id": "the_echo_galleries", "name": "The Echo Galleries", "kind": "dungeon", "at": [325.63, 518.14], "page": "world/dungeons/the-echo-galleries.md"},
@@ -56,7 +56,7 @@
     {"id": "the_sand_drowned_city", "name": "The Sand-Drowned City", "kind": "dungeon", "at": [1182.72, 911.36], "page": "world/dungeons/the-sand-drowned-city.md"},
     {"id": "the_sunken_works", "name": "The Sunken Works", "kind": "dungeon", "at": [1413.12, 317.44], "page": "world/dungeons/the-sunken-works.md"},
     {"id": "the_tally", "name": "The Tally", "kind": "dungeon", "at": [270.34, 763.9], "page": "world/dungeons/the-tally.md"},
-    {"id": "the_weeping_tower", "name": "The Weeping Tower", "kind": "dungeon", "at": [84.48, 256.0], "page": "world/dungeons/the-weeping-tower.md"},
+    {"id": "the_weeping_tower", "name": "The Weeping Tower", "kind": "dungeon", "at": [78.0, 248.0], "page": "world/dungeons/the-weeping-tower.md"},
     {"id": "under_the_dam", "name": "Under the Dam", "kind": "dungeon", "at": [838.66, 116.74], "page": "world/dungeons/under-the-dam.md"}
   ],
   "roads": [
@@ -86,7 +86,8 @@
     {"id": "burnt_mill_race", "name": "The Burnt Mill's race", "place": "burnt_mill", "river": "bell_river", "points": [[99, -159], [70, -120], [30, -60], [8, -30], [-12, -14], [-14, 0], [-14, 8], [-4, 26], [16, 44], [33, 58]], "wheel": 5, "width_m": 2.6, "depth_m": 0.8, "head_m": 2.0, "pit_m": [6.0, 1.2]}
   ],
   "land_fixes": [
-    {"why": "the Whitecrowns' snow reads like sea ice on the painting", "polygon": [[470, 0], [1250, 0], [1250, 95], [1190, 102], [470, 108]]}
+    {"why": "the Whitecrowns' snow reads like sea ice on the painting", "polygon": [[470, 0], [1250, 0], [1250, 95], [1190, 102], [470, 108]]},
+    {"why": "the Weeper, the sea stack the Weeping Tower stands on, is too small for the trace", "polygon": [[81.6, 248.0], [80.5, 250.5], [78.0, 251.6], [75.5, 250.5], [74.4, 248.0], [75.5, 245.5], [78.0, 244.4], [80.5, 245.5]]}
   ],
   "sea_fixes": []
 }
