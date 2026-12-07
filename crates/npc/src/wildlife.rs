@@ -1408,6 +1408,8 @@ type AnimalItem<'a> = (
         Option<&'a mut GuardDog>,
         Option<&'a Folded>,
         Option<&'a crate::habitat::Ambient>,
+        Option<&'a crate::drove::Drove>,
+        Option<&'a mut crate::drove::Droven>,
     ),
 );
 
@@ -1536,7 +1538,7 @@ pub(crate) fn animal_think(
         list.sort_by_key(|m| m.entity);
     }
     let mut drags: Vec<(Entity, DVec3, Quat)> = Vec::new();
-    for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, (_, _, _, folded, _)) in
+    for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, (_, _, _, folded, ..)) in
         q.iter()
     {
         let ago = |at: Option<f64>| at.map(|at| (clock.now - at).max(0.0));
@@ -1605,7 +1607,7 @@ pub(crate) fn animal_think(
         mut nav,
         bird,
         mut anim,
-        (mut raider, mut denned, mut guard_dog, folded, ambient),
+        (mut raider, mut denned, mut guard_dog, folded, ambient, drove, mut droven),
     ) in &mut q
     {
         let dt = clock.dt;
@@ -2151,6 +2153,11 @@ pub(crate) fn animal_think(
                 .collect();
             let heard = mind.danger >= 0.6;
             order = Some(den::step(d, pos, now, heard, struck_by, &people));
+        } else if let Some(d) = drove {
+            // A working dog driving its flock down the road ([`crate::drove`]).
+            order = Some(crate::drove::dog_order(d, pos, motor));
+        } else if let Some(d) = droven.as_deref_mut() {
+            order = crate::drove::sheep_order(d, pos, motor);
         } else if let Some(g) = guard_dog.as_deref_mut() {
             w.seen.near(pos, guard::BARK_M + 5.0, near);
             let about: Vec<guard::Someone> = near

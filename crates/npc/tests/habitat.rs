@@ -396,6 +396,33 @@ fn each_country_has_its_own_animals() {
             .any(|(a, p)| a.species == Species::Horse && p.x < 0.0),
         "wild horses on the steppe: {n}"
     );
+    // In bodies of their own: the moor's ponies, the steppe's wild (Przewalski's) horses.
+    assert!(
+        v.iter()
+            .filter(|(a, _)| a.species == Species::Horse)
+            .all(|(a, _)| a.breed.as_deref() == Some("wild_horse")),
+        "{n}"
+    );
+    assert!(
+        ponies
+            .iter()
+            .all(|(a, _)| a.breed.as_deref() == Some("pony"))
+    );
+
+    // Goats on the Sun Road's dry hills and scrub.
+    let v = two_countries(
+        Biome::Mediterranean,
+        Biome::DryHills,
+        0.0,
+        CoverKind::Heather,
+    );
+    let n = list(&v);
+    eprintln!("mediterranean | dry hills: {n}");
+    let goats = v
+        .iter()
+        .filter(|(a, _)| a.breed.as_deref() == Some("goat"))
+        .count();
+    assert!(goats > 0, "goats on the Sun Road: {n}");
 }
 
 #[test]

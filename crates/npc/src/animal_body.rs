@@ -39,11 +39,16 @@ pub fn kind_of(species: Species) -> Option<&'static str> {
 /// The body kind `animal` asks for: its breed's (a bird's gull, heron, eagle), else its
 /// species'.
 pub fn body_kind(animal: &Animal) -> Option<&str> {
-    animal.breed.as_deref().or(kind_of(animal.species))
+    match animal.breed.as_deref() {
+        // The animation module tells an ibex billy (a steinbock) by its kind.
+        Some("ibex") if animal.male && !animal.young => Some("steinbock"),
+        Some(b) => Some(b),
+        None => kind_of(animal.species),
+    }
 }
 
-/// The shoulder height to ask for, m: `None` (the module's typical adult) but for the young
-/// (half grown) and the big males (a stag, a tusker).
+/// The shoulder height to ask for, m: `None` (the module's typical adult, and a breed's) but
+/// for the young (half grown) and the big males (a stag, a tusker).
 pub fn withers(animal: &Animal) -> Option<f32> {
     let adult = match animal.species {
         Species::Deer => 1.2,
@@ -59,6 +64,10 @@ pub fn withers(animal: &Animal) -> Option<f32> {
         Species::Bird => return None,
     };
     let k = animal.scale;
+    // A breed's grown body is the module's own size for it (a chamois, an ibex billy, a pony).
+    if animal.breed.is_some() && !animal.young {
+        return None;
+    }
     if animal.young {
         Some(adult * 0.5 * k)
     } else if animal.male && matches!(animal.species, Species::Deer | Species::Boar) {
@@ -158,5 +167,25 @@ mod tests {
         };
         assert_eq!(request(&gull, 3).unwrap().kind, "gull");
         assert_eq!(request(&gull, 3).unwrap().height, None);
+        // A chamois and an ibex in goats' bodies at the module's own size; the billy a
+        // steinbock; their kids half grown.
+        let chamois = Animal {
+            scale: 0.62,
+            breed: Some("chamois".into()),
+            ..Animal::new(Species::Deer)
+        };
+        let r = request(&chamois, 3).unwrap();
+        assert_eq!((r.kind.as_str(), r.height), ("chamois", None));
+        let billy = Animal {
+            male: true,
+            breed: Some("ibex".into()),
+            ..Animal::new(Species::Deer)
+        };
+        assert_eq!(request(&billy, 3).unwrap().kind, "steinbock");
+        let kid = Animal {
+            young: true,
+            ..chamois.clone()
+        };
+        assert!(request(&kid, 3).unwrap().height.unwrap() < 0.5);
     }
 }

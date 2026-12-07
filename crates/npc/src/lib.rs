@@ -16,6 +16,7 @@ pub mod days;
 pub mod demo;
 pub mod den;
 pub mod difficulty;
+pub mod drove;
 pub mod errands;
 pub mod faction;
 pub mod features;
@@ -261,6 +262,7 @@ impl Plugin for NpcPlugin {
                         combat::defend,
                         brain::think_and_act,
                         companion::companion_stance,
+                        drove::steer_droves,
                         wildlife::animal_think,
                         wildlife::animal_bites,
                         intent_body::drive_bodies,

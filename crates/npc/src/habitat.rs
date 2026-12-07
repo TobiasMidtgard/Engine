@@ -19,7 +19,9 @@
 //!   horses at grass from spring to autumn, flocks of field birds by day, hares and roe deer
 //!   in the open at dawn and dusk, foxes from dusk to dawn, boar sounders and red deer in the
 //!   woods (stags with their hinds in the autumn rut, piglets in spring), and seldom a wolf
-//!   pack in winter or a bear in summer. Livestock stays in in snow; birds sit out the rain.
+//!   pack in winter or a bear in summer. Now and then, on a farm road by day, a drove: a
+//!   shepherd and a dog walking a flock on to new grass ([`crate::drove`]), most of them
+//!   coming toward the walker. Livestock stays in in snow; birds sit out the rain.
 //!   Cells near a road are livelier (the walker sees them); far from one, half as much.
 //! * **How many.** At most [`AmbientLife::max_animals`] at once; none appears within
 //!   [`AmbientLife::spawn_min_m`] of a focus. Nothing is guaranteed: "rare beats constant".
@@ -31,10 +33,12 @@ use bevy_platform::collections::HashMap;
 use engine_core::math::hash_u64;
 use engine_core::prelude::*;
 use engine_world::{
-    Biome, BiomeMap, Creeks, ForestCover, GameClock, Ground, GroundCover, SimulationFocus,
-    SpotKind, UseSpot, Water, WeatherState, WorldShift,
+    Biome, BiomeMap, Creeks, ForestCover, GameClock, Ground, GroundCover, LocomotionState,
+    MoveIntent, SimulationFocus, SpotKind, UseSpot, Water, WeatherState, WorldShift,
 };
 
+use crate::agent::{Npc, NpcMotor, NpcWeapon};
+use crate::drove::{Drove, Droven, Shepherd};
 use crate::raid::Fold;
 use crate::roads::NavRoads;
 use crate::visuals::StandIn;
@@ -186,6 +190,9 @@ pub struct Life {
     /// Placed by a road, it is put on one side with its home across it, so it crosses ahead
     /// of the walker (roe deer at dusk).
     pub crosses: bool,
+    /// A drove: the flock is put on a road with a working dog and a shepherd, walking it on
+    /// to new grass ([`crate::drove`]).
+    pub drove: bool,
 }
 
 /// Biomes as bits, for [`Life::biomes`].
@@ -226,6 +233,7 @@ const fn life(
         soars: false,
         crosses: false,
         breed: None,
+        drove: false,
     }
 }
 
@@ -522,6 +530,23 @@ pub const LIFE: &[Life] = &[
         stock: true,
         ..life(Species::Sheep, &[Farmyard], (3, 6), 0.35, Hours::Day)
     },
+    // A drove on the farm road: a shepherd and a dog walking a flock on to new grass, by day
+    // from spring to autumn (one at a time).
+    Life {
+        range: 25.0,
+        months: months(4, 10),
+        young: months(4, 5),
+        stock: true,
+        biomes: SHEEP_LAND | biomes(&[B::Downland, B::Farmland]),
+        drove: true,
+        ..life(
+            Species::Sheep,
+            &[Pasture, Meadow, Field, Heath],
+            (16, 28),
+            0.04,
+            Hours::Day,
+        )
+    },
     // Rats about the yard at night.
     Life {
         range: 8.0,
@@ -583,11 +608,40 @@ pub const LIFE: &[Life] = &[
         skittish: 1.3,
         young: months(6, 9),
         biomes: CRAGS,
+        breed: Some("chamois"),
         ..life(
             Species::Deer,
             &[Heath, Barren, Pasture, Meadow, Conifer],
             (3, 8),
             0.30,
+            Hours::Light,
+        )
+    },
+    // Ibex above the chamois, on the bare rock: a billy with his nannies, slow to run (they
+    // let walkers near).
+    Life {
+        range: 35.0,
+        scale: 0.8,
+        skittish: 0.6,
+        male_first: true,
+        young: months(6, 9),
+        biomes: biomes(&[B::Alpine]),
+        breed: Some("ibex"),
+        ..life(Species::Deer, &[Barren, Heath], (3, 7), 0.25, Hours::Light)
+    },
+    // Goats on the dry hills and the Sun Road's scrub: a herd browsing about the farms and
+    // the open slopes, all year but in snow.
+    Life {
+        range: 30.0,
+        young: months(2, 4),
+        stock: true,
+        biomes: biomes(&[B::Mediterranean, B::DryHills]),
+        breed: Some("goat"),
+        ..life(
+            Species::Sheep,
+            &[Farmyard, Heath, Pasture, Barren, Field],
+            (4, 10),
+            0.35,
             Hours::Light,
         )
     },
@@ -614,6 +668,7 @@ pub const LIFE: &[Life] = &[
         skittish: 6.0,
         young: months(5, 8),
         biomes: biomes(&[B::Moorland]),
+        breed: Some("pony"),
         ..life(
             Species::Horse,
             &[Heath, Meadow, Pasture, Creek],
@@ -684,6 +739,7 @@ pub const LIFE: &[Life] = &[
         skittish: 8.0,
         young: months(5, 8),
         biomes: biomes(&[B::Steppe]),
+        breed: Some("wild_horse"),
         ..life(
             Species::Horse,
             &[Heath, Meadow, Pasture, Barren],
@@ -808,6 +864,11 @@ pub(crate) struct AmbientCells {
     home: WorldShift,
 }
 
+/// A drove is put on a road within this of where its cell placed it (m); it goes this far
+/// at least, and up to this much more (m), and two in three come toward the walker.
+const DROVE_ROAD_M: f64 = 60.0;
+const DROVE_LENGTH_M: (f64, f64) = (250.0, 300.0);
+
 /// A crossing group is placed this far from a road (its near side, plus up to 8 m), its home
 /// this far across, and it keeps within this of its home: so it walks over.
 const CROSS_WITHIN_M: f64 = 70.0;
@@ -865,6 +926,9 @@ pub(crate) struct LifeWorld<'w, 's> {
             Option<&'static AnimalMind>,
         ),
     >,
+    /// The shepherds walking droves, and the droves out now.
+    herders: Query<'w, 's, (Entity, &'static Transform, &'static Ambient), Without<Animal>>,
+    droves: Query<'w, 's, (), With<Drove>>,
 }
 
 /// Places and lets go of ambient life round the foci (see the module docs). In `Update`: its
@@ -933,6 +997,13 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
             kinds[animal.species as usize] += weight(animal.species);
         }
     }
+    for (e, t, a) in &w.herders {
+        let d = near(t.translation);
+        if d > life.forget_m || (d > life.spawn_max_m && stale.contains(&a.cell)) {
+            commands.entity(e).despawn();
+        }
+    }
+    let mut droving = !w.droves.is_empty();
     w.cells.hunted.retain(|_, until| *until > hours);
     // New cells within reach, nearest first.
     let reach = (life.spawn_max_m / c).ceil() as i64 + 1;
@@ -1027,6 +1098,18 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
             // No one kind takes more than half the places (a flock of sheep by the road
             // leaves room for the deer at the wood).
             let wn = weight(row.species) * n as f32;
+            // (A drove is the one flock let past that: it walks on through.)
+            if row.drove {
+                if droving {
+                    continue;
+                }
+                if drove(&mut commands, &w, k, row, n, h, mid, &foci, &life) {
+                    droving = true;
+                    live += wn;
+                    kinds[row.species as usize] += wn;
+                }
+                continue;
+            }
             if kinds[row.species as usize] + wn > SHARE * life.max_animals as f32 {
                 continue;
             }
@@ -1112,6 +1195,122 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
             kinds[row.species as usize] += wn;
         }
     }
+}
+
+/// Puts a drove on the road near `mid`: the flock strung along it, the dog behind and the
+/// shepherd behind the dog, going on along the road (most of them toward the nearest focus).
+/// False when there is no road near or it would be too near a focus.
+#[allow(clippy::too_many_arguments)]
+fn drove(
+    commands: &mut Commands,
+    w: &LifeWorld,
+    k: (i64, i64),
+    row: &Life,
+    n: u32,
+    h: u64,
+    mid: DVec3,
+    foci: &[DVec3],
+    life: &AmbientLife,
+) -> bool {
+    let Some((q, dir, _)) = w
+        .roads
+        .as_deref()
+        .and_then(|r| r.closest(DVec2::new(mid.x, mid.z), DROVE_ROAD_M))
+    else {
+        return false;
+    };
+    let r = |salt: u64| (hash_u64(h ^ salt) >> 40) as f64 / (1u64 << 24) as f64;
+    let near = |p: DVec2| {
+        foci.iter()
+            .map(|f| DVec2::new(f.x - p.x, f.z - p.y).length())
+            .fold(f64::INFINITY, f64::min)
+    };
+    let Some(f) = foci
+        .iter()
+        .min_by(|a, b| {
+            let d = |p: &DVec3| DVec2::new(p.x - q.x, p.z - q.y).length();
+            d(a).total_cmp(&d(b))
+        })
+        .copied()
+    else {
+        return false;
+    };
+    // Toward the walker, two in three.
+    let toward = if (DVec2::new(f.x, f.z) - q).dot(dir) >= 0.0 {
+        dir
+    } else {
+        -dir
+    };
+    let heading = if r(0xd0) < 0.67 { toward } else { -toward };
+    let across = DVec2::new(-heading.y, heading.x);
+    let string = 0.55 * n as f64;
+    // The whole drove (the shepherd at its tail) clear of the walker.
+    let tail = q - heading * (string + 16.0);
+    if near(q) < life.spawn_min_m + 10.0 || near(tail) < life.spawn_min_m {
+        return false;
+    }
+    let ground = |p: DVec2| {
+        let at = DVec3::new(p.x, mid.y, p.y);
+        DVec3::new(p.x, w.ground.height(at).unwrap_or(mid.y), p.y)
+    };
+    let yaw = |d: DVec2| Quat::from_rotation_y((-d.x).atan2(-d.y) as f32);
+    let herd = (hash_u64(h ^ 0x4e2d) as u32) | 0x8000_0000;
+    let length = DROVE_LENGTH_M.0 + DROVE_LENGTH_M.1 * r(0xd1);
+    let dog_at = q - heading * (string + 9.0) + across * 1.5;
+    let dog = commands
+        .spawn((
+            Transform::from_translation(ground(dog_at)).with_rotation(yaw(heading)),
+            Animal::new(Species::Dog),
+            Drove::new(herd, heading, length),
+            StandIn::default(),
+            Ambient { cell: k },
+        ))
+        .id();
+    let month_young = row.young != 0;
+    let head = Vec3::new(heading.x as f32, 0.0, heading.y as f32);
+    for m in 0..n {
+        let hm = hash_u64(h ^ (m as u64 + 7));
+        let rm = |salt: u64| (hash_u64(hm ^ salt) >> 40) as f64 / (1u64 << 24) as f64;
+        let p = q - heading * (string * rm(1)) + across * ((rm(2) * 2.0 - 1.0) * 2.4);
+        let young = month_young && m > 0 && rm(3) < 0.3;
+        commands.spawn((
+            Transform::from_translation(ground(p)).with_rotation(yaw(heading)),
+            Animal {
+                range: row.range,
+                young,
+                ..Animal::new(Species::Sheep)
+            },
+            Herd(herd),
+            Droven::new(dog, head, hm),
+            StandIn::default(),
+            Ambient { cell: k },
+        ));
+    }
+    let side = if r(0xd2) < 0.5 { 1.0 } else { -1.0 };
+    let at = q - heading * (string + 15.0) + across * side * 2.4;
+    let mut shepherd = commands.spawn((
+        Transform::from_translation(ground(at)).with_rotation(yaw(heading)),
+        Npc {
+            active: false,
+            ..Default::default()
+        },
+        NpcMotor {
+            walk_speed: 1.2,
+            ..Default::default()
+        },
+        MoveIntent::default(),
+        LocomotionState::default(),
+        NpcWeapon::fists(),
+        StandIn::default(),
+        Shepherd {
+            dog,
+            side: side as f32,
+        },
+        Ambient { cell: k },
+    ));
+    // No side in a fight and no fighter's eyes (as a crowd's townsfolk).
+    shepherd.remove::<(crate::Faction, crate::skills::Perception)>();
+    true
 }
 
 /// What the published fields say about the spot at `p`.

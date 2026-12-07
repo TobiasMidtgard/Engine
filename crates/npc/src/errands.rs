@@ -30,8 +30,8 @@ use std::hash::{Hash, Hasher};
 
 use engine_core::prelude::*;
 use engine_world::{
-    DamageEvent, DamageKind, HeatField, Indoors, NoiseEvent, PersistentId, PersistentIds, Room,
-    SpotKind, StoryEvent,
+    DamageEvent, DamageKind, Douse, HeatField, Indoors, NoiseEvent, PersistentId, PersistentIds,
+    Room, SpotKind, StoryEvent,
 };
 
 use crate::world_model::Sight;
@@ -329,6 +329,42 @@ pub const WATCH_M: [f64; 2] = [16.0, 24.0];
 pub const WATCH_FAR_M: [f64; 2] = [28.0, 34.0];
 /// A bucket is thrown from this far from the fire (meters).
 pub const THROW_M: f64 = 6.5;
+/// A thrown bucket lands this far into the flames (meters, past their edge toward the fire),
+/// spreads this wide (meters) and holds this much water (kg); it leaves the bucket this fast
+/// (m/s) and falls on the fire at this.
+pub const BUCKET_INTO_M: f64 = 1.0;
+pub const BUCKET_SPREAD_M: f32 = 1.0;
+pub const BUCKET_KG: f32 = 10.0;
+pub const BUCKET_SPEED: f32 = 4.0;
+pub const BUCKET_FALL: f32 = 1.5;
+/// Without a heat field to find the flames by, it lands this far on (meters).
+pub const BUCKET_REACH_M: f64 = 3.0;
+
+/// The water of a bucket thrown from `from` at a fire at `fire`, by `who`: on the flames'
+/// edge, a meter into them, found along the throw by the heat.
+pub fn bucket(from: DVec3, fire: DVec3, who: Entity, heat: Option<&HeatField>) -> Douse {
+    let to = DVec3::new(fire.x - from.x, 0.0, fire.z - from.z);
+    let far = to.length();
+    let dir = to.normalize_or(DVec3::X);
+    let edge = heat.and_then(|h| {
+        (0..=(far / 0.5) as u32)
+            .map(|k| k as f64 * 0.5)
+            .find(|&d| h.sample(from + dir * d + DVec3::Y * 0.5) > FIRE_C)
+    });
+    let reach = match edge {
+        Some(d) => (d + BUCKET_INTO_M).min(far),
+        None => far.min(BUCKET_REACH_M),
+    };
+    let at = from + dir * reach;
+    Douse {
+        at: DVec3::new(at.x, from.y + 0.2, at.z),
+        radius: BUCKET_SPREAD_M,
+        water_kg: BUCKET_KG,
+        velocity: dir.as_vec3() * BUCKET_SPEED - Vec3::Y * BUCKET_FALL,
+        source: Some(who),
+    }
+}
+
 /// Drawing water at the well (seconds), and the throw (seconds).
 pub const DRAW_S: f64 = 3.0;
 pub const THROW_S: f64 = 1.2;

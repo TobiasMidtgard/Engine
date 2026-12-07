@@ -372,6 +372,11 @@ fn villagers_run_out_of_a_burning_house_fetch_water_from_the_well_and_the_rest_s
         .get_cursor();
     let mut cough_cursor = cough_cursor;
     let mut coughs = 0;
+    let mut douse_cursor = app
+        .world
+        .resource::<Messages<engine_world::Douse>>()
+        .get_cursor();
+    let mut douses: Vec<engine_world::Douse> = Vec::new();
     for k in 0..(90 * 60) {
         app.update();
         coughs += cough_cursor
@@ -381,6 +386,11 @@ fn villagers_run_out_of_a_burning_house_fetch_water_from_the_well_and_the_rest_s
             )
             .filter(|t| t.name == "cough")
             .count();
+        douses.extend(
+            douse_cursor
+                .read(app.world.resource::<Messages<engine_world::Douse>>())
+                .copied(),
+        );
         let param = |e: Entity, p: &str| {
             app.world
                 .get::<engine_world::animation::AnimationParams>(e)
@@ -431,6 +441,24 @@ fn villagers_run_out_of_a_burning_house_fetch_water_from_the_well_and_the_rest_s
         .map(|&e| state(&app, e).alarm.unwrap().throws)
         .sum();
     assert!(thrown >= 2, "water thrown: {thrown}");
+    // Each bucket lands on the fire's edge, going at it, for the fire to quench.
+    assert_eq!(
+        douses.len() as u32,
+        thrown,
+        "a douse for each bucket thrown"
+    );
+    for d in &douses {
+        let at = flat(d.at, fire);
+        let toward = DVec2::new(fire.x - d.at.x, fire.z - d.at.z).normalize();
+        let going = DVec2::new(d.velocity.x as f64, d.velocity.z as f64).normalize();
+        // (The house burns 6 m round its middle; each thrower aims at the flames nearest it.)
+        assert!(
+            (2.0..7.0).contains(&at),
+            "the water lands on the flames' edge: {at:.1} m from the middle"
+        );
+        assert!(going.dot(toward) > 0.5, "thrown at the fire");
+        assert!(d.velocity.y < 0.0 && d.water_kg >= 8.0 && d.source.is_some());
+    }
     for (i, &e) in folk.iter().enumerate() {
         let st = state(&app, e);
         if st.alarm.unwrap().role != FireRole::Watch {

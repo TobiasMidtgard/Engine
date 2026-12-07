@@ -33,7 +33,7 @@ use std::hash::{Hash, Hasher};
 use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 use engine_world::{
-    GameClock, Ground, GroundWear, HeatField, Indoors, Interact, Interactable, MoveIntent,
+    Douse, GameClock, Ground, GroundWear, HeatField, Indoors, Interact, Interactable, MoveIntent,
     PersistentIds, Portal, PortalKind, SpotKind, SpotTaken, StoryEvent, TimeSkipped, UseSpot,
     Water, WeatherState,
 };
@@ -986,6 +986,7 @@ fn fire_want(
     a: &Around,
     anim: Option<&mut AnimationParams>,
     triggers: &mut Vec<AnimationTrigger>,
+    douses: &mut Vec<Douse>,
 ) -> Want {
     let fire = alarm.fire;
     let frail = errands::frail(&who.groups);
@@ -1113,6 +1114,11 @@ fn fire_want(
                     };
                     want.at = alarm.goal;
                     if since >= errands::THROW_S {
+                        // The water lands short of the fire's middle, on the flames' edge
+                        // toward it (the fire module cools and wets what it falls on).
+                        if let Some(goal) = alarm.goal {
+                            douses.push(errands::bucket(goal, fire, a.me, heat));
+                        }
                         alarm.step = 0;
                         alarm.step_at = a.now;
                         alarm.throws += 1;
@@ -1201,6 +1207,7 @@ pub(crate) fn live_days(
     bodies: Query<&Transform>,
     mut story: MessageWriter<StoryEvent>,
     mut anim_triggers: MessageWriter<AnimationTrigger>,
+    mut douse: MessageWriter<Douse>,
 ) {
     let skip = skipped.read().count() > 0;
     let Some(clock) = w.clock.as_deref().copied() else {
@@ -1260,6 +1267,7 @@ pub(crate) fn live_days(
         .collect();
     let mut events: Vec<StoryEvent> = Vec::new();
     let mut triggers: Vec<AnimationTrigger> = Vec::new();
+    let mut douses: Vec<Douse> = Vec::new();
     // In the order of their ids, so the same residents get the same spots every time.
     let mut order: Vec<(String, Entity)> = residents
         .iter()
@@ -1385,6 +1393,7 @@ pub(crate) fn live_days(
                 &around,
                 anim.as_deref_mut(),
                 &mut triggers,
+                &mut douses,
             );
             st.alarm = Some(alarm);
             wn
@@ -1827,6 +1836,9 @@ pub(crate) fn live_days(
     }
     for t in triggers {
         anim_triggers.write(t);
+    }
+    for d in douses {
+        douse.write(d);
     }
 }
 
