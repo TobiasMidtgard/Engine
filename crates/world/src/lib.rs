@@ -11,7 +11,8 @@
 //!   [`ForestCover`] (with its stand mix) answer "what is at this point" for any implementation
 //!   (heightmap, voxel, planet; worn paths; lake, ocean, river; painted woods), [`Creeks`] where
 //!   the terrain's streams run, and [`Obscurance`] answers "how much smoke, fog or dust is
-//!   between these two points".
+//!   between these two points". [`BiomeMap`] ([`biome`]) says what kind of country a point is
+//!   in (alpine, old forest, steppe..) and its region's fixed season.
 //! * **Air** ([`air`]): density, pressure, temperature, speed of sound and wind anywhere,
 //!   per planet (`Env::air`).
 //! * **Materials** ([`SurfaceMaterials`]): one table of friction, fuel, deformation, sounds.
@@ -46,6 +47,7 @@
 
 pub mod air;
 pub mod animation;
+pub mod biome;
 pub mod character;
 pub mod clock;
 pub mod combat;
@@ -71,6 +73,7 @@ pub mod stream;
 pub mod terrain;
 
 pub use air::{AirSample, Atmospheres, BodyAtmosphere};
+pub use biome::{Biome, BiomeMap, BiomeQuery, BiomeSample};
 pub use character::{
     Appearance, AppearanceBodies, AppearanceRequest, BodyFit, CharacterQuality, FaceControls,
     FurCoat, FurCoatDrawer, FurStyle, HairBody, HairBodyPart, HairCapsule, HairGuide, HairGuides,
