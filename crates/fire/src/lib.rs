@@ -8,6 +8,7 @@ pub mod fuel;
 pub mod grass;
 pub mod ground;
 pub mod hearth;
+pub mod lamps;
 pub mod objects;
 pub mod props;
 pub mod render;
@@ -101,6 +102,13 @@ impl Plugin for FirePlugin {
                  frame: the chimney's top) rising at draft_m_s, radius_m wide, pale and slow, \
                  instead of where it burns; plume: kg of smoke, tar and steam that show per kg \
                  of wood burnt (0.9 a fireplace, 0.3 a forge).",
+            )
+            .register_component::<lamps::Lamp>(
+                "A torch, lantern or candle (kind Torch/Lantern/Candle): its flame at `flame` (m, \
+                 own frame) lights the place, leans into the air it moves through and burns \
+                 fuel_secs. A torch flares when carried or swung, smokes, and lights what it \
+                 lies on or is held to; a lantern that falls hard breaks and spills oil_kg \
+                 burning; a candle goes out in a wind, at a run or when it falls. Set `lit`.",
             )
             .register_component::<hearth::Firewood>(
                 "Logs on a bed of charcoal laid in a kept fire: a firebox width_m wide, its \
@@ -207,8 +215,12 @@ impl Plugin for FirePlugin {
                     rooms::fall_timbers,
                     hearth::blow_bellows,
                     hearth::lay_firewood,
+                    lamps::drop_lamp_lights,
                 ),
             )
+            // Carried flames move every frame: their sprites and lights keep up with the hand.
+            .init_resource::<lamps::LampFlames>()
+            .add_systems(Update, lamps::step_lamps)
             .add_systems(PostUpdate, shift::shift_fire.in_set(WorldShiftSet::Apply))
             // Fires in save games: kept the frame a save is asked for, set back after a load.
             .add_message::<engine_world::SaveRequest>()
@@ -522,6 +534,133 @@ mod tests {
             });
         app.add_plugins(FirePlugin);
         app
+    }
+
+    /// Still air, so a lamp feels only its own motion.
+    fn calm(app: &mut App) {
+        let mut w = app.world.resource_mut::<engine_world::WindField>();
+        w.prevailing = Vec3::ZERO;
+        w.gustiness = 0.0;
+        app.world.resource_mut::<engine_world::WeatherState>().wind = Vec3::ZERO;
+    }
+
+    fn lamp_state(app: &mut App, e: Entity) -> (lamps::Lamp, lamps::LampState) {
+        let mut q = app.world.query::<(&lamps::Lamp, &lamps::LampState)>();
+        let (l, s) = q.get(&app.world, e).unwrap();
+        (*l, *s)
+    }
+
+    #[test]
+    fn a_carried_torch_flares_and_smokes_and_a_still_one_burns_low() {
+        let mut app = app();
+        calm(&mut app);
+        let still = app
+            .world
+            .spawn((lamps::Lamp::torch(), Transform::from_xyz(0.0, 1.0, 0.0)))
+            .id();
+        let carried = app
+            .world
+            .spawn((lamps::Lamp::torch(), Transform::from_xyz(0.0, 1.0, 5.0)))
+            .id();
+        let mut smoke = 0;
+        for i in 0..120 {
+            // A walk down the lane, 1.4 m/s.
+            app.world
+                .get_mut::<Transform>(carried)
+                .unwrap()
+                .translation
+                .x = i as f64 * 1.4 / 30.0;
+            app.update();
+            smoke += app
+                .world
+                .resource::<Messages<engine_world::SmokeEmission>>()
+                .iter_current_update_messages()
+                .filter(|e| e.darkness > 0.6)
+                .count();
+        }
+        let (_, a) = lamp_state(&mut app, still);
+        let (_, b) = lamp_state(&mut app, carried);
+        assert!(
+            b.vigor > a.vigor + 0.2,
+            "still {} carried {}",
+            a.vigor,
+            b.vigor
+        );
+        assert!(a.vigor > 0.2, "a torch held still stays lit");
+        let flames = &app.world.resource::<lamps::LampFlames>().0;
+        assert_eq!(flames.len(), 2);
+        // The carried one streams back, against its way.
+        let back = flames.iter().find(|f| f.base.z > 2.0).unwrap();
+        assert!(back.lean[0] < -0.2, "{:?}", back.lean);
+        assert!(smoke > 0, "no torch smoke");
+        // Each has its light, as bright as it burns.
+        let mut lights = app.world.query::<&engine_render::PointLight>();
+        let lm: Vec<f32> = lights.iter(&app.world).map(|l| l.intensity_lm).collect();
+        assert_eq!(lm.len(), 2);
+        assert!(lm.iter().all(|&l| l > 50.0), "{lm:?}");
+    }
+
+    #[test]
+    fn a_lantern_knocked_off_its_hook_breaks_and_its_oil_burns() {
+        let mut app = app();
+        calm(&mut app);
+        let e = app
+            .world
+            .spawn((lamps::Lamp::lantern(), Transform::from_xyz(3.0, 2.4, 3.0)))
+            .id();
+        let (mut y, mut vy) = (2.4f64, 0.0f64);
+        let mut seen = 0;
+        for i in 0..150 {
+            if i > 10 && y > 0.0 {
+                vy -= 9.81 / 30.0;
+                y = (y + vy / 30.0).max(0.0);
+                app.world.get_mut::<Transform>(e).unwrap().translation.y = y;
+            }
+            app.update();
+            seen = seen.max(
+                app.world
+                    .resource::<FireField>()
+                    .cells_near(DVec3::new(3.0, 0.0, 3.0), 3.0)
+                    .filter(|(_, c)| c.is_burning())
+                    .count(),
+            );
+        }
+        let (lamp, s) = lamp_state(&mut app, e);
+        assert!(lamp.broken && !lamp.lit, "{lamp:?}");
+        assert!(s.vigor < 0.05);
+        assert!(seen > 3, "its oil burnt in {seen} cells");
+    }
+
+    #[test]
+    fn a_torch_dropped_in_the_grass_lights_it_and_a_candle_carried_at_a_run_goes_out() {
+        let mut app = app();
+        calm(&mut app);
+        // Lying on its side, its head a few centimeters over the grass.
+        app.world.spawn((
+            lamps::Lamp::torch(),
+            Transform::from_xyz(0.55, 0.06, 0.0)
+                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        ));
+        let candle = app
+            .world
+            .spawn((lamps::Lamp::candle(), Transform::from_xyz(0.0, 1.0, 8.0)))
+            .id();
+        for i in 0..240 {
+            if i > 30 {
+                app.world
+                    .get_mut::<Transform>(candle)
+                    .unwrap()
+                    .translation
+                    .x = (i - 30) as f64 * 4.5 / 30.0;
+            }
+            app.update();
+            if i == 30 {
+                assert!(lamp_state(&mut app, candle).0.lit, "a still candle burns");
+            }
+        }
+        let field = app.world.resource::<FireField>();
+        assert!(field.stats.burning_m2 > 0.2, "{:?}", field.stats);
+        assert!(!lamp_state(&mut app, candle).0.lit, "the candle blew out");
     }
 
     #[test]

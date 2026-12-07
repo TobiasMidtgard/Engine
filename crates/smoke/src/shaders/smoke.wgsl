@@ -8,7 +8,7 @@ struct SmokeParams {
     dims: vec4<f32>,      // voxels, firelight scale
     look: vec4<f32>,      // detail, max steps, tunnel count, fog (1: soft, wide ground fog)
     drift: vec4<f32>,     // billows' drift with the wind (xyz, m), rise (w, m)
-    wind: vec4<f32>,      // smoothed wind (xyz, m/s)
+    wind: vec4<f32>,      // smoothed wind (xyz, m/s), detail of smoke churning in its heat (w)
     tunnels: array<vec4<f32>, 32>, // per tunnel: from + radius, to + strength (camera-relative)
 };
 
@@ -261,7 +261,14 @@ fn fs_smoke(in: VsOut) -> @location(0) vec4<f32> {
         }
         var q = p;
         var lumps = 0.5;
-        let detail = smoke.look.x * saturate(1.5 - pixel_per_m * max(t, 1.0) / (0.1 * grain));
+        // Still night air draws cooled smoke out smooth (look.x); smoke still churning in its
+        // own heat (the light pass's negative alpha) keeps the full detail (wind.w).
+        var base = smoke.look.x;
+        if (smoke.wind.w > base) {
+            let a = textureSampleLevel(glow_tex, linear_clamp, (p - bmin) / smoke.size.xyz, 0.0).a;
+            base = mix(base, smoke.wind.w, select(saturate(-a), 1.0, a > 0.0));
+        }
+        let detail = base * saturate(1.5 - pixel_per_m * max(t, 1.0) / (0.1 * grain));
         if (detail > 0.0) {
             // Warp the lookup so the voxels' smooth shapes break up into billows.
             let wn = textureSampleLevel(detail_tex, linear_repeat, (tiling_pos(p) - drift) / (WARP_TILE * grain), 0.0);

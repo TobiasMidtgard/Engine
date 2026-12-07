@@ -30,6 +30,10 @@ const FIRELIT_FULL_C: f32 = 500.0;
 // Illuminance from the flames on fully hot smoke, lux.
 const FIRELIT_LUX: f32 = 300.0;
 const FLAME_COLOR: vec3<f32> = vec3<f32>(1.0, 0.42, 0.12);
+// Smoke this much hotter than the air (°C) still rises in its own turbulent plume...
+const CHURNS_FROM_C: f32 = 8.0;
+// ...and wholly at this (flames give 120 to 570, a flue 60 to 180; smoke cools in seconds).
+const CHURNS_FULL_C: f32 = 50.0;
 // Smoke indoors this hot (°C over the air) is a burning room's gas: flames start to roll
 // through it here (the gas of a room near flashover, ~500 °C)...
 const FLAMING_FROM_C: f32 = 450.0;
@@ -132,5 +136,9 @@ fn cs_light(@builtin(global_invocation_id) id: vec3<u32>) {
     // the window's own flames, drawn as flames). The raymarch draws flames rolling through it.
     let flaming = walled * saturate((textureLoad(heat, vec3<i32>(id), 0).x - FLAMING_FROM_C)
         / (FLAMING_FULL_C - FLAMING_FROM_C));
-    textureStore(glow_out, id, vec4<f32>(glow / smoke.dims.w, flaming));
+    // Outdoors the alpha says (negated) how much the smoke still churns in its own heat: a
+    // fire's plume is turbulent from its buoyancy whatever the air around it does, so the
+    // raymarch keeps its billows when still night air smooths the cooled smoke downwind.
+    let churning = smoothstep(CHURNS_FROM_C, CHURNS_FULL_C, textureLoad(heat, vec3<i32>(id), 0).x);
+    textureStore(glow_out, id, vec4<f32>(glow / smoke.dims.w, select(-churning, flaming, flaming > 0.0)));
 }

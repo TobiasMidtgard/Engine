@@ -352,6 +352,64 @@ impl FireFeature {
             }
         }
 
+        // Torches, lanterns and candles: a few small sprites each (one for a wick's flame).
+        if let Some(lamps) = world.get_resource::<crate::lamps::LampFlames>() {
+            for f in &lamps.0 {
+                let rel_c = (f.base - origin).as_vec3();
+                if rel_c.length() as f64 > max_d.min(400.0)
+                    || !view.frustum.intersects_sphere(rel_c, f.height + 0.2)
+                {
+                    continue;
+                }
+                let torch = f.kind == crate::lamps::LampKind::Torch;
+                if !torch {
+                    // A lamp's steady teardrop (flames.wgsl `steady_flame`), its sprite
+                    // reaching below and round the flame for its glow.
+                    let half = (f.width * 0.5).max(1e-3);
+                    let sprite = f.height * 0.55;
+                    let p = f.base - DVec3::Y * (f.height * 0.25) as f64;
+                    let rel = (p - origin).as_vec3();
+                    self.scratch.push(FlameInstance {
+                        hidden: [0.0; 4],
+                        pos_height: [rel.x, rel.y, rel.z, f.height * 1.6],
+                        shape: [sprite, f.intensity, f.seed as f32 % 113.0, 0.0],
+                        extra: [f.lean[0], f.lean[1], f.intensity, -(sprite / half)],
+                    });
+                    continue;
+                }
+                let count = 4;
+                for i in 0..count {
+                    let r = |k: i64| engine_core::math::hash01(f.seed as i64, i, k, 0xF3);
+                    // A torch's head burns all over: the tall flame from its top, shorter ones
+                    // licking up its sides.
+                    let (off, y0, tall) = if i == 0 {
+                        (Vec3::ZERO, -0.03, 1.0)
+                    } else {
+                        let a = r(1) * std::f32::consts::TAU;
+                        (
+                            Vec3::new(a.cos(), 0.0, a.sin()) * 0.035,
+                            -0.12 + 0.06 * r(2),
+                            0.45 + 0.3 * r(3),
+                        )
+                    };
+                    let h = f.height * tall;
+                    let p = f.base + (off + Vec3::Y * y0).as_dvec3();
+                    let rel = (p - origin).as_vec3();
+                    self.scratch.push(FlameInstance {
+                        hidden: [0.0; 4],
+                        pos_height: [rel.x, rel.y, rel.z, h],
+                        shape: [
+                            f.width * if i == 0 { 1.0 } else { 0.7 },
+                            f.intensity,
+                            r(5) * 113.0,
+                            0.0,
+                        ],
+                        extra: [f.lean[0], f.lean[1], f.intensity, 0.2],
+                    });
+                }
+            }
+        }
+
         // Burning objects: a cluster of sprites filling their flame volume.
         for (id, pos, fuel_kg, b, shape) in objects {
             let shape = shape.unwrap_or_else(|| FlameShape::from_fuel(fuel_kg));
@@ -674,8 +732,9 @@ impl FireFeature {
                     let ground = (t.base_y + c.ground_y as f64 - base_y) as f32;
                     // Burning petrol has no glowing bed under its flames (they stand off the
                     // liquid on a dark layer of vapor): only the light of the flames above.
+                    // Once the film has burned off there is nothing left to light.
                     let (glow, base) = if c.kind == FuelKind::Accelerant {
-                        (0.0, c.burn * 0.2)
+                        (0.0, if c.fuel > 0.0 { c.burn * 0.12 } else { 0.0 })
                     } else {
                         (c.glow.max(c.burn * 0.6), c.burn)
                     };

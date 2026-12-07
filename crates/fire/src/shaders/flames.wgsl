@@ -7,7 +7,7 @@
 struct FlameInstance {
     pos_height: vec4<f32>, // camera-relative base (flames) or center (embers), height (m)
     shape: vec4<f32>,      // half-width (m), intensity 0..1, seed, kind (0 flame, 1 ember, 2 a flame a flame volume shows: only its heat haze is drawn)
-    extra: vec4<f32>,      // flames: lean x, lean z (m per m of height), heat, root fade; embers: velocity xyz, heat
+    extra: vec4<f32>,      // flames: lean x, lean z (m per m of height), heat, root fade (negative: a steady lamp flame, -sprite/flame width); embers: velocity xyz, heat
     hidden: vec4<f32>,     // x: how much smoke lies between the camera and it (0 clear .. 1 hidden)
 };
 
@@ -270,6 +270,39 @@ fn flame_peak(intensity: f32, seen: f32) -> f32 {
     return exp2(capped) * (0.35 + 0.65 * saturate(intensity));
 }
 
+// A lamp's or candle's flame: still air and a steady wick give one smooth teardrop, not the
+// flipbook's torn tongues. Its sprite is wider and taller than the flame (room for the soft
+// glow round it): the flame stands from STEADY_BELOW of the sprite's height up, and `ratio`
+// is the sprite's half-width over the flame's.
+const STEADY_TALL: f32 = 1.6;
+const STEADY_BELOW: f32 = 0.25;
+fn steady_flame(in: VsOut, ratio: f32, intensity: f32, seed: f32, t: f32) -> vec4<f32> {
+    // Up the flame (0 at the wick, 1 at its tip) and across it (1 at its widest).
+    let y = in.uv.y * STEADY_TALL - STEADY_BELOW;
+    // The tip sways a little on its own; the root stays on the wick.
+    let sway = 0.06 * sin(t * 7.3 + seed) + 0.04 * sin(t * 12.1 + seed * 2.3);
+    let x = in.uv.x * ratio + sway * max(y, 0.0) * max(y, 0.0) * 3.0;
+    // Round at the bottom round the wick, widest a third of the way up, drawn to a point.
+    let half = select(sqrt(max(y, 0.0) / 0.32), pow(max(1.0 - y, 0.0) / 0.68, 0.8), y > 0.32);
+    let d = abs(x) / max(half, 1e-3);
+    let inside = (1.0 - smoothstep(0.62, 1.0, d)) * step(0.0, y) * (1.0 - smoothstep(0.92, 1.0, y));
+    // Blue at the root, where the wax vapor burns clean; a darker cone just above the wick
+    // (vapor not yet burning); soot glowing yellow-white through the rest, hottest low down.
+    let blue = inside * (1.0 - smoothstep(0.04, 0.2, y));
+    let cone = (1.0 - smoothstep(0.1, 0.42, y)) * (1.0 - smoothstep(0.0, 0.5, d));
+    let heat = inside * smoothstep(0.06, 0.24, y) * (1.0 - 0.45 * cone) * mix(1.0, 0.7, y * y);
+    let peak = flame_peak(intensity, in.seen);
+    var col = blackbody(mix(1500.0, 2300.0, heat)) * peak * pow(heat, 1.3);
+    col += vec3<f32>(0.25, 0.45, 1.0) * peak * 0.06 * blue;
+    // The glow round it: the bright flame scattered in the air and the eye.
+    let r = length(vec2<f32>(x / ratio * in.size.x / max(in.size.y / STEADY_TALL, 1e-4), y - 0.4));
+    col += blackbody(1700.0) * peak * 0.035 * exp(-r * 6.0) * intensity;
+    let fade = soft_fade(in.clip, in.rel, 0.02) * smoothstep(0.0, 0.03, intensity);
+    let fog = surface_fog(in.rel);
+    let cover = saturate(heat * 1.2) * 0.8;
+    return vec4<f32>((col * fog.transmittance + fog.inscatter * cover) * in.seen * fade, cover * in.seen * fade);
+}
+
 @fragment
 fn fs_flame(in: VsOut) -> @location(0) vec4<f32> {
     let intensity = in.params.x;
@@ -294,6 +327,10 @@ fn fs_flame(in: VsOut) -> @location(0) vec4<f32> {
         let near = smoothstep(0.4, 1.6, view_depth(in.rel));
         let col = blackbody(1100.0 + 700.0 * heat) * 0.8 * (1.0 - exp(-v / 0.8)) * near;
         return vec4<f32>(col, 0.0);
+    }
+
+    if (in.params.w < 0.0) {
+        return steady_flame(in, -in.params.w, intensity, seed, t);
     }
 
     // Faded toward the sprite's sides too, so soot spreading wide never ends in a straight

@@ -44,6 +44,19 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   of charcoal in the firebox (the flames stand on them; front toward −Z), or a forge's coals,
   and the fire's light shines from the mouth of the firebox, so the box's sooty walls stay
   dark behind the flames.
+- **Torches, lanterns and candles** (`lamps.rs`): a `Lamp` (`Lamp::torch()`, `lantern()`,
+  `candle()`) is a real small fire that burns its fuel down (a pitch torch 40 min, a lantern
+  8 h of oil, a candle 5 h), lights the scene with a flickering lamp light and draws its own
+  flames: a torch's head burns all over and smokes; lanterns and candles burn as one steady
+  teardrop, blue at the root. It reads the air going past it (the wind less its own
+  velocity): a torch left still burns low and guttering and flares when carried or swung
+  (at about 1.2 m/s, as torches were waved to keep them going), a gale flattens it; a
+  candle goes out above about 3 m/s; a lantern's glass shields it. Dropped hard (falling
+  and stopped by more than 3.5 m/s) a lantern breaks and its burning oil spills (outdoors a
+  `FireCommand::Splash` that soaks into the ground and burns off in seconds, setting dry
+  grass under it alight; indoors it starts the room's fire). A torch lying on the ground
+  for 1.5 s lights the grass or floor under it, and heats what burns within its reach.
+  `lamp_meshes(world)` gives meshes for all three (front -Z, flame at `Lamp::flame`).
 - **Embers** are lofted by the plume, carried by the wind and can start spot fires where they
   land, which is how fires jump roads.
 - **Flame volumes** (`volume.rs`; `FireSettings::volumes`, off by default): the compact
@@ -179,6 +192,10 @@ commands.spawn((transform, Combustible { fuel_kg: 40.0, moisture: 0.3, ..default
 // A cottage's hearth on its hearthstone, its chimney's top 5.3 m up and 0.2 m back; a forge.
 commands.spawn((engine_fire::hearth(1.1, Vec3::new(0.0, 5.3, 0.2)), Transform::from_translation(at)));
 commands.spawn((engine_fire::forge(Vec3::new(0.0, 3.6, 0.05)), Transform::from_translation(coals)));
+// A lantern on its hook and a watchman's torch (a child of his hand, so it moves with him).
+let meshes = engine_fire::lamps::lamp_meshes(world);
+world.spawn((Lamp::lantern(), Transform::from_translation(hook), MeshRenderer::new(meshes.lantern, iron)));
+world.spawn((Lamp::torch(), Transform::default(), MeshRenderer::new(meshes.torch, wood), ChildOf(hand)));
 ```
 
 AI bridge: `fire.ignite`, `fire.ignite_room`, `fire.rooms`, `fire.reset`, `fire.extinguish`, `fire.clear`, `fire.status`, `fire.sample`,
@@ -225,6 +242,13 @@ spread and for grass and ground that follow a hill.
 glowing box and a lamp as the Valley had them, `after` with `hearth` and `forge`:
 `cargo run -p showcase --example hearths --release -- out after all 2560x1440`
 (views lane, roofs, hearth, forge; `HEARTH_FILM=forge:90` films one).
+
+`examples/lamps.rs` (showcase) is a village lane on a clear night: lanterns on posts (the
+middle one knocked off its hook, its oil burning on the lane), a bench with three candles
+and a lantern, a watchman walking with a torch and a torch dropped in the dewy verge.
+`before` has glowing boxes and lamps: `cargo run -p showcase --example lamps --release --
+out after all 2560x1440` (views lane, lantern, bench, torch, grass, spill; `LAMPS_FILM=lane:180`
+films one, `LAMPS_EV` shifts the exposure).
 
 `examples/flame_look.rs` is a bench for the flames alone (a grass fire, a campfire, a burning
 crate, by day or night: `flame_look [out_dir] [secs] [views] [hour] [WxH]`); `flame_look sheet`

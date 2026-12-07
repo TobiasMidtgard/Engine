@@ -35,7 +35,10 @@ shadowed volumes.
   F). In stable air the eddies fall to a fifth, sub-grid mixing to a tenth (the wind's swing
   is about 2° in class F against 12° on a fair day) and the drawn billows to a third, so a
   chimney's smoke trails off down the wind as a long, smooth ribbon, as on a cold, still
-  night. Day, cloud and wind keep everything as it was.
+  night. Smoke still 8 to 50 °C hotter than the air keeps its full billows (a fire's plume
+  churns in its own heat whatever the air does; the light pass hands the raymarch how hot
+  each voxel is), so a grass fire's smoke on a still night is torn smoke and only the cooled
+  trail downwind is smooth. Day, cloud and wind keep everything as it was.
 - **Sources:** `SmokeEmission` messages (fire sends them for burning ground and objects), the
   `smoke.emit` API, and `SmokeSource` components: a smoke grenade, a chimney, a steam vent,
   a signal flare. A source's `gas_m3_s` pushes the air outward, so a grenade's cloud billows

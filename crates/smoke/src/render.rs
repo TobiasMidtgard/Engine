@@ -69,7 +69,8 @@ pub struct SmokeParams {
     /// frame by frame ([`Flow`]), so a change in the wind changes how fast they move, not
     /// where they are.
     pub drift: [f32; 4],
-    /// The wind the billows are streaked along, smoothed (xyz, m/s).
+    /// The wind the billows are streaked along, smoothed (xyz, m/s); the full detail kept by
+    /// smoke still churning in its own heat when still air smooths the rest (w).
     pub wind: [f32; 4],
     /// Per tunnel: from (xyz, camera-relative) + radius, to (xyz) + strength.
     pub tunnels: [[f32; 4]; MAX_TUNNELS * 2],
@@ -993,7 +994,12 @@ impl RenderFeature for SmokeFeature {
                     flow.drift.z as f32,
                     flow.rise as f32,
                 ],
-                wind: [flow.wind.x, flow.wind.y, flow.wind.z, 0.0],
+                wind: [
+                    flow.wind.x,
+                    flow.wind.y,
+                    flow.wind.z,
+                    if dom.fog { 0.0 } else { settings.detail },
+                ],
                 tunnels: packed,
             };
             gpu.queue.write_buffer(&v.params, 0, bytemuck::bytes_of(&p));

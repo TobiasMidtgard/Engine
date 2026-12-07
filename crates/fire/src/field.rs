@@ -786,6 +786,9 @@ impl FireField {
         }
         let per = kg.max(0.0) / total;
         let mut soaked = 0;
+        // A small spill (a lantern's oil) may have no cell center within the middle of its
+        // puddle: the cell it lands in catches anyway.
+        let landed = self.cell_coord(p);
         for (c, w, near) in wet {
             let (key, local) = Self::split(c);
             let Some(i) = self.ensure_tile(key, p.y + 2.0, fuel) else {
@@ -808,7 +811,7 @@ impl FireField {
             cell.ignition_c = 0.0;
             cell.regrow_secs = 0.0;
             cell.burnt_for = 0.0;
-            if lit && near < 0.35 {
+            if lit && (near < 0.35 || c == landed) {
                 cell.burn = cell.burn.max(0.25);
                 cell.heat = 0.0;
             }
@@ -1697,7 +1700,14 @@ fn update_tile(
             let damping = c.moisture_damping();
             let flaming = c.fuel > c.load * 0.06;
             let target = if flaming { damping } else { 0.0 };
-            let rate = if target > c.burn { 2.5 } else { 1.5 };
+            // Petrol's flames go out the moment the film has burned off: nothing smolders.
+            let rate = if target > c.burn {
+                2.5
+            } else if c.kind == FuelKind::Accelerant {
+                8.0
+            } else {
+                1.5
+            };
             c.burn += (target - c.burn) * (rate * dt).min(1.0);
             if c.burn < 0.01 {
                 c.burn = 0.0;
@@ -1706,8 +1716,12 @@ fn update_tile(
             let consumed = (c.load / burn_secs * c.burn * dt).min(c.fuel);
             c.fuel -= consumed;
             c.hrr = consumed / dt * c.flame_heat_j_kg();
-            // Coals build up while it flames.
-            c.glow = (c.glow + dt / (burn_secs * 0.5)).min(1.0).max(c.burn * 0.5);
+            // Coals build up while it flames (not under burning petrol: it leaves none).
+            c.glow = if c.kind == FuelKind::Accelerant {
+                0.0
+            } else {
+                (c.glow + dt / (burn_secs * 0.5)).min(1.0).max(c.burn * 0.5)
+            };
             c.temp = c.temp.max(FLAME_TEMP_C * c.burn);
             c.temp += (FLAME_TEMP_C * c.burn - c.temp) * (dt * 2.0).min(1.0);
             c.scorch = c
