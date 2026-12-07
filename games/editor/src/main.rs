@@ -66,6 +66,8 @@ mod records_ui;
 mod remap;
 mod rewind;
 mod rigs;
+mod road_lay;
+mod road_ui;
 mod sample;
 mod scatter;
 mod scene_ops;
@@ -211,6 +213,7 @@ fn main() {
             Some("worldmap") => shots::worldmap(dir),
             Some("journeys") => shots::journeys(dir),
             Some("mods") => shots::mods(dir),
+            Some("roads") => shots::roads(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

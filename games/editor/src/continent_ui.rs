@@ -44,6 +44,7 @@ pub enum Mode {
 pub enum Sel {
     Region(usize),
     Place(usize),
+    Road(usize),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -51,6 +52,10 @@ enum Drag {
     Pan,
     Seed(usize, usize),
     Place(usize),
+    /// A point of the selected road.
+    RoadPoint(usize, usize),
+    /// A road's line (a click picks it; a drag pans).
+    Road(usize),
 }
 
 /// Grid of regions over the map: each cell's region, land cells per region and their middle.
@@ -99,6 +104,7 @@ pub struct WorldState {
     relief_error: Option<String>,
     drag: Option<Drag>,
     pub status: Option<(String, bool)>,
+    pub road_tools: crate::road_ui::RoadTools,
 }
 
 impl Default for WorldState {
@@ -132,6 +138,7 @@ impl Default for WorldState {
             relief_error: None,
             drag: None,
             status: None,
+            road_tools: Default::default(),
         }
     }
 }
@@ -835,7 +842,9 @@ pub fn panel(ui: &mut egui::Ui, world: &engine::prelude::World, tab: &mut Record
             Err(e) => st.relief_error = Some(e),
         }
     }
-    if (st.mode == Mode::Relief || st.journey.is_some())
+    if (st.mode == Mode::Relief
+        || st.journey.is_some()
+        || matches!(st.selected, Some(Sel::Road(_))))
         && st.drag.is_none()
         && st.relief_job.is_none()
         && st.relief.as_ref().is_none_or(|r| r.0 != key)
@@ -892,6 +901,7 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
         Some(Sel::Region(i)) => Some(i),
         _ => None,
     };
+    let sel_road = crate::road_ui::selected(st);
     let hit = move |st: &WorldState, p: Pos2| -> Option<Drag> {
         if let Some(r) = sel_region
             && let Some(reg) = st.regions.get(r)
@@ -902,6 +912,15 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
                 }
             }
         }
+        if let Some(r) = sel_road
+            && let Some(road) = st.roads.get(r)
+        {
+            for (k, q) in road.points.iter().enumerate() {
+                if view.to_screen(*q).distance(p) < 7.0 {
+                    return Some(Drag::RoadPoint(r, k));
+                }
+            }
+        }
         if st.show_places {
             for (i, pl) in st.places.iter().enumerate() {
                 if pl.kind != "region" && view.to_screen(pl.at).distance(p) < 8.0 {
@@ -909,13 +928,21 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
                 }
             }
         }
+        if st.show_roads
+            && let Some((r, _)) = crate::road_ui::road_at(st, |q| view.to_screen(q), p, 5.0)
+        {
+            return Some(Drag::Road(r));
+        }
         None
     };
     let round = |p: [f64; 2]| p.map(|v| (v * 10.0).round() / 10.0);
     if resp.drag_started()
         && let Some(p) = resp.interact_pointer_pos()
     {
-        st.drag = Some(hit(st, p).unwrap_or(Drag::Pan));
+        st.drag = Some(match hit(st, p) {
+            Some(Drag::Road(_)) | None => Drag::Pan,
+            Some(d) => d,
+        });
         if let Some(Drag::Place(i)) = st.drag {
             st.selected = Some(Sel::Place(i));
         }
@@ -924,7 +951,12 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
         && let Some(p) = resp.interact_pointer_pos()
     {
         match st.drag {
-            Some(Drag::Pan) | None => {
+            Some(Drag::RoadPoint(r, k)) => {
+                if let Some(q) = st.roads.get_mut(r).and_then(|r| r.points.get_mut(k)) {
+                    *q = view.to_map(p).map(|v| (v * 100.0).round() / 100.0);
+                }
+            }
+            Some(Drag::Pan | Drag::Road(_)) | None => {
                 let d = resp.drag_delta();
                 view.center[0] -= d.x / view.zoom;
                 view.center[1] -= d.y / view.zoom;
@@ -950,10 +982,18 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
         let ctrl = ui.input(|i| i.modifiers.command);
         if ctrl && let Some(r) = sel_region {
             st.regions[r].seeds.push(round(view.to_map(p)));
+        } else if ctrl
+            && let Some(r) = sel_road
+            && let Some((hr, k)) = crate::road_ui::road_at(st, |q| view.to_screen(q), p, 12.0)
+            && hr == r
+        {
+            let at = view.to_map(p).map(|v| (v * 100.0).round() / 100.0);
+            st.roads[r].points.insert(k + 1, at);
         } else {
             st.selected = match hit(st, p) {
                 Some(Drag::Place(i)) => Some(Sel::Place(i)),
                 Some(Drag::Seed(r, _)) => Some(Sel::Region(r)),
+                Some(Drag::Road(r) | Drag::RoadPoint(r, _)) => Some(Sel::Road(r)),
                 _ => {
                     let m = view.to_map(p);
                     if src.water_at(m) == 0 {
@@ -967,10 +1007,16 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
     }
     if resp.secondary_clicked()
         && let Some(p) = resp.interact_pointer_pos()
-        && let Some(Drag::Seed(r, k)) = hit(st, p)
-        && st.regions[r].seeds.len() > 1
     {
-        st.regions[r].seeds.remove(k);
+        match hit(st, p) {
+            Some(Drag::Seed(r, k)) if st.regions[r].seeds.len() > 1 => {
+                st.regions[r].seeds.remove(k);
+            }
+            Some(Drag::RoadPoint(r, k)) if st.roads[r].points.len() > 2 => {
+                st.roads[r].points.remove(k);
+            }
+            _ => {}
+        }
     }
     st.center = Some(view.center);
     st.zoom = view.zoom;
@@ -1097,6 +1143,7 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
         }
     }
 
+    crate::road_ui::draw(&painter, |p| view.to_screen(p), st, sel_road);
     st.trip_hover = crate::journey_ui::hover(ui.ctx());
     crate::journey_ui::draw(&painter, |p| view.to_screen(p), st);
     if st.show_places {
@@ -1249,6 +1296,7 @@ fn side_panel(ui: &mut egui::Ui, src: &Source, st: &mut WorldState) {
     match st.selected {
         Some(Sel::Region(i)) if i < st.regions.len() => region_panel(ui, src, st, i),
         Some(Sel::Place(i)) if i < st.places.len() => place_panel(ui, src, st, i),
+        Some(Sel::Road(i)) if i < st.roads.len() => crate::road_ui::panel(ui, src, st, i),
         _ => overview(ui, src, st),
     }
 }

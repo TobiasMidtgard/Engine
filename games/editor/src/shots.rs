@@ -3837,6 +3837,119 @@ pub fn worldmap(dir: impl Into<PathBuf>) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// The World map looking at road `id`, picked, with its whole line in view.
+fn pick_road(id: &'static str) -> Step {
+    use crate::continent_ui::Sel;
+    records_do(move |tab| {
+        let st = &mut tab.world_map;
+        let Some(i) = st.roads.iter().position(|r| r.id == id) else {
+            return;
+        };
+        let pts = &st.roads[i].points;
+        let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for p in pts {
+            for k in 0..2 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        let size = [(hi[0] - lo[0]).max(20.0), (hi[1] - lo[1]).max(20.0)];
+        // The map pane is about 1500 × 1150 points at 2560 × 1440.
+        let zoom = (1350.0 / size[0]).min(1000.0 / size[1]).min(12.0) as f32;
+        st.look_at(
+            [
+                ((lo[0] + hi[0]) * 0.5) as f32,
+                ((lo[1] + hi[1]) * 0.5) as f32,
+            ],
+            zoom,
+        );
+        st.selected = Some(Sel::Road(i));
+        st.road_tools.proposal = None;
+    })
+}
+
+/// Lays the selected road along the ground and waits for it.
+fn lay_road(max_grade: f64) -> Step {
+    use crate::continent_ui::Sel;
+    Step::Do(Box::new(move |world, _| {
+        let Some(mut tab) = world.get_resource_mut::<crate::records_ui::RecordsTab>() else {
+            return;
+        };
+        let st = &mut tab.world_map;
+        st.wait_for_relief();
+        let (Some(Sel::Road(i)), Some(src)) = (st.selected, st.src.clone()) else {
+            return;
+        };
+        st.road_tools.max_grade = max_grade;
+        if crate::road_ui::lay(&src, st, i) {
+            st.road_tools.wait();
+        }
+    }))
+}
+
+/// Round 46: roads on the World map, picked, edited and laid along the ground.
+pub fn roads(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::continent_ui::Mode;
+    use crate::records_ui::{Act, View};
+    let wait_bake = || records_do(|tab| tab.world_map.wait_for_relief());
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(world, &[]);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::World));
+            tab.world_map.mode = Mode::Relief;
+        }),
+        Step::Wait(10),
+        wait_bake(),
+        pick_road("basin_road"),
+        records_do(|tab| tab.world_map.selected = None),
+        Step::Wait(20),
+        Step::Shot("253_before_a_road_is_only_drawn"),
+        pick_road("basin_road"),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(20),
+        Step::Shot("254_the_basin_road_picked_and_measured"),
+        lay_road(0.10),
+        Step::Wait(20),
+        Step::Shot("255_the_basin_road_laid_along_the_ground"),
+        records_do(|tab| crate::road_ui::use_proposal(&mut tab.world_map)),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(20),
+        Step::Shot("256_used_and_baked_again"),
+        pick_road("quarry_road"),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(3),
+        lay_road(0.10),
+        Step::Wait(20),
+        Step::Shot("257_the_quarry_road_laid_along_the_ground"),
+        pick_road("crown_road"),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(3),
+        lay_road(0.10),
+        Step::Wait(20),
+        Step::Shot("258_the_crown_road_over_the_whitecrowns"),
+        // The Bell Road keeps to its river's valley: the search says the old line is better.
+        pick_road("bell_road"),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(3),
+        lay_road(0.10),
+        Step::Wait(20),
+        Step::Shot("259_the_bell_road_is_already_gentler"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
 /// Writes `lines` as the stage's `plugins/load_order.txt`, then reloads the records.
 fn mods_order(lines: &'static [&'static str]) -> Step {
     use crate::records_ui::Act;
