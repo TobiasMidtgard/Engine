@@ -39,6 +39,8 @@ mod hide;
 mod import;
 mod inspector;
 mod items_ui;
+mod journey;
+mod journey_ui;
 mod landscape;
 mod loot_ui;
 mod material_edit;
@@ -205,6 +207,7 @@ fn main() {
             Some("creation") => shots::creation(dir),
             Some("factions") => shots::factions(dir),
             Some("worldmap") => shots::worldmap(dir),
+            Some("journeys") => shots::journeys(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

@@ -3836,3 +3836,70 @@ pub fn worldmap(dir: impl Into<PathBuf>) -> ShotScript {
     ];
     ShotScript::new(dir, steps)
 }
+
+/// Round 44: journeys on the World map (the Bell Road's days, hours and climbs).
+pub fn journeys(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::continent_ui::Mode;
+    use crate::records_ui::{Act, View};
+    let wait_bake = || {
+        records_do(|tab| {
+            tab.world_map.wait_for_relief();
+        })
+    };
+    let place = |tab: &crate::records_ui::RecordsTab, id: &str| {
+        tab.world_map.places.iter().position(|p| p.id == id)
+    };
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(world, &[]);
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        records_do(|tab| tab.pending.push(Act::Show(View::World))),
+        Step::Wait(10),
+        records_do(|tab| {
+            let st = &mut tab.world_map;
+            st.mode = Mode::Relief;
+            st.look_at([690.0, 320.0], 2.7);
+        }),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(20),
+        Step::Shot("244_before_the_road_is_a_line"),
+        records_do(move |tab| {
+            let (a, b) = (place(tab, "valley"), place(tab, "gilded_ascent"));
+            tab.world_map.journey = a.zip(b);
+        }),
+        Step::Wait(20),
+        Step::Shot("245_the_bell_road_as_a_journey"),
+        // The foothills made steep: the climbs and the cart's hours grow.
+        records_do(|tab| {
+            let st = &mut tab.world_map;
+            if let Some(i) = st.region_index("bell_foothills") {
+                let r = &mut st.regions[i];
+                r.relief_m = 750.0;
+                r.mountain = 0.7;
+                r.rough_m = 90.0;
+            }
+        }),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(20),
+        Step::Shot("246_steeper_foothills_slow_the_carts"),
+        // Up into the Whitecrowns: Halfbell to Keth Veyra by the Crown Road.
+        records_do(move |tab| {
+            tab.world_map.revert();
+            let (a, b) = (place(tab, "halfbell"), place(tab, "keth_veyra"));
+            tab.world_map.journey = a.zip(b);
+            tab.world_map.look_at([720.0, 170.0], 3.0);
+        }),
+        Step::Wait(4),
+        wait_bake(),
+        Step::Wait(20),
+        Step::Shot("247_halfbell_to_keth_veyra_over_the_crowns"),
+    ];
+    ShotScript::new(dir, steps)
+}

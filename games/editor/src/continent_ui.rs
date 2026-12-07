@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use egui::{
@@ -16,6 +17,7 @@ use egui::{
     pos2, vec2,
 };
 use engine::world::Biome;
+use engine_continent::Continent;
 use engine_continent::spec::{ContinentSpec, LineSpec, PlaceSpec, RegionSpec};
 use glam::DVec2;
 use serde::Serialize;
@@ -72,7 +74,7 @@ pub struct WorldState {
     /// Roads and rivers: their points that sit on a place move with it.
     pub roads: Vec<LineSpec>,
     pub rivers: Vec<LineSpec>,
-    wiki: BTreeMap<String, WikiRegion>,
+    pub(crate) wiki: BTreeMap<String, WikiRegion>,
     pub mode: Mode,
     pub selected: Option<Sel>,
     pub show_roads: bool,
@@ -85,8 +87,15 @@ pub struct WorldState {
     grid: Option<Grid>,
     overlay: Option<(u64, TextureHandle)>,
     relief: Option<(u64, TextureHandle)>,
-    relief_job: Option<(u64, JoinHandle<Result<ColorImage, String>>)>,
-    relief_ready: Option<(u64, Result<ColorImage, String>)>,
+    relief_job: Option<(u64, JoinHandle<Baked>)>,
+    relief_ready: Option<(u64, Baked)>,
+    /// The continent as last baked (for heights along journeys), and the edits it had.
+    pub baked: Option<(u64, Arc<Continent>)>,
+    /// A journey between two places (indexes into `places`), and what it takes.
+    pub journey: Option<(usize, usize)>,
+    pub(crate) trip: Option<crate::journey_ui::Trip>,
+    /// Meters along the journey the pointer is over in its profile (drawn on the map).
+    pub(crate) trip_hover: Option<f64>,
     relief_error: Option<String>,
     drag: Option<Drag>,
     pub status: Option<(String, bool)>,
@@ -116,6 +125,10 @@ impl Default for WorldState {
             relief: None,
             relief_job: None,
             relief_ready: None,
+            baked: None,
+            journey: None,
+            trip: None,
+            trip_hover: None,
             relief_error: None,
             drag: None,
             status: None,
@@ -139,7 +152,7 @@ fn repo_of(asset_root: &Path) -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
-fn key_of(v: &impl Serialize) -> u64 {
+pub(crate) fn key_of(v: &impl Serialize) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     serde_json::to_string(v).unwrap_or_default().hash(&mut h);
     h.finish()
@@ -281,7 +294,7 @@ fn region_color(i: usize) -> Color32 {
 }
 
 /// Green (level 1) through yellow and red to violet (80).
-fn level_color(levels: Option<(u32, u32)>) -> Color32 {
+pub(crate) fn level_color(levels: Option<(u32, u32)>) -> Color32 {
     let Some((a, b)) = levels else {
         return Color32::from_rgb(0x60, 0x62, 0x68);
     };
@@ -310,7 +323,7 @@ fn lerp_stops(stops: &[(f32, [u8; 3])], t: f32) -> Color32 {
     Color32::from_rgb(out[0], out[1], out[2])
 }
 
-fn place_color(kind: &str) -> Color32 {
+pub(crate) fn place_color(kind: &str) -> Color32 {
     match kind {
         "city" => Color32::from_rgb(0xf5, 0xe6, 0xc0),
         "dungeon" => Color32::from_rgb(0xe0, 0x56, 0x4c),
@@ -400,12 +413,10 @@ fn overlay_image(grid: &Grid, colors: &[Color32], selected: Option<usize>) -> Co
 
 /// Bake the continent as the game does and shade its ground: height tints, forest and
 /// dryness, hill shade from the north-west, water.
-fn bake_relief(
-    spec: ContinentSpec,
-    water: image::GrayImage,
-    dry: image::GrayImage,
-) -> Result<ColorImage, String> {
-    let c = engine_continent::Continent::bake(spec, &water, &dry)?;
+type Baked = Result<(ColorImage, Arc<Continent>), String>;
+
+fn bake_relief(spec: ContinentSpec, water: image::GrayImage, dry: image::GrayImage) -> Baked {
+    let c = Continent::bake(spec, &water, &dry)?;
     let [w, h] = RELIEF;
     let (sx, sy) = (
         f64::from(c.spec.size_px[0]) / w as f64,
@@ -484,11 +495,12 @@ fn bake_relief(
             pixels.push(Color32::from_rgb(c3[0] as u8, c3[1] as u8, c3[2] as u8));
         }
     }
-    Ok(ColorImage {
+    let img = ColorImage {
         size: [w, h],
         source_size: vec2(w as f32, h as f32),
         pixels,
-    })
+    };
+    Ok((img, Arc::new(c)))
 }
 
 // --------------------------------------------------------------------------- the view
@@ -516,7 +528,7 @@ impl View {
     }
 }
 
-fn shadow_text(
+pub(crate) fn shadow_text(
     painter: &egui::Painter,
     at: Pos2,
     align: Align2,
@@ -542,7 +554,7 @@ fn shadow_text(
     painter.text(at, align, text, font, c);
 }
 
-fn levels_text(w: Option<&WikiRegion>) -> String {
+pub(crate) fn levels_text(w: Option<&WikiRegion>) -> String {
     match w.and_then(|w| w.levels) {
         Some((a, b)) => format!("levels {a}–{b}"),
         None => "no levels".into(),
@@ -586,13 +598,44 @@ pub struct Check {
     pub sel: Option<Sel>,
 }
 
+/// A road's line: its surface's tint (lightened to read on the map), else packed dirt.
+fn road_color(r: &LineSpec) -> Color32 {
+    match &r.surface {
+        Some(s) if s.amount > 0.0 => {
+            let c = Color32::from(egui::Rgba::from_rgb(s.tint[0], s.tint[1], s.tint[2]));
+            c.lerp_to_gamma(Color32::WHITE, 0.35)
+        }
+        _ => Color32::from_rgb(0xd8, 0xc0, 0x98),
+    }
+}
+
+/// A city on the water with no ground pad: it floats (Vantress on its rafts).
+fn floats(p: &PlaceSpec) -> bool {
+    p.kind == "city" && p.pad_m == 0.0
+}
+
 pub fn checks(st: &WorldState) -> Vec<Check> {
     let Some(src) = &st.src else {
         return Vec::new();
     };
     let mut out = Vec::new();
+    if let Some(spec) = st.edited() {
+        for (ri, end, pi, m) in crate::journey::missed_towns(&spec) {
+            out.push(Check {
+                text: format!(
+                    "{} {} {:.0} m short of {}, not on it: the road misses the town",
+                    spec.roads[ri].name,
+                    if end == 0 { "starts" } else { "ends" },
+                    m,
+                    spec.places[pi].name
+                ),
+                sel: Some(Sel::Place(pi)),
+            });
+        }
+    }
     for (i, p) in st.places.iter().enumerate() {
-        if p.kind == "region" {
+        // A city with no pad on the water floats (Vantress, on its rafts).
+        if p.kind == "region" || floats(p) {
             continue;
         }
         match src.water_at(p.at) {
@@ -781,17 +824,18 @@ pub fn panel(ui: &mut egui::Ui, world: &engine::prelude::World, tab: &mut Record
     }
     if let Some((k, r)) = st.relief_ready.take() {
         match r {
-            Ok(img) => {
+            Ok((img, c)) => {
                 st.relief = Some((
                     k,
                     ctx.load_texture("world relief", img, egui::TextureOptions::LINEAR),
                 ));
+                st.baked = Some((k, c));
                 st.relief_error = None;
             }
             Err(e) => st.relief_error = Some(e),
         }
     }
-    if st.mode == Mode::Relief
+    if (st.mode == Mode::Relief || st.journey.is_some())
         && st.drag.is_none()
         && st.relief_job.is_none()
         && st.relief.as_ref().is_none_or(|r| r.0 != key)
@@ -805,6 +849,7 @@ pub fn panel(ui: &mut egui::Ui, world: &engine::prelude::World, tab: &mut Record
     if st.relief_job.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
+    crate::journey_ui::update(&src, st, key);
 
     let avail = ui.available_rect_before_wrap();
     let side_w = 520.0f32.min(avail.width() * 0.4);
@@ -989,7 +1034,7 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
                     if bell {
                         Color32::from_rgb(0xf5, 0xc5, 0x4a)
                     } else {
-                        Color32::from_rgb(0xd8, 0xc0, 0x98)
+                        road_color(r)
                     },
                 ),
             ));
@@ -1052,6 +1097,8 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
         }
     }
 
+    st.trip_hover = crate::journey_ui::hover(ui.ctx());
+    crate::journey_ui::draw(&painter, |p| view.to_screen(p), st);
     if st.show_places {
         let selected_place = match st.selected {
             Some(Sel::Place(i)) => Some(i),
@@ -1066,7 +1113,7 @@ fn map_view(ui: &mut egui::Ui, rect: Rect, src: &Source, st: &mut WorldState) {
                 continue;
             }
             let c = place_color(&p.kind);
-            let wet = src.water_at(p.at) != 0;
+            let wet = src.water_at(p.at) != 0 && !floats(p);
             let r = if p.kind == "city" { 5.5 } else { 4.0 };
             match p.kind.as_str() {
                 "city" => {
@@ -1549,6 +1596,11 @@ fn place_panel(ui: &mut egui::Ui, src: &Source, st: &mut WorldState, i: usize) {
     }
     match src.water_at(p.at) {
         0 => {}
+        _ if floats(p) => {
+            ui.label(theme::dim(
+                "It floats: a city on the water with no ground pad.",
+            ));
+        }
         w => {
             ui.label(
                 RichText::new(format!(
@@ -1576,6 +1628,35 @@ fn place_panel(ui: &mut egui::Ui, src: &Source, st: &mut WorldState, i: usize) {
             ui.label(theme::dim(lv));
         });
     }
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        let home = st
+            .places
+            .iter()
+            .position(|p| p.kind == "region" && p.at == src.spec.home_px);
+        if ui
+            .button("Journey from here")
+            .on_hover_text("The way over the roads from here, and what it takes")
+            .clicked()
+        {
+            let to = st
+                .journey
+                .map(|j| j.1)
+                .filter(|&t| t != i)
+                .or(home)
+                .unwrap_or(i);
+            st.journey = Some((i, to));
+        }
+        if ui.button("Journey to here").clicked() {
+            let from = st
+                .journey
+                .map(|j| j.0)
+                .filter(|&f| f != i)
+                .or(home)
+                .unwrap_or(i);
+            st.journey = Some((from, i));
+        }
+    });
 }
 
 fn overview(ui: &mut egui::Ui, src: &Source, st: &mut WorldState) {
@@ -1593,6 +1674,7 @@ fn overview(ui: &mut egui::Ui, src: &Source, st: &mut WorldState) {
         f64::from(src.spec.size_px[1]) * src.spec.m_per_px / 1000.0,
         src.path.display()
     )));
+    crate::journey_ui::panel(ui, src, st);
     // The Bell Road's climb.
     if let Some(road) = st.roads.iter().find(|r| r.id == "bell_road") {
         let along = regions_along(src, &st.regions, &road.points);
