@@ -12,9 +12,10 @@ use engine_core::math::{Quat, Rng, Vec2, Vec3, Vec4, smoothstep};
 
 use super::develop::{Organ, Skeleton};
 use super::graph::{Axis, AxisKind, Flower, Fruit, Leaf, LeafKind, Node, PlantGraph, Tree};
+use super::organs;
 use crate::meshgen::MeshBuilder;
 
-const UP: Vec3 = Vec3::Y;
+pub(super) const UP: Vec3 = Vec3::Y;
 
 /// The meshes of a plant at one age, by material (stems, leaves and sepals, petals, fruit, and
 /// a tree's leaf sprays, drawn with its species' spray atlas).
@@ -25,6 +26,8 @@ pub struct GrownMeshes {
     pub petals: MeshBuilder,
     pub fruit: MeshBuilder,
     pub sprays: MeshBuilder,
+    /// Parts that shine (`glow` generators), drawn with the graph's glow material.
+    pub glow: MeshBuilder,
     /// Sprays placed while the plant is walked, drawn once its crown's extent is known.
     pending: Vec<Spray>,
 }
@@ -35,7 +38,8 @@ impl GrownMeshes {
             + self.leaves.indices.len()
             + self.petals.indices.len()
             + self.fruit.indices.len()
-            + self.sprays.indices.len())
+            + self.sprays.indices.len()
+            + self.glow.indices.len())
             / 3
     }
 }
@@ -157,11 +161,14 @@ pub fn logistic(u: f32) -> f32 {
 /// An axis as grown on the day drawn: its node points with their direction, a normal carried
 /// along it (for turning children around it) and radii.
 #[derive(Debug, Clone, Default)]
-struct Grown {
-    points: Vec<Vec3>,
-    tangents: Vec<Vec3>,
-    normals: Vec<Vec3>,
-    radii: Vec<f32>,
+pub(super) struct Grown {
+    pub(super) points: Vec<Vec3>,
+    pub(super) tangents: Vec<Vec3>,
+    pub(super) normals: Vec<Vec3>,
+    pub(super) radii: Vec<f32>,
+    /// Which way is out of what the axis lies on (a climber's support, the ground under a
+    /// creeper), per point; empty for a free axis. What grows on it stands out that way.
+    pub(super) outward: Vec<Vec3>,
 }
 
 impl Grown {
@@ -195,23 +202,23 @@ impl Grown {
 }
 
 /// Any vector at right angles to `v`.
-fn perpendicular(v: Vec3) -> Vec3 {
+pub(super) fn perpendicular(v: Vec3) -> Vec3 {
     let a = if v.x.abs() < 0.9 { Vec3::X } else { Vec3::Z };
     v.cross(a).normalize()
 }
 
-fn rotate(v: Vec3, axis: Vec3, angle: f32) -> Vec3 {
+pub(super) fn rotate(v: Vec3, axis: Vec3, angle: f32) -> Vec3 {
     if axis.length_squared() < 1e-12 {
         return v;
     }
     Quat::from_axis_angle(axis.normalize(), angle) * v
 }
 
-fn rgba(c: [f32; 3], a: f32) -> Vec4 {
+pub(super) fn rgba(c: [f32; 3], a: f32) -> Vec4 {
     Vec4::new(c[0], c[1], c[2], a)
 }
 
-fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+pub(super) fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [
         a[0] + (b[0] - a[0]) * t,
         a[1] + (b[1] - a[1]) * t,
@@ -307,7 +314,18 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
                 };
                 let (pos, tangent, normal, radius) = g.at_back(o.at_node, o.back);
                 let binormal = tangent.cross(normal);
-                let side = normal * o.roll.cos() + binormal * o.roll.sin();
+                let mut side = normal * o.roll.cos() + binormal * o.roll.sin();
+                // On a support, nothing grows into it: sides are folded out of it.
+                let at = (o.at_node as usize).min(g.outward.len().saturating_sub(1));
+                if let Some(&outward) = g.outward.get(at) {
+                    let into = side.dot(outward);
+                    if into < 0.0 {
+                        side -= outward * (2.0 * into);
+                    }
+                    side = (side + outward * 0.6).normalize_or(outward);
+                }
+                // What carries straight on along its parent sits on its axis, not its skin.
+                let radius = if o.angle.abs() < 0.02 { 0.0 } else { radius };
                 if o.upright {
                     (pos, UP, side, 0.0)
                 } else {
@@ -319,7 +337,25 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
         let base = base + side * surface * 0.8;
         match node_of(o) {
             Some(Node::Axis(a)) => {
-                let g = grow_axis(a, o, age, base, dir, side, load[i], detail, &mut out.stems);
+                let stems = if a.glow {
+                    &mut out.glow
+                } else {
+                    &mut out.stems
+                };
+                let g = match a.kind {
+                    AxisKind::Vine | AxisKind::Hanging | AxisKind::Root => organs::grow_trailing(
+                        a,
+                        o,
+                        age,
+                        base,
+                        dir,
+                        side,
+                        graph.support,
+                        detail,
+                        stems,
+                    ),
+                    _ => grow_axis(a, o, age, base, dir, side, load[i], detail, stems),
+                };
                 grown[i] = Some(g);
             }
             Some(Node::Tree(tr)) => {
@@ -337,6 +373,12 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
             }
             Some(Node::Flower(f)) => flower(f, o, age, base, dir, side, &mut out),
             Some(Node::Fruit(f)) => fruit(f, o, age, base, dir, side, &mut out),
+            Some(Node::Frond(f)) => organs::frond(f, o, age, base, dir, side, detail, &mut out),
+            Some(Node::Body(b)) => {
+                let g = organs::body(b, o, age, base, dir, side, detail, &mut out);
+                grown[i] = Some(g);
+            }
+            Some(Node::Head(h)) => organs::head(h, o, age, base, dir, detail, &mut out),
             None => {}
         }
     }
@@ -594,9 +636,15 @@ fn grow_shoot(
 fn outline(l: &Leaf, s: f32) -> f32 {
     let widest = l.widest.clamp(0.1, 0.9);
     let p = 0.5f32.ln() / widest.ln();
-    let w = (std::f32::consts::PI * s.clamp(0.0, 1.0).powf(p))
+    let mut w = (std::f32::consts::PI * s.clamp(0.0, 1.0).powf(p))
         .sin()
         .max(0.0);
+    if l.lobes > 0 {
+        // Sinuses cut in between the lobes, none at the base or the very tip.
+        let x = s * l.lobes as f32;
+        let sinus = (0.5 + 0.5 * (std::f32::consts::TAU * x).cos()).powf(1.5);
+        w *= 1.0 - l.lobe_depth.clamp(0.0, 0.95) * sinus * smoothstep(0.03, 0.15, s);
+    }
     if l.teeth > 0 && s > 0.12 {
         let x = s * l.teeth as f32;
         let saw = x - x.floor();
@@ -631,7 +679,12 @@ fn blade(
     } else {
         0
     };
-    let rows = ((14.0 * detail * small).round() as usize).max(3) + teeth;
+    let lobes = if detail >= 0.4 {
+        4 * l.lobes.min(8) as usize
+    } else {
+        0
+    };
+    let rows = ((14.0 * detail * small).round() as usize).max(3) + teeth + lobes;
     // Vertices each side of the midrib, plus the midrib (one: a tree's plain far leaves).
     let cols = if detail < 0.3 { 1usize } else { 2 };
     let side = dir.cross(up).normalize_or(perpendicular(dir));
@@ -669,6 +722,33 @@ fn blade(
             }
             if !(i + 1 == rows as u32 && pointed_tip) {
                 b.tri(a, a + row + 1, a + row);
+            }
+        }
+    }
+    // A fleshy leaf: the upper side swells, and a belly is drawn under it (edges shared in
+    // place, so it reads as one solid).
+    if l.thickness > 0.0 {
+        let n = b.vertices.len() as u32 - first;
+        for k in 0..n {
+            let i = (k / row) as usize;
+            let c = k % row;
+            let x = c as f32 / cols as f32 - 1.0;
+            let s = i as f32 / rows as f32;
+            let swell = l.thickness * outline(l, s) * half_w * (1.0 - x * x);
+            let mut v = b.vertices[(first + k) as usize];
+            let top = Vec3::from(v.position);
+            v.position = (top - up * (2.0 * swell)).into();
+            let nn = Vec3::from(v.normal);
+            v.normal = (nn - up * (2.0 * nn.dot(up))).into();
+            b.vertices[(first + k) as usize].position = (top + up * swell * 0.6).into();
+            b.vertices.push(v);
+        }
+        let under = first + n;
+        for i in 0..rows as u32 {
+            for c in 0..row - 1 {
+                let a = under + i * row + c;
+                b.tri(a, a + row + 1, a + 1);
+                b.tri(a, a + row, a + row + 1);
             }
         }
     }
@@ -855,7 +935,11 @@ fn leaf(
             card(&mut out.leaves, l, start, d, up, length, fold, color);
         } else {
             blade(
-                &mut out.leaves,
+                if l.glow {
+                    &mut out.glow
+                } else {
+                    &mut out.leaves
+                },
                 l,
                 start,
                 d,
@@ -882,7 +966,7 @@ fn leaf(
 
 /// A small pointed sepal or a rounded petal: a cupped strip from `base` along `dir`.
 #[allow(clippy::too_many_arguments)]
-fn petal(
+pub(super) fn petal(
     b: &mut MeshBuilder,
     base: Vec3,
     dir: Vec3,
@@ -893,6 +977,26 @@ fn petal(
     pointed: bool,
     root_color: [f32; 3],
     color: [f32; 3],
+) {
+    petal_ruffled(
+        b, base, dir, up, length, width, cup, pointed, root_color, color, 0.0,
+    )
+}
+
+/// [`petal`] with its edges waved by `ruffle` (0 smooth .. 1 a poppy's crumpled silk).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn petal_ruffled(
+    b: &mut MeshBuilder,
+    base: Vec3,
+    dir: Vec3,
+    up: Vec3,
+    length: f32,
+    width: f32,
+    cup: f32,
+    pointed: bool,
+    root_color: [f32; 3],
+    color: [f32; 3],
+    ruffle: f32,
 ) {
     if length < 1e-4 {
         return;
@@ -913,7 +1017,12 @@ fn petal(
         let mid = base + dir * (s * length) + up * (cup * length * s * s * 0.5);
         let c = mix3(root_color, color, smoothstep(0.0, 0.45, s));
         for x in [-1.0f32, -0.5, 0.0, 0.5, 1.0] {
-            let pos = mid + side * (x * w) + up * (cup * w * x * x * 0.6);
+            let wave = if ruffle > 0.0 {
+                ruffle * w * 0.45 * x.abs() * s * (s * 11.0 + x * 4.0).sin()
+            } else {
+                0.0
+            };
+            let pos = mid + side * (x * w) + up * (cup * w * x * x * 0.6 + wave);
             let n = (up - side * (x * cup * 0.8)).normalize();
             b.vertex(pos, n, Vec2::new(x * 0.5 + 0.5, s), rgba(c, 1.0));
         }
@@ -928,7 +1037,7 @@ fn petal(
 }
 
 /// A small ball (flower centers, stamen tips).
-fn ball(b: &mut MeshBuilder, center: Vec3, r: f32, color: Vec4) {
+pub(super) fn ball(b: &mut MeshBuilder, center: Vec3, r: f32, color: Vec4) {
     if r < 1e-5 {
         return;
     }
@@ -954,7 +1063,7 @@ fn ball(b: &mut MeshBuilder, center: Vec3, r: f32, color: Vec4) {
 
 /// Which way a flower or fruit faces: out from its stalk, turned up toward the light (a
 /// flower) or hanging under its weight (a fruit, `hang` 0..1).
-fn facing(dir: Vec3, hang: f32) -> Vec3 {
+pub(super) fn facing(dir: Vec3, hang: f32) -> Vec3 {
     let up_a_bit = (dir + UP * 0.6).normalize();
     up_a_bit
         .lerp(-UP, hang.clamp(0.0, 1.0) * 0.85)
@@ -962,7 +1071,7 @@ fn facing(dir: Vec3, hang: f32) -> Vec3 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn sepals(
+pub(super) fn sepals(
     b: &mut MeshBuilder,
     base: Vec3,
     face: Vec3,
@@ -994,6 +1103,67 @@ fn sepals(
     }
 }
 
+/// Petals joined into a tube that flares into lobes at its mouth: bells, trumpets, foxglove
+/// thimbles. `spread` is how far the lobes have opened (radians out of the flower's axis).
+#[allow(clippy::too_many_arguments)]
+fn corolla(
+    b: &mut MeshBuilder,
+    f: &Flower,
+    base: Vec3,
+    face: Vec3,
+    side0: Vec3,
+    length: f32,
+    width: f32,
+    spread: f32,
+    root_color: [f32; 3],
+    color: [f32; 3],
+) {
+    if length < 1e-4 {
+        return;
+    }
+    let side1 = face.cross(side0);
+    let lobes = f.petals.max(3);
+    let cols = lobes * 4;
+    let rows = 7u32;
+    let tube = f.tube.clamp(0.05, 0.95);
+    let (r0, throat) = (0.12 * width, f.throat.max(0.05) * width);
+    let first = b.vertices.len() as u32;
+    for i in 0..=rows {
+        let v = i as f32 / rows as f32;
+        for k in 0..=cols {
+            let a = k as f32 / cols as f32 * std::f32::consts::TAU;
+            let radial = side0 * a.cos() + side1 * a.sin();
+            // Up the tube, then out along the limb, shorter in the notches between lobes.
+            let (along, r) = if v <= tube {
+                let t = v / tube;
+                (v * length, r0 + (throat - r0) * t.powf(0.7))
+            } else {
+                let q = (v - tube) / (1.0 - tube);
+                let notch = 1.0 - (0.5 * lobes as f32 * a).cos().abs().powf(0.6);
+                let reach = (1.0 - tube) * length * q * (1.0 - 0.45 * notch * q);
+                let wave = f.ruffle * 0.25 * reach * (a * lobes as f32 * 2.0).sin() * q;
+                (
+                    tube * length + reach * spread.cos() + wave,
+                    throat + reach * spread.sin(),
+                )
+            };
+            let p = base + face * along + radial * r;
+            let c = mix3(root_color, color, smoothstep(0.0, 0.5, v));
+            // Lit from outside; the material is two-sided.
+            let n = (radial + face * 0.2).normalize();
+            b.vertex(p, n, Vec2::new(k as f32 / cols as f32, v), rgba(c, 1.0));
+        }
+    }
+    for i in 0..rows {
+        for k in 0..cols {
+            let a = first + i * (cols + 1) + k;
+            let c = a + cols + 1;
+            b.tri(a, c, a + 1);
+            b.tri(a + 1, c, c + 1);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn flower(
     f: &Flower,
@@ -1016,19 +1186,19 @@ fn flower(
         age - f.bud_days - f.open_days,
     );
     let s = o.scale;
-    let face = facing(dir, 0.15 * (1.0 - open));
+    let face = facing(dir, 0.15 * (1.0 - open) + 0.95 * f.nod);
     let (pl, pw) = (
         f.petal_m.0 * s * (0.35 + 0.65 * bud),
         f.petal_m.1 * s * (0.35 + 0.65 * bud),
     );
     // Sepals: hold the bud closed, then fold back.
-    let sepal_spread = 0.25 + 1.45 * open;
+    let sepal_spread = 0.25 + (1.45 - 1.1 * f.tube.min(1.0)) * open;
     sepals(
         &mut out.leaves,
         base,
         face,
         f.sepals.max(3),
-        pl * 0.75,
+        pl * 0.75 * (1.0 - 0.5 * f.tube.min(1.0)),
         sepal_spread,
         f.sepal_color,
         o.seed,
@@ -1038,22 +1208,68 @@ fn flower(
     let petal_color = mix3([0.55, 0.62, 0.40], f.petal_color, smoothstep(0.4, 1.0, bud));
     let petal_color = mix3(petal_color, [0.55, 0.48, 0.38], wilt * 0.6);
     let side0 = perpendicular(face);
-    for k in 0..f.petals.max(1) {
-        let roll = (k as f32 + 0.5) / f.petals as f32 * std::f32::consts::TAU;
-        let outward = rotate(side0, face, roll);
-        let d = (face * spread.cos() + outward * spread.sin()).normalize();
-        petal(
-            &mut out.petals,
+    let petals = if f.glow {
+        &mut out.glow
+    } else {
+        &mut out.petals
+    };
+    let root_color = mix3(f.petal_color, f.center_color, 0.25);
+    if f.tube > 0.0 {
+        corolla(
+            petals,
+            f,
             base + face * (0.001 * s),
-            d,
             face,
+            side0,
             pl,
             pw,
-            f.cup * (0.4 + 0.6 * open),
-            false,
-            mix3(f.petal_color, f.center_color, 0.25),
+            spread,
+            root_color,
             petal_color,
         );
+    } else {
+        // The lowest petal is the lip.
+        let n = f.petals.max(1);
+        let outward_of = |k: u32, turn: f32| {
+            let roll = (k as f32 + 0.5 + turn) / n as f32 * std::f32::consts::TAU;
+            rotate(side0, face, roll)
+        };
+        let lowest = (0..n)
+            .min_by(|&a, &b| outward_of(a, 0.0).y.total_cmp(&outward_of(b, 0.0).y))
+            .unwrap_or(0);
+        for w in 0..f.whorls.max(1) {
+            // Inner rows: smaller, more upright, set in the gaps of the row outside.
+            let inner = w as f32;
+            let (len, wid) = (
+                pl * (1.0 - 0.2 * inner).max(0.3),
+                pw * (1.0 - 0.15 * inner).max(0.3),
+            );
+            let spread = spread * (1.0 - 0.28 * inner).max(0.15);
+            for k in 0..n {
+                let outward = outward_of(k, 0.5 * inner);
+                let d = (face * spread.cos() + outward * spread.sin()).normalize();
+                let lip = if w > 0 || f.lip == 0.0 {
+                    1.0
+                } else if k == lowest {
+                    1.0 + f.lip
+                } else {
+                    1.0 - 0.3 * f.lip.min(1.0)
+                };
+                petal_ruffled(
+                    petals,
+                    base + face * ((0.001 + 0.0015 * inner) * s),
+                    d,
+                    face,
+                    len * lip,
+                    wid * lip.max(1.0),
+                    f.cup * (0.4 + 0.6 * open),
+                    false,
+                    root_color,
+                    petal_color,
+                    f.ruffle,
+                );
+            }
+        }
     }
     // The center: a dome of pistils ringed by stamens, once open.
     if open > 0.05 {

@@ -6,7 +6,7 @@
 
 use engine_core::math::Rng;
 
-use super::graph::{Node, PlantGraph};
+use super::graph::{BODY_LEVELS, Child, Node, PlantGraph};
 
 /// Most organs one skeleton holds (a runaway graph stops here).
 pub const MAX_ORGANS: usize = 20_000;
@@ -85,6 +85,70 @@ pub(super) fn mix_seed(seed: u64, a: u64) -> u64 {
     x ^= x >> 27;
     x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
     x ^ (x >> 31)
+}
+
+/// Queue what the rules `rules` grow at the `n` nodes of organ `id` (spawned as `s`), node
+/// `k` laid on day `laid_at(k)`.
+#[allow(clippy::too_many_arguments)]
+fn spawn_rules(
+    queue: &mut std::collections::VecDeque<Spawn>,
+    index: &dyn Fn(&str) -> Option<usize>,
+    rules: &[Child],
+    n: u32,
+    laid_at: &dyn Fn(u32) -> f32,
+    s: &Spawn,
+    id: u32,
+    end: f32,
+    life_days: f32,
+) {
+    let mut counts = vec![0u32; rules.len()];
+    for k in 0..n {
+        let laid = laid_at(k);
+        if laid > life_days {
+            break;
+        }
+        for (ci, c) in rules.iter().enumerate() {
+            let Some(child) = index(&c.spawn) else {
+                continue;
+            };
+            if k < c.from_node
+                || (k - c.from_node) % c.every.max(1) != 0
+                || c.dormant.contains(&k)
+                || (c.count > 0 && counts[ci] >= c.count)
+                || s.depth + 1 > c.max_depth
+            {
+                continue;
+            }
+            counts[ci] += 1;
+            for i in 0..c.phyllotaxis.per_node() {
+                for round in 0u64.. {
+                    let cs = mix_seed(
+                        s.seed,
+                        (round << 52) | ((ci as u64) << 40) | ((k as u64) << 8) | i as u64,
+                    );
+                    let jitter = ((cs >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 0.25;
+                    let birth = laid
+                        + c.delay_days.max(0.0) * (1.0 + jitter)
+                        + round as f32 * c.repeat_days;
+                    if round > 0 && (c.repeat_days <= 0.0 || birth >= end) {
+                        break;
+                    }
+                    queue.push_back(Spawn {
+                        node: child,
+                        parent: Some(id),
+                        at_node: k,
+                        roll: c.phyllotaxis.roll(k, i) + jitter,
+                        angle: c.angle_deg.to_radians() * (1.0 + 0.6 * jitter),
+                        upright: c.upright,
+                        birth,
+                        scale: s.scale * c.scale,
+                        seed: cs,
+                        depth: s.depth + 1,
+                    });
+                }
+            }
+        }
+    }
 }
 
 struct Spawn {
@@ -173,59 +237,18 @@ impl Skeleton {
                         let w = a.wander_deg.to_radians();
                         organ.bends.push((rng.range(-w, w), rng.range(-w, w)));
                     }
-                    let mut counts = vec![0u32; a.children.len()];
-                    for k in 0..n {
-                        let laid = s.birth + k as f32 * a.plastochron_days;
-                        if laid > graph.life_days {
-                            break;
-                        }
-                        for (ci, c) in a.children.iter().enumerate() {
-                            let Some(child) = index(&c.spawn) else {
-                                continue;
-                            };
-                            if k < c.from_node
-                                || (k - c.from_node) % c.every.max(1) != 0
-                                || c.dormant.contains(&k)
-                                || (c.count > 0 && counts[ci] >= c.count)
-                                || s.depth + 1 > c.max_depth
-                            {
-                                continue;
-                            }
-                            counts[ci] += 1;
-                            let end = organ.death.min(graph.life_days);
-                            for i in 0..c.phyllotaxis.per_node() {
-                                for round in 0u64.. {
-                                    let cs = mix_seed(
-                                        s.seed,
-                                        (round << 52)
-                                            | ((ci as u64) << 40)
-                                            | ((k as u64) << 8)
-                                            | i as u64,
-                                    );
-                                    let jitter =
-                                        ((cs >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 0.25;
-                                    let birth = laid
-                                        + c.delay_days.max(0.0) * (1.0 + jitter)
-                                        + round as f32 * c.repeat_days;
-                                    if round > 0 && (c.repeat_days <= 0.0 || birth >= end) {
-                                        break;
-                                    }
-                                    queue.push_back(Spawn {
-                                        node: child,
-                                        parent: Some(id),
-                                        at_node: k,
-                                        roll: c.phyllotaxis.roll(k, i) + jitter,
-                                        angle: c.angle_deg.to_radians() * (1.0 + 0.6 * jitter),
-                                        upright: c.upright,
-                                        birth,
-                                        scale: s.scale * c.scale,
-                                        seed: cs,
-                                        depth: s.depth + 1,
-                                    });
-                                }
-                            }
-                        }
-                    }
+                    let end = organ.death.min(graph.life_days);
+                    spawn_rules(
+                        &mut queue,
+                        &index,
+                        &a.children,
+                        n,
+                        &|k| s.birth + k as f32 * a.plastochron_days,
+                        &s,
+                        id,
+                        end,
+                        graph.life_days,
+                    );
                     if let Some(apex) = a.apex.as_deref().and_then(index) {
                         let last = s.birth + (n - 1) as f32 * a.plastochron_days;
                         queue.push_back(Spawn {
@@ -269,6 +292,62 @@ impl Skeleton {
                 Node::Fruit(f) => {
                     if f.drop_days > 0.0 {
                         organ.death = s.birth + f.ripe_days + f.drop_days;
+                    }
+                }
+                Node::Frond(f) => {
+                    if f.senesce_days > 0.0 {
+                        organ.death = s.birth + f.senesce_days + f.fade_days.max(0.0);
+                    }
+                }
+                Node::Body(b) => {
+                    if b.senesce_days > 0.0 {
+                        organ.death = s.birth + b.senesce_days + b.fade_days.max(0.0);
+                    }
+                    let end = organ.death.min(graph.life_days);
+                    // Its levels are all there from the start; what grows on them waits for
+                    // it to swell.
+                    spawn_rules(
+                        &mut queue,
+                        &index,
+                        &b.children,
+                        BODY_LEVELS,
+                        &|_| s.birth + 0.5 * b.grow_days,
+                        &s,
+                        id,
+                        end,
+                        graph.life_days,
+                    );
+                    if let Some(apex) = b.apex.as_deref().and_then(index) {
+                        queue.push_back(Spawn {
+                            node: apex,
+                            parent: Some(id),
+                            at_node: BODY_LEVELS,
+                            roll: 0.0,
+                            angle: 0.0,
+                            upright: false,
+                            birth: s.birth + 0.6 * b.grow_days,
+                            scale: s.scale,
+                            seed: mix_seed(s.seed, 0xa9e7),
+                            depth: s.depth + 1,
+                        });
+                    }
+                }
+                Node::Head(h) => {
+                    let fall = s.birth + h.bud_days + h.open_days + h.bloom_days;
+                    organ.death = fall;
+                    if let Some(next) = h.then.as_deref().and_then(index) {
+                        queue.push_back(Spawn {
+                            node: next,
+                            parent: s.parent,
+                            at_node: s.at_node,
+                            roll: s.roll,
+                            angle: s.angle,
+                            upright: s.upright,
+                            birth: fall - 0.3 * h.bloom_days,
+                            scale: s.scale,
+                            seed: mix_seed(s.seed, 0xf2),
+                            depth: s.depth + 1,
+                        });
                     }
                 }
                 // Only ever the root (validated), developed above.

@@ -22,6 +22,7 @@
 
 pub mod develop;
 pub mod graph;
+mod organs;
 pub mod shape;
 pub mod tree;
 
@@ -35,7 +36,8 @@ use engine_render::{Image, Mesh, MeshRenderer, NoVirtualGeometry, StandardMateri
 
 pub use develop::Skeleton;
 pub use graph::{
-    Axis, AxisKind, Child, Flower, Fruit, Leaf, LeafKind, Node, Phyllotaxis, PlantGraph, Tree,
+    Axis, AxisKind, Body, Child, Flower, Frond, Fruit, Head, Leaf, LeafKind, Node, Phyllotaxis,
+    PlantGraph, Support, Tree,
 };
 pub use shape::{GrownMeshes, grow_meshes};
 
@@ -134,6 +136,7 @@ pub fn strawberry() -> PlantGraph {
                     fade_days: 9.0,
                     color: [0.045, 0.15, 0.025],
                     old_color: [0.42, 0.10, 0.03],
+                    ..Default::default()
                 }),
             ),
             (
@@ -195,6 +198,7 @@ pub fn strawberry() -> PlantGraph {
                     bloom_days: 4.5,
                     cup: 0.2,
                     then: Some("berry".into()),
+                    ..Default::default()
                 }),
             ),
             (
@@ -249,6 +253,7 @@ pub fn strawberry() -> PlantGraph {
                 }),
             ),
         ]),
+        ..Default::default()
     }
 }
 
@@ -374,9 +379,11 @@ pub fn sapling() -> PlantGraph {
                     fade_days: 16.0,
                     color: [0.06, 0.17, 0.03],
                     old_color: [0.50, 0.32, 0.05],
+                    ..Default::default()
                 }),
             ),
         ]),
+        ..Default::default()
     }
 }
 
@@ -440,9 +447,11 @@ pub fn oak() -> PlantGraph {
                     fade_days: 20.0,
                     color: [0.05, 0.15, 0.03],
                     old_color: [0.42, 0.24, 0.06],
+                    ..Default::default()
                 }),
             ),
         ]),
+        ..Default::default()
     }
 }
 
@@ -547,7 +556,7 @@ pub fn calendar_age(age: f32, day: f32, flush: f32) -> f32 {
 }
 
 /// Parts a growing plant is drawn in: stems, leaves, petals, fruit, and leaf sprays.
-const PARTS: usize = 5;
+const PARTS: usize = 6;
 
 /// Engine meshes from what [`grow_meshes`] built (none for an empty part).
 pub struct PlantParts {
@@ -568,6 +577,7 @@ impl PlantParts {
                 mesh(g.petals),
                 mesh(g.fruit),
                 mesh(g.sprays),
+                mesh(g.glow),
             ],
             triangles,
             ms: 0.0,
@@ -632,6 +642,19 @@ impl GrowthMaterials {
             fruit: materials.add(fruit),
         }
     }
+}
+
+/// The material a graph's glowing parts are drawn with: their own color in the vertex colors,
+/// shining in [`PlantGraph::glow_color`].
+pub fn glow_material(graph: &PlantGraph) -> StandardMaterial {
+    let mut m = StandardMaterial::color(1.0, 1.0, 1.0)
+        .with_roughness(0.5)
+        .with_subsurface(0.6)
+        .with_wind_sway(0.04);
+    m.double_sided = true;
+    m.emissive = graph.glow_color;
+    m.emissive_strength = graph.glow_strength;
+    m
 }
 
 /// Plants being developed off the frame: the source they were started from, and the graph and
@@ -808,7 +831,8 @@ pub fn grow_plants(
             let sprays = species
                 .and_then(|v| materials.get(v.leaves[0]).cloned())
                 .map_or(mats.leaves, |m| materials.add(m));
-            let materials = [stems, mats.leaves, mats.petals, mats.fruit, sprays];
+            let glow = materials.add(glow_material(&graph));
+            let materials = [stems, mats.leaves, mats.petals, mats.fruit, sprays, glow];
             let handles: [Handle<Mesh>; PARTS] =
                 std::array::from_fn(|_| meshes.add(Mesh::new(Vec::new(), Vec::new())));
             let parts: [Entity; PARTS] = std::array::from_fn(|i| {
