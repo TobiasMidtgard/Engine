@@ -231,6 +231,14 @@ const DEER_ACTIONS: &[ActionDef] = &[
     jolt("flinch", &["deer_flinch"]),
     jolt("rear", &["deer_rear"]),
 ];
+const GOAT_ACTIONS: &[ActionDef] = &[
+    held("graze", &["goat_graze"], wild::GRAZE_HOLD),
+    held("lie", &["goat_lie"], wild::LIE_HOLD),
+    held("alert", &["goat_alert"], wild::ALERT_HOLD),
+    fall(&["goat_fall"]),
+    jolt("flinch", &["goat_flinch"]),
+    jolt("rear", &["goat_rear"]),
+];
 const WOLF_ACTIONS: &[ActionDef] = &[
     held("graze", &["wolf_graze"], wild::GRAZE_HOLD),
     held("lie", &["wolf_lie"], wild::LIE_HOLD),
@@ -357,6 +365,7 @@ impl AnimalKind {
             AnimalKind::Wild(wild::Wild::Bear) => BEAR_ACTIONS,
             AnimalKind::Wild(wild::Wild::Rat) => RAT_ACTIONS,
             AnimalKind::Wild(wild::Wild::Fox) => FOX_ACTIONS,
+            AnimalKind::Wild(wild::Wild::Goat) => GOAT_ACTIONS,
         }
     }
 

@@ -1,7 +1,8 @@
-//! Renders the wild animals (deer, wolf, boar, rabbit, sheep, bear, rat, fox) offscreen, asked for as NPC AI asks.
+//! Renders the wild animals (deer, wolf, boar, rabbit, sheep, bear, rat, fox, goats) offscreen,
+//! asked for as NPC AI asks.
 //!
 //! ```text
-//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked|fight|rat|fox> [out_dir] [width] [height] [only]
+//! cargo run -p engine_anim --example wild_shots --release -- <lineup|close|actions|gaits|new|asked|fight|rat|fox|horses|goats> [out_dir] [width] [height] [only]
 //! ```
 //!
 //! * `lineup`: a stag, a hind, a fawn, a wolf, a boar, a piglet and a rabbit side by side.
@@ -16,6 +17,10 @@
 //!   rearing, washing its face and dead, and frames of it walking and galloping.
 //! * `fox`: the red fox beside a wolf and close up; mousing, pointing, curled up and dead;
 //!   its pounce frame by frame; frames of it walking, trotting and galloping.
+//! * `horses`: the coats side by side (chestnut, bay, black, grey, dun), a pony and a
+//!   Przewalski's wild horse, each close up too (waits for the imported horse when fetched).
+//! * `goats`: the goat family (chamois, ibex, domestic goats and a kid) beside a red deer hind,
+//!   each close up and its head; grazing, lying, alert, rearing; walking and galloping.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps, so the
 //! pictures are the same on every run.
@@ -27,7 +32,7 @@ use engine_render::prelude::*;
 use engine_render::renderer::Renderer;
 use engine_render::{RenderDisabled, capture_now};
 use engine_world::WorldPlugin;
-use engine_world::animation::{AnimationParams, AnimationTrigger, BodyRequest};
+use engine_world::animation::{AnimationParams, AnimationTrigger, BodyRequest, SkeletonPose};
 
 const STEP: f64 = 1.0 / 60.0;
 
@@ -547,6 +552,47 @@ fn main() {
                 }
             }
         }
+        "horses" => {
+            let asked: [(&str, &str, u64); 7] = [
+                ("chestnut", "horse", 0),
+                ("bay", "horse", 1),
+                ("black", "horse", 2),
+                ("grey", "horse", 4),
+                ("dun", "konik", 0),
+                ("pony", "pony", 1),
+                ("wild", "wild_horse", 0),
+            ];
+            let mut horses = Vec::new();
+            for (i, (_, kind, seed)) in asked.iter().enumerate() {
+                let at = DVec3::new(i as f64 * 3.0, 0.0, 0.0);
+                horses.push((s.animal(kind, None, *seed, at, -90.0), at));
+            }
+            // The imported horse loads off-frame, one coat at a time.
+            for _ in 0..240 {
+                s.run(0.5);
+                let w = &s.app.world;
+                if horses.iter().all(|(e, _)| {
+                    w.get::<engine_anim::horse_model::AppliedHorseModel>(*e)
+                        .is_some()
+                }) {
+                    break;
+                }
+            }
+            s.run(1.0);
+            let mid = DVec3::new(3.0 * 3.0, 0.9, 0.0);
+            s.shoot(
+                &out.join("horses_lineup.png"),
+                mid + DVec3::new(0.0, 1.6, 19.5),
+                mid,
+            );
+            for ((tag, _, _), (_, at)) in asked.iter().zip(&horses) {
+                s.shoot(
+                    &out.join(format!("horse_{tag}.png")),
+                    *at + DVec3::new(-1.6, 1.4, 3.4),
+                    *at + DVec3::new(0.0, 1.0, 0.0),
+                );
+            }
+        }
         "fox" => {
             // Close up, three-quarter on and from the front, beside a wolf for scale.
             let at = DVec3::new(0.0, 0.0, 0.0);
@@ -635,6 +681,108 @@ fn main() {
                             &out.join(format!("{name}_{frames}.png")),
                             p + DVec3::new(-0.1, 0.4, 2.0),
                             p + DVec3::new(0.0, 0.25, 0.0),
+                        );
+                        frames += 1;
+                    }
+                }
+            }
+        }
+        "goats" => {
+            // The goat family side by side (head to +X), a red deer hind for scale; each
+            // close up; their held poses and the rear; a goat walking and galloping.
+            let cast: [(&str, &str, u64); 9] = [
+                ("chamois", "chamois", 1),
+                ("chamois_nanny", "chamois", 3),
+                ("ibex_billy", "ibex", 1),
+                ("ibex_nanny", "ibex", 3),
+                ("goat_white_billy", "goat", 4),
+                ("goat_brown", "goat", 5),
+                ("goat_black", "goat", 13),
+                ("goat_alpine", "goat", 8),
+                ("kid", "kid", 6),
+            ];
+            let mut goats = Vec::new();
+            for (i, (_, kind, seed)) in cast.iter().enumerate() {
+                let at = DVec3::new(i as f64 * 1.5, 0.0, 0.0);
+                goats.push((s.animal(kind, None, *seed, at, -90.0), at));
+            }
+            s.animal("deer", None, 3, DVec3::new(-2.2, 0.0, 0.0), -90.0);
+            s.run(1.2);
+            let mid = DVec3::new(5.2, 0.6, 0.0);
+            s.shoot(
+                &out.join("goats_lineup.png"),
+                mid + DVec3::new(0.0, 1.0, 16.5),
+                mid,
+            );
+            for ((tag, _, _), (e, at)) in cast.iter().zip(&goats) {
+                // Framed on the head where it is now (model space, the head to +X).
+                let head = {
+                    let p = s.app.world.get::<SkeletonPose>(*e).expect("a pose");
+                    let h = p.bones[p.index_of("head").expect("a head")].translation;
+                    DVec3::new(-h.z as f64, h.y as f64, h.x as f64)
+                };
+                let size = head.y;
+                s.shoot(
+                    &out.join(format!("{tag}.png")),
+                    *at + DVec3::new(1.6, 1.0, 2.3) * size,
+                    *at + DVec3::new(0.15, 0.62, 0.0) * size,
+                );
+                s.shoot(
+                    &out.join(format!("{tag}_head.png")),
+                    *at + head + DVec3::new(0.75, 0.12, 0.75) * size,
+                    *at + head + DVec3::new(0.05, -0.06, 0.0) * size,
+                );
+            }
+            let shots: [Action; 6] = [
+                ("goat_grazing", "goat", None, "graze", false, 2.6, 2.2, 0.35),
+                ("goat_lying", "goat", None, "lie", false, 3.0, 2.0, 0.3),
+                ("goat_alert", "goat", None, "alert", false, 1.5, 2.2, 0.6),
+                ("goat_rear", "goat", None, "rear", true, 0.6, 2.6, 0.75),
+                ("ibex_rear", "ibex", None, "rear", true, 0.6, 3.0, 0.85),
+                (
+                    "chamois_alert",
+                    "chamois",
+                    None,
+                    "alert",
+                    false,
+                    1.5,
+                    2.2,
+                    0.6,
+                ),
+            ];
+            for (i, (name, kind, h, what, trigger, when, back, look)) in shots.iter().enumerate() {
+                let at = DVec3::new(25.0 * (i + 1) as f64, 0.0, -40.0);
+                let e = s.animal(kind, *h, 1, at, -90.0);
+                s.run(0.6);
+                if *trigger {
+                    s.trigger(e, what);
+                } else {
+                    s.set(e, what, 1.0);
+                }
+                s.run(*when);
+                let eye = at + DVec3::new(back * 0.35, look + back * 0.2, *back);
+                s.shoot(
+                    &out.join(format!("{name}.png")),
+                    eye,
+                    at + DVec3::new(0.0, *look, 0.0),
+                );
+            }
+            for (i, (name, speed)) in [("goat_walk", 0.8), ("goat_gallop", 6.0)]
+                .iter()
+                .enumerate()
+            {
+                let start = DVec3::new(60.0 + 40.0 * i as f64, 0.0, 40.0);
+                let e = s.animal("goat", None, 4, start, 90.0);
+                let mut frames = 0;
+                for f in 0..150 {
+                    s.app.world.get_mut::<Transform>(e).unwrap().translation.x -= speed * STEP;
+                    s.app.update();
+                    if f >= 90 && f % 3 == 0 && frames < 6 {
+                        let p = s.at(e);
+                        s.shoot(
+                            &out.join(format!("{name}_{frames}.png")),
+                            p + DVec3::new(-0.1, 0.7, 3.2),
+                            p + DVec3::new(0.0, 0.5, 0.0),
                         );
                         frames += 1;
                     }

@@ -149,6 +149,7 @@ pub fn from_rigged_horse(
     name: &str,
     model: ImportedModel,
     bones: &QuadrupedBones,
+    coat_color: horse::Coat,
 ) -> Result<HorseCharacter, String> {
     let ImportedModel {
         skeleton: file,
@@ -465,9 +466,42 @@ pub fn from_rigged_horse(
         coat.get(i).copied().unwrap_or(false) && xs[i] * side >= 0.0
     });
 
+    // The coat's colour: the file's chestnut photo repainted where the coat's marks fall.
+    if coat_color != horse::Coat::Chestnut {
+        let knee = fitted.legs.iter().map(|l| l.joints[2].y).sum::<f32>()
+            / fitted.legs.len().max(1) as f32;
+        let s = fitted.s;
+        let poll = fitted.neck[3];
+        let marks = horse::Marks {
+            s,
+            knee,
+            belly: ground + 0.92 * s,
+            back: ground + 1.5 * s,
+            withers_z: fitted.neck[0].z,
+            croup_z: fitted.tail[0].z - 0.05 * s,
+            nose: poll + (fitted.muzzle - poll) * 1.9,
+        };
+        repaint(
+            &mesh,
+            &coat,
+            &surfaces,
+            &materials,
+            &mut images,
+            coat_color,
+            &marks,
+        );
+    }
+
     // The coat for the one fur renderer, then the cards it replaces once it shows.
     let fur = horse_coat(
-        &mesh, &coat, &surfaces, &materials, &images, &fitted, ground,
+        &mesh,
+        &coat,
+        &surfaces,
+        &materials,
+        &images,
+        &fitted,
+        ground,
+        coat_color.mane(),
     );
     let cards_from = mesh.indices.len() as u32;
 
@@ -487,7 +521,7 @@ pub fn from_rigged_horse(
     images.push(hair_card_image(HAIR_CUTOFF));
     materials.push(ImportedMaterial {
         name: "mane and tail".into(),
-        base_color: [0.16, 0.042, 0.015, 1.0],
+        base_color: coat_color.mane().extend(1.0).to_array(),
         base_color_texture: Some(images.len() - 1),
         normal_texture: None,
         metallic_roughness_texture: None,
@@ -528,12 +562,157 @@ const COAT_LENGTH: f32 = 0.012;
 const MANE: f32 = 18.0;
 const FORELOCK: f32 = 11.0;
 const TAIL_HAIR: f32 = 55.0;
-/// Mane and tail colour (linear), the cards' own.
-const MANE_COLOR: Vec3 = Vec3::new(0.16, 0.042, 0.015);
+/// Side of the map of where each texel of a coat texture lies on the horse.
+const PAINT_MAP: usize = 512;
+
+/// Repaint the coat's textures in `coat_color` ([`horse::Coat::recolor`]), each texel by
+/// where on the horse it lies: the coat's triangles are drawn into a map of the texture
+/// holding their model-space points, grown a few cells past the islands' edges.
+fn repaint(
+    mesh: &SkinnedMesh,
+    coat: &[bool],
+    surfaces: &[usize],
+    materials: &[ImportedMaterial],
+    images: &mut [Image],
+    coat_color: horse::Coat,
+    marks: &horse::Marks,
+) {
+    let n = PAINT_MAP;
+    let mut done = Vec::new();
+    for (mi, m) in materials.iter().enumerate() {
+        let Some(t) = m.base_color_texture else {
+            continue;
+        };
+        if done.contains(&t) {
+            continue;
+        }
+        done.push(t);
+        let mut map: Vec<Option<Vec3>> = vec![None; n * n];
+        for tri in mesh.indices.as_chunks::<3>().0 {
+            let ids = tri.map(|i| i as usize);
+            if ids
+                .iter()
+                .any(|&i| !coat.get(i).copied().unwrap_or(false) || surfaces.get(i) != Some(&mi))
+            {
+                continue;
+            }
+            let v = ids.map(|i| &mesh.vertices[i]);
+            let uv =
+                v.map(|v| Vec2::new(v.uv.x.rem_euclid(1.0), v.uv.y.rem_euclid(1.0)) * n as f32);
+            let lo = uv[0].min(uv[1]).min(uv[2]).floor().max(Vec2::ZERO);
+            let hi = uv[0]
+                .max(uv[1])
+                .max(uv[2])
+                .ceil()
+                .min(Vec2::splat(n as f32 - 1.0));
+            let d = (uv[1] - uv[0]).perp_dot(uv[2] - uv[0]);
+            if d.abs() < 1e-9 {
+                continue;
+            }
+            for y in lo.y as usize..=hi.y as usize {
+                for x in lo.x as usize..=hi.x as usize {
+                    let q = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                    let b1 = (q - uv[0]).perp_dot(uv[2] - uv[0]) / d;
+                    let b2 = (uv[1] - uv[0]).perp_dot(q - uv[0]) / d;
+                    let b0 = 1.0 - b1 - b2;
+                    if b0 >= -0.02 && b1 >= -0.02 && b2 >= -0.02 {
+                        map[y * n + x] =
+                            Some(v[0].position * b0 + v[1].position * b1 + v[2].position * b2);
+                    }
+                }
+            }
+        }
+        // Grow the islands so texels at their edges (and the mips' gutters) find a point.
+        for _ in 0..4 {
+            let prev = map.clone();
+            for y in 0..n {
+                for x in 0..n {
+                    if prev[y * n + x].is_some() {
+                        continue;
+                    }
+                    let mut sum = Vec3::ZERO;
+                    let mut k = 0.0;
+                    for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                        let (xx, yy) = (x as i32 + dx, y as i32 + dy);
+                        if xx < 0 || yy < 0 || xx >= n as i32 || yy >= n as i32 {
+                            continue;
+                        }
+                        if let Some(p) = prev[yy as usize * n + xx as usize] {
+                            sum += p;
+                            k += 1.0;
+                        }
+                    }
+                    if k > 0.0 {
+                        map[y * n + x] = Some(sum / k);
+                    }
+                }
+            }
+        }
+        let Some(img) = images.get_mut(t) else {
+            continue;
+        };
+        if img.format != engine_render::PixelFormat::Rgba8 || img.data.is_empty() {
+            continue;
+        }
+        let to_lin: Vec<f32> = (0..256).map(|c| (c as f32 / 255.0).powf(2.2)).collect();
+        let (w, h) = (img.width as usize, img.height as usize);
+        // The photo's own brightness over the coat stands for [`horse::CHESTNUT`]'s, so the
+        // coat keeps its shading but not the photo's exposure.
+        let lum = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        let (mut total, mut count) = (0.0f64, 0u32);
+        for y in (0..h).step_by(4) {
+            let my = (y * n / h).min(n - 1);
+            for x in (0..w).step_by(4) {
+                let mx = (x * n / w).min(n - 1);
+                let p = map[my * n + mx];
+                if p.is_some_and(|p| p.y > marks.knee + 0.15 * marks.s) {
+                    let i = (y * w + x) * 4;
+                    let c = Vec3::new(
+                        to_lin[img.data[i] as usize],
+                        to_lin[img.data[i + 1] as usize],
+                        to_lin[img.data[i + 2] as usize],
+                    );
+                    total += lum(c) as f64;
+                    count += 1;
+                }
+            }
+        }
+        let exposure = if count > 0 {
+            lum(horse::CHESTNUT) / (total / count as f64) as f32
+        } else {
+            1.0
+        };
+        // Texels no triangle reaches take the barrel's colour.
+        let middle = Vec3::new(
+            0.0,
+            marks.back - 0.3 * marks.s,
+            0.5 * (marks.withers_z + marks.croup_z),
+        );
+        for y in 0..h {
+            let my = (y * n / h).min(n - 1);
+            for x in 0..w {
+                let mx = (x * n / w).min(n - 1);
+                let p = map[my * n + mx].unwrap_or(middle);
+                let i = (y * w + x) * 4;
+                let c = Vec3::new(
+                    to_lin[img.data[i] as usize],
+                    to_lin[img.data[i + 1] as usize],
+                    to_lin[img.data[i + 2] as usize],
+                );
+                let out = coat_color.recolor(c * exposure, p, marks);
+                for (k, v) in out.to_array().iter().enumerate() {
+                    img.data[i + k] = (v.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0 + 0.5) as u8;
+                }
+            }
+        }
+        img.mips.clear();
+    }
+}
 
 /// The horse's coat as a `FurCoat`: a short summer coat over the textured skin (its colour
 /// read from the texture), shorter on the face and legs and none on the hooves, with a mane
 /// along the crest falling to the right, a forelock, and the tail hanging from the dock.
+#[allow(clippy::too_many_arguments)]
 fn horse_coat(
     mesh: &SkinnedMesh,
     coat: &[bool],
@@ -542,6 +721,7 @@ fn horse_coat(
     images: &[Image],
     f: &Fitted,
     ground: f32,
+    mane_color: Vec3,
 ) -> Option<engine_world::FurCoat> {
     let s = f.s;
     let name = |i: u16| mesh.joints.get(i as usize).map_or("", String::as_str);
@@ -606,7 +786,7 @@ fn horse_coat(
         let hoof = smoothstep_between(0.07 * s, 0.1 * s, v.position.y - ground);
         amount.push(if is_coat { hoof } else { 0.0 });
         color.push(
-            skin.lerp(MANE_COLOR, smoothstep_between(0.0, 0.3, long))
+            skin.lerp(mane_color, smoothstep_between(0.0, 0.3, long))
                 .to_array(),
         );
         // The mane falls to the right, the tail and forelock hang down; the rest lies as the
@@ -1459,6 +1639,9 @@ pub struct HorseModel {
     /// Uniform scale applied to the file (the paddock's horse file stands 1.9 m at the
     /// withers; 0.85 makes it a 1.6 m riding horse).
     pub scale: f32,
+    /// The coat it is repainted in (the file's own is chestnut).
+    #[serde(default)]
+    pub coat: horse::Coat,
 }
 
 impl Default for HorseModel {
@@ -1466,6 +1649,7 @@ impl Default for HorseModel {
         Self {
             path: String::new(),
             scale: 1.0,
+            coat: horse::Coat::Chestnut,
         }
     }
 }
@@ -1479,7 +1663,7 @@ impl HorseModel {
     }
 
     fn key(&self) -> String {
-        format!("{}|{}", self.path, self.scale)
+        format!("{}|{}|{}", self.path, self.scale, self.coat.name())
     }
 }
 
@@ -1555,7 +1739,7 @@ pub fn load_horse(model: &HorseModel) -> Result<HorseCharacter, String> {
         },
     )
     .map_err(|e| format!("{path}: {e}"))?;
-    from_rigged_horse(&name, imported, &RIGGED_HORSE)
+    from_rigged_horse(&name, imported, &RIGGED_HORSE, model.coat)
 }
 
 fn register(world: &mut World, c: HorseCharacter) -> LoadedHorse {
@@ -1825,7 +2009,7 @@ mod tests {
     fn a_horse_with_one_piece_legs_gets_fetlocks_muscles_mane_and_tail() {
         let model = rigged_like_the_file();
         let triangles = model.mesh.triangle_count();
-        let c = from_rigged_horse("test", model, &RIGGED_HORSE).unwrap();
+        let c = from_rigged_horse("test", model, &RIGGED_HORSE, horse::Coat::Chestnut).unwrap();
         let s = &c.logic;
         // Every bone of the horse rig, so its clips, gait and muscles apply.
         for name in horse::skeleton().names.iter() {

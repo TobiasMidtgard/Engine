@@ -252,3 +252,53 @@ fn a_wolf_drops_low_before_its_lunge_and_bites_with_its_jaws_wide() {
     assert!(opened > 20.0, "jaws wide: {opened}");
     assert!(bit, "the jaws close on a `bite` event");
 }
+
+#[test]
+fn chamois_ibex_and_goats_get_goat_bodies_of_their_breeds_size_that_graze_and_rear() {
+    let mut app = app();
+    // (kind, height, seed, skeleton): an ibex billy and nanny stand at their own heights,
+    // as a chamois and a domestic nanny do; an asked-for height wins.
+    let asked = [
+        ("chamois", None, 1, "goat@80cm"),
+        ("steinbock", None, 2, "goat@94cm"),
+        ("nanny", None, 3, "goat@68cm"),
+        ("ibex", Some(0.7), 4, "goat@70cm"),
+    ];
+    let goats: Vec<Entity> = asked
+        .iter()
+        .enumerate()
+        .map(|(i, (kind, height, seed, _))| {
+            let mut r = BodyRequest::new(*kind).with_seed(*seed);
+            r.height = *height;
+            animal(&mut app, r, 3.0 * i as f64)
+        })
+        .collect();
+    run(&mut app, 0.5);
+    for (&e, (kind, _, _, skeleton)) in goats.iter().zip(asked) {
+        let w = &app.world;
+        assert_eq!(
+            w.get::<Body>(e).map(|b| b.kind),
+            Some(BodyKind::Wild(Wild::Goat)),
+            "{kind}"
+        );
+        assert_eq!(
+            w.get::<AnimatorSettings>(e).map(|s| s.skeleton.as_str()),
+            Some(skeleton)
+        );
+    }
+    let (chamois, ibex) = (goats[0], goats[1]);
+    let standing = bone_y(&app, chamois, "head");
+    set(&mut app, chamois, "graze", 1.0);
+    app.world.write_message(AnimationTrigger {
+        entity: ibex,
+        name: "rear".into(),
+    });
+    run(&mut app, 0.4);
+    assert_eq!(playing(&app, ibex).as_deref(), Some("rear"));
+    run(&mut app, 2.6);
+    assert_eq!(playing(&app, chamois).as_deref(), Some("graze"));
+    assert!(
+        bone_y(&app, chamois, "head") < standing - 0.4,
+        "the chamois's head down to the grass"
+    );
+}

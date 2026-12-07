@@ -1,7 +1,7 @@
 //! Wild animals for the NPC module's wildlife (characters week A4): a red deer, a grey wolf, a
 //! wild boar and a European rabbit, asked for as `BodyRequest` kinds `deer`, `wolf`, `boar` and
 //! `rabbit`; then a sheep, a brown bear and a brown rat (`sheep`, `bear`, `rat`: the tavern
-//! cellar's).
+//! cellar's), a red fox (`fox`) and the goats (`goat`, `chamois`, `ibex`: [`GoatBreed`]).
 //!
 //! All four share one rig, the dog's ([`super::dog`]): a body and a loin, a two-bone neck and
 //! the head with its jaw, two ears, a four-bone tail, forelegs hung from shoulder blades and
@@ -48,9 +48,12 @@ pub enum Wild {
     Bear,
     Rat,
     Fox,
+    /// The goat family: an Alpine chamois, an Alpine ibex or a domestic goat
+    /// ([`GoatBreed`]), one rig and one set of actions.
+    Goat,
 }
 
-pub const ALL: [Wild; 8] = [
+pub const ALL: [Wild; 9] = [
     Wild::Deer,
     Wild::Wolf,
     Wild::Boar,
@@ -59,6 +62,7 @@ pub const ALL: [Wild; 8] = [
     Wild::Bear,
     Wild::Rat,
     Wild::Fox,
+    Wild::Goat,
 ];
 
 const SIDE: [&str; 2] = ["l", "r"];
@@ -75,6 +79,7 @@ impl Wild {
             "bear" | "brown_bear" => Some(Wild::Bear),
             "rat" | "brown_rat" | "black_rat" | "house_rat" => Some(Wild::Rat),
             "fox" | "red_fox" | "vixen" => Some(Wild::Fox),
+            k if GOAT_KINDS.contains(&k) => Some(Wild::Goat),
             _ => None,
         }
     }
@@ -95,6 +100,7 @@ impl Wild {
             Wild::Bear => "bear",
             Wild::Rat => "rat",
             Wild::Fox => "fox",
+            Wild::Goat => "goat",
         }
     }
 
@@ -111,6 +117,9 @@ impl Wild {
             // A big buck brown rat at the shoulder (the back arches higher over the hips).
             Wild::Rat => 0.075,
             Wild::Fox => 0.4,
+            // A chamois buck's; a billy ibex stands higher, a domestic goat lower
+            // ([`default_height`]).
+            Wild::Goat => 1.2 * GOAT_K,
         }
     }
 
@@ -125,6 +134,7 @@ impl Wild {
             Wild::Bear => 250.0,
             Wild::Rat => 0.45,
             Wild::Fox => 6.5,
+            Wild::Goat => 40.0,
         }
     }
 
@@ -143,7 +153,7 @@ impl Wild {
     }
 
     fn hoofed(self) -> bool {
-        matches!(self, Wild::Deer | Wild::Boar | Wild::Sheep)
+        matches!(self, Wild::Deer | Wild::Boar | Wild::Sheep | Wild::Goat)
     }
 }
 
@@ -169,6 +179,109 @@ pub fn scale_for_height(kind: Wild, height: f32) -> f32 {
     h / w
 }
 
+/// A goat's deer-to-goat size: the goat is built on the red deer's frame at this scale.
+const GOAT_K: f32 = 0.65;
+
+/// The `BodyRequest` kinds that ask for a goat ([`GoatBreed::of_kind`] says which).
+pub const GOAT_KINDS: [&str; 13] = [
+    "goat",
+    "billy",
+    "billy_goat",
+    "nanny",
+    "nanny_goat",
+    "kid",
+    "domestic_goat",
+    "chamois",
+    "alpine_chamois",
+    "ibex",
+    "alpine_ibex",
+    "steinbock",
+    "wild_goat",
+];
+
+/// Which of the goat family ([`Wild::Goat`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum GoatBreed {
+    /// Not a goat.
+    #[default]
+    None,
+    /// Alpine chamois: tawny with a dark stripe down the back, dark legs, a white face
+    /// masked in black from the horns through the eyes; short black hooked horns.
+    Chamois,
+    /// Alpine ibex: grey-brown, stocky; a billy's long ridged horns sweep back in a scimitar
+    /// and he wears a short beard; a nanny's horns are short.
+    Ibex,
+    /// A domestic goat, its coat by number: 0 white, 1 brown, 2 black, 3 chamoisée (bay with
+    /// black legs, a stripe down the back and a black-striped face).
+    Domestic(u8),
+}
+
+impl GoatBreed {
+    /// The breed a `BodyRequest` kind asks for (a domestic goat's coat by the seed).
+    pub fn of_kind(kind: &str, seed: u64) -> GoatBreed {
+        match kind {
+            "chamois" | "alpine_chamois" => GoatBreed::Chamois,
+            "ibex" | "alpine_ibex" | "steinbock" | "wild_goat" => GoatBreed::Ibex,
+            _ => GoatBreed::Domestic((hash01(seed, 3) * 4.0).min(3.0) as u8),
+        }
+    }
+
+    pub fn name(self) -> String {
+        match self {
+            GoatBreed::None => "none".into(),
+            GoatBreed::Chamois => "chamois".into(),
+            GoatBreed::Ibex => "ibex".into(),
+            GoatBreed::Domestic(c) => format!("goat{c}"),
+        }
+    }
+}
+
+/// Whether a goat is a billy: by the kind asked for, else by the seed (two in five).
+pub fn goat_male(kind: &str, seed: u64) -> bool {
+    match kind {
+        "billy" | "billy_goat" | "steinbock" => true,
+        "nanny" | "nanny_goat" | "kid" => false,
+        _ => hash01(seed, 4) < 0.4,
+    }
+}
+
+/// The withers height a request with none gets, m: a goat's by breed and sex (a billy ibex
+/// 0.94 m, a nanny 0.76; a chamois 0.8 and 0.74; a domestic goat 0.74 and 0.68; a kid 0.4).
+/// Other kinds stand at their typical adult's ([`Wild::withers`]).
+pub fn default_height(kind: Wild, asked: &str, seed: u64) -> Option<f32> {
+    if kind != Wild::Goat {
+        return None;
+    }
+    if asked == "kid" {
+        return Some(0.4);
+    }
+    let male = goat_male(asked, seed);
+    Some(match (GoatBreed::of_kind(asked, seed), male) {
+        (GoatBreed::Ibex, true) => 0.94,
+        (GoatBreed::Ibex, false) => 0.76,
+        (GoatBreed::Chamois, true) => 0.8,
+        (GoatBreed::Chamois, false) => 0.74,
+        (_, true) => 0.74,
+        (_, false) => 0.68,
+    })
+}
+
+/// The scale a request asks for: its height's, or else [`default_height`]'s.
+pub fn scale_of(kind: Wild, asked: &str, height: Option<f32>, seed: u64) -> f32 {
+    height
+        .or_else(|| default_height(kind, asked, seed))
+        .map_or(1.0, |h| scale_for_height(kind, h))
+}
+
+/// A number in 0..=1 from `seed` and a stream `n`.
+fn hash01(seed: u64, n: u64) -> f32 {
+    let mut x = seed ^ n.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    x ^= x >> 31;
+    x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x ^= x >> 29;
+    (x % 1000) as f32 / 999.0
+}
+
 /// How one animal looks beyond its size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
@@ -180,6 +293,12 @@ pub struct Look {
     pub stripes: bool,
     /// Coat shade, -1 (darker) .. 1 (paler).
     pub shade: f32,
+    /// A goat's breed ([`GoatBreed::None`] for every other kind).
+    pub breed: GoatBreed,
+    /// A goat's horn length (0 polled, 1 a billy's full length for its breed).
+    pub horns: f32,
+    /// A goat's beard.
+    pub beard: bool,
 }
 
 impl Look {
@@ -188,32 +307,84 @@ impl Look {
         spots: false,
         stripes: false,
         shade: 0.0,
+        breed: GoatBreed::None,
+        horns: 0.0,
+        beard: false,
     };
 
     /// The look a request gets: a stag (a deer above the typical adult, or asked for as
     /// `stag`) grows antlers sized by the seed; a deer under 70% of adult size is a spotted
     /// fawn, a boar under 65% a striped piglet; the seed shades the coat.
+    ///
+    /// A goat's breed comes from the kind asked for ([`GoatBreed::of_kind`]) and its sex from
+    /// [`goat_male`]: a billy's horns grow to his breed's full length and he wears a beard
+    /// (an ibex's, a domestic goat's), a nanny's horns are shorter (an ibex nanny's short
+    /// spikes), a kid (under 60% of adult size) has buds, and one domestic goat in five is
+    /// polled; half the nannies of the domestic breeds are bearded too.
     pub fn of(kind: Wild, asked: &str, scale: f32, seed: u64) -> Look {
-        let h = |n: u64| {
-            let mut x = seed ^ n.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-            x ^= x >> 31;
-            x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-            x ^= x >> 29;
-            (x % 1000) as f32 / 999.0
-        };
+        let h = |n: u64| hash01(seed, n);
         let stag = kind == Wild::Deer && (asked == "stag" || scale > 1.04);
-        Look {
+        let mut look = Look {
             antlers: if stag { 0.7 + 0.3 * h(1) } else { 0.0 },
             spots: kind == Wild::Deer && scale < 0.7,
             stripes: kind == Wild::Boar && scale < 0.65,
             shade: (h(2) - 0.5) * 2.0,
+            ..Look::PLAIN
+        };
+        if kind == Wild::Goat {
+            let breed = GoatBreed::of_kind(asked, seed);
+            let male = goat_male(asked, seed);
+            let kid = asked == "kid" || scale < 0.6;
+            look.breed = breed;
+            look.horns = match breed {
+                _ if kid => 0.12,
+                GoatBreed::Chamois => {
+                    if male {
+                        1.0
+                    } else {
+                        0.85
+                    }
+                }
+                GoatBreed::Ibex => {
+                    if male {
+                        0.8 + 0.2 * h(1)
+                    } else {
+                        0.25
+                    }
+                }
+                _ if h(5) < 0.2 => 0.0,
+                _ => {
+                    if male {
+                        0.8 + 0.2 * h(1)
+                    } else {
+                        0.45
+                    }
+                }
+            };
+            look.beard = !kid
+                && match breed {
+                    GoatBreed::Ibex => male,
+                    GoatBreed::Domestic(_) => male || h(6) < 0.5,
+                    _ => false,
+                };
         }
+        look
     }
 
     /// A key for meshes of this look (looks are quantized so a herd shares a few meshes).
     pub fn key(&self) -> String {
+        let goat = if self.breed == GoatBreed::None {
+            String::new()
+        } else {
+            format!(
+                "{}h{}b{}",
+                self.breed.name(),
+                (self.horns * 8.0).round() as i32,
+                u8::from(self.beard)
+            )
+        };
         format!(
-            "a{}s{}t{}",
+            "a{}s{}t{}{goat}",
             (self.antlers * 4.0).round() as i32,
             u8::from(self.spots),
             u8::from(self.stripes),
@@ -227,6 +398,9 @@ impl Look {
             spots: self.spots,
             stripes: self.stripes,
             shade: 0.0,
+            breed: self.breed,
+            horns: (self.horns * 8.0).round() / 8.0,
+            beard: self.beard,
         }
     }
 }
@@ -259,8 +433,33 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
+/// `f` grown by `k` about the ground under its origin.
+fn scaled_frame(f: Frame, k: f32) -> Frame {
+    Frame {
+        front: f.front.map(|p| p * k),
+        hind: f.hind.map(|p| p * k),
+        body: f.body * k,
+        loin: f.loin * k,
+        neck: f.neck.map(|p| p * k),
+        jaw: f.jaw * k,
+        ear: f.ear * k,
+        tail: f.tail.map(|p| p * k),
+        sole: f.sole * k,
+        belly: f.belly * k,
+        flank: f.flank * k,
+        muzzle: f.muzzle * k,
+    }
+}
+
 fn frame(kind: Wild) -> Frame {
     match kind {
+        // The red deer's frame at a goat's size (so the deer's stances fit it too); the body
+        // grown over it is a goat's ([`goat_body`]).
+        Wild::Goat => Frame {
+            // A shorter face than a deer's.
+            muzzle: v(0.0, -0.12, -0.28) * GOAT_K,
+            ..scaled_frame(frame(Wild::Deer), GOAT_K)
+        },
         Wild::Deer => Frame {
             front: [
                 v(0.08, 1.12, -0.40),
@@ -745,6 +944,86 @@ fn coat(kind: Wild, look: Look) -> Coat {
             ear: f([0.02, 0.015, 0.012], 0.4),
             tail: f([0.18, 0.055, 0.016], 1.0),
         },
+        Wild::Goat => goat_coat(look.breed),
+    }
+}
+
+/// A goat's coat by breed (the face masks and stripes are painted on in [`goat_body`]).
+fn goat_coat(breed: GoatBreed) -> Coat {
+    let f = |rgb: [f32; 3], amount: f32| Paint::fur(rgb, amount);
+    match breed {
+        // White, the muzzle and ears a little pink through the thin hair.
+        GoatBreed::Domestic(0) => Coat {
+            back: f([0.6, 0.58, 0.52], 1.0),
+            side: f([0.62, 0.6, 0.54], 1.0),
+            under: f([0.58, 0.56, 0.5], 0.85),
+            leg: f([0.56, 0.54, 0.48], 0.5),
+            foot: f([0.5, 0.48, 0.43], 0.3),
+            face: f([0.6, 0.58, 0.53], 0.35),
+            muzzle: f([0.5, 0.4, 0.37], 0.12),
+            ear: f([0.56, 0.5, 0.46], 0.25),
+            tail: f([0.6, 0.58, 0.52], 0.9),
+        },
+        // Brown, darker down the legs and on the face.
+        GoatBreed::Domestic(1) => Coat {
+            back: f([0.095, 0.055, 0.03], 1.0),
+            side: f([0.12, 0.07, 0.04], 1.0),
+            under: f([0.15, 0.095, 0.055], 0.85),
+            leg: f([0.1, 0.055, 0.03], 0.5),
+            foot: f([0.06, 0.035, 0.022], 0.3),
+            face: f([0.12, 0.065, 0.034], 0.35),
+            muzzle: f([0.08, 0.05, 0.032], 0.12),
+            ear: f([0.13, 0.07, 0.036], 0.25),
+            tail: f([0.1, 0.055, 0.028], 0.9),
+        },
+        GoatBreed::Domestic(2) => Coat {
+            back: f([0.022, 0.019, 0.017], 1.0),
+            side: f([0.026, 0.022, 0.02], 1.0),
+            under: f([0.03, 0.026, 0.023], 0.85),
+            leg: f([0.02, 0.017, 0.015], 0.5),
+            foot: f([0.018, 0.015, 0.013], 0.3),
+            face: f([0.024, 0.02, 0.018], 0.35),
+            muzzle: f([0.03, 0.025, 0.022], 0.12),
+            ear: f([0.024, 0.02, 0.018], 0.25),
+            tail: f([0.02, 0.017, 0.015], 0.9),
+        },
+        // Chamoisée (an Alpine): bay, the belly and legs black.
+        GoatBreed::Domestic(_) => Coat {
+            back: f([0.15, 0.075, 0.034], 1.0),
+            side: f([0.2, 0.1, 0.045], 1.0),
+            under: f([0.03, 0.024, 0.02], 0.85),
+            leg: f([0.025, 0.02, 0.017], 0.5),
+            foot: f([0.02, 0.016, 0.014], 0.3),
+            face: f([0.18, 0.095, 0.045], 0.35),
+            muzzle: f([0.05, 0.035, 0.026], 0.12),
+            ear: f([0.15, 0.08, 0.04], 0.25),
+            tail: f([0.03, 0.024, 0.02], 0.9),
+        },
+        // Alpine ibex: a grizzled grey-brown, paler underneath, the legs' fronts darker.
+        GoatBreed::Ibex => Coat {
+            back: f([0.11, 0.088, 0.064], 1.0),
+            side: f([0.14, 0.112, 0.082], 0.95),
+            under: f([0.32, 0.28, 0.22], 0.8),
+            leg: f([0.075, 0.06, 0.045], 0.45),
+            foot: f([0.05, 0.04, 0.032], 0.3),
+            face: f([0.12, 0.096, 0.07], 0.35),
+            muzzle: f([0.16, 0.13, 0.1], 0.15),
+            ear: f([0.11, 0.088, 0.064], 0.3),
+            tail: f([0.04, 0.032, 0.025], 0.8),
+        },
+        // Chamois in summer: tawny fox-brown with a dark stripe down the back, dark legs, a
+        // cream face and throat.
+        GoatBreed::Chamois | GoatBreed::None => Coat {
+            back: f([0.13, 0.072, 0.036], 0.95),
+            side: f([0.15, 0.085, 0.042], 0.9),
+            under: f([0.22, 0.15, 0.09], 0.75),
+            leg: f([0.035, 0.025, 0.019], 0.45),
+            foot: f([0.025, 0.019, 0.015], 0.3),
+            face: f([0.5, 0.44, 0.35], 0.35),
+            muzzle: f([0.42, 0.37, 0.3], 0.15),
+            ear: f([0.14, 0.08, 0.042], 0.3),
+            tail: f([0.03, 0.022, 0.017], 0.8),
+        },
     }
 }
 
@@ -843,6 +1122,23 @@ fn girth(kind: Wild) -> Girth {
             gaskin: (0.02, 0.0095),
             hind_cannon: (0.009, 0.0092),
         },
+        // A deer's at a goat's size, thicker: a goat is stockier, sure-footed rather than
+        // fleet.
+        Wild::Goat => {
+            let d = girth(Wild::Deer);
+            let k = GOAT_K * 1.16;
+            let r = |(a, b): (f32, f32)| (a * k, b * k);
+            Girth {
+                scapula: d.scapula * k,
+                arm: r(d.arm),
+                forearm: r(d.forearm),
+                front_cannon: r(d.front_cannon),
+                haunch: d.haunch * k,
+                thigh: r(d.thigh),
+                gaskin: r(d.gaskin),
+                hind_cannon: r(d.hind_cannon),
+            }
+        }
     }
 }
 
@@ -1003,8 +1299,12 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
             &fr("upper"),
             el + v(0.005 * k * x, 0.05 * k, 0.012 * k),
             v(gr.forearm.0 * 1.15, gr.forearm.0 * 2.0, gr.forearm.0 * 1.4),
-            // A fox's black stockings start below the elbow.
-            if kind == Wild::Fox { c.side } else { c.leg },
+            // A fox's black stockings start below the elbow, a chamois's dark legs too.
+            if matches!(kind, Wild::Fox | Wild::Goat) {
+                c.side
+            } else {
+                c.leg
+            },
             0.02 * k,
         )
         .cap(
@@ -1125,6 +1425,11 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
                 paw(g, &fr("foot"), ft, 0.05, c.foot);
                 paw(g, &hn("foot"), hf, 0.045, c.foot);
             }
+            // A goat's hooves are blocky, the soles' rubbery pads gripping rock.
+            Wild::Goat => {
+                cloven(g, &fr("foot"), ft, 0.054, c.foot);
+                cloven(g, &hn("foot"), hf, 0.052, c.foot);
+            }
         }
         // Muscles (named as the dog's, so the same muscle rig drives them).
         let m = |n: &str| format!("{n}_{}", SIDE[side]);
@@ -1178,6 +1483,7 @@ fn legs(g: &mut Grow, kind: Wild, f: &Frame, c: &Coat) {
         Wild::Bear => 0.2,
         Wild::Rat => 0.012,
         Wild::Fox => 0.04,
+        Wild::Goat => 0.08,
     };
     g.muscle(
         "neck",
@@ -1453,6 +1759,415 @@ fn deer_body(g: &mut Grow, f: &Frame, c: &Coat, look: Look) {
     }
     if look.antlers > 0.0 {
         antlers(g, f, look.antlers);
+    }
+}
+
+/// A goat over the red deer's frame (`f` is the deer's, `g` grows at the goat's scale times
+/// [`GOAT_K`], so the shapes are given in the deer's lengths): a deeper, broader barrel than
+/// the deer's on the same legs, a thick neck, a shorter straight face with amber eyes and
+/// a goat's bar pupils, small ears, a short tail that flags up, the breed's horns and
+/// markings, and a beard.
+fn goat_body(g: &mut Grow, f: &Frame, c: &Coat, look: Look) {
+    let ibex = look.breed == GoatBreed::Ibex;
+    // An ibex is the stockiest; a chamois the slimmest, nearly a deer's build.
+    let (wide, deep) = match look.breed {
+        GoatBreed::Ibex => (1.22, 1.1),
+        GoatBreed::Chamois => (1.06, 1.02),
+        _ => (1.16, 1.08),
+    };
+    g.el(
+        "body",
+        v(0.0, 0.97 - 0.27 * (deep - 1.0), -0.28),
+        v(0.175 * wide, 0.255 * deep, 0.37),
+        c.side,
+        0.08,
+    )
+    .el(
+        "body",
+        v(0.0, 1.09, -0.42),
+        v(0.13 * wide, 0.12, 0.17),
+        c.back,
+        0.06,
+    )
+    .el(
+        "body",
+        v(0.0, 0.88, -0.54),
+        v(0.135 * wide, 0.17, 0.12),
+        c.side,
+        0.06,
+    )
+    .el(
+        "body",
+        v(0.0, 0.735 - 0.25 * (deep - 1.0), -0.3),
+        v(0.095 * wide, 0.05, 0.22),
+        c.under,
+        0.05,
+    )
+    .el(
+        "loin",
+        v(0.0, 0.96, 0.12),
+        v(0.175 * wide, 0.175 * deep, 0.27),
+        c.side,
+        0.08,
+    )
+    .el(
+        "loin",
+        v(0.0, 1.09, 0.15),
+        v(0.11 * wide, 0.06, 0.26),
+        c.back,
+        0.05,
+    )
+    .el(
+        "loin",
+        v(0.0, 0.82, 0.0),
+        v(0.09 * wide, 0.055, 0.2),
+        c.under,
+        0.05,
+    )
+    .el(
+        "loin",
+        v(0.0, 1.0, 0.44),
+        v(0.17 * wide, 0.15, 0.2),
+        c.side,
+        0.08,
+    );
+    if ibex {
+        // A pale patch under the tail.
+        g.el(
+            "loin",
+            v(0.0, 0.95, 0.6),
+            v(0.09, 0.12, 0.06),
+            c.under,
+            0.04,
+        );
+    }
+    for side in 0..2 {
+        let hip = name("hind", "upper", side);
+        g.el(
+            &hip,
+            sided(v(0.095, 0.87, 0.47), side),
+            v(0.08, 0.16, 0.15),
+            c.side,
+            0.07,
+        )
+        .el(
+            &hip,
+            sided(v(0.105, 0.83, 0.27), side),
+            v(0.065, 0.075, 0.1),
+            c.side,
+            0.07,
+        );
+    }
+    // A thick, muscular neck, deepest at the chest (a billy's thicker still).
+    let along = Quat::from_rotation_x(-0.46);
+    let thick = if look.beard || (ibex && look.horns > 0.5) {
+        1.2
+    } else {
+        1.08
+    };
+    g.el_rot(
+        "neck_1",
+        v(0.0, 1.07, -0.6),
+        v(0.088 * thick, 0.21, 0.13 * thick),
+        along,
+        c.side,
+        0.07,
+    )
+    .el_rot(
+        "neck_2",
+        v(0.0, 1.36, -0.74),
+        v(0.07 * thick, 0.16, 0.088 * thick),
+        along,
+        c.side,
+        0.05,
+    )
+    .el(
+        "neck_2",
+        v(0.0, 1.33, -0.79),
+        v(0.045, 0.08, 0.03),
+        c.under,
+        0.03,
+    );
+    // Head: a broad, flat brow; a straight face, shorter than a deer's, to a squarer
+    // muzzle; the jaw closing up under it.
+    g.el(
+        "head",
+        v(0.0, 1.565, -0.85),
+        v(0.072, 0.07, 0.085),
+        c.face,
+        0.03,
+    )
+    .el(
+        "head",
+        v(0.0, 1.54, -0.92),
+        v(0.07, 0.056, 0.06),
+        c.face,
+        0.03,
+    )
+    .cap(
+        "head",
+        v(0.0, 1.53, -0.93),
+        v(0.0, 1.43, -1.045),
+        0.054,
+        0.034,
+        c.face,
+        0.03,
+    )
+    .el(
+        "head",
+        v(0.0, 1.41, -1.06),
+        v(0.036, 0.034, 0.036),
+        c.muzzle,
+        0.015,
+    )
+    .el(
+        "head",
+        v(0.0, 1.418, -1.09),
+        v(0.026, 0.02, 0.012),
+        if matches!(look.breed, GoatBreed::Domestic(0)) {
+            Paint::skin([0.36, 0.25, 0.23])
+        } else {
+            BLACK
+        },
+        0.008,
+    )
+    .el(
+        "jaw",
+        v(0.0, 1.47, -0.885),
+        v(0.056, 0.06, 0.07),
+        c.face,
+        0.03,
+    )
+    .cap(
+        "jaw",
+        v(0.0, 1.45, -0.925),
+        v(0.0, 1.375, -1.04),
+        0.044,
+        0.028,
+        c.face,
+        0.025,
+    )
+    .el(
+        "jaw",
+        v(0.0, 1.368, -1.03),
+        v(0.024, 0.016, 0.026),
+        c.muzzle,
+        0.01,
+    );
+    // Amber eyes with a goat's bar pupil, set out on the sides of the head.
+    let eye = v(0.062, 1.555, -0.915);
+    let r = 0.0165;
+    eyes(g, eye, r, [0.36, 0.22, 0.05]);
+    for side in 0..2 {
+        g.el(
+            "head",
+            sided(eye + v(r * 1.2, 0.0, -r * 0.2), side),
+            v(0.004, 0.0035, 0.009),
+            BLACK,
+            0.001,
+        );
+    }
+    // Small ears: a chamois's stand up and out, pointed; a goat's and an ibex's are held out
+    // to the side.
+    let (ear_size, ear_tilt) = match look.breed {
+        GoatBreed::Chamois => (1.0, -0.5),
+        GoatBreed::Ibex => (0.85, -0.95),
+        _ => (0.95, -1.05),
+    };
+    for side in 0..2 {
+        let x = if side == 0 { -1.0 } else { 1.0 };
+        let ear = format!("ear_{}", SIDE[side]);
+        let q = Quat::from_rotation_z(ear_tilt * x) * Quat::from_rotation_x(0.1);
+        let at = sided(v(0.1, 1.64, -0.8), side);
+        g.el_rot(&ear, at, v(0.03, 0.075, 0.013) * ear_size, q, c.ear, 0.01)
+            .el_rot(
+                &ear,
+                at + sided(v(0.0, 0.0, -0.004), side),
+                v(0.021, 0.055, 0.005) * ear_size,
+                q,
+                Paint::fur(
+                    (c.ear.color.truncate() * 1.6 + Vec3::splat(0.02)).to_array(),
+                    0.5,
+                ),
+                0.004,
+            );
+    }
+    // A short tail, a flat flag dark above.
+    for (k, (ra, rb)) in [(0.04, 0.036), (0.036, 0.028), (0.028, 0.012)]
+        .into_iter()
+        .enumerate()
+    {
+        g.cap(
+            &format!("tail_{}", k + 1),
+            f.tail[k],
+            f.tail[k + 1],
+            ra,
+            rb,
+            c.tail,
+            0.015,
+        );
+    }
+    if look.beard {
+        // From the chin: an ibex's short and dark, a goat's long tuft.
+        let (long, paint) = if ibex {
+            (0.08, Paint::fur([0.05, 0.04, 0.032], 1.3))
+        } else {
+            (0.13, Paint::fur(c.face.color.truncate().to_array(), 1.6))
+        };
+        g.cap(
+            "jaw",
+            v(0.0, 1.36, -0.99),
+            v(0.0, 1.36 - long, -0.975 + 0.25 * long),
+            0.02,
+            0.008,
+            paint,
+            0.012,
+        );
+    }
+    goat_markings(g, look);
+    if look.horns > 0.0 {
+        goat_horns(g, f, look);
+    }
+}
+
+/// The point on the body's surface reached from `from` along `dir` (from inside), sunk
+/// `sink` m back inside it (deer lengths, as [`goat_body`]'s).
+fn surface_at(g: &Grow, from: Vec3, dir: Vec3, sink: f32) -> Option<Vec3> {
+    if g.b.distance(from * g.s) >= 0.0 {
+        return None;
+    }
+    let (mut lo, mut hi) = (0.0, 0.5);
+    for _ in 0..24 {
+        let mid = 0.5 * (lo + hi);
+        if g.b.distance((from + dir * mid) * g.s) < 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    Some(from + dir * (lo - sink).max(0.0))
+}
+
+/// A chamois's mask (black bands from the horns through the eyes to the corners of the
+/// mouth) and a chamoisée goat's (the same, a black stripe down the back too).
+fn goat_markings(g: &mut Grow, look: Look) {
+    let mask = matches!(look.breed, GoatBreed::Chamois | GoatBreed::Domestic(3));
+    if !mask {
+        return;
+    }
+    let black = Paint::fur([0.016, 0.013, 0.011], 0.3);
+    let r = 0.02;
+    for side in 0..2 {
+        // Along the face, from inside the head out to its surface: from the horns' base
+        // down through the eye to the corner of the mouth.
+        for k in 0..17 {
+            let t = k as f32 / 16.0;
+            let mid = v(0.0, 1.6 - 0.16 * t, -0.86 - 0.17 * t);
+            let dir = sided(v(1.0, 0.25 - 0.45 * t, -0.15 * t).normalize(), side);
+            if let Some(at) = surface_at(g, mid, dir, r * 0.7) {
+                g.el("head", at, Vec3::splat(r * (1.0 - 0.3 * t)), black, 0.006);
+            }
+        }
+    }
+    {
+        // The stripe down the back, from the withers to the tail.
+        for k in 0..23 {
+            let z = -0.5 + 0.05 * k as f32;
+            let bone = if z < -0.4 {
+                "neck_1"
+            } else if z < 0.0 {
+                "body"
+            } else {
+                "loin"
+            };
+            if let Some(at) = surface_at(g, v(0.0, 0.95, z), Vec3::Y, 0.014) {
+                g.el(bone, at, v(0.026, 0.02, 0.05), black, 0.01);
+            }
+        }
+    }
+}
+
+/// A goat's horns, grown from the top of the skull along a curve: an ibex billy's long
+/// scimitars sweeping back in an arc, ridged with knots across their fronts (a nanny's short
+/// spikes); a chamois's black crooks, straight up then hooked back; a domestic goat's
+/// sweeping back and out.
+fn goat_horns(g: &mut Grow, f: &Frame, look: Look) {
+    let h = look.horns;
+    // (length along the curve, base radius, start direction, bend back and splay out over
+    // the whole length (rad), from where along it the bend starts)
+    let (length, r0, d0, bend, splay, from, paint) = match look.breed {
+        GoatBreed::Ibex => (
+            0.95 * h,
+            0.05 * (0.55 + 0.45 * h),
+            v(0.12, 0.95, 0.32),
+            0.6 + 2.0 * h,
+            0.3,
+            0.0,
+            Paint::hard([0.07, 0.058, 0.045]),
+        ),
+        GoatBreed::Chamois => (
+            0.36 * h,
+            0.021,
+            v(0.04, 1.0, -0.1),
+            3.0,
+            0.0,
+            0.55,
+            Paint::hard([0.014, 0.012, 0.011]),
+        ),
+        _ => (
+            0.46 * h,
+            0.034,
+            v(0.18, 0.82, 0.5),
+            1.7,
+            0.9,
+            0.0,
+            Paint::hard([0.16, 0.14, 0.11]),
+        ),
+    };
+    let ridged = look.breed == GoatBreed::Ibex && h > 0.5;
+    let head = f.neck[2];
+    let steps = 12;
+    let ds = length / steps as f32;
+    for side in 0..2 {
+        let mut p = head + v(0.032, 0.075, -0.07);
+        let mut d = d0.normalize();
+        let mut r = r0;
+        g.el("head", sided(p, side), Vec3::splat(r * 1.1), paint, 0.01);
+        for k in 0..steps {
+            let t = (k as f32 + 0.5) / steps as f32;
+            if t > from {
+                let rate = 1.0 / (1.0 - from);
+                d = Quat::from_rotation_x(bend * rate / steps as f32) * d;
+            }
+            d = Quat::from_rotation_z(-splay / steps as f32) * d;
+            let next = p + d * ds;
+            let r_next = r0 * (1.0 - 0.8 * (k + 1) as f32 / steps as f32);
+            g.cap(
+                "head",
+                sided(p, side),
+                sided(next, side),
+                r,
+                r_next,
+                paint,
+                0.004,
+            );
+            if ridged && t < 0.85 {
+                // A knot across the horn's front every half-step.
+                for half in [0.25, 0.75] {
+                    let at = p.lerp(next, half);
+                    let front = v(0.0, d.z, -d.y).normalize() * r * 0.35;
+                    g.el(
+                        "head",
+                        sided(at + front, side),
+                        v(r * 0.95, r * 0.7, r * 0.7),
+                        paint,
+                        0.003,
+                    );
+                }
+            }
+            p = next;
+            r = r_next;
+        }
     }
 }
 
@@ -2931,6 +3646,13 @@ pub fn body(kind: Wild, scale: f32, look: Look) -> Body {
         Wild::Bear => bear_body(&mut g, &f, &c),
         Wild::Rat => rat_body(&mut g, &f, &c),
         Wild::Fox => fox_body(&mut g, &f, &c),
+        Wild::Goat => {
+            let mut in_deer = Grow {
+                b: &mut *g.b,
+                s: scale * GOAT_K,
+            };
+            goat_body(&mut in_deer, &frame(Wild::Deer), &c, look);
+        }
     }
     legs(&mut g, kind, &f, &c);
     // (Over the shoulders and hams too, so after the legs.)
@@ -2945,8 +3667,12 @@ pub fn body(kind: Wild, scale: f32, look: Look) -> Body {
 
 pub fn mesh(kind: Wild, scale: f32, look: Look) -> SkinnedMesh {
     let w = kind.withers();
-    // Finer for the deer, whose antler tines are thin.
-    let cell = if kind == Wild::Deer { 0.0075 } else { 0.0095 };
+    // Finer for the deer and the goats, whose antler tines and horn tips are thin.
+    let cell = if matches!(kind, Wild::Deer | Wild::Goat) {
+        0.0075
+    } else {
+        0.0095
+    };
     body(kind, scale, look.quantized()).build(
         &skeleton(kind, scale),
         cell * w * scale,
@@ -2975,6 +3701,8 @@ pub fn material(kind: Wild, scale: f32) -> SkinMaterial {
         // Soft, dense and long for its size (a winter coat), the guard hairs a little paler
         // and golden at the tips.
         Wild::Fox => (0.026, 900.0, 0.42, 0.78, [1.35, 1.3, 1.2]),
+        // Coarse and straight, longer than a deer's, lying flat down the flanks.
+        Wild::Goat => (0.013, 900.0, 0.5, 0.88, [1.12, 1.08, 1.04]),
     };
     SkinMaterial {
         skin_roughness: 0.66,
@@ -3036,6 +3764,7 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
                     Wild::Bear => [0.16 * s, if prefix == "front" { 0.24 } else { 0.3 } * s],
                     Wild::Rat => [0.012 * s, if prefix == "front" { 0.014 } else { 0.04 } * s],
                     Wild::Fox => [0.04 * s, 0.05 * s],
+                    Wild::Goat => [0.04 * s, 0.054 * s],
                 },
                 sole: f.sole * s,
                 stance_offset: if prefix == "front" || kind.small() {
@@ -3163,6 +3892,20 @@ pub fn gait(kind: Wild, scale: f32) -> LeggedGait {
             0.035,
             13.0,
         ),
+        // A goat walks, trots, and bounds off in a springing gallop, slower on the flat than
+        // a deer.
+        Wild::Goat => (
+            vec![
+                stage("walk", 0.0, [0.25, 0.75, 0.0, 0.5], 0.64, 0.012, 1.2),
+                stage("trot", 1.3, [0.0, 0.5, 0.5, 0.0], 0.43, 0.02, 1.0),
+                stage("canter", 3.4, [0.58, 0.32, 0.32, 0.0], 0.34, 0.03, 6.0),
+                stage("gallop", 5.6, [0.55, 0.45, 0.05, 0.0], 0.26, 0.04, 8.0),
+            ],
+            1.05,
+            0.26,
+            0.09,
+            12.0,
+        ),
     };
     LeggedGait {
         body: "body".into(),
@@ -3224,6 +3967,8 @@ pub fn springs(kind: Wild, scale: f32) -> Vec<SpringChainDef> {
         Wild::Rat => (0.4, 0.2, 0.7, 0.02),
         // The brush floats behind, light and slow; the big ears stand stiff.
         Wild::Fox => (0.3, 0.15, 0.7, 0.02),
+        // A short, stiff tail that flicks; small ears.
+        Wild::Goat => (0.6, 0.1, 0.6, 0.04),
     };
     let tail = SpringChainDef {
         bones: (1..=4).map(|k| format!("tail_{k}")).collect(),
@@ -3359,6 +4104,20 @@ fn idle(kind: Wild, s: &Skeleton) -> AnimationClip {
                     .rot("tail_3", 0.0, 5.0 * cycle_sin(ph * 2.0), 0.0)
                     .rot("tail_4", 0.0, 8.0 * cycle_sin(ph * 2.0 - 0.1), 0.0);
             }
+            Wild::Goat => {
+                // Chewing the cud side to side, looking about, the tail wagging in quick
+                // bursts and an ear flicking at flies.
+                let chew = cycle_sin(ph * 16.0);
+                let flick = super::bump(ph, 0.25, 0.012) - super::bump(ph, 0.65, 0.012);
+                let wag = super::bump(ph, 0.4, 0.04) * cycle_sin(ph * 48.0);
+                p.rot("neck_1", -1.0, 8.0 * look, 0.0)
+                    .rot("neck_2", 0.0, 6.0 * look, 0.0)
+                    .rot("head", 2.0 * cycle_sin(ph * 2.0), 10.0 * look, -3.0 * look)
+                    .rot("jaw", 3.0 + 2.0 * chew, 6.0 * chew, 0.0)
+                    .rot("ear_l", -8.0 * ear_l, 12.0 * ear_l, 18.0 * flick)
+                    .rot("ear_r", -8.0 * ear_r, -12.0 * ear_r, 0.0)
+                    .rot("tail_1", 25.0, 28.0 * wag, 0.0);
+            }
         }
         p.take()
     })
@@ -3441,6 +4200,7 @@ pub fn action_names(kind: Wild) -> Vec<String> {
         Wild::Bear => &["stand", "huff", "ground_slap"],
         Wild::Rat => &["groom"],
         Wild::Fox => &["pounce"],
+        Wild::Goat => &["rear"],
         _ => &[],
     };
     out.extend(more.iter().map(|a| format!("{}_{a}", kind.name())));
@@ -3722,6 +4482,7 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
         Wild::Bear => [-100.0, -10.0, 0.0, 40.0],
         Wild::Rat => [-50.0, -10.0, 0.0, 20.0],
         Wild::Fox => [-100.0, -10.0, 0.0, 40.0],
+        Wild::Goat => [-95.0, -10.0, 0.0, 42.0],
     };
     let ground = match kind {
         Wild::Boar => -0.01 * w,
@@ -3828,7 +4589,7 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
         pitch: 2.0,
         loin: 3.0,
         neck: match kind {
-            Wild::Deer => [-8.0, 6.0, 0.0, -4.0],
+            Wild::Deer | Wild::Goat => [-8.0, 6.0, 0.0, -4.0],
             Wild::Boar => [-6.0, -4.0, 0.0, -10.0],
             _ => [4.0, 2.0, 0.0, -6.0],
         },
@@ -3958,7 +4719,7 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
                 ..rest
             }
         }
-        Wild::Deer => Stance {
+        Wild::Deer | Wild::Goat => Stance {
             pitch: 3.0,
             neck: [18.0, 10.0, 0.0, -8.0],
             tail: 35.0,
@@ -4147,17 +4908,19 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
 
     match kind {
         // Rear: a deer bolting from something close goes up on its hind legs, the forelegs
-        // tucked, then springs away.
-        Wild::Deer => {
+        // tucked, then springs away; a goat rears the same way to clash heads.
+        Wild::Deer | Wild::Goat => {
+            // (The goat's frame is the deer's at its size.)
+            let k = kind.withers() / Wild::Deer.withers();
             let tuck = free(
-                f.front[3] + v(0.0, 0.32, 0.06),
+                f.front[3] + v(0.0, 0.32, 0.06) * k,
                 v(0.0, -0.3, 1.0),
                 70.0,
                 v(0.0, 0.0, 1.0),
             );
             let [fl, fr] = pair(tuck);
             let up = Stance {
-                body: v(0.0, 0.12, 0.25),
+                body: v(0.0, 0.12, 0.25) * k,
                 pitch: 38.0,
                 loin: -12.0,
                 neck: [14.0, 6.0, 0.0, -14.0],
@@ -4166,7 +4929,7 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
                 ..rest
             };
             let gather = Stance {
-                body: v(0.0, -0.08, 0.06),
+                body: v(0.0, -0.08, 0.06) * k,
                 pitch: 10.0,
                 loin: 8.0,
                 neck: [10.0, 4.0, 0.0, -6.0],
@@ -5047,6 +5810,63 @@ mod tests {
         assert!(
             back < bare + 0.004 * scale,
             "the spotted back at {back}, plain {bare}"
+        );
+    }
+
+    #[test]
+    fn goats_come_in_their_breeds_with_horns_and_beards_by_sex() {
+        let look = |asked: &str, seed: u64| {
+            let scale = scale_of(Wild::Goat, asked, None, seed);
+            (Look::of(Wild::Goat, asked, scale, seed), scale)
+        };
+        for asked in GOAT_KINDS {
+            assert_eq!(Wild::of_kind(asked), Some(Wild::Goat), "{asked}");
+        }
+        let (chamois, _) = look("chamois", 1);
+        let (billy, billy_scale) = look("steinbock", 2);
+        let (nanny, nanny_scale) = look("nanny", 3);
+        let (kid, kid_scale) = look("kid", 4);
+        assert_eq!(chamois.breed, GoatBreed::Chamois);
+        assert_eq!(billy.breed, GoatBreed::Ibex);
+        assert!(matches!(nanny.breed, GoatBreed::Domestic(_)));
+        assert!(billy.beard && billy.horns >= 0.8 && !chamois.beard);
+        assert!(kid.horns < 0.2 && !kid.beard);
+        assert!(billy_scale > 1.15 && nanny_scale < 0.9 && kid_scale < 0.55);
+        assert_eq!(skeleton_name(Wild::Goat, billy_scale), "goat@94cm");
+        // The breeds and the horns are in the meshes' keys, the shade isn't.
+        assert_ne!(chamois.key(), billy.key());
+        assert_eq!(Look::PLAIN.key(), "a0s0t0");
+        // Every coat number is one of the four.
+        for seed in 0..40 {
+            if let GoatBreed::Domestic(c) = GoatBreed::of_kind("goat", seed) {
+                assert!(c < 4);
+            }
+        }
+        // A billy ibex's horns sweep up and back well above and behind his head.
+        let m = |look: Look| mesh(Wild::Goat, 1.0, look);
+        let (horned, polled) = (
+            m(billy),
+            m(Look {
+                horns: 0.0,
+                ..billy
+            }),
+        );
+        let top = |m: &SkinnedMesh| m.vertices.iter().fold(f32::MIN, |a, v| a.max(v.position.y));
+        assert!(
+            top(&horned) > top(&polled) + 0.06,
+            "the horns rise to {} above the head at {}",
+            top(&horned),
+            top(&polled)
+        );
+        let behind = |m: &SkinnedMesh| {
+            m.vertices
+                .iter()
+                .filter(|v| v.position.y > 0.9)
+                .fold(f32::MIN, |a, v| a.max(v.position.z))
+        };
+        assert!(
+            behind(&horned) > behind(&polled) + 0.1,
+            "the horns sweep back over the neck"
         );
     }
 

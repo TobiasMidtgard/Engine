@@ -1517,7 +1517,7 @@ pub fn spawn_horse(world: &mut World, transform: Transform) -> Entity {
             GlobalTransform::from(transform),
         ))
         .id();
-    give_horse_body(world, horse, horse_model());
+    give_horse_body(world, horse, horse_model(), horse::Coat::Chestnut);
     if horse_model().is_none() {
         static MISSING: std::sync::Once = std::sync::Once::new();
         MISSING.call_once(|| {
@@ -1532,8 +1532,18 @@ pub fn spawn_horse(world: &mut World, transform: Transform) -> Entity {
 
 /// Give an entity that already has its place a horse: the horse rig with its gaits, muscles
 /// and tail, wearing `model` once it has loaded (the generated horse until then).
-pub fn give_horse_body(world: &mut World, horse: Entity, model: Option<HorseModel>) {
-    let handle = mesh_handle(world, "anim/horse", horse::mesh);
+pub fn give_horse_body(
+    world: &mut World,
+    horse: Entity,
+    model: Option<HorseModel>,
+    coat: horse::Coat,
+) {
+    let key = if coat == horse::Coat::Chestnut {
+        "anim/horse".to_string()
+    } else {
+        format!("anim/horse/{}", coat.name())
+    };
+    let handle = mesh_handle(world, &key, || horse::mesh_with(coat));
     let anim = animator(world, horse::SKELETON, horse::GRAPH);
     let morphs = morphs(world, handle);
     let mut e = world.entity_mut(horse);
@@ -1567,6 +1577,7 @@ pub fn horse_model() -> Option<HorseModel> {
         path: fetched_path(HORSE_FILE)?,
         // The file's horse stands 1.9 m at the withers: make it a 1.6 m riding horse.
         scale: 0.85,
+        ..Default::default()
     })
 }
 

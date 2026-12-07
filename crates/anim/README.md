@@ -68,7 +68,15 @@ compresses and stretches.
   (the back bent sideways at the loin, `Stance::loin_yaw`) with the brush round its nose,
   `alert` points with a forepaw lifted, and `pounce` is the mousing leap, high and nose first
   (event `pounce_land`; it leaps in place, so the mover carries it `POUNCE_REACH` ahead)
-  (`wild_shots fox`).
+  (`wild_shots fox`). The goats of the mountain pastures (`goat`, `chamois`, `ibex` and their
+  aliases) share one rig, the red deer's frame at 0.65 of its size, with a goat's barrel,
+  thick neck, short straight face, bar-pupilled amber eyes and a flagging tail; each breed
+  has its own horns, grown along a bending curve (a chamois's black crooks, an ibex billy's
+  ridged scimitars, a domestic goat's sweep back and out), coat and marks (the chamois's
+  black face bands and back stripe), and billies a beard (`wild_shots goats`). Horses wear
+  coats by kind (`build::horse::Coat`): a `wild_horse` is a Przewalski's, a `konik` or
+  `fjord` a dun, others chestnut, bay, black, grey or dun by seed; the imported horse's
+  texture is recoloured from its chestnut (`wild_shots horses`).
 - **Birds.** `build::bird` gives the NPC module's wildlife a winged rig: gull, grey heron,
   raven (rook, crow), mallard (drake or hen), golden eagle, griffon vulture and red grouse,
   each a body grown over its bones with every flight and tail feather its own vane (an eagle's

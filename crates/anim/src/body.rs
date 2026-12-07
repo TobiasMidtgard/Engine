@@ -7,7 +7,12 @@
 //!   1.74 m, the men 1.81 m), with motion-capture locomotion; the generated person of the
 //!   same outfit when they aren't fetched. Speed blends idle, walk and run; turning leans.
 //! * `horse`: the imported horse when fetched (scaled to the requested shoulder height), else
-//!   the generated one; its gait picks walk, trot, canter and gallop from the motion.
+//!   the generated one; its gait picks walk, trot, canter and gallop from the motion. Also
+//!   `mare`, `stallion`, `gelding`, `pony` (1.3 m unless asked), `wild_horse` (or
+//!   `przewalski`, `takhi`; 1.35 m), `konik` and `fjord`; the coat comes from the kind and the
+//!   seed (`build::horse::Coat::of`): a wild horse wears the Przewalski's (dun with a pale
+//!   mealy muzzle and belly, dark legs and a stripe down the back), a Konik or Fjord a dun, a
+//!   pony or a horse chestnut, bay, black, grey or dun.
 //! * `dog`: a furred Labrador-type dog built at the requested withers height (0.56 m when
 //!   none is given); its gait picks walk, trot, canter and rotary gallop from the motion.
 //! * `spider`: eight procedural legs.
@@ -26,6 +31,13 @@
 //!   over its nose, `alert` points with a forepaw lifted, and the trigger `pounce` is the
 //!   mousing leap (event `pounce_land`; it leaps in place, so the mover carries it
 //!   `wild::POUNCE_REACH` m ahead between `POUNCE_LEAP` and `POUNCE_LAND`).
+//! * `goat` (or `billy`, `nanny`, `kid`, `domestic_goat`), `chamois` and `ibex` (or
+//!   `alpine_ibex`, `steinbock`, `wild_goat`): one goat rig in three breeds
+//!   (`wild::GoatBreed`), standing by breed and sex when no height is asked
+//!   (`wild::default_height`: a billy ibex 0.94 m, a nanny 0.76; a chamois 0.8 and 0.74; a
+//!   domestic goat 0.74 and 0.68; a kid 0.4). The sex comes from the kind or the seed; a
+//!   billy wears his breed's full horns and (ibex, goat) a beard. Parameters `graze`, `lie`,
+//!   `alert`, `downed`; triggers `flinch` and `rear` (up on its hind legs to clash heads).
 //! * Birds ([`crate::build::bird`]; the request's height is the bird's length): `gull`
 //!   (`seagull`, `herring_gull`; 0.43 m), `heron` (`grey_heron`; 0.95 m), `raven` (`rook`,
 //!   `crow`; 0.62 m), `mallard` (`duck`, `drake`, `mallard_hen`; 0.56 m), `eagle`
@@ -280,9 +292,7 @@ fn mesh_job(request: &BodyRequest) -> Option<(String, MakeMesh)> {
         }
         other => {
             let kind = wild::Wild::of_kind(other)?;
-            let scale = request
-                .height
-                .map_or(1.0, |h| wild::scale_for_height(kind, h));
+            let scale = wild::scale_of(kind, &request.kind, request.height, request.seed);
             let look = wild::Look::of(kind, &request.kind, scale, request.seed);
             Some((
                 crate::demo::wild_mesh_key(kind, scale, look),
@@ -746,7 +756,7 @@ impl BodyMotion {
 fn build(world: &mut World, entity: Entity, request: BodyRequest) {
     let kind = match request.kind.as_str() {
         "human" | "person" => BodyKind::Human,
-        "horse" => BodyKind::Horse,
+        k if crate::build::horse::KINDS.contains(&k) => BodyKind::Horse,
         "dog" => BodyKind::Dog,
         "spider" => BodyKind::Spider,
         other if crate::build::wild::Wild::of_kind(other).is_some() => {
@@ -761,8 +771,8 @@ fn build(world: &mut World, entity: Entity, request: BodyRequest) {
             if warned.get_or_insert_default().insert(other.to_string()) {
                 tracing::warn!(
                     "body request: no {other:?} body yet (human, horse, dog, spider, deer, \
-                     wolf, boar, rabbit, sheep, bear, rat, fox, gull, heron, raven, mallard, eagle, \
-                     vulture and grouse are built); the stand-in stays"
+                     wolf, boar, rabbit, sheep, bear, rat, fox, goat, chamois, ibex, gull, heron, \
+                     raven, mallard, eagle, vulture and grouse are built); the stand-in stays"
                 );
             }
             return;
@@ -793,7 +803,8 @@ fn build(world: &mut World, entity: Entity, request: BodyRequest) {
         }
         BodyKind::Horse => {
             let model = horse(&request);
-            give_horse_body(world, entity, model.clone());
+            let coat = crate::build::horse::Coat::of(&request.kind, request.seed);
+            give_horse_body(world, entity, model.clone(), coat);
             model.map(|m| m.path)
         }
         BodyKind::Dog => {
@@ -815,9 +826,8 @@ fn build(world: &mut World, entity: Entity, request: BodyRequest) {
         }
         BodyKind::Wild(wild) => {
             let _span = tracing::info_span!("body: wild animal").entered();
-            let scale = request
-                .height
-                .map_or(1.0, |h| crate::build::wild::scale_for_height(wild, h));
+            let scale =
+                crate::build::wild::scale_of(wild, &request.kind, request.height, request.seed);
             let look = crate::build::wild::Look::of(wild, &request.kind, scale, request.seed);
             crate::demo::give_wild_body(world, entity, wild, scale, look);
             None
@@ -890,7 +900,14 @@ fn horse(request: &BodyRequest) -> Option<HorseModel> {
         },
         None => horse_model()?,
     };
-    if let Some(h) = request.height {
+    let kind = request.kind.as_str();
+    model.coat = crate::build::horse::Coat::of(kind, request.seed);
+    let withers = match request.height {
+        Some(h) => Some(h),
+        None if kind == "horse" => None,
+        None => Some(crate::build::horse::withers_for(kind)),
+    };
+    if let Some(h) = withers {
         model.scale = (h / HORSE_FILE_WITHERS).clamp(0.3, 1.5);
     }
     Some(model)

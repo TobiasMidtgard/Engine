@@ -3,6 +3,7 @@
 //! gaskins, neck) that flex with each leg's load and the gait's intensity.
 
 use engine_core::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use super::quadruped::{Leg, Rig, Stance, action_clip};
 use super::sdf::{Body, Paint, Shape};
@@ -436,6 +437,202 @@ pub fn mesh() -> SkinnedMesh {
     body().build(&skeleton(), 0.022, 0.04)
 }
 
+/// The procedural horse in `coat` (its own colours are a chestnut's with dark legs and mane).
+pub fn mesh_with(coat: Coat) -> SkinnedMesh {
+    let mut m = mesh();
+    if coat == Coat::Chestnut {
+        return m;
+    }
+    let marks = Marks {
+        s: 1.0,
+        knee: 0.54,
+        belly: 0.92,
+        back: 1.5,
+        withers_z: -0.7,
+        croup_z: 0.8,
+        nose: Vec3::new(0.0, 1.72, -1.86),
+    };
+    for v in &mut m.vertices {
+        let c = v.color.truncate();
+        let hide = c.x > 1.8 * c.y && c.y > 1.5 * c.z && c.x > 0.1;
+        let dark = c.max_element() < 0.03;
+        if hide {
+            let rgb = coat.recolor(c, v.position, &marks);
+            v.color = rgb.extend(v.color.w);
+        } else if dark {
+            v.color = (coat.points() * (c.x / 0.018)).extend(v.color.w);
+        }
+    }
+    m
+}
+
+/// A horse's coat (see [`Coat::recolor`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Coat {
+    /// Red-gold all over, the mane and tail the same or paler.
+    #[default]
+    Chestnut,
+    /// Red-brown with black points: the mane, the tail and the lower legs.
+    Bay,
+    Black,
+    /// Pale grey, darker on the legs.
+    Grey,
+    /// Yellow-tan with black points, a dark stripe down the back and faint bars on the legs
+    /// (a Fjord, a Konik).
+    Dun,
+    /// The wild horse's: a dun with a pale, mealy muzzle and belly, dark legs barred above
+    /// the knees and a stripe down the back.
+    Przewalski,
+}
+
+/// Where a coat's marks fall on a horse (model space): its size against the procedural
+/// horse, the height of the knees, the belly's underline and the back's top, where the back
+/// runs from the withers to the croup along Z, and the nose.
+#[derive(Debug, Clone, Copy)]
+pub struct Marks {
+    pub s: f32,
+    pub knee: f32,
+    pub belly: f32,
+    pub back: f32,
+    pub withers_z: f32,
+    pub croup_z: f32,
+    pub nose: Vec3,
+}
+
+/// The chestnut both horses are drawn in (linear): what a coat recolours from.
+pub const CHESTNUT: Vec3 = Vec3::new(0.27, 0.11, 0.04);
+
+fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn lin(r: f32, g: f32, b: f32) -> Vec3 {
+    Vec3::new(r, g, b).map(|c| (c / 255.0).powf(2.2))
+}
+
+/// The `BodyRequest` kinds that get a horse.
+pub const KINDS: [&str; 13] = [
+    "horse",
+    "mare",
+    "stallion",
+    "gelding",
+    "pony",
+    "wild_horse",
+    "przewalski",
+    "przewalskis_horse",
+    "takhi",
+    "konik",
+    "fjord",
+    "fjord_horse",
+    "dun_horse",
+];
+
+/// Withers height (m) a horse kind stands at when the request names none: a pony 1.3, a
+/// Przewalski's or a Konik 1.35, a Fjord 1.42, a riding horse 1.6.
+pub fn withers_for(kind: &str) -> f32 {
+    match kind {
+        "pony" => 1.3,
+        "wild_horse" | "przewalski" | "przewalskis_horse" | "takhi" | "konik" => 1.35,
+        "fjord" | "fjord_horse" => 1.42,
+        _ => 1.6,
+    }
+}
+
+impl Coat {
+    /// The coat a `BodyRequest` gets: a wild horse (`wild_horse`, `przewalski`, `takhi`) the
+    /// Przewalski's, a `konik` or `fjord` a dun; a `pony` dun, bay, chestnut or grey and any
+    /// other horse chestnut, bay, black, grey or dun, picked by the seed (seed 0 chestnut).
+    pub fn of(kind: &str, seed: u64) -> Coat {
+        use Coat::*;
+        match kind {
+            "wild_horse" | "przewalski" | "przewalskis_horse" | "takhi" => Przewalski,
+            "konik" | "fjord" | "fjord_horse" | "dun_horse" => Dun,
+            "pony" => [Dun, Bay, Chestnut, Grey][seed as usize % 4],
+            _ => [Chestnut, Bay, Black, Bay, Grey, Dun][seed as usize % 6],
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Coat::Chestnut => "chestnut",
+            Coat::Bay => "bay",
+            Coat::Black => "black",
+            Coat::Grey => "grey",
+            Coat::Dun => "dun",
+            Coat::Przewalski => "przewalski",
+        }
+    }
+
+    /// The body's colour (linear).
+    pub fn body(self) -> Vec3 {
+        match self {
+            Coat::Chestnut => CHESTNUT,
+            Coat::Bay => lin(80.0, 42.0, 25.0),
+            Coat::Black => lin(30.0, 27.0, 26.0),
+            Coat::Grey => lin(176.0, 174.0, 170.0),
+            Coat::Dun => lin(172.0, 136.0, 92.0),
+            Coat::Przewalski => lin(166.0, 120.0, 74.0),
+        }
+    }
+
+    /// The lower legs', and the mane's and tail's unless [`Coat::mane`] says otherwise.
+    pub fn points(self) -> Vec3 {
+        match self {
+            Coat::Chestnut => Vec3::new(0.018, 0.013, 0.011),
+            Coat::Grey => lin(92.0, 90.0, 88.0),
+            Coat::Black => lin(18.0, 16.0, 16.0),
+            _ => lin(26.0, 21.0, 18.0),
+        }
+    }
+
+    /// The mane's and tail's colour (linear).
+    pub fn mane(self) -> Vec3 {
+        match self {
+            Coat::Chestnut => Vec3::new(0.16, 0.042, 0.015),
+            Coat::Grey => lin(200.0, 198.0, 194.0),
+            other => other.points(),
+        }
+    }
+
+    /// A coat colour at `p` from the chestnut `c` it was drawn in: the chestnut's shading
+    /// (its brightness against [`CHESTNUT`]) kept over the coat's colour there.
+    pub fn recolor(self, c: Vec3, p: Vec3, m: &Marks) -> Vec3 {
+        if self == Coat::Chestnut {
+            return c;
+        }
+        let lum = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        let k = (lum(c) / lum(CHESTNUT)).clamp(0.1, 3.0).powf(0.85);
+        let s = m.s;
+        let along = smoothstep(m.withers_z - 0.1 * s, m.withers_z + 0.1 * s, p.z)
+            * (1.0 - smoothstep(m.croup_z - 0.1 * s, m.croup_z + 0.1 * s, p.z));
+        let legs = 1.0 - smoothstep(m.knee - 0.02 * s, m.knee + 0.1 * s, p.y);
+        let (pale, mealy, stripe, bars) = match self {
+            Coat::Przewalski => (lin(222.0, 198.0, 160.0), 1.0, 1.0, 0.35),
+            Coat::Dun => (lin(198.0, 170.0, 128.0), 0.3, 0.8, 0.2),
+            Coat::Bay => (lin(150.0, 92.0, 52.0), 0.4, 0.0, 0.0),
+            _ => (self.body(), 0.0, 0.0, 0.0),
+        };
+        let belly = (1.0 - smoothstep(m.belly - 0.02 * s, m.belly + 0.16 * s, p.y))
+            * smoothstep(m.knee + 0.08 * s, m.knee + 0.2 * s, p.y)
+            * along;
+        let nose = 1.0 - smoothstep(0.1 * s, 0.24 * s, p.distance(m.nose));
+        let mut out = self.body().lerp(pale, mealy * belly.max(nose));
+        let dorsal = stripe
+            * (1.0 - smoothstep(0.02 * s, 0.05 * s, p.x.abs()))
+            * smoothstep(m.back - 0.16 * s, m.back - 0.04 * s, p.y)
+            * along;
+        out = out.lerp(self.points(), 0.85 * dorsal);
+        // Primitive bars across the forearms and gaskins.
+        let above = smoothstep(m.knee, m.knee + 0.04 * s, p.y)
+            * (1.0 - smoothstep(m.knee + 0.2 * s, m.knee + 0.3 * s, p.y));
+        let wave = (0.5 + 0.5 * (p.y / (0.045 * s) * std::f32::consts::TAU).sin()).powi(3);
+        out = out.lerp(self.points(), bars * above * wave);
+        out = out.lerp(self.points(), legs);
+        out * k
+    }
+}
+
 /// Legs in the order front left, front right, hind left, hind right.
 pub fn gait() -> LeggedGait {
     let mut legs = Vec::new();
@@ -858,6 +1055,42 @@ pub fn graph() -> AnimGraph {
 mod tests {
     use super::*;
     use crate::muscle::MorphWeights;
+
+    #[test]
+    fn wild_horses_are_przewalskis_konik_and_fjord_dun_and_the_rest_vary_by_seed() {
+        for kind in ["wild_horse", "przewalski", "takhi"] {
+            assert_eq!(Coat::of(kind, 3), Coat::Przewalski, "{kind}");
+            assert!(withers_for(kind) < 1.4);
+        }
+        assert_eq!(Coat::of("konik", 0), Coat::Dun);
+        assert_eq!(Coat::of("fjord", 5), Coat::Dun);
+        assert!(withers_for("pony") < 1.35 && withers_for("horse") > 1.55);
+        let coats: std::collections::HashSet<_> = (0..12).map(|s| Coat::of("horse", s)).collect();
+        assert!(coats.len() >= 4, "{coats:?}");
+        assert!(
+            KINDS
+                .iter()
+                .all(|k| crate::build::wild::Wild::of_kind(k).is_none())
+        );
+        // A dun's body is paler than a chestnut's, its legs stay dark, and a Przewalski's
+        // belly and muzzle are mealy pale.
+        let lum = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        let mean = |m: &SkinnedMesh, f: &dyn Fn(Vec3) -> bool| {
+            let (sum, n) = m
+                .vertices
+                .iter()
+                .filter(|v| f(v.position))
+                .fold((0.0, 0), |(s, n), v| (s + lum(v.color.truncate()), n + 1));
+            sum / n.max(1) as f32
+        };
+        let flank = |p: Vec3| p.y > 1.1 && p.y < 1.4 && p.z.abs() < 0.3 && p.x.abs() > 0.2;
+        let cannon = |p: Vec3| p.y > 0.25 && p.y < 0.45;
+        let belly = |p: Vec3| p.y < 0.95 && p.y > 0.8 && p.z.abs() < 0.3 && p.x.abs() < 0.15;
+        let (chestnut, dun, wild) = (mesh(), mesh_with(Coat::Dun), mesh_with(Coat::Przewalski));
+        assert!(mean(&dun, &flank) > 1.5 * mean(&chestnut, &flank));
+        assert!(mean(&dun, &cannon) < 0.5 * mean(&dun, &flank));
+        assert!(mean(&wild, &belly) > 1.2 * mean(&wild, &flank));
+    }
 
     #[test]
     fn horse_stands_on_its_hooves() {
