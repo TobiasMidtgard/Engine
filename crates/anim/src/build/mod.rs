@@ -7,6 +7,7 @@
 //! tarantula on eight procedural legs) and [`car`] (suspension, steering, wheel spin), plus
 //! [`rock`] boulders for the paddock.
 
+pub mod bird;
 pub mod car;
 pub mod dog;
 pub mod horse;

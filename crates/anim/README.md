@@ -69,6 +69,15 @@ compresses and stretches.
   `alert` points with a forepaw lifted, and `pounce` is the mousing leap, high and nose first
   (event `pounce_land`; it leaps in place, so the mover carries it `POUNCE_REACH` ahead)
   (`wild_shots fox`).
+- **Birds.** `build::bird` gives the NPC module's wildlife a winged rig: gull, grey heron,
+  raven (rook, crow), mallard (drake or hen), golden eagle, griffon vulture and red grouse,
+  each a body grown over its bones with every flight and tail feather its own vane (an eagle's
+  and a vulture's primaries part into fingers). Wingbeats follow Pennycuick's formula from
+  weight, span and wing area (a vulture 2.5 a second, a mallard 7, a grouse 10). Parameters
+  `fly` (taking off from the ground, landing from the air), `glide`, `hover`, `swim` (a
+  dabbling `peck` on the water), `peck`, `alert`, `lie` and `downed`; triggers `take_off`
+  and `land`, with events `lift_off` and `touch_down`. Folded, the wing lies in a Z against
+  the body, each feather turned about its own root (`bird_shots views`, `lineup`, `glide`).
 - **Locomotion warping.** Before foot IK, `LocomotionWarp` (Unreal's Animation Warping, as
   Lyra uses it) fits the captured walk to how the body actually moves. Orientation warping
   turns the hips toward the travel, up to 60°, while the spine, chest, neck and head take the

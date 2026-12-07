@@ -26,6 +26,12 @@
 //!   over its nose, `alert` points with a forepaw lifted, and the trigger `pounce` is the
 //!   mousing leap (event `pounce_land`; it leaps in place, so the mover carries it
 //!   `wild::POUNCE_REACH` m ahead between `POUNCE_LEAP` and `POUNCE_LAND`).
+//! * Birds ([`crate::build::bird`]; the request's height is the bird's length): `gull`
+//!   (`seagull`, `herring_gull`; 0.43 m), `heron` (`grey_heron`; 0.95 m), `raven` (`rook`,
+//!   `crow`; 0.62 m), `mallard` (`duck`, `drake`, `mallard_hen`; 0.56 m), `eagle`
+//!   (`golden_eagle`; 0.85 m), `vulture` (`griffon_vulture`; 1 m) and `grouse` (`red_grouse`;
+//!   0.38 m). Parameters `fly`, `glide`, `hover`, `swim`, `peck`, `alert`, `lie`, `downed`;
+//!   triggers `take_off` and `land` (events `lift_off`, `touch_down`).
 //!
 //! Other kinds get no body (one warning per kind), so the requester's stand-in stays.
 //!
@@ -104,6 +110,7 @@ pub enum BodyKind {
     Dog,
     Spider,
     Wild(crate::build::wild::Wild),
+    Bird(crate::build::bird::Bird),
 }
 
 /// How a body's entity has been moving, and which animation parameters this module writes.
@@ -251,6 +258,23 @@ fn mesh_job(request: &BodyRequest) -> Option<(String, MakeMesh)> {
                 Box::new(move || Made {
                     mesh: humanoid::mesh(outfit),
                     rig: None,
+                }),
+            ))
+        }
+        other if crate::build::bird::Bird::of_kind(other).is_some() => {
+            use crate::build::bird;
+            let kind = bird::Bird::of_kind(other)?;
+            let scale = bird::scale_for(kind, other, request.height);
+            let look = bird::Look::of(kind, other, request.seed);
+            Some((
+                crate::demo::bird_mesh_key(kind, scale, look),
+                Box::new(move || {
+                    let skeleton = bird::skeleton(kind, scale);
+                    let clips = bird::clips(kind, &skeleton, scale);
+                    Made {
+                        mesh: bird::mesh(kind, scale, look),
+                        rig: Some((skeleton, clips)),
+                    }
                 }),
             ))
         }
@@ -728,13 +752,17 @@ fn build(world: &mut World, entity: Entity, request: BodyRequest) {
         other if crate::build::wild::Wild::of_kind(other).is_some() => {
             BodyKind::Wild(crate::build::wild::Wild::of_kind(other).expect("a wild kind"))
         }
+        other if crate::build::bird::Bird::of_kind(other).is_some() => {
+            BodyKind::Bird(crate::build::bird::Bird::of_kind(other).expect("a bird kind"))
+        }
         other => {
             static WARNED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
             let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
             if warned.get_or_insert_default().insert(other.to_string()) {
                 tracing::warn!(
                     "body request: no {other:?} body yet (human, horse, dog, spider, deer, \
-                     wolf, boar, rabbit, sheep, bear, rat and fox are built); the stand-in stays"
+                     wolf, boar, rabbit, sheep, bear, rat, fox, gull, heron, raven, mallard, eagle, \
+                     vulture and grouse are built); the stand-in stays"
                 );
             }
             return;
@@ -775,6 +803,14 @@ fn build(world: &mut World, entity: Entity, request: BodyRequest) {
         }
         BodyKind::Spider => {
             give_spider_body(world, entity);
+            None
+        }
+        BodyKind::Bird(bird) => {
+            let _span = tracing::info_span!("body: bird").entered();
+            use crate::build::bird as b;
+            let scale = b::scale_for(bird, &request.kind, request.height);
+            let look = b::Look::of(bird, &request.kind, request.seed);
+            crate::demo::give_bird_body(world, entity, bird, scale, look);
             None
         }
         BodyKind::Wild(wild) => {

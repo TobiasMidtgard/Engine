@@ -832,6 +832,58 @@ pub(crate) fn wild_mesh_key(kind: wild::Wild, scale: f32, look: wild::Look) -> S
     format!("anim/{}/{}", wild::skeleton_name(kind, scale), look.key())
 }
 
+/// The asset key of a bird's mesh of `scale` and `look`.
+pub(crate) fn bird_mesh_key(
+    kind: crate::build::bird::Bird,
+    scale: f32,
+    look: crate::build::bird::Look,
+) -> String {
+    let name = crate::build::bird::skeleton_name(kind, scale);
+    if look.hen {
+        format!("anim/{name}/hen")
+    } else {
+        format!("anim/{name}")
+    }
+}
+
+/// Give an entity that already has its place a bird of `kind` at `scale`.
+pub fn give_bird_body(
+    world: &mut World,
+    e: Entity,
+    kind: crate::build::bird::Bird,
+    scale: f32,
+    look: crate::build::bird::Look,
+) {
+    use crate::build::bird;
+    let skeleton = bird::skeleton_name(kind, scale);
+    {
+        let mut lib = world.resource_mut::<AnimationLibrary>();
+        let s = if let Some(s) = lib.skeletons.get(&skeleton) {
+            s.clone()
+        } else {
+            lib.add_skeleton(bird::skeleton(kind, scale))
+        };
+        let first =
+            crate::build::quadruped::sized_name(&format!("{}_idle", kind.name()), &skeleton);
+        if !lib.clips.contains_key(&first) {
+            for clip in bird::clips(kind, &s, scale) {
+                lib.add_clip(clip);
+            }
+        }
+        if !lib.graphs.contains_key(&skeleton) {
+            lib.add_graph(bird::graph(kind, scale));
+        }
+    }
+    let key = bird_mesh_key(kind, scale, look);
+    let handle = mesh_handle(world, &key, || bird::mesh(kind, scale, look));
+    let anim = animator(world, &skeleton, &skeleton);
+    world.entity_mut(e).insert((
+        AnimatorSettings::new(&skeleton, &skeleton),
+        anim,
+        SkinnedMeshRenderer::new(handle, bird::material(kind, scale)),
+    ));
+}
+
 pub fn give_humanoid_body(world: &mut World, person: Entity, outfit: humanoid::Outfit) {
     let key = humanoid_mesh_key(outfit);
     let material = match outfit {
