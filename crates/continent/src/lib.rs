@@ -12,7 +12,8 @@
 //! [`Continent::height`] answers any point in meters above sea level: the baked heights
 //! (bicubic), procedural detail below a map pixel (noise whose kind and size follow the region:
 //! ridges in mountains, gentle swells on farmland, flat swamps), then the rivers cut their beds
-//! (always running downhill to the sea), the roads lay their grade (at most 7 %) and the places
+//! (always running downhill to the sea), the roads lay their grade (at most 7 %, or up to 22 %
+//! where the land climbs steeply) and the places
 //! flatten their ground. A planet's terrain reads it through its height overlay
 //! ([`Continent::world_y`] adds the home height and the planet's curvature), and paints with
 //! [`Continent::paint`].
@@ -48,8 +49,13 @@ pub const DEFAULT_DIR: &str = "world/continent";
 /// Earth's radius, m (the planet the continent lies on).
 pub const EARTH_RADIUS_M: f64 = 6_371_000.0;
 
-/// Steepest a road climbs, rise over run.
+/// Steepest a road climbs on gentle ground, rise over run.
 const ROAD_GRADE: f64 = 0.07;
+/// Steepest a road climbs where the land itself climbs steeply (a hill track up a mountain's
+/// flank): it follows the land, a little gentler than it, rather than cutting a canyon.
+const ROAD_GRADE_STEEP: f64 = 0.22;
+/// Half the stretch over which the land's own climb is judged, m.
+const LAND_SLOPE_HALF_M: f64 = 250.0;
 /// A road's shoulders, m: where a race crossing it fords it (the road ramps down to the water).
 const ROAD_SHOULDER_M: f64 = 14.0;
 /// A road's verge, level with it, before its cuttings and embankments, m.
@@ -162,6 +168,107 @@ impl Line {
     }
 }
 
+/// A terrain layer's name as the terrain knows it, if it is one.
+fn layer_name(name: &str) -> Option<&'static str> {
+    [
+        "grass", "dirt", "gravel", "sand", "mud", "rock", "snow", "ash", "leaves", "concrete",
+    ]
+    .into_iter()
+    .find(|l| *l == name)
+}
+
+/// A region's look ([`spec::GroundSpec`]), or several blended.
+#[derive(Debug, Clone, Copy, Default)]
+struct Look {
+    tint: [f32; 3],
+    amount: f32,
+    patch_tint: [f32; 3],
+    patch_share: f32,
+    patch_m: f32,
+    bare: &'static str,
+    bare_tint: [f32; 3],
+    bare_share: f32,
+    bare_m: f32,
+    snow_m: f32,
+}
+
+impl Look {
+    /// Add `w` of `spec`.
+    fn add(&mut self, spec: &spec::GroundSpec, w: f32) {
+        let mix = |a: &mut [f32; 3], b: [f32; 3]| {
+            for (a, b) in a.iter_mut().zip(b) {
+                *a += b * w;
+            }
+        };
+        mix(&mut self.tint, spec.tint);
+        mix(&mut self.patch_tint, spec.patch_tint);
+        mix(&mut self.bare_tint, spec.bare_tint);
+        self.amount += spec.amount * w;
+        self.patch_share += spec.patch_share * w;
+        self.patch_m += spec.patch_m.max(5.0) * w;
+        self.bare_share += spec.bare_share * w;
+        self.bare_m += spec.bare_m.max(5.0) * w;
+        // A snow line only where every region blended has one (else it would fade to sea level).
+        self.snow_m += if spec.snow_m > 0.0 {
+            spec.snow_m
+        } else {
+            9_000.0
+        } * w;
+    }
+
+    /// The paint at world X/Z, `height_m` above sea.
+    fn paint(&self, x: f64, z: f64, height_m: f64) -> Paint {
+        // Patches cover about `share` of the ground: noise over a threshold that falls as the
+        // share rises.
+        let patch = |share: f32, size: f32, seed: u64, feather: f64| -> f32 {
+            if share <= 0.0 {
+                return 0.0;
+            }
+            let n = fbm2(x / size as f64, z / size as f64, seed, 4, 2.0, 0.5) as f64;
+            // The noise is about normal with spread 0.22: the threshold that leaves `share`
+            // above it (the logistic stand-in for the normal's quantile).
+            let s = (share as f64).clamp(0.01, 0.99);
+            let edge = 0.22 * ((1.0 - s) / s).ln() / 1.7;
+            smoothstep(edge - feather, edge + feather, n) as f32
+        };
+        let snow_line =
+            self.snow_m as f64 + 140.0 * fbm2(x / 900.0, z / 900.0, 0x5_0e_11, 3, 2.0, 0.5) as f64;
+        let snow = smoothstep(snow_line - 60.0, snow_line + 60.0, height_m) as f32;
+        if snow > 0.0 {
+            return Paint {
+                layer: "snow",
+                weight: snow,
+                tint: [0.85, 0.87, 0.9],
+                tint_amount: 0.2 * snow,
+            };
+        }
+        let bare = if self.bare.is_empty() {
+            0.0
+        } else {
+            // Ragged: the surface breaks up into scatter toward the patch's edges.
+            let grain = fbm2(x / 4.0, z / 4.0, 0x6a_14, 3, 2.0, 0.5) as f32;
+            patch(self.bare_share, self.bare_m, 0xba_7e, 0.12)
+                * (0.75 + 0.6 * grain).clamp(0.0, 1.0)
+        };
+        if bare > 0.02 {
+            return Paint {
+                layer: self.bare,
+                weight: bare * 0.9,
+                tint: self.bare_tint,
+                tint_amount: 0.6 * bare,
+            };
+        }
+        let t = patch(self.patch_share, self.patch_m, 0x9a_7c, 0.1);
+        let tint = std::array::from_fn(|i| self.tint[i] + (self.patch_tint[i] - self.tint[i]) * t);
+        Paint {
+            layer: "",
+            weight: 0.0,
+            tint,
+            tint_amount: self.amount,
+        }
+    }
+}
+
 /// A mill race as baked: dense in world X/Z (about a point a meter), with its water.
 #[derive(Debug, Clone)]
 pub struct Race {
@@ -231,6 +338,8 @@ pub struct Sample {
     pub coast_m: f64,
     /// On a road (0..1 across its width and shoulders).
     pub road: f32,
+    /// Which road that is (index into [`Continent::roads`]), if any.
+    pub road_line: Option<usize>,
     /// In a river's channel (0..1).
     pub river: f32,
 }
@@ -780,11 +889,15 @@ impl Continent {
             let (q, _) = closest_on_segment(p, r.points[si as usize], r.points[si as usize + 1]);
             let half = r.widths[si as usize] * 0.5;
             if half <= 0.0 {
-                return 0.0;
+                return (0.0, li);
             }
-            (1.0 - smoothstep(half - 0.5, half + 1.5, q.distance(p))) as f32
+            (
+                (1.0 - smoothstep(half - 0.5, half + 1.5, q.distance(p))) as f32,
+                li,
+            )
         })
-        .fold(0.0, f32::max);
+        .fold((0.0f32, u16::MAX), |a, b| if b.0 > a.0 { b } else { a });
+        let (road, road_line) = (road.0, (road.0 > 0.0).then_some(road.1 as usize));
         let river = self
             .river_index
             .near(p)
@@ -812,6 +925,7 @@ impl Continent {
                 coast
             } * self.spec.m_per_px,
             road,
+            road_line,
             river,
         }
     }
@@ -876,11 +990,20 @@ impl Continent {
             return None;
         }
         if s.road > 0.0 {
+            // Each road its own surface: chalk on the downs, cinders on the Black Track, red
+            // clay to the south, peat through the mire.
+            let surface = s
+                .road_line
+                .and_then(|i| self.spec.roads.get(i))
+                .and_then(|l| l.surface.as_ref());
+            let (layer, tint, amount) = surface.map_or(("dirt", [0.30, 0.24, 0.17], 0.4), |f| {
+                (layer_name(&f.layer).unwrap_or("dirt"), f.tint, f.amount)
+            });
             return Some(Paint {
-                layer: "dirt",
+                layer,
                 weight: s.road,
-                tint: [0.30, 0.24, 0.17],
-                tint_amount: 0.4 * s.road,
+                tint,
+                tint_amount: amount * s.road,
             });
         }
         // A mill's yard round its wheel and mown banks along its race: no woods there.
@@ -908,6 +1031,9 @@ impl Continent {
                 tint: [0.42, 0.37, 0.28],
                 tint_amount: 0.2,
             });
+        }
+        if let Some(look) = self.look(x, z) {
+            return Some(look.paint(x, z, s.height_m));
         }
         // Fens and marshes: sedge and reed green with mud showing through in the wettest
         // (bare mud reads mauve from the air).
@@ -937,6 +1063,76 @@ impl Continent {
             tint: [lerp(0.07, 0.30), lerp(0.13, 0.24), lerp(0.04, 0.10)],
             tint_amount: 0.35,
         })
+    }
+
+    /// The rock formations its region lets stand at world X/Z (how likely each kind is:
+    /// arches, hoodoos, buttes, tors, ice spires) and how many (0..1, 1 about 2.5 a square
+    /// kilometer), or `None` where none may: on water, within 60 m of a road (beside it, so
+    /// they are seen from it, not on it), 80 m of a river or 300 m past a place's pad.
+    pub fn formations(&self, x: f64, z: f64) -> Option<([f32; 5], f32)> {
+        let s = self.fields(x, z);
+        if s.water != Water::Land || s.road > 0.0 || s.river > 0.0 {
+            return None;
+        }
+        let spec = self.spec.regions.get(s.region)?.ground.as_ref()?;
+        if spec.formation_density <= 0.0 {
+            return None;
+        }
+        let p = DVec2::new(x, z);
+        let near = |index: &SegmentGrid, lines: &[Line], m: f64| {
+            index.near(p).iter().any(|&(li, si)| {
+                let l = &lines[li as usize];
+                let (q, _) =
+                    closest_on_segment(p, l.points[si as usize], l.points[si as usize + 1]);
+                q.distance(p) < m + l.widths[si as usize] * 0.5
+            })
+        };
+        if near(&self.road_index, &self.roads, 60.0) || near(&self.river_index, &self.rivers, 80.0)
+        {
+            return None;
+        }
+        if self
+            .places
+            .iter()
+            .any(|pl| pl.at.distance(p) < pl.pad_m + 300.0)
+        {
+            return None;
+        }
+        let mut weights = spec.formations;
+        if spec.snow_m <= 0.0 || s.height_m < spec.snow_m as f64 {
+            weights[4] = 0.0;
+        }
+        Some((weights, spec.formation_density))
+    }
+
+    /// The regions' looks at world X/Z, blended across their borders (`None` where a region
+    /// there has none: the plain look of its dryness).
+    fn look(&self, x: f64, z: f64) -> Option<Look> {
+        let g = &self.grids;
+        let px = self.to_map(DVec2::new(x, z));
+        let (q, _) = g.edge(px);
+        let mut out = Look::default();
+        let mut bare_best = (0.0f32, "");
+        for (k, w) in g.corners(q) {
+            let share2 = g.share2[k] as f32 / 510.0;
+            for (r, wr) in [
+                (g.region[k] as usize, 1.0 - share2),
+                (g.region2[k] as usize, share2),
+            ] {
+                let wt = w * wr;
+                if wt <= 0.0 {
+                    continue;
+                }
+                let spec = self.spec.regions.get(r)?.ground.as_ref()?;
+                out.add(spec, wt);
+                let bare = layer_name(&spec.bare).unwrap_or("");
+                if !bare.is_empty() && spec.bare_share * wt > bare_best.0 {
+                    bare_best = (spec.bare_share * wt, bare);
+                }
+            }
+        }
+        out.bare = bare_best.1;
+        Some(out)
     }
 
     /// The place by id.
@@ -1254,7 +1450,29 @@ impl Continent {
             .collect();
         // Then hold the grade, cutting into the high ground about as much as it banks over the
         // low, level with each pad it passes through and clear of the water beside it.
-        let profile = hold_grade(&s, &smooth, &pads, &floor);
+        // How steeply each stretch may climb: gently, or nearly as steeply as the land.
+        let grades: Vec<f64> = (0..n)
+            .map(|i| {
+                if i == 0 {
+                    return ROAD_GRADE;
+                }
+                let mid = 0.5 * (s[i] + s[i - 1]);
+                let a = s
+                    .partition_point(|&x| x < mid - LAND_SLOPE_HALF_M)
+                    .min(n - 1);
+                let b = s
+                    .partition_point(|&x| x <= mid + LAND_SLOPE_HALF_M)
+                    .clamp(1, n)
+                    - 1;
+                let land = if b > a {
+                    (smooth[b] - smooth[a]).abs() / (s[b] - s[a])
+                } else {
+                    0.0
+                };
+                (land * 0.95).clamp(ROAD_GRADE, ROAD_GRADE_STEEP)
+            })
+            .collect();
+        let profile = hold_grade(&s, &smooth, &grades, &pads, &floor);
         Line {
             id: l.id.clone(),
             name: l.name.clone(),
@@ -1667,7 +1885,8 @@ pub(crate) fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
 }
 
 /// Heights `h` at arc lengths `s` moved as little as they need to be (least squares) so that
-/// they never climb or fall faster than [`ROAD_GRADE`], each level with its pin where it has
+/// they never climb or fall faster than `grades` (each stretch's own, from the point before),
+/// each level with its pin where it has
 /// one (a place's pad) and none below its `floor`: the high ground cut about as much as the low
 /// ground is banked.
 ///
@@ -1675,7 +1894,13 @@ pub(crate) fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
 /// `x` at `i`, is convex, and kept as its slope (piecewise linear, with jumps), so each step is
 /// a shift of the slope's two sides apart by the grade's allowance and the next point's own
 /// cost added; then back up the line, each height as near its own best as the next allows.
-fn hold_grade(s: &[f64], h: &[f64], pins: &[Option<f64>], floor: &[f64]) -> Vec<f64> {
+fn hold_grade(
+    s: &[f64],
+    h: &[f64],
+    grades: &[f64],
+    pins: &[Option<f64>],
+    floor: &[f64],
+) -> Vec<f64> {
     /// A knot of the slope: where, the slope just left and just right of it (linear between).
     #[derive(Clone, Copy)]
     struct Knot {
@@ -1728,7 +1953,7 @@ fn hold_grade(s: &[f64], h: &[f64], pins: &[Option<f64>], floor: &[f64]) -> Vec<
         } else {
             // Any height within the grade's allowance of the last one's best: the slope's left
             // side (falling) moves down by it, its right side (rising) up, flat between.
-            let lim = ROAD_GRADE * (s[i] - s[i - 1]);
+            let lim = grades[i] * (s[i] - s[i - 1]);
             let (m, at, on_knot) = lowest(&k);
             let mut next = Vec::with_capacity(k.len() + 2);
             for q in &k[..at] {
@@ -1797,7 +2022,7 @@ fn hold_grade(s: &[f64], h: &[f64], pins: &[Option<f64>], floor: &[f64]) -> Vec<
     }
     let mut p = best.clone();
     for i in (0..n - 1).rev() {
-        let lim = ROAD_GRADE * (s[i + 1] - s[i]);
+        let lim = grades[i + 1] * (s[i + 1] - s[i]);
         p[i] = best[i].clamp(p[i + 1] - lim, p[i + 1] + lim);
     }
     p

@@ -57,6 +57,48 @@ pub struct RegionSpec {
     pub biome: String,
     /// Its fixed season: days its plants run ahead (+) or behind (−) the calendar.
     pub season_days: f64,
+    /// How its ground looks (its season and cover), if not the plain green-to-straw of its
+    /// dryness.
+    pub ground: Option<GroundSpec>,
+}
+
+/// How a region's ground looks: the tint its grass leans toward (its season), patches of a
+/// second tint through it (bracken, heather, gorse, flowers), patches where another surface
+/// shows (chalk, rock, ash, salt, sand) and a snow line.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GroundSpec {
+    /// Linear albedo the ground leans toward, and how far (0..1).
+    pub tint: [f32; 3],
+    pub amount: f32,
+    /// The patches' tint, the share of the ground they cover (0..1) and their size, m.
+    pub patch_tint: [f32; 3],
+    pub patch_share: f32,
+    pub patch_m: f32,
+    /// A surface showing through ("rock", "sand", "gravel", "dirt", "mud", "ash", "leaves",
+    /// "snow"), its tint, its share of the ground and the size of its patches, m.
+    pub bare: String,
+    pub bare_tint: [f32; 3],
+    pub bare_share: f32,
+    pub bare_m: f32,
+    /// Snow lies above this height, m above sea (0: none).
+    pub snow_m: f32,
+    /// Rock formations standing on it: how likely each kind is (arches, hoodoos, buttes,
+    /// tors, ice spires; ice spires only above the snow line) and how many, 0..1 (1: about
+    /// two and a half a square kilometer).
+    pub formations: [f32; 5],
+    pub formation_density: f32,
+}
+
+/// A road's surface: a terrain layer by name ("dirt", "gravel", "sand", "mud", "ash",
+/// "rock", "leaves", "snow") with a tint.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SurfaceSpec {
+    pub layer: String,
+    pub tint: [f32; 3],
+    /// How far toward `tint` (0..1).
+    pub amount: f32,
 }
 
 /// A named spot: a city, a waystation, a dungeon, a region's label.
@@ -83,6 +125,8 @@ pub struct LineSpec {
     pub points: Vec<[f64; 2]>,
     /// A road's width, m.
     pub width_m: WidthSpec,
+    /// A road's surface (packed brown dirt if not given).
+    pub surface: Option<SurfaceSpec>,
 }
 
 /// One width, or a river's width at its source and its mouth.
