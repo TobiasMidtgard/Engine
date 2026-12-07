@@ -156,6 +156,10 @@ pub struct FrameUniform {
     /// Lamp shadows (`crate::lamp_shadows`): x 1 while their maps are bound and drawn, y the
     /// texels across a face; zw unused.
     pub lamp_shadows: [f32; 4],
+    /// Each lamp shadow slot's maps: the camera-relative place they were drawn from and their
+    /// range (a lamp that strayed within its slack is shaded from where it is, its shadows
+    /// looked up from there).
+    pub lamp_shadow_at: [[f32; 4]; crate::lamp_shadows::MAX_LAMP_SHADOWS],
 }
 
 /// Most [`crate::GrassBender`]s that push grass and swaying plants aside (nearest the camera).
@@ -1590,6 +1594,15 @@ pub fn frame_uniform(world: &World, v: &ViewData) -> FrameUniform {
             0.0,
             0.0,
         ],
+        lamp_shadow_at: {
+            let mut at = [[0.0; 4]; crate::lamp_shadows::MAX_LAMP_SHADOWS];
+            for l in &v.lamp_shadows {
+                if let Some(a) = at.get_mut(l.slot) {
+                    *a = l.center.extend(l.range).to_array();
+                }
+            }
+            at
+        },
     }
 }
 
@@ -1737,7 +1750,7 @@ mod tests {
         // the window (vec4), probe GI (3 vec4), the clip plane (vec4), the aerial table (vec4),
         // shading knobs (vec4), benders, plant wind (2 vec4, 2 gust waves, vec4), the canopy (2
         // vec4), distant shadows (vec4), the inset shadows (4 mat4 + 4 vec4), the indoor openings, the
-        // lamp shadows (vec4).
+        // lamp shadows (vec4) and where each slot's maps were drawn from (vec4 each).
         assert_eq!(
             std::mem::size_of::<FrameUniform>(),
             7 * 64
@@ -1772,6 +1785,7 @@ mod tests {
                 + 4 * 16
                 + MAX_SKY_OPENINGS * 16
                 + 16
+                + crate::lamp_shadows::MAX_LAMP_SHADOWS * 16
         );
         assert_eq!(std::mem::size_of::<GpuSkyVolume>(), 80);
         assert_eq!(std::mem::size_of::<GpuPointLight>(), 32);

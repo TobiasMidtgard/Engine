@@ -607,8 +607,10 @@ fn lamp_shadow_place(d: vec3<f32>, slot: u32) -> vec4<f32> {
 fn lamp_shadow_point(light: PointLight, rel: vec3<f32>) -> f32 {
     let slot1 = lamp_shadow_slot(light);
     if (slot1 == 0u || frame.lamp_shadows.x < 0.5) { return 1.0; }
-    let far = max(light.position_range.w, 2.0 * LAMP_SHADOW_NEAR);
-    let q = lamp_shadow_place(rel - light.position_range.xyz, slot1 - 1u);
+    // From where its maps were drawn (within its slack of the lamp, `LAMP_SHADOW_SLACK`).
+    let drawn = frame.lamp_shadow_at[min(slot1 - 1u, 3u)];
+    let far = max(drawn.w, 2.0 * LAMP_SHADOW_NEAR);
+    let q = lamp_shadow_place(rel - drawn.xyz, slot1 - 1u);
     let step = 2.0 * q.z / max(frame.lamp_shadows.y, 1.0);
     let z = lamp_shadow_depth(q.z - 2.0 * step, far);
     return textureSampleCompareLevel(lamp_shadow_map, shadow_sampler, q.xy, i32(q.w), z);
@@ -624,8 +626,13 @@ fn lamp_shadow(light: PointLight, rel: vec3<f32>, n: vec3<f32>, noise: f32) -> f
     if (slot1 == 0u || frame.lamp_shadows.x < 0.5) { return 1.0; }
     let slot = slot1 - 1u;
     let size = max(frame.lamp_shadows.y, 1.0);
-    let at = light.position_range.xyz;
-    let far = max(light.position_range.w, 2.0 * LAMP_SHADOW_NEAR);
+    // The maps are looked up from where they were drawn: a lamp that strayed less than its
+    // slack (`LAMP_SHADOW_SLACK`) since keeps them, and looked up from where it is now, every
+    // surface near a caster would compare against depths seen from elsewhere (dark blotches
+    // round a wavering torch's shadows).
+    let drawn = frame.lamp_shadow_at[min(slot, 3u)];
+    let at = drawn.xyz;
+    let far = max(drawn.w, 2.0 * LAMP_SHADOW_NEAR);
     let to_light = at - rel;
     let dist = max(length(to_light), 1e-3);
     let n_dot_l = dot(n, to_light / dist);

@@ -185,3 +185,41 @@ fn a_block_under_a_lamp_shades_the_floor_and_its_shadow_follows_it() {
         "beside {beside_moved} of {beside_off}"
     );
 }
+
+/// A lamp that strays a little (a carried torch, a flame's wander) keeps its maps while within
+/// its slack (`lamp_shadows::LAMP_SHADOW_SLACK` of its radius), and they are looked up from
+/// where they were drawn: looked up from where the lamp is now, the lit floor compared against
+/// depths seen from elsewhere and went dark in blotches.
+#[test]
+fn a_lamp_straying_within_its_slack_leaves_the_lit_floor_lit() {
+    let Some((mut app, _)) = scene(4) else {
+        return;
+    };
+    let lamp = app
+        .world
+        .query_filtered::<Entity, With<PointLight>>()
+        .iter(&app.world)
+        .next()
+        .unwrap();
+    // A hearth-sized flame: it may stray 10 cm.
+    app.world.get_mut::<PointLight>(lamp).unwrap().radius = 0.2;
+    app.update_n(3);
+    let img = shoot(&mut app, "stray_before");
+    let (under, beside) = (luma_at(&app, &img, UNDER), luma_at(&app, &img, BESIDE));
+    // 8 cm up: within its slack, far past the maps' bias.
+    app.world.get_mut::<Transform>(lamp).unwrap().translation = LAMP + DVec3::new(0.0, 0.08, 0.0);
+    app.update_n(2);
+    let img = shoot(&mut app, "stray_after");
+    let (under_after, beside_after) = (luma_at(&app, &img, UNDER), luma_at(&app, &img, BESIDE));
+    eprintln!(
+        "before: under {under:.4} beside {beside:.4}; after: under {under_after:.4} beside {beside_after:.4}"
+    );
+    assert!(
+        beside_after > 0.85 * beside,
+        "the lit floor went dark: {beside_after} of {beside}"
+    );
+    assert!(
+        under_after < 0.2 * beside_after,
+        "the block's shadow went: under {under_after}, beside {beside_after}"
+    );
+}

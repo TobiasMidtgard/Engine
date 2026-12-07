@@ -79,6 +79,7 @@ struct Frame {
     shadow_inset_spheres: array<vec4<f32>, 4>, // each inset's body: camera-relative center, radius (m)
     sky_openings: array<vec4<f32>, 64>, // the indoor volumes' openings: packed lowest and highest corner (see sky_volume_opening_rect), face (+x 0, -x 1, +y 2, -y 3, +z 4, -z 5) | light let through * 255 << 3 | SKY_OPENING_INNER, how far open (0..1)
     lamp_shadows: vec4<f32>,       // lamp shadow maps (lamp_shadows.rs): x 1 while drawn and bound, y their size (texels)
+    lamp_shadow_at: array<vec4<f32>, 4>, // each slot's maps: camera-relative place they were drawn from xyz, their range w (m)
 };
 
 // An indoor space (`SkyLightVolume`): sky light comes in only through its open faces.
