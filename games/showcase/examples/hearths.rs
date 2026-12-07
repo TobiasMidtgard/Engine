@@ -8,7 +8,7 @@
 //! cargo run -p showcase --example hearths --release -- [out_dir] [before|after] [views] [size]
 //! ```
 //!
-//! `views` is a comma-separated subset of: lane, roofs, hearth, forge (default all); `size`
+//! `views` is a comma-separated subset of: lane, roofs, plumes, hearth, forge (default all); `size`
 //! the pictures' size, WxH (default 1280x720). `HEARTH_FILM=forge:90` films 90 frames (3 s at
 //! 30 a second) of one view, as `film0000.png` on, in place of the stills.
 
@@ -28,6 +28,7 @@ const WARMUP_S: f32 = 40.0;
 const VIEWS: &[(&str, [f64; 3], [f64; 3], f32)] = &[
     ("lane", [-6.5, 1.7, -10.5], [3.0, 3.0, 1.0], -0.5),
     ("roofs", [-1.0, 3.0, -11.0], [3.0, 6.5, 2.0], -0.5),
+    ("plumes", [3.0, 2.0, -12.0], [8.0, 6.0, 3.0], -0.5),
     ("hearth", [2.1, 1.3, -1.6], [0.0, 0.55, 2.2], 1.0),
     ("forge", [6.3, 1.55, -2.6], [9.0, 1.0, 1.1], 0.5),
 ];
@@ -474,6 +475,24 @@ fn main() {
     app.world
         .resource_mut::<engine_smoke::SmokeSettings>()
         .background = false;
+    // Experiments: SMOKE_TURB, SMOKE_DIFF, SMOKE_VORT override the smoke's eddies, mixing
+    // and swirl.
+    {
+        let get = |k: &str| std::env::var(k).ok().and_then(|s| s.parse::<f32>().ok());
+        let mut s = app.world.resource_mut::<engine_smoke::SmokeSettings>();
+        if let Some(v) = get("SMOKE_TURB") {
+            s.turbulence = v;
+        }
+        if let Some(v) = get("SMOKE_DIFF") {
+            s.diffusion_m2_s = v;
+        }
+        if let Some(v) = get("SMOKE_VORT") {
+            s.vorticity = v;
+        }
+        if let Some(v) = get("SMOKE_DETAIL") {
+            s.detail = v;
+        }
+    }
     if let Some(r) = std::env::var("HEARTH_FINE")
         .ok()
         .and_then(|s| s.parse::<f32>().ok())
@@ -487,6 +506,10 @@ fn main() {
         weather.temperature_c = 8.0;
         // A still evening: a breath of air from the west.
         weather.wind = Vec3::new(1.4, 0.0, 0.5);
+        // After sunset, under a clear sky: still, stable air (smoke's Pasquill class F).
+        weather.sun_direction = Vec3::new(0.6, -0.08, -0.8).normalize();
+        weather.cloud_cover = 0.15;
+        weather.humidity = 0.85;
     }
     if let Some(k) = std::env::var("HEARTH_SMOKE")
         .ok()

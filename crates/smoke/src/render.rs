@@ -874,6 +874,10 @@ impl RenderFeature for SmokeFeature {
             return;
         }
         self.half_res = settings.half_res;
+        // Still night air draws smoke out in smooth ribbons, not torn billows.
+        let calm_detail = world
+            .get_resource::<engine_world::WeatherState>()
+            .map_or(settings.detail, |w| settings.in_weather(w).detail);
         self.flow.advance(view.wind, view.delta);
         let flow = self.flow;
         let clock = world
@@ -974,7 +978,11 @@ impl RenderFeature for SmokeFeature {
                     GLOW_SCALE,
                 ],
                 look: [
-                    settings.detail,
+                    if dom.fog {
+                        settings.detail
+                    } else {
+                        calm_detail
+                    },
                     settings.max_steps.clamp(8, 512) as f32,
                     count as f32,
                     if dom.fog { 1.0 } else { 0.0 },

@@ -749,6 +749,15 @@ pub fn release(
         list.retain(|(e, ..)| !making.covers(e.position));
     }
     if settings.enabled {
+        // Nearest first: when volumes run short (a lane of chimneys), the smoke nearest the
+        // player gets them.
+        let focus = (!focus.points.is_empty()).then_some(&*focus);
+        if let Some(f) = focus {
+            list.sort_by(|a, b| {
+                f.distance(a.0.position)
+                    .total_cmp(&f.distance(b.0.position))
+            });
+        }
         deposit(
             &mut domains,
             &settings,
@@ -756,6 +765,7 @@ pub fn release(
             &indoors,
             weather.temperature_c,
             list,
+            focus,
         );
     }
 }
@@ -793,6 +803,24 @@ fn run_source(s: &mut SmokeSource, at: DVec3, dt: f32) -> Option<Puff> {
     ))
 }
 
+/// The volume made round released smoke outdoors (not a `SmokeVolume`, a building's or fog)
+/// farthest from `focus`, if it is well farther than `p`: 30 m and half as far again, so two
+/// chimneys don't take a volume from each other back and forth.
+fn far_volume(domains: &SmokeDomains, focus: &FocusPoints, p: DVec3) -> Option<usize> {
+    let near = focus.distance(p);
+    domains
+        .list
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| {
+            d.owner.is_none() && !d.domain.fog && d.domain.cell > BUILDING_CELL_M * 1.5
+        })
+        .map(|(i, d)| (i, focus.distance(d.domain.center())))
+        .filter(|&(_, far)| far > near * 1.5 + 30.0)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
+}
+
 /// Put released smoke into the volume holding it, making a volume around it if none does.
 fn deposit(
     domains: &mut SmokeDomains,
@@ -801,6 +829,7 @@ fn deposit(
     indoors: &Indoors,
     ambient_c: f32,
     list: Vec<Puff>,
+    focus: Option<&FocusPoints>,
 ) {
     for (e, albedo, gas) in list {
         if e.mass_kg <= 0.0 && gas <= 0.0 {
@@ -823,7 +852,15 @@ fn deposit(
             Some(i) if fine.is_some() || room.is_none() => i,
             _ if domains.list.len() >= settings.max_volumes as usize => match found {
                 Some(i) => i,
-                None => continue,
+                None => match focus.and_then(|f| far_volume(domains, f, e.position)) {
+                    // Out of volumes: one made round smoke far off (another chimney down
+                    // the valley) gives way to this nearer one.
+                    Some(far) => {
+                        domains.list.remove(far);
+                        domains.add(None, auto_domain(settings, e.position, e.radius, ground))
+                    }
+                    None => continue,
+                },
             },
             _ => match room {
                 Some(room) => domains.add(None, building_domain(indoors, &room.name, ground)),
@@ -880,7 +917,9 @@ pub fn turbulent_wind(wind: &WindField, p: DVec3, turbulence: f32, time: f64) ->
 /// Run `secs` of sources and simulation at once (no bullets or blasts), e.g. so a demo
 /// starts with its smoke already built up. Volumes must exist (`SmokeDomains`).
 pub fn fast_forward(world: &mut World, secs: f32) {
-    let settings = world.resource::<SmokeSettings>().clone();
+    let settings = world
+        .resource::<SmokeSettings>()
+        .in_weather(world.resource::<WeatherState>());
     if !settings.enabled || secs <= 0.0 {
         return;
     }
@@ -900,7 +939,15 @@ pub fn fast_forward(world: &mut World, secs: f32) {
         world.resource_scope(|world, mut domains: Mut<SmokeDomains>| {
             let ground = world.resource::<Ground>();
             let indoors = world.resource::<Indoors>();
-            deposit(&mut domains, &settings, ground, indoors, ambient, puffs);
+            deposit(
+                &mut domains,
+                &settings,
+                ground,
+                indoors,
+                ambient,
+                puffs,
+                None,
+            );
             let wind = world.resource::<WindField>();
             let time = start + i as f64 * dt as f64;
             let wind_fn = |p: DVec3| turbulent_wind(wind, p, settings.turbulence, time);
@@ -1297,6 +1344,7 @@ pub fn step(
     if !settings.enabled {
         return;
     }
+    let settings = &settings.in_weather(&weather);
     let step = 1.0 / settings.sim_hz.clamp(1.0, 120.0);
     clock.acc += time.delta_secs();
     if clock.acc < step {
@@ -1441,6 +1489,55 @@ mod tests {
         let chimney = auto_domain(&settings, DVec3::ZERO, 0.2, &ground);
         assert_eq!(chimney.cell, wide.cell * 0.5);
         assert_eq!(chimney.dims, wide.dims);
+    }
+
+    #[test]
+    fn out_of_volumes_the_nearest_chimney_gets_one() {
+        let settings = SmokeSettings {
+            max_volumes: 2,
+            ..Default::default()
+        };
+        let (ground, indoors) = (Ground::default(), Indoors::default());
+        let focus = FocusPoints {
+            points: vec![DVec3::ZERO],
+        };
+        let mut domains = SmokeDomains::default();
+        let chimney = |x: f64| {
+            let e = SmokeEmission {
+                position: DVec3::new(x, 6.0, 0.0),
+                velocity: Vec3::Y,
+                radius: 0.15,
+                mass_kg: 0.001,
+                temperature_c: 100.0,
+                darkness: 0.3,
+            };
+            vec![(e, albedo_of(0.3), 0.0)]
+        };
+        let put = |d: &mut SmokeDomains, x: f64| {
+            deposit(
+                d,
+                &settings,
+                &ground,
+                &indoors,
+                10.0,
+                chimney(x),
+                Some(&focus),
+            );
+        };
+        put(&mut domains, 400.0);
+        put(&mut domains, 300.0);
+        assert_eq!(domains.list.len(), 2);
+        // A chimney by the player takes the farthest volume.
+        put(&mut domains, 10.0);
+        let mut xs: Vec<f64> = domains.list.iter().map(|d| d.domain.center().x).collect();
+        xs.sort_by(f64::total_cmp);
+        assert!(xs[0].abs() < 20.0 && (xs[1] - 300.0).abs() < 20.0, "{xs:?}");
+        // The far one doesn't take it back, nor does one about as far as the others.
+        put(&mut domains, 400.0);
+        put(&mut domains, 320.0);
+        let mut again: Vec<f64> = domains.list.iter().map(|d| d.domain.center().x).collect();
+        again.sort_by(f64::total_cmp);
+        assert_eq!(again, xs);
     }
 
     /// A step in the background lands as the same step on the spot would have, with what was

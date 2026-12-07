@@ -262,9 +262,8 @@ a cell a step, skips 4-cell bricks with no flame within its folds' reach and sto
 - Wood of other fires: only the campfire prop gives `FlameLines`; a brazier, a hearth, a
   crate or a pile of planks burns from a dome over it until it says where its wood lies,
   and its flames' feet are held still only in the simulation, not in the picture's folds.
-- Chimney plumes are faint: a few tenths of a gram of smoke a second spreads within a meter
-  or two over the smoke grid's cells, so the plume reads as a thin wisp over the chimney and
-  a haze down the wind, not the ribbon a still evening shows.
+- Chimney plumes read as a ribbon only in still air (smoke's `stable_air`): on a windy or
+  sunny day the billows still tear a hearth's thin smoke into puffs within a few meters.
 - Gas flames for wide fires (crowns, roofs, a whole grass front): they are sprites. It
   takes finer cells than a box of this size has, or detail added below the cells.
 - Flame volumes do not yet cast their own light (the fire's point lights do), throw the

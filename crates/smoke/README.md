@@ -16,14 +16,26 @@ shadowed volumes.
   one of cells half as big, so its plume is a ribbon, not a string of meter puffs. Where volumes
   overlap, smoke goes to the finest one, so a small fine box around a campfire (0.3 m) inside a
   meadow's coarse one keeps its thin wisp; volumes finer than 0.5 m also draw smaller billows
-  and erode thin smoke less.
+  and erode thin smoke less. At most `max_volumes` (8) are made round released smoke; past
+  that, one far from the player (30 m and half as far again as the new smoke) gives way to
+  smoke nearer them, so of a valley full of chimneys the ones in view smoke.
 - **It moves like smoke:** hot smoke rises (buoyancy from its temperature) and cools as it
   mixes; dense, cold smoke sinks and spreads along the ground. The air takes up the wind
   (`WindField`, sampled every few voxels), swirls (vorticity confinement), stays
   incompressible (a pressure solve: it flows around rather than piling up) and can't go into
   the ground. Smoke mixes outward a little (`diffusion_m2_s`), thins over minutes
   (`dissipation_secs`) and leaves through the open sides and top. Only the air around the
-  smoke is solved, so a big, mostly empty volume costs little.
+  smoke is solved, so a big, mostly empty volume costs little. Smoke is carried with a
+  second-order (MacCormack) step, limited so it never rings (`sharp_advection`): a plain
+  semi-Lagrangian step smears a thin plume a voxel wider every few steps, so a chimney's
+  ribbon thinned to nothing within a few meters; now it stays two to three times denser (the
+  limiter holds a small cloud back about a tenth against the wind; a wide one hardly).
+- **Still evenings:** the weather sets how stable the air is (`stable_air`, Pasquill classes
+  after Turner's table: sun below the horizon, a clear sky and under 3 m/s of wind is class
+  F). In stable air the eddies fall to a fifth, sub-grid mixing to a tenth (the wind's swing
+  is about 2° in class F against 12° on a fair day) and the drawn billows to a third, so a
+  chimney's smoke trails off down the wind as a long, smooth ribbon, as on a cold, still
+  night. Day, cloud and wind keep everything as it was.
 - **Sources:** `SmokeEmission` messages (fire sends them for burning ground and objects), the
   `smoke.emit` API, and `SmokeSource` components: a smoke grenade, a chimney, a steam vent,
   a signal flare. A source's `gas_m3_s` pushes the air outward, so a grenade's cloud billows
@@ -48,7 +60,7 @@ shadowed volumes.
   is blended so it stays smooth at any frame rate.
 - **Eddies in the wind:** the wind smoke feels has gusts that swing its direction too
   (`SmokeSettings::turbulence`, a share of the wind's speed; 0.3 by default, half that up and
-  down), about 14 m across, drifting with the wind and slowly changing. A fire's plume
+  down; less in stable air), about 14 m across, drifting with the wind and slowly changing. A fire's plume
   meanders, puffs and widens as it drifts instead of streaming off as a straight tube.
 - **Fog banks:** a `FogBank` on a `SmokeVolume` fills that volume's low ground with fog up to
   a level (`depth_m` above the lowest ground, with a soft top): valleys and hollows fill,
