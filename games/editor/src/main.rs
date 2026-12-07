@@ -48,6 +48,8 @@ mod materials;
 mod matrix;
 mod measure;
 mod models;
+mod mods;
+mod mods_ui;
 mod notices_ui;
 mod ojson;
 mod origins_ui;
@@ -208,6 +210,7 @@ fn main() {
             Some("factions") => shots::factions(dir),
             Some("worldmap") => shots::worldmap(dir),
             Some("journeys") => shots::journeys(dir),
+            Some("mods") => shots::mods(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

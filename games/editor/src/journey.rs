@@ -482,6 +482,40 @@ mod tests {
         );
     }
 
+    /// Every road's length, climb and steepest stretch on the baked ground:
+    /// `cargo test -p editor --release -- --ignored roads_report --nocapture`.
+    #[test]
+    #[ignore]
+    fn roads_report() {
+        let dir =
+            continent::dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"));
+        let src = Source::load(&dir).unwrap();
+        let (water, dry) = src.masks().unwrap();
+        let c = engine_continent::Continent::bake(src.spec.clone(), &water, &dry).unwrap();
+        for (i, road) in src.spec.roads.iter().enumerate() {
+            let r = Route {
+                points: road.points.clone(),
+                roads: vec![Some(i); road.points.len().saturating_sub(1)],
+                ..Default::default()
+            };
+            let s = samples(&r, src.spec.m_per_px, 100.0, |px| {
+                let p = c.to_world(glam::DVec2::from_array(px));
+                (c.height(p.x, p.y), false)
+            });
+            let st = stats(&s);
+            println!(
+                "{:<16} {:>5.1} km  up {:>5.0} m  high {:>5.0} m  steepest {:>4.0}% at km {:>4.1}  >12%: {:.1} km",
+                road.id,
+                st.length_m / 1000.0,
+                st.up_m,
+                st.high_m,
+                st.steepest.abs() * 100.0,
+                st.steepest_at_m / 1000.0,
+                st.cart_steep_m / 1000.0
+            );
+        }
+    }
+
     #[test]
     fn the_bell_road_is_forty_km() {
         let dir =

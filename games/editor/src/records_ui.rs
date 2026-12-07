@@ -68,6 +68,8 @@ pub enum View {
     Factions,
     /// The great continent: regions, their ground and levels, over the painted map.
     World,
+    /// The plugins in load order: what each adds, changes and deletes, and who wins.
+    Mods,
 }
 
 /// A record's fields in each file that names it (None: the file says nothing of it).
@@ -137,6 +139,7 @@ pub struct RecordsTab {
     pub balance: crate::balance_ui::BalanceState,
     pub places_map: crate::places_ui::PlacesState,
     pub world_map: crate::continent_ui::WorldState,
+    pub mods: crate::mods_ui::ModsState,
     pub standins: crate::standins_ui::StandinsState,
     /// The origin editor's "Try it" picks, and the origin the keepsake editor tries.
     pub try_state: crate::creation_ui::TryState,
@@ -187,6 +190,7 @@ impl Default for RecordsTab {
             balance: Default::default(),
             places_map: Default::default(),
             world_map: Default::default(),
+            mods: Default::default(),
             standins: Default::default(),
             try_state: Default::default(),
             try_origin: String::new(),
@@ -391,6 +395,7 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             View::StandIns => crate::standins_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             View::Factions => crate::factions_ui::panel(ui, &catalog, &mut tab, &mut acts),
             View::World => crate::continent_ui::panel(ui, world, &mut tab),
+            View::Mods => crate::mods_ui::panel(ui, world, &catalog, &mut tab, &mut acts),
             view => table(ui, &catalog, &mut tab, &view, &mut acts),
         });
 
@@ -694,6 +699,16 @@ fn sidebar(ui: &mut egui::Ui, catalog: &Catalog, tab: &mut RecordsTab, acts: &mu
     {
         acts.push(Act::Show(View::World));
     }
+    if ui
+        .selectable_label(tab.view == View::Mods, RichText::new("🔌  Mods").size(14.0))
+        .on_hover_text(
+            "The plugins in load order: what each adds, changes and deletes, which edits \
+             change nothing, and where two plugins disagree",
+        )
+        .clicked()
+    {
+        acts.push(Act::Show(View::Mods));
+    }
 
     ui.add_space(14.0);
     ui.label(RichText::new("LOAD ORDER").small().color(theme::TEXT_DIM))
@@ -777,7 +792,8 @@ fn rows<'a>(catalog: &'a Catalog, view: &View, search: &str) -> Vec<&'a Rec> {
         | View::Places
         | View::StandIns
         | View::Factions
-        | View::World => Vec::new(),
+        | View::World
+        | View::Mods => Vec::new(),
     };
     out.retain(|r| matches_search(r, search));
     out
@@ -811,7 +827,8 @@ fn table(
         | View::Places
         | View::StandIns
         | View::Factions
-        | View::World => (String::new(), None),
+        | View::World
+        | View::Mods => (String::new(), None),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(17.0).strong());

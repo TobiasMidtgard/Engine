@@ -3837,6 +3837,134 @@ pub fn worldmap(dir: impl Into<PathBuf>) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// Writes `lines` as the stage's `plugins/load_order.txt`, then reloads the records.
+fn mods_order(lines: &'static [&'static str]) -> Step {
+    use crate::records_ui::Act;
+    Step::Do(Box::new(move |world, _| {
+        let root = crate::records::records_root(world);
+        let _ = std::fs::write(
+            root.join("plugins/load_order.txt"),
+            lines.iter().map(|l| format!("{l}\n")).collect::<String>(),
+        );
+        if let Some(mut tab) = world.get_resource_mut::<crate::records_ui::RecordsTab>() {
+            tab.pending.push(Act::Reload);
+        }
+    }))
+}
+
+/// Round 45: Records › 🔌 Mods, the plugins in load order and what each does to the game.
+pub fn mods(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::records_ui::{Act, View};
+    use serde_json::json;
+    let pick = |file: &'static str| {
+        records_do(move |tab| {
+            tab.mods.selected = Some(format!("plugins/{file}"));
+            tab.pending.push(Act::Show(View::Mods));
+        })
+    };
+    let steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            editor.icons = false;
+            real_records_stage(
+                world,
+                &[
+                    (
+                        "harder_arrows.json",
+                        json!({"kind": "item", "records": [
+                            {"id": "arrow", "value_chits": 2},
+                            {"id": "bodkin_arrow", "value_chits": 3, "stack": 999},
+                            {"id": "broadhead_arrow", "effect": "Wounds bleed"},
+                            {"id": "fletchers_knife", "name": "Fletcher's knife",
+                             "category": "tool", "type": "Knife", "weight_kg": 0.2,
+                             "value_chits": 8, "rarity": "Common"},
+                        ]}),
+                    ),
+                    (
+                        "cheap_market.json",
+                        json!({"kind": "item", "records": [
+                            {"id": "arrow", "value_chits": 4},
+                            {"id": "boots", "value_chits": 4},
+                        ]}),
+                    ),
+                    (
+                        "tidy_people.json",
+                        json!({"kind": "person", "records": [
+                            {"id": "ostrow", "role": "Shepherd"},
+                            {"id": "innkeeper", "name": "Wenna Kell"},
+                            {"id": "old_miller", "delete": true},
+                        ]}),
+                    ),
+                    (
+                        "night_market.json",
+                        json!({"kind": "item", "records": [
+                            {"id": "boots", "value_chits": 9},
+                        ]}),
+                    ),
+                ],
+            );
+            let root = crate::records::records_root(world);
+            let _ = std::fs::write(
+                root.join("plugins/old_overhaul.json"),
+                "{\"kind\": \"item\", \"records\": [{\"id\": \"arrow\", \"stack\": 50}]}\n",
+            );
+            world.insert_resource(EditorDock(egui_dock::DockState::new(vec![
+                Tab::Records,
+                Tab::Viewport,
+            ])));
+        })),
+        mods_order(&[
+            "# Plugins load in this order after the game's records.",
+            "harder_arrows.json",
+            "cheap_market.json",
+            "tidy_people.json",
+            "# night_market.json",
+        ]),
+        Step::Wait(10),
+        records_do(|tab| {
+            tab.pending
+                .push(Act::Show(View::File("plugins/harder_arrows.json".into())));
+        }),
+        Step::Wait(30),
+        Step::Shot("248_before_a_plugin_is_a_list_of_records"),
+        pick("harder_arrows.json"),
+        Step::Wait(30),
+        Step::Shot("249_what_harder_arrows_does_to_the_game"),
+        pick("tidy_people.json"),
+        Step::Wait(20),
+        Step::Shot("250_a_delete_of_nothing_and_a_no_op_name"),
+        // Cleaned with one press: the no-op edits leave the file, the rest stays as written.
+        Step::Do(Box::new(|world, _| {
+            let root = crate::records::records_root(world);
+            if let Some(mut tab) = world.get_resource_mut::<crate::records_ui::RecordsTab>() {
+                let file = "plugins/harder_arrows.json";
+                if let Some(r) = tab.mods.report(file) {
+                    let done = crate::mods_ui::clean_file(&root, file, &r);
+                    tab.mods.status = Some(match done {
+                        Ok(()) => (format!("Cleaned {file}"), false),
+                        Err(e) => (e, true),
+                    });
+                }
+                tab.mods.selected = Some(file.into());
+                tab.pending.push(Act::Reload);
+            }
+        })),
+        Step::Wait(30),
+        Step::Shot("251_harder_arrows_cleaned"),
+        // Moved below the cheap market: now its arrow price wins.
+        mods_order(&[
+            "# Plugins load in this order after the game's records.",
+            "cheap_market.json",
+            "harder_arrows.json",
+            "tidy_people.json",
+            "night_market.json",
+        ]),
+        pick("cheap_market.json"),
+        Step::Wait(30),
+        Step::Shot("252_reordered_and_the_night_market_on"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
 /// Round 44: journeys on the World map (the Bell Road's days, hours and climbs).
 pub fn journeys(dir: impl Into<PathBuf>) -> ShotScript {
     use crate::continent_ui::Mode;
