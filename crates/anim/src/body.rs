@@ -865,6 +865,7 @@ fn person(request: &BodyRequest) -> (Option<HumanModel>, Outfit) {
                     walk: clip("walk_neutral_01"),
                     run: clip("run_neutral_01"),
                     moves: crate::demo::moves("m"),
+                    height: request.height,
                     ..HumanModel::new(p)
                 }
             });

@@ -26,6 +26,7 @@ use engine_world::animation::BodyRequest;
 use serde::{Deserialize, Serialize};
 
 use crate::animator::{AnimationLibrary, AnimatorSettings};
+use crate::autorig;
 use crate::face::Face;
 use crate::muscle::{MorphWeights, MuscleRig};
 use crate::procedural::spring::SpringChains;
@@ -37,7 +38,10 @@ use crate::build::humanoid::Locomotion;
 use crate::build::sdf::{MuscleShape, add_muscle_morphs};
 use crate::clip::{AnimationClip, BoneTrack, ClipBinding};
 use crate::ik::FootIk;
-use crate::import::{ImportOptions, ImportedMaterial, ImportedModel, import_clips, import_gltf};
+use crate::import::{
+    ImportOptions, ImportedClipInfo, ImportedMaterial, ImportedModel, import_clips, import_gltf,
+    import_skeleton,
+};
 use crate::motion::MotionDatabase;
 use crate::procedural::spring::SpringChainDef;
 use crate::retarget::{HandRig, RetargetMap};
@@ -54,6 +58,10 @@ pub struct HumanCharacter {
     /// The character's own skeleton, which its mesh is skinned to.
     pub target: Arc<Skeleton>,
     pub map: RetargetMap,
+    /// Whether Biped clip files play on its own bones (a Biped model, posed like the clips).
+    /// A model whose bones were renamed or made ([`crate::autorig`]) reads them through the
+    /// skeleton in each clip file instead.
+    pub rigged_like_clips: bool,
     pub mesh: SkinnedMesh,
     pub materials: Vec<ImportedMaterial>,
     pub images: Vec<Image>,
@@ -133,6 +141,30 @@ pub fn biped_map() -> RetargetMap {
     }
 }
 
+/// [`biped_map`] cut to the bones `target` has: rigs from generators and other tools may
+/// lack toes, the middle spine bone or fingers (a hand with any finger missing keeps its
+/// fingers still). Errors name a missing body bone.
+pub fn biped_map_for(target: &Skeleton) -> Result<RetargetMap, String> {
+    let mut map = biped_map();
+    let has = |b: &str| target.index_of(b).is_some();
+    for (_, t) in &map.bones {
+        if !has(t) && !t.ends_with("Toe0") {
+            return Err(format!("no Biped bone {t} (not a Biped rig?)"));
+        }
+    }
+    map.bones.retain(|(_, t)| has(t));
+    map.between
+        .retain(|(b, from, to, _)| has(b) && has(from) && has(to));
+    for hand in &mut map.hands {
+        for chain in &mut hand.fingers {
+            chain.retain(|b| has(b));
+        }
+    }
+    map.hands
+        .retain(|hand| hand.fingers.iter().all(|chain| !chain.is_empty()));
+    Ok(map)
+}
+
 /// Prepare a Biped-rigged model (see the module docs). `name` names the logic skeleton
 /// (`humanoid.<name>`).
 pub fn from_biped(name: &str, model: ImportedModel) -> Result<HumanCharacter, String> {
@@ -144,12 +176,7 @@ pub fn from_biped(name: &str, model: ImportedModel) -> Result<HumanCharacter, St
         ..
     } = model;
     let target = Arc::new(skeleton);
-    let map = biped_map();
-    for (_, t) in &map.bones {
-        if target.index_of(t).is_none() {
-            return Err(format!("{name}: no Biped bone {t} (not a Biped rig?)"));
-        }
-    }
+    let map = biped_map_for(&target).map_err(|e| format!("{name}: {e}"))?;
     let at = |bone: &str| target.rest_model[target.bone(bone)].t;
 
     // Hair cards hanging behind the head become the ponytail.
@@ -195,6 +222,7 @@ pub fn from_biped(name: &str, model: ImportedModel) -> Result<HumanCharacter, St
         logic,
         target,
         map,
+        rigged_like_clips: true,
         mesh,
         materials,
         images,
@@ -222,19 +250,16 @@ pub fn add_locomotion(
         if path.is_empty() {
             continue;
         }
-        let file = Path::new(path);
-        let bytes = std::fs::read(file).map_err(|e| format!("{path}: {e}"))?;
         let options = ImportOptions {
             in_place_bone: Some("Bip01".into()),
             ..Default::default()
         };
-        let (clips, info) = import_clips(&bytes, file.parent(), &c.target, 1.0, &options)
-            .map_err(|e| format!("{path}: {e}"))?;
-        let (Some(clip), Some(info)) = (clips.first(), info.first()) else {
+        let name = format!("{}/{role}", c.logic.name);
+        let Some((mut clip, info)) =
+            clip_onto(c, &retargeter, path, &options, &name).map_err(|e| format!("{path}: {e}"))?
+        else {
             continue;
         };
-        let name = format!("{}/{role}", c.logic.name);
-        let mut clip = retargeter.clip_to_source(&c.logic, clip, &name, &["hips"]);
         clip.looping = true;
         face_forward(&mut clip, &c.logic);
         if role == "idle" {
@@ -274,40 +299,28 @@ pub fn add_locomotion(
 /// `footstep` events where a foot comes down. Files that fail to load are skipped with a
 /// warning; with none left the character keeps its blended locomotion.
 pub fn add_motion_matching(c: &mut HumanCharacter, files: &[String]) -> Result<(), String> {
-    let Some(motion) = c.locomotion.as_mut() else {
+    let Some(idle) = c.locomotion.as_ref().map(|m| m.idle.clone()) else {
         return Ok(());
     };
     let retargeter = Retargeter::new(&c.logic, c.target.clone(), &c.map)?;
     let mut clips: Vec<AnimationClip> = c
         .clips
         .iter()
-        .filter(|clip| clip.name == motion.idle)
+        .filter(|clip| clip.name == idle)
         .cloned()
         .collect();
     for path in files {
         let file = Path::new(path);
-        let loaded = std::fs::read(file)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| {
-                import_clips(
-                    &bytes,
-                    file.parent(),
-                    &c.target,
-                    1.0,
-                    &ImportOptions::default(),
-                )
-            });
-        let clip = match loaded {
-            Ok((clips, _)) if !clips.is_empty() => clips.into_iter().next().unwrap(),
-            Ok(_) => continue,
+        let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("move");
+        let name = format!("{}/move/{stem}", c.logic.name);
+        let mut clip = match clip_onto(c, &retargeter, path, &ImportOptions::default(), &name) {
+            Ok(Some((clip, _))) => clip,
+            Ok(None) => continue,
             Err(e) => {
                 tracing::warn!("motion matching: skipping {path}: {e}");
                 continue;
             }
         };
-        let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("move");
-        let name = format!("{}/move/{stem}", c.logic.name);
-        let mut clip = retargeter.clip_to_source(&c.logic, &clip, &name, &["hips"]);
         drop_reset_key(&mut clip);
         // Cycles of a walk or run at one pace loop; starts, stops and turns play once.
         clip.looping = ["_neutral_", "_slow_", "_fast_"]
@@ -329,9 +342,61 @@ pub fn add_motion_matching(c: &mut HumanCharacter, files: &[String]) -> Result<(
     }
     let name = format!("{}/motion", c.logic.name);
     let db = MotionDatabase::build(&name, &c.logic, &clips)?;
-    motion.motion = name;
+    if let Some(motion) = c.locomotion.as_mut() {
+        motion.motion = name;
+    }
     c.motion = Some(db);
     Ok(())
+}
+
+/// The first clip of a Biped-rigged clip file, converted onto `c`'s humanoid as `name` with the
+/// hips' travel. A model rigged like the clips reads them through its own bones (`own`); any
+/// other through the skeleton in the clip file, its travel scaled from that skeleton's hip
+/// height to this body's (so strides fit the legs; the clip's speed scales the same).
+fn clip_onto(
+    c: &HumanCharacter,
+    own: &Retargeter,
+    path: &str,
+    options: &ImportOptions,
+    name: &str,
+) -> Result<Option<(AnimationClip, ImportedClipInfo)>, String> {
+    let file = Path::new(path);
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    if c.rigged_like_clips {
+        let (clips, info) = import_clips(&bytes, file.parent(), &c.target, 1.0, options)?;
+        return Ok(clips
+            .first()
+            .zip(info.into_iter().next())
+            .map(|(clip, info)| (own.clip_to_source(&c.logic, clip, name, &["hips"]), info)));
+    }
+    let rig = import_skeleton(&bytes, file.parent(), options)?;
+    let map = biped_map_for(&rig)?;
+    let hips = |s: &Skeleton, bone: &str| s.index_of(bone).map(|b| s.rest_model[b].t.y);
+    let theirs = hips(&rig, "Bip01 Pelvis").unwrap_or(1.0).max(0.1);
+    let ours = hips(&c.logic, "hips").unwrap_or(theirs);
+    let rig = Arc::new(rig);
+    let (clips, info) = import_clips(&bytes, file.parent(), &rig, 1.0, options)?;
+    let through = Retargeter::new(&c.logic, rig, &map)?;
+    let k = ours / theirs;
+    // The hips' track is in the root's frame; scale where they stand in the model.
+    let root = c
+        .logic
+        .index_of("hips")
+        .and_then(|h| c.logic.parents[h])
+        .map_or(Xf::IDENTITY, |r| c.logic.rest_model[r as usize]);
+    Ok(clips
+        .first()
+        .zip(info.into_iter().next())
+        .map(|(clip, mut info)| {
+            let mut clip = through.clip_to_source(&c.logic, clip, name, &["hips"]);
+            for t in clip.tracks.iter_mut().filter(|t| t.bone == "hips") {
+                for v in &mut t.translation.values {
+                    *v = root.inverse().transform_point(root.transform_point(*v) * k);
+                }
+            }
+            info.speed *= k;
+            (clip, info)
+        }))
 }
 
 /// Rocketbox's root-motion takes end on a key that jumps back to the first frame (the take's
@@ -980,6 +1045,9 @@ pub struct HumanModel {
     /// Motion-capture moves that keep their root motion (starts, stops, turns), searched by
     /// motion matching on top of the idle, walk and run (see [`add_motion_matching`]).
     pub moves: Vec<String>,
+    /// Standing height for a model that isn't Biped-rigged (a generated one), meters; `None`
+    /// gives [`GENERATED_HEIGHT`]. Biped models keep their own size unless it is set.
+    pub height: Option<f32>,
 }
 
 impl HumanModel {
@@ -998,12 +1066,13 @@ impl HumanModel {
     /// Identifies what gets loaded (the model and its clips).
     fn key(&self) -> String {
         format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}",
             self.path,
             self.idle,
             self.walk,
             self.run,
-            self.moves.join(",")
+            self.moves.join(","),
+            self.height.map_or(String::new(), |h| format!("{h:.3}"))
         )
     }
 }
@@ -1070,14 +1139,19 @@ pub struct AppliedHumanModel(pub String);
 
 /// Load and prepare a [`HumanModel`]: the model file and its clips (blocking).
 pub fn load_human(model: &HumanModel) -> Result<HumanCharacter, String> {
-    let mut c = load_human_file(&model.path)?;
+    let mut c = load_human_file_sized(&model.path, model.height)?;
     add_locomotion(&mut c, &model.idle, &model.walk, &model.run)?;
     add_motion_matching(&mut c, &model.moves)?;
     Ok(c)
 }
 
-/// Load and prepare a Biped-rigged model file (blocking).
+/// Load and prepare a person's model file (blocking); see [`import_person`].
 pub fn load_human_file(path: &str) -> Result<HumanCharacter, String> {
+    load_human_file_sized(path, None)
+}
+
+/// [`load_human_file`] at a standing height (meters) for a model that isn't Biped-rigged.
+pub fn load_human_file_sized(path: &str, height: Option<f32>) -> Result<HumanCharacter, String> {
     let file = Path::new(path);
     let bytes = std::fs::read(file).map_err(|e| format!("{path}: {e}"))?;
     let name = file
@@ -1085,16 +1159,101 @@ pub fn load_human_file(path: &str) -> Result<HumanCharacter, String> {
         .and_then(|s| s.to_str())
         .unwrap_or("person")
         .to_string();
-    let model = import_gltf(
-        &bytes,
-        file.parent(),
-        &ImportOptions {
-            name: name.clone(),
-            ..Default::default()
-        },
-    )
-    .map_err(|e| format!("{path}: {e}"))?;
-    from_biped(&name, model)
+    let (model, native) =
+        import_person(&bytes, file.parent(), &name, height).map_err(|e| format!("{path}: {e}"))?;
+    let mut c = from_biped(&name, model)?;
+    c.rigged_like_clips = native;
+    Ok(c)
+}
+
+/// Standing height given to a person whose file doesn't say how tall it is (3D generators
+/// export at any scale), meters.
+pub const GENERATED_HEIGHT: f32 = 1.75;
+
+/// Where the head bone (the top of the neck) sits, as a share of standing height: 0.87 to
+/// 0.89 on the scanned people and Mixamo rigs.
+const HEAD_HEIGHT: f32 = 0.875;
+
+/// Import a person, whatever made it, as a Biped-rigged model facing −Z:
+/// - a Biped rig (Rocketbox, 3ds Max) as it is;
+/// - a rig from a generator or another tool (Tripo, Mixamo, VRM, Unreal, Unity) with its bones
+///   renamed ([`autorig::biped_names`]), turned to face −Z by where its arms are;
+/// - anything else, unrigged (Hunyuan3D, Tripo without rigging, any static mesh) or with
+///   bones that don't read as a body, turned by its shape ([`autorig::facing`]) and rigged
+///   ([`autorig::humanoid`]).
+///
+/// Models that aren't Biped rigs are scaled to stand `height` tall (default
+/// [`GENERATED_HEIGHT`]) to the top of the head, judged from where the head bone sits.
+/// Returns the model and whether it is a Biped rig of its own (posed like Biped clips).
+pub fn import_person(
+    bytes: &[u8],
+    base: Option<&Path>,
+    name: &str,
+    height: Option<f32>,
+) -> Result<(ImportedModel, bool), String> {
+    let import = |yaw_deg: f32, height: Option<f32>| {
+        import_gltf(
+            bytes,
+            base,
+            &ImportOptions {
+                name: name.into(),
+                yaw_deg,
+                height,
+                ..Default::default()
+            },
+        )
+    };
+    let glb_yaw = ImportOptions::default().yaw_deg;
+    let mut model = import(glb_yaw, None)?;
+    let s = &model.skeleton;
+    if s.index_of("Bip01 Pelvis").is_some() && s.index_of("Bip01 L UpperArm").is_some() {
+        if height.is_none() {
+            return Ok((model, true));
+        }
+        return Ok((import(glb_yaw, height)?, true));
+    }
+    let height = height.unwrap_or(GENERATED_HEIGHT);
+    let rigged = autorig::biped_names(&mut model);
+    let turn = match &rigged {
+        // The right shoulder goes to +X.
+        Ok(_) => {
+            let s = &model.skeleton;
+            let at = |b: &str| s.rest_model[s.bone(b)].t;
+            let side = at("Bip01 R UpperArm") - at("Bip01 L UpperArm");
+            side.z.atan2(side.x).to_degrees()
+        }
+        Err(why) => {
+            tracing::info!("{name}: rigging it ({why})");
+            let positions: Vec<Vec3> = model.mesh.vertices.iter().map(|v| v.position).collect();
+            autorig::facing(&positions)
+        }
+    };
+    // Sized by the head (where it sits on the neck), not the top of the mesh, which may be a
+    // hat, a hairdo or a raised staff: first as tall as asked, then corrected.
+    let rig = |model: &mut ImportedModel| -> Result<(), String> {
+        match &rigged {
+            Ok(_) => autorig::biped_names(model).map(|_| ()),
+            Err(_) => autorig::humanoid(model).map(|_| ()),
+        }
+    };
+    let mut model = import(glb_yaw + turn, Some(height))?;
+    rig(&mut model)?;
+    let sole = model
+        .mesh
+        .vertices
+        .iter()
+        .map(|v| v.position.y)
+        .fold(f32::MAX, f32::min);
+    let head = {
+        let s = &model.skeleton;
+        s.rest_model[s.bone("Bip01 Head")].t.y - sole
+    };
+    let k = HEAD_HEIGHT * height / head.max(0.1);
+    if (k - 1.0).abs() > 0.01 {
+        model = import(glb_yaw + turn, Some(height * k))?;
+        rig(&mut model)?;
+    }
+    Ok((model, false))
 }
 
 /// Put a prepared character into the world: textures, mesh, fitted skeleton, retargeter.

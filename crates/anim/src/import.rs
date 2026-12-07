@@ -245,21 +245,31 @@ pub fn import_gltf(
     let nodes = Nodes::new(&d.doc);
     let rest_globals = nodes.globals(&nodes.local);
 
-    // The skin, and every node that is a joint or an ancestor of one: that's the skeleton.
-    let skin = d
-        .doc
-        .skins()
-        .next()
-        .ok_or("the file has no skin (no skeleton to animate)")?;
-    let joint_nodes: Vec<usize> = skin.joints().map(|j| j.index()).collect();
+    // The skin, and every node that is a joint or an ancestor of one: that's the skeleton. A
+    // file with no skin (an unrigged model, as 3D generators make them) gets the nodes that
+    // carry its meshes, each mesh riding rigidly on its node, for an auto-rigger to replace
+    // ([`crate::autorig`]).
+    let skin = d.doc.skins().next();
+    let joint_nodes: Vec<usize> = skin
+        .as_ref()
+        .map_or_else(Vec::new, |s| s.joints().map(|j| j.index()).collect());
     let mut in_skeleton = vec![false; nodes.parent.len()];
     for &j in &joint_nodes {
         for a in nodes.ancestors_and_self(j) {
             in_skeleton[a] = true;
         }
     }
-    let reader = skin.reader(|b| Some(&d.buffers[b.index()]));
-    let ibms: Vec<Mat4> = match reader.read_inverse_bind_matrices() {
+    if skin.is_none() {
+        for node in d.doc.nodes().filter(|n| n.mesh().is_some()) {
+            for a in nodes.ancestors_and_self(node.index()) {
+                in_skeleton[a] = true;
+            }
+        }
+    }
+    let ibms: Vec<Mat4> = match skin.as_ref().and_then(|s| {
+        s.reader(|b| Some(&d.buffers[b.index()]))
+            .read_inverse_bind_matrices()
+    }) {
         Some(it) => it.map(|m| Mat4::from_cols_array_2d(&m)).collect(),
         None => vec![Mat4::IDENTITY; joint_nodes.len()],
     };
@@ -278,7 +288,9 @@ pub fn import_gltf(
     let mut prims: Vec<Prim> = Vec::new();
     for node in d.doc.nodes() {
         let Some(mesh) = node.mesh() else { continue };
-        let skinned = node.skin().is_some_and(|s| s.index() == skin.index());
+        let skinned = node
+            .skin()
+            .is_some_and(|s| skin.as_ref().is_some_and(|k| s.index() == k.index()));
         // A rigid mesh rides on its nearest skeleton ancestor.
         let rigid_bone = if skinned {
             None
@@ -365,7 +377,7 @@ pub fn import_gltf(
         }
     }
     if prims.is_empty() {
-        return Err("the skin has no triangle meshes".into());
+        return Err("the file has no triangle meshes".into());
     }
 
     // Skin matrices at the rest pose: where each vertex sits in scene space.
@@ -576,6 +588,41 @@ pub fn import_gltf(
         clip_info,
         unit_scale: scale,
     })
+}
+
+/// The skeleton of a file's node tree, every node a bone, at `options.scale` and
+/// `options.yaw_deg` (as [`import_clips`] reads the file's animations): the rig of an
+/// animation file that carries no mesh, to read its clips through.
+pub fn import_skeleton(
+    bytes: &[u8],
+    base: Option<&Path>,
+    options: &ImportOptions,
+) -> Result<Skeleton, String> {
+    let d = open(bytes, base)?;
+    let nodes = Nodes::new(&d.doc);
+    let globals = nodes.globals(&nodes.local);
+    let conv = Convert {
+        yaw: Quat::from_rotation_y(options.yaw_deg.to_radians()),
+        scale: options.scale,
+    };
+    let rigid: Vec<Xf> = globals.iter().map(|g| conv.rigid(g)).collect();
+    let bones = (0..nodes.parent.len())
+        .map(|i| {
+            let (parent, rest) = match nodes.parent[i] {
+                Some(p) => (
+                    Some(nodes.names[p].clone()),
+                    rigid[p].inverse().mul(&rigid[i]),
+                ),
+                None => (None, rigid[i]),
+            };
+            BoneDef {
+                name: nodes.names[i].clone(),
+                parent,
+                rest,
+            }
+        })
+        .collect();
+    Skeleton::new(&options.name, bones)
 }
 
 /// Import the animations of a file onto an existing skeleton (matched by bone name). Use the

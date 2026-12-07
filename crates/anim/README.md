@@ -168,6 +168,19 @@ compresses and stretches.
   ponytail spring chain, and optional motion-capture idle, walk and run replace the
   generated ones. Files load on background threads; until then the person keeps its
   generated body.
+- **People from 3D generators (Tripo, Hunyuan3D) and other tools.** `HumanModel` (and a
+  `BodyRequest` with a model path) takes any person file, not only Biped rigs
+  (`character::import_person`). A rig from Tripo's rigging, Mixamo, VRM, Unreal, Unity or
+  Blender has its bones recognized by name (`mixamorig:LeftForeArm`, `L_Forearm`,
+  `lowerarm_l`, `J_Bip_L_LowerArm`...) and keeps its own skin weights; missing toes or
+  fingers are fine. A model with no bones (Hunyuan3D, Tripo without rigging, any static
+  mesh) is rigged by `autorig::humanoid`: joints found from the body's shape in a T- or
+  A-pose (within 4% of standing height on our scans), the mesh bound by geodesic voxel
+  binding (bone distances measured inside the body, so an arm at the hip doesn't drag the
+  hip). Either way the model is turned to face forward (generators export facing +X or +Z)
+  and sized by where its head sits, so hats and staffs don't shrink it (default 1.75 m).
+  Biped clip files play on these models through each clip file's own skeleton, strides
+  scaled to the legs. `generated_shots` renders them (`lineup`, `film`, `probe`).
 - **Directions and blows.** People blend by `heading` (where they move relative to where
   they face, positive left): walking ahead, sidestepping (stance widened so the feet never
   cross) and backpedalling, jogging and running sideways (hips turned into the run) and

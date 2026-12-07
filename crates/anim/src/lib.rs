@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod animator;
 pub mod attach;
+pub mod autorig;
 pub mod body;
 pub mod build;
 pub mod bvh;
