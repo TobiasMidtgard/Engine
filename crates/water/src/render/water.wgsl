@@ -1307,8 +1307,10 @@ const ROLL_GRAIN_M: f32 = 0.006;
 // Fronts under `TUMBLE_FROM_M` high stand as their bank alone; water that neither runs at
 // `TUMBLE_FROM_MS` nor slopes by `TUMBLE_FROM_SLOPE` (over twice `TUMBLE_LOOK_M`) has no
 // front; and a front tumbles only where it has broken (`swash_white` there or the foam
-// behind it from `TUMBLE_FROM_WHITE`, wholly at `TUMBLE_FULL_WHITE`). (x and z push, lift,
-// height over the foot.)
+// behind it from `TUMBLE_FROM_WHITE`, wholly at `TUMBLE_FULL_WHITE`). Its froth is whole
+// from the foot to a little behind the crest (where fewer than `TUMBLE_BACK_FROM` of the
+// looks ahead still find the foot it has thinned out). (x and z push, lift, height over the
+// foot where the froth is whole.)
 const TUMBLE_FROM_M: f32 = 0.1;
 const TUMBLE_REACH_M: f32 = 1.2;
 const TUMBLE_PUSH: f32 = 0.85;
@@ -1321,6 +1323,7 @@ const TUMBLE_FROM_SLOPE: f32 = 0.2;
 const TUMBLE_LOOK_M: f32 = 0.25;
 const TUMBLE_FROM_WHITE: f32 = 0.25;
 const TUMBLE_FULL_WHITE: f32 = 0.6;
+const TUMBLE_BACK_FROM: f32 = 0.6;
 // A front this far over its foot is all tumbling froth, and this far over it is lit as the
 // pushed mesh faces; and how much of its height over the foot its froth's pattern is laid
 // out ahead by (`froth_shift`: none at the foot, so the froth on the water ahead of it and
@@ -1400,7 +1403,11 @@ fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
     // The crest stands over the water behind it (a roll's head), higher and lower from
     // lobe to lobe.
     let lift = (TUMBLE_HEAD * front + TUMBLE_LIFT * (0.6 * lobe + 0.4 * lump)) * over * front * broken;
-    return vec4<f32>(dir.x * far, lift, dir.y * far, over * front * broken);
+    // The froth is whole on the face and the crest; behind the crest it thins out within
+    // half a meter to the torn rafts a bore leaves (white all the way back, a bore seen
+    // from across the cove was a slab of plaster).
+    let whole_froth = smoothstep(TUMBLE_BACK_FROM, 1.0, front);
+    return vec4<f32>(dir.x * far, lift, dir.y * far, over * front * whole_froth * broken);
 }
 
 // Froth's big bubbles: the cell one stands in (m; it is 0.4 to 0.9 of that wide), how steep
