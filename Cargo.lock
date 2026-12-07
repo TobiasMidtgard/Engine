@@ -4368,6 +4368,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "road_shots"
+version = "0.1.0"
+dependencies = [
+ "engine_continent",
+ "engine_core",
+ "engine_foliage",
+ "engine_render",
+ "engine_terrain",
+ "engine_world",
+]
+
+[[package]]
 name = "robust"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
