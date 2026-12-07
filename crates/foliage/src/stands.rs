@@ -7,7 +7,7 @@
 //! field tens of meters across rather than a coin per tree.
 
 use engine_core::math::noise::fbm2;
-use engine_world::{StandKind, StandMix};
+use engine_world::{Biome, StandKind, StandMix};
 
 use crate::far_woods::FarTree;
 
@@ -68,10 +68,14 @@ pub(crate) fn pick(mix: &StandMix, x: f64, z: f64, stand_roll: f32, tree_roll: f
         }
         chosen
     };
-    let trees = canopy(kind);
-    // The commonest tree takes the middle of the noise's range, where it spends the most
-    // time, and the rarer ones the two tails, so they come as groves rather than scattered.
-    let n = fbm2(x / GROVE_M, z / GROVE_M, 0x5a7d ^ kind as u64, 3, 2.0, 0.5);
+    grove(canopy(kind), x, z, 0x5a7d ^ kind as u64, tree_roll)
+}
+
+/// One of `trees` (shares summing to 1, the commonest first) at world `x`, `z`: the commonest
+/// takes the middle of a grove noise's range, where it spends the most time, and the rarer ones
+/// the two tails, so they come as groves rather than scattered.
+fn grove(trees: &[(FarTree, f32)], x: f64, z: f64, salt: u64, tree_roll: f32) -> FarTree {
+    let n = fbm2(x / GROVE_M, z / GROVE_M, salt, 3, 2.0, 0.5);
     let u = (0.5 + SPREAD * n + 0.15 * (tree_roll - 0.5)).clamp(0.0, 0.9999);
     let (rest, common) = (&trees[1..], trees[0]);
     let low = rest.iter().step_by(2).rev();
@@ -84,6 +88,87 @@ pub(crate) fn pick(mix: &StandMix, x: f64, z: f64, stand_roll: f32, tree_roll: f
         }
     }
     common.0
+}
+
+/// The canopy trees of a country and their shares (summing to 1), most common first; `None`
+/// where the stand mix decides (the temperate valley's woods).
+pub(crate) fn regional_canopy(biome: Biome) -> Option<&'static [(FarTree, f32)]> {
+    use FarTree::*;
+    Some(match biome {
+        Biome::Temperate => return None,
+        // Pine and oak hill woods (the wiki's Bell Foothills).
+        Biome::Foothills => &[
+            (Pine, 0.42),
+            (Oak, 0.3),
+            (Spruce, 0.12),
+            (Birch, 0.1),
+            (Larch, 0.06),
+        ],
+        // Larch and spruce spires up to the tree line, crooked mountain birch above.
+        Biome::Alpine => &[
+            (Larch, 0.4),
+            (Spruce, 0.32),
+            (MountainBirch, 0.18),
+            (Pine, 0.1),
+        ],
+        // Old broadleaf forest: beech halls, maples that flame in autumn, oaks.
+        Biome::OldForest => &[
+            (Beech, 0.36),
+            (SugarMaple, 0.28),
+            (Oak, 0.24),
+            (Spruce, 0.07),
+            (Birch, 0.05),
+        ],
+        // Flooded carr: alder and willow, birch on the hummocks.
+        Biome::MarshWood => &[
+            (Alder, 0.5),
+            (GoatWillow, 0.25),
+            (Birch, 0.15),
+            (BlackSpruce, 0.1),
+        ],
+        // Wind-bent copses on the moor.
+        Biome::Moorland => &[(MountainBirch, 0.45), (Pine, 0.35), (Birch, 0.2)],
+        // Beech clumps on the crests, the odd oak.
+        Biome::Downland => &[(Beech, 0.75), (Oak, 0.15), (Aspen, 0.1)],
+        // Hot delta swamp: palms and swamp trees over the reed.
+        Biome::Delta => &[
+            (TropicalCanopy, 0.4),
+            (CoconutPalm, 0.35),
+            (GoatWillow, 0.25),
+        ],
+        // Steppe gullies: willow and aspen, a lone old oak.
+        Biome::Steppe => &[(GoatWillow, 0.5), (Aspen, 0.3), (BurOak, 0.2)],
+        // Big lone field oaks and hedgerow trees.
+        Biome::Farmland => &[(BurOak, 0.45), (Oak, 0.35), (Aspen, 0.2)],
+        // Pine heath on grey hills.
+        Biome::DryHills => &[(Pine, 0.8), (Birch, 0.1), (Larch, 0.1)],
+        // Olive groves, cypress spires and stone pine umbrellas.
+        Biome::Mediterranean => &[(Olive, 0.4), (Cypress, 0.3), (StonePine, 0.3)],
+        // Acacias in the dry valleys, palms at the water.
+        Biome::Desert => &[(UmbrellaThorn, 0.75), (CoconutPalm, 0.25)],
+    })
+}
+
+/// The tree a country grows at world `x`, `z` (`None`: the stand mix's own pick stands).
+pub(crate) fn regional_pick(biome: Biome, x: f64, z: f64, tree_roll: f32) -> Option<FarTree> {
+    let trees = regional_canopy(biome)?;
+    Some(grove(trees, x, z, 0xb10e ^ biome as u64, tree_roll))
+}
+
+/// What grows in a wood's hem in a country: shrubs and young trees (species names).
+pub fn regional_hem(biome: Biome) -> &'static [&'static str] {
+    match biome {
+        Biome::Temperate | Biome::Foothills => &["hazel", "goat willow", "rowan", "juniper"],
+        Biome::Alpine | Biome::Moorland | Biome::DryHills => {
+            &["juniper", "mountain birch", "rowan"]
+        }
+        Biome::OldForest => &["hazel", "rowan", "hazel"],
+        Biome::MarshWood | Biome::Delta => &["goat willow", "alder", "goat willow"],
+        Biome::Downland => &["juniper", "hazel", "juniper"],
+        Biome::Steppe | Biome::Farmland => &["goat willow", "hazel", "rowan"],
+        Biome::Mediterranean => &["juniper", "olive"],
+        Biome::Desert => &["umbrella thorn"],
+    }
 }
 
 /// How far the grove noise is stretched over the shares: fbm2 spends most of its time

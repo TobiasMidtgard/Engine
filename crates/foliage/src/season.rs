@@ -23,7 +23,7 @@ use engine_core::prelude::*;
 use engine_render::StandardMaterial;
 use engine_world::WeatherState;
 
-use crate::assets::{FoliageVisuals, TINTS};
+use crate::assets::{FoliageVisuals, LEAF_SLOTS, SEASON_ZONE_DAYS, TINTS};
 use crate::plant::Genes;
 use crate::species::Seasons;
 
@@ -124,8 +124,14 @@ pub fn phase_name(day: f32) -> &'static str {
 
 /// A plant's own lateness, days: its tint's shift plus a few days of its own.
 pub fn shift_days(genes: &Genes) -> f32 {
-    let tint = (((genes.hue + 1.0) * 0.5 * TINTS as f32) as usize).min(TINTS - 1);
-    TINT_SHIFT_DAYS[tint] + 8.0 * (personal(genes, 0) - 0.5)
+    let slot = crate::assets::slot_of(genes);
+    slot_shift(slot) + 8.0 * (personal(genes, 0) - 0.5)
+}
+
+/// Days a leaf material slot keeps the calendar late (−: ahead): its tint's few days, less its
+/// season zone's lead (a region running 90 days ahead shows October in July).
+pub fn slot_shift(slot: usize) -> f32 {
+    TINT_SHIFT_DAYS[slot % TINTS] - SEASON_ZONE_DAYS[(slot / TINTS).min(SEASON_ZONE_DAYS.len() - 1)]
 }
 
 /// A stable 0..1 number per plant, from genes that don't change as it grows.
@@ -306,9 +312,9 @@ pub fn apply_season_colors(
         let Some(seasons) = vis.built_from.seasons else {
             continue;
         };
-        for (tint, &shift) in TINT_SHIFT_DAYS.iter().enumerate() {
-            let l = seasons.leafing(season.day_of_year, shift);
-            let [r, g, b] = seasons.color(vis.leaf_colors[tint], l, tint);
+        for tint in 0..LEAF_SLOTS {
+            let l = seasons.leafing(season.day_of_year, slot_shift(tint));
+            let [r, g, b] = seasons.color(vis.leaf_colors[tint], l, tint % TINTS);
             let hero = vis.leaves_hero.map(|h| h[tint]);
             for handle in [
                 vis.leaves[tint],

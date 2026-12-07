@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use engine_core::prelude::*;
 use engine_core::tasks::AsyncComputeTaskPool;
 use engine_render::Camera;
-use engine_world::{ForestCover, ForestQuery, Ground, WorldShift};
+use engine_world::{BiomeMap, ForestCover, ForestQuery, Ground, WorldShift};
 
 use crate::far_woods::{
     COVER_SETTLE_FRAMES, FarCard, FarWoods, FarWoodsState, KeepClear, Occupied, cell_cards,
@@ -96,12 +96,13 @@ struct CellJob {
     occupied: Arc<Occupied>,
     occupied_origin: DVec3,
     keep_clear: Vec<KeepClear>,
+    biomes: Option<BiomeMap>,
 }
 
 impl CellJob {
     fn run(self) -> Vec<FarCard> {
         let ground_y = |p: DVec3| match &self.ground {
-            Some(g) => g.height(DVec3::new(p.x, self.cam_y + 10_000.0, p.z)),
+            Some(g) => g.height(crate::ground_probe(g, p.x, p.z, self.cam_y)?),
             None => Some(0.0),
         };
         let cover_at = |p: DVec3| self.cover.stands(p).map(|s| (s.forest.density, s.mix));
@@ -111,7 +112,7 @@ impl CellJob {
                     DVec2::new(p.x - k.center.x, p.z - k.center.z).length() < k.radius as f64
                 })
         };
-        cell_cards(
+        let mut cards = cell_cards(
             self.corner,
             self.cell_m,
             self.spacing,
@@ -119,7 +120,11 @@ impl CellJob {
             &cover_at,
             &ground_y,
             &keep_out,
-        )
+        );
+        if let Some(b) = &self.biomes {
+            crate::far_woods::regionalize(&mut cards, self.corner, b);
+        }
+        cards
     }
 }
 
@@ -144,8 +149,10 @@ pub fn stream_near_woods(
     mut state: ResMut<NearWoodsState>,
     cells: Query<&NearWoodsCell>,
     chopped: Option<Res<crate::hand_felling::ChoppedSpots>>,
+    biomes: Option<Res<BiomeMap>>,
 ) {
-    if !settings.enabled || settings.is_changed() {
+    if !settings.enabled || settings.is_changed() || biomes.as_ref().is_some_and(|b| b.is_changed())
+    {
         for (_, e) in std::mem::take(&mut state.cells) {
             commands.entity(e).despawn();
         }
@@ -237,6 +244,7 @@ pub fn stream_near_woods(
             occupied: far_state.occupied.clone(),
             occupied_origin: far_state.origin,
             keep_clear: far.keep_clear.clone(),
+            biomes: biomes.as_deref().cloned(),
         };
         let cards = Arc::new(Mutex::new(None));
         let out = cards.clone();
@@ -287,7 +295,9 @@ pub fn stream_near_woods(
         for (n, card) in cards.iter().enumerate() {
             // Genes from where the tree stands, so a replanted cell grows the same wood.
             let mut rng = Rng::new(seed ^ (n as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15));
-            let genes = Genes::random(&mut rng);
+            let mut genes = Genes::random(&mut rng);
+            // Its region's season.
+            genes.season_zone = card.zone;
             let mut size = rng.range(0.7, 1.0);
             let name = if card.hem {
                 let (name, s) = hem_plant(card, &mut rng);
@@ -328,6 +338,15 @@ fn hem_plant(card: &FarCard, rng: &mut Rng) -> (&'static str, f32) {
     let roll = rng.range(0.0, 1.0);
     let shrub = rng.range(0.6, 1.0);
     let young = rng.range(0.3, 0.5);
+    // Out in the countries, their own shrubs, and young trees of the wood's kind.
+    if let Some(b) = card.biome.filter(|&b| b != engine_world::Biome::Temperate) {
+        let hems = crate::stands::regional_hem(b);
+        if roll < 0.7 {
+            let k = ((roll / 0.7) * hems.len() as f32) as usize;
+            return (hems[k.min(hems.len() - 1)], shrub);
+        }
+        return (card.tree.species(), young);
+    }
     match roll {
         r if r < 0.3 => ("hazel", shrub),
         r if r < 0.48 => ("goat willow", shrub),

@@ -61,6 +61,36 @@ pub fn open_form(sp: &PlantSpecies) -> PlantSpecies {
 pub const GLOW_LEVELS: usize = 8;
 /// Color variants (genes.hue) of leaf and glow materials.
 pub const TINTS: usize = 3;
+/// Regions' fixed seasons the leaves can keep at once: each deciduous species has its tints
+/// again for every zone, a zone's materials running these many days ahead of the calendar
+/// (the Valley's, a spring coast's, late summer, the high passes' autumn). A plant's zone is
+/// `Genes::season_zone`, from its region's `engine_world::BiomeSample::season_days`.
+pub const SEASON_ZONES: usize = 4;
+pub const SEASON_ZONE_DAYS: [f32; SEASON_ZONES] = [0.0, -60.0, 40.0, 110.0];
+/// Leaf materials per species: [`TINTS`] for each of the [`SEASON_ZONES`].
+pub const LEAF_SLOTS: usize = TINTS * SEASON_ZONES;
+
+/// The season zone nearest a region's season (days ahead of the calendar).
+pub fn zone_of(season_days: f32) -> u8 {
+    (0..SEASON_ZONES)
+        .min_by(|&a, &b| {
+            (SEASON_ZONE_DAYS[a] - season_days)
+                .abs()
+                .total_cmp(&(SEASON_ZONE_DAYS[b] - season_days).abs())
+        })
+        .unwrap_or(0) as u8
+}
+
+/// The leaf material slot of `tint` in season `zone`.
+pub fn leaf_slot(tint: usize, zone: u8) -> usize {
+    (zone as usize).min(SEASON_ZONES - 1) * TINTS + tint.min(TINTS - 1)
+}
+
+/// A plant's leaf material slot: its tint (from its hue) in its region's season zone.
+pub fn slot_of(genes: &crate::plant::Genes) -> usize {
+    let tint = (((genes.hue + 1.0) * 0.5 * TINTS as f32) as usize).min(TINTS - 1);
+    leaf_slot(tint, genes.season_zone)
+}
 
 /// Meshes of one variant.
 #[derive(Debug, Clone, Default)]
@@ -137,17 +167,17 @@ pub struct SpeciesVisual {
     pub bark: Handle<StandardMaterial>,
     /// The stump and roots (rigid).
     pub bark_rigid: Handle<StandardMaterial>,
-    pub leaves: [Handle<StandardMaterial>; TINTS],
+    pub leaves: [Handle<StandardMaterial>; LEAF_SLOTS],
     /// `leaves` with the single-leaf atlas, double-sided, for crowns drawn leaf by leaf.
-    pub leaves_hero: Option<[Handle<StandardMaterial>; TINTS]>,
+    pub leaves_hero: Option<[Handle<StandardMaterial>; LEAF_SLOTS]>,
     /// `leaves` with the mass atlas (clumps of foliage rather than single sprays), for the far
     /// and distant crowns; the same as `leaves` without an atlas.
-    pub leaves_far: [Handle<StandardMaterial>; TINTS],
+    pub leaves_far: [Handle<StandardMaterial>; LEAF_SLOTS],
     /// The summer color of each tint of `leaves` (linear RGB); the season recolors from it.
-    pub leaf_colors: [[f32; 3]; TINTS],
+    pub leaf_colors: [[f32; 3]; LEAF_SLOTS],
     pub dead_leaves: Handle<StandardMaterial>,
     /// Leaves that don't sway (falling trees and logs: their mesh lies on its side).
-    pub leaves_still: [Handle<StandardMaterial>; TINTS],
+    pub leaves_still: [Handle<StandardMaterial>; LEAF_SLOTS],
     pub dead_leaves_still: Handle<StandardMaterial>,
     pub dead_bark: Handle<StandardMaterial>,
     pub burnt: Handle<StandardMaterial>,
@@ -880,10 +910,26 @@ fn build_species(
         m
     };
     let mix = |a: [f32; 3], b: [f32; 3], t: f32| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t);
-    let tint_colors = [0.0, 0.45, 0.9].map(|t| mix(sp.leaf_color, sp.accent_color, t));
-    let leaves = tint_colors.map(|c| materials.add(leaf_material(c)));
+    let tints = [0.0, 0.45, 0.9].map(|t| mix(sp.leaf_color, sp.accent_color, t));
+    let tint_colors: [[f32; 3]; LEAF_SLOTS] = std::array::from_fn(|i| tints[i % TINTS]);
+    // Species that keep their leaves all year look the same in every season zone: the zones
+    // share the first one's materials (so they batch as one).
+    let zoned = sp.seasons.is_some();
+    let per_slot = |make: &mut dyn FnMut([f32; 3]) -> Handle<StandardMaterial>| {
+        let mut out: Vec<Handle<StandardMaterial>> = Vec::with_capacity(LEAF_SLOTS);
+        for i in 0..LEAF_SLOTS {
+            let h = if zoned || i < TINTS {
+                make(tint_colors[i])
+            } else {
+                out[i % TINTS]
+            };
+            out.push(h);
+        }
+        <[Handle<StandardMaterial>; LEAF_SLOTS]>::try_from(out).expect("one per slot")
+    };
+    let leaves = per_slot(&mut |c| materials.add(leaf_material(c)));
     let leaves_hero = texture.and_then(|t| t.hero).map(|(color, normal)| {
-        tint_colors.map(|c| {
+        per_slot(&mut |c| {
             let mut m = leaf_material(c);
             m.base_color_texture = Some(color);
             m.normal_texture = Some(normal);
@@ -893,7 +939,7 @@ fn build_species(
         })
     });
     let leaves_far = match texture.and_then(|t| t.mass) {
-        Some((color, normal)) => tint_colors.map(|c| {
+        Some((color, normal)) => per_slot(&mut |c| {
             let mut m = leaf_material(c);
             m.base_color_texture = Some(color);
             m.normal_texture = Some(normal);
@@ -920,7 +966,7 @@ fn build_species(
         m.wind_sway = 0.0;
         m
     };
-    let leaves_still = tint_colors.map(|c| materials.add(still(leaf_material(c))));
+    let leaves_still = per_slot(&mut |c| materials.add(still(leaf_material(c))));
     let dead_leaves_still = materials.add(still(dead()));
     let dead_bark = materials.add(dead_bark);
     let burnt = materials.add(burnt);

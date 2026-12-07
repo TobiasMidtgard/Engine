@@ -139,6 +139,20 @@ pub fn community(site: &Site, x: f64, z: f64, seed: u64) -> GrassKind {
 }
 
 impl GrassKind {
+    /// Every kind, in order of its number.
+    pub const ALL: [GrassKind; KINDS] = {
+        use GrassKind::*;
+        [
+            Meadow, Turf, Tall, Dry, Sedge, Clover, Bracken, Heather, Buttercups, Daisies,
+            RedClover, Yarrow, Harebells, Fireweed,
+        ]
+    };
+
+    /// The kind numbered `v` (as a field's `kinds` store it), if any.
+    pub fn from_u8(v: u8) -> Option<Self> {
+        Self::ALL.get(v as usize).copied()
+    }
+
     /// The grass a flowering kind grows in (itself for the others).
     pub fn host(self) -> Self {
         use GrassKind::*;

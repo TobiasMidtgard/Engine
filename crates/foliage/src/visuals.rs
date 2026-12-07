@@ -15,7 +15,7 @@ use engine_assets::{Assets, Handle};
 use engine_core::prelude::*;
 use engine_render::{Camera, Mesh, MeshRenderer, PointLight, StandardMaterial};
 
-use crate::assets::{FoliageVisuals, GLOW_LEVELS, SpeciesVisual, TINTS};
+use crate::assets::{FoliageVisuals, GLOW_LEVELS, SpeciesVisual};
 use crate::ecology::InRegion;
 use crate::felling::{FallingTree, LOG_BARE_YEARS, LOG_GREEN_YEARS, LogPose};
 use crate::grass::RegionGrass;
@@ -68,8 +68,9 @@ pub const LOG_FUNGI_ROT_END: f32 = 0.85;
 /// bark stands in for them).
 pub const LOG_MOSS_DISTANCE_M: f32 = 90.0;
 
+/// The plant's leaf material slot: its tint in its region's season zone.
 fn tint_of(plant: &Plant) -> usize {
-    (((plant.genes.hue + 1.0) * 0.5 * TINTS as f32) as usize).min(TINTS - 1)
+    crate::assets::slot_of(&plant.genes)
 }
 
 /// Brightness level of a glowing plant: health and how well fed it is.
@@ -647,7 +648,7 @@ pub fn desired_log_parts(
     day: f32,
 ) -> [Part; 4] {
     let v = vis.variant(&pose.genes, pose.open);
-    let tint = (((pose.genes.hue + 1.0) * 0.5 * TINTS as f32) as usize).min(TINTS - 1);
+    let tint = crate::assets::slot_of(&pose.genes);
     let lod = distance > settings.tree_lod_distance_m * (0.5 + size) && v.wood_lod.is_some();
     let mid = distance > settings.tree_mid_distance_m * (0.5 + size) && v.wood_mid.is_some();
     let amount = vis

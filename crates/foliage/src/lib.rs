@@ -32,6 +32,7 @@ pub mod squash;
 pub mod stands;
 pub mod visuals;
 pub mod walkers;
+pub mod wilds;
 pub mod wind;
 
 use engine_assets::Assets;
@@ -52,6 +53,25 @@ pub use plant::{
 pub use scenery_tree::{RetireTree, SceneryTree, StreamedTree};
 pub use season::FoliageSeason;
 pub use species::{Glow, Layer, Need, PlantForm, PlantLibrary, PlantSpecies, SpeciesId, Tolerance};
+pub use wilds::{WildChunk, WildGrass};
+
+/// Where to ask a ground for the point under world X/Z, given a height near it (`hint`).
+///
+/// A planet's ground answers along the radial line through the point asked, which leans off
+/// the vertical away from the pole: asked from 10 km up 40 km out, it answered for ground
+/// 60 m aside, and trees and grass stood on the tops of road cuttings' banks, in the air
+/// over the road. So: ask from a little over the hint, then once more from just over the
+/// ground found.
+pub(crate) fn ground_probe(
+    g: &engine_world::Ground,
+    x: f64,
+    z: f64,
+    hint: f64,
+) -> Option<engine_core::math::DVec3> {
+    use engine_core::math::DVec3;
+    let h = g.height(DVec3::new(x, hint + 300.0, z))?;
+    Some(DVec3::new(x, h + 2.0, z))
+}
 
 /// Foliage & ecology: procedural trees, bushes, grass, flowers and glowing mushrooms that grow,
 /// compete for water, light, soil and minerals, spread their seeds, can be chopped down and
@@ -75,6 +95,8 @@ impl Plugin for FoliagePlugin {
             .init_resource::<far_woods::FarWoodsState>()
             .init_resource::<NearWoods>()
             .init_resource::<near_woods::NearWoodsState>()
+            .init_resource::<WildGrass>()
+            .init_resource::<wilds::WildState>()
             .init_resource::<hand_felling::HandFelling>()
             .init_resource::<hand_felling::ChoppedSpots>()
             .shift_resource::<hand_felling::ChoppedSpots>()
@@ -108,6 +130,12 @@ impl Plugin for FoliagePlugin {
                 "Real scenery trees planted inside the far woods' start_m wherever the terrain's \
                  ForestCover says the land is wooded (spacing_m apart in a closed wood, in \
                  streamed cells of cell_m), so walking into painted forest finds trees all round.",
+            )
+            .register_resource::<WildGrass>(
+                "Wild grass, herbs and flowers on the open country beyond the ecology regions, \
+                 wherever the world's biome map says what country it is (feather grass on the \
+                 steppe, flowery turf on the downs, reeds in the marshes, heather on the moors), \
+                 in streamed chunks of chunk_m out to reach_m; keep_clear leaves circles alone.",
             )
             .register_resource::<FoliageSeason>(
                 "The time of year plants show (day_of_year, 100 ≈ 10 April, 290 ≈ 17 October; \
@@ -219,6 +247,7 @@ impl Plugin for FoliagePlugin {
                     shift::follow_world_shift,
                     far_woods::follow_world_shift,
                     near_woods::follow_world_shift,
+                    wilds::follow_world_shift,
                 )
                     .in_set(engine_world::WorldShiftSet::Apply),
             )
@@ -240,6 +269,7 @@ impl Plugin for FoliagePlugin {
                         .after(grass_wear::wear_grass)
                         .run_if(resource_exists::<engine_world::GroundCover>)
                         .run_if(resource_exists::<engine_world::FocusPoints>),
+                    (wilds::stream_wild_grass, wilds::follow_season).chain(),
                     felling::remove_orphan_colliders,
                     ecology::drop_unloaded_regions,
                     scenery::drop_unloaded_covers,

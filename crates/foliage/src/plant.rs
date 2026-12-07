@@ -28,6 +28,8 @@ pub struct Genes {
     pub lean: f32,
     /// Direction of the lean, radians around +Y.
     pub lean_dir: f32,
+    /// Its region's season zone (`crate::assets::SEASON_ZONE_DAYS`): 0 keeps the calendar.
+    pub season_zone: u8,
 }
 
 impl Default for Genes {
@@ -42,6 +44,7 @@ impl Default for Genes {
             variant: 0,
             lean: 0.0,
             lean_dir: 0.0,
+            season_zone: 0,
         }
     }
 }
@@ -59,6 +62,7 @@ impl Genes {
             variant: rng.next_u32() as u8,
             lean: rng.range(0.0, 0.06),
             lean_dir: rng.range(0.0, TAU),
+            season_zone: 0,
         }
     }
 
@@ -76,6 +80,7 @@ impl Genes {
             variant: rng.next_u32() as u8,
             lean: rng.range(0.0, 0.06),
             lean_dir: rng.range(0.0, TAU),
+            season_zone: self.season_zone,
         }
     }
 }

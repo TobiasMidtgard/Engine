@@ -19,7 +19,7 @@ use engine_assets::{Assets, Handle};
 use engine_core::prelude::*;
 use engine_core::tasks::AsyncComputeTaskPool;
 use engine_render::{Camera, DitherFade, Mesh, MeshRenderer, NoVirtualGeometry, StandardMaterial};
-use engine_world::{ForestCover, Ground, StandMix, WorldShift};
+use engine_world::{Biome, BiomeMap, ForestCover, Ground, StandMix, WorldShift};
 
 use crate::assets::FoliageVisuals;
 use crate::meshgen::MeshBuilder;
@@ -95,10 +95,21 @@ pub(crate) enum FarTree {
     Alder,
     Aspen,
     MountainBirch,
+    // The countries' trees (`stands::regional_canopy`).
+    UmbrellaThorn,
+    BurOak,
+    TropicalCanopy,
+    CoconutPalm,
+    BlackSpruce,
+    SugarMaple,
+    GoatWillow,
+    Olive,
+    Cypress,
+    StonePine,
 }
 
 impl FarTree {
-    pub(crate) const ALL: [FarTree; 9] = [
+    pub(crate) const ALL: [FarTree; 19] = [
         FarTree::Spruce,
         FarTree::Pine,
         FarTree::Oak,
@@ -108,6 +119,16 @@ impl FarTree {
         FarTree::Alder,
         FarTree::Aspen,
         FarTree::MountainBirch,
+        FarTree::UmbrellaThorn,
+        FarTree::BurOak,
+        FarTree::TropicalCanopy,
+        FarTree::CoconutPalm,
+        FarTree::BlackSpruce,
+        FarTree::SugarMaple,
+        FarTree::GoatWillow,
+        FarTree::Olive,
+        FarTree::Cypress,
+        FarTree::StonePine,
     ];
 
     pub(crate) fn species(self) -> &'static str {
@@ -121,25 +142,53 @@ impl FarTree {
             FarTree::Alder => "alder",
             FarTree::Aspen => "aspen",
             FarTree::MountainBirch => "mountain birch",
+            FarTree::UmbrellaThorn => "umbrella thorn",
+            FarTree::BurOak => "bur oak",
+            FarTree::TropicalCanopy => "tropical canopy",
+            FarTree::CoconutPalm => "coconut palm",
+            FarTree::BlackSpruce => "black spruce",
+            FarTree::SugarMaple => "sugar maple",
+            FarTree::GoatWillow => "goat willow",
+            FarTree::Olive => "olive",
+            FarTree::Cypress => "italian cypress",
+            FarTree::StonePine => "stone pine",
         }
     }
 
     fn kind(self) -> LeafKind {
         use crate::species::LeafStyle;
         kind_of(match self {
-            FarTree::Spruce => LeafStyle::ShortNeedles,
-            FarTree::Pine => LeafStyle::LongNeedles,
-            FarTree::Oak => LeafStyle::Lobed,
-            FarTree::Birch | FarTree::MountainBirch => LeafStyle::Small,
-            FarTree::Beech => LeafStyle::Oval,
-            FarTree::Larch => LeafStyle::SoftNeedles,
+            FarTree::Spruce | FarTree::BlackSpruce | FarTree::Cypress => LeafStyle::ShortNeedles,
+            FarTree::Pine | FarTree::StonePine => LeafStyle::LongNeedles,
+            FarTree::Oak | FarTree::BurOak => LeafStyle::Lobed,
+            FarTree::Birch | FarTree::MountainBirch | FarTree::Olive => LeafStyle::Small,
+            FarTree::Beech | FarTree::GoatWillow | FarTree::TropicalCanopy => LeafStyle::Oval,
+            FarTree::Larch | FarTree::UmbrellaThorn => LeafStyle::SoftNeedles,
             FarTree::Alder | FarTree::Aspen => LeafStyle::Round,
+            FarTree::CoconutPalm => LeafStyle::Palm,
+            FarTree::SugarMaple => LeafStyle::Palmate,
         })
     }
 
     /// Needle trees: their cards stand as the tall spray cells, a spire on top.
     pub(crate) fn conifer(self) -> bool {
-        matches!(self, FarTree::Spruce | FarTree::Pine | FarTree::Larch)
+        matches!(
+            self,
+            FarTree::Spruce
+                | FarTree::Pine
+                | FarTree::Larch
+                | FarTree::BlackSpruce
+                | FarTree::Cypress
+                | FarTree::StonePine
+        )
+    }
+
+    /// Narrow spires: their cards stand as the tall spray cells and close at a point above.
+    pub(crate) fn spire(self) -> bool {
+        matches!(
+            self,
+            FarTree::Spruce | FarTree::Larch | FarTree::BlackSpruce | FarTree::Cypress
+        )
     }
 
     /// Height range (m), and the crown: where it starts (share of the height) and how wide
@@ -155,6 +204,16 @@ impl FarTree {
             FarTree::Alder => ((12.0, 20.0), 0.28, 0.45),
             FarTree::Aspen => ((14.0, 22.0), 0.45, 0.32),
             FarTree::MountainBirch => ((5.0, 9.0), 0.2, 0.75),
+            FarTree::UmbrellaThorn => ((5.0, 9.0), 0.6, 1.5),
+            FarTree::BurOak => ((11.0, 17.0), 0.3, 1.05),
+            FarTree::TropicalCanopy => ((16.0, 24.0), 0.45, 0.6),
+            FarTree::CoconutPalm => ((12.0, 20.0), 0.85, 0.5),
+            FarTree::BlackSpruce => ((8.0, 14.0), 0.05, 0.2),
+            FarTree::SugarMaple => ((16.0, 24.0), 0.3, 0.62),
+            FarTree::GoatWillow => ((6.0, 10.0), 0.2, 0.8),
+            FarTree::Olive => ((4.0, 8.0), 0.35, 0.95),
+            FarTree::Cypress => ((12.0, 20.0), 0.04, 0.16),
+            FarTree::StonePine => ((12.0, 18.0), 0.62, 0.95),
         }
     }
 }
@@ -174,7 +233,66 @@ pub(crate) struct FarCard {
     pub base: f32,
     /// A hem plant: a shrub or young tree on the open ground along a wood's edge.
     pub hem: bool,
+    /// The country it grows in ([`regionalize`]), `None` where no biome map says.
+    pub biome: Option<Biome>,
+    /// Its region's season zone ([`crate::assets::SEASON_ZONE_DAYS`]).
+    pub zone: u8,
 }
+
+/// Give each card its country's tree and its region's season zone: a wood laid out from the
+/// stand mix becomes the country's own (larch up the passes, olive and cypress on the
+/// Mediterranean hills), keeping where it stands and how grown it is.
+pub(crate) fn regionalize(cards: &mut [FarCard], corner: DVec3, biomes: &BiomeMap) {
+    // The map is asked once per lattice square, not per tree: a country's borders are ragged
+    // over a kilometer, so a square's trees share its answer.
+    let mut asked: std::collections::HashMap<(i64, i64), Option<engine_world::BiomeSample>> =
+        std::collections::HashMap::new();
+    for c in cards {
+        let p = corner + c.foot.as_dvec3();
+        let key = (
+            (p.x / REGION_STEP_M).floor() as i64,
+            (p.z / REGION_STEP_M).floor() as i64,
+        );
+        let Some(s) = *asked.entry(key).or_insert_with(|| {
+            let mid = DVec3::new(
+                (key.0 as f64 + 0.5) * REGION_STEP_M,
+                p.y,
+                (key.1 as f64 + 0.5) * REGION_STEP_M,
+            );
+            biomes.sample(mid)
+        }) else {
+            continue;
+        };
+        c.biome = Some(s.biome);
+        c.zone = crate::assets::zone_of(s.season_days);
+        let roll = engine_core::math::hash01(p.x as i64, p.z as i64, 17, 0x7e1d);
+        let Some(t) = crate::stands::regional_pick(s.biome, p.x, p.z, roll) else {
+            continue;
+        };
+        if t == c.tree {
+            continue;
+        }
+        let ((lo, hi), base, wide) = c.tree.shape();
+        let ((nlo, nhi), nbase, nwide) = t.shape();
+        // As far up its own range, and a hem plant as much smaller.
+        let grown = ((c.height - lo) / (hi - lo)).clamp(0.0, 1.0);
+        let shrunk = if c.hem { (c.height / lo).min(1.0) } else { 1.0 };
+        let height = (nlo + (nhi - nlo) * grown) * shrunk;
+        let ratio = (height * nwide) / (c.height * wide).max(0.1);
+        c.width = (c.width * ratio).max(height * nwide);
+        c.base = if c.hem {
+            c.base
+        } else {
+            c.base / base.max(0.01) * nbase
+        };
+        c.base = c.base.min(0.95);
+        c.height = height;
+        c.tree = t;
+    }
+}
+
+/// Side of the squares [`regionalize`] asks the biome map about, meters.
+const REGION_STEP_M: f64 = 48.0;
 
 /// Cover lattice step, meters: closer card spacings read the cover from a lattice this fine
 /// (bilinear), so a cell asks the terrain a few hundred times rather than once per tree.
@@ -371,6 +489,8 @@ pub(crate) fn cell_cards(
                     shade: 0.66 + 0.22 * h(7),
                     base: 0.05,
                     hem: true,
+                    biome: None,
+                    zone: 0,
                 }
             } else {
                 let rim = least < RIM_OPEN;
@@ -383,6 +503,8 @@ pub(crate) fn cell_cards(
                     shade: 0.62 + 0.22 * h(7),
                     base: if rim { base * RIM_BASE } else { base },
                     hem: false,
+                    biome: None,
+                    zone: 0,
                 }
             };
             cards.push(card);
@@ -392,13 +514,13 @@ pub(crate) fn cell_cards(
 }
 
 /// The meshes of a cell's cards, one per tree kind that has any.
-pub(crate) fn cell_meshes(cards: &[FarCard]) -> Vec<(FarTree, Mesh)> {
-    let mut builders: HashMap<FarTree, MeshBuilder> = HashMap::new();
+pub(crate) fn cell_meshes(cards: &[FarCard]) -> Vec<(FarKey, Mesh)> {
+    let mut builders: HashMap<FarKey, MeshBuilder> = HashMap::new();
     for c in cards {
-        let b = builders.entry(c.tree).or_default();
+        let b = builders.entry((c.tree, c.zone)).or_default();
         let base = c.base;
         let kind = c.tree.kind();
-        let conifer = c.tree.conifer();
+        let conifer = c.tree.conifer() && c.tree != FarTree::StonePine;
         // Conifers stand as the tall spray cells, broad crowns as the round cluster.
         let cell = if conifer {
             if c.shade > 0.73 { 1 } else { 0 }
@@ -455,7 +577,7 @@ pub(crate) fn cell_meshes(cards: &[FarCard]) -> Vec<(FarTree, Mesh)> {
             // crowns reach a little wider than their upright cards, over the gaps their round
             // outlines leave; a spruce's spire is a narrow one.
             let (uv0, uv1) = atlas_cell(kind, CLUSTER_CELL);
-            let (from, reach) = if matches!(c.tree, FarTree::Spruce | FarTree::Larch) {
+            let (from, reach) = if c.tree.spire() {
                 (0.35, 0.6)
             } else {
                 (0.5, 1.25)
@@ -486,9 +608,12 @@ pub(crate) fn cell_meshes(cards: &[FarCard]) -> Vec<(FarTree, Mesh)> {
         }
     }
     let mut out: Vec<_> = builders.into_iter().map(|(t, b)| (t, b.finish())).collect();
-    out.sort_by_key(|(t, _)| FarTree::ALL.iter().position(|a| a == t));
+    out.sort_by_key(|((t, z), _)| (FarTree::ALL.iter().position(|a| a == t), *z));
     out
 }
+
+/// A far card material: the tree and its season zone.
+pub(crate) type FarKey = (FarTree, u8);
 
 /// A streamed cell: its grid key, the spacing it was built with, and its drawn parts.
 #[derive(Component, Debug, Clone)]
@@ -536,7 +661,7 @@ pub struct FarWoodsState {
     pub(crate) epoch: u64,
     pub(crate) quiet_frames: u32,
     /// Still materials (no sway) per tree kind, made from the species' far leaves.
-    materials: HashMap<FarTree, Handle<StandardMaterial>>,
+    materials: HashMap<FarKey, Handle<StandardMaterial>>,
     /// The ground scenery trees stand on, and whether it must be looked at again.
     pub(crate) occupied: Arc<Occupied>,
     occupied_stale: bool,
@@ -591,7 +716,7 @@ struct Pending {
 }
 
 /// A cell's meshes: `None` while building, then `Some` (empty if the build panicked).
-type Parts = Vec<(FarTree, Mesh)>;
+type Parts = Vec<(FarKey, Mesh)>;
 
 /// A cell's build: on the task pool, or done in the frame.
 enum Build {
@@ -651,10 +776,12 @@ struct CellJob {
     grid_origin: DVec3,
     cover: Arc<dyn engine_world::ForestQuery>,
     ground: Option<Ground>,
+    /// The countries, which give the woods their own trees and seasons.
+    biomes: Option<BiomeMap>,
 }
 
 impl CellJob {
-    fn run(self) -> Vec<(FarTree, Mesh)> {
+    fn run(self) -> Vec<(FarKey, Mesh)> {
         let flat_distance = |p: DVec3| DVec2::new(p.x - self.cam.x, p.z - self.cam.z).length();
         let keep_out = |p: DVec3| {
             flat_distance(p) < self.start_m as f64
@@ -664,11 +791,11 @@ impl CellJob {
                 })
         };
         let ground_y = |p: DVec3| match &self.ground {
-            Some(g) => g.height(DVec3::new(p.x, self.cam.y + 10_000.0, p.z)),
+            Some(g) => g.height(crate::ground_probe(g, p.x, p.z, self.cam.y)?),
             None => Some(0.0),
         };
         let cover_at = |p: DVec3| self.cover.stands(p).map(|s| (s.forest.density, s.mix));
-        let cards = cell_cards(
+        let mut cards = cell_cards(
             self.origin,
             self.cell_m,
             self.spacing,
@@ -677,6 +804,9 @@ impl CellJob {
             &ground_y,
             &keep_out,
         );
+        if let Some(b) = &self.biomes {
+            regionalize(&mut cards, self.origin, b);
+        }
         cell_meshes(&cards)
     }
 }
@@ -817,11 +947,12 @@ pub fn stream_far_woods(
     mut removed: RemovedComponents<SceneryTree>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    (fades, incoming, ghosts, mut loading): (
+    (fades, incoming, ghosts, mut loading, biomes): (
         Res<crate::lod_fade::LodFades>,
         Query<&CellFadeIn>,
         Query<Entity, With<CellGhost>>,
         Option<ResMut<crate::loading::FoliageLoading>>,
+        Option<Res<BiomeMap>>,
     ),
 ) {
     let smooth = fades.settled();
@@ -841,7 +972,8 @@ pub fn stream_far_woods(
             occupied_changed = true;
         }
     }
-    if cover.is_changed() || occupied_changed {
+    // A new biome map regrows the woods as its countries' (like a new cover).
+    if cover.is_changed() || occupied_changed || biomes.as_ref().is_some_and(|b| b.is_changed()) {
         state.epoch += 1;
         state.quiet_frames = 0;
     } else {
@@ -867,21 +999,25 @@ pub fn stream_far_woods(
     if !trees_placed {
         return;
     }
-    // The trees' still far materials, once their visuals exist.
-    if state.materials.len() < FarTree::ALL.len() {
+    // The trees' still far materials, one per season zone, once their visuals exist.
+    let zones = crate::assets::SEASON_ZONES as u8;
+    if state.materials.len() < FarTree::ALL.len() * zones as usize {
         for t in FarTree::ALL {
-            if state.materials.contains_key(&t) {
-                continue;
+            for z in 0..zones {
+                if state.materials.contains_key(&(t, z)) {
+                    continue;
+                }
+                let Some(vis) = library.id(t.species()).and_then(|id| visuals.get(id)) else {
+                    continue;
+                };
+                let slot = crate::assets::leaf_slot(0, z);
+                let Some(mut m) = materials.get(vis.leaves_far[slot]).cloned() else {
+                    continue;
+                };
+                m.wind_sway = 0.0;
+                let h = materials.add(m);
+                state.materials.insert((t, z), h);
             }
-            let Some(vis) = library.id(t.species()).and_then(|id| visuals.get(id)) else {
-                continue;
-            };
-            let Some(mut m) = materials.get(vis.leaves_far[0]).cloned() else {
-                continue;
-            };
-            m.wind_sway = 0.0;
-            let h = materials.add(m);
-            state.materials.insert(t, h);
         }
         if state.materials.is_empty() {
             return;
@@ -889,11 +1025,12 @@ pub fn stream_far_woods(
     }
     // The cards take their species' leaf color as the seasons turn it (a larch's gold, an
     // oak's russet), and lose it with the leaves.
-    for (t, h) in &state.materials {
+    for (&(t, z), h) in &state.materials {
         let Some(vis) = library.id(t.species()).and_then(|id| visuals.get(id)) else {
             continue;
         };
-        let Some(color) = materials.get(vis.leaves_far[0]).map(|m| m.base_color) else {
+        let slot = crate::assets::leaf_slot(0, z);
+        let Some(color) = materials.get(vis.leaves_far[slot]).map(|m| m.base_color) else {
             continue;
         };
         if let Some(m) = materials.get(*h)
@@ -1003,6 +1140,7 @@ pub fn stream_far_woods(
             grid_origin: origin,
             cover: cover.0.clone(),
             ground: ground.as_deref().cloned(),
+            biomes: biomes.as_deref().cloned(),
         };
         let build = Build::start(job, pool);
         state.pending.insert(
@@ -1062,8 +1200,8 @@ pub fn stream_far_woods(
             None => None,
         };
         let mut handles = Vec::new();
-        for (tree, mesh) in parts {
-            let Some(&material) = state.materials.get(&tree) else {
+        for (key, mesh) in parts {
+            let Some(&material) = state.materials.get(&key) else {
                 continue;
             };
             let mut r = MeshRenderer::new(
@@ -1246,6 +1384,8 @@ mod tests {
             shade: 0.8,
             base: 0.3,
             hem: false,
+            biome: None,
+            zone: 0,
         };
         let meshes = cell_meshes(&[card]);
         let ys = meshes[0].1.vertices.iter().map(|v| v.position[1]);
