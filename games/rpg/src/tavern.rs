@@ -20,6 +20,10 @@ use engine_fire::rooms::{FireRoom, Flour, Lining, Timber};
 use engine_rpg::ItemContainer;
 
 use crate::builder::{Builder, boards, flags, plaster, roof_tiles, stone, timber};
+use crate::lamps::{
+    CELLAR_LANTERN_LM, HALL_LANTERN_LM, Hook, LANTERN_RING_M, LampBody, LitHours, ROOM_LANTERN_LM,
+    candle, lantern,
+};
 use crate::stage::{Site, mat, prop, stage_id};
 
 /// The tavern's middle on the ground, in the farm's frame: on the Valley's market street
@@ -809,20 +813,28 @@ fn common_room(b: &mut Builder) {
         HALL_TOP - y,
         [-HX + 0.1, chimney_top(), 0.0],
     );
-    for (x, z) in [(-1.6, -3.2), (-4.0, 1.7)] {
-        b.light(
-            "tavern lamp",
-            [x, y + 2.3, z],
-            900.0,
-            7.0,
-            [1.0, 0.72, 0.42],
-        );
-    }
-    // Three tables with benches either side; a chair spot at each bench place.
+    // Three tables with benches either side; a chair spot at each bench place. A lantern
+    // hangs over each from the ceiling on its chain, a candle burns on it.
     for (k, (tx, tz)) in [(-4.2, -2.2), (-1.4, -2.2), (-1.8, 1.0)]
         .into_iter()
         .enumerate()
     {
+        b.hung_lantern(
+            "tavern lantern",
+            [tx, y + 2.3, tz],
+            Hook::Chain(HALL_TOP),
+            lantern(HALL_LANTERN_LM),
+            1.15,
+            LitHours::always(),
+        );
+        let (cx, cz) = if k == 2 { (0.3, 0.15) } else { (-0.35, 0.1) };
+        b.lamp(
+            "tavern table candle",
+            candle(13.0),
+            [tx + cx, y + 0.76, tz + cz],
+            0.85,
+            LitHours::always(),
+        );
         b.furniture(
             "tavern table",
             [tx - 0.8, y, tz - 0.42],
@@ -979,12 +991,13 @@ fn kitchen(b: &mut Builder) {
         6.0,
         [1.0, 0.55, 0.25],
     );
-    b.light(
-        "tavern kitchen lamp",
+    b.hung_lantern(
+        "tavern kitchen lantern",
         [4.2, y + 2.3, -1.0],
-        700.0,
-        6.0,
-        [1.0, 0.72, 0.42],
+        Hook::Chain(HALL_TOP),
+        lantern(HALL_LANTERN_LM),
+        1.0,
+        LitHours::always(),
     );
     b.furniture(
         "tavern kitchen table",
@@ -1137,14 +1150,16 @@ fn cellar(b: &mut Builder) {
         [5.55, 2.25, 2.35],
         timber(),
     );
-    b.item("Cellar lantern", "lantern", 1, [5.52, 1.7, 2.32], 0.0);
-    b.light(
-        "tavern cellar lantern light",
-        [5.4, 1.8, 2.2],
-        260.0,
-        6.0,
-        [1.0, 0.7, 0.4],
+    // Hanging by its ring from the peg's foot; taken, it goes with whoever took it.
+    let lantern_on_hook = b.item(
+        "Cellar lantern",
+        "lantern",
+        1,
+        [5.525, 1.95 - LANTERN_RING_M, 2.325],
+        0.0,
     );
+    b.c.entity(lantern_on_hook)
+        .insert((lantern(CELLAR_LANTERN_LM), LampBody, LitHours::always()));
     // The coal store: a heap, a chute's mouth under the back door's lintel.
     prop(
         b.c,
@@ -1263,22 +1278,22 @@ fn bedrooms(b: &mut Builder) {
             10.0,
             true,
         );
-        // A lamp under the ceiling in the middle of the room: a light right against the
-        // plaster rang its shadows in circles on the wall.
-        b.light(
-            "tavern room lamp",
-            [x + 0.4, y + 2.0, -1.0],
-            260.0,
-            5.5,
-            [1.0, 0.68, 0.36],
+        // A lantern on the chest, lit in the evening.
+        b.lamp(
+            "tavern room lantern",
+            lantern(ROOM_LANTERN_LM),
+            [x + 1.2, y + 0.5, -IZ + 0.3],
+            1.0,
+            LitHours::household(),
         );
     }
-    b.light(
-        "tavern passage lamp",
-        [0.0, y + 2.1, 2.6],
-        500.0,
-        7.0,
-        [1.0, 0.72, 0.42],
+    b.hung_lantern(
+        "tavern passage lantern",
+        [0.0, y + 2.05, 2.6],
+        Hook::Chain(UPPER_TOP),
+        lantern(HALL_LANTERN_LM),
+        1.0,
+        LitHours::always(),
     );
 }
 

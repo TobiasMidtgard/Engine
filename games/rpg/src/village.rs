@@ -29,6 +29,7 @@ use engine_fire::rooms::{FireRoom, Lining};
 use engine_rpg::ItemContainer;
 
 use crate::builder::{Builder, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber};
+use crate::lamps::{HOUSE_LANTERN_LM, Hook, LANE_LANTERN_LM, LitHours, candle, lantern};
 use crate::stage::{Site, mat, prop, stage_id};
 
 /// The lane's middle on the ground, in the farm's frame (world −75, 0, 70: the flat pad west of
@@ -642,7 +643,8 @@ fn lane_and_green(b: &mut Builder) {
             [6.0, 22.0],
         );
     }
-    // Lanterns on posts along the lane.
+    // Lanterns on posts along the lane, each on an iron arm out over the lane's edge, lit one
+    // after another from the lane's mouth as the lamplighter goes down it at dusk.
     for (k, (x, z)) in [(15.0, 2.9), (-3.0, -2.9), (-21.0, 2.9)]
         .into_iter()
         .enumerate()
@@ -653,18 +655,15 @@ fn lane_and_green(b: &mut Builder) {
             [x + 0.08, 2.6, z + 0.08],
             timber(),
         );
-        b.deco(
-            "westend lantern",
-            [x - 0.14, 2.3, z - 0.14],
-            [x + 0.14, 2.62, z + 0.14],
-            StandardMaterial::hex(0x3a2a18).with_emissive([1.0, 0.66, 0.32], 3.0),
-        );
-        b.light(
-            &format!("westend lantern light {}", k + 1),
-            [x, 2.3, z],
-            650.0,
-            10.0,
-            [1.0, 0.64, 0.32],
+        let out = -z.signum();
+        let lit = 17.0 + k as f64 * 0.1;
+        b.hung_lantern(
+            &format!("westend lantern {}", k + 1),
+            [x, 2.42, z + out * 0.62],
+            Hook::Arm([x, 2.42, z + out * 0.08]),
+            lantern(LANE_LANTERN_LM),
+            1.3,
+            LitHours::between(lit, lit - 10.0),
         );
     }
     // The watch's post at the lane's mouth, looking down the road to the square.
@@ -1085,7 +1084,14 @@ fn house(b: &mut Builder, h: &House) {
             [0.0, 0.0],
         );
     }
-    b.light(&name("lamp"), [tx, 2.2, tz], 320.0, 6.0, [1.0, 0.7, 0.4]);
+    // The household's lantern on the table, lit at dusk until bedtime.
+    b.lamp(
+        &name("lantern"),
+        lantern(HOUSE_LANTERN_LM),
+        [tx + 0.32, 0.76, tz + 0.12],
+        1.0,
+        LitHours::household(),
+    );
     // A shelf with jars on the back wall, the chest in the front left corner.
     b.deco(
         &name("shelf"),
@@ -1750,21 +1756,24 @@ fn shrine(b: &mut Builder) {
         },
         mat(MaterialPreset::Rock, [0.7, 0.68, 0.64]),
     );
-    for x in [-0.45, 0.45] {
-        b.deco(
+    // Candles on the altar, kept burning day and night: two thick ones at the ends, a row of
+    // small ones people lit before them.
+    for (x, z, scale, lm) in [
+        (-0.5, -0.3, 1.7, 22.0),
+        (0.5, -0.3, 1.7, 22.0),
+        (-0.22, -0.12, 0.8, 13.0),
+        (-0.06, -0.2, 0.7, 13.0),
+        (0.1, -0.1, 0.9, 13.0),
+        (0.26, -0.18, 0.75, 13.0),
+    ] {
+        b.lamp(
             "westend shrine candle",
-            [x - 0.04, 1.0, -0.3],
-            [x + 0.04, 1.18, -0.22],
-            StandardMaterial::hex(0xf0e0c0).with_emissive([1.0, 0.75, 0.4], 1.5),
+            candle(lm),
+            [x, 1.0, z],
+            scale,
+            LitHours::always(),
         );
     }
-    b.light(
-        "westend shrine candle light",
-        [0.0, 1.4, 0.2],
-        260.0,
-        5.0,
-        [1.0, 0.72, 0.42],
-    );
     for (k, x) in [-0.35, 0.35].into_iter().enumerate() {
         spot(
             b,
@@ -1908,6 +1917,49 @@ mod tests {
     /// each cottage that has a hearth and the smithy's forge, each with its smoke going out at
     /// the top of a chimney straight over it (no smoke into a roof or a room), and its front
     /// turned away from the wall it stands against.
+    /// Every flame lighting a room or the lane is a real one, lit by the hour: the lane's
+    /// lanterns, one in every house, the shrine's candles, the tavern's, Halfbell's, the
+    /// mill's and the farmhouse's; no stand-in light named for a lamp is left.
+    #[test]
+    fn every_lamp_is_a_real_flame() {
+        use crate::lamps::LitHours;
+        use engine_fire::lamps::{Lamp, LampKind};
+        let mut app = valley(false);
+        let mut q = app.world.query::<(&Name, &Lamp, Option<&LitHours>)>();
+        let lamps: Vec<(String, LampKind, Option<LitHours>)> = q
+            .iter(&app.world)
+            .map(|(n, l, h)| (n.to_string(), l.kind, h.cloned()))
+            .collect();
+        let count = |k: &str| lamps.iter().filter(|l| l.0.contains(k)).count();
+        assert_eq!(count("westend lantern"), 3, "{lamps:?}");
+        for h in HOUSES {
+            assert_eq!(count(&format!("westend {} lantern", h.id)), 1, "{}", h.id);
+        }
+        assert_eq!(count("westend shrine candle"), 6);
+        assert_eq!(count("tavern lantern"), 3);
+        assert_eq!(count("tavern table candle"), 3);
+        assert_eq!(count("Cellar lantern"), 1);
+        assert_eq!(count("halfbell gate lantern"), 2);
+        assert_eq!(count("mill cellar"), 3);
+        assert_eq!(count("farmhouse lantern"), 1);
+        assert!(
+            lamps.iter().all(|l| l.2.is_some()),
+            "every lamp is lit by the hour"
+        );
+        assert!(lamps.iter().all(|l| l.1 != LampKind::Torch));
+        let mut q = app.world.query_filtered::<&Name, With<PointLight>>();
+        let stand_ins: Vec<String> = q
+            .iter(&app.world)
+            .map(|n| n.to_string())
+            .filter(|n| {
+                let n = n.to_lowercase();
+                (n.contains("lantern") || n.contains("candle") || n.contains("lamp"))
+                    && n != "lamp light"
+            })
+            .collect();
+        assert!(stand_ins.is_empty(), "{stand_ins:?}");
+    }
+
     #[test]
     fn every_hearth_burns_with_its_smoke_up_a_chimney() {
         use engine::world::physics::{Collider, ColliderShape};

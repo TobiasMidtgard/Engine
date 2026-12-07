@@ -548,16 +548,16 @@ fn farmhouse(commands: &mut Commands) {
         [3.65, 4.6 - 0.2, -hd + 0.3],
         stone(),
     );
-    commands.spawn((
-        Name::new("farmhouse lamp"),
-        Transform::from_translation(at(1.2, 2.4, -0.6)),
-        PointLight {
-            color: [1.0, 0.72, 0.42],
-            intensity_lm: 1800.0,
-            range: 9.0,
-            radius: 0.05,
-        },
-    ));
+    // A lantern on a chain from the ceiling over the table, lit at dusk and before light.
+    let mut b = crate::builder::Builder::at(commands, at(0.0, 0.2, 0.0));
+    b.hung_lantern(
+        "farmhouse lantern",
+        [1.2, 2.05, -0.6],
+        crate::lamps::Hook::Chain(eaves - 0.24),
+        crate::lamps::lantern(crate::lamps::HALL_LANTERN_LM),
+        1.1,
+        crate::lamps::LitHours::household(),
+    );
     // The room and its door: indoors without a load.
     commands.spawn((
         Name::new("farmhouse room"),

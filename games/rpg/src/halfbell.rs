@@ -14,6 +14,7 @@ use engine::world::{SpotKind, UseSpot};
 use engine_fire::rooms::{FireRoom, Lining};
 
 use crate::builder::{Builder, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber};
+use crate::lamps::{GATE_LANTERN_LM, HALL_LANTERN_LM, Hook, LitHours, ROOM_LANTERN_LM, lantern};
 use crate::stage::{Site, mat, prop};
 
 /// The yard's middle on the ground, in the farm's frame (world 48, 0, -250).
@@ -208,20 +209,26 @@ fn yard(b: &mut Builder) {
             mat(MaterialPreset::Plaster, [0.72, 0.64, 0.5]),
         );
     }
-    // Lanterns: on the gate's inner pier and by the house door.
-    b.light(
-        "halfbell gate lantern",
-        [-YX + 0.4, 3.0, 2.6],
-        900.0,
-        10.0,
-        [1.0, 0.62, 0.3],
-    );
-    b.light(
+    // Lanterns on iron arms, lit from dusk to dawn: one on each pier of the gate (the road's
+    // side for whoever comes late, the yard's side), one by the house door.
+    let gx = -YX - WALL_T * 0.5;
+    for (side, z) in [(1.0, 2.65), (-1.0, -2.65)] {
+        b.hung_lantern(
+            "halfbell gate lantern",
+            [gx + side * 1.05, 3.0, z],
+            Hook::Arm([gx + side * 0.55, 3.0, z]),
+            lantern(GATE_LANTERN_LM),
+            1.3,
+            LitHours::between(17.0, 7.0),
+        );
+    }
+    b.hung_lantern(
         "halfbell door lantern",
-        [HOUSE_X.0 - 0.3, 2.6, 0.2],
-        700.0,
-        8.0,
-        [1.0, 0.62, 0.3],
+        [HOUSE_X.0 - 0.7, 2.6, 0.2],
+        Hook::Arm([HOUSE_X.0 - 0.25, 2.6, 0.2]),
+        lantern(GATE_LANTERN_LM),
+        1.15,
+        LitHours::between(17.0, 7.0),
     );
     // People waiting in the yard lean on the well or stand by the carts.
     for (name, at, f) in [
@@ -740,20 +747,17 @@ fn common_room(b: &mut Builder) {
             },
         );
     }
-    b.light(
-        "halfbell lamp",
-        [9.0, 2.6, -2.5],
-        500.0,
-        7.0,
-        [1.0, 0.66, 0.34],
-    );
-    b.light(
-        "halfbell lamp",
-        [11.0, 2.6, 3.0],
-        350.0,
-        6.0,
-        [1.0, 0.66, 0.34],
-    );
+    // Lanterns on chains from the ceiling, kept lit for whoever comes in off the road.
+    for (x, z) in [(9.0, -2.5), (11.0, 3.0)] {
+        b.hung_lantern(
+            "halfbell lantern",
+            [x, 2.75, z],
+            Hook::Chain(HOUSE_H),
+            lantern(HALL_LANTERN_LM),
+            1.1,
+            LitHours::always(),
+        );
+    }
 }
 
 /// The stable along the north wall: open to the yard behind a row of posts, a lean-to roof,
@@ -1018,12 +1022,13 @@ fn bunkhouse(b: &mut Builder) {
         crate::stage::stage_id("halfbell bunkhouse chest"),
         engine::world::Saved,
     ));
-    b.light(
-        "halfbell bunkhouse lamp",
-        [(x0 + x1) * 0.5, 2.1, (z0 + z1) * 0.5 + 0.5],
-        300.0,
-        7.0,
-        [1.0, 0.66, 0.34],
+    b.hung_lantern(
+        "halfbell bunkhouse lantern",
+        [(x0 + x1) * 0.5, 2.3, (z0 + z1) * 0.5 + 0.5],
+        Hook::Chain(h),
+        lantern(ROOM_LANTERN_LM),
+        1.0,
+        LitHours::household(),
     );
 }
 

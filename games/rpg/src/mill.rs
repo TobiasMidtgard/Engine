@@ -23,6 +23,7 @@ use engine_fire::rooms::{FireRoom, Flour, Lining};
 use serde::{Deserialize, Serialize};
 
 use crate::builder::{Builder, flags, stone, timber};
+use crate::lamps::{CELLAR_LANTERN_LM, LitHours, candle, lantern};
 use crate::stage::{Site, mat, prop, stage_id};
 
 /// The mill's middle on the ground, in the farm's frame (world 225.5, -, -345; its height
@@ -745,12 +746,12 @@ fn cellar(b: &mut Builder) {
         8.0,
         true,
     );
-    b.light(
+    b.lamp(
         "mill cellar lantern",
-        [ix - 2.3, 0.95, -iz + 0.4],
-        260.0,
-        6.0,
-        [1.0, 0.62, 0.3],
+        lantern(CELLAR_LANTERN_LM),
+        [ix - 2.3, 0.6, -iz + 0.4],
+        1.0,
+        LitHours::always(),
     );
     b.spot(
         "mill sorrel's place",
@@ -784,13 +785,16 @@ fn cellar(b: &mut Builder) {
         15.0,
         true,
     );
-    b.light(
-        "mill cellar candle",
-        [-1.0, 0.95, 1.4],
-        120.0,
-        4.0,
-        [1.0, 0.62, 0.3],
-    );
+    // Candles on the gang's table, burnt down unevenly.
+    for (x, z, scale) in [(-1.0, 1.4, 0.9), (-0.8, 1.6, 0.55)] {
+        b.lamp(
+            "mill cellar candle",
+            candle(13.0),
+            [x, 0.8, z],
+            scale,
+            LitHours::always(),
+        );
+    }
 }
 
 /// The yard: the gang's tents and fire, the old trough, a rack of sticks, a sack heap.
@@ -828,19 +832,22 @@ fn camp(b: &mut Builder) {
             stone(),
         );
     }
+    // A bed of ash in the ring and the gang's fire on it, kept going, its smoke going up where
+    // it burns.
     b.deco(
-        "mill campfire",
-        [-9.25, 0.02, 0.25],
-        [-8.75, 0.3, 0.75],
-        StandardMaterial::hex(0x2a1a10).with_emissive([1.0, 0.45, 0.12], 3.0),
+        "mill campfire ash",
+        [-9.4, 0.0, 0.1],
+        [-8.6, 0.03, 0.9],
+        StandardMaterial::hex(0x3a3633).with_roughness(1.0),
     );
-    b.light(
-        "mill campfire glow",
-        [-9.0, 0.7, 0.5],
-        1800.0,
-        10.0,
-        [1.0, 0.5, 0.2],
-    );
+    let fire =
+        b.c.spawn((
+            engine_fire::hearth(0.7, Vec3::Y * 3.0),
+            Transform::from_translation(b.p(-9.0, 0.03, 0.5)).with_rotation(b.turn()),
+        ))
+        .insert(Name::new("mill campfire"))
+        .id();
+    b.c.entity(fire).remove::<engine_fire::Flue>();
     for (k, (x, z)) in [(-10.6, 0.5), (-9.0, 2.1), (-7.4, 0.5)]
         .into_iter()
         .enumerate()

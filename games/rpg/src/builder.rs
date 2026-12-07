@@ -8,9 +8,12 @@ use engine::prelude::*;
 use engine::render::{LampFlicker, MaterialPreset};
 use engine::world::interior::{Portal, PortalKind, Room, RoomBox};
 use engine::world::{Combustible, Saved, UseSpot};
+use engine_fire::lamps::Lamp;
 use engine_fire::rooms::{FireRoom, Lining, RoomLining};
 use engine_fire::{BurnTime, Burning, Charring, FlameShape};
 use engine_rpg::WorldItem;
+
+use crate::lamps::{Hook, LampBody, LitHours, hanging_from};
 
 use crate::stage::{block, mat, prop, stage_id};
 
@@ -472,15 +475,91 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
     }
 
     /// Something to pick up, kept in saves.
-    pub fn item(&mut self, name: &str, id: &str, count: u32, at: [f64; 3], yaw_deg: f32) {
-        self.c.spawn((
-            Name::new(name.to_string()),
-            Transform::from_translation(self.p(at[0], at[1], at[2]))
-                .with_rotation(self.turn() * Quat::from_rotation_y(yaw_deg.to_radians())),
-            WorldItem::new(id, count),
-            stage_id(name),
-            Saved,
-        ));
+    pub fn item(&mut self, name: &str, id: &str, count: u32, at: [f64; 3], yaw_deg: f32) -> Entity {
+        self.c
+            .spawn((
+                Name::new(name.to_string()),
+                Transform::from_translation(self.p(at[0], at[1], at[2]))
+                    .with_rotation(self.turn() * Quat::from_rotation_y(yaw_deg.to_radians())),
+                WorldItem::new(id, count),
+                stage_id(name),
+                Saved,
+            ))
+            .id()
+    }
+
+    /// A lamp ([`crate::lamps`]): a lantern, candle or torch standing at `at` (the bottom of its
+    /// case or candle), `scale` times its usual size, lit in `hours`.
+    pub fn lamp(
+        &mut self,
+        name: &str,
+        lamp: Lamp,
+        at: [f64; 3],
+        scale: f32,
+        hours: LitHours,
+    ) -> Entity {
+        self.c
+            .spawn((
+                Name::new(name.to_string()),
+                Transform::from_translation(self.p(at[0], at[1], at[2]))
+                    .with_rotation(self.turn())
+                    .with_scale(Vec3::splat(scale)),
+                lamp,
+                LampBody,
+                hours,
+            ))
+            .id()
+    }
+
+    /// A lantern hanging by its ring from a hook at `hook`, on an iron arm or a chain
+    /// ([`Hook`]), `scale` times its usual size, lit in `hours`.
+    pub fn hung_lantern(
+        &mut self,
+        name: &str,
+        hook: [f64; 3],
+        on: Hook,
+        lamp: Lamp,
+        scale: f32,
+        hours: LitHours,
+    ) -> Entity {
+        let [x, y, z] = hook;
+        let iron = crate::lamps::iron();
+        match on {
+            Hook::Arm(w) => {
+                debug_assert!(
+                    (w[0] - x).abs() < 1e-6 || (w[2] - z).abs() < 1e-6,
+                    "{name}: an arm runs along x or z"
+                );
+                self.deco(
+                    &format!("{name} arm"),
+                    [w[0].min(x) - 0.015, y, w[2].min(z) - 0.015],
+                    [w[0].max(x) + 0.015, y + 0.03, w[2].max(z) + 0.015],
+                    iron,
+                );
+                // The plate it is fixed by.
+                self.deco(
+                    &format!("{name} plate"),
+                    [w[0] - 0.03, y - 0.09, w[2] - 0.03],
+                    [w[0] + 0.03, y + 0.09, w[2] + 0.03],
+                    iron,
+                );
+            }
+            Hook::Chain(top) => {
+                self.deco(
+                    &format!("{name} chain"),
+                    [x - 0.006, y, z - 0.006],
+                    [x + 0.006, top, z + 0.006],
+                    iron,
+                );
+            }
+        }
+        self.deco(
+            &format!("{name} hook"),
+            [x - 0.005, y - 0.04, z - 0.005],
+            [x + 0.005, y, z + 0.005],
+            iron,
+        );
+        self.lamp(name, lamp, [x, hanging_from(y, scale), z], scale, hours)
     }
 
     /// A door that opens, hung in a portal, kept in saves.

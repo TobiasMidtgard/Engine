@@ -179,6 +179,19 @@ pub fn place(site: &Site, at: &str) -> Option<DVec3> {
     }
 }
 
+/// The middle of the floor of the room called `name`'s first box, in the world: a place no
+/// code builds (a town the editor laid out and the game streamed in names its buildings' rooms
+/// by their place ids).
+pub fn room_floor(world: &mut World, name: &str) -> Option<DVec3> {
+    let mut q = world.query::<(&engine::world::interior::Room, &GlobalTransform)>();
+    q.iter(world)
+        .find(|(r, _)| r.name == name)
+        .and_then(|(r, g)| {
+            let b = r.boxes.first()?;
+            Some(g.transform_point((b.center - Vec3::Y * b.half_extents.y).as_dvec3()))
+        })
+}
+
 /// Puts a person in the world from their record: at `at` (a world point) or their own spot.
 pub fn spawn(world: &mut World, def: &PersonDef, at: Option<DVec3>) -> Result<Entity, String> {
     spawn_as(world, def, None, at)
@@ -204,7 +217,9 @@ pub fn spawn_as(
     let feet = match at {
         Some(p) => p,
         None => {
-            place(&site, &def.at).ok_or_else(|| format!("{}: '{}' isn't built", def.id, def.at))?
+            place(&site, &def.at)
+                .or_else(|| room_floor(world, &def.at))
+                .ok_or_else(|| format!("{}: '{}' isn't built", def.id, def.at))?
                 + DVec3::from_array(def.spot.unwrap_or_default())
         }
     };
@@ -811,5 +826,25 @@ mod tests {
         ] {
             assert_eq!(people.0[id].talk, tag, "{id}");
         }
+    }
+
+    #[test]
+    fn people_stand_in_rooms_no_code_builds() {
+        use engine::world::interior::{Room, RoomBox};
+        let mut world = World::new();
+        world.spawn((
+            Room {
+                name: "brook.weaver".into(),
+                boxes: vec![RoomBox {
+                    center: Vec3::new(1.0, 1.5, 0.0),
+                    half_extents: Vec3::new(2.0, 1.5, 2.0),
+                }],
+                ..Default::default()
+            },
+            GlobalTransform::from(Transform::from_xyz(100.0, 4.0, 50.0)),
+        ));
+        let at = room_floor(&mut world, "brook.weaver").expect("the room");
+        assert!(at.distance(DVec3::new(101.0, 4.0, 50.0)) < 1e-6, "{at}");
+        assert!(room_floor(&mut world, "brook.miller").is_none());
     }
 }

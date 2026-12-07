@@ -641,6 +641,30 @@ fn steps() -> Vec<Step> {
             frames: 90,
             check: None,
         },
+        Step {
+            name: "48_westend_lanterns",
+            // Half past nine at night: down the lane under its lanterns, the player with a
+            // lantern of their own hanging from the left hand.
+            enter: |w| {
+                to_hour(w, 21.5);
+                call(w, "rpg.give", json!({"item": "lantern", "count": 1}));
+                at_lane(w, [19.0, -0.6], [-1.0, 0.12], 3.2, 0.0);
+                shoulder(w, 0.55, -0.06);
+            },
+            frames: 80,
+            check: Some(lamps_check),
+        },
+        Step {
+            name: "49_westend_shrine",
+            // Ten at night: the shrine's candles burning on the altar before the standing stone.
+            enter: |w| {
+                to_hour(w, 22.0);
+                at_lane(w, [2.0, 10.9], [0.0, 1.0], 1.3, -0.2);
+                shoulder(w, -0.75, -0.2);
+            },
+            frames: 60,
+            check: None,
+        },
         // The farm's page again, on the West End: the lane, its houses, the smithy and the
         // shrine by name.
         Step {
@@ -918,6 +942,67 @@ fn changed(then: &serde_json::Value, now: &serde_json::Value) -> String {
         })
         .collect();
     format!(" ({})", fields.join(", "))
+}
+
+/// Every lamp near the player and how it burns, to `<step>_lamps.txt`: lit or out, its light,
+/// and whether the player carries one.
+fn lamps_check(w: &mut World) {
+    let Some(h) = hero(w) else {
+        return;
+    };
+    let at = w
+        .get::<GlobalTransform>(h)
+        .map_or(DVec3::ZERO, |g| g.translation());
+    let mut lines = Vec::new();
+    let mut q = w.query::<(
+        &Name,
+        &GlobalTransform,
+        &engine_fire::lamps::Lamp,
+        Option<&engine_fire::lamps::LampState>,
+        Has<crate::lamps::Carried>,
+    )>();
+    for (name, gt, lamp, state, carried) in q.iter(w) {
+        let d = gt.translation().distance(at);
+        if d > 40.0 {
+            continue;
+        }
+        let p = gt.translation();
+        lines.push(format!(
+            "{name} {:?} {} at {:.1} m ({:.2}, {:.2}, {:.2}) vigor {:.2} light {}{}",
+            lamp.kind,
+            if lamp.lit { "lit" } else { "out" },
+            d,
+            p.x,
+            p.y,
+            p.z,
+            state.map_or(0.0, |s| s.vigor),
+            state.and_then(|s| s.light).is_some(),
+            if carried { " CARRIED" } else { "" },
+        ));
+    }
+    lines.sort();
+    // Where the left hand is, that a carried lantern hangs from.
+    let hand = engine_anim::build::humanoid::skeleton().bone("hand_l");
+    if let (Some(a), Some(g)) = (
+        w.get::<engine_anim::Animator>(h),
+        w.get::<GlobalTransform>(h),
+    ) && a.posed()
+    {
+        let p = a.bone_world(g, hand).0;
+        lines.push(format!(
+            "hero's left hand at ({:.2}, {:.2}, {:.2})",
+            p.x, p.y, p.z
+        ));
+    }
+    let tour = w.resource::<Tour>().clone();
+    let name = steps()
+        .get(tour.step)
+        .map_or("lamps", |s| s.name)
+        .to_string();
+    let _ = std::fs::write(
+        tour.dir.join(format!("{name}_lamps.txt")),
+        lines.join("\n") + "\n",
+    );
 }
 
 /// The people within [`PEOPLE_CHECK_M`] of the player, and what their bodies are doing: phase,

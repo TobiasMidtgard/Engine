@@ -34,6 +34,7 @@ mod farmer;
 mod flow;
 mod halfbell;
 mod hud;
+mod lamps;
 mod map;
 mod mill;
 mod mirror;
@@ -242,6 +243,7 @@ fn main() {
     arena::register(&mut app);
     mill::register(&mut app);
     wounds::register(&mut app);
+    lamps::register(&mut app);
     notices::register(&mut app);
     app.add_systems(
         Startup,

@@ -600,13 +600,21 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
     }
 }
 
+/// Things lying in the world without a look yet (lamps are dressed by [`crate::lamps`]).
+type Unlooked = (Without<MeshRenderer>, Without<crate::lamps::LampBody>);
+
 /// Things lying in the world get a look by what they are (`Update`).
 pub fn item_looks(
     mut commands: Commands,
     records: Res<RpgRecords>,
-    q: Query<(Entity, &WorldItem), Without<MeshRenderer>>,
+    q: Query<(Entity, &WorldItem), Unlooked>,
 ) {
     for (e, w) in &q {
+        // Lanterns, candles and torches are the fire module's lamps, unlit.
+        if let Some(lamp) = crate::lamps::item_lamp(&w.item) {
+            commands.entity(e).insert((lamp, crate::lamps::LampBody));
+            continue;
+        }
         let def = records.items.get(&w.item);
         let (shape, color, rough, metal) = match def.map(|d| (d.category.as_str(), d)) {
             Some(("weapon", d)) | Some(("focus", d)) => {
