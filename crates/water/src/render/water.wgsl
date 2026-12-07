@@ -1304,7 +1304,8 @@ const ROLL_GRAIN_M: f32 = 0.006;
 // whole by mid-face: `TUMBLE_BELLY` under 1 brings the belly lower); and lifted by
 // `TUMBLE_HEAD` of that at the crest, give or take `TUMBLE_LIFT`, so the front has a roll's
 // head and its crest is not a ruled line.
-// Fronts under `TUMBLE_FROM_M` high stand as their bank alone; water that neither runs at
+// Fronts under `TUMBLE_TALL_FROM_M` high from foot to crest stand as their bank alone (all
+// of this comes in up to `TUMBLE_TALL_FULL_M`); water that neither runs at
 // `TUMBLE_FROM_MS` nor slopes by `TUMBLE_FROM_SLOPE` (over twice `TUMBLE_LOOK_M`) has no
 // front; and a front tumbles only where it has broken (`swash_white` there or the foam
 // behind it from `TUMBLE_FROM_WHITE`, wholly at `TUMBLE_FULL_WHITE`). Its froth is whole
@@ -1324,6 +1325,8 @@ const TUMBLE_LOOK_M: f32 = 0.25;
 const TUMBLE_FROM_WHITE: f32 = 0.25;
 const TUMBLE_FULL_WHITE: f32 = 0.6;
 const TUMBLE_BACK_FROM: f32 = 0.6;
+const TUMBLE_TALL_FROM_M: f32 = 0.25;
+const TUMBLE_TALL_FULL_M: f32 = 0.38;
 // A front this far over its foot is all tumbling froth, and this far over it is lit as the
 // pushed mesh faces; and how much of its height over the foot its froth's pattern is laid
 // out ahead by (`froth_shift`: none at the foot, so the froth on the water ahead of it and
@@ -1386,9 +1389,13 @@ fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
     // running in green behind a line of foam at its toe keeps its face: a boat's wake on
     // the tarn's beach came out a white slab two meters wide).
     let white = max(sw.foam * 1.2 + froth_at(rest).y * 1.3, 1.2 * behind.x / max(behind.y, 1.0));
-    let broken = smoothstep(TUMBLE_FROM_WHITE, TUMBLE_FULL_WHITE, white);
-    if (broken <= 0.0) { return vec4<f32>(0.0); }
     let whole = max(high - low - TUMBLE_FROM_M, over);
+    // And only a tall one: a bore a hand or two high keeps its bank of froth with its
+    // lumps and the torn rafts behind it (`roller_at`); tumbling, it was a smooth white
+    // bank at one's feet, like snow.
+    let broken = smoothstep(TUMBLE_FROM_WHITE, TUMBLE_FULL_WHITE, white)
+        * smoothstep(TUMBLE_TALL_FROM_M, TUMBLE_TALL_FULL_M, whole + TUMBLE_FROM_M);
+    if (broken <= 0.0) { return vec4<f32>(0.0); }
     let share = pow(over / whole, TUMBLE_BELLY);
     let up = share * share * (3.0 - 2.0 * share);
     // How near the front this is: 1 on its face and at its crest, falling away over the
