@@ -589,6 +589,13 @@ impl FollowsWorldShift for IgniteRequest {
     }
 }
 
+impl FollowsWorldShift for Douse {
+    fn follow(&mut self, s: &WorldShift) {
+        self.at = s.point(self.at);
+        self.velocity = s.direction(self.velocity);
+    }
+}
+
 impl FollowsWorldShift for DamageEvent {
     fn follow(&mut self, s: &WorldShift) {
         self.point = s.point(self.point);
@@ -715,6 +722,7 @@ pub(crate) fn register_messages(app: &mut App) {
         .shift_messages::<WorldImpulse>()
         .shift_messages::<GroundContact>()
         .shift_messages::<IgniteRequest>()
+        .shift_messages::<Douse>()
         .shift_messages::<DamageEvent>()
         .shift_messages::<NoiseEvent>()
         .shift_messages::<AnimalCall>()

@@ -363,6 +363,7 @@ impl Plugin for WorldPlugin {
             .add_message::<WorldImpulse>()
             .add_message::<GroundContact>()
             .add_message::<IgniteRequest>()
+            .add_message::<Douse>()
             .add_message::<DamageEvent>()
             .add_message::<NoiseEvent>()
             .add_message::<AnimalCall>()

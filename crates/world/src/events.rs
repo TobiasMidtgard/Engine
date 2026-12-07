@@ -120,6 +120,22 @@ pub struct IgniteRequest {
     pub source: Option<Entity>,
 }
 
+/// Water (or anything that quenches fire) landing on a spot: a thrown bucket, a water spell, a
+/// pump's jet, a splash from a boat. The fire module reads it (cools and wets what burns there,
+/// steam); particles and audio may (splash, hiss); AI may (a fire being fought).
+#[derive(Message, Debug, Clone, Copy)]
+pub struct Douse {
+    /// Where it lands, world meters.
+    pub at: DVec3,
+    /// How wide it spreads where it lands, meters (a thrown bucket about 1).
+    pub radius: f32,
+    /// Water, kg (a bucket 8 to 12).
+    pub water_kg: f32,
+    /// How it was going when it landed, m/s.
+    pub velocity: Vec3,
+    pub source: Option<Entity>,
+}
+
 /// Freeze open water into walkable ice around `center` for `secs` (a negative `secs`
 /// thaws it now). Water implements it; spells and cold snaps send it.
 #[derive(Message, Debug, Clone, Copy)]
