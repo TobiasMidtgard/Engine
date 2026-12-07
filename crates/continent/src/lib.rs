@@ -49,6 +49,11 @@ pub const DEFAULT_DIR: &str = "world/continent";
 /// Earth's radius, m (the planet the continent lies on).
 pub const EARTH_RADIUS_M: f64 = 6_371_000.0;
 
+/// Deepest a road sits in the ground, m: it is laid on the land, not dug into it (snow and
+/// water would fill a trench).
+const ROAD_CUT_M: f64 = 2.0;
+/// Highest a road rides over the ground, m (a low causeway over a dip).
+const ROAD_FILL_M: f64 = 2.0;
 /// Steepest a road climbs on gentle ground, rise over run.
 const ROAD_GRADE: f64 = 0.07;
 /// Steepest a road climbs where the land itself climbs steeply (a hill track up a mountain's
@@ -1162,6 +1167,22 @@ impl Continent {
         sum / n
     }
 
+    /// The whole ground (baked heights and their detail, as [`ground`](Self::ground)) averaged
+    /// over a disc of `radius` m round `p`: what a road is laid on.
+    fn smooth_ground(&self, p: DVec2, radius: f64) -> f64 {
+        let mut sum = 0.0;
+        for k in 0..13 {
+            let q = if k == 0 {
+                p
+            } else {
+                let a = k as f64 / 12.0 * std::f64::consts::TAU;
+                p + DVec2::new(a.cos(), a.sin()) * radius * if k % 2 == 0 { 1.0 } else { 0.5 }
+            };
+            sum += self.ground(q.x, q.y);
+        }
+        sum / 13.0
+    }
+
     fn river(&self, l: &LineSpec) -> (Line, Valley) {
         let pts: Vec<DVec2> = l
             .points
@@ -1426,11 +1447,21 @@ impl Continent {
             .iter()
             .enumerate()
             .map(|(k, p)| {
-                let mut h = self.cut_rivers(*p, self.smooth_height(*p, 40.0), true);
+                let mut h = self.cut_rivers(*p, self.smooth_ground(*p, 20.0), true);
                 for place in &self.places {
-                    if place.pad_m > 0.0 && place.at.distance(*p) < place.pad_m {
+                    if place.pad_m <= 0.0 {
+                        continue;
+                    }
+                    // Level on its pad, and on the ground eased down to it round the pad (as
+                    // `lines` eases it).
+                    let d = place.at.distance(*p);
+                    let edge = (place.pad_m * 0.6).min(400.0);
+                    if d < place.pad_m {
                         h = place.height_m;
                         pads[k] = Some(h);
+                    } else if d < place.pad_m + edge {
+                        let w = 1.0 - smoothstep(place.pad_m, place.pad_m + edge, d);
+                        h += (place.height_m - h) * w;
                     }
                 }
                 // Beside a river it keeps out of the water, on its own bank if need be.
@@ -1472,7 +1503,19 @@ impl Continent {
                 (land * 0.95).clamp(ROAD_GRADE, ROAD_GRADE_STEEP)
             })
             .collect();
-        let profile = hold_grade(&s, &smooth, &grades, &pads, &floor);
+        // Then onto the ground: a road is worn and laid on the land, not dug into it, so it
+        // rides at most a step above or below the ground (more only to keep out of a river or
+        // level with a town).
+        let profile: Vec<f64> = hold_grade(&s, &smooth, &grades, &pads, &floor)
+            .into_iter()
+            .enumerate()
+            .map(|(k, h)| match pads[k] {
+                Some(pad) => pad,
+                None => h
+                    .clamp(ground[k] - ROAD_CUT_M, ground[k] + ROAD_FILL_M)
+                    .max(floor[k]),
+            })
+            .collect();
         Line {
             id: l.id.clone(),
             name: l.name.clone(),
