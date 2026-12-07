@@ -93,16 +93,27 @@ fn rivers_run_downhill_and_roads_hold_their_grade() {
         assert!(c.height(p.x, p.y) <= c.ground(p.x, p.y) + 0.01, "{}", r.id);
     }
     for r in &c.roads {
-        for k in 1..r.points.len() {
-            let run = r.points[k].distance(r.points[k - 1]);
-            let rise = (r.profile[k] - r.profile[k - 1]).abs();
+        // Over any 100 m no steeper than a quarter, and steeper than 12 % (hard for a cart) for
+        // no more than 3 km all told: they wind round the hills rather than climb them.
+        let s = engine_continent::lines::arc_lengths(&r.points);
+        let mut steep_m = 0.0;
+        for k in 0..r.points.len() - 1 {
+            let j = s
+                .partition_point(|&x| x < s[k] + 100.0)
+                .min(r.points.len() - 1);
+            let grade = (r.profile[j] - r.profile[k]).abs() / (s[j] - s[k]);
             assert!(
-                // 7 %, or as much as 22 % up steep land.
-                rise <= run * 0.2201 + 1e-6,
-                "{} climbs {rise} m in {run} m",
-                r.id
+                grade <= 0.25,
+                "{} climbs {:.0} % at {:.0} m",
+                r.id,
+                grade * 100.0,
+                s[k]
             );
+            if grade > 0.12 {
+                steep_m += s[k + 1] - s[k];
+            }
         }
+        assert!(steep_m <= 3000.0, "{} is steep for {steep_m:.0} m", r.id);
         // The ground on the road is the road's.
         let k = r.points.len() / 3;
         let p = r.points[k];
@@ -123,6 +134,41 @@ fn every_place_stands_on_land_but_the_raft_city() {
         } else {
             assert_eq!(water, Water::Land, "{} stands on the water", p.id);
         }
+    }
+}
+
+#[test]
+fn roads_lie_on_the_land_not_in_trenches() {
+    // Nobody digs a deep trench for a road (snow and water fill it) or banks one high over a
+    // dip: past its verges the land either side is seldom both well above it or both well
+    // below it (a mountain road up a narrow gully's floor has its walls either side). Pads
+    // (towns level their ground) and water aside.
+    let c = continent();
+    for r in &c.roads {
+        let n = r.points.len();
+        let mut worst: Vec<f64> = Vec::new();
+        for k in (0..n).step_by(2) {
+            let p = r.points[k];
+            let on_pad = c.places.iter().any(|pl| {
+                pl.pad_m > 0.0 && pl.at.distance(p) < pl.pad_m + (pl.pad_m * 0.6).min(400.0)
+            });
+            if r.widths[k] <= 0.0 || on_pad {
+                continue;
+            }
+            let way = (r.points[(k + 1).min(n - 1)] - r.points[k.saturating_sub(1)]).normalize();
+            let side = DVec2::new(-way.y, way.x) * (r.widths[k] * 0.5 + 90.0);
+            let (a, b) = (p + side, p - side);
+            let (ha, hb, h) = (c.height(a.x, a.y), c.height(b.x, b.y), c.height(p.x, p.y));
+            worst.push((ha.min(hb) - h).max(h - ha.max(hb)));
+        }
+        worst.sort_by(f64::total_cmp);
+        let p99 = worst[(worst.len() - 1) * 99 / 100];
+        let max = worst[worst.len() - 1];
+        assert!(
+            p99 < 15.0 && max < 30.0,
+            "{}: in a trench or on a bank {p99:.1} m (worst {max:.1} m)",
+            r.id
+        );
     }
 }
 
