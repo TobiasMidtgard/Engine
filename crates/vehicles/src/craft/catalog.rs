@@ -84,6 +84,10 @@ impl ParamSpec {
     }
 }
 
+/// How a probe core is fitted out: flying alone with its own solar wings and dish, or as the
+/// avionics ring of a launcher's stage, flush with the tanks.
+const PROBE_FITS: &[&str] = &["Probe with solar wings", "Avionics ring"];
+
 const fn num(
     key: &'static str,
     label: &'static str,
@@ -207,6 +211,10 @@ pub enum PartKind {
     Warhead,
     Seeker,
     Fuselage,
+    BoosterLeg,
+    GridFin,
+    Fairing,
+    Satellite,
 }
 
 /// A part type's catalogue entry.
@@ -270,8 +278,9 @@ pub static CATALOG: &[PartDef] = &[
         true,
         "Guidance computer, batteries and antennas in a short drum.",
         [
-            num("radius", "Radius", 0.15, 3.0, 0.6, 0.05, "m"),
-            num("height", "Height", 0.1, 1.5, 0.35, 0.05, "m")
+            num("radius", "Radius", 0.15, 7.0, 0.6, 0.05, "m"),
+            num("height", "Height", 0.1, 1.5, 0.35, 0.05, "m"),
+            pick("fit", "Fitted as", PROBE_FITS, 0.0)
         ]
     ),
     def!(
@@ -880,6 +889,69 @@ pub static CATALOG: &[PartDef] = &[
         [num("length", "Length", 0.4, 15.0, 3.0, 0.1, "m")]
     ),
     def!(
+        BoosterLeg,
+        "booster_leg",
+        "Folding booster leg",
+        Utility,
+        false,
+        false,
+        "A long carbon leg folded flat up the side of a stage; a telescoping strut swings it \
+         down and out for landing, and it carries the stage on its foot once locked.",
+        [
+            num("length", "Length", 2.0, 25.0, 10.0, 0.1, "m"),
+            num("width", "Width at the hinge", 0.4, 5.0, 1.6, 0.05, "m"),
+            num("swing_deg", "Opens by", 95.0, 140.0, 118.0, 1.0, "deg")
+        ]
+    ),
+    def!(
+        GridFin,
+        "grid_fin",
+        "Grid fin",
+        Aero,
+        false,
+        false,
+        "A lattice fin folded flat against the stage; it swings out square to the air and \
+         turns to steer a booster falling tail first.",
+        [
+            num("size", "Length", 0.4, 6.0, 2.4, 0.05, "m"),
+            num("width", "Width", 0.4, 6.0, 2.0, 0.05, "m"),
+            num("chord", "Depth", 0.04, 0.6, 0.16, 0.01, "m"),
+            num("cells", "Cells across", 3.0, 12.0, 6.0, 1.0, "")
+        ]
+    ),
+    def!(
+        Fairing,
+        "fairing",
+        "Payload fairing half",
+        Structure,
+        true,
+        false,
+        "Half of a clamshell nose fairing; mount two around a payload deck. Each half is \
+         pushed off sideways when its stage fires.",
+        [
+            num("radius", "Radius", 0.3, 7.0, 2.6, 0.05, "m"),
+            num("length", "Length", 1.0, 40.0, 12.0, 0.1, "m"),
+            num("nose", "Nose share of length", 0.15, 0.7, 0.4, 0.01, ""),
+            pick("finish", "Finish", FINISHES, 0.0)
+        ]
+    ),
+    def!(
+        Satellite,
+        "satellite",
+        "Flat-pack satellite",
+        Command,
+        true,
+        true,
+        "A flat satellite bus with a phased-array face and a folded solar wing, made to \
+         stack by the dozen; each lets go of the one below when its stage fires.",
+        [
+            num("width", "Width", 0.6, 8.0, 3.2, 0.05, "m"),
+            num("depth", "Depth", 0.4, 6.0, 1.6, 0.05, "m"),
+            num("thickness", "Thickness", 0.08, 1.0, 0.26, 0.01, "m"),
+            num("mass_kg", "Mass", 20.0, 6000.0, 300.0, 5.0, "kg")
+        ]
+    ),
+    def!(
         HeatShield,
         "heat_shield",
         "Heat shield",
@@ -909,16 +981,19 @@ pub static CATALOG: &[PartDef] = &[
         Utility,
         false,
         false,
-        "Four-nozzle reaction control thruster block.",
-        [num(
-            "thrust_n",
-            "Thrust per nozzle",
-            20.0,
-            20000.0,
-            450.0,
-            10.0,
-            "N"
-        )]
+        "Four-nozzle reaction control thruster block with its own propellant bottle.",
+        [
+            num(
+                "thrust_n",
+                "Thrust per nozzle",
+                20.0,
+                60000.0,
+                450.0,
+                10.0,
+                "N"
+            ),
+            num("propellant_kg", "Propellant", 0.0, 6000.0, 20.0, 5.0, "kg")
+        ]
     ),
     def!(
         Warhead,
@@ -1003,6 +1078,7 @@ pub fn default_child_node(child: PartKind, parent_node: &str) -> &'static str {
             PartKind::Wing | PartKind::Fin | PartKind::Rudder => "root",
             PartKind::Wheel => "hub",
             PartKind::Gear | PartKind::Leg => "mount",
+            PartKind::BoosterLeg | PartKind::GridFin | PartKind::Fairing => "mount",
             PartKind::RadialDecoupler | PartKind::Rcs => "mount",
             PartKind::CarBody | PartKind::Hull | PartKind::Gondola | PartKind::Motor => "top",
             _ => "side",
@@ -1060,6 +1136,10 @@ mod tests {
             PartKind::Warhead,
             PartKind::Seeker,
             PartKind::Fuselage,
+            PartKind::BoosterLeg,
+            PartKind::GridFin,
+            PartKind::Fairing,
+            PartKind::Satellite,
         ];
         assert_eq!(kinds.len(), CATALOG.len());
         for k in kinds {

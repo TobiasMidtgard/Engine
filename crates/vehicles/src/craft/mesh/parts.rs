@@ -17,6 +17,7 @@ use crate::craft::geometry::{Form, HullShape, hull_section, lathe_radius, sizes}
 use crate::craft::physics;
 use crate::models::aircraft::toolkit::{self, merged, remap_uv};
 use crate::models::cars::wheel::{self as carwheel, RimStyle, Tread, WheelSpec};
+use crate::rocket::deploy::Deployable;
 
 /// Colours a part is painted with.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -60,6 +61,27 @@ pub enum Mover {
         center: Vec3,
         pieces: Vec<Piece>,
         max_travel: f32,
+    },
+    /// Folds out about the line through `pivot` along `axis` (part local) by `angle`
+    /// radians as the craft's legs or fins deploy; drawn folded.
+    Swing {
+        what: Deployable,
+        pivot: Vec3,
+        axis: Vec3,
+        angle: f32,
+        pieces: Vec<Piece>,
+    },
+    /// A telescoping strut from `anchor` to the point `tip` of a [`Mover::Swing`] with the
+    /// same hinge (all part local, folded). Pieces are built one metre long along +Y from
+    /// the origin and stretched.
+    Strut {
+        what: Deployable,
+        anchor: Vec3,
+        pivot: Vec3,
+        axis: Vec3,
+        angle: f32,
+        tip: Vec3,
+        pieces: Vec<Piece>,
     },
 }
 
@@ -140,6 +162,10 @@ pub fn draw(kind: PartKind, p: &Params, paint: Paint, ctx: Context) -> Drawn {
         PartKind::Rcs => rcs(&mut d, p, paint),
         PartKind::Seeker => seeker(&mut d, p, paint),
         PartKind::Fuselage => super::fuselage::draw(&mut d, p, paint),
+        PartKind::BoosterLeg => super::launcher::booster_leg(&mut d, p, paint),
+        PartKind::GridFin => super::launcher::grid_fin(&mut d, p, paint),
+        PartKind::Fairing => super::launcher::fairing(&mut d, p, paint),
+        PartKind::Satellite => super::launcher::satellite(&mut d, p, paint),
     }
     d
 }
@@ -320,6 +346,13 @@ fn capsule(d: &mut Drawn, p: &Params, paint: Paint) {
 fn probe(d: &mut Drawn, p: &Params, paint: Paint) {
     let (r, h) = (p.get("radius"), p.get("height"));
     let seg = seg_for(r);
+    if p.choice("fit") == 1 {
+        // A launcher's avionics ring: flush with the tanks, in the craft's paint.
+        d.add(Mat::Satin(paint.own), band(-h * 0.42, h * 0.42, r, seg));
+        d.add(Mat::Aluminium, band(-h * 0.5, -h * 0.42, r * 1.004, seg));
+        d.add(Mat::Aluminium, band(h * 0.42, h * 0.5, r * 1.004, seg));
+        return;
+    }
     // An octagonal bus wrapped in gold foil, with aluminium end rings.
     let body = revolve(&[(-h * 0.42, r * 0.97), (h * 0.42, r * 0.97)], 8, 0.0, 30.0);
     d.add(Mat::Gold, body);
@@ -2529,7 +2562,9 @@ mod tests {
                     .map(|m| match m {
                         Mover::Surface { pieces, .. }
                         | Mover::Prop { pieces, .. }
-                        | Mover::Wheel { pieces, .. } => pieces
+                        | Mover::Wheel { pieces, .. }
+                        | Mover::Swing { pieces, .. }
+                        | Mover::Strut { pieces, .. } => pieces
                             .iter()
                             .map(|p| p.mesh.triangle_count())
                             .sum::<usize>(),

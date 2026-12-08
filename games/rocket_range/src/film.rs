@@ -6,12 +6,17 @@
 //! `--film-moon <dir>`: the same rocket launched in the day's window to the Moon, flown there
 //! and home by [`MoonMission`], with pictures of each burn, the coast out and back (Earth and
 //! then the Moon behind the ship), the map, and lunar orbit.
+//!
+//! `--film-landing <dir>`: the reusable launcher, built from the vehicle creator's parts. The
+//! camera goes with the booster from the moment it lets go (flip, boostback, entry burn, the
+//! glide on its grid fins, the hoverslam onto the landing pad), then back to the upper stage
+//! for the orbit and the satellites' release.
 
 use engine::core::time::TimeSource;
 use engine::prelude::*;
 use engine::render::RenderPaused;
 use engine_space::SpaceClock;
-use engine_vehicles::rocket::{AscentGuidance, AscentPhase};
+use engine_vehicles::rocket::{AscentGuidance, AscentPhase, LandingGuidance, LandingPhase, Rocket};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase, TripBodies, moon_window};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG};
 
@@ -30,6 +35,10 @@ pub struct Film {
     /// Filming the Moon trip: set once the clock is in the launch window.
     moon: bool,
     windowed: bool,
+    /// Filming the reusable launcher and its booster's landing.
+    landing: bool,
+    /// Seconds since the satellites were let go.
+    sats_s: Option<f64>,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -141,11 +150,14 @@ impl Film {
     pub fn from_args() -> Option<Film> {
         let args: Vec<String> = std::env::args().collect();
         let moon = args.iter().any(|a| a == "--film-moon");
+        let landing = args.iter().any(|a| a == "--film-landing");
         let i = args
             .iter()
-            .position(|a| a == "--film" || a == "--film-moon")?;
+            .position(|a| a == "--film" || a == "--film-moon" || a == "--film-landing")?;
         Some(Film {
             moon,
+            landing,
+            sats_s: None,
             windowed: false,
             dir: args
                 .get(i + 1)
@@ -173,6 +185,10 @@ impl Film {
         if self.moon {
             app.insert_resource(self)
                 .add_systems(Update, run_moon.after(rocket_range::mission::warp));
+        } else if self.landing {
+            // The reusable launcher is the second rocket on the range's list.
+            app.world.resource_mut::<crate::Range>().pick = 1;
+            app.insert_resource(self).add_systems(Update, run_landing);
         } else {
             app.insert_resource(self).add_systems(Update, run);
         }
@@ -444,8 +460,7 @@ fn run_moon(
         commands.queue(|world: &mut World| {
             engine_space::travel_home(world, 0.0);
         });
-        let design = range.design().clone();
-        let ship = crate::spawn_ship(&mut commands, &design);
+        let ship = crate::spawn_ship(&mut commands, &range);
         commands.entity(ship).insert((
             AscentGuidance {
                 handover_gamma_deg: 19.1,
@@ -514,5 +529,308 @@ fn run_moon(
         film.shot += 1;
         view.map = false;
         view.backdrop = None;
+    }
+}
+
+/// The landing film starts once the Sun is this high over the pad (the sine of 36°: it gets
+/// that high at the Cape on any day of the year).
+const FILM_SUN_SIN: f64 = 0.588;
+
+/// What a picture of the reusable launcher's flight can go by.
+struct Seen<'a> {
+    ascent: &'a AscentGuidance,
+    landing: Option<&'a LandingGuidance>,
+    frames: u64,
+    in_orbit_s: f64,
+    sats_s: f64,
+}
+
+impl Seen<'_> {
+    /// Seconds since the ascent's event `what`.
+    fn since(&self, what: &str) -> Option<f64> {
+        self.ascent
+            .event(what)
+            .map(|e| self.ascent.elapsed_s - e.sample.t)
+    }
+
+    /// Seconds since the booster's event `what`.
+    fn home_since(&self, what: &str) -> Option<f64> {
+        let l = self.landing?;
+        l.event(what).map(|e| l.elapsed_s - e.sample.t)
+    }
+
+    /// The booster's last sample, once it is in `phase`.
+    fn home(&self, phase: LandingPhase) -> Option<&engine_vehicles::rocket::LandingSample> {
+        self.landing
+            .filter(|l| l.phase == phase)
+            .and_then(|l| l.track.last())
+    }
+}
+
+/// One picture of the reusable launcher's flight: of the ship or of its booster.
+struct LandingShot {
+    name: &'static str,
+    booster: bool,
+    when: fn(&Seen) -> bool,
+    view: fn(&mut RangeCamera, &mut ViewState),
+}
+
+/// A camera standing on the ground by the landing pad, `offset` from its middle.
+fn by_the_pad(v: &mut ViewState, offset: DVec3) {
+    v.map = false;
+    v.backdrop = None;
+    v.fixed_at = Some(rocket_range::recovery::LANDING_PAD_OFFSET + offset);
+}
+
+fn landing_shots() -> Vec<LandingShot> {
+    let ship = |name, when, view| LandingShot {
+        name,
+        booster: false,
+        when,
+        view,
+    };
+    let booster = |name, when, view| LandingShot {
+        name,
+        booster: true,
+        when,
+        view,
+    };
+    vec![
+        ship(
+            "51_on_the_pad",
+            |s| s.frames >= 40,
+            |c, v| {
+                v.fixed_at = Some(DVec3::new(-80.0, 30.0, 165.0));
+                c.distance = 160.0;
+            },
+        ),
+        ship(
+            "52_liftoff",
+            |s| s.ascent.elapsed_s >= 7.0,
+            |_, v| v.fixed_at = Some(DVec3::new(-80.0, 30.0, 165.0)),
+        ),
+        ship(
+            "53_climb",
+            |s| s.ascent.elapsed_s >= 45.0,
+            |c, v| chase(c, v, 230.0, 2.2, -0.25),
+        ),
+        ship(
+            "54_stage_separation",
+            |s| s.since("stage 2").is_some_and(|t| t > 4.0),
+            |c, v| chase(c, v, 170.0, 2.9, 0.3),
+        ),
+        ship(
+            "55_fairing_off",
+            |s| s.since("stage 3").is_some_and(|t| t > 2.2),
+            |c, v| chase(c, v, 62.0, 2.5, 0.32),
+        ),
+        booster(
+            "56_boostback_burn",
+            |s| s.home_since("boostback start").is_some_and(|t| t > 9.0),
+            |c, v| chase(c, v, 150.0, 1.0, 0.25),
+        ),
+        booster(
+            "57_over_the_top",
+            |s| s.home(LandingPhase::Coast).is_some_and(|x| x.climb < 0.0),
+            |c, v| chase(c, v, 105.0, 2.4, 0.6),
+        ),
+        booster(
+            "58_entry_burn",
+            |s| s.home_since("entry burn start").is_some_and(|t| t > 5.0),
+            |c, v| chase(c, v, 150.0, 0.8, 0.4),
+        ),
+        booster(
+            "59_grid_fin_glide",
+            |s| {
+                s.home(LandingPhase::Glide)
+                    .is_some_and(|x| x.altitude_m < 14_000.0)
+            },
+            |c, v| chase(c, v, 85.0, 2.2, 0.75),
+        ),
+        booster(
+            "60_landing_burn",
+            |s| {
+                s.home(LandingPhase::LandingBurn)
+                    .is_some_and(|x| x.height_m < 1_500.0)
+            },
+            |c, v| chase(c, v, 130.0, 1.1, 0.12),
+        ),
+        booster(
+            "61_legs_down",
+            |s| {
+                s.home(LandingPhase::LandingBurn)
+                    .is_some_and(|x| x.height_m < 130.0)
+            },
+            |_, v| by_the_pad(v, DVec3::new(75.0, 9.0, 120.0)),
+        ),
+        booster(
+            "62_touchdown",
+            |s| {
+                s.home(LandingPhase::LandingBurn)
+                    .is_some_and(|x| x.height_m < 12.0)
+                    || s.home(LandingPhase::Landed).is_some()
+            },
+            |_, v| by_the_pad(v, DVec3::new(75.0, 9.0, 120.0)),
+        ),
+        booster(
+            "63_standing_on_the_pad",
+            |s| s.home_since("touchdown").is_some_and(|t| t > 6.0),
+            |c, v| chase(c, v, 80.0, 0.9, 0.1),
+        ),
+        // The launch pad and its tower behind the landed booster.
+        booster(
+            "64_home_again",
+            |s| s.home_since("touchdown").is_some_and(|t| t > 8.0),
+            |_, v| by_the_pad(v, DVec3::new(-138.0, 26.0, 59.0)),
+        ),
+        ship(
+            "65_orbit",
+            |s| s.in_orbit_s > 8.0,
+            |c, v| chase(c, v, 70.0, 0.4, 0.15),
+        ),
+        ship(
+            "66_satellites_away",
+            |s| s.sats_s > 25.0,
+            |c, v| chase(c, v, 75.0, 1.9, 0.3),
+        ),
+        ship(
+            "67_satellite_train",
+            |s| s.sats_s > 100.0,
+            |c, v| chase(c, v, 190.0, 1.6, 0.2),
+        ),
+        ship(
+            "68_map",
+            |s| s.sats_s > 104.0,
+            |c, v| {
+                chase(c, v, 70.0, 0.3, 0.6);
+                v.map = true;
+                c.map_distance_radii = 3.2;
+            },
+        ),
+    ]
+}
+
+/// The reusable launcher's film: up, the booster home, the upper stage's orbit and its
+/// satellites.
+#[allow(clippy::too_many_arguments)]
+fn run_landing(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    guidance: Query<&AscentGuidance>,
+    boosters: Query<(Entity, &LandingGuidance)>,
+    mut rockets: Query<&mut Rocket>,
+    all: Query<Entity, With<Rocket>>,
+    space: Option<Res<engine_space::SpaceState>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+) {
+    film.frames += 1;
+    // A daytime launch: the clock is run on until the Sun stands well up over the pad, and a
+    // fresh rocket is stood there.
+    if !film.windowed {
+        let sun_up = space
+            .as_deref()
+            .and_then(|s| s.body("Sun"))
+            .map(|b| b.world_position.normalize_or(DVec3::NEG_Y).y);
+        match sun_up {
+            Some(up) if up < FILM_SUN_SIN && film.frames < 400 => {
+                clock.seconds += 300.0;
+                commands.insert_resource(RenderPaused);
+            }
+            Some(_) => {
+                for e in &all {
+                    commands.entity(e).despawn();
+                }
+                clock.warp = 1.0;
+                let stand = range.stand_m();
+                commands.queue(move |world: &mut World| {
+                    engine_space::travel_home(world, stand);
+                });
+                range.ship = Some(crate::spawn_ship(&mut commands, &range));
+                film.windowed = true;
+                film.frames = 0;
+            }
+            None => {}
+        }
+        return;
+    }
+    let Some(ship) = range.ship else {
+        return;
+    };
+    let list = landing_shots();
+    if film.shot >= 1 && !film.launched {
+        film.launched = true;
+        commands.entity(ship).insert(range.guidance());
+    }
+    let g = guidance.get(ship).cloned().unwrap_or_default();
+    let home = boosters.iter().next();
+    let failed = g.phase == AscentPhase::Failed
+        || home.is_some_and(|(_, l)| l.phase == LandingPhase::Failed);
+    let Some(shot) = list.get(film.shot).filter(|_| film.frames < 400_000) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let dt = time.delta_secs_f64();
+    if g.phase == AscentPhase::Orbit {
+        film.in_orbit_s += dt;
+        // In orbit: let the satellites go.
+        if film.in_orbit_s > 12.0
+            && film.sats_s.is_none()
+            && let Ok(mut rocket) = rockets.get_mut(ship)
+        {
+            rocket.stage();
+            film.sats_s = Some(0.0);
+        }
+    }
+    if let Some(t) = &mut film.sats_s {
+        *t += dt;
+    }
+    let seen = Seen {
+        ascent: &g,
+        landing: home.map(|(_, l)| l),
+        frames: film.frames,
+        in_orbit_s: film.in_orbit_s,
+        sats_s: film.sats_s.unwrap_or(0.0),
+    };
+    // A failed flight still gets its pictures, so that what went wrong can be seen.
+    let due = (shot.when)(&seen) || failed;
+    // One physics step a frame, as in the game; only the frames round a picture are drawn.
+    time.set_source(TimeSource::Manual {
+        step_secs: 1.0 / 60.0,
+    });
+    if !due && film.launched {
+        commands.insert_resource(RenderPaused);
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    if !due {
+        return;
+    }
+    if film.waited == 0 {
+        range.watch = if shot.booster {
+            home.map(|(e, _)| e)
+        } else {
+            None
+        };
+        view.map = false;
+        for mut c in &mut cams {
+            (shot.view)(&mut c, &mut view);
+        }
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        if failed {
+            film.shot = list.len();
+        }
     }
 }

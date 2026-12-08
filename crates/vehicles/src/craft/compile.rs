@@ -142,7 +142,11 @@ fn rocket_kind(kind: PartKind) -> rocket::PartKind {
         PartKind::ReactionWheel => R::ReactionWheel,
         PartKind::HeatShield => R::HeatShield,
         PartKind::Parachute => R::Parachute,
-        PartKind::Leg => R::Legs,
+        PartKind::Leg | PartKind::BoosterLeg => R::Legs,
+        PartKind::GridFin => R::Fin,
+        PartKind::Fairing => R::Fairing,
+        // A satellite is a probe: the payload the rest is flown for.
+        PartKind::Satellite => R::Probe,
         PartKind::Warhead => R::Warhead,
         PartKind::Seeker => R::Seeker,
         _ => R::Structure,
@@ -153,6 +157,13 @@ fn rocket_kind(kind: PartKind) -> rocket::PartKind {
 /// the placed part's stable `index`). Stage numbers count from 0 there, from 1 in designs.
 pub fn rocket_design(design: &CraftDesign, placed: &[Placed]) -> RocketDesign {
     let mut parts = Vec::with_capacity(placed.len());
+    // The lowest satellite of a stack: those above it are pushed off faster, so a stack
+    // let go at once fans out into a train.
+    let stack_base = placed
+        .iter()
+        .filter(|p| p.kind == PartKind::Satellite)
+        .map(|p| p.position.y)
+        .fold(f32::MAX, f32::min);
     for p in placed {
         let mi = physics::mass(p.kind, &p.params);
         let form = p.form();
@@ -211,6 +222,7 @@ pub fn rocket_design(design: &CraftDesign, placed: &[Placed]) -> RocketDesign {
                     propellant: e.propellant,
                     axis: Vec3::Y,
                     nozzle_radius_m: e.exit_radius,
+                    nozzles: cluster_nozzles(&e.layout, e.length),
                     ..Default::default()
                 });
             }
@@ -230,6 +242,7 @@ pub fn rocket_design(design: &CraftDesign, placed: &[Placed]) -> RocketDesign {
                     spool_s: 0.3,
                     axis: Vec3::Y,
                     nozzle_radius_m: n.exit_radius,
+                    nozzles: Vec::new(),
                 });
                 spec.tank = Some(rocket::TankSpec::full(
                     rocket::Propellant::Solid,
@@ -250,6 +263,7 @@ pub fn rocket_design(design: &CraftDesign, placed: &[Placed]) -> RocketDesign {
                     span_m: p.params.get("span"),
                     steerable: p.params.flag("control"),
                     max_deflection_deg: 20.0,
+                    deploys: false,
                 });
             }
             PartKind::Rcs => {
@@ -257,6 +271,59 @@ pub fn rocket_design(design: &CraftDesign, placed: &[Placed]) -> RocketDesign {
                     thrust_n: p.params.get("thrust_n"),
                     nozzles: 4,
                     ..Default::default()
+                });
+                if mi.propellant_kg > 0.0 {
+                    spec.tank = Some(rocket::TankSpec::full(
+                        rocket::Propellant::Monoprop,
+                        mi.propellant_kg,
+                    ));
+                }
+            }
+            PartKind::Leg => {
+                let l = p.params.get("length");
+                let foot = Vec3::new(l * 0.48, -l * 0.74 - l * 0.024, 0.0);
+                spec.legs = Some(rocket::LegSpec {
+                    foot_m: side(p, foot) - side(p, (lo + hi) * 0.5),
+                    pad_radius_m: l * 0.16,
+                    folds: false,
+                    deploy_s: 0.0,
+                });
+            }
+            PartKind::BoosterLeg => {
+                let l = p.params.get("length");
+                let foot = super::geometry::booster_leg_foot(&p.params);
+                spec.legs = Some(rocket::LegSpec {
+                    foot_m: side(p, foot) - side(p, (lo + hi) * 0.5),
+                    pad_radius_m: super::geometry::booster_leg_pad(l),
+                    folds: true,
+                    deploy_s: 2.5 + 0.15 * l,
+                });
+            }
+            // A lattice lifts like a stack of short wings: against its outline it carries
+            // about as much again as a flat plate of that size, and it turns to steer.
+            PartKind::GridFin => {
+                let (s, w) = (p.params.get("size"), p.params.get("width"));
+                spec.fins = Some(rocket::FinSpec {
+                    area_m2: s * w * 2.0,
+                    count: 1,
+                    span_m: s,
+                    steerable: true,
+                    max_deflection_deg: 20.0,
+                    deploys: true,
+                });
+            }
+            // Pushed off sideways at about 2.5 m/s.
+            PartKind::Fairing => {
+                spec.decoupler = Some(rocket::DecouplerSpec {
+                    impulse_ns: mi.dry_kg * 2.5,
+                    cut_parent: true,
+                });
+            }
+            PartKind::Satellite => {
+                let up = (p.position.y - stack_base).max(0.0);
+                spec.decoupler = Some(rocket::DecouplerSpec {
+                    impulse_ns: mi.dry_kg * (0.25 + 0.06 * up),
+                    cut_parent: true,
                 });
             }
             PartKind::ReactionWheel => {
@@ -304,6 +371,68 @@ pub fn rocket_design(design: &CraftDesign, placed: &[Placed]) -> RocketDesign {
         parts,
         stages: Vec::new(),
     }
+}
+
+/// A point in a placed part's own axes as the rocket module sees them (a mirrored copy's X
+/// runs the other way).
+fn side(p: &Placed, local: Vec3) -> Vec3 {
+    if p.mirrored {
+        Vec3::new(-local.x, local.y, local.z)
+    } else {
+        local
+    }
+}
+
+/// The nozzle exits of an engine cluster for the rocket module, from the part's centre: the
+/// centre engine first, then the ring in pairs across it, so the engines that stay lit when
+/// only some burn push through the middle.
+fn cluster_nozzles(layout: &[engine_core::math::Vec2], length: f32) -> Vec<Vec3> {
+    if layout.len() < 2 {
+        return Vec::new();
+    }
+    let mut at: Vec<engine_core::math::Vec2> = layout.to_vec();
+    at.sort_by(|a, b| {
+        let (ra, rb) = ((a.length() * 100.0).round(), (b.length() * 100.0).round());
+        ra.total_cmp(&rb)
+            .then(a.y.atan2(a.x).total_cmp(&b.y.atan2(b.x)))
+    });
+    // Rings of equal radius, each walked in pairs across the centre.
+    let mut out: Vec<engine_core::math::Vec2> = Vec::with_capacity(at.len());
+    let mut i = 0;
+    while i < at.len() {
+        let r = (at[i].length() * 100.0).round();
+        let mut j = i;
+        while j < at.len() && (at[j].length() * 100.0).round() == r {
+            j += 1;
+        }
+        let ring = &at[i..j];
+        let half = ring.len() / 2;
+        if ring.len() > 2 && ring.len().is_multiple_of(2) {
+            // 0, n/2, then the pair square to it, and so on.
+            let mut order: Vec<usize> = Vec::with_capacity(ring.len());
+            let mut step = half;
+            let mut seen = vec![false; half];
+            while step >= 1 {
+                let mut k = 0;
+                while k < half {
+                    if !seen[k] {
+                        seen[k] = true;
+                        order.push(k);
+                        order.push(k + half);
+                    }
+                    k += step;
+                }
+                step /= 2;
+            }
+            out.extend(order.into_iter().map(|k| ring[k]));
+        } else {
+            out.extend_from_slice(ring);
+        }
+        i = j;
+    }
+    out.into_iter()
+        .map(|v| Vec3::new(v.x, -length * 0.5, v.y))
+        .collect()
 }
 
 /// A part's outline as a collider in the craft's frame (`None` for wheels, propellers and

@@ -21,6 +21,7 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
         ("twin_jet", twin_jet()),
         ("jet_fighter", jet_fighter()),
         ("heavy_launcher", heavy_launcher()),
+        ("reusable_launcher", reusable_launcher()),
         ("missile", missile()),
     ]
 }
@@ -1113,6 +1114,239 @@ pub fn heavy_launcher() -> CraftDesign {
                 &[("length", 4.2), ("radius", 1.2), ("shape", 0.0)],
             ),
             Attach::node("top"),
+        ),
+        Some(booster),
+    );
+    d
+}
+
+/// Satellites the reusable launcher carries, in two stacks side by side.
+pub const REUSABLE_SATELLITES: usize = 60;
+
+/// A big two-stage launcher whose first stage flies back and lands on its legs: nine
+/// methane engines under a 7 m booster with four folding legs, four grid fins and cold-gas
+/// thrusters on its interstage; an upper stage with one vacuum engine; and a clamshell fairing
+/// over two stacks of flat satellites.
+///
+/// Stages: 1 the booster's engines; 2 the interstage lets go and the upper engine lights;
+/// 3 the fairing halves; 4 every satellite.
+pub fn reusable_launcher() -> CraftDesign {
+    let r = 3.5;
+    let mut d = CraftDesign::new("Reusable launcher", CraftKind::Rocket);
+    d.livery = Livery {
+        primary: 0xf1f1ec,
+        secondary: 0x17191d,
+        accent: 0x2a6fb8,
+        trim: 0x8a8f96,
+    };
+    // The upper stage's avionics ring is the payload deck (and the craft's root).
+    let deck = d.add(
+        paint(
+            part(
+                PartKind::Probe,
+                &[("radius", r), ("height", 0.6), ("fit", 1.0)],
+            ),
+            1,
+        ),
+        None,
+    );
+    let (sat_w, sat_d, sat_t) = (2.6, 3.6, 0.27);
+    for side in [-1.0f32, 1.0] {
+        let mut below = deck;
+        for k in 0..REUSABLE_SATELLITES / 2 {
+            let mut at = Attach::node("top");
+            if k == 0 {
+                at = at.with_offset(Vec3::new(side * (sat_w * 0.5 + 0.03), 0.0, 0.0));
+            }
+            below = d.add(
+                stage(
+                    on(
+                        part(
+                            PartKind::Satellite,
+                            &[
+                                ("width", sat_w),
+                                ("depth", sat_d),
+                                ("thickness", sat_t),
+                                ("mass_kg", 1_000.0),
+                            ],
+                        ),
+                        at,
+                    ),
+                    4,
+                ),
+                Some(below),
+            );
+        }
+    }
+    d.add(
+        stage(
+            sym(
+                on(
+                    part(
+                        PartKind::Fairing,
+                        &[("radius", r), ("length", 21.0), ("nose", 0.42)],
+                    ),
+                    Attach::surface(1.0, 90.0),
+                ),
+                Symmetry::radial(2),
+            ),
+            3,
+        ),
+        Some(deck),
+    );
+    let upper = d.add(
+        on(
+            part(
+                PartKind::Tank,
+                &[("length", 20.5), ("radius", r), ("propellant", 1.0)],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(deck),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Rcs,
+                    &[("thrust_n", 2_000.0), ("propellant_kg", 150.0)],
+                ),
+                Attach::surface(0.9, 45.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(upper),
+    );
+    let vacuum = part(
+        PartKind::RocketEngine,
+        &[
+            ("thrust_kn", 4_500.0),
+            ("expansion", 150.0),
+            ("cycle", 2.0),
+            ("propellant", 1.0),
+            ("gimbal_deg", 5.0),
+        ],
+    );
+    let interstage_h = super::physics::rocket_engine(&vacuum.all_params()).length + 1.0;
+    d.add(stage(on(vacuum, Attach::node("bottom")), 2), Some(upper));
+    let inter = d.add(
+        paint(
+            stage(
+                on(
+                    part(
+                        PartKind::Decoupler,
+                        &[("radius", r), ("height", interstage_h.min(3.0))],
+                    ),
+                    Attach::node("bottom"),
+                ),
+                2,
+            ),
+            1,
+        ),
+        Some(upper),
+    );
+    // The rest of the interstage: a carbon tube that stays on the booster, with its fins,
+    // thrusters and flight computer.
+    let skirt = d.add(
+        on(
+            part(
+                PartKind::Tube,
+                &[
+                    ("length", (interstage_h - 3.0).max(0.5)),
+                    ("radius_top", r),
+                    ("radius_bottom", r),
+                    ("finish", 4.0),
+                ],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(inter),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::GridFin,
+                    &[
+                        ("size", 3.6),
+                        ("width", 3.0),
+                        ("chord", 0.22),
+                        ("cells", 7.0),
+                    ],
+                ),
+                Attach::surface(0.85, 45.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(skirt),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Rcs,
+                    &[("thrust_n", 40_000.0), ("propellant_kg", 900.0)],
+                ),
+                Attach::surface(0.5, 0.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(skirt),
+    );
+    let core = d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Probe,
+                    &[("radius", r), ("height", 0.5), ("fit", 1.0)],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(skirt),
+    );
+    let booster = d.add(
+        on(
+            part(
+                PartKind::Tank,
+                &[("length", 40.0), ("radius", r), ("propellant", 1.0)],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(core),
+    );
+    d.add(
+        stage(
+            on(
+                part(
+                    PartKind::RocketEngine,
+                    &[
+                        ("thrust_kn", 3_000.0),
+                        ("expansion", 34.0),
+                        ("cycle", 2.0),
+                        ("propellant", 1.0),
+                        ("gimbal_deg", 7.0),
+                        ("count", 9.0),
+                        ("skirt", r),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(booster),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::BoosterLeg,
+                    &[("length", 14.0), ("width", 2.4), ("swing_deg", 118.0)],
+                ),
+                Attach::surface(0.03, 0.0),
+            ),
+            Symmetry::radial(4),
         ),
         Some(booster),
     );

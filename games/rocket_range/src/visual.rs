@@ -160,7 +160,8 @@ pub fn dress_parts(
         let Some(spec) = rocket.design.parts.iter().find(|p| p.part == part.index) else {
             continue;
         };
-        let Some(mesh) = part_mesh(spec) else {
+        // A part from the vehicle creator has the creator's own model hung on it.
+        let Some(mesh) = part_mesh(spec).filter(|_| spec.catalog.is_empty()) else {
             // Nothing to draw: mark it so it isn't looked at again.
             commands.entity(e).insert(
                 MeshRenderer::new(

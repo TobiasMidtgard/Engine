@@ -11,6 +11,7 @@ pub mod car_body;
 pub mod car_sculpt;
 pub mod engines;
 pub mod fuselage;
+pub mod launcher;
 pub mod materials;
 pub mod parts;
 pub mod shapes;
@@ -26,6 +27,7 @@ use super::catalog::PartKind;
 use super::resolve::Placed;
 use super::{CraftDesign, CraftKind};
 use crate::models::aircraft::toolkit;
+use crate::rocket::deploy::{DeployStrut, DeploySwing, Deployable};
 use crate::visuals::{PropellerPart, PropellerVisual, SurfaceVisual, WheelVisual};
 use materials::Mat;
 use parts::{Context, Drawn, Mover, Paint, Piece};
@@ -94,6 +96,22 @@ enum CachedMover {
         mirrored: Vec<Cached>,
         max_travel: f32,
     },
+    Swing {
+        what: Deployable,
+        pivot: Vec3,
+        axis: Vec3,
+        angle: f32,
+        pieces: Vec<Cached>,
+    },
+    Strut {
+        what: Deployable,
+        anchor: Vec3,
+        pivot: Vec3,
+        axis: Vec3,
+        angle: f32,
+        tip: Vec3,
+        pieces: Vec<Cached>,
+    },
 }
 
 #[derive(Clone, Default)]
@@ -120,7 +138,9 @@ impl CachedDrawn {
         let mut out: Vec<&str> = self.fixed.iter().map(|c| c.mesh.as_str()).collect();
         for m in &self.movers {
             let (a, b): (&[Cached], Option<&Cached>) = match m {
-                CachedMover::Surface { pieces, .. } => (pieces, None),
+                CachedMover::Surface { pieces, .. }
+                | CachedMover::Swing { pieces, .. }
+                | CachedMover::Strut { pieces, .. } => (pieces, None),
                 CachedMover::Prop { pieces, blur, .. } => (pieces, blur.as_ref()),
                 CachedMover::Wheel {
                     pieces, mirrored, ..
@@ -310,6 +330,66 @@ fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
                     pieces: right,
                     mirrored: left,
                     max_travel,
+                });
+            }
+            Mover::Swing {
+                what,
+                pivot,
+                axis,
+                angle,
+                pieces,
+            } => {
+                // Mirrored, a turn about the mirrored axis runs the other way.
+                let (pv, ax, angle) = if p.mirrored {
+                    (mirror_v(pivot), mirror_v(axis), -angle)
+                } else {
+                    (pivot, axis, angle)
+                };
+                let pieces = merge_by_mat(pieces)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, pc)| Cached {
+                        mat: pc.mat,
+                        mesh: store(
+                            format!("{key}/d{mi}/{k}"),
+                            shapes::moved(flip(pc.mesh), -pv),
+                        ),
+                    })
+                    .collect();
+                out.movers.push(CachedMover::Swing {
+                    what,
+                    pivot: pv,
+                    axis: ax,
+                    angle,
+                    pieces,
+                });
+            }
+            Mover::Strut {
+                what,
+                anchor,
+                pivot,
+                axis,
+                angle,
+                tip,
+                pieces,
+            } => {
+                let pieces = merge_by_mat(pieces)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, pc)| Cached {
+                        mat: pc.mat,
+                        mesh: store(format!("{key}/t{mi}/{k}"), pc.mesh),
+                    })
+                    .collect();
+                let m = |v: Vec3| if p.mirrored { mirror_v(v) } else { v };
+                out.movers.push(CachedMover::Strut {
+                    what,
+                    anchor: m(anchor),
+                    pivot: m(pivot),
+                    axis: m(axis),
+                    angle: if p.mirrored { -angle } else { angle },
+                    tip: m(tip),
+                    pieces,
                 });
             }
         }
@@ -576,6 +656,63 @@ pub fn spawn_anchored(
                     for c in set {
                         let r = renderer(world, c, &paint);
                         world.spawn((Transform::default(), r, ChildOf(hub), tag));
+                    }
+                }
+                CachedMover::Swing {
+                    what,
+                    pivot,
+                    axis,
+                    angle,
+                    pieces,
+                } => {
+                    let tf = Transform {
+                        translation: (p.position + p.rotation * *pivot).as_dvec3(),
+                        rotation: p.rotation,
+                        scale: Vec3::ONE,
+                    };
+                    let (parent, tf) = hang(i, tf);
+                    let swing = DeploySwing {
+                        what: *what,
+                        axis: *axis,
+                        angle: *angle,
+                        base: tf.rotation,
+                    };
+                    for c in pieces {
+                        let r = renderer(world, c, &paint);
+                        world.spawn((tf, r, ChildOf(parent), tag, swing));
+                    }
+                }
+                CachedMover::Strut {
+                    what,
+                    anchor,
+                    pivot,
+                    axis,
+                    angle,
+                    tip,
+                    pieces,
+                } => {
+                    let (parent, part) = hang(i, part_tf);
+                    let origin = part.translation.as_vec3();
+                    let along = *tip - *anchor;
+                    let length = along.length().max(1e-3);
+                    let tf = Transform {
+                        translation: (origin + part.rotation * *anchor).as_dvec3(),
+                        rotation: part.rotation * Quat::from_rotation_arc(Vec3::Y, along / length),
+                        scale: Vec3::new(1.0, length, 1.0),
+                    };
+                    let strut = DeployStrut {
+                        what: *what,
+                        origin,
+                        base: part.rotation,
+                        anchor: *anchor,
+                        pivot: *pivot,
+                        axis: *axis,
+                        angle: *angle,
+                        tip: *tip,
+                    };
+                    for c in pieces {
+                        let r = renderer(world, c, &paint);
+                        world.spawn((tf, r, ChildOf(parent), tag, strut));
                     }
                 }
             }

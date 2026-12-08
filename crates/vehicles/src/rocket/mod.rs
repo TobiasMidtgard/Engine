@@ -5,22 +5,28 @@
 //! [`design`] holds the plain-data [`RocketDesign`] a vehicle creator writes and the
 //! [`stage_stats`] it shows.
 
+pub mod deploy;
 pub mod design;
 pub mod flight;
 pub mod guidance;
+pub mod landing;
 pub mod presets;
 pub mod shield;
 
+pub use deploy::{DeployPreview, DeployStrut, DeploySwing, Deployable};
 pub use design::{
-    DecouplerSpec, EngineSpec, FinSpec, GuidanceSpec, HeatShieldSpec, ParachuteSpec, PartKind,
-    PartSpec, Propellant, RcsSpec, ReactionWheelSpec, RocketDesign, StageEvent, StageStats,
-    TankSpec, stage_stats,
+    DecouplerSpec, EngineSpec, FinSpec, GuidanceSpec, HeatShieldSpec, LegSpec, ParachuteSpec,
+    PartKind, PartSpec, Propellant, RcsSpec, ReactionWheelSpec, RocketDesign, StageEvent,
+    StageStats, TankSpec, stage_stats,
 };
 pub use flight::{
     CUT_AWAY_RATIO, ChuteRun, Rocket, RocketTelemetry, SpawnedRocket, Steer, axial_cd, blunt_cd,
     spawn,
 };
 pub use guidance::{AscentEvent, AscentGuidance, AscentPhase, AscentSample};
+pub use landing::{
+    LandingEvent, LandingGuidance, LandingPhase, LandingSample, Touchdown, stopping_distance,
+};
 
 use engine_core::prelude::*;
 

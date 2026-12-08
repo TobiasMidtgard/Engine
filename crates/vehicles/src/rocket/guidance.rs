@@ -130,6 +130,9 @@ pub struct AscentGuidance {
     pub release_twr: f32,
     /// Rise straight up until this high over the pad, m.
     pub tower_clear_m: f32,
+    /// Cut the last lower stage off with this much propellant still in it, kg, for it to fly
+    /// itself back and land on (0: burn it dry). See [`super::landing`].
+    pub reserve_kg: f32,
     pub phase: AscentPhase,
     pub steering: Steering,
     /// Seconds since liftoff.
@@ -174,6 +177,7 @@ impl Default for AscentGuidance {
             max_accel_g: 4.5,
             release_twr: 1.15,
             tower_clear_m: 130.0,
+            reserve_kg: 0.0,
             phase: AscentPhase::Prelaunch,
             steering: Steering::default(),
             elapsed_s: 0.0,
@@ -232,15 +236,15 @@ pub fn guided_from(design: &RocketDesign) -> usize {
 
 /// Planet and frame around the rocket, as guidance sees them.
 #[derive(Debug, Clone, Copy)]
-struct Around {
-    center: DVec3,
-    mu: f64,
-    radius: f64,
+pub struct Around {
+    pub center: DVec3,
+    pub mu: f64,
+    pub radius: f64,
     /// Planet spin, rad/s (world axes).
-    spin: DVec3,
+    pub spin: DVec3,
 }
 
-fn around(gravity: &Gravity, p: DVec3) -> Option<Around> {
+pub(super) fn around(gravity: &Gravity, p: DVec3) -> Option<Around> {
     let (_, i) = engine_world::air::altitude(gravity, p);
     let b = gravity.bodies.get(i?)?;
     Some(Around {
@@ -354,6 +358,18 @@ pub fn ascent_system(
             } else {
                 1.0
             };
+            // The stage that hands over to closed-loop guidance stops with its reserve on
+            // board; the press below drops it once its engines have wound down.
+            if g.reserve_kg > 0.0
+                && rocket.next_stage == guided_from
+                && g.timers.since_press > 1.0
+                && dropped_propellant(rocket) <= g.reserve_kg
+            {
+                if controls.throttle > 0.0 && g.event("main engine cut-off").is_none() {
+                    log_event(g, "main engine cut-off", rocket, &f, &body, &gravity);
+                }
+                controls.throttle = 0.0;
+            }
             // Staging.
             if auto_stage_due(rocket, g.timers.since_press) {
                 press = true;
@@ -600,21 +616,13 @@ fn next_press_has(rocket: &Rocket, kind: PartKind) -> bool {
 
 /// Full-throttle thrust of the engines burning now, N.
 fn burning_thrust_full(rocket: &Rocket) -> f32 {
-    rocket
-        .parts
-        .iter()
-        .filter(|&&i| rocket.engines[i].running)
-        .filter_map(|&i| rocket.design.parts[i].engine.as_ref())
-        .map(|e| e.thrust_at(rocket.telemetry.pressure_pa))
-        .sum()
+    rocket.running_thrust_full(rocket.telemetry.pressure_pa)
 }
 
-/// Whether the next staging press is due.
-fn auto_stage_due(rocket: &Rocket, since_press: f32) -> bool {
+/// The parts of this rocket the next staging press activates, and those it would drop.
+fn next_press(rocket: &Rocket) -> Option<(Vec<usize>, Vec<usize>)> {
     let seq = rocket.design.sequence();
-    let Some(next) = seq.get(rocket.next_stage) else {
-        return false;
-    };
+    let next = seq.get(rocket.next_stage)?;
     let d = &rocket.design;
     let slots: Vec<usize> = next
         .activate
@@ -622,23 +630,47 @@ fn auto_stage_due(rocket: &Rocket, since_press: f32) -> bool {
         .filter_map(|i| d.slot(*i))
         .filter(|s| rocket.parts.contains(s))
         .collect();
-    if slots.is_empty() {
-        // Parts already gone: nothing to wait for.
-        return since_press > 0.5;
-    }
-    // What the press would drop.
     let mut asm = rocket.assembly.clone();
     for &s in &slots {
         asm.fire(d, s);
     }
-    let root = d.root();
-    let kept = asm.pieces(root).into_iter().next().unwrap_or_default();
+    let kept = asm.pieces(d.root()).into_iter().next().unwrap_or_default();
     let dropped: Vec<usize> = rocket
         .parts
         .iter()
         .copied()
         .filter(|i| !kept.contains(i))
         .collect();
+    Some((slots, dropped))
+}
+
+/// Main-engine propellant in what the next press would drop, kg.
+fn dropped_propellant(rocket: &Rocket) -> f32 {
+    let Some((_, dropped)) = next_press(rocket) else {
+        return 0.0;
+    };
+    dropped
+        .iter()
+        .filter(|&&i| {
+            rocket.design.parts[i]
+                .tank
+                .as_ref()
+                .is_some_and(|t| t.propellant != super::design::Propellant::Monoprop)
+        })
+        .map(|&i| rocket.fuel[i])
+        .sum()
+}
+
+/// Whether the next staging press is due.
+fn auto_stage_due(rocket: &Rocket, since_press: f32) -> bool {
+    let Some((slots, dropped)) = next_press(rocket) else {
+        return false;
+    };
+    let d = &rocket.design;
+    if slots.is_empty() {
+        // Parts already gone: nothing to wait for.
+        return since_press > 0.5;
+    }
     let burning = |i: usize| rocket.engines[i].running && rocket.engines[i].thrust_n > 0.0;
     let drops_burning = dropped
         .iter()
@@ -647,6 +679,10 @@ fn auto_stage_due(rocket: &Rocket, since_press: f32) -> bool {
     let drops_engines = dropped.iter().any(|&i| d.parts[i].engine.is_some());
     let lights = slots.iter().any(|&s| d.parts[s].engine.is_some());
     if !drops_engines && !lights {
+        // A payload is let go when its flight plan says, not on the way up.
+        if dropped.iter().any(|&i| d.parts[i].kind.is_payload()) {
+            return false;
+        }
         // Fairings, an escape tower: let go once the air is thin.
         return rocket.telemetry.q_pa < 50.0 && rocket.telemetry.altitude_m > 60_000.0;
     }
@@ -937,7 +973,12 @@ fn tune_kick(
     com: DVec3,
     v_i: DVec3,
 ) -> (f32, Vec<[f32; 2]>) {
-    let lower = lower_stages(design, guided_from, body.mu / (body.radius * body.radius));
+    let lower = lower_stages(
+        design,
+        guided_from,
+        body.mu / (body.radius * body.radius),
+        g.reserve_kg as f64,
+    );
     if lower.is_empty() {
         return (30.0, Vec::new());
     }
@@ -1058,10 +1099,16 @@ fn profile_tilt(profile: &[[f32; 2]], v: f32) -> Option<f32> {
 
 /// The stages that burn before closed-loop guidance takes over, each with its vacuum burn
 /// numbers and its sea-level thrust.
-fn lower_stages(design: &RocketDesign, guided_from: usize, g: f64) -> Vec<(BurnStage, f64)> {
+fn lower_stages(
+    design: &RocketDesign,
+    guided_from: usize,
+    g: f64,
+    reserve_kg: f64,
+) -> Vec<(BurnStage, f64)> {
     let vac = super::design::stage_stats(design, g as f32, 0.0);
     let sl = super::design::stage_stats(design, g as f32, SEA_LEVEL_PA);
-    vac.iter()
+    let mut out: Vec<(BurnStage, f64)> = vac
+        .iter()
         .zip(&sl)
         .filter(|(v, _)| v.stage < guided_from)
         .filter(|(v, _)| v.burn_time_s > 0.05 && v.thrust_n > 0.0)
@@ -1076,7 +1123,15 @@ fn lower_stages(design: &RocketDesign, guided_from: usize, g: f64) -> Vec<(BurnS
                 s.thrust_n as f64,
             )
         })
-        .collect()
+        .collect();
+    // The last of them stops with its reserve on board.
+    if let Some((last, _)) = out.last_mut()
+        && reserve_kg > 0.0
+        && last.flow_kg_s > 0.0
+    {
+        last.burn_s = (last.burn_s - reserve_kg / last.flow_kg_s).max(1.0);
+    }
+    out
 }
 
 /// Largest cross-section of the design, m².

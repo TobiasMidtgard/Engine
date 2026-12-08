@@ -105,11 +105,13 @@ pub fn surface(placed: &[Placed]) -> Vec<[(Vec3, Vec3); 3]> {
         }
         for m in &drawn.movers {
             match m {
-                Mover::Surface { pieces, .. } => {
+                // Folding legs and fins meet the tunnel's air folded, as drawn.
+                Mover::Surface { pieces, .. } | Mover::Swing { pieces, .. } => {
                     for pc in pieces {
                         push(p, &pc.mesh, Vec3::ZERO);
                     }
                 }
+                Mover::Strut { .. } => {}
                 Mover::Wheel { center, pieces, .. } => {
                     for pc in pieces {
                         push(p, &pc.mesh, *center);

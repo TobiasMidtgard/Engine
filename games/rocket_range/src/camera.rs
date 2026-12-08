@@ -76,7 +76,11 @@ pub fn follow(
     let (Some(ship), Some(space)) = (range.ship, space) else {
         return;
     };
-    let Ok((ship_t, interp, rocket)) = ships.get(ship) else {
+    let Ok((ship_t, interp, rocket)) = range
+        .watch
+        .and_then(|w| ships.get(w).ok())
+        .map_or_else(|| ships.get(ship), Ok)
+    else {
         return;
     };
     // Where the ship is drawn: between its last two physics steps, as its parts are. One
@@ -160,7 +164,7 @@ pub fn follow(
 }
 
 /// Camera height above which the renderer's aerial perspective table is switched off, m.
-const HAZE_TABLE_CEILING_M: f64 = 20_000.0;
+const HAZE_TABLE_CEILING_M: f64 = 5_000.0;
 
 /// From high up the whole planet lies inside the renderer's aerial perspective table (400 km
 /// of log-spaced slices), and its far slices draw rainbow-colored rings across the ground

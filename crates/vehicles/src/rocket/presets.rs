@@ -92,6 +92,7 @@ fn f1(gimbal: f32) -> EngineSpec {
         spool_s: 3.0,
         axis: Vec3::Y,
         nozzle_radius_m: 1.85,
+        nozzles: Vec::new(),
     }
 }
 
@@ -109,6 +110,7 @@ fn j2(gimbal: f32, ignitions: u32) -> EngineSpec {
         spool_s: 3.0,
         axis: Vec3::Y,
         nozzle_radius_m: 1.0,
+        nozzles: Vec::new(),
     }
 }
 
@@ -227,6 +229,7 @@ pub fn heavy_reference() -> RocketDesign {
             spool_s: 0.5,
             axis: Vec3::Y,
             nozzle_radius_m: 1.0,
+            nozzles: Vec::new(),
         }),
         wheel: Some(ReactionWheelSpec { torque_nm: 0.0 }),
         rcs: Some(RcsSpec::default()),
@@ -384,6 +387,7 @@ pub fn heavy_reference() -> RocketDesign {
             span_m: 2.9,
             steerable: false,
             max_deflection_deg: 0.0,
+            deploys: false,
         }),
         ..part(
             "First stage tank",
@@ -522,6 +526,7 @@ pub fn light_launcher() -> RocketDesign {
             spool_s: 1.0,
             axis: Vec3::Y,
             nozzle_radius_m: 0.6,
+            nozzles: Vec::new(),
         }),
         stage: 3,
         ..part(
@@ -558,6 +563,7 @@ pub fn light_launcher() -> RocketDesign {
             span_m: 0.9,
             steerable: true,
             max_deflection_deg: 20.0,
+            deploys: false,
         }),
         ..part(
             "First stage tank",
@@ -590,6 +596,7 @@ pub fn light_launcher() -> RocketDesign {
                 spool_s: 1.2,
                 axis: Vec3::Y,
                 nozzle_radius_m: 0.22,
+                nozzles: Vec::new(),
             }),
             stage: 0,
             ..part(
@@ -658,6 +665,7 @@ pub fn sounding_rocket() -> RocketDesign {
             spool_s: 0.3,
             axis: Vec3::Y,
             nozzle_radius_m: 0.18,
+            nozzles: Vec::new(),
         }),
         fins: Some(FinSpec {
             area_m2: 0.22,
@@ -665,6 +673,7 @@ pub fn sounding_rocket() -> RocketDesign {
             span_m: 0.4,
             steerable: false,
             max_deflection_deg: 0.0,
+            deploys: false,
         }),
         stage: 0,
         ..part(

@@ -118,6 +118,13 @@ impl PartKind {
             PartKind::NoseCone | PartKind::Command | PartKind::Fairing | PartKind::Seeker
         )
     }
+
+    /// What a rocket is flown to deliver (a capsule, a satellite): the press that lets one go
+    /// is the flight plan's to make, never the ascent's, and stage numbers count it aboard
+    /// for every burn before it.
+    pub fn is_payload(self) -> bool {
+        matches!(self, PartKind::Command | PartKind::Probe)
+    }
 }
 
 /// A rocket engine. Mass flow comes from the vacuum numbers (`thrust_vac_n / (isp_vac_s ·
@@ -148,6 +155,12 @@ pub struct EngineSpec {
     pub axis: Vec3,
     /// Nozzle exit radius, m (plume size).
     pub nozzle_radius_m: f32,
+    /// A cluster's nozzle exits, from the part's centre in its own axes, m (empty: one nozzle
+    /// on the axis at the part's base). The thrust numbers are the whole cluster's. Listed
+    /// in the order they stay lit when only some burn ([`super::flight::EngineRun::nozzles`]):
+    /// the centre one first, then pairs across it, as a booster comes home on three of its
+    /// nine engines and lands on one.
+    pub nozzles: Vec<Vec3>,
 }
 
 impl Default for EngineSpec {
@@ -164,11 +177,27 @@ impl Default for EngineSpec {
             spool_s: 1.5,
             axis: Vec3::Y,
             nozzle_radius_m: 0.5,
+            nozzles: Vec::new(),
         }
     }
 }
 
 impl EngineSpec {
+    /// Nozzles in the cluster (at least one).
+    pub fn nozzle_count(&self) -> u32 {
+        self.nozzles.len().max(1) as u32
+    }
+
+    /// The share of the cluster's thrust that `burning` of its nozzles give (0 = all burn).
+    pub fn share(&self, burning: u32) -> f32 {
+        let n = self.nozzle_count();
+        if burning == 0 || burning >= n {
+            1.0
+        } else {
+            burning as f32 / n as f32
+        }
+    }
+
     /// Propellant burned per second at full throttle, kg/s.
     pub fn mass_flow(&self) -> f32 {
         self.thrust_vac_n / (self.isp_vac_s.max(1.0) * G0)
@@ -330,6 +359,9 @@ pub struct FinSpec {
     /// Fins swivel to steer (grid fins, missile canards).
     pub steerable: bool,
     pub max_deflection_deg: f32,
+    /// Folded against the body until [`super::flight::Rocket::fins_out`] (a booster's grid
+    /// fins): they meet no air while stowed.
+    pub deploys: bool,
 }
 
 impl Default for FinSpec {
@@ -340,6 +372,34 @@ impl Default for FinSpec {
             span_m: 1.5,
             steerable: false,
             max_deflection_deg: 15.0,
+            deploys: false,
+        }
+    }
+}
+
+/// A landing leg on this part: where its foot stands, and whether it folds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LegSpec {
+    /// The middle of the foot pad's underside once the leg is down, from the part's centre
+    /// in its own axes, m.
+    pub foot_m: Vec3,
+    /// Radius of the foot pad, m.
+    pub pad_radius_m: f32,
+    /// Folded against the body until [`super::flight::Rocket::legs_down`] (false: a fixed
+    /// leg, always down).
+    pub folds: bool,
+    /// Seconds to swing down and lock.
+    pub deploy_s: f32,
+}
+
+impl Default for LegSpec {
+    fn default() -> Self {
+        Self {
+            foot_m: Vec3::new(1.0, -1.0, 0.0),
+            pad_radius_m: 0.3,
+            folds: false,
+            deploy_s: 3.0,
         }
     }
 }
@@ -424,6 +484,7 @@ pub struct PartSpec {
     pub heat_shield: Option<HeatShieldSpec>,
     pub parachute: Option<ParachuteSpec>,
     pub fins: Option<FinSpec>,
+    pub legs: Option<LegSpec>,
     pub guidance: Option<GuidanceSpec>,
     pub decoupler: Option<DecouplerSpec>,
 }
@@ -451,6 +512,7 @@ impl Default for PartSpec {
             heat_shield: None,
             parachute: None,
             fins: None,
+            legs: None,
             guidance: None,
             decoupler: None,
         }
@@ -828,7 +890,9 @@ fn burn_phase(
             .filter_map(|i| design.slot(*i))
             .any(|i| design.parts[i].engine.is_some() && attached[i]);
         let drops = (0..n).any(|i| drop[i] && design.parts[i].engine.is_some());
-        if !lights && !drops {
+        // A payload stays on until the burn is over.
+        let payload = (0..n).any(|i| drop[i] && design.parts[i].kind.is_payload());
+        if !lights && !drops && !payload {
             let m = mass(fuel);
             let thrust: f32 = (0..n)
                 .filter(|&i| attached[i] && lit[i] && design.parts[i].engine.is_some())

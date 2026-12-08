@@ -7,6 +7,7 @@
 
 pub mod entry;
 pub mod mission;
+pub mod recovery;
 
 use engine::core::time::TimeSource;
 use engine::prelude::*;
@@ -39,7 +40,8 @@ pub fn sim_app() -> App {
             ..Default::default()
         })
         .add_plugins(SpacePlugin)
-        .add_plugins(VehiclesPlugin);
+        .add_plugins(VehiclesPlugin)
+        .add_plugins(recovery::RecoveryPlugin);
     add_sea_level(&mut app);
     app.world
         .resource_mut::<Time>()
@@ -51,6 +53,7 @@ pub fn sim_app() -> App {
         let mut commands = app.world.commands();
         demo::spawn_solar_system(&mut commands);
         spawn_pad(&mut commands);
+        recovery::spawn_landing_pad(&mut commands);
     }
     app.world.flush();
     // Let the space module place the bodies and write gravity.

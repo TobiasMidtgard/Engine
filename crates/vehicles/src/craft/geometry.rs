@@ -240,6 +240,35 @@ pub fn nose_profile(shape: usize, t: f32, fineness: f32) -> f32 {
     }
 }
 
+/// How thick a folding booster leg's shell is at its hinge, m.
+pub fn booster_leg_thickness(length: f32) -> f32 {
+    0.12 + 0.03 * length
+}
+
+/// Where a folding booster leg's foot stands once it is down, from its hinge at the part's
+/// origin, in the part's axes (x out from the stage, y up): the leg swings `swing_deg` out
+/// and down from pointing straight up.
+pub fn booster_leg_foot(p: &Params) -> Vec3 {
+    let l = p.get("length");
+    let a = p.get("swing_deg").to_radians();
+    let hinge = booster_leg_hinge(p);
+    hinge + Vec3::new(a.sin(), a.cos(), 0.0) * l - Vec3::Y * booster_leg_pad(l) * 0.2
+}
+
+/// The hinge line's centre of a folding booster leg, part axes.
+pub fn booster_leg_hinge(p: &Params) -> Vec3 {
+    Vec3::new(
+        booster_leg_thickness(p.get("length")) * 0.5 + 0.05,
+        0.0,
+        0.0,
+    )
+}
+
+/// Radius of a folding booster leg's foot pad, m.
+pub fn booster_leg_pad(length: f32) -> f32 {
+    0.25 + 0.035 * length
+}
+
 /// Fixed proportions some parts are drawn with.
 pub mod sizes {
     /// Decoupler, heat shield etc thickness as a share of radius.
@@ -520,6 +549,38 @@ impl Form {
                 Form::Box {
                     center: Vec3::new(l * 0.25, -l * 0.35, 0.0),
                     half: Vec3::new(l * 0.25 + 0.1, l * 0.4, l * 0.08 + 0.1),
+                }
+            }
+            // Folded: flat up the stage's side from its hinge at the origin.
+            PartKind::BoosterLeg => {
+                let (l, w) = (p.get("length"), p.get("width"));
+                let t = booster_leg_thickness(l);
+                Form::Box {
+                    center: Vec3::new(t * 0.5 + 0.05, l * 0.5, 0.0),
+                    half: Vec3::new(t * 0.5 + 0.05, l * 0.5, w * 0.5),
+                }
+            }
+            // Folded: hanging flat down the stage's side from its hinge at the origin.
+            PartKind::GridFin => {
+                let (s, w, c) = (p.get("size"), p.get("width"), p.get("chord"));
+                Form::Box {
+                    center: Vec3::new(c * 0.5 + 0.06, -s * 0.5, 0.0),
+                    half: Vec3::new(c * 0.5 + 0.06, s * 0.5 + 0.1, w * 0.5),
+                }
+            }
+            // A half shell about the axis `radius` behind its mount at the origin.
+            PartKind::Fairing => {
+                let (r, l) = (p.get("radius"), p.get("length"));
+                Form::Box {
+                    center: Vec3::new(-r * 0.5, l * 0.5, 0.0),
+                    half: Vec3::new(r * 0.5, l * 0.5, r),
+                }
+            }
+            PartKind::Satellite => {
+                let (w, d, t) = (p.get("width"), p.get("depth"), p.get("thickness"));
+                Form::Box {
+                    center: Vec3::new(0.0, t * 0.5, 0.0),
+                    half: Vec3::new(w * 0.5, t * 0.5, d * 0.5),
                 }
             }
             PartKind::CarBody => {
@@ -874,7 +935,15 @@ pub fn nodes(kind: PartKind, p: &Params) -> Vec<Node> {
         PartKind::Rudder => vec![node("root", Vec3::ZERO, up, 0.0)],
         PartKind::Wheel => vec![node("hub", Vec3::ZERO, Vec3::NEG_X, 0.0)],
         PartKind::Gear => vec![node("mount", Vec3::ZERO, up, 0.0)],
-        PartKind::Leg | PartKind::Rcs => vec![node("mount", Vec3::ZERO, Vec3::NEG_X, 0.0)],
+        PartKind::Leg
+        | PartKind::Rcs
+        | PartKind::BoosterLeg
+        | PartKind::GridFin
+        | PartKind::Fairing => vec![node("mount", Vec3::ZERO, Vec3::NEG_X, 0.0)],
+        PartKind::Satellite => vec![
+            node("bottom", Vec3::ZERO, down, 0.0),
+            node("top", Vec3::new(0.0, p.get("thickness"), 0.0), up, 0.0),
+        ],
         PartKind::RadialDecoupler => {
             let s = p.get("size");
             vec![

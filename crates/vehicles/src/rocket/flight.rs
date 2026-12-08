@@ -54,6 +54,9 @@ pub struct EngineRun {
     pub gimbal: [f32; 2],
     /// It ran dry.
     pub flamed_out: bool,
+    /// How many of a cluster's nozzles burn (0 = all of them): a booster flies back on three
+    /// of its nine and lands on one. See [`EngineSpec::nozzles`] for which.
+    pub nozzles: u32,
 }
 
 /// One parachute's state.
@@ -165,6 +168,13 @@ pub struct Rocket {
     /// of their nozzles that face aft): small trims a main engine can't fly, as Apollo's
     /// crews made their last corrections home on the service module's thrusters.
     pub translate: f32,
+    /// Folding landing legs asked down; `legs` is how far they have swung, 0 to 1 (they carry
+    /// weight once locked at 1).
+    pub legs_down: bool,
+    pub legs: f32,
+    /// Folding fins asked out, and how far out they are, 0 to 1.
+    pub fins_out: bool,
+    pub fins: f32,
     pub telemetry: RocketTelemetry,
     /// Attitude SAS holds (world).
     #[serde(skip)]
@@ -175,6 +185,9 @@ pub struct Rocket {
     /// Seconds until the stage numbers are worked out again.
     #[serde(skip)]
     plan_timer: f32,
+    /// The collider already has the folding legs' feet.
+    #[serde(skip)]
+    feet_out: bool,
 }
 
 impl FollowsWorldShift for Rocket {
@@ -204,6 +217,34 @@ impl Rocket {
     /// Mass (kg), centre of mass and principal inertia (kg·m², body axes) of this piece now.
     pub fn mass_properties(&self) -> (f32, Vec3, Vec3) {
         piece_mass(&self.design, &self.parts, &self.fuel)
+    }
+
+    /// Burn only `n` nozzles of every engine cluster on this piece (0 = all).
+    pub fn burn_nozzles(&mut self, n: u32) {
+        for &i in &self.parts {
+            if self.design.parts[i].engine.is_some() {
+                self.engines[i].nozzles = n;
+            }
+        }
+    }
+
+    /// Full-throttle thrust of the engines running now with the nozzles they burn, at ambient
+    /// pressure `pressure_pa`, N.
+    pub fn running_thrust_full(&self, pressure_pa: f32) -> f32 {
+        self.parts
+            .iter()
+            .filter(|&&i| self.engines[i].running)
+            .filter_map(|&i| {
+                let e = self.design.parts[i].engine.as_ref()?;
+                Some(e.thrust_at(pressure_pa) * e.share(self.engines[i].nozzles))
+            })
+            .sum()
+    }
+
+    /// Where the feet of the legs that are down touch the ground, in the body's axes, m, with
+    /// each pad's radius (folding legs count once they are locked, or with `planned` always).
+    pub fn feet(&self, planned: bool) -> Vec<(Vec3, f32)> {
+        leg_feet(&self.design, &self.parts, planned || self.legs >= 1.0)
     }
 
     /// Propellant of one kind this piece holds, kg.
@@ -259,10 +300,38 @@ pub fn piece_mass(design: &RocketDesign, parts: &[usize], fuel: &[f32]) -> (f32,
     (m, com, inertia.max(Vec3::splat(1.0)))
 }
 
+/// Where the feet of a set of parts' landing legs touch the ground (the middle of each pad's
+/// underside), in the design's axes, with each pad's radius: fixed legs always, folding ones
+/// when `down`.
+pub fn leg_feet(design: &RocketDesign, parts: &[usize], down: bool) -> Vec<(Vec3, f32)> {
+    parts
+        .iter()
+        .filter_map(|&i| {
+            let p = &design.parts[i];
+            let leg = p.legs.as_ref()?;
+            (down || !leg.folds).then(|| (p.position + p.rotation * leg.foot_m, leg.pad_radius_m))
+        })
+        .collect()
+}
+
+/// Half the thickness of a landing leg's foot pad, m.
+const FOOT_HALF_M: f32 = 0.12;
+
 /// Collision shape of a set of parts: a frustum per part (cylinders where both ends match),
-/// a centimetre short at each end so stacked parts never start in contact with each other.
-pub fn piece_collider(design: &RocketDesign, parts: &[usize]) -> Collider {
+/// a centimetre short at each end so stacked parts never start in contact with each other,
+/// and a pad under every landing leg that is down (`legs_down` for the folding ones).
+pub fn piece_collider(design: &RocketDesign, parts: &[usize], legs_down: bool) -> Collider {
     let mut shapes = Vec::new();
+    for (at, radius) in leg_feet(design, parts, legs_down) {
+        shapes.push((
+            at + Vec3::Y * FOOT_HALF_M,
+            Quat::IDENTITY,
+            ColliderShape::Cylinder {
+                radius: radius.max(0.05),
+                half_height: FOOT_HALF_M,
+            },
+        ));
+    }
     for &i in parts {
         let p = &design.parts[i];
         if matches!(p.kind, PartKind::Fin | PartKind::Legs) || p.radius_m <= 0.0 {
@@ -368,7 +437,7 @@ pub fn spawn(
                 center_of_mass: com,
             },
             rigid_body(clamped, mass, com, inertia),
-            piece_collider(design, &parts),
+            piece_collider(design, &parts, false),
             Velocity::default(),
             VehicleControls::default(),
             Exhausts(Vec::new()),
@@ -588,17 +657,45 @@ pub fn staging_system(
                 })
                 .map(|(_, j)| *j)
                 .sum();
-            let away = transform.rotation * (com - kept_com).normalize_or(Vec3::NEG_Y);
+            // A fairing half opens sideways, nose first, clear of what it covered; everything
+            // else leaves along the line between the two centres of mass.
+            let off = com - kept_com;
+            let side = Vec3::new(off.x, 0.0, off.z);
+            let shell = side.length() > 0.05
+                && piece
+                    .iter()
+                    .all(|&i| rocket.design.parts[i].kind == PartKind::Fairing);
+            let away = transform.rotation
+                * if shell {
+                    side.normalize()
+                } else {
+                    off.normalize_or(Vec3::NEG_Y)
+                };
+            let mut spin = v.angular;
             if push > 0.0 {
                 linear += away * (push / m);
                 kept_push -= away * push;
+                if shell {
+                    let nose = transform.rotation * Vec3::Y;
+                    spin += nose.cross(away) * FAIRING_SPIN;
+                }
             }
             let fixed = piece
                 .iter()
                 .all(|&i| rocket.design.parts[i].kind == PartKind::LaunchClamp);
+            // A piece with a control core and engines of its own goes on flying itself (a
+            // booster coming home): it keeps steering, attitude thrusters and fins.
+            let flies = piece.iter().any(|&i| {
+                matches!(
+                    rocket.design.parts[i].kind,
+                    PartKind::Probe | PartKind::Command
+                )
+            }) && piece
+                .iter()
+                .any(|&i| rocket.design.parts[i].engine.is_some());
             let mut dropped = Rocket {
                 parts: piece.clone(),
-                controlled: false,
+                controlled: flies,
                 clamped: false,
                 steer: Steer::Free,
                 sas: false,
@@ -639,10 +736,10 @@ pub fn staging_system(
                         center_of_mass: com,
                     },
                     rb,
-                    piece_collider(&rocket.design, piece),
+                    piece_collider(&dropped.design, piece, rocket.legs >= 1.0),
                     Velocity {
                         linear,
-                        angular: v.angular,
+                        angular: spin,
                     },
                     Exhausts(Vec::new()),
                     EngineState {
@@ -679,9 +776,11 @@ pub fn staging_system(
                 }
             }
         }
-        commands
-            .entity(entity)
-            .insert(piece_collider(&rocket.design, &rocket.parts));
+        commands.entity(entity).insert(piece_collider(
+            &rocket.design,
+            &rocket.parts,
+            rocket.legs >= 1.0,
+        ));
         apply_mass(&rocket, &mut body);
         if kept_push != Vec3::ZERO {
             impulses.write(ApplyImpulse {
@@ -696,6 +795,9 @@ pub fn staging_system(
         }
     }
 }
+
+/// How fast a fairing half tips outward as it is pushed off, rad/s.
+const FAIRING_SPIN: f32 = 0.12;
 
 /// A piece whose centre of mass lies farther than this from its body's origin, after a
 /// separation, gets its origin moved there, m. Each piece keeps the design's frame otherwise,
@@ -813,6 +915,9 @@ fn apply_mass(rocket: &Rocket, body: &mut Mut<RigidBody>) {
         body.inertia = Some(inertia);
     }
 }
+
+/// Seconds folding fins take to swing out.
+pub const FIN_DEPLOY_S: f32 = 2.0;
 
 /// Axial drag coefficient of a slender rocket with a pointed nose, by Mach number (the
 /// transonic rise and supersonic fall of measured launch-vehicle curves, Saturn V and
@@ -957,17 +1062,44 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         if solid {
             run.level = run.level.max(0.0);
         }
-        run.thrust_n = e.thrust_at(pressure) * run.level;
-        *flows.entry((sections[i], e.propellant)).or_default() += e.mass_flow() * run.level * dt;
+        let share = e.share(run.nozzles);
+        run.thrust_n = e.thrust_at(pressure) * run.level * share;
+        *flows.entry((sections[i], e.propellant)).or_default() +=
+            e.mass_flow() * run.level * share * dt;
         engines_on |= run.thrust_n > 0.0;
     }
     for ((s, prop), kg) in &flows {
         drain(design, &sections, &mask, &mut rocket.fuel, *s, *prop, *kg);
     }
 
+    // --- Folding legs and fins swing out ---
+    if rocket.legs_down && rocket.legs < 1.0 {
+        let t = rocket
+            .parts
+            .iter()
+            .filter_map(|&i| design.parts[i].legs.as_ref())
+            .filter(|l| l.folds)
+            .map(|l| l.deploy_s)
+            .fold(0.5f32, f32::max);
+        rocket.legs = (rocket.legs + dt / t).min(1.0);
+    }
+    let fin_step = dt / FIN_DEPLOY_S;
+    rocket.fins = if rocket.fins_out {
+        (rocket.fins + fin_step).min(1.0)
+    } else {
+        (rocket.fins - fin_step).max(0.0)
+    };
+    let fins = rocket.fins;
+    // How much of a fin set meets the air.
+    let fin_out = move |fin: &super::design::FinSpec| if fin.deploys { fins } else { 1.0 };
+
     // --- Steering: wanted torque, then wheels, gimbals, fins, RCS ---
     let omega_b = inv * f.angular;
-    let inertia = f.inertia.max(Vec3::splat(1.0));
+    // The rocket's own inertia, in its own axes: the physics backend reports principal
+    // moments in whatever order its solver sorts them (a slender stage's small roll moment
+    // came back first, as if about X), which would turn the steering's torques about the
+    // wrong axes weak or wild.
+    let inertia = rocket.mass_properties().2.max(Vec3::splat(1.0));
     let max_rate = rocket.max_rate_deg_s.to_radians();
     let manual_input = Vec3::new(controls.pitch, controls.steer, controls.yaw);
     let target_rate: Option<Vec3> = match rocket.steer {
@@ -1214,7 +1346,7 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
             // Fins.
             if let Some(fin) = &p.fins {
                 let pair = (fin.count as f32 * 0.5).max(1.0);
-                let area = fin.area_m2 * pair;
+                let area = fin.area_m2 * pair * fin_out(fin);
                 let ar = 2.0 * fin.span_m * fin.span_m / fin.area_m2.max(1e-3);
                 let slope = fin_lift_slope(ar, mach);
                 let stall = 0.3;
@@ -1245,6 +1377,7 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
                     (
                         i,
                         q * fin.area_m2
+                            * fin_out(fin)
                             * (fin.count as f32 * 0.5).max(1.0)
                             * fin_lift_slope(ar, mach)
                             * fin.max_deflection_deg.to_radians(),
@@ -1412,7 +1545,8 @@ fn forces_authority(
             cap += rcs.thrust_n * rcs.nozzles as f32 * 0.25 * r.max(p.radius_m).max(0.5);
         }
         if let Some(fin) = p.fins.as_ref().filter(|f| f.steerable) {
-            cap += q * fin.area_m2 * fin.max_deflection_deg.to_radians() * 3.0 * r;
+            let out = if fin.deploys { rocket.fins } else { 1.0 };
+            cap += q * fin.area_m2 * out * fin.max_deflection_deg.to_radians() * 3.0 * r;
         }
     }
     let _ = f;
@@ -1521,14 +1655,21 @@ pub fn blunt_cd(mach: f32) -> f32 {
 /// Mass properties to the physics body and nozzles to the effects.
 pub fn rocket_mass_system(
     mut q: Query<(
-        &Rocket,
+        &mut Rocket,
         &mut RigidBody,
         &mut Vehicle,
         &mut Exhausts,
         &mut EngineState,
+        &mut Collider,
     )>,
 ) {
-    for (rocket, mut body, mut vehicle, mut exhausts, mut engine) in &mut q {
+    for (mut rocket, mut body, mut vehicle, mut exhausts, mut engine, mut collider) in &mut q {
+        // Folding legs carry weight from the moment they lock.
+        if rocket.legs >= 1.0 && !rocket.feet_out {
+            rocket.feet_out = true;
+            *collider = piece_collider(&rocket.design, &rocket.parts, true);
+        }
+        let rocket = &*rocket;
         let (m, com, inertia) = rocket.mass_properties();
         let old = body.mass_kg.unwrap_or(0.0);
         let old_com = body.center_of_mass.unwrap_or(Vec3::ZERO);
@@ -1543,26 +1684,37 @@ pub fn rocket_mass_system(
         if !rocket.clamped && body.kind == BodyKind::Kinematic {
             body.kind = BodyKind::Dynamic;
         }
-        // One nozzle per engine on this piece, in part order.
+        // Every nozzle of every engine on this piece, in part order.
         let d = &rocket.design;
-        let nozzles = rocket
+        let nozzles: usize = rocket
             .parts
             .iter()
-            .filter(|&&i| d.parts[i].engine.is_some())
-            .count();
+            .filter_map(|&i| d.parts[i].engine.as_ref())
+            .map(|e| e.nozzle_count() as usize)
+            .sum();
         if exhausts.0.len() != nozzles {
             exhausts.0.clear();
             for &i in &rocket.parts {
                 let p = &d.parts[i];
                 if let Some(e) = &p.engine {
                     let ax = (p.rotation * e.axis).normalize_or(Vec3::Y);
-                    let exit = p.position - ax * (p.length_m * 0.5);
-                    exhausts.0.push(Exhaust::new(
-                        ExhaustKind::Rocket,
-                        exit,
-                        -ax,
-                        e.nozzle_radius_m,
-                    ));
+                    if e.nozzles.is_empty() {
+                        let exit = p.position - ax * (p.length_m * 0.5);
+                        exhausts.0.push(Exhaust::new(
+                            ExhaustKind::Rocket,
+                            exit,
+                            -ax,
+                            e.nozzle_radius_m,
+                        ));
+                    }
+                    for at in &e.nozzles {
+                        exhausts.0.push(Exhaust::new(
+                            ExhaustKind::Rocket,
+                            p.position + p.rotation * *at,
+                            -ax,
+                            e.nozzle_radius_m,
+                        ));
+                    }
                 }
             }
         }
@@ -1572,15 +1724,23 @@ pub fn rocket_mass_system(
             let p = &d.parts[i];
             let Some(e) = &p.engine else { continue };
             let run = &rocket.engines[i];
-            if let Some(x) = exhausts.0.get_mut(k) {
-                // Swivelled nozzles blow off-axis.
-                let ax = (p.rotation * e.axis).normalize_or(Vec3::Y);
-                let g = e.gimbal_deg.to_radians().sin();
-                let side = Vec3::new(run.gimbal[0] * g, 0.0, run.gimbal[1] * g);
-                x.direction = -(ax + side).normalize_or(ax);
-                x.level = run.level;
+            // Swivelled nozzles blow off-axis.
+            let ax = (p.rotation * e.axis).normalize_or(Vec3::Y);
+            let g = e.gimbal_deg.to_radians().sin();
+            let side = Vec3::new(run.gimbal[0] * g, 0.0, run.gimbal[1] * g);
+            let count = e.nozzle_count();
+            let burning = if run.nozzles == 0 {
+                count
+            } else {
+                run.nozzles.min(count)
+            };
+            for j in 0..count {
+                if let Some(x) = exhausts.0.get_mut(k) {
+                    x.direction = -(ax + side).normalize_or(ax);
+                    x.level = if j < burning { run.level } else { 0.0 };
+                }
+                k += 1;
             }
-            k += 1;
             thrust += run.thrust_n;
             max_thrust += e.thrust_vac_n;
             running |= run.running;

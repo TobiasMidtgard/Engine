@@ -516,11 +516,35 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
         PartKind::RadialDecoupler => 30.0 + 400.0 * p.get("size").powi(2),
         PartKind::Parachute => 0.12 * p.get("canopy_m").powi(2) + 8.0,
         PartKind::Leg => 65.0 * p.get("length"),
+        // Carbon shell, telescoping strut and foot: a Falcon 9's four 10 m legs weigh about
+        // 2 t together, and a longer leg carries more.
+        PartKind::BoosterLeg => {
+            let l = p.get("length");
+            com = Vec3::new(0.2, l * 0.45, 0.0);
+            45.0 * l * (0.4 + l / 12.0)
+        }
+        // Titanium lattice and its hinge actuator.
+        PartKind::GridFin => {
+            com = Vec3::new(0.1, -p.get("size") * 0.5, 0.0);
+            90.0 * p.get("size") * p.get("width") + 40.0
+        }
+        // Carbon sandwich with acoustic blankets: about 16 kg per m² of shell.
+        PartKind::Fairing => {
+            let (r, l) = (p.get("radius"), p.get("length"));
+            let nose = p.get("nose");
+            com = Vec3::new(-r * 0.36, l * 0.45, 0.0);
+            16.0 * PI * r * l * (1.0 - nose * 0.35) * finish_factor(p)
+        }
+        PartKind::Satellite => p.get("mass_kg"),
         PartKind::HeatShield => 140.0 * PI * p.get("radius").powi(2),
         PartKind::ReactionWheel => {
             25.0 + 110.0 * p.get("radius").powi(3) + p.get("torque_knm") * 1.5
         }
-        PartKind::Rcs => 6.0 + p.get("thrust_n") / 45.0,
+        PartKind::Rcs => {
+            prop = Some(Propellant::Monoprop);
+            propellant_kg = p.get("propellant_kg");
+            6.0 + p.get("thrust_n") / 45.0 + 0.08 * propellant_kg
+        }
         PartKind::Warhead => p.get("mass_kg"),
         PartKind::Seeker => 8.0 + 90.0 * p.get("radius").powi(2),
     };

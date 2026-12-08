@@ -10,9 +10,15 @@
 //! rocket, R back to the pad. Drag with the right mouse button to look around the rocket and
 //! scroll to come closer or go farther.
 //!
+//! The second rocket (Tab) is the reusable launcher, built from the vehicle creator's parts:
+//! with G its booster lets go of the upper stage, turns round, flies back and lands on its
+//! legs on the pad to the west while the upper stage goes on to orbit, where Space lets its
+//! sixty satellites go. B moves the view between the ship and its booster.
+//!
 //! `--film <dir>` flies the heavy rocket to orbit by itself and saves pictures along the way
 //! (with `--headless`, no window), for the proof page; `--film-moon <dir>` flies it to the
-//! Moon and home.
+//! Moon and home; `--film-landing <dir>` flies the reusable launcher and follows its booster
+//! home.
 
 mod camera;
 mod film;
@@ -24,16 +30,23 @@ use engine::prelude::*;
 use engine::world::{SimulationFocus, VehicleControls};
 use engine_space::{SpaceClock, SpaceFrame, StarLight};
 use engine_terrain::{FlatPad, PlanetTerrain};
-use engine_vehicles::rocket::{AscentGuidance, Rocket, RocketDesign, presets};
+use engine_vehicles::craft::CraftDesign;
+use engine_vehicles::rocket::{AscentGuidance, LandingGuidance, Rocket, RocketDesign, presets};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, TripBodies, moon_window};
+use rocket_range::recovery::{self, LANDING_PAD_OFFSET, LANDING_PAD_RADIUS_M, LANDING_PAD_TOP_M};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG, SIM_HZ};
 
 /// The rocket the range flies now, and the list to pick from.
 #[derive(Resource)]
 pub struct Range {
     pub designs: Vec<RocketDesign>,
+    /// The vehicle creator's craft a design was built as (drawn with the creator's parts).
+    pub crafts: Vec<Option<CraftDesign>>,
     pub pick: usize,
     pub ship: Option<Entity>,
+    /// What the camera and the flight display follow when it is not the ship: a booster on
+    /// its way home.
+    pub watch: Option<Entity>,
     /// Ascent target, m (circular).
     pub target_m: f64,
     pub azimuth_deg: f32,
@@ -42,6 +55,30 @@ pub struct Range {
 impl Range {
     pub fn design(&self) -> &RocketDesign {
         &self.designs[self.pick]
+    }
+
+    /// The ascent the autopilot flies with this rocket: the reusable launcher's leaves its
+    /// booster the propellant to come home.
+    pub fn guidance(&self) -> AscentGuidance {
+        if self.crafts[self.pick].is_some() {
+            recovery::reusable_ascent()
+        } else {
+            AscentGuidance::circular(self.target_m, self.azimuth_deg)
+        }
+    }
+
+    /// How high over the pad the rocket's origin stands, m: a craft from the vehicle creator
+    /// has its origin wherever its root part is, so it is stood on its engines.
+    pub fn stand_m(&self) -> f64 {
+        match &self.crafts[self.pick] {
+            Some(_) => recovery::standing_height(self.design()) + 0.05,
+            None => 0.05,
+        }
+    }
+
+    /// The rocket on show: the booster being watched, or the ship.
+    pub fn shown(&self) -> Option<Entity> {
+        self.watch.or(self.ship)
     }
 }
 
@@ -66,6 +103,7 @@ fn main() {
             engine_ui::UiPlugin,
             rocket_range::mission::MoonMissionPlugin,
             rocket_range::entry::EntryPlugin,
+            recovery::RecoveryPlugin,
         ))
         .add_systems(
             First,
@@ -81,17 +119,7 @@ fn main() {
             home_height_m: 0.0,
             ..Default::default()
         })
-        .insert_resource(Range {
-            designs: vec![
-                presets::heavy_reference(),
-                presets::light_launcher(),
-                presets::sounding_rocket(),
-            ],
-            pick: 0,
-            ship: None,
-            target_m: 190_000.0,
-            azimuth_deg: 72.06,
-        })
+        .insert_resource(range())
         .init_resource::<camera::ViewState>()
         .add_systems(Startup, (setup, hud::spawn))
         .add_systems(
@@ -106,7 +134,7 @@ fn main() {
                 visual::light_beacons,
                 visual::flash_beacons,
                 hud::update,
-                hud::update_trip,
+                (hud::update_trip, hud::update_recovery).chain(),
                 map::draw,
             ),
         )
@@ -122,6 +150,74 @@ fn main() {
         film.install(&mut app);
     }
     app.run();
+}
+
+/// The rockets the range flies.
+fn range() -> Range {
+    let reusable = engine_vehicles::craft::presets::reusable_launcher();
+    let built = engine_vehicles::craft::compile::rocket_design(
+        &reusable,
+        &engine_vehicles::craft::resolve(&reusable),
+    );
+    Range {
+        designs: vec![
+            presets::heavy_reference(),
+            built,
+            presets::light_launcher(),
+            presets::sounding_rocket(),
+        ],
+        crafts: vec![None, Some(reusable), None, None],
+        pick: 0,
+        ship: None,
+        watch: None,
+        target_m: 190_000.0,
+        azimuth_deg: 72.06,
+    }
+}
+
+/// The landing pad as it is seen: a round concrete apron with its rings and cross.
+fn dress_landing_pad(commands: &mut Commands) {
+    let r = LANDING_PAD_RADIUS_M;
+    let top = LANDING_PAD_TOP_M as f32;
+    let at = LANDING_PAD_OFFSET;
+    // Discs one on another, each a centimetre prouder than the one under it: concrete, a
+    // yellow ring, the dark middle the engines scorch, a white ring.
+    let discs: [(f32, u32, f32); 5] = [
+        (r, 0x8f8d86, 0.9),
+        (r * 0.80, 0xd9b233, 0.75),
+        (r * 0.76, 0x4a4946, 0.92),
+        (r * 0.36, 0xe6e4dc, 0.75),
+        (r * 0.32, 0x3a3937, 0.95),
+    ];
+    for (i, (radius, color, rough)) in discs.into_iter().enumerate() {
+        let height = top + 0.4 + 0.01 * i as f32;
+        commands.spawn((
+            Transform::from_translation(
+                at + DVec3::new(0.0, (top - 0.5 * height + 0.01 * i as f32) as f64, 0.0),
+            ),
+            MeshRenderer::new(
+                Shape::Cylinder {
+                    radius,
+                    height,
+                    segments: 96,
+                },
+                StandardMaterial::hex(color).with_roughness(rough),
+            ),
+        ));
+    }
+    // The cross in the middle.
+    for turn in [0.25f32, -0.25] {
+        commands.spawn((
+            Transform::from_translation(at + DVec3::new(0.0, top as f64 + 0.03, 0.0))
+                .with_rotation(Quat::from_rotation_y(turn * std::f32::consts::PI)),
+            MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [r * 0.56, 0.04, r * 0.07],
+                },
+                StandardMaterial::hex(0xe6e4dc).with_roughness(0.75),
+            ),
+        ));
+    }
 }
 
 fn setup(mut commands: Commands, mut range: ResMut<Range>) {
@@ -190,7 +286,9 @@ fn setup(mut commands: Commands, mut range: ResMut<Range>) {
                 .with_metallic(0.4),
         ),
     ));
-    let ship = spawn_ship(&mut commands, range.design());
+    recovery::spawn_landing_pad(&mut commands);
+    dress_landing_pad(&mut commands);
+    let ship = spawn_ship(&mut commands, &range);
     range.ship = Some(ship);
     commands.spawn((
         Camera::perspective(50.0),
@@ -199,11 +297,26 @@ fn setup(mut commands: Commands, mut range: ResMut<Range>) {
     ));
 }
 
-/// A rocket standing on the pad, with the focus on it.
-pub fn spawn_ship(commands: &mut Commands, design: &RocketDesign) -> Entity {
-    let s = engine_vehicles::rocket::spawn(commands, design, Transform::from_xyz(0.0, 0.05, 0.0));
-    commands.entity(s.body).insert(SimulationFocus::default());
-    s.body
+/// The range's rocket standing on the pad, with the focus on it.
+pub fn spawn_ship(commands: &mut Commands, range: &Range) -> Entity {
+    let body = match &range.crafts[range.pick] {
+        // A craft from the vehicle creator, with the creator's drawn parts.
+        Some(craft) => engine_vehicles::craft::compile::spawn(
+            commands,
+            craft,
+            Transform::from_xyz(0.0, range.stand_m(), 0.0),
+        ),
+        None => {
+            engine_vehicles::rocket::spawn(
+                commands,
+                range.design(),
+                Transform::from_xyz(0.0, range.stand_m(), 0.0),
+            )
+            .body
+        }
+    };
+    commands.entity(body).insert(SimulationFocus::default());
+    body
 }
 
 /// Keys: staging, throttle, steering, autopilot, time warp, map, next rocket, reset.
@@ -222,11 +335,22 @@ fn controls(
         Has<MoonMission>,
     )>,
     all: Query<Entity, With<Rocket>>,
+    boosters: Query<Entity, With<LandingGuidance>>,
     trip: Option<Res<TripBodies>>,
 ) {
     let Some(ship) = range.ship else {
         return;
     };
+    // B: the view goes to the booster coming home, and back to the ship.
+    if keys.just_pressed(KeyCode::B) {
+        range.watch = match range.watch {
+            Some(_) => None,
+            None => boosters.iter().next(),
+        };
+    }
+    if range.watch.is_some_and(|w| !all.contains(w)) {
+        range.watch = None;
+    }
     if keys.just_pressed(KeyCode::M) {
         view.map = !view.map;
     }
@@ -259,11 +383,13 @@ fn controls(
             commands.entity(e).despawn();
         }
         clock.warp = 1.0;
-        commands.queue(|world: &mut World| {
-            engine_space::travel_home(world, 0.0);
+        // The focus (the new rocket) is set down where it stands.
+        let stand = range.stand_m();
+        commands.queue(move |world: &mut World| {
+            engine_space::travel_home(world, stand);
         });
-        let design = range.design().clone();
-        range.ship = Some(spawn_ship(&mut commands, &design));
+        range.watch = None;
+        range.ship = Some(spawn_ship(&mut commands, &range));
         return;
     }
     let Ok((mut rocket, mut c, guided, to_moon)) = ships.get_mut(ship) else {
@@ -292,9 +418,7 @@ fn controls(
         }
     }
     if keys.just_pressed(KeyCode::G) && guided.is_none() {
-        commands
-            .entity(ship)
-            .insert(AscentGuidance::circular(range.target_m, range.azimuth_deg));
+        commands.entity(ship).insert(range.guidance());
     }
     if guided.is_some() {
         // The autopilot flies; any steering key hands control back.

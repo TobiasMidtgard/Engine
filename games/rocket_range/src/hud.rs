@@ -7,7 +7,7 @@ use engine::world::VehicleControls;
 use engine_space::{SpaceClock, rails::OnRails};
 use engine_ui::{El, UiData};
 use engine_vehicles::VehicleTelemetry;
-use engine_vehicles::rocket::{AscentGuidance, Rocket};
+use engine_vehicles::rocket::{AscentGuidance, LandingGuidance, LandingPhase, Rocket};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase};
 
 const PANEL: &str = r##"{
@@ -49,7 +49,7 @@ const KEYS: &str = r##"{
   "id": "keys", "style": {"position": "absolute", "left": 28, "bottom": 24,
     "padding": [10, 16, 10, 16], "background": "#0b0f16aa", "radius": 8},
   "children": [
-    {"text": "Space stage   G autopilot to orbit   J Moon window   L fly to the Moon   Z/X throttle   WASDQE steer   T hold   , . time   M map   Tab next rocket   R reset", "style": {"font_size": 15, "color": "#b8c6d6"}}
+    {"text": "Space stage   G autopilot to orbit   J Moon window   L fly to the Moon   Z/X throttle   WASDQE steer   T hold   , . time   M map   B booster view   Tab next rocket   R reset", "style": {"font_size": 15, "color": "#b8c6d6"}}
   ]
 }"##;
 
@@ -76,15 +76,16 @@ pub fn update(
         &VehicleTelemetry,
         &VehicleControls,
         Option<&AscentGuidance>,
+        Option<&LandingGuidance>,
         Has<OnRails>,
     )>,
     gravity: Res<engine::world::Gravity>,
     bodies: Query<(&Transform, &engine::world::physics::Velocity)>,
 ) {
-    let Some(ship) = range.ship else {
+    let Some(ship) = range.shown().filter(|&e| ships.contains(e)).or(range.ship) else {
         return;
     };
-    let Ok((rocket, tel, controls, guidance, railed)) = ships.get(ship) else {
+    let Ok((rocket, tel, controls, guidance, landing, railed)) = ships.get(ship) else {
         return;
     };
     let rt = &rocket.telemetry;
@@ -104,12 +105,13 @@ pub fn update(
     let next = seq
         .get(rocket.next_stage)
         .map_or("nothing left".to_string(), |s| s.name.clone());
-    let phase = match guidance {
-        Some(g) => format!("Autopilot: {:?}", g.phase),
-        None if rocket.clamped => "On the pad. Space lights the engines.".into(),
-        None => "Manual".into(),
+    let phase = match (guidance, landing) {
+        (_, Some(l)) => format!("Booster coming home: {}", landing_phase(l.phase)),
+        (Some(g), _) => format!("Autopilot: {:?}", g.phase),
+        _ if rocket.clamped => "On the pad. Space lights the engines.".into(),
+        _ => "Manual".into(),
     };
-    let t = guidance.map_or(0.0, |g| g.elapsed_s);
+    let t = landing.map_or(guidance.map_or(0.0, |g| g.elapsed_s), |l| l.elapsed_s);
     let set = |data: &mut UiData, k: &str, v: serde_json::Value| data.set(&format!("ship.{k}"), v);
     use serde_json::json;
     set(&mut data, "name", json!(rocket.design.name));
@@ -210,6 +212,93 @@ pub fn update_trip(
             .checked_sub(4 - i)
             .and_then(|k| m.notes.get(k))
             .cloned()
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
+
+/// A landing phase in plain words.
+fn landing_phase(p: LandingPhase) -> &'static str {
+    match p {
+        LandingPhase::Separation => "let go of the upper stage",
+        LandingPhase::Flip => "turning round",
+        LandingPhase::Boostback => "boostback burn, three engines",
+        LandingPhase::Coast => "coasting over the top, fins out",
+        LandingPhase::EntryBurn => "entry burn, three engines",
+        LandingPhase::Glide => "steering down on the grid fins",
+        LandingPhase::LandingBurn => "landing burn, one engine",
+        LandingPhase::Landed => "standing on the pad",
+        LandingPhase::Failed => "lost",
+    }
+}
+
+/// The right-hand panel while a booster is coming home: where it is, where it is headed and
+/// what it has done (it takes the Moon trip's panel over; there is no trip with this rocket).
+pub fn update_recovery(
+    range: Res<crate::Range>,
+    mut data: ResMut<UiData>,
+    boosters: Query<&LandingGuidance>,
+) {
+    use serde_json::json;
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    let Some(l) = boosters.iter().next() else {
+        if range.crafts[range.pick].is_some() {
+            set(&mut data, "title", "Booster recovery".into());
+            set(
+                &mut data,
+                "phase",
+                "G: fly to orbit. The booster comes home by itself.".into(),
+            );
+            set(
+                &mut data,
+                "next",
+                "In orbit, Space lets the satellites go.".into(),
+            );
+        }
+        return;
+    };
+    set(&mut data, "title", "Booster recovery".into());
+    set(&mut data, "phase", {
+        let p = landing_phase(l.phase);
+        let mut c = p.chars();
+        c.next()
+            .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+    });
+    let next = match (l.touchdown, l.track.last()) {
+        (Some(t), _) => format!(
+            "Down {:.1} m from the pad's centre at {:.1} m/s, {:.1} t of propellant left",
+            t.miss_m,
+            t.sink_ms,
+            t.propellant_kg / 1e3
+        ),
+        (None, Some(s)) => format!(
+            "{:.1} km up, {:.0} m/s, {:.1} km from the pad, headed {} off",
+            s.altitude_m / 1e3,
+            s.speed,
+            s.range_m / 1e3,
+            if s.predicted_miss_m >= 2_000.0 {
+                format!("{:.0} km", s.predicted_miss_m / 1e3)
+            } else {
+                format!("{:.0} m", s.predicted_miss_m)
+            }
+        ),
+        _ => String::new(),
+    };
+    set(&mut data, "next", next);
+    let n = l.events.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| l.events.get(k))
+            .map(|e| {
+                format!(
+                    "T+{:.0} s  {}  {:.1} km  {:.0} m/s",
+                    e.sample.t,
+                    e.what,
+                    e.sample.altitude_m / 1e3,
+                    e.sample.speed
+                )
+            })
             .unwrap_or_default();
         set(&mut data, &format!("log{i}"), line);
     }

@@ -83,6 +83,7 @@ impl Plugin for VehiclesPlugin {
                         chassis::prepare_frames,
                         autopilot::autopilot_system,
                         rocket::guidance::ascent_system,
+                        rocket::landing::landing_system,
                     )
                         .chain()
                         .in_set(VehicleSet::Controls),
@@ -135,6 +136,7 @@ impl Plugin for VehiclesPlugin {
                     visuals::gear_visuals,
                     visuals::aircraft_visuals,
                     visuals::plume_visuals,
+                    rocket::deploy::deploy_visuals,
                     visuals::light_visuals,
                     visuals::heat_visuals,
                     visuals::plasma_visuals,
@@ -147,6 +149,7 @@ impl Plugin for VehiclesPlugin {
         engine_world::WorldShiftAppExt::shift_components::<cruise::Cruise>(app);
         engine_world::WorldShiftAppExt::shift_components::<rocket::Rocket>(app);
         engine_world::WorldShiftAppExt::shift_components::<rocket::AscentGuidance>(app);
+        engine_world::WorldShiftAppExt::shift_components::<rocket::LandingGuidance>(app);
         register_types(app);
         api::register(app);
         drive::register(app);
