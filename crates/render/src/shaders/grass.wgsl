@@ -11,6 +11,8 @@ struct GrassOut {
     @location(6) shade: f32,
     @location(7) glow: f32,
     @location(8) @interpolate(flat) pinnae: f32,
+    // A plain blade's own number (0..1), below 0 for anything else.
+    @location(9) @interpolate(flat) vary: f32,
 };
 
 // The blades the cull pass (grass_cull.wgsl) kept this frame, grouped by segments. A group's
@@ -37,6 +39,7 @@ fn vs_main(@builtin(instance_index) instance: u32, @builtin(vertex_index) vertex
     out.shade = b.shade;
     out.glow = b.glow;
     out.pinnae = grass_blade_cut(grass_fields[s.field], s);
+    out.vary = s.vary;
     return out;
 }
 
@@ -58,7 +61,20 @@ fn grass_surface(in: GrassOut, front: bool) -> Surface {
     // soaks it up (Lagarde, "Water drop 2b", 2013: non-porous surfaces keep their albedo).
     // A fern's frond: the rachis paler and yellower, each leaflet's midvein a pale line with
     // the blade either side of it darker toward its edges (where it is thinnest and curls).
-    if (in.pinnae > 299.5) {
+    if (in.pinnae > 399.5) {
+        // A tuft of the thatch: each of its blades a little its own colour, most straw, the
+        // odd one still green; darker along its middle.
+        let tb = grass_tuft(in.along, in.across, in.pinnae);
+        s.albedo *= mix(0.75, 1.2, tb.w) * mix(vec3<f32>(1.1, 1.0, 0.8), vec3<f32>(0.85, 1.05, 0.9), fract(tb.w * 5.3));
+        s.albedo *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.3, abs(tb.y)));
+        s.subsurface = 0.3;
+        if (tb.x < 0.75) {
+            // Between the leaves: the shade inside the tuft.
+            s.albedo *= 0.5;
+            s.occlusion *= 0.7;
+            s.subsurface = 0.0;
+        }
+    } else if (in.pinnae > 299.5) {
         // A raceme (`grass_raceme`): the open flowers its head's colour, paler at their middle
         // (the white style and stamens) and darker at the petals' foot; the pods dark red, the
         // buds dark purple, the axis and stalks reddish.
@@ -121,6 +137,38 @@ fn grass_surface(in: GrassOut, front: bool) -> Surface {
         let vein = 1.0 - smoothstep(0.0, 0.12, e);
         s.albedo *= mix(1.04, 0.82, smoothstep(0.5, 1.0, e)) + 0.1 * vein;
         s.roughness = mix(s.roughness, 0.4, vein);
+    }
+    if (in.vary >= 0.0 && in.pinnae < 399.5) {
+        // A grass blade up close: parallel veins as fine pale and dark lines, a keel sunk
+        // along its middle, and its underside duller and paler than its face. Faded out where
+        // a pixel holds more than a vein (they would only shimmer).
+        let a = in.across;
+        let fine = 1.0 - smoothstep(0.1, 0.35, fwidth(a));
+        let veins = sin(a * 17.0 + in.vary * 40.0) * 0.5 + 0.5;
+        let keel = 1.0 - smoothstep(0.03, 0.16, abs(a));
+        s.albedo *= 1.0 + fine * (0.1 * (veins - 0.5) - 0.16 * keel);
+        s.roughness = mix(s.roughness, s.roughness + 0.12, fine * veins);
+        // The foot is a pale sheath, yellow where no light has reached it.
+        let sheath = 1.0 - smoothstep(0.0, 0.16, in.along);
+        s.albedo = mix(s.albedo, s.albedo * vec3<f32>(1.5, 1.25, 0.7), sheath * 0.55);
+        // Tips dry first: on about one blade in two the last part is straw, browner at the
+        // very end, starting somewhere of its own and ragged across the blade.
+        let own = fract(in.vary * 7.31);
+        let start = mix(0.5, 0.93, own);
+        let ragged = 0.05 * sin(a * 5.0 + own * 30.0);
+        let dry_tip = step(0.5, fract(in.vary * 3.17)) * smoothstep(start, start + 0.1, in.along + ragged);
+        let lum = dot(s.albedo, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let straw = vec3<f32>(1.9, 1.5, 0.75) * lum;
+        s.albedo = mix(s.albedo, mix(straw, straw * vec3<f32>(0.55, 0.42, 0.3), smoothstep(0.9, 1.0, in.along)), dry_tip * 0.85);
+        s.subsurface = mix(s.subsurface, 0.25, dry_tip);
+        // A few carry rust-brown flecks.
+        let fleck = step(0.8, fract(in.vary * 11.3))
+            * step(0.93, fract(sin(floor(in.along * 26.0) * 12.9898 + floor(a * 2.0) * 78.233 + own * 37.0) * 43758.5453));
+        s.albedo = mix(s.albedo, vec3<f32>(0.2, 0.1, 0.03), fleck * fine * 0.7);
+        if (!front) {
+            s.albedo = mix(s.albedo, vec3<f32>(lum), 0.18) * 1.07;
+            s.roughness = min(s.roughness + 0.14, 1.0);
+        }
     }
     let wet = saturate(surface_weather(in.rel).x);
     s.albedo *= 1.0 - 0.12 * wet;
@@ -190,12 +238,14 @@ fn grass_translucency(s: Surface, rel: vec3<f32>, glow: f32, maps: f32) -> vec3<
     let v = normalize(-rel);
     let through = saturate(-dot(s.normal, l));
     let toward_sun = pow(saturate(dot(v, -l)), 3.0);
-    let amount = (through * 0.35 + toward_sun * 0.9) * glow;
+    // (A leaf passes on about as much light as it throws back: lit from behind, a meadow is
+    // as bright as lit from the front, and yellower.)
+    let amount = (through * 0.55 + toward_sun * 0.9) * glow;
     if (amount <= 0.0) { return vec3<f32>(0.0); }
     var shadow = maps;
     if (shadow < 0.0) { shadow = shadow_factor(rel, sunlit_side(s.normal)); }
     let sun = frame.sun_color.rgb * sun_transmittance(rel) * cloud_shadow(rel) * shadow;
-    let tint = s.albedo * saturate3(s.albedo * 4.0);
+    let tint = s.albedo * (0.3 + 0.7 * saturate3(s.albedo * 4.0));
     return pre_expose(sun * tint * amount * INV_PI);
 }
 
@@ -232,6 +282,46 @@ fn fs_prepass(in: GrassPrepassOut, @builtin(front_facing) front: bool) -> Prepas
     return prepass_output(n, 0.65, in.motion_now, in.motion_prev);
 }
 
+// A tuft: the leaves of one shoot, or of the thatch at a meadow's foot, fanned from one root
+// and cut out of a card (`code`: 400 + the tuft's own number x 90). Each blade has its own length, the middle
+// ones the longest, and tapers to its point. x: 1 inside a blade (0: cut away), y: across that
+// blade (-1..1), z: along it (0..1), w: the blade's own number (0..1).
+fn grass_tuft(along: f32, across: f32, code: f32) -> vec4<f32> {
+    let own = code - 400.0;
+    // (A fine shoot's fan has five, a mat of the thatch eleven thinner ones: the upper half of
+    // the numbers.)
+    let thatch = own >= 45.0;
+    let blades = select(8, 11, thatch);
+    // The card's own width here, of its widest (`grass_vertex`), so a blade keeps its width
+    // however the fan spreads.
+    let x = across * mix(0.22, 1.0, sqrt(along));
+    // Seen from a few meters the gaps between a fan's leaves are finer than a pixel, and cut
+    // away they would take most of the leaves with them between the samples, and the sward
+    // its cover. So with distance the gaps close up (x 0.5: the shade between the leaves,
+    // not a hole), and the fan becomes the one stroke the shoot is further out.
+    let pixel = fwidth(x);
+    let fill = 0.8 * pixel * smoothstep(0.03, 0.1, pixel);
+    var out = vec4<f32>(0.0);
+    for (var k = 0; k < blades; k++) {
+        let r = fract(sin(f32(k) * 12.9898 + own * 4.137) * 43758.5453);
+        let r2 = fract(r * 17.31 + 0.37);
+        // Each leaves the root its own way and curves out, some early, some late; the
+        // middle ones stand longest.
+        let way = ((f32(k) + 0.2 + 0.6 * r2) / f32(blades)) * 2.0 - 1.0;
+        let len = mix(0.5, 0.98, r) * mix(0.62, 1.0, 1.0 - abs(way));
+        let u = along / len;
+        let center = way * 0.86 * pow(along, mix(0.55, 1.7, r2));
+        let half = max(select(0.07, 0.05, thatch) * pow(max(1.0 - u, 0.0), 0.6), 0.3 * pixel);
+        let dx = (x - center) / max(half, 1e-4);
+        if (u < 1.0 && abs(dx) < 1.0) {
+            out = vec4<f32>(1.0, dx, u, r);
+        } else if (u < 1.0 && out.x < 0.25 && abs(x - center) < half + fill) {
+            out = vec4<f32>(0.5, 0.0, u, r);
+        }
+    }
+    return out;
+}
+
 // How a blade is cut (`grass_cut`): as its kind's leaves, but a flowering stem is a plain stem
 // and its head, and a shrub's berry (a flowering stem among twigs) is cut round.
 const BERRY_CUT: f32 = 50.0;
@@ -252,6 +342,10 @@ const FERN_PINNULES_NEAR_M: f32 = 4.0;
 const FERN_PINNULES_FAR_M: f32 = 11.0;
 
 fn grass_blade_cut(f: GrassField, s: BladeShape) -> f32 {
+    if (s.tuft > 0.5) {
+        // A tuft of the thatch (`grass_tuft`): 400 + its own number.
+        return 400.0 + max(s.vary, 0.0) * 90.0;
+    }
     let raceme = grass_raceme_code(f, s);
     let cut = grass_flower_cut(f.kind.z, s.flower);
     let fern = cut > 0.5 && cut < BERRY_CUT - 0.5;
@@ -333,6 +427,9 @@ fn grass_raceme(along: f32, across: f32, code: f32) -> vec4<f32> {
 // leaflets down the frond, each sweeping toward the tip and narrowing to its own point,
 // either side of the rachis, which always stays.
 fn grass_cut(along: f32, across: f32, pinnae: f32) -> bool {
+    if (pinnae > 399.5) {
+        return grass_tuft(along, across, pinnae).x < 0.25;
+    }
     if (pinnae > 299.5) {
         return grass_raceme(along, across, pinnae).x < 0.5;
     }

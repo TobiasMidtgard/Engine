@@ -71,6 +71,8 @@ struct BladeShape {
     albedo: vec3<f32>,
     clump: vec2<f32>,
     flower: f32,         // 1: a flowering stem with a head at its top
+    vary: f32,           // a blade's own number (0..1; below 0: not a plain blade)
+    tuft: f32,           // 1: a tuft of the thatch, a fan of short blades cut out of one card
 };
 
 // One blade packed in 64 bytes: the root in full (camera-relative, so precise near the
@@ -79,7 +81,7 @@ struct GrassRecord {
     root: vec4<u32>,  // root xyz (f32 bits), field
     tips: vec4<u32>,  // tip xy, tip z + prev x, prev yz, facing
     look: vec4<u32>,  // height + width, albedo rg, albedo b + snowed, clump (unorm)
-    more: vec4<u32>,  // ripple + rise (unorm), segments, flowering (1), unused
+    more: vec4<u32>,  // ripple + rise (unorm), segments, flowering (1), the blade's own number + 1 (unorm; 0: none)
 };
 
 fn grass_pack(s: BladeShape) -> GrassRecord {
@@ -97,7 +99,9 @@ fn grass_pack(s: BladeShape) -> GrassRecord {
         pack2x16float(vec2<f32>(s.albedo.b, s.snowed)),
         pack2x16unorm(s.clump),
     );
-    r.more = vec4<u32>(pack2x16unorm(vec2<f32>(s.ripple, s.rise)), s.segments, u32(s.flower > 0.5), 0u);
+    let vary = select(0u, 1u + u32(saturate(s.vary) * 65534.0), s.vary >= 0.0);
+    let what = u32(s.flower > 0.5) | (u32(s.tuft > 0.5) << 1u);
+    r.more = vec4<u32>(pack2x16unorm(vec2<f32>(s.ripple, s.rise)), s.segments, what, vary);
     return r;
 }
 
@@ -123,7 +127,9 @@ fn grass_unpack(r: GrassRecord) -> BladeShape {
     s.ripple = rr.x;
     s.rise = rr.y;
     s.segments = r.more.y;
-    s.flower = f32(r.more.z);
+    s.flower = f32(r.more.z & 1u);
+    s.tuft = f32((r.more.z >> 1u) & 1u);
+    s.vary = select(-1.0, f32(r.more.w - 1u) / 65534.0, r.more.w > 0u);
     return s;
 }
 
@@ -157,22 +163,30 @@ fn grass_vertex(s: BladeShape, vertex: u32, t: f32, tip_dir: vec3<f32>) -> Blade
     let f = grass_fields[s.field];
     let up = f.axis_y.xyz;
     let facing = f.axis_x.xyz * s.face2.x + f.axis_z.xyz * s.face2.y;
-    let side = cross(up, facing);
+    let side0 = cross(up, facing);
     let root = s.root;
     let height = s.height;
     let d = length(root);
     // A herb's flowering stem rises straight to its head, not spread like its leaves.
     let leaf = select(f.lush.w, 0.0, s.flower > 0.5);
-    let lying = f.lod.z;
+    // (The thatch lies pressed down, most of it: its tufts carry the upper half of the numbers.)
+    let thatch = select(0.0, 1.0, s.tuft > 0.5 && s.vary >= 0.5);
+    let lying = max(f.lod.z, thatch * (0.55 + 0.4 * fract(s.vary * 29.0)));
     // Cubic Bezier: rising straight from the root, arching over toward the tip, which droops
     // under its weight the further the blade leans.
     let over = tip_dir - up * dot(tip_dir, up);
     let leaning = length(over);
+    // A plain blade's own number: no two bend alike. Some start to lean from the foot, some
+    // stand to half their height and fold over there; some tips hang, some hold out straight.
+    let own = max(s.vary, 0.0);
+    let plain = select(0.0, 1.0, s.vary >= 0.0 && s.tuft < 0.5);
+    let own2 = fract(own * 13.7);
     var p0 = root;
-    var p1 = root + up * (height * 0.38);
-    var p2 = root + up * (height * 0.74) + over * (height * 0.5);
+    var p1 = root + up * (height * 0.38) + over * (height * 0.22 * own2 * plain);
+    var p2 = root + up * (height * mix(0.74, 0.6 + 0.24 * own, plain)) + over * (height * 0.5);
     // (A seed head nods a little, not over: its stem is stiffer than a blade.)
-    let droop = f.look.y * select(1.0, 0.35, s.flower > 0.5 && f.axis_z.w > 0.0);
+    let droop = f.look.y * select(1.0, 0.35, s.flower > 0.5 && f.axis_z.w > 0.0)
+        * mix(1.0, 0.4 + 2.0 * own2 * own2, plain) * mix(1.0, 0.4 + 0.8 * own2, s.tuft);
     var p3 = root + tip_dir * (height * (1.0 - 0.12 * leaning)) - up * (height * droop * leaning * 0.8);
     if (leaf > 0.0 && lying < 1.0) {
         // A leaf on a stalk: the stalk rises, the blade spreads out flat from its top (leaning
@@ -254,6 +268,9 @@ fn grass_vertex(s: BladeShape, vertex: u32, t: f32, tip_dir: vec3<f32>) -> Blade
     // smaller (`grass_twig_cut`).
     taper = select(taper, 1.0 - 0.5 * u * u, f.kind.z > 99.5);
     var half_width = 0.5 * s.width * mix(taper, leaf_shape, leaf);
+    // A tuft of the thatch: a fan, narrow at its foot and spreading (its blades are cut out
+    // of it, `grass_tuft`).
+    half_width = select(half_width, 0.5 * s.width * mix(0.22, 1.0, sqrt(u)), s.tuft > 0.5);
     // A flowering stem: thin, then its head (a disc seen edge-on is still a few petals wide).
     var head = smoothstep(0.91, 0.94, u);
     if (spike) {
@@ -273,12 +290,16 @@ fn grass_vertex(s: BladeShape, vertex: u32, t: f32, tip_dir: vec3<f32>) -> Blade
     // Seen edge-on a blade is widened across the view, so the field keeps its cover (from a
     // few meters out: close up it would read as a broad ribbon). Leaves aren't: they lie open.
     let v = normalize(-pos);
+    // A blade twists along its length, a quarter turn or so one way or the other by its tip,
+    // so its face catches the light in a stretch and loses it again.
+    let twist = (own - 0.5) * 3.4 * u * plain * (1.0 - lying);
+    let side = side0 * cos(twist) + cross(tangent, side0) * sin(twist);
     let face_n = normalize(cross(side, tangent));
     let edge = 1.0 - abs(dot(face_n, v));
     var across_view = cross(tangent, v);
     across_view = select(side, normalize(across_view), dot(across_view, across_view) > 1e-8);
     across_view *= sign(dot(across_view, side) + 1e-6);
-    let widen = 1.2 * smoothstep(1.5, 6.0, d) * (1.0 - leaf);
+    let widen = 1.2 * smoothstep(1.5, 6.0, d) * (1.0 - leaf) * (1.0 - s.tuft);
     out.rel = pos + side * (sgn * half_width) + across_view * (sgn * half_width * edge * edge * widen);
     // Rounded across the blade (a leaf only folds a little along its midrib); far away, shaded
     // like its clump (one rounded mound), on the leaf's own side.
@@ -294,6 +315,9 @@ fn grass_vertex(s: BladeShape, vertex: u32, t: f32, tip_dir: vec3<f32>) -> Blade
     // through a leaf lying on the ground.
     out.shade = mix(mix(0.3, 1.0, sqrt(u)), mix(0.55, 1.0, u), leaf);
     out.shade = mix(out.shade, 0.85 + 0.15 * u, lying);
+    out.shade = mix(out.shade, mix(0.5, 1.0, sqrt(u)), s.tuft);
+    // (The thatch lies under all of it.)
+    out.shade = mix(out.shade, mix(mix(0.3, 0.55, u), mix(0.55, 0.95, u), step(f.shape.x, 0.14)), thatch);
     // Wind sheen, as in a striped lawn: a blade laid away from the eye shows its lit upper
     // face, one laid toward it its shaded underside and the dark gaps at its foot. So where a
     // gust front lays the grass over, the meadow pales (looking downwind) or darkens (upwind)

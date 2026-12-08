@@ -249,7 +249,24 @@ struct BladeSeed {
     albedo: vec3<f32>,   // before the tip tint, snow and shade along the blade
     clump: vec2<f32>,    // the clump's own numbers that tilt its far normal (0..1)
     flower: f32,         // 1: a flowering stem
+    vary: f32,           // the blade's own number (0..1): its twist, its veins, how its tip has dried
+    thatch: f32,         // 1: one of the short dead and young blades matted at the meadow's foot
+    tuft: f32,           // 1: several blades cut out of one card (the thatch, a fine shoot near the camera)
 };
+
+// Near the camera this share of a blade field's instances are its thatch: under the standing
+// blades a meadow is a mat of last year's straw and this year's short shoots, and it is that
+// mat, not soil, that shows between the stems. Near only: further off the standing blades hide
+// their feet, and the same instances stand as blades with the rest.
+// (Near, the standing blades make up for them in the fans their fine shoots are, `grass_tuft`.)
+const GRASS_THATCH: f32 = 0.28;
+const GRASS_THATCH_FAR_M: f32 = 16.0;
+// Grass shorter than this has no dead thatch: its mat is its own green leaves, meters.
+const GRASS_THATCH_LEAST_M: f32 = 0.14;
+// A meadow's fine leaves grow several from one shoot: out to here each fine instance is a fan
+// of them cut out of one card (`grass_tuft`); further off the card is drawn whole and
+// narrower, one broad stroke for the shoot, as blades thinned by distance widen.
+const GRASS_FAN_FAR_M: f32 = 16.0;
 
 // The kind of grass (0..kinds-1) at the map point nearest field-local `p` (meters).
 fn grass_kind_at(f: GrassField, p: vec2<f32>) -> u32 {
@@ -290,6 +307,16 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
         out.field = tile.field + kind;
         f = grass_fields[out.field];
     }
+    // The thatch at a blade field's foot (not under leaves, fronds, twigs or litter).
+    let r3 = grass_random(key, index, f.grid.w ^ 0x7f4a7c15u);
+    let blades = f.lush.w < 0.5 && f.kind.z == 0.0 && f.lod.z < 0.5;
+    // (Short turf is half mat: grazed or mown, its leaves lie flat and green, and it is
+    // they that cover the ground.)
+    let short = f.shape.x < GRASS_THATCH_LEAST_M;
+    let matted = f.origin.w >= 2.0 && r3.x < select(GRASS_THATCH, 0.5, short) && blades;
+    let thatch = matted && nearest <= GRASS_THATCH_FAR_M;
+    // (It lies in the standing blades' shade and casts none of its own worth drawing.)
+    if (thatch && shadow) { return out; }
     // The clump: blades crowd in toward its center.
     var clump: GrassClump;
     clump.center = local;
@@ -307,6 +334,9 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
     // Meadows grow in patches: taller, greener hollows and shorter, drier rises a few meters
     // across, and the clumps within them.
     let meadow_patch = value_noise2(local * 0.11 + vec2<f32>(f32(f.grid.w & 1023u)));
+    // And in drifts tens of meters across, each a little taller or shorter, fresher or drier:
+    // seen across a field they are what keeps it from being one even carpet.
+    let meadow_drift = value_noise2(local * 0.031 + vec2<f32>(f32((f.grid.w >> 10u) & 1023u)));
     let up = f.axis_y.xyz;
     let root = f.origin.xyz + f.axis_x.xyz * local.x + f.axis_z.xyz * local.y + up * m.x;
     let d = length(root);
@@ -322,7 +352,8 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
     let clump_height = 1.0 + f.clump.w * (clump.hash.z * 2.0 - 1.0);
     let dome = mix(1.0, 1.12 - 0.4 * clump.dist, f.clump.y);
     let grown = f.shape.x * (1.0 + f.shape.y * (r0.z * 2.0 - 1.0)) * mix(0.55, 1.0, saturate(m.y))
-        * mix(0.75, 1.2, meadow_patch) * clump_height * dome * fade * (1.0 - 0.45 * trodden);
+        * mix(0.75, 1.2, meadow_patch) * mix(0.82, 1.16, meadow_drift) * clump_height * dome * fade
+        * (1.0 - 0.45 * trodden);
     // Snow buries the lower part of a blade (the ground's snow is drawn on the ground, so what
     // stands out of it is drawn from the ground up).
     let snow = max(grass_snow_depth(f, root), 0.0);
@@ -333,9 +364,30 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
     // Flowering stems stand a little taller and straighter (BLOOM_RISE in grass.rs), above
     // the blades around them; a shrub's berries hang among its leaves (`bloom_height`: the
     // seed head length's slot below 0).
-    let flower = r2.z < fract(f.bloom.w);
+    let flower = r2.z < fract(f.bloom.w) && !thatch;
     let bloom_rise = select(1.15, -f.axis_z.w, f.axis_z.w < 0.0);
-    let height = grown * select(1.0, bloom_rise, flower) - snow;
+    // A meadow's blades are not of one sort: most are fine leaves, thin and long; some broad
+    // ones arch low; the rest between. The thatch stands a hand high at most, fading out
+    // with distance.
+    let standing = blades && !thatch && !flower;
+    let fine = standing && r3.y < 0.42;
+    let broad = standing && r3.y > 0.86;
+    var sort_height = 1.0;
+    var sort_width = 1.0;
+    if (fine) {
+        sort_height = 0.85 + 0.45 * r3.z;
+        sort_width = 0.42;
+    } else if (broad) {
+        sort_height = 0.5 + 0.3 * r3.z;
+        sort_width = 1.5;
+    } else if (thatch) {
+        sort_height = (0.3 + 0.25 * r3.z) * (1.0 - smoothstep(0.6 * GRASS_THATCH_FAR_M, GRASS_THATCH_FAR_M, d));
+    }
+    // (Past the thatch its instances stand up as blades, rising over a few meters.)
+    let risen = select(1.0, smoothstep(GRASS_THATCH_FAR_M, 1.25 * GRASS_THATCH_FAR_M, d), matted && !thatch);
+    var height = grown * sort_height * risen * select(1.0, bloom_rise, flower) - snow;
+    // (A mat is never shorter than a few fingers.)
+    if (thatch && height > 0.008) { height = max(height, 0.07 * (1.0 - smoothstep(0.6 * GRASS_THATCH_FAR_M, GRASS_THATCH_FAR_M, d))); }
     if (height < 0.008) { return out; }
     let leaf = f.lush.w;
     // Thinned out, the survivors widen to keep the cover (leaves less: they'd turn into plates).
@@ -343,7 +395,21 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
     // at each doubling of the distance, so a meadow keeps its cover to 150 m.)
     // (Nor things lying on the ground: a twig would turn into a wedge.)
     let widen = clamp(pow(max(lod, 1e-3), -0.6), 1.0, mix(8.0, 1.5, max(leaf, f.lod.z)));
-    out.width = f.shape.z * (0.75 + 0.5 * r1.x) * widen;
+    out.width = f.shape.z * (0.75 + 0.5 * r1.x) * sort_width * widen;
+    var fanned_out = false;
+    if (standing && !broad) {
+        // A shoot is a fan of leaves, not one: a few fingers wide at its top, the wider the
+        // taller it stands (nearer some, further others, so no line shows where they
+        // change). Past that it is one stroke as wide as its leaves together, widening as
+        // the rest do, but never a plate.
+        let fan_width = clamp(height * 0.28, 0.025, 0.08) * (0.75 + 0.5 * r1.x);
+        fanned_out = !shadow && d < GRASS_FAN_FAR_M * (0.62 + 0.38 * r3.w);
+        out.width = select(min(fan_width * 0.55 * widen, 0.5 * height + 0.02), fan_width, fanned_out);
+    }
+    if (thatch) {
+        // A mat of blades pressed down, a hand wide.
+        out.width = (0.09 + 0.06 * r1.x) * min(widen, 1.6);
+    }
     if (flower) {
         // A flowering stem's width is its head's (the stem a tenth of it).
         out.width = f.kind.x * (0.8 + 0.4 * r1.x) * widen;
@@ -361,10 +427,18 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
     let facing = f.axis_x.xyz * face2.x + f.axis_z.xyz * face2.y;
     var lean = f.shape.w * (0.2 + 0.8 * r1.z) * mix(1.0, 0.55 + 1.1 * clump.dist, f.clump.z)
         * select(1.0, 0.4, flower);
+    // Fine leaves bow further than the stiffer ones; broad ones arch right over; the thatch
+    // lies every which way, pressed down by the winter.
+    lean = lean * select(1.0, 1.3, fine) + select(0.0, 0.35, broad);
+    if (thatch) {
+        let a = r3.w * TAU;
+        face2 = vec2<f32>(cos(a), sin(a));
+        lean = 0.8 + 1.4 * r2.x;
+    }
     // On a slope the blades still grow up (gravitropism), but long ones flop over downhill,
     // where there is room and open sky, and winters of snow creep comb them that way: a
     // steep meadow lies combed down the hill. Short turf, leaves and flowering stems hardly.
-    var leaning = facing;
+    var leaning = select(facing, f.axis_x.xyz * face2.x + f.axis_z.xyz * face2.y, thatch);
     let rise = grass_slope_at(f, local);
     let steep = length(rise);
     if (steep > 0.12) {
@@ -380,12 +454,14 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
 
     // Color: fresh to dry by the map, the clump and per blade.
     let cc = f.look.x;
-    var dryness = saturate(m.z + (r1.w - 0.5) * 0.35 + (0.5 - meadow_patch) * 0.25 + (clump.hash.y - 0.5) * cc * 1.5);
+    var dryness = saturate(m.z + (r1.w - 0.5) * 0.35 + (0.5 - meadow_patch) * 0.25 + (0.5 - meadow_drift) * 0.3
+        + (clump.hash.y - 0.5) * cc * 1.5);
     dryness = mix(dryness, 1.0, trodden * 0.6);
     // Last year's dead blades stand among the living ones (`origin.w` of them, grasses only:
     // not leaves, fronds or twigs, nor a flowering stem, whose share counts from the other end
     // of the same number): bleached straw, not a shade of green, leaning further over.
-    let dead = r2.z > 1.0 - f.origin.w && leaf < 0.5 && f.kind.z == 0.0 && !flower;
+    // (Most of the thatch is dead: two blades in three, the rest young shoots in its shade.)
+    let dead = (r2.z > 1.0 - fract(f.origin.w) && leaf < 0.5 && f.kind.z == 0.0 && !flower) || (thatch && !short && r2.w < 0.66);
     dryness = select(dryness, 1.0, dead);
     var albedo = mix(f.lush.rgb, f.dry.rgb, dryness) * (0.8 + 0.4 * r0.z * r1.w);
     if (dead) {
@@ -396,6 +472,17 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
     albedo *= 1.0 + cc * (clump.hash.x * 2.0 - 1.0);
     // A slight hue drift between patches and clumps, bluer in the lush hollows.
     albedo *= mix(vec3<f32>(0.9, 1.0, 1.08), vec3<f32>(1.08, 1.02, 0.85), clump.hash.z * 0.5 + meadow_patch * 0.5);
+    // And between one blade and the next: no two leaves the same green.
+    if (blades) {
+        albedo *= mix(vec3<f32>(1.1, 1.0, 0.8), vec3<f32>(0.88, 1.0, 1.14), r3.y * r3.y + 0.5 * (r3.w - 0.5));
+        // The thatch lies in the standing blades' shade, and old straw greys.
+        albedo *= select(1.0, select(0.6, 0.85, short), thatch);
+        if (thatch && dead) {
+            // Last year's litter: straw gone grey-brown in the damp at the meadow's foot,
+            // whatever its dry shade.
+            albedo = mix(albedo, vec3<f32>(0.15, 0.12, 0.07) * (0.6 + 0.6 * r3.z), 0.7);
+        }
+    }
 
     out.root = root;
     out.face2 = face2;
@@ -409,6 +496,10 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
     out.albedo = albedo;
     out.clump = clump.hash.xy;
     out.flower = select(0.0, 1.0, flower);
+    // (Leaves, fronds, twigs and flowering stems carry none: below 0.)
+    out.vary = select(-1.0, r3.z, blades && !flower);
+    out.thatch = select(0.0, 1.0, thatch);
+    out.tuft = select(0.0, 1.0, thatch || fanned_out);
     out.visible = true;
     return out;
 }
@@ -468,6 +559,10 @@ fn grass_shape(s: BladeSeed, tip: vec3<f32>, tip_prev: vec3<f32>, segments: u32)
     out.albedo = s.albedo;
     out.clump = s.clump;
     out.flower = s.flower;
+    out.vary = s.vary;
+    out.tuft = s.tuft;
+    // (A thatch tuft's number is the upper half's: `grass_tuft` cuts it into more blades.)
+    out.vary = select(s.vary, s.vary * 0.5 + select(0.0, 0.5, s.thatch > 0.5), s.tuft > 0.5);
     return out;
 }
 
@@ -544,9 +639,14 @@ fn cs_cull(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_in
         let prev = grass_tip(seed, frame.time.x - frame.time.z, tiling);
         // (A raceme's flowering stems too: its flowers are cut apart near the camera.)
         let cut = grass_fields[seed.field].kind.z != 0.0
-            || (seed.flower > 0.5 && grass_fields[seed.field].bloom.w >= 1.0);
-        let g = select(segments - 1u, GRASS_CUT_GROUP, cut);
-        grass_emit(g, grass_pack(grass_shape(seed, tip, prev, segments)));
+            || (seed.flower > 0.5 && grass_fields[seed.field].bloom.w >= 1.0)
+            || seed.tuft > 0.5
+            // (A tile of fans and thatch near the camera draws all its blades there.)
+            || (job.z & 64u) != 0u;
+        // (The thatch is short and bent once: two rows do.)
+        let rows = select(segments, min(segments, 2u), seed.thatch > 0.5);
+        let g = select(rows - 1u, GRASS_CUT_GROUP, cut);
+        grass_emit(g, grass_pack(grass_shape(seed, tip, prev, rows)));
         return;
     }
     let shadow_segments = min(segments, GRASS_SHADOW_SEGMENTS);

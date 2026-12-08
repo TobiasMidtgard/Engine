@@ -146,6 +146,15 @@ fn biome_density(biome: Biome) -> f32 {
     }
 }
 
+/// How far a biome's dryness opens its sward into bare patches (0: never, 1: fully).
+fn open_ground(biome: Biome) -> f32 {
+    match biome {
+        Biome::Desert | Biome::DryHills | Biome::Mediterranean => 1.0,
+        Biome::Steppe => 0.5,
+        _ => 0.0,
+    }
+}
+
 /// A biome's own grass (the field's kind 0) on `day`.
 pub fn biome_meadow(biome: Biome) -> GrassStyle {
     let meadow = GrassStyle::meadow();
@@ -718,9 +727,12 @@ impl ChunkJob {
                 // Steep rock faces carry none; deep shade little.
                 density *= 1.0 - smoothstep(0.35, 0.6, slope);
                 density *= 1.0 - 0.6 * smoothstep(0.55, 0.95, shade);
-                // Bare patches in dry country, more of them the drier.
+                // Bare patches in dry country, more of them the drier. (Only there: a meadow, a
+                // down or a moor is one sward, and the ground showing through it in patches
+                // reads as sand.)
                 let patch = fbm2(x / 9.0, z / 9.0, self.seed ^ 0xba7e, 3, 2.0, 0.5) as f32;
-                density *= smoothstep(-0.55 + dry * 0.9, -0.2 + dry * 0.9, patch);
+                let open = dry * open_ground(biome);
+                density *= smoothstep(-0.55 + open * 0.9, -0.2 + open * 0.9, patch);
                 if let Some(water) = &self.water
                     && water
                         .sample(DVec3::new(x, g.height + 0.05, z))

@@ -42,6 +42,9 @@ const TILE: f32 = 8.0;
 const BLADE_BITS: u32 = 16;
 const MAX_BLADES_PER_TILE: u32 = (1 << BLADE_BITS) - 1;
 const MAX_BLADES_PER_M2: f32 = 1000.0;
+/// Shoots are fans of leaves and the thatch is drawn out to here, meters (`GRASS_FAN_FAR_M`
+/// and `GRASS_THATCH_FAR_M` in grass_cull.wgsl).
+const TUFT_FAR_M: f32 = 16.0;
 /// Blades a cull job covers (`@workgroup_size` in grass_cull.wgsl).
 const CULL_CHUNK: u32 = 64;
 /// Bytes of one blade's record (`GrassRecord` in grass_common.wgsl).
@@ -55,6 +58,9 @@ const CUT_GROUP: usize = 6;
 /// A cull job's mode bit: the field grows cut fronds, so its screen blades may go to
 /// [`CUT_GROUP`].
 const MODE_CUT: u32 = 1 << 5;
+/// A cull job's mode bit: all of its blades go to the cut draw (a tile of fans and thatch
+/// near the camera: one draw's room for them, not two).
+const MODE_ALL_CUT: u32 = 1 << 6;
 /// Segments a shadow caster can have (`shadow_segments_at`).
 const SHADOW_SEGMENTS: usize = 2;
 /// Indirect draws: the screen's, then each cascade's by segments.
@@ -273,6 +279,18 @@ pub struct GrassStyle {
     /// flower's slot is about as long as half the head is wide (`bloom_size`), so about the
     /// head's length / (`bloom_size` / 2): 12 a fireweed's.
     pub florets: f32,
+}
+
+impl GrassStyle {
+    /// Whether this kind's shoots are fans of leaves cut out of cards near the camera: any
+    /// kind of blades (must match `grass_seed` in grass_cull.wgsl).
+    fn tufted(&self) -> bool {
+        self.leaf < 0.5
+            && self.lying < 0.5
+            && self.pinnae == 0.0
+            && self.leaflets == 0.0
+            && self.alternate_leaves == 0.0
+    }
 }
 
 impl Default for GrassStyle {
@@ -700,6 +718,13 @@ impl GrassStyle {
             droop: 0.3,
             gloss: 0.35,
             tip_tint: [1.3, 1.2, 0.75],
+            // In summer a tenth of it is last year's straw, and here and there a stem
+            // carries its seed head over the leaves.
+            dead: 0.1,
+            bloom: 0.03,
+            bloom_length: 0.17,
+            bloom_size: 0.014,
+            bloom_color: [0.3, 0.27, 0.13],
             ..Default::default()
         }
     }
@@ -1846,6 +1871,7 @@ impl RenderFeature for GrassFeature {
                 .palette()
                 .map(|s| s.blades_per_m2.max(0.0))
                 .fold(0.0f32, f32::max);
+            let tufted = field.palette().any(GrassStyle::tufted);
             let per_m2 = (most_per_m2 * scale).clamp(0.0, MAX_BLADES_PER_M2);
             // The field reaches as far as its farthest-seen kind (heather on a heath carries
             // further than the herbs it shares a field with).
@@ -1951,9 +1977,18 @@ impl RenderFeature for GrassFeature {
                     // The cull pass grows these blades, in chunks: for the screen, and
                     // (fewer, further out) for the cascades they cast into.
                     let first = tile_index << BLADE_BITS;
+                    // (Shoots and the thatch's tufts are cut out of cards too, near the
+                    // camera.)
+                    let cut_mode = if tufted && d < TUFT_FAR_M + 3.0 {
+                        MODE_CUT | MODE_ALL_CUT
+                    } else {
+                        cut_mode
+                    };
                     if visible {
                         push_jobs(&mut self.jobs, first, count, 1 | cut_mode, segments);
-                        group_blades[segments as usize - 1] += count as u64;
+                        if cut_mode & MODE_ALL_CUT == 0 {
+                            group_blades[segments as usize - 1] += count as u64;
+                        }
                         if cut_mode != 0 {
                             // Any of them may be a frond: room for all in either draw.
                             group_blades[CUT_GROUP] += count as u64;
@@ -2012,6 +2047,9 @@ impl RenderFeature for GrassFeature {
                     1.0
                 };
                 base.set_style(kind, share);
+                // (2 over the share of dead blades: a field of blades has a thatch at its
+                // foot and fans for shoots near the camera, `grass_seed`.)
+                base.origin[3] += if tufted { 2.0 } else { 0.0 };
                 self.fields.push(base);
             }
         }
@@ -2066,7 +2104,9 @@ impl RenderFeature for GrassFeature {
                 job[1] = job[0] + kept;
                 let (mode, segments) = (job[2], job[3]);
                 if mode & 1 != 0 {
-                    group_blades[segments as usize - 1] += kept as u64;
+                    if mode & MODE_ALL_CUT == 0 {
+                        group_blades[segments as usize - 1] += kept as u64;
+                    }
                     if mode & MODE_CUT != 0 {
                         group_blades[CUT_GROUP] += kept as u64;
                     }
