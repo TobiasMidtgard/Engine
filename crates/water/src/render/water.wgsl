@@ -1304,8 +1304,8 @@ const ROLL_GRAIN_M: f32 = 0.006;
 // sheet a hand deep has no air to give.
 const TRAIL_FOAM: f32 = 0.45;
 const TRAIL_LACE: f32 = 0.2;
-const TRAIL_FROM: f32 = 0.3;
-const TRAIL_FULL: f32 = 0.75;
+const TRAIL_FROM: f32 = 0.15;
+const TRAIL_FULL: f32 = 0.55;
 const TRAIL_FROM_M: f32 = 0.12;
 const TRAIL_FULL_M: f32 = 0.3;
 // Its rafts: how many to a meter, what share of the foam is left between them, and from how
