@@ -9,6 +9,7 @@ use crate::editor::Editor;
 use crate::kit::{self, Group, Style};
 use crate::theme;
 use crate::town::{self, Person};
+use crate::town_lines;
 use crate::view::ViewInfo;
 
 /// The palette, floating at the scene view's left while building.
@@ -40,17 +41,34 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
             for p in kit::PIECES.iter().filter(|p| p.group == group) {
-                let on = tool.piece == p.key;
+                let on = tool.lines.kind.is_none() && tool.piece == p.key;
                 if ui
                     .selectable_label(on, format!("{} {}", p.icon, p.label))
                     .on_hover_text(p.tip)
                     .clicked()
                 {
                     tool.piece = p.key;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
                 }
             }
         });
     }
+    ui.label(theme::dim("Roads and streams"));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+        for l in town_lines::LINES {
+            let on = tool.lines.kind == Some(l.key);
+            if ui
+                .selectable_label(on, format!("{} {}", l.icon, l.label))
+                .on_hover_text(l.tip)
+                .clicked()
+            {
+                tool.lines.kind = Some(l.key);
+                tool.lines.drawing.clear();
+            }
+        }
+    });
     ui.horizontal(|ui| {
         ui.checkbox(&mut tool.cutaway, "Cut away")
             .on_hover_text("Hide roofs and the storeys above the one picked, to furnish inside");
@@ -60,15 +78,54 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                 "New buildings' place ids start with this (\"brook\" makes brook.house_1)",
             );
     });
-    let hint = match &tool.hover {
-        Some(p) if p.building.is_none() && p.new_root.is_some() => "Click starts a new building",
-        Some(p) if p.building.is_some() => "Click adds it to the building",
-        _ => "Click places it",
-    };
-    ui.label(theme::dim(format!(
-        "{hint} · R turns · Shift: off the grid · Ctrl+click takes a piece out · Ctrl+Z undoes"
-    )));
-    let _ = world;
+    if tool.lines.kind.is_some() {
+        let drawn = &tool.lines.drawing;
+        let hint = if drawn.is_empty() {
+            "Click to start the line · drag a white dot to move a point".to_string()
+        } else {
+            let mut pts = drawn.clone();
+            pts.extend(tool.lines.hover);
+            format!(
+                "{} points, {:.0} m · double-click or Enter ends it · Backspace takes the last \
+                 point back · Esc drops it",
+                drawn.len(),
+                town_lines::length(&pts)
+            )
+        };
+        ui.label(theme::dim(format!(
+            "{hint} · points snap to others within 1.5 m · Shift: off the grid · Ctrl+click \
+             takes a line out"
+        )));
+    } else {
+        let hint = match &tool.hover {
+            Some(p) if p.building.is_none() && p.new_root.is_some() => {
+                "Click starts a new building"
+            }
+            Some(p) if p.building.is_some() => "Click adds it to the building",
+            _ => "Click places it",
+        };
+        ui.label(theme::dim(format!(
+            "{hint} · R turns · Shift: off the grid · Ctrl+click takes a piece out · Ctrl+Z \
+             undoes"
+        )));
+    }
+    ui.separator();
+    let mut save = false;
+    let path = crate::town_file::town_path(world, &tool.town, tool.example);
+    ui.horizontal(|ui| {
+        save = ui
+            .button("💾 Save as town")
+            .on_hover_text(format!(
+                "Write {path} for the game: each building split into a plan the game keeps \
+                 loaded (room, doors, use spots) and a look that streams"
+            ))
+            .clicked();
+        ui.checkbox(&mut tool.example, "Example")
+            .on_hover_text("Write it to towns/examples, which the game does not load");
+    });
+    if save {
+        crate::editor::save_scene(world, editor, &path);
+    }
 }
 
 fn owner_label(owner: &str, people: &[Person]) -> String {

@@ -367,15 +367,18 @@ pub fn scene_view(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     }
     if editor.tool != Tool::Build {
         crate::town::clear_ghost(world, &mut editor.build);
+        crate::town_lines::clear_ghost(world, &mut editor.build.lines);
         editor.build.hover = None;
     }
     crate::town::update_cutaway(world, editor);
+    crate::town::show_water(world, editor);
     if editor.tool == Tool::Build {
         if !alt {
             crate::town::brush(ui, world, editor, &view, &response);
         }
         if active {
             crate::town_ui::labels(&painter, world, editor, &view);
+            crate::town_lines::handles(&painter, world, editor, &view);
         }
         overlays(ui, world, editor, rect);
         return;

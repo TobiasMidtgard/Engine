@@ -89,6 +89,8 @@ mod story;
 mod theme;
 mod thumbs;
 mod town;
+mod town_file;
+mod town_lines;
 mod town_ui;
 mod ui;
 mod undo;
@@ -220,6 +222,7 @@ fn main() {
             Some("roads") => shots::roads(dir),
             Some("build") => shots::build(dir),
             Some("town") => shots::town(dir),
+            Some("town_roads") => shots::town_roads(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

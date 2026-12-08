@@ -55,6 +55,12 @@ pub struct BuildTool {
     pub hire: String,
     /// Typed into the place id field: the building, the room name it started from, the text.
     pub rename: Option<(Entity, String, String)>,
+    /// Roads, paths and streams.
+    pub lines: crate::town_lines::LineTool,
+    /// "Save as town" writes to the towns folder's `examples` (which the game skips).
+    pub example: bool,
+    /// The water bodies the water module was last shown in edit mode (a hash).
+    pub(crate) water_seen: u64,
 }
 
 impl Default for BuildTool {
@@ -74,6 +80,9 @@ impl Default for BuildTool {
             move_in: String::new(),
             hire: String::new(),
             rename: None,
+            lines: Default::default(),
+            example: false,
+            water_seen: 0,
         }
     }
 }
@@ -532,10 +541,10 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
 /// The kit piece `e` is part of (itself, or the ancestor that is a piece).
 pub fn piece_of(world: &World, mut e: Entity) -> Option<Entity> {
     loop {
-        if world
-            .get::<Name>(e)
-            .is_some_and(|n| kit::from_name(n.as_str()).is_some())
-            && world.get::<InScene>(e).is_some()
+        if world.get::<Name>(e).is_some_and(|n| {
+            kit::from_name(n.as_str()).is_some()
+                || crate::town_lines::from_name(n.as_str()).is_some()
+        }) && world.get::<InScene>(e).is_some()
         {
             return Some(e);
         }
@@ -1664,6 +1673,35 @@ fn ghost_parts(world: &World, tool: &BuildTool) -> HashSet<Entity> {
     out
 }
 
+/// Water bodies placed or moved while editing: the water module takes them in on its fixed
+/// step, which does not run while the world is paused, so a new pond would stay dry until
+/// Play. Run its body sync once whenever the bodies change.
+pub fn show_water(world: &mut World, editor: &mut Editor) {
+    use std::hash::{Hash, Hasher};
+    if editor.mode != editor::Mode::Edit {
+        editor.build.water_seen = 0;
+        return;
+    }
+    let mut q = world.query::<(Entity, &GlobalTransform, &engine_water::WaterBody)>();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for (e, gt, body) in q.iter(world) {
+        e.hash(&mut h);
+        for v in gt.translation().to_array() {
+            v.to_bits().hash(&mut h);
+        }
+        format!("{body:?}").hash(&mut h);
+    }
+    let seen = h.finish();
+    if seen == editor.build.water_seen {
+        return;
+    }
+    editor.build.water_seen = seen;
+    use bevy_ecs::system::RunSystemOnce;
+    if let Err(e) = world.run_system_once(engine_water::sim::sync_bodies_system) {
+        engine::core::log::warn!("town: water sync: {e}");
+    }
+}
+
 /// Hide roofs, gables, chimneys and storeys above the one being built (editor-only hiding).
 pub fn update_cutaway(world: &mut World, editor: &mut Editor) {
     let want: HashSet<Entity> = if editor.build.cutaway {
@@ -1703,6 +1741,13 @@ pub fn brush(
     view: &ViewInfo,
     response: &egui::Response,
 ) {
+    if editor.build.lines.kind.is_some() {
+        editor.build.hover = None;
+        clear_ghost(world, &mut editor.build);
+        crate::town_lines::brush(ui, world, editor, view, response);
+        return;
+    }
+    crate::town_lines::clear_ghost(world, &mut editor.build.lines);
     let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
     if ui.input(|i| i.key_pressed(egui::Key::R)) && response.hovered() {
         editor.build.turns = (editor.build.turns + 1) % 4;

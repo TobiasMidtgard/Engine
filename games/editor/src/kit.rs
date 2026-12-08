@@ -17,6 +17,7 @@ use engine::prelude::*;
 use engine::render::{LampFlicker, MaterialPreset};
 use engine::world::physics::{Collider, RigidBody};
 use engine::world::{PortalKind, SpotKind, SurfaceId, UseSpot};
+use engine_water::{WaterBed, WaterBody};
 use serde_json::{Map, Value};
 
 /// One grid cell, meters.
@@ -46,14 +47,16 @@ pub enum Group {
     Furniture,
     Decor,
     Yard,
+    Water,
 }
 
 impl Group {
-    pub const ALL: [Group; 4] = [
+    pub const ALL: [Group; 5] = [
         Group::Structure,
         Group::Furniture,
         Group::Decor,
         Group::Yard,
+        Group::Water,
     ];
 
     pub fn label(self) -> &'static str {
@@ -62,6 +65,7 @@ impl Group {
             Group::Furniture => "Furniture",
             Group::Decor => "Square",
             Group::Yard => "Yard and fields",
+            Group::Water => "Water and bridges",
         }
     }
 }
@@ -391,6 +395,35 @@ pub const PIECES: &[Piece] = &[
         true,
         "A post-and-rail fence (timber) or a dry-stone wall (stone) along a cell edge.",
     ),
+    piece(
+        "pond",
+        "Pond",
+        "💧",
+        Group::Water,
+        Snap::Corner,
+        false,
+        "A round pond 7 m across, ringed with stones: real water (a WaterBody with a bowl bed), \
+         so it ripples, reflects and wets what falls in. The renderer draws up to 16 bodies.",
+    ),
+    piece(
+        "bridge",
+        "Footbridge",
+        "🌉",
+        Group::Water,
+        Snap::Free,
+        false,
+        "A timber footbridge 6 m long on stone footings, arched over a stream or a ditch. \
+         R turns it.",
+    ),
+    piece(
+        "jetty",
+        "Jetty",
+        "⚓",
+        Group::Water,
+        Snap::Free,
+        false,
+        "Planks on posts reaching 4 m out over a pond or a river bank, with a mooring post.",
+    ),
 ];
 
 pub fn find(key: &str) -> Option<&'static Piece> {
@@ -576,6 +609,7 @@ pub enum Mat {
     Cobbles,
     Bark,
     Apple,
+    Gravel,
 }
 
 pub fn material(m: Mat) -> StandardMaterial {
@@ -642,6 +676,9 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Cobbles => preset(P::Cobblestone).with_triplanar_world(),
         Mat::Bark => preset(P::Bark).with_triplanar(),
         Mat::Apple => StandardMaterial::hex(0xb2321f).with_roughness(0.45),
+        Mat::Gravel => preset(P::Gravel)
+            .with_triplanar_world()
+            .with_tint_hex(0xc2ad8e),
     }
 }
 
@@ -727,6 +764,15 @@ fn brace(name: &'static str, a: [f32; 2], b: [f32; 2], w: f32, d: f32, z: f32, m
         mat,
     )
     .turned(Quat::from_rotation_z(dy.atan2(dx)))
+}
+
+/// A steady 0..1 number for `i`, so stones and reeds differ but stay the same on every build.
+fn hash01(i: u32) -> f32 {
+    let mut x = i.wrapping_mul(0x9e37_79b9) ^ 0x85eb_ca6b;
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2c1b_3c6d);
+    x ^= x >> 12;
+    (x & 0xffff) as f32 / 65535.0
 }
 
 const H: f32 = LEVEL as f32;
@@ -1535,6 +1581,109 @@ pub fn parts(key: &str, style: Style, level: i32) -> Vec<Part> {
                 p.push(bx("Coping", [C, 0.12, 0.62], [0.0, 0.9, 0.0], Mat::Footing));
             }
         }
+        "pond" => {
+            // Stones around the rim, each a little different; a muddy bed under the water.
+            let n = 26;
+            for i in 0..n {
+                let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                let h = hash01(i as u32 * 7 + 3);
+                let r = 3.55 + h * 0.12;
+                let size = [0.62 + h * 0.3, 0.26 + hash01(i as u32 * 13 + 1) * 0.16, 0.5];
+                p.push(
+                    bx(
+                        "Rim stone",
+                        size,
+                        [a.cos() * r, size[1] * 0.5 - 0.02, a.sin() * r],
+                        Mat::Stone,
+                    )
+                    .turned(Quat::from_rotation_y(-a + std::f32::consts::FRAC_PI_2)),
+                );
+            }
+            p.push(post("Pond bed", 3.5, 0.03, [0.0, 0.016, 0.0], Mat::Soil));
+            for (i, (x, z)) in [(-2.2f32, 2.0f32), (-2.6, 1.4), (2.5, -1.8)]
+                .iter()
+                .enumerate()
+            {
+                for k in 0..5 {
+                    let h = hash01((i * 5 + k) as u32 + 40);
+                    p.push(
+                        post(
+                            "Reed",
+                            0.025,
+                            0.9 + h * 0.6,
+                            [
+                                x + (h - 0.5) * 0.5,
+                                0.45 + h * 0.3,
+                                z + (hash01(k as u32 + 9) - 0.5) * 0.5,
+                            ],
+                            Mat::Crop,
+                        )
+                        .turned(Quat::from_rotation_z((h - 0.5) * 0.3)),
+                    );
+                }
+            }
+        }
+        "bridge" => {
+            // The deck rises in five planks of a flat arch along local X.
+            let rise = |x: f32| 0.75 - 0.45 * (x / 3.0) * (x / 3.0);
+            let n = 6;
+            let len = 6.0 / n as f32;
+            for i in 0..n {
+                let (x0, x1) = (-3.0 + i as f32 * len, -3.0 + (i + 1) as f32 * len);
+                let (y0, y1) = (rise(x0), rise(x1));
+                let pitch = (y1 - y0).atan2(len);
+                p.push(
+                    bx(
+                        "Deck",
+                        [len / pitch.cos() + 0.02, 0.1, 1.8],
+                        [(x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.0],
+                        Mat::Planks,
+                    )
+                    .turned(Quat::from_rotation_z(pitch))
+                    .solid(),
+                );
+                for z in [-0.96f32, 0.96] {
+                    p.push(
+                        bx(
+                            "Rail",
+                            [len / pitch.cos() + 0.02, 0.08, 0.08],
+                            [(x0 + x1) * 0.5, (y0 + y1) * 0.5 + 0.95, z],
+                            Mat::Beam,
+                        )
+                        .turned(Quat::from_rotation_z(pitch)),
+                    );
+                }
+            }
+            for i in 0..=n {
+                let x = -3.0 + i as f32 * len;
+                for z in [-0.96f32, 0.96] {
+                    p.push(bx(
+                        "Baluster",
+                        [0.1, 1.0, 0.1],
+                        [x, rise(x) + 0.5, z],
+                        Mat::Beam,
+                    ));
+                }
+            }
+            for x in [-3.2f32, 3.2] {
+                p.push(wall("Footing", [0.8, 0.5, 2.2], [x, 0.2, 0.0], Mat::Stone));
+            }
+        }
+        "jetty" => {
+            p.push(wall(
+                "Jetty deck",
+                [1.6, 0.08, 4.4],
+                [0.0, 0.42, 2.0],
+                Mat::Planks,
+            ));
+            for z in [0.2f32, 2.0, 3.8] {
+                for x in [-0.7f32, 0.7] {
+                    p.push(post("Pile", 0.09, 1.1, [x, -0.1, z], Mat::Beam));
+                }
+            }
+            p.push(post("Mooring post", 0.12, 1.0, [0.62, 0.9, 4.0], Mat::Beam));
+            p.push(post("Rope", 0.13, 0.06, [0.62, 1.05, 4.0], Mat::Linen));
+        }
         _ => {}
     }
     p
@@ -1604,6 +1753,21 @@ pub fn opening(key: &str) -> Option<(PortalKind, Vec3, Vec2, f32)> {
     }
 }
 
+/// The real water a piece holds, in its frame: where its still surface is, and the body.
+pub fn water(key: &str) -> Option<(Vec3, WaterBody)> {
+    match key {
+        "pond" => {
+            let mut body = WaterBody::lake(3.45).with_bed(WaterBed::Bowl {
+                depth_m: 1.1,
+                shore_m: 1.2,
+            });
+            body.interactive = false;
+            Some((Vec3::new(0.0, 0.1, 0.0), body))
+        }
+        _ => None,
+    }
+}
+
 fn to_value(v: &impl Serialize) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
@@ -1628,7 +1792,7 @@ pub fn surface(m: Mat) -> &'static str {
         Mat::Iron | Mat::Brass => "metal",
         Mat::Glass => "glass",
         Mat::Linen | Mat::Wool | Mat::Canvas | Mat::Stripe => "fabric",
-        Mat::Soil => "dirt",
+        Mat::Soil | Mat::Gravel => "dirt",
         Mat::Crop => "leaves",
         Mat::Water => "water",
         Mat::Ember | Mat::Flame | Mat::Apple => "default",
@@ -1676,6 +1840,11 @@ pub fn doc(
         d.components.insert("PointLight".into(), to_value(&lamp));
         d.components
             .insert("LampFlicker".into(), to_value(&flicker));
+        root.children.push(d);
+    }
+    if let Some((at, body)) = water(key) {
+        let mut d = entity_doc("Pond water", Transform::from_translation(at.as_dvec3()));
+        d.components.insert("WaterBody".into(), to_value(&body));
         root.children.push(d);
     }
     if let Some((kind, at, half, glass)) = opening(key) {

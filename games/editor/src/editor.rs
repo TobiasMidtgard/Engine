@@ -1068,15 +1068,26 @@ pub fn save_scene(world: &mut World, editor: &mut Editor, path: &str) {
     // A pose the Sequencer is previewing is not part of the scene.
     crate::sequencer::put_back(world);
     let scene = scene_ops::snapshot_scene(world);
+    let (scene, split) = if crate::town_file::is_town_path(path) {
+        let (s, n) = crate::town_file::split(&scene);
+        (s, Some(n))
+    } else {
+        (scene, None)
+    };
     match scene.save(path) {
         Ok(()) => {
             editor.scene_path = path.to_string();
             editor.history.dirty = false;
             crate::hide::save(world, editor);
-            editor.info(
-                t,
-                format!("Saved {path} ({} root entities)", scene.entities.len()),
-            );
+            let what = match split {
+                Some(n) => format!(
+                    "a town: {} buildings as plan + look, {} use spots and {} doors and \
+                     windows in the plans, {} other roots",
+                    n.buildings, n.spots, n.portals, n.other
+                ),
+                None => format!("{} root entities", scene.entities.len()),
+            };
+            editor.info(t, format!("Saved {path} ({what})"));
         }
         Err(e) => editor.error(t, format!("Could not save: {e}")),
     }
@@ -1089,6 +1100,7 @@ pub fn load_scene(world: &mut World, editor: &mut Editor, path: &str) {
     }
     match SceneDoc::load(path) {
         Ok(scene) => {
+            let scene = crate::town_file::join(&scene);
             crate::prefab::exit_all(world, editor);
             scene_ops::clear_scene(world);
             let roots = scene_ops::load_scene(world, &scene);

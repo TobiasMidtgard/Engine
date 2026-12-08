@@ -4262,46 +4262,303 @@ fn name_building(world: &mut World, editor: &mut Editor, room: &str, name: &str,
     }
 }
 
+/// The shot towns' meadow: an empty scene with 160 m of grass, building in "westend".
+fn meadow(world: &mut World, editor: &mut Editor) {
+    editor::new_scene(world, editor);
+    crate::scene_ops::clear_scene(world);
+    let mut components = serde_json::Map::new();
+    components.insert(
+        "Transform".into(),
+        serde_json::to_value(Transform::from_xyz(2.0, 0.0, 6.0)).unwrap_or_default(),
+    );
+    components.insert(
+        "MeshRenderer".into(),
+        serde_json::to_value(MeshRenderer::new(
+            Shape::Plane {
+                size: [160.0, 160.0],
+                subdivisions: 1,
+            },
+            StandardMaterial::preset(engine::render::MaterialPreset::Grass).with_triplanar_world(),
+        ))
+        .unwrap_or_default(),
+    );
+    let doc = engine::core::scene::EntityDoc {
+        name: Some("Meadow".into()),
+        components,
+        children: Vec::new(),
+    };
+    crate::scene_ops::spawn_doc_tree(world, &doc, None);
+    editor.history.clear();
+    editor.selection.clear();
+    editor.build.town = "westend".into();
+}
+
+/// The Brisk bakery's floor and ground-floor walls.
+fn bakery_walls(world: &mut World, editor: &mut Editor) {
+    use crate::kit::Style::Timber;
+    let v = DVec3::new;
+    for x in [2.0, 6.0] {
+        put(world, editor, "floor", Timber, 0, Some(0), v(x, 0.0, 2.0));
+    }
+    put(
+        world,
+        editor,
+        "window",
+        Timber,
+        0,
+        Some(0),
+        v(2.0, 0.0, 3.8),
+    );
+    put(world, editor, "door", Timber, 0, Some(0), v(6.0, 0.0, 3.8));
+    put(
+        world,
+        editor,
+        "window",
+        Timber,
+        1,
+        Some(0),
+        v(0.2, 0.0, 2.0),
+    );
+    put(world, editor, "wall", Timber, 1, Some(0), v(2.0, 0.0, 0.2));
+    editor.build.piece = "window";
+    editor.build.turns = 1;
+    editor.build.level = Some(0);
+}
+
+/// The bakery's last walls, chimney, roof and gables, and its furniture.
+fn bakery_roof_and_inside(world: &mut World, editor: &mut Editor) {
+    use crate::kit::Style::Timber;
+    let v = DVec3::new;
+    put(
+        world,
+        editor,
+        "window",
+        Timber,
+        1,
+        Some(0),
+        v(6.0, 0.0, 0.2),
+    );
+    put(world, editor, "wall", Timber, 0, Some(0), v(7.8, 0.0, 2.0));
+    put(
+        world,
+        editor,
+        "chimney",
+        Timber,
+        0,
+        Some(0),
+        v(7.8, 0.0, 2.0),
+    );
+    for x in [2.0, 6.0] {
+        put(world, editor, "roof", Timber, 0, Some(1), v(x, 3.0, 2.0));
+    }
+    put(world, editor, "gable", Timber, 1, Some(1), v(0.2, 3.0, 2.0));
+    put(world, editor, "gable", Timber, 0, Some(1), v(7.8, 3.0, 2.0));
+    // Inside: beds by the west wall, a table and chairs, the oven hearth and the
+    // kneading bench.
+    let floor = 0.12;
+    for z in [0.8, 2.0] {
+        put(world, editor, "bed", Timber, 1, None, v(1.2, floor, z));
+    }
+    put(world, editor, "table", Timber, 1, None, v(3.0, floor, 2.9));
+    for z in [2.55, 3.25] {
+        put(world, editor, "chair", Timber, 3, None, v(3.75, floor, z));
+    }
+    put(world, editor, "hearth", Timber, 3, None, v(7.3, floor, 2.0));
+    put(
+        world,
+        editor,
+        "workbench",
+        Timber,
+        0,
+        None,
+        v(5.4, floor, 0.65),
+    );
+    put(world, editor, "barrel", Timber, 0, None, v(4.5, floor, 3.4));
+    editor.build.building = building_named(world, "westend.house_1");
+}
+
+/// The market square, then the bakery's beds, chairs and work places handed out.
+fn square_and_furnish(world: &mut World, editor: &mut Editor) {
+    use crate::kit::Style::Timber;
+    let v = DVec3::new;
+    // The square first, so Ama's stall is there to hand out.
+    for x in [2.0, 6.0, 10.0, 14.0] {
+        for z in [10.0, 14.0] {
+            put(world, editor, "paving", Timber, 0, None, v(x, 0.0, z));
+        }
+    }
+    let ground = 0.08;
+    for x in [3.0, 6.4, 9.8] {
+        put(world, editor, "stall", Timber, 0, None, v(x, ground, 10.0));
+    }
+    put(
+        world,
+        editor,
+        "fountain",
+        Timber,
+        0,
+        None,
+        v(13.0, ground, 13.0),
+    );
+    put(
+        world,
+        editor,
+        "bench",
+        Timber,
+        0,
+        None,
+        v(13.0, ground, 10.3),
+    );
+    put(world, editor, "well", Timber, 0, None, v(5.5, ground, 14.2));
+    for at in [
+        v(0.6, ground, 8.6),
+        v(8.2, ground, 15.4),
+        v(15.4, ground, 8.6),
+    ] {
+        put(world, editor, "lamp", Timber, 0, None, at);
+    }
+    put(
+        world,
+        editor,
+        "brazier",
+        Timber,
+        0,
+        None,
+        v(15.3, ground, 15.3),
+    );
+    put(
+        world,
+        editor,
+        "signpost",
+        Timber,
+        0,
+        None,
+        v(0.7, ground, 15.3),
+    );
+    name_building(world, editor, "westend.square_1", "Market square", "market");
+    if let Some(b) = building_named(world, "westend.brisk") {
+        crate::town::furnish(world, editor, b);
+        editor.build.building = Some(b);
+    }
+}
+
+/// The stone smithy and the gardens, and the people who work there.
+fn smithy_and_gardens(world: &mut World, editor: &mut Editor) {
+    use crate::kit::Style::{Stone, Timber};
+    let v = DVec3::new;
+    editor.build.cutaway = false;
+    editor.build.level = None;
+    // The smithy, in stone.
+    for x in [14.0, 18.0] {
+        put(world, editor, "floor", Stone, 0, Some(0), v(x, 0.0, 2.0));
+    }
+    put(world, editor, "door", Stone, 0, Some(0), v(14.0, 0.0, 3.8));
+    put(
+        world,
+        editor,
+        "window",
+        Stone,
+        0,
+        Some(0),
+        v(18.0, 0.0, 3.8),
+    );
+    put(world, editor, "wall", Stone, 1, Some(0), v(14.0, 0.0, 0.2));
+    put(world, editor, "wall", Stone, 1, Some(0), v(18.0, 0.0, 0.2));
+    put(world, editor, "wall", Stone, 1, Some(0), v(12.2, 0.0, 2.0));
+    put(
+        world,
+        editor,
+        "window",
+        Stone,
+        0,
+        Some(0),
+        v(19.8, 0.0, 2.0),
+    );
+    put(
+        world,
+        editor,
+        "chimney",
+        Stone,
+        1,
+        Some(0),
+        v(18.0, 0.0, 0.2),
+    );
+    for x in [14.0, 18.0] {
+        put(world, editor, "roof", Stone, 0, Some(1), v(x, 3.0, 2.0));
+    }
+    put(world, editor, "gable", Stone, 1, Some(1), v(12.2, 3.0, 2.0));
+    put(world, editor, "gable", Stone, 0, Some(1), v(19.8, 3.0, 2.0));
+    let floor = 0.12;
+    put(world, editor, "anvil", Stone, 0, None, v(14.5, floor, 2.0));
+    put(
+        world,
+        editor,
+        "hearth",
+        Stone,
+        0,
+        None,
+        v(18.0, floor, 0.75),
+    );
+    put(
+        world,
+        editor,
+        "workbench",
+        Stone,
+        1,
+        None,
+        v(19.3, floor, 2.4),
+    );
+    put(world, editor, "barrel", Stone, 0, None, v(13.0, floor, 0.8));
+    put(world, editor, "crate", Stone, 0, None, v(13.0, floor, 3.2));
+    name_building(world, editor, "westend.house_1", "Smithy", "westend.smithy");
+    if let Some(b) = building_named(world, "westend.smithy") {
+        for id in ["garr", "edric"] {
+            crate::town::hire(world, editor, Some(b), id, "westend.smithy");
+        }
+    }
+    // The gardens: six plots in a fence.
+    for x in [-14.0, -10.0, -6.0] {
+        for z in [2.0, 6.0] {
+            put(world, editor, "plot", Timber, 0, None, v(x, 0.0, z));
+        }
+        put(world, editor, "fence", Timber, 1, None, v(x, 0.0, 0.2));
+    }
+    for z in [2.0, 6.0] {
+        put(world, editor, "fence", Timber, 1, None, v(-15.8, 0.0, z));
+    }
+    name_building(
+        world,
+        editor,
+        "westend.field_1",
+        "Gardens",
+        "westend.gardens",
+    );
+    if let Some(b) = building_named(world, "westend.gardens") {
+        for id in ["cobb", "lark", "orm", "wat", "ash"] {
+            crate::town::hire(world, editor, Some(b), id, "westend.gardens");
+        }
+    }
+    if let Some(b) = building_named(world, "market") {
+        for id in ["ilse", "merrit", "corwen"] {
+            crate::town::hire(world, editor, Some(b), id, "market");
+        }
+        editor.build.building = Some(b);
+    }
+    editor.build.piece = "lamp";
+}
+
 /// Round 48: the city builder. A baker's house in timber, a stone smithy, a market square
 /// and the gardens, built from the kit on an empty meadow, then linked to real Westend people:
 /// the Brisk bakers live in the bakery, the smiths work in the smithy, the stallholders and
 /// field hands get their stalls and plots, and each building's checks say what is missing.
 pub fn town(dir: impl Into<PathBuf>) -> ShotScript {
-    use crate::kit::Style::{Stone, Timber};
     let v = DVec3::new;
     let steps = vec![
         Step::Do(Box::new(move |world, editor| {
             // The scene view alone: the builder's panels float in it.
             world.resource_mut::<crate::ui::EditorDock>().0 =
                 egui_dock::DockState::new(vec![Tab::Viewport]);
-            editor::new_scene(world, editor);
-            crate::scene_ops::clear_scene(world);
-            let mut components = serde_json::Map::new();
-            components.insert(
-                "Transform".into(),
-                serde_json::to_value(Transform::from_xyz(2.0, 0.0, 6.0)).unwrap_or_default(),
-            );
-            components.insert(
-                "MeshRenderer".into(),
-                serde_json::to_value(MeshRenderer::new(
-                    Shape::Plane {
-                        size: [160.0, 160.0],
-                        subdivisions: 1,
-                    },
-                    StandardMaterial::preset(engine::render::MaterialPreset::Grass)
-                        .with_triplanar_world(),
-                ))
-                .unwrap_or_default(),
-            );
-            let doc = engine::core::scene::EntityDoc {
-                name: Some("Meadow".into()),
-                components,
-                children: Vec::new(),
-            };
-            crate::scene_ops::spawn_doc_tree(world, &doc, None);
-            editor.history.clear();
-            editor.selection.clear();
-            editor.build.town = "westend".into();
+            meadow(world, editor);
         })),
         Step::Tool(Tool::Select),
         Step::Camera(v(22.0, 11.0, 27.0), v(2.0, 0.0, 6.0)),
@@ -4310,32 +4567,7 @@ pub fn town(dir: impl Into<PathBuf>) -> ShotScript {
         // The bakery: two cells of floor, walls with a door and windows.
         Step::Tool(Tool::Build),
         Step::Do(Box::new(move |world, editor| {
-            for x in [2.0, 6.0] {
-                put(world, editor, "floor", Timber, 0, Some(0), v(x, 0.0, 2.0));
-            }
-            put(
-                world,
-                editor,
-                "window",
-                Timber,
-                0,
-                Some(0),
-                v(2.0, 0.0, 3.8),
-            );
-            put(world, editor, "door", Timber, 0, Some(0), v(6.0, 0.0, 3.8));
-            put(
-                world,
-                editor,
-                "window",
-                Timber,
-                1,
-                Some(0),
-                v(0.2, 0.0, 2.0),
-            );
-            put(world, editor, "wall", Timber, 1, Some(0), v(2.0, 0.0, 0.2));
-            editor.build.piece = "window";
-            editor.build.turns = 1;
-            editor.build.level = Some(0);
+            bakery_walls(world, editor);
         })),
         Step::Camera(v(13.0, 6.5, 15.0), v(4.0, 1.0, 2.0)),
         Step::Wait(6),
@@ -4348,52 +4580,7 @@ pub fn town(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Shot("265_walls_going_up_on_the_grid"),
         Step::Do(Box::new(move |world, editor| {
             inject(world, vec![egui::Event::PointerGone]);
-            put(
-                world,
-                editor,
-                "window",
-                Timber,
-                1,
-                Some(0),
-                v(6.0, 0.0, 0.2),
-            );
-            put(world, editor, "wall", Timber, 0, Some(0), v(7.8, 0.0, 2.0));
-            put(
-                world,
-                editor,
-                "chimney",
-                Timber,
-                0,
-                Some(0),
-                v(7.8, 0.0, 2.0),
-            );
-            for x in [2.0, 6.0] {
-                put(world, editor, "roof", Timber, 0, Some(1), v(x, 3.0, 2.0));
-            }
-            put(world, editor, "gable", Timber, 1, Some(1), v(0.2, 3.0, 2.0));
-            put(world, editor, "gable", Timber, 0, Some(1), v(7.8, 3.0, 2.0));
-            // Inside: beds by the west wall, a table and chairs, the oven hearth and the
-            // kneading bench.
-            let floor = 0.12;
-            for z in [0.8, 2.0] {
-                put(world, editor, "bed", Timber, 1, None, v(1.2, floor, z));
-            }
-            put(world, editor, "table", Timber, 1, None, v(3.0, floor, 2.9));
-            for z in [2.55, 3.25] {
-                put(world, editor, "chair", Timber, 3, None, v(3.75, floor, z));
-            }
-            put(world, editor, "hearth", Timber, 3, None, v(7.3, floor, 2.0));
-            put(
-                world,
-                editor,
-                "workbench",
-                Timber,
-                0,
-                None,
-                v(5.4, floor, 0.65),
-            );
-            put(world, editor, "barrel", Timber, 0, None, v(4.5, floor, 3.4));
-            editor.build.building = building_named(world, "westend.house_1");
+            bakery_roof_and_inside(world, editor);
         })),
         Step::Camera(v(15.0, 6.0, 14.0), v(4.0, 2.2, 2.0)),
         Step::Wait(40),
@@ -4417,168 +4604,12 @@ pub fn town(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Wait(30),
         Step::Shot("268_named_westend_brisk_the_bakers_live_here"),
         Step::Do(Box::new(move |world, editor| {
-            // The square first, so Ama's stall is there to hand out.
-            for x in [2.0, 6.0, 10.0, 14.0] {
-                for z in [10.0, 14.0] {
-                    put(world, editor, "paving", Timber, 0, None, v(x, 0.0, z));
-                }
-            }
-            let ground = 0.08;
-            for x in [3.0, 6.4, 9.8] {
-                put(world, editor, "stall", Timber, 0, None, v(x, ground, 10.0));
-            }
-            put(
-                world,
-                editor,
-                "fountain",
-                Timber,
-                0,
-                None,
-                v(13.0, ground, 13.0),
-            );
-            put(
-                world,
-                editor,
-                "bench",
-                Timber,
-                0,
-                None,
-                v(13.0, ground, 10.3),
-            );
-            put(world, editor, "well", Timber, 0, None, v(5.5, ground, 14.2));
-            for at in [
-                v(0.6, ground, 8.6),
-                v(8.2, ground, 15.4),
-                v(15.4, ground, 8.6),
-            ] {
-                put(world, editor, "lamp", Timber, 0, None, at);
-            }
-            put(
-                world,
-                editor,
-                "brazier",
-                Timber,
-                0,
-                None,
-                v(15.3, ground, 15.3),
-            );
-            put(
-                world,
-                editor,
-                "signpost",
-                Timber,
-                0,
-                None,
-                v(0.7, ground, 15.3),
-            );
-            name_building(world, editor, "westend.square_1", "Market square", "market");
-            if let Some(b) = building_named(world, "westend.brisk") {
-                crate::town::furnish(world, editor, b);
-                editor.build.building = Some(b);
-            }
+            square_and_furnish(world, editor);
         })),
         Step::Wait(30),
         Step::Shot("269_beds_chairs_and_work_handed_out"),
         Step::Do(Box::new(move |world, editor| {
-            editor.build.cutaway = false;
-            editor.build.level = None;
-            // The smithy, in stone.
-            for x in [14.0, 18.0] {
-                put(world, editor, "floor", Stone, 0, Some(0), v(x, 0.0, 2.0));
-            }
-            put(world, editor, "door", Stone, 0, Some(0), v(14.0, 0.0, 3.8));
-            put(
-                world,
-                editor,
-                "window",
-                Stone,
-                0,
-                Some(0),
-                v(18.0, 0.0, 3.8),
-            );
-            put(world, editor, "wall", Stone, 1, Some(0), v(14.0, 0.0, 0.2));
-            put(world, editor, "wall", Stone, 1, Some(0), v(18.0, 0.0, 0.2));
-            put(world, editor, "wall", Stone, 1, Some(0), v(12.2, 0.0, 2.0));
-            put(
-                world,
-                editor,
-                "window",
-                Stone,
-                0,
-                Some(0),
-                v(19.8, 0.0, 2.0),
-            );
-            put(
-                world,
-                editor,
-                "chimney",
-                Stone,
-                1,
-                Some(0),
-                v(18.0, 0.0, 0.2),
-            );
-            for x in [14.0, 18.0] {
-                put(world, editor, "roof", Stone, 0, Some(1), v(x, 3.0, 2.0));
-            }
-            put(world, editor, "gable", Stone, 1, Some(1), v(12.2, 3.0, 2.0));
-            put(world, editor, "gable", Stone, 0, Some(1), v(19.8, 3.0, 2.0));
-            let floor = 0.12;
-            put(world, editor, "anvil", Stone, 0, None, v(14.5, floor, 2.0));
-            put(
-                world,
-                editor,
-                "hearth",
-                Stone,
-                0,
-                None,
-                v(18.0, floor, 0.75),
-            );
-            put(
-                world,
-                editor,
-                "workbench",
-                Stone,
-                1,
-                None,
-                v(19.3, floor, 2.4),
-            );
-            put(world, editor, "barrel", Stone, 0, None, v(13.0, floor, 0.8));
-            put(world, editor, "crate", Stone, 0, None, v(13.0, floor, 3.2));
-            name_building(world, editor, "westend.house_1", "Smithy", "westend.smithy");
-            if let Some(b) = building_named(world, "westend.smithy") {
-                for id in ["garr", "edric"] {
-                    crate::town::hire(world, editor, Some(b), id, "westend.smithy");
-                }
-            }
-            // The gardens: six plots in a fence.
-            for x in [-14.0, -10.0, -6.0] {
-                for z in [2.0, 6.0] {
-                    put(world, editor, "plot", Timber, 0, None, v(x, 0.0, z));
-                }
-                put(world, editor, "fence", Timber, 1, None, v(x, 0.0, 0.2));
-            }
-            for z in [2.0, 6.0] {
-                put(world, editor, "fence", Timber, 1, None, v(-15.8, 0.0, z));
-            }
-            name_building(
-                world,
-                editor,
-                "westend.field_1",
-                "Gardens",
-                "westend.gardens",
-            );
-            if let Some(b) = building_named(world, "westend.gardens") {
-                for id in ["cobb", "lark", "orm", "wat", "ash"] {
-                    crate::town::hire(world, editor, Some(b), id, "westend.gardens");
-                }
-            }
-            if let Some(b) = building_named(world, "market") {
-                for id in ["ilse", "merrit", "corwen"] {
-                    crate::town::hire(world, editor, Some(b), id, "market");
-                }
-                editor.build.building = Some(b);
-            }
-            editor.build.piece = "lamp";
+            smithy_and_gardens(world, editor);
         })),
         Step::Camera(v(21.0, 12.5, 27.0), v(0.0, 0.0, 6.5)),
         Step::Wait(45),
@@ -4595,6 +4626,183 @@ pub fn town(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Camera(v(-2.0, 9.0, 14.0), v(-10.0, 0.0, 4.0)),
         Step::Wait(40),
         Step::Shot("272_the_gardens_and_who_hoes_them"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
+/// Draw a line as the tool would on clicks at `pts`.
+fn draw_line(world: &mut World, editor: &mut Editor, key: &'static str, pts: &[DVec3]) {
+    editor.build.lines.kind = Some(key);
+    let snapped: Vec<DVec3> = pts
+        .iter()
+        .map(|p| crate::town_lines::snap_point(world, *p, false, None))
+        .collect();
+    if let Some(kind) = crate::town_lines::find(key) {
+        crate::town_lines::add(world, editor, kind, &snapped);
+    }
+}
+
+/// Round 49: roads, water and town files. The round 48 town gets a cobbled street, a cart
+/// track and a footpath drawn as lines, a stream with a footbridge, and a pond of real water
+/// with a jetty; then it is saved as a town file for the game (each building split into the
+/// plan the game keeps loaded and the look that streams) and opened again.
+pub fn town_roads(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::kit::Style::Timber;
+    let v = DVec3::new;
+    let wide = (v(36.0, 30.0, 58.0), v(2.0, 0.0, 18.0));
+    let steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            world.resource_mut::<crate::ui::EditorDock>().0 =
+                egui_dock::DockState::new(vec![Tab::Viewport]);
+            meadow(world, editor);
+            editor.tool = Tool::Build;
+            bakery_walls(world, editor);
+            put(
+                world,
+                editor,
+                "window",
+                Timber,
+                1,
+                Some(0),
+                v(6.0, 0.0, 0.2),
+            );
+            bakery_roof_and_inside(world, editor);
+            name_building(
+                world,
+                editor,
+                "westend.house_1",
+                "Brisk bakery",
+                "westend.brisk",
+            );
+            square_and_furnish(world, editor);
+            smithy_and_gardens(world, editor);
+            editor.build.building = None;
+            editor.build.piece = "lamp";
+        })),
+        Step::Camera(wide.0, wide.1),
+        Step::Wait(45),
+        Step::Shot("273_before_the_town_has_no_roads_or_water"),
+        // The street being drawn: two points down, the third under the cursor.
+        Step::Do(Box::new(move |_, editor| {
+            editor.build.lines.kind = Some("street");
+            editor.build.lines.drawing = vec![v(-20.0, 0.0, 6.0), v(10.0, 0.0, 6.0)];
+        })),
+        Step::Camera(v(24.0, 14.0, 26.0), v(4.0, 0.0, 6.0)),
+        Step::Wait(6),
+        Step::Do(Box::new(move |world, editor| {
+            let at = screen(editor, v(24.0, 0.0, 6.0));
+            inject(world, vec![egui::Event::PointerMoved(at)]);
+        })),
+        Step::Wait(30),
+        Step::Shot("274_drawing_a_cobbled_street_point_by_point"),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, vec![egui::Event::PointerGone]);
+            editor.build.lines.drawing.clear();
+            crate::town_lines::clear_ghost(world, &mut editor.build.lines);
+            draw_line(
+                world,
+                editor,
+                "street",
+                &[
+                    v(-20.0, 0.0, 6.0),
+                    v(10.0, 0.0, 6.0),
+                    v(24.0, 0.0, 6.0),
+                    v(30.0, 0.0, 12.0),
+                ],
+            );
+            draw_line(
+                world,
+                editor,
+                "track",
+                &[
+                    v(-20.0, 0.0, 6.0),
+                    v(-28.0, 0.0, 8.0),
+                    v(-35.0, 0.0, 18.0),
+                    v(-38.0, 0.0, 34.0),
+                ],
+            );
+            draw_line(
+                world,
+                editor,
+                "path",
+                &[
+                    v(8.0, 0.0, 16.0),
+                    v(8.0, 0.0, 34.0),
+                    v(1.0, 0.0, 39.5),
+                    v(-3.5, 0.0, 41.5),
+                ],
+            );
+            draw_line(
+                world,
+                editor,
+                "path",
+                &[v(14.0, 0.0, 6.0), v(14.0, 0.0, 3.9)],
+            );
+            editor.build.lines.kind = Some("path");
+        })),
+        Step::Camera(v(-6.0, 7.5, 20.0), v(10.0, 0.5, 6.0)),
+        Step::Wait(45),
+        Step::Shot("275_a_street_between_the_houses_and_the_square"),
+        // The stream, its footbridge, the pond and its jetty.
+        Step::Do(Box::new(move |world, editor| {
+            draw_line(
+                world,
+                editor,
+                "stream",
+                &[
+                    v(38.0, 0.0, -8.0),
+                    v(31.0, 0.0, 12.0),
+                    v(18.0, 0.0, 26.0),
+                    v(4.0, 0.0, 30.0),
+                    v(-4.6, 0.0, 36.6),
+                ],
+            );
+            let crossing = 26.0 + 4.0 * (10.0 / 14.0);
+            put(
+                world,
+                editor,
+                "bridge",
+                Timber,
+                1,
+                None,
+                v(8.0, 0.0, crossing),
+            );
+            put(world, editor, "pond", Timber, 0, None, v(-8.0, 0.0, 40.0));
+            put(world, editor, "jetty", Timber, 2, None, v(-9.0, 0.0, 44.6));
+            for at in [v(10.5, 0.0, 33.5), v(-12.5, 0.0, 36.0)] {
+                put(world, editor, "lamp", Timber, 0, None, at);
+            }
+            put(world, editor, "bench", Timber, 2, None, v(-2.6, 0.0, 44.4));
+            editor.build.lines.kind = Some("stream");
+        })),
+        Step::Camera(v(16.0, 6.0, 38.0), v(6.0, 0.4, 29.0)),
+        Step::Wait(60),
+        Step::Shot("276_a_stream_under_a_footbridge"),
+        Step::Camera(v(1.0, 5.0, 50.0), v(-8.0, 0.0, 40.0)),
+        Step::Wait(60),
+        Step::Shot("277_a_pond_of_real_water_with_a_jetty"),
+        Step::Do(Box::new(|_, editor| {
+            editor.build.lines.kind = None;
+            editor.build.piece = "pond";
+        })),
+        Step::Camera(wide.0, wide.1),
+        Step::Wait(60),
+        Step::Shot("278_the_town_with_roads_a_stream_and_a_pond"),
+        // Saved for the game and opened again: the plan and look join back.
+        Step::Do(Box::new(move |world, editor| {
+            editor.build.example = true;
+            let path = crate::town_file::town_path(world, &editor.build.town, true);
+            editor::save_scene(world, editor, &path);
+            let saved = editor.scene_path.clone();
+            editor::load_scene(world, editor, &saved);
+            editor.tool = Tool::Build;
+            editor.build.cutaway = true;
+            editor.build.level = Some(0);
+            editor.build.building = building_named(world, "westend.brisk");
+        })),
+        Step::Camera(v(4.2, 10.5, 9.0), v(4.0, 0.0, 2.0)),
+        Step::Wait(60),
+        Step::Shot("279_saved_as_a_town_file_and_opened_again"),
     ];
     ShotScript::new(dir, steps)
 }

@@ -225,6 +225,8 @@ mod tests {
             include_str!("kit.rs"),
             include_str!("town.rs"),
             include_str!("town_ui.rs"),
+            include_str!("town_file.rs"),
+            include_str!("town_lines.rs"),
             include_str!("sheet_ui.rs"),
         ];
         let faces: Vec<_> = [
