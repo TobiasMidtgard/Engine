@@ -22,6 +22,14 @@
 //! Other animals heed birds' alarms: a heron's croak or a flock going up in a fright makes deer,
 //! hares and sheep nearby lift their heads and look (Magrath et al. 2015, Biol. Rev. 90, on
 //! eavesdropping on other kinds' alarm calls).
+//!
+//! Scavengers come down to the dead: ravens, crows, gulls, eagles and vultures spot a carcass
+//! from far off, and spot each other circling over one (vultures find carrion mostly by
+//! watching other vultures go down); they circle it a while, land a few meters off and hop in
+//! to feed, hopping back now and then, and wait round the edge while a wolf is at it (ravens
+//! keep company with wolves and are at their kills within minutes: Stahler et al. 2002, Anim.
+//! Behav. 64). Rooks, crows, ravens and gulls mob a fox, a wolf or an eagle near their flock:
+//! up together, wheeling and diving at it, calling, until it is gone; an eagle mobbed moves on.
 
 use engine_core::prelude::*;
 
@@ -58,6 +66,10 @@ pub struct Ways {
     pub stages: bool,
     /// How a flock keeps together on a long flight.
     pub formation: Formation,
+    /// Comes down to carrion.
+    pub scavenges: bool,
+    /// Mobs foxes, wolves and eagles near its flock.
+    pub mobs: bool,
 }
 
 /// How a flock keeps together flying somewhere.
@@ -88,6 +100,8 @@ impl Default for Ways {
             roosts: true,
             stages: false,
             formation: Formation::Flock,
+            scavenges: false,
+            mobs: false,
         }
     }
 }
@@ -122,6 +136,8 @@ pub fn ways(breed: Option<&str>) -> Ways {
             cruise: 14.0,
             alarm: Some("kek"),
             formation: Formation::Vee,
+            scavenges: true,
+            mobs: true,
             ..d
         },
         "rook" => Ways {
@@ -129,6 +145,8 @@ pub fn ways(breed: Option<&str>) -> Ways {
             flight: 24.0,
             alarm: Some("caw"),
             stages: true,
+            scavenges: true,
+            mobs: true,
             formation: Formation::Stream,
             ..d
         },
@@ -137,6 +155,8 @@ pub fn ways(breed: Option<&str>) -> Ways {
             sight: 70.0,
             flight: 28.0,
             alarm: Some("kronk"),
+            scavenges: true,
+            mobs: true,
             ..d
         },
         "grouse" => Ways {
@@ -154,12 +174,14 @@ pub fn ways(breed: Option<&str>) -> Ways {
             roosts: false,
             sight: 150.0,
             flight: 70.0,
+            scavenges: true,
             ..d
         },
         "vulture" => Ways {
             roosts: false,
             sight: 120.0,
             flight: 40.0,
+            scavenges: true,
             ..d
         },
         _ => d,
@@ -278,3 +300,26 @@ pub fn slot(formation: Formation, k: usize, span: f32, jitter: f32) -> (f32, f32
         Formation::Flock => (0.0, 0.0),
     }
 }
+
+/// A scavenger spots carrion this many times as far off as it sees a person, and another
+/// scavenger over carrion twice that.
+pub const CARRION_SIGHT: f64 = 3.0;
+/// Something dead this long (s) is carrion (killed just now, the killer is still at it); this
+/// long and it is picked clean.
+pub const CARRION_AFTER_S: f64 = 8.0;
+pub const CARRION_GONE_S: f64 = 1800.0;
+/// Over carrion it circles this long (s: least, plus up to) before going down, and feeds this
+/// long (s: least, plus up to) before it has had its fill.
+pub const CARRION_CIRCLE_S: (f32, f32) = (10.0, 20.0);
+pub const CARRION_FEED_S: (f32, f32) = (90.0, 120.0);
+/// It waits this far off (m) while a wolf, a fox or a boar is at the carcass (closer than
+/// [`CARRION_GUARD_M`]).
+pub const CARRION_WAIT_M: f64 = 7.0;
+pub const CARRION_GUARD_M: f64 = 4.5;
+/// A flock mobs a fox, a wolf or an eagle within this (m) of one of it, for this long (s: least,
+/// plus up to), then leaves it be this long (s).
+pub const MOB_M: f64 = 35.0;
+pub const MOB_S: (f32, f32) = (18.0, 15.0);
+pub const MOB_REST_S: f64 = 45.0;
+/// An eagle with this many mobbing it moves on.
+pub const MOBBED_BY: usize = 2;

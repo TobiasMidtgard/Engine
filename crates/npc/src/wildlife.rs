@@ -1059,6 +1059,16 @@ pub struct BirdFlight {
     pub commute: bool,
     /// Wheeling over the roost until the light goes (starlings).
     pub wheel: bool,
+    /// The carrion it is down to (or circling), since when it has fed at it (0: not yet),
+    /// and the home it had before.
+    pub carcass: Option<Entity>,
+    pub fed_from: f64,
+    pub home_before: Option<DVec3>,
+    /// What it is mobbing, since when.
+    pub mob: Option<(Entity, f64)>,
+    /// When it next looks about for carrion or something to mob, and next calls mobbing.
+    pub scan_at: f64,
+    pub call_at: f64,
 }
 
 /// Wildlife tuning.
@@ -1376,6 +1386,11 @@ struct Snap {
     calls: bool,
     /// The lee or shade it makes for.
     shelter: Option<DVec3>,
+    /// A soaring bird (an eagle, a vulture): mobbed by crows.
+    raptor: bool,
+    /// A bird: the carrion it is down to, and what it is mobbing.
+    carcass: Option<Entity>,
+    mob: Option<Entity>,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1593,6 +1608,9 @@ pub(crate) fn animal_think(
                 calls: animal.species == Species::Bird
                     && crate::birds::ways(animal.breed.as_deref()).alarm.is_some(),
                 shelter: mind.shelter.and_then(|s| s.0),
+                raptor: animal.soars,
+                carcass: bird.and_then(|b| b.carcass),
+                mob: bird.and_then(|b| b.mob.map(|m| m.0)),
             },
         );
         if let Some(h) = herd {
@@ -1814,6 +1832,14 @@ pub(crate) fn animal_think(
                     _ => p.faction != Faction::PREY,
                 };
                 if !threat || other.is_some_and(|o| o.dead) {
+                    continue;
+                }
+                // A scavenger keeps company with wolves and foxes (it gives them a hop's room).
+                if species == Species::Bird
+                    && ways.scavenges
+                    && other.is_some_and(|o| o.species != Species::Bird)
+                    && d > 3.0
+                {
                     continue;
                 }
                 let mut f = match p.mode {
@@ -2429,6 +2455,21 @@ pub(crate) fn animal_think(
                     species: animal.breed.clone().unwrap_or_else(|| "bird".into()),
                     call: call.into(),
                     urgency: 0.7,
+                });
+            }
+            // Calling over and over as it mobs.
+            if mind.state == AnimalState::Flying
+                && b.mob.is_some()
+                && now >= b.call_at
+                && let Some(call) = ways.alarm
+            {
+                b.call_at = now + 0.9 + 1.6 * mind.random() as f64;
+                w.calls.write(AnimalCall {
+                    entity: e,
+                    position: t.translation,
+                    species: animal.breed.clone().unwrap_or_else(|| "bird".into()),
+                    call: call.into(),
+                    urgency: 0.9,
                 });
             }
             continue;
@@ -4256,6 +4297,122 @@ fn fly(
             s.precipitation_mm_h >= crate::shelter::HUNCH_RAIN,
         )
     });
+    // Carrion it is down to, and what it mobs, kept while they last.
+    let carcass_at = b
+        .carcass
+        .and_then(|c| snaps.get(&c))
+        .filter(|s| s.dead && s.age < crate::birds::CARRION_GONE_S)
+        .map(|s| s.pos);
+    let fed = b.fed_from > 0.0
+        && now - b.fed_from
+            > (crate::birds::CARRION_FEED_S.0 + spread(seed, 32) * crate::birds::CARRION_FEED_S.1)
+                as f64;
+    if b.carcass.is_some() && (carcass_at.is_none() || fed || evening) {
+        // Had its fill (or it is gone, or time for the roost): off home.
+        b.carcass = None;
+        b.fed_from = 0.0;
+        if let Some(h) = b.home_before.take() {
+            mind.home = Some(h);
+        }
+        if fed && mind.state == AnimalState::Perched {
+            mind.contagion_at = Some(now);
+        }
+    }
+    if let Some((m, since)) = b.mob {
+        let target = snaps.get(&m).filter(|s| !s.dead);
+        let long = (crate::birds::MOB_S.0 + spread(seed, 33) * crate::birds::MOB_S.1) as f64;
+        if target.is_none_or(|s| flat(s.pos - home).length() > 80.0) || now - since > long {
+            b.mob = None;
+            b.scan_at = now + crate::birds::MOB_REST_S;
+        }
+    }
+    let scan = now >= b.scan_at;
+    if scan {
+        b.scan_at = now + 1.2 + mind.random() as f64;
+    }
+    let free = !evening
+        && b.bound.is_none()
+        && b.carcass.is_none()
+        && b.mob.is_none()
+        && mind.danger < crate::birds::ALERT_DANGER;
+    if scan && free && ways.scavenges {
+        // Carrion in sight, or another scavenger over some further off.
+        let reach = ways.sight as f64 * crate::birds::CARRION_SIGHT;
+        let mut best: Option<(f64, Entity)> = None;
+        for (&o, s) in snaps.iter() {
+            let d = flat(s.pos - pos).length() as f64;
+            let c = if s.dead
+                && s.species != Species::Bird
+                && (crate::birds::CARRION_AFTER_S..crate::birds::CARRION_GONE_S).contains(&s.age)
+                && d < reach
+            {
+                Some(o)
+            } else if o != me && d < reach * 2.0 {
+                s.carcass
+            } else {
+                None
+            };
+            if let Some(c) = c
+                && let Some(cs) = snaps.get(&c)
+                && cs.dead
+            {
+                let dc = flat(cs.pos - pos).length() as f64;
+                if best.is_none_or(|b| (dc, c) < b) {
+                    best = Some((dc, c));
+                }
+            }
+        }
+        if let Some((_, c)) = best {
+            b.carcass = Some(c);
+            b.fed_from = 0.0;
+            if mind.state == AnimalState::Perched {
+                mind.contagion_at = Some(now);
+            }
+        }
+    }
+    if scan && free && ways.mobs && b.carcass.is_none() && mind.state == AnimalState::Perched {
+        // A fox, a wolf or an eagle by the flock: up and at it.
+        let mine = mates
+            .first()
+            .and_then(|m| snaps.get(m))
+            .and_then(|s| s.herd);
+        let mut best: Option<(f64, Entity)> = None;
+        for (&o, s) in snaps.iter() {
+            let foe = matches!(s.species, Species::Fox | Species::Wolf)
+                || s.species == Species::Bird && s.raptor;
+            if !foe || s.dead || o == me || (mine.is_some() && s.herd == mine) {
+                continue;
+            }
+            let d = flat(s.pos - pos).length() as f64;
+            if d < crate::birds::MOB_M && best.is_none_or(|b| (d, o) < b) {
+                best = Some((d, o));
+            }
+        }
+        if let Some((_, o)) = best {
+            b.mob = Some((o, now));
+            mind.contagion_at = Some(now);
+        }
+    }
+    // An eagle mobbed by crows moves on.
+    if soars && scan && b.bound.is_none() {
+        let mobbers: Vec<DVec3> = snaps
+            .values()
+            .filter(|s| s.mob == Some(me) && s.state == AnimalState::Flying)
+            .filter(|s| s.pos.distance(pos) < 20.0)
+            .map(|s| s.pos)
+            .collect();
+        if mobbers.len() >= crate::birds::MOBBED_BY {
+            if mind.state == AnimalState::Perched {
+                mind.contagion_at = Some(now);
+            } else if mind.state == AnimalState::Flying && loco.mode == LocomotionMode::Air {
+                let c = mobbers.iter().sum::<DVec3>() / mobbers.len() as f64;
+                let away = flat(pos - c).normalize_or(Vec3::X);
+                let mut to = pos + (away * 220.0).as_dvec3();
+                to.y = w.world.surface_height(to, to.y + 40.0, 80.0, &w.ground);
+                b.bound = Some(to);
+            }
+        }
+    }
     // Just put up (by a fright, or its flock going): off the ground or the water.
     if mind.state == AnimalState::Flying && loco.mode != LocomotionMode::Air {
         b.airborne_since = now;
@@ -4312,6 +4469,19 @@ fn fly(
                 b.bound = Some(to);
                 b.commute = true;
             }
+        }
+        // Lifted by its flock going at a fox: with them.
+        if ways.mobs && b.mob.is_none() && b.carcass.is_none() && !b.commute {
+            b.mob = mates
+                .iter()
+                .filter(|&&m| m != me)
+                .find_map(|m| snaps.get(m).and_then(|s| s.mob))
+                .map(|t| (t, now));
+        }
+        // Over carrion, or at a foe: round it, not off somewhere.
+        if b.carcass.is_some() || b.mob.is_some() {
+            b.bound = None;
+            b.commute = false;
         }
     }
     match mind.state {
@@ -4376,7 +4546,40 @@ fn fly(
                             0.8 + 2.5 * mind.random() as f64
                         };
                     let a = mind.random() * TAU;
-                    b.velocity = if alert || wet && mind.random() < 0.85 {
+                    // At carrion: in to feed, a hop back now and then; round the edge while
+                    // something is at it.
+                    let carrion = carcass_at.filter(|_| !alert).map(|cp| {
+                        let to = flat(cp - pos);
+                        let d = to.length() as f64;
+                        let dir = to.normalize_or(Vec3::X);
+                        let guarded = snaps.values().any(|s| {
+                            !s.dead
+                                && matches!(s.species, Species::Wolf | Species::Fox | Species::Boar)
+                                && flat(s.pos - cp).length() < crate::birds::CARRION_GUARD_M as f32
+                        });
+                        let (step, up) = if big { (0.3, 0.0) } else { (0.9, 1.6) };
+                        if guarded && d < crate::birds::CARRION_WAIT_M - 1.0 {
+                            -dir * step + Vec3::Y * up
+                        } else if guarded || d < 1.3 && mind.random() < 0.8 {
+                            Vec3::ZERO
+                        } else if d < 1.3 {
+                            -dir * step + Vec3::Y * up
+                        } else {
+                            // In beside it, not onto it.
+                            dir * step * ((d - 0.8) as f32).clamp(0.3, 1.0) + Vec3::Y * up
+                        }
+                    });
+                    if let Some(cp) = carcass_at
+                        && b.fed_from == 0.0
+                        && flat(cp - pos).length() < 10.0
+                    {
+                        b.fed_from = now;
+                        b.home_before = b.home_before.or(mind.home);
+                        mind.home = Some(cp);
+                    }
+                    b.velocity = if let Some(v) = carrion {
+                        v
+                    } else if alert || wet && mind.random() < 0.85 {
                         Vec3::ZERO
                     } else if ways.wader && mind.random() < 0.3 {
                         b.strike_until = now + 0.7;
@@ -4586,11 +4789,32 @@ fn fly(
                         acc.y += 6.0;
                     }
                 }
+            } else if let Some(foe) = b.mob.and_then(|(m, _)| snaps.get(&m)) {
+                // Mobbing: wheeling round it close, diving at it in turn, keeping with it.
+                let phase = (seed >> 40) as f64 / 1024.0 * std::f64::consts::TAU;
+                let round = now * 1.3 + phase;
+                let r = 4.0 + 3.0 * spread(seed, 31) as f64;
+                let dive = (now * 0.9 + phase * 3.0).sin().max(0.0);
+                let over = if foe.species == Species::Bird {
+                    -1.0
+                } else {
+                    6.5
+                } - 5.0 * dive;
+                let want = foe.pos + DVec3::new(round.cos() * r, over.max(1.2), round.sin() * r);
+                let to = (want - pos).as_vec3();
+                acc = (to * 1.4 + flat_v(foe.vel) - b.velocity) * 2.2 + sep * 6.0;
             } else {
                 // Climb to cruising height and circle home: a flock low and tight, a soaring
-                // bird high and wide, slowly (a thermal), drifting with it.
+                // bird high and wide, slowly (a thermal), drifting with it (over carrion, round
+                // that).
                 let phase = (seed >> 40) as f64 / 1024.0;
-                let (height, swing, wide) = if soars {
+                let (height, swing, wide) = if carcass_at.is_some() {
+                    if soars {
+                        (26.0, 4.0, 18.0)
+                    } else {
+                        (9.0, 2.0, 8.0)
+                    }
+                } else if soars {
                     (SOAR_HEIGHT_M, 12.0, SOAR_RADIUS_M)
                 } else if b.wheel {
                     (20.0, 7.0, 22.0)
@@ -4600,7 +4824,9 @@ fn fly(
                 let cruise = floor + height + swing * ((now * 0.3 + phase).sin());
                 let climb = if soars { 0.5 } else { 1.5 };
                 acc.y += ((cruise - pos.y) as f32 * climb - b.velocity.y).clamp(-8.0, 8.0);
-                let center = if soars {
+                let center = if let Some(cp) = carcass_at {
+                    cp
+                } else if soars {
                     let drift = now * 0.02 + phase;
                     home + DVec3::new(drift.cos() * 25.0, 0.0, drift.sin() * 25.0)
                 } else {
@@ -4632,10 +4858,31 @@ fn fly(
                 };
                 let down = if b.wheel {
                     dusk >= WHEEL_DARK && airborne > 15.0
+                } else if carcass_at.is_some() {
+                    let circle = crate::birds::CARRION_CIRCLE_S.0
+                        + spread(seed, 34) * crate::birds::CARRION_CIRCLE_S.1;
+                    airborne > circle && calm > 5.0
                 } else {
                     airborne > aloft && calm > 8.0
                 };
-                if down {
+                if let Some(cp) = carcass_at.filter(|_| down) {
+                    // Down a few meters off it (further while something is at it).
+                    let guarded = snaps.values().any(|s| {
+                        !s.dead
+                            && matches!(s.species, Species::Wolf | Species::Fox | Species::Boar)
+                            && crate::wildlife::flat(s.pos - cp).length()
+                                < crate::birds::CARRION_GUARD_M as f32
+                    });
+                    let a = spread(seed, 35) as f64 * std::f64::consts::TAU + now * 0.37;
+                    let r = if guarded {
+                        crate::birds::CARRION_WAIT_M + 1.5 * spread(seed, 36) as f64
+                    } else {
+                        1.8 + 2.5 * spread(seed, 36) as f64
+                    };
+                    let mut spot = cp + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+                    spot.y = w.world.surface_height(spot, spot.y + 30.0, 40.0, &w.ground);
+                    b.landing = Some(spot);
+                } else if down {
                     b.wheel = false;
                     // Down round home: a duck onto the water, if there is open water there.
                     let mut spot = home;
@@ -4816,6 +5063,9 @@ mod tests {
             fold: None,
             calls: false,
             shelter: None,
+            raptor: false,
+            carcass: None,
+            mob: None,
         }
     }
 
