@@ -395,6 +395,7 @@ impl SwashGpu {
                 entry(1, storage(false)),
                 entry(3, storage(true)),
                 entry(6, storage(true)),
+                entry(16, storage(false)),
                 entry(20, storage(false)),
                 entry(21, storage_texture()),
                 entry(22, storage_texture()),
@@ -780,6 +781,7 @@ impl SwashGpu {
                 res(&self.grid.water, 1),
                 res(&self.grid.ground, 3),
                 res(&self.tiles, 6),
+                res(&self.reach, 16),
                 res(&self.grid.fronts, 20),
                 wgpu::BindGroupEntry {
                     binding: 21,

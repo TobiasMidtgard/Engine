@@ -890,6 +890,25 @@ const CLOCK_BORE_SLOPE: f32 = 0.6;
 const CLOCK_BORE_S: f32 = 4.0;
 const CLOCK_LOOK_M: f32 = 0.75;
 const CLOCK_MOST_S: f32 = 30.0;
+// Where and when a breaking front's lip lands, as the water's shader draws it (`curl_at` in
+// water.wgsl: keep the two alike): the front stands `LAND_PEAK` times its height as it goes
+// over, its lip lands `LAND_AFTER` times sqrt(height / g) after the clock starts and
+// `LAND_AHEAD` heights ahead of the foot. What it lands on is thrown up as a sheet along the
+// crest for `LAND_SPRAY_S` seconds, driven at `LAND_DRIVEN` times sqrt(g height) (the first
+// splash-up rises to about the height of the crest); and once more, weaker, `LAND_AGAIN`
+// times sqrt(height / g) later and `LAND_AGAIN_AHEAD` heights further on (each splash-up
+// lands and throws the next: Peregrine 1983). Fronts lower than `LAND_FROM_M` throw nothing
+// worth a sheet, and in full from the second.
+const LAND_PEAK: f32 = 1.35;
+const LAND_AFTER: f32 = 2.35;
+const LAND_AHEAD: f32 = 0.75;
+const LAND_SPRAY_S: f32 = 0.2;
+const LAND_DRIVEN: f32 = 0.43;
+const LAND_AGAIN: f32 = 1.4;
+const LAND_AGAIN_AHEAD: f32 = 0.9;
+const LAND_FROM_M: f32 = 0.35;
+const LAND_FULL_M: f32 = 0.7;
+const LAND_FOOT_M: f32 = 0.35;
 
 // The water at a place between cells (`p` in cells): its level, depth and foam (0..1), over
 // the wet cells round it; `w` 0 where there is none.
@@ -1032,6 +1051,38 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     fronts[3u * k] = vec4<f32>(low, whole, long, min(clock, CLOCK_MOST_S));
     fronts[3u * k + 1u] = vec4<f32>(dir, to_foot * cell, counts);
     fronts[3u * k + 2u].x = min(clock, CLOCK_MOST_S);
+    // The spray (`reach_damp` has just told where the water breaks hardest, meter by meter).
+    // A front that is going over throws nothing yet: its lip is in the air. Where the lip
+    // lands, the water under it is thrown up.
+    if (clock <= 0.0 || clock >= CLOCK_BORE_S) { return; }
+    let hh = whole * LAND_PEAK;
+    let unit_s = sqrt(hh / G);
+    let lands_s = LAND_AFTER * unit_s;
+    let block = u32(params.more.x);
+    let m = gn() / block;
+    if (clock < lands_s) {
+        reach[4u * ((u32(w.j) / block) * m + u32(w.i) / block)].y = 0.0;
+    }
+    if (to_foot * cell > LAND_FOOT_M) { return; }
+    let hard = counts * smoothstep(LAND_FROM_M, LAND_FULL_M, whole);
+    for (var n = 0; n < 2; n++) {
+        let since = clock - lands_s - LAND_AGAIN * unit_s * f32(n);
+        if (since < 0.0 || since > LAND_SPRAY_S) { continue; }
+        let weaker = mix(1.0, 0.55, f32(n));
+        let p = here + dir * (to_foot + (LAND_AHEAD + LAND_AGAIN_AHEAD * f32(n)) * hh / cell);
+        let q = vec2<i32>(round(p));
+        if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(i32(gn())))) { continue; }
+        let kq = at(q.x, q.y);
+        if (water[kq].x < 0.05 || (u32(ground[kq].w) & 2u) != 0u) { continue; }
+        let energy = 1.5 * hard * weaker;
+        let o = 4u * ((u32(q.y) / block) * m + u32(q.x) / block);
+        if (energy < reach[o].y) { continue; }
+        let within = fract((p + 0.5) / f32(block)) - 0.5;
+        let speed = sqrt(G * hh);
+        reach[o] = vec4<f32>(reach[o].x, energy, water[kq].x + ground[kq].x, 1.0);
+        reach[o + 1u] = vec4<f32>(dir * speed * 0.6, reach[o + 1u].z, 0.0);
+        reach[o + 3u] = vec4<f32>(within, dir * speed * LAND_DRIVEN * weaker);
+    }
 }
 
 @compute @workgroup_size(16, 16)
