@@ -1204,6 +1204,8 @@ fn probe_gi(rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec4<f32> {
     let along_n = probe_gi_dir_texel(n);
     var sum = vec3<f32>(0.0);
     var weights = 0.0;
+    // The corners' weights before the visibility test (`PROBE_GI_TRUSTED`).
+    var reachable = 0.0;
     for (var i = 0u; i < 8u; i++) {
         let corner = vec3<bool>((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u);
         let offset = select(vec3<f32>(0.0), vec3<f32>(1.0), corner);
@@ -1227,6 +1229,7 @@ fn probe_gi(rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec4<f32> {
         }
         // Inactive: stuck in something.
         if (m.z < 0.5) { continue; }
+        reachable += w * tri.x * tri.y * tri.z;
         if (dist > m.x) {
             let variance = abs(m.y - m.x * m.x);
             let d = dist - m.x;
@@ -1242,8 +1245,20 @@ fn probe_gi(rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec4<f32> {
     }
     if (weights <= 1e-9) { return vec4<f32>(0.0); }
     cover *= saturate(1.0 - unlit);
+    // Where every corner left is hidden from the point (its distance maps see something nearer
+    // between), their weights all but vanish, and dividing by them gave back full light from
+    // probes that can't see it: under a thin roof whose room stops at the eaves, the probes
+    // inside are walled off and only those above the roof and out over the grass remained, and
+    // the roof's underside glowed with its sunlit top's orange and the grass's green. Trust the
+    // probes as far as the weight they keep: below PROBE_GI_TRUSTED of it the guess takes over.
+    cover *= saturate(weights / (reachable * PROBE_GI_TRUSTED));
     return vec4<f32>(sum / weights * (PI / PROBE_GI_SCALE), cover);
 }
+
+// The share of the corners' weight (before the visibility test) the probes must keep for their
+// light to stand alone; below it `probe_gi`'s cover fades toward the guess. A point any corner
+// sees keeps a third or more; one hidden from all of them, a few hundredths.
+const PROBE_GI_TRUSTED: f32 = 0.1;
 
 // ---------------------------------------------------------------- environment lighting
 // The sky (and, without a planet, the ground below the horizon) as seen from the camera,
