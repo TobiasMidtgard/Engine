@@ -13,8 +13,8 @@
 //! 3. pulls its first points softly back to where the head carries them,
 //! 4. turns every segment toward its grown direction relative to the segment before it (local
 //!    shape matching: waves and the comb's direction survive, and swing),
-//! 5. keeps its bends and its length (symmetric distance constraints, then follow-the-leader)
-//!    and slides off the head, ears, neck, shoulders and torso ([`TressCapsule`]: tapered
+//! 5. keeps its bends and its length (every segment of the strand at once, as the hanging
+//!    chain it is: [`chain`]) and slides off the head, ears, neck, shoulders and torso ([`TressCapsule`]: tapered
 //!    capsules on the bones, the creases between the body's blended smooth),
 //! 6. ends on a projection that leaves every segment its exact length outside every capsule,
 //! 7. and takes its velocities from where the points ended up.
@@ -1300,6 +1300,11 @@ impl Tress {
         }
     }
 
+    /// Whether a piece cut off some strand is still falling or lying there, not yet gone.
+    pub fn shedding(&self) -> bool {
+        self.cuts.iter().any(|c| c.at != 0 && c.shed < 1.0)
+    }
+
     /// The share of strand `strand`'s length a cut left (1: whole).
     pub fn left(&self, strand: usize) -> f32 {
         let (Some(cut), Some(s)) = (self.cuts.get(strand), self.strands.get(strand)) else {
@@ -2019,6 +2024,63 @@ impl Step<'_> {
         }
     }
 
+    /// The lengths of all of a strand's segments at once: one Newton step of its length
+    /// constraints together (unit masses, the root held: a tridiagonal system down the
+    /// strand), so what hangs below a point pulls on it within the step and the strand swings
+    /// as a hanging chain of its length does. (The source relaxes one segment at a time and
+    /// ends on follow-the-leader, where the point below moves and the one above feels
+    /// nothing: every segment then swings as a pendulum of its own two centimeters from the
+    /// one above. A lock of 34 cm let go from thirty degrees whipped through plumb and back
+    /// three times in the second a chain takes for one swing, whatever its length, and a
+    /// shake of the head flung long hair level over the shoulders.) `false`, and nothing
+    /// moved, where a segment has no direction or is out by more than its length: those go
+    /// one at a time.
+    fn chain(p: &mut [Vec3A; MAX_VERTS], v: &[TressVertex]) -> bool {
+        let n = v.len();
+        let mut dir = [Vec3A::ZERO; MAX_VERTS];
+        let mut err = [0.0f32; MAX_VERTS];
+        for i in 1..n {
+            let delta = p[i] - p[i - 1];
+            let dist = delta.length();
+            let len = v[i].rest_len;
+            if dist <= 1e-7 || (dist - len).abs() > len {
+                return false;
+            }
+            dir[i] = delta / dist;
+            err[i] = dist - len;
+        }
+        // (The diagonal is 1 at the first segment and 2 below; beside it, minus the cosine
+        // between neighbours.)
+        let mut c = [0.0f32; MAX_VERTS];
+        let mut d = [0.0f32; MAX_VERTS];
+        for i in 1..n {
+            let (diag, low) = if i == 1 {
+                (1.0, 0.0)
+            } else {
+                (2.0, -dir[i - 1].dot(dir[i]))
+            };
+            let up = if i + 1 < n {
+                -dir[i].dot(dir[i + 1])
+            } else {
+                0.0
+            };
+            let denom = diag - low * c[i - 1];
+            c[i] = up / denom;
+            d[i] = (-err[i] - low * d[i - 1]) / denom;
+        }
+        let mut pull = [0.0f32; MAX_VERTS + 1];
+        for i in (1..n).rev() {
+            pull[i] = d[i] - c[i] * pull[i + 1];
+        }
+        for i in 1..n {
+            p[i] += dir[i] * pull[i];
+            if i + 1 < n {
+                p[i] -= dir[i + 1] * pull[i + 1];
+            }
+        }
+        true
+    }
+
     /// Step one strand through every substep. `pos` and `vel` hold particles from `base` on,
     /// `still` how long the strand has lain still.
     fn strand(
@@ -2370,7 +2432,11 @@ impl Step<'_> {
                         }
                     }
                 }
+                let whole = Self::chain(&mut p, v);
                 for i in 1..n {
+                    if whole {
+                        break;
+                    }
                     let len = v[i].rest_len;
                     let delta = p[i] - p[i - 1];
                     let dist = delta.length();
@@ -2860,8 +2926,8 @@ mod tests {
         assert!(worst_stretch < 0.02, "stretched {worst_stretch}");
         assert!(swung > 0.05, "the tail swings in a shake: {swung} m");
         assert!(
-            loose_worst > 0.1,
-            "untied, its strands part: {loose_worst} m"
+            loose_worst > 3.0 * worst,
+            "untied, its strands part further: {loose_worst} m"
         );
     }
 
@@ -3227,5 +3293,51 @@ mod tests {
         // Streaming behind, attached.
         let behind = sim.pos.iter().map(|p| p.z - at.z).sum::<f32>() / sim.len() as f32;
         assert!(behind < -0.01 && behind > -0.5, "{behind}");
+    }
+
+    /// One lock of `points` hanging clear of the head, let go from thirty degrees with
+    /// nothing but its weight and its length acting: the frames (60 a second) until its tip
+    /// first swings through plumb.
+    fn swings_through_after(points: usize) -> usize {
+        let root = Vec3::new(0.5, 0.5, 0.0);
+        let (mut sim, mut tress) = grown(1, points, |_, k| root - Vec3::Y * (0.02 * k as f32));
+        tress.config.air_drag = 0.0;
+        tress.config.damping = 0.0;
+        tress.config.inner_friction = 0.0;
+        tress.config.self_collision = 0.0;
+        tress.config.stiffness = 0.0;
+        for v in tress.verts.iter_mut().skip(1) {
+            v.pin = 0.0;
+        }
+        let tilt = Quat::from_rotation_z(30f32.to_radians());
+        for k in 0..points {
+            sim.pos[k] = root + tilt * (Vec3::NEG_Y * (0.02 * k as f32));
+        }
+        for step in 1..200 {
+            tress.step(&mut sim, 1.0 / 60.0);
+            sim.params.time += 1.0 / 60.0;
+            assert!(stretch(&sim, &tress) < 1e-3);
+            if sim.pos[points - 1].x < root.x {
+                return step;
+            }
+        }
+        200
+    }
+
+    #[test]
+    fn a_lock_swings_as_a_hanging_chain_of_its_length_does() {
+        // A hanging chain's slowest swing takes 2 pi / (1.2 sqrt(g / length)) s, 0.97 s at
+        // 34 cm, and a quarter of it brings the tip through plumb: 16 frames for a chain of
+        // 17 links let go this far out. A chain of 10 cm takes a little over half as long.
+        let long = swings_through_after(18) as f32;
+        assert!(
+            (14.0..=18.0).contains(&long),
+            "a lock of 34 cm swings through plumb after {long} frames, a chain after 16"
+        );
+        let short = swings_through_after(6) as f32;
+        assert!(
+            short > 0.45 * long && short < 0.75 * long,
+            "a lock of 10 cm swings through after {short} frames, one of 34 cm after {long}"
+        );
     }
 }

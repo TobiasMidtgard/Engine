@@ -734,6 +734,193 @@ fn hair_is_held_out_of_the_measured_body_and_its_bones_are_handed_on() {
     assert_eq!(q.single(&app.world).unwrap().surface, None);
 }
 
+/// A head, a neck and a trunk (a column 24 cm thick under the shoulders) as a look module
+/// would measure them: a box on the head bone and one on the pelvis.
+fn measured_with_trunk(version: u32) -> HairBody {
+    let center = HEAD + SKULL;
+    let column = |p: Vec3, (lo, hi): (f32, f32), r: f32| {
+        Vec3::new(p.x, p.y - p.y.clamp(lo, hi), p.z).length() - r
+    };
+    let head = move |p: Vec3| {
+        (p - center)
+            .length()
+            .min(column(p, (1.5, 1.7), 0.05) + 0.05)
+            - 0.1
+    };
+    let trunk = move |p: Vec3| column(p, (1.0, 1.42), 0.12);
+    let part = |bone: u16, lo: Vec3, size: [u16; 3], own: bool| {
+        let cell = 0.008;
+        let (mut distance, mut weight) = (Vec::new(), Vec::new());
+        for z in 0..size[2] {
+            for y in 0..size[1] {
+                for x in 0..size[0] {
+                    let p = lo + Vec3::new(x as f32, y as f32, z as f32) * cell;
+                    let (h, t) = (head(p), trunk(p));
+                    distance.push((h.min(t) / HairBody::UNIT) as i16);
+                    weight.push(if (h <= t) == own { 255u8 } else { 0 });
+                }
+            }
+        }
+        HairBodyPart {
+            bone,
+            min: lo,
+            cell,
+            size,
+            weight: weight.into(),
+            distance: distance.into(),
+        }
+    };
+    HairBody {
+        version,
+        parts: vec![
+            part(1, center - Vec3::new(0.16, 0.3, 0.16), [41, 58, 41], true),
+            part(0, Vec3::new(-0.2, 0.95, -0.2), [51, 80, 51], false),
+        ],
+    }
+}
+
+/// Twelve locks from the back of the head down the back, a centimetre clear of it, in waves
+/// two and a half centimetres deep every twelve: points two centimetres apart.
+fn wavy_locks_down_the_back() -> HairGuides {
+    let center = HEAD + SKULL;
+    let guides: Vec<HairGuide> = (0..12)
+        .map(|j| {
+            let x0 = -0.055 + 0.01 * j as f32;
+            let root = Vec3::new(x0, center.y - 0.01, (0.01f32 - x0 * x0 - 0.0001).sqrt());
+            let on_back = |y: f32| {
+                let x = x0 + 0.025 * ((1.53 - y) / 0.12 * TAU).sin();
+                Vec3::new(x, y, (0.13f32 * 0.13 - x * x).sqrt())
+            };
+            let mut dense: Vec<Vec3> = (0..40)
+                .map(|i| root.lerp(on_back(1.53), i as f32 / 40.0))
+                .collect();
+            dense.extend((0..=280).map(|i| on_back(1.53 - 0.001 * i as f32)));
+            let mut points = vec![root];
+            for p in dense {
+                if p.distance(*points.last().unwrap()) >= 0.02 {
+                    points.push(p);
+                }
+            }
+            HairGuide {
+                bones: [1, 1],
+                blend: 0.0,
+                points,
+                normal: Vec3::Z,
+                thickness: 0.004,
+                tie: 0,
+            }
+        })
+        .collect();
+    HairGuides {
+        version: 1,
+        guides,
+        grown_on: pose().bones,
+        stiffness: 0.25,
+    }
+}
+
+#[test]
+fn wavy_hair_lying_on_the_back_is_handed_back_as_grown() {
+    let mut app = app();
+    let grown = wavy_locks_down_the_back();
+    let person = app
+        .world
+        .spawn((
+            Transform::default(),
+            pose(),
+            grown.clone(),
+            measured_with_trunk(1),
+        ))
+        .id();
+    steps(&mut app, 60);
+    until_rested(&mut app);
+    steps(&mut app, 60);
+    // Left alone the simulation pulls the waves nearly straight, and the locks hang
+    // centimetres lower down the back ...
+    let lowest_grown = grown
+        .guides
+        .iter()
+        .flat_map(|g| &g.points)
+        .map(|p| p.y)
+        .fold(f32::MAX, f32::min);
+    let mut q = app.world.query::<(&GuideHair, &SoftBodySim)>();
+    let (_, body) = q.single(&app.world).unwrap();
+    let lowest_simulated = (0..body.sim.len())
+        .map(|i| body.world_position(i).y as f32)
+        .fold(f32::MAX, f32::min);
+    assert!(
+        lowest_simulated < lowest_grown - 0.03,
+        "the simulation rests {lowest_simulated} m low, grown {lowest_grown}"
+    );
+    // ... but they were grown clear of the body, so what is handed back is the hair as
+    // grown, waves and length. (Handed back as simulated, as a lock grown through the body
+    // is, they were shown straight and a hand's breadth longer than they were cut.)
+    let posed = app.world.get::<HairGuidesPosed>(person).unwrap();
+    let off = posed
+        .points
+        .iter()
+        .zip(grown.guides.iter().flat_map(|g| &g.points))
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0, f32::max);
+    assert!(off < 0.004, "still hair is {off} m off its grown shape");
+}
+
+#[test]
+fn hanging_hair_keeps_its_grown_shape_upright_when_the_head_tips() {
+    let mut app = app();
+    let grown = wavy_locks_down_the_back();
+    let person = app
+        .world
+        .spawn((
+            Transform::default(),
+            pose(),
+            grown.clone(),
+            measured_with_trunk(1),
+        ))
+        .id();
+    steps(&mut app, 60);
+    until_rested(&mut app);
+    steps(&mut app, 60);
+    // Where every lock's tip is shown from where its simulated strand ends: what it was
+    // grown off the strand's rest, centimetres on these waves.
+    let shown_off = |app: &mut App| -> Vec<Vec3> {
+        let mut q = app.world.query::<(&GuideHair, &SoftBodySim)>();
+        let (_, body) = q.single(&app.world).unwrap();
+        let strands = &body.sim.tress.as_ref().unwrap().strands;
+        let posed = app.world.get::<HairGuidesPosed>(person).unwrap();
+        let mut end = 0;
+        grown
+            .guides
+            .iter()
+            .zip(strands)
+            .map(|(g, s)| {
+                end += g.points.len();
+                let tip = (s.first + s.count - 1) as usize;
+                posed.points[end - 1] - body.world_position(tip).as_vec3()
+            })
+            .collect()
+    };
+    let upright = shown_off(&mut app);
+    let most = upright.iter().map(|o| o.length()).fold(0.0, f32::max);
+    assert!(most > 0.03, "the tips are shown {most} m off their strands");
+    // The head tips back by twenty-five degrees. The strands slide down the back; what the
+    // hair is shown off them stays as it was, hanging. (Turned with the head, it tipped the
+    // ends of the locks off the back by nearly half of it.)
+    let mut tipped = pose();
+    tipped.bones[1].rotation = Quat::from_rotation_x(0.44);
+    *app.world.get_mut::<SkeletonPose>(person).unwrap() = tipped;
+    steps(&mut app, 120);
+    let moved = shown_off(&mut app)
+        .iter()
+        .zip(&upright)
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0, f32::max);
+    assert!(
+        moved < 0.003,
+        "what a hanging tip is shown off its strand tipped {moved} m with the head"
+    );
+}
+
 /// A blade 60 cm long lying along z at `y`, its edge facing -x, with the motion it is given
 /// each step by hand.
 fn blade(app: &mut App, sharpness: f32, at: Vec3) -> Entity {

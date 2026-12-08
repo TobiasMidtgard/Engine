@@ -14,9 +14,9 @@
 //! gravity, and the hair's own pressure spreads it), so each body learns where it rests with
 //! nothing moving ([`GroomedRest`], solved on a worker) and hands on the grown shape moved by
 //! how far the simulation is from there: still hair is exactly as grown, and every swing,
-//! drape and push of the simulation shows on top of it. (But a lock that rests on the body far
-//! from where it was grown, one grown through a shoulder, is handed on as simulated:
-//! [`GROWN_OFF`].) The shapes the hair is held out of go along
+//! drape and push of the simulation shows on top of it. (But a lock grown in the body, through
+//! a shoulder, that rests on the body far from where it was grown is handed on as simulated:
+//! [`GROWN_OFF`], [`GROWN_IN`].) The shapes the hair is held out of go along
 //! ([`HairGuidesPosed::capsules`]), for the hairs drawn between the guides.
 
 use std::collections::HashMap;
@@ -90,8 +90,26 @@ impl GroomedRest {
 /// back rests a hand's breadth from there, on the body, and that much carried along with it
 /// stood stiffly out in the air beside it whenever the head turned. (Hair that holds a shape
 /// off the body, grown up or out, is handed on as grown however far it sags.)
+///
+/// That is for a lock grown in the body: deeper in it at some point than the second of
+/// [`GROWN_IN`], m, and not at all for one nowhere deeper than the first. (Whatever its grown
+/// shape: a lock grown in waves two centimetres deep, lying on the back clear of it, rests
+/// nearly straight and so a hand's breadth lower by its end, and was handed on as simulated:
+/// 99 of the 220 locks of one person's long wavy hair hung more than two centimetres from
+/// where they were grown, 64 of them more than five, straight where they were grown in waves,
+/// narrower by a few centimetres a side, and up to nine centimetres below the hem their hairs
+/// were cut to.)
 const GROWN_OFF: (f32, f32) = (0.03, 0.08);
+const GROWN_IN: (f32, f32) = (0.01, 0.03);
 const ON_BODY: f32 = 0.015;
+/// What a point was grown off where its strand rests (a lock's waves, its width, its length:
+/// centimeters by the tips of long wavy hair) goes along with the whole turn of its bone up
+/// to the first of these down the lock from its root, m, and from the second on only with
+/// the bone's turn about the vertical: hair that hangs keeps hanging when the head nods or
+/// tilts, and the shape it hangs in with it. (Turned with the bone all the way down, a nod
+/// of the head tipped the hem of long hair forward off the back as one stiff bell, by as
+/// much again as the simulation let it swing.)
+const HANGS: (f32, f32) = (0.04, 0.12);
 /// Fixed steps over which a body's motion comes in once its rest shape is known.
 const SHOWN_OVER: f32 = 24.0;
 /// Most steps the rest shape is solved for, and the speed (m/s) under which it is at rest.
@@ -819,7 +837,7 @@ pub fn write_posed_guides(
                 })
                 .collect();
             let mut first_point = 0usize;
-            let kept = strands
+            let kept: Vec<f32> = strands
                 .guides
                 .iter()
                 .zip(&groomed.counts)
@@ -830,25 +848,38 @@ pub fn write_posed_guides(
                     let Some(f) = sim.frames.get(g.frame as usize) else {
                         return 1.0;
                     };
+                    // How far outside the neck, the shoulders and the trunk a point is (m;
+                    // negative inside them).
+                    let off_body = |at: Vec3| {
+                        let capsules = body
+                            .iter()
+                            .map(|&(a, b, ra, rb)| {
+                                crate::tress::tapered_capsule(at, a, b, ra, rb).1
+                            })
+                            .fold(f32::INFINITY, f32::min);
+                        let surface = sim
+                            .tress
+                            .as_ref()
+                            .and_then(|t| t.surface_at(&sim.frames, at))
+                            .filter(|(_, _, head)| *head < 0.5)
+                            .map_or(f32::INFINITY, |(_, d, _)| d);
+                        capsules.min(surface)
+                    };
                     let mut on_body = false;
+                    let mut sunk = 0.0f32;
                     let off = (start..start + *count as usize)
                         .map(|i| {
                             let (k, along) = groomed.at[i];
                             let k = (k as usize).clamp(run.0, run.1.saturating_sub(1));
                             let rest = on_strand(&groomed.rest, run, k, along).0;
-                            let at = f.to_pos + f.to_rot * rest;
-                            on_body |= body.iter().any(|&(a, b, ra, rb)| {
-                                crate::tress::tapered_capsule(at, a, b, ra, rb).1 < ON_BODY
-                            }) || sim
-                                .tress
-                                .as_ref()
-                                .and_then(|t| t.surface_at(&sim.frames, at))
-                                .is_some_and(|(_, d, head)| d < ON_BODY && head < 0.5);
+                            on_body |= off_body(f.to_pos + f.to_rot * rest) < ON_BODY;
+                            sunk = sunk.max(-off_body(f.to_pos + f.to_rot * groomed.grown[i]));
                             groomed.grown[i].distance(rest)
                         })
                         .fold(0.0f32, f32::max);
                     if on_body {
                         1.0 - smoothstep(GROWN_OFF.0, GROWN_OFF.1, off)
+                            * smoothstep(GROWN_IN.0, GROWN_IN.1, sunk)
                     } else {
                         1.0
                     }
@@ -861,6 +892,7 @@ pub fn write_posed_guides(
         let to_model = t.rotation().conjugate();
         let scale = t.scale().max(Vec3::splat(1e-6));
         let mut first_point = 0usize;
+        let up = (-sim.params.gravity).try_normalize().unwrap_or(Vec3::Y);
         let cuts = sim.tress.as_ref().map_or(&[][..], |t| &t.cuts[..]);
         let verts = sim.tress.as_ref().map_or(&[][..], |t| &t.verts[..]);
         let points = strands
@@ -877,11 +909,27 @@ pub fn write_posed_guides(
                 let cut_len = verts
                     .get(g.first as usize + cut.at as usize)
                     .map_or(0.0, |v| v.rest_len);
+                // The bone's turn about the vertical alone: what hanging hair's grown shape
+                // goes along with.
+                let level = frame.map_or(Quat::IDENTITY, |f| {
+                    let along = up * Vec3::new(f.to_rot.x, f.to_rot.y, f.to_rot.z).dot(up);
+                    let turn = Quat::from_xyzw(along.x, along.y, along.z, f.to_rot.w);
+                    if turn.length_squared() > 1e-6 {
+                        turn.normalize()
+                    } else {
+                        Quat::IDENTITY
+                    }
+                });
+                let mut down_lock = 0.0f32;
                 (start..start + *count as usize).map(move |i| {
                     let Some(f) = frame else {
                         return Vec3::ZERO;
                     };
                     let grown = groomed.grown[i];
+                    if i > start {
+                        down_lock += grown.distance(groomed.grown[i - 1]);
+                    }
+                    let hangs = smoothstep(HANGS.0, HANGS.1, down_lock);
                     let carried = f.to_pos + f.to_rot * grown;
                     let (k, along) = groomed.at[i];
                     let k = (k as usize).clamp(run.0, run.1.saturating_sub(1));
@@ -891,9 +939,16 @@ pub fn write_posed_guides(
                     // is, with the bone: turned as the strand bends there, the centimeters
                     // between the two by the tips swung about with every kink of a lock (a
                     // comb of hairs stood out sideways from a turning head).
+                    // Down the lock, where it hangs, only the bone's turn about the vertical
+                    // takes it along ([`HANGS`]).
                     // (Where that leaves a guide inside the measured body, grown without its
                     // clothes, the drawing side holds every hair out of it.)
-                    carried.lerp(now + f.to_rot * (grown - rest) * *kept, w)
+                    let turn = if hangs > 0.0 {
+                        f.to_rot.slerp(level, hangs)
+                    } else {
+                        f.to_rot
+                    };
+                    carried.lerp(now + turn * (grown - rest) * *kept, w)
                 })
             })
             .map(|at| {

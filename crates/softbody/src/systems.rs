@@ -2433,6 +2433,8 @@ fn finish(
         && rain == 0.0
         && b.sim.water.is_none()
         && b.wet.iter().all(|w| *w == 0.0)
+        // Hair cut off lies there for a while and is gone: that while goes on.
+        && b.sim.tress.as_ref().is_none_or(|t| !t.shedding())
         // Only what could wake it keeps it awake: the colliders gathered for the step reach
         // as far as the body could move in it (metres at a coarse step), so a person walking
         // past the jellies 4 m off kept them stepping for good.
