@@ -59,15 +59,47 @@ fn a_half_up_style_has_a_knot_on_the_head_over_hair_that_hangs_and_moves() {
     let roots_top = (0..long.strand_count())
         .map(|h| long.points[h * long.points_per as usize][1])
         .fold(f32::MIN, f32::max);
-    // The knot stands on the head: centimetres above the highest root, and well above where
-    // long hair lies.
-    let (lies, stands) = (top(&long) - roots_top, top(&set) - roots_top);
+    // The knot: the held hair that stands more than a centimetre off the scalp (the roots
+    // of long hair are everywhere on it; gathered hair lies within half a centimetre).
+    const OFF: f32 = 0.01;
+    let cell = |p: Vec3| (p / OFF).floor().as_ivec3();
+    let mut scalp: std::collections::HashMap<IVec3, Vec<Vec3>> = Default::default();
+    for h in 0..long.strand_count() {
+        let root = hair(&long, h).next().unwrap();
+        scalp.entry(cell(root)).or_default().push(root);
+    }
+    let off_the_scalp = |p: Vec3| {
+        let at = cell(p);
+        (-1..=1)
+            .flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| IVec3::new(x, y, z))))
+            .filter_map(|d| scalp.get(&(at + d)))
+            .flatten()
+            .all(|root| root.distance(p) > OFF)
+    };
+    let (moving, held) = moving_and_held(&set);
+    let per = set.points_per as usize;
+    let knot: Vec<Vec3> = held
+        .iter()
+        .flat_map(|h| hair(&set, *h))
+        .filter(|p| p.y > roots_top - 0.08 && off_the_scalp(*p))
+        .collect();
+    assert!(knot.len() > 2000 * per, "{} points of the knot", knot.len());
+    // It sits behind the crown, its top (all but the hairs that stand out of it) about level
+    // with the top of the head, where long hair lies flat.
+    let mut heights: Vec<f32> = knot.iter().map(|p| p.y).collect();
+    heights.sort_by(f32::total_cmp);
+    let knot_top = heights[heights.len() * 98 / 100];
+    let (lies, stands) = (top(&long) - roots_top, knot_top - roots_top);
     assert!(lies < 0.02, "long hair lies {lies} m over the highest root");
     assert!(
-        stands > 0.025 && stands > lies + 0.012,
-        "the knot stands {stands} m over the highest root, long hair {lies}"
+        (-0.015..0.03).contains(&stands),
+        "the knot's top is {stands} m over the highest root"
     );
-    let (moving, held) = moving_and_held(&set);
+    // And it is a knot, not a hat: under half the head's width across.
+    let mut across: Vec<f32> = knot.iter().map(|p| p.x).collect();
+    across.sort_by(f32::total_cmp);
+    let width = across[across.len() * 99 / 100] - across[across.len() / 100];
+    assert!((0.04..0.075).contains(&width), "the knot is {width} m wide");
     assert!(set.guide_count() >= 60, "{} guides", set.guide_count());
     assert!(set.tied.iter().all(|t| *t == 0), "loose hair is not tied");
     assert!(moving.len() > 4000, "{} hairs hang", moving.len());

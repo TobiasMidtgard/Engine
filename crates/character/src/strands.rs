@@ -883,12 +883,16 @@ impl Region {
         let around = d.x.atan2(d.z).abs();
         let up = d.normalize_or(Vec3::Y).y;
         let line = UNDER_LINE + UNDER_RISE * smoothstep(1.55, 2.78, around);
-        let under = smoothstep(UNDER_FROM - 0.06, UNDER_FROM + 0.06, around)
-            * (1.0 - smoothstep(line - 0.03, line + 0.03, up));
+        let under = |line: f32| {
+            smoothstep(UNDER_FROM - 0.06, UNDER_FROM + 0.06, around)
+                * (1.0 - smoothstep(line - 0.03, line + 0.03, up))
+        };
+        // (The loose hair begins a finger above where the gathered hair ends, and falls over
+        // its roots: begun where the other ended, the scalp showed between them as a seam.)
         if self == Region::Under {
-            under
+            under(line + UNDER_LAP)
         } else {
-            1.0 - under
+            1.0 - under(line)
         }
     }
 
@@ -910,7 +914,8 @@ impl Region {
 /// ear to ear.)
 const UNDER_FROM: f32 = 1.85;
 const UNDER_LINE: f32 = 0.3;
-const UNDER_RISE: f32 = 0.36;
+const UNDER_RISE: f32 = 0.5;
+const UNDER_LAP: f32 = 0.03;
 
 /// The hairline, irregular as a real one is: hair-restoration surgeons rebuild a slow wander of
 /// a few millimetres and a finer zigzag, slightly different on each side, because a smooth,
@@ -3047,119 +3052,159 @@ fn grow_gathered(
     }
 }
 
-/// The knot gathered hair is wound into, on the tie: a band of hair wrapped round its foot
-/// and ribbons of hair coiled round a rounded dome, in shells from a dense core to the
-/// surface. The measures are gta-hair-sim's topknot (a band of 48 locks, 12 ribbons in 18
-/// shells; about 9 cm wide, 8.5 deep and 5.5 tall).
+/// How wide the rope of a half-up style's knot is at its thickest (its radius, m), the radius
+/// of the ring it is coiled in, how many times it goes round and how many times it is twisted
+/// on the way.
+const KNOT_ROPE: f32 = 0.0125;
+const KNOT_RING: f32 = 0.0205;
+const KNOT_TURNS: f32 = 1.6;
+const KNOT_TWISTS: f32 = 3.4;
+/// The strands the rope is twisted of, the drawn strands of each, and the share of those
+/// that end on the way and stand out of the knot.
+const KNOT_PLIES: usize = 3;
+const KNOT_PLY_HAIRS: usize = 1300;
+const KNOT_ENDS: f32 = 0.08;
+
+/// The middle line of the rope a knot is coiled of at `s` (0 where it comes up from the tie
+/// .. 1 its tucked end), and the rope's radius there: out from the tie, once round it on the
+/// head, then in over that first turn and down into the middle.
+fn knot_rope(tie: &Tie, s: f32) -> (Vec3, f32) {
+    use std::f32::consts::TAU;
+    let around = 0.9 - s * KNOT_TURNS * TAU;
+    let ring = 0.005 + (KNOT_RING - 0.005) * smoothstep(0.0, 0.1, s)
+        - (KNOT_RING - 0.0055) * smoothstep(0.6, 0.97, s);
+    let height = 0.006 + 0.006 * smoothstep(0.0, 0.1, s) + 0.015 * smoothstep(0.52, 0.84, s)
+        - 0.009 * smoothstep(0.9, 1.0, s);
+    let radius = KNOT_ROPE * (1.0 - 0.3 * s) * (0.6 + 0.4 * smoothstep(0.0, 0.08, s));
+    let at = tie.seat
+        + tie.up * height
+        + tie.right * (around.cos() * ring)
+        + tie.back * (around.sin() * ring * 0.93);
+    (at, radius)
+}
+
+/// The knot gathered hair is wound into, on the tie: the hair twisted into a rope, the rope
+/// coiled once round the tie and its end wound in over the coil and tucked down the middle,
+/// as hair is put up by hand. It is lumpy, has a hollow on top, and hairs that end on the
+/// way stand out of it.
+///
+/// (gta-hair-sim's topknot, a band and ribbons combed round a dome 9 cm wide, stood on the
+/// head as wide as the head itself and as smooth as a turned bowl. The knot of the GTA VI
+/// stills is under half the head's width.)
 fn grow_knot(set: &mut StrandSet, a: &Appearance, tie: &Tie, collider: &SkinCollider) {
     use std::f32::consts::TAU;
-    const BAND_HAIRS: usize = 20;
-    const RIBBON_HAIRS: usize = 24;
+    const SAMPLES: usize = 120;
     let n = set.points_per as usize;
-    let last = (n - 1) as f32;
     let follows = !set.follow.is_empty();
     let mut r = Rng::new(a.seed ^ 0xB0A7);
-    let center = tie.seat + tie.up * 0.006;
-    let dome = center + tie.up * 0.011 + tie.right * 0.003 - tie.back * 0.004;
-    // A lock's middle line, the way out of the knot at each point of it, how deep in the knot
-    // it lies (0 core .. 1 surface) and how many hairs it has.
-    let mut locks: Vec<(Vec<Vec3>, Vec<Vec3>, f32, usize)> = Vec::new();
-    for g in 0..48 {
-        let start = g as f32 / 48.0 * TAU + r.range(-0.06, 0.06);
-        let turns = r.range(1.15, 1.45);
-        let h0 = r.range(-0.014, 0.001);
-        let h1 = h0 + r.range(-0.003, 0.005);
-        let (rx, rz) = (r.range(0.036, 0.043), r.range(0.033, 0.040));
-        let mut line = Vec::with_capacity(n);
-        let mut out = Vec::with_capacity(n);
-        for k in 0..n {
-            let t = k as f32 / last;
-            let around = start + t * turns * TAU;
-            let h = h0 + (h1 - h0) * t + 0.0016 * (around * 2.0).sin();
-            let radial = tie.right * around.cos() + tie.back * around.sin();
-            line.push(
-                center
-                    + tie.up * h
-                    + tie.right * (around.cos() * rx)
-                    + tie.back * (around.sin() * rz),
-            );
-            out.push(radial);
-        }
-        locks.push((line, out, 1.0, BAND_HAIRS));
-    }
-    for g in 0..216 {
-        let rope = g % 12;
-        let shell = ((g / 12) as f32 + 0.5) / 18.0;
-        let scale = 0.52 + 0.52 * shell.powf(0.75);
-        // A knot is hair twisted into a rope and coiled: every ribbon runs round the dome the
-        // same way, climbing a little, the ones higher up in smaller rings, to a swirl on
-        // top. (Each up over the top and back under at its own slant, as the reference lays
-        // them, the hairs at the surface crossed each other like wicker.)
-        let turns = r.range(1.0, 1.35);
-        let from = -0.42 + (rope as f32 + r.range(0.1, 0.9)) / 12.0 * 1.8;
-        let climb = r.range(0.12, 0.3);
-        let start = r.range(0.0, TAU);
-        let twists = r.range(1.2, 2.0);
-        let twist = r.range(0.002, 0.0045) * shell;
-        let phase = r.range(0.0, TAU);
-        let (rx, ry, rz) = (0.047 * scale, 0.032 * scale, 0.043 * scale);
-        let mut line = Vec::with_capacity(n);
-        let mut out = Vec::with_capacity(n);
-        for k in 0..n {
-            let t = k as f32 / last;
-            let around = start + t * turns * TAU;
-            let lat = (from + climb * (t - 0.5)).min(1.5);
-            let (c, s) = (lat.cos(), lat.sin());
-            let radial =
-                (tie.right * (around.cos() * c) + tie.back * (around.sin() * c) + tie.up * s)
-                    .normalize_or(tie.up);
-            let across = radial.cross(tie.up).normalize_or(tie.right);
-            let wind = t * twists * TAU + phase;
-            line.push(
-                dome + tie.right * (around.cos() * c * rx)
-                    + tie.back * (around.sin() * c * rz)
-                    + tie.up * (s * ry)
-                    + radial * (wind.cos() * twist)
-                    + across.cross(radial) * (wind.sin() * twist),
-            );
-            out.push(radial);
-        }
-        // (Most of the hair is at the surface, where it shows.)
-        locks.push((
-            line,
-            out,
-            shell,
-            6 + (RIBBON_HAIRS as f32 * 1.4 * shell) as usize,
-        ));
-    }
-    for (line, out, shell, hairs) in &locks {
-        for _ in 0..*hairs {
-            // A ribbon of hair: wide along the knot's surface, thin through it.
-            let (deep, aside) = (r.normal() * 0.0012, r.normal() * 0.0035);
-            let (wander, phase) = (r.range(0.0003, 0.001), r.range(0.0, TAU));
-            let mut pts = Vec::with_capacity(n);
-            for k in 0..n {
-                let along =
-                    (line[(k + 1).min(n - 1)] - line[k.saturating_sub(1)]).normalize_or(Vec3::X);
-                let side = along.cross(out[k]).normalize_or(Vec3::X);
-                let t = k as f32 / last;
-                let p = line[k]
-                    + out[k] * (deep + wander * (phase + t * 14.0).sin())
-                    + side * (aside + wander * (phase * 1.7 + t * 11.0).cos());
-                pts.push(collider.push_out(p, 0.002));
+    let axis = |s: f32| tie.seat + tie.up * (knot_rope(tie, s).0 - tie.seat).dot(tie.up);
+    // The rope's middle line, its radius and two directions across it (out from the knot's
+    // axis, and the third) at each sample.
+    let rope: Vec<(Vec3, f32, Vec3, Vec3)> = (0..=SAMPLES)
+        .map(|k| {
+            let s = k as f32 / SAMPLES as f32;
+            let (at, radius) = knot_rope(tie, s);
+            let along =
+                (knot_rope(tie, s + 0.004).0 - knot_rope(tie, s - 0.004).0).normalize_or(tie.right);
+            let out = at - axis(s);
+            let out = (out - along * out.dot(along)).normalize_or(tie.up);
+            (at, radius, out, along.cross(out))
+        })
+        .collect();
+    for ply in 0..KNOT_PLIES {
+        let ply_phase = ply as f32 / KNOT_PLIES as f32 * TAU;
+        // (No two strands of a rope twisted by hand are as thick.)
+        let ply_wide = r.range(0.85, 1.15);
+        for _ in 0..KNOT_PLY_HAIRS {
+            // Where in its strand the hair lies (most of the hair is drawn at the strand's
+            // surface, where it shows), and how it wanders there.
+            let deep = r.f32().powf(0.4);
+            let turn = r.range(0.0, TAU);
+            let swirl = r.range(-0.6, 0.6);
+            let (wander, phase) = (r.range(0.0003, 0.0011), r.range(0.0, TAU));
+            // A loop of it pulled loose somewhere.
+            let loose = if r.f32() < 0.22 {
+                r.range(0.001, 0.0045)
+            } else {
+                0.0
+            };
+            let (loose_at, loose_over) = (r.range(0.1, 0.95), r.range(0.04, 0.1));
+            // A hair that ends on the way leaves the knot there and stands out of it, a few
+            // of them far.
+            let ends = r.f32() < KNOT_ENDS;
+            let last = if ends {
+                (r.range(0.2, 0.92) * SAMPLES as f32) as usize
+            } else {
+                SAMPLES
+            };
+            let mut path = Vec::with_capacity(last + 12);
+            let mut shade = 1.0;
+            for (k, (at, radius, out, third)) in rope.iter().enumerate().take(last + 1) {
+                let s = k as f32 / SAMPLES as f32;
+                let twist = ply_phase + s * KNOT_TWISTS * TAU;
+                let own = turn + s * swirl * TAU;
+                let (x, y) = (
+                    0.38 * twist.cos() + 0.66 * ply_wide * deep * own.cos(),
+                    0.38 * twist.sin() + 0.66 * ply_wide * deep * own.sin(),
+                );
+                let from_middle = (*out * x + *third * y) * *radius;
+                let lifted = loose * (1.0 - ((s - loose_at) / loose_over).powi(2)).max(0.0);
+                let p = *at
+                    + from_middle
+                    + from_middle.normalize_or(*out) * (lifted + wander * (phase + s * 23.0).sin())
+                    + out.cross(*third) * (wander * (phase * 1.7 + s * 17.0).cos());
+                path.push(p);
+                if k == last / 2 {
+                    shade = (x.hypot(y) / 1.06).clamp(0.0, 1.0);
+                }
+            }
+            if ends {
+                let far = r.f32() < 0.05;
+                let reach = if far {
+                    r.range(0.025, 0.055)
+                } else {
+                    r.range(0.004, 0.016)
+                };
+                let (at, _, out, third) = rope[last];
+                let tip = path[last];
+                let off = (tip - at).normalize_or(out);
+                let along = out.cross(third);
+                // (It was going the rope's way: it leaves it at a slant, not on end as a
+                // pin in a cushion.)
+                let mut dir = (along * r.range(0.8, 1.4)
+                    + off * r.range(0.2, 0.9)
+                    + (tip - axis(last as f32 / SAMPLES as f32)).normalize_or(out)
+                        * r.range(0.0, 0.6))
+                .normalize_or(off);
+                // (A long end bends over under its own weight.)
+                let droop = if far { r.range(10.0, 30.0) } else { 0.0 };
+                let bend = Vec3::new(r.normal(), r.normal(), r.normal()) * 25.0;
+                let step = reach / 10.0;
+                let mut p = tip;
+                for _ in 0..10 {
+                    dir = (dir + (bend + Vec3::NEG_Y * droop) * step).normalize_or(dir);
+                    p += dir * step;
+                    path.push(p);
+                }
+                shade = 1.0;
+            }
+            let mut pts = resample(&path, 1.0, n);
+            for p in &mut pts {
+                *p = collider.push_out(*p, 0.002);
             }
             let wide = r.range(1.0 - BUNCHED_VARIES, 1.0 + BUNCHED_VARIES);
+            let (thin, end) = if ends { (0.7, 0.15) } else { (1.0, 0.5) };
             set.push_sleek(
                 &pts,
-                BUNCHED_RADIUS * HAIR_WIDTH * wide,
+                BUNCHED_RADIUS * HAIR_WIDTH * wide * thin,
                 r.f32(),
-                0.5,
+                end,
                 false,
             );
             let at = set.attrs.len();
             for attr in &mut set.attrs[at - n..] {
                 // (No root to sit in the shadow of; the knot's inside is dark.)
-                attr[0] = 0.55 + 0.45 * shell;
+                attr[0] = 0.55 + 0.45 * shade;
                 attr[3] = 1.0;
             }
             if follows {
@@ -3655,6 +3700,59 @@ pub fn shadow_grid(sets: &[StrandSet], skin: &SkinMesh) -> Option<ShadowGrid> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rope of a knot goes once round the tie, lying on the head, and its end comes in
+    /// over that turn and down the knot's middle: a knot under 8 cm wide with a hollow on
+    /// top, where gta-hair-sim's dome was 9 cm and stood on a band wider still.
+    #[test]
+    fn a_knots_rope_goes_round_the_tie_and_ends_in_its_middle_over_the_first_turn() {
+        let tie = Tie {
+            seat: Vec3::new(0.0, 1.7, -0.05),
+            up: Vec3::Y,
+            right: Vec3::X,
+            back: Vec3::NEG_Z,
+        };
+        let rope: Vec<(Vec3, f32)> = (0..=200)
+            .map(|k| knot_rope(&tie, k as f32 / 200.0))
+            .collect();
+        let off = |p: Vec3| (p - tie.seat).with_y(0.0).length();
+        let high = |p: Vec3| (p - tie.seat).y;
+        // How far the knot reaches from the tie, and how far up.
+        let reach = rope.iter().map(|(p, r)| off(*p) + r).fold(0.0, f32::max);
+        let top = rope.iter().map(|(p, r)| high(*p) + r).fold(0.0, f32::max);
+        assert!((0.028..0.04).contains(&reach), "reaches {reach} m");
+        assert!((0.03..0.045).contains(&top), "stands {top} m");
+        // Once round on the head: for three quarters of its first turn it lies on the scalp,
+        // then climbs onto where it began.
+        let angle = |p: Vec3| (p - tie.seat).z.atan2((p - tie.seat).x);
+        let mut turned = 0.0;
+        let mut first_turn = 0;
+        for k in 1..rope.len() {
+            let step = angle(rope[k].0) - angle(rope[k - 1].0);
+            turned += (step + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI;
+            if first_turn == 0 && turned.abs() >= std::f32::consts::TAU {
+                first_turn = k;
+            }
+        }
+        assert!(
+            (1.3..2.0).contains(&(turned.abs() / std::f32::consts::TAU)),
+            "{turned} rad round"
+        );
+        assert!(first_turn > 0);
+        for (p, r) in &rope[20..first_turn * 3 / 4] {
+            assert!(high(*p) - r < 0.003, "the first turn lies on the head");
+        }
+        // Its end: inside the ring, above the first turn's middle, lower than the knot's top.
+        let (end, end_r) = rope[200];
+        assert!(off(end) < 0.5 * KNOT_RING, "ends {} m off", off(end));
+        assert!(high(end) > high(rope[first_turn / 2].0) + 0.004);
+        assert!(high(end) + end_r < top - 0.004, "no hollow on top");
+        // And nowhere does the rope turn sharper than it is thick, as a kink would.
+        for k in 1..rope.len() {
+            assert!(rope[k].0.distance(rope[k - 1].0) < 0.004);
+        }
+    }
 
     #[test]
     fn hairs_blend_their_nearest_guides() {

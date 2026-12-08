@@ -84,7 +84,7 @@ fn wavy_hair_is_a_body_of_hair_behind_the_shoulders_and_straight_hair_a_sheet() 
     for style in ["long", "halfup"] {
         let straight = scalp(&pack, style, 0.0);
         let wavy = scalp(&pack, style, 0.35);
-        let under = if style == "long" { 0.34 } else { 0.4 };
+        let under = if style == "long" { 0.34 } else { 0.42 };
         let (sheet, body) = (body(&straight, under), body(&wavy, under));
         eprintln!("{style}: straight {sheet:?}, wavy {body:?}");
         assert!(
@@ -126,7 +126,7 @@ fn wavy_hair_under_a_knot_widens_from_the_head_down_without_a_waist() {
         return;
     };
     // (Under the top of the knot: beside the ear, at the jaw, on the neck, at the shoulders.)
-    let levels = [0.21, 0.27, 0.33, 0.39];
+    let levels = [0.23, 0.29, 0.35, 0.41];
     let wavy = scalp(&pack, "halfup", 0.35);
     let widths = levels.map(|under| body(&wavy, under).0);
     eprintln!("wavy {widths:?}");
@@ -140,10 +140,10 @@ fn wavy_hair_under_a_knot_widens_from_the_head_down_without_a_waist() {
     // Beside the head it is left loose from ear to ear and stands off the head behind the
     // ears. (Left loose at the back of the head only, it was 0.16 m wide there, narrower
     // than the head.)
-    let beside = body(&wavy, 0.09).0;
+    let beside = body(&wavy, 0.11).0;
     assert!(beside > 0.18, "{beside} m wide beside the head");
     // Straight hair hangs as wide as it grows.
-    let straight = body(&scalp(&pack, "halfup", 0.0), 0.27).0;
+    let straight = body(&scalp(&pack, "halfup", 0.0), 0.29).0;
     assert!(
         straight < 0.13,
         "straight hair {straight} m wide at the jaw"
