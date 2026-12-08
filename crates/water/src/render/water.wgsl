@@ -3385,16 +3385,17 @@ fn fall_burst(in: FallOut) -> vec4<f32> {
     let seed = in.uv.x;
     let c = in.normal.xy;
     // Strands, drawn out the way it flies and turning over slowly.
-    let p = vec2<f32>(c.x * 2.3, c.y * 0.85) + vec2<f32>(seed, seed * 0.37);
+    let p = vec2<f32>(c.x * 3.0, c.y * 0.7) + vec2<f32>(seed, seed * 0.37);
     let knobs = fbm2(p + vec2<f32>(0.0, -life * 0.7), 3) / 0.875;
-    let grain = fbm2(vec2<f32>(c.x * 7.0, c.y * 2.4) + vec2<f32>(seed * 1.3, -life * 1.6), 3) / 0.875;
+    let grain = fbm2(vec2<f32>(c.x * 9.0, c.y * 2.2) + vec2<f32>(seed * 1.3, -life * 1.6), 3) / 0.875;
     // Its leading end runs out in fingers.
     let fingers = fbm2(vec2<f32>(c.x * 4.2 + seed * 2.1, seed + life * 0.6), 2) / 0.75;
-    let r = length(c) + (knobs - 0.5) * 0.7 + max(c.y, 0.0) * (fingers - 0.45) * 0.7;
+    let r = length(c) + (knobs - 0.5) * 0.8 + max(c.y, 0.0) * (fingers - 0.4) * 1.3;
     if (r >= 1.0) { discard; }
     // How much of it the look passes through: 0 at its rim, 1 through its middle.
     let thick = sqrt(1.0 - r * r);
-    let open = mix(-0.3, 0.8, smoothstep(0.05, 0.75, life));
+    // (Ragged at its rim from the first: whole to its outline, it was a petal.)
+    let open = mix(0.02, 0.8, smoothstep(0.0, 0.7, life));
     let body = smoothstep(open, open + 0.22, thick * 0.7 + grain * 0.55 - 0.08);
     let drops = value_noise2(vec2<f32>(c.x * 13.0, c.y * 8.0) + vec2<f32>(seed * 1.7, life * 3.0));
     let beads = smoothstep(0.62, 0.8, drops) * smoothstep(0.0, 0.35, thick) * smoothstep(0.05, 0.4, life) * 0.85;
@@ -3432,9 +3433,9 @@ fn fall_burst(in: FallOut) -> vec4<f32> {
     let wrap = saturate(dot(n, l) * 0.6 + 0.4);
     // With the sun behind it the light comes through, most where it is thin: its rim, its
     // holes, its fingers.
-    let through = pow(saturate(dot(-v, l)), 3.0) * mix(1.6, 0.55, thick * body);
+    let through = pow(saturate(dot(-v, l)), 3.0) * mix(1.1, 0.3, thick * body);
     // Light is lost in the creases between strands.
-    let crease = mix(0.72, 1.0, smoothstep(0.3, 0.62, knobs));
+    let crease = mix(0.6, 1.0, smoothstep(0.3, 0.62, knobs));
     let lit = pre_expose(0.9 * (sun * (wrap * crease + through) + over * crease) * INV_PI);
     let grey = vec3<f32>(dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722)));
     let color = apply_fog(mix(lit, grey, 0.6) * 1.1, in.rel);

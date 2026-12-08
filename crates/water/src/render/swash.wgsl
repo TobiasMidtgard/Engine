@@ -767,10 +767,12 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     let level = c.x + ground[hot].x;
     let dirs = array<vec2<f32>, 4>(vec2<f32>(1.0, 0.0), vec2<f32>(-1.0, 0.0), vec2<f32>(0.0, 1.0), vec2<f32>(0.0, -1.0));
     let nb = array<u32, 4>(at(ai + 1, aj), at(ai - 1, aj), at(ai, aj + 1), at(ai, aj - 1));
-    // How hard it was hit, m/s: two waves at the speed they close at; water against a wall at
-    // the speed of what comes on a few cells behind it (the water right at the wall has
-    // stopped: its own speed says how hard it is still pressed, not how hard the wave hit).
-    var hit = length(thrown);
+    // How hard it was hit, as the speed of water coming on at a wall, m/s: what comes on a
+    // few cells behind the water at the wall (which has itself stopped: its own speed says
+    // how hard it is still pressed, not how hard the wave hit). Two waves meeting count for
+    // a little over half the speed they close at: a roller's front closing on its backwash
+    // at a walk is no hit, two bores at a run are.
+    var hit = length(thrown) * 0.55;
     for (var q = 0; q < 4; q++) {
         if (nb[q] != hot && water[nb[q]].x <= DRY_M && ground[nb[q]].x > level + WALL_M) {
             thrown += dirs[q] * max(dot(v, dirs[q]), 0.0);

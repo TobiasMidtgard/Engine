@@ -29,15 +29,15 @@ pub(super) const BURST_KIND: f32 = 6.0;
 /// Billows a square meter of water driven hard against rock throws a second: the body of
 /// the burst (most of the water a wave throws off a wall leaves as sheets and lumps, a tenth
 /// of it as drops: Chen et al. 2023).
-const BURST_RATE: f32 = 45.0;
-/// Water driven at rock (or at water coming the other way) slower than the first of these,
-/// m/s, throws no billows, and full measure from the second: a roller's own front, which the
-/// backwash meets at a walk, throws spray but no body.
-const BURST_FROM: f32 = 1.2;
-const BURST_FULL: f32 = 2.2;
-/// A billow leaves at up to this many times the speed the water hit at, and no faster than
-/// `BURST_FASTEST` m/s.
-const BURST_UP: f32 = 1.7;
+const BURST_RATE: f32 = 110.0;
+/// Water coming on at rock slower than the first of these, m/s ([`SurfSpot::hit`]), throws
+/// no billows, and full measure from the second.
+const BURST_FROM: f32 = 0.4;
+const BURST_FULL: f32 = 1.2;
+/// A billow leaves at up to this many times the speed the water came on at (the water in a
+/// wave runs at a third to a half of the wave's own speed, and a wave throws its jet off a
+/// rounded rock at one to two times that), and no faster than `BURST_FASTEST` m/s.
+const BURST_UP: f32 = 3.0;
 const BURST_FASTEST: f32 = 6.5;
 /// Most sheets standing at once.
 const MOST_SHEETS: usize = 260;
@@ -163,6 +163,10 @@ impl Spray {
         self.since += dt;
         for d in &mut self.drops {
             d.age += dt;
+            if d.age < 0.0 {
+                // (Not thrown yet.)
+                continue;
+            }
             if d.mist > 0.0 {
                 // A puff drifts on what threw it and rises a little as it spreads.
                 d.vel *= (-1.6 * dt).exp();
@@ -245,18 +249,20 @@ impl Spray {
             let billows = billows.floor() as usize + usize::from(self.rng.f32() < billows.fract());
             for _ in 0..billows.min(MOST.saturating_sub(self.drops.len())) {
                 let r = &mut self.rng;
-                // (Off a rounded rock the water leaves at one to two times the speed it came
-                // in at, less than off a wall: a meter or two up for a knee-high wave.)
                 let up = (s.hit * BURST_UP * r.range(0.5, 1.0) + 0.8).min(BURST_FASTEST);
-                let lean = across * r.range(-0.28, 0.22) + line * r.range(-0.25, 0.25);
+                // A fan: out along the rock's face both ways, back a little the way the
+                // water came, or on over the rock.
+                let lean = across * r.range(-0.35, 0.25) + line * r.range(-0.45, 0.45);
                 self.drops.push(Drop {
                     at: s.at
                         + (line * r.range(-0.55, 0.55) + across * r.range(-0.2, 0.2)).as_dvec3()
                         + DVec3::Y * 0.1,
                     vel: lean * up + Vec3::Y * up,
-                    age: 0.0,
+                    // (They leave one after another until the next reading, not all at
+                    // once: lumps born together swell and tear together, a row of twins.)
+                    age: -r.range(0.0, gap),
                     life: (2.1 * up / 9.81).clamp(0.55, 1.4),
-                    radius: r.range(0.11, 0.22) * (0.75 + 0.3 * s.energy.min(1.5)),
+                    radius: r.range(0.07, 0.15) * (0.75 + 0.3 * s.energy.min(1.5)),
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     mist: 0.0,
@@ -504,7 +510,7 @@ impl Spray {
                 corner(1.0, 1.0),
             ]);
         }
-        for d in &self.drops {
+        for d in self.drops.iter().filter(|d| d.age >= 0.0) {
             let at = rel(d.at);
             let floor = rel(DVec3::new(d.at.x, d.floor, d.at.z)).y;
             let t = (d.age / d.life).clamp(0.0, 1.0);
@@ -514,7 +520,7 @@ impl Spray {
                 (d.radius * (0.7 + 1.1 * t), d.mist * fade, 0.0, 1.0)
             } else if d.billow {
                 // A lump of froth swells as the air in it spreads it.
-                (d.radius * (1.0 + 1.2 * t.sqrt()), 0.97, t, BURST_KIND)
+                (d.radius * (1.0 + 1.6 * t.sqrt()), 0.97, t, BURST_KIND)
             } else {
                 (d.radius, 0.9, t, SPRAY_KIND)
             };
@@ -649,17 +655,17 @@ mod tests {
                 .drops
                 .iter()
                 .filter(|d| d.billow)
-                .map(|d| d.vel.y + 9.81 * d.age)
+                .map(|d| d.vel.y + 9.81 * d.age.max(0.0))
                 .collect::<Vec<_>>()
         };
         // A roller's front meets the backwash at a walk: spray, no body.
-        assert!(billows(0.8).is_empty());
-        // A wave coming on at 3 m/s: a handful of lumps to the meter, thrown a meter or two
-        // up (3 to 6.5 m/s).
-        let hard = billows(3.0);
-        assert!((4..=30).contains(&hard.len()), "{} billows", hard.len());
+        assert!(billows(0.35).is_empty());
+        // Water coming on at 1.5 m/s: lumps by the dozen to the meter, thrown half a meter
+        // to a meter and a half up (3 to 5.3 m/s).
+        let hard = billows(1.5);
+        assert!((12..=70).contains(&hard.len()), "{} billows", hard.len());
         for up in &hard {
-            assert!((2.8..=6.6).contains(up), "a billow left at {up} m/s");
+            assert!((2.6..=5.4).contains(up), "a billow left at {up} m/s");
         }
     }
 
@@ -755,7 +761,7 @@ mod tests {
                         energy: 1.5,
                         wall: 1.0,
                         thrown: Vec2::new(2.5, 0.0),
-                        hit: 2.5,
+                        hit: 2.5 * 0.55,
                     })
                     .collect::<Vec<_>>(),
             );
