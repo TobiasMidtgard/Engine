@@ -45,7 +45,7 @@ struct Params {
 @group(0) @binding(17) var<storage, read_write> froth: array<vec4<f32>>; // air under the surface, breaking now, sand stirred up, unused
 @group(0) @binding(18) var out_c: texture_storage_2d<rgba16float, write>; // the same, for the water shader
 @group(0) @binding(19) var out_d: texture_storage_2d<rgba16float, write>; // how the sheet moves: velocity x, z (m/s), two waves closing on each other (m/s), the still level there (m over the datum; NONE: no lake's)
-@group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, two: a front about to break as the cell finds it (`front_find`): (its foot's level, its height, its face's length in m, how long ago it broke 0..1), (the way it faces x, z; how near its crest; how much it counts)
+@group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, two: a front about to break as the cell finds it (`front_find`): (its foot's level, its height, its face's length in m, how long ago it broke 0..1), (the way it faces x, z; how far behind its foot the cell lies, m; how much it counts)
 @group(0) @binding(21) var out_e: texture_storage_2d<rgba16float, write>; // the same spread over the cells round each (`front_spread`), each times how much it counts, for the water shader
 @group(0) @binding(22) var out_f: texture_storage_2d<rgba16float, write>;
 
@@ -866,9 +866,11 @@ fn shift_in(@builtin(global_invocation_id) id: vec3<u32>) {
 // averages these over the cells round each: found by each point of the water's mesh for
 // itself, from a few looks, they differed from one point to the next by a hand, and the face
 // stood in terraces and teeth (2026-12-08).
-const FRONT_REACH_M: f32 = 3.2;
+// (Further ahead than behind: a cell behind the crest still has to find the foot.)
+const FRONT_REACH_M: f32 = 4.6;
+const FRONT_REACH_BACK_M: f32 = 3.2;
 const FRONT_LOOK_M: f32 = 0.5;
-const FRONT_STEPS: i32 = 28;
+const FRONT_STEPS: i32 = 40;
 // A front slopes at least this much over its face (rise over run), and counts in full from
 // the second; it is this tall from foot to crest (m, in full from the second), and the water
 // behind it that much deeper than ahead (a sheet draining down the beach slopes too, with
@@ -928,6 +930,7 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     let dir = heading / sure;
     let level = c.x + g.x;
     let steps = min(i32(ceil(FRONT_REACH_M / cell)), FRONT_STEPS);
+    let steps_back = min(i32(ceil(FRONT_REACH_BACK_M / cell)), FRONT_STEPS);
     // A first look, four places each way: most of the water has no tall front near it.
     var lo = level;
     var hi = level;
@@ -935,12 +938,12 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
         let d = f32(steps * i) * 0.25;
         let f = front_water(here + dir * d);
         if (f.w > 0.0) { lo = min(lo, f.x); }
-        let b = front_water(here - dir * d);
+        let b = front_water(here - dir * (f32(steps_back * i) * 0.25));
         if (b.w > 0.0) { hi = max(hi, b.x); }
     }
     if (hi - lo < 0.6 * FRONT_TALL_FROM_M) { return; }
-    var ahead: array<f32, 29>;
-    var back: array<f32, 29>;
+    var ahead: array<f32, 41>;
+    var back: array<f32, 41>;
     ahead[0] = level;
     back[0] = level;
     var low = level;
@@ -948,14 +951,14 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     var high = level;
     var high_depth = c.x;
     var n_ahead = steps;
-    var n_back = steps;
+    var n_back = steps_back;
     for (var i = 1; i <= steps; i++) {
         let f = front_water(here + dir * f32(i));
         if (f.w == 0.0) { n_ahead = i - 1; break; }
         ahead[i] = f.x;
         if (f.x < low) { low = f.x; low_depth = f.y; }
     }
-    for (var i = 1; i <= steps; i++) {
+    for (var i = 1; i <= steps_back; i++) {
         let f = front_water(here - dir * f32(i));
         if (f.w == 0.0) { n_back = i - 1; break; }
         back[i] = f.x;
@@ -993,15 +996,14 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     }
     let long = (max(to_foot - to_edge, 0.0) + to_crest) * cell;
     let slope = 0.76 * whole / max(long, 0.08);
-    let ease = 1.0 - smoothstep(0.0, FRONT_BACK_M, to_edge * cell);
-    let counts = tall * smoothstep(FRONT_FROM_SLOPE, FRONT_FULL_SLOPE, slope) * step(1e-3, ease);
+    let counts = tall * smoothstep(FRONT_FROM_SLOPE, FRONT_FULL_SLOPE, slope) * step(to_edge * cell, FRONT_BACK_M);
     if (counts <= 0.0) { return; }
     let crest_at = here + dir * (to_edge - to_crest);
     let wa = front_water(crest_at - dir * (0.45 / cell));
     let wb = front_water(crest_at - dir * (0.9 / cell));
     let age = 0.6 * (wa.z * wa.w + wb.z * wb.w);
     fronts[2u * k] = vec4<f32>(low, whole, long, age);
-    fronts[2u * k + 1u] = vec4<f32>(dir, ease, counts);
+    fronts[2u * k + 1u] = vec4<f32>(dir, to_foot * cell, counts);
 }
 
 @compute @workgroup_size(16, 16)
@@ -1022,7 +1024,9 @@ fn front_spread(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_
                 let fb = fronts[2u * k + 1u];
                 if (fb.w <= 0.0) { continue; }
                 a += fronts[2u * k] * fb.w;
-                b += vec4<f32>(fb.xyz * fb.w, fb.w);
+                // (How far behind the foot THIS cell lies, by that one's reckoning.)
+                let behind = fb.z + dot(vec2<f32>(f32(di), f32(dj)), fb.xy) * params.grid.y;
+                b += vec4<f32>(fb.xy, behind, 1.0) * fb.w;
             }
         }
     }
