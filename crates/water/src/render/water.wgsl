@@ -4144,7 +4144,10 @@ fn fs_sand(in: FullscreenOut) -> @location(0) vec4<f32> {
             // The water: a smooth skin over the stone's facets, its pulses tilting it as
             // they pass, so the sun and the sky glint down the lanes.
             let level = vec3<f32>(-ng.z, 0.0, ng.x) / max(sqrt(flat2), 1e-2);
-            let nw = normalize(ng + level * (lane.y - 0.5) * 0.5 * (1.0 - top) * (1.0 - far));
+            // (A pool in a top's hollow lies level, whatever the stone's facets under it do:
+            // mirroring by them, it was a handful of bright shards.)
+            let lying = vec3<f32>(0.0, 1.0, 0.0);
+            let nw = normalize(mix(ng + level * (lane.y - 0.5) * 0.5 * (1.0 - top) * (1.0 - far), lying, top));
             let w_dot_v = max(dot(nw, v), 1e-3);
             let w_fresnel = 0.02 + 0.98 * pow(1.0 - w_dot_v, 5.0);
             var rw = reflect(-v, nw);
