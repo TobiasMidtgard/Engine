@@ -1491,9 +1491,17 @@ const CURL_THROW_V: f32 = 0.62;
 // The lip's thickness where it leaves the crest and at its edge, wave heights.
 const CURL_LIP_THICK: f32 = 0.17;
 const CURL_TIP_THICK: f32 = 0.045;
-// After the lip lands the tube stands this long, s, and falls in over this many sqrt(H / g).
-const CURL_HOLDS_S: f32 = 0.08;
-const CURL_FALLS_IN_S: f32 = 1.6;
+// Where the lip lands the water bursts up: within `CURL_BURSTS_S` (in sqrt(H / g)) the tube
+// and the lip are one mass of white water with a bulging front, `CURL_BURST` wave heights
+// tall at first (the first splash-up rises about as high as the crest was: Bonmarin 1989),
+// which sinks over `CURL_SINKS_S` seconds to the roll a bore drives before it, `CURL_ROLL`
+// times as tall as the cells have the bore, its front `CURL_ROLL_LUMPS` of its height
+// uneven.
+const CURL_BURSTS_S: f32 = 0.45;
+const CURL_BURST: f32 = 1.0;
+const CURL_SINKS_S: f32 = 1.3;
+const CURL_ROLL: f32 = 1.15;
+const CURL_ROLL_LUMPS: f32 = 0.2;
 // How much more of the sun comes through a curling wave than through a sea wave's crest.
 const CURL_GLOW: f32 = 4.0;
 const CURL_G: f32 = 9.81;
@@ -1578,7 +1586,29 @@ fn breaker_at(b: Breaker, q: f32) -> vec4<f32> {
     let leaves = normalize(vec2<f32>(-1.0, mix(-0.25, 0.3, saturate(b.t1.x))));
     return vec4<f32>(curl_hermite(start, leaves * m, b.end, vec2<f32>(-m, 0.0), s), 3.0, s);
 }
-fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> Curl {
+// The roll of white water a broken wave drives before it, as a cross-section laid out as
+// the breaker's is (`q_tip` of the way round is its top): a front that bulges out over its
+// own foot `foot` m ahead of the cells', `tall` m tall, and a back. `z`: 4 the front, 3 the
+// back.
+fn roll_at(b: Breaker, q: f32, foot: f32, tall: f32) -> vec4<f32> {
+    let top = vec2<f32>(foot - 0.55 * tall, tall);
+    if (q <= b.q_tip) {
+        let u = q / b.q_tip;
+        return vec4<f32>(curl_hermite(vec2<f32>(foot, 0.0), vec2<f32>(0.45, 1.0) * tall * 1.25, top, vec2<f32>(-tall, 0.0), u), 4.0, u);
+    }
+    let s = (q - b.q_tip) / (1.0 - b.q_tip);
+    let m = length(b.end - top);
+    return vec4<f32>(curl_hermite(top, vec2<f32>(-m, 0.0), b.end, vec2<f32>(-m, 0.0), s), 3.0, s);
+}
+// A point of the front's cross-section: the breaker's, and from the moment its lip lands
+// (`burst` 0..1) the roll's.
+fn front_point(b: Breaker, q: f32, burst: f32, foot: f32, tall: f32) -> vec4<f32> {
+    let w = breaker_at(b, q);
+    if (burst <= 0.0) { return w; }
+    let r = roll_at(b, q, foot, tall);
+    return vec4<f32>(mix(w.xy, r.xy, burst), select(w.z, r.z, burst > 0.5), select(w.w, r.w, burst > 0.5));
+}
+fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, under: f32) -> Curl {
     var out = Curl(vec3<f32>(0.0), 0.0, 0.0, 0.0, 0.0, vec3<f32>(0.0));
     if (sw.w <= 0.0 || sw.depth < TUMBLE_FROM_M) { return out; }
     let uv = (rest - water.g.swash.xy) / water.g.swash.z;
@@ -1609,19 +1639,28 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let over = smoothstep(0.0, over_s, clock) * holds;
     // (The lip's edge is ragged: fingers of it are a little ahead of the rest.)
     let ragged = value_noise2(wp * 2.3 + vec2<f32>(3.1, t * 0.3)) - 0.5;
-    let thrown_s = max(clock - CURL_THROW_FROM * over_s, 0.0) * (1.0 + 0.12 * ragged) * holds;
+    let fingers = value_noise2(wp * 7.0 + vec2<f32>(1.7, t * 0.5)) - 0.5;
+    let thrown_s = max(clock - CURL_THROW_FROM * over_s, 0.0) * (1.0 + 0.12 * ragged + 0.1 * fingers) * holds;
     let b = breaker(hh, over, thrown_s, vec2<f32>(-d_end, whole));
-    // When the lip lands; from then the tube falls in and the roll takes over.
+    // When the lip lands, and where: from then the front is white water bursting up, then
+    // the roll.
     let lands_s = CURL_THROW_FROM * over_s + b.a_land;
     let since = clock - lands_s;
-    let falls_in = smoothstep(CURL_HOLDS_S, CURL_HOLDS_S + CURL_FALLS_IN_S * unit_s, since);
-    let there = grid_fade(uv) * sw.w * (1.0 - falls_in);
+    let burst = smoothstep(0.0, CURL_BURSTS_S * unit_s, since);
+    let landing = b.k.x + b.v.x * b.a_land;
+    let sinks = smoothstep(0.0, CURL_SINKS_S, since - CURL_BURSTS_S * unit_s);
+    let crest_way = dot(wp, vec2<f32>(-dir.y, dir.x));
+    // (Its top is higher here and lower there along the crest, and each lump of it comes
+    // up, rolls forward and goes under within a second.)
+    let heave = fbm2(vec2<f32>(crest_way * 0.9, t * 0.9), 2) / 0.75 - 0.5;
+    let roll_tall = mix(CURL_BURST * hh, CURL_ROLL * whole, sinks) * (1.0 + 0.5 * heave * mix(0.5, 1.0, sinks));
+    let roll_foot = mix(landing, 0.15 * whole, sinks);
+    let there = grid_fade(uv) * sw.w;
     let wall = saturate(f.w * 2.0) * stand * there;
     if (wall <= 0.0) { return out; }
     // The water is clear over the whole of the front, also at its ends along the crest where
-    // the mesh is moved only part of the way; white comes up through it once the lip has
-    // landed.
-    let clear = 1.0 - smoothstep(0.0, 0.5 * CURL_FALLS_IN_S * unit_s, since);
+    // the mesh is moved only part of the way, until the lip has landed.
+    let clear = 1.0 - smoothstep(0.0, 0.6 * CURL_BURSTS_S * unit_s, since);
     let glassy = saturate(f.w * 8.0) * saturate(stand * 3.0) * grid_fade(uv) * sw.w * far * clear;
     // Just ahead of the foot nothing moves, but the water is clear there too (the first
     // step of the mesh up the wall is steep, and steep water in the swash is drawn white).
@@ -1629,11 +1668,28 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
         out.glass = glassy * smoothstep(-CURL_TOE_M, -0.4 * CURL_TOE_M, d);
         return out;
     }
+    // Under a fine tile the rings lie on the trough's level, out of sight below the wave the
+    // tile draws.
+    if (under > 0.5) {
+        out.push = vec3<f32>(0.0, (water.g.swash2.x + e.x - 0.05 - sw.level) * saturate(wall * 6.0), 0.0);
+        out.wall = wall;
+        return out;
+    }
     let q = d / d_end;
-    let at = breaker_at(b, q);
+    var at = front_point(b, q, burst, roll_foot, roll_tall);
     let dq = 0.004;
-    let next = breaker_at(b, min(q + dq, 1.0));
-    let prev = breaker_at(b, max(q - dq, 0.0));
+    var next = front_point(b, min(q + dq, 1.0), burst, roll_foot, roll_tall);
+    var prev = front_point(b, max(q - dq, 0.0), burst, roll_foot, roll_tall);
+    // The roll's front is lumps of froth tumbling down it: pushed out and drawn in along its
+    // own facing.
+    if (burst > 0.0 && at.z > 3.5) {
+        let lumps = fbm2(vec2<f32>(crest_way * 2.6, at.w * 2.2 + t * 1.7), 3) / 0.875 - 0.5;
+        let way = normalize(next.xy - prev.xy + vec2<f32>(1e-6, 0.0));
+        let swell = vec2<f32>(way.y, -way.x) * CURL_ROLL_LUMPS * roll_tall * lumps * burst * sin(at.w * 3.14159);
+        at = vec4<f32>(at.xy + swell, at.zw);
+        next = vec4<f32>(next.xy + swell, next.zw);
+        prev = vec4<f32>(prev.xy + swell, prev.zw);
+    }
     // Where the cells have this point: `d` behind the foot, its own level over the trough's.
     let own = vec2<f32>(-d, sw.level - (water.g.swash2.x + e.x));
     // (The back runs out into the cells' own water.)
@@ -1653,13 +1709,15 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     // White: the lip's edge from the moment it is thrown, and more of the sheet the further
     // it has fallen, in streaks along its fall.
     let on_lip = step(0.5, part) * step(part, 2.5);
-    let streaks = value_noise2(vec2<f32>(dot(wp, vec2<f32>(-dir.y, dir.x)) * 9.0, at.w * 2.5 - t * 1.5));
+    let streaks = fbm2(vec2<f32>(crest_way * 7.0, at.w * 1.8 - t * 1.2), 3) / 0.875;
     let fallen = saturate(at.w);
-    let edge = smoothstep(0.82, 1.0, saturate(at.w * b.a_land / max(b.a_tip, 1e-3)));
-    let sheet_white = on_lip * max(edge, smoothstep(0.25, 0.95, fallen + 0.5 * (streaks - 0.5)));
+    let edge = smoothstep(0.8, 1.0, saturate(at.w * b.a_land / max(b.a_tip, 1e-3)));
+    let sheet_white = on_lip * max(edge, smoothstep(0.1, 0.75, fallen + 0.45 * (streaks - 0.5)));
     // The crest's own edge feathers white as it goes over.
     let crest_edge = select(0.0, smoothstep(0.9, 1.0, at.w), part < 0.5) * smoothstep(0.3, 0.8, over) * (0.4 + streaks);
-    out.lip = wall * far * max(sheet_white, crest_edge * 0.7);
+    // The roll is froth from its foot over its top, thinning to rafts down its back.
+    let roll_white = select(1.0 - smoothstep(0.15, 0.7, at.w), 1.0, part > 3.5);
+    out.lip = wall * far * mix(max(sheet_white, crest_edge * 0.7), roll_white, burst);
     out.glass = glassy * (1.0 - joins);
     out.thin = wall * far * clear * mix(mix(0.3 + 0.5 * at.w, 0.6, saturate(part - 2.0)), 1.0, on_lip);
     return out;
@@ -1672,8 +1730,8 @@ struct Front {
     curl: vec4<f32>,
     face: vec3<f32>,
 };
-fn front_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> Front {
-    let c = curl_at(rest, wp, sw, holds, far);
+fn front_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, under: f32) -> Front {
+    let c = curl_at(rest, wp, sw, holds, far, under);
     let roll = tumble_at(rest, wp, sw) * vec4<f32>(holds, holds, holds, far) * (1.0 - c.wall);
     return Front(roll + vec4<f32>(c.push, 0.0), vec4<f32>(c.glass, c.lip, c.thin, c.wall), c.face);
 }
@@ -2584,6 +2642,56 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
     let ang = (f32(seg) + 0.5 * f32(ring & 1u)) / f32(segs) * TAU;
     let rest = vec2<f32>(cos(ang), sin(ang)) * r;
     let spacing = max(gap, r * TAU / f32(segs));
+    return body_point(bi, rest, spacing, 0.0);
+}
+
+// The fine tiles: where a wave stands and curls, the rings' points lie too far apart to hold
+// it from more than a few strides off (its cross-section stretches the mesh to two or three
+// times its length round the tube and the lip), so the swash's window is also laid out in
+// tiles `FINE_TILE_M` wide of `FINE_N` steps a side, and those with a front in them
+// (`swash_f.w`) within `FINE_TO_M` of the eye are drawn over the rings, which dive under the
+// wave there (`curl_at`'s `under`). The rest fold away to nothing. An instance is a tile of
+// a body (`bi << 16 | tile`, row by row from the window's corner).
+const FINE_TILE_M: f32 = 1.0;
+const FINE_N: u32 = 20u;
+const FINE_FROM_M: f32 = 36.0;
+const FINE_TO_M: f32 = 44.0;
+// How much of a curl's fold the fine tiles hold at a place (the fold goes before the tiles
+// do), 0 where there are none.
+fn fine_reach(rest: vec2<f32>) -> f32 {
+    return (1.0 - smoothstep(FINE_FROM_M, FINE_TO_M - 1.0, length(rest))) * step(1.5, water.g.swash.w);
+}
+@vertex
+fn vs_fine(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) -> BodyOut {
+    let bi = inst >> 16u;
+    let tile = inst & 0xffffu;
+    let side = u32(ceil(water.g.swash.z / FINE_TILE_M));
+    let at = vec2<f32>(f32(tile % side), f32(tile / side));
+    let corner = water.g.swash.xy + at * FINE_TILE_M;
+    var live = false;
+    if (water.g.swash.w > 1.5 && length(corner + vec2<f32>(0.5 * FINE_TILE_M)) < FINE_TO_M) {
+        // A front in it or within a quarter of a tile of it.
+        for (var k = 0; k < 9; k++) {
+            let p = (at + vec2<f32>(f32(k % 3), f32(k / 3)) * 0.75 - 0.25) * FINE_TILE_M / water.g.swash.z;
+            if (textureSampleLevel(swash_f, linear_clamp, p, 0.0).w > 0.01) { live = true; }
+        }
+    }
+    if (!live) {
+        var none: BodyOut;
+        none.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return none;
+    }
+    let n1 = FINE_N + 1u;
+    let rest = water.g.swash.xy + (at * f32(FINE_N) + vec2<f32>(f32(vid % n1), f32(vid / n1))) * (FINE_TILE_M / f32(FINE_N));
+    // (The open water's waves as the rings would hold them there.)
+    let r = length(rest);
+    let spacing = max(water.bodies[bi].grid.z + water.bodies[bi].grid.w * r, r * TAU / water.bodies[bi].grid2.y);
+    return body_point(bi, rest, spacing, 1.0);
+}
+
+// A point of a body's surface at `rest` (rel the camera, x and z), on a mesh whose points lie
+// `spacing` m apart there (`tile`: 1 on a fine tile, whose own points lie closer).
+fn body_point(bi: u32, rest: vec2<f32>, spacing: f32, tile: f32) -> BodyOut {
     let depth = body_depth(bi, rest);
     let p0 = rest - water.bodies[bi].origin.xz;
     let w = eval_waves(bi, p0, depth, spacing * 2.5);
@@ -2598,33 +2706,37 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
         // Up the beach the swash carries the water (and dives under the sand where it's dry).
         let sw = swash_of(bi, rest);
         free = sw.w;
-        let held = swash_mesh_level(bi, rest, sw, spacing);
+        let mesh = select(spacing, FINE_TILE_M / f32(FINE_N), tile > 0.5);
+        let held = swash_mesh_level(bi, rest, sw, mesh);
         y = mix(y, held.x, free);
         steep = held.y;
         // The bank of froth along a front (`roller_at`) stands on the water, where the
         // mesh is fine enough to hold it: seen from low down it hides what is behind it.
-        let holds = 1.0 - smoothstep(0.12, 0.35, spacing);
+        let reach = fine_reach(rest);
+        let holds = select(1.0 - smoothstep(0.12, 0.35, spacing), reach, tile > 0.5);
+        // (Under a fine tile the rings do not draw the wave: `curl_at`.)
+        let under = select(step(length(rest), FINE_TO_M - 2.5) * step(1.5, water.g.swash.w), 0.0, tile > 0.5);
         // (A tumbling front is froth all over from further off than the mesh can hold its
         // push: without it the roll went back to a grey ramp at twenty-odd meters.)
-        let far = 1.0 - smoothstep(TUMBLE_SEEN_FROM_M, TUMBLE_SEEN_TO_M, spacing);
+        let far = 1.0 - smoothstep(TUMBLE_SEEN_FROM_M, TUMBLE_SEEN_TO_M, mesh);
         if (free > 0.0 && far > 0.0) {
             if (holds > 0.0) {
                 let toe = toe_reach(tiling_pos(vec3<f32>(rest.x, y, rest.y)).xz);
                 y += roller_at(rest, toe, sw) * holds * ROLL_STANDS;
             }
             let wp = tiling_pos(vec3<f32>(rest.x, y, rest.y)).xz;
-            let here = front_at(rest, wp, sw, holds, far);
+            let here = front_at(rest, wp, sw, holds, far, under);
             tumble = here.push * free;
             curl = here.curl * free;
             // Its facing, from where the points a step away each way are pushed to (the
             // pixels can't tell it from the cells' slope: that is the ramp's).
             if (tumble.w + curl.w > 0.0) {
-                let e = max(spacing, water.g.swash2.y);
+                let e = max(mesh, water.g.swash2.y);
                 let sx = swash_at(rest + vec2<f32>(e, 0.0));
                 let sz = swash_at(rest + vec2<f32>(0.0, e));
                 if (sx.w > 0.0 && sz.w > 0.0) {
-                    let tx = front_at(rest + vec2<f32>(e, 0.0), wp + vec2<f32>(e, 0.0), sx, holds, far).push * free;
-                    let tz = front_at(rest + vec2<f32>(0.0, e), wp + vec2<f32>(0.0, e), sz, holds, far).push * free;
+                    let tx = front_at(rest + vec2<f32>(e, 0.0), wp + vec2<f32>(e, 0.0), sx, holds, far, under).push * free;
+                    let tz = front_at(rest + vec2<f32>(0.0, e), wp + vec2<f32>(0.0, e), sz, holds, far, under).push * free;
                     let px = vec3<f32>(e + tx.x - tumble.x, sx.level + tx.y - sw.level - tumble.y, tx.z - tumble.z);
                     let pz = vec3<f32>(tz.x - tumble.x, sz.level + tz.y - sw.level - tumble.y, e + tz.z - tumble.z);
                     faces = normalize(cross(pz, px));
@@ -2636,6 +2748,8 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
             if (own > 1e-3) {
                 faces = normalize(mix(faces, here.face / own, saturate(own * 2.0)));
             }
+            // (Where a fine tile lies on the rings' own water, the rings' is the one seen.)
+            y -= 0.01 * tile * (1.0 - saturate(curl.w * 8.0));
         }
     }
     var out: BodyOut;

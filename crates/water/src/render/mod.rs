@@ -53,7 +53,7 @@ const PLUNGE_REACH: f64 = 400.0;
 /// Grid points around each ring: a point every 0.7° (25 pixels of a picture 2560 wide), so
 /// a ridge or a steep front of swash a few meters from the eye is held by points 10 cm apart,
 /// not 20 (twice as many as before 2026-12-02, when such a ridge showed saw teeth).
-const SEGMENTS: u32 = 1024;
+const SEGMENTS: u32 = 512;
 /// The rings are drawn in sectors of this many segments, and only the sectors a view can see
 /// ([`sector_bands`]): a view along the water sees a third of the circle, so it shades no
 /// more points than the whole circle of half as many did.
@@ -64,7 +64,13 @@ const SECTORS: u32 = SEGMENTS / SECTOR_SEGMENTS;
 /// points round, so the far water takes no more rings than it did.
 const FINE_SPACING_M: f64 = 0.75;
 /// Most rings a body can use (30 km and more from the finest inner spacing).
-const MAX_RINGS: u32 = 1200;
+const MAX_RINGS: u32 = 600;
+/// The fine tiles laid over a curling wave (`vs_fine` in water.wgsl): a tile's width, m, and
+/// its steps a side. They are drawn where the swash's cells are no wider than
+/// [`FINE_MOST_CELL_M`] (a coarser swash has no wave worth the mesh).
+const FINE_TILE_M: f32 = 1.0;
+const FINE_N: u32 = 20;
+const FINE_MOST_CELL_M: f32 = 0.13;
 /// Puddle window, cells per side (of the ground-surface grid).
 const PUDDLE_N: u32 = 128;
 /// How far an ocean is drawn, meters.
@@ -812,6 +818,11 @@ struct Gpu {
     /// The bodies' pipeline that traces the frame's ray scene ([`WaterFeature::body_rays`]),
     /// once the water has asked for it.
     body_rays: Option<wgpu::RenderPipeline>,
+    /// The bodies' fine tiles over a curling wave (`vs_fine`), and the same with the frame's
+    /// ray scene.
+    fine: wgpu::RenderPipeline,
+    fine_rays: Option<wgpu::RenderPipeline>,
+    fine_index: wgpu::Buffer,
     /// The water shader every pipeline is made from (water.wgsl, or `ENGINE_WATER_SHADER`'s).
     source: String,
     flow: wgpu::RenderPipeline,
@@ -946,6 +957,8 @@ pub struct WaterFeature {
     /// This view's calm bodies reflect through the frame's rays (`trial_cut_more::RAY_WATER`,
     /// [`engine_render::ray_scene::water_wanted`]): the main view only, while one is drawn.
     ray_water: bool,
+    /// Fine tiles the swash's window is laid out in (`vs_fine`), 0 while none are drawn.
+    fine_tiles: u32,
 }
 
 /// Frames a lake mirror's picture is left to settle before the water shows it, after the
@@ -1068,6 +1081,19 @@ fn sector_indices(sector: u32, first: u32, last: u32) -> std::ops::Range<u32> {
     let per_band = SECTOR_SEGMENTS * 6;
     let base = sector * (MAX_RINGS - 1);
     (base + first) * per_band..(base + last) * per_band
+}
+
+/// A fine tile's triangles: [`FINE_N`] steps a side, its points row by row (`vs_fine`).
+fn fine_indices() -> Vec<u32> {
+    let n1 = FINE_N + 1;
+    let mut out = Vec::with_capacity((FINE_N * FINE_N * 6) as usize);
+    for j in 0..FINE_N {
+        for i in 0..FINE_N {
+            let a = j * n1 + i;
+            out.extend_from_slice(&[a, a + n1, a + 1, a + 1, a + n1, a + n1 + 1]);
+        }
+    }
+    out
 }
 
 /// The rings of a body's mesh: `s0` m apart at the camera, growing by `alpha` a ring up to
@@ -1352,7 +1378,10 @@ impl WaterFeature {
     /// `Gpu::body`'s, from the shader with the traced reflection ray, the scene's group at 3
     /// (and none at 2). `None` where the device can't hold the scene. Made the first frame the
     /// water asks for it: the water shader's second compile.
-    fn body_rays(shared: &GpuShared, gpu: &Gpu) -> Option<wgpu::RenderPipeline> {
+    fn body_rays(
+        shared: &GpuShared,
+        gpu: &Gpu,
+    ) -> Option<(wgpu::RenderPipeline, wgpu::RenderPipeline)> {
         let ray = shared.ray_group_layout()?;
         let module = shared.shader(
             "water rays",
@@ -1371,13 +1400,19 @@ impl WaterFeature {
                 ],
                 immediate_size: 0,
             });
-        Some(water_pipeline(
-            shared,
-            &module,
-            "water body rays",
-            &layout,
-            ("vs_body", "fs_body"),
-            shared.depth_state(true),
+        let rays = |label: &str, vs: &str| {
+            water_pipeline(
+                shared,
+                &module,
+                label,
+                &layout,
+                (vs, "fs_body"),
+                shared.depth_state(true),
+            )
+        };
+        Some((
+            rays("water body rays", "vs_body"),
+            rays("water fine tiles rays", "vs_fine"),
         ))
     }
 
@@ -1481,6 +1516,13 @@ impl WaterFeature {
             "water body",
             &layout1,
             "vs_body",
+            "fs_body",
+            gpu.depth_state(true),
+        );
+        let fine = pipeline(
+            "water fine tiles",
+            &layout1,
+            "vs_fine",
             "fs_body",
             gpu.depth_state(true),
         );
@@ -1718,6 +1760,11 @@ impl WaterFeature {
             contents: bytemuck::cast_slice(&polar_indices()),
             usage: wgpu::BufferUsages::INDEX,
         });
+        let fine_index = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("water fine tile"),
+            contents: bytemuck::cast_slice(&fine_indices()),
+            usage: wgpu::BufferUsages::INDEX,
+        });
         let puddle_index = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("puddle grid"),
             contents: bytemuck::cast_slice(&grid_indices(PUDDLE_N, PUDDLE_N, None)),
@@ -1770,6 +1817,9 @@ impl WaterFeature {
         Gpu {
             body,
             body_rays: None,
+            fine,
+            fine_rays: None,
+            fine_index,
             source,
             flow,
             puddle,
@@ -3007,9 +3057,18 @@ impl RenderFeature for WaterFeature {
             }
             gpu.spray.step(&surf, &shed, view.origin, view.delta);
         }
+        self.fine_tiles = 0;
         if let Some(f) = gpu.swash.frame() {
             let rel = view.relative(DVec3::new(f.origin.x, f.datum, f.origin.y));
-            g.swash = [rel.x, rel.z, f.size, 1.0];
+            // (2: with fine tiles over its curling waves.)
+            let fine = f.cell <= FINE_MOST_CELL_M;
+            self.fine_tiles = if fine {
+                let side = (f.size / FINE_TILE_M).ceil() as u32;
+                (side * side).min(0xffff)
+            } else {
+                0
+            };
+            g.swash = [rel.x, rel.z, f.size, if fine { 2.0 } else { 1.0 }];
             let debug = if swash_debug() { 1.0 } else { 0.0 };
             g.swash2 = [rel.y, f.cell, debug, 0.0];
         }
@@ -3043,8 +3102,7 @@ impl RenderFeature for WaterFeature {
             let calm = self.bodies.iter().filter(|d| d.calm).count();
             self.ray_water = calm > 0 && engine_render::ray_scene::water_wanted(settings, shared);
             if self.ray_water && gpu.body_rays.is_none() {
-                let rays = Self::body_rays(shared, gpu);
-                gpu.body_rays = rays;
+                (gpu.body_rays, gpu.fine_rays) = Self::body_rays(shared, gpu).unzip();
             }
             self.ray_water &= gpu.body_rays.is_some();
             out.set("water.ray", if self.ray_water { 1.0 } else { 0.0 });
@@ -3373,7 +3431,7 @@ impl RenderFeature for WaterFeature {
             // main view only): the scene's group at 3, set once and after every group 1 and 2 of
             // this draw. A lower group set after it, or a switch between the two pipelines,
             // binds it again: one more walk of the scene's instances at submit.
-            match ctx
+            let traced = match ctx
                 .ray_group
                 .filter(|_| self.ray_water)
                 .zip(gpu.body_rays.as_ref())
@@ -3381,9 +3439,13 @@ impl RenderFeature for WaterFeature {
                 Some((group, rays)) => {
                     pass.set_pipeline(rays);
                     pass.set_bind_group(3, group, &[]);
+                    true
                 }
-                None => pass.set_pipeline(&gpu.body),
-            }
+                None => {
+                    pass.set_pipeline(&gpu.body);
+                    false
+                }
+            };
             pass.set_index_buffer(gpu.grid_index.slice(..), wgpu::IndexFormat::Uint32);
             for (i, d) in self.bodies.iter().enumerate() {
                 for (sector, &(first, last)) in d.sectors.iter().enumerate() {
@@ -3391,6 +3453,22 @@ impl RenderFeature for WaterFeature {
                         let indices = sector_indices(sector as u32, first, last);
                         pass.draw_indexed(indices, 0, i as u32..i as u32 + 1);
                     }
+                }
+            }
+            // The fine tiles over the swash's curling waves, for every body (a tile is
+            // nothing but where a body's own swash has a front: `vs_fine`).
+            if self.fine_tiles > 0 {
+                match gpu.fine_rays.as_ref().filter(|_| traced) {
+                    Some(rays) => pass.set_pipeline(rays),
+                    None => pass.set_pipeline(&gpu.fine),
+                }
+                pass.set_index_buffer(gpu.fine_index.slice(..), wgpu::IndexFormat::Uint32);
+                for i in 0..self.bodies.len() as u32 {
+                    pass.draw_indexed(
+                        0..FINE_N * FINE_N * 6,
+                        0,
+                        i << 16..(i << 16) + self.fine_tiles,
+                    );
                 }
             }
         }
