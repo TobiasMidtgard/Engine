@@ -1013,6 +1013,9 @@ pub struct AnimalMind {
     pub(crate) harem: Option<u32>,
     /// A boar in the rut: till when he keeps to the sow he courts.
     pub(crate) court_until: f64,
+    /// A brown bear out of its den: feeding, marking its tree, slipping away from people
+    /// ([`crate::bear`]).
+    pub(crate) bear: crate::bear::BearLife,
     /// A horse: its grooming bout with its partner; a stallion, the other band's stallion he is
     /// driving his own from.
     pub(crate) groom: Option<Groom>,
@@ -1139,6 +1142,21 @@ impl AnimalMind {
     }
 
     /// A boar: where its sounder lies up by day.
+    /// A bear marking its tree: how far on it is.
+    pub fn marking(&self) -> Option<crate::bear::MarkStage> {
+        self.bear.mark.map(|m| m.0)
+    }
+
+    /// A bear: its marking tree's middle.
+    pub fn marking_tree(&self) -> Option<DVec3> {
+        self.bear.tree.map(|t| t.0)
+    }
+
+    /// A bear that left from someone: where it is making for.
+    pub fn leaving_for(&self) -> Option<DVec3> {
+        self.bear.left.map(|l| l.0)
+    }
+
     pub fn lair(&self) -> Option<DVec3> {
         self.lair.map(|l| l.0)
     }
@@ -2845,6 +2863,9 @@ pub(crate) fn animal_think(
                     let speed = if mind.creep {
                         // A fox creeping up on a rabbit, belly-low.
                         walk * crate::warren::CREEP
+                    } else if mind.marking() == Some(crate::bear::MarkStage::Step) {
+                        // A bear stepping stiffly up to its tree, in the old footprints.
+                        walk * crate::bear::STEP_PACE
                     } else if species == Species::Wolf || mind.wary.is_some() {
                         walk * 2.0
                     } else {
@@ -3125,6 +3146,23 @@ pub(crate) fn animal_think(
                 t.scale = size;
             }
         }
+        if let Some(a) = anim.as_mut()
+            && species == Species::Bear
+            && !raided
+        {
+            // A bear up on its hind legs rubbing its back on its tree (once it has backed up
+            // to it and stands still: it rears from a stand).
+            let up = if mind.marking() == Some(crate::bear::MarkStage::Rub)
+                && intent.direction.length_squared() < 1e-4
+            {
+                1.0
+            } else {
+                0.0
+            };
+            if a.get("stand") != up {
+                a.set("stand", up);
+            }
+        }
         if let Some(mut a) = anim {
             // Antlers locked, head down; standing to a rival, head up; grooming, neither.
             let clashing = mind
@@ -3305,6 +3343,10 @@ fn decide(
         }
         mind.set(AnimalState::Alert, now);
         mind.wait_until = now + (3.0 + 3.0 * mind.random() as f64) * wary;
+        return;
+    }
+    // A bear slips away from someone coming, rather than stand and watch them.
+    if species == Species::Bear && bear_wary(mind, animal, me, pos, now, snaps, w) {
         return;
     }
     let hunting = matches!(mind.state, AnimalState::Stalk | AnimalState::Chase);
@@ -3522,6 +3564,11 @@ fn decide(
     } else if species == Species::Boar {
         // Boar lie up by day, and are out from dusk till morning.
         crate::sounder::lies_up(mind.day)
+    } else if species == Species::Bear {
+        // A bear lies up by day and a while in the middle of the night (not just after it left
+        // someone).
+        let hour = w.weather.as_ref().map_or(10.0, |s| s.time_of_day_h);
+        crate::bear::lies_up(hour) && mind.bear.left.is_none()
     } else if keeps_hours(species) {
         // A stag in the rut hardly lies up.
         mind.day.is_some_and(DayPart::bed_time) && snaps.get(&me).is_none_or(|s| s.rut < 0.3)
@@ -3569,6 +3616,18 @@ fn decide(
                 return;
             }
         } else if !animal.male && mother_life(mind, species, me, pos, mates, snaps, now) {
+            return;
+        }
+    }
+    // A bear: it slips away from people; lies up in thick cover; out, it feeds on and on, and
+    // a male goes to mark his tree.
+    if species == Species::Bear {
+        if bed_time {
+            mind.bear.mark = None;
+            mind.bear.feed = None;
+            let near = mind.bear.left.map_or(home, |l| l.0);
+            choose_lair(mind, near, pos, None, snaps, w);
+        } else if !animal.young && bear_out(mind, animal, pos, home, now, w) {
             return;
         }
     }
@@ -3658,7 +3717,7 @@ fn decide(
     let busy = mind.state == AnimalState::Wander
         || mind.state == AnimalState::Drink && now < mind.wait_until;
     // Deer and boar lie up close together; anything else tired lies down near its herd.
-    let lie_up = if bed_time && keeps_hours(species) {
+    let lie_up = if bed_time && (keeps_hours(species) || species == Species::Bear) {
         BED_SPREAD
     } else {
         8.0
@@ -3667,7 +3726,7 @@ fn decide(
     let bed_at = mind
         .lair
         .map(|l| l.0)
-        .filter(|_| bed_time && species == Species::Boar)
+        .filter(|_| bed_time && matches!(species, Species::Boar | Species::Bear))
         .unwrap_or(herd_center);
     if should_rest && !busy && (pos.distance(bed_at) < lie_up + 0.5 || sheltered) {
         mind.set(AnimalState::Rest, now);
@@ -5054,6 +5113,218 @@ fn tusker_courts(
         stand(mind, now, at.normalize_or(s.facing));
         mind.head_up = false;
     }
+    true
+}
+
+/// A bear out of its den that hears or sees someone coming: most leave, quietly and well
+/// before the person sees them, from further off when up than lying, and go a good way off to
+/// stay up a while there and lie up near it after. True when it has its orders.
+#[allow(clippy::too_many_arguments)]
+fn bear_wary(
+    mind: &mut AnimalMind,
+    animal: &Animal,
+    me: Entity,
+    pos: DVec3,
+    now: f64,
+    snaps: &HashMap<Entity, Snap>,
+    w: &mut AnimalWorld,
+) -> bool {
+    use crate::bear as b;
+    // On its way off: on until it is there, then up a while.
+    if let Some((to, until)) = mind.bear.left {
+        if until.is_infinite() {
+            if flat(to - pos).length() > 3.0 {
+                go(mind, now, leg_toward(pos, to), 0.0);
+                return true;
+            }
+            mind.bear.left = Some((to, now + b::UP_AFTER_S));
+        } else if now >= until {
+            mind.bear.left = None;
+        }
+        return false;
+    }
+    let s = mind.seed.unwrap_or(0.5) as f64;
+    let die = |k: u64| crate::vigilance::roll(DVec3::new(s * 9973.0, 0.0, 0.0), 0.0, k);
+    if animal.young || die(80) >= b::LEAVES {
+        return false;
+    }
+    let resting = mind.state == AnimalState::Rest;
+    let reach = b::leave_m(resting, [die(81), die(82), die(83)]) as f64;
+    let mut near = Vec::new();
+    w.seen.near(pos, reach, &mut near);
+    let eye = pos + DVec3::Y * 1.0;
+    let someone = near
+        .iter()
+        .map(|&i| &w.seen.list[i as usize])
+        .filter(|p| {
+            p.entity != me
+                && !snaps.contains_key(&p.entity)
+                && p.faction != Faction::PREY
+                && p.faction != Faction::PREDATOR
+                && Some(p.entity) != mind.bear.from
+        })
+        .filter(|p| {
+            let d = flat(p.position - pos).length() as f64;
+            // It hears someone walking; someone standing still it has to see.
+            d < reach
+                && (matches!(
+                    p.mode,
+                    LocomotionMode::Walk
+                        | LocomotionMode::Run
+                        | LocomotionMode::Sprint
+                        | LocomotionMode::Dash
+                ) || d < 30.0 && w.world.raycast(eye, p.position + DVec3::Y * 1.2).is_none())
+        })
+        .min_by(|a, c| {
+            a.position
+                .distance(pos)
+                .total_cmp(&c.position.distance(pos))
+        })
+        .map(|p| (p.entity, p.position));
+    let Some((who, at)) = someone else {
+        return false;
+    };
+    let away = flat(pos - at).normalize_or(Vec3::X).as_dvec3();
+    let to = pos + away * b::LEAVE_GO_M;
+    mind.bear.left = Some((to, f64::INFINITY));
+    mind.bear.from = Some(who);
+    mind.bear.mark = None;
+    mind.bear.feed = None;
+    mind.lair = None;
+    go(mind, now, leg_toward(pos, to), 0.0);
+    true
+}
+
+/// A bear up and about: a grown one goes to mark its tree on most nights (a male; a female
+/// hardly ever), and otherwise feeds on from spot to spot, tearing open stumps for ants in
+/// spring and summer, among the berries from August. True when it has its orders.
+fn bear_out(
+    mind: &mut AnimalMind,
+    animal: &Animal,
+    pos: DVec3,
+    home: DVec3,
+    now: f64,
+    w: &AnimalWorld,
+) -> bool {
+    use crate::bear::{self as b, MarkStage};
+    let (doy, hour) = w
+        .weather
+        .as_ref()
+        .map_or((172.0, 22.0), |s| (s.day_of_year, s.time_of_day_h));
+    let roll = |k: u64, at: f64| crate::vigilance::roll(home, at, k);
+    let mut scratch = Vec::new();
+    // Marking: once a night it may go to its tree.
+    let night = crate::sounder::night_of(doy, hour);
+    if mind.bear.mark.is_none() && mind.bear.went != Some(night) {
+        if roll(91, night as f64) >= b::mark_chance(animal.male, doy) {
+            mind.bear.went = Some(night);
+        } else {
+            if mind.bear.tree.is_none() {
+                mind.bear.tree =
+                    crate::sounder::nearest_trunk(&w.world, home, b::TREE_REACH_M, &mut scratch);
+            }
+            // (No tree round it, it looks again later in the night.)
+            if let Some((t, r)) = mind.bear.tree {
+                mind.bear.went = Some(night);
+                let dir = flat(pos - t).normalize_or(Vec3::X).as_dvec3();
+                let start = t + dir * (b::STEP_M + r);
+                mind.bear.mark = Some((MarkStage::Going, f64::INFINITY, start));
+            }
+        }
+    }
+    if let (Some((stage, until, start)), Some((t, r))) = (mind.bear.mark, mind.bear.tree) {
+        let dir = flat(start - t).normalize_or(Vec3::X).as_dvec3();
+        let nose = t + dir * (r + 1.05);
+        let u3 = |k: u64| [roll(k, now), roll(k + 1, now), roll(k + 2, now)];
+        match stage {
+            MarkStage::Going => {
+                if flat(start - pos).length() > 1.0 {
+                    go(mind, now, leg_toward(pos, start), 0.0);
+                } else {
+                    mind.bear.mark = Some((MarkStage::Step, until, start));
+                }
+            }
+            MarkStage::Step => {
+                if flat(nose - pos).length() > 1.0 {
+                    go(mind, now, nose, 0.0);
+                } else {
+                    mind.bear.mark = Some((MarkStage::Sniff, now + b::sniff_s(u3(93)), start));
+                }
+            }
+            MarkStage::Sniff => {
+                // Its nose to the bark, head down.
+                if now >= until {
+                    // (It steps in close to the trunk first: its rub's time starts there.)
+                    mind.bear.mark = Some((MarkStage::Rub, f64::INFINITY, start));
+                    return true;
+                }
+                if mind.state != AnimalState::Graze || mind.destination.is_some() {
+                    mind.set(AnimalState::Graze, now);
+                    mind.destination = None;
+                }
+                mind.wait_until = now + 2.0;
+                mind.head_up = false;
+            }
+            MarkStage::Rub => {
+                if until.is_infinite() {
+                    // Stepping in close to the trunk, facing it.
+                    if flat(pos - t).length() as f64 - r > b::RUB_BACK_M + 0.15 {
+                        stand(mind, now, (-dir).as_vec3());
+                        mind.shove = 0.35;
+                        return true;
+                    }
+                    mind.bear.mark = Some((MarkStage::Rub, now + b::rub_s(u3(96)), start));
+                } else if now >= until {
+                    mind.bear.mark = None;
+                    return false;
+                }
+                // It turns its back to the trunk and rears up on its hind legs, rubbing up and
+                // down against it.
+                stand(mind, now, dir.as_vec3());
+            }
+        }
+        return true;
+    }
+    // Feeding: at its spot until it has done there, then on to the next.
+    if let Some((at, until, _)) = mind.bear.feed
+        && now < until
+    {
+        if flat(at - pos).length() > 1.2 && mind.state == AnimalState::Wander {
+            go(mind, now, at, 0.0);
+        } else {
+            // Tearing at the stump (it came up facing it), or nose down in the berries or the
+            // ground.
+            if mind.state != AnimalState::Graze || mind.destination.is_some() {
+                mind.set(AnimalState::Graze, now);
+                mind.destination = None;
+            }
+            mind.wait_until = now + 2.0;
+            mind.head_up = false;
+        }
+        return true;
+    }
+    let food = b::food(doy);
+    let ((near, far), (short, long)) = b::forage_step(food);
+    let stray = flat(pos - home).length() as f64;
+    let ang = if stray > animal.range as f64 * 1.5 {
+        let back = flat(home - pos);
+        back.z.atan2(back.x) as f64 + (roll(97, now) as f64 - 0.5) * 1.5
+    } else {
+        roll(97, now) as f64 * std::f64::consts::TAU
+    };
+    let dist = near + (far - near) * roll(98, now) as f64;
+    let mut at = pos + DVec3::new(ang.cos() * dist, 0.0, ang.sin() * dist);
+    let mut stump = None;
+    if food == b::Food::Ants
+        && let Some((c, r)) = crate::sounder::nearest_trunk(&w.world, at, b::STUMP_M, &mut scratch)
+    {
+        let side = flat(pos - c).normalize_or(Vec3::X).as_dvec3();
+        at = c + side * (r + 1.05);
+        stump = Some(c);
+    }
+    let dwell = short + (long - short) * roll(99, now) as f64;
+    mind.bear.feed = Some((at, now + dist / 0.8 + dwell, stump));
+    go(mind, now, at, 0.0);
     true
 }
 

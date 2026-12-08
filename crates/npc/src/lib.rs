@@ -6,6 +6,7 @@ pub mod animal_body;
 mod api;
 pub mod art;
 pub mod bark;
+pub mod bear;
 pub mod besiege;
 pub mod birds;
 pub mod brain;
