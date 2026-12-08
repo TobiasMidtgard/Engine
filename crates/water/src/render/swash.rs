@@ -110,6 +110,11 @@ struct Grid {
     view_b: wgpu::TextureView,
     view_c: wgpu::TextureView,
     view_d: wgpu::TextureView,
+    /// A front about to break as each cell finds it, and spread over the cells round it for
+    /// the water shader (`front_find`, `front_spread`).
+    fronts: wgpu::Buffer,
+    view_e: wgpu::TextureView,
+    view_f: wgpu::TextureView,
 }
 
 impl Grid {
@@ -162,6 +167,13 @@ impl Grid {
             view_b: tex("water swash sand"),
             view_c: tex("water swash froth"),
             view_d: tex("water swash flow"),
+            fronts: buffer(
+                "water swash fronts",
+                cells * 32,
+                wgpu::BufferUsages::STORAGE,
+            ),
+            view_e: tex("water swash fronts"),
+            view_f: tex("water swash fronts' facing"),
         }
     }
 }
@@ -215,6 +227,11 @@ pub struct SwashGpu {
     lay: Lay,
     steps: u32,
     group: Option<wgpu::BindGroup>,
+    /// The fronts about to break (`front_find`, `front_spread`): a layout of their own (the
+    /// stepping's already holds four storage textures, as many as a device has to allow).
+    front_layout: wgpu::BindGroupLayout,
+    front_pipelines: [wgpu::ComputePipeline; 2],
+    front_group: Option<wgpu::BindGroup>,
     /// `ENGINE_WATER_SWASH_DEBUG`: copies of the water, sand and targets read back now and
     /// then, and the frames since the last.
     probe: Option<(wgpu::Buffer, u32, bool)>,
@@ -364,6 +381,40 @@ impl SwashGpu {
                 cache: None,
             })
         });
+        let front_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("water swash fronts"),
+            entries: &[
+                entry(
+                    0,
+                    wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                ),
+                entry(1, storage(false)),
+                entry(3, storage(true)),
+                entry(6, storage(true)),
+                entry(20, storage(false)),
+                entry(21, storage_texture()),
+                entry(22, storage_texture()),
+            ],
+        });
+        let front_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("water swash fronts"),
+            bind_group_layouts: &[Some(&front_layout)],
+            immediate_size: 0,
+        });
+        let front_pipelines = ["front_find", "front_spread"].map(|name| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(name),
+                layout: Some(&front_pl),
+                module: &module,
+                entry_point: Some(name),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        });
         let buffer = |label: &str, size: u64, usage: wgpu::BufferUsages| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -426,6 +477,9 @@ impl SwashGpu {
                 (probe, 0, false)
             }),
             group: None,
+            front_layout,
+            front_pipelines,
+            front_group: None,
         }
     }
 
@@ -447,6 +501,17 @@ impl SwashGpu {
     /// How the sheet moves (velocity x, z; two waves closing on each other).
     pub fn view_d(&self) -> &wgpu::TextureView {
         &self.grid.view_d
+    }
+
+    /// A front about to break, spread over the cells round each: its foot's level, height,
+    /// face length and how long ago it broke, each times how much of one is there.
+    pub fn view_e(&self) -> &wgpu::TextureView {
+        &self.grid.view_e
+    }
+
+    /// The way such a front faces (x, z), how near its crest, how much of one is there.
+    pub fn view_f(&self) -> &wgpu::TextureView {
+        &self.grid.view_f
     }
 
     /// Counts the times the textures were made again (the simulation's quality changed):
@@ -707,6 +772,25 @@ impl SwashGpu {
                 },
             ],
         }));
+        self.front_group = Some(shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("water swash fronts"),
+            layout: &self.front_layout,
+            entries: &[
+                res(&self.params, 0),
+                res(&self.grid.water, 1),
+                res(&self.grid.ground, 3),
+                res(&self.tiles, 6),
+                res(&self.grid.fronts, 20),
+                wgpu::BindGroupEntry {
+                    binding: 21,
+                    resource: wgpu::BindingResource::TextureView(&self.grid.view_e),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 22,
+                    resource: wgpu::BindingResource::TextureView(&self.grid.view_f),
+                },
+            ],
+        }));
         self.frame = Some(SwashFrame {
             origin: bed.origin,
             size: bed.cell * n as f32,
@@ -915,6 +999,14 @@ impl SwashGpu {
         if copy_reach {
             let groups = (reach_n as u32).div_ceil(8);
             run(REACH, (groups, groups));
+        }
+        // The fronts about to break, from the water as this frame leaves it.
+        if let Some(fronts) = &self.front_group {
+            pass.set_bind_group(0, fronts, &[]);
+            for pipeline in &self.front_pipelines {
+                pass.set_pipeline(pipeline);
+                pass.dispatch_workgroups(tiles.0, tiles.1, 1);
+            }
         }
         drop(pass);
         if copy_reach && let Some(f) = self.frame {
