@@ -667,3 +667,55 @@ fn rivers_never_run_under_the_sea() {
         assert!(furthest < 100.0, "{} runs {furthest:.0} m out to sea", r.id);
     }
 }
+
+#[test]
+fn the_regions_grow_their_woods_up_to_the_roads() {
+    // Each region's woods cover about its forest share: the Canopy Marches are old forest.
+    let c = continent();
+    let (mut n, mut woods, mut share) = (0.0, 0.0, 0.0);
+    for j in 0..150 {
+        for i in 0..225 {
+            let p = c.to_world(DVec2::new(i as f64 * 6.8 + 1.0, j as f64 * 6.8 + 1.0));
+            let s = c.fields(p.x, p.y);
+            if s.water == Water::Land && c.region_at(p.x, p.y).id == "canopy_marches" {
+                n += 1.0;
+                woods += c.woods(p.x, p.y, &s) as f64;
+                share += s.forest as f64;
+            }
+        }
+    }
+    assert!(
+        n > 100.0 && woods / n > 0.7,
+        "the Marches are {:.2} wooded",
+        woods / n
+    );
+    assert!(
+        (woods - share).abs() / n < 0.08,
+        "woods {:.2}, share {:.2}",
+        woods / n,
+        share / n
+    );
+    // Through the Marches the Tree Road runs between trees: 30 m off its edge it is mostly
+    // wooded, on it never.
+    let r = c.road_by_id("tree_road").unwrap();
+    let (mut beside, mut wooded) = (0, 0);
+    for k in (0..r.points.len()).step_by(20) {
+        let p = r.points[k];
+        if c.region_at(p.x, p.y).id != "canopy_marches" {
+            continue;
+        }
+        let on = c.fields(p.x, p.y);
+        assert_eq!(c.woods(p.x, p.y, &on), 0.0, "woods on the Tree Road");
+        let n = r.points.len();
+        let way = (r.points[(k + 1).min(n - 1)] - r.points[k.saturating_sub(1)]).normalize();
+        let q = p + DVec2::new(-way.y, way.x) * (r.widths[k] * 0.5 + 30.0);
+        beside += 1;
+        if c.woods(q.x, q.y, &c.fields(q.x, q.y)) > 0.5 {
+            wooded += 1;
+        }
+    }
+    assert!(
+        beside > 20 && wooded * 2 > beside,
+        "{wooded} of {beside} wooded beside the Tree Road"
+    );
+}
