@@ -1517,8 +1517,8 @@ const CURL_ROLL_LUMPS: f32 = 0.36;
 // sand bank) is thrown up and rolls on lower for its height, more evenly and smoother, down
 // to `CURL_SMALL_M`: drawn as the cove's breaker in small, a knee-high wake ran up the
 // tarn's beach as banks of white as tall as the boat.
-const CURL_SMALL_M: f32 = 0.3;
-const CURL_BIG_M: f32 = 0.55;
+const CURL_SMALL_M: f32 = 0.35;
+const CURL_BIG_M: f32 = 0.7;
 // What is thrown up stands this much taller and lower along the crest (of its height, each
 // way), in jets.
 const CURL_JETS: f32 = 0.6;

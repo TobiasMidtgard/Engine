@@ -1388,6 +1388,8 @@ pub struct SurfSpot {
     /// it, and how fast, m/s (world x/z; zero for a bore's own front). The sheet it throws up
     /// stands across this.
     pub thrown: Vec2,
+    /// How hard a wave's thrown lip has just landed here (0..1; 0 for all other breaking).
+    pub landing: f32,
 }
 
 impl SurfSpot {

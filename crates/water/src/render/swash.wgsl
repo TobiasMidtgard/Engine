@@ -1108,7 +1108,8 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     // (It leaves the top of the white water the landing heaves up, not the trough under
     // it, and faster than the wave runs: slower, it fell back into the roll unseen.)
     reach[o] = vec4<f32>(reach[o].x, energy, water[kq].x + ground[kq].x + LAND_TOP * hh, LAND_WALL);
-    reach[o + 1u] = vec4<f32>(dir * LAND_ON * sqrt(G * hh), reach[o + 1u].z, 0.0);
+    // (The last of these tells the spray a landing from all other breaking.)
+    reach[o + 1u] = vec4<f32>(dir * LAND_ON * sqrt(G * hh), reach[o + 1u].z, hard);
     reach[o + 3u] = vec4<f32>(within, vec2<f32>(0.0));
 }
 

@@ -294,7 +294,7 @@ impl Spray {
             let hazy = (s.energy - 0.7).max(0.0) + 0.6 * wall * s.energy;
             // (Where a wave's lip lands it is a cloud of them; off a bore's front or a boat's
             // stern at most one a step, as before there were landings.)
-            let landing = ((s.energy - 4.0) / 3.6).clamp(0.0, 1.0);
+            let landing = s.landing.clamp(0.0, 1.0);
             let puffs = (hazy * 2.2 * gap * thin).min(1.0 + 2.0 * landing);
             let puffs = puffs.floor() as usize + usize::from(self.rng.f32() < puffs.fract());
             for _ in 0..puffs {
@@ -564,6 +564,7 @@ mod tests {
             energy,
             wall,
             thrown: Vec2::ZERO,
+            landing: 0.0,
         }
     }
 
@@ -659,6 +660,7 @@ mod tests {
                         energy: 1.5,
                         wall: 1.0,
                         thrown: Vec2::new(2.5, 0.0),
+                        landing: 0.0,
                     })
                     .collect::<Vec<_>>(),
             );
