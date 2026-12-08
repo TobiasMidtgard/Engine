@@ -3258,11 +3258,15 @@ fn decide(
             }
             if now < mind.wait_until && mind.state != AnimalState::Alert {
                 // Now and then a small step while grazing (a rooting boar shuffles on often).
-                let (often, step) = if species == Species::Boar {
+                let (mut often, step) = if species == Species::Boar {
                     (0.12, 1.4)
                 } else {
                     (0.04, 1.5)
                 };
+                // Standing its back to a gale, it hardly moves.
+                if weathered && w.weather.as_deref().is_some_and(crate::shelter::turns_tail) {
+                    often *= 0.2;
+                }
                 if mind.state == AnimalState::Graze
                     && mind.destination.is_none()
                     && mind.random() < often
