@@ -3103,13 +3103,18 @@ pub(crate) fn animal_think(
                 0.0
             };
             a.set("rest", lying);
-            // Hiding, it lies pressed flat too.
-            let flat_out = if mind.state == AnimalState::Hide {
+            // Hiding, it lies pressed flat too; so does a fox stalking a rabbit, frozen while
+            // the rabbit looks up (creeping on, it goes belly-low, where its body can).
+            let flat_out = if mind.state == AnimalState::Hide || mind.creep && still {
                 1.0
             } else {
                 lying
             };
             a.set("lie", flat_out);
+            let low = if mind.creep && !still { 1.0 } else { 0.0 };
+            if a.get("crouch") != low {
+                a.set("crouch", low);
+            }
             a.set(
                 "hide",
                 if mind.state == AnimalState::Hide {
