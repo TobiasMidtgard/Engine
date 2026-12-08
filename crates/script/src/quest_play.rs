@@ -39,13 +39,14 @@ pub fn save_state(world: &World) -> Json {
     let book = world.get_resource::<QuestBook>();
     let runs = book.map(|b| b.runs.clone()).unwrap_or_default();
     let hours = book.map_or(0.0, |b| b.hours);
+    let ahead = book.map_or(0.0, |b| b.ahead);
     let sw = world
         .get_resource::<StoryWorld>()
         .cloned()
         .unwrap_or_default();
     json!({
         "facts": facts,
-        "quests": { "runs": runs, "hours": hours },
+        "quests": { "runs": runs, "hours": hours, "ahead": ahead },
         "world": sw,
     })
 }
@@ -74,6 +75,7 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     let runs: BTreeMap<String, QuestRun> = serde_json::from_value(state["quests"]["runs"].clone())
         .map_err(|e| format!("quests: {e}"))?;
     let hours = state["quests"]["hours"].as_f64().unwrap_or(0.0);
+    let ahead = state["quests"]["ahead"].as_f64().unwrap_or(0.0);
     let sw: StoryWorld = serde_json::from_value(state["world"].clone()).unwrap_or_default();
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
@@ -81,6 +83,7 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
         let mut book = world.get_resource_or_insert_with(QuestBook::default);
         book.runs = runs;
         book.hours = hours;
+        book.ahead = ahead;
         book.events_out.clear();
         book.blocked.clear();
     }
@@ -839,9 +842,23 @@ pub struct PlayReport {
     pub explored: usize,
 }
 
+/// The planner is playing ways through (its waits move only the story's clock).
+#[derive(Resource)]
+pub(crate) struct Planning;
+
 /// Plays every way through quest `id` (up to `max_paths` ends) and puts the story back as it
 /// was.
 pub fn play(world: &mut World, id: &str, max_paths: usize) -> Result<Json, String> {
+    let nested = world.contains_resource::<Planning>();
+    world.insert_resource(Planning);
+    let out = play_ways(world, id, max_paths);
+    if !nested {
+        world.remove_resource::<Planning>();
+    }
+    out
+}
+
+fn play_ways(world: &mut World, id: &str, max_paths: usize) -> Result<Json, String> {
     let root = crate::scripts_root(world);
     world
         .get_resource_or_insert_with(QuestBook::default)

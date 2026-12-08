@@ -373,15 +373,27 @@ pub fn push_event(world: &mut World, ev: StoryEvent) {
 /// The game's hour count: the game's `GameClock` when it has one, else the quest book's own
 /// (game time × [`TIMESCALE`], plus waits).
 pub fn game_hours(world: &World) -> f64 {
+    let book = world.get_resource::<QuestBook>();
     match world.get_resource::<GameClock>() {
-        Some(c) => c.total_hours(),
-        None => world.get_resource::<QuestBook>().map_or(0.0, |b| b.hours),
+        Some(c) => c.total_hours() + book.map_or(0.0, |b| b.ahead),
+        None => book.map_or(0.0, |b| b.hours),
     }
 }
 
 /// Passes `hours` of game time: a wait on the game's clock (its modules catch up), or the quest
 /// book's own clock.
 pub fn wait_hours(world: &mut World, hours: f64) {
+    // The planner playing a way through: only the story's clock moves on (see QuestBook::ahead).
+    if world.contains_resource::<crate::quest_play::Planning>()
+        && world.contains_resource::<GameClock>()
+    {
+        if let Some(mut b) = world.get_resource_mut::<QuestBook>() {
+            b.hours += hours;
+            b.ahead += hours;
+            b.refresh_repeats();
+        }
+        return;
+    }
     if world.contains_resource::<GameClock>()
         && let Some(mut m) = world.get_resource_mut::<Messages<engine_world::WaitRequest>>()
     {
@@ -1160,9 +1172,9 @@ pub fn advance_clock(world: &mut World) {
         .map(GameClock::total_hours)
     {
         if let Some(mut book) = world.get_resource_mut::<QuestBook>()
-            && (book.hours - h).abs() > 1e-9
+            && (book.hours - h - book.ahead).abs() > 1e-9
         {
-            book.hours = h;
+            book.hours = h + book.ahead;
         }
         return;
     }

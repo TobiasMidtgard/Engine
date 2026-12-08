@@ -2091,6 +2091,11 @@ pub struct QuestBook {
     pub runs: BTreeMap<String, QuestRun>,
     /// The story's clock, game hours (until the lead's GameClock: game time × 30, and waits).
     pub hours: f64,
+    /// While the planner plays a quest through in a game with a GameClock: the hours its waits
+    /// moved the story's clock on past the game's, which doesn't move (the planner puts the
+    /// story back afterwards, and no module should catch up on a wait nobody waited).
+    #[serde(skip)]
+    pub ahead: f64,
     /// Events the quests made (quest_done, quest_failed, stage), sent after the tick.
     #[serde(skip)]
     pub events_out: Vec<StoryEvent>,

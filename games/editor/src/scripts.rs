@@ -11789,6 +11789,18 @@ fn grey_coat_shots(
     wide: (DVec3, DVec3),
     moments: Vec<LiveMoment>,
 ) -> ShotScript {
+    grey_coat_shots_in(dir, &GREY_PLACES, through, first, wide, moments)
+}
+
+/// [`grey_coat_shots`] with the tavern's places at `places`.
+fn grey_coat_shots_in(
+    dir: String,
+    places: &'static [(&'static str, [f64; 3], f64)],
+    through: &'static str,
+    first: &'static str,
+    wide: (DVec3, DVec3),
+    moments: Vec<LiveMoment>,
+) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
     let root = std::fs::canonicalize(&dir)
         .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
@@ -11796,7 +11808,7 @@ fn grey_coat_shots(
     let setup = {
         let root = root.clone();
         move |world: &mut World, editor: &mut Editor| {
-            story_courtyard(world, editor, &root, &GREY_PLACES);
+            story_courtyard(world, editor, &root, places);
         }
     };
     let go = |world: &mut World, _: &mut Editor| {
@@ -12003,6 +12015,94 @@ pub fn run_away_shots(dir: String) -> ShotScript {
     )
 }
 
+/// The live run keeping out of sight now (sneak.rs): (of a watch still to begin, waiting for
+/// them to look away, plans so far).
+fn sneaking(world: &World) -> Option<(bool, bool, u32)> {
+    let run = world.get_resource::<engine_script::live::LiveRun>()?;
+    let sn = run.sneak.as_ref()?;
+    (sn.plans > 0).then_some((
+        sn.ahead.is_some(),
+        sn.held.is_some() && !sn.gave_up,
+        sn.plans,
+    ))
+}
+
+/// The live run noted `text` at least `secs` ago (game seconds of the run).
+fn noted_since(world: &World, text: &str, secs: f64) -> bool {
+    world
+        .get_resource::<engine_script::live::LiveRun>()
+        .is_some_and(|r| {
+            r.log
+                .iter()
+                .rev()
+                .find(|l| l.text.contains(text))
+                .is_some_and(|l| r.clock - l.t >= secs)
+        })
+}
+
+/// High over the courtyard's back wall, looking down on both sides of it: the wardens' sight
+/// in the courtyard and the way round behind the wall.
+fn over_the_back(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(7.0, 27.0, -17.0), DVec3::new(2.0, 0.9, -2.5))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script sneak`: the run out the back of
+/// A Rat in the Cellar played live (round 34, research §39) in the sweep's courtyard. The
+/// player keeps out of the wardens' sight: round the end of the back wall to the back, out of
+/// the sight they will watch with once the player is there (a live run used to walk straight,
+/// through the wall), then on to the river. The way round is drawn green with the sight
+/// overlay (yellow while it waits for someone to look away). Run it from the repository's root.
+pub fn sneak_shots(dir: String) -> ShotScript {
+    let wide = (DVec3::new(7.0, 27.0, -17.0), DVec3::new(2.0, 0.9, -2.5));
+    let moments = vec![
+        LiveMoment {
+            name: "r34_01_round_the_wall_out_of_their_sight",
+            when: |w| {
+                sneaking(w).is_some_and(|(ahead, _, _)| ahead)
+                    && noted_since(w, "keeps out of sight of", 7.0)
+            },
+            camera: over_the_back,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r34_02_round_the_back_unseen",
+            when: |w| rat_stage(w, "ran") || rat_stage(w, "found") || rat_stage(w, "fire"),
+            camera: over_the_back,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r34_03_on_to_the_river",
+            when: |w| {
+                rat_stage(w, "ran") && noted_since(w, "keeps out of sight of", 4.0)
+                    || rat_stage(w, "fire")
+                    || rat_stage(w, "found")
+            },
+            camera: over_the_back,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r34_04_away_unseen",
+            when: |w| rat_stage(w, "fire") || rat_stage(w, "road") || rat_stage(w, "found"),
+            camera: over_the_back,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r34_05_what_the_run_did",
+            when: |_| true,
+            camera: over_the_back,
+            layout: story_layout,
+        },
+    ];
+    grey_coat_shots_in(
+        dir,
+        &FILM_PLACES,
+        "ran ➡ fire",
+        "r34_00_out_the_back",
+        wide,
+        moments,
+    )
+}
+
 /// The Valley opening laid out round the starter courtyard for the film shots: the tavern in
 /// the courtyard as for the live shots, the farm and its fold off to the west, and the Bell
 /// Road running south past Halfbell to the Burnt Mill (the real Valley is kilometres across;
@@ -12016,7 +12116,9 @@ const FILM_PLACES: [(&str, [f64; 3], f64); 30] = [
     ("tavern.common", [0.0, 0.88, 1.0], 6.0),
     ("tavern.door", [-1.5, 0.88, 6.0], 1.5),
     ("tavern.hearth", [2.6, 0.88, -0.4], 1.5),
-    ("tavern.back", [0.0, 0.88, -4.6], 2.0),
+    // Behind the courtyard's back wall, as the game's tavern walls hide its back from the door
+    // (in front of the wall, the wardens at the door saw the run out the back at once).
+    ("tavern.back", [1.0, 0.88, -9.0], 2.0),
     ("tavern.kitchen", [6.5, 0.88, 2.5], 2.0),
     ("tavern.rooms", [0.0, 3.6, 0.0], 5.0),
     ("tavern.cellar", [9.5, 0.88, -2.0], 2.5),

@@ -247,6 +247,7 @@ fn main() {
             Some("run_away") => scripts::run_away_shots(dir),
             Some("film") => scripts::film_shots(dir),
             Some("sweep") => scripts::sweep_shots(dir),
+            Some("sneak") => scripts::sneak_shots(dir),
             Some("graphs") => graphs::shots(dir),
             Some("grips") => grips::shots(dir),
             Some("graph_signals") => graphs::signals_shots(dir),

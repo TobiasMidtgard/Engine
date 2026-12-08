@@ -211,6 +211,35 @@ pub struct LiveRun {
     setters: BTreeMap<String, Vec<(String, u32)>>,
     /// The `.yarn` files read so far.
     yarn: HashMap<String, Compiled>,
+    /// Keeping out of sight on this move: a stage watches for the player and being seen isn't
+    /// the way (sneak.rs); when that was last looked into.
+    pub sneak: Option<Sneak>,
+    sneak_looked: Option<f64>,
+}
+
+/// A move made out of the watchers' sight: the way round now, and waiting for them to look away.
+#[derive(Clone, Debug, Default)]
+pub struct Sneak {
+    /// The way round from where the player was when it was planned (corners passed dropped).
+    pub route: crate::sneak::Route,
+    /// The straight line's length then (m).
+    pub straight: f64,
+    /// Since when it waits for the watchers to look away (run clock), and whether it gave up
+    /// waiting and went on in their sight.
+    pub held: Option<f64>,
+    pub gave_up: bool,
+    /// Who it keeps out of sight of.
+    pub of: Vec<String>,
+    /// They aren't watching yet: the stages the move goes to will set them watching (and the
+    /// way's next move goes to these).
+    pub ahead: Option<(Vec<String>, Vec<String>)>,
+    /// How often it was planned, and how long it waited all told (s).
+    pub plans: u32,
+    pub waited: f64,
+    /// Where it was planned to, when, and where the watchers stood and faced then.
+    to: DVec3,
+    planned: f64,
+    looks: Vec<(DVec3, DVec3)>,
 }
 
 /// A step's own state while it goes.
@@ -563,6 +592,19 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
             run.wanted.clear();
             run.wanted_nodes.clear();
             run.next += 1;
+            if let Some(sn) = run.sneak.take()
+                && sn.plans > 0
+            {
+                run.note(
+                    "ok",
+                    format!(
+                        "kept out of sight of {} ({} plans, waited {:.1} s)",
+                        sn.of.join(", "),
+                        sn.plans,
+                        sn.waited
+                    ),
+                );
+            }
         }
     }
     if holding {
@@ -665,6 +707,8 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
         let before = where_now(world, &quest);
         let steps = plan(world, run, &m.acts);
         run.steps = steps.into();
+        run.sneak = None;
+        run.sneak_looked = None;
         run.making = Some((label, before));
         run.waiting_since = None;
     }
@@ -1332,6 +1376,41 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
                 );
                 return Going::Done;
             }
+            // A stage watching for the player, and being seen not the way (its watch may begin
+            // a frame after the move), or one the move goes to that will: keep out of sight,
+            // the way round, not the straight line.
+            if run.sneak.is_none()
+                && run.sneak_looked.is_none_or(|t| run.clock - t >= 0.5)
+                && let Some((label, _)) = run.making.clone()
+            {
+                run.sneak_looked = Some(run.clock);
+                let (from, to) = move_ends(&label);
+                if crate::sneak::wanted(world, &quest, &from, &to) {
+                    run.sneak = Some(Sneak::default());
+                } else if let Some(next) = run.moves.get(run.next + 1) {
+                    let (_, then) = move_ends(next);
+                    if !crate::sneak::watchers_ahead(world, &quest, &to, &then).is_empty() {
+                        run.sneak = Some(Sneak {
+                            ahead: Some((to, then)),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            if let Some(sn) = &run.sneak {
+                let ws = match &sn.ahead {
+                    Some((to, then)) => crate::sneak::watchers_ahead(world, &quest, to, then),
+                    None => crate::sneak::watchers(world, &quest),
+                };
+                if !ws.is_empty() {
+                    let way = Way {
+                        at,
+                        to,
+                        near: *near,
+                    };
+                    return sneak_on(world, run, st, &ws, way, target, dt);
+                }
+            }
             // Stuck: no nearer for a while (a wall, a door): put there.
             match st.mark {
                 Some((was, since)) if run.clock - since > STUCK_SECS => {
@@ -1625,6 +1704,167 @@ fn put_near(world: &mut World, to: DVec3, near: f64) {
         DVec3::new(0.6, 0.0, 0.0)
     };
     teleport_player(world, DVec3::new(to.x + back.x, to.y, to.z + back.z));
+}
+
+/// Where a step walks: from where the player is, to where, and how near is there.
+#[derive(Clone, Copy)]
+struct Way {
+    at: DVec3,
+    to: DVec3,
+    near: f64,
+}
+
+/// One frame of a walk that keeps out of the watchers' sight (sneak.rs): along the way round,
+/// planned again when they move or turn; standing still while the stretch ahead is in their
+/// view and here isn't, for at most [`crate::sneak::HOLD_S`], then on regardless.
+fn sneak_on(
+    world: &mut World,
+    run: &mut LiveRun,
+    st: &mut StepState,
+    ws: &[crate::sneak::Watcher],
+    way: Way,
+    target: &str,
+    dt: f64,
+) -> Going {
+    use crate::sneak::{HOLD_S, REPLAN_S, route, seen_by};
+    let Way { at, to, near } = way;
+    let Some(mut sn) = run.sneak.take() else {
+        return Going::On;
+    };
+    let me = player(world);
+    // To a place, anywhere well inside it will do: its middle may be in their sight, a side of
+    // it not.
+    let reach = world
+        .get_resource::<crate::quest_world::StoryWorld>()
+        .and_then(|w| w.place(target))
+        .map(|p| f64::from(p.radius) - 0.4)
+        .filter(|r| *r > near)
+        .unwrap_or(near);
+    if flat(to - at).length() <= reach
+        && sn.route.points.len() <= 1
+        && sn.plans > 0
+        && flat(sn.route.points.first().copied().unwrap_or(to) - at).length() < 0.3
+    {
+        run.sneak = Some(sn);
+        return Going::Done;
+    }
+    let turned = sn.looks.len() != ws.len()
+        || sn
+            .looks
+            .iter()
+            .zip(ws)
+            .any(|(&(a, f), w)| flat(a - w.at).length() > 0.5 || f.dot(w.facing) < 0.995);
+    if sn.plans == 0
+        || sn.route.points.is_empty()
+        || flat(sn.to - to).length() > 0.5
+        || (turned && run.clock - sn.planned >= REPLAN_S)
+    {
+        sn.route = route(world, at, to, reach, ws, me);
+        // The straight line to where the way round ends (a place's side, maybe, not its middle).
+        sn.straight = flat(sn.route.points.last().copied().unwrap_or(to) - at).length();
+        sn.to = to;
+        sn.planned = run.clock;
+        sn.looks = ws.iter().map(|w| (w.at, w.facing)).collect();
+        sn.of = ws.iter().map(|w| w.name.clone()).collect();
+        sn.of.dedup();
+        sn.plans += 1;
+        if sn.plans == 1 {
+            let r = &sn.route;
+            run.note(
+                "note",
+                format!(
+                    "keeps out of sight of {}{}: a way round {:.0} m (straight {:.0} m){}",
+                    sn.of.join(", "),
+                    match &sn.ahead {
+                        Some((to, _)) =>
+                            format!(", who will watch once it is in {}", to.join(" + ")),
+                        None => String::new(),
+                    },
+                    r.length,
+                    sn.straight,
+                    if r.seen_m > 0.5 {
+                        format!(", {:.0} m of it in their sight", r.seen_m)
+                    } else {
+                        String::new()
+                    }
+                ),
+            );
+        }
+    }
+    // Corners reached.
+    while sn.route.points.len() > 1 && flat(sn.route.points[0] - at).length() < 0.6 {
+        sn.route.points.remove(0);
+    }
+    let next = sn.route.points.first().copied().unwrap_or(to);
+    // The stretch this frame walks (at least 2 m): in someone's view, and here not? Wait.
+    let d = flat(next - at);
+    let ahead = (GLIDE_MPS * dt * run.speed).max(2.0).min(d.length());
+    let dir = d.normalize_or_zero();
+    let samples = (ahead / 0.5).ceil().max(1.0) as usize;
+    let mut in_view: Vec<String> = Vec::new();
+    for k in 1..=samples {
+        for who in seen_by(world, ws, at + dir * ahead * k as f64 / samples as f64, me) {
+            if !in_view.contains(&who) {
+                in_view.push(who);
+            }
+        }
+    }
+    let blocked = !in_view.is_empty() && seen_by(world, ws, at, me).is_empty();
+    if blocked && !sn.gave_up {
+        let since = *sn.held.get_or_insert(run.clock);
+        if since == run.clock {
+            run.note(
+                "note",
+                format!("waits for {} to look away", in_view.join(", ")),
+            );
+        }
+        if run.clock - since < HOLD_S {
+            sn.waited += dt;
+            st.mark = Some((at, run.clock));
+            run.sneak = Some(sn);
+            return Going::On;
+        }
+        sn.gave_up = true;
+        run.note(
+            "note",
+            format!(
+                "{} still look this way after {HOLD_S:.0} s: goes on in their sight",
+                in_view.join(", ")
+            ),
+        );
+    } else if !blocked {
+        if let Some(since) = sn.held.take()
+            && !sn.gave_up
+        {
+            run.note(
+                "note",
+                format!("the way is clear after {:.1} s: goes on", run.clock - since),
+            );
+        }
+        sn.gave_up = false;
+    }
+    // Stuck: no further for a while (a wall the plan missed): put there.
+    match st.mark {
+        Some((was, since)) if run.clock - since > STUCK_SECS => {
+            if flat(at - was).length() < 0.5 {
+                put_near(world, to, near);
+                run.note(
+                    "note",
+                    format!("stuck keeping out of sight on the way to {target}: put there"),
+                );
+                run.sneak = Some(sn);
+                return Going::Done;
+            }
+            st.mark = Some((at, run.clock));
+        }
+        None => st.mark = Some((at, run.clock)),
+        _ => {}
+    }
+    // To the corner itself (the last may be the target's or a spot near it out of sight; the
+    // step is done once within `near` of the target, wherever).
+    walk_toward(world, next, 0.2, dt * run.speed, run.speed >= HURRY);
+    run.sneak = Some(sn);
+    Going::On
 }
 
 /// One frame's walk toward `to`: the player's stick (`MoveIntent`, the movement module's),

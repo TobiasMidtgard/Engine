@@ -371,6 +371,7 @@ pub mod quest_world;
 pub mod rewind;
 mod runtime;
 pub mod scenes;
+pub mod sneak;
 pub mod spots;
 pub mod state_board;
 pub mod states;

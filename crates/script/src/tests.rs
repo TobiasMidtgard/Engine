@@ -9022,6 +9022,413 @@ fn a_watch_says_spotted_when_they_see_the_player_and_steps_wait_after() {
     assert!(log.contains("Guard sees the player (g.watch)"), "{log}");
 }
 
+/// A yard with a gate 30 m off, and someone watching it: being seen fails the quest, getting to
+/// the gate unseen completes it.
+const SNEAK_QUEST: &str = r#"{
+  "id": "sneaky",
+  "title": "Sneaky",
+  "stages": [
+    { "id": "out",
+      "do": [
+        { "spawn": "Guard 1", "at": [-3, 0, -15] },
+        { "spawn": "Guard 2", "at": [3, 0, -15] },
+        { "watch": "Guard*", "name": "g.watch", "range": 10 }
+      ],
+      "objectives": [{ "text": "Get to the gate unseen", "at": "gate" }],
+      "next": [
+        { "to": "caught", "when": "happened(\"spotted\", \"g.watch\")" },
+        { "to": "away", "when": "inside(\"gate\")" }
+      ] },
+    { "id": "caught", "fail": true },
+    { "id": "away", "complete": true }
+  ]
+}"#;
+
+const SNEAK_YARD: &str = r#"{ "places": [
+  { "id": "gate", "name": "the gate", "kind": "gate", "at": [0, 0, -30], "radius": 2 }
+]}"#;
+
+/// The yard (SNEAK_QUEST, with `quest` for its stage's `do`), a player at the origin, and the
+/// way that gets away played live at speed 4.
+fn sneak_yard(quest: &str) -> (Folder, App, Entity) {
+    let folder = Folder::new();
+    folder.write("quests/sneaky.quest", quest);
+    folder.write("places/yard.places", SNEAK_YARD);
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::default(),
+            engine_world::Interactor,
+        ))
+        .id();
+    app.update_n(2);
+    let ways = call_api(&mut app.world, "story.play", json!({"quest": "sneaky"})).unwrap();
+    let way = ways["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|p| p["moves"].to_string().contains("out ➡ away"))
+        .unwrap_or_else(|| panic!("no way gets away: {ways:#}"));
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "sneaky", "way": way, "speed": 4}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    (folder, app, player)
+}
+
+fn live_log(app: &mut App) -> Vec<String> {
+    call_api(&mut app.world, "story.live", json!({})).unwrap()["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            format!(
+                "{} {}",
+                l["kind"].as_str().unwrap(),
+                l["text"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+/// A live run gets past a watch unseen, as a player would: the straight way to the gate runs
+/// in front of two guards, so it goes round, out of their sight the whole way, and the quest
+/// takes the exit for getting away, not the one for being seen.
+#[test]
+fn a_live_run_keeps_out_of_sight_of_a_watch() {
+    let (_folder, mut app, player) = sneak_yard(SNEAK_QUEST);
+    let mut frames = 0;
+    let mut widest: f64 = 0.0;
+    let mut seen_at = Vec::new();
+    let mut straight_seen = false;
+    loop {
+        app.update_n(1);
+        frames += 1;
+        let at = app.world.get::<Transform>(player).unwrap().translation;
+        widest = widest.max(at.x.abs());
+        let ws = crate::sneak::watchers(&mut app.world, "sneaky");
+        let me = Some(player);
+        if !ws.is_empty() {
+            straight_seen |= ws
+                .iter()
+                .all(|w| crate::sneak::sees(&app.world, w, DVec3::new(0.0, 0.0, -20.0), me));
+            if !crate::sneak::seen_by(&app.world, &ws, at, me).is_empty() {
+                seen_at.push(at);
+            }
+        }
+        let s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+        if s["playing"] != json!(true) {
+            assert!(s["failure"].is_null(), "{s:#}");
+            break;
+        }
+        assert!(frames < 30 * 120, "{s:#}");
+    }
+    let log = live_log(&mut app);
+    let has = |want: &str| log.iter().any(|l| l.contains(want));
+    assert_eq!(quest(&mut app, "sneaky")["state"], "completed", "{log:#?}");
+    assert!(
+        straight_seen,
+        "the straight way should be in both guards' sight"
+    );
+    assert!(seen_at.is_empty(), "seen at {seen_at:?}: {log:#?}");
+    assert!(
+        has("keeps out of sight of Guard 1, Guard 2: a way round"),
+        "{log:#?}"
+    );
+    assert!(has("kept out of sight of Guard 1, Guard 2"), "{log:#?}");
+    assert!(!has("put there"), "{log:#?}");
+    // Round them, beyond their 10 m: well out to one side.
+    assert!(widest > 8.0, "{widest}");
+}
+
+/// Where the last stretch is in someone's sight, a live run waits out of it for them to look
+/// away (the way drawn yellow while it waits), then goes on once they have: here a lookout
+/// stands 8 m short of the gate, facing it, and turns round while the player waits.
+#[test]
+fn a_live_run_waits_for_a_lookout_to_look_away() {
+    use engine_debug::{DebugDraw, DepthMode};
+    let quest_text = SNEAK_QUEST.replace(
+        r#"{ "spawn": "Guard 1", "at": [-3, 0, -15] },
+        { "spawn": "Guard 2", "at": [3, 0, -15] },
+        { "watch": "Guard*", "name": "g.watch", "range": 10 }"#,
+        r#"{ "spawn": "Lookout", "at": [0, 0, -22] },
+        { "watch": "Lookout", "name": "g.watch", "range": 12 }"#,
+    );
+    assert!(quest_text.contains("Lookout"));
+    let (_folder, mut app, player) = sneak_yard(&quest_text);
+    app.world.insert_resource(crate::ScriptGizmos {
+        show: true,
+        ..Default::default()
+    });
+    app.world.insert_resource(DebugDraw::default());
+    let drawn = |app: &mut App| {
+        app.world.resource_mut::<DebugDraw>().clear();
+        crate::quest_sight::draw_sight(&mut app.world);
+        app.world
+            .resource::<DebugDraw>()
+            .lines(DepthMode::Tested)
+            .map(|l| l.color)
+            .collect::<Vec<_>>()
+    };
+    let green = |c: &[f32; 4]| c[1] > 0.9 && c[0] < 0.5;
+    let yellow = |c: &[f32; 4]| c[0] > 0.9 && c[1] > 0.8 && c[2] < 0.3;
+    let mut frames = 0;
+    let mut saw_green = false;
+    // Until it waits.
+    loop {
+        app.update_n(1);
+        frames += 1;
+        saw_green |= drawn(&mut app).iter().any(green);
+        if live_log(&mut app)
+            .iter()
+            .any(|l| l.contains("waits for Lookout to look away"))
+        {
+            break;
+        }
+        let s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+        assert!(s["playing"] == json!(true), "{s:#}");
+        assert!(frames < 30 * 60, "{:#?}", live_log(&mut app));
+    }
+    assert!(saw_green, "the way round is drawn green");
+    // Waiting: still, out of sight, the way drawn yellow.
+    let held_at = app.world.get::<Transform>(player).unwrap().translation;
+    app.update_n(30);
+    let at = app.world.get::<Transform>(player).unwrap().translation;
+    assert!((at - held_at).length() < 0.05, "{held_at} -> {at}");
+    assert_eq!(stages(&app, "sneaky"), vec!["out".to_string()]);
+    assert!(
+        drawn(&mut app).iter().any(yellow),
+        "waiting is drawn yellow"
+    );
+    // Behind the lookout's gate, beyond their 12 m.
+    assert!((at - DVec3::new(0.0, 0.0, -22.0)).length() > 11.0, "{at}");
+    // They turn round: on it goes, to the gate.
+    let lookout = crate::story::named(&mut app.world, "Lookout").unwrap();
+    app.world.get_mut::<Transform>(lookout).unwrap().rotation =
+        engine_core::math::Quat::from_rotation_y(std::f32::consts::PI);
+    loop {
+        app.update_n(1);
+        frames += 1;
+        let s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+        if s["playing"] != json!(true) {
+            assert!(s["failure"].is_null(), "{s:#}");
+            break;
+        }
+        assert!(frames < 30 * 120, "{s:#}");
+    }
+    let log = live_log(&mut app);
+    let has = |want: &str| log.iter().any(|l| l.contains(want));
+    assert_eq!(quest(&mut app, "sneaky")["state"], "completed", "{log:#?}");
+    assert!(has("the way is clear after"), "{log:#?}");
+    assert!(!has("goes on in their sight"), "{log:#?}");
+}
+
+/// In a game with a clock (engine_world's GameClock), the planner's "wait until 18 o'clock"
+/// moves the story's clock on while it plays, so a stage waiting for the evening moves on (the
+/// game's clock only jumps a frame later, and the planner runs no frames); afterwards the
+/// game's clock is where it was, with no wait left for it to make.
+#[test]
+fn the_planner_waits_for_the_hour_without_moving_the_game_clock() {
+    let folder = Folder::new();
+    folder.write(
+        "quests/evening.quest",
+        r#"{
+  "id": "evening",
+  "title": "Evening",
+  "stages": [
+    { "id": "day", "next": [{ "to": "evening", "when": "hour() >= 18" }] },
+    { "id": "evening", "complete": true }
+  ]
+}"#,
+    );
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::WaitRequest>();
+    app.world
+        .insert_resource(engine_world::GameClock::default());
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.update_n(2);
+    let before = app.world.resource::<engine_world::GameClock>().seconds;
+    let ways = call_api(&mut app.world, "story.play", json!({"quest": "evening"})).unwrap();
+    assert_eq!(ways["ends"]["completed"], 1, "{ways:#}");
+    assert!(
+        ways["paths"]
+            .to_string()
+            .contains("wait until 18.0 o'clock"),
+        "{ways:#}"
+    );
+    assert_eq!(
+        app.world.resource::<engine_world::GameClock>().seconds,
+        before
+    );
+    assert!(
+        app.world
+            .resource::<Messages<engine_world::WaitRequest>>()
+            .is_empty()
+    );
+    assert_eq!(app.world.resource::<crate::story::QuestBook>().ahead, 0.0);
+    let hour = crate::quest_world::game_hours(&app.world).rem_euclid(24.0);
+    assert!((hour - 8.0).abs() < 0.01, "{hour}");
+}
+
+/// Out the back while they wait at the door: the watch begins once the player is round the
+/// back, and seeing them then takes the quest another way.
+const SLIP_QUEST: &str = r#"{
+  "id": "slip",
+  "title": "Slip",
+  "stages": [
+    { "id": "door",
+      "do": [{ "spawn": "Guard", "at": [0, 0, -15] }],
+      "objectives": [{ "text": "Round the back", "at": "back" }],
+      "next": [{ "to": "ran", "when": "inside(\"back\")" }] },
+    { "id": "ran",
+      "do": [{ "watch": "Guard", "name": "g.watch", "range": 10 }],
+      "objectives": [{ "text": "Away", "at": "gate" }],
+      "next": [
+        { "to": "caught", "when": "happened(\"spotted\", \"g.watch\")" },
+        { "to": "away", "when": "inside(\"gate\")" }
+      ] },
+    { "id": "caught", "fail": true },
+    { "id": "away", "complete": true }
+  ]
+}"#;
+
+/// A move into a stage that will watch keeps out of the sight they will have: here the back
+/// is in front of the guard, so the player waits short of it, out of their view, until they
+/// look away, and only then steps in; the watch begins with nobody in sight, and the way goes
+/// on to the gate.
+#[test]
+fn a_live_run_keeps_out_of_sight_before_a_watch_begins() {
+    use engine_core::math::Quat;
+    let folder = Folder::new();
+    folder.write("quests/slip.quest", SLIP_QUEST);
+    folder.write(
+        "places/yard.places",
+        r#"{ "places": [
+  { "id": "back", "name": "the back", "kind": "yard", "at": [0, 0, -7], "radius": 2 },
+  { "id": "gate", "name": "the gate", "kind": "gate", "at": [0, 0, 8], "radius": 2 }
+]}"#,
+    );
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::StoryEvent>();
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::default(),
+            engine_world::Interactor,
+        ))
+        .id();
+    app.update_n(2);
+    let ways = call_api(&mut app.world, "story.play", json!({"quest": "slip"})).unwrap();
+    let way = ways["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|p| p["moves"].to_string().contains("ran ➡ away"))
+        .unwrap_or_else(|| panic!("{ways:#}"));
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "slip", "way": way, "speed": 4}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let mut frames = 0;
+    // The guard faces the way the player comes (their back is the way to the gate).
+    let guard = loop {
+        app.update_n(1);
+        frames += 1;
+        if let Some(g) = crate::story::named(&mut app.world, "Guard") {
+            break g;
+        }
+        assert!(frames < 30, "no guard");
+    };
+    app.world.get_mut::<Transform>(guard).unwrap().rotation =
+        Quat::from_rotation_y(std::f32::consts::PI);
+    loop {
+        app.update_n(1);
+        frames += 1;
+        if live_log(&mut app)
+            .iter()
+            .any(|l| l.contains("waits for Guard to look away"))
+        {
+            break;
+        }
+        let s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+        assert!(s["playing"] == json!(true), "{s:#}");
+        assert!(frames < 30 * 60, "{:#?}", live_log(&mut app));
+    }
+    app.update_n(30);
+    let at = app.world.get::<Transform>(player).unwrap().translation;
+    assert_eq!(stages(&app, "slip"), vec!["door".to_string()]);
+    // Short of the back, out of the view they will have.
+    assert!(at.z > -6.0, "{at}");
+    // They look away: round the back, and on to the gate unseen.
+    app.world.get_mut::<Transform>(guard).unwrap().rotation = Quat::IDENTITY;
+    loop {
+        app.update_n(1);
+        frames += 1;
+        let s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+        if s["playing"] != json!(true) {
+            assert!(s["failure"].is_null(), "{s:#}");
+            break;
+        }
+        assert!(frames < 30 * 120, "{s:#}");
+    }
+    let log = live_log(&mut app);
+    let has = |want: &str| log.iter().any(|l| l.contains(want));
+    assert_eq!(quest(&mut app, "slip")["state"], "completed", "{log:#?}");
+    assert!(
+        has("keeps out of sight of Guard, who will watch once it is in ran"),
+        "{log:#?}"
+    );
+    assert!(has("the way is clear after"), "{log:#?}");
+    assert!(has("ok ran ➡ away"), "{log:#?}");
+}
+
+/// The way round a watch: out of their sight (by the story's own rule) where it can be, the
+/// straight line with nobody watching, and as short as the ground allows.
+#[test]
+fn the_way_round_a_watch_stays_out_of_their_sight() {
+    use crate::sneak::{Watcher, route, sees};
+    let world = World::new();
+    let e = Entity::PLACEHOLDER;
+    let w = Watcher {
+        e,
+        name: "Guard".into(),
+        at: DVec3::new(0.0, 0.0, -10.0),
+        facing: DVec3::new(0.0, 0.0, 1.0),
+        range: 8.0,
+    };
+    let (from, to) = (DVec3::ZERO, DVec3::new(0.0, 0.0, -20.0));
+    // Nobody watching: straight.
+    let r = route(&world, from, to, 0.0, &[], None);
+    assert_eq!(r.points, vec![to]);
+    assert!((r.length - 20.0).abs() < 1e-9);
+    // Facing the player: round, outside their 8 m, never in sight.
+    let r = route(&world, from, to, 0.0, std::slice::from_ref(&w), None);
+    assert!(sees(&world, &w, DVec3::new(0.0, 0.0, -5.0), None));
+    assert_eq!(*r.points.last().unwrap(), to);
+    assert!(r.seen_m < 0.01, "{r:?}");
+    assert!(r.length > 22.0 && r.length < 45.0, "{r:?}");
+    let mut prev = from;
+    for &p in &r.points {
+        for k in 0..=40 {
+            let q = prev.lerp(p, k as f64 / 40.0);
+            assert!(!sees(&world, &w, q, None), "seen at {q} on {r:?}");
+        }
+        prev = p;
+    }
+}
+
 /// A Rat in the Cellar's hand-over played live: the player hands Kit's case to the grey coats
 /// at the door, they thank them and leave down the river road (Grey coat 2 looking back on
 /// the way), and the fire waits until they are gone, out of the player's sight; in this world

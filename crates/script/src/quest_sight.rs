@@ -685,6 +685,8 @@ const SEES: engine_debug::Color = [1.0, 0.12, 0.1, 1.0];
 const GOING: engine_debug::Color = [0.25, 0.85, 1.0, 1.0];
 const HELD: engine_debug::Color = [1.0, 0.9, 0.15, 1.0];
 const FREE: engine_debug::Color = [0.6, 0.62, 0.66, 1.0];
+/// A live run's way round out of the watchers' sight (yellow, [`HELD`], while it waits).
+const SNEAK: engine_debug::Color = [0.3, 1.0, 0.45, 1.0];
 
 /// Where someone's feet and the top of their head are: a capsule body is centred on them (the
 /// editor's stand-ins); anyone else stands on their position, 1.8 m tall.
@@ -710,11 +712,13 @@ pub fn sight_to_draw(
     show: Option<Res<ShowSight>>,
     sw: Option<Res<StoryWorld>>,
     debug: Option<Res<engine_debug::DebugDraw>>,
+    live: Option<Res<crate::live::LiveRun>>,
 ) -> bool {
     gizmos.is_some_and(|g| g.all())
         && show.is_none_or(|s| s.0)
         && debug.is_some()
-        && sw.is_some_and(|w| !w.watches.is_empty() || !w.leaving.is_empty())
+        && (sw.is_some_and(|w| !w.watches.is_empty() || !w.leaving.is_empty())
+            || live.is_some_and(|r| r.playing && r.sneak.is_some()))
 }
 
 /// Draws the story's sight for this frame (see [`ShowSight`]).
@@ -734,7 +738,37 @@ pub fn draw_sight(world: &mut World) {
     else {
         return;
     };
-    if watches.is_empty() && leaving.is_empty() {
+    // A live run keeping out of sight: its way round, and whether it waits; for a watch still
+    // to begin, the people who will watch (drawn as watching already: their view is what the
+    // way keeps out of).
+    let live = world.get_resource::<crate::live::LiveRun>().and_then(|r| {
+        let sn = r.sneak.as_ref()?;
+        (r.playing && !sn.route.points.is_empty()).then(|| {
+            (
+                sn.route.points.clone(),
+                sn.held.is_some() && !sn.gave_up,
+                r.quest.clone(),
+                sn.ahead.clone(),
+            )
+        })
+    });
+    let mut views: Vec<(String, f64, bool)> = watches
+        .iter()
+        .map(|st| {
+            let range = st
+                .action
+                .get("range")
+                .and_then(Json::as_f64)
+                .unwrap_or(WATCH_M);
+            (st.name.clone(), range, true)
+        })
+        .collect();
+    if let Some((_, _, quest, Some((to, then)))) = &live {
+        for w in crate::sneak::watchers_ahead(world, quest, to, then) {
+            views.push((w.name, w.range, false));
+        }
+    }
+    if views.is_empty() && leaving.is_empty() {
         return;
     }
     // The player's chest, for arrows to them.
@@ -758,25 +792,21 @@ pub fn draw_sight(world: &mut World) {
     };
     let up = DVec3::Y * LIFT;
     let mut drawn: Vec<String> = Vec::new();
-    for st in &watches {
-        if drawn.contains(&st.name) {
+    for (name, range, watching) in &views {
+        if drawn.contains(name) {
             continue;
         }
-        drawn.push(st.name.clone());
-        let Some(e) = named(world, &st.name) else {
+        drawn.push(name.clone());
+        let Some(e) = named(world, name) else {
             continue;
         };
         let Some(at) = pos_of(world, e) else {
             continue;
         };
-        let range = st
-            .action
-            .get("range")
-            .and_then(Json::as_f64)
-            .unwrap_or(WATCH_M);
+        let range = *range;
         let rot = crate::cutscene::world_pose(world, e).map_or(Quat::IDENTITY, |t| t.rotation);
         let fwd = (rot * -Vec3::Z).as_dvec3().with_y(0.0).normalize_or_zero();
-        let sees = sees_player(world, e, range);
+        let sees = *watching && sees_player(world, e, range);
         let c = if sees { SEES } else { WATCHING };
         let (feet, top) = feet_and_top(world, e, at);
         // About Y by `a`: the edges of what is ahead of them, and the arc at their range.
@@ -813,6 +843,27 @@ pub fn draw_sight(world: &mut World) {
                 SEES,
                 DepthMode::OnTop,
             ));
+        }
+    }
+    // A live run keeping out of sight: its way round from the player, corner by corner.
+    if let Some((points, waiting, _, _)) = live
+        && let Some(at) = player(world).and_then(|p| pos_of(world, p))
+    {
+        let c = if waiting { HELD } else { SNEAK };
+        let mut prev = at + up;
+        for q in points {
+            let q = q + up;
+            bold(prev, q, c, &mut shapes);
+            shapes.push((
+                DebugShape::Circle {
+                    center: q,
+                    normal: Vec3::Y,
+                    radius: 0.25,
+                },
+                c,
+                DepthMode::Tested,
+            ));
+            prev = q;
         }
     }
     for l in &leaving {
