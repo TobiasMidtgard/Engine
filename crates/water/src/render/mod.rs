@@ -1441,6 +1441,8 @@ impl WaterFeature {
                 tex(14, wgpu::TextureSampleType::Float { filterable: true }),
                 tex(15, wgpu::TextureSampleType::Float { filterable: true }),
                 tex(16, wgpu::TextureSampleType::Float { filterable: true }),
+                tex(17, wgpu::TextureSampleType::Float { filterable: true }),
+                tex(18, wgpu::TextureSampleType::Float { filterable: true }),
             ],
         });
         let group2_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -3304,6 +3306,14 @@ impl RenderFeature for WaterFeature {
                     wgpu::BindGroupEntry {
                         binding: 16,
                         resource: wgpu::BindingResource::TextureView(gpu.swash.view_d()),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 17,
+                        resource: wgpu::BindingResource::TextureView(gpu.swash.view_e()),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 18,
+                        resource: wgpu::BindingResource::TextureView(gpu.swash.view_f()),
                     },
                 ],
             });
