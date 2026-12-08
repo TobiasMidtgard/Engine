@@ -847,7 +847,7 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
-            name: "60_gilt_menu",
+            name: "59b_gilt_menu",
             // The same dawn by the fold with Esc pressed: the gilt menu beside the HUD.
             enter: |w| {
                 let _ = engine_ui::screens::show(w, "pause", &json!({}));
