@@ -1528,8 +1528,11 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let short = 1.0 - smoothstep(CURL_ROLLS_FULL_M, CURL_ROLLS_FROM_M, long);
     // (The white a bore leaves behind it settles at about 0.4: `old` 0.48 behind a front that
     // has long been a roll. A hand-over that was whole only from 0.6 left every roll a quarter
-    // wall, a slab with a steep face.)
-    let there = grid_fade(uv) * sw.w * (1.0 - smoothstep(0.15, 0.4, old) * short);
+    // wall, a slab with a steep face. And a roll that has run on for a second has a front a
+    // meter long again in the cells: once the white behind it has settled it is the roll
+    // whatever its length, or the roll near the beach stands upright like a kerb.)
+    let rolls = max(smoothstep(0.15, 0.4, old) * short, smoothstep(0.36, 0.45, e.x));
+    let there = grid_fade(uv) * sw.w * (1.0 - rolls);
     let wall = saturate(f.w * 2.0) * stand * there;
     if (wall <= 0.0) { return out; }
     // The water is clear over the whole of the front, also at its ends along the crest where
