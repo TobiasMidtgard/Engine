@@ -122,6 +122,9 @@ pub struct PanelData {
     pub profiling: bool,
     /// Prevailing wind, m/s, and whether a [`WindOverride`] sets it.
     pub wind: Option<(f32, bool)>,
+    /// Wild flora drawn: plants and triangles (the foliage module's `foliage.flora_*`
+    /// metrics).
+    pub flora: Option<(f64, f64)>,
 }
 
 impl PanelData {
@@ -151,6 +154,10 @@ impl PanelData {
             data.gpu_ms = diag.get("render.gpu_ms");
             data.gpu_memory_mb = diag.get("render.gpu_memory_mb");
             data.ram_mb = diag.get(engine_core::diagnostics::PROCESS_RAM_MB);
+            data.flora = diag
+                .get("foliage.flora_plants")
+                .zip(diag.get("foliage.flora_triangles"))
+                .filter(|(plants, _)| *plants > 0.0);
             for (name, value) in &diag.metrics {
                 if let Some(pass) = name.strip_prefix("render.gpu.") {
                     data.gpu_passes.push((pass.to_string(), *value));
@@ -457,6 +464,15 @@ pub fn build_panel(data: &PanelData, width: u32, height: u32, scale: u32) -> Vec
             String::new()
         };
         lines.push((format!("cells {loaded}/{all} loaded{waiting}"), DIM));
+    }
+    if let Some((plants, triangles)) = data.flora {
+        lines.push((
+            format!(
+                "wild flora {plants:.0} plants, {:.2} M triangles",
+                triangles / 1e6
+            ),
+            DIM,
+        ));
     }
     if let Some((speed, set)) = data.wind {
         let source = if set {
@@ -826,6 +842,7 @@ mod tests {
             cores: Some(1.4),
             profiling: true,
             wind: Some((19.0, true)),
+            flora: Some((5200.0, 2.1e6)),
         };
         let verts = build_panel(&data, 2560, 1440, auto_scale(1440));
         assert!(!verts.is_empty());
