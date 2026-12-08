@@ -908,6 +908,11 @@ pub struct RenderSettings {
     /// the sun and not a white dot (`sun_glare` in post.wgsl). Fades as trees, clouds or mist
     /// cover the disc. 1 is the eye's full glare, 0 none.
     pub sun_glare: f32,
+    /// Lamps' glare: the halo the eye scatters round a lantern, candle or torch, from the light
+    /// it sends to the eye (`crate::lamp_glare`), so at night a lamp glows in the dark round it
+    /// rather than showing as a dull dot; by day the same lamp's halo is too faint to show.
+    /// Hidden lamps (behind a wall, a shutter) have none. 1 is the eye's full glare, 0 none.
+    pub lamp_glare: f32,
     pub saturation: f32,
     pub contrast: f32,
     pub vignette: f32,
@@ -1216,6 +1221,7 @@ impl Default for RenderSettings {
             bloom_intensity: 0.04,
             bloom_limit: 64.0,
             sun_glare: 0.04,
+            lamp_glare: 0.04,
             saturation: 1.05,
             contrast: 1.0,
             vignette: 0.2,
@@ -1650,6 +1656,7 @@ impl RenderSettings {
         self.film_grain = 0.0;
         self.white_balance = 0.0;
         self.bloom_intensity = 0.0;
+        self.lamp_glare = 0.0;
         self.night_desaturation = 0.0;
         self
     }

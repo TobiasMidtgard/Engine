@@ -85,6 +85,7 @@ pub mod image_cache;
 mod impostor;
 mod inline_materials;
 pub mod interiors;
+pub mod lamp_glare;
 pub mod lamp_shadows;
 mod lens;
 pub mod local_exposure;

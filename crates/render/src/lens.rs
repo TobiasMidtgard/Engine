@@ -16,6 +16,8 @@ pub(crate) struct LensEffects {
     motion_blur: Option<MotionBlurPass>,
     /// The second full-res HDR image the passes ping-pong with `targets.hdr`.
     scratch: Option<Tex>,
+    /// Lamps' glare (`crate::lamp_glare`), made the first time a lamp glares.
+    glare: Option<crate::lamp_glare::LampGlarePass>,
 }
 
 impl LensEffects {
@@ -94,6 +96,24 @@ impl LensEffects {
             .get_or_insert_with(|| MotionBlurPass::new(shared));
         pass.encode(shared, targets, encoder, view, settings, real_dt, &scratch);
         self.copy_back(encoder, targets);
+    }
+
+    /// Draw the eye's glare round the brightest lamps (`crate::lamp_glare`) into the image
+    /// bloom and tonemapping read. Runs after motion blur, before bloom.
+    pub fn encode_lamp_glare(
+        &mut self,
+        shared: &GpuShared,
+        targets: &Targets,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &ViewData,
+        lamps: &[crate::lamp_glare::GlareLamp],
+    ) {
+        if lamps.is_empty() {
+            return;
+        }
+        self.glare
+            .get_or_insert_with(|| crate::lamp_glare::LampGlarePass::new(shared))
+            .encode(shared, targets, encoder, view, lamps);
     }
 
     fn copy_back(&self, encoder: &mut wgpu::CommandEncoder, targets: &Targets) {

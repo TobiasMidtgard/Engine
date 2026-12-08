@@ -4098,6 +4098,21 @@ impl Renderer {
             real_dt,
         );
 
+        // The eye's glare round bright lamps (not in a mirror's view, whose picture is taken
+        // before the eye sees it).
+        if !mirror && !view.orthographic {
+            self.perf.pass(&mut cpu, &mut encoder, "lamp glare");
+            let lamps = crate::lamp_glare::glare_lamps(
+                &view.point_lights,
+                view.unjittered_view_proj,
+                view.exposure,
+                view.near,
+                settings.lamp_glare,
+            );
+            self.lens
+                .encode_lamp_glare(&self.shared, &self.targets, &mut encoder, &view, &lamps);
+        }
+
         // Bloom (not in a planar reflection's view: its picture is the HDR image above).
         self.perf.pass(&mut cpu, &mut encoder, "bloom");
         let levels = if mirror { 0 } else { self.targets.bloom.len() };
