@@ -58,6 +58,10 @@ const CHECKS: &[(&str, CheckFn)] = &[
     ("raycast_hits_static_box", raycast_hits_static_box),
     ("impulse_changes_velocity", impulse_changes_velocity),
     ("uses_mass_overrides", uses_mass_overrides),
+    (
+        "reports_inertia_per_body_axis",
+        reports_inertia_per_body_axis,
+    ),
     ("feels_a_turning_frame", feels_a_turning_frame),
     ("reports_contacts", reports_contacts),
     ("reports_contact_end", reports_contact_end),
@@ -510,6 +514,76 @@ fn uses_mass_overrides(install: &dyn Fn(&mut App)) -> Result<(), String> {
 /// that turns with a planet), a body at rest against the stars circles the axis the other
 /// way: Coriolis and centrifugal acceleration ([`crate::Gravity::frame_accel`]) must be
 /// added to dynamic bodies, or a rocket flown in such a frame ends in the wrong orbit.
+/// `MassProperties::inertia` is per body axis, not the principal moments sorted by size: a
+/// slender upright stage turns easily about its long Y axis and hard about X and Z, and an
+/// override comes back as it was given.
+fn reports_inertia_per_body_axis(install: &dyn Fn(&mut App)) -> Result<(), String> {
+    let mut app = app_with(install);
+    let stage = app
+        .world
+        .spawn((
+            Transform::from_translation(DVec3::new(0.0, 10.0, 0.0)),
+            RigidBody {
+                gravity_scale: 0.0,
+                ..RigidBody::dynamic()
+            },
+            // Two stacked halves (a booster and its interstage), as a craft's parts sum.
+            Collider {
+                shape: ColliderShape::Compound(
+                    [-1.0, 1.0]
+                        .map(|y| {
+                            (
+                                Vec3::new(0.0, y, 0.0),
+                                Quat::IDENTITY,
+                                ColliderShape::Cuboid {
+                                    half_extents: Vec3::new(0.2, 1.0, 0.3),
+                                },
+                            )
+                        })
+                        .to_vec(),
+                ),
+                ..Collider::cuboid(Vec3::ONE)
+            },
+            Velocity::default(),
+        ))
+        .id();
+    let given = Vec3::new(4.0, 3.0, 2.0);
+    let set = app
+        .world
+        .spawn((
+            Transform::from_translation(DVec3::new(10.0, 10.0, 0.0)),
+            RigidBody {
+                gravity_scale: 0.0,
+                ..RigidBody::dynamic().with_mass_properties(5.0, Vec3::ZERO, given)
+            },
+            Collider::cuboid(Vec3::splat(0.5)),
+            Velocity::default(),
+        ))
+        .id();
+    app.update_n(3);
+    let get = |e| {
+        app.world
+            .get::<MassProperties>(e)
+            .map(|m| m.inertia)
+            .ok_or("no MassProperties on a dynamic body: write them back")
+    };
+    let i = get(stage)?;
+    // A box's moments: about X (y² + z²), Y (x² + z²), Z (x² + y²), half extents 0.2, 2, 0.3.
+    let want = Vec3::new(4.0 + 0.09, 0.04 + 0.09, 0.04 + 4.0);
+    let (a, b) = (i / i.y, want / want.y);
+    if (a - b).abs().max_element() > 0.02 * b.max_element() {
+        return Err(format!(
+            "slender stage's inertia {i} is not in body-axis order (ratios {b} expected)"
+        ));
+    }
+    near(
+        "reported override inertia, per axis",
+        (get(set)? - given).length() as f64,
+        0.0,
+        1e-3,
+    )
+}
+
 fn feels_a_turning_frame(install: &dyn Fn(&mut App)) -> Result<(), String> {
     let mut app = app_with(install);
     let spin = 0.5f32;

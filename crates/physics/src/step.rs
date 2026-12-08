@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use engine_core::ecs::system::SystemState;
-use engine_core::math::{DVec3, Quat, Vec3};
+use engine_core::math::{DVec3, Mat3, Quat, Vec3};
 use engine_core::prelude::*;
 use engine_core::tasks::{TaskPool, TaskPoolBuilder};
 use engine_world::physics::{
@@ -1493,7 +1493,7 @@ fn write_back(p: &mut WriteBack) {
                 MassProperties {
                     mass_kg: m.mass(),
                     center_of_mass: m.local_com,
-                    inertia: m.principal_inertia(),
+                    inertia: body_axis_inertia(m),
                 },
             ))
         })
@@ -3524,6 +3524,19 @@ fn collect_writes(sim: &mut Simulation) {
     }
     sim.write_next = awake_now;
     sim.writes = writes;
+}
+
+/// The moments of inertia about the body's own axes (the diagonal of its inertia tensor in
+/// body space), as `MassProperties::inertia` reports them: Rapier keeps principal moments in a
+/// frame of their own, sorted by size.
+fn body_axis_inertia(m: &rapier3d::dynamics::MassProperties) -> Vec3 {
+    let r = Mat3::from_quat(m.principal_inertia_local_frame);
+    let p = m.principal_inertia();
+    Vec3::new(
+        (r.row(0) * r.row(0)).dot(p),
+        (r.row(1) * r.row(1)).dot(p),
+        (r.row(2) * r.row(2)).dot(p),
+    )
 }
 
 #[cfg(test)]

@@ -380,7 +380,9 @@ pub struct MassProperties {
     pub mass_kg: f32,
     /// Center of mass in the body's local space.
     pub center_of_mass: Vec3,
-    /// Principal moments of inertia, kg·m².
+    /// Moments of inertia about the body's own X, Y and Z axes through its center of mass,
+    /// kg·m² (the diagonal of the inertia tensor in body space; the principal moments when the
+    /// body's axes are its principal axes). In body-axis order, not sorted by size.
     pub inertia: Vec3,
 }
 
