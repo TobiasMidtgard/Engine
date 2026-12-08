@@ -35,7 +35,7 @@ use crate::faction::{Faction, Squad};
 use crate::features::ExplosiveProp;
 use crate::grenade;
 use crate::learning::OpponentModels;
-use crate::nav::{NavAgent, NavGrid, PathPlan, PathSearch, PathStatus};
+use crate::nav::{NavAgent, NavGrid, NavLinks, PathPlan, PathSearch, PathStatus};
 use crate::pair::{self, PairRole};
 use crate::perception::{Known, NpcMemory, Opening, Perceivables, Snapshot, segment_distance};
 use crate::skills::NpcSkills;
@@ -55,6 +55,8 @@ pub(crate) struct BrainWorld<'w, 's> {
     water: Res<'w, Water>,
     /// Worn paths, which routes prefer (when some module provides them).
     wear: Option<Res<'w, GroundWear>>,
+    /// Doorways and narrow stairs (`NavLinks`), walked single file on a go-to's path.
+    links: Option<Res<'w, NavLinks>>,
     heat: Res<'w, HeatField>,
     obscurance: Res<'w, Obscurance>,
     physics: Res<'w, PhysicsQueries>,
@@ -2677,7 +2679,8 @@ fn follow(
         let mut ctx = w
             .nav
             .ctx(&w.world, &w.ground, &w.water)
-            .worn(w.wear.as_deref());
+            .worn(w.wear.as_deref())
+            .linked_on_foot(w.links.as_deref());
         let heat = &w.heat.grid;
         nav.goal = Some(dest);
         nav.planned_at = now;

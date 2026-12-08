@@ -44,6 +44,8 @@ pub enum BarkLine {
     FetchGuard,
     /// A guard to the culprit: "Stop right there!"
     Halt,
+    /// A villager passing you: "Good day."
+    Greet,
 }
 
 impl BarkLine {
@@ -64,6 +66,7 @@ impl BarkLine {
             BarkLine::HueAndCry => "hue_and_cry",
             BarkLine::FetchGuard => "fetch_guard",
             BarkLine::Halt => "halt",
+            BarkLine::Greet => "greet",
         }
     }
 }

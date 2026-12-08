@@ -1,0 +1,326 @@
+//! Villagers talking (`engine_npc::chat`): two who meet in the lane and decide to stop step to
+//! talking distance face to face, take turns talking with their hands, and after a while go on
+//! to where they were going; a pair who decide not to walk on past; passers join a talk and the
+//! circle opens to take them, everyone the same distance from their neighbours; a household at
+//! table talks by turns without getting up; and villagers greet you once a day.
+
+mod town;
+
+use engine_core::prelude::*;
+use engine_npc::chat::{self, CHAT_S, GREET_M, SPACING_M};
+use engine_npc::days::{Activity, Block, Phase, Resident, ResidentState, Schedule};
+use engine_npc::trades::MARKET_DAY;
+use engine_npc::*;
+use engine_world::animation::AnimationParams;
+use engine_world::{GameClock, SimulationFocus, SpotKind, UseSpot};
+use town::*;
+
+/// Two ids that do (or don't) stop to talk on day 0, found by the same rule the village
+/// uses.
+fn pair(stop: bool) -> (String, String) {
+    for k in 0..200 {
+        let (a, b) = (format!("npc.a{k}"), format!("npc.b{k}"));
+        if chat::would_stop(&a, &b, 0) == stop {
+            return (a, b);
+        }
+    }
+    unreachable!()
+}
+
+/// An open green with a lane along z 0: each walker stands about at a lean spot where they
+/// start until ten, then goes to stand at one at the far end, so they pass each other
+/// halfway. The clock starts just before ten, running.
+fn green() -> App {
+    let mut app = town::app();
+    app.insert_resource(GameClock {
+        timescale: 60.0,
+        ..GameClock::at(0, 9.97)
+    });
+    app.world.spawn((
+        Transform::from_translation(DVec3::new(0.0, 0.0, 60.0)),
+        SimulationFocus::default(),
+    ));
+    app
+}
+
+fn walker(app: &mut App, id: &str, from: DVec3, to: DVec3) -> Entity {
+    for (at, room) in [(from, "start"), (to, "end")] {
+        app.world.spawn((
+            Transform::from_translation(at),
+            UseSpot {
+                kind: SpotKind::Lean,
+                owner: id.to_string(),
+                room: format!("{id}.{room}"),
+                ..Default::default()
+            },
+        ));
+    }
+    let day = Schedule {
+        blocks: vec![
+            Block::new(0.0, 10.0, Activity::Wander)
+                .at([SpotKind::Lean])
+                .in_room(format!("{id}.start")),
+            Block::new(10.0, 0.0, Activity::Wander)
+                .at([SpotKind::Lean])
+                .in_room(format!("{id}.end")),
+        ],
+        ..Default::default()
+    };
+    let mut r = Resident::new(id, day);
+    r.stagger_h = 0.0;
+    app.world
+        .spawn((
+            Transform::from_translation(from),
+            r,
+            AnimationParams::default(),
+        ))
+        .id()
+}
+
+fn state(app: &App, e: Entity) -> &ResidentState {
+    app.world.get::<ResidentState>(e).unwrap()
+}
+
+fn talking(app: &App, e: Entity) -> bool {
+    app.world
+        .get::<AnimationParams>(e)
+        .and_then(|a| a.values.get("talk_gesture").copied())
+        .unwrap_or(0.0)
+        > 0.0
+}
+
+fn facing(app: &App, e: Entity) -> Vec3 {
+    let t = app.world.get::<Transform>(e).unwrap();
+    (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or_zero()
+}
+
+#[test]
+fn two_who_meet_stop_face_to_face_take_turns_and_go_on() {
+    let mut app = green();
+    let (ia, ib) = pair(true);
+    let a = walker(
+        &mut app,
+        &ia,
+        DVec3::new(-14.0, 0.0, 0.0),
+        DVec3::new(14.0, 0.0, 0.4),
+    );
+    let b = walker(
+        &mut app,
+        &ib,
+        DVec3::new(14.0, 0.0, 0.3),
+        DVec3::new(-14.0, 0.0, 0.0),
+    );
+    // Walking, they meet halfway and stop.
+    let mut met = None;
+    for step in 0..60 * 20 {
+        app.update();
+        if state(&app, a).chat.is_some() && state(&app, b).chat.is_some() {
+            met = Some(step as f64 / 60.0);
+            break;
+        }
+    }
+    let met = met.expect("they never stopped to talk");
+    eprintln!(
+        "met after {met:.1} s at x {:.1}",
+        (pos(&app, a).x + pos(&app, b).x) * 0.5
+    );
+    assert!(
+        (pos(&app, a).x + pos(&app, b).x).abs() < 8.0,
+        "they met far from the middle"
+    );
+    seconds(&mut app, 4.0);
+    let d = flat(pos(&app, a), pos(&app, b));
+    let ab = (pos(&app, b) - pos(&app, a))
+        .as_vec3()
+        .with_y(0.0)
+        .normalize();
+    let (fa, fb) = (facing(&app, a).dot(ab), facing(&app, b).dot(-ab));
+    eprintln!("standing {d:.2} m apart, facing {fa:.2} / {fb:.2}");
+    assert!((d - SPACING_M).abs() < 0.35, "{d:.2} m apart");
+    assert!(
+        fa > 0.8 && fb > 0.8,
+        "not facing each other: {fa:.2} {fb:.2}"
+    );
+    assert_eq!(state(&app, a).activity, Activity::Chat);
+    // One talks at a time, and both do.
+    let (mut ta, mut tb, mut both) = (0, 0, 0);
+    for _ in 0..60 * 15 {
+        app.update();
+        let (x, y) = (talking(&app, a), talking(&app, b));
+        ta += x as u32;
+        tb += y as u32;
+        both += (x && y) as u32;
+    }
+    eprintln!(
+        "in 15 s: a talked {:.1} s, b {:.1} s",
+        ta as f64 / 60.0,
+        tb as f64 / 60.0
+    );
+    assert!(ta > 60 && tb > 60, "one never talked");
+    assert_eq!(both, 0, "they talked over each other");
+    // Then on their way.
+    seconds(&mut app, CHAT_S[1]);
+    assert!(state(&app, a).chat.is_none() && state(&app, b).chat.is_none());
+    seconds(&mut app, 25.0);
+    for (e, to) in [(a, 14.0), (b, -14.0)] {
+        let st = state(&app, e);
+        assert_eq!(st.phase, Phase::Using, "{:?} never got there", st.activity);
+        assert!((pos(&app, e).x - to).abs() < 1.0);
+        assert!(!talking(&app, e));
+    }
+}
+
+#[test]
+fn a_pair_who_decide_not_to_stop_walk_on_past() {
+    let mut app = green();
+    let (ia, ib) = pair(false);
+    let a = walker(
+        &mut app,
+        &ia,
+        DVec3::new(-14.0, 0.0, 0.0),
+        DVec3::new(14.0, 0.0, 0.4),
+    );
+    let b = walker(
+        &mut app,
+        &ib,
+        DVec3::new(14.0, 0.0, 0.3),
+        DVec3::new(-14.0, 0.0, 0.0),
+    );
+    for _ in 0..60 * 30 {
+        app.update();
+        assert!(state(&app, a).chat.is_none() && state(&app, b).chat.is_none());
+    }
+    assert_eq!(state(&app, a).phase, Phase::Using);
+}
+
+#[test]
+fn passers_join_a_talk_and_the_circle_opens_to_take_them() {
+    let mut app = green();
+    let (ia, ib) = pair(true);
+    let a = walker(
+        &mut app,
+        &ia,
+        DVec3::new(-6.0, 0.0, 0.0),
+        DVec3::new(14.0, 0.0, 0.4),
+    );
+    let _b = walker(
+        &mut app,
+        &ib,
+        DVec3::new(6.0, 0.0, 0.3),
+        DVec3::new(-14.0, 0.0, 0.0),
+    );
+    // Passers come across the lane from either side, one after another.
+    let passers: Vec<Entity> = (0..6)
+        .map(|k| {
+            let side = if k % 2 == 0 { -1.0 } else { 1.0 };
+            let x = -1.0 + k as f64 * 0.4;
+            walker(
+                &mut app,
+                &format!("npc.p{k}"),
+                DVec3::new(x, 0.0, side * (14.0 + k as f64 * 5.0)),
+                DVec3::new(x, 0.0, -side * 16.0),
+            )
+        })
+        .collect();
+    seconds(&mut app, 8.0);
+    assert!(state(&app, a).chat.is_some(), "the two never stopped");
+    seconds(&mut app, 14.0);
+    let key = state(&app, a).chat.expect("the talk broke up");
+    let group = app
+        .world
+        .resource::<chat::Chats>()
+        .group(key)
+        .unwrap()
+        .clone();
+    let joined = passers
+        .iter()
+        .filter(|&&p| state(&app, p).chat == Some(key))
+        .count();
+    eprintln!(
+        "{joined} of 6 passers joined; the group is {}",
+        group.members.len()
+    );
+    assert!(joined >= 1, "nobody joined");
+    assert!(group.members.len() <= chat::GROUP_MAX);
+    seconds(&mut app, 3.0);
+    let at: Vec<DVec3> = group.members.iter().map(|&m| pos(&app, m)).collect();
+    for (k, p) in at.iter().enumerate() {
+        let nearest = at
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != k)
+            .map(|(_, q)| flat(*p, *q))
+            .fold(f64::MAX, f64::min);
+        eprintln!("member {k}: nearest neighbour {nearest:.2} m");
+        assert!((nearest - SPACING_M).abs() < 0.4, "{nearest:.2}");
+    }
+}
+
+#[test]
+fn a_household_at_table_talks_by_turns_without_getting_up() {
+    // Noon: the smith and his wife at dinner.
+    let (mut app, people, _) = settled_town(0, 12.5, DVec3::new(-3.0, 0.0, 9.0));
+    let (smith, wife) = (who(&people, "smith"), who(&people, "wife"));
+    for e in [smith, wife] {
+        app.world.entity_mut(e).insert(AnimationParams::default());
+    }
+    seconds(&mut app, 2.0);
+    let (mut ts, mut tw, mut both) = (0, 0, 0);
+    for _ in 0..60 * 30 {
+        app.update();
+        let (x, y) = (talking(&app, smith), talking(&app, wife));
+        ts += x as u32;
+        tw += y as u32;
+        both += (x && y) as u32;
+        for e in [smith, wife] {
+            assert_eq!(state(&app, e).phase, Phase::Using, "got up from the table");
+        }
+    }
+    eprintln!(
+        "at table in 30 s: the smith talked {:.1} s, his wife {:.1} s",
+        ts as f64 / 60.0,
+        tw as f64 / 60.0
+    );
+    assert!(ts > 120 && tw > 120);
+    assert_eq!(both, 0);
+}
+
+#[test]
+fn villagers_greet_you_once_a_day() {
+    let (mut app, people, player) =
+        settled_town(MARKET_DAY as u64, 9.5, DVec3::new(-3.0, 0.0, 9.0));
+    let merchant = who(&people, "merchant");
+    app.world
+        .entity_mut(merchant)
+        .insert(AnimationParams::default());
+    seconds(&mut app, 1.0);
+    let greets = |app: &App| {
+        app.world
+            .resource::<bark::Barks>()
+            .by(merchant, 0.0)
+            .filter(|b| b.line == bark::BarkLine::Greet)
+            .count()
+    };
+    // Up to the stall.
+    let stall = pos(&app, merchant);
+    put(
+        &mut app,
+        player,
+        stall + DVec3::new(0.3, 0.0, -(GREET_M - 1.5)),
+    );
+    seconds(&mut app, 0.5);
+    assert_eq!(greets(&app), 1, "the merchant didn't greet you");
+    assert!(talking(&app, merchant), "no hand raised");
+    let said = app.world.resource::<chat::Chats>().greeted.len();
+    // Away and back: once is enough today.
+    put(&mut app, player, stall + DVec3::new(0.0, 0.0, -20.0));
+    seconds(&mut app, 3.0);
+    assert!(!talking(&app, merchant));
+    put(
+        &mut app,
+        player,
+        stall + DVec3::new(0.3, 0.0, -(GREET_M - 1.5)),
+    );
+    seconds(&mut app, 2.0);
+    assert_eq!(app.world.resource::<chat::Chats>().greeted.len(), said);
+}

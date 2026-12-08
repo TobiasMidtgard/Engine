@@ -583,3 +583,86 @@ fn a_path_searched_beside_the_frame_is_the_same_path_a_step_later() {
         );
     }
 }
+
+/// A hall on a floor 2.5 m up over a cellar (x -4..4, z -4..4, walls to 5.4 m), the only way
+/// between them a stone flight a metre wide down through a hole in the floor (x 2.7..3.7,
+/// between a rail and the wall, from z -2 down to z 2): too narrow for the walking grid, so
+/// the game adds a link along it, walked single file (as the RPG's tavern does).
+fn hall_over_cellar(app: &mut App) -> engine_npc::nav::NavLink {
+    let mut add = |min: [f64; 3], max: [f64; 3]| {
+        let (min, max) = (DVec3::from(min), DVec3::from(max));
+        wall(app, (min + max) * 0.5, ((max - min) * 0.5).as_vec3());
+    };
+    let (t, top) = (0.3, 5.4);
+    add([-4.0, 0.0, -4.0], [4.0, top, -4.0 + t]);
+    add([-4.0, 0.0, 4.0 - t], [4.0, top, 4.0]);
+    add([-4.0, 0.0, -4.0], [-4.0 + t, top, 4.0]);
+    add([4.0 - t, 0.0, -4.0], [4.0, top, 4.0]);
+    // The floor (2.3..2.5) round the hole (x 2.6..3.7, z -2..2).
+    add([-3.7, 2.3, -3.7], [2.6, 2.5, 3.7]);
+    add([2.6, 2.3, -3.7], [3.7, 2.5, -2.0]);
+    add([2.6, 2.3, 2.0], [3.7, 2.5, 3.7]);
+    // The rail down the flight's open side, floor to above the hall's floor.
+    add([2.6, 0.0, -2.0], [2.7, 3.4, 2.0]);
+    // Eleven steps of 0.21 m, each 0.36 m long, down toward +Z.
+    let rise = 2.5 / 12.0;
+    for k in 0..11 {
+        let z0 = -2.0 + k as f64 * 0.36;
+        add(
+            [2.7, 0.0, z0],
+            [3.7, 2.5 - (k + 1) as f64 * rise, z0 + 0.36],
+        );
+    }
+    engine_npc::nav::NavLink {
+        a: DVec3::new(3.2, 2.5, -2.6),
+        b: DVec3::new(3.2, 0.0, 2.6),
+        both_ways: true,
+        kind: engine_npc::nav::NavLinkKind::Door,
+        cost: 1.0,
+    }
+}
+
+/// Sends an NPC from `from` to hold at `to` (up to `secs`), with or without the stair's link;
+/// where it ended.
+fn ordered_down_the_stair(from: DVec3, to: DVec3, linked: bool, secs: f32) -> DVec3 {
+    let mut app = app();
+    let link = hall_over_cellar(&mut app);
+    if linked {
+        app.world
+            .resource_mut::<engine_npc::nav::NavLinks>()
+            .add(link);
+    }
+    let me = fighter(
+        &mut app,
+        from,
+        Vec3::Z,
+        Faction::ENEMY,
+        NpcSkills::default(),
+        NpcWeapon::default(),
+    );
+    app.update_n(3);
+    // Held there (a move order ends on arrival, and it would wander back to its post).
+    app.world.get_mut::<NpcBrain>(me).unwrap().order = Some(NpcOrder::Hold { at: to });
+    run(&mut app, secs);
+    app.world.get::<Transform>(me).unwrap().translation
+}
+
+#[test]
+fn an_ordered_npc_takes_a_narrow_stair_down_to_the_cellar_and_up_again() {
+    let hall = DVec3::new(-2.0, 2.5, -1.0);
+    let cellar = DVec3::new(-2.0, 0.0, 1.5);
+    // Without the link there's no way down: it stays in the hall.
+    let end = ordered_down_the_stair(hall, cellar, false, 25.0);
+    assert!(end.y > 2.0, "without a link it can't get down: {end:.2}");
+    // With it, down the flight to the spot in the cellar, and back up.
+    let end = ordered_down_the_stair(hall, cellar, true, 25.0);
+    assert!(
+        end.y < 0.3 && end.distance(cellar) < 1.0,
+        "down the stair: ended at {end:.2}"
+    );
+    let end = ordered_down_the_stair(cellar, hall, true, 25.0);
+    assert!(
+        end.y > 2.3 && end.distance(hall) < 1.0,
+        "up the stair: ended at {end:.2}"
+    );
+}

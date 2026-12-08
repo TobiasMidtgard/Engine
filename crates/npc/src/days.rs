@@ -69,10 +69,12 @@ pub enum Activity {
     Fire,
     /// Telling someone to get out of its house, or in a hue and cry ([`crate::law`]).
     Hue,
+    /// Stopped to talk in the street ([`crate::chat`]).
+    Chat,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 11] = [
+    pub const ALL: [Activity; 12] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -84,6 +86,7 @@ impl Activity {
         Activity::Errand,
         Activity::Fire,
         Activity::Hue,
+        Activity::Chat,
     ];
 
     pub fn name(self) -> &'static str {
@@ -99,6 +102,7 @@ impl Activity {
             Activity::Errand => "errand",
             Activity::Fire => "fire",
             Activity::Hue => "hue",
+            Activity::Chat => "chat",
         }
     }
 
@@ -114,7 +118,7 @@ impl Activity {
             Activity::Wander => vec![Lean],
             Activity::Shelter => vec![Chair, Hearth, Lean],
             Activity::Guard => vec![Post],
-            Activity::Errand | Activity::Fire | Activity::Hue => Vec::new(),
+            Activity::Errand | Activity::Fire | Activity::Hue | Activity::Chat => Vec::new(),
         }
     }
 
@@ -420,6 +424,12 @@ pub struct ResidentState {
     /// A trespasser in its house or a hue and cry it has taken up ([`crate::law`]).
     #[serde(skip)]
     pub hue: Option<crate::law::Hue>,
+    /// The talk it is in ([`crate::chat::ChatGroup::key`]), and when it may stop to talk
+    /// again.
+    #[serde(skip)]
+    pub chat: Option<u64>,
+    #[serde(skip)]
+    pub(crate) chat_cool: f64,
     /// When it next looks round for fire (world seconds).
     #[serde(skip)]
     next_fire_look: f64,
@@ -546,6 +556,11 @@ const TRIP_M: f64 = 80.0;
 const TRIP_STEP_S: f64 = 0.5;
 
 impl ResidentState {
+    /// Running where it goes (a fire, a hue), not walking.
+    pub fn running(&self) -> bool {
+        self.run
+    }
+
     /// Into a new frame (`WorldShift`): its spot, crossing, road, hold, errand and alarm.
     pub(crate) fn shift(&mut self, s: &engine_world::WorldShift) {
         let p = |v: DVec3| s.point(v);
@@ -1662,6 +1677,7 @@ fn put_params(anim: Option<&mut AnimationParams>, values: [f32; 5]) {
 #[derive(bevy_ecs::system::SystemParam)]
 pub(crate) struct LawWorld<'w, 's> {
     crimes: ResMut<'w, crate::law::Crimes>,
+    chats: ResMut<'w, crate::chat::Chats>,
     barks: ResMut<'w, crate::bark::Barks>,
     noise: MessageWriter<'w, engine_world::NoiseEvent>,
     focus: Query<'w, 's, Entity, With<engine_world::SimulationFocus>>,
@@ -1837,6 +1853,17 @@ pub(crate) fn live_days(
             now,
             &mut events,
         );
+        crate::chat::tend_chats(
+            &mut law.chats,
+            &mut residents,
+            &bodies,
+            &focus,
+            indoors,
+            &sight,
+            now,
+            clock.day(),
+            &mut law.barks,
+        );
     }
     // In the order of their ids, so the same residents get the same spots every time.
     let mut order: Vec<(String, Entity)> = residents
@@ -2003,7 +2030,8 @@ pub(crate) fn live_days(
             target: st.target,
             standing: matches!(st.phase, Phase::Idle | Phase::Using),
         };
-        let emergency = st.alarm.is_some() || errand.is_some() || st.hue.is_some();
+        let emergency =
+            st.alarm.is_some() || errand.is_some() || st.hue.is_some() || st.chat.is_some();
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -2050,7 +2078,10 @@ pub(crate) fn live_days(
                     crate::law::calm(anim.as_deref_mut());
                 }
             }
-            match by_law {
+            match by_law.or_else(|| {
+                st.chat
+                    .and_then(|k| crate::chat::chat_want(k, &law.chats, &around, &bodies))
+            }) {
                 Some(wn) => wn,
                 None => want(who, me, &clock, raining, indoors, &infos, &claimed),
             }
@@ -2268,6 +2299,20 @@ pub(crate) fn live_days(
                         look,
                         ..Default::default()
                     };
+                    // In a talking circle it eases onto its exact place on the ring (it stops
+                    // walking within a step or so of it), so the circle keeps its spacing.
+                    if st.activity == Activity::Chat
+                        && hold.is_none()
+                        && let Some(at) = st.target
+                        && DVec2::new(at.x - t.translation.x, at.z - t.translation.z).length() < 0.8
+                    {
+                        hold = Some(Hold {
+                            at: DVec3::new(at.x, t.translation.y, at.z),
+                            yaw: look.map(|l| (-l.x).atan2(-l.z)),
+                            blend: 0.08,
+                            walk: false,
+                        });
+                    }
                 }
                 Phase::Using => {
                     *intent = MoveIntent {

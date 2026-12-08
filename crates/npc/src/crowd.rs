@@ -40,7 +40,7 @@ use engine_world::{
 
 use crate::agent::{Npc, NpcMotor, NpcWeapon};
 use crate::bark::{BarkLine, Barks};
-use crate::nav::{NavAgent, NavGrid};
+use crate::nav::{NavAgent, NavGrid, NavLinks};
 use crate::rest::Resting;
 use crate::world_model::TacticalWorld;
 
@@ -386,6 +386,8 @@ pub(crate) struct CrowdWorld<'w, 's> {
     world: Res<'w, TacticalWorld>,
     ground: Res<'w, Ground>,
     water: Res<'w, Water>,
+    /// Doorways and narrow stairs (`NavLinks`) the crowd walks through single file.
+    links: Option<Res<'w, NavLinks>>,
     districts: Query<'w, 's, (&'static Transform, &'static CrowdDistrict), Without<CrowdAgent>>,
     stalls: Query<'w, 's, (&'static Transform, &'static UseSpot), Without<CrowdAgent>>,
     players: Query<'w, 's, PlayerItem, (With<SimulationFocus>, Without<CrowdAgent>)>,
@@ -736,7 +738,10 @@ pub(crate) fn move_crowds(
                 || (nav.path.is_empty() && now >= a.next_plan);
             if replan && plans < PLANS_PER_STEP && now >= a.next_plan {
                 plans += 1;
-                let mut ctx = w.nav.ctx(&w.world, &w.ground, &w.water);
+                let mut ctx = w
+                    .nav
+                    .ctx(&w.world, &w.ground, &w.water)
+                    .linked_on_foot(w.links.as_deref());
                 let mut path = std::mem::take(&mut nav.path);
                 let status = ctx.find_path(pos, goal, &mut |_| 0.0, &mut path);
                 nav.path = path;

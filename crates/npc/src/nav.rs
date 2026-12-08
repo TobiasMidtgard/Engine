@@ -379,6 +379,8 @@ pub struct NavCtx<'a> {
     pub wear: Option<&'a GroundWear>,
     /// Ladders and the like searches may take (see [`NavCtx::linked`]).
     pub links: Option<&'a NavLinks>,
+    /// Only the links walked on foot (doorways, narrow stairs): see [`NavCtx::linked_on_foot`].
+    pub on_foot: bool,
 }
 
 impl NavGrid {
@@ -468,6 +470,7 @@ impl NavGrid {
             water,
             wear: None,
             links: None,
+            on_foot: false,
         }
     }
 
@@ -572,6 +575,15 @@ impl<'a> NavCtx<'a> {
     /// Searches may take these links ([`NavLinks`]) besides walking.
     pub fn linked(mut self, links: Option<&'a NavLinks>) -> Self {
         self.links = links.filter(|l| l.all().next().is_some());
+        self
+    }
+
+    /// Searches may take the links of these one walks ([`NavLinkKind::Door`]: doorways and
+    /// stairs too narrow for the grid), not ladders or jumps: for walkers that only steer
+    /// (an NPC's brain, a crowd), whose legs carry them along the link's line.
+    pub fn linked_on_foot(mut self, links: Option<&'a NavLinks>) -> Self {
+        self.links = links.filter(|l| l.all().any(|l| l.kind == NavLinkKind::Door));
+        self.on_foot = true;
         self
     }
 
@@ -1151,6 +1163,9 @@ impl<'a> NavCtx<'a> {
         };
         let mut out = Vec::new();
         for l in links.all() {
+            if self.on_foot && l.kind != NavLinkKind::Door {
+                continue;
+            }
             let (Some(a), Some(b)) = (node(l.a), node(l.b)) else {
                 continue;
             };
