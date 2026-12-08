@@ -884,11 +884,11 @@ const FRONT_SPILL: f32 = 0.3;
 // Behind the crest a cell still belongs to the front for this far, m.
 const FRONT_BACK_M: f32 = 1.5;
 // A front's clock (s since it began to break) starts when its face slopes this much and it
-// stands `CLOCK_FROM_DEPTH` times as tall as the water in the trough ahead of it is deep
+// stands `CLOCK_FROM_DEPTH` times as tall as the water it runs into is deep
 // (waves break at about 0.8 of the depth; these equations hold them lower than they are);
 // found already steeper than the second slope, it is a bore and starts at `CLOCK_BORE_S`.
-// A front no clock has reached counts from `CLOCK_STANDS` of that height for its depth:
-// lower, it is a swell passing over deep water and is left as the cells have it.
+// A front counts from `CLOCK_STANDS` of that height for its depth: lower, it is a swell
+// passing over deep water and is left as the cells have it.
 // A cell reads the clock from this far behind it, m; no clock runs past `CLOCK_MOST_S`.
 const CLOCK_FROM_DEPTH: f32 = 0.45;
 const CLOCK_STANDS: f32 = 0.6;
@@ -1061,19 +1061,20 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     }
     // (Only a wave tall for the water it runs into stands up and breaks: a boat's wake
     // crossing water deeper than itself stood as a wedge, went over and ran on as a roll of
-    // white water.)
+    // white water. The depth is the bed's under the trough or under the crest, whichever
+    // lies lower: under a boat's hull the water is pressed thin over a deep bed, and every
+    // wave the hull made started its clock there. And a front that runs out over deep water
+    // is a swell again, whatever its clock says: there the clock ends.)
+    let shoals = whole / max(max(low_depth, high_depth - whole), 0.02);
+    counts *= smoothstep(CLOCK_STANDS * CLOCK_FROM_DEPTH, CLOCK_FROM_DEPTH, shoals);
+    if (counts <= 0.0) { return; }
     if (clock > 0.0) {
         clock += params.grid.w;
-    } else {
-        let shoals = whole / max(low_depth, 0.02);
-        counts *= smoothstep(CLOCK_STANDS * CLOCK_FROM_DEPTH, CLOCK_FROM_DEPTH, shoals);
-        if (counts <= 0.0) { return; }
-        if (shoals > CLOCK_FROM_DEPTH) {
-            if (slope > CLOCK_BORE_SLOPE) {
-                clock = CLOCK_BORE_S;
-            } else if (slope > CLOCK_FROM_SLOPE) {
-                clock = params.grid.w;
-            }
+    } else if (shoals > CLOCK_FROM_DEPTH) {
+        if (slope > CLOCK_BORE_SLOPE) {
+            clock = CLOCK_BORE_S;
+        } else if (slope > CLOCK_FROM_SLOPE) {
+            clock = params.grid.w;
         }
     }
     fronts[3u * k] = vec4<f32>(low, whole, long, min(clock, CLOCK_MOST_S));
