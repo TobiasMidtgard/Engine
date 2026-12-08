@@ -5256,6 +5256,8 @@ fn bear_out(
                 if now >= until {
                     // (It steps in close to the trunk first: its rub's time starts there.)
                     mind.bear.mark = Some((MarkStage::Rub, f64::INFINITY, start));
+                    stand(mind, now, flat(t - pos).normalize_or(-dir.as_vec3()));
+                    mind.shove = 0.35;
                     return true;
                 }
                 if mind.state != AnimalState::Graze || mind.destination.is_some() {
@@ -5266,10 +5268,12 @@ fn bear_out(
                 mind.head_up = false;
             }
             MarkStage::Rub => {
+                // (Which way out from the trunk it is now.)
+                let out = flat(pos - t).normalize_or(dir.as_vec3());
                 if until.is_infinite() {
                     // Stepping in close to the trunk, facing it.
                     if flat(pos - t).length() as f64 - r > b::RUB_BACK_M + 0.15 {
-                        stand(mind, now, (-dir).as_vec3());
+                        stand(mind, now, -out);
                         mind.shove = 0.35;
                         return true;
                     }
@@ -5280,7 +5284,7 @@ fn bear_out(
                 }
                 // It turns its back to the trunk and rears up on its hind legs, rubbing up and
                 // down against it.
-                stand(mind, now, dir.as_vec3());
+                stand(mind, now, out);
             }
         }
         return true;
