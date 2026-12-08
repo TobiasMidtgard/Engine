@@ -36,6 +36,10 @@ use crate::Phase;
 /// Frames the world runs once everything is built before filming starts, so exposure, the
 /// fires and the people's poses settle.
 const SETTLE_FRAMES: u32 = 45;
+/// Frames the film's camera draws before the first one is kept, and the sound with it: its
+/// first view is a cut, and auto exposure snaps once its meter has read the new view (the
+/// first frame came out white).
+const LEAD_FRAMES: u32 = 3;
 /// How often (frames) the film's state is asked for and the progress logged.
 const POLL_FRAMES: u32 = 15;
 /// Frames kept after the film says it has ended (its own last shot is already held).
@@ -109,7 +113,7 @@ impl FilmRun {
 
     /// The frame `n` frames into the film is saved.
     fn keeps(&self, n: u32) -> bool {
-        n.is_multiple_of(self.every)
+        n >= LEAD_FRAMES && (n - LEAD_FRAMES).is_multiple_of(self.every)
     }
 }
 
@@ -288,6 +292,9 @@ fn step(world: &mut World) {
             m.always = false;
         }
     }
+    if n == LEAD_FRAMES {
+        record_sound(world, &run);
+    }
     if run.keeps(n) {
         let path = run.dir.join(format!("{:05}.png", run.saved));
         world.resource_mut::<Screenshots>().request(path.clone());
@@ -350,6 +357,12 @@ fn begin(world: &mut World, run: &mut FilmRun) {
     }
     // The film is for people: subtitles stay, the HUD and its markers go.
     engine_ui::screens::hide(world, "rpg_hud", true);
+    tracing::info!("film: '{}' begins, into {}", run.name, run.dir.display());
+    run.filming = Some(0);
+}
+
+/// What the player hears, from the first frame kept on (`<dir>/film.wav`).
+fn record_sound(world: &mut World, run: &FilmRun) {
     let wav = run.dir.join("film.wav");
     let secs = run.max_frames as f32 / run.fps;
     if let Err(e) = call(
@@ -359,8 +372,6 @@ fn begin(world: &mut World, run: &mut FilmRun) {
     ) {
         tracing::warn!("film: no sound ({e})");
     }
-    tracing::info!("film: '{}' begins, into {}", run.name, run.dir.display());
-    run.filming = Some(0);
 }
 
 /// Where the film's camera and the people near the player are at the end (world, m), to tell
@@ -404,6 +415,8 @@ fn write_film_json(world: &mut World, run: &FilmRun, failure: Option<&str>, runn
     state["frames_saved"] = json!(run.saved);
     state["where"] = where_everyone(world);
     state["fps"] = json!(run.fps / run.every as f32);
+    // The film's time (the shots' and cues' `t`) at the first frame kept and the sound's start.
+    state["first_frame_t"] = json!(LEAD_FRAMES as f32 / run.fps);
     if running {
         state["running"] = json!(true);
     }
@@ -449,7 +462,8 @@ mod tests {
     #[test]
     fn every_nth_frame_is_kept_and_the_length_is_capped() {
         let run = FilmRun::new("f".into(), "opening".into(), 30.0, 3, None, 45.0);
-        assert!(run.keeps(0) && !run.keeps(1) && run.keeps(3));
+        let n = LEAD_FRAMES;
+        assert!(!run.keeps(0) && run.keeps(n) && !run.keeps(n + 1) && run.keeps(n + 3));
         assert_eq!(run.max_frames, 45 * 60 * 30);
         let all = FilmRun::new("f".into(), "opening".into(), 500.0, 0, Some(2.0), 1.0);
         assert_eq!((all.fps, all.every), (120.0, 1));

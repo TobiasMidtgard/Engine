@@ -1489,9 +1489,19 @@ fn trade(b: &mut Builder, h: &House) {
 fn smithy(b: &mut Builder) {
     let (hx, hz) = (3.6, 2.6);
     let h = 2.8;
+    // The roof's pitches (the ridge along x over z = 0, `rise` over the plate at the eaves).
+    let (oz, rise) = (hz + 0.5, 1.3);
+    // The room reaches up under the roof in two steps, each under the slopes where it ends, so
+    // the inside probes see the roof's underside (else it is lit by the probes outside).
+    let under = |z: f64| h + rise * (1.0 - z / oz) - 0.1;
+    let (z1, z2) = (hz * 0.5, hz * 0.2);
     b.room(
         SMITHY,
-        &[([-hx + 0.25, 0.0, -hz + 0.5], [hx - 0.1, h, hz])],
+        &[
+            ([-hx + 0.25, 0.0, -hz + 0.5], [hx - 0.1, h, hz]),
+            ([-hx + 0.25, h, -z1], [hx - 0.1, under(z1), z1]),
+            ([-hx + 0.25, under(z1), -z2], [hx - 0.1, under(z2), z2]),
+        ],
         FireRoom {
             lining: Lining::Stone,
             lining_kg_m2: 0.0,
@@ -1554,7 +1564,7 @@ fn smithy(b: &mut Builder) {
         timber(),
     );
     // A tiled roof, both pitches, the ridge along the front.
-    let (ox, oz, rise) = (hx + 0.4, hz + 0.5, 1.3);
+    let ox = hx + 0.4;
     let a = (rise / oz).atan() as f32;
     let len = ((oz * oz + rise * rise).sqrt() + 0.15) as f32;
     for s in [-1.0_f64, 1.0] {
