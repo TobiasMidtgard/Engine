@@ -633,5 +633,8 @@ fn cliff_view(along: f64) -> (DVec3, DVec3) {
 }
 
 pub fn find(key: &str) -> Option<Place> {
-    places().into_iter().find(|p| p.key == key)
+    places()
+        .into_iter()
+        .find(|p| p.key == key)
+        .or_else(|| crate::tour::at(key))
 }

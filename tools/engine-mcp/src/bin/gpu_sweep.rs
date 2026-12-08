@@ -8,6 +8,9 @@
 //!     --stops plaza,forest_trail,lake,overview --out gpu-sweep
 //! ```
 //!
+//! A stop is a showcase place, or `name=at:x:y:z:tx:ty:tz:hour` for any spot (eye, target and
+//! hour, as the showcase's `--tour at:…`), reported as `name`.
+//!
 //! At each stop it waits for the view to settle, reads every `render.gpu.<pass>` row for a few
 //! seconds (the baseline), then switches one thing at a time (a `RenderSettings` field, a weather
 //! or terrain setting, or settings of two modules together), reads the rows again and switches it
@@ -409,6 +412,20 @@ fn variants() -> Vec<Variant> {
             r,
             json!({"trial_cuts_more": {"clear": 4096}}),
             "every opaque batch's depth step runs the material pass's whole vertex program again (`trial_cut_more::MESHES_LEAN_DEPTH` off), where one without holes places its vertices only (`vs_once_depth`): this frame's and last frame's wind, the snow, the surface's axes and colour worked out for a depth that needs none of them. Read pass `prepass` (`prepass: meshes` with the profiler) against the baseline: what the lean step saves, the same picture; under `--old-way` the bit is already 0 and the row is the baseline",
+        ),
+        // Foliage's wild flora along the roads (e2783c75): what it costs where it grows. Changing
+        // `WildFlora` drops and regrows every plant, so read these with `--settle 8` or more.
+        v(
+            "no_wild_flora",
+            "WildFlora",
+            json!({"enabled": false}),
+            "no wild flora (`WildFlora::enabled` false): the plants Foliage grows along the roads and through the wild where a BiomeMap exists, outside hand-made regions. Read the whole frame against the baseline at a road stop: what the flora costs (draw calls for the climbers, one entity per part per tree; instance rows for the rest, the near ones casting shadows). Changes nothing where none grows",
+        ),
+        v(
+            "wild_flora_half",
+            "WildFlora",
+            json!({"density": 0.5}),
+            "half as many wild plants (`WildFlora::density` 0.5): read against the baseline and no_wild_flora, whether the cost goes with the count",
         ),
         // The round's parts added to those on: what they add under `--old-way`. Where step 10
         // turned a row's bits on by default they change nothing, so a row of those bits alone is the
@@ -1755,8 +1772,11 @@ fn run(args: &Args) -> Result<(), String> {
         args.settle
     ));
     for stop in &args.stops {
+        // `name=place`: go to `place` (a showcase place, or a spot `at:x:y:z:tx:ty:tz:hour`)
+        // and report it, name its files and pictures, as `name`.
+        let (stop, place) = stop.split_once('=').unwrap_or((stop, stop));
         if args.goto {
-            if let Err(e) = bridge.call("showcase.goto", json!({"place": stop, "with_time": true}))
+            if let Err(e) = bridge.call("showcase.goto", json!({"place": place, "with_time": true}))
             {
                 eprintln!("{stop}: skipped ({e})");
                 continue;
@@ -2137,7 +2157,7 @@ fn run(args: &Args) -> Result<(), String> {
             );
         }
         md.push('\n');
-        results.insert(stop.clone(), Value::Object(stop_json));
+        results.insert(stop.to_string(), Value::Object(stop_json));
         // After every stop, so a sweep that dies at a later one keeps what it measured.
         let json = json!({"label": args.label.clone(), "old_way": args.old_way, "renderer": renderer.clone(), "stops": results.clone()});
         std::fs::write(format!("{}.md", args.out), &md).map_err(|e| e.to_string())?;
