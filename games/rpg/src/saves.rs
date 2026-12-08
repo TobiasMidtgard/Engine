@@ -1156,6 +1156,45 @@ mod tests {
         }
     }
 
+    /// The innkeepers can walk from the kitchen down the stone stair under the trap door into
+    /// the cellar (the fire scene's way out runs them there): the stair is a link of the NPCs'
+    /// walking grid, too narrow for it as it stands.
+    #[test]
+    fn the_innkeepers_can_walk_down_to_the_cellar() {
+        use crate::tavern::TAVERN;
+        use engine::world::{Ground, Water};
+        use engine_npc::nav::{NavGrid, NavLinks, PathStatus};
+        use engine_npc::world_model::TacticalWorld;
+        let dir = std::env::temp_dir().join(format!("rpg_cellar_{}", std::process::id()));
+        let mut app = app_at(&dir, true, Some(stage::Site::VALLEY));
+        app.update_n(5);
+        let site = stage::Site::VALLEY;
+        let kitchen = site.at(TAVERN + DVec3::new(4.5, 2.5, -2.0));
+        let cellar = site.at(TAVERN + DVec3::new(1.0, 0.0, 0.0));
+        for (from, to) in [(kitchen, cellar), (cellar, kitchen)] {
+            let (status, path) = app.world.resource_scope(|world, mut grid: Mut<NavGrid>| {
+                let mut path = Vec::new();
+                let links = world.get_resource::<NavLinks>();
+                let mut ctx = grid
+                    .ctx(
+                        world.resource::<TacticalWorld>(),
+                        world.resource::<Ground>(),
+                        world.resource::<Water>(),
+                    )
+                    .linked(links);
+                let status = ctx.find_path(from, to, &mut |_| 0.0, &mut path);
+                (status, path)
+            });
+            assert_eq!(
+                status,
+                PathStatus::Complete,
+                "{from:.1?} -> {to:.1?}: {path:.1?}"
+            );
+            let end = *path.last().unwrap();
+            assert!(end.distance(to) < 1.0, "ends at {end:.1?}, not {to:.1?}");
+        }
+    }
+
     /// Wave 2's bar: a save in the middle of the Valley opening (the cellar rat dead, Kit Fenn
     /// dead on the floor and his case in the pack, the tavern on fire) comes back as it was
     /// after more play (out on the river road, the outrider's coat given): the quest at the

@@ -99,6 +99,29 @@ pub fn build(world: &mut World) {
         ));
     }
     queue.apply(world);
+    // The cellar stair is a narrow stone flight (a metre between its rail and the wall), too
+    // narrow for the NPCs' walking grid with its clearance: a link they walk single file as
+    // through a doorway, from the kitchen floor at its head to the cellar floor at its foot.
+    if let Some(mut links) = world.get_resource_mut::<engine_npc::nav::NavLinks>() {
+        let (head, foot) = cellar_stair_ends();
+        links.add(engine_npc::nav::NavLink {
+            a: site.at(TAVERN + head),
+            b: site.at(TAVERN + foot),
+            both_ways: true,
+            kind: engine_npc::nav::NavLinkKind::Door,
+            cost: 1.0,
+        });
+    }
+}
+
+/// Where the cellar stair starts on the kitchen floor and ends on the cellar's, the tavern's
+/// frame: from before the trap door's hole, down the flight (x 5.6 .. 6.6), to the cellar
+/// floor past its foot (a little in from the wall, where the walking grid has room).
+pub fn cellar_stair_ends() -> (DVec3, DVec3) {
+    (
+        DVec3::new(6.1, HALL_Y, -1.0),
+        DVec3::new(5.75, CELLAR_Y, 2.3),
+    )
 }
 
 fn rooms(b: &mut Builder) {
