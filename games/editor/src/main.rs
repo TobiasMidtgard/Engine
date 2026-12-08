@@ -224,6 +224,7 @@ fn main() {
             Some("town") => shots::town(dir),
             Some("town_roads") => shots::town_roads(dir),
             Some("town_roofs") => shots::town_roofs(dir),
+            Some("town_names") => shots::town_names(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

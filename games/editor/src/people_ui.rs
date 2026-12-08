@@ -253,6 +253,34 @@ pub fn known_places(root: &Path, catalog: &Catalog) -> Vec<String> {
     out.into_iter().collect()
 }
 
+/// The day the game gives someone whose record has no `day` of its own but names a home or a
+/// work place (engine_npc's `Schedule::for_trade`, from their role), and the trade it read
+/// from the role, with its article ("an innkeeper"). `None` when the record has a day, the quests bring them in, or it names
+/// neither home nor work.
+pub fn trade_day(data: &Map<String, Value>) -> Option<(Value, String)> {
+    if data.contains_key("day") || data.get("spawn").and_then(Value::as_str) == Some("story") {
+        return None;
+    }
+    let s = |f: &str| data.get(f).and_then(Value::as_str).unwrap_or("");
+    let (home, work) = (s("home"), s("work"));
+    if home.is_empty() && work.is_empty() {
+        return None;
+    }
+    let role = if s("role").is_empty() {
+        s("title")
+    } else {
+        s("role")
+    };
+    let day = engine_npc::days::Schedule::for_trade(role, home, work);
+    let trade = format!("{:?}", engine_npc::trades::Trade::of(role)).to_lowercase();
+    let a = if trade.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    Some((serde_json::to_value(day).ok()?, format!("{a} {trade}")))
+}
+
 /// A place: pick one the game knows, or type a new one.
 pub fn place_picker(
     ui: &mut egui::Ui,
@@ -854,6 +882,43 @@ pub fn days_chart(
                     let width = (ui.available_width() - doing_w).max(200.0);
                     // Someone the quests bring in has no day of their own.
                     let story = data.get("spawn").and_then(Value::as_str) == Some("story");
+                    if let Some((day, trade)) = trade_day(data) {
+                        let mut blocks: Vec<Value> = day
+                            .get("blocks")
+                            .and_then(Value::as_array)
+                            .cloned()
+                            .unwrap_or_default();
+                        let r = ui
+                            .allocate_ui(vec2(width, 26.0), |ui| {
+                                ui.multiply_opacity(0.45);
+                                timeline(ui, id, &mut blocks, &mut None, false, 26.0)
+                            })
+                            .inner;
+                        if r.clicked() {
+                            clicked = Some((kind.clone(), id.clone()));
+                        }
+                        let cx = r.rect.left() + *hour / 24.0 * r.rect.width();
+                        ui.painter().line_segment(
+                            [
+                                egui::pos2(cx, r.rect.top() - 2.0),
+                                egui::pos2(cx, r.rect.bottom() + 2.0),
+                            ],
+                            Stroke::new(2.0, Color32::from_rgb(0xf5, 0xc5, 0x4a)),
+                        );
+                        let doing = match doing_at(Some(&day), *hour) {
+                            Some((a, room)) if room.is_empty() => crate::inspector::pretty(&a),
+                            Some((a, room)) => {
+                                format!("{} · {room}", crate::inspector::pretty(&a))
+                            }
+                            None => "free · near home".into(),
+                        };
+                        ui.label(theme::dim(format!("{doing}  ({trade}'s day)")))
+                            .on_hover_text(
+                                "No day in the record: the game gives them the day of their \
+                                 trade, read from their role, home and work",
+                            );
+                        return;
+                    }
                     if data.get("day").is_none() {
                         let (r, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
                         ui.painter()

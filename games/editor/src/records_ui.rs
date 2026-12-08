@@ -1967,6 +1967,28 @@ fn details(
         ui.add_space(8.0);
         ui.label(RichText::new("DAY").small().color(theme::TEXT_DIM));
         let mut day = data.get("day").cloned().unwrap_or(Value::Null);
+        if let Some((trade_day, trade)) = crate::people_ui::trade_day(&data) {
+            ui.label(theme::dim(format!(
+                "No day of their own: the game gives them {trade}'s day from their role, home \
+                 and work (staggered up to 20 minutes from day to day). Shown faded below."
+            )));
+            let mut blocks: Vec<Value> = trade_day
+                .get("blocks")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            ui.scope(|ui| {
+                ui.multiply_opacity(0.45);
+                crate::people_ui::timeline(ui, &rec.id, &mut blocks, &mut None, false, 30.0);
+            });
+            if ui
+                .button("✏ Write it into the record to change it")
+                .on_hover_text("Copies the trade day into this record's day, as a draft")
+                .clicked()
+            {
+                day = trade_day;
+            }
+        }
         crate::people_ui::day_editor(ui, &rec.id, &mut day, &tab.places, &mut tab.block);
         if data.get("day") != Some(&day)
             && !(day

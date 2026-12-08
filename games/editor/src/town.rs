@@ -1145,12 +1145,68 @@ pub fn household(world: &mut World, b: Entity) -> Option<String> {
 pub struct Check {
     pub ok: bool,
     pub text: String,
+    /// A place id that would put it right (the panel offers to rename to it).
+    pub rename_to: Option<String>,
 }
 
 fn check(ok: bool, text: impl Into<String>) -> Check {
     Check {
         ok,
         text: text.into(),
+        rename_to: None,
+    }
+}
+
+fn capitalized(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// What the game's days look for in a room's name (engine_npc): evenings out go to a room
+/// whose name has an inn word, rest-day services to one with a church word, and market day to
+/// the room `market` (or rooms whose names begin with it). For a building of `use_` named
+/// `room`: whether it is found, what it is for, and a name that would be found.
+pub fn public_name(
+    use_: &BuildingUse,
+    room: &str,
+    has_stalls: bool,
+) -> Option<(bool, &'static str, String)> {
+    use engine_npc::days::Activity;
+    let words = |a: Activity| a.public_rooms().unwrap_or(&[]);
+    let lower = room.to_lowercase();
+    let town = room.split_once('.').map_or("", |(t, _)| t);
+    let named = |word: &str| {
+        if town.is_empty() {
+            word.to_string()
+        } else {
+            format!("{town}.{word}")
+        }
+    };
+    match use_ {
+        BuildingUse::Tavern => {
+            let w = words(Activity::Inn);
+            Some((
+                w.iter().any(|w| lower.contains(w)),
+                "people's evenings out",
+                named("inn"),
+            ))
+        }
+        BuildingUse::Shrine => {
+            let w = words(Activity::Worship);
+            Some((
+                w.iter().any(|w| lower.contains(w)),
+                "the rest-day service",
+                named("chapel"),
+            ))
+        }
+        BuildingUse::Yard if has_stalls => Some((
+            room.starts_with(engine_npc::trades::MARKET_ROOM),
+            "market day",
+            engine_npc::trades::MARKET_ROOM.to_string(),
+        )),
+        _ => None,
     }
 }
 
@@ -1216,6 +1272,30 @@ pub fn checks(world: &mut World, b: Entity, people: &[Person]) -> Vec<Check> {
     }
     let all = spots(world);
     let here: Vec<&SpotAt> = all.iter().filter(|s| s.building == Some(b)).collect();
+    if let Some(info) = world.get::<Building>(b).cloned() {
+        let stalls = here.iter().any(|s| s.spot.kind == SpotKind::Stall);
+        if let Some((found, what, name)) = public_name(&info.use_, &room.name, stalls) {
+            out.push(if found {
+                check(true, format!("The game finds it by its name for {what}"))
+            } else {
+                // Another building may already have the name the game looks for.
+                let taken = buildings(world).iter().any(|(e, r)| *e != b && *r == name);
+                Check {
+                    ok: false,
+                    text: format!(
+                        "{} won't come here: the game finds the place by its name{}",
+                        capitalized(what),
+                        if taken {
+                            format!(" ({name} is another building)")
+                        } else {
+                            String::new()
+                        }
+                    ),
+                    rename_to: (!taken).then_some(name),
+                }
+            });
+        }
+    }
     let residents: Vec<&Person> = people
         .iter()
         .filter(|p| in_room(&p.home, &room.name))
@@ -1947,6 +2027,28 @@ mod tests {
         assert!(!covers([8.0, 18.0], 7.0, 12.0));
         assert!(covers([22.0, 6.0], 23.0, 5.0));
         assert!(!covers([22.0, 6.0], 21.0, 5.0));
+    }
+
+    #[test]
+    fn inns_chapels_and_the_market_need_names_the_days_find() {
+        let inn = public_name(&BuildingUse::Tavern, "westend.goose", false).unwrap();
+        assert!(!inn.0);
+        assert_eq!(inn.2, "westend.inn");
+        assert!(
+            public_name(&BuildingUse::Tavern, "westend.goose_inn", false)
+                .unwrap()
+                .0
+        );
+        assert!(
+            public_name(&BuildingUse::Shrine, "brook.chapel", false)
+                .unwrap()
+                .0
+        );
+        let m = public_name(&BuildingUse::Yard, "westend.square_1", true).unwrap();
+        assert_eq!((m.0, m.2.as_str()), (false, "market"));
+        assert!(public_name(&BuildingUse::Yard, "market", true).unwrap().0);
+        assert!(public_name(&BuildingUse::Yard, "westend.gardens", false).is_none());
+        assert!(public_name(&BuildingUse::Home, "westend.brisk", false).is_none());
     }
 
     #[test]

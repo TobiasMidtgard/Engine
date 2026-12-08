@@ -4807,11 +4807,136 @@ pub fn town_roads(dir: impl Into<PathBuf>) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// The Gilded Goose: a two-storey inn three cells by two (stone below, timber above, a stair
+/// up), furnished as a taproom with guest rooms, roofed cell by cell, used as a tavern.
+fn gilded_goose(world: &mut World, editor: &mut Editor) {
+    use crate::kit::Style::{Stone, Timber};
+    let v = DVec3::new;
+    // The inn: ground floor in stone.
+    for x in [2.0, 6.0, 10.0] {
+        for z in [2.0, 6.0] {
+            put(world, editor, "floor", Stone, 0, Some(0), v(x, 0.0, z));
+        }
+    }
+    for (key, x) in [("window", 2.0), ("door", 6.0), ("window", 10.0)] {
+        put(world, editor, key, Stone, 0, Some(0), v(x, 0.0, 0.2));
+    }
+    for (key, x) in [("wall", 2.0), ("window", 6.0), ("door", 10.0)] {
+        put(world, editor, key, Stone, 0, Some(0), v(x, 0.0, 7.8));
+    }
+    put(world, editor, "window", Stone, 1, Some(0), v(0.2, 0.0, 2.0));
+    put(world, editor, "wall", Stone, 1, Some(0), v(0.2, 0.0, 6.0));
+    put(world, editor, "wall", Stone, 1, Some(0), v(11.8, 0.0, 2.0));
+    put(world, editor, "wall", Stone, 1, Some(0), v(11.8, 0.0, 6.0));
+    put(
+        world,
+        editor,
+        "chimney",
+        Stone,
+        1,
+        Some(0),
+        v(11.8, 0.0, 2.0),
+    );
+    put(
+        world,
+        editor,
+        "stairs",
+        Stone,
+        0,
+        Some(0),
+        v(10.0, 0.0, 6.0),
+    );
+    // Upstairs in timber, the stairwell left open.
+    for (x, z) in [(2.0, 2.0), (6.0, 2.0), (10.0, 2.0), (2.0, 6.0), (6.0, 6.0)] {
+        put(world, editor, "floor", Timber, 0, Some(1), v(x, 3.0, z));
+    }
+    for x in [2.0, 6.0, 10.0] {
+        put(world, editor, "window", Timber, 0, Some(1), v(x, 3.0, 0.2));
+    }
+    for (key, x) in [("window", 2.0), ("wall", 6.0), ("window", 10.0)] {
+        put(world, editor, key, Timber, 0, Some(1), v(x, 3.0, 7.8));
+    }
+    put(
+        world,
+        editor,
+        "window",
+        Timber,
+        1,
+        Some(1),
+        v(0.2, 3.0, 2.0),
+    );
+    put(
+        world,
+        editor,
+        "window",
+        Timber,
+        1,
+        Some(1),
+        v(0.2, 3.0, 6.0),
+    );
+    put(world, editor, "wall", Timber, 1, Some(1), v(11.8, 3.0, 2.0));
+    put(
+        world,
+        editor,
+        "window",
+        Timber,
+        1,
+        Some(1),
+        v(11.8, 3.0, 6.0),
+    );
+    // The taproom: a counter, tables and chairs, the hearth, barrels.
+    let g = 0.12;
+    put(world, editor, "counter", Stone, 0, None, v(7.2, g, 5.6));
+    for (x, z) in [(2.4, 2.4), (4.6, 4.8)] {
+        put(world, editor, "table", Timber, 0, None, v(x, g, z));
+        put(world, editor, "chair", Timber, 1, None, v(x - 0.8, g, z));
+        put(world, editor, "chair", Timber, 3, None, v(x + 0.8, g, z));
+    }
+    put(world, editor, "bench", Timber, 0, None, v(2.4, g, 6.9));
+    put(world, editor, "hearth", Stone, 3, None, v(11.2, g, 2.0));
+    for z in [6.6, 7.3] {
+        put(world, editor, "barrel", Timber, 0, None, v(5.4, g, z));
+    }
+    // Rooms upstairs: beds for guests and the innkeepers.
+    let u = 3.12;
+    for (x, z) in [(1.2, 1.0), (1.2, 3.0), (5.0, 1.0), (1.2, 6.8)] {
+        put(world, editor, "bed", Timber, 1, None, v(x, u, z));
+    }
+    put(world, editor, "chair", Timber, 0, None, v(7.0, u, 1.2));
+    put(world, editor, "crate", Timber, 0, None, v(3.4, u, 6.8));
+    // Roofed cell by cell, as the kit did before.
+    for x in [2.0, 6.0, 10.0] {
+        for z in [2.0, 6.0] {
+            put(world, editor, "roof", Timber, 0, Some(2), v(x, 6.0, z));
+        }
+    }
+    for z in [2.0, 6.0] {
+        put(world, editor, "gable", Timber, 1, Some(2), v(0.2, 6.0, z));
+        put(world, editor, "gable", Timber, 1, Some(2), v(11.8, 6.0, z));
+    }
+    name_building(
+        world,
+        editor,
+        "westend.house_1",
+        "The Gilded Goose",
+        "westend.goose",
+    );
+    if let Some(b) = building_named(world, "westend.goose") {
+        if let Some(cmd) = crate::town::set_building(world, b, |x| {
+            x.use_ = engine::world::BuildingUse::Tavern;
+        }) {
+            let t = editor::now(world);
+            editor.history.record(world, cmd, t);
+        }
+        editor.build.building = Some(b);
+    }
+}
+
 /// Round 50: roofs made to fit. A two-storey inn three cells by two (stone below, timber
 /// above, a stair up) roofed cell by cell as before, then with "Roof it"; a stone granary
 /// gets crow-stepped gables; cut away, each storey shows its rooms.
 pub fn town_roofs(dir: impl Into<PathBuf>) -> ShotScript {
-    use crate::kit::Style::{Stone, Timber};
+    use crate::kit::Style::Stone;
     let v = DVec3::new;
     let front = (v(-9.0, 9.5, -15.0), v(9.0, 3.2, 4.0));
     let steps = vec![
@@ -4820,124 +4945,7 @@ pub fn town_roofs(dir: impl Into<PathBuf>) -> ShotScript {
                 egui_dock::DockState::new(vec![Tab::Viewport]);
             meadow(world, editor);
             editor.tool = Tool::Build;
-            // The inn: ground floor in stone.
-            for x in [2.0, 6.0, 10.0] {
-                for z in [2.0, 6.0] {
-                    put(world, editor, "floor", Stone, 0, Some(0), v(x, 0.0, z));
-                }
-            }
-            for (key, x) in [("window", 2.0), ("door", 6.0), ("window", 10.0)] {
-                put(world, editor, key, Stone, 0, Some(0), v(x, 0.0, 0.2));
-            }
-            for (key, x) in [("wall", 2.0), ("window", 6.0), ("door", 10.0)] {
-                put(world, editor, key, Stone, 0, Some(0), v(x, 0.0, 7.8));
-            }
-            put(world, editor, "window", Stone, 1, Some(0), v(0.2, 0.0, 2.0));
-            put(world, editor, "wall", Stone, 1, Some(0), v(0.2, 0.0, 6.0));
-            put(world, editor, "wall", Stone, 1, Some(0), v(11.8, 0.0, 2.0));
-            put(world, editor, "wall", Stone, 1, Some(0), v(11.8, 0.0, 6.0));
-            put(
-                world,
-                editor,
-                "chimney",
-                Stone,
-                1,
-                Some(0),
-                v(11.8, 0.0, 2.0),
-            );
-            put(
-                world,
-                editor,
-                "stairs",
-                Stone,
-                0,
-                Some(0),
-                v(10.0, 0.0, 6.0),
-            );
-            // Upstairs in timber, the stairwell left open.
-            for (x, z) in [(2.0, 2.0), (6.0, 2.0), (10.0, 2.0), (2.0, 6.0), (6.0, 6.0)] {
-                put(world, editor, "floor", Timber, 0, Some(1), v(x, 3.0, z));
-            }
-            for x in [2.0, 6.0, 10.0] {
-                put(world, editor, "window", Timber, 0, Some(1), v(x, 3.0, 0.2));
-            }
-            for (key, x) in [("window", 2.0), ("wall", 6.0), ("window", 10.0)] {
-                put(world, editor, key, Timber, 0, Some(1), v(x, 3.0, 7.8));
-            }
-            put(
-                world,
-                editor,
-                "window",
-                Timber,
-                1,
-                Some(1),
-                v(0.2, 3.0, 2.0),
-            );
-            put(
-                world,
-                editor,
-                "window",
-                Timber,
-                1,
-                Some(1),
-                v(0.2, 3.0, 6.0),
-            );
-            put(world, editor, "wall", Timber, 1, Some(1), v(11.8, 3.0, 2.0));
-            put(
-                world,
-                editor,
-                "window",
-                Timber,
-                1,
-                Some(1),
-                v(11.8, 3.0, 6.0),
-            );
-            // The taproom: a counter, tables and chairs, the hearth, barrels.
-            let g = 0.12;
-            put(world, editor, "counter", Stone, 0, None, v(7.2, g, 5.6));
-            for (x, z) in [(2.4, 2.4), (4.6, 4.8)] {
-                put(world, editor, "table", Timber, 0, None, v(x, g, z));
-                put(world, editor, "chair", Timber, 1, None, v(x - 0.8, g, z));
-                put(world, editor, "chair", Timber, 3, None, v(x + 0.8, g, z));
-            }
-            put(world, editor, "bench", Timber, 0, None, v(2.4, g, 6.9));
-            put(world, editor, "hearth", Stone, 3, None, v(11.2, g, 2.0));
-            for z in [6.6, 7.3] {
-                put(world, editor, "barrel", Timber, 0, None, v(5.4, g, z));
-            }
-            // Rooms upstairs: beds for guests and the innkeepers.
-            let u = 3.12;
-            for (x, z) in [(1.2, 1.0), (1.2, 3.0), (5.0, 1.0), (1.2, 6.8)] {
-                put(world, editor, "bed", Timber, 1, None, v(x, u, z));
-            }
-            put(world, editor, "chair", Timber, 0, None, v(7.0, u, 1.2));
-            put(world, editor, "crate", Timber, 0, None, v(3.4, u, 6.8));
-            // Roofed cell by cell, as the kit did before.
-            for x in [2.0, 6.0, 10.0] {
-                for z in [2.0, 6.0] {
-                    put(world, editor, "roof", Timber, 0, Some(2), v(x, 6.0, z));
-                }
-            }
-            for z in [2.0, 6.0] {
-                put(world, editor, "gable", Timber, 1, Some(2), v(0.2, 6.0, z));
-                put(world, editor, "gable", Timber, 1, Some(2), v(11.8, 6.0, z));
-            }
-            name_building(
-                world,
-                editor,
-                "westend.house_1",
-                "The Gilded Goose",
-                "westend.goose",
-            );
-            if let Some(b) = building_named(world, "westend.goose") {
-                if let Some(cmd) = crate::town::set_building(world, b, |x| {
-                    x.use_ = engine::world::BuildingUse::Tavern;
-                }) {
-                    let t = editor::now(world);
-                    editor.history.record(world, cmd, t);
-                }
-                editor.build.building = Some(b);
-            }
+            gilded_goose(world, editor);
             // A stone granary, two cells by two.
             for x in [18.0, 22.0] {
                 for z in [2.0, 6.0] {
@@ -5022,6 +5030,103 @@ pub fn town_roofs(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Camera(v(26.0, 11.0, 24.0), v(10.0, 3.0, 4.0)),
         Step::Wait(45),
         Step::Shot("285_the_inn_and_the_granary_from_the_yard"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
+/// Round 52: names the game's days look for, and trade days. The Gilded Goose is a tavern
+/// named westend.goose, which evenings out never find (they look for an inn word in the room's
+/// name); one press renames it. The market square is the same for market day. Then the
+/// innkeeper and her boy, records with a home and a role but no day, show the day their
+/// trade gives them.
+pub fn town_names(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::kit::Style::Timber;
+    use crate::records_ui::{Act, View};
+    use serde_json::json;
+    let v = DVec3::new;
+    let steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            editor.icons = false;
+            real_records_stage(
+                world,
+                &[(
+                    "goose_people.json",
+                    json!({"kind": "person", "records": [
+                        {"id": "hedda", "name": "Hedda Crane", "role": "Innkeeper",
+                         "home": "westend.goose", "work": "westend.goose",
+                         "household": "household.crane"},
+                        {"id": "tam_crane", "name": "Tam Crane", "role": "Innkeeper's boy",
+                         "home": "westend.goose", "household": "household.crane"},
+                        {"id": "nell_crane", "name": "Nell Crane", "role": "Innkeeper's mother",
+                         "home": "westend.goose", "household": "household.crane"},
+                    ]}),
+                )],
+            );
+            world.resource_mut::<crate::ui::EditorDock>().0 =
+                egui_dock::DockState::new(vec![Tab::Viewport]);
+            meadow(world, editor);
+            editor.tool = Tool::Build;
+            gilded_goose(world, editor);
+            if let Some(b) = building_named(world, "westend.goose") {
+                crate::town::roof_building(world, editor, b);
+                crate::town::furnish(world, editor, b);
+                editor.build.building = Some(b);
+            }
+            // A square with stalls, not yet named for market day.
+            for x in [2.0, 6.0, 10.0] {
+                for z in [-6.0, -10.0] {
+                    put(world, editor, "paving", Timber, 0, None, v(x, 0.0, z));
+                }
+            }
+            for x in [3.0, 6.4, 9.8] {
+                put(world, editor, "stall", Timber, 2, None, v(x, 0.08, -7.0));
+            }
+            put(world, editor, "well", Timber, 0, None, v(6.0, 0.08, -10.5));
+            editor.build.piece = "lamp";
+            editor.build.building = building_named(world, "westend.goose");
+        })),
+        Step::Camera(v(-8.0, 9.0, -16.0), v(6.0, 2.0, 1.0)),
+        Step::Wait(45),
+        Step::Shot("288_before_the_inn_is_named_westend_goose"),
+        Step::Do(Box::new(|world, editor| {
+            if let Some(b) = building_named(world, "westend.goose") {
+                crate::town::rename_room(world, editor, b, "westend.inn");
+                editor.build.building = Some(b);
+            }
+        })),
+        Step::Wait(40),
+        Step::Shot("289_renamed_westend_inn_the_evenings_find_it"),
+        Step::Do(Box::new(|world, editor| {
+            editor.build.building = building_named(world, "westend.square_1");
+        })),
+        Step::Camera(v(-4.0, 8.0, -20.0), v(6.0, 0.5, -8.0)),
+        Step::Wait(40),
+        Step::Shot("290_before_the_square_is_not_the_market"),
+        Step::Do(Box::new(|world, editor| {
+            if let Some(b) = building_named(world, "westend.square_1") {
+                crate::town::rename_room(world, editor, b, "market");
+                editor.build.building = Some(b);
+            }
+        })),
+        Step::Wait(40),
+        Step::Shot("291_named_market_market_day_comes_here"),
+        Step::Do(Box::new(|world, _| {
+            world.resource_mut::<crate::ui::EditorDock>().0 =
+                egui_dock::DockState::new(vec![Tab::Records, Tab::Viewport]);
+        })),
+        records_do(|tab| {
+            tab.pending.push(Act::Show(View::Kind("person".into())));
+            tab.selected = None;
+            tab.people_days = true;
+            tab.search = "crane".into();
+            tab.hour = 19.5;
+        }),
+        Step::Wait(30),
+        Step::Shot("292_the_cranes_days_from_their_trades"),
+        records_pick("person", "hedda"),
+        records_do(|tab| tab.people_days = false),
+        Step::Wait(30),
+        Step::Shot("293_hedda_an_innkeepers_day_ready_to_write_in"),
     ];
     ShotScript::new(dir, steps)
 }

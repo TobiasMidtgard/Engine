@@ -438,6 +438,18 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
             ("⚠", theme::WARN)
         };
         ui.label(egui::RichText::new(format!("{icon} {}", c.text)).color(color));
+        if let Some(name) = c.rename_to
+            && ui
+                .button(format!("Rename the place to {name}"))
+                .on_hover_text(
+                    "Renames its room, doors and spots, and the people's records that name it \
+                     (as drafts)",
+                )
+                .clicked()
+        {
+            town::rename_room(world, editor, b, &name);
+            editor.build.rename = None;
+        }
     }
 }
 
