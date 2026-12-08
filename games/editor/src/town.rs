@@ -538,6 +538,102 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
     Some(e)
 }
 
+/// The style most of a building's walls are in at `level` (its own style for the roof's
+/// gables); timber when it has none.
+fn wall_style(world: &World, placed: &[Placed], level: i32) -> Style {
+    let mut stone = 0i32;
+    for p in placed
+        .iter()
+        .filter(|p| p.level() == level && matches!(slot(p.piece.key), "wall"))
+    {
+        let style = world
+            .get::<Name>(p.entity)
+            .and_then(|n| kit::from_name(n.as_str()))
+            .map_or(Style::Timber, |(_, s)| s);
+        stone += if style == Style::Stone { 1 } else { -1 };
+    }
+    if stone > 0 {
+        Style::Stone
+    } else {
+        Style::Timber
+    }
+}
+
+/// Roof a building to fit: the roofs and gables on its top take out, and one gabled roof
+/// put over each rectangle of its top floor, the ridge along the rectangle's longer side,
+/// its gables in the top storey's wall style. One undo step; returns how many roofs.
+pub fn roof_building(world: &mut World, editor: &mut Editor, b: Entity) -> usize {
+    let placed = pieces(world, Some(b));
+    let fl = floors(&placed);
+    let Some(&top) = fl.keys().rfind(|l| **l >= 0) else {
+        return 0;
+    };
+    // Over every storey's floor: a stairwell left open above still gets its roof.
+    let mut cells: Vec<(i32, i32)> = fl
+        .iter()
+        .filter(|(l, _)| **l >= 0)
+        .flat_map(|(_, c)| c.iter().copied())
+        .collect();
+    cells.sort_unstable();
+    cells.dedup();
+    let roof_level = top + 1;
+    let style = wall_style(world, &placed, top);
+    let mut commands = Vec::new();
+    for p in &placed {
+        if matches!(p.piece.key, "roof" | "gable") && p.level() >= roof_level {
+            commands.push(despawn_piece(world, p.entity));
+        }
+    }
+    let surfaces = world
+        .get_resource::<engine::world::SurfaceMaterials>()
+        .cloned()
+        .unwrap_or_default();
+    let rects = kit::rectangles(&cells);
+    for &(x0, z0, x1, z1) in &rects {
+        let (w, d) = ((x1 - x0 + 1) as f64 * CELL, (z1 - z0 + 1) as f64 * CELL);
+        let mid = DVec3::new(
+            x0 as f64 * CELL + w * 0.5,
+            roof_level as f64 * LEVEL,
+            z0 as f64 * CELL + d * 0.5,
+        );
+        // The ridge runs along the longer side.
+        let (len, span, yaw) = if w >= d {
+            (w, d, 0.0)
+        } else {
+            (d, w, std::f32::consts::FRAC_PI_2)
+        };
+        let local = Transform::from_translation(mid).with_rotation(Quat::from_rotation_y(yaw));
+        let doc = kit::doc_of(
+            "roof",
+            style,
+            kit::span_roof(len as f32, span as f32, style),
+            local,
+            &|n| surfaces.id_or_default(n),
+        );
+        let e = scene_ops::spawn_doc_tree(world, &doc, Some(b));
+        commands.push(Command::Spawned {
+            saved: scene_ops::save_entity(world, e),
+            parent: Some(b),
+        });
+    }
+    commands.extend(sync(world, b));
+    let t = editor::now(world);
+    let name = scene_ops::label(world, b);
+    editor
+        .history
+        .record(world, Command::Group(format!("Roof {name}"), commands), t);
+    editor.info(
+        t,
+        format!(
+            "Roofed {name}: {} roof{} over storey {top}, pitched {:.0}°",
+            rects.len(),
+            if rects.len() == 1 { "" } else { "s" },
+            kit::PITCH.to_degrees()
+        ),
+    );
+    rects.len()
+}
+
 /// The kit piece `e` is part of (itself, or the ancestor that is a piece).
 pub fn piece_of(world: &World, mut e: Entity) -> Option<Entity> {
     loop {

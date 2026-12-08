@@ -1689,6 +1689,101 @@ pub fn parts(key: &str, style: Style, level: i32) -> Vec<Part> {
     p
 }
 
+/// Roof pitch of a roof made to fit, radians (40°: steep enough for rain and snow, and the
+/// gables read from the street).
+pub const PITCH: f32 = 0.70;
+
+/// A gabled roof over a `len` × `span` rectangle (meters, the ridge along local X), with
+/// its origin at the middle of the rectangle on top of the walls: two plates from
+/// overhanging eaves up to the ridge, fascias, a ridge beam, and a gable at each end (boards
+/// on a tie beam for timber, crow-stepped courses for stone).
+pub fn span_roof(len: f32, span: f32, style: Style) -> Vec<Part> {
+    let mut p = Vec::new();
+    let half = span * 0.5;
+    let (sin, cos) = PITCH.sin_cos();
+    let tan = sin / cos;
+    let rise = half * tan;
+    let run = half + EAVE;
+    let slope = run / cos + 0.1;
+    let over = 0.35;
+    for s in [-1.0f32, 1.0] {
+        let n = Vec3::new(0.0, cos, s * sin) * (ROOF_T * 0.5);
+        let mid = Vec3::new(0.0, (rise - EAVE * tan) * 0.5, s * run * 0.5);
+        p.push(
+            bx(
+                "Roof",
+                [len + over * 2.0, ROOF_T, slope],
+                (mid + n).into(),
+                Mat::Roof,
+            )
+            .turned(Quat::from_rotation_x(s * PITCH))
+            .solid(),
+        );
+        p.push(bx(
+            "Fascia",
+            [len + over * 2.0, 0.22, 0.05],
+            [0.0, -EAVE * tan + 0.02, s * (run + 0.04)],
+            Mat::Beam,
+        ));
+    }
+    p.push(
+        bx(
+            "Ridge",
+            [len + over * 2.0 + 0.05, 0.24, 0.24],
+            [0.0, rise + 0.17, 0.0],
+            Mat::Beam,
+        )
+        .turned(Quat::from_rotation_x(std::f32::consts::FRAC_PI_4)),
+    );
+    for e in [-1.0f32, 1.0] {
+        let x = e * (len * 0.5);
+        match style {
+            Style::Timber => {
+                p.push(bx(
+                    "Tie beam",
+                    [BEAM, 0.22, span],
+                    [x, 0.11, 0.0],
+                    Mat::Beam,
+                ));
+                let w = 0.25;
+                let n = (span / w).round() as i32;
+                for i in 0..n {
+                    let z = -half + w * (i as f32 + 0.5);
+                    let h = (half - z.abs()) * tan + w * 0.5 * tan;
+                    p.push(wall(
+                        "Board",
+                        [0.05, h, w - 0.012],
+                        [x, h * 0.5, z],
+                        if i % 3 == 1 { Mat::Beam } else { Mat::Boards },
+                    ));
+                }
+            }
+            Style::Stone => {
+                let steps = ((span / 1.0).round() as i32).max(3) / 2;
+                for k in 0..=steps {
+                    let w = span + 0.2 - k as f32 * (span / (steps as f32 + 1.0));
+                    let top = rise * (k as f32 + 1.0) / (steps as f32 + 1.0) + 0.6;
+                    p.push(wall(
+                        "Course",
+                        [STONE + 0.012 * k as f32, top, w],
+                        [x, top * 0.5, 0.0],
+                        Mat::Stone,
+                    ));
+                    for side in [-1.0f32, 1.0] {
+                        p.push(bx(
+                            "Step cap",
+                            [STONE + 0.1, 0.1, 0.62],
+                            [x, top + 0.05, side * (w * 0.5 - 0.25)],
+                            Mat::Footing,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    p
+}
+
 /// The light a piece gives, in its frame: where, color, lumens, range, and how it wavers.
 pub fn light(key: &str) -> Option<(Vec3, PointLight, LampFlicker)> {
     let (at, color, lm, range, flicker) = match key {
@@ -1809,6 +1904,17 @@ pub fn doc(
     transform: Transform,
     surface_id: &dyn Fn(&str) -> SurfaceId,
 ) -> EntityDoc {
+    doc_of(key, style, parts(key, style, level), transform, surface_id)
+}
+
+/// [`doc`] with the piece's meshes given (a roof made to fit its building).
+pub fn doc_of(
+    key: &str,
+    style: Style,
+    parts: Vec<Part>,
+    transform: Transform,
+    surface_id: &dyn Fn(&str) -> SurfaceId,
+) -> EntityDoc {
     let Some(piece) = find(key) else {
         return entity_doc(key, transform);
     };
@@ -1816,7 +1922,7 @@ pub fn doc(
     if let Some(spot) = spot(key) {
         root.components.insert("UseSpot".into(), to_value(&spot));
     }
-    for part in parts(key, style, level) {
+    for part in parts {
         let t = Transform::from_translation(part.at.as_dvec3()).with_rotation(part.rot);
         let mut d = entity_doc(part.name, t);
         let cast = part.mat != Mat::Glass && part.mat != Mat::Water;

@@ -187,6 +187,17 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
         {
             editor.select(Some(b));
         }
+        if ui
+            .button("🔺 Roof it")
+            .on_hover_text(
+                "Put one gabled roof over each rectangle of the top floor, made to fit: the \
+                 ridge along the longer side, 40° pitch, gables in the walls' style. Takes out \
+                 the roofs and gables already there.",
+            )
+            .clicked()
+        {
+            town::roof_building(world, editor, b);
+        }
     });
     let Some(room) = world.get::<Room>(b).cloned() else {
         return;
@@ -470,6 +481,7 @@ pub fn labels(painter: &egui::Painter, world: &mut World, editor: &Editor, view:
         // Spots inside roofed buildings show while cut away; all of them only up close.
         let indoors = !s.outdoors && s.building.is_some();
         if !view.screen.contains(at)
+            || editor.hide.hidden.contains(&s.entity)
             || (s.at - view.origin).length() > 40.0
             || (indoors && !editor.build.cutaway)
         {
