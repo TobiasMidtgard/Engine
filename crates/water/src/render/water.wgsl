@@ -3370,6 +3370,66 @@ fn fall_sheet(in: FallOut) -> vec4<f32> {
     return vec4<f32>(color * alpha, alpha);
 }
 
+// A billow of white water thrown up where a wave hits rock (`spray.rs`): the body of the
+// burst. A camera-facing card (corner -1..1 in `normal.xy`, radius now `normal.z`, seed
+// `uv.x`, how far through its flight `look.x`, density `look.y`) shaded as the lump of froth
+// it stands for: round, with a lit side and a shaded one and darker creases between its
+// knobs, its rim glowing with the sun behind it where the light comes through; whole as it
+// leaves, opening in holes from its thin rim inward as it swells, and beads at the end.
+// (The clumps and sheets it flies among are lit flat, as haze is: a burst of them alone was
+// a crown of ghosts.)
+fn fall_burst(in: FallOut) -> vec4<f32> {
+    let life = in.look.x;
+    let seed = in.uv.x;
+    let c = in.normal.xy;
+    let p = c * 1.5 + vec2<f32>(seed, seed * 0.37);
+    // Knobs, turning over slowly as it rises.
+    let knobs = fbm2(p + vec2<f32>(0.0, -life * 0.7), 3) / 0.875;
+    let grain = fbm2(p * 3.3 + vec2<f32>(seed * 1.3, life * 1.6), 3) / 0.875;
+    let r = length(c) + (knobs - 0.5) * 0.5;
+    if (r >= 1.0) { discard; }
+    // How much of it the look passes through: 0 at its rim, 1 through its middle.
+    let thick = sqrt(1.0 - r * r);
+    let open = mix(-0.3, 0.72, smoothstep(0.12, 1.0, life));
+    let body = smoothstep(open, open + 0.2, thick * 0.7 + grain * 0.55 - 0.08);
+    let drops = value_noise2(p * 9.0 + vec2<f32>(seed * 1.7, life * 3.0));
+    let beads = smoothstep(0.64, 0.8, drops) * smoothstep(0.0, 0.35, thick) * smoothstep(0.1, 0.5, life) * 0.85;
+    var alpha = max(body * mix(0.97, 0.75, life), beads);
+    alpha *= in.look.y * smoothstep(0.0, 0.05, life) * (1.0 - smoothstep(0.82, 1.0, life));
+    alpha *= 1.0 - smoothstep(0.8, 1.0, max(abs(c.x), abs(c.y)));
+    alpha *= spray_near(in.rel);
+    let size = vec2<f32>(textureDimensions(scene_color));
+    let pix = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), size - 1.0));
+    let z_scene = linear_depth(textureLoad(scene_depth, pix, 0));
+    alpha *= saturate((z_scene - max(view_depth(in.rel), 1e-3)) / max(in.normal.z * 0.35, 0.05));
+    alpha *= smoothstep(in.edge - 0.03, in.edge + 0.1, in.rel.y);
+    if (alpha < 0.004) { discard; }
+    // Its shape: a ball, knobbed (the knobs' slopes from the neighboring pixels).
+    let high = thick + 0.5 * knobs + 0.12 * grain * body;
+    let per = vec2<f32>(dpdx(c.x), dpdy(c.y));
+    let slope = vec2<f32>(dpdx(high), dpdy(high)) / max(abs(per), vec2<f32>(1e-5)) * sign(per);
+    let right = normalize((frame.inv_view * vec4<f32>(1.0, 0.0, 0.0, 0.0)).xyz);
+    let up = normalize((frame.inv_view * vec4<f32>(0.0, 1.0, 0.0, 0.0)).xyz);
+    let back = normalize(cross(right, up));
+    let tilt = clamp(slope, vec2<f32>(-2.5), vec2<f32>(2.5));
+    let n = normalize(-right * tilt.x - up * tilt.y + back * 0.9);
+    let v = -in.rel / max(length(in.rel), 1e-4);
+    let l = frame.sun_dir.xyz;
+    let sun = water_sun(in.rel) * shadow_factor(in.rel, vec3<f32>(0.0, 1.0, 0.0));
+    let sky = sky_ambient(n) * sky_visibility(in.rel, n) * PI;
+    let over = mix(sky, vec3<f32>(dot(sky, vec3<f32>(0.2126, 0.7152, 0.0722))), 0.5);
+    let wrap = saturate(dot(n, l) * 0.6 + 0.4);
+    // With the sun behind it the light comes through where it is thin: its rim, its holes.
+    let thin = 1.0 - thick * body;
+    let through = pow(saturate(dot(-v, l)), 4.0) * 1.8 * thin * thin;
+    // Light is lost in the creases between knobs.
+    let crease = mix(0.62, 1.0, smoothstep(0.3, 0.62, knobs));
+    let lit = pre_expose(0.9 * (sun * (wrap * crease + through) + over * crease) * INV_PI);
+    let grey = vec3<f32>(dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    let color = apply_fog(mix(lit, grey, 0.6) * 1.1, in.rel);
+    return vec4<f32>(color * alpha, alpha);
+}
+
 fn fall_ball(in: FallOut) -> vec4<f32> {
     let wob = in.look.x;
     let seed = in.uv.x;
@@ -3534,6 +3594,7 @@ fn fall_heavy(q: f32) -> f32 {
 
 @fragment
 fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
+    if (in.kind > 5.5) { return fall_burst(in); }
     if (in.kind > 4.5) { return fall_sheet(in); }
     if (in.kind > 3.5) { return fall_ball(in); }
     if (in.kind > 1.5) { return fall_splash(in); }

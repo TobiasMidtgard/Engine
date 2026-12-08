@@ -24,6 +24,12 @@ pub(super) const SPRAY_KIND: f32 = 3.0;
 pub(super) const BALL_KIND: f32 = 4.0;
 /// `FallVertex::uv_speed.w` on a sheet of thrown water (`fall_sheet`).
 pub(super) const SHEET_KIND: f32 = 5.0;
+/// `FallVertex::uv_speed.w` on a billow of white water (`fall_burst`).
+pub(super) const BURST_KIND: f32 = 6.0;
+/// Billows a square meter of water driven hard against rock throws a second: the body of
+/// the burst (most of the water a wave throws off a wall leaves as sheets and lumps, a tenth
+/// of it as drops: Chen et al. 2023).
+const BURST_RATE: f32 = 26.0;
 /// Most sheets standing at once.
 const MOST_SHEETS: usize = 260;
 /// Sheets a meter of the line throws a second, where the water is driven together hardest.
@@ -78,6 +84,9 @@ struct Drop {
     /// How fine a spray it is, 0 (a clump of white water) to 1 (a cluster of drops off a
     /// small bore's front): drawn as drops with little froth between them.
     fine: f32,
+    /// A billow of white water off a rock a wave has hit: a lump of froth that swells as it
+    /// rises, tears open and comes apart (`fall_burst`).
+    billow: bool,
 }
 
 /// A sheet of water thrown up along the line where two waves meet, or along a rock's face:
@@ -219,6 +228,31 @@ impl Spray {
                     seed: r.range(0.0, 97.0),
                 });
             }
+            // The body of the burst: where the water is driven hard at rock, lumps of white
+            // water go up with the sheet, a fan of them across the rock's face, slower than
+            // the sheet's tongues and falling back the way they came or on over the rock.
+            let billows = BURST_RATE * sheet * s.energy.min(1.5) * gap * thin;
+            let billows = billows.floor() as usize + usize::from(self.rng.f32() < billows.fract());
+            for _ in 0..billows.min(MOST.saturating_sub(self.drops.len())) {
+                let r = &mut self.rng;
+                let up = (driven * SHEET_UP * r.range(0.4, 0.95) + 0.7).min(SHEET_FASTEST * 0.8);
+                let lean = across * r.range(-0.28, 0.22) + line * r.range(-0.25, 0.25);
+                self.drops.push(Drop {
+                    at: s.at
+                        + (line * r.range(-0.55, 0.55) + across * r.range(-0.2, 0.2)).as_dvec3()
+                        + DVec3::Y * 0.1,
+                    vel: lean * up + Vec3::Y * up,
+                    age: 0.0,
+                    life: (2.1 * up / 9.81).clamp(0.55, 1.4),
+                    radius: r.range(0.17, 0.32) * (0.75 + 0.3 * s.energy.min(1.5)),
+                    seed: r.range(0.0, 97.0),
+                    floor: s.at.y,
+                    mist: 0.0,
+                    falls: false,
+                    fine: 0.0,
+                    billow: true,
+                });
+            }
             // Spray is to the measure of what throws it. A bore running at `speed` stands
             // about speed²/g high, and what leaves its roller is drops (millimeters across,
             // flying a few of its own heights at most), not the fistfuls a wave throws off a
@@ -288,6 +322,7 @@ impl Spray {
                     mist: 0.0,
                     falls: false,
                     fine: 1.0 - measure,
+                    billow: false,
                 });
             }
             // The hardest breaking leaves a haze of fine drops over the water.
@@ -305,6 +340,7 @@ impl Spray {
                     mist: r.range(0.1, 0.2),
                     falls: false,
                     fine: 0.0,
+                    billow: false,
                 });
             }
         }
@@ -348,6 +384,7 @@ impl Spray {
                     mist: 0.0,
                     falls: true,
                     fine: 0.0,
+                    billow: false,
                 });
                 falling += 1;
             }
@@ -397,6 +434,7 @@ impl Spray {
                 mist,
                 falls: false,
                 fine: 0.0,
+                billow: false,
             });
         }
     }
@@ -462,6 +500,9 @@ impl Spray {
                 // Swelling and thinning: in over the first tenth, out over the rest.
                 let fade = (t * 10.0).min(1.0) * (1.0 - t) * (1.0 - t);
                 (d.radius * (0.7 + 1.1 * t), d.mist * fade, 0.0, 1.0)
+            } else if d.billow {
+                // A lump of froth swells as the air in it spreads it.
+                (d.radius * (1.0 + 1.5 * t.sqrt()), 0.97, t, BURST_KIND)
             } else {
                 (d.radius, 0.9, t, SPRAY_KIND)
             };
@@ -469,7 +510,7 @@ impl Spray {
             // as fingers and ligaments, not balls.
             let flight = Vec2::new(d.vel.dot(right), d.vel.dot(up));
             let speed = flight.length();
-            let (long, wide) = if d.mist > 0.0 || speed < 1e-3 {
+            let (long, wide) = if d.mist > 0.0 || d.billow || speed < 1e-3 {
                 (up * r, right * r)
             } else {
                 let dir = flight / speed;
