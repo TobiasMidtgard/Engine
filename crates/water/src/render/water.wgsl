@@ -3371,31 +3371,35 @@ fn fall_sheet(in: FallOut) -> vec4<f32> {
 }
 
 // A billow of white water thrown up where a wave hits rock (`spray.rs`): the body of the
-// burst. A camera-facing card (corner -1..1 in `normal.xy`, radius now `normal.z`, seed
-// `uv.x`, how far through its flight `look.x`, density `look.y`) shaded as the lump of froth
-// it stands for: round, with a lit side and a shaded one and darker creases between its
-// knobs, its rim glowing with the sun behind it where the light comes through; whole as it
-// leaves, opening in holes from its thin rim inward as it swells, and beads at the end.
-// (The clumps and sheets it flies among are lit flat, as haze is: a burst of them alone was
-// a crown of ghosts.)
+// burst. A camera-facing card drawn out along its flight (corner -1..1 in `normal.xy`, y
+// the way it flies; radius now `normal.z`, seed `uv.x`, how far through its flight
+// `look.x`, density `look.y`) shaded as the lump of thrown water it stands for: streaked
+// along its flight, with a lit side and a shaded one and darker creases between its
+// strands, glowing with the sun behind it, most where it is thin; whole as it leaves, its
+// leading end torn into fingers, opening in holes from its thin rim inward as it swells,
+// and beads at the end. (The clumps and sheets it flies among are lit flat, as haze is: a
+// burst of them alone was a crown of ghosts. Round knobs with no grain to them were
+// cotton wool, or smoke.)
 fn fall_burst(in: FallOut) -> vec4<f32> {
     let life = in.look.x;
     let seed = in.uv.x;
     let c = in.normal.xy;
-    let p = c * 1.5 + vec2<f32>(seed, seed * 0.37);
-    // Knobs, turning over slowly as it rises.
+    // Strands, drawn out the way it flies and turning over slowly.
+    let p = vec2<f32>(c.x * 2.3, c.y * 0.85) + vec2<f32>(seed, seed * 0.37);
     let knobs = fbm2(p + vec2<f32>(0.0, -life * 0.7), 3) / 0.875;
-    let grain = fbm2(p * 3.3 + vec2<f32>(seed * 1.3, life * 1.6), 3) / 0.875;
-    let r = length(c) + (knobs - 0.5) * 0.5;
+    let grain = fbm2(vec2<f32>(c.x * 7.0, c.y * 2.4) + vec2<f32>(seed * 1.3, -life * 1.6), 3) / 0.875;
+    // Its leading end runs out in fingers.
+    let fingers = fbm2(vec2<f32>(c.x * 4.2 + seed * 2.1, seed + life * 0.6), 2) / 0.75;
+    let r = length(c) + (knobs - 0.5) * 0.7 + max(c.y, 0.0) * (fingers - 0.45) * 0.7;
     if (r >= 1.0) { discard; }
     // How much of it the look passes through: 0 at its rim, 1 through its middle.
     let thick = sqrt(1.0 - r * r);
-    let open = mix(-0.3, 0.72, smoothstep(0.12, 1.0, life));
-    let body = smoothstep(open, open + 0.2, thick * 0.7 + grain * 0.55 - 0.08);
-    let drops = value_noise2(p * 9.0 + vec2<f32>(seed * 1.7, life * 3.0));
-    let beads = smoothstep(0.64, 0.8, drops) * smoothstep(0.0, 0.35, thick) * smoothstep(0.1, 0.5, life) * 0.85;
-    var alpha = max(body * mix(0.97, 0.75, life), beads);
-    alpha *= in.look.y * smoothstep(0.0, 0.05, life) * (1.0 - smoothstep(0.82, 1.0, life));
+    let open = mix(-0.3, 0.8, smoothstep(0.05, 0.75, life));
+    let body = smoothstep(open, open + 0.22, thick * 0.7 + grain * 0.55 - 0.08);
+    let drops = value_noise2(vec2<f32>(c.x * 13.0, c.y * 8.0) + vec2<f32>(seed * 1.7, life * 3.0));
+    let beads = smoothstep(0.62, 0.8, drops) * smoothstep(0.0, 0.35, thick) * smoothstep(0.05, 0.4, life) * 0.85;
+    var alpha = max(body * mix(0.97, 0.7, life), beads);
+    alpha *= in.look.y * smoothstep(0.0, 0.05, life) * (1.0 - smoothstep(0.8, 1.0, life));
     alpha *= 1.0 - smoothstep(0.8, 1.0, max(abs(c.x), abs(c.y)));
     alpha *= spray_near(in.rel);
     let size = vec2<f32>(textureDimensions(scene_color));
@@ -3404,26 +3408,33 @@ fn fall_burst(in: FallOut) -> vec4<f32> {
     alpha *= saturate((z_scene - max(view_depth(in.rel), 1e-3)) / max(in.normal.z * 0.35, 0.05));
     alpha *= smoothstep(in.edge - 0.03, in.edge + 0.1, in.rel.y);
     if (alpha < 0.004) { discard; }
-    // Its shape: a ball, knobbed (the knobs' slopes from the neighboring pixels).
-    let high = thick + 0.5 * knobs + 0.12 * grain * body;
-    let per = vec2<f32>(dpdx(c.x), dpdy(c.y));
-    let slope = vec2<f32>(dpdx(high), dpdy(high)) / max(abs(per), vec2<f32>(1e-5)) * sign(per);
+    // Its shape: a lump, stranded (the strands' slopes from the neighboring pixels).
+    let high = thick + 0.5 * knobs + 0.2 * grain * body;
+    let cx = dpdx(c);
+    let cy = dpdy(c);
+    let hx = dpdx(high);
+    let hy = dpdy(high);
+    var det = cx.x * cy.y - cx.y * cy.x;
+    det = select(det, sign(det + 1e-12) * 1e-8, abs(det) < 1e-8);
+    let slope = clamp(vec2<f32>(hx * cy.y - hy * cx.y, hy * cx.x - hx * cy.x) / det, vec2<f32>(-2.5), vec2<f32>(2.5));
     let right = normalize((frame.inv_view * vec4<f32>(1.0, 0.0, 0.0, 0.0)).xyz);
     let up = normalize((frame.inv_view * vec4<f32>(0.0, 1.0, 0.0, 0.0)).xyz);
     let back = normalize(cross(right, up));
-    let tilt = clamp(slope, vec2<f32>(-2.5), vec2<f32>(2.5));
-    let n = normalize(-right * tilt.x - up * tilt.y + back * 0.9);
+    let fly = in.across.xy;
+    let long = right * fly.x + up * fly.y;
+    let wide = right * fly.y - up * fly.x;
+    let n = normalize(-wide * slope.x - long * slope.y + back * 0.9);
     let v = -in.rel / max(length(in.rel), 1e-4);
     let l = frame.sun_dir.xyz;
     let sun = water_sun(in.rel) * shadow_factor(in.rel, vec3<f32>(0.0, 1.0, 0.0));
     let sky = sky_ambient(n) * sky_visibility(in.rel, n) * PI;
     let over = mix(sky, vec3<f32>(dot(sky, vec3<f32>(0.2126, 0.7152, 0.0722))), 0.5);
     let wrap = saturate(dot(n, l) * 0.6 + 0.4);
-    // With the sun behind it the light comes through where it is thin: its rim, its holes.
-    let thin = 1.0 - thick * body;
-    let through = pow(saturate(dot(-v, l)), 4.0) * 1.8 * thin * thin;
-    // Light is lost in the creases between knobs.
-    let crease = mix(0.62, 1.0, smoothstep(0.3, 0.62, knobs));
+    // With the sun behind it the light comes through, most where it is thin: its rim, its
+    // holes, its fingers.
+    let through = pow(saturate(dot(-v, l)), 3.0) * mix(1.6, 0.55, thick * body);
+    // Light is lost in the creases between strands.
+    let crease = mix(0.72, 1.0, smoothstep(0.3, 0.62, knobs));
     let lit = pre_expose(0.9 * (sun * (wrap * crease + through) + over * crease) * INV_PI);
     let grey = vec3<f32>(dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722)));
     let color = apply_fog(mix(lit, grey, 0.6) * 1.1, in.rel);

@@ -29,7 +29,12 @@ pub(super) const BURST_KIND: f32 = 6.0;
 /// Billows a square meter of water driven hard against rock throws a second: the body of
 /// the burst (most of the water a wave throws off a wall leaves as sheets and lumps, a tenth
 /// of it as drops: Chen et al. 2023).
-const BURST_RATE: f32 = 26.0;
+const BURST_RATE: f32 = 45.0;
+/// Water driven at rock (or at water coming the other way) slower than the first of these,
+/// m/s, throws no billows, and full measure from the second: a roller's own front, which the
+/// backwash meets at a walk, throws spray but no body.
+const BURST_FROM: f32 = 1.2;
+const BURST_FULL: f32 = 2.2;
 /// Most sheets standing at once.
 const MOST_SHEETS: usize = 260;
 /// Sheets a meter of the line throws a second, where the water is driven together hardest.
@@ -231,7 +236,8 @@ impl Spray {
             // The body of the burst: where the water is driven hard at rock, lumps of white
             // water go up with the sheet, a fan of them across the rock's face, slower than
             // the sheet's tongues and falling back the way they came or on over the rock.
-            let billows = BURST_RATE * sheet * s.energy.min(1.5) * gap * thin;
+            let hit = wall * ((driven - BURST_FROM) / (BURST_FULL - BURST_FROM)).clamp(0.0, 1.0);
+            let billows = BURST_RATE * hit * s.energy.min(1.5) * gap * thin;
             let billows = billows.floor() as usize + usize::from(self.rng.f32() < billows.fract());
             for _ in 0..billows.min(MOST.saturating_sub(self.drops.len())) {
                 let r = &mut self.rng;
@@ -244,7 +250,7 @@ impl Spray {
                     vel: lean * up + Vec3::Y * up,
                     age: 0.0,
                     life: (2.1 * up / 9.81).clamp(0.55, 1.4),
-                    radius: r.range(0.17, 0.32) * (0.75 + 0.3 * s.energy.min(1.5)),
+                    radius: r.range(0.11, 0.22) * (0.75 + 0.3 * s.energy.min(1.5)),
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     mist: 0.0,
@@ -502,7 +508,7 @@ impl Spray {
                 (d.radius * (0.7 + 1.1 * t), d.mist * fade, 0.0, 1.0)
             } else if d.billow {
                 // A lump of froth swells as the air in it spreads it.
-                (d.radius * (1.0 + 1.5 * t.sqrt()), 0.97, t, BURST_KIND)
+                (d.radius * (1.0 + 1.2 * t.sqrt()), 0.97, t, BURST_KIND)
             } else {
                 (d.radius, 0.9, t, SPRAY_KIND)
             };
@@ -510,22 +516,34 @@ impl Spray {
             // as fingers and ligaments, not balls.
             let flight = Vec2::new(d.vel.dot(right), d.vel.dot(up));
             let speed = flight.length();
-            let (long, wide) = if d.mist > 0.0 || d.billow || speed < 1e-3 {
+            let (long, wide) = if d.mist > 0.0 || speed < 1e-3 {
                 (up * r, right * r)
             } else {
                 let dir = flight / speed;
                 // (Fine drops are specks: drawn out like a clump, each cluster of them
                 // was a needle, and a bore's front a row of bristles.)
-                let stretch = (speed * SMEAR_S / r).min(SMEAR_MOST) * (1.0 - 0.75 * d.fine);
+                // (A billow is a lump: drawn out by less than half of what a clump is.)
+                let most = if d.billow { 1.3 } else { SMEAR_MOST };
+                let stretch = (speed * SMEAR_S / r).min(most) * (1.0 - 0.75 * d.fine);
                 (
                     (right * dir.x + up * dir.y) * r * (1.0 + stretch),
                     (right * dir.y - up * dir.x) * r,
                 )
             };
+            // (A billow's strands lie along its flight: the way it flies, on its card.)
+            let fly = if speed < 1e-3 {
+                Vec2::Y
+            } else {
+                flight / speed
+            };
             let corner = |cx: f32, cy: f32| FallVertex {
                 rel_q: (at + wide * cx + long * cy).extend(0.0).to_array(),
                 normal_frac: [cx, cy, r, density],
-                across_side: [d.fine, 0.0, 0.0, across],
+                across_side: if d.billow {
+                    [fly.x, fly.y, 0.0, across]
+                } else {
+                    [d.fine, 0.0, 0.0, across]
+                },
                 uv_speed: [d.seed, 0.0, 0.0, kind],
                 edge: [floor, 0.0, 0.0, 0.0],
             };
