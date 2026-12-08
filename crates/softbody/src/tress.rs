@@ -159,10 +159,12 @@ pub struct TressConfig {
     /// How much a point takes on the mean velocity of the hair around it.
     pub cohesion: f32,
     /// Friction inside a lock, m^2/s: how fast a difference in velocity spreads along a
-    /// strand. The source has none, and its hair swings like a chain: a head shaking at the
-    /// rhythm a 30 cm lock swings at by itself (about 1.1 Hz) threw the hair out level with
-    /// the ears and across the throat. With it the hair below takes up what the hair above
-    /// does, a real lock's hairs rubbing on each other, and a shake swings it half as far.
+    /// strand, a real lock's hairs rubbing on each other. The source has none. A little
+    /// keeps a lock that is pinched between jaw and shoulder from being shot out of there.
+    /// (It was 0.1 while the head's speed was measured at the feet, see [`Tress::step`]:
+    /// the hair a shaking head seemed to throw out level with the ears was thrown by that,
+    /// not by the lock's own swing. At 0.1 a free lock let go from thirty degrees crept to
+    /// plumb and never swung past.)
     pub inner_friction: f32,
     /// Wind strength (the source project's unit, 0..6) per m/s of wind at the head: hair
     /// against a head feels less than the open air.
@@ -184,7 +186,7 @@ impl Default for TressConfig {
             friction: 0.32,
             self_collision: 0.75,
             cohesion: 0.35,
-            inner_friction: 0.1,
+            inner_friction: 0.03,
             wind_feel: 0.5,
         }
     }
@@ -1379,7 +1381,26 @@ impl Tress {
         // The head through the air: a run is wind in the hair, and what the hair's own motion
         // is measured against.
         let carrier = sim.frames[self.carrier as usize];
-        let moved = (carrier.to_pos - carrier.from_pos) / dt;
+        // How far the head went in the step: where the hair is rooted on it, not where its
+        // frame's origin went. (A guide's frame is its bones' skinning turn, and its origin
+        // is at the person's feet: a head that only tilts swings that origin about, as fast
+        // as the tilt times the head's height above the feet. A head whipped from one
+        // shoulder to the other in 0.4 s read as moving sideways at several meters a second,
+        // and its hair, damped toward that speed and blown by the wind of it, went over
+        // level with the shoulders as one sheet.)
+        let rooted = {
+            let roots = self
+                .strands
+                .iter()
+                .filter(|s| s.frame == self.carrier && s.count > 0);
+            let (sum, count) = roots.fold((Vec3::ZERO, 0.0f32), |(sum, count), s| {
+                (sum + self.verts[s.first as usize].rest, count + 1.0)
+            });
+            sum / count.max(1.0)
+        };
+        let went = (carrier.to_pos + carrier.to_rot * rooted)
+            - (carrier.from_pos + carrier.from_rot * rooted);
+        let moved = went / dt;
         let jolt = (moved - self.carrier_moved).length() / dt;
         self.carrier_moved = moved;
         let follow = FOLLOWED * smoothstep(60.0, 400.0, jolt);
@@ -1453,7 +1474,7 @@ impl Tress {
         // A point moves against the head's velocity no faster than the speed limit, and a
         // capsule as its bone does: how near the two must start a step to meet within it.
         let h = dt / substeps as f32;
-        let carried = (carrier.to_pos - carrier.from_pos) * follow;
+        let carried = went * follow;
         let slack = 0.045 + MAX_SPEED * dt + carrier_vel.length() * h + carried.length();
         self.pads.clear();
         for k in 0..caps {
@@ -2530,9 +2551,12 @@ impl Step<'_> {
                 }
             }
             // 7. Velocities: a little of the segment before's (no chatter at the tips), the
-            //    speed limit, and rest for what barely moves.
+            //    speed limit, and rest for what barely moves on the body.
             let mut before = u;
+            let mut lies = false;
             for i in 1..n {
+                // (From the first point past the scalp that the body presses on, down.)
+                lies |= i >= 3 && grip[i].pressed > 0.0;
                 let mut w = limit(((p[i] - prev[i]) * inv_h).lerp(before, 0.045));
                 w = u + (w - u) * settle;
                 // (How far the point went in the substep, not the speed it carries: the snap
@@ -2540,8 +2564,13 @@ impl Step<'_> {
                 // body pushes on carries a speed that the snap takes back every substep, as
                 // much as 0.2 m/s where it lies still. Judged by that speed such a lock was
                 // never held, and crept about on the back for as long as it was watched.)
+                //
+                // Only what lies on the body, and what hangs from there: a lock that swings
+                // free is slowest where its swing turns, and resting there it stood at the
+                // end of its swing for half a second before it crept back (the owner's "gets
+                // a bit stuck").
                 let went = (p[i] - was[i] - carried) * inv_h - u;
-                if went.length_squared() < 0.03 * 0.03 {
+                if lies && went.length_squared() < 0.03 * 0.03 {
                     w -= went * 0.18;
                 }
                 if s + 1 == self.substeps {
@@ -3293,6 +3322,101 @@ mod tests {
         // Streaming behind, attached.
         let behind = sim.pos.iter().map(|p| p.z - at.z).sum::<f32>() / sim.len() as f32;
         assert!(behind < -0.01 && behind > -0.5, "{behind}");
+    }
+
+    /// How far off plumb (radians) the strands of a head of hair get, root to tip, while the
+    /// head, leaned over to one shoulder, whips across to the other in 0.4 s and holds. The
+    /// head stands 1.6 m over its frame's origin and turns about its neck, as a person's
+    /// does whose hair rides the skinning turn of the head bone.
+    fn off_plumb_through_a_whip() -> f32 {
+        let up = Vec3::Y * 1.6;
+        let (mut sim, mut tress) = grown(24, 18, |s, k| {
+            let angle = s as f32 / 24.0 * std::f32::consts::TAU;
+            let root = Vec3::new(angle.cos(), 0.25, angle.sin()).normalize() * 0.092;
+            let out = Vec3::new(root.x, 0.0, root.z).normalize() * (0.01 * k.min(2) as f32);
+            up + root + out - Vec3::Y * (0.02 * k as f32)
+        });
+        for c in &mut tress.capsules {
+            c.a += up;
+            c.b += up;
+        }
+        let neck = up - Vec3::Y * 0.12;
+        let dt = 1.0 / 60.0;
+        let mut worst = 0.0f32;
+        for step in 0..160 {
+            let time = step as f32 * dt;
+            let ease = |a: f32, b: f32| {
+                let t = ((time - a) / (b - a)).clamp(0.0, 1.0);
+                t * t * (3.0 - 2.0 * t)
+            };
+            let rot = Quat::from_rotation_z(0.6 * (ease(0.0, 1.0) - 2.0 * ease(1.4, 1.8)));
+            sim.frames[0] = Frame {
+                from_pos: sim.frames[0].to_pos,
+                from_rot: sim.frames[0].to_rot,
+                to_pos: neck - rot * neck,
+                to_rot: rot,
+            };
+            tress.step(&mut sim, dt);
+            sim.params.time += dt;
+            assert!(stretch(&sim, &tress) < 0.02, "step {step}");
+            if time < 1.4 {
+                continue;
+            }
+            for s in &tress.strands {
+                let hangs = sim.pos[(s.first + s.count - 1) as usize] - sim.pos[s.first as usize];
+                worst = worst.max(hangs.x.hypot(hangs.z).atan2(-hangs.y));
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn a_head_whipped_from_shoulder_to_shoulder_does_not_fling_its_hair_level() {
+        // The roots go 10 cm to the side and the head turns 69 degrees under them: hair
+        // that hangs swings out by less than the head turns. (With the head's speed taken
+        // at its frame's origin, at the feet, this hair went 82 degrees off plumb.)
+        let worst = off_plumb_through_a_whip().to_degrees();
+        assert!(worst < 45.0, "{worst} degrees off plumb");
+    }
+
+    #[test]
+    fn a_free_lock_let_go_swings_past_plumb_and_does_not_stand_where_its_swing_turns() {
+        // One lock clear of the body, as the hair is configured, let go from thirty degrees.
+        let points = 18;
+        let root = Vec3::new(0.5, 0.5, 0.0);
+        let (mut sim, mut tress) = grown(1, points, |_, k| root - Vec3::Y * (0.02 * k as f32));
+        let tilt = Quat::from_rotation_z(30f32.to_radians());
+        for k in 0..points {
+            sim.pos[k] = root + tilt * (Vec3::NEG_Y * (0.02 * k as f32));
+        }
+        let off_plumb = |sim: &Sim| {
+            let d = sim.pos[points - 1] - root;
+            d.x.atan2(-d.y).to_degrees()
+        };
+        let (mut furthest, mut stalled, mut stall) = (0.0f32, 0u32, 0u32);
+        let mut before = off_plumb(&sim);
+        for step in 1..=150 {
+            tress.step(&mut sim, 1.0 / 60.0);
+            sim.params.time += 1.0 / 60.0;
+            let now = off_plumb(&sim);
+            furthest = furthest.min(now);
+            // (Standing more than three degrees off plumb: stuck, not at rest.)
+            stall = if now.abs() > 3.0 && (now - before).abs() < 0.05 {
+                stall + 1
+            } else {
+                0
+            };
+            stalled = stalled.max(stall);
+            before = now;
+            if step == 150 {
+                assert!(now.abs() < 1.5, "{now} degrees off plumb after 2.5 s");
+            }
+        }
+        // (With the friction inside the lock at 0.1 it reached 2 degrees past plumb. At
+        // 0.03, with rest for all that barely moves, it stood 6 degrees past plumb for half
+        // a second.)
+        assert!(furthest < -4.0, "swung {furthest} degrees past plumb");
+        assert!(stalled < 6, "stood off plumb for {stalled} frames");
     }
 
     /// One lock of `points` hanging clear of the head, let go from thirty degrees with
