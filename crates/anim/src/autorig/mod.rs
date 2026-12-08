@@ -1574,6 +1574,18 @@ fn bind(
     bones: &[(usize, Vec3, Vec3)],
     height: f32,
 ) -> Vec<([u16; 4], [f32; 4])> {
+    let w = bind_dense(solid, mesh, bones, height);
+    bind_finish(mesh, bones, height, w)
+}
+
+/// [`bind`]'s first half: every vertex's weight for every bone (`n × bones`, each vertex's
+/// summing to one), before smoothing.
+fn bind_dense(
+    solid: &Solid,
+    mesh: &SkinnedMesh,
+    bones: &[(usize, Vec3, Vec3)],
+    height: f32,
+) -> Vec<f32> {
     let fields: Vec<Vec<f32>> = bones
         .iter()
         .map(|(_, a, b)| solid.geodesic(&solid.cells_on(*a, *b)))
@@ -1621,6 +1633,19 @@ fn bind(
             }
         }
     }
+    w
+}
+
+/// [`bind`]'s second half: smooth dense weights over the mesh and keep each vertex's four
+/// strongest bones.
+fn bind_finish(
+    mesh: &SkinnedMesh,
+    bones: &[(usize, Vec3, Vec3)],
+    height: f32,
+    mut w: Vec<f32>,
+) -> Vec<([u16; 4], [f32; 4])> {
+    let n = mesh.vertices.len();
+    let nb = bones.len();
     // Smooth across the mesh's edges twice. Vertices at the same place (split for a UV seam,
     // a hard edge or a flat-shaded face) are welded first, so they share one set of edges and
     // end with the same weights: else the surface tears open along every seam as it bends.

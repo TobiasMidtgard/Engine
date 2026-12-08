@@ -189,8 +189,14 @@ compresses and stretches.
   on stretched bodies, 5% for a wolf's rig on a fox) and binds the mesh as for people. The
   kind's actions are rebuilt for the fitted skeleton, so a horse on the deer's rig grazes
   with its own neck. Corners split for hard edges or texture seams are welded for weighting,
-  so flat-shaded models don't tear. `generated_shots` renders them (`animals`,
-  `animal_probe`, `animal_film`).
+  so flat-shaded models don't tear. A model that brings its own skin weights keeps them as
+  far as which part each vertex belongs to (a leg, the trunk, neck and head, or the tail):
+  its bones are sorted into parts by the rig's shape (each foot's chain up to where the
+  legs meet), and the voxels only choose bones within that part, so a thigh never pulls
+  belly skin. The tail's root is found where the rump thins behind the hind legs, and the
+  kind's tail is moved there (and lengthened for a long tail, such as a horse's on the
+  deer's rig). `generated_shots` renders them (`animals`, `animal_probe`, `animal_film`,
+  and `animal_gaits`: one animal walking, trotting and turning).
 - **Robes and fingers on generated people.** A robe, skirt or long coat on an imported
   person (`autorig::skirt`: cloth standing out past the thighs in one piece round both
   legs) gets 8 chains of 3 bones of its own under the hips. The robe's vertices move to

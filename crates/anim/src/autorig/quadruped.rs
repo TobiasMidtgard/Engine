@@ -19,7 +19,9 @@
 
 use engine_core::math::Vec3;
 
-use super::{Solid, bind, bounds};
+#[cfg(test)]
+use super::bind;
+use super::{Solid, bind_dense, bind_finish, bounds};
 use crate::import::ImportedModel;
 use crate::skeleton::{BoneDef, Skeleton};
 use crate::xform::Xf;
@@ -39,6 +41,8 @@ pub struct Landmarks {
     /// Tip of the nose; the hindmost point (tail or rump).
     pub nose: Vec3,
     pub rear: Vec3,
+    /// Where the tail leaves the rump (the rump's hind end when there is no tail).
+    pub tail_root: Vec3,
     /// Half the trunk's width midway between the legs.
     pub flank: f32,
     /// The body's centre line (x).
@@ -218,6 +222,53 @@ fn landmarks_in(s: &Solid, positions: &[Vec3]) -> Result<Landmarks, String> {
         .max_by(|a, b| a.z.total_cmp(&b.z))
         .copied()
         .ok_or("no rump")?;
+    // The tail's root: going back from the hind legs, where the body above the legs has
+    // thinned to under a third of the trunk's thickest slice (the rump has ended; a bushy
+    // tail may thicken again further back); the rump's end when it never does.
+    // A slice's cell count and its point: centred across, halfway between the slice's
+    // middle and its top (a tail leaves the upper rump, not its middle).
+    let slice = |z: f32| -> (usize, Vec3) {
+        let mut n = 0;
+        let mut sum = Vec3::ZERO;
+        let mut top = f32::MIN;
+        for c in &cells {
+            if (c.z - z).abs() <= 0.5 * s.h && c.y > above {
+                n += 1;
+                sum += *c;
+                top = top.max(c.y);
+            }
+        }
+        if n == 0 {
+            return (0, Vec3::ZERO);
+        }
+        let mean = sum / n as f32;
+        (n, Vec3::new(mean.x, 0.5 * (mean.y + top), mean.z))
+    };
+    let thickest = {
+        let mut best = 0;
+        let mut z = front_z;
+        while z <= hind_z {
+            best = best.max(slice(z).0);
+            z += s.h;
+        }
+        best
+    };
+    let tail_root = {
+        let mut z = hind_z;
+        let mut last = slice(z);
+        let thin = loop {
+            let next = slice(z + s.h);
+            if next.0 == 0 {
+                break None;
+            }
+            if next.0 * 3 < thickest {
+                break Some(next.1);
+            }
+            last = next;
+            z += s.h;
+        };
+        thin.unwrap_or(last.1)
+    };
     // The trunk's width midway, above the legs.
     let mid = 0.5 * (front_z + hind_z);
     let belly = legs
@@ -244,6 +295,7 @@ fn landmarks_in(s: &Solid, positions: &[Vec3]) -> Result<Landmarks, String> {
         croup,
         nose,
         rear,
+        tail_root,
         flank,
         centre,
     })
@@ -309,6 +361,26 @@ pub fn fit(template: &Skeleton, t: &Landmarks, m: &Landmarks) -> Vec<Vec3> {
         )
     };
     let mut out: Vec<Vec3> = template.rest_model.iter().map(|x| warp(x.t)).collect();
+    // The tail starts at the model's tail root and reaches its rear (a stub on a model
+    // without a tail), its bones keeping the template's lie.
+    if let Some(first) = template.index_of("tail_1") {
+        // The template's tail sits where its own body thins, give or take what the
+        // finder misses on it; the model's gets the same, wherever its rump ends.
+        let root = out[first];
+        let to = m.tail_root + (root - warp(t.tail_root));
+        // Stretched to the model's rear only when its tail reaches clearly further or less
+        // far back than the warped template's (the warp already scales a tail of like
+        // build). Measured along the body: a hanging tail's tip may sit below the cut
+        // the rear is found above.
+        let span = (warp(t.rear).z - root.z).max(1e-4);
+        let k = (m.rear.z - to.z).max(0.02 * span) / span;
+        let k = if (0.75..=1.33).contains(&k) { 1.0 } else { k };
+        for (b, name) in template.names.iter().enumerate() {
+            if name.starts_with("tail") {
+                out[b] = to + (out[b] - root) * k;
+            }
+        }
+    }
     for (b, name) in template.names.iter().enumerate() {
         let Some(leg) = leg_of(name) else { continue };
         let p = out[b];
@@ -373,6 +445,9 @@ fn segments(s: &Skeleton, m: &Landmarks) -> Vec<(usize, Vec3, Vec3)> {
                 out.push((b, from, to));
                 continue;
             }
+            // The loin weighs the croup back to the tail's root: else the rump goes to the
+            // tail (and swings with it) and to the thighs.
+            "loin" => find("tail_1").map_or(head, at),
             "head" => m.nose,
             "jaw" => head.lerp(m.nose, 0.7),
             _ if name.ends_with("foot_l") || name.ends_with("foot_r") => {
@@ -424,7 +499,16 @@ pub fn rig(
     let skeleton = skeleton_at(template, name, &at)?;
     let bones = segments(&skeleton, &m);
     let size = (m.rear.z - m.nose.z).max(m.withers.y - m.ground);
-    let weights = bind(&solid, &model.mesh, &bones, size);
+    let mut dense = bind_dense(&solid, &model.mesh, &bones, size);
+    follow_file_weights(
+        &model.mesh,
+        &model.skeleton,
+        &m,
+        &skeleton,
+        &bones,
+        &mut dense,
+    );
+    let weights = bind_finish(&model.mesh, &bones, size, dense);
     let mut mesh = std::mem::take(&mut model.mesh);
     mesh.joints = skeleton.names.iter().cloned().collect();
     mesh.inverse_bind = skeleton
@@ -441,6 +525,213 @@ pub fn rig(
     model.clips.clear();
     model.clip_info.clear();
     Ok(m)
+}
+
+/// The parts of an animal rig a model's own bones are matched to: the four legs (gait
+/// order), the trunk, the neck with the head, and the tail.
+const PARTS: usize = 7;
+
+fn part_of(name: &str) -> usize {
+    if let Some(leg) = leg_of(name) {
+        leg
+    } else if name.starts_with("neck") || name == "head" || name == "jaw" || name.starts_with("ear")
+    {
+        5
+    } else if name.starts_with("tail") {
+        6
+    } else {
+        4
+    }
+}
+
+/// Which part of the body each of a rigged model's own bones moves (indices into
+/// `mesh.joints`), found from its rig: each foot's bone is the one nearest the foot, the leg
+/// is that bone and its ancestors up to where they join another leg's (and anything below),
+/// and the rest are trunk, neck or tail by where most of their skin lies (`mass`: each file
+/// bone's skin summed over the voxels' reading of each part). A leg's bone that starts on
+/// the body's middle line (a pelvis, a shoulder blade) moves the trunk too. None when the rig
+/// doesn't show four legs.
+fn file_parts(
+    mesh: &crate::skin::SkinnedMesh,
+    file: &Skeleton,
+    m: &Landmarks,
+    mass: &[[f32; PARTS]],
+) -> Option<Vec<[bool; PARTS]>> {
+    let nf = mesh.joints.len();
+    // The file's joints in the file skeleton, and where they stand in the bind pose.
+    let node: Vec<Option<usize>> = mesh.joints.iter().map(|n| file.index_of(n)).collect();
+    let at: Vec<Vec3> = mesh
+        .inverse_bind
+        .iter()
+        .map(|ib| ib.inverse().w_axis.truncate())
+        .collect();
+    if at.len() != nf {
+        return None;
+    }
+    let ancestors = |n: usize| {
+        let mut out = Vec::new();
+        let mut x = file.parents[n].map(usize::from);
+        while let Some(p) = x {
+            out.push(p);
+            x = file.parents[p].map(usize::from);
+        }
+        out
+    };
+    let mut foot = [0usize; 4];
+    for (leg, f) in m.feet.iter().enumerate() {
+        foot[leg] = (0..nf)
+            .filter(|&j| node[j].is_some())
+            .min_by(|&a, &b| at[a].distance(*f).total_cmp(&at[b].distance(*f)))?;
+    }
+    for a in 0..4 {
+        for b in a + 1..4 {
+            if foot[a] == foot[b] {
+                return None;
+            }
+        }
+    }
+    // Each leg: the foot's node and its ancestors below the first one another leg shares.
+    let mut leg_nodes: Vec<Vec<usize>> = Vec::new();
+    let mut middle: Vec<usize> = Vec::new();
+    for leg in 0..4 {
+        let start = node[foot[leg]]?;
+        let others: Vec<Vec<usize>> = (0..4)
+            .filter(|&o| o != leg)
+            .map(|o| {
+                let n = node[foot[o]].expect("checked");
+                let mut v = ancestors(n);
+                v.push(n);
+                v
+            })
+            .collect();
+        // A bone starting on the body's middle line (a pelvis, or a shoulder blade from the
+        // spine) moves the trunk's skin as well as the leg's.
+        let side_of = |n: usize| {
+            mesh.joints
+                .iter()
+                .position(|j| *j == file.names[n])
+                .is_none_or(|j| (at[j].x - m.centre).abs() >= 0.35 * m.flank)
+        };
+        let mut chain = vec![start];
+        for p in ancestors(start) {
+            if others.iter().any(|o| o.contains(&p)) {
+                break;
+            }
+            if !side_of(p) {
+                middle.push(p);
+            }
+            chain.push(p);
+        }
+        leg_nodes.push(chain);
+    }
+    let leg_of_node = |n: usize| {
+        let mut x = Some(n);
+        while let Some(y) = x {
+            if let Some(leg) = leg_nodes.iter().position(|c| c.contains(&y)) {
+                return Some(leg);
+            }
+            x = file.parents[y].map(usize::from);
+        }
+        None
+    };
+    Some(
+        (0..nf)
+            .map(|j| {
+                let mut a = [false; PARTS];
+                if let Some(leg) = node[j].and_then(leg_of_node) {
+                    a[leg] = true;
+                    a[4] = node[j].is_some_and(|n| middle.contains(&n));
+                    return a;
+                }
+                let rest = &mass[j][4..];
+                let best = (0..3)
+                    .max_by(|&x, &y| rest[x].total_cmp(&rest[y]))
+                    .unwrap_or(0);
+                a[4 + best] = true;
+                a
+            })
+            .collect(),
+    )
+}
+
+/// Where a rigged model's own skin weights say which part of the body each vertex belongs
+/// to, keep it there: the voxels place the rig's bones well but blur the parts together (a
+/// thigh bone reaching into the belly, a shoulder into the chest), while a generator's or an
+/// artist's weights draw those borders with the body's shape. `w` is [`bind_dense`]'s,
+/// changed in place; nothing changes for a model without bones of its own (or whose rig
+/// doesn't show four legs). Each vertex shares its weight among its file bones' parts
+/// ([`file_parts`]), and within each part the voxels choose the bones.
+fn follow_file_weights(
+    mesh: &crate::skin::SkinnedMesh,
+    file: &Skeleton,
+    m: &Landmarks,
+    skeleton: &Skeleton,
+    bones: &[(usize, Vec3, Vec3)],
+    w: &mut [f32],
+) -> bool {
+    let nf = mesh.joints.len();
+    let nb = bones.len();
+    if nf < 4 || nb == 0 {
+        return false;
+    }
+    let part: Vec<usize> = bones
+        .iter()
+        .map(|b| part_of(&skeleton.names[b.0]))
+        .collect();
+    let reading = |w: &[f32], i: usize| {
+        let mut r = [0.0f32; PARTS];
+        for b in 0..nb {
+            r[part[b]] += w[i * nb + b];
+        }
+        r
+    };
+    let skin = |i: usize| {
+        let v = &mesh.vertices[i];
+        (0..4)
+            .map(move |k| (v.joints[k] as usize, v.weights[k]))
+            .filter(move |&(j, x)| x > 0.0 && j < nf)
+    };
+    let mut mass = vec![[0.0f32; PARTS]; nf];
+    for i in 0..mesh.vertices.len() {
+        let r = reading(w, i);
+        for (j, x) in skin(i) {
+            for p in 0..PARTS {
+                mass[j][p] += x * r[p];
+            }
+        }
+    }
+    let Some(allowed) = file_parts(mesh, file, m, &mass) else {
+        return false;
+    };
+    for i in 0..mesh.vertices.len() {
+        let r = reading(w, i);
+        let mut share = [0.0f32; PARTS];
+        for (j, x) in skin(i) {
+            let a = &allowed[j];
+            let here: f32 = (0..PARTS).filter(|&p| a[p]).map(|p| r[p]).sum();
+            let there: f32 = (0..PARTS).filter(|&p| a[p]).map(|p| mass[j][p]).sum();
+            for p in (0..PARTS).filter(|&p| a[p]) {
+                share[p] += x * if here > 1e-6 {
+                    r[p] / here
+                } else {
+                    mass[j][p] / there.max(1e-12)
+                };
+            }
+        }
+        let total: f32 = share.iter().sum();
+        if total <= 0.0 {
+            continue;
+        }
+        for b in 0..nb {
+            let p = part[b];
+            w[i * nb + b] = if r[p] > 1e-12 {
+                w[i * nb + b] / r[p] * share[p] / total
+            } else {
+                0.0
+            };
+        }
+    }
+    true
 }
 
 /// The turn about +Y (degrees) that makes a four-legged animal face −Z: its long axis is the
@@ -599,6 +890,92 @@ mod tests {
             "{torn} of {} corners part from their copies",
             corners.len()
         );
+    }
+
+    #[test]
+    fn a_rigged_animal_keeps_its_own_legs_trunk_and_tail_apart() {
+        // A deer's own body and skin weights as a generator's rigged model would bring them:
+        // its bones renamed to say nothing (j0, j1...), fitted onto the deer's rig.
+        let kind = Wild::Deer;
+        let (s, p, idx) = body_of(kind);
+        let look = wild::Look::of(kind, kind.name(), 1.0, 7);
+        let mesh = wild::mesh(kind, 1.0, look);
+        let opaque: Vec<String> = (0..s.len()).map(|b| format!("j{b}")).collect();
+        let file = Skeleton::from_parts(
+            "file",
+            opaque.clone(),
+            s.parents.to_vec(),
+            s.rest.to_vec(),
+            None,
+        );
+        let file_part: Vec<usize> = mesh.joints.iter().map(|n| part_of(n)).collect();
+        let mut renamed = mesh.clone();
+        renamed.joints = mesh
+            .joints
+            .iter()
+            .map(|n| opaque[s.index_of(n).expect("joint")].clone())
+            .collect();
+        renamed.inverse_bind = mesh
+            .joints
+            .iter()
+            .map(|n| {
+                s.rest_model[s.index_of(n).expect("joint")]
+                    .inverse()
+                    .to_mat4()
+            })
+            .collect();
+        let mut model = ImportedModel {
+            skeleton: file,
+            mesh: renamed,
+            materials: Vec::new(),
+            images: Vec::new(),
+            clips: Vec::new(),
+            clip_info: Vec::new(),
+            unit_scale: 1.0,
+        };
+        rig(&mut model, &s, (&p, &idx), "deer_file").expect("rigged");
+        // Skin that was wholly one leg's, or wholly the trunk's, stays in that part.
+        let mut wrong = 0;
+        let mut whole = 0;
+        for (before, after) in mesh.vertices.iter().zip(&model.mesh.vertices) {
+            let parts: Vec<usize> = (0..4)
+                .filter(|&k| before.weights[k] > 0.0)
+                .map(|k| file_part[before.joints[k] as usize])
+                .collect();
+            let Some(&part) = parts.first() else { continue };
+            if parts.iter().any(|&x| x != part) || part > 4 {
+                continue;
+            }
+            whole += 1;
+            let away: f32 = (0..4)
+                .filter(|&k| part_of(&model.skeleton.names[after.joints[k] as usize]) != part)
+                .map(|k| after.weights[k])
+                .sum();
+            if away > 0.05 {
+                wrong += 1;
+            }
+        }
+        assert!(whole > 1000, "{whole} vertices wholly in one part");
+        assert!(
+            wrong * 100 < whole,
+            "{wrong} of {whole} vertices left their leg or the trunk"
+        );
+    }
+
+    #[test]
+    fn a_tail_starts_where_the_rump_ends() {
+        for kind in [Wild::Deer, Wild::Wolf, Wild::Fox] {
+            let (s, p, idx) = body_of(kind);
+            let m = landmarks(&p, &idx).expect("landmarks");
+            let root = s.rest_model[s.index_of("tail_1").expect("tail")].t;
+            let off = m.tail_root.distance(root) / (m.withers.y - m.ground);
+            assert!(
+                off < 0.15,
+                "{}: tail root found at {:.3?}, the rig's at {root:.3?}",
+                kind.name(),
+                m.tail_root
+            );
+        }
     }
 
     #[test]

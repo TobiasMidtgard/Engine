@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_film|robe|hands|finger_probe> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -23,6 +23,7 @@
 //!   bones on the deer's rig): standing, walking, grazing and lying, from the side.
 //! * `animal_probe`: rig each animal file and print where its landmarks are.
 //! * `hands`: each person's right hand close up, open and closed.
+//! * `animal_gaits`: one animal (`GAIT_ANIMAL`) walking, trotting and turning, followed.
 //! * `finger_probe`: rig the scans with their bones stripped and print how far each traced
 //!   finger joint lands from the joint in the same scan's own rig.
 //! * `robe`: frames at 30 fps close on the first person's legs from the side, walking then
@@ -299,6 +300,10 @@ fn main() {
     }
     if mode == "robe" {
         robe(&models, &out, width, height);
+        return;
+    }
+    if mode == "animal_gaits" {
+        animal_gaits(&models, &out, width, height);
         return;
     }
     if mode == "animal_film" {
@@ -584,7 +589,99 @@ fn animal_list(models: &std::path::Path) -> Vec<(&'static str, &'static str, Opt
             file("horse_unrigged/horse_unrigged.gltf"),
             1.5,
         ),
+        (
+            "horse with its own bones on the deer rig",
+            "deer",
+            file("horse_rigged/Horse.gltf"),
+            1.5,
+        ),
+        (
+            "horse remeshed as Hunyuan3D exports (one dense skin, no bones) on the deer rig",
+            "deer",
+            file("horse_hunyuan/animal.gltf"),
+            1.5,
+        ),
     ]
+}
+
+/// One animal of [`animal_list`] (`GAIT_ANIMAL`, default the boneless horse) on a course:
+/// standing, walking, a left turn at the walk, trotting, a right turn at the trot, stopping
+/// and turning about on the spot. Frames at 30 fps (`gait_000.png`..), the camera following
+/// from its right.
+fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    std::fs::create_dir_all(out).expect("output directory");
+    let mut s = stage(width, height);
+    let pick: usize = std::env::var("GAIT_ANIMAL")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
+    let (label, kind, path, withers) = animal_list(models).remove(pick);
+    println!("{label}");
+    let mut request = BodyRequest::new(kind).with_height(withers).with_seed(5);
+    if let Some(p) = path {
+        request = request.with_model(p);
+    }
+    let e = s.person(DVec3::ZERO, request);
+    s.ready();
+    engine_anim::animal_model::finish_loading(&mut s.app.world);
+    s.once = true;
+    s.run(0.5);
+    // Speeds scale with the square root of size (walk 1.3 and trot 2.6 m/s for a 1.5 m
+    // horse); (from s, speed, turn deg/s left).
+    let k = (withers as f64 / 1.5).sqrt();
+    let (walk, trot) = (1.3 * k, 2.6 * k);
+    let plan = [
+        (0.0, 0.0, 0.0),
+        (1.0, walk, 0.0),
+        (3.5, walk, 30.0),
+        (6.5, trot, 0.0),
+        (8.5, trot, -36.0),
+        (11.0, trot, 0.0),
+        (12.5, 0.0, 0.0),
+        (13.5, 0.0, 60.0),
+        (16.5, 0.0, 0.0),
+    ];
+    let frames = (18.0 / STEP) as usize;
+    let (mut heading, mut speed, mut view) = (0.0f64, 0.0f64, 0.0f64);
+    let only: Option<Vec<usize>> = std::env::var("GAIT_ONLY")
+        .ok()
+        .map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect());
+    let zoom: f64 = std::env::var("GAIT_ZOOM")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.0);
+    let mut cam = s.at(e);
+    let h = withers as f64;
+    for f in 0..frames {
+        let t = f as f64 * STEP;
+        let &(_, want, turn) = plan.iter().rev().find(|p| p.0 <= t).unwrap();
+        // Speed eases toward the plan's (half a second).
+        speed += (want - speed) * (STEP / 0.5).min(1.0);
+        heading += f64::to_radians(turn) * STEP;
+        {
+            let mut tr = s.app.world.get_mut::<Transform>(e).unwrap();
+            tr.rotation = Quat::from_rotation_y(heading as f32);
+            tr.translation += DVec3::new(-heading.sin(), 0.0, -heading.cos()) * speed * STEP;
+        }
+        s.app.update();
+        cam += (s.at(e) - cam) * 0.04;
+        // The camera swings round after the animal's turns, slowly, to stay off its right.
+        view += (heading - view) * 0.012;
+        // GAIT_ONLY=110,215: only those frames; GAIT_ZOOM=0.5: the camera that much nearer.
+        let wanted = only.as_ref().is_none_or(|o| o.contains(&(f / 2)));
+        if f % 2 == 0 && wanted {
+            let d = (3.4 * h + 1.0) * zoom;
+            let turn = |v: DVec3| {
+                let (sin, cos) = view.sin_cos();
+                DVec3::new(v.x * cos + v.z * sin, v.y, -v.x * sin + v.z * cos)
+            };
+            s.shoot(
+                &out.join(format!("gait_{:03}.png", f / 2)),
+                cam + turn(DVec3::new(0.9 * d, 0.6 * h + 0.4, 0.25 * d)),
+                cam + turn(DVec3::new(0.0, 0.5 * h, -0.2 * h)),
+            );
+        }
+    }
 }
 
 fn animal_probe(models: &std::path::Path) {
