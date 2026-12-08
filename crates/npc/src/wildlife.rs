@@ -1022,6 +1022,9 @@ pub struct AnimalMind {
     /// A red deer herd: the open grass it goes out to for the night, and the night it chose
     /// it ([`crate::deer`]; its cover by day is its `lair`).
     pub(crate) field: Option<(DVec3, i64)>,
+    /// A red deer on its way between cover and field (the walk is its own, not a grazing
+    /// step).
+    pub(crate) commuting: bool,
     /// A horse: its grooming bout with its partner; a stallion, the other band's stallion he is
     /// driving his own from.
     pub(crate) groom: Option<Groom>,
@@ -6157,8 +6160,13 @@ fn deer_round(
     let open = |p: DVec3| canopy(p) <= d::OPEN_MAX;
     let wrong_side = open(pos) != open(anchor) && off > 6.0;
     if (off < far && !wrong_side) || to_water || mind.state == AnimalState::Rest {
+        // There: it settles to grazing where it is (not on to the last leg's end).
+        if std::mem::take(&mut mind.commuting) && mind.state == AnimalState::Wander {
+            mind.destination = None;
+        }
         return (Some(anchor), false);
     }
+    mind.commuting = true;
     // On its way: behind the one ahead of it, if that one is on its way too and near.
     let alive = |m: &Entity| snaps.get(m).is_some_and(|s| !s.dead);
     let mut ahead = None;
