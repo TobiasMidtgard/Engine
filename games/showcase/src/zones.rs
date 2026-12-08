@@ -328,6 +328,27 @@ pub fn on_game_footprint(x: f64, z: f64, reach: f64) -> bool {
         .any(|f| f.contains(x, z, reach))
 }
 
+/// A road a game lays through the Valley (to its own places): laid into the landscape like
+/// the Valley's roads, the ground smoothed across it, dirt or cobbles on it, no scenery grass,
+/// trees or rocks. Given to [`crate::Valley`] before the world builds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameRoad {
+    /// Its course, world X and Z (smoothed through these points).
+    pub points: Vec<[f64; 2]>,
+    /// Across, m.
+    pub width: f64,
+    /// Cobbles instead of dirt.
+    pub paved: bool,
+}
+
+static GAME_ROADS: std::sync::RwLock<Vec<GameRoad>> = std::sync::RwLock::new(Vec::new());
+
+/// Set the game's roads (the Valley plugin does, from [`crate::Valley::roads`]), before the
+/// landscape is first built ([`crate::landscape::shared`]).
+pub(crate) fn set_game_roads(roads: Vec<GameRoad>) {
+    *GAME_ROADS.write().unwrap_or_else(|e| e.into_inner()) = roads;
+}
+
 /// The stream's course (x, z), spring first: through the southern woods, over the cliff south
 /// of the lake (the waterfall) and into the lake.
 pub const STREAM: [[f64; 2]; 7] = [
@@ -1750,7 +1771,7 @@ pub fn landscape(seed: u64) -> Landscape {
         height: 0.0,
     });
     let road = |pts: &[[f64; 2]]| Road::new(pts, 7.0, false);
-    let roads = vec![
+    let mut roads = vec![
         // North: plaza to the footstep trail, and on from it to the cave (the trail's loop is
         // the path through its zone).
         road(&[[0.0, 38.0], [0.0, 80.0], [0.0, 128.0]]),
@@ -1797,6 +1818,14 @@ pub fn landscape(seed: u64) -> Landscape {
         // Magic circle to the 2D gallery.
         road(&[[-28.0, -142.0], [-48.0, -126.0]]),
     ];
+    // The game's own roads, laid the same way.
+    roads.extend(
+        GAME_ROADS
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|r| Road::new(&r.points, r.width, r.paved)),
+    );
     let lake = zone("lake");
     let cave = zone("cave");
     let mut land = Landscape {

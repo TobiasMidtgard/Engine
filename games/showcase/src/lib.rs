@@ -7,7 +7,8 @@
 //! and the `showcase.*` APIs, with the zones' module demos optional (`zones: Some(vec![])` for
 //! none, the default for games) and the showcase's own play (the walk, the bag, the weather
 //! panel) off unless `showcase_play` is set. A game with its own camera sets `camera: false`;
-//! one that builds in the valley names its `footprints` (no grass, trees or rocks there);
+//! one that builds in the valley names its `footprints` (no grass, trees or rocks there) and
+//! the `roads` to its places (laid into the landscape like the Valley's own);
 //! [`Valley::lean`] trims the world for headless shots on a small machine.
 //!
 //! The engine's tech showcase: one map with a zone per system, a camera that flies from the
@@ -74,7 +75,7 @@ mod zones;
 use engine::prelude::*;
 
 pub use camera::ShowcaseCamera;
-pub use zones::Footprint;
+pub use zones::{Footprint, GameRoad};
 
 /// The Valley as a plugin. See the [crate docs](crate).
 #[derive(Debug, Clone)]
@@ -98,6 +99,8 @@ pub struct Valley {
     pub camera: bool,
     /// Rectangles the game builds on: no scenery grass, trees, bushes or rocks there.
     pub footprints: Vec<Footprint>,
+    /// Roads the game lays to its places, laid into the landscape like the Valley's own.
+    pub roads: Vec<GameRoad>,
     /// Plant the valley's trees only within this of the walk and the viewpoints, m (`None`
     /// keeps the showcase's 250 m; `f64::INFINITY` plants all of them). The far woods draw the
     /// rest either way.
@@ -121,6 +124,7 @@ impl Default for Valley {
             start_screen: false,
             camera: true,
             footprints: Vec::new(),
+            roads: Vec::new(),
             trees_within: None,
             gardens: true,
             continent: false,
@@ -196,6 +200,7 @@ impl Plugin for Valley {
             add_modules(app);
         }
         zones::set_game_footprints(self.footprints.clone());
+        zones::set_game_roads(self.roads.clone());
         if self.continent && self.planet {
             app.add_plugins(engine_continent::ContinentPlugin);
             // NPCs plan long trips along the map's roads.
