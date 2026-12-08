@@ -1667,7 +1667,12 @@ pub fn sync_lights(
 pub fn apply_charring(
     mut commands: Commands,
     fresh: Query<
-        (Entity, &engine_render::MeshRenderer, &Transform),
+        (
+            Entity,
+            &engine_render::MeshRenderer,
+            &Transform,
+            Has<crate::rooms::RoomLining>,
+        ),
         (With<Charring>, Without<CharBase>),
     >,
     mut q: Query<
@@ -1677,11 +1682,17 @@ pub fn apply_charring(
             &CharBase,
             &mut engine_render::MeshRenderer,
             &mut Transform,
+            Has<crate::rooms::RoomLining>,
         ),
         Changed<Burning>,
     >,
+    mut images: Option<ResMut<engine_assets::Assets<engine_render::Image>>>,
 ) {
-    for (e, r, t) in &fresh {
+    for (e, r, t, lining) in &fresh {
+        if lining {
+            // Start making the charred boards now, long before any wall chars.
+            let _ = images.as_deref_mut().and_then(crate::props::char_boards);
+        }
         if let engine_render::MaterialRef::Inline(m) = &r.material {
             commands.entity(e).insert(CharBase {
                 material: *m,
@@ -1689,20 +1700,39 @@ pub fn apply_charring(
             });
         }
     }
-    for (b, charring, base, mut renderer, mut t) in &mut q {
+    for (b, charring, base, mut renderer, mut t, lining) in &mut q {
         // Quantized so a burning forest shares a handful of materials.
         let level = (charring.surface(b) * 8.0).round() / 8.0;
         let glow = (b.glow.max(b.intensity) * 4.0).round() / 4.0;
-        let mut m = base.material;
-        for i in 0..3 {
-            m.base_color[i] += (charring.char_color[i] - m.base_color[i]) * level;
-        }
-        m.perceptual_roughness = m.perceptual_roughness.max(0.85 * level);
-        if glow > 0.0 && level > 0.2 {
-            m.emissive = [1.0, 0.28, 0.05];
-            m.emissive_strength = 400.0 * glow * level;
+        // A room's boards, once well charred: black alligator char whose cracks and board
+        // joints glow, not a wall glowing evenly all over.
+        let boards = if lining && level >= 0.5 {
+            images.as_deref_mut().and_then(crate::props::char_boards)
         } else {
-            m.emissive_strength = 0.0;
+            None
+        };
+        let mut m = base.material;
+        if let Some(set) = boards {
+            m = crate::props::textured(&set);
+            m.mapping = engine_render::TextureMapping::TriplanarWorld;
+            m.texture_scale = 2.0;
+            if glow > 0.0 {
+                m.emissive = [1.0, 0.3, 0.06];
+                m.emissive_strength = 110.0 * glow;
+            } else {
+                m.emissive_strength = 0.0;
+            }
+        } else {
+            for i in 0..3 {
+                m.base_color[i] += (charring.char_color[i] - m.base_color[i]) * level;
+            }
+            m.perceptual_roughness = m.perceptual_roughness.max(0.85 * level);
+            if glow > 0.0 && level > 0.2 {
+                m.emissive = [1.0, 0.28, 0.05];
+                m.emissive_strength = 400.0 * glow * level;
+            } else {
+                m.emissive_strength = 0.0;
+            }
         }
         let next = engine_render::MaterialRef::Inline(m);
         if renderer.material != next {

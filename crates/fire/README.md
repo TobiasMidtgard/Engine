@@ -132,6 +132,10 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   furniture in it (flashover near 600 °C); timber walls and ceilings (`FireRoom`) catch and
   burn; a room burns only as fast as its openings let air in (Kawagoe), and the rest comes out
   as flames out of its windows (Law's heights) that climb the front and take the next room.
+  Linings char as they burn (Eurocode 5 rates); once about a third of a room's boards
+  gone they read as black alligator char (`char_boards`, a 2 m tile of 12 boards) whose
+  cracks and board joints glow in patches while the room is fierce, flames come out through
+  its outside walls, and a top room's fire comes up through the roof (2 to 5 m flames).
   Glass breaks at 350 °C, shutters and doors burn through. Checked against McCaffrey,
   Quintiere and Harkleroad's measured room temperatures (within 20%). `Timber` beams char
   (Butler, by the heat on them) and fall; `Flour` sacks flash into fireballs. Hot smoke at

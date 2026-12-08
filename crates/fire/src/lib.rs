@@ -687,6 +687,61 @@ mod tests {
     }
 
     #[test]
+    fn a_candle_indoors_burns_through_a_gale_unless_it_stands_in_an_open_door() {
+        use engine_world::{Portal, PortalKind, Room, RoomBox};
+        let mut app = app();
+        {
+            let mut w = app.world.resource_mut::<engine_world::WindField>();
+            w.prevailing = Vec3::new(6.0, 0.0, 0.0);
+            w.gustiness = 0.0;
+        }
+        app.world.resource_mut::<engine_world::WeatherState>().wind = Vec3::new(6.0, 0.0, 0.0);
+        app.world.spawn((
+            Transform::from_xyz(0.0, 1.4, 0.0),
+            Room {
+                name: "inn.taproom".into(),
+                boxes: vec![RoomBox {
+                    center: Vec3::ZERO,
+                    half_extents: Vec3::new(3.0, 1.4, 2.5),
+                }],
+                indoor: true,
+                ..Default::default()
+            },
+        ));
+        // The front door, wide open, in the room's -X wall.
+        app.world.spawn((
+            Transform::from_xyz(-3.0, 1.05, 0.0)
+                .with_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2)),
+            Portal {
+                kind: PortalKind::Door,
+                open: 1.0,
+                back: "inn.taproom".into(),
+                ..Default::default()
+            },
+        ));
+        let table = app
+            .world
+            .spawn((lamps::Lamp::candle(), Transform::from_xyz(1.0, 0.9, 0.0)))
+            .id();
+        let doorway = app
+            .world
+            .spawn((lamps::Lamp::candle(), Transform::from_xyz(-2.9, 1.0, 0.0)))
+            .id();
+        let outside = app
+            .world
+            .spawn((lamps::Lamp::candle(), Transform::from_xyz(-8.0, 1.0, 0.0)))
+            .id();
+        app.update_n(90);
+        assert!(lamp_state(&mut app, table).0.lit, "the table candle burns");
+        assert!(
+            !lamp_state(&mut app, outside).0.lit,
+            "the gale blows one outside out"
+        );
+        let air = lamp_state(&mut app, doorway).1.air.length();
+        assert!(air > 0.5 && air < 3.0, "a draught in the door: {air} m/s");
+    }
+
+    #[test]
     fn a_room_set_alight_by_name_catches_and_tells_the_story() {
         use engine_world::{Room, RoomBox, StoryEvent};
         let mut app = app();

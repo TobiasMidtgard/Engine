@@ -315,6 +315,25 @@ impl RoomFire {
         (self.ceiling_y - self.floor_y) as f32
     }
 
+    /// How far its boards are burnt through, 0..1: none till a third of the lining has
+    /// burnt (only the inner face chars), all of it by nine tenths.
+    pub fn burnt_through(&self) -> f32 {
+        let used = if self.lining0_kg > 0.0 && self.lining_left_kg.is_finite() {
+            1.0 - self.lining_left_kg / self.lining0_kg
+        } else {
+            0.0
+        };
+        ((used - 0.3) / 0.6).clamp(0.0, 1.0)
+    }
+
+    /// How fiercely it burns at its walls, 0..1: its boards burning, or the gas against them
+    /// hot enough to keep what is left of them glowing and flaming (char glows from about
+    /// 500 to 1000 °C).
+    pub fn fierce(&self) -> f32 {
+        let hot = ((self.layer_c(self.ambient_c) - 500.0) / 500.0).clamp(0.0, 1.0);
+        self.lining_burning.max(hot)
+    }
+
     /// Temperature of the hot layer, °C.
     pub fn layer_c(&self, ambient_c: f32) -> f32 {
         if self.layer_kg < 1e-3 {
@@ -1256,12 +1275,14 @@ pub fn char_linings(
         let burning = r.lining_burning;
         // A lining's mesh is often the wall itself, both faces of it: it glows once the
         // boards are burning through, not while only their inner face is alight (the
-        // room's flame sprites show that), or the whole outside of a house would glow.
-        let through = ((used - 0.3) / 0.6).clamp(0.0, 1.0);
+        // room's flame sprites show that), or the whole outside of a house would glow. Then
+        // it glows as long as the room is hot, and dies down over half a minute as it cools.
+        let target = r.fierce() * r.burnt_through();
+        let glow = b.glow + (target - b.glow) * (clock.stepped / 30.0).min(1.0);
         let next = Burning {
             fuel0_kg: r.lining0_kg,
             intensity: 0.0,
-            glow: (burning * through).max(b.glow * 0.999),
+            glow,
             hrr_w: 0.0,
             consumed_kg: 0.0,
             // Char deepens with the heat it has had, long before the boards are burnt through.
@@ -1269,7 +1290,7 @@ pub fn char_linings(
             burning_secs: b.burning_secs + if burning > 0.05 { clock.stepped } else { 0.0 },
             ..*b
         };
-        if (next.char - b.char).abs() > 0.01 || (next.glow - b.glow).abs() > 0.02 {
+        if (next.char - b.char).abs() > 0.01 || (target - b.glow).abs() > 0.02 {
             *b = next;
         }
     }
@@ -1754,6 +1775,26 @@ mod tests {
         // As hot as a burning room gets (700 to 1200 °C measured in post-flashover fires).
         let hot = f.rooms[0].layer_c(15.0);
         assert!((650.0..1300.0).contains(&hot), "a burning room: {hot} °C");
+    }
+
+    #[test]
+    fn boards_burn_through_only_after_their_inner_face_has_gone() {
+        let mut r = room("common", 6.0, 5.0, 2.6, 0.0, Lining::Timber);
+        r.lining0_kg = 100.0;
+        r.lining_left_kg = 80.0;
+        assert_eq!(
+            r.burnt_through(),
+            0.0,
+            "a fifth gone: only the inner face chars"
+        );
+        r.lining_left_kg = 40.0;
+        assert!((r.burnt_through() - 0.5).abs() < 1e-3);
+        r.lining_left_kg = 5.0;
+        assert_eq!(r.burnt_through(), 1.0);
+        // A cold room's char does not glow; a burning lining or a 1000 °C layer does.
+        assert_eq!(r.fierce(), 0.0);
+        r.lining_burning = 0.7;
+        assert_eq!(r.fierce(), 0.7);
     }
 
     #[test]

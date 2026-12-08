@@ -612,6 +612,44 @@ pub fn textured(t: &TexHandles) -> StandardMaterial {
     m
 }
 
+/// The charred boards a room's walls turn to once they char ([`textures::char_boards`]),
+/// made on a thread of their own the first time they are asked for: `None` until they are
+/// ready (a lining chars the plain way till then), so no frame waits for them.
+pub(crate) fn char_boards(images: &mut Assets<Image>) -> Option<TexHandles> {
+    const NAME: &str = "charboards";
+    static MADE: OnceLock<Mutex<Option<TexSet>>> = OnceLock::new();
+    if has_set(images, NAME) {
+        return Some(register_set(images, NAME, || unreachable!("registered")));
+    }
+    let mut started = false;
+    let slot = MADE.get_or_init(|| {
+        started = true;
+        Mutex::new(None)
+    });
+    if started {
+        std::thread::Builder::new()
+            .name("fire char texture".into())
+            .spawn(|| {
+                let set = textures::char_boards(1024, 0xC4A2);
+                if let Some(m) = MADE.get() {
+                    *m.lock().unwrap_or_else(|e| e.into_inner()) = Some(set);
+                }
+            })
+            .expect("spawn the char texture thread");
+        return None;
+    }
+    // (Kept, not taken: another world in this process may want them too.)
+    let set = slot.lock().unwrap_or_else(|e| e.into_inner());
+    let set = set.as_ref()?;
+    let copy = TexSet {
+        albedo: set.albedo.clone(),
+        normal: set.normal.clone(),
+        orm: set.orm.clone(),
+        emissive: set.emissive.clone(),
+    };
+    Some(register_set(images, NAME, || copy))
+}
+
 /// The demo props' materials (textures generated once per process, shared by key).
 #[derive(Debug, Clone, Copy)]
 pub struct PropMaterials {

@@ -32,7 +32,7 @@ use engine_assets::{Assets, Handle};
 use engine_core::math::{DVec3, Mat4, Vec2, Vec3, Vec4, smoothstep};
 use engine_core::prelude::*;
 use engine_render::{LampFlicker, Mesh, PointLight};
-use engine_world::{Combustible, Ground, SmokeEmission, WindField};
+use engine_world::{Combustible, Ground, Indoors, SmokeEmission, WindField};
 
 use crate::objects::FlameShape;
 use crate::props::{MeshBuilder, Ring, rounded_box, tube};
@@ -189,10 +189,32 @@ const CONTACT_C_PER_S: f32 = 180.0;
 
 /// Burn, move, light and break every [`Lamp`] (every frame, so carried flames keep up).
 #[allow(clippy::too_many_arguments)]
+/// The air a flame at `p` feels when the wind outside is `w`: all of it outdoors; indoors,
+/// only the draught of an open door or window to the outside, a third of the wind in the
+/// opening, falling off over a metre or so into the room (a candle a step from an open door on
+/// a windy night gutters, one on the table in the middle of the room burns still).
+pub fn indoor_air(indoors: &Indoors, p: DVec3, w: Vec3) -> Vec3 {
+    if !indoors.sheltered(p) {
+        return w;
+    }
+    let draught = indoors
+        .portals
+        .iter()
+        .filter(|g| g.portal.open > 0.0 && (g.portal.front.is_empty() || g.portal.back.is_empty()))
+        .map(|g| {
+            let d = (p - g.center).length() as f32;
+            0.35 * g.portal.open * (-d / 0.8).exp()
+        })
+        .fold(0.0f32, f32::max);
+    w * draught
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn step_lamps(
     mut commands: Commands,
     time: Res<Time>,
     wind: Option<Res<WindField>>,
+    indoors: Option<Res<Indoors>>,
     ground: Option<Res<Ground>>,
     rooms: Option<Res<RoomFires>>,
     mut fire_commands: ResMut<FireCommands>,
@@ -229,6 +251,7 @@ pub fn step_lamps(
         s.last = Some(p);
         s.age += dt;
         let w = wind.as_ref().map_or(Vec3::ZERO, |w| w.sample(p));
+        let w = indoors.as_deref().map_or(w, |i| indoor_air(i, p, w));
         s.air = match lamp.kind {
             // A lantern's case keeps the air off its flame.
             LampKind::Lantern => -s.velocity * 0.05,

@@ -471,6 +471,64 @@ pub fn planks(w: u32, h: u32, seed: u32) -> TexSet {
     bake(w, h, &texels, [wm / w as f32, hm / h as f32], 1.5)
 }
 
+/// Boards burnt black in a house fire, for a room's walls, floor and ceiling once they char
+/// (`RoomLining`): vertical boards about 0.17 m wide (u), the char on each broken into
+/// alligator blocks, cracks across the grain every 3 to 6 cm and along it a little closer
+/// (Rinta-Paavola 2024: 1.5 to 3.3 cracks per 100 mm), raised blocks with a dull silver sheen,
+/// deep black cracks. One tile is 2 × 2 m (12 boards), so the glowing patches do not repeat
+/// every metre. The emission mask glows in the cracks, where their
+/// walls heat each other (Zhang 2023), and most at the joints between boards, which burn
+/// through first, in patches: most of a burnt-through wall stays black.
+pub fn char_boards(size: u32, seed: u32) -> TexSet {
+    const BOARDS: f32 = 12.0;
+    let texels = par_texels(size, size, |x, y| {
+        let (px, py) = (x as f32 / size as f32, y as f32 / size as f32);
+        let board = (px * BOARDS).floor();
+        let across = px * BOARDS - board;
+        // The joint between boards: a gap that opens as the char eats both edges.
+        let edge = across.min(1.0 - across) / BOARDS;
+        let open = (0.0015 + 0.0025 * hash01(board as i32, (py * 6.0) as i32, seed ^ 0x5)) * 0.5;
+        let joint = 1.0 - smooth(open * 0.5, open * 1.6, edge);
+        // Alligator blocks: each board its own, finer near its edges.
+        let b = cells(
+            px * 80.0,
+            py * 48.0 + board * 0.37,
+            80,
+            48,
+            0.8,
+            seed ^ (board as u32).wrapping_mul(0x9E37),
+        );
+        let gap = b.f2 - b.f1;
+        let wide = 0.04 + 0.05 * hash01(b.id as i32, 1, seed);
+        let crack = 1.0 - smooth(wide * 0.4, wide, gap);
+        // Each block domed and tilted a little; some flaked off (lower, duller).
+        let dome = smooth(0.0, 0.35, gap) * (1.0 - 0.6 * b.f1.min(1.0));
+        let flaked = (hash01(b.id as i32, 2, seed) > 0.85) as i32 as f32;
+        let grain = fbm(px * 24.0, py * 320.0, 24, 320, 3, 0.5, seed ^ 0x77) * 0.5 + 0.5;
+        let height =
+            0.003 * dome * (1.0 - 0.5 * flaked) - 0.004 * crack - 0.006 * joint + 0.0004 * grain;
+        // Char: near black; the raised tops catch light with a dull grey-silver sheen.
+        let sheen = dome * (1.0 - flaked) * (0.6 + 0.4 * grain);
+        let mut a = mix3(rgb(0x0b0a09), rgb(0x2a2826), sheen * 0.7);
+        a = mix3(a, rgb(0x050404), crack.max(joint));
+        // Cracks glow unevenly (deeper ones hotter), and only where the wall behind is
+        // burning through: patches a hand or two across, most of the wall stays black.
+        let hot = 0.45 + 0.55 * hash01(b.id as i32, 3, seed);
+        let patch = fbm(px * 4.0, py * 4.0, 4, 4, 3, 0.5, seed ^ 0x2C1) * 0.5 + 0.5;
+        let patch = smooth(0.5, 0.78, patch);
+        Texel {
+            albedo: a,
+            height,
+            roughness: 0.95 - 0.35 * sheen,
+            ao: 1.0 - 0.6 * crack.max(joint),
+            emissive: (crack * hot * 0.7 * patch).max(joint * (0.04 + 0.96 * patch)),
+            ..Default::default()
+        }
+    });
+    let mm = 2.0 / size as f32; // metres per texel
+    bake(size, size, &texels, [mm, mm], 1.5)
+}
+
 // ---------------------------------------------------------------------------------- metal
 
 /// Galvanized sheet steel gone patchy with rust: spangle, rust blooms and streaks that run

@@ -590,7 +590,7 @@ impl FireFeature {
             } else {
                 r.lining_burning
             };
-            if rolling < 0.03 || r.boxes.is_empty() {
+            if (rolling < 0.03 && r.burnt_through() * r.fierce() < 0.05) || r.boxes.is_empty() {
                 continue;
             }
             let c = (r.min + r.max) * 0.5;
@@ -640,6 +640,66 @@ impl FireFeature {
                         pos_height: [rel.x, rel.y, rel.z, tall],
                         shape: [0.35 + 0.3 * h(5), r.lining_burning, h(6) * 113.0, 0.0],
                         extra: [0.0, 0.0, r.lining_burning, 0.35],
+                    });
+                }
+            }
+            // Burnt through: the boards' outer faces burn too, flames up the outside of the
+            // walls (a burning wall holds flames a meter or two tall), and once the ceiling
+            // of a top room goes, fire stands up out of the roof.
+            let through = r.burnt_through() * r.fierce();
+            if through < 0.05 {
+                continue;
+            }
+            let height = r.height();
+            let outside = (r.perimeter / 1.6 * through).ceil().clamp(1.0, 40.0) as u32;
+            for i in 0..outside {
+                let h = |k: i64| engine_core::math::hash01(n as i64 + 13000, i as i64, k, 0xF9);
+                let side = (h(1) * 4.0) as u32;
+                let along = 0.05 + 0.9 * h(2);
+                let (u, out) = match side {
+                    0 => (Vec3::new(-0.03, 0.0, along), Vec3::NEG_X),
+                    1 => (Vec3::new(1.03, 0.0, along), Vec3::X),
+                    2 => (Vec3::new(along, 0.0, -0.03), Vec3::NEG_Z),
+                    _ => (Vec3::new(along, 0.0, 1.03), Vec3::Z),
+                };
+                let k = i as usize;
+                let y0 = height * (0.15 + 0.55 * h(3));
+                let foot = r.point(k, u) + DVec3::Y * y0 as f64;
+                // Only where the wall is an outside wall (no room beyond it).
+                let out = r
+                    .to_world
+                    .transform_vector3(out.as_dvec3())
+                    .normalize_or_zero();
+                if rooms.room_at(foot + out * 0.4).is_some() {
+                    continue;
+                }
+                let foot = foot + out * 0.35;
+                let out = out.as_vec3();
+                let tall = 0.8 + 1.6 * h(4) * h(4);
+                let rel = (foot - origin).as_vec3();
+                self.scratch.push(FlameInstance {
+                    hidden: [0.0; 4],
+                    pos_height: [rel.x, rel.y, rel.z, tall],
+                    shape: [0.4 + 0.35 * h(5), through, h(6) * 113.0, 0.0],
+                    extra: [out.x * 0.35, out.z * 0.35, through, 0.3],
+                });
+            }
+            let top = r.point(0, Vec3::new(0.5, 1.0, 0.5)) + DVec3::Y * 0.6;
+            if rooms.room_at(top).is_none() && through > 0.3 {
+                let roof = (r.area / 2.5 * through).ceil().clamp(1.0, 24.0) as u32;
+                for i in 0..roof {
+                    let h = |k: i64| engine_core::math::hash01(n as i64 + 17000, i as i64, k, 0xFA);
+                    let p = r.point(
+                        i as usize,
+                        Vec3::new(0.1 + 0.8 * h(1), 1.0, 0.1 + 0.8 * h(2)),
+                    );
+                    let tall = 2.0 + 3.0 * h(3);
+                    let rel = (p + DVec3::Y * 0.2 - origin).as_vec3();
+                    self.scratch.push(FlameInstance {
+                        hidden: [0.0; 4],
+                        pos_height: [rel.x, rel.y, rel.z, tall],
+                        shape: [0.8 + 0.6 * h(4), through, h(5) * 113.0, 0.0],
+                        extra: [0.0, 0.0, through, 0.2],
                     });
                 }
             }
