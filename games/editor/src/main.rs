@@ -249,6 +249,7 @@ fn main() {
             Some("film") => scripts::film_shots(dir),
             Some("sweep") => scripts::sweep_shots(dir),
             Some("report") => scripts::report_shots(dir),
+            Some("story_mods") => scripts::mods_shots(dir),
             Some("sneak") => scripts::sneak_shots(dir),
             Some("graphs") => graphs::shots(dir),
             Some("grips") => grips::shots(dir),

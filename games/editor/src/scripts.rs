@@ -13195,6 +13195,272 @@ pub fn report_shots(dir: String) -> ShotScript {
 }
 
 /// Opens report `id` in the Story tab's reports panel (the list read again): true once open.
+/// Round 37's sample mods, only in the shots' copy of the story (not the game's): a kinder
+/// innkeeper (her job node rewritten, a topic of her own), two rats (the same node again, and
+/// the quest's title and the cellar's journal line), and an old copy of the game's node.
+const SAMPLE_KINDER: &str = r#"// SAMPLE MOD for the editor's shots, not the game's: the innkeeper's job, kinder.
+title: RatJob
+topic: Have you any work?
+when: quest_stage("a_rat_in_the_cellar") == "job" and speaker_tag("innkeeper")
+---
+_: SAMPLE MOD. Work? Sit down first, you look half drowned. #line:5a000001
+_: There's a rat in my cellar. My knees won't take the stairs. Three marks and supper. #line:5a000002
+-> I'll do it. #line:41bb1328
+    _: Bless you. The lantern's on the hook by the stairs. #line:5a000003
+    <<set $rat_job_taken to true>>
+===
+
+title: RatRumour
+topic: What's really in the cellar?
+when: quest_stage("a_rat_in_the_cellar") == "job" and speaker_tag("innkeeper")
+---
+_: SAMPLE MOD. My husband swears it talks. He also swears he's sober. #line:5a000004
+===
+"#;
+
+const SAMPLE_TWO_RATS: &str = r#"// SAMPLE MOD for the editor's shots, not the game's: two rats.
+title: RatJob
+topic: Have you any work?
+when: quest_stage("a_rat_in_the_cellar") == "job" and speaker_tag("innkeeper")
+---
+_: SAMPLE MOD. Two rats, not one. They've had the cheese and started on the ham. #line:5b000001
+_: Two marks a rat and a bed for the night. #line:5b000002
+-> I'll do it. #line:41bb1328
+    _: The lantern's on the hook. Mind the barrels, and mind the second one. #line:5b000003
+    <<set $rat_job_taken to true>>
+===
+"#;
+
+const SAMPLE_TWO_RATS_QUEST: &str = r#"{
+  "title": "SAMPLE MOD: Two Rats in the Cellar",
+  "stages": [
+    { "id": "cellar", "log": "SAMPLE MOD. Two rats the size of cats, and the ham half gone. Two marks a rat." }
+  ]
+}"#;
+
+/// The sample mods' load order: `on` names the ones switched on.
+fn sample_order(plugins: &Path, on: &[&str]) {
+    let mut text = String::from("# Sample mods for the editor's shots (not the game's)\n");
+    for m in [
+        "sample_kinder_innkeeper",
+        "sample_two_rats",
+        "sample_old_copy",
+    ] {
+        if !on.contains(&m) {
+            text.push_str("# ");
+        }
+        text.push_str(m);
+        text.push_str(".json\n");
+    }
+    let _ = std::fs::write(plugins.join("load_order.txt"), text);
+}
+
+/// Round 37's shots: the innkeeper's job node in the Story tab as the game has it, then with a
+/// sample mod on (its node and its new topic marked on the map), three mods and who wins, the
+/// quest a mod changes, and the conversation in the game as the winning mod has it.
+pub fn mods_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let dir_path = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir));
+    let root = dir_path.join("scripts");
+    let plugins = dir_path.join("plugins");
+    let setup = {
+        let root = root.clone();
+        let plugins = plugins.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &OPENING_TAVERN);
+            world.resource_mut::<EditorDock>().0 = graph_layout();
+            let write = |rel: &str, text: &str| {
+                let p = plugins.join(rel);
+                if let Some(d) = p.parent() {
+                    let _ = std::fs::create_dir_all(d);
+                }
+                let _ = std::fs::write(p, text);
+            };
+            for m in [
+                "sample_kinder_innkeeper",
+                "sample_two_rats",
+                "sample_old_copy",
+            ] {
+                write(&format!("{m}.json"), "[]\n");
+            }
+            write(
+                "sample_kinder_innkeeper/dialogue/shared/opening.yarn",
+                SAMPLE_KINDER,
+            );
+            write(
+                "sample_two_rats/dialogue/shared/opening.yarn",
+                SAMPLE_TWO_RATS,
+            );
+            write(
+                "sample_two_rats/quests/a_rat_in_the_cellar.quest",
+                SAMPLE_TWO_RATS_QUEST,
+            );
+            // An old copy of the game's own node, as a mod made before the others would carry.
+            let game = std::fs::read_to_string(root.join("dialogue/shared/opening.yarn"))
+                .unwrap_or_default();
+            let node: String = game
+                .lines()
+                .skip_while(|l| l.trim() != "title: RatJob")
+                .scan(false, |done, l| {
+                    if *done {
+                        return None;
+                    }
+                    *done = l.trim() == "===";
+                    Some(format!("{l}\n"))
+                })
+                .collect();
+            write(
+                "sample_old_copy/dialogue/shared/opening.yarn",
+                &format!(
+                    "// SAMPLE MOD for the editor's shots: an old copy of the game's node.\n{node}"
+                ),
+            );
+            sample_order(&plugins, &[]);
+            if let Err(e) = call_api(
+                world,
+                "story.mods",
+                json!({"plugins": plugins.to_string_lossy()}),
+            ) {
+                engine::core::log::warn!("mods shots: {e}");
+            }
+            crate::story::open(world, "dialogue/shared/opening");
+        }
+    };
+    let show = |path: &'static str, open: Option<&'static str>| {
+        Step::Do(Box::new(move |world: &mut World, _: &mut Editor| {
+            world.resource_mut::<EditorDock>().0 = graph_layout();
+            {
+                let mut tab = world.resource_mut::<crate::story::StoryTab>();
+                tab.view = crate::story::StoryView::Map;
+                tab.mod_open = open.map(str::to_string);
+                tab.mods.1 = 0.0;
+                tab.scroll_to = Some("mods panel".into());
+            }
+            if world.resource::<crate::story::StoryTab>().path != path {
+                crate::story::open(world, path);
+            }
+            crate::story::reread(world);
+        }))
+    };
+    // The card selected; `fit`: the whole file in view (a card a mod adds comes last), else
+    // the card in the middle, near full size.
+    let focus = |card: &'static str, fit: bool| {
+        Step::Do(Box::new(move |world: &mut World, _: &mut Editor| {
+            crate::story::focus(world, card);
+            let mut tab = world.resource_mut::<crate::story::StoryTab>();
+            if fit {
+                tab.fit = true;
+            } else {
+                tab.zoom = 0.9;
+            }
+        }))
+    };
+    let order = |on: &'static [&'static str]| {
+        let plugins = plugins.clone();
+        Step::Do(Box::new(move |world: &mut World, _: &mut Editor| {
+            sample_order(&plugins, on);
+            let _ = call_api(world, "story.mods", json!({}));
+        }))
+    };
+    let wide = (DVec3::new(-2.2, 3.4, 9.4), DVec3::new(0.6, 0.7, 0.2));
+    let steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(wide.0, wide.1),
+        Step::Wait(24),
+        // As the game has it: the mods are in the load order, switched off.
+        show("dialogue/shared/opening.yarn", None),
+        Step::Wait(12),
+        focus("RatJob", true),
+        Step::Wait(8),
+        Step::Shot("r37_01_the_innkeepers_job_as_the_game_has_it"),
+        // One mod on: its node replaces the game's, its new topic joins hers.
+        order(&["sample_kinder_innkeeper"]),
+        show(
+            "dialogue/shared/opening.yarn",
+            Some("sample_kinder_innkeeper"),
+        ),
+        Step::Wait(12),
+        focus("RatJob", true),
+        Step::Wait(8),
+        Step::Shot("r37_02_a_mod_rewrites_her_job_and_adds_a_topic"),
+        // All three: two change her job (the last loaded wins), and an old copy of the game's
+        // node, loaded last, quietly puts the game's back over both.
+        order(&[
+            "sample_kinder_innkeeper",
+            "sample_two_rats",
+            "sample_old_copy",
+        ]),
+        show("dialogue/shared/opening.yarn", Some("sample_old_copy")),
+        Step::Wait(12),
+        focus("RatJob", true),
+        Step::Wait(8),
+        Step::Shot("r37_03_three_mods_and_an_old_copy_undoes_both"),
+        // The old copy off: the two rats win; the quest they change.
+        order(&["sample_kinder_innkeeper", "sample_two_rats"]),
+        show("quests/a_rat_in_the_cellar.quest", Some("sample_two_rats")),
+        Step::Wait(12),
+        focus("cellar", false),
+        Step::Wait(8),
+        Step::Shot("r37_04_the_quest_as_the_two_rats_mod_changes_it"),
+        // In the game: the innkeeper says the winning mod's words.
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            world.resource_mut::<EditorDock>().0 = scene_layout();
+            crate::story::open(world, "dialogue/shared/opening");
+        })),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            let sky = world
+                .resource::<TypeRegistry>()
+                .resource("Sky")
+                .map(|r| r.patch);
+            if let Some(patch) = sky {
+                let _ = patch(
+                    world,
+                    json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+                );
+            }
+            world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+                for l in ["wait 19", "startquest a_rat_in_the_cellar"] {
+                    tab.console_line = l.to_string();
+                    crate::story::run_console(world, &mut tab);
+                }
+            });
+        })),
+        Step::Camera(wide.0, wide.1),
+        Step::Wait(30),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            if let Err(e) = call_api(
+                world,
+                "story.start",
+                json!({"path": "dialogue/shared/opening", "node": "RatJob",
+                       "owner": "Innkeeper"}),
+            ) {
+                engine::core::log::warn!("mods shots: {e}");
+            }
+            let mut tab = world.resource_mut::<crate::story::StoryTab>();
+            tab.mod_open = None;
+            tab.mods.1 = 0.0;
+            tab.scroll_to = Some("conversation".into());
+        })),
+        Step::Wait(14),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            world
+                .resource_mut::<Time>()
+                .set_source(TimeSource::Manual { step_secs: 0.0 });
+        })),
+        Step::Camera(wide.0, wide.1),
+        Step::Wait(4),
+        Step::Shot("r37_05_in_the_game_she_says_the_winning_mods_words"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
 fn open_report(world: &mut World, id: &str) -> bool {
     let Ok(rep) = call_api(world, "story.report", json!({"read": id})) else {
         return false;

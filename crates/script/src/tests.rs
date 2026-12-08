@@ -10982,7 +10982,7 @@ fn story_files_merge_by_what_they_hold() {
     );
     assert_eq!(
         y.text,
-        "title: B\n---\nX: b\n===\ntitle: C\n---\nX: c\n===\n"
+        "title: B\n---\nX: b\n===\n\ntitle: C\n---\nX: c\n===\n"
     );
     assert_eq!(
         y.changes
@@ -10991,6 +10991,27 @@ fn story_files_merge_by_what_they_hold() {
             .collect::<Vec<_>>(),
         vec![("A", "deletes"), ("C", "adds")]
     );
+    // A node group: the node of that title and condition is the one replaced; the file's tags
+    // and comments before it stay.
+    let g = merge(
+        "dialogue/g.yarn",
+        &[
+            game(
+                "// Greetings\n#status:stand_in\n\ntitle: Hi\nwhen: $a\n---\nX: a\n===\n\n\
+                 title: Hi\nwhen: $b\n---\nX: b\n===\n",
+            ),
+            m(
+                "kind",
+                "#status:final\ntitle: Hi\nwhen:  $b\n---\nX: hello\n===\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        g.text,
+        "// Greetings\n#status:stand_in\n\ntitle: Hi\nwhen: $a\n---\nX: a\n===\n\n\
+         title: Hi\nwhen:  $b\n---\nX: hello\n===\n"
+    );
+    assert_eq!(g.changes[0].key, "Hi when $b");
     let p = merge(
         "places/town.places",
         &[

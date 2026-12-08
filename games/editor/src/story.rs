@@ -104,6 +104,12 @@ const NOW: Color32 = Color32::from_rgb(0x4c, 0xe0, 0x8a);
 /// A translated text in the Lines view.
 const LANG_DONE: Color32 = Color32::from_rgb(0xa8, 0xe0, 0xc0);
 const TAKEN: Color32 = Color32::from_rgb(0x2a, 0x5a, 0x3e);
+/// 🔌 A mod's change, one identical to what it replaces, one putting back the game's own, and a
+/// file or node a mod adds.
+const MOD: Color32 = Color32::from_rgb(0xb4, 0x8c, 0xf4);
+const MOD_SAME: Color32 = Color32::from_rgb(0xe8, 0xb4, 0x4c);
+const MOD_BACK: Color32 = Color32::from_rgb(0xf0, 0x78, 0x6c);
+const MOD_ADD: Color32 = Color32::from_rgb(0x74, 0xcc, 0x84);
 const PICKED: Color32 = Color32::from_rgb(0xff, 0xd0, 0x5a);
 const ERROR: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
 const COMMENT: Color32 = Color32::from_rgb(0x6a, 0x73, 0x7d);
@@ -195,6 +201,9 @@ pub struct StoryTab {
     pub sweep_speed: f64,
     pub sweep_cover: bool,
     pub sweep_pick: Option<usize>,
+    /// 🔌 Mods: story.mods' answer and when to ask again, and the mod opened.
+    pub mods: (Value, f64),
+    pub mod_open: Option<String>,
 }
 
 /// What the Story tab's middle shows.
@@ -252,6 +261,8 @@ impl Default for StoryTab {
             sweep_speed: engine_script::sweep::SPEED,
             sweep_cover: false,
             sweep_pick: None,
+            mods: (Value::Null, 0.0),
+            mod_open: None,
         }
     }
 }
@@ -266,7 +277,13 @@ enum Drag {
 struct Doc {
     path: String,
     text: String,
-    stamp: Option<SystemTime>,
+    stamp: Option<(SystemTime, u64)>,
+    /// The layers that have the file: the game's, then the mods' in load order
+    /// (engine_script::mods); the text shown is theirs merged.
+    layers: Vec<String>,
+    /// Each card a mod changes: the last mod that does, and how ("changes", "adds", "same",
+    /// "reverts").
+    marks: HashMap<String, (String, &'static str)>,
     compiled: Compiled,
     places: Vec<Pos2>,
     sizes: Vec<Vec2>,
@@ -358,8 +375,8 @@ fn poll(world: &World, tab: &mut StoryTab, now: f64) {
     tab.files = story::find_files(&root, story::DIALOGUE_FOLDER, "yarn");
     tab.files
         .extend(story::find_files(&root, story::QUEST_FOLDER, "quest"));
-    let full = root.join(&tab.path);
-    let stamp = std::fs::metadata(&full).and_then(|m| m.modified()).ok();
+    // Through the mods' layers (engine_script::mods): what the game plays.
+    let stamp = engine_script::mods::stamp(&root, &tab.path);
     if tab
         .doc
         .as_ref()
@@ -367,7 +384,7 @@ fn poll(world: &World, tab: &mut StoryTab, now: f64) {
     {
         return;
     }
-    let text = std::fs::read_to_string(&full).unwrap_or_default();
+    let (text, layers, marks) = layered(&root, &tab.path);
     let (compiled, quest) = if tab.path.ends_with(".quest") {
         quest_doc(&text, &tab.path)
     } else {
@@ -388,11 +405,63 @@ fn poll(world: &World, tab: &mut StoryTab, now: f64) {
         path: tab.path.clone(),
         text,
         stamp,
+        layers,
+        marks,
         compiled,
         places,
         sizes,
         quest,
     });
+}
+
+/// A story file's text as the game reads it (every layer merged), the layers that have it, and
+/// the cards the mods change.
+#[allow(clippy::type_complexity)]
+fn layered(
+    root: &std::path::Path,
+    rel: &str,
+) -> (String, Vec<String>, HashMap<String, (String, &'static str)>) {
+    let src = engine_script::mods::sources(root, rel);
+    let layers: Vec<String> = src.iter().map(|(n, _)| n.clone()).collect();
+    let mut marks = HashMap::new();
+    if src.len() < 2 {
+        let text = src
+            .first()
+            .and_then(|(_, p)| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
+        return (text, layers, marks);
+    }
+    let texts: Vec<(String, String)> = src
+        .iter()
+        .filter_map(|(n, p)| std::fs::read_to_string(p).ok().map(|t| (n.clone(), t)))
+        .collect();
+    let m = engine_script::mods::merge(rel, &texts);
+    for c in m.changes {
+        if c.layer == engine_script::mods::GAME || c.key.is_empty() {
+            continue;
+        }
+        // A quest's stage changes are keyed stages.<id>.<field>: the card is the stage.
+        let card = match c.key.strip_prefix("stages.") {
+            Some(k) => k.split('.').next().unwrap_or(k).to_string(),
+            None => c.key.clone(),
+        };
+        // The last change to a card marks it ("same" only where nothing else changed it).
+        if !(c.kind == "same" && marks.get(&card).is_some_and(|(_, k)| *k != "same")) {
+            marks.insert(card, (c.layer.clone(), c.kind));
+        }
+    }
+    (m.text, layers, marks)
+}
+
+/// How a mod's change is shown: its sign and colour.
+fn mod_kind(kind: &str) -> (&'static str, Color32) {
+    match kind {
+        "adds" => ("+", MOD_ADD),
+        "same" => ("=", MOD_SAME),
+        "reverts" => ("↩", MOD_BACK),
+        "deletes" => ("−", MOD_BACK),
+        _ => ("✏", MOD),
+    }
 }
 
 /// A `.quest` file as the map draws it: a card per stage ([`quest_nodes`]), and its mistakes.
@@ -2102,6 +2171,36 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
             font(14.5),
             Color32::WHITE,
         );
+        // A node group's nodes share a title: the mods' changes are keyed by title and when.
+        let mark = doc
+            .marks
+            .get(&engine_script::mods::node_key_of(&n.title, &n.when));
+        if let Some((layer, kind)) = mark {
+            // 🔌 The mod that changes the card (the last loaded, which wins).
+            let (sign, color) = mod_kind(kind);
+            let right =
+                title_rect.right() - if quest && (is_now || was) { 44.0 } else { 8.0 } * zoom;
+            let g = painter.layout_no_wrap(format!("🔌{sign} {layer}"), font(11.5), color);
+            let chip = Rect::from_min_size(
+                Pos2::new(
+                    right - g.size().x - 10.0 * zoom,
+                    title_rect.center().y - 9.0 * zoom,
+                ),
+                Vec2::new(g.size().x + 10.0 * zoom, 18.0 * zoom),
+            );
+            painter.rect_filled(chip, 9.0 * zoom, Color32::from_rgb(0x1e, 0x18, 0x2c));
+            painter.rect_stroke(
+                chip,
+                9.0 * zoom,
+                Stroke::new(1.0, color),
+                StrokeKind::Inside,
+            );
+            painter.galley(
+                chip.left_center() + Vec2::new(5.0 * zoom, -g.size().y * 0.5),
+                g,
+                color,
+            );
+        }
         if quest && (is_now || was) {
             painter.text(
                 Pos2::new(title_rect.right() - 8.0 * zoom, title_rect.center().y),
@@ -2260,6 +2359,8 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
             Stroke::new(2.4, NOW)
         } else if selected {
             Stroke::new(2.0, theme::ACCENT)
+        } else if let Some((_, kind)) = mark {
+            Stroke::new(1.6, mod_kind(kind).1)
         } else {
             Stroke::new(1.0, Color32::from_rgb(0x3a, 0x3d, 0x44))
         };
@@ -2271,6 +2372,41 @@ fn map(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Stor
                 clicked_card = Some(i);
             }
         }
+    }
+
+    // 🔌 A file the mods change: what the map shows is the game's with theirs merged in.
+    let mods: Vec<&String> = doc
+        .layers
+        .iter()
+        .filter(|l| *l != engine_script::mods::GAME)
+        .collect();
+    if !mods.is_empty() {
+        let names = mods
+            .iter()
+            .map(|m| m.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let text = if doc
+            .layers
+            .first()
+            .is_some_and(|l| l == engine_script::mods::GAME)
+        {
+            format!(
+                "🔌 As the game reads it: the game's file with {names} merged in ({} of its cards \
+                 changed)",
+                doc.marks.len()
+            )
+        } else {
+            format!("🔌 {names}'s own file: the game has none")
+        };
+        let g = painter.layout_no_wrap(text, FontId::proportional(13.0), MOD);
+        let r = Rect::from_min_size(
+            outer.left_top() + Vec2::new(10.0, 10.0),
+            g.size() + Vec2::new(16.0, 10.0),
+        );
+        painter.rect_filled(r, 5.0, Color32::from_rgb(0x1e, 0x18, 0x2c));
+        painter.rect_stroke(r, 5.0, Stroke::new(1.0, MOD), StrokeKind::Inside);
+        painter.galley(r.min + Vec2::new(8.0, 5.0), g, MOD);
     }
 
     // Dragging: a card moves (written to the file when let go); the background pans.
@@ -2556,6 +2692,26 @@ fn place_card(world: &mut World, tab: &mut StoryTab, i: usize, at: Pos2, now: f6
     let Some(n) = doc.compiled.nodes.get(i) else {
         return;
     };
+    // A file a mod changes is shown merged: saving it would write the mod's nodes into the
+    // game's file, so its cards move for this look only.
+    if doc.layers.iter().any(|l| l != engine_script::mods::GAME) {
+        doc.places[i] = at;
+        tab.toast = Some((
+            format!(
+                "Moved for this look only: {} changes this file (its cards are saved in the \
+                 game's own file with the mod off)",
+                doc.layers
+                    .iter()
+                    .filter(|l| *l != engine_script::mods::GAME)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            now + 5.0,
+            false,
+        ));
+        return;
+    }
     let mut lines: Vec<String> = doc.text.lines().map(str::to_string).collect();
     let title_line = (n.line as usize).saturating_sub(1);
     // The node's headers: from its first header line to its `---`.
@@ -2594,9 +2750,7 @@ fn place_card(world: &mut World, tab: &mut StoryTab, i: usize, at: Pos2, now: f6
             doc.places[i] = at;
             doc.text = text.clone();
             doc.compiled = story::compile_yarn(&text, &doc.path);
-            doc.stamp = std::fs::metadata(engine_script::scripts_root(world).join(&doc.path))
-                .and_then(|m| m.modified())
-                .ok();
+            doc.stamp = engine_script::mods::stamp(&engine_script::scripts_root(world), &doc.path);
         }
         Err(e) => tab.toast = Some((format!("Can't save the card's place: {e}"), now + 5.0, true)),
     }
@@ -2625,6 +2779,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         sweep_panel(ui, world, tab, playing);
     }
     reports_panel(ui, world, tab, playing);
+    mods_panel(ui, world, tab);
     quests(ui, world, tab, playing);
     ui.add_space(8.0);
     story_console(ui, world, tab, playing);
@@ -2824,6 +2979,10 @@ fn heading(ui: &mut egui::Ui, text: &str) {
 }
 
 fn conversation(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool) {
+    if tab.scroll_to.as_deref() == Some("conversation") {
+        ui.scroll_to_cursor(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
     heading(ui, "💬 Conversation");
     // This file's conversation, else one going on in another file (talking to someone while a
     // quest is open), with a link to open its file.
@@ -3939,6 +4098,273 @@ fn reports_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playi
 
 /// An opened report: where the player stood and looked, who was near, the clock, the live
 /// run's failure and last steps, the last events.
+/// 🔌 Mods: each plugin in the load order with a story folder, what it adds and changes (node,
+/// field, stage, place, line), what two mods both change (the last loaded wins), changes
+/// identical to what they replace and ones putting back the game's own; switched on and off
+/// here (its line in `plugins/load_order.txt` commented out, as the records' Mods window does).
+fn mods_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    let now = editor::now(world);
+    if now >= tab.mods.1 {
+        let r = call_api(world, "story.mods", json!({})).unwrap_or_default();
+        tab.mods = (r, now + 1.0);
+    }
+    let st = tab.mods.0.clone();
+    heading(ui, "🔌 Mods");
+    let order = st["load_order"].as_array().cloned().unwrap_or_default();
+    let mods = st["mods"].as_array().cloned().unwrap_or_default();
+    let conflicts = st["conflicts"].as_array().cloned().unwrap_or_default();
+    let mut toggle: Option<String> = None;
+    let mut open_file: Option<String> = None;
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1b, 0x19, 0x22))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x3c, 0x34, 0x4c)))
+        .corner_radius(4.0)
+        .inner_margin(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let sub = st["sub"].as_str().unwrap_or("");
+            let at = if sub.is_empty() {
+                "plugins/<name>/".to_string()
+            } else {
+                format!("plugins/<name>/{sub}/")
+            };
+            if order.is_empty() {
+                ui.label(
+                    RichText::new(format!(
+                        "No mods. A mod is a plugin in plugins/load_order.txt with its story in \
+                         {at}: its files are laid over the game's in load order, the last \
+                         loaded winning."
+                    ))
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
+                return;
+            }
+            ui.label(
+                RichText::new(format!(
+                    "In load order, the last loaded wins · a mod's story is {at} · dialogue \
+                     merges by node, quests by field and stage, places by id, translations by \
+                     line"
+                ))
+                .small()
+                .color(theme::TEXT_DIM),
+            );
+            ui.add_space(2.0);
+            for (i, e) in order.iter().enumerate() {
+                let name = e["name"].as_str().unwrap_or("").to_string();
+                let on = e["on"].as_bool().unwrap_or(false);
+                let story = e["story"].as_bool().unwrap_or(false);
+                let does = mods.iter().find(|m| m["name"] == json!(name));
+                let changes = does
+                    .and_then(|m| m["changes"].as_array().cloned())
+                    .unwrap_or_default();
+                let count = |k: &str| changes.iter().filter(|c| c["kind"] == json!(k)).count();
+                let adds = does.and_then(|m| m["adds"].as_array().cloned()).unwrap_or_default();
+                let errs = does.and_then(|m| m["errors"].as_array().cloned()).unwrap_or_default();
+                let r = ui.horizontal(|ui| {
+                    let b = ui
+                        .add(egui::Button::new(
+                            RichText::new(if on { "✔" } else { "○" })
+                                .small()
+                                .color(if on { NOW } else { theme::TEXT_DIM }),
+                        ))
+                        .on_hover_text(if on {
+                            "On: switch it off (its line in load_order.txt is commented out)"
+                        } else {
+                            "Off: switch it on"
+                        });
+                    if b.clicked() {
+                        toggle = Some(name.clone());
+                    }
+                    let open = tab.mod_open.as_deref() == Some(name.as_str());
+                    let l = ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("{} {}. {name}", if open { "⏷" } else { "⏵" }, i + 1))
+                                .strong()
+                                .color(if on { theme::TEXT } else { theme::TEXT_DIM }),
+                        )
+                        .sense(Sense::click()),
+                    );
+                    if l.clicked() {
+                        tab.mod_open = if open { None } else { Some(name.clone()) };
+                    }
+                    if !story {
+                        chip(ui, "no story", theme::TEXT_DIM);
+                    } else if !on {
+                        chip(ui, "off", theme::TEXT_DIM);
+                    } else {
+                        let n_add = adds.len() + count("adds");
+                        if n_add > 0 {
+                            chip_tip(ui, &format!("+{n_add}"), MOD_ADD, "files and nodes, stages, places or lines it adds");
+                        }
+                        let n = count("changes") + count("deletes");
+                        if n > 0 {
+                            chip_tip(ui, &format!("✏ {n}"), MOD, "things it changes or takes out");
+                        }
+                        if count("same") > 0 {
+                            chip_tip(ui, &format!("= {}", count("same")), MOD_SAME, "changes identical to what they replace: harmless here, but they undo an earlier mod's fix (clean them out)");
+                        }
+                        if count("reverts") > 0 {
+                            chip_tip(ui, &format!("↩ {}", count("reverts")), MOD_BACK, "changes that put back the game's own after an earlier mod changed it");
+                        }
+                        if !errs.is_empty() {
+                            chip_tip(ui, &format!("⚠ {}", errs.len()), theme::WARN, "files it has that can't be read: skipped");
+                        }
+                    }
+                });
+                tab.drawn_at.insert(format!("mod {name}"), r.response.rect);
+                if tab.mod_open.as_deref() == Some(name.as_str()) && on && story {
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin { left: 22, right: 0, top: 0, bottom: 4 })
+                        .show(ui, |ui| {
+                            for f in &adds {
+                                let f = f.as_str().unwrap_or("");
+                                let b = ui.add(
+                                    egui::Label::new(
+                                        RichText::new(format!("+ {f}")).small().color(MOD_ADD),
+                                    )
+                                    .sense(Sense::click()),
+                                );
+                                if b.clicked() {
+                                    open_file = Some(f.to_string());
+                                }
+                            }
+                            let mut last = "";
+                            for c in &changes {
+                                let file = c["file"].as_str().unwrap_or("");
+                                if file != last {
+                                    last = file;
+                                    let b = ui.add(
+                                        egui::Label::new(
+                                            RichText::new(file).small().color(theme::TEXT),
+                                        )
+                                        .sense(Sense::click()),
+                                    );
+                                    if b.clicked() {
+                                        open_file = Some(file.to_string());
+                                    }
+                                }
+                                let kind = c["kind"].as_str().unwrap_or("");
+                                let (sign, color) = mod_kind(kind);
+                                let what = match kind {
+                                    "same" => "the same as what it replaces",
+                                    "reverts" => "puts back the game's own",
+                                    "adds" => "adds",
+                                    "deletes" => "takes out",
+                                    _ => "changes",
+                                };
+                                ui.label(
+                                    RichText::new(format!(
+                                        "   {sign} {}  ·  {what}",
+                                        short(c["key"].as_str().unwrap_or(""), 44)
+                                    ))
+                                    .small()
+                                    .color(color),
+                                );
+                            }
+                            for e in &errs {
+                                ui.label(
+                                    RichText::new(format!("⚠ {}", e.as_str().unwrap_or("")))
+                                        .small()
+                                        .color(theme::WARN),
+                                );
+                            }
+                        });
+                }
+            }
+            if !conflicts.is_empty() {
+                ui.add_space(4.0);
+                let r = ui.label(
+                    RichText::new("⚔ Both change it: the last loaded wins")
+                        .small()
+                        .strong()
+                        .color(MOD_SAME),
+                );
+                tab.drawn_at.insert("mod conflicts".into(), r.rect);
+                for c in &conflicts {
+                    let lost: Vec<&str> = c["overridden"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(Value::as_str).collect())
+                        .unwrap_or_default();
+                    let b = ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{} · {}: {} wins over {}",
+                                c["file"].as_str().unwrap_or(""),
+                                short(c["key"].as_str().unwrap_or(""), 44),
+                                c["winner"].as_str().unwrap_or(""),
+                                lost.join(", ")
+                            ))
+                            .small()
+                            .color(theme::TEXT),
+                        )
+                        .sense(Sense::click()),
+                    );
+                    if b.clicked() {
+                        open_file = c["file"].as_str().map(str::to_string);
+                    }
+                }
+            }
+            for e in st["order_errors"].as_array().into_iter().flatten() {
+                ui.label(
+                    RichText::new(format!("⚠ {}", e.as_str().unwrap_or("")))
+                        .small()
+                        .color(theme::WARN),
+                );
+            }
+        });
+    if tab.scroll_to.as_deref() == Some("mods panel") {
+        panel.response.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    if let Some(name) = toggle {
+        let plugins = std::path::PathBuf::from(st["plugins"].as_str().unwrap_or(""));
+        match switch_mod(&plugins, &name) {
+            Ok(()) => {
+                let r = call_api(world, "story.mods", json!({})).unwrap_or_default();
+                tab.mods = (r, now + 1.0);
+                tab.next_poll = 0.0;
+                tab.lines = None;
+                tab.loose = None;
+            }
+            Err(e) => tab.toast = Some((format!("Can't switch {name}: {e}"), now + 5.0, true)),
+        }
+    }
+    if let Some(f) = open_file
+        && (f.ends_with(".yarn") || f.ends_with(".quest"))
+    {
+        tab.path = f;
+        tab.doc = None;
+        tab.next_poll = 0.0;
+        tab.selected = None;
+        tab.fit = true;
+        tab.view = StoryView::Map;
+    }
+}
+
+/// Switches plugin `name` on or off in `plugins/load_order.txt` (its line commented out, so it
+/// keeps its place).
+pub fn switch_mod(plugins: &std::path::Path, name: &str) -> Result<(), String> {
+    use crate::mods::{OrderLine, read_order, write_order};
+    let path = plugins.join("load_order.txt");
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut lines = read_order(&text);
+    let file = format!("{name}.json");
+    let mut found = false;
+    for l in &mut lines {
+        if let OrderLine::Plugin { name: n, on } = l
+            && *n == file
+        {
+            *on = !*on;
+            found = true;
+        }
+    }
+    if !found {
+        return Err(format!("{file} isn't in the load order"));
+    }
+    std::fs::write(&path, write_order(&lines)).map_err(|e| e.to_string())
+}
+
 fn report_details(ui: &mut egui::Ui, rep: &Value) {
     let w = &rep["where"];
     let xyz = |v: &Value| -> String {

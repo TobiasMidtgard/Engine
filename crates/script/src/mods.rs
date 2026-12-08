@@ -308,23 +308,49 @@ impl Track {
 
 // ---- yarn
 
-/// A `.yarn` file's pieces: each node (its title, its text up to and with `===`, a `mod:
-/// delete` header), and what follows the last.
+/// A `.yarn` file's pieces: each node (what comes before its headers: comments, the file's
+/// tags; the node from its headers through `===`; its key; a `mod: delete` header), and what
+/// follows the last.
 struct Block {
-    title: Option<String>,
-    text: String,
+    lead: String,
+    node: String,
+    key: Option<String>,
     delete: bool,
+}
+
+/// A node's key: its title, and in a node group (several nodes of one title, told apart by
+/// their `when:` headers) its conditions too: `Greeting when quest_stage("x") == "job"`.
+pub fn node_key_of(title: &str, when: &[String]) -> String {
+    let when: Vec<&str> = when
+        .iter()
+        .map(|w| w.trim())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if when.is_empty() {
+        title.to_string()
+    } else {
+        format!("{title} when {}", when.join(" and "))
+    }
 }
 
 fn yarn_blocks(text: &str) -> (Vec<Block>, String) {
     let mut out = Vec::new();
-    let mut cur = String::new();
+    let mut lead = String::new();
+    let mut node = String::new();
     let mut title = None;
+    let mut when = Vec::new();
     let mut delete = false;
     let mut in_body = false;
     for line in text.split_inclusive('\n') {
         let t = line.trim();
-        cur.push_str(line);
+        if !in_body
+            && node.is_empty()
+            && (t.is_empty() || t.starts_with("//") || t.starts_with('#'))
+        {
+            lead.push_str(line);
+            continue;
+        }
+        node.push_str(line);
         if !in_body {
             if t == "---" {
                 in_body = true;
@@ -332,25 +358,30 @@ fn yarn_blocks(text: &str) -> (Vec<Block>, String) {
                 let (k, v) = (k.trim(), v.trim());
                 if k == "title" {
                     title = Some(v.to_string());
+                } else if k == "when" {
+                    when.push(v.to_string());
                 } else if k == DELETE_HEADER && v == "delete" {
                     delete = true;
                 }
             }
         } else if t == "===" {
             out.push(Block {
-                title: title.take(),
-                text: std::mem::take(&mut cur),
+                lead: std::mem::take(&mut lead),
+                node: std::mem::take(&mut node),
+                key: title.take().map(|t: String| node_key_of(&t, &when)),
                 delete,
             });
+            when.clear();
             delete = false;
             in_body = false;
         }
     }
-    (out, cur)
+    lead.push_str(&node);
+    (out, lead)
 }
 
 /// A node's text compared without its spacing.
-fn node_key(text: &str) -> Json {
+fn node_text(text: &str) -> Json {
     json!(
         text.lines()
             .map(str::trim)
@@ -361,12 +392,12 @@ fn node_key(text: &str) -> Json {
 }
 
 fn merge_yarn(rel: &str, first: &(String, String), rest: &[(String, String)]) -> Merged {
-    let (mut blocks, tail) = yarn_blocks(&first.1);
+    let (mut blocks, mut tail) = yarn_blocks(&first.1);
     let mut track = Track::default();
     let mut errors = Vec::new();
     for b in &blocks {
-        if let Some(t) = &b.title {
-            track.game.insert(t.clone(), node_key(&b.text));
+        if let Some(k) = &b.key {
+            track.game.insert(k.clone(), node_text(&b.node));
         }
     }
     if first.0 != GAME {
@@ -379,42 +410,54 @@ fn merge_yarn(rel: &str, first: &(String, String), rest: &[(String, String)]) ->
     for (layer, text) in rest {
         let (theirs, _) = yarn_blocks(text);
         for b in theirs {
-            let Some(title) = b.title.clone() else {
+            let Some(key) = b.key.clone() else {
                 continue;
             };
             let at = blocks
                 .iter()
-                .position(|x| x.title.as_deref() == Some(title.as_str()));
-            let before = at.map(|i| node_key(&blocks[i].text));
+                .position(|x| x.key.as_deref() == Some(key.as_str()));
+            let before = at.map(|i| node_text(&blocks[i].node));
             if b.delete {
                 match at {
                     Some(i) => {
-                        blocks.remove(i);
-                        track.note(layer, title, before.as_ref(), None);
+                        // What stood before it (comments, the file's tags) stays.
+                        let gone = blocks.remove(i);
+                        match blocks.get_mut(i) {
+                            Some(next) => next.lead.insert_str(0, &gone.lead),
+                            None => tail.insert_str(0, &gone.lead),
+                        }
+                        track.note(layer, key, before.as_ref(), None);
                     }
                     None => errors.push(format!(
-                        "{layer}: {rel}: there is no node {title} to take out"
+                        "{layer}: {rel}: there is no node {key} to take out"
                     )),
                 }
                 continue;
             }
-            let after = node_key(&b.text);
-            track.note(layer, title, before.as_ref(), Some(&after));
+            let after = node_text(&b.node);
+            track.note(layer, key, before.as_ref(), Some(&after));
             match at {
-                Some(i) => blocks[i] = b,
+                Some(i) => blocks[i].node = b.node,
                 None => {
                     // A file's last node may end without a line break.
                     if let Some(last) = blocks.last_mut()
-                        && !last.text.ends_with('\n')
+                        && !last.node.ends_with('\n')
                     {
-                        last.text.push('\n');
+                        last.node.push('\n');
                     }
-                    blocks.push(b);
+                    blocks.push(Block {
+                        lead: if blocks.is_empty() {
+                            String::new()
+                        } else {
+                            "\n".into()
+                        },
+                        ..b
+                    });
                 }
             }
         }
     }
-    let mut out: String = blocks.into_iter().map(|b| b.text).collect();
+    let mut out: String = blocks.into_iter().map(|b| b.lead + &b.node).collect();
     out.push_str(&tail);
     Merged {
         text: out,
