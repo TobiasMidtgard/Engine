@@ -11039,3 +11039,380 @@ fn story_files_merge_by_what_they_hold() {
     assert_eq!(s.text, "return 2");
     assert_eq!(s.changes[0].kind, "changes");
 }
+
+// ------------------------------------------------------------------ cameras kept to the room
+
+/// A world of solid boxes for the physics queries (the script tests have no physics backend):
+/// each box is an entity and its corners.
+struct Boxes(Vec<(Entity, DVec3, DVec3)>);
+
+/// Where along a ray from `o` (direction `d`) it enters the box `lo`..`hi` (0 inside it).
+fn ray_box(o: DVec3, d: DVec3, lo: DVec3, hi: DVec3) -> Option<f64> {
+    let (mut t0, mut t1) = (0.0_f64, f64::MAX);
+    for i in 0..3 {
+        if d[i].abs() < 1e-12 {
+            if o[i] < lo[i] || o[i] > hi[i] {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = ((lo[i] - o[i]) / d[i], (hi[i] - o[i]) / d[i]);
+        t0 = t0.max(a.min(b));
+        t1 = t1.min(a.max(b));
+        if t0 > t1 {
+            return None;
+        }
+    }
+    Some(t0)
+}
+
+impl Boxes {
+    fn first(&self, o: DVec3, d: Vec3, max: f32, f: &QueryFilter, grow: f64) -> Option<Hit> {
+        self.0
+            .iter()
+            .filter(|(e, _, _)| !f.exclude.contains(e))
+            .filter_map(|(e, lo, hi)| {
+                let g = DVec3::splat(grow);
+                let t = ray_box(o, d.as_dvec3(), *lo - g, *hi + g)?;
+                (t <= f64::from(max)).then_some((*e, t))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(entity, t)| Hit {
+                entity,
+                point: o + d.as_dvec3() * t,
+                normal: Vec3::Y,
+                distance: t as f32,
+                surface: engine_world::SurfaceId::DEFAULT,
+            })
+    }
+}
+
+impl PhysicsQuery for Boxes {
+    fn raycast(&self, o: DVec3, d: Vec3, max: f32, f: &QueryFilter) -> Option<Hit> {
+        self.first(o, d, max, f, 0.0)
+    }
+    fn shapecast(
+        &self,
+        shape: &ColliderShape,
+        o: DVec3,
+        _: Quat,
+        d: Vec3,
+        max: f32,
+        f: &QueryFilter,
+    ) -> Option<Hit> {
+        let r = match shape {
+            ColliderShape::Sphere { radius } => f64::from(*radius),
+            _ => 0.0,
+        };
+        self.first(o, d, max, f, r)
+    }
+    fn overlap(&self, _: &ColliderShape, _: DVec3, _: Quat, _: &QueryFilter, _: &mut Vec<Entity>) {}
+    fn closest_point(&self, p: DVec3, max: f32, f: &QueryFilter) -> Option<Hit> {
+        self.0
+            .iter()
+            .filter(|(e, _, _)| !f.exclude.contains(e))
+            .map(|(e, lo, hi)| {
+                let out = (*lo - p).max(p - *hi).max(DVec3::ZERO).length();
+                let depth = (p - *lo).min(*hi - p).min_element();
+                (*e, if out > 0.0 { out } else { -depth })
+            })
+            .filter(|(_, d)| *d <= f64::from(max))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(entity, d)| Hit {
+                entity,
+                point: p,
+                normal: Vec3::Y,
+                distance: d as f32,
+                surface: engine_world::SurfaceId::DEFAULT,
+            })
+    }
+}
+
+use engine_world::physics::{ColliderShape, Hit, PhysicsQueries, PhysicsQuery, QueryFilter};
+
+/// The common room of [`walled_room`]: 6.4 m by 4.4 m, 2.8 m to its ceiling.
+const COMMON_LO: DVec3 = DVec3::new(-2.2, 0.0, -2.2);
+const COMMON_HI: DVec3 = DVec3::new(4.2, 2.8, 2.2);
+
+/// A roofed room ("inn.common", [`COMMON_LO`]..[`COMMON_HI`]) with solid walls, floor and
+/// ceiling round it 0.3 m thick, a bar in the middle (1.1 m high) and a house next door with
+/// a room but no colliders: in the world's `Indoors` and its physics queries.
+fn walled_room(world: &mut World) -> Vec<(Entity, DVec3, DVec3)> {
+    use bevy_ecs::system::RunSystemOnce;
+    use engine_world::interior::{Room, RoomBox, gather_indoors_system};
+    let (lo, hi, t) = (COMMON_LO, COMMON_HI, 0.3);
+    let slabs = [
+        (
+            DVec3::new(lo.x - t, lo.y - t, lo.z - t),
+            DVec3::new(lo.x, hi.y + t, hi.z + t),
+        ),
+        (
+            DVec3::new(hi.x, lo.y - t, lo.z - t),
+            DVec3::new(hi.x + t, hi.y + t, hi.z + t),
+        ),
+        (
+            DVec3::new(lo.x, lo.y - t, lo.z - t),
+            DVec3::new(hi.x, hi.y + t, lo.z),
+        ),
+        (
+            DVec3::new(lo.x, lo.y - t, hi.z),
+            DVec3::new(hi.x, hi.y + t, hi.z + t),
+        ),
+        (
+            DVec3::new(lo.x, lo.y - t, lo.z),
+            DVec3::new(hi.x, lo.y, hi.z),
+        ),
+        (
+            DVec3::new(lo.x, hi.y, lo.z),
+            DVec3::new(hi.x, hi.y + t, hi.z),
+        ),
+        (DVec3::new(0.9, 0.0, -0.6), DVec3::new(1.6, 1.1, 0.6)),
+    ];
+    let boxes: Vec<(Entity, DVec3, DVec3)> = slabs
+        .iter()
+        .enumerate()
+        .map(|(i, (a, b))| (world.spawn(Name::new(format!("Slab {i}"))).id(), *a, *b))
+        .collect();
+    world.insert_resource(PhysicsQueries(Arc::new(Boxes(boxes.clone()))));
+    for (name, c, h) in [
+        ("inn.common", (lo + hi) * 0.5, (hi - lo) * 0.5),
+        (
+            "smithy",
+            DVec3::new(1.0, 1.5, 9.0),
+            DVec3::new(3.0, 1.5, 2.0),
+        ),
+    ] {
+        world.spawn((
+            Transform::default(),
+            GlobalTransform::default(),
+            Room {
+                name: name.into(),
+                boxes: vec![RoomBox {
+                    center: c.as_vec3(),
+                    half_extents: h.as_vec3(),
+                }],
+                ..Default::default()
+            },
+        ));
+    }
+    world.init_resource::<engine_world::Indoors>();
+    world.init_resource::<engine_world::FocusPoints>();
+    world.run_system_once(gather_indoors_system).unwrap();
+    boxes
+}
+
+/// Inside the common room, as far in from its walls, floor and ceiling as a camera is kept.
+fn kept_in_common(p: DVec3) -> bool {
+    use crate::camera_fit::{FLOOR_M, SIDE_M, TOP_M};
+    let e = 1e-6;
+    p.x >= COMMON_LO.x + SIDE_M - e
+        && p.x <= COMMON_HI.x - SIDE_M + e
+        && p.z >= COMMON_LO.z + SIDE_M - e
+        && p.z <= COMMON_HI.z - SIDE_M + e
+        && p.y >= COMMON_LO.y + FLOOR_M - e
+        && p.y <= COMMON_HI.y - TOP_M + e
+}
+
+/// A camera is kept in its subject's room, in from its walls and under its ceiling; in front of
+/// a wall between; in front of the bar it begins against; out of a room with no walls to stop
+/// it; left alone where nothing is in the way; and too near its subject, it doesn't fit.
+#[test]
+fn a_camera_is_kept_in_the_room_and_in_front_of_walls() {
+    use crate::camera_fit::{CLEAR_M, MIN_ARM_M, PROBE_M, fit};
+    let mut world = World::new();
+    let slabs = walled_room(&mut world);
+    let head = DVec3::new(-0.5, 1.5, 0.0);
+    // Where nothing is in the way: as wanted.
+    let open = fit(&world, head, DVec3::new(-0.6, 1.7, -1.5), &[]);
+    assert_eq!(open.from, DVec3::new(-0.6, 1.7, -1.5));
+    assert!(
+        open.fits && open.pulled == 0.0 && open.room == "inn.common",
+        "{open:?}"
+    );
+    // Out through the wall and up through the roof: back in the room.
+    for want in [
+        DVec3::new(-1.0, 1.7, 6.0),
+        DVec3::new(-6.0, 1.7, 0.0),
+        DVec3::new(-1.0, 6.0, -1.0),
+        DVec3::new(9.0, 4.0, -5.0),
+    ] {
+        let f = fit(&world, head, want, &[]);
+        assert!(kept_in_common(f.from), "{want} -> {f:?}");
+        assert!(f.fits && f.pulled > 0.0, "{want} -> {f:?}");
+    }
+    // Through the bar from beside it: in front of the bar, the ball's width off it.
+    let f = fit(
+        &world,
+        DVec3::new(0.0, 0.9, 0.0),
+        DVec3::new(3.5, 0.9, 0.0),
+        &[],
+    );
+    assert!(f.from.x <= 0.9 - PROBE_M + 1e-6, "{f:?}");
+    // Over it: skims its top.
+    let f = fit(
+        &world,
+        DVec3::new(0.0, 1.5, 0.0),
+        DVec3::new(3.5, 1.0, 0.0),
+        &[],
+    );
+    assert!(f.from.x > 0.9 && f.from.y >= 1.1 + PROBE_M - 0.03, "{f:?}");
+    // Beginning against the bar (a two-shot's middle just over it): a ray instead, which
+    // passes over it, and the ball's width short of what it hits.
+    let f = fit(
+        &world,
+        DVec3::new(1.2, 1.25, 0.0),
+        DVec3::new(1.2, 1.25, -1.6),
+        &[],
+    );
+    assert!(f.fits && f.pulled == 0.0, "{f:?}");
+    let f = fit(
+        &world,
+        DVec3::new(1.2, 1.25, 0.0),
+        DVec3::new(1.2, 0.2, 0.0),
+        &[],
+    );
+    assert!(!f.fits, "into the bar: {f:?}");
+    // Outdoors, toward the house next door that has no colliders: stopped before its room.
+    let yard = DVec3::new(1.0, 1.5, 5.0);
+    let f = fit(&world, yard, DVec3::new(1.0, 1.7, 10.0), &[]);
+    assert!(f.from.z < 7.0 - 0.3 && f.room.is_empty(), "{f:?}");
+    // Too near its subject (pressed against a wall behind them): doesn't fit, but is the
+    // nearest place, in the room.
+    let f = fit(
+        &world,
+        DVec3::new(-1.9, 1.5, 0.0),
+        DVec3::new(-4.0, 1.5, 0.0),
+        &[],
+    );
+    assert!(!f.fits && kept_in_common(f.from), "{f:?}");
+    assert!(
+        f.from.distance(DVec3::new(-1.9, 1.5, 0.0)) < MIN_ARM_M,
+        "{f:?}"
+    );
+    // Every place a fit gives that fits is clear of every slab.
+    for want in [DVec3::new(3.0, 2.0, 1.5), DVec3::new(-3.0, 0.1, -3.0)] {
+        let f = fit(&world, head, want, &[]);
+        let near = slabs
+            .iter()
+            .map(|(_, lo, hi)| (*lo - f.from).max(f.from - *hi).max(DVec3::ZERO).length())
+            .fold(f64::MAX, f64::min);
+        assert!(
+            !f.fits || near >= CLEAR_M,
+            "{want} -> {f:?} ({near} m from a slab)"
+        );
+    }
+}
+
+const ROOM_JOB: &str = r#"{
+  "id": "job",
+  "title": "Job",
+  "roles": [{ "id": "keeper", "tag": "innkeeper" }],
+  "stages": [
+    { "id": "ask", "objectives": [{ "text": "Ask {keeper} for work", "at": "@keeper", "done_when": "$job_taken" }],
+      "next": [{ "to": "done" }] },
+    { "id": "done", "complete": true }
+  ]
+}"#;
+
+/// A conversation filmed in a small walled room (the RPG's common room, where the film's camera
+/// looked down at the bar and the grey coats' at the roof): every shot the director takes, and
+/// every frame the camera follows, is in the room, in from its walls and under its ceiling,
+/// clear of the walls and the bar; the conversation is still filmed over the shoulder and in a
+/// two-shot. The two are capsule stand-ins, centred on their positions: the player glides over
+/// to her with their feet on the floor (they sank to the waist, a glide taking where feet go
+/// for where the body's middle goes).
+#[test]
+fn a_conversation_in_a_small_room_is_filmed_from_inside_it() {
+    use engine_render::{MeshRenderer, Shape, StandardMaterial};
+    let body = || {
+        MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.3,
+                height: 1.2,
+                segments: 0,
+            },
+            StandardMaterial::default(),
+        )
+    };
+    let folder = Folder::new();
+    folder.write("quests/job.quest", ROOM_JOB);
+    folder.write(
+        "dialogue/shared/talk.yarn",
+        &CHORES_TALK.replace("quest_stage(\"chores\")", "quest_stage(\"job\")"),
+    );
+    let mut app = app_in(&folder.0);
+    let slabs = walled_room(&mut app.world);
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::from_xyz(-1.5, 0.9, 0.0),
+            engine_world::Interactor,
+            body(),
+        ))
+        .id();
+    app.world.spawn((
+        Name::new("Keeper"),
+        Transform::from_xyz(2.6, 0.9, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+        body(),
+    ));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"inline": {"title": "In the common room", "parts": [{"quest": "job"}],
+                          "director": {"min_shot": 1.0}}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let clear_of_slabs = |p: DVec3| {
+        slabs
+            .iter()
+            .all(|(_, lo, hi)| (*lo - p).max(p - *hi).max(DVec3::ZERO).length() >= 0.1)
+    };
+    let mut frames = 0;
+    let mut walked = 0.0_f64;
+    for _ in 0..60 * 60 {
+        app.update_n(1);
+        let feet = crate::quest_world::feet_of(&app.world, player).unwrap();
+        assert!(feet.y.abs() < 0.02, "the player's feet at {feet}");
+        walked = walked.max(feet.x + 1.5);
+        let f = app.world.resource::<crate::film::Filming>();
+        if let Some(s) = f.shot_now() {
+            frames += 1;
+            let at = DVec3::from_array(s.from);
+            assert!(
+                kept_in_common(at) && clear_of_slabs(at),
+                "the camera left the room at {:.1}: {s:?}",
+                f.clock
+            );
+        }
+        if f.ended {
+            break;
+        }
+    }
+    let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    assert_eq!(s["ended"], json!(true), "{}", crate::film::text(&s));
+    assert!(s["failure"].is_null(), "{}", crate::film::text(&s));
+    assert_eq!(quest(&mut app, "job")["state"], "completed");
+    assert!(frames > 30, "filmed {frames} frames");
+    assert!(walked > 1.0, "the player walked over to her ({walked} m)");
+    let shots = s["shots"].as_array().unwrap();
+    for shot in shots {
+        let from: [f64; 3] = serde_json::from_value(shot["from"].clone()).unwrap();
+        assert!(kept_in_common(DVec3::from_array(from)), "{shot:#}");
+        assert_eq!(shot["room"], "inn.common", "{shot:#}");
+    }
+    let two_shot = shots.iter().any(|x| x["idiom"] == "talk" && x["who"] == "");
+    let over_shoulder = shots.iter().any(|x| x["idiom"] == "talk" && x["who"] != "");
+    assert!(two_shot && over_shoulder, "{shots:#?}");
+    // Nothing fitting was ever only the nearest place.
+    assert!(
+        !s["log"].to_string().contains("no place fits the camera"),
+        "{}",
+        crate::film::text(&s)
+    );
+}

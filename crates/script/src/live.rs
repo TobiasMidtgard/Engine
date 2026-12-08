@@ -2008,9 +2008,12 @@ fn walk_toward(world: &mut World, to: DVec3, near: f64, dt: f64, hurry: bool) {
         return;
     }
     let step = (GLIDE_MPS * dt).min(left - near * 0.5).max(0.0);
+    // `to` is where feet go ([`crate::quest_play::where_is`]); a stand-in's position is its
+    // body's middle (a capsule glided to someone's feet sank into the floor to the waist).
+    let lift = crate::quest_world::lift_of(world, p);
     if let Some(mut t) = world.get_mut::<Transform>(p) {
         // Up or down stairs as it goes (a glide has no feet).
-        let rise = (to.y - t.translation.y) * (step / left).min(1.0);
+        let rise = (to.y - (t.translation.y - lift)) * (step / left).min(1.0);
         t.translation += dir * step;
         t.translation.y += rise;
         let yaw = (-dir.x).atan2(-dir.z) as f32;

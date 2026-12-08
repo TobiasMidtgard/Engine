@@ -26,6 +26,15 @@
 //! clear one, as Cinemachine's ClearShot does: places round the subject are scored by rays to
 //! their shin, chest and head, and the clearest, nearest the idiom's own place, wins.
 //!
+//! Every place a shot wants is first fitted ([`crate::camera_fit`], research §43): kept in the
+//! roofed room its subject is in, in from the walls and under the ceiling, and in front of
+//! anything solid between the camera and its subject, as Cinemachine's Confiner and Unreal's
+//! spring arm do. A two-shot that wants to stand 5 m to the side in a room 4 m wide stands by
+//! the wall instead; how far a place had to be moved counts against it, so the side of the room
+//! with space wins. A camera easing within a shot is put straight where it fits when easing
+//! would take it through a wall. A subject is "hidden" only when it shows less than when its
+//! shot was cut to (talking over a bar hides the chest from every side).
+//!
 //! The film's camera ("Film view", order [`VIEW_ORDER`]) sits in front of the game's and under
 //! cutscenes'. What the director did is kept as a shot list (an EDL: when, which idiom, on whom,
 //! why), with cues (a part begins, a stage, a moment, the end) for a host's titles.
@@ -40,6 +49,7 @@ use engine_render::{Camera, ExtraView, Projection};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
+use crate::camera_fit::Fit;
 use crate::live::LiveRun;
 use crate::quest_sight::PICKS;
 use crate::quest_world::{StoryWorld, player, pos_of};
@@ -82,6 +92,13 @@ const BODIES_NEAR_M: f64 = 45.0;
 const LOW_PICKS: [f64; 3] = [0.25, 0.6, 1.0];
 /// Yaw offsets tried round the idiom's own place, degrees, best first.
 const YAWS: [f64; 9] = [0.0, 20.0, -20.0, 40.0, -40.0, 70.0, -70.0, 110.0, -110.0];
+/// What a camera pulled all the way in from where its idiom wanted it costs a place's score (out
+/// of 10 for showing everything): a camera kept in a small room loses a little to one that
+/// had the room.
+const PULL_COST: f64 = 4.0;
+/// What a place that doesn't fit at all costs (in someone's face, half in a beam): taken only
+/// when no place fits.
+const NO_FIT_COST: f64 = 100.0;
 
 // ------------------------------------------------------------------------------- the file
 
@@ -264,6 +281,11 @@ pub struct ShotLog {
     pub side: i8,
     pub from: [f64; 3],
     pub at: [f64; 3],
+    /// The roofed room the camera was kept in ("": outdoors; [`crate::camera_fit`]).
+    pub room: String,
+    /// How far the camera was moved in from where its idiom wanted it, against the arm from
+    /// its subject: 0 not at all, 1 all the way.
+    pub pulled: f64,
 }
 
 /// Something a host may show a title for: a part begins, a stage, a moment, the end.
@@ -346,6 +368,13 @@ struct Shot {
     lead: bool,
     from: DVec3,
     at: DVec3,
+    /// The room it is kept in and how far it was pulled in ([`crate::camera_fit::Fit`]).
+    room: String,
+    pulled: f64,
+    /// How much of its subject it showed when it was cut to ([`clear_part`]): it is hidden
+    /// only when it shows less than that (talking over a bar hides someone's chest from every
+    /// side, which is no reason to cut again and again).
+    clear: f64,
     /// Its subject went missing: change it at once.
     lost: bool,
 }
@@ -382,6 +411,9 @@ struct Body {
 struct Frame {
     from: DVec3,
     at: DVec3,
+    /// What the camera is kept in the room of and in sight of ([`crate::camera_fit`]): whoever
+    /// speaks, the middle of a two-shot, the player.
+    anchor: DVec3,
     targets: Vec<DVec3>,
     ignore: Vec<Entity>,
 }
@@ -465,6 +497,8 @@ impl Filming {
             side: if s.side > 0.0 { 1 } else { -1 },
             from: s.from.to_array(),
             at: s.at.to_array(),
+            room: s.room.clone(),
+            pulled: s.pulled,
         })
     }
 
@@ -1353,6 +1387,7 @@ fn framing(
                 return Some(Frame {
                     from: mid + off + up * 1.7,
                     at: mid + up * 1.25,
+                    anchor: mid + up * 1.25,
                     targets,
                     ignore: vec![me_e, other_e],
                 });
@@ -1374,6 +1409,7 @@ fn framing(
                 return Some(Frame {
                     from: s + off + up * 1.7,
                     at: s + up * 1.4,
+                    anchor: s + up * 1.4,
                     targets: picks(s),
                     ignore: vec![s_e, l_e],
                 });
@@ -1384,6 +1420,7 @@ fn framing(
             Some(Frame {
                 from: l + off + up * 1.75,
                 at: s + up * 1.45,
+                anchor: s + up * 1.45,
                 targets: picks(s),
                 ignore: vec![s_e, l_e],
             })
@@ -1404,6 +1441,7 @@ fn framing(
             Some(Frame {
                 from: me + off + up * 2.5,
                 at: t.lerp(me, 0.3) + up * 0.7,
+                anchor: me + up * 1.5,
                 targets,
                 ignore: vec![me_e, t_e],
             })
@@ -1419,6 +1457,7 @@ fn framing(
             Some(Frame {
                 from: me + off + up * 4.0,
                 at: c.lerp(me, 0.4) + up * 1.0,
+                anchor: me + up * 1.5,
                 targets,
                 ignore: vec![me_e],
             })
@@ -1447,6 +1486,7 @@ fn framing(
                 Some(Frame {
                     from: me + off + up * 2.1,
                     at: g + up * 1.2,
+                    anchor: me + up * 1.5,
                     targets: picks(g),
                     ignore: vec![me_e, g_e],
                 })
@@ -1457,6 +1497,7 @@ fn framing(
                 Some(Frame {
                     from: me + off + up * 1.7,
                     at: me + up * 1.35,
+                    anchor: me + up * 1.35,
                     targets: picks(me),
                     ignore: vec![me_e],
                 })
@@ -1478,6 +1519,7 @@ fn framing(
             Some(Frame {
                 from,
                 at,
+                anchor: me + up * 1.5,
                 targets: picks(me),
                 ignore: vec![me_e],
             })
@@ -1501,9 +1543,13 @@ fn framing(
                     .unwrap_or(8.0)
                     .min(30.0);
                 let off = rot_y(v * (r * 0.9 + 8.0) + left(v) * side * 3.0, yaw);
+                let high = up * (r * 0.35 + 5.0);
                 Some(Frame {
-                    from: t + off + up * (r * 0.35 + 5.0),
+                    from: t + off + high,
                     at: t + up * 1.5,
+                    // Over the place, as high as the camera: a wide shot of a house is from
+                    // outside it, not kept in the room at its middle.
+                    anchor: t + high,
                     targets: vec![t + up * 1.5, t + up * 3.0],
                     ignore,
                 })
@@ -1512,6 +1558,7 @@ fn framing(
                 Some(Frame {
                     from: t + off + up * 2.0,
                     at: t + up * 1.3,
+                    anchor: t + up * 1.3,
                     targets: picks(t),
                     ignore,
                 })
@@ -1524,6 +1571,7 @@ fn framing(
             Some(Frame {
                 from: me + off + up * 1.8,
                 at: me + up * 1.3,
+                anchor: me + up * 1.3,
                 targets: picks(me),
                 ignore: vec![me_e],
             })
@@ -1707,7 +1755,7 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
     let last_side = f.dir.shot.as_ref().map_or(1.0, |s| s.side);
     let bodies = bodies(world, me);
     let fov = f64::from(f.film.director.fov);
-    let mut best: Option<(f64, f64, f64, Frame)> = None;
+    let mut best: Option<(f64, f64, f64, Frame, Fit, f64)> = None;
     for side in [1.0, -1.0] {
         for yaw in YAWS {
             let angle = Angle {
@@ -1715,10 +1763,17 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
                 yaw,
                 lead: swap,
             };
-            let Some(fr) = framing(world, f, &want, angle, me_e, me) else {
+            let Some(mut fr) = framing(world, f, &want, angle, me_e, me) else {
                 continue;
             };
-            let mut score = clear_part(world, &fr, &bodies, fov) * 10.0 - yaw.abs() / 90.0;
+            // In the subject's room and in front of the walls (scripting-research.md §43).
+            let fit = crate::camera_fit::fit(world, fr.anchor, fr.from, &fr.ignore);
+            fr.from = fit.from;
+            let clear = clear_part(world, &fr, &bodies, fov);
+            let mut score = clear * 10.0 - yaw.abs() / 90.0 - fit.pulled * PULL_COST;
+            if !fit.fits {
+                score -= NO_FIT_COST;
+            }
             if inside_someone(world, fr.from, &fr.ignore, &bodies) {
                 score -= 8.0;
             }
@@ -1736,11 +1791,11 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
                 None => {}
             }
             if best.as_ref().is_none_or(|b| score > b.0) {
-                best = Some((score, side, yaw, fr));
+                best = Some((score, side, yaw, fr, fit, clear));
             }
         }
     }
-    let Some((_, side, yaw, fr)) = best else {
+    let Some((_, side, yaw, fr, fit, clear)) = best else {
         // Nobody to film: the player standing.
         if want.idiom != "still" {
             let still = Want {
@@ -1764,6 +1819,23 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         }
         f.dir.sides.insert(want.run, side);
     }
+    if !fit.fits {
+        let p = fr.from;
+        f.note(format!(
+            "no place fits the camera for the {} shot{}: the nearest one taken, {} at \
+             [{:.1}, {:.1}, {:.1}]",
+            want.idiom,
+            if want.who.is_empty() {
+                String::new()
+            } else {
+                format!(" of {}", want.who)
+            },
+            fit.why,
+            p.x,
+            p.y,
+            p.z
+        ));
+    }
     f.shots.push(ShotLog {
         t: f.clock,
         part: f.part,
@@ -1774,6 +1846,8 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         side: if side > 0.0 { 1 } else { -1 },
         from: fr.from.to_array(),
         at: fr.at.to_array(),
+        room: fit.room.clone(),
+        pulled: (fit.pulled * 100.0).round() / 100.0,
     });
     if f.shots.len() > 2000 {
         f.shots.remove(0);
@@ -1791,6 +1865,9 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         lead: swap,
         from: fr.from,
         at: fr.at,
+        room: fit.room,
+        pulled: fit.pulled,
+        clear,
         lost: false,
     });
 }
@@ -1808,9 +1885,18 @@ fn follow(world: &mut World, f: &mut Filming, me_e: Entity, me: DVec3, dt: f64) 
                 _ => 0.5,
             };
             let k = 1.0 - (-dt / tau).exp();
+            let fit = crate::camera_fit::fit(world, fr.anchor, fr.from, &fr.ignore);
+            let mut from = s.from + (fit.from - s.from) * k;
+            // Easing over mustn't take it through a wall or out of the room: then straight to
+            // where it fits.
+            if !crate::camera_fit::still_fits(world, fr.anchor, from, &fit.room, &fr.ignore) {
+                from = fit.from;
+            }
             if let Some(shot) = f.dir.shot.as_mut() {
-                shot.from += (fr.from - shot.from) * k;
+                shot.from = from;
                 shot.at += (fr.at - shot.at) * k;
+                shot.room = fit.room;
+                shot.pulled = fit.pulled;
             }
         }
         None => {
@@ -1840,7 +1926,8 @@ fn check_blocked(world: &mut World, f: &mut Filming, me_e: Entity) {
     fr.at = s.at;
     let bodies = bodies(world, me);
     let fov = f64::from(f.film.director.fov);
-    if clear_part(world, &fr, &bodies, fov) < 0.5
+    let clear = clear_part(world, &fr, &bodies, fov);
+    if (clear < 0.5 && clear < s.clear - 0.01)
         || inside_someone(world, fr.from, &fr.ignore, &bodies)
     {
         f.dir.blocked_since.get_or_insert(f.clock);
