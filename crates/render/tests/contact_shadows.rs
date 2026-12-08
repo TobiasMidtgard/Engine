@@ -3,7 +3,9 @@
 //! camera sees below it on screen. That ground's rays toward the sun pass behind the leaf (on
 //! screen they cross the leaf's pixels a few centimeters farther away than the leaf); taken as a
 //! solid 25 cm thick, the leaf shaded them, a dark streak hanging under every leaf of Foliage's
-//! garden beds. Needs a GPU or lavapipe; passes with a note when neither is available.
+//! garden beds. And a mushroom half a meter from the lens, lit from behind the camera, shades
+//! no ground beyond its own shadow: taken 25 cm thick, it laid a soft block behind itself. Needs
+//! a GPU or lavapipe; passes with a note when neither is available.
 
 use engine_core::prelude::*;
 use engine_render::prelude::*;
@@ -182,5 +184,111 @@ fn a_leaf_shades_where_its_shadow_falls_not_the_ground_under_it() {
     assert!(
         p > p0 * 0.95,
         "the ground past the shadow is shaded: {p:.4} vs {p0:.4}"
+    );
+}
+
+/// A mushroom cap (a 3 cm ball) on the ground half a meter in front of a camera a quarter of a
+/// meter up, the sun low (17 degrees) from the right: its shadow falls to the left.
+fn mushroom_scene(contact: bool) -> Option<(App, RgbaImage)> {
+    engine_core::log::init("error");
+    let mut app = App::new();
+    app.world.resource_mut::<EngineConfig>().headless = true;
+    {
+        let mut w = app.world.resource_mut::<Window>();
+        w.width = W;
+        w.height = H;
+    }
+    app.add_plugins(RenderPlugin);
+    {
+        let mut s = app.world.resource_mut::<RenderSettings>();
+        s.tonemapper = Tonemapper::None;
+        s.bloom_intensity = 0.0;
+        s.vignette = 0.0;
+        s.film_grain = 0.0;
+        s.sharpness = 0.0;
+        s.anti_aliasing = AntiAliasing::None;
+        s.night_desaturation = 0.0;
+        if !contact {
+            s.contact_shadow_length = 0.0;
+        }
+    }
+    app.world.resource_mut::<FogSettings>().density = 0.0;
+    app.world.resource_mut::<Atmosphere>().enabled = false;
+    app.world.resource_mut::<AmbientLight>().brightness = 0.0;
+    let w = &mut app.world;
+    w.spawn((
+        Camera {
+            exposure: Exposure::Manual { ev100: 15.0 },
+            ..Camera::perspective(40.0)
+        },
+        Transform::from_xyz(0.0, 0.25, 0.5).looking_at(DVec3::new(0.0, 0.02, -0.05), Vec3::Y),
+    ));
+    w.spawn((
+        DirectionalLight::default(),
+        Transform::default().looking_at(DVec3::new(-0.955, -0.296, 0.0), Vec3::Y),
+    ));
+    w.spawn((
+        Transform::default(),
+        MeshRenderer::new(
+            Shape::Plane {
+                size: [20.0, 20.0],
+                subdivisions: 1,
+            },
+            StandardMaterial {
+                perceptual_roughness: 1.0,
+                ..StandardMaterial::color(0.5, 0.5, 0.5)
+            },
+        ),
+    ));
+    w.spawn((
+        Transform::from_xyz(0.0, 0.03, 0.0),
+        MeshRenderer::new(
+            Shape::Sphere {
+                radius: 0.03,
+                segments: 24,
+            },
+            StandardMaterial {
+                perceptual_roughness: 1.0,
+                ..StandardMaterial::color(0.6, 0.4, 0.3)
+            },
+        ),
+    ));
+    app.update_n(8);
+    if let Some(d) = app.world.get_resource::<RenderDisabled>() {
+        eprintln!("skipping: no GPU ({})", d.0);
+        return None;
+    }
+    let name = format!(
+        "contact_mushroom_{}.png",
+        if contact { "on" } else { "off" }
+    );
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    capture_now(&mut app.world, &path).expect("screenshot");
+    let img = image::open(&path).expect("png").to_rgba8();
+    Some((app, img))
+}
+
+#[test]
+fn a_mushroom_up_close_shades_no_block_behind_it() {
+    let Some((app, img)) = mushroom_scene(true) else {
+        return;
+    };
+    let (_, plain) = mushroom_scene(false).expect("rendered once");
+    // The ground behind the ball and to its left, clear of its shadow: its rays toward the sun
+    // pass behind the ball, seen through the ball's pixels about 10 cm farther than it.
+    let behind = DVec3::new(-0.08, 0.0, -0.09);
+    let open = DVec3::new(-0.08, 0.0, -0.4);
+    let (b, o) = (luma_at(&app, &img, behind), luma_at(&app, &img, open));
+    let (b0, o0) = (luma_at(&app, &plain, behind), luma_at(&app, &plain, open));
+    // (Taken as 25 cm thick, the ball darkened it by a tenth.)
+    eprintln!("behind {b:.4} ({b0:.4} without contact shadows), open {o:.4} ({o0:.4})");
+    assert!(o > 0.05, "the open ground is dark: {o}");
+    assert!(
+        b0 > o0 * 0.9,
+        "the ground behind should be lit without contact shadows: {b0:.4} vs {o0:.4}"
+    );
+    assert!(
+        b > b0 * 0.96,
+        "contact shadows lay a block behind the mushroom: {b:.4} vs {b0:.4} without them"
     );
 }

@@ -837,7 +837,10 @@ fn contact_shadow(rel: vec3<f32>, n: vec3<f32>) -> f32 {
         // In front of the ray by more than the depth noise, but not so far it's a separate
         // object floating in front (thickness).
         let bias = 0.01 + ray * 0.003;
-        let thickness = 0.25 + ray * 0.02;
+        // Close to the lens a thing is taken no thicker than a twentieth of its distance (a
+        // mushroom half a meter away, 3 cm): taken as 25 cm thick, it shaded the ground for a
+        // hand's width behind it, a soft block wherever a small plant was seen up close.
+        let thickness = min(0.25 + ray * 0.02, max(0.03, ray * 0.06));
         var hit = diff > bias && diff < thickness;
         let caster = textureLoad(prepass_normal, clamp(px, vec2<i32>(0), size - 1), 0);
         if (caster.w > PREPASS_THIN - 0.5 && diff < thickness) {
