@@ -16,7 +16,10 @@
 //! ```
 //!
 //! The run ends when the film does (exit 0), when it fails (the quest that stuck is in
-//! `film.json`, exit 1), or after `--max-mins` (45) minutes of film.
+//! `film.json`, exit 1), or after `--max-mins` (45) minutes of film. A part that fails files a
+//! bug report (`story.report`: where everyone stood, the open talks, the run's log, a screenshot
+//! and the game's save) into `<dir>/reports/`, named in `film.json`'s `report`, so a stuck film
+//! can be loaded and its failed move played again (`story.report {load, times}`).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
@@ -37,6 +40,9 @@ const SETTLE_FRAMES: u32 = 45;
 const POLL_FRAMES: u32 = 15;
 /// Frames kept after the film says it has ended (its own last shot is already held).
 const TAIL_FRAMES: u32 = 15;
+/// Frames a failed film waits before it quits, for its bug report's save (written off the
+/// frame) to land.
+const REPORT_FRAMES: u32 = 10;
 
 /// What the command line asked of the film.
 #[derive(Resource, Debug, Clone)]
@@ -66,6 +72,8 @@ pub struct FilmRun {
     tail: Option<u32>,
     /// Over, waiting for the last frames to be written: why it failed, if it did.
     closing: Option<Option<String>>,
+    /// Frames since it closed.
+    closed: u32,
     done: bool,
 }
 
@@ -94,6 +102,7 @@ impl FilmRun {
             saved: 0,
             tail: None,
             closing: None,
+            closed: 0,
             done: false,
         }
     }
@@ -238,7 +247,9 @@ fn step(world: &mut World) {
         shrink.written();
     }
     if let Some(failure) = run.closing.clone() {
-        if !world.resource::<Screenshots>().has_pending() {
+        run.closed += 1;
+        let waited = failure.is_none() || run.closed > REPORT_FRAMES;
+        if waited && !world.resource::<Screenshots>().has_pending() {
             finish(world, &mut run, failure);
         }
         *world.resource_mut::<FilmRun>() = run;
@@ -300,6 +311,8 @@ fn step(world: &mut World) {
             run.tail = Some(TAIL_FRAMES);
         }
         if n.is_multiple_of(POLL_FRAMES * 20) {
+            // Kept up to date, so a run that is killed (out of memory) still says what it shot.
+            write_film_json(world, &run, None, true);
             tracing::info!(
                 "film: {:.0} s, part {} ({}), {} frames saved",
                 n as f32 / run.fps,
@@ -320,6 +333,15 @@ fn begin(world: &mut World, run: &mut FilmRun) {
     }
     if run.from > 0 {
         args["from"] = json!(run.from);
+    }
+    // A part that sticks files a bug report by itself, beside the frames.
+    let reports = run.dir.join("reports");
+    if let Err(e) = call(
+        world,
+        "story.report",
+        json!({"auto": true, "dir": reports.to_string_lossy()}),
+    ) {
+        tracing::warn!("film: no bug reports ({e})");
     }
     if let Err(e) = call(world, "story.film", args) {
         run.filming = Some(0);
@@ -374,19 +396,35 @@ fn where_everyone(world: &mut World) -> Value {
     Value::Object(out)
 }
 
-/// Writes the shot list and cues, stops the sound, and quits (1 when the film failed).
-fn finish(world: &mut World, run: &mut FilmRun, failure: Option<String>) {
+/// `<dir>/film.json`: the director's state (shots with where each camera stood and looked, cues),
+/// the frames saved and their rate, where everyone is now, and why it failed with its bug
+/// report. `running` while the film goes on.
+fn write_film_json(world: &mut World, run: &FilmRun, failure: Option<&str>, running: bool) {
     let mut state = call(world, "story.film", json!({})).unwrap_or(Value::Null);
     state["frames_saved"] = json!(run.saved);
     state["where"] = where_everyone(world);
     state["fps"] = json!(run.fps / run.every as f32);
-    if let Some(f) = &failure {
+    if running {
+        state["running"] = json!(true);
+    }
+    if let Some(f) = failure {
         state["failure"] = json!(f);
+        // The bug report the failed part filed (story.report's last).
+        if let Ok(r) = call(world, "story.report", json!({}))
+            && let Some(id) = r["last"].as_str()
+        {
+            state["report"] = json!(run.dir.join("reports").join(id).to_string_lossy());
+        }
     }
     let _ = std::fs::write(
         run.dir.join("film.json"),
         serde_json::to_string_pretty(&state).unwrap_or_default() + "\n",
     );
+}
+
+/// Writes the shot list and cues, stops the sound, and quits (1 when the film failed).
+fn finish(world: &mut World, run: &mut FilmRun, failure: Option<String>) {
+    write_film_json(world, run, failure.as_deref(), false);
     let _ = call(world, "audio.record", json!({"stop": true}));
     if let Some(mut shrink) = world.get_resource_mut::<Shrink>() {
         shrink.close();
