@@ -1539,7 +1539,9 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     // have it, `sheet_m` as drawn), bent over forward about the line where it begins and
     // drawn out ahead: `along_sheet` runs from 0 there to 1 at its edge, the crest. The top
     // of the face follows the edge. While the wave only steepens the lip stands out ahead
-    // near the crest's height; it bends down as the wave breaks.
+    // near the crest's height; it bends down as the wave breaks, and its edge goes on down
+    // through the water ahead of the foot (held just over it, the edge lay on the water as
+    // a white strip with a saw's teeth).
     let lip_back = CURL_LIP_M / CURL_BACK_M;
     let sheet_m = CURL_LIP_M + stands * long * (crest_stood - curl_stood(1.0 + CURL_LIP_M / long) * (1.0 - lip_back * lip_back * (3.0 - 2.0 * lip_back)));
     let behind_crest = d - long + stands * long * (crest_stood - stood * eased);
@@ -1554,7 +1556,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let reach = along_sheet * sheet_m;
     var shift = vec2<f32>(
         reach * sin(bend) / bend - even * sheet_m + CURL_THROW * whole * throws * along_sheet * along_sheet,
-        min(reach * (1.0 - cos(bend)) / bend, 1.1 * whole),
+        reach * (1.0 - cos(bend)) / bend,
     );
     let sheet = select(along_sheet, smoothstep(0.55, 1.0, u), on_face);
     if (on_face) { shift *= sheet; }
@@ -1567,7 +1569,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let clear = 1.0 - smoothstep(0.3, 0.7, age + old);
     // The lip's edge is white from the moment it is thrown, the whole of it once it lands.
     let feather = value_noise2(wp * 3.0 + vec2<f32>(t * 0.8, 1.7));
-    out.lip = on * (0.8 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.7, 1.0, sheet) * (0.5 + feather) + fallen * fallen * smoothstep(0.15, 0.5, sheet)) * holds;
+    out.lip = on * (0.8 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.7, 1.0, sheet) * (0.5 + feather) + fallen * fallen * smoothstep(0.45, 0.8, sheet)) * holds;
     out.glass = on * clear;
     out.thin = on * (0.3 + 0.7 * max(u * head, sheet)) * (0.4 + 0.6 * clear);
     return out;
