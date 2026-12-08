@@ -888,6 +888,33 @@ impl AnimalState {
     }
 }
 
+/// Two rutting stags' contest, as each keeps it: the rival; whether this one leads it (the
+/// challenger, whose stage the other follows); the stage and when it began (animal clock); the
+/// end of the stage; the line they walk (its middle and way) and which leg of it; the loser.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Contest {
+    rival: Entity,
+    lead: bool,
+    stage: crate::social::Stage,
+    since: f64,
+    began: f64,
+    until: f64,
+    mid: DVec3,
+    axis: Vec3,
+    leg: u32,
+    loser: Option<Entity>,
+}
+
+/// A horse's grooming bout: with whom, whether it went to the other (and ends the bout), until
+/// when (animal clock), and which way it faced when it began.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Groom {
+    with: Entity,
+    lead: bool,
+    until: f64,
+    face: Vec3,
+}
+
 /// An animal's mind. Read it to see what an animal is doing and why (`npc.inspect`).
 #[derive(Component, Debug, Clone, Default)]
 pub struct AnimalMind {
@@ -954,6 +981,28 @@ pub struct AnimalMind {
     pub(crate) visit_phase: f64,
     /// A lamb racing with the others, until when (animal clock).
     pub(crate) race: Option<f64>,
+    /// A rutting stag's contest with a rival, and the hind he is turning back to the others
+    /// ([`crate::social`]).
+    pub(crate) contest: Option<Contest>,
+    pub(crate) herding: Option<Entity>,
+    /// A stag: when he next roars, when he last did, and until when, beaten, he keeps out of
+    /// contests (animal clock).
+    pub(crate) next_roar: f64,
+    pub(crate) roared: f64,
+    pub(crate) beaten: f64,
+    /// A stag: who beat him last; the herd whose hinds he took from a stag he beat.
+    pub(crate) beaten_by: Option<Entity>,
+    pub(crate) harem: Option<u32>,
+    /// A horse: its grooming bout with its partner; a stallion, the other band's stallion he is
+    /// driving his own from.
+    pub(crate) groom: Option<Groom>,
+    pub(crate) driving: Option<DVec3>,
+    /// Which way it faces standing (facing a rival, grooming), and how hard it shoves forward
+    /// (a share of its walk; antlers locked).
+    pub(crate) look: Option<Vec3>,
+    pub(crate) shove: f32,
+    /// Its own die for how it deals with others (0..1; drawn once).
+    pub(crate) seed: Option<f32>,
     /// Loudest noise heard since the last think: (where, how loud relative to distance).
     pub heard: Option<(DVec3, f32)>,
     /// A gunshot heard since the last think, too far off to bolt from: where.
@@ -1027,6 +1076,26 @@ pub struct AnimalMind {
 }
 
 impl AnimalMind {
+    /// A rutting stag's contest: his rival and how far it has gone ([`crate::social`]).
+    pub fn contest(&self) -> Option<(Entity, crate::social::Stage)> {
+        self.contest.map(|c| (c.rival, c.stage))
+    }
+
+    /// A rutting stag: the hind he is going out round to turn back.
+    pub fn herding(&self) -> Option<Entity> {
+        self.herding
+    }
+
+    /// A horse: whom it is grooming with.
+    pub fn grooming(&self) -> Option<Entity> {
+        self.groom.map(|g| g.with)
+    }
+
+    /// A stallion: driving his band off from another band's stallion (where he is).
+    pub fn driving(&self) -> Option<DVec3> {
+        self.driving
+    }
+
     fn random(&mut self) -> f32 {
         self.rng = hash_u64(self.rng.wrapping_add(0x9e37_79b9_7f4a_7c15));
         (self.rng >> 40) as f32 / (1u64 << 24) as f32
@@ -1423,6 +1492,21 @@ struct Snap {
     calling: bool,
     wants: bool,
     race_to: Option<DVec3>,
+    /// Which way it faces.
+    facing: Vec3,
+    /// A stag: how hard the rut is on him, his strength in a contest, his contest (and how
+    /// long its stage has run), and the hind he is turning back.
+    rut: f32,
+    vigour: f32,
+    contest: Option<(Contest, f64)>,
+    herding: Option<Entity>,
+    /// Beaten lately, out of contests.
+    beaten: bool,
+    /// Its own die for how it deals with others; a horse's grooming bout (with whom, and
+    /// whether it went to the other); a stallion driving his band from another's.
+    seed: f32,
+    groom: Option<(Entity, bool)>,
+    driving: Option<DVec3>,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1613,6 +1697,7 @@ pub(crate) fn animal_think(
         list.sort_by_key(|m| m.entity);
     }
     let mut drags: Vec<(Entity, DVec3, Quat)> = Vec::new();
+    let doy = w.weather.as_ref().map_or(172.0, |w| w.day_of_year);
     for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, (_, _, _, folded, ..)) in
         q.iter()
     {
@@ -1654,6 +1739,21 @@ pub(crate) fn animal_think(
                     && mind.bed.is_some()
                     && crate::young::contact(mind.day, clock.now, mind.visit_phase),
                 race_to: mind.race.and(mind.destination),
+                facing: flat_v(t.rotation * Vec3::NEG_Z).normalize_or(Vec3::NEG_Z),
+                rut: crate::social::rut(
+                    animal.species,
+                    animal.breed.as_deref(),
+                    animal.male,
+                    animal.young,
+                    doy,
+                ),
+                vigour: crate::social::vigour(mind.seed.unwrap_or(0.5), animal.scale),
+                contest: mind.contest.map(|c| (c, clock.now - c.since)),
+                herding: mind.herding,
+                beaten: clock.now < mind.beaten,
+                seed: mind.seed.unwrap_or(0.5),
+                groom: mind.groom.map(|g| (g.with, g.lead)),
+                driving: mind.driving,
             },
         );
         if let Some(h) = herd {
@@ -2630,6 +2730,15 @@ pub(crate) fn animal_think(
                     intent.look =
                         Some(Quat::from_rotation_y(jitter) * crate::shelter::downwind(ws));
                 }
+                // Standing to something (a rival, a partner): it faces it, and shoves, antlers
+                // locked.
+                if mind.state == AnimalState::Graze
+                    && mind.destination.is_none()
+                    && let Some(l) = mind.look
+                {
+                    intent.look = Some(l);
+                    intent.direction = l * walk * mind.shove;
+                }
             }
             AnimalState::Wander => {
                 if let Some(dest) = mind.destination {
@@ -2902,15 +3011,29 @@ pub(crate) fn animal_think(
             mind.pounce_at = 0.0;
         }
         if let Some(mut a) = anim {
+            // Antlers locked, head down; standing to a rival, head up; grooming, neither.
+            let clashing = mind
+                .contest
+                .is_some_and(|c| c.stage == crate::social::Stage::Clash)
+                && mind.look.is_some();
+            let squaring = mind.look.is_some() && mind.contest.is_some() && !clashing;
+            let still = intent.direction.length_squared() < 1e-4;
             let head_down = matches!(
                 mind.state,
                 AnimalState::Graze | AnimalState::Drink | AnimalState::Feed
-            ) && intent.direction.length_squared() < 1e-4
-                && !mind.head_up;
-            a.set("graze", if head_down { 1.0 } else { 0.0 });
-            // Head up and still, looking round: between mouthfuls, or alert at something.
-            let looking = (mind.head_up || mind.state == AnimalState::Alert)
-                && intent.direction.length_squared() < 1e-4;
+            ) && still
+                && !mind.head_up
+                && mind.look.is_none()
+                || clashing;
+            let head_down = if head_down { 1.0 } else { 0.0 };
+            if a.get("graze") != head_down {
+                a.set("graze", head_down);
+            }
+            // Head up and still, looking round: between mouthfuls, or alert at something; a
+            // stag roaring, or squaring up to a rival.
+            let looking = (mind.head_up || mind.state == AnimalState::Alert) && still && !clashing
+                || squaring
+                || now - mind.roared < 2.5 && mind.roared > 0.0;
             let looking = if looking { 1.0 } else { 0.0 };
             if a.get("alert") != looking {
                 a.set("alert", looking);
@@ -2931,14 +3054,6 @@ pub(crate) fn animal_think(
             a.set(
                 "hide",
                 if mind.state == AnimalState::Hide {
-                    1.0
-                } else {
-                    0.0
-                },
-            );
-            a.set(
-                "alert",
-                if mind.state == AnimalState::Alert {
                     1.0
                 } else {
                     0.0
@@ -2973,6 +3088,11 @@ fn decide(
     w: &mut AnimalWorld,
 ) {
     let danger = mind.danger;
+    mind.look = None;
+    mind.shove = 0.0;
+    if mind.seed.is_none() {
+        mind.seed = Some(crate::vigilance::roll(pos, 0.0, 51));
+    }
     if species == Species::Bird {
         let ways = crate::birds::ways(animal.breed.as_deref());
         let close = danger_at
@@ -3269,7 +3389,8 @@ fn decide(
     let bed_time = if species == Species::Fox {
         mind.day.is_some_and(|d| !fox_out(d))
     } else if keeps_hours(species) {
-        mind.day.is_some_and(DayPart::bed_time)
+        // A stag in the rut hardly lies up.
+        mind.day.is_some_and(DayPart::bed_time) && snaps.get(&me).is_none_or(|s| s.rut < 0.3)
     } else {
         night && species == Species::Rabbit
     };
@@ -3277,6 +3398,24 @@ fn decide(
         mind.water = Some(find_water(home, animal.range * 3.0, &w.ground, &w.water));
     }
     let leader = mates.first().copied().filter(|&l| l != me);
+    // The rut: a stag holds his hinds together and takes on his rivals; a hind gives way to
+    // him when he turns her back. A horse band: pairs groom, the stallion drives his band
+    // from another's.
+    if species == Species::Deer && !animal.young {
+        if animal.male {
+            if rut_life(mind, me, pos, snaps, now) {
+                return;
+            }
+        } else if turned_back(mind, me, pos, mates, snaps, now) {
+            return;
+        }
+    }
+    if crate::social::bands(species)
+        && !animal.young
+        && band_life(mind, animal, me, pos, mates, snaps, now)
+    {
+        return;
+    }
     // Mothers and young: the young keep to their own mother (or lie out, and wait for her);
     // a mother goes to her young when it calls or wants her.
     if crate::young::bonds(species) {
@@ -4276,6 +4415,584 @@ fn mother_life(
         mind.pace = if s.calling { 0.6 } else { 0.0 };
     }
     true
+}
+
+/// A rutting stag: he roars, takes on a rival that comes near, and goes out round a hind that
+/// strays to turn her back to the others. True when he has his orders.
+fn rut_life(
+    mind: &mut AnimalMind,
+    me: Entity,
+    pos: DVec3,
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+) -> bool {
+    use crate::social::{self as so, Stage};
+    let Some(my) = snaps.get(&me) else {
+        return false;
+    };
+    let rut = my.rut;
+    if rut <= 0.0 {
+        mind.contest = None;
+        mind.herding = None;
+        return false;
+    }
+    let die = |k: u64| crate::vigilance::roll(pos, now, k);
+    // He roars, in bouts, most from dusk to dawn; fast, roaring at a rival; not while walking
+    // with him or locked with him.
+    let stage = mind.contest.map(|c| c.stage);
+    let roaring = matches!(
+        stage,
+        None | Some(Stage::Approach | Stage::Roar | Stage::Close)
+    );
+    if now >= mind.next_roar {
+        let rate = so::roars_per_min(rut, mind.day, stage.is_some());
+        if mind.next_roar > 0.0 && roaring && rate > 0.0 {
+            mind.say = Some(("roar", 0.9));
+            mind.roared = now;
+        }
+        let mean = if rate > 0.0 { 60.0 / rate as f64 } else { 30.0 };
+        mind.next_roar = now + mean * (0.5 + die(61) as f64);
+    }
+    // A contest under way.
+    if let Some(mut c) = mind.contest {
+        let rival = snaps
+            .get(&c.rival)
+            .filter(|r| !r.dead && r.state != AnimalState::Flee);
+        let Some(r) = rival else {
+            mind.contest = None;
+            return false;
+        };
+        if !c.lead {
+            // The challenger leads: this one follows his stage.
+            match r.contest {
+                Some((rc, age)) if rc.rival == me => {
+                    if rc.stage != c.stage {
+                        c.since = now - age;
+                    }
+                    c.stage = rc.stage;
+                    c.mid = rc.mid;
+                    c.axis = rc.axis;
+                    c.leg = rc.leg;
+                    c.loser = rc.loser;
+                }
+                _ => {
+                    mind.contest = None;
+                    return false;
+                }
+            }
+        } else if now - c.began > so::CONTEST_MAX_S {
+            mind.contest = None;
+            return false;
+        }
+        let to = flat(r.pos - pos);
+        let d = to.length() as f64;
+        let toward = to.normalize_or(my.facing);
+        let span = |(lo, hi): (f64, f64), k: u64| lo + (hi - lo) * die(k) as f64;
+        let stronger = |margin: f32| -> Option<Entity> {
+            let m = my.vigour - r.vigour;
+            if m.abs() < margin {
+                None
+            } else if m > 0.0 {
+                Some(c.rival)
+            } else {
+                Some(me)
+            }
+        };
+        if c.lead {
+            let next = match c.stage {
+                Stage::Approach if d < so::ROAR_AT_M + 5.0 => {
+                    c.until = now + span(so::ROAR_S, 62);
+                    Some(Stage::Roar)
+                }
+                Stage::Roar if now >= c.until => match stronger(so::YIELD_ROAR) {
+                    Some(loser) => {
+                        c.loser = Some(loser);
+                        c.until = now + so::CHASE_S;
+                        Some(Stage::Over)
+                    }
+                    None => Some(Stage::Close),
+                },
+                Stage::Close if d < so::WALK_GAP_M + 2.5 => {
+                    c.mid = (pos + r.pos) * 0.5;
+                    c.axis = Vec3::new(-toward.z, 0.0, toward.x);
+                    c.leg = 0;
+                    c.until = now + span(so::WALK_S, 63);
+                    Some(Stage::Walk)
+                }
+                Stage::Walk if now >= c.until => match stronger(so::YIELD_WALK) {
+                    Some(loser) => {
+                        c.loser = Some(loser);
+                        c.until = now + so::CHASE_S;
+                        Some(Stage::Over)
+                    }
+                    None => {
+                        c.until = now + span(so::CLASH_S, 64);
+                        Some(Stage::Clash)
+                    }
+                },
+                Stage::Walk => {
+                    // On along the line, the pair turning together at its ends.
+                    let mine = so::walk_spot(c.mid, c.axis, c.leg, true);
+                    let theirs = so::walk_spot(c.mid, c.axis, c.leg, false);
+                    if flat(mine - pos).length() < 1.2 && flat(theirs - r.pos).length() < 1.8 {
+                        c.leg += 1;
+                    }
+                    None
+                }
+                Stage::Clash if now >= c.until => {
+                    // The stronger mostly wins the shoving, not always.
+                    let mine = my.vigour + 0.25 * die(65);
+                    let theirs = r.vigour + 0.25 * die(66);
+                    c.loser = Some(if mine >= theirs { c.rival } else { me });
+                    c.until = now + so::CHASE_S;
+                    Some(Stage::Over)
+                }
+                Stage::Over if now >= c.until => {
+                    mind.contest = None;
+                    return false;
+                }
+                _ => None,
+            };
+            if let Some(n) = next {
+                c.stage = n;
+                c.since = now;
+            }
+        }
+        mind.contest = Some(c);
+        match c.stage {
+            Stage::Approach => {
+                let spot = r.pos - toward.as_dvec3() * so::ROAR_AT_M;
+                if mind.state != AnimalState::Wander
+                    || mind.destination.is_none_or(|p| p.distance(spot) > 3.0)
+                {
+                    mind.set(AnimalState::Wander, now);
+                    mind.destination = Some(spot);
+                    mind.pace = 0.0;
+                }
+                if !c.lead {
+                    stand(mind, now, toward);
+                }
+            }
+            Stage::Roar => stand(mind, now, toward),
+            Stage::Close => {
+                if c.lead {
+                    let side = Vec3::new(-toward.z, 0.0, toward.x).as_dvec3();
+                    go(mind, now, r.pos + side * so::WALK_GAP_M, 0.0);
+                } else {
+                    stand(mind, now, toward);
+                }
+            }
+            Stage::Walk => {
+                let spot = so::walk_spot(c.mid, c.axis, c.leg, c.lead);
+                if flat(spot - pos).length() > 0.8 {
+                    go(mind, now, spot, 0.0);
+                } else {
+                    // At the end, he waits for the other there, side on to him.
+                    let ahead = flat(so::walk_spot(c.mid, c.axis, c.leg + 1, c.lead) - pos);
+                    stand(mind, now, ahead.normalize_or(toward));
+                    mind.head_up = false;
+                }
+            }
+            Stage::Clash => {
+                // Turned to each other, they come together head down; antlers locked, they
+                // shove back and forth, the pair swaying together.
+                stand(mind, now, toward);
+                mind.head_up = false;
+                let gap = (d - so::CLASH_M) as f32;
+                mind.shove = if d > so::CLASH_M + 0.4 {
+                    gap.clamp(0.0, 0.5)
+                } else {
+                    let sway = ((now - c.since) * 1.7).sin() as f32 * 0.4;
+                    if c.lead { sway } else { -sway }
+                } + gap.clamp(-0.3, 0.3) * 0.5;
+            }
+            Stage::Over => {
+                if c.loser == Some(me) {
+                    // Beaten: he runs off, and keeps out of it a while.
+                    if mind.beaten < now {
+                        mind.beaten = now + so::BEATEN_S;
+                        mind.next_roar = now + so::BEATEN_S * 0.2;
+                    }
+                    mind.beaten_by = Some(c.rival);
+                    mind.harem = None;
+                    let away = (-toward).as_dvec3();
+                    go(mind, now, r.pos + away * so::BEATEN_M, 1.0);
+                } else if now - c.since < so::CHASE_S {
+                    // The winner chases him off, and takes over his hinds.
+                    if r.herd.is_some() && r.herd != my.herd {
+                        mind.harem = r.herd;
+                    }
+                    go(
+                        mind,
+                        now,
+                        r.pos + flat(r.pos - pos).normalize_or_zero().as_dvec3() * 4.0,
+                        0.8,
+                    );
+                } else {
+                    stand(mind, now, toward);
+                }
+            }
+        }
+        return true;
+    }
+    // Challenged: another stag comes at him.
+    if let Some((&e, _)) = snaps.iter().find(|(_, s)| {
+        s.contest
+            .is_some_and(|(c, _)| c.rival == me && c.lead && c.stage != Stage::Over)
+    }) {
+        mind.contest = Some(Contest {
+            rival: e,
+            lead: false,
+            stage: Stage::Approach,
+            since: now,
+            began: now,
+            until: now,
+            mid: pos,
+            axis: Vec3::X,
+            leg: 0,
+            loser: None,
+        });
+        mind.next_roar = mind.next_roar.min(now + 1.0);
+        return true;
+    }
+    // A rival near, not in a contest already: the one holding fewer hinds takes the other on.
+    let hinds = |herd: Option<u32>, at: DVec3| {
+        snaps
+            .values()
+            .filter(|s| {
+                herd.is_some()
+                    && s.herd == herd
+                    && s.species == Species::Deer
+                    && !s.male
+                    && !s.young
+                    && !s.dead
+                    && s.pos.distance(at) < 40.0
+            })
+            .count()
+    };
+    if now >= mind.beaten {
+        let mine = hinds(my.herd, pos);
+        let rival = snaps
+            .iter()
+            .filter(|&(&e, s)| {
+                e != me
+                    && s.rut > 0.0
+                    && !s.dead
+                    && s.contest.is_none()
+                    && !s.beaten
+                    && s.state != AnimalState::Flee
+                    && (s.herd.is_none() || s.herd != my.herd)
+                    && s.pos.distance(pos) < so::RIVAL_M
+            })
+            .min_by(|a, b| a.1.pos.distance(pos).total_cmp(&b.1.pos.distance(pos)));
+        if let Some((&e, r)) = rival {
+            let theirs = hinds(r.herd, r.pos);
+            let lead = mine < theirs || mine == theirs && (pos.x, pos.z) < (r.pos.x, r.pos.z);
+            if lead {
+                mind.contest = Some(Contest {
+                    rival: e,
+                    lead: true,
+                    stage: Stage::Approach,
+                    since: now,
+                    began: now,
+                    until: now,
+                    mid: pos,
+                    axis: Vec3::X,
+                    leg: 0,
+                    loser: None,
+                });
+                return true;
+            }
+        }
+    }
+    // Beaten, he keeps away from the stag that beat him, and from the hinds he lost.
+    mind.herding = None;
+    if now < mind.beaten {
+        if let Some(w) = mind.beaten_by.and_then(|w| snaps.get(&w))
+            && flat(w.pos - pos).length() < so::BEATEN_M as f32
+        {
+            let away = flat(pos - w.pos).normalize_or(Vec3::X).as_dvec3();
+            let brisk = if flat(w.pos - pos).length() < 30.0 {
+                0.45
+            } else {
+                0.0
+            };
+            go(mind, now, w.pos + away * (so::BEATEN_M + 10.0), brisk);
+            return true;
+        }
+        return false;
+    }
+    mind.beaten_by = None;
+    // His hinds (his own herd's, or those he took from a stag he beat): he keeps with them, and
+    // goes out round the one furthest off from the rest, to turn her back.
+    let held = mind.harem.or(my.herd);
+    let hinds: Vec<(Entity, DVec3)> = snaps
+        .iter()
+        .filter(|&(&m, s)| {
+            m != me
+                && held.is_some()
+                && s.herd == held
+                && s.species == Species::Deer
+                && !s.male
+                && !s.young
+                && !s.dead
+        })
+        .map(|(&m, s)| (m, s.pos))
+        .collect();
+    if hinds.is_empty() {
+        mind.harem = None;
+    }
+    if mind.harem.is_some() && !hinds.is_empty() {
+        let center = hinds.iter().map(|h| h.1).sum::<DVec3>() / hinds.len() as f64;
+        if flat(center - pos).length() > 20.0 {
+            go(
+                mind,
+                now,
+                center + flat(pos - center).normalize_or_zero().as_dvec3() * 8.0,
+                0.0,
+            );
+            return true;
+        }
+    }
+    if hinds.len() >= 2 {
+        let center = hinds.iter().map(|h| h.1).sum::<DVec3>() / hinds.len() as f64;
+        let (h, at) = hinds
+            .iter()
+            .copied()
+            .max_by(|a, b| a.1.distance(center).total_cmp(&b.1.distance(center)))
+            .unwrap_or((me, pos));
+        let out = flat(at - center);
+        if out.length() as f64 > so::HAREM_M {
+            mind.herding = Some(h);
+            let spot = at + out.normalize().as_dvec3() * so::HERD_BEYOND_M;
+            go(mind, now, spot, 0.6);
+            return true;
+        }
+    }
+    // He hardly eats in the rut: more often he stands with his head up.
+    if mind.state == AnimalState::Graze && !mind.head_up && die(67) < 0.25 * rut {
+        mind.head_up = true;
+        mind.scan_from = now;
+        mind.scan_until = now + 4.0 + 8.0 * die(68) as f64;
+    }
+    false
+}
+
+/// A hind her stag has come round to turn back: she goes back to the others. True when she
+/// has her orders.
+fn turned_back(
+    mind: &mut AnimalMind,
+    me: Entity,
+    pos: DVec3,
+    mates: &[Entity],
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+) -> bool {
+    let turning = snaps
+        .values()
+        .any(|s| s.herding == Some(me) && flat(s.pos - pos).length() < crate::social::GIVE_WAY_M);
+    if !turning {
+        return false;
+    }
+    let (sum, n) = mates
+        .iter()
+        .filter(|&&m| m != me)
+        .filter_map(|m| snaps.get(m))
+        .filter(|s| s.species == Species::Deer && !s.male && !s.young && !s.dead)
+        .fold((DVec3::ZERO, 0.0), |(a, n), s| (a + s.pos, n + 1.0));
+    if n < 1.0 {
+        return false;
+    }
+    let center = sum / n;
+    let to = center + flat(pos - center).normalize_or_zero().as_dvec3() * 4.0;
+    go(mind, now, to, 0.45);
+    true
+}
+
+/// A horse in its band: it grooms with its partner now and then, by day at grass; a stallion
+/// drives his band off from another band's stallion, and his mares move off ahead of him.
+/// True when it has its orders.
+fn band_life(
+    mind: &mut AnimalMind,
+    animal: &Animal,
+    me: Entity,
+    pos: DVec3,
+    mates: &[Entity],
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+) -> bool {
+    use crate::social as so;
+    let Some(my) = snaps.get(&me) else {
+        return false;
+    };
+    let species = animal.species;
+    let die = |k: u64| crate::vigilance::roll(pos, now, k);
+    let band: Vec<(Entity, &Snap)> = mates
+        .iter()
+        .filter_map(|&m| snaps.get(&m).map(|s| (m, s)))
+        .filter(|(_, s)| s.species == species && !s.young && !s.dead)
+        .collect();
+    // The stallion: another band's stallion near his mares, he drives them off from him.
+    mind.driving = None;
+    if animal.male && my.herd.is_some() {
+        let mares: Vec<DVec3> = band
+            .iter()
+            .filter(|(m, s)| *m != me && !s.male)
+            .map(|(_, s)| s.pos)
+            .collect();
+        if !mares.is_empty() {
+            let center = mares.iter().sum::<DVec3>() / mares.len() as f64;
+            let rival = snaps
+                .values()
+                .filter(|s| {
+                    s.species == species
+                        && s.male
+                        && !s.young
+                        && !s.dead
+                        && s.herd.is_some()
+                        && s.herd != my.herd
+                        && s.pos.distance(center) < so::RIVAL_BAND_M
+                })
+                .min_by(|a, b| a.pos.distance(center).total_cmp(&b.pos.distance(center)));
+            if let Some(r) = rival {
+                mind.driving = Some(r.pos);
+                mind.groom = None;
+                // Behind his mares, on the side toward the other stallion.
+                let spread = mares
+                    .iter()
+                    .map(|m| flat(*m - center).length() as f64)
+                    .fold(0.0, f64::max);
+                let toward = flat(r.pos - center).normalize_or(Vec3::X).as_dvec3();
+                go(
+                    mind,
+                    now,
+                    center + toward * (spread + so::DRIVE_BEHIND_M),
+                    so::DRIVE_PACE,
+                );
+                return true;
+            }
+        }
+    }
+    // A mare her stallion is driving: she moves off ahead of him.
+    if let Some(from) = band
+        .iter()
+        .filter(|(m, s)| *m != me && s.male && flat(s.pos - pos).length() < so::DRIVEN_M)
+        .find_map(|(_, s)| s.driving)
+    {
+        mind.groom = None;
+        let away = flat(pos - from).normalize_or(Vec3::X).as_dvec3();
+        if mind.state != AnimalState::Wander
+            || mind
+                .destination
+                .is_none_or(|p| flat(p - pos).length() < 4.0)
+        {
+            go(mind, now, pos + away * so::DRIVE_ON_M, 0.4);
+        }
+        return true;
+    }
+    // Its partner: the bands' grown horses paired off by their own dice.
+    let mut order: Vec<(Entity, f32)> = band.iter().map(|(m, s)| (*m, s.seed)).collect();
+    order.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let partner = order
+        .iter()
+        .position(|(m, _)| *m == me)
+        .and_then(|i| order.get(i ^ 1))
+        .map(|p| p.0);
+    if let Some(g) = mind.groom {
+        let p = snaps
+            .get(&g.with)
+            .filter(|p| !p.dead && p.state != AnimalState::Flee);
+        let on = p.is_some_and(|p| {
+            if g.lead {
+                now < g.until
+            } else {
+                p.groom == Some((me, true))
+            }
+        });
+        let Some(p) = p.filter(|_| on) else {
+            mind.groom = None;
+            return false;
+        };
+        let right = Vec3::new(-p.facing.z, 0.0, p.facing.x);
+        let side = if flat(pos - p.pos).dot(right) >= 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        // Shoulder to shoulder, the same way as the other, each turned in to the other's
+        // withers.
+        let face = if g.lead { p.facing } else { g.face };
+        let turn = Quat::from_rotation_y(side * so::GROOM_TURN);
+        if g.lead {
+            let spot = p.pos
+                + (right * side).as_dvec3() * so::GROOM_SIDE_M
+                + p.facing.as_dvec3() * so::GROOM_AHEAD_M;
+            if flat(spot - pos).length() > 0.8 {
+                go(mind, now, spot, 0.0);
+                return true;
+            }
+        }
+        let inward = if g.lead { turn } else { turn.inverse() };
+        mind.set(AnimalState::Graze, now);
+        mind.destination = None;
+        mind.wait_until = now + 2.0;
+        mind.look = Some(inward * face);
+        return true;
+    }
+    // Asked to groom by its partner: it stands for it.
+    if let Some((e, _)) = band
+        .iter()
+        .find(|(m, s)| *m != me && s.groom == Some((me, true)))
+    {
+        mind.groom = Some(Groom {
+            with: *e,
+            lead: false,
+            until: f64::MAX,
+            face: my.facing,
+        });
+        return true;
+    }
+    // Now and then, by day at grass, it goes to groom with its partner.
+    let calm = mind.state == AnimalState::Graze
+        && !matches!(mind.day, Some(DayPart::Night))
+        && mind.danger < 0.2;
+    if calm
+        && let Some(with) = partner
+        && let Some(p) = snaps.get(&with)
+        && p.groom.is_none()
+        && p.driving.is_none()
+        && matches!(p.state, AnimalState::Graze | AnimalState::Wander)
+        && p.pos.distance(pos) < so::GROOM_REACH_M
+        && die(53) < (0.22 / so::GROOM_EVERY_S) as f32
+    {
+        mind.groom = Some(Groom {
+            with,
+            lead: true,
+            until: now + so::groom_s(die(54)),
+            face: my.facing,
+        });
+        return true;
+    }
+    false
+}
+
+/// It stands where it is, facing `way`.
+fn stand(mind: &mut AnimalMind, now: f64, way: Vec3) {
+    if mind.state != AnimalState::Graze || mind.destination.is_some() {
+        mind.set(AnimalState::Graze, now);
+        mind.destination = None;
+    }
+    mind.wait_until = now + 2.0;
+    mind.look = Some(way);
+}
+
+/// It goes to `to`, at `pace` (a share of a run; 0 its walk).
+fn go(mind: &mut AnimalMind, now: f64, to: DVec3, pace: f32) {
+    if mind.state != AnimalState::Wander || mind.destination.is_none_or(|p| p.distance(to) > 1.0) {
+        mind.set(AnimalState::Wander, now);
+        mind.destination = Some(to);
+    }
+    mind.pace = pace;
 }
 
 /// A young one's own die, the same each time it asks (from when its mother's visits come
@@ -5548,6 +6265,15 @@ mod tests {
             calling: false,
             wants: false,
             race_to: None,
+            facing: Vec3::NEG_Z,
+            rut: 0.0,
+            vigour: 0.7,
+            contest: None,
+            herding: None,
+            beaten: false,
+            seed: 0.5,
+            groom: None,
+            driving: None,
         }
     }
 

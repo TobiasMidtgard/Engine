@@ -41,6 +41,7 @@ pub mod shelter;
 mod shift;
 pub mod skills;
 pub mod smoke;
+pub mod social;
 pub mod squad;
 pub mod tactics;
 pub mod training;

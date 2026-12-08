@@ -669,6 +669,8 @@ pub const LIFE: &[Life] = &[
         young: months(5, 8),
         biomes: biomes(&[B::Moorland]),
         breed: Some("pony"),
+        // A band: a stallion with his mares.
+        male_first: true,
         ..life(
             Species::Horse,
             &[Heath, Meadow, Pasture, Creek],
@@ -740,6 +742,8 @@ pub const LIFE: &[Life] = &[
         young: months(5, 8),
         biomes: biomes(&[B::Steppe]),
         breed: Some("wild_horse"),
+        // A band: a stallion with his mares.
+        male_first: true,
         ..life(
             Species::Horse,
             &[Heath, Meadow, Pasture, Barren],
@@ -776,6 +780,20 @@ pub const LIFE: &[Life] = &[
             (2, 5),
             0.15,
             Hours::Day,
+        )
+    },
+    // A stag with no hinds of his own in the rut, roaming to take another's.
+    Life {
+        range: 90.0,
+        male_first: true,
+        months: months(9, 11),
+        biomes: biomes(&[B::Foothills, B::OldForest, B::Moorland, B::Temperate]),
+        ..life(
+            Species::Deer,
+            &[Broadleaf, Conifer, Heath, Edge, Meadow],
+            (1, 1),
+            0.05,
+            Hours::Dark,
         )
     },
 ];
