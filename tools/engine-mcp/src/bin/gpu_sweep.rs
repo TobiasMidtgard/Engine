@@ -422,6 +422,12 @@ fn variants() -> Vec<Variant> {
             "no wild flora (`WildFlora::enabled` false): the plants Foliage grows along the roads and through the wild where a BiomeMap exists, outside hand-made regions. Read the whole frame against the baseline at a road stop: what the flora costs (draw calls for the climbers, one entity per part per tree; instance rows for the rest, the near ones casting shadows). Changes nothing where none grows",
         ),
         v(
+            "no_far_wild_flora",
+            "WildFlora",
+            json!({"far_reach_m": 64.0}),
+            "the wild flora's far layer off (`WildFlora::far_reach_m` set to the default `reach_m`, 64 m): trees, palms and saguaros no longer stand out to 400 m (508407e1). Read against the baseline and no_wild_flora: the far layer's share of the flora's cost",
+        ),
+        v(
             "wild_flora_half",
             "WildFlora",
             json!({"density": 0.5}),
