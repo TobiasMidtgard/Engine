@@ -1507,8 +1507,8 @@ const CURL_UP_S: f32 = 0.55;
 const CURL_DOWN_S: f32 = 1.6;
 const CURL_UP: f32 = 0.95;
 const CURL_AHEAD: f32 = 0.55;
-const CURL_ROLL: f32 = 1.3;
-const CURL_ROLL_BACK: f32 = 0.55;
+const CURL_ROLL: f32 = 1.2;
+const CURL_ROLL_BACK: f32 = 1.5;
 const CURL_CREST_S: f32 = 0.9;
 const CURL_BURSTS_S: f32 = 0.3;
 const CURL_ROLL_LUMPS: f32 = 0.36;
@@ -1608,8 +1608,10 @@ struct Splash {
     dip: vec2<f32>,
     crest: vec2<f32>,
     sunk: f32,
+    // 0 while it is thrown up, 1 once it is the roll.
+    fall: f32,
 };
-fn splash(b: Breaker, a: f32, whole: f32, uneven: f32) -> Splash {
+fn splash(b: Breaker, a: f32, whole: f32, uneven: f32, scallop: f32) -> Splash {
     var s: Splash;
     let hh = b.hh;
     let land = b.k.x + b.v.x * b.a_land;
@@ -1618,10 +1620,14 @@ fn splash(b: Breaker, a: f32, whole: f32, uneven: f32) -> Splash {
     let tall = mix(mix(0.05 * hh, CURL_UP * hh, rise), CURL_ROLL * whole, fall) * uneven;
     // (Its foot runs ahead as it is thrown; then the front the cells have catches it up.)
     let on = 1.0 - saturate(a / (CURL_UP_S * 1.6));
-    s.foot = mix(land + (0.05 + CURL_AHEAD * (1.0 - on * on) * uneven) * hh, 0.2 * whole, smoothstep(CURL_UP_S, CURL_DOWN_S * 1.5, a));
+    // (The roll's front is not a straight line: it runs ahead in lobes and hangs back
+    // between them, `scallop` of its height.)
+    s.foot = mix(land + (0.05 + CURL_AHEAD * (1.0 - on * on) * uneven) * hh, 0.2 * whole, smoothstep(CURL_UP_S, CURL_DOWN_S * 1.5, a))
+        + scallop * tall * mix(0.3, 1.0, fall);
     s.top = vec2<f32>(s.foot - mix(0.4, CURL_ROLL_BACK, fall) * tall, tall);
+    s.fall = fall;
     s.sunk = smoothstep(0.0, CURL_CREST_S, a);
-    s.dip = vec2<f32>(mix(land - 0.1 * hh * rise, s.top.x - mix(0.8, 1.1, fall) * tall, smoothstep(0.0, CURL_UP_S * 1.5, a)),
+    s.dip = vec2<f32>(mix(land - 0.1 * hh * rise, s.top.x - mix(0.8, 1.3, fall) * tall, smoothstep(0.0, CURL_UP_S * 1.5, a)),
                       mix(0.7, 1.0, fall) * whole * smoothstep(0.0, CURL_CREST_S * 0.8, a));
     let crest0 = b.k + vec2<f32>(0.0, CURL_LIP_THICK * hh);
     s.crest = vec2<f32>(mix(crest0.x, min(s.dip.x - 0.6 * hh, -0.8 * hh), s.sunk), mix(crest0.y, whole, s.sunk));
@@ -1634,8 +1640,11 @@ fn splash_at(b: Breaker, s: Splash, q: f32) -> vec4<f32> {
     if (q <= b.q_tip) {
         let u = q / b.q_tip;
         if (u <= 0.55) {
-            // (A front that bulges out over its own foot.)
-            return vec4<f32>(curl_hermite(vec2<f32>(s.foot, 0.0), vec2<f32>(0.5, 1.0) * s.top.y * 1.3, s.top, vec2<f32>(-0.9 * s.top.y, 0.0), u / 0.55), 4.0, u / 0.55);
+            // (Thrown up, a front that bulges out over its own foot; the roll's is a round
+            // nose and a slope up to its top.)
+            let leaves = mix(vec2<f32>(0.5, 1.0) * 1.3, vec2<f32>(0.25, 1.0) * 0.8, s.fall) * s.top.y;
+            let arrives = vec2<f32>(-mix(0.9, 1.7, s.fall), 0.12 * s.fall) * s.top.y;
+            return vec4<f32>(curl_hermite(vec2<f32>(s.foot, 0.0), leaves, s.top, arrives, u / 0.55), 4.0, u / 0.55);
         }
         let t = (u - 0.55) / 0.45;
         let m = length(s.dip - s.top);
@@ -1674,13 +1683,22 @@ fn splash_uneven(crest_way: f32, t: f32, jets: f32) -> f32 {
     let jet = value_noise2(vec2<f32>(crest_way * 1.5, t * 1.6 + 5.0)) - 0.5;
     return 1.0 + 0.5 * heave + jets * jet;
 }
-// The lumps of froth on it, -0.5..0.5: billows that lie along the crest, longer than they
-// are tall, and roll forward over its top and down its front, with smaller ones on them.
-// (None finer than the mesh can hold: lumps a hand wide stood as a fence of spikes.)
-fn roll_lumps(crest_way: f32, round_it: f32, t: f32) -> f32 {
-    let big = value_noise2(vec2<f32>(crest_way * 1.3, round_it * 5.5 + t * 1.5)) - 0.5;
-    let small = value_noise2(vec2<f32>(crest_way * 3.4 + 3.0, round_it * 13.0 + t * 2.6)) - 0.5;
-    return big + 0.35 * small;
+// The lumps of froth on it, -0.5..0.5, at a place along the crest and round the
+// cross-section (both m): round billows two hands across, packed like a cauliflower's, that
+// roll forward over its top and down its front, with smaller ones on them. (None finer than
+// the mesh can hold: lumps a hand wide stood as a fence of spikes; and round, not drawn
+// out down the front: those were streaks.)
+fn roll_lumps(crest_way: f32, round_m: f32, t: f32) -> f32 {
+    let c = stone_cell(vec2<f32>(crest_way, round_m + t * 0.9) * 1.7);
+    let big = 1.0 - smoothstep(0.0, 0.8, c.d1);
+    let small = value_noise2(vec2<f32>(crest_way + 3.0, round_m + t * 1.6) * 4.5) - 0.5;
+    return big - 0.5 + 0.3 * small;
+}
+// How far ahead of its measure the roll's foot runs at a place along the crest, of its
+// height.
+fn roll_scallop(crest_way: f32, t: f32) -> f32 {
+    return (value_noise2(vec2<f32>(crest_way * 0.4, t * 0.22 + 11.0)) - 0.5) * 0.9
+        + (value_noise2(vec2<f32>(crest_way * 1.1 + 7.0, t * 0.4)) - 0.5) * 0.4;
 }
 fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, under: f32) -> Curl {
     var out = Curl(vec3<f32>(0.0), 0.0, 0.0, 0.0, 0.0, vec3<f32>(0.0));
@@ -1730,7 +1748,8 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     let dc = 0.06;
     let uneven_here = splash_uneven(crest_way, t, jets);
     let uneven_next = splash_uneven(crest_way + dc, t, jets);
-    let sp = splash(b, landed, whole, uneven_here);
+    let scallop_here = roll_scallop(crest_way, t);
+    let sp = splash(b, landed, whole, uneven_here, scallop_here);
     let there = grid_fade(uv) * sw.w;
     let wall = saturate(f.w * 2.0) * stand * there;
     if (wall <= 0.0) { return out; }
@@ -1765,18 +1784,22 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
         // (Round the splash-up from its foot over its top to the dip, 0..1.)
         let round_it = select(select(0.55 * at.w, 0.55 + 0.45 * at.w, at.z > 4.5), 1.0 + at.w, at.z > 5.5);
         let much = CURL_ROLL_LUMPS * sp.top.y * burst * select(sqrt(sin(saturate(round_it) * 3.14159)), 0.4 * sin(at.w * 3.14159), at.z > 5.5);
-        let lumps = roll_lumps(crest_way, round_it, t);
+        // (In meters round it, so that the billows are as wide as they are long.)
+        let girth = 3.2 * sp.top.y;
+        let round_m = round_it * girth;
+        let lumps = roll_lumps(crest_way, round_m, t);
         let way = normalize(next.xy - prev.xy + vec2<f32>(1e-6, 0.0));
         let out_n = vec2<f32>(way.y, -way.x);
         let swell = out_n * much * lumps;
         at = vec4<f32>(at.xy + swell, at.zw);
         // (The points either side of it round the cross-section, each with its own lump.)
-        let dr = dq / b.q_tip;
-        next = vec4<f32>(next.xy + out_n * much * roll_lumps(crest_way, round_it + dr, t), next.zw);
-        prev = vec4<f32>(prev.xy + out_n * much * roll_lumps(crest_way, round_it - dr, t), prev.zw);
-        rises = much * (roll_lumps(crest_way + dc, round_it, t) - lumps) / dc;
+        let dr = dq / b.q_tip * girth;
+        next = vec4<f32>(next.xy + out_n * much * roll_lumps(crest_way, round_m + dr, t), next.zw);
+        prev = vec4<f32>(prev.xy + out_n * much * roll_lumps(crest_way, round_m - dr, t), prev.zw);
+        rises = much * (roll_lumps(crest_way + dc, round_m, t) - lumps) / dc;
         if (at.z < 5.5) {
-            rises += at.y * (uneven_next / uneven_here - 1.0) / dc * out_n.y;
+            rises += at.y * (uneven_next / uneven_here - 1.0) / dc * out_n.y
+                + (roll_scallop(crest_way + dc, t) - scallop_here) / dc * sp.top.y * mix(0.3, 1.0, sp.fall) * out_n.x;
         }
     }
     // Where the cells have this point: `d` behind the foot, its own level over the trough's.
@@ -2822,7 +2845,8 @@ fn body_point(bi: u32, rest: vec2<f32>, spacing: f32, tile: f32) -> BodyOut {
             curl = here.curl * free;
             // Its facing, from where the points a step away each way are pushed to (the
             // pixels can't tell it from the cells' slope: that is the ramp's).
-            if (tumble.w + curl.w > 0.0) {
+            let own = length(here.face);
+            if (tumble.w + curl.w > 0.0 && own < 0.5) {
                 let e = max(mesh, water.g.swash2.y);
                 let sx = swash_at(rest + vec2<f32>(e, 0.0));
                 let sz = swash_at(rest + vec2<f32>(0.0, e));
@@ -2836,7 +2860,6 @@ fn body_point(bi: u32, rest: vec2<f32>, spacing: f32, tile: f32) -> BodyOut {
             }
             // (A curling wave's cross-section gives its facing itself: the lip's edge and
             // its underside lie within a step of the mesh of each other.)
-            let own = length(here.face);
             if (own > 1e-3) {
                 faces = normalize(mix(faces, here.face / own, saturate(own * 2.0)));
             }

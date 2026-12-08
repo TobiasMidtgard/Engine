@@ -305,7 +305,8 @@ impl Spray {
                     radius: r.range(0.45, 0.8),
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
-                    mist: r.range(0.1, 0.2),
+                    // (Denser where a wave's lip came down than off a bore's front.)
+                    mist: r.range(0.1, 0.2) * (1.0 + 0.3 * (s.energy - 1.5).clamp(0.0, 6.0)),
                     falls: false,
                     fine: 0.0,
                 });
