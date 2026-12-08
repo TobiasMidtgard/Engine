@@ -25,12 +25,16 @@
 //!   `--give <item> [--count <n>]` puts it in the pack, `--near <person>` starts beside them,
 //!   `--at <place id>` starts at a story place (its room, or its middle).
 //! - `--footprints <file>`: writes what the game builds (world footprints, JSON) and quits.
+//! - `--film <dir>`: the Valley opening played and filmed by the scripting module's director,
+//!   headless, every frame a PNG in `<dir>` (see [`film`]): `--film-name`, `--fps`, `--every`,
+//!   `--speed`, `--max-mins`. A new game as the Valley hand unless `--origin` says otherwise.
 
 mod arena;
 mod beds;
 mod builder;
 mod doors;
 mod farmer;
+mod film;
 mod flow;
 mod halfbell;
 mod hud;
@@ -101,6 +105,8 @@ pub struct GameArgs {
     pub at: Option<String>,
     /// Write the footprints of what the game builds (JSON) to this file and quit.
     pub footprints: Option<PathBuf>,
+    /// Film the opening into this folder.
+    pub film: Option<PathBuf>,
 }
 
 impl GameArgs {
@@ -121,7 +127,6 @@ impl GameArgs {
             tour: value("--tour").map(PathBuf::from),
             yard: args.iter().any(|a| a == "--yard"),
             lean: args.iter().any(|a| a == "--lean"),
-            origin: value("--origin"),
             load: value("--load"),
             saves: value("--saves").map(PathBuf::from),
             quest: value("--quest"),
@@ -131,6 +136,10 @@ impl GameArgs {
             near: value("--near"),
             at: value("--at"),
             footprints: value("--footprints").map(PathBuf::from),
+            film: value("--film").map(PathBuf::from),
+            // A film is a new game as the Valley hand, whose dawn the opening begins with.
+            origin: value("--origin")
+                .or_else(|| value("--film").map(|_| "valley_hand".to_string())),
         }
     }
 }
@@ -153,7 +162,7 @@ fn main() {
         config.app_name = "RPG".into();
         config.width = SIZE.0;
         config.height = SIZE.1;
-        if args.tour.is_some() {
+        if args.tour.is_some() || args.film.is_some() {
             config.headless = true;
         }
     }
@@ -276,6 +285,21 @@ fn main() {
             .unwrap_or_default();
         let from = std::env::args().skip_while(|a| a != "--from").nth(1);
         tour::install(&mut app, dir, only, from);
+    }
+    if let Some(dir) = args.film.clone() {
+        let arg = |flag: &str| std::env::args().skip_while(|a| a != flag).nth(1);
+        let num = |flag: &str, or: f32| arg(flag).and_then(|v| v.parse().ok()).unwrap_or(or);
+        film::install(
+            &mut app,
+            film::FilmRun::new(
+                dir,
+                arg("--film-name").unwrap_or_else(|| "opening".into()),
+                num("--fps", 30.0),
+                num("--every", 1.0) as u32,
+                arg("--speed").and_then(|v| v.parse().ok()),
+                num("--max-mins", 45.0),
+            ),
+        );
     }
     app.run();
 }

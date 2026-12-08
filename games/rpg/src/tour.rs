@@ -1444,7 +1444,7 @@ pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>, from: Option<Stri
 
 /// The hero and everyone else with a face (the farmer) are built, the people near the camera
 /// at the detail their distance earns.
-fn hero_built(world: &mut World) -> bool {
+pub(crate) fn hero_built(world: &mut World) -> bool {
     let hero_done = match hero(world) {
         None => true,
         Some(h) => world.get::<BuiltCharacter>(h).is_some(),
