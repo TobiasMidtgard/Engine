@@ -812,6 +812,8 @@ pub fn terrestrial() -> Vec<Species> {
                 whorls: 2,
                 petal_m: 0.04,
                 petal_width: 0.4,
+                // Dusty grey-green: a saguaro's wax, not a houseplant's gloss.
+                foliage: [0.115, 0.17, 0.1],
                 ..Genome::of(Form::Cactus, "saguaro")
             },
             DESERT,

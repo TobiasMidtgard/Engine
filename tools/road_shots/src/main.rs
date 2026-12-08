@@ -5,6 +5,7 @@
 //! ```text
 //! cargo run --release -p road_shots -- [out_dir] [WxH] [names…]
 //! cargo run --release -p road_shots -- --list      # the regions each road runs through
+//! cargo run --release -p road_shots -- --where     # each view's camera, in the world
 //! cargo run --release -p road_shots -- out --off   # without the biome map: as before biomes
 //! cargo run --release -p road_shots -- out --no-flora   # without the wild flora
 //! cargo run --release -p road_shots -- out --low        # from knee height, at the verge
@@ -124,6 +125,16 @@ fn main() {
                 }
             }
             println!("{line}");
+        }
+        return;
+    }
+    if raw.iter().any(|a| a == "--where") {
+        for v in VIEWS {
+            let (eye, target, region) = camera_of(&c, v);
+            println!(
+                "{:<15} {:<15} eye {:.1} {:.1} {:.1}  target {:.1} {:.1} {:.1}",
+                v.name, region, eye.x, eye.y, eye.z, target.x, target.y, target.z
+            );
         }
         return;
     }
@@ -279,8 +290,8 @@ fn setup(c: &Arc<Continent>, size: (u32, u32), off: bool) -> App {
     app
 }
 
-fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
-    let started = std::time::Instant::now();
+/// Where a view's camera stands and what it looks at, in the world, and the region it is in.
+fn camera_of(c: &Continent, v: &View) -> (DVec3, DVec3, String) {
     let road = c.road_by_id(v.road).expect("road");
     let along = if v.along > 0.0 {
         v.along
@@ -295,8 +306,16 @@ fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
     let aim = foot + look * v.ahead;
     let at =
         |q: DVec2, up: f64| DVec3::new(q.x, world_y(c, c.height(q.x, q.y), q.x, q.y) + up, q.y);
-    let (eye, target) = (at(foot, v.up), at(aim, 1.0));
-    let region = c.region_at(p.x, p.y).id.clone();
+    (
+        at(foot, v.up),
+        at(aim, 1.0),
+        c.region_at(p.x, p.y).id.clone(),
+    )
+}
+
+fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
+    let started = std::time::Instant::now();
+    let (eye, target, region) = camera_of(c, v);
 
     let mut focus = app
         .world

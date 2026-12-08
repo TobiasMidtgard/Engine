@@ -484,9 +484,6 @@ fn main() {
             settings.shadow_distance = (distance * 4.0 + depth).clamp(3.0, 350.0);
             // Nothing here is big enough for the far shadow map.
             settings.far_shadow_distance = 0.0;
-            // Contact shadows march through the depth buffer and take the ground behind a
-            // small plant close to the lens for shaded: a soft block behind every mushroom.
-            settings.contact_shadow_length = 0.0;
         }
         if g.dusk {
             set_sun(&mut app.world, Vec3::new(-0.7, 0.12, 0.5), 60.0);
