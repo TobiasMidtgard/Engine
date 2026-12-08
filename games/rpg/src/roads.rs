@@ -9,7 +9,7 @@
 //!
 //! NPCs' long walks follow them (the [`NavRoads`] graph, with the Valley's own roads joined in),
 //! and in the Valley they are laid into the landscape like its own roads (the ground smoothed
-//! across them, dirt on them, no grass or trees) once the showcase takes a game's roads.
+//! across them, dirt on them, no grass or trees; [`showcase::Valley::roads`]).
 
 use engine::prelude::*;
 use engine_npc::roads::NavRoads;
@@ -78,6 +78,19 @@ pub fn course(site: &Site, road: &Road) -> Vec<DVec2> {
         .map(|p| [p[0] + site.origin.x, p[1] + site.origin.z])
         .collect();
     showcase::landscape::Road::new(&world, road.width, false).points
+}
+
+/// `road` as the Valley lays it: world X and Z, dirt.
+pub fn game_road(site: &Site, road: &Road) -> showcase::GameRoad {
+    showcase::GameRoad {
+        points: road
+            .points
+            .iter()
+            .map(|p| [p[0] + site.origin.x, p[1] + site.origin.z])
+            .collect(),
+        width: road.width,
+        paved: false,
+    }
 }
 
 /// Startup, after the stage is built: the game's roads, and in the Valley its own, into the

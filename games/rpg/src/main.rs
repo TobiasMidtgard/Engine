@@ -229,6 +229,11 @@ fn main() {
             // The market square (its fountain, maypole and five stalls, whose keepers live in
             // the West End); no module's demo.
             zones: Some(vec!["plaza".into()]),
+            // The river road and the Bell Road, laid into the ground like the Valley's own.
+            roads: roads::ROADS
+                .iter()
+                .map(|r| roads::game_road(&site, r))
+                .collect(),
             ..base
         })
         .insert_resource(site);
