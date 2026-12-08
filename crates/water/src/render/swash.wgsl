@@ -86,6 +86,8 @@ const FOAM_THICK_S: f32 = 0.7;
 const CLASH_CELLS: i32 = 3;
 const CLASH_FROM: f32 = 0.5;
 const CLASH_FULL: f32 = 2.0;
+// Two waves meeting at under this, m/s each, are no hit (`reach_damp`).
+const CLASH_WALK: f32 = 0.8;
 const CREST_HOLD_S: f32 = 0.15;
 const SILT_FROM: f32 = 0.3;
 const SILT_FULL: f32 = 3.0;
@@ -769,10 +771,10 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     let nb = array<u32, 4>(at(ai + 1, aj), at(ai - 1, aj), at(ai, aj + 1), at(ai, aj - 1));
     // How hard it was hit, as the speed of water coming on at a wall, m/s: what comes on a
     // few cells behind the water at the wall (which has itself stopped: its own speed says
-    // how hard it is still pressed, not how hard the wave hit). Two waves meeting count for
-    // a little over half the speed they close at: a roller's front closing on its backwash
+    // how hard it is still pressed, not how hard the wave hit). Two waves meeting count by
+    // the slower one's speed, less `CLASH_WALK`: a roller's front closing on its backwash
     // at a walk is no hit, two bores at a run are.
-    var hit = length(thrown) * 0.55;
+    var hit = max(length(thrown) - CLASH_WALK, 0.0);
     for (var q = 0; q < 4; q++) {
         if (nb[q] != hot && water[nb[q]].x <= DRY_M && ground[nb[q]].x > level + WALL_M) {
             thrown += dirs[q] * max(dot(v, dirs[q]), 0.0);

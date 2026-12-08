@@ -1390,8 +1390,8 @@ pub struct SurfSpot {
     pub thrown: Vec2,
     /// How hard it was hit, as the speed of water coming on at a wall, m/s: what comes on
     /// behind the water at the wall (which has itself stopped, so `thrown` there is small
-    /// however hard the wave came in); two waves meeting count for a little over half the
-    /// speed they close at. 0 for a bore's own front.
+    /// however hard the wave came in); two waves meeting count by the slower one's speed
+    /// less a walk's (0.8 m/s). 0 for a bore's own front.
     pub hit: f32,
 }
 

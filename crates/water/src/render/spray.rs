@@ -29,7 +29,7 @@ pub(super) const BURST_KIND: f32 = 6.0;
 /// Billows a square meter of water driven hard against rock throws a second: the body of
 /// the burst (most of the water a wave throws off a wall leaves as sheets and lumps, a tenth
 /// of it as drops: Chen et al. 2023).
-const BURST_RATE: f32 = 110.0;
+const BURST_RATE: f32 = 150.0;
 /// Water coming on at rock slower than the first of these, m/s ([`SurfSpot::hit`]), throws
 /// no billows, and full measure from the second.
 const BURST_FROM: f32 = 0.4;
@@ -37,7 +37,7 @@ const BURST_FULL: f32 = 1.2;
 /// A billow leaves at up to this many times the speed the water came on at (the water in a
 /// wave runs at a third to a half of the wave's own speed, and a wave throws its jet off a
 /// rounded rock at one to two times that), and no faster than `BURST_FASTEST` m/s.
-const BURST_UP: f32 = 3.0;
+const BURST_UP: f32 = 4.0;
 const BURST_FASTEST: f32 = 6.5;
 /// Most sheets standing at once.
 const MOST_SHEETS: usize = 260;
@@ -262,7 +262,8 @@ impl Spray {
                     // once: lumps born together swell and tear together, a row of twins.)
                     age: -r.range(0.0, gap),
                     life: (2.1 * up / 9.81).clamp(0.55, 1.4),
-                    radius: r.range(0.07, 0.15) * (0.75 + 0.3 * s.energy.min(1.5)),
+                    // (Most of them small, a few big: all of a size, they were a bunch.)
+                    radius: (0.06 + 0.13 * r.f32().powi(2)) * (0.75 + 0.3 * s.energy.min(1.5)),
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     mist: 0.0,
@@ -660,12 +661,12 @@ mod tests {
         };
         // A roller's front meets the backwash at a walk: spray, no body.
         assert!(billows(0.35).is_empty());
-        // Water coming on at 1.5 m/s: lumps by the dozen to the meter, thrown half a meter
-        // to a meter and a half up (3 to 5.3 m/s).
+        // Water coming on at 1.5 m/s: lumps by the dozen to the meter, thrown three quarters
+        // of a meter to two meters up (3.8 to 6.5 m/s, less what the air has taken).
         let hard = billows(1.5);
         assert!((12..=70).contains(&hard.len()), "{} billows", hard.len());
         for up in &hard {
-            assert!((2.6..=5.4).contains(up), "a billow left at {up} m/s");
+            assert!((3.0..=6.6).contains(up), "a billow left at {up} m/s");
         }
     }
 

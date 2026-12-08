@@ -3375,9 +3375,8 @@ fn fall_sheet(in: FallOut) -> vec4<f32> {
 // the way it flies; radius now `normal.z`, seed `uv.x`, how far through its flight
 // `look.x`, density `look.y`) shaded as the lump of thrown water it stands for: streaked
 // along its flight, with a lit side and a shaded one and darker creases between its
-// strands, glowing with the sun behind it, most where it is thin; whole as it leaves, its
-// leading end torn into fingers, opening in holes from its thin rim inward as it swells,
-// and beads at the end. (The clumps and sheets it flies among are lit flat, as haze is: a
+// strands, glowing with the sun behind it, most where it is thin; soft to its rim, its
+// leading end run out in fingers, its strands parting as it swells, and beads at the end. (The clumps and sheets it flies among are lit flat, as haze is: a
 // burst of them alone was a crown of ghosts. Round knobs with no grain to them were
 // cotton wool, or smoke.)
 fn fall_burst(in: FallOut) -> vec4<f32> {
@@ -3394,12 +3393,15 @@ fn fall_burst(in: FallOut) -> vec4<f32> {
     if (r >= 1.0) { discard; }
     // How much of it the look passes through: 0 at its rim, 1 through its middle.
     let thick = sqrt(1.0 - r * r);
-    // (Ragged at its rim from the first: whole to its outline, it was a petal.)
-    let open = mix(0.02, 0.8, smoothstep(0.0, 0.7, life));
-    let body = smoothstep(open, open + 0.22, thick * 0.7 + grain * 0.55 - 0.08);
+    // Soft to its rim, so that the lumps of one burst are one mass of white water, thick
+    // where they overlap; its strands thin and part as it swells. (Cut out along its
+    // outline, each was a petal, then a feather: a burst of them was a bunch of quills.)
+    let soft = smoothstep(0.0, 0.7, thick);
+    let open = mix(-0.2, 0.8, smoothstep(0.0, 0.75, life));
+    let body = soft * smoothstep(open, open + 0.45, thick * 0.7 + grain * 0.55 - 0.08);
     let drops = value_noise2(vec2<f32>(c.x * 13.0, c.y * 8.0) + vec2<f32>(seed * 1.7, life * 3.0));
     let beads = smoothstep(0.62, 0.8, drops) * smoothstep(0.0, 0.35, thick) * smoothstep(0.05, 0.4, life) * 0.85;
-    var alpha = max(body * mix(0.97, 0.7, life), beads);
+    var alpha = max(body * mix(0.9, 0.6, life), beads);
     alpha *= in.look.y * smoothstep(0.0, 0.05, life) * (1.0 - smoothstep(0.8, 1.0, life));
     alpha *= 1.0 - smoothstep(0.8, 1.0, max(abs(c.x), abs(c.y)));
     alpha *= spray_near(in.rel);
@@ -3424,18 +3426,20 @@ fn fall_burst(in: FallOut) -> vec4<f32> {
     let fly = in.across.xy;
     let long = right * fly.x + up * fly.y;
     let wide = right * fly.y - up * fly.x;
-    let n = normalize(-wide * slope.x - long * slope.y + back * 0.9);
+    let n = normalize(-wide * slope.x - long * slope.y + back * 1.3);
     let v = -in.rel / max(length(in.rel), 1e-4);
     let l = frame.sun_dir.xyz;
     let sun = water_sun(in.rel) * shadow_factor(in.rel, vec3<f32>(0.0, 1.0, 0.0));
     let sky = sky_ambient(n) * sky_visibility(in.rel, n) * PI;
     let over = mix(sky, vec3<f32>(dot(sky, vec3<f32>(0.2126, 0.7152, 0.0722))), 0.5);
-    let wrap = saturate(dot(n, l) * 0.6 + 0.4);
+    // (Froth passes light on from bubble to bubble: its side away from the sun is dimmer,
+    // not dark. Lit as a stone is, a burst seen against the sun was grey fur.)
+    let wrap = saturate(dot(n, l) * 0.4 + 0.6);
     // With the sun behind it the light comes through, most where it is thin: its rim, its
     // holes, its fingers.
     let through = pow(saturate(dot(-v, l)), 3.0) * mix(1.1, 0.3, thick * body);
     // Light is lost in the creases between strands.
-    let crease = mix(0.6, 1.0, smoothstep(0.3, 0.62, knobs));
+    let crease = mix(0.72, 1.0, smoothstep(0.3, 0.62, knobs));
     let lit = pre_expose(0.9 * (sun * (wrap * crease + through) + over * crease) * INV_PI);
     let grey = vec3<f32>(dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722)));
     let color = apply_fog(mix(lit, grey, 0.6) * 1.1, in.rel);
@@ -3551,7 +3555,9 @@ fn froth_light(rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     // Light bounces many times inside froth: the sky's blue washes out toward grey-white.
     let sky = sky_ambient(n) * sky_visibility(rel, n) * PI;
     let up = mix(sky, vec3<f32>(dot(sky, vec3<f32>(0.2126, 0.7152, 0.0722))), 0.5);
-    let wrap = saturate(dot(n, l) * 0.6 + 0.4);
+    // (Froth passes light on from bubble to bubble: its side away from the sun is dimmer,
+    // not dark. Lit as a stone is, a burst seen against the sun was grey fur.)
+    let wrap = saturate(dot(n, l) * 0.4 + 0.6);
     let through = pow(saturate(dot(-v, l)), 4.0) * 0.8;
     return pre_expose(0.9 * (sun * shadow * (wrap + through) + up) * INV_PI);
 }
@@ -3725,7 +3731,9 @@ fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
     let shadow = shadow_factor(in.rel, n);
     let sky_vis = sky_visibility(in.rel, n);
     let up = sky_ambient(n) * sky_vis * PI;
-    let wrap = saturate(dot(n, l) * 0.6 + 0.4);
+    // (Froth passes light on from bubble to bubble: its side away from the sun is dimmer,
+    // not dark. Lit as a stone is, a burst seen against the sun was grey fur.)
+    let wrap = saturate(dot(n, l) * 0.4 + 0.6);
     let through = pow(saturate(dot(-v, l)), 4.0) * 0.8;
     let froth = pre_expose(0.9 * (sun * shadow * (wrap + through) + up) * INV_PI) * flood_froth();
 
@@ -3935,7 +3943,9 @@ fn fs_fall_body(in: BodyClumpOut) -> @location(0) vec4<f32> {
     let shadow = mix(shadow_factor(in.rel, n), 1.0, 0.45);
     let sky = sky_ambient(n) * sky_visibility(in.rel, n) * PI;
     let up_light = mix(sky, vec3<f32>(dot(sky, vec3<f32>(0.2126, 0.7152, 0.0722))), 0.5);
-    let wrap = saturate(dot(n, l) * 0.6 + 0.4);
+    // (Froth passes light on from bubble to bubble: its side away from the sun is dimmer,
+    // not dark. Lit as a stone is, a burst seen against the sun was grey fur.)
+    let wrap = saturate(dot(n, l) * 0.4 + 0.6);
     let through = pow(saturate(dot(-v, l)), 4.0) * 0.8;
     let lit = pre_expose(0.9 * (water_sun(in.rel) * shadow * (wrap + through) + up_light) * INV_PI) * in.light.w;
     let grey = vec3<f32>(dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722)));
