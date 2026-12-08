@@ -889,34 +889,9 @@ fn play_ways(world: &mut World, id: &str, max_paths: usize) -> Result<Json, Stri
         .map(|w| (w.log.clone(), w.queue.clone()));
     let player_at = player(world).and_then(|p| world.get::<Transform>(p).map(|t| t.translation));
     let mut rep = PlayReport::default();
-    // From the start: inactive, then started (its start_on event sent when it has one).
-    {
-        let mut b = world.resource_mut::<QuestBook>();
-        b.runs.remove(id);
-        b.blocked.remove(id);
-    }
-    let started = match &def.start_on {
-        Some(m) if def.start_when.is_none() => {
-            let mut ev = StoryEvent::new(&m.event);
-            if let Some(w) = &m.when
-                && let Err(e) = parse_expr(w).and_then(|e| event_fields(&e, &mut ev))
-            {
-                rep.problems.push(format!("start_on: {e}"));
-            }
-            push_event(world, ev);
-            settle(world);
-            if world.resource::<QuestBook>().state(id) == QuestState::Inactive {
-                start_quest(world, id, None)
-            } else {
-                Ok(())
-            }
-        }
-        _ => start_quest(world, id, None),
-    };
-    if let Err(e) = started {
+    if let Err(e) = start_afresh(world, &def, &mut rep.problems) {
         rep.problems.push(format!("it can't start: {e}"));
     } else {
-        settle(world);
         let (_, active, passed) = where_now(world, id);
         let start = def.start_stage();
         if !passed.is_empty() && !active.contains(&start) {
@@ -972,6 +947,89 @@ fn play_ways(world: &mut World, id: &str, max_paths: usize) -> Result<Json, Stri
         "problems": rep.problems,
         "explored": rep.explored,
     }))
+}
+
+/// Starts quest `def` from the beginning, as the player would: inactive, then its `start_on`
+/// event sent (when it has one and no `start_when`), else started; the story settled after.
+fn start_afresh(
+    world: &mut World,
+    def: &QuestDef,
+    problems: &mut Vec<String>,
+) -> Result<(), String> {
+    let id = def.id.as_str();
+    {
+        let mut b = world.resource_mut::<QuestBook>();
+        b.runs.remove(id);
+        b.blocked.remove(id);
+    }
+    let started = match &def.start_on {
+        Some(m) if def.start_when.is_none() => {
+            let mut ev = StoryEvent::new(&m.event);
+            if let Some(w) = &m.when
+                && let Err(e) = parse_expr(w).and_then(|e| event_fields(&e, &mut ev))
+            {
+                problems.push(format!("start_on: {e}"));
+            }
+            push_event(world, ev);
+            settle(world);
+            if world.resource::<QuestBook>().state(id) == QuestState::Inactive {
+                start_quest(world, id, None)
+            } else {
+                Ok(())
+            }
+        }
+        _ => start_quest(world, id, None),
+    };
+    if started.is_ok() {
+        settle(world);
+    }
+    started
+}
+
+/// Brings quest `id` through the moves `labels` (as [`play`] names them) at once, from its
+/// beginning, the way the planner plays them, and keeps what came of it: its stages, the facts,
+/// who died, who stands where, the story's clock (story.film's earlier parts,
+/// scripting-research.md §44). Err names the move that wasn't there to take; the story is then
+/// left part way.
+pub(crate) fn play_through(world: &mut World, id: &str, labels: &[String]) -> Result<(), String> {
+    let nested = world.contains_resource::<Planning>();
+    world.insert_resource(Planning);
+    let out = through(world, id, labels);
+    if !nested {
+        world.remove_resource::<Planning>();
+    }
+    if let Some(mut b) = world.get_resource_mut::<QuestBook>() {
+        b.clear_mirror();
+    }
+    out
+}
+
+fn through(world: &mut World, id: &str, labels: &[String]) -> Result<(), String> {
+    let def = world
+        .resource::<QuestBook>()
+        .def(id)
+        .cloned()
+        .ok_or_else(|| format!("there is no quest '{id}'"))?;
+    let mut problems = Vec::new();
+    start_afresh(world, &def, &mut problems).map_err(|e| format!("{id} can't start: {e}"))?;
+    for l in labels {
+        let (list, _) = moves(world, &def);
+        let Some(m) = list.into_iter().find(|m| &m.label == l) else {
+            let (state, active, _) = where_now(world, id);
+            let at = if active.is_empty() {
+                format!("its end ({})", state.name())
+            } else {
+                active.join(" + ")
+            };
+            return Err(format!("{id}: there is no move \"{l}\" from {at}"));
+        };
+        for a in &m.acts {
+            act(world, id, a).map_err(|e| format!("{id}: {l}: {e}"))?;
+            settle(world);
+        }
+        settle(world);
+    }
+    Ok(())
 }
 
 /// A way through a quest as `play` returns it: the stages, how it ended, each step (what was
@@ -1090,7 +1148,8 @@ getstage <quest>, setstage <quest> <stage>, startquest <quest>, completequest <q
 failquest <quest>, resetquest <quest>, setobjectivecompleted <quest> <n> [0|1], \
 movetoqt <quest> (to its target), roles <quest>, play <quest> (every path), live <quest> \
 [way] [speed] (play a way live, as a player would; live: how it goes; live stop), film \
-<name> [speed] (play a film's quests live, filmed; film: how it goes; film stop; film list), sweep \
+<name> [speed] [from <part>] (play a film's quests live, filmed; from a later part, the parts \
+before it brought through first; film: how it goes; film stop; film list), sweep \
 <quest|all> [speed] [cover] (play every way of a quest live, or only the fewest that make every \
 move; sweep: how it goes; sweep stop). Facts: set \
 <fact> <value>, get <fact>, facts [prefix]. World: event <kind> [key=value...], wait <hours>, \
@@ -1581,8 +1640,17 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
             }
             Some(name) => {
                 let mut a = json!({"film": name});
-                if let Some(s) = args.get(1).and_then(|v| v.parse::<f64>().ok()) {
-                    a["speed"] = json!(s);
+                let mut rest = args[1..].iter();
+                while let Some(w) = rest.next() {
+                    if *w == "from" {
+                        let n = rest
+                            .next()
+                            .and_then(|v| v.parse::<u64>().ok())
+                            .ok_or("film <name> from <part number, 0 the first>")?;
+                        a["from"] = json!(n);
+                    } else if let Ok(s) = w.parse::<f64>() {
+                        a["speed"] = json!(s);
+                    }
                 }
                 let r = call_api(world, "story.film", a)?;
                 format!(

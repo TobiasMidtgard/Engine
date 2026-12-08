@@ -7263,6 +7263,130 @@ fn stage_steps_bring_people_in_and_keep_them_through_a_load() {
     assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
 }
 
+/// A cellar (a room 3 m deep) under the floor a live player stands on, 1.5 m from the middle
+/// of it as the crow flies; the player's stick is pushed but nothing here moves them (as when
+/// they can't find the way down).
+fn cellar_below(folder: &Folder) -> (App, Entity) {
+    use bevy_ecs::system::RunSystemOnce;
+    use engine_world::interior::{Room, RoomBox, gather_indoors_system};
+    let mut app = app_in(&folder.0);
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::from_xyz(1.5, 0.9, 0.0),
+            engine_world::Interactor,
+            engine_world::locomotion::MoveIntent::default(),
+        ))
+        .id();
+    app.world.spawn((
+        Transform::default(),
+        GlobalTransform::default(),
+        Room {
+            name: "cellar".into(),
+            boxes: vec![RoomBox {
+                center: Vec3::new(0.0, -1.5, 0.0),
+                half_extents: Vec3::new(3.0, 1.5, 3.0),
+            }],
+            ..Default::default()
+        },
+    ));
+    app.world.init_resource::<engine_world::Indoors>();
+    app.world.init_resource::<engine_world::FocusPoints>();
+    app.world
+        .run_system_once(gather_indoors_system)
+        .expect("rooms gathered");
+    (app, player)
+}
+
+/// Plays quest `id` live by its first way to the end; the run's status.
+fn live_to_the_end(app: &mut App, id: &str) -> Value {
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": id, "way": 0, "speed": 1}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for frame in 0.. {
+        app.update_n(1);
+        let s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+        if s["playing"] != json!(true) {
+            return s;
+        }
+        assert!(frame < 60 * 30, "{s:#}");
+    }
+    unreachable!()
+}
+
+/// A scene that waits for the player in a room under the floor they stand on (the innkeeper's
+/// "Down, quick!" into the cellar) wants them in it: near its middle as the crow flies isn't
+/// there. A live player who can't find the way down is put there after a few seconds, and the
+/// scene goes on (it waited for ever before).
+#[test]
+fn a_scene_waiting_in_the_cellar_below_has_the_player_put_in_it() {
+    let folder = Folder::new();
+    folder.write(
+        "dialogue/down.yarn",
+        r#"title: Down
+---
+Keeper: Down, quick! Mind the steps!
+<<wait_near player "cellar" 3>>
+<<set $down to true>>
+Keeper: Good.
+===
+"#,
+    );
+    folder.write(
+        "quests/down.quest",
+        r#"{"id": "down", "title": "Down", "stages": [
+            {"id": "top", "do": [{"scene": "dialogue/down", "node": "Down"}],
+             "next": [{"to": "below", "when": "$down"}]},
+            {"id": "below", "complete": true}
+        ]}"#,
+    );
+    let (mut app, player) = cellar_below(&folder);
+    app.world
+        .spawn((Name::new("Keeper"), Transform::from_xyz(0.0, 0.0, 2.0)));
+    let s = live_to_the_end(&mut app, "down");
+    assert_eq!(s["ended"], "completed", "{s:#}");
+    assert!(
+        s["log"]
+            .to_string()
+            .contains("stuck on the way to where a scene waits: put there"),
+        "{s:#}"
+    );
+    let y = app.world.get::<Transform>(player).unwrap().translation.y;
+    assert!(y < 0.0, "in the cellar: {y}");
+}
+
+/// A rat in the cellar under the player's feet, near as the crow flies, is gone down to before
+/// it is killed (it was killed from upstairs).
+#[test]
+fn a_rat_in_the_cellar_below_is_gone_down_to() {
+    let folder = Folder::new();
+    folder.write(
+        "quests/rat.quest",
+        r#"{"id": "rat", "title": "Rat", "stages": [
+            {"id": "hunt", "next": [{"to": "dead", "when": "count_dead(\"Rat\") >= 1"}]},
+            {"id": "dead", "complete": true}
+        ]}"#,
+    );
+    let (mut app, player) = cellar_below(&folder);
+    app.world
+        .spawn((Name::new("Rat"), Transform::from_xyz(0.5, -3.0, 0.0)));
+    let s = live_to_the_end(&mut app, "rat");
+    assert_eq!(s["ended"], "completed", "{s:#}");
+    assert!(
+        s["log"]
+            .to_string()
+            .contains("stuck on the way to Rat: put there"),
+        "{s:#}"
+    );
+    let y = app.world.get::<Transform>(player).unwrap().translation.y;
+    assert!(y < 0.0, "down in the cellar: {y}");
+}
+
 /// A scene: its lines are said over the speakers' heads while the player walks about, a line
 /// waits while the player is out of earshot, someone walks somewhere (a stand-in glide) and
 /// the scene waits for them, someone dies in it and it goes on; an actor who dies before the
@@ -9673,6 +9797,250 @@ fn a_film_part_waits_for_its_hour() {
     let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
     assert_eq!(s["ended"], json!(true), "{}", crate::film::text(&s));
     assert!(s["failure"].is_null(), "{}", crate::film::text(&s));
+}
+
+/// Two parts where the second's way depends on how the first went: the coin taken (it waits
+/// for 9 o'clock) or left, and a second quest that starts by itself once the first is done.
+fn coin_folder() -> Folder {
+    let folder = Folder::new();
+    folder.write(
+        "quests/coin.quest",
+        r#"{"id": "coin", "title": "Coin", "stages": [
+            {"id": "table", "do": [{"spawn": "Keeper", "at": [3, 0, 0]}],
+             "next": [{"to": "took", "when": "$coin_taken and hour() >= 9"},
+                      {"to": "left", "when": "$coin_left"}]},
+            {"id": "took", "complete": true},
+            {"id": "left", "complete": true}
+        ]}"#,
+    );
+    folder.write(
+        "quests/after.quest",
+        r#"{"id": "after", "title": "After", "start_when": "quest_done(\"coin\")", "stages": [
+            {"id": "road", "do": [{"spawn": "Guard", "at": [-3, 0, 0]}],
+             "next": [{"to": "rich", "when": "$coin_taken and $paid"},
+                      {"to": "poor", "when": "not $coin_taken and $paid"}]},
+            {"id": "rich", "complete": true},
+            {"id": "poor", "complete": true}
+        ]}"#,
+    );
+    folder
+}
+
+fn coin_app(folder: &Folder) -> App {
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::WaitRequest>();
+    app.world
+        .insert_resource(engine_world::GameClock::default());
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.update_n(2);
+    app
+}
+
+/// The stages a quest went through and is in.
+fn stages_of(app: &mut App, id: &str) -> Vec<String> {
+    let q = quest(app, id);
+    ["passed", "active"]
+        .iter()
+        .flat_map(|k| q[*k].as_array().cloned().unwrap_or_default())
+        .filter_map(|s| s.as_str().map(str::to_string))
+        .collect()
+}
+
+fn fact(app: &App, name: &str) -> Value {
+    app.world
+        .get_resource::<crate::story::StoryFacts>()
+        .and_then(|f| f.get(name).cloned())
+        .unwrap_or(Value::Null)
+}
+
+const COIN_FILM: &str = r#"{"title": "Coin", "parts": [
+    {"quest": "coin", "through": ["table ➡ took"]},
+    {"quest": "after", "from_hour": 10.5}
+]}"#;
+
+/// Filmed from its second part, a film first brings the first part's quest through its way at
+/// once and keeps what came of it (the coin taken, the keeper it brought in), so the second
+/// part plays as the first left the story: its quest starts by itself, live, not while the
+/// first is brought through. The hours the first part took (to 9) and the second's
+/// `from_hour` (10:30) are one wait on the game's clock, not two.
+#[test]
+fn a_film_from_a_later_part_brings_the_earlier_ones_through_first() {
+    let folder = coin_folder();
+    let mut app = coin_app(&folder);
+    let film: Value = serde_json::from_str(COIN_FILM).unwrap();
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"inline": film, "from": 1}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    // Held while the first was brought through: not started, the guard not brought in (the
+    // book read directly: story.quests would start it now).
+    assert_eq!(
+        app.world
+            .resource::<crate::story::QuestBook>()
+            .state("after"),
+        crate::story::QuestState::Inactive
+    );
+    assert!(crate::story::named(&mut app.world, "Guard").is_none());
+    let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    let log = crate::film::text(&s);
+    assert_eq!(quest(&mut app, "coin")["state"], "completed", "{log}");
+    assert_eq!(stages_of(&mut app, "coin"), ["table", "took"], "{log}");
+    assert_eq!(fact(&app, "coin_taken"), json!(true), "{log}");
+    assert!(
+        crate::story::named(&mut app.world, "Keeper").is_some(),
+        "{log}"
+    );
+    assert!(
+        log.contains("coin brought through at once (completed)"),
+        "{log}"
+    );
+    assert_eq!(app.world.resource::<crate::story::QuestBook>().ahead, 0.0);
+    assert!(
+        s["cues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["kind"] == "time" && c["name"] == "10:30"),
+        "{s:#}"
+    );
+    let mut waits = || -> Vec<f64> {
+        app.world
+            .resource_mut::<Messages<engine_world::WaitRequest>>()
+            .drain()
+            .map(|w| w.hours)
+            .collect()
+    };
+    let w = waits();
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!((w[0] - 2.5).abs() < 0.01, "8:00 to 10:30: {w:?}");
+    // The game's clock jumps (engine_world's, which this test world hasn't).
+    app.world.resource_mut::<engine_world::GameClock>().seconds += w[0] * 3600.0;
+    app.update_n(2);
+    let again: Vec<f64> = app
+        .world
+        .resource_mut::<Messages<engine_world::WaitRequest>>()
+        .drain()
+        .map(|w| w.hours)
+        .collect();
+    assert!(again.is_empty(), "the part's hour is seen to: {again:?}");
+    // It starts by itself now, live.
+    assert_eq!(quest(&mut app, "after")["state"], "active", "{log}");
+    assert!(crate::story::named(&mut app.world, "Guard").is_some());
+    let mut s = json!({});
+    for _ in 0..600 {
+        app.update_n(1);
+        s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+        if s["ended"] == json!(true) {
+            break;
+        }
+    }
+    let log = crate::film::text(&s);
+    assert_eq!(s["ended"], json!(true), "{log}");
+    assert!(s["failure"].is_null(), "{log}");
+    assert_eq!(stages_of(&mut app, "after"), ["road", "rich"], "{log}");
+    let hour = crate::quest_world::game_hours(&app.world).rem_euclid(24.0);
+    assert!((10.5..11.0).contains(&hour), "{hour}");
+}
+
+/// `catch_up: false` films the story as it is (the first part's quest never played); a way
+/// that isn't there fails the film's start and leaves the story as it was.
+#[test]
+fn a_film_from_a_later_part_can_take_the_story_as_it_is() {
+    let folder = coin_folder();
+    let mut app = coin_app(&folder);
+    let film: Value = serde_json::from_str(COIN_FILM).unwrap();
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"inline": film, "from": 1, "catch_up": false}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(quest(&mut app, "coin")["state"], "inactive");
+    assert_eq!(fact(&app, "coin_taken"), Value::Null);
+    call_api(&mut app.world, "story.film", json!({"stop": true})).unwrap();
+
+    let mut bad: Value = serde_json::from_str(COIN_FILM).unwrap();
+    bad["parts"][0]["through"] = json!(["table ➡ nowhere"]);
+    let e = call_api(
+        &mut app.world,
+        "story.film",
+        json!({"inline": bad, "from": 1}),
+    )
+    .expect_err("no such way");
+    assert!(e.contains("can't be brought through"), "{e}");
+    assert!(e.contains("table ➡ took"), "the ways there are named: {e}");
+    assert_eq!(quest(&mut app, "coin")["state"], "inactive");
+    assert_eq!(fact(&app, "coin_taken"), Value::Null);
+    assert_eq!(app.world.resource::<crate::story::QuestBook>().ahead, 0.0);
+    assert!(
+        app.world
+            .resource::<crate::story::QuestBook>()
+            .blocked
+            .is_empty()
+    );
+}
+
+/// `--film-from 2` in the RPG: the Valley opening filmed from the Bell Road alone. The wolves at
+/// dawn and the rat in the cellar are brought through first (the rat by its film way: killed,
+/// then talked at the door, so Kit keeps the case and the Bell Road has its catch_up stage),
+/// and the film then plays only the Bell Road, live, to the end.
+#[test]
+fn the_valley_opening_films_from_the_bell_road() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, _player, _bag) = valley(&shipped);
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"film": "opening", "speed": 4, "from": 2}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let status = |app: &mut App| call_api(&mut app.world, "story.film", json!({})).unwrap();
+    let s = status(&mut app);
+    let log = crate::film::text(&s);
+    for q in ["valley_dawn", "a_rat_in_the_cellar"] {
+        assert_eq!(quest(&mut app, q)["state"], "completed", "{q}\n{log}");
+    }
+    let rat = stages_of(&mut app, "a_rat_in_the_cellar");
+    assert!(rat.iter().any(|s| s == "killed"), "{rat:?}");
+    assert!(rat.iter().any(|s| s == "talked"), "{rat:?}");
+    assert_ne!(fact(&app, "case_handed_over"), json!(true), "{log}");
+    assert!(
+        log.contains("a_rat_in_the_cellar brought through at once"),
+        "{log}"
+    );
+    for frame in 0.. {
+        app.update_n(1);
+        if frame % 20 == 0 && status(&mut app)["playing"] != json!(true) {
+            break;
+        }
+        assert!(
+            frame < 60 * 60 * 15,
+            "{}",
+            crate::film::text(&status(&mut app))
+        );
+    }
+    let s = status(&mut app);
+    let log = crate::film::text(&s);
+    assert!(s["failure"].is_null(), "{log}");
+    assert_eq!(s["ended"], json!(true), "{log}");
+    let road = stages_of(&mut app, "the_bell_road");
+    for st in ["catch_up", "ambush", "bandits", "surrender"] {
+        assert!(road.iter().any(|s| s == st), "{st}: {road:?}\n{log}");
+    }
+    // Only the Bell Road was filmed.
+    let parts: std::collections::BTreeSet<u64> = s["shots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|x| x["part"].as_u64())
+        .collect();
+    assert_eq!(parts, [2].into(), "{log}");
 }
 
 /// Out the back while they wait at the door: the watch begins once the player is round the

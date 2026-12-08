@@ -7,6 +7,14 @@
 //! hand if it doesn't. A part's `from_hour` moves the game's clock on to that hour first when
 //! it is earlier, as a player waiting would (the tavern's people up and about).
 //!
+//! A film begun at a later part (`from`) first brings the earlier parts' quests through their
+//! ways at once (research §44), as `story.play` plays them, and keeps what came of it: the
+//! facts, who died, who stands where. The Bell Road is then filmed on its own, as the rat in
+//! the cellar left the story (Kit's case handed over or not). Their hours count too: the time
+//! the earlier parts would have taken, and the next part's `from_hour`, is one wait on the
+//! game's clock. The later parts' quests aren't started meanwhile; they start live, in the
+//! film, by themselves or by hand.
+//!
 //! A director picks the shots as it goes, the way the Virtual Cinematographer's idioms do (He,
 //! Cohen and Salesin 1996):
 //!
@@ -330,6 +338,11 @@ pub struct Filming {
     hour_for: Option<(usize, f64)>,
     /// When it ended, to hold the last shot.
     ended_at: Option<f64>,
+    /// The part it began at.
+    pub began_at: usize,
+    /// The parts before `began_at` were brought through at once first (else the story was
+    /// filmed as it was).
+    pub caught_up: bool,
     dir: Director,
     view: Option<Entity>,
 }
@@ -536,13 +549,15 @@ impl Filming {
     }
 }
 
-/// Begins filming `film` from part `from` (its quests started again first when `restart`).
+/// Begins filming `film` from part `from` (its quests started again first when `restart`; the
+/// earlier parts' quests brought through their ways first when `catch_up`, [`bring_through`]).
 pub fn start(
     world: &mut World,
     name: &str,
     film: FilmFile,
     from: usize,
     restart: bool,
+    catch_up: bool,
 ) -> Result<(), String> {
     if from >= film.parts.len() {
         return Err(format!("the film has {} parts", film.parts.len()));
@@ -558,6 +573,11 @@ pub fn start(
     }
     stop(world);
     crate::live::stop(world);
+    let caught = if catch_up && from > 0 {
+        Some(bring_through(world, &film, from)?)
+    } else {
+        None
+    };
     if restart {
         let mut b = world.resource_mut::<QuestBook>();
         for p in &film.parts[from..] {
@@ -568,6 +588,7 @@ pub fn start(
     let mut f = Filming {
         name: name.into(),
         part: from,
+        began_at: from,
         playing: true,
         own_view: true,
         waiting: Some(0.0),
@@ -595,8 +616,155 @@ pub fn start(
         },
         parts.join(" ➡ ")
     ));
+    f.caught_up = caught.is_some();
+    if let Some(c) = caught {
+        for l in c.notes {
+            f.note(l);
+        }
+        // The wait lands on the game's clock next frame: the part's hour is already seen to.
+        if c.waited > 0.0 || c.hour.is_some() {
+            f.hour_for = Some((from, 0.0));
+        }
+        if let Some(h) = c.hour {
+            let quest = f.film.parts[from].quest.clone();
+            f.cue("time", &clock_text(h), &quest);
+        }
+    }
     world.insert_resource(f);
     Ok(())
+}
+
+/// What [`bring_through`] did.
+struct CaughtUp {
+    notes: Vec<String>,
+    /// Hours waited on the game's clock for it.
+    waited: f64,
+    /// The hour part `from` was moved on to (its `from_hour`).
+    hour: Option<f64>,
+}
+
+/// Brings the quests of the parts before `from` through their ways at once ([`way`], then
+/// [`crate::quest_play::play_through`]), keeping what came of it. A part already over is left
+/// as it is; one under way is played from its beginning. Each part's `from_hour`, and part
+/// `from`'s, moves the story's clock on first; the hours the story got ahead are then one wait
+/// on the game's clock. The later parts' quests are held back meanwhile (they start live). Err
+/// (a way that isn't there): the story is put back as it was.
+fn bring_through(world: &mut World, film: &FilmFile, from: usize) -> Result<CaughtUp, String> {
+    use crate::quest_play::{Planning, load_state, save_state};
+    let before = save_state(world);
+    let player_at = player(world).and_then(|p| world.get::<Transform>(p).map(|t| t.translation));
+    let ahead = world.resource::<QuestBook>().ahead;
+    let held: Vec<String> = {
+        let b = world.resource::<QuestBook>();
+        film.parts[from..]
+            .iter()
+            .map(|p| p.quest.clone())
+            .filter(|q| b.state(q) == QuestState::Inactive && !b.blocked.contains_key(q))
+            .collect()
+    };
+    let nested = world.contains_resource::<Planning>();
+    world.insert_resource(Planning);
+    let mut out = CaughtUp {
+        notes: Vec::new(),
+        waited: 0.0,
+        hour: None,
+    };
+    let done = parts_through(world, film, from, &held, &mut out);
+    if !nested {
+        world.remove_resource::<Planning>();
+    }
+    {
+        let mut b = world.resource_mut::<QuestBook>();
+        for q in &held {
+            if b.blocked.get(q).is_some_and(|(t, _)| t.is_infinite()) {
+                b.blocked.remove(q);
+            }
+        }
+    }
+    if let Err(e) = done {
+        load_state(world, &before)?;
+        if let Some(at) = player_at {
+            crate::quest_play::teleport_player(world, at);
+        }
+        return Err(format!("the earlier parts can't be brought through: {e}"));
+    }
+    // The story's clock got ahead of the game's while the planner played: the game waits too.
+    let gained = world.resource::<QuestBook>().ahead - ahead;
+    if gained > 1e-6 {
+        {
+            let mut b = world.resource_mut::<QuestBook>();
+            b.ahead = ahead;
+            b.hours -= gained;
+        }
+        crate::quest_world::wait_hours(world, gained);
+        out.waited = gained;
+        out.notes.push(format!(
+            "the clock moved on {gained:.1} h for the parts before"
+        ));
+    }
+    Ok(out)
+}
+
+fn parts_through(
+    world: &mut World,
+    film: &FilmFile,
+    from: usize,
+    held: &[String],
+    out: &mut CaughtUp,
+) -> Result<(), String> {
+    for (k, p) in film.parts[..from].iter().enumerate() {
+        let state = world.resource::<QuestBook>().state(&p.quest);
+        if matches!(state, QuestState::Completed | QuestState::Failed) {
+            out.notes.push(format!(
+                "part {}: {} was already over ({})",
+                k + 1,
+                p.quest,
+                state.name()
+            ));
+            continue;
+        }
+        if let Some(h) = p.from_hour {
+            to_hour(world, h);
+        }
+        let moves = way(world, p)?;
+        // Held anew each time (finding the way puts the story back, holds and all).
+        let mut b = world.resource_mut::<QuestBook>();
+        for q in held {
+            b.blocked
+                .insert(q.clone(), (f64::INFINITY, "held for the film".into()));
+        }
+        crate::quest_play::play_through(world, &p.quest, &moves)?;
+        let end = world.resource::<QuestBook>().state(&p.quest);
+        out.notes.push(format!(
+            "part {}: {} brought through at once ({}): {}",
+            k + 1,
+            p.quest,
+            end.name(),
+            moves.join(", ")
+        ));
+    }
+    if let Some(h) = film.parts[from].from_hour {
+        out.hour = to_hour(world, h);
+    }
+    Ok(())
+}
+
+/// Moves the clock on to hour `h` when it is earlier, by no more than 12 hours (as
+/// [`hour_come`] does): `Some(h)` when it moved.
+fn to_hour(world: &mut World, h: f64) -> Option<f64> {
+    let now = crate::quest_world::game_hours(world).rem_euclid(24.0);
+    let wait = (h - now).rem_euclid(24.0);
+    if !(0.02..=12.0).contains(&wait) {
+        return None;
+    }
+    crate::quest_world::wait_hours(world, wait);
+    Some(h)
+}
+
+/// "10:30" for hour 10.5.
+fn clock_text(h: f64) -> String {
+    let (hh, mm) = (h.floor(), ((h - h.floor()) * 60.0).round());
+    format!("{hh:02}:{mm:02}")
 }
 
 /// Films whatever is played live from now on, with no parts of its own (story.sweep's ways,
@@ -826,12 +994,12 @@ fn hour_come(world: &mut World, f: &mut Filming, part: &PartDef) -> bool {
         return true;
     }
     crate::quest_world::wait_hours(world, ahead);
-    let (h, m) = (from.floor(), ((from - from.floor()) * 60.0).round());
+    let at = clock_text(from);
     f.note(format!(
-        "part {}: the clock moved on {ahead:.1} h to {h:02}:{m:02} (from_hour)",
+        "part {}: the clock moved on {ahead:.1} h to {at} (from_hour)",
         f.part + 1
     ));
-    f.cue("time", &format!("{h:02}:{m:02}"), &part.quest);
+    f.cue("time", &at, &part.quest);
     false
 }
 
@@ -856,9 +1024,14 @@ fn finish(f: &mut Filming) {
         *by.entry(s.idiom).or_default() += 1;
     }
     let by: Vec<String> = by.iter().map(|(k, n)| format!("{k} {n}")).collect();
+    let n = f.film.parts.len();
+    let parts = if f.began_at > 0 {
+        format!("parts {} to {n} of {n}", f.began_at + 1)
+    } else {
+        format!("{n} parts")
+    };
     f.note(format!(
-        "the end: {} parts, {} shots ({})",
-        f.film.parts.len(),
+        "the end: {parts}, {} shots ({})",
         f.shots.len(),
         by.join(", ")
     ));
@@ -2039,10 +2212,12 @@ pub(crate) fn register(app: &mut engine_core::App) {
          way: n, speed}], speed, director: {min_shot, activate_after, fov, talk_m, travel_m, \
          establish_secs, end_secs}, moments: [{name, on: {stage: \"quest.stage\" | heard: \
          kind | said: text, who}, shot: {kind: on|wide, who | place}, secs}]}, from: part, \
-         speed, restart: false}. Each part is played live (story.live), one after the other \
-         as the quests chain; a director picks the shots (two-shots and over the shoulder on \
+         speed, restart: false, catch_up: true}. Each part is played live (story.live), one \
+         after the other as the quests chain; a director picks the shots (two-shots and over the shoulder on \
          one side of the line, fights, establishing shots, people leaving let go unseen, \
-         following) through a \"Film view\" camera (order 99). {} says how it goes (the shot \
+         following) through a \"Film view\" camera (order 99). Begun at a later part (from: n), \
+         the earlier parts' quests are first brought through their ways at once, the outcome \
+         kept (catch_up: false films the story as it is). {} says how it goes (the shot \
          list, cues, log); {stop: true} stops it; {list: true} lists the films; {watch: true, \
          director} films whatever is played live (a sweep's ways) until stopped.",
         r#"{"film": "opening"}"#,
@@ -2087,8 +2262,9 @@ pub(crate) fn register(app: &mut engine_core::App) {
             }
             let from = args.get("from").and_then(Json::as_u64).unwrap_or(0) as usize;
             let restart = args.get("restart").and_then(Json::as_bool).unwrap_or(false);
+            let catch_up = args.get("catch_up").and_then(Json::as_bool).unwrap_or(true);
             let parts: Vec<String> = film.parts.iter().map(|p| p.quest.clone()).collect();
-            start(world, &name, film, from, restart)?;
+            start(world, &name, film, from, restart, catch_up)?;
             Ok(json!({"playing": true, "parts": parts}))
         },
     );

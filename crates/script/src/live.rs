@@ -213,6 +213,9 @@ pub struct LiveRun {
     scenes_seen: HashSet<u64>,
     /// Places scenes asked the player over to, already noted ("id:place").
     asked_seen: HashSet<String>,
+    /// The room a scene asks the player into this frame (`<<wait_near player "tavern.cellar">>`
+    /// counts the player there once inside it, however near its middle).
+    scene_room: Option<String>,
     /// What a conversation waits on, and since when (to pace picks and reading).
     timers: HashMap<u64, (String, f64)>,
     /// What a conversation the player is in shows, since when, and whether it was pushed on
@@ -548,13 +551,27 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
     if let Some((to, near, asked)) = scene_wants
         && (on_scene || asked)
     {
-        // Stuck on the way (a wall, a door): put there.
-        let at = player(world).and_then(|p| pos_of(world, p)).unwrap_or(to);
+        // There as the scene sees it: in its room (a cellar under the floor the player stands
+        // on is near, but not there), else near enough.
+        let me = player(world);
+        let at = me.and_then(|p| pos_of(world, p)).unwrap_or(to);
         let left = flat(to - at).length();
+        let room = run.scene_room.clone();
+        let there = match (&room, me) {
+            (Some(r), _) => crate::quest_world::at_place(world, "player", r),
+            (None, Some(p)) => arrived(world, p, at, to, near),
+            (None, None) => true,
+        };
+        // Stuck on the way (a wall, a door, a floor between): put there.
         match run.scene_mark {
             Some((was, since)) if run.clock - since > STUCK_SECS => {
-                if flat(to - was).length() - left < 0.5 && left > near {
-                    put_near(world, to, near);
+                if flat(to - was).length() - left < 0.5 && !there {
+                    match &room {
+                        Some(_) => {
+                            put_player(world, to);
+                        }
+                        None => put_near(world, to, near),
+                    }
                     run.note("note", "stuck on the way to where a scene waits: put there");
                 }
                 run.scene_mark = None;
@@ -562,7 +579,10 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
             None => run.scene_mark = Some((at, run.clock)),
             _ => {}
         }
-        walk_toward(world, to, near, dt * run.speed, run.speed >= HURRY);
+        if !there {
+            let near = if room.is_some() { 0.3 } else { near };
+            walk_toward(world, to, near, dt * run.speed, run.speed >= HURRY);
+        }
         return;
     }
     run.scene_mark = None;
@@ -1483,7 +1503,7 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
             };
             let at = pos_of(world, p).unwrap_or_default();
             let left = flat(to - at).length();
-            if left <= *near {
+            if arrived(world, p, at, to, *near) {
                 return Going::Done;
             }
             if left > FAR_M {
@@ -1809,6 +1829,17 @@ fn flat(v: DVec3) -> DVec3 {
     DVec3::new(v.x, 0.0, v.z)
 }
 
+/// Farther above or below than this, a place near as the crow flies is on another floor (the
+/// rat in the cellar under the player's feet).
+const LEVEL_M: f64 = 1.8;
+
+/// Whether player `p`, its body's middle at `at`, is within `near` of `to` (where feet go) and
+/// on its floor.
+fn arrived(world: &World, p: Entity, at: DVec3, to: DVec3, near: f64) -> bool {
+    let feet = at.y - crate::quest_world::lift_of(world, p);
+    flat(to - at).length() <= near && (to.y - feet).abs() < LEVEL_M
+}
+
 /// Puts the player a little short of `to`.
 fn put_near(world: &mut World, to: DVec3, near: f64) {
     let Some(p) = player(world) else {
@@ -2064,7 +2095,8 @@ fn drive_conversations(world: &mut World, run: &mut LiveRun) -> Option<(DVec3, f
         .unwrap_or_default();
     let live: HashSet<u64> = runs.iter().map(|x| x.id).collect();
     run.timers.retain(|id, _| live.contains(id));
-    let mut walk = None;
+    run.scene_room = None;
+    let mut walk: Option<(DVec3, f64, bool)> = None;
     for r in runs {
         // The talk just started, once it shows: its planned picks.
         let started = run
@@ -2132,12 +2164,18 @@ fn drive_conversations(world: &mut World, run: &mut LiveRun) -> Option<(DVec3, f
                     walk = pos_of(world, e).map(|p| (p, 4.0, false));
                 }
             }
-            "until" if !r.near.is_empty() && walk.is_none() => {
+            // A scene holding for the player goes before a line waiting for earshot.
+            "until" if !r.near.is_empty() && !walk.is_some_and(|w| w.2) => {
                 let near = (r.near_m * 0.7).max(0.5);
                 let quest = run.quest.clone();
                 // `<<wait_near player ...>>` is the scene asking the player over (Kit's "come
                 // here", the innkeeper's "follow me"): always gone to.
                 walk = crate::quest_play::where_is(world, &quest, &r.near).map(|p| (p, near, true));
+                // A room of that name: the scene counts the player there once inside it.
+                run.scene_room = world
+                    .get_resource::<engine_world::Indoors>()
+                    .and_then(|i| i.room(&r.near))
+                    .map(|_| r.near.clone());
                 if run.asked_seen.insert(format!("{}:{}", r.id, r.near)) {
                     run.note(
                         "note",
