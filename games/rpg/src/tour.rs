@@ -679,25 +679,6 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: None,
         },
-        Step {
-            name: "50_fold_dog_morning",
-            // Eight in the morning: the farm dog lets the flock out through the field gate in
-            // the fold's south wall and onto the grass, seen from the pasture.
-            enter: |w| {
-                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
-                to_hour(w, 8.02);
-                at_place_pitched(
-                    w,
-                    crate::sheepfold::FOLD,
-                    [9.0, 0.0, 13.0],
-                    [-0.68, 0.0, -0.73],
-                    5.5,
-                    -0.28,
-                );
-            },
-            frames: 160,
-            check: None,
-        },
         // The farm's page again, on the West End: the lane, its houses, the smithy and the
         // shrine by name.
         Step {
@@ -855,6 +836,36 @@ fn steps() -> Vec<Step> {
             frames: 20,
             check: None,
         },
+        Step {
+            name: "60_fold_dog_morning",
+            // Eight in the morning: the farm dog lets the flock out through the field gate in
+            // the fold's south wall and drives it down to the pasture, seen from the west with
+            // the gate on the left and the pasture on the right. The dawn's wolves (step 29 and
+            // the quest's) are gone by now.
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let wolves: Vec<Entity> = w
+                    .query::<(Entity, &engine_npc::wildlife::Animal)>()
+                    .iter(w)
+                    .filter(|(_, a)| a.species == engine_npc::wildlife::Species::Wolf)
+                    .map(|(e, _)| e)
+                    .collect();
+                for e in wolves {
+                    w.despawn(e);
+                }
+                to_hour(w, 8.1);
+                at_place_pitched(
+                    w,
+                    crate::sheepfold::FOLD,
+                    [-10.0, 0.0, 22.0],
+                    [1.0, 0.0, -0.45],
+                    7.5,
+                    -0.16,
+                );
+            },
+            frames: 200,
+            check: None,
+        },
     ]
 }
 
@@ -922,9 +933,24 @@ fn sight_shown(w: &mut World, ours: bool) {
     }
 }
 
+/// Closes the menus a step before left open (the gilt pause menu, a map, a book): an open menu
+/// stops game time, and with it the sun and sky (they move in FixedUpdate) and everyone's
+/// steps, while waits still move the clock. A step that sets the hour wants the world running.
+fn close_menus(w: &mut World) {
+    let open: Vec<Entity> = engine_ui::screens::open_screens(w)
+        .into_iter()
+        .filter(|(key, _, _, modal)| *modal && key != "rpg_hud" && key != "hud")
+        .map(|(_, e, _, _)| e)
+        .collect();
+    for e in open {
+        engine_ui::screens::close_screen(w, e, true);
+    }
+}
+
 /// On to `hour` today, or tomorrow if it has passed, as if waited: everyone is where their
 /// day puts them at once.
 fn to_hour(w: &mut World, hour: f64) {
+    close_menus(w);
     let Some(now) = w
         .get_resource::<engine::world::GameClock>()
         .map(|c| c.hour())
@@ -1204,6 +1230,26 @@ fn lamps_check(w: &mut World) {
         lines.push(format!(
             "hero's left hand at ({:.2}, {:.2}, {:.2})",
             p.x, p.y, p.z
+        ));
+    }
+    // The sky the shot stands under: the clock, the sun and the moon.
+    if let Some(c) = w.get_resource::<engine::world::GameClock>() {
+        lines.push(format!(
+            "clock day {} hour {:.2} day of year {:.1}",
+            c.day(),
+            c.hour(),
+            c.day_of_year()
+        ));
+    }
+    if let Some(l) = w.get_resource::<engine_weather::SkyLights>() {
+        lines.push(format!(
+            "sun {:.1} deg {:.0} lux; moon {:.1} deg {:.3} lux lit {:.2}; clouds dim {:.2}",
+            l.sun_elevation_deg,
+            l.sun_lux,
+            l.moon_dir.y.clamp(-1.0, 1.0).asin().to_degrees(),
+            l.moon_lux,
+            l.moon_lit,
+            l.cloud_dimming
         ));
     }
     let tour = w.resource::<Tour>().clone();

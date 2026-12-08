@@ -1002,6 +1002,10 @@ pub fn plant_trees(world: &mut World) {
             if (at[0] - fold.x).abs() < fx + 4.0 && (at[2] - fold.z).abs() < fz + 4.0 {
                 continue;
             }
+            // And the flock's way out to its pasture.
+            if crate::sheepfold::on_the_flocks_way(DVec3::from_array(at)) {
+                continue;
+            }
             let s = species[(n as usize * 7 + ring) % species.len()];
             let _ = engine::core::registry::call_api(
                 world,

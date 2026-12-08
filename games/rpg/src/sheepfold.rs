@@ -54,6 +54,17 @@ const PASTURE_RANGE: f32 = 13.0;
 /// field gate.
 const DOG_HOME: DVec3 = DVec3::new(30.0, 0.0, 6.0);
 
+/// Whether a point (the farm's frame) is on the flock's way out: the grass from the field gate
+/// to the pasture, and the pasture itself. The yard's trees keep off it.
+pub fn on_the_flocks_way(at: DVec3) -> bool {
+    let p = DVec2::new(at.x - FOLD.x, at.z - FOLD.z);
+    let gate = DVec2::new(FIELD_GATE_X, FOLD_HALF[1]);
+    let pasture = DVec2::new(f64::from(PASTURE[0]), f64::from(PASTURE[1]));
+    let along = pasture - gate;
+    let t = ((p - gate).dot(along) / along.length_squared()).clamp(0.0, 1.0);
+    p.distance(gate + along * t) < 5.0 || p.distance(pasture) < f64::from(PASTURE_RANGE) + 2.0
+}
+
 /// Where someone stands outside the gate looking in (the Valley hand's first morning starts
 /// here): feet in the world, and the way in.
 pub fn outside_gate(site: Site) -> (DVec3, Vec3) {
@@ -419,5 +430,17 @@ mod tests {
         for e in &sheep {
             assert_eq!(app.world.get::<Folded>(*e).map(|x| x.0), Some(f));
         }
+    }
+
+    /// The yard's trees keep off the grass from the field gate to the pasture and the pasture
+    /// itself, and nowhere else is held clear for the flock.
+    #[test]
+    fn the_flocks_way_runs_from_the_field_gate_to_the_pasture() {
+        let local = |x: f64, z: f64| FOLD + DVec3::new(x, 0.0, z);
+        assert!(on_the_flocks_way(local(FIELD_GATE_X, FOLD_HALF[1] + 1.0)));
+        assert!(on_the_flocks_way(local(3.6, 18.1)), "a tree stood here");
+        assert!(on_the_flocks_way(local(7.0, 30.0)));
+        assert!(!on_the_flocks_way(local(0.0, -12.0)), "north of the fold");
+        assert!(!on_the_flocks_way(DVec3::ZERO), "the yard");
     }
 }
