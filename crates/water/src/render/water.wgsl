@@ -1439,6 +1439,133 @@ fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
     return vec4<f32>(dir.x * far, lift, dir.y * far, over * front * whole_froth * broken);
 }
 
+// A tall wave about to break stands up and curls over. The solver's cells know the wave
+// before it breaks as a long low ramp (the shallow-water equations have no way to hold a wave
+// short and steep: they turn it straight into a bore), so from the moment its front slopes by
+// `CURL_FROM_SLOPE` the mesh draws the face steeper than the cells have it, each point pushed
+// the way the front faces by up to `CURL_STANDS` of how far it lies behind the foot, wholly
+// from `CURL_FULL_SLOPE`, and its crest drawn up to a peak (`CURL_PEAK` of its height). From
+// `CURL_LIP_FROM` the upper face is thrown out ahead as a lip (`CURL_THROW` wave heights at
+// most: measured jets land 2 to 3 heights ahead, Erinin et al. 2023, which this mesh cannot
+// hold) while the lower face hollows by `CURL_HOLLOW`; once the cells say it breaks the lip
+// falls to the foot (about 1.5 sqrt(H/g), a third of a second for a knee-high wave), and when
+// the white it leaves reaches a stride behind the crest the front is the roll of froth
+// `tumble_at` draws. Only a front as tall as one that tumbles, and only water that is deeper
+// behind the front than ahead of it (a sheet draining down the beach slopes too, with the
+// sand under it). `push`: x, lift, z, m; `glass`: how much of the face is still clear water;
+// `lip`: how white the falling lip's edge is.
+struct Curl {
+    push: vec3<f32>,
+    glass: f32,
+    lip: f32,
+};
+const CURL_LOOK_M: f32 = 0.5;
+const CURL_REACH_M: f32 = 2.2;
+const CURL_FROM_SLOPE: f32 = 0.07;
+const CURL_FULL_SLOPE: f32 = 0.24;
+const CURL_STANDS: f32 = 0.8;
+const CURL_PEAK: f32 = 0.25;
+const CURL_LIP_FROM: f32 = 0.2;
+const CURL_LIP_FULL: f32 = 0.42;
+const CURL_THROW: f32 = 1.3;
+const CURL_HOLLOW: f32 = 0.25;
+const CURL_TIP: f32 = 0.85;
+fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> Curl {
+    var out = Curl(vec3<f32>(0.0), 0.0, 0.0);
+    if (sw.w <= 0.0 || sw.depth < TUMBLE_FROM_M) { return out; }
+    let e = CURL_LOOK_M;
+    let xp = swash_at(rest + vec2<f32>(e, 0.0));
+    let xm = swash_at(rest - vec2<f32>(e, 0.0));
+    let zp = swash_at(rest + vec2<f32>(0.0, e));
+    let zm = swash_at(rest - vec2<f32>(0.0, e));
+    if (xp.w * xm.w * zp.w * zm.w <= 0.0) { return out; }
+    let grad = vec2<f32>(xp.level - xm.level, zp.level - zm.level) / (2.0 * e);
+    let heading = swash_flow(rest).xy / 1.5 - grad / CURL_FROM_SLOPE;
+    let sure = length(heading);
+    if (sure < 0.5) { return out; }
+    let dir = heading / sure;
+    let level = (2.0 * sw.level + xp.level + xm.level + zp.level + zm.level) / 6.0;
+    // Ahead: the foot (the lowest water within reach) and how deep it is there; behind: the
+    // crest. The steepest stretch between two looks is the front's slope.
+    var low = sw.level;
+    var low_depth = sw.depth;
+    var drop = 0.0;
+    var slope = length(grad);
+    var prev = sw.level;
+    var at = 0.0;
+    for (var i = 1; i <= 4; i++) {
+        let d = f32(i) * (0.21 + 0.085 * f32(i));
+        let t = swash_at(rest + dir * d);
+        if (t.w > 0.0) {
+            slope = max(slope, (prev - t.level) / (d - at));
+            prev = t.level;
+            at = d;
+            if (t.level < low) { low = t.level; low_depth = t.depth; }
+            drop += max(sw.level - t.level, 0.0);
+        }
+    }
+    let over = max(level - low - 0.03, 0.0);
+    if (over <= 0.0) { return out; }
+    var high = sw.level;
+    var high_depth = sw.depth;
+    var white_near = sw.foam;
+    var white_far = 0.0;
+    prev = sw.level;
+    at = 0.0;
+    for (var i = 1; i <= 4; i++) {
+        let d = f32(i) * (0.21 + 0.085 * f32(i));
+        let t = swash_at(rest - dir * d);
+        if (t.w > 0.0) {
+            slope = max(slope, (t.level - prev) / (d - at));
+            prev = t.level;
+            at = d;
+            if (t.level > high) { high = t.level; high_depth = t.depth; }
+            if (i == 1) { white_near = max(white_near, t.foam); }
+            if (i == 2 || i == 3) { white_far += 0.5 * t.foam; }
+        }
+    }
+    let whole = max(high - low, over);
+    let tall = smoothstep(TUMBLE_TALL_FROM_M, TUMBLE_TALL_FULL_M, min(whole, (high_depth - low_depth) * 1.2));
+    let unbroken = 1.0 - smoothstep(0.3, 0.7, 1.2 * white_far);
+    let stand = smoothstep(CURL_FROM_SLOPE, CURL_FULL_SLOPE, slope);
+    let live = tall * unbroken * stand;
+    if (live <= 0.0) { return out; }
+    let s = saturate(over / whole);
+    let front = saturate(drop / (4.0 * max(sw.level - low, 1e-3)) * 1.6);
+    // The lip goes over here sooner, there later (sections of a crest a few strides long).
+    let t = time_s();
+    let uneven = value_noise2(wp * 0.45 + vec2<f32>(t * 0.2, 7.3)) - 0.5;
+    let thrown = smoothstep(CURL_LIP_FROM, CURL_LIP_FULL, slope + 0.1 * uneven);
+    let fallen = smoothstep(0.08, 0.5, white_near * 1.2 + froth_at(rest).y + 0.15 * uneven) * thrown;
+    // The face stood up: each point moved toward the foot by a share of how far behind it
+    // the cells have it (its height over the foot, over the front's slope).
+    let behind = min(whole / max(slope, 0.05), CURL_REACH_M) * pow(s, 1.2);
+    var along = CURL_STANDS * stand * behind * far;
+    var lift = CURL_PEAK * stand * whole * s * s * s * far;
+    // The lip: thrown from just under the crest, the face under it drawn back.
+    let tip = smoothstep(0.4, CURL_TIP, s) * (1.0 - 0.5 * smoothstep(CURL_TIP, 1.0, s));
+    let belly = smoothstep(0.05, 0.35, s) * (1.0 - smoothstep(0.35, 0.7, s));
+    along += (CURL_THROW * (0.5 * thrown + 0.5 * fallen) * tip - CURL_HOLLOW * thrown * belly) * whole * holds;
+    let falls = smoothstep(0.5, CURL_TIP, s) * (1.0 - 0.75 * smoothstep(CURL_TIP, 1.0, s));
+    lift -= fallen * fallen * falls * over * holds;
+    out.push = vec3<f32>(dir.x * along, lift, dir.y * along) * front * live;
+    out.glass = saturate(stand * 2.0) * tall * unbroken * front * smoothstep(0.0, 0.2, s) * far;
+    out.lip = out.glass * smoothstep(0.6, CURL_TIP, s) * (1.0 - smoothstep(0.92, 1.0, s)) * smoothstep(0.2, 0.7, fallen) * holds;
+    return out;
+}
+
+// What a front does to a point of the mesh, the curl and the tumbling roll together (the roll
+// takes over as the curl goes): `xyz` push, `w` height over the foot where the froth is whole.
+struct Front {
+    push: vec4<f32>,
+    curl: vec2<f32>,
+};
+fn front_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> Front {
+    let c = curl_at(rest, wp, sw, holds, far);
+    let roll = tumble_at(rest, wp, sw) * vec4<f32>(holds, holds, holds, far) * (1.0 - c.glass);
+    return Front(roll + vec4<f32>(c.push, 0.0), vec2<f32>(c.glass, c.lip));
+}
+
 // Froth's big bubbles: the cell one stands in (m; it is 0.4 to 0.9 of that wide), how steep
 // its dome is, how much brighter its rim is than the froth round it, how much of the froth
 // its clear dome takes away, and how bright the sun's glint in it, as a share of the sun.
@@ -2317,6 +2444,9 @@ struct BodyOut {
     @location(10) tumble: vec3<f32>,
     // The pushed front's own facing there (zero where nothing is pushed).
     @location(11) faces: vec3<f32>,
+    // A wave curling over (`curl_at`): how much of its face is still clear water, and how
+    // white its falling lip's edge is.
+    @location(12) curl: vec2<f32>,
 };
 
 @vertex
@@ -2348,6 +2478,7 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
     var free = 0.0;
     var steep = 0.0;
     var tumble = vec4<f32>(0.0);
+    var curl = vec2<f32>(0.0);
     var faces = vec3<f32>(0.0);
     if (water.bodies[bi].look.w > 0.5) {
         y += ripple_at(rest).x;
@@ -2369,17 +2500,18 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
                 y += roller_at(rest, toe, sw) * holds * ROLL_STANDS;
             }
             let wp = tiling_pos(vec3<f32>(rest.x, y, rest.y)).xz;
-            let share = vec4<f32>(holds, holds, holds, far) * free;
-            tumble = tumble_at(rest, wp, sw) * share;
+            let here = front_at(rest, wp, sw, holds, far);
+            tumble = here.push * free;
+            curl = here.curl * free;
             // Its facing, from where the points a step away each way are pushed to (the
             // pixels can't tell it from the cells' slope: that is the ramp's).
-            if (tumble.w > 0.0) {
+            if (tumble.w + curl.x > 0.0) {
                 let e = max(spacing, water.g.swash2.y);
                 let sx = swash_at(rest + vec2<f32>(e, 0.0));
                 let sz = swash_at(rest + vec2<f32>(0.0, e));
                 if (sx.w > 0.0 && sz.w > 0.0) {
-                    let tx = tumble_at(rest + vec2<f32>(e, 0.0), wp + vec2<f32>(e, 0.0), sx) * share;
-                    let tz = tumble_at(rest + vec2<f32>(0.0, e), wp + vec2<f32>(0.0, e), sz) * share;
+                    let tx = front_at(rest + vec2<f32>(e, 0.0), wp + vec2<f32>(e, 0.0), sx, holds, far).push * free;
+                    let tz = front_at(rest + vec2<f32>(0.0, e), wp + vec2<f32>(0.0, e), sz, holds, far).push * free;
                     let px = vec3<f32>(e + tx.x - tumble.x, sx.level + tx.y - sw.level - tumble.y, tx.z - tumble.z);
                     let pz = vec3<f32>(tz.x - tumble.x, sz.level + tz.y - sw.level - tumble.y, e + tz.z - tumble.z);
                     faces = normalize(cross(pz, px));
@@ -2391,6 +2523,7 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
     out.steep = steep;
     out.tumble = tumble.xzw;
     out.faces = faces;
+    out.curl = curl;
     out.rel = vec3<f32>(rest.x + w.offset.x + tumble.x, y + tumble.y, rest.y + w.offset.z + tumble.z);
     // The fine waves near the camera, where the grid is fine enough to hold them.
     let bd = water.bodies[bi].detail;
@@ -2569,7 +2702,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         if (dot(in.faces, in.faces) > 0.25) {
             let facing = abs(dot(normalize(in.rel), normalize(in.faces)));
             face_pixel = min(footprint(in.rel).across / sqrt(max(facing, 0.03)), pixel);
-            n = normalize(mix(n, normalize(in.faces) + vec3<f32>(-g.x, 0.0, -g.y) * keep, smoothstep(0.0, TUMBLE_FACES_M, in.tumble.z)));
+            n = normalize(mix(n, normalize(in.faces) + vec3<f32>(-g.x, 0.0, -g.y) * keep, max(smoothstep(0.0, TUMBLE_FACES_M, in.tumble.z), saturate(in.curl.x * 2.0))));
         }
         // The swash's foam is a thin film riding sheets of water centimeters deep: lace
         // and streaks, never a white sheet, however much the bores have churned (a sheet
@@ -2614,6 +2747,9 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // triangle's facing, which drew the mesh itself as a grid of white dots.)
         let steep = max(length(ss), in.steep);
         foam += sw.w * smoothstep(STEEP_FROM, STEEP_FULL, steep) * 0.9 + tumbling;
+        // A wave curling over is clear water on its face, however steep it stands, and
+        // white only along the edge of its falling lip.
+        foam = foam * (1.0 - in.curl.x) + in.curl.y * 1.2;
     }
     var color: vec3<f32>;
     // Seen from below when the camera is under the water (at the waterline, where it is).
