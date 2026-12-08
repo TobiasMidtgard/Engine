@@ -292,7 +292,10 @@ impl Spray {
             }
             // The hardest breaking leaves a haze of fine drops over the water.
             let hazy = (s.energy - 0.7).max(0.0) + 0.6 * wall * s.energy;
-            if self.rng.f32() < hazy * 2.2 * gap * thin {
+            // (Where a wave's lip lands it is a cloud of them.)
+            let puffs = (hazy * 2.2 * gap * thin).min(3.0);
+            let puffs = puffs.floor() as usize + usize::from(self.rng.f32() < puffs.fract());
+            for _ in 0..puffs {
                 let r = &mut self.rng;
                 self.drops.push(Drop {
                     at: s.at + Vec3::new(r.range(-0.4, 0.4), 0.25, r.range(-0.4, 0.4)).as_dvec3(),

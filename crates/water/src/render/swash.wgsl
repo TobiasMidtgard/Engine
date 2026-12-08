@@ -902,12 +902,12 @@ const LAND_PEAK: f32 = 1.35;
 const LAND_AFTER: f32 = 2.35;
 const LAND_AHEAD: f32 = 0.75;
 const LAND_SPRAY_S: f32 = 0.2;
-const LAND_ENERGY: f32 = 5.0;
+const LAND_ENERGY: f32 = 14.0;
 const LAND_WALL: f32 = 0.5;
 const LAND_AGAIN: f32 = 1.4;
 const LAND_AGAIN_AHEAD: f32 = 0.9;
-const LAND_FROM_M: f32 = 0.35;
-const LAND_FULL_M: f32 = 0.7;
+const LAND_FROM_M: f32 = 0.25;
+const LAND_FULL_M: f32 = 0.5;
 const LAND_FOOT_M: f32 = 0.35;
 
 // The water at a place between cells (`p` in cells): its level, depth and foam (0..1), over

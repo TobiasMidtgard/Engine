@@ -1511,10 +1511,10 @@ const CURL_ROLL: f32 = 1.3;
 const CURL_ROLL_BACK: f32 = 0.55;
 const CURL_CREST_S: f32 = 0.9;
 const CURL_BURSTS_S: f32 = 0.3;
-const CURL_ROLL_LUMPS: f32 = 0.42;
+const CURL_ROLL_LUMPS: f32 = 0.36;
 // What is thrown up stands this much taller and lower along the crest (of its height, each
 // way), in jets.
-const CURL_JETS: f32 = 0.9;
+const CURL_JETS: f32 = 0.6;
 // How much more of the sun comes through a curling wave than through a sea wave's crest.
 const CURL_GLOW: f32 = 4.0;
 const CURL_G: f32 = 9.81;
@@ -1670,16 +1670,17 @@ fn front_point(b: Breaker, s: Splash, q: f32, a: f32) -> vec4<f32> {
 // How much taller than its measure the white water stands at a place along the crest (m
 // along it), `jets` more uneven while it is being thrown up.
 fn splash_uneven(crest_way: f32, t: f32, jets: f32) -> f32 {
-    let heave = fbm2(vec2<f32>(crest_way * 0.9, t * 0.9), 2) / 0.75 - 0.5;
-    let jet = fbm2(vec2<f32>(crest_way * 3.3, t * 1.6 + 5.0), 2) / 0.75 - 0.5;
-    return 1.0 + 0.35 * heave + jets * jet;
+    let heave = fbm2(vec2<f32>(crest_way * 0.6, t * 0.8), 2) / 0.75 - 0.5;
+    let jet = value_noise2(vec2<f32>(crest_way * 1.5, t * 1.6 + 5.0)) - 0.5;
+    return 1.0 + 0.5 * heave + jets * jet;
 }
-// The lumps of froth on it, -0.5..0.5: billows two hands wide that roll forward over its
-// top and down its front, and smaller ones on them.
+// The lumps of froth on it, -0.5..0.5: billows that lie along the crest, longer than they
+// are tall, and roll forward over its top and down its front, with smaller ones on them.
+// (None finer than the mesh can hold: lumps a hand wide stood as a fence of spikes.)
 fn roll_lumps(crest_way: f32, round_it: f32, t: f32) -> f32 {
-    let big = fbm2(vec2<f32>(crest_way * 1.9, round_it * 3.2 + t * 1.5), 2) / 0.75 - 0.5;
-    let small = fbm2(vec2<f32>(crest_way * 6.5 + 3.0, round_it * 9.0 + t * 2.6), 2) / 0.75 - 0.5;
-    return big + 0.3 * small;
+    let big = value_noise2(vec2<f32>(crest_way * 1.3, round_it * 5.5 + t * 1.5)) - 0.5;
+    let small = value_noise2(vec2<f32>(crest_way * 3.4 + 3.0, round_it * 13.0 + t * 2.6)) - 0.5;
+    return big + 0.35 * small;
 }
 fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, under: f32) -> Curl {
     var out = Curl(vec3<f32>(0.0), 0.0, 0.0, 0.0, 0.0, vec3<f32>(0.0));
