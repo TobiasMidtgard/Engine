@@ -1,12 +1,10 @@
 //! The sheepfold east of the farm: a drystone pen 14 by 11 m with its gate toward the yard,
 //! the farm's ten sheep in it, and the wolves the Valley opening sends at dawn.
 //!
-//! The farm's dog lets the flock out to the grass south-east of the fold at eight in the morning
-//! (after the Valley hand's dawn at the fold) and brings it back in at half past four, while
-//! there is still light, through the field gate in the fold's south wall (the NPC module's
-//! droves: [`FoldDog`], [`FoldGate`]). The dog keeps east of the pasture, so in the afternoon
-//! it comes at the flock from beyond and drives it back to the gate without having to run round
-//! between the flock and the fold's walls. At dawn the flock is penned.
+//! The farm's dog takes the flock out to the open grass south of the fold at eight in the
+//! morning (after the Valley hand's dawn at the fold) and brings it back in at half past four,
+//! while there is still light, through the field gate in the fold's south wall (the NPC
+//! module's droves: [`FoldDog`], [`FoldGate`]). At dawn the flock is penned.
 //!
 //! The raid itself is the NPC module's (`engine_npc::raid`): a pack of [`Raider`]s approaches,
 //! circles, strikes (feinting at whoever guards the fold) and drags a sheep off toward the
@@ -44,18 +42,17 @@ const GATE: f64 = 2.6;
 /// (the fold's frame, x) and how wide it is.
 const FIELD_GATE_X: f64 = 2.0;
 const FIELD_GATE: f64 = 3.2;
-/// The pasture, in the fold's frame (x, z): the open grass south-east of the fold, away from the
-/// yard. The flock spreads out to it from the field gate (away from the dog waiting beside the
-/// gate), so the dog never has to run round them past the walls.
-pub const PASTURE: [f32; 2] = [17.0, 8.0];
+/// The pasture, in the fold's frame (x, z): the open grass south of the fold, away from the yard.
+/// The dog runs round the fold's walls (never into them) to get behind the flock.
+pub const PASTURE: [f32; 2] = [7.0, 30.0];
 /// The dog lets the flock out at this hour and brings it in at this one (game clock).
 const OUT_HOUR: f64 = 8.0;
 const IN_HOUR: f64 = 16.5;
 /// How far the flock roams at pasture, m.
 const PASTURE_RANGE: f32 = 13.0;
-/// Where the dog keeps when it isn't driving the flock (the farm's frame): out in the field east
-/// of the pasture, beyond the flock from the fold.
-const DOG_HOME: DVec3 = DVec3::new(50.5, 0.0, 4.0);
+/// Where the dog keeps when it isn't driving the flock (the farm's frame): in the field by the
+/// field gate.
+const DOG_HOME: DVec3 = DVec3::new(30.0, 0.0, 6.0);
 
 /// Where someone stands outside the gate looking in (the Valley hand's first morning starts
 /// here): feet in the world, and the way in.
