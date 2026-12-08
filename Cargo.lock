@@ -129,6 +129,7 @@ version = "0.1.0"
 dependencies = [
  "engine_continent",
  "engine_core",
+ "engine_foliage",
  "engine_render",
  "engine_space",
  "engine_terrain",
