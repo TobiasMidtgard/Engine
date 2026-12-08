@@ -1,20 +1,20 @@
-//! Probe GI (`RenderSettings::probe_gi`): a closed room keeps the noon sky out, a sunlit patch
-//! on the floor lights the room around it, a torch's light bounces off the walls of its room at
-//! night, and none of it leaks through a wall into the room next door; an indoor volume's closed
-//! faces stop the probes' rays where no mesh does (rock drawn by another feature); a mirror
-//! reflects what is behind the camera through world reflections; and walking with a budget
-//! smaller than a plane of probes never starts them all over. On a GPU that holds the frame's
-//! ray scene (lavapipe does) the rays trace it (`trial_cut_more::RAY_WORLD`, the one part of the
-//! ray-traced lighting on here), and a large mesh is in it within a few frames, its structure
-//! compacted; elsewhere they walk the probes' own scene in software. The software walk's gather
-//! is tested on that walk alone: meshes far from the probe grid are not built for its rays, a
-//! still scene isn't gathered again every frame, moving entities far from the grid don't gather
-//! it again, a near one moving updates only its own instance and the rays see it where it went,
-//! a large mesh builds on a worker before the rays see it, and a world shift moves the gather
-//! without reading every entity again (tests/ray_scene.rs holds the frame's ray scene to the
-//! same, and its pictures to the software walk's). With `trial_cut_more::RAY_PROBES` on the
-//! frame's ray scene a change of light reaches the probes four times sooner and the probes
-//! inside the ground sleep. Needs a GPU or lavapipe; passes with a note when neither is
+//! Probe GI (`RenderSettings::probe_gi`): a closed room keeps the noon sky out, a sunlit patch on
+//! the floor lights the room around it, a torch's light bounces off the walls of its room at night,
+//! and none of it leaks through a wall into the room next door; an indoor volume's closed faces
+//! stop the probes' rays where no mesh does (rock drawn by another feature); a mirror reflects what
+//! is behind the camera through world reflections; and walking with a budget smaller than a plane
+//! of probes never starts them all over. On a GPU that holds the frame's ray scene (lavapipe does)
+//! the rays trace it (`trial_cut_more::RAY_WORLD`, the one part of the ray-traced lighting on
+//! here), and a large mesh is in it within a few frames, its structure compacted; elsewhere they
+//! walk the probes' own scene in software. The software walk's gather is tested on that walk alone:
+//! meshes far from the probe grid are not built for its rays, a still scene isn't gathered again
+//! every frame, moving entities far from the grid don't gather it again, a near one moving updates
+//! only its own instance and the rays see it where it went, a large mesh builds on a worker before
+//! the rays see it, and a world shift moves the gather without reading every entity again
+//! (tests/ray_scene.rs holds the frame's ray scene to the same, and its pictures to the software
+//! walk's). With `trial_cut_more::RAY_PROBES` on the frame's ray scene a change of light reaches
+//! the probes four times sooner and the probes inside the ground sleep. Hair indoors takes the
+//! probes' light as the walls do. Needs a GPU or lavapipe; passes with a note when neither is
 //! available.
 
 use engine_core::prelude::*;
@@ -1458,5 +1458,96 @@ fn probes_inside_the_ground_sleep() {
         share <= APART_SHARE && most <= APART_MOST && mean <= APART_MEAN,
         "the sleeping probes changed the picture: {share:.4} apart, at most {most}, mean \
          {mean:.2}"
+    );
+}
+
+/// A curtain of fair hair 18 cm wide hanging 20 cm (as tests/strands.rs has it).
+fn hair_curtain() -> engine_render::StrandGroom {
+    let points = 10u32;
+    let mut g = engine_render::StrandGroom {
+        points_per: points,
+        ..Default::default()
+    };
+    let mut seed = 12345u32;
+    let mut rand = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as f32 / u32::MAX as f32
+    };
+    for _ in 0..3000 {
+        let x = (rand() + rand() - 1.0) * 0.09;
+        let z = (rand() - 0.5) * 0.01;
+        for j in 0..points {
+            let t = j as f32 / (points - 1) as f32;
+            g.points.push([x, 0.1 - 0.2 * t, z, 4e-5 * (1.0 - 0.6 * t)]);
+        }
+        g.roots.push([0.55, 0.42, 0.25, rand()]);
+    }
+    g
+}
+
+#[test]
+fn hair_indoors_takes_the_probes_light_as_the_walls_do() {
+    // The room lit through a small skylight, its volume open there: the guess lights all
+    // within 4 m of the opening as if under the sky, the probes find the room far darker.
+    // Hair in it, 60 cm before the eye, must follow the walls' light, not the guess (in a
+    // cellar it shone cold white with the sky by the stair hole while the walls round it
+    // took the candles' amber).
+    let scene = |probes: bool| {
+        let mut app = app(probes);
+        let groom = app
+            .world
+            .resource_mut::<engine_assets::Assets<engine_render::StrandGroom>>()
+            .add(hair_curtain());
+        let w = &mut app.world;
+        room(w, DVec3::ZERO, 0.7, 0.5, Some((0.6, 0.0)));
+        ground(w);
+        sun(w, 110_000.0, DVec3::new(0.3, -1.0, 0.4));
+        w.spawn((
+            Transform::from_xyz(0.0, HEIGHT * 0.5, 0.0),
+            SkyLightVolume::new([HALF as f32, HEIGHT as f32 * 0.5 + 0.2, HALF as f32])
+                .open(BoxFace::PosY)
+                .with_opening([-0.3, -0.3], [0.3, 0.3]),
+        ));
+        w.spawn((
+            Transform::from_xyz(0.0, 1.4, 1.8),
+            engine_render::StrandInstance::new(groom),
+        ));
+        camera(
+            w,
+            DVec3::new(0.0, 1.4, 2.4),
+            DVec3::new(0.0, 1.4, -3.0),
+            12.0,
+        );
+        app
+    };
+    const HAIR: [f32; 4] = [0.47, 0.42, 0.53, 0.58];
+    const WALL: [f32; 4] = [0.7, 0.3, 0.85, 0.6];
+    let mut lit = Vec::new();
+    for probes in [false, true] {
+        let mut app = scene(probes);
+        app.update_n(16);
+        if app.world.get_resource::<RenderDisabled>().is_some() {
+            eprintln!("skipping: no GPU");
+            return;
+        }
+        let name = if probes { "hair_probes" } else { "hair_guess" };
+        let hair = brightness(&mut app, &format!("{name}.png"), HAIR);
+        let wall = brightness(&mut app, &format!("{name}_wall.png"), WALL);
+        eprintln!("{name}: hair {hair:.1}, wall {wall:.1}");
+        lit.push((hair, wall));
+    }
+    let (hair, wall) = (lit[1].0 / lit[0].0, lit[1].1 / lit[0].1);
+    eprintln!("with the probes: hair x{hair:.2}, wall x{wall:.2}");
+    assert!(
+        wall < 0.7,
+        "the probes should find the walls darker than the guess: x{wall:.2}"
+    );
+    // (Not to the same factor: the hair hangs in the room's air, nearer its back, and takes
+    // no reflection of the sky off a smooth face. Taking the guess, it kept x1.)
+    assert!(
+        hair < 0.6 && (hair / wall).ln().abs() < 2f32.ln(),
+        "the hair should follow the walls' light: x{hair:.2} against x{wall:.2}"
     );
 }

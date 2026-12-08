@@ -465,14 +465,26 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, cr
     }
     let sky_vis = sky_visibility(rel, nc);
     let fill = frame.ambient.rgb;
-    let sky = (sky_ambient_covered(nc, sky_vis) - fill) * sky_vis + fill;
+    var sky = (sky_ambient_covered(nc, sky_vis) - fill) * sky_vis + fill;
+    // Where the probes cover, their light instead, as the surfaces take it (`shade_surface`):
+    // indoors the sky through the openings and the light bounced off the room. With the
+    // guess alone, hair in a cellar shone cold white with the sky by its stair hole while the
+    // walls round it took the candles' amber.
+    var mirror_scale = 1.0;
+    let probes = probe_gi(rel, nc, v);
+    let probe_share = probes.a * frame.gi_size.w;
+    if (probe_share > 0.0) {
+        let probe_sky = probes.rgb * INV_PI + fill;
+        mirror_scale = mix(1.0, saturate(luminance(probe_sky) / max(luminance(sky), 1e-6)), probe_share);
+        sky = mix(sky, probe_sky, probe_share);
+    }
     let ao = occ * caps.y * (1.0 - CRIMP_HOLLOW * crimp.hollow);
     // Sky light reaching into the hair has passed through fibres on the way, taking their color
     // (blonde goes amber in its depths, not grey-green).
     let sky_tint = pow(base / max(max(base.r, base.g), max(base.b, 1e-4)), vec3<f32>(min(0.6 * tau_sky, 3.0)));
     color += base * sky * ao * sky_tint * (0.4 + 0.5 * scatter);
     // The sky's sheen along the fibres.
-    let env = hair_mirror(ts, v) * sky_vis + fill * HAIR_F0;
+    let env = hair_mirror(ts, v) * (sky_vis * mirror_scale) + fill * HAIR_F0;
     color += env * sheen.rgb * (glint.z * ao * (1.0 + WET_MIRRORS * wet));
     return apply_fog(pre_expose(color), rel);
 }
