@@ -85,7 +85,7 @@ struct WaterUniform {
 @group(1) @binding(13) var swash_b: texture_2d<f32>;
 @group(1) @binding(15) var swash_c: texture_2d<f32>;        // what breaking leaves: air under the surface, breaking now, sand stirred up, the wall's share
 @group(1) @binding(16) var swash_d: texture_2d<f32>;        // how the swash moves: velocity x, z (m/s), two waves closing on each other (m/s)
-@group(1) @binding(17) var swash_e: texture_2d<f32>;        // a front about to break (`front_find` in swash.wgsl): its foot's level (m over the datum), its height, its face's length (m), how long ago it broke 0..1, each times `swash_f.w`
+@group(1) @binding(17) var swash_e: texture_2d<f32>;        // a front about to break (`front_find` in swash.wgsl): the white it left well behind its crest 0..1 (it broke a while ago), its height, its face's length (m), the white it left just behind its crest (it has just broken), each times `swash_f.w`
 @group(1) @binding(18) var swash_f: texture_2d<f32>;        // the way it faces (x, z) and how near its crest (1 on the face, falling off behind), each times w; w: how much of one is there
 @group(1) @binding(14) var trail_tex: texture_2d<f32>;       // foam and bubbles the ripple grid's wakes left, 4 times wider        // what its sand remembers: sheen, damp, mark, bed (m over the datum)
 
@@ -1474,8 +1474,8 @@ const CURL_STANDS: f32 = 0.85;
 const CURL_MOST_M: f32 = 3.0;
 const CURL_BACK_M: f32 = 1.4;
 const CURL_PEAK: f32 = 0.3;
-const CURL_LIP_FROM: f32 = 0.14;
-const CURL_LIP_FULL: f32 = 0.26;
+const CURL_LIP_FROM: f32 = 0.09;
+const CURL_LIP_FULL: f32 = 0.2;
 const CURL_THROW: f32 = 1.3;
 // The lip: this much of the water behind the crest, m, bent over by this much at its edge
 // (radians) when it has landed.
@@ -1509,11 +1509,12 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let t = time_s();
     let uneven = value_noise2(wp * 0.45 + vec2<f32>(t * 0.2, 7.3)) - 0.5;
     let age = e.w + 0.1 * uneven;
+    let old = e.x + 0.1 * uneven;
     let short = 1.0 - smoothstep(CURL_ROLLS_FULL_M, CURL_ROLLS_FROM_M, long);
-    let wall = saturate(f.w * 2.0) * grid_fade(uv) * sw.w * stand * (1.0 - smoothstep(0.3, 0.6, age) * short);
+    let wall = saturate(f.w * 2.0) * grid_fade(uv) * sw.w * stand * (1.0 - smoothstep(0.25, 0.6, old) * short);
     if (wall <= 0.0) { return out; }
-    let thrown = smoothstep(CURL_LIP_FROM, CURL_LIP_FULL, slope + 0.03 * uneven);
-    let fallen = smoothstep(0.05, 0.45, age) * thrown;
+    let thrown = smoothstep(CURL_LIP_FROM, CURL_LIP_FULL, slope + 0.05 * uneven);
+    let fallen = smoothstep(0.05, 0.6, age + old) * thrown;
     // Up the face: 0 at the foot, 1 at the crest; and behind the crest, 0 to 1 where the
     // front ends.
     let u = min(d / long, 1.0);
@@ -1547,7 +1548,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     out.push = vec3<f32>(dir.x * along, lift, dir.y * along) * wall;
     out.wall = wall;
     let on = smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(0.1, 0.6, back)) * wall * far;
-    let clear = 1.0 - smoothstep(0.12, 0.45, age);
+    let clear = 1.0 - smoothstep(0.3, 0.7, age + old);
     // The lip's edge is white from the moment it is thrown, the whole of it once it lands.
     out.lip = on * (0.5 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.8, 1.0, sheet) + fallen * fallen * smoothstep(0.15, 0.5, sheet)) * holds;
     out.glass = on * clear;

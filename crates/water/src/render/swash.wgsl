@@ -45,7 +45,7 @@ struct Params {
 @group(0) @binding(17) var<storage, read_write> froth: array<vec4<f32>>; // air under the surface, breaking now, sand stirred up, unused
 @group(0) @binding(18) var out_c: texture_storage_2d<rgba16float, write>; // the same, for the water shader
 @group(0) @binding(19) var out_d: texture_storage_2d<rgba16float, write>; // how the sheet moves: velocity x, z (m/s), two waves closing on each other (m/s), the still level there (m over the datum; NONE: no lake's)
-@group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, two: a front about to break as the cell finds it (`front_find`): (its foot's level, its height, its face's length in m, how long ago it broke 0..1), (the way it faces x, z; how far behind its foot the cell lies, m; how much it counts)
+@group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, two: a front about to break as the cell finds it (`front_find`): (the white it left 1.3 and 1.9 m behind its crest 0..1, its height, its face's length in m, the white it left 0.45 and 0.9 m behind its crest), (the way it faces x, z; how far behind its foot the cell lies, m; how much it counts)
 @group(0) @binding(21) var out_e: texture_storage_2d<rgba16float, write>; // the same spread over the cells round each (`front_spread`), each times how much it counts, for the water shader
 @group(0) @binding(22) var out_f: texture_storage_2d<rgba16float, write>;
 
@@ -859,10 +859,11 @@ fn shift_in(@builtin(global_invocation_id) id: vec3<u32>) {
 // water.wgsl; these equations hold such a wave as a long low ramp until it is a bore). Each
 // cell looks along the line the front faces, cell by cell, for the front's foot (the lowest
 // water ahead) and crest (the highest behind), and writes what every point of that cut
-// through the front has in common: the foot's level, the front's height, the length of its
-// face (between an eighth of the height over the foot and an eighth under the crest), and how
-// long ago it broke (the white the cells have left half a meter and a meter behind the crest:
-// it stays about where it was made, and the front runs on from it). `front_spread` then
+// through the front has in common: the front's height, the length of its face (between an
+// eighth of the height over the foot and an eighth under the crest), and how long ago it
+// broke, twice (the white the cells have left half a meter and a meter behind the crest, and
+// a meter and two behind: it stays about where it was made, and the front runs on from it);
+// and how far behind the foot the cell itself lies. `front_spread` then
 // averages these over the cells round each: found by each point of the water's mesh for
 // itself, from a few looks, they differed from one point to the next by a hand, and the face
 // stood in terraces and teeth (2026-12-08).
@@ -1002,7 +1003,10 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     let wa = front_water(crest_at - dir * (0.45 / cell));
     let wb = front_water(crest_at - dir * (0.9 / cell));
     let age = 0.6 * (wa.z * wa.w + wb.z * wb.w);
-    fronts[2u * k] = vec4<f32>(low, whole, long, age);
+    let wc = front_water(crest_at - dir * (1.3 / cell));
+    let wd = front_water(crest_at - dir * (1.9 / cell));
+    let old = 0.6 * (wc.z * wc.w + wd.z * wd.w);
+    fronts[2u * k] = vec4<f32>(old, whole, long, age);
     fronts[2u * k + 1u] = vec4<f32>(dir, to_foot * cell, counts);
 }
 
