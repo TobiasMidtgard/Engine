@@ -40,6 +40,8 @@ pub enum Tool {
     Scatter,
     /// Measure distances (see `measure`).
     Measure,
+    /// Build towns from kit pieces (see `town`).
+    Build,
 }
 
 /// A panel in the dock.
@@ -226,6 +228,8 @@ pub struct Editor {
     pub import_materials: Vec<crate::remap::FileMaterial>,
     /// The scatter brush's settings and stroke.
     pub scatter: crate::scatter::Scatter,
+    /// The city builder's settings and ghost.
+    pub build: crate::town::BuildTool,
     /// What each model file holds (the Content panel's hover preview), by asset key.
     pub model_info: HashMap<String, String>,
     /// The Content panel's import path.
@@ -326,6 +330,7 @@ impl Editor {
             import_edit: None,
             import_materials: Vec::new(),
             scatter: crate::scatter::Scatter::default(),
+            build: crate::town::BuildTool::default(),
             model_info: HashMap::new(),
             file_drops: Vec::new(),
         }

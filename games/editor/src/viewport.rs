@@ -332,7 +332,8 @@ pub fn scene_view(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     if editor.grid && !editor.game_view && active {
         draw_grid(world, &view);
     }
-    let icons = if editor.icons && !editor.game_view {
+    // Building hides the icons: every kit piece's root would get one.
+    let icons = if editor.icons && !editor.game_view && editor.tool != Tool::Build {
         draw_icons(&painter, world, editor, &view)
     } else {
         Vec::new()
@@ -360,6 +361,21 @@ pub fn scene_view(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     if editor.tool == Tool::Measure {
         if !alt {
             crate::measure::brush(ui, world, editor, &view, &response);
+        }
+        overlays(ui, world, editor, rect);
+        return;
+    }
+    if editor.tool != Tool::Build {
+        crate::town::clear_ghost(world, &mut editor.build);
+        editor.build.hover = None;
+    }
+    crate::town::update_cutaway(world, editor);
+    if editor.tool == Tool::Build {
+        if !alt {
+            crate::town::brush(ui, world, editor, &view, &response);
+        }
+        if active {
+            crate::town_ui::labels(&painter, world, editor, &view);
         }
         overlays(ui, world, editor, rect);
         return;
@@ -534,7 +550,7 @@ struct GizmoTarget {
 /// Run the transform gizmo; true while it is being used.
 fn gizmo(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, view: &ViewInfo) -> bool {
     let modes: EnumSet<GizmoMode> = match editor.tool {
-        Tool::Select | Tool::Sculpt | Tool::Scatter | Tool::Measure => return false,
+        Tool::Select | Tool::Sculpt | Tool::Scatter | Tool::Measure | Tool::Build => return false,
         Tool::Move => GizmoMode::all_translate(),
         Tool::Rotate => GizmoMode::all_rotate(),
         Tool::Scale => GizmoMode::all_scale(),
@@ -976,6 +992,11 @@ fn overlays(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, pane: egu
                                 "📐",
                                 "Measure: drag between two points; ends snap to corners (M)",
                             ),
+                            (
+                                Tool::Build,
+                                "🏠",
+                                "Build towns: walls, roofs, furniture, homes and work places (B)",
+                            ),
                         ] {
                             let on = editor.tool == tool;
                             if ui
@@ -1090,6 +1111,35 @@ fn overlays(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, pane: egu
                         ui.set_max_width(300.0);
                         ui.label(egui::RichText::new("🌄 Landscape").strong());
                         crate::landscape::panel(ui, world, editor);
+                    });
+            });
+    }
+    if editor.tool == Tool::Build {
+        egui::Area::new(egui::Id::new("build palette"))
+            .fixed_pos(rect.min + egui::vec2(8.0, 46.0))
+            .order(egui::Order::Middle)
+            .show(&ctx, |ui| {
+                egui::Frame::new()
+                    .fill(egui::Color32::from_rgba_unmultiplied(22, 23, 26, 235))
+                    .corner_radius(5)
+                    .inner_margin(egui::Margin::same(8))
+                    .show(ui, |ui| {
+                        ui.set_max_width(330.0);
+                        ui.label(egui::RichText::new("🏠 Build").strong());
+                        crate::town_ui::palette(ui, world, editor);
+                    });
+            });
+        egui::Area::new(egui::Id::new("build building"))
+            .fixed_pos(egui::pos2(rect.max.x - 388.0, rect.min.y + 46.0))
+            .order(egui::Order::Middle)
+            .show(&ctx, |ui| {
+                egui::Frame::new()
+                    .fill(egui::Color32::from_rgba_unmultiplied(22, 23, 26, 235))
+                    .corner_radius(5)
+                    .inner_margin(egui::Margin::same(8))
+                    .show(ui, |ui| {
+                        ui.set_width(364.0);
+                        crate::town_ui::building_panel(ui, world, editor);
                     });
             });
     }

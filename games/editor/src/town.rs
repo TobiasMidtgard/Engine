@@ -1,0 +1,1832 @@
+//! The city builder: place kit pieces on a grid (Tool::Build, key B), and turn what they
+//! make into buildings the game's people live and work in.
+//!
+//! A building is a scene root with an `engine_world::Room` whose name is the building's place
+//! id ("brook.lowe"), with its pieces as children. The editor keeps the room in step with the
+//! pieces after every change: one box per run of floor cells and storey (in the building's
+//! frame), indoor once it has a roof, door and window Portals told which side is the room, and
+//! every use spot told the room it stands in. That is all `games/rpg` reads (people::place and
+//! room_floor find a room by name; beds, chairs and work spots are UseSpots with an owner and a
+//! room), so a town is a plain scene file the game can stream, with no editor components.
+//!
+//! People are linked from their records, as drafts the Records tab saves: `home` is the room
+//! name, `household` the group that owns the shared beds, chairs and hearth, `work` where they
+//! work. Their beds and work spots are given to "npc.<id>" or to the household
+//! (see `town_ui` for the panel and the checks, which mirror games/rpg's village tests).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use engine::core::scene::EntityDoc;
+use engine::prelude::*;
+use engine::world::{Building, BuildingUse, Portal, Room, RoomBox, SpotKind, UseSpot};
+use serde_json::{Map, Value};
+
+use crate::editor::{self, Editor};
+use crate::kit::{self, CELL, Group, LEVEL, Snap, Style};
+use crate::records::Catalog;
+use crate::records_ui::RecordsTab;
+use crate::scene_ops::{self, EditorOnly, InScene};
+use crate::undo::Command;
+use crate::view::ViewInfo;
+
+/// The build tool's settings and what is under the cursor.
+pub struct BuildTool {
+    /// The kit piece placed on click.
+    pub piece: &'static str,
+    pub style: Style,
+    /// Quarter turns (R).
+    pub turns: u8,
+    /// The storey grid pieces go on; `None` picks it from the height under the cursor.
+    pub level: Option<i32>,
+    /// The building the panel shows (and new pieces join when they are next to it).
+    pub building: Option<Entity>,
+    /// The first part of new buildings' place ids ("brook" makes "brook.house_1").
+    pub town: String,
+    /// Hide roofs and the storeys above the one being built, to furnish inside.
+    pub cutaway: bool,
+    /// Where a click would put the piece.
+    pub hover: Option<Placement>,
+    /// The piece under the cursor that Ctrl+click would take out.
+    pub doomed: Option<Entity>,
+    pub(crate) ghost: Option<(Entity, String)>,
+    pub(crate) cut: HashSet<Entity>,
+    /// Picked in the panel's people lists.
+    pub move_in: String,
+    pub hire: String,
+    /// Typed into the place id field: the building, the room name it started from, the text.
+    pub rename: Option<(Entity, String, String)>,
+}
+
+impl Default for BuildTool {
+    fn default() -> Self {
+        Self {
+            piece: "wall",
+            style: Style::Timber,
+            turns: 0,
+            level: None,
+            building: None,
+            town: "brook".into(),
+            cutaway: false,
+            hover: None,
+            doomed: None,
+            ghost: None,
+            cut: HashSet::new(),
+            move_in: String::new(),
+            hire: String::new(),
+            rename: None,
+        }
+    }
+}
+
+/// A piece about to be placed.
+#[derive(Debug, Clone)]
+pub struct Placement {
+    pub key: &'static str,
+    pub style: Style,
+    pub level: i32,
+    /// The building it joins (`None` with `new_root`: a new building; else the scene root).
+    pub building: Option<Entity>,
+    /// A new building's root transform.
+    pub new_root: Option<Transform>,
+    /// In the building's frame (or the world's).
+    pub local: Transform,
+    /// In the world, for the ghost.
+    pub world: Transform,
+}
+
+// ----------------------------------------------------------------------------- buildings
+
+/// A building's frame: its root's place and turn (buildings are scene roots).
+fn frame(world: &World, b: Entity) -> (DVec3, DQuat) {
+    world
+        .get::<Transform>(b)
+        .map_or((DVec3::ZERO, DQuat::IDENTITY), |t| {
+            (t.translation, t.rotation.as_dquat())
+        })
+}
+
+fn to_local(f: (DVec3, DQuat), p: DVec3) -> DVec3 {
+    f.1.inverse() * (p - f.0)
+}
+
+fn to_world(f: (DVec3, DQuat), t: Transform) -> Transform {
+    Transform {
+        translation: f.0 + f.1 * t.translation,
+        rotation: f.1.as_quat() * t.rotation,
+        scale: t.scale,
+    }
+}
+
+/// The scene's buildings: roots with a Room.
+pub fn buildings(world: &mut World) -> Vec<(Entity, String)> {
+    let mut q = world.query_filtered::<(Entity, &Room), (With<InScene>, Without<ChildOf>)>();
+    let mut out: Vec<(Entity, String)> = q.iter(world).map(|(e, r)| (e, r.name.clone())).collect();
+    out.sort_by_key(|(e, _)| {
+        world
+            .get::<scene_ops::SceneOrder>(*e)
+            .map_or(u64::MAX, |o| o.0)
+    });
+    out
+}
+
+/// A placed kit piece.
+#[derive(Debug, Clone)]
+pub struct Placed {
+    pub entity: Entity,
+    pub piece: &'static kit::Piece,
+    /// In its building's frame (or the world's for pieces at the scene root).
+    pub local: Transform,
+}
+
+impl Placed {
+    pub fn level(&self) -> i32 {
+        kit::level_of(self.local.translation.y)
+    }
+
+    pub fn yaw(&self) -> f64 {
+        let f = self.local.rotation * Vec3::Z;
+        (f.x as f64).atan2(f.z as f64)
+    }
+
+    /// The cells it stands on or beside.
+    pub fn cells(&self) -> Vec<(i32, i32)> {
+        let at = self.local.translation;
+        match self.piece.snap {
+            Snap::Edge => kit::edge_cells(at, self.yaw()).to_vec(),
+            Snap::Corner => Vec::new(),
+            _ => vec![kit::cell_of(at)],
+        }
+    }
+}
+
+/// The kit pieces directly under `parent` (`None`: scene roots).
+pub fn pieces(world: &mut World, parent: Option<Entity>) -> Vec<Placed> {
+    let entities: Vec<Entity> = match parent {
+        Some(b) => world
+            .get::<Children>(b)
+            .map(|c| c.iter().collect())
+            .unwrap_or_default(),
+        None => scene_ops::scene_roots(world),
+    };
+    entities
+        .into_iter()
+        .filter_map(|e| {
+            let name = world.get::<Name>(e)?.as_str().to_string();
+            let (piece, _) = kit::from_name(&name)?;
+            let local = *world.get::<Transform>(e)?;
+            Some(Placed {
+                entity: e,
+                piece,
+                local,
+            })
+        })
+        .collect()
+}
+
+/// Pieces whose cells make a room: floors indoors, paving and fields outdoors (a market
+/// square or the gardens are rooms that are not indoor).
+pub fn is_floor(key: &str) -> bool {
+    matches!(key, "floor" | "paving" | "plot")
+}
+
+/// The floor cells of a building, by storey.
+pub fn floors(placed: &[Placed]) -> BTreeMap<i32, Vec<(i32, i32)>> {
+    let mut out: BTreeMap<i32, Vec<(i32, i32)>> = BTreeMap::new();
+    for p in placed.iter().filter(|p| is_floor(p.piece.key)) {
+        out.entry(p.level())
+            .or_default()
+            .push(kit::cell_of(p.local.translation));
+    }
+    out
+}
+
+/// Whether a building is a yard (paving or fields, no floors): yard pieces join yards,
+/// walls and floors join houses.
+fn is_yard(placed: &[Placed]) -> bool {
+    placed
+        .iter()
+        .any(|p| matches!(p.piece.key, "paving" | "plot"))
+        && !placed.iter().any(|p| p.piece.key == "floor")
+}
+
+/// The building a grid piece at `hit` joins: the panel's building when it is next to it,
+/// else the nearest of its kind (house or yard) with a cell within one of `hit`'s. Cells are
+/// the floors' (or, before there are floors, every piece's).
+fn near_building(world: &mut World, tool: &BuildTool, hit: DVec3, yard: bool) -> Option<Entity> {
+    let mut best: Option<(i32, Entity)> = None;
+    for (b, _) in buildings(world) {
+        let placed = pieces(world, Some(b));
+        if !placed.is_empty() && is_yard(&placed) != yard {
+            continue;
+        }
+        let f = frame(world, b);
+        let (cx, cz) = kit::cell_of(to_local(f, hit));
+        let floor_cells: Vec<(i32, i32)> = floors(&placed).into_values().flatten().collect();
+        let cells = if floor_cells.is_empty() {
+            placed.iter().flat_map(Placed::cells).collect()
+        } else {
+            floor_cells
+        };
+        let Some(d) = cells
+            .iter()
+            .map(|(x, z)| (x - cx).abs().max((z - cz).abs()))
+            .min()
+        else {
+            continue;
+        };
+        if d > 1 {
+            continue;
+        }
+        let rank = if tool.building == Some(b) { -1 } else { d };
+        if best.is_none_or(|(r, _)| rank < r) {
+            best = Some((rank, b));
+        }
+    }
+    best.map(|(_, b)| b)
+}
+
+/// The building whose floor `hit` stands on, if any.
+fn inside_building(world: &mut World, hit: DVec3) -> Option<Entity> {
+    for (b, _) in buildings(world) {
+        let f = frame(world, b);
+        let local = to_local(f, hit);
+        let cell = kit::cell_of(local);
+        let level = kit::level_of(local.y);
+        let placed = pieces(world, Some(b));
+        if floors(&placed)
+            .get(&level)
+            .is_some_and(|cells| cells.contains(&cell))
+        {
+            return Some(b);
+        }
+    }
+    None
+}
+
+/// Where the tool's piece would go for a cursor on `hit`.
+pub fn placement(
+    world: &mut World,
+    tool: &BuildTool,
+    hit: DVec3,
+    exact: bool,
+) -> Option<Placement> {
+    let piece = kit::find(tool.piece)?;
+    let yaw_t = |s: kit::Snapped| {
+        Transform::from_translation(s.at).with_rotation(Quat::from_rotation_y(s.yaw as f32))
+    };
+    if matches!(piece.group, Group::Structure | Group::Yard) {
+        let building = near_building(world, tool, hit, piece.group == Group::Yard);
+        let (f, new_root) = match building {
+            Some(b) => (frame(world, b), None),
+            None => {
+                let root = DVec3::new(
+                    (hit.x / CELL).floor() * CELL,
+                    hit.y,
+                    (hit.z / CELL).floor() * CELL,
+                );
+                (
+                    (root, DQuat::IDENTITY),
+                    Some(Transform::from_translation(root)),
+                )
+            }
+        };
+        let local = to_local(f, hit);
+        let level = tool.level.unwrap_or_else(|| kit::level_of(local.y)).max(0);
+        let s = kit::snap(piece.snap, local, tool.turns, level, false);
+        let local = yaw_t(s);
+        return Some(Placement {
+            key: piece.key,
+            style: tool.style,
+            level,
+            building,
+            new_root,
+            local,
+            world: to_world(f, local),
+        });
+    }
+    let (building, f) = if piece.snap == Snap::Free {
+        match inside_building(world, hit) {
+            Some(b) => (Some(b), frame(world, b)),
+            None => (None, (DVec3::ZERO, DQuat::IDENTITY)),
+        }
+    } else {
+        (None, (DVec3::ZERO, DQuat::IDENTITY))
+    };
+    let local_hit = to_local(f, hit);
+    let mut s = kit::snap(piece.snap, local_hit, tool.turns, 0, exact);
+    s.at.y = local_hit.y;
+    let local = yaw_t(s);
+    Some(Placement {
+        key: piece.key,
+        style: tool.style,
+        level: kit::level_of(local_hit.y),
+        building,
+        new_root: None,
+        local,
+        world: to_world(f, local),
+    })
+}
+
+/// Pieces that take each other's place: a door wall put on a wall replaces it.
+fn slot(key: &str) -> &str {
+    match key {
+        "wall" | "door" | "window" => "wall",
+        "paving" | "plot" => "ground",
+        k => k,
+    }
+}
+
+fn same_place(a: &Transform, b: &Transform, edge: bool) -> bool {
+    if (a.translation - b.translation).length() > 0.02 {
+        return false;
+    }
+    if !edge {
+        return true;
+    }
+    // Edges match whichever way they face.
+    let (fa, fb) = (a.rotation * Vec3::Z, b.rotation * Vec3::Z);
+    fa.dot(fb).abs() > 0.99
+}
+
+fn to_value(v: &impl Serialize) -> Value {
+    serde_json::to_value(v).unwrap_or(Value::Null)
+}
+
+/// "House 3" (or "Square 2", "Field 1") for the next building started by `key`.
+fn next_building_name(world: &mut World, key: &str) -> String {
+    let base = match key {
+        "paving" => "Square",
+        "plot" => "Field",
+        "fence" => "Yard",
+        _ => "House",
+    };
+    let names: HashSet<String> = buildings(world)
+        .iter()
+        .filter_map(|(e, _)| world.get::<Name>(*e).map(|n| n.as_str().to_string()))
+        .collect();
+    (1..)
+        .map(|i| format!("{base} {i}"))
+        .find(|n| !names.contains(n))
+        .unwrap_or_default()
+}
+
+/// A place id no room has yet.
+pub fn free_room_name(world: &mut World, wanted: &str) -> String {
+    let taken: HashSet<String> = buildings(world).into_iter().map(|(_, n)| n).collect();
+    if !taken.contains(wanted) {
+        return wanted.to_string();
+    }
+    (2..)
+        .map(|i| format!("{wanted}_{i}"))
+        .find(|n| !taken.contains(n))
+        .unwrap_or_default()
+}
+
+/// Make a building root: a named room with no boxes yet. Returns it and its undo command.
+pub fn new_building(
+    world: &mut World,
+    tool: &BuildTool,
+    at: Transform,
+    key: &str,
+) -> (Entity, Command) {
+    let name = next_building_name(world, key);
+    let town = crate::build_ui::slug(&tool.town);
+    let room_name = free_room_name(
+        world,
+        &format!(
+            "{}.{}",
+            if town.is_empty() { "town" } else { &town },
+            crate::build_ui::slug(&name)
+        ),
+    );
+    let mut components = Map::new();
+    components.insert("Transform".into(), to_value(&at));
+    components.insert(
+        "Room".into(),
+        to_value(&Room {
+            name: room_name.clone(),
+            boxes: Vec::new(),
+            indoor: false,
+            reverb_s: 0.6,
+            exposure_ev: -0.7,
+            priority: 0,
+        }),
+    );
+    components.insert(
+        "Building".into(),
+        to_value(&Building {
+            place: room_name.clone(),
+            name: name.clone(),
+            use_: match key {
+                "paving" | "fence" => BuildingUse::Yard,
+                "plot" => BuildingUse::Farm,
+                _ => BuildingUse::Home,
+            },
+            household: String::new(),
+        }),
+    );
+    let doc = EntityDoc {
+        name: Some(name),
+        components,
+        children: Vec::new(),
+    };
+    let b = scene_ops::spawn_doc_tree(world, &doc, None);
+    let cmd = Command::Spawned {
+        saved: scene_ops::save_entity(world, b),
+        parent: None,
+    };
+    (b, cmd)
+}
+
+/// Spawn one piece under `parent`, as an undo command.
+fn spawn_piece(
+    world: &mut World,
+    key: &str,
+    style: Style,
+    level: i32,
+    local: Transform,
+    parent: Option<Entity>,
+) -> (Entity, Command) {
+    let surfaces = world
+        .get_resource::<engine::world::SurfaceMaterials>()
+        .cloned()
+        .unwrap_or_default();
+    let doc = kit::doc(key, style, level, local, &|name| {
+        surfaces.id_or_default(name)
+    });
+    let e = scene_ops::spawn_doc_tree(world, &doc, parent);
+    let cmd = Command::Spawned {
+        saved: scene_ops::save_entity(world, e),
+        parent,
+    };
+    (e, cmd)
+}
+
+fn despawn_piece(world: &mut World, e: Entity) -> Command {
+    let parent = world.get::<ChildOf>(e).map(|c| c.parent());
+    let saved = scene_ops::save_entity(world, e);
+    world.entity_mut(e).despawn();
+    Command::Despawned { saved, parent }
+}
+
+/// Put a piece down: a new building first when it starts one, the piece it replaces out,
+/// corner posts at a new wall's ends, then the building's room brought up to date. One undo
+/// step; returns the piece.
+pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<Entity> {
+    let piece = kit::find(p.key)?;
+    let mut commands = Vec::new();
+    let building = match (p.building, p.new_root) {
+        (Some(b), _) => Some(b),
+        (None, Some(root)) => {
+            let (b, cmd) = new_building(world, &editor.build, root, p.key);
+            commands.push(cmd);
+            Some(b)
+        }
+        (None, None) => None,
+    };
+    let siblings = pieces(world, building);
+    for old in &siblings {
+        if slot(old.piece.key) == slot(piece.key)
+            && piece.snap != Snap::Free
+            && same_place(&old.local, &p.local, piece.snap == Snap::Edge)
+        {
+            commands.push(despawn_piece(world, old.entity));
+        }
+    }
+    let (e, cmd) = spawn_piece(world, p.key, p.style, p.level, p.local, building);
+    commands.push(cmd);
+    if slot(piece.key) == "wall" && building.is_some() {
+        let yaw = {
+            let f = p.local.rotation * Vec3::Z;
+            (f.x as f64).atan2(f.z as f64)
+        };
+        for end in kit::edge_ends(p.local.translation, yaw) {
+            let has = siblings
+                .iter()
+                .any(|s| s.piece.key == "corner" && (s.local.translation - end).length() < 0.02);
+            if !has {
+                let (_, cmd) = spawn_piece(
+                    world,
+                    "corner",
+                    p.style,
+                    p.level,
+                    Transform::from_translation(end),
+                    building,
+                );
+                commands.push(cmd);
+            }
+        }
+    }
+    if let Some(b) = building {
+        commands.extend(sync(world, b));
+        editor.build.building = Some(b);
+    }
+    let t = editor::now(world);
+    let label = format!("Build {}", kit::name(piece, p.style));
+    editor
+        .history
+        .record(world, Command::Group(label, commands), t);
+    Some(e)
+}
+
+/// The kit piece `e` is part of (itself, or the ancestor that is a piece).
+pub fn piece_of(world: &World, mut e: Entity) -> Option<Entity> {
+    loop {
+        if world
+            .get::<Name>(e)
+            .is_some_and(|n| kit::from_name(n.as_str()).is_some())
+            && world.get::<InScene>(e).is_some()
+        {
+            return Some(e);
+        }
+        e = world.get::<ChildOf>(e)?.parent();
+    }
+}
+
+/// Take a piece out (Ctrl+click), as one undo step.
+pub fn remove(world: &mut World, editor: &mut Editor, e: Entity) {
+    let building = world
+        .get::<ChildOf>(e)
+        .map(|c| c.parent())
+        .filter(|b| world.get::<Room>(*b).is_some());
+    let label = format!("Remove {}", scene_ops::label(world, e));
+    let mut commands = vec![despawn_piece(world, e)];
+    if let Some(b) = building {
+        commands.extend(sync(world, b));
+    }
+    editor.selection.retain(|&s| s != e);
+    let t = editor::now(world);
+    editor
+        .history
+        .record(world, Command::Group(label, commands), t);
+}
+
+/// Set a registered component now and return the undo command, if it changes anything.
+pub fn set_component(world: &mut World, e: Entity, name: &str, after: Value) -> Option<Command> {
+    let entry = world
+        .resource::<engine::core::registry::TypeRegistry>()
+        .component(name)
+        .cloned()?;
+    let before = (entry.get)(world, e);
+    if before.as_ref() == Some(&after) {
+        return None;
+    }
+    let cmd = Command::Component {
+        entity: e,
+        name: name.into(),
+        before,
+        after: Some(after),
+    };
+    match cmd.run_now(world) {
+        Ok(_) => Some(cmd),
+        Err(err) => {
+            engine::core::log::warn!("town: {name}: {err}");
+            None
+        }
+    }
+}
+
+/// Room boxes for floor cells, in the building's frame.
+pub fn room_boxes(floors: &BTreeMap<i32, Vec<(i32, i32)>>) -> Vec<RoomBox> {
+    let c = CELL as f32;
+    let h = LEVEL as f32;
+    let mut out = Vec::new();
+    for (&level, cells) in floors {
+        for (x0, z0, x1, z1) in kit::rectangles(cells) {
+            let (w, d) = ((x1 - x0 + 1) as f32 * c, (z1 - z0 + 1) as f32 * c);
+            out.push(RoomBox {
+                center: Vec3::new(
+                    x0 as f32 * c + w * 0.5,
+                    level as f32 * h + h * 0.5,
+                    z0 as f32 * c + d * 0.5,
+                ),
+                half_extents: Vec3::new(w * 0.5, h * 0.5, d * 0.5),
+            });
+        }
+    }
+    out
+}
+
+fn in_boxes(boxes: &[RoomBox], p: Vec3) -> bool {
+    boxes.iter().any(|b| {
+        let d = (p - b.center).abs();
+        d.x <= b.half_extents.x + 0.01
+            && d.y <= b.half_extents.y + 0.01
+            && d.z <= b.half_extents.z + 0.01
+    })
+}
+
+/// Bring a building's room up to date with its pieces: boxes from the floors, indoor once
+/// roofed, portals' sides, spots' room. Returns the undo commands of what changed.
+pub fn sync(world: &mut World, b: Entity) -> Vec<Command> {
+    let mut commands = Vec::new();
+    let Some(room) = world.get::<Room>(b).cloned() else {
+        return commands;
+    };
+    let placed = pieces(world, Some(b));
+    let fl = floors(&placed);
+    let boxes = room_boxes(&fl);
+    let indoor = placed.iter().any(|p| p.piece.key == "roof");
+    let after = Room {
+        boxes: boxes.clone(),
+        indoor,
+        ..room.clone()
+    };
+    if after != room {
+        commands.extend(set_component(world, b, "Room", to_value(&after)));
+    }
+    let name = room.name.clone();
+    {
+        for p in placed
+            .iter()
+            .filter(|p| kit::opening(p.piece.key).is_some())
+        {
+            let [front, back] = kit::edge_cells(p.local.translation, p.yaw());
+            let level = p.level();
+            let side = |cell: (i32, i32)| {
+                if fl.get(&level).is_some_and(|c| c.contains(&cell)) {
+                    name.clone()
+                } else {
+                    String::new()
+                }
+            };
+            let (front, back) = (side(front), side(back));
+            let portals: Vec<Entity> = world
+                .get::<Children>(p.entity)
+                .map(|c| {
+                    c.iter()
+                        .filter(|&c| world.get::<Portal>(c).is_some())
+                        .collect()
+                })
+                .unwrap_or_default();
+            for e in portals {
+                let Some(old) = world.get::<Portal>(e).cloned() else {
+                    continue;
+                };
+                let new = Portal {
+                    front: front.clone(),
+                    back: back.clone(),
+                    ..old.clone()
+                };
+                if new != old {
+                    commands.extend(set_component(world, e, "Portal", to_value(&new)));
+                }
+            }
+        }
+    }
+    for p in &placed {
+        let Some(spot) = world.get::<UseSpot>(p.entity).cloned() else {
+            continue;
+        };
+        let at = p.local.translation.as_vec3() + Vec3::Y * 0.5;
+        let room_name = if in_boxes(&boxes, at) {
+            name.clone()
+        } else {
+            String::new()
+        };
+        if spot.room != room_name {
+            let new = UseSpot {
+                room: room_name,
+                ..spot
+            };
+            commands.extend(set_component(world, p.entity, "UseSpot", to_value(&new)));
+        }
+    }
+    commands
+}
+
+// ----------------------------------------------------------------------------- the people
+
+/// A block of a person's day spent working.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkBlock {
+    pub kinds: Vec<String>,
+    pub from: f32,
+    pub to: f32,
+    /// The room it names (a spot there, or in a room inside it); empty: anywhere.
+    pub room: String,
+}
+
+impl WorkBlock {
+    /// Whether `s` is a spot this block can use for `p`: one of its kinds, theirs (or their
+    /// household's), open those hours, in its room.
+    pub fn served_by(&self, p: &Person, s: &UseSpot) -> bool {
+        self.kinds.contains(&kind_name(&s.kind))
+            && p.owns(s)
+            && covers(s.hours, self.from, self.to)
+            && (self.room.is_empty() || in_room(&s.room, &self.room))
+    }
+
+    /// Whether `s` could serve it once given to them.
+    pub fn could_use(&self, s: &UseSpot) -> bool {
+        self.kinds.contains(&kind_name(&s.kind))
+            && (self.room.is_empty() || in_room(&s.room, &self.room))
+    }
+}
+
+/// A person as the town panel needs them (records with their drafts).
+#[derive(Debug, Clone, Default)]
+pub struct Person {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub household: String,
+    pub home: String,
+    pub work: String,
+    /// Work blocks: spot kinds (lowercase, as in records), hours and the room they name.
+    pub work_blocks: Vec<WorkBlock>,
+    /// Rooms the day sends them to sleep in.
+    pub sleeps_in: Vec<String>,
+}
+
+impl Person {
+    pub fn npc(&self) -> String {
+        format!("npc.{}", self.id)
+    }
+
+    /// Whether a spot is theirs: given to them or their household.
+    pub fn owns(&self, spot: &UseSpot) -> bool {
+        spot.owner == self.npc() || (!self.household.is_empty() && spot.owner == self.household)
+    }
+}
+
+fn str_field(data: &Map<String, Value>, f: &str) -> String {
+    data.get(f)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn person(id: &str, data: &Map<String, Value>) -> Person {
+    let mut p = Person {
+        id: id.to_string(),
+        name: data
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(id)
+            .to_string(),
+        role: str_field(data, "role"),
+        household: str_field(data, "household"),
+        home: str_field(data, "home"),
+        work: str_field(data, "work"),
+        ..Default::default()
+    };
+    let blocks = data
+        .get("day")
+        .and_then(|d| d.get("blocks"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for b in blocks {
+        let hour = |k: &str| b.get(k).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        match b.get("activity").and_then(Value::as_str) {
+            Some("work") => {
+                let kinds: Vec<String> = b
+                    .get("spots")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_lowercase)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !kinds.is_empty() {
+                    p.work_blocks.push(WorkBlock {
+                        kinds,
+                        from: hour("from"),
+                        to: hour("to"),
+                        room: b
+                            .get("room")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                    });
+                }
+            }
+            Some("sleep") => {
+                if let Some(r) = b.get("room").and_then(Value::as_str) {
+                    p.sleeps_in.push(r.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    p
+}
+
+/// The Records tab's catalog, read when missing.
+fn with_records<R>(world: &mut World, f: impl FnOnce(&mut RecordsTab, &Catalog) -> R) -> R {
+    let mut tab = world.remove_resource::<RecordsTab>().unwrap_or_default();
+    if tab.catalog.is_none() {
+        crate::records_ui::rebuild(world, &mut tab);
+    }
+    let catalog = tab.catalog.take().unwrap_or_default();
+    let out = f(&mut tab, &catalog);
+    tab.catalog = Some(catalog);
+    world.insert_resource(tab);
+    out
+}
+
+/// Everyone, with unsaved drafts applied.
+pub fn people(world: &mut World) -> Vec<Person> {
+    with_records(world, |tab, catalog| {
+        catalog
+            .of_kind("person")
+            .map(|r| {
+                let key = (r.kind.clone(), r.id.clone());
+                let data = tab.drafts.get(&key).unwrap_or(&r.data);
+                person(&r.id, data)
+            })
+            .collect()
+    })
+}
+
+/// Set fields of a person's record as drafts (saved from the Records tab).
+pub fn draft(world: &mut World, id: &str, fields: Vec<(&str, Value)>) {
+    with_records(world, |tab, catalog| {
+        let key = ("person".to_string(), id.to_string());
+        for (f, v) in fields {
+            crate::sheet_ui::set_field(tab, catalog, &key, f, Some(v));
+        }
+    });
+}
+
+/// How many record drafts wait for Save.
+pub fn drafts_waiting(world: &World) -> usize {
+    world
+        .get_resource::<RecordsTab>()
+        .map_or(0, |t| t.drafts.len() + t.new_rows.len())
+}
+
+/// Whether a person lives (or works) in `room`: the same name, or a room inside it.
+pub fn in_room(place: &str, room: &str) -> bool {
+    !room.is_empty() && (place == room || place.starts_with(&format!("{room}.")))
+}
+
+/// A use spot in the scene: its piece, the spot and where it is.
+#[derive(Debug, Clone)]
+pub struct SpotAt {
+    pub entity: Entity,
+    pub spot: UseSpot,
+    pub at: DVec3,
+    /// The building it is in, if any.
+    pub building: Option<Entity>,
+    /// That building is not roofed (a market square, the gardens): anyone's to work in.
+    pub outdoors: bool,
+}
+
+pub fn spots(world: &mut World) -> Vec<SpotAt> {
+    let mut q =
+        world.query_filtered::<(Entity, &UseSpot, Option<&GlobalTransform>), With<InScene>>();
+    let found: Vec<(Entity, UseSpot, DVec3)> = q
+        .iter(world)
+        .map(|(e, s, g)| (e, s.clone(), g.map_or(DVec3::ZERO, |g| g.translation())))
+        .collect();
+    found
+        .into_iter()
+        .map(|(entity, spot, at)| {
+            let building = world
+                .get::<ChildOf>(entity)
+                .map(|c| c.parent())
+                .filter(|b| world.get::<Room>(*b).is_some());
+            // A spot placed this frame has no global transform yet: use its building's frame.
+            let at = if at == DVec3::ZERO {
+                let local = world
+                    .get::<Transform>(entity)
+                    .map_or(DVec3::ZERO, |t| t.translation);
+                match building {
+                    Some(b) => {
+                        let f = frame(world, b);
+                        f.0 + f.1 * local
+                    }
+                    None => local,
+                }
+            } else {
+                at
+            };
+            let outdoors = building
+                .and_then(|b| world.get::<Room>(b))
+                .is_some_and(|r| !r.indoor);
+            SpotAt {
+                entity,
+                spot,
+                at,
+                building,
+                outdoors,
+            }
+        })
+        .collect()
+}
+
+pub fn kind_name(k: &SpotKind) -> String {
+    match k {
+        SpotKind::Other(s) => s.to_lowercase(),
+        k => format!("{k:?}").to_lowercase(),
+    }
+}
+
+pub fn kind_icon(k: &SpotKind) -> &'static str {
+    match k {
+        SpotKind::Bed => "💤",
+        SpotKind::Chair => "💺",
+        SpotKind::Stall => "⛺",
+        SpotKind::Counter => "🍺",
+        SpotKind::Anvil => "⚒",
+        SpotKind::Hearth => "🔥",
+        SpotKind::Workbench => "🔨",
+        SpotKind::Field => "🌱",
+        SpotKind::Altar => "✝",
+        SpotKind::Post => "♨",
+        SpotKind::Lean => "◎",
+        SpotKind::Other(_) => "•",
+    }
+}
+
+/// Whether a spot's hours cover `[from, to)` (both may wrap past midnight; equal is all day).
+pub fn covers(hours: [f32; 2], from: f32, to: f32) -> bool {
+    let inside = |h: f32, a: f32, b: f32| {
+        if (a - b).abs() < 1e-4 {
+            true
+        } else if a < b {
+            h >= a - 1e-4 && h < b
+        } else {
+            h >= a - 1e-4 || h < b
+        }
+    };
+    let span = if to >= from {
+        to - from
+    } else {
+        to + 24.0 - from
+    };
+    let steps = (span * 4.0).ceil().max(1.0) as i32;
+    (0..steps).all(|i| inside((from + i as f32 * 0.25) % 24.0, hours[0], hours[1]))
+}
+
+/// Change a building's engine_world Building now, returning the undo command.
+pub fn set_building(
+    world: &mut World,
+    b: Entity,
+    f: impl FnOnce(&mut Building),
+) -> Option<Command> {
+    let mut v = world.get::<Building>(b).cloned()?;
+    f(&mut v);
+    set_component(world, b, "Building", to_value(&v))
+}
+
+/// Rename a building (its entity and its Building), as one undo step.
+pub fn rename_building(world: &mut World, editor: &mut Editor, b: Entity, name: &str) {
+    let before = world.get::<Name>(b).map(|n| n.as_str().to_string());
+    let mut commands = vec![Command::Rename {
+        entity: b,
+        before,
+        after: Some(name.to_string()),
+    }];
+    world.entity_mut(b).insert(Name::new(name.to_string()));
+    commands.extend(set_building(world, b, |x| x.name = name.to_string()));
+    let t = editor::now(world);
+    editor
+        .history
+        .record(world, Command::Group(format!("Name {name}"), commands), t);
+}
+
+/// A building's household: its Building's, else the household most of its spots belong to.
+pub fn household(world: &mut World, b: Entity) -> Option<String> {
+    if let Some(h) = world.get::<Building>(b).map(|x| x.household.clone())
+        && !h.is_empty()
+    {
+        return Some(h);
+    }
+    let mut count: HashMap<String, usize> = HashMap::new();
+    for s in spots(world).into_iter().filter(|s| s.building == Some(b)) {
+        if s.spot.owner.starts_with("household.") {
+            *count.entry(s.spot.owner).or_default() += 1;
+        }
+    }
+    count
+        .into_iter()
+        .max_by_key(|(h, n)| (*n, h.clone()))
+        .map(|(h, _)| h)
+}
+
+/// One line of a building's checks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Check {
+    pub ok: bool,
+    pub text: String,
+}
+
+fn check(ok: bool, text: impl Into<String>) -> Check {
+    Check {
+        ok,
+        text: text.into(),
+    }
+}
+
+/// What games/rpg's village tests ask of a home and a workplace
+/// (`everyone_has_a_bed_and_a_place_to_work`, `the_valley_sleeps_at_night_and_works_by_day`):
+/// a room with a way in, a bed and a chair for each member, a hearth, and for every work block
+/// a spot of one of its kinds that is the worker's (or their household's) and open those hours.
+pub fn checks(world: &mut World, b: Entity, people: &[Person]) -> Vec<Check> {
+    let mut out = Vec::new();
+    let Some(room) = world.get::<Room>(b).cloned() else {
+        return out;
+    };
+    let placed = pieces(world, Some(b));
+    let fl = floors(&placed);
+    let cells: usize = fl.values().map(Vec::len).sum();
+    out.push(check(
+        cells > 0,
+        if cells > 0 {
+            format!(
+                "Room {} : {} m² on {} storey{}",
+                room.name,
+                cells as f64 * CELL * CELL,
+                fl.len(),
+                if fl.len() == 1 { "" } else { "s" }
+            )
+        } else {
+            "No floor yet: floors make the room people live and work in".into()
+        },
+    ));
+    let yard = is_yard(&placed);
+    if !yard {
+        let mut outside = 0;
+        let doors = placed.iter().filter(|p| p.piece.key == "door").count();
+        for p in placed.iter().filter(|p| p.piece.key == "door") {
+            let kids: Vec<Entity> = world
+                .get::<Children>(p.entity)
+                .map(|c| c.iter().collect())
+                .unwrap_or_default();
+            for k in kids {
+                if let Some(portal) = world.get::<Portal>(k)
+                    && (portal.front.is_empty() != portal.back.is_empty())
+                {
+                    outside += 1;
+                }
+            }
+        }
+        out.push(check(
+            outside > 0,
+            match outside {
+                0 if doors > 0 => "Its doors don't lead outside".to_string(),
+                0 => "No door: people can't get in".to_string(),
+                n => format!("{n} door{} to the outside", if n == 1 { "" } else { "s" }),
+            },
+        ));
+        out.push(check(
+            room.indoor,
+            if room.indoor {
+                "Roofed: indoors for rain and light"
+            } else {
+                "No roof: the game counts it as outside"
+            },
+        ));
+    }
+    let all = spots(world);
+    let here: Vec<&SpotAt> = all.iter().filter(|s| s.building == Some(b)).collect();
+    let residents: Vec<&Person> = people
+        .iter()
+        .filter(|p| in_room(&p.home, &room.name))
+        .collect();
+    let workers: Vec<&Person> = people
+        .iter()
+        .filter(|p| in_room(&p.work, &room.name) && !in_room(&p.home, &room.name))
+        .collect();
+    if !residents.is_empty() {
+        for (kind, what, shared_ok) in [
+            (SpotKind::Bed, "bed", false),
+            (SpotKind::Chair, "chair", true),
+        ] {
+            let of_kind: Vec<&&SpotAt> = here.iter().filter(|s| s.spot.kind == kind).collect();
+            let mut pool = of_kind
+                .iter()
+                .filter(|s| {
+                    s.spot.owner.starts_with("household.")
+                        && residents.iter().any(|r| r.household == s.spot.owner)
+                        || (shared_ok && s.spot.owner.is_empty())
+                })
+                .count();
+            let mut missing = Vec::new();
+            for r in &residents {
+                if of_kind.iter().any(|s| s.spot.owner == r.npc()) {
+                    continue;
+                }
+                if pool > 0 {
+                    pool -= 1;
+                } else {
+                    missing.push(r.name.clone());
+                }
+            }
+            out.push(check(
+                missing.is_empty(),
+                if missing.is_empty() {
+                    format!("A {what} for each of the {} who live here", residents.len())
+                } else {
+                    format!("No {what} for {}", missing.join(", "))
+                },
+            ));
+        }
+        let hearth = here.iter().any(|s| {
+            s.spot.kind == SpotKind::Hearth
+                && (s.spot.owner.is_empty() || residents.iter().any(|r| r.owns(&s.spot)))
+        });
+        out.push(check(
+            hearth,
+            if hearth {
+                "A hearth to cook at"
+            } else {
+                "No hearth: the household can't cook"
+            },
+        ));
+        for r in &residents {
+            for s in &r.sleeps_in {
+                if !in_room(s, &room.name) && in_room(&r.home, &room.name) {
+                    out.push(check(
+                        false,
+                        format!("{} lives here but their day sleeps in {s}", r.name),
+                    ));
+                }
+            }
+        }
+    }
+    for p in residents.iter().chain(workers.iter()) {
+        for w in &p.work_blocks {
+            if !all.iter().any(|s| w.served_by(p, &s.spot)) {
+                let room = if w.room.is_empty() {
+                    String::new()
+                } else {
+                    format!(" in {}", w.room)
+                };
+                out.push(check(
+                    false,
+                    format!(
+                        "{} works {}–{} at a {}{room}: none of theirs there is open then",
+                        p.name,
+                        hour(w.from),
+                        hour(w.to),
+                        w.kinds.join(" or ")
+                    ),
+                ));
+            }
+        }
+    }
+    let worked = residents
+        .iter()
+        .chain(workers.iter())
+        .filter(|p| !p.work_blocks.is_empty())
+        .count();
+    if worked > 0 && out.iter().all(|c| c.ok) {
+        out.push(check(
+            true,
+            format!("Work spots for all {worked} who work, open their hours"),
+        ));
+    }
+    out
+}
+
+pub fn hour(h: f32) -> String {
+    let whole = h.floor() as i32;
+    let min = ((h - h.floor()) * 60.0).round() as i32;
+    if min == 0 {
+        format!("{whole}")
+    } else {
+        format!("{whole}:{min:02}")
+    }
+}
+
+/// Give a spot to someone ("npc.x", "household.x" or "" for anyone), as one undo step.
+pub fn give(world: &mut World, editor: &mut Editor, e: Entity, owner: &str) {
+    let Some(spot) = world.get::<UseSpot>(e).cloned() else {
+        return;
+    };
+    let new = UseSpot {
+        owner: owner.to_string(),
+        ..spot
+    };
+    if let Some(cmd) = set_component(world, e, "UseSpot", to_value(&new)) {
+        let t = editor::now(world);
+        editor.history.record(world, cmd, t);
+    }
+}
+
+/// Move a person in: their home is the building's room, their household its household
+/// (the building takes theirs when it has none yet). Their beds and chairs follow: a free bed
+/// becomes theirs, free chairs and the hearth the household's.
+pub fn move_in(world: &mut World, editor: &mut Editor, b: Entity, id: &str) {
+    let Some(room) = world.get::<Room>(b).map(|r| r.name.clone()) else {
+        return;
+    };
+    let everyone = people(world);
+    let Some(p) = everyone.iter().find(|p| p.id == id).cloned() else {
+        return;
+    };
+    let household = household(world, b)
+        .or_else(|| (!p.household.is_empty()).then(|| p.household.clone()))
+        .unwrap_or_else(|| {
+            let name = world
+                .get::<Name>(b)
+                .map_or("home".into(), |n| n.as_str().to_string());
+            format!("household.{}", crate::build_ui::slug(&name))
+        });
+    draft(
+        world,
+        id,
+        vec![
+            ("home", Value::String(room.clone())),
+            ("household", Value::String(household.clone())),
+        ],
+    );
+    let mut commands = Vec::new();
+    commands.extend(set_building(world, b, |x| {
+        if x.household.is_empty() {
+            x.household = household.clone();
+        }
+    }));
+    let here: Vec<SpotAt> = spots(world)
+        .into_iter()
+        .filter(|s| s.building == Some(b))
+        .collect();
+    let me = format!("npc.{id}");
+    if !here
+        .iter()
+        .any(|s| s.spot.kind == SpotKind::Bed && s.spot.owner == me)
+        && let Some(bed) = here
+            .iter()
+            .find(|s| s.spot.kind == SpotKind::Bed && s.spot.owner.is_empty())
+    {
+        let new = UseSpot {
+            owner: me.clone(),
+            ..bed.spot.clone()
+        };
+        commands.extend(set_component(world, bed.entity, "UseSpot", to_value(&new)));
+    }
+    for s in &here {
+        if matches!(s.spot.kind, SpotKind::Chair | SpotKind::Hearth) && s.spot.owner.is_empty() {
+            let new = UseSpot {
+                owner: household.clone(),
+                ..s.spot.clone()
+            };
+            commands.extend(set_component(world, s.entity, "UseSpot", to_value(&new)));
+        }
+    }
+    let t = editor::now(world);
+    if !commands.is_empty() {
+        editor.history.record(
+            world,
+            Command::Group(format!("Move {} in", p.name), commands),
+            t,
+        );
+    }
+    editor.info(
+        t,
+        format!(
+            "{} lives in {room} now (record draft: save it in Records)",
+            p.name
+        ),
+    );
+}
+
+/// Hand out what the people who live here need: a free bed to each who has none, free chairs
+/// and the hearth to the household, and a free spot of each kind their day works at (in the
+/// building, or outside any building) to each who has none open those hours. One undo step.
+pub fn furnish(world: &mut World, editor: &mut Editor, b: Entity) {
+    let Some(room) = world.get::<Room>(b).map(|r| r.name.clone()) else {
+        return;
+    };
+    let everyone = people(world);
+    let residents: Vec<Person> = everyone
+        .into_iter()
+        .filter(|p| in_room(&p.home, &room))
+        .collect();
+    let Some(household) = household(world, b).or_else(|| {
+        residents
+            .iter()
+            .find(|p| !p.household.is_empty())
+            .map(|p| p.household.clone())
+    }) else {
+        return;
+    };
+    let mut all = spots(world);
+    let mut commands = Vec::new();
+    commands.extend(set_building(world, b, |x| {
+        if x.household.is_empty() {
+            x.household = household.clone();
+        }
+    }));
+    let mut set = |world: &mut World, all: &mut Vec<SpotAt>, i: usize, spot: UseSpot| {
+        commands.extend(set_component(
+            world,
+            all[i].entity,
+            "UseSpot",
+            to_value(&spot),
+        ));
+        all[i].spot = spot;
+    };
+    for r in &residents {
+        let has_bed = all.iter().any(|s| {
+            s.building == Some(b) && s.spot.kind == SpotKind::Bed && s.spot.owner == r.npc()
+        });
+        if !has_bed
+            && let Some(i) = all.iter().position(|s| {
+                s.building == Some(b) && s.spot.kind == SpotKind::Bed && s.spot.owner.is_empty()
+            })
+        {
+            let spot = UseSpot {
+                owner: r.npc(),
+                ..all[i].spot.clone()
+            };
+            set(world, &mut all, i, spot);
+        }
+    }
+    for i in 0..all.len() {
+        let s = &all[i];
+        if s.building == Some(b)
+            && matches!(s.spot.kind, SpotKind::Chair | SpotKind::Hearth)
+            && s.spot.owner.is_empty()
+        {
+            let spot = UseSpot {
+                owner: household.clone(),
+                ..s.spot.clone()
+            };
+            set(world, &mut all, i, spot);
+        }
+    }
+    // Work spots: kinds several people here work at go to the household.
+    let needs = |kind: &str| {
+        residents
+            .iter()
+            .filter(|r| {
+                r.work_blocks
+                    .iter()
+                    .any(|w| w.kinds.iter().any(|k| k == kind))
+            })
+            .count()
+    };
+    for r in &residents {
+        for w in &r.work_blocks {
+            if all.iter().any(|s| w.served_by(r, &s.spot)) {
+                continue;
+            }
+            let usable = |s: &SpotAt| {
+                w.could_use(&s.spot)
+                    && (s.building == Some(b) || s.building.is_none() || s.outdoors)
+            };
+            // Theirs already but not open then: keep it open longer.
+            if let Some(i) = all.iter().position(|s| usable(s) && r.owns(&s.spot)) {
+                let spot = UseSpot {
+                    hours: widen(all[i].spot.hours, w.from, w.to),
+                    ..all[i].spot.clone()
+                };
+                set(world, &mut all, i, spot);
+                continue;
+            }
+            if let Some(i) = all
+                .iter()
+                .position(|s| usable(s) && s.spot.owner.is_empty())
+            {
+                let shared = needs(&kind_name(&all[i].spot.kind)) > 1;
+                let spot = UseSpot {
+                    owner: if shared { household.clone() } else { r.npc() },
+                    hours: widen(all[i].spot.hours, w.from, w.to),
+                    ..all[i].spot.clone()
+                };
+                set(world, &mut all, i, spot);
+            }
+        }
+    }
+    let t = editor::now(world);
+    if commands.is_empty() {
+        editor.info(t, "Nothing free to hand out");
+        return;
+    }
+    let n = commands.len();
+    editor.history.record(
+        world,
+        Command::Group(format!("Hand out {n} spots in {room}"), commands),
+        t,
+    );
+    editor.info(
+        t,
+        format!("Handed out {n} beds, chairs and work places in {room}"),
+    );
+}
+
+/// Move a person out: their home is cleared and their own beds freed.
+pub fn move_out(world: &mut World, editor: &mut Editor, b: Entity, id: &str) {
+    draft(world, id, vec![("home", Value::String(String::new()))]);
+    free_spots(world, editor, b, id, "Move out");
+}
+
+fn free_spots(world: &mut World, editor: &mut Editor, b: Entity, id: &str, label: &str) {
+    let me = format!("npc.{id}");
+    let mut commands = Vec::new();
+    for s in spots(world)
+        .into_iter()
+        .filter(|s| s.building == Some(b) && s.spot.owner == me)
+    {
+        let new = UseSpot {
+            owner: String::new(),
+            ..s.spot
+        };
+        commands.extend(set_component(world, s.entity, "UseSpot", to_value(&new)));
+    }
+    if !commands.is_empty() {
+        let t = editor::now(world);
+        editor
+            .history
+            .record(world, Command::Group(label.into(), commands), t);
+    }
+}
+
+/// Someone works here: their `work` is the room, and a free spot of each kind their day works
+/// at becomes theirs.
+pub fn hire(world: &mut World, editor: &mut Editor, b: Option<Entity>, id: &str, room: &str) {
+    let everyone = people(world);
+    let Some(p) = everyone.iter().find(|p| p.id == id).cloned() else {
+        return;
+    };
+    if !room.is_empty() {
+        draft(world, id, vec![("work", Value::String(room.to_string()))]);
+    }
+    let mut commands = Vec::new();
+    let mut taken: HashSet<Entity> = HashSet::new();
+    let pool: Vec<SpotAt> = spots(world)
+        .into_iter()
+        .filter(|s| b.is_none() || s.building == b || s.outdoors || s.building.is_none())
+        .collect();
+    for w in &p.work_blocks {
+        if pool.iter().any(|s| w.served_by(&p, &s.spot)) || taken_by_me(&pool, &taken, w) {
+            continue;
+        }
+        if let Some(s) = pool
+            .iter()
+            .find(|s| w.could_use(&s.spot) && s.spot.owner.is_empty() && !taken.contains(&s.entity))
+        {
+            taken.insert(s.entity);
+            let hours = widen(s.spot.hours, w.from, w.to);
+            let new = UseSpot {
+                owner: p.npc(),
+                hours,
+                ..s.spot.clone()
+            };
+            commands.extend(set_component(world, s.entity, "UseSpot", to_value(&new)));
+        }
+    }
+    let t = editor::now(world);
+    if !commands.is_empty() {
+        editor.history.record(
+            world,
+            Command::Group(format!("{} works here", p.name), commands),
+            t,
+        );
+    }
+}
+
+/// A spot handed out earlier in the same call already serves this block too.
+fn taken_by_me(pool: &[SpotAt], taken: &HashSet<Entity>, w: &WorkBlock) -> bool {
+    pool.iter()
+        .any(|s| taken.contains(&s.entity) && w.could_use(&s.spot))
+}
+
+/// Hours that cover a block too (a work spot opened earlier or kept later).
+pub fn widen(hours: [f32; 2], from: f32, to: f32) -> [f32; 2] {
+    if covers(hours, from, to) {
+        hours
+    } else if hours[0] < hours[1] && from < to {
+        [from.min(hours[0]), to.max(hours[1])]
+    } else {
+        [0.0, 0.0]
+    }
+}
+
+/// Rename a building's room: its portals, spots and the people who live and work there follow.
+pub fn rename_room(world: &mut World, editor: &mut Editor, b: Entity, new_name: &str) {
+    let Some(room) = world.get::<Room>(b).cloned() else {
+        return;
+    };
+    let old = room.name.clone();
+    let new_name = new_name.trim().to_string();
+    if new_name.is_empty() || new_name == old {
+        return;
+    }
+    let mut commands = Vec::new();
+    commands.extend(set_building(world, b, |x| x.place = new_name.clone()));
+    commands.extend(set_component(
+        world,
+        b,
+        "Room",
+        to_value(&Room {
+            name: new_name.clone(),
+            ..room
+        }),
+    ));
+    let swap = |s: &str| {
+        if s == old {
+            new_name.clone()
+        } else if let Some(rest) = s.strip_prefix(&format!("{old}.")) {
+            format!("{new_name}.{rest}")
+        } else {
+            s.to_string()
+        }
+    };
+    {
+        let mut q = world.query::<(Entity, &Portal)>();
+        let found: Vec<(Entity, Portal)> = q.iter(world).map(|(e, p)| (e, p.clone())).collect();
+        for (e, p) in found {
+            let new = Portal {
+                front: swap(&p.front),
+                back: swap(&p.back),
+                ..p.clone()
+            };
+            if new != p {
+                commands.extend(set_component(world, e, "Portal", to_value(&new)));
+            }
+        }
+    }
+    for s in spots(world) {
+        if s.spot.room == old {
+            let new = UseSpot {
+                room: new_name.clone(),
+                ..s.spot
+            };
+            commands.extend(set_component(world, s.entity, "UseSpot", to_value(&new)));
+        }
+    }
+    let t = editor::now(world);
+    editor.history.record(
+        world,
+        Command::Group(format!("Rename {old} to {new_name}"), commands),
+        t,
+    );
+    // People's records: home, work and their day's rooms.
+    let rooms = with_records(world, |tab, catalog| {
+        let mut changed = 0;
+        let keys: Vec<(String, String)> = catalog
+            .of_kind("person")
+            .map(|r| (r.kind.clone(), r.id.clone()))
+            .collect();
+        for key in keys {
+            let Some(rec) = catalog.get(&key.0, &key.1) else {
+                continue;
+            };
+            let data = tab
+                .drafts
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| rec.data.clone());
+            let text = Value::Object(data.clone()).to_string();
+            if !text.contains(&format!("\"{old}")) {
+                continue;
+            }
+            for f in ["home", "work", "at"] {
+                if let Some(v) = data.get(f).and_then(Value::as_str) {
+                    let to = swap(v);
+                    if to != v {
+                        crate::sheet_ui::set_field(tab, catalog, &key, f, Some(Value::String(to)));
+                    }
+                }
+            }
+            if let Some(mut day) = data.get("day").cloned() {
+                if let Some(blocks) = day.get_mut("blocks").and_then(Value::as_array_mut) {
+                    for b in blocks {
+                        if let Some(r) = b.get("room").and_then(Value::as_str).map(swap) {
+                            b["room"] = Value::String(r);
+                        }
+                    }
+                }
+                if Some(&day) != data.get("day") {
+                    crate::sheet_ui::set_field(tab, catalog, &key, "day", Some(day));
+                }
+            }
+            changed += 1;
+        }
+        changed
+    });
+    editor.info(
+        t,
+        format!("{old} is {new_name} now; {rooms} people's records follow (drafts)"),
+    );
+}
+
+// ----------------------------------------------------------------------------- the tool
+
+/// The ghost of the piece about to be placed: the piece's meshes, see-through.
+fn update_ghost(world: &mut World, tool: &mut BuildTool) {
+    let Some(p) = tool.hover.clone() else {
+        clear_ghost(world, tool);
+        return;
+    };
+    let key = format!("{}:{:?}:{}", p.key, p.style, p.level == 0);
+    if tool.ghost.as_ref().is_none_or(|(_, k)| *k != key) {
+        clear_ghost(world, tool);
+        let root = world
+            .spawn((EditorOnly, p.world, Name::new("Build ghost")))
+            .id();
+        let tint = StandardMaterial::hex(0x8fd3ff)
+            .with_alpha(0.42)
+            .with_emissive([0.25, 0.55, 0.9], 0.8);
+        for part in kit::parts(p.key, p.style, p.level) {
+            let mut r = MeshRenderer::new(part.shape, tint);
+            r.cast_shadows = false;
+            world.spawn((
+                EditorOnly,
+                Transform::from_translation(part.at.as_dvec3()).with_rotation(part.rot),
+                r,
+                ChildOf(root),
+            ));
+        }
+        tool.ghost = Some((root, key));
+    }
+    if let Some((g, _)) = tool.ghost
+        && let Some(mut t) = world.get_mut::<Transform>(g)
+    {
+        *t = p.world;
+    }
+}
+
+pub fn clear_ghost(world: &mut World, tool: &mut BuildTool) {
+    if let Some((g, _)) = tool.ghost.take()
+        && world.get_entity(g).is_ok()
+    {
+        world.entity_mut(g).despawn();
+    }
+}
+
+fn ghost_parts(world: &World, tool: &BuildTool) -> HashSet<Entity> {
+    let mut out = HashSet::new();
+    if let Some((g, _)) = tool.ghost {
+        out.insert(g);
+        if let Some(c) = world.get::<Children>(g) {
+            out.extend(c.iter());
+        }
+    }
+    out
+}
+
+/// Hide roofs, gables, chimneys and storeys above the one being built (editor-only hiding).
+pub fn update_cutaway(world: &mut World, editor: &mut Editor) {
+    let want: HashSet<Entity> = if editor.build.cutaway {
+        let level = editor.build.level.unwrap_or(0);
+        let mut set = HashSet::new();
+        for (b, _) in buildings(world) {
+            for p in pieces(world, Some(b)) {
+                let above = p.level() > level;
+                let lid = matches!(p.piece.key, "roof" | "gable" | "chimney");
+                if above || lid {
+                    set.insert(p.entity);
+                }
+            }
+        }
+        set
+    } else {
+        HashSet::new()
+    };
+    if want == editor.build.cut {
+        return;
+    }
+    for e in editor.build.cut.difference(&want) {
+        editor.hide.hidden.remove(e);
+    }
+    for e in &want {
+        editor.hide.hidden.insert(*e);
+    }
+    editor.build.cut = want;
+}
+
+/// The tool in the scene view: the ghost under the cursor, click to place, Ctrl+click to take
+/// a piece out, R to turn, Shift to place freely.
+pub fn brush(
+    ui: &egui::Ui,
+    world: &mut World,
+    editor: &mut Editor,
+    view: &ViewInfo,
+    response: &egui::Response,
+) {
+    let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+    if ui.input(|i| i.key_pressed(egui::Key::R)) && response.hovered() {
+        editor.build.turns = (editor.build.turns + 1) % 4;
+    }
+    let Some(pos) = response.hover_pos() else {
+        editor.build.hover = None;
+        editor.build.doomed = None;
+        clear_ghost(world, &mut editor.build);
+        return;
+    };
+    let (origin, dir) = view.ray(pos);
+    let skip = ghost_parts(world, &editor.build);
+    let hit = crate::picking::surface_and_normal(world, origin, dir, &|e| skip.contains(&e));
+    if ctrl {
+        editor.build.hover = None;
+        clear_ghost(world, &mut editor.build);
+        let picked =
+            crate::picking::pick_mesh(world, origin, dir).and_then(|(e, _)| piece_of(world, e));
+        editor.build.doomed = picked;
+        if let Some(e) = picked {
+            outline_piece(world, e);
+            if response.clicked() {
+                remove(world, editor, e);
+            }
+        }
+        return;
+    }
+    editor.build.doomed = None;
+    let Some((hit, _)) = hit.or_else(|| {
+        // Over empty sky: the ground plane.
+        (dir.y < -1e-3).then(|| {
+            let t = -origin.y / dir.y as f64;
+            (origin + dir.as_dvec3() * t, Vec3::Y)
+        })
+    }) else {
+        editor.build.hover = None;
+        clear_ghost(world, &mut editor.build);
+        return;
+    };
+    editor.build.hover = placement(world, &editor.build, hit, shift);
+    update_ghost(world, &mut editor.build);
+    if response.clicked()
+        && let Some(p) = editor.build.hover.clone()
+    {
+        place(world, editor, &p);
+        // The ghost stands where the piece now is: rebuild it next frame.
+        clear_ghost(world, &mut editor.build);
+    }
+}
+
+fn outline_piece(world: &mut World, e: Entity) {
+    let corners = crate::snap::box_corners(world, e);
+    if corners.is_empty() {
+        return;
+    }
+    let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+    for c in corners {
+        lo = lo.min(c);
+        hi = hi.max(c);
+    }
+    world
+        .resource_mut::<engine::debug::DebugDraw>()
+        .aabb(lo, hi, [1.0, 0.35, 0.3, 1.0])
+        .on_top();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hours_cover_blocks_across_midnight() {
+        assert!(covers([0.0, 0.0], 22.0, 6.0), "equal hours are all day");
+        assert!(covers([7.0, 18.0], 7.0, 12.0));
+        assert!(!covers([8.0, 18.0], 7.0, 12.0));
+        assert!(covers([22.0, 6.0], 23.0, 5.0));
+        assert!(!covers([22.0, 6.0], 21.0, 5.0));
+    }
+
+    #[test]
+    fn people_live_in_a_room_or_one_inside_it() {
+        assert!(in_room("brook.lowe", "brook.lowe"));
+        assert!(in_room("brook.lowe.loft", "brook.lowe"));
+        assert!(!in_room("brook.lowes", "brook.lowe"));
+        assert!(!in_room("brook.lowe", ""));
+    }
+
+    #[test]
+    fn floor_cells_make_room_boxes() {
+        let mut fl = BTreeMap::new();
+        fl.insert(0, vec![(0, 0), (1, 0), (2, 0)]);
+        fl.insert(1, vec![(0, 0)]);
+        let boxes = room_boxes(&fl);
+        assert_eq!(boxes.len(), 2);
+        assert_eq!(boxes[0].center, Vec3::new(6.0, 1.5, 2.0));
+        assert_eq!(boxes[0].half_extents, Vec3::new(6.0, 1.5, 2.0));
+        assert_eq!(boxes[1].center, Vec3::new(2.0, 4.5, 2.0));
+    }
+
+    #[test]
+    fn records_read_into_people() {
+        let data: Map<String, Value> = serde_json::from_str(
+            r#"{"name":"Gerda","household":"household.lowe","home":"westend.lowe",
+                "day":{"blocks":[{"from":22,"to":6,"activity":"sleep","room":"westend.lowe"},
+                {"from":7,"to":12,"activity":"work","spots":["Hearth"]}]}}"#,
+        )
+        .unwrap();
+        let p = person("gerda", &data);
+        assert_eq!(p.name, "Gerda");
+        assert_eq!(
+            p.work_blocks,
+            vec![WorkBlock {
+                kinds: vec!["hearth".to_string()],
+                from: 7.0,
+                to: 12.0,
+                room: String::new(),
+            }]
+        );
+        assert_eq!(p.sleeps_in, vec!["westend.lowe".to_string()]);
+        let spot = UseSpot {
+            owner: "household.lowe".into(),
+            ..Default::default()
+        };
+        assert!(p.owns(&spot));
+        assert_eq!(kind_name(&SpotKind::Hearth), "hearth");
+    }
+}

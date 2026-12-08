@@ -470,6 +470,7 @@ fn status_bar(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                 Tool::Sculpt => "Sculpt",
                 Tool::Scatter => "Scatter",
                 Tool::Measure => "Measure",
+                Tool::Build => "Build",
             };
             ui.label(theme::dim(format!(
                 "{tool} · {}",
@@ -1187,7 +1188,12 @@ fn shortcuts(ctx: &egui::Context, world: &mut World, editor: &mut Editor) {
         (egui::Key::T, Tool::Sculpt),
         (egui::Key::G, Tool::Scatter),
         (egui::Key::M, Tool::Measure),
+        (egui::Key::B, Tool::Build),
     ] {
+        // In the Build tool R turns the piece.
+        if key == egui::Key::R && editor.tool == Tool::Build {
+            continue;
+        }
         if pressed(key, false) {
             editor.tool = tool;
         }

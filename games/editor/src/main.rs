@@ -42,6 +42,7 @@ mod inspector;
 mod items_ui;
 mod journey;
 mod journey_ui;
+mod kit;
 mod landscape;
 mod loot_ui;
 mod material_edit;
@@ -87,6 +88,8 @@ mod states;
 mod story;
 mod theme;
 mod thumbs;
+mod town;
+mod town_ui;
 mod ui;
 mod undo;
 mod view;
@@ -216,6 +219,7 @@ fn main() {
             Some("mods") => shots::mods(dir),
             Some("roads") => shots::roads(dir),
             Some("build") => shots::build(dir),
+            Some("town") => shots::town(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),
