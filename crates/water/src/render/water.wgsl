@@ -3376,7 +3376,8 @@ fn fall_sheet(in: FallOut) -> vec4<f32> {
 // `look.x`, density `look.y`) shaded as the lump of thrown water it stands for: streaked
 // along its flight, with a lit side and a shaded one and darker creases between its
 // strands, glowing with the sun behind it, most where it is thin; soft to its rim, its
-// leading end run out in fingers, its strands parting as it swells, and beads at the end. (The clumps and sheets it flies among are lit flat, as haze is: a
+// leading end run out in fingers, its strands parting into threads as it flies, and beads
+// at the end. (The clumps and sheets it flies among are lit flat, as haze is: a
 // burst of them alone was a crown of ghosts. Round knobs with no grain to them were
 // cotton wool, or smoke.)
 fn fall_burst(in: FallOut) -> vec4<f32> {
@@ -3394,11 +3395,11 @@ fn fall_burst(in: FallOut) -> vec4<f32> {
     // How much of it the look passes through: 0 at its rim, 1 through its middle.
     let thick = sqrt(1.0 - r * r);
     // Soft to its rim, so that the lumps of one burst are one mass of white water, thick
-    // where they overlap; its strands thin and part as it swells. (Cut out along its
+    // where they overlap; its strands thin and part as it flies. (Cut out along its
     // outline, each was a petal, then a feather: a burst of them was a bunch of quills.)
     let soft = smoothstep(0.0, 0.7, thick);
-    let open = mix(-0.2, 0.8, smoothstep(0.0, 0.75, life));
-    let body = soft * smoothstep(open, open + 0.45, thick * 0.7 + grain * 0.55 - 0.08);
+    let open = mix(-0.2, 0.95, smoothstep(0.05, 0.85, life));
+    let body = soft * smoothstep(open, open + 0.3, thick * 0.7 + grain * 0.55 - 0.08);
     let drops = value_noise2(vec2<f32>(c.x * 13.0, c.y * 8.0) + vec2<f32>(seed * 1.7, life * 3.0));
     let beads = smoothstep(0.62, 0.8, drops) * smoothstep(0.0, 0.35, thick) * smoothstep(0.05, 0.4, life) * 0.85;
     var alpha = max(body * mix(0.9, 0.6, life), beads);

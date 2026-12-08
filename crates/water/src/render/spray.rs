@@ -93,8 +93,8 @@ struct Drop {
     /// How fine a spray it is, 0 (a clump of white water) to 1 (a cluster of drops off a
     /// small bore's front): drawn as drops with little froth between them.
     fine: f32,
-    /// A billow of white water off a rock a wave has hit: a lump of froth that swells as it
-    /// rises, tears open and comes apart (`fall_burst`).
+    /// A billow of white water off a rock a wave has hit: a jet of froth that lengthens as it
+    /// rises, parts into threads and is gone as drops (`fall_burst`).
     billow: bool,
 }
 
@@ -261,7 +261,9 @@ impl Spray {
                     // (They leave one after another until the next reading, not all at
                     // once: lumps born together swell and tear together, a row of twins.)
                     age: -r.range(0.0, gap),
-                    life: (2.1 * up / 9.81).clamp(0.55, 1.4),
+                    // (Gone as threads and drops a little after the top of its flight: what
+                    // comes down is spray.)
+                    life: (1.2 * up / 9.81).clamp(0.3, 0.8),
                     // (Most of them small, a few big: all of a size, they were a bunch.)
                     radius: (0.06 + 0.13 * r.f32().powi(2)) * (0.75 + 0.3 * s.energy.min(1.5)),
                     seed: r.range(0.0, 97.0),
@@ -520,8 +522,9 @@ impl Spray {
                 let fade = (t * 10.0).min(1.0) * (1.0 - t) * (1.0 - t);
                 (d.radius * (0.7 + 1.1 * t), d.mist * fade, 0.0, 1.0)
             } else if d.billow {
-                // A lump of froth swells as the air in it spreads it.
-                (d.radius * (1.0 + 1.6 * t.sqrt()), 0.97, t, BURST_KIND)
+                // (It hardly swells: swelling to three times its size as it tore, each was
+                // a brush stroke hung in the air.)
+                (d.radius * (1.0 + 0.7 * t), 0.97, t, BURST_KIND)
             } else {
                 (d.radius, 0.9, t, SPRAY_KIND)
             };
@@ -535,9 +538,14 @@ impl Spray {
                 let dir = flight / speed;
                 // (Fine drops are specks: drawn out like a clump, each cluster of them
                 // was a needle, and a bore's front a row of bristles.)
-                // (A billow is a lump: drawn out by less than half of what a clump is.)
-                let most = if d.billow { 1.3 } else { SMEAR_MOST };
-                let stretch = (speed * SMEAR_S / r).min(most) * (1.0 - 0.75 * d.fine);
+                // (A billow is a jet, longer the longer it has flown, its head faster than
+                // its tail: drawn out by its speed alone, it was a ball at the top of its
+                // flight.)
+                let stretch = if d.billow {
+                    (0.6 + speed * SMEAR_S / r).min(1.3 + 0.9 * t)
+                } else {
+                    (speed * SMEAR_S / r).min(SMEAR_MOST) * (1.0 - 0.75 * d.fine)
+                };
                 (
                     (right * dir.x + up * dir.y) * r * (1.0 + stretch),
                     (right * dir.y - up * dir.x) * r,

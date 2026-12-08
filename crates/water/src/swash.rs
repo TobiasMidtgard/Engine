@@ -1022,24 +1022,29 @@ impl SwashField {
                     (i, jp, Vec2::Y),
                     (i, jm, -Vec2::Y),
                 ];
-                for (m, &(ii, jj, dir)) in around.iter().enumerate() {
-                    let o = jj * n + ii;
-                    let w = self.water[o];
-                    if w.h > DRY_M {
-                        vel[m] = Vec2::new(velocity(w.h, w.hu), velocity(w.h, w.hv));
-                    } else if o != k && self.bed[o] > level + WALL_M {
-                        into_wall = into_wall.max(v.dot(dir));
-                    }
-                }
-                let div = (vel[0].x - vel[1].x + vel[2].y - vel[3].y) * inv_2dx;
-                // Two waves meeting head-on: the water a few cells either side running at
-                // each other (a bore has still water ahead of it; here both sides come on).
                 let flow = |ii: usize, jj: usize| {
                     let w = self.water[jj * n + ii];
                     (w.h > DRY_M).then(|| Vec2::new(velocity(w.h, w.hu), velocity(w.h, w.hv)))
                 };
                 let (ie, iw) = ((i + CLASH_CELLS).min(n - 1), i.saturating_sub(CLASH_CELLS));
                 let (jn, js) = ((j + CLASH_CELLS).min(n - 1), j.saturating_sub(CLASH_CELLS));
+                // (A few cells back from each neighbor, the other way.)
+                let behind = [(iw, j), (ie, j), (i, js), (i, jn)];
+                for (m, &(ii, jj, dir)) in around.iter().enumerate() {
+                    let o = jj * n + ii;
+                    let w = self.water[o];
+                    if w.h > DRY_M {
+                        vel[m] = Vec2::new(velocity(w.h, w.hu), velocity(w.h, w.hv));
+                    } else if o != k && self.bed[o] > level + WALL_M {
+                        // The water at a wall has stopped: what hits the wall is what comes
+                        // on a few cells behind it.
+                        let on = flow(behind[m].0, behind[m].1).map_or(0.0, |b| b.dot(dir));
+                        into_wall = into_wall.max(v.dot(dir)).max(on);
+                    }
+                }
+                let div = (vel[0].x - vel[1].x + vel[2].y - vel[3].y) * inv_2dx;
+                // Two waves meeting head-on: the water a few cells either side running at
+                // each other (a bore has still water ahead of it; here both sides come on).
                 let mut closing = Vec2::ZERO;
                 if let (Some(e), Some(w)) = (flow(ie, j), flow(iw, j)) {
                     closing.x = w.x.min(-e.x).max(0.0);

@@ -544,7 +544,14 @@ fn after(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: 
             if (o.x > DRY_M) {
                 vel[m] = vec2<f32>(velocity(o.x, o.y), velocity(o.x, o.z));
             } else if (nb[m] != k && ground[nb[m]].x > level + WALL_M) {
-                into_wall = max(into_wall, dot(v, dirs[m]));
+                // (The water at a wall has stopped: what hits the wall is what comes on a
+                // few cells behind it. By its own speed, a wave met a rock without a sound.)
+                var on = dot(v, dirs[m]);
+                let back = water[at(w.i - i32(dirs[m].x) * CLASH_CELLS, w.j - i32(dirs[m].y) * CLASH_CELLS)];
+                if (back.x > DRY_M) {
+                    on = max(on, dot(vec2<f32>(velocity(back.x, back.y), velocity(back.x, back.z)), dirs[m]));
+                }
+                into_wall = max(into_wall, on);
             }
         }
         let div = (vel[0].x - vel[1].x + vel[2].y - vel[3].y) * (0.5 / params.grid.y);
