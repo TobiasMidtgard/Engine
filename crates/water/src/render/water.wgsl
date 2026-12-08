@@ -1458,11 +1458,12 @@ fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
 // - its upper side, back from its edge over the crest, and the wave's back down to where
 //   the cells' own water is taken up again.
 // The mesh runs round all of that in one go, so it has to be fine: it stretches to two or
-// three times its length (`holds`; coarser, the wave only stands). Once the lip has landed
-// the tube falls in (`CURL_FALLS_IN_S`) and the front is the roll of froth `tumble_at`
-// draws. `push`: x, lift, z, m; `glass`: how much of it is still clear water; `lip`: how
-// white it is; `thin`: how much of the sun comes through; `wall`: how much the front is this
-// wave and not yet the roll; `face`: the way its surface faces (zero where the curl does not
+// three times its length (`holds`; coarser, the wave only stands). Where the lip lands the
+// water under it is thrown up ahead of it and the tube falls in (`splash`), and what runs
+// on is a roll of white water with a sloping, lobed front and billows on it, the size of
+// the bore the cells have by then. `push`: x, lift, z, m; `glass`: how much of it is still clear water; `lip`: how
+// white it is; `thin`: how much of the sun comes through; `wall`: how much the front is
+// drawn here (`tumble_at`'s roll is for fronts too low to be found); `face`: the way its surface faces (zero where the curl does not
 // shape it).
 struct Curl {
     push: vec3<f32>,
@@ -1738,7 +1739,9 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     // front becomes the roll.
     let lands_s = CURL_THROW_FROM * over_s + b.a_land * CURL_SLOW;
     let since = clock - lands_s;
-    let landed = since / unit_s * holds;
+    // (Also where the mesh is too coarse to have thrown a lip: there the wave stands, and
+    // then is the roll.)
+    let landed = since / unit_s;
     let burst = smoothstep(0.0, CURL_BURSTS_S, landed);
     // Where along the crest this is, m, for what differs along it. (Not measured across the
     // way the front faces here: that way differs by a hair from one point of the mesh to
