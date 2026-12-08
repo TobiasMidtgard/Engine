@@ -31,4 +31,6 @@ engine_audio.workspace = true
 # The world map reads the continent's files when the Valley isn't loaded (--yard).
 engine_continent.workspace = true
 flate2 = "1"
+# Film frames kept as JPEG (rpg --film).
+image.workspace = true
 showcase = { path = "../showcase" }

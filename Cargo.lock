@@ -4433,6 +4433,7 @@ dependencies = [
  "engine_ui",
  "engine_weather",
  "flate2",
+ "image",
  "serde",
  "serde_json",
  "showcase",

@@ -26,8 +26,9 @@
 //!   `--at <place id>` starts at a story place (its room, or its middle).
 //! - `--footprints <file>`: writes what the game builds (world footprints, JSON) and quits.
 //! - `--film <dir>`: the Valley opening played and filmed by the scripting module's director,
-//!   headless, every frame a PNG in `<dir>` (see [`film`]): `--film-name`, `--fps`, `--every`,
-//!   `--speed`, `--max-mins`. A new game as the Valley hand unless `--origin` says otherwise.
+//!   headless, every frame a JPEG in `<dir>` (see [`film`]; `--png` keeps PNGs): `--film-name`,
+//!   `--fps`, `--every`, `--speed`, `--max-mins`. A new game as the Valley hand unless
+//!   `--origin` says otherwise.
 
 mod arena;
 mod beds;
@@ -297,17 +298,18 @@ fn main() {
     if let Some(dir) = args.film.clone() {
         let arg = |flag: &str| std::env::args().skip_while(|a| a != flag).nth(1);
         let num = |flag: &str, or: f32| arg(flag).and_then(|v| v.parse().ok()).unwrap_or(or);
-        film::install(
-            &mut app,
-            film::FilmRun::new(
-                dir,
-                arg("--film-name").unwrap_or_else(|| "opening".into()),
-                num("--fps", 30.0),
-                num("--every", 1.0) as u32,
-                arg("--speed").and_then(|v| v.parse().ok()),
-                num("--max-mins", 45.0),
-            ),
+        let mut run = film::FilmRun::new(
+            dir,
+            arg("--film-name").unwrap_or_else(|| "opening".into()),
+            num("--fps", 30.0),
+            num("--every", 1.0) as u32,
+            arg("--speed").and_then(|v| v.parse().ok()),
+            num("--max-mins", 45.0),
         );
+        if std::env::args().any(|a| a == "--png") {
+            run.jpeg = None;
+        }
+        film::install(&mut app, run);
     }
     app.run();
 }

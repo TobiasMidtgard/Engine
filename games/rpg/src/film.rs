@@ -2,22 +2,24 @@
 //! game starts as the Valley hand (`--origin` picks another), and once the Valley stands and the
 //! people near the player are built, the scripting module's director plays the film's quests
 //! live one after another and picks the shots (`story.film`, `films/opening.film`; `--film-name`
-//! picks another). Every frame of the film's camera is saved as `<dir>/NNNNN.png` (`--every N`:
-//! every N-th), what the player hears as `<dir>/film.wav`, and at the end the shot list and the
-//! cues (each part, stage and moment, for titles) as `<dir>/film.json`. Headless, at 2560x1440
-//! (`--size WxH`), on a fixed clock of `--fps` (30) frames a second, so picture and sound line
-//! up however slowly it renders; `--speed S` hurries the playing.
+//! picks another). Every frame of the film's camera is saved as `<dir>/NNNNN.jpg` (`--every N`:
+//! every N-th; `--png` keeps the renderer's PNGs, about 5 MB a frame at 1440p against under 1 MB),
+//! what the player hears as `<dir>/film.wav`, and at the end the shot list and the cues (each
+//! part, stage and moment, for titles) as `<dir>/film.json`. Headless, at 2560x1440 (`--size
+//! WxH`), on a fixed clock of `--fps` (30) frames a second, so picture and sound line up however
+//! slowly it renders; `--speed S` hurries the playing.
 //!
 //! ```sh
 //! rpg --film film --fps 30
-//! ffmpeg -framerate 30 -i film/%05d.png -i film/film.wav -c:v libx264 -pix_fmt yuv420p \
+//! ffmpeg -framerate 30 -i film/%05d.jpg -i film/film.wav -c:v libx264 -pix_fmt yuv420p \
 //!     -crf 18 -c:a aac -shortest opening.mp4
 //! ```
 //!
 //! The run ends when the film does (exit 0), when it fails (the quest that stuck is in
 //! `film.json`, exit 1), or after `--max-mins` (45) minutes of film.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
 
 use engine::core::app::AppExit;
 use engine::core::time::TimeSource;
@@ -49,6 +51,8 @@ pub struct FilmRun {
     pub speed: Option<f64>,
     /// Most film to make, frames.
     pub max_frames: u32,
+    /// Frames are shrunk to JPEG at this quality (None: the PNGs are kept).
+    pub jpeg: Option<u8>,
     /// Frames in play while the people near the player are still being built.
     unbuilt: u32,
     /// Frames since the world was ready.
@@ -80,6 +84,7 @@ impl FilmRun {
             every: every.max(1),
             speed,
             max_frames: (mins.max(0.1) * 60.0 * fps) as u32,
+            jpeg: Some(JPEG_QUALITY),
             unbuilt: 0,
             ready: 0,
             filming: None,
@@ -104,7 +109,93 @@ pub fn install(app: &mut App, run: FilmRun) {
         .set_source(TimeSource::Manual {
             step_secs: 1.0 / f64::from(run.fps),
         });
+    if let Some(q) = run.jpeg {
+        app.insert_resource(Shrink::new(q));
+    }
     app.insert_resource(run).add_systems(Last, step);
+}
+
+/// The JPEG quality frames are kept at (by eye the same as the PNG in a film).
+const JPEG_QUALITY: u8 = 92;
+/// Threads shrinking frames: reading a 1440p PNG and writing it as a JPEG takes about as long
+/// as rendering and saving one.
+const SHRINK_WORKERS: usize = 3;
+
+/// Frames shrunk to JPEG while the film runs: each PNG the renderer has written is read, saved
+/// beside it as `NNNNN.jpg` and removed, on worker threads.
+#[derive(Resource)]
+struct Shrink {
+    tx: Option<mpsc::Sender<PathBuf>>,
+    workers: Vec<std::thread::JoinHandle<()>>,
+    /// Asked of the renderer, not yet known written.
+    waiting: Vec<PathBuf>,
+}
+
+impl Shrink {
+    fn new(quality: u8) -> Self {
+        let (tx, rx) = mpsc::channel::<PathBuf>();
+        let rx = Arc::new(Mutex::new(rx));
+        let workers = (0..SHRINK_WORKERS)
+            .map(|_| {
+                let rx = Arc::clone(&rx);
+                std::thread::spawn(move || {
+                    loop {
+                        let next = rx.lock().ok().and_then(|r| r.recv().ok());
+                        let Some(png) = next else { break };
+                        if let Err(e) = to_jpeg(&png, quality) {
+                            tracing::warn!("film: {e}");
+                        }
+                    }
+                })
+            })
+            .collect();
+        Self {
+            tx: Some(tx),
+            workers,
+            waiting: Vec::new(),
+        }
+    }
+
+    /// The renderer has written every frame asked of it: hand them on.
+    fn written(&mut self) {
+        if let Some(tx) = &self.tx {
+            for png in self.waiting.drain(..) {
+                let _ = tx.send(png);
+            }
+        }
+    }
+
+    /// Hands on the last frames and waits for every one to be shrunk.
+    fn close(&mut self) {
+        self.written();
+        self.tx = None;
+        for w in self.workers.drain(..) {
+            let _ = w.join();
+        }
+    }
+}
+
+/// `png` saved as a JPEG beside it (`.jpg`) at `quality`, the PNG removed. A file the renderer
+/// is still finishing is tried again for a few seconds.
+pub fn to_jpeg(png: &Path, quality: u8) -> Result<PathBuf, String> {
+    let mut tries = 0;
+    let img = loop {
+        match image::open(png) {
+            Ok(img) => break img.to_rgb8(),
+            Err(e) if tries >= 30 => return Err(format!("{}: {e}", png.display())),
+            Err(_) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    };
+    let jpg = png.with_extension("jpg");
+    let file = std::fs::File::create(&jpg).map_err(|e| format!("{}: {e}", jpg.display()))?;
+    image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), quality)
+        .encode_image(&img)
+        .map_err(|e| format!("{}: {e}", jpg.display()))?;
+    std::fs::remove_file(png).map_err(|e| format!("{}: {e}", png.display()))?;
+    Ok(jpg)
 }
 
 fn call(world: &mut World, name: &str, args: Value) -> Result<Value, String> {
@@ -138,6 +229,11 @@ fn step(world: &mut World) {
     if run.done {
         return;
     }
+    if !world.resource::<Screenshots>().has_pending()
+        && let Some(mut shrink) = world.get_resource_mut::<Shrink>()
+    {
+        shrink.written();
+    }
     if let Some(failure) = run.closing.clone() {
         if !world.resource::<Screenshots>().has_pending() {
             finish(world, &mut run, failure);
@@ -164,7 +260,10 @@ fn step(world: &mut World) {
     }
     if run.keeps(n) {
         let path = run.dir.join(format!("{:05}.png", run.saved));
-        world.resource_mut::<Screenshots>().request(path);
+        world.resource_mut::<Screenshots>().request(path.clone());
+        if let Some(mut shrink) = world.get_resource_mut::<Shrink>() {
+            shrink.waiting.push(path);
+        }
         run.saved += 1;
     }
     run.filming = Some(n + 1);
@@ -233,6 +332,9 @@ fn finish(world: &mut World, run: &mut FilmRun, failure: Option<String>) {
         serde_json::to_string_pretty(&state).unwrap_or_default() + "\n",
     );
     let _ = call(world, "audio.record", json!({"stop": true}));
+    if let Some(mut shrink) = world.get_resource_mut::<Shrink>() {
+        shrink.close();
+    }
     match &failure {
         Some(f) => {
             tracing::error!("film: failed: {f}");
@@ -257,5 +359,38 @@ mod tests {
         assert_eq!(run.max_frames, 45 * 60 * 30);
         let all = FilmRun::new("f".into(), "opening".into(), 500.0, 0, Some(2.0), 1.0);
         assert_eq!((all.fps, all.every), (120.0, 1));
+    }
+
+    /// A frame the renderer wrote as a PNG is kept as a JPEG a fraction of its size, the PNG
+    /// gone, through the workers.
+    #[test]
+    fn frames_are_kept_as_jpegs() {
+        let dir = std::env::temp_dir().join(format!("rpg_film_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (w, h) = (320u32, 180u32);
+        let px: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                [(x * 255 / w) as u8, (y * 255 / h) as u8, 90, 255]
+            })
+            .collect();
+        let mut shrink = Shrink::new(JPEG_QUALITY);
+        for k in 0..4 {
+            let png = dir.join(format!("{k:05}.png"));
+            image::save_buffer(&png, &px, w, h, image::ExtendedColorType::Rgba8).unwrap();
+            shrink.waiting.push(png);
+        }
+        shrink.close();
+        for k in 0..4 {
+            assert!(!dir.join(format!("{k:05}.png")).exists());
+            let jpg = image::open(dir.join(format!("{k:05}.jpg"))).unwrap();
+            assert_eq!((jpg.width(), jpg.height()), (w, h));
+            let c = jpg.to_rgb8().get_pixel(w / 2, h / 2).0;
+            assert!(
+                (i32::from(c[0]) - 127).abs() < 8 && (i32::from(c[2]) - 90).abs() < 8,
+                "{c:?}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
