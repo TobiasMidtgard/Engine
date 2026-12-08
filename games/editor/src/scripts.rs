@@ -10773,6 +10773,247 @@ pub fn opening_shots(dir: String) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// `editor --headless --size 2560x1440 --shots <dir> --script translate` (round 35): Kit
+/// Fenn's death played in the courtyard as written, then in German from the Valley's
+/// stand-in table (strings/de.csv) as it goes on, the grey coats at the door in the
+/// pseudo-language; then the Lines view: the wardens' lines as written, beside their German
+/// (one line rewritten since its translation, so stale), and what is left to translate.
+pub fn translate_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            dusk_sky(world);
+            world
+                .resource_mut::<Time>()
+                .set_source(TimeSource::Manual { step_secs: 0.1 });
+            let from = engine_script::scripts_root(world)
+                .parent()
+                .map(|p| p.join("rpg").join("scripts"))
+                .unwrap_or_default();
+            for folder in ["quests", "dialogue", "places", "actors", "strings"] {
+                copy_dir(&from.join(folder), &root.join(folder));
+            }
+            // A line rewritten since it was translated: its German is stale.
+            let wardens = root.join("dialogue/valley/wardens.yarn");
+            if let Ok(t) = std::fs::read_to_string(&wardens) {
+                let _ = std::fs::write(
+                    &wardens,
+                    t.replace(
+                        "Good evening. Forgive the interruption.",
+                        "Good evening. Forgive us for interrupting your supper.",
+                    ),
+                );
+            }
+            let path = root.join("places/valley.places");
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let json: String = text
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            if let Ok(mut v) = serde_json::from_str::<Value>(&json) {
+                if let Some(list) = v["places"].as_array_mut() {
+                    for p in list {
+                        let id = p["id"].as_str().unwrap_or("").to_string();
+                        if let Some((_, at, r)) = OPENING_TAVERN.iter().find(|(n, _, _)| *n == id) {
+                            p["at"] = json!(at);
+                            p["radius"] = json!(r);
+                        }
+                    }
+                }
+                let _ = std::fs::write(
+                    &path,
+                    format!(
+                        "// The Valley's places, the tavern moved into the editor's courtyard for \
+                         these shots.\n{}",
+                        serde_json::to_string_pretty(&v).unwrap_or_default()
+                    ),
+                );
+            }
+            world.resource_mut::<ScriptSettings>().folder = root.to_string_lossy().to_string();
+            world.remove_resource::<ScriptRuntime>();
+            let _ = call_api(world, "story.quests", json!({"reset": true}));
+            let _ = call_api(world, "story.language", json!({"lang": ""}));
+            let body = |hex: u32| {
+                serde_json::to_value(MeshRenderer::new(
+                    Shape::Capsule {
+                        radius: 0.3,
+                        height: 1.2,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(hex),
+                ))
+                .unwrap_or_default()
+            };
+            editor::spawn_with(
+                world,
+                editor,
+                "Player".into(),
+                vec![
+                    ("MeshRenderer", body(0x3d6fb6)),
+                    (
+                        "Interactor",
+                        serde_json::to_value(engine::world::Interactor).unwrap_or_default(),
+                    ),
+                ],
+                Transform::from_translation(OPENING_PLAYER_AT),
+            );
+            editor::spawn_with(
+                world,
+                editor,
+                "Innkeeper".into(),
+                vec![
+                    ("MeshRenderer", body(0xb08a5a)),
+                    ("Talk", json!({"tags": ["innkeeper"]})),
+                    (
+                        "Interactable",
+                        json!({"verb": "Talk", "reach_m": 2.6, "offset": [0.0, 1.5, 0.0], "enabled": true}),
+                    ),
+                ],
+                Transform::from_translation(DVec3::new(1.4, 0.88, -1.9))
+                    .with_rotation(Quat::from_rotation_y(0.4)),
+            );
+            world.resource_mut::<EditorDock>().0 = scene_layout();
+            crate::story::open(world, "quests/a_rat_in_the_cellar.quest");
+        }
+    };
+    let until = move |when: fn(&mut World) -> bool, frames: u32| -> Vec<Step> {
+        (0..frames)
+            .map(|_| {
+                Step::Do(Box::new(move |world: &mut World, _: &mut Editor| {
+                    dress(world);
+                    let held =
+                        world.resource::<Time>().source() == TimeSource::Manual { step_secs: 0.0 };
+                    if !held && when(world) {
+                        world
+                            .resource_mut::<Time>()
+                            .set_source(TimeSource::Manual { step_secs: 0.0 });
+                    }
+                }))
+            })
+            .collect()
+    };
+    let go_on = || {
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            world
+                .resource_mut::<Time>()
+                .set_source(TimeSource::Manual { step_secs: 0.1 });
+        }))
+    };
+    let speak = |lang: &'static str| {
+        Step::Do(Box::new(move |world: &mut World, _: &mut Editor| {
+            if let Err(e) = call_api(world, "story.language", json!({"lang": lang})) {
+                engine::core::log::warn!("translate shots: {e}");
+            }
+        }))
+    };
+    let lines = |lang: &'static str, here: bool, todo: bool| {
+        Step::Do(Box::new(move |world: &mut World, _: &mut Editor| {
+            world.resource_mut::<EditorDock>().0 = graph_layout();
+            let mut tab = world.resource_mut::<crate::story::StoryTab>();
+            tab.view = crate::story::StoryView::Lines;
+            tab.path = "dialogue/valley/wardens.yarn".into();
+            tab.lines_here = here;
+            tab.lines_lang = lang.into();
+            tab.lines_todo = todo;
+        }))
+    };
+    let wide = (DVec3::new(-2.2, 3.4, 9.4), DVec3::new(0.6, 0.7, 0.2));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(wide.0, wide.1),
+        Step::Wait(24),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            let sky = world
+                .resource::<TypeRegistry>()
+                .resource("Sky")
+                .map(|r| r.patch);
+            if let Some(patch) = sky {
+                let _ = patch(
+                    world,
+                    json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+                );
+            }
+            world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+                for l in [
+                    "wait 19",
+                    "startquest a_rat_in_the_cellar",
+                    "setstage a_rat_in_the_cellar courier",
+                ] {
+                    tab.console_line = l.to_string();
+                    crate::story::run_console(world, &mut tab);
+                }
+            });
+        })),
+        Step::Camera(wide.0, wide.1),
+    ];
+    steps.extend(until(|w| said(w, "Innkeeper", "Gods."), 160));
+    steps.extend([
+        Step::Wait(4),
+        Step::Shot("r35_01_as_written_the_innkeeper_calls_for_the_healer"),
+        speak("de"),
+        go_on(),
+    ]);
+    steps.extend(until(|w| said(w, "Kit Fenn", "Du. Komm her."), 160));
+    steps.extend([
+        Step::Wait(4),
+        Step::Shot("r35_02_in_german_kit_calls_you_over"),
+        go_on(),
+        Step::Wait(30),
+        Step::Do(Box::new(|world: &mut World, _: &mut Editor| {
+            if let Some(p) = crate::shots::find(world, "Player")
+                && let Some(mut t) = world.get_mut::<Transform>(p)
+            {
+                t.translation = DVec3::new(1.4, 0.88, 0.9);
+                t.rotation = Quat::from_rotation_y(-0.9);
+            }
+        })),
+    ]);
+    steps.extend(until(|w| said(w, "Kit Fenn", "Bring das"), 160));
+    steps.extend([
+        Step::Wait(4),
+        Step::Shot("r35_03_in_german_kits_last_words"),
+        speak("qps"),
+        go_on(),
+    ]);
+    steps.extend(until(
+        |w| {
+            w.get_resource::<engine_script::story::StoryBarks>()
+                .is_some_and(|b| {
+                    b.lines
+                        .iter()
+                        .any(|l| l.speaker.starts_with("Grey coat") && l.age > 0.6)
+                })
+        },
+        320,
+    ));
+    steps.extend([
+        Step::Wait(4),
+        Step::Shot("r35_04_the_pseudo_language_at_the_door"),
+        speak("de"),
+        lines("", true, false),
+        Step::Wait(12),
+        Step::Shot("r35_05_the_wardens_lines_as_written"),
+        lines("de", true, false),
+        Step::Wait(12),
+        Step::Shot("r35_06_the_wardens_lines_in_german"),
+        lines("de", false, true),
+        Step::Wait(12),
+        Step::Shot("r35_07_what_is_left_to_translate"),
+    ]);
+    ShotScript::new(dir, steps)
+}
+
 /// Round 28's shots: the opening's lines as round 27 left them and with this round's ids and
 /// statuses (the Lines view), Kit Fenn's lines, every way through the wardens' question at
 /// the door (a walk), and the story's loose ends.

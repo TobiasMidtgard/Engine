@@ -1081,7 +1081,10 @@ movetoqt <quest> (to its target), roles <quest>, play <quest> (every path), live
 move; sweep: how it goes; sweep stop). Facts: set \
 <fact> <value>, get <fact>, facts [prefix]. World: event <kind> [key=value...], wait <hours>, \
 places, visit <place>, talk <entity>, events. Talk: walk <file> [node] (every way through), \
-lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends).";
+lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends). \
+Language: lang [code|qps|written] (the language the game shows: a table's, the pseudo-language, \
+or as written), strings [lang] [write] (how far a language's table is; write: as it should be \
+now).";
 
 /// story.live's status, for the console.
 fn live_text(s: &Json) -> String {
@@ -1566,6 +1569,123 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
                             .join(" ➡ "))
                         .unwrap_or_default()
                 )
+            }
+        },
+        "lang" | "language" => {
+            let a = match args.first().copied() {
+                None => json!({}),
+                Some("written" | "-" | "off") => json!({"lang": ""}),
+                Some(code) => json!({"lang": code}),
+            };
+            let r = call_api(world, "story.language", a)?;
+            let lang = r["lang"].as_str().unwrap_or("?");
+            let mut out = if r["as_written"] == json!(true) {
+                format!("showing {lang}: as written")
+            } else if r["pseudo"] == json!(true) {
+                "showing the pseudo-language (qps): accented, longer, in brackets".to_string()
+            } else {
+                let tables: Vec<String> = r["tables"]
+                    .as_array()
+                    .map(|t| {
+                        t.iter()
+                            .map(|t| {
+                                format!(
+                                    "strings/{}.csv ({} rows)",
+                                    t["lang"].as_str().unwrap_or(""),
+                                    t["rows"]
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                format!(
+                    "showing {lang}: {}",
+                    if tables.is_empty() {
+                        "no table, so as written".to_string()
+                    } else {
+                        tables.join(", then ")
+                    }
+                )
+            };
+            let t = &r["tally"];
+            let n = |k: &str| t[k].as_u64().unwrap_or(0);
+            if n("translated") + n("stand_in") + n("stale") + n("missing") > 0 {
+                out += &format!(
+                    "\n  since: {} translated, {} by a stand-in, {} stale, {} missing",
+                    n("translated"),
+                    n("stand_in"),
+                    n("stale"),
+                    n("missing")
+                );
+                for m in t["missed"].as_array().into_iter().flatten().rev().take(5) {
+                    out += &format!(
+                        "\n  missing {}: {}",
+                        m[0].as_str().unwrap_or(""),
+                        m[1].as_str().unwrap_or("")
+                    );
+                }
+            }
+            out += &format!(
+                "\n  languages: {}",
+                r["languages"]
+                    .as_array()
+                    .map(|a| a
+                        .iter()
+                        .filter_map(Json::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", "))
+                    .unwrap_or_default()
+            );
+            out
+        }
+        "strings" => match args.first().copied() {
+            None => {
+                let r = call_api(world, "story.strings", json!({}))?;
+                let langs = r["languages"].as_array().cloned().unwrap_or_default();
+                if langs.is_empty() {
+                    format!(
+                        "{} texts to translate, no table yet (strings <lang> write)",
+                        r["count"]
+                    )
+                } else {
+                    langs
+                        .iter()
+                        .map(crate::translate::coverage_text)
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                }
+            }
+            Some(lang) => {
+                let write = args[1..].contains(&"write");
+                let r = call_api(
+                    world,
+                    "story.strings",
+                    json!({"lang": lang, "write": write}),
+                )?;
+                let mut out = crate::translate::coverage_text(&r["coverage"]);
+                if write {
+                    let w = &r["written"];
+                    let n = |k: &str| w[k].as_array().map_or(0, Vec::len);
+                    out = format!(
+                        "wrote strings/{lang}.csv: {} new, {} marked stale, {} gone\n{out}",
+                        n("added"),
+                        n("stale"),
+                        n("removed")
+                    );
+                }
+                for p in r["coverage"]["problems"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .take(8)
+                {
+                    out += &format!(
+                        "\n  ⚠ {}: {}",
+                        p[0].as_str().unwrap_or(""),
+                        p[1].as_str().unwrap_or("")
+                    );
+                }
+                out
             }
         },
         "sweep" => match args.first().copied() {

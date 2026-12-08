@@ -703,17 +703,14 @@ fn indent_of(line: &str) -> usize {
     n
 }
 
-/// Text with `{expressions}` in it, as a Luau string expression.
-fn interpolate(text: &str) -> Result<String, String> {
-    let mut parts: Vec<String> = Vec::new();
-    let mut lit = String::new();
-    let mut chars = text.chars().peekable();
+/// A said text's `{expressions}` as Luau, in order, each as text (`S.text(...)`).
+fn interpolate_values(text: &str) -> Result<Vec<String>, String> {
+    let mut vals = Vec::new();
+    let mut chars = text.chars();
     while let Some(ch) = chars.next() {
         match ch {
             '\\' => {
-                if let Some(n) = chars.next() {
-                    lit.push(n);
-                }
+                chars.next();
             }
             '{' => {
                 let mut inner = String::new();
@@ -728,18 +725,25 @@ fn interpolate(text: &str) -> Result<String, String> {
                 if !closed {
                     return Err("a { in the text is missing its }".into());
                 }
-                if !lit.is_empty() {
-                    parts.push(lua_str(&std::mem::take(&mut lit)));
-                }
-                parts.push(format!("S.text({})", compile_expr(&inner)?));
+                vals.push(format!("S.text({})", compile_expr(&inner)?));
             }
-            c => lit.push(c),
+            _ => {}
         }
     }
-    if !lit.is_empty() || parts.is_empty() {
-        parts.push(lua_str(&lit));
-    }
-    Ok(parts.join(" .. "))
+    Ok(vals)
+}
+
+/// A said text (a line, an option, a line group's item) as Luau: `S:tr(id, "as written",
+/// {values})`, which puts it in the language shown and fills its values in
+/// ([`crate::translate::say`]). `id` is its id in the translation tables.
+fn said_lua(text: &str, id: &str) -> Result<String, String> {
+    let vals = interpolate_values(text)?;
+    let vals = if vals.is_empty() {
+        "nil".to_string()
+    } else {
+        format!("{{{}}}", vals.join(", "))
+    };
+    Ok(format!("S:tr({}, {}, {vals})", lua_str(id), lua_str(text)))
 }
 
 fn tags_lua(tags: &[String]) -> String {
@@ -1015,7 +1019,13 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
                         tags: tags.clone(),
                         note: note_now,
                     });
-                    match interpolate(&text) {
+                    let id = crate::translate::row_id(
+                        path,
+                        &info.title,
+                        n,
+                        tag_value(&tags, "line").unwrap_or(""),
+                    );
+                    match said_lua(&text, &id) {
                         Ok(t) => {
                             let call = format!(
                                 "S:line({}, {t}, {}, {n})",
@@ -1095,7 +1105,13 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
                             ),
                         });
                     }
-                    let t = interpolate(&text).unwrap_or_else(|e| {
+                    let id = crate::translate::row_id(
+                        path,
+                        &info.title,
+                        n,
+                        tag_value(&tags, "line").unwrap_or(""),
+                    );
+                    let t = said_lua(&text, &id).unwrap_or_else(|e| {
                         problems.push(Problem {
                             line: n,
                             message: e,
@@ -1175,7 +1191,13 @@ pub fn compile_yarn(text: &str, path: &str) -> Compiled {
                     } else {
                         "nil".into()
                     };
-                    let t = interpolate(&text).unwrap_or_else(|e| {
+                    let id = crate::translate::row_id(
+                        path,
+                        &info.title,
+                        n,
+                        tag_value(&tags, "line").unwrap_or(""),
+                    );
+                    let t = said_lua(&text, &id).unwrap_or_else(|e| {
                         problems.push(Problem {
                             line: n,
                             message: e,
@@ -2125,6 +2147,9 @@ pub struct QuestBook {
     /// The stages started whose `do` is still to be done: (quest, stage, actions).
     #[serde(skip)]
     pub actions: Vec<(String, String, Vec<Json>)>,
+    /// The language the journal is in ([`crate::translate`]).
+    #[serde(skip)]
+    pub words: crate::translate::Words,
 }
 
 impl QuestBook {
@@ -2449,10 +2474,12 @@ impl QuestBook {
         ));
     }
 
-    /// The quest as the UI's journal takes it (`quest.add`).
+    /// The quest as the UI's journal takes it (`quest.add`), in the language shown.
     fn ui_quest(&self, def: &QuestDef) -> Json {
         let run = self.runs.get(&def.id).cloned().unwrap_or_default();
-        let one = |i: usize, o: &ObjectiveDef, left: bool| {
+        let q = &def.id;
+        let tr = |key: String, src: &str| self.words.text(&key, src);
+        let one = |i: usize, key: String, o: &ObjectiveDef, left: bool| {
             let count = o.count.max(1);
             let done = left || run.done.get(i).copied().unwrap_or(false);
             let progress = if done {
@@ -2468,7 +2495,7 @@ impl QuestBook {
                     o.place.clone()
                 };
             json!({
-                "text": fill_text(&o.text, &run.roles),
+                "text": fill_text(&tr(key, &o.text), &run.roles),
                 "count": count,
                 "progress": progress,
                 "optional": o.optional,
@@ -2481,7 +2508,7 @@ impl QuestBook {
             let stages = def.stage_list();
             let offsets = def.offsets();
             let mut out = Vec::new();
-            let mut log = def.summary.clone();
+            let mut log = tr(format!("quest:{q}:summary"), &def.summary);
             for (left, name) in run
                 .passed
                 .iter()
@@ -2492,11 +2519,16 @@ impl QuestBook {
                     continue;
                 };
                 if !stages[k].log.is_empty() {
-                    log = stages[k].log.clone();
+                    log = tr(format!("quest:{q}:{name}:log"), &stages[k].log);
                 }
                 for (j, o) in stages[k].objectives.iter().enumerate() {
                     if !o.text.is_empty() {
-                        out.push(one(offsets[k] + j, o, left));
+                        out.push(one(
+                            offsets[k] + j,
+                            format!("quest:{q}:{name}:{j}"),
+                            o,
+                            left,
+                        ));
                     }
                 }
             }
@@ -2506,24 +2538,38 @@ impl QuestBook {
                 def.objectives
                     .iter()
                     .enumerate()
-                    .map(|(i, o)| one(i, o, false))
+                    .map(|(i, o)| one(i, format!("quest:{q}:{MAIN_STAGE}:{i}"), o, false))
                     .collect(),
-                def.summary.clone(),
+                tr(format!("quest:{q}:summary"), &def.summary),
             )
         };
         let roles = &run.roles;
         json!({
             "id": def.id,
-            "title": fill_text(&def.title, roles),
+            "title": fill_text(&tr(format!("quest:{q}:title"), &def.title), roles),
             "kind": if def.kind.is_empty() { "main" } else { def.kind.as_str() },
-            "giver": fill_text(&def.giver, roles),
-            "giver_title": def.giver_title,
+            "giver": fill_text(&tr(format!("quest:{q}:giver"), &def.giver), roles),
+            "giver_title": tr(format!("quest:{q}:giver_title"), &def.giver_title),
             "giver_portrait": def.giver_portrait,
-            "region": fill_text(&def.region, roles),
+            "region": fill_text(&tr(format!("quest:{q}:region"), &def.region), roles),
             "summary": fill_text(&summary, roles),
             "objectives": objectives,
             "rewards": if def.rewards.is_null() { json!({}) } else { def.rewards.clone() },
         })
+    }
+
+    /// Sends the journal every running quest again (its language changed).
+    pub(crate) fn resend(&mut self) {
+        let defs: Vec<QuestDef> = self
+            .defs
+            .iter()
+            .filter(|d| self.state(&d.id) == QuestState::Active)
+            .cloned()
+            .collect();
+        for d in defs {
+            let q = self.ui_quest(&d);
+            self.mirror.push(("quest.add".into(), q));
+        }
     }
 
     /// Applies what the conditions say now (from `__story_tick`). True when an inactive quest's
@@ -3091,7 +3137,7 @@ pub fn speak(
     };
     world.write_message(SpokenLine {
         speaker: entity,
-        speaker_name: speaker.to_string(),
+        speaker_name: crate::translate::name(world, speaker),
         line_id: line_id.to_string(),
         text: text.to_string(),
         kind,
@@ -3485,6 +3531,27 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
         )?,
     )?;
     g.set(
+        "__story_tr",
+        lua.create_function(
+            |lua, (id, src, vals): (String, String, Option<Vec<String>>)| {
+                with_world_as(lua, "dialogue", |w| {
+                    Ok(crate::translate::say(
+                        w,
+                        &id,
+                        &src,
+                        &vals.unwrap_or_default(),
+                    ))
+                })
+            },
+        )?,
+    )?;
+    g.set(
+        "__story_name",
+        lua.create_function(|lua, name: String| {
+            read_world_as(lua, "dialogue", |w| Ok(crate::translate::name(w, &name)))
+        })?,
+    )?;
+    g.set(
         "__story_speak",
         lua.create_function(
             |lua, (run, speaker, text, kind, tags, line_id, secs, owner): SpeakArgs| {
@@ -3748,6 +3815,7 @@ pub(crate) fn run_story(world: &mut World) {
         book.checked = now;
         book.reload(&root);
     }
+    crate::translate::step(world, now);
     let map = world
         .get_resource::<StorySettings>()
         .is_some_and(|s| s.map.is_some());
@@ -4137,12 +4205,18 @@ fn marked_objectives(book: &QuestBook) -> Vec<((String, usize), ObjectiveDef, St
                 let i = offsets[k] + j;
                 let target = o.target_in(&run.roles);
                 if !target.is_null() && !run.done.get(i).copied().unwrap_or(false) {
-                    // As it is shown: its target and text with the roles filled in.
+                    // As it is shown: its target and text with the roles filled in, in the
+                    // language shown.
+                    let w = &book.words;
                     let mut shown = o.clone();
                     shown.at = target;
                     shown.reach = None;
-                    shown.text = fill_text(&o.text, &run.roles);
-                    want.push(((d.id.clone(), i), shown, fill_text(&d.title, &run.roles)));
+                    shown.text = fill_text(
+                        &w.text(&format!("quest:{}:{name}:{j}", d.id), &o.text),
+                        &run.roles,
+                    );
+                    let title = w.text(&format!("quest:{}:title", d.id), &d.title);
+                    want.push(((d.id.clone(), i), shown, fill_text(&title, &run.roles)));
                 }
             }
         }
@@ -4866,14 +4940,26 @@ mod tests {
         let c = compile_yarn(src, "dialogue/t.yarn");
         assert!(c.problems.is_empty(), "{:?}", c.problems);
         let lines: Vec<&str> = c.luau.lines().collect();
+        // A said text goes through the translation tables by its id (where it is, as it has
+        // no #line: tag), with its values in order.
         assert!(
-            lines[2].contains("S:line(\"Keeper\", \"Hello, \" .. S.text(F[\"name\"]) .. \".\"")
+            lines[2].contains(
+                "S:line(\"Keeper\", S:tr(\"dialogue/t.yarn:Start:L3\", \"Hello, {$name}.\", \
+                 {S.text(F[\"name\"])})"
+            ),
+            "{}",
+            lines[2]
         );
         assert!(lines[2].contains("{\"greet\"}"));
         assert!(lines[3].starts_with("if S.le(3, F[\"gold\"]) then"));
-        assert!(lines[8].contains("S:options()") && lines[8].contains("__o:add(\"Ask\""));
+        assert!(
+            lines[8].contains("S:options()")
+                && lines[8].contains("__o:add(S:tr(\"dialogue/t.yarn:Start:L9\", \"Ask\", nil)")
+        );
         assert!(lines[10].contains("S:jump(\"Other\")"));
-        assert!(lines[11].starts_with("end) __o:add(\"Leave\", F[\"x\"]"));
+        assert!(lines[11].starts_with(
+            "end) __o:add(S:tr(\"dialogue/t.yarn:Start:L12\", \"Leave\", nil), F[\"x\"]"
+        ));
         assert!(
             lines[12].starts_with("end) local __r = __o:pick()")
                 || lines[11].contains("__o:pick()")

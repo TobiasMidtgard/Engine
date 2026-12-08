@@ -101,6 +101,8 @@ const WHEN: Color32 = Color32::from_rgb(0xff, 0xb3, 0x6b);
 const JUMP: Color32 = Color32::from_rgb(0x9a, 0xa0, 0xaa);
 const DETOUR: Color32 = Color32::from_rgb(0xc0, 0x8c, 0xff);
 const NOW: Color32 = Color32::from_rgb(0x4c, 0xe0, 0x8a);
+/// A translated text in the Lines view.
+const LANG_DONE: Color32 = Color32::from_rgb(0xa8, 0xe0, 0xc0);
 const TAKEN: Color32 = Color32::from_rgb(0x2a, 0x5a, 0x3e);
 const PICKED: Color32 = Color32::from_rgb(0xff, 0xd0, 0x5a);
 const ERROR: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
@@ -169,6 +171,15 @@ pub struct StoryTab {
     pub lines_speaker: String,
     pub lines_status: String,
     pub lines_here: bool,
+    /// 🌐 The language shown beside each line ("" none, `qps` the pseudo-language), only the
+    /// lines that need a translator, a new language's code being typed, and the language's
+    /// table as last read (story.strings: its coverage and each text by id) and the game's
+    /// language (story.language), with when.
+    pub lines_lang: String,
+    pub lines_todo: bool,
+    pub new_lang: String,
+    strings: Option<(String, Value, HashMap<String, Value>, f64)>,
+    language: Option<(Value, f64)>,
     /// 🎬 Films: how fast a film plays, whether the scene view watches through its camera,
     /// and the film files (read again every few seconds).
     pub film_speed: f64,
@@ -222,6 +233,11 @@ impl Default for StoryTab {
             lines_speaker: String::new(),
             lines_status: String::new(),
             lines_here: false,
+            lines_lang: String::new(),
+            lines_todo: false,
+            new_lang: String::new(),
+            strings: None,
+            language: None,
             film_speed: 1.0,
             film_watch: true,
             films: (Vec::new(), 0.0),
@@ -974,6 +990,18 @@ fn status_color(status: &str) -> Color32 {
     }
 }
 
+/// A chip that says more on hover.
+fn chip_tip(ui: &mut egui::Ui, text: &str, color: Color32, tip: &str) {
+    let g = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), FontId::monospace(11.0), color);
+    let size = g.size() + Vec2::new(10.0, 4.0);
+    let (r, resp) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(r, 4.0, color.gamma_multiply(0.16));
+    ui.painter().galley(r.min + Vec2::new(5.0, 2.0), g, color);
+    resp.on_hover_text(tip);
+}
+
 fn chip(ui: &mut egui::Ui, text: &str, color: Color32) {
     let g = ui
         .painter()
@@ -1110,6 +1138,7 @@ fn lines_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64
             });
         ui.checkbox(&mut tab.lines_here, format!("Only {}", tab.path));
     });
+    translation_bar(ui, world, tab, now);
     for (f, l, m) in &problems {
         ui.horizontal(|ui| {
             ui.add_space(10.0);
@@ -1118,6 +1147,20 @@ fn lines_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64
     }
     ui.add_space(4.0);
     let find = tab.lines_find.to_lowercase();
+    let lang = tab.lines_lang.clone();
+    let pseudo = lang == engine_script::translate::PSEUDO;
+    let words: HashMap<String, Value> = match &tab.strings {
+        Some((l, _, map, _)) if *l == lang => map.clone(),
+        _ => HashMap::new(),
+    };
+    let row_id = |r: &LineRow| engine_script::translate::row_id(&r.file, &r.node, r.line, &r.id);
+    let needs = |id: &str| {
+        !tab.lines_todo
+            || pseudo
+            || words
+                .get(id)
+                .is_none_or(|e| matches!(e["state"].as_str(), Some("missing" | "stale")))
+    };
     let shown: Vec<&LineRow> = rows
         .iter()
         .filter(|r| tab.lines_speaker.is_empty() || r.speaker == tab.lines_speaker)
@@ -1128,8 +1171,41 @@ fn lines_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64
                 || r.text.to_lowercase().contains(&find)
                 || r.speaker.to_lowercase().contains(&find)
                 || r.id.contains(&find)
+                || words.get(&row_id(r)).is_some_and(|e| {
+                    e["text"]
+                        .as_str()
+                        .is_some_and(|t| t.to_lowercase().contains(&find))
+                })
         })
+        .filter(|r| lang.is_empty() || needs(&row_id(r)))
         .collect();
+    // With a language: the other texts it translates (topics, names, the quests').
+    let others: Vec<Value> = if lang.is_empty() || pseudo || tab.lines_here {
+        Vec::new()
+    } else {
+        let mut v: Vec<Value> = words
+            .values()
+            .filter(|e| {
+                !matches!(
+                    e["source"]["kind"].as_str(),
+                    Some("line" | "option" | "group")
+                )
+            })
+            .filter(|e| needs(e["source"]["id"].as_str().unwrap_or("")))
+            .filter(|e| {
+                find.is_empty()
+                    || e["source"]["text"]
+                        .as_str()
+                        .is_some_and(|t| t.to_lowercase().contains(&find))
+                    || e["text"]
+                        .as_str()
+                        .is_some_and(|t| t.to_lowercase().contains(&find))
+            })
+            .cloned()
+            .collect();
+        v.sort_by_key(|e| e["order"].as_u64().unwrap_or(0));
+        v
+    };
     let mut open = None;
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -1139,7 +1215,18 @@ fn lines_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64
                 .spacing(Vec2::new(14.0, 5.0))
                 .min_col_width(40.0)
                 .show(ui, |ui| {
-                    for h in ["  id", "who", "line", "mood", "status", "where"] {
+                    let width = if lang.is_empty() { 96 } else { 70 };
+                    let mut heads = vec!["  id", "who", "line"];
+                    let lang_head = if pseudo {
+                        "qps (pseudo)".to_string()
+                    } else {
+                        lang.clone()
+                    };
+                    if !lang.is_empty() {
+                        heads.push(&lang_head);
+                    }
+                    heads.extend(["mood", "status", "where"]);
+                    for h in heads {
                         ui.label(RichText::new(h).small().color(theme::TEXT_DIM));
                     }
                     ui.end_row();
@@ -1183,7 +1270,7 @@ fn lines_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64
                             SPEAKER
                         }));
                         let text = ui.add(
-                            egui::Label::new(RichText::new(short(&r.text, 96)).color(
+                            egui::Label::new(RichText::new(short(&r.text, width)).color(
                                 if r.kind == "option" {
                                     OPTION
                                 } else {
@@ -1199,6 +1286,9 @@ fn lines_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64
                         };
                         if text.clicked() {
                             open = Some((r.file.clone(), r.line));
+                        }
+                        if !lang.is_empty() {
+                            translation_cell(ui, words.get(&row_id(r)), &r.text, pseudo, width);
                         }
                         if r.mood.is_empty() {
                             ui.label("");
@@ -1218,10 +1308,293 @@ fn lines_view(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64
                         );
                         ui.end_row();
                     }
+                    if !others.is_empty() {
+                        ui.label(
+                            RichText::new("  Topics, names and the quests' texts")
+                                .strong()
+                                .color(theme::ACCENT),
+                        );
+                        ui.end_row();
+                    }
+                    for e in &others {
+                        let src = &e["source"];
+                        let id = src["id"].as_str().unwrap_or("");
+                        ui.label(
+                            RichText::new(format!("  {}", short(id, 26)))
+                                .monospace()
+                                .size(11.5)
+                                .color(theme::TEXT_DIM),
+                        );
+                        ui.label(RichText::new(src["kind"].as_str().unwrap_or("")).color(SPEAKER));
+                        let t = src["text"].as_str().unwrap_or("");
+                        ui.label(RichText::new(short(t, width)).color(theme::TEXT))
+                            .on_hover_text(src["note"].as_str().unwrap_or(""));
+                        translation_cell(ui, Some(e), t, false, width);
+                        ui.label("");
+                        ui.label("");
+                        ui.label(
+                            RichText::new(src["file"].as_str().unwrap_or(""))
+                                .monospace()
+                                .size(11.0)
+                                .color(theme::TEXT_DIM),
+                        );
+                        ui.end_row();
+                    }
                 });
         });
     if let Some((f, l)) = open {
         show_in_scripts(world, &f, Some(l));
+    }
+}
+
+/// A text's translation as the Lines view shows it: translated, by a stand-in, stale (the
+/// line changed since: what it said then on hover) or missing; in the pseudo-language, as
+/// the game would show it.
+fn translation_cell(ui: &mut egui::Ui, e: Option<&Value>, src: &str, pseudo: bool, width: usize) {
+    if pseudo {
+        ui.label(
+            RichText::new(short(&engine_script::translate::pseudo(src), width + 12))
+                .color(theme::TEXT),
+        );
+        return;
+    }
+    let text = e.and_then(|e| e["text"].as_str()).unwrap_or("");
+    match e.and_then(|e| e["state"].as_str()).unwrap_or("missing") {
+        "translated" => {
+            ui.label(RichText::new(short(text, width)).color(LANG_DONE));
+        }
+        "stand_in" => {
+            ui.label(RichText::new(short(text, width)).color(status_color("stand_in")))
+                .on_hover_text("A stand-in translation, not a translator's");
+        }
+        "stale" => {
+            let was = e.and_then(|e| e["was"].as_str()).unwrap_or("");
+            ui.label(RichText::new(format!("⟳ {}", short(text, width - 2))).color(WHEN))
+                .on_hover_text(format!(
+                    "The line changed since this was translated.\nThen: {}\nNow: {src}",
+                    if was.is_empty() { "(not known)" } else { was }
+                ));
+        }
+        _ => {
+            ui.label(RichText::new("— missing").color(ERROR.gamma_multiply(0.8)));
+        }
+    }
+}
+
+/// The Lines view's language row: the language shown beside each line (its table's coverage,
+/// writing it, starting a new one), and the language the game shows.
+fn translation_bar(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, now: f64) {
+    use engine_script::translate::PSEUDO;
+    if tab.language.as_ref().is_none_or(|l| now - l.1 > 2.0)
+        && let Ok(v) = call_api(world, "story.language", json!({}))
+    {
+        tab.language = Some((v, now));
+    }
+    let lang = tab.lines_lang.clone();
+    let stale = tab
+        .strings
+        .as_ref()
+        .is_none_or(|(l, _, _, at)| *l != lang || now - at > 2.0);
+    if !lang.is_empty() && lang != PSEUDO && stale {
+        match call_api(world, "story.strings", json!({"lang": lang, "rows": true})) {
+            Ok(v) => {
+                let mut map = HashMap::new();
+                for (i, e) in v["rows"].as_array().into_iter().flatten().enumerate() {
+                    if let Some(id) = e["source"]["id"].as_str() {
+                        let mut e = e.clone();
+                        e["order"] = json!(i);
+                        map.insert(id.to_string(), e);
+                    }
+                }
+                tab.strings = Some((lang.clone(), v["coverage"].clone(), map, now));
+            }
+            Err(e) => tab.toast = Some((e, now + 6.0, true)),
+        }
+    }
+    let (game, langs) = match &tab.language {
+        Some((v, _)) => (
+            if v["as_written"] == json!(true) {
+                String::new()
+            } else {
+                v["lang"].as_str().unwrap_or("").to_string()
+            },
+            v["languages"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default(),
+        ),
+        None => (String::new(), Vec::new()),
+    };
+    let name = |l: &str| match l {
+        "" => "— none —".to_string(),
+        PSEUDO => "qps · pseudo".to_string(),
+        l => l.to_string(),
+    };
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.label(RichText::new("🌐 Translation").color(theme::TEXT));
+        let combo = egui::ComboBox::from_id_salt("lines lang")
+            .selected_text(name(&lang))
+            .width(110.0)
+            .show_ui(ui, |ui| {
+                for l in std::iter::once(String::new()).chain(langs.iter().cloned()) {
+                    let label = name(&l);
+                    ui.selectable_value(&mut tab.lines_lang, l, label);
+                }
+            });
+        tab.drawn_at
+            .insert("lines lang".into(), combo.response.rect);
+        ui.add(
+            egui::TextEdit::singleline(&mut tab.new_lang)
+                .hint_text("de, pt-BR…")
+                .desired_width(64.0),
+        );
+        let start = ui
+            .add_enabled(!tab.new_lang.trim().is_empty(), egui::Button::new("+ New"))
+            .on_hover_text(
+                "Starts a table for this language: strings/<code>.csv, a row for every line, \
+                 option, topic, name and quest text, untranslated, for a translator",
+            );
+        if start.clicked() {
+            let code = tab.new_lang.trim().to_string();
+            match call_api(world, "story.strings", json!({"lang": code, "write": true})) {
+                Ok(_) => {
+                    tab.toast = Some((format!("Wrote strings/{code}.csv"), now + 4.0, false));
+                    tab.lines_lang = code;
+                    tab.new_lang.clear();
+                    tab.language = None;
+                    tab.strings = None;
+                }
+                Err(e) => tab.toast = Some((e, now + 6.0, true)),
+            }
+        }
+        if lang == PSEUDO {
+            chip(ui, "every text accented, longer, in brackets", WHEN);
+        } else if let Some((l, c, _, _)) = &tab.strings
+            && *l == lang
+            && !lang.is_empty()
+        {
+            let n = |k: &str| c[k].as_u64().unwrap_or(0);
+            coverage_bar(
+                ui,
+                n("count"),
+                &[
+                    (n("translated"), LANG_DONE),
+                    (n("stand_in"), status_color("stand_in")),
+                    (n("stale"), WHEN),
+                    (n("missing"), ERROR),
+                ],
+            );
+            chip(ui, &format!("{} translated", n("translated")), LANG_DONE);
+            if n("stand_in") > 0 {
+                chip(
+                    ui,
+                    &format!("{} stand-in", n("stand_in")),
+                    status_color("stand_in"),
+                );
+            }
+            if n("stale") > 0 {
+                chip(ui, &format!("{} stale", n("stale")), WHEN);
+            }
+            if n("missing") > 0 {
+                chip(ui, &format!("{} missing", n("missing")), ERROR);
+            }
+            let problems = c["problems"].as_array().map_or(0, Vec::len);
+            if problems > 0 {
+                let tip: Vec<String> = c["problems"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .take(12)
+                    .map(|p| {
+                        format!(
+                            "{}: {}",
+                            p[0].as_str().unwrap_or(""),
+                            p[1].as_str().unwrap_or("")
+                        )
+                    })
+                    .collect();
+                chip_tip(ui, &format!("⚠ {problems}"), ERROR, &tip.join("\n"));
+            }
+            ui.checkbox(&mut tab.lines_todo, "Only what needs a translator");
+            let write = ui
+                .button(format!("💾 Write strings/{lang}.csv"))
+                .on_hover_text(
+                    "Writes the table as it should be now, keeping every translation: new \
+                     lines added untranslated, lines taken out of the story taken out, and a \
+                     line whose text changed since its translation marked stale with what it \
+                     said then, until the translator clears the mark",
+                );
+            if write.clicked() {
+                match call_api(world, "story.strings", json!({"lang": lang, "write": true})) {
+                    Ok(r) => {
+                        let w = &r["written"];
+                        let n = |k: &str| w[k].as_array().map_or(0, Vec::len);
+                        tab.toast = Some((
+                            format!(
+                                "Wrote strings/{lang}.csv: {} new, {} marked stale, {} gone",
+                                n("added"),
+                                n("stale"),
+                                n("removed")
+                            ),
+                            now + 5.0,
+                            false,
+                        ));
+                    }
+                    Err(e) => tab.toast = Some((e, now + 6.0, true)),
+                }
+                tab.strings = None;
+            }
+        }
+        ui.separator();
+        ui.label(RichText::new("🔊 The game shows").color(theme::TEXT));
+        let mut pick = game.clone();
+        let combo = egui::ComboBox::from_id_salt("game lang")
+            .selected_text(if game.is_empty() {
+                "as written".to_string()
+            } else {
+                name(&game)
+            })
+            .width(110.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut pick, String::new(), "as written");
+                for l in &langs {
+                    ui.selectable_value(&mut pick, l.clone(), name(l));
+                }
+            });
+        tab.drawn_at.insert("game lang".into(), combo.response.rect);
+        if pick != game {
+            match call_api(world, "story.language", json!({"lang": pick})) {
+                Ok(v) => tab.language = Some((v, now)),
+                Err(e) => tab.toast = Some((e, now + 6.0, true)),
+            }
+        }
+    });
+}
+
+/// A thin bar of how far a table is: each part's share in its colour.
+fn coverage_bar(ui: &mut egui::Ui, count: u64, parts: &[(u64, Color32)]) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(150.0, 10.0), Sense::hover());
+    ui.painter().rect_filled(r, 3.0, GRID);
+    if count == 0 {
+        return;
+    }
+    let mut x = r.min.x;
+    for (n, c) in parts {
+        let w = r.width() * *n as f32 / count as f32;
+        if w > 0.0 {
+            ui.painter().rect_filled(
+                Rect::from_min_size(Pos2::new(x, r.min.y), Vec2::new(w, r.height())),
+                0.0,
+                *c,
+            );
+        }
+        x += w;
     }
 }
 
@@ -4473,6 +4846,8 @@ fn prompt_bubble(
     } else {
         c.prompt_speaker.clone()
     };
+    // The name as shown, in the language shown.
+    let who = engine_script::translate::name(world, &who);
     let r = bubble(p, at, &who, &c.prompt, 14.0, bounds, taken);
     taken.push(r);
 }
@@ -4496,7 +4871,8 @@ fn bark_bubbles(
         else {
             continue;
         };
-        let r = bubble(p, at, &l.speaker, &l.text, 13.0, bounds, taken);
+        let who = engine_script::translate::name(world, &l.speaker);
+        let r = bubble(p, at, &who, &l.text, 13.0, bounds, taken);
         taken.push(r);
     }
 }

@@ -33,6 +33,8 @@ local settings_set = __story_settings_set
 local real_dt = __story_real_dt
 local bark_say = __story_bark_say
 local speak = __story_speak
+local tr = __story_tr
+local name_of = __story_name
 local quest_module = __quest_module
 local quest_ctl = __quest_ctl
 local story_near = __story_near
@@ -535,6 +537,10 @@ local function speaker_style(c: any, name: string?): any
 				out[k] = v
 			end
 		end
+		-- The name as shown, in the language shown (translate.rs's `name:` rows).
+		if out.name == name and name ~= "" then
+			out.name = name_of(name)
+		end
 	end
 	return out
 end
@@ -670,6 +676,13 @@ function Run:speak(l: any, kind: string, secs: number)
 	end
 	self.spoken = l
 	speak(self.id, l.speaker, l.text, kind, l.tags, self:line_id(l), secs, self.owner)
+end
+
+-- A said text in the language shown, its values filled in: `id` is its id in the
+-- translation tables (translate.rs), `src` the text as written, `vals` its {expressions}'
+-- values in order.
+function Run:tr(id: string, src: string, vals: { string }?): string
+	return tr(id, src, vals)
 end
 
 function Run:line(speaker: string?, text: string, tags: any, n: number)
@@ -1738,14 +1751,15 @@ function Run:topics_menu()
 			if not seen_text[t.node.topic] then
 				seen_text[t.node.topic] = true
 				table.insert(texts, t.node.topic)
-				opts:add(t.node.topic, true, nil, nil, t.node.line, function()
+				local shown = tr(`{t.path}:{t.node.title}:topic`, t.node.topic, nil)
+				opts:add(shown, true, nil, nil, t.node.line, function()
 					return self:in_file(t.path, function()
 						return self:run_exact(t.node)
 					end)
 				end)
 			end
 		end
-		opts:add(D.goodbye or "Goodbye.", true, nil, nil, 0, function()
+		opts:add(tr("story:goodbye", D.goodbye or "Goodbye.", nil), true, nil, nil, 0, function()
 			return STOP
 		end)
 		self.topics_now = if #texts > 0 then texts else nil

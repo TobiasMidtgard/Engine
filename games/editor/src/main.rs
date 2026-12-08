@@ -240,6 +240,7 @@ fn main() {
             Some("story") => scripts::story_shots(dir),
             Some("jobs") => scripts::jobs_shots(dir),
             Some("opening") => scripts::opening_shots(dir),
+            Some("translate") => scripts::translate_shots(dir),
             Some("lines") => scripts::lines_shots(dir),
             Some("live") => scripts::live_shots(dir),
             Some("errands") => scripts::errand_shots(dir),

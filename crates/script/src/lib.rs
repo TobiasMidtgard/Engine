@@ -378,6 +378,7 @@ pub mod states;
 pub mod story;
 pub mod sweep;
 pub mod testing;
+pub mod translate;
 pub mod tween;
 mod types;
 pub mod walk;
@@ -707,6 +708,7 @@ impl Plugin for ScriptPlugin {
         live::register(app);
         film::register(app);
         sweep::register(app);
+        translate::register(app);
         loose_ends::register(app);
     }
 }

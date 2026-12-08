@@ -1,0 +1,284 @@
+language,id,text,status,source,was,kind,speaker,mood,file,node,line,lock,comment
+de,ab20ed07,,new,"Three bouts. Fists, then blades, then anything goes. First blood wins.",,line,_,,dialogue/shared/jobs.yarn,Bouts,9,26bff36d,
+de,7a20f3e9,,new,Sign me up.,,option,player,,dialogue/shared/jobs.yarn,Bouts,10,4b18924f,
+de,e343bf77,,new,"Into the ring, then.",,line,_,,dialogue/shared/jobs.yarn,Bouts,13,7158592d,
+de,e1bda709,,new,Not today.,,option,player,,dialogue/shared/jobs.yarn,Bouts,14,e1ed4813,
+de,00bb6b48,,new,"So it is. Five marks, and I'll show you what you did wrong, free.",,line,_,,dialogue/shared/jobs.yarn,BoutsPaid,21,9392b40c,
+de,c7568f7d,,new,Wolves took two of mine at the woodline. Wolves don't come this low for nothing.,,line,_,,dialogue/shared/jobs.yarn,Woodline,30,796219a7,
+de,2184a4bd,,new,I'll see to them.,,option,player,,dialogue/shared/jobs.yarn,Woodline,31,926ca497,
+de,78271221,,new,Ten marks if you do.,,line,_,,dialogue/shared/jobs.yarn,Woodline,34,1dd8f0ef,
+de,5a7c973e,,new,Not my business.,,option,player,,dialogue/shared/jobs.yarn,Woodline,35,0984bf5c,
+de,ec71995c,,new,A bear in the den? That explains it. Here.,,line,_,,dialogue/shared/jobs.yarn,WoodlinePaid,43,1d193234,
+de,cfa0129d,,new,The whole pack? Here.,,line,_,,dialogue/shared/jobs.yarn,WoodlinePaid,45,bb9d36dd,
+de,ac8a597d,,new,"Comes ashore every morning, dry as a bone, nobody in it.",,line,_,,dialogue/shared/jobs.yarn,Boat,55,a504ad88,
+de,5bbdc0d7,,new,Belonged to a man who went to the Gilded Ascent a year back. Never wrote.,,line,_,,dialogue/shared/jobs.yarn,Boat,56,e8d13fa4,
+de,dcac69a7,,new,"A letter? Then he meant to send it. The boat's yours, if you want it. Nobody else will touch it.",,line,_,,dialogue/shared/jobs.yarn,BoatFound,65,b0cf72b2,
+de,dialogue/shared/jobs.yarn:Bouts:topic,,new,I want to fight in the arena.,,topic,player,,dialogue/shared/jobs.yarn,Bouts,5,15245732,a topic in the list of things to ask about
+de,dialogue/shared/jobs.yarn:BoutsPaid:topic,,new,That's three.,,topic,player,,dialogue/shared/jobs.yarn,BoutsPaid,17,046edcb4,a topic in the list of things to ask about
+de,dialogue/shared/jobs.yarn:Woodline:topic,,new,You look worried.,,topic,player,,dialogue/shared/jobs.yarn,Woodline,26,606552a3,a topic in the list of things to ask about
+de,dialogue/shared/jobs.yarn:WoodlinePaid:topic,,new,Your wolves won't trouble you.,,topic,player,,dialogue/shared/jobs.yarn,WoodlinePaid,38,570aec95,a topic in the list of things to ask about
+de,dialogue/shared/jobs.yarn:Boat:topic,,new,Whose boat is that on the beach?,,topic,player,,dialogue/shared/jobs.yarn,Boat,51,0522aa0c,a topic in the list of things to ask about
+de,dialogue/shared/jobs.yarn:BoatFound:topic,,new,I found a letter in the boat.,,topic,player,,dialogue/shared/jobs.yarn,BoatFound,61,45bc9eb3,a topic in the list of things to ask about
+de,f64b81ed,"Wölfe im Pferch! Steh nicht rum, hol die Forke!",stand_in,"Wolves in the fold! Don't stand there, get the fork!",,group,_,,dialogue/shared/opening.yarn,Greeting,12,853d308f,
+de,98588300,Sind sie weg? Lass mich den Arm sehen.,stand_in,Are they gone? Let me see that arm.,,group,_,,dialogue/shared/opening.yarn,Greeting,18,7f80cd8e,
+de,49cd6e34,"Zwei tot und einer über die Mauer. Gute Arbeit. Verbind den Biss, bevor er schlimm wird.",stand_in,Two dead and one over the wall. Good work. Wrap that bite before it goes bad.,,line,_,,dialogue/shared/opening.yarn,FarmSold,25,e2726a4f,
+de,53b45d43,"Setz dich einen Moment. Ich habe Neuigkeiten, und keine guten.",stand_in,"Sit down a moment. I've news, and it isn't good.",,line,_,,dialogue/shared/opening.yarn,FarmSold,26,422219d6,
+de,a10b0d48,Der Hof ist verkauft. Der Neue kommt Ende der Woche mit seinen eigenen Knechten.,stand_in,The farm's sold. The new man comes at the end of the week with his own hands.,,line,_,,dialogue/shared/opening.yarn,FarmSold,27,aba713a7,
+de,b0089068,"Es tut mir leid. Hier ist, was ich dir schulde, und ein bisschen mehr.",stand_in,"I'm sorry. Here's what I owe you, and a bit over.",,line,_,,dialogue/shared/opening.yarn,FarmSold,28,328f592b,
+de,b006c170,Die Schenke im Dorf sucht Hilfe. Versuch es dort.,stand_in,The tavern in the village wants help. Try there.,,line,_,,dialogue/shared/opening.yarn,FarmSold,30,7da4d295,
+de,ff5d1422,"Du siehst aus, als suchtest du Arbeit.",stand_in,You look like someone who wants work.,,group,_,,dialogue/shared/opening.yarn,Greeting,39,96b1acec,
+de,66e4f7c6,"Vielleicht. In meinem Keller sitzt eine Ratte so groß wie eine Katze, und sie frisst den Käse.",stand_in,"I might. There's a rat in my cellar the size of a cat, and it's eating the cheese.",,line,_,,dialogue/shared/opening.yarn,RatJob,46,49d7cdeb,
+de,48547825,Sonst will keiner da runter. Zwei Mark und ein Bett für die Nacht.,stand_in,Nobody else will go down there. Two marks and a bed for the night.,,line,_,,dialogue/shared/opening.yarn,RatJob,47,c2d86920,
+de,41bb1328,Ich mach's.,stand_in,I'll do it.,,option,player,,dialogue/shared/opening.yarn,RatJob,48,61814413,
+de,6daa04da,Die Laterne hängt am Haken bei der Treppe. Pass auf die Fässer auf.,stand_in,The lantern's on the hook by the stairs. Mind the barrels.,,line,_,,dialogue/shared/opening.yarn,RatJob,49,9fc8e493,
+de,74433548,Zwei Mark für eine Ratte?,stand_in,Two marks for a rat?,,option,player,,dialogue/shared/opening.yarn,RatJob,51,d27dda39,
+de,bb787241,Für diese Ratte? Du wirst sehen. Zwei Mark und ein Bett. Ein besseres Angebot kriegst du heute nicht.,stand_in,For that rat? You'll see. Two marks and a bed. It's the best offer you'll get today.,,line,_,,dialogue/shared/opening.yarn,RatJob,52,1b3b2a1c,
+de,ed4b5a36,In einem Fass? Mit meinem guten Käse? Na ja. Erledigt ist erledigt.,stand_in,"In a barrel? With my good cheese? Well. It's done, I suppose.",,line,_,,dialogue/shared/opening.yarn,RatPaid,61,f3823cee,
+de,e2ee3236,"Die Katze hat sie erwischt? Dann kriegt die Katze die Mark. Nein, nimm sie, nimm sie.",stand_in,"The cat had it? Then the cat gets the marks. No, take them, take them.",,line,_,,dialogue/shared/opening.yarn,RatPaid,63,fe57f5de,
+de,3f291781,Im Kohlenkeller. Wunderbar. Den soll mein Mann aufmachen.,stand_in,In the coal store. Lovely. I'll let my husband open that.,,line,_,,dialogue/shared/opening.yarn,RatPaid,65,e95a5121,
+de,07b08174,"Tot? Wirklich? Zeig mal … nein, zeig's mir nicht.",stand_in,"Dead? Truly? Show me... no, don't show me.",,line,_,,dialogue/shared/opening.yarn,RatPaid,67,22eef17c,
+de,dd269923,"Zwei Mark, und das Bett oben gehört dir. Bleib zum Abendessen, es gibt Eintopf.",stand_in,"Two marks, and the bed upstairs is yours. Stay for supper, there's stew.",,line,_,,dialogue/shared/opening.yarn,RatPaid,70,befd6803,
+de,ad9334f7,Guten Abend. Wir halten Sie nicht lange auf.,stand_in,Good evening. We won't keep you long.,,group,_,,dialogue/shared/opening.yarn,Greeting,79,f80e61f9,
+de,91fdb6b1,"Die Tasche des Kuriers. Schwarzes Leder, ein Anhänger der Freibriefstraße. Haben Sie sie gesehen?",stand_in,"The courier's case. Black leather, a Chartered Road tag. Have you seen it?",,line,_,,dialogue/shared/opening.yarn,WardensCase,86,04f219f0,
+de,d557edf9,Ich habe keine Tasche gesehen.,stand_in,I never saw a case.,,option,player,,dialogue/shared/opening.yarn,WardensCase,87,bc4b75a6,
+de,bc22316e,Nein. Natürlich nicht. Verzeihen Sie.,stand_in,No. Of course not. Forgive us.,,line,_,,dialogue/shared/opening.yarn,WardensCase,89,eb6fcf17,
+de,70fadc76,Nein. Natürlich nicht.,stand_in,No. Of course not.,,line,_,,dialogue/shared/opening.yarn,WardensCase,91,9acdb75f,
+de,a38516cb,"Er hat sie mir gegeben. Ich bringe sie dorthin, wo er sie haben wollte.",stand_in,He gave it to me. I'm carrying it where he asked.,,option,player,,dialogue/shared/opening.yarn,WardensCase,94,d6dc7fcc,
+de,86fd5c96,So. Dann werden wir uns wohl öfter sehen.,stand_in,Are you. Then we'll be seeing more of each other.,,line,_,,dialogue/shared/opening.yarn,WardensCase,95,6ac68e5d,
+de,4c9d6b2e,Hier. Nehmen Sie sie.,stand_in,Here. Take it.,,option,player,,dialogue/shared/opening.yarn,WardensCase,97,358ce71b,
+de,ebd4fb25,Danke. Das ist sehr vernünftig von Ihnen.,stand_in,Thank you. That's very sensible of you.,,line,_,,dialogue/shared/opening.yarn,WardensCase,99,b81d95e6,
+de,5c474bce,Nichts. Gute Nacht.,stand_in,Nothing. Goodnight.,,option,player,,dialogue/shared/opening.yarn,WardensCase,101,46282d01,
+de,dialogue/shared/opening.yarn:FarmSold:topic,Die Wölfe sind aus dem Pferch.,stand_in,The wolves are gone from the fold.,,topic,player,,dialogue/shared/opening.yarn,FarmSold,21,1407bc3f,a topic in the list of things to ask about
+de,dialogue/shared/opening.yarn:RatJob:topic,Hast du Arbeit für mich?,stand_in,Have you any work?,,topic,player,,dialogue/shared/opening.yarn,RatJob,42,41000ff4,a topic in the list of things to ask about
+de,dialogue/shared/opening.yarn:RatPaid:topic,Die Ratte ist erledigt.,stand_in,The rat's dealt with.,,topic,player,,dialogue/shared/opening.yarn,RatPaid,56,6aba1079,a topic in the list of things to ask about
+de,dialogue/shared/opening.yarn:WardensCase:topic,Wegen der Tasche.,stand_in,About the case.,,topic,player,,dialogue/shared/opening.yarn,WardensCase,82,435650db,a topic in the list of things to ask about
+de,dfec703c,,new,You've a Chartered Road coat on. I've a guard who quit on me. Where's your charter?,,group,_,,dialogue/shared/road.yarn,Greeting,10,013077ec,
+de,2bd9b906,,new,The Dunmore and Daughters leaves at first bell. I'm a guard short since this morning.,,line,_,,dialogue/shared/road.yarn,Caravan,17,8d3d941b,
+de,909337d2,,new,"That coat says you know the charter. Tell me: who pays the toll at the First Ring, the carrier or the cargo?",,line,_,,dialogue/shared/road.yarn,Caravan,18,54715165,
+de,fe58f06f,,new,The cargo. The carrier only pays for the cart.,,option,player,,dialogue/shared/road.yarn,Caravan,19,50a3cd1c,
+de,fb29ce16,,new,Huh. You've read it. You're hired.,,line,_,,dialogue/shared/road.yarn,Caravan,20,81af39d1,
+de,1ece2644,,new,"The carrier, as always.",,option,player,,dialogue/shared/road.yarn,Caravan,22,cd8bc6cd,
+de,5322156c,,new,Wrong. So the coat isn't yours.,,line,_,,dialogue/shared/road.yarn,Caravan,23,4c3111d9,
+de,dc47246a,,new,Let me show you on the practice post instead.,,option,player,,dialogue/shared/road.yarn,Caravan,24,94ac8d03,
+de,1acd358d,,new,"All right. You can hold a fork, at least. You're hired.",,line,_,,dialogue/shared/road.yarn,Caravan,26,6f9d4f0c,
+de,6427edeb,,new,Keep practising.,,line,_,,dialogue/shared/road.yarn,Caravan,29,6ec0b164,
+de,4cc30f5e,,new,I'll pay for my seat. (5 marks),,option,player,,dialogue/shared/road.yarn,Caravan,31,863f83ef,
+de,2fa97aec,,new,Money talks. Get in the back.,,line,_,,dialogue/shared/road.yarn,Caravan,34,737f56e9,
+de,af6a0770,,new,With what? {why()},,line,_,,dialogue/shared/road.yarn,Caravan,37,9876f947,keep {why()} as written (the game fills it in)
+de,adf74d3e,,new,Then I'll walk.,,option,player,,dialogue/shared/road.yarn,Caravan,39,ec5da4e3,
+de,b3907660,,new,I'll walk the road myself.,,option,player,,dialogue/shared/road.yarn,Caravan,41,7f682d17,
+de,ee99da89,,new,Suit yourself. Mind the mill.,,line,_,,dialogue/shared/road.yarn,Caravan,42,a23adb04,
+de,fb8daf0d,,new,"There you are. You're a hard person to find, for a nobody.",,group,_,,dialogue/shared/road.yarn,Greeting,51,3ec81455,
+de,89c866c9,,new,"The case. And your name, which no register seems to have.",,line,_,,dialogue/shared/road.yarn,MillWardens,58,b4061276,
+de,f15a7e21,,new,There's shelter at the mill. We can talk out of the rain.,,option,player,,dialogue/shared/road.yarn,MillWardens,59,023d1532,
+de,ff53e5ca,,new,"Lead on, then.",,line,_,,dialogue/shared/road.yarn,MillWardens,60,6f8e63af,
+de,14e1598e,,new,"Hide me, Imke.",,option,player,,dialogue/shared/road.yarn,MillWardens,64,e32c2843,
+de,5a9b04a2,,new,Hide you? From whom? There's nobody in this caravan but my drivers.,,line,_,,dialogue/shared/road.yarn,MillWardens,65,d29befe9,
+de,ba263c0d,,new,"(Say nothing, and walk off into the woods.)",,option,player,,dialogue/shared/road.yarn,MillWardens,67,45ff4182,
+de,ca9bff9d,,new,Enough. I'm too old to die on a sack of flour.,,group,_,,dialogue/shared/road.yarn,Greeting,74,18c4df45,
+de,fb434026,,new,A man in a grey coat came through a week back. Paid me to watch the road.,,line,_,,dialogue/shared/road.yarn,Sorrel,81,b188e0c6,
+de,349be4d5,,new,For a courier in an outrider's coat. Wanted him stopped before he reached the Valley.,,line,_,,dialogue/shared/road.yarn,Sorrel,82,f13e0d7d,
+de,70c1f6dc,,new,My boys put a bolt in him and he rode on anyway. Tough lad.,,line,_,,dialogue/shared/road.yarn,Sorrel,83,7e49506c,
+de,b169c485,,new,Go. Don't come back to this road.,,option,player,,dialogue/shared/road.yarn,Sorrel,85,aa45664d,
+de,e6389824,,new,You won't see me again.,,line,_,,dialogue/shared/road.yarn,Sorrel,86,779da694,
+de,d3986083,,new,You'll answer for Kit Fenn.,,option,player,,dialogue/shared/road.yarn,Sorrel,88,6fc320bb,
+de,c87aa925,,new,Then get it over with.,,line,_,,dialogue/shared/road.yarn,Sorrel,89,511eb8ad,
+de,dialogue/shared/road.yarn:Caravan:topic,,new,About the road south.,,topic,player,,dialogue/shared/road.yarn,Caravan,13,911587c6,a topic in the list of things to ask about
+de,dialogue/shared/road.yarn:MillWardens:topic,,new,What do you want?,,topic,player,,dialogue/shared/road.yarn,MillWardens,54,7ee26bb0,a topic in the list of things to ask about
+de,dialogue/shared/road.yarn:Sorrel:topic,,new,"Talk, then.",,topic,player,,dialogue/shared/road.yarn,Sorrel,77,a2659d3a,a topic in the list of things to ask about
+de,d6e7b6ee,,new,Have a look. Prices are what they are.,,line,_,,dialogue/shared/services.yarn,Trade,13,4994c593,
+de,dd658abb,,new,Not today. {why()},,line,_,,dialogue/shared/services.yarn,Trade,16,2b64ade2,keep {why()} as written (the game fills it in)
+de,20b30697,,new,"I can. It isn't free, and it isn't quick.",,line,_,,dialogue/shared/services.yarn,Train,24,b4ef7788,
+de,d64b00d6,,new,Show me what you can teach.,,option,player,,dialogue/shared/services.yarn,Train,25,b4cc0c2e,
+de,3db45506,,new,Practise what you've learned. Come back when you want more.,,line,_,,dialogue/shared/services.yarn,Train,28,db10aacb,
+de,601fa5a2,,new,Not yet. {why()},,line,_,,dialogue/shared/services.yarn,Train,30,cba6af53,keep {why()} as written (the game fills it in)
+de,ad02697a,,new,Another time.,,option,player,,dialogue/shared/services.yarn,Train,32,33a8f449,
+de,d6c79a3e,,new,"Upstairs, second door.",,line,_,,dialogue/shared/services.yarn,Rent,41,b9cd9888,
+de,c4690ec8,,new,Ten chits. {why()},,line,_,,dialogue/shared/services.yarn,Rent,43,9428e5a6,keep {why()} as written (the game fills it in)
+de,efb53362,,new,The well's a hand lower than it was at midsummer. Nobody can say why.,,group,_,,dialogue/shared/services.yarn,Rumours,51,33a039c0,
+de,4131c128,,new,Wolves down at the woodline again. The shepherd's lost two.,,group,_,,dialogue/shared/services.yarn,Rumours,52,f3e56952,
+de,fc79afbc,,new,There's a boat comes ashore every morning with nobody in it. Ask the fisherman.,,group,_,,dialogue/shared/services.yarn,Rumours,53,3543d3a2,
+de,d252eb46,,new,The arena's trainer wants fresh faces. First blood wins.,,group,_,,dialogue/shared/services.yarn,Rumours,54,e60ac4b4,
+de,bbb44a25,,new,"Quiet, for once.",,group,_,,dialogue/shared/services.yarn,Rumours,55,2ad9d01b,
+de,dialogue/shared/services.yarn:Trade:topic,,new,What do you have for sale?,,topic,player,,dialogue/shared/services.yarn,Trade,9,04c73788,a topic in the list of things to ask about
+de,dialogue/shared/services.yarn:Train:topic,,new,Can you teach me?,,topic,player,,dialogue/shared/services.yarn,Train,20,9bec2ad0,a topic in the list of things to ask about
+de,dialogue/shared/services.yarn:Rent:topic,,new,I need a bed for the night. (10 chits),,topic,player,,dialogue/shared/services.yarn,Rent,35,fee9dced,a topic in the list of things to ask about
+de,dialogue/shared/services.yarn:Rumours:topic,,new,Heard anything?,,topic,player,,dialogue/shared/services.yarn,Rumours,47,5521b34c,a topic in the list of things to ask about
+de,d9e4978f,Morgen.,stand_in,Morning.,,group,_,,dialogue/shared/talk.yarn,Greeting,17,4112ddf3,
+de,166e4fb2,"Du bist doch Ostrows Knecht, oder?",stand_in,"You're Ostrow's hand, aren't you?",,group,_,,dialogue/shared/talk.yarn,Greeting,18,9c0b7bde,
+de,7fec005d,Brauchst du was?,stand_in,Something you need?,,group,_,,dialogue/shared/talk.yarn,Greeting,19,3ca99341,
+de,e269e65c,Spät noch unterwegs.,stand_in,Late to be about.,,group,_,,dialogue/shared/talk.yarn,Greeting,25,0a968fa0,
+de,f7aaba83,Kannst auch nicht schlafen?,stand_in,Can't sleep either?,,group,_,,dialogue/shared/talk.yarn,Greeting,26,5fffbc6f,
+de,92569869,"Du blutest. Setz dich, bevor du umfällst.",stand_in,You're bleeding. Sit down before you fall down.,,group,_,,dialogue/shared/talk.yarn,Greeting,32,fed865b5,
+de,8030191c,Du bist doch der aus der Schenke. Bevor sie abgebrannt ist.,stand_in,You're the one from the tavern. Before it burned.,,group,_,,dialogue/shared/talk.yarn,Greeting,38,aa8e4448,
+de,970aa68d,Götter. Bringt ihn ans Feuer. Lauft einer zum Heiler!,stand_in,Gods. Get him by the fire. Somebody run for the healer!,,line,Innkeeper,,dialogue/valley/courier.yarn,Arrives,11,db6c99f7,
+de,f0c5d368,Kein Heiler. Für einen Heiler ist keine Zeit.,stand_in,No healer. There's no time for a healer.,,line,Kit Fenn,pained,dialogue/valley/courier.yarn,Arrives,12,65beee8a,
+de,5938f71c,Du. Komm her.,stand_in,You. Come here.,,line,Kit Fenn,pained,dialogue/valley/courier.yarn,Arrives,14,0539ebea,
+de,9abf4b0c,"Du bist niemand, oder? Kein Siegel. Gut. Dann können sie dich nicht sehen.",stand_in,"You're nobody, aren't you. No seal. Good. Then they can't see you.",,line,Kit Fenn,whisper,dialogue/valley/courier.yarn,Arrives,17,e009bb92,
+de,981d9371,"Bring das zu Ivo Tarrant, ins Freibriefhaus, ins Kontorgeschoss.",stand_in,"Take this to Ivo Tarrant, at the Charter House, on the Ledger Floor.",,line,Kit Fenn,whisper,dialogue/valley/courier.yarn,Arrives,18,03498373,
+de,86a24d03,Lass sie es nicht versiegeln. Lass sie dich nicht versiegeln.,stand_in,Don't let them seal it. Don't let them seal you.,,line,Kit Fenn,whisper,dialogue/valley/courier.yarn,Arrives,20,7a5af2c9,
+de,ce74a43f,Er ist tot. Und mein Mann ist noch nicht mal mit dem Heiler zurück.,stand_in,He's gone. And my husband not even back with the healer.,,line,Innkeeper,sad,dialogue/valley/courier.yarn,Arrives,23,7ed37099,
+de,1e057344,Feuer! Die Gaststube brennt!,stand_in,Fire! The common room's alight!,,line,_,shout,dialogue/valley/fire.yarn,Fire,13,28461b15,
+de,4a079305,"Raus, alle raus! Nicht vorne, sie sind vorne!",stand_in,"Out, everyone out! Not the front, they're at the front!",,line,_,shout,dialogue/valley/fire.yarn,Fire,14,451c85fa,
+de,8f917fb7,Der Keller! Unten ist eine Tür zum Fluss. Mir nach!,stand_in,The cellar! There's a door at the bottom onto the river. Follow me!,,line,_,shout,dialogue/valley/fire.yarn,Fire,16,ba77e9cd,
+de,7224641f,"Runter, schnell! Pass auf die Stufen auf!",stand_in,"Down, quick! Mind the steps!",,line,_,shout,dialogue/valley/fire.yarn,Fire,20,b354e14c,
+de,7bdf07a4,"Da, die Hintertür. Raus aufs Ufer!",stand_in,"There, the back door. Out onto the bank!",,line,_,shout,dialogue/valley/fire.yarn,Fire,24,79d6ace9,
+de,af11e0c6,"Hinter uns brennt der ganze Raum! Bleib unten, und bleib bloß nicht stehen!",stand_in,"The whole room's going up behind us! Keep low, and don't you stop!",,line,_,shout,dialogue/valley/fire.yarn,Fire,25,210c1758,
+de,230bcb58,,new,"There you are. You're a hard person to find, for a nobody.",,line,Grey coat 1,,dialogue/valley/mill.yarn,CatchUp,8,3ec81455,
+de,40c541ae,,new,"The case, please. We'd rather not do this in the rain.",,line,Grey coat 2,,dialogue/valley/mill.yarn,CatchUp,9,d0ed7387,
+de,baa23185,,new,Enough! Enough.,,line,Old Sorrel,shout,dialogue/valley/mill.yarn,Surrender,14,a230be9e,
+de,cd524878,,new,"I'll tell you what I've heard on the road, and you'll let me walk. That's the bargain.",,line,Old Sorrel,,dialogue/valley/mill.yarn,Surrender,15,e8d37cb5,
+de,5d7a7c04,Guten Abend. Verzeihen Sie die Störung.,stand_in,Good evening. Forgive the interruption.,,line,Grey coat 1,,dialogue/valley/wardens.yarn,Questions,13,22e4c654,
+de,a3d5e550,Wir suchen einen Kurier. Einen jungen Mann im Mantel der Freibriefstraße. Er könnte hier vorbeigekommen sein.,stand_in,We're looking for a courier. A young man in a Chartered Road coat. He may have come this way.,,line,Grey coat 1,,dialogue/valley/wardens.yarn,Questions,14,fe03eea0,
+de,8369e0d7,"Er trägt etwas bei sich, das dem Register gehört.",stand_in,He's carrying something that belongs to the Registry.,,line,Grey coat 2,,dialogue/valley/wardens.yarn,Questions,15,61ba42af,
+de,07d724ca,"Falls ihn jemand sieht, wären die Siegelwächter dankbar. Wir sind beim Abendessen.",stand_in,"If anyone sees him, the Seal Wardens would be grateful. We'll be at supper.",,line,Grey coat 1,,dialogue/valley/wardens.yarn,Questions,16,a02d02ea,
+de,de14309c,Nicht in meinem Haus! Nicht in meinem Haus!,stand_in,Not in my house! Not in my house!,,line,Innkeeper,,dialogue/valley/wardens.yarn,Questions_Interrupted,21,1bdf1191,
+de,a1043565,"Nochmals guten Abend. Wir hörten, beim Abendessen habe es Ärger gegeben.",stand_in,Good evening again. We heard there was trouble at supper.,,line,Grey coat 1,,dialogue/valley/wardens.yarn,AtTheDoor,26,39185f84,
+de,20b68aca,"Ein Kurier kam herein und starb. Er hatte eine Tasche bei sich. Schwarzes Leder, ein Anhänger der Freibriefstraße.",stand_in,"A courier came in, and died. He had a case with him. Black leather, a Chartered Road tag.",,line,Grey coat 1,,dialogue/valley/wardens.yarn,AtTheDoor,27,0586054b,
+de,0b63b0cb,Die Tasche ist Eigentum des Registers. Wir hätten sie gern zurück. Niemand muss Ärger bekommen.,stand_in,The case is Registry property. We would like it back. Nobody needs to be in any trouble.,,line,Grey coat 2,,dialogue/valley/wardens.yarn,AtTheDoor,28,ea736b08,
+de,d38df451,Lassen Sie sich Zeit.,stand_in,Take your time.,,line,Grey coat 1,,dialogue/valley/wardens.yarn,AtTheDoor,29,3c4d6bf8,
+de,8a013fda,"Niemand an der Tür, und der Freund des Kuriers ist fort. Oben, jedes Zimmer.",stand_in,"Nobody at the door, and the courier's friend gone. Upstairs, every room.",,line,Grey coat 1,,dialogue/valley/wardens.yarn,Search,34,b8051563,
+de,cede2442,Und die Küche?,stand_in,And the kitchen?,,line,Grey coat 2,,dialogue/valley/wardens.yarn,Search,35,342b1166,
+de,4a08c720,Die Küche auch. Leise. Wir sind hier Gäste.,stand_in,The kitchen too. Quietly. We are guests here.,,line,Grey coat 1,,dialogue/valley/wardens.yarn,Search,36,86c7ea50,
+de,9c6ab710,Oben nichts. Betten und ein Nachttopf.,stand_in,Nothing upstairs. Beds and a chamber pot.,,line,Grey coat 2,,dialogue/valley/wardens.yarn,Searched,41,6909641e,
+de,07b07fa3,Dann sind wir hier fertig.,stand_in,Then we're done here.,,line,Grey coat 1,,dialogue/valley/wardens.yarn,Searched,42,704e7dce,
+de,9f3344d5,Hier.,stand_in,Here.,,line,Grey coat 2,,dialogue/valley/wardens.yarn,Found,47,8630e2df,
+de,a754ac3e,"Da sind Sie ja. Wir haben uns schon gefragt, wo Sie abgeblieben sind.",stand_in,There you are. We did wonder where you'd got to.,,line,Grey coat 1,,dialogue/valley/wardens.yarn,Found,48,69b33c9a,
+de,d3b9c9d9,"Also, die Tasche. Schwarzes Leder, ein Anhänger der Freibriefstraße. Lassen Sie sich Zeit.",stand_in,"The case, then. Black leather, a Chartered Road tag. Take your time.",,line,Grey coat 1,,dialogue/valley/wardens.yarn,Found,49,8eed6d75,
+de,aa64f8a0,Danke. Das erspart allen eine Menge Ärger.,stand_in,Thank you. That saves everyone a great deal of trouble.,,line,Grey coat 1,,dialogue/valley/wardens.yarn,Thanks,54,bb15b1fe,
+de,24bc1fcd,Gute Nacht.,stand_in,Good night.,,line,Grey coat 2,,dialogue/valley/wardens.yarn,Thanks,55,272d6d60,
+de,name:Grey coat 1,Graumantel 1,stand_in,Grey coat 1,,name,,,,,,6820c876,"a speaker's name, as the conversation screen and the subtitles show it"
+de,name:Grey coat 2,Graumantel 2,stand_in,Grey coat 2,,name,,,,,,6820c6c3,"a speaker's name, as the conversation screen and the subtitles show it"
+de,name:Innkeeper,Wirtin,stand_in,Innkeeper,,name,,,,,,209a47fa,"a speaker's name, as the conversation screen and the subtitles show it"
+de,name:Kit Fenn,Kit Fenn,stand_in,Kit Fenn,,name,,,,,,8b667a50,"a speaker's name, as the conversation screen and the subtitles show it"
+de,name:Old Sorrel,Der alte Sorrel,stand_in,Old Sorrel,,name,,,,,,eb8b9159,"a speaker's name, as the conversation screen and the subtitles show it"
+de,story:goodbye,Auf Wiedersehen.,stand_in,Goodbye.,,ui,player,,,,,2d99bcda,ends a conversation (the last of the topics)
+de,quest:a_rat_in_the_cellar:title,Eine Ratte im Keller,stand_in,A Rat in the Cellar,,quest,,,quests/a_rat_in_the_cellar,,,b0bc8760,the quest's name
+de,quest:a_rat_in_the_cellar:summary,"Die erste Arbeit: eine Ratte aus dem Keller einer Schenke im Tal vertreiben. Es läuft ungefähr so gut, wie man es erwarten würde, und dann kommt ein sterbender Kurier herein.",stand_in,"The first job: clear a rat out of a tavern cellar in the Valley. It goes about as well as you would expect, and then a dying courier walks in.",,quest,,,quests/a_rat_in_the_cellar,,,384f49c9,the journal's summary
+de,quest:a_rat_in_the_cellar:giver,Die Wirtin,stand_in,The innkeeper,,quest,,,quests/a_rat_in_the_cellar,,,9e8c6849,who gives it
+de,quest:a_rat_in_the_cellar:giver_title,Wirtin,stand_in,Innkeeper,,quest,,,quests/a_rat_in_the_cellar,,,209a47fa,the giver's title
+de,quest:a_rat_in_the_cellar:region,das Tal,stand_in,the Valley,,quest,,,quests/a_rat_in_the_cellar,,,534622fb,where it is
+de,quest:a_rat_in_the_cellar:job:log,STAND-IN. Ich kam auf der Suche nach Arbeit in die Dorfschenke. Die Wirtin hat vielleicht welche.,stand_in,STAND-IN. I came to the village tavern looking for work. The innkeeper might have some.,,log,,,quests/a_rat_in_the_cellar,job,,65adfb32,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:job:0,Die Wirtin nach Arbeit fragen,stand_in,Ask the innkeeper for work,,objective,,,quests/a_rat_in_the_cellar,job,,2ccb86f0,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:cellar:log,"Eine Hausratte so groß wie eine Katze frisst den Käse, und sonst will keiner da runter. Zwei Mark und ein Bett. Das beste Angebot seit einem Monat.",stand_in,"A house rat the size of a cat has been eating the cheese, and nobody else will go down there. Two marks and a bed. It is the best offer I have had all month.",,log,,,quests/a_rat_in_the_cellar,cellar,,9d3fd912,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:cellar:0,Die Laterne vom Haken nehmen,stand_in,Take the lantern from the hook,,objective,,,quests/a_rat_in_the_cellar,cellar,,e4744557,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:cellar:1,Die Ratte im Keller erledigen,stand_in,Deal with the rat in the cellar,,objective,,,quests/a_rat_in_the_cellar,cellar,,cd0d99e2,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:killed:log,Am Ende habe ich die Ratte zwischen den Fässern erschlagen.,stand_in,"I killed the rat, in the end, among the barrels.",,log,,,quests/a_rat_in_the_cellar,killed,,14071f0c,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:shut_in:log,"Ich habe die Ratte im Kohlenkeller eingesperrt. Was mit ihr geschieht, soll jemand anderes entscheiden.",stand_in,I shut the rat in the coal store. Somebody else can decide what to do with it.,,log,,,quests/a_rat_in_the_cellar,shut_in,,06164ab6,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:barrel:log,"Die Ratte ist dem Käse in ein Fass nachgekrochen, und ich habe den Deckel draufgelegt. Der Käse ist hin.",stand_in,"The rat went into a barrel after the cheese, and I put the lid on. The cheese is gone.",,log,,,quests/a_rat_in_the_cellar,barrel,,cb0d6c41,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:cat:log,"Ich habe die Falltür offen gelassen, und die Katze der Wirtin hat den Rest erledigt.",stand_in,"I left the trap door open, and the innkeeper's cat did the rest.",,log,,,quests/a_rat_in_the_cellar,cat,,044310dc,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:report:0,"Der Wirtin sagen, dass die Ratte erledigt ist",stand_in,Tell the innkeeper the rat is dealt with,,objective,,,quests/a_rat_in_the_cellar,report,,c3de45d2,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:wardens:log,"STAND-IN. Zwei Reiter in grauen Mänteln kamen in die Gaststube und fragten höflich nach einem Kurier. Messingscheiben an den Mänteln: Siegelwächter, weit weg von zu Hause.",stand_in,"STAND-IN. Two riders in grey coats came into the common room, asking politely after a courier. Brass discs on their coats: Seal Wardens, a long way from home.",,log,,,quests/a_rat_in_the_cellar,wardens,,ebef0cb8,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:wardens:0,Zum Abendessen in der Gaststube bleiben,stand_in,Stay for supper in the common room,,objective,,,quests/a_rat_in_the_cellar,wardens,,c99430aa,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:courier:log,"Beim Abendessen taumelte ein junger Kurier im Mantel eines Vorreiters der Freibriefstraße herein, einen abgebrochenen Armbrustbolzen in der Seite. Er heißt Kit Fenn. Er ist ohne Halt von der Glockenstraße hergeritten, und er wird nie wieder reiten.",stand_in,"At supper a young courier in a Chartered Road outrider's coat staggered in, a crossbow bolt snapped off short in his side. His name is Kit Fenn. He has ridden from the Bell Road without stopping, and he will not ride again.",,log,,,quests/a_rat_in_the_cellar,courier,,4f3facf9,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:courier:0,Zum Kurier gehen,stand_in,Go to the courier,,objective,,,quests/a_rat_in_the_cellar,courier,,9ce53b30,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:door:log,"Kit Fenn ist tot, und seine Tasche gehört jetzt mir. Noch bevor der Heiler kam, standen die Graumäntel an der Tür und fragten nach einem Kurier und einer Tasche.",stand_in,"Kit Fenn is dead, and his case is mine. Before the healer came, the grey coats were at the door, asking after a courier and a case.",,log,,,quests/a_rat_in_the_cellar,door,,b08fb51b,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:door:0,"Verstecken, reden, fliehen oder die Tasche aushändigen",stand_in,"Hide, talk, run, or hand the case over",,objective,,,quests/a_rat_in_the_cellar,door,,99e33b3b,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:hiding:log,"STAND-IN. Ich ging im Dunkeln in den Keller hinunter und hielt still. Stiefel auf den Dielen über mir: Sie durchsuchten das Haus, Zimmer für Zimmer.",stand_in,"STAND-IN. I went down into the cellar in the dark and kept still. Boots on the boards above me: they were searching the house, room by room.",,log,,,quests/a_rat_in_the_cellar,hiding,,81471d85,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:hiding:0,"Im Keller versteckt bleiben, während sie suchen",stand_in,Stay hidden in the cellar while they search,,objective,,,quests/a_rat_in_the_cellar,hiding,,58b6886c,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:hidden:log,"Ich habe mich im Keller versteckt, den ich besser kenne als sie. Sie durchsuchten die Zimmer oben und fanden mich nicht.",stand_in,I hid in the cellar I know better than they do. They searched the rooms above and didn't find me.,,log,,,quests/a_rat_in_the_cellar,hidden,,4d8e2609,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:found:log,"STAND-IN. Sie haben mich gefunden. Der Größere lächelte, als wären wir alte Freunde, und fragte noch einmal nach der Tasche.",stand_in,"STAND-IN. They found me. The taller one smiled as if we were old friends, and asked about the case again.",,log,,,quests/a_rat_in_the_cellar,found,,3eaabcb5,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:found:0,Reden oder die Tasche aushändigen,stand_in,"Talk, or hand the case over",,objective,,,quests/a_rat_in_the_cellar,found,,c4c87c1e,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:talked:log,"Ich habe an der Tür mit ihnen geredet. Sie hörten zu, dankten mir und glaubten kein Wort.",stand_in,"I talked to them at the door. They listened, and thanked me, and didn't believe a word.",,log,,,quests/a_rat_in_the_cellar,talked,,187a7f0c,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:ran:log,"Ich bin hinten aus dem Fenster gestiegen, während sie an der Tür waren.",stand_in,I went out of the window at the back while they were at the door.,,log,,,quests/a_rat_in_the_cellar,ran,,1a5f4691,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:ran:0,"Verschwinden, bevor sie dich sehen",stand_in,Get away before they see you,,objective,,,quests/a_rat_in_the_cellar,ran,,3a0972bc,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:handed:log,Ich habe die Tasche ausgehändigt. Sie dankten mir und gingen. Einer von ihnen sah sich noch einmal um.,stand_in,I handed the case over. They thanked me and left. One of them looked back.,,log,,,quests/a_rat_in_the_cellar,handed,,26ff398c,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:fire:log,STAND-IN. Die Wächter haben beim Gehen die Schenke angezündet. Zuerst füllte der Rauch die Zimmer oben.,stand_in,STAND-IN. The wardens set fire to the tavern on their way out. Smoke filled the rooms upstairs first.,,log,,,quests/a_rat_in_the_cellar,fire,,3b378975,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:fire:0,Durch den Keller hinaus,stand_in,Get out through the cellar,,objective,,,quests/a_rat_in_the_cellar,fire,,b861c024,"an objective, in the journal and on the screen"
+de,quest:a_rat_in_the_cellar:road:log,"Hinter mir brannte die Schenke. Ich nahm nachts die Flussstraße nach Süden, mit Kits Tasche und seinem Mantel.",stand_in,"The tavern burned behind me. I took the river road south by night, with Kit's case and his coat.",,log,,,quests/a_rat_in_the_cellar,road,,0e12db2d,the journal's entry from this stage on
+de,quest:a_rat_in_the_cellar:road:0,Nachts der Flussstraße nach Süden folgen,stand_in,Follow the river road south by night,,objective,,,quests/a_rat_in_the_cellar,road,,418751e7,"an objective, in the journal and on the screen"
+de,quest:board_and_bed:title,,new,Board and a Bed,,quest,,,quests/board_and_bed,,,93806b3e,the quest's name
+de,quest:board_and_bed:summary,,new,Work on the Ostrow farm for board and a bed. A stand-in for the first quest until the story is written.,,quest,,,quests/board_and_bed,,,7f1a9174,the journal's summary
+de,quest:board_and_bed:giver,,new,Ostrow,,quest,,,quests/board_and_bed,,,215a0cb7,who gives it
+de,quest:board_and_bed:giver_title,,new,Farmer,,quest,,,quests/board_and_bed,,,86b38c52,the giver's title
+de,quest:board_and_bed:region,,new,Ostrow farm,,quest,,,quests/board_and_bed,,,99637669,where it is
+de,quest:board_and_bed:find:log,,new,I came to the Ostrow farm looking for work. The farmer will be somewhere about the house.,,log,,,quests/board_and_bed,find,,3d00c10d,the journal's entry from this stage on
+de,quest:board_and_bed:find:0,,new,Find Ostrow,,objective,,,quests/board_and_bed,find,,11582038,"an objective, in the journal and on the screen"
+de,quest:board_and_bed:hatchet:log,,new,Ostrow wants firewood split before he talks wages. His hatchet is on the chopping block by the shed.,,log,,,quests/board_and_bed,hatchet,,cc6e7195,the journal's entry from this stage on
+de,quest:board_and_bed:hatchet:0,,new,Take the hatchet from the chopping block,,objective,,,quests/board_and_bed,hatchet,,069bc806,"an objective, in the journal and on the screen"
+de,quest:boat_on_the_lake:title,,new,The Boat on the Lake,,quest,,,quests/boat_on_the_lake,,,07156a57,the quest's name
+de,quest:boat_on_the_lake:summary,,new,"An empty, dry boat drifts onto the beach every morning. It belongs to a man who left the Valley a year ago for the Gilded Ascent and never wrote.",,quest,,,quests/boat_on_the_lake,,,fca67d65,the journal's summary
+de,quest:boat_on_the_lake:giver,,new,A fisherman on the jetty,,quest,,,quests/boat_on_the_lake,,,79cd00c3,who gives it
+de,quest:boat_on_the_lake:giver_title,,new,Fisherman,,quest,,,quests/boat_on_the_lake,,,1a958684,the giver's title
+de,quest:boat_on_the_lake:region,,new,the Valley,,quest,,,quests/boat_on_the_lake,,,534622fb,where it is
+de,quest:boat_on_the_lake:ask:0,,new,Ask the fisherman about the boat,,objective,,,quests/boat_on_the_lake,ask,,9c41d9fa,"an objective, in the journal and on the screen"
+de,quest:boat_on_the_lake:watch:log,,new,"Every morning an empty boat drifts onto the beach, dry as a bone. The fisherman says it belonged to a man who went to the Gilded Ascent a year ago.",,log,,,quests/boat_on_the_lake,watch,,992e9ebd,the journal's entry from this stage on
+de,quest:boat_on_the_lake:watch:0,,new,Watch the beach at dawn,,objective,,,quests/boat_on_the_lake,watch,,344407fd,"an objective, in the journal and on the screen"
+de,quest:boat_on_the_lake:boat:0,,new,Search the boat,,objective,,,quests/boat_on_the_lake,boat,,cede08f8,"an objective, in the journal and on the screen"
+de,quest:boat_on_the_lake:report:log,,new,"Under the boat's seat, a letter in oilcloth, never sent. It names the Fifth Reserve.",,log,,,quests/boat_on_the_lake,report,,ec51675c,the journal's entry from this stage on
+de,quest:boat_on_the_lake:report:0,,new,Tell the fisherman what you found,,objective,,,quests/boat_on_the_lake,report,,a47015cf,"an objective, in the journal and on the screen"
+de,quest:first_blood:title,,new,First Blood,,quest,,,quests/first_blood,,,333f916d,the quest's name
+de,quest:first_blood:summary,,new,"Three bouts in the arena: fists, blades, then anything goes. STAND-IN: a bout is won when the other fighter goes down, until NPC AI can yield.",,quest,,,quests/first_blood,,,e2ca1e01,the journal's summary
+de,quest:first_blood:giver,,new,The arena's trainer,,quest,,,quests/first_blood,,,374c587c,who gives it
+de,quest:first_blood:giver_title,,new,Trainer,,quest,,,quests/first_blood,,,c0b28562,the giver's title
+de,quest:first_blood:region,,new,the Valley,,quest,,,quests/first_blood,,,534622fb,where it is
+de,quest:first_blood:offer:0,,new,Sign up for the bouts with the trainer,,objective,,,quests/first_blood,offer,,ede708e4,"an objective, in the journal and on the screen"
+de,quest:first_blood:fists:log,,new,The first bout is fists.,,log,,,quests/first_blood,fists,,9daaca33,the journal's entry from this stage on
+de,quest:first_blood:fists:0,,new,Win the bout with your fists,,objective,,,quests/first_blood,fists,,4b53a924,"an objective, in the journal and on the screen"
+de,quest:first_blood:blades:log,,new,The second bout is blades.,,log,,,quests/first_blood,blades,,4abef8a5,the journal's entry from this stage on
+de,quest:first_blood:blades:0,,new,Win the bout with a blade,,objective,,,quests/first_blood,blades,,99674a09,"an objective, in the journal and on the screen"
+de,quest:first_blood:anything:log,,new,The last bout: anything goes.,,log,,,quests/first_blood,anything,,a6faf396,the journal's entry from this stage on
+de,quest:first_blood:anything:0,,new,"Win the last bout, any way you can",,objective,,,quests/first_blood,anything,,4a26bcb8,"an objective, in the journal and on the screen"
+de,quest:first_blood:paid:0,,new,Collect from the trainer,,objective,,,quests/first_blood,paid,,c9eeae61,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:title,,new,The Bell Road,,quest,,,quests/the_bell_road,,,b9d067fd,the quest's name
+de,quest:the_bell_road:summary,,new,"Carry Kit's case south down the Bell Road to the Gilded Ascent, with a caravan, a stranger's coat and two Seal Wardens somewhere behind you. STAND-IN: this is the first leg, to Halfbell and the Burnt Mill; the rest of the road comes with the traced map.",,quest,,,quests/the_bell_road,,,b44216e3,the journal's summary
+de,quest:the_bell_road:giver,,new,Kit Fenn's last words,,quest,,,quests/the_bell_road,,,b27f413b,who gives it
+de,quest:the_bell_road:region,,new,the Bell Road,,quest,,,quests/the_bell_road,,,1022c01d,where it is
+de,quest:the_bell_road:road:log,,new,"Kit Fenn said: take this to Ivo Tarrant, at the Charter House, on the Ledger Floor. Don't let them seal it. The river road runs down to Halfbell, where it meets the Bell Road.",,log,,,quests/the_bell_road,road,,0e81e768,the journal's entry from this stage on
+de,quest:the_bell_road:road:0,,new,Follow the road to Halfbell,,objective,,,quests/the_bell_road,road,,e031b2f8,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:ditch:log,,new,"The wardens never got far. Their horses lie in a ditch by the road, and the case lies with them. Somebody else wants it too.",,log,,,quests/the_bell_road,ditch,,a4bdacf3,the journal's entry from this stage on
+de,quest:the_bell_road:ditch:0,,new,Take Kit's case from the ditch,,objective,,,quests/the_bell_road,ditch,,60b4bc4d,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:ditch:1,,new,Follow the road to Halfbell,,objective,,,quests/the_bell_road,ditch,,e031b2f8,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:halfbell:log,,new,"STAND-IN. Dawn at Halfbell, where the Valley road meets the Bell Road. A caravanserai, a notice board, food and beds, and the Dunmore & Daughters caravan leaving south at first bell.",,log,,,quests/the_bell_road,halfbell,,6f0b01b4,the journal's entry from this stage on
+de,quest:the_bell_road:halfbell:0,,new,Read the notice board,,objective,,,quests/the_bell_road,halfbell,,7811954a,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:halfbell:1,,new,Buy food for the road,,objective,,,quests/the_bell_road,halfbell,,1fd5678d,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:halfbell:2,,new,Sleep in a bed at the caravanserai,,objective,,,quests/the_bell_road,halfbell,,54acd107,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:halfbell:3,,new,Ask the caravan master about the road south,,objective,,,quests/the_bell_road,halfbell,,67226a74,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:caravan:log,,new,"Kit's coat got me a guard's place with the Dunmore & Daughters, once I had answered Imke Dunmore's questions.",,log,,,quests/the_bell_road,caravan,,dd59c5bc,the journal's entry from this stage on
+de,quest:the_bell_road:caravan:0,,new,Ride with the caravan to the Burnt Mill,,objective,,,quests/the_bell_road,caravan,,9d87b235,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:on_foot:log,,new,I'll walk the Bell Road on my own.,,log,,,quests/the_bell_road,on_foot,,d333dfb5,the journal's entry from this stage on
+de,quest:the_bell_road:on_foot:0,,new,Walk the Bell Road south to the Burnt Mill,,objective,,,quests/the_bell_road,on_foot,,2e37b5ea,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:mill:log,,new,"The Burnt Mill: a ruined watermill where the road dips to cross the mill race. Carts stop at its trough to water their horses, and the gang in its shell watches them.",,log,,,quests/the_bell_road,mill,,b2275fb7,the journal's entry from this stage on
+de,quest:the_bell_road:catch_up:log,,new,"The two Seal Wardens from the tavern caught up with me at the trough. Polite, patient, and very good at asking questions.",,log,,,quests/the_bell_road,catch_up,,f56a4957,the journal's entry from this stage on
+de,quest:the_bell_road:catch_up:0,,new,"Fight, hide, lose them, or let the bandits have them",,objective,,,quests/the_bell_road,catch_up,,8ffd2c82,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:ambush:log,,new,"I led the wardens into the yard, and the gang came out of the mill for them.",,log,,,quests/the_bell_road,ambush,,c4c11ff3,the journal's entry from this stage on
+de,quest:the_bell_road:fought:log,,new,"I fought the wardens at the trough. At my level it was a bad idea, and I am still here.",,log,,,quests/the_bell_road,fought,,1f21f683,the journal's entry from this stage on
+de,quest:the_bell_road:hid:log,,new,"I hid in the caravan, and Imke Dunmore lied for me.",,log,,,quests/the_bell_road,hid,,6e93e80f,the journal's entry from this stage on
+de,quest:the_bell_road:lost:log,,new,I left the road and lost them in the woods.,,log,,,quests/the_bell_road,lost,,fd74175d,the journal's entry from this stage on
+de,quest:the_bell_road:bandits:log,,new,Old Sorrel has run the Burnt Mill's gang for twelve years. She fights from behind a barricade of flour sacks in the cellar while her people try to get round you.,,log,,,quests/the_bell_road,bandits,,85a83afb,the journal's entry from this stage on
+de,quest:the_bell_road:bandits:0,,new,Get past the gang at the Burnt Mill,,objective,,,quests/the_bell_road,bandits,,1233119c,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:bandits:1,,new,Jam the waterwheel with the beam,,objective,,,quests/the_bell_road,bandits,,8b0b5044,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:flooded:log,,new,I jammed the wheel with the beam and the mill race filled the cellar. Old Sorrel came up the stairs to me.,,log,,,quests/the_bell_road,flooded,,6c422eee,the journal's entry from this stage on
+de,quest:the_bell_road:surrender:log,,new,"With half her gang down, Old Sorrel threw down her boathook and offered everything she has heard on the road for her life.",,log,,,quests/the_bell_road,surrender,,f07ef80b,the journal's entry from this stage on
+de,quest:the_bell_road:surrender:0,,new,Hear Old Sorrel out,,objective,,,quests/the_bell_road,surrender,,5c9d73f7,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:sorrel_dead:log,,new,Old Sorrel is dead on her flour sacks.,,log,,,quests/the_bell_road,sorrel_dead,,3f738ebe,the journal's entry from this stage on
+de,quest:the_bell_road:strongbox:0,,new,Open Sorrel's strongbox,,objective,,,quests/the_bell_road,strongbox,,4ac19b4a,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:onward:log,,new,"The letter in Sorrel's strongbox is from a Seal Warden sergeant, paying her to watch the road for a courier in an outrider's coat. It is dated a week before Kit Fenn died.",,log,,,quests/the_bell_road,onward,,92aae412,the journal's entry from this stage on
+de,quest:the_bell_road:onward:0,,new,Follow the Bell Road south,,objective,,,quests/the_bell_road,onward,,ae44414b,"an objective, in the journal and on the screen"
+de,quest:the_bell_road:leg_done:log,,new,"STAND-IN END: the road goes on to Cold Ford, Wolfsgate and the Toll Rings once the map is traced.",,log,,,quests/the_bell_road,leg_done,,131d0225,the journal's entry from this stage on
+de,quest:valley_dawn:title,,new,Wolves at Dawn,,quest,,,quests/valley_dawn,,,bfeaa6d0,the quest's name
+de,quest:valley_dawn:summary,,new,"STAND-IN TEXT. The Valley hand's first morning: wolves in Ostrow's sheepfold before light, and news at breakfast that the farm is sold.",,quest,,,quests/valley_dawn,,,d428b9d7,the journal's summary
+de,quest:valley_dawn:giver,,new,Ostrow,,quest,,,quests/valley_dawn,,,215a0cb7,who gives it
+de,quest:valley_dawn:giver_title,,new,Farmer,,quest,,,quests/valley_dawn,,,86b38c52,the giver's title
+de,quest:valley_dawn:region,,new,the Valley,,quest,,,quests/valley_dawn,,,534622fb,where it is
+de,quest:valley_dawn:fold:log,,new,STAND-IN. Ostrow's dog woke the farm before light. Wolves are in the sheepfold.,,log,,,quests/valley_dawn,fold,,ce901033,the journal's entry from this stage on
+de,quest:valley_dawn:fold:0,,new,Drive the wolves out of the sheepfold,,objective,,,quests/valley_dawn,fold,,3ccb3f12,"an objective, in the journal and on the screen"
+de,quest:valley_dawn:bitten:log,,new,STAND-IN. Two wolves dead and the third over the wall. One of them got its teeth into my arm before it went.,,log,,,quests/valley_dawn,bitten,,d3e01efc,the journal's entry from this stage on
+de,quest:valley_dawn:bitten:0,,new,Bandage the bite,,objective,,,quests/valley_dawn,bitten,,5003e980,"an objective, in the journal and on the screen"
+de,quest:valley_dawn:bitten:1,,new,Tell Ostrow the fold is safe,,objective,,,quests/valley_dawn,bitten,,18bc057f,"an objective, in the journal and on the screen"
+de,quest:valley_dawn:news:log,,new,"STAND-IN. Ostrow had news of his own: the farm is sold, and the new owner brings his own hands. He paid me what he owed and said the tavern in the village wants help.",,log,,,quests/valley_dawn,news,,1aac3b11,the journal's entry from this stage on
+de,quest:valley_dawn:news:0,,new,Look for work at the village tavern,,objective,,,quests/valley_dawn,news,,ec7895be,"an objective, in the journal and on the screen"
+de,quest:wolves_at_the_woodline:title,,new,Wolves at the Woodline,,quest,,,quests/wolves_at_the_woodline,,,add30e34,the quest's name
+de,quest:wolves_at_the_woodline:summary,,new,"Wolves have taken two sheep. Hunt the pack, or find out what drove it down from the hills.",,quest,,,quests/wolves_at_the_woodline,,,e0594b50,the journal's summary
+de,quest:wolves_at_the_woodline:giver,,new,The village's shepherd,,quest,,,quests/wolves_at_the_woodline,,,9e4aff4d,who gives it
+de,quest:wolves_at_the_woodline:giver_title,,new,Shepherd,,quest,,,quests/wolves_at_the_woodline,,,967a128a,the giver's title
+de,quest:wolves_at_the_woodline:region,,new,the Valley,,quest,,,quests/wolves_at_the_woodline,,,534622fb,where it is
+de,quest:wolves_at_the_woodline:ask:0,,new,Hear the shepherd out,,objective,,,quests/wolves_at_the_woodline,ask,,b221a8bd,"an objective, in the journal and on the screen"
+de,quest:wolves_at_the_woodline:hunt:log,,new,Wolves came down to the woodline and took two of the shepherd's sheep. Wolves don't come this low for nothing.,,log,,,quests/wolves_at_the_woodline,hunt,,f286ea2e,the journal's entry from this stage on
+de,quest:wolves_at_the_woodline:hunt:0,,new,Hunt the pack at the woodline,,objective,,,quests/wolves_at_the_woodline,hunt,,5cbe4bdd,"an objective, in the journal and on the screen"
+de,quest:wolves_at_the_woodline:hunt:1,,new,Or find what drove them down from the hills,,objective,,,quests/wolves_at_the_woodline,hunt,,e547a066,"an objective, in the journal and on the screen"
+de,quest:wolves_at_the_woodline:pack_dead:log,,new,The pack is dead at the woodline.,,log,,,quests/wolves_at_the_woodline,pack_dead,,8654f6dc,the journal's entry from this stage on
+de,quest:wolves_at_the_woodline:bear:log,,new,"A brown bear has taken the wolves' den up in the hills. Deal with the bear, and the wolves go home.",,log,,,quests/wolves_at_the_woodline,bear,,8aabd6ef,the journal's entry from this stage on
+de,quest:wolves_at_the_woodline:bear:0,,new,Deal with the bear in the den,,objective,,,quests/wolves_at_the_woodline,bear,,78747973,"an objective, in the journal and on the screen"
+de,quest:wolves_at_the_woodline:bear_dead:log,,new,"The bear is dead, and the wolves have their den back.",,log,,,quests/wolves_at_the_woodline,bear_dead,,9f9438ec,the journal's entry from this stage on
+de,quest:wolves_at_the_woodline:report:0,,new,Tell the shepherd,,objective,,,quests/wolves_at_the_woodline,report,,58a90084,"an objective, in the journal and on the screen"

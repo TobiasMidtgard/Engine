@@ -275,7 +275,7 @@ pub const COLUMNS: [&str; 11] = [
     "id", "speaker", "text", "mood", "status", "file", "node", "line", "kind", "lock", "note",
 ];
 
-fn field(s: &str) -> String {
+pub(crate) fn field(s: &str) -> String {
     if s.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {

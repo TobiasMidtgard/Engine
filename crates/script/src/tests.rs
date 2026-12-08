@@ -9874,3 +9874,359 @@ fn a_body_of_parts_is_as_tall_and_wide_as_its_parts() {
     let bare = world.spawn(Transform::from_translation(feet)).id();
     assert!(crate::film::parts_size(&world, bare, feet).is_none());
 }
+
+const INN_YARN: &str = r#"title: Start
+---
+Innkeeper: Welcome to the Drowned Lamp, {$name}. #line:a0000001
+Innkeeper: You owe me [plural value={$debt} one="% mark" other="% marks" /]. #line:a0000002
+Innkeeper: The rat is still in the cellar. #line:a0000003
+-> Ask about the rat #line:a0000004
+    Innkeeper: Big as a cat. #line:a0000005
+-> Leave #line:a0000006
+===
+"#;
+
+/// A German table for [`INN_YARN`], made when the third line said something else.
+fn inn_german() -> String {
+    use crate::lines::lock_of;
+    let rows = [
+        (
+            "a0000001",
+            "{$name}, willkommen in der Ertrunkenen Lampe.",
+            "",
+            "Welcome to the Drowned Lamp, {$name}.",
+        ),
+        (
+            "a0000002",
+            "Du schuldest mir [plural value={$debt} one=\"% Münze\" other=\"% Münzen\" /].",
+            "",
+            "You owe me [plural value={$debt} one=\"% mark\" other=\"% marks\" /].",
+        ),
+        // Translated when the line was shorter.
+        (
+            "a0000003",
+            "Die Ratte ist im Keller.",
+            "",
+            "The rat is in the cellar.",
+        ),
+        ("a0000004", "Nach der Ratte fragen", "", "Ask about the rat"),
+        ("a0000006", "Gehen", "stand_in", "Leave"),
+        ("name:Innkeeper", "Wirt", "", "Innkeeper"),
+    ];
+    let mut csv = String::from("language,id,text,status,source,lock\n");
+    for (id, text, status, source) in rows {
+        csv += &format!(
+            "de,{id},{},{status},{},{}\n",
+            crate::lines::field(text),
+            crate::lines::field(source),
+            lock_of(source)
+        );
+    }
+    csv
+}
+
+/// The game's lines in another language: a conversation in German by its lines' ids, the
+/// values in each put where the translator moved them, the plural by German's rule, the
+/// speaker's name translated, a line whose text changed since still shown (and counted
+/// stale), a line with no translation as written (counted missing); the speech contract
+/// gets the German words with the line's id unchanged. The pseudo-language keeps the values
+/// and makes every text longer and bracketed; as written again, the English.
+#[test]
+fn a_conversation_is_shown_in_the_language_chosen_by_its_line_ids() {
+    let folder = Folder::new();
+    folder.write("dialogue/inn.yarn", INN_YARN);
+    folder.write("strings/de.csv", &inn_german());
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::SpokenLine>();
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"name": "Ada", "debt": 1}}),
+    )
+    .unwrap();
+    // How far the table is: six lines, a name and Goodbye.
+    let r = call_api(&mut app.world, "story.strings", json!({"lang": "de"})).unwrap();
+    let c = &r["coverage"];
+    assert_eq!(c["count"], json!(8), "{r:#}");
+    assert_eq!(c["translated"], json!(4), "{r:#}");
+    assert_eq!(c["stand_in"], json!(1), "{r:#}");
+    assert_eq!(c["stale"], json!(1), "{r:#}");
+    assert_eq!(c["missing"], json!(2), "{r:#}");
+    assert_eq!(c["problems"], json!([]), "{r:#}");
+    let langs = call_api(&mut app.world, "story.language", json!({"lang": "de"})).unwrap();
+    assert_eq!(langs["lang"], json!("de"), "{langs:#}");
+    assert_eq!(langs["languages"], json!(["de", "qps"]), "{langs:#}");
+    let talk = |app: &mut App, debt: i64| -> (Vec<String>, Value) {
+        call_api(
+            &mut app.world,
+            "story.facts",
+            json!({"set": {"debt": debt}}),
+        )
+        .unwrap();
+        let id = call_api(
+            &mut app.world,
+            "story.start",
+            json!({"path": "dialogue/inn", "headless": true}),
+        )
+        .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let now = story_last(app, id);
+        let lines = now["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["text"].as_str().unwrap().to_string())
+            .collect();
+        call_api(
+            &mut app.world,
+            "story.choose",
+            json!({"index": 1, "id": id}),
+        )
+        .unwrap();
+        app.update_n(2);
+        (lines, story_last(app, id))
+    };
+    let (lines, end) = talk(&mut app, 1);
+    assert_eq!(
+        lines,
+        vec![
+            "Ada, willkommen in der Ertrunkenen Lampe.",
+            "Du schuldest mir 1 Münze.",
+            "Die Ratte ist im Keller.",
+        ]
+    );
+    assert_eq!(
+        end["text"],
+        json!("Big as a cat."),
+        "no translation: as written"
+    );
+    let lang = call_api(&mut app.world, "story.language", json!({})).unwrap();
+    let t = &lang["tally"];
+    assert_eq!(t["stale"], json!(1), "{lang:#}");
+    assert_eq!(t["missing"], json!(1), "{lang:#}");
+    assert_eq!(t["missed"][0][0], json!("a0000005"), "{lang:#}");
+    // The options as the screen shows them.
+    let id = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/inn", "headless": true}),
+    )
+    .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        story_last(&mut app, id)["options"],
+        json!(["Nach der Ratte fragen", "Gehen"])
+    );
+    // The speech contract: the German words, the name shown, the line's id as it was.
+    {
+        let said = app
+            .world
+            .resource::<bevy_ecs::message::Messages<engine_world::SpokenLine>>();
+        let spoken: Vec<_> = said.get_cursor().read(said).cloned().collect();
+        let first = spoken
+            .iter()
+            .find(|l| l.text.starts_with("Ada, willkommen"))
+            .unwrap_or_else(|| panic!("{spoken:?}"));
+        assert_eq!(first.speaker_name, "Wirt");
+        assert_eq!(first.line_id, "dialogue/inn.yarn:Start:a0000001");
+    }
+    call_api(&mut app.world, "story.stop", json!({"id": id})).unwrap();
+    app.update_n(1);
+    let (lines, _) = talk(&mut app, 3);
+    assert_eq!(lines[1], "Du schuldest mir 3 Münzen.");
+    // Stale translations not shown: that line as written.
+    call_api(&mut app.world, "story.language", json!({"stale": false})).unwrap();
+    let (lines, _) = talk(&mut app, 1);
+    assert_eq!(lines[2], "The rat is still in the cellar.");
+    // The pseudo-language: every text accented, longer, in brackets; the values as they are.
+    call_api(&mut app.world, "story.language", json!({"lang": "qps"})).unwrap();
+    let (lines, _) = talk(&mut app, 2);
+    assert!(
+        lines[0].starts_with("[Ŵéļçömé ţö ţĥé Ďŕöŵñéď Ļåmp, Ada."),
+        "{lines:?}"
+    );
+    assert!(lines[0].ends_with("~]"), "{lines:?}");
+    assert!(lines[0].chars().count() > "Welcome to the Drowned Lamp, Ada.".len() + 10);
+    assert!(lines[1].contains("2 måŕķš"), "{lines:?}");
+    // As written again.
+    call_api(&mut app.world, "story.language", json!({"lang": ""})).unwrap();
+    let (lines, _) = talk(&mut app, 1);
+    assert_eq!(
+        lines,
+        vec![
+            "Welcome to the Drowned Lamp, Ada.",
+            "You owe me 1 mark.",
+            "The rat is still in the cellar.",
+        ]
+    );
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// A language's table written as it should be now, keeping every translation: new lines
+/// added untranslated, a line rewritten since marked stale with what it said when it was
+/// translated (until the translator clears the mark), a line taken out of the story taken
+/// out of the table, and a translation's values checked against the line's.
+#[test]
+fn a_translation_table_is_kept_up_with_the_story() {
+    use crate::translate::{load_rows, read_table};
+    let folder = Folder::new();
+    folder.write("dialogue/inn.yarn", INN_YARN);
+    folder.write("strings/de.csv", &inn_german());
+    let mut app = app_in(&folder.0);
+    app.update_n(1);
+    let r = call_api(
+        &mut app.world,
+        "story.strings",
+        json!({"lang": "de", "write": true}),
+    )
+    .unwrap();
+    assert_eq!(
+        r["written"]["added"],
+        json!(["a0000005", "story:goodbye"]),
+        "{r:#}"
+    );
+    assert_eq!(r["written"]["stale"], json!(["a0000003"]), "{r:#}");
+    let rows = load_rows(&folder.0, "de").unwrap();
+    let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap().clone();
+    assert_eq!(rows.len(), 8);
+    assert_eq!(rows[0].id, "a0000001", "in the story's order");
+    let stale = row("a0000003");
+    assert_eq!(stale.status, "stale");
+    assert_eq!(stale.was, "The rat is in the cellar.");
+    assert_eq!(stale.source, "The rat is still in the cellar.");
+    assert_eq!(stale.text, "Die Ratte ist im Keller.", "kept");
+    assert_eq!(row("a0000005").status, "new");
+    assert_eq!(row("a0000006").status, "stand_in");
+    assert!(row("a0000001").comment.contains("keep {$name} as written"));
+    assert_eq!(row("a0000001").speaker, "Innkeeper");
+    // The translator updates the stale line and clears its mark; the writer rewrites the
+    // first line and takes the option's answer out.
+    let path = folder.0.join("strings/de.csv");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut table = read_table(&text).unwrap();
+    for r in &mut table {
+        if r.id == "a0000003" {
+            r.text = "Die Ratte ist noch im Keller.".into();
+            r.status.clear();
+        }
+    }
+    std::fs::write(&path, crate::translate::table_csv(&table)).unwrap();
+    folder.write(
+        "dialogue/inn.yarn",
+        &INN_YARN
+            .replace(
+                "Welcome to the Drowned Lamp",
+                "Welcome back to the Drowned Lamp",
+            )
+            .replace("    Innkeeper: Big as a cat. #line:a0000005\n", ""),
+    );
+    let r = call_api(
+        &mut app.world,
+        "story.strings",
+        json!({"lang": "de", "write": true, "rows": true}),
+    )
+    .unwrap();
+    assert_eq!(r["written"]["stale"], json!(["a0000001"]), "{r:#}");
+    assert_eq!(r["written"]["removed"], json!(["a0000005"]), "{r:#}");
+    let rows = load_rows(&folder.0, "de").unwrap();
+    let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap().clone();
+    assert_eq!(row("a0000003").status, "", "the translator's word stands");
+    assert_eq!(row("a0000001").was, "Welcome to the Drowned Lamp, {$name}.");
+    let c = &r["coverage"];
+    assert_eq!(
+        (
+            c["translated"].clone(),
+            c["stale"].clone(),
+            c["missing"].clone()
+        ),
+        (json!(4), json!(1), json!(1)),
+        "{r:#}"
+    );
+    // A translation that loses a value, or names one the line doesn't have.
+    let mut table = rows.clone();
+    for r in &mut table {
+        if r.id == "a0000001" {
+            r.text = "Willkommen zurück, {$nam}.".into();
+        }
+    }
+    std::fs::write(&path, crate::translate::table_csv(&table)).unwrap();
+    let r = call_api(&mut app.world, "story.strings", json!({"lang": "de"})).unwrap();
+    let problems: Vec<String> = r["coverage"]["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p[1].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        problems,
+        vec![
+            "{$nam} isn't in the line as written: the game can't fill it in",
+            "the translation leaves out {$name}, which the game fills in",
+        ]
+    );
+    let all = call_api(&mut app.world, "story.strings", json!({})).unwrap();
+    assert_eq!(all["languages"][0]["lang"], json!("de"), "{all:#}");
+}
+
+/// The journal in the language chosen: a quest's name, its stage's entry and objective from
+/// the table, its roles still filled in; changing the language sends the journal the quest
+/// again.
+#[test]
+fn the_journal_is_shown_in_the_language_chosen() {
+    let folder = Folder::new();
+    folder.write(
+        "quests/rat.quest",
+        r#"{"id": "rat", "title": "A Rat in the Cellar", "summary": "A job.",
+            "roles": [{"id": "keeper", "name": "Innkeeper", "optional": true}],
+            "stages": [{"id": "job", "log": "The {keeper} has a job for me.",
+                        "objectives": [{"text": "Ask the {keeper} for work", "done_when": "$asked"}]}]}"#,
+    );
+    let lock = crate::lines::lock_of;
+    folder.write(
+        "strings/de.csv",
+        &format!(
+            "id,text,lock\nquest:rat:title,Eine Ratte im Keller,{}\nquest:rat:job:log,Der {{keeper}} hat Arbeit für mich.,{}\nquest:rat:job:0,Den {{keeper}} nach Arbeit fragen,{}\n",
+            lock("A Rat in the Cellar"),
+            lock("The {keeper} has a job for me."),
+            lock("Ask the {keeper} for work"),
+        ),
+    );
+    let mut app = app_in(&folder.0);
+    let added: std::sync::Arc<std::sync::Mutex<Vec<Value>>> = Default::default();
+    {
+        let added = added.clone();
+        app.register_api("quest.add", "test", "{}", move |_, args| {
+            added.lock().unwrap().push(args.clone());
+            Ok(json!({}))
+        });
+    }
+    app.world
+        .spawn((Name::new("Innkeeper"), Transform::default()));
+    app.update_n(2);
+    call_api(&mut app.world, "story.quests", json!({"start": "rat"})).unwrap();
+    app.update_n(2);
+    let last = |added: &std::sync::Arc<std::sync::Mutex<Vec<Value>>>| {
+        added.lock().unwrap().last().cloned().unwrap()
+    };
+    let q = last(&added);
+    assert_eq!(q["title"], json!("A Rat in the Cellar"), "{q:#}");
+    let n = added.lock().unwrap().len();
+    call_api(&mut app.world, "story.language", json!({"lang": "de"})).unwrap();
+    app.update_n(2);
+    assert!(added.lock().unwrap().len() > n, "sent again");
+    let q = last(&added);
+    assert_eq!(q["title"], json!("Eine Ratte im Keller"), "{q:#}");
+    assert_eq!(
+        q["summary"],
+        json!("Der Innkeeper hat Arbeit für mich."),
+        "{q:#}"
+    );
+    assert_eq!(
+        q["objectives"][0]["text"],
+        json!("Den Innkeeper nach Arbeit fragen"),
+        "{q:#}"
+    );
+}
