@@ -229,6 +229,64 @@ fn paint_portrait(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     for (i, pt) in pts.iter().enumerate() {
         jewel(ctx, *pt, if i == 0 { 5.0 } else { 3.6 } * px, i == 0);
     }
+    // Filigree: scrolls curling away on both sides of the top and bottom points, a drop
+    // under the bottom point, and short spurs off the side points.
+    let tau = std::f32::consts::TAU;
+    for (pt, down) in [(pts[2], 1.0_f32), (pts[0], -1.0)] {
+        for side in [-1.0_f32, 1.0] {
+            let rc = 5.5 * px;
+            let cc = pt + Vec2::new(side * 11.0 * px, down * -3.0 * px);
+            // A half turn opening toward the point, then a smaller inner curl.
+            let start = if side > 0.0 { 0.5 } else { 0.0 } * tau;
+            ctx.ring(
+                cc,
+                Vec2::splat(rc + 1.0 * px),
+                2.6 * px,
+                Color::hexa(0x00000060),
+                start,
+                tau * 0.5,
+                0.0,
+            );
+            ctx.ring(
+                cc,
+                Vec2::splat(rc),
+                1.1 * px,
+                gold().with_alpha(0.9),
+                start,
+                tau * 0.5,
+                0.0,
+            );
+            let curl = cc + Vec2::new(side * rc * 0.45, 0.0);
+            ctx.ring(
+                curl,
+                Vec2::splat(rc * 0.45),
+                1.0 * px,
+                gold().with_alpha(0.8),
+                start + tau * 0.5,
+                tau * 0.45,
+                0.0,
+            );
+            hairline(
+                ctx,
+                pt + Vec2::new(side * 4.0 * px, 0.0),
+                cc + Vec2::new(side * -rc, 0.0),
+                gold().with_alpha(0.7),
+            );
+        }
+    }
+    let drop = pts[2] + Vec2::new(0.0, 12.0 * px);
+    hairline(ctx, pts[2] + Vec2::new(0.0, 5.0 * px), drop, gold());
+    jewel(ctx, drop + Vec2::new(0.0, 3.0 * px), 3.0 * px, false);
+    for (pt, dir) in [(pts[1], 1.0_f32), (pts[3], -1.0)] {
+        let tip = pt + Vec2::new(dir * 16.0 * px, 0.0);
+        hairline(
+            ctx,
+            pt + Vec2::new(dir * 4.5 * px, 0.0),
+            tip,
+            gold().with_alpha(0.8),
+        );
+        diamond_fill(ctx, tip, 1.8 * px, gold_light());
+    }
     // A four-pointed star at the frame's upper left (a mark of the house).
     let star = Vec2::new(c.x - outer * 0.62, c.y - outer * 0.62);
     let s = 7.0 * px;
@@ -500,8 +558,30 @@ fn paint_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         gold_dark().with_alpha(0.6),
         0.0,
     );
-    jewel(ctx, l, 3.6 * px, false);
-    jewel(ctx, rr, 3.6 * px, false);
+    // The ends: a jewel, a fork of fine lines opening outward and a small jewel past it.
+    for (end, dir) in [(l, -1.0_f32), (rr, 1.0)] {
+        for up in [-1.0_f32, 1.0] {
+            hairline(
+                ctx,
+                end + Vec2::new(dir * 3.0 * px, 0.0),
+                end + Vec2::new(dir * 11.0 * px, up * 5.0 * px),
+                gold().with_alpha(0.8),
+            );
+            hairline(
+                ctx,
+                end - Vec2::new(dir * 3.0 * px, 0.0),
+                end - Vec2::new(dir * 12.0 * px, up * 4.0 * px),
+                gold().with_alpha(0.55),
+            );
+        }
+        jewel(ctx, end, 3.6 * px, false);
+        diamond_fill(
+            ctx,
+            end + Vec2::new(dir * 14.0 * px, 0.0),
+            1.8 * px,
+            gold_light(),
+        );
+    }
     // Cardinal letters over the line with diamonds on it; small ticks between.
     let start = ((heading - fov * 0.5) / 15.0).floor() as i32 * 15;
     let end = ((heading + fov * 0.5) / 15.0).ceil() as i32 * 15;
@@ -535,7 +615,7 @@ fn paint_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 let spec = serif(
                     t,
                     if cardinal { 19.0 } else { 13.0 } * px,
-                    if cardinal { 600 } else { 500 },
+                    if cardinal { 700 } else { 400 },
                     if t == "N" {
                         gold_light()
                     } else {
@@ -581,7 +661,7 @@ fn paint_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             diamond_line(ctx, at, 7.5 * px, 1.0 * px, gold());
             diamond_fill(ctx, at, 3.6 * px, gold_light());
             let dist = (m.at - from).length();
-            let spec = serif(&crate::hud::format_distance(dist), 17.0 * px, 500, ivory());
+            let spec = serif(&crate::hud::format_distance(dist), 17.0 * px, 400, ivory());
             shaded(
                 ctx,
                 &spec,
@@ -650,7 +730,7 @@ pub fn clip_to_circle(a: Vec2, b: Vec2, c: Vec2, r: f32) -> Option<(Vec2, Vec2)>
 
 fn ink(kind: FeatureKind) -> Option<Color> {
     Some(match kind {
-        FeatureKind::Meadow => return None,
+        FeatureKind::Meadow => Color::hexa(0x33402a30),
         FeatureKind::Field => Color::hexa(0x4a4a2a80),
         FeatureKind::Road => Color::hexa(0xa8977699),
         FeatureKind::Path => Color::hexa(0x8a7b5e70),
@@ -662,6 +742,20 @@ fn ink(kind: FeatureKind) -> Option<Color> {
         FeatureKind::Rock => Color::hexa(0x6a645ab0),
         FeatureKind::Well => Color::hexa(0x8fa4b4d0),
     })
+}
+
+/// Four numbers in 0..1 from a grid cell (the ground's grain).
+fn grain(x: i64, z: i64) -> [f32; 4] {
+    let mut h = (x as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+        ^ (z as u64).wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
+    let mut out = [0.0; 4];
+    for o in &mut out {
+        h ^= h >> 31;
+        h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        h ^= h >> 29;
+        *o = (h >> 40) as f32 / (1u64 << 24) as f32;
+    }
+    out
 }
 
 fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
@@ -697,9 +791,38 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         Color::TRANSPARENT,
     );
     ctx.glow(c, inner * 0.9, Color::hex(0x4a4232).with_alpha(0.35), 1.2);
+    // The ground's grain: soft patches of lighter and darker earth fixed to the world (they
+    // slide under the player), so the map reads as land even where nothing is mapped.
+    let cell = 9.0_f64;
+    let half = v.span_m as f64 * 0.5 + cell;
+    let (gx0, gz0) = (
+        ((player.at.x - half) / cell).floor() as i64,
+        ((player.at.z - half) / cell).floor() as i64,
+    );
+    let n = (2.0 * half / cell).ceil() as i64 + 1;
+    for i in 0..n {
+        for j in 0..n {
+            let (gx, gz) = (gx0 + i, gz0 + j);
+            let h = grain(gx, gz);
+            let wx = (gx as f64 + 0.2 + 0.6 * f64::from(h[0])) * cell;
+            let wz = (gz as f64 + 0.2 + 0.6 * f64::from(h[1])) * cell;
+            let q = at(wx, wz);
+            let rad = (cell as f32 * (0.55 + 0.5 * h[2])) * scale;
+            if (q - c).length() + rad * 0.5 > inner {
+                continue;
+            }
+            let tone = if h[3] > 0.5 {
+                Color::hex(0x5a5038).with_alpha(0.16 + 0.1 * h[2])
+            } else {
+                Color::hex(0x0c0a07).with_alpha(0.22 + 0.1 * h[2])
+            };
+            ctx.glow(q, rad, tone, 1.0);
+        }
+    }
     // The features, cut to the circle: boxes as broad strokes along their length, lines,
     // dots.
     let order = [
+        FeatureKind::Meadow,
         FeatureKind::Field,
         FeatureKind::Water,
         FeatureKind::Path,
@@ -735,9 +858,24 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                         center[1] - (dir.y * long) as f64,
                     );
                     if let Some((a, b)) = clip_to_circle(pa, pb, c, inner - w * 0.5) {
+                        let edged = matches!(kind, FeatureKind::Building | FeatureKind::Wall);
+                        if edged {
+                            // A dark edge and a cast shadow down and to the right.
+                            let off = Vec2::new(1.5, 1.5) * px;
+                            ctx.line(a + off, b + off, w + 1.2 * px, Color::hexa(0x00000070), 0.0);
+                            ctx.line(a, b, w + 1.6 * px, Color::hexa(0x1a140ee0), 0.0);
+                        }
                         ctx.line(a, b, w, col, 0.0);
                         if kind == FeatureKind::Building {
-                            // A roof ridge.
+                            // The roof's two pitches: a lit side and a shaded side of the ridge.
+                            let nrm = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero();
+                            ctx.line(
+                                a + nrm * w * 0.25,
+                                b + nrm * w * 0.25,
+                                w * 0.5,
+                                Color::hexa(0x00000038),
+                                0.0,
+                            );
                             ctx.line(a, b, (1.0 * px).max(w * 0.08), Color::hexa(0x5a4c3a90), 0.0);
                         }
                     }
@@ -755,6 +893,17 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                     let q = at(p[0], p[1]);
                     let rad = (radius * scale).max(1.5 * px);
                     if (q - c).length() + rad < inner {
+                        if kind == FeatureKind::Tree {
+                            // A crown: its shadow, the crown, a lit dab up and to the left.
+                            let sh = Vec2::new(1.4, 1.4) * px;
+                            ctx.rect(
+                                Rect::new(q.x - rad + sh.x, q.y - rad + sh.y, rad * 2.0, rad * 2.0),
+                                Color::hexa(0x00000060),
+                                rad,
+                                0.0,
+                                Color::TRANSPARENT,
+                            );
+                        }
                         ctx.rect(
                             Rect::new(q.x - rad, q.y - rad, rad * 2.0, rad * 2.0),
                             col,
@@ -762,10 +911,50 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                             0.0,
                             Color::TRANSPARENT,
                         );
+                        if kind == FeatureKind::Tree && rad > 2.5 * px {
+                            let l = rad * 0.45;
+                            let o = q - Vec2::splat(rad * 0.3);
+                            ctx.rect(
+                                Rect::new(o.x - l, o.y - l, l * 2.0, l * 2.0),
+                                Color::hexa(0x5d6e3e50),
+                                l,
+                                0.0,
+                                Color::TRANSPARENT,
+                            );
+                        }
                     }
                 }
             }
         }
+    }
+    // What the player looks at: a soft fan of gold light ahead.
+    let look = player.heading_deg.to_radians();
+    let fan = 34.0_f32.to_radians();
+    let rays = 28;
+    for k in 0..=rays {
+        let a = look - fan + 2.0 * fan * k as f32 / rays as f32;
+        let dir = Vec2::new(a.sin(), -a.cos());
+        let edge = 1.0 - (2.0 * k as f32 / rays as f32 - 1.0).abs();
+        ctx.line(
+            c,
+            c + dir * inner * 0.62,
+            3.0 * px,
+            gold_light().with_alpha(0.05 + 0.05 * edge),
+            0.0,
+        );
+    }
+    // Shade toward the rim, so the ring sits on the map like a lens.
+    for k in 0..6 {
+        let t = k as f32 / 6.0;
+        ctx.ring(
+            c,
+            Vec2::splat(inner - t * 14.0 * px),
+            3.0 * px,
+            Color::hexa(0x0e0c09).with_alpha(0.42 * (1.0 - t)),
+            0.0,
+            std::f32::consts::TAU,
+            0.0,
+        );
     }
     // Places inside, as small icons.
     for p in map.places.iter().filter(|p| p.discovered) {

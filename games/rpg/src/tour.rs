@@ -744,6 +744,8 @@ fn steps() -> Vec<Step> {
         Step {
             name: "54_barks_before",
             enter: |w| {
+                // Dawn, whatever the steps before it set (the HUD's before and after match).
+                to_hour(w, 5.6);
                 engine_ui::screens::hide_all(w, &["rpg_hud"], true);
                 w.resource_mut::<engine_ui::bubbles::SpeechBubbles>()
                     .enabled = false;
@@ -841,6 +843,15 @@ fn steps() -> Vec<Step> {
         Step {
             name: "59_grapple",
             enter: |w| sight_shown(w, true),
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "60_gilt_menu",
+            // The same dawn by the fold with Esc pressed: the gilt menu beside the HUD.
+            enter: |w| {
+                let _ = engine_ui::screens::show(w, "pause", &json!({}));
+            },
             frames: 20,
             check: None,
         },
@@ -1480,7 +1491,13 @@ fn run(world: &mut World) {
     }
     let steps = steps();
     let mut tour = world.resource::<Tour>().clone();
-    let Some(step) = steps.get(tour.step) else {
+    // Done when no step left is one of those asked for (`--shots`).
+    let wanted_left = tour.only.is_empty()
+        || steps
+            .iter()
+            .skip(tour.step)
+            .any(|s| tour.only.iter().any(|p| s.name.starts_with(p.as_str())));
+    let Some(step) = steps.get(tour.step).filter(|_| wanted_left) else {
         world.write_message(engine::core::app::AppExit::Success);
         return;
     };

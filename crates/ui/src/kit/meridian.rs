@@ -262,10 +262,12 @@ fn panel() -> StylePatch {
         .border(1.0, Colors::line())
         .shadow(deep())
         .shadow2(Shadow::new(Color::hexa(0x00000000), 0.0, 0.0))
+        // Gilt corners (brackets, curls and a jewel) in the filigree's gold, whatever the
+        // city: the accent is for what is chosen.
         .frame(
-            Frame::new("frame_meridian", 16.0, 14.0)
-                .outset(5.0)
-                .tint(Colors::accent().with_alpha(0.85)),
+            Frame::new("frame_gilt", 26.0, 26.0)
+                .outset(7.0)
+                .tint(Color::hex(0xc9a86a)),
         )
         .color(Colors::text())
 }

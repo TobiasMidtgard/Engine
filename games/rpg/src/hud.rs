@@ -87,6 +87,13 @@ fn who() -> El {
                 .left(22.0)
                 .top(18.0)
                 .size(600.0, 240.0)
+                // A soft shade from the left, so the ivory reads over a bright sky.
+                .background(engine_ui::style::Fill::Linear {
+                    from: Color::hexa(0x0e0c0978),
+                    to: Color::hexa(0x0e0c0900),
+                    angle_deg: 0.0,
+                })
+                .radius(Corners::all(120.0))
                 .pick(Pick::Ignore)
         })
         .child(
@@ -541,7 +548,7 @@ pub fn update(world: &mut World) {
     }
     // The sun by day, the moon by night, over the clock's shoulder.
     if let Some(h) = hour {
-        let sky = if (6..20).contains(&h) {
+        let sky = if (5..21).contains(&h) {
             "ui_sun"
         } else {
             "ui_moon"

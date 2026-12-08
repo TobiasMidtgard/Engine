@@ -256,6 +256,29 @@ impl TextSpec {
         Metrics::new(size, (size * self.line_height).ceil())
     }
 
+    /// The weight to ask for: a face with only some weights gets the nearest it has, as a
+    /// weight it lacks would fall back to another family (Alegreya has 400 and 700, Cinzel
+    /// 500 and 700).
+    fn snap(&self, w: u16) -> u16 {
+        match self.family.as_deref() {
+            Some(BOOK_FONT) => {
+                if w < 550 {
+                    400
+                } else {
+                    700
+                }
+            }
+            Some(TITLE_FONT) => {
+                if w < 600 {
+                    500
+                } else {
+                    700
+                }
+            }
+            _ => w.max(100),
+        }
+    }
+
     fn attrs(&self) -> Attrs<'_> {
         let family = match &self.family {
             Some(f) => Family::Name(f),
@@ -263,7 +286,7 @@ impl TextSpec {
         };
         let mut attrs = Attrs::new()
             .family(family)
-            .weight(Weight(self.weight.max(100)))
+            .weight(Weight(self.snap(self.weight)))
             .color(to_cosmic(self.color));
         if self.italic {
             attrs = attrs.style(FontStyle::Italic);
@@ -308,7 +331,7 @@ impl TextSpec {
                 }
                 let mut a = base.clone();
                 if let Some(w) = st.weight {
-                    a = a.weight(Weight(w));
+                    a = a.weight(Weight(self.snap(w)));
                 }
                 if st.italic {
                     a = a.style(FontStyle::Italic);
