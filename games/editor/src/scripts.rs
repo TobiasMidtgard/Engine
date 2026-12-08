@@ -12436,6 +12436,229 @@ pub fn film_shots(dir: String) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// The sweep's state for the shots: (the way playing, done, ways passed or flaky or failed).
+fn sweep_at(world: &World) -> (usize, bool, usize) {
+    world
+        .get_resource::<engine_script::sweep::Sweep>()
+        .map_or((0, false, 0), |s| {
+            let (p, f, x, _) = s.counts();
+            (s.at, s.done, p + f + x)
+        })
+}
+
+/// Between the sweep's shots the world runs half a second a frame, every fixed step of it (the
+/// frame's cap would hold it to 8 steps, a quarter of that: a frame takes over 2 s at 1440p);
+/// the director stops time for each shot.
+fn sweep_fast(world: &mut World) {
+    let mut time = world.resource_mut::<Time>();
+    time.set_source(TimeSource::Manual { step_secs: 0.5 });
+    time.set_max_delta(0.5);
+    world
+        .resource_mut::<engine::core::prelude::FixedTime>()
+        .set_max_steps(32);
+}
+
+/// The scene view's camera for the sweep's shots: through the director's camera while it
+/// films the ways, else over the courtyard.
+fn sweep_pose(world: &mut World) -> (DVec3, DVec3) {
+    film_shot(world).map_or(
+        (DVec3::new(14.0, 18.0, 30.0), DVec3::new(2.0, 0.9, 0.0)),
+        |s| (DVec3::from_array(s.from), DVec3::from_array(s.at)),
+    )
+}
+
+/// The things A Rat in the Cellar's ways use in the tavern (the game has them in its tavern):
+/// the coal store's door, the cheese barrel, the cellar's trap door and lantern, by the
+/// miniature valley's cellar.
+fn rat_props(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let things = [
+        (
+            "Coal store door",
+            Shape::Cuboid {
+                size: [1.0, 1.9, 0.12],
+            },
+            MaterialPreset::WoodPlanks,
+            DVec3::new(11.0, 0.95, -5.7),
+        ),
+        (
+            "Cheese barrel",
+            Shape::Cylinder {
+                radius: 0.4,
+                height: 0.9,
+                segments: 16,
+            },
+            MaterialPreset::WoodPlanks,
+            DVec3::new(8.6, 0.45, -3.2),
+        ),
+        (
+            "Cellar trap door",
+            Shape::Cuboid {
+                size: [1.2, 0.06, 1.2],
+            },
+            MaterialPreset::WoodPlanks,
+            DVec3::new(10.6, 0.03, -0.6),
+        ),
+        (
+            "Cellar lantern",
+            Shape::Cuboid {
+                size: [0.22, 0.32, 0.22],
+            },
+            MaterialPreset::RustySteel,
+            DVec3::new(10.2, 1.6, -1.4),
+        ),
+    ];
+    for (name, shape, preset, at) in things {
+        let mesh = MeshRenderer::new(shape, StandardMaterial::preset(preset));
+        editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![
+                (
+                    "MeshRenderer",
+                    serde_json::to_value(mesh).unwrap_or_default(),
+                ),
+                ("Interactable", json!({"verb": "Use", "reach_m": 2.5})),
+            ],
+            Transform::from_translation(at),
+        );
+    }
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script sweep`: the fewest ways of A Rat
+/// in the Cellar that make every move (✂ Fewest ways; every way is the nightly test's) played
+/// live, one after another (story.sweep, round 33, research §38), the story put back between
+/// them, the film's director filming the ways (🎥 Film the ways); shots as the ways go by and
+/// of the Story tab's 🔄 panel when they are all played. Run it from the repository's root.
+pub fn sweep_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &FILM_PLACES);
+            film_valley(world, editor);
+            let lamp: Vec<Entity> = world
+                .query::<(Entity, &Name)>()
+                .iter(world)
+                .filter(|(_, n)| n.as_str() == "Lamp post")
+                .map(|(e, _)| e)
+                .collect();
+            for e in lamp {
+                if let Some(mut t) = world.get_mut::<Transform>(e) {
+                    t.translation = DVec3::new(6.4, 0.0, -5.2);
+                }
+            }
+            rat_props(world, editor);
+            crate::story::open(world, "quests/a_rat_in_the_cellar.quest");
+        }
+    };
+    let go = |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        // As the film's: a June evening standing still, past the courier's hour.
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(0, 18.4)
+        });
+        // The player in the tavern's yard, where each way begins again.
+        let player = engine_script::quest_world::player(world);
+        if let Some(p) = player
+            && let Some(mut t) = world.get_mut::<Transform>(p)
+        {
+            t.translation = DVec3::new(-2.0, 0.88, 9.0);
+        }
+        world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+            tab.film_watch = true;
+            tab.sweep_speed = 8.0;
+            tab.sweep_cover = true;
+            tab.scroll_to = Some("sweep panel".into());
+            if let Err(e) = call_api(world, "story.film", json!({"watch": true})) {
+                engine::core::log::warn!("sweep shots: {e}");
+            }
+            if let Err(e) = call_api(
+                world,
+                "story.sweep",
+                json!({"quest": "a_rat_in_the_cellar", "speed": 8, "cover": true}),
+            ) {
+                engine::core::log::warn!("sweep shots: {e}");
+            }
+        });
+    };
+    let moments = vec![
+        LiveMoment {
+            name: "r33_00_the_first_way",
+            when: |w| {
+                sweep_fast(w);
+                film_held(w, &["talk", "scene"], 1.0) && sweep_at(w).0 == 0
+            },
+            camera: sweep_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r33_01_another_way",
+            when: |w| {
+                sweep_fast(w);
+                sweep_at(w).0 >= 2 && film_held(w, &["establish"], 1.0)
+            },
+            camera: sweep_pose,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r33_02_halfway",
+            when: |w| {
+                sweep_fast(w);
+                let (at, _, played) = sweep_at(w);
+                played >= 4 && at >= 4 && film_held(w, &["talk", "scene", "establish"], 1.0)
+            },
+            camera: sweep_pose,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r33_03_every_way_played",
+            when: |w| {
+                sweep_fast(w);
+                sweep_at(w).1
+            },
+            camera: sweep_pose,
+            layout: story_layout,
+        },
+    ];
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "sweep panel"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(14.0, 18.0, 30.0), DVec3::new(2.0, 0.9, 0.0)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..6000 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
 /// The quest map shots' layout: the Story tab alone.
 fn graph_layout() -> DockState<Tab> {
     DockState::new(vec![Tab::Story, Tab::Scripts])

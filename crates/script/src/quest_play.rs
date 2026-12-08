@@ -710,9 +710,19 @@ pub(crate) struct Move {
 }
 
 pub(crate) fn moves(world: &mut World, def: &QuestDef) -> (Vec<Move>, Vec<String>) {
+    let (_, active, _) = where_now(world, &def.id);
+    moves_at(world, def, &active)
+}
+
+/// The moves out of stages `active` (a quest not started yet: its start stage, for a live run
+/// whose first move is the conversation that starts it).
+pub(crate) fn moves_at(
+    world: &mut World,
+    def: &QuestDef,
+    active: &[String],
+) -> (Vec<Move>, Vec<String>) {
     let mut out = Vec::new();
     let mut problems = Vec::new();
-    let (_, active, _) = where_now(world, &def.id);
     let stages = def.stage_list();
     let offsets = def.offsets();
     let run = world
@@ -721,7 +731,7 @@ pub(crate) fn moves(world: &mut World, def: &QuestDef) -> (Vec<Move>, Vec<String
         .get(&def.id)
         .cloned()
         .unwrap_or_default();
-    for name in &active {
+    for name in active {
         let Some(k) = stages.iter().position(|s| &s.id == name) else {
             continue;
         };
@@ -1049,7 +1059,9 @@ getstage <quest>, setstage <quest> <stage>, startquest <quest>, completequest <q
 failquest <quest>, resetquest <quest>, setobjectivecompleted <quest> <n> [0|1], \
 movetoqt <quest> (to its target), roles <quest>, play <quest> (every path), live <quest> \
 [way] [speed] (play a way live, as a player would; live: how it goes; live stop), film \
-<name> [speed] (play a film's quests live, filmed; film: how it goes; film stop; film list). Facts: set \
+<name> [speed] (play a film's quests live, filmed; film: how it goes; film stop; film list), sweep \
+<quest|all> [speed] [cover] (play every way of a quest live, or only the fewest that make every \
+move; sweep: how it goes; sweep stop). Facts: set \
 <fact> <value>, get <fact>, facts [prefix]. World: event <kind> [key=value...], wait <hours>, \
 places, visit <place>, talk <entity>, events. Talk: walk <file> [node] (every way through), \
 lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends).";
@@ -1536,6 +1548,31 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
                             .collect::<Vec<_>>()
                             .join(" ➡ "))
                         .unwrap_or_default()
+                )
+            }
+        },
+        "sweep" => match args.first().copied() {
+            None => crate::sweep::text(&call_api(world, "story.sweep", json!({}))?),
+            Some("stop") => {
+                call_api(world, "story.sweep", json!({"stop": true}))?;
+                "stopped; the story is as it was".into()
+            }
+            Some(q) => {
+                let mut a = if q == "all" {
+                    json!({"all": true})
+                } else {
+                    json!({"quest": q})
+                };
+                if let Some(s) = args[1..].iter().find_map(|v| v.parse::<f64>().ok()) {
+                    a["speed"] = json!(s);
+                }
+                if args[1..].contains(&"cover") {
+                    a["cover"] = json!(true);
+                }
+                let r = call_api(world, "story.sweep", a)?;
+                format!(
+                    "sweeping {}: {} of {} ways (sweep: how it goes; sweep stop)",
+                    q, r["ways"], r["planned"]
                 )
             }
         },

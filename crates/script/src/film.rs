@@ -290,6 +290,9 @@ pub struct Filming {
     /// The film has its own camera ("Film view"); a host that looks through
     /// [`Filming::shot_now`] itself (the editor's scene view) turns it off.
     pub own_view: bool,
+    /// No parts of its own: the director films whatever is played live now (a sweep's ways,
+    /// a tester's live run), until stopped.
+    pub watching: bool,
     /// Since when the part waits for its quest to start (none once it plays).
     waiting: Option<f64>,
     /// When it ended, to hold the last shot.
@@ -551,6 +554,27 @@ pub fn start(
     Ok(())
 }
 
+/// Films whatever is played live from now on, with no parts of its own (story.sweep's ways,
+/// story.live): the director's idioms on its own camera, until [`stop`].
+pub fn watch(world: &mut World, director: DirectorDef) {
+    let f = Filming {
+        name: "watching".into(),
+        film: FilmFile {
+            title: "Watching".into(),
+            director,
+            ..Default::default()
+        },
+        playing: true,
+        own_view: true,
+        watching: true,
+        ..Default::default()
+    };
+    if let Some(mut old) = world.remove_resource::<Filming>() {
+        drop_view(world, &mut old);
+    }
+    world.insert_resource(f);
+}
+
 /// Stops the film (and its live run); the camera goes back to the game's.
 pub fn stop(world: &mut World) {
     let Some(mut f) = world.remove_resource::<Filming>() else {
@@ -559,7 +583,10 @@ pub fn stop(world: &mut World) {
     if f.playing {
         f.playing = false;
         f.note("stopped");
-        crate::live::stop(world);
+        // A film's own live run stops with it; one only watched goes on.
+        if !f.watching {
+            crate::live::stop(world);
+        }
     }
     f.ended_at = None;
     drop_view(world, &mut f);
@@ -578,7 +605,7 @@ pub(crate) fn step(world: &mut World) {
             .unwrap_or(1.0 / 60.0)
             .clamp(1e-4, 0.5);
         f.clock += dt;
-        if f.playing {
+        if f.playing && !f.watching {
             parts(world, &mut f);
         }
         let holding = f
@@ -1516,7 +1543,8 @@ fn bodies(world: &mut World, near: DVec3) -> Vec<Body> {
             _ => None,
         })
         .collect();
-    caps.into_iter()
+    let mut out: Vec<Body> = caps
+        .into_iter()
         .filter_map(|(e, r, h)| {
             let pose = crate::cutscene::world_pose(world, e)?;
             if pose.translation.distance(near) > BODIES_NEAR_M {
@@ -1531,7 +1559,65 @@ fn bodies(world: &mut World, near: DVec3) -> Vec<Body> {
                 r: r * s,
             })
         })
-        .collect()
+        .collect();
+    // People whose body is made of parts (NPC AI's fighters and animals, generated models):
+    // as tall and as wide as their parts reach, standing on their position.
+    let people: Vec<Entity> = world
+        .query_filtered::<(Entity, Option<&crate::quest_do::QuestSpawned>), (
+            With<Children>,
+            Or<(
+                With<crate::quest_world::Talk>,
+                With<crate::quest_do::QuestSpawned>,
+            )>,
+        )>()
+        .iter(world)
+        .filter(|(_, q)| !q.is_some_and(|q| q.prop))
+        .map(|(e, _)| e)
+        .collect();
+    for e in people {
+        if capsule(world, e).is_some() {
+            continue;
+        }
+        let Some(feet) = pos_of(world, e) else {
+            continue;
+        };
+        if feet.distance(near) > BODIES_NEAR_M {
+            continue;
+        }
+        if let Some((h, r)) = parts_size(world, e, feet) {
+            out.push(Body {
+                e,
+                a: feet + DVec3::Y * r.min(h * 0.5),
+                b: feet + DVec3::Y * (h - r).max(h * 0.5),
+                r,
+            });
+        }
+    }
+    out
+}
+
+/// How tall and how wide (from the middle) a body made of parts is: the highest and the
+/// farthest of its parts (two levels down) from where it stands, with a hand's margin.
+pub(crate) fn parts_size(world: &World, e: Entity, feet: DVec3) -> Option<(f64, f64)> {
+    use engine_core::prelude::GlobalTransform;
+    let (mut top, mut wide, mut any) = (0.0_f64, 0.0_f64, false);
+    let mut stack: Vec<(Entity, u32)> = vec![(e, 0)];
+    while let Some((x, depth)) = stack.pop() {
+        if x != e
+            && let Some(g) = world.get::<GlobalTransform>(x)
+        {
+            let p = g.0.translation;
+            top = top.max(p.y - feet.y);
+            wide = wide.max(flat(feet, p));
+            any = true;
+        }
+        if depth < 2
+            && let Some(c) = world.get::<Children>(x)
+        {
+            stack.extend(c.iter().map(|c| (c, depth + 1)));
+        }
+    }
+    (any && top > 0.1).then(|| ((top + 0.2).clamp(0.4, 2.4), (wide + 0.12).clamp(0.25, 0.55)))
 }
 
 /// The least distance between segments `p1`-`q1` and `p2`-`q2` (Ericson, Real-Time Collision
@@ -1829,7 +1915,8 @@ pub(crate) fn register(app: &mut engine_core::App) {
          as the quests chain; a director picks the shots (two-shots and over the shoulder on \
          one side of the line, fights, establishing shots, people leaving let go unseen, \
          following) through a \"Film view\" camera (order 99). {} says how it goes (the shot \
-         list, cues, log); {stop: true} stops it; {list: true} lists the films.",
+         list, cues, log); {stop: true} stops it; {list: true} lists the films; {watch: true, \
+         director} films whatever is played live (a sweep's ways) until stopped.",
         r#"{"film": "opening"}"#,
         |world, args| {
             if args.get("stop").and_then(Json::as_bool) == Some(true) {
@@ -1839,6 +1926,14 @@ pub(crate) fn register(app: &mut engine_core::App) {
             if args.get("list").and_then(Json::as_bool) == Some(true) {
                 let root = crate::scripts_root(world);
                 return Ok(json!({"films": list(&root)}));
+            }
+            if args.get("watch").and_then(Json::as_bool) == Some(true) {
+                let director = match args.get("director") {
+                    Some(d) => serde_json::from_value(d.clone()).map_err(|e| e.to_string())?,
+                    None => DirectorDef::default(),
+                };
+                watch(world, director);
+                return Ok(json!({"watching": true}));
             }
             let (name, mut film) = if let Some(n) = args.get("film").and_then(Json::as_str) {
                 let root = crate::scripts_root(world);

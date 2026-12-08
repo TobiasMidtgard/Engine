@@ -9293,3 +9293,177 @@ fn a_film_lets_people_leave_unseen() {
         "{shots:#?}"
     );
 }
+
+/// Plays every way of `quests` live with story.sweep (the first `max_ways` of each, only a
+/// covering set of them with `cover`, a tenth of a second a frame) and returns its status.
+fn sweep(app: &mut App, quests: &[&str], speed: f64, max_ways: usize, cover: bool) -> Value {
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual { step_secs: 0.1 });
+    let r = call_api(
+        &mut app.world,
+        "story.sweep",
+        json!({ "quests": quests, "speed": speed, "max_ways": max_ways, "cover": cover }),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(r["ways"].as_u64().unwrap_or(0) >= 1, "{r}");
+    let status = |app: &mut App| call_api(&mut app.world, "story.sweep", json!({})).unwrap();
+    for frame in 0.. {
+        app.update_n(1);
+        if frame % 30 == 0 && status(app)["playing"] != json!(true) {
+            break;
+        }
+        assert!(
+            frame < 10 * 60 * 120,
+            "{}",
+            crate::sweep::text(&status(app))
+        );
+    }
+    status(app)
+}
+
+/// The fewest ways of A Rat in the Cellar that make every move, played live one after another,
+/// the story put back between them (story.sweep with cover, scripting-research.md §38): each
+/// ends live as the planner said; every stage and move any of the planner's ways takes is
+/// played live, and the story is as it was afterwards. Every way of it is the nightly sweep's
+/// (`every_way_of_the_valley_plays_live`).
+#[test]
+fn a_covering_sweep_of_the_rat_plays_live() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, _player, _bag) = valley(&shipped);
+    let before = quest(&mut app, "a_rat_in_the_cellar")["state"].clone();
+    // The film's director watching: it films each way as it is played.
+    call_api(&mut app.world, "story.film", json!({"watch": true})).unwrap();
+    let s = sweep(&mut app, &["a_rat_in_the_cellar"], 20.0, 64, true);
+    let text = crate::sweep::text(&s);
+    assert_eq!(s["done"], json!(true), "{text}");
+    let ways = s["ways"].as_array().unwrap().len();
+    assert!(
+        (2..=12).contains(&ways) && s["planned"].as_u64().unwrap() >= 16,
+        "{text}"
+    );
+    assert_eq!(s["failed"], json!(0), "{text}");
+    let cov = &s["coverage"]["a_rat_in_the_cellar"];
+    assert_eq!(cov["stages_live"], cov["stages"], "{text}");
+    assert_eq!(cov["moves_live"], cov["moves"], "{text}");
+    assert!(s["heard"].as_u64().unwrap_or(0) >= 12, "{text}");
+    // The story as it was: the quest where it was, nobody it brought in left standing about.
+    assert_eq!(quest(&mut app, "a_rat_in_the_cellar")["state"], before);
+    for n in ["Kit Fenn", "Grey coat 1", "Cellar rat"] {
+        assert!(crate::story::named(&mut app.world, n).is_none(), "{n}");
+    }
+    // Filmed: conversations over the shoulder and the rat killed, in the director's shots.
+    let film = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    let idioms: std::collections::BTreeSet<&str> = film["shots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|x| x["idiom"].as_str())
+        .collect();
+    for i in ["talk", "scene"] {
+        assert!(idioms.contains(i), "no {i} shot: {idioms:?}");
+    }
+    call_api(&mut app.world, "story.film", json!({"stop": true})).unwrap();
+    app.update_n(2);
+    let mut q = app
+        .world
+        .query_filtered::<Entity, With<crate::film::FilmView>>();
+    assert_eq!(q.iter(&app.world).count(), 0);
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// The Valley's side jobs are offered in conversation while they aren't started (the
+/// trainer's, the shepherd's and the fisherman's topics start them): played live, the first
+/// move is that conversation, nobody starts the quest first, and the givers the game has in
+/// its people records are brought in by the quests' own spawns here. The fewest ways of each
+/// that make every move, each ending live as the planner said.
+#[test]
+fn the_side_jobs_are_offered_in_conversation_live() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    for q in ["first_blood", "wolves_at_the_woodline", "boat_on_the_lake"] {
+        assert!(crate::live::offered_in_talk(&shipped, q), "{q}");
+    }
+    assert!(!crate::live::offered_in_talk(
+        &shipped,
+        "a_rat_in_the_cellar"
+    ));
+    let (mut app, _player, _bag) = valley(&shipped);
+    let s = sweep(
+        &mut app,
+        &["first_blood", "wolves_at_the_woodline", "boat_on_the_lake"],
+        20.0,
+        64,
+        true,
+    );
+    let text = crate::sweep::text(&s);
+    println!("{text}");
+    assert_eq!(s["done"], json!(true), "{text}");
+    assert_eq!(s["failed"], json!(0), "{text}");
+    for (q, c) in s["coverage"].as_object().unwrap() {
+        assert_eq!(c["stages_live"], c["stages"], "{q}: {text}");
+        assert_eq!(c["moves_live"], c["moves"], "{q}: {text}");
+    }
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// Every way of every quest of the Valley played live (the nightly sweep: `cargo test -p
+/// engine_script --lib every_way_of_the_valley -- --ignored`).
+#[test]
+#[ignore]
+fn every_way_of_the_valley_plays_live() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, _player, _bag) = valley(&shipped);
+    let s = sweep(&mut app, &VALLEY_QUESTS, 20.0, 256, false);
+    let text = crate::sweep::text(&s);
+    println!("{text}");
+    assert_eq!(s["done"], json!(true), "{text}");
+    assert_eq!(s["failed"], json!(0), "{text}");
+}
+
+/// A covering set of ways: the fewest that make every move, shorter ones first on a tie, in
+/// the planner's order; ways making no move keep the first.
+#[test]
+fn a_covering_set_of_ways_makes_every_move() {
+    let w = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let ways = vec![
+        w(&["a", "b"]),
+        w(&["a", "c"]),
+        w(&["a", "b", "c", "d"]),
+        w(&["a", "e"]),
+        w(&["a", "b", "c"]),
+    ];
+    assert_eq!(crate::sweep::covering(&ways), vec![2, 3]);
+    // A tie on new moves goes to the shorter way.
+    let ways = vec![
+        w(&["a", "b", "c", "d"]),
+        w(&["a", "b", "c", "e"]),
+        w(&["a", "e"]),
+    ];
+    assert_eq!(crate::sweep::covering(&ways), vec![0, 2]);
+    assert_eq!(crate::sweep::covering(&[w(&["a"]), w(&["a"])]), vec![0]);
+    assert_eq!(crate::sweep::covering(&[w(&[]), w(&[])]), vec![0]);
+    assert!(crate::sweep::covering(&[]).is_empty());
+}
+
+/// A body made of parts (NPC AI's fighters, generated models) is as tall as its highest part
+/// and as wide as its farthest, with a hand's margin, for the film's director to keep its
+/// cameras out of it and its rays from passing through it.
+#[test]
+fn a_body_of_parts_is_as_tall_and_wide_as_its_parts() {
+    let mut world = World::new();
+    let feet = DVec3::new(3.0, 1.0, 4.0);
+    let e = world.spawn(Transform::from_translation(feet)).id();
+    for p in [
+        DVec3::new(3.0, 2.6, 4.0),
+        DVec3::new(3.3, 1.9, 4.0),
+        DVec3::new(3.0, 1.4, 4.1),
+    ] {
+        world.spawn((GlobalTransform(DAffine3::from_translation(p)), ChildOf(e)));
+    }
+    let (h, r) = crate::film::parts_size(&world, e, feet).unwrap();
+    assert!((h - 1.8).abs() < 1e-6, "{h}");
+    assert!((r - 0.42).abs() < 1e-6, "{r}");
+    // No parts: no body of parts (a capsule stand-in or a bare position).
+    let bare = world.spawn(Transform::from_translation(feet)).id();
+    assert!(crate::film::parts_size(&world, bare, feet).is_none());
+}

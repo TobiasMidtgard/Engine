@@ -49,6 +49,12 @@ fn has_api(world: &World, name: &str) -> bool {
         .is_some_and(|r| r.get(name).is_some())
 }
 
+/// Whether anyone runs the story's errands in this world (NPC AI's `npc.errand`, or its
+/// residents' saved `Errand`); else an errand is only a note and says nothing.
+pub(crate) fn errands_run(world: &World) -> bool {
+    has_api(world, "npc.errand") || can_save_insert(world, "Errand")
+}
+
 fn note(world: &mut World, line: String) {
     crate::quest_do::note_line(world, line);
 }

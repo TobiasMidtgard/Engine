@@ -587,6 +587,31 @@ fn spawn(world: &mut World, quest: &str, step: &Json) -> Result<(), String> {
     Ok(())
 }
 
+/// Brings in the people quest `quest`'s start stage brings in for someone the game may have
+/// already (`"unless_tag"`: the giver), without starting it: a live run of a quest that is
+/// offered in conversation needs someone to offer it. Returns who came in.
+pub(crate) fn bring_givers(world: &mut World, quest: &str) -> Vec<String> {
+    let Some(def) = world.resource::<QuestBook>().def(quest).cloned() else {
+        return Vec::new();
+    };
+    let start = def.start_stage();
+    let Some(stage) = def.stage_list().into_iter().find(|s| s.id == start) else {
+        return Vec::new();
+    };
+    let mut came = Vec::new();
+    for step in &stage.actions {
+        let (Some(name), Some(_)) = (s(step, "spawn"), s(step, "unless_tag")) else {
+            continue;
+        };
+        let name = name.to_string();
+        let had = named(world, &name).is_some();
+        if spawn(world, quest, step).is_ok() && !had && named(world, &name).is_some() {
+            came.push(name);
+        }
+    }
+    came
+}
+
 /// `step`'s `tags` and `talk` make `e` someone to talk to (unless they are already).
 fn talker(world: &mut World, e: Entity, step: &Json) {
     let tags: Vec<String> = step

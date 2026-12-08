@@ -37,7 +37,7 @@ use engine_world::{DamageEvent, DamageKind, Interact};
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
-use crate::quest_play::{Act, act, moves, resolve, teleport_player, where_now};
+use crate::quest_play::{Act, act, moves_at, resolve, teleport_player, where_now};
 use crate::quest_world::{StoryEvent, StoryWorld, Talk, player, pos_of, push_event};
 use crate::story::{Compiled, QuestBook, QuestState, RunInfo, StoryFacts, StoryRuns, cast};
 
@@ -49,6 +49,8 @@ const TALK_M: f64 = 2.0;
 const GLIDE_MPS: f64 = 1.5;
 /// The stick pushed this far: a walk, not a run.
 const WALK_STICK: f32 = 0.45;
+/// At this speed or more a run is hurried: the player runs instead of walking.
+const HURRY: f64 = 4.0;
 /// No nearer than this after so many seconds: stuck (put there).
 const STUCK_SECS: f64 = 4.0;
 /// Farther than this: the film cuts (put there).
@@ -146,6 +148,8 @@ enum Going {
 #[derive(Resource, Default, Clone, Copy)]
 pub struct LiveDrive {
     pub dir: Option<Vec3>,
+    /// Running (a hurried run: a sweep's ways, not a film's).
+    pub sprint: bool,
 }
 
 /// Where a quest is: its state, the stages it is in, the stages it passed.
@@ -165,6 +169,8 @@ pub struct LiveRun {
     pub next: usize,
     pub playing: bool,
     pub speed: f64,
+    /// The quest is offered in conversation and not started yet: its first move starts it.
+    pub offered: bool,
     pub log: Vec<LiveLog>,
     /// Game seconds since it began.
     pub clock: f64,
@@ -328,7 +334,37 @@ fn bare(path: &str) -> String {
     path.trim_end_matches(".yarn").replace('\\', "/")
 }
 
-/// Begins playing `moves` of quest `quest` live (from its start when `restart`).
+/// Whether a conversation under `root` starts quest `quest` (`<<quest start id>>`): a player
+/// is offered it by someone, so a live run leaves it to that conversation to start.
+pub(crate) fn offered_in_talk(root: &std::path::Path, quest: &str) -> bool {
+    fn walk(dir: &std::path::Path, want: &str, depth: u32) -> bool {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        rd.flatten().any(|e| {
+            let p = e.path();
+            if p.is_dir() {
+                depth < 6 && walk(&p, want, depth + 1)
+            } else {
+                p.extension().is_some_and(|x| x == "yarn")
+                    && std::fs::read_to_string(&p).is_ok_and(|t| {
+                        t.lines().any(|l| {
+                            l.split("<<").skip(1).any(|c| {
+                                let c = c.split(">>").next().unwrap_or("");
+                                let w: Vec<&str> = c.split_whitespace().collect();
+                                w.len() == 3 && w[0] == "quest" && w[1] == "start" && w[2] == want
+                            })
+                        })
+                    })
+            }
+        })
+    }
+    walk(&root.join("dialogue"), quest, 0)
+}
+
+/// Begins playing `moves` of quest `quest` live (from its start when `restart`). A quest that
+/// is offered in conversation (`<<quest start id>>`) is left for that conversation to start,
+/// as a player is offered it: its giver is brought in when nobody here could offer it.
 pub fn start(
     world: &mut World,
     quest: &str,
@@ -343,14 +379,17 @@ pub fn start(
     if world.resource::<QuestBook>().def(quest).is_none() {
         return Err(format!("there is no quest '{quest}'"));
     }
+    let offered = offered_in_talk(&root, quest);
+    let inactive = world.resource::<QuestBook>().state(quest) == QuestState::Inactive;
+    let mut givers = Vec::new();
     if restart {
-        {
-            let mut b = world.resource_mut::<QuestBook>();
-            b.runs.remove(quest);
-            b.blocked.remove(quest);
-        }
-        crate::story::start_quest(world, quest, None)?;
-    } else if world.resource::<QuestBook>().state(quest) == QuestState::Inactive {
+        let mut b = world.resource_mut::<QuestBook>();
+        b.runs.remove(quest);
+        b.blocked.remove(quest);
+    }
+    if offered && (restart || inactive) {
+        givers = crate::quest_do::bring_givers(world, quest);
+    } else if restart || inactive {
         crate::story::start_quest(world, quest, None)?;
     }
     let game = crate::loose_ends::game_facts(world);
@@ -366,6 +405,7 @@ pub fn start(
         playing: true,
         speed: speed.clamp(0.1, 20.0),
         setters,
+        offered: offered && (restart || inactive),
         ..Default::default()
     };
     // From where the quest is: the way's moves already behind it are skipped.
@@ -388,9 +428,23 @@ pub fn start(
         format!(
             "playing {quest} live: {} moves (now at {})",
             run.moves.len() - run.next,
-            active.join(" + ")
+            if run.offered {
+                "nothing: a conversation offers it".to_string()
+            } else {
+                active.join(" + ")
+            }
         ),
     );
+    if !givers.is_empty() {
+        run.note(
+            "note",
+            format!(
+                "stand-in: {} brought in to offer it (nobody here could: the quest's own \
+                 people for a game without them)",
+                givers.join(", ")
+            ),
+        );
+    }
     world.insert_resource(run);
     world.insert_resource(LiveDrive::default());
     Ok(())
@@ -405,6 +459,7 @@ pub fn stop(world: &mut World) {
         r.note("end", "stopped");
     }
     world.insert_resource(LiveDrive::default());
+    world.insert_resource(crate::story::StoryPace(1.0));
 }
 
 /// The live run, one frame (after the story's own frame).
@@ -412,6 +467,18 @@ pub(crate) fn step(world: &mut World) {
     let Some(mut run) = world.remove_resource::<LiveRun>() else {
         return;
     };
+    // A hurried run hurries the story's own clock too (scenes' lines and waits).
+    let pace = if run.playing && run.speed >= HURRY {
+        run.speed
+    } else {
+        1.0
+    };
+    if world
+        .get_resource::<crate::story::StoryPace>()
+        .is_none_or(|p| p.0 != pace)
+    {
+        world.insert_resource(crate::story::StoryPace(pace));
+    }
     if run.playing {
         world.insert_resource(LiveDrive::default());
         let dt = world
@@ -458,7 +525,7 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
             None => run.scene_mark = Some((at, run.clock)),
             _ => {}
         }
-        walk_toward(world, to, near, dt * run.speed);
+        walk_toward(world, to, near, dt * run.speed, run.speed >= HURRY);
         return;
     }
     run.scene_mark = None;
@@ -502,8 +569,14 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
         return;
     }
     if run.making.is_none() {
-        let (state, active, _) = where_now(world, &quest);
-        if state != QuestState::Active {
+        let (state, mut active, _) = where_now(world, &quest);
+        // Offered in conversation and not started yet: the first move is that conversation,
+        // made from the stage it starts at.
+        let offer = run.offered && run.next == 0 && state == QuestState::Inactive;
+        if offer && let Some(def) = world.resource::<QuestBook>().def(&quest) {
+            active = vec![def.start_stage()];
+        }
+        if state != QuestState::Active && !offer {
             let how = state.name().to_string();
             run.note("end", format!("the quest is {how}"));
             run.ended = Some(how);
@@ -524,7 +597,34 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
             run.fail("story", format!("there is no quest '{quest}'"));
             return;
         };
-        let (list, _) = moves(world, &def);
+        let (list, _) = moves_at(world, &def, &active);
+        // A move the planner got for free: its teleports left the player where the next
+        // stage's exit already held (out on the river bank when the fire began), so its way
+        // goes on from a stage it never had to make a move to reach. Live, that move is made.
+        let (want_from, _) = move_ends(&label);
+        let bridge = (!want_from.is_empty()
+            && !active.contains(&want_from)
+            && !where_now(world, &quest).2.contains(&want_from))
+        .then(|| {
+            list.iter()
+                .find(|m| move_ends(&m.label).1.contains(&want_from))
+                .map(|m| m.label.clone())
+        })
+        .flatten();
+        if let Some(b) = bridge
+            && run.unopen_since.is_some_and(|s| run.clock - s >= 1.0)
+        {
+            run.note(
+                "note",
+                format!(
+                    "the planner's way reached {want_from} without a move of its own (its \
+                     teleports left the player where the exit held): making {b}"
+                ),
+            );
+            run.moves.insert(run.next, b);
+            run.unopen_since = None;
+            return;
+        }
         let Some(m) = list.into_iter().find(|m| m.label == label) else {
             // It happened by itself while a scene held the player (someone died in it, it set
             // the fact): the quest is already past that stage and in the one it leads to.
@@ -737,10 +837,15 @@ fn plan(world: &mut World, run: &mut LiveRun, acts: &[Act]) -> Vec<Step> {
                                 near: TALK_M,
                             });
                         }
-                        out.push(Step::WaitEvent {
-                            ev,
-                            secs: ERRAND_SECS,
-                        });
+                        // Nobody runs errands here: no use waiting the minute a search takes.
+                        let secs = if ERRAND_SAYS.contains(&k)
+                            && !crate::quest_errands::errands_run(world)
+                        {
+                            NOBODY_SECS
+                        } else {
+                            ERRAND_SECS
+                        };
+                        out.push(Step::WaitEvent { ev, secs });
                     }
                     _ => out.push(Step::Do(Act::Fire(ev))),
                 }
@@ -1240,7 +1345,7 @@ fn go_on(world: &mut World, run: &mut LiveRun, s: &Step, st: &mut StepState, dt:
                 None => st.mark = Some((at, run.clock)),
                 _ => {}
             }
-            walk_toward(world, to, *near, dt * run.speed);
+            walk_toward(world, to, *near, dt * run.speed, run.speed >= HURRY);
             Going::On
         }
         Step::Talk { owner, picks, .. } => {
@@ -1417,6 +1522,8 @@ const SIGHT_SAYS: [&str; 3] = ["spotted", "left", "looked_back"];
 /// How long the live player waits for an errand to say so before standing in: a search of a
 /// house room by room takes about a minute.
 const ERRAND_SECS: f64 = 120.0;
+/// How long it waits for an errand when nobody in the world runs errands.
+const NOBODY_SECS: f64 = 3.0;
 
 /// Whom an event the planner wants names: its actor, else its item (an errand's name).
 fn event_who(ev: &StoryEvent) -> String {
@@ -1522,7 +1629,7 @@ fn put_near(world: &mut World, to: DVec3, near: f64) {
 
 /// One frame's walk toward `to`: the player's stick (`MoveIntent`, the movement module's),
 /// else a stand-in glide.
-fn walk_toward(world: &mut World, to: DVec3, near: f64, dt: f64) {
+fn walk_toward(world: &mut World, to: DVec3, near: f64, dt: f64, hurry: bool) {
     let Some(p) = player(world) else {
         return;
     };
@@ -1537,7 +1644,8 @@ fn walk_toward(world: &mut World, to: DVec3, near: f64, dt: f64) {
     let dir = d / left;
     if world.get::<MoveIntent>(p).is_some() {
         world.insert_resource(LiveDrive {
-            dir: Some(dir.as_vec3() * WALK_STICK),
+            dir: Some(dir.as_vec3() * if hurry { 1.0 } else { WALK_STICK }),
+            sprint: hurry,
         });
         return;
     }
@@ -1557,13 +1665,16 @@ pub(crate) fn drive_intent(
     drive: Option<Res<LiveDrive>>,
     mut q: Query<&mut MoveIntent, With<engine_world::Interactor>>,
 ) {
-    let Some(dir) = drive.and_then(|d| d.dir) else {
+    let Some(drive) = drive else {
+        return;
+    };
+    let Some(dir) = drive.dir else {
         return;
     };
     for mut i in &mut q {
         i.direction = dir;
         i.look = None;
-        i.sprint = false;
+        i.sprint = drive.sprint;
         i.jump = false;
         i.crouch = false;
     }

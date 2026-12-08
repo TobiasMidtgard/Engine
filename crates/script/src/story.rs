@@ -2745,6 +2745,17 @@ impl QuestBook {
 
 // ------------------------------------------------------------------------- conversations
 
+/// How fast the story's own clock runs against the world's (a hurried live run sets it):
+/// scenes' timed lines and waits go by that much quicker. 1 is the world's pace.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct StoryPace(pub f64);
+
+impl Default for StoryPace {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
+
 /// What a conversation is doing (for the editor and `story.state`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -3441,10 +3452,13 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
         "__story_real_dt",
         lua.create_function(|lua, ()| {
             read_world_as(lua, "dialogue", |w| {
+                // A hurried live run hurries lines said too (not the world's slow motion).
+                let pace = w.get_resource::<StoryPace>().map_or(1.0, |p| p.0);
                 Ok(w.get_resource::<engine_core::prelude::Time>()
                     .map(|t| t.real_delta_secs() as f64)
                     .unwrap_or(1.0 / 60.0)
-                    .min(0.1))
+                    .min(0.1)
+                    * pace)
             })
         })?,
     )?;
@@ -3496,9 +3510,11 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
         "__story_dt",
         lua.create_function(|lua, ()| {
             read_world_as(lua, "dialogue", |w| {
+                let pace = w.get_resource::<StoryPace>().map_or(1.0, |p| p.0);
                 Ok(w.get_resource::<engine_core::prelude::Time>()
                     .map(|t| t.delta_secs() as f64)
-                    .unwrap_or(1.0 / 60.0))
+                    .unwrap_or(1.0 / 60.0)
+                    * pace)
             })
         })?,
     )?;
@@ -3757,6 +3773,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::scenes::step_walks(world);
     crate::live::step(world);
     crate::film::step(world);
+    crate::sweep::step(world);
     send_to_journal(world);
     sync_markers(world);
 }

@@ -56,6 +56,7 @@ use engine_script::story::{
     self, CheckInfo, Compiled, NodeInfo, ObjectiveDef, OptionInfo, QuestBook, QuestDef, QuestRun,
     QuestState, RunInfo, StoryBarks, StoryFacts, StoryRuns, StorySettings,
 };
+use engine_script::sweep::{Outcome, Sweep};
 use serde_json::{Value, json};
 
 use crate::camera::EditorCamera;
@@ -173,6 +174,11 @@ pub struct StoryTab {
     pub film_speed: f64,
     pub film_watch: bool,
     films: (Vec<String>, f64),
+    /// 🔄 Every way, live: how fast the ways are played, whether only the fewest ways that
+    /// make every move are, and the way picked to look at.
+    pub sweep_speed: f64,
+    pub sweep_cover: bool,
+    pub sweep_pick: Option<usize>,
 }
 
 /// What the Story tab's middle shows.
@@ -219,6 +225,9 @@ impl Default for StoryTab {
             film_speed: 1.0,
             film_watch: true,
             films: (Vec::new(), 0.0),
+            sweep_speed: engine_script::sweep::SPEED,
+            sweep_cover: false,
+            sweep_pick: None,
         }
     }
 }
@@ -2216,6 +2225,13 @@ fn place_card(world: &mut World, tab: &mut StoryTab, i: usize, at: Pos2, now: f6
 
 fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut StoryTab) {
     let playing = editor.mode != Mode::Edit;
+    // A sweep going (or just done) comes first: the conversations it plays change the height
+    // of everything above it as they go.
+    let swept = world.get_resource::<Sweep>().is_some();
+    if swept {
+        sweep_panel(ui, world, tab, playing);
+        ui.add_space(8.0);
+    }
     conversation(ui, world, tab, playing);
     ui.add_space(8.0);
     walked(ui, world, tab);
@@ -2224,6 +2240,9 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     facts(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
+    if !swept {
+        sweep_panel(ui, world, tab, playing);
+    }
     quests(ui, world, tab, playing);
     ui.add_space(8.0);
     story_console(ui, world, tab, playing);
@@ -2912,6 +2931,397 @@ impl FilmState {
     }
 }
 
+/// An outcome's colour on the sweep's grid.
+fn outcome_color(o: Outcome) -> Color32 {
+    match o {
+        Outcome::Passed => NOW,
+        Outcome::Flaky => PICKED,
+        Outcome::Failed => ERROR,
+        Outcome::Playing => Color32::from_rgb(0x5b, 0x8a, 0xe0),
+        Outcome::Waiting => Color32::from_rgb(0x3a, 0x3d, 0x46),
+    }
+}
+
+/// 🔄 Every way, live: story.sweep plays every way the planner finds through a quest live,
+/// one after another, the story put back between them; a square per way, coverage of stages
+/// and moves, and what went wrong.
+fn sweep_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool) {
+    let now = editor::now(world);
+    let quest = tab
+        .path
+        .strip_prefix("quests/")
+        .and_then(|p| p.strip_suffix(".quest"))
+        .map(str::to_string);
+    let state = world.get_resource::<Sweep>().map(|s| {
+        (
+            s.quests.clone(),
+            s.ways.clone(),
+            s.coverage.clone(),
+            s.heard.len(),
+            s.playing,
+            s.done,
+            s.clock,
+            s.counts(),
+            s.at,
+            s.planned,
+        )
+    });
+    if quest.is_none() && state.is_none() {
+        return;
+    }
+    heading(ui, "🔄 Every way, live");
+    let filming = world
+        .get_resource::<Filming>()
+        .is_some_and(|f| f.watching && f.playing);
+    let mut film_it = filming;
+    let mut start: Option<Value> = None;
+    let mut stop = false;
+    let mut watch: Option<(String, Vec<String>)> = None;
+    let r = egui::Frame::new()
+        .fill(Color32::from_rgb(0x16, 0x1a, 0x1e))
+        .stroke(egui::Stroke::new(
+            1.0,
+            match &state {
+                Some(s) if s.7.2 > 0 => ERROR,
+                Some(s) if s.4 => NOW,
+                _ => Color32::from_rgb(0x30, 0x3a, 0x40),
+            },
+        ))
+        .corner_radius(4.0)
+        .inner_margin(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                if let Some(q) = &quest {
+                    let b = ui
+                        .add_enabled(
+                            playing,
+                            egui::Button::new(RichText::new(format!("▶ Every way of {q}")).small()),
+                        )
+                        .on_hover_text(
+                            "Play every way the planner finds through this quest live, one after \
+                             another, the story put back between them",
+                        )
+                        .on_disabled_hover_text("Press ▶ Play first: the ways play in the game");
+                    if b.clicked() {
+                        start = Some(json!({"quest": q}));
+                    }
+                }
+                let b = ui
+                    .add_enabled(
+                        playing,
+                        egui::Button::new(RichText::new("▶ Every quest").small()),
+                    )
+                    .on_hover_text("Every way of every quest, live (the nightly sweep)")
+                    .on_disabled_hover_text("Press ▶ Play first: the ways play in the game");
+                if b.clicked() {
+                    start = Some(json!({"all": true}));
+                }
+                ui.separator();
+                for x in [4.0, 8.0, 20.0] {
+                    let on = (tab.sweep_speed - x).abs() < 0.01;
+                    if ui
+                        .selectable_label(on, RichText::new(format!("{x}×")).small())
+                        .on_hover_text("How fast each way is played (walking, reading, picking)")
+                        .clicked()
+                    {
+                        tab.sweep_speed = x;
+                    }
+                }
+                ui.checkbox(&mut tab.sweep_cover, RichText::new("✂ Fewest ways").small())
+                    .on_hover_text(
+                        "Only the fewest ways that between them make every move (quick, for \
+                         every change); the others wait for a sweep of every way",
+                    );
+                ui.checkbox(&mut film_it, RichText::new("🎥 Film the ways").small())
+                    .on_hover_text(
+                        "The film's director films whatever is played live: two-shots, over \
+                         the shoulder, fights, arrivals (🎥 Watch in 🎬 Films looks through it)",
+                    );
+            });
+            let Some((quests, ways, coverage, heard, going, done, clock, counts, at, planned)) =
+                &state
+            else {
+                ui.label(theme::dim(
+                    "Plays each way through the quest the way a player would, as the planner \
+                     found it: a way passes when it ends live as planned. A way that fails is \
+                     played again; passing then, it is flaky.",
+                ));
+                return;
+            };
+            let (passed, flaky, failed, left) = *counts;
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                let (head, color) = if *going {
+                    (format!("🔄 {}", quests.join(", ")), NOW)
+                } else if *done && failed == 0 {
+                    (format!("✔ {}", quests.join(", ")), NOW)
+                } else if *done {
+                    (format!("✖ {}", quests.join(", ")), ERROR)
+                } else {
+                    (format!("■ {}", quests.join(", ")), theme::TEXT_DIM)
+                };
+                ui.label(RichText::new(head).small().strong().color(color));
+                ui.label(
+                    RichText::new(format!(
+                        "way {} of {}{} · {:.0} s",
+                        (*at + 1).min(ways.len()),
+                        ways.len(),
+                        if *planned > ways.len() {
+                            format!(" (the fewest of {planned} that make every move)")
+                        } else {
+                            String::new()
+                        },
+                        clock
+                    ))
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if *going && ui.small_button("■ Stop").clicked() {
+                        stop = true;
+                    }
+                });
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                for (n, label, o) in [
+                    (passed, "passed", Outcome::Passed),
+                    (flaky, "flaky", Outcome::Flaky),
+                    (failed, "failed", Outcome::Failed),
+                    (left, "to play", Outcome::Waiting),
+                ] {
+                    ui.label(
+                        RichText::new(format!("■ {n} {label}"))
+                            .small()
+                            .strong()
+                            .color(if o == Outcome::Waiting {
+                                theme::TEXT_DIM
+                            } else {
+                                outcome_color(o)
+                            }),
+                    );
+                }
+                ui.label(
+                    RichText::new(format!("💬 {heard} lines heard"))
+                        .small()
+                        .color(theme::TEXT_DIM),
+                );
+            });
+            // A square per way, by quest; hover for the way, click to look at it.
+            let mut hovered = None;
+            let side = 14.0;
+            let per_row = ((ui.available_width() + 3.0) / (side + 3.0))
+                .floor()
+                .max(1.0) as usize;
+            let mut groups: Vec<(&str, Vec<usize>)> = Vec::new();
+            for (i, w) in ways.iter().enumerate() {
+                match groups.last_mut() {
+                    Some((q, l)) if *q == w.quest => l.push(i),
+                    _ => groups.push((&w.quest, vec![i])),
+                }
+            }
+            for (q, list) in &groups {
+                if groups.len() > 1 {
+                    ui.label(RichText::new(*q).small().color(theme::TEXT_DIM));
+                }
+                let rows = list.len().div_ceil(per_row);
+                let (rect, resp) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), rows as f32 * (side + 3.0)),
+                    egui::Sense::click(),
+                );
+                let painter = ui.painter_at(rect);
+                for (k, i) in list.iter().enumerate() {
+                    let w = &ways[*i];
+                    let x = rect.left() + (k % per_row) as f32 * (side + 3.0);
+                    let y = rect.top() + (k / per_row) as f32 * (side + 3.0);
+                    let r = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(side, side));
+                    painter.rect_filled(r, 2.0, outcome_color(w.outcome));
+                    if tab.sweep_pick == Some(*i) {
+                        painter.rect_stroke(
+                            r.expand(1.5),
+                            2.0,
+                            egui::Stroke::new(1.5, theme::TEXT),
+                            egui::StrokeKind::Outside,
+                        );
+                    }
+                    if let Some(p) = resp.hover_pos()
+                        && r.contains(p)
+                    {
+                        hovered = Some(*i);
+                        if resp.clicked() {
+                            tab.sweep_pick = Some(*i);
+                        }
+                    }
+                }
+            }
+            if let Some(i) = hovered {
+                let w = &ways[i];
+                egui::Tooltip::always_open(
+                    ui.ctx().clone(),
+                    ui.layer_id(),
+                    egui::Id::new("sweep way tip"),
+                    egui::PopupAnchor::Pointer,
+                )
+                .show(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} {} way {} · {:?} · {:.0} s",
+                            w.outcome.mark(),
+                            w.quest,
+                            w.n,
+                            w.outcome,
+                            w.secs
+                        ))
+                        .strong(),
+                    );
+                    for m in &w.moves {
+                        ui.label(RichText::new(m).small());
+                    }
+                });
+            }
+            // Coverage: the stages and moves the planner knows, played live.
+            for (q, c) in coverage {
+                let bar = |ui: &mut egui::Ui, label: &str, have: usize, of: usize| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!("{label} {have}/{of}"))
+                                .small()
+                                .color(theme::TEXT_DIM),
+                        );
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width().min(220.0), 6.0),
+                            egui::Sense::hover(),
+                        );
+                        let p = ui.painter_at(rect);
+                        p.rect_filled(rect, 2.0, Color32::from_rgb(0x2a, 0x2d, 0x34));
+                        let f = if of == 0 {
+                            0.0
+                        } else {
+                            have as f32 / of as f32
+                        };
+                        let mut full = rect;
+                        full.set_width(rect.width() * f.clamp(0.0, 1.0));
+                        p.rect_filled(full, 2.0, if have >= of { NOW } else { PICKED });
+                    });
+                };
+                ui.label(RichText::new(format!("{q}, played live")).small().strong());
+                bar(ui, "stages", c.stages_live.len(), c.stages.len());
+                bar(ui, "moves", c.moves_live.len(), c.moves.len());
+            }
+            // The way picked, else the first that failed.
+            let pick = tab.sweep_pick.or_else(|| {
+                ways.iter()
+                    .position(|w| matches!(w.outcome, Outcome::Failed | Outcome::Flaky))
+            });
+            if let Some(w) = pick.and_then(|i| ways.get(i)) {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} {} way {}: {}",
+                            w.outcome.mark(),
+                            w.quest,
+                            w.n,
+                            match w.outcome {
+                                Outcome::Passed => format!(
+                                    "ended {} live, as planned",
+                                    w.ended.as_deref().unwrap_or(&w.end)
+                                ),
+                                Outcome::Flaky => "failed once, then passed".into(),
+                                Outcome::Failed => "failed twice".into(),
+                                Outcome::Playing => "playing now".into(),
+                                Outcome::Waiting => "not played yet".into(),
+                            }
+                        ))
+                        .small()
+                        .strong()
+                        .color(outcome_color(w.outcome)),
+                    );
+                    if !*going
+                        && ui
+                            .small_button("▶ Watch it")
+                            .on_hover_text("Play this way live again, to watch it")
+                            .clicked()
+                    {
+                        watch = Some((w.quest.clone(), w.moves.clone()));
+                    }
+                });
+                if let Some((kind, why)) = &w.failure {
+                    ui.label(
+                        RichText::new(format!("✖ {kind}: {why}"))
+                            .small()
+                            .color(ERROR),
+                    );
+                }
+                for (k, m) in w.moves.iter().enumerate() {
+                    let (mark, color) =
+                        if k < w.made || matches!(w.outcome, Outcome::Passed | Outcome::Flaky) {
+                            ("✔", NOW)
+                        } else if k == w.made && w.outcome == Outcome::Failed {
+                            ("✖", ERROR)
+                        } else {
+                            ("○", theme::TEXT_DIM)
+                        };
+                    ui.label(RichText::new(format!("{mark} {m}")).small().color(color));
+                }
+                for l in &w.log {
+                    ui.label(RichText::new(l).monospace().small().color(COMMENT));
+                }
+            }
+        });
+    tab.drawn_at.insert("sweep panel".into(), r.response.rect);
+    if tab.scroll_to.as_deref() == Some("sweep panel") {
+        r.response.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    if let Some(mut a) = start {
+        a["speed"] = json!(tab.sweep_speed);
+        a["cover"] = json!(tab.sweep_cover);
+        tab.sweep_pick = None;
+        match call_api(world, "story.sweep", a) {
+            Ok(r) => {
+                tab.toast = Some((
+                    if r["planned"] == r["ways"] {
+                        format!("🔄 Playing {} ways live", r["ways"])
+                    } else {
+                        format!(
+                            "🔄 Playing {} of {} ways live (they make every move)",
+                            r["ways"], r["planned"]
+                        )
+                    },
+                    now + 4.0,
+                    false,
+                ))
+            }
+            Err(e) => tab.toast = Some((e, now + 6.0, true)),
+        }
+    }
+    if stop {
+        let _ = call_api(world, "story.sweep", json!({"stop": true}));
+    }
+    if film_it != filming {
+        let _ = call_api(
+            world,
+            "story.film",
+            if film_it {
+                json!({"watch": true})
+            } else {
+                json!({"stop": true})
+            },
+        );
+    }
+    if let Some((q, moves)) = watch
+        && let Err(e) = call_api(
+            world,
+            "story.live",
+            json!({"quest": q, "moves": moves, "speed": 1, "restart": true}),
+        )
+    {
+        tab.toast = Some((e, now + 6.0, true));
+    }
+}
+
 /// 🎬 Films: the film files (`films/*.film`), each ▶ played and filmed (story.film, research
 /// §37): its quests live one after the other as they chain, the shot being taken and why, the
 /// shot list as a strip coloured by idiom (hover for each shot), its cues and log. 🎥 Watch
@@ -2932,7 +3342,8 @@ fn film_panel(
         .get_resource::<Filming>()
         .filter(|f| !f.film.parts.is_empty())
         .map(FilmState::of);
-    if tab.films.0.is_empty() && state.is_none() {
+    let watching = world.get_resource::<Filming>().is_some_and(|f| f.watching);
+    if tab.films.0.is_empty() && state.is_none() && !watching {
         return;
     }
     heading(ui, "🎬 Films");
