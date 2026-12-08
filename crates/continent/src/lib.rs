@@ -1040,8 +1040,23 @@ impl Continent {
                 tint_amount: 0.2,
             });
         }
-        if let Some(look) = self.look(x, z) {
-            return Some(look.paint(x, z, s.height_m));
+        let look = self.look(x, z).map(|look| look.paint(x, z, s.height_m));
+        if look.is_some_and(|p| p.layer == "snow") {
+            return look;
+        }
+        // The region's woods: its share of the ground in stands with clearings between,
+        // coming to the roads' verges (a ride through the trees) but not onto the towns.
+        let woods = self.woods(x, z, &s);
+        if woods > 0.05 {
+            return Some(Paint {
+                layer: "leaves",
+                weight: woods,
+                tint: [0.10, 0.08, 0.05],
+                tint_amount: 0.25 * woods,
+            });
+        }
+        if look.is_some() {
+            return look;
         }
         // Fens and marshes: sedge and reed green with mud showing through in the wettest
         // (bare mud reads mauve from the air).
@@ -1071,6 +1086,52 @@ impl Continent {
             tint: [lerp(0.07, 0.30), lerp(0.13, 0.24), lerp(0.04, 0.10)],
             tint_amount: 0.35,
         })
+    }
+
+    /// How wooded the region leaves the ground at world X/Z, 0..1: its `forest` share in stands
+    /// a few hundred meters across with clearings between, thinning toward the tree line and
+    /// kept off the roads (to 8 m past their edge) and the towns (to 150 m past their pads).
+    pub fn woods(&self, x: f64, z: f64, s: &Sample) -> f32 {
+        if s.water != Water::Land || s.forest <= 0.02 || s.road > 0.0 || s.river > 0.0 {
+            return 0.0;
+        }
+        // The share eased over a kilometer or so, so stands thin out across a region's border
+        // rather than along it.
+        let g = &self.grids;
+        let mut share = 0.0;
+        for k in 0..7 {
+            let q = if k == 0 {
+                DVec2::new(x, z)
+            } else {
+                let a = k as f64 / 6.0 * std::f64::consts::TAU;
+                DVec2::new(x + a.cos() * 700.0, z + a.sin() * 700.0)
+            };
+            share += g.bilinear(&g.forest, g.edge(self.to_map(q)).0) as f64 / 7.0;
+        }
+        let share = share.clamp(0.01, 0.99);
+        // Stands a kilometer or two across with clearings and glades, edges ragged over tens
+        // of meters.
+        let n = fbm2(x / 1400.0, z / 1400.0, 0x00f0_4e57, 4, 2.0, 0.45) as f64
+            + 0.12 * fbm2(x / 90.0, z / 90.0, 0x00f0_4e58, 2, 2.0, 0.5) as f64;
+        // The noise is about normal with spread 0.22: the threshold that leaves `share` above.
+        let edge = 0.22 * ((1.0 - share) / share).ln() / 1.7;
+        let mut w = smoothstep(edge - 0.05, edge + 0.05, n);
+        w *= 1.0 - smoothstep(1700.0, 2300.0, s.height_m);
+        if w <= 0.0 {
+            return 0.0;
+        }
+        w *= smoothstep(8.0, 20.0, self.road_edge_m(x, z));
+        let p = DVec2::new(x, z);
+        for place in &self.places {
+            if place.pad_m > 0.0 {
+                w *= smoothstep(
+                    place.pad_m + 60.0,
+                    place.pad_m + 150.0,
+                    place.at.distance(p),
+                );
+            }
+        }
+        w as f32
     }
 
     /// The rock formations its region lets stand at world X/Z (how likely each kind is:
