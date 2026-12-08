@@ -1482,6 +1482,7 @@ const CURL_THROW: f32 = 1.3;
 const CURL_LIP_M: f32 = 0.45;
 const CURL_OVER: f32 = 1.7;
 const CURL_HOLLOW: f32 = 0.25;
+const CURL_FALLS: f32 = 0.2;
 const CURL_ROLLS_FROM_M: f32 = 1.4;
 const CURL_ROLLS_FULL_M: f32 = 0.8;
 // How much more of the sun comes through a curling wave than through a sea wave's crest.
@@ -1538,15 +1539,15 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     // The lip is the sheet of water just behind the crest (`CURL_LIP_M` of it as the cells
     // have it, `sheet_m` as drawn), bent over forward about the line where it begins and
     // drawn out ahead: `along_sheet` runs from 0 there to 1 at its edge, the crest. The top
-    // of the face follows the edge. While the wave only steepens the lip stands out ahead
-    // near the crest's height; it bends down as the wave breaks, and its edge goes on down
-    // through the water ahead of the foot (held just over it, the edge lay on the water as
-    // a white strip with a saw's teeth).
+    // of the face follows the edge. The lip only stands out ahead, near the crest's height:
+    // its fall is the white that comes down the face from it (`curtain`), not a shape (bent
+    // all the way down to the foot, two rows of this mesh had to hold a curtain half a meter
+    // tall, and its edge lay on the water as a white strip with a saw's teeth).
     let lip_back = CURL_LIP_M / CURL_BACK_M;
     let sheet_m = CURL_LIP_M + stands * long * (crest_stood - curl_stood(1.0 + CURL_LIP_M / long) * (1.0 - lip_back * lip_back * (3.0 - 2.0 * lip_back)));
     let behind_crest = d - long + stands * long * (crest_stood - stood * eased);
-    let bends = (0.2 * thrown + 0.8 * fallen) * holds;
-    let throws = (0.5 * thrown + 0.5 * fallen) * holds;
+    let bends = 0.25 * thrown * holds;
+    let throws = 0.5 * thrown * holds;
     let on_face = d <= long;
     let even = select(saturate(1.0 - behind_crest / sheet_m), 1.0, on_face);
     // (The points nearest the edge move as one: where each went by its own distance from
@@ -1561,15 +1562,18 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let sheet = select(along_sheet, smoothstep(0.55, 1.0, u), on_face);
     if (on_face) { shift *= sheet; }
     let belly = smoothstep(0.05, 0.3, u) * (1.0 - smoothstep(0.3, 0.65, u));
-    along += shift.x - CURL_HOLLOW * thrown * belly * whole * holds;
+    // (The face hollows under the lip, and bellies out again as the lip's water comes down it.)
+    along += shift.x + (CURL_FALLS * fallen * 4.0 * u * (1.0 - u) - CURL_HOLLOW * thrown * (1.0 - fallen) * belly) * whole * holds;
     lift -= shift.y;
     out.push = vec3<f32>(dir.x * along, lift, dir.y * along) * wall;
     out.wall = wall;
     let on = smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(0.1, 0.6, back)) * wall * far;
     let clear = 1.0 - smoothstep(0.3, 0.7, age + old);
-    // The lip's edge is white from the moment it is thrown, the whole of it once it lands.
+    // The lip's edge is white from the moment it is thrown; as it falls the white comes
+    // down the face from the crest to the foot, ragged along its lower edge.
     let feather = value_noise2(wp * 3.0 + vec2<f32>(t * 0.8, 1.7));
-    out.lip = on * (0.8 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.7, 1.0, sheet) * (0.5 + feather) + fallen * fallen * smoothstep(0.45, 0.8, sheet)) * holds;
+    let curtain = select(0.0, smoothstep(0.0, 0.2, u - 1.0 + 1.3 * fallen + 0.2 * (feather - 0.5)), on_face) * step(0.01, fallen);
+    out.lip = on * max(0.8 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.7, 1.0, sheet) * (0.5 + feather), curtain) * holds;
     out.glass = on * clear;
     out.thin = on * (0.3 + 0.7 * max(u * head, sheet)) * (0.4 + 0.6 * clear);
     return out;
