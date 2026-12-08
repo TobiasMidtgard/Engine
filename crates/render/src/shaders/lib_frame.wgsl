@@ -2303,21 +2303,34 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
             reach *= lamp_shadow(light, rel, smooth_normal, lamp_noise);
             if (reach <= 0.0) { continue; }
             let falloff = reach * sq(saturate(1.0 - sq(dist2 / (range * range)))) / max(dist2, sq(light.color_radius.w));
-            let h = normalize(pl + v);
-            let spec = d_ggx(saturate(dot(n, h)), max(roughness, 0.02)) *
-                v_smith_ggx_correlated(n_dot_v, nl, roughness) * f_schlick(f0, saturate(dot(pl, h)));
+            // The highlight is the lamp's sphere's, not a point's (Karis 2013, "Real shading in
+            // Unreal Engine 4"): it comes from the point of the sphere nearest the reflected ray,
+            // and the lobe widens by the angle the sphere fills, its energy kept. A mirror (still
+            // water, glass, polished metal) so shows a lamp as a bright spot of the lamp's size
+            // where the lamp's reflection falls; as a point, its glint was a speck a lobe narrower
+            // than a pixel's worth of surface, and the glossy surface round it outshone it.
+            let r_dir = reflect(-v, n);
+            let to_ray = dot(to_light, r_dir) * r_dir - to_light;
+            let bulb = light.color_radius.w;
+            let sl = normalize(to_light + to_ray * saturate(bulb / max(length(to_ray), 1e-6)));
+            let nl_spec = saturate(dot(n, sl));
+            let a = max(roughness, 0.02);
+            let a_wide = saturate(a + bulb / (2.0 * max(dist, 1e-3)));
+            let h = normalize(sl + v);
+            let spec = d_ggx(saturate(dot(n, h)), a_wide) * sq(a / a_wide) *
+                v_smith_ggx_correlated(n_dot_v, nl_spec, roughness) * f_schlick(f0, saturate(dot(sl, h))) * nl_spec;
             if (thin) {
                 // Reflected (highlights only from the side in view), let through from the far side.
                 let lit = thin_surface_sides(face, pl);
-                let reflected = (diffuse_color * INV_PI + spec * lit.x) * nl;
+                let reflected = diffuse_color * INV_PI * nl + spec * lit.x;
                 let through = through_color * (thin_surface_through(dot(n, pl), v, pl) * lit.y);
                 color += (reflected + through) * light.color_radius.rgb * falloff;
-                specular += spec * (lit.x * nl) * light.color_radius.rgb * falloff;
+                specular += spec * lit.x * light.color_radius.rgb * falloff;
                 continue;
             }
             let wrap = saturate((dot(n, pl) + s.subsurface) / (1.0 + s.subsurface));
-            color += (diffuse_color * INV_PI * max(nl, wrap * s.subsurface) + spec * nl) * light.color_radius.rgb * falloff;
-            specular += spec * nl * light.color_radius.rgb * falloff;
+            color += (diffuse_color * INV_PI * max(nl, wrap * s.subsurface) + spec) * light.color_radius.rgb * falloff;
+            specular += spec * light.color_radius.rgb * falloff;
         }
     }
 

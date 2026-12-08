@@ -671,11 +671,14 @@ pub enum DebugView {
     /// against an albedo's). Bounce light keeps the scene's real colors; terrain, water and
     /// foliage keep theirs. `ENGINE_DEBUG_VIEW=lighting` in any game.
     LightingOnly,
+    /// Each mesh surface's roughness as it is shaded (after wetness), as gray: black is a
+    /// mirror (still water, polished metal), white fully rough. `ENGINE_DEBUG_VIEW=roughness`.
+    Roughness,
 }
 
 impl DebugView {
     /// The view named `name` (as `ENGINE_DEBUG_VIEW` takes it): none, normals, cascades, sky,
-    /// ao, reflections, gi, clusters, cluster_levels, virtual_textures or lighting.
+    /// ao, reflections, gi, clusters, cluster_levels, virtual_textures, lighting or roughness.
     pub fn from_name(name: &str) -> Option<Self> {
         Some(match name.to_ascii_lowercase().as_str() {
             "none" | "off" => Self::None,
@@ -689,6 +692,7 @@ impl DebugView {
             "cluster_levels" => Self::ClusterLevels,
             "virtual_textures" => Self::VirtualTextures,
             "lighting" => Self::LightingOnly,
+            "roughness" => Self::Roughness,
             _ => return None,
         })
     }
@@ -2066,6 +2070,10 @@ mod tests {
         assert_eq!(
             DebugView::from_name("lighting"),
             Some(DebugView::LightingOnly)
+        );
+        assert_eq!(
+            DebugView::from_name("roughness"),
+            Some(DebugView::Roughness)
         );
         assert_eq!(DebugView::from_name("GI"), Some(DebugView::IndirectLight));
         assert_eq!(DebugView::from_name("off"), Some(DebugView::None));

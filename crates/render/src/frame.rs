@@ -1478,6 +1478,7 @@ pub fn frame_uniform(world: &World, v: &ViewData) -> FrameUniform {
                 DebugView::ClusterLevels => 8,
                 DebugView::VirtualTextures => 9,
                 DebugView::LightingOnly => 10,
+                DebugView::Roughness => 11,
             },
             v.sky_volumes.len() as u32,
         ],

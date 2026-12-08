@@ -1,6 +1,7 @@
 // Forest soil and mud: dark humus in clods and crumbs, half-buried pebbles, fallen twigs and
-// decaying leaves, with rain water standing in the low hollows (flat, glossy, dark) and wet,
-// darker soil around it. 1.5 m tile, 6 cm of relief; the refine pass finds the water's edge.
+// decaying leaves, with rain water standing in the low hollows (flat, mirror-smooth, clear over
+// soaked soil) and wet, darker soil around it, drying away from the shore. 1.5 m tile, 6 cm
+// of relief; the refine pass finds the water's edge.
 
 const WATER_LEVEL: f32 = 0.016;
 
@@ -114,15 +115,20 @@ fn preset_layers(uv: vec2<f32>) -> Layers {
 fn preset_refine(uv: vec2<f32>) -> Layers {
     var l = layers_at(uv);
     let ground = l.b.y;
-    // Water covers everything up to the water level where the ground dips below it.
-    let water = smoothstep(WATER_LEVEL + 0.001, WATER_LEVEL - 0.001, ground) * step(l.a.x, WATER_LEVEL + 0.0015);
-    // Wet soil around the puddles: look for water on two rings.
+    // Water covers everything up to the water level where the ground dips below it, with a
+    // sharp shore: a shore blended over a few millimeters of height (centimeters on the gentle
+    // banks) was soil of middling roughness, which took the lamps' highlights as a white ring.
+    let water = step(ground, WATER_LEVEL) * step(l.a.x, WATER_LEVEL + 0.0015);
+    // Wet soil around the puddles, wetter the nearer the water: look for water on four rings
+    // out to 14 cm, so the soil dries gradually away from the shore instead of in one band.
     var near = 0.0;
     for (var k = 0; k < 12; k++) {
         let a = f32(k) * (TAU / 12.0);
         let dir = vec2<f32>(cos(a), sin(a)) / gen.dims.x;
         near = max(near, select(0.0, 1.0, layers_at(uv + dir * 0.025).b.y < WATER_LEVEL));
-        near = max(near, select(0.0, 0.5, layers_at(uv + dir * 0.06).b.y < WATER_LEVEL));
+        near = max(near, select(0.0, 0.75, layers_at(uv + dir * 0.05).b.y < WATER_LEVEL));
+        near = max(near, select(0.0, 0.45, layers_at(uv + dir * 0.09).b.y < WATER_LEVEL));
+        near = max(near, select(0.0, 0.2, layers_at(uv + dir * 0.14).b.y < WATER_LEVEL));
     }
     l.a.x = mix(l.a.x, max(l.a.x, WATER_LEVEL + 0.0005), water);
     l.a.w = water;
@@ -168,11 +174,20 @@ fn preset_surface(uv: vec2<f32>, l: Layers, d: Derived) -> Pbr {
         rough = 0.75;
     }
     c *= mix(0.6, 1.0, d.ao);
-    // Wet ground: darker and glossier; standing water: dark, mirror-smooth, flat.
-    c *= mix(1.0, 0.55, wet);
-    rough = mix(rough, 0.35, wet * 0.8);
-    let mud = hex(0x2a2018u);
-    c = mix(c, mud * 0.6, water);
+    // Wet ground round the water. Soaked soil darkens to about half and loses only a fifth of
+    // its roughness while the water stays in its pores (Lagarde 2013, "Water drop 3b"); only next
+    // to the shore does a film of water stand on it, filling the small bumps, so it turns
+    // smoother and flatter together, toward the water's own mirror. Glossy soil that kept its
+    // bumps caught every lamp and the sky in glints while the water beside it mirrored the
+    // dark: a bright ring round every puddle at night.
+    let film = wet * wet;
+    c *= mix(1.0, 0.5, wet);
+    rough = mix(rough, rough * 0.8, wet);
+    // Standing water: mirror-smooth and flat on top, and clear: its bed is the same soaked
+    // soil, a little darker for the light the water's surface turns back on the way in and
+    // out (Lekner and Dorf 1988). A bed painted near black read as a hole wherever the water
+    // mirrored the dark.
+    c *= mix(1.0, 0.8, water);
     rough = mix(rough, 0.03, water);
 
     var s: Pbr;
@@ -180,6 +195,6 @@ fn preset_surface(uv: vec2<f32>, l: Layers, d: Derived) -> Pbr {
     s.roughness = rough;
     s.metallic = 0.0;
     s.ao = 1.0;
-    s.normal = normalize(mix(d.normal, vec3<f32>(0.0, 0.0, 1.0), water));
+    s.normal = normalize(mix(d.normal, vec3<f32>(0.0, 0.0, 1.0), max(water, film * 0.85)));
     return s;
 }

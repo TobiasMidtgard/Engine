@@ -1145,6 +1145,9 @@ fn scene_fragment(in: VertexOut, front: bool) -> vec4<f32> {
     if (frame.counts.z == 1u) {
         return vec4<f32>(n * 0.5 + 0.5, 1.0);
     }
+    if (frame.counts.z == 11u) {
+        return vec4<f32>(vec3(s.roughness), 1.0);
+    }
     if (frame.counts.z == 3u) {
         return vec4<f32>(vec3(sky_visibility(in.rel, m.smooth_normal)), 1.0);
     }
