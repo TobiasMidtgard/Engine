@@ -1298,21 +1298,21 @@ const ROLL_STANDS: f32 = 0.8;
 const ROLL_LUMP_M: f32 = 0.025;
 const ROLL_GRAIN_M: f32 = 0.006;
 
-// White water behind a bore: how much foam the air under it brings up just behind the front
-// (`TRAIL_FOAM`, gone first) and as lace over the cloud after (`TRAIL_LACE`), how pale the
-// cloud of air itself is (`TRAIL_AIR`), and how deep the water has to be to hold that air
-// (m): a sheet a hand deep has none to give.
+// White water behind a bore, where the air it drove under is still rising: how much foam that
+// brings up just behind the front (`TRAIL_FOAM`, gone first) and as lace after (`TRAIL_LACE`);
+// from how much air in the cells (0..1) to how much; and how deep the water has to be (m): a
+// sheet a hand deep has no air to give.
 const TRAIL_FOAM: f32 = 0.45;
 const TRAIL_LACE: f32 = 0.2;
-const TRAIL_AIR: f32 = 0.55;
-// Its rafts: how many to a meter, and what share of the foam is left between them.
-const TRAIL_RAFT: f32 = 0.7;
-const TRAIL_BETWEEN: f32 = 0.3;
-// What foam the cells still hold where the trail ends, and where it is whole.
-const TRAIL_FROM: f32 = 0.1;
-const TRAIL_FULL: f32 = 0.4;
+const TRAIL_FROM: f32 = 0.3;
+const TRAIL_FULL: f32 = 0.75;
 const TRAIL_FROM_M: f32 = 0.12;
 const TRAIL_FULL_M: f32 = 0.3;
+// Its rafts: how many to a meter, what share of the foam is left between them, and from how
+// much air the white is whole (just behind the front).
+const TRAIL_RAFT: f32 = 0.7;
+const TRAIL_BETWEEN: f32 = 0.3;
+const TRAIL_WHOLE: f32 = 0.9;
 // A tall bore's front tumbles: the water at its top runs faster than the front itself and
 // falls down its face, so the face stands steep and bulges forward in lobes, here past
 // upright, there held back (the solver's cells know it as a ramp ruled straight). Each point
@@ -2582,19 +2582,20 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // is a pale cloud in the water for a couple of seconds, with torn foam over it and
         // not a white sheet: a bore is a white front with green water and lace behind.
         foam += froth.y * 1.3 + smoothstep(0.35, 1.0, froth.x) * 0.28;
-        // A bore in water deep enough to hold the air it drives under leaves white water
-        // behind it: the bubbles go on rising for seconds, and what they bring up is foam,
-        // packed just behind the front and opening into lace as the cloud under it thins.
-        // (The cells' own air is gone in half a second at this depth, and what foam they
-        // keep is drawn as a film; how long ago the front passed is read from that foam.)
-        let trail = saturate((foam_left - TRAIL_FROM) / (TRAIL_FULL - TRAIL_FROM)) * smoothstep(TRAIL_FROM_M, TRAIL_FULL_M, sw.depth) * sw.w;
-        // (Not a carpet: a little way behind the front it has parted into rafts a stride or
-        // two wide, with the pale water and a web of lace between them.)
+        // A bore that drives enough air under leaves white water behind it: the bubbles go
+        // on rising for seconds, and what they bring up is foam, packed just behind the
+        // front and opening into lace as the cloud under it thins. A tall bore's cells are
+        // full of air for meters behind it, a small one's hold a third as much for a
+        // stride. (Read from the foam the cells keep, which says only how long ago a front
+        // passed and not how hard it broke, a bore a hand high dragged a white carpet over
+        // water that had been clear down to the sand.)
+        let trail = smoothstep(TRAIL_FROM, TRAIL_FULL, froth.x) * smoothstep(TRAIL_FROM_M, TRAIL_FULL_M, sw.depth);
         if (trail > 0.0) {
+            // (Not a carpet: a little way behind the front it has parted into rafts a
+            // stride or two wide, with the pale water and a web of lace between them.)
             let parts = fbm2(wp * TRAIL_RAFT + vec2<f32>(time_s() * 0.11, 31.7), 3);
-            let rafts = mix(TRAIL_BETWEEN, 1.0, max(smoothstep(0.42, 0.6, parts), smoothstep(0.25, 0.7, froth.x)));
+            let rafts = mix(TRAIL_BETWEEN, 1.0, max(smoothstep(0.42, 0.6, parts), smoothstep(TRAIL_WHOLE, 1.0, froth.x)));
             foam += (TRAIL_FOAM * trail * trail + TRAIL_LACE * trail) * rafts;
-            bubbles += TRAIL_AIR * trail;
         }
         // (The cloud is no deeper than the water: a hand's depth of run-up over the sand
         // shows the sand through it, however hard it broke on its way in.)
