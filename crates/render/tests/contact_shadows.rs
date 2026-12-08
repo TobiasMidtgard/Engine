@@ -292,3 +292,120 @@ fn a_mushroom_up_close_shades_no_block_behind_it() {
         "contact shadows lay a block behind the mushroom: {b:.4} vs {b0:.4} without them"
     );
 }
+
+/// A thin root (a pole 4 cm thick, half a meter tall) on the ground 3 m in front of the camera,
+/// the sun 30 degrees up from the right: its shadow falls to the left along the ground.
+fn root_scene(contact: bool) -> Option<(App, RgbaImage)> {
+    engine_core::log::init("error");
+    let mut app = App::new();
+    app.world.resource_mut::<EngineConfig>().headless = true;
+    {
+        let mut w = app.world.resource_mut::<Window>();
+        w.width = W;
+        w.height = H;
+    }
+    app.add_plugins(RenderPlugin);
+    {
+        let mut s = app.world.resource_mut::<RenderSettings>();
+        s.tonemapper = Tonemapper::None;
+        s.bloom_intensity = 0.0;
+        s.vignette = 0.0;
+        s.film_grain = 0.0;
+        s.sharpness = 0.0;
+        s.anti_aliasing = AntiAliasing::None;
+        s.night_desaturation = 0.0;
+        if !contact {
+            s.contact_shadow_length = 0.0;
+        }
+    }
+    app.world.resource_mut::<FogSettings>().density = 0.0;
+    app.world.resource_mut::<Atmosphere>().enabled = false;
+    app.world.resource_mut::<AmbientLight>().brightness = 0.0;
+    let w = &mut app.world;
+    w.spawn((
+        Camera {
+            exposure: Exposure::Manual { ev100: 15.0 },
+            ..Camera::perspective(20.0)
+        },
+        Transform::from_xyz(0.0, 1.2, 3.0).looking_at(DVec3::new(0.0, 0.05, -0.1), Vec3::Y),
+    ));
+    w.spawn((
+        DirectionalLight::default(),
+        Transform::default().looking_at(DVec3::new(-0.866, -0.5, 0.0), Vec3::Y),
+    ));
+    w.spawn((
+        Transform::default(),
+        MeshRenderer::new(
+            Shape::Plane {
+                size: [20.0, 20.0],
+                subdivisions: 1,
+            },
+            StandardMaterial {
+                perceptual_roughness: 1.0,
+                ..StandardMaterial::color(0.5, 0.5, 0.5)
+            },
+        ),
+    ));
+    w.spawn((
+        Transform::from_xyz(0.0, 0.25, 0.0),
+        MeshRenderer::new(
+            Shape::Cylinder {
+                radius: 0.02,
+                height: 0.5,
+                segments: 24,
+            },
+            StandardMaterial {
+                perceptual_roughness: 1.0,
+                ..StandardMaterial::color(0.35, 0.25, 0.18)
+            },
+        ),
+    ));
+    app.update_n(8);
+    if let Some(d) = app.world.get_resource::<RenderDisabled>() {
+        eprintln!("skipping: no GPU ({})", d.0);
+        return None;
+    }
+    let name = format!("contact_root_{}.png", if contact { "on" } else { "off" });
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(&name);
+    capture_now(&mut app.world, &path).expect("screenshot");
+    if let Ok(out) = std::env::var("ENGINE_SHOTS") {
+        let _ = std::fs::copy(&path, std::path::Path::new(&out).join(&name));
+    }
+    let img = image::open(&path).expect("png").to_rgba8();
+    Some((app, img))
+}
+
+#[test]
+fn a_thin_root_shades_no_strip_behind_it() {
+    let Some((app, img)) = root_scene(true) else {
+        return;
+    };
+    let (_, plain) = root_scene(false).expect("rendered once");
+    // The ground a hand behind the root on its shadow's side, clear of the shadow: its rays
+    // toward the sun cross the root's pixels on screen, 6 to 15 cm farther than the root, which
+    // is 4 cm thick.
+    let mut worst: f32 = 1.0;
+    for p in [
+        DVec3::new(-0.08, 0.0, -0.08),
+        DVec3::new(-0.15, 0.0, -0.12),
+        DVec3::new(-0.1, 0.0, -0.15),
+    ] {
+        let (b, b0) = (luma_at(&app, &img, p), luma_at(&app, &plain, p));
+        eprintln!("behind {p:?}: {b:.4} ({b0:.4} without contact shadows)");
+        worst = worst.min(b / b0.max(1e-4));
+    }
+    // The shadow itself, on both.
+    let shade = DVec3::new(-0.3, 0.0, 0.0);
+    let (s, s0) = (luma_at(&app, &img, shade), luma_at(&app, &plain, shade));
+    let open = DVec3::new(0.3, 0.0, -0.1);
+    let o = luma_at(&app, &img, open);
+    eprintln!("shadow {s:.4} ({s0:.4}), open {o:.4}");
+    assert!(
+        s < o * 0.5,
+        "the root casts no shadow: {s:.4} vs open {o:.4}"
+    );
+    assert!(
+        worst > 0.96,
+        "contact shadows lay a strip behind the root: down to {worst:.3} of the light without them"
+    );
+}

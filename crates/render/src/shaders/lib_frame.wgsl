@@ -808,6 +808,48 @@ fn far_shadow_visibility(rel: vec3<f32>, n: vec3<f32>, noise: f32) -> f32 {
 const CONTACT_STEPS: i32 = 10;
 const CONTACT_STEPS_CUT: i32 = 6;
 
+// How wide the solid surface at prepass pixel `px` (linear depth `depth`) is on screen, m: its
+// narrower extent of across and down the screen, each found by stepping out 2, 5, 12 and 30
+// pixels to both sides until the surface ends: the depth leaves it by more than a few
+// centimeters (whatever stands behind), or the surface turns more than 70 degrees from it (the
+// ground at a root's foot, about as far away as the root). Wider than 61 pixels either way, or
+// running off the screen, counts as unbounded (a large value).
+fn contact_caster_width(px: vec2<i32>, depth: f32, size: vec2<i32>) -> f32 {
+    let tolerance = max(0.03, depth * 0.01);
+    let facing = oct_decode(textureLoad(prepass_normal, px, 0).xy);
+    let pixel_m = 2.0 * depth / (frame.proj[1][1] * frame.viewport.y);
+    var narrowest = 1e6;
+    for (var axis = 0; axis < 2; axis++) {
+        let dir = select(vec2<i32>(0, 1), vec2<i32>(1, 0), axis == 0);
+        var across = 1.0;
+        var bounded = true;
+        for (var side = -1; side <= 1; side += 2) {
+            var kept = 0.0;
+            var edge = false;
+            for (var k = 0; k < 4; k++) {
+                let reach = select(select(select(30, 12, k == 2), 5, k == 1), 2, k == 0);
+                let q = px + dir * (reach * side);
+                if (any(q < vec2<i32>(0)) || any(q >= size)) { break; }
+                let z = textureLoad(prepass_depth, q, 0);
+                let uv = (vec2<f32>(q) + 0.5) / frame.viewport.xy;
+                let turned = dot(oct_decode(textureLoad(prepass_normal, q, 0).xy), facing) < 0.34;
+                if (z <= 0.0 || abs(scene_linear_depth(uv, z) - depth) > tolerance || turned) {
+                    // Off the surface between the last step on it and this one.
+                    across += 0.5 * (kept + f32(reach));
+                    edge = true;
+                    break;
+                }
+                kept = f32(reach);
+            }
+            bounded = bounded && edge;
+        }
+        if (bounded) {
+            narrowest = min(narrowest, across * pixel_m);
+        }
+    }
+    return narrowest;
+}
+
 fn contact_shadow(rel: vec3<f32>, n: vec3<f32>) -> f32 {
     let len = frame.effects.y;
     if (len <= 0.0) { return 1.0; }
@@ -821,6 +863,8 @@ fn contact_shadow(rel: vec3<f32>, n: vec3<f32>) -> f32 {
     let size = vec2<i32>(textureDimensions(prepass_depth));
     var shadow = 1.0;
     let steps = select(CONTACT_STEPS, CONTACT_STEPS_CUT, trial_cut(CUT_SUN_MARCH_STEPS));
+    // The width of the first solid caster the ray passes behind, m (< 0: not measured yet).
+    var width = -1.0;
     for (var i = 0; i < steps; i++) {
         let t = (f32(i) + noise) / f32(steps);
         let q = start + l * (len * t);
@@ -840,9 +884,19 @@ fn contact_shadow(rel: vec3<f32>, n: vec3<f32>) -> f32 {
         // Close to the lens a thing is taken no thicker than a twentieth of its distance (a
         // mushroom half a meter away, 3 cm): taken as 25 cm thick, it shaded the ground for a
         // hand's width behind it, a soft block wherever a small plant was seen up close.
-        let thickness = min(0.25 + ray * 0.02, max(0.03, ray * 0.06));
-        var hit = diff > bias && diff < thickness;
+        var thickness = min(0.25 + ray * 0.02, max(0.03, ray * 0.06));
         let caster = textureLoad(prepass_normal, clamp(px, vec2<i32>(0), size - 1), 0);
+        // A solid thing is about as deep as it is wide: a root or a twig a few centimeters
+        // across, taken as thick as the rule above, shaded every bit of ground whose ray passed
+        // behind it, a dithered strip beside each root's foot and under each low arch. Its
+        // width on screen, measured once (the first thing the ray passes behind), bounds it.
+        if (diff > bias && diff < thickness && caster.w <= PREPASS_THIN - 0.5) {
+            if (width < 0.0) {
+                width = contact_caster_width(clamp(px, vec2<i32>(0), size - 1), scene, size);
+            }
+            thickness = min(thickness, width * 1.25 + bias);
+        }
+        var hit = diff > bias && diff < thickness;
         if (caster.w > PREPASS_THIN - 0.5 && diff < thickness) {
             // Where the ray crosses the sheet's plane (through the sheet's point under the
             // sample: the sample scaled back to the sheet's depth). Blocked only if that is
