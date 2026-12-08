@@ -1526,8 +1526,15 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let age = e.w + 0.1 * uneven;
     let old = e.x + 0.1 * uneven;
     let short = 1.0 - smoothstep(CURL_ROLLS_FULL_M, CURL_ROLLS_FROM_M, long);
-    let wall = saturate(f.w * 2.0) * grid_fade(uv) * sw.w * stand * (1.0 - smoothstep(0.25, 0.6, old) * short);
+    // (The white a bore leaves behind it settles at about 0.4: `old` 0.48 behind a front that
+    // has long been a roll. A hand-over that was whole only from 0.6 left every roll a quarter
+    // wall, a slab with a steep face.)
+    let there = grid_fade(uv) * sw.w * (1.0 - smoothstep(0.15, 0.4, old) * short);
+    let wall = saturate(f.w * 2.0) * stand * there;
     if (wall <= 0.0) { return out; }
+    // The water is clear over the whole of the front, also at its ends along the crest where
+    // the mesh is moved only part of the way (white dashes lay at the foot there).
+    let glassy = saturate(f.w * 8.0) * saturate(stand * 3.0) * there * far;
     let thrown = smoothstep(CURL_LIP_FROM, CURL_LIP_FULL, slope + 0.05 * uneven);
     let fallen = smoothstep(0.05, 0.6, age + old) * thrown;
     let clear = 1.0 - smoothstep(0.3, 0.7, age + old);
@@ -1535,7 +1542,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     // step of the mesh up the wall is steep, and steep water in the swash is drawn white:
     // a white strip with a saw's teeth lay along the wall's foot).
     if (d <= 0.0) {
-        out.glass = wall * far * clear * smoothstep(-CURL_TOE_M, -0.4 * CURL_TOE_M, d);
+        out.glass = glassy * clear * smoothstep(-CURL_TOE_M, -0.4 * CURL_TOE_M, d);
         return out;
     }
     // Up the face: 0 at the foot, 1 at the crest; and behind the crest, 0 to 1 where the
@@ -1587,7 +1594,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let curtain = select(0.0, smoothstep(0.0, 0.2, u - 1.0 + 1.3 * fallen + 0.2 * (feather - 0.5)), on_face) * step(0.01, fallen);
     let edge = select(smoothstep(0.8, 1.0, even), smoothstep(0.7, 1.0, sheet), on_face);
     out.lip = on * max(0.8 * smoothstep(0.3, 1.0, thrown) * edge * (0.5 + feather), curtain) * holds;
-    out.glass = on * clear;
+    out.glass = (1.0 - smoothstep(0.1, 0.6, back)) * glassy * clear;
     out.thin = on * (0.3 + 0.7 * max(u * head, sheet)) * (0.4 + 0.6 * clear);
     return out;
 }
