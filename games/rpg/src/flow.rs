@@ -745,10 +745,12 @@ pub fn keys(world: &mut World) {
 }
 
 /// Game time stops while a menu is open in play, and the mouse is free (`Last`, after the
-/// movement module captures it).
+/// movement module captures it). Not in a film (`rpg --film`): its talks play out with the
+/// world going on round them, as they are watched, not read.
 pub fn menu_pause(world: &mut World) {
     let playing = *world.resource::<Phase>() == Phase::Play;
-    let open = playing && menu_open(world);
+    let filming = world.contains_resource::<crate::film::FilmRun>();
+    let open = playing && !filming && menu_open(world);
     let resume = world.resource::<MenuPause>().resume;
     if open {
         if resume.is_none() {
