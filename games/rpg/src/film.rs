@@ -266,6 +266,14 @@ fn step(world: &mut World) {
     for e in toasts {
         world.despawn(e);
     }
+    // Markers go with the HUD, the quest's own too (it is shown always in play); speech
+    // bubbles stay, as subtitles do.
+    let mut q = world.query::<&mut engine_ui::hud::Marker>();
+    for mut m in q.iter_mut(world) {
+        if m.always && m.style != "speech" {
+            m.always = false;
+        }
+    }
     if run.keeps(n) {
         let path = run.dir.join(format!("{:05}.png", run.saved));
         world.resource_mut::<Screenshots>().request(path.clone());
