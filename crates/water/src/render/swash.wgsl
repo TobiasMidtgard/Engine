@@ -894,14 +894,17 @@ const CLOCK_MOST_S: f32 = 30.0;
 // over, its lip lands `LAND_AFTER` times sqrt(height / g) after the clock starts and
 // `LAND_AHEAD` heights ahead of the foot. What it lands on is thrown up for `LAND_SPRAY_S`
 // seconds, as hard as `LAND_ENERGY` (many times a bore's own front) and half of it upright
-// as off a wall (`LAND_WALL`: the first splash-up rises to about the height of the crest).
+// as off a wall (`LAND_WALL`: the first splash-up rises to about the height of the crest),
+// from `LAND_TOP` heights over the trough and on at `LAND_ON` times the wave's speed.
 // Fronts lower than `LAND_FROM_M` throw nothing worth it, and in full from the second.
 const LAND_PEAK: f32 = 1.35;
 const LAND_AFTER: f32 = 2.35;
 const LAND_AHEAD: f32 = 0.75;
 const LAND_SPRAY_S: f32 = 0.2;
 const LAND_ENERGY: f32 = 8.0;
-const LAND_WALL: f32 = 0.3;
+const LAND_WALL: f32 = 0.15;
+const LAND_TOP: f32 = 0.6;
+const LAND_ON: f32 = 1.8;
 const LAND_FROM_M: f32 = 0.25;
 const LAND_FULL_M: f32 = 0.5;
 const LAND_FOOT_M: f32 = 0.35;
@@ -1072,8 +1075,10 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     let o = 4u * ((u32(q.y) / block) * m + u32(q.x) / block);
     if (energy < reach[o].y) { return; }
     let within = fract((p + 0.5) / f32(block)) - 0.5;
-    reach[o] = vec4<f32>(reach[o].x, energy, water[kq].x + ground[kq].x, LAND_WALL);
-    reach[o + 1u] = vec4<f32>(dir * sqrt(G * hh), reach[o + 1u].z, 0.0);
+    // (It leaves the top of the white water the landing heaves up, not the trough under
+    // it, and faster than the wave runs: slower, it fell back into the roll unseen.)
+    reach[o] = vec4<f32>(reach[o].x, energy, water[kq].x + ground[kq].x + LAND_TOP * hh, LAND_WALL);
+    reach[o + 1u] = vec4<f32>(dir * LAND_ON * sqrt(G * hh), reach[o + 1u].z, 0.0);
     reach[o + 3u] = vec4<f32>(within, vec2<f32>(0.0));
 }
 

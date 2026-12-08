@@ -1740,7 +1740,11 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     let since = clock - lands_s;
     let landed = since / unit_s * holds;
     let burst = smoothstep(0.0, CURL_BURSTS_S, landed);
-    let crest_way = dot(wp, vec2<f32>(-dir.y, dir.x));
+    // Where along the crest this is, m, for what differs along it. (Not measured across the
+    // way the front faces here: that way differs by a hair from one point of the mesh to
+    // the next, and so far from the world's origin a hair turned the measure by a hand: the
+    // lip's edge stood in saw teeth and the white water in spikes.)
+    let crest_way = select(wp.x, wp.y, abs(dir.x) > abs(dir.y));
     // (Its top is higher here and lower there along the crest, and each lump of it comes
     // up, rolls forward and goes under within a second; what is thrown up as the lip lands
     // goes up in jets, some twice as high as others.)
