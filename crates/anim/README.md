@@ -197,9 +197,14 @@ compresses and stretches.
   them; boots and trousers under the hem stay on the legs. Each chain's top turns with the
   thigh on its side (`SkirtDrive`), then springs add the lag and swing, kept out of the legs
   by capsules (`SpringCollider`), so the hem flares with the stride. An unrigged person's
-  hands get finger bones (thumb and four fingers, three joints each) placed by the hand's
-  measured width, and by the fingers themselves where they come apart in the mesh, so
-  grips and fists close. `generated_shots` renders them (`robe`, `hands`).
+  hands get finger bones (thumb and four fingers, three joints each) traced on the skin
+  (`autorig::hand`: geodesic distance from the wrist; each fingertip is a peak and the
+  fingers' pieces join at the webs, so curled, touching fingers still come apart), each
+  finger's skin on its own bones and the palm on the hand, so fists close with knuckles.
+  Hands whose fingers can't be traced fall back on a standard hand scaled to the measured
+  width. Finger curls count from a straight finger, so half-curled models relax right.
+  `generated_shots` renders them (`robe`, `hands`; `finger_probe` measures the traced
+  joints against a scan's own rig).
 - **Directions and blows.** People blend by `heading` (where they move relative to where
   they face, positive left): walking ahead, sidestepping (stance widened so the feet never
   cross) and backpedalling, jogging and running sideways (hips turned into the run) and
