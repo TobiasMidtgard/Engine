@@ -860,10 +860,9 @@ fn shift_in(@builtin(global_invocation_id) id: vec3<u32>) {
 // cell looks along the line the front faces, cell by cell, for the front's foot (the lowest
 // water ahead) and crest (the highest behind), and writes what every point of that cut
 // through the front has in common: the front's height, the length of its face (between an
-// eighth of the height over the foot and an eighth under the crest), and how long ago it
-// broke, twice (the white the cells have left half a meter and a meter behind the crest, and
-// a meter and two behind: it stays about where it was made, and the front runs on from it);
-// and how far behind the foot the cell itself lies. `front_spread` then
+// eighth of the height over the foot and an eighth under the crest), the trough's level
+// ahead of it, and how long it has been breaking (the front's clock, below); and how far
+// behind the foot the cell itself lies. `front_spread` then
 // averages these over the cells round each: found by each point of the water's mesh for
 // itself, from a few looks, they differed from one point to the next by a hand, and the face
 // stood in terraces and teeth (2026-12-08).
@@ -893,17 +892,18 @@ const CLOCK_MOST_S: f32 = 30.0;
 // Where and when a breaking front's lip lands, as the water's shader draws it (`curl_at` in
 // water.wgsl: keep the two alike): the front stands `LAND_PEAK` times its height as it goes
 // over, its lip lands `LAND_AFTER` times sqrt(height / g) after the clock starts and
-// `LAND_AHEAD` heights ahead of the foot. What it lands on is thrown up as a sheet along the
-// crest for `LAND_SPRAY_S` seconds, driven at `LAND_DRIVEN` times sqrt(g height) (the first
-// splash-up rises to about the height of the crest); and once more, weaker, `LAND_AGAIN`
-// times sqrt(height / g) later and `LAND_AGAIN_AHEAD` heights further on (each splash-up
-// lands and throws the next: Peregrine 1983). Fronts lower than `LAND_FROM_M` throw nothing
-// worth a sheet, and in full from the second.
+// `LAND_AHEAD` heights ahead of the foot. What it lands on is thrown up for `LAND_SPRAY_S`
+// seconds, as hard as `LAND_ENERGY` (many times a bore's own front) and half of it upright
+// as off a wall (`LAND_WALL`: the first splash-up rises to about the height of the crest);
+// and once more, weaker, `LAND_AGAIN` times sqrt(height / g) later and `LAND_AGAIN_AHEAD`
+// heights further on (each splash-up lands and throws the next: Peregrine 1983). Fronts
+// lower than `LAND_FROM_M` throw nothing worth it, and in full from the second.
 const LAND_PEAK: f32 = 1.35;
 const LAND_AFTER: f32 = 2.35;
 const LAND_AHEAD: f32 = 0.75;
 const LAND_SPRAY_S: f32 = 0.2;
-const LAND_DRIVEN: f32 = 0.43;
+const LAND_ENERGY: f32 = 5.0;
+const LAND_WALL: f32 = 0.5;
 const LAND_AGAIN: f32 = 1.4;
 const LAND_AGAIN_AHEAD: f32 = 0.9;
 const LAND_FROM_M: f32 = 0.35;
@@ -1074,14 +1074,14 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
         if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(i32(gn())))) { continue; }
         let kq = at(q.x, q.y);
         if (water[kq].x < 0.05 || (u32(ground[kq].w) & 2u) != 0u) { continue; }
-        let energy = 1.5 * hard * weaker;
+        let energy = LAND_ENERGY * hard * weaker;
         let o = 4u * ((u32(q.y) / block) * m + u32(q.x) / block);
         if (energy < reach[o].y) { continue; }
         let within = fract((p + 0.5) / f32(block)) - 0.5;
         let speed = sqrt(G * hh);
-        reach[o] = vec4<f32>(reach[o].x, energy, water[kq].x + ground[kq].x, 1.0);
-        reach[o + 1u] = vec4<f32>(dir * speed * 0.6, reach[o + 1u].z, 0.0);
-        reach[o + 3u] = vec4<f32>(within, dir * speed * LAND_DRIVEN * weaker);
+        reach[o] = vec4<f32>(reach[o].x, energy, water[kq].x + ground[kq].x, LAND_WALL);
+        reach[o + 1u] = vec4<f32>(dir * speed, reach[o + 1u].z, 0.0);
+        reach[o + 3u] = vec4<f32>(within, vec2<f32>(0.0));
     }
 }
 
