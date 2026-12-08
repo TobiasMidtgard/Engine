@@ -45,6 +45,8 @@ pub struct LampBody;
 pub struct LanternGlass {
     pub pane: Entity,
     pub lit: bool,
+    /// A candle's glass rather than a lantern's panes.
+    pub cup: bool,
 }
 
 /// The hours a kept lamp burns ([`hour_in`] ranges on the 24-hour clock); while lit it is kept
@@ -82,7 +84,7 @@ pub fn lantern(lumens: f32) -> Lamp {
     }
 }
 
-/// A candle in a glass cup, out of the draught (the shrine's, a table's): it burns steady as
+/// A candle in a tall glass, out of the wind (the shrine's, out of doors): it burns steady as
 /// a lantern does and looks a candle in its glass ([`InGlass`]).
 pub fn votive(lumens: f32) -> (Lamp, InGlass) {
     let c = Lamp::candle();
@@ -102,6 +104,15 @@ pub fn votive(lumens: f32) -> (Lamp, InGlass) {
 /// A lamp drawn as a candle standing in a glass cup ([`votive`]).
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct InGlass;
+
+/// A candle of `lumens`, burning where it stands (indoors the fire module keeps the outdoor
+/// wind off it).
+pub fn candle(lumens: f32) -> Lamp {
+    Lamp {
+        lumens,
+        ..Lamp::candle()
+    }
+}
 
 /// The lamp a thing to pick up is, unlit (lanterns, candles, torches), or `None`.
 pub fn item_lamp(id: &str) -> Option<Lamp> {
@@ -136,12 +147,23 @@ pub(crate) fn iron() -> StandardMaterial {
         .with_metallic(0.8)
 }
 
-fn glass(lit: bool) -> StandardMaterial {
+fn glass(lit: bool, cup: bool) -> StandardMaterial {
+    if cup {
+        // Clear glass round a candle: barely there, a warm sheen while it burns.
+        return StandardMaterial::hex(0xf2e6d0)
+            .with_alpha(0.12)
+            .with_roughness(0.05)
+            .with_emissive([1.0, 0.72, 0.42], if lit { 0.06 } else { 0.0 });
+    }
     StandardMaterial::hex(0xe0c08a)
         .with_alpha(0.3)
         .with_roughness(0.1)
         .with_emissive([1.0, 0.72, 0.42], if lit { 0.35 } else { 0.0 })
 }
+
+/// A candle's tall glass: round, open at the top, from the candle's foot to over its flame, m.
+const CUP_RADIUS: f32 = 0.032;
+const CUP_HEIGHT: f32 = 0.21;
 
 /// Lamps not yet given their bodies.
 type Undressed = (With<LampBody>, Without<MeshRenderer>);
@@ -173,21 +195,33 @@ pub fn dress_lamps(mut commands: Commands, q: Query<(Entity, &Lamp, Has<InGlass>
             };
             world.entity_mut(e).insert(body);
             if kind == LampKind::Lantern {
-                // A lantern's panes; a cup round a candle from its foot to over its flame.
-                let at = if cup {
-                    Transform::from_xyz(0.0, -0.03, 0.0).with_scale(Vec3::new(0.8, 1.05, 0.8))
+                // A lantern's panes; a tall glass round a candle.
+                let pane = if cup {
+                    MeshRenderer::new(
+                        Shape::Cylinder {
+                            radius: CUP_RADIUS,
+                            height: CUP_HEIGHT,
+                            segments: 24,
+                        },
+                        glass(lit, true),
+                    )
+                    .without_shadows()
                 } else {
-                    Transform::default()
+                    MeshRenderer::new(meshes.lantern_glass, glass(lit, false)).without_shadows()
                 };
+                let at = Transform::from_xyz(
+                    0.0,
+                    if cup {
+                        f64::from(CUP_HEIGHT) * 0.5
+                    } else {
+                        0.0
+                    },
+                    0.0,
+                );
                 let pane = world
-                    .spawn((
-                        Name::new("Lantern glass"),
-                        at,
-                        MeshRenderer::new(meshes.lantern_glass, glass(lit)).without_shadows(),
-                        ChildOf(e),
-                    ))
+                    .spawn((Name::new("Lantern glass"), at, pane, ChildOf(e)))
                     .id();
-                world.entity_mut(e).insert(LanternGlass { pane, lit });
+                world.entity_mut(e).insert(LanternGlass { pane, lit, cup });
             }
         }
     });
@@ -226,7 +260,7 @@ pub fn light_by_hour(
             if g.lit != lit {
                 g.lit = lit;
                 if let Ok(mut r) = panes.get_mut(g.pane) {
-                    r.material = glass(lit).into();
+                    r.material = glass(lit, g.cup).into();
                 }
             }
         }

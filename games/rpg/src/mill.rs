@@ -23,7 +23,7 @@ use engine_fire::rooms::{FireRoom, Flour, Lining};
 use serde::{Deserialize, Serialize};
 
 use crate::builder::{Builder, flags, stone, timber};
-use crate::lamps::{CELLAR_LANTERN_LM, LitHours, lantern, votive};
+use crate::lamps::{CELLAR_LANTERN_LM, LitHours, candle, lantern};
 use crate::stage::{Site, mat, prop, stage_id};
 
 /// The mill's middle on the ground, in the farm's frame (world 225.5, -, -345; its height
@@ -789,7 +789,7 @@ fn cellar(b: &mut Builder) {
     for (x, z, scale) in [(-1.0, 1.4, 0.9), (-0.8, 1.6, 0.55)] {
         b.lamp(
             "mill cellar candle",
-            votive(13.0),
+            candle(13.0),
             [x, 0.8, z],
             scale,
             LitHours::always(),

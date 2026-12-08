@@ -22,7 +22,7 @@ use engine_rpg::ItemContainer;
 use crate::builder::{Builder, boards, flags, plaster, roof_tiles, stone, timber};
 use crate::lamps::{
     CELLAR_LANTERN_LM, HALL_LANTERN_LM, Hook, LANTERN_RING_M, LampBody, LitHours, ROOM_LANTERN_LM,
-    lantern, votive,
+    candle, lantern,
 };
 use crate::stage::{Site, mat, prop, stage_id};
 
@@ -830,7 +830,7 @@ fn common_room(b: &mut Builder) {
         let (cx, cz) = if k == 2 { (0.3, 0.15) } else { (-0.35, 0.1) };
         b.lamp(
             "tavern table candle",
-            votive(13.0),
+            candle(13.0),
             [tx + cx, y + 0.76, tz + cz],
             0.85,
             LitHours::always(),

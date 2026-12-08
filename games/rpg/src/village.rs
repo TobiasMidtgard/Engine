@@ -1756,15 +1756,15 @@ fn shrine(b: &mut Builder) {
         },
         mat(MaterialPreset::Rock, [0.7, 0.68, 0.64]),
     );
-    // Candles on the altar in glass cups out of the wind, kept burning day and night: two thick
-    // ones at the ends, a row of small ones people lit before them.
+    // Candles on the altar in tall glasses out of the wind, kept burning day and night: two
+    // thick ones at the ends, a row of small ones people lit before them.
     for (x, z, scale, lm) in [
-        (-0.5, -0.3, 1.7, 22.0),
-        (0.5, -0.3, 1.7, 22.0),
-        (-0.22, -0.12, 0.8, 13.0),
-        (-0.06, -0.2, 0.7, 13.0),
-        (0.1, -0.1, 0.9, 13.0),
-        (0.26, -0.18, 0.75, 13.0),
+        (-0.5, -0.3, 1.5, 35.0),
+        (0.5, -0.3, 1.5, 35.0),
+        (-0.22, -0.12, 0.8, 18.0),
+        (-0.06, -0.2, 0.7, 18.0),
+        (0.1, -0.1, 0.9, 18.0),
+        (0.26, -0.18, 0.75, 18.0),
     ] {
         b.lamp(
             "westend shrine candle",
