@@ -2482,8 +2482,9 @@ struct BodyOut {
     @location(10) tumble: vec3<f32>,
     // The pushed front's own facing there (zero where nothing is pushed).
     @location(11) faces: vec3<f32>,
-    // A wave curling over (`curl_at`): how much of its face is still clear water, and how
-    // white its falling lip's edge is, and how thin the water is (the sun comes through).
+    // A wave curling over (`curl_at`): how much of its face is still clear water, how white
+    // its lip is, how thin the water is (the sun comes through), and how much the front is
+    // this wave and not yet the roll.
     @location(12) curl: vec4<f32>,
 };
 
