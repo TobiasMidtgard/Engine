@@ -874,19 +874,24 @@ const FRONT_STEPS: i32 = 40;
 // A front slopes at least this much over its face (rise over run), and counts in full from
 // the second; it is this tall from foot to crest (m, in full from the second), and the water
 // behind it that much deeper than ahead (a sheet draining down the beach slopes too, with
-// the sand under it).
+// the sand under it). Where the water at its foot runs on faster than the water at its top
+// by `FRONT_SPILL` times sqrt(g x height) it is no front at all but a spill.
 const FRONT_FROM_SLOPE: f32 = 0.05;
 const FRONT_FULL_SLOPE: f32 = 0.08;
 const FRONT_TALL_FROM_M: f32 = 0.25;
 const FRONT_TALL_FULL_M: f32 = 0.38;
+const FRONT_SPILL: f32 = 0.3;
 // Behind the crest a cell still belongs to the front for this far, m.
 const FRONT_BACK_M: f32 = 1.5;
 // A front's clock (s since it began to break) starts when its face slopes this much and it
 // stands `CLOCK_FROM_DEPTH` times as tall as the water in the trough ahead of it is deep
 // (waves break at about 0.8 of the depth; these equations hold them lower than they are);
 // found already steeper than the second slope, it is a bore and starts at `CLOCK_BORE_S`.
+// A front no clock has reached counts from `CLOCK_STANDS` of that height for its depth:
+// lower, it is a swell passing over deep water and is left as the cells have it.
 // A cell reads the clock from this far behind it, m; no clock runs past `CLOCK_MOST_S`.
 const CLOCK_FROM_DEPTH: f32 = 0.45;
+const CLOCK_STANDS: f32 = 0.6;
 const CLOCK_FROM_SLOPE: f32 = 0.14;
 const CLOCK_BORE_SLOPE: f32 = 0.6;
 const CLOCK_BORE_S: f32 = 4.0;
@@ -908,8 +913,8 @@ const LAND_ENERGY: f32 = 8.0;
 const LAND_WALL: f32 = 0.15;
 const LAND_TOP: f32 = 0.6;
 const LAND_ON: f32 = 1.8;
-const LAND_FROM_M: f32 = 0.25;
-const LAND_FULL_M: f32 = 0.5;
+const LAND_FROM_M: f32 = 0.4;
+const LAND_FULL_M: f32 = 0.6;
 const LAND_FOOT_M: f32 = 0.35;
 
 // The water at a place between cells (`p` in cells): its level, depth and foam (0..1), over
@@ -984,17 +989,19 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     var high_depth = c.x;
     var n_ahead = steps;
     var n_back = steps_back;
+    var i_low = 0;
+    var i_high = 0;
     for (var i = 1; i <= steps; i++) {
         let f = front_water(here + dir * f32(i));
         if (f.w == 0.0) { n_ahead = i - 1; break; }
         ahead[i] = f.x;
-        if (f.x < low) { low = f.x; low_depth = f.y; }
+        if (f.x < low) { low = f.x; low_depth = f.y; i_low = i; }
     }
     for (var i = 1; i <= steps_back; i++) {
         let f = front_water(here - dir * f32(i));
         if (f.w == 0.0) { n_back = i - 1; break; }
         back[i] = f.x;
-        if (f.x > high) { high = f.x; high_depth = f.y; }
+        if (f.x > high) { high = f.x; high_depth = f.y; i_high = i; }
     }
     let whole = high - low;
     let tall = smoothstep(FRONT_TALL_FROM_M, FRONT_TALL_FULL_M, min(whole, (high_depth - low_depth) * 1.2));
@@ -1028,7 +1035,16 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     }
     let long = (max(to_foot - to_edge, 0.0) + to_crest) * cell;
     let slope = 0.76 * whole / max(long, 0.08);
-    let counts = tall * smoothstep(FRONT_FROM_SLOPE, FRONT_FULL_SLOPE, slope) * step(to_edge * cell, FRONT_BACK_M);
+    // Water that runs away faster at the foot than at the top is drawn down, not piled up:
+    // a spill (a lake's outlet, the backwash), not a wave. In a wave or a bore the water
+    // behind runs into the water ahead.
+    let at_low = vec2<i32>(round(here + dir * f32(i_low)));
+    let at_high = vec2<i32>(round(here - dir * f32(i_high)));
+    let wl = water[at(at_low.x, at_low.y)];
+    let wh = water[at(at_high.x, at_high.y)];
+    let runs = dot(vec2<f32>(velocity(wl.x, wl.y), velocity(wl.x, wl.z)) - vec2<f32>(velocity(wh.x, wh.y), velocity(wh.x, wh.z)), dir);
+    let piles = 1.0 - smoothstep(0.0, FRONT_SPILL, runs / sqrt(G * whole));
+    var counts = tall * smoothstep(FRONT_FROM_SLOPE, FRONT_FULL_SLOPE, slope) * step(to_edge * cell, FRONT_BACK_M) * piles;
     if (counts <= 0.0) { return; }
     // How long it has been breaking, s: the clock the front carries with it. Each cell takes
     // the most the cells just behind it along the front's way held a frame ago (the front
@@ -1043,15 +1059,21 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
         if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(i32(gn())))) { continue; }
         clock = max(clock, fronts[3u * at(q.x, q.y) + 2u].y);
     }
-    // (Only a wave tall for the water it runs into breaks: a boat's wake crossing water
-    // deeper than itself stood up, went over and ran on as a roll of white water.)
+    // (Only a wave tall for the water it runs into stands up and breaks: a boat's wake
+    // crossing water deeper than itself stood as a wedge, went over and ran on as a roll of
+    // white water.)
     if (clock > 0.0) {
         clock += params.grid.w;
-    } else if (whole > CLOCK_FROM_DEPTH * low_depth) {
-        if (slope > CLOCK_BORE_SLOPE) {
-            clock = CLOCK_BORE_S;
-        } else if (slope > CLOCK_FROM_SLOPE) {
-            clock = params.grid.w;
+    } else {
+        let shoals = whole / max(low_depth, 0.02);
+        counts *= smoothstep(CLOCK_STANDS * CLOCK_FROM_DEPTH, CLOCK_FROM_DEPTH, shoals);
+        if (counts <= 0.0) { return; }
+        if (shoals > CLOCK_FROM_DEPTH) {
+            if (slope > CLOCK_BORE_SLOPE) {
+                clock = CLOCK_BORE_S;
+            } else if (slope > CLOCK_FROM_SLOPE) {
+                clock = params.grid.w;
+            }
         }
     }
     fronts[3u * k] = vec4<f32>(low, whole, long, min(clock, CLOCK_MOST_S));
