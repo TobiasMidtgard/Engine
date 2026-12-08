@@ -1074,18 +1074,28 @@ pub fn save_scene(world: &mut World, editor: &mut Editor, path: &str) {
     } else {
         (scene, None)
     };
-    match scene.save(path) {
-        Ok(()) => {
+    let saved = match split {
+        Some(_) => crate::town_file::write_town(&scene, path).map(Some),
+        None => scene.save(path).map(|()| None),
+    };
+    match saved {
+        Ok(files) => {
             editor.scene_path = path.to_string();
             editor.history.dirty = false;
             crate::hide::save(world, editor);
-            let what = match split {
-                Some(n) => format!(
-                    "a town: {} buildings as plan + look, {} use spots and {} doors and \
-                     windows in the plans, {} other roots",
-                    n.buildings, n.spots, n.portals, n.other
+            let what = match (split, files) {
+                (Some(n), Some((files, largest))) => format!(
+                    "a town in {} file{} of up to {} KB: {} buildings as plan + look, {} use \
+                     spots and {} doors and windows in the plans, {} other roots",
+                    files.len(),
+                    if files.len() == 1 { "" } else { "s" },
+                    largest.div_ceil(1024),
+                    n.buildings,
+                    n.spots,
+                    n.portals,
+                    n.other
                 ),
-                None => format!("{} root entities", scene.entities.len()),
+                _ => format!("{} root entities", scene.entities.len()),
             };
             editor.info(t, format!("Saved {path} ({what})"));
         }
@@ -1098,7 +1108,12 @@ pub fn load_scene(world: &mut World, editor: &mut Editor, path: &str) {
     if editor.is_playing() {
         stop(world, editor);
     }
-    match SceneDoc::load(path) {
+    let read = if crate::town_file::is_town_path(path) {
+        crate::town_file::read_town(path)
+    } else {
+        SceneDoc::load(path)
+    };
+    match read {
         Ok(scene) => {
             let scene = crate::town_file::join(&scene);
             crate::prefab::exit_all(world, editor);

@@ -12,6 +12,8 @@
 //! Opening such a file joins the two again into one building, so editing works as before.
 //! Roads, streams and loose pieces are look roots as they are (with a stream radius).
 
+use std::path::Path;
+
 use engine::core::scene::{EntityDoc, SceneDoc};
 use engine::prelude::*;
 use serde_json::{Map, Value};
@@ -297,6 +299,126 @@ fn put_back(pieces: &mut Vec<EntityDoc>, item: &EntityDoc) {
     }
 }
 
+/// The most a town file may hold, bytes (the repository takes no file over 1 MiB).
+pub const PART_BYTES: usize = 1_000_000;
+
+/// A town's base path and id: `<dir>/<id>.scene.json`, also from one of its parts
+/// (`<dir>/<id>.<n>.scene.json`).
+fn town_base(path: &str) -> (std::path::PathBuf, String) {
+    let p = std::path::Path::new(path);
+    let dir = p.parent().map(Path::to_path_buf).unwrap_or_default();
+    let file = p.file_name().and_then(|f| f.to_str()).unwrap_or_default();
+    let stem = file.strip_suffix(".scene.json").unwrap_or(file);
+    let id = match stem.rsplit_once('.') {
+        Some((id, n)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => id,
+        _ => stem,
+    };
+    (dir, id.to_string())
+}
+
+/// The files a town is in now: `<id>.scene.json` and/or its parts, parts in order.
+pub fn town_files(path: &str) -> Vec<std::path::PathBuf> {
+    let (dir, id) = town_base(path);
+    let mut out = Vec::new();
+    let whole = dir.join(format!("{id}.scene.json"));
+    if whole.is_file() {
+        out.push(whole);
+    }
+    let mut parts: Vec<(u32, std::path::PathBuf)> = std::fs::read_dir(&dir)
+        .map(|d| {
+            d.filter_map(|e| e.ok())
+                .filter_map(|e| {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    let n = name
+                        .strip_prefix(&format!("{id}."))?
+                        .strip_suffix(".scene.json")?
+                        .parse::<u32>()
+                        .ok()?;
+                    Some((n, e.path()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    parts.sort();
+    out.extend(parts.into_iter().map(|(_, p)| p));
+    out
+}
+
+/// Roots packed into parts of at most `limit` bytes of compact JSON each, in order; a root is
+/// never cut (a building's plan stays whole). One part when it all fits.
+pub fn pack(scene: &SceneDoc, limit: usize) -> Vec<SceneDoc> {
+    let mut parts = vec![SceneDoc::default()];
+    let mut size = 0usize;
+    // `{"entities":[` … `]}` and a comma between roots.
+    const FRAME: usize = 16;
+    for root in &scene.entities {
+        let n = serde_json::to_string(root).map_or(0, |s| s.len()) + 1;
+        let last = parts.last_mut().expect("one part");
+        if !last.entities.is_empty() && size + n + FRAME > limit {
+            parts.push(SceneDoc::default());
+            size = 0;
+        }
+        size += n;
+        parts
+            .last_mut()
+            .expect("one part")
+            .entities
+            .push(root.clone());
+    }
+    parts
+}
+
+/// Write a town (already [`split`]) as compact JSON: `<id>.scene.json` when it fits in
+/// [`PART_BYTES`], else parts `<id>.1.scene.json`, `<id>.2.scene.json`… The game streams each
+/// file under its own name. Files of an earlier save that are no longer used are removed.
+/// Returns the files written and the size of the largest, bytes.
+pub fn write_town(scene: &SceneDoc, path: &str) -> Result<(Vec<String>, usize), String> {
+    let (dir, id) = town_base(path);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let old = town_files(path);
+    let parts = pack(scene, PART_BYTES);
+    let mut written = Vec::new();
+    let mut largest = 0;
+    for (i, part) in parts.iter().enumerate() {
+        let name = if parts.len() == 1 {
+            format!("{id}.scene.json")
+        } else {
+            format!("{id}.{}.scene.json", i + 1)
+        };
+        let file = dir.join(name);
+        let text = serde_json::to_string(part).map_err(|e| e.to_string())?;
+        largest = largest.max(text.len());
+        std::fs::write(&file, text).map_err(|e| format!("writing {}: {e}", file.display()))?;
+        written.push(file);
+    }
+    for f in old {
+        if !written.contains(&f) {
+            let _ = std::fs::remove_file(&f);
+        }
+    }
+    Ok((
+        written
+            .iter()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .collect(),
+        largest,
+    ))
+}
+
+/// Read a town back from its file or its parts, in order.
+pub fn read_town(path: &str) -> Result<SceneDoc, String> {
+    let files = town_files(path);
+    if files.is_empty() {
+        return SceneDoc::load(path);
+    }
+    let mut out = SceneDoc::default();
+    for f in files {
+        let part = SceneDoc::load(&f.to_string_lossy())?;
+        out.entities.extend(part.entities);
+    }
+    Ok(out)
+}
+
 /// Where "Save as town" writes: the game's towns folder, or its `examples` folder (which the
 /// game does not load) for a town that is only a sample.
 pub fn town_path(world: &World, town: &str, example: bool) -> String {
@@ -459,6 +581,44 @@ mod tests {
         );
         assert!(dw.components.contains_key("Portal"));
         assert_eq!(back.entities[1].name.as_deref(), Some("Cobbled street"));
+    }
+
+    #[test]
+    fn big_towns_go_in_parts_that_read_back_in_order() {
+        let root = |i: usize| EntityDoc {
+            name: Some(format!("root {i}")),
+            components: Map::from_iter([("Pad".to_string(), Value::String("x".repeat(300)))]),
+            children: Vec::new(),
+        };
+        let scene = SceneDoc {
+            entities: (0..10).map(root).collect(),
+        };
+        let parts = pack(&scene, 1000);
+        assert!(parts.len() >= 4, "{}", parts.len());
+        for p in &parts {
+            assert!(serde_json::to_string(p).unwrap().len() <= 1000);
+        }
+        assert_eq!(pack(&scene, 1 << 20).len(), 1);
+
+        let dir = std::env::temp_dir().join(format!("town_parts_{}", std::process::id()));
+        let path = dir.join("brook.scene.json").to_string_lossy().to_string();
+        let big = SceneDoc {
+            entities: (0..4000).map(root).collect(),
+        };
+        let (files, largest) = write_town(&big, &path).unwrap();
+        assert!(
+            files.len() >= 2 && largest <= PART_BYTES,
+            "{files:?} {largest}"
+        );
+        assert!(files[0].ends_with("brook.1.scene.json"));
+        let back = read_town(&files[1]).unwrap();
+        assert_eq!(back.entities.len(), 4000);
+        assert_eq!(back.entities[3999].name.as_deref(), Some("root 3999"));
+        // Smaller again: one file, the parts gone.
+        let (files, _) = write_town(&scene, &path).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(town_files(&path).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
