@@ -261,6 +261,7 @@ fn main() {
         (
             stage::build,
             towns::load_all,
+            flow::read_places,
             people::spawn_all,
             map::fill,
             flow::start,
@@ -283,7 +284,14 @@ fn main() {
         )
             .chain(),
     )
-    .add_systems(Update, (flow::title_camera, flow::create_camera))
+    .add_systems(
+        Update,
+        (
+            flow::title_camera,
+            flow::create_camera,
+            flow::places_follow_the_site,
+        ),
+    )
     .add_systems(Update, (map::update, map::pages).chain().after(flow::keys))
     .add_systems(Last, flow::menu_pause);
     if let Some(dir) = args.tour.clone() {
@@ -311,5 +319,8 @@ fn main() {
         }
         film::install(&mut app, run);
     }
-    app.run();
+    // A film or tour that fails says so in the exit code (scripts and the PC queue read it).
+    if let engine::core::app::AppExit::Error(code) = app.run() {
+        std::process::exit(i32::from(code.max(1)));
+    }
 }

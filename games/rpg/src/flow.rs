@@ -429,14 +429,61 @@ pub fn play_from_here(world: &mut World, args: &GameArgs) -> Result<(), String> 
     Ok(())
 }
 
+/// The story places' middles as last moved with the farm (place id: where it is now).
+#[derive(Resource, Debug, Default)]
+pub struct MovedPlaces(std::collections::HashMap<String, [f64; 3]>);
+
+/// Off the Valley (`--yard`), the story's places (places/*.places, written in the Valley's
+/// coordinates) move with the farm, so quests, the planner and the film find the tavern where
+/// it stands. In the Valley it does nothing. Places read again from their files are moved
+/// again. Startup reads the files first; after that the scripting module keeps them read.
+pub fn places_follow_the_site(world: &mut World) {
+    let Some(site) = world.get_resource::<Site>().copied() else {
+        return;
+    };
+    if site.valley {
+        return;
+    }
+    let shift = site.origin - Site::VALLEY.origin;
+    let mut moved = world.remove_resource::<MovedPlaces>().unwrap_or_default();
+    if let Some(mut story) = world.get_resource_mut::<engine_script::quest_world::StoryWorld>() {
+        let mut any = false;
+        for p in &mut story.places {
+            let Some(at) = p.at.as_array().and_then(|a| {
+                let v: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+                <[f64; 3]>::try_from(v).ok()
+            }) else {
+                continue;
+            };
+            if moved.0.get(&p.id) == Some(&at) {
+                continue;
+            }
+            let now = [at[0] + shift.x, at[1] + shift.y, at[2] + shift.z];
+            p.at = json!(now);
+            moved.0.insert(p.id.clone(), now);
+            any = true;
+        }
+        if any {
+            story.version += 1;
+        }
+    }
+    world.insert_resource(moved);
+}
+
+/// [`places_follow_the_site`] once the place files are read (Startup).
+pub fn read_places(world: &mut World) {
+    let root = engine_script::scripts_root(world);
+    world
+        .get_resource_or_insert_with(engine_script::quest_world::StoryWorld::default)
+        .reload(&root);
+    places_follow_the_site(world);
+}
+
 /// Where a story place (places/*.places) is: its room's floor, the entity it names, or its
 /// `at`, lifted onto the ground where that is higher.
 pub fn story_place(world: &mut World, id: &str) -> Result<DVec3, String> {
     use engine_script::quest_world::{StoryWorld, place_center};
-    let root = engine_script::scripts_root(world);
-    world
-        .get_resource_or_insert_with(StoryWorld::default)
-        .reload(&root);
+    read_places(world);
     let def = world
         .resource::<StoryWorld>()
         .place(id)
@@ -782,6 +829,49 @@ pub fn create_camera(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Off the Valley the places written in the Valley's coordinates follow the farm (the
+    /// tavern's place is where `--yard` builds the tavern), once however often it runs; rooms
+    /// and the Valley itself are left alone.
+    #[test]
+    fn the_story_places_follow_the_farm_off_the_valley() {
+        use engine_script::quest_world::{PlaceDef, StoryWorld};
+        let story = || {
+            let mut s = StoryWorld::default();
+            s.places = vec![
+                PlaceDef {
+                    id: "tavern".into(),
+                    at: json!([75.0, 2.5, 70.0]),
+                    radius: 10.0,
+                    ..Default::default()
+                },
+                PlaceDef {
+                    id: "tavern.common".into(),
+                    ..Default::default()
+                },
+            ];
+            s
+        };
+        let at = |w: &World, id: &str| w.resource::<StoryWorld>().place(id).unwrap().at.clone();
+        let mut world = World::new();
+        world.insert_resource(Site::ALONE);
+        world.insert_resource(story());
+        places_follow_the_site(&mut world);
+        places_follow_the_site(&mut world);
+        let tavern = Site::ALONE.at(crate::tavern::TAVERN);
+        assert_eq!(at(&world, "tavern"), json!([tavern.x, 2.5, tavern.z]));
+        assert_eq!(at(&world, "tavern.common"), Value::Null);
+        // The files read again: moved again.
+        world.insert_resource(story());
+        places_follow_the_site(&mut world);
+        assert_eq!(at(&world, "tavern"), json!([tavern.x, 2.5, tavern.z]));
+
+        let mut world = World::new();
+        world.insert_resource(Site::VALLEY);
+        world.insert_resource(story());
+        places_follow_the_site(&mut world);
+        assert_eq!(at(&world, "tavern"), json!([75.0, 2.5, 70.0]));
+    }
 
     #[test]
     fn a_quest_is_found_in_what_the_story_lists() {
