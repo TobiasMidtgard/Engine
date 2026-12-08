@@ -7,6 +7,7 @@ mod api;
 pub mod art;
 pub mod bark;
 pub mod besiege;
+pub mod birds;
 pub mod brain;
 pub mod camp;
 pub mod combat;

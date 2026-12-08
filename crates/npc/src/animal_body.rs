@@ -82,9 +82,13 @@ pub fn withers(animal: &Animal) -> Option<f32> {
 /// The body `animal` asks for.
 pub fn request(animal: &Animal, seed: u64) -> Option<BodyRequest> {
     let kind = body_kind(animal)?;
+    let mut req = BodyRequest::new(kind).with_seed(seed);
+    if let Some(m) = &animal.model {
+        req = req.with_model(m.clone());
+    }
     Some(BodyRequest {
         height: withers(animal),
-        ..BodyRequest::new(kind).with_seed(seed)
+        ..req
     })
 }
 
@@ -128,6 +132,21 @@ pub(crate) fn give_animal_bodies(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_animal_wears_its_model_file_on_its_kinds_rig() {
+        let horse = Animal {
+            model: Some("anim/generated/horse.glb".into()),
+            ..Animal::new(Species::Horse)
+        };
+        let r = request(&horse, 3).unwrap();
+        assert_eq!(r.kind, "horse");
+        assert_eq!(r.model.as_deref(), Some("anim/generated/horse.glb"));
+        assert_eq!(
+            request(&Animal::new(Species::Horse), 3).unwrap().model,
+            None
+        );
+    }
 
     #[test]
     fn every_animal_but_birds_asks_for_a_body_of_its_own() {

@@ -540,6 +540,10 @@ pub struct Animal {
     /// `gull`, `heron`, `raven`, `rook`, `mallard`, `eagle`, `vulture`, `grouse` (`None`: the
     /// species' body, or the starling stand-in for a bird).
     pub breed: Option<String>,
+    /// A model for its body, an asset path under the fetched assets (a creature from a 3D
+    /// model generator, rigged or not): the animation module fits it to the body kind's own
+    /// rig (`BodyRequest::with_model`).
+    pub model: Option<String>,
 }
 
 impl Default for Animal {
@@ -572,6 +576,7 @@ impl Animal {
             scale: 1.0,
             soars: false,
             breed: None,
+            model: None,
         }
     }
 }
@@ -1038,6 +1043,12 @@ pub struct BirdFlight {
     pub landing: Option<DVec3>,
     pub airborne_since: f64,
     pub hop_at: f64,
+    /// Sitting on the water ([`crate::birds::Ways::swimmer`]).
+    pub afloat: bool,
+    /// Striking at a fish, or upended feeding, until then.
+    pub strike_until: f64,
+    /// Flushed, it is off to settle here ([`crate::birds::Ways::flies_off`]).
+    pub bound: Option<DVec3>,
 }
 
 /// Wildlife tuning.
@@ -1617,7 +1628,12 @@ pub(crate) fn animal_think(
         let now = clock.now;
         let pos = t.translation;
         let species = animal.species;
-        let traits = species.traits();
+        let mut traits = species.traits();
+        let ways = crate::birds::ways(animal.breed.as_deref());
+        if species == Species::Bird {
+            traits.sight = ways.sight;
+            traits.flight = ways.flight;
+        }
         mind.tier = crate::difficulty::tier_of(&w.difficulty, species.faction());
         let home = mind.home.unwrap_or(pos);
         let mates: &[Entity] = herd
@@ -2312,7 +2328,39 @@ pub(crate) fn animal_think(
                 };
                 a.set("glide", glide);
                 let perched = mind.state == AnimalState::Perched;
-                a.set("peck", if perched { 1.0 } else { 0.0 });
+                // Head up and still at someone coming; a grouse crouches in the heather. On the
+                // water it swims, and upends to feed; a heron mostly stands, and strikes.
+                let alert = perched && mind.danger >= crate::birds::ALERT_DANGER;
+                let tight = alert && ways.sits_tight.is_some();
+                let feeding = if b.afloat || ways.wader {
+                    now < b.strike_until
+                } else {
+                    true
+                };
+                a.set(
+                    "peck",
+                    if perched && !alert && feeding {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                );
+                a.set("alert", if alert && !tight { 1.0 } else { 0.0 });
+                a.set("lie", if tight { 1.0 } else { 0.0 });
+                a.set("swim", if perched && b.afloat { 1.0 } else { 0.0 });
+            }
+            // Its alarm as it goes up (a heron's croak, a grouse's "go-back").
+            if was == AnimalState::Perched
+                && mind.state == AnimalState::Flying
+                && let Some(call) = ways.alarm
+            {
+                w.calls.write(AnimalCall {
+                    entity: e,
+                    position: t.translation,
+                    species: animal.breed.clone().unwrap_or_else(|| "bird".into()),
+                    call: call.into(),
+                    urgency: 0.7,
+                });
             }
             continue;
         }
@@ -2708,7 +2756,11 @@ fn decide(
 ) {
     let danger = mind.danger;
     if species == Species::Bird {
-        if danger >= 1.0 && mind.state == AnimalState::Perched {
+        let ways = crate::birds::ways(animal.breed.as_deref());
+        let close = danger_at
+            .or(mind.threat_pos)
+            .map_or(f32::MAX, |t| flat(t - pos).length());
+        if mind.state == AnimalState::Perched && crate::birds::flushes(&ways, danger, close) {
             mind.set(AnimalState::Flying, now);
         }
         return;
@@ -4043,47 +4095,148 @@ fn fly(
 ) {
     let pos = t.translation;
     let soars = animal.soars;
+    let ways = crate::birds::ways(animal.breed.as_deref());
     let floor = w.world.surface_height(pos, pos.y + 0.5, 0.6, &w.ground);
+    // Just put up (by a fright, or its flock going): off the ground or the water.
+    if mind.state == AnimalState::Flying && loco.mode != LocomotionMode::Air {
+        b.airborne_since = now;
+        b.landing = None;
+        let a = mind.random() * TAU;
+        let any = Vec3::new(a.cos(), 0.0, a.sin());
+        let away = mind
+            .threat_pos
+            .map_or(any, |tp| flat(pos - tp).normalize_or(any));
+        b.velocity = crate::birds::take_off(&ways, away, b.afloat);
+        b.afloat = false;
+        // Off to somewhere else, not round home: on along the water for a heron.
+        b.bound = ways.flies_off.map(|(least, more)| {
+            let turn = (mind.random() - 0.5) * 1.2;
+            let dir = Quat::from_rotation_y(turn) * away;
+            let far = least + more * mind.random();
+            let mut spot = pos + (dir * far).as_dvec3();
+            if ways.wader
+                && let Some(edge) = find_water(spot, 60.0, &w.ground, &w.water)
+            {
+                spot = edge;
+            }
+            spot.y = w.world.surface_height(spot, spot.y + 30.0, 40.0, &w.ground);
+            spot
+        });
+    }
     match mind.state {
         AnimalState::Perched => {
-            // Peck and hop about; a big bird (a heron, a crow, an eagle) walks a step instead.
-            if now >= b.hop_at {
-                let big = animal.scale >= 1.4;
-                b.hop_at = now + if big { 2.5 } else { 0.8 } + 2.5 * mind.random() as f64;
-                let a = mind.random() * TAU;
-                b.velocity = if big {
-                    Vec3::new(a.cos() * 0.5, 0.0, a.sin() * 0.5)
-                } else {
-                    Vec3::new(a.cos() * 0.8, 1.6, a.sin() * 0.8)
-                };
+            let alert = mind.danger >= crate::birds::ALERT_DANGER;
+            let water = if ways.swimmer || ways.wader {
+                w.water.sample(pos)
+            } else {
+                None
+            };
+            b.afloat = ways.swimmer && water.is_some_and(|s| s.depth > crate::birds::SWIM_DEPTH_M);
+            if let (true, Some(s)) = (b.afloat, water) {
+                // On the water: paddling about (off from someone on the bank), upending now
+                // and then to feed, carried a little by the current.
+                if now >= b.hop_at {
+                    b.hop_at = now + 3.0 + 5.0 * mind.random() as f64;
+                    let a = mind.random() * TAU;
+                    let mut v = Vec3::new(a.cos(), 0.0, a.sin()) * 0.3;
+                    if alert && let Some(tp) = mind.threat_pos {
+                        v = flat(pos - tp).normalize_or(v) * 0.7;
+                    }
+                    // Not out of the water.
+                    let ahead = pos + (v * 4.0).as_dvec3();
+                    if w.water
+                        .sample(ahead)
+                        .is_none_or(|q| q.depth < crate::birds::SWIM_DEPTH_M)
+                    {
+                        v = -v;
+                    }
+                    b.velocity = v;
+                    b.strike_until = if !alert && mind.random() < 0.4 {
+                        now + 2.0 + 2.0 * mind.random() as f64
+                    } else {
+                        0.0
+                    };
+                }
+                let drift = Vec3::new(s.velocity.x, 0.0, s.velocity.z) * 0.6;
+                let mut p = pos + ((b.velocity + drift) * dt).as_dvec3();
+                p.y = w
+                    .water
+                    .sample(p)
+                    .map_or(s.surface_height, |q| q.surface_height);
+                if b.velocity.length() > 0.05 {
+                    t.rotation = Quat::from_rotation_y((-b.velocity.x).atan2(-b.velocity.z));
+                }
+                t.translation = p;
+                b.flap = 0.0;
+                loco.velocity = b.velocity + drift;
+                loco.mode = LocomotionMode::Swim;
+                loco.grounded = false;
+            } else {
+                // Peck and hop about; a big bird (a heron, a crow, an eagle) walks a step
+                // instead, and a heron in the shallows mostly stands, and strikes now and then.
+                if now >= b.hop_at {
+                    let big = animal.scale >= 1.4;
+                    b.hop_at = now
+                        + if ways.wader {
+                            5.0 + 8.0 * mind.random() as f64
+                        } else if big {
+                            2.5 + 2.5 * mind.random() as f64
+                        } else {
+                            0.8 + 2.5 * mind.random() as f64
+                        };
+                    let a = mind.random() * TAU;
+                    b.velocity = if alert {
+                        Vec3::ZERO
+                    } else if ways.wader && mind.random() < 0.3 {
+                        b.strike_until = now + 0.7;
+                        Vec3::ZERO
+                    } else if ways.wader {
+                        // Stalking: a slow step or two.
+                        Vec3::new(a.cos() * 0.2, 0.0, a.sin() * 0.2)
+                    } else if big {
+                        Vec3::new(a.cos() * 0.5, 0.0, a.sin() * 0.5)
+                    } else {
+                        Vec3::new(a.cos() * 0.8, 1.6, a.sin() * 0.8)
+                    };
+                    // A wader keeps to the shallows it stands in.
+                    if ways.wader && water.is_some() {
+                        let to = pos + (b.velocity * 1.8).as_dvec3();
+                        if w.water
+                            .sample(to)
+                            .is_some_and(|q| q.depth > crate::birds::WADE_DEPTH_M)
+                        {
+                            b.velocity = -b.velocity;
+                        }
+                    }
+                }
+                b.velocity.y -= 9.81 * dt;
+                let mut p = pos + (b.velocity * dt).as_dvec3();
+                // Wander back if it hopped too far.
+                if p.distance(home) > 10.0 {
+                    let back = (home - p).normalize() * 0.02;
+                    p += DVec3::new(back.x, 0.0, back.z);
+                }
+                let floor = w.world.surface_height(p, pos.y + 0.3, 0.4, &w.ground);
+                if p.y <= floor {
+                    p.y = floor;
+                    // (A big bird keeps walking for the first second or so of its step.)
+                    let walking = animal.scale >= 1.4 && now < b.hop_at - 1.8;
+                    b.velocity = if walking {
+                        Vec3::new(b.velocity.x, 0.0, b.velocity.z)
+                    } else {
+                        Vec3::ZERO
+                    };
+                }
+                let flat = Vec3::new(b.velocity.x, 0.0, b.velocity.z);
+                if flat.length() > 0.1 {
+                    t.rotation = Quat::from_rotation_y((-flat.x).atan2(-flat.z));
+                }
+                t.translation = p;
+                b.flap = 0.0;
+                loco.velocity = b.velocity;
+                loco.mode = LocomotionMode::Idle;
+                loco.grounded = true;
             }
-            b.velocity.y -= 9.81 * dt;
-            let mut p = pos + (b.velocity * dt).as_dvec3();
-            // Wander back if it hopped too far.
-            if p.distance(home) > 10.0 {
-                let back = (home - p).normalize() * 0.02;
-                p += DVec3::new(back.x, 0.0, back.z);
-            }
-            let floor = w.world.surface_height(p, pos.y + 0.3, 0.4, &w.ground);
-            if p.y <= floor {
-                p.y = floor;
-                // (A big bird keeps walking for the first second or so of its step.)
-                let walking = animal.scale >= 1.4 && now < b.hop_at - 1.8;
-                b.velocity = if walking {
-                    Vec3::new(b.velocity.x, 0.0, b.velocity.z)
-                } else {
-                    Vec3::ZERO
-                };
-            }
-            let flat = Vec3::new(b.velocity.x, 0.0, b.velocity.z);
-            if flat.length() > 0.1 {
-                t.rotation = Quat::from_rotation_y((-flat.x).atan2(-flat.z));
-            }
-            t.translation = p;
-            b.flap = 0.0;
-            loco.velocity = b.velocity;
-            loco.mode = LocomotionMode::Idle;
-            loco.grounded = true;
             // A mate taking off lifts the flock.
             let flock_up = mates.iter().any(|m| {
                 *m != me
@@ -4101,12 +4254,6 @@ fn fly(
             if mind.contagion_at.is_some_and(|at| now >= at) {
                 mind.contagion_at = None;
                 mind.set(AnimalState::Flying, now);
-            }
-            if mind.state == AnimalState::Flying {
-                b.airborne_since = now;
-                b.landing = None;
-                let a = mind.random() * TAU;
-                b.velocity = Vec3::new(a.cos() * 2.0, 6.0, a.sin() * 2.0);
             }
         }
         AnimalState::Flying => {
@@ -4153,6 +4300,25 @@ fn fly(
                     t.translation = DVec3::new(pos.x, floor, pos.z);
                     return;
                 }
+            } else if let Some(to) = b.bound {
+                // Off low and straight to where it settles next, landing as it gets there.
+                let off = flat(to - pos);
+                let dist = off.length();
+                if dist < 14.0 {
+                    b.landing = Some(to);
+                    b.bound = None;
+                    mind.home = Some(to);
+                } else {
+                    let want = off / dist * ways.speed;
+                    acc.x = (want.x - b.velocity.x) * 1.5;
+                    acc.z = (want.z - b.velocity.z) * 1.5;
+                    let floor_ahead = w.world.surface_height(to, to.y + 30.0, 40.0, &w.ground);
+                    let cruise = floor.max(floor_ahead) + ways.cruise as f64;
+                    acc.y = ((cruise - pos.y) as f32 * 1.5 - b.velocity.y).clamp(-6.0, 8.0);
+                    if airborne < 0.6 {
+                        acc.y += 6.0;
+                    }
+                }
             } else {
                 // Climb to cruising height and circle home: a flock low and tight, a soaring
                 // bird high and wide, slowly (a thermal), drifting with it.
@@ -4160,7 +4326,7 @@ fn fly(
                 let (height, swing, wide) = if soars {
                     (SOAR_HEIGHT_M, 12.0, SOAR_RADIUS_M)
                 } else {
-                    (12.0, 4.0, 14.0)
+                    (ways.cruise as f64, 4.0, 14.0)
                 };
                 let cruise = floor + height + swing * ((now * 0.3 + phase).sin());
                 let climb = if soars { 0.5 } else { 1.5 };
@@ -4196,18 +4362,36 @@ fn fly(
                     10.0
                 };
                 if airborne > aloft && calm > 8.0 {
-                    let a = mind.random() * TAU;
-                    let r = 8.0 * mind.random().sqrt();
-                    let mut spot = home
-                        + DVec3::new(a.cos() as f64 * r as f64, 0.0, a.sin() as f64 * r as f64);
+                    // Down round home: a duck onto the water, if there is open water there.
+                    let mut spot = home;
+                    for k in 0..6 {
+                        let a = mind.random() * TAU;
+                        let r = 8.0 * mind.random().sqrt();
+                        spot = home
+                            + DVec3::new(a.cos() as f64 * r as f64, 0.0, a.sin() as f64 * r as f64);
+                        if !ways.swimmer || k == 5 {
+                            break;
+                        }
+                        if w.water
+                            .sample(spot)
+                            .is_some_and(|q| q.depth > crate::birds::SWIM_DEPTH_M + 0.1)
+                        {
+                            break;
+                        }
+                    }
                     spot.y = w.world.surface_height(spot, spot.y + 30.0, 40.0, &w.ground);
+                    if let Some(q) = w.water.sample(spot).filter(|_| ways.swimmer)
+                        && q.depth > crate::birds::SWIM_DEPTH_M
+                    {
+                        spot.y = q.surface_height;
+                    }
                     b.landing = Some(spot);
                 }
             }
             acc = acc.clamp_length_max(16.0);
             b.velocity += acc * dt;
             let speed = b.velocity.length();
-            let max = 11.0;
+            let max = if b.bound.is_some() { ways.speed } else { 11.0 };
             let min = if b.landing.is_some() { 0.0 } else { 4.0 };
             if speed > max {
                 b.velocity *= max / speed;
