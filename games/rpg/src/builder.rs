@@ -489,11 +489,12 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
     }
 
     /// A lamp ([`crate::lamps`]): a lantern, candle or torch standing at `at` (the bottom of its
-    /// case or candle), `scale` times its usual size, lit in `hours`.
+    /// case or candle), `scale` times its usual size, lit in `hours`. `lamp` is a [`Lamp`] or a
+    /// lamp with its look ([`crate::lamps::votive`]).
     pub fn lamp(
         &mut self,
         name: &str,
-        lamp: Lamp,
+        lamp: impl Bundle,
         at: [f64; 3],
         scale: f32,
         hours: LitHours,

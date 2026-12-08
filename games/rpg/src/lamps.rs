@@ -12,10 +12,10 @@
 //! ([`carry_lantern`]): take the cellar's lantern off its hook and its light goes with you.
 
 use engine::prelude::*;
+use engine::world::animation::SkeletonPose;
 use engine::world::interior::Indoors;
 use engine::world::{GameClock, hour_in};
-use engine_anim::{BoneAttachment, Hang};
-use engine_fire::lamps::{Lamp, LampKind, lamp_meshes};
+use engine_fire::lamps::{Lamp, LampKind, LampState, lamp_meshes};
 use engine_rpg::Belongings;
 
 use crate::Hero;
@@ -26,9 +26,9 @@ pub const LANTERN_RING_M: f64 = 0.336;
 /// How bright the game's lanterns burn, lumens: the fire module's lantern gives 160 (a small
 /// oil lantern); the lane's and the gates' are big street lanterns with more wick, a tavern's
 /// hang over its tables with a reflector.
-pub const LANE_LANTERN_LM: f32 = 320.0;
-pub const HOUSE_LANTERN_LM: f32 = 220.0;
-pub const GATE_LANTERN_LM: f32 = 320.0;
+pub const LANE_LANTERN_LM: f32 = 600.0;
+pub const HOUSE_LANTERN_LM: f32 = 300.0;
+pub const GATE_LANTERN_LM: f32 = 550.0;
 pub const HALL_LANTERN_LM: f32 = 380.0;
 pub const ROOM_LANTERN_LM: f32 = 200.0;
 pub const CELLAR_LANTERN_LM: f32 = 200.0;
@@ -82,13 +82,26 @@ pub fn lantern(lumens: f32) -> Lamp {
     }
 }
 
-/// A candle of `lumens`.
-pub fn candle(lumens: f32) -> Lamp {
-    Lamp {
-        lumens,
-        ..Lamp::candle()
-    }
+/// A candle in a glass cup, out of the draught (the shrine's, a table's): it burns steady as
+/// a lantern does and looks a candle in its glass ([`InGlass`]).
+pub fn votive(lumens: f32) -> (Lamp, InGlass) {
+    let c = Lamp::candle();
+    (
+        Lamp {
+            kind: LampKind::Lantern,
+            flame: c.flame,
+            lumens,
+            fuel_secs: c.fuel_secs,
+            oil_kg: 0.0,
+            ..Lamp::lantern()
+        },
+        InGlass,
+    )
 }
+
+/// A lamp drawn as a candle standing in a glass cup ([`votive`]).
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct InGlass;
 
 /// The lamp a thing to pick up is, unlit (lanterns, candles, torches), or `None`.
 pub fn item_lamp(id: &str) -> Option<Lamp> {
@@ -135,33 +148,41 @@ type Undressed = (With<LampBody>, Without<MeshRenderer>);
 
 /// Give lamps their bodies: a lantern's iron case and glass, a candle's wax, a torch's handle
 /// and pitch head (`Update`).
-pub fn dress_lamps(mut commands: Commands, q: Query<(Entity, &Lamp), Undressed>) {
-    let todo: Vec<(Entity, LampKind, bool)> = q.iter().map(|(e, l)| (e, l.kind, l.lit)).collect();
+pub fn dress_lamps(mut commands: Commands, q: Query<(Entity, &Lamp, Has<InGlass>), Undressed>) {
+    let todo: Vec<(Entity, LampKind, bool, bool)> = q
+        .iter()
+        .map(|(e, l, cup)| (e, l.kind, l.lit, cup))
+        .collect();
     if todo.is_empty() {
         return;
     }
     commands.queue(move |world: &mut World| {
         let meshes = lamp_meshes(world);
-        for (e, kind, lit) in todo {
+        let wax = StandardMaterial::hex(0xeadcb8)
+            .with_roughness(0.6)
+            .with_subsurface(0.6);
+        for (e, kind, lit, cup) in todo {
             if world.get_entity(e).is_err() {
                 continue;
             }
             let body = match kind {
+                _ if cup => MeshRenderer::new(meshes.candle, wax),
                 LampKind::Lantern => MeshRenderer::new(meshes.lantern, iron()),
-                LampKind::Candle => MeshRenderer::new(
-                    meshes.candle,
-                    StandardMaterial::hex(0xeadcb8)
-                        .with_roughness(0.6)
-                        .with_subsurface(0.6),
-                ),
+                LampKind::Candle => MeshRenderer::new(meshes.candle, wax),
                 LampKind::Torch => MeshRenderer::new(meshes.torch, crate::builder::timber()),
             };
             world.entity_mut(e).insert(body);
             if kind == LampKind::Lantern {
+                // A lantern's panes; a cup round a candle from its foot to over its flame.
+                let at = if cup {
+                    Transform::from_xyz(0.0, -0.03, 0.0).with_scale(Vec3::new(0.8, 1.05, 0.8))
+                } else {
+                    Transform::default()
+                };
                 let pane = world
                     .spawn((
                         Name::new("Lantern glass"),
-                        Transform::default(),
+                        at,
                         MeshRenderer::new(meshes.lantern_glass, glass(lit)).without_shadows(),
                         ChildOf(e),
                     ))
@@ -212,23 +233,25 @@ pub fn light_by_hour(
     }
 }
 
-/// The lantern the player carries.
+/// The lantern someone carries: the player's, hanging from the left hand by its ring.
 #[derive(Component, Debug, Clone, Copy)]
-pub struct Carried;
+pub struct Carried {
+    pub by: Entity,
+}
 
 /// Is it dark where `hour` and `room` are: night, or down in a cellar or a coal store?
 pub fn dark(hour: f64, room: &str) -> bool {
     !hour_in(hour, 7.0, 17.5) || room.ends_with("cellar") || room.ends_with("coal_store")
 }
 
-/// The player carries a lantern they have, lit, hanging from the left hand by its ring, when
-/// it is dark ([`dark`]); it goes back in the pack by day (`Update`).
+/// The player carries a lantern they have, lit, when it is dark ([`dark`]); it goes back in
+/// the pack by day (`Update`).
 pub fn carry_lantern(
     mut commands: Commands,
     clock: Option<Res<GameClock>>,
     indoors: Option<Res<Indoors>>,
     hero: Query<(Entity, &Belongings), With<Hero>>,
-    carried: Query<(Entity, &BoneAttachment), With<Carried>>,
+    carried: Query<(Entity, &Carried)>,
 ) {
     let hour = clock.map_or(12.0, |c| c.hour());
     let room = indoors.as_ref().map_or("", |i| i.focus_room.as_str());
@@ -236,42 +259,74 @@ pub fn carry_lantern(
         .iter()
         .find(|(_, bag)| bag.count("lantern") > 0 && dark(hour, room))
         .map(|(e, _)| e);
-    for (e, attach) in &carried {
-        if want.is_none() || attach.target != want {
+    for (e, c) in &carried {
+        if want != Some(c.by) {
             commands.entity(e).despawn();
         }
     }
     let Some(who) = want else {
         return;
     };
-    if carried.iter().any(|(_, a)| a.target == Some(who)) {
+    if carried.iter().any(|(_, c)| c.by == who) {
         return;
     }
     commands.spawn((
         Name::new("Carried lantern"),
-        Carried,
+        Carried { by: who },
         Transform::default(),
-        lantern(160.0),
+        lantern(CARRIED_LANTERN_LM),
         LampBody,
-        held_by_ring(who),
     ));
 }
 
-/// Hanging from `who`'s left fist by the ring, upright whatever the hand does.
-fn held_by_ring(who: Entity) -> BoneAttachment {
-    BoneAttachment::new(who, "hand_l")
-        .with_offset(Vec3::NEG_Y * LANTERN_RING_M as f32, Quat::IDENTITY)
-        .with_hang(Hang {
-            // The fist: past the wrist along the forearm, as a relaxed hand hangs.
-            fist: 0.08,
-            axis: Vec3::NEG_Y,
-            toward: Vec3::NEG_Y,
-            ..Default::default()
+/// A carried lantern's light, lumens.
+pub const CARRIED_LANTERN_LM: f32 = 260.0;
+/// Where a fist holds, past the wrist along the forearm, m.
+const FIST_M: f32 = 0.08;
+
+/// Where a lantern hangs from `pose`'s left fist by its ring, upright (its origin, the bottom
+/// of its case), for a body at `body`; by the left hip when it has no pose.
+pub fn hung_from_hand(body: &GlobalTransform, pose: Option<&SkeletonPose>) -> DVec3 {
+    let fist = pose
+        .and_then(|p| {
+            let i = p.index_of("hand_l")?;
+            let (hand, _) = p.bone_world(body, i)?;
+            let elbow = p.parents[i].and_then(|j| p.bone_world(body, j as usize));
+            let along = elbow.map_or(DVec3::NEG_Y, |(e, _)| (hand - e).normalize_or(DVec3::NEG_Y));
+            Some(hand + along * f64::from(FIST_M))
         })
+        .unwrap_or_else(|| {
+            body.translation() + (body.rotation() * Vec3::new(-0.3, -0.05, 0.0)).as_dvec3()
+        });
+    fist - DVec3::Y * LANTERN_RING_M
+}
+
+/// Hang each carried lantern from its bearer's hand. It swings with the hand and never breaks,
+/// an arm taking up a landing (`Update`, before the fire module steps its lamps).
+pub fn hang_carried(
+    bodies: Query<(&GlobalTransform, Option<&SkeletonPose>)>,
+    mut lanterns: Query<(&Carried, &mut Transform, Option<&mut LampState>)>,
+) {
+    for (c, mut t, state) in &mut lanterns {
+        let Ok((body, pose)) = bodies.get(c.by) else {
+            continue;
+        };
+        t.translation = hung_from_hand(body, pose);
+        t.rotation = body.rotation();
+        // How fast it was going, forgotten: it can't stop hard while falling, so it can't break.
+        if let Some(mut s) = state {
+            s.velocity = Vec3::ZERO;
+        }
+    }
 }
 
 pub fn register(app: &mut App) {
-    app.add_systems(Update, (carry_lantern, dress_lamps, light_by_hour).chain());
+    app.add_systems(
+        Update,
+        (carry_lantern, hang_carried, dress_lamps, light_by_hour)
+            .chain()
+            .before(engine_fire::lamps::step_lamps),
+    );
 }
 
 #[cfg(test)]
@@ -321,7 +376,7 @@ mod tests {
             .world
             .spawn((
                 Transform::default(),
-                candle(13.0),
+                votive(13.0),
                 LampBody,
                 LitHours::always(),
             ))
@@ -357,6 +412,35 @@ mod tests {
             engine::render::MaterialRef::Inline(m) => assert!(m.emissive_strength > 0.0),
             other => panic!("{other:?}"),
         }
+    }
+
+    /// A carried lantern hangs by its ring from the fist past the wrist, upright; with no pose
+    /// it hangs by the left hip.
+    #[test]
+    fn a_carried_lantern_hangs_from_the_left_hand() {
+        use engine::world::animation::BonePose;
+        use std::sync::Arc;
+        let names: Arc<[String]> = ["lowerarm_l", "hand_l"].map(String::from).into();
+        let pose = SkeletonPose {
+            names,
+            parents: vec![None, Some(0)].into(),
+            bones: vec![
+                BonePose {
+                    translation: Vec3::new(-0.25, 1.05, 0.0),
+                    ..Default::default()
+                },
+                BonePose {
+                    translation: Vec3::new(-0.25, 0.8, 0.0),
+                    ..Default::default()
+                },
+            ],
+        };
+        let body = GlobalTransform::from(Transform::from_xyz(10.0, 0.0, 5.0));
+        let at = hung_from_hand(&body, Some(&pose));
+        let want = DVec3::new(9.75, 0.8 - f64::from(FIST_M) - LANTERN_RING_M, 5.0);
+        assert!(at.distance(want) < 1e-4, "{at} vs {want}");
+        let hip = hung_from_hand(&body, None);
+        assert!(hip.x < 10.0 && hip.y < 0.0, "{hip}");
     }
 
     #[test]

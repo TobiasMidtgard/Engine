@@ -1165,13 +1165,12 @@ fn lamps_check(w: &mut World) {
     }
     lines.sort();
     // Where the left hand is, that a carried lantern hangs from.
-    let hand = engine_anim::build::humanoid::skeleton().bone("hand_l");
-    if let (Some(a), Some(g)) = (
-        w.get::<engine_anim::Animator>(h),
+    if let (Some(pose), Some(g)) = (
+        w.get::<engine::world::animation::SkeletonPose>(h),
         w.get::<GlobalTransform>(h),
-    ) && a.posed()
+    ) && let Some(i) = pose.index_of("hand_l")
+        && let Some((p, _)) = pose.bone_world(g, i)
     {
-        let p = a.bone_world(g, hand).0;
         lines.push(format!(
             "hero's left hand at ({:.2}, {:.2}, {:.2})",
             p.x, p.y, p.z

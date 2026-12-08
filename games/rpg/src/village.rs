@@ -29,7 +29,7 @@ use engine_fire::rooms::{FireRoom, Lining};
 use engine_rpg::ItemContainer;
 
 use crate::builder::{Builder, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber};
-use crate::lamps::{HOUSE_LANTERN_LM, Hook, LANE_LANTERN_LM, LitHours, candle, lantern};
+use crate::lamps::{HOUSE_LANTERN_LM, Hook, LANE_LANTERN_LM, LitHours, lantern, votive};
 use crate::stage::{Site, mat, prop, stage_id};
 
 /// The lane's middle on the ground, in the farm's frame (world −75, 0, 70: the flat pad west of
@@ -1756,8 +1756,8 @@ fn shrine(b: &mut Builder) {
         },
         mat(MaterialPreset::Rock, [0.7, 0.68, 0.64]),
     );
-    // Candles on the altar, kept burning day and night: two thick ones at the ends, a row of
-    // small ones people lit before them.
+    // Candles on the altar in glass cups out of the wind, kept burning day and night: two thick
+    // ones at the ends, a row of small ones people lit before them.
     for (x, z, scale, lm) in [
         (-0.5, -0.3, 1.7, 22.0),
         (0.5, -0.3, 1.7, 22.0),
@@ -1768,7 +1768,7 @@ fn shrine(b: &mut Builder) {
     ] {
         b.lamp(
             "westend shrine candle",
-            candle(lm),
+            votive(lm),
             [x, 1.0, z],
             scale,
             LitHours::always(),
