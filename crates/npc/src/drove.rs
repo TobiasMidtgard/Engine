@@ -71,6 +71,10 @@ pub const DOG_STOP_M: f32 = 3.0;
 pub const DOG_CREEP: f32 = 1.1;
 pub const DOG_WALK: f32 = 2.4;
 pub const DOG_GALLOP: f32 = 6.0;
+/// A dog going round a fold keeps this clear of its walls (m), turning its corners this much
+/// wider again.
+pub const ROUND_CLEAR_M: f32 = 1.2;
+pub const ROUND_WIDE_M: f32 = 1.0;
 /// The point it drives toward, this far ahead of the flock on the road (m).
 pub const GOAL_AHEAD_M: f64 = 30.0;
 /// Looking for the road this far round the flock (m).
@@ -371,6 +375,79 @@ impl Pen {
             }
         }
         self.world(v)
+    }
+
+    /// Does the straight way from `a` to `b` cut through the fold (its walls and `margin`
+    /// round them)?
+    pub fn crosses(&self, a: DVec3, b: DVec3, margin: f32) -> bool {
+        let (la, lb) = (self.fold.local(a), self.fold.local(b));
+        let h = self.fold.half + Vec2::splat(margin);
+        let d = lb - la;
+        let (mut t0, mut t1) = (0.0f32, 1.0f32);
+        for axis in 0..2 {
+            if d[axis].abs() < 1e-6 {
+                if la[axis].abs() > h[axis] {
+                    return false;
+                }
+                continue;
+            }
+            let (mut near, mut far) = (
+                (-h[axis] - la[axis]) / d[axis],
+                (h[axis] - la[axis]) / d[axis],
+            );
+            if near > far {
+                std::mem::swap(&mut near, &mut far);
+            }
+            t0 = t0.max(near);
+            t1 = t1.min(far);
+            if t0 > t1 {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Where a dog at `from` runs next to get to `to` without going through the fold: straight
+    /// there if the way is clear, else to the corner of the fold (a little out from it) that
+    /// takes it round the shorter way; standing hard against a wall, out from it first.
+    pub fn round(&self, from: DVec3, to: DVec3) -> DVec3 {
+        if !self.crosses(from, to, ROUND_CLEAR_M) {
+            return to;
+        }
+        if self.holds(from, 0.0) {
+            // In the fold: out by the gate.
+            let (along, _) = self.from_gate(from);
+            return if along < -1.0 {
+                self.by_gate(-0.5, 0.0)
+            } else {
+                self.by_gate(3.0, 0.0)
+            };
+        }
+        let l = self.fold.local(from);
+        let h = self.fold.half;
+        let out = h + Vec2::splat(ROUND_CLEAR_M + ROUND_WIDE_M);
+        if l.x.abs() < out.x - 0.3 && l.y.abs() < out.y - 0.3 {
+            // Against a wall: straight out from the nearest one.
+            let off = Vec2::new(l.x.abs() - h.x, l.y.abs() - h.y);
+            let step = if off.x > off.y {
+                Vec2::new(l.x.signum() * out.x, l.y)
+            } else {
+                Vec2::new(l.x, l.y.signum() * out.y)
+            };
+            return self.fold.at(step);
+        }
+        let mut best: Option<(f32, DVec3)> = None;
+        for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            let corner = self.fold.at(Vec2::new(sx * out.x, sy * out.y));
+            if self.crosses(from, corner, ROUND_CLEAR_M) {
+                continue;
+            }
+            let cost = (corner - from).length() as f32 + (to - corner).length() as f32;
+            if best.is_none_or(|b| cost < b.0) {
+                best = Some((cost, corner));
+            }
+        }
+        best.map_or(to, |b| b.1)
     }
 
     /// A way in the fold's frame, in the world.
@@ -775,12 +852,33 @@ fn drive(d: &mut Drove, pos: DVec3, f: &Flock, roads: Option<&NavRoads>, pen: Op
     }
     if turn.abs() > 0.9 && me.length() > 0.5 {
         mode = DriveMode::Flank;
+        let r = me.length().max(radius);
+        let arc = |a: f32| middle + DVec3::new((a.cos() * r) as f64, 0.0, (a.sin() * r) as f64);
         if mode != d.mode {
             d.side = turn.signum();
+            // The short way round, unless the fold stands in it and the long way is clear.
+            if let Some(p) = pen {
+                let blocked = |side: f32, sweep: f32| {
+                    let steps = (sweep / 0.4).ceil().max(1.0) as usize;
+                    (0..steps).any(|k| {
+                        let a0 = angle + side * sweep * k as f32 / steps as f32;
+                        let a1 = angle + side * sweep * (k + 1) as f32 / steps as f32;
+                        p.crosses(arc(a0), arc(a1), ROUND_CLEAR_M)
+                    })
+                };
+                let short = turn.abs();
+                if blocked(d.side, short) && !blocked(-d.side, std::f32::consts::TAU - short) {
+                    d.side = -d.side;
+                }
+            }
         }
-        let r = me.length().max(radius);
-        let a = angle + d.side * 0.6;
-        to = middle + DVec3::new((a.cos() * r) as f64, 0.0, (a.sin() * r) as f64);
+        to = arc(angle + d.side * 0.6);
+    }
+    // A dog running round the flock goes round the fold too, never into its walls.
+    if let Some(p) = pen
+        && matches!(mode, DriveMode::Flank | DriveMode::Collect)
+    {
+        to = p.round(pos, to);
     }
     // Too near a sheep to go on (unless running round, wide of them).
     let nearest = sheep

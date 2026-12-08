@@ -299,6 +299,7 @@ fn droves_come_down_the_farm_roads_of_sheep_country() {
 
 use engine_npc::drove::{FoldDog, FoldGate, Pen};
 use engine_npc::raid::{Fold, FoldInfo, Folded};
+use engine_world::physics::Collider;
 
 /// A fold 14 by 11 m, turned, its gate in its -X wall.
 fn fold(app: &mut App) -> (Entity, Pen) {
@@ -500,4 +501,232 @@ fn the_flock_is_let_out_in_the_morning_and_taken_to_pasture() {
         assert!(a.world.get::<Animal>(*e).unwrap().range > 10.0);
     }
     assert!(a.world.get::<FoldDog>(dog).unwrap().out);
+}
+
+/// A stone fold (walls 0.5 m thick, a gap for the gate), unturned.
+fn walled_fold(a: &mut App, gate: FoldGate) -> (Entity, Pen) {
+    let at = DVec3::new(40.0, 0.0, 60.0);
+    let half = Vec2::new(7.0, 5.5);
+    let f = a
+        .world
+        .spawn((
+            Transform::from_translation(at),
+            Fold { half_extents: half },
+            gate,
+        ))
+        .id();
+    let pen = Pen::new(
+        FoldInfo {
+            center: at,
+            yaw: 0.0,
+            half,
+        },
+        Some(&gate),
+    );
+    let mut wall = |min: Vec2, max: Vec2| {
+        let c = (min + max) * 0.5;
+        a.world.spawn((
+            Transform::from_translation(at + DVec3::new(c.x as f64, 0.6, c.y as f64)),
+            Collider::cuboid(Vec3::new((max.x - min.x) * 0.5, 0.6, (max.y - min.y) * 0.5)),
+        ));
+    };
+    // Each wall, with the gate's gap left in the one it is on.
+    let t = 0.25;
+    let g = pen.gate;
+    let w = pen.width * 0.5;
+    for (min, max, on) in [
+        (
+            Vec2::new(-half.x - t, -half.y - t),
+            Vec2::new(half.x + t, -half.y + t),
+            g.y <= -half.y + 0.01,
+        ),
+        (
+            Vec2::new(-half.x - t, half.y - t),
+            Vec2::new(half.x + t, half.y + t),
+            g.y >= half.y - 0.01,
+        ),
+        (
+            Vec2::new(-half.x - t, -half.y),
+            Vec2::new(-half.x + t, half.y),
+            g.x <= -half.x + 0.01,
+        ),
+        (
+            Vec2::new(half.x - t, -half.y),
+            Vec2::new(half.x + t, half.y),
+            g.x >= half.x - 0.01,
+        ),
+    ] {
+        if !on {
+            wall(min, max);
+        } else if pen.out.x == 0.0 {
+            wall(min, Vec2::new(g.x - w, max.y));
+            wall(Vec2::new(g.x + w, min.y), max);
+        } else {
+            wall(min, Vec2::new(max.x, g.y - w));
+            wall(Vec2::new(min.x, g.y + w), max);
+        }
+    }
+    (f, pen)
+}
+
+/// Seconds the dog spent in the fold's walls (anywhere in them but the gate's gap).
+fn dog_in_walls(pen: &Pen, d: DVec3) -> f32 {
+    let (_, side) = pen.from_gate(d);
+    if pen.holds(d, -0.3) && side.abs() > pen.width * 0.5 {
+        1.0 / 60.0
+    } else {
+        0.0
+    }
+}
+
+/// Seconds the dog spent running round the flock straight at the fold's walls (its way to
+/// where it runs cutting through them).
+fn aimed_through(pen: &Pen, a: &App, dog: Entity) -> f32 {
+    let d = a.world.get::<Transform>(dog).unwrap().translation;
+    a.world.get::<Drove>(dog).map_or(0.0, |o| {
+        if matches!(o.mode, DriveMode::Flank | DriveMode::Collect) && pen.crosses(d, o.to, 0.0) {
+            1.0 / 60.0
+        } else {
+            0.0
+        }
+    })
+}
+
+#[test]
+fn the_dog_runs_round_a_walled_fold_to_take_the_flock_out() {
+    // The gate in the north wall, east of its middle; the pasture north; the dog waiting west
+    // of the gate. Out of the gate the flock goes east, and the dog must run round it, wide
+    // of the fold.
+    let mut a = app();
+    let (f, pen) = walled_fold(
+        &mut a,
+        FoldGate {
+            at: Vec2::new(2.0, 5.25),
+            width: 3.2,
+        },
+    );
+    clock(&mut a, 7.1);
+    let sheep: Vec<Entity> = (0..16u32)
+        .map(|i| {
+            let local = Vec2::new(-3.0 + (i % 4) as f32 * 2.0, -3.0 + (i / 4) as f32 * 2.0);
+            let mut animal = Animal::new(Species::Sheep);
+            animal.range = 3.0;
+            animal.home = Some(pen.fold.center);
+            a.world
+                .spawn((
+                    Transform::from_translation(pen.fold.at(local)),
+                    animal,
+                    Herd(FLOCK),
+                    Folded(f),
+                ))
+                .id()
+        })
+        .collect();
+    let pasture = Vec2::new(7.0, 30.0);
+    let dog = a
+        .world
+        .spawn((
+            Transform::from_translation(pen.fold.at(Vec2::new(-1.4, 6.5))),
+            Animal::new(Species::Dog),
+            FoldDog::new(f, pasture),
+        ))
+        .id();
+    let mut last = spots(&a, &sheep);
+    let (mut bad, mut dog_in, mut out_at, mut started) = (0, 0.0f32, None, false);
+    for frame in 0..60 * 240 {
+        a.update();
+        let now = spots(&a, &sheep);
+        bad += through_walls(&pen, &mut last, &now);
+        dog_in += dog_in_walls(&pen, a.world.get::<Transform>(dog).unwrap().translation);
+        dog_in += aimed_through(&pen, &a, dog);
+        let droving = a.world.get::<Drove>(dog).is_some();
+        started |= droving;
+        if started && !droving {
+            out_at = Some(frame as f32 / 60.0);
+            break;
+        }
+    }
+    let p = spots(&a, &sheep);
+    let from_pasture = (middle(&p) - pen.fold.at(pasture)).length();
+    eprintln!(
+        "out after {out_at:?} s, {bad} over a wall, middle {from_pasture:.1} m from pasture; the \
+         dog {dog_in:.1} s in the walls"
+    );
+    assert_eq!(
+        dog_in, 0.0,
+        "the dog goes round the fold, not into its walls"
+    );
+    assert!(out_at.is_some(), "the drove ended");
+    assert_eq!(bad, 0, "all out through the gate");
+    assert!(from_pasture < 14.0, "at pasture: {from_pasture:.1} m off");
+}
+
+#[test]
+fn the_dog_runs_round_a_walled_fold_to_fetch_a_flock_behind_it() {
+    let mut a = app();
+    // The gate on the west wall; the flock out behind the fold to the east, the dog by the
+    // gate: the short way round the flock runs through the fold.
+    let (f, pen) = walled_fold(
+        &mut a,
+        FoldGate {
+            at: Vec2::new(-7.0, 0.0),
+            width: 2.6,
+        },
+    );
+    clock(&mut a, 19.7);
+    let sheep: Vec<Entity> = (0..12u32)
+        .map(|i| {
+            let local = Vec2::new(16.0 + (i % 3) as f32 * 1.6, (i / 3) as f32 * 1.6 - 2.4);
+            let mut animal = Animal::new(Species::Sheep);
+            animal.range = 18.0;
+            a.world
+                .spawn((
+                    Transform::from_translation(pen.fold.at(local)),
+                    animal,
+                    Herd(FLOCK),
+                ))
+                .id()
+        })
+        .collect();
+    let dog = a
+        .world
+        .spawn((
+            Transform::from_translation(pen.fold.at(Vec2::new(-9.5, 0.5))),
+            Animal::new(Species::Dog),
+            FoldDog {
+                out: true,
+                flock: Some(FLOCK),
+                ..FoldDog::new(f, Vec2::new(16.0, 0.0))
+            },
+        ))
+        .id();
+    let mut last = spots(&a, &sheep);
+    let (mut bad, mut dog_in, mut penned_at) = (0, 0.0f32, None);
+    for frame in 0..60 * 300 {
+        a.update();
+        let now = spots(&a, &sheep);
+        bad += through_walls(&pen, &mut last, &now);
+        dog_in += dog_in_walls(&pen, a.world.get::<Transform>(dog).unwrap().translation);
+        dog_in += aimed_through(&pen, &a, dog);
+        if a.world.get::<Drove>(dog).is_none() && frame > 10 {
+            penned_at = Some(frame as f32 / 60.0);
+            break;
+        }
+    }
+    let inside = spots(&a, &sheep)
+        .iter()
+        .filter(|q| pen.holds(**q, 0.0))
+        .count();
+    eprintln!(
+        "penned after {penned_at:?} s: {inside} of {} in, {bad} over a wall; the dog {dog_in:.1} s \
+         in the walls",
+        sheep.len()
+    );
+    assert_eq!(
+        dog_in, 0.0,
+        "the dog goes round the fold, not into its walls"
+    );
+    assert!(penned_at.is_some(), "the drove ended: {inside} in");
+    assert_eq!(inside, sheep.len(), "every sheep in the fold");
+    assert_eq!(bad, 0, "all in through the gate");
 }
