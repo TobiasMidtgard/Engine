@@ -1473,6 +1473,7 @@ const CURL_FULL_SLOPE: f32 = 0.14;
 const CURL_STANDS: f32 = 0.85;
 const CURL_MOST_M: f32 = 3.0;
 const CURL_BACK_M: f32 = 1.4;
+const CURL_TOE_M: f32 = 0.4;
 const CURL_PEAK: f32 = 0.3;
 const CURL_LIP_FROM: f32 = 0.09;
 const CURL_LIP_FULL: f32 = 0.2;
@@ -1511,7 +1512,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let d = f.z / f.w;
     let whole = max(e.y, 1e-3);
     let long = clamp(e.z, 0.1, CURL_MOST_M);
-    if (d <= 0.0 || d >= long + CURL_BACK_M) { return out; }
+    if (d <= -CURL_TOE_M || d >= long + CURL_BACK_M) { return out; }
     let slope = 0.76 * whole / long;
     let stand = smoothstep(CURL_FROM_SLOPE, CURL_FULL_SLOPE, slope);
     if (stand <= 0.0) { return out; }
@@ -1525,6 +1526,14 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     if (wall <= 0.0) { return out; }
     let thrown = smoothstep(CURL_LIP_FROM, CURL_LIP_FULL, slope + 0.05 * uneven);
     let fallen = smoothstep(0.05, 0.6, age + old) * thrown;
+    let clear = 1.0 - smoothstep(0.3, 0.7, age + old);
+    // Just ahead of the foot nothing moves, but the water is clear there too (the first
+    // step of the mesh up the wall is steep, and steep water in the swash is drawn white:
+    // a white strip with a saw's teeth lay along the wall's foot).
+    if (d <= 0.0) {
+        out.glass = wall * far * clear * smoothstep(-CURL_TOE_M, -0.4 * CURL_TOE_M, d);
+        return out;
+    }
     // Up the face: 0 at the foot, 1 at the crest; and behind the crest, 0 to 1 where the
     // front ends.
     let u = min(d / long, 1.0);
@@ -1567,13 +1576,13 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     lift -= shift.y;
     out.push = vec3<f32>(dir.x * along, lift, dir.y * along) * wall;
     out.wall = wall;
-    let on = smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(0.1, 0.6, back)) * wall * far;
-    let clear = 1.0 - smoothstep(0.3, 0.7, age + old);
+    let on = (1.0 - smoothstep(0.1, 0.6, back)) * wall * far;
     // The lip's edge is white from the moment it is thrown; as it falls the white comes
     // down the face from the crest to the foot, ragged along its lower edge.
     let feather = value_noise2(wp * 3.0 + vec2<f32>(t * 0.8, 1.7));
     let curtain = select(0.0, smoothstep(0.0, 0.2, u - 1.0 + 1.3 * fallen + 0.2 * (feather - 0.5)), on_face) * step(0.01, fallen);
-    out.lip = on * max(0.8 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.7, 1.0, sheet) * (0.5 + feather), curtain) * holds;
+    let edge = select(smoothstep(0.8, 1.0, even), smoothstep(0.7, 1.0, sheet), on_face);
+    out.lip = on * max(0.8 * smoothstep(0.3, 1.0, thrown) * edge * (0.5 + feather), curtain) * holds;
     out.glass = on * clear;
     out.thin = on * (0.3 + 0.7 * max(u * head, sheet)) * (0.4 + 0.6 * clear);
     return out;
@@ -2713,6 +2722,9 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         let flow = swash_flow(in.rest);
         let run = length(flow.xy);
         if (in.tumble.z > 0.0) { tumbling = saturate(in.tumble.z / TUMBLE_FULL_M); }
+        // (The white of a curling wave's lip is froth as deep as a tumbling front's, and lit like it:
+        // as a film of foam on the face, with the sun behind the wave, it was a wall of wet concrete.)
+        tumbling = max(tumbling, saturate(in.curl.y));
         face_pixel = pixel;
         froth_shift = -in.tumble.xy - flow.xy / max(run, TUMBLE_FROM_MS) * FACE_UNFOLD * in.tumble.z;
         // The wind's fine ripples ride it too, flattening out only in the last few centimeters.
