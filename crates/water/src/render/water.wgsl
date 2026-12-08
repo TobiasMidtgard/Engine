@@ -1486,6 +1486,15 @@ const CURL_ROLLS_FROM_M: f32 = 1.4;
 const CURL_ROLLS_FULL_M: f32 = 0.8;
 // How much more of the sun comes through a curling wave than through a sea wave's crest.
 const CURL_GLOW: f32 = 4.0;
+// How much of the face's length a point `x` of it up the face (1 at the crest, more behind
+// it) is drawn nearer the foot: its own share up the face, all of it behind the crest, and
+// rounded between over a fifth each way (drawn to a sharp edge, the crest's top lay as a
+// ribbon of sky along the wave).
+fn curl_stood(x: f32) -> f32 {
+    let r = 0.2;
+    let m = clamp(x, 1.0 - r, 1.0 + r) - (1.0 - r);
+    return min(x, 1.0 - r) + m - m * m / (4.0 * r);
+}
 fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> Curl {
     var out = Curl(vec3<f32>(0.0), 0.0, 0.0, 0.0, 0.0);
     if (sw.w <= 0.0 || sw.depth < TUMBLE_FROM_M) { return out; }
@@ -1521,23 +1530,30 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let back = saturate((d - long) / CURL_BACK_M);
     let eased = 1.0 - back * back * (3.0 - 2.0 * back);
     let stands = CURL_STANDS * far;
-    var along = stands * min(d, long) * eased;
+    let stood = curl_stood(d / long);
+    let crest_stood = curl_stood(1.0);
+    var along = stands * long * stood * eased;
     let head = 1.0 - smoothstep(0.0, 0.45, back);
     var lift = CURL_PEAK * whole * smoothstep(0.4, 1.0, u) * head * far;
     // The lip is the sheet of water just behind the crest (`CURL_LIP_M` of it as the cells
     // have it, `sheet_m` as drawn), bent over forward about the line where it begins and
     // drawn out ahead: `along_sheet` runs from 0 there to 1 at its edge, the crest. The top
-    // of the face follows the edge.
+    // of the face follows the edge. While the wave only steepens the lip stands out ahead
+    // near the crest's height; it bends down as the wave breaks.
     let lip_back = CURL_LIP_M / CURL_BACK_M;
-    let sheet_m = CURL_LIP_M + stands * long * lip_back * lip_back * (3.0 - 2.0 * lip_back);
-    let behind_crest = d - long + stands * long * (1.0 - eased);
-    let over = (0.45 * thrown + 0.55 * fallen) * holds;
+    let sheet_m = CURL_LIP_M + stands * long * (crest_stood - curl_stood(1.0 + CURL_LIP_M / long) * (1.0 - lip_back * lip_back * (3.0 - 2.0 * lip_back)));
+    let behind_crest = d - long + stands * long * (crest_stood - stood * eased);
+    let bends = (0.2 * thrown + 0.8 * fallen) * holds;
+    let throws = (0.5 * thrown + 0.5 * fallen) * holds;
     let on_face = d <= long;
-    let along_sheet = select(saturate(1.0 - behind_crest / sheet_m), 1.0, on_face);
-    let bend = max(CURL_OVER * over * along_sheet, 1e-3);
+    let even = select(saturate(1.0 - behind_crest / sheet_m), 1.0, on_face);
+    // (The points nearest the edge move as one: where each went by its own distance from
+    // it, the edge was a saw's, a tooth to each step of the mesh.)
+    let along_sheet = mix(even, 1.0 - (1.0 - even) * (1.0 - even), saturate(throws * 4.0));
+    let bend = max(CURL_OVER * bends * along_sheet, 1e-3);
     let reach = along_sheet * sheet_m;
     var shift = vec2<f32>(
-        reach * (sin(bend) / bend - 1.0) + CURL_THROW * whole * over * along_sheet * along_sheet,
+        reach * sin(bend) / bend - even * sheet_m + CURL_THROW * whole * throws * along_sheet * along_sheet,
         min(reach * (1.0 - cos(bend)) / bend, 1.1 * whole),
     );
     let sheet = select(along_sheet, smoothstep(0.55, 1.0, u), on_face);
@@ -1550,7 +1566,8 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let on = smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(0.1, 0.6, back)) * wall * far;
     let clear = 1.0 - smoothstep(0.3, 0.7, age + old);
     // The lip's edge is white from the moment it is thrown, the whole of it once it lands.
-    out.lip = on * (0.5 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.8, 1.0, sheet) + fallen * fallen * smoothstep(0.15, 0.5, sheet)) * holds;
+    let feather = value_noise2(wp * 3.0 + vec2<f32>(t * 0.8, 1.7));
+    out.lip = on * (0.8 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.7, 1.0, sheet) * (0.5 + feather) + fallen * fallen * smoothstep(0.15, 0.5, sheet)) * holds;
     out.glass = on * clear;
     out.thin = on * (0.3 + 0.7 * max(u * head, sheet)) * (0.4 + 0.6 * clear);
     return out;
