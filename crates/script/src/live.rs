@@ -382,29 +382,20 @@ fn bare(path: &str) -> String {
 /// Whether a conversation under `root` starts quest `quest` (`<<quest start id>>`): a player
 /// is offered it by someone, so a live run leaves it to that conversation to start.
 pub(crate) fn offered_in_talk(root: &std::path::Path, quest: &str) -> bool {
-    fn walk(dir: &std::path::Path, want: &str, depth: u32) -> bool {
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return false;
-        };
-        rd.flatten().any(|e| {
-            let p = e.path();
-            if p.is_dir() {
-                depth < 6 && walk(&p, want, depth + 1)
-            } else {
-                p.extension().is_some_and(|x| x == "yarn")
-                    && std::fs::read_to_string(&p).is_ok_and(|t| {
-                        t.lines().any(|l| {
-                            l.split("<<").skip(1).any(|c| {
-                                let c = c.split(">>").next().unwrap_or("");
-                                let w: Vec<&str> = c.split_whitespace().collect();
-                                w.len() == 3 && w[0] == "quest" && w[1] == "start" && w[2] == want
-                            })
-                        })
+    // Every layer's dialogue, merged ([`crate::mods`]): a mod may offer it.
+    crate::story::find_files(root, "dialogue", "yarn")
+        .iter()
+        .any(|f| {
+            crate::mods::read(root, f).is_ok_and(|t| {
+                t.lines().any(|l| {
+                    l.split("<<").skip(1).any(|c| {
+                        let c = c.split(">>").next().unwrap_or("");
+                        let w: Vec<&str> = c.split_whitespace().collect();
+                        w.len() == 3 && w[0] == "quest" && w[1] == "start" && w[2] == quest
                     })
-            }
+                })
+            })
         })
-    }
-    walk(&root.join("dialogue"), quest, 0)
 }
 
 /// Begins playing `moves` of quest `quest` live (from its start when `restart`). A quest that
@@ -1082,7 +1073,7 @@ fn yarn<'a>(world: &World, run: &'a mut LiveRun, path: &str) -> Option<&'a Compi
         } else {
             format!("{path}.yarn")
         };
-        let text = std::fs::read_to_string(root.join(&file)).ok()?;
+        let text = crate::mods::read(&root, &file).ok()?;
         run.yarn
             .insert(path.into(), crate::story::compile_yarn(&text, &file));
     }

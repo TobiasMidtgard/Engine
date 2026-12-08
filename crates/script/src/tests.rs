@@ -10626,3 +10626,395 @@ fn the_journal_is_shown_in_the_language_chosen() {
         "{q:#}"
     );
 }
+
+// ------------------------------------------------------------------------------- mods
+
+/// A mod's `dialogue/inn.yarn`: the greeting node rewritten (its own line, the rat's answer
+/// changed), and a node of its own.
+const KINDER_INN: &str = r#"title: Start
+---
+Innkeeper: Welcome back, {$name}. Your room is ready. #line:b0000001
+-> Ask about the rat #line:a0000004
+    Innkeeper: Gone. A cat moved in. #line:b0000002
+-> Leave #line:a0000006
+===
+title: Rumours
+---
+Innkeeper: They say the ferry runs again. #line:b0000003
+===
+"#;
+
+/// The lines a conversation says before its first choice (`node`: its start).
+fn lines_of(app: &mut App, path: &str, node: Option<&str>) -> Vec<String> {
+    let mut args = json!({"path": path, "headless": true});
+    if let Some(n) = node {
+        args["node"] = json!(n);
+    }
+    let id = call_api(&mut app.world, "story.start", args).unwrap_or_else(|e| panic!("{e}"))["id"]
+        .as_u64()
+        .unwrap();
+    let now = story_last(app, id);
+    call_api(&mut app.world, "story.stop", json!({"id": id})).ok();
+    now["lines"]
+        .as_array()
+        .unwrap_or(&Vec::new())
+        .iter()
+        .map(|l| l["text"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+/// A plugins folder with `load_order.txt` and each mod's story files (`mod/path`).
+fn plugins(order: &str, files: &[(&str, &str)]) -> Folder {
+    let p = Folder::new();
+    p.write("load_order.txt", order);
+    for (path, text) in files {
+        p.write(path, text);
+    }
+    p
+}
+
+fn mods_status(app: &mut App, plugins: &Folder) -> Value {
+    call_api(
+        &mut app.world,
+        "story.mods",
+        json!({"plugins": plugins.0.display().to_string()}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// A mod's story laid over the game's in load order: its node replaces the game's node of that
+/// title and a node of its own is added, a file of its own joins the game's, and switched off in
+/// the load order it's gone again.
+#[test]
+fn a_mod_changes_a_conversation_by_node_and_adds_its_own() {
+    let folder = Folder::new();
+    folder.write("dialogue/inn.yarn", INN_YARN);
+    let mods = plugins(
+        "# The mods, last loaded wins\nkinder_inn.json\n",
+        &[
+            ("kinder_inn.json", "[]"),
+            ("kinder_inn/dialogue/inn.yarn", KINDER_INN),
+            (
+                "kinder_inn/dialogue/miller.yarn",
+                "title: Start\n---\nMiller: Everyone owes me.\n-> Leave\n===\n",
+            ),
+        ],
+    );
+    let mut app = app_in(&folder.0);
+    app.update_n(1);
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"name": "Ada", "debt": 1}}),
+    )
+    .unwrap();
+    assert_eq!(
+        lines_of(&mut app, "dialogue/inn", None),
+        vec![
+            "Welcome to the Drowned Lamp, Ada.",
+            "You owe me 1 mark.",
+            "The rat is still in the cellar."
+        ],
+        "no mods yet"
+    );
+    let r = mods_status(&mut app, &mods);
+    assert_eq!(
+        r["load_order"],
+        json!([{"name": "kinder_inn", "on": true, "story": true,
+                "dir": mods.0.join("kinder_inn").display().to_string()}]),
+        "{r:#}"
+    );
+    let m = &r["mods"][0];
+    assert_eq!(m["adds"], json!(["dialogue/miller.yarn"]), "{r:#}");
+    assert_eq!(
+        m["changes"],
+        json!([
+            {"file": "dialogue/inn.yarn", "key": "Start", "kind": "changes"},
+            {"file": "dialogue/inn.yarn", "key": "Rumours", "kind": "adds"},
+        ]),
+        "{r:#}"
+    );
+    assert_eq!(r["conflicts"], json!([]));
+    assert_eq!(
+        lines_of(&mut app, "dialogue/inn", None),
+        vec!["Welcome back, Ada. Your room is ready."]
+    );
+    assert_eq!(
+        lines_of(&mut app, "dialogue/inn", Some("Rumours")),
+        vec!["They say the ferry runs again."]
+    );
+    assert_eq!(
+        lines_of(&mut app, "dialogue/miller", None),
+        vec!["Everyone owes me."]
+    );
+    assert_eq!(
+        crate::story::find_files(&folder.0, "dialogue", "yarn"),
+        vec!["dialogue/inn.yarn", "dialogue/miller.yarn"]
+    );
+    // The line table reads the mod's lines too.
+    let (rows, problems) = crate::lines::line_table(&folder.0, None);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(rows.iter().any(|r| r.id == "b0000003"));
+    // Switched off in the load order: the game's own again, without asking.
+    mods.write("load_order.txt", "# kinder_inn.json\n");
+    app.update_n(30);
+    assert_eq!(
+        lines_of(&mut app, "dialogue/inn", None)[0],
+        "Welcome to the Drowned Lamp, Ada."
+    );
+    assert_eq!(
+        crate::story::find_files(&folder.0, "dialogue", "yarn"),
+        vec!["dialogue/inn.yarn"]
+    );
+    let r = mods_status(&mut app, &mods);
+    assert_eq!(r["load_order"][0]["on"], json!(false), "{r:#}");
+    assert_eq!(r["mods"], json!([]), "{r:#}");
+    assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// A mod changes a quest field by field and its stages by id (one changed, one added); a later
+/// mod takes the added stage out again, so the report names the winner and the one overridden.
+#[test]
+fn a_mods_quest_changes_merge_by_field_and_stage() {
+    let folder = Folder::new();
+    folder.write("quests/errand.quest", REPORT_QUEST);
+    let mods = plugins(
+        "longer_errand.json\n# short_errand.json\n",
+        &[
+            (
+                "longer_errand/quests/errand.quest",
+                r#"{"title": "A Longer Errand", "stages": [
+                {"id": "a", "next": [{"to": "c", "when": "$went"}]},
+                {"id": "c", "next": [{"to": "b", "when": "$back"}],
+                 "objectives": [{"text": "Come back", "done_when": "$back"}]}
+            ]}"#,
+            ),
+            (
+                "short_errand/quests/errand.quest",
+                r#"{"stages": [{"id": "c", "delete": true},
+                           {"id": "a", "next": [{"to": "b", "when": "$went"}]}]}"#,
+            ),
+        ],
+    );
+    let mut app = app_in(&folder.0);
+    app.update_n(1);
+    let r = mods_status(&mut app, &mods);
+    app.update_n(20);
+    let def = |app: &App| {
+        let book = app.world.resource::<crate::story::QuestBook>();
+        assert!(book.problems.is_empty(), "{:?}", book.problems);
+        book.def("errand").unwrap().clone()
+    };
+    let d = def(&app);
+    assert_eq!(d.title, "A Longer Errand");
+    assert_eq!(
+        d.stages.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        vec!["a", "b", "c"]
+    );
+    assert_eq!(
+        d.stages[0].objectives[0].text, "Go",
+        "a field it didn't change is kept"
+    );
+    assert_eq!(d.stages[0].next[0].to, vec!["c"]);
+    assert_eq!(
+        r["mods"][0]["changes"],
+        json!([
+            {"file": "quests/errand.quest", "key": "stages.a.next", "kind": "changes"},
+            {"file": "quests/errand.quest", "key": "stages.c", "kind": "adds"},
+            {"file": "quests/errand.quest", "key": "title", "kind": "changes"},
+        ]),
+        "{r:#}"
+    );
+    // The second mod on: the stage it takes out is gone, and its change wins.
+    mods.write("load_order.txt", "longer_errand.json\nshort_errand.json\n");
+    let r = mods_status(&mut app, &mods);
+    app.update_n(20);
+    let d = def(&app);
+    assert_eq!(
+        d.stages.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        vec!["a", "b"]
+    );
+    assert_eq!(d.stages[0].next[0].to, vec!["b"]);
+    assert_eq!(
+        r["mods"][1]["changes"],
+        json!([
+            {"file": "quests/errand.quest", "key": "stages.c", "kind": "deletes"},
+            {"file": "quests/errand.quest", "key": "stages.a.next", "kind": "reverts"},
+        ]),
+        "{r:#}"
+    );
+    assert_eq!(
+        r["conflicts"],
+        json!([
+            {"file": "quests/errand.quest", "key": "stages.a.next",
+             "winner": "short_errand", "overridden": ["longer_errand"]},
+            {"file": "quests/errand.quest", "key": "stages.c",
+             "winner": "short_errand", "overridden": ["longer_errand"]},
+        ]),
+        "{r:#}"
+    );
+}
+
+/// Two mods changing one node: the last loaded wins and the other is named as overridden; a
+/// mod whose node is the same as what it replaces is "same" (and no conflict), and one that puts
+/// back the game's own after others changed it is "reverts" (Oblivion's unclean edits).
+#[test]
+fn mods_changing_one_node_name_the_winner_and_the_same_and_the_reverted() {
+    let folder = Folder::new();
+    folder.write("dialogue/inn.yarn", INN_YARN);
+    let greet = |line: &str| format!("title: Start\n---\nInnkeeper: {line}\n===\n");
+    let mods = plugins(
+        "a.json\nb.json\nsame.json\nback.json\n",
+        &[
+            ("a/dialogue/inn.yarn", &greet("From a.")),
+            ("b/dialogue/inn.yarn", &greet("From b.")),
+            // The same as b's, spaced differently.
+            (
+                "same/dialogue/inn.yarn",
+                "title: Start\n---\n  Innkeeper: From b.\n\n===\n",
+            ),
+            ("back/dialogue/inn.yarn", INN_YARN),
+        ],
+    );
+    let mut app = app_in(&folder.0);
+    app.update_n(1);
+    let r = mods_status(&mut app, &mods);
+    let kinds: Vec<Value> = r["mods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| json!([m["name"], m["changes"][0]["kind"]]))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            json!(["a", "changes"]),
+            json!(["b", "changes"]),
+            json!(["same", "same"]),
+            json!(["back", "reverts"]),
+        ],
+        "{r:#}"
+    );
+    assert_eq!(
+        r["conflicts"],
+        json!([{"file": "dialogue/inn.yarn", "key": "Start",
+                "winner": "back", "overridden": ["a", "b"]}]),
+        "{r:#}"
+    );
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"name": "Ada", "debt": 2}}),
+    )
+    .unwrap();
+    assert_eq!(
+        lines_of(&mut app, "dialogue/inn", None)[0],
+        "Welcome to the Drowned Lamp, Ada."
+    );
+}
+
+/// A mod's translation rows change the table by line id: the conversation shows them, and
+/// writing the game's table keeps the game's own rows.
+#[test]
+fn a_mods_translation_rows_change_the_table_by_line_id() {
+    use crate::translate::{load_rows, read_table, table_csv};
+    let folder = Folder::new();
+    folder.write("dialogue/inn.yarn", INN_YARN);
+    folder.write("strings/de.csv", &inn_german());
+    let mut row = read_table(&inn_german())
+        .unwrap()
+        .into_iter()
+        .find(|r| r.id == "a0000003")
+        .unwrap();
+    row.text = "Die Ratte ist noch im Keller.".into();
+    let mods = plugins(
+        "german_fix.json\n",
+        &[("german_fix/strings/de.csv", &table_csv(&[row]))],
+    );
+    let mut app = app_in(&folder.0);
+    app.update_n(1);
+    let r = mods_status(&mut app, &mods);
+    assert_eq!(
+        r["mods"][0]["changes"],
+        json!([{"file": "strings/de.csv", "key": "a0000003", "kind": "changes"}]),
+        "{r:#}"
+    );
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"name": "Ada", "debt": 1}}),
+    )
+    .unwrap();
+    call_api(&mut app.world, "story.language", json!({"lang": "de"})).unwrap();
+    app.update_n(2);
+    assert_eq!(
+        lines_of(&mut app, "dialogue/inn", None)[2],
+        "Die Ratte ist noch im Keller."
+    );
+    assert_eq!(load_rows(&folder.0, "de").unwrap().len(), 6);
+    call_api(
+        &mut app.world,
+        "story.strings",
+        json!({"lang": "de", "write": true}),
+    )
+    .unwrap();
+    let own = std::fs::read_to_string(folder.0.join("strings/de.csv")).unwrap();
+    assert!(own.contains("Die Ratte ist im Keller."), "{own}");
+    assert!(!own.contains("noch"), "{own}");
+}
+
+/// The merges themselves: a `mod: delete` node, places by id from a bare list, a broken mod
+/// file reported and skipped, anything else replaced whole.
+#[test]
+fn story_files_merge_by_what_they_hold() {
+    use crate::mods::merge;
+    let game = |t: &str| ("game".to_string(), t.to_string());
+    let m = |n: &str, t: &str| (n.to_string(), t.to_string());
+    let y = merge(
+        "dialogue/x.yarn",
+        &[
+            game("title: A\n---\nX: a\n===\ntitle: B\n---\nX: b\n==="),
+            m(
+                "cut",
+                "title: A\nmod: delete\n---\n===\ntitle: C\n---\nX: c\n===\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        y.text,
+        "title: B\n---\nX: b\n===\ntitle: C\n---\nX: c\n===\n"
+    );
+    assert_eq!(
+        y.changes
+            .iter()
+            .map(|c| (c.key.as_str(), c.kind))
+            .collect::<Vec<_>>(),
+        vec![("A", "deletes"), ("C", "adds")]
+    );
+    let p = merge(
+        "places/town.places",
+        &[
+            game("// the town\n[{\"id\": \"well\", \"name\": \"the well\", \"radius\": 2}]"),
+            m(
+                "wells",
+                r#"{"places": [{"id": "well", "radius": 4}, {"id": "pump", "name": "the pump"}]}"#,
+            ),
+            m("broken", "{ not json"),
+        ],
+    );
+    let v: Value = serde_json::from_str(&p.text).unwrap();
+    assert_eq!(
+        v,
+        json!({"places": [{"id": "well", "name": "the well", "radius": 4},
+                          {"id": "pump", "name": "the pump"}]})
+    );
+    assert_eq!(p.errors.len(), 1);
+    assert!(
+        p.errors[0].starts_with("broken: places/town.places:"),
+        "{:?}",
+        p.errors
+    );
+    let s = merge("scripts/a.luau", &[game("return 1"), m("x", "return 2")]);
+    assert_eq!(s.text, "return 2");
+    assert_eq!(s.changes[0].kind, "changes");
+}

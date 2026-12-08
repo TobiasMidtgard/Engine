@@ -38,7 +38,7 @@
     { "id": "tavern.door", "name": "the tavern door", "kind": "door", "region": "the Valley", "at": [71.5, 2.5, 65.3], "radius": 2 },
     { "id": "tavern.back", "name": "behind the tavern", "kind": "yard", "region": "the Valley", "at": [72.2, 0, 75.4], "radius": 3.5 },
     { "id": "tavern.common", "name": "the common room", "kind": "room", "region": "the Valley", "at": [72.5, 2.5, 70], "radius": 5, "height": 1.5 },
-    { "id": "tavern.hearth", "name": "the hearth", "kind": "hearth", "region": "the Valley", "at": [69.4, 2.5, 70], "radius": 1.5, "height": 1.5 },
+    { "id": "tavern.hearth", "name": "the hearth", "kind": "hearth", "region": "the Valley", "at": [70.0, 2.5, 70.0], "radius": 1.5, "height": 1.5 },
     { "id": "tavern.kitchen", "name": "the kitchen", "kind": "room", "region": "the Valley", "at": [79.4, 2.5, 70], "radius": 2.5, "height": 1.5 },
     { "id": "tavern.rooms", "name": "the rooms upstairs", "kind": "room", "region": "the Valley", "at": [75, 5.5, 69], "radius": 5, "height": 1.5 },
     { "id": "tavern.cellar", "name": "the tavern cellar", "kind": "cellar", "region": "the Valley", "at": [76, 0, 70], "radius": 4, "height": 1.5 },

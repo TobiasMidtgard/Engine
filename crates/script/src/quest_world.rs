@@ -22,7 +22,7 @@ use engine_world::{Died, GameClock, Indoors, Interact, Interactable};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
-use crate::story::{Problem, QuestBook, QuestDef, QuestState, StoryFacts, find_files, stamp};
+use crate::story::{Problem, QuestBook, QuestDef, QuestState, StoryFacts, find_files};
 
 /// Where place files live in the scripts folder.
 pub const PLACE_FOLDER: &str = "places";
@@ -269,7 +269,7 @@ impl StoryWorld {
         let files = find_files(root, PLACE_FOLDER, "places");
         let stamps: Vec<_> = files
             .iter()
-            .map(|f| (f.clone(), stamp(&root.join(f))))
+            .map(|f| (f.clone(), crate::mods::stamp(root, f)))
             .collect();
         if self.loaded && stamps == self.stamps {
             return;
@@ -280,7 +280,7 @@ impl StoryWorld {
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
-            let text: String = std::fs::read_to_string(root.join(&f))
+            let text: String = crate::mods::read(root, &f)
                 .unwrap_or_default()
                 .lines()
                 .map(|l| {

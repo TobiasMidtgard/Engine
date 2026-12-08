@@ -186,7 +186,7 @@ pub struct PropsReader {
 /// waiting. Otherwise it starts making one and says no; ask again next frame.
 pub(crate) fn ready(world: &mut World, path: &str) -> bool {
     let path = normalize(path);
-    let stamp = file_stamp(&crate::scripts_root(world).join(&path));
+    let stamp = file_stamp(&crate::mods::real_path(&crate::scripts_root(world), &path));
     let in_play = !world
         .get_resource::<engine_core::prelude::Time>()
         .is_none_or(|t| matches!(t.source(), engine_core::time::TimeSource::Manual { .. }));
@@ -249,7 +249,7 @@ pub fn of(world: &mut World, path: &str) -> Result<Vec<Prop>, String> {
 /// Everything `path`'s class declares: props, signals and methods.
 pub fn declared(world: &mut World, path: &str) -> Result<Declared, String> {
     let path = normalize(path);
-    let full = crate::scripts_root(world).join(&path);
+    let full = crate::mods::real_path(&crate::scripts_root(world), &path);
     let stamp = file_stamp(&full);
     if let Some((s, declared)) = world
         .get_resource::<PropsReader>()
@@ -275,8 +275,8 @@ fn file_stamp(path: &Path) -> Stamp {
 /// class's `props`, `signals` and methods.
 fn read(world: &mut World, path: &str) -> Result<Declared, String> {
     let root = crate::scripts_root(world);
-    let source =
-        std::fs::read_to_string(root.join(path)).map_err(|e| format!("can't read {path}: {e}"))?;
+    let source = std::fs::read_to_string(crate::mods::real_path(&root, path))
+        .map_err(|e| format!("can't read {path}: {e}"))?;
     let source = crate::runtime::runnable(path, source)?;
     let settings = world
         .get_resource::<crate::ScriptSettings>()

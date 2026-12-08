@@ -1626,11 +1626,6 @@ pub struct DialogueFiles {
     pub version: u64,
 }
 
-pub(crate) fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
-    let m = std::fs::metadata(path).ok()?;
-    Some((m.modified().ok()?, m.len()))
-}
-
 /// `dialogue/keeper` -> `dialogue/keeper.yarn`.
 pub fn normalize_yarn(path: &str) -> String {
     let mut p = path.trim().replace('\\', "/");
@@ -1724,11 +1719,11 @@ impl DialogueFiles {
     /// The file at `path` (in `root`), compiled again if it changed on disk.
     pub fn get(&mut self, root: &Path, path: &str) -> Result<&YarnFile, String> {
         let path = normalize_yarn(path);
-        let full = root.join(&path);
-        let now = stamp(&full);
+        // Through the mods' layers: a mod's nodes replace the game's of their titles.
+        let now = crate::mods::stamp(root, &path);
         let fresh = self.map.get(&path).is_some_and(|f| f.stamp == now);
         if !fresh {
-            let text = std::fs::read_to_string(&full)
+            let text = crate::mods::read(root, &path)
                 .map_err(|e| format!("{path}: can't read it ({e})"))?;
             self.version += 1;
             let compiled = compile_yarn(&text, &path);
@@ -1760,27 +1755,10 @@ impl DialogueFiles {
     }
 }
 
-/// Every file with `ext` under `root/folder`, as paths relative to `root`.
+/// Every file with `ext` under `root/folder`, as paths relative to `root`, sorted: the game's
+/// and the mods' laid over it ([`crate::mods`]).
 pub fn find_files(root: &Path, folder: &str, ext: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    fn walk(dir: &Path, root: &Path, ext: &str, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                walk(&p, root, ext, out);
-            } else if p.extension().is_some_and(|x| x == ext)
-                && let Ok(rel) = p.strip_prefix(root)
-            {
-                out.push(rel.to_string_lossy().replace('\\', "/"));
-            }
-        }
-    }
-    walk(&root.join(folder), root, ext, &mut out);
-    out.sort();
-    out
+    crate::mods::files(root, folder, ext)
 }
 
 // ------------------------------------------------------------------------------ quests
@@ -2166,7 +2144,7 @@ impl QuestBook {
         let files = find_files(root, QUEST_FOLDER, "quest");
         let stamps: Vec<_> = files
             .iter()
-            .map(|f| (f.clone(), stamp(&root.join(f))))
+            .map(|f| (f.clone(), crate::mods::stamp(root, f)))
             .collect();
         if stamps == self.stamps && self.version > 0 {
             return;
@@ -2175,7 +2153,8 @@ impl QuestBook {
         self.defs.clear();
         self.problems.clear();
         for f in files {
-            let text = std::fs::read_to_string(root.join(&f)).unwrap_or_default();
+            // A mod's quest changes merge in field by field, its stages by id.
+            let text = crate::mods::read(root, &f).unwrap_or_default();
             match serde_json::from_str::<QuestDef>(&text) {
                 Ok(mut d) => {
                     if d.id.is_empty() {
@@ -3808,6 +3787,8 @@ pub(crate) fn run_story(world: &mut World) {
         .get_resource::<engine_core::prelude::Time>()
         .map(|t| t.elapsed_secs() as f64)
         .unwrap_or(0.0);
+    // The mods' story folders over the game's, from the load order ([`crate::mods`]).
+    crate::mods::refresh(world, now, false);
     let root = crate::scripts_root(world);
     if let Some(mut book) = world.get_resource_mut::<QuestBook>()
         && (now - book.checked >= 0.5 || book.version == 0)

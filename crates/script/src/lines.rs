@@ -141,7 +141,7 @@ pub type LineProblem = (String, u32, String);
 pub fn line_table(root: &Path, file: Option<&str>) -> (Vec<LineRow>, Vec<LineProblem>) {
     let mut all = Vec::new();
     for f in find_files(root, DIALOGUE_FOLDER, "yarn") {
-        let Ok(text) = std::fs::read_to_string(root.join(&f)) else {
+        let Ok(text) = crate::mods::read(root, &f) else {
             continue;
         };
         let c = compile_yarn(&text, &f);
@@ -240,13 +240,16 @@ pub fn tag_lines(root: &Path, file: Option<&str>) -> Result<Vec<(String, usize)>
     let mut taken = HashSet::new();
     let mut texts = Vec::new();
     for f in &files {
-        let text = std::fs::read_to_string(root.join(f)).map_err(|e| format!("{f}: {e}"))?;
-        for l in compile_yarn(&text, f).said {
-            if let Some(id) = tag_value(&l.tags, "line") {
-                taken.insert(id.to_string());
+        // Each layer's own file (the game's, a mod's) is tagged where it is.
+        for (_, path) in crate::mods::sources(root, f) {
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{f}: {e}"))?;
+            for l in compile_yarn(&text, f).said {
+                if let Some(id) = tag_value(&l.tags, "line") {
+                    taken.insert(id.to_string());
+                }
             }
+            texts.push((f.clone(), path, text));
         }
-        texts.push((f.clone(), text));
     }
     let only = file.map(normalize_yarn);
     if let Some(o) = &only
@@ -254,16 +257,19 @@ pub fn tag_lines(root: &Path, file: Option<&str>) -> Result<Vec<(String, usize)>
     {
         return Err(format!("there is no {o} under {DIALOGUE_FOLDER}/"));
     }
-    let mut out = Vec::new();
-    for (f, text) in texts {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (f, path, text) in texts {
         if only.as_ref().is_some_and(|o| *o != f) {
             continue;
         }
         let (new, n) = tag_yarn(&text, &f, &mut taken);
         if n > 0 {
-            std::fs::write(root.join(&f), new).map_err(|e| format!("{f}: {e}"))?;
+            std::fs::write(&path, new).map_err(|e| format!("{f}: {e}"))?;
         }
-        out.push((f, n));
+        match out.last_mut() {
+            Some((g, m)) if *g == f => *m += n,
+            _ => out.push((f, n)),
+        }
     }
     Ok(out)
 }

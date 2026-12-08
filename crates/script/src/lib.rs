@@ -361,6 +361,7 @@ pub mod lines;
 pub mod live;
 pub mod loose_ends;
 mod math;
+pub mod mods;
 mod profiler;
 pub mod props;
 pub mod quest_do;
@@ -711,6 +712,7 @@ impl Plugin for ScriptPlugin {
         sweep::register(app);
         translate::register(app);
         report::register(app);
+        mods::register(app);
         loose_ends::register(app);
     }
 }

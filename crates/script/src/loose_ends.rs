@@ -492,13 +492,13 @@ pub fn loose_ends(root: &Path, game_facts: &[String]) -> Report {
     }
     for f in find_files(root, "", "places") {
         scan.other_text
-            .push_str(&std::fs::read_to_string(root.join(&f)).unwrap_or_default());
+            .push_str(&crate::mods::read(root, &f).unwrap_or_default());
     }
     // Yarn.
     let yarn = find_files(root, DIALOGUE_FOLDER, "yarn");
     let mut compiled: HashMap<String, Compiled> = HashMap::new();
     for f in &yarn {
-        let text = std::fs::read_to_string(root.join(f)).unwrap_or_default();
+        let text = crate::mods::read(root, f).unwrap_or_default();
         let c = compile_yarn(&text, f);
         yarn_file(&mut scan, f, &text, &c);
         for p in &c.problems {
@@ -510,7 +510,7 @@ pub fn loose_ends(root: &Path, game_facts: &[String]) -> Report {
     let quest_files = find_files(root, QUEST_FOLDER, "quest");
     let mut defs = Vec::new();
     for f in &quest_files {
-        let text = std::fs::read_to_string(root.join(f)).unwrap_or_default();
+        let text = crate::mods::read(root, f).unwrap_or_default();
         scan.other_text.push_str(&text);
         match serde_json::from_str::<QuestDef>(&text) {
             Ok(d) => defs.push((f.clone(), text, d)),
@@ -523,7 +523,7 @@ pub fn loose_ends(root: &Path, game_facts: &[String]) -> Report {
     }
     // Scripts.
     for f in find_files(root, "", "luau") {
-        let text = std::fs::read_to_string(root.join(&f)).unwrap_or_default();
+        let text = crate::mods::read(root, &f).unwrap_or_default();
         for (n, name, set) in script_facts(&text) {
             if set {
                 scan.set(&name, (f.clone(), n));

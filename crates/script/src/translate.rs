@@ -35,7 +35,7 @@ use serde::Serialize;
 use serde_json::{Value as Json, json};
 
 use crate::lines::{field, lock_of, parse_csv, rows_of};
-use crate::story::{DIALOGUE_FOLDER, QuestBook, QuestDef, compile_yarn, find_files, stamp};
+use crate::story::{DIALOGUE_FOLDER, QuestBook, QuestDef, compile_yarn, find_files};
 
 /// The folder the tables are in, under the scripts folder.
 pub const STRINGS_FOLDER: &str = "strings";
@@ -113,7 +113,7 @@ pub fn sources(root: &Path) -> Vec<Source> {
     let mut out = Vec::new();
     let mut names = BTreeSet::new();
     for f in find_files(root, DIALOGUE_FOLDER, "yarn") {
-        let Ok(text) = std::fs::read_to_string(root.join(&f)) else {
+        let Ok(text) = crate::mods::read(root, &f) else {
             continue;
         };
         let c = compile_yarn(&text, &f);
@@ -598,10 +598,19 @@ pub fn languages(root: &Path) -> Vec<String> {
     out
 }
 
-/// Reads `lang`'s table (none: empty).
+/// Reads `lang`'s table (none: empty), the mods' rows merged in by line id
+/// ([`crate::mods`]).
 pub fn load_rows(root: &Path, lang: &str) -> Result<Vec<Row>, String> {
-    let path = table_path(root, lang);
-    match std::fs::read_to_string(&path) {
+    let rel = format!("{STRINGS_FOLDER}/{lang}.csv");
+    match crate::mods::read(root, &rel) {
+        Ok(t) => read_table(&t).map_err(|e| format!("{rel}: {e}")),
+        Err(_) => Ok(Vec::new()),
+    }
+}
+
+/// The game's own table for `lang`, without the mods' rows (what [`write_table`] rewrites).
+fn own_rows(root: &Path, lang: &str) -> Result<Vec<Row>, String> {
+    match std::fs::read_to_string(table_path(root, lang)) {
         Ok(t) => read_table(&t).map_err(|e| format!("{STRINGS_FOLDER}/{lang}.csv: {e}")),
         Err(_) => Ok(Vec::new()),
     }
@@ -611,7 +620,7 @@ pub fn load_rows(root: &Path, lang: &str) -> Result<Vec<Row>, String> {
 pub fn write_table(root: &Path, lang: &str) -> Result<(Merged, Coverage), String> {
     check_code(lang)?;
     let src = sources(root);
-    let old = load_rows(root, lang)?;
+    let old = own_rows(root, lang)?;
     let (rows, did) = merge(lang, &src, &old);
     let path = table_path(root, lang);
     if let Some(dir) = path.parent() {
@@ -853,7 +862,7 @@ impl Language {
             .iter()
             .map(|c| {
                 let p = table_path(root, c);
-                let s = stamp(&p);
+                let s = crate::mods::stamp(root, &format!("{STRINGS_FOLDER}/{c}.csv"));
                 (p, s)
             })
             .collect();
@@ -1553,7 +1562,10 @@ pub(crate) fn register(app: &mut engine_core::App) {
             let src = sources(&root);
             let rows = load_rows(&root, lang)?;
             let (cov, entries) = coverage(lang, &src, &rows);
-            out["exists"] = json!(table_path(&root, lang).exists());
+            out["exists"] = json!(crate::mods::exists(
+                &root,
+                &format!("{STRINGS_FOLDER}/{lang}.csv")
+            ));
             out["coverage"] = serde_json::to_value(&cov).map_err(|e| e.to_string())?;
             if args.get("rows").and_then(Json::as_bool) == Some(true) {
                 out["rows"] = serde_json::to_value(&entries).map_err(|e| e.to_string())?;

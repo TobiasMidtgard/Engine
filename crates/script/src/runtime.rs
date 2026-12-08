@@ -3464,7 +3464,8 @@ fn load_file(lua: &Lua, watchdog: &Watchdog, path: &str, kind: FileKind) -> mlua
         {
             return Ok(f.hooks);
         }
-        files.root.join(path)
+        // A mod's script of this path replaces the game's ([`crate::mods`]).
+        crate::mods::real_path(&files.root, path)
     };
     let source = std::fs::read_to_string(&full).map_err(|err| {
         mlua::Error::runtime(format!(

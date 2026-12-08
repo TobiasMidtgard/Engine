@@ -204,8 +204,8 @@ pub fn read(root: &Path, name: &str) -> Result<FilmFile, String> {
         .trim_start_matches("films/")
         .trim_end_matches(".film")
         .replace('\\', "/");
-    let path = root.join(FOLDER).join(format!("{bare}.film"));
-    let text = std::fs::read_to_string(&path)
+    // The last layer's film, a mod's over the game's ([`crate::mods`]).
+    let text = crate::mods::read(root, &format!("{FOLDER}/{bare}.film"))
         .map_err(|e| format!("can't read {FOLDER}/{bare}.film: {e}"))?;
     parse(&text).map_err(|e| format!("{FOLDER}/{bare}.film: {e}"))
 }
