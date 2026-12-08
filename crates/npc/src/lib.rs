@@ -49,6 +49,7 @@ pub mod visuals;
 pub mod wildlife;
 pub mod world_model;
 pub mod wounds;
+pub mod young;
 
 pub use agent::{
     AlertLevel, AttackPhase, Defense, Npc, NpcAction, NpcBrain, NpcClock, NpcCombat, NpcMotor,

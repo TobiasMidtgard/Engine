@@ -940,6 +940,20 @@ pub struct AnimalMind {
     pub(crate) scan_checked: f64,
     /// How shut in its view is by cover close by (0..1), and when it last looked.
     pub(crate) cover_view: Option<(f32, f64)>,
+    /// A young one: its mother ([`crate::young`]).
+    pub mother: Option<Entity>,
+    /// A fawn: where it lies out between its mother's visits.
+    pub bed: Option<DVec3>,
+    /// Faster than a walk on its way (a share of a run; 0 its walk).
+    pub(crate) pace: f32,
+    /// What it calls out next (a lamb lost, its mother answering), and when it last called
+    /// for its mother or young (animal clock).
+    pub(crate) say: Option<(&'static str, f32)>,
+    pub(crate) called: f64,
+    /// A fawn: when its mother's visits come round (s), staggered from one to the next.
+    pub(crate) visit_phase: f64,
+    /// A lamb racing with the others, until when (animal clock).
+    pub(crate) race: Option<f64>,
     /// Loudest noise heard since the last think: (where, how loud relative to distance).
     pub heard: Option<(DVec3, f32)>,
     /// A gunshot heard since the last think, too far off to bolt from: where.
@@ -1403,6 +1417,12 @@ struct Snap {
     /// Head up from eating to look round, and seconds since it lifted it.
     head_up: bool,
     scan_age: f64,
+    /// A young one: its mother; calling for her (in the last second or so); a fawn lying
+    /// out, wanting her to come to it; a lamb racing, where to.
+    mother: Option<Entity>,
+    calling: bool,
+    wants: bool,
+    race_to: Option<DVec3>,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1503,6 +1523,8 @@ fn animal_call(
         }
     } else if from_order.is_some() {
         from_order
+    } else if let Some(said) = mind.say.take() {
+        Some(said)
     } else if startled && species == Species::Deer {
         Some(("bark", 0.8))
     } else if now < mind.next_call || mind.state == AnimalState::Dead {
@@ -1625,6 +1647,13 @@ pub(crate) fn animal_think(
                 mob: bird.and_then(|b| b.mob.map(|m| m.0)),
                 head_up: mind.head_up,
                 scan_age: clock.now - mind.scan_from,
+                mother: mind.mother,
+                calling: animal.young && clock.now - mind.called < 1.2,
+                wants: animal.young
+                    && mind.state == AnimalState::Hide
+                    && mind.bed.is_some()
+                    && crate::young::contact(mind.day, clock.now, mind.visit_phase),
+                race_to: mind.race.and(mind.destination),
             },
         );
         if let Some(h) = herd {
@@ -1763,6 +1792,10 @@ pub(crate) fn animal_think(
         mind.thirst = (mind.thirst + dt / w.settings.thirst_secs.max(1.0)).min(1.0);
         // The day turning: at dawn and dusk the herds move out, up from their beds (each in its
         // own time) and down to water.
+        // (The rest just keep note of the time of day.)
+        if !keeps_hours(species) {
+            mind.day = Some(part);
+        }
         if keeps_hours(species) && mind.day != Some(part) {
             let moving_out = mind.day.is_some() && matches!(part, DayPart::Dawn | DayPart::Dusk);
             mind.day = Some(part);
@@ -2604,7 +2637,7 @@ pub(crate) fn animal_think(
                     let speed = if species == Species::Wolf || mind.wary.is_some() {
                         walk * 2.0
                     } else {
-                        walk
+                        walk.max(mind.pace.min(1.0))
                     };
                     if walk_to(
                         pos,
@@ -2618,6 +2651,7 @@ pub(crate) fn animal_think(
                     ) {
                         mind.destination = None;
                         mind.wary = None;
+                        mind.pace = 0.0;
                         if species == Species::Wolf {
                             mind.set(AnimalState::Graze, now);
                             mind.wait_until = now + 3.0 + 6.0 * mind.random() as f64;
@@ -2874,6 +2908,13 @@ pub(crate) fn animal_think(
             ) && intent.direction.length_squared() < 1e-4
                 && !mind.head_up;
             a.set("graze", if head_down { 1.0 } else { 0.0 });
+            // Head up and still, looking round: between mouthfuls, or alert at something.
+            let looking = (mind.head_up || mind.state == AnimalState::Alert)
+                && intent.direction.length_squared() < 1e-4;
+            let looking = if looking { 1.0 } else { 0.0 };
+            if a.get("alert") != looking {
+                a.set("alert", looking);
+            }
             let lying = if mind.state == AnimalState::Rest {
                 1.0
             } else {
@@ -2947,6 +2988,11 @@ fn decide(
         && !animal.young
         && boar_fights(mind, animal, me, pos, mates, snaps, now, w)
     {
+        return;
+    }
+    // ---------------------------------------------------------------- a fawn lying out
+    if mind.state == AnimalState::Hide && mind.bed.is_some() {
+        fawn_lying(mind, pos, snaps, now, danger_at);
         return;
     }
     // ---------------------------------------------------------------- hiding (Hard)
@@ -3231,6 +3277,17 @@ fn decide(
         mind.water = Some(find_water(home, animal.range * 3.0, &w.ground, &w.water));
     }
     let leader = mates.first().copied().filter(|&l| l != me);
+    // Mothers and young: the young keep to their own mother (or lie out, and wait for her);
+    // a mother goes to her young when it calls or wants her.
+    if crate::young::bonds(species) {
+        if animal.young {
+            if young_life(mind, species, me, pos, mates, snaps, now, w) {
+                return;
+            }
+        } else if !animal.male && mother_life(mind, species, me, pos, mates, snaps, now) {
+            return;
+        }
+    }
     let herd_center = {
         let mut sum = DVec3::ZERO;
         let mut n = 0.0;
@@ -3416,8 +3473,16 @@ fn decide(
                 let a = mind.random() * TAU;
                 l + DVec3::new(a.cos() as f64 * 4.0, 0.0, a.sin() as f64 * 4.0)
             } else {
-                // Stay with the herd, inside the home range (or bunched in its shelter).
-                let anchor = if let Some(s) = shelter {
+                // Stay with the herd, inside the home range (or bunched in its shelter); a
+                // young one at its mother's side.
+                let mum = mind
+                    .mother
+                    .and_then(|m| snaps.get(&m))
+                    .filter(|s| !s.dead && animal.young)
+                    .map(|s| s.pos);
+                let anchor = if let Some(m) = mum {
+                    m
+                } else if let Some(s) = shelter {
                     s
                 } else if mates.len() > 1 {
                     herd_center.lerp(home, 0.3)
@@ -3425,6 +3490,7 @@ fn decide(
                     home
                 };
                 let spread = match species {
+                    _ if mum.is_some() => crate::young::follow_m(species) * 0.6,
                     _ if shelter.is_some() => crate::shelter::BUNCH_M,
                     Species::Rabbit => 5.0,
                     Species::Wolf => animal.range * 0.6,
@@ -3434,6 +3500,8 @@ fn decide(
                 };
                 let a = mind.random() * TAU;
                 let r = spread * mind.random().sqrt();
+                // (Not under its mother's feet.)
+                let r = if mum.is_some() { r.max(1.0) } else { r };
                 let mut p =
                     anchor + DVec3::new(a.cos() as f64 * r as f64, 0.0, a.sin() as f64 * r as f64);
                 let off = p - home;
@@ -3955,6 +4023,280 @@ fn guard_target(
 const WOUND_SECS: f64 = 15.0;
 /// How long a boar hurt by something it can't find stands looking for it (s).
 const SEARCH_SECS: f64 = 4.0;
+
+/// A fawn lying out: still and flat however near something comes, until it is all but
+/// trodden on; up to meet its mother when she comes to it.
+fn fawn_lying(
+    mind: &mut AnimalMind,
+    pos: DVec3,
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+    danger_at: Option<DVec3>,
+) {
+    use crate::young as y;
+    let close = danger_at
+        .or(mind.threat_pos)
+        .map_or(f32::MAX, |t| flat(t - pos).length());
+    let hurt = mind.wounded.is_some_and(|(at, _, _)| now - at < 1.0);
+    if close < y::FLUSH_M || hurt {
+        mind.bed = None;
+        mind.set(AnimalState::Flee, now);
+        if let Some(at) = danger_at.or(mind.threat_pos) {
+            let away = flat(pos - at);
+            if away.length() > 0.1 {
+                mind.flee_dir = away.normalize();
+            }
+        }
+        mind.flee_until = now + 4.0;
+        return;
+    }
+    let mum = mind.mother.and_then(|m| snaps.get(&m)).filter(|s| !s.dead);
+    let up = match mum {
+        // Its mother gone, it gets up and keeps with the herd.
+        None => true,
+        Some(m) => {
+            y::contact(mind.day, now, mind.visit_phase)
+                && flat(m.pos - pos).length() < y::MEET_M
+                && m.state != AnimalState::Flee
+        }
+    };
+    if up {
+        mind.bed = None;
+        mind.set(AnimalState::Graze, now);
+        mind.wait_until = now;
+    }
+}
+
+/// A young one's day by its mother: it lies out (a fawn) between her visits, keeps to her
+/// side, calls for her when it has lost her, and races with the other lambs in the evening.
+/// True when it has its orders.
+#[allow(clippy::too_many_arguments)]
+fn young_life(
+    mind: &mut AnimalMind,
+    species: Species,
+    me: Entity,
+    pos: DVec3,
+    mates: &[Entity],
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+    w: &AnimalWorld,
+) -> bool {
+    use crate::young as y;
+    // Its mother: the nearest grown female of its kind in its herd.
+    if mind
+        .mother
+        .is_none_or(|m| snaps.get(&m).is_none_or(|s| s.dead))
+    {
+        mind.mother = mates
+            .iter()
+            .filter_map(|&m| snaps.get(&m).map(|s| (m, s)))
+            .filter(|(m, s)| *m != me && s.species == species && !s.young && !s.male && !s.dead)
+            .min_by(|a, b| {
+                a.1.pos
+                    .distance_squared(pos)
+                    .total_cmp(&b.1.pos.distance_squared(pos))
+            })
+            .map(|(m, _)| m);
+        mind.visit_phase = crate::vigilance::roll(pos, 0.0, 31) as f64 * y::VISIT_EVERY_S;
+    }
+    let Some(mum) = mind.mother.and_then(|m| snaps.get(&m)) else {
+        return false;
+    };
+    if mum.state == AnimalState::Flee {
+        return false;
+    }
+    let d = flat(mum.pos - pos).length();
+    // Down at the water with her, it drinks too.
+    let at_water = matches!(mind.water, Some(Some(water)) if flat(water - mum.pos).length() < 20.0);
+    if mind.state == AnimalState::Drink
+        || mum.state == AnimalState::Drink && d < 12.0
+        || mind.thirst > 0.75 && at_water
+    {
+        return false;
+    }
+    // A fawn lies out between its mother's visits, somewhere new each time, in what cover
+    // there is.
+    if y::hides(species) && !y::contact(mind.day, now, mind.visit_phase) {
+        let bed = match mind.bed {
+            Some(b) => b,
+            None => {
+                let a0 = crate::vigilance::roll(pos, now, 32) as f64 * std::f64::consts::TAU;
+                let r = y::BED_M.0
+                    + (y::BED_M.1 - y::BED_M.0) * crate::vigilance::roll(pos, now, 33) as f64;
+                let b = (0..6)
+                    .map(|k| y::out(mum.pos, a0 + k as f64 * 1.047, r))
+                    .max_by_key(|p| cover_round(&w.world, *p))
+                    .unwrap_or(mum.pos);
+                mind.bed = Some(b);
+                b
+            }
+        };
+        if flat(bed - pos).length() > 1.0 {
+            if mind.state != AnimalState::Wander || mind.destination != Some(bed) {
+                mind.set(AnimalState::Wander, now);
+                mind.destination = Some(bed);
+                mind.pace = 0.0;
+            }
+        } else {
+            mind.set(AnimalState::Hide, now);
+            mind.threat_pos = None;
+        }
+        return true;
+    }
+    mind.bed = None;
+    // Racing with the other lambs, out and back to its mother.
+    if let Some(until) = mind.race {
+        if now < until && mind.state == AnimalState::Wander && mind.destination.is_some() {
+            return true;
+        }
+        mind.race = None;
+        if now < until {
+            mind.set(AnimalState::Wander, now);
+            mind.destination = Some(mum.pos);
+            mind.pace = y::RACE_PACE;
+            return true;
+        }
+    }
+    if y::races(species, mind.day) && d < y::follow_m(species) * 1.5 {
+        // Off with the others when one near it sets off; now and then the first to go.
+        let joins = mates.iter().filter_map(|m| snaps.get(m)).find_map(|s| {
+            s.race_to
+                .filter(|_| s.young && s.pos.distance(pos) < y::RACE_JOIN_M)
+                .map(|to| (to, s.pos))
+        });
+        let think = 0.22;
+        let to = if let Some((to, at)) = joins {
+            Some(to + (pos - at) * 0.5)
+        } else if mates
+            .iter()
+            .filter_map(|m| snaps.get(m))
+            .any(|s| s.young && !s.dead && s.pos.distance(pos) < y::RACE_JOIN_M && s.pos != pos)
+            && crate::vigilance::roll(pos, now, 34) < think / y::RACE_EVERY_S
+        {
+            let a = crate::vigilance::roll(pos, now, 35) as f64 * std::f64::consts::TAU;
+            let r = y::RACE_M.0
+                + (y::RACE_M.1 - y::RACE_M.0) * crate::vigilance::roll(pos, now, 36) as f64;
+            Some(y::out(mum.pos, a, r))
+        } else {
+            None
+        };
+        if let Some(to) = to {
+            mind.race = Some(now + y::RACE_S);
+            mind.set(AnimalState::Wander, now);
+            mind.destination = Some(to);
+            mind.pace = y::RACE_PACE;
+            return true;
+        }
+    }
+    // At its mother's side: on after her when she moves off, trotting if she is far ahead,
+    // and calling if it has lost her.
+    if d > y::follow_m(species) {
+        // Each at its own place by her: its own side, its own way back.
+        let side =
+            if own(mind, 37) < 0.5 { -1.0 } else { 1.0 } * (1.0 + 1.0 * own(mind, 39) as f64);
+        let behind = 1.0 + 1.2 * own(mind, 40) as f64;
+        let back = -mum.vel.normalize_or_zero().as_dvec3();
+        let to = mum.pos + back * behind + DVec3::new(-back.z, 0.0, back.x) * side;
+        if mind.state != AnimalState::Wander
+            || mind.destination.is_none_or(|p| p.distance(to) > 2.0)
+        {
+            mind.set(AnimalState::Wander, now);
+            mind.destination = Some(to);
+        }
+        mind.pace = if d > y::TROT_M { 0.75 } else { 0.0 };
+        if d > y::CALL_M && now >= mind.called + y::CALL_EVERY_S.0 {
+            let gap = y::CALL_EVERY_S.1 - y::CALL_EVERY_S.0;
+            if crate::vigilance::roll(pos, now, 38) as f64 * gap < 0.25 {
+                mind.say = Some((y::call(species), 0.5));
+                mind.called = now;
+            }
+        }
+        return true;
+    }
+    false
+}
+
+/// A mother goes to her young when it calls for her (calling back), and to a fawn lying out
+/// when it is time to go to it. True when she has her orders.
+#[allow(clippy::too_many_arguments)]
+fn mother_life(
+    mind: &mut AnimalMind,
+    species: Species,
+    me: Entity,
+    pos: DVec3,
+    mates: &[Entity],
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+) -> bool {
+    use crate::young as y;
+    let mine = || {
+        mates
+            .iter()
+            .filter(move |&&m| m != me)
+            .filter_map(|m| snaps.get(m))
+            .filter(move |s| s.mother == Some(me) && !s.dead)
+            .map(|s| (s, flat(s.pos - pos).length()))
+    };
+    let Some((s, d)) = mine()
+        .filter(|(s, _)| s.wants || s.calling)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+    else {
+        // Between her visits she keeps away from where her fawn lies, so as not to lead
+        // anything to it.
+        if let Some((s, d)) = mine()
+            .filter(|(s, _)| s.state == AnimalState::Hide)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            && d < y::KEEP_OFF_M
+            && mind.state != AnimalState::Wander
+        {
+            let away = flat(pos - s.pos).normalize_or(Vec3::X).as_dvec3();
+            mind.set(AnimalState::Wander, now);
+            mind.destination = Some(s.pos + away * (y::KEEP_OFF_M as f64 + 12.0));
+            mind.pace = 0.0;
+            return true;
+        }
+        return false;
+    };
+    let near = if s.wants {
+        y::MEET_M * 0.4
+    } else {
+        y::follow_m(species)
+    };
+    if d < near || d > y::HEAR_M {
+        return false;
+    }
+    if s.calling && now - mind.called > 2.0 {
+        mind.say = Some((y::call(species), 0.4));
+        mind.called = now;
+    }
+    let to = s.pos + flat(pos - s.pos).normalize_or_zero().as_dvec3() * 1.2;
+    if mind.state != AnimalState::Wander || mind.destination.is_none_or(|p| p.distance(to) > 2.0) {
+        mind.set(AnimalState::Wander, now);
+        mind.destination = Some(to);
+        mind.pace = if s.calling { 0.6 } else { 0.0 };
+    }
+    true
+}
+
+/// A young one's own die, the same each time it asks (from when its mother's visits come
+/// round, which differs from one to the next).
+fn own(mind: &AnimalMind, k: u64) -> f32 {
+    crate::vigilance::roll(DVec3::splat(mind.visit_phase), 0.0, k)
+}
+
+/// How much is round `p` to hide in: of six short looks out at knee height, how many meet
+/// something.
+fn cover_round(world: &TacticalWorld, p: DVec3) -> usize {
+    let eye = p + DVec3::Y * 0.4;
+    (0..6)
+        .filter(|k| {
+            let a = *k as f64 * 1.047;
+            world
+                .raycast(eye, eye + DVec3::new(a.cos(), 0.0, a.sin()) * 3.0)
+                .is_some()
+        })
+        .count()
+}
 
 /// Eating, head down, between looks round: at grass, at water, or a bird feeding on the
 /// ground.
@@ -5202,6 +5544,10 @@ mod tests {
             mob: None,
             head_up: false,
             scan_age: 99.0,
+            mother: None,
+            calling: false,
+            wants: false,
+            race_to: None,
         }
     }
 
