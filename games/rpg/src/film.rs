@@ -258,6 +258,14 @@ fn step(world: &mut World) {
             c.active = false;
         }
     }
+    // Nor do the game's toasts ("Autosaved", "Bandage"): the film has its own titles.
+    let toasts: Vec<Entity> = world
+        .query_filtered::<Entity, With<engine_ui::toast::Toast>>()
+        .iter(world)
+        .collect();
+    for e in toasts {
+        world.despawn(e);
+    }
     if run.keeps(n) {
         let path = run.dir.join(format!("{:05}.png", run.saved));
         world.resource_mut::<Screenshots>().request(path.clone());
