@@ -237,7 +237,8 @@ pub fn palette() -> Palette {
         accent: a,
         accent_light: Colors::accent_light(),
         accent_dark: Colors::accent_dark(),
-        info: Color::hex(0x8fb8d0),
+        // Notices and tracking in pale gold, beside the filigree (not a cold blue).
+        info: Color::hex(0xd8c79e),
         good: Colors::good(),
         bad: Colors::bad(),
         warn: Colors::warn(),
@@ -596,24 +597,30 @@ pub fn install(theme: &mut Theme) {
     add(
         "toast",
         ClassStyle::base(
-            plain().merged(
-                &s().row()
-                    .align_items(Align::Center)
-                    .gap(12.0)
-                    .padding([10.0, 18.0])
-                    .min_width(300.0)
-                    .max_width(440.0)
-                    .background(Fill::Linear {
-                        from: Color::hexa(0x0c0a08f0),
-                        to: Color::hexa(0x17140fd8),
-                        angle_deg: 0.0,
-                    })
-                    .radius(Corners::all(2.0))
-                    .border(1.0, Colors::line())
-                    .shadow(deep())
-                    .color(Colors::text())
-                    .transition(0.2),
-            ),
+            plain()
+                .merged(
+                    &s().row()
+                        .align_items(Align::Center)
+                        .gap(12.0)
+                        .padding([10.0, 18.0])
+                        .min_width(300.0)
+                        .max_width(440.0)
+                        .background(Fill::Linear {
+                            from: Color::hexa(0x0c0a08f0),
+                            to: Color::hexa(0x17140fd8),
+                            angle_deg: 0.0,
+                        })
+                        .radius(Corners::all(2.0))
+                        .border(1.0, Colors::line())
+                        .shadow(deep())
+                        .color(Colors::text())
+                        .transition(0.2),
+                )
+                .frame(
+                    Frame::new("frame_gilt", 26.0, 16.0)
+                        .outset(4.0)
+                        .tint(Color::hex(0xc9a86a)),
+                ),
         ),
     );
     add(
