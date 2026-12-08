@@ -212,6 +212,16 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
     app.add_plugins(engine_world::WorldPlugin)
         .add_plugins(RenderPlugin)
         .add_plugins(TerrainPlugin);
+    // `FOLIAGE=1`: the woods, grass and plants on the continent's ground (its regions as the
+    // world's biomes), as the game grows them.
+    let foliage = std::env::var_os("FOLIAGE").is_some();
+    if foliage {
+        app.add_plugins(engine_foliage::FoliagePlugin);
+        app.world
+            .insert_resource(engine_world::BiomeMap::new(Arc::new(
+                engine_continent::Biomes(c.clone()),
+            )));
+    }
 
     // The showcase's Earth: the home pad turned so the continent's north is +Z.
     let pad = FlatPad {
@@ -285,7 +295,16 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
     } else {
         "bell_road".into()
     };
-    let road = c.road_by_id(&road_id).expect("the road");
+    // `CAMERA_CONTINENT=<dir>`: frame the road as another continent lays it (a before shot of
+    // a road that is new, from where it will run).
+    let framing = std::env::var("CAMERA_CONTINENT")
+        .ok()
+        .map(|d| Continent::load(Path::new(&d)).expect("the framing continent"));
+    let road = framing
+        .as_ref()
+        .unwrap_or(c)
+        .road_by_id(&road_id)
+        .expect("the road");
     let from = if any {
         std::env::var("ROAD_S")
             .ok()
@@ -413,6 +432,21 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
             cells.far_shown(),
             cells.placed
         );
+    }
+    if foliage {
+        // Every plant near the eye grown and every far wood built.
+        let t0 = std::time::Instant::now();
+        app.update_n(4);
+        while !app
+            .world
+            .resource::<engine_foliage::FoliageLoading>()
+            .is_ready()
+            && t0.elapsed().as_secs() < 1_200
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            app.update();
+        }
+        app.update_n(10);
     }
     // Let the exposure settle.
     app.update_n(30);

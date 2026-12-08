@@ -13,4 +13,5 @@ engine_render.workspace = true
 engine_space.workspace = true
 engine_terrain.workspace = true
 engine_continent.workspace = true
+engine_foliage.workspace = true
 image.workspace = true
