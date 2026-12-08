@@ -265,6 +265,8 @@ fn alien_trees() -> Vec<Species> {
                 leaf_m: 0.14,
                 leaf_width: 0.12,
                 glow: Glow::Foliage,
+                // Tens of thousands of leaves shine together: each one dimly.
+                glow_strength: 14.0,
                 stem: [0.1, 0.1, 0.14],
                 ..tree("lantern willow")
             },

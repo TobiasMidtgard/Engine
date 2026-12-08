@@ -1080,7 +1080,13 @@ fn leaf(
                 seed: o.seed,
             });
         } else if lod.plain {
-            card(&mut out.leaves, l, start, d, up, length, fold, color);
+            // A shining leaf shines as a card too (a lantern willow's curtains).
+            let into = if l.glow {
+                &mut out.glow
+            } else {
+                &mut out.leaves
+            };
+            card(into, l, start, d, up, length, fold, color);
         } else {
             blade(
                 if l.glow {
