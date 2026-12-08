@@ -113,6 +113,72 @@ mod tests {
         assert!(far_fruit > 30 && far_fruit <= 40 * 12, "{far_fruit}");
     }
 
+    #[test]
+    fn trees_stand_on_their_roots_and_keep_the_thick_ones_far_off() {
+        let kinds = library::terrestrial();
+        let genome = |name: &str| {
+            let kind = kinds.iter().find(|s| s.genome.name == name);
+            kind.unwrap().genome.clone()
+        };
+        // The wood of a kind as it is and with its roots taken away: triangles, and how far
+        // under the ground it goes.
+        let wood = |g: &Genome, detail: f32| {
+            let m = grow(g, 3, detail);
+            let low = m.stems.vertices.iter().map(|v| v.position[1]);
+            (m.stems.indices.len() / 3, low.fold(f32::MAX, f32::min))
+        };
+        let bare = |g: &Genome| Genome {
+            stilt_roots: 0,
+            root_curtains: 0.0,
+            root_pegs: 0,
+            surface_roots: 0,
+            ..g.clone()
+        };
+        // A red mangrove's stilts go into the ground, and are still there from far.
+        let mangrove = genome("red mangrove");
+        let (with, low) = wood(&mangrove, 0.8);
+        let (without, _) = wood(&bare(&mangrove), 0.8);
+        assert!(
+            with > without + 3_000 && low < -0.4,
+            "{with} {without} {low}"
+        );
+        let (far, far_low) = wood(&mangrove, 0.04);
+        let (far_bare, _) = wood(&bare(&mangrove), 0.04);
+        assert!(
+            far > far_bare + 100 && far < far_bare + 1_200,
+            "{far} {far_bare}"
+        );
+        assert!(far_low < -0.4, "{far_low}");
+        // A banyan's pillars stand in the ground under its limbs; its cords are only drawn
+        // near.
+        let banyan = genome("banyan");
+        let (with, low) = wood(&banyan, 0.8);
+        let (without, _) = wood(&bare(&banyan), 0.8);
+        assert!(
+            with > without + 8_000 && low < -1.0,
+            "{with} {without} {low}"
+        );
+        let (mid, _) = wood(&banyan, 0.16);
+        let (mid_bare, _) = wood(&bare(&banyan), 0.16);
+        assert!(mid > mid_bare && mid < mid_bare + 2_500, "{mid} {mid_bare}");
+        // A grey mangrove's breathing pegs: hundreds near, none from far.
+        let grey = genome("grey mangrove");
+        let (with, _) = wood(&grey, 0.8);
+        let (without, _) = wood(&bare(&grey), 0.8);
+        assert!(with > without + 4_000, "{with} {without}");
+        assert_eq!(wood(&grey, 0.04).0, wood(&bare(&grey), 0.04).0);
+        // What stands out round a tree wants level ground: the banyan's pillars most.
+        assert!(banyan.level_ground() > grey.level_ground());
+        assert!(grey.level_ground() > mangrove.level_ground());
+        assert!(mangrove.level_ground() > 0.9);
+        assert_eq!(genome("lombardy poplar").level_ground(), 0.0);
+        // An alien tree's cords shine.
+        let world = AlienWorld::default();
+        let alien = library::alien(&world);
+        let harp = alien.iter().find(|s| s.genome.name == "harp tree").unwrap();
+        assert!(grow(&harp.genome, 3, 0.8).glow.indices.len() / 3 > 2_000);
+    }
+
     /// `cargo test -p engine_foliage --lib flora::tests::print -- --ignored --nocapture`
     #[test]
     #[ignore = "prints each kind's triangle counts"]

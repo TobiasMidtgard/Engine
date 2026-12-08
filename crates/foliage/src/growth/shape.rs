@@ -13,6 +13,7 @@ use engine_core::math::{Quat, Rng, Vec2, Vec3, Vec4, smoothstep};
 use super::develop::{Organ, Skeleton};
 use super::graph::{Axis, AxisKind, Flower, Fruit, Leaf, LeafKind, Node, PlantGraph, Tree};
 use super::organs;
+use super::roots;
 use crate::meshgen::MeshBuilder;
 
 pub(super) const UP: Vec3 = Vec3::Y;
@@ -534,6 +535,31 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
             None => {}
         }
     }
+    // The roots a tree shows above the ground, under its limbs as they stand.
+    if let Some(Node::Tree(tr)) = graph.nodes.get(&graph.root)
+        && tr.roots.any()
+    {
+        let tree_node = sk.names.iter().position(|m| *m == graph.root);
+        let mut seed = 0;
+        let mut limbs = Vec::new();
+        for (i, o) in sk.organs.iter().enumerate() {
+            if Some(o.node) != tree_node {
+                continue;
+            }
+            let Some(g) = &grown[i] else {
+                continue;
+            };
+            if o.parent.is_none() {
+                seed = o.seed;
+            }
+            limbs.push(roots::Limb {
+                points: &g.points,
+                radii: &g.radii,
+                trunk: o.parent.is_none(),
+            });
+        }
+        roots::draw(tr, &limbs, seed, detail, &mut out.stems, &mut out.glow);
+    }
     draw_sprays(&mut out, detail >= LIGHT_TREE);
     out
 }
@@ -714,6 +740,16 @@ fn tree_radii(graph: &PlantGraph, sk: &Skeleton, t: f32) -> Vec<Vec<f32>> {
             for (k, r) in radii.iter_mut().enumerate() {
                 let up = 1.0 - (h / tr.flare_m.max(0.05)).min(1.0);
                 *r *= 1.0 + tr.flare * up * up * up;
+                h += o.internodes.get(k).copied().unwrap_or(0.0);
+            }
+        }
+        // Under its stilt roots the trunk narrows to the ground: it stands on them.
+        if tr.roots.stilts > 0 && tr.roots.foot < 1.0 && o.parent.is_none() {
+            let under = (tr.roots.stilt_height_m * 0.6).max(0.05);
+            let mut h = 0.0;
+            for (k, r) in radii.iter_mut().enumerate() {
+                let f = smoothstep(0.0, under, h);
+                *r *= tr.roots.foot + (1.0 - tr.roots.foot) * f;
                 h += o.internodes.get(k).copied().unwrap_or(0.0);
             }
         }

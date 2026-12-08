@@ -61,7 +61,18 @@ fn room(g: &Genome) -> (f32, f32) {
             g.height_m * 1.1,
         ),
         Form::Rooted => (g.leaf_m * 1.7, g.trunk_m + g.leaf_m * 0.6),
-        Form::Tree => (g.height_m * (0.7 + 0.5 * g.spread.min(1.3)), g.height_m),
+        Form::Tree => {
+            // Stilt roots can stride out further than the crown spreads.
+            let stride = if g.stilt_roots > 0 {
+                3.3 * g.stilt_m * (0.35 + 0.55 * g.stilt_arch)
+            } else {
+                0.0
+            };
+            (
+                (g.height_m * (0.7 + 0.5 * g.spread.min(1.3))).max(stride),
+                g.height_m,
+            )
+        }
     }
 }
 
@@ -89,6 +100,9 @@ struct Group {
     dusk: bool,
     /// Camera pulled in to this share of the framing distance, and aimed at this plant.
     close: Option<(f32, usize)>,
+    /// A close picture looks at this share of the plant's height, from this far above level
+    /// (as a share of its distance).
+    look: (f32, f32),
 }
 
 fn group(name: &'static str, rows: Vec<Vec<Genome>>) -> Group {
@@ -97,6 +111,7 @@ fn group(name: &'static str, rows: Vec<Vec<Genome>>) -> Group {
         rows,
         dusk: false,
         close: None,
+        look: (0.45, 0.16),
     }
 }
 
@@ -302,6 +317,12 @@ fn main() {
         close: Some((pull, 0)),
         ..group(name, vec![kinds])
     };
+    // A close picture of a tree's foot, from head height.
+    let foot = |name: &'static str, kinds: Vec<Genome>, pull: f32| Group {
+        close: Some((pull, 0)),
+        look: (0.2, 0.06),
+        ..group(name, vec![kinds])
+    };
     let groups = vec![
         group(
             "ferns",
@@ -392,6 +413,31 @@ fn main() {
             "trees_fruit",
             vec![of(&["apple tree", "orange tree", "dragon tree", "baobab"])],
         ),
+        group(
+            "trees_roots",
+            vec![of(&[
+                "grey mangrove",
+                "red mangrove",
+                "swamp cypress",
+                "banyan",
+            ])],
+        ),
+        foot("stilts", of(&["red mangrove"]), 0.55),
+        foot("banyan", of(&["banyan"]), 0.6),
+        foot("pegs", of(&["grey mangrove"]), 0.5),
+        foot("knees", of(&["swamp cypress"]), 0.45),
+        foot("ground_roots", of(&["rain tree"]), 0.4),
+        group(
+            "trees_roots_alien",
+            vec![alien_of(&["strider tree", "harp tree"])],
+        ),
+        dusk(
+            group(
+                "trees_roots_alien",
+                vec![alien_of(&["strider tree", "harp tree"])],
+            ),
+            "trees_roots_alien_dusk",
+        ),
         close("blossom", of(&["cherry"]), 0.5),
         close("oranges", of(&["orange tree"]), 0.5),
         close("pods", of(&["baobab"]), 0.5),
@@ -442,7 +488,7 @@ fn main() {
             continue;
         }
         // Each picture has its own patch of ground, far from the others.
-        let origin = DVec3::new(0.0, 0.0, index as f64 * 400.0 - 4000.0);
+        let origin = DVec3::new(0.0, 0.0, (index as f64 - 0.5 * groups.len() as f64) * 250.0);
         let mut spawned = Vec::new();
         let mut z = 0.0f32;
         let (mut width, mut tallest) = (0.0f32, 0.0f32);
@@ -527,9 +573,9 @@ fn main() {
         }
         if let Some((pull, _)) = g.close {
             distance *= pull;
-            target = focus + DVec3::new(0.0, 0.45 * tallest as f64, 0.0);
+            target = focus + DVec3::new(0.0, (g.look.0 * tallest) as f64, 0.0);
         }
-        let lift = if rows > 1.0 { 0.34 } else { 0.16 };
+        let lift = if rows > 1.0 { 0.34 } else { g.look.1 };
         let eye = target
             + DVec3::new(
                 0.12 * distance as f64,

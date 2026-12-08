@@ -20,6 +20,10 @@ pub enum Pattern {
     Rings,
     /// On tree trunks: climbers.
     Trunks,
+    /// Singly, along where water meets land: on the bank's lip or a few steps out into the
+    /// water, as deep as the kind wades ([`Genome::wade_m`]). Its density is over a strip
+    /// 24 m wide along the shore. Nowhere in a world that tells of no water.
+    Shore,
 }
 
 /// A plant kind and where it lives.
@@ -236,6 +240,7 @@ fn trees() -> Vec<Species> {
                 leaf_widest: 0.4,
                 foliage: [0.1, 0.2, 0.05],
                 stem: [0.15, 0.13, 0.1],
+                surface_roots: 5,
                 ..tree("weeping willow")
             },
             &[MarshWood, Delta, Farmland],
@@ -294,6 +299,7 @@ fn trees() -> Vec<Species> {
                 fruit_point: 0.5,
                 fruit_color: [0.3, 0.22, 0.12],
                 in_fruit: 1.0,
+                surface_roots: 6,
                 ..tree("kapok")
             },
             &[Delta],
@@ -331,6 +337,7 @@ fn trees() -> Vec<Species> {
                 fruit_color: [0.1, 0.07, 0.05],
                 in_fruit: 0.25,
                 blossom_cover: 0.22,
+                surface_roots: 7,
                 ..tree("rain tree")
             },
             &[Delta, Steppe],
@@ -535,6 +542,126 @@ fn trees() -> Vec<Species> {
             -1.0,
             0.025,
         ),
+        sp(
+            // Rhizophora mangle: 5-10 m at the water's edge, standing on arches of stilt
+            // roots that leave the trunk up to 3 m high and stride out, each sending
+            // further arches on; leathery leaves at the twig ends, and seedlings a hand
+            // and a half long hanging like green pencils until they drop.
+            Genome {
+                habit: Habit::Rounded,
+                height_m: 7.0,
+                count: 22,
+                trunk_m: 2.2,
+                spread: 0.8,
+                leaf_m: 0.11,
+                leaf_width: 0.45,
+                leaf_widest: 0.5,
+                foliage: [0.04, 0.13, 0.035],
+                stem: [0.2, 0.15, 0.12],
+                stilt_roots: 22,
+                stilt_m: 2.8,
+                stilt_arch: 0.85,
+                inflorescence: Inflorescence::Umbel,
+                flowers: 2,
+                petals: 4,
+                petal_m: 0.012,
+                flower: [0.85, 0.8, 0.5],
+                blossom: 0.35,
+                hang_m: 0.04,
+                fruit_m: 0.28,
+                fruit_width: 0.07,
+                fruit_point: 0.6,
+                fruit_color: [0.2, 0.26, 0.07],
+                in_fruit: 0.9,
+                ..tree("red mangrove")
+            },
+            &[Delta],
+            Shore,
+            -1.0,
+            0.8,
+        ),
+        sp(
+            // Avicennia marina: a low grey-leaved tree whose roots run out under the mud
+            // and send up breathing pegs, pencil-thin and a hand high, in their hundreds.
+            Genome {
+                habit: Habit::Rounded,
+                height_m: 7.0,
+                count: 22,
+                trunk_m: 1.2,
+                spread: 0.7,
+                leaf_m: 0.08,
+                leaf_width: 0.4,
+                foliage: [0.09, 0.15, 0.08],
+                stem: [0.3, 0.29, 0.26],
+                root_pegs: 520,
+                root_peg_m: 0.22,
+                ..tree("grey mangrove")
+            },
+            &[Delta],
+            Shore,
+            -1.0,
+            0.3,
+        ),
+        sp(
+            // Ficus benghalensis: a crown far wider than tall on level limbs, which let down
+            // cords of root; those that reach the ground thicken into pillars, and the tree
+            // walks outward on them. Large leathery leaves, figs the size of a cherry.
+            Genome {
+                habit: Habit::Umbrella,
+                height_m: 13.0,
+                count: 34,
+                trunk_m: 3.5,
+                spread: 1.3,
+                arch: 0.2,
+                stout: 1.3,
+                buttress: 0.3,
+                leaf_m: 0.18,
+                leaf_width: 0.6,
+                foliage: [0.04, 0.13, 0.03],
+                stem: [0.21, 0.195, 0.17],
+                root_curtains: 0.5,
+                root_pillars: 0.5,
+                surface_roots: 7,
+                // Its flowers are inside the figs: only the figs show.
+                inflorescence: Inflorescence::Solitary,
+                petals: 3,
+                petal_m: 0.004,
+                blossom: 0.25,
+                fruit_m: 0.02,
+                fruit_width: 1.0,
+                fruit_point: 0.0,
+                fruit_color: [0.7, 0.13, 0.03],
+                in_fruit: 1.0,
+                ..tree("banyan")
+            },
+            &[Delta, Steppe],
+            Scattered,
+            -1.0,
+            0.014,
+        ),
+        sp(
+            // Taxodium distichum: a spire on a fluted, flared foot in standing water, with
+            // knees, woody cones knee to waist high, standing out of the mud round it.
+            Genome {
+                habit: Habit::Spire,
+                height_m: 20.0,
+                count: 22,
+                trunk_m: 5.0,
+                spread: 0.35,
+                buttress: 0.7,
+                leaf_m: 0.09,
+                leaf_width: 0.25,
+                foliage: [0.09, 0.2, 0.05],
+                stem: [0.2, 0.14, 0.1],
+                root_pegs: 26,
+                root_peg_m: 0.7,
+                ..tree("swamp cypress")
+            },
+            &[MarshWood, Delta],
+            Scattered,
+            -1.0,
+            0.03,
+        ),
     ]
 }
 
@@ -671,6 +798,52 @@ fn alien_trees() -> Vec<Species> {
             Scattered,
             -1.0,
             0.04,
+        ),
+        sp(
+            // A round crown carried high on a few tall arches, with no trunk under it.
+            Genome {
+                habit: Habit::Rounded,
+                height_m: 12.0,
+                count: 24,
+                trunk_m: 5.5,
+                spread: 0.8,
+                leaf_m: 0.12,
+                leaf_width: 0.7,
+                stem: [0.16, 0.14, 0.2],
+                stilt_roots: 7,
+                stilt_m: 5.5,
+                stilt_arch: 1.0,
+                ..tree("strider tree")
+            },
+            EVERYWHERE,
+            Scattered,
+            -1.0,
+            0.03,
+        ),
+        sp(
+            // A wide low crown on pillars, hung with cords of root that shine.
+            Genome {
+                habit: Habit::Umbrella,
+                height_m: 11.0,
+                count: 30,
+                trunk_m: 2.5,
+                spread: 1.3,
+                arch: 0.4,
+                leaf_m: 0.14,
+                leaf_width: 0.5,
+                stem: [0.13, 0.13, 0.17],
+                glow_color: [0.2, 0.9, 0.8],
+                glow_strength: 40.0,
+                stout: 1.3,
+                root_curtains: 0.7,
+                root_pillars: 0.4,
+                root_glow: true,
+                ..tree("harp tree")
+            },
+            EVERYWHERE,
+            Scattered,
+            -1.0,
+            0.03,
         ),
     ]
 }

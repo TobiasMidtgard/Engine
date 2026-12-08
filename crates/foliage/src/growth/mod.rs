@@ -23,6 +23,7 @@
 pub mod develop;
 pub mod graph;
 mod organs;
+mod roots;
 pub mod shape;
 pub mod tree;
 
@@ -32,12 +33,12 @@ use std::sync::{Arc, Mutex};
 use engine_assets::{Assets, Handle};
 use engine_core::prelude::*;
 use engine_core::tasks::AsyncComputeTaskPool;
-use engine_render::{Image, Mesh, MeshRenderer, NoVirtualGeometry, StandardMaterial};
+use engine_render::{Image, Mesh, MeshRenderer, NoMeshLod, NoVirtualGeometry, StandardMaterial};
 
 pub use develop::Skeleton;
 pub use graph::{
     Axis, AxisKind, Body, Child, Flower, Frond, Fruit, Head, Leaf, LeafKind, Node, Phyllotaxis,
-    PlantGraph, Support, Tree,
+    PlantGraph, Support, Tree, TreeRoots,
 };
 pub use shape::{GrownMeshes, grow_meshes};
 
@@ -843,7 +844,13 @@ pub fn grow_plants(
                 let mut r = MeshRenderer::new(handles[i], materials[i]);
                 r.visible = false;
                 commands
-                    .spawn((Transform::IDENTITY, r, NoVirtualGeometry, ChildOf(e)))
+                    .spawn((
+                        Transform::IDENTITY,
+                        r,
+                        NoVirtualGeometry,
+                        NoMeshLod,
+                        ChildOf(e),
+                    ))
                     .id()
             });
             if let Ok(mut old) = commands.get_entity(e) {

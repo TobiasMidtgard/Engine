@@ -292,6 +292,93 @@ pub struct Tree {
     /// Each one grown this many times its size: a crown's hundred thousand flowers drawn
     /// as a few thousand, each standing for the cluster round it.
     pub bloom_scale: f32,
+    /// The roots it shows above the ground.
+    pub roots: TreeRoots,
+}
+
+/// Roots a tree shows above the ground (drawn from the tree as it stands; see
+/// `growth::roots`). Every count of 0 leaves that kind out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TreeRoots {
+    /// Stilt roots: arches out of the trunk into the ground (a red mangrove's, a screw
+    /// pine's props). The highest leaves the trunk at `stilt_height_m`.
+    pub stilts: u32,
+    pub stilt_height_m: f32,
+    /// How far out one lands, per meter of the height it leaves at.
+    pub stilt_reach: f32,
+    /// 0: a straight prop. 1: it leaves the trunk level and comes down in a high arch.
+    pub stilt_arch: f32,
+    /// Times a stilt sends a further arch out on its way down.
+    pub stilt_forks: u32,
+    /// Its width where it leaves, as a share of the trunk's there.
+    pub stilt_radius: f32,
+    /// The trunk under the stilts narrows to this share of its width at the ground (1:
+    /// not at all): an old mangrove stands on its roots alone.
+    pub foot: f32,
+    /// Curtains of root cords hanging from the limbs: one for every this many meters of
+    /// limb thicker than `hanging_limb_m` (0: none), each of `strands` cords, hanging
+    /// between these shares of the way to the ground.
+    pub hanging_every_m: f32,
+    pub hanging_limb_m: f32,
+    pub strands: u32,
+    pub hanging_reach: (f32, f32),
+    /// The share of curtains that reached the ground long ago and thickened into a
+    /// pillar (a banyan's), as wide as this share of the limb it holds up.
+    pub pillars: f32,
+    pub pillar_radius: f32,
+    /// Pegs standing out of the ground round the tree (a grey mangrove's breathing
+    /// roots, a swamp cypress's knees): how many, how tall, how thick at the ground and
+    /// how far out they come up.
+    pub pegs: u32,
+    pub peg_m: (f32, f32),
+    pub peg_radius_m: f32,
+    pub peg_reach_m: f32,
+    /// Roots running out over the ground from the trunk's foot before they dive under,
+    /// and how far.
+    pub surface: u32,
+    pub surface_m: f32,
+    /// Their bark: the tree's own wood color mixed this far toward `color`.
+    pub color: [f32; 3],
+    pub color_mix: f32,
+    /// Hanging cords glow (an alien tree's).
+    pub glow: bool,
+}
+
+impl Default for TreeRoots {
+    fn default() -> Self {
+        Self {
+            stilts: 0,
+            stilt_height_m: 2.0,
+            stilt_reach: 0.8,
+            stilt_arch: 0.6,
+            stilt_forks: 1,
+            stilt_radius: 0.3,
+            foot: 1.0,
+            hanging_every_m: 0.0,
+            hanging_limb_m: 0.05,
+            strands: 5,
+            hanging_reach: (0.2, 0.9),
+            pillars: 0.0,
+            pillar_radius: 0.5,
+            pegs: 0,
+            peg_m: (0.15, 0.3),
+            peg_radius_m: 0.006,
+            peg_reach_m: 4.0,
+            surface: 0,
+            surface_m: 3.0,
+            color: [0.2, 0.15, 0.1],
+            color_mix: 0.0,
+            glow: false,
+        }
+    }
+}
+
+impl TreeRoots {
+    /// Whether it draws anything.
+    pub fn any(&self) -> bool {
+        self.stilts > 0 || self.hanging_every_m > 0.0 || self.pegs > 0 || self.surface > 0
+    }
 }
 
 impl Default for Tree {
@@ -352,6 +439,7 @@ impl Default for Tree {
             bloom_day: 130.0,
             bloom_days: 20.0,
             bloom_scale: 1.0,
+            roots: TreeRoots::default(),
         }
     }
 }

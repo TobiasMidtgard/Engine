@@ -8,7 +8,7 @@ use engine_core::prelude::*;
 
 use crate::growth::{
     Axis, AxisKind, Body, Child, Flower, Frond, Fruit, Head, Leaf, LeafKind, Node, Phyllotaxis,
-    PlantGraph, Support, Tree,
+    PlantGraph, Support, Tree, TreeRoots,
 };
 
 /// The body plan: which skeleton a genome grows on. Everything else (organs, arrangement,
@@ -282,6 +282,27 @@ pub struct Genome {
     /// How far its season has run when it is seen: 0 in full flower, 0.5 half the blossom
     /// already fruit, 1 only fruit.
     pub in_fruit: f32,
+    /// A tree's stilt roots (a mangrove's arches, a screw pine's props): how many, the
+    /// height the highest leaves the trunk at (meters), and how far one bows (0: a straight
+    /// prop, 1: a high arch).
+    pub stilt_roots: u32,
+    pub stilt_m: f32,
+    pub stilt_arch: f32,
+    /// Root cords hanging from a tree's limbs (0: none .. 1: a curtain every half meter of
+    /// thick limb), and the share of them that reached the ground and became pillars.
+    pub root_curtains: f32,
+    pub root_pillars: f32,
+    /// Pegs standing out of the ground round a tree, and how tall, meters: pencil-thin
+    /// breathing roots when short, knees from 0.4 m.
+    pub root_pegs: u32,
+    pub root_peg_m: f32,
+    /// Roots running out over the ground from a tree's foot.
+    pub surface_roots: u32,
+    /// Hanging roots glow in `glow_color`.
+    pub root_glow: bool,
+    /// How thick a tree's wood is for its size (1: as most; 2: twigs and limbs twice as
+    /// wide, a fig's or a baobab's heavy limbs).
+    pub stout: f32,
 }
 
 impl Default for Genome {
@@ -350,6 +371,16 @@ impl Default for Genome {
             fruit_point: 0.3,
             fruit_color: [0.5, 0.05, 0.03],
             in_fruit: 0.0,
+            stilt_roots: 0,
+            stilt_m: 2.0,
+            stilt_arch: 0.6,
+            root_curtains: 0.0,
+            root_pillars: 0.0,
+            root_pegs: 0,
+            root_peg_m: 0.2,
+            surface_roots: 0,
+            root_glow: false,
+            stout: 1.0,
         }
     }
 }
@@ -1915,7 +1946,7 @@ impl Genome {
             max_metamers: 12_000,
             max_leaves,
             // A bigger tree's twigs are thicker, and its trunk with them.
-            tip_radius_m: (self.height_m * 0.0003).clamp(0.002, 0.004),
+            tip_radius_m: (self.height_m * 0.0003).clamp(0.002, 0.004) * self.stout.clamp(0.5, 3.0),
             pipe_exponent: 2.0,
             spur_vigor: 0.2,
             spur_light: 0.4,
@@ -2103,8 +2134,94 @@ impl Genome {
         }
         // Its leaves out for 82 days by midsummer in full leaf, only breaking near 0.
         tree.leaf_day = 200.0 - 82.0 * self.in_leaf.clamp(0.03, 1.0);
+        tree.roots = self.tree_roots();
         nodes.insert("tree".into(), Node::Tree(tree));
         "tree".into()
+    }
+
+    /// The roots a tree of this kind shows above the ground.
+    fn tree_roots(&self) -> TreeRoots {
+        let knees = self.root_peg_m >= 0.4;
+        TreeRoots {
+            stilts: self.stilt_roots,
+            stilt_height_m: self.stilt_m,
+            // Props stand close under the trunk; arches stride out.
+            stilt_reach: 0.35 + 0.55 * self.stilt_arch,
+            stilt_arch: self.stilt_arch,
+            stilt_forks: if self.stilt_arch > 0.3 { 2 } else { 0 },
+            stilt_radius: if self.stilt_arch > 0.3 { 0.3 } else { 0.22 },
+            // A tree on high arches has all but lost its trunk's foot.
+            foot: if self.stilt_roots > 0 {
+                1.0 - 0.65 * self.stilt_arch.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            hanging_every_m: if self.root_curtains > 0.0 {
+                0.5 / self.root_curtains.clamp(0.05, 1.0)
+            } else {
+                0.0
+            },
+            // Cords come from limbs an inch through and more.
+            hanging_limb_m: 0.025,
+            pillars: self.root_pillars,
+            pegs: self.root_pegs,
+            peg_m: (self.root_peg_m * 0.5, self.root_peg_m * 1.3),
+            peg_radius_m: if knees {
+                0.05 + 0.06 * self.root_peg_m
+            } else {
+                0.006
+            },
+            peg_reach_m: if knees {
+                self.height_m * 0.3
+            } else {
+                self.height_m * 0.55
+            },
+            surface: self.surface_roots,
+            surface_m: (self.height_m * 0.22).clamp(1.0, 3.5),
+            color: if self.root_glow {
+                self.glow_color
+            } else {
+                self.stem
+            },
+            color_mix: if self.root_glow { 1.0 } else { 0.0 },
+            glow: self.root_glow,
+            ..Default::default()
+        }
+    }
+
+    /// How level the ground must be for this kind to stand on it (the least its normal may
+    /// point up): roots that stand out from a tree are drawn for flat ground.
+    pub fn level_ground(&self) -> f32 {
+        if self.form != Form::Tree {
+            return 0.0;
+        }
+        // Pillars stand furthest out, then pegs, roots over the ground, stilts.
+        if self.root_curtains > 0.0 && self.root_pillars > 0.0 {
+            0.997
+        } else if self.root_pegs > 0 {
+            0.995
+        } else if self.surface_roots > 0 {
+            0.992
+        } else if self.stilt_roots > 0 {
+            0.985
+        } else {
+            0.0
+        }
+    }
+
+    /// How deep the water may stand where this kind grows, meters: a mangrove on stilts
+    /// wades, a swamp cypress stands knee deep, most plants only take a puddle.
+    pub fn wade_m(&self) -> f32 {
+        if self.form != Form::Tree {
+            0.05
+        } else if self.stilt_roots > 0 {
+            0.3 * self.stilt_m
+        } else if self.root_pegs > 0 {
+            // Knees and breathing roots stand clear of the water at high tide.
+            (0.6 * self.root_peg_m).max(0.05)
+        } else {
+            0.05
+        }
     }
 
     /// A new kind of `form` drawn from `seed`: its form's usual numbers, each pulled within

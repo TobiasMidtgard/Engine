@@ -28,7 +28,8 @@ use engine_render::{
     NoVirtualGeometry, StandardMaterial,
 };
 use engine_world::{
-    Biome, BiomeMap, ForestCover, Ground, Scalability, SurfaceId, SurfaceMaterials, WorldShift,
+    Biome, BiomeMap, ForestCover, Ground, Scalability, SurfaceId, SurfaceMaterials, Water,
+    WorldShift,
 };
 
 use super::alien::AlienWorld;
@@ -78,6 +79,8 @@ pub struct WildFlora {
     pub background: bool,
     /// Circles left to others (a hand-made valley's own ground), world X/Z.
     pub keep_clear: Vec<KeepClear>,
+    /// Kinds this world does without, by name.
+    pub without: Vec<String>,
 }
 
 impl Default for WildFlora {
@@ -96,6 +99,7 @@ impl Default for WildFlora {
             cells_per_frame: 6,
             background: true,
             keep_clear: Vec::new(),
+            without: Vec::new(),
         }
     }
 }
@@ -314,6 +318,12 @@ fn seed_of(key: (i64, i64)) -> u64 {
     (key.0 as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (key.1 as u64).wrapping_mul(0xc2b2_ae3d)
 }
 
+/// Water deeper than this over the ground is standing water (less is a puddle).
+const WET_M: f32 = 0.02;
+/// A shore kind ([`Pattern::Shore`]) laid out within this of where water meets land goes to
+/// the water's edge: its density over a strip twice this wide gathers along the shore.
+const SHORE_M: f64 = 12.0;
+
 /// Everything laying a cell out needs, owned, so it runs off the frame.
 struct CellJob {
     corner: DVec3,
@@ -330,6 +340,8 @@ struct CellJob {
     ground: Option<Ground>,
     cover: ForestCover,
     bare: Vec<SurfaceId>,
+    /// Standing water, where the world tells of it.
+    water: Option<Water>,
     regions: Vec<(DVec2, DVec2)>,
     keep_clear: Vec<KeepClear>,
 }
@@ -366,9 +378,20 @@ impl CellJob {
                 }),
             }
         };
+        // How deep the water stands over the ground at a spot (0: none, or none known).
+        let depth_at = |x: f64, z: f64, height: f64| -> f32 {
+            self.water
+                .as_ref()
+                .and_then(|w| w.sample(DVec3::new(x, height + 0.05, z)))
+                .map_or(0.0, |s| s.depth.max(0.0))
+        };
         for (k, kind) in self.kinds.iter().enumerate() {
             // Climbers grow up the trees in reach, not in cells.
             if kind.pattern == Pattern::Trunks || tall(&kind.genome) != self.tall {
+                continue;
+            }
+            // A shore kind needs to be told where the water is.
+            if kind.pattern == Pattern::Shore && self.water.is_none() {
                 continue;
             }
             // A wide cell may span two countries: each spot is asked again below.
@@ -386,7 +409,7 @@ impl CellJob {
                 _ => 2.0,
             };
             let (group, radius) = match kind.pattern {
-                Pattern::Scattered | Pattern::Trunks => (1.0, 0.0),
+                Pattern::Scattered | Pattern::Shore | Pattern::Trunks => (1.0, 0.0),
                 Pattern::Clumps => (7.0, reach * 2.2),
                 Pattern::Troops => (5.0, reach * 1.6),
                 Pattern::Rings => (11.0, rng.range(1.2, 3.5)),
@@ -419,14 +442,14 @@ impl CellJob {
                     continue;
                 }
                 let members = match kind.pattern {
-                    Pattern::Scattered | Pattern::Trunks => 1,
+                    Pattern::Scattered | Pattern::Shore | Pattern::Trunks => 1,
                     _ => (group * rng.range(0.5, 1.6)).round().max(2.0) as u32,
                 };
                 let arc0 = rng.range(0.0, std::f32::consts::TAU);
                 let arc = rng.range(0.5, 1.0) * std::f32::consts::TAU;
                 for m in 0..members {
                     let (dx, dz) = match kind.pattern {
-                        Pattern::Scattered | Pattern::Trunks => (0.0, 0.0),
+                        Pattern::Scattered | Pattern::Shore | Pattern::Trunks => (0.0, 0.0),
                         Pattern::Rings => {
                             let a = arc0 + arc * (m as f32 + rng.range(-0.3, 0.3)) / members as f32;
                             let r = radius * rng.range(0.92, 1.08);
@@ -439,15 +462,72 @@ impl CellJob {
                             (a.cos() * r, a.sin() * r)
                         }
                     };
-                    let (x, z) = (gx + dx as f64, gz + dz as f64);
+                    let (mut x, mut z) = (gx + dx as f64, gz + dz as f64);
                     // A group may spill over the cell's edge, never into what is left out.
                     if left_out(x, z) {
                         continue;
                     }
-                    let Some(gs) = ground_at(x, z) else {
+                    let Some(mut gs) = ground_at(x, z) else {
                         continue;
                     };
-                    if self.bare.contains(&gs.surface) || gs.normal.y < 0.6 {
+                    let mut depth = depth_at(x, z, gs.height);
+                    if kind.pattern == Pattern::Shore {
+                        // A shore kind within reach of where water meets land goes to it:
+                        // onto the bank's lip, or a step or two out into the water.
+                        let wet = |x: f64, z: f64| {
+                            ground_at(x, z).map(|s| depth_at(x, z, s.height) > WET_M)
+                        };
+                        let here = depth > WET_M;
+                        let turn = rng.range(0.0, std::f32::consts::TAU) as f64;
+                        let step = rng.range(-1.5, 3.0) as f64;
+                        let edge = (0..8).find_map(|i| {
+                            let (s, c) = (turn + i as f64 * std::f64::consts::FRAC_PI_4).sin_cos();
+                            if wet(x + c * SHORE_M, z + s * SHORE_M) != Some(!here) {
+                                return None;
+                            }
+                            // Halve in on the water's edge along this line.
+                            let (mut same, mut other) = (0.0, SHORE_M);
+                            for _ in 0..5 {
+                                let m = 0.5 * (same + other);
+                                if wet(x + c * m, z + s * m) == Some(here) {
+                                    same = m;
+                                } else {
+                                    other = m;
+                                }
+                            }
+                            // The edge, and the way from it out into the water.
+                            let out = if here { -1.0 } else { 1.0 };
+                            Some((x + c * other, z + s * other, c * out, s * out))
+                        });
+                        let Some((ex, ez, wx, wz)) = edge else {
+                            continue;
+                        };
+                        // No deeper than it wades: else nearer the edge.
+                        let stood = [1.0, 0.5, 0.0].into_iter().find_map(|k| {
+                            let (sx, sz) = (ex + wx * step * k, ez + wz * step * k);
+                            let s = ground_at(sx, sz)?;
+                            let d = depth_at(sx, sz, s.height);
+                            (d <= g.wade_m()).then_some((sx, sz, s, d))
+                        });
+                        let Some(stood) = stood else {
+                            continue;
+                        };
+                        (x, z, gs, depth) = stood;
+                        if left_out(x, z) {
+                            continue;
+                        }
+                    }
+                    // Nothing stands in water deeper than it wades.
+                    if depth > g.wade_m() {
+                        continue;
+                    }
+                    // Steep ground carries nothing, and a tree whose roots stand out round it
+                    // wants it level. Wading, the water hides where roots fall short of the
+                    // bed, so a bank's slope will do, and the bed is bare of all but waders.
+                    let wading = depth > WET_M;
+                    let level = if wading { 0.0 } else { g.level_ground() };
+                    if (!wading && self.bare.contains(&gs.surface)) || gs.normal.y < level.max(0.6)
+                    {
                         continue;
                     }
                     let p = DVec3::new(x, gs.height, z);
@@ -567,10 +647,11 @@ fn bake(genome: &Genome, variant: u32, variants: u32, on_trunk: bool) -> [PlantP
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn stream_wild_flora(
     mut commands: Commands,
-    (settings, quality, metrics): (
+    (settings, quality, metrics, water): (
         Res<WildFlora>,
         Option<Res<Scalability>>,
         Option<Res<Metrics>>,
+        Option<Res<Water>>,
     ),
     biomes: Option<Res<BiomeMap>>,
     cover: Res<ForestCover>,
@@ -626,10 +707,12 @@ pub fn stream_wild_flora(
         state.glow.clear();
         state.tris.clear();
         state.rebuilt_at = None;
-        state.kinds = Arc::new(match &settings.alien {
+        let mut kinds = match &settings.alien {
             Some(world) => library::alien(world),
             None => library::terrestrial(),
-        });
+        };
+        kinds.retain(|s| !settings.without.contains(&s.genome.name));
+        state.kinds = Arc::new(kinds);
         if off {
             if had && let Some(l) = loading.as_mut() {
                 l.flora_building = 0;
@@ -748,6 +831,7 @@ pub fn stream_wild_flora(
                     ground: ground.as_deref().cloned(),
                     cover: cover.clone(),
                     bare: bare.clone(),
+                    water: water.as_deref().cloned(),
                     regions: rects.clone(),
                     keep_clear: settings.keep_clear.clone(),
                 };
@@ -1317,6 +1401,64 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// A pond over everything west of x = -30, a hand deeper each meter out from its bank.
+    struct Pond;
+    impl engine_world::WaterQuery for Pond {
+        fn sample(&self, p: DVec3) -> Option<engine_world::WaterSample> {
+            let depth = (-30.0 - p.x) as f32 * 0.1;
+            (depth > 0.0).then_some(engine_world::WaterSample {
+                surface_height: depth as f64,
+                depth,
+                velocity: Vec3::ZERO,
+                normal: Vec3::Y,
+            })
+        }
+    }
+
+    #[test]
+    fn mangroves_line_the_shore_and_nothing_else_stands_in_the_pond() {
+        let mut dry = app(Biome::Delta, None);
+        dry.update_n(8);
+        let all = placed(&dry);
+        // A world that tells of no water grows no shore kinds, and its plants stand anywhere.
+        assert!(!all.iter().any(|(n, _)| n.ends_with("mangrove")));
+        assert!(all.iter().any(|(_, p)| p.x < -40.0));
+
+        let mut app = app(Biome::Delta, None);
+        app.insert_resource(Water(Arc::new(Pond)));
+        app.update_n(8);
+        let all = placed(&app);
+        let red: Vec<f64> = all
+            .iter()
+            .filter(|(n, _)| n == "red mangrove")
+            .map(|(_, p)| p.x)
+            .collect();
+        let grey: Vec<f64> = all
+            .iter()
+            .filter(|(n, _)| n == "grey mangrove")
+            .map(|(_, p)| p.x)
+            .collect();
+        assert!(
+            red.len() > 20 && grey.len() > 8,
+            "{} red, {} grey",
+            red.len(),
+            grey.len()
+        );
+        // At the water's edge (x = -30.2), on the bank's lip or a few steps out: the red
+        // ones wade to their stilts' depth, the grey ones only to their pegs'.
+        assert!(red.iter().all(|&x| (-33.6..=-28.4).contains(&x)), "{red:?}");
+        assert!(red.iter().any(|&x| x < -31.5) && red.iter().any(|&x| x > -30.0));
+        assert!(
+            grey.iter().all(|&x| (-31.6..=-28.4).contains(&x)),
+            "{grey:?}"
+        );
+        // Everything else keeps its feet dry, bar a puddle.
+        for (name, p) in &all {
+            let wades = name.ends_with("mangrove") || name == "swamp cypress";
+            assert!(wades || p.x > -30.6, "{name} at {}", p.x);
+        }
     }
 
     #[test]

@@ -69,6 +69,14 @@ const VIEWS: &[View] = &[
     view("glass_pilgrim", "glass_road", 0.0),
     view("basin_desert", "basin_road", 0.0),
     view("quarry_hush", "quarry_road", 0.0),
+    // No road runs to the delta's river: from a boat on it, looking downstream at a bank.
+    View {
+        side: 5.0,
+        up: 1.5,
+        ahead: 45.0,
+        turn: 20.0,
+        ..view("delta_river", "salt_delta", 0.0)
+    },
 ];
 
 /// Where on its road each view stands when `along` is 0: this share of the way.
@@ -86,6 +94,8 @@ fn default_share(name: &str) -> f64 {
         "glass_pilgrim" => 0.8,
         "basin_desert" => 0.9,
         "quarry_hush" => 0.6,
+        // Where it comes down into the salt marsh, still above the sea.
+        "delta_river" => 0.13,
         _ => 0.5,
     }
 }
@@ -129,6 +139,73 @@ fn main() {
         }
         return;
     }
+    if raw.iter().any(|a| a == "--water") {
+        // Where each road runs within sight of a river: meters along, the country, how far
+        // off the water is and on which side.
+        for road in &c.roads {
+            let mut along = 0.0;
+            let mut last = -1.0e9;
+            while along < road.length_m {
+                let (p, way) = on_road(road, along);
+                let right = DVec2::new(-way.y, way.x);
+                let mut near: Option<(f64, f64)> = None;
+                for side in [-1.0, 1.0] {
+                    let mut d = 6.0;
+                    while d <= 60.0 {
+                        let q = p + right * (side * d);
+                        if c.water(q.x, q.y).is_some() && near.is_none_or(|n| d < n.0) {
+                            near = Some((d, side));
+                            break;
+                        }
+                        d += 3.0;
+                    }
+                }
+                if let Some((d, side)) = near
+                    && along - last >= 200.0
+                {
+                    last = along;
+                    let biome = c.biome(p.x, p.y).map(|b| format!("{:?}", b.biome));
+                    println!(
+                        "{:<15} {:>8.0} m ({:>4.1}%) {:<14} {:<12} water {:>3.0} m to the {}",
+                        road.id,
+                        along,
+                        100.0 * along / road.length_m,
+                        c.region_at(p.x, p.y).id,
+                        biome.unwrap_or_default(),
+                        d,
+                        if side > 0.0 { "right" } else { "left" },
+                    );
+                }
+                along += 25.0;
+            }
+        }
+        return;
+    }
+    if raw.iter().any(|a| a == "--rivers") {
+        for river in &c.rivers {
+            let mut line = format!("{:<15} {:>6.1} km:", river.id, river.length_m / 1000.0);
+            let mut last = String::new();
+            for k in 0..=40 {
+                let (p, _) = on_road(river, river.length_m * k as f64 / 40.0);
+                let b = c
+                    .biome(p.x, p.y)
+                    .map(|b| format!("{:?}", b.biome))
+                    .unwrap_or_default();
+                let r = format!(
+                    "{}/{} road {:.0} m",
+                    c.region_at(p.x, p.y).id,
+                    b,
+                    c.road_edge_m(p.x, p.y)
+                );
+                if r.split(" road").next() != last.split(" road").next() {
+                    line += &format!(" | {}%:{}", k as f64 * 2.5, r);
+                    last = r;
+                }
+            }
+            println!("{line}");
+        }
+        return;
+    }
     if raw.iter().any(|a| a == "--where") {
         for v in VIEWS {
             let (eye, target, region) = camera_of(&c, v);
@@ -155,6 +232,10 @@ fn main() {
         flora.enabled = !raw.iter().any(|a| a == "--no-flora");
         // `--far-rows`: far trees as rows of meshes, never impostors (to compare costs).
         flora.far_impostors = !raw.iter().any(|a| a == "--far-rows");
+        // `--without=kind,kind`: a world without these kinds (a "before" picture).
+        if let Some(kinds) = raw.iter().find_map(|a| a.strip_prefix("--without=")) {
+            flora.without = kinds.split(',').map(str::to_string).collect();
+        }
         // Laid out and grown in the frame, so the shot waits for all of it.
         flora.background = false;
         flora.cells_per_frame = 64;
@@ -295,7 +376,9 @@ fn setup(c: &Arc<Continent>, size: (u32, u32), off: bool) -> App {
 
 /// Where a view's camera stands and what it looks at, in the world, and the region it is in.
 fn camera_of(c: &Continent, v: &View) -> (DVec3, DVec3, String) {
-    let road = c.road_by_id(v.road).expect("road");
+    // A road, or a river: then the eye is over its water, as from a boat.
+    let river = c.rivers.iter().find(|r| r.id == v.road);
+    let road = river.or_else(|| c.road_by_id(v.road)).expect("road");
     let along = if v.along > 0.0 {
         v.along
     } else {
@@ -307,8 +390,11 @@ fn camera_of(c: &Continent, v: &View) -> (DVec3, DVec3, String) {
     let turn = v.turn.to_radians();
     let look = way * turn.cos() + right * turn.sin();
     let aim = foot + look * v.ahead;
-    let at =
-        |q: DVec2, up: f64| DVec3::new(q.x, world_y(c, c.height(q.x, q.y), q.x, q.y) + up, q.y);
+    let at = |q: DVec2, up: f64| {
+        let water = c.water(q.x, q.y).map_or(f64::MIN, |w| w.level_m);
+        let h = c.height(q.x, q.y).max(water);
+        DVec3::new(q.x, world_y(c, h, q.x, q.y) + up, q.y)
+    };
     (
         at(foot, v.up),
         at(aim, 1.0),
