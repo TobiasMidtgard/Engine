@@ -42,7 +42,7 @@ struct FogVolume {
     shape: vec4<f32>,              // half extents xyz (m), 0 box / 1 ellipsoid
     medium: vec4<f32>,             // density (1/m), edge falloff (m), anisotropy, noise strength
     albedo: vec4<f32>,             // albedo rgb, noise scale (m)
-    emission: vec4<f32>,           // emitted radiance per meter rgb (cd/m^2 per m), unused
+    emission: vec4<f32>,           // emitted radiance per meter rgb (cd/m^2 per m); w 1 for a room's dust (thins at wide openings)
     bounds: vec4<f32>,             // bounding sphere: camera-relative center xyz, radius (m)
 };
 
@@ -377,14 +377,28 @@ fn cs_scatter(
     var scattering = extinction * frame.fog_color.rgb;
     var g_sum = luminance(scattering) * frame.fog_color.w;
     var light = vec3<f32>(0.0); // scattered toward the camera per meter (cd/m^2 per m)
+    // How much of the sphere round this point is the outside, seen through the openings of
+    // the room it is in (-1: not worked out yet; isotropic `sky_volume_air_light`).
+    var open_air = -1.0;
     for (var word = 0u; word < 2u; word++) {
         var bits = atomicLoad(&volume_mask[word]);
         if (volume_fade <= 0.0) { bits = 0u; }
         while (bits != 0u) {
             let v = fog_volumes[word * 32u + firstTrailingBit(bits)];
             bits &= bits - 1u;
-            let amount = fog_volume_amount(v, rel) * volume_fade;
+            var amount = fog_volume_amount(v, rel) * volume_fade;
             if (amount <= 0.0) { continue; }
+            // A room's dust thins out toward a wide opening, where the outside air mixes in:
+            // air that sees a fifth or more of the sphere as the outside (beside an open wall,
+            // in a smithy's open front) is the outside's, clear. Thick dust there, lit by half
+            // the sky, laid a milky veil over everything seen past the opening.
+            if (v.emission.w > 0.5) {
+                if (open_air < 0.0) {
+                    open_air = max(sky_volume_air_light(rel, vec3<f32>(0.0, 0.0, 1.0), 0.0), 0.0);
+                }
+                amount *= 1.0 - smoothstep(0.08, 0.2, open_air);
+                if (amount <= 0.0) { continue; }
+            }
             let density = v.medium.x * amount;
             let s = density * v.albedo.rgb;
             extinction += density;

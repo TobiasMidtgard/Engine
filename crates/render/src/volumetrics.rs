@@ -143,7 +143,8 @@ pub struct GpuFogVolume {
     pub medium: [f32; 4],
     /// Albedo RGB, noise scale (m).
     pub albedo: [f32; 4],
-    /// Emitted radiance per meter RGB (cd/m² per m), unused.
+    /// Emitted radiance per meter RGB (cd/m² per m); w 1 for a room's dust, which thins out
+    /// toward the room's wide openings.
     pub emission: [f32; 4],
     /// Bounding sphere: camera-relative center xyz, radius (m).
     pub bounds: [f32; 4],
@@ -636,7 +637,7 @@ impl Volumetrics {
             );
             self.marked = Some(marked);
             for (at, rotation, half) in boxes {
-                let Some(gpu) = GpuFogVolume::placed(
+                let Some(mut gpu) = GpuFogVolume::placed(
                     &room_dust(settings.room_dust, half),
                     at,
                     Mat3::from_quat(rotation),
@@ -644,6 +645,8 @@ impl Volumetrics {
                 ) else {
                     continue;
                 };
+                // A room's dust: thins out toward wide openings (volumetric_fog.wgsl).
+                gpu.emission[3] = 1.0;
                 let [x, y, z, radius] = gpu.bounds;
                 let center = Vec3::new(x, y, z);
                 if view.view_depth(center) - radius > range

@@ -223,3 +223,110 @@ fn room_dust_glows_toward_the_window_and_not_all_through_the_room() {
         "no glow toward the window: {dusty_window} of {clear_window}"
     );
 }
+
+/// A smithy by day: the same room with its whole +z front open (a `SkyLightVolume` whose +z
+/// face is one opening), seen from just inside the open front looking along it at the -x
+/// wall's inside.
+fn open_front(dust: f32, name: &str) -> Option<(App, RgbaImage)> {
+    engine_core::log::init("error");
+    let mut app = App::new();
+    app.world.resource_mut::<EngineConfig>().headless = true;
+    {
+        let mut w = app.world.resource_mut::<Window>();
+        w.width = W;
+        w.height = H;
+    }
+    app.add_plugins(RenderPlugin);
+    {
+        let mut s = app.world.resource_mut::<RenderSettings>();
+        s.tonemapper = Tonemapper::None;
+        s.bloom_intensity = 0.0;
+        s.vignette = 0.0;
+        s.film_grain = 0.0;
+        s.sharpness = 0.0;
+        s.anti_aliasing = AntiAliasing::None;
+        s.night_desaturation = 0.0;
+        s.volumetric_fog = true;
+        s.room_dust = dust;
+        s.probe_gi = false;
+        s.screen_space_gi = false;
+        s.ambient_occlusion = false;
+    }
+    app.world.resource_mut::<FogSettings>().density = 0.0;
+    app.world.resource_mut::<AmbientLight>().brightness = 0.0;
+    let w = &mut app.world;
+    w.spawn((
+        Camera {
+            exposure: Exposure::Manual { ev100: 9.0 },
+            ..Camera::perspective(70.0)
+        },
+        Transform::from_xyz(1.5, 1.5, 2.2).looking_at(DVec3::new(-3.0, 1.0, 1.2), Vec3::Y),
+    ));
+    w.spawn((
+        DirectionalLight::default(),
+        Transform::default().looking_at(DVec3::new(0.4, -1.0, 0.3), Vec3::Y),
+    ));
+    w.spawn((
+        Transform::default(),
+        MeshRenderer::new(
+            Shape::Plane {
+                size: [60.0, 60.0],
+                subdivisions: 1,
+            },
+            StandardMaterial::color(0.3, 0.3, 0.3).with_roughness(1.0),
+        ),
+    ));
+    wall(w, DVec3::new(3.1, 1.3, 0.0), [0.2, 2.6, 5.4]);
+    wall(w, DVec3::new(-3.1, 1.3, 0.0), [0.2, 2.6, 5.4]);
+    wall(w, DVec3::new(0.0, 1.3, -2.6), [6.4, 2.6, 0.2]);
+    wall(w, DVec3::new(0.0, 2.7, 0.0), [6.4, 0.2, 5.4]);
+    let mut room =
+        SkyLightVolume::new(ROOM_HALF).with_window(BoxFace::PosZ, [-3.0, -1.3], [3.0, 1.3], 1.0);
+    room.fade = 0.3;
+    w.spawn((Transform::from_translation(ROOM_CENTER), room));
+    app.update_n(24);
+    if let Some(d) = app.world.get_resource::<RenderDisabled>() {
+        eprintln!("skipping: no GPU ({})", d.0);
+        return None;
+    }
+    let path =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("room_dust_{name}.png"));
+    capture_now(&mut app.world, &path).expect("screenshot");
+    if let Ok(out) = std::env::var("ENGINE_SHOTS") {
+        let _ = std::fs::copy(
+            &path,
+            std::path::Path::new(&out).join(format!("room_dust_{name}.png")),
+        );
+    }
+    let img = image::open(&path).expect("png").to_rgba8();
+    Some((app, img))
+}
+
+/// The -x wall's inside by the open front.
+const BY_THE_FRONT: [DVec3; 3] = [
+    DVec3::new(-2.95, 0.8, 1.6),
+    DVec3::new(-2.95, 1.6, 0.8),
+    DVec3::new(-2.95, 1.2, 2.2),
+];
+
+/// Air beside a wide opening is the outside's: a smithy's dust laid a milky veil over its open
+/// front, lit by half the sky (RPG tour step 41).
+#[test]
+fn a_rooms_dust_thins_out_at_a_wide_open_front() {
+    let Some((clear, img)) = open_front(0.0, "front_clear") else {
+        return;
+    };
+    let clear_wall = BY_THE_FRONT.map(|p| luma_at(&clear, &img, p));
+    drop(clear);
+    let (dusty, img) = open_front(0.012, "front_dusty").expect("a GPU the first time");
+    let dusty_wall = BY_THE_FRONT.map(|p| luma_at(&dusty, &img, p));
+    eprintln!("by the front: clear {clear_wall:.4?}, dusty {dusty_wall:.4?}");
+    // The wall by the front is dim, so judge the veil by what the dust adds, not as a
+    // ratio: a full-strength veil there added 0.06 to 0.15.
+    for (c, d) in clear_wall.iter().zip(&dusty_wall) {
+        assert!(
+            d - c < 0.01,
+            "a veil over the wall by the open front: {d} over {c} without dust"
+        );
+    }
+}
