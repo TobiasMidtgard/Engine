@@ -379,6 +379,182 @@ pub fn next_cough(id: &str, now: f64, coughs: u64) -> f64 {
 /// Of every hundred residents, this many fetch water (when there is a well).
 pub const FETCHERS_PCT: u64 = 35;
 
+// Bucket chains. Before fire engines with hoses, a town fought a fire with two lines from the
+// well, pump or trough to the fire: full buckets passed up one, the empties passed back down the
+// other, with women and children often on the empty line (Hedrick 2021, "The Fire Bucket",
+// Fire Fighters Assoc. of Missouri; Alexandria's Friendship Firehouse; Marblehead's buckets,
+// Dowd 2024). The buckets were leather, 1.5 to 3 gallons (6 to 11 kg of water); each household
+// owned its own, its name painted on, and fetched it back from the pile after the fire. The aim
+// was to keep the fire from the next houses more than to save the burning one. Where there are
+// too few hands for the whole way, the end of the line nearest the well carries it the rest
+// (the self-balancing "bucket brigade" of Bartholdi and Eisenstein, 1996).
+
+/// A chain forms once this many are fetching water from one well for one fire (a crowd: fewer
+/// each run for it).
+pub const CHAIN_MIN: usize = 8;
+/// Hands in a chain stand this far apart (meters): an arm's reach each way at most, closer
+/// when there are more of them than the way needs.
+pub const CHAIN_GAP_M: [f64; 2] = [1.3, 1.9];
+/// The full line and the empty line stand this far either side of the way (meters).
+pub const CHAIN_SIDE_M: f64 = 0.7;
+/// Handing a full bucket on takes this long (seconds), and turning back for the next this.
+pub const PASS_S: f64 = 1.1;
+/// Of every hundred grown villagers who stood watching, this many come to join a chain once
+/// there is one (the children and the old carry the empties instead).
+pub const JOIN_PCT: u64 = 60;
+/// At most this many carry empties back, each up to this many buckets at a time, picking them
+/// up and setting them down in this long (seconds).
+pub const CARRIERS: usize = 4;
+pub const EMPTIES_AT_ONCE: u32 = 4;
+pub const PICK_S: f64 = 1.0;
+/// With nobody to carry them, the empties go back down the line about this fast (m/s); along
+/// the empty line they are tossed from one to the next, at most this far (m) a second.
+pub const EMPTIES_BACK_MS: f64 = 2.5;
+pub const TOSS_MS: f64 = 3.0;
+/// A fire this long cold (seconds) is out: they stop and come to look.
+pub const OUT_S: f64 = 8.0;
+/// After it is out they look from this far (meters), the chain fetching its buckets first.
+pub const LOOK_M: [f64; 2] = [7.0, 11.0];
+
+/// Who joins a chain once there is one: by a hash of its id; the children and the old all
+/// come to carry the empties back.
+pub fn joins_chain(id: &str, frail: bool) -> Option<FireRole> {
+    if frail {
+        Some(FireRole::Empties)
+    } else {
+        (mix((id, "chain")) % 100 < JOIN_PCT).then_some(FireRole::Water)
+    }
+}
+
+/// Where a villager stands to look at what is left once the fire is out: on its own side, a
+/// little round by its hash, nearer than it watched from.
+pub fn look_point(fire: DVec3, me: DVec3, id: &str) -> (DVec3, Vec3) {
+    let h = mix((id, "look"));
+    let away = DVec3::new(me.x - fire.x, 0.0, me.z - fire.z);
+    let base = if away.length() > 0.5 {
+        away.z.atan2(away.x)
+    } else {
+        (h % 628) as f64 / 100.0
+    };
+    let a = base + (((h >> 12) % 1000) as f64 / 1000.0 - 0.5) * 0.7;
+    let r = LOOK_M[0] + (LOOK_M[1] - LOOK_M[0]) * ((h >> 24) % 1000) as f64 / 1000.0;
+    let at = fire + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+    let at = DVec3::new(at.x, me.y, at.z);
+    (at, (fire - at).as_vec3().with_y(0.0).normalize_or_zero())
+}
+
+/// A bucket chain from a well to a fire: who stands where, the buckets in their hands and the
+/// empties' piles at either end.
+#[derive(Debug, Clone, Default)]
+pub struct Chain {
+    pub well: DVec3,
+    pub fire: DVec3,
+    /// The full line, well end first.
+    pub line: Vec<Entity>,
+    /// Where each of the line stands, and what it holds, till when it is busy.
+    pub stations: Vec<DVec3>,
+    pub hands: Vec<Hand>,
+    pub busy: Vec<f64>,
+    /// The end nearest the well is short of it: the first of the line carries from the well.
+    pub carries: bool,
+    /// The empty line (when there are more hands than the full line needs), fire end first,
+    /// tossing the empties back down to the well.
+    pub back: Vec<Entity>,
+    pub back_stations: Vec<DVec3>,
+    pub back_hands: Vec<Hand>,
+    pub back_busy: Vec<f64>,
+    /// Those carrying empties back, each with how many it has and whether it is going to the
+    /// well with them.
+    pub carriers: Vec<(Entity, u32, f64)>,
+    /// Empties waiting at the well, at the fire's end, and on their way back down the line
+    /// (when they get to the well).
+    pub at_well: u32,
+    pub at_fire: u32,
+    pub coming: Vec<f64>,
+    pub throws: u32,
+}
+
+impl Chain {
+    /// Where the line ends at the fire (the thrower's spot), the way from there to the well
+    /// and across it.
+    pub fn ends(well: DVec3, fire: DVec3) -> (DVec3, DVec3, DVec3) {
+        let d = DVec3::new(well.x - fire.x, 0.0, well.z - fire.z);
+        let up = if d.length() > 0.3 {
+            d.normalize()
+        } else {
+            DVec3::X
+        };
+        let front = fire + up * THROW_M;
+        let side = DVec3::new(-up.z, 0.0, up.x);
+        (DVec3::new(front.x, well.y, front.z), up, side)
+    }
+
+    /// Lay out a chain of these hands (sorted) from `well` to `fire`: as many as the way needs
+    /// at an arm's reach in the full line, the rest in the empty line beside it.
+    pub fn new(well: DVec3, fire: DVec3, mut line: Vec<Entity>, carriers: Vec<Entity>) -> Self {
+        let (front, up, side) = Self::ends(well, fire);
+        let way = DVec2::new(well.x - front.x, well.z - front.z).length();
+        let fits = (way / CHAIN_GAP_M[0]).floor() as usize + 1;
+        let mut back = if line.len() > fits {
+            line.split_off(fits)
+        } else {
+            Vec::new()
+        };
+        back.truncate(fits);
+        let n = line.len().max(1);
+        let gap = if n > 1 {
+            (way / (n - 1) as f64).clamp(CHAIN_GAP_M[0], CHAIN_GAP_M[1])
+        } else {
+            0.0
+        };
+        let reach = gap * (n - 1) as f64;
+        let stations = (0..n)
+            .map(|i| {
+                let back = (reach - gap * i as f64).min(way);
+                front + up * back + side * CHAIN_SIDE_M
+            })
+            .collect();
+        // The empty line: evenly from the fire's end to the well, on the other side.
+        let m = back.len();
+        let back_stations = (0..m)
+            .map(|i| {
+                let along = if m > 1 {
+                    way * i as f64 / (m - 1) as f64
+                } else {
+                    0.0
+                };
+                front + up * along.min(way - 1.0).max(0.0) - side * CHAIN_SIDE_M
+            })
+            .collect();
+        let buckets = (line.len() + back.len() + carriers.len()) as u32;
+        Self {
+            well,
+            fire,
+            stations,
+            hands: vec![Hand::Empty; n],
+            busy: vec![0.0; n],
+            carries: reach < way - 1.0,
+            back_stations,
+            back_hands: vec![Hand::Empty; m],
+            back_busy: vec![0.0; m],
+            back,
+            carriers: carriers.into_iter().map(|c| (c, 0, 0.0)).collect(),
+            at_well: buckets,
+            line,
+            ..Default::default()
+        }
+    }
+
+    /// Where the empties are piled at the fire's end and at the well (on the empty line's side).
+    pub fn piles(&self) -> (DVec3, DVec3) {
+        let (front, up, side) = Self::ends(self.well, self.fire);
+        (
+            front + up * 1.5 - side * CHAIN_SIDE_M * 1.5,
+            self.well - up * 0.8 - side * 1.2,
+        )
+    }
+}
+
 /// What a resident does in a fire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -390,6 +566,9 @@ pub enum FireRole {
     Water,
     /// Standing back and watching.
     Watch,
+    /// Carrying the empty buckets back from the fire to the well for a bucket chain (the
+    /// children and the old, mostly).
+    Empties,
 }
 
 /// A resident's alarm (in its state; not saved: after a load the heat raises it again).
@@ -417,6 +596,39 @@ pub struct Alarm {
     /// A crash right beside it: down on its knees, hands over its head, until then (world
     /// seconds), before it runs.
     pub cower_until: f64,
+    /// Its place in a bucket chain (0 at the well end) and what it is doing there.
+    pub link: Option<Link>,
+    /// When it saw the fire was out (world seconds): it comes to look, and fetches its bucket.
+    pub out: Option<f64>,
+}
+
+/// A villager's place in a bucket chain, as the chain gives it out each step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Link {
+    /// 0 at the well end.
+    pub slot: u16,
+    /// Where it stands, and the way it faces (to take or to give).
+    pub at: DVec3,
+    pub face: Vec3,
+    /// What it has in hand.
+    pub hand: Hand,
+}
+
+/// What a link in a bucket chain has in hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Hand {
+    #[default]
+    Empty,
+    /// Drawing a bucket at the well.
+    Drawing,
+    /// A full bucket.
+    Full,
+    /// Handing it on to the next.
+    Giving,
+    /// Throwing it on the fire.
+    Throwing,
+    /// A stack of empties (a carrier).
+    Empties,
 }
 
 impl Alarm {
@@ -444,6 +656,8 @@ impl Alarm {
             throws: 0,
             next_cough: now,
             cower_until: 0.0,
+            link: None,
+            out: None,
         }
     }
 }
@@ -459,6 +673,29 @@ pub fn hottest(heat: &HeatField, pos: DVec3) -> (DVec3, f32) {
             let h = heat.sample(p);
             if h > best.1 {
                 best = (p, h);
+            }
+        }
+    }
+    best
+}
+
+/// The middle of a fire near `at` (its hottest place, climbing the heat in shrinking steps), and
+/// how hot it is there.
+pub fn fire_middle(heat: &HeatField, at: DVec3) -> (DVec3, f32) {
+    let mut best = (at, heat.sample(at));
+    for step in [2.0, 1.0, 0.5] {
+        loop {
+            let from = best.0;
+            for k in 0..8 {
+                let a = k as f64 * std::f64::consts::TAU / 8.0;
+                let p = from + DVec3::new(a.cos() * step, 0.0, a.sin() * step);
+                let h = heat.sample(p);
+                if h > best.1 {
+                    best = (p, h);
+                }
+            }
+            if best.0 == from {
+                break;
             }
         }
     }

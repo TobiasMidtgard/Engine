@@ -1005,6 +1005,67 @@ fn fire_want(
         want.at = None;
         alarm.next_cough = alarm.cower_until;
     }
+    // Out: whoever fought it fetches its bucket from the pile at the well first; then they all
+    // come up to look at what is left.
+    if let Some(out) = alarm.out.filter(|_| cower == 0.0) {
+        alarm.link = None;
+        let fetching = alarm.role == FireRole::Water && alarm.step < 2;
+        if fetching && let Some(well) = alarm.well {
+            let pile = errands::Chain::new(well, fire, Vec::new(), Vec::new())
+                .piles()
+                .1;
+            want.at = Some(pile);
+            if alarm.step == 0 && a.arrived_at(pile) {
+                alarm.step = 1;
+                alarm.step_at = a.now;
+            }
+            if alarm.step == 1 {
+                want.look = Some(pile);
+                draw = 0.5;
+                if a.now - alarm.step_at >= errands::PICK_S {
+                    alarm.step = 2;
+                }
+            }
+        } else {
+            let (at, face) = *alarm
+                .watch
+                .get_or_insert_with(|| errands::look_point(fire, a.pos, &who.id));
+            want.at = Some(at);
+            want.facing = Some(face);
+            want.look = Some(fire);
+        }
+        // Its own bucket in hand, empty.
+        carry = if alarm.role == FireRole::Water && alarm.step >= 2 {
+            1.0
+        } else {
+            0.0
+        };
+        let _ = out;
+        put_params(anim, [carry, 0.0, 0.0, draw, 0.0]);
+        return want;
+    }
+    // In a bucket chain: where it stands, which way it turns, and what it has in hand.
+    if let Some(l) = alarm
+        .link
+        .filter(|_| cower == 0.0 && matches!(alarm.role, FireRole::Water | FireRole::Empties))
+    {
+        use errands::Hand;
+        want.at = Some(l.at);
+        want.facing = Some(l.face);
+        want.look = Some(a.pos + l.face.as_dvec3() * 3.0);
+        want.run = DVec2::new(l.at.x - a.pos.x, l.at.z - a.pos.z).length() > 4.0;
+        carry = match l.hand {
+            Hand::Full | Hand::Giving | Hand::Throwing | Hand::Empties => 1.0,
+            Hand::Empty | Hand::Drawing => 0.0,
+        };
+        draw = if l.hand == Hand::Drawing { 1.0 } else { 0.0 };
+        put_params(anim, [carry, 0.0, 0.0, draw, 0.0]);
+        return want;
+    }
+    if alarm.role == FireRole::Empties {
+        // The chain is gone: it stands back and watches.
+        alarm.role = FireRole::Watch;
+    }
     match alarm.role {
         _ if cower > 0.0 => {}
         FireRole::Flee => {
@@ -1038,12 +1099,11 @@ fn fire_want(
                 }
             }
         }
-        FireRole::Watch => {}
-        FireRole::Water => {}
+        FireRole::Watch | FireRole::Water | FireRole::Empties => {}
     }
     match alarm.role {
         _ if cower > 0.0 => {}
-        FireRole::Flee => {}
+        FireRole::Flee | FireRole::Empties => {}
         FireRole::Watch => {
             let (at, face) = *alarm
                 .watch
@@ -1127,16 +1187,395 @@ fn fire_want(
             }
         }
     }
-    if let Some(an) = anim {
-        an.set("carry", carry);
-        an.set("smoke", smoke);
-        an.set("aghast", aghast);
-        an.set("draw_water", draw);
-        if an.values.get("cower").copied().unwrap_or(0.0) != cower {
-            an.set("cower", cower);
+    put_params(anim, [carry, smoke, aghast, draw, cower]);
+    want
+}
+
+/// The bucket chains at the fires going now, and the fires already told out.
+#[derive(Default)]
+pub(crate) struct FireChains {
+    chains: Vec<errands::Chain>,
+    told: Vec<(DVec3, f64)>,
+}
+
+/// Form, keep and work the bucket chains: once enough fetch water from one well for one fire
+/// they stand in a line from it, more come from among the watchers, and the buckets go up the
+/// line full and come back empty.
+fn tend_chains(
+    fires: &mut FireChains,
+    residents: &mut Query<ResidentItem>,
+    heat: Option<&HeatField>,
+    now: f64,
+    douses: &mut Vec<Douse>,
+    triggers: &mut Vec<AnimationTrigger>,
+) {
+    use errands::{Chain, Hand, Link};
+    // (Each knows the fire by the hottest place it saw: a burning house's width apart.)
+    const SAME_FIRE_M: f64 = 14.0;
+    struct Hands {
+        well: DVec3,
+        fire: DVec3,
+        line: Vec<(String, Entity)>,
+        carriers: Vec<(String, Entity)>,
+    }
+    let fighting = |a: &Alarm| a.out.is_none() && now >= a.cower_until;
+    // Who fetches water, from which well, for which fire.
+    let mut groups: Vec<Hands> = Vec::new();
+    for (e, who, st, ..) in residents.iter() {
+        let Some(a) = st
+            .alarm
+            .filter(|a| fighting(a) && a.role == FireRole::Water)
+        else {
+            continue;
+        };
+        let Some(well) = a.well else { continue };
+        match groups
+            .iter_mut()
+            .find(|g| g.well.distance(well) < 1.0 && g.fire.distance(a.fire) < SAME_FIRE_M)
+        {
+            Some(g) => g.line.push((who.id.clone(), e)),
+            None => groups.push(Hands {
+                well,
+                fire: a.fire,
+                line: vec![(who.id.clone(), e)],
+                carriers: Vec::new(),
+            }),
         }
     }
-    want
+    groups.retain(|g| g.line.len() >= errands::CHAIN_MIN);
+    // Once there is a chain more come to it from among those watching; the frail carry the
+    // empties back.
+    for (e, who, mut st, ..) in residents.iter_mut() {
+        let Some(a) = st.alarm.as_mut().filter(|a| fighting(a)) else {
+            continue;
+        };
+        let Some(g) = groups
+            .iter_mut()
+            .find(|g| g.fire.distance(a.fire) < SAME_FIRE_M)
+        else {
+            if a.role == FireRole::Empties {
+                a.link = None;
+            }
+            continue;
+        };
+        if a.role == FireRole::Watch
+            && let Some(role) = errands::joins_chain(&who.id, errands::frail(&who.groups))
+        {
+            a.role = role;
+            a.well = Some(g.well);
+            a.step = 0;
+            a.watch = None;
+            if role == FireRole::Water {
+                g.line.push((who.id.clone(), e));
+            }
+        }
+        if a.role == FireRole::Empties {
+            g.carriers.push((who.id.clone(), e));
+        }
+    }
+    let mut kept = Vec::new();
+    for mut g in groups {
+        g.line.sort();
+        g.carriers.sort();
+        g.carriers.truncate(errands::CARRIERS);
+        let line: Vec<Entity> = g.line.iter().map(|x| x.1).collect();
+        let carriers: Vec<Entity> = g.carriers.iter().map(|x| x.1).collect();
+        // The same hands at the same well and fire keep their chain (and its buckets).
+        let mut chain = match fires.chains.iter().position(|c| {
+            c.well.distance(g.well) < 1.0
+                && c.fire.distance(g.fire) < SAME_FIRE_M
+                && c.line.iter().chain(&c.back).eq(line.iter())
+                && c.carriers.iter().map(|c| c.0).eq(carriers.iter().copied())
+        }) {
+            Some(i) => fires.chains.swap_remove(i),
+            None => {
+                let throws = fires
+                    .chains
+                    .iter()
+                    .find(|c| c.well.distance(g.well) < 1.0)
+                    .map_or(0, |c| c.throws);
+                let mut c = Chain::new(g.well, g.fire, line, carriers);
+                c.throws = throws;
+                c
+            }
+        };
+        work_chain(&mut chain, residents, heat, now, douses, triggers);
+        // Each hand's place and what it holds.
+        let (front, up, _) = Chain::ends(chain.well, chain.fire);
+        let n = chain.line.len();
+        for (i, &e) in chain.line.iter().enumerate() {
+            let Ok((_, _, mut st, ..)) = residents.get_mut(e) else {
+                continue;
+            };
+            let hand = chain.hands[i];
+            // Turned to the one it gives to (up the line, the fire) or takes from (the well).
+            let toward_fire = matches!(hand, Hand::Full | Hand::Giving | Hand::Throwing);
+            let face = if toward_fire { -up } else { up }.as_vec3();
+            let mut at = chain.stations[i];
+            if i == 0 && chain.carries && matches!(hand, Hand::Empty | Hand::Drawing) {
+                at = chain.well - up * 0.9;
+            }
+            if let Some(a) = st.alarm.as_mut() {
+                a.link = Some(Link {
+                    slot: i as u16,
+                    at,
+                    face: if i + 1 == n && hand == Hand::Throwing {
+                        (chain.fire - front)
+                            .as_vec3()
+                            .with_y(0.0)
+                            .normalize_or_zero()
+                    } else {
+                        face
+                    },
+                    hand,
+                });
+            }
+        }
+        // The empty line: turned to the fire to take an empty, to the well to toss it on.
+        for (i, &e) in chain.back.iter().enumerate() {
+            let Ok((_, _, mut st, ..)) = residents.get_mut(e) else {
+                continue;
+            };
+            let hand = chain.back_hands[i];
+            let face = if matches!(hand, Hand::Empties | Hand::Giving) {
+                up
+            } else {
+                -up
+            };
+            if let Some(a) = st.alarm.as_mut() {
+                a.link = Some(Link {
+                    slot: 1000 + i as u16,
+                    at: chain.back_stations[i],
+                    face: face.as_vec3(),
+                    hand,
+                });
+            }
+        }
+        let (fire_pile, well_pile) = chain.piles();
+        for &(e, count, _) in &chain.carriers {
+            let Ok((_, _, mut st, ..)) = residents.get_mut(e) else {
+                continue;
+            };
+            let to = if count > 0 { well_pile } else { fire_pile };
+            if let Some(a) = st.alarm.as_mut() {
+                a.link = Some(Link {
+                    slot: u16::MAX,
+                    at: to,
+                    face: (to - if count > 0 { fire_pile } else { well_pile })
+                        .as_vec3()
+                        .with_y(0.0)
+                        .normalize_or_zero(),
+                    hand: if count > 0 {
+                        Hand::Empties
+                    } else {
+                        Hand::Empty
+                    },
+                });
+            }
+        }
+        kept.push(chain);
+    }
+    // Chains nobody stands in any more are gone (their hands back to their own ways).
+    let member = |c: &Chain, e: Entity| {
+        c.line.contains(&e) || c.back.contains(&e) || c.carriers.iter().any(|x| x.0 == e)
+    };
+    for c in &fires.chains {
+        for &e in c
+            .line
+            .iter()
+            .chain(&c.back)
+            .chain(c.carriers.iter().map(|c| &c.0))
+        {
+            if kept.iter().any(|k| member(k, e)) {
+                continue;
+            }
+            if let Ok((_, _, mut st, ..)) = residents.get_mut(e)
+                && let Some(a) = st.alarm.as_mut()
+            {
+                a.link = None;
+                a.step = 0;
+            }
+        }
+    }
+    // A chain just gone keeps its count of buckets thrown a little (for the story).
+    for c in fires.chains.drain(..) {
+        if !kept.iter().any(|k| k.well.distance(c.well) < 1.0) {
+            kept.push(Chain {
+                line: Vec::new(),
+                back: Vec::new(),
+                carriers: Vec::new(),
+                ..c
+            });
+        }
+    }
+    kept.retain(|c| !c.line.is_empty() || now - c.busy.iter().copied().fold(0.0, f64::max) < 120.0);
+    fires.chains = kept;
+}
+
+/// One step of a bucket chain: the first of the line draws at the well (and carries it to its
+/// place when the line falls short of the well), each hands a full bucket on to the next when
+/// both are in their places and free, the last throws it, and the empties go back.
+fn work_chain(
+    c: &mut errands::Chain,
+    residents: &Query<ResidentItem>,
+    heat: Option<&HeatField>,
+    now: f64,
+    douses: &mut Vec<Douse>,
+    triggers: &mut Vec<AnimationTrigger>,
+) {
+    use errands::Hand;
+    let n = c.line.len();
+    if n < 2 {
+        return;
+    }
+    let pos_of = |e: Entity| residents.get(e).ok().map(|r| r.3.translation);
+    let near = |p: Option<DVec3>, to: DVec3, r: f64| {
+        p.is_some_and(|p| DVec2::new(p.x - to.x, p.z - to.z).length() < r)
+    };
+    let placed: Vec<bool> = (0..n)
+        .map(|i| near(pos_of(c.line[i]), c.stations[i], 0.9))
+        .collect();
+    let way = DVec2::new(
+        c.well.x - c.stations[n - 1].x,
+        c.well.z - c.stations[n - 1].z,
+    )
+    .length();
+    // What was under way is done.
+    for i in 0..n {
+        if c.busy[i] > now {
+            continue;
+        }
+        match c.hands[i] {
+            Hand::Drawing => c.hands[i] = Hand::Full,
+            Hand::Giving => c.hands[i] = Hand::Empty,
+            Hand::Throwing => {
+                c.hands[i] = Hand::Empty;
+                douses.push(errands::bucket(c.stations[i], c.fire, c.line[i], heat));
+                c.throws += 1;
+                if c.carriers.is_empty() && c.back.is_empty() {
+                    c.coming.push(now + way / errands::EMPTIES_BACK_MS);
+                } else {
+                    c.at_fire += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    // The last throws.
+    let last = n - 1;
+    if c.hands[last] == Hand::Full && c.busy[last] <= now && placed[last] {
+        c.hands[last] = Hand::Throwing;
+        c.busy[last] = now + errands::THROW_S;
+        triggers.push(AnimationTrigger {
+            entity: c.line[last],
+            name: "throw".into(),
+        });
+    }
+    // Hands on, from the fire's end down (a bucket moves one place a pass).
+    for i in (0..last).rev() {
+        if c.hands[i] == Hand::Full
+            && c.busy[i] <= now
+            && c.hands[i + 1] == Hand::Empty
+            && c.busy[i + 1] <= now
+            && placed[i]
+            && placed[i + 1]
+        {
+            c.hands[i] = Hand::Giving;
+            c.busy[i] = now + errands::PASS_S;
+            c.hands[i + 1] = Hand::Full;
+            c.busy[i + 1] = now + errands::PASS_S * 0.5;
+        }
+    }
+    // The first draws at the well (from where it stands, or at the well itself when the line
+    // falls short of it).
+    let at_well = if c.carries {
+        near(pos_of(c.line[0]), c.well, 1.6)
+    } else {
+        placed[0]
+    };
+    if c.hands[0] == Hand::Empty && c.busy[0] <= now && at_well && c.at_well > 0 {
+        c.at_well -= 1;
+        c.hands[0] = Hand::Drawing;
+        c.busy[0] = now + errands::DRAW_S;
+    }
+    // The empty line tosses the empties down to the well, one to the next.
+    let m = c.back.len();
+    let back_placed: Vec<bool> = (0..m)
+        .map(|i| near(pos_of(c.back[i]), c.back_stations[i], 0.9))
+        .collect();
+    for i in 0..m {
+        if c.back_busy[i] <= now && c.back_hands[i] == Hand::Giving {
+            c.back_hands[i] = Hand::Empty;
+        }
+    }
+    if m > 0 {
+        let last = m - 1;
+        if c.back_hands[last] == Hand::Empties && c.back_busy[last] <= now && back_placed[last] {
+            c.at_well += 1;
+            c.back_hands[last] = Hand::Giving;
+            c.back_busy[last] = now + errands::PASS_S * 0.5;
+        }
+        for i in (0..last).rev() {
+            if c.back_hands[i] == Hand::Empties
+                && c.back_busy[i] <= now
+                && c.back_hands[i + 1] == Hand::Empty
+                && c.back_busy[i + 1] <= now
+                && back_placed[i]
+                && back_placed[i + 1]
+            {
+                let gap = c.back_stations[i].distance(c.back_stations[i + 1]);
+                let t = errands::PASS_S.max(gap / errands::TOSS_MS);
+                c.back_hands[i] = Hand::Giving;
+                c.back_busy[i] = now + t;
+                c.back_hands[i + 1] = Hand::Empties;
+                c.back_busy[i + 1] = now + t;
+            }
+        }
+        if c.back_hands[0] == Hand::Empty
+            && c.back_busy[0] <= now
+            && back_placed[0]
+            && c.at_fire > 0
+        {
+            c.at_fire -= 1;
+            c.back_hands[0] = Hand::Empties;
+            c.back_busy[0] = now + errands::PICK_S * 0.5;
+        }
+    }
+    // Empties back: down the line by hand, or carried by the children and the old.
+    let back = c.coming.iter().filter(|&&t| t <= now).count() as u32;
+    c.coming.retain(|&t| t > now);
+    c.at_well += back;
+    let (fire_pile, well_pile) = c.piles();
+    for k in 0..c.carriers.len() {
+        let (e, count, until) = c.carriers[k];
+        if until > now {
+            continue;
+        }
+        let p = pos_of(e);
+        if count == 0 && near(p, fire_pile, 1.2) && c.at_fire > 0 {
+            let take = c.at_fire.min(errands::EMPTIES_AT_ONCE);
+            c.at_fire -= take;
+            c.carriers[k] = (e, take, now + errands::PICK_S);
+        } else if count > 0 && near(p, well_pile, 1.2) {
+            c.at_well += count;
+            c.carriers[k] = (e, 0, now + errands::PICK_S);
+        }
+    }
+}
+
+/// The fire's animation params, each set only when it changes (setting one allocates).
+fn put_params(anim: Option<&mut AnimationParams>, values: [f32; 5]) {
+    let Some(an) = anim else {
+        return;
+    };
+    for (name, v) in ["carry", "smoke", "aghast", "draw_water", "cower"]
+        .into_iter()
+        .zip(values)
+    {
+        if an.values.get(name).copied().unwrap_or(0.0) != v {
+            an.set(name, v);
+        }
+    }
 }
 
 /// World resources the planner reads.
@@ -1208,6 +1647,7 @@ pub(crate) fn live_days(
     mut story: MessageWriter<StoryEvent>,
     mut anim_triggers: MessageWriter<AnimationTrigger>,
     mut douse: MessageWriter<Douse>,
+    mut fires: Local<FireChains>,
 ) {
     let skip = skipped.read().count() > 0;
     let Some(clock) = w.clock.as_deref().copied() else {
@@ -1268,6 +1708,17 @@ pub(crate) fn live_days(
     let mut events: Vec<StoryEvent> = Vec::new();
     let mut triggers: Vec<AnimationTrigger> = Vec::new();
     let mut douses: Vec<Douse> = Vec::new();
+    // Bucket chains: those fetching water from one well for one fire stand in line.
+    if w.heat.is_some() {
+        tend_chains(
+            &mut fires,
+            &mut residents,
+            w.heat.as_deref(),
+            now,
+            &mut douses,
+            &mut triggers,
+        );
+    }
     // In the order of their ids, so the same residents get the same spots every time.
     let mut order: Vec<(String, Entity)> = residents
         .iter()
@@ -1319,6 +1770,55 @@ pub(crate) fn live_days(
                     }
                     None => st.alarm = Some(Alarm::new(at, now)),
                 }
+            }
+            // It keeps an eye on the fire it knows of, wherever it stands (at the well too).
+            if let Some(a) = st.alarm.as_mut() {
+                let (seen, hot) = errands::hottest(heat, a.fire);
+                if hot > errands::FIRE_C {
+                    a.burning = now;
+                    a.out = None;
+                    // (Where its middle is, so all know it by the same place.)
+                    let (mid, h) = errands::fire_middle(heat, seen);
+                    if h > errands::FIRE_C && mid.distance(a.fire) > 0.5 {
+                        a.fire = DVec3::new(mid.x, a.fire.y, mid.z);
+                    }
+                }
+            }
+        }
+        // Cold a while: out. (Told once for each fire.)
+        if w.heat.is_some()
+            && let Some(a) = st.alarm.as_mut()
+            && a.out.is_none()
+            && now - a.burning > errands::OUT_S
+        {
+            a.out = Some(now);
+            a.watch = None;
+            a.goal = None;
+            a.link = None;
+            if a.role == FireRole::Water {
+                a.step = 0;
+            }
+            if !fires
+                .told
+                .iter()
+                .any(|(f, t)| f.distance(a.fire) < 12.0 && now - t < 600.0)
+            {
+                fires.told.push((a.fire, now));
+                events.push(StoryEvent {
+                    kind: "fire_out".into(),
+                    actor: Some(me),
+                    target: None,
+                    item: String::new(),
+                    place: indoors
+                        .and_then(|i| i.room_at(a.fire))
+                        .map(|r| r.name.clone())
+                        .unwrap_or_default(),
+                    amount: fires
+                        .chains
+                        .iter()
+                        .find(|c| c.fire.distance(a.fire) < 12.0)
+                        .map_or(0.0, |c| f64::from(c.throws)),
+                });
             }
         }
         if st.alarm.is_none()
