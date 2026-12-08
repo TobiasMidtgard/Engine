@@ -3415,6 +3415,23 @@ fn idiom_color(idiom: &str) -> Color32 {
     }
 }
 
+/// Where a film's camera stood, as the director fitted it (scripting-research.md §43): the room
+/// it was kept in and how far it was moved in from where its shot wanted it.
+fn camera_place(s: &engine_script::film::ShotLog) -> String {
+    let moved = (s.pulled * 100.0).round();
+    match (s.room.is_empty(), moved >= 5.0) {
+        (false, true) => format!(
+            "camera kept in {}: moved {moved}% of the way in from where the shot wanted it",
+            s.room
+        ),
+        (false, false) => format!("camera in {}, where the shot wanted it", s.room),
+        (true, true) => {
+            format!("camera moved {moved}% of the way in, in front of what was in the way")
+        }
+        (true, false) => String::new(),
+    }
+}
+
 /// What a film's idiom is called in the panel.
 fn idiom_name(idiom: &str) -> &'static str {
     match idiom {
@@ -4589,6 +4606,10 @@ fn film_panel(
                     .strong()
                     .color(idiom_color(s.idiom)),
                 );
+                let place = camera_place(s);
+                if !place.is_empty() {
+                    ui.label(RichText::new(place).small().color(theme::TEXT_DIM));
+                }
             }
             // The shot list as a strip: each shot as long as it was held, coloured by idiom;
             // ticks over it where a part began.
@@ -4649,6 +4670,10 @@ fn film_panel(
                         .strong(),
                     );
                     ui.label(&s.why);
+                    let place = camera_place(&s);
+                    if !place.is_empty() {
+                        ui.label(RichText::new(place).small().color(theme::TEXT_DIM));
+                    }
                 });
             }
             ui.horizontal_wrapped(|ui| {

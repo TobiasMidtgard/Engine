@@ -11682,6 +11682,367 @@ fn live_director_at(
     }
 }
 
+/// The walled common room of the room shots (round 38): inside its walls, from the floor to its
+/// ceiling.
+const ROOM_LO: DVec3 = DVec3::new(-3.2, 0.0, -3.6);
+const ROOM_HI: DVec3 = DVec3::new(4.6, 2.9, 3.2);
+
+/// The names of the room's ceiling and roof, taken off for the view from above.
+const ROOM_LID: [&str; 2] = ["Common room ceiling", "Common room roof"];
+
+/// The common room the innkeeper keeps, built round her in the courtyard: plaster walls (a door
+/// in the front one), a plank ceiling under a slate roof, a bar before her, two lamps, and its
+/// engine_world `Room` (roofed), all solid.
+fn film_room(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    // The courtyard's crates, barrel, ramp and stones stand where the room goes.
+    let props: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| {
+            let n = n.as_str();
+            n.starts_with("Crate")
+                || ["Barrel", "Ramp", "Marble ball", "Stone", "Boulder"].contains(&n)
+        })
+        .map(|(e, _)| e)
+        .collect();
+    for e in props {
+        if let Ok(ent) = world.get_entity_mut(e) {
+            ent.despawn();
+        }
+    }
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    let (lo, hi, t) = (ROOM_LO, ROOM_HI, 0.3);
+    let c = (lo + hi) * 0.5;
+    let (w, d) = (hi.x - lo.x, hi.z - lo.z);
+    let wall_h = hi.y + 0.25;
+    let door = (-1.5, 1.4);
+    let left_front = door.0 - door.1 * 0.5 - (lo.x - t);
+    let right_front = (hi.x + t) - (door.0 + door.1 * 0.5);
+    let pieces = [
+        (
+            "Common room back wall",
+            DVec3::new(c.x, wall_h * 0.5, lo.z - t * 0.5),
+            Vec3::new((w + 2.0 * t) as f32, wall_h as f32, t as f32),
+            MaterialPreset::Plaster,
+        ),
+        (
+            "Common room west wall",
+            DVec3::new(lo.x - t * 0.5, wall_h * 0.5, c.z),
+            Vec3::new(t as f32, wall_h as f32, d as f32),
+            MaterialPreset::Plaster,
+        ),
+        (
+            "Common room east wall",
+            DVec3::new(hi.x + t * 0.5, wall_h * 0.5, c.z),
+            Vec3::new(t as f32, wall_h as f32, d as f32),
+            MaterialPreset::Plaster,
+        ),
+        (
+            "Common room front wall",
+            DVec3::new(lo.x - t + left_front * 0.5, wall_h * 0.5, hi.z + t * 0.5),
+            Vec3::new(left_front as f32, wall_h as f32, t as f32),
+            MaterialPreset::Plaster,
+        ),
+        (
+            "Common room front wall east",
+            DVec3::new(hi.x + t - right_front * 0.5, wall_h * 0.5, hi.z + t * 0.5),
+            Vec3::new(right_front as f32, wall_h as f32, t as f32),
+            MaterialPreset::Plaster,
+        ),
+        (
+            "Common room lintel",
+            DVec3::new(door.0, 2.45 + (wall_h - 2.45) * 0.5, hi.z + t * 0.5),
+            Vec3::new(door.1 as f32, (wall_h - 2.45) as f32, t as f32),
+            MaterialPreset::Plaster,
+        ),
+        (
+            ROOM_LID[0],
+            DVec3::new(c.x, hi.y + 0.125, c.z),
+            Vec3::new(w as f32, 0.25, d as f32),
+            MaterialPreset::WoodPlanks,
+        ),
+        (
+            ROOM_LID[1],
+            DVec3::new(c.x, wall_h + 0.2, c.z),
+            Vec3::new((w + 2.0 * t + 0.8) as f32, 0.4, (d + 2.0 * t + 0.8) as f32),
+            MaterialPreset::Rock,
+        ),
+        (
+            "Common room floor",
+            DVec3::new(c.x, -0.03, c.z),
+            Vec3::new(w as f32, 0.06, d as f32),
+            MaterialPreset::WoodPlanks,
+        ),
+        (
+            "Bar",
+            DVec3::new(1.6, 0.53, -0.7),
+            Vec3::new(3.2, 1.06, 0.5),
+            MaterialPreset::WoodPlanks,
+        ),
+    ];
+    for (name, at, size, p) in pieces {
+        film_block(world, editor, name, at, size, 0.0, preset(p));
+    }
+    editor::spawn_with(
+        world,
+        editor,
+        "Room tavern.common".into(),
+        vec![(
+            "Room",
+            json!({"name": "tavern.common", "indoor": true, "reverb_s": 0.6, "exposure_ev": 0.0,
+                   "priority": 1,
+                   "boxes": [{"center": [0.0, 0.0, 0.0],
+                              "half_extents": [w * 0.5, hi.y * 0.5, d * 0.5]}]}),
+        )],
+        Transform::from_translation(DVec3::new(c.x, hi.y * 0.5, c.z)),
+    );
+    for (name, at) in [
+        ("Lamp by the door", DVec3::new(-1.6, 2.5, 1.4)),
+        ("Lamp over the bar", DVec3::new(2.4, 2.5, -1.8)),
+    ] {
+        editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![(
+                "PointLight",
+                json!({"color": [1.0, 0.78, 0.5], "intensity_lm": 2600.0, "range": 9.0}),
+            )],
+            Transform::from_translation(at),
+        );
+    }
+}
+
+/// The director's shots so far, as small balls where each camera stood (gold: a two-shot,
+/// blue: over the shoulder, white: anything else), with the room's ceiling and roof off: the
+/// view from above of where the camera was.
+fn film_room_overview(world: &mut World) -> (DVec3, DVec3) {
+    let lid: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| ROOM_LID.contains(&n.as_str()))
+        .map(|(e, _)| e)
+        .collect();
+    for e in lid {
+        world.entity_mut(e).remove::<MeshRenderer>();
+    }
+    // With its lid off the room is lit as the courtyard is (a roofed room is lit by the sky
+    // only through its doors and windows).
+    let rooms: Vec<Entity> = world
+        .query_filtered::<Entity, With<engine::world::interior::Room>>()
+        .iter(world)
+        .collect();
+    for e in rooms {
+        world
+            .entity_mut(e)
+            .remove::<engine::world::interior::Room>();
+    }
+    let shots = world
+        .get_resource::<engine_script::film::Filming>()
+        .map(|f| f.shots.clone())
+        .unwrap_or_default();
+    engine::core::log::info!(
+        "film room shots: {}",
+        serde_json::to_string(&shots).unwrap_or_default()
+    );
+    for s in shots {
+        let hex = match (s.idiom, s.who.as_str()) {
+            ("talk" | "scene", "") => 0xf0c040,
+            ("talk" | "scene", _) => 0x40c8f0,
+            _ => 0xe8e8e8,
+        };
+        let rgb = [
+            ((hex >> 16) & 0xff) as f32 / 255.0,
+            ((hex >> 8) & 0xff) as f32 / 255.0,
+            (hex & 0xff) as f32 / 255.0,
+        ];
+        let ball = MeshRenderer::new(
+            Shape::Sphere {
+                radius: 0.22,
+                segments: 0,
+            },
+            StandardMaterial::hex(hex).with_emissive(rgb, 600.0),
+        );
+        world.spawn((
+            Name::new(format!("Camera at {:.1} s", s.t)),
+            Transform::from_translation(DVec3::from_array(s.from)),
+            ball,
+        ));
+    }
+    let c = (ROOM_LO + ROOM_HI) * 0.5;
+    (
+        c + DVec3::new(0.0, 15.0, 9.0),
+        c + DVec3::new(0.0, 0.0, -0.6),
+    )
+}
+
+/// The scene view alone, for the pictures of what the film's camera sees.
+fn film_view_layout() -> DockState<Tab> {
+    DockState::new(vec![Tab::Viewport])
+}
+
+/// How many of the film's shots are of a conversation.
+fn film_talk_shots(world: &World) -> usize {
+    world
+        .get_resource::<engine_script::film::Filming>()
+        .map_or(0, |f| {
+            f.shots
+                .iter()
+                .filter(|s| matches!(s.idiom, "talk" | "scene"))
+                .count()
+        })
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script film_room`: a conversation
+/// filmed in a small walled room (round 38, research §43). The innkeeper's common room is
+/// built round her in the courtyard, walls, ceiling, slate roof and bar all solid, and A Rat in
+/// the Cellar is filmed as it is played: the two-shot that opens the conversation, over the
+/// shoulder onto her and onto the player, through the film's camera; then the room from above
+/// with its roof off and a ball where each of the director's cameras stood.
+pub fn film_room_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            // Places are where feet go: on the floor, not at a capsule's middle (0.88 m up,
+            // where the courtyard's stand-ins were put before, floating).
+            let places: Vec<(&str, [f64; 3], f64)> = FILM_PLACES
+                .iter()
+                .map(|(n, a, r)| {
+                    let y = if (a[1] - 0.88).abs() < 1e-9 {
+                        0.0
+                    } else {
+                        a[1]
+                    };
+                    (*n, [a[0], y, a[2]], *r)
+                })
+                .collect();
+            story_courtyard(world, editor, &root, &places);
+            film_valley(world, editor);
+            film_room(world, editor);
+            let lamp: Vec<Entity> = world
+                .query::<(Entity, &Name)>()
+                .iter(world)
+                .filter(|(_, n)| n.as_str() == "Lamp post")
+                .map(|(e, _)| e)
+                .collect();
+            for e in lamp {
+                if let Some(mut t) = world.get_mut::<Transform>(e) {
+                    t.translation = DVec3::new(8.0, 0.0, -6.5);
+                }
+            }
+            // The player comes in by the door.
+            let me = live_player_at(world);
+            let player = engine_script::quest_world::player(world);
+            if let (Some(_), Some(p)) = (me, player)
+                && let Some(mut t) = world.get_mut::<Transform>(p)
+            {
+                t.translation = DVec3::new(-1.5, 0.88, 2.2);
+            }
+        }
+    };
+    let go = |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(0, 18.4)
+        });
+        world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+            tab.film_watch = true;
+            tab.film_speed = 1.0;
+            tab.scroll_to = Some("film panel".into());
+            let film = json!({"inline": {
+                "title": "A rat in the cellar",
+                "parts": [{"quest": "a_rat_in_the_cellar",
+                           "through": ["cellar ➡ killed", "door ➡ talked"]}],
+                "director": {"min_shot": 2.5, "activate_after": 0.4, "fov": 45, "talk_m": 2.0,
+                             "travel_m": 5.5, "establish_secs": 4, "end_secs": 3}
+            }});
+            if let Err(e) = call_api(world, "story.film", film) {
+                engine::core::log::warn!("film room shots: {e}");
+            }
+        });
+    };
+    let moments = vec![
+        LiveMoment {
+            name: "r38_01_the_conversation_opens",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.2)
+                    && film_shot(w).is_some_and(|s| s.who.is_empty())
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r38_02_over_her_shoulder_onto_the_player",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| s.who == "@player")
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r38_03_the_film_panel_says_where_the_camera_is",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| !s.who.is_empty())
+            },
+            camera: film_pose,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r38_04_where_each_camera_stood",
+            when: |w| {
+                let clock = w
+                    .get_resource::<engine_script::film::Filming>()
+                    .map_or(0.0, |f| f.clock);
+                (film_talk_shots(w) >= 3
+                    && film_shot(w).is_some_and(|s| !matches!(s.idiom, "talk" | "scene")))
+                    || clock > 90.0
+            },
+            camera: film_room_overview,
+            layout: film_view_layout,
+        },
+    ];
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "film panel"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(-6.0, 9.0, 14.0), DVec3::new(0.7, 1.0, -0.2)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(10),
+        Step::Shot("r38_00_the_common_room"),
+    ];
+    for _ in 0..2400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
 /// Where the tavern's places stand for the errands shots: the rooms the grey coats search
 /// round the courtyard, and the cellar behind the back wall, out of their sight.
 const ERRAND_PLACES: [(&str, [f64; 3], f64); 11] = [
