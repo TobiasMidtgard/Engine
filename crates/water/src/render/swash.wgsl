@@ -892,6 +892,7 @@ const FRONT_BACK_M: f32 = 1.5;
 // A cell reads the clock from this far behind it, m; no clock runs past `CLOCK_MOST_S`.
 const CLOCK_FROM_DEPTH: f32 = 0.45;
 const CLOCK_STANDS: f32 = 0.6;
+const CLOCK_BED_M: f32 = 0.4;
 const CLOCK_FROM_SLOPE: f32 = 0.14;
 const CLOCK_BORE_SLOPE: f32 = 0.6;
 const CLOCK_BORE_S: f32 = 4.0;
@@ -1061,11 +1062,12 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     }
     // (Only a wave tall for the water it runs into stands up and breaks: a boat's wake
     // crossing water deeper than itself stood as a wedge, went over and ran on as a roll of
-    // white water. The depth is the bed's under the trough or under the crest, whichever
-    // lies lower: under a boat's hull the water is pressed thin over a deep bed, and every
-    // wave the hull made started its clock there. And a front that runs out over deep water
-    // is a swell again, whatever its clock says: there the clock ends.)
-    let shoals = whole / max(max(low_depth, high_depth - whole), 0.02);
+    // white water. The depth is the trough's, or the bed's under the crest where that lies
+    // more than `CLOCK_BED_M` lower still than a beach's slope has it: under a boat's hull
+    // the water is thin over a deep bed, and every wave the hull made started its clock
+    // there. And a front that runs out over deep water is a swell again, whatever its clock
+    // says: there the clock ends.)
+    let shoals = whole / max(max(low_depth, high_depth - whole - CLOCK_BED_M), 0.02);
     counts *= smoothstep(CLOCK_STANDS * CLOCK_FROM_DEPTH, CLOCK_FROM_DEPTH, shoals);
     if (counts <= 0.0) { return; }
     if (clock > 0.0) {
