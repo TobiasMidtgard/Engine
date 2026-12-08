@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod atlas;
+pub mod bubbles;
 pub mod color;
 pub mod crafting;
 pub mod data;
@@ -10,6 +11,7 @@ pub mod dialogue;
 pub mod draw;
 pub mod el;
 pub mod feature;
+pub mod gilt;
 pub mod hud;
 pub mod icons;
 pub mod input;
@@ -116,6 +118,7 @@ impl Plugin for UiPlugin {
             wheel::add_painters(&mut painters);
             skills::add_painters(&mut painters);
             crafting::add_painters(&mut painters);
+            gilt::add_painters(&mut painters);
             painters.add("brass_socket_state", kit::brass::paint_socket_state);
             painters.add("brass_split_ring", kit::brass::paint_split_ring);
             saves::add_painters(&mut painters);
@@ -252,6 +255,7 @@ impl Plugin for UiPlugin {
         shop::register_api(app);
         dialogue::register_api(app);
         hud::register_api(app);
+        bubbles::register(app);
         map::register_api(app);
         quests::register_api(app);
         skills::register_api(app);
@@ -345,6 +349,12 @@ fn register_types(app: &mut App) {
         "Map sheet at walking scale (paint: local_map) of LocalMap: span_m across, span_range, center [x, z] (none follows the player), tracked. Wheel zooms, drag pans, Home recenters.",
     )
     .register_component::<hud::Crosshair>("Crosshair (paint: crosshair): spread 0..1 or bind.")
+    .register_component::<gilt::GiltPortrait>("A portrait in a gold diamond (paint: gilt_portrait): picture (an icon or portrait:name).")
+    .register_component::<gilt::GiltBar>("A slanted vital bar ending in a point (paint: gilt_bar): bind/max data paths, dark and lit colours, numbers.")
+    .register_component::<gilt::GiltDiamond>("A small gold diamond with an icon (paint: gilt_diamond): icon, lit, tint.")
+    .register_component::<gilt::GiltCompass>("The heading as a fine gold line (paint: gilt_compass): fov_deg, tracked (data path of the followed quest's title).")
+    .register_component::<gilt::GiltMinimap>("The local map round the player in a gold ring (paint: gilt_minimap): span_m across, tracked.")
+    .register_component::<hud::GrappleSight>("Grapple sight (paint: grapple_sight): bind ($GrappleAim) to Movement's grapple aim; turn $GrappleReticle.enabled off when you draw it.")
     .register_component::<kit::brass::SocketState>(
         "What an item in a brass socket is doing (paint: brass_socket_state): cooldown, fill, acting, pips, ready, inert, color, label.",
     )
@@ -412,6 +422,7 @@ pub fn ui_screens_system(world: &mut World) {
         "local map" => localmap::localmap_system,
         "world map" => worldmap::worldmap_system,
         "subtitles" => subtitles::subtitles_system,
+        "speech bubbles" => bubbles::bubbles_system,
         "quests" => quests::quests_system,
         "wheel" => wheel::wheel_system,
         "skills" => skills::skills_system,

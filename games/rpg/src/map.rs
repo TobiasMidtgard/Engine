@@ -60,7 +60,6 @@ pub fn register(app: &mut App) {
         panels: vec![
             "rpg_compass".into(),
             "rpg_quest".into(),
-            "rpg_vitals".into(),
             "rpg_who".into(),
             "rpg_when".into(),
             "rpg_prompt".into(),

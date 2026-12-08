@@ -624,6 +624,20 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
+            name: "46b_gilt_menu",
+            // The same dusk with Esc pressed: the gilt menu down the left over the scene, the
+            // HUD beside it (Tobias's picture of 12-07).
+            enter: |w| {
+                let _ = engine_ui::screens::show(w, "pause", &json!({}));
+            },
+            frames: 20,
+            check: Some(|w| {
+                let menu = engine_ui::screens::find_screen(w, "pause").is_some();
+                let hud = engine_ui::screens::find_screen(w, "rpg_hud").is_some();
+                tracing::info!("tour: 46b_gilt_menu: menu open {menu}, HUD beside it {hud}");
+            }),
+        },
+        Step {
             name: "47_westend_hearth",
             // Half past eight: inside the Lowes' house, the fire in the open hearth lighting
             // the room, the logs and the flames on them, the sooty back of the firebox.
@@ -706,7 +720,176 @@ fn steps() -> Vec<Step> {
             frames: 24,
             check: None,
         },
+        // People saying things over the fold: first only the subtitles (as before the
+        // bubbles), then the bubbles over their heads.
+        Step {
+            name: "54_barks_before",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                w.resource_mut::<engine_ui::bubbles::SpeechBubbles>()
+                    .enabled = false;
+                sight_shown(w, false);
+                at_place_pitched(
+                    w,
+                    crate::sheepfold::FOLD,
+                    [10.5, 0.0, 5.0],
+                    [-1.0, 0.0, -0.45],
+                    4.5,
+                    -0.2,
+                );
+                barks(w);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "55_barks",
+            enter: |w| {
+                w.resource_mut::<engine_ui::bubbles::SpeechBubbles>()
+                    .enabled = true;
+                sight_shown(w, true);
+                barks(w);
+            },
+            frames: 20,
+            check: None,
+        },
+        // A check the rules rolled before it showed: its odds and their parts under the
+        // choice, then the outcome over the answer.
+        Step {
+            name: "56_check",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let tree = json!({
+                    "start": "a",
+                    "speakers": {
+                        "ostrow": {"name": "Ostrow", "title": "Farmer", "side": "right"},
+                        "me": {"name": "You", "side": "left"}
+                    },
+                    "nodes": {
+                        "a": {
+                            "speaker": "ostrow",
+                            "text": "Wood first, then we talk wages. The hatchet's on the block by the shed, and mind the edge, it bites.",
+                            "choices": [
+                                {"text": "I'll split your wood.", "next": "yes"},
+                                {"text": "What does the work pay?", "next": "yes"},
+                                {"text": "Pay me half up front.", "tag": "Persuade", "chance": 0.45, "result": true,
+                                 "roll": "rolled 31 of 100 against 45%",
+                                 "parts": [
+                                     {"why": "Persuasion 22", "value": 22},
+                                     {"why": "Presence 5", "value": 0},
+                                     {"why": "he likes you", "value": 6},
+                                     {"why": "what you ask", "value": -30}
+                                 ],
+                                 "next": "half", "fail": "no"},
+                                {"text": "Later."}
+                            ]
+                        },
+                        "half": {"speaker": "ostrow", "text": "Half. Fair enough, you've an honest face. Here, six chits, and the rest when the pile's stacked.", "next": null},
+                        "no": {"speaker": "ostrow", "text": "Up front? Split it first.", "next": null},
+                        "yes": {"speaker": "ostrow", "text": "Good.", "next": null}
+                    }
+                });
+                let _ = engine_ui::screens::show(w, "dialogue", &json!({"tree": tree, "speed": 0}));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "57_check_outcome",
+            enter: |w| call(w, "dialogue.choose", json!({"index": 2})),
+            frames: 20,
+            check: None,
+        },
+        // The grapple's sight on the fold's wall, Movement's own reticle first.
+        Step {
+            name: "58_grapple_before",
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let _ = engine_ui::screens::show(w, "rpg_hud", &json!({}));
+                sight_shown(w, false);
+                at_place_pitched(
+                    w,
+                    crate::sheepfold::FOLD,
+                    [8.0, 0.0, 3.0],
+                    [-1.0, 0.0, -0.3],
+                    3.2,
+                    -0.12,
+                );
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "59_grapple",
+            enter: |w| sight_shown(w, true),
+            frames: 20,
+            check: None,
+        },
     ]
+}
+
+/// The two people nearest the hero say something in passing and the hero shouts back,
+/// held long enough for the shot.
+fn barks(w: &mut World) {
+    let Some(h) = hero(w) else {
+        return;
+    };
+    let at = w
+        .get::<GlobalTransform>(h)
+        .map(|g| g.translation())
+        .unwrap_or_default();
+    let mut q =
+        w.query_filtered::<(Entity, &GlobalTransform), (With<Name>, With<BuiltCharacter>)>();
+    let mut near: Vec<(f64, Entity)> = q
+        .iter(w)
+        .filter(|(e, _)| *e != h)
+        .map(|(e, g)| ((g.translation() - at).length(), e))
+        .filter(|(d, _)| *d < 40.0)
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Up to two people near say something in passing; the player shouts back.
+    let said = [
+        (
+            "Hup! Hup! Mind the gap in the wall, there.",
+            engine::world::LineKind::Bark,
+        ),
+        (
+            "Wolves were at the fold again last night.",
+            engine::world::LineKind::Bark,
+        ),
+    ];
+    let mut who: Vec<(Entity, &str, engine::world::LineKind)> = near
+        .into_iter()
+        .zip(said)
+        .map(|((_, e), (text, kind))| (e, text, kind))
+        .collect();
+    who.push((
+        h,
+        "Joss! I'll take the far side!",
+        engine::world::LineKind::Shout,
+    ));
+    for (e, text, kind) in who {
+        let name = w
+            .get::<Name>(e)
+            .map(|n| n.as_str().to_string())
+            .unwrap_or_default();
+        w.write_message(engine::world::SpokenLine {
+            kind,
+            secs: 30.0,
+            ..engine::world::SpokenLine::new(e, name, text)
+        });
+    }
+}
+
+/// The HUD's grapple sight (`true`) or Movement's own reticle (`false`).
+fn sight_shown(w: &mut World, ours: bool) {
+    let _ = engine_ui::data::write(w, "$GrappleReticle.enabled", json!(!ours));
+    if let Some(root) = engine_ui::screens::find_screen(w, "rpg_hud")
+        && let Some(e) = engine_ui::screens::find_in(w, root, "rpg_sight")
+        && let Some(mut n) = w.get_mut::<engine_ui::node::Node>(e)
+    {
+        n.style.opacity = Some(if ours { 1.0 } else { 0.0 });
+    }
 }
 
 /// On to `hour` today, or tomorrow if it has passed, as if waited: everyone is where their

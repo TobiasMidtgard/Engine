@@ -1,8 +1,9 @@
 //! Meridian: a modern, sleek, timeless look for role-playing games, made to sit in any city.
 //!
-//! Near-black smoked panels with a soft blur and one deep shadow, ivory type, hairline rules
-//! at low contrast, fine corner ticks and a lozenge as the only ornament, inscriptional
-//! capitals (Cinzel) for titles and labels, a humanist sans for reading. No material, no
+//! Near-black smoked panels (warm, toward umber) with a soft blur and one deep shadow, ivory
+//! type, gold hairline rules (the gilt filigree of [`crate::gilt`], Tobias's picture of
+//! 12-07), fine corner ticks and a lozenge as the only ornament, inscriptional capitals
+//! (Cinzel) for titles and labels, a book serif (Alegreya) for reading. No material, no
 //! bevel, no metal: one quiet accent does the work, and the accent follows the place
 //! ([`City`]: the Gilded Ascent's gold, Tessara's sea blue, the Second City's pewter...),
 //! so the same screens feel at home from the desert to the ice.
@@ -18,7 +19,7 @@ use crate::el::El;
 use crate::style::{
     Align, Corners, Direction, Ease, Enter, Fill, Frame, Justify, Pick, Shadow, StylePatch,
 };
-use crate::text::{HUMANIST_FONT, TITLE_FONT};
+use crate::text::{BOOK_FONT, TITLE_FONT};
 use crate::theme::{ClassStyle, Palette, Theme};
 
 /// The accent now (RGB), see [`set_accent`].
@@ -145,14 +146,14 @@ pub struct Colors;
 
 impl Colors {
     pub fn panel_top() -> Color {
-        Color::hexa(0x16181be8)
+        Color::hexa(0x17140fe8)
     }
     pub fn panel_bottom() -> Color {
-        Color::hexa(0x0b0c0ef2)
+        Color::hexa(0x0c0a08f2)
     }
     /// Ivory.
     pub fn text() -> Color {
-        Color::hex(0xece6da)
+        Color::hex(0xefe7d6)
     }
     pub fn text_dim() -> Color {
         Color::hex(0xaaa397)
@@ -170,19 +171,20 @@ impl Colors {
     pub fn accent_dark() -> Color {
         Self::accent().lerp(Color::hex(0x0b0c0e), 0.45)
     }
-    /// Hairlines: ivory at low alpha.
+    /// Hairlines: the filigree's gold at low alpha, whatever the city (its accent is for
+    /// what is chosen, never the lines).
     pub fn line() -> Color {
-        Color::hex(0xece6da).with_alpha(0.14)
+        Color::hex(0xc9a86a).with_alpha(0.26)
     }
     pub fn line_strong() -> Color {
-        Color::hex(0xece6da).with_alpha(0.32)
+        Color::hex(0xc9a86a).with_alpha(0.55)
     }
     /// The second surface (cards, the side of a screen): smoke a shade lighter.
     pub fn paper_top() -> Color {
-        Color::hexa(0x22242af0)
+        Color::hexa(0x221d16f0)
     }
     pub fn paper_bottom() -> Color {
-        Color::hexa(0x1a1c20f0)
+        Color::hexa(0x1a1611f0)
     }
     /// Text on the second surface.
     pub fn ink() -> Color {
@@ -463,7 +465,7 @@ pub fn install(theme: &mut Theme) {
     for (k, v) in r.classes {
         theme.classes.insert(k, v);
     }
-    theme.font_family = HUMANIST_FONT.into();
+    theme.font_family = BOOK_FONT.into();
     theme.font_size = 16.0;
     let c = &mut theme.classes;
     let mut add = |name: &str, style: ClassStyle| {
@@ -510,7 +512,7 @@ pub fn install(theme: &mut Theme) {
         ClassStyle::base(
             plain()
                 .merged(
-                    &s().background(Color::hexa(0x0b0c0ed0))
+                    &s().background(Color::hexa(0x0c0a08d0))
                         .radius(Corners::all(2.0))
                         .border(1.0, Colors::accent().with_alpha(0.45))
                         .color(Colors::text())
@@ -546,7 +548,7 @@ pub fn install(theme: &mut Theme) {
         "m_medal",
         ClassStyle {
             base: plain().merged(
-                &s().background(Color::hexa(0x0b0c0ed8))
+                &s().background(Color::hexa(0x0c0a08d8))
                     .radius(Corners::all(999.0))
                     .border(1.0, Colors::line_strong())
                     .justify(Justify::Center)
@@ -574,8 +576,8 @@ pub fn install(theme: &mut Theme) {
                     .align_items(Align::Center)
                     .padding([10.0, 14.0, 10.0, 16.0])
                     .background(Fill::Linear {
-                        from: Color::hexa(0x16181bee),
-                        to: Color::hexa(0x0b0c0ec0),
+                        from: Color::hexa(0x17140fee),
+                        to: Color::hexa(0x0c0a08c0),
                         angle_deg: 0.0,
                     })
                     .radius(Corners::all(2.0))
@@ -600,8 +602,8 @@ pub fn install(theme: &mut Theme) {
                     .min_width(300.0)
                     .max_width(440.0)
                     .background(Fill::Linear {
-                        from: Color::hexa(0x0b0c0ef0),
-                        to: Color::hexa(0x16181bd8),
+                        from: Color::hexa(0x0c0a08f0),
+                        to: Color::hexa(0x17140fd8),
                         angle_deg: 0.0,
                     })
                     .radius(Corners::all(2.0))
@@ -706,7 +708,7 @@ pub fn install(theme: &mut Theme) {
             plain().merged(
                 &s().background(Fill::Radial {
                     inner: Color::hexa(0x26282df0),
-                    outer: Color::hexa(0x0b0c0ef0),
+                    outer: Color::hexa(0x0c0a08f0),
                 })
                 .radius(Corners::all(999.0))
                 .border(1.0, Colors::accent().with_alpha(0.55))
@@ -757,7 +759,7 @@ pub fn install(theme: &mut Theme) {
     add(
         "m_number",
         ClassStyle::base(
-            s().font_family(HUMANIST_FONT)
+            s().font_family(BOOK_FONT)
                 .font_weight(700)
                 .font_size(26.0)
                 .color(Colors::text()),

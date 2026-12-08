@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.62">
+      <stop offset="0" stop-color="#4a4034"/>
+      <stop offset="0.6" stop-color="#211c17"/>
+      <stop offset="1" stop-color="#0c0a08"/>
+    </radialGradient>
+    <linearGradient id="cloth" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b352d"/>
+      <stop offset="0.55" stop-color="#1d1a16"/>
+      <stop offset="1" stop-color="#0d0b09"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0.3" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#b48d6a"/>
+      <stop offset="1" stop-color="#5e4431"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e3c98f" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#e3c98f" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#bg)"/>
+  <!-- shoulders and cloak -->
+  <path d="M8 128 C14 100 30 90 46 86 L82 86 C98 90 114 100 120 128 Z" fill="url(#cloth)"/>
+  <!-- hood -->
+  <path d="M64 14 C40 14 28 34 28 58 C28 74 34 86 44 92 L84 92 C94 86 100 74 100 58 C100 34 88 14 64 14 Z" fill="url(#cloth)"/>
+  <path d="M64 14 C40 14 28 34 28 58 C28 74 34 86 44 92" fill="none" stroke="url(#rim)" stroke-width="2.4"/>
+  <!-- the opening, deep in shadow -->
+  <path d="M64 28 C48 28 41 42 41 58 C41 72 50 82 64 84 C78 82 87 72 87 58 C87 42 80 28 64 28 Z" fill="#0b0907"/>
+  <!-- face: brow, eyes, a scarf over mouth and nose -->
+  <path d="M48 52 C50 44 56 40 64 40 C72 40 78 44 80 52 L80 62 L48 62 Z" fill="url(#face)" opacity="0.92"/>
+  <path d="M50 52 Q56 49 61 52" stroke="#1a120c" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <path d="M67 52 Q72 49 78 52" stroke="#1a120c" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <ellipse cx="56" cy="55" rx="3" ry="1.5" fill="#d9c7a6"/>
+  <ellipse cx="72" cy="55" rx="3" ry="1.5" fill="#d9c7a6"/>
+  <circle cx="56" cy="55" r="1.2" fill="#20150d"/>
+  <circle cx="72" cy="55" r="1.2" fill="#20150d"/>
+  <path d="M44 62 C52 60 76 60 84 62 C84 74 76 84 64 86 C52 84 44 74 44 62 Z" fill="#14110e"/>
+  <path d="M46 64 C56 62 72 62 82 64" stroke="#2c2620" stroke-width="1.2" fill="none"/>
+</svg>

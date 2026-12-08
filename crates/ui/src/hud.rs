@@ -89,6 +89,31 @@ pub struct Crosshair {
     pub bind: String,
 }
 
+/// The grapple's sight (`paint: "grapple_sight"`): a small mark at the middle of the view
+/// that says whether the grapple would hook what it points at, in the active preset's look.
+/// It reads Movement's `GrappleAim` (`bind`, `$GrappleAim` by default: `active`, `ready`,
+/// `charge`, `hooked`, `distance_m`, `range_m`), so a game drawing it turns Movement's own
+/// reticle off (`$GrappleReticle.enabled = false`). In range the four ticks close in and a
+/// ring lights in the accent with the distance under it; out of range they spread and dim;
+/// while the grapple cools down the ring fills back in; with the hook out it stays lit.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GrappleSight {
+    pub bind: String,
+    /// Eased 0..1 toward ready (drawn state, kept by the painter).
+    #[serde(skip)]
+    pub open: f32,
+}
+
+impl Default for GrappleSight {
+    fn default() -> Self {
+        Self {
+            bind: "$GrappleAim".into(),
+            open: 0.0,
+        }
+    }
+}
+
 /// A ring gauge of the engine's time scale (`paint: "time_gauge"`).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 pub struct TimeGauge;
@@ -110,6 +135,9 @@ pub struct Marker {
     /// it shows the distance to it rather than to its anchor, so a beacon placed in the
     /// direction of a far place reads the same as the compass and quest tracker.
     pub waypoint: bool,
+    /// `"speech"`: drawn as a speech bubble over its anchor (the title as the speaker's name,
+    /// the subtitle as the words; [`crate::bubbles`]) instead of an icon and a title.
+    pub style: String,
 }
 
 impl Default for Marker {
@@ -122,6 +150,7 @@ impl Default for Marker {
             show_distance: true,
             always: false,
             waypoint: false,
+            style: String::new(),
         }
     }
 }
@@ -1546,6 +1575,154 @@ fn paint_crosshair(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     );
 }
 
+/// What the grapple sight shows, from its binding.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct GrappleState {
+    pub active: bool,
+    pub ready: bool,
+    pub hooked: bool,
+    pub charge: f32,
+    pub distance_m: f32,
+}
+
+/// The grapple's state under `bind` (`$GrappleAim`), when something writes it.
+pub fn grapple_state(world: &World, bind: &str) -> Option<GrappleState> {
+    let f = |k: &str| data_f64(world, &format!("{bind}.{k}"));
+    let active = f("active")?;
+    Some(GrappleState {
+        active: active != 0.0,
+        ready: f("ready").unwrap_or(0.0) != 0.0,
+        hooked: f("hooked").unwrap_or(0.0) != 0.0,
+        charge: f("charge").unwrap_or(1.0).clamp(0.0, 1.0) as f32,
+        distance_m: f("distance_m").unwrap_or(0.0) as f32,
+    })
+}
+
+fn paint_grapple_sight(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let Some(sight) = world.get::<GrappleSight>(e).cloned() else {
+        return;
+    };
+    let Some(g) = grapple_state(world, &sight.bind) else {
+        return;
+    };
+    if !g.active {
+        return;
+    }
+    let dt = world
+        .get_resource::<Time>()
+        .map_or(1.0 / 60.0, |t| t.real_delta_secs())
+        .min(0.1);
+    let want = if g.ready || g.hooked { 1.0 } else { 0.0 };
+    let open = sight.open + (want - sight.open) * (1.0 - (-dt * 16.0).exp());
+    if let Some(mut s) = world.get_mut::<GrappleSight>(e) {
+        s.open = open;
+    }
+    let p = world.resource::<Theme>().palette.clone();
+    let meridian = crate::kit::active(world) == crate::kit::Preset::Meridian;
+    let (ink, accent) = if meridian {
+        (
+            Color::hex(0xece6da),
+            crate::kit::meridian::Colors::accent_light(),
+        )
+    } else {
+        (Color::WHITE, p.accent_light)
+    };
+    let shade = Color::hexa(0x00000070);
+    let c = ctx.rect.center();
+    let px = ctx.px;
+    let tau = std::f32::consts::TAU;
+    // Four ticks on the diagonals (a lozenge's corners in Meridian, a cross elsewhere).
+    let gap = (13.0 - 6.0 * open) * px;
+    let len = (5.0 + 1.5 * open) * px;
+    let alpha = 0.42 + 0.53 * open;
+    let dirs: [Vec2; 4] = if meridian {
+        [
+            Vec2::new(1.0, 1.0),
+            Vec2::new(-1.0, 1.0),
+            Vec2::new(1.0, -1.0),
+            Vec2::new(-1.0, -1.0),
+        ]
+        .map(|d| d.normalize())
+    } else {
+        [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y]
+    };
+    for d in dirs {
+        let a = c + d * gap;
+        let b = c + d * (gap + len);
+        ctx.line(a, b, 3.2 * px, shade, 0.0);
+        ctx.line(a, b, 1.4 * px, ink.with_alpha(alpha), 0.0);
+    }
+    let r = 15.0 * px;
+    if g.charge < 0.999 && !g.hooked {
+        // Cooling down: the ring fills back in from the top.
+        ctx.ring(
+            c,
+            Vec2::splat(r),
+            1.0 * px,
+            ink.with_alpha(0.18),
+            0.0,
+            tau,
+            0.0,
+        );
+        ctx.ring(
+            c,
+            Vec2::splat(r),
+            1.6 * px,
+            ink.with_alpha(0.7),
+            0.0,
+            g.charge * tau,
+            0.0,
+        );
+    } else if open > 0.02 {
+        ctx.ring(
+            c,
+            Vec2::splat(r + 2.0 * px),
+            3.0 * px,
+            shade.fade(open),
+            0.0,
+            tau,
+            0.0,
+        );
+        ctx.ring(
+            c,
+            Vec2::splat(r),
+            1.4 * px,
+            accent.with_alpha(open),
+            0.0,
+            tau,
+            0.0,
+        );
+        ctx.glow(c, r * 1.4, accent.with_alpha(0.12 * open), 1.4);
+    }
+    // The centre: a dot (a small lozenge in Meridian).
+    let dot = if meridian { 2.2 } else { 2.0 } * px;
+    ctx.rect(
+        Rect::new(c.x - dot, c.y - dot, dot * 2.0, dot * 2.0),
+        ink.with_alpha(0.55 + 0.4 * open),
+        if meridian { 0.3 * px } else { dot },
+        0.8 * px,
+        shade,
+    );
+    if g.ready && !g.hooked && g.distance_m > 0.0 && open > 0.3 {
+        let spec = crate::text::TextSpec {
+            text: format!("{:.0} m", g.distance_m),
+            size: 12.0 * px,
+            weight: 600,
+            color: ink.with_alpha(0.85 * open),
+            letter_spacing: if meridian { 0.12 } else { 0.0 },
+            family: meridian.then(|| crate::text::TITLE_FONT.to_string()),
+            tabular: true,
+            wrap: false,
+            ..Default::default()
+        };
+        ctx.text_spec(
+            &spec,
+            Vec2::new(c.x, c.y + r + 6.0 * px),
+            Vec2::new(0.5, 0.0),
+        );
+    }
+}
+
 fn paint_time_gauge(world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
     let scale = world
         .get_resource::<Time>()
@@ -1598,6 +1775,7 @@ pub fn add_painters(p: &mut Painters) {
     p.add("compass", paint_compass);
     p.add("minimap", paint_minimap);
     p.add("crosshair", paint_crosshair);
+    p.add("grapple_sight", paint_grapple_sight);
     p.add("time_gauge", paint_time_gauge);
 }
 
@@ -1606,6 +1784,12 @@ pub fn add_painters(p: &mut Painters) {
 /// A marker node: edge arrow, icon disc, title, subtitle and distance. Insert a
 /// [`WorldAnchor`] on the spawned root to place it.
 pub fn marker_el(m: &Marker) -> El {
+    if m.style == "speech" {
+        // Drawn by the bubble layer at this node's spot.
+        return El::new()
+            .attach("Marker", m)
+            .with_style(|s| s.size(0.0, 0.0).pick(Pick::Ignore));
+    }
     let c = m.color;
     let mut col = El::new()
         .class("col")
@@ -1690,6 +1874,7 @@ pub fn spawn_world_markers(world: &mut World, origin: DVec3, trader: DVec3) {
                 show_distance: false,
                 always: false,
                 waypoint: false,
+                ..Default::default()
             },
             trader,
             false,
@@ -1704,6 +1889,7 @@ pub fn spawn_world_markers(world: &mut World, origin: DVec3, trader: DVec3) {
                 show_distance: true,
                 always: false,
                 waypoint: true,
+                ..Default::default()
             },
             DVec3::new(-140.0, 40.0, -900.0),
             true,
@@ -1718,6 +1904,7 @@ pub fn spawn_world_markers(world: &mut World, origin: DVec3, trader: DVec3) {
                 show_distance: true,
                 always: false,
                 waypoint: false,
+                ..Default::default()
             },
             DVec3::new(60.0, 12.0, -180.0),
             false,
@@ -1774,7 +1961,7 @@ pub fn register_api(app: &mut App) {
     );
     app.register_api(
         "hud.marker",
-        "Pin a marker to the world: title, subtitle, icon, color, and position [x, y, z] or entity (a name) with offset [x, y, z]; clamp keeps it on the screen edge; fade [near, far] m; always shows it without the HUD; waypoint shows the distance to the map waypoint.",
+        "Pin a marker to the world: title, subtitle, icon, color, and position [x, y, z] or entity (a name) with offset [x, y, z]; clamp keeps it on the screen edge; fade [near, far] m; always shows it without the HUD; waypoint shows the distance to the map waypoint; style \"speech\" draws it as a speech bubble (title = who, subtitle = the words).",
         r#"{"title": "Relay Tower", "icon": "marker_quest", "position": [120, 30, -800], "clamp": true}"#,
         |world, args| {
             let mut m = Marker {
@@ -1793,6 +1980,12 @@ pub fn register_api(app: &mut App) {
             }
             m.always = args.get("always").and_then(Value::as_bool).unwrap_or(false);
             m.waypoint = args.get("waypoint").and_then(Value::as_bool).unwrap_or(false);
+            if let Some(st) = str_arg(&args, "style") {
+                if !matches!(st, "" | "icon" | "speech") {
+                    return Err(format!("There is no marker style \"{st}\". Use icon (the default) or speech."));
+                }
+                m.style = if st == "icon" { String::new() } else { st.into() };
+            }
             let v3 = |v: Option<&Value>| -> Option<[f64; 3]> {
                 let a = v?.as_array()?;
                 Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])

@@ -21,6 +21,17 @@
 //!
 //! A choice with a `chance` (0..1) is a skill check: its tag shows the odds, and a failed
 //! roll goes to `fail` instead of `next` (and sends `dialogue.check:<tag>:fail`, or `:pass`).
+//! Whoever runs the conversation can roll it first (the rules, so the dice are theirs):
+//! `result` is then taken instead of the screen's own roll, `roll` says how it went ("rolled
+//! 37 of 100 against 64%") and `parts` what makes up the odds, shown under the choice. The
+//! line after a check opens with its outcome.
+//!
+//! The screen can also say its lines on the speech contract ([`engine_world::SpokenLine`]),
+//! as a line presenter: with `"say": true` on the tree every line is said as it shows, by
+//! the speaker's `entity` (a name in the world) to the other side, with the node's `line_id`
+//! and `mood`, so faces move, voices play and subtitles show without anyone polling
+//! `dialogue.state`. While a speaker's voice is longer than the typing, the text keeps pace
+//! with the voice; `"auto": true` goes on by itself once a line without choices is said.
 //! Choices already picked in this conversation are dimmed with a tick. H (or the Log hint)
 //! shows what has been said so far.
 
@@ -67,6 +78,9 @@ pub struct Speaker {
     /// The portrait art faces right (it is mirrored on the right side so speakers face
     /// each other).
     pub faces_right: bool,
+    /// Who says this speaker's lines in the world: an entity's name (the speech contract's
+    /// speaker when the tree says its lines). Empty for no one (a voice off).
+    pub entity: String,
 }
 
 impl Default for Speaker {
@@ -78,6 +92,7 @@ impl Default for Speaker {
             color: Color::hex(0xe8b65a),
             side: Side::Left,
             faces_right: true,
+            entity: String::new(),
         }
     }
 }
@@ -99,6 +114,29 @@ pub struct Choice {
     pub chance: Option<f32>,
     /// Node after a failed check (none = end the conversation).
     pub fail: Option<String>,
+    /// The check's outcome when it was rolled before it was shown: taken instead of the
+    /// screen's own roll (`true` passes). Never shown before it is picked.
+    pub result: Option<bool>,
+    /// How the roll went, in words ("rolled 37 of 100 against 64%"), shown with the outcome.
+    pub roll: Option<String>,
+    /// What makes up the odds, shown under the choice (engine_rpg's `rpg.check` parts).
+    pub parts: Vec<CheckPart>,
+}
+
+/// One thing that makes up a check's odds: "Persuasion 45" +45, "what you ask" -40.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CheckPart {
+    pub why: String,
+    #[serde(alias = "n")]
+    pub value: f32,
+}
+
+impl Choice {
+    /// Whether picking it rolls (or reveals) a check.
+    pub fn is_check(&self) -> bool {
+        self.chance.is_some() || self.result.is_some()
+    }
 }
 
 /// One entry of the conversation log: a line someone said, or a choice the player made.
@@ -113,6 +151,8 @@ pub struct LogLine {
     pub choice: bool,
     /// A skill check's tag and whether it passed.
     pub check: Option<(String, bool)>,
+    /// How the check's roll went, in words.
+    pub roll: Option<String>,
 }
 
 /// One line of the conversation.
@@ -127,6 +167,11 @@ pub struct DialogueNode {
     pub next: Option<String>,
     /// Action sent when this line is shown.
     pub action: Option<String>,
+    /// The line's stable id, the key of its voice (`SpokenLine::line_id`), when the screen
+    /// says its lines (`DialogueTree::say`).
+    pub line_id: String,
+    /// A mood tag (`angry`, `afraid`, `sad`, `happy`, `pained`, `whisper`, `shout`).
+    pub mood: String,
 }
 
 /// A whole conversation.
@@ -136,6 +181,11 @@ pub struct DialogueTree {
     pub start: String,
     pub speakers: BTreeMap<String, Speaker>,
     pub nodes: BTreeMap<String, DialogueNode>,
+    /// The screen says every line as it shows (a [`engine_world::SpokenLine`] by the
+    /// speaker's `entity`), so whoever opened it needn't.
+    pub say: bool,
+    /// Lines without choices go on by themselves once said (and read).
+    pub auto: bool,
 }
 
 impl DialogueTree {
@@ -197,6 +247,15 @@ pub struct DialogueScreen {
     pub log_open: bool,
     /// Skill-check rolls so far (varies the next roll).
     pub rolls: u32,
+    /// The check just made (its tag, whether it passed, how the roll went): the next line
+    /// opens with it.
+    pub outcome: Option<(String, bool, Option<String>)>,
+    /// This conversation's run on the speech contract (a new line cuts the last short).
+    pub run: u64,
+    /// The node whose line was said last (said once each time it shows).
+    pub said: Option<String>,
+    /// Seconds since the line finished typing (for `auto`).
+    pub done_for: f32,
 }
 
 impl DialogueScreen {
@@ -294,6 +353,66 @@ pub fn odds_color(chance: f32, p: &crate::theme::Palette) -> Color {
     }
 }
 
+/// "Persuasion 45 +45 · Presence 6 +5 · what you ask -40", the values coloured by sign.
+pub fn parts_text(parts: &[CheckPart], p: &crate::theme::Palette) -> String {
+    parts
+        .iter()
+        .map(|part| {
+            let c = if part.value > 0.0 {
+                p.good
+            } else if part.value < 0.0 {
+                p.bad
+            } else {
+                p.text_dim
+            };
+            let v = if part.value.fract().abs() < 0.05 {
+                format!("{:+.0}", part.value)
+            } else {
+                format!("{:+.1}", part.value)
+            };
+            format!(
+                "{}  [color={}]{}[/color]",
+                part.why,
+                c.to_hex(),
+                v.replace('-', "\u{2212}")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("   ·   ")
+}
+
+/// The outcome of the check just made, over the line that follows it.
+fn outcome_el(o: &(String, bool, Option<String>), p: &crate::theme::Palette) -> El {
+    let (tag, pass, roll) = o;
+    let c = if *pass { p.good } else { p.bad };
+    El::new()
+        .class("row")
+        .id("dlg_outcome")
+        .with_style(|s| s.gap(10.0).align_items(Align::Center))
+        .child(
+            El::text(format!(
+                "{}  ·  {}",
+                tag.to_uppercase(),
+                if *pass { "SUCCESS" } else { "FAILURE" }
+            ))
+            .class("chip")
+            .text_style(|t| t.bold().nowrap().color(c))
+            .with_style(|s| {
+                s.font_size(12.0)
+                    .border_color(c.fade(0.6))
+                    .background(c.fade(0.14))
+            })
+            .pick_ignore(),
+        )
+        .child_opt(roll.as_ref().filter(|r| !r.is_empty()).map(|r| {
+            El::text(r.clone())
+                .class("caption")
+                .text_style(|t| t.nowrap())
+                .with_style(|s| s.font_size(14.0))
+                .pick_ignore()
+        }))
+}
+
 /// Who answers when the player picks a choice: the speaker on the other side.
 fn player_key(tree: &DialogueTree, node: &DialogueNode) -> String {
     let side = tree
@@ -349,6 +468,14 @@ fn log_panel(st: &DialogueScreen, p: &crate::theme::Palette) -> El {
                 .class("chip")
                 .text_style(|t| t.bold().nowrap().color(c))
                 .with_style(|s| s.font_size(11.0).border_color(c.fade(0.5))),
+            );
+        }
+        if let Some(r) = line.roll.as_ref().filter(|r| !r.is_empty()) {
+            head = head.child(
+                El::text(r.clone())
+                    .class("caption")
+                    .text_style(|t| t.nowrap())
+                    .with_style(|s| s.font_size(12.0)),
             );
         }
         list = list.child(
@@ -527,6 +654,7 @@ fn build(world: &World, st: &DialogueScreen) -> El {
     let mut body = El::new()
         .class("col")
         .with_style(|s| s.gap(14.0))
+        .child_opt(st.outcome.as_ref().map(|o| outcome_el(o, p)))
         .child(name_row)
         .child(text);
     let choices = visible_choices(world, &node);
@@ -568,6 +696,16 @@ fn build(world: &World, st: &DialogueScreen) -> El {
                             .pick_ignore(),
                     );
                 }
+                (Some(tag), None) if c.result.is_some() => {
+                    row = row.child(
+                        El::text(tag.to_uppercase())
+                            .class("chip")
+                            .id(format!("choice_odds:{n}"))
+                            .text_style(|t| t.bold().nowrap().color(p.info))
+                            .with_style(|s| s.font_size(12.0).border_color(p.info.fade(0.55)))
+                            .pick_ignore(),
+                    );
+                }
                 (Some(tag), None) => {
                     row = row.child(
                         El::text(format!("[{tag}]"))
@@ -578,13 +716,29 @@ fn build(world: &World, st: &DialogueScreen) -> El {
                 }
                 _ => {}
             }
-            let ends = c.next.is_none() && (c.chance.is_none() || c.fail.is_none());
-            row = row.child(
-                El::text(c.text.clone())
-                    .text_style(|t| if seen { t.color(p.text_faint) } else { t })
-                    .with_style(|s| s.font_size(19.0).grow(1.0).shrink(1.0))
-                    .pick_ignore(),
-            );
+            let ends = c.next.is_none() && (!c.is_check() || c.fail.is_none());
+            let words = El::text(c.text.clone())
+                .text_style(|t| if seen { t.color(p.text_faint) } else { t })
+                .with_style(|s| s.font_size(19.0))
+                .pick_ignore();
+            row = if c.parts.is_empty() {
+                row.child(words.with_style(|s| s.grow(1.0).shrink(1.0)))
+            } else {
+                row.child(
+                    El::new()
+                        .class("col")
+                        .with_style(|s| s.gap(2.0).grow(1.0).shrink(1.0))
+                        .child(words)
+                        .child(
+                            El::text(parts_text(&c.parts, p))
+                                .id(format!("choice_parts:{n}"))
+                                .class("caption")
+                                .with_style(|s| s.font_size(13.0))
+                                .pick_ignore(),
+                        )
+                        .pick_ignore(),
+                )
+            };
             if seen {
                 row = row.child(
                     El::icon("ui_check")
@@ -753,6 +907,10 @@ pub fn build_screen(world: &mut World, args: &Value) -> Result<Entity, String> {
         log: Vec::new(),
         log_open: args.get("log").and_then(Value::as_bool).unwrap_or(false),
         rolls: 0,
+        outcome: None,
+        run: next_run(),
+        said: None,
+        done_for: 0.0,
     };
     let text = st.tree.nodes[&st.node].text.clone();
     st.plain = plain_text(world, &text);
@@ -813,6 +971,7 @@ fn go(world: &mut World, root: Entity, next: Option<String>) {
     match next.filter(|n| st.tree.nodes.contains_key(n)) {
         Some(n) => {
             st.node = n;
+            st.done_for = 0.0;
             st.reveal = 0.0;
             st.pause = 0.15;
             st.choices_shown = false;
@@ -853,17 +1012,24 @@ pub fn choose(world: &mut World, root: Entity, index: usize) -> Result<(), Strin
         .ok_or_else(|| format!("This line has no choice {index}."))?;
     let mut st = st;
     st.seen.insert((st.node.clone(), index));
-    // A skill check rolls against its odds; a failure takes the `fail` branch.
-    let passed = c.chance.map(|chance| {
-        st.rolls += 1;
-        roll(st.t, st.rolls) < chance
-    });
+    // A skill check rolls against its odds (unless it was rolled before it showed); a
+    // failure takes the `fail` branch.
+    let passed = match (c.result, c.chance) {
+        (Some(r), _) => Some(r),
+        (None, Some(chance)) => {
+            st.rolls += 1;
+            Some(roll(st.t, st.rolls) < chance)
+        }
+        _ => None,
+    };
     let tag = c.tag.clone().unwrap_or_else(|| "Check".into());
+    st.outcome = passed.map(|p| (tag.clone(), p, c.roll.clone()));
     st.log.push(LogLine {
         speaker: player_key(&st.tree, &node),
         text: c.text.clone(),
         choice: true,
         check: passed.map(|p| (tag.clone(), p)),
+        roll: c.roll.clone().filter(|_| passed.is_some()),
     });
     world.entity_mut(root).insert(st);
     if let Some(p) = passed {
@@ -913,6 +1079,9 @@ pub fn advance(world: &mut World, root: Entity) {
     }
     let node = st.tree.nodes.get(&st.node).cloned().unwrap_or_default();
     if visible_choices(world, &node).is_empty() {
+        if st.outcome.take().is_some() {
+            world.entity_mut(root).insert(st);
+        }
         go(world, root, node.next.clone());
     }
 }
@@ -997,6 +1166,8 @@ pub fn dialogue_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>
         if log_key {
             toggle_log(world, root);
         }
+        present(world, root);
+        let voice = voice_speed(world, root);
         let Some(mut st) = world.get::<DialogueScreen>(root).cloned() else {
             continue;
         };
@@ -1011,7 +1182,9 @@ pub fn dialogue_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>
             }
         }
         st.t += dt;
-        // Typewriter with short pauses after punctuation.
+        // Typewriter with short pauses after punctuation; a voice longer than the typing sets
+        // the pace instead.
+        let speed = voice.map_or(st.speed, |v| v.min(st.speed));
         if st.typing() {
             if st.speed <= 0.0 {
                 // Speed 0: the whole line at once.
@@ -1021,7 +1194,7 @@ pub fn dialogue_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>
                 st.pause -= dt;
             } else {
                 let before = st.reveal as usize;
-                st.reveal = (st.reveal + st.speed * dt).min(st.total as f32);
+                st.reveal = (st.reveal + speed * dt).min(st.total as f32);
                 let after = st.reveal as usize;
                 if after > before
                     && let Some(c) = st.plain.get(after.saturating_sub(1))
@@ -1047,6 +1220,9 @@ pub fn dialogue_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>
             if *b < -0.13 {
                 *b = 2.4 + ((st.t * 7.3).sin() * 0.5 + 0.5) * 3.0;
             }
+        }
+        if !st.typing() {
+            st.done_for += dt;
         }
         let show_choices = !st.typing() && !st.choices_shown;
         if show_choices {
@@ -1094,6 +1270,17 @@ pub fn dialogue_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>
                 icon.name = name;
             }
         }
+        // `auto`: a said line without choices goes on once its speaker is done.
+        if let Some(st) = world.get::<DialogueScreen>(root).cloned()
+            && st.tree.auto
+            && !st.typing()
+            && st.done_for >= 0.8
+            && node.choices.is_empty()
+            && !still_saying(world, &st)
+        {
+            advance(world, root);
+            continue;
+        }
         // Bob the continue arrow.
         let t = world.resource::<Time>().real_elapsed_secs_f64() as f32;
         if let Some(e) = screens::find_in(world, root, "dlg_arrow")
@@ -1102,6 +1289,110 @@ pub fn dialogue_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>
             n.style.translate = Some([0.0, (t * 4.0).sin() * 3.0]);
         }
     }
+}
+
+/// Conversation runs on the speech contract, counted down from the top so they never meet
+/// the story runner's own (small) run ids.
+fn next_run() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static RUN: AtomicU64 = AtomicU64::new(u64::MAX / 2);
+    RUN.fetch_sub(1, Ordering::Relaxed)
+}
+
+/// The entity a speaker key names in the world (its `entity`), if any.
+fn speaker_entity(world: &mut World, tree: &DialogueTree, key: &str) -> Option<Entity> {
+    let name = tree.speakers.get(key).map(|s| s.entity.clone())?;
+    if name.is_empty() {
+        return None;
+    }
+    engine_core::registry::find_by_name(world, &name).ok()
+}
+
+/// The line presenter: says the line now on screen once (a [`engine_world::SpokenLine`]),
+/// when the tree asks for it.
+fn present(world: &mut World, root: Entity) {
+    use engine_world::{LineKind, SpokenLine};
+    let Some(st) = world.get::<DialogueScreen>(root) else {
+        return;
+    };
+    if !st.tree.say || st.said.as_deref() == Some(st.node.as_str()) {
+        return;
+    }
+    let st = st.clone();
+    if let Some(mut s) = world.get_mut::<DialogueScreen>(root) {
+        s.said = Some(st.node.clone());
+    }
+    if !world.contains_resource::<bevy_ecs::message::Messages<SpokenLine>>() {
+        return;
+    }
+    let Some(node) = st.tree.nodes.get(&st.node) else {
+        return;
+    };
+    let text: String = st.plain.iter().collect();
+    if text.trim().is_empty() {
+        return;
+    }
+    let speaker = speaker_entity(world, &st.tree, &node.speaker);
+    let other = player_key(&st.tree, node);
+    let to = if other == node.speaker {
+        None
+    } else {
+        speaker_entity(world, &st.tree, &other)
+    };
+    let name = st
+        .tree
+        .speakers
+        .get(&node.speaker)
+        .map(|s| s.name.clone())
+        .unwrap_or_default();
+    let kind = if node.mood == "shout" {
+        LineKind::Shout
+    } else if speaker.is_none() && name.is_empty() {
+        LineKind::Narration
+    } else {
+        LineKind::Conversation
+    };
+    world.write_message(SpokenLine {
+        speaker,
+        speaker_name: name,
+        line_id: node.line_id.clone(),
+        text,
+        kind,
+        to,
+        mood: node.mood.clone(),
+        secs: 0.0,
+        run: st.run,
+    });
+}
+
+/// Characters a second that keep the text with the speaker's voice, when a voice (not the
+/// text's own reading time) says how long the line takes.
+fn voice_speed(world: &mut World, root: Entity) -> Option<f32> {
+    let st = world.get::<DialogueScreen>(root)?.clone();
+    if !st.tree.say {
+        return None;
+    }
+    let node = st.tree.nodes.get(&st.node)?;
+    let e = speaker_entity(world, &st.tree, &node.speaker)?;
+    let sp = world.get::<engine_world::Speaking>(e)?;
+    if sp.run != st.run {
+        return None;
+    }
+    let voiced = (sp.duration - engine_world::reading_time(&sp.text)).abs() > 0.05;
+    (voiced && sp.duration > 0.1).then(|| st.total as f32 / (sp.duration * 0.92))
+}
+
+/// Whether the line's speaker is still saying it.
+fn still_saying(world: &mut World, st: &DialogueScreen) -> bool {
+    let Some(node) = st.tree.nodes.get(&st.node) else {
+        return false;
+    };
+    let Some(e) = speaker_entity(world, &st.tree, &node.speaker) else {
+        return false;
+    };
+    world
+        .get::<engine_world::Speaking>(e)
+        .is_some_and(|s| s.run == st.run)
 }
 
 fn open_dialogue(world: &mut World) -> Result<Entity, String> {
@@ -1152,10 +1443,11 @@ pub fn register_api(app: &mut engine_core::prelude::App) {
             let speaker = st.tree.speakers.get(&node.speaker).map(|s| s.name.clone());
             let choices: Vec<Value> = visible_choices(world, &node)
                 .into_iter()
-                .map(|(i, c)| json!({"index": i, "text": c.text, "ends": c.next.is_none(), "chance": c.chance, "seen": st.seen.contains(&(st.node.clone(), i))}))
+                .map(|(i, c)| json!({"index": i, "text": c.text, "ends": c.next.is_none(), "chance": c.chance, "check": c.is_check(), "parts": c.parts, "seen": st.seen.contains(&(st.node.clone(), i))}))
                 .collect();
-            let log: Vec<Value> = st.log.iter().map(|l| json!({"speaker": l.speaker, "text": l.text, "choice": l.choice, "check": l.check})).collect();
-            Ok(json!({"tree": st.id, "node": st.node, "speaker": speaker, "text": node.text, "typing": st.typing(), "choices": choices, "log": log, "log_open": st.log_open}))
+            let log: Vec<Value> = st.log.iter().map(|l| json!({"speaker": l.speaker, "text": l.text, "choice": l.choice, "check": l.check, "roll": l.roll})).collect();
+            let outcome = st.outcome.as_ref().map(|(tag, pass, roll)| json!({"tag": tag, "passed": pass, "roll": roll}));
+            Ok(json!({"tree": st.id, "node": st.node, "speaker": speaker, "text": node.text, "typing": st.typing(), "choices": choices, "log": log, "log_open": st.log_open, "outcome": outcome, "says": st.tree.say}))
         },
     );
     app.register_api(
@@ -1209,6 +1501,7 @@ pub fn add_demo_trees(world: &mut World) {
         color: Color::hex(0x5fd0ff),
         side: Side::Left,
         faces_right: true,
+        entity: String::new(),
     };
     let merchant: DialogueTree = serde_json::from_value(json!({
         "start": "hello",
