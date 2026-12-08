@@ -1838,7 +1838,10 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     // The crest's own edge feathers white as it goes over.
     let crest_edge = select(0.0, smoothstep(0.9, 1.0, at.w), part < 0.5) * smoothstep(0.3, 0.8, over) * (0.4 + streaks);
     // The roll is froth from its foot over its top, thinning to rafts down its back.
-    let roll_white = select(1.0 - smoothstep(0.15, 0.7, at.w), 1.0, part > 3.5);
+    // (Its back is white for about its own height behind the crest, whatever the length of
+    // mesh the back is laid out over: a low wave dragged meters of white behind it.)
+    let back_m = at.w * max(d_end - hh, 0.1);
+    let roll_white = select(1.0 - smoothstep(0.2 * hh, 1.3 * hh, back_m), 1.0, part > 3.5);
     out.lip = wall * far * mix(max(sheet_white, crest_edge * 0.7), roll_white, burst);
     out.glass = glassy * (1.0 - joins);
     out.thin = wall * far * clear * mix(mix(0.3 + 0.5 * at.w, 0.6, saturate(part - 2.0)), 1.0, on_lip);

@@ -881,9 +881,12 @@ const FRONT_TALL_FROM_M: f32 = 0.25;
 const FRONT_TALL_FULL_M: f32 = 0.38;
 // Behind the crest a cell still belongs to the front for this far, m.
 const FRONT_BACK_M: f32 = 1.5;
-// A front's clock (s since it began to break) starts when its face slopes this much; found
-// already steeper than the second, it is a bore and starts at `CLOCK_BORE_S`. A cell reads
-// the clock from this far behind it, m; no clock runs past `CLOCK_MOST_S`.
+// A front's clock (s since it began to break) starts when its face slopes this much and it
+// stands `CLOCK_FROM_DEPTH` times as tall as the water in the trough ahead of it is deep
+// (waves break at about 0.8 of the depth; these equations hold them lower than they are);
+// found already steeper than the second slope, it is a bore and starts at `CLOCK_BORE_S`.
+// A cell reads the clock from this far behind it, m; no clock runs past `CLOCK_MOST_S`.
+const CLOCK_FROM_DEPTH: f32 = 0.45;
 const CLOCK_FROM_SLOPE: f32 = 0.14;
 const CLOCK_BORE_SLOPE: f32 = 0.6;
 const CLOCK_BORE_S: f32 = 4.0;
@@ -1040,12 +1043,16 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
         if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(i32(gn())))) { continue; }
         clock = max(clock, fronts[3u * at(q.x, q.y) + 2u].y);
     }
+    // (Only a wave tall for the water it runs into breaks: a boat's wake crossing water
+    // deeper than itself stood up, went over and ran on as a roll of white water.)
     if (clock > 0.0) {
         clock += params.grid.w;
-    } else if (slope > CLOCK_BORE_SLOPE) {
-        clock = CLOCK_BORE_S;
-    } else if (slope > CLOCK_FROM_SLOPE) {
-        clock = params.grid.w;
+    } else if (whole > CLOCK_FROM_DEPTH * low_depth) {
+        if (slope > CLOCK_BORE_SLOPE) {
+            clock = CLOCK_BORE_S;
+        } else if (slope > CLOCK_FROM_SLOPE) {
+            clock = params.grid.w;
+        }
     }
     fronts[3u * k] = vec4<f32>(low, whole, long, min(clock, CLOCK_MOST_S));
     fronts[3u * k + 1u] = vec4<f32>(dir, to_foot * cell, counts);
