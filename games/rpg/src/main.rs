@@ -50,6 +50,7 @@ mod sheepfold;
 mod stage;
 mod tavern;
 mod tour;
+mod towns;
 mod village;
 mod wounds;
 
@@ -256,7 +257,14 @@ fn main() {
     notices::register(&mut app);
     app.add_systems(
         Startup,
-        (stage::build, people::spawn_all, map::fill, flow::start).chain(),
+        (
+            stage::build,
+            towns::load_all,
+            people::spawn_all,
+            map::fill,
+            flow::start,
+        )
+            .chain(),
     )
     .add_systems(
         Update,
