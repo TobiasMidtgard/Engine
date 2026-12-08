@@ -129,3 +129,87 @@ fn a_person_is_uploaded_off_the_frame_in_a_game_and_in_it_headless() {
     let game = frames_to_draw(false, &pack).expect("the GPU was there a moment ago");
     assert!(game.is_some(), "in a game, drawn once its upload is in");
 }
+
+/// Characters the feature draws this frame (only people in this scene).
+fn drawn(app: &App) -> u32 {
+    app.world
+        .get_resource::<RenderStats>()
+        .map_or(0, |s| s.instances)
+}
+
+#[test]
+fn a_crowd_is_drawn_whole_headless_and_stays_drawn_through_rebuilds() {
+    let Some(pack) = pack() else {
+        return;
+    };
+    let mut app = scene(&pack);
+    app.update();
+    if let Some(r) = app.world.get_resource::<RenderDisabled>() {
+        eprintln!("skipped: no GPU ({})", r.0);
+        return;
+    }
+    // Twelve whole people in a row a few meters off (the scene's one head among them).
+    const CROWD: usize = 12;
+    let body = CharacterBuild {
+        region: RegionName::Body,
+        levels: 1,
+        hair: false,
+    };
+    for i in 1..CROWD {
+        app.world.spawn((
+            Transform::from_xyz(i as f64 * 0.7 - 4.0, -1.6, -4.0),
+            Appearance::default(),
+            body,
+        ));
+    }
+    let all_built = |app: &mut App, version: u64| {
+        let started = std::time::Instant::now();
+        loop {
+            let built = app
+                .world
+                .query::<&BuiltCharacter>()
+                .iter(&app.world)
+                .filter(|b| b.version >= version)
+                .count();
+            if built == CROWD {
+                return;
+            }
+            assert!(
+                started.elapsed().as_secs() < 300,
+                "{built} of {CROWD} people built"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            app.update();
+        }
+    };
+    all_built(&mut app, 1);
+    // Headless, everyone built is drawn in the next frame: a picture shows the whole crowd.
+    app.update();
+    assert_eq!(
+        drawn(&app),
+        CROWD as u32,
+        "the whole crowd, the frame after"
+    );
+    // Rebuilt at another detail (as people walking towards the focus are): never missing.
+    let mut q = app.world.query::<&mut CharacterBuild>();
+    for mut b in q.iter_mut(&mut app.world) {
+        b.levels = 1 - b.levels.min(1);
+    }
+    let started = std::time::Instant::now();
+    loop {
+        app.update();
+        assert_eq!(drawn(&app), CROWD as u32, "the crowd while it is rebuilt");
+        let rebuilt = app
+            .world
+            .query::<&BuiltCharacter>()
+            .iter(&app.world)
+            .all(|b| b.version >= 2);
+        if rebuilt {
+            break;
+        }
+        assert!(started.elapsed().as_secs() < 300, "never rebuilt");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    app.update();
+    assert_eq!(drawn(&app), CROWD as u32, "the crowd once rebuilt");
+}

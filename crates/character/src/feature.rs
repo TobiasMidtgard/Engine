@@ -210,8 +210,6 @@ fn unorm8(x: f32) -> u8 {
 /// strength) imitate the scattering in the shader instead of going through the pass.
 const SUBSURFACE_MIN_PIXELS: f32 = 1.5;
 
-/// Frame time spent uploading people's meshes in play (ms).
-const UPLOAD_BUDGET_MS: f64 = 3.0;
 /// Frames a person's full hair stays on the GPU after the last view that had them near.
 const HAIRS_LINGER_FRAMES: u64 = 60;
 /// A body's bounding sphere around the hips (m, before the entity's scale): raised arms and
@@ -220,9 +218,6 @@ const BODY_RADIUS_M: f32 = 1.3;
 /// People nearer than this are posed and drawn in every view, on screen or not, so their
 /// shadows fall into it.
 const SHADOW_POSE_M: f32 = 25.0;
-/// The same under a loading screen (`LoadingBudget`, at most): the render frame's own share,
-/// the budget being the whole frame's.
-const LOADING_UPLOAD_BUDGET_MS: f64 = 10.0;
 
 /// The hair's fringe pass is drawn for heads at least this tall on screen (25 cm), close-ups
 /// where single hairs show.
@@ -354,6 +349,11 @@ impl Default for LastPose {
 
 struct GpuMeshes {
     version: u64,
+    /// The meshes and look this upload was made from. A rebuilt person is posed and drawn from
+    /// these until the new upload is in: the new rig's palette on the old skin tears the body
+    /// apart (people rebuilt at another detail drew as floating hands and a helmet).
+    meshes: Arc<CharacterMeshes>,
+    look: GpuCharacter,
     uniform: wgpu::Buffer,
     pose: wgpu::Buffer,
     bones: usize,
@@ -1078,7 +1078,7 @@ fn upload_off_frame(
     version: u64,
     layouts: &Layouts,
     gpu: &GpuShared,
-    meshes: &Arc<CharacterMeshes>,
+    (meshes, look): (&Arc<CharacterMeshes>, GpuCharacter),
 ) -> Option<GpuMeshes> {
     if let Some(u) = uploads.get(&entity) {
         if u.version == version {
@@ -1106,7 +1106,7 @@ fn upload_off_frame(
         .name("character upload".into())
         .spawn(move || {
             let _span = tracing::info_span!("character upload").entered();
-            let gpu = CharacterFeature::upload(&l, &device, &queue, &m, version);
+            let gpu = CharacterFeature::upload(&l, &device, &queue, &m, look, version);
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(gpu);
         });
     match spawned {
@@ -1121,6 +1121,7 @@ fn upload_off_frame(
                 &gpu.device,
                 &gpu.queue,
                 meshes,
+                look,
                 version,
             ))
         }
@@ -1264,7 +1265,8 @@ impl CharacterFeature {
         p: &Layouts,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        m: &CharacterMeshes,
+        m: &Arc<CharacterMeshes>,
+        look: GpuCharacter,
         version: u64,
     ) -> GpuMeshes {
         let n_skin = m.skin.skin_vertices();
@@ -1473,6 +1475,8 @@ impl CharacterFeature {
         }
         GpuMeshes {
             version,
+            meshes: m.clone(),
+            look,
             uniform,
             pose,
             bones,
@@ -1723,18 +1727,11 @@ impl RenderFeature for CharacterFeature {
         let lod_scale = world
             .get_resource::<CharacterLod>()
             .map_or(1.0, |l| l.distance_scale);
-        // Uploads are spread over frames: once this frame's have taken the budget, the rest wait
-        // (new people appear a frame or more later, rebuilt ones keep their old look and pose a
-        // frame longer). At least one goes each frame.
-        let upload_budget = world
-            .get_resource::<engine_world::LoadingBudget>()
-            .map_or(UPLOAD_BUDGET_MS, |b| {
-                b.budget_ms.min(LOADING_UPLOAD_BUDGET_MS)
-            });
-        let started = std::time::Instant::now();
-        let mut uploaded = false;
-        // Headless runs (tests, screenshots) upload in the frame, so a picture shows everyone
-        // it is asked for.
+        // In play people's meshes go up on threads of their own (new people appear a frame or
+        // more later, rebuilt ones keep their old look and pose until theirs is in). Headless
+        // runs (tests, screenshots, films) upload every one in the frame, so a picture shows
+        // everyone it is asked for: a budget there left people of a 30-strong crowd undrawn
+        // for as many frames as it took.
         let off_frame = world
             .get_resource::<engine_core::config::EngineConfig>()
             .is_some_and(|c| c.off_frame());
@@ -1751,7 +1748,6 @@ impl RenderFeature for CharacterFeature {
         {
             present.push(entity);
             let entry = self.characters.entry(entity);
-            let full = uploaded && started.elapsed().as_secs_f64() * 1000.0 >= upload_budget;
             let upload_start = std::time::Instant::now();
             let c = match entry {
                 std::collections::hash_map::Entry::Occupied(o) => {
@@ -1764,17 +1760,15 @@ impl RenderFeature for CharacterFeature {
                                 built.version,
                                 p,
                                 gpu,
-                                &built.meshes,
+                                (&built.meshes, built.uniform),
                             )
-                        } else if full {
-                            None
                         } else {
-                            uploaded = true;
                             Some(Self::upload(
                                 p,
                                 &gpu.device,
                                 &gpu.queue,
                                 &built.meshes,
+                                built.uniform,
                                 built.version,
                             ))
                         };
@@ -1796,17 +1790,15 @@ impl RenderFeature for CharacterFeature {
                             built.version,
                             p,
                             gpu,
-                            &built.meshes,
+                            (&built.meshes, built.uniform),
                         )
-                    } else if full {
-                        None
                     } else {
-                        uploaded = true;
                         Some(Self::upload(
                             p,
                             &gpu.device,
                             &gpu.queue,
                             &built.meshes,
+                            built.uniform,
                             built.version,
                         ))
                     };
@@ -1852,7 +1844,7 @@ impl RenderFeature for CharacterFeature {
             c.scatter = subsurface
                 && settings.subsurface_width * pixels_per_meter
                     >= SUBSURFACE_MIN_PIXELS * view.view_depth(rel).max(1e-3);
-            let mut u = built.uniform;
+            let mut u = c.look;
             u.eye2[1] = debug as f32;
             u.eye2[2] = if c.scatter { 1.0 } else { 0.0 };
             c.fringe = !view.orthographic
@@ -1869,10 +1861,11 @@ impl RenderFeature for CharacterFeature {
                     c.last.palette.clear();
                 }
                 c.posed_frame = Some(view.frame_index);
+                let meshes = c.meshes.clone();
                 write_pose(
                     gpu,
                     c,
-                    &built.meshes,
+                    &meshes,
                     skeleton,
                     (face, hands, look.map(|a| &a.wear), injuries),
                     &mut self.palette,
@@ -1886,16 +1879,15 @@ impl RenderFeature for CharacterFeature {
             } else {
                 0.0
             };
-            let full = uploaded && started.elapsed().as_secs_f64() * 1000.0 >= upload_budget;
             let hair_start = std::time::Instant::now();
+            let meshes = c.meshes.clone();
             if c.keep_hairs(
                 p,
                 gpu,
-                &built.meshes,
+                &meshes,
                 distance,
-                (view.frame_index, off_frame, !full),
+                (view.frame_index, off_frame, true),
             ) {
-                uploaded = true;
                 upload_ms += hair_start.elapsed().as_secs_f32() * 1000.0;
             }
             c.choose_detail(
