@@ -1062,6 +1062,9 @@ pub struct MarkerSettings {
     pub host: String,
     /// Ids of the elements in it that markers fade behind.
     pub panels: Vec<String>,
+    /// How much of a marker still shows behind a panel (0.2). Solid panels hide the rest;
+    /// a HUD whose blocks are see-through (smoke, no panel) sets 0 so no ghost shows.
+    pub covered: f32,
 }
 
 impl Default for MarkerSettings {
@@ -1069,6 +1072,7 @@ impl Default for MarkerSettings {
         Self {
             host: "hud".into(),
             panels: HUD_PANELS.iter().map(|s| s.to_string()).collect(),
+            covered: 0.2,
         }
     }
 }
@@ -1141,7 +1145,11 @@ fn markers_update(world: &mut World) {
             let covered = world.get::<ComputedNode>(e).is_some_and(|c| {
                 !c.rect.is_empty() && panels.iter().any(|p| !p.intersect(&c.rect).is_empty())
             });
-            let opacity = if covered { opacity * 0.2 } else { opacity };
+            let opacity = if covered {
+                opacity * settings.covered.clamp(0.0, 1.0)
+            } else {
+                opacity
+            };
             (e, show, distance, clamped, dir, opacity)
         })
         .collect();

@@ -3,21 +3,28 @@
 //! Thin gold filigree, diamonds as the one ornament, a serif for names and numbers. Each
 //! piece is a painter (`paint: "gilt_*"`) with a component that says what it shows:
 //!
-//! * [`GiltPortrait`] (`gilt_portrait`): a portrait in a diamond with a double gold edge and
-//!   small diamonds at its points.
-//! * [`GiltBar`] (`gilt_bar`): a vital as a slanted bar ending in a point, its colour lit from
-//!   above, "now / most" in the middle, a gold hairline round it.
-//! * [`GiltDiamond`] (`gilt_diamond`): a small diamond with an icon in it (a status, a
-//!   quest's mark); dim unless `lit`.
-//! * [`GiltCompass`] (`gilt_compass`): the heading as one fine gold line, the cardinal points
-//!   over it, diamonds where they fall, the followed quest's diamond on it with the distance
-//!   under it.
-//! * `gilt_row` (no component): a menu row's ground, a gold bracketed box when it has focus.
-//! * [`GiltMinimap`] (`gilt_minimap`): the [`LocalMap`] round the player in a gold ring, north
-//!   up, quests on the ring when they are farther.
+//! * [`GiltPortrait`] (`gilt_portrait`): a portrait in a diamond, under the frame picture
+//!   `gilt_portrait_frame` (a dark ground, a metal edge, sparkles in its points).
+//! * [`GiltBar`] (`gilt_bar`): a vital as a bar that leans at its start and ends in a point,
+//!   its colour lit from above, "now / most" in the middle.
+//! * [`GiltDiamond`] (`gilt_diamond`): a status or a quest's mark; a `gilt_*` picture is
+//!   drawn as it is (dim unless `lit`), any other icon in a small dark diamond.
+//! * [`GiltCompass`] (`gilt_compass`): the heading as one gold line on smoke, the cardinal
+//!   points over it, diamonds where they fall, the followed quest's diamond on it with the
+//!   distance under it.
+//! * [`GiltRow`] (`gilt_row`): a menu row: its glyph and word in tan gold, and when it has
+//!   focus a dark box with a lit gold edge and the word in ivory.
+//! * [`GiltMinimap`] (`gilt_minimap`): the [`LocalMap`] round the player under the ring
+//!   picture `gilt_ring`, north up, quests on the ring when they are farther.
+//! * [`GiltSmoke`] (`gilt_smoke`): the dark band behind words and bars, so they read on a
+//!   bright sky.
 //!
-//! The gold is [`gold`] and its two shades; the cities' accents ([`crate::kit::meridian`])
-//! tint highlights, never the filigree.
+//! The metal is drawn once, as pictures (`assets/make_gilt.py`: one gradient for every
+//! piece); lines the painters add use [`gold`] and its two shades. The cities' accents
+//! ([`crate::kit::meridian`]) tint highlights, never the filigree. [`blocks`] builds the
+//! HUD's four corners and the menu from these.
+
+pub mod blocks;
 
 use bevy_ecs::prelude::*;
 use engine_core::math::{DVec3, Vec2};
@@ -27,7 +34,7 @@ use serde::{Deserialize, Serialize};
 use crate::color::Color;
 use crate::draw::{DrawCtx, Painters};
 use crate::localmap::{
-    FeatureKind, LocalMap, Shape, bearing, camera_heading, marker_points, tracked_title, words,
+    FeatureKind, LocalMap, Shape, bearing, camera_heading, marker_points, tracked_title,
 };
 use crate::node::*;
 use crate::text::{BOOK_FONT, TextSpec};
@@ -51,6 +58,14 @@ pub fn ivory() -> Color {
 /// The dark behind gilt pieces.
 pub fn umber() -> Color {
     Color::hex(0x0e0c09)
+}
+/// Words that are not the one in hand (an unchosen menu row, a lesser cardinal): tan.
+pub fn tan() -> Color {
+    Color::hex(0xbfa980)
+}
+/// Words on a dark band: near white, warm.
+pub fn bright() -> Color {
+    Color::hex(0xf8f3e8)
 }
 const SHADE: u32 = 0x0000008c;
 
@@ -165,15 +180,15 @@ fn paint_portrait(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         Some(path) => tracked_title(world, path),
         None => p.picture.clone(),
     };
+    // The frame picture is 256 units a side: the picture's hole is the diamond of 90 units
+    // about its middle, cut here row by row from the picture's middle band.
     let r = ctx.rect;
     let px = ctx.px;
+    let side = r.w.min(r.h);
+    let u = side / 256.0;
     let c = r.center();
-    let big = r.w.min(r.h) * 0.5 - 10.0 * px;
-    // Shadow, dark ground, the picture cut to the diamond (drawn row by row from the
-    // picture's middle band, so it fills the diamond without spilling).
-    ctx.glow(c, big * 1.25, Color::hexa(0x00000090), 1.0);
-    diamond_fill(ctx, c, big, umber());
-    let inner = big - 6.0 * px;
+    let inner = 91.0 * u;
+    diamond_fill(ctx, c, inner, umber());
     if !picture.is_empty() {
         let step = (1.0 * px).max(1.0);
         let mut y = -inner;
@@ -192,133 +207,31 @@ fn paint_portrait(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             y += step;
         }
     }
-    // A vignette into the edge, then the double gold edge.
-    for k in 0..4 {
-        let t = k as f32 / 4.0;
-        diamond_line(
-            ctx,
-            c,
-            inner - t * 5.0 * px,
-            2.2 * px,
-            umber().with_alpha(0.55 * (1.0 - t)),
-        );
-    }
-    diamond_line(ctx, c, big + 1.5 * px, 3.0 * px, Color::hexa(0x00000080));
-    diamond_line(ctx, c, big, 1.6 * px, gold());
-    diamond_line(
-        ctx,
-        c,
-        big - 4.5 * px,
-        1.0 * px,
-        gold_dark().lerp(gold(), 0.5),
+    ctx.icon(
+        "gilt_portrait_frame",
+        Rect::new(c.x - side * 0.5, c.y - side * 0.5, side, side),
+        Color::WHITE,
     );
-    // An outer frame of fine lines, broken at the points by small diamonds.
-    let outer = big + 9.0 * px;
-    let gap = 7.0 * px;
-    let pts = [
-        Vec2::new(c.x, c.y - outer),
-        Vec2::new(c.x + outer, c.y),
-        Vec2::new(c.x, c.y + outer),
-        Vec2::new(c.x - outer, c.y),
-    ];
-    for i in 0..4 {
-        let (a, b) = (pts[i], pts[(i + 1) % 4]);
-        let d = (b - a).normalize_or_zero();
-        hairline(ctx, a + d * gap, b - d * gap, gold().with_alpha(0.75));
-    }
-    for (i, pt) in pts.iter().enumerate() {
-        jewel(ctx, *pt, if i == 0 { 5.0 } else { 3.6 } * px, i == 0);
-    }
-    // Filigree: scrolls curling away on both sides of the top and bottom points, a drop
-    // under the bottom point, and short spurs off the side points.
-    let tau = std::f32::consts::TAU;
-    for (pt, down) in [(pts[2], 1.0_f32), (pts[0], -1.0)] {
-        for side in [-1.0_f32, 1.0] {
-            let rc = 5.5 * px;
-            let cc = pt + Vec2::new(side * 11.0 * px, down * -3.0 * px);
-            // A half turn opening toward the point, then a smaller inner curl.
-            let start = if side > 0.0 { 0.5 } else { 0.0 } * tau;
-            ctx.ring(
-                cc,
-                Vec2::splat(rc + 1.0 * px),
-                2.6 * px,
-                Color::hexa(0x00000060),
-                start,
-                tau * 0.5,
-                0.0,
-            );
-            ctx.ring(
-                cc,
-                Vec2::splat(rc),
-                1.1 * px,
-                gold().with_alpha(0.9),
-                start,
-                tau * 0.5,
-                0.0,
-            );
-            let curl = cc + Vec2::new(side * rc * 0.45, 0.0);
-            ctx.ring(
-                curl,
-                Vec2::splat(rc * 0.45),
-                1.0 * px,
-                gold().with_alpha(0.8),
-                start + tau * 0.5,
-                tau * 0.45,
-                0.0,
-            );
-            hairline(
-                ctx,
-                pt + Vec2::new(side * 4.0 * px, 0.0),
-                cc + Vec2::new(side * -rc, 0.0),
-                gold().with_alpha(0.7),
-            );
-        }
-    }
-    let drop = pts[2] + Vec2::new(0.0, 12.0 * px);
-    hairline(ctx, pts[2] + Vec2::new(0.0, 5.0 * px), drop, gold());
-    jewel(ctx, drop + Vec2::new(0.0, 3.0 * px), 3.0 * px, false);
-    for (pt, dir) in [(pts[1], 1.0_f32), (pts[3], -1.0)] {
-        let tip = pt + Vec2::new(dir * 16.0 * px, 0.0);
-        hairline(
-            ctx,
-            pt + Vec2::new(dir * 4.5 * px, 0.0),
-            tip,
-            gold().with_alpha(0.8),
-        );
-        diamond_fill(ctx, tip, 1.8 * px, gold_light());
-    }
-    // A four-pointed star at the frame's upper left (a mark of the house).
-    let star = Vec2::new(c.x - outer * 0.62, c.y - outer * 0.62);
-    let s = 7.0 * px;
-    hairline(
-        ctx,
-        star - Vec2::new(s, 0.0),
-        star + Vec2::new(s, 0.0),
-        gold(),
-    );
-    hairline(
-        ctx,
-        star - Vec2::new(0.0, s),
-        star + Vec2::new(0.0, s),
-        gold(),
-    );
-    jewel(ctx, star, 2.4 * px, true);
 }
 
 // ----------------------------------------------------------------------------------- bar
 
-/// A vital as a slanted bar (`paint: "gilt_bar"`).
+/// A vital as a bar that leans at its start and ends in a point (`paint: "gilt_bar"`).
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GiltBar {
     /// Data paths of the value and its most.
     pub bind: String,
     pub max: String,
-    /// The fill, dark (below) to lit (above).
+    /// The fill, dark (at its start) to lit (toward its point).
     pub dark: Color,
     pub lit: Color,
     /// Show "now / most".
     pub numbers: bool,
+    /// How the start leans, in bar heights: below 0 like `\` (its top to the left), above 0
+    /// like `/` (its foot to the left), 0 square. Two bars leaning opposite ways close on a
+    /// point between them (the portrait's corner).
+    pub slant: f32,
     /// Eased toward the value (drawn), and a trail that follows a loss.
     #[serde(skip)]
     pub shown: f32,
@@ -331,9 +244,10 @@ impl Default for GiltBar {
         Self {
             bind: String::new(),
             max: String::new(),
-            dark: Color::hex(0x5a1612),
-            lit: Color::hex(0xc4463a),
+            dark: Color::hex(0x4e100e),
+            lit: Color::hex(0x8e2822),
             numbers: true,
+            slant: 0.0,
             shown: -1.0,
             trail: -1.0,
         }
@@ -350,11 +264,87 @@ impl GiltBar {
             ..Default::default()
         }
     }
+
+    pub fn slant(mut self, slant: f32) -> Self {
+        self.slant = slant;
+        self
+    }
 }
 
-/// The bar's right end at row `t` (0 top, 1 bottom): a point at the middle.
-fn bar_end(w: f32, tip: f32, t: f32) -> f32 {
-    w - tip * (2.0 * (t - 0.5)).abs()
+/// The bar's start at row `t` for a lean of `lean` px (see [`GiltBar::slant`]).
+fn bar_start(lean: f32, t: f32) -> f32 {
+    if lean < 0.0 {
+        -lean * t
+    } else {
+        lean * (1.0 - t)
+    }
+}
+
+/// The bar's shape over `r`, filled from `from` at its start to `to` at its point, up to
+/// `frac` of its length: a box, a leaning start and a pointed end, each one crisp piece cut
+/// to the bar's rect (thin rows would show seams).
+fn bar_shape(ctx: &mut DrawCtx, r: Rect, slant: f32, frac: f32, from: Color, to: Color) {
+    let tip = r.h * 0.5;
+    let l = (slant * r.h).abs();
+    let (bx0, bx1) = (r.x + l, r.x + r.w - tip);
+    if bx1 <= bx0 || frac <= 0.0 {
+        return;
+    }
+    let at = |x: f32| from.lerp(to, ((x - r.x) / r.w).clamp(0.0, 1.0));
+    ctx.with_clip(Rect::new(r.x, r.y, r.w * frac.min(1.0), r.h), |ctx| {
+        ctx.rect_fill(
+            Rect::new(bx0 - 1.0, r.y - 2.0, bx1 - bx0 + 2.0, r.h + 4.0),
+            crate::style::Fill::Linear {
+                from: at(bx0 - 1.0),
+                to: at(bx1 + 1.0),
+                angle_deg: 0.0,
+            },
+            [0.0; 4],
+            0.0,
+            Color::TRANSPARENT,
+        );
+        if l > 0.0 {
+            // The start: a broad stroke laid along the leaning edge, cut to the corner.
+            let len = (l * l + r.h * r.h).sqrt();
+            let (p0, p1, n) = if slant < 0.0 {
+                (
+                    Vec2::new(r.x, r.y),
+                    Vec2::new(r.x + l, r.y + r.h),
+                    Vec2::new(r.h, -l) / len,
+                )
+            } else {
+                (
+                    Vec2::new(r.x + l, r.y),
+                    Vec2::new(r.x, r.y + r.h),
+                    Vec2::new(r.h, l) / len,
+                )
+            };
+            let w = l * r.h / len + 3.0;
+            let d = (p1 - p0) / len;
+            ctx.with_clip(Rect::new(r.x - 1.0, r.y, l + 1.5, r.h), |ctx| {
+                ctx.line(
+                    p0 - d * w + n * (w * 0.5),
+                    p1 + d * w + n * (w * 0.5),
+                    w,
+                    at(r.x + l * 0.5),
+                    0.0,
+                );
+            });
+        }
+        // The point: a square on its corner, its right half showing.
+        let side = tip * std::f32::consts::SQRT_2;
+        let c = Vec2::new(bx1, r.y + r.h * 0.5);
+        let d = Vec2::splat(std::f32::consts::FRAC_1_SQRT_2);
+        ctx.with_clip(Rect::new(bx1 - 0.5, r.y, tip + 2.0, r.h), |ctx| {
+            ctx.line(
+                c - d * (side * 0.5),
+                c + d * (side * 0.5),
+                side,
+                at(bx1 + tip * 0.4),
+                0.0,
+            );
+        });
+    });
 }
 
 fn paint_bar(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
@@ -386,71 +376,186 @@ fn paint_bar(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     }
     let r = ctx.rect;
     let px = ctx.px;
-    let tip = r.h * 0.55;
-    let step = (1.0 * px).max(1.0);
-    let rows = (r.h / step).ceil() as i32;
-    // Track, the trail of a loss, the fill lit from above, a gloss along the top third.
-    for i in 0..rows {
-        let y = r.y + i as f32 * step;
-        let t = (i as f32 + 0.5) / rows as f32;
-        let end = bar_end(r.w, tip, t);
-        let row = |x1: f32| {
-            (
-                Vec2::new(r.x, y + step * 0.5),
-                Vec2::new(r.x + x1, y + step * 0.5),
-            )
-        };
-        let (a, z) = row(end);
-        ctx.line(a, z, step + 0.6, Color::hexa(0x0c0a08b8), 0.0);
-        let usable = r.w - tip;
-        if trail > shown {
-            let (a, z) = row((usable * trail).min(end));
+    let tip = r.h * 0.5;
+    let lean = b.slant * r.h;
+    // A dark bed a little larger than the bar, the empty track, the trail of a loss, the
+    // fill (deep at its start, lit toward its point) cut where it stops short, then a light
+    // along its top and a shade along its foot.
+    let bed = Color::hex(0x050403);
+    bar_shape(ctx, r.inflate(1.6 * px), b.slant, 1.0, bed, bed);
+    bar_shape(
+        ctx,
+        r,
+        b.slant,
+        1.0,
+        Color::hex(0x15110d),
+        Color::hex(0x0c0a08),
+    );
+    if trail > shown + 0.002 {
+        let c = b.lit.lerp(Color::WHITE, 0.5).with_alpha(0.6);
+        bar_shape(ctx, r, b.slant, trail, c, c);
+    }
+    if shown > 0.0 {
+        bar_shape(ctx, r, b.slant, shown, b.dark, b.lit);
+        let cut = Rect::new(r.x, r.y, r.w * shown.min(1.0), r.h);
+        ctx.with_clip(cut, |ctx| {
+            let (xa, xb) = (r.x + bar_start(lean, 0.04), r.x + r.w - tip);
+            let top = r.y + 1.1 * px;
             ctx.line(
-                a,
-                z,
-                step + 0.6,
-                b.lit.lerp(Color::WHITE, 0.3).with_alpha(0.45),
+                Vec2::new(xa, top),
+                Vec2::new(xb + 1.5 * px, top),
+                1.7 * px,
+                Color::WHITE.with_alpha(0.17),
                 0.0,
             );
-        }
-        if shown > 0.0 {
-            let x1 = if shown >= 0.999 {
-                end
-            } else {
-                (usable * shown).min(end)
-            };
-            let mut col = b.dark.lerp(b.lit, (1.0 - t).powf(0.8));
-            if t < 0.3 {
-                col = col.lerp(Color::WHITE, 0.18 * (1.0 - t / 0.3));
-            }
-            let (a, z) = row(x1);
-            ctx.line(a, z, step + 0.6, col, 0.0);
-        }
+            let (xa, foot) = (r.x + bar_start(lean, 0.96), r.y + r.h - 1.3 * px);
+            ctx.line(
+                Vec2::new(xa, foot),
+                Vec2::new(xb + 1.5 * px, foot),
+                2.4 * px,
+                Color::BLACK.with_alpha(0.30),
+                0.0,
+            );
+        });
     }
-    // The gold hairline round it: top, bottom, the pointed end, the square start.
-    let g = gold().with_alpha(0.9);
-    let top_end = Vec2::new(r.x + bar_end(r.w, tip, 0.0), r.y);
-    let bot_end = Vec2::new(r.x + bar_end(r.w, tip, 1.0), r.y + r.h);
-    let point = Vec2::new(r.x + r.w, r.y + r.h * 0.5);
-    hairline(ctx, Vec2::new(r.x, r.y), top_end, g);
-    hairline(ctx, Vec2::new(r.x, r.y + r.h), bot_end, g);
-    hairline(ctx, top_end, point, g);
-    hairline(ctx, point, bot_end, g);
-    hairline(
-        ctx,
-        Vec2::new(r.x, r.y),
-        Vec2::new(r.x, r.y + r.h),
-        g.with_alpha(0.5),
-    );
+    // A gold line along a leaning start (two bars' lines close on the portrait's corner).
+    if lean != 0.0 {
+        let off = 5.0 * px;
+        let a = Vec2::new(r.x + bar_start(lean, 0.0) - off, r.y - 2.0 * px);
+        let z = Vec2::new(r.x + bar_start(lean, 1.0) - off, r.y + r.h + 2.0 * px);
+        ctx.line(a, z, 3.4 * px, Color::hexa(0x000000a0), 0.0);
+        ctx.line(a, z, 1.5 * px, gold(), 0.0);
+        ctx.line(a, z, 0.6 * px, gold_light(), 0.0);
+    }
     if b.numbers {
         let text = format!("{} / {}", value.round() as i64, most.round() as i64);
-        let spec = serif(&text, r.h * 0.78, 400, ivory());
+        let spec = serif(&text, r.h * 0.7, 400, bright());
+        let mid = r.x + (lean.abs() + r.w - tip) * 0.5;
         shaded(
             ctx,
             &spec,
-            Vec2::new(r.x + (r.w - tip) * 0.5, r.y + r.h * 0.5 + 0.5 * px),
+            Vec2::new(mid, r.y + r.h * 0.5 + 0.5 * px),
             Vec2::splat(0.5),
         );
+    }
+}
+
+// --------------------------------------------------------------------------------- smoke
+
+/// The dark band behind gilt words and bars (`paint: "gilt_smoke"`), so they read on a
+/// bright sky.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltSmoke {
+    /// Where it thins out: -1 toward the left, 1 toward the right, 0 softly all round.
+    pub fade: i8,
+    /// How dark at its fullest (0..1).
+    pub alpha: f32,
+    /// A gold hairline: 1 along its top, 2 along its foot, 3 both.
+    pub rule: u8,
+}
+
+impl Default for GiltSmoke {
+    fn default() -> Self {
+        Self {
+            fade: 0,
+            alpha: 0.6,
+            rule: 0,
+        }
+    }
+}
+
+impl GiltSmoke {
+    pub fn new(fade: i8, alpha: f32, rule: u8) -> Self {
+        Self { fade, alpha, rule }
+    }
+}
+
+/// A band of smoke over `r` (see [`GiltSmoke`]): soft-edged, so it never reads as a box
+/// on a bright sky; with a fade it is clouds of growing reach laid over each other, full
+/// at the near end and thinning toward the far one.
+pub fn smoke(ctx: &mut DrawCtx, r: Rect, fade: i8, alpha: f32) {
+    if alpha <= 0.0 {
+        return;
+    }
+    // `alpha` is how dark it looks; colours blend in linear light, where a dark veil needs
+    // far more cover to look as dark.
+    let alpha = 1.0 - (1.0 - alpha.clamp(0.0, 1.0)).powf(2.2);
+    let dark = Color::hex(0x070605);
+    let soft = r.h.min(150.0 * ctx.px);
+    if fade == 0 {
+        let blur = soft * 0.30;
+        ctx.shadow(
+            r.inflate(-blur * 0.8),
+            r.h * 0.5,
+            blur,
+            dark.with_alpha(alpha),
+        );
+        return;
+    }
+    // Many thin clouds, each reaching a little further: full for the near half, then
+    // thinning evenly with no step to see.
+    const CLOUDS: i32 = 9;
+    let each = dark.with_alpha(1.0 - (1.0 - alpha).powf(1.0 / CLOUDS as f32));
+    let blur = soft * 0.2;
+    // A tall band also thins toward its top and foot (the clouds that reach furthest are
+    // the lowest), so it is a soft shape on a bright sky and not a box; a low band (a menu
+    // row, a title) keeps its whole height.
+    let taper = ((r.h / ctx.px - 70.0) / 100.0).clamp(0.0, 1.0) * 0.30;
+    for k in 0..CLOUDS {
+        let t = k as f32 / (CLOUDS - 1) as f32;
+        let w = r.w * (0.52 + 0.48 * t);
+        let lower = r.h * taper * t;
+        let cloud = if fade > 0 {
+            Rect::new(r.x, r.y + lower, w, r.h - 2.0 * lower)
+        } else {
+            Rect::new(r.x + r.w - w, r.y + lower, w, r.h - 2.0 * lower)
+        };
+        ctx.shadow(cloud.inflate(-blur), blur, blur, each);
+    }
+}
+
+/// A gold rule `w` wide from `a`, bright at `a` and gone at its far end (`w` below 0 runs
+/// to the left).
+pub fn rule(ctx: &mut DrawCtx, a: Vec2, w: f32, color: Color) {
+    let px = ctx.px;
+    let n = 18;
+    for k in 0..n {
+        let (t0, t1) = (k as f32 / n as f32, (k + 1) as f32 / n as f32);
+        let alpha = 1.0 - t0.powf(1.6);
+        let (p, q) = (
+            Vec2::new(a.x + w * t0, a.y),
+            Vec2::new(a.x + w * t1 + w.signum() * 0.5, a.y),
+        );
+        ctx.line(
+            p,
+            q,
+            3.6 * px,
+            Color::BLACK.with_alpha(0.45 * color.a * alpha),
+            0.0,
+        );
+        ctx.line(p, q, 1.5 * px, color.with_alpha(color.a * alpha), 0.0);
+    }
+}
+
+fn paint_smoke(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let s = world.get::<GiltSmoke>(e).cloned().unwrap_or_default();
+    let r = ctx.rect;
+    smoke(ctx, r, s.fade, s.alpha);
+    let g = gold().with_alpha(0.9);
+    let run = |ctx: &mut DrawCtx, y: f32| match s.fade {
+        f if f < 0 => rule(ctx, Vec2::new(r.x + r.w, y), -r.w * 0.92, g),
+        f if f > 0 => rule(ctx, Vec2::new(r.x, y), r.w * 0.92, g),
+        _ => {
+            rule(ctx, Vec2::new(r.x + r.w * 0.5, y), r.w * 0.46, g);
+            rule(ctx, Vec2::new(r.x + r.w * 0.5, y), -r.w * 0.46, g);
+        }
+    };
+    if s.rule & 1 != 0 {
+        run(ctx, r.y);
+    }
+    if s.rule & 2 != 0 {
+        run(ctx, r.y + r.h);
     }
 }
 
@@ -474,6 +579,19 @@ fn paint_diamond(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let r = ctx.rect;
     let px = ctx.px;
     let c = r.center();
+    if d.icon.starts_with("gilt_") {
+        // A gilt picture carries its own frame and metal: lit as drawn, else dimmed.
+        if d.lit && d.tint.is_none() {
+            ctx.glow(c, r.w * 0.5, gold().with_alpha(0.30), 1.2);
+        }
+        let tint = d.tint.unwrap_or(if d.lit {
+            Color::WHITE
+        } else {
+            Color::hex(0xb3a58a).with_alpha(0.86)
+        });
+        ctx.icon(&d.icon, r, tint);
+        return;
+    }
     let big = r.w.min(r.h) * 0.5 - 1.5 * px;
     diamond_fill(ctx, c, big + 1.5 * px, Color::hexa(0x00000070));
     diamond_fill(ctx, c, big, umber().with_alpha(0.82));
@@ -536,9 +654,10 @@ fn paint_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let r = ctx.rect;
     let px = ctx.px;
     let cx = r.x + r.w * 0.5;
-    let line_y = r.y + 30.0 * px;
+    // The line sits in from the box's edges, so the smoke behind it ends inside the box.
+    let line_y = r.y + 52.0 * px;
     let fov = c.fov_deg.max(30.0);
-    let half = r.w * 0.5 - 14.0 * px;
+    let half = r.w * 0.5 - 78.0 * px;
     let offset = |deg: f32| {
         let mut d = (deg - heading).rem_euclid(360.0);
         if d > 180.0 {
@@ -548,47 +667,51 @@ fn paint_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     };
     let x_of = |deg: f32| cx + offset(deg) / (fov * 0.5) * half;
     let fade = |x: f32| (1.0 - ((x - cx).abs() / half).powf(3.0)).clamp(0.0, 1.0);
-    // The line, its two end diamonds and a faint second line under it.
-    let (l, rr) = (Vec2::new(cx - half, line_y), Vec2::new(cx + half, line_y));
-    hairline(ctx, l, rr, gold().with_alpha(0.92));
-    ctx.line(
-        l + Vec2::new(30.0 * px, 3.0 * px),
-        rr - Vec2::new(30.0 * px, -3.0 * px),
-        0.8 * px,
-        gold_dark().with_alpha(0.6),
-        0.0,
-    );
-    // The ends: a jewel, a fork of fine lines opening outward and a small jewel past it.
-    for (end, dir) in [(l, -1.0_f32), (rr, 1.0)] {
-        for up in [-1.0_f32, 1.0] {
-            hairline(
-                ctx,
-                end + Vec2::new(dir * 3.0 * px, 0.0),
-                end + Vec2::new(dir * 11.0 * px, up * 5.0 * px),
-                gold().with_alpha(0.8),
-            );
-            hairline(
-                ctx,
-                end - Vec2::new(dir * 3.0 * px, 0.0),
-                end - Vec2::new(dir * 12.0 * px, up * 4.0 * px),
-                gold().with_alpha(0.55),
-            );
-        }
-        jewel(ctx, end, 3.6 * px, false);
-        diamond_fill(
-            ctx,
-            end + Vec2::new(dir * 14.0 * px, 0.0),
-            1.8 * px,
-            gold_light(),
+    let at_icon = |ctx: &mut DrawCtx, name: &str, at: Vec2, s: f32| {
+        ctx.icon(
+            name,
+            Rect::new(at.x - s * 0.5, at.y - s * 0.5, s, s),
+            Color::WHITE,
         );
+    };
+    // Smoke behind it all, so the line and the letters read on a bright sky.
+    smoke(
+        ctx,
+        Rect::new(
+            cx - half - 44.0 * px,
+            line_y - 42.0 * px,
+            2.0 * half + 88.0 * px,
+            94.0 * px,
+        ),
+        0,
+        0.62,
+    );
+    // The line: a dark bed, the metal, heavier through the middle, a light along its top;
+    // past a small diamond at each end it thins away.
+    let (l, rr) = (Vec2::new(cx - half, line_y), Vec2::new(cx + half, line_y));
+    ctx.line(l, rr, 4.6 * px, Color::hexa(0x000000a8), 0.0);
+    ctx.line(l, rr, 1.6 * px, gold(), 0.0);
+    let mid = half * 0.74;
+    let (ml, mr) = (Vec2::new(cx - mid, line_y), Vec2::new(cx + mid, line_y));
+    ctx.line(ml, mr, 2.6 * px, gold(), 0.0);
+    let lift = Vec2::new(0.0, -0.7 * px);
+    ctx.line(ml + lift, mr + lift, 0.9 * px, gold_light(), 0.0);
+    for (end, dir) in [(l, -1.0_f32), (rr, 1.0)] {
+        rule(
+            ctx,
+            end + Vec2::new(0.0, -0.6 * px),
+            dir * 40.0 * px,
+            gold().with_alpha(0.9),
+        );
+        at_icon(ctx, "gilt_tick", end, 13.0 * px);
     }
-    // Cardinal letters over the line with diamonds on it; small ticks between.
+    // Cardinal letters over the line with diamonds on it; fine ticks between.
     let start = ((heading - fov * 0.5) / 15.0).floor() as i32 * 15;
     let end = ((heading + fov * 0.5) / 15.0).ceil() as i32 * 15;
     for deg in (start..=end).step_by(15) {
         let d = deg.rem_euclid(360);
         let x = x_of(deg as f32);
-        if (x - cx).abs() > half - 8.0 * px {
+        if (x - cx).abs() > half - 10.0 * px {
             continue;
         }
         let a = fade(x);
@@ -606,35 +729,31 @@ fn paint_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         ctx.faded(a, |ctx| match label {
             Some(t) => {
                 let cardinal = t.len() == 1;
-                jewel(
+                at_icon(
                     ctx,
+                    "gilt_tick",
                     Vec2::new(x, line_y),
-                    if cardinal { 3.4 } else { 2.4 } * px,
-                    false,
+                    if cardinal { 17.0 } else { 10.0 } * px,
                 );
                 let spec = serif(
                     t,
-                    if cardinal { 19.0 } else { 13.0 } * px,
+                    if cardinal { 23.0 } else { 14.0 } * px,
                     if cardinal { 700 } else { 400 },
-                    if t == "N" {
-                        gold_light()
-                    } else {
-                        ivory().with_alpha(0.9)
-                    },
+                    if cardinal { gold_light() } else { tan() },
                 );
                 shaded(
                     ctx,
                     &spec,
-                    Vec2::new(x, line_y - 6.0 * px),
+                    Vec2::new(x, line_y - 9.0 * px),
                     Vec2::new(0.5, 1.0),
                 );
             }
             None => {
                 ctx.line(
-                    Vec2::new(x, line_y - 3.0 * px),
-                    Vec2::new(x, line_y + 3.0 * px),
+                    Vec2::new(x, line_y + 2.0 * px),
+                    Vec2::new(x, line_y + 7.0 * px),
                     1.0 * px,
-                    gold().with_alpha(0.55),
+                    gold().with_alpha(0.6),
                     0.0,
                 );
             }
@@ -653,35 +772,37 @@ fn paint_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         let x = x_of(b).clamp(cx - half + 12.0 * px, cx + half - 12.0 * px);
         let at = Vec2::new(x, line_y);
         if m.tracked {
+            // The marker picture is 64 units a side with its diamond's middle at (32, 36).
+            let s = 62.0 * px;
             let pulse = 0.8 + 0.2 * (ctx.time * 2.4).sin();
-            ctx.glow(at, 20.0 * px, gold().with_alpha(0.32 * pulse), 1.4);
-            diamond_fill(ctx, at, 13.0 * px, Color::hexa(0x000000a0));
-            diamond_fill(ctx, at, 11.5 * px, umber());
-            diamond_line(ctx, at, 11.5 * px, 1.6 * px, gold_light());
-            diamond_line(ctx, at, 7.5 * px, 1.0 * px, gold());
-            diamond_fill(ctx, at, 3.6 * px, gold_light());
+            ctx.glow(at, 30.0 * px, gold().with_alpha(0.30 * pulse), 1.4);
+            ctx.icon(
+                "gilt_marker",
+                Rect::new(x - s * 0.5, line_y - s * 36.0 / 64.0, s, s),
+                Color::WHITE,
+            );
             let dist = (m.at - from).length();
-            let spec = serif(&crate::hud::format_distance(dist), 17.0 * px, 400, ivory());
+            let spec = serif(&crate::hud::format_distance(dist), 21.0 * px, 400, bright());
             shaded(
                 ctx,
                 &spec,
-                Vec2::new(x, line_y + 16.0 * px),
+                Vec2::new(x, line_y + 29.0 * px),
                 Vec2::new(0.5, 0.0),
             );
             if off {
                 let dir = if d < 0.0 { -1.0 } else { 1.0 };
                 crate::localmap::chevron(
                     ctx,
-                    Vec2::new(x + dir * 22.0 * px, line_y),
+                    Vec2::new(x + dir * 34.0 * px, line_y),
                     Vec2::new(dir, 0.0),
-                    7.0 * px,
+                    8.0 * px,
                     gold_light(),
                 );
             }
         } else {
             ctx.faded(0.85 * fade(x).max(0.3), |ctx| {
-                diamond_fill(ctx, at, 6.0 * px, umber());
-                diamond_line(ctx, at, 6.0 * px, 1.0 * px, m.color);
+                diamond_fill(ctx, at, 7.0 * px, umber());
+                diamond_line(ctx, at, 7.0 * px, 1.2 * px, m.color);
             });
         }
     }
@@ -728,19 +849,71 @@ pub fn clip_to_circle(a: Vec2, b: Vec2, c: Vec2, r: f32) -> Option<(Vec2, Vec2)>
     (t0 < t1).then(|| (a + d * t0, a + d * t1))
 }
 
+/// A box of ground cut to the circle at `c` of radius `r`: the box's middle `mid`, its
+/// length as the vector `along` (end to end) and its breadth `w`, all in pixels. Where the
+/// whole circle lies on the box it is one disc; otherwise the box is laid down as strips
+/// along its length, each ended where it meets the circle. (One stroke as broad as the box
+/// would have to stop far short of the rim, and a box broader than the map could not be
+/// cut at all.)
+fn area_in_circle(ctx: &mut DrawCtx, mid: Vec2, along: Vec2, w: f32, c: Vec2, r: f32, col: Color) {
+    let len = along.length();
+    if len < 1e-3 || w < 1e-3 {
+        return;
+    }
+    let dir = along / len;
+    let nrm = Vec2::new(-dir.y, dir.x);
+    let (half_l, half_w) = (len * 0.5, w * 0.5);
+    // The circle's middle in the box's own frame.
+    let (sc, tc) = ((c - mid).dot(dir), (c - mid).dot(nrm));
+    if sc.abs() + r <= half_l && tc.abs() + r <= half_w {
+        ctx.rect(
+            Rect::new(c.x - r, c.y - r, r * 2.0, r * 2.0),
+            col,
+            r,
+            0.0,
+            Color::TRANSPARENT,
+        );
+        return;
+    }
+    // Strips four pixels broad, their edges on whole multiples of four across the box, so a
+    // box square to the screen tiles without seams.
+    let step = 4.0;
+    let (t0, t1) = ((-half_w).max(tc - r), half_w.min(tc + r));
+    if t0 >= t1 {
+        return;
+    }
+    let base = mid.dot(nrm);
+    let mut lo = t0;
+    while lo < t1 - 1e-3 {
+        let next = (((base + lo) / step).floor() + 1.0) * step - base;
+        let hi = if next <= lo + 1e-3 { lo + step } else { next }.min(t1);
+        // The strip's edge farther from the circle's middle decides where it ends.
+        let far = (lo - tc).abs().max((hi - tc).abs());
+        if far < r {
+            let reach = (r * r - far * far).sqrt();
+            let (s0, s1) = ((sc - reach).max(-half_l), (sc + reach).min(half_l));
+            if s0 < s1 {
+                let at = mid + nrm * ((lo + hi) * 0.5);
+                ctx.line(at + dir * s0, at + dir * s1, hi - lo, col, 0.0);
+            }
+        }
+        lo = hi;
+    }
+}
+
 fn ink(kind: FeatureKind) -> Option<Color> {
     Some(match kind {
-        FeatureKind::Meadow => Color::hexa(0x33402a30),
-        FeatureKind::Field => Color::hexa(0x4a4a2a80),
-        FeatureKind::Road => Color::hexa(0xa8977699),
-        FeatureKind::Path => Color::hexa(0x8a7b5e70),
-        FeatureKind::Building => Color::hexa(0xbfae8ccc),
-        FeatureKind::Water => Color::hexa(0x4f7088c0),
-        FeatureKind::Fence => Color::hexa(0x7a6a5290),
-        FeatureKind::Wall => Color::hexa(0x9a8e7ab0),
-        FeatureKind::Tree => Color::hexa(0x2f3e26d0),
-        FeatureKind::Rock => Color::hexa(0x6a645ab0),
-        FeatureKind::Well => Color::hexa(0x8fa4b4d0),
+        FeatureKind::Meadow => Color::hexa(0x24271c80),
+        FeatureKind::Field => Color::hexa(0x45432cd0),
+        FeatureKind::Road => Color::hexa(0xa89c82f0),
+        FeatureKind::Path => Color::hexa(0x80765fe0),
+        FeatureKind::Building => Color::hexa(0xbcae8eff),
+        FeatureKind::Water => Color::hexa(0x3f627cf0),
+        FeatureKind::Fence => Color::hexa(0x6f624cd0),
+        FeatureKind::Wall => Color::hexa(0x91866fe0),
+        FeatureKind::Tree => Color::hexa(0x34452af0),
+        FeatureKind::Rock => Color::hexa(0x625c50e0),
+        FeatureKind::Well => Color::hexa(0x8fa4b4f0),
     })
 }
 
@@ -770,8 +943,12 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let r = ctx.rect;
     let px = ctx.px;
     let c = r.center();
-    let ring = r.w.min(r.h) * 0.5 - 8.0 * px;
-    let inner = ring - 5.0 * px;
+    // The ring picture is 256 units a side: its metal at 117 units from the middle, the
+    // map inside 111.
+    let side = r.w.min(r.h);
+    let u = side / 256.0;
+    let ring = 117.0 * u;
+    let inner = 111.5 * u;
     let player = map.player.unwrap_or_default();
     let scale = inner * 2.0 / v.span_m.max(1.0);
     // North = +Z up, east = -X right.
@@ -781,16 +958,16 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             c.y - ((z - player.at.z) as f32) * scale,
         )
     };
-    // The ground: dark, a little lighter toward the middle.
-    ctx.glow(c, ring * 1.18, Color::hexa(0x00000080), 1.0);
+    // The ground: dark and solid (the scene must not show through), a little lighter
+    // toward the middle.
     ctx.rect(
         Rect::new(c.x - inner, c.y - inner, inner * 2.0, inner * 2.0),
-        Color::hexa(0x1a1813e6),
+        Color::hexa(0x14120ffa),
         inner,
         0.0,
         Color::TRANSPARENT,
     );
-    ctx.glow(c, inner * 0.9, Color::hex(0x4a4232).with_alpha(0.35), 1.2);
+    ctx.glow(c, inner * 0.8, Color::hex(0x4a4334).with_alpha(0.30), 1.4);
     // The ground's grain: soft patches of lighter and darker earth fixed to the world (they
     // slide under the player), so the map reads as land even where nothing is mapped.
     let cell = 9.0_f64;
@@ -812,9 +989,9 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 continue;
             }
             let tone = if h[3] > 0.5 {
-                Color::hex(0x5a5038).with_alpha(0.16 + 0.1 * h[2])
+                Color::hex(0x4a4230).with_alpha(0.08 + 0.05 * h[2])
             } else {
-                Color::hex(0x0c0a07).with_alpha(0.22 + 0.1 * h[2])
+                Color::hex(0x060504).with_alpha(0.16 + 0.08 * h[2])
             };
             ctx.glow(q, rad, tone, 1.0);
         }
@@ -857,8 +1034,13 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                         center[0] - (dir.x * long) as f64,
                         center[1] - (dir.y * long) as f64,
                     );
-                    if let Some((a, b)) = clip_to_circle(pa, pb, c, inner - w * 0.5) {
-                        let edged = matches!(kind, FeatureKind::Building | FeatureKind::Wall);
+                    let edged = matches!(kind, FeatureKind::Building | FeatureKind::Wall);
+                    if !edged && w > 10.0 * px {
+                        // Ground (a meadow, a field, a yard): too broad for one stroke.
+                        area_in_circle(ctx, (pa + pb) * 0.5, pa - pb, w, c, inner, col);
+                    } else if w * 0.5 >= inner {
+                        // Broader than the map itself: nothing to draw as a stroke.
+                    } else if let Some((a, b)) = clip_to_circle(pa, pb, c, inner - w * 0.5) {
                         if edged {
                             // A dark edge and a cast shadow down and to the right.
                             let off = Vec2::new(1.5, 1.5) * px;
@@ -927,230 +1109,230 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             }
         }
     }
-    // What the player looks at: a soft fan of gold light ahead.
+    // What the player looks at: a fan of light ahead, brightest along its middle and near
+    // the player.
     let look = player.heading_deg.to_radians();
-    let fan = 34.0_f32.to_radians();
-    let rays = 28;
+    let fan = 36.0_f32.to_radians();
+    let rays = 36;
     for k in 0..=rays {
-        let a = look - fan + 2.0 * fan * k as f32 / rays as f32;
+        let f = 2.0 * k as f32 / rays as f32 - 1.0;
+        let a = look + fan * f;
         let dir = Vec2::new(a.sin(), -a.cos());
-        let edge = 1.0 - (2.0 * k as f32 / rays as f32 - 1.0).abs();
-        ctx.line(
-            c,
-            c + dir * inner * 0.62,
-            3.0 * px,
-            gold_light().with_alpha(0.05 + 0.05 * edge),
-            0.0,
-        );
-    }
-    // Shade toward the rim, so the ring sits on the map like a lens.
-    for k in 0..6 {
-        let t = k as f32 / 6.0;
-        ctx.ring(
-            c,
-            Vec2::splat(inner - t * 14.0 * px),
-            3.0 * px,
-            Color::hexa(0x0e0c09).with_alpha(0.42 * (1.0 - t)),
-            0.0,
-            std::f32::consts::TAU,
-            0.0,
-        );
-    }
-    // Places inside, as small icons.
-    for p in map.places.iter().filter(|p| p.discovered) {
-        let q = at(p.at[0], p.at[1]);
-        if (q - c).length() < inner - 10.0 * px {
-            let s = 16.0 * px;
-            ctx.icon(
-                &p.icon,
-                Rect::new(q.x - s * 0.5, q.y - s * 0.5, s, s),
-                ivory().with_alpha(0.85),
-            );
-        }
-    }
-    // Quest marks: inside as diamonds, farther ones on the ring where they lie.
-    for m in &marks {
-        let q = at(m.at.x, m.at.z);
-        let d = q - c;
-        let big = if m.tracked { 6.5 } else { 4.5 } * px;
-        let col = if m.tracked { gold_light() } else { m.color };
-        if d.length() < inner - big {
-            diamond_fill(ctx, q, big + 1.2 * px, Color::hexa(0x000000a0));
-            diamond_fill(ctx, q, big, col);
-        } else {
-            let p = c + d.normalize_or_zero() * (ring - 0.5 * px);
-            diamond_fill(ctx, p, big + 1.5 * px, Color::hexa(0x000000c0));
-            diamond_fill(ctx, p, big, col);
-        }
-    }
-    // The gold ring: an outer line, an inner line, ticks every 30 degrees, N at the top.
-    ctx.ring(
-        c,
-        Vec2::splat(ring + 1.5 * px),
-        3.2 * px,
-        Color::hexa(0x00000080),
-        0.0,
-        std::f32::consts::TAU,
-        0.0,
-    );
-    ctx.ring(
-        c,
-        Vec2::splat(ring),
-        1.6 * px,
-        gold(),
-        0.0,
-        std::f32::consts::TAU,
-        0.0,
-    );
-    ctx.ring(
-        c,
-        Vec2::splat(inner + 0.5 * px),
-        1.0 * px,
-        gold_dark().lerp(gold(), 0.4),
-        0.0,
-        std::f32::consts::TAU,
-        0.0,
-    );
-    for k in 0..12 {
-        let a = k as f32 / 12.0 * std::f32::consts::TAU;
-        let dir = Vec2::new(a.sin(), -a.cos());
-        if k % 3 == 0 {
-            if k > 0 {
-                jewel(ctx, c + dir * (ring + 0.5 * px), 3.0 * px, false);
-            }
-        } else {
+        let edge = 1.0 - f.abs();
+        for (reach, alpha) in [(0.72, 0.035), (0.5, 0.05), (0.3, 0.06)] {
             ctx.line(
-                c + dir * (ring - 3.0 * px),
-                c + dir * (ring + 3.0 * px),
-                1.0 * px,
-                gold().with_alpha(0.8),
+                c,
+                c + dir * inner * reach,
+                3.4 * px,
+                Color::hex(0xfff0c8).with_alpha(alpha * (0.35 + 0.65 * edge)),
                 0.0,
             );
         }
     }
-    let n = c + Vec2::new(0.0, -ring);
-    ctx.rect(
-        Rect::new(n.x - 10.0 * px, n.y - 10.0 * px, 20.0 * px, 20.0 * px),
-        umber(),
-        10.0 * px,
-        1.2 * px,
-        gold(),
+    // Places inside, as small icons.
+    for p in map.places.iter().filter(|p| p.discovered) {
+        let q = at(p.at[0], p.at[1]);
+        if (q - c).length() < inner - 12.0 * px {
+            let s = 18.0 * px;
+            ctx.icon(
+                &p.icon,
+                Rect::new(q.x - s * 0.5, q.y - s * 0.5, s, s),
+                ivory().with_alpha(0.9),
+            );
+        }
+    }
+    // The ring over the map's edge (its shade falls on the map like a lens's), N on it.
+    ctx.icon(
+        "gilt_ring",
+        Rect::new(c.x - side * 0.5, c.y - side * 0.5, side, side),
+        Color::WHITE,
     );
-    words(
-        ctx,
-        "N",
-        12.0,
-        700,
-        gold_light(),
-        Some(BOOK_FONT),
-        false,
-        n + Vec2::new(0.0, 0.5 * px),
-        Vec2::splat(0.5),
-    );
-    // The player: a gold arrow with a star's points, turned to the heading.
+    // Quest marks: inside as diamonds, farther ones on the ring where they lie.
+    for m in &marks {
+        let q = at(m.at.x, m.at.z);
+        let d = q - c;
+        let big = if m.tracked { 20.0 } else { 14.0 } * px;
+        let p = if d.length() < inner - big * 0.5 {
+            q
+        } else {
+            c + d.normalize_or_zero() * ring
+        };
+        let spot = Rect::new(p.x - big * 0.5, p.y - big * 0.5, big, big);
+        if m.tracked {
+            ctx.glow(p, big, gold().with_alpha(0.35), 1.3);
+            ctx.icon("gilt_bullet_diamond", spot, Color::WHITE);
+        } else {
+            ctx.icon("gilt_bullet_diamond", spot, m.color.lerp(Color::WHITE, 0.4));
+        }
+    }
+    // The player: a gold arrowhead turned to the heading, dark under it.
     let h = player.heading_deg.to_radians();
     let fwd = Vec2::new(h.sin(), -h.cos());
-    let side = Vec2::new(-fwd.y, fwd.x);
-    ctx.glow(c, 14.0 * px, gold().with_alpha(0.35), 1.2);
-    for (a, b) in [
-        (c + fwd * 11.0 * px, c - fwd * 6.0 * px + side * 7.0 * px),
-        (c + fwd * 11.0 * px, c - fwd * 6.0 * px - side * 7.0 * px),
-        (c - fwd * 6.0 * px + side * 7.0 * px, c - fwd * 2.0 * px),
-        (c - fwd * 6.0 * px - side * 7.0 * px, c - fwd * 2.0 * px),
-    ] {
-        ctx.line(a, b, 3.4 * px, Color::hexa(0x000000a0), 0.0);
+    let side_v = Vec2::new(-fwd.y, fwd.x);
+    ctx.glow(c, 18.0 * px, gold().with_alpha(0.40), 1.2);
+    let tip = c + fwd * 14.0 * px;
+    let (wl, wr) = (
+        c - fwd * 9.0 * px + side_v * 10.0 * px,
+        c - fwd * 9.0 * px - side_v * 10.0 * px,
+    );
+    let notch = c - fwd * 3.0 * px;
+    for (a, b) in [(tip, wl), (tip, wr), (wl, notch), (wr, notch)] {
+        ctx.line(a, b, 5.6 * px, Color::hexa(0x000000c0), 0.0);
     }
-    crate::localmap::chevron(ctx, c + fwd * 11.0 * px, fwd, 15.0 * px, gold_light());
-    diamond_fill(ctx, c - fwd * 2.0 * px, 2.2 * px, umber());
+    for (a, b) in [(tip, wl), (tip, wr), (wl, notch), (wr, notch)] {
+        ctx.line(a, b, 2.8 * px, gold_light(), 0.0);
+    }
+    for k in 0..6 {
+        // Fill the arrowhead between its wings.
+        let t = k as f32 / 6.0;
+        ctx.line(
+            tip.lerp(notch, t),
+            wl.lerp(notch, t * 0.9),
+            2.4 * px,
+            gold().lerp(gold_light(), 1.0 - t),
+            0.0,
+        );
+        ctx.line(
+            tip.lerp(notch, t),
+            wr.lerp(notch, t * 0.9),
+            2.4 * px,
+            gold().lerp(gold_light(), 1.0 - t),
+            0.0,
+        );
+    }
 }
 
 // ----------------------------------------------------------------------------------- row
 
-/// A menu row's ground (`paint: "gilt_row"`, no component): a fine rule under it; when it
-/// is focused, hovered or selected, smoke to the right, a gold hairline box with heavier
-/// corner brackets and a diamond on its left edge.
+/// A menu row (`paint: "gilt_row"`): its glyph and word, drawn by the painter so both
+/// change with the row's state.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltRow {
+    /// The glyph (a `gilt_*` picture keeps its metal; it is dimmed unless the row is lit).
+    pub icon: String,
+    pub word: String,
+    /// A rule over the row: 0 none, 1 faint (between rows), 2 plain (a new group).
+    pub rule: u8,
+}
+
+/// A menu row: tan gold on smoke; focused, hovered or selected it is a dark box with a lit
+/// gold edge (heavier brackets at its corners, a diamond on its left edge) and ivory words.
 fn paint_row(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let i = world.get::<Interaction>(e).cloned().unwrap_or_default();
     let on = i.focused || i.hovered || i.selected || i.pressed;
+    let row = world.get::<GiltRow>(e).cloned();
     let r = ctx.rect;
     let px = ctx.px;
-    let (x0, y0, x1, y1) = (
-        r.x + 1.0 * px,
-        r.y + 1.0 * px,
-        r.x + r.w - 1.0 * px,
-        r.y + r.h - 1.0 * px,
+    // The box sits inside the row's own rect (which is all a painter may draw on): a
+    // margin on the left for the edge's diamond, above and below for the rules between rows.
+    let (top, r) = (
+        r.y,
+        Rect::new(
+            r.x + 14.0 * px,
+            r.y + 4.75 * px,
+            r.w - 54.0 * px,
+            r.h - 9.5 * px,
+        ),
     );
-    if !on {
-        // The rule under the row, fading out to the right.
-        let n = 6;
-        for k in 0..n {
-            let a = x0 + (x1 - x0) * k as f32 / n as f32;
-            let b = x0 + (x1 - x0) * (k + 1) as f32 / n as f32;
-            let t = k as f32 / n as f32;
-            hairline(
-                ctx,
-                Vec2::new(a, y1),
-                Vec2::new(b, y1),
-                gold_dark().with_alpha(0.55 * (1.0 - t)),
+    let (x0, y0, y1) = (r.x, r.y, r.y + r.h);
+    let mid = (y0 + y1) * 0.5;
+    if on {
+        // A warm light round the box, the dark box, its gold edge: lit along the top and
+        // the foot, thinning to the right.
+        ctx.shadow(r, 2.0 * px, 14.0 * px, gold().with_alpha(0.16));
+        // The box itself: crisp along its top and foot (the rules sit on them), thinning to
+        // the right. Three veils over each other hold the dark for most of its length
+        // (colours blend in linear light, where one veil fades too soon).
+        for _ in 0..3 {
+            ctx.rect_fill(
+                Rect::new(r.x, r.y, r.w * 1.12, r.h),
+                crate::style::Fill::Linear {
+                    from: Color::hex(0x070605).with_alpha(0.9),
+                    to: Color::hex(0x070605).with_alpha(0.0),
+                    angle_deg: 0.0,
+                },
+                [0.0; 4],
+                0.0,
+                Color::TRANSPARENT,
             );
         }
-        return;
-    }
-    // Smoke, darkest at the left, gone by the right edge.
-    let step = (2.0 * px).max(1.0);
-    let mut x = x0;
-    while x < x1 {
-        let t = (x - x0) / (x1 - x0);
+        for y in [y0, y1] {
+            ctx.shadow(
+                Rect::new(x0, y - 1.0 * px, r.w * 0.8, 2.0 * px),
+                1.0 * px,
+                6.0 * px,
+                gold_light().with_alpha(0.22),
+            );
+            rule(ctx, Vec2::new(x0, y), r.w * 1.1, gold_light());
+            rule(ctx, Vec2::new(x0, y), r.w * 0.9, gold_light());
+        }
         ctx.line(
-            Vec2::new(x + step * 0.5, y0),
-            Vec2::new(x + step * 0.5, y1),
-            step + 0.5,
-            Color::hexa(0x0e0c09).with_alpha(0.86 * (1.0 - t * 0.75)),
+            Vec2::new(x0, y0),
+            Vec2::new(x0, y1),
+            4.0 * px,
+            Color::hexa(0x00000090),
             0.0,
         );
-        x += step;
+        ctx.line(
+            Vec2::new(x0, y0),
+            Vec2::new(x0, y1),
+            1.8 * px,
+            gold_light(),
+            0.0,
+        );
+        // Corner brackets on the left, a diamond on the left edge.
+        let l = 12.0 * px;
+        let w = 3.0 * px;
+        for (cy, dy) in [(y0, 1.0_f32), (y1, -1.0)] {
+            let c = Vec2::new(x0, cy);
+            ctx.line(
+                c - Vec2::new(w * 0.5, 0.0),
+                c + Vec2::new(l, 0.0),
+                w,
+                gold_light(),
+                0.0,
+            );
+            ctx.line(c, c + Vec2::new(0.0, dy * l), w, gold_light(), 0.0);
+        }
+        let s = 19.0 * px;
+        ctx.icon(
+            "gilt_tick",
+            Rect::new(x0 - s * 0.5, mid - s * 0.5, s, s),
+            Color::WHITE,
+        );
+    } else if let Some(row) = &row
+        && row.rule > 0
+    {
+        let strong = row.rule > 1;
+        rule(
+            ctx,
+            Vec2::new(x0 + if strong { 4.0 } else { 34.0 } * px, top + 0.5 * px),
+            r.w * if strong { 1.15 } else { 0.9 },
+            gold().with_alpha(if strong { 0.8 } else { 0.16 }),
+        );
     }
-    // A warm light from the left.
-    ctx.glow(
-        Vec2::new(x0 + 40.0 * px, (y0 + y1) * 0.5),
-        r.h * 1.1,
-        gold().with_alpha(0.08),
-        1.0,
-    );
-    let g = gold();
-    hairline(
-        ctx,
-        Vec2::new(x0, y0),
-        Vec2::new(x1, y0),
-        g.with_alpha(0.55),
-    );
-    hairline(
-        ctx,
-        Vec2::new(x0, y1),
-        Vec2::new(x1, y1),
-        g.with_alpha(0.55),
-    );
-    hairline(
-        ctx,
-        Vec2::new(x1, y0),
-        Vec2::new(x1, y1),
-        g.with_alpha(0.35),
-    );
-    hairline(ctx, Vec2::new(x0, y0), Vec2::new(x0, y1), g.with_alpha(0.8));
-    // Corner brackets.
-    let l = 10.0 * px;
-    let w = 2.0 * px;
-    for (cx, cy, dx, dy) in [
-        (x0, y0, 1.0, 1.0),
-        (x1, y0, -1.0, 1.0),
-        (x0, y1, 1.0, -1.0),
-        (x1, y1, -1.0, -1.0),
-    ] {
-        let c = Vec2::new(cx, cy);
-        ctx.line(c, c + Vec2::new(dx * l, 0.0), w, gold_light(), 0.0);
-        ctx.line(c, c + Vec2::new(0.0, dy * l), w, gold_light(), 0.0);
+    let Some(row) = row else { return };
+    let s = (r.h * 0.88).min(46.0 * px);
+    let ic = Vec2::new(x0 + 48.0 * px, mid);
+    if !row.icon.is_empty() {
+        ctx.icon(
+            &row.icon,
+            Rect::new(ic.x - s * 0.5, ic.y - s * 0.5, s, s),
+            if on {
+                Color::WHITE
+            } else {
+                Color::hex(0xc9b68f)
+            },
+        );
     }
-    jewel(ctx, Vec2::new(x0, (y0 + y1) * 0.5), 3.6 * px, true);
+    let spec = serif(&row.word, 23.5 * px, 400, if on { bright() } else { tan() });
+    shaded(
+        ctx,
+        &spec,
+        Vec2::new(x0 + 86.0 * px, mid + 0.5 * px),
+        Vec2::new(0.0, 0.5),
+    );
 }
 
 /// Registers the gilt painters.
@@ -1161,6 +1343,7 @@ pub fn add_painters(p: &mut Painters) {
     p.add("gilt_compass", paint_compass);
     p.add("gilt_minimap", paint_minimap);
     p.add("gilt_row", paint_row);
+    p.add("gilt_smoke", paint_smoke);
 }
 
 #[cfg(test)]
@@ -1178,9 +1361,13 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_ends_in_a_point() {
-        assert_eq!(bar_end(100.0, 10.0, 0.5), 100.0);
-        assert_eq!(bar_end(100.0, 10.0, 0.0), 90.0);
-        assert_eq!(bar_end(100.0, 10.0, 1.0), 90.0);
+    fn a_bar_leans_at_its_start() {
+        // Like a backslash: the top starts at the left, the foot a lean further in.
+        assert_eq!(bar_start(-20.0, 0.0), 0.0);
+        assert_eq!(bar_start(-20.0, 1.0), 20.0);
+        // Like a slash: the other way round.
+        assert_eq!(bar_start(20.0, 0.0), 20.0);
+        assert_eq!(bar_start(20.0, 1.0), 0.0);
+        assert_eq!(bar_start(0.0, 0.5), 0.0);
     }
 }

@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Draws the gilt HUD's art as SVG (crates/ui/assets): the hooded portrait, the portrait's
+gold frame, the round map's ring, the compass marker and the shaded gold glyphs.
+
+    python3 crates/ui/assets/make_gilt.py [out_root]
+
+`out_root` defaults to this folder; files go to `portraits/` and `icons/` under it. The
+pictures are drawn here rather than by hand so the metal (one set of gradients) and the
+proportions stay the same across pieces. resvg draws them: gradients and blur filters only.
+"""
+
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def svg(view, body, defs=""):
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {view} {view}">\n'
+        f"<defs>\n{defs}\n</defs>\n{body}\n</svg>\n"
+    )
+
+
+def blur(name, dev):
+    return (
+        f'<filter id="{name}" x="-50%" y="-50%" width="200%" height="200%">'
+        f'<feGaussianBlur stdDeviation="{dev}"/></filter>'
+    )
+
+
+# ------------------------------------------------------------------------------ portrait
+
+
+def portrait_hood():
+    """A hooded, masked ranger in three-quarter light from the right: painted in soft
+    layers (cloth, shadow, skin, eyes), dark enough to sit in the gold diamond."""
+    defs = "\n".join(
+        [
+            blur("b1", 0.8),
+            blur("b2", 1.8),
+            blur("b3", 3.2),
+            blur("b6", 6),
+            blur("b12", 12),
+            # Grain: fine speckle and a broad mottling, as paint on canvas.
+            '<filter id="grain" x="0" y="0" width="100%" height="100%">'
+            '<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7"/>'
+            '<feColorMatrix values="0 0 0 0 0.62  0 0 0 0 0.55  0 0 0 0 0.46  0.9 0 0 0 -0.36"/>'
+            "</filter>",
+            '<filter id="mottle" x="0" y="0" width="100%" height="100%">'
+            '<feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="11"/>'
+            '<feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.6 0 0 0 -0.62"/>'
+            "</filter>",
+            '<radialGradient id="bg" cx="0.70" cy="0.30" r="0.85">'
+            '<stop offset="0" stop-color="#4a4034"/><stop offset="0.35" stop-color="#231f1b"/>'
+            '<stop offset="0.75" stop-color="#14110f"/><stop offset="1" stop-color="#080706"/>'
+            "</radialGradient>",
+            '<linearGradient id="hood" x1="0.85" y1="0.05" x2="0.2" y2="0.95">'
+            '<stop offset="0" stop-color="#928c83"/><stop offset="0.26" stop-color="#55504a"/>'
+            '<stop offset="0.65" stop-color="#1b1816"/><stop offset="1" stop-color="#0b0a09"/>'
+            "</linearGradient>",
+            '<linearGradient id="cloak" x1="0.8" y1="0" x2="0.3" y2="1">'
+            '<stop offset="0" stop-color="#3b3631"/><stop offset="0.5" stop-color="#1a1715"/>'
+            '<stop offset="1" stop-color="#090807"/></linearGradient>',
+            '<radialGradient id="cave" cx="0.62" cy="0.42" r="0.7">'
+            '<stop offset="0" stop-color="#1a1513"/><stop offset="0.6" stop-color="#0b0908"/>'
+            '<stop offset="1" stop-color="#040303"/></radialGradient>',
+            '<linearGradient id="skin" x1="0" y1="0" x2="1" y2="0">'
+            '<stop offset="0" stop-color="#4a2c20"/><stop offset="0.3" stop-color="#93654a"/>'
+            '<stop offset="0.6" stop-color="#c9966f"/><stop offset="0.86" stop-color="#e9bb92"/>'
+            '<stop offset="1" stop-color="#9a6c52"/></linearGradient>',
+            '<linearGradient id="brow_shade" x1="0" y1="0" x2="0" y2="1">'
+            '<stop offset="0" stop-color="#050404" stop-opacity="0.98"/>'
+            '<stop offset="0.55" stop-color="#0c0807" stop-opacity="0.86"/>'
+            '<stop offset="1" stop-color="#2a1a14" stop-opacity="0"/></linearGradient>',
+            '<linearGradient id="mask" x1="0.9" y1="0" x2="0.15" y2="1">'
+            '<stop offset="0" stop-color="#46423e"/><stop offset="0.35" stop-color="#2a2725"/>'
+            '<stop offset="0.75" stop-color="#151312"/><stop offset="1" stop-color="#0a0909"/>'
+            "</linearGradient>",
+            '<radialGradient id="iris" cx="0.5" cy="0.62" r="0.6">'
+            '<stop offset="0" stop-color="#c8944a"/><stop offset="0.55" stop-color="#70481f"/>'
+            '<stop offset="1" stop-color="#2c1b0c"/></radialGradient>',
+            '<radialGradient id="vig" cx="0.55" cy="0.48" r="0.62">'
+            '<stop offset="0.55" stop-color="#000" stop-opacity="0"/>'
+            '<stop offset="1" stop-color="#000" stop-opacity="0.72"/></radialGradient>',
+            '<clipPath id="face"><path d="M108 124 C107 98 122 80 144 80 C166 80 179 98 178 124 '
+            'C177 152 166 178 146 192 C126 180 109 152 108 124 Z"/></clipPath>',
+            '<clipPath id="eye_l"><path d="M115.5 123 Q125.5 117.2 137 122 Q127 126.4 115.5 123 Z"/></clipPath>',
+            '<clipPath id="eye_r"><path d="M151.8 122 Q162 117.2 171.8 122.6 Q162.4 126.4 151.8 122 Z"/></clipPath>',
+        ]
+    )
+    hood_out = (
+        "M30 256 C30 206 38 156 56 114 C72 72 100 34 136 27 C174 22 204 50 214 94 "
+        "C222 134 220 184 232 256 Z"
+    )
+    hood_in = (
+        "M92 256 C84 206 82 152 92 114 C102 80 126 60 150 62 C178 64 194 90 196 126 "
+        "C198 164 188 204 194 256 Z"
+    )
+    body = f"""
+<rect width="256" height="256" fill="url(#bg)"/>
+<ellipse cx="200" cy="70" rx="70" ry="70" fill="#c89a58" opacity="0.34" filter="url(#b12)"/>
+<g transform="translate(128 140) scale(1.3) translate(-145 -134)">
+<!-- cloak and shoulders -->
+<path d="M0 256 C6 224 30 204 66 196 L196 194 C226 202 248 222 256 256 Z" fill="url(#cloak)"/>
+<path d="M186 198 C214 204 238 222 250 250" fill="none" stroke="#b8a07a" stroke-width="2.2" opacity="0.32" filter="url(#b2)"/>
+<path d="M22 240 C40 218 60 206 84 202" fill="none" stroke="#6d665e" stroke-width="3" opacity="0.25" filter="url(#b3)"/>
+<!-- hood: the outer cloth, its folds, the light on its right shoulder -->
+<path d="{hood_out}" fill="url(#hood)"/>
+<path d="M60 250 C52 200 58 150 76 112 C92 78 114 52 138 42" fill="none" stroke="#050404" stroke-width="20" opacity="0.7" filter="url(#b6)"/>
+<path d="M70 236 C62 190 70 140 90 104 C104 78 122 60 142 52" fill="none" stroke="#8a8278" stroke-width="3" opacity="0.30" filter="url(#b2)"/>
+<path d="M48 250 C44 204 50 160 64 124" fill="none" stroke="#756e65" stroke-width="2.4" opacity="0.22" filter="url(#b2)"/>
+<path d="M104 46 C120 34 140 30 158 34" fill="none" stroke="#9a9186" stroke-width="3" opacity="0.30" filter="url(#b3)"/>
+<path d="M150 29 C180 32 202 58 211 96 C218 134 217 180 226 240" fill="none" stroke="#f0d8ac" stroke-width="2.4" opacity="0.8" filter="url(#b1)"/>
+<path d="M168 40 C194 54 206 86 210 120 C213 160 212 196 218 244" fill="none" stroke="#d8c4a2" stroke-width="9" opacity="0.26" filter="url(#b6)"/>
+<path d="M206 130 C210 170 208 210 214 250" fill="none" stroke="#0a0908" stroke-width="5" opacity="0.5" filter="url(#b3)"/>
+<ellipse cx="192" cy="92" rx="13" ry="44" transform="rotate(-14 192 92)" fill="#c4b8a6" opacity="0.42" filter="url(#b6)"/>
+<path d="M118 40 C100 54 84 78 74 108" fill="none" stroke="#9a9084" stroke-width="5" opacity="0.22" filter="url(#b3)"/>
+<path d="M96 60 C84 76 74 96 68 120" fill="none" stroke="#060505" stroke-width="4" opacity="0.5" filter="url(#b2)"/>
+<path d="M150 30 C168 44 182 66 188 96" fill="none" stroke="#d9ccb6" stroke-width="2.2" opacity="0.5" filter="url(#b1)"/>
+<path d="M176 52 C190 74 198 104 200 140" fill="none" stroke="#efe2c8" stroke-width="1.6" opacity="0.55" filter="url(#b1)"/>
+<path d="M162 36 C176 54 186 78 190 108" fill="none" stroke="#0a0908" stroke-width="3" opacity="0.5" filter="url(#b2)"/>
+<path d="M200 150 C204 180 204 214 210 250" fill="none" stroke="#bfb29c" stroke-width="2" opacity="0.4" filter="url(#b1)"/>
+<path d="M136 27 C128 38 122 48 120 60" fill="none" stroke="#0a0908" stroke-width="3.4" opacity="0.6" filter="url(#b2)"/>
+<path d="M140 28 C134 38 130 46 128 56" fill="none" stroke="#b5aa98" stroke-width="1.4" opacity="0.5" filter="url(#b1)"/>
+<path d="M84 96 C74 124 70 160 72 200" fill="none" stroke="#7d756b" stroke-width="1.6" opacity="0.4" filter="url(#b1)"/>
+<path d="M92 84 C80 112 76 150 78 196" fill="none" stroke="#060505" stroke-width="5" opacity="0.6" filter="url(#b3)"/>
+<!-- the hood's opening and the dark inside it -->
+<path d="{hood_in}" fill="url(#cave)"/>
+<path d="{hood_in}" fill="none" stroke="#050404" stroke-width="10" opacity="0.8" filter="url(#b3)"/>
+<!-- the hood's hem: a turned edge catching light, with a stitched band -->
+<path d="M196 250 C190 204 199 164 197 126 C195 90 178 65 150 63 C132 62 116 72 105 88" fill="none" stroke="#a3988b" stroke-width="3.4" opacity="0.42" filter="url(#b2)"/>
+<path d="M203 250 C197 204 205 164 203 124 C201 86 181 58 150 56 C130 55 112 66 100 84" fill="none" stroke="#5f584f" stroke-width="1.2" opacity="0.7" stroke-dasharray="2.2 2.6" stroke-opacity="0.5"/>
+<path d="M102 90 C92 112 86 150 88 196 C89 220 92 240 94 254" fill="none" stroke="#5a534b" stroke-width="2.2" opacity="0.45" filter="url(#b1)"/>
+<!-- neck and scarf under the mask -->
+<path d="M106 186 C122 206 170 206 186 184 L194 256 L96 256 Z" fill="#100e0d"/>
+<path d="M108 208 C128 222 166 222 188 206" fill="none" stroke="#57514a" stroke-width="2.4" opacity="0.4" filter="url(#b2)"/>
+<path d="M108 232 C130 244 166 244 188 230" fill="none" stroke="#4a443e" stroke-width="2.4" opacity="0.32" filter="url(#b2)"/>
+<!-- the face: skin lit from the right, the hood's shadow over the brow and the left cheek -->
+<g clip-path="url(#face)">
+<rect x="100" y="76" width="84" height="120" fill="url(#skin)"/>
+<ellipse cx="166" cy="130" rx="12" ry="20" fill="#f1cba6" opacity="0.38" filter="url(#b6)"/>
+<ellipse cx="110" cy="132" rx="24" ry="46" fill="#140b08" opacity="0.82" filter="url(#b6)"/>
+<ellipse cx="170" cy="150" rx="8" ry="16" fill="#7a4c38" opacity="0.5" filter="url(#b3)"/>
+<rect x="100" y="76" width="84" height="42" fill="url(#brow_shade)"/>
+<!-- sockets -->
+<ellipse cx="126" cy="120" rx="15" ry="8" fill="#2a1711" opacity="0.78" filter="url(#b3)"/>
+<ellipse cx="162" cy="120" rx="13.5" ry="7.5" fill="#3a2218" opacity="0.66" filter="url(#b3)"/>
+<!-- the nose's bridge: shade on the left, light down the ridge -->
+<path d="M140 116 C138 124 138 132 139 142" fill="none" stroke="#3c241a" stroke-width="4" opacity="0.55" filter="url(#b2)"/>
+<path d="M145.5 114 C146 122 146.5 130 147 140" fill="none" stroke="#f6d6b4" stroke-width="2.4" opacity="0.6" filter="url(#b1)"/>
+<!-- under-eye planes -->
+<path d="M116 129 Q127 134 138 129" fill="none" stroke="#5c3a2b" stroke-width="2.2" opacity="0.45" filter="url(#b1)"/>
+<path d="M151 128.6 Q162 133.4 172 129" fill="none" stroke="#8a5d46" stroke-width="2" opacity="0.4" filter="url(#b1)"/>
+</g>
+<!-- eyes -->
+<g clip-path="url(#eye_l)">
+<rect x="112" y="112" width="28" height="18" fill="#7d7467"/>
+<rect x="112" y="112" width="28" height="8" fill="#3a2a22" opacity="0.6" filter="url(#b1)"/>
+<circle cx="127.2" cy="121" r="4.3" fill="url(#iris)"/>
+<circle cx="127.2" cy="121" r="4.3" fill="none" stroke="#1a0f08" stroke-width="1"/>
+<circle cx="127.2" cy="121" r="2.0" fill="#070504"/>
+<circle cx="128.7" cy="119.6" r="0.8" fill="#fff6e6"/>
+</g>
+<g clip-path="url(#eye_r)">
+<rect x="149" y="112" width="26" height="18" fill="#958b7c"/>
+<rect x="149" y="112" width="26" height="8" fill="#3a2a22" opacity="0.55" filter="url(#b1)"/>
+<circle cx="161.2" cy="121" r="4.1" fill="url(#iris)"/>
+<circle cx="161.2" cy="121" r="4.1" fill="none" stroke="#1a0f08" stroke-width="1"/>
+<circle cx="161.2" cy="121" r="1.9" fill="#070504"/>
+<circle cx="162.7" cy="119.7" r="0.8" fill="#fff6e6"/>
+</g>
+<!-- lash lines, lids, brows -->
+<path d="M114.6 123.2 Q125 116 137.8 121.8" fill="none" stroke="#0d0807" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M151 121.8 Q162 116 172.6 122.8" fill="none" stroke="#0d0807" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M116 124.4 Q127 128.2 137 123.2" fill="none" stroke="#3a231a" stroke-width="1" opacity="0.75"/>
+<path d="M152 123 Q162.6 128 172 124" fill="none" stroke="#3a231a" stroke-width="1" opacity="0.7"/>
+<path d="M116 117.6 Q125 112.4 136.6 117" fill="none" stroke="#3b241b" stroke-width="1.2" opacity="0.7"/>
+<path d="M152.4 117 Q162 112.4 171.6 117.8" fill="none" stroke="#5a382a" stroke-width="1.2" opacity="0.6"/>
+<path d="M110.5 112.4 C118 107.4 129 108.2 141 114.6 C130 111.4 121 110.6 110.5 112.4 Z" fill="#0f0a08" stroke="#0f0a08" stroke-width="0.7" stroke-linejoin="round"/>
+<path d="M149 114.4 C159 108.2 169 107.6 176.4 112.8 C168 110.6 159.6 111 149 114.4 Z" fill="#17100c" stroke="#17100c" stroke-width="0.7" stroke-linejoin="round"/>
+<!-- the hood's gloom over the whole face, deepest on the left; the eyes keep their glint -->
+<g clip-path="url(#face)">
+<rect x="100" y="76" width="84" height="120" fill="#130b08" opacity="0.30"/>
+<ellipse cx="118" cy="124" rx="24" ry="40" fill="#0a0605" opacity="0.50" filter="url(#b6)"/>
+</g>
+<circle cx="128.7" cy="119.6" r="0.9" fill="#fff6e6"/>
+<circle cx="162.7" cy="119.7" r="0.9" fill="#fff6e6"/>
+<!-- hair: dark locks falling inside the hood, a few lit strands -->
+<path d="M104 92 C116 74 138 66 158 70 C146 76 132 86 124 100 C118 110 114 122 112 136 C110 156 112 176 118 196 C106 182 98 160 98 136 C98 118 100 104 104 92 Z" fill="#0b0807"/>
+<path d="M158 70 C172 74 184 86 188 104 C190 122 188 144 182 164 C182 144 180 124 174 108 C170 96 164 84 158 70 Z" fill="#0d0a08"/>
+<path d="M122 82 C114 98 108 120 108 146" fill="none" stroke="#4a382c" stroke-width="1.3" opacity="0.6" filter="url(#b1)"/>
+<path d="M130 76 C120 90 114 106 112 124" fill="none" stroke="#5a4636" stroke-width="1" opacity="0.5"/>
+<path d="M170 84 C178 98 182 118 182 140" fill="none" stroke="#7a6048" stroke-width="1.2" opacity="0.55" filter="url(#b1)"/>
+<path d="M116 150 C116 168 120 184 126 198" fill="none" stroke="#3a2c22" stroke-width="1.2" opacity="0.5"/>
+<path d="M142 76 C128 82 117 96 111 118 C120 105 131 96 146 90 Z" fill="#0a0706"/>
+<path d="M146 77 C160 81 171 94 177 114 C169 101 159 94 146 90 Z" fill="#0c0908"/>
+<path d="M138 80 C128 88 120 98 115 110" fill="none" stroke="#4a382c" stroke-width="0.9" opacity="0.6"/>
+<path d="M152 80 C162 86 170 96 174 108" fill="none" stroke="#6a523e" stroke-width="0.9" opacity="0.6"/>
+<!-- the mask: dark cloth over the nose and jaw, light on the ridge and the right cheek -->
+<path d="M106 141 C118 137 131 139 144 129 C155 138 168 136 180 139 C183 156 180 172 171 186 C163 197 155 203 147 206 C133 202 119 192 111 178 C106 167 105 153 106 141 Z" fill="url(#mask)"/>
+<path d="M144 131 C145.5 142 147 152 148 163" fill="none" stroke="#8f887f" stroke-width="3" opacity="0.6" filter="url(#b2)"/>
+<ellipse cx="168" cy="158" rx="7" ry="16" fill="#77716a" opacity="0.42" filter="url(#b3)"/>
+<ellipse cx="120" cy="166" rx="10" ry="22" fill="#050404" opacity="0.6" filter="url(#b6)"/>
+<ellipse cx="147" cy="160" rx="6" ry="5" fill="#8a837a" opacity="0.32" filter="url(#b2)"/>
+<path d="M152 148 C160 154 170 156 179 153" fill="none" stroke="#6d6760" stroke-width="1.8" opacity="0.4" filter="url(#b1)"/>
+<path d="M153 152 C161 159 170 161 178 159" fill="none" stroke="#050404" stroke-width="2" opacity="0.45" filter="url(#b1)"/>
+<path d="M139 150 C130 157 119 159 108 155" fill="none" stroke="#050404" stroke-width="2.4" opacity="0.5" filter="url(#b1)"/>
+<path d="M147.6 166 C148.4 176 148.2 190 147 205" fill="none" stroke="#040303" stroke-width="1.4" opacity="0.7"/>
+<path d="M149.4 166 C150.2 176 150 188 149 200" fill="none" stroke="#6a645d" stroke-width="1" opacity="0.5"/>
+<ellipse cx="152" cy="188" rx="11" ry="6" fill="#5f5952" opacity="0.30" filter="url(#b3)"/>
+<path d="M111 178 C121 192 134 201 147 206" fill="none" stroke="#040303" stroke-width="5" opacity="0.5" filter="url(#b3)"/>
+<path d="M178 174 C172 188 160 199 148 205" fill="none" stroke="#6a645d" stroke-width="1.6" opacity="0.4" filter="url(#b1)"/>
+<path d="M106 141 C118 137 131 139 144 129 C155 138 168 136 180 139" fill="none" stroke="#7d766d" stroke-width="1.3" opacity="0.75"/>
+<path d="M106 143.4 C118 139.4 131 141.4 144 131.6 C155 140.4 168 138.4 180 141.4" fill="none" stroke="#050404" stroke-width="1.2" opacity="0.7"/>
+<!-- the hood's shadow falling across the top of the face -->
+<path d="M100 96 C116 74 142 64 166 72 C180 78 190 92 194 110 C180 94 162 86 144 88 C126 90 112 100 104 116 Z" fill="#040303" opacity="0.62" filter="url(#b3)"/>
+</g>
+<!-- paint: mottling, grain, a vignette -->
+<rect width="256" height="256" filter="url(#mottle)" opacity="0.3"/>
+<rect width="256" height="256" filter="url(#grain)" opacity="0.35"/>
+<rect width="256" height="256" fill="url(#vig)"/>
+"""
+    return svg(256, body, defs)
+
+
+# --------------------------------------------------------------------------------- metal
+
+
+def gold(view, name="gold"):
+    """The one metal: gold lit from the upper left, a dark band, a second light."""
+    return (
+        f'<linearGradient id="{name}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="{view}" y2="{view}">'
+        '<stop offset="0" stop-color="#fff4d2"/><stop offset="0.2" stop-color="#edd294"/>'
+        '<stop offset="0.46" stop-color="#b48f55"/><stop offset="0.66" stop-color="#f4dfab"/>'
+        '<stop offset="0.84" stop-color="#c9a566"/><stop offset="1" stop-color="#8e6c38"/>'
+        "</linearGradient>"
+    )
+
+
+def gold_flat(view, name="g"):
+    """Gold for solid glyphs: light at the top, deeper at the foot."""
+    return (
+        f'<linearGradient id="{name}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="{view}">'
+        '<stop offset="0" stop-color="#fff0c8"/><stop offset="0.45" stop-color="#ecd29a"/>'
+        '<stop offset="1" stop-color="#c29d5e"/></linearGradient>'
+    )
+
+
+DARK = "#0b0a08"
+
+
+def dia(cx, cy, r):
+    return f"M{cx} {cy - r} L{cx + r} {cy} L{cx} {cy + r} L{cx - r} {cy} Z"
+
+
+def star4(cx, cy, r, waist=0.2, tall=1.0):
+    """A four-pointed sparkle; `tall` stretches the upright points."""
+    w = r * waist
+    v = r * tall
+    pts = [
+        (cx, cy - v), (cx + w, cy - w), (cx + r, cy), (cx + w, cy + w),
+        (cx, cy + v), (cx - w, cy + w), (cx - r, cy), (cx - w, cy - w),
+    ]
+    return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in pts) + " Z"
+
+
+def portrait_frame():
+    """The portrait's frame (256): a dark diamond ground with the picture's hole, the gold
+    edge, a second finer diamond outside it, sparkles in the side points, a small ornament
+    in the foot, a little diamond with a star at the upper left."""
+    c = 128
+    defs = "\n".join([gold(256), blur("s4", 4), blur("s2", 2), blur("s1", 0.9), blur("s8", 8)])
+    hole, edge, back, outer = 90, 94, 111, 105
+    seg = []
+    # The outer diamond as four runs that leave the points open.
+    corners = [(c, c - outer), (c + outer, c), (c, c + outer), (c - outer, c)]
+    for i in range(4):
+        (x0, y0), (x1, y1) = corners[i], corners[(i + 1) % 4]
+        a, b = 0.17, 0.83
+        seg.append(
+            f"M{x0 + (x1 - x0) * a:.1f} {y0 + (y1 - y0) * a:.1f} "
+            f"L{x0 + (x1 - x0) * b:.1f} {y0 + (y1 - y0) * b:.1f}"
+        )
+    oc = 66  # the little diamond at the upper left
+    body = f"""
+<path d="{dia(c, c + 2, back - 4)}" fill="none" stroke="#000" stroke-width="20" opacity="0.8" filter="url(#s8)"/>
+<path d="{dia(c, c, back)} {dia(c, c, hole)}" fill="{DARK}" fill-rule="evenodd"/>
+<path d="{dia(c, c, hole)}" fill="none" stroke="#000" stroke-width="9" opacity="0.75" filter="url(#s4)"/>
+<path d="{dia(c, c, back)}" fill="none" stroke="#3a2e1c" stroke-width="0.8" opacity="0.9"/>
+<!-- the gold edge: a dark bed, the metal, a fine light on its inner lip -->
+<path d="{dia(c, c, edge)}" fill="none" stroke="#120d05" stroke-width="5.2"/>
+<path d="{dia(c, c, edge)}" fill="none" stroke="url(#gold)" stroke-width="3" stroke-linejoin="miter"/>
+<path d="{dia(c, c, edge - 0.6)}" fill="none" stroke="#fff6dc" stroke-width="0.6" opacity="0.55"/>
+<path d="{dia(c, c, hole - 3.4)}" fill="none" stroke="#b79763" stroke-width="0.7" opacity="0.55"/>
+<!-- the outer diamond, open at the points; a deeper V under the foot -->
+<path d="{' '.join(seg)}" fill="none" stroke="#120d05" stroke-width="3"/>
+<path d="{' '.join(seg)}" fill="none" stroke="url(#gold)" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M{c - 30} {c + 97} L{c} {c + 127} L{c + 30} {c + 97}" fill="none" stroke="#120d05" stroke-width="3.4"/>
+<path d="M{c - 30} {c + 97} L{c} {c + 127} L{c + 30} {c + 97}" fill="none" stroke="url(#gold)" stroke-width="1.8" stroke-linejoin="miter"/>
+<path d="{star4(c, c + 113, 5.2, 0.24, 1.5)}" fill="url(#gold)"/>
+<!-- the top point: a small diamond and two lines running off it -->
+<path d="M{c - 15} {c - 96} L{c} {c - 111} L{c + 15} {c - 96}" fill="none" stroke="url(#gold)" stroke-width="1.4"/>
+<path d="{dia(c, c - 119, 4.2)}" fill="url(#gold)" stroke="#120d05" stroke-width="0.8"/>
+<!-- sparkles inside the side points, an ornament inside the foot -->
+<path d="{star4(c - 76, c, 8.5, 0.2)}" fill="#000" opacity="0.6" filter="url(#s2)"/>
+<path d="{star4(c + 76, c, 8.5, 0.2)}" fill="#000" opacity="0.6" filter="url(#s2)"/>
+<path d="{star4(c - 76, c, 7.5, 0.2)}" fill="url(#gold)"/>
+<path d="{star4(c + 76, c, 7.5, 0.2)}" fill="url(#gold)"/>
+<path d="{star4(c, c + 72, 7.5, 0.2, 1.7)}" fill="#000" opacity="0.6" filter="url(#s2)"/>
+<path d="{star4(c, c + 72, 6.5, 0.2, 1.7)}" fill="url(#gold)"/>
+<path d="M{c - 13} {c + 70} Q{c - 6} {c + 71} {c - 3} {c + 78} M{c + 13} {c + 70} Q{c + 6} {c + 71} {c + 3} {c + 78}" fill="none" stroke="url(#gold)" stroke-width="1.1" stroke-linecap="round"/>
+<!-- the little diamond at the upper left: a ring and a star -->
+<path d="{dia(oc, oc + 2, 31)}" fill="#000" opacity="0.7" filter="url(#s4)"/>
+<path d="{dia(oc, oc, 27)}" fill="{DARK}" stroke="#120d05" stroke-width="3.6"/>
+<path d="{dia(oc, oc, 27)}" fill="none" stroke="url(#gold)" stroke-width="1.7"/>
+<path d="{dia(oc, oc, 22.4)}" fill="none" stroke="#8a6d3c" stroke-width="0.7" opacity="0.8"/>
+<circle cx="{oc}" cy="{oc}" r="8.2" fill="none" stroke="url(#gold)" stroke-width="1.3"/>
+<path d="{star4(oc, oc, 14.5, 0.13)}" fill="url(#gold)"/>
+<path d="M{oc - 5} {oc - 5} l-3.4 -3.4 M{oc + 5} {oc - 5} l3.4 -3.4 M{oc - 5} {oc + 5} l-3.4 3.4 M{oc + 5} {oc + 5} l3.4 3.4" stroke="url(#gold)" stroke-width="1.1" stroke-linecap="round"/>
+<path d="M{oc + 13} {oc + 21} l8 8 M{oc + 21} {oc + 13} l8 8" stroke="url(#gold)" stroke-width="1.2" opacity="0.9"/>
+"""
+    return svg(256, body, defs)
+
+
+def map_ring():
+    """The round map's ring (256): the metal band, a fine inner line, the lens's shade on
+    the map, diamonds at east, south and west, small ones between, the N badge at the top."""
+    c = 128
+    import math
+
+    defs = "\n".join([gold(256), blur("s4", 4), blur("s6", 7), blur("s1", 1)])
+    marks = []
+    for k in range(1, 8):
+        a = math.radians(k * 45)
+        x, y = c + 117 * math.sin(a), c - 117 * math.cos(a)
+        if k % 2 == 0:
+            marks.append(f'<path d="{dia(round(x, 2), round(y, 2), 6.6)}" fill="#120d05"/>')
+            marks.append(f'<path d="{dia(round(x, 2), round(y, 2), 5)}" fill="url(#gold)"/>')
+            marks.append(f'<path d="{dia(round(x, 2), round(y, 2), 1.8)}" fill="#2a1f10"/>')
+            ox, oy = c + 126 * math.sin(a), c - 126 * math.cos(a)
+            marks.append(f'<path d="{star4(round(ox, 2), round(oy, 2), 2.6, 0.3)}" fill="url(#gold)"/>')
+        else:
+            marks.append(f'<path d="{dia(round(x, 2), round(y, 2), 3.6)}" fill="#120d05"/>')
+            marks.append(f'<path d="{dia(round(x, 2), round(y, 2), 2.5)}" fill="url(#gold)"/>')
+    body = f"""
+<circle cx="{c}" cy="{c + 2}" r="119" fill="none" stroke="#000" stroke-width="9" opacity="0.7" filter="url(#s4)"/>
+<circle cx="{c}" cy="{c}" r="107" fill="none" stroke="#000" stroke-width="16" opacity="0.62" filter="url(#s6)"/>
+<circle cx="{c}" cy="{c}" r="117" fill="none" stroke="#120d05" stroke-width="6.4"/>
+<circle cx="{c}" cy="{c}" r="117" fill="none" stroke="url(#gold)" stroke-width="3.6"/>
+<circle cx="{c}" cy="{c}" r="117.9" fill="none" stroke="#fff6dc" stroke-width="0.6" opacity="0.5"/>
+<circle cx="{c}" cy="{c}" r="111.6" fill="none" stroke="#a88a56" stroke-width="0.8" opacity="0.8"/>
+{chr(10).join(marks)}
+<!-- N: a dark shield hung on the ring, its letter in ivory -->
+<path d="M111 2 H145 V25 L128 39 L111 25 Z" fill="#000" opacity="0.6" filter="url(#s1)"/>
+<path d="M112.5 1.5 H143.5 V24 L128 36.6 L112.5 24 Z" fill="{DARK}" stroke="url(#gold)" stroke-width="1.1"/>
+<path d="M120.2 7.6 H123.6 L132.6 18.4 V7.6 H135.8 V24 H132.6 L123.4 13 V24 H120.2 Z" fill="#f6eedc"/>
+"""
+    return svg(256, body, defs)
+
+
+def marker(pointer):
+    """The followed quest's diamond (64): dark, a double gold edge, a star; `pointer` adds
+    the small triangle above it for the compass."""
+    cy = 36 if pointer else 32
+    r = 24 if pointer else 27
+    defs = "\n".join([gold(64), blur("s2", 1.6), blur("s3", 3)])
+    tri = '<path d="M32 2.5 L35.8 8.6 H28.2 Z" fill="url(#gold)"/>' if pointer else ""
+    body = f"""
+<path d="{dia(32, cy + 1, r + 2)}" fill="#000" opacity="0.75" filter="url(#s3)"/>
+<path d="{dia(32, cy, r)}" fill="{DARK}" stroke="#120d05" stroke-width="4"/>
+<path d="{dia(32, cy, r)}" fill="none" stroke="url(#gold)" stroke-width="2.4"/>
+<path d="{dia(32, cy, r - 5)}" fill="none" stroke="url(#gold)" stroke-width="0.9" opacity="0.8"/>
+<path d="{star4(32, cy, r * 0.56, 0.3)}" fill="#f6e2ae" opacity="0.5" filter="url(#s2)"/>
+<path d="{star4(32, cy, r * 0.56, 0.3)}" fill="url(#gold)"/>
+{tri}
+"""
+    return svg(64, body, defs)
+
+
+def bullet(kind):
+    defs = gold(32)
+    if kind == "ring":
+        body = '<circle cx="16" cy="16" r="10" fill="none" stroke="#120d05" stroke-width="4.4"/><circle cx="16" cy="16" r="10" fill="none" stroke="url(#gold)" stroke-width="2.4"/>'
+    else:
+        body = (
+            f'<path d="{dia(16, 16, 12.5)}" fill="{DARK}" stroke="#120d05" stroke-width="4"/>'
+            f'<path d="{dia(16, 16, 12.5)}" fill="none" stroke="url(#gold)" stroke-width="2.2"/>'
+            f'<path d="{dia(16, 16, 4.6)}" fill="url(#gold)"/>'
+        )
+    return svg(32, body, defs)
+
+
+def tick():
+    """A cardinal's diamond on the compass line (32)."""
+    body = (
+        f'<path d="{dia(16, 16, 11)}" fill="#120d05"/>'
+        f'<path d="{dia(16, 16, 8.6)}" fill="url(#gold)"/>'
+        f'<path d="{dia(16, 16, 3)}" fill="#3a2a12" opacity="0.7"/>'
+    )
+    return svg(32, body, gold(32))
+
+
+# -------------------------------------------------------------------------------- glyphs
+
+# The menu's glyphs (64): solid shapes; `K` marks what takes the dark cut-outs.
+GLYPHS = {
+    # A hooded head and shoulders, the face masked.
+    "character": '<path d="M32 5 C19 5 12.5 15.5 12.5 28 C12.5 35.5 15.5 41.5 20.5 45 L43.5 45 C48.5 41.5 51.5 35.5 51.5 28 C51.5 15.5 45 5 32 5 Z M32 14 C24 14 20 20.4 20 28.6 C20 35.4 24.4 40.2 32 41.6 C39.6 40.2 44 35.4 44 28.6 C44 20.4 39.6 14 32 14 Z" fill="G" fill-rule="evenodd"/><path d="M22.4 31 C26 29.4 29.6 30.4 32 28.2 C34.4 30.4 38 29.4 41.6 31 C41 35.6 37.4 38.6 32 39.6 C26.6 38.6 23 35.6 22.4 31 Z" fill="G"/><path d="M24 24.6 L30.4 26.4 L29.6 28 L24.6 27 Z M40 24.6 L33.6 26.4 L34.4 28 L39.4 27 Z" fill="G"/><path d="M5 60 C7 51 14.5 47.4 22.5 46.4 L32 52.5 L41.5 46.4 C49.5 47.4 57 51 59 60 Z" fill="G"/>',
+    # A sack tied at the neck, the cord's two ends standing.
+    "bag": '<path d="M24.5 17.5 C27.5 19.2 36.5 19.2 39.5 17.5 C40.5 20 41 21.6 42.5 23 C50.5 28 56 36.5 56 45.5 C56 55 47.5 59 32 59 C16.5 59 8 55 8 45.5 C8 36.5 13.5 28 21.5 23 C23 21.6 23.5 20 24.5 17.5 Z" fill="G"/><path d="M22.6 9.2 C25.5 7.6 28.6 9.6 30.2 13 C31.2 13.6 32.8 13.6 33.8 13 C35.4 9.6 38.5 7.6 41.4 9.2 C39.6 11 39.2 13.4 39.6 15.4 C36.6 17 27.4 17 24.4 15.4 C24.8 13.4 24.4 11 22.6 9.2 Z" fill="G"/><path d="M16.5 38 C22 33.5 42 33.5 47.5 38" fill="none" stroke="K" stroke-width="2" stroke-linecap="round"/><path d="M26 6 Q29 3.4 31 6.6 M38 6 Q35 3.4 33 6.6" fill="none" stroke="G" stroke-width="1.8" stroke-linecap="round"/>',
+    # A compass rose: four long points, a ring, four short points.
+    "skills": '<path d="M32 2 L35.4 28.6 L62 32 L35.4 35.4 L32 62 L28.6 35.4 L2 32 L28.6 28.6 Z" fill="G"/><path d="M32 16 A16 16 0 1 1 31.99 16 Z M32 19.4 A12.6 12.6 0 1 0 32.01 19.4 Z" fill="G" fill-rule="evenodd"/><path d="M18.4 18.4 L27 27 M45.6 18.4 L37 27 M18.4 45.6 L27 37 M45.6 45.6 L37 37" stroke="G" stroke-width="2.2" stroke-linecap="round"/><circle cx="32" cy="32" r="3" fill="K"/>',
+    # A diamond with an exclamation mark.
+    "quest_mark": '<path d="M32 3 L61 32 L32 61 L3 32 Z M32 9.4 L9.4 32 L32 54.6 L54.6 32 Z" fill="G" fill-rule="evenodd"/><path d="M28.8 18.5 H35.2 L33.9 36.5 H30.1 Z" fill="G"/><circle cx="32" cy="43.2" r="3.4" fill="G"/>',
+    # A map in three folds, a route marked on it.
+    "map": '<path d="M5 14 L22 8.5 V50 L5 55.5 Z M24.6 8.6 L39.4 14 V55.4 L24.6 50 Z M42 14 L59 8.5 V50 L42 55.5 Z" fill="G"/><path d="M10 24 C13 22 15 29 18 27 M29.5 24 L34 29 M34 24 L29.5 29 M47 40 C50 37 52 43 55 39" stroke="K" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="32" cy="40" r="2.6" fill="K"/>',
+    # An open book.
+    "codex": '<path d="M5 13 C13 10 23.5 10.4 30.4 15.4 V55 C23.5 50.6 13 50 5 52 Z M59 13 C51 10 40.5 10.4 33.6 15.4 V55 C40.5 50.6 51 50 59 52 Z" fill="G"/><path d="M3 55.6 C12 53 24 53.6 32 58.6 C40 53.6 52 53 61 55.6" fill="none" stroke="G" stroke-width="2.2" stroke-linecap="round"/><path d="M10 21 C15.5 19.8 21 20 25.6 22.2 M10 28.6 C15.5 27.4 21 27.6 25.6 29.8 M10 36.2 C15.5 35 21 35.2 25.6 37.4 M38.4 22.2 C43 20 48.5 19.8 54 21 M38.4 29.8 C43 27.6 48.5 27.4 54 28.6 M38.4 37.4 C43 35.2 48.5 35 54 36.2" fill="none" stroke="K" stroke-width="1.5" stroke-linecap="round"/>',
+    # A quill over a line of writing.
+    "save": '<path d="M57 4 C40 7.5 25.5 20 17.5 38.5 L13.5 50 L17.6 52 L24 42.4 C38.4 36.4 51 22.4 57 4 Z" fill="G"/><path d="M13.6 50.4 L7.6 60" stroke="G" stroke-width="3" stroke-linecap="round"/><path d="M22 40 C30 30 40 20 50.4 11.6" stroke="K" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M28 58.4 H58" stroke="G" stroke-width="2.8" stroke-linecap="round"/>',
+    # A cog.
+    "settings": '<path fill="G" fill-rule="evenodd" d="M27.21 14.13 L28.25 8.3 L35.75 8.3 L36.79 14.13 A18.5 18.5 0 0 1 41.25 15.98 L46.11 12.58 L51.42 17.89 L48.02 22.75 A18.5 18.5 0 0 1 49.87 27.21 L55.7 28.25 L55.7 35.75 L49.87 36.79 A18.5 18.5 0 0 1 48.02 41.25 L51.42 46.11 L46.11 51.42 L41.25 48.02 A18.5 18.5 0 0 1 36.79 49.87 L35.75 55.7 L28.25 55.7 L27.21 49.87 A18.5 18.5 0 0 1 22.75 48.02 L17.89 51.42 L12.58 46.11 L15.98 41.25 A18.5 18.5 0 0 1 14.13 36.79 L8.3 35.75 L8.3 28.25 L14.13 27.21 A18.5 18.5 0 0 1 15.98 22.75 L12.58 17.89 L17.89 12.58 L22.75 15.98 A18.5 18.5 0 0 1 27.21 14.13 Z M23 32 A9 9 0 1 0 41 32 A9 9 0 1 0 23 32 Z"/>',
+    # A door and the way out of it.
+    "exit": '<path d="M30 9.6 H11.6 V54.4 H30" fill="none" stroke="G" stroke-width="4" stroke-linejoin="miter" stroke-linecap="square"/><path d="M24 28.6 H42 V20.4 L56 32 L42 43.6 V35.4 H24 Z" fill="G"/>',
+    # The sun and the moon by the clock.
+    "sun": '<circle cx="32" cy="32" r="11.5" fill="G"/><path d="M32 4 L34.4 14.5 H29.6 Z M32 60 L34.4 49.5 H29.6 Z M4 32 L14.5 29.6 V34.4 Z M60 32 L49.5 29.6 V34.4 Z M12.2 12.2 L21.3 18 L18 21.3 Z M51.8 12.2 L46 21.3 L42.7 18 Z M12.2 51.8 L18 42.7 L21.3 46 Z M51.8 51.8 L42.7 46 L46 42.7 Z" fill="G"/>',
+    "moon": '<path d="M40 7 C23.5 9 13 21.5 13 36 C13 50 25.5 58.5 38 58.5 C46.5 58.5 53 54.5 57 48 C40.5 50.5 28 40 28 26 C28 18 32 11.5 40 7 Z" fill="G"/><path d="M46 14 l1.4 3.6 3.6 1.4 -3.6 1.4 -1.4 3.6 -1.4 -3.6 -3.6 -1.4 3.6 -1.4 Z" fill="G"/>',
+}
+
+# The statuses (64): fine gold line work, a frame and a sign.
+ROUND = '<circle cx="32" cy="32" r="25" fill="D" stroke="E" stroke-width="4.4"/><circle cx="32" cy="32" r="25" fill="none" stroke="G" stroke-width="1.7"/><path d="M32 3 L34.6 7.6 L32 10.4 L29.4 7.6 Z M32 61 L34.6 56.4 L32 53.6 L29.4 56.4 Z M3 32 L7.6 29.4 L10.4 32 L7.6 34.6 Z M61 32 L56.4 29.4 L53.6 32 L56.4 34.6 Z" fill="G"/>'
+STATUS = {
+    # Following a quest: a diamond and a star.
+    "quest": '<path d="M32 4 L60 32 L32 60 L4 32 Z" fill="D" stroke="E" stroke-width="4.4"/><path d="M32 4 L60 32 L32 60 L4 32 Z" fill="none" stroke="G" stroke-width="1.8"/><path d="' + star4(32, 32, 14, 0.24) + '" fill="G"/><circle cx="32" cy="32" r="2.2" fill="E"/>',
+    # Hurt: a drop falling from a cut heart.
+    "hurt": ROUND + '<path d="M32 46 C24 40 18.6 35 18.6 28.6 C18.6 24 22 21 25.6 21 C28.2 21 30.6 22.4 32 24.8 C33.4 22.4 35.8 21 38.4 21 C42 21 45.4 24 45.4 28.6 C45.4 35 40 40 32 46 Z" fill="none" stroke="G" stroke-width="2.2" stroke-linejoin="round"/><path d="M33.4 25.6 L29.4 31.6 L34 34 L31 40" fill="none" stroke="G" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    # Heavily laden: a weight on its ring.
+    "load": ROUND + '<path d="M24 28 H40 L44.4 45 H19.6 Z" fill="none" stroke="G" stroke-width="2.2" stroke-linejoin="round"/><circle cx="32" cy="22.6" r="4.2" fill="none" stroke="G" stroke-width="2"/><path d="M27 36.6 H37" stroke="G" stroke-width="2" stroke-linecap="round"/>',
+    # Nearly the next level: a rising star between laurels.
+    "level": '<path d="' + star4(32, 29, 17, 0.2, 1.25) + '" fill="G" stroke="E" stroke-width="1"/><path d="M12 34 C12 46 20 54 30 56 M52 34 C52 46 44 54 34 56" fill="none" stroke="G" stroke-width="1.8" stroke-linecap="round"/><path d="M12.4 40 l-5 -2.6 M14.6 46 l-5.4 -0.6 M18.6 51 l-5 1.6 M51.6 40 l5 -2.6 M49.4 46 l5.4 -0.6 M45.4 51 l5 1.6" stroke="G" stroke-width="1.8" stroke-linecap="round"/>',
+}
+
+
+def glyph(shape, metal):
+    defs = gold(64, "g") if metal == "line" else gold_flat(64, "g")
+    body = (
+        shape.replace('"G"', '"url(#g)"')
+        .replace('"K"', '"#1a1408" stroke-opacity="0.62" fill-opacity="0.62"')
+        .replace('"D"', f'"{DARK}"')
+        .replace('"E"', '"#120d05"')
+    )
+    return svg(64, body, defs)
+
+
+def write(root, rel, text):
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    print("wrote", path)
+
+
+def main():
+    root = sys.argv[1] if len(sys.argv) > 1 else HERE
+    write(root, "portraits/hood.svg", portrait_hood())
+    write(root, "icons/gilt_portrait_frame.svg", portrait_frame())
+    write(root, "icons/gilt_ring.svg", map_ring())
+    write(root, "icons/gilt_marker.svg", marker(True))
+    write(root, "icons/gilt_quest.svg", marker(False))
+    write(root, "icons/gilt_bullet_ring.svg", bullet("ring"))
+    write(root, "icons/gilt_bullet_diamond.svg", bullet("diamond"))
+    write(root, "icons/gilt_tick.svg", tick())
+    for name, shape in GLYPHS.items():
+        write(root, f"icons/gilt_{name}.svg", glyph(shape, "flat"))
+    for name, shape in STATUS.items():
+        write(root, f"icons/gilt_status_{name}.svg", glyph(shape, "line"))
+
+
+if __name__ == "__main__":
+    main()

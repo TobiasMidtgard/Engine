@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs>
+<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="256" y2="256"><stop offset="0" stop-color="#fff4d2"/><stop offset="0.2" stop-color="#edd294"/><stop offset="0.46" stop-color="#b48f55"/><stop offset="0.66" stop-color="#f4dfab"/><stop offset="0.84" stop-color="#c9a566"/><stop offset="1" stop-color="#8e6c38"/></linearGradient>
+<filter id="s4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+<filter id="s2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2"/></filter>
+<filter id="s1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.9"/></filter>
+<filter id="s8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+</defs>
+
+<path d="M128 23 L235 130 L128 237 L21 130 Z" fill="none" stroke="#000" stroke-width="20" opacity="0.8" filter="url(#s8)"/>
+<path d="M128 17 L239 128 L128 239 L17 128 Z M128 38 L218 128 L128 218 L38 128 Z" fill="#0b0a08" fill-rule="evenodd"/>
+<path d="M128 38 L218 128 L128 218 L38 128 Z" fill="none" stroke="#000" stroke-width="9" opacity="0.75" filter="url(#s4)"/>
+<path d="M128 17 L239 128 L128 239 L17 128 Z" fill="none" stroke="#3a2e1c" stroke-width="0.8" opacity="0.9"/>
+<!-- the gold edge: a dark bed, the metal, a fine light on its inner lip -->
+<path d="M128 34 L222 128 L128 222 L34 128 Z" fill="none" stroke="#120d05" stroke-width="5.2"/>
+<path d="M128 34 L222 128 L128 222 L34 128 Z" fill="none" stroke="url(#gold)" stroke-width="3" stroke-linejoin="miter"/>
+<path d="M128 34.599999999999994 L221.4 128 L128 221.4 L34.599999999999994 128 Z" fill="none" stroke="#fff6dc" stroke-width="0.6" opacity="0.55"/>
+<path d="M128 41.400000000000006 L214.6 128 L128 214.6 L41.400000000000006 128 Z" fill="none" stroke="#b79763" stroke-width="0.7" opacity="0.55"/>
+<!-- the outer diamond, open at the points; a deeper V under the foot -->
+<path d="M145.8 40.9 L215.1 110.1 M215.2 145.8 L145.9 215.1 M110.2 215.2 L40.9 145.9 M40.9 110.2 L110.1 40.9" fill="none" stroke="#120d05" stroke-width="3"/>
+<path d="M145.8 40.9 L215.1 110.1 M215.2 145.8 L145.9 215.1 M110.2 215.2 L40.9 145.9 M40.9 110.2 L110.1 40.9" fill="none" stroke="url(#gold)" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M98 225 L128 255 L158 225" fill="none" stroke="#120d05" stroke-width="3.4"/>
+<path d="M98 225 L128 255 L158 225" fill="none" stroke="url(#gold)" stroke-width="1.8" stroke-linejoin="miter"/>
+<path d="M128.00 233.20 L129.25 239.75 L133.20 241.00 L129.25 242.25 L128.00 248.80 L126.75 242.25 L122.80 241.00 L126.75 239.75 Z" fill="url(#gold)"/>
+<!-- the top point: a small diamond and two lines running off it -->
+<path d="M113 32 L128 17 L143 32" fill="none" stroke="url(#gold)" stroke-width="1.4"/>
+<path d="M128 4.8 L132.2 9 L128 13.2 L123.8 9 Z" fill="url(#gold)" stroke="#120d05" stroke-width="0.8"/>
+<!-- sparkles inside the side points, an ornament inside the foot -->
+<path d="M52.00 119.50 L53.70 126.30 L60.50 128.00 L53.70 129.70 L52.00 136.50 L50.30 129.70 L43.50 128.00 L50.30 126.30 Z" fill="#000" opacity="0.6" filter="url(#s2)"/>
+<path d="M204.00 119.50 L205.70 126.30 L212.50 128.00 L205.70 129.70 L204.00 136.50 L202.30 129.70 L195.50 128.00 L202.30 126.30 Z" fill="#000" opacity="0.6" filter="url(#s2)"/>
+<path d="M52.00 120.50 L53.50 126.50 L59.50 128.00 L53.50 129.50 L52.00 135.50 L50.50 129.50 L44.50 128.00 L50.50 126.50 Z" fill="url(#gold)"/>
+<path d="M204.00 120.50 L205.50 126.50 L211.50 128.00 L205.50 129.50 L204.00 135.50 L202.50 129.50 L196.50 128.00 L202.50 126.50 Z" fill="url(#gold)"/>
+<path d="M128.00 187.25 L129.50 198.50 L135.50 200.00 L129.50 201.50 L128.00 212.75 L126.50 201.50 L120.50 200.00 L126.50 198.50 Z" fill="#000" opacity="0.6" filter="url(#s2)"/>
+<path d="M128.00 188.95 L129.30 198.70 L134.50 200.00 L129.30 201.30 L128.00 211.05 L126.70 201.30 L121.50 200.00 L126.70 198.70 Z" fill="url(#gold)"/>
+<path d="M115 198 Q122 199 125 206 M141 198 Q134 199 131 206" fill="none" stroke="url(#gold)" stroke-width="1.1" stroke-linecap="round"/>
+<!-- the little diamond at the upper left: a ring and a star -->
+<path d="M66 37 L97 68 L66 99 L35 68 Z" fill="#000" opacity="0.7" filter="url(#s4)"/>
+<path d="M66 39 L93 66 L66 93 L39 66 Z" fill="#0b0a08" stroke="#120d05" stroke-width="3.6"/>
+<path d="M66 39 L93 66 L66 93 L39 66 Z" fill="none" stroke="url(#gold)" stroke-width="1.7"/>
+<path d="M66 43.6 L88.4 66 L66 88.4 L43.6 66 Z" fill="none" stroke="#8a6d3c" stroke-width="0.7" opacity="0.8"/>
+<circle cx="66" cy="66" r="8.2" fill="none" stroke="url(#gold)" stroke-width="1.3"/>
+<path d="M66.00 51.50 L67.89 64.11 L80.50 66.00 L67.89 67.89 L66.00 80.50 L64.11 67.89 L51.50 66.00 L64.11 64.11 Z" fill="url(#gold)"/>
+<path d="M61 61 l-3.4 -3.4 M71 61 l3.4 -3.4 M61 71 l-3.4 3.4 M71 71 l3.4 3.4" stroke="url(#gold)" stroke-width="1.1" stroke-linecap="round"/>
+<path d="M79 87 l8 8 M87 79 l8 8" stroke="url(#gold)" stroke-width="1.2" opacity="0.9"/>
+
+</svg>

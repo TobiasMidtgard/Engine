@@ -1,10 +1,11 @@
-//! The HUD in play, in gilt (fine gold lines and diamonds, Tobias's picture of 12-07): the
-//! portrait in a diamond top left with the level and name, health, magic and stamina as
-//! slanted bars and the statuses in small diamonds; the heading as a gold line along the top
-//! with the followed quest's diamond and distance; the round map in a gold ring top right
-//! with the clock, the place under it and the quest followed under that; the prompt for what
-//! is in reach, and the grapple's sight in the middle (engine_ui's instead of Movement's own
-//! reticle). Esc opens the gilt menu down the left ([`menu`]).
+//! The HUD in play, in gilt (Tobias's picture of 12-07), built from engine_ui's gilt blocks:
+//! the portrait in its gold frame top left with the level and name, health, magic and
+//! stamina as bars that close on the frame's corner and the statuses under them; the heading
+//! as a gold line along the top with the followed quest's diamond and distance; the round
+//! map in its ring top right with the clock, the place under it and the quest followed
+//! under that; the prompt for what is in reach, and the grapple's sight in the middle
+//! (engine_ui's instead of Movement's own reticle). Esc opens the gilt menu down the left
+//! ([`menu`]).
 //!
 //! The screens play opens beside it: waiting and sleeping ([`wait`]), trade ([`trade`]),
 //! training ([`train`]) and reading ([`book`]).
@@ -19,324 +20,52 @@ use engine::prelude::*;
 use engine_ui::color::Color;
 use engine_ui::data::UiData;
 use engine_ui::el::El;
-use engine_ui::gilt::{self, GiltBar, GiltCompass, GiltDiamond, GiltMinimap, GiltPortrait};
-use engine_ui::kit::meridian::Colors;
+use engine_ui::gilt::blocks::{self, Vital, Vitals};
+use engine_ui::gilt::{self, GiltDiamond, GiltSmoke};
 use engine_ui::node::{Node, Screen};
 use engine_ui::screens;
 use engine_ui::style::{Align, Corners, Justify, Pick, Position, pct};
 use engine_ui::widgets::KeyHint;
 use serde_json::Value;
 
-/// Gilt: the look of the role-playing HUD (Tobias's picture, 12-07): fine gold lines, diamonds,
-/// a serif for names and numbers, ivory type with a soft shadow.
-fn serif(text: &str, size: f32, color: Color) -> El {
-    El::text(text)
-        .text_style(|t| t.nowrap().shadow())
-        .with_style(move |s| {
-            s.font_size(size)
-                .font_family(engine_ui::text::BOOK_FONT)
-                .color(color)
-        })
-        .pick_ignore()
-}
-
-const IVORY: u32 = 0xefe7d6;
-
-/// The statuses under the bars: (id, icon). Lit while they hold (`update`).
+/// The statuses under the bars: (id, gilt picture). Lit while they hold (`update`).
 const STATUSES: [(&str, &str); 4] = [
-    ("rpg_status_quest", "marker_quest"),
-    ("rpg_status_hurt", "heart"),
-    ("rpg_status_load", "backpack"),
-    ("rpg_status_level", "star"),
+    ("rpg_status_quest", "gilt_status_quest"),
+    ("rpg_status_hurt", "gilt_status_hurt"),
+    ("rpg_status_load", "gilt_status_load"),
+    ("rpg_status_level", "gilt_status_level"),
 ];
 
-fn gilt_bar(bind: &str, max: &str, width: f32, dark: u32, lit: u32) -> El {
-    El::new()
-        .with_style(move |s| s.width(width).height(21.0).pick(Pick::Ignore))
-        .paint("gilt_bar")
-        .attach("GiltBar", &GiltBar::bound(bind, max, dark, lit))
-}
-
-/// Top left: the portrait in its diamond, "Lv. N Name" in the serif, health, magic and
-/// stamina as slanted bars with their numbers, the statuses in small diamonds.
+/// Top left: the portrait in its frame, "Lv. N Name", health, magic and stamina as bars
+/// that close on the frame's corner, the statuses under them (engine_ui's gilt blocks).
 fn who() -> El {
-    let statuses = STATUSES.iter().fold(
-        El::new()
-            .class("row")
-            .with_style(|s| s.gap(16.0).margin([10.0, 0.0, 0.0, 14.0])),
-        |row, (id, icon)| {
-            row.child(
-                El::new()
-                    .id(*id)
-                    .with_style(|s| s.size(30.0, 30.0).pick(Pick::Ignore))
-                    .paint("gilt_diamond")
-                    .attach(
-                        "GiltDiamond",
-                        &GiltDiamond {
-                            icon: (*icon).into(),
-                            ..Default::default()
-                        },
-                    ),
-            )
-        },
-    );
-    El::new()
-        .id("rpg_who")
-        .with_style(|s| {
-            s.position(Position::Absolute)
-                .left(22.0)
-                .top(18.0)
-                .size(600.0, 240.0)
-                // A soft shade from the left, so the ivory reads over a bright sky.
-                .background(engine_ui::style::Fill::Linear {
-                    from: Color::hexa(0x0e0c0978),
-                    to: Color::hexa(0x0e0c0900),
-                    angle_deg: 0.0,
-                })
-                .radius(Corners::all(120.0))
-                .pick(Pick::Ignore)
-        })
-        .child(
-            El::new()
-                .id("rpg_portrait")
-                .with_style(|s| {
-                    s.position(Position::Absolute)
-                        .left(0.0)
-                        .top(0.0)
-                        .size(196.0, 196.0)
-                        .pick(Pick::Ignore)
-                })
-                .paint("gilt_portrait")
-                .attach("GiltPortrait", &GiltPortrait::default()),
-        )
-        .child(
-            El::new()
-                .class("col")
-                .with_style(|s| {
-                    s.position(Position::Absolute)
-                        .left(184.0)
-                        .top(38.0)
-                        .gap(9.0)
-                        .pick(Pick::Ignore)
-                })
-                .child(
-                    El::new()
-                        .class("row")
-                        .with_style(|s| {
-                            s.gap(12.0)
-                                .align_items(Align::End)
-                                .margin([0.0, 0.0, 4.0, 14.0])
-                        })
-                        .child(serif("Lv. {rpg.level}", 23.0, Color::hex(IVORY)))
-                        .child(serif("{rpg.name}", 23.0, Color::hex(IVORY))),
-                )
-                .child(gilt_bar(
-                    "rpg.health",
-                    "rpg.health_max",
-                    350.0,
-                    0x5a1410,
-                    0xc8402f,
-                ))
-                .child(gilt_bar(
-                    "rpg.mana",
-                    "rpg.mana_max",
-                    326.0,
-                    0x1d2c5c,
-                    0x5f7fc4,
-                ))
-                .child(gilt_bar(
-                    "rpg.stamina",
-                    "rpg.stamina_max",
-                    302.0,
-                    0x6a4a14,
-                    0xd3a446,
-                ))
-                .child(statuses),
-        )
-}
-
-/// The heading along the top as one fine gold line (engine_ui's `gilt_compass`).
-fn compass() -> El {
-    El::new()
-        .with_style(|s| {
-            s.position(Position::Absolute)
-                .left(0.0)
-                .right(0.0)
-                .top(18.0)
-                .row()
-                .justify(Justify::Center)
-                .pick(Pick::Ignore)
-        })
-        .child(
-            El::new()
-                .id("rpg_compass")
-                .with_style(|s| s.size(600.0, 92.0).pick(Pick::Ignore))
-                .paint("gilt_compass")
-                .attach("GiltCompass", &GiltCompass::default()),
-        )
-}
-
-/// Top right: the round map in its gold ring, the clock with the sun or the moon over its
-/// shoulder, the place under the ring.
-fn when_where() -> El {
-    El::new()
-        .id("rpg_when")
-        .with_style(|s| {
-            s.position(Position::Absolute)
-                .right(18.0)
-                .top(14.0)
-                .size(330.0, 300.0)
-                .pick(Pick::Ignore)
-        })
-        .child(
-            El::new()
-                .id("rpg_minimap")
-                .with_style(|s| {
-                    s.position(Position::Absolute)
-                        .right(36.0)
-                        .top(26.0)
-                        .size(244.0, 244.0)
-                        .pick(Pick::Ignore)
-                })
-                .paint("gilt_minimap")
-                .attach("GiltMinimap", &GiltMinimap::default()),
-        )
-        .child(
-            El::new()
-                .class("row")
-                .with_style(|s| {
-                    s.position(Position::Absolute)
-                        .right(6.0)
-                        .top(4.0)
-                        .gap(8.0)
-                        .align_items(Align::Center)
-                })
-                .child(
-                    El::icon("ui_sun")
-                        .id("rpg_sky")
-                        .with_style(|s| s.size(24.0, 24.0).color(gilt::gold()))
-                        .pick_ignore(),
-                )
-                .child(
-                    El::text("{rpg.time}")
-                        .text_style(|t| t.nowrap().shadow().tabular())
-                        .with_style(|s| {
-                            s.font_size(22.0)
-                                .font_family(engine_ui::text::BOOK_FONT)
-                                .color(Color::hex(IVORY))
-                        })
-                        .pick_ignore(),
-                ),
-        )
-        .child(
-            El::new()
-                .with_style(|s| {
-                    s.position(Position::Absolute)
-                        .right(36.0)
-                        .top(272.0)
-                        .width(244.0)
-                        .row()
-                        .justify(Justify::Center)
-                })
-                .child(serif("{rpg.place}", 15.0, Color::hex(IVORY).fade(0.72))),
-        )
-}
-
-/// The quest followed, under the map: a lit diamond and the title in gold, what to do next
-/// after a ring, the distance after a small diamond, on smoke that fades in from the left.
-fn quest() -> El {
-    let line = |bullet: El, text: El| {
-        El::new()
-            .class("row")
-            .with_style(|s| {
-                s.gap(10.0)
-                    .align_items(Align::Center)
-                    .padding([0.0, 0.0, 0.0, 9.0])
-            })
-            .child(
-                El::new()
-                    .with_style(|s| {
-                        s.size(16.0, 16.0)
-                            .row()
-                            .justify(Justify::Center)
-                            .align_items(Align::Center)
-                    })
-                    .child(bullet),
-            )
-            .child(text)
-    };
-    El::new()
-        .id("rpg_quest")
-        .class("col")
-        .with_style(|s| {
-            s.position(Position::Absolute)
-                .right(0.0)
-                .top(330.0)
-                .width(380.0)
-                .gap(7.0)
-                .padding([10.0, 24.0, 14.0, 28.0])
-                .background(engine_ui::style::Fill::Linear {
-                    from: Color::hexa(0x0e0c0900),
-                    to: Color::hexa(0x0e0c09b8),
-                    angle_deg: 0.0,
-                })
-                .opacity(0.0)
-                .transition(0.3)
-                .pick(Pick::Ignore)
-        })
-        .child(
-            El::new()
-                .class("row")
-                .with_style(|s| s.gap(10.0).align_items(Align::Center))
-                .child(
-                    El::new()
-                        .with_style(|s| s.size(32.0, 32.0))
-                        .paint("gilt_diamond")
-                        .attach(
-                            "GiltDiamond",
-                            &GiltDiamond {
-                                icon: "marker_quest".into(),
-                                lit: true,
-                                ..Default::default()
-                            },
-                        ),
-                )
-                .child(
-                    El::text("{quest.title}")
-                        .text_style(|t| t.shadow().nowrap())
-                        .with_style(|s| {
-                            s.font_size(21.0)
-                                .font_family(engine_ui::text::BOOK_FONT)
-                                .font_weight(700)
-                                .color(gilt::gold_light())
-                        }),
-                ),
-        )
-        .child(line(
-            El::new().with_style(|s| {
-                s.size(11.0, 11.0)
-                    .radius(Corners::all(6.0))
-                    .border(1.4, gilt::gold())
-            }),
-            El::text("{quest.step}")
-                .text_style(|t| t.shadow())
-                .with_style(|s| {
-                    s.font_size(17.0)
-                        .font_family(engine_ui::text::BOOK_FONT)
-                        .color(Color::hex(IVORY))
-                        .max_width(300.0)
-                }),
-        ))
-        .child(
-            line(
-                El::new()
-                    .with_style(|s| s.size(12.0, 12.0))
-                    .paint("gilt_diamond")
-                    .attach("GiltDiamond", &GiltDiamond::default()),
-                serif("{rpg.quest_dist}", 17.0, Color::hex(IVORY)),
-            )
-            .id("rpg_quest_dist"),
-        )
+    blocks::vitals(&Vitals {
+        id: "rpg_who",
+        portrait: "portrait:hood",
+        level: "Lv. {rpg.level}",
+        name: "{rpg.name}",
+        bars: [
+            Vital {
+                bind: "rpg.health",
+                max: "rpg.health_max",
+                dark: 0x4e100e,
+                lit: 0x8e2822,
+            },
+            Vital {
+                bind: "rpg.mana",
+                max: "rpg.mana_max",
+                dark: 0x1b2a4a,
+                lit: 0x5a6690,
+            },
+            Vital {
+                bind: "rpg.stamina",
+                max: "rpg.stamina_max",
+                dark: 0xa06a26,
+                lit: 0xc8943f,
+            },
+        ],
+        statuses: &STATUSES,
+    })
 }
 
 fn prompt() -> El {
@@ -355,15 +84,26 @@ fn prompt() -> El {
                 .id("rpg_prompt")
                 .class("row")
                 .with_style(|s| {
-                    s.gap(12.0)
-                        .padding([8.0, 18.0, 8.0, 10.0])
-                        .radius(Corners::all(2.0))
-                        .background(Color::hexa(0x0b0c0ed0))
-                        .border(1.0, Color::hexa(0xece6da30))
+                    s.gap(13.0)
+                        .padding([9.0, 30.0, 9.0, 26.0])
                         .align_items(Align::Center)
                         .opacity(0.0)
                         .transition(0.15)
                 })
+                // Smoke behind the words, a gold rule over and under it, as the HUD's bands.
+                .child(
+                    El::new()
+                        .paint("gilt_smoke")
+                        .attach("GiltSmoke", &GiltSmoke::new(0, 0.74, 3))
+                        .with_style(|s| {
+                            s.position(Position::Absolute)
+                                .left(-14.0)
+                                .right(-14.0)
+                                .top(0.0)
+                                .bottom(0.0)
+                                .pick(Pick::Ignore)
+                        }),
+                )
                 .child(
                     El::new()
                         .class("kbd")
@@ -375,13 +115,17 @@ fn prompt() -> El {
                             },
                         )
                         .text_style(|t| t.bold().nowrap())
-                        .with_style(|s| s.min_width(28.0).height(28.0).font_size(14.0)),
+                        .with_style(|s| {
+                            s.min_width(30.0)
+                                .height(30.0)
+                                .font_size(15.0)
+                                .radius(Corners::all(2.0))
+                                .background(Color::hexa(0x0b0a08e0))
+                                .border(1.2, gilt::gold())
+                                .color(gilt::gold_light())
+                        }),
                 )
-                .child(
-                    El::text("{rpg.prompt}")
-                        .text_style(|t| t.nowrap())
-                        .with_style(|s| s.font_size(18.0).color(Colors::text())),
-                ),
+                .child(blocks::words("{rpg.prompt}", 20.0, gilt::bright())),
         )
 }
 
@@ -407,10 +151,22 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
     let el = El::new()
         .class("screen")
         .with_style(|s| s.pick(Pick::Ignore))
-        .child(compass())
+        .child(blocks::compass("rpg_compass"))
         .child(who())
-        .child(when_where())
-        .child(quest())
+        .child(blocks::map_block(
+            "rpg_when",
+            "rpg_minimap",
+            "rpg_sky",
+            "{rpg.time}",
+            "{rpg.place}",
+        ))
+        .child(blocks::quest(
+            "rpg_quest",
+            "rpg_quest_dist",
+            "{quest.title}",
+            "{quest.step}",
+            "{rpg.quest_dist}",
+        ))
         .child(prompt())
         .child(sight());
     // The HUD draws the grapple's sight itself, in the game's look.
@@ -549,15 +305,15 @@ pub fn update(world: &mut World) {
     // The sun by day, the moon by night, over the clock's shoulder.
     if let Some(h) = hour {
         let sky = if (5..21).contains(&h) {
-            "ui_sun"
+            "gilt_sun"
         } else {
-            "ui_moon"
+            "gilt_moon"
         };
         if let Some(e) = screens::find_in(world, root, "rpg_sky")
-            && let Some(mut i) = world.get_mut::<engine_ui::node::Icon>(e)
-            && i.name != sky
+            && let Some(mut i) = world.get_mut::<GiltDiamond>(e)
+            && i.icon != sky
         {
-            i.name = sky.into();
+            i.icon = sky.into();
         }
     }
 }

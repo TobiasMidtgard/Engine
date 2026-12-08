@@ -1,49 +1,54 @@
-//! The menu Esc opens, in gilt (Tobias's picture of 12-07): a column down the left over the
-//! scene, an icon and a serif word per row, the row under the pointer or the keys in a gold
-//! bracketed box. Character, Inventory, Skills, Quests, Map, Codex, Save, Settings and Main
-//! Menu. It takes engine_ui's `pause` key, so it stops game time the same way and the HUD
-//! stays beside it.
+//! The menu Esc opens, in gilt (Tobias's picture of 12-07, engine_ui's gilt blocks): a column
+//! down the left over the scene, a gold glyph and a serif word per row, the row under the
+//! pointer or the keys in a dark box with a lit gold edge. Character, Inventory, Skills,
+//! Quests, Map, Codex, Save, Settings and Main Menu. It takes engine_ui's `pause` key, so it
+//! stops game time the same way and the HUD stays beside it.
 
 use engine::prelude::*;
-use engine_ui::color::Color;
 use engine_ui::el::El;
-use engine_ui::gilt;
+use engine_ui::gilt::blocks;
 use engine_ui::menus::{PauseMenu, PauseState};
 use engine_ui::node::{Interaction, Screen};
 use engine_ui::screens::{self, ScreenRegistry};
-use engine_ui::style::{Align, Pick, Position};
+use engine_ui::style::Pick;
 use serde_json::Value;
 
 /// The screen's key (engine_ui's pause menu's, which it replaces in the RPG).
 pub const SCREEN: &str = "pause";
 
-/// The rows: (id, icon, word, action).
+/// The rows: (id, gilt picture, word, action). A rule sets Settings and Main Menu apart.
 const ROWS: [(&str, &str, &str, &str); 9] = [
     (
         "menu_character",
-        "ui_character",
+        "gilt_character",
         "Character",
         "pause.open:skills",
     ),
     (
         "menu_inventory",
-        "ui_bag",
+        "gilt_bag",
         "Inventory",
         "pause.open:inventory",
     ),
-    ("menu_skills", "ui_skills", "Skills", "pause.open:skills"),
-    ("menu_quests", "ui_quest", "Quests", "pause.open:journal"),
-    ("menu_map", "ui_map", "Map", "pause.open:rpg_map"),
-    ("menu_codex", "ui_codex", "Codex", "pause.open:rpg_book"),
-    ("menu_save", "ui_save", "Save Game", "pause.save"),
+    ("menu_skills", "gilt_skills", "Skills", "pause.open:skills"),
+    (
+        "menu_quests",
+        "gilt_quest_mark",
+        "Quests",
+        "pause.open:journal",
+    ),
+    ("menu_map", "gilt_map", "Map", "pause.open:rpg_map"),
+    ("menu_codex", "gilt_codex", "Codex", "pause.open:rpg_book"),
+    ("menu_save", "gilt_save", "Save Game", "pause.save"),
     (
         "menu_settings",
-        "ui_settings",
+        "gilt_settings",
         "Settings",
         "pause.open:settings",
     ),
-    ("menu_quit", "ui_exit", "Main Menu", "pause.quit"),
+    ("menu_quit", "gilt_exit", "Main Menu", "pause.quit"),
 ];
+const SETTINGS_ROW: usize = 7;
 
 /// Registers the menu under the `pause` key (after the UI plugin, so it wins).
 pub fn register(app: &mut App) {
@@ -55,66 +60,14 @@ pub fn register(app: &mut App) {
     );
 }
 
-fn row(id: &str, icon: &str, word: &str, action: &str, first: bool) -> El {
-    El::new()
-        .id(id)
-        .class("row")
-        .on_click(action)
-        .selected(first)
-        .with_style(|s| {
-            s.width(262.0)
-                .height(56.0)
-                .gap(18.0)
-                .padding([0.0, 16.0, 0.0, 26.0])
-                .align_items(Align::Center)
-        })
-        .paint("gilt_row")
-        .child(
-            El::icon(icon)
-                .with_style(|s| s.size(28.0, 28.0).color(gilt::gold_light()))
-                .pick_ignore(),
-        )
-        .child(
-            El::text(word)
-                .text_style(|t| t.nowrap().shadow())
-                .with_style(|s| {
-                    s.font_size(23.0)
-                        .font_family(engine_ui::text::BOOK_FONT)
-                        .color(gilt::ivory())
-                })
-                .pick_ignore(),
-        )
-}
-
 fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> {
-    let rows = ROWS.iter().enumerate().fold(
-        El::new().id("menu_rows").class("col").with_style(|s| {
-            s.position(Position::Absolute)
-                .left(34.0)
-                .top(330.0)
-                .gap(5.0)
-        }),
-        |col, (i, (id, icon, word, action))| col.child(row(id, icon, word, action, i == 0)),
-    );
-    // Smoke down the left so the words read over a bright scene; the rest of the view stays.
-    let shade = El::new().with_style(|s| {
-        s.position(Position::Absolute)
-            .left(0.0)
-            .top(0.0)
-            .bottom(0.0)
-            .width(520.0)
-            .background(engine_ui::style::Fill::Linear {
-                from: Color::hexa(0x0e0c09b0),
-                to: Color::hexa(0x0e0c0900),
-                angle_deg: 0.0,
-            })
-            .pick(Pick::Ignore)
-    });
+    // Smoke down the left so the words read over a bright scene; the rest of the view and
+    // the HUD stay as they are.
     let el = El::new()
         .class("screen")
         .with_style(|s| s.pick(Pick::Ignore))
-        .child(shade)
-        .child(rows);
+        .child(blocks::menu_ground(ROWS.len()))
+        .child(blocks::menu("menu_rows", &ROWS, SETTINGS_ROW));
     let sp = screens::spawn_screen(
         world,
         Screen {

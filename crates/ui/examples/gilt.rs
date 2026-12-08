@@ -1,0 +1,345 @@
+//! The gilt HUD (`engine_ui::gilt`) on its own, over a picture: who the player is, the
+//! heading, the round map, the clock, the quest followed, then the menu beside them. Quick
+//! to render (no 3D scene), for judging the pieces against a reference.
+//!
+//! `cargo run -p engine_ui --example gilt -- <out_dir> [width] [height] [backdrop.png]`
+//!
+//! Writes `gilt_hud.png` and `gilt_menu.png`. Needs a GPU or a software Vulkan driver
+//! (lavapipe).
+
+use engine_core::math::DVec3;
+use engine_core::prelude::*;
+use engine_core::time::TimeSource;
+use engine_render::prelude::*;
+use engine_render::{RenderDisabled, capture_now};
+use engine_ui::gilt::blocks::{self, Vital, Vitals};
+use engine_ui::hud::Marker;
+use engine_ui::localmap::{FeatureKind, LocalMap, MapFeature, MapPlayer};
+use engine_ui::node::Screen;
+use engine_ui::prelude::*;
+use engine_ui::style::Pick;
+
+fn screen(key: &str, layer: i32) -> Screen {
+    Screen {
+        key: key.into(),
+        modal: false,
+        layer,
+        closable: false,
+        ..Default::default()
+    }
+}
+
+/// The ground behind the HUD: a gradient, or the picture in four quarters (one picture as
+/// large as the window would not fit the icon atlas). `wide` is the window's logical width.
+fn backdrop(picture: bool, wide: f32) -> El {
+    let mut root = El::new().with_style(|s| {
+        s.fill_parent()
+            .pick(Pick::Ignore)
+            .background(Fill::vertical(Color::hex(0x8fb4d8), Color::hex(0x51697a)))
+    });
+    if picture {
+        let (w, h) = (wide / 2.0, 540.0);
+        for i in 0..4 {
+            let (x, y) = ((i % 2) as f32 * w, (i / 2) as f32 * h);
+            root = root.child(El::icon(format!("gilt_backdrop_{i}")).with_style(move |s| {
+                s.position(engine_ui::style::Position::Absolute)
+                    .left(x)
+                    .top(y)
+                    .size(w, h)
+                    .pick(Pick::Ignore)
+            }));
+        }
+    }
+    root
+}
+
+/// A village round the player: streets, houses, a field, a stream, trees.
+fn village() -> LocalMap {
+    let mut f = vec![
+        // Open country under everything, far broader than the map.
+        MapFeature::area(FeatureKind::Meadow, [0.0, 0.0], [400.0, 400.0], 0.0),
+        MapFeature::area(FeatureKind::Field, [34.0, 30.0], [16.0, 12.0], 0.2),
+        MapFeature::area(FeatureKind::Field, [-36.0, -34.0], [14.0, 10.0], -0.1),
+        MapFeature::area(FeatureKind::Meadow, [-30.0, 30.0], [18.0, 14.0], 0.0),
+        MapFeature::line(
+            FeatureKind::Water,
+            vec![
+                [60.0, -50.0],
+                [40.0, -30.0],
+                [36.0, -8.0],
+                [52.0, 12.0],
+                [70.0, 20.0],
+            ],
+            5.0,
+        ),
+        MapFeature::line(
+            FeatureKind::Road,
+            vec![[0.0, -70.0], [0.0, -10.0], [2.0, 30.0], [-4.0, 70.0]],
+            5.5,
+        ),
+        MapFeature::line(
+            FeatureKind::Road,
+            vec![
+                [-70.0, -6.0],
+                [-20.0, -4.0],
+                [0.0, -2.0],
+                [30.0, -6.0],
+                [70.0, -12.0],
+            ],
+            5.0,
+        ),
+        MapFeature::line(
+            FeatureKind::Path,
+            vec![[0.0, 18.0], [-18.0, 24.0], [-34.0, 40.0]],
+            2.4,
+        ),
+        MapFeature::line(
+            FeatureKind::Path,
+            vec![[10.0, -6.0], [18.0, -24.0], [14.0, -44.0]],
+            2.4,
+        ),
+        MapFeature::line(
+            FeatureKind::Wall,
+            vec![[-44.0, 12.0], [-12.0, 12.0], [-12.0, 46.0]],
+            1.4,
+        ),
+        MapFeature::line(
+            FeatureKind::Fence,
+            vec![
+                [18.0, 16.0],
+                [52.0, 22.0],
+                [48.0, 44.0],
+                [18.0, 40.0],
+                [18.0, 16.0],
+            ],
+            0.8,
+        ),
+    ];
+    for (c, half, yaw) in [
+        ([-14.0, -18.0], [7.0, 4.5], 0.05),
+        ([-30.0, -16.0], [5.0, 4.0], 0.0),
+        ([-12.0, -34.0], [4.0, 6.0], 0.1),
+        ([14.0, 12.0], [6.0, 4.0], -0.1),
+        ([-12.0, 6.0], [5.0, 3.5], 0.0),
+        ([-28.0, 4.0], [4.5, 3.5], 0.05),
+        ([22.0, -18.0], [5.0, 7.0], 0.3),
+        ([12.0, 44.0], [6.0, 4.0], 0.1),
+        ([-8.0, 52.0], [4.0, 5.0], 0.0),
+        ([-50.0, -4.0 + 16.0], [4.0, 3.0], 0.0),
+    ] {
+        f.push(MapFeature::building(c, half, yaw, ""));
+    }
+    for (i, at) in [
+        [-40.0, 36.0],
+        [-26.0, 42.0],
+        [-44.0, 22.0],
+        [30.0, -40.0],
+        [44.0, -46.0],
+        [24.0, -52.0],
+        [-52.0, -40.0],
+        [56.0, 40.0],
+        [8.0, 26.0],
+        [-22.0, 30.0],
+        [40.0, 2.0],
+        [-6.0, -52.0],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        f.push(MapFeature::dot(
+            FeatureKind::Tree,
+            at,
+            2.6 + (i % 3) as f32 * 0.7,
+        ));
+    }
+    LocalMap {
+        features: f,
+        player: Some(MapPlayer {
+            at: DVec3::ZERO,
+            heading_deg: 0.0,
+        }),
+        ..Default::default()
+    }
+}
+
+const MENU: [(&str, &str, &str, &str); 9] = [
+    ("menu_character", "gilt_character", "Character", ""),
+    ("menu_inventory", "gilt_bag", "Inventory", ""),
+    ("menu_skills", "gilt_skills", "Skills", ""),
+    ("menu_quests", "gilt_quest_mark", "Quests", ""),
+    ("menu_map", "gilt_map", "Map", ""),
+    ("menu_codex", "gilt_codex", "Codex", ""),
+    ("menu_save", "gilt_save", "Save Game", ""),
+    ("menu_settings", "gilt_settings", "Settings", ""),
+    ("menu_quit", "gilt_exit", "Main Menu", ""),
+];
+
+fn main() {
+    engine_core::log::init("warn");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let dir = std::path::PathBuf::from(
+        args.first()
+            .cloned()
+            .unwrap_or_else(|| "screenshots/ui".into()),
+    );
+    let w: u32 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(2560);
+    let h: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1440);
+    let picture = args.get(3).cloned();
+    std::fs::create_dir_all(&dir).expect("output dir");
+
+    let mut app = App::new();
+    app.world.resource_mut::<EngineConfig>().headless = true;
+    {
+        let mut win = app.world.resource_mut::<Window>();
+        win.width = w;
+        win.height = h;
+    }
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual {
+            step_secs: 1.0 / 60.0,
+        });
+    app.add_plugins((RenderPlugin, engine_input::InputPlugin, UiPlugin));
+    app.update_n(2);
+    if let Some(d) = app.world.get_resource::<RenderDisabled>() {
+        eprintln!("no GPU: {}", d.0);
+        return;
+    }
+    engine_ui::kit::use_preset(&mut app.world, engine_ui::kit::Preset::Meridian);
+    let has_picture = match picture.as_deref().map(image::open) {
+        Some(Ok(img)) => {
+            let img = img.to_rgba8();
+            let (iw, ih) = (img.width() / 2, img.height() / 2);
+            let mut lib = app.world.resource_mut::<engine_ui::IconLibrary>();
+            for i in 0..4u32 {
+                let part = image::imageops::crop_imm(&img, (i % 2) * iw, (i / 2) * ih, iw, ih);
+                lib.add_picture(&format!("gilt_backdrop_{i}"), part.to_image());
+            }
+            true
+        }
+        Some(Err(e)) => {
+            eprintln!("backdrop: {e}");
+            false
+        }
+        None => false,
+    };
+    {
+        let mut d = app.world.resource_mut::<UiData>();
+        for (k, v) in [
+            ("rpg.health", 2430.0),
+            ("rpg.health_max", 2430.0),
+            ("rpg.mana", 980.0),
+            ("rpg.mana_max", 980.0),
+            ("rpg.stamina", 120.0),
+            ("rpg.stamina_max", 120.0),
+            ("rpg.level", 32.0),
+        ] {
+            d.set(k, v);
+        }
+        for (k, v) in [
+            ("rpg.name", "Shadowblade"),
+            ("rpg.time", "19:24"),
+            ("rpg.place", "Old Quarter"),
+            ("quest.title", "The Hidden Cult"),
+            ("quest.step", "Investigate the old temple"),
+            ("rpg.quest_dist", "842 m"),
+        ] {
+            d.set(k, v.to_string());
+        }
+    }
+    app.world.insert_resource(village());
+    app.world.spawn((
+        Marker {
+            title: "The old temple".into(),
+            subtitle: "The Hidden Cult".into(),
+            icon: "marker_quest".into(),
+            ..Default::default()
+        },
+        WorldAnchor {
+            position: DVec3::new(-330.0, 0.0, 775.0),
+            ..Default::default()
+        },
+    ));
+    let hud = El::new()
+        .class("screen")
+        .with_style(|s| s.pick(Pick::Ignore))
+        .child(blocks::compass("gilt_compass"))
+        .child(blocks::vitals(&Vitals {
+            id: "gilt_who",
+            portrait: "portrait:hood",
+            level: "Lv. {rpg.level}",
+            name: "{rpg.name}",
+            bars: [
+                Vital {
+                    bind: "rpg.health",
+                    max: "rpg.health_max",
+                    dark: 0x4e100e,
+                    lit: 0x8e2822,
+                },
+                Vital {
+                    bind: "rpg.mana",
+                    max: "rpg.mana_max",
+                    dark: 0x1b2a4a,
+                    lit: 0x5a6690,
+                },
+                Vital {
+                    bind: "rpg.stamina",
+                    max: "rpg.stamina_max",
+                    dark: 0xa06a26,
+                    lit: 0xc8943f,
+                },
+            ],
+            statuses: &[
+                ("s_quest", "gilt_status_quest"),
+                ("s_hurt", "gilt_status_hurt"),
+                ("s_load", "gilt_status_load"),
+                ("s_level", "gilt_status_level"),
+            ],
+        }))
+        .child(blocks::map_block(
+            "gilt_when",
+            "gilt_minimap",
+            "gilt_sky",
+            "{rpg.time}",
+            "{rpg.place}",
+        ))
+        .child(
+            blocks::quest(
+                "gilt_quest",
+                "gilt_quest_dist",
+                "{quest.title}",
+                "{quest.step}",
+                "{rpg.quest_dist}",
+            )
+            .with_style(|s| s.opacity(1.0)),
+        );
+    let spawn = |app: &mut App, key: &str, layer: i32, el: &El| {
+        if let Err(e) = engine_ui::screens::spawn_screen(&mut app.world, screen(key, layer), el) {
+            eprintln!("{key}: {e}");
+        }
+    };
+    spawn(
+        &mut app,
+        "gilt_back",
+        -10,
+        &backdrop(has_picture, w as f32 * 1080.0 / h as f32),
+    );
+    spawn(&mut app, "gilt_hud", 0, &hud);
+    app.update_n(40);
+    let shot = |app: &mut App, name: &str| {
+        let path = dir.join(name);
+        match capture_now(&mut app.world, &path) {
+            Ok(_) => println!("wrote {}", path.display()),
+            Err(e) => eprintln!("{name}: {e}"),
+        }
+    };
+    shot(&mut app, "gilt_hud.png");
+    let menu = El::new()
+        .class("screen")
+        .with_style(|s| s.pick(Pick::Ignore))
+        .child(blocks::menu_ground(MENU.len()))
+        .child(blocks::menu("menu_rows", &MENU, 7));
+    spawn(&mut app, "gilt_menu", 1, &menu);
+    app.update_n(40);
+    shot(&mut app, "gilt_menu.png");
+}

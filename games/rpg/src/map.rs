@@ -64,6 +64,8 @@ pub fn register(app: &mut App) {
             "rpg_when".into(),
             "rpg_prompt".into(),
         ],
+        // The gilt blocks are smoke, not panels: a marker behind one would show through.
+        covered: 0.0,
     })
     .init_resource::<MapState>()
     // The pause menu's Map and the journal's "Show on map" open this map, not the star map.

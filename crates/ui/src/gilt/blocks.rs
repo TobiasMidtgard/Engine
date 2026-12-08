@@ -1,0 +1,414 @@
+//! The gilt HUD's blocks, built from the gilt painters: who the player is (top left), the
+//! heading (top middle), the round map and the clock (top right), the quest followed under
+//! it, and the menu down the left. A game places them on its HUD screen and feeds them data
+//! paths; sizes are in logical px (1080 lines high), measured from Tobias's picture of 12-07.
+
+use serde::Serialize;
+
+use super::{
+    GiltBar, GiltCompass, GiltDiamond, GiltMinimap, GiltPortrait, GiltRow, GiltSmoke, bright,
+    gold_light, ivory,
+};
+use crate::color::Color;
+use crate::el::El;
+use crate::style::{Align, Justify, Pick, Position};
+use crate::text::BOOK_FONT;
+
+/// Words in the gilt serif with a soft shadow.
+pub fn words(text: &str, size: f32, color: Color) -> El {
+    El::text(text)
+        .text_style(|t| t.nowrap().shadow())
+        .with_style(move |s| s.font_size(size).font_family(BOOK_FONT).color(color))
+        .pick_ignore()
+}
+
+fn painted<T: Serialize>(kind: &str, name: &str, component: &T) -> El {
+    El::new()
+        .paint(kind)
+        .attach(name, component)
+        .with_style(|s| s.pick(Pick::Ignore))
+}
+
+/// A band of smoke at `[left, top, width, height]` of its parent.
+fn smoke_at(at: [f32; 4], fade: i8, alpha: f32, rule: u8) -> El {
+    painted(
+        "gilt_smoke",
+        "GiltSmoke",
+        &GiltSmoke::new(fade, alpha, rule),
+    )
+    .with_style(move |s| {
+        s.position(Position::Absolute)
+            .left(at[0])
+            .top(at[1])
+            .size(at[2], at[3])
+    })
+}
+
+/// A gilt picture of `size` px, drawn as it is.
+pub fn picture(icon: &str, size: f32) -> El {
+    painted(
+        "gilt_diamond",
+        "GiltDiamond",
+        &GiltDiamond {
+            icon: icon.into(),
+            lit: true,
+            tint: Some(Color::WHITE),
+        },
+    )
+    .with_style(move |s| s.size(size, size))
+}
+
+/// A status of `size` px: a gilt picture, dim until a game lights it
+/// ([`GiltDiamond::lit`]).
+pub fn status(icon: &str, size: f32) -> El {
+    painted(
+        "gilt_diamond",
+        "GiltDiamond",
+        &GiltDiamond {
+            icon: icon.into(),
+            ..Default::default()
+        },
+    )
+    .with_style(move |s| s.size(size, size))
+}
+
+/// One vital: the data paths of its value and its most, its fill dark to lit.
+#[derive(Debug, Clone, Copy)]
+pub struct Vital<'a> {
+    pub bind: &'a str,
+    pub max: &'a str,
+    pub dark: u32,
+    pub lit: u32,
+}
+
+/// What [`vitals`] shows.
+#[derive(Debug, Clone)]
+pub struct Vitals<'a> {
+    /// The block's id.
+    pub id: &'a str,
+    /// The portrait (`portrait:hood`, or a data path in braces).
+    pub portrait: &'a str,
+    /// The level's and the name's words (`Lv. {rpg.level}`, `{rpg.name}`).
+    pub level: &'a str,
+    pub name: &'a str,
+    /// Health, magic, stamina.
+    pub bars: [Vital<'a>; 3],
+    /// The statuses under the bars: (id, gilt picture). A game lights them
+    /// ([`GiltDiamond::lit`]).
+    pub statuses: &'a [(&'a str, &'a str)],
+}
+
+/// Top left: the portrait in its frame, the level and the name, three bars that close on
+/// the frame's corner, the statuses under them, all on smoke.
+pub fn vitals(v: &Vitals) -> El {
+    // The frame's right corner is at (228, 118): the first bar leans back over it, the two
+    // under it lean the other way.
+    const BARS: [(f32, f32, f32); 3] = [
+        (88.0, 353.0, -1.0),
+        (121.0, 330.0, 1.0),
+        (154.0, 308.0, 1.0),
+    ];
+    let mut root = El::new()
+        .id(v.id)
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .top(0.0)
+                .size(660.0, 250.0)
+                .pick(Pick::Ignore)
+        })
+        .child(smoke_at([96.0, 6.0, 650.0, 244.0], 1, 0.80, 0))
+        .child(smoke_at([214.0, 84.0, 330.0, 2.0], 1, 0.0, 1));
+    for (bar, (top, width, slant)) in v.bars.iter().zip(BARS) {
+        root = root.child(
+            painted(
+                "gilt_bar",
+                "GiltBar",
+                &GiltBar::bound(bar.bind, bar.max, bar.dark, bar.lit).slant(slant),
+            )
+            .with_style(move |s| {
+                s.position(Position::Absolute)
+                    .left(206.0)
+                    .top(top)
+                    .size(width, 27.0)
+            }),
+        );
+    }
+    let statuses = v.statuses.iter().fold(
+        El::new().class("row").with_style(|s| {
+            s.position(Position::Absolute)
+                .left(216.0)
+                .top(194.0)
+                .gap(15.0)
+                .pick(Pick::Ignore)
+        }),
+        |row, (id, icon)| row.child(status(icon, 40.0).id(*id)),
+    );
+    root.child(
+        El::new()
+            .class("row")
+            .with_style(|s| {
+                s.position(Position::Absolute)
+                    .left(218.0)
+                    .top(47.0)
+                    .gap(15.0)
+                    .align_items(Align::End)
+                    .pick(Pick::Ignore)
+            })
+            .child(words(v.level, 27.0, bright()))
+            .child(words(v.name, 27.0, bright())),
+    )
+    .child(statuses)
+    .child(
+        painted(
+            "gilt_portrait",
+            "GiltPortrait",
+            &GiltPortrait {
+                picture: v.portrait.into(),
+            },
+        )
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(6.0)
+                .top(0.0)
+                .size(236.0, 236.0)
+        }),
+    )
+}
+
+/// Top middle: the heading as a gold line on smoke (`id` on the painted element).
+pub fn compass(id: &str) -> El {
+    El::new()
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .right(0.0)
+                .top(0.0)
+                .row()
+                .justify(Justify::Center)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            painted("gilt_compass", "GiltCompass", &GiltCompass::default())
+                .id(id)
+                .with_style(|s| s.size(720.0, 128.0)),
+        )
+}
+
+/// Top right: the round map under its ring, the clock on a band over its shoulder with the
+/// sun or the moon (`sky_id`: its icon, [`picture`]'s `GiltDiamond`), the place under it.
+pub fn map_block(id: &str, map_id: &str, sky_id: &str, time: &str, place: &str) -> El {
+    El::new()
+        .id(id)
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .right(0.0)
+                .top(0.0)
+                .size(400.0, 320.0)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            painted("gilt_minimap", "GiltMinimap", &GiltMinimap::default())
+                .id(map_id)
+                .with_style(|s| {
+                    s.position(Position::Absolute)
+                        .right(36.0)
+                        .top(34.0)
+                        .size(258.0, 258.0)
+                }),
+        )
+        .child(smoke_at([210.0, 10.0, 250.0, 58.0], -1, 0.86, 0))
+        .child(
+            El::new()
+                .class("row")
+                .with_style(|s| {
+                    s.position(Position::Absolute)
+                        .right(24.0)
+                        .top(18.0)
+                        .height(42.0)
+                        .gap(11.0)
+                        .align_items(Align::Center)
+                        .pick(Pick::Ignore)
+                })
+                .child(picture("gilt_sun", 30.0).id(sky_id))
+                .child(
+                    El::text(time)
+                        .text_style(|t| t.nowrap().shadow().tabular())
+                        .with_style(|s| s.font_size(23.0).font_family(BOOK_FONT).color(bright()))
+                        .pick_ignore(),
+                ),
+        )
+        .child(
+            El::new()
+                .with_style(|s| {
+                    s.position(Position::Absolute)
+                        .right(36.0)
+                        .top(290.0)
+                        .width(258.0)
+                        .row()
+                        .justify(Justify::Center)
+                        .pick(Pick::Ignore)
+                })
+                .child(
+                    El::new()
+                        .with_style(|s| s.padding([1.0, 22.0, 3.0, 22.0]).pick(Pick::Ignore))
+                        .child(
+                            painted("gilt_smoke", "GiltSmoke", &GiltSmoke::new(0, 0.55, 0))
+                                .with_style(|s| {
+                                    s.position(Position::Absolute)
+                                        .left(0.0)
+                                        .right(0.0)
+                                        .top(0.0)
+                                        .bottom(0.0)
+                                }),
+                        )
+                        .child(words(place, 16.0, ivory())),
+                ),
+        )
+}
+
+/// The quest followed, under the map: its diamond and title in gold on a band with a rule
+/// under it, what to do next after a ring, how far after a small diamond (`dist_id`: that
+/// line). Starts unseen; a game fades it in (`opacity`) while a quest is followed.
+pub fn quest(id: &str, dist_id: &str, title: &str, step: &str, dist: &str) -> El {
+    let line = |bullet: &str, text: El| {
+        El::new()
+            .class("row")
+            .with_style(|s| {
+                s.gap(13.0)
+                    .align_items(Align::Center)
+                    .padding([0.0, 0.0, 0.0, 44.0])
+                    .pick(Pick::Ignore)
+            })
+            .child(picture(bullet, 17.0))
+            .child(text)
+    };
+    El::new()
+        .id(id)
+        .class("col")
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .right(0.0)
+                .top(322.0)
+                .width(344.0)
+                .gap(9.0)
+                .padding([0.0, 0.0, 12.0, 0.0])
+                .opacity(0.0)
+                .transition(0.3)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            painted("gilt_smoke", "GiltSmoke", &GiltSmoke::new(-1, 0.70, 0)).with_style(|s| {
+                s.position(Position::Absolute)
+                    .left(-120.0)
+                    .right(-80.0)
+                    .top(-8.0)
+                    .bottom(-6.0)
+            }),
+        )
+        .child(
+            El::new()
+                .class("row")
+                .with_style(|s| {
+                    s.height(50.0)
+                        .gap(9.0)
+                        .align_items(Align::Center)
+                        .padding([0.0, 16.0, 0.0, 4.0])
+                        .pick(Pick::Ignore)
+                })
+                .child(
+                    painted("gilt_smoke", "GiltSmoke", &GiltSmoke::new(-1, 0.62, 2)).with_style(
+                        |s| {
+                            s.position(Position::Absolute)
+                                .left(-90.0)
+                                .right(-80.0)
+                                .top(0.0)
+                                .bottom(0.0)
+                        },
+                    ),
+                )
+                .child(picture("gilt_quest", 46.0))
+                .child(
+                    El::text(title)
+                        .text_style(|t| t.shadow().nowrap())
+                        .with_style(|s| {
+                            s.font_size(24.0).font_family(BOOK_FONT).color(gold_light())
+                        })
+                        .pick_ignore(),
+                ),
+        )
+        .child(line(
+            "gilt_bullet_ring",
+            El::text(step)
+                .text_style(|t| t.shadow())
+                .with_style(|s| {
+                    s.font_size(19.5)
+                        .font_family(BOOK_FONT)
+                        .color(bright())
+                        .max_width(258.0)
+                })
+                .pick_ignore(),
+        ))
+        .child(line("gilt_bullet_diamond", words(dist, 19.5, gold_light())).id(dist_id))
+}
+
+/// The menu's rows down the left: (id, gilt picture, word, action). `group_at` starts a new
+/// group (a plain rule over that row); the first row starts selected. A game keeps one row
+/// selected (the one under the pointer or the keys).
+pub fn menu(id: &str, rows: &[(&str, &str, &str, &str)], group_at: usize) -> El {
+    rows.iter().enumerate().fold(
+        El::new().id(id).class("col").with_style(|s| {
+            s.position(Position::Absolute)
+                .left(23.0)
+                .top(342.25)
+                .gap(0.0)
+        }),
+        |col, (i, (id, icon, word, action))| {
+            col.child(
+                El::new()
+                    .id(*id)
+                    .on_click(*action)
+                    .selected(i == 0)
+                    .with_style(|s| s.size(304.0, 61.5))
+                    .paint("gilt_row")
+                    .attach(
+                        "GiltRow",
+                        &GiltRow {
+                            icon: (*icon).into(),
+                            word: (*word).into(),
+                            rule: match i {
+                                0 => 0,
+                                i if i == group_at => 2,
+                                _ => 1,
+                            },
+                        },
+                    ),
+            )
+        },
+    )
+}
+
+/// The dark the menu stands on: smoke down the left edge under the vitals, and a panel
+/// behind the rows.
+pub fn menu_ground(rows: usize) -> El {
+    let h = rows as f32 * 61.5 + 34.0;
+    El::new()
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .top(0.0)
+                .bottom(0.0)
+                .width(620.0)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            painted("gilt_smoke", "GiltSmoke", &GiltSmoke::new(1, 0.66, 0)).with_style(|s| {
+                s.position(Position::Absolute)
+                    .left(-90.0)
+                    .top(262.0)
+                    .bottom(-120.0)
+                    .width(700.0)
+            }),
+        )
+        .child(smoke_at([-60.0, 325.0, 520.0, h], 1, 0.55, 0))
+}

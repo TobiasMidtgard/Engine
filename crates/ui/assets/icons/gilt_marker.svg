@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="64"><stop offset="0" stop-color="#fff4d2"/><stop offset="0.2" stop-color="#edd294"/><stop offset="0.46" stop-color="#b48f55"/><stop offset="0.66" stop-color="#f4dfab"/><stop offset="0.84" stop-color="#c9a566"/><stop offset="1" stop-color="#8e6c38"/></linearGradient>
+<filter id="s2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>
+<filter id="s3" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+
+<path d="M32 11 L58 37 L32 63 L6 37 Z" fill="#000" opacity="0.75" filter="url(#s3)"/>
+<path d="M32 12 L56 36 L32 60 L8 36 Z" fill="#0b0a08" stroke="#120d05" stroke-width="4"/>
+<path d="M32 12 L56 36 L32 60 L8 36 Z" fill="none" stroke="url(#gold)" stroke-width="2.4"/>
+<path d="M32 17 L51 36 L32 55 L13 36 Z" fill="none" stroke="url(#gold)" stroke-width="0.9" opacity="0.8"/>
+<path d="M32.00 22.56 L36.03 31.97 L45.44 36.00 L36.03 40.03 L32.00 49.44 L27.97 40.03 L18.56 36.00 L27.97 31.97 Z" fill="#f6e2ae" opacity="0.5" filter="url(#s2)"/>
+<path d="M32.00 22.56 L36.03 31.97 L45.44 36.00 L36.03 40.03 L32.00 49.44 L27.97 40.03 L18.56 36.00 L27.97 31.97 Z" fill="url(#gold)"/>
+<path d="M32 2.5 L35.8 8.6 H28.2 Z" fill="url(#gold)"/>
+
+</svg>

@@ -349,9 +349,11 @@ fn register_types(app: &mut App) {
         "Map sheet at walking scale (paint: local_map) of LocalMap: span_m across, span_range, center [x, z] (none follows the player), tracked. Wheel zooms, drag pans, Home recenters.",
     )
     .register_component::<hud::Crosshair>("Crosshair (paint: crosshair): spread 0..1 or bind.")
-    .register_component::<gilt::GiltPortrait>("A portrait in a gold diamond (paint: gilt_portrait): picture (an icon or portrait:name).")
-    .register_component::<gilt::GiltBar>("A slanted vital bar ending in a point (paint: gilt_bar): bind/max data paths, dark and lit colours, numbers.")
-    .register_component::<gilt::GiltDiamond>("A small gold diamond with an icon (paint: gilt_diamond): icon, lit, tint.")
+    .register_component::<gilt::GiltPortrait>("A portrait in a gold diamond frame (paint: gilt_portrait): picture (an icon or portrait:name).")
+    .register_component::<gilt::GiltBar>("A vital bar that leans at its start and ends in a point (paint: gilt_bar): bind/max data paths, dark and lit colours, numbers, slant.")
+    .register_component::<gilt::GiltDiamond>("A status or mark (paint: gilt_diamond): icon (a gilt_* picture is drawn as it is, others in a small diamond), lit, tint.")
+    .register_component::<gilt::GiltRow>("A gilt menu row (paint: gilt_row): icon, word, rule (0 none, 1 faint, 2 plain) over it.")
+    .register_component::<gilt::GiltSmoke>("A dark band behind gilt words (paint: gilt_smoke): fade (-1 left, 1 right, 0 all round), alpha, rule (1 top, 2 foot).")
     .register_component::<gilt::GiltCompass>("The heading as a fine gold line (paint: gilt_compass): fov_deg, tracked (data path of the followed quest's title).")
     .register_component::<gilt::GiltMinimap>("The local map round the player in a gold ring (paint: gilt_minimap): span_m across, tracked.")
     .register_component::<hud::GrappleSight>("Grapple sight (paint: grapple_sight): bind ($GrappleAim) to Movement's grapple aim; turn $GrappleReticle.enabled off when you draw it.")
@@ -377,7 +379,7 @@ fn register_types(app: &mut App) {
         "The map the pause menu and the journal open: screen (default \"map\", the star map), label, icon.",
     )
     .register_resource::<hud::MarkerSettings>(
-        "Which HUD screen the world markers belong to (host, default \"hud\"): they fade with it and behind its panels (panels: element ids).",
+        "Which HUD screen the world markers belong to (host, default \"hud\"): they fade with it and behind its panels (panels: element ids; covered: how much still shows there, default 0.2, 0 hides).",
     )
     .register_resource::<map::MapData>(
         "The universe the map shows: galaxy, systems [{id, name, x, y, star_color, star_class, faction, discovered, planets [{id, name, kind, seed, radius_km, orbit_au, rings, moons, pois}]}], lanes, player {system, planet, lon, lat}, waypoint.",

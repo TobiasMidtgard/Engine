@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs>
+<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="256" y2="256"><stop offset="0" stop-color="#fff4d2"/><stop offset="0.2" stop-color="#edd294"/><stop offset="0.46" stop-color="#b48f55"/><stop offset="0.66" stop-color="#f4dfab"/><stop offset="0.84" stop-color="#c9a566"/><stop offset="1" stop-color="#8e6c38"/></linearGradient>
+<filter id="s4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+<filter id="s6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+<filter id="s1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
+</defs>
+
+<circle cx="128" cy="130" r="119" fill="none" stroke="#000" stroke-width="9" opacity="0.7" filter="url(#s4)"/>
+<circle cx="128" cy="128" r="107" fill="none" stroke="#000" stroke-width="16" opacity="0.62" filter="url(#s6)"/>
+<circle cx="128" cy="128" r="117" fill="none" stroke="#120d05" stroke-width="6.4"/>
+<circle cx="128" cy="128" r="117" fill="none" stroke="url(#gold)" stroke-width="3.6"/>
+<circle cx="128" cy="128" r="117.9" fill="none" stroke="#fff6dc" stroke-width="0.6" opacity="0.5"/>
+<circle cx="128" cy="128" r="111.6" fill="none" stroke="#a88a56" stroke-width="0.8" opacity="0.8"/>
+<path d="M210.73 41.67 L214.32999999999998 45.27 L210.73 48.870000000000005 L207.13 45.27 Z" fill="#120d05"/>
+<path d="M210.73 42.77 L213.23 45.27 L210.73 47.77 L208.23 45.27 Z" fill="url(#gold)"/>
+<path d="M245.0 121.4 L251.6 128.0 L245.0 134.6 L238.4 128.0 Z" fill="#120d05"/>
+<path d="M245.0 123.0 L250.0 128.0 L245.0 133.0 L240.0 128.0 Z" fill="url(#gold)"/>
+<path d="M245.0 126.2 L246.8 128.0 L245.0 129.8 L243.2 128.0 Z" fill="#2a1f10"/>
+<path d="M254.00 125.40 L254.78 127.22 L256.60 128.00 L254.78 128.78 L254.00 130.60 L253.22 128.78 L251.40 128.00 L253.22 127.22 Z" fill="url(#gold)"/>
+<path d="M210.73 207.13 L214.32999999999998 210.73 L210.73 214.32999999999998 L207.13 210.73 Z" fill="#120d05"/>
+<path d="M210.73 208.23 L213.23 210.73 L210.73 213.23 L208.23 210.73 Z" fill="url(#gold)"/>
+<path d="M128.0 238.4 L134.6 245.0 L128.0 251.6 L121.4 245.0 Z" fill="#120d05"/>
+<path d="M128.0 240.0 L133.0 245.0 L128.0 250.0 L123.0 245.0 Z" fill="url(#gold)"/>
+<path d="M128.0 243.2 L129.8 245.0 L128.0 246.8 L126.2 245.0 Z" fill="#2a1f10"/>
+<path d="M128.00 251.40 L128.78 253.22 L130.60 254.00 L128.78 254.78 L128.00 256.60 L127.22 254.78 L125.40 254.00 L127.22 253.22 Z" fill="url(#gold)"/>
+<path d="M45.27 207.13 L48.870000000000005 210.73 L45.27 214.32999999999998 L41.67 210.73 Z" fill="#120d05"/>
+<path d="M45.27 208.23 L47.77 210.73 L45.27 213.23 L42.77 210.73 Z" fill="url(#gold)"/>
+<path d="M11.0 121.4 L17.6 128.0 L11.0 134.6 L4.4 128.0 Z" fill="#120d05"/>
+<path d="M11.0 123.0 L16.0 128.0 L11.0 133.0 L6.0 128.0 Z" fill="url(#gold)"/>
+<path d="M11.0 126.2 L12.8 128.0 L11.0 129.8 L9.2 128.0 Z" fill="#2a1f10"/>
+<path d="M2.00 125.40 L2.78 127.22 L4.60 128.00 L2.78 128.78 L2.00 130.60 L1.22 128.78 L-0.60 128.00 L1.22 127.22 Z" fill="url(#gold)"/>
+<path d="M45.27 41.67 L48.870000000000005 45.27 L45.27 48.870000000000005 L41.67 45.27 Z" fill="#120d05"/>
+<path d="M45.27 42.77 L47.77 45.27 L45.27 47.77 L42.77 45.27 Z" fill="url(#gold)"/>
+<!-- N: a dark shield hung on the ring, its letter in ivory -->
+<path d="M111 2 H145 V25 L128 39 L111 25 Z" fill="#000" opacity="0.6" filter="url(#s1)"/>
+<path d="M112.5 1.5 H143.5 V24 L128 36.6 L112.5 24 Z" fill="#0b0a08" stroke="url(#gold)" stroke-width="1.1"/>
+<path d="M120.2 7.6 H123.6 L132.6 18.4 V7.6 H135.8 V24 H132.6 L123.4 13 V24 H120.2 Z" fill="#f6eedc"/>
+
+</svg>
