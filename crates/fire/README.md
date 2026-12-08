@@ -153,9 +153,24 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   the air are not kept.
   Demo: `cargo run -p showcase --example house_fire --release`.
 
+### Water
+
+A villager's bucket, a water spell or a pump's jet (`engine_world::Douse`, or
+`FireCommand::Douse` / `fire.douse {at, kg, radius}`) puts fire out by cooling it: each kg that
+reaches the flames takes about 2.6 MJ to boil. Thrown water reaches the fire only in part
+(about 0.3; the rest splashes past). What lands on a burning thing knocks its flames down at
+once (as much heat as a few seconds of the fire's own), boils some away on the hot char (a
+burst of white steam) and stays on it as a film (`Burning::water_kg`) that keeps the surface it
+covers from burning, while 15 % of the fire's heat, fed back to its fuel, boils the film away.
+Wet coals stop glowing. So two buckets put out a burning chair, a burning cart of firewood
+takes a bucket line of three throwing for a minute and flares back between buckets, and
+nothing a village throws saves a room ablaze from wall to wall. Thrown into a burning room,
+some water boils off in its hot layer, the rest wets its walls and floor; outdoors it wets the
+ground. A bucket puts out a torch or a candle; a lantern behind glass needs a good soaking.
+
 ## Contracts
 
-Reads: `IgniteRequest`, hot `WorldImpulse` (explosions), `WindField`, `WeatherState` (rain,
+Reads: `IgniteRequest`, `Douse`, hot `WorldImpulse` (explosions), `WindField`, `WeatherState` (rain,
 humidity, temperature), `SurfaceLayers` (wetness, puddles, snow), `Ground`, `Water`,
 `SurfaceMaterials`, `Combustible`, `FocusPoints`, `Indoors` (rooms and portals: buildings burn room by room).
 
@@ -201,7 +216,7 @@ world.spawn((Lamp::lantern(), Transform::from_translation(hook), MeshRenderer::n
 world.spawn((Lamp::torch(), Transform::default(), MeshRenderer::new(meshes.torch, wood), ChildOf(hand)));
 ```
 
-AI bridge: `fire.ignite`, `fire.ignite_room`, `fire.rooms`, `fire.reset`, `fire.extinguish`, `fire.clear`, `fire.status`, `fire.sample`,
+AI bridge: `fire.ignite`, `fire.ignite_room`, `fire.rooms`, `fire.reset`, `fire.extinguish`, `fire.douse`, `fire.clear`, `fire.status`, `fire.sample`,
 `fire.demo`; tune `FireSettings` (spread, embers, damage, lights) and the demo live.
 
 ## Demo
@@ -252,6 +267,13 @@ and a lantern, a watchman walking with a torch and a torch dropped in the dewy v
 `before` has glowing boxes and lamps: `cargo run -p showcase --example lamps --release --
 out after all 2560x1440` (views lane, lantern, bench, torch, grass, spill; `LAMPS_FILM=lane:180`
 films one, `LAMPS_EV` shifts the exposure).
+
+`examples/buckets.rs` (showcase) is a yard at dusk: a cart of firewood and a woodpile burn,
+and from 35 s four villagers throw buckets at them (steam, knockdown, flare-backs; the
+woodpile goes out at once, the cart after about a minute). `before` throws the same buckets
+for show only: `cargo run -p showcase --example buckets --release -- out after 34,37,52,90 all
+2560x1440` (views yard, cart; `BUCKETS_FILM=34:300` films the yard, `BUCKETS_EV` shifts the
+exposure).
 
 `examples/flame_look.rs` is a bench for the flames alone (a grass fire, a campfire, a burning
 crate, by day or night: `flame_look [out_dir] [secs] [views] [hour] [WxH]`); `flame_look sheet`

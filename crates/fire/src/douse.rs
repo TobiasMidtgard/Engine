@@ -305,7 +305,7 @@ pub fn wet(
     if b.intensity > 0.0 {
         let reach = (splash_m * splash_m / (shape.radius * shape.radius).max(0.01)).min(1.0);
         let knock = (water_kg * WATER_J_KG / (b.hrr_w.max(1e3) * KNOCK_SECS)).min(0.9) * reach;
-        b.intensity *= 1.0 - knock;
+        b.knock = 1.0 - (1.0 - b.knock) * (1.0 - knock);
     }
     // The heat in the burning face above boiling: the char and wood the fire has heated.
     let face = shape.face_area().max(0.05);
@@ -338,6 +338,33 @@ fn send_steam(smoke: &mut MessageWriter<SmokeEmission>, at: DVec3, radius: f32, 
         temperature_c: 100.0,
         darkness: 0.0,
     });
+}
+
+/// How long a splash takes to knock flames down, s.
+const KNOCKS_IN_SECS: f32 = 0.25;
+
+/// Knock the flames down by what the last splashes took ([`Burning::knock`]), over
+/// [`KNOCKS_IN_SECS`] (`step_object`).
+pub fn knock_down(b: &mut Burning, dt: f32) {
+    if b.knock <= 0.0 {
+        return;
+    }
+    let share = (dt / KNOCKS_IN_SECS).min(1.0);
+    // The same total as at once: (1 - k)^share each step until it is all taken.
+    let now = if share >= 1.0 || b.knock < 1e-3 {
+        b.knock
+    } else {
+        1.0 - (1.0 - b.knock).powf(share)
+    };
+    b.intensity *= 1.0 - now;
+    b.knock = if now >= b.knock {
+        0.0
+    } else {
+        1.0 - (1.0 - b.knock) / (1.0 - now)
+    };
+    if b.knock < 1e-3 {
+        b.knock = 0.0;
+    }
 }
 
 /// Boil off and dry the water on a thing this step (`step_object`): a burning one's own

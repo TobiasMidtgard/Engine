@@ -192,6 +192,9 @@ pub struct Burning {
     pub water_kg: f32,
     /// Water boiled off it since the steam was last sent up, kg.
     pub steam_kg: f32,
+    /// Share of its flames a splash is still knocking down (taken over a quarter second,
+    /// not in one frame).
+    pub knock: f32,
 }
 
 impl Burning {
@@ -255,6 +258,7 @@ pub fn step_object(c: &mut Combustible, b: &mut Burning, shape: &FlameShape, env
         c.moisture = (c.moisture + water / c.fuel_kg.max(0.5)).min(2.0);
     }
     // Water thrown on it keeps the surface it covers from burning, until it boils off.
+    crate::douse::knock_down(b, dt);
     crate::douse::dry(c, b, shape, dt);
     let damping =
         moisture_damping(c.moisture, OBJECT_EXTINCTION_MOISTURE) * (1.0 - b.covered(shape));
