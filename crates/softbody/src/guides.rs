@@ -57,8 +57,9 @@ pub struct GuideHair {
 pub struct GroomedRest {
     /// Every guide point as grown, in its guide's frame, guides in order.
     grown: Vec<Vec3>,
-    /// Per grown point: the particle before it along its strand, and how far on to the next
-    /// (0..1).
+    /// Per grown point, where it rides its strand: the particle before it and how far on to
+    /// the next (0..1). Once `kept` is worked out that is where the strand at rest passes
+    /// nearest it ([`rides`]).
     at: Vec<(u32, f32)>,
     /// Grown points per simulated guide.
     counts: Vec<u32>,
@@ -75,6 +76,14 @@ pub struct GroomedRest {
     /// 0..1: how much of the simulation's motion is handed on. It comes in over
     /// [`SHOWN_OVER`] steps once the rest shape is known and the body has settled.
     shown: f32,
+    /// Per grown point: what it was grown off its strand at rest with the lock's waves
+    /// smoothed out of it ([`WAVE`]): how far the lock stands off where its strand rests.
+    stands: Vec<Vec3>,
+    /// Per guide, 0..1: how far the lock has settled where it lies now ([`LIES`]).
+    lain: Vec<f32>,
+    /// Per guide: its strand's end from its root last step, turned back by its bone's turn
+    /// about the vertical.
+    ends: Vec<Vec3>,
 }
 
 impl GroomedRest {
@@ -110,6 +119,24 @@ const ON_BODY: f32 = 0.015;
 /// of the head tipped the hem of long hair forward off the back as one stiff bell, by as
 /// much again as the simulation let it swing.)
 const HANGS: (f32, f32) = (0.04, 0.12);
+/// A lock whose strand has come to rest further from where it rests on its head than the
+/// first of these, m, settles there (all the way from the second on): what it stands off its
+/// strand at rest ([`GroomedRest::stands`]) goes, and only its waves stay on the strand.
+/// Hair a head shake threw over a shoulder lies there on the body; carrying what it stood
+/// off the back at rest (centimeters, the way the back faces), it stood out level in the
+/// air over the shoulder for good. Swinging or blown hair keeps its shape: only a strand
+/// slower than [`LIES_STILL`], m/s against its head, settles, over [`LIES_OVER`] seconds,
+/// and it has its shape back as fast once it is back in its place. (Hair a steady wind holds
+/// out is still too, and no flatter for it: nothing settles in a wind over the second of
+/// [`LIES_IN_AIR`], m/s, and all of it only under the first.)
+const LIES: (f32, f32) = (0.08, 0.16);
+const LIES_STILL: f32 = 0.03;
+const LIES_OVER: f32 = 0.5;
+const LIES_IN_AIR: (f32, f32) = (1.0, 3.0);
+/// What a point was grown off its strand at rest, averaged this far up and down the lock,
+/// m, is what the lock stands off the strand; the rest is its waves (one every 10 to 14 cm
+/// of wavy hair).
+const WAVE: f32 = 0.1;
 /// Fixed steps over which a body's motion comes in once its rest shape is known.
 const SHOWN_OVER: f32 = 24.0;
 /// Most steps the rest shape is solved for, and the speed (m/s) under which it is at rest.
@@ -280,6 +307,17 @@ const PINS: [f32; 3] = [1.0, 0.38, 0.12];
 /// carried at 0.9 to 0.96).
 const SWEPT_PIN: f32 = 0.9;
 
+/// `turn`'s part about `up`.
+fn about(up: Vec3, turn: Quat) -> Quat {
+    let along = up * Vec3::new(turn.x, turn.y, turn.z).dot(up);
+    let level = Quat::from_xyzw(along.x, along.y, along.z, turn.w);
+    if level.length_squared() > 1e-6 {
+        level.normalize()
+    } else {
+        Quat::IDENTITY
+    }
+}
+
 fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -323,6 +361,86 @@ fn resample(points: &[Vec3], n: usize) -> (Vec<Vec3>, Vec<(u32, f32)>) {
         })
         .collect();
     (out, at)
+}
+
+/// Where each of a guide's points as `grown` rides its strand, whose particles are `rest`
+/// when nothing moves (the first of them particle `first`): the place on the strand nearest
+/// the point, going down the strand, and no further on from the point before than the hair
+/// between the two is long.
+///
+/// A lock grown in waves rests nearly straight, so a hand's breadth longer: its grown tip is
+/// level with the strand some way up from its end. Riding the strand point for point by the
+/// share of its length, the grown tip rode the strand's end and carried that hand's breadth
+/// along as it stood at rest, straight up: a lock a head shake had thrown over the shoulder
+/// stood out level in the air beyond it, its end held up off the strand that hung there.
+/// Riding the nearest place, a point carries only what it was grown to the side of its
+/// strand.
+fn rides(grown: &[Vec3], rest: &[Vec3], first: u32) -> Vec<(u32, f32)> {
+    let last = rest.len().saturating_sub(1);
+    if last == 0 {
+        return vec![(first, 0.0); grown.len()];
+    }
+    // The place so far, in particles down the strand.
+    let mut place = 0.0f32;
+    grown
+        .iter()
+        .enumerate()
+        .map(|(i, g)| {
+            if i > 0 {
+                let mut reach = g.distance(grown[i - 1]);
+                let mut k = (place.floor() as usize).min(last - 1);
+                let mut from = place - k as f32;
+                let mut nearest = f32::INFINITY;
+                loop {
+                    let (a, along) = (rest[k], rest[k + 1] - rest[k]);
+                    let len = along.length().max(1e-9);
+                    let to = (from + reach / len).min(1.0);
+                    let t = ((*g - a).dot(along) / (len * len)).clamp(from, to);
+                    let off = g.distance_squared(a + along * t);
+                    if off < nearest {
+                        nearest = off;
+                        place = k as f32 + t;
+                    }
+                    reach -= (to - from) * len;
+                    if reach <= 1e-6 || k + 1 >= last {
+                        break;
+                    }
+                    k += 1;
+                    from = 0.0;
+                }
+            }
+            let k = (place.floor() as usize).min(last - 1);
+            (first + k as u32, (place - k as f32).clamp(0.0, 1.0))
+        })
+        .collect()
+}
+
+/// What each point of a lock stands off its strand, of what it was grown off it (`off`: how
+/// far down the lock the point is, m, and what it was grown off the strand at rest there):
+/// that averaged [`WAVE`] up and down the lock, which leaves its waves out.
+fn stands_off(off: &[(f32, Vec3)]) -> impl Iterator<Item = Vec3> + '_ {
+    off.iter().map(|(at, _)| {
+        let (sum, weight) = off
+            .iter()
+            .fold((Vec3::ZERO, 0.0f32), |(sum, weight), (down, o)| {
+                let w = (1.0 - (down - at).abs() / WAVE).max(0.0);
+                (sum + *o * w, weight + w)
+            });
+        sum / weight.max(1e-6)
+    })
+}
+
+/// How far a lock has settled where it lies ([`LIES`]) a step of `dt` seconds on from
+/// `lain`: its strand is `far` from where it rests (0 in its place, 1 well away), `still`
+/// or not, in air that lets `settles` of it settle (0 in a wind).
+fn lies(lain: f32, far: f32, still: bool, settles: f32, dt: f32) -> f32 {
+    if far < lain {
+        (lain - dt / LIES_OVER).max(far)
+    } else if still {
+        (lain + settles * dt / LIES_OVER).min(far)
+    } else {
+        lain
+    }
 }
 
 /// Whether `surface` can hold the hair of `guides` on a skeleton of `bones` bones out.
@@ -804,7 +922,9 @@ pub fn write_posed_guides(
     mut commands: Commands,
     mut sims: Query<(&GuideHair, &SoftBodySim, &mut GroomedRest)>,
     mut people: Query<(&GlobalTransform, Option<&mut HairGuidesPosed>)>,
+    fixed: Res<engine_core::time::FixedTime>,
 ) {
+    let dt = (fixed.world_step_secs() as f32).max(1e-4);
     for (hair, body, mut groomed) in &mut sims {
         let Ok((t, posed)) = people.get_mut(hair.person) else {
             continue;
@@ -820,6 +940,38 @@ pub fn write_posed_guides(
             groomed.shown = (groomed.shown + 1.0 / SHOWN_OVER).min(1.0);
         }
         if groomed.kept.len() != groomed.counts.len() {
+            let mut first_point = 0usize;
+            let mut at = Vec::with_capacity(groomed.at.len());
+            for (g, count) in strands.guides.iter().zip(&groomed.counts) {
+                let points = first_point..first_point + *count as usize;
+                first_point = points.end;
+                let run = g.first as usize..(g.first + g.count) as usize;
+                at.extend(rides(&groomed.grown[points], &groomed.rest[run], g.first));
+            }
+            groomed.at = at;
+            // What each lock stands off its strand at rest, its waves smoothed out.
+            let mut first_point = 0usize;
+            let mut stands = Vec::with_capacity(groomed.grown.len());
+            for (g, count) in strands.guides.iter().zip(&groomed.counts) {
+                let points = first_point..first_point + *count as usize;
+                first_point = points.end;
+                let run = (g.first as usize, (g.first + g.count) as usize - 1);
+                let mut down = 0.0f32;
+                let off: Vec<(f32, Vec3)> = points
+                    .clone()
+                    .map(|i| {
+                        if i > points.start {
+                            down += groomed.grown[i].distance(groomed.grown[i - 1]);
+                        }
+                        let (k, along) = groomed.at[i];
+                        let k = (k as usize).clamp(run.0, run.1.saturating_sub(1));
+                        let rest = on_strand(&groomed.rest, run, k, along).0;
+                        (down, groomed.grown[i] - rest)
+                    })
+                    .collect();
+                stands.extend(stands_off(&off));
+            }
+            groomed.stands = stands;
             // The body's shapes where they are now, in the solver's space.
             let body: Vec<(Vec3, Vec3, f32, f32)> = sim
                 .tress
@@ -887,14 +1039,41 @@ pub fn write_posed_guides(
                 .collect();
             groomed.kept = kept;
         }
+        let up = (-sim.params.gravity).try_normalize().unwrap_or(Vec3::Y);
+        let cuts = sim.tress.as_ref().map_or(&[][..], |t| &t.cuts[..]);
+        let verts = sim.tress.as_ref().map_or(&[][..], |t| &t.verts[..]);
+        // Which locks have come to rest away from their place ([`LIES`]).
+        if groomed.lain.len() != strands.guides.len() {
+            groomed.lain = vec![0.0; strands.guides.len()];
+            groomed.ends = vec![Vec3::ZERO; strands.guides.len()];
+        }
+        let settles = 1.0 - smoothstep(LIES_IN_AIR.0, LIES_IN_AIR.1, sim.params.wind.length());
+        for (strand, g) in strands.guides.iter().enumerate() {
+            let Some(f) = sim.frames.get(g.frame as usize) else {
+                continue;
+            };
+            // (Of a lock a blade cut: what is left of it.)
+            let root = g.first as usize;
+            let end = match cuts.get(strand) {
+                Some(c) if c.at != 0 => root + (c.at as usize).saturating_sub(1),
+                _ => (g.first + g.count) as usize - 1,
+            };
+            let hangs = about(up, f.to_rot).inverse() * (sim.pos[end] - sim.pos[root]);
+            let still = hangs.distance(groomed.ends[strand]) < LIES_STILL * dt;
+            groomed.ends[strand] = hangs;
+            let far = smoothstep(
+                LIES.0,
+                LIES.1,
+                hangs.distance(groomed.rest[end] - groomed.rest[root]),
+            );
+            let still = still && groomed.shown >= 1.0;
+            groomed.lain[strand] = lies(groomed.lain[strand], far, still, settles, dt);
+        }
         let groomed = &*groomed;
         let w = groomed.shown;
         let to_model = t.rotation().conjugate();
         let scale = t.scale().max(Vec3::splat(1e-6));
         let mut first_point = 0usize;
-        let up = (-sim.params.gravity).try_normalize().unwrap_or(Vec3::Y);
-        let cuts = sim.tress.as_ref().map_or(&[][..], |t| &t.cuts[..]);
-        let verts = sim.tress.as_ref().map_or(&[][..], |t| &t.verts[..]);
         let points = strands
             .guides
             .iter()
@@ -911,15 +1090,8 @@ pub fn write_posed_guides(
                     .map_or(0.0, |v| v.rest_len);
                 // The bone's turn about the vertical alone: what hanging hair's grown shape
                 // goes along with.
-                let level = frame.map_or(Quat::IDENTITY, |f| {
-                    let along = up * Vec3::new(f.to_rot.x, f.to_rot.y, f.to_rot.z).dot(up);
-                    let turn = Quat::from_xyzw(along.x, along.y, along.z, f.to_rot.w);
-                    if turn.length_squared() > 1e-6 {
-                        turn.normalize()
-                    } else {
-                        Quat::IDENTITY
-                    }
-                });
+                let level = frame.map_or(Quat::IDENTITY, |f| about(up, f.to_rot));
+                let lain = groomed.lain[strand];
                 let mut down_lock = 0.0f32;
                 (start..start + *count as usize).map(move |i| {
                     let Some(f) = frame else {
@@ -948,7 +1120,9 @@ pub fn write_posed_guides(
                     } else {
                         f.to_rot
                     };
-                    carried.lerp(now + turn * (grown - rest) * *kept, w)
+                    // (A lock that lies somewhere else keeps only its waves: [`LIES`].)
+                    let off = grown - rest - groomed.stands[i] * lain;
+                    carried.lerp(now + turn * off * *kept, w)
                 })
             })
             .map(|at| {
@@ -1062,5 +1236,119 @@ pub fn write_posed_guides(
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A lock of 40 cm in waves 2.5 cm deep every 10 cm, and the strand it rests as: as
+    /// long, hanging straight.
+    fn wavy_over_straight() -> (Vec<Vec3>, Vec<Vec3>) {
+        let mut grown = vec![Vec3::ZERO];
+        let mut length = 0.0;
+        for i in 1..=4000 {
+            let y = -0.0001 * i as f32;
+            let p = Vec3::new(0.025 * (y / 0.1 * std::f32::consts::TAU).sin(), y, 0.0);
+            let last = *grown.last().unwrap();
+            if p.distance(last) >= 0.01 && length + p.distance(last) <= 0.4 {
+                length += p.distance(last);
+                grown.push(p);
+            }
+        }
+        let rest = (0..=20)
+            .map(|k| Vec3::NEG_Y * (length * k as f32 / 20.0))
+            .collect();
+        (grown, rest)
+    }
+
+    #[test]
+    fn a_wavy_lock_rides_its_straighter_strand_where_it_is_nearest() {
+        let (grown, rest) = wavy_over_straight();
+        let at = rides(&grown, &rest, 7);
+        let place = |(k, t): (u32, f32)| (k - 7) as f32 + t;
+        assert!(
+            at.windows(2).all(|w| place(w[1]) >= place(w[0])),
+            "every point rides the strand no higher up than the point before it"
+        );
+        // Each point rides the strand level with itself: all it carries is its wave, to the
+        // side. (By its share of the length, the tip rode the strand's end, a hand's breadth
+        // below where it was grown.)
+        let most = grown
+            .iter()
+            .zip(&at)
+            .map(|(g, at)| {
+                let on = on_strand(&rest, (0, rest.len() - 1), (at.0 - 7) as usize, at.1).0;
+                (g.y - on.y).abs()
+            })
+            .fold(0.0, f32::max);
+        assert!(
+            most < 0.004,
+            "a point rides {most} m up or down from itself"
+        );
+        let hangs_below = -rest[20].y + grown.last().unwrap().y;
+        assert!(
+            hangs_below > 0.04,
+            "the strand ends {hangs_below} m below the lock's grown tip"
+        );
+        // Grown as it rests, it rides point for point.
+        let straight = rides(&rest, &rest, 0);
+        let off = straight
+            .iter()
+            .enumerate()
+            .map(|(i, at)| (place((at.0 + 7, at.1)) - i as f32).abs())
+            .fold(0.0, f32::max);
+        assert!(
+            off < 1e-3,
+            "a lock grown as it rests rides {off} particles off"
+        );
+    }
+
+    #[test]
+    fn what_a_lock_stands_off_its_strand_leaves_its_waves_out() {
+        // Grown three centimetres behind its strand all the way down, and in waves two and
+        // a half deep to the side.
+        let (grown, _) = wavy_over_straight();
+        let mut down = 0.0;
+        let off: Vec<(f32, Vec3)> = grown
+            .iter()
+            .enumerate()
+            .map(|(i, g)| {
+                if i > 0 {
+                    down += g.distance(grown[i - 1]);
+                }
+                (down, Vec3::new(g.x, 0.0, 0.03))
+            })
+            .collect();
+        // (Away from the ends, where half the average is missing.)
+        for ((down, _), stands) in off.iter().zip(stands_off(&off)) {
+            assert!((stands.z - 0.03).abs() < 1e-4, "stands {stands} off");
+            if (0.11..0.29).contains(down) {
+                assert!(stands.x.abs() < 0.006, "{} m of its wave left in", stands.x);
+            }
+        }
+    }
+
+    #[test]
+    fn a_lock_settles_where_it_comes_to_rest_and_not_while_it_swings_or_blows() {
+        let dt = 1.0 / 60.0;
+        let after = |mut lain: f32, far: f32, still: bool, settles: f32, steps: usize| {
+            for _ in 0..steps {
+                lain = lies(lain, far, still, settles, dt);
+            }
+            lain
+        };
+        // Thrown over a shoulder and still: settled in half a second, and no further than
+        // it is from its place.
+        assert_eq!(after(0.0, 1.0, true, 1.0, 12), 0.4);
+        assert_eq!(after(0.0, 1.0, true, 1.0, 40), 1.0);
+        assert_eq!(after(0.0, 0.3, true, 1.0, 40), 0.3);
+        // Swinging far out, or held out by a wind: its shape as grown.
+        assert_eq!(after(0.0, 1.0, false, 1.0, 40), 0.0);
+        assert_eq!(after(0.0, 1.0, true, 0.0, 40), 0.0);
+        // Back in its place, moving or not: its shape back as fast.
+        assert_eq!(after(1.0, 0.0, false, 1.0, 40), 0.0);
+        assert!((after(1.0, 0.0, true, 0.0, 15) - 0.5).abs() < 1e-3);
     }
 }

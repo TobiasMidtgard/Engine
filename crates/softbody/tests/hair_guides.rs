@@ -881,9 +881,10 @@ fn hanging_hair_keeps_its_grown_shape_upright_when_the_head_tips() {
     steps(&mut app, 60);
     until_rested(&mut app);
     steps(&mut app, 60);
-    // Where every lock's tip is shown from where its simulated strand ends: what it was
-    // grown off the strand's rest, centimetres on these waves.
-    let shown_off = |app: &mut App| -> Vec<Vec3> {
+    // The place on each lock's simulated strand nearest where its tip is shown (the segment
+    // and how far along it), and the tip from the strand there: what it was grown off the
+    // strand's rest, centimetres on these waves.
+    let shown_off = |app: &mut App, places: Option<&[(usize, f32)]>| {
         let mut q = app.world.query::<(&GuideHair, &SoftBodySim)>();
         let (_, body) = q.single(&app.world).unwrap();
         let strands = &body.sim.tress.as_ref().unwrap().strands;
@@ -893,14 +894,38 @@ fn hanging_hair_keeps_its_grown_shape_upright_when_the_head_tips() {
             .guides
             .iter()
             .zip(strands)
-            .map(|(g, s)| {
+            .enumerate()
+            .map(|(lock, (g, s))| {
                 end += g.points.len();
-                let tip = (s.first + s.count - 1) as usize;
-                posed.points[end - 1] - body.world_position(tip).as_vec3()
+                let tip = posed.points[end - 1];
+                let strand: Vec<Vec3> = (s.first..s.first + s.count)
+                    .map(|i| body.world_position(i as usize).as_vec3())
+                    .collect();
+                let (k, t) = places.map_or_else(
+                    || {
+                        strand
+                            .windows(2)
+                            .enumerate()
+                            .map(|(k, w)| {
+                                let along = w[1] - w[0];
+                                let t = (tip - w[0]).dot(along) / along.length_squared();
+                                (k, t.clamp(0.0, 1.0))
+                            })
+                            .min_by(|a, b| {
+                                let off = |(k, t): (usize, f32)| {
+                                    tip.distance(strand[k].lerp(strand[k + 1], t))
+                                };
+                                off(*a).total_cmp(&off(*b))
+                            })
+                            .unwrap()
+                    },
+                    |places| places[lock],
+                );
+                ((k, t), tip - strand[k].lerp(strand[k + 1], t))
             })
-            .collect()
+            .collect::<Vec<_>>()
     };
-    let upright = shown_off(&mut app);
+    let (places, upright): (Vec<_>, Vec<Vec3>) = shown_off(&mut app, None).into_iter().unzip();
     let most = upright.iter().map(|o| o.length()).fold(0.0, f32::max);
     assert!(most > 0.03, "the tips are shown {most} m off their strands");
     // The head tips back by twenty-five degrees. The strands slide down the back; what the
@@ -910,10 +935,10 @@ fn hanging_hair_keeps_its_grown_shape_upright_when_the_head_tips() {
     tipped.bones[1].rotation = Quat::from_rotation_x(0.44);
     *app.world.get_mut::<SkeletonPose>(person).unwrap() = tipped;
     steps(&mut app, 120);
-    let moved = shown_off(&mut app)
+    let moved = shown_off(&mut app, Some(&places))
         .iter()
         .zip(&upright)
-        .map(|(a, b)| a.distance(*b))
+        .map(|((_, a), b)| a.distance(*b))
         .fold(0.0, f32::max);
     assert!(
         moved < 0.003,
