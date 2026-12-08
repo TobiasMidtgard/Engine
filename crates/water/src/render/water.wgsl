@@ -1477,8 +1477,11 @@ const CURL_PEAK: f32 = 0.3;
 const CURL_LIP_FROM: f32 = 0.14;
 const CURL_LIP_FULL: f32 = 0.26;
 const CURL_THROW: f32 = 1.3;
+// The lip: this much of the water behind the crest, m, bent over by this much at its edge
+// (radians) when it has landed.
+const CURL_LIP_M: f32 = 0.45;
+const CURL_OVER: f32 = 1.7;
 const CURL_HOLLOW: f32 = 0.25;
-const CURL_FALLS: f32 = 0.7;
 const CURL_ROLLS_FROM_M: f32 = 1.4;
 const CURL_ROLLS_FULL_M: f32 = 0.8;
 // How much more of the sun comes through a curling wave than through a sea wave's crest.
@@ -1516,21 +1519,39 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let u = min(d / long, 1.0);
     let back = saturate((d - long) / CURL_BACK_M);
     let eased = 1.0 - back * back * (3.0 - 2.0 * back);
-    var along = CURL_STANDS * min(d, long) * eased * far;
+    let stands = CURL_STANDS * far;
+    var along = stands * min(d, long) * eased;
     let head = 1.0 - smoothstep(0.0, 0.45, back);
     var lift = CURL_PEAK * whole * smoothstep(0.4, 1.0, u) * head * far;
-    let tip = smoothstep(0.55, 1.0, u) * (1.0 - smoothstep(0.0, 0.22, back));
+    // The lip is the sheet of water just behind the crest (`CURL_LIP_M` of it as the cells
+    // have it, `sheet_m` as drawn), bent over forward about the line where it begins and
+    // drawn out ahead: `along_sheet` runs from 0 there to 1 at its edge, the crest. The top
+    // of the face follows the edge.
+    let lip_back = CURL_LIP_M / CURL_BACK_M;
+    let sheet_m = CURL_LIP_M + stands * long * lip_back * lip_back * (3.0 - 2.0 * lip_back);
+    let behind_crest = d - long + stands * long * (1.0 - eased);
+    let over = (0.45 * thrown + 0.55 * fallen) * holds;
+    let on_face = d <= long;
+    let along_sheet = select(saturate(1.0 - behind_crest / sheet_m), 1.0, on_face);
+    let bend = max(CURL_OVER * over * along_sheet, 1e-3);
+    let reach = along_sheet * sheet_m;
+    var shift = vec2<f32>(
+        reach * (sin(bend) / bend - 1.0) + CURL_THROW * whole * over * along_sheet * along_sheet,
+        min(reach * (1.0 - cos(bend)) / bend, 1.1 * whole),
+    );
+    let sheet = select(along_sheet, smoothstep(0.55, 1.0, u), on_face);
+    if (on_face) { shift *= sheet; }
     let belly = smoothstep(0.05, 0.3, u) * (1.0 - smoothstep(0.3, 0.65, u));
-    along += (CURL_THROW * (0.5 * thrown + 0.5 * fallen) * tip - CURL_HOLLOW * thrown * belly) * whole * holds;
-    lift -= CURL_FALLS * fallen * fallen * tip * whole * u * holds;
+    along += shift.x - CURL_HOLLOW * thrown * belly * whole * holds;
+    lift -= shift.y;
     out.push = vec3<f32>(dir.x * along, lift, dir.y * along) * wall;
     out.wall = wall;
     let on = smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(0.1, 0.6, back)) * wall * far;
     let clear = 1.0 - smoothstep(0.12, 0.45, age);
-    out.lip = on * smoothstep(0.8, 1.0, u) * (1.0 - smoothstep(0.0, 0.2, back))
-        * (0.35 * smoothstep(0.3, 1.0, thrown) + 0.65 * fallen) * holds;
+    // The lip's edge is white from the moment it is thrown, the whole of it once it lands.
+    out.lip = on * (0.5 * smoothstep(0.3, 1.0, thrown) * smoothstep(0.8, 1.0, sheet) + fallen * fallen * smoothstep(0.15, 0.5, sheet)) * holds;
     out.glass = on * clear;
-    out.thin = on * (0.3 + 0.7 * u * head) * (0.4 + 0.6 * clear);
+    out.thin = on * (0.3 + 0.7 * max(u * head, sheet)) * (0.4 + 0.6 * clear);
     return out;
 }
 
@@ -2682,7 +2703,10 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         if (dot(in.faces, in.faces) > 0.25) {
             let facing = abs(dot(normalize(in.rel), normalize(in.faces)));
             face_pixel = min(footprint(in.rel).across / sqrt(max(facing, 0.03)), pixel);
-            n = normalize(mix(n, normalize(in.faces) + vec3<f32>(-g.x, 0.0, -g.y) * keep, max(smoothstep(0.0, TUMBLE_FACES_M, in.tumble.z), saturate(in.curl.w * 2.0))));
+            // (Under a curling wave's lip the mesh faces down: lit as if it faced up, or the
+            // underside is black.)
+            let up = vec3<f32>(in.faces.x, mix(in.faces.y, abs(in.faces.y), saturate(in.curl.w * 4.0)), in.faces.z);
+            n = normalize(mix(n, normalize(up) + vec3<f32>(-g.x, 0.0, -g.y) * keep, max(smoothstep(0.0, TUMBLE_FACES_M, in.tumble.z), saturate(in.curl.w * 2.0))));
         }
         // The swash's foam is a thin film riding sheets of water centimeters deep: lace
         // and streaks, never a white sheet, however much the bores have churned (a sheet
