@@ -4788,6 +4788,9 @@ fn rut_life(
                 let gap = (d - ways.clash_m) as f32;
                 mind.shove = if d > ways.clash_m + 0.4 {
                     gap.clamp(0.0, 0.5)
+                } else if d < ways.clash_m - 0.3 {
+                    // Too close (boar turning from their strut): back off a step first.
+                    gap.clamp(-0.6, 0.0)
                 } else {
                     let sway = ((now - c.since) * 1.7).sin() as f32 * 0.4;
                     if c.lead { sway } else { -sway }

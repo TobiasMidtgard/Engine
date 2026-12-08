@@ -192,7 +192,7 @@ fn contest(k: u32) -> (Vec<Stage>, f64, f64, usize, f64, f64) {
         if stage == Some(Stage::Walk) && d < 2.2 {
             strut += 1.0 / 60.0;
         }
-        if stage == Some(Stage::Clash) && d < 2.2 {
+        if stage == Some(Stage::Clash) && d < 2.6 {
             fought += 1.0 / 60.0;
         }
         if stages.contains(&Stage::Over) && stage.is_none() {

@@ -135,7 +135,7 @@ pub fn ways(species: Species) -> RutWays {
             walk_gap_m: 1.0,
             walk_leg_m: 8.0,
             walk_s: (20.0, 60.0),
-            clash_m: 1.45,
+            clash_m: 1.9,
             clash_s: (10.0, 40.0),
             beaten_m: 90.0,
             rival_m: 45.0,
