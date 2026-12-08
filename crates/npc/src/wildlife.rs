@@ -1016,6 +1016,9 @@ pub struct AnimalMind {
     /// A brown bear out of its den: feeding, marking its tree, slipping away from people
     /// ([`crate::bear`]).
     pub(crate) bear: crate::bear::BearLife,
+    /// A wolf's life in its pack between hunts: travelling, marking, howling, greeting
+    /// ([`crate::pack`]).
+    pub(crate) pack: crate::pack::PackLife,
     /// A horse: its grooming bout with its partner; a stallion, the other band's stallion he is
     /// driving his own from.
     pub(crate) groom: Option<Groom>,
@@ -1083,7 +1086,6 @@ pub struct AnimalMind {
     escape: Option<Vec3>,
     zig: f32,
     next_zig: f64,
-    next_howl: f64,
     /// When it may next call ([`AnimalCall`]), and whether it was hurt since it last did.
     next_call: f64,
     yelp: bool,
@@ -1141,7 +1143,6 @@ impl AnimalMind {
         self.creep
     }
 
-    /// A boar: where its sounder lies up by day.
     /// A bear marking its tree: how far on it is.
     pub fn marking(&self) -> Option<crate::bear::MarkStage> {
         self.bear.mark.map(|m| m.0)
@@ -1157,6 +1158,42 @@ impl AnimalMind {
         self.bear.left.map(|l| l.0)
     }
 
+    /// A wolf scent-marking a spot: where it is with it.
+    pub fn pack_mark(&self) -> Option<crate::pack::MarkAct> {
+        self.pack.mark.map(|m| m.0)
+    }
+
+    /// A wolf: how many scent marks it has made.
+    pub fn scent_marks(&self) -> u32 {
+        self.pack.marks
+    }
+
+    /// A wolf howling in a chorus with its pack.
+    pub fn in_chorus(&self) -> bool {
+        self.pack.chorus.is_some()
+    }
+
+    /// A wolf cut off from its pack, howling alone as it looks for them.
+    pub fn howling_alone(&self) -> bool {
+        self.pack.lone
+    }
+
+    /// A wolf greeting its leader, low at its muzzle.
+    pub fn greeting(&self) -> Option<Entity> {
+        self.pack.greet.map(|g| g.0)
+    }
+
+    /// A pack's leader: strike up a chorus at its next think, out at night (a scripted howl).
+    pub fn howl_together(&mut self) {
+        self.pack.answer_at = Some(f64::NEG_INFINITY);
+    }
+
+    /// A pack's leader out at night: travelling or resting.
+    pub fn pack_bout(&self) -> Option<crate::pack::Bout> {
+        self.pack.bout.map(|b| b.0)
+    }
+
+    /// A boar: where its sounder lies up by day.
     pub fn lair(&self) -> Option<DVec3> {
         self.lair.map(|l| l.0)
     }
@@ -1598,6 +1635,13 @@ struct Snap {
     /// A boar: its sounder's bed, and the wallow it is on its way to or lying in.
     lair: Option<DVec3>,
     wallow_at: Option<DVec3>,
+    /// A wolf: how long its chorus has to run (s), how long since it last howled, where it is
+    /// with marking a spot, whom it is greeting, and whether it is cut off and howling alone.
+    chorus: Option<f64>,
+    howled: Option<f64>,
+    pack_mark: Option<crate::pack::MarkAct>,
+    greeting: Option<Entity>,
+    lone: bool,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1633,6 +1677,8 @@ pub(crate) struct AnimalWorld<'w> {
     obscurance: Res<'w, Obscurance>,
     /// How wooded the land is (where boar lie up by day).
     forest: Option<Res<'w, ForestCover>>,
+    /// Roads and tracks (which wolves travel by night).
+    roads: Option<Res<'w, crate::roads::NavRoads>>,
     /// Howls, barks, bleats and growls for audio to voice.
     calls: MessageWriter<'w, AnimalCall>,
 }
@@ -1862,6 +1908,11 @@ pub(crate) fn animal_think(
                     .wallow
                     .filter(|w| matches!(w.stage, WallowStage::Going | WallowStage::In))
                     .map(|w| w.at),
+                chorus: mind.pack.chorus.map(|u| (u - clock.now).max(0.0)),
+                howled: (mind.pack.howled > 0.0).then(|| (clock.now - mind.pack.howled).max(0.0)),
+                pack_mark: mind.pack.mark.map(|m| m.0),
+                greeting: mind.pack.greet.map(|g| g.0),
+                lone: mind.pack.lone,
             },
         );
         if let Some(h) = herd {
@@ -2866,6 +2917,9 @@ pub(crate) fn animal_think(
                     } else if mind.marking() == Some(crate::bear::MarkStage::Step) {
                         // A bear stepping stiffly up to its tree, in the old footprints.
                         walk * crate::bear::STEP_PACE
+                    } else if species == Species::Wolf && mind.pace > 0.0 && mind.prey.is_none() {
+                        // A pack trotting on its way.
+                        walk.max(mind.pace.min(1.0))
                     } else if species == Species::Wolf || mind.wary.is_some() {
                         walk * 2.0
                     } else {
@@ -3037,19 +3091,10 @@ pub(crate) fn animal_think(
             }
             AnimalState::Dead | AnimalState::Perched | AnimalState::Flying => {}
         }
-        // Howl at night.
-        if species == Species::Wolf
-            && w.settings.howl
-            && night
-            && mates.first() == Some(&e)
-            && now >= mind.next_howl
-        {
-            if mind.next_howl > 0.0
-                && matches!(
-                    mind.state,
-                    AnimalState::Graze | AnimalState::Rest | AnimalState::Wander
-                )
-            {
+        // A wolf's howl (in its pack's chorus, or alone, cut off from them).
+        if species == Species::Wolf && std::mem::take(&mut mind.pack.howl_now) {
+            mind.pack.howled = now;
+            if w.settings.howl {
                 noise.write(NoiseEvent {
                     position: pos + DVec3::Y,
                     radius: 220.0,
@@ -3067,7 +3112,6 @@ pub(crate) fn animal_think(
                     urgency: 0.2,
                 });
             }
-            mind.next_howl = now + 40.0 + 60.0 * mind.random() as f64;
         }
         // What audio voices (`AnimalCall`; the NoiseEvents are what other minds hear).
         if let Some((call, urgency)) = animal_call(species, was, order_call, &mut mind, now) {
@@ -3205,7 +3249,12 @@ pub(crate) fn animal_think(
                 lying
             };
             a.set("lie", flat_out);
-            let low = if mind.creep && !still { 1.0 } else { 0.0 };
+            // (A wolf comes up low to greet its leader; a she-wolf squats to mark.)
+            let low = if mind.creep && !still || species == Species::Wolf && mind.pack.low() {
+                1.0
+            } else {
+                0.0
+            };
             if a.get("crouch") != low {
                 a.set("crouch", low);
             }
@@ -3569,6 +3618,11 @@ fn decide(
         // someone).
         let hour = w.weather.as_ref().map_or(10.0, |s| s.time_of_day_h);
         crate::bear::lies_up(hour) && mind.bear.left.is_none()
+    } else if species == Species::Wolf {
+        // A pack lies up from late morning through the afternoon (least about at midday), and
+        // is out from dusk till the morning.
+        mind.day
+            .is_some_and(|d| matches!(d, DayPart::Midday | DayPart::Afternoon))
     } else if keeps_hours(species) {
         // A stag in the rut hardly lies up.
         mind.day.is_some_and(DayPart::bed_time) && snaps.get(&me).is_none_or(|s| s.rut < 0.3)
@@ -3644,6 +3698,12 @@ fn decide(
         } else if !animal.young && sounder_life(mind, pos, leader, snaps, now, w) {
             return;
         }
+    }
+    // A wolf pack between hunts: out at night in single file, marking, howling, greeting.
+    if species == Species::Wolf
+        && pack_life(mind, animal, me, pos, home, mates, snaps, now, bed_time, w)
+    {
+        return;
     }
     let herd_center = {
         let mut sum = DVec3::ZERO;
@@ -5560,6 +5620,515 @@ fn go(mind: &mut AnimalMind, now: f64, to: DVec3, pace: f32) {
     mind.pace = pace;
 }
 
+/// A wolf pack between hunts ([`crate::pack`]). By day it lies up together (the usual rest).
+/// Out at night its leader takes it on along the roads and tracks where it can, in single
+/// file, travelling and resting by turns; the breeding pair mark as they go; it howls together
+/// of an evening and now and then answers another pack; one cut off from the rest howls alone
+/// as it goes to find them, and greets the leader when it is back.
+#[allow(clippy::too_many_arguments)]
+fn pack_life(
+    mind: &mut AnimalMind,
+    animal: &Animal,
+    me: Entity,
+    pos: DVec3,
+    home: DVec3,
+    mates: &[Entity],
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+    bed_time: bool,
+    w: &AnimalWorld,
+) -> bool {
+    use crate::pack::{self as p, Bout, MarkAct};
+    let roll = |k: u64, at: f64| crate::vigilance::roll(pos, at, k);
+    let alive = |m: &Entity| snaps.get(m).is_some_and(|s| !s.dead);
+    let Some(leader) = mates.iter().copied().find(|m| alive(m)) else {
+        return false;
+    };
+    let (Some(lead), Some(mine)) = (snaps.get(&leader), snaps.get(&me)) else {
+        return false;
+    };
+    let leading = leader == me;
+    let n = mates.iter().filter(|m| alive(m)).count();
+    // A lone wolf keeps to its own ways; one just come (spawned, or streamed in) looks
+    // round for a moment first, as it always has.
+    if n < 2 {
+        return false;
+    }
+    if mind.pack.last.is_none() {
+        mind.pack.last = Some(pos);
+        return false;
+    }
+    // How far it came since its last think, and whether it has just got up.
+    let step = mind
+        .pack
+        .last
+        .map_or(0.0, |l| f64::from(flat(pos - l).length()));
+    mind.pack.last = Some(pos);
+    let got_up = mind.pack.was_down && mind.state != AnimalState::Rest;
+    // (Kept only while it keeps travelling.)
+    let travelled = mind.pack.progress.take();
+    mind.pack.was_down = mind.state == AnimalState::Rest;
+    if bed_time {
+        // Lying up through the heat of the day, together (the usual rest).
+        let pl = &mut mind.pack;
+        (pl.bout, pl.mark, pl.chorus, pl.greet, pl.answer_at) = (None, None, None, None, None);
+        (pl.lone, pl.apart_since) = (false, None);
+        return false;
+    }
+    let (doy, hour) = w
+        .weather
+        .as_ref()
+        .map_or((172.0, None), |s| (s.day_of_year, Some(s.time_of_day_h)));
+    let face = mine.facing;
+    let start_chorus = |mind: &mut AnimalMind| {
+        mind.pack.chorus = Some(now + p::chorus_s(n));
+        mind.pack.next_howl = now;
+        mind.pack.mark = None;
+        mind.pack.greet = None;
+        stand(mind, now, face);
+    };
+    // ------------------------------------------------------------ howling together
+    if let Some(until) = mind.pack.chorus {
+        if now < until {
+            // It gathers in with the rest round the leader, stands and howls, a breath every
+            // few seconds.
+            if !leading {
+                let a = mates.iter().position(|&m| m == me).unwrap_or(1) as f64 * 2.4;
+                let spot = lead.pos + DVec3::new(a.cos(), 0.0, a.sin()) * 2.6;
+                if flat(spot - pos).length() > 1.5 {
+                    go(mind, now, spot, p::TROT);
+                    return true;
+                }
+            }
+            if now >= mind.pack.next_howl {
+                mind.pack.howl_now = true;
+                let (a, b) = p::HOWL_EVERY_S;
+                mind.pack.next_howl = now + a + (b - a) * f64::from(roll(71, now));
+            }
+            stand(mind, now, face);
+            return true;
+        }
+        mind.pack.chorus = None;
+    }
+    // A mate near it has struck up: it joins in.
+    if w.settings.howl {
+        let joining = mates
+            .iter()
+            .filter(|&&m| m != me)
+            .filter_map(|m| snaps.get(m))
+            .filter(|s| !s.dead && s.pos.distance(pos) < p::JOIN_M)
+            .filter_map(|s| s.chorus)
+            .filter(|&r| r > 3.0)
+            .reduce(f64::max);
+        if let Some(r) = joining {
+            mind.pack.chorus = Some(now + r);
+            mind.pack.next_howl = now + 0.5 + 2.5 * f64::from(roll(72, now));
+            mind.pack.lone = false;
+            mind.pack.mark = None;
+            mind.pack.greet = None;
+            stand(mind, now, face);
+            return true;
+        }
+    }
+    if leading && w.settings.howl {
+        // Of an evening (most in late summer), the leader strikes up the pack's chorus.
+        if let Some(h) = hour {
+            let night = crate::sounder::night_of(doy, h);
+            let evening = (p::EVENING_H.0..p::EVENING_H.1).contains(&h);
+            if evening && mind.pack.evening != Some(night) {
+                mind.pack.evening = Some(night);
+                let die = |k| crate::vigilance::roll(home, night as f64, k);
+                mind.pack.chorus_h = (die(61) < p::chorus_chance(doy))
+                    .then(|| h + (p::EVENING_H.1 - h) * 0.8 * die(62));
+            }
+            if !evening {
+                mind.pack.chorus_h = None;
+            }
+            if mind.pack.chorus_h.is_some_and(|c| h >= c) {
+                mind.pack.chorus_h = None;
+                start_chorus(mind);
+                return true;
+            }
+        }
+        // Another pack howling within earshot: now and then it answers, half a minute on.
+        if mind.pack.answer_at.is_none() && now >= mind.pack.heard_until {
+            let heard = snaps.iter().any(|(e, s)| {
+                s.species == Species::Wolf
+                    && !s.dead
+                    && s.howled.is_some_and(|ago| ago < 1.0)
+                    && s.pos.distance(pos) < p::HEAR_M
+                    && !mates.contains(e)
+            });
+            if heard {
+                mind.pack.heard_until = now + 120.0;
+                let chance = p::ANSWERS * (1.0 + 0.1 * (n as f32 - 2.0).max(0.0));
+                if roll(73, now) < chance {
+                    let (a, b) = p::ANSWER_AFTER_S;
+                    mind.pack.answer_at = Some(now + a + (b - a) * f64::from(roll(74, now)));
+                }
+            }
+        }
+        if mind.pack.answer_at.is_some_and(|t| now >= t) {
+            mind.pack.answer_at = None;
+            start_chorus(mind);
+            return true;
+        }
+        // A mate cut off and howling for the pack: it howls back, to bring it in.
+        let called = mates
+            .iter()
+            .filter_map(|m| snaps.get(m))
+            .any(|s| s.lone && !s.dead && s.howled.is_some_and(|ago| ago < 1.0));
+        if called && now - mind.pack.howled > 10.0 {
+            mind.pack.howl_now = true;
+        }
+        if mind.pack.howl_now || now - mind.pack.howled < 3.0 {
+            stand(mind, now, face);
+            return true;
+        }
+    }
+    // A rest of its own (after a long chase, say) it sees out.
+    if mind.state == AnimalState::Rest && now < mind.wait_until {
+        return false;
+    }
+    // ------------------------------------------------------------ cut off, and back
+    let d_lead = f64::from(flat(lead.pos - pos).length());
+    if !leading {
+        if d_lead > p::APART_M {
+            let since = *mind.pack.apart_since.get_or_insert(now);
+            if now - since > p::APART_S && !mind.pack.lone {
+                mind.pack.lone = true;
+                mind.pack.next_howl = now;
+            }
+        } else if !mind.pack.lone {
+            mind.pack.apart_since = None;
+        }
+        if mind.pack.lone {
+            mind.pack.mark = None;
+            if d_lead < p::BACK_M * 3.0 {
+                // With them again: it goes up to greet the leader.
+                mind.pack.lone = false;
+                mind.pack.apart_since = None;
+                mind.pack.greet = Some((leader, f64::INFINITY));
+                mind.pack.greet_from = now;
+            } else {
+                // It stops to howl now and then, and goes on toward them.
+                if now >= mind.pack.next_howl {
+                    mind.pack.howl_now = true;
+                    let (a, b) = p::LONE_HOWL_S;
+                    mind.pack.next_howl = now + a + (b - a) * f64::from(roll(75, now));
+                }
+                if mind.pack.howl_now || now - mind.pack.howled < 4.0 {
+                    stand(mind, now, flat(lead.pos - pos).normalize_or(face));
+                } else {
+                    go(mind, now, leg_toward(pos, lead.pos), p::TROT * 1.4);
+                }
+                return true;
+            }
+        }
+        // Up from a rest, it greets the leader as often as not.
+        if got_up && mind.pack.greet.is_none() && d_lead < 40.0 && roll(76, now) < 0.5 {
+            mind.pack.greet = Some((leader, f64::INFINITY));
+            mind.pack.greet_from = now;
+        }
+    }
+    // ------------------------------------------------------------ greeting the leader
+    if let Some((who, until)) = mind.pack.greet {
+        match snaps.get(&who).filter(|s| !s.dead) {
+            Some(t) if now < until => {
+                // Low, up to its muzzle, a little to one side (the others to the other).
+                let slot = mates.iter().position(|&m| m == me).unwrap_or(1);
+                let side = if slot.is_multiple_of(2) { 0.45 } else { -0.45 };
+                let tf = t.facing.as_dvec3();
+                let muzzle = t.pos + tf * p::MUZZLE_M + DVec3::new(-tf.z, 0.0, tf.x) * side;
+                let up_to = flat(t.pos - pos).normalize_or(face);
+                if until.is_infinite() {
+                    if flat(muzzle - pos).length() > 0.75 {
+                        // (It gives up if it cannot get there.)
+                        if now - mind.pack.greet_from > 25.0 {
+                            mind.pack.greet = None;
+                        } else {
+                            // Trotting up, then low and slow the last few meters.
+                            let near = flat(muzzle - pos).length() < 5.0;
+                            go(mind, now, muzzle, if near { 0.22 } else { p::TROT * 1.3 });
+                        }
+                        return true;
+                    }
+                    let (a, b) = p::GREET_S;
+                    mind.pack.greet = Some((who, now + a + (b - a) * f64::from(roll(77, now))));
+                }
+                stand(mind, now, up_to);
+                return true;
+            }
+            Some(_) => {
+                mind.pack.greet = None;
+                // Now and then the reunion ends in a chorus.
+                if w.settings.howl && roll(78, now) < p::REUNION_CHORUS {
+                    start_chorus(mind);
+                    return true;
+                }
+            }
+            None => mind.pack.greet = None,
+        }
+    }
+    // The leader stands for the one greeting it.
+    if leading
+        && mind.state != AnimalState::Rest
+        && mates.iter().any(|m| {
+            snaps
+                .get(m)
+                .is_some_and(|s| s.greeting == Some(me) && s.pos.distance(pos) < 40.0)
+        })
+    {
+        stand(mind, now, face);
+        return true;
+    }
+    // ------------------------------------------------------------ scent marking
+    if let Some((act, until)) = mind.pack.mark {
+        if now >= until {
+            let next = match act {
+                MarkAct::Sniff if animal.male => Some(MarkAct::Leg),
+                MarkAct::Sniff => Some(MarkAct::Squat),
+                MarkAct::Leg | MarkAct::Squat => {
+                    mind.pack.marks += 1;
+                    Some(MarkAct::Scratch)
+                }
+                MarkAct::Scratch => None,
+            };
+            mind.pack.mark = next.map(|a| {
+                let s = match a {
+                    MarkAct::Sniff => p::SNIFF_S,
+                    MarkAct::Leg | MarkAct::Squat => p::LEG_S,
+                    MarkAct::Scratch => p::SCRATCH_S,
+                };
+                (a, now + s)
+            });
+            mind.pack.since_mark = 0.0;
+        }
+        if let Some((act, _)) = mind.pack.mark {
+            if act == MarkAct::Sniff {
+                // Nose to the ground (head down: still, grazing, looking nowhere).
+                if mind.state != AnimalState::Graze || mind.destination.is_some() {
+                    mind.set(AnimalState::Graze, now);
+                    mind.destination = None;
+                }
+                mind.wait_until = now + 2.0;
+            } else {
+                stand(mind, now, face);
+                if act == MarkAct::Scratch {
+                    // Scuffing the ground with its feet, to and fro.
+                    mind.shove = if ((now * 3.0) as u64).is_multiple_of(2) {
+                        0.35
+                    } else {
+                        -0.35
+                    };
+                }
+            }
+            return true;
+        }
+    }
+    let breeder = !animal.young
+        && mates.iter().copied().find(|m| {
+            snaps
+                .get(m)
+                .is_some_and(|s| !s.dead && !s.young && s.male == animal.male)
+        }) == Some(me);
+    if breeder {
+        mind.pack.since_mark += step;
+        let travelling = mind.state == AnimalState::Wander && step > 0.05;
+        if animal.male && travelling && mind.pack.since_mark > 15.0 {
+            // Raised-leg marks along its way: more on the roads, more near its borders.
+            let on_road = w
+                .roads
+                .as_deref()
+                .and_then(|r| r.closest(DVec2::new(pos.x, pos.z), 6.0))
+                .is_some();
+            let mut every = if on_road {
+                p::MARK_ROAD_M
+            } else {
+                p::MARK_BUSH_M
+            };
+            if f64::from(flat(pos - home).length()) > p::EDGE_SHARE * p::TERRITORY_M {
+                every *= 0.5;
+            }
+            if f64::from(roll(79, now)) < step / every {
+                mind.pack.mark = Some((MarkAct::Sniff, now + p::SNIFF_S));
+                return true;
+            }
+        }
+        // The she-wolf squats where her mate marks.
+        if !animal.male && mind.pack.since_mark > 15.0 {
+            let mate = mates.iter().filter_map(|m| snaps.get(m)).find(|s| {
+                !s.dead
+                    && !s.young
+                    && s.male
+                    && matches!(s.pack_mark, Some(MarkAct::Sniff | MarkAct::Leg))
+                    && s.pos.distance(pos) < p::PAIR_M
+            });
+            if let Some(m) = mate {
+                let spot = m.pos - m.facing.as_dvec3() * 0.9;
+                if flat(spot - pos).length() > 1.0 {
+                    go(mind, now, spot, p::TROT);
+                } else {
+                    mind.pack.mark = Some((MarkAct::Sniff, now + p::SNIFF_S * 0.6));
+                }
+                return true;
+            }
+        }
+    }
+    // ------------------------------------------------------------ travelling and resting
+    if leading {
+        if mind.pack.bout.is_none_or(|b| now >= b.1) {
+            let next = match mind.pack.bout {
+                Some((Bout::Travel, _)) => Bout::Rest,
+                _ => Bout::Travel,
+            };
+            let (a, b) = if next == Bout::Travel {
+                p::TRAVEL_S
+            } else {
+                p::REST_S
+            };
+            mind.pack.bout = Some((next, now + a + (b - a) * f64::from(roll(80, now))));
+        }
+        let Some((bout, until)) = mind.pack.bout else {
+            return false;
+        };
+        if bout == Bout::Rest {
+            if mind.state != AnimalState::Rest {
+                mind.set(AnimalState::Rest, now);
+            }
+            mind.wait_until = until;
+            return true;
+        }
+        // (Held up, getting nowhere for a while, it turns back the way it came.)
+        let (from, at) = travelled.unwrap_or((pos, now));
+        mind.pack.progress = Some((from, at));
+        if now - at > 40.0 {
+            if flat(pos - from).length() < 15.0 {
+                mind.pack.heading = -mind.pack.heading;
+                mind.set(AnimalState::Graze, now);
+            }
+            mind.pack.progress = Some((pos, now));
+        }
+        if mind.state != AnimalState::Wander || mind.destination.is_none() {
+            let goal = travel_leg(mind, pos, home, w.roads.as_deref(), now);
+            go(mind, now, goal, p::TROT);
+        } else {
+            mind.pace = p::TROT;
+        }
+        return true;
+    }
+    // Followers: lying up beside a resting leader, or single file behind the one ahead.
+    let slot = mates.iter().position(|&m| m == me).unwrap_or(1) as f64;
+    if lead.state == AnimalState::Rest {
+        if d_lead < 7.0 {
+            if mind.state != AnimalState::Rest {
+                mind.set(AnimalState::Rest, now);
+            }
+            mind.wait_until = now + 1.0;
+        } else {
+            let a = slot * 2.4;
+            go(
+                mind,
+                now,
+                lead.pos + DVec3::new(a.cos(), 0.0, a.sin()) * 3.5,
+                0.22,
+            );
+        }
+        return true;
+    }
+    if mind.state == AnimalState::Rest {
+        // Up when the leader is.
+        mind.set(AnimalState::Graze, now);
+    }
+    let mut ahead = leader;
+    for &m in mates {
+        if m == me {
+            break;
+        }
+        if alive(&m) {
+            ahead = m;
+        }
+    }
+    let pred = snaps.get(&ahead).unwrap_or(lead);
+    let mut spot = pred.pos - pred.facing.as_dvec3() * p::FILE_M;
+    // (Its place behind lies past the one ahead, which has turned back: it falls in behind
+    // it from this side rather than going round it.)
+    if flat(spot - pos).length() > flat(pred.pos - pos).length() {
+        spot = pred.pos + flat(pos - pred.pos).normalize_or(Vec3::X).as_dvec3() * p::FILE_M;
+    }
+    let gap = f64::from(flat(spot - pos).length());
+    let moving = lead.vel.length() > 0.4 || pred.vel.length() > 0.4;
+    if gap > 0.9 && (moving || gap > 3.0) {
+        // (A little quicker the further it has dropped back.)
+        let pace = p::TROT * (1.0 + 0.15 * gap as f32).min(1.7);
+        go(mind, now, spot, pace);
+    } else {
+        stand(mind, now, flat(pred.pos - pos).normalize_or(face));
+    }
+    true
+}
+
+/// Where a pack's leader heads next on its night's travel: on along the road or track it is
+/// on (or the one near it, most of the time), turning back at a road's end or its territory's
+/// edge; off the roads, on through the woods, bending back toward home near its edge.
+fn travel_leg(
+    mind: &mut AnimalMind,
+    pos: DVec3,
+    home: DVec3,
+    roads: Option<&crate::roads::NavRoads>,
+    now: f64,
+) -> DVec3 {
+    use crate::pack as p;
+    let roll = |k: u64| crate::vigilance::roll(pos, now, k);
+    let mut heading = mind.pack.heading;
+    if heading.length_squared() < 0.5 {
+        let a = roll(81) * TAU;
+        heading = Vec3::new(a.cos(), 0.0, a.sin());
+    }
+    let here = DVec2::new(pos.x, pos.z);
+    let home2 = DVec2::new(home.x, home.z);
+    // On a road it mostly keeps to it (wolves pick roads several times as readily as the
+    // bush); off one, it makes for one near more often than not.
+    let road = roads
+        .and_then(|r| r.closest(here, p::ROAD_REACH_M).map(|c| (r, c)))
+        .filter(|(_, c)| roll(82) < if c.2 < 5.0 { 0.95 } else { 0.9 });
+    let goal = if let Some((r, (q, dir, d))) = road {
+        let h2 = DVec2::new(f64::from(heading.x), f64::from(heading.z));
+        let mut along = if dir.dot(h2) >= 0.0 { dir } else { -dir };
+        if d > 5.0 {
+            // Onto the road first (a leg at a time: the pathfinder plans short trips).
+            let to = leg_toward(pos, DVec3::new(q.x, pos.y, q.y));
+            DVec2::new(to.x, to.z)
+        } else {
+            let snap = |g: DVec2| r.closest(g, 12.0).map_or(g, |c| c.0);
+            let mut g = snap(q + along * p::ROAD_LEG_M);
+            // A road's end, or out past its borders: it turns back.
+            if g.distance(q) < p::ROAD_LEG_M * 0.4 || g.distance(home2) > p::TERRITORY_M {
+                along = -along;
+                g = snap(q + along * p::ROAD_LEG_M);
+            }
+            let way = g - q;
+            if way.length() > 1.0 {
+                along = way.normalize();
+            }
+            heading = Vec3::new(along.x as f32, 0.0, along.y as f32);
+            g
+        }
+    } else {
+        // Through the woods: on, bending a little, and back toward home near its edge.
+        let mut h = Quat::from_rotation_y((roll(83) - 0.5) * 1.2) * heading;
+        let off = here - home2;
+        if off.length() > 0.75 * p::TERRITORY_M {
+            let back = Vec3::new(-off.x as f32, 0.0, -off.y as f32).normalize();
+            h = h.lerp(back, 0.6).normalize_or(back);
+        }
+        heading = h;
+        here + DVec2::new(f64::from(h.x), f64::from(h.z)) * p::LEG_M
+    };
+    mind.pack.heading = heading;
+    DVec3::new(goal.x, pos.y, goal.y)
+}
+
 /// Where a sounder lies up by day: its leader picks the snuggest spot round where it lives
 /// (thick wood, a stand of trunks, tall growth; a little snugger is worth going a little
 /// further for), and comes back to it day after day, now and then moving on; the rest lie up
@@ -7330,6 +7899,11 @@ mod tests {
             creep: false,
             lair: None,
             wallow_at: None,
+            chorus: None,
+            howled: None,
+            pack_mark: None,
+            greeting: None,
+            lone: false,
         }
     }
 

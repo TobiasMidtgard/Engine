@@ -32,6 +32,7 @@ pub mod lob;
 pub mod locomotion;
 pub mod minds;
 pub mod nav;
+pub mod pack;
 pub mod pair;
 pub mod perception;
 pub mod raid;
