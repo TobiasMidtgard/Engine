@@ -1451,16 +1451,20 @@ fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
 // and not by its height: a push that went by the height folded the face over itself wherever
 // the cells' ramp was steeper than a straight one, a black band with a saw's edge along the
 // wave's foot, 2026-12-08.) The crest is drawn up to a peak (`CURL_PEAK` of the wave's
-// height). From `CURL_LIP_FROM` the crest is thrown out ahead as a lip (`CURL_THROW` wave
-// heights at most: measured jets land 2 to 3 heights ahead, Erinin et al. 2023, which this
-// mesh cannot hold) while the middle of the face hollows by `CURL_HOLLOW`; once the cells
-// say it breaks the lip falls toward the foot (about 1.5 sqrt(H/g), a third of a second for
-// a knee-high wave) and goes white. When the white it leaves lies a stride behind the crest
-// and the cells' own front is shorter than `CURL_ROLLS_FULL_M`, the front is the roll of
-// froth `tumble_at` draws. `push`: x, lift, z, m; `glass`: how much of the face is still
-// clear water; `lip`: how white the lip's edge is; `thin`: how much of the sun comes through
-// (most at the crest and the lip); `wall`: how much the front is this wave and not yet the
-// roll.
+// height). From `CURL_LIP_FROM` the water just behind the crest is thrown out ahead of it as a
+// lip (by half of `CURL_THROW` wave heights, bent down a little; measured jets land 2 to 3
+// heights ahead, Erinin et al. 2023, which this mesh cannot hold) with a white feathered
+// edge, while the middle of the face hollows by `CURL_HOLLOW`. Once the cells say the wave
+// breaks (white behind its crest) the lip's water comes down the face as a white curtain
+// (about 1.5 sqrt(H/g), a third of a second for a knee-high wave) and the face bellies out
+// by `CURL_FALLS`. When white lies more than a meter behind the crest and the cells' own
+// front is shorter than `CURL_ROLLS_FULL_M`, the front is the roll of froth `tumble_at`
+// draws. (The cells go from ramp to bore in a quarter of a second, 2026-12-08: the lip
+// starts well before that and the roll takes over well after, or the whole curl is over in
+// five frames.) `push`: x, lift, z, m; `glass`: how much of the face is still clear water;
+// `lip`: how white it is (the lip's edge, the curtain); `thin`: how much of the sun comes
+// through (most at the crest and the lip); `wall`: how much the front is this wave and not
+// yet the roll.
 struct Curl {
     push: vec3<f32>,
     glass: f32,
@@ -1478,8 +1482,8 @@ const CURL_PEAK: f32 = 0.3;
 const CURL_LIP_FROM: f32 = 0.09;
 const CURL_LIP_FULL: f32 = 0.2;
 const CURL_THROW: f32 = 1.3;
-// The lip: this much of the water behind the crest, m, bent over by this much at its edge
-// (radians) when it has landed.
+// The lip: this much of the water behind the crest, m; a quarter of `CURL_OVER` is how far
+// its edge bends down (radians).
 const CURL_LIP_M: f32 = 0.45;
 const CURL_OVER: f32 = 1.7;
 const CURL_HOLLOW: f32 = 0.25;
@@ -2788,7 +2792,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         let steep = max(length(ss), in.steep);
         foam += sw.w * smoothstep(STEEP_FROM, STEEP_FULL, steep) * 0.9 + tumbling;
         // A wave curling over is clear water on its face, however steep it stands, and
-        // white only along the edge of its falling lip.
+        // white only along its lip's edge and where the lip's water comes down the face.
         foam = foam * (1.0 - in.curl.x) + in.curl.y * 1.2;
     }
     var color: vec3<f32>;
