@@ -11,6 +11,17 @@
 //! croaks, flaps off low and slow along the water and stands again somewhere else. Mallards
 //! go straight up off the water, circle and come back down onto it; on the water they paddle
 //! about, keep away from the bank someone walks along, and upend to feed.
+//!
+//! Through the day: rooks, gulls and starlings sleep together at a roost (a wood, a reed bed,
+//! the open water) and fly out from it to feed and back to it at dusk, in the last light, and
+//! out again at first light. Rooks gather first in a field short of the roost and go in
+//! together late; starlings wheel over the roost before dropping into it. On these flights
+//! gulls and ducks keep to a V or a slanting line, each bird about a wingspan out and back from
+//! the one ahead (Portugal et al. 2014, Nature 505, on ibises: each sits in the upwash off the
+//! wingtip of the bird in front, about 45 degrees back), and rooks straggle in a loose stream.
+//! Other animals heed birds' alarms: a heron's croak or a flock going up in a fright makes deer,
+//! hares and sheep nearby lift their heads and look (Magrath et al. 2015, Biol. Rev. 90, on
+//! eavesdropping on other kinds' alarm calls).
 
 use engine_core::prelude::*;
 
@@ -41,6 +52,24 @@ pub struct Ways {
     pub swimmer: bool,
     /// What it calls as it goes up ([`engine_world::AnimalCall::call`]).
     pub alarm: Option<&'static str>,
+    /// Sleeps at a communal roost ([`Roost`]), flying there at dusk and out at dawn.
+    pub roosts: bool,
+    /// Gathers short of the roost first, and goes in late (rooks).
+    pub stages: bool,
+    /// How a flock keeps together on a long flight.
+    pub formation: Formation,
+}
+
+/// How a flock keeps together flying somewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Formation {
+    /// A loose flock, wheeling together (starlings).
+    #[default]
+    Flock,
+    /// A loose straggling stream, one behind another (rooks).
+    Stream,
+    /// A V, or a slanting line when it is short (gulls, ducks, geese).
+    Vee,
 }
 
 impl Default for Ways {
@@ -56,6 +85,9 @@ impl Default for Ways {
             wader: false,
             swimmer: false,
             alarm: None,
+            roosts: true,
+            stages: false,
+            formation: Formation::Flock,
         }
     }
 }
@@ -65,6 +97,7 @@ pub fn ways(breed: Option<&str>) -> Ways {
     let d = Ways::default();
     match breed.unwrap_or("") {
         "heron" => Ways {
+            roosts: false,
             sight: 110.0,
             flight: 48.0,
             flies_off: Some((90.0, 90.0)),
@@ -79,6 +112,8 @@ pub fn ways(breed: Option<&str>) -> Ways {
             flight: 22.0,
             swimmer: true,
             alarm: Some("quack"),
+            roosts: false,
+            formation: Formation::Vee,
             ..d
         },
         "gull" => Ways {
@@ -86,21 +121,26 @@ pub fn ways(breed: Option<&str>) -> Ways {
             flight: 17.0,
             cruise: 14.0,
             alarm: Some("kek"),
+            formation: Formation::Vee,
             ..d
         },
         "rook" => Ways {
             sight: 60.0,
             flight: 24.0,
             alarm: Some("caw"),
+            stages: true,
+            formation: Formation::Stream,
             ..d
         },
         "raven" => Ways {
+            roosts: false,
             sight: 70.0,
             flight: 28.0,
             alarm: Some("kronk"),
             ..d
         },
         "grouse" => Ways {
+            roosts: false,
             sight: 40.0,
             flight: 40.0,
             sits_tight: Some(7.0),
@@ -111,11 +151,13 @@ pub fn ways(breed: Option<&str>) -> Ways {
             ..d
         },
         "eagle" => Ways {
+            roosts: false,
             sight: 150.0,
             flight: 70.0,
             ..d
         },
         "vulture" => Ways {
+            roosts: false,
             sight: 120.0,
             flight: 40.0,
             ..d
@@ -141,5 +183,98 @@ pub fn take_off(ways: &Ways, away: Vec3, afloat: bool) -> Vec3 {
         away * 7.0 + Vec3::Y * 3.5
     } else {
         away * 2.0 + Vec3::Y * 6.0
+    }
+}
+
+/// Where a bird sleeps, with its flock, and where it is in its day.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Roost {
+    /// The roost (on the ground there: a wood's floor stands in for its branches).
+    pub at: DVec3,
+    /// Where it fed today, to go back to in the morning.
+    pub feed: Option<DVec3>,
+    pub phase: RoostPhase,
+}
+
+impl Roost {
+    pub fn new(at: DVec3) -> Self {
+        Self {
+            at,
+            feed: None,
+            phase: RoostPhase::Out,
+        }
+    }
+
+    /// Where a staging bird gathers: this far short of the roost toward where it fed.
+    pub fn stage(&self) -> DVec3 {
+        let feed = self.feed.unwrap_or(self.at + DVec3::X);
+        let d = DVec3::new(feed.x - self.at.x, 0.0, feed.z - self.at.z);
+        let len = d.length();
+        if len < 1.0 {
+            return self.at;
+        }
+        self.at + d / len * len.min(STAGE_M)
+    }
+}
+
+/// Where a roosting bird is in its day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoostPhase {
+    /// Out feeding.
+    Out,
+    /// Gathered short of the roost.
+    Staging,
+    /// At the roost, or on its way there.
+    In,
+}
+
+/// Rooks gather this far short of the roost (m).
+pub const STAGE_M: f64 = 90.0;
+/// Height (m) over the ground of a flight to or from the roost.
+pub const COMMUTE_CRUISE_M: f32 = 24.0;
+/// Starlings wheel over the roost this long (s: least, plus up to) before dropping in.
+pub const WHEEL_S: (f32, f32) = (35.0, 40.0);
+/// Each bird of a V sits this far back from the line of the one ahead (radians off its
+/// heading) and this many wingspans out along that slant.
+pub const VEE_ANGLE: f32 = 0.785;
+pub const VEE_GAP_SPANS: f32 = 1.3;
+/// A bird's wingspan (m) at a scale of 1 (a starling's 0.4 m).
+pub const SPAN_M: f32 = 0.42;
+/// Other animals within this distance (m) heed a bird's alarm call, and within this one a
+/// silent bird's going up.
+pub const HEED_CALL_M: f64 = 70.0;
+pub const HEED_SEEN_M: f64 = 30.0;
+/// Having heeded an alarm, it stays wary this long (s), letting threats come only this much
+/// less close (its flight distance this many times longer).
+pub const HEED_WARY_S: f64 = 25.0;
+pub const HEED_WARY: f32 = 1.6;
+
+/// How far through dusk it is (0 at sunset's start, 1 at dark), by the sun's height.
+pub fn dusk(sun_y: f32) -> f32 {
+    let (dark, risen) = (crate::wildlife::DARK_SUN, crate::wildlife::RISEN_SUN);
+    ((risen - sun_y) / (risen - dark)).clamp(0.0, 1.0)
+}
+
+/// Where the `k`th bird behind the leader flies, relative to the leader: (back along its
+/// heading, out to the left; m), for a bird of wingspan `span`, with `jitter` 0..1 its own.
+pub fn slot(formation: Formation, k: usize, span: f32, jitter: f32) -> (f32, f32) {
+    if k == 0 {
+        return (0.0, 0.0);
+    }
+    match formation {
+        Formation::Vee => {
+            let rank = k.div_ceil(2) as f32;
+            let side = if k % 2 == 1 { 1.0 } else { -1.0 };
+            // No V is drawn with a ruler: each bird sits a little in or out of true.
+            let gap = VEE_GAP_SPANS * span * rank * (0.85 + 0.3 * jitter);
+            let angle = VEE_ANGLE + (jitter - 0.5) * 0.25;
+            (gap * angle.cos(), side * gap * angle.sin())
+        }
+        Formation::Stream => {
+            // Straggling: a few lengths back each, wandering a little to either side.
+            let back = k as f32 * span * (5.0 + 4.0 * jitter);
+            (back, (jitter - 0.5) * span * 12.0)
+        }
+        Formation::Flock => (0.0, 0.0),
     }
 }

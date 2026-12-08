@@ -1148,6 +1148,11 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                 None => (at, None),
             };
             let young_now = row.young & (1 << (month - 1)) != 0;
+            // Rooks, gulls and starlings sleep at a roost out of the woods or by the water,
+            // and fly there at dusk.
+            let roost = (row.species == Species::Bird && crate::birds::ways(row.breed).roosts)
+                .then(|| find_roost(&w, at, row.breed, h, &spots, &folds))
+                .flatten();
             for m in 0..n {
                 let hm = hash_u64(h ^ (m as u64 + 7));
                 let r = |salt: u64| (hash_u64(hm ^ salt) >> 40) as f64 / (1u64 << 24) as f64;
@@ -1164,7 +1169,7 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                 }
                 let male = row.male_first && m == 0;
                 let young = young_now && m > 0 && !male && r(3) < 0.4;
-                commands.spawn((
+                let mut one = commands.spawn((
                     Transform::from_translation(p).with_rotation(Quat::from_rotation_y(
                         (r(4) * std::f64::consts::TAU) as f32,
                     )),
@@ -1190,6 +1195,9 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                     },
                     Ambient { cell: k },
                 ));
+                if let Some(r) = roost {
+                    one.insert(crate::birds::Roost::new(r));
+                }
             }
             live += wn;
             kinds[row.species as usize] += wn;
@@ -1314,6 +1322,39 @@ fn drove(
 }
 
 /// What the published fields say about the spot at `p`.
+/// Where a flock of this breed placed at `at` roosts: a wood for rooks and starlings, the
+/// water for gulls (starlings take a reed bed too), a couple of hundred meters off.
+fn find_roost(
+    w: &LifeWorld,
+    at: DVec3,
+    breed: Option<&str>,
+    h: u64,
+    spots: &[(DVec3, SpotKind)],
+    folds: &[DVec3],
+) -> Option<DVec3> {
+    use Habitat::*;
+    let wanted: &[Habitat] = match breed {
+        Some("rook") => &[Broadleaf, Conifer, Edge],
+        Some("gull") => &[Creek],
+        _ => &[Broadleaf, Conifer, Edge, Creek],
+    };
+    let turn = (hash_u64(h ^ 0x2005) >> 40) as f64 / (1u64 << 24) as f64;
+    for far in ROOST_FROM_M {
+        for k in 0..8 {
+            let a = (turn + k as f64 / 8.0) * std::f64::consts::TAU;
+            let mut p = at + DVec3::new(a.cos() * far, 0.0, a.sin() * far);
+            if wanted.contains(&habitat(&look(w, p, spots, folds))) {
+                p.y = w.ground.height(p).unwrap_or(at.y);
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// How far from where a flock feeds it looks for its roost (m).
+const ROOST_FROM_M: [f64; 2] = [150.0, 230.0];
+
 fn look(w: &LifeWorld, p: DVec3, spots: &[(DVec3, SpotKind)], folds: &[DVec3]) -> Spot {
     let at = |p: DVec3| {
         let y = w.ground.height(p).unwrap_or(p.y);

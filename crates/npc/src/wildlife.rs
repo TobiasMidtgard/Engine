@@ -925,6 +925,9 @@ pub struct AnimalMind {
     pub wait_until: f64,
     /// Last time it sensed real danger.
     pub last_danger: f64,
+    /// When it last heeded another kind's alarm (a heron's croak, deer crashing off): wary a
+    /// while after, it lets nothing come as close.
+    pub heeded: Option<f64>,
     /// Loudest noise heard since the last think: (where, how loud relative to distance).
     pub heard: Option<(DVec3, f32)>,
     /// A gunshot heard since the last think, too far off to bolt from: where.
@@ -1049,6 +1052,10 @@ pub struct BirdFlight {
     pub strike_until: f64,
     /// Flushed, it is off to settle here ([`crate::birds::Ways::flies_off`]).
     pub bound: Option<DVec3>,
+    /// That flight is to or from its roost: higher, and in its flock's formation.
+    pub commute: bool,
+    /// Wheeling over the roost until the light goes (starlings).
+    pub wheel: bool,
 }
 
 /// Wildlife tuning.
@@ -1362,6 +1369,8 @@ struct Snap {
     gave_up: Option<f64>,
     /// The fold it is kept in.
     fold: Option<Entity>,
+    /// A bird that calls its alarm as it goes up (heard further off than seen).
+    calls: bool,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1421,6 +1430,7 @@ type AnimalItem<'a> = (
         Option<&'a crate::habitat::Ambient>,
         Option<&'a crate::drove::Drove>,
         Option<&'a mut crate::drove::Droven>,
+        Option<&'a mut crate::birds::Roost>,
     ),
 );
 
@@ -1575,6 +1585,8 @@ pub(crate) fn animal_think(
                 chasing: ago(mind.chase_from),
                 gave_up: ago(mind.gave_up),
                 fold: folded.map(|f| f.0),
+                calls: animal.species == Species::Bird
+                    && crate::birds::ways(animal.breed.as_deref()).alarm.is_some(),
             },
         );
         if let Some(h) = herd {
@@ -1618,7 +1630,7 @@ pub(crate) fn animal_think(
         mut nav,
         bird,
         mut anim,
-        (mut raider, mut denned, mut guard_dog, folded, ambient, drove, mut droven),
+        (mut raider, mut denned, mut guard_dog, folded, ambient, drove, mut droven, mut roost),
     ) in &mut q
     {
         let dt = clock.dt;
@@ -1832,7 +1844,15 @@ pub(crate) fn animal_think(
                     * f
                     * instinct::flight_scale(mind.tier)
                     * calm
-                    * if asleep { 0.6 } else { 1.0 };
+                    * if asleep { 0.6 } else { 1.0 }
+                    * if mind
+                        .heeded
+                        .is_some_and(|at| now - at < crate::birds::HEED_WARY_S)
+                    {
+                        crate::birds::HEED_WARY
+                    } else {
+                        1.0
+                    };
                 // Running flat out from a pack, it doesn't see a wolf lying low in wait ahead
                 // until it is almost on it (though it may smell it).
                 let lying_low = mind.state == AnimalState::Flee
@@ -2030,6 +2050,41 @@ pub(crate) fn animal_think(
                     }
                 }
                 mind.danger = danger;
+            }
+            // Another kind's alarm: a heron croaking as it goes up, a flock of birds going
+            // up in a fright, deer crashing off. It lifts its head toward what they fled.
+            if !matches!(species, Species::Wolf | Species::Fox)
+                && danger < 0.6
+                && !matches!(mind.state, AnimalState::Flee | AnimalState::Flying)
+            {
+                let mine = herd.map(|h| h.0);
+                let heard = snaps
+                    .iter()
+                    .filter(|&(&o, s)| {
+                        o != e
+                            && (mine.is_none() || s.herd != mine)
+                            && !s.dead
+                            && !matches!(s.species, Species::Wolf | Species::Fox)
+                            && matches!(s.state, AnimalState::Flee | AnimalState::Flying)
+                            && s.age < 3.0
+                            && s.sensed
+                            && s.threat_pos.is_some()
+                    })
+                    .map(|(&o, s)| (o, s, s.pos.distance(pos)))
+                    .filter(|(_, s, d)| {
+                        *d < if s.calls {
+                            crate::birds::HEED_CALL_M
+                        } else {
+                            crate::birds::HEED_SEEN_M
+                        }
+                    })
+                    .min_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
+                if let Some((_, s, _)) = heard {
+                    danger = 0.6;
+                    mind.threat_pos = s.threat_pos;
+                    mind.heeded = Some(now);
+                    mind.danger = danger;
+                }
             }
             // A deer keeps track of the wolf running it down.
             if species == Species::Deer {
@@ -2309,6 +2364,7 @@ pub(crate) fn animal_think(
                 now,
                 dt,
                 &w,
+                roost.as_deref_mut(),
             );
             if let Some(mut a) = anim {
                 a.set("flap", b.flap);
@@ -4092,11 +4148,22 @@ fn fly(
     now: f64,
     dt: f32,
     w: &AnimalWorld,
+    mut roost: Option<&mut crate::birds::Roost>,
 ) {
+    use crate::birds::RoostPhase;
     let pos = t.translation;
     let soars = animal.soars;
     let ways = crate::birds::ways(animal.breed.as_deref());
     let floor = w.world.surface_height(pos, pos.y + 0.5, 0.6, &w.ground);
+    // The light: roosting birds go in at dusk and out at dawn.
+    let (hour, sun_y) = w
+        .weather
+        .as_ref()
+        .map_or((10.0, 1.0), |s| (s.time_of_day_h, s.sun_direction.y));
+    let part = day_part(hour, sun_y);
+    let evening = hour.rem_euclid(24.0) >= 12.5 && matches!(part, DayPart::Dusk | DayPart::Night);
+    let morning = !evening && part != DayPart::Night;
+    let dusk = crate::birds::dusk(sun_y);
     // Just put up (by a fright, or its flock going): off the ground or the water.
     if mind.state == AnimalState::Flying && loco.mode != LocomotionMode::Air {
         b.airborne_since = now;
@@ -4122,6 +4189,36 @@ fn fly(
             spot.y = w.world.surface_height(spot, spot.y + 30.0, 40.0, &w.ground);
             spot
         });
+        b.commute = false;
+        b.wheel = false;
+        // To the roost at dusk (rooks to their gathering short of it first), out to feed at
+        // dawn: up together, and on in the flock's formation.
+        if let Some(r) = roost.as_deref_mut() {
+            let to = match r.phase {
+                RoostPhase::Out if evening => {
+                    r.feed = Some(home);
+                    if ways.stages && dusk < STAGE_GO.0 {
+                        r.phase = RoostPhase::Staging;
+                        Some(r.stage())
+                    } else {
+                        r.phase = RoostPhase::In;
+                        Some(r.at)
+                    }
+                }
+                RoostPhase::Staging => {
+                    r.phase = RoostPhase::In;
+                    Some(r.at)
+                }
+                RoostPhase::In if morning => r.feed.inspect(|_| {
+                    r.phase = RoostPhase::Out;
+                }),
+                _ => None,
+            };
+            if let Some(to) = to {
+                b.bound = Some(to);
+                b.commute = true;
+            }
+        }
     }
     match mind.state {
         AnimalState::Perched => {
@@ -4247,6 +4344,22 @@ fn fly(
             if flock_up && mind.contagion_at.is_none() {
                 mind.contagion_at = Some(now + 0.05 + 0.3 * mind.random() as f64);
             }
+            // Its time to go to the roost, or out from it: each bird of a flock in its own
+            // moment, the first lifting the rest.
+            if let Some(r) = roost.as_deref() {
+                let dawn = 1.0 - dusk;
+                let go = match r.phase {
+                    RoostPhase::Out => evening && dusk >= 0.1 + 0.35 * spread(seed, 5),
+                    RoostPhase::Staging => {
+                        (evening || part == DayPart::Night)
+                            && dusk >= STAGE_GO.0 + STAGE_GO.1 * spread(seed, 6)
+                    }
+                    RoostPhase::In => morning && dawn >= 0.2 + 0.4 * spread(seed, 8),
+                };
+                if go && mind.contagion_at.is_none() {
+                    mind.contagion_at = Some(now);
+                }
+            }
             // A soaring bird sits a while, then goes up on its own.
             if soars && now - mind.since > SOAR_SIT_S.0 + spread(seed, 1) as f64 * SOAR_SIT_S.1 {
                 mind.set(AnimalState::Flying, now);
@@ -4305,15 +4418,71 @@ fn fly(
                 let off = flat(to - pos);
                 let dist = off.length();
                 if dist < 14.0 {
-                    b.landing = Some(to);
                     b.bound = None;
                     mind.home = Some(to);
+                    let at_roost = roost
+                        .as_deref()
+                        .is_some_and(|r| r.phase == RoostPhase::In && r.at == to);
+                    if b.commute && at_roost && ways.formation == crate::birds::Formation::Flock {
+                        // Starlings wheel over the roost until the light goes.
+                        b.wheel = true;
+                    } else {
+                        // A flock comes down spread about the spot, not on top of each other.
+                        let mut spot = to;
+                        if b.commute {
+                            let a = spread(seed, 9) * TAU;
+                            let r = 1.5 + 6.0 * spread(seed, 10);
+                            spot += DVec3::new((a.cos() * r) as f64, 0.0, (a.sin() * r) as f64);
+                            spot.y = w.world.surface_height(spot, to.y + 30.0, 40.0, &w.ground);
+                        }
+                        b.landing = Some(spot);
+                    }
                 } else {
-                    let want = off / dist * ways.speed;
+                    let mut want = off / dist * ways.speed;
+                    // In formation: the leader a little slower, so the rest can keep up; each
+                    // of the others in its place off the one ahead.
+                    let formation = ways.formation;
+                    if b.commute && formation != crate::birds::Formation::Flock {
+                        let mut k = 0usize;
+                        let mut lead: Option<&Snap> = None;
+                        for m in mates {
+                            if *m == me {
+                                break;
+                            }
+                            if let Some(s) = snaps.get(m)
+                                && s.state == AnimalState::Flying
+                                && s.pos.distance(pos) < 150.0
+                            {
+                                lead = lead.or(Some(s));
+                                k += 1;
+                            }
+                        }
+                        match lead {
+                            None => want *= 0.85,
+                            Some(l) => {
+                                let lv = flat_v(l.vel);
+                                let fwd = if lv.length() > 1.0 {
+                                    lv.normalize()
+                                } else {
+                                    flat(to - l.pos).normalize_or_zero()
+                                };
+                                let span = crate::birds::SPAN_M * animal.scale;
+                                let (back, out) =
+                                    crate::birds::slot(formation, k, span, spread(seed, 11));
+                                let place = flat(l.pos - pos) - fwd * back + left_of(fwd) * out;
+                                want = (lv + place * 0.9).clamp_length_max(ways.speed * 1.3);
+                            }
+                        }
+                    }
                     acc.x = (want.x - b.velocity.x) * 1.5;
                     acc.z = (want.z - b.velocity.z) * 1.5;
                     let floor_ahead = w.world.surface_height(to, to.y + 30.0, 40.0, &w.ground);
-                    let cruise = floor.max(floor_ahead) + ways.cruise as f64;
+                    let height = if b.commute {
+                        crate::birds::COMMUTE_CRUISE_M.max(ways.cruise)
+                    } else {
+                        ways.cruise
+                    };
+                    let cruise = floor.max(floor_ahead) + height as f64;
                     acc.y = ((cruise - pos.y) as f32 * 1.5 - b.velocity.y).clamp(-6.0, 8.0);
                     if airborne < 0.6 {
                         acc.y += 6.0;
@@ -4325,6 +4494,8 @@ fn fly(
                 let phase = (seed >> 40) as f64 / 1024.0;
                 let (height, swing, wide) = if soars {
                     (SOAR_HEIGHT_M, 12.0, SOAR_RADIUS_M)
+                } else if b.wheel {
+                    (20.0, 7.0, 22.0)
                 } else {
                     (ways.cruise as f64, 4.0, 14.0)
                 };
@@ -4361,7 +4532,13 @@ fn fly(
                 } else {
                     10.0
                 };
-                if airborne > aloft && calm > 8.0 {
+                let down = if b.wheel {
+                    dusk >= WHEEL_DARK && airborne > 15.0
+                } else {
+                    airborne > aloft && calm > 8.0
+                };
+                if down {
+                    b.wheel = false;
                     // Down round home: a duck onto the water, if there is open water there.
                     let mut spot = home;
                     for k in 0..6 {
@@ -4391,7 +4568,11 @@ fn fly(
             acc = acc.clamp_length_max(16.0);
             b.velocity += acc * dt;
             let speed = b.velocity.length();
-            let max = if b.bound.is_some() { ways.speed } else { 11.0 };
+            let max = if b.bound.is_some() {
+                ways.speed * if b.commute { 1.3 } else { 1.0 }
+            } else {
+                11.0
+            };
             let min = if b.landing.is_some() { 0.0 } else { 4.0 };
             if speed > max {
                 b.velocity *= max / speed;
@@ -4434,6 +4615,12 @@ fn fly(
         }
     }
 }
+
+/// A rook flock gathered short of the roost goes in once dusk is this far through (0..1: least,
+/// plus up to); one that leaves later than the least goes straight in.
+pub const STAGE_GO: (f32, f32) = (0.6, 0.2);
+/// Starlings wheeling over the roost drop into it once dusk is this far through.
+pub const WHEEL_DARK: f32 = 0.85;
 
 /// A bird coming in to land starts its landing (the body's `fly` off) this far from its spot.
 pub const LAND_FLARE_M: f64 = 2.5;
@@ -4529,6 +4716,7 @@ mod tests {
             chasing: None,
             gave_up: None,
             fold: None,
+            calls: false,
         }
     }
 
