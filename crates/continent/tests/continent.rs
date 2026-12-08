@@ -719,3 +719,40 @@ fn the_regions_grow_their_woods_up_to_the_roads() {
         "{wooded} of {beside} wooded beside the Tree Road"
     );
 }
+
+#[test]
+fn a_track_leads_along_the_salt_delta_to_the_tally() {
+    // The Tally (a dungeon in the delta) has a way to it, joined to the Salt Spur, and it runs
+    // beside the river for its last kilometers so the delta's banks are seen from it.
+    let c = continent();
+    let track = c.road_by_id("tally_track").expect("the Tally Track");
+    let spur = c.road_by_id("salt_spur").unwrap();
+    let tally = c.place("the_tally").unwrap().at;
+    // (It stops on the flood plain's edge, a stone's throw short of the Tally's door.)
+    let short = track.points.last().unwrap().distance(tally);
+    assert!(
+        short < 200.0,
+        "the track stops {short:.0} m short of the Tally"
+    );
+    let start = track.points[0];
+    assert!(
+        spur.points.iter().any(|p| p.distance(start) < 30.0),
+        "the track leaves the Salt Spur"
+    );
+    let river = c.rivers.iter().find(|r| r.id == "salt_delta").unwrap();
+    let s = engine_continent::lines::arc_lengths(&track.points);
+    let mut beside = 0.0;
+    for k in 1..track.points.len() {
+        let p = track.points[k];
+        let near = river
+            .points
+            .iter()
+            .zip(&river.widths)
+            .any(|(q, w)| q.distance(p) < w * 0.5 + 400.0);
+        if near {
+            beside += s[k] - s[k - 1];
+        }
+        assert!(c.fields(p.x, p.y).water == Water::Land || track.widths[k] == 0.0);
+    }
+    assert!(beside > 2000.0, "beside the river for {beside:.0} m");
+}
