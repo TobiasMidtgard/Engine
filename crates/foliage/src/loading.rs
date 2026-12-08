@@ -35,6 +35,8 @@ pub struct FoliageLoading {
     pub(crate) far_building: usize,
     /// Wild grass chunks being laid out.
     pub(crate) wild_building: usize,
+    /// Wild flora cells being laid out and plants being grown.
+    pub(crate) flora_building: usize,
     /// How long the last frame took on the wall clock (ms), measured by [`measure_frames`].
     pub(crate) last_frame_ms: f32,
 }
@@ -53,6 +55,7 @@ impl Default for FoliageLoading {
             scenery_building: 0,
             far_building: 0,
             wild_building: 0,
+            flora_building: 0,
             last_frame_ms: 0.0,
         }
     }
@@ -80,6 +83,7 @@ impl FoliageLoading {
             && self.scenery_building == 0
             && self.far_building == 0
             && self.wild_building == 0
+            && self.flora_building == 0
     }
 
     /// Milliseconds this frame may spend putting finished builds in place: the play budget,

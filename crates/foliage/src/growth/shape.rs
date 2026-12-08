@@ -235,6 +235,39 @@ pub const LIGHT_TREE: f32 = 0.4;
 /// leaves hide them.
 pub const LIGHT_TWIG_M: f32 = 0.004;
 
+/// Below this detail a plant is far off, a few pixels of it on screen: strips for fronds, a
+/// handful of sides on a body, half the points along a stem.
+pub const DISTANT: f32 = 0.18;
+
+/// Whether a stem `r0` thick at its base is too thin to be seen at `detail` (under a pixel
+/// across from where that detail is drawn).
+pub(super) fn too_thin(r0: f32, detail: f32) -> bool {
+    r0 < if detail < DISTANT {
+        0.005
+    } else if detail < 0.55 {
+        0.002
+    } else {
+        0.0
+    }
+}
+
+/// The points of a stem kept at `detail`, of `n`: all of them near, every other or third one
+/// of a long trailing stem further off, a handful of an upright one from far (the last always).
+pub(super) fn kept_points(n: usize, detail: f32, trailing: bool) -> Vec<usize> {
+    let stride = if detail < DISTANT {
+        if trailing {
+            5
+        } else {
+            n.saturating_sub(1).div_ceil(4).max(1)
+        }
+    } else if detail < 0.55 && trailing && n > 8 {
+        if detail < 0.3 { 3 } else { 2 }
+    } else {
+        1
+    };
+    (0..n).filter(|k| k % stride == 0 || k + 1 == n).collect()
+}
+
 /// Share of a tree's leaves drawn at `detail`: all of them at `LIGHT_TREE` and up, down to 0.3.
 /// Survivors are scaled up so the crown covers as much.
 pub fn light_leaf_keep(detail: f32) -> f32 {
@@ -291,12 +324,48 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
         Some(Node::Tree(tr)) => tr.leaf_sprays,
         _ => 0,
     };
-    let leaf_detail = if is_tree { detail.min(0.25) } else { detail };
+    // A plant of very many leaves or flowers (a climber, a lupin) draws each one plainer: the
+    // eye takes in the mass, not the one leaf.
+    let count_of = |is: &dyn Fn(&Node) -> bool| {
+        sk.organs
+            .iter()
+            .filter(|o| node_of(o).is_some_and(is))
+            .count() as f32
+    };
+    let busy = |limit: f32, count: f32| (limit / count.max(1.0)).sqrt().clamp(0.45, 1.0);
+    let leaf_detail = if is_tree {
+        detail.min(0.25)
+    } else {
+        detail * busy(300.0, count_of(&|n| matches!(n, Node::Leaf(_))))
+    };
+    let flower_detail = detail * busy(36.0, count_of(&|n| matches!(n, Node::Flower(_))));
+    let body_detail = detail * busy(24.0, count_of(&|n| matches!(n, Node::Body(_))));
+    // Far off, a plant of many leaves or flowers (a climber, an umbel) keeps a share of them,
+    // each drawn larger, as a light tree does.
+    let massed = |limit: f32, is: &dyn Fn(&Node) -> bool| {
+        if detail >= 0.55 {
+            return 1.0;
+        }
+        // From the middle distance, three times what is kept from far.
+        let limit = if detail >= 0.3 { limit * 3.0 } else { limit };
+        let count = count_of(is);
+        let limit = if detail < DISTANT { limit * 0.5 } else { limit };
+        if count > limit {
+            (limit / count).max(0.1)
+        } else {
+            1.0
+        }
+    };
     let leaf_keep = if is_tree {
         light_leaf_keep(detail)
+    } else if graph.support.is_some() {
+        // A climber's leaves are all there is to see of it up a trunk: more of them kept.
+        massed(420.0, &|n| matches!(n, Node::Leaf(_)))
     } else {
-        1.0
+        massed(140.0, &|n| matches!(n, Node::Leaf(_)))
     };
+    let flower_keep = massed(60.0, &|n| matches!(n, Node::Flower(_)));
+    let body_keep = massed(60.0, &|n| matches!(n, Node::Body(_)));
 
     let mut grown: Vec<Option<Grown>> = vec![None; n];
     for i in 0..n {
@@ -371,12 +440,29 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
                 };
                 leaf(l, o, age, base, dir, side, lod, &mut out)
             }
-            Some(Node::Flower(f)) => flower(f, o, age, base, dir, side, &mut out),
+            Some(Node::Flower(f)) => flower(
+                f,
+                o,
+                age,
+                base,
+                dir,
+                side,
+                flower_detail,
+                flower_keep,
+                &mut out,
+            ),
             Some(Node::Fruit(f)) => fruit(f, o, age, base, dir, side, &mut out),
             Some(Node::Frond(f)) => organs::frond(f, o, age, base, dir, side, detail, &mut out),
             Some(Node::Body(b)) => {
-                let g = organs::body(b, o, age, base, dir, side, detail, &mut out);
-                grown[i] = Some(g);
+                // Far off, a mass of beads or caps keeps a share of them, each larger.
+                let h =
+                    (o.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f32 / (1u64 << 24) as f32;
+                if h < body_keep {
+                    let mut o = o.clone();
+                    o.scale /= body_keep.sqrt();
+                    let g = organs::body(b, &o, age, base, dir, side, body_detail, &mut out);
+                    grown[i] = Some(g);
+                }
             }
             Some(Node::Head(h)) => organs::head(h, o, age, base, dir, detail, &mut out),
             None => {}
@@ -451,6 +537,10 @@ fn grow_axis(
     }
     // A rosette is a squat crown, not a stem.
     if a.kind == AxisKind::Rosette {
+        // Under its leaves: not seen from far off.
+        if detail < DISTANT {
+            return g;
+        }
         let r = g.radii[0] * 2.5 + 0.004 * o.scale;
         let path = [base - UP * 0.004, base + UP * (0.01 * o.scale * young)];
         let color = rgba(mix3(a.color, a.wood_color, 0.6), 0.3);
@@ -467,12 +557,18 @@ fn grow_axis(
     }
     if g.points.len() >= 2 {
         let r0 = g.radii[0];
+        // Hair-thin stalks are not worth a triangle from far off.
+        if too_thin(r0, detail) {
+            return g;
+        }
         let sides = if r0 > 0.03 {
             10
         } else if r0 > 0.006 {
             7
-        } else {
+        } else if r0 > 0.0012 {
             5
+        } else {
+            3
         };
         let sides = ((sides as f32 * detail).round() as u32).max(3);
         let colors: Vec<Vec4> = ages
@@ -489,9 +585,12 @@ fn grow_axis(
                 rgba(mix3(a.color, a.wood_color, woody), sway)
             })
             .collect();
-        let radii = g.radii.clone();
+        let keep = kept_points(g.points.len(), detail, false);
+        let points: Vec<Vec3> = keep.iter().map(|&k| g.points[k]).collect();
+        let radii: Vec<f32> = keep.iter().map(|&k| g.radii[k]).collect();
+        let colors: Vec<Vec4> = keep.iter().map(|&k| colors[k]).collect();
         stems.tube(
-            &g.points,
+            &points,
             &radii,
             sides,
             1.0,
@@ -679,14 +778,20 @@ fn blade(
     } else {
         0
     };
-    let lobes = if detail >= 0.4 {
+    let lobes = if detail >= 0.55 {
         4 * l.lobes.min(8) as usize
     } else {
         0
     };
-    let rows = ((14.0 * detail * small).round() as usize).max(3) + teeth + lobes;
+    let rows = ((14.0 * detail * small).round() as usize).max(if detail < DISTANT { 2 } else { 3 })
+        + teeth
+        + lobes;
     // Vertices each side of the midrib, plus the midrib (one: a tree's plain far leaves).
-    let cols = if detail < 0.3 { 1usize } else { 2 };
+    let cols = if detail < 0.3 || detail < 0.55 && length < 0.06 {
+        1usize
+    } else {
+        2
+    };
     let side = dir.cross(up).normalize_or(perpendicular(dir));
     let up = side.cross(dir).normalize();
     let half_w = 0.5 * l.width * length;
@@ -868,8 +973,16 @@ fn leaf(
     let sides = if detail >= 0.75 { 4 } else { 3 };
     // A short stalk on a plain leaf is too small to see.
     if lod.spray == 0 && !lod.plain && petiole > 0.002 && (detail >= 0.75 || petiole > 0.012) {
-        out.stems
-            .tube(&path, &radius, sides, 1.0, &|_, _| stalk, None, None);
+        if detail >= 0.55 {
+            out.stems
+                .tube(&path, &radius, sides, 1.0, &|_, _| stalk, None, None);
+        } else if !too_thin(radius[0], detail) {
+            // From the middle distance: one straight piece, base to blade.
+            let ends = [path[0], path[segs]];
+            let radii = [radius[0], radius[segs]];
+            out.stems
+                .tube(&ends, &radii, 3, 1.0, &|_, _| stalk, None, None);
+        }
     }
     let tip = *path.last().unwrap();
     let up = (UP - end_dir * UP.dot(end_dir)).normalize_or(UP);
@@ -902,7 +1015,14 @@ fn leaf(
         LeafKind::Pinnate(n) => blade_len * 0.55 * n as f32,
         _ => 0.0,
     };
+    // From far off a leaf of many leaflets is three of them, each larger.
+    let few = detail < DISTANT && blades.len() > 3;
+    let middle = (blades.len() / 2).max(1) | 1;
     for (k, &(d0, scale, turn)) in blades.iter().enumerate() {
+        if few && k != 0 && k != middle && k != middle + 1 {
+            continue;
+        }
+        let scale = if few { scale * 1.5 } else { scale };
         let d = rotate(d0, up, turn * (0.55 + 0.45 * open)).normalize();
         let start = match l.kind {
             LeafKind::Pinnate(n) if k > 0 => {
@@ -951,7 +1071,7 @@ fn leaf(
             );
         }
     }
-    if rachis > 0.0 {
+    if rachis > 0.0 && detail >= DISTANT {
         out.stems.tube(
             &[tip, tip + end_dir * rachis],
             &[radius[segs] * 0.8, radius[segs] * 0.4],
@@ -981,6 +1101,55 @@ pub(super) fn petal(
     petal_ruffled(
         b, base, dir, up, length, width, cup, pointed, root_color, color, 0.0,
     )
+}
+
+/// [`petal_ruffled`] in fewer triangles: `rows` along it (5 at full detail), two columns.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn petal_light(
+    b: &mut MeshBuilder,
+    base: Vec3,
+    dir: Vec3,
+    up: Vec3,
+    length: f32,
+    width: f32,
+    cup: f32,
+    pointed: bool,
+    root_color: [f32; 3],
+    color: [f32; 3],
+    rows: u32,
+) {
+    if length < 1e-4 {
+        return;
+    }
+    let side = dir.cross(up).normalize_or(perpendicular(dir));
+    let up = side.cross(dir).normalize();
+    let first = b.vertices.len() as u32;
+    for i in 0..=rows {
+        let s = i as f32 / rows as f32;
+        let w = if rows == 1 {
+            // One quad: a wedge, widest at its tip.
+            0.35 + 0.65 * s
+        } else if pointed {
+            (std::f32::consts::PI * s.powf(0.7)).sin()
+        } else {
+            (s * 1.6).min(1.0).powf(0.6) * (1.0 - s.powf(4.0)).max(0.0).sqrt()
+        } * 0.5
+            * width;
+        let mid = base + dir * (s * length) + up * (cup * length * s * s * 0.5);
+        let c = mix3(root_color, color, smoothstep(0.0, 0.45, s));
+        for x in [-1.0f32, 0.0, 1.0] {
+            let pos = mid + side * (x * w) + up * (cup * w * x * x * 0.6);
+            let n = (up - side * (x * cup * 0.8)).normalize();
+            b.vertex(pos, n, Vec2::new(x * 0.5 + 0.5, s), rgba(c, 1.0));
+        }
+    }
+    for i in 0..rows {
+        for c in 0..2u32 {
+            let a = first + i * 3 + c;
+            b.tri(a, a + 1, a + 4);
+            b.tri(a, a + 4, a + 3);
+        }
+    }
 }
 
 /// [`petal`] with its edges waved by `ruffle` (0 smooth .. 1 a poppy's crumpled silk).
@@ -1038,11 +1207,22 @@ pub(super) fn petal_ruffled(
 
 /// A small ball (flower centers, stamen tips).
 pub(super) fn ball(b: &mut MeshBuilder, center: Vec3, r: f32, color: Vec4) {
+    ball_of(b, center, r, color, 4, 6)
+}
+
+/// [`ball`] of `rings` by `sides` (2 by 4: an octahedron, for grains).
+pub(super) fn ball_of(
+    b: &mut MeshBuilder,
+    center: Vec3,
+    r: f32,
+    color: Vec4,
+    rings: u32,
+    sides: u32,
+) {
     if r < 1e-5 {
         return;
     }
     let first = b.vertices.len() as u32;
-    let (rings, sides) = (4u32, 6u32);
     for i in 0..=rings {
         let phi = std::f32::consts::PI * i as f32 / rings as f32;
         for k in 0..=sides {
@@ -1081,6 +1261,22 @@ pub(super) fn sepals(
     color: [f32; 3],
     seed: u64,
 ) {
+    sepals_of(b, base, face, count, length, spread, color, seed, 5)
+}
+
+/// [`sepals`] with `rows` along each (5 at full detail; fewer: lighter).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn sepals_of(
+    b: &mut MeshBuilder,
+    base: Vec3,
+    face: Vec3,
+    count: u32,
+    length: f32,
+    spread: f32,
+    color: [f32; 3],
+    seed: u64,
+    rows: u32,
+) {
     let side0 = perpendicular(face);
     let mut rng = Rng::new(seed);
     for k in 0..count {
@@ -1088,18 +1284,24 @@ pub(super) fn sepals(
         let out = rotate(side0, face, roll);
         let d = (face * spread.cos() + out * spread.sin()).normalize();
         let up = face;
-        petal(
-            b,
-            base,
-            d,
-            up,
-            length * rng.range(0.85, 1.1),
-            length * 0.42,
-            0.15,
-            true,
-            color,
-            color,
-        );
+        let len = length * rng.range(0.85, 1.1);
+        if rows >= 5 {
+            petal(b, base, d, up, len, length * 0.42, 0.15, true, color, color);
+        } else {
+            petal_light(
+                b,
+                base,
+                d,
+                up,
+                len,
+                length * 0.42,
+                0.15,
+                true,
+                color,
+                color,
+                rows,
+            );
+        }
     }
 }
 
@@ -1117,14 +1319,21 @@ fn corolla(
     spread: f32,
     root_color: [f32; 3],
     color: [f32; 3],
+    detail: f32,
 ) {
     if length < 1e-4 {
         return;
     }
     let side1 = face.cross(side0);
     let lobes = f.petals.max(3);
-    let cols = lobes * 4;
-    let rows = 7u32;
+    // Up close every lobe is rounded; further off a lobe is a point and a notch.
+    let (cols, rows) = if detail >= 0.75 {
+        (lobes * 4, 7u32)
+    } else if detail >= 0.55 {
+        (lobes * 2, 4)
+    } else {
+        (lobes * 2, 3)
+    };
     let tube = f.tube.clamp(0.05, 0.95);
     let (r0, throat) = (0.12 * width, f.throat.max(0.05) * width);
     let first = b.vertices.len() as u32;
@@ -1149,8 +1358,15 @@ fn corolla(
             };
             let p = base + face * along + radial * r;
             let c = mix3(root_color, color, smoothstep(0.0, 0.5, v));
-            // Lit from outside; the material is two-sided.
-            let n = (radial + face * 0.2).normalize();
+            // The outer side's normal (the material is two-sided): out from the tube, and
+            // turned under the limb where it flares open.
+            let n = if v <= tube {
+                (radial + face * 0.2).normalize()
+            } else {
+                let q = (v - tube) / (1.0 - tube);
+                let flare = spread * smoothstep(0.0, 0.5, q);
+                (radial * flare.cos() - face * flare.sin() + face * 0.2).normalize_or(radial)
+            };
             b.vertex(p, n, Vec2::new(k as f32 / cols as f32, v), rgba(c, 1.0));
         }
     }
@@ -1158,8 +1374,9 @@ fn corolla(
         for k in 0..cols {
             let a = first + i * (cols + 1) + k;
             let c = a + cols + 1;
-            b.tri(a, c, a + 1);
-            b.tri(a + 1, c, c + 1);
+            // Wound so the outer side is the front, where the normals point.
+            b.tri(a, a + 1, c);
+            b.tri(a + 1, c + 1, c);
         }
     }
 }
@@ -1172,11 +1389,20 @@ fn flower(
     base: Vec3,
     dir: Vec3,
     _side: Vec3,
+    detail: f32,
+    keep: f32,
     out: &mut GrownMeshes,
 ) {
     let bud = hermite(age / f.bud_days.max(0.1));
     if bud < 0.01 {
         return;
+    }
+    // Far off, a mass of flowers keeps a share of them (the same ones), each larger.
+    if keep < 1.0 {
+        let h = (o.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f32 / (1u64 << 24) as f32;
+        if h >= keep {
+            return;
+        }
     }
     let open = hermite((age - f.bud_days) / f.open_days.max(0.1));
     // Petals wither in the last day before they drop.
@@ -1185,35 +1411,79 @@ fn flower(
         f.bloom_days,
         age - f.bud_days - f.open_days,
     );
-    let s = o.scale;
+    let s = o.scale / keep.clamp(0.05, 1.0).sqrt();
     let face = facing(dir, 0.15 * (1.0 - open) + 0.95 * f.nod);
     let (pl, pw) = (
         f.petal_m.0 * s * (0.35 + 0.65 * bud),
         f.petal_m.1 * s * (0.35 + 0.65 * bud),
-    );
-    // Sepals: hold the bud closed, then fold back.
-    let sepal_spread = 0.25 + (1.45 - 1.1 * f.tube.min(1.0)) * open;
-    sepals(
-        &mut out.leaves,
-        base,
-        face,
-        f.sepals.max(3),
-        pl * 0.75 * (1.0 - 0.5 * f.tube.min(1.0)),
-        sepal_spread,
-        f.sepal_color,
-        o.seed,
     );
     // Petals: tucked into the bud (greenish-white), then opening out flat-ish.
     let spread = 0.12 + (1.25 - 0.3 * f.cup) * open - 0.3 * wilt;
     let petal_color = mix3([0.55, 0.62, 0.40], f.petal_color, smoothstep(0.4, 1.0, bud));
     let petal_color = mix3(petal_color, [0.55, 0.48, 0.38], wilt * 0.6);
     let side0 = perpendicular(face);
+    let root_color = mix3(f.petal_color, f.center_color, 0.25);
+    // Far off, or a grain of a flower in a mass of them (an umbel's, a panicle's): a few
+    // triangles, a funnel for a bell and a fan for the rest.
+    if detail < 0.3 || pl < 0.0045 {
+        let petals = if f.glow {
+            &mut out.glow
+        } else {
+            &mut out.petals
+        };
+        let (c0, c1) = (rgba(root_color, 1.0), rgba(petal_color, 1.0));
+        let hub = petals.vertex(base, face, Vec2::ZERO, c0);
+        if f.tube > 0.0 {
+            let mouth = base + face * (pl * (0.5 + 0.4 * open));
+            let r = pw * (0.3 + 0.5 * open);
+            let ring: Vec<u32> = (0..4)
+                .map(|k| {
+                    let out_k = rotate(side0, face, k as f32 * std::f32::consts::FRAC_PI_2);
+                    petals.vertex(mouth + out_k * r, out_k, Vec2::ZERO, c1)
+                })
+                .collect();
+            for k in 0..4 {
+                petals.tri(hub, ring[k], ring[(k + 1) % 4]);
+            }
+        } else {
+            let n = (f.petals.max(1) * f.whorls.max(1)).min(6);
+            for k in 0..n {
+                let outward = rotate(
+                    side0,
+                    face,
+                    (k as f32 + 0.5) / n as f32 * std::f32::consts::TAU,
+                );
+                let d = (face * spread.cos() + outward * spread.sin()).normalize();
+                let across = face.cross(outward).normalize_or(side0) * (pw * 0.45);
+                let tip = base + d * pl;
+                let a = petals.vertex(tip - across, face, Vec2::ZERO, c1);
+                let b = petals.vertex(tip + across, face, Vec2::ZERO, c1);
+                petals.tri(hub, a, b);
+            }
+        }
+        return;
+    }
+    // Full detail up close on flowers big enough to show it; otherwise lighter petals, a
+    // plain center and no stamens.
+    let full = detail >= 0.75 && pl >= 0.008;
+    // Sepals: hold the bud closed, then fold back.
+    let sepal_spread = 0.25 + (1.45 - 1.1 * f.tube.min(1.0)) * open;
+    sepals_of(
+        &mut out.leaves,
+        base,
+        face,
+        if full { f.sepals.max(3) } else { 3 },
+        pl * 0.75 * (1.0 - 0.5 * f.tube.min(1.0)),
+        sepal_spread,
+        f.sepal_color,
+        o.seed,
+        if full { 5 } else { 2 },
+    );
     let petals = if f.glow {
         &mut out.glow
     } else {
         &mut out.petals
     };
-    let root_color = mix3(f.petal_color, f.center_color, 0.25);
     if f.tube > 0.0 {
         corolla(
             petals,
@@ -1226,6 +1496,7 @@ fn flower(
             spread,
             root_color,
             petal_color,
+            detail,
         );
     } else {
         // The lowest petal is the lip.
@@ -1255,36 +1526,67 @@ fn flower(
                 } else {
                     1.0 - 0.3 * f.lip.min(1.0)
                 };
-                petal_ruffled(
-                    petals,
-                    base + face * ((0.001 + 0.0015 * inner) * s),
-                    d,
-                    face,
-                    len * lip,
-                    wid * lip.max(1.0),
-                    f.cup * (0.4 + 0.6 * open),
-                    false,
-                    root_color,
-                    petal_color,
-                    f.ruffle,
-                );
+                let at = base + face * ((0.001 + 0.0015 * inner) * s);
+                let cup = f.cup * (0.4 + 0.6 * open);
+                if full || f.ruffle > 0.0 {
+                    petal_ruffled(
+                        petals,
+                        at,
+                        d,
+                        face,
+                        len * lip,
+                        wid * lip.max(1.0),
+                        cup,
+                        false,
+                        root_color,
+                        petal_color,
+                        f.ruffle,
+                    );
+                } else {
+                    petal_light(
+                        petals,
+                        at,
+                        d,
+                        face,
+                        len * lip,
+                        wid * lip.max(1.0),
+                        cup,
+                        false,
+                        root_color,
+                        petal_color,
+                        if detail >= 0.55 { 3 } else { 2 },
+                    );
+                }
             }
         }
     }
     // The center: a dome of pistils ringed by stamens, once open.
     if open > 0.05 {
         let c = rgba(f.center_color, 1.0);
+        // Sized to the flower (a strawberry's 11 mm petals: the sizes as written).
+        let k = s * (f.petal_m.0 / 0.011).clamp(0.4, 4.0);
+        if !full {
+            ball_of(
+                &mut out.petals,
+                base + face * (0.002 * k),
+                0.0035 * k * open,
+                c,
+                2,
+                4,
+            );
+            return;
+        }
         ball(
             &mut out.petals,
-            base + face * (0.002 * s),
-            0.0035 * s * open,
+            base + face * (0.002 * k),
+            0.0035 * k * open,
             c,
         );
         let anther = rgba([0.85, 0.65, 0.05], 1.0);
-        for k in 0..f.stamens {
-            let roll = k as f32 / f.stamens.max(1) as f32 * std::f32::consts::TAU;
-            let p = base + face * (0.003 * s) + rotate(side0, face, roll) * (0.0048 * s * open);
-            ball(&mut out.petals, p, 0.0009 * s * open, anther);
+        for j in 0..f.stamens {
+            let roll = j as f32 / f.stamens.max(1) as f32 * std::f32::consts::TAU;
+            let p = base + face * (0.003 * k) + rotate(side0, face, roll) * (0.0048 * k * open);
+            ball_of(&mut out.petals, p, 0.0009 * k * open, anther, 2, 4);
         }
     }
 }

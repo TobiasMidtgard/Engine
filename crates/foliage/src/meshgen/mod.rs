@@ -301,13 +301,20 @@ impl MeshBuilder {
         color: &dyn Fn(f32) -> Vec4,
         flip: bool,
     ) {
-        const RINGS: [f32; 6] = [0.0, 0.18, 0.4, 0.62, 0.86, 1.0];
+        // A stalk's or twig's end is too small to show growth rings: a plain fan.
+        const FAN: [f32; 2] = [0.0, 1.0];
+        const SAWN: [f32; 6] = [0.0, 0.18, 0.4, 0.62, 0.86, 1.0];
+        let rings: &[f32] = if rim.iter().all(|&r| r < 0.012) {
+            &FAN
+        } else {
+            &SAWN
+        };
         let [cu, cv] = layout::CUT_CENTER;
         let [ru, rv] = layout::CUT_RADIUS;
         let sides = around.len() as u32;
         let c = self.vertex(center, normal, Vec2::new(cu, cv), color(0.0));
         let mut prev: Vec<u32> = Vec::new();
-        for (ri, &r) in RINGS.iter().enumerate().skip(1) {
+        for (ri, &r) in rings.iter().enumerate().skip(1) {
             let ring: Vec<u32> = around
                 .iter()
                 .zip(rim)

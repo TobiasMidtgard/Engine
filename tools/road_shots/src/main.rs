@@ -6,6 +6,9 @@
 //! cargo run --release -p road_shots -- [out_dir] [WxH] [names…]
 //! cargo run --release -p road_shots -- --list      # the regions each road runs through
 //! cargo run --release -p road_shots -- out --off   # without the biome map: as before biomes
+//! cargo run --release -p road_shots -- out --no-flora   # without the wild flora
+//! cargo run --release -p road_shots -- out --low        # from knee height, at the verge
+//! cargo run --release -p road_shots -- out --alien=M --dusk   # another world's flora
 //! ```
 //!
 //! The planet is the showcase's Earth with the continent as its hand-made ground, as in
@@ -28,6 +31,7 @@ const RADIUS: f64 = 6_371_000.0;
 
 /// A view on a road: `along` meters from its start, the eye `side` meters to its right and
 /// `up` over the ground, looking `ahead` meters on along it, turned `turn` degrees right.
+#[derive(Clone, Copy)]
 struct View {
     name: &'static str,
     road: &'static str,
@@ -134,6 +138,32 @@ fn main() {
     std::fs::create_dir_all(&out).expect("output folder");
     let off = raw.iter().any(|a| a == "--off");
     let mut app = setup(&c, size, off);
+    {
+        let mut flora = app.world.resource_mut::<engine_foliage::flora::WildFlora>();
+        flora.enabled = !raw.iter().any(|a| a == "--no-flora");
+        // Laid out and grown in the frame, so the shot waits for all of it.
+        flora.background = false;
+        flora.cells_per_frame = 64;
+        if let Some(star) = raw.iter().find_map(|a| a.strip_prefix("--alien")) {
+            use engine_foliage::flora::{AlienWorld, Star};
+            flora.alien = Some(AlienWorld {
+                star: match star.trim_start_matches('=') {
+                    "F" => Star::F,
+                    "G" => Star::G,
+                    "M" => Star::M,
+                    _ => Star::K,
+                },
+                dusk: if raw.iter().any(|a| a == "--dusk") {
+                    1.0
+                } else {
+                    0.5
+                },
+                ..AlienWorld::default()
+            });
+        }
+    }
+    let low = raw.iter().any(|a| a == "--low");
+    let dusk = raw.iter().any(|a| a == "--dusk");
     if app.world.get_resource::<RenderDisabled>().is_some() {
         eprintln!("rendering disabled");
         return;
@@ -142,7 +172,19 @@ fn main() {
         if !only.is_empty() && !only.contains(&v.name) {
             continue;
         }
-        shoot(&mut app, &c, v, &out);
+        if low {
+            // From knee height on the verge, looking along it: the plants at your feet.
+            let near = View {
+                side: 5.0,
+                up: 0.75,
+                ahead: 14.0,
+                turn: 24.0,
+                ..*v
+            };
+            shoot(&mut app, &c, &near, &out, dusk);
+        } else {
+            shoot(&mut app, &c, v, &out, dusk);
+        }
     }
 }
 
@@ -237,7 +279,7 @@ fn setup(c: &Arc<Continent>, size: (u32, u32), off: bool) -> App {
     app
 }
 
-fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path) {
+fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
     let started = std::time::Instant::now();
     let road = c.road_by_id(v.road).expect("road");
     let along = if v.along > 0.0 {
@@ -304,8 +346,27 @@ fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path) {
         std::thread::sleep(std::time::Duration::from_millis(100));
         app.update();
     }
+    if dusk {
+        // The sun on the horizon: what glows, shows.
+        let to_sun = Vec3::new(-0.7, 0.1, 0.5).normalize();
+        app.world.resource_mut::<WeatherState>().sun_direction = to_sun;
+        let mut suns = app.world.query::<(&mut Transform, &mut DirectionalLight)>();
+        for (mut t, mut light) in suns.iter_mut(&mut app.world) {
+            let mut sun = Transform::default();
+            sun.look_to(-to_sun, Vec3::Y);
+            *t = sun;
+            light.illuminance = 60.0;
+        }
+    }
     // Let streamed trees fade in and the exposure settle.
     app.update_n(40);
+    {
+        let flora = app.world.resource::<engine_foliage::flora::FloraState>();
+        eprintln!(
+            "{}: wild flora {} plants ({} climbers on trunks), {} triangles, near/middle/far {:?}",
+            v.name, flora.plants, flora.climbers, flora.triangles, flora.by_lod
+        );
+    }
     let mut wild = app.world.query::<(
         &engine_foliage::WildChunk,
         &engine_render::grass::GrassField,

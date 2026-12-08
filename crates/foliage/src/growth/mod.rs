@@ -556,7 +556,7 @@ pub fn calendar_age(age: f32, day: f32, flush: f32) -> f32 {
 }
 
 /// Parts a growing plant is drawn in: stems, leaves, petals, fruit, and leaf sprays.
-const PARTS: usize = 6;
+pub(crate) const PARTS: usize = 6;
 
 /// Engine meshes from what [`grow_meshes`] built (none for an empty part).
 pub struct PlantParts {
@@ -616,7 +616,10 @@ pub struct GrowthMaterials {
 }
 
 impl GrowthMaterials {
-    fn new(materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>) -> Self {
+    pub(crate) fn new(
+        materials: &mut Assets<StandardMaterial>,
+        images: &mut Assets<Image>,
+    ) -> Self {
         let leaf = crate::meshgen::small_textures::grown_leaf(512, 9);
         let white = |r: f32| {
             let mut m = StandardMaterial::color(1.0, 1.0, 1.0).with_roughness(r);

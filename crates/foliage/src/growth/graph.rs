@@ -613,6 +613,12 @@ pub struct Body {
     pub twist: f32,
     /// Leans over as it rises, radians at the top.
     pub lean: f32,
+    /// Turns up as it rises, however it left its parent (0: straight on; 1: upright at its
+    /// top): a mushroom's stalk curving so its cap sits level.
+    pub upright: f32,
+    /// How soon it makes that turn: 0 over its whole length, 1 in an elbow near its base (a
+    /// cactus arm).
+    pub elbow: f32,
     /// Hollow, open at the top (pitchers, tubes, cups): the inside is drawn too.
     pub open: bool,
     /// Gills pleated into the outline from its start up to this share of it (a cap's
@@ -657,6 +663,8 @@ impl Default for Body {
             rib_depth: 0.0,
             twist: 0.0,
             lean: 0.0,
+            upright: 0.0,
+            elbow: 0.0,
             open: false,
             gills: 0,
             gill_to: 0.0,
@@ -704,6 +712,8 @@ pub struct Head {
     pub ray_color: [f32; 3],
     /// How far the rays turn back (0 flat .. 1 swept down like a coneflower).
     pub ray_droop: f32,
+    /// How far a heavy head turns to face the morning sun instead of the sky (a sunflower: 1).
+    pub tilt: f32,
     pub bracts: u32,
     pub bract_color: [f32; 3],
     pub bud_days: f32,
@@ -728,6 +738,7 @@ impl Default for Head {
             ray_m: (0.016, 0.005),
             ray_color: [0.9, 0.9, 0.86],
             ray_droop: 0.0,
+            tilt: 0.0,
             bracts: 13,
             bract_color: [0.1, 0.22, 0.05],
             bud_days: 12.0,

@@ -9,6 +9,7 @@ pub mod demo;
 pub mod ecology;
 pub mod far_woods;
 pub mod felling;
+pub mod flora;
 pub mod grass;
 pub mod grass_wear;
 pub mod growth;
@@ -97,6 +98,8 @@ impl Plugin for FoliagePlugin {
             .init_resource::<near_woods::NearWoodsState>()
             .init_resource::<WildGrass>()
             .init_resource::<wilds::WildState>()
+            .init_resource::<flora::WildFlora>()
+            .init_resource::<flora::FloraState>()
             .init_resource::<hand_felling::HandFelling>()
             .init_resource::<hand_felling::ChoppedSpots>()
             .shift_resource::<hand_felling::ChoppedSpots>()
@@ -248,6 +251,7 @@ impl Plugin for FoliagePlugin {
                     far_woods::follow_world_shift,
                     near_woods::follow_world_shift,
                     wilds::follow_world_shift,
+                    flora::scatter::follow_world_shift,
                 )
                     .in_set(engine_world::WorldShiftSet::Apply),
             )
@@ -269,7 +273,10 @@ impl Plugin for FoliagePlugin {
                         .after(grass_wear::wear_grass)
                         .run_if(resource_exists::<engine_world::GroundCover>)
                         .run_if(resource_exists::<engine_world::FocusPoints>),
-                    (wilds::stream_wild_grass, wilds::follow_season).chain(),
+                    (
+                        (wilds::stream_wild_grass, wilds::follow_season).chain(),
+                        flora::scatter::stream_wild_flora,
+                    ),
                     felling::remove_orphan_colliders,
                     ecology::drop_unloaded_regions,
                     scenery::drop_unloaded_covers,

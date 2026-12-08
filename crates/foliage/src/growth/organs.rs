@@ -8,12 +8,12 @@
 //! sunflower head: floret `n` at `n x 137.5` degrees, `r = c sqrt(n)`); Luft's ivy generator
 //! and Hädrich et al. 2017 (climbers: grow, cling to the surface, fall away past it).
 
-use engine_core::math::{Rng, Vec2, Vec3, Vec4, smoothstep};
+use engine_core::math::{Quat, Rng, Vec2, Vec3, Vec4, smoothstep};
 
 use super::develop::Organ;
 use super::graph::{Axis, AxisKind, BODY_LEVELS, Body, Frond, Head, Support};
 use super::shape::{
-    Grown, GrownMeshes, UP, ball, facing, hermite, mix3, perpendicular, petal, rgba, rotate, sepals,
+    Grown, GrownMeshes, UP, facing, hermite, mix3, perpendicular, petal, rgba, rotate,
 };
 use crate::meshgen::MeshBuilder;
 
@@ -46,21 +46,74 @@ fn lobed_strip(
     droop: f32,
     color: [f32; 3],
     sway: (f32, f32),
+    plain: bool,
+    round: bool,
 ) {
     if length < 1e-4 {
         return;
     }
     // Rows: a valley and a peak for each lobe, or a few along a plain strip.
     let rows = if lobes > 0 { 2 * lobes } else { 3 };
+    if plain {
+        // From the middle distance: a kite of two triangles.
+        let first = b.vertices.len() as u32;
+        let w = half(0.3);
+        let at = |s: f32, x: f32, b: &mut MeshBuilder| {
+            let p =
+                base + dir * (s * length) - normal * (droop * length * s * s) + across * (x * w);
+            let a = sway.0 + (sway.1 - sway.0) * s;
+            let shade = 0.8 + 0.25 * x.abs();
+            b.vertex(
+                p,
+                (normal - across * (x * 0.3)).normalize_or(normal),
+                Vec2::new(x * 0.5 + 0.5, 1.0 - s),
+                Vec4::new(color[0] * shade, color[1] * shade, color[2] * shade, a),
+            );
+        };
+        at(0.0, 0.0, b);
+        at(0.3, -1.0, b);
+        at(0.3, 1.0, b);
+        at(1.0, 0.0, b);
+        b.tri(first, first + 2, first + 1);
+        b.tri(first + 1, first + 2, first + 3);
+        return;
+    }
+    // Up close each lobe is rounded: out of the notch, along its side, and round its end
+    // (four rows a lobe; from further off a notch and a point, two).
+    const ROUND: [(f32, f32, f32); 4] = [
+        (0.0, 0.0, 0.0),
+        (0.2, 0.93, 0.1),
+        (0.55, 1.0, 0.2),
+        (0.88, 0.8, 0.15),
+    ];
+    let per = if lobes == 0 {
+        1
+    } else if round {
+        4
+    } else {
+        2
+    };
+    let rows = if lobes > 0 { per * lobes } else { rows };
     let first = b.vertices.len() as u32;
     for i in 0..=rows {
-        let s = i as f32 / rows as f32;
-        let peak = lobes > 0 && i % 2 == 1;
-        let w = half(s) * if lobes > 0 && !peak { 1.0 - depth } else { 1.0 };
-        // The midrib droops toward its tip; a lobe's peak sits a little ahead of its base.
+        // Where along the strip, how wide (1: full, 0: in the notch), and how far the edge
+        // leads the midrib, in lobe lengths.
+        let (s, full, lead) = if lobes == 0 {
+            (i as f32 / rows as f32, 1.0, 0.0)
+        } else if round {
+            let (u, full, lead) = ROUND[(i % 4) as usize];
+            (((i / 4) as f32 + u) / lobes as f32, full, lead)
+        } else if i % 2 == 1 {
+            (i as f32 / rows as f32, 1.0, 0.175)
+        } else {
+            (i as f32 / rows as f32, 0.0, 0.0)
+        };
+        let s = s.min(1.0);
+        let w = half(s) * (1.0 - depth * (1.0 - full));
+        // The midrib droops toward its tip; a lobe's end sits a little ahead of its base.
         let mid = base + dir * (s * length) - normal * (droop * length * s * s);
-        let lead = if peak {
-            0.35 * length / rows as f32
+        let lead = if lobes > 0 {
+            lead * length / lobes as f32
         } else {
             0.0
         };
@@ -126,7 +179,9 @@ pub(super) fn frond(
     // when old); beyond the unrolled part it coils back on itself, upper side in.
     let flat = Vec3::new(dir.x, 0.0, dir.z).normalize_or(side);
     let lateral = UP.cross(flat).normalize_or(perpendicular(flat));
-    let segs = ((26.0 * detail).round() as usize).clamp(6, 26);
+    // From far off (`DISTANT`) a frond is a short strip and nothing else.
+    let distant = detail < super::shape::DISTANT;
+    let segs = ((26.0 * detail).round() as usize).clamp(if distant { 4 } else { 6 }, 26);
     let arch = f.arch * (1.0 + 0.5 * old);
     let seg = length / segs as f32;
     let mut path = vec![base];
@@ -165,19 +220,22 @@ pub(super) fn frond(
         &mut out.stems
     };
     let sides = if detail >= 0.75 { 5 } else { 3 };
-    stalk.tube(
-        &path,
-        &radii,
-        sides,
-        1.0,
-        &|k, _| {
-            let s = k as f32 / segs as f32;
-            // Green toward the tip, still at the base.
-            rgba(mix3(stipe_color, color, smoothstep(0.1, 0.8, s)), s)
-        },
-        None,
-        None,
-    );
+    // The stalk under a far frond's blade is not seen (a tall bare one still is).
+    if !distant || f.stipe > 0.3 && r0 > 0.004 {
+        stalk.tube(
+            &path,
+            &radii,
+            sides,
+            1.0,
+            &|k, _| {
+                let s = k as f32 / segs as f32;
+                // Green toward the tip, still at the base.
+                rgba(mix3(stipe_color, color, smoothstep(0.1, 0.8, s)), s)
+            },
+            None,
+            None,
+        );
+    }
     if coil_at < 1 {
         return;
     }
@@ -200,14 +258,29 @@ pub(super) fn frond(
     let widest = f.widest.clamp(0.08, 0.9);
     let power = 0.5f32.ln() / widest.ln();
     // The blade's half width at `t` (0..1) along it.
-    let shape = |t: f32| (PI * t.clamp(0.0, 1.0).powf(power)).sin().max(0.0);
+    // A divided frond's lowest pinnae are still half the longest: it does not start at nothing.
+    let from = if f.division > 0 { 0.16 } else { 0.0 };
+    let shape = |t: f32| {
+        (PI * (from + (1.0 - from) * t.clamp(0.0, 1.0)).powf(power))
+            .sin()
+            .max(0.0)
+    };
     let half_w = 0.5 * f.width * blade_len;
     // The frond's upper side.
     let face_of = |tangent: Vec3| lateral.cross(tangent).normalize_or(UP);
 
     // Far off, or a strap fern: the blade as one strip along the rachis.
     if f.division == 0 || detail < 0.22 {
-        let rows = ((open.len() - 1) * 2).max(4);
+        let rows = if distant {
+            // A herb's small leaf: two rows; a fern's frond keeps its arch.
+            if open_len < 0.3 {
+                2
+            } else {
+                (open.len() - 1).max(2)
+            }
+        } else {
+            ((open.len() - 1) * 2).max(4)
+        };
         let first = leaves.vertices.len() as u32;
         let wavy = if f.division == 0 { 0.06 } else { 0.0 };
         for i in 0..=rows {
@@ -215,7 +288,7 @@ pub(super) fn frond(
             let (p, tangent) = along(&open, dist / open_len);
             let t = (dist - stipe) / blade_len;
             // Pinnae drawn as teeth on the strip's edge.
-            let tooth = if f.division > 0 && i % 2 == 1 {
+            let tooth = if f.division > 0 && i % 2 == 1 && !distant {
                 0.55
             } else {
                 1.0
@@ -223,7 +296,13 @@ pub(super) fn frond(
             let w = half_w * shape(t) * tooth;
             let n = face_of(tangent);
             let wave = wavy * half_w * (t * 23.0).sin();
-            for x in [-1.0f32, 0.0, 1.0] {
+            // Far off: no midrib column, the strip is flat across.
+            let across: &[f32] = if distant {
+                &[-1.0, 1.0]
+            } else {
+                &[-1.0, 0.0, 1.0]
+            };
+            for &x in across {
                 let shade = 0.82 + 0.2 * x.abs();
                 leaves.vertex(
                     p + lateral * (x * w) + n * (wave * x.abs() + 0.12 * w * x * x),
@@ -238,25 +317,31 @@ pub(super) fn frond(
                 );
             }
         }
+        let per = if distant { 2u32 } else { 3 };
         for i in 0..rows as u32 {
-            for c in 0..2u32 {
-                let a = first + i * 3 + c;
-                leaves.tri(a, a + 1, a + 4);
-                leaves.tri(a, a + 4, a + 3);
+            for c in 0..per - 1 {
+                let a = first + i * per + c;
+                leaves.tri(a, a + 1, a + per + 1);
+                leaves.tri(a, a + per + 1, a + per);
             }
         }
         return;
     }
 
-    let pairs = f.pinnae.max(2);
+    // Fewer, wider pinnae from the middle distance.
+    let thin = if detail >= 0.55 { 1.0 } else { 0.6 };
+    let pairs = ((f.pinnae as f32 * thin).round() as u32).max(2);
     // Fewer pinnules on a pinna when seen from further off.
     let lobes_full = match f.division {
         1 => 0,
-        2 => 6,
-        _ => 9,
+        2 => 8,
+        _ => 10,
     };
     let lobes = if detail >= 0.9 {
         lobes_full
+    } else if detail >= 0.75 {
+        // Rounded, so fewer of them cost as much.
+        lobes_full / 2
     } else if detail >= 0.55 {
         lobes_full * 2 / 3
     } else if detail >= 0.4 {
@@ -264,7 +349,11 @@ pub(super) fn frond(
     } else {
         0
     };
-    let depth = if f.division >= 2 { 0.82 } else { 0.0 };
+    let depth = match f.division {
+        0 | 1 => 0.0,
+        2 => 0.62,
+        _ => 0.8,
+    };
     for i in 0..pairs {
         let t = (i as f32 + 0.5) / pairs as f32;
         let dist = stipe + t * blade_len;
@@ -283,7 +372,7 @@ pub(super) fn frond(
         let angle = f.pinna_angle_deg.to_radians() * (1.0 - 0.4 * t * t) * (0.35 + 0.65 * emerge);
         let tint = rng.range(0.9, 1.1);
         let c = [color[0] * tint, color[1] * tint, color[2] * (2.0 - tint)];
-        let pw = 0.5 * f.pinna_width * pinna_len;
+        let pw = 0.5 * f.pinna_width * pinna_len / thin;
         for sign in [-1.0f32, 1.0] {
             let d = (tangent * angle.cos() + lateral * (sign * angle.sin())).normalize();
             let across = face.cross(d).normalize_or(tangent);
@@ -296,12 +385,14 @@ pub(super) fn frond(
                 face,
                 pinna_len,
                 // A lance: widest near its base, running out to a point.
-                &|s| pw * (1.0 - s).powf(0.75) * smoothstep(0.0, 0.08, s).max(0.35),
+                &|s| pw * (1.0 - s).powf(0.55) * smoothstep(0.0, 0.08, s).max(0.35),
                 lobes,
                 depth,
                 0.12,
                 c,
                 sway,
+                detail < 0.55,
+                detail >= 0.75,
             );
         }
     }
@@ -395,27 +486,66 @@ pub(super) fn body(
     };
     // The outline's first point sits on the base.
     let h0 = outline(0.0).0;
+    // The way it points at `h`: turning from its own axis toward straight up.
+    let turn = b.upright.clamp(0.0, 1.0);
+    let turned_by = (1.0 - 0.8 * b.elbow.clamp(0.0, 1.0)).max(0.05);
+    let heading = |h: f32| {
+        let k = turn * smoothstep(0.0, turned_by, (h - h0).clamp(0.0, 1.0));
+        (axis * (1.0 - k) + UP * k).normalize_or(axis)
+    };
+    // The path of `heading`, summed from the base in steps.
+    const STEPS: usize = 16;
+    let mut path = [Vec3::ZERO; STEPS + 1];
+    for i in 0..STEPS {
+        path[i + 1] = path[i] + heading(h0 + (i as f32 + 0.5) / STEPS as f32) / STEPS as f32;
+    }
     let center = |h: f32| {
-        let up = (h - h0) * height;
-        base + axis * up + side0 * (b.lean * up * (h - h0).abs())
+        let f = h - h0;
+        let along = if turn <= 0.0 || f <= 0.0 {
+            axis * f
+        } else {
+            let x = f.min(1.0) * STEPS as f32;
+            let i = (x.floor() as usize).min(STEPS - 1);
+            path[i].lerp(path[i + 1], x - i as f32) + heading(h0 + 1.0) * (f - 1.0).max(0.0)
+        };
+        base + along * height + side0 * (b.lean * f * height * f.abs())
+    };
+    // The way out of the body at `h`, an angle `a` round it: its cross section turns with it.
+    let radial_at = |h: f32, a: f32| {
+        let flat = side0 * a.cos() + side1 * a.sin();
+        if turn <= 0.0 {
+            flat
+        } else {
+            Quat::from_rotation_arc(axis, heading(h)) * flat
+        }
     };
     let phase = rng.range(0.0, TAU);
+    // A bead of a body (a bulb on a stalk, a berry) needs few sides.
+    let detail = detail * (radius.max(0.5 * height) / 0.03).clamp(0.4, 1.0);
 
     let gills = if detail >= 0.3 {
-        ((b.gills as f32 * detail.min(1.0)).round() as u32).max(if b.gills > 0 { 10 } else { 0 })
+        let least = if detail >= 0.55 { 10 } else { 6 };
+        ((b.gills as f32 * detail.min(1.0)).round() as u32).max(if b.gills > 0 { least } else { 0 })
     } else {
         0
     };
+    let distant = detail < super::shape::DISTANT;
     let cols = if gills > 0 {
         2 * gills
+    } else if distant {
+        if b.ribs > 0 { b.ribs.clamp(5, 8) } else { 5 }
     } else if b.ribs > 0 {
         (b.ribs * if detail >= 0.6 { 4 } else { 2 }).max(6)
     } else {
         ((18.0 * detail).round() as u32).clamp(6, 24)
     };
-    let rows = ((6.0 + 16.0 * detail).round() as u32)
-        .clamp(6, 28)
-        .max(2 * b.profile.len() as u32);
+    let rows = if distant {
+        (b.profile.len() as u32).clamp(4, 8)
+    } else {
+        ((6.0 + 16.0 * detail).round() as u32)
+            .clamp(6, 28)
+            .max(if detail >= 0.55 { 2 } else { 1 } * b.profile.len() as u32)
+    };
     let skin_color = |u: f32, around: f32, groove: f32| -> Vec4 {
         let c = color_at(&b.colors, u);
         let c = if u < b.gill_to && b.gills > 0 {
@@ -440,7 +570,7 @@ pub(super) fn body(
             groove = 1.0 - x;
             rr *= 1.0 - b.rib_depth * groove;
         }
-        let radial = side0 * a.cos() + side1 * a.sin();
+        let radial = radial_at(h, a);
         let mut p = center(h) + radial * rr;
         if gills > 0 && u < b.gill_to {
             // Gills: every other column hangs down, deepest midway from stalk to rim.
@@ -488,7 +618,7 @@ pub(super) fn body(
                 let du = at(ii + 1, kk) - at(ii - 1, kk);
                 let dk = at(ii, kk + 1) - at(ii, kk - 1);
                 let a = k as f32 / cols as f32 * TAU;
-                let radial = side0 * a.cos() + side1 * a.sin();
+                let radial = radial_at(outline(u).0, a);
                 let mut n = dk.cross(du).normalize_or(radial);
                 // Out of the solid (or into the hollow).
                 let out_of = p - center(outline(u).0);
@@ -526,13 +656,59 @@ pub(super) fn body(
             &mut out.stems
         };
         let count = (b.warts as f32 * detail.min(1.0)).round() as u32;
+        // Where the body's middle is, to tell a wart's outer side.
+        let middle = center(outline(0.5).0);
         for _ in 0..count {
-            let u = b.wart_from + (1.0 - b.wart_from) * rng.f32().powf(0.7) * 0.97;
-            let k = rng.range(0.0, cols as f32) as u32;
-            let (p, _) = skin(u, k, 0.0);
+            // Spread evenly over the skin: fewer where the outline draws in to a point.
+            let mut u = b.wart_from;
+            for _ in 0..8 {
+                u = b.wart_from + (1.0 - b.wart_from) * rng.f32() * 0.98;
+                if rng.f32() < outline(u).1 {
+                    break;
+                }
+            }
+            let a = rng.range(0.0, TAU);
+            let at = |u: f32, a: f32| {
+                let (h, r) = outline(u);
+                center(h) + radial_at(h, a) * (r * radius)
+            };
+            let p = at(u, a);
+            let along =
+                (at((u + 0.02).min(1.0), a) - at((u - 0.02).max(0.0), a)).normalize_or(axis);
+            let around = (at(u, a + 0.05) - at(u, a - 0.05)).normalize_or(side0);
+            let mut n = around.cross(along).normalize_or(axis);
+            if n.dot(p - middle) < 0.0 {
+                n = -n;
+            }
             let r = b.wart_m * o.scale * rng.range(0.5, 1.3) * (0.4 + 0.6 * g);
             let c = mix3(b.wart_color, [0.15, 0.1, 0.07], 0.6 * old);
-            ball(warts, p, r, rgba(c, 0.25 + 0.5 * u));
+            // A scrap of the veil: a low, ragged flake lying on the skin.
+            let top = warts.vertex(
+                p + n * (0.38 * r),
+                n,
+                Vec2::splat(0.5),
+                rgba(c, 0.25 + 0.5 * u),
+            );
+            let corners = 6u32;
+            let turn = rng.range(0.0, TAU);
+            let rim: Vec<u32> = (0..corners)
+                .map(|k| {
+                    let t = turn + k as f32 / corners as f32 * TAU;
+                    let d = around * t.cos() + along * t.sin();
+                    let q = p + d * (r * rng.range(0.65, 1.2)) + n * (0.04 * r);
+                    warts.vertex(
+                        q,
+                        (n + d * 0.9).normalize(),
+                        Vec2::ZERO,
+                        rgba(scale3(c, 0.82), 0.25 + 0.5 * u),
+                    )
+                })
+                .collect();
+            for k in 0..corners as usize {
+                let (i, j) = (rim[k], rim[(k + 1) % corners as usize]);
+                warts.tri(top, i, j);
+                warts.tri(top, j, i);
+            }
         }
     }
     // Spines: tufts along each rib's crest.
@@ -543,7 +719,8 @@ pub(super) fn body(
                 let u = 0.12 + 0.8 * (j as f32 + 0.5) / b.spines as f32;
                 let a = (rib as f32 + 0.5) / b.ribs as f32 * TAU - b.twist * TAU * u;
                 let (h, r) = outline(u);
-                let radial = side0 * a.cos() + side1 * a.sin();
+                let radial = radial_at(h, a);
+                let axis = heading(h);
                 let tangent = axis.cross(radial);
                 let p = center(h) + radial * (r * radius);
                 let len = b.spine_m * o.scale * (0.5 + 0.5 * g);
@@ -566,7 +743,7 @@ pub(super) fn body(
         let u = k as f32 / BODY_LEVELS as f32;
         let (h, r) = outline(u);
         grown.points.push(center(h));
-        grown.tangents.push(axis);
+        grown.tangents.push(heading(h));
         grown.normals.push(side0);
         grown.radii.push(r * radius);
     }
@@ -598,18 +775,35 @@ pub(super) fn head(
     let s = o.scale * (0.4 + 0.6 * bud);
     let radius = rng.range(h.radius_m.0, h.radius_m.1.max(h.radius_m.0)) * s;
     let face = facing(dir, 0.1 * (1.0 - open));
+    // A heavy head turns east as it opens.
+    let east = Vec3::new(0.8, 0.12, 0.58).normalize();
+    let face = face
+        .lerp(east, h.tilt.clamp(0.0, 1.0) * open)
+        .normalize_or(face);
     let side0 = perpendicular(face);
     let side1 = face.cross(side0);
-    sepals(
-        &mut out.leaves,
-        base,
-        face,
-        h.bracts.max(3),
-        radius * 1.5,
-        0.35 + 0.95 * open,
-        h.bract_color,
-        o.seed,
-    );
+    // From far off a head is its disk and a few broad rays.
+    let light = detail < 0.3;
+    let distant = detail < super::shape::DISTANT;
+    if !distant {
+        super::shape::sepals_of(
+            &mut out.leaves,
+            base,
+            face,
+            if light {
+                3
+            } else if detail < 0.55 {
+                h.bracts.clamp(3, 8)
+            } else {
+                h.bracts.max(3)
+            },
+            radius * 1.5,
+            0.35 + 0.95 * open,
+            h.bract_color,
+            o.seed,
+            if detail < 0.55 { 2 } else { 5 },
+        );
+    }
     // The disk's surface: flat, a dome, or (dome above 1) a cone.
     let lift = |q: f32| {
         let round = (1.0 - q * q).max(0.0).sqrt();
@@ -628,7 +822,13 @@ pub(super) fn head(
         &mut out.petals
     };
     let top = base + face * (0.15 * radius);
-    let (rings, sides) = (5u32, ((14.0 * detail).round() as u32).clamp(6, 16));
+    let (rings, sides) = if distant {
+        (1u32, 5u32)
+    } else if light {
+        (2, 6)
+    } else {
+        (5, ((14.0 * detail).round() as u32).clamp(6, 16))
+    };
     let first = disk.vertices.len() as u32;
     for i in 0..=rings {
         let q = i as f32 / rings as f32;
@@ -705,22 +905,39 @@ pub(super) fn head(
             h.ray_m.0 * s * (0.3 + 0.7 * open) * (1.0 - 0.4 * wilt),
             h.ray_m.1 * s,
         );
-        for k in 0..h.rays {
-            let roll = (k as f32 + rng.range(-0.2, 0.2)) / h.rays as f32 * TAU;
+        // Far off: fewer rays, each as wide as those it stands for, in two triangles.
+        let count = if distant {
+            h.rays.min(6)
+        } else if light {
+            h.rays.min(10)
+        } else {
+            h.rays
+        };
+        let wid = wid * (h.rays as f32 / count as f32).min(3.0);
+        for k in 0..count {
+            let roll = (k as f32 + rng.range(-0.2, 0.2)) / count as f32 * TAU;
             let outward = rotate(side0, face, roll);
             let d = (face * spread.cos() + outward * spread.sin()).normalize();
-            petal(
-                rays,
-                top + outward * (radius * 0.9),
-                d,
-                face,
-                len * rng.range(0.9, 1.08),
-                wid,
-                0.12,
-                true,
-                mix3(color, h.disk_color, 0.2),
-                color,
-            );
+            let at = top + outward * (radius * 0.9);
+            let len = len * rng.range(0.9, 1.08);
+            let root = mix3(color, h.disk_color, 0.2);
+            if light {
+                super::shape::petal_light(
+                    rays,
+                    at,
+                    d,
+                    face,
+                    len,
+                    wid,
+                    0.12,
+                    true,
+                    root,
+                    color,
+                    if distant { 1 } else { 2 },
+                );
+            } else {
+                petal(rays, at, d, face, len, wid, 0.12, true, root, color);
+            }
         }
     }
 }
@@ -757,8 +974,8 @@ pub(super) fn grow_trailing(
     let (mut theta, mut heading) = (0.0f32, 0.0f32);
     if let Some(s) = support {
         let from_axis = Vec2::new(p.x, p.z).length();
-        if o.parent.is_none() {
-            // From the seed: at the support's foot.
+        if o.parent.is_none() || from_axis < 0.05 {
+            // From the seed, or out of the plant's foot: at the support's foot.
             theta = rng.range(0.0, TAU);
             p = Vec3::new(theta.cos(), 0.0, theta.sin()) * (s.radius_m + tip_r);
             on_support = true;
@@ -879,7 +1096,7 @@ pub(super) fn grow_trailing(
             (a.tip_radius_m + a.thickening_m * above.powf(0.7)) * o.scale * (0.3 + 0.7 * young),
         );
     }
-    if g.points.len() >= 2 {
+    if g.points.len() >= 2 && !super::shape::too_thin(g.radii[0], detail) {
         let r0 = g.radii[0];
         let sides = if r0 > 0.03 {
             9
@@ -908,9 +1125,12 @@ pub(super) fn grow_trailing(
                 rgba(mix3(a.color, a.wood_color, woody), sway)
             })
             .collect();
-        let radii = g.radii.clone();
+        let keep = super::shape::kept_points(g.points.len(), detail, true);
+        let points: Vec<Vec3> = keep.iter().map(|&k| g.points[k]).collect();
+        let radii: Vec<f32> = keep.iter().map(|&k| g.radii[k]).collect();
+        let colors: Vec<Vec4> = keep.iter().map(|&k| colors[k]).collect();
         stems.tube(
-            &g.points,
+            &points,
             &radii,
             sides,
             1.0,
