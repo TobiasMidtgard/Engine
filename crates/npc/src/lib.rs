@@ -28,6 +28,7 @@ pub mod guard;
 pub mod habitat;
 pub mod instinct;
 pub mod intent_body;
+pub mod law;
 pub mod learning;
 pub mod lob;
 pub mod locomotion;
@@ -130,6 +131,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<grenade::Grenades>()
             .init_resource::<lob::Lobs>()
             .init_resource::<bark::Barks>()
+            .init_resource::<law::Crimes>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
             .init_resource::<squad::ShotTokens>()
@@ -252,7 +254,12 @@ impl Plugin for NpcPlugin {
                         .in_set(NpcSet::Prepare),
                     // Residents' days: after the far ones are put to rest, sharing that step's
                     // command sync (its spot claims), before the grid is warmed.
-                    (errands::hear_the_fire, days::live_days, crowd::move_crowds)
+                    (
+                        errands::hear_the_fire,
+                        law::hear_crimes,
+                        days::live_days,
+                        crowd::move_crowds,
+                    )
                         .chain_ignore_deferred()
                         .after_ignore_deferred(rest::rest_far_agents)
                         .before(nav::warm_nav)

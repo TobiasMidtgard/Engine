@@ -67,10 +67,12 @@ pub enum Activity {
     Errand,
     /// Getting out of a fire, fetching water for it or watching it burn.
     Fire,
+    /// Telling someone to get out of its house, or in a hue and cry ([`crate::law`]).
+    Hue,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 10] = [
+    pub const ALL: [Activity; 11] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -81,6 +83,7 @@ impl Activity {
         Activity::Guard,
         Activity::Errand,
         Activity::Fire,
+        Activity::Hue,
     ];
 
     pub fn name(self) -> &'static str {
@@ -95,6 +98,7 @@ impl Activity {
             Activity::Guard => "guard",
             Activity::Errand => "errand",
             Activity::Fire => "fire",
+            Activity::Hue => "hue",
         }
     }
 
@@ -110,7 +114,7 @@ impl Activity {
             Activity::Wander => vec![Lean],
             Activity::Shelter => vec![Chair, Hearth, Lean],
             Activity::Guard => vec![Post],
-            Activity::Errand | Activity::Fire => Vec::new(),
+            Activity::Errand | Activity::Fire | Activity::Hue => Vec::new(),
         }
     }
 
@@ -329,7 +333,9 @@ impl Resident {
             home: home.to_string(),
             schedule: Schedule::for_trade(role, home, work),
             stagger_h: crate::trades::STAGGER_H,
-            ..Default::default()
+            // Its trade as a group ("trade.child", "trade.guard"), so the fire and the law
+            // know the children, the old and the watch.
+            groups: vec![format!("trade.{}", crate::trades::Trade::of(role).name())],
         }
     }
 
@@ -411,6 +417,9 @@ pub struct ResidentState {
     /// A fire it knows of, and what it does about it (raised again by the heat after a load).
     #[serde(skip)]
     pub alarm: Option<Alarm>,
+    /// A trespasser in its house or a hue and cry it has taken up ([`crate::law`]).
+    #[serde(skip)]
+    pub hue: Option<crate::law::Hue>,
     /// When it next looks round for fire (world seconds).
     #[serde(skip)]
     next_fire_look: f64,
@@ -643,18 +652,18 @@ fn yaw_of(f: Option<Vec3>) -> Option<f32> {
 /// What the schedule asks for right now: the activity, the spot (entity, position, facing,
 /// action) or a place without a spot.
 #[derive(Debug, Clone, PartialEq, Default)]
-struct Want {
-    block: Option<usize>,
-    activity: Activity,
-    sheltering: bool,
-    spot: Option<Entity>,
-    at: Option<DVec3>,
-    facing: Option<Vec3>,
-    action: String,
+pub(crate) struct Want {
+    pub(crate) block: Option<usize>,
+    pub(crate) activity: Activity,
+    pub(crate) sheltering: bool,
+    pub(crate) spot: Option<Entity>,
+    pub(crate) at: Option<DVec3>,
+    pub(crate) facing: Option<Vec3>,
+    pub(crate) action: String,
     /// What to look at there (an errand's quarry, the fire).
-    look: Option<DVec3>,
+    pub(crate) look: Option<DVec3>,
     /// Run there.
-    run: bool,
+    pub(crate) run: bool,
 }
 
 /// A spot as the planner sees it this step.
@@ -887,23 +896,23 @@ fn want(
 }
 
 /// What the world tells a resident's errand or alarm this step.
-struct Around<'a> {
-    me: Entity,
-    pos: DVec3,
+pub(crate) struct Around<'a> {
+    pub(crate) me: Entity,
+    pub(crate) pos: DVec3,
     /// The way its body faces.
-    facing: Vec3,
-    now: f64,
-    dt: f32,
-    indoors: Option<&'a Indoors>,
-    sight: crate::world_model::Sight<'a>,
+    pub(crate) facing: Vec3,
+    pub(crate) now: f64,
+    pub(crate) dt: f32,
+    pub(crate) indoors: Option<&'a Indoors>,
+    pub(crate) sight: crate::world_model::Sight<'a>,
     /// Hiding places (where, room) and wells (where).
-    hides: &'a [(DVec3, String)],
-    wells: &'a [DVec3],
+    pub(crate) hides: &'a [(DVec3, String)],
+    pub(crate) wells: &'a [DVec3],
     /// The errand's quarry: who, where (feet), and the hiding place it is tucked into.
-    quarry: Option<(Entity, DVec3, Option<DVec3>)>,
+    pub(crate) quarry: Option<(Entity, DVec3, Option<DVec3>)>,
     /// Where it was going, and whether it stands there (arrived, not walking).
-    target: Option<DVec3>,
-    standing: bool,
+    pub(crate) target: Option<DVec3>,
+    pub(crate) standing: bool,
 }
 
 impl Around<'_> {
@@ -1649,6 +1658,15 @@ fn put_params(anim: Option<&mut AnimationParams>, values: [f32; 5]) {
     }
 }
 
+/// What the residents' part in the law needs ([`crate::law`]).
+#[derive(bevy_ecs::system::SystemParam)]
+pub(crate) struct LawWorld<'w, 's> {
+    crimes: ResMut<'w, crate::law::Crimes>,
+    barks: ResMut<'w, crate::bark::Barks>,
+    noise: MessageWriter<'w, engine_world::NoiseEvent>,
+    focus: Query<'w, 's, Entity, With<engine_world::SimulationFocus>>,
+}
+
 /// World resources the planner reads.
 #[derive(bevy_ecs::system::SystemParam)]
 pub(crate) struct DaysWorld<'w> {
@@ -1667,7 +1685,7 @@ pub(crate) struct DaysWorld<'w> {
     ids: Option<Res<'w, PersistentIds>>,
 }
 
-type ResidentItem<'a> = (
+pub(crate) type ResidentItem<'a> = (
     Entity,
     &'a Resident,
     &'a mut ResidentState,
@@ -1719,6 +1737,7 @@ pub(crate) fn live_days(
     mut anim_triggers: MessageWriter<AnimationTrigger>,
     mut douse: MessageWriter<Douse>,
     mut fires: Local<FireChains>,
+    mut law: LawWorld,
 ) {
     let skip = skipped.read().count() > 0;
     let Some(clock) = w.clock.as_deref().copied() else {
@@ -1788,6 +1807,35 @@ pub(crate) fn live_days(
             now,
             &mut douses,
             &mut triggers,
+        );
+    }
+    // The law: crimes told of, trespassers in houses, the hue passed on.
+    {
+        let open: Vec<String> = residents
+            .iter()
+            .filter(|item| item.2.activity == Activity::Work)
+            .filter_map(|item| {
+                let s = item.2.spot?;
+                infos.iter().find(|i| i.entity == s).map(|i| i.room.clone())
+            })
+            .collect();
+        let focus: Vec<Entity> = law.focus.iter().collect();
+        let sight = crate::world_model::Sight {
+            world: &w.world,
+            physics: None,
+            ground: &w.ground,
+            obscurance: None,
+        };
+        crate::law::raise_hues(
+            &mut law.crimes,
+            &mut residents,
+            &bodies,
+            &focus,
+            indoors,
+            &sight,
+            &open,
+            now,
+            &mut events,
         );
     }
     // In the order of their ids, so the same residents get the same spots every time.
@@ -1955,7 +2003,16 @@ pub(crate) fn live_days(
             target: st.target,
             standing: matches!(st.phase, Phase::Idle | Phase::Using),
         };
-        let emergency = st.alarm.is_some() || errand.is_some();
+        let emergency = st.alarm.is_some() || errand.is_some() || st.hue.is_some();
+        // The law's: where the culprit is, and the guard it runs to fetch.
+        let culprit_at = st
+            .hue
+            .and_then(|h| bodies.get(h.culprit).ok())
+            .map(|t| t.translation);
+        let fetch_at = st.hue.and_then(|h| match h.role {
+            crate::law::HueRole::Fetch(g) => bodies.get(g).ok().map(|t| t.translation),
+            _ => None,
+        });
         let wanted = if let Some(mut alarm) = st.alarm {
             let wn = fire_want(
                 who,
@@ -1974,7 +2031,29 @@ pub(crate) fn live_days(
             st.errand = p;
             wn
         } else {
-            want(who, me, &clock, raining, indoors, &infos, &claimed)
+            let mut by_law = None;
+            if let Some(mut hue) = st.hue {
+                by_law = crate::law::hue_want(
+                    &mut hue,
+                    &mut law.crimes,
+                    who,
+                    &around,
+                    culprit_at,
+                    fetch_at,
+                    &mut events,
+                    &mut law.barks,
+                    &mut law.noise,
+                    anim.as_deref_mut(),
+                );
+                st.hue = by_law.is_some().then_some(hue);
+                if by_law.is_none() {
+                    crate::law::calm(anim.as_deref_mut());
+                }
+            }
+            match by_law {
+                Some(wn) => wn,
+                None => want(who, me, &clock, raining, indoors, &infos, &claimed),
+            }
         };
         let changed = st.phase == Phase::New
             || wanted.activity != st.activity

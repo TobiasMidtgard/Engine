@@ -36,6 +36,14 @@ pub enum BarkLine {
     Parting,
     /// Someone in a crowd shoved aside by a runner: "Watch it!"
     WatchIt,
+    /// An owner to someone in their house: "Get out of my house!"
+    GetOut,
+    /// A witness raising the hue and cry: "Thief! Stop, thief!"
+    HueAndCry,
+    /// A witness at a guard: "Guard! Come quick!"
+    FetchGuard,
+    /// A guard to the culprit: "Stop right there!"
+    Halt,
 }
 
 impl BarkLine {
@@ -52,6 +60,10 @@ impl BarkLine {
             BarkLine::OnIt => "on_it",
             BarkLine::Parting => "parting",
             BarkLine::WatchIt => "watch_it",
+            BarkLine::GetOut => "get_out",
+            BarkLine::HueAndCry => "hue_and_cry",
+            BarkLine::FetchGuard => "fetch_guard",
+            BarkLine::Halt => "halt",
         }
     }
 }
