@@ -543,8 +543,9 @@ impl Default for PointLight {
 
 /// A flame's waver on a [`PointLight`]: its brightness dips and swells with layered noise and its
 /// light wanders a little about its place, so a candle, a hearth or a torch lights a room as a
-/// fire does rather than a bulb (and the shadows it casts sway with it: the shading looks up
-/// the lamp's shadow map from where the flame is now, `crate::lamp_shadows`). The light's own
+/// fire does rather than a bulb (and the shadows it casts sway with it: it is shaded from where
+/// the flame is now, its shadow map kept while the flame stays within its slack,
+/// `crate::lamp_shadows`). The light's own
 /// `intensity_lm` is the mean.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

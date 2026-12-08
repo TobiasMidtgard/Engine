@@ -56,6 +56,8 @@ pub struct LampShadow {
     pub world: DVec3,
     pub center: Vec3,
     pub range: f32,
+    /// The light's own radius (meters): the flame's or the bulb's size.
+    pub light_radius: f32,
     /// Each face's camera-relative view-projection, and its frustum.
     pub faces: [Mat4; LAMP_SHADOW_FACES],
     pub frusta: [Frustum; LAMP_SHADOW_FACES],
@@ -65,7 +67,14 @@ pub struct LampShadow {
 }
 
 impl LampShadow {
-    pub fn new(slot: usize, world: DVec3, origin: DVec3, range: f32, still: bool) -> Self {
+    pub fn new(
+        slot: usize,
+        world: DVec3,
+        origin: DVec3,
+        range: f32,
+        light_radius: f32,
+        still: bool,
+    ) -> Self {
         let center = (world - origin).as_vec3();
         let faces = std::array::from_fn(|f| face_view_proj(f, center, range));
         let frusta = faces.map(|m| Frustum::from_view_proj(&m));
@@ -74,6 +83,7 @@ impl LampShadow {
             world,
             center,
             range,
+            light_radius,
             faces,
             frusta,
             still,
@@ -86,13 +96,16 @@ impl LampShadow {
     }
 
     /// Whether a caster with this camera-relative bounding sphere goes in the lamp's map: in its
-    /// reach, and not its housing (smaller than [`LAMP_HOUSING_M`] and holding the lamp). The
-    /// map sees out from the flame, so a lantern's frame round it would hide all but its open
-    /// top: a hanging lantern lit its ceiling and left the floor under it dark.
+    /// reach, and not its housing (smaller than [`LAMP_HOUSING_M`] and holding the lamp, or
+    /// reaching within the light's own radius of it). The map sees out from the flame's middle,
+    /// so a lantern's frame round it would hide all but its open top: a hanging lantern lit its
+    /// ceiling and left the floor under it dark. And a torch's stick or its bracket right under
+    /// the flame laid a hard black wedge down the wall below every torch, where a flame wider
+    /// than the stick leaves at most a faint soft shade.
     pub fn casts(&self, center: Vec3, radius: f32) -> bool {
+        let holds = radius + self.light_radius.max(0.0);
         self.reaches(center, radius)
-            && !(radius < LAMP_HOUSING_M
-                && (center - self.center).length_squared() < radius * radius)
+            && !(radius < LAMP_HOUSING_M && (center - self.center).length_squared() < holds * holds)
     }
 
     /// Whether a caster with this camera-relative bounding sphere shows in face `face`.
@@ -193,10 +206,11 @@ mod tests {
     use super::*;
 
     /// A lantern's frame round its flame casts nothing from it; the table under it, a jug
-    /// beside it and a sconce's flame outside its bracket still do.
+    /// beside it and a small bulb's bracket just outside it still do. A torch's bracket within
+    /// the flame's radius doesn't.
     #[test]
     fn a_lamps_own_housing_casts_no_shadow() {
-        let lamp = LampShadow::new(0, DVec3::new(2.0, 1.7, 0.0), DVec3::ZERO, 8.0, true);
+        let lamp = LampShadow::new(0, DVec3::new(2.0, 1.7, 0.0), DVec3::ZERO, 8.0, 0.005, true);
         let at = lamp.center;
         // The lantern: 0.2 m round, the flame a little under its middle.
         assert!(!lamp.casts(at + Vec3::new(0.0, 0.05, 0.0), 0.2));
@@ -207,6 +221,11 @@ mod tests {
         assert!(lamp.casts(at + Vec3::new(0.0, 0.0, 0.16), 0.15));
         // Out of reach.
         assert!(!lamp.casts(at + Vec3::new(20.0, 0.0, 0.0), 1.0));
+        // A torch's flame 8 cm round over its bracket: the bracket is its holder; the jug still
+        // casts.
+        let torch = LampShadow::new(0, DVec3::new(2.0, 1.7, 0.0), DVec3::ZERO, 8.0, 0.08, true);
+        assert!(!torch.casts(at + Vec3::new(0.0, -0.17, 0.0), 0.156));
+        assert!(torch.casts(at + Vec3::new(0.4, -0.2, 0.0), 0.12));
         for face in 0..LAMP_SHADOW_FACES {
             assert!(!lamp.face_holds(face, at + Vec3::new(0.0, 0.05, 0.0), 0.2));
         }

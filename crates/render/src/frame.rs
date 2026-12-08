@@ -336,10 +336,11 @@ fn pick_lamp_shadows(
         .zip(&drawn)
         .map(|((&(_, i), &(slot, still)), drawn)| {
             let l = &mut lights[i].1;
+            let light_radius = l.color_radius[3].abs();
             l.color_radius[3] = lamp_radius_with_shadow(l.color_radius[3], Some(slot));
             // A still lamp's faces stay as drawn from where it stood then.
             let (at, range) = drawn.unwrap_or((lights[i].3, l.position_range[3]));
-            LampShadow::new(slot, at, origin, range, still)
+            LampShadow::new(slot, at, origin, range, light_radius, still)
         })
         .collect()
 }
