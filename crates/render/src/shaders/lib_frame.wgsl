@@ -1676,7 +1676,7 @@ fn sky_volume_through(i: u32, origin: vec3<f32>, dir: vec3<f32>, t_max: f32) -> 
     let t_out = min(min(far.x, far.y), far.z);
     if (t_out < 0.0 || t_in > t_out || t_in > t_max) { return 1.0; }
     var through = 1.0;
-    if (t_in > 0.0) {
+    if (t_in > SKY_VOLUME_SKIN) {
         let axis = select(select(2u, 1u, near.y >= near.z), 0u, near.x >= near.y && near.x >= near.z);
         let face = 2u * axis + select(0u, 1u, d[axis] > 0.0);
         through *= sky_volume_lets_through(v, face, sky_volume_face_point(o + d * t_in, axis));
@@ -1698,6 +1698,13 @@ fn sky_volume_face_point(q: vec3<f32>, axis: u32) -> vec2<f32> {
 }
 
 const SKY_VOLUME_NO_WALL: f32 = 1e30;
+// A ray that starts this close outside a volume (meters) starts inside it: a face it enters
+// this soon doesn't stop it. Probes sit on a lattice that walls snapped to the grid meet, so a
+// room's face often runs through a plane of probes; rounding put some of them a hair outside
+// and some inside, and the ones outside saw a wall at no distance across the whole room. Their
+// distance maps then hid the room's wall from them, probe by probe, and the wall beside the
+// tavern's upstairs window showed rings of light and dark a meter across round them.
+const SKY_VOLUME_SKIN: f32 = 0.01;
 
 // The indoor volumes (bit i for `frame.sky_volumes[i]`) whose boxes camera-relative `rel` is
 // within `margin` meters of, along each of the box's axes.
@@ -1760,7 +1767,7 @@ fn sky_volume_wall_of(i: u32, origin: vec3<f32>, dir: vec3<f32>, t_max: f32, bes
     // Faces: +x 0, -x 1, +y 2, -y 3, +z 4, -z 5. A ray going up an axis enters through the
     // face at its low end and leaves through the one at its high end; it passes a face only
     // through an opening (`sky_volume_passes`).
-    if (t_in > 0.0) {
+    if (t_in > SKY_VOLUME_SKIN) {
         let axis = select(select(2u, 1u, near.y >= near.z), 0u, near.x >= near.y && near.x >= near.z);
         let face = 2u * axis + select(0u, 1u, d[axis] > 0.0);
         if (!sky_volume_passes(v, face, sky_volume_face_point(o + d * t_in, axis))) {
