@@ -81,11 +81,11 @@ pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 10] = [
         crate::halfbell::HALFBELL_HALF,
         0.0,
     ),
-    // The mill turns 13.3 degrees with its stream.
+    // The mill turns with its stream, -7.7 degrees.
     (
         [crate::mill::MILL.x, crate::mill::MILL.z],
         crate::mill::MILL_HALF,
-        0.2321,
+        -0.13439,
     ),
 ];
 

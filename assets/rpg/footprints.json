@@ -129,8 +129,8 @@
     },
     {
       "center": [
-        225.5,
-        -345.0
+        226.2,
+        -288.1
       ],
       "half": [
         17.0,
@@ -139,7 +139,7 @@
       "id": "burnt_mill",
       "kind": "compound",
       "name": "The Burnt Mill",
-      "yaw_deg": 13.298
+      "yaw_deg": -7.7
     },
     {
       "center": [

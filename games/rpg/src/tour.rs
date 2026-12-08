@@ -327,9 +327,9 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "23_burnt_mill",
-            // From downstream: the wheel turning in its race, the wheelhouse, the burnt mill
-            // and the gang's tents beyond.
-            enter: |w| at_mill(w, [8.5, 0.0, 10.5], [-0.45, 0.0, -1.0], 4.5, -0.1),
+            // From downstream, on the lake shore: the burnt mill, its wheel turning in the
+            // stream on the right, the falls behind it and the gang's tents in the yard.
+            enter: |w| at_mill(w, [-6.0, -1.9, 16.0], [0.3, 0.0, -1.0], 4.5, 0.1),
             frames: 40,
             check: None,
         },

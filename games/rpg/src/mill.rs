@@ -26,11 +26,12 @@ use crate::builder::{Builder, flags, stone, timber};
 use crate::lamps::{CELLAR_LANTERN_LM, LitHours, candle, lantern};
 use crate::stage::{Site, mat, prop, stage_id};
 
-/// The mill's middle on the ground, in the farm's frame (world 225.5, -, -345; its height
-/// comes from the ground). Its +X faces the stream.
-pub const MILL: DVec3 = DVec3::new(100.5, 0.0, -310.0);
-/// The frame's turn about Y, degrees: its +Z runs with the stream.
-pub const MILL_YAW: f32 = 13.3;
+/// The mill's middle on the ground, in the farm's frame (world 226.2, -, -288.1: below the
+/// falls, between the plunge pool and the lake, where the Bell Road ends; its height comes
+/// from the ground). Its +X faces the stream, its wheel in the stream's fall to the lake.
+pub const MILL: DVec3 = DVec3::new(101.2, 0.0, -253.1);
+/// The frame's turn about Y, degrees: its +Z runs with the stream (downstream, to the lake).
+pub const MILL_YAW: f32 = -7.7;
 /// Its half size (x, z) with the yard, for the grass and trees.
 pub const MILL_HALF: [f64; 2] = [17.0, 11.0];
 pub const MILL_NAME: &str = "burnt_mill";
@@ -1077,12 +1078,12 @@ mod tests {
     use engine::world::interior::Indoors;
     use engine::world::{Ground, GroundQuery, GroundSample, SurfaceId};
 
-    /// Ground that rises 0.1 m a meter to the east, 20 m up at the mill.
+    /// Ground that rises 0.1 m a meter to +X, 3 m up at the mill.
     struct Slope;
     impl GroundQuery for Slope {
         fn sample(&self, p: DVec3) -> Option<GroundSample> {
             Some(GroundSample {
-                height: 20.0 + (p.x - 225.5) * 0.1,
+                height: 3.0 + (p.x - 226.2) * 0.1,
                 normal: Vec3::Y,
                 surface: SurfaceId(3),
             })
@@ -1121,12 +1122,13 @@ mod tests {
     fn the_mill_sits_on_the_highest_ground_under_it_with_its_rooms() {
         let mut app = app(true);
         let seat = app.world.resource::<MillSeat>().0;
-        assert!(
-            seat > 20.3 && seat < 20.6,
-            "the east corners' ground: {seat}"
-        );
+        // The +X corners' ground: 4.9 m up the slope from the middle.
+        assert!(seat > 3.4 && seat < 3.6, "the +X corners' ground: {seat}");
         let o = Site::VALLEY.at(MILL);
-        assert_eq!((o.x, o.z), (225.5, -345.0));
+        assert!(
+            (o.x - 226.2).abs() < 1e-9 && (o.z + 288.1).abs() < 1e-9,
+            "{o}"
+        );
         let turn = Quat::from_rotation_y(MILL_YAW.to_radians());
         let at = |x: f32, y: f64, z: f32| {
             DVec3::new(o.x, seat + y, o.z) + (turn * Vec3::new(x, 0.0, z)).as_dvec3()

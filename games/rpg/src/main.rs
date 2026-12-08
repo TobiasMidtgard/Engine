@@ -45,6 +45,7 @@ mod mill;
 mod mirror;
 mod notices;
 mod people;
+mod roads;
 mod saves;
 mod screens;
 mod sheepfold;
@@ -261,6 +262,7 @@ fn main() {
         (
             stage::build,
             towns::load_all,
+            roads::join_up,
             flow::read_places,
             people::spawn_all,
             map::fill,
