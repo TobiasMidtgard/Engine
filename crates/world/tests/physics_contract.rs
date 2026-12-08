@@ -114,6 +114,16 @@ fn half_extents(shape: &ColliderShape) -> Vec3 {
             radius,
             half_height,
         } => Vec3::new(*radius, half_height + radius, *radius),
+        // The box round its parts (centered on the body: this backend keeps it simple).
+        ColliderShape::Compound(parts) if !parts.is_empty() => parts
+            .iter()
+            .map(|(at, turn, shape)| {
+                let h = half_extents(shape);
+                let m = engine_core::math::Mat3::from_quat(*turn);
+                let reach = m.x_axis.abs() * h.x + m.y_axis.abs() * h.y + m.z_axis.abs() * h.z;
+                at.abs() + reach
+            })
+            .fold(Vec3::ZERO, Vec3::max),
         _ => Vec3::splat(0.5),
     }
 }
@@ -548,7 +558,12 @@ fn the_suite_catches_a_backend_that_ignores_mass_overrides() {
         .filter(|c| c.result.is_err())
         .map(|c| c.name)
         .collect();
-    assert_eq!(failed, ["uses_mass_overrides"], "{checks:?}");
+    // The per-axis check gives its stage an override too.
+    assert_eq!(
+        failed,
+        ["uses_mass_overrides", "reports_inertia_per_body_axis"],
+        "{checks:?}"
+    );
 }
 
 #[test]
