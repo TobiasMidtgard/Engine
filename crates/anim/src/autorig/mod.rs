@@ -27,6 +27,7 @@
 //!   shoulder sit at the hand's, the forearm's and the upper arm's share of the arm's
 //!   length (Drillis and Contini's segment lengths).
 
+mod hand;
 pub mod quadruped;
 pub mod skirt;
 
@@ -923,11 +924,29 @@ fn find_joints(s: &Solid, height: f32, ground: f32) -> Joints {
             .filter(|c| c.y > at(0.35) && (c.x - hips.x) * sx > 0.0)
             .max_by(|a, b| ((a.x - hips.x) * sx).total_cmp(&((b.x - hips.x) * sx)))
             .unwrap_or(guess + Vec3::new(sx * 0.3 * h, -0.2 * h, 0.0));
-        let path = follow_arm(s, tip, guess, (HAND + FOREARM + UPPER_ARM) * h);
+        let reach = (HAND + FOREARM + UPPER_ARM) * h;
+        let mut path = follow_arm(s, tip, guess, reach);
+        // The outermost point can be a knuckle or the thumb of a hand hanging curled: the
+        // fingertip is the furthest point of the hand along its own line.
+        let hand_dir = (tip - point_along(&path, HAND * h)).normalize_or(Vec3::NEG_Y);
+        let tip = (0..s.cells.len())
+            .filter(|&k| s.solid(k))
+            .map(|k| s.center(k))
+            .filter(|c| c.distance(tip) < 0.6 * HAND * h)
+            .max_by(|a, b| {
+                (*a - tip)
+                    .dot(hand_dir)
+                    .total_cmp(&(*b - tip).dot(hand_dir))
+            })
+            .unwrap_or(tip);
+        if tip.distance(path[0]) > s.h {
+            path = follow_arm(s, tip, guess, reach);
+        }
         let along = |len: f32| point_along(&path, len);
+        let at_wrist = wrist_along(s, &path, h);
         fingertip[side] = tip;
-        wrist[side] = along(HAND * h);
-        elbow[side] = along((HAND + FOREARM) * h);
+        wrist[side] = along(at_wrist);
+        elbow[side] = along(at_wrist + FOREARM * h);
         let mut sh = along((HAND + FOREARM + UPPER_ARM) * h);
         // The path runs through the middle of the shoulder's flesh, which the trapezius and
         // deltoid lift above the joint.
@@ -977,6 +996,59 @@ fn half_slice(s: &Solid, y: f32, side: usize) -> Option<Vec3> {
         }
     }
     (n > 0).then(|| sum / n as f32)
+}
+
+/// How far along the arm's centre line `path` (from the fingertip) the wrist is (m): where
+/// the arm, measured across, first narrows from the palm and thumb to the wrist's width (the
+/// narrowest between half a hand and one and a half hands from the tip). The hand's usual
+/// length where the line doesn't show it.
+fn wrist_along(s: &Solid, path: &[Vec3], h: f32) -> f32 {
+    let mut out = Vec::new();
+    let mut d = 0.0;
+    for w in path.windows(2) {
+        d += (w[1] - w[0]).length();
+        if d > 1.5 * HAND * h {
+            break;
+        }
+        if d < 0.6 * HAND * h {
+            continue;
+        }
+        let dir = (w[1] - w[0]).normalize_or(Vec3::X);
+        let r = (0.07 * h / s.h).ceil() as i32;
+        let c = ((w[1] - s.origin) / s.h).as_ivec3();
+        let mut extent = 0.0f32;
+        for dz in -r..=r {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    let q = c + engine_core::math::IVec3::new(dx, dy, dz);
+                    if q.min_element() < 0
+                        || q.x as usize >= s.n[0]
+                        || q.y as usize >= s.n[1]
+                        || q.z as usize >= s.n[2]
+                    {
+                        continue;
+                    }
+                    let k = s.index([q.x as usize, q.y as usize, q.z as usize]);
+                    if !s.solid(k) {
+                        continue;
+                    }
+                    let x = s.center(k) - w[1];
+                    let a = x.dot(dir);
+                    let across = (x - dir * a).length();
+                    if a.abs() <= 0.75 * s.h && across <= 0.06 * h {
+                        extent = extent.max(across);
+                    }
+                }
+            }
+        }
+        out.push((d, extent));
+    }
+    let Some(narrowest) = out.iter().map(|e| e.1).reduce(f32::min) else {
+        return HAND * h;
+    };
+    out.iter()
+        .find(|e| e.1 <= narrowest * 1.15)
+        .map_or(HAND * h, |e| e.0)
 }
 
 /// The arm's centre line from the fingertip `tip` toward `shoulder` (a guess), `length` long:
@@ -1134,6 +1206,7 @@ fn rig_bones(j: &Joints, hands: &[HandShape; 2]) -> Vec<(String, Option<String>,
 /// A hand at rest: wrist, the length to the fingertips, the directions along it (`along`),
 /// across it to the thumb's side (`thumb`) and out of the palm (`palm`), and the knuckles'
 /// middle.
+#[derive(Clone, Copy)]
 struct HandFrame {
     wrist: Vec3,
     length: f32,
@@ -1179,13 +1252,23 @@ fn hand_frame(j: &Joints, side: usize) -> HandFrame {
 struct HandShape {
     width: f32,
     fingers: Option<[(f32, f32); 4]>,
+    /// The digits found on the hand's surface ([`hand::Hand`]).
+    traced: Option<hand::Hand>,
 }
 
-fn hand_shape(solid: &Solid, j: &Joints, side: usize) -> HandShape {
+fn hand_shape(
+    solid: &Solid,
+    positions: &[Vec3],
+    indices: &[u32],
+    rep: &[u32],
+    j: &Joints,
+    side: usize,
+) -> HandShape {
     let h = hand_frame(j, side);
     HandShape {
         width: hand_width(solid, &h),
         fingers: finger_slices(solid, &h),
+        traced: hand::Hand::find(positions, indices, rep, &h),
     }
 }
 
@@ -1273,6 +1356,18 @@ fn fingers(
     let width = shape.width;
     let b = |x: String| format!("Bip01 {} {x}", biped_side(side));
     let l = h.length;
+    if let Some(traced) = &shape.traced {
+        let mut out = Vec::new();
+        for (f, joints) in traced.joints.iter().enumerate() {
+            let mut parent = b("Hand".into());
+            for k in 0..3 {
+                let name = b(format!("Finger{f}{}", ["", "1", "2"][k]));
+                out.push((name.clone(), Some(parent), joints[k], joints[k + 1]));
+                parent = name;
+            }
+        }
+        return out;
+    }
     // Index to little: across from the thumb's side, knuckle (as a share of length from the
     // wrist), finger length; phalanges 45, 30 and 25% of a finger.
     let rows = [
@@ -1336,7 +1431,9 @@ pub fn humanoid(model: &mut ImportedModel) -> Result<Joints, String> {
     // About 160 cells up the body.
     let solid = Solid::new(&positions, &mesh.indices, height / 160.0);
     let joints = find_joints(&solid, height, lo.y);
-    let hands = [0, 1].map(|side| hand_shape(&solid, &joints, side));
+    let rep = weld(mesh, height);
+    let hands =
+        [0, 1].map(|side| hand_shape(&solid, &positions, &mesh.indices, &rep, &joints, side));
     let bones = rig_bones(&joints, &hands);
     let skeleton = Skeleton::new(
         &model.skeleton.name,
@@ -1365,7 +1462,93 @@ pub fn humanoid(model: &mut ImportedModel) -> Result<Joints, String> {
         .skip(1)
         .map(|(i, b)| (i, b.2, b.3))
         .collect();
-    let weights = bind(&solid, mesh, &weighted, height);
+    let mut weights = bind(&solid, mesh, &weighted, height);
+    // Each traced hand's digits on their own bones, its palm on the hand.
+    for (side, shape) in hands.iter().enumerate() {
+        let Some(traced) = &shape.traced else {
+            continue;
+        };
+        let side = biped_side(side);
+        let index_of = |name: &str| bones.iter().position(|b| b.0 == name).map(|i| i as u16);
+        let Some(hand_bone) = index_of(&format!("Bip01 {side} Hand")) else {
+            continue;
+        };
+        let slot = |k: usize| -> Option<u16> {
+            if k == 0 {
+                Some(hand_bone)
+            } else {
+                let (d, p) = ((k - 1) / 3, (k - 1) % 3);
+                index_of(&format!("Bip01 {side} Finger{d}{}", ["", "1", "2"][p]))
+            }
+        };
+        let in_hand = |j: u16| {
+            bones[j as usize].0 == format!("Bip01 {side} Hand")
+                || bones[j as usize]
+                    .0
+                    .starts_with(&format!("Bip01 {side} Finger"))
+        };
+        let mut set: HashMap<u32, ([u16; 4], [f32; 4])> = HashMap::new();
+        for (v, w) in traced.weights(&positions) {
+            let (j0, w0) = weights[v as usize];
+            let digit = w.iter().any(|x| x.0 != 0);
+            let mut all: Vec<(u16, f32)> = Vec::new();
+            if digit {
+                for (k, x) in w {
+                    if let Some(b) = slot(k) {
+                        all.push((b, x));
+                    }
+                }
+            } else {
+                // The palm keeps its share of the forearm; the rest is the hand's.
+                let share: f32 = (0..4).filter(|&k| in_hand(j0[k])).map(|k| w0[k]).sum();
+                all.extend(
+                    (0..4)
+                        .filter(|&k| w0[k] > 0.0 && !in_hand(j0[k]))
+                        .map(|k| (j0[k], w0[k])),
+                );
+                all.push((hand_bone, share));
+            }
+            all.sort_by(|a, b| b.1.total_cmp(&a.1));
+            all.truncate(4);
+            let total: f32 = all.iter().map(|x| x.1).sum::<f32>().max(1e-6);
+            let mut joints = [hand_bone, 0, 0, 0];
+            let mut ws = [0.0f32; 4];
+            for (k, (b, x)) in all.into_iter().enumerate() {
+                joints[k] = b;
+                ws[k] = x / total;
+            }
+            set.insert(v, (joints, ws));
+        }
+        let finger = |j: u16| {
+            bones[j as usize]
+                .0
+                .starts_with(&format!("Bip01 {side} Finger"))
+        };
+        for (i, w) in weights.iter_mut().enumerate() {
+            if let Some(x) = set.get(&rep[i]) {
+                *w = *x;
+            } else {
+                // Skin off the traced hand (the wrist, a cuff) follows the hand, not a finger
+                // the voxels happened to reach.
+                if !(0..4).any(|k| w.1[k] > 0.0 && finger(w.0[k])) {
+                    continue;
+                }
+                let mut merged: Vec<(u16, f32)> = Vec::new();
+                for k in 0..4 {
+                    let j = if finger(w.0[k]) { hand_bone } else { w.0[k] };
+                    match merged.iter_mut().find(|e| e.0 == j) {
+                        Some(e) => e.1 += w.1[k],
+                        None => merged.push((j, w.1[k])),
+                    }
+                }
+                *w = ([hand_bone, 0, 0, 0], [0.0; 4]);
+                for (k, (j, x)) in merged.into_iter().enumerate() {
+                    w.0[k] = j;
+                    w.1[k] = x;
+                }
+            }
+        }
+    }
     let mut mesh = std::mem::take(&mut model.mesh);
     mesh.joints = bones.iter().map(|b| b.0.clone()).collect();
     mesh.inverse_bind = skeleton

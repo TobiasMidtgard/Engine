@@ -499,21 +499,23 @@ impl Retargeter {
                         _ => c + (1.0 - c) * p,
                     };
                 }
+                // The relaxed hand's and the fist's bends are from a straight finger: a model
+                // posed half curled bends that much less to reach them (`flat` undoes its rest
+                // bend), so its fingers don't curl past a fist or claw when relaxed. A wrap is
+                // solved on the model's own bones.
                 let angle = match wrap {
                     Some(w) => w.get(b).copied().unwrap_or(f.angle),
-                    None => f.angle,
+                    None => f.angle + f.flat,
                 };
                 // From the relaxed hand at its rest closure to the fist (or the wrap round a
                 // handle) at 1; below it, toward flat at 0.
                 let rest = self.hands[f.hand].relaxed;
-                let relaxed = f.relaxed.unwrap_or(f.angle * rest);
+                let relaxed = f.relaxed.unwrap_or(f.angle * rest) + f.flat;
                 let turn = if c < rest {
                     f.flat + (relaxed - f.flat) * c / rest.max(1e-3)
-                } else if f.relaxed.is_some() {
+                } else {
                     let s = ((c - rest) / (1.0 - rest).max(1e-3)).clamp(0.0, 1.0);
                     relaxed + (angle - relaxed) * s
-                } else {
-                    angle * c
                 };
                 if let Some((axis, angle)) = f.tuck
                     && c < rest

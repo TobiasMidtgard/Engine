@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_film|robe|hands> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_film|robe|hands|finger_probe> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -23,6 +23,8 @@
 //!   bones on the deer's rig): standing, walking, grazing and lying, from the side.
 //! * `animal_probe`: rig each animal file and print where its landmarks are.
 //! * `hands`: each person's right hand close up, open and closed.
+//! * `finger_probe`: rig the scans with their bones stripped and print how far each traced
+//!   finger joint lands from the joint in the same scan's own rig.
 //! * `robe`: frames at 30 fps close on the first person's legs from the side, walking then
 //!   running (a robe swinging).
 //! * `animal_film`: frames at 30 fps of the horse walking, grazing and lying down.
@@ -204,6 +206,70 @@ fn probe(models: &std::path::Path) {
     }
 }
 
+/// Finger joints the auto-rig places on a boneless copy against the same model's own
+/// finger bones (mm, each joint from the hand bone): walker (Mixamo bones), athlete (own rig).
+fn finger_probe(models: &std::path::Path) {
+    let list = people(models);
+    for (rigged, bare) in [(3, 4), (1, 2)] {
+        let load = |i: usize| {
+            let (_, path, h) = &list[i];
+            let path = engine_anim::demo::fetched_path(path).unwrap_or(path.clone());
+            engine_anim::character::load_human_file_sized(&path, Some(*h)).expect("load")
+        };
+        let (a, b) = (load(rigged), load(bare));
+        println!("{} against {}", list[bare].0, list[rigged].0);
+        for side in ["L", "R"] {
+            for bone in ["Forearm", "Hand"] {
+                let name = format!("Bip01 {side} {bone}");
+                let x = a.target.rest_model[a.target.bone(&name)].t;
+                let y = b.target.rest_model[b.target.bone(&name)].t;
+                println!(
+                    "  {name}: {:.3?} vs {:.3?}, {:.1} mm",
+                    x,
+                    y,
+                    (x - y).length() * 1000.0
+                );
+            }
+            let tip = |c: &engine_anim::character::HumanCharacter, f: &str| {
+                c.target.rest_model[c.target.bone(&format!("Bip01 {side} {f}"))].t
+            };
+            println!(
+                "  middle knuckle: {:.3?} vs {:.3?}",
+                tip(&a, "Finger2") - tip(&a, "Hand"),
+                tip(&b, "Finger2") - tip(&b, "Hand")
+            );
+            let mut worst = 0.0f32;
+            let mut sum = 0.0f32;
+            let mut n = 0;
+            for f in 0..5 {
+                let mut row = String::new();
+                for k in ["", "1", "2"] {
+                    let name = format!("Bip01 {side} Finger{f}{k}");
+                    let at = |c: &engine_anim::character::HumanCharacter| {
+                        c.target.index_of(&name).map(|i| c.target.rest_model[i].t)
+                    };
+                    match (at(&a), at(&b)) {
+                        (Some(x), Some(y)) => {
+                            let e = (x - y).length() * 1000.0;
+                            worst = worst.max(e);
+                            sum += e;
+                            n += 1;
+                            row += &format!(" {e:5.1}");
+                        }
+                        _ => row += "     -",
+                    }
+                }
+                println!("  {side} finger {f}:{row} mm");
+            }
+            println!(
+                "  {side}: mean {:.1} mm, worst {:.1} mm",
+                sum / n.max(1) as f32,
+                worst
+            );
+        }
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap_or_else(|| "lineup".into());
@@ -213,6 +279,10 @@ fn main() {
     let height = args.next().and_then(|a| a.parse().ok()).unwrap_or(1440);
     if mode == "probe" {
         probe(&models);
+        return;
+    }
+    if mode == "finger_probe" {
+        finger_probe(&models);
         return;
     }
     if mode == "animal_probe" {
@@ -386,10 +456,11 @@ fn hands(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
     };
     let shoot_all = |s: &mut Stage, what: &str| {
         for (i, &e) in ids.iter().enumerate() {
-            let at = hand(s, e);
+            // The middle of the hand hangs below the wrist.
+            let at = hand(s, e) + DVec3::new(0.0, -0.07, 0.0);
             s.shoot(
                 &out.join(format!("h{i}_{what}.png")),
-                at + DVec3::new(0.32, 0.08, -0.3),
+                at + DVec3::new(0.3, 0.05, -0.27),
                 at,
             );
         }
