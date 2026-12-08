@@ -36,18 +36,20 @@ pub const WALL_SPOT: DVec3 = DVec3::new(-6.2, 0.0, -5.63);
 pub const ROWS: ([f64; 2], [f64; 2]) = ([9.5, 4.5], [3.1, 2.1]);
 
 /// Ostrow's day, as his person record writes it (a test keeps the two the same). Breakfast, dinner and supper by the hearth; the bench in the morning, the
-/// rows in the afternoon, the house wall in the evening, bed at ten.
+/// rows in the afternoon, the house wall in the evening, bed at half past nine.
 #[cfg(test)]
 pub fn day() -> Schedule {
     Schedule {
         blocks: vec![
-            Block::new(22.0, 6.0, Activity::Sleep).in_room(FARMHOUSE),
-            Block::new(6.0, 7.0, Activity::Eat).in_room(FARMHOUSE),
-            Block::new(7.0, 12.0, Activity::Work).at([SpotKind::Workbench]),
+            // Up before light: breakfast at five (the Valley hand comes in from the fold to
+            // it on the first morning, and hears the farm is sold).
+            Block::new(21.5, 5.0, Activity::Sleep).in_room(FARMHOUSE),
+            Block::new(5.0, 6.5, Activity::Eat).in_room(FARMHOUSE),
+            Block::new(6.5, 12.0, Activity::Work).at([SpotKind::Workbench]),
             Block::new(12.0, 13.0, Activity::Eat).in_room(FARMHOUSE),
             Block::new(13.0, 18.0, Activity::Work).at([SpotKind::Field]),
             Block::new(18.0, 19.0, Activity::Eat).in_room(FARMHOUSE),
-            Block::new(19.0, 22.0, Activity::Wander),
+            Block::new(19.0, 21.5, Activity::Wander),
         ],
         week: 7,
     }

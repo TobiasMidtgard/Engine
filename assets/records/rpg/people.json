@@ -50,19 +50,19 @@
     "week": 7,
     "blocks": [
      {
-      "from": 22,
-      "to": 6,
+      "from": 21.5,
+      "to": 5,
       "activity": "sleep",
       "room": "yard.farmhouse"
      },
      {
-      "from": 6,
-      "to": 7,
+      "from": 5,
+      "to": 6.5,
       "activity": "eat",
       "room": "yard.farmhouse"
      },
      {
-      "from": 7,
+      "from": 6.5,
       "to": 12,
       "activity": "work",
       "spots": [
@@ -91,7 +91,7 @@
      },
      {
       "from": 19,
-      "to": 22,
+      "to": 21.5,
       "activity": "wander"
      }
     ]
