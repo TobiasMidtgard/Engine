@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_film> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -18,6 +18,11 @@
 //! * `film`: frames at 30 fps (`film_000.png`..) of the first person (the wizard) standing,
 //!   walking, stopping, crouching, standing up and running, the camera alongside.
 //! * `probe`: load each file and print what the importer made of it.
+//! * `animals`: generated-style animals on the engine's rigs beside the engine's own
+//!   (`fox_khronos.glb`, a rigged fox; `horse_unrigged/horse_unrigged.gltf`, a horse with no
+//!   bones on the deer's rig): standing, walking, grazing and lying, from the side.
+//! * `animal_probe`: rig each animal file and print where its landmarks are.
+//! * `animal_film`: frames at 30 fps of the horse walking, grazing and lying down.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -206,6 +211,18 @@ fn main() {
         probe(&models);
         return;
     }
+    if mode == "animal_probe" {
+        animal_probe(&models);
+        return;
+    }
+    if mode == "animals" {
+        animals(&models, &out, width, height);
+        return;
+    }
+    if mode == "animal_film" {
+        animal_film(&models, &out, width, height);
+        return;
+    }
     if mode == "film" {
         film(&models, &out, width, height);
         return;
@@ -326,4 +343,199 @@ fn film(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
             );
         }
     }
+}
+
+/// The horse (the deer's rig) standing, walking, stopping to graze, then lying down.
+fn animal_film(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    std::fs::create_dir_all(out).expect("output directory");
+    let mut s = stage(width, height);
+    let (_, kind, path, h) = animal_list(models).remove(3);
+    let mut request = BodyRequest::new(kind).with_height(h).with_seed(5);
+    if let Some(p) = path {
+        request = request.with_model(p);
+    }
+    let e = s.person(DVec3::ZERO, request);
+    s.ready();
+    engine_anim::animal_model::finish_loading(&mut s.app.world);
+    s.once = true;
+    s.run(0.5);
+    // (from s, speed m/s ahead (-Z), graze, lie).
+    let plan = [
+        (0.0, 0.0, 0.0, 0.0),
+        (0.8, 1.3, 0.0, 0.0),
+        (5.0, 0.0, 0.0, 0.0),
+        (5.6, 0.0, 1.0, 0.0),
+        (9.0, 0.0, 0.0, 0.0),
+        (10.0, 0.0, 0.0, 1.0),
+    ];
+    let frames = (14.5 / STEP) as usize;
+    let mut cam = s.at(e);
+    for f in 0..frames {
+        let t = f as f64 * STEP;
+        let &(_, speed, graze, lie) = plan.iter().rev().find(|p| p.0 <= t).unwrap();
+        {
+            let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+            p.set("graze", graze);
+            p.set("lie", lie);
+        }
+        s.app.world.get_mut::<Transform>(e).unwrap().translation.z -= speed * STEP;
+        s.app.update();
+        cam += (s.at(e) - cam) * 0.05;
+        if f % 2 == 0 {
+            s.shoot(
+                &out.join(format!("film_{:03}.png", f / 2)),
+                cam + DVec3::new(4.6, 1.5, -3.2),
+                cam + DVec3::new(0.0, 0.85, -0.3),
+            );
+        }
+    }
+}
+
+/// The animals: (label, kind, model file if any, withers height m).
+fn animal_list(models: &std::path::Path) -> Vec<(&'static str, &'static str, Option<String>, f32)> {
+    // A missing file leaves the kind's own body in its place (as before this round).
+    let file = |f: &str| {
+        let p = models.join(f);
+        p.exists().then(|| p.to_string_lossy().into_owned())
+    };
+    vec![
+        ("our fox", "fox", None, 0.4),
+        (
+            "fox model on the fox rig",
+            "fox",
+            file("fox_khronos.glb"),
+            0.4,
+        ),
+        ("our red deer", "deer", None, 1.2),
+        (
+            "horse with no bones on the deer rig",
+            "deer",
+            file("horse_unrigged/horse_unrigged.gltf"),
+            1.5,
+        ),
+    ]
+}
+
+fn animal_probe(models: &std::path::Path) {
+    use engine_anim::build::wild;
+    for (label, kind, path, withers) in animal_list(models) {
+        let Some(path) = path else { continue };
+        let k = wild::Wild::of_kind(kind).expect("kind");
+        let scale = wild::scale_for_height(k, withers);
+        let started = std::time::Instant::now();
+        match engine_anim::animal_model::load_animal(&path, k, scale) {
+            Ok(a) => {
+                let m = &a.landmarks;
+                println!(
+                    "{label}: {} vertices, withers {:.2?}, nose {:.2?}, rear {:.2?}, feet {:.2?}, legs {:?} tall, {:.1} s",
+                    a.mesh.vertices.len(),
+                    m.withers,
+                    m.nose,
+                    m.rear,
+                    m.feet,
+                    m.legs
+                        .iter()
+                        .map(|l| l.last().map(|p| (p.y * 100.0).round() / 100.0))
+                        .collect::<Vec<_>>(),
+                    started.elapsed().as_secs_f32()
+                );
+            }
+            Err(e) => println!("{label}: {e}"),
+        }
+    }
+}
+
+fn animals(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    std::fs::create_dir_all(out).expect("output directory");
+    let mut s = stage(width, height);
+    let list = animal_list(models);
+    // Pairs (ours and the file on the same rig) one behind the other along their way (-Z),
+    // each pair well apart along X, so the camera off their right flank (the lit side) sees
+    // the two side by side.
+    let mut ids = Vec::new();
+    let mut groups: Vec<(Vec<usize>, f64)> = Vec::new();
+    for (i, (_, kind, path, withers)) in list.iter().enumerate() {
+        let mut request = BodyRequest::new(*kind).with_height(*withers).with_seed(5);
+        if let Some(p) = path {
+            request = request.with_model(p.clone());
+        }
+        let h = *withers as f64;
+        let new_group = i == 0 || list[i - 1].1 != *kind;
+        if new_group {
+            groups.push((Vec::new(), h));
+        }
+        let gi = groups.len() - 1;
+        let g = &mut groups[gi];
+        g.1 = g.1.max(h);
+        let z = g.0.len() as f64 * 2.4 * g.1.max(h);
+        g.0.push(i);
+        // Each pair out of the others' views: 60 m behind the last.
+        ids.push(s.person(DVec3::new(0.0, 0.0, z - 60.0 * gi as f64), request));
+    }
+    s.ready();
+    engine_anim::animal_model::finish_loading(&mut s.app.world);
+    {
+        let w = &s.app.world;
+        let models = w.get_resource::<engine_anim::animal_model::AnimalModels>();
+        for ((label, _, _, _), &e) in list.iter().zip(&ids) {
+            match w
+                .get::<engine_anim::animal_model::AnimalModel>(e)
+                .zip(models)
+            {
+                Some((m, models)) => match models.error(m) {
+                    Some(err) => println!("{label}: not loaded: {err}"),
+                    None if models.loaded(m).is_some() => println!("{label}: loaded"),
+                    None => println!("{label}: still loading"),
+                },
+                None => println!("{label}: its own body"),
+            }
+        }
+    }
+    s.run(1.0);
+    let shoot = |s: &mut Stage, name: &str| {
+        for (members, h) in &groups {
+            let mid = members.iter().map(|&i| s.at(ids[i])).sum::<DVec3>() / members.len() as f64;
+            let d = 4.2 * h + 1.0;
+            let eye = mid + DVec3::new(0.85 * d, 0.75 * h + 0.3, -0.5 * d);
+            let target = mid + DVec3::new(0.0, 0.5 * h, 0.0);
+            s.shoot(
+                &out.join(format!("{name}_{}.png", list[members[0]].1)),
+                eye,
+                target,
+            );
+        }
+    };
+    shoot(&mut s, "a0_standing");
+    let set = |s: &mut Stage, param: &str, v: f32| {
+        for &e in &ids {
+            s.app
+                .world
+                .get_mut::<AnimationParams>(e)
+                .unwrap()
+                .set(param, v);
+        }
+    };
+    // Walk ahead (-Z): settle, then three frames.
+    let walk = |s: &mut Stage, speed: f64, secs: f64| {
+        for _ in 0..(secs / STEP).round() as usize {
+            for &e in &ids {
+                s.app.world.get_mut::<Transform>(e).unwrap().translation.z -= speed * STEP;
+            }
+            s.app.update();
+        }
+    };
+    walk(&mut s, 1.2, 2.5);
+    for k in 0..3 {
+        shoot(&mut s, &format!("a1_walk_{k}"));
+        walk(&mut s, 1.2, 0.2);
+    }
+    s.run(1.5);
+    set(&mut s, "graze", 1.0);
+    s.run(3.0);
+    shoot(&mut s, "a2_graze");
+    set(&mut s, "graze", 0.0);
+    s.run(2.0);
+    set(&mut s, "lie", 1.0);
+    s.run(4.0);
+    shoot(&mut s, "a3_lie");
 }

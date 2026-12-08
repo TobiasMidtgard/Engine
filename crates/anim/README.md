@@ -181,6 +181,16 @@ compresses and stretches.
   and sized by where its head sits, so hats and staffs don't shrink it (default 1.75 m).
   Biped clip files play on these models through each clip file's own skeleton, strides
   scaled to the legs. `generated_shots` renders them (`lineup`, `film`, `probe`).
+- **Animals from 3D generators.** A wild kind's `BodyRequest` with a model path
+  (`BodyRequest::new("deer").with_model(path)`) wears that model on the kind's rig
+  (`animal_model`): any four-legged file, rigged or not (its own bones and clips are set
+  aside). `autorig::quadruped` finds the feet, legs, withers, croup, nose and rear on the
+  model and on the kind's own body, warps the kind's skeleton to fit (within 2% of withers
+  on stretched bodies, 5% for a wolf's rig on a fox) and binds the mesh as for people. The
+  kind's actions are rebuilt for the fitted skeleton, so a horse on the deer's rig grazes
+  with its own neck. Corners split for hard edges or texture seams are welded for weighting,
+  so flat-shaded models don't tear. `generated_shots` renders them (`animals`,
+  `animal_probe`, `animal_film`).
 - **Directions and blows.** People blend by `heading` (where they move relative to where
   they face, positive left): walking ahead, sidestepping (stance widened so the feet never
   cross) and backpedalling, jogging and running sideways (hips turned into the run) and

@@ -1237,6 +1237,7 @@ pub fn import_person(
         }
     };
     let mut model = import(glb_yaw + turn, Some(height))?;
+    autorig::stand_on_ground(&mut model);
     rig(&mut model)?;
     let sole = model
         .mesh
@@ -1251,6 +1252,7 @@ pub fn import_person(
     let k = HEAD_HEIGHT * height / head.max(0.1);
     if (k - 1.0).abs() > 0.01 {
         model = import(glb_yaw + turn, Some(height * k))?;
+        autorig::stand_on_ground(&mut model);
         rig(&mut model)?;
     }
     Ok((model, false))
@@ -1450,11 +1452,13 @@ pub(crate) fn load_human_models(
     }
 }
 
-/// Wait until every requested [`HumanModel`] (and [`HorseModel`](crate::HorseModel)) is
+/// Wait until every requested [`HumanModel`] (and [`HorseModel`](crate::HorseModel),
+/// [`AnimalModel`](crate::animal_model::AnimalModel)) is
 /// loaded and worn (tests, offline renders).
 pub fn finish_loading(world: &mut World) {
     update_models(world, true);
     crate::horse_model::finish_loading(world);
+    crate::animal_model::finish_loading(world);
 }
 
 #[cfg(test)]

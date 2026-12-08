@@ -36,6 +36,7 @@ use crate::procedural::gait::{FootKind, GaitLeg, GaitStage, GaitSway, LegStyle, 
 use crate::procedural::spring::SpringChainDef;
 use crate::skeleton::Skeleton;
 use crate::skin::{SkinMaterial, SkinnedMesh};
+use crate::xform::Xf;
 
 /// Which wild animal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -4438,11 +4439,21 @@ pub fn action_clips(kind: Wild, s: &Skeleton, scale: f32) -> Vec<AnimationClip> 
             reach,
         )
     };
-    // The full-size skeleton for neck solving (lengths in the keys are at scale 1).
+    // The full-size skeleton for neck solving (lengths in the keys are at scale 1): this one
+    // brought to scale 1, which is the kind's own unless it was fitted to a model's body
+    // (a horse's neck on the deer's rig reaches the grass with its own length).
     let unit = if scale == 1.0 {
         s.clone()
     } else {
-        skeleton(kind, 1.0)
+        let rest = s
+            .rest
+            .iter()
+            .map(|x| Xf {
+                t: x.t / scale,
+                ..*x
+            })
+            .collect();
+        Skeleton::from_parts(&s.name, s.names.to_vec(), s.parents.to_vec(), rest, None)
     };
     let mut out = Vec::new();
 
@@ -5676,7 +5687,7 @@ mod tests {
     use super::*;
     use crate::muscle::MorphWeights;
 
-    fn pose_at(clip: &AnimationClip, s: &Skeleton, t: f32) -> Vec<crate::xform::Xf> {
+    fn pose_at(clip: &AnimationClip, s: &Skeleton, t: f32) -> Vec<Xf> {
         let binding = crate::clip::ClipBinding::new(clip, s);
         let mut local = s.rest.clone();
         clip.sample(t, &binding, &mut local);

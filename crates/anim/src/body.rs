@@ -830,6 +830,19 @@ fn build(world: &mut World, entity: Entity, request: BodyRequest) {
                 crate::build::wild::scale_of(wild, &request.kind, request.height, request.seed);
             let look = crate::build::wild::Look::of(wild, &request.kind, scale, request.seed);
             crate::demo::give_wild_body(world, entity, wild, scale, look);
+            // A model file (from a 3D generator) on the animal's rig.
+            if let Some(path) = request.model.as_ref().and_then(|p| {
+                crate::demo::fetched_path(p)
+                    .or_else(|| std::path::Path::new(p).exists().then(|| p.clone()))
+            }) {
+                world
+                    .entity_mut(entity)
+                    .insert(crate::animal_model::AnimalModel {
+                        path,
+                        kind: request.kind.clone(),
+                        scale,
+                    });
+            }
             None
         }
     };
@@ -940,4 +953,8 @@ fn strip(world: &mut World, entity: Entity) {
         HandControls,
     )>();
     e.remove::<(FootIk, SpringChains, LeggedGait, RagdollRig)>();
+    e.remove::<(
+        crate::animal_model::AnimalModel,
+        crate::animal_model::AppliedAnimalModel,
+    )>();
 }

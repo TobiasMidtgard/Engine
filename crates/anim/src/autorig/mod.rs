@@ -27,6 +27,8 @@
 //!   shoulder sit at the hand's, the forearm's and the upper arm's share of the arm's
 //!   length (Drillis and Contini's segment lengths).
 
+pub mod quadruped;
+
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -364,6 +366,40 @@ fn rename(model: &mut ImportedModel, names: &[String], root_above: Option<usize>
                 t.bone = x.clone();
             }
         }
+    }
+}
+
+/// Move a model up or down so its lowest point is on the ground (y = 0): generators often
+/// centre their models on the origin. Its skeleton and binds move with it.
+pub fn stand_on_ground(model: &mut ImportedModel) {
+    let lo = model
+        .mesh
+        .vertices
+        .iter()
+        .map(|v| v.position.y)
+        .fold(f32::MAX, f32::min);
+    if !lo.is_finite() || lo.abs() < 1e-4 {
+        return;
+    }
+    let d = Vec3::new(0.0, -lo, 0.0);
+    for v in &mut model.mesh.vertices {
+        v.position += d;
+    }
+    let s = &model.skeleton;
+    let rest: Vec<Xf> = (0..s.len())
+        .map(|b| match s.parents[b] {
+            None => Xf {
+                t: s.rest[b].t + d,
+                ..s.rest[b]
+            },
+            Some(_) => s.rest[b],
+        })
+        .collect();
+    model.skeleton =
+        Skeleton::from_parts(&s.name, s.names.to_vec(), s.parents.to_vec(), rest, None);
+    let shift = engine_core::math::Mat4::from_translation(-d);
+    for ib in &mut model.mesh.inverse_bind {
+        *ib *= shift;
     }
 }
 
@@ -1208,14 +1244,18 @@ fn bind(
             }
         }
     }
-    // Smooth across the mesh's edges twice (vertices at the same place share their weights
-    // through their voxel already).
+    // Smooth across the mesh's edges twice. Vertices at the same place (split for a UV seam,
+    // a hard edge or a flat-shaded face) are welded first, so they share one set of edges and
+    // end with the same weights: else the surface tears open along every seam as it bends.
+    let rep = weld(mesh, height);
     let mut neighbors: Vec<Vec<u32>> = vec![Vec::new(); n];
     for t in mesh.indices.as_chunks::<3>().0 {
         for k in 0..3 {
-            let (a, b) = (t[k], t[(k + 1) % 3]);
-            neighbors[a as usize].push(b);
-            neighbors[b as usize].push(a);
+            let (a, b) = (rep[t[k] as usize], rep[t[(k + 1) % 3] as usize]);
+            if a != b {
+                neighbors[a as usize].push(b);
+                neighbors[b as usize].push(a);
+            }
         }
     }
     for _ in 0..2 {
@@ -1233,6 +1273,12 @@ fn bind(
                     / k;
                 w[i * nb + b] = 0.5 * prev[i * nb + b] + 0.5 * avg;
             }
+        }
+    }
+    for (i, &r) in rep.iter().enumerate() {
+        let r = r as usize;
+        if r != i {
+            w.copy_within(r * nb..(r + 1) * nb, i * nb);
         }
     }
     (0..n)
@@ -1255,6 +1301,20 @@ fn bind(
                 weights = [1.0, 0.0, 0.0, 0.0];
             }
             (joints, weights)
+        })
+        .collect()
+}
+
+/// For each vertex, the first vertex at the same place (to a 100,000th of `height`).
+fn weld(mesh: &SkinnedMesh, height: f32) -> Vec<u32> {
+    let q = 1e5 / height.max(1e-6);
+    let mut first = HashMap::new();
+    mesh.vertices
+        .iter()
+        .enumerate()
+        .map(|(i, v)| {
+            let key = (v.position * q).round().as_ivec3().to_array();
+            *first.entry(key).or_insert(i as u32)
         })
         .collect()
 }

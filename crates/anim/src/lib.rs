@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod actions;
+pub mod animal_model;
 pub mod animator;
 pub mod attach;
 pub mod autorig;
@@ -164,6 +165,7 @@ impl Plugin for AnimationPlugin {
                         body::answer_requests,
                         character::load_human_models,
                         horse_model::load_horse_models,
+                        animal_model::load_animal_models,
                         warp::add_warps,
                         ragdoll::add_rigs,
                         face::give_appearance_faces,
