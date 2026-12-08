@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use engine_assets::{Assets, Handle};
+use engine_core::diagnostics::Metrics;
 use engine_core::math::Rng;
 use engine_core::prelude::*;
 use engine_core::tasks::AsyncComputeTaskPool;
@@ -22,7 +23,9 @@ use engine_render::{
     Camera, InstanceRow, MaxDrawDistance, Mesh, MeshInstances, MeshRenderer, NoMeshLod,
     NoVirtualGeometry, StandardMaterial,
 };
-use engine_world::{Biome, BiomeMap, ForestCover, Ground, SurfaceId, SurfaceMaterials, WorldShift};
+use engine_world::{
+    Biome, BiomeMap, ForestCover, Ground, Scalability, SurfaceId, SurfaceMaterials, WorldShift,
+};
 
 use super::alien::AlienWorld;
 use super::genome::{Form, Genome};
@@ -49,7 +52,8 @@ pub struct WildFlora {
     pub near_m: f32,
     /// Plants nearer than this are drawn at middling detail, lightest beyond, meters.
     pub mid_m: f32,
-    /// More or fewer plants everywhere (1: each kind's own density).
+    /// More or fewer plants everywhere (1: each kind's own density). The game's quality
+    /// setting thins them further below High ([`quality_of`]).
     pub density: f32,
     /// Individuals grown of each kind.
     pub variants: u32,
@@ -139,12 +143,46 @@ pub struct FloraState {
     /// Frames until the rows are rebuilt for trees that just arrived (they get their place in
     /// the world a frame after they are planted).
     new_trees: u8,
+    /// The quality setting's share of the density and of the reach it was all grown at.
+    quality: Option<(f32, f32)>,
+    /// The triangles drawn when the cost line was last logged.
+    logged: usize,
 }
 
 impl FloraState {
     /// Cells being laid out and plants being grown (foliage loading waits on them).
     pub fn building(&self) -> usize {
         self.pending.len() + self.baking.len()
+    }
+
+    /// What is drawn and what it costs, in one line: the plants and triangles at each level
+    /// of detail, then the kinds with the most triangles, heaviest first.
+    pub fn cost_line(&self) -> String {
+        let mut kinds: HashMap<u32, usize> = HashMap::new();
+        for (&(kind, _), &(_, triangles)) in &self.by_kind {
+            *kinds.entry(kind).or_default() += triangles;
+        }
+        let mut kinds: Vec<(u32, usize)> = kinds.into_iter().collect();
+        kinds.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let k = |n: usize| format!("{:.0}k", n as f64 / 1000.0);
+        let mut line = format!(
+            "wild flora: {} plants ({} climbers), {} triangles (near {}, middle {}, far {})",
+            self.plants,
+            self.climbers,
+            k(self.triangles),
+            k(self.by_lod[0].1),
+            k(self.by_lod[1].1),
+            k(self.by_lod[2].1),
+        );
+        for (i, (kind, triangles)) in kinds.into_iter().take(6).enumerate() {
+            let name = self
+                .kinds
+                .get(kind as usize)
+                .map(|s| s.genome.name.as_str());
+            line.push_str(if i == 0 { "; " } else { ", " });
+            line.push_str(&format!("{} {}", name.unwrap_or("?"), k(triangles)));
+        }
+        line
     }
 
     /// Kinds standing somewhere in the laid-out cells.
@@ -161,6 +199,16 @@ impl FloraState {
             .filter_map(|k| self.kinds.get(k as usize).map(|s| s.genome.name.clone()))
             .collect()
     }
+}
+
+/// The share of [`WildFlora::density`] and of [`WildFlora::reach_m`] the game's quality
+/// setting leaves: all of both at High, 0.6 of the plants out to 48 m at Medium, 0.35 of them
+/// out to 32 m at Low. Ultra grows what High does: more plants further off is not what the
+/// extra frame time is best spent on.
+pub fn quality_of(quality: Option<&Scalability>) -> (f32, f32) {
+    quality.map_or((1.0, 1.0), |q| {
+        (q.density.clamp(0.2, 1.0), q.view_distance.clamp(0.5, 1.0))
+    })
 }
 
 /// How far off a kind is still worth drawing, meters.
@@ -377,7 +425,11 @@ fn bake(genome: &Genome, variant: u32, on_trunk: bool) -> [PlantParts; LODS] {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn stream_wild_flora(
     mut commands: Commands,
-    settings: Res<WildFlora>,
+    (settings, quality, metrics): (
+        Res<WildFlora>,
+        Option<Res<Scalability>>,
+        Option<Res<Metrics>>,
+    ),
     biomes: Option<Res<BiomeMap>>,
     cover: Res<ForestCover>,
     ground: Option<Res<Ground>>,
@@ -399,7 +451,15 @@ pub fn stream_wild_flora(
         return;
     };
     let off = !settings.enabled || biomes.is_none();
-    if off || settings.is_changed() || biomes.as_ref().is_some_and(|b| b.is_changed()) {
+    // Fewer plants, less far, on the lower quality settings: all grown again when it changes.
+    let (thin, near) = quality_of(quality.as_deref());
+    let requalified = state.quality.replace((thin, near)) != Some((thin, near));
+    let density = settings.density * thin;
+    if off
+        || requalified
+        || settings.is_changed()
+        || biomes.as_ref().is_some_and(|b| b.is_changed())
+    {
         let had = !state.cells.is_empty() || !state.drawn.is_empty() || !state.pending.is_empty();
         for (_, e) in std::mem::take(&mut state.drawn) {
             commands.entity(e).despawn();
@@ -460,9 +520,10 @@ pub fn stream_wild_flora(
         let dz = (cam.z - (c.z + cell_m as f64).min(cam.z).max(c.z)).abs();
         DVec2::new(dx, dz).length() as f32
     };
-    let reach = settings.reach_m;
+    let reach = settings.reach_m * near;
     let here = key_of(cam);
     if state.seen != Some(here) || !state.pending.is_empty() {
+        let _span = tracing::info_span!(target: "engine_foliage", "wild flora cells").entered();
         state.seen = Some(here);
         let gone: Vec<_> = state
             .cells
@@ -516,7 +577,7 @@ pub fn stream_wild_flora(
                 cell_m,
                 cam_y: cam.y,
                 seed: seed_of(key),
-                density: settings.density,
+                density,
                 variants,
                 kinds: state.kinds.clone(),
                 biomes: biomes.clone(),
@@ -603,6 +664,7 @@ pub fn stream_wild_flora(
         .rebuilt_at
         .is_none_or(|at| DVec2::new(cam.x - at.x, cam.z - at.z).length() > 4.0);
     if state.dirty || moved {
+        let _span = tracing::info_span!(target: "engine_foliage", "wild flora rows").entered();
         state.dirty = false;
         state.rebuilt_at = Some(cam);
         let anchor = DVec3::new(cam.x.round(), cam.y.round(), cam.z.round());
@@ -658,7 +720,7 @@ pub fn stream_wild_flora(
                 let Some(biome) = biomes.sample(p).map(|b| b.biome) else {
                     continue;
                 };
-                let Some((k, yaw)) = climber_of(&kinds, biome, p - origin, settings.density) else {
+                let Some((k, yaw)) = climber_of(&kinds, biome, p - origin, density) else {
                     continue;
                 };
                 let variant = (yaw * 977.0) as u32 % variants;
@@ -695,6 +757,22 @@ pub fn stream_wild_flora(
         state.triangles = triangles;
         state.by_lod = by_lod;
         state.by_kind = by_kind;
+        if let Some(m) = metrics.as_deref() {
+            m.set("foliage.flora_plants", plants as f64);
+            m.set("foliage.flora_climbers", state.climbers as f64);
+            m.set("foliage.flora_triangles", triangles as f64);
+            m.set("foliage.flora_triangles_near", by_lod[0].1 as f64);
+            m.set("foliage.flora_triangles_middle", by_lod[1].1 as f64);
+            m.set("foliage.flora_triangles_far", by_lod[2].1 as f64);
+        }
+        // With the profiler on, the log says what stands and which kinds weigh most, whenever
+        // that has changed by a tenth.
+        if engine_core::profile::enabled()
+            && triangles.abs_diff(state.logged) * 10 > state.logged.max(1)
+        {
+            state.logged = triangles;
+            tracing::info!(target: "engine_foliage", "{}", state.cost_line());
+        }
         // Grow the individuals asked for, nearest kinds first come first.
         wanted.sort_unstable();
         wanted.dedup();
@@ -876,8 +954,14 @@ pub fn follow_world_shift(
     mut commands: Commands,
     mut shifts: MessageReader<WorldShift>,
     mut state: ResMut<FloraState>,
+    mut settings: ResMut<WildFlora>,
 ) {
     for s in shifts.read() {
+        // The circles left alone are places: they move with the world. Quietly, or everything
+        // grown would be dropped and grown again for a setting that did not really change.
+        for k in &mut settings.bypass_change_detection().keep_clear {
+            k.center = s.point(k.center);
+        }
         if s.is_translation_only() {
             state.origin = s.point(state.origin);
             state.rebuilt_at = state.rebuilt_at.map(|p| s.point(p));
@@ -1060,6 +1144,98 @@ mod tests {
         app.world.resource_mut::<FloraState>().dirty = true;
         app.update_n(2);
         assert_eq!(app.world.resource::<FloraState>().climbers, before);
+    }
+
+    #[test]
+    fn a_circle_left_alone_moves_with_the_world_and_nothing_is_regrown() {
+        let mut app = app(Biome::Temperate, None);
+        app.add_message::<WorldShift>()
+            .add_systems(Update, follow_world_shift.before(stream_wild_flora));
+        app.world.resource_mut::<WildFlora>().keep_clear = vec![KeepClear {
+            center: DVec3::new(30.0, 0.0, 40.0),
+            radius: 12.0,
+        }];
+        app.update_n(6);
+        let inside = |app: &App, c: DVec3| {
+            placed(app)
+                .iter()
+                .filter(|(_, p)| DVec2::new(p.x - c.x, p.z - c.z).length() < 12.0)
+                .count()
+        };
+        assert_eq!(inside(&app, DVec3::new(30.0, 0.0, 40.0)), 0);
+        let before = placed(&app).len();
+        assert!(before > 100);
+        // The world re-centres: the circle is the same place, 500 m off in the new frame.
+        let by = DVec3::new(-500.0, 0.0, 250.0);
+        app.world.write_message(WorldShift::translate(by));
+        for mut t in app
+            .world
+            .query::<&mut GlobalTransform>()
+            .iter_mut(&mut app.world)
+        {
+            *t = GlobalTransform::from(Transform::from_translation(t.translation() + by));
+        }
+        app.update_n(6);
+        let circle = app.world.resource::<WildFlora>().keep_clear[0].center;
+        assert!((circle - DVec3::new(-470.0, 0.0, 290.0)).length() < 1e-6);
+        // What was laid out stayed (the circle moving is no change of setting), and the
+        // circle is still bare where it now is.
+        assert_eq!(placed(&app).len(), before);
+        assert_eq!(inside(&app, circle), 0);
+    }
+
+    #[test]
+    fn lower_quality_grows_fewer_plants_less_far() {
+        let grown = |preset| {
+            let mut app = app(Biome::Temperate, None);
+            app.insert_resource(Scalability::preset(preset));
+            app.update_n(6);
+            let cam = DVec3::new(0.0, 0.0, 20.0);
+            let far = placed(&app)
+                .iter()
+                .map(|(_, p)| DVec2::new(p.x - cam.x, p.z - cam.z).length())
+                .fold(0.0, f64::max);
+            (placed(&app).len(), far)
+        };
+        use engine_world::QualityPreset::{High, Low, Medium, Ultra};
+        let (low, medium, high, ultra) = (grown(Low), grown(Medium), grown(High), grown(Ultra));
+        // Cells are 16 m, so the furthest plant is within a cell's diagonal of the reach.
+        assert!(
+            low.1 < 32.0 + 23.0 && medium.1 < 48.0 + 23.0,
+            "{low:?} {medium:?}"
+        );
+        assert!(high.1 > 64.0, "{high:?}");
+        // A third of the plants on a quarter of the ground; six tenths on half of it.
+        assert!(
+            low.0 * 6 < high.0 && medium.0 * 2 < high.0,
+            "{low:?} {medium:?} {high:?}"
+        );
+        assert!(low.0 > 20 && low.0 < medium.0);
+        assert_eq!(ultra, high);
+        // Changing it in play grows everything again at the new setting.
+        let mut app = app(Biome::Temperate, None);
+        app.update_n(6);
+        assert_eq!(placed(&app).len(), high.0);
+        app.insert_resource(Scalability::preset(Low));
+        app.update_n(6);
+        assert_eq!(placed(&app).len(), low.0);
+    }
+
+    #[test]
+    fn the_cost_line_names_the_heaviest_kinds() {
+        let mut app = app(Biome::Temperate, None);
+        app.init_resource::<Metrics>();
+        app.update_n(8);
+        let state = app.world.resource::<FloraState>();
+        assert!(state.triangles > 0);
+        let line = state.cost_line();
+        assert!(
+            line.starts_with(&format!("wild flora: {} plants", state.plants)),
+            "{line}"
+        );
+        assert!(line.contains("; ") && line.contains("near "), "{line}");
+        let metrics = format!("{:?}", app.world.resource::<Metrics>());
+        assert!(metrics.contains("foliage.flora_triangles"), "{metrics}");
     }
 
     #[test]

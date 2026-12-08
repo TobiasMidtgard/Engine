@@ -1251,8 +1251,14 @@ pub fn follow_world_shift(
     cells: Query<&FarWoodCell>,
     ghosts: Query<Entity, With<CellGhost>>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
+    mut settings: ResMut<FarWoods>,
 ) {
     for s in shifts.read() {
+        // The circles left alone are places: they move with the world. Quietly, or everything
+        // grown would be dropped and grown again for a setting that did not really change.
+        for k in &mut settings.bypass_change_detection().keep_clear {
+            k.center = s.point(k.center);
+        }
         if s.is_translation_only() {
             state.origin = s.point(state.origin);
             for p in state.pending.values_mut() {
@@ -1282,6 +1288,41 @@ mod tests {
 
     fn flat(_: DVec3) -> Option<f64> {
         Some(0.0)
+    }
+
+    #[test]
+    fn a_circle_left_alone_moves_with_the_world_without_a_change_of_setting() {
+        #[derive(Resource, Default)]
+        struct Changes(u32);
+        fn count(settings: Res<FarWoods>, mut n: ResMut<Changes>) {
+            n.0 += settings.is_changed() as u32;
+        }
+        let mut app = engine_core::app::App::new();
+        app.add_message::<WorldShift>()
+            .init_resource::<FarWoodsState>()
+            .init_resource::<Changes>()
+            .insert_resource(FarWoods {
+                keep_clear: vec![KeepClear {
+                    center: DVec3::new(30.0, 5.0, 40.0),
+                    radius: 12.0,
+                }],
+                ..Default::default()
+            })
+            .add_systems(Update, (follow_world_shift, count).chain());
+        app.update();
+        assert_eq!(
+            app.world.resource::<Changes>().0,
+            1,
+            "set once, at the start"
+        );
+        app.world
+            .write_message(WorldShift::translate(DVec3::new(-500.0, 0.0, 250.0)));
+        app.update_n(2);
+        let circle = app.world.resource::<FarWoods>().keep_clear[0];
+        assert!((circle.center - DVec3::new(-470.0, 5.0, 290.0)).length() < 1e-6);
+        assert_eq!(circle.radius, 12.0);
+        // Moved quietly: a change of setting would drop and grow everything again.
+        assert_eq!(app.world.resource::<Changes>().0, 1);
     }
 
     #[test]
