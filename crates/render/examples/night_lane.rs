@@ -48,12 +48,12 @@ fn cottage(w: &mut World, name: &str, face: f64, side: f64, z0: f64, z1: f64, se
     let wall_x = |a: f64| (a.min(a + side * t), a.max(a + side * t));
     let (fx0, fx1) = wall_x(inner);
     // The lane-side wall round its door and window.
-    block(w, d(fx0, 0.0, z0 - t), d(fx1, h, zd0), plaster.clone());
-    block(w, d(fx0, 2.0, zd0), d(fx1, h, zd1), plaster.clone());
-    block(w, d(fx0, 0.0, zd1), d(fx1, h, zw0), plaster.clone());
-    block(w, d(fx0, 0.0, zw0), d(fx1, yw0, zw1), plaster.clone());
-    block(w, d(fx0, yw1, zw0), d(fx1, h, zw1), plaster.clone());
-    block(w, d(fx0, 0.0, zw1), d(fx1, h, z1 + t), plaster.clone());
+    block(w, d(fx0, 0.0, z0 - t), d(fx1, h, zd0), plaster);
+    block(w, d(fx0, 2.0, zd0), d(fx1, h, zd1), plaster);
+    block(w, d(fx0, 0.0, zd1), d(fx1, h, zw0), plaster);
+    block(w, d(fx0, 0.0, zw0), d(fx1, yw0, zw1), plaster);
+    block(w, d(fx0, yw1, zw0), d(fx1, h, zw1), plaster);
+    block(w, d(fx0, 0.0, zw1), d(fx1, h, z1 + t), plaster);
     // The window's pane and mullions, as the game glazes them.
     let mid = (fx0 + fx1) * 0.5;
     block(
@@ -68,25 +68,25 @@ fn cottage(w: &mut World, name: &str, face: f64, side: f64, z0: f64, z1: f64, se
         w,
         d(mid - 0.04, yw0, (zw0 + zw1) * 0.5 - 0.025),
         d(mid + 0.04, yw1, (zw0 + zw1) * 0.5 + 0.025),
-        planks.clone(),
+        planks,
     );
     block(
         w,
         d(mid - 0.04, (yw0 + yw1) * 0.5 - 0.025, zw0),
         d(mid + 0.04, (yw0 + yw1) * 0.5 + 0.025, zw1),
-        planks.clone(),
+        planks,
     );
     // The back and end walls, floor and roof.
     let (bx0, bx1) = (back.min(back - side * t), back.max(back - side * t));
-    block(w, d(bx0, 0.0, z0 - t), d(bx1, h, z1 + t), plaster.clone());
-    block(w, d(xa, 0.0, z0 - t), d(xb, h, z0), plaster.clone());
+    block(w, d(bx0, 0.0, z0 - t), d(bx1, h, z1 + t), plaster);
+    block(w, d(xa, 0.0, z0 - t), d(xb, h, z0), plaster);
     block(w, d(xa, 0.0, z1), d(xb, h, z1 + t), plaster);
-    block(w, d(xa, -0.1, z0), d(xb, 0.02, z1), planks.clone());
+    block(w, d(xa, -0.1, z0), d(xb, 0.02, z1), planks);
     block(
         w,
         d(xa.min(fx0) - 0.4, h, z0 - t - 0.4),
         d(xb.max(fx1) + 0.4, h + 0.25, z1 + t + 0.4),
-        planks.clone(),
+        planks,
     );
     // The hearth at the back wall, a table by the window.
     let hx = back + side * 0.45;
@@ -95,7 +95,7 @@ fn cottage(w: &mut World, name: &str, face: f64, side: f64, z0: f64, z1: f64, se
         w,
         d(hx - 0.45, 0.0, zc - 0.8),
         d(hx + 0.45, 0.5, zc + 0.8),
-        stone.clone(),
+        stone,
     );
     block(
         w,
@@ -104,12 +104,7 @@ fn cottage(w: &mut World, name: &str, face: f64, side: f64, z0: f64, z1: f64, se
         stone,
     );
     let tx = inner - side * 1.2;
-    block(
-        w,
-        d(tx - 0.4, 0.72, zw0),
-        d(tx + 0.4, 0.78, zw1),
-        planks.clone(),
-    );
+    block(w, d(tx - 0.4, 0.72, zw0), d(tx + 0.4, 0.78, zw1), planks);
     let fire = d(hx, 0.75, zc);
     w.spawn((
         Transform::from_translation(fire),
@@ -175,7 +170,7 @@ fn lantern(w: &mut World, x: f64, z: f64, seed: u32) {
         w,
         d(x - 0.07, 0.0, z - 0.07),
         d(x + 0.07, 2.3, z + 0.07),
-        timber.clone(),
+        timber,
     );
     block(
         w,
