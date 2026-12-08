@@ -142,6 +142,12 @@ fn wavy_hair_under_a_knot_widens_from_the_head_down_without_a_waist() {
     // than the head.)
     let beside = body(&wavy, 0.11).0;
     assert!(beside > 0.18, "{beside} m wide beside the head");
+    // Hair that waves only a little is a body too, not the strip straight hair hangs in.
+    let slight = body(&scalp(&pack, "halfup", 0.18), 0.29).0;
+    assert!(
+        slight > 0.2,
+        "hair a fifth curly {slight} m wide at the jaw"
+    );
     // Straight hair hangs as wide as it grows.
     let straight = body(&scalp(&pack, "halfup", 0.0), 0.29).0;
     assert!(

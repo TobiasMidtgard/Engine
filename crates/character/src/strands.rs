@@ -2240,10 +2240,15 @@ const FULL_LEANS: f32 = 0.035;
 const TIP_FLICK: f32 = 0.015;
 
 /// How much of [`FULL_DEPTH`] hair of curl `curl` (0..1) fills: none straight, all of it from
-/// just under half curly up.
+/// just under half curly up, and most of it ([`FULL_WAVED`]) as soon as it waves at all.
+/// (Filling out with its curl alone, hair that waves a little, a fifth curly, hung as
+/// straight hair does: a strip narrower than the head with the ears bare beside it, ending
+/// in a tail. The hair of the GTA VI stills waves no more than that and is a full body.)
 fn fullness(curl: f32) -> f32 {
-    smoothstep(0.1, 0.45, curl.clamp(0.0, 1.0))
+    let curl = curl.clamp(0.0, 1.0);
+    smoothstep(0.1, 0.45, curl).max(FULL_WAVED * smoothstep(0.02, 0.2, curl))
 }
+const FULL_WAVED: f32 = 0.75;
 
 /// Fills a settled lock that hangs behind the shoulders out into the body of the hair: from
 /// well above the ear ([`FULL_FROM`]) down it fans out, as far across the hair's width
@@ -3868,8 +3873,14 @@ mod tests {
     #[test]
     fn only_hair_that_waves_fills_out() {
         assert_eq!(fullness(0.0), 0.0);
-        assert_eq!(fullness(0.1), 0.0);
-        assert!(fullness(0.35) > 0.6 && fullness(0.35) < 1.0);
+        // Hair that waves a little has most of the body of hair that waves a lot.
+        assert!(fullness(0.1) > 0.25 && fullness(0.1) < 0.5);
+        assert!((fullness(0.2) - FULL_WAVED).abs() < 1e-6);
+        for c in 0..100 {
+            let (a, b) = (fullness(c as f32 / 100.0), fullness((c + 1) as f32 / 100.0));
+            assert!(b >= a && b - a < 0.08, "{a} to {b} at {c}%");
+        }
+        assert!(fullness(0.35) > FULL_WAVED && fullness(0.35) < 1.0);
         assert_eq!(fullness(0.5), 1.0);
         assert_eq!(fullness(1.0), 1.0);
     }
