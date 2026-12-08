@@ -49,6 +49,8 @@ pub struct FilmRun {
     pub every: u32,
     /// How fast the quests are played (None: as the film says).
     pub speed: Option<f64>,
+    /// The part to start from (`--film-from`, 0: the first).
+    pub from: usize,
     /// Most film to make, frames.
     pub max_frames: u32,
     /// Frames are shrunk to JPEG at this quality (None: the PNGs are kept).
@@ -83,6 +85,7 @@ impl FilmRun {
             fps,
             every: every.max(1),
             speed,
+            from: 0,
             max_frames: (mins.max(0.1) * 60.0 * fps) as u32,
             jpeg: Some(JPEG_QUALITY),
             unbuilt: 0,
@@ -315,6 +318,9 @@ fn begin(world: &mut World, run: &mut FilmRun) {
     if let Some(s) = run.speed {
         args["speed"] = json!(s);
     }
+    if run.from > 0 {
+        args["from"] = json!(run.from);
+    }
     if let Err(e) = call(world, "story.film", args) {
         run.filming = Some(0);
         run.closing = Some(Some(e));
@@ -335,10 +341,44 @@ fn begin(world: &mut World, run: &mut FilmRun) {
     run.filming = Some(0);
 }
 
+/// Where the film's camera and the people near the player are at the end (world, m), to tell
+/// a shot that went wrong from a person standing in the wrong place.
+fn where_everyone(world: &mut World) -> Value {
+    let at = |g: &GlobalTransform| {
+        let p = g.translation();
+        json!([p.x, p.y, p.z])
+    };
+    let mut out = serde_json::Map::new();
+    let hero = crate::flow::hero(world);
+    let hero_at = hero.and_then(|h| world.get::<GlobalTransform>(h).map(|g| g.translation()));
+    if let Some(h) = hero
+        && let Some(g) = world.get::<GlobalTransform>(h)
+    {
+        out.insert("player".into(), at(g));
+    }
+    let mut q = world.query_filtered::<(&GlobalTransform, &Camera), With<FilmView>>();
+    for (g, c) in q.iter(world) {
+        let f = g.forward();
+        out.insert(
+            "film camera".into(),
+            json!({"at": at(g), "looking": [f.x, f.y, f.z], "active": c.active}),
+        );
+    }
+    let mut q = world.query::<(&Name, &GlobalTransform, &crate::people::Person)>();
+    for (n, g, _) in q.iter(world) {
+        let p = g.translation();
+        if hero_at.is_none_or(|h| h.distance(p) < 40.0) {
+            out.insert(n.as_str().to_string(), at(g));
+        }
+    }
+    Value::Object(out)
+}
+
 /// Writes the shot list and cues, stops the sound, and quits (1 when the film failed).
 fn finish(world: &mut World, run: &mut FilmRun, failure: Option<String>) {
     let mut state = call(world, "story.film", json!({})).unwrap_or(Value::Null);
     state["frames_saved"] = json!(run.saved);
+    state["where"] = where_everyone(world);
     state["fps"] = json!(run.fps / run.every as f32);
     if let Some(f) = &failure {
         state["failure"] = json!(f);

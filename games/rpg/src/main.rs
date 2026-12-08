@@ -27,7 +27,7 @@
 //! - `--footprints <file>`: writes what the game builds (world footprints, JSON) and quits.
 //! - `--film <dir>`: the Valley opening played and filmed by the scripting module's director,
 //!   headless, every frame a JPEG in `<dir>` (see [`film`]; `--png` keeps PNGs): `--film-name`,
-//!   `--fps`, `--every`, `--speed`, `--max-mins`. A new game as the Valley hand unless
+//!   `--fps`, `--every`, `--speed`, `--max-mins`, `--film-from` (a part). A new game as the Valley hand unless
 //!   `--origin` says otherwise.
 
 mod arena;
@@ -317,6 +317,7 @@ fn main() {
         if std::env::args().any(|a| a == "--png") {
             run.jpeg = None;
         }
+        run.from = arg("--film-from").and_then(|v| v.parse().ok()).unwrap_or(0);
         film::install(&mut app, run);
     }
     // A film or tour that fails says so in the exit code (scripts and the PC queue read it).
