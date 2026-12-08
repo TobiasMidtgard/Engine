@@ -649,3 +649,21 @@ fn every_road_has_its_own_surface_and_country() {
         "rock formations by the roads: {formations}"
     );
 }
+
+#[test]
+fn rivers_never_run_under_the_sea() {
+    let c = continent();
+    for r in &c.rivers {
+        let lowest = r.water.iter().copied().fold(f64::MAX, f64::min);
+        assert!(lowest >= 0.0, "{}'s water falls to {lowest:.1} m", r.id);
+        // It stops where it meets the sea, its mouth just out past the shore, rather than
+        // running on over the sea floor.
+        let furthest = r
+            .points
+            .iter()
+            .map(|p| c.fields(p.x, p.y))
+            .filter(|f| f.water == Water::Sea)
+            .fold(0.0f64, |m, f| m.max(-f.coast_m));
+        assert!(furthest < 100.0, "{} runs {furthest:.0} m out to sea", r.id);
+    }
+}

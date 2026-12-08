@@ -95,6 +95,9 @@ const MEANDER_MIN_M: f64 = 200.0;
 const PAD_BANK: f64 = 0.67;
 /// A river's water stands this far over its bed at the channel's edge, m.
 const RIVER_FILL_M: f64 = 0.6;
+/// The lowest a river's bed lies: its water then stands just over sea level, where it meets
+/// the sea or crosses a coastal lagoon.
+const SEA_LEVEL_BED_M: f64 = 0.05 - RIVER_FILL_M;
 /// A river's water reaches this far out over its banks, m (the 1-in-2 banks rise clear of
 /// 3.6 m of water held up behind a weir within it).
 const RIVER_SHORE_M: f64 = 12.0;
@@ -1196,6 +1199,14 @@ impl Continent {
         {
             axis.reverse();
         }
+        // It ends where it reaches the sea: a trace drawn on out over the water would lay its
+        // bed along the sea floor and hold the whole lower river down at that depth.
+        if let Some(k) = axis
+            .iter()
+            .position(|p| self.fields(p.x, p.y).water == Water::Sea)
+        {
+            axis.truncate((k + 1).max(2));
+        }
         let s0 = lines::arc_lengths(&axis);
         let length0 = s0.last().copied().unwrap_or(0.0).max(1.0);
         let widths0: Vec<f64> = s0.iter().map(|d| l.width_m.at(d / length0)).collect();
@@ -1238,7 +1249,11 @@ impl Continent {
             let ground = self.smooth_height(*p, widths[k] * 2.0 + 60.0);
             let depth = 1.5 + widths[k] * 0.06;
             let ds = if k > 0 { s[k] - s[k - 1] } else { 0.0 };
-            let bed = (ground - depth).min(last - 0.0004 * ds);
+            // Never under the sea: low on a delta its water stays at sea level, through a
+            // lagoon too, rather than ratcheting down to the deepest floor it crossed.
+            let bed = (ground - depth)
+                .min(last - 0.0004 * ds)
+                .max(SEA_LEVEL_BED_M);
             profile.push(bed);
             last = bed;
         }
