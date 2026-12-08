@@ -207,6 +207,7 @@ pub fn strawberry() -> PlantGraph {
                     length_m: 0.034,
                     width_m: 0.03,
                     point: 0.45,
+                    round: 0.0,
                     swell_days: 21.0,
                     colors: vec![
                         (0.0, [0.20, 0.34, 0.07]),

@@ -385,6 +385,17 @@ fn main() {
             ])],
         ),
         group(
+            "trees_blossom",
+            vec![of(&["cherry", "laburnum", "jacaranda", "flame tree"])],
+        ),
+        group(
+            "trees_fruit",
+            vec![of(&["apple tree", "orange tree", "dragon tree", "baobab"])],
+        ),
+        close("blossom", of(&["cherry"]), 0.5),
+        close("oranges", of(&["orange tree"]), 0.5),
+        close("pods", of(&["baobab"]), 0.5),
+        group(
             "trees_alien",
             vec![alien_of(&[
                 "coral fork",

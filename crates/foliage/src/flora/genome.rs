@@ -7,7 +7,7 @@ use engine_core::math::Rng;
 use engine_core::prelude::*;
 
 use crate::growth::{
-    Axis, AxisKind, Body, Child, Flower, Frond, Head, Leaf, LeafKind, Node, Phyllotaxis,
+    Axis, AxisKind, Body, Child, Flower, Frond, Fruit, Head, Leaf, LeafKind, Node, Phyllotaxis,
     PlantGraph, Support, Tree,
 };
 
@@ -255,6 +255,33 @@ pub struct Genome {
     pub glow: Glow,
     pub glow_color: [f32; 3],
     pub glow_strength: f32,
+
+    /// A tree with an `inflorescence`: the share of its youngest twigs that carry one
+    /// (0..1), and whether only its shoot tips do (a yucca's panicles, a dragon tree's).
+    pub blossom: f32,
+    pub blossom_tips: bool,
+    /// A tree lost in blossom: the share of its crown's surface the flowers close (0: each
+    /// flower at its true size and number; a real cherry carries a hundred thousand, drawn
+    /// here as a few thousand that each stand for the cluster round it).
+    pub blossom_cover: f32,
+    /// Length of one whole spike, raceme or panicle of a tree, meters (0: as long as its
+    /// flowers make it).
+    pub blossom_m: f32,
+    /// How far a tree is in leaf when it is seen: 1 in full leaf, near 0 its leaves only
+    /// breaking (a cherry in blossom, a flame tree flowering on bare wood).
+    pub in_leaf: f32,
+    /// Its blossom hangs on a stalk this long, meters (catkins, a baobab's flowers and
+    /// pods); 0: it stands on the twig.
+    pub hang_m: f32,
+    /// What a tree's flower turns into: the fruit's length, meters (0: none), its width as a
+    /// share of that, how pointed it is (0 a ball .. 1 a spindle), and its ripe color.
+    pub fruit_m: f32,
+    pub fruit_width: f32,
+    pub fruit_point: f32,
+    pub fruit_color: [f32; 3],
+    /// How far its season has run when it is seen: 0 in full flower, 0.5 half the blossom
+    /// already fruit, 1 only fruit.
+    pub in_fruit: f32,
 }
 
 impl Default for Genome {
@@ -312,6 +339,17 @@ impl Default for Genome {
             glow: Glow::None,
             glow_color: [0.2, 0.9, 0.7],
             glow_strength: 60.0,
+            blossom: 0.25,
+            blossom_tips: false,
+            blossom_cover: 0.0,
+            blossom_m: 0.0,
+            in_leaf: 1.0,
+            hang_m: 0.0,
+            fruit_m: 0.0,
+            fruit_width: 0.8,
+            fruit_point: 0.3,
+            fruit_color: [0.5, 0.05, 0.03],
+            in_fruit: 0.0,
         }
     }
 }
@@ -965,6 +1003,122 @@ impl Genome {
             }
         };
         Some(name.into())
+    }
+
+    /// Days a tree's flower lasts from bud to petal fall, and the youngest it is seen at
+    /// (just open).
+    const BLOSSOM_DAYS: f32 = 40.0;
+    const BLOSSOM_OPEN: f32 = 13.0;
+
+    /// A tree's blossom, added to `nodes`: its inflorescence (on a hanging stalk with
+    /// `hang_m`), each flower turning into a fruit with `fruit_m`. With it, the day of the
+    /// year the first ones start and the days until the last do, so that at midsummer
+    /// ([`Self::mature_days`]) the share `in_fruit` of them has gone over.
+    fn blossom_node(&self, nodes: &mut Nodes) -> Option<(String, f32, f32)> {
+        if self.blossom <= 0.0 {
+            return None;
+        }
+        let top = self.inflorescence_node(nodes)?;
+        let life = Self::BLOSSOM_DAYS;
+        match nodes.get_mut("flower") {
+            Some(Node::Flower(f)) => {
+                f.bud_days = 9.0;
+                f.open_days = 3.0;
+                f.bloom_days = life - 12.0;
+                // A crown shows blossom or fruit on a twig, not both.
+                f.fruit_overlap = 0.0;
+                if self.fruit_m > 0.0 {
+                    f.then = Some("fruit".into());
+                }
+            }
+            Some(Node::Head(h)) => {
+                h.bud_days = 9.0;
+                h.open_days = 3.0;
+                h.bloom_days = life - 12.0;
+                if self.fruit_m > 0.0 {
+                    h.then = Some("fruit".into());
+                }
+            }
+            // Lanterns and caps stay.
+            _ => {}
+        }
+        if self.fruit_m > 0.0 {
+            let unripe = mix(self.foliage, [0.25, 0.3, 0.1], 0.5);
+            nodes.insert(
+                "fruit".into(),
+                Node::Fruit(Fruit {
+                    length_m: self.fruit_m,
+                    width_m: self.fruit_m * self.fruit_width,
+                    point: self.fruit_point,
+                    // Blunt at both ends: a ball, or an egg where it is longer than wide.
+                    round: (1.0 - self.fruit_point / 0.2).clamp(0.0, 1.0),
+                    swell_days: 14.0,
+                    colors: vec![(0.0, unripe), (0.45, unripe), (1.0, self.fruit_color)],
+                    ripe_days: 45.0,
+                    seeds: 0,
+                    drop_days: 0.0,
+                    ..Default::default()
+                }),
+            );
+        }
+        // A tree's spike or panicle at its real length: the joints stretched to it, the
+        // side branches by less.
+        if self.blossom_m > 0.0 {
+            let stretch = match nodes.get_mut(&top) {
+                Some(Node::Axis(a)) => {
+                    let now = a.max_nodes as f32 * 0.5 * (a.internode_m.0 + a.internode_m.1);
+                    let k = (self.blossom_m / now.max(1e-4)).clamp(0.25, 20.0);
+                    a.internode_m = (a.internode_m.0 * k, a.internode_m.1 * k);
+                    a.tip_radius_m = (self.blossom_m * 0.012).clamp(0.0008, 0.01);
+                    k
+                }
+                _ => 1.0,
+            };
+            if let Some(Node::Axis(a)) = nodes.get_mut("branchlet") {
+                let k = stretch.sqrt();
+                a.internode_m = (a.internode_m.0 * k, a.internode_m.1 * k);
+            }
+        }
+        if self.hang_m > 0.0 {
+            // A catkin or a golden chain hangs along its whole length.
+            if let Some(Node::Axis(a)) = nodes.get_mut(&top) {
+                a.kind = AxisKind::Hanging;
+            }
+        }
+        let top = if self.hang_m > 0.0 {
+            // A slack stalk that lets it hang clear of the twig.
+            nodes.insert(
+                "hanger".into(),
+                Node::Axis(Axis {
+                    kind: AxisKind::Hanging,
+                    plastochron_days: 1.0,
+                    max_nodes: 3,
+                    internode_m: (self.hang_m * 0.3, self.hang_m * 0.36),
+                    internode_days: 6.0,
+                    tip_radius_m: (self.hang_m * 0.012).clamp(0.0008, 0.005),
+                    thickening_m: 0.0002,
+                    wander_deg: 5.0,
+                    color: mix(self.stem, self.foliage, 0.4),
+                    apex: Some(top),
+                    ..Default::default()
+                }),
+            );
+            "hanger".to_string()
+        } else {
+            top
+        };
+        // Their ages at midsummer run evenly from just open to `oldest`: the share past
+        // petal fall is `in_fruit`.
+        let f = self.in_fruit.clamp(0.0, 1.0);
+        let (youngest, oldest) = if self.fruit_m <= 0.0 {
+            (Self::BLOSSOM_OPEN, life - 6.0)
+        } else if f >= 0.98 {
+            (life + 25.0, life + 80.0)
+        } else {
+            let open = Self::BLOSSOM_OPEN;
+            (open, ((life - open * f) / (1.0 - f)).min(life + 80.0))
+        };
+        Some((top, 200.0 - oldest, oldest - youngest))
     }
 
     // ---- forms ----
@@ -1694,15 +1848,16 @@ impl Genome {
         let mut leaf = self.leaf();
         // A crown of real leaves has hundreds of thousands. Drawn with tens of thousands,
         // each stands for several: as large as it takes to close the crown's shell.
+        // The crown's surface, roughly: a dome as wide as its habit makes it.
+        let r = self.height_m
+            * match self.habit {
+                Habit::Columnar => 0.22,
+                Habit::Umbrella => 0.62,
+                Habit::Spire | Habit::Tiered => 0.38,
+                _ => 0.48,
+            };
+        let shell = std::f32::consts::PI * r * (r + (self.height_m - self.trunk_m).max(r));
         if !tufted && self.division == 0 && self.fleshy == 0.0 {
-            let r = self.height_m
-                * match self.habit {
-                    Habit::Columnar => 0.22,
-                    Habit::Umbrella => 0.62,
-                    Habit::Spire | Habit::Tiered => 0.38,
-                    _ => 0.48,
-                };
-            let shell = std::f32::consts::PI * r * (r + (self.height_m - self.trunk_m).max(r));
             let one = self.leaf_m * self.leaf_m * self.leaf_width.min(1.0) * 0.65;
             let grow = (1.5 * shell / (60_000.0 * one.max(1e-5)))
                 .sqrt()
@@ -1908,13 +2063,47 @@ impl Genome {
             Habit::Spire => 3.8,
             Habit::Columnar => 1.6,
         };
-        nodes.insert(
-            "tree".into(),
-            Node::Tree(Tree {
-                internode_m: (self.height_m / years as f32 / a_year).clamp(0.04, 6.0),
-                ..tree
-            }),
-        );
+        let mut tree = Tree {
+            internode_m: (self.height_m / years as f32 / a_year).clamp(0.04, 6.0),
+            ..tree
+        };
+        if let Some((bloom, day, days)) = self.blossom_node(nodes) {
+            // A panicle or catkin is many flowers: fewer of them on a tree than single ones.
+            let each = match self.inflorescence {
+                Inflorescence::None | Inflorescence::Solitary => 1,
+                _ => self.flowers.max(1),
+            } * match self.flower_organ {
+                // A lantern or a cap is a body of hundreds of triangles.
+                FlowerOrgan::Bulb | FlowerOrgan::Cap => 24,
+                _ if self.fruit_m > 0.0 => 2,
+                _ => 1,
+            } + 2;
+            tree.bloom = Some(bloom);
+            tree.bloom_share = self.blossom.clamp(0.0, 1.0);
+            tree.bloom_at_tips = self.blossom_tips;
+            tree.bloom_angle_deg = if self.hang_m > 0.0 { 80.0 } else { 50.0 };
+            tree.max_blooms = (9_000 / each).clamp(12, 1_500);
+            tree.bloom_day = day;
+            tree.bloom_days = days;
+            if self.blossom_cover > 0.0 {
+                // Blossom all through the crown's outer wood, not only on this year's.
+                tree.bloom_years = 3;
+                tree.blooms_per_node = 2;
+                // What its flowers cover at their true size, against what they should.
+                let flowers = match self.inflorescence {
+                    Inflorescence::None | Inflorescence::Solitary => 1,
+                    _ => self.flowers.max(1),
+                } as f32;
+                let one = flowers * std::f32::consts::PI * self.petal_m * self.petal_m;
+                let covered = tree.max_blooms as f32 * one;
+                tree.bloom_scale = (self.blossom_cover * shell / covered.max(1e-4))
+                    .sqrt()
+                    .clamp(1.0, 3.0);
+            }
+        }
+        // Its leaves out for 82 days by midsummer in full leaf, only breaking near 0.
+        tree.leaf_day = 200.0 - 82.0 * self.in_leaf.clamp(0.03, 1.0);
+        nodes.insert("tree".into(), Node::Tree(tree));
         "tree".into()
     }
 

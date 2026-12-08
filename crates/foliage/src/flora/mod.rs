@@ -77,6 +77,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn trees_carry_their_blossom_and_fruit_and_keep_a_little_of_it_far_off() {
+        let grown = |name: &str, detail: f32| {
+            let kinds = library::terrestrial();
+            let kind = kinds.iter().find(|s| s.genome.name == name);
+            let g = grow(&kind.unwrap().genome, 3, detail);
+            let (h, _) = stands(&g);
+            // Where its blossom hangs, as a share of its height.
+            let ys = g.petals.vertices.iter().chain(&g.fruit.vertices);
+            let low = ys.map(|v| v.position[1]).fold(f32::MAX, f32::min) / h;
+            (g.petals.indices.len() / 3, g.fruit.indices.len() / 3, low)
+        };
+        // A cherry lost in blossom; an apple tree in fruit; an orange tree carrying both.
+        let (petals, fruit, low) = grown("cherry", 0.8);
+        assert!(petals > 10_000 && fruit == 0, "{petals} {fruit}");
+        assert!(low > 0.1, "blossom down the trunk at {low} of its height");
+        let (petals, fruit, _) = grown("apple tree", 0.8);
+        assert!(petals == 0 && fruit > 5_000, "{petals} {fruit}");
+        let (petals, fruit, _) = grown("orange tree", 0.8);
+        assert!(petals > 100 && fruit > 5_000, "{petals} {fruit}");
+        // A poplar in summer has neither.
+        assert_eq!(
+            grown("lombardy poplar", 0.8).0 + grown("lombardy poplar", 0.8).1,
+            0
+        );
+        // From the middle distance a few hundred flowers, from far a couple of dozen: color
+        // in the crown for a few hundred triangles.
+        let (near, _, _) = grown("cherry", 0.8);
+        let (mid, _, _) = grown("cherry", 0.16);
+        let (far, _, _) = grown("cherry", 0.04);
+        assert!(mid > 300 && mid < near / 8, "{mid} of {near}");
+        assert!(far > 30 && far <= 40 * 6, "{far}");
+        let (_, far_fruit, _) = grown("apple tree", 0.04);
+        assert!(far_fruit > 30 && far_fruit <= 40 * 12, "{far_fruit}");
+    }
+
     /// `cargo test -p engine_foliage --lib flora::tests::print -- --ignored --nocapture`
     #[test]
     #[ignore = "prints each kind's triangle counts"]
@@ -215,7 +251,7 @@ mod tests {
                 .map(|v| v.position[0].hypot(v.position[2]))
                 .fold(0.0, f32::max);
             println!(
-                "{:22} wants {:>5.1} m: {:>5.1} m tall {:>5.1} m wide, trunk {:.2} m  organs {:>6}  near {:>8} (stems {:>7} leaves {:>7}) mid {:>7} far {:>6} at 0.04 {:>6}  {:>6.0} ms",
+                "{:22} wants {:>5.1} m: {:>5.1} m tall {:>5.1} m wide, trunk {:.2} m  organs {:>6}  near {:>8} (stems {:>7} leaves {:>7} petals {:>6} fruit {:>6}) mid {:>7} far {:>6} at 0.04 {:>6}  {:>6.0} ms",
                 g.name,
                 g.height_m,
                 h,
@@ -225,7 +261,9 @@ mod tests {
                 grown.triangles(),
                 grown.stems.indices.len() / 3,
                 grown.leaves.indices.len() / 3,
-                triangles(&g, 3, 0.35),
+                grown.petals.indices.len() / 3,
+                grown.fruit.indices.len() / 3,
+                triangles(&g, 3, 0.16),
                 triangles(&g, 3, 0.14),
                 triangles(&g, 3, 0.04),
                 ms,

@@ -1444,16 +1444,26 @@ mod tests {
 
     #[test]
     fn lower_quality_grows_fewer_plants_less_far() {
+        // The plants of the near grid: trees are laid out to the skyline at any quality.
+        let near = |app: &App| -> Vec<(String, DVec3)> {
+            let state = app.world.resource::<FloraState>();
+            let low = |name: &str| {
+                let kind = state.kinds.iter().find(|k| k.genome.name == name);
+                kind.is_some_and(|k| !tall(&k.genome))
+            };
+            placed(app).into_iter().filter(|(n, _)| low(n)).collect()
+        };
         let grown = |preset| {
             let mut app = app(Biome::Temperate, None);
             app.insert_resource(Scalability::preset(preset));
             app.update_n(6);
             let cam = DVec3::new(0.0, 0.0, 20.0);
-            let far = placed(&app)
+            let near = near(&app);
+            let far = near
                 .iter()
                 .map(|(_, p)| DVec2::new(p.x - cam.x, p.z - cam.z).length())
                 .fold(0.0, f64::max);
-            (placed(&app).len(), far)
+            (near.len(), far)
         };
         use engine_world::QualityPreset::{High, Low, Medium, Ultra};
         let (low, medium, high, ultra) = (grown(Low), grown(Medium), grown(High), grown(Ultra));
@@ -1473,10 +1483,10 @@ mod tests {
         // Changing it in play grows everything again at the new setting.
         let mut app = app(Biome::Temperate, None);
         app.update_n(6);
-        assert_eq!(placed(&app).len(), high.0);
+        assert_eq!(near(&app).len(), high.0);
         app.insert_resource(Scalability::preset(Low));
         app.update_n(6);
-        assert_eq!(placed(&app).len(), low.0);
+        assert_eq!(near(&app).len(), low.0);
     }
 
     #[test]

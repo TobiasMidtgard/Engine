@@ -341,7 +341,14 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
     } else {
         detail * busy(300.0, count_of(&|n| matches!(n, Node::Leaf(_))))
     };
-    let flower_detail = detail * busy(36.0, count_of(&|n| matches!(n, Node::Flower(_))));
+    let flowers = count_of(&|n| matches!(n, Node::Flower(_)));
+    let flower_detail = if is_tree {
+        // A tree's hundreds of flowers are drawn light, its thousands as a few triangles
+        // each: nobody stands a hand's width from a crown.
+        detail * (24.0 / flowers.max(1.0)).sqrt().clamp(0.25, 1.0)
+    } else {
+        detail * busy(36.0, flowers)
+    };
     let body_detail = detail * busy(24.0, count_of(&|n| matches!(n, Node::Body(_))));
     // Far off, a plant of many leaves or flowers (a climber, an umbel) keeps a share of them,
     // each drawn larger, as a light tree does.
@@ -374,8 +381,43 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
     } else {
         massed(140.0, &|n| matches!(n, Node::Leaf(_)))
     };
-    let flower_keep = massed(60.0, &|n| matches!(n, Node::Flower(_)));
-    let body_keep = massed(60.0, &|n| matches!(n, Node::Body(_)));
+    // A tree's blossom and fruit, seen from the middle distance, are a few hundred of them
+    // and from far a few dozen, each larger: color in the crown, not geometry.
+    let tree_keep = |is: &dyn Fn(&Node) -> bool, share: f32| {
+        if detail >= 0.55 {
+            return 1.0;
+        }
+        let most = share * if detail >= 0.1 { 240.0 } else { 24.0 };
+        (most / count_of(is).max(1.0)).clamp(0.002, 1.0)
+    };
+    let flower_keep = if is_tree {
+        tree_keep(&|n| matches!(n, Node::Flower(_) | Node::Head(_)), 1.0)
+    } else {
+        massed(60.0, &|n| matches!(n, Node::Flower(_)))
+    };
+    let fruits = count_of(&|n| matches!(n, Node::Fruit(_)));
+    let fruit_detail = if is_tree && fruits > 800.0 {
+        // A crown of a thousand berries or pods: two dozen triangles each from near.
+        detail * 0.3
+    } else {
+        detail * busy(40.0, fruits)
+    };
+    let fruit_keep = if is_tree {
+        tree_keep(&|n| matches!(n, Node::Fruit(_)), 1.0)
+    } else {
+        1.0
+    };
+    // The stalks of a tree's blossom are too thin to see from there: they are grown (what
+    // hangs on them needs its place) and not drawn.
+    let mut unseen = MeshBuilder::default();
+    let stalks = count_of(&|n| matches!(n, Node::Axis(_)));
+    let stalks_unseen = is_tree && (detail < 0.55 || stalks > 600.0);
+    let body_keep = if is_tree {
+        // A lantern is a body of dozens of triangles even from far: a third as many.
+        tree_keep(&|n| matches!(n, Node::Body(_)), 0.33)
+    } else {
+        massed(60.0, &|n| matches!(n, Node::Body(_)))
+    };
 
     let mut grown: Vec<Option<Grown>> = vec![None; n];
     for i in 0..n {
@@ -416,7 +458,11 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
         let base = base + side * surface * 0.8;
         match node_of(o) {
             Some(Node::Axis(a)) => {
-                let stems = if a.glow {
+                let stems = if stalks_unseen {
+                    unseen.vertices.clear();
+                    unseen.indices.clear();
+                    &mut unseen
+                } else if a.glow {
                     &mut out.glow
                 } else {
                     &mut out.stems
@@ -461,7 +507,17 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
                 flower_keep,
                 &mut out,
             ),
-            Some(Node::Fruit(f)) => fruit(f, o, age, base, dir, side, &mut out),
+            Some(Node::Fruit(f)) => fruit(
+                f,
+                o,
+                age,
+                base,
+                dir,
+                side,
+                fruit_detail,
+                fruit_keep,
+                &mut out,
+            ),
             Some(Node::Frond(f)) => organs::frond(f, o, age, base, dir, side, detail, &mut out),
             Some(Node::Body(b)) => {
                 // Far off, a mass of beads or caps keeps a share of them, each larger.
@@ -1480,7 +1536,11 @@ fn flower(
                 petals.tri(hub, ring[k], ring[(k + 1) % 4]);
             }
         } else {
-            let n = (f.petals.max(1) * f.whorls.max(1)).min(6);
+            let all = f.petals.max(1) * f.whorls.max(1);
+            let n = all.min(6);
+            // Each stands for all the petals in its sixth (a powder puff's stamens, an
+            // aster's rays), as wide as they are together.
+            let wide = (pw * 0.45 * all as f32 / n as f32).min(pl * 0.5);
             for k in 0..n {
                 let outward = rotate(
                     side0,
@@ -1488,7 +1548,7 @@ fn flower(
                     (k as f32 + 0.5) / n as f32 * std::f32::consts::TAU,
                 );
                 let d = (face * spread.cos() + outward * spread.sin()).normalize();
-                let across = face.cross(outward).normalize_or(side0) * (pw * 0.45);
+                let across = face.cross(outward).normalize_or(side0) * wide;
                 let tip = base + d * pl;
                 let a = petals.vertex(tip - across, face, Vec2::ZERO, c1);
                 let b = petals.vertex(tip + across, face, Vec2::ZERO, c1);
@@ -1633,26 +1693,37 @@ fn fruit(
     base: Vec3,
     dir: Vec3,
     _side: Vec3,
+    detail: f32,
+    keep: f32,
     out: &mut GrownMeshes,
 ) {
+    // Far off, a tree's fruit keeps a share of them (the same ones), each larger.
+    if keep < 1.0 {
+        let h = (o.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f32 / (1u64 << 24) as f32;
+        if h >= keep {
+            return;
+        }
+    }
     let swell = logistic(age / f.swell_days.max(0.1));
     let ripe = age / f.ripe_days.max(0.1);
-    let s = o.scale * (0.12 + 0.88 * swell);
+    let s = o.scale * (0.12 + 0.88 * swell) / keep.clamp(0.05, 1.0).sqrt();
     let (len, wid) = (f.length_m * s, f.width_m * s);
     let face = facing(dir, 0.25 + 0.75 * swell);
     let side0 = perpendicular(face);
     let side1 = face.cross(side0);
-    // The calyx stays on top, its sepals turned back.
-    sepals(
-        &mut out.leaves,
-        base,
-        face,
-        10,
-        (0.008 + 0.004 * swell) * o.scale,
-        1.75,
-        [0.10, 0.24, 0.05],
-        o.seed ^ 0xca1,
-    );
+    // The calyx stays on top, its sepals turned back (seen from near).
+    if detail >= 0.55 {
+        sepals(
+            &mut out.leaves,
+            base,
+            face,
+            10,
+            (0.008 + 0.004 * swell) * o.scale,
+            1.75,
+            [0.10, 0.24, 0.05],
+            o.seed ^ 0xca1,
+        );
+    }
     let color_at = |v: f32| {
         // The tip ripens first.
         let r = (ripe + 0.18 * (v - 0.5)).clamp(0.0, 1.2);
@@ -1670,7 +1741,9 @@ fn fruit(
         let shoulder = (std::f32::consts::FRAC_PI_2 * (v / 0.22).min(1.0))
             .sin()
             .powf(0.6);
-        shoulder * (1.0 - v * v).max(0.0).powf(0.35 + f.point)
+        let hip = shoulder * (1.0 - v * v).max(0.0).powf(0.35 + f.point);
+        let ball = (1.0 - (2.0 * v - 1.0).powi(2)).max(0.0).sqrt();
+        hip + (ball - hip) * f.round.clamp(0.0, 1.0)
     };
     let mut rng = Rng::new(o.seed);
     // Uneven pollination dents a berry here and there.
@@ -1689,7 +1762,17 @@ fn fruit(
             acc - depth * (1.0 - d.min(1.0))
         })
     };
-    let (rings, sides) = (12u32, 14u32);
+    // A lathe of 336 triangles near (96 each where there are hundreds), 24 from the middle
+    // distance, 12 from far.
+    let (rings, sides) = if detail >= 0.55 {
+        (12u32, 14u32)
+    } else if detail >= 0.3 {
+        (6, 8)
+    } else if detail >= 0.07 {
+        (3, 4)
+    } else {
+        (2, 3)
+    };
     let first = out.fruit.vertices.len() as u32;
     let top = base + face * (0.002 * o.scale);
     for i in 0..=rings {
@@ -1718,7 +1801,7 @@ fn fruit(
         }
     }
     // Seeds in a golden spiral over the skin, sitting in little pits.
-    if f.seeds > 0 && swell > 0.05 {
+    if f.seeds > 0 && swell > 0.05 && detail >= 0.55 {
         let seed_c = mix3(f.seed_color, [0.75, 0.55, 0.12], smoothstep(0.6, 1.0, ripe));
         let size = 0.0011 * o.scale * (0.6 + 0.4 * swell);
         let golden = std::f32::consts::PI * (3.0 - 5f32.sqrt());

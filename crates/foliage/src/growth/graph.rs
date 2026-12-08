@@ -270,6 +270,28 @@ pub struct Tree {
     /// Leaves each spray card stands for (the species' twig sprays, as the library trees and
     /// SpeedTree draw crowns); 0 draws each leaf.
     pub leaf_sprays: u32,
+    /// What its youngest wood carries besides leaves, in its last year: the generator of its
+    /// blossom, catkins or fruit (any node but a tree; an axis brings its own flowers).
+    pub bloom: Option<String>,
+    /// Share of the nodes of its last year's growth that carry one, and how many stand at
+    /// such a node.
+    pub bloom_share: f32,
+    pub blooms_per_node: u32,
+    /// How many years' growth carries them (1: only the youngest wood).
+    pub bloom_years: u32,
+    /// Most the whole tree carries: over that, every twig keeps the same share of its own.
+    pub max_blooms: u32,
+    /// Only at the tips of its shoots, standing straight on from them (a yucca's panicles).
+    pub bloom_at_tips: bool,
+    /// Their angle out of the shoot, degrees (elsewhere than at tips).
+    pub bloom_angle_deg: f32,
+    /// Day of the year the first ones start, and the days until the last ones do: a crown
+    /// part in bud, part in flower, part already in fruit.
+    pub bloom_day: f32,
+    pub bloom_days: f32,
+    /// Each one grown this many times its size: a crown's hundred thousand flowers drawn
+    /// as a few thousand, each standing for the cluster round it.
+    pub bloom_scale: f32,
 }
 
 impl Default for Tree {
@@ -320,6 +342,16 @@ impl Default for Tree {
             leaf_span: 0.85,
             leaf_day: 118.0,
             leaf_sprays: 0,
+            bloom: None,
+            bloom_share: 0.3,
+            blooms_per_node: 1,
+            bloom_years: 1,
+            max_blooms: 400,
+            bloom_at_tips: false,
+            bloom_angle_deg: 45.0,
+            bloom_day: 130.0,
+            bloom_days: 20.0,
+            bloom_scale: 1.0,
         }
     }
 }
@@ -511,6 +543,9 @@ pub struct Flower {
     pub cup: f32,
     /// Grows when the petals drop (a fruit generator).
     pub then: Option<String>,
+    /// The fruit starts this share of `bloom_days` before the petals fall (0: only once they
+    /// have).
+    pub fruit_overlap: f32,
     /// Share of the petals' length joined into a tube (0: free petals; 0.6: a bell or
     /// trumpet with `petals` lobes round its mouth), and the tube's width at its throat as a
     /// share of the petal width.
@@ -543,6 +578,7 @@ impl Default for Flower {
             bloom_days: 4.0,
             cup: 0.25,
             then: None,
+            fruit_overlap: 0.5,
             tube: 0.0,
             throat: 0.35,
             whorls: 1,
@@ -787,6 +823,9 @@ pub struct Fruit {
     pub width_m: f32,
     /// How pointed it is (0 round .. 1 a cone).
     pub point: f32,
+    /// How far it is a ball (an orange, a cherry) and not a hip with shoulders under its calyx
+    /// and its widest part near the stalk (0 .. 1).
+    pub round: f32,
     pub swell_days: f32,
     /// Colors over its life: (fraction of `ripe_days`, linear RGB). The tip runs ahead of the
     /// shoulders.
@@ -805,6 +844,7 @@ impl Default for Fruit {
             length_m: 0.03,
             width_m: 0.026,
             point: 0.5,
+            round: 0.0,
             swell_days: 22.0,
             colors: vec![(0.0, [0.2, 0.35, 0.08]), (1.0, [0.5, 0.02, 0.02])],
             ripe_days: 30.0,

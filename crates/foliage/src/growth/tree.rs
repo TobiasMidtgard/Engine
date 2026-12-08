@@ -6,7 +6,7 @@
 
 use engine_core::math::{Rng, Vec3};
 
-use super::develop::{Organ, Skeleton, mix_seed};
+use super::develop::{Organ, Skeleton, Spawn, mix_seed, run_queue};
 use super::graph::{Node, PlantGraph, Tree};
 
 const UP: Vec3 = Vec3::Y;
@@ -526,7 +526,101 @@ fn sum_light(shoots: &[Shoot], buds: &[BudSite], bud_of: &[Vec<usize>]) -> Light
     out
 }
 
-/// The shoots as axis organs (parents first), then the leaves on their young nodes.
+/// Most organs a tree's blossom and fruit come to (a catkin or panicle is an axis with its
+/// own flowers).
+pub const MAX_BLOOM_ORGANS: usize = 40_000;
+
+/// The blossom on the tree's youngest wood in its last year, and what grows from it (the
+/// flowers of a panicle, the fruit a flower turns into), through the plant developer's queue.
+fn write_blooms(
+    graph: &PlantGraph,
+    tree: &Tree,
+    shoots: &[Shoot],
+    organ_of: &[Option<u32>],
+    years: u32,
+    sk: &mut Skeleton,
+) {
+    let Some(bloom) = tree
+        .bloom
+        .as_deref()
+        .and_then(|n| sk.names.iter().position(|m| m == n))
+    else {
+        return;
+    };
+    if matches!(
+        graph.nodes.get(&sk.names[bloom]),
+        Some(Node::Tree(_)) | None
+    ) {
+        return;
+    }
+    // The last year it grew in: its youngest wood (it may have stood still since).
+    let grew = shoots
+        .iter()
+        .flat_map(|s| s.metamers.iter().map(|m| m.year))
+        .max()
+        .unwrap_or(0);
+    let sites: Vec<(usize, usize)> = shoots
+        .iter()
+        .enumerate()
+        .filter(|(si, s)| organ_of[*si].is_some() && s.alive())
+        .flat_map(|(si, s)| {
+            let n = s.metamers.len();
+            s.metamers
+                .iter()
+                .enumerate()
+                .filter(move |(k, m)| {
+                    if tree.bloom_at_tips {
+                        k + 1 == n && (s.tip_alive || m.year == grew)
+                    } else {
+                        m.year + tree.bloom_years.max(1) > grew
+                    }
+                })
+                .map(move |(k, _)| (si, k))
+        })
+        .collect();
+    let per_node = tree.blooms_per_node.max(1);
+    let wanted = sites.len() as f32 * per_node as f32 * tree.bloom_share.clamp(0.0, 1.0);
+    if wanted <= 0.0 || tree.max_blooms == 0 {
+        return;
+    }
+    let keep = tree.bloom_share.clamp(0.0, 1.0) * (tree.max_blooms as f32 / wanted).min(1.0);
+    let year0 = years.max(1) - 1;
+    let mut queue = std::collections::VecDeque::new();
+    for (si, k) in sites {
+        let (s, m) = (&shoots[si], &shoots[si].metamers[k]);
+        for i in 0..per_node {
+            let bs = mix_seed(s.seed, 0xb10_0000_0000_0000 | ((k as u64) << 8) | i as u64);
+            if (bs & 0xffff) as f32 >= keep * 65536.0 {
+                continue;
+            }
+            let h = (bs >> 40) as f32 / (1u64 << 24) as f32;
+            let birth = year0 as f32 * YEAR + tree.bloom_day + h * tree.bloom_days.max(0.0);
+            queue.push_back(Spawn {
+                node: bloom,
+                parent: organ_of[si],
+                at_node: k as u32 + 1,
+                roll: m.roll + 1.3 + i as f32 * 2.4 + h,
+                angle: if tree.bloom_at_tips {
+                    0.0
+                } else {
+                    tree.bloom_angle_deg.to_radians() * (0.8 + 0.4 * h)
+                },
+                upright: false,
+                // Not before its twig is there.
+                birth: birth.max(m.day + 2.0),
+                scale: tree.bloom_scale.max(0.1)
+                    * (0.85 + 0.3 * ((bs >> 16) & 0xff) as f32 / 255.0),
+                seed: bs,
+                depth: 1,
+            });
+        }
+    }
+    let most = sk.organs.len() + MAX_BLOOM_ORGANS;
+    run_queue(graph, queue, most, sk);
+}
+
+/// The shoots as axis organs (parents first), then the blossom on their youngest wood and
+/// the leaves on their young nodes.
 fn write_organs(
     graph: &PlantGraph,
     tree: &Tree,
@@ -575,6 +669,7 @@ fn write_organs(
             sk.children[p as usize].push(id);
         }
     }
+    write_blooms(graph, tree, shoots, &organ_of, years, sk);
     let Some(leaf) = tree
         .leaf
         .as_deref()

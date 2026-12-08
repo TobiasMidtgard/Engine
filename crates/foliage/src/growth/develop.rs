@@ -151,17 +151,18 @@ fn spawn_rules(
     }
 }
 
-struct Spawn {
-    node: usize,
-    parent: Option<u32>,
-    at_node: u32,
-    roll: f32,
-    angle: f32,
-    upright: bool,
-    birth: f32,
-    scale: f32,
-    seed: u64,
-    depth: u32,
+/// Something to grow: which generator, on what, where and when.
+pub(super) struct Spawn {
+    pub node: usize,
+    pub parent: Option<u32>,
+    pub at_node: u32,
+    pub roll: f32,
+    pub angle: f32,
+    pub upright: bool,
+    pub birth: f32,
+    pub scale: f32,
+    pub seed: u64,
+    pub depth: u32,
 }
 
 impl Skeleton {
@@ -196,169 +197,7 @@ impl Skeleton {
             seed,
             depth: 0,
         });
-        while let Some(s) = queue.pop_front() {
-            if s.birth > graph.life_days || sk.organs.len() >= MAX_ORGANS {
-                continue;
-            }
-            let id = sk.organs.len() as u32;
-            let mut rng = Rng::new(s.seed);
-            let generator = &graph.nodes[&names[s.node]];
-            let mut organ = Organ {
-                node: s.node,
-                parent: s.parent,
-                at_node: s.at_node,
-                roll: s.roll,
-                angle: s.angle,
-                upright: s.upright,
-                birth: s.birth,
-                death: f32::INFINITY,
-                scale: s.scale,
-                seed: s.seed,
-                depth: s.depth,
-                internodes: Vec::new(),
-                bends: Vec::new(),
-                dirs: Vec::new(),
-                node_days: Vec::new(),
-                back: 0.0,
-                recur: None,
-            };
-            match generator {
-                Node::Axis(a) => {
-                    if a.life_days > 0.0 {
-                        organ.death = s.birth + a.life_days;
-                    }
-                    let n = a.max_nodes.max(1);
-                    for k in 0..n {
-                        let along = k as f32 / n.max(2).saturating_sub(1) as f32;
-                        let len = rng.range(a.internode_m.0, a.internode_m.1.max(a.internode_m.0))
-                            * (1.0 - a.taper_length * along)
-                            * s.scale;
-                        organ.internodes.push(len.max(0.0));
-                        let w = a.wander_deg.to_radians();
-                        organ.bends.push((rng.range(-w, w), rng.range(-w, w)));
-                    }
-                    let end = organ.death.min(graph.life_days);
-                    spawn_rules(
-                        &mut queue,
-                        &index,
-                        &a.children,
-                        n,
-                        &|k| s.birth + k as f32 * a.plastochron_days,
-                        &s,
-                        id,
-                        end,
-                        graph.life_days,
-                    );
-                    if let Some(apex) = a.apex.as_deref().and_then(index) {
-                        let last = s.birth + (n - 1) as f32 * a.plastochron_days;
-                        queue.push_back(Spawn {
-                            node: apex,
-                            parent: Some(id),
-                            at_node: n,
-                            roll: 0.0,
-                            angle: 0.0,
-                            upright: false,
-                            birth: last + 0.5 * a.internode_days,
-                            scale: s.scale,
-                            seed: mix_seed(s.seed, 0xa9e7),
-                            depth: s.depth + 1,
-                        });
-                    }
-                }
-                Node::Leaf(l) => {
-                    if l.senesce_days > 0.0 {
-                        organ.death = s.birth + l.senesce_days + l.fade_days.max(0.0);
-                    }
-                }
-                Node::Flower(f) => {
-                    let fall = s.birth + f.bud_days + f.open_days + f.bloom_days;
-                    organ.death = fall;
-                    if let Some(fruit) = f.then.as_deref().and_then(index) {
-                        queue.push_back(Spawn {
-                            node: fruit,
-                            parent: s.parent,
-                            at_node: s.at_node,
-                            roll: s.roll,
-                            angle: s.angle,
-                            upright: s.upright,
-                            // The fruit starts while the petals are still falling.
-                            birth: fall - 0.5 * f.bloom_days,
-                            scale: s.scale,
-                            seed: mix_seed(s.seed, 0xf2),
-                            depth: s.depth + 1,
-                        });
-                    }
-                }
-                Node::Fruit(f) => {
-                    if f.drop_days > 0.0 {
-                        organ.death = s.birth + f.ripe_days + f.drop_days;
-                    }
-                }
-                Node::Frond(f) => {
-                    if f.senesce_days > 0.0 {
-                        organ.death = s.birth + f.senesce_days + f.fade_days.max(0.0);
-                    }
-                }
-                Node::Body(b) => {
-                    if b.senesce_days > 0.0 {
-                        organ.death = s.birth + b.senesce_days + b.fade_days.max(0.0);
-                    }
-                    let end = organ.death.min(graph.life_days);
-                    // Its levels are all there from the start; what grows on them waits for
-                    // it to swell.
-                    spawn_rules(
-                        &mut queue,
-                        &index,
-                        &b.children,
-                        BODY_LEVELS,
-                        &|_| s.birth + 0.5 * b.grow_days,
-                        &s,
-                        id,
-                        end,
-                        graph.life_days,
-                    );
-                    if let Some(apex) = b.apex.as_deref().and_then(index) {
-                        queue.push_back(Spawn {
-                            node: apex,
-                            parent: Some(id),
-                            at_node: BODY_LEVELS,
-                            roll: 0.0,
-                            angle: 0.0,
-                            upright: false,
-                            birth: s.birth + 0.6 * b.grow_days,
-                            scale: s.scale,
-                            seed: mix_seed(s.seed, 0xa9e7),
-                            depth: s.depth + 1,
-                        });
-                    }
-                }
-                Node::Head(h) => {
-                    let fall = s.birth + h.bud_days + h.open_days + h.bloom_days;
-                    organ.death = fall;
-                    if let Some(next) = h.then.as_deref().and_then(index) {
-                        queue.push_back(Spawn {
-                            node: next,
-                            parent: s.parent,
-                            at_node: s.at_node,
-                            roll: s.roll,
-                            angle: s.angle,
-                            upright: s.upright,
-                            birth: fall - 0.3 * h.bloom_days,
-                            scale: s.scale,
-                            seed: mix_seed(s.seed, 0xf2),
-                            depth: s.depth + 1,
-                        });
-                    }
-                }
-                // Only ever the root (validated), developed above.
-                Node::Tree(_) => {}
-            }
-            sk.organs.push(organ);
-            sk.children.push(Vec::new());
-            if let Some(p) = s.parent {
-                sk.children[p as usize].push(id);
-            }
-        }
+        run_queue(graph, queue, MAX_ORGANS, &mut sk);
         sk
     }
 
@@ -377,5 +216,181 @@ impl Skeleton {
             *out.entry(self.names[o.node].as_str()).or_insert(0) += 1;
         }
         out
+    }
+}
+
+/// Grow what is queued, and all that grows from it, into `sk` (parents before children),
+/// until `sk` holds `most` organs. A tree hands the blossom and fruit on its twigs to this
+/// ([`super::tree`]); every other plant starts it with its root.
+pub(super) fn run_queue(
+    graph: &PlantGraph,
+    mut queue: std::collections::VecDeque<Spawn>,
+    most: usize,
+    sk: &mut Skeleton,
+) {
+    let names = sk.names.clone();
+    let index = |n: &str| names.iter().position(|m| m == n);
+    while let Some(s) = queue.pop_front() {
+        if s.birth > graph.life_days || sk.organs.len() >= most {
+            continue;
+        }
+        let id = sk.organs.len() as u32;
+        let mut rng = Rng::new(s.seed);
+        let generator = &graph.nodes[&names[s.node]];
+        let mut organ = Organ {
+            node: s.node,
+            parent: s.parent,
+            at_node: s.at_node,
+            roll: s.roll,
+            angle: s.angle,
+            upright: s.upright,
+            birth: s.birth,
+            death: f32::INFINITY,
+            scale: s.scale,
+            seed: s.seed,
+            depth: s.depth,
+            internodes: Vec::new(),
+            bends: Vec::new(),
+            dirs: Vec::new(),
+            node_days: Vec::new(),
+            back: 0.0,
+            recur: None,
+        };
+        match generator {
+            Node::Axis(a) => {
+                if a.life_days > 0.0 {
+                    organ.death = s.birth + a.life_days;
+                }
+                let n = a.max_nodes.max(1);
+                for k in 0..n {
+                    let along = k as f32 / n.max(2).saturating_sub(1) as f32;
+                    let len = rng.range(a.internode_m.0, a.internode_m.1.max(a.internode_m.0))
+                        * (1.0 - a.taper_length * along)
+                        * s.scale;
+                    organ.internodes.push(len.max(0.0));
+                    let w = a.wander_deg.to_radians();
+                    organ.bends.push((rng.range(-w, w), rng.range(-w, w)));
+                }
+                let end = organ.death.min(graph.life_days);
+                spawn_rules(
+                    &mut queue,
+                    &index,
+                    &a.children,
+                    n,
+                    &|k| s.birth + k as f32 * a.plastochron_days,
+                    &s,
+                    id,
+                    end,
+                    graph.life_days,
+                );
+                if let Some(apex) = a.apex.as_deref().and_then(index) {
+                    let last = s.birth + (n - 1) as f32 * a.plastochron_days;
+                    queue.push_back(Spawn {
+                        node: apex,
+                        parent: Some(id),
+                        at_node: n,
+                        roll: 0.0,
+                        angle: 0.0,
+                        upright: false,
+                        birth: last + 0.5 * a.internode_days,
+                        scale: s.scale,
+                        seed: mix_seed(s.seed, 0xa9e7),
+                        depth: s.depth + 1,
+                    });
+                }
+            }
+            Node::Leaf(l) => {
+                if l.senesce_days > 0.0 {
+                    organ.death = s.birth + l.senesce_days + l.fade_days.max(0.0);
+                }
+            }
+            Node::Flower(f) => {
+                let fall = s.birth + f.bud_days + f.open_days + f.bloom_days;
+                organ.death = fall;
+                if let Some(fruit) = f.then.as_deref().and_then(index) {
+                    queue.push_back(Spawn {
+                        node: fruit,
+                        parent: s.parent,
+                        at_node: s.at_node,
+                        roll: s.roll,
+                        angle: s.angle,
+                        upright: s.upright,
+                        // The fruit starts while the petals are still falling.
+                        birth: fall - f.fruit_overlap.clamp(0.0, 1.0) * f.bloom_days,
+                        scale: s.scale,
+                        seed: mix_seed(s.seed, 0xf2),
+                        depth: s.depth + 1,
+                    });
+                }
+            }
+            Node::Fruit(f) => {
+                if f.drop_days > 0.0 {
+                    organ.death = s.birth + f.ripe_days + f.drop_days;
+                }
+            }
+            Node::Frond(f) => {
+                if f.senesce_days > 0.0 {
+                    organ.death = s.birth + f.senesce_days + f.fade_days.max(0.0);
+                }
+            }
+            Node::Body(b) => {
+                if b.senesce_days > 0.0 {
+                    organ.death = s.birth + b.senesce_days + b.fade_days.max(0.0);
+                }
+                let end = organ.death.min(graph.life_days);
+                // Its levels are all there from the start; what grows on them waits for
+                // it to swell.
+                spawn_rules(
+                    &mut queue,
+                    &index,
+                    &b.children,
+                    BODY_LEVELS,
+                    &|_| s.birth + 0.5 * b.grow_days,
+                    &s,
+                    id,
+                    end,
+                    graph.life_days,
+                );
+                if let Some(apex) = b.apex.as_deref().and_then(index) {
+                    queue.push_back(Spawn {
+                        node: apex,
+                        parent: Some(id),
+                        at_node: BODY_LEVELS,
+                        roll: 0.0,
+                        angle: 0.0,
+                        upright: false,
+                        birth: s.birth + 0.6 * b.grow_days,
+                        scale: s.scale,
+                        seed: mix_seed(s.seed, 0xa9e7),
+                        depth: s.depth + 1,
+                    });
+                }
+            }
+            Node::Head(h) => {
+                let fall = s.birth + h.bud_days + h.open_days + h.bloom_days;
+                organ.death = fall;
+                if let Some(next) = h.then.as_deref().and_then(index) {
+                    queue.push_back(Spawn {
+                        node: next,
+                        parent: s.parent,
+                        at_node: s.at_node,
+                        roll: s.roll,
+                        angle: s.angle,
+                        upright: s.upright,
+                        birth: fall - 0.3 * h.bloom_days,
+                        scale: s.scale,
+                        seed: mix_seed(s.seed, 0xf2),
+                        depth: s.depth + 1,
+                    });
+                }
+            }
+            // Only ever the root (validated), developed above.
+            Node::Tree(_) => {}
+        }
+        sk.organs.push(organ);
+        sk.children.push(Vec::new());
+        if let Some(p) = s.parent {
+            sk.children[p as usize].push(id);
+        }
     }
 }
