@@ -8,6 +8,15 @@
 //!   gives way then, they turn, lock antlers and shove, until one breaks off and is chased off.
 //!   Most contests end before a fight (Clutton-Brock & Albon 1979, Behaviour 69; Clutton-Brock
 //!   et al. 1979, Anim. Behav. 27: on Rum, a stag fights about five times in a rut).
+//! - The wild boar rut (October into January, most conceptions December to March: Brogi et
+//!   al. 2021, Animals 11; October to January: Maistrelli et al. 2022): grown males, alone the
+//!   rest of the year, roam to find the sounders and join them, and the sows give way to the
+//!   male that joins. He courts a sow nosing her head, flank and shoulders with a rhythmic
+//!   grunting song. Two males with the same sounder strut shoulder to shoulder champing their
+//!   jaws, then face each other and fight, shoving and slashing, until one gives way and
+//!   leaves (MSD Veterinary Manual, Behavior of Swine, 2025). The rut costs a male a sixth of
+//!   his weight (Brogi et al. 2021). How many boar contests end before a fight is not known;
+//!   here they end as often as a stag's.
 //! - A horse band: mares groom each other in pairs, standing shoulder to shoulder, each
 //!   nibbling the other's withers, for a minute or two (a mean 85 s, 3 to 314 s, only ever two
 //!   at once: Shimada & Suzuki 2020, Animals 10, 1564), each mostly with one preferred partner
@@ -25,11 +34,18 @@ pub const RUT_DAYS: (f32, f32, f32) = (255.0, 280.0, 320.0);
 /// How hard the rut is on (0 out of season .. 1 at its height), for a red deer stag (not the
 /// chamois or ibex, which rut in the winter, nor hinds or calves).
 pub fn rut(species: Species, breed: Option<&str>, male: bool, young: bool, doy: f32) -> f32 {
-    if species != Species::Deer || breed.is_some() || !male || young {
+    if !male || young {
         return 0.0;
     }
-    let (from, peak, to) = RUT_DAYS;
-    let d = doy.rem_euclid(365.0);
+    let ((from, peak, to), d) = match species {
+        Species::Deer if breed.is_none() => (RUT_DAYS, doy.rem_euclid(365.0)),
+        // (The boar rut runs over the turn of the year: its days count on past 365.)
+        Species::Boar => {
+            let d = doy.rem_euclid(365.0);
+            (BOAR_RUT_DAYS, if d < 100.0 { d + 365.0 } else { d })
+        }
+        _ => return 0.0,
+    };
     if d <= from || d >= to {
         0.0
     } else if d < peak {
@@ -38,6 +54,10 @@ pub fn rut(species: Species, breed: Option<&str>, male: bool, young: bool, doy: 
         1.0 - 0.7 * (d - peak) / (to - peak)
     }
 }
+
+/// The boar rut's days: from (late October), its height (mid-December), to (early February,
+/// counted on past the year's end).
+pub const BOAR_RUT_DAYS: (f32, f32, f32) = (300.0, 345.0, 400.0);
 
 /// How many times a minute a rutting stag roars, at the rut's height: most from dusk through
 /// the night to dawn, less by day; faster still answering a rival (up to three a minute and
@@ -87,6 +107,63 @@ pub const BEATEN_S: f64 = 600.0;
 /// A contest is given up after this long (s), whatever stage it reached.
 pub const CONTEST_MAX_S: f64 = 300.0;
 
+/// How a kind of animal goes about a contest: how far apart (m) they stand off (roaring, or
+/// champing their jaws), for how long (s); how far apart (m) they walk or strut side by side,
+/// how long each leg (m), for how long (s); how far apart their middles (m) when they fight,
+/// for how long (s); how far (m) the loser runs; and its call while it stands off (or courts).
+#[derive(Debug, Clone, Copy)]
+pub struct RutWays {
+    pub stand_off_m: f64,
+    pub stand_off_s: (f64, f64),
+    pub walk_gap_m: f64,
+    pub walk_leg_m: f64,
+    pub walk_s: (f64, f64),
+    pub clash_m: f64,
+    pub clash_s: (f64, f64),
+    pub beaten_m: f64,
+    /// A rival this near (m) is taken on.
+    pub rival_m: f64,
+}
+
+/// A red deer stag's ways in a contest, or a boar's: two boar stand off close, strut
+/// shoulder to shoulder, and fight head to head and shoulder to shoulder.
+pub fn ways(species: Species) -> RutWays {
+    match species {
+        Species::Boar => RutWays {
+            stand_off_m: 10.0,
+            stand_off_s: (10.0, 30.0),
+            walk_gap_m: 1.0,
+            walk_leg_m: 8.0,
+            walk_s: (20.0, 60.0),
+            clash_m: 1.45,
+            clash_s: (10.0, 40.0),
+            beaten_m: 90.0,
+            rival_m: 45.0,
+        },
+        _ => RutWays {
+            stand_off_m: ROAR_AT_M,
+            stand_off_s: ROAR_S,
+            walk_gap_m: WALK_GAP_M,
+            walk_leg_m: WALK_LEG_M,
+            walk_s: WALK_S,
+            clash_m: CLASH_M,
+            clash_s: CLASH_S,
+            beaten_m: BEATEN_M,
+            rival_m: RIVAL_M,
+        },
+    }
+}
+
+/// A boar in the rut looks for a sounder this far (m) round, and grunts its courting song
+/// every so often (s, from .. to) as it noses a sow; champing at a rival, every so often (s).
+pub const SOUNDER_SEEK_M: f64 = 400.0;
+pub const GRUNT_S: (f64, f64) = (1.5, 4.0);
+pub const CHAMP_S: (f64, f64) = (1.0, 2.5);
+/// It keeps this far (m) to one side of the sow it courts, its snout at her flank.
+pub const NOSE_SIDE_M: f64 = 0.75;
+/// He keeps to one sow this long (s, from .. to) before he goes on to another.
+pub const COURT_S: (f64, f64) = (40.0, 140.0);
+
 /// A stag's strength in a contest (0.4 .. 1.3): his own die `u`, his size.
 pub fn vigour(u: f32, scale: f32) -> f32 {
     0.4 + 0.6 * u + 0.6 * (scale - 1.0)
@@ -113,10 +190,15 @@ pub enum Stage {
 /// Where each stag of a walk heads on leg `leg`: up and down a line `axis` through `mid`, the
 /// challenger on one side and the other on the other.
 pub fn walk_spot(mid: DVec3, axis: Vec3, leg: u32, lead: bool) -> DVec3 {
+    walk_spot_by(&ways(Species::Deer), mid, axis, leg, lead)
+}
+
+/// [`walk_spot`], for a kind's own [`RutWays`].
+pub fn walk_spot_by(w: &RutWays, mid: DVec3, axis: Vec3, leg: u32, lead: bool) -> DVec3 {
     let a = axis.as_dvec3();
     let n = DVec3::new(-a.z, 0.0, a.x);
-    let end = if leg.is_multiple_of(2) { 0.5 } else { -0.5 } * WALK_LEG_M;
-    let side = if lead { 0.5 } else { -0.5 } * WALK_GAP_M;
+    let end = if leg.is_multiple_of(2) { 0.5 } else { -0.5 } * w.walk_leg_m;
+    let side = if lead { 0.5 } else { -0.5 } * w.walk_gap_m;
     mid + a * end + n * side
 }
 
@@ -172,6 +254,15 @@ mod tests {
             roars_per_min(1.0, Some(DayPart::Dusk), false)
                 > roars_per_min(1.0, Some(DayPart::Midday), false) * 3.0
         );
+    }
+
+    #[test]
+    fn the_boar_rut_runs_over_the_turn_of_the_year() {
+        assert_eq!(rut(Species::Boar, None, true, false, 200.0), 0.0);
+        assert!(rut(Species::Boar, None, true, false, 345.0) > 0.99);
+        assert!(rut(Species::Boar, None, true, false, 10.0) > 0.3);
+        assert_eq!(rut(Species::Boar, None, false, false, 345.0), 0.0);
+        assert_eq!(rut(Species::Horse, None, true, false, 345.0), 0.0);
     }
 
     #[test]

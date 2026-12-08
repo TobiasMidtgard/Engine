@@ -1011,6 +1011,8 @@ pub struct AnimalMind {
     /// A stag: who beat him last; the herd whose hinds he took from a stag he beat.
     pub(crate) beaten_by: Option<Entity>,
     pub(crate) harem: Option<u32>,
+    /// A boar in the rut: till when he keeps to the sow he courts.
+    pub(crate) court_until: f64,
     /// A horse: its grooming bout with its partner; a stallion, the other band's stallion he is
     /// driving his own from.
     pub(crate) groom: Option<Groom>,
@@ -1558,6 +1560,8 @@ struct Snap {
     vigour: f32,
     contest: Option<(Contest, f64)>,
     herding: Option<Entity>,
+    /// The herd he holds (hinds he took over; the sounder a boar joined).
+    harem: Option<u32>,
     /// Beaten lately, out of contests.
     beaten: bool,
     /// Its own die for how it deals with others; a horse's grooming bout (with whom, and
@@ -1821,6 +1825,7 @@ pub(crate) fn animal_think(
                 vigour: crate::social::vigour(mind.seed.unwrap_or(0.5), animal.scale),
                 contest: mind.contest.map(|c| (c, clock.now - c.since)),
                 herding: mind.herding,
+                harem: mind.harem,
                 beaten: clock.now < mind.beaten,
                 seed: mind.seed.unwrap_or(0.5),
                 groom: mind.groom.map(|g| (g.with, g.lead)),
@@ -3533,12 +3538,22 @@ fn decide(
     // from another's.
     if species == Species::Deer && !animal.young {
         if animal.male {
-            if rut_life(mind, me, pos, snaps, now) {
+            if rut_life(mind, species, me, pos, snaps, now) {
                 return;
             }
         } else if turned_back(mind, me, pos, mates, snaps, now) {
             return;
         }
+    }
+    // The boar rut: a grown male out of his day bed seeks out a sounder, courts its sows, and
+    // takes on another male with it.
+    if species == Species::Boar
+        && animal.male
+        && !animal.young
+        && !bed_time
+        && rut_life(mind, species, me, pos, snaps, now)
+    {
+        return;
     }
     if crate::social::bands(species)
         && !animal.young
@@ -3561,6 +3576,11 @@ fn decide(
     if species == Species::Boar {
         if bed_time {
             mind.wallow = None;
+            // A boar in the rut leaves off courting to lie up with the sows.
+            if mind.herding.take().is_some() && mind.state == AnimalState::Wander {
+                mind.set(AnimalState::Graze, now);
+                mind.destination = None;
+            }
             choose_lair(mind, home, pos, leader, snaps, w);
         } else if !animal.young && sounder_life(mind, pos, leader, snaps, now, w) {
             return;
@@ -4566,6 +4586,7 @@ fn mother_life(
 /// strays to turn her back to the others. True when he has his orders.
 fn rut_life(
     mind: &mut AnimalMind,
+    species: Species,
     me: Entity,
     pos: DVec3,
     snaps: &HashMap<Entity, Snap>,
@@ -4575,10 +4596,15 @@ fn rut_life(
     let Some(my) = snaps.get(&me) else {
         return false;
     };
+    let ways = so::ways(species);
+    let boar = species == Species::Boar;
     let rut = my.rut;
     if rut <= 0.0 {
         mind.contest = None;
         mind.herding = None;
+        if boar {
+            mind.harem = None;
+        }
         return false;
     }
     let die = |k: u64| crate::vigilance::roll(pos, now, k);
@@ -4589,7 +4615,22 @@ fn rut_life(
         stage,
         None | Some(Stage::Approach | Stage::Roar | Stage::Close)
     );
-    if now >= mind.next_roar {
+    if boar {
+        // A boar champs his jaws at a rival standing off or strutting beside him; courting a
+        // sow, he grunts his song.
+        let champing = matches!(stage, Some(Stage::Roar | Stage::Walk));
+        let courting = stage.is_none() && mind.herding.is_some();
+        if now >= mind.next_roar && (champing || courting) {
+            mind.say = Some(if champing {
+                ("jaw_pop", 0.6)
+            } else {
+                ("grunt", 0.5)
+            });
+            mind.roared = now;
+            let (lo, hi) = if champing { so::CHAMP_S } else { so::GRUNT_S };
+            mind.next_roar = now + lo + (hi - lo) * die(61) as f64;
+        }
+    } else if now >= mind.next_roar {
         let rate = so::roars_per_min(rut, mind.day, stage.is_some());
         if mind.next_roar > 0.0 && roaring && rate > 0.0 {
             mind.say = Some(("roar", 0.9));
@@ -4645,8 +4686,8 @@ fn rut_life(
         };
         if c.lead {
             let next = match c.stage {
-                Stage::Approach if d < so::ROAR_AT_M + 5.0 => {
-                    c.until = now + span(so::ROAR_S, 62);
+                Stage::Approach if d < ways.stand_off_m + 5.0 => {
+                    c.until = now + span(ways.stand_off_s, 62);
                     Some(Stage::Roar)
                 }
                 Stage::Roar if now >= c.until => match stronger(so::YIELD_ROAR) {
@@ -4657,11 +4698,11 @@ fn rut_life(
                     }
                     None => Some(Stage::Close),
                 },
-                Stage::Close if d < so::WALK_GAP_M + 2.5 => {
+                Stage::Close if d < ways.walk_gap_m + 2.5 => {
                     c.mid = (pos + r.pos) * 0.5;
                     c.axis = Vec3::new(-toward.z, 0.0, toward.x);
                     c.leg = 0;
-                    c.until = now + span(so::WALK_S, 63);
+                    c.until = now + span(ways.walk_s, 63);
                     Some(Stage::Walk)
                 }
                 Stage::Walk if now >= c.until => match stronger(so::YIELD_WALK) {
@@ -4671,14 +4712,14 @@ fn rut_life(
                         Some(Stage::Over)
                     }
                     None => {
-                        c.until = now + span(so::CLASH_S, 64);
+                        c.until = now + span(ways.clash_s, 64);
                         Some(Stage::Clash)
                     }
                 },
                 Stage::Walk => {
                     // On along the line, the pair turning together at its ends.
-                    let mine = so::walk_spot(c.mid, c.axis, c.leg, true);
-                    let theirs = so::walk_spot(c.mid, c.axis, c.leg, false);
+                    let mine = so::walk_spot_by(&ways, c.mid, c.axis, c.leg, true);
+                    let theirs = so::walk_spot_by(&ways, c.mid, c.axis, c.leg, false);
                     if flat(mine - pos).length() < 1.2 && flat(theirs - r.pos).length() < 1.8 {
                         c.leg += 1;
                     }
@@ -4706,7 +4747,7 @@ fn rut_life(
         mind.contest = Some(c);
         match c.stage {
             Stage::Approach => {
-                let spot = r.pos - toward.as_dvec3() * so::ROAR_AT_M;
+                let spot = r.pos - toward.as_dvec3() * ways.stand_off_m;
                 if mind.state != AnimalState::Wander
                     || mind.destination.is_none_or(|p| p.distance(spot) > 3.0)
                 {
@@ -4722,18 +4763,19 @@ fn rut_life(
             Stage::Close => {
                 if c.lead {
                     let side = Vec3::new(-toward.z, 0.0, toward.x).as_dvec3();
-                    go(mind, now, r.pos + side * so::WALK_GAP_M, 0.0);
+                    go(mind, now, r.pos + side * ways.walk_gap_m, 0.0);
                 } else {
                     stand(mind, now, toward);
                 }
             }
             Stage::Walk => {
-                let spot = so::walk_spot(c.mid, c.axis, c.leg, c.lead);
+                let spot = so::walk_spot_by(&ways, c.mid, c.axis, c.leg, c.lead);
                 if flat(spot - pos).length() > 0.8 {
                     go(mind, now, spot, 0.0);
                 } else {
                     // At the end, he waits for the other there, side on to him.
-                    let ahead = flat(so::walk_spot(c.mid, c.axis, c.leg + 1, c.lead) - pos);
+                    let ahead =
+                        flat(so::walk_spot_by(&ways, c.mid, c.axis, c.leg + 1, c.lead) - pos);
                     stand(mind, now, ahead.normalize_or(toward));
                     mind.head_up = false;
                 }
@@ -4743,8 +4785,8 @@ fn rut_life(
                 // shove back and forth, the pair swaying together.
                 stand(mind, now, toward);
                 mind.head_up = false;
-                let gap = (d - so::CLASH_M) as f32;
-                mind.shove = if d > so::CLASH_M + 0.4 {
+                let gap = (d - ways.clash_m) as f32;
+                mind.shove = if d > ways.clash_m + 0.4 {
                     gap.clamp(0.0, 0.5)
                 } else {
                     let sway = ((now - c.since) * 1.7).sin() as f32 * 0.4;
@@ -4761,10 +4803,11 @@ fn rut_life(
                     mind.beaten_by = Some(c.rival);
                     mind.harem = None;
                     let away = (-toward).as_dvec3();
-                    go(mind, now, r.pos + away * so::BEATEN_M, 1.0);
+                    go(mind, now, r.pos + away * ways.beaten_m, 1.0);
                 } else if now - c.since < so::CHASE_S {
-                    // The winner chases him off, and takes over his hinds.
-                    if r.herd.is_some() && r.herd != my.herd {
+                    // The winner chases him off, and takes over his hinds (a boar stays with
+                    // the sounder both were with).
+                    if !boar && r.herd.is_some() && r.herd != my.herd {
                         mind.harem = r.herd;
                     }
                     go(
@@ -4807,7 +4850,7 @@ fn rut_life(
             .filter(|s| {
                 herd.is_some()
                     && s.herd == herd
-                    && s.species == Species::Deer
+                    && s.species == species
                     && !s.male
                     && !s.young
                     && !s.dead
@@ -4816,22 +4859,23 @@ fn rut_life(
             .count()
     };
     if now >= mind.beaten {
-        let mine = hinds(my.herd, pos);
+        let mine = hinds(mind.harem.or(my.herd), pos);
         let rival = snaps
             .iter()
             .filter(|&(&e, s)| {
                 e != me
                     && s.rut > 0.0
+                    && s.species == species
                     && !s.dead
                     && s.contest.is_none()
                     && !s.beaten
                     && s.state != AnimalState::Flee
                     && (s.herd.is_none() || s.herd != my.herd)
-                    && s.pos.distance(pos) < so::RIVAL_M
+                    && s.pos.distance(pos) < ways.rival_m
             })
             .min_by(|a, b| a.1.pos.distance(pos).total_cmp(&b.1.pos.distance(pos)));
         if let Some((&e, r)) = rival {
-            let theirs = hinds(r.herd, r.pos);
+            let theirs = hinds(r.harem.or(r.herd), r.pos);
             let lead = mine < theirs || mine == theirs && (pos.x, pos.z) < (r.pos.x, r.pos.z);
             if lead {
                 mind.contest = Some(Contest {
@@ -4854,7 +4898,7 @@ fn rut_life(
     mind.herding = None;
     if now < mind.beaten {
         if let Some(w) = mind.beaten_by.and_then(|w| snaps.get(&w))
-            && flat(w.pos - pos).length() < so::BEATEN_M as f32
+            && flat(w.pos - pos).length() < ways.beaten_m as f32
         {
             let away = flat(pos - w.pos).normalize_or(Vec3::X).as_dvec3();
             let brisk = if flat(w.pos - pos).length() < 30.0 {
@@ -4862,12 +4906,15 @@ fn rut_life(
             } else {
                 0.0
             };
-            go(mind, now, w.pos + away * (so::BEATEN_M + 10.0), brisk);
+            go(mind, now, w.pos + away * (ways.beaten_m + 10.0), brisk);
             return true;
         }
         return false;
     }
     mind.beaten_by = None;
+    if boar {
+        return tusker_courts(mind, me, pos, snaps, now);
+    }
     // His hinds (his own herd's, or those he took from a stag he beat): he keeps with them, and
     // goes out round the one furthest off from the rest, to turn her back.
     let held = mind.harem.or(my.herd);
@@ -4877,7 +4924,7 @@ fn rut_life(
             m != me
                 && held.is_some()
                 && s.herd == held
-                && s.species == Species::Deer
+                && s.species == species
                 && !s.male
                 && !s.young
                 && !s.dead
@@ -4922,6 +4969,101 @@ fn rut_life(
     }
     false
 }
+
+/// A boar in the rut: he finds a sounder and keeps with it, going from sow to sow, nosing at
+/// each one's flank and shoulder (and grunting, [`rut_life`]). True when he has his orders.
+fn tusker_courts(
+    mind: &mut AnimalMind,
+    me: Entity,
+    pos: DVec3,
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+) -> bool {
+    use crate::social as so;
+    let sow = |s: &Snap| s.species == Species::Boar && !s.male && !s.young && !s.dead;
+    let held = mind.harem;
+    let sows: Vec<(Entity, &Snap)> = snaps
+        .iter()
+        .filter(|&(&e, s)| e != me && held.is_some() && s.herd == held && sow(s))
+        .map(|(&e, s)| (e, s))
+        .collect();
+    if sows.is_empty() {
+        // Find a sounder: the nearest sow's, within reach.
+        mind.harem = snaps
+            .values()
+            .filter(|s| sow(s) && s.herd.is_some() && s.pos.distance(pos) < so::SOUNDER_SEEK_M)
+            .min_by(|a, b| a.pos.distance(pos).total_cmp(&b.pos.distance(pos)))
+            .and_then(|s| s.herd);
+        mind.herding = None;
+        let Some(s) = mind.harem else {
+            return false;
+        };
+        let at = snaps
+            .values()
+            .filter(|m| m.herd == Some(s) && sow(m))
+            .map(|m| m.pos)
+            .min_by(|a, b| a.distance(pos).total_cmp(&b.distance(pos)))
+            .unwrap_or(pos);
+        go(mind, now, leg_toward(pos, at), 0.0);
+        return true;
+    }
+    // The sow he is with: he keeps to one a while, then goes on to the next.
+    let keep = mind
+        .herding
+        .filter(|h| now < mind.court_until && sows.iter().any(|s| s.0 == *h));
+    let (h, s) = match keep {
+        Some(h) => sows.iter().copied().find(|s| s.0 == h).unwrap(),
+        None => {
+            let die = crate::vigilance::roll(pos, now, 71);
+            let pick = sows
+                .iter()
+                .copied()
+                .filter(|s| Some(s.0) != mind.herding || sows.len() == 1)
+                .min_by(|a, b| {
+                    let d = |s: &Snap| s.pos.distance(pos) * (1.0 + s.seed as f64 * die as f64);
+                    d(a.1).total_cmp(&d(b.1))
+                })
+                .unwrap_or(sows[0]);
+            let (lo, hi) = so::COURT_S;
+            mind.court_until = now + lo + (hi - lo) * crate::vigilance::roll(pos, now, 72) as f64;
+            pick
+        }
+    };
+    mind.herding = Some(h);
+    // His snout at her flank, on whichever side he is.
+    let across = Vec3::new(-s.facing.z, 0.0, s.facing.x).as_dvec3();
+    let side = if (pos - s.pos).dot(across) >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let spot = s.pos + across * side * so::NOSE_SIDE_M - s.facing.as_dvec3() * 0.2;
+    let to = flat(spot - pos).length();
+    if to > 1.0 {
+        go(
+            mind,
+            now,
+            leg_toward(pos, spot),
+            if to > 12.0 { 0.45 } else { 0.0 },
+        );
+    } else {
+        let at = flat(s.pos + s.facing.as_dvec3() * 0.4 - pos);
+        stand(mind, now, at.normalize_or(s.facing));
+        mind.head_up = false;
+    }
+    true
+}
+
+/// Toward `to` from `pos`, a leg of at most [`LEG_M`] at a time (paths are found only so far).
+fn leg_toward(pos: DVec3, to: DVec3) -> DVec3 {
+    let d = flat(to - pos).as_dvec3();
+    if d.length() <= LEG_M {
+        to
+    } else {
+        pos + d.normalize() * LEG_M
+    }
+}
+const LEG_M: f64 = 40.0;
 
 /// A hind her stag has come round to turn back: she goes back to the others. True when she
 /// has her orders.
@@ -5153,7 +5295,14 @@ fn choose_lair(
     w: &AnimalWorld,
 ) {
     use crate::sounder as so;
-    if let Some(l) = leader.and_then(|l| snaps.get(&l)) {
+    // A follower lies where its leader chose; a boar that joined a sounder in the rut, where
+    // its sows lie.
+    let joined = mind.harem.and_then(|h| {
+        snaps
+            .values()
+            .find(|s| s.herd == Some(h) && !s.male && s.lair.is_some())
+    });
+    if let Some(l) = leader.and_then(|l| snaps.get(&l)).or(joined) {
         if let Some(at) = l.lair {
             mind.lair = Some((at, 0));
         }
@@ -6891,6 +7040,7 @@ mod tests {
             vigour: 0.7,
             contest: None,
             herding: None,
+            harem: None,
             beaten: false,
             seed: 0.5,
             groom: None,
