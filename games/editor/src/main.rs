@@ -248,6 +248,7 @@ fn main() {
             Some("run_away") => scripts::run_away_shots(dir),
             Some("film") => scripts::film_shots(dir),
             Some("film_room") => scripts::film_room_shots(dir),
+            Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),
             Some("film_from_before") => scripts::film_from_shots(dir, false),
             Some("sweep") => scripts::sweep_shots(dir),

@@ -196,6 +196,8 @@ pub struct StoryTab {
     pub film_speed: f64,
     pub film_watch: bool,
     films: (Vec<String>, f64),
+    /// The scene view's own lens while it looks through the film's.
+    film_lens_was: Option<f32>,
     /// 🔄 Every way, live: how fast the ways are played, whether only the fewest ways that
     /// make every move are, and the way picked to look at.
     pub sweep_speed: f64,
@@ -258,6 +260,7 @@ impl Default for StoryTab {
             film_speed: 1.0,
             film_watch: true,
             films: (Vec::new(), 0.0),
+            film_lens_was: None,
             sweep_speed: engine_script::sweep::SPEED,
             sweep_cover: false,
             sweep_pick: None,
@@ -3415,9 +3418,38 @@ fn idiom_color(idiom: &str) -> Color32 {
     }
 }
 
-/// Where a film's camera stood, as the director fitted it (scripting-research.md §43): the room
-/// it was kept in and how far it was moved in from where its shot wanted it.
-fn camera_place(s: &engine_script::film::ShotLog) -> String {
+/// Where a film's camera stood, as the director fitted it (scripting-research.md §43, §45): the
+/// room it was kept in, how far it was moved in from where its shot wanted it, the lens it took
+/// for that (wider than the film's `fov`), and how it was taken when not as asked.
+fn camera_place(s: &engine_script::film::ShotLog, fov: f64) -> String {
+    let mut out = camera_room(s);
+    let mut add = |t: String| {
+        if !out.is_empty() {
+            out.push_str("; ");
+        }
+        out.push_str(&t);
+    };
+    match s.take {
+        "over" => add("taken over the shoulder instead of both in the shot".into()),
+        "single" => add("taken of them alone".into()),
+        "turned" => add("taken from the other way round".into()),
+        "high" => add("taken from above".into()),
+        _ => {}
+    }
+    if s.fov > fov + 0.5 {
+        add(format!(
+            "a {:.0}° lens (the film's {fov:.0}°) keeps them the size the shot wanted",
+            s.fov
+        ));
+    }
+    if !s.fits {
+        add("no place fitted: the nearest one".into());
+    }
+    out
+}
+
+/// The room a film's camera was kept in, and how far it was moved in.
+fn camera_room(s: &engine_script::film::ShotLog) -> String {
     let moved = (s.pulled * 100.0).round();
     match (s.room.is_empty(), moved >= 5.0) {
         (false, true) => format!(
@@ -3466,6 +3498,10 @@ struct FilmState {
     shots: Vec<engine_script::film::ShotLog>,
     cues: Vec<engine_script::film::Cue>,
     log: Vec<(f64, String)>,
+    /// The director's lens (vertical degrees).
+    fov: f64,
+    /// It has no parts: it films whatever plays live.
+    watching: bool,
 }
 
 impl FilmState {
@@ -3494,6 +3530,8 @@ impl FilmState {
             shots: f.shots.clone(),
             cues: f.cues.clone(),
             log: f.log.iter().rev().take(8).rev().cloned().collect(),
+            fov: f64::from(f.film.director.fov),
+            watching: f.watching,
         }
     }
 }
@@ -4495,7 +4533,7 @@ fn film_panel(
     }
     let state = world
         .get_resource::<Filming>()
-        .filter(|f| !f.film.parts.is_empty())
+        .filter(|f| !f.film.parts.is_empty() || f.watching)
         .map(FilmState::of);
     let watching = world.get_resource::<Filming>().is_some_and(|f| f.watching);
     if tab.films.0.is_empty() && state.is_none() && !watching {
@@ -4565,16 +4603,19 @@ fn film_panel(
                     _ => (format!("■ {}", v.title), theme::TEXT_DIM),
                 };
                 ui.label(RichText::new(head).small().strong().color(color));
-                ui.label(
-                    RichText::new(format!(
-                        "part {} of {} · {} shots · {:.0} s",
+                let at = if v.watching {
+                    "what plays live".to_string()
+                } else {
+                    format!(
+                        "part {} of {}",
                         (v.part + 1).min(v.parts.len()),
-                        v.parts.len(),
-                        v.shots.len(),
-                        v.clock
-                    ))
-                    .small()
-                    .color(theme::TEXT_DIM),
+                        v.parts.len()
+                    )
+                };
+                ui.label(
+                    RichText::new(format!("{at} · {} shots · {:.0} s", v.shots.len(), v.clock))
+                        .small()
+                        .color(theme::TEXT_DIM),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if v.playing && ui.small_button("■ Stop").clicked() {
@@ -4650,7 +4691,7 @@ fn film_panel(
                     .strong()
                     .color(idiom_color(s.idiom)),
                 );
-                let place = camera_place(s);
+                let place = camera_place(s, v.fov);
                 if !place.is_empty() {
                     ui.label(RichText::new(place).small().color(theme::TEXT_DIM));
                 }
@@ -4714,7 +4755,7 @@ fn film_panel(
                         .strong(),
                     );
                     ui.label(&s.why);
-                    let place = camera_place(&s);
+                    let place = camera_place(&s, v.fov);
                     if !place.is_empty() {
                         ui.label(RichText::new(place).small().color(theme::TEXT_DIM));
                     }
@@ -4805,6 +4846,29 @@ fn film_panel(
         .get_resource::<Filming>()
         .filter(|f| f.showing())
         .and_then(Filming::shot_now);
+    // Through the film's lens too (wider where its camera was moved in), the scene view's own
+    // put back after.
+    let lens = shot.as_ref().filter(|_| watch).map(|s| s.fov as f32);
+    if let Some(mut c) = world.get_mut::<Camera>(editor.camera)
+        && let Projection::Perspective { fov_y_deg, near } = c.projection
+    {
+        match lens {
+            Some(l) => {
+                tab.film_lens_was.get_or_insert(fov_y_deg);
+                if (fov_y_deg - l).abs() > 1e-3 {
+                    c.projection = Projection::Perspective { fov_y_deg: l, near };
+                }
+            }
+            None => {
+                if let Some(was) = tab.film_lens_was.take() {
+                    c.projection = Projection::Perspective {
+                        fov_y_deg: was,
+                        near,
+                    };
+                }
+            }
+        }
+    }
     if watch
         && let Some(s) = shot
         && let Some(mut t) = world.get_mut::<Transform>(editor.camera)
@@ -5696,13 +5760,21 @@ fn bark_bubbles(
         return;
     };
     for l in &barks.lines {
-        let Some(at) = l
-            .entity
-            .and_then(|e| world_pos(world, e))
-            .and_then(|q| view.project(q + DVec3::new(0.0, 2.1, 0.0)))
-        else {
+        let Some(q) = l.entity.and_then(|e| world_pos(world, e)) else {
             continue;
         };
+        let head = view
+            .project(q + DVec3::new(0.0, 0.9, 0.0))
+            .filter(|h| bounds.contains(*h));
+        let Some(mut at) = view.project(q + DVec3::new(0.0, 2.1, 0.0)).or(head) else {
+            continue;
+        };
+        // A close shot (a film's medium shot) has the spot over their head above the view:
+        // the bubble comes down into it, over them.
+        if head.is_some() {
+            at.y = at.y.max(bounds.top() + 72.0);
+            at.x = at.x.clamp(bounds.left() + 60.0, bounds.right() - 60.0);
+        }
         let who = engine_script::translate::name(world, &l.speaker);
         let r = bubble(p, at, &who, &l.text, 13.0, bounds, taken);
         taken.push(r);

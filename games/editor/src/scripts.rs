@@ -11818,6 +11818,7 @@ fn film_room(world: &mut World, editor: &mut Editor) {
 /// blue: over the shoulder, white: anything else), with the room's ceiling and roof off: the
 /// view from above of where the camera was.
 fn film_room_overview(world: &mut World) -> (DVec3, DVec3) {
+    film_lens(world, None);
     let lid: Vec<Entity> = world
         .query::<(Entity, &Name)>()
         .iter(world)
@@ -11847,11 +11848,7 @@ fn film_room_overview(world: &mut World) -> (DVec3, DVec3) {
         serde_json::to_string(&shots).unwrap_or_default()
     );
     for s in shots {
-        let hex = match (s.idiom, s.who.as_str()) {
-            ("talk" | "scene", "") => 0xf0c040,
-            ("talk" | "scene", _) => 0x40c8f0,
-            _ => 0xe8e8e8,
-        };
+        let hex = shot_ball_hex(&s);
         let rgb = [
             ((hex >> 16) & 0xff) as f32 / 255.0,
             ((hex >> 8) & 0xff) as f32 / 255.0,
@@ -12035,6 +12032,468 @@ pub fn film_room_shots(dir: String) -> ShotScript {
         Step::Shot("r38_00_the_common_room"),
     ];
     for _ in 0..2400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The cellar under the common room of the floors shots (round 40): inside its walls, from its
+/// floor to the underside of the common room's floor.
+const CELLAR_LO: DVec3 = DVec3::new(-3.2, -2.7, -3.6);
+const CELLAR_HI: DVec3 = DVec3::new(3.0, -0.3, 0.6);
+/// The trap's hole in the common room's floor, with the cellar steps under it (x, z).
+const TRAP_LO: [f64; 2] = [-3.2, -3.6];
+const TRAP_HI: [f64; 2] = [-2.0, -1.2];
+/// What is taken off for the view of both floors from the front.
+const FLOORS_FRONT: [&str; 4] = [
+    "Common room front wall",
+    "Common room front wall east",
+    "Common room lintel",
+    "Cellar front wall",
+];
+
+/// The innkeeper's lines down the cellar steps, for the floors shots only (not the game's).
+const FLOORS_YARN: &str =
+    "// The floors shots (round 40): the innkeeper calls down the cellar steps to the player.
+// SHOT-ONLY STAND-IN LINES, written into the shots' own copy of the scripts.
+#status:stand_in
+
+title: DownTheStairs
+---
+_: Is it dead? I heard the casks go over.
+Player: Dead. Big as a cat, and twice as rude.
+_: Then bring it up here, and mind the third step. It gives.
+Player: Hold the lamp over the hole, would you? I can't see the steps.
+_: There. Slowly now, and keep it off my clean floor.
+Player: Coming up.
+===
+";
+
+/// `[x0, x1] x [z0, z1]` less the trap's hole: the rectangles round it.
+fn round_the_trap(x: [f64; 2], z: [f64; 2]) -> Vec<([f64; 2], [f64; 2])> {
+    let mut out = vec![
+        ([x[0], TRAP_LO[0]], z),
+        ([TRAP_HI[0], x[1]], z),
+        ([TRAP_LO[0], TRAP_HI[0]], [z[0], TRAP_LO[1]]),
+        ([TRAP_LO[0], TRAP_HI[0]], [TRAP_HI[1], z[1]]),
+    ];
+    out.retain(|(a, b)| a[1] - a[0] > 1e-3 && b[1] - b[0] > 1e-3);
+    out
+}
+
+/// The entity named `name`.
+fn named_entity(world: &mut World, name: &str) -> Option<Entity> {
+    world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .find(|(_, n)| n.as_str() == name)
+        .map(|(e, _)| e)
+}
+
+/// A cellar under the common room of [`film_room`]: brick walls, a cobbled floor, casks, a lamp,
+/// steps down from a trap's hole in the room's floor (and in the ground under it), and its
+/// engine_world `Room` (roofed), all solid.
+fn film_cellar(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    use engine::render::{MeshRef, Shape as RShape};
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    // The courtyard's floor and the valley's grass, with the hole cut out of them.
+    for (name, solid) in [("Courtyard floor", true), ("Valley ground", false)] {
+        let Some(e) = named_entity(world, name) else {
+            continue;
+        };
+        let Some(t) = world.get::<Transform>(e).map(|t| t.translation) else {
+            continue;
+        };
+        let Some(mr) = world.get::<MeshRenderer>(e).cloned() else {
+            continue;
+        };
+        let MeshRef::Shape(RShape::Plane { size, .. }) = mr.mesh else {
+            continue;
+        };
+        let half = [f64::from(size[0]) * 0.5, f64::from(size[1]) * 0.5];
+        world.entity_mut(e).despawn();
+        let pieces = round_the_trap(
+            [t.x - half[0], t.x + half[0]],
+            [t.z - half[1], t.z + half[1]],
+        );
+        for (k, (xs, zs)) in pieces.into_iter().enumerate() {
+            let size = [(xs[1] - xs[0]) as f32, (zs[1] - zs[0]) as f32];
+            let mid = DVec3::new((xs[0] + xs[1]) * 0.5, t.y, (zs[0] + zs[1]) * 0.5);
+            let mesh = MeshRenderer {
+                mesh: MeshRef::Shape(RShape::Plane {
+                    size,
+                    subdivisions: 1,
+                }),
+                ..mr.clone()
+            };
+            let mut parts = vec![(
+                "MeshRenderer",
+                serde_json::to_value(mesh).unwrap_or_default(),
+            )];
+            if solid {
+                parts.push((
+                    "RigidBody",
+                    serde_json::to_value(engine::world::physics::RigidBody::fixed())
+                        .unwrap_or_default(),
+                ));
+                parts.push((
+                    "Collider",
+                    serde_json::to_value(engine::world::physics::Collider::cuboid(Vec3::new(
+                        size[0] * 0.5,
+                        0.05,
+                        size[1] * 0.5,
+                    )))
+                    .unwrap_or_default(),
+                ));
+            }
+            editor::spawn_with(
+                world,
+                editor,
+                format!("{name} {}", k + 1),
+                parts,
+                Transform::from_translation(mid),
+            );
+        }
+    }
+    // The common room's floor: planks 0.33 m thick over the cellar, the hole at the back.
+    if let Some(e) = named_entity(world, "Common room floor") {
+        world.entity_mut(e).despawn();
+    }
+    let floor = round_the_trap([ROOM_LO.x, ROOM_HI.x], [ROOM_LO.z, ROOM_HI.z]);
+    for (k, (xs, zs)) in floor.into_iter().enumerate() {
+        film_block(
+            world,
+            editor,
+            &format!("Common room floor {}", k + 1),
+            DVec3::new((xs[0] + xs[1]) * 0.5, -0.135, (zs[0] + zs[1]) * 0.5),
+            Vec3::new((xs[1] - xs[0]) as f32, 0.33, (zs[1] - zs[0]) as f32),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        );
+    }
+    let (lo, hi, t) = (CELLAR_LO, CELLAR_HI, 0.3);
+    let c = (lo + hi) * 0.5;
+    let (w, h, d) = (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
+    let pieces = [
+        (
+            "Cellar back wall",
+            DVec3::new(c.x, c.y, lo.z - t * 0.5),
+            Vec3::new((w + 2.0 * t) as f32, h as f32, t as f32),
+            MaterialPreset::Brick,
+        ),
+        (
+            "Cellar west wall",
+            DVec3::new(lo.x - t * 0.5, c.y, c.z),
+            Vec3::new(t as f32, h as f32, d as f32),
+            MaterialPreset::Brick,
+        ),
+        (
+            "Cellar east wall",
+            DVec3::new(hi.x + t * 0.5, c.y, c.z),
+            Vec3::new(t as f32, h as f32, d as f32),
+            MaterialPreset::Brick,
+        ),
+        (
+            FLOORS_FRONT[3],
+            DVec3::new(c.x, c.y, hi.z + t * 0.5),
+            Vec3::new((w + 2.0 * t) as f32, h as f32, t as f32),
+            MaterialPreset::Brick,
+        ),
+        (
+            "Cellar floor",
+            DVec3::new(c.x, lo.y - 0.05, c.z),
+            Vec3::new(w as f32, 0.1, d as f32),
+            MaterialPreset::Cobblestone,
+        ),
+        (
+            "Cask 1",
+            DVec3::new(2.2, lo.y + 0.4, -2.8),
+            Vec3::new(0.8, 0.8, 0.8),
+            MaterialPreset::WoodPlanks,
+        ),
+        (
+            "Cask 2",
+            DVec3::new(2.3, lo.y + 0.4, -1.8),
+            Vec3::new(0.8, 0.8, 0.8),
+            MaterialPreset::WoodPlanks,
+        ),
+        (
+            "Cask 3",
+            DVec3::new(2.25, lo.y + 1.2, -2.3),
+            Vec3::new(0.7, 0.8, 0.7),
+            MaterialPreset::WoodPlanks,
+        ),
+    ];
+    for (name, at, size, p) in pieces {
+        film_block(world, editor, name, at, size, 0.0, preset(p));
+    }
+    // The steps, down from the hole's back edge to the cellar floor.
+    let n = 9;
+    let run = (TRAP_HI[1] - TRAP_LO[1]) / f64::from(n);
+    let rise = (0.03 - lo.y) / f64::from(n);
+    for k in 0..n {
+        let top = 0.03 - rise * f64::from(k + 1);
+        let z0 = TRAP_LO[1] + run * f64::from(k);
+        film_block(
+            world,
+            editor,
+            &format!("Cellar step {}", k + 1),
+            DVec3::new(
+                (TRAP_LO[0] + TRAP_HI[0]) * 0.5,
+                (top + lo.y) * 0.5,
+                z0 + run * 0.5,
+            ),
+            Vec3::new(
+                (TRAP_HI[0] - TRAP_LO[0]) as f32,
+                (top - lo.y) as f32,
+                run as f32,
+            ),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        );
+    }
+    editor::spawn_with(
+        world,
+        editor,
+        "Room tavern.cellar".into(),
+        vec![(
+            "Room",
+            json!({"name": "tavern.cellar", "indoor": true, "reverb_s": 0.9, "exposure_ev": 0.0,
+                   "priority": 1,
+                   "boxes": [{"center": [0.0, 0.0, 0.0],
+                              "half_extents": [w * 0.5, h * 0.5, d * 0.5]}]}),
+        )],
+        Transform::from_translation(c),
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        "Lamp in the cellar".into(),
+        vec![(
+            "PointLight",
+            json!({"color": [1.0, 0.74, 0.45], "intensity_lm": 2200.0, "range": 8.0}),
+        )],
+        Transform::from_translation(DVec3::new(0.4, hi.y - 0.5, -1.2)),
+    );
+}
+
+/// The colour of a camera's ball in the overviews: gold a two-shot, blue over the shoulder,
+/// green someone alone, anything else white.
+fn shot_ball_hex(s: &engine_script::film::ShotLog) -> u32 {
+    match (s.idiom, s.take, s.who.as_str()) {
+        ("talk" | "scene", "asked", "") => 0xf0c040,
+        ("talk" | "scene", "single", _) => 0x58d068,
+        ("talk" | "scene", _, "") if s.take != "over" => 0xf0c040,
+        ("talk" | "scene", _, _) => 0x40c8f0,
+        _ => 0xe8e8e8,
+    }
+}
+
+/// Both floors from the front, their front walls taken off, with a ball where each of the
+/// director's cameras stood ([`shot_ball_hex`]): the cut-away view of where the camera was.
+fn film_floors_section(world: &mut World) -> (DVec3, DVec3) {
+    film_lens(world, None);
+    // The scene's last line said is no part of the plan: off, so its bubble hides no ball.
+    if let Some(mut b) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+        b.lines.clear();
+    }
+    for name in FLOORS_FRONT {
+        if let Some(e) = named_entity(world, name) {
+            world.entity_mut(e).remove::<MeshRenderer>();
+        }
+    }
+    // Lit as outdoors, the way the cut-away is seen.
+    let rooms: Vec<Entity> = world
+        .query_filtered::<Entity, With<engine::world::interior::Room>>()
+        .iter(world)
+        .collect();
+    for e in rooms {
+        world
+            .entity_mut(e)
+            .remove::<engine::world::interior::Room>();
+    }
+    let shots = world
+        .get_resource::<engine_script::film::Filming>()
+        .map(|f| f.shots.clone())
+        .unwrap_or_default();
+    engine::core::log::info!(
+        "film floors shots: {}",
+        serde_json::to_string(&shots).unwrap_or_default()
+    );
+    for s in shots {
+        let hex = shot_ball_hex(&s);
+        let rgb = [
+            ((hex >> 16) & 0xff) as f32 / 255.0,
+            ((hex >> 8) & 0xff) as f32 / 255.0,
+            (hex & 0xff) as f32 / 255.0,
+        ];
+        let ball = MeshRenderer::new(
+            Shape::Sphere {
+                radius: 0.26,
+                segments: 0,
+            },
+            StandardMaterial::hex(hex).with_emissive(rgb, 600.0),
+        );
+        world.spawn((
+            Name::new(format!("Camera at {:.1} s", s.t)),
+            Transform::from_translation(DVec3::from_array(s.from)),
+            ball,
+        ));
+    }
+    (DVec3::new(0.9, -0.1, 8.6), DVec3::new(0.2, -0.35, -1.6))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script film_floors`: a conversation
+/// between two floors, filmed (round 40, research §45). Under the common room of the room shots
+/// is a cellar, steps down to it from a trap's hole in the floor; the player stands at the foot
+/// of the steps, and the innkeeper calls down to them from beside the hole (lines written for
+/// these shots only). The director watches as it would any scene played live. Shots of its
+/// two-shot, of each of the two speaking, of the film panel's shot list, and of both floors
+/// cut away with a ball where each camera stood; the editor quits after the last.
+pub fn film_floors_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            let places: Vec<(&str, [f64; 3], f64)> = FILM_PLACES
+                .iter()
+                .map(|(n, a, r)| match *n {
+                    "tavern.cellar" => (*n, [0.0, CELLAR_LO.y, -1.5], 2.6),
+                    _ if (a[1] - 0.88).abs() < 1e-9 => (*n, [a[0], 0.0, a[2]], *r),
+                    _ => (*n, *a, *r),
+                })
+                .collect();
+            story_courtyard(world, editor, &root, &places);
+            let yarn = root.join("dialogue/shots/floors.yarn");
+            if let Some(p) = yarn.parent() {
+                let _ = std::fs::create_dir_all(p);
+            }
+            let _ = std::fs::write(&yarn, FLOORS_YARN);
+            film_valley(world, editor);
+            film_room(world, editor);
+            film_cellar(world, editor);
+            if let Some(e) = named_entity(world, "Lamp post")
+                && let Some(mut t) = world.get_mut::<Transform>(e)
+            {
+                t.translation = DVec3::new(8.0, 0.0, -6.5);
+            }
+            // She stands by the hole; the player at the foot of the steps, looking up them.
+            // (Stand-ins are capsules centred 0.9 m over their feet.)
+            if let Some(e) = named_entity(world, "Innkeeper")
+                && let Some(mut t) = world.get_mut::<Transform>(e)
+            {
+                *t = Transform::from_translation(DVec3::new(-1.45, 0.9, -2.9))
+                    .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+            }
+            let player = engine_script::quest_world::player(world);
+            if let Some(p) = player
+                && let Some(mut t) = world.get_mut::<Transform>(p)
+            {
+                *t = Transform::from_translation(DVec3::new(-2.55, CELLAR_LO.y + 0.9, -0.55));
+            }
+        }
+    };
+    let go = |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(0, 18.4)
+        });
+        world.resource_scope(|_, mut tab: Mut<crate::story::StoryTab>| {
+            tab.film_watch = true;
+            tab.film_speed = 1.0;
+            tab.scroll_to = Some("film panel".into());
+        });
+        let director = serde_json::from_value(json!({
+            "min_shot": 2.5, "activate_after": 0.4, "fov": 45, "talk_m": 2.0,
+            "travel_m": 5.5, "establish_secs": 4, "end_secs": 3
+        }))
+        .unwrap_or_default();
+        engine_script::film::watch(world, director);
+        let scene = json!({"path": "dialogue/shots/floors", "node": "DownTheStairs",
+                           "owner": "Innkeeper"});
+        if let Err(e) = call_api(world, "story.scene", scene) {
+            engine::core::log::warn!("film floors shots: {e}");
+        }
+    };
+    let moments = vec![
+        LiveMoment {
+            name: "r40_01_she_calls_down_the_steps",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.2)
+                    && film_shot(w).is_some_and(|s| s.who.is_empty())
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r40_02_the_innkeeper_speaks",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| s.who == "Innkeeper")
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r40_03_the_player_answers",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| matches!(s.who.as_str(), "Player" | "@player"))
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r40_04_the_shot_list",
+            when: |w| {
+                let clock = w
+                    .get_resource::<engine_script::film::Filming>()
+                    .map_or(0.0, |f| f.clock);
+                film_talk_shots(w) >= 5 || clock > 45.0
+            },
+            camera: film_pose,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r40_05_both_floors_cut_away",
+            when: |_| true,
+            camera: film_floors_section,
+            layout: film_view_layout,
+        },
+    ];
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "film panel"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(-6.0, 9.0, 14.0), DVec3::new(0.7, 1.0, -0.2)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..1600 {
         let d = director.clone();
         steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
             d(w, e)
@@ -12759,12 +13218,36 @@ fn film_held(world: &World, idioms: &[&str], secs: f64) -> bool {
     film_shot(world).is_some_and(|s| idioms.contains(&s.idiom) && clock - s.t >= secs)
 }
 
-/// Where the film's camera is: the scene view looks through it.
+/// Where the film's camera is: the scene view looks through it, and through its lens.
 fn film_pose(world: &mut World) -> (DVec3, DVec3) {
-    film_shot(world).map_or(
+    let shot = film_shot(world);
+    film_lens(world, shot.as_ref().map(|s| s.fov));
+    shot.map_or(
         (DVec3::new(-30.0, 14.0, 40.0), DVec3::new(-40.0, 0.9, 30.0)),
         |s| (DVec3::from_array(s.from), DVec3::from_array(s.at)),
     )
+}
+
+/// The scene view's lens: a film shot's (vertical degrees), or (`None`) the editor's own.
+fn film_lens(world: &mut World, fov: Option<f64>) {
+    let views: Vec<Entity> = world
+        .query_filtered::<Entity, With<crate::camera::EditorCamera>>()
+        .iter(world)
+        .collect();
+    let own = match Projection::default() {
+        Projection::Perspective { fov_y_deg, .. } => fov_y_deg,
+        _ => 65.0,
+    };
+    for e in views {
+        if let Some(mut c) = world.get_mut::<Camera>(e)
+            && let Projection::Perspective { near, .. } = c.projection
+        {
+            c.projection = Projection::Perspective {
+                fov_y_deg: fov.map_or(own, |f| f as f32),
+                near,
+            };
+        }
+    }
 }
 
 /// The conversation and speaker of the first over-the-shoulder shot taken.
