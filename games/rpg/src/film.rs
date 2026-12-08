@@ -40,6 +40,9 @@ const SETTLE_FRAMES: u32 = 45;
 /// first view is a cut, and auto exposure snaps once its meter has read the new view (the
 /// first frame came out white).
 const LEAD_FRAMES: u32 = 3;
+/// Film seconds with no new shot and no one near the player moving before the film calls itself
+/// stuck (files a bug report and fails), rather than filming a still room for hours.
+const STALL_SECS: f32 = 45.0;
 /// How often (frames) the film's state is asked for and the progress logged.
 const POLL_FRAMES: u32 = 15;
 /// Frames kept after the film says it has ended (its own last shot is already held).
@@ -78,6 +81,8 @@ pub struct FilmRun {
     closing: Option<Option<String>>,
     /// Frames since it closed.
     closed: u32,
+    /// How long nothing has happened.
+    still: Still,
     done: bool,
 }
 
@@ -107,6 +112,7 @@ impl FilmRun {
             tail: None,
             closing: None,
             closed: 0,
+            still: Still::default(),
             done: false,
         }
     }
@@ -316,6 +322,10 @@ fn step(world: &mut World) {
             run.closing = Some(Some(why.to_string()));
         } else if state["ended"] == json!(true) || n >= run.max_frames {
             run.tail = Some(TAIL_FRAMES);
+        } else if let Some(why) = stalled(world, &mut run, &state) {
+            // Filed at the story's next frame, while the film waits for its save to land.
+            let _ = call(world, "story.report", json!({"note": why, "by": "film"}));
+            run.closing = Some(Some(why));
         }
         if n.is_multiple_of(POLL_FRAMES * 20) {
             // Kept up to date, so a run that is killed (out of memory) still says what it shot.
@@ -330,6 +340,59 @@ fn step(world: &mut World) {
         }
     }
     *world.resource_mut::<FilmRun>() = run;
+}
+
+/// What the film saw at its last look: its shots so far, where the people near the player stood,
+/// and for how many film seconds that has not changed.
+#[derive(Debug, Clone, Default)]
+struct Still {
+    shots: usize,
+    spots: Vec<(String, [f64; 3])>,
+    secs: f32,
+}
+
+/// Whether the film is stuck: no new shot and no one near the player (the player too) moved
+/// over 5 cm for [`STALL_SECS`]. Says what it was playing.
+fn stalled(world: &mut World, run: &mut FilmRun, state: &Value) -> Option<String> {
+    let shots = state["shots"].as_array().map_or(0, Vec::len);
+    let mut spots: Vec<(String, [f64; 3])> = match where_everyone(world) {
+        Value::Object(m) => m
+            .into_iter()
+            .filter_map(|(k, v)| {
+                let a = v.as_array()?;
+                let p: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+                (p.len() == 3).then(|| (k, [p[0], p[1], p[2]]))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    spots.sort_by(|a, b| a.0.cmp(&b.0));
+    let moved = |a: &[f64; 3], b: &[f64; 3]| {
+        (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>() > 0.05 * 0.05
+    };
+    let same = shots == run.still.shots
+        && spots.len() == run.still.spots.len()
+        && spots
+            .iter()
+            .zip(&run.still.spots)
+            .all(|(a, b)| a.0 == b.0 && !moved(&a.1, &b.1));
+    if same {
+        run.still.secs += POLL_FRAMES as f32 / run.fps;
+    } else {
+        run.still = Still {
+            shots,
+            spots,
+            secs: 0.0,
+        };
+    }
+    (run.still.secs >= STALL_SECS).then(|| {
+        format!(
+            "film stalled: no new shot and no one near the player moved for {STALL_SECS:.0} s \
+             (part {}, {})",
+            state["part"],
+            state["quest"].as_str().unwrap_or("-")
+        )
+    })
 }
 
 /// Starts the film, the sound recording and a HUD-less screen.
@@ -467,6 +530,26 @@ mod tests {
         assert_eq!(run.max_frames, 45 * 60 * 30);
         let all = FilmRun::new("f".into(), "opening".into(), 500.0, 0, Some(2.0), 1.0);
         assert_eq!((all.fps, all.every), (120.0, 1));
+    }
+
+    /// A film where nothing happens (no new shot, nobody moves) calls itself stuck after
+    /// [`STALL_SECS`]; a new shot starts the count again.
+    #[test]
+    fn a_film_where_nothing_happens_is_stuck() {
+        let mut world = World::new();
+        let mut run = FilmRun::new("f".into(), "opening".into(), 30.0, 1, None, 45.0);
+        let polls = (STALL_SECS * 30.0 / POLL_FRAMES as f32).ceil() as usize;
+        let one = json!({"shots": [{"t": 0.0}], "part": 1, "quest": "a_rat_in_the_cellar"});
+        for _ in 0..polls {
+            assert_eq!(stalled(&mut world, &mut run, &one), None);
+        }
+        let two = json!({"shots": [{"t": 0.0}, {"t": 40.0}], "part": 1});
+        assert_eq!(stalled(&mut world, &mut run, &two), None, "a new shot");
+        for _ in 0..polls - 1 {
+            assert_eq!(stalled(&mut world, &mut run, &two), None);
+        }
+        let why = stalled(&mut world, &mut run, &two).expect("stuck");
+        assert!(why.contains("stalled"), "{why}");
     }
 
     /// A frame the renderer wrote as a PNG is kept as a JPEG a fraction of its size, the PNG
