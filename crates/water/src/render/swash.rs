@@ -842,6 +842,7 @@ impl SwashGpu {
                                 energy: c[1],
                                 wall: c[3],
                                 thrown: engine_core::math::Vec2::new(c[14], c[15]),
+                                hit: c[7],
                             });
                         }
                     }

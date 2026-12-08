@@ -35,6 +35,10 @@ const BURST_RATE: f32 = 45.0;
 /// backwash meets at a walk, throws spray but no body.
 const BURST_FROM: f32 = 1.2;
 const BURST_FULL: f32 = 2.2;
+/// A billow leaves at up to this many times the speed the water hit at, and no faster than
+/// `BURST_FASTEST` m/s.
+const BURST_UP: f32 = 1.7;
+const BURST_FASTEST: f32 = 6.5;
 /// Most sheets standing at once.
 const MOST_SHEETS: usize = 260;
 /// Sheets a meter of the line throws a second, where the water is driven together hardest.
@@ -236,12 +240,14 @@ impl Spray {
             // The body of the burst: where the water is driven hard at rock, lumps of white
             // water go up with the sheet, a fan of them across the rock's face, slower than
             // the sheet's tongues and falling back the way they came or on over the rock.
-            let hit = wall * ((driven - BURST_FROM) / (BURST_FULL - BURST_FROM)).clamp(0.0, 1.0);
-            let billows = BURST_RATE * hit * s.energy.min(1.5) * gap * thin;
+            let burst = wall * ((s.hit - BURST_FROM) / (BURST_FULL - BURST_FROM)).clamp(0.0, 1.0);
+            let billows = BURST_RATE * burst * s.energy.min(1.5) * gap * thin;
             let billows = billows.floor() as usize + usize::from(self.rng.f32() < billows.fract());
             for _ in 0..billows.min(MOST.saturating_sub(self.drops.len())) {
                 let r = &mut self.rng;
-                let up = (driven * SHEET_UP * r.range(0.4, 0.95) + 0.7).min(SHEET_FASTEST * 0.8);
+                // (Off a rounded rock the water leaves at one to two times the speed it came
+                // in at, less than off a wall: a meter or two up for a knee-high wave.)
+                let up = (s.hit * BURST_UP * r.range(0.5, 1.0) + 0.8).min(BURST_FASTEST);
                 let lean = across * r.range(-0.28, 0.22) + line * r.range(-0.25, 0.25);
                 self.drops.push(Drop {
                     at: s.at
@@ -617,6 +623,43 @@ mod tests {
             energy,
             wall,
             thrown: Vec2::ZERO,
+            hit: 0.0,
+        }
+    }
+
+    #[test]
+    fn a_wave_hitting_rock_throws_billows_and_a_roller_does_not() {
+        // A third of a second at one spot against a wall, by how fast the water came on:
+        // how fast each billow left.
+        let billows = |hit: f32| {
+            let mut spray = Spray::default();
+            let mut read = Vec::new();
+            for _ in 0..3 {
+                let spots = Arc::new(vec![SurfSpot {
+                    thrown: Vec2::new(0.6, 0.0),
+                    hit,
+                    ..spot(1.0, 1.0)
+                }]);
+                read.push(spots.clone());
+                for _ in 0..3 {
+                    spray.step(&spots, &[], DVec3::ZERO, 1.0 / 30.0);
+                }
+            }
+            spray
+                .drops
+                .iter()
+                .filter(|d| d.billow)
+                .map(|d| d.vel.y + 9.81 * d.age)
+                .collect::<Vec<_>>()
+        };
+        // A roller's front meets the backwash at a walk: spray, no body.
+        assert!(billows(0.8).is_empty());
+        // A wave coming on at 3 m/s: a handful of lumps to the meter, thrown a meter or two
+        // up (3 to 6.5 m/s).
+        let hard = billows(3.0);
+        assert!((4..=30).contains(&hard.len()), "{} billows", hard.len());
+        for up in &hard {
+            assert!((2.8..=6.6).contains(up), "a billow left at {up} m/s");
         }
     }
 
@@ -712,6 +755,7 @@ mod tests {
                         energy: 1.5,
                         wall: 1.0,
                         thrown: Vec2::new(2.5, 0.0),
+                        hit: 2.5,
                     })
                     .collect::<Vec<_>>(),
             );

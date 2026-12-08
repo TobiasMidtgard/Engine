@@ -753,7 +753,6 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     let o = 4u * (id.y * m + id.x);
     let v = vec2<f32>(velocity(c.x, c.y), velocity(c.x, c.z));
     reach[o] = vec4<f32>(d, best.y, c.x + ground[hot].x, best.w);
-    reach[o + 1u] = vec4<f32>(v, shed, 0.0);
     // What throws it up there, for the spray's curtain: the water either side closing on it,
     // or the wall it runs into (the way and the speed, m/s). The curtain stands across that.
     let ai = i32(hot % gn());
@@ -768,11 +767,20 @@ fn reach_damp(@builtin(global_invocation_id) id: vec3<u32>) {
     let level = c.x + ground[hot].x;
     let dirs = array<vec2<f32>, 4>(vec2<f32>(1.0, 0.0), vec2<f32>(-1.0, 0.0), vec2<f32>(0.0, 1.0), vec2<f32>(0.0, -1.0));
     let nb = array<u32, 4>(at(ai + 1, aj), at(ai - 1, aj), at(ai, aj + 1), at(ai, aj - 1));
+    // How hard it was hit, m/s: two waves at the speed they close at; water against a wall at
+    // the speed of what comes on a few cells behind it (the water right at the wall has
+    // stopped: its own speed says how hard it is still pressed, not how hard the wave hit).
+    var hit = length(thrown);
     for (var q = 0; q < 4; q++) {
         if (nb[q] != hot && water[nb[q]].x <= DRY_M && ground[nb[q]].x > level + WALL_M) {
             thrown += dirs[q] * max(dot(v, dirs[q]), 0.0);
+            let back = water[at(ai - i32(dirs[q].x) * CLASH_CELLS, aj - i32(dirs[q].y) * CLASH_CELLS)];
+            var on = dot(v, dirs[q]);
+            if (back.x > DRY_M) { on = max(on, dot(vec2<f32>(velocity(back.x, back.y), velocity(back.x, back.z)), dirs[q])); }
+            hit = max(hit, on);
         }
     }
+    reach[o + 1u] = vec4<f32>(v, shed, hit);
     let within = (vec2<f32>(f32(hot % gn() % block), f32(hot / gn() % block)) + 0.5) / f32(block) - 0.5;
     reach[o + 3u] = vec4<f32>(within, thrown);
     // A meter mostly dry or mostly the lake's has none to speak of.
