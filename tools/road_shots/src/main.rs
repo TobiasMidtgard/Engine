@@ -10,6 +10,7 @@
 //! cargo run --release -p road_shots -- out --no-flora   # without the wild flora
 //! cargo run --release -p road_shots -- out --low        # from knee height, at the verge
 //! cargo run --release -p road_shots -- out --alien=M --dusk   # another world's flora
+//! cargo run --release -p road_shots -- out --far-rows   # far trees as meshes, no impostors
 //! ```
 //!
 //! The planet is the showcase's Earth with the continent as its hand-made ground, as in
@@ -152,6 +153,8 @@ fn main() {
     {
         let mut flora = app.world.resource_mut::<engine_foliage::flora::WildFlora>();
         flora.enabled = !raw.iter().any(|a| a == "--no-flora");
+        // `--far-rows`: far trees as rows of meshes, never impostors (to compare costs).
+        flora.far_impostors = !raw.iter().any(|a| a == "--far-rows");
         // Laid out and grown in the frame, so the shot waits for all of it.
         flora.background = false;
         flora.cells_per_frame = 64;
@@ -315,6 +318,10 @@ fn camera_of(c: &Continent, v: &View) -> (DVec3, DVec3, String) {
 
 fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
     let started = std::time::Instant::now();
+    // A loading screen's budgets while the view fills in: impostors bake one a frame, not
+    // one in four, so the far trees have theirs when the picture is taken.
+    app.world
+        .insert_resource(engine_world::LoadingBudget::default());
     let (eye, target, region) = camera_of(c, v);
 
     let mut focus = app
@@ -365,6 +372,8 @@ fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
         std::thread::sleep(std::time::Duration::from_millis(100));
         app.update();
     }
+    app.update_n(30);
+    app.world.remove_resource::<engine_world::LoadingBudget>();
     if dusk {
         // The sun on the horizon: what glows, shows.
         let to_sun = Vec3::new(-0.7, 0.1, 0.5).normalize();
@@ -389,6 +398,23 @@ fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
             flora.triangles,
             flora.by_lod,
             flora.cost_line()
+        );
+    }
+    {
+        // What the renderer drew in the last frame, impostors counted as the quads they are.
+        let d = app
+            .world
+            .resource::<engine_core::diagnostics::Diagnostics>();
+        let n = |name: &str| d.get(name).unwrap_or(0.0);
+        eprintln!(
+            "{}: drawn {:.0}k triangles in {:.0} draw calls, {:.0} instances; {} tall plants far off stand alone",
+            v.name,
+            n("render.triangles") / 1000.0,
+            n("render.draw_calls"),
+            n("render.instances"),
+            app.world
+                .resource::<engine_foliage::flora::FloraState>()
+                .far_alone,
         );
     }
     let mut wild = app.world.query::<(

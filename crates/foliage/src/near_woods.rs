@@ -123,6 +123,7 @@ impl CellJob {
         );
         if let Some(b) = &self.biomes {
             crate::far_woods::regionalize(&mut cards, self.corner, b);
+            crate::far_woods::off_the_road(&mut cards, self.corner, b);
         }
         cards
     }

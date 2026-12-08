@@ -57,9 +57,14 @@ pub struct WildFlora {
     /// Plants nearer than this are drawn at middling detail, lightest beyond, meters.
     pub mid_m: f32,
     /// Tall kinds (trees, palms, great cacti) are laid out in cells four times as wide, out
-    /// to this far in open country (down to 0.4 of it in a wood, whose own trees hide them):
-    /// they stand on the skyline, not only round the walker.
+    /// to this far in open country (down to 0.4 of it in a wood, whose own trees hide them;
+    /// no further than 400 m without [`Self::far_impostors`]): they stand on the skyline,
+    /// not only round the walker.
     pub far_reach_m: f32,
+    /// Tall kinds at the far level stand one entity each, not as rows of one mesh, so the
+    /// renderer draws each as an impostor (one baked quad) once it is small on screen: a
+    /// few thousand triangles less for every tree far off. Off: rows, always meshes.
+    pub far_impostors: bool,
     /// More or fewer plants everywhere (1: each kind's own density). The game's quality
     /// setting thins them further below High ([`quality_of`]).
     pub density: f32,
@@ -83,7 +88,8 @@ impl Default for WildFlora {
             reach_m: 64.0,
             near_m: 6.0,
             mid_m: 20.0,
-            far_reach_m: 400.0,
+            far_reach_m: 800.0,
+            far_impostors: true,
             density: 1.0,
             variants: 3,
             alien: None,
@@ -145,6 +151,9 @@ pub struct FloraState {
     baking: HashMap<u32, Slot<[PlantParts; LODS]>>,
     /// The entity drawing one part of one individual at one level of detail.
     drawn: HashMap<(u32, u8, u8), Entity>,
+    /// Tall plants drawn far off one by one ([`WildFlora::far_impostors`]): by layer cell
+    /// and place in it, the individual and its parts' entities.
+    alone: HashMap<(i64, i64, u32), (u32, Vec<Entity>)>,
     materials: Option<GrowthMaterials>,
     glow: HashMap<u32, Handle<StandardMaterial>>,
     /// Where rows were last rebuilt.
@@ -157,6 +166,10 @@ pub struct FloraState {
     pub by_lod: [(usize, usize); LODS],
     /// Plants and triangles drawn of each kind at each level of detail.
     pub by_kind: HashMap<(u32, u8), (usize, usize)>,
+    /// Tall plants standing far off as entities of their own after the last rebuild, and
+    /// those of them far enough to be drawn as impostors (counted as 4 triangles each).
+    pub far_alone: usize,
+    pub far_cards: usize,
     /// Climbers up tree trunks after the last rebuild.
     pub climbers: usize,
     /// The climber each tree carries: its individual, level of detail and drawn parts.
@@ -188,9 +201,10 @@ impl FloraState {
         kinds.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         let k = |n: usize| format!("{:.0}k", n as f64 / 1000.0);
         let mut line = format!(
-            "wild flora: {} plants ({} climbers), {} triangles (near {}, middle {}, far {})",
+            "wild flora: {} plants ({} climbers, {} far ones as impostors), {} triangles (near {}, middle {}, far {})",
             self.plants,
             self.climbers,
+            self.far_cards,
             k(self.triangles),
             k(self.by_lod[0].1),
             k(self.by_lod[1].1),
@@ -249,13 +263,30 @@ fn tall(g: &Genome) -> bool {
     size_of(g) > 2.5
 }
 
+/// Without impostors a tall plant far off is a mesh of thousands of triangles: tall kinds
+/// then stand no further than this, meters.
+const MESH_FAR_M: f32 = 400.0;
+
 /// How far off a kind is still worth drawing, meters: small plants within `reach`, tall
-/// ones out to `far_reach`.
-fn draw_distance(g: &Genome, reach: f32, far_reach: f32) -> f32 {
+/// ones out to `far_reach` (as `cards`: far ones are the renderer's impostors).
+fn draw_distance(g: &Genome, reach: f32, far_reach: f32, cards: bool) -> f32 {
     let size = size_of(g);
     if tall(g) {
-        // A tree's crown shows from further than a palm's or a cactus's column.
-        let per_m = if g.form == Form::Tree { 45.0 } else { 40.0 };
+        let per_m = if cards {
+            // Drawn as an impostor once it is small, it costs next to nothing: it stands
+            // for as long as it is more than a few pixels tall.
+            110.0
+        } else if g.form == Form::Tree {
+            // A tree's crown shows from further than a palm's or a cactus's column.
+            45.0
+        } else {
+            40.0
+        };
+        let far_reach = if cards {
+            far_reach
+        } else {
+            far_reach.min(MESH_FAR_M)
+        };
         (size * per_m).clamp(reach.max(14.0), far_reach.max(reach).max(14.0))
     } else {
         (size * 90.0).clamp(14.0, reach.max(14.0))
@@ -420,7 +451,10 @@ impl CellJob {
                         continue;
                     }
                     let p = DVec3::new(x, gs.height, z);
-                    let clear = 0.6 + 0.5 * reach.min(3.0);
+                    // Off the road by its height: low things at the trodden edge, trees
+                    // meters back (`road_clearance_m`).
+                    let clear = (0.6 + 0.5 * reach.min(3.0))
+                        .max(crate::road_clearance_m(size_of(g), crate::road_roll(x, z)));
                     if self.biomes.road_m(p) < clear {
                         continue;
                     }
@@ -471,9 +505,15 @@ fn climber_of(kinds: &[Species], biome: Biome, at: DVec3, density: f32) -> Optio
     Some((k, rng.range(0.0, std::f32::consts::TAU)))
 }
 
+/// The shade of individual `variant` of a tall kind, as a row's tint would give it: within
+/// what the small plants' own tints span.
+fn shade_of(variant: u32, variants: u32) -> f32 {
+    0.9 + 0.18 * (variant as f32 + 0.5) / variants.max(1) as f32
+}
+
 /// Grow individual `variant` of a kind, near and far. A climber is grown up a trunk of
 /// [`CLIMBED_RADIUS_M`] when it is `on_trunk`; with none it creeps.
-fn bake(genome: &Genome, variant: u32, on_trunk: bool) -> [PlantParts; LODS] {
+fn bake(genome: &Genome, variant: u32, variants: u32, on_trunk: bool) -> [PlantParts; LODS] {
     let mut graph = genome.graph();
     graph.support = graph.support.filter(|_| on_trunk).map(|s| Support {
         radius_m: CLIMBED_RADIUS_M,
@@ -487,9 +527,28 @@ fn bake(genome: &Genome, variant: u32, on_trunk: bool) -> [PlantParts; LODS] {
         LOD_DETAIL
     };
     let tree = genome.form == Form::Tree;
+    // A tall plant's shade is its individual's (a small one's is each plant's own, its row's):
+    // from yellower to bluer over the individuals grown.
+    let shade = tall(genome).then(|| shade_of(variant, variants));
     let mut lod = 0;
     details.map(|detail| {
         let mut grown = grow_meshes(&graph, &sk, age, detail);
+        if let Some(t) = shade {
+            let parts = [
+                &mut grown.stems,
+                &mut grown.leaves,
+                &mut grown.petals,
+                &mut grown.fruit,
+                &mut grown.sprays,
+            ];
+            for part in parts {
+                for v in &mut part.vertices {
+                    v.color[0] *= t;
+                    v.color[1] *= t;
+                    v.color[2] *= 2.0 - t;
+                }
+            }
+        }
         // A tree seen from far off casts no shadow, on itself either: its leaves are baked
         // as dark as a near crown's are on the whole, half of them in its own shade.
         if tree && lod > 1 {
@@ -551,6 +610,11 @@ pub fn stream_wild_flora(
         for (_, e) in std::mem::take(&mut state.drawn) {
             commands.entity(e).despawn();
         }
+        for (_, (_, parts)) in std::mem::take(&mut state.alone) {
+            for e in parts {
+                commands.entity(e).despawn();
+            }
+        }
         for (_, (_, _, parts)) in std::mem::take(&mut state.climbing) {
             for e in parts {
                 commands.entity(e).despawn();
@@ -586,7 +650,13 @@ pub fn stream_wild_flora(
     let origin = state.origin;
     let reach = settings.reach_m * near;
     let woods = biomes.sample(cam).map_or(0.0, |b| b.woods);
-    let far_reach = (settings.far_reach_m * sight_of(woods)).max(settings.reach_m) * near;
+    let cards = settings.far_impostors;
+    let far_m = if cards {
+        settings.far_reach_m
+    } else {
+        settings.far_reach_m.min(MESH_FAR_M)
+    };
+    let far_reach = (far_m * sight_of(woods)).max(settings.reach_m) * near;
     // Two grids: small plants in small cells round the camera, tall ones (trees, palms, great
     // cacti) in cells four times as wide, out to where they stop being seen.
     for tall in [false, true] {
@@ -766,18 +836,20 @@ pub fn stream_wild_flora(
         let anchor = DVec3::new(cam.x.round(), cam.y.round(), cam.z.round());
         let mut rows: HashMap<(u32, u8), Vec<InstanceRow>> = HashMap::new();
         let mut wanted: Vec<u32> = Vec::new();
-        let (mut plants, mut triangles) = (0usize, 0usize);
+        let (mut plants, mut triangles, mut far_cards) = (0usize, 0usize, 0usize);
         let mut by_lod = [(0usize, 0usize); LODS];
         let mut by_kind: HashMap<(u32, u8), (usize, usize)> = HashMap::new();
         let kinds = state.kinds.clone();
-        for placed in state.layers.iter().flat_map(|l| l.cells.values()) {
-            for p in placed {
+        // Tall plants far off, each by itself: where it stands in its cell, which individual.
+        let mut alone: Vec<((i64, i64, u32), u32, Transform)> = Vec::new();
+        for (&cell, placed) in state.layers.iter().flat_map(|l| l.cells.iter()) {
+            for (nth, p) in placed.iter().enumerate() {
                 let Some(kind) = kinds.get((p.slot / variants) as usize) else {
                     continue;
                 };
                 let at = origin + p.offset;
                 let d = DVec2::new(at.x - cam.x, at.z - cam.z).length() as f32;
-                if d > draw_distance(&kind.genome, reach, far_reach) + 4.0 {
+                if d > draw_distance(&kind.genome, reach, far_reach, cards) + 4.0 {
                     continue;
                 }
                 if !state.baked.contains_key(&p.slot) {
@@ -785,20 +857,45 @@ pub fn stream_wild_flora(
                     continue;
                 }
                 let lod = lod_of(&kind.genome, d, settings.near_m, settings.mid_m);
+                let is_tall = tall(&kind.genome);
+                let stands_alone = is_tall && lod as usize == LODS - 1 && cards;
+                // Past where it would stop as a mesh it is small enough on screen to be
+                // an impostor: counted as the quads it is drawn with.
+                let card = stands_alone && d > draw_distance(&kind.genome, reach, far_reach, false);
+                far_cards += card as usize;
                 plants += 1;
                 if let Some(t) = state.tris.get(&p.slot) {
-                    triangles += t[lod as usize];
+                    let t = if card { 4 } else { t[lod as usize] };
+                    triangles += t;
                     by_lod[lod as usize].0 += 1;
-                    by_lod[lod as usize].1 += t[lod as usize];
+                    by_lod[lod as usize].1 += t;
                     let k = by_kind.entry((p.slot / variants, lod)).or_default();
                     k.0 += 1;
-                    k.1 += t[lod as usize];
+                    k.1 += t;
+                }
+                if stands_alone {
+                    alone.push((
+                        (cell.0, cell.1, nth as u32),
+                        p.slot,
+                        Transform {
+                            translation: at,
+                            rotation: Quat::from_rotation_y(p.yaw),
+                            scale: Vec3::splat(p.scale),
+                        },
+                    ));
+                    continue;
                 }
                 rows.entry((p.slot, lod)).or_default().push(InstanceRow {
                     position: (at - anchor).as_vec3(),
                     yaw: p.yaw,
                     scale: p.scale,
-                    tint: [p.tint, p.tint, 2.0 - p.tint],
+                    // A tall plant's shade is its individual's, grown into it ([`bake`]): far
+                    // off it stands alone, where a row's tint cannot follow.
+                    tint: if is_tall {
+                        [1.0; 3]
+                    } else {
+                        [p.tint, p.tint, 2.0 - p.tint]
+                    },
                 });
             }
         }
@@ -849,6 +946,8 @@ pub fn stream_wild_flora(
             }
         }
         state.climbers = climbers.len();
+        state.far_alone = alone.len();
+        state.far_cards = far_cards;
         state.plants = plants;
         state.triangles = triangles;
         state.by_lod = by_lod;
@@ -860,6 +959,8 @@ pub fn stream_wild_flora(
             m.set("foliage.flora_triangles_near", by_lod[0].1 as f64);
             m.set("foliage.flora_triangles_middle", by_lod[1].1 as f64);
             m.set("foliage.flora_triangles_far", by_lod[2].1 as f64);
+            m.set("foliage.flora_far_alone", alone.len() as f64);
+            m.set("foliage.flora_far_cards", far_cards as f64);
         }
         // With the profiler on, the log says what stands and which kinds weigh most, whenever
         // that has changed by a tenth.
@@ -888,7 +989,7 @@ pub fn stream_wild_flora(
             let done = out.clone();
             let run = move || {
                 let parts = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    bake(&genome, slot % variants, on_trunk)
+                    bake(&genome, slot % variants, variants, on_trunk)
                 }))
                 .unwrap_or_else(|_| {
                     tracing::warn!("foliage: {} failed to grow", genome.name);
@@ -949,7 +1050,7 @@ pub fn stream_wild_flora(
                     .spawn((
                         place,
                         renderer,
-                        MaxDrawDistance(draw_distance(&kind.genome, reach, far_reach)),
+                        MaxDrawDistance(draw_distance(&kind.genome, reach, far_reach, cards)),
                         NoMeshLod,
                         NoVirtualGeometry,
                     ))
@@ -967,6 +1068,62 @@ pub fn stream_wild_flora(
             if let Some(e) = state.drawn.remove(&k) {
                 commands.entity(e).despawn();
             }
+        }
+        // Tall plants far off: an entity per part of each, kept while it stands there.
+        let standing: std::collections::HashSet<(i64, i64, u32)> =
+            alone.iter().map(|a| a.0).collect();
+        let gone: Vec<_> = state
+            .alone
+            .keys()
+            .copied()
+            .filter(|k| !standing.contains(k))
+            .collect();
+        for k in gone {
+            for e in state.alone.remove(&k).map(|a| a.1).unwrap_or_default() {
+                commands.entity(e).despawn();
+            }
+        }
+        for (key, slot, place) in alone {
+            if state.alone.get(&key).is_some_and(|a| a.0 == slot) {
+                continue;
+            }
+            for e in state.alone.remove(&key).map(|a| a.1).unwrap_or_default() {
+                commands.entity(e).despawn();
+            }
+            let kind = &kinds[(slot / variants) as usize];
+            let Some(handles) = state.baked.get(&slot).map(|b| b.lods[LODS - 1]) else {
+                continue;
+            };
+            let mut parts = Vec::new();
+            for (part, mesh) in handles.iter().enumerate() {
+                let Some(mesh) = mesh else {
+                    continue;
+                };
+                let material = match part {
+                    0 => mats.stems,
+                    1 | 4 => mats.leaves,
+                    2 => mats.petals,
+                    3 => mats.fruit,
+                    _ => *state
+                        .glow
+                        .entry(slot / variants)
+                        .or_insert_with(|| materials.add(glow_material(&kind.genome.graph()))),
+                };
+                let mut renderer = MeshRenderer::new(*mesh, material);
+                renderer.cast_shadows = false;
+                parts.push(
+                    commands
+                        .spawn((
+                            place,
+                            renderer,
+                            MaxDrawDistance(draw_distance(&kind.genome, reach, far_reach, cards)),
+                            NoMeshLod,
+                            NoVirtualGeometry,
+                        ))
+                        .id(),
+                );
+            }
+            state.alone.insert(key, (slot, parts));
         }
         // Climbers: one entity per part, replaced when its tree's distance changes its detail.
         let carried: Vec<Entity> = climbers.iter().map(|c| c.0).collect();
@@ -1028,7 +1185,7 @@ pub fn stream_wild_flora(
                         .spawn((
                             place,
                             renderer,
-                            MaxDrawDistance(draw_distance(&kind.genome, reach, far_reach)),
+                            MaxDrawDistance(draw_distance(&kind.genome, reach, far_reach, cards)),
                             NoMeshLod,
                             NoVirtualGeometry,
                         ))
@@ -1065,6 +1222,11 @@ pub fn follow_world_shift(
         } else {
             for (_, e) in std::mem::take(&mut state.drawn) {
                 commands.entity(e).despawn();
+            }
+            for (_, (_, parts)) in std::mem::take(&mut state.alone) {
+                for e in parts {
+                    commands.entity(e).despawn();
+                }
             }
             for (_, (_, _, parts)) in std::mem::take(&mut state.climbing) {
                 for e in parts {
@@ -1318,6 +1480,90 @@ mod tests {
     }
 
     #[test]
+    fn tall_plants_far_off_stand_alone_for_the_renderer_to_draw_as_impostors() {
+        let mut desert = app(Biome::Desert, None);
+        desert.update_n(10);
+        let (alone, parts, far) = {
+            let state = desert.world.resource::<FloraState>();
+            (
+                state.far_alone,
+                state.alone.values().map(|a| a.1.len()).sum::<usize>(),
+                state.by_lod[LODS - 1].0,
+            )
+        };
+        // Hundreds of Joshua trees and cacti beyond the middle distance, each an entity (or
+        // two: stems and leaves) of its own, with no row: the renderer's impostors are for
+        // single meshes.
+        assert!(alone > 100 && alone <= far, "{alone} alone of {far} far");
+        assert!(parts >= alone, "{parts} parts of {alone}");
+        let mut alone_drawn = desert
+            .world
+            .query_filtered::<&MeshRenderer, Without<MeshInstances>>();
+        assert_eq!(alone_drawn.iter(&desert.world).count(), parts);
+        assert!(alone_drawn.iter(&desert.world).all(|r| !r.cast_shadows));
+        // A tall kind's rows carry no tint: its shade is grown into the individual.
+        let mut rows = desert.world.query::<(&MeshInstances, &MeshRenderer)>();
+        assert!(rows.iter(&desert.world).count() > 0);
+        assert!((shade_of(0, 3) - 0.93).abs() < 0.01 && (shade_of(2, 3) - 1.05).abs() < 0.01);
+        // Switched off, they go back into rows and the lone entities are gone.
+        desert.world.resource_mut::<WildFlora>().far_impostors = false;
+        desert.update_n(10);
+        let state = desert.world.resource::<FloraState>();
+        assert_eq!((state.far_alone, state.alone.len()), (0, 0));
+        // Without cards the far level stops at half the distance: fewer of them, all in rows.
+        let rows_far = state.by_lod[LODS - 1].0;
+        assert!(rows_far > 100 && rows_far < far, "{rows_far} of {far}");
+        let mut alone_drawn = desert
+            .world
+            .query_filtered::<&MeshRenderer, Without<MeshInstances>>();
+        assert_eq!(alone_drawn.iter(&desert.world).count(), 0);
+    }
+
+    #[test]
+    fn tall_plants_keep_off_the_road_and_low_ones_come_up_at_its_edge() {
+        // The road runs along z = 0, 6 m wide.
+        for biome in [
+            Biome::Desert,
+            Biome::Temperate,
+            Biome::DryHills,
+            Biome::Downland,
+        ] {
+            let mut app = app(biome, None);
+            app.update_n(8);
+            let state = app.world.resource::<FloraState>();
+            let size = |name: &str| {
+                let kind = state.kinds.iter().find(|k| k.genome.name == name);
+                size_of(&kind.unwrap().genome)
+            };
+            let all = placed(&app);
+            let from_road = |p: &DVec3| p.z.abs() as f32 - 3.0;
+            for (name, p) in &all {
+                let clear = crate::road_clearance_m(size(name), 0.0);
+                assert!(
+                    from_road(p) >= clear - 1e-3,
+                    "{name} {} m off",
+                    from_road(p)
+                );
+            }
+            // Nothing over head height within 5 m of the road; in the desert, where they
+            // stand thickest, cacti and Joshua trees do in the next ten.
+            let tall = |(n, _): &&(String, DVec3)| size(n) > 2.5;
+            let near = all.iter().filter(tall).filter(|(_, p)| from_road(p) < 5.0);
+            assert_eq!(near.count(), 0, "{biome:?}");
+            let beside = all.iter().filter(tall).filter(|(_, p)| from_road(p) < 15.0);
+            assert!(beside.count() > 0 || biome != Biome::Desert, "{biome:?}");
+        }
+        // Low things still grow right up to the trodden edge.
+        let mut wood = app(Biome::Temperate, None);
+        wood.update_n(8);
+        let edge = placed(&wood)
+            .iter()
+            .filter(|(_, p)| p.z.abs() < 3.0 + 1.5)
+            .count();
+        assert!(edge > 0);
+    }
+
+    #[test]
     fn the_cost_line_names_the_heaviest_kinds() {
         let mut app = app(Biome::Temperate, None);
         app.init_resource::<Metrics>();
@@ -1374,7 +1620,7 @@ mod tests {
         // carry on to the far one.
         assert!(far(false) < 64.0 + 23.0, "{}", far(false));
         assert!(
-            far(true) > 300.0 && far(true) < 400.0 + 91.0,
+            far(true) > 600.0 && far(true) < 800.0 + 91.0,
             "{}",
             far(true)
         );
@@ -1391,7 +1637,9 @@ mod tests {
         assert_eq!(lod_of(joshua, 15.0, 6.0, 20.0), 0);
         assert_eq!(lod_of(joshua, 50.0, 6.0, 20.0), 1);
         assert_eq!(lod_of(joshua, 200.0, 6.0, 20.0), 2);
-        assert!(draw_distance(joshua, 64.0, 400.0) > 250.0);
+        assert!(draw_distance(joshua, 64.0, 800.0, false) > 250.0);
+        assert!(draw_distance(joshua, 64.0, 800.0, false) < 400.0);
+        assert!(draw_distance(joshua, 64.0, 800.0, true) > 600.0);
         // Open country is laid out to the far reach, a wood to under half of it.
         assert_eq!(sight_of(0.0), 1.0);
         assert!(sight_of(0.15) > 0.99 && sight_of(0.9) < 0.5);

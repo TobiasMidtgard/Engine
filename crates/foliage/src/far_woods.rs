@@ -239,6 +239,18 @@ pub(crate) struct FarCard {
     pub zone: u8,
 }
 
+/// Drop the trees and hem plants too near a road for their height
+/// ([`crate::road_clearance_m`]): the ground there is trodden and packed, and a tall tree's
+/// crown would hang over the way.
+pub(crate) fn off_the_road(cards: &mut Vec<FarCard>, corner: DVec3, biomes: &BiomeMap) {
+    cards.retain(|c| {
+        let p = corner + c.foot.as_dvec3();
+        let road = biomes.road_m(p);
+        // Most trees stand nowhere near one: the roll is only thrown beside a road.
+        road >= 15.0 || road >= crate::road_clearance_m(c.height, crate::road_roll(p.x, p.z))
+    });
+}
+
 /// Give each card its country's tree and its region's season zone: a wood laid out from the
 /// stand mix becomes the country's own (larch up the passes, olive and cypress on the
 /// Mediterranean hills), keeping where it stands and how grown it is.
@@ -806,6 +818,7 @@ impl CellJob {
         );
         if let Some(b) = &self.biomes {
             regionalize(&mut cards, self.origin, b);
+            off_the_road(&mut cards, self.origin, b);
         }
         cell_meshes(&cards)
     }
@@ -1411,6 +1424,39 @@ mod tests {
         let meadow = |_: DVec3| Some((0.03, StandMix::from_conifer(0.0)));
         let open = cell_cards(DVec3::ZERO, 128.0, 6.0, 9, &meadow, &flat, &|_| false);
         assert!(open.iter().all(|c| !c.hem));
+    }
+
+    #[test]
+    fn trees_stand_back_from_a_road_by_their_height() {
+        // A closed wood everywhere; a road 6 m wide along x = 64.
+        struct Road;
+        impl engine_world::BiomeQuery for Road {
+            fn sample(&self, x: f64, _: f64) -> Option<engine_world::BiomeSample> {
+                Some(engine_world::BiomeSample {
+                    road_m: ((x - 64.0).abs() as f32 - 3.0).max(0.0),
+                    ..Default::default()
+                })
+            }
+        }
+        let wood = |_: DVec3| Some((1.0, StandMix::from_conifer(0.5)));
+        let flat = |_: DVec3| Some(0.0);
+        let mut cards = cell_cards(DVec3::ZERO, 128.0, 6.0, 9, &wood, &flat, &|_| false);
+        let all = cards.len();
+        let from_road = |c: &FarCard| (c.foot.x - 64.0).abs() - 3.0;
+        assert!(cards.iter().any(|c| from_road(c) < 3.0));
+        off_the_road(&mut cards, DVec3::ZERO, &BiomeMap::new(Arc::new(Road)));
+        // No trunk within 5 m of the road's edge, no grown tree within 6; the wood closes
+        // again within 15 m, and the rest of it is untouched.
+        assert!(cards.iter().all(|c| from_road(c) >= 5.0));
+        assert!(cards.iter().all(|c| c.height < 6.0 || from_road(c) >= 6.0));
+        assert!(cards.iter().any(|c| from_road(c) < 15.0));
+        assert!(cards.len() > all * 3 / 4, "{} of {all}", cards.len());
+        // The rule itself: low plants at the trodden edge, tall trees 10 m back or more.
+        assert_eq!(crate::road_clearance_m(0.1, 1.0), 0.6);
+        assert!((crate::road_clearance_m(1.0, 0.0) - 3.0).abs() < 1e-4);
+        assert!((crate::road_clearance_m(2.5, 0.0) - 5.0).abs() < 1e-4);
+        assert!((crate::road_clearance_m(40.0, 0.0) - 10.0).abs() < 1e-4);
+        assert!((crate::road_clearance_m(40.0, 1.0) - 15.0).abs() < 1e-4);
     }
 
     #[test]

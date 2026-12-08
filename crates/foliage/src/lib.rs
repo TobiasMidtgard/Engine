@@ -74,6 +74,46 @@ pub(crate) fn ground_probe(
     Some(DVec3::new(x, h + 2.0, z))
 }
 
+/// How far from a road's edge a plant `height_m` tall may stand, meters.
+///
+/// A road is walked and ridden: its shoulder is trodden bare and the soil under it packed
+/// hard for meters out, and what is tall enough to be in the way is cut back. So plants
+/// stand off by their height, the way real waysides are zoned: mat-forming things ankle high
+/// (plantain, daisies, small fungi) come up at the very edge, knee-high flowers from 1.5 m,
+/// shrubs and head-high plants from 3 m, and nothing with a trunk within 5 m, a tall tree
+/// 10 m. `roll` (0..1, the plant's own) sets it back up to half as far again, so the first
+/// trees don't stand in a ruled line.
+pub fn road_clearance_m(height_m: f32, roll: f32) -> f32 {
+    /// (height, clearance): eased between, held beyond the ends.
+    const ZONES: [(f32, f32); 5] = [
+        (0.3, 0.6),
+        (0.45, 1.5),
+        (1.0, 3.0),
+        (2.5, 5.0),
+        (22.5, 10.0),
+    ];
+    let clear = match ZONES.iter().position(|z| height_m < z.0) {
+        Some(0) => ZONES[0].1,
+        None => ZONES[ZONES.len() - 1].1,
+        Some(i) => {
+            let (a, b) = (ZONES[i - 1], ZONES[i]);
+            a.1 + (b.1 - a.1) * (height_m - a.0) / (b.0 - a.0)
+        }
+    };
+    // The trodden edge is the same for every low plant; taller ones stand raggedly.
+    clear * (1.0 + 0.5 * roll.clamp(0.0, 1.0) * (clear > ZONES[0].1) as u8 as f32)
+}
+
+/// A plant's own [`road_clearance_m`] roll, from where it stands.
+pub(crate) fn road_roll(x: f64, z: f64) -> f32 {
+    engine_core::math::hash01(
+        (x * 4.0).floor() as i64,
+        0,
+        (z * 4.0).floor() as i64,
+        0x70ad,
+    )
+}
+
 /// Foliage & ecology: procedural trees, bushes, grass, flowers and glowing mushrooms that grow,
 /// compete for water, light, soil and minerals, spread their seeds, can be chopped down and
 /// burnt, and grow back. See the crate docs.
@@ -144,7 +184,8 @@ impl Plugin for FoliagePlugin {
                 "Wild flora: the plant generator's kinds (ferns, fungi, flowers, cacti, palms, \
                  whole trees, climbers up tree trunks) scattered by biome round the camera; \
                  `enabled`, `density`, `reach_m` for small plants and `far_reach_m` for trees, \
-                 palms and great cacti, `alien` for another world's flora",
+                 palms and great cacti (`far_impostors`: far ones one entity each, so the \
+                 renderer draws them as impostors), `alien` for another world's flora",
             )
             .register_resource::<FoliageSeason>(
                 "The time of year plants show (day_of_year, 100 ≈ 10 April, 290 ≈ 17 October; \
