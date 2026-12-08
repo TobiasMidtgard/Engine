@@ -1076,7 +1076,6 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     reach[o + 1u] = vec4<f32>(dir * sqrt(G * hh), reach[o + 1u].z, 0.0);
     reach[o + 3u] = vec4<f32>(within, vec2<f32>(0.0));
 }
-}
 
 @compute @workgroup_size(16, 16)
 fn front_spread(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
