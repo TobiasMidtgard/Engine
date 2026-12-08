@@ -13007,7 +13007,7 @@ pub fn sweep_shots(dir: String) -> ShotScript {
 /// files a report by hand; a live run sent along a way the quest doesn't have (straight from
 /// the job to the rat killed) fails and files its own; its failed move is played again three
 /// times from the story as it was when it began (how often it fails: its repro rate); then the
-/// story moves on, the player walks off, and the tester's report puts both back.
+/// story moves on and the player walks off (a shot), and the tester's report puts both back.
 pub fn report_shots(dir: String) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
     let dir_path = std::fs::canonicalize(&dir)
@@ -13109,7 +13109,33 @@ pub fn report_shots(dir: String) -> ShotScript {
             layout: scene_layout,
         },
         LiveMoment {
-            name: "r36_03_the_testers_report_puts_the_story_back",
+            name: "r36_03_the_story_moved_on_and_the_player_walked_off",
+            when: |w| {
+                use std::sync::atomic::{AtomicU32, Ordering};
+                static STEP: AtomicU32 = AtomicU32::new(0);
+                match STEP.fetch_add(1, Ordering::Relaxed) {
+                    0 => {
+                        w.resource_scope(|w, mut tab: Mut<crate::story::StoryTab>| {
+                            tab.console_line = "setstage a_rat_in_the_cellar cellar".into();
+                            crate::story::run_console(w, &mut tab);
+                            tab.report_open = None;
+                        });
+                        if let Some(p) = engine_script::quest_world::player(w)
+                            && let Some(mut t) = w.get_mut::<Transform>(p)
+                        {
+                            t.translation = DVec3::new(2.4, 0.88, 3.2);
+                        }
+                        false
+                    }
+                    1..=20 => false,
+                    _ => true,
+                }
+            },
+            camera: wide,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r36_04_the_testers_report_puts_both_back",
             when: |w| {
                 use std::sync::atomic::{AtomicU32, Ordering};
                 static STEP: AtomicU32 = AtomicU32::new(0);
@@ -13126,21 +13152,7 @@ pub fn report_shots(dir: String) -> ShotScript {
                     return false;
                 };
                 match STEP.fetch_add(1, Ordering::Relaxed) {
-                    // The story moves on and the player walks off.
                     0 => {
-                        w.resource_scope(|w, mut tab: Mut<crate::story::StoryTab>| {
-                            tab.console_line = "setstage a_rat_in_the_cellar cellar".into();
-                            crate::story::run_console(w, &mut tab);
-                        });
-                        if let Some(p) = engine_script::quest_world::player(w)
-                            && let Some(mut t) = w.get_mut::<Transform>(p)
-                        {
-                            t.translation = DVec3::new(4.5, 0.88, 5.5);
-                        }
-                        false
-                    }
-                    1..=20 => false,
-                    21 => {
                         if let Err(e) =
                             call_api(w, "story.report", json!({"load": id, "game": false}))
                         {
@@ -13148,7 +13160,7 @@ pub fn report_shots(dir: String) -> ShotScript {
                         }
                         false
                     }
-                    22..=26 => false,
+                    1..=5 => false,
                     _ => open_report(w, &id),
                 }
             },
