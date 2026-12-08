@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::animator::{AnimationLibrary, AnimatorSettings};
 use crate::autorig;
+use crate::autorig::skirt::{self, SkirtRig};
 use crate::face::Face;
 use crate::muscle::{MorphWeights, MuscleRig};
 use crate::procedural::spring::SpringChains;
@@ -68,6 +69,9 @@ pub struct HumanCharacter {
     pub foot_ik: FootIk,
     /// Set when hair cards were found behind the head and weighted to the ponytail bones.
     pub ponytail: Option<SpringChainDef>,
+    /// Set when the body wears a robe, skirt or long coat, weighted to bones of its own
+    /// ([`crate::autorig::skirt`]).
+    pub skirt: Option<SkirtRig>,
     /// Motion-capture locomotion converted onto `logic` (see [`HumanModel`]).
     pub clips: Vec<AnimationClip>,
     pub locomotion: Option<Locomotion>,
@@ -195,6 +199,19 @@ pub fn from_biped(name: &str, model: ImportedModel) -> Result<HumanCharacter, St
             .map(|(_, t)| at(t))
     };
     let logic = humanoid::fit_skeleton(&format!("humanoid.{name}"), logic_joint);
+    // A robe, skirt or long coat hangs on bones of its own.
+    let legs: [skirt::Leg; 2] =
+        ["L", "R"].map(|side| ["Thigh", "Calf", "Foot"].map(|b| at(&biped(side, b))));
+    let positions: Vec<Vec3> = mesh.vertices.iter().map(|v| v.position).collect();
+    let (lo, hi) = positions.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+        (lo.min(p.y), hi.max(p.y))
+    });
+    let height = (hi - lo).max(0.1);
+    let robe = skirt::find(&positions, &mesh.indices, &legs, height);
+    let logic = match &robe {
+        Some(r) => skirt::with_bones(&logic, r, "hips"),
+        None => logic,
+    };
 
     classify_detail(&mut mesh, &materials, &images);
     add_muscles(&mut mesh, &target);
@@ -204,6 +221,21 @@ pub fn from_biped(name: &str, model: ImportedModel) -> Result<HumanCharacter, St
             tip_length: p.tip_length,
             ..humanoid::ponytail()
         }
+    });
+    let skirt = robe.map(|r| {
+        skirt::weight(&mut mesh, &r, &legs, &logic, height);
+        skirt::rig(
+            &r,
+            &legs,
+            height,
+            [0, 1].map(|i| {
+                [
+                    humanoid::UPPER_LEG[i],
+                    humanoid::LOWER_LEG[i],
+                    humanoid::FOOT[i],
+                ]
+            }),
+        )
     });
 
     // Ankle height above the soles.
@@ -228,6 +260,7 @@ pub fn from_biped(name: &str, model: ImportedModel) -> Result<HumanCharacter, St
         images,
         foot_ik,
         ponytail,
+        skirt,
         clips: Vec::new(),
         locomotion: None,
         motion: None,
@@ -1087,6 +1120,7 @@ pub struct LoadedHuman {
     pub retargeter: Arc<Retargeter>,
     pub foot_ik: FootIk,
     pub ponytail: Option<SpringChainDef>,
+    pub skirt: Option<SkirtRig>,
     /// Its graph in the `AnimationLibrary` when it has its own locomotion clips.
     pub graph: Option<String>,
 }
@@ -1294,6 +1328,7 @@ fn register(world: &mut World, c: HumanCharacter) -> Result<LoadedHuman, String>
         retargeter,
         foot_ik: c.foot_ik,
         ponytail: c.ponytail,
+        skirt: c.skirt,
         graph,
     })
 }
@@ -1354,13 +1389,24 @@ fn wear(world: &mut World, entity: Entity, model: &HumanModel, loaded: &LoadedHu
         });
         e.insert(Face::seeded(seed.wrapping_add(1)));
     }
-    match &loaded.ponytail {
-        Some(p) => {
-            e.insert(SpringChains::new(vec![p.clone()]));
+    let mut chains: Vec<SpringChainDef> = loaded.ponytail.iter().cloned().collect();
+    let mut colliders = Vec::new();
+    match &loaded.skirt {
+        Some(r) => {
+            chains.extend(r.chains.iter().cloned());
+            colliders = r.colliders.clone();
+            e.insert(r.drive.clone());
         }
         None => {
-            e.remove::<SpringChains>();
+            e.remove::<skirt::SkirtDrive>();
         }
+    }
+    if chains.is_empty() {
+        e.remove::<SpringChains>();
+    } else {
+        let mut springs = SpringChains::new(chains);
+        springs.colliders = colliders;
+        e.insert(springs);
     }
 }
 

@@ -191,6 +191,15 @@ compresses and stretches.
   with its own neck. Corners split for hard edges or texture seams are welded for weighting,
   so flat-shaded models don't tear. `generated_shots` renders them (`animals`,
   `animal_probe`, `animal_film`).
+- **Robes and fingers on generated people.** A robe, skirt or long coat on an imported
+  person (`autorig::skirt`: cloth standing out past the thighs in one piece round both
+  legs) gets 8 chains of 3 bones of its own under the hips. The robe's vertices move to
+  them; boots and trousers under the hem stay on the legs. Each chain's top turns with the
+  thigh on its side (`SkirtDrive`), then springs add the lag and swing, kept out of the legs
+  by capsules (`SpringCollider`), so the hem flares with the stride. An unrigged person's
+  hands get finger bones (thumb and four fingers, three joints each) placed by the hand's
+  measured width, and by the fingers themselves where they come apart in the mesh, so
+  grips and fists close. `generated_shots` renders them (`robe`, `hands`).
 - **Directions and blows.** People blend by `heading` (where they move relative to where
   they face, positive left): walking ahead, sidestepping (stance widened so the feet never
   cross) and backpedalling, jogging and running sideways (hips turned into the run) and

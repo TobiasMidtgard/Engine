@@ -1,5 +1,7 @@
 //! Spring chains: tails, manes, antennae, ponytails, cables and floppy ears that lag behind,
-//! swing with gravity and blow in the wind, then settle back to the animated pose.
+//! swing with gravity and blow in the wind, then settle back to the animated pose. Capsules on
+//! the body ([`SpringCollider`]) keep chains out of it: a robe's chains are pushed aside by the
+//! legs.
 
 use engine_core::prelude::*;
 use engine_world::{Env, WorldShift};
@@ -39,12 +41,24 @@ impl Default for SpringChainDef {
     }
 }
 
+/// A capsule round the bones from `a` to `b` that the chains' joints are kept out of.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpringCollider {
+    pub a: String,
+    pub b: String,
+    /// Meters.
+    pub radius: f32,
+}
+
 /// Secondary motion for chains of bones.
 #[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpringChains {
     pub chains: Vec<SpringChainDef>,
     pub enabled: bool,
+    /// Capsules every chain is kept out of.
+    pub colliders: Vec<SpringCollider>,
     #[serde(skip)]
     state: Vec<ChainState>,
     #[serde(skip)]
@@ -122,6 +136,30 @@ pub(crate) fn spring_chain_system(
                 springs
                     .state
                     .resize(springs.chains.len(), ChainState::default());
+                // The capsules where the animation puts them (entity-relative world space).
+                let capsules: Vec<(Vec3, Vec3, f32)> = springs
+                    .colliders
+                    .iter()
+                    .filter_map(|c| {
+                        let at = |b: &str| {
+                            let i = skeleton.index_of(b)?;
+                            Some((to_world(gt, animator.model[i].t) - origin).as_vec3())
+                        };
+                        Some((at(&c.a)?, at(&c.b)?, c.radius))
+                    })
+                    .collect();
+                let push_out = |p: &mut Vec3| {
+                    for &(a, b, r) in &capsules {
+                        let ab = b - a;
+                        let t = ((*p - a).dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
+                        let q = a + ab * t;
+                        let d = *p - q;
+                        let len = d.length();
+                        if len < r {
+                            *p = q + d.normalize_or(Vec3::Z) * r;
+                        }
+                    }
+                };
                 for (def, state) in springs.chains.iter().zip(springs.state.iter_mut()) {
                     let bones: Vec<usize> = def
                         .bones
@@ -166,6 +204,7 @@ pub(crate) fn spring_chain_system(
                             state.prev[i] = state.pos[i];
                             state.pos[i] += v + accel * h * h;
                             state.pos[i] = state.pos[i].lerp(targets[i], pull);
+                            push_out(&mut state.pos[i]);
                             let parent = state.pos[i - 1];
                             let d =
                                 (state.pos[i] - parent).normalize_or(targets[i] - targets[i - 1]);

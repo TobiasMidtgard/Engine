@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_film> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_film|robe|hands> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -22,6 +22,9 @@
 //!   (`fox_khronos.glb`, a rigged fox; `horse_unrigged/horse_unrigged.gltf`, a horse with no
 //!   bones on the deer's rig): standing, walking, grazing and lying, from the side.
 //! * `animal_probe`: rig each animal file and print where its landmarks are.
+//! * `hands`: each person's right hand close up, open and closed.
+//! * `robe`: frames at 30 fps close on the first person's legs from the side, walking then
+//!   running (a robe swinging).
 //! * `animal_film`: frames at 30 fps of the horse walking, grazing and lying down.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
@@ -184,7 +187,7 @@ fn probe(models: &std::path::Path) {
                 let at = |b: &str| c.target.rest_model[c.target.bone(b)].t;
                 println!(
                     "{label}: {} vertices, {} bones, {:.2} m tall, own clips {}, left hand at {:.2?}, \
-                     left toe {:.2?}, hands rigged {}, {:.1} s",
+                     left toe {:.2?}, hands rigged {}, robe chains {}, {:.1} s",
                     p.len(),
                     c.target.len(),
                     hi - lo,
@@ -192,6 +195,7 @@ fn probe(models: &std::path::Path) {
                     at("Bip01 L Hand"),
                     at("Bip01 L Toe0"),
                     c.map.hands.len(),
+                    c.skirt.as_ref().map_or(0, |r| r.chains.len()),
                     started.elapsed().as_secs_f32()
                 );
             }
@@ -217,6 +221,14 @@ fn main() {
     }
     if mode == "animals" {
         animals(&models, &out, width, height);
+        return;
+    }
+    if mode == "hands" {
+        hands(&models, &out, width, height);
+        return;
+    }
+    if mode == "robe" {
+        robe(&models, &out, width, height);
         return;
     }
     if mode == "animal_film" {
@@ -340,6 +352,94 @@ fn film(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                 &out.join(format!("film_{:03}.png", f / 2)),
                 cam + DVec3::new(3.0, 1.35, -4.4),
                 cam + DVec3::new(0.0, 0.9, 0.0),
+            );
+        }
+    }
+}
+
+/// Close on each person's right hand, open and then closed in a fist (`h{i}_open.png`,
+/// `h{i}_fist.png`).
+fn hands(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    std::fs::create_dir_all(out).expect("output directory");
+    let mut s = stage(width, height);
+    let list = people(models);
+    let ids: Vec<Entity> = list
+        .iter()
+        .enumerate()
+        .map(|(i, (_, path, h))| {
+            s.person(
+                DVec3::new(i as f64 * 1.5, 0.0, 0.0),
+                BodyRequest::human(31)
+                    .with_model(path.clone())
+                    .with_height(*h),
+            )
+        })
+        .collect();
+    s.ready();
+    s.run(1.5);
+    let hand = |s: &Stage, e: Entity| {
+        let w = &s.app.world;
+        let a = w.get::<engine_anim::Animator>(e).unwrap();
+        let gt = w.get::<GlobalTransform>(e).unwrap();
+        let b = a.skeleton.bone("hand_r");
+        a.bone_world(gt, b).0
+    };
+    let shoot_all = |s: &mut Stage, what: &str| {
+        for (i, &e) in ids.iter().enumerate() {
+            let at = hand(s, e);
+            s.shoot(
+                &out.join(format!("h{i}_{what}.png")),
+                at + DVec3::new(0.32, 0.08, -0.3),
+                at,
+            );
+        }
+    };
+    shoot_all(&mut s, "open");
+    for &e in &ids {
+        s.app.world.entity_mut(e).insert(engine_anim::HandGrip {
+            left: 0.0,
+            right: 1.0,
+        });
+    }
+    s.run(1.0);
+    shoot_all(&mut s, "fist");
+}
+
+/// Close on the first person's legs from the side (their lit right): walking, then running,
+/// frames at 30 fps (`robe_000.png`..), to see a robe swing.
+fn robe(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    std::fs::create_dir_all(out).expect("output directory");
+    let mut s = stage(width, height);
+    let (_, path, h) = people(models).remove(0);
+    let e = s.person(
+        DVec3::ZERO,
+        BodyRequest::human(31).with_model(path).with_height(h),
+    );
+    s.ready();
+    s.once = true;
+    s.run(0.5);
+    let plan = [(0.0, 0.0), (0.5, 1.4), (4.5, 3.6), (7.5, 0.0)];
+    let frames = (8.5 / STEP) as usize;
+    let mut cam = s.at(e);
+    let front = std::env::var("ROBE_VIEW").is_ok_and(|v| v == "front");
+    for f in 0..frames {
+        let t = f as f64 * STEP;
+        let &(_, speed) = plan.iter().rev().find(|p| p.0 <= t).unwrap();
+        s.app.world.get_mut::<Transform>(e).unwrap().translation.z -= speed * STEP;
+        s.app.update();
+        cam += (s.at(e) - cam) * 0.08;
+        // ROBE_VIEW=front: from ahead and to its left, every fourth frame.
+        if front && f % 4 == 0 {
+            s.shoot(
+                &out.join(format!("front_{:03}.png", f / 4)),
+                cam + DVec3::new(-1.3, 1.2, -3.8),
+                cam + DVec3::new(0.0, 0.9, -0.4),
+            );
+        } else if !front && f % 2 == 0 {
+            s.shoot(
+                &out.join(format!("robe_{:03}.png", f / 2)),
+                cam + DVec3::new(3.2, 1.0, -0.9),
+                cam + DVec3::new(0.0, 0.85, -0.2),
             );
         }
     }

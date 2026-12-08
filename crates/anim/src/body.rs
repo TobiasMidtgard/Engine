@@ -952,7 +952,13 @@ fn strip(world: &mut World, entity: Entity) {
         MuscleRig,
         HandControls,
     )>();
-    e.remove::<(FootIk, SpringChains, LeggedGait, RagdollRig)>();
+    e.remove::<(
+        FootIk,
+        SpringChains,
+        crate::autorig::skirt::SkirtDrive,
+        LeggedGait,
+        RagdollRig,
+    )>();
     e.remove::<(
         crate::animal_model::AnimalModel,
         crate::animal_model::AppliedAnimalModel,

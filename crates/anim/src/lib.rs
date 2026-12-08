@@ -65,7 +65,7 @@ pub use ik::{FootIk, IkShape, IkSurface, LegIk, LookAt, Reach, ReachIk};
 pub use knockdown::{Knockdown, KnockdownPhase};
 pub use muscle::{MorphWeights, Muscle, MuscleDriver, MuscleRig};
 pub use procedural::gait::{GaitLeg, GaitStage, LeggedGait};
-pub use procedural::spring::{SpringChainDef, SpringChains};
+pub use procedural::spring::{SpringChainDef, SpringChains, SpringCollider};
 pub use procedural::vehicle::{VehicleRig, WheelRig};
 pub use ragdoll::{PhysicalBlend, PhysicalPulse, RagdollDef, RagdollPart, RagdollRig, RagdollTone};
 pub use retarget::{HandGrip, HandRig, Retarget, RetargetMap, Retargeter};
@@ -223,7 +223,11 @@ impl Plugin for AnimationPlugin {
                         procedural::gait::gait_system,
                         procedural::vehicle::vehicle_rig_system,
                     ),
-                    procedural::spring::spring_chain_system,
+                    (
+                        autorig::skirt::skirt_drive_system,
+                        procedural::spring::spring_chain_system,
+                    )
+                        .chain(),
                     // Blows insert reactions (`HitReaction`, `Hurt`, `Knockdown`) the systems
                     // after them read this frame: one sync point for both; what knockdowns
                     // insert (ragdoll weight, tone, pushes) lands at the one before the IK.

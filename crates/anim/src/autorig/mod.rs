@@ -28,6 +28,7 @@
 //!   length (Drillis and Contini's segment lengths).
 
 pub mod quadruped;
+pub mod skirt;
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
@@ -1052,7 +1053,7 @@ fn point_along(path: &[Vec3], len: f32) -> Vec3 {
 
 /// The Biped skeleton the rig binds to: (name, parent, where it starts, where its weight
 /// segment ends).
-fn rig_bones(j: &Joints) -> Vec<(String, Option<String>, Vec3, Vec3)> {
+fn rig_bones(j: &Joints, hands: &[HandShape; 2]) -> Vec<(String, Option<String>, Vec3, Vec3)> {
     let spine1 = j.spine.lerp(j.chest, 0.5);
     let mut out = vec![
         ("Bip01".into(), None, j.hips, j.hips),
@@ -1088,7 +1089,7 @@ fn rig_bones(j: &Joints) -> Vec<(String, Option<String>, Vec3, Vec3)> {
             j.top,
         ),
     ];
-    for side in 0..2 {
+    for (side, hand) in hands.iter().enumerate() {
         let b = |x: &str| format!("Bip01 {} {x}", biped_side(side));
         out.extend([
             (
@@ -1113,7 +1114,7 @@ fn rig_bones(j: &Joints) -> Vec<(String, Option<String>, Vec3, Vec3)> {
                 b("Hand"),
                 Some(b("Forearm")),
                 j.wrist[side],
-                j.fingertip[side],
+                hand_frame(j, side).knuckles,
             ),
             (
                 b("Thigh"),
@@ -1125,6 +1126,198 @@ fn rig_bones(j: &Joints) -> Vec<(String, Option<String>, Vec3, Vec3)> {
             (b("Foot"), Some(b("Calf")), j.ankle[side], j.ball[side]),
             (b("Toe0"), Some(b("Foot")), j.ball[side], j.toe_tip[side]),
         ]);
+        out.extend(fingers(j, side, hand));
+    }
+    out
+}
+
+/// A hand at rest: wrist, the length to the fingertips, the directions along it (`along`),
+/// across it to the thumb's side (`thumb`) and out of the palm (`palm`), and the knuckles'
+/// middle.
+struct HandFrame {
+    wrist: Vec3,
+    length: f32,
+    along: Vec3,
+    thumb: Vec3,
+    palm: Vec3,
+    knuckles: Vec3,
+}
+
+/// Where the knuckles are, as a share of the hand's length from the wrist.
+const KNUCKLES: f32 = 0.52;
+
+fn hand_frame(j: &Joints, side: usize) -> HandFrame {
+    let wrist = j.wrist[side];
+    let span = j.fingertip[side] - wrist;
+    let length = span.length().max(1e-3);
+    let along = span / length;
+    // Palms face down in a T-pose and in toward the body in an A-pose: down, square to the
+    // arm; straight in where the arm hangs straight down.
+    let down = Vec3::NEG_Y - along * along.dot(Vec3::NEG_Y);
+    let medial = Vec3::new(if side == 0 { 1.0 } else { -1.0 }, 0.0, 0.0);
+    let palm = if down.length() > 0.3 {
+        down.normalize()
+    } else {
+        (medial - along * along.dot(medial)).normalize_or(medial)
+    };
+    // The thumb is on the front (−Z) of a hand at rest.
+    let front = Vec3::NEG_Z - along * along.dot(Vec3::NEG_Z);
+    let thumb = (front - palm * palm.dot(front)).normalize_or(palm.cross(along));
+    HandFrame {
+        wrist,
+        length,
+        along,
+        thumb,
+        palm,
+        knuckles: wrist + along * KNUCKLES * length,
+    }
+}
+
+/// A hand as its voxels show it: how wide across the knuckles (m), and where its four
+/// fingers cross a slice three quarters of the way to the tips, index first (each as its
+/// offsets toward the thumb and out of the palm, m), when they show apart.
+struct HandShape {
+    width: f32,
+    fingers: Option<[(f32, f32); 4]>,
+}
+
+fn hand_shape(solid: &Solid, j: &Joints, side: usize) -> HandShape {
+    let h = hand_frame(j, side);
+    HandShape {
+        width: hand_width(solid, &h),
+        fingers: finger_slices(solid, &h),
+    }
+}
+
+/// The fingers' crossings of slices across the hand (between 70 and 85% of its length):
+/// the first slice that cuts four pieces, sorted from the thumb's side.
+fn finger_slices(solid: &Solid, h: &HandFrame) -> Option<[(f32, f32); 4]> {
+    let step = 0.5 * solid.h;
+    let reach = (0.4 * h.length / step).ceil() as i32;
+    let size = (2 * reach + 1) as usize;
+    for t in [0.75, 0.7, 0.8, 0.85] {
+        let centre = h.wrist + h.along * t * h.length;
+        let at = |u: i32, v: i32| centre + h.thumb * (u as f32 * step) + h.palm * (v as f32 * step);
+        let filled: Vec<bool> = (0..size * size)
+            .map(|k| {
+                let (u, v) = ((k % size) as i32 - reach, (k / size) as i32 - reach);
+                solid.index_at(at(u, v)).is_some_and(|c| solid.solid(c))
+            })
+            .collect();
+        let mut seen = vec![false; filled.len()];
+        let mut pieces: Vec<(f32, f32, usize)> = Vec::new();
+        for start in 0..filled.len() {
+            if !filled[start] || seen[start] {
+                continue;
+            }
+            let (mut su, mut sv, mut n) = (0.0, 0.0, 0usize);
+            let mut stack = vec![start];
+            seen[start] = true;
+            while let Some(k) = stack.pop() {
+                let (u, v) = ((k % size) as i32, (k / size) as i32);
+                su += (u - reach) as f32 * step;
+                sv += (v - reach) as f32 * step;
+                n += 1;
+                for (du, dv) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (a, b) = (u + du, v + dv);
+                    if a < 0 || b < 0 || a >= size as i32 || b >= size as i32 {
+                        continue;
+                    }
+                    let m = a as usize + b as usize * size;
+                    if filled[m] && !seen[m] {
+                        seen[m] = true;
+                        stack.push(m);
+                    }
+                }
+            }
+            pieces.push((su / n as f32, sv / n as f32, n));
+        }
+        // Specks (a ring, a stray voxel) aren't fingers.
+        let biggest = pieces.iter().map(|p| p.2).max().unwrap_or(0);
+        pieces.retain(|p| p.2 * 6 >= biggest);
+        if pieces.len() == 4 {
+            pieces.sort_by(|a, b| b.0.total_cmp(&a.0));
+            return Some(std::array::from_fn(|i| (pieces[i].0, pieces[i].1)));
+        }
+    }
+    None
+}
+
+/// How wide a hand is across its knuckles (m), measured through the body's voxels; a share
+/// of its length when the voxels don't show it (a mitten, a hand in a sleeve).
+fn hand_width(solid: &Solid, h: &HandFrame) -> f32 {
+    let reach = |dir: Vec3| {
+        (1..200)
+            .take_while(|&k| {
+                solid
+                    .index_at(h.knuckles + dir * k as f32 * solid.h)
+                    .is_some_and(|c| solid.solid(c))
+            })
+            .count() as f32
+            * solid.h
+    };
+    let w = reach(h.thumb) + reach(-h.thumb) + solid.h;
+    w.clamp(0.3 * h.length, 0.6 * h.length)
+}
+
+/// Finger bones for a hand found by shape (Biped names: `Finger0` the thumb's three, then
+/// index to little finger, each `FingerN`, `FingerN1`, `FingerN2`): laid out by a hand's
+/// usual proportions across the width measured, so a hand closes on a grip even where the
+/// mesh's fingers are joined.
+fn fingers(
+    j: &Joints,
+    side: usize,
+    shape: &HandShape,
+) -> Vec<(String, Option<String>, Vec3, Vec3)> {
+    let h = hand_frame(j, side);
+    let width = shape.width;
+    let b = |x: String| format!("Bip01 {} {x}", biped_side(side));
+    let l = h.length;
+    // Index to little: across from the thumb's side, knuckle (as a share of length from the
+    // wrist), finger length; phalanges 45, 30 and 25% of a finger.
+    let rows = [
+        (0.32, KNUCKLES, 0.43),
+        (0.1, KNUCKLES + 0.01, 0.47),
+        (-0.12, KNUCKLES, 0.44),
+        (-0.33, KNUCKLES - 0.04, 0.37),
+    ];
+    let mut out = Vec::new();
+    let mut chain = |f: usize, base: Vec3, dir: Vec3, lengths: [f32; 3]| {
+        let mut at = base;
+        let mut parent = b("Hand".into());
+        for (k, len) in lengths.into_iter().enumerate() {
+            let name = b(format!("Finger{f}{}", ["", "1", "2"][k]));
+            let end = at + dir * len;
+            out.push((name.clone(), Some(parent), at, end));
+            parent = name;
+            at = end;
+        }
+    };
+    // The thumb: from low on the palm's thumb side, out and forward over the palm.
+    let thumb_dir = (h.along * 0.55 + h.thumb * 0.6 + h.palm * 0.35).normalize();
+    chain(
+        0,
+        h.wrist + h.along * 0.1 * l + h.thumb * 0.22 * width + h.palm * 0.1 * width,
+        thumb_dir,
+        [0.25 * l, 0.18 * l, 0.15 * l],
+    );
+    for (f, (across, knuckle, len)) in rows.into_iter().enumerate() {
+        let mut base = h.wrist + h.along * knuckle * l + h.thumb * across * width;
+        let mut dir = h.along;
+        // Where the fingers show apart, each runs from its knuckle (across where the finger
+        // is) through where it crosses the slice.
+        if let Some(seen) = shape.fingers {
+            let (u, v) = seen[f];
+            base = h.wrist + h.along * knuckle * l + h.thumb * u;
+            let through = h.wrist + h.along * 0.75 * l + h.thumb * u + h.palm * v;
+            dir = (through - base).normalize_or(h.along);
+        }
+        chain(
+            f + 1,
+            base,
+            dir,
+            [0.45 * len * l, 0.3 * len * l, 0.25 * len * l],
+        );
     }
     out
 }
@@ -1143,7 +1336,8 @@ pub fn humanoid(model: &mut ImportedModel) -> Result<Joints, String> {
     // About 160 cells up the body.
     let solid = Solid::new(&positions, &mesh.indices, height / 160.0);
     let joints = find_joints(&solid, height, lo.y);
-    let bones = rig_bones(&joints);
+    let hands = [0, 1].map(|side| hand_shape(&solid, &joints, side));
+    let bones = rig_bones(&joints, &hands);
     let skeleton = Skeleton::new(
         &model.skeleton.name,
         bones
@@ -1729,8 +1923,124 @@ mod tests {
             at("Bip01 L Toe0").z < at("Bip01 L Foot").z - 0.05,
             "facing -Z"
         );
+        // Finger bones, found from the hand's shape, and both hands rigged.
+        for side in ["L", "R"] {
+            for f in ["0", "1", "2", "3", "4"] {
+                for k in ["", "1", "2"] {
+                    let b = format!("Bip01 {side} Finger{f}{k}");
+                    assert!(s.index_of(&b).is_some(), "{b}");
+                }
+            }
+            let hand = at(&format!("Bip01 {side} Hand"));
+            let tip = at(&format!("Bip01 {side} Finger22"));
+            assert!(
+                (tip - hand).length() > 0.06 && (tip - hand).length() < 0.25,
+                "{side} middle finger reaches {} m from the wrist",
+                (tip - hand).length()
+            );
+        }
         let c = crate::character::from_biped("generated", model).expect("character");
+        assert_eq!(c.map.hands.len(), 2, "both hands rigged");
+        assert!(c.skirt.is_none(), "trousers are not a robe");
         check_knee_bend(&c, "unrigged");
+    }
+
+    /// A closed tube standing upright: `rings` of (height, radius) round `centre` (x, z).
+    fn tube(positions: &mut Vec<Vec3>, indices: &mut Vec<u32>, centre: Vec3, rings: &[(f32, f32)]) {
+        const N: u32 = 24;
+        let first = positions.len() as u32;
+        for &(y, r) in rings {
+            for i in 0..N {
+                let a = std::f32::consts::TAU * i as f32 / N as f32;
+                positions.push(Vec3::new(centre.x + r * a.cos(), y, centre.z + r * a.sin()));
+            }
+        }
+        let ring = |k: u32, i: u32| first + k * N + i % N;
+        for k in 0..rings.len() as u32 - 1 {
+            for i in 0..N {
+                let (a, b, c, d) = (
+                    ring(k, i),
+                    ring(k, i + 1),
+                    ring(k + 1, i),
+                    ring(k + 1, i + 1),
+                );
+                indices.extend([a, c, b, b, c, d]);
+            }
+        }
+        for (k, up) in [(0, false), (rings.len() as u32 - 1, true)] {
+            let mid = positions.len() as u32;
+            positions.push(Vec3::new(centre.x, rings[k as usize].0, centre.z));
+            for i in 0..N {
+                let (a, b) = (ring(k, i), ring(k, i + 1));
+                indices.extend(if up { [mid, b, a] } else { [mid, a, b] });
+            }
+        }
+    }
+
+    #[test]
+    fn a_robe_on_an_unrigged_person_hangs_on_bones_of_its_own() {
+        use crate::build::humanoid as h;
+        let mesh = h::mesh(h::Outfit::Shirt);
+        let rig = h::skeleton();
+        let at = |b: &str| rig.rest_model[rig.bone(b)].t;
+        let (hip, knee, ankle) = (at("upper_leg_l"), at("lower_leg_l"), at("foot_l"));
+        let mut positions: Vec<Vec3> = mesh.vertices.iter().map(|v| v.position).collect();
+        let mut indices = mesh.indices.clone();
+        let body = positions.len();
+        // A robe flaring from the waist to mid-shin.
+        let hem = 0.5 * (knee.y + ankle.y);
+        let centre = Vec3::new(0.0, 0.0, hip.z);
+        tube(
+            &mut positions,
+            &mut indices,
+            centre,
+            &[(hem, 0.36), (knee.y, 0.32), (hip.y + 0.08, 0.24)],
+        );
+        let bytes = glb(&positions, &indices, None);
+        let (model, _) =
+            crate::character::import_person(&bytes, None, "robed", None).expect("import");
+        assert_eq!(model.mesh.vertices.len(), positions.len());
+        let c = crate::character::from_biped("robed", model).expect("character");
+        let r = c.skirt.as_ref().expect("the robe is found");
+        assert_eq!(r.chains.len(), skirt::CHAINS);
+        assert_eq!(r.colliders.len(), 4, "thigh and shin capsules per leg");
+        for d in &r.chains {
+            assert!(c.logic.index_of(&d.bones[0]).is_some(), "{}", d.bones[0]);
+        }
+        // The robe's hem moves with its own bones; the ankles under it keep the legs'.
+        let on_skirt = |i: usize| -> f32 {
+            let v = &c.mesh.vertices[i];
+            (0..4)
+                .filter(|&n| c.mesh.joints[v.joints[n] as usize].starts_with("skirt_"))
+                .map(|n| v.weights[n])
+                .sum()
+        };
+        let (lo, hi) = bounds(
+            &c.mesh
+                .vertices
+                .iter()
+                .map(|v| v.position)
+                .collect::<Vec<_>>(),
+        );
+        let floor = lo.y;
+        let tall = hi.y - lo.y;
+        let hem_ring = body..body + 24;
+        for i in hem_ring {
+            assert!(
+                on_skirt(i) > 0.9,
+                "hem vertex {i}: {} on the robe",
+                on_skirt(i)
+            );
+        }
+        for (i, v) in c.mesh.vertices[..body].iter().enumerate() {
+            if v.position.y < floor + 0.08 * tall {
+                assert!(
+                    on_skirt(i) < 1e-3,
+                    "ankle vertex {i}: {} on the robe",
+                    on_skirt(i)
+                );
+            }
+        }
     }
 
     #[test]
