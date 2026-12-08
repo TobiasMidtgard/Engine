@@ -14,7 +14,7 @@
 
 use engine_core::prelude::*;
 use engine_core::time::TimeSource;
-use engine_foliage::flora::{AlienWorld, Form, Genome, Star, alienize, library};
+use engine_foliage::flora::{AlienWorld, Form, Genome, Habit, Star, alienize, library};
 use engine_foliage::growth::GrowingPlant;
 use engine_render::prelude::*;
 use engine_render::{Exposure, Screenshots};
@@ -61,7 +61,7 @@ fn room(g: &Genome) -> (f32, f32) {
             g.height_m * 1.1,
         ),
         Form::Rooted => (g.leaf_m * 1.7, g.trunk_m + g.leaf_m * 0.6),
-        Form::Tree => (g.height_m * 0.8, g.height_m),
+        Form::Tree => (g.height_m * (0.7 + 0.5 * g.spread.min(1.3)), g.height_m),
     }
 }
 
@@ -289,6 +289,15 @@ fn main() {
                 .collect()
         })
         .collect();
+    let habit = |habit: Habit| Genome {
+        habit,
+        count: if habit == Habit::Forked { 8 } else { 24 },
+        leaf_m: if habit == Habit::Forked { 0.5 } else { 0.14 },
+        leaf_width: if habit == Habit::Forked { 0.08 } else { 0.55 },
+        pinnae: 44,
+        height_m: 12.0,
+        ..Genome::of(Form::Tree, "tree")
+    };
     let close = |name: &'static str, kinds: Vec<Genome>, pull: f32| Group {
         close: Some((pull, 0)),
         ..group(name, vec![kinds])
@@ -362,6 +371,46 @@ fn main() {
         dusk(alien_big(), "alien_big_dusk"),
         dusk(alien_mid(), "alien_mid_dusk"),
         dusk(alien_small(), "alien_small_dusk"),
+        group(
+            "trees_dry",
+            vec![of(&["joshua tree", "quiver tree", "dragon tree", "baobab"])],
+        ),
+        group(
+            "trees_wet",
+            vec![of(&[
+                "weeping willow",
+                "rain tree",
+                "lombardy poplar",
+                "kapok",
+            ])],
+        ),
+        group(
+            "trees_alien",
+            vec![alien_of(&[
+                "coral fork",
+                "tank tree",
+                "lantern willow",
+                "parasol tree",
+                "pagoda tree",
+            ])],
+        ),
+        dusk(
+            group(
+                "trees_alien",
+                vec![alien_of(&[
+                    "coral fork",
+                    "tank tree",
+                    "lantern willow",
+                    "parasol tree",
+                    "pagoda tree",
+                ])],
+            ),
+            "trees_alien_dusk",
+        ),
+        group(
+            "habits",
+            vec![Habit::ALL.iter().map(|&h| habit(h)).collect()],
+        ),
         group("stars", stars),
         group("random", random),
         group("random_alien", random_alien.clone()),

@@ -5,7 +5,7 @@
 use engine_world::Biome;
 
 use super::alien::{AlienWorld, alienize};
-use super::genome::{Cap, FlowerOrgan, Form, Genome, Glow, Inflorescence, LeafOrgan};
+use super::genome::{Cap, FlowerOrgan, Form, Genome, Glow, Habit, Inflorescence, LeafOrgan};
 
 /// How a kind stands on the ground.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -62,8 +62,311 @@ fn sp(
     }
 }
 
-/// Earth's plants: ferns, fungi, climbers, flowering herbs, succulents, cacti and palms.
+/// Earth's trees the generator grows whole, each by its own architecture: the ones no wood
+/// is planted with, standing alone in open country.
+fn trees() -> Vec<Species> {
+    use Pattern::*;
+    let tree = |name: &str| Genome::of(Form::Tree, name);
+    vec![
+        sp(
+            // Adansonia digitata: 10-20 m, a trunk 3-7 m through holding water, stubby
+            // limbs like roots in the air, leaves of five to seven fingers.
+            Genome {
+                habit: Habit::Bottle,
+                height_m: 13.0,
+                count: 34,
+                trunk_m: 4.5,
+                spread: 0.7,
+                arch: 0.6,
+                leaf_m: 0.16,
+                leaf_width: 0.9,
+                division: 2,
+                pinnae: 5,
+                foliage: [0.07, 0.17, 0.04],
+                stem: [0.21, 0.17, 0.15],
+                ..tree("baobab")
+            },
+            &[DryHills, Steppe],
+            Scattered,
+            -1.0,
+            0.025,
+        ),
+        sp(
+            // Dracaena draco: a bare grey trunk that forks each time it flowers, every
+            // dozen years, into an umbrella of sword-leaf rosettes; 8-12 m.
+            Genome {
+                habit: Habit::Forked,
+                height_m: 8.0,
+                count: 8,
+                spread: 0.5,
+                arch: 0.3,
+                leaf_m: 0.55,
+                leaf_width: 0.07,
+                leaf_widest: 0.25,
+                pinnae: 46,
+                foliage: [0.05, 0.13, 0.07],
+                stem: [0.2, 0.18, 0.16],
+                ..tree("dragon tree")
+            },
+            &[Mediterranean, DryHills],
+            Scattered,
+            -1.0,
+            0.04,
+        ),
+        sp(
+            // Yucca brevifolia: 5-9 m, crooked forks, dagger leaves 20-35 cm in tufts, the
+            // dead ones shagging the limbs below.
+            Genome {
+                habit: Habit::Forked,
+                height_m: 6.5,
+                count: 8,
+                spread: 1.2,
+                arch: 1.5,
+                leaf_m: 0.36,
+                leaf_width: 0.06,
+                leaf_widest: 0.2,
+                pinnae: 60,
+                foliage: [0.07, 0.14, 0.05],
+                stem: [0.18, 0.13, 0.09],
+                ..tree("joshua tree")
+            },
+            DESERT,
+            Scattered,
+            -1.0,
+            0.07,
+        ),
+        sp(
+            // Aloidendron dichotomum: a smooth golden trunk, forks in twos, a rosette of
+            // fleshy blue-green leaves at each tip; 5-7 m.
+            Genome {
+                habit: Habit::Forked,
+                height_m: 5.0,
+                count: 7,
+                spread: 0.7,
+                arch: 0.2,
+                leaf_m: 0.3,
+                leaf_width: 0.16,
+                leaf_widest: 0.2,
+                fleshy: 0.25,
+                pinnae: 24,
+                foliage: [0.09, 0.17, 0.11],
+                stem: [0.36, 0.28, 0.14],
+                ..tree("quiver tree")
+            },
+            &[Desert, DryHills],
+            Scattered,
+            -1.0,
+            0.04,
+        ),
+        sp(
+            // Salix babylonica: 10-15 m, limbs rising to a round crown whose shoots hang to
+            // the ground in curtains of narrow leaves.
+            Genome {
+                habit: Habit::Weeping,
+                height_m: 13.0,
+                count: 26,
+                trunk_m: 3.4,
+                spread: 0.9,
+                arch: 1.2,
+                leaf_m: 0.12,
+                leaf_width: 0.16,
+                leaf_widest: 0.4,
+                foliage: [0.1, 0.2, 0.05],
+                stem: [0.15, 0.13, 0.1],
+                ..tree("weeping willow")
+            },
+            &[MarshWood, Delta, Farmland],
+            Scattered,
+            -1.0,
+            0.035,
+        ),
+        sp(
+            // Populus nigra 'Italica': a column 20-30 m tall and 3-4 m through, every limb
+            // turned up beside the trunk; triangular leaves that flicker.
+            Genome {
+                habit: Habit::Columnar,
+                height_m: 22.0,
+                count: 30,
+                trunk_m: 1.0,
+                spread: 0.3,
+                arch: 0.2,
+                leaf_m: 0.08,
+                leaf_width: 0.95,
+                leaf_widest: 0.25,
+                teeth: 8,
+                foliage: [0.06, 0.17, 0.04],
+                stem: [0.14, 0.13, 0.11],
+                ..tree("lombardy poplar")
+            },
+            &[Farmland, Downland, Mediterranean],
+            Scattered,
+            -1.0,
+            0.035,
+        ),
+        sp(
+            // Ceiba pentandra: 25 m and more on plank buttresses, limbs in level tiers.
+            Genome {
+                habit: Habit::Tiered,
+                height_m: 24.0,
+                count: 32,
+                trunk_m: 9.0,
+                spread: 0.8,
+                arch: 0.3,
+                buttress: 0.8,
+                leaf_m: 0.2,
+                leaf_width: 0.4,
+                foliage: [0.05, 0.16, 0.04],
+                stem: [0.2, 0.19, 0.16],
+                ..tree("kapok")
+            },
+            &[Delta],
+            Scattered,
+            -1.0,
+            0.022,
+        ),
+        sp(
+            // Samanea saman: a short trunk under a dome wider than it is tall, small leaflets
+            // that fold at night.
+            Genome {
+                habit: Habit::Umbrella,
+                height_m: 14.0,
+                count: 30,
+                trunk_m: 3.0,
+                spread: 1.2,
+                arch: 0.5,
+                leaf_m: 0.09,
+                leaf_width: 0.5,
+                foliage: [0.05, 0.15, 0.03],
+                stem: [0.13, 0.11, 0.09],
+                ..tree("rain tree")
+            },
+            &[Delta, Steppe],
+            Scattered,
+            -1.0,
+            0.03,
+        ),
+    ]
+}
+
+/// Alien trees: the same architectures, each with one strange thing.
+fn alien_trees() -> Vec<Species> {
+    use Pattern::*;
+    let tree = |name: &str| Genome::of(Form::Tree, name);
+    vec![
+        sp(
+            // A weeping tree whose curtains shine.
+            Genome {
+                habit: Habit::Weeping,
+                height_m: 11.0,
+                count: 24,
+                trunk_m: 2.5,
+                spread: 0.9,
+                arch: 2.0,
+                leaf_m: 0.14,
+                leaf_width: 0.12,
+                glow: Glow::Foliage,
+                stem: [0.1, 0.1, 0.14],
+                ..tree("lantern willow")
+            },
+            EVERYWHERE,
+            Scattered,
+            -1.0,
+            0.04,
+        ),
+        sp(
+            // A water tank of a tree, its few leaves round plates.
+            Genome {
+                habit: Habit::Bottle,
+                height_m: 9.0,
+                count: 30,
+                trunk_m: 3.0,
+                spread: 0.5,
+                leaf_m: 0.3,
+                leaf_width: 1.0,
+                leaf_widest: 0.5,
+                fleshy: 0.08,
+                stem: [0.3, 0.2, 0.26],
+                ..tree("tank tree")
+            },
+            EVERYWHERE,
+            Scattered,
+            -1.0,
+            0.03,
+        ),
+        sp(
+            // Forks in threes of bare coral limbs, a rosette of blades at each tip.
+            Genome {
+                habit: Habit::Forked,
+                height_m: 7.0,
+                count: 7,
+                spread: 0.9,
+                arch: 0.4,
+                divergence_deg: 120.0,
+                leaf_m: 0.45,
+                leaf_width: 0.12,
+                fleshy: 0.2,
+                pinnae: 30,
+                glow: Glow::Foliage,
+                stem: [0.45, 0.2, 0.2],
+                ..tree("coral fork")
+            },
+            EVERYWHERE,
+            Scattered,
+            -1.0,
+            0.06,
+        ),
+        sp(
+            // A spire of level whorls, leaves like hands.
+            Genome {
+                habit: Habit::Tiered,
+                height_m: 18.0,
+                count: 30,
+                trunk_m: 5.0,
+                spread: 0.6,
+                leaf_m: 0.3,
+                leaf_width: 0.9,
+                lobes: 5,
+                lobe_depth: 0.5,
+                stem: [0.12, 0.14, 0.2],
+                ..tree("pagoda tree")
+            },
+            EVERYWHERE,
+            Scattered,
+            -1.0,
+            0.03,
+        ),
+        sp(
+            // A parasol on a tall bare pole.
+            Genome {
+                habit: Habit::Umbrella,
+                height_m: 12.0,
+                count: 28,
+                trunk_m: 6.0,
+                spread: 1.2,
+                leaf_m: 0.2,
+                leaf_width: 0.3,
+                stem: [0.2, 0.16, 0.22],
+                ..tree("parasol tree")
+            },
+            EVERYWHERE,
+            Scattered,
+            -1.0,
+            0.04,
+        ),
+    ]
+}
+
+/// Earth's plants: ferns, fungi, climbers, flowering herbs, succulents, cacti, palms and
+/// trees.
 pub fn terrestrial() -> Vec<Species> {
+    let mut all = small();
+    all.extend(trees());
+    all
+}
+
+/// Earth's plants under the trees: ferns, fungi, climbers, flowering herbs, succulents,
+/// cacti and palms.
+fn small() -> Vec<Species> {
     use Pattern::*;
     let fern = |name: &str| Genome::of(Form::Fern, name);
     let fungus = |name: &str| Genome::of(Form::Fungus, name);
@@ -819,7 +1122,7 @@ pub fn terrestrial() -> Vec<Species> {
             DESERT,
             Scattered,
             -1.0,
-            0.15,
+            0.1,
         ),
         sp(
             Genome {
@@ -864,7 +1167,7 @@ pub fn terrestrial() -> Vec<Species> {
             HOT,
             Scattered,
             -1.0,
-            0.2,
+            0.06,
         ),
         sp(
             // Cycas: a stout scaly trunk, a stiff crown of leathery fronds.
@@ -1262,6 +1565,7 @@ pub fn alien(world: &AlienWorld) -> Vec<Species> {
     ];
     let mut out: Vec<Species> = base
         .into_iter()
+        .chain(alien_trees())
         .enumerate()
         .map(|(i, s)| Species {
             genome: world.color(&s.genome, i as u64),

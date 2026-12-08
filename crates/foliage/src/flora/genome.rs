@@ -109,6 +109,45 @@ pub enum Cap {
     Ball,
 }
 
+/// How a tree builds its crown: the architecture it grows by, after the models botanists
+/// sort trees into (Hallé, Oldeman and Tomlinson 1978).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Habit {
+    /// Limbs sharing the light out into a round crown (oak, maple: Rauh's model).
+    #[default]
+    Rounded,
+    /// One leader to the top, limbs level and shorter upward (alder, tulip tree: a spire).
+    Spire,
+    /// One leader, limbs in level tiers with bare trunk between (kapok, Indian almond:
+    /// Aubréville's and Massart's pagodas).
+    Tiered,
+    /// Thick limbs forking in twos and threes, a tuft of long leaves at each tip (dragon
+    /// tree, Joshua tree, quiver tree: Leeuwenberg's model).
+    Forked,
+    /// A clear trunk under a wide flat crown (umbrella thorn, rain tree: Troll's model).
+    Umbrella,
+    /// Limbs that arch out and hang in curtains (weeping willow).
+    Weeping,
+    /// Limbs held up close against the trunk (Lombardy poplar, cypress oak).
+    Columnar,
+    /// A vast trunk under a few stubby limbs (baobab, bottle tree).
+    Bottle,
+}
+
+impl Habit {
+    pub const ALL: [Habit; 8] = [
+        Habit::Rounded,
+        Habit::Spire,
+        Habit::Tiered,
+        Habit::Forked,
+        Habit::Umbrella,
+        Habit::Weeping,
+        Habit::Columnar,
+        Habit::Bottle,
+    ];
+}
+
 /// Which parts shine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -150,6 +189,8 @@ pub struct Genome {
     pub arch: f32,
     /// A trunk under the crown (tree ferns, palms), meters.
     pub trunk_m: f32,
+    /// A tree's architecture.
+    pub habit: Habit,
 
     pub leaf_organ: LeafOrgan,
     /// A leaf's (or pinna's) length, its width over length, where it is widest.
@@ -230,6 +271,7 @@ impl Default for Genome {
             stems: 1,
             arch: 1.0,
             trunk_m: 0.0,
+            habit: Habit::Rounded,
             leaf_organ: LeafOrgan::Blade,
             leaf_m: 0.08,
             leaf_width: 0.45,
@@ -375,14 +417,15 @@ impl Genome {
                 ..base
             },
             Form::Tree => Self {
-                height_m: 9.0,
-                count: 14,
+                height_m: 10.0,
+                count: 22,
                 spread: 0.5,
-                leaf_m: 0.09,
+                trunk_m: 2.0,
+                leaf_m: 0.14,
                 leaf_width: 0.55,
                 leaf_widest: 0.5,
                 division: 0,
-                stem: [0.26, 0.21, 0.16],
+                stem: [0.16, 0.13, 0.1],
                 ..base
             },
         }
@@ -429,7 +472,8 @@ impl Genome {
             Form::Succulent => self.count as f32 * 1.5 + 60.0,
             Form::Cactus => 120.0,
             Form::Rooted => 70.0 + self.count as f32 * 1.5,
-            Form::Tree => self.count as f32 * 365.0 + 200.0,
+            // Midsummer of its last growing season, in full leaf.
+            Form::Tree => (self.tree_years() - 1) as f32 * 365.0 + 200.0,
         }
     }
 
@@ -1634,38 +1678,241 @@ impl Genome {
         self.trunk(nodes, "crown")
     }
 
+    /// Growing seasons a tree of this kind has behind it.
+    fn tree_years(&self) -> u32 {
+        if self.habit == Habit::Forked {
+            // A forking tree counts its flowerings, not its years.
+            self.count.clamp(2, 10)
+        } else {
+            self.count.clamp(3, 40)
+        }
+    }
+
     fn tree(&self, nodes: &mut Nodes) -> String {
+        let years = self.tree_years();
+        let tufted = self.habit == Habit::Forked;
+        let mut leaf = self.leaf();
+        // A crown of real leaves has hundreds of thousands. Drawn with tens of thousands,
+        // each stands for several: as large as it takes to close the crown's shell.
+        if !tufted && self.division == 0 && self.fleshy == 0.0 {
+            let r = self.height_m
+                * match self.habit {
+                    Habit::Columnar => 0.22,
+                    Habit::Umbrella => 0.62,
+                    Habit::Spire | Habit::Tiered => 0.38,
+                    _ => 0.48,
+                };
+            let shell = std::f32::consts::PI * r * (r + (self.height_m - self.trunk_m).max(r));
+            let one = self.leaf_m * self.leaf_m * self.leaf_width.min(1.0) * 0.65;
+            let grow = (1.5 * shell / (60_000.0 * one.max(1e-5)))
+                .sqrt()
+                .clamp(1.0, 2.5);
+            leaf.blade_m = (leaf.blade_m.0 * grow, leaf.blade_m.1 * grow);
+        }
         nodes.insert(
             "leaf".into(),
             Node::Leaf(Leaf {
-                petiole_m: (self.leaf_m * 0.06, self.leaf_m * 0.12),
-                senesce_days: 175.0,
-                fade_days: 20.0,
+                // Short stalks: among a crown's thousands of leaves none is seen.
+                petiole_m: (
+                    (self.leaf_m * 0.06).min(0.008),
+                    (self.leaf_m * 0.12).min(0.011),
+                ),
+                // A tuft's leaves stay two years and hang as a skirt before they fall.
+                senesce_days: if tufted { 620.0 } else { 175.0 },
+                fade_days: if tufted { 90.0 } else { 20.0 },
                 grow_days: 18.0,
-                ..self.leaf()
+                droop: if tufted {
+                    0.1 + 0.2 * self.arch
+                } else {
+                    leaf.droop
+                },
+                ..leaf
             }),
         );
-        let years = self.count.clamp(3, 30);
+        let spread = self.spread.min(1.5);
+        // Triangles one leaf takes drawn near, roughly: a crown gets as many leaves as keep
+        // it within a tree's budget (cut leaves and thick ones cost several plain ones).
+        let per_leaf = (5.0 + 30.0 * self.leaf_m)
+            * match self.division {
+                1 => 0.8 * (2 * self.pinnae.clamp(2, 12) + 1) as f32,
+                2 => 1.1 * self.pinnae.clamp(3, 9) as f32,
+                3 => 3.0,
+                _ => 1.0,
+            }
+            * if self.fleshy > 0.0 { 2.5 } else { 1.0 };
+        // Plain leaves in their tens of thousands are drawn as cards (`CROWDED_LEAVES`).
+        let max_leaves = if self.division == 0 && self.fleshy == 0.0 {
+            60_000
+        } else {
+            (190_000.0 / per_leaf).clamp(1_500.0, 20_000.0) as u32
+        };
+        // What every habit starts from: a round crown, wider with `spread`, filled with leafy
+        // spurs on its older wood as the grown oak's is.
+        let base = Tree {
+            years,
+            branch_angle_deg: 28.0 + 30.0 * spread,
+            phyllotaxis: self.phyllotaxis(),
+            // Narrow crowns keep one leader; wide ones share the light out.
+            apical_control: (0.78 - 0.4 * self.spread).clamp(0.3, 0.9),
+            plagiotropism: 0.05 + 0.12 * spread,
+            gravitropism: 0.14 - 0.12 * self.arch.min(1.0),
+            wander_deg: 8.0 + 6.0 * self.arch.min(1.5),
+            max_metamers: 12_000,
+            max_leaves,
+            // A bigger tree's twigs are thicker, and its trunk with them.
+            tip_radius_m: (self.height_m * 0.0003).clamp(0.002, 0.004),
+            pipe_exponent: 2.0,
+            spur_vigor: 0.2,
+            spur_light: 0.4,
+            bud_years: 8.0,
+            shadow: 0.03,
+            color: mix(self.stem, self.foliage, 0.5),
+            wood_color: self.stem,
+            bole_m: self.trunk_m,
+            flare: 0.5 + 2.5 * self.buttress,
+            flare_m: 0.5 + 2.0 * self.buttress,
+            leaf: Some("leaf".into()),
+            leaves_per_node: 9,
+            leaf_years: 8,
+            leaf_sprays: 0,
+            ..Default::default()
+        };
+        let tree = match self.habit {
+            Habit::Rounded => base,
+            Habit::Spire => Tree {
+                apical_control: 0.86,
+                branch_angle_deg: 62.0 + 14.0 * spread,
+                plagiotropism: 0.22,
+                gravitropism: 0.3,
+                order_length: 0.72,
+                wander_deg: 5.0,
+                shadow_spread: 0.2,
+                ..base
+            },
+            Habit::Tiered => Tree {
+                apical_control: 0.82,
+                // Limbs only from the buds at each year's tip: a tier a year, trunk between.
+                distal_buds: 3,
+                max_shoot: 8,
+                phyllotaxis: Phyllotaxis::Spiral(self.divergence_deg),
+                branch_angle_deg: 84.0,
+                plagiotropism: 0.4,
+                gravitropism: 0.3,
+                order_length: 0.85,
+                wander_deg: 4.0,
+                bud_years: 2.0,
+                spur_light: 0.6,
+                ..base
+            },
+            Habit::Forked => Tree {
+                // Even forks, few and thick, one long joint a year, a rosette at each tip. A
+                // "year" here is the years between two flowerings: it forks when it flowers.
+                bole_m: 0.0,
+                apical_control: 0.5,
+                distal_buds: 1,
+                max_shoot: 1,
+                phyllotaxis: Phyllotaxis::Spiral(self.divergence_deg),
+                branch_angle_deg: 20.0 + 14.0 * spread,
+                fork_deg: 20.0 + 14.0 * spread,
+                plagiotropism: 0.0,
+                gravitropism: 0.05,
+                light_seeking: 0.04,
+                order_length: 1.0,
+                year_length: 0.78,
+                wander_deg: 3.0 + 5.0 * self.arch.min(1.5),
+                bud_years: 1.5,
+                spur_vigor: 2.0,
+                spur_light: 2.0,
+                shed_light: 0.0,
+                max_metamers: 1_400,
+                tip_radius_m: (self.height_m * 0.004).clamp(0.01, 0.06),
+                pipe_exponent: 2.2,
+                leaves_per_node: self.pinnae.clamp(8, 64),
+                leaf_angle_deg: 58.0,
+                leaf_years: 1,
+                leaf_span: 0.12,
+                lignify_days: 20.0,
+                ..base
+            },
+            Habit::Umbrella => Tree {
+                apical_control: 0.34,
+                branch_angle_deg: 52.0,
+                plagiotropism: 0.34,
+                gravitropism: 0.02,
+                light_seeking: 0.16,
+                // The shaded lower limbs go early: a clear trunk under the canopy.
+                shed_light: 0.16,
+                shadow_spread: 0.7,
+                order_length: 0.95,
+                leaf_years: 3,
+                ..base
+            },
+            Habit::Weeping => Tree {
+                apical_control: 0.5,
+                branch_angle_deg: 48.0,
+                plagiotropism: 0.1,
+                gravitropism: 0.12,
+                weep: 0.05 + 0.04 * self.arch.min(2.0),
+                order_length: 1.0,
+                max_shoot: 5,
+                wander_deg: 6.0,
+                shed_light: 0.02,
+                max_metamers: 16_000,
+                spur_vigor: 0.3,
+                spur_light: 2.0,
+                leaf_years: 3,
+                ..base
+            },
+            Habit::Columnar => Tree {
+                apical_control: 0.7,
+                branch_angle_deg: 22.0 + 10.0 * spread,
+                plagiotropism: 0.0,
+                // Limbs turn up beside the leader.
+                gravitropism: 0.4,
+                light_seeking: 0.03,
+                order_length: 0.8,
+                wander_deg: 3.0,
+                shed_light: 0.0,
+                shadow: 0.02,
+                max_metamers: 16_000,
+                bole_m: self.trunk_m.min(0.8),
+                ..base
+            },
+            Habit::Bottle => Tree {
+                // The pipe model with a low exponent: every twig adds much to the trunk.
+                apical_control: 0.42,
+                max_shoot: 3,
+                branch_angle_deg: 50.0,
+                plagiotropism: 0.06,
+                gravitropism: 0.16,
+                order_length: 0.86,
+                tip_radius_m: (self.height_m * 0.0007).clamp(0.003, 0.02),
+                pipe_exponent: 1.62,
+                wander_deg: 14.0,
+                max_metamers: 5_000,
+                leaf_years: 3,
+                flare: 0.25,
+                flare_m: 1.0,
+                ..base
+            },
+        };
+        // The leader lays about this many metamers a year, so the tree ends near its height.
+        let a_year = match self.habit {
+            // Its trunk is the long joint, each fork after it shorter.
+            Habit::Forked => 3.3 / years as f32,
+            Habit::Bottle => 0.5,
+            Habit::Weeping => 1.55,
+            Habit::Umbrella => 0.52,
+            Habit::Tiered => 4.6,
+            Habit::Rounded => 1.85,
+            Habit::Spire => 3.8,
+            Habit::Columnar => 1.6,
+        };
         nodes.insert(
             "tree".into(),
             Node::Tree(Tree {
-                years,
-                internode_m: (self.height_m / years as f32 / 3.2).clamp(0.05, 0.4),
-                branch_angle_deg: 28.0 + 30.0 * self.spread.min(1.5),
-                phyllotaxis: self.phyllotaxis(),
-                // Narrow crowns keep one leader; wide ones share the light out.
-                apical_control: (0.78 - 0.4 * self.spread).clamp(0.3, 0.9),
-                plagiotropism: 0.05 + 0.12 * self.spread.min(1.5),
-                gravitropism: 0.14 - 0.12 * self.arch.min(2.0),
-                wander_deg: 8.0 + 6.0 * self.arch,
-                max_metamers: 30_000,
-                color: mix(self.stem, self.foliage, 0.5),
-                wood_color: self.stem,
-                leaf: Some("leaf".into()),
-                leaves_per_node: 6,
-                leaf_years: 5,
-                leaf_sprays: 0,
-                ..Default::default()
+                internode_m: (self.height_m / years as f32 / a_year).clamp(0.04, 6.0),
+                ..tree
             }),
         );
         "tree".into()
@@ -1887,12 +2134,26 @@ impl Genome {
                 g.spread = r.range(0.05, 0.1);
             }
             Form::Tree => {
-                g.count = r.range(8.0, 16.0) as u32;
-                g.height_m = r.range(5.0, 12.0);
+                g.habit = Habit::ALL[pick(&mut r, Habit::ALL.len())];
+                g.count = r.range(10.0, 22.0) as u32;
+                g.height_m = r.range(5.0, 14.0);
                 g.spread = r.range(0.15, 1.2);
                 g.leaf_m = r.range(0.04, 0.16);
                 g.lobes = pick(&mut r, 4) as u32;
                 g.lobe_depth = r.range(0.2, 0.6);
+                g.buttress = if r.f32() < 0.25 {
+                    r.range(0.2, 0.8)
+                } else {
+                    0.0
+                };
+                if g.habit == Habit::Forked {
+                    g.leaf_m = r.range(0.25, 0.7);
+                    g.leaf_width = r.range(0.05, 0.12);
+                    g.leaf_widest = 0.3;
+                    g.lobes = 0;
+                    g.pinnae = r.range(14.0, 30.0) as u32;
+                    g.count = r.range(4.0, 9.0) as u32;
+                }
             }
         }
         g

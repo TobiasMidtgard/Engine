@@ -382,8 +382,13 @@ fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
     {
         let flora = app.world.resource::<engine_foliage::flora::FloraState>();
         eprintln!(
-            "{}: wild flora {} plants ({} climbers on trunks), {} triangles, near/middle/far {:?}",
-            v.name, flora.plants, flora.climbers, flora.triangles, flora.by_lod
+            "{}: wild flora {} plants ({} climbers on trunks), {} triangles, near/middle/far {:?}\n  {}",
+            v.name,
+            flora.plants,
+            flora.climbers,
+            flora.triangles,
+            flora.by_lod,
+            flora.cost_line()
         );
     }
     let mut wild = app.world.query::<(

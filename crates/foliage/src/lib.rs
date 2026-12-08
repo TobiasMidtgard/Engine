@@ -142,8 +142,9 @@ impl Plugin for FoliagePlugin {
             )
             .register_resource::<flora::WildFlora>(
                 "Wild flora: the plant generator's kinds (ferns, fungi, flowers, cacti, palms, \
-                 climbers up tree trunks) scattered by biome round the camera; `enabled`, \
-                 `density`, `reach_m`, `alien` for another world's flora",
+                 whole trees, climbers up tree trunks) scattered by biome round the camera; \
+                 `enabled`, `density`, `reach_m` for small plants and `far_reach_m` for trees, \
+                 palms and great cacti, `alien` for another world's flora",
             )
             .register_resource::<FoliageSeason>(
                 "The time of year plants show (day_of_year, 100 ≈ 10 April, 290 ≈ 17 October; \

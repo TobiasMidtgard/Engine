@@ -235,6 +235,9 @@ pub const LIGHT_TREE: f32 = 0.4;
 /// leaves hide them.
 pub const LIGHT_TWIG_M: f32 = 0.004;
 
+/// A tree with more leaves than this, drawn leaf by leaf, draws each as a card at any detail.
+pub const CROWDED_LEAVES: f32 = 20_000.0;
+
 /// Below this detail a plant is far off, a few pixels of it on screen: strips for fronds, a
 /// handful of sides on a body, half the points along a stem.
 pub const DISTANT: f32 = 0.18;
@@ -356,7 +359,14 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
             1.0
         }
     };
-    let leaf_keep = if is_tree {
+    // A tree drawn leaf by leaf with tens of thousands of them draws each as a folded card
+    // from near too: the eye takes in the crown.
+    let crowded =
+        is_tree && spray == 0 && count_of(&|n| matches!(n, Node::Leaf(_))) > CROWDED_LEAVES;
+    let leaf_keep = if is_tree && spray == 0 {
+        // A tree drawn leaf by leaf: a few large leaves stand for its crown from far off.
+        (detail / LIGHT_TREE).powi(2).clamp(0.012, 1.0)
+    } else if is_tree {
         light_leaf_keep(detail)
     } else if graph.support.is_some() {
         // A climber's leaves are all there is to see of it up a trunk: more of them kept.
@@ -435,7 +445,7 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
                 let lod = LeafLod {
                     detail: leaf_detail,
                     keep: leaf_keep,
-                    plain: is_tree && detail < LIGHT_TREE,
+                    plain: is_tree && (detail < LIGHT_TREE || crowded),
                     spray,
                 };
                 leaf(l, o, age, base, dir, side, lod, &mut out)
@@ -642,6 +652,15 @@ fn tree_radii(graph: &PlantGraph, sk: &Skeleton, t: f32) -> Vec<Vec<f32>> {
             pipes += at_node[k];
             radii[k] = tr.tip_radius_m * pipes.max(1e-4).powf(1.0 / tr.pipe_exponent.max(1.0));
         }
+        // The trunk's foot flares into the ground.
+        if tr.flare > 0.0 && o.parent.is_none() {
+            let mut h = 0.0;
+            for (k, r) in radii.iter_mut().enumerate() {
+                let up = 1.0 - (h / tr.flare_m.max(0.05)).min(1.0);
+                *r *= 1.0 + tr.flare * up * up * up;
+                h += o.internodes.get(k).copied().unwrap_or(0.0);
+            }
+        }
         base[i] = pipes;
         out[i] = radii;
     }
@@ -686,8 +705,14 @@ fn grow_shoot(
         .collect();
     let light = detail < LIGHT_TREE;
     // Light: the thinnest twigs go (more of them the further off), and thin limbs keep every
-    // other node of their tube (their branches still grow from every node).
-    let twig = LIGHT_TWIG_M * (LIGHT_TREE / detail.max(0.05)).sqrt();
+    // other node of their tube (their branches still grow from every node). A tree drawn leaf
+    // by leaf stands far off as its trunk and limbs under a few large leaves.
+    let twig = if tr.leaf_sprays == 0 {
+        // Never its limbs, though: they are its shape.
+        (LIGHT_TWIG_M * (LIGHT_TREE / detail.max(0.03)).powf(1.6)).min(0.035)
+    } else {
+        LIGHT_TWIG_M * (LIGHT_TREE / detail.max(0.05)).sqrt()
+    };
     if g.points.len() >= 2 && !(light && g.radii[0] < twig) {
         let r0 = g.radii[0];
         let sides = if r0 > 0.05 {
@@ -711,7 +736,10 @@ fn grow_shoot(
             })
             .collect();
         let last = g.points.len() - 1;
-        let keep: Vec<usize> = if light && r0 < 0.02 {
+        let keep: Vec<usize> = if tr.leaf_sprays == 0 && detail < DISTANT {
+            // Far off, a limb is a few straight pieces.
+            (0..last).step_by(3).chain([last]).collect()
+        } else if light && r0 < 0.02 {
             (0..last).step_by(2).chain([last]).collect()
         } else {
             (0..=last).collect()

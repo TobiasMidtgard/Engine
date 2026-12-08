@@ -190,6 +190,9 @@ pub struct Tree {
     pub internode_m: f32,
     /// Length kept with each branching order (shoots get shorter out in the crown).
     pub order_length: f32,
+    /// Length kept from each year to the next (1: a shoot grows as long in its last year as
+    /// in its first; less: the tree slows as it ages, its youngest joints the shortest).
+    pub year_length: f32,
     /// Most metamers one shoot adds in a year.
     pub max_shoot: u32,
     /// Angle of a new branch out of its parent, degrees, and the turn from bud to bud.
@@ -204,8 +207,20 @@ pub struct Tree {
     pub gravitropism: f32,
     /// How strongly limbs (not the leader) turn out toward the level.
     pub plagiotropism: f32,
+    /// How strongly the shoots on the limbs hang as they lengthen (a weeping willow's): each
+    /// metamer of one turns this much further down than the one before it.
+    pub weep: f32,
+    /// A shoot that grows on past a bud at its tip turns this far away from that bud,
+    /// degrees: with a limb from the bud, the two stand as an even fork (a dragon tree's).
+    pub fork_deg: f32,
     /// Random turn of each metamer, degrees.
     pub wander_deg: f32,
+    /// The trunk carries no limbs below this height, meters: a clear bole under the crown.
+    pub bole_m: f32,
+    /// The trunk's foot flares out to this many times its width more (1: twice as wide at
+    /// the ground), over `flare_m` of height: a root flare, or buttresses with more.
+    pub flare: f32,
+    pub flare_m: f32,
     /// Shadow grid: cell size (m), the shadow one bud casts, how fast it falls off with
     /// depth (`shadow * falloff^-q`), and how many cells deep it reaches.
     pub voxel_m: f32,
@@ -230,6 +245,8 @@ pub struct Tree {
     pub distal_buds: u32,
     /// Most metamers in the whole tree (growth stops there).
     pub max_metamers: u32,
+    /// Most leaves it carries: over that, every node keeps the same share of its own.
+    pub max_leaves: u32,
     /// Radius of a shoot tip, meters, and the pipe model's exponent (2: a branch's cross
     /// section is the sum of those it carries).
     pub tip_radius_m: f32,
@@ -245,6 +262,9 @@ pub struct Tree {
     pub leaves_per_node: u32,
     pub leaf_angle_deg: f32,
     pub leaf_years: u32,
+    /// How far back from a node its leaves stand along the metamer below it, as a share of
+    /// it (0.85: spread along the shoot; near 0: a tuft at the node).
+    pub leaf_span: f32,
     /// Day of the year the leaves come out.
     pub leaf_day: f32,
     /// Leaves each spray card stands for (the species' twig sprays, as the library trees and
@@ -261,6 +281,7 @@ impl Default for Tree {
             internode_days: 20.0,
             internode_m: 0.14,
             order_length: 0.9,
+            year_length: 1.0,
             max_shoot: 4,
             branch_angle_deg: 50.0,
             phyllotaxis: Phyllotaxis::Spiral(144.0),
@@ -269,7 +290,12 @@ impl Default for Tree {
             light_seeking: 0.1,
             gravitropism: 0.12,
             plagiotropism: 0.0,
+            weep: 0.0,
+            fork_deg: 0.0,
             wander_deg: 8.0,
+            bole_m: 0.0,
+            flare: 0.0,
+            flare_m: 1.0,
             voxel_m: 0.4,
             shadow: 0.05,
             falloff: 1.8,
@@ -281,6 +307,7 @@ impl Default for Tree {
             spur_light: 2.0,
             distal_buds: 0,
             max_metamers: 40_000,
+            max_leaves: super::tree::MAX_LEAVES as u32,
             tip_radius_m: 0.003,
             pipe_exponent: 2.4,
             color: [0.20, 0.26, 0.07],
@@ -290,6 +317,7 @@ impl Default for Tree {
             leaves_per_node: 5,
             leaf_angle_deg: 50.0,
             leaf_years: 4,
+            leaf_span: 0.85,
             leaf_day: 118.0,
             leaf_sprays: 0,
         }

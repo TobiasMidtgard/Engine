@@ -31,7 +31,7 @@ pub mod library;
 pub mod scatter;
 
 pub use alien::{AlienWorld, Star, alienize};
-pub use genome::{Cap, FlowerOrgan, Form, Genome, Glow, Inflorescence, LeafOrgan};
+pub use genome::{Cap, FlowerOrgan, Form, Genome, Glow, Habit, Inflorescence, LeafOrgan};
 pub use library::{Pattern, Species};
 pub use scatter::{FloraState, WildFlora};
 
@@ -58,9 +58,8 @@ mod tests {
         let all: Vec<Species> = library::terrestrial()
             .into_iter()
             .chain(library::alien(&world))
-            .filter(|s| s.genome.form != Form::Tree)
             .collect();
-        assert!(all.len() >= 80, "{} kinds", all.len());
+        assert!(all.len() >= 100, "{} kinds", all.len());
         for s in &all {
             let graph = s.genome.graph();
             graph
@@ -70,6 +69,11 @@ mod tests {
             assert!(n > 40, "{} grew only {n} triangles", s.genome.name);
             assert!(n < 900_000, "{} grew {n} triangles", s.genome.name);
             assert!(!s.habitat.is_empty());
+            // A tree seen whole from far off is light: hundreds of them stand in view.
+            if s.genome.form == Form::Tree {
+                let far = triangles(&s.genome, 3, 0.04);
+                assert!(far < 4_000, "{} far off: {far} triangles", s.genome.name);
+            }
         }
     }
 
@@ -103,6 +107,128 @@ mod tests {
                 far.petals.indices.len() / 3,
                 far.fruit.indices.len() / 3,
                 far.glow.indices.len() / 3,
+            );
+        }
+    }
+
+    /// How a grown plant stands: its height, and its width through the widest of x and z.
+    fn stands(g: &GrownMeshes) -> (f32, f32) {
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for v in g.stems.vertices.iter().chain(&g.leaves.vertices) {
+            for a in 0..3 {
+                lo[a] = lo[a].min(v.position[a]);
+                hi[a] = hi[a].max(v.position[a]);
+            }
+        }
+        (hi[1] - lo[1].min(0.0), (hi[0] - lo[0]).max(hi[2] - lo[2]))
+    }
+
+    #[test]
+    fn each_habit_builds_its_own_crown() {
+        let of = |habit: Habit| {
+            let g = Genome {
+                habit,
+                height_m: 12.0,
+                count: if habit == Habit::Forked { 8 } else { 24 },
+                ..Genome::of(Form::Tree, "tree")
+            };
+            let graph = g.graph();
+            graph
+                .validate()
+                .unwrap_or_else(|e| panic!("{habit:?}: {e}"));
+            let sk = Skeleton::develop(&graph, 3);
+            let grown = grow_meshes(&graph, &sk, g.mature_days(), 0.8);
+            assert!(
+                !grown.leaves.vertices.is_empty(),
+                "{habit:?} stands bare in midsummer"
+            );
+            // The trunk's width a little over the ground.
+            let trunk = grown
+                .stems
+                .vertices
+                .iter()
+                .filter(|v| v.position[1] > 0.02 && v.position[1] < 1.0)
+                .map(|v| v.position[0].hypot(v.position[2]))
+                .fold(0.0, f32::max);
+            let (h, w) = stands(&grown);
+            (h, w, trunk, sk.organs.len())
+        };
+        let all: Vec<_> = Habit::ALL.iter().map(|&h| (h, of(h))).collect();
+        for (habit, (h, w, _, _)) in &all {
+            // Each ends near the height its genome asks for.
+            assert!((7.0..18.0).contains(h), "{habit:?} stands {h} m tall");
+            assert!(*w > 2.0, "{habit:?} is {w} m wide");
+        }
+        let get = |habit: Habit| all.iter().find(|(h, _)| *h == habit).unwrap().1;
+        let (column, umbrella) = (get(Habit::Columnar), get(Habit::Umbrella));
+        assert!(column.1 / column.0 < 0.6, "a column: {column:?}");
+        assert!(umbrella.1 / umbrella.0 > 1.0, "an umbrella: {umbrella:?}");
+        // A bottle tree's trunk is several times a round tree's of the same height.
+        let (bottle, round) = (get(Habit::Bottle), get(Habit::Rounded));
+        assert!(bottle.2 > 2.5 * round.2, "{bottle:?} against {round:?}");
+        // A forking tree is a few thick limbs and its tufts, not a crown of twigs.
+        assert!(get(Habit::Forked).3 * 3 < round.3);
+    }
+
+    /// `cargo test -p engine_foliage --lib flora::tests::print_trees -- --ignored --nocapture`
+    /// (`FLORA_KIND=baobab` for one kind): how each tree kind stands and what it costs.
+    #[test]
+    #[ignore = "prints each tree kind's size and triangle counts"]
+    fn print_trees() {
+        let only = std::env::var("FLORA_KIND").ok();
+        let world = AlienWorld::default();
+        let mut kinds: Vec<Genome> = library::terrestrial()
+            .into_iter()
+            .chain(library::alien(&world))
+            .map(|s| s.genome)
+            .filter(|g| g.form == Form::Tree)
+            .collect();
+        if kinds.is_empty() || only.as_deref() == Some("habits") {
+            kinds = Habit::ALL
+                .iter()
+                .map(|&habit| Genome {
+                    habit,
+                    name: format!("{habit:?}").to_lowercase(),
+                    count: if habit == Habit::Forked { 7 } else { 22 },
+                    ..Genome::of(Form::Tree, "tree")
+                })
+                .collect();
+        }
+        for g in kinds {
+            if only
+                .as_deref()
+                .is_some_and(|o| o != "habits" && o != g.name)
+            {
+                continue;
+            }
+            let graph = g.graph();
+            let t = std::time::Instant::now();
+            let sk = Skeleton::develop(&graph, 3);
+            let grown = grow_meshes(&graph, &sk, g.mature_days(), 0.8);
+            let ms = t.elapsed().as_secs_f32() * 1000.0;
+            let (h, w) = stands(&grown);
+            let trunk = grown
+                .stems
+                .vertices
+                .iter()
+                .filter(|v| v.position[1] > 0.3 && v.position[1] < 0.5)
+                .map(|v| v.position[0].hypot(v.position[2]))
+                .fold(0.0, f32::max);
+            println!(
+                "{:22} wants {:>5.1} m: {:>5.1} m tall {:>5.1} m wide, trunk {:.2} m  organs {:>6}  near {:>8} (stems {:>7} leaves {:>7}) mid {:>7} far {:>6} at 0.04 {:>6}  {:>6.0} ms",
+                g.name,
+                g.height_m,
+                h,
+                w,
+                trunk,
+                sk.organs.len(),
+                grown.triangles(),
+                grown.stems.indices.len() / 3,
+                grown.leaves.indices.len() / 3,
+                triangles(&g, 3, 0.35),
+                triangles(&g, 3, 0.14),
+                triangles(&g, 3, 0.04),
+                ms,
             );
         }
     }
@@ -175,9 +301,6 @@ mod tests {
     #[test]
     fn random_kinds_of_every_form_grow() {
         for form in Form::ALL {
-            if form == Form::Tree {
-                continue;
-            }
             for seed in 0..6 {
                 let g = Genome::random(form, seed);
                 g.graph()

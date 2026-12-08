@@ -363,6 +363,14 @@ pub(super) fn develop(graph: &PlantGraph, tree: &Tree, node: usize, seed: u64, s
             if count == 0 {
                 continue;
             }
+            // No limbs low on the trunk of a tree with a clear bole.
+            if let Some(mi) = b.metamer
+                && tree.bole_m > 0.0
+                && shoots[b.shoot].depth == 0
+                && shoots[b.shoot].metamers[mi].end.y - shoots[0].base.y < tree.bole_m
+            {
+                continue;
+            }
             let si = match b.metamer {
                 None => b.shoot,
                 Some(mi) => {
@@ -393,8 +401,18 @@ pub(super) fn develop(graph: &PlantGraph, tree: &Tree, node: usize, seed: u64, s
                 }
             };
             let s = &mut shoots[si];
-            let order = tree.order_length.powi(s.depth as i32);
+            let order = tree.order_length.powi(s.depth as i32) * tree.year_length.powi(y as i32);
             let (mut pos, mut dir) = s.tip();
+            // Growing on past the bud at its tip, it leans away from it: half of a fork.
+            if tree.fork_deg > 0.0
+                && b.metamer.is_none()
+                && let Some(m) = s.metamers.last()
+                && !matches!(m.bud, Bud::Dead)
+            {
+                let side = turn(perpendicular(m.dir), m.dir, m.roll);
+                let a = tree.fork_deg.to_radians();
+                dir = (dir * a.cos() - side * a.sin()).normalize_or(dir);
+            }
             let wander = tree.wander_deg.to_radians();
             for i in 0..count {
                 // The leader turns up; limbs turn out toward the level (plagiotropism), so
@@ -407,6 +425,12 @@ pub(super) fn develop(graph: &PlantGraph, tree: &Tree, node: usize, seed: u64, s
                         flat * tree.plagiotropism + UP * (tree.gravitropism * 0.35)
                     };
                 dir = (dir + toward).normalize_or(dir);
+                // A weeping tree's limbs rise; the shoots they carry hang, further with every
+                // metamer they have grown.
+                if tree.weep > 0.0 && s.depth > 1 {
+                    let hang = tree.weep * (1 + s.metamers.len()).min(12) as f32;
+                    dir = (dir - UP * hang).normalize_or(dir);
+                }
                 dir = turn(dir, perpendicular(dir), rng.range(-wander, wander));
                 dir = turn(dir, UP, rng.range(-wander, wander));
                 let len = tree.internode_m * order * short * rng.range(0.85, 1.15);
@@ -562,14 +586,23 @@ fn write_organs(
         return;
     };
     let lasts = l.senesce_days + l.fade_days.max(0.0);
+    // A tree that stopped growing before its last year (it reached `max_metamers`) goes on
+    // leafing on its youngest wood: every node leafs that many years longer.
+    let grew = shoots
+        .iter()
+        .flat_map(|s| s.metamers.iter().map(|m| m.year))
+        .max()
+        .unwrap_or(0);
+    let stood = years.max(1).saturating_sub(1).saturating_sub(grew);
     // The springs a node leafs (year and day), while its shoot lives.
     fn seasons<'a>(
         tree: &'a Tree,
         years: u32,
+        stood: u32,
         s: &'a Shoot,
         m: &'a Metamer,
     ) -> impl Iterator<Item = (u32, f32)> + 'a {
-        (m.year..(m.year + tree.leaf_years.max(1)).min(years.max(1))).filter_map(move |y| {
+        (m.year..(m.year + stood + tree.leaf_years.max(1)).min(years.max(1))).filter_map(move |y| {
             let birth = (y as f32 * YEAR + tree.leaf_day).max(m.day + 4.0);
             (birth + 30.0 <= s.death).then_some((y, birth))
         })
@@ -588,16 +621,17 @@ fn write_organs(
         .flat_map(|(_, s)| {
             s.metamers
                 .iter()
-                .map(move |m| usize::from(seasons(tree, years, s, m).next().is_some()))
+                .map(move |m| usize::from(seasons(tree, years, stood, s, m).next().is_some()))
         })
         .sum::<usize>()
         * per_node as usize;
-    let keep = (MAX_LEAVES as f64 / wanted.max(1) as f64).min(1.0);
+    let most = (tree.max_leaves as usize).min(MAX_LEAVES);
+    let keep = (most as f64 / wanted.max(1) as f64).min(1.0);
     for (si, s) in shoots.iter().enumerate() {
         let Some(parent) = organ_of[si] else { continue };
         for (k, m) in s.metamers.iter().enumerate() {
             // One organ per leaf for all the springs its node leafs (it recurs yearly).
-            let mut springs = seasons(tree, years, s, m);
+            let mut springs = seasons(tree, years, stood, s, m);
             let Some((y0, first)) = springs.next() else {
                 continue;
             };
@@ -627,7 +661,7 @@ fn write_organs(
                     node_days: Vec::new(),
                     // Spread along the metamer (it stands for several of the oak's short
                     // internodes), crowded toward its tip as on an oak's annual shoot.
-                    back: 0.85
+                    back: tree.leaf_span
                         * ((i as f32 + 0.5 + jitter) / per_node as f32)
                             .clamp(0.0, 1.0)
                             .powf(1.4),

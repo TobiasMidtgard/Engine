@@ -7,6 +7,10 @@
 //! are grown once ([`WildFlora::variants`]) and drawn many times as instance rows, at full
 //! detail near the camera and light further off.
 //!
+//! Tall kinds (trees, palms, great cacti) have a grid of their own, of cells four times as
+//! wide laid out to [`WildFlora::far_reach_m`]: they are the skyline of open country, so
+//! they stand far beyond where the flowers stop, a few thousand triangles each from there.
+//!
 //! Climbers ([`Pattern::Trunks`]) stand in no cell: they grow up the trunks of the trees in
 //! reach, each tree deciding from where it stands whether it carries one and of which kind.
 //! A climber is drawn by itself, leaning as its tree leans and as wide as its trunk.
@@ -52,6 +56,10 @@ pub struct WildFlora {
     pub near_m: f32,
     /// Plants nearer than this are drawn at middling detail, lightest beyond, meters.
     pub mid_m: f32,
+    /// Tall kinds (trees, palms, great cacti) are laid out in cells four times as wide, out
+    /// to this far in open country (down to 0.4 of it in a wood, whose own trees hide them):
+    /// they stand on the skyline, not only round the walker.
+    pub far_reach_m: f32,
     /// More or fewer plants everywhere (1: each kind's own density). The game's quality
     /// setting thins them further below High ([`quality_of`]).
     pub density: f32,
@@ -75,6 +83,7 @@ impl Default for WildFlora {
             reach_m: 64.0,
             near_m: 6.0,
             mid_m: 20.0,
+            far_reach_m: 400.0,
             density: 1.0,
             variants: 3,
             alien: None,
@@ -100,6 +109,11 @@ struct Placed {
 /// Levels of detail an individual is grown at: near, middle distance, far.
 const LODS: usize = 3;
 const LOD_DETAIL: [f32; LODS] = [0.8, 0.35, 0.14];
+/// Tall kinds are seen whole from much further off: their levels switch further out
+/// ([`lod_of`]) and the last is lighter still.
+const TALL_DETAIL: [f32; LODS] = [0.8, 0.16, 0.04];
+/// A far tree's leaves against a near one's: see [`bake`].
+const FAR_CROWN_SHADE: f32 = 0.62;
 
 /// One grown individual: its parts at each level of detail.
 struct Baked {
@@ -111,21 +125,29 @@ type Slot<T> = Arc<Mutex<Option<T>>>;
 /// A cell being laid out: the origin it is laid out from, and where its plants land.
 type PendingCell = (DVec3, Slot<Vec<Placed>>);
 
+/// One grid of cells: those laid out, those being laid out, and the camera's cell when they
+/// were last streamed.
+#[derive(Default)]
+struct Layer {
+    cells: HashMap<(i64, i64), Vec<Placed>>,
+    pending: HashMap<(i64, i64), PendingCell>,
+    seen: Option<(i64, i64)>,
+}
+
 /// The wild flora in place: cells by key (keyed from `origin`, moved by world shifts).
 #[derive(Resource, Default)]
 pub struct FloraState {
     origin: DVec3,
     kinds: Arc<Vec<Species>>,
-    cells: HashMap<(i64, i64), Vec<Placed>>,
-    pending: HashMap<(i64, i64), PendingCell>,
+    /// The small plants' cells, and the tall kinds' wider ones.
+    layers: [Layer; 2],
     baked: HashMap<u32, Baked>,
     baking: HashMap<u32, Slot<[PlantParts; LODS]>>,
     /// The entity drawing one part of one individual at one level of detail.
     drawn: HashMap<(u32, u8, u8), Entity>,
     materials: Option<GrowthMaterials>,
     glow: HashMap<u32, Handle<StandardMaterial>>,
-    /// The camera's cell when cells were last streamed, and where rows were last rebuilt.
-    seen: Option<(i64, i64)>,
+    /// Where rows were last rebuilt.
     rebuilt_at: Option<DVec3>,
     dirty: bool,
     /// Plants and triangles drawn after the last rebuild (near plants at full detail).
@@ -152,7 +174,7 @@ pub struct FloraState {
 impl FloraState {
     /// Cells being laid out and plants being grown (foliage loading waits on them).
     pub fn building(&self) -> usize {
-        self.pending.len() + self.baking.len()
+        self.layers.iter().map(|l| l.pending.len()).sum::<usize>() + self.baking.len()
     }
 
     /// What is drawn and what it costs, in one line: the plants and triangles at each level
@@ -188,8 +210,9 @@ impl FloraState {
     /// Kinds standing somewhere in the laid-out cells.
     pub fn kinds_placed(&self, variants: u32) -> Vec<String> {
         let mut seen: Vec<u32> = self
-            .cells
-            .values()
+            .layers
+            .iter()
+            .flat_map(|l| l.cells.values())
             .flatten()
             .map(|p| p.slot / variants.max(1))
             .collect();
@@ -211,15 +234,49 @@ pub fn quality_of(quality: Option<&Scalability>) -> (f32, f32) {
     })
 }
 
-/// How far off a kind is still worth drawing, meters.
-fn draw_distance(g: &Genome, reach: f32) -> f32 {
-    let size = match g.form {
+/// How big a kind stands, meters.
+fn size_of(g: &Genome) -> f32 {
+    match g.form {
         Form::Fungus => g.height_m * (1.0 + g.spread),
         Form::Succulent => g.leaf_m * 1.5,
         Form::Rooted => g.trunk_m + g.leaf_m,
         _ => g.height_m,
+    }
+}
+
+/// A tall kind: laid out in the wide cells and seen from far off.
+fn tall(g: &Genome) -> bool {
+    size_of(g) > 2.5
+}
+
+/// How far off a kind is still worth drawing, meters: small plants within `reach`, tall
+/// ones out to `far_reach`.
+fn draw_distance(g: &Genome, reach: f32, far_reach: f32) -> f32 {
+    let size = size_of(g);
+    if tall(g) {
+        // A tree's crown shows from further than a palm's or a cactus's column.
+        let per_m = if g.form == Form::Tree { 45.0 } else { 40.0 };
+        (size * per_m).clamp(reach.max(14.0), far_reach.max(reach).max(14.0))
+    } else {
+        (size * 90.0).clamp(14.0, reach.max(14.0))
+    }
+}
+
+/// The level of detail a plant of this kind is drawn at from `d` meters: small plants by
+/// the settings' distances, tall ones from as many times further as they are taller.
+fn lod_of(g: &Genome, d: f32, near_m: f32, mid_m: f32) -> u8 {
+    let k = if tall(g) {
+        (size_of(g) / 2.0).clamp(1.5, 3.5)
+    } else {
+        1.0
     };
-    (size * 90.0).clamp(14.0, reach.max(14.0) * if size > 2.5 { 2.5 } else { 1.0 })
+    (d > near_m * k) as u8 + (d > mid_m * k) as u8
+}
+
+/// The share of the far reach worth laying out in country this wooded (0 open .. 1 closed
+/// forest): a wood's own trees hide what stands far off behind them.
+fn sight_of(woods: f32) -> f32 {
+    1.0 - 0.6 * smoothstep(0.25, 0.6, woods)
 }
 
 fn seed_of(key: (i64, i64)) -> u64 {
@@ -235,6 +292,8 @@ struct CellJob {
     seed: u64,
     density: f32,
     variants: u32,
+    /// Lays out the tall kinds (the wide cells), or the small ones.
+    tall: bool,
     kinds: Arc<Vec<Species>>,
     biomes: BiomeMap,
     ground: Option<Ground>,
@@ -278,7 +337,11 @@ impl CellJob {
         };
         for (k, kind) in self.kinds.iter().enumerate() {
             // Climbers grow up the trees in reach, not in cells.
-            if kind.pattern == Pattern::Trunks || !kind.habitat.contains(&mid.biome) {
+            if kind.pattern == Pattern::Trunks || tall(&kind.genome) != self.tall {
+                continue;
+            }
+            // A wide cell may span two countries: each spot is asked again below.
+            if !self.tall && !kind.habitat.contains(&mid.biome) {
                 continue;
             }
             let mut rng = Rng::new(self.seed ^ (k as u64 + 1).wrapping_mul(0xa24b_aed4_963e_e407));
@@ -418,7 +481,27 @@ fn bake(genome: &Genome, variant: u32, on_trunk: bool) -> [PlantParts; LODS] {
     });
     let sk = Skeleton::develop(&graph, 0x5eed + variant as u64 * 7919);
     let age = genome.mature_days();
-    LOD_DETAIL.map(|detail| PlantParts::from_grown(grow_meshes(&graph, &sk, age, detail)))
+    let details = if tall(genome) {
+        TALL_DETAIL
+    } else {
+        LOD_DETAIL
+    };
+    let tree = genome.form == Form::Tree;
+    let mut lod = 0;
+    details.map(|detail| {
+        let mut grown = grow_meshes(&graph, &sk, age, detail);
+        // A tree seen from far off casts no shadow, on itself either: its leaves are baked
+        // as dark as a near crown's are on the whole, half of them in its own shade.
+        if tree && lod > 1 {
+            for v in &mut grown.leaves.vertices {
+                for c in &mut v.color[..3] {
+                    *c *= FAR_CROWN_SHADE;
+                }
+            }
+        }
+        lod += 1;
+        PlantParts::from_grown(grown)
+    })
 }
 
 /// Grow wild flora in the cells near the camera and drop the cells it left.
@@ -460,7 +543,11 @@ pub fn stream_wild_flora(
         || settings.is_changed()
         || biomes.as_ref().is_some_and(|b| b.is_changed())
     {
-        let had = !state.cells.is_empty() || !state.drawn.is_empty() || !state.pending.is_empty();
+        let had = !state.drawn.is_empty()
+            || state
+                .layers
+                .iter()
+                .any(|l| !l.cells.is_empty() || !l.pending.is_empty());
         for (_, e) in std::mem::take(&mut state.drawn) {
             commands.entity(e).despawn();
         }
@@ -469,13 +556,11 @@ pub fn stream_wild_flora(
                 commands.entity(e).despawn();
             }
         }
-        state.cells.clear();
-        state.pending.clear();
+        state.layers = Default::default();
         state.baked.clear();
         state.baking.clear();
         state.glow.clear();
         state.tris.clear();
-        state.seen = None;
         state.rebuilt_at = None;
         state.kinds = Arc::new(match &settings.alien {
             Some(world) => library::alien(world),
@@ -497,138 +582,149 @@ pub fn stream_wild_flora(
     if state.kinds.is_empty() {
         return;
     }
-    let cell_m = settings.cell_m.max(4.0);
     let variants = settings.variants.max(1);
     let origin = state.origin;
-    let key_of = |p: DVec3| {
-        (
-            ((p.x - origin.x) / cell_m as f64).floor() as i64,
-            ((p.z - origin.z) / cell_m as f64).floor() as i64,
-        )
-    };
-    let corner = |key: (i64, i64)| {
-        origin
-            + DVec3::new(
-                key.0 as f64 * cell_m as f64,
-                0.0,
-                key.1 as f64 * cell_m as f64,
-            )
-    };
-    let distance = |key: (i64, i64)| {
-        let c = corner(key);
-        let dx = (cam.x - (c.x + cell_m as f64).min(cam.x).max(c.x)).abs();
-        let dz = (cam.z - (c.z + cell_m as f64).min(cam.z).max(c.z)).abs();
-        DVec2::new(dx, dz).length() as f32
-    };
     let reach = settings.reach_m * near;
-    let here = key_of(cam);
-    if state.seen != Some(here) || !state.pending.is_empty() {
-        let _span = tracing::info_span!(target: "engine_foliage", "wild flora cells").entered();
-        state.seen = Some(here);
-        let gone: Vec<_> = state
-            .cells
-            .keys()
-            .copied()
-            .filter(|&k| distance(k) > reach + cell_m)
+    let woods = biomes.sample(cam).map_or(0.0, |b| b.woods);
+    let far_reach = (settings.far_reach_m * sight_of(woods)).max(settings.reach_m) * near;
+    // Two grids: small plants in small cells round the camera, tall ones (trees, palms, great
+    // cacti) in cells four times as wide, out to where they stop being seen.
+    for tall in [false, true] {
+        let cell_m = settings.cell_m.max(4.0) * if tall { 4.0 } else { 1.0 };
+        let reach = if tall { far_reach } else { reach };
+        let key_of = |p: DVec3| {
+            (
+                ((p.x - origin.x) / cell_m as f64).floor() as i64,
+                ((p.z - origin.z) / cell_m as f64).floor() as i64,
+            )
+        };
+        let corner = |key: (i64, i64)| {
+            origin
+                + DVec3::new(
+                    key.0 as f64 * cell_m as f64,
+                    0.0,
+                    key.1 as f64 * cell_m as f64,
+                )
+        };
+        let distance = |key: (i64, i64)| {
+            let c = corner(key);
+            let dx = (cam.x - (c.x + cell_m as f64).min(cam.x).max(c.x)).abs();
+            let dz = (cam.z - (c.z + cell_m as f64).min(cam.z).max(c.z)).abs();
+            DVec2::new(dx, dz).length() as f32
+        };
+        let here = key_of(cam);
+        let state = &mut *state;
+        let layer = &mut state.layers[tall as usize];
+        if layer.seen != Some(here) || !layer.pending.is_empty() {
+            let _span = tracing::info_span!(target: "engine_foliage", "wild flora cells").entered();
+            layer.seen = Some(here);
+            let gone: Vec<_> = layer
+                .cells
+                .keys()
+                .copied()
+                .filter(|&k| distance(k) > reach + cell_m)
+                .collect();
+            for k in gone {
+                layer.cells.remove(&k);
+                state.dirty = true;
+            }
+            layer.pending.retain(|&k, _| distance(k) <= reach + cell_m);
+            let r = (reach / cell_m).ceil() as i64 + 1;
+            let mut todo = Vec::new();
+            for j in here.1 - r..=here.1 + r {
+                for i in here.0 - r..=here.0 + r {
+                    let d = distance((i, j));
+                    if d <= reach
+                        && !layer.cells.contains_key(&(i, j))
+                        && !layer.pending.contains_key(&(i, j))
+                    {
+                        todo.push((d, (i, j)));
+                    }
+                }
+            }
+            todo.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let room = (settings.cells_per_frame as usize).saturating_sub(layer.pending.len());
+            if todo.len() > room {
+                layer.seen = None;
+            }
+            let pool = AsyncComputeTaskPool::try_get().filter(|_| settings.background);
+            let named = |n: &str| surfaces.as_ref().and_then(|m| m.id(n));
+            let bare: Vec<SurfaceId> = [
+                "water", "snow", "ice", "rock", "concrete", "asphalt", "gravel",
+            ]
+            .into_iter()
+            .filter_map(named)
             .collect();
-        for k in gone {
-            state.cells.remove(&k);
+            let rects: Vec<(DVec2, DVec2)> = regions
+                .iter()
+                .map(|(r, t)| {
+                    let p = t.translation();
+                    let h = DVec2::new(r.half_extents[0] as f64, r.half_extents[1] as f64);
+                    (DVec2::new(p.x, p.z) - h, DVec2::new(p.x, p.z) + h)
+                })
+                .collect();
+            for (_, key) in todo.into_iter().take(room) {
+                let job = CellJob {
+                    corner: corner(key),
+                    origin,
+                    cell_m,
+                    cam_y: cam.y,
+                    seed: seed_of(key) ^ if tall { 0x7a11_7a11 } else { 0 },
+                    density,
+                    variants,
+                    tall,
+                    kinds: state.kinds.clone(),
+                    biomes: biomes.clone(),
+                    ground: ground.as_deref().cloned(),
+                    cover: cover.clone(),
+                    bare: bare.clone(),
+                    regions: rects.clone(),
+                    keep_clear: settings.keep_clear.clone(),
+                };
+                let out: Slot<Vec<Placed>> = Arc::new(Mutex::new(None));
+                let slot = out.clone();
+                let run = move || {
+                    let placed =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.run()))
+                            .unwrap_or_else(|_| {
+                                tracing::warn!("foliage: a wild flora cell failed to lay out");
+                                Vec::new()
+                            });
+                    if let Ok(mut s) = slot.lock() {
+                        *s = Some(placed);
+                    }
+                };
+                match pool {
+                    Some(pool) => pool.spawn(async move { run() }).detach(),
+                    None => run(),
+                }
+                layer.pending.insert(key, (origin, out));
+            }
+        }
+        // Cells laid out: in place.
+        let ready: Vec<_> = layer
+            .pending
+            .iter()
+            .filter(|(_, p)| p.1.lock().is_ok_and(|o| o.is_some()))
+            .map(|(&k, _)| k)
+            .collect();
+        for key in ready {
+            let (laid_from, out) = layer.pending.remove(&key).expect("pending cell");
+            let mut placed = out
+                .lock()
+                .ok()
+                .and_then(|mut o| o.take())
+                .unwrap_or_default();
+            // The world moved while it was laid out: its plants are from the old origin.
+            let moved = laid_from - state.origin;
+            if moved != DVec3::ZERO {
+                for p in &mut placed {
+                    p.offset += moved;
+                }
+            }
+            layer.cells.insert(key, placed);
             state.dirty = true;
         }
-        state.pending.retain(|&k, _| distance(k) <= reach + cell_m);
-        let r = (reach / cell_m).ceil() as i64 + 1;
-        let mut todo = Vec::new();
-        for j in here.1 - r..=here.1 + r {
-            for i in here.0 - r..=here.0 + r {
-                let d = distance((i, j));
-                if d <= reach
-                    && !state.cells.contains_key(&(i, j))
-                    && !state.pending.contains_key(&(i, j))
-                {
-                    todo.push((d, (i, j)));
-                }
-            }
-        }
-        todo.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let room = (settings.cells_per_frame as usize).saturating_sub(state.pending.len());
-        if todo.len() > room {
-            state.seen = None;
-        }
-        let pool = AsyncComputeTaskPool::try_get().filter(|_| settings.background);
-        let named = |n: &str| surfaces.as_ref().and_then(|m| m.id(n));
-        let bare: Vec<SurfaceId> = [
-            "water", "snow", "ice", "rock", "concrete", "asphalt", "gravel",
-        ]
-        .into_iter()
-        .filter_map(named)
-        .collect();
-        let rects: Vec<(DVec2, DVec2)> = regions
-            .iter()
-            .map(|(r, t)| {
-                let p = t.translation();
-                let h = DVec2::new(r.half_extents[0] as f64, r.half_extents[1] as f64);
-                (DVec2::new(p.x, p.z) - h, DVec2::new(p.x, p.z) + h)
-            })
-            .collect();
-        for (_, key) in todo.into_iter().take(room) {
-            let job = CellJob {
-                corner: corner(key),
-                origin,
-                cell_m,
-                cam_y: cam.y,
-                seed: seed_of(key),
-                density,
-                variants,
-                kinds: state.kinds.clone(),
-                biomes: biomes.clone(),
-                ground: ground.as_deref().cloned(),
-                cover: cover.clone(),
-                bare: bare.clone(),
-                regions: rects.clone(),
-                keep_clear: settings.keep_clear.clone(),
-            };
-            let out: Slot<Vec<Placed>> = Arc::new(Mutex::new(None));
-            let slot = out.clone();
-            let run = move || {
-                let placed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.run()))
-                    .unwrap_or_else(|_| {
-                        tracing::warn!("foliage: a wild flora cell failed to lay out");
-                        Vec::new()
-                    });
-                if let Ok(mut s) = slot.lock() {
-                    *s = Some(placed);
-                }
-            };
-            match pool {
-                Some(pool) => pool.spawn(async move { run() }).detach(),
-                None => run(),
-            }
-            state.pending.insert(key, (origin, out));
-        }
-    }
-    // Cells laid out: in place.
-    let ready: Vec<_> = state
-        .pending
-        .iter()
-        .filter(|(_, p)| p.1.lock().is_ok_and(|o| o.is_some()))
-        .map(|(&k, _)| k)
-        .collect();
-    for key in ready {
-        let (laid_from, out) = state.pending.remove(&key).expect("pending cell");
-        let mut placed = out
-            .lock()
-            .ok()
-            .and_then(|mut o| o.take())
-            .unwrap_or_default();
-        // The world moved while it was laid out: its plants are from the old origin.
-        let moved = laid_from - state.origin;
-        if moved != DVec3::ZERO {
-            for p in &mut placed {
-                p.offset += moved;
-            }
-        }
-        state.cells.insert(key, placed);
-        state.dirty = true;
     }
     // Individuals grown: their meshes in place.
     let grown: Vec<u32> = state
@@ -674,21 +770,21 @@ pub fn stream_wild_flora(
         let mut by_lod = [(0usize, 0usize); LODS];
         let mut by_kind: HashMap<(u32, u8), (usize, usize)> = HashMap::new();
         let kinds = state.kinds.clone();
-        for placed in state.cells.values() {
+        for placed in state.layers.iter().flat_map(|l| l.cells.values()) {
             for p in placed {
                 let Some(kind) = kinds.get((p.slot / variants) as usize) else {
                     continue;
                 };
                 let at = origin + p.offset;
                 let d = DVec2::new(at.x - cam.x, at.z - cam.z).length() as f32;
-                if d > draw_distance(&kind.genome, reach) + 4.0 {
+                if d > draw_distance(&kind.genome, reach, far_reach) + 4.0 {
                     continue;
                 }
                 if !state.baked.contains_key(&p.slot) {
                     wanted.push(p.slot);
                     continue;
                 }
-                let lod = (d > settings.near_m) as u8 + (d > settings.mid_m) as u8;
+                let lod = lod_of(&kind.genome, d, settings.near_m, settings.mid_m);
                 plants += 1;
                 if let Some(t) = state.tris.get(&p.slot) {
                     triangles += t[lod as usize];
@@ -846,13 +942,14 @@ pub fn stream_wild_flora(
                         .or_insert_with(|| materials.add(glow_material(&kind.genome.graph()))),
                 };
                 let mut renderer = MeshRenderer::new(*mesh, material);
-                // Far plants and the small ones cast no shadow worth its cost.
-                renderer.cast_shadows = lod == 0;
+                // Far plants and the small ones cast no shadow worth its cost; a tree in the
+                // middle distance without one looks pasted on the hill.
+                renderer.cast_shadows = lod == 0 || (lod == 1 && tall(&kind.genome));
                 let e = commands
                     .spawn((
                         place,
                         renderer,
-                        MaxDrawDistance(draw_distance(&kind.genome, reach)),
+                        MaxDrawDistance(draw_distance(&kind.genome, reach, far_reach)),
                         NoMeshLod,
                         NoVirtualGeometry,
                     ))
@@ -931,7 +1028,7 @@ pub fn stream_wild_flora(
                         .spawn((
                             place,
                             renderer,
-                            MaxDrawDistance(draw_distance(&kind.genome, reach)),
+                            MaxDrawDistance(draw_distance(&kind.genome, reach, far_reach)),
                             NoMeshLod,
                             NoVirtualGeometry,
                         ))
@@ -974,9 +1071,7 @@ pub fn follow_world_shift(
                     commands.entity(e).despawn();
                 }
             }
-            state.cells.clear();
-            state.pending.clear();
-            state.seen = None;
+            state.layers = Default::default();
             state.rebuilt_at = None;
         }
     }
@@ -1049,8 +1144,9 @@ mod tests {
         let state = app.world.resource::<FloraState>();
         let v = app.world.resource::<WildFlora>().variants;
         state
-            .cells
-            .values()
+            .layers
+            .iter()
+            .flat_map(|l| l.cells.values())
             .flatten()
             .map(|p| {
                 (
@@ -1255,6 +1351,53 @@ mod tests {
     }
 
     #[test]
+    fn tall_kinds_stand_out_to_the_skyline() {
+        let mut desert = app(Biome::Desert, None);
+        desert.update_n(8);
+        let cam = DVec3::new(0.0, 0.0, 20.0);
+        let far = |tall: bool| {
+            let state = desert.world.resource::<FloraState>();
+            let v = desert.world.resource::<WildFlora>().variants;
+            state.layers[tall as usize]
+                .cells
+                .values()
+                .flatten()
+                .map(|p| {
+                    let kind = &state.kinds[(p.slot / v) as usize].genome;
+                    assert_eq!(super::tall(kind), tall, "{} in the wrong grid", kind.name);
+                    let at = state.origin + p.offset;
+                    DVec2::new(at.x - cam.x, at.z - cam.z).length()
+                })
+                .fold(0.0, f64::max)
+        };
+        // Flowers and rosettes stop within a cell of the near reach; cacti and Joshua trees
+        // carry on to the far one.
+        assert!(far(false) < 64.0 + 23.0, "{}", far(false));
+        assert!(
+            far(true) > 300.0 && far(true) < 400.0 + 91.0,
+            "{}",
+            far(true)
+        );
+        let names: Vec<String> = placed(&desert).into_iter().map(|(n, _)| n).collect();
+        assert!(names.iter().any(|n| n == "joshua tree"), "{names:?}");
+        // A tree is drawn at its far level from where a flower would long be gone.
+        let state = desert.world.resource::<FloraState>();
+        let joshua = &state
+            .kinds
+            .iter()
+            .find(|s| s.genome.name == "joshua tree")
+            .unwrap()
+            .genome;
+        assert_eq!(lod_of(joshua, 15.0, 6.0, 20.0), 0);
+        assert_eq!(lod_of(joshua, 50.0, 6.0, 20.0), 1);
+        assert_eq!(lod_of(joshua, 200.0, 6.0, 20.0), 2);
+        assert!(draw_distance(joshua, 64.0, 400.0) > 250.0);
+        // Open country is laid out to the far reach, a wood to under half of it.
+        assert_eq!(sight_of(0.0), 1.0);
+        assert!(sight_of(0.15) > 0.99 && sight_of(0.9) < 0.5);
+    }
+
+    #[test]
     fn the_same_cell_grows_the_same_plants_every_visit() {
         let mut a = app(Biome::OldForest, None);
         a.update_n(6);
@@ -1296,6 +1439,6 @@ mod tests {
         app.world.resource_mut::<WildFlora>().enabled = false;
         app.update_n(2);
         let state = app.world.resource::<FloraState>();
-        assert!(state.cells.is_empty() && state.drawn.is_empty());
+        assert!(state.layers.iter().all(|l| l.cells.is_empty()) && state.drawn.is_empty());
     }
 }
