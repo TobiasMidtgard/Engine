@@ -197,6 +197,19 @@ pub fn spawn(world: &mut World, def: &PersonDef, at: Option<DVec3>) -> Result<En
     spawn_as(world, def, None, at)
 }
 
+/// The day `def` lives by, as `id`: the record's own hours, else (a person of a town built in
+/// the editor: a home, a workplace and a trade, no hours) the day their trade keeps. `None`
+/// for someone with neither (a traveller, a bandit).
+fn resident_of(def: &PersonDef, id: &str) -> Option<Resident> {
+    match &def.day {
+        Some(day) => Some(Resident::new(id.to_string(), day.clone())),
+        None if !def.home.is_empty() || !def.work.is_empty() => {
+            Some(Resident::living(id, &def.role, &def.home, &def.work))
+        }
+        None => None,
+    }
+}
+
 /// The save id (and resident id) of `def`'s body called `name`: `npc.<id>` under the record's
 /// own name, `npc.<id>:<name>` for another body of the same record.
 pub fn body_id(def: &PersonDef, name: Option<&str>) -> String {
@@ -245,8 +258,7 @@ pub fn spawn_as(
         Saved,
         stage_id(&id),
     ));
-    if let Some(day) = &def.day {
-        let mut r = Resident::new(id.clone(), day.clone());
+    if let Some(mut r) = resident_of(def, &id) {
         if !def.household.is_empty() {
             r = r.of(def.household.clone());
         }
@@ -826,6 +838,29 @@ mod tests {
         ] {
             assert_eq!(people.0[id].talk, tag, "{id}");
         }
+    }
+
+    #[test]
+    fn townsfolk_without_hours_live_by_their_trade() {
+        let weaver = PersonDef {
+            id: "brook_weaver".into(),
+            role: "weaver".into(),
+            home: "brook.weaver".into(),
+            work: "brook.loom".into(),
+            ..Default::default()
+        };
+        let r = resident_of(&weaver, "npc.brook_weaver").expect("a day from the trade");
+        assert_eq!(r.home, "brook.weaver");
+        assert!(!r.schedule.blocks.is_empty(), "{:?}", r.schedule);
+        // A record's own hours win; a traveller with no home or work keeps no day.
+        let ostrow = &base().0["ostrow"];
+        let own = resident_of(ostrow, "npc.ostrow").expect("his day");
+        assert_eq!(Some(&own.schedule), ostrow.day.as_ref());
+        let walker = PersonDef {
+            id: "walker".into(),
+            ..Default::default()
+        };
+        assert!(resident_of(&walker, "npc.walker").is_none());
     }
 
     #[test]
