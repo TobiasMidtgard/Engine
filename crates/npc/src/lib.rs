@@ -37,6 +37,7 @@ pub mod raid;
 pub mod rest;
 pub mod roads;
 pub mod seed;
+pub mod shelter;
 mod shift;
 pub mod skills;
 pub mod smoke;

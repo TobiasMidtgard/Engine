@@ -928,6 +928,9 @@ pub struct AnimalMind {
     /// When it last heeded another kind's alarm (a heron's croak, deer crashing off): wary a
     /// while after, it lets nothing come as close.
     pub heeded: Option<f64>,
+    /// Out of rough weather or the heat: the lee or the shade its herd makes for (none found,
+    /// if `None`), and when it was found (animal clock).
+    pub shelter: Option<(Option<DVec3>, f64)>,
     /// Loudest noise heard since the last think: (where, how loud relative to distance).
     pub heard: Option<(DVec3, f32)>,
     /// A gunshot heard since the last think, too far off to bolt from: where.
@@ -1371,6 +1374,8 @@ struct Snap {
     fold: Option<Entity>,
     /// A bird that calls its alarm as it goes up (heard further off than seen).
     calls: bool,
+    /// The lee or shade it makes for.
+    shelter: Option<DVec3>,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1587,6 +1592,7 @@ pub(crate) fn animal_think(
                 fold: folded.map(|f| f.0),
                 calls: animal.species == Species::Bird
                     && crate::birds::ways(animal.breed.as_deref()).alarm.is_some(),
+                shelter: mind.shelter.and_then(|s| s.0),
             },
         );
         if let Some(h) = herd {
@@ -2387,7 +2393,14 @@ pub(crate) fn animal_think(
                 // Head up and still at someone coming; a grouse crouches in the heather. On the
                 // water it swims, and upends to feed; a heron mostly stands, and strikes.
                 let alert = perched && mind.danger >= crate::birds::ALERT_DANGER;
-                let tight = alert && ways.sits_tight.is_some();
+                // Sitting out the rain hunched, as a grouse sits tight.
+                let hunched = perched
+                    && !alert
+                    && !b.afloat
+                    && w.weather
+                        .as_deref()
+                        .is_some_and(|s| s.precipitation_mm_h >= crate::shelter::HUNCH_RAIN);
+                let tight = alert && ways.sits_tight.is_some() || hunched;
                 let feeding = if b.afloat || ways.wader {
                     now < b.strike_until
                 } else {
@@ -2395,7 +2408,7 @@ pub(crate) fn animal_think(
                 };
                 a.set(
                     "peck",
-                    if perched && !alert && feeding {
+                    if perched && !alert && !hunched && feeding {
                         1.0
                     } else {
                         0.0
@@ -2476,6 +2489,18 @@ pub(crate) fn animal_think(
                     )
                 {
                     mind.destination = None;
+                }
+                // In a gale or driving rain, standing still, it turns its rump to it (each a
+                // little its own way).
+                if matches!(species, Species::Sheep | Species::Horse | Species::Deer)
+                    && matches!(mind.state, AnimalState::Graze | AnimalState::Rest)
+                    && intent.direction.length() < 0.05
+                    && let Some(ws) = w.weather.as_deref()
+                    && crate::shelter::turns_tail(ws)
+                {
+                    let jitter = (spread(crate::seed::seed_of(&seeds, e), 21) - 0.5) * 0.8;
+                    intent.look =
+                        Some(Quat::from_rotation_y(jitter) * crate::shelter::downwind(ws));
                 }
             }
             AnimalState::Wander => {
@@ -3121,10 +3146,57 @@ fn decide(
         }
         if n > 0.0 { sum / n } else { pos }
     };
+    // Rough weather: the herd makes for the lee of a wall, a building or a wood; a hot sunny
+    // midday, for the shade. Its leader finds the spot, the rest go where it went.
+    let penned = snaps.get(&me).is_some_and(|s| s.fold.is_some());
+    let weathered = matches!(species, Species::Sheep | Species::Horse | Species::Deer) && !penned;
+    let (rough, heat) = w.weather.as_ref().map_or((0.0, 0.0), |s| {
+        (crate::shelter::rough(s), crate::shelter::heat(s))
+    });
+    let lee = rough >= crate::shelter::SEEK_SHELTER;
+    if !weathered || !(lee || heat >= crate::shelter::SEEK_SHADE) {
+        mind.shelter = None;
+    } else {
+        let led = leader.and_then(|l| snaps.get(&l)).and_then(|s| s.shelter);
+        let stale = mind
+            .shelter
+            .is_none_or(|(_, at)| now - at > crate::shelter::KEEP_S);
+        if led.is_some() && mind.shelter.and_then(|s| s.0) != led {
+            mind.shelter = Some((led, now));
+        } else if stale && leader.is_none() {
+            let (downwind, sun) = w.weather.as_ref().map_or((Vec3::X, Vec3::Y), |s| {
+                (crate::shelter::downwind(s), s.sun_direction)
+            });
+            let (world, ground) = (&*w.world, &*w.ground);
+            let spot = crate::shelter::find_spot(
+                world,
+                herd_center,
+                if lee { downwind } else { -sun },
+                |p| ground.height(p).unwrap_or(pos.y),
+                |p| {
+                    if lee {
+                        crate::shelter::in_lee(world, p, downwind)
+                    } else {
+                        crate::shelter::in_shade(world, p, sun)
+                    }
+                },
+            );
+            mind.shelter = Some((spot, now));
+        } else if stale {
+            mind.shelter = Some((led, now));
+        }
+    }
+    let shelter = mind.shelter.and_then(|s| s.0);
+    // In it: sheep lie down out of a storm, and all of them lie up in the shade.
+    let sheltered = shelter.is_some_and(|s| flat(s - pos).length() < 6.0)
+        && (heat >= crate::shelter::SEEK_SHADE
+            || species == Species::Sheep && rough >= crate::shelter::LIE_IN_SHELTER);
+    // Not lying up out in it, short of the shelter: it goes there first.
+    let short = shelter.is_some_and(|s| flat(s - pos).length() > 8.0);
     let resting = mind.state == AnimalState::Rest;
-    let should_rest = bed_time || mind.fatigue > 0.9;
+    let should_rest = (bed_time || mind.fatigue > 0.9 || sheltered) && !short;
     if resting {
-        if now < mind.wait_until || bed_time {
+        if (now < mind.wait_until || bed_time || sheltered) && !short {
             return;
         }
         mind.set(AnimalState::Graze, now);
@@ -3140,19 +3212,23 @@ fn decide(
     } else {
         8.0
     };
-    if should_rest && !busy && pos.distance(herd_center) < lie_up {
+    if should_rest && !busy && (pos.distance(herd_center) < lie_up || sheltered) {
         mind.set(AnimalState::Rest, now);
         mind.wait_until = now + 30.0 + 30.0 * mind.random() as f64;
         return;
     }
-    // Time to lie up, away from the rest: it joins them first.
-    if bed_time && !busy && mind.state != AnimalState::Alert {
+    // Time to lie up, away from the rest: it joins them first (in their shelter, if they
+    // have one).
+    if (bed_time || sheltered || short) && !busy && mind.state != AnimalState::Alert {
         let a = mind.random() * TAU;
-        let r = BED_SPREAD as f32 * (0.3 + 0.5 * mind.random());
+        let (at, spread) = match shelter {
+            Some(s) => (s, crate::shelter::BUNCH_M),
+            None => (herd_center, BED_SPREAD as f32),
+        };
+        let r = spread * (0.3 + 0.5 * mind.random());
         mind.set(AnimalState::Wander, now);
-        mind.destination = Some(
-            herd_center + DVec3::new(a.cos() as f64 * r as f64, 0.0, a.sin() as f64 * r as f64),
-        );
+        mind.destination =
+            Some(at + DVec3::new(a.cos() as f64 * r as f64, 0.0, a.sin() as f64 * r as f64));
         return;
     }
     match mind.state {
@@ -3240,13 +3316,16 @@ fn decide(
                 let a = mind.random() * TAU;
                 l + DVec3::new(a.cos() as f64 * 4.0, 0.0, a.sin() as f64 * 4.0)
             } else {
-                // Stay with the herd, inside the home range.
-                let anchor = if mates.len() > 1 {
+                // Stay with the herd, inside the home range (or bunched in its shelter).
+                let anchor = if let Some(s) = shelter {
+                    s
+                } else if mates.len() > 1 {
                     herd_center.lerp(home, 0.3)
                 } else {
                     home
                 };
                 let spread = match species {
+                    _ if shelter.is_some() => crate::shelter::BUNCH_M,
                     Species::Rabbit => 5.0,
                     Species::Wolf => animal.range * 0.6,
                     // Piglets keep close to the sounder.
@@ -3258,7 +3337,7 @@ fn decide(
                 let mut p =
                     anchor + DVec3::new(a.cos() as f64 * r as f64, 0.0, a.sin() as f64 * r as f64);
                 let off = p - home;
-                if off.length() > animal.range as f64 {
+                if shelter.is_none() && off.length() > animal.range as f64 {
                     p = home + off.normalize() * animal.range as f64;
                 }
                 // Set off a little toward a worn path, if one is near.
@@ -4164,6 +4243,15 @@ fn fly(
     let evening = hour.rem_euclid(24.0) >= 12.5 && matches!(part, DayPart::Dusk | DayPart::Night);
     let morning = !evening && part != DayPart::Night;
     let dusk = crate::birds::dusk(sun_y);
+    // The wind it faces into, and the rain it sits out hunched.
+    let (upwind, wet) = w.weather.as_ref().map_or((Vec3::ZERO, false), |s| {
+        let into = -crate::shelter::downwind(s);
+        let strong = Vec2::new(s.wind.x, s.wind.z).length() >= crate::shelter::FACE_WIND;
+        (
+            if strong { into } else { Vec3::ZERO },
+            s.precipitation_mm_h >= crate::shelter::HUNCH_RAIN,
+        )
+    });
     // Just put up (by a fright, or its flock going): off the ground or the water.
     if mind.state == AnimalState::Flying && loco.mode != LocomotionMode::Air {
         b.airborne_since = now;
@@ -4173,7 +4261,9 @@ fn fly(
         let away = mind
             .threat_pos
             .map_or(any, |tp| flat(pos - tp).normalize_or(any));
-        b.velocity = crate::birds::take_off(&ways, away, b.afloat);
+        // Up into the wind, as far as it can turn from what put it up (then on away from it).
+        let rise = (away + upwind * 0.8).normalize_or(away);
+        b.velocity = crate::birds::take_off(&ways, rise, b.afloat);
         b.afloat = false;
         // Off to somewhere else, not round home: on along the water for a heron.
         b.bound = ways.flies_off.map(|(least, more)| {
@@ -4282,7 +4372,7 @@ fn fly(
                             0.8 + 2.5 * mind.random() as f64
                         };
                     let a = mind.random() * TAU;
-                    b.velocity = if alert {
+                    b.velocity = if alert || wet && mind.random() < 0.85 {
                         Vec3::ZERO
                     } else if ways.wader && mind.random() < 0.3 {
                         b.strike_until = now + 0.7;
@@ -4327,6 +4417,10 @@ fn fly(
                 let flat = Vec3::new(b.velocity.x, 0.0, b.velocity.z);
                 if flat.length() > 0.1 {
                     t.rotation = Quat::from_rotation_y((-flat.x).atan2(-flat.z));
+                } else if upwind != Vec3::ZERO {
+                    // Sitting, it comes round to face into the wind.
+                    let to = Quat::from_rotation_y((-upwind.x).atan2(-upwind.z));
+                    t.rotation = t.rotation.slerp(to, (dt * 2.5).min(1.0));
                 }
                 t.translation = p;
                 b.flap = 0.0;
@@ -4717,6 +4811,7 @@ mod tests {
             gave_up: None,
             fold: None,
             calls: false,
+            shelter: None,
         }
     }
 
