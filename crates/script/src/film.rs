@@ -43,6 +43,18 @@
 //! would take it through a wall. A subject is "hidden" only when it shows less than when its
 //! shot was cut to (talking over a bar hides the chest from every side).
 //!
+//! When a shot can't be had as asked, it is taken a simpler way ([`Take`], research §45), the
+//! way Bares and Lester's camera planner relaxes its weakest constraint or splits a shot in
+//! two: a conversation between two floors (the player in the cellar, the innkeeper calling down
+//! the steps) is never a two-shot or over a shoulder through the floor, but each of the two
+//! alone, in their own room, as they speak; a two-shot with no place for its camera is taken
+//! over the shoulder, or of the one alone; someone standing with nowhere in front of them is
+//! filmed from behind or from above. A camera moved in from where its shot wanted it takes a
+//! wider lens (up to [`WIDEST_FOV`]), so its subject stays the size the shot wanted, as
+//! Cinemachine's Group Framing does ("Dolly Then Zoom"). Every shot in the list says how it was
+//! taken, its lens, whether its place fits, what it was kept in sight of, and where the
+//! player's feet were.
+//!
 //! The film's camera ("Film view", order [`VIEW_ORDER`]) sits in front of the game's and under
 //! cutscenes'. What the director did is kept as a shot list (an EDL: when, which idiom, on whom,
 //! why), with cues (a part begins, a stage, a moment, the end) for a host's titles.
@@ -107,6 +119,20 @@ const PULL_COST: f64 = 4.0;
 /// What a place that doesn't fit at all costs (in someone's face, half in a beam): taken only
 /// when no place fits.
 const NO_FIT_COST: f64 = 100.0;
+/// Two people whose feet are farther apart in height than this are on two floors (a cellar
+/// under the other's feet, a gallery over them): their conversation is never filmed with both
+/// in one shot, but each alone in their own room (scripting-research.md §45).
+pub const FLOORS_M: f64 = 1.2;
+/// The widest lens a camera moved in takes, to keep its subject the size its shot wanted
+/// (degrees, vertical).
+pub const WIDEST_FOV: f64 = 70.0;
+/// How far a shot of someone alone on another floor than the one they talk to is lowered or
+/// raised toward the other's eyes (scripting-research.md §45).
+const EYELINE_M: f64 = 1.1;
+/// How high over its usual place a shot from above is taken.
+const HIGH_M: f64 = 3.0;
+/// A camera nearer what it looks at than this has no way to look.
+const MIN_LOOK_M: f64 = 0.3;
 
 // ------------------------------------------------------------------------------- the file
 
@@ -294,6 +320,16 @@ pub struct ShotLog {
     /// How far the camera was moved in from where its idiom wanted it, against the arm from
     /// its subject: 0 not at all, 1 all the way.
     pub pulled: f64,
+    /// How it was taken ([`Take::name`]): asked, over, single, turned or high.
+    pub take: &'static str,
+    /// Its lens, vertical degrees: the director's, wider for a camera moved in.
+    pub fov: f64,
+    /// Its camera had a place that fits (else only the nearest place, the log says why).
+    pub fits: bool,
+    /// What the camera was kept in the room of and in sight of (whoever speaks, the middle of a
+    /// two-shot, the player), and where the player's feet were.
+    pub anchor: [f64; 3],
+    pub feet: [f64; 3],
 }
 
 /// Something a host may show a title for: a part begins, a stage, a moment, the end.
@@ -390,6 +426,14 @@ struct Shot {
     clear: f64,
     /// Its subject went missing: change it at once.
     lost: bool,
+    /// How it is taken, its lens (vertical degrees), and whether its camera had a place that
+    /// fits or only the nearest one.
+    take: Take,
+    fov: f64,
+    fits: bool,
+    /// What it is kept in the room of and in sight of, and the player's feet, this frame.
+    anchor: DVec3,
+    feet: DVec3,
 }
 
 impl Shot {
@@ -398,17 +442,108 @@ impl Shot {
             side: self.side,
             yaw: self.yaw,
             lead: self.lead,
+            take: self.take,
         }
     }
 }
 
 /// Where a shot is taken from round its idiom's own place: the side of the line, degrees
-/// round, and (walking) from in front instead of behind.
+/// round, (walking) from in front instead of behind, and how it is taken.
 #[derive(Clone, Copy)]
 struct Angle {
     side: f64,
     yaw: f64,
     lead: bool,
+    take: Take,
+}
+
+/// How a shot is taken: as its idiom asks, or, when that can't be had, a simpler way, the way
+/// Bares and Lester's camera planner relaxes the weakest of its constraints or splits a shot
+/// into one per subject (scripting-research.md §45). A conversation between two floors is
+/// never a two-shot; a two-shot with no place for its camera is taken over the shoulder, or of
+/// the one alone; a camera with no place in front of someone (facing a wall) is turned round
+/// or lifted over them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Take {
+    /// As the idiom asks.
+    #[default]
+    Asked,
+    /// Over the listener's shoulder onto the other one of a conversation (for a two-shot).
+    Over,
+    /// Whoever speaks alone, a medium shot from the listener's side of them.
+    Single,
+    /// From the other way round: from behind someone standing, led instead of followed.
+    Turned,
+    /// From high over its usual place, looking down past what is round them.
+    High,
+}
+
+impl Take {
+    pub const ALL: [Take; 5] = [
+        Take::Asked,
+        Take::Over,
+        Take::Single,
+        Take::Turned,
+        Take::High,
+    ];
+
+    /// Its name in the shot list (`film.json`'s `take`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Take::Asked => "asked",
+            Take::Over => "over",
+            Take::Single => "single",
+            Take::Turned => "turned",
+            Take::High => "high",
+        }
+    }
+
+    /// What taking it instead of the asked one costs a place's score (of 10 for showing
+    /// everything): the asked shot is kept unless it shows its people a good deal worse.
+    fn cost(self) -> f64 {
+        match self {
+            Take::Asked => 0.0,
+            Take::Over => 2.0,
+            Take::Single => 3.0,
+            Take::Turned => 2.5,
+            Take::High => 3.5,
+        }
+    }
+
+    /// In words, for a shot's why.
+    fn words(self) -> &'static str {
+        match self {
+            Take::Asked => "",
+            Take::Over => "over the shoulder",
+            Take::Single => "alone",
+            Take::Turned => "from the other way round",
+            Take::High => "from above",
+        }
+    }
+}
+
+/// The widest lens up to [`WIDEST_FOV`] that keeps a subject `want_m` away the size it would be
+/// through `fov` when the camera is `got_m` away (Cinemachine's Group Framing "Dolly Then
+/// Zoom": moved as far as it may, then the lens).
+pub fn lens_for(fov: f64, want_m: f64, got_m: f64) -> f64 {
+    if got_m >= want_m || got_m < 1e-3 {
+        return fov;
+    }
+    let t = (fov.to_radians() * 0.5).tan() * want_m / got_m;
+    (2.0 * t.atan())
+        .to_degrees()
+        .clamp(fov, WIDEST_FOV.max(fov))
+}
+
+/// How much of its framing a camera moved in to `got_m` keeps through `lens` (1: all of it,
+/// its subject as big as wanted).
+fn framing_kept(fov: f64, lens: f64, want_m: f64, got_m: f64) -> f64 {
+    if want_m < 1e-6 {
+        return 1.0;
+    }
+    let want = want_m * (fov.to_radians() * 0.5).tan();
+    let got = got_m * (lens.to_radians() * 0.5).tan();
+    (got / want).min(1.0)
 }
 
 /// A stand-in's body, which the camera keeps out of and can't see through: a capsule's axis
@@ -460,6 +595,8 @@ struct Director {
     happened: HashSet<String>,
     /// Conversation lines already looked at for said moments: (run, lines seen).
     said_seen: HashMap<u64, usize>,
+    /// Conversations noted as between two floors.
+    apart: HashSet<u64>,
 }
 
 impl Filming {
@@ -512,6 +649,11 @@ impl Filming {
             at: s.at.to_array(),
             room: s.room.clone(),
             pulled: s.pulled,
+            take: s.take.name(),
+            fov: s.fov,
+            fits: s.fits,
+            anchor: s.anchor.to_array(),
+            feet: s.feet.to_array(),
         })
     }
 
@@ -528,11 +670,15 @@ impl Filming {
                 "why": s.want.why,
                 "since": s.since,
                 "side": s.side,
+                "take": s.take.name(),
+                "fov": s.fov,
+                "fits": s.fits,
             })
         });
         json!({
             "film": self.name,
             "title": self.film.title,
+            "watching": self.watching,
             "playing": self.playing,
             "ended": self.ended,
             "failure": self.failure,
@@ -1530,7 +1676,8 @@ fn choose(world: &mut World, f: &mut Filming, me: DVec3) -> Want {
     }
 }
 
-/// The idiom's shot at `side` of the line and `yaw` degrees round its own place.
+/// The idiom's shot at `side` of the line and `yaw` degrees round its own place, taken as
+/// `angle.take` says ([`Take`]; `None` when it can't be taken that way).
 fn framing(
     world: &mut World,
     f: &Filming,
@@ -1539,7 +1686,36 @@ fn framing(
     me_e: Entity,
     me: DVec3,
 ) -> Option<Frame> {
-    let Angle { side, yaw, lead } = angle;
+    let talk = matches!(want.idiom, "talk" | "scene");
+    match angle.take {
+        Take::Asked => {}
+        Take::Over | Take::Single if talk => {}
+        Take::Turned if matches!(want.idiom, "travel" | "still") => {}
+        Take::High if !talk => {}
+        _ => return None,
+    }
+    let mut fr = frame_of(world, f, want, angle, me_e, me)?;
+    if angle.take == Take::High {
+        fr.from += DVec3::Y * HIGH_M;
+    }
+    Some(fr)
+}
+
+/// [`framing`]'s shot before it is lifted.
+fn frame_of(
+    world: &mut World,
+    f: &Filming,
+    want: &Want,
+    angle: Angle,
+    me_e: Entity,
+    me: DVec3,
+) -> Option<Frame> {
+    let Angle {
+        side,
+        yaw,
+        lead,
+        take,
+    } = angle;
     let d = &f.film.director;
     let heading = f.dir.heading;
     let up = DVec3::Y;
@@ -1547,11 +1723,17 @@ fn framing(
         "talk" | "scene" => {
             let other_e = ent(world, &want.with, me_e)?;
             let o = stand(world, other_e)?;
+            // On two floors (the player in the cellar under her, up in a gallery over her):
+            // never both in one shot, nor over a shoulder through the floor.
+            let apart = (me.y - o.y).abs() > FLOORS_M;
             // The line runs from the player to the other one, whoever speaks: the side kept
             // per conversation keeps every shot of it on one side of the line.
             let axis = flat_dir(me, o).unwrap_or(heading);
             let side_v = left(axis) * side;
-            if want.who.is_empty() {
+            if want.who.is_empty() && take == Take::Asked {
+                if apart {
+                    return None;
+                }
                 let mid = (me + o) * 0.5;
                 let gap = flat(me, o);
                 let off = rot_y(side_v * (gap * 0.9 + 3.2), yaw * 0.5);
@@ -1565,7 +1747,13 @@ fn framing(
                     ignore: vec![me_e, other_e],
                 });
             }
-            let s_e = ent(world, &want.who, me_e)?;
+            // Whoever speaks (a two-shot taken another way: the other one).
+            let who = if want.who.is_empty() {
+                &want.with
+            } else {
+                &want.who
+            };
+            let s_e = ent(world, who, me_e)?;
             let s = stand(world, s_e)?;
             let (l_e, l) = if s_e == me_e {
                 (other_e, o)
@@ -1574,13 +1762,31 @@ fn framing(
             };
             let toward = flat_dir(l, s).unwrap_or(axis);
             let gap = flat(l, s);
-            if gap > OTS_M {
-                // Too far apart for over the shoulder (a scene across a room): a medium shot
-                // of whoever speaks from the listener's side of them, still on the line's side.
+            let over = !apart && gap <= OTS_M;
+            let alone = match take {
+                // Over the shoulder is how a speaker is asked for (a two-shot's fallback).
+                Take::Over if !want.who.is_empty() || !over => return None,
+                Take::Over => false,
+                Take::Single => true,
+                _ if !over => return None,
+                _ => false,
+            };
+            if alone {
+                // Too far apart for over the shoulder (a scene across a room), on two floors,
+                // or no place over it: a medium shot of whoever speaks from the listener's
+                // side of them, still on the line's side.
                 let near = (gap * 0.45).clamp(2.2, 3.4);
                 let off = rot_y(-toward * near + side_v * 0.9, yaw * 0.5);
+                // On two floors, seen the way the other one sees them: from low when the other
+                // is below, from high when above, so that their eyelines meet across the cut
+                // (as far as the room lets the camera go).
+                let eye = if apart {
+                    (l.y - s.y).clamp(-EYELINE_M, EYELINE_M)
+                } else {
+                    0.0
+                };
                 return Some(Frame {
-                    from: s + off + up * 1.7,
+                    from: s + off + up * (1.7 + eye),
                     at: s + up * 1.4,
                     anchor: s + up * 1.4,
                     targets: picks(s),
@@ -1678,6 +1884,8 @@ fn framing(
         }
         "travel" => {
             let h = heading;
+            // Turned round: led instead of followed (and the other way).
+            let lead = lead != (take == Take::Turned);
             let (from, at) = if lead {
                 (
                     me + rot_y(h * 5.0 + left(h) * side * 1.4, yaw) + up * 1.9,
@@ -1737,9 +1945,9 @@ fn framing(
                 })
             }
         }
-        // Standing: from in front, a little to the side.
+        // Standing: from in front, a little to the side (turned round: from behind).
         _ => {
-            let fwd = facing(world, me_e);
+            let fwd = facing(world, me_e) * if take == Take::Turned { -1.0 } else { 1.0 };
             let off = rot_y(fwd * 3.6 + left(fwd) * side * 1.3, yaw);
             Some(Frame {
                 from: me + off + up * 1.8,
@@ -1924,51 +2132,88 @@ fn seg_dist(p1: DVec3, q1: DVec3, p2: DVec3, q2: DVec3) -> f64 {
 /// A cut: the clearest place for the wanted shot, nearest its own.
 fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity, me: DVec3) {
     let talk = matches!(want.idiom, "talk" | "scene");
-    let kept = talk.then(|| f.dir.sides.get(&want.run).copied()).flatten();
+    let line = talk.then(|| f.dir.sides.get(&want.run).copied()).flatten();
     let last_side = f.dir.shot.as_ref().map_or(1.0, |s| s.side);
     let bodies = bodies(world, me);
     let fov = f64::from(f.film.director.fov);
-    let mut best: Option<(f64, f64, f64, Frame, Fit, f64)> = None;
-    for side in [1.0, -1.0] {
-        for yaw in YAWS {
-            let angle = Angle {
-                side,
-                yaw,
-                lead: swap,
-            };
-            let Some(mut fr) = framing(world, f, &want, angle, me_e, me) else {
-                continue;
-            };
-            // In the subject's room and in front of the walls (scripting-research.md §43).
-            let fit = crate::camera_fit::fit(world, fr.anchor, fr.from, &fr.ignore);
-            fr.from = fit.from;
-            let clear = clear_part(world, &fr, &bodies, fov);
-            let mut score = clear * 10.0 - yaw.abs() / 90.0 - fit.pulled * PULL_COST;
-            if !fit.fits {
-                score -= NO_FIT_COST;
-            }
-            if inside_someone(world, fr.from, &fr.ignore, &bodies) {
-                score -= 8.0;
-            }
-            match kept {
-                // Crossing the line only when nothing on this side shows them.
-                Some(k) if k != side => score -= 6.0,
-                Some(_) => {}
-                // A new conversation: the side nearest where the camera was.
-                None if talk => {
-                    if let Some(s) = &f.dir.shot {
-                        score -= s.from.distance(fr.from) * 0.02;
-                    }
+    let mut best: Option<Candidate> = None;
+    // Whether the shot as asked could be framed at all (people too far apart for over the
+    // shoulder, or on two floors, can't), and had a place that fits.
+    let (mut asked_framed, mut asked_fits) = (false, false);
+    for take in Take::ALL {
+        for side in [1.0, -1.0] {
+            for yaw in YAWS {
+                let angle = Angle {
+                    side,
+                    yaw,
+                    lead: swap,
+                    take,
+                };
+                let Some(mut fr) = framing(world, f, &want, angle, me_e, me) else {
+                    continue;
+                };
+                // In the subject's room and in front of the walls (scripting-research.md §43).
+                let fit = crate::camera_fit::fit(world, fr.anchor, fr.from, &fr.ignore);
+                // Moved in: a wider lens keeps the subject the size it was wanted (§45).
+                let want_m = fr.from.distance(fr.at);
+                let got_m = fit.from.distance(fr.at);
+                let lens = lens_for(fov, want_m, got_m);
+                let kept = framing_kept(fov, lens, want_m, got_m);
+                fr.from = fit.from;
+                let clear = clear_part(world, &fr, &bodies, lens);
+                let mut score = clear * 10.0
+                    - yaw.abs() / 90.0
+                    - PULL_COST * 0.5 * (fit.pulled + (1.0 - kept))
+                    - take.cost();
+                if !fit.fits {
+                    score -= NO_FIT_COST;
                 }
-                None if side != last_side => score -= 0.5,
-                None => {}
-            }
-            if best.as_ref().is_none_or(|b| score > b.0) {
-                best = Some((score, side, yaw, fr, fit, clear));
+                if take == Take::Asked {
+                    asked_framed = true;
+                    asked_fits |= fit.fits;
+                }
+                if inside_someone(world, fr.from, &fr.ignore, &bodies) {
+                    score -= 8.0;
+                }
+                match line {
+                    // Crossing the line only when nothing on this side shows them.
+                    Some(k) if k != side => score -= 6.0,
+                    Some(_) => {}
+                    // A new conversation: the side nearest where the camera was.
+                    None if talk => {
+                        if let Some(s) = &f.dir.shot {
+                            score -= s.from.distance(fr.from) * 0.02;
+                        }
+                    }
+                    None if side != last_side => score -= 0.5,
+                    None => {}
+                }
+                if best.as_ref().is_none_or(|b| score > b.score) {
+                    best = Some(Candidate {
+                        score,
+                        side,
+                        yaw,
+                        take,
+                        lens,
+                        fr,
+                        fit,
+                        clear,
+                    });
+                }
             }
         }
     }
-    let Some((_, side, yaw, fr, fit, clear)) = best else {
+    let Some(Candidate {
+        side,
+        yaw,
+        take,
+        lens,
+        mut fr,
+        fit,
+        clear,
+        ..
+    }) = best
+    else {
         // Nobody to film: the player standing.
         if want.idiom != "still" {
             let still = Want {
@@ -1982,7 +2227,7 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         return;
     };
     if talk {
-        if let Some(k) = kept
+        if let Some(k) = line
             && k != side
         {
             f.note(format!(
@@ -2009,6 +2254,45 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
             p.z
         ));
     }
+    // Taken another way than asked: why, in the shot's why and (once a conversation, for
+    // two floors) the log.
+    let mut want = want;
+    if take != Take::Asked {
+        let apart = talk && floors_apart(world, &want, me_e, me);
+        let because = if apart {
+            "on two floors"
+        } else if !asked_framed {
+            "too far apart for over the shoulder"
+        } else if !asked_fits {
+            "no place for the shot asked"
+        } else {
+            "it shows more"
+        };
+        if apart && f.dir.apart.insert(want.run) {
+            f.note(format!(
+                "{} and the player are on two floors: each filmed alone, in their own room",
+                want.with
+            ));
+        } else if !apart && asked_framed && !asked_fits {
+            f.note(format!(
+                "no place for the {} shot{} as asked: taken {} instead",
+                want.idiom,
+                if want.who.is_empty() {
+                    String::new()
+                } else {
+                    format!(" of {}", want.who)
+                },
+                take.words()
+            ));
+        }
+        want.why = format!("{} ({}: {because})", want.why, take.words());
+    }
+    // A camera that would stand where it looks has no way to look: back from there toward
+    // where it was wanted.
+    if fr.from.distance(fr.at) < MIN_LOOK_M {
+        let away = (fr.from - fr.anchor).normalize_or(DVec3::Y);
+        fr.from = fr.at + away * MIN_LOOK_M;
+    }
     f.shots.push(ShotLog {
         t: f.clock,
         part: f.part,
@@ -2021,6 +2305,11 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         at: fr.at.to_array(),
         room: fit.room.clone(),
         pulled: (fit.pulled * 100.0).round() / 100.0,
+        take: take.name(),
+        fov: (lens * 10.0).round() / 10.0,
+        fits: fit.fits,
+        anchor: fr.anchor.to_array(),
+        feet: me.to_array(),
     });
     if f.shots.len() > 2000 {
         f.shots.remove(0);
@@ -2042,7 +2331,31 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         pulled: fit.pulled,
         clear,
         lost: false,
+        take,
+        fov: lens,
+        fits: fit.fits,
+        anchor: fr.anchor,
+        feet: me,
     });
+}
+
+/// One place a shot may be taken from, as [`cut`] scores it.
+struct Candidate {
+    score: f64,
+    side: f64,
+    yaw: f64,
+    take: Take,
+    lens: f64,
+    fr: Frame,
+    fit: Fit,
+    clear: f64,
+}
+
+/// The player and the other one of a conversation `want` stand on two floors ([`FLOORS_M`]).
+fn floors_apart(world: &mut World, want: &Want, me_e: Entity, me: DVec3) -> bool {
+    ent(world, &want.with, me_e)
+        .and_then(|e| stand(world, e))
+        .is_some_and(|o| (me.y - o.y).abs() > FLOORS_M)
 }
 
 /// Within a shot: the camera follows its subject smoothly.
@@ -2065,11 +2378,25 @@ fn follow(world: &mut World, f: &mut Filming, me_e: Entity, me: DVec3, dt: f64) 
             if !crate::camera_fit::still_fits(world, fr.anchor, from, &fit.room, &fr.ignore) {
                 from = fit.from;
             }
+            let at = s.at + (fr.at - s.at) * k;
+            if from.distance(at) < MIN_LOOK_M {
+                from = at + (from - fr.anchor).normalize_or(DVec3::Y) * MIN_LOOK_M;
+            }
+            // The lens as wide as where it stands now needs (moved in as it follows).
+            let lens = lens_for(
+                f64::from(f.film.director.fov),
+                fr.from.distance(fr.at),
+                from.distance(at),
+            );
             if let Some(shot) = f.dir.shot.as_mut() {
                 shot.from = from;
-                shot.at += (fr.at - shot.at) * k;
+                shot.at = at;
                 shot.room = fit.room;
                 shot.pulled = fit.pulled;
+                shot.fits = fit.fits;
+                shot.fov += (lens - shot.fov) * k;
+                shot.anchor = fr.anchor;
+                shot.feet = me;
             }
         }
         None => {
@@ -2098,8 +2425,7 @@ fn check_blocked(world: &mut World, f: &mut Filming, me_e: Entity) {
     fr.from = s.from;
     fr.at = s.at;
     let bodies = bodies(world, me);
-    let fov = f64::from(f.film.director.fov);
-    let clear = clear_part(world, &fr, &bodies, fov);
+    let clear = clear_part(world, &fr, &bodies, s.fov);
     if (clear < 0.5 && clear < s.clear - 0.01)
         || inside_someone(world, fr.from, &fr.ignore, &bodies)
     {
@@ -2118,9 +2444,12 @@ fn place_view(world: &mut World, f: &mut Filming) {
     let Some(s) = &f.dir.shot else {
         return;
     };
+    if s.from.distance(s.at) < 1e-6 {
+        return;
+    }
     let pose = Transform::from_translation(s.from).looking_at(s.at, Vec3::Y);
     let projection = Projection::Perspective {
-        fov_y_deg: f.film.director.fov,
+        fov_y_deg: s.fov as f32,
         near: 0.05,
     };
     match f.view.filter(|v| world.get_entity(*v).is_ok()) {
@@ -2164,28 +2493,41 @@ fn place_view(world: &mut World, f: &mut Filming) {
 
 /// The film as text (the console's `film`).
 pub fn text(s: &Json) -> String {
-    if s["parts"].as_array().is_none_or(Vec::is_empty) {
+    let watching = s["watching"] == json!(true);
+    if s["parts"].as_array().is_none_or(Vec::is_empty) && !watching {
         return "not filming (film <name> [speed]; films are in films/*.film)".into();
     }
     let parts = s["parts"].as_array().map_or(0, Vec::len);
-    let mut out = format!(
-        "{}: {}, part {} of {} ({}), {} shots",
-        s["title"]
-            .as_str()
-            .filter(|t| !t.is_empty())
-            .unwrap_or(s["film"].as_str().unwrap_or("")),
-        if s["playing"] == json!(true) {
-            "filming"
-        } else if s["ended"] == json!(true) {
-            "ended"
-        } else {
-            "stopped"
-        },
-        (s["part"].as_u64().unwrap_or(0) + 1).min(parts as u64),
-        parts,
-        s["quest"].as_str().unwrap_or(""),
-        s["shots"].as_array().map_or(0, Vec::len)
-    );
+    let mut out = if watching {
+        format!(
+            "watching what plays live: {}, {} shots",
+            if s["playing"] == json!(true) {
+                "filming"
+            } else {
+                "stopped"
+            },
+            s["shots"].as_array().map_or(0, Vec::len)
+        )
+    } else {
+        format!(
+            "{}: {}, part {} of {} ({}), {} shots",
+            s["title"]
+                .as_str()
+                .filter(|t| !t.is_empty())
+                .unwrap_or(s["film"].as_str().unwrap_or("")),
+            if s["playing"] == json!(true) {
+                "filming"
+            } else if s["ended"] == json!(true) {
+                "ended"
+            } else {
+                "stopped"
+            },
+            (s["part"].as_u64().unwrap_or(0) + 1).min(parts as u64),
+            parts,
+            s["quest"].as_str().unwrap_or(""),
+            s["shots"].as_array().map_or(0, Vec::len)
+        )
+    };
     if let Some(sh) = s["shot"].as_object() {
         out += &format!(
             "\n  shot: {} on {} ({})",

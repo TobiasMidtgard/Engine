@@ -11784,3 +11784,320 @@ fn a_conversation_in_a_small_room_is_filmed_from_inside_it() {
         crate::film::text(&s)
     );
 }
+
+/// The cellar under the common room of [`two_floors`]: 2.4 m to the common room's floor.
+const CELLAR_LO: DVec3 = DVec3::new(-2.2, -2.7, -2.2);
+const CELLAR_HI: DVec3 = DVec3::new(4.2, -0.3, 2.2);
+
+/// Roofed rooms (name, inside's low and high corners) with solid walls, floor and ceiling round
+/// each 0.3 m thick: in the world's `Indoors` and its physics queries.
+fn boxed_rooms(world: &mut World, rooms: &[(&str, DVec3, DVec3)]) -> Vec<(Entity, DVec3, DVec3)> {
+    use bevy_ecs::system::RunSystemOnce;
+    use engine_world::interior::{Room, RoomBox, gather_indoors_system};
+    let t = 0.3;
+    let mut slabs = Vec::new();
+    for (_, lo, hi) in rooms {
+        let (lo, hi) = (*lo, *hi);
+        slabs.extend([
+            (
+                DVec3::new(lo.x - t, lo.y - t, lo.z - t),
+                DVec3::new(lo.x, hi.y + t, hi.z + t),
+            ),
+            (
+                DVec3::new(hi.x, lo.y - t, lo.z - t),
+                DVec3::new(hi.x + t, hi.y + t, hi.z + t),
+            ),
+            (
+                DVec3::new(lo.x, lo.y - t, lo.z - t),
+                DVec3::new(hi.x, hi.y + t, lo.z),
+            ),
+            (
+                DVec3::new(lo.x, lo.y - t, hi.z),
+                DVec3::new(hi.x, hi.y + t, hi.z + t),
+            ),
+            (
+                DVec3::new(lo.x, lo.y - t, lo.z),
+                DVec3::new(hi.x, lo.y, hi.z),
+            ),
+            (
+                DVec3::new(lo.x, hi.y, lo.z),
+                DVec3::new(hi.x, hi.y + t, hi.z),
+            ),
+        ]);
+    }
+    let boxes: Vec<(Entity, DVec3, DVec3)> = slabs
+        .iter()
+        .enumerate()
+        .map(|(i, (a, b))| (world.spawn(Name::new(format!("Slab {i}"))).id(), *a, *b))
+        .collect();
+    world.insert_resource(PhysicsQueries(Arc::new(Boxes(boxes.clone()))));
+    for (name, lo, hi) in rooms {
+        world.spawn((
+            Transform::default(),
+            GlobalTransform::default(),
+            Room {
+                name: (*name).into(),
+                boxes: vec![RoomBox {
+                    center: ((*lo + *hi) * 0.5).as_vec3(),
+                    half_extents: ((*hi - *lo) * 0.5).as_vec3(),
+                }],
+                ..Default::default()
+            },
+        ));
+    }
+    world.init_resource::<engine_world::Indoors>();
+    world.init_resource::<engine_world::FocusPoints>();
+    world.run_system_once(gather_indoors_system).unwrap();
+    boxes
+}
+
+/// The common room ([`COMMON_LO`]) over its cellar ([`CELLAR_LO`]), "inn.common" and
+/// "inn.cellar", walled.
+fn two_floors(world: &mut World) -> Vec<(Entity, DVec3, DVec3)> {
+    boxed_rooms(
+        world,
+        &[
+            ("inn.common", COMMON_LO, COMMON_HI),
+            ("inn.cellar", CELLAR_LO, CELLAR_HI),
+        ],
+    )
+}
+
+/// `p` is inside the box `lo..hi`, as far in from its walls, floor and ceiling as a camera is
+/// kept.
+fn kept_in(p: DVec3, lo: DVec3, hi: DVec3) -> bool {
+    use crate::camera_fit::{FLOOR_M, SIDE_M, TOP_M};
+    let e = 1e-6;
+    p.x >= lo.x + SIDE_M - e
+        && p.x <= hi.x - SIDE_M + e
+        && p.z >= lo.z + SIDE_M - e
+        && p.z <= hi.z - SIDE_M + e
+        && p.y >= lo.y + FLOOR_M - e
+        && p.y <= hi.y - TOP_M + e
+}
+
+/// A capsule stand-in, as the editor's (centred on its position, 0.9 m over its feet).
+fn stand_in() -> engine_render::MeshRenderer {
+    engine_render::MeshRenderer::new(
+        engine_render::Shape::Capsule {
+            radius: 0.3,
+            height: 1.2,
+            segments: 0,
+        },
+        engine_render::StandardMaterial::default(),
+    )
+}
+
+const STAIRS_YARN: &str = "title: Stairs
+---
+_: Is it dead? I heard the casks go over.
+Player: Dead. Big as a cat, and twice as rude.
+_: Then bring it up here, and mind the third step. It gives.
+Player: Hold the lamp over the hole, would you?
+_: There. Slowly now.
+Player: Coming up.
+===
+";
+
+/// A scene played between two floors (the RPG's film had the player in the cellar under the
+/// bar while the innkeeper spoke, and its two-shot's camera stood where it looked): each of the
+/// two is filmed alone, in their own room, as they speak, seen from the other's side of the
+/// floor (she from below, the player from above); never both in one shot, never over a
+/// shoulder through the floor; every camera has a place that fits; the shot list says how each
+/// was taken, its lens, what it was kept in sight of and where the player's feet were.
+#[test]
+fn a_conversation_between_two_floors_is_filmed_one_at_a_time() {
+    let folder = Folder::new();
+    folder.write("dialogue/shared/stairs.yarn", STAIRS_YARN);
+    let mut app = app_in(&folder.0);
+    two_floors(&mut app.world);
+    // The player at the foot of the cellar steps, she in the common room over them.
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::from_xyz(-1.0, CELLAR_LO.y + 0.9, 0.0),
+        engine_world::Interactor,
+        stand_in(),
+    ));
+    app.world.spawn((
+        Name::new("Keeper"),
+        Transform::from_xyz(1.5, 0.9, 0.5),
+        stand_in(),
+    ));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"watch": true, "director": {"min_shot": 1.0}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    call_api(
+        &mut app.world,
+        "story.scene",
+        json!({"path": "dialogue/shared/stairs", "node": "Stairs", "owner": "Keeper"}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let in_room = |who: &str, from: DVec3| {
+        if who == "Keeper" || who.is_empty() {
+            kept_in(from, COMMON_LO, COMMON_HI)
+        } else {
+            kept_in(from, CELLAR_LO, CELLAR_HI)
+        }
+    };
+    for _ in 0..60 * 40 {
+        app.update_n(1);
+        let f = app.world.resource::<crate::film::Filming>();
+        if let Some(s) = f.shot_now()
+            && matches!(s.idiom, "talk" | "scene")
+        {
+            assert!(
+                in_room(&s.who, DVec3::from_array(s.from)),
+                "the camera on {:?} left their room at {:.1}: {s:?}",
+                s.who,
+                f.clock
+            );
+        }
+        let talking = app
+            .world
+            .get_resource::<crate::story::StoryRuns>()
+            .is_some_and(|r| r.current().is_some());
+        if !talking && f.clock > 3.0 {
+            break;
+        }
+    }
+    let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    let shots: Vec<&Value> = s["shots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["idiom"] == "scene")
+        .collect();
+    assert!(shots.len() >= 4, "{}", crate::film::text(&s));
+    let mut whom = std::collections::HashSet::new();
+    for shot in &shots {
+        // Never both in the shot, nor over a shoulder: each alone.
+        assert_eq!(shot["take"], "single", "{shot:#}");
+        assert_eq!(shot["fits"], true, "{shot:#}");
+        let who = shot["who"].as_str().unwrap();
+        let room = if who == "Keeper" || who.is_empty() {
+            "inn.common"
+        } else {
+            "inn.cellar"
+        };
+        assert_eq!(shot["room"], room, "{shot:#}");
+        let from = DVec3::from_array(serde_json::from_value(shot["from"].clone()).unwrap());
+        let at = DVec3::from_array(serde_json::from_value(shot["at"].clone()).unwrap());
+        assert!(from.distance(at) > 1.0, "{shot:#}");
+        // Seen the way the other sees them: she from below, the player from above.
+        if room == "inn.common" {
+            assert!(from.y < at.y - 0.3, "from below: {shot:#}");
+        } else {
+            assert!(from.y > at.y + 0.3, "from above: {shot:#}");
+        }
+        let feet: [f64; 3] = serde_json::from_value(shot["feet"].clone()).unwrap();
+        assert!((feet[1] - CELLAR_LO.y).abs() < 0.05, "{shot:#}");
+        let anchor: [f64; 3] = serde_json::from_value(shot["anchor"].clone()).unwrap();
+        assert!(
+            in_room(who, DVec3::from_array(anchor) - DVec3::Y * 0.3),
+            "{shot:#}"
+        );
+        assert!(
+            shot["why"].as_str().unwrap().contains("two floors"),
+            "{shot:#}"
+        );
+        let fov = shot["fov"].as_f64().unwrap();
+        assert!((45.0..=crate::film::WIDEST_FOV).contains(&fov), "{shot:#}");
+        whom.insert(room);
+    }
+    assert_eq!(whom.len(), 2, "both filmed: {shots:#?}");
+    let text = crate::film::text(&s);
+    assert!(text.contains("on two floors"), "{text}");
+    assert!(!text.contains("no place fits the camera"), "{text}");
+}
+
+/// A closet, 2 m by 2 m, 2.4 m high.
+const CLOSET_LO: DVec3 = DVec3::new(-1.0, 0.0, -1.0);
+const CLOSET_HI: DVec3 = DVec3::new(1.0, 2.4, 1.0);
+
+/// A conversation in a closet, where a two-shot's camera has nowhere to stand a metre from
+/// the two: it is taken another way that fits (over the shoulder, or of her alone), never only
+/// the nearest place; a camera moved in by the walls takes a wider lens, no wider than
+/// [`crate::film::WIDEST_FOV`].
+#[test]
+fn a_conversation_with_no_room_for_a_two_shot_is_taken_another_way() {
+    let folder = Folder::new();
+    folder.write("dialogue/shared/stairs.yarn", STAIRS_YARN);
+    let mut app = app_in(&folder.0);
+    boxed_rooms(&mut app.world, &[("inn.closet", CLOSET_LO, CLOSET_HI)]);
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::from_xyz(-0.6, 0.9, 0.0),
+        engine_world::Interactor,
+        stand_in(),
+    ));
+    app.world.spawn((
+        Name::new("Keeper"),
+        Transform::from_xyz(0.6, 0.9, 0.0),
+        stand_in(),
+    ));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"watch": true, "director": {"min_shot": 1.0}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    call_api(
+        &mut app.world,
+        "story.scene",
+        json!({"path": "dialogue/shared/stairs", "node": "Stairs", "owner": "Keeper"}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..60 * 40 {
+        app.update_n(1);
+        let f = app.world.resource::<crate::film::Filming>();
+        if let Some(s) = f.shot_now() {
+            assert!(
+                kept_in(DVec3::from_array(s.from), CLOSET_LO, CLOSET_HI),
+                "{s:?}"
+            );
+            assert!(s.fov <= crate::film::WIDEST_FOV + 1e-6, "{s:?}");
+        }
+        let talking = app
+            .world
+            .get_resource::<crate::story::StoryRuns>()
+            .is_some_and(|r| r.current().is_some());
+        if !talking && f.clock > 3.0 {
+            break;
+        }
+    }
+    let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    let text = crate::film::text(&s);
+    let shots = s["shots"].as_array().unwrap();
+    let opening = shots
+        .iter()
+        .find(|x| x["idiom"] == "scene" && x["who"] == "")
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_ne!(opening["take"], "asked", "{opening:#}");
+    assert_eq!(opening["fits"], true, "{opening:#}");
+    assert!(
+        shots.iter().all(|x| x["fits"] == true),
+        "{shots:#?}\n{text}"
+    );
+    assert!(
+        shots.iter().any(|x| x["fov"].as_f64().unwrap() > 50.0),
+        "a wider lens somewhere: {shots:#?}"
+    );
+    assert!(!text.contains("no place fits the camera"), "{text}");
+}
+
+/// The lens a camera moved in takes: as wide as keeps its subject's size, up to the widest.
+#[test]
+fn a_camera_moved_in_takes_a_wider_lens() {
+    use crate::film::{WIDEST_FOV, lens_for};
+    assert_eq!(lens_for(45.0, 4.0, 4.0), 45.0);
+    assert_eq!(lens_for(45.0, 4.0, 5.0), 45.0);
+    let l = lens_for(45.0, 4.0, 3.0);
+    let half = |deg: f64| (deg.to_radians() * 0.5).tan();
+    assert!((3.0 * half(l) - 4.0 * half(45.0)).abs() < 1e-9, "{l}");
+    assert_eq!(lens_for(45.0, 4.0, 1.0), WIDEST_FOV);
+}
