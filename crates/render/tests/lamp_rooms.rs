@@ -78,6 +78,11 @@ fn wall(w: &mut World, at: DVec3, size: [f32; 3]) {
 /// A house at night with a lamp inside and a door in its +z wall, 1 m wide and 2 m tall, seen
 /// from outside.
 fn render(room: Room, name: &str) -> Option<(App, RgbaImage)> {
+    render_lit(room, LAMP, name)
+}
+
+/// [`render`] with the lamp at `lamp`.
+fn render_lit(room: Room, lamp: DVec3, name: &str) -> Option<(App, RgbaImage)> {
     engine_core::log::init("error");
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
@@ -139,7 +144,7 @@ fn render(room: Room, name: &str) -> Option<(App, RgbaImage)> {
     // The house next door, its wall facing this one.
     wall(w, DVec3::new(-4.5, 1.3, 3.0), [0.4, 2.6, 3.0]);
     w.spawn((
-        Transform::from_translation(LAMP),
+        Transform::from_translation(lamp),
         PointLight {
             intensity_lm: 800.0,
             range: 12.0,
@@ -263,4 +268,34 @@ fn a_lamp_in_a_house_lights_the_street_only_through_its_door() {
         shut < door0 * 0.05,
         "a shut door lets the lamp's light out: {shut:.4} against {door0:.4}"
     );
+}
+
+/// A street lamp in front of a house lights the outside of its walls as if the house had no
+/// room: its room keeps out only the light of lamps on the other side of a wall.
+#[test]
+fn a_street_lamp_lights_the_outside_of_a_house() {
+    let street = DVec3::new(0.8, 1.9, 4.0);
+    let Some((app0, img0)) = render_lit(Room::None, street, "street_walls_only") else {
+        return;
+    };
+    // The +z wall's outer face either side of the door, and the ground before it.
+    let spots = [
+        DVec3::new(1.4, 1.2, 2.21),
+        DVec3::new(-1.2, 1.2, 2.21),
+        DVec3::new(1.5, 0.0, 3.5),
+    ];
+    let lit0 = spots.map(|p| luma_at(&app0, &img0, p));
+    drop(app0);
+    for room in [Room::Door(0.0), Room::Portal(0.0)] {
+        let (app, img) = render_lit(room, street, "street_room").expect("rendered once");
+        let lit = spots.map(|p| luma_at(&app, &img, p));
+        drop(app);
+        eprintln!("without the room {lit0:?}, with it {lit:?}");
+        for (a, b) in lit.iter().zip(lit0) {
+            assert!(
+                b > 0.01 && *a > b * 0.95,
+                "the house's room keeps a street lamp off its own walls: {lit:?} against {lit0:?}"
+            );
+        }
+    }
 }
