@@ -1099,12 +1099,7 @@ pub fn parts(key: &str, style: Style, level: i32) -> Vec<Part> {
                 }
             }
         }
-        "chimney" => {
-            let z = 0.48 + 0.12;
-            p.push(wall("Stack", [0.95, 6.4, 0.95], [0.0, 3.2, z], Mat::Stone));
-            p.push(bx("Cap", [1.15, 0.14, 1.15], [0.0, 6.45, z], Mat::Footing));
-            p.push(bx("Flue", [0.5, 0.04, 0.5], [0.0, 6.53, z], Mat::Iron));
-        }
+        "chimney" => p.extend(chimney(6.4)),
         "stairs" => {
             let steps = 12;
             let rise = H / steps as f32;
@@ -1687,6 +1682,26 @@ pub fn parts(key: &str, style: Style, level: i32) -> Vec<Part> {
         _ => {}
     }
     p
+}
+
+/// A chimney stack `height` meters tall against a wall, outside it, with its cap and flue.
+pub fn chimney(height: f32) -> Vec<Part> {
+    let z = 0.48 + 0.12;
+    vec![
+        wall(
+            "Stack",
+            [0.95, height, 0.95],
+            [0.0, height * 0.5, z],
+            Mat::Stone,
+        ),
+        bx(
+            "Cap",
+            [1.15, 0.14, 1.15],
+            [0.0, height + 0.05, z],
+            Mat::Footing,
+        ),
+        bx("Flue", [0.5, 0.04, 0.5], [0.0, height + 0.13, z], Mat::Iron),
+    ]
 }
 
 /// Roof pitch of a roof made to fit, radians (40°: steep enough for rain and snow, and the

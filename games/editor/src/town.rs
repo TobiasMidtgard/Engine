@@ -616,6 +616,32 @@ pub fn roof_building(world: &mut World, editor: &mut Editor, b: Entity) -> usize
             parent: Some(b),
         });
     }
+    // Chimneys rise a metre above the new ridge, so a taller house does not bury them.
+    let top_y = rects
+        .iter()
+        .map(|&(x0, z0, x1, z1)| (x1 - x0 + 1).min(z1 - z0 + 1) as f64 * CELL * 0.5)
+        .fold(0.0, f64::max)
+        * (kit::PITCH as f64).tan()
+        + roof_level as f64 * LEVEL;
+    for p in &placed {
+        if p.piece.key != "chimney" {
+            continue;
+        }
+        let height = (top_y + 1.0 - p.local.translation.y).max(6.4) as f32;
+        commands.push(despawn_piece(world, p.entity));
+        let doc = kit::doc_of(
+            "chimney",
+            Style::Timber,
+            kit::chimney(height),
+            p.local,
+            &|n| surfaces.id_or_default(n),
+        );
+        let e = scene_ops::spawn_doc_tree(world, &doc, Some(b));
+        commands.push(Command::Spawned {
+            saved: scene_ops::save_entity(world, e),
+            parent: Some(b),
+        });
+    }
     commands.extend(sync(world, b));
     let t = editor::now(world);
     let name = scene_ops::label(world, b);
