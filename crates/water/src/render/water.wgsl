@@ -1305,6 +1305,9 @@ const ROLL_GRAIN_M: f32 = 0.006;
 const TRAIL_FOAM: f32 = 0.45;
 const TRAIL_LACE: f32 = 0.2;
 const TRAIL_AIR: f32 = 0.55;
+// Its rafts: how many to a meter, and what share of the foam is left between them.
+const TRAIL_RAFT: f32 = 0.7;
+const TRAIL_BETWEEN: f32 = 0.3;
 // What foam the cells still hold where the trail ends, and where it is whole.
 const TRAIL_FROM: f32 = 0.1;
 const TRAIL_FULL: f32 = 0.4;
@@ -2585,7 +2588,11 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // (The cells' own air is gone in half a second at this depth, and what foam they
         // keep is drawn as a film; how long ago the front passed is read from that foam.)
         let trail = saturate((foam_left - TRAIL_FROM) / (TRAIL_FULL - TRAIL_FROM)) * smoothstep(TRAIL_FROM_M, TRAIL_FULL_M, sw.depth) * sw.w;
-        foam += TRAIL_FOAM * trail * trail + TRAIL_LACE * trail;
+        // (Not a carpet: a little way behind the front it has parted into rafts a stride or
+        // two wide, with the pale water and a web of lace between them.)
+        let parts = fbm2(wp * TRAIL_RAFT + vec2<f32>(time_s() * 0.11, 31.7), 3);
+        let rafts = mix(TRAIL_BETWEEN, 1.0, max(smoothstep(0.42, 0.6, parts), smoothstep(0.25, 0.7, froth.x)));
+        foam += (TRAIL_FOAM * trail * trail + TRAIL_LACE * trail) * rafts;
         bubbles += TRAIL_AIR * trail;
         // (The cloud is no deeper than the water: a hand's depth of run-up over the sand
         // shows the sand through it, however hard it broke on its way in.)
