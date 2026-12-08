@@ -1004,7 +1004,9 @@ pub struct RenderSettings {
     /// opens up as a photographer does over snow, by how far the meter reads above the light
     /// (less while facing the sun, whose glow brightens the sky, not the scene). 0 = off.
     pub bright_scene_exposure: f32,
-    /// 0..1 loss of color in very dark areas (scotopic vision: moonlight looks blue-gray).
+    /// 0..1 loss of color in dark areas as the eye's rods take over (below about 5 cd/m²,
+    /// wholly below 0.005): moonlight looks blue-gray, while firelight, which the rods barely
+    /// see, darkens rather than graying (`scotopic_luminance` in post.wgsl).
     pub night_desaturation: f32,
     /// Local exposure (`crate::local_exposure`): how much of its brightness a bright part of
     /// the picture keeps beyond 2 stops over the middle gray, in stops (1 all of it, off; 0.6

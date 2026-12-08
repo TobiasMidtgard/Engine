@@ -30,6 +30,23 @@ struct PostParams {
 @group(0) @binding(3) var bloom_tex: texture_2d<f32>;
 @group(0) @binding(4) var local_grid: texture_3d<f32>;
 
+// The mesopic range, log10 cd/m^2: rods alone below the first, cones alone above the second
+// (CIE 191:2010: 0.005 to 5 cd/m^2).
+const MESOPIC_LOW_LOG10: f32 = -2.3;
+const MESOPIC_HIGH_LOG10: f32 = 0.7;
+const LOG10_2: f32 = 0.30103;
+
+// Luminance as the rods see it (Larson, Rushmeier and Piatko 1997, from CIE XYZ), scaled so
+// that white daylight keeps its photopic luminance: firelight (1, 0.5, 0.22) reads about a
+// third as bright, a blue-white moonlit sky brighter.
+fn scotopic_luminance(c: vec3<f32>) -> f32 {
+    let x = dot(vec3<f32>(0.4124, 0.3576, 0.1805), c);
+    let y = dot(vec3<f32>(0.2126, 0.7152, 0.0722), c);
+    let z = dot(vec3<f32>(0.0193, 0.1192, 0.9505), c);
+    let v = y * (1.33 * (1.0 + (y + z) / max(x, 1e-9)) - 1.68) / 2.573;
+    return clamp(v, 0.0, 4.0 * y);
+}
+
 fn agx_contrast(x: vec3<f32>) -> vec3<f32> {
     let x2 = x * x;
     let x4 = x2 * x2;
@@ -223,12 +240,17 @@ fn fs_tonemap(in: TonemapOut) -> @location(0) vec4<f32> {
     let bloom = textureSampleLevel(bloom_tex, post_sampler, in.uv, 0.0).rgb * post.params2.w;
     c = mix(c, bloom, post.params2.x);
     c += sun_glare(in.uv, in.sun_visible);
-    // Scotopic (night) vision: below ~1 cd/m^2 color fades toward a blue-gray.
+    // Night vision: as the light falls the rods take over from the cones, from about 5 cd/m^2
+    // down to wholly at 0.005 (CIE 191:2010's mesopic range), read in log luminance. What the
+    // rods see has no color (shown a little blue, as night is) and is as bright as they find
+    // it: the scotopic luminance, which red firelight barely stirs and moonlight's blue-white
+    // does. So a hearth-lit room at night stays warm and darkens where the hearth's light
+    // fades, rather than turning a cold daylight gray, while moonlit grass turns blue-gray.
     let night = post.params3.w;
     if (night > 0.0) {
         let l_abs = luminance(c) / max(post.params3.z, 1e-12);
-        let scotopic = smoothstep(1.0, 0.005, l_abs) * night;
-        c = mix(c, vec3(luminance(c)) * vec3(0.75, 0.9, 1.25), scotopic);
+        let rods = (1.0 - smoothstep(MESOPIC_LOW_LOG10, MESOPIC_HIGH_LOG10, log2(max(l_abs, 1e-9)) * LOG10_2)) * night;
+        c = mix(c, vec3(scotopic_luminance(c)) * vec3(0.75, 0.9, 1.25), rods);
     }
     // White balance: simple warm/cool tint that preserves luminance.
     let wb = post.params3.y;
