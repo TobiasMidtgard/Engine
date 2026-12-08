@@ -101,6 +101,66 @@ fn reflect_scene(start: vec3<f32>, dir: vec3<f32>, steps: i32) -> vec4<f32> {
     return vec4<f32>(0.0);
 }
 
+// Water's own roughness (GGX alpha): calm standing water, a little blurred by ripples.
+const WATER_ALPHA: f32 = 0.03;
+
+// The highlights of the sun (or the moon, whichever is the main light) and the lamps on a
+// puddle's water at camera-relative `rel`, facing `wn`, seen along `view` (radiance, not yet
+// pre-exposed). The reflection carries the sky and the screen; a lamp's or the moon's own
+// glint is too small or off screen for it, and without this a puddle beside a lantern reads as a
+// black hole in the lit wet ground around it.
+fn water_highlights(rel: vec3<f32>, wn: vec3<f32>, view: vec3<f32>, alpha: f32) -> vec3<f32> {
+    let v = -view;
+    let n_dot_v = max(dot(wn, v), 1e-3);
+    let f0 = vec3<f32>(0.02);
+    var out = vec3<f32>(0.0);
+    let l = frame.sun_dir.xyz;
+    let n_dot_l = dot(wn, l);
+    if (n_dot_l > 0.0) {
+        // The sun's disc widens its glint (Karis's sphere lights).
+        let a = saturate(alpha + 0.5 * frame.sun_dir.w);
+        let h = normalize(l + v);
+        let spec = d_ggx(saturate(dot(wn, h)), a) * sq(alpha / a)
+            * v_smith_ggx_correlated(n_dot_v, n_dot_l, a) * f_schlick(f0, saturate(dot(l, h)));
+        let light = frame.sun_color.rgb * sun_transmittance(rel) * cloud_shadow(rel);
+        out += spec * n_dot_l * light * shadow_factor(rel, vec3<f32>(0.0, 1.0, 0.0));
+    }
+    let count = frame.counts.x;
+    let lamps = lamp_mask(rel, count);
+    let here = select(0u, sky_volume_at(rel + vec3<f32>(0.0, 0.05, 0.0)), count > 0u);
+    let noise = select(0.0, frame_noise(pixel_of(rel)), count > 0u);
+    for (var w = 0u; w * 32u < count; w++) {
+        var bits = lamp_word(lamps, w, count);
+        loop {
+            if (bits == 0u) { break; }
+            let i = w * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            let light = point_lights[i];
+            let to_light = light.position_range.xyz - rel;
+            let dist2 = dot(to_light, to_light);
+            let range = light.position_range.w;
+            if (dist2 > range * range) { continue; }
+            let dist = sqrt(dist2);
+            let pl = to_light / max(dist, 1e-4);
+            let nl = dot(wn, pl);
+            if (nl <= 0.0) { continue; }
+            var reach = lamp_reach(lamp_room(light), here, light.position_range.xyz, rel);
+            if (reach <= 0.0) { continue; }
+            reach *= lamp_shadow(light, rel, vec3<f32>(0.0, 1.0, 0.0), noise);
+            if (reach <= 0.0) { continue; }
+            let falloff = reach * sq(saturate(1.0 - sq(dist2 / (range * range))))
+                / max(dist2, sq(light.color_radius.w));
+            // A lamp's flame or globe widens its glint the nearer it is.
+            let a = saturate(alpha + 0.5 * light.color_radius.w / max(dist, 1e-3));
+            let h = normalize(pl + v);
+            let spec = d_ggx(saturate(dot(wn, h)), a) * sq(alpha / a)
+                * v_smith_ggx_correlated(n_dot_v, nl, a) * f_schlick(f0, saturate(dot(pl, h)));
+            out += spec * nl * light.color_radius.rgb * falloff;
+        }
+    }
+    return out;
+}
+
 @vertex
 fn vs_ground(@builtin(vertex_index) i: u32) -> FullscreenOut {
     return fullscreen_vertex(i, 1.0);
@@ -190,7 +250,10 @@ fn fs_ground(in: FullscreenOut) -> @location(0) vec4<f32> {
         }
         // Under the film the ground is soaked dark.
         let under = base * 0.55;
-        let puddle = mix(under, reflection, saturate(fresnel * 1.15));
+        // Rain on the water blurs the glints.
+        let alpha = WATER_ALPHA + 0.15 * length(tilt);
+        let puddle = mix(under, reflection, saturate(fresnel * 1.15))
+            + pre_expose(water_highlights(rel, wn, view, alpha));
         col = mix(col, puddle, water);
     }
 
