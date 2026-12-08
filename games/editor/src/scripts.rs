@@ -13002,6 +13002,198 @@ pub fn sweep_shots(dir: String) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// `editor --headless --size 2560x1440 --shots <dir> --script report`: bug reports that carry
+/// a save (round 36, research §41). In the opening's tavern with the rat job going, a tester
+/// files a report by hand; a live run sent along a way the quest doesn't have (straight from
+/// the job to the rat killed) fails and files its own; its failed move is played again three
+/// times from the story as it was when it began (how often it fails: its repro rate); then the
+/// story moves on, the player walks off, and the tester's report puts both back.
+pub fn report_shots(dir: String) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let dir_path = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir));
+    let root = dir_path.join("scripts");
+    let reports = dir_path.join("reports");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &OPENING_TAVERN);
+            world.resource_mut::<EditorDock>().0 = scene_layout();
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        let _ = call_api(
+            world,
+            "story.report",
+            json!({"dir": reports.to_string_lossy(), "auto": true}),
+        );
+        world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+            for l in ["wait 19", "startquest a_rat_in_the_cellar"] {
+                tab.console_line = l.to_string();
+                crate::story::run_console(world, &mut tab);
+            }
+            tab.scroll_to = Some("reports panel".into());
+        });
+    };
+    let by_hand = |world: &mut World, _: &mut Editor| {
+        if let Err(e) = call_api(
+            world,
+            "story.report",
+            json!({"note": "Test report: the job offered at the counter", "by": "tester"}),
+        ) {
+            engine::core::log::warn!("report shots: {e}");
+        }
+    };
+    let live = |world: &mut World, _: &mut Editor| {
+        if let Err(e) = call_api(
+            world,
+            "story.live",
+            json!({"quest": "a_rat_in_the_cellar", "moves": ["job ➡ killed"],
+                   "restart": false, "speed": 1}),
+        ) {
+            engine::core::log::warn!("report shots: {e}");
+        }
+    };
+    let wide = |_: &mut World| (DVec3::new(-2.2, 3.4, 9.4), DVec3::new(0.6, 0.7, 0.2));
+    let moments = vec![
+        LiveMoment {
+            name: "r36_01_a_live_run_that_fails_files_its_own_report",
+            when: |w| {
+                let filed = w
+                    .get_resource::<engine_script::live::LiveRun>()
+                    .and_then(|r| r.filed.clone());
+                filed.is_some_and(|id| open_report(w, &id))
+            },
+            camera: wide,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r36_02_its_failed_move_played_again_three_times",
+            when: |w| {
+                let (replaying, finished) = w
+                    .get_resource::<engine_script::report::Reports>()
+                    .map(|r| {
+                        (
+                            r.replay.is_some(),
+                            r.finished.as_ref().map(|f| f.id.clone()),
+                        )
+                    })
+                    .unwrap_or_default();
+                if let Some(id) = finished {
+                    return open_report(w, &id);
+                }
+                if !replaying {
+                    let id = w
+                        .get_resource::<engine_script::live::LiveRun>()
+                        .and_then(|r| r.filed.clone());
+                    if let Some(id) = id
+                        && let Err(e) =
+                            call_api(w, "story.report", json!({"replay": id, "times": 3}))
+                    {
+                        engine::core::log::warn!("report shots: {e}");
+                    }
+                }
+                false
+            },
+            camera: wide,
+            layout: scene_layout,
+        },
+        LiveMoment {
+            name: "r36_03_the_testers_report_puts_the_story_back",
+            when: |w| {
+                use std::sync::atomic::{AtomicU32, Ordering};
+                static STEP: AtomicU32 = AtomicU32::new(0);
+                let tester = call_api(w, "story.report", json!({"list": true}))
+                    .ok()
+                    .and_then(|l| {
+                        l["reports"].as_array().and_then(|a| {
+                            a.iter()
+                                .find(|r| r["by"] == "tester")
+                                .and_then(|r| r["id"].as_str().map(String::from))
+                        })
+                    });
+                let Some(id) = tester else {
+                    return false;
+                };
+                match STEP.fetch_add(1, Ordering::Relaxed) {
+                    // The story moves on and the player walks off.
+                    0 => {
+                        w.resource_scope(|w, mut tab: Mut<crate::story::StoryTab>| {
+                            tab.console_line = "setstage a_rat_in_the_cellar cellar".into();
+                            crate::story::run_console(w, &mut tab);
+                        });
+                        if let Some(p) = engine_script::quest_world::player(w)
+                            && let Some(mut t) = w.get_mut::<Transform>(p)
+                        {
+                            t.translation = DVec3::new(4.5, 0.88, 5.5);
+                        }
+                        false
+                    }
+                    1..=20 => false,
+                    21 => {
+                        if let Err(e) =
+                            call_api(w, "story.report", json!({"load": id, "game": false}))
+                        {
+                            engine::core::log::warn!("report shots: {e}");
+                        }
+                        false
+                    }
+                    22..=26 => false,
+                    _ => open_report(w, &id),
+                }
+            },
+            camera: wide,
+            layout: scene_layout,
+        },
+    ];
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "reports panel"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(-2.2, 3.4, 9.4), DVec3::new(0.6, 0.7, 0.2)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(8),
+        Step::Do(Box::new(by_hand)),
+        Step::Wait(6),
+        Step::Do(Box::new(live)),
+    ];
+    for _ in 0..1500 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// Opens report `id` in the Story tab's reports panel (the list read again): true once open.
+fn open_report(world: &mut World, id: &str) -> bool {
+    let Ok(rep) = call_api(world, "story.report", json!({"read": id})) else {
+        return false;
+    };
+    let mut tab = world.resource_mut::<crate::story::StoryTab>();
+    tab.report_open = Some((id.to_string(), rep));
+    tab.reports.1 = 0.0;
+    tab.scroll_to = Some("reports panel".into());
+    true
+}
+
 /// The quest map shots' layout: the Story tab alone.
 fn graph_layout() -> DockState<Tab> {
     DockState::new(vec![Tab::Story, Tab::Scripts])

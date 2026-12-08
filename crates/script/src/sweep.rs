@@ -96,6 +96,8 @@ pub struct WayRun {
     pub made: usize,
     /// The end of the live run's log when it failed.
     pub log: Vec<String>,
+    /// The bug report its failure was filed in (story.report's `auto`).
+    pub report: Option<String>,
 }
 
 /// What a quest's ways covered.
@@ -251,6 +253,7 @@ pub fn start(
                 failure: None,
                 made: 0,
                 log: Vec::new(),
+                report: None,
             });
         }
     }
@@ -379,6 +382,7 @@ fn frame(world: &mut World, sweep: &mut Sweep) {
             let secs = sweep.clock - began;
             let ended = run.ended.clone();
             let failure = run.failure.clone();
+            let filed = run.filed.clone();
             let made = run.next.min(run.moves.len());
             let log: Vec<String> = run
                 .log
@@ -414,6 +418,9 @@ fn frame(world: &mut World, sweep: &mut Sweep) {
             w.secs = secs;
             w.ended = ended;
             w.made = made;
+            if filed.is_some() {
+                w.report = filed;
+            }
             sweep.began = None;
             match failure {
                 None => {

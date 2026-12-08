@@ -3845,6 +3845,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::quest_sight::step(world);
     crate::scenes::step_walks(world);
     crate::live::step(world);
+    crate::report::step(world);
     crate::film::step(world);
     crate::sweep::step(world);
     send_to_journal(world);

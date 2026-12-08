@@ -6929,6 +6929,159 @@ fn the_shipped_quests_play_every_path_in_the_courtyard() {
     assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
 }
 
+const REPORT_QUEST: &str = r#"{"id": "errand", "title": "Errand", "stages": [
+    {"id": "a", "next": [{"to": "b", "when": "$went"}],
+     "objectives": [{"text": "Go", "done_when": "$went"}]},
+    {"id": "b", "complete": true}
+]}"#;
+
+/// A world for bug reports: a quest, a hall, the player standing in it with Wenna near.
+fn report_world() -> (Folder, App, Entity) {
+    let folder = Folder::new();
+    folder.write(
+        "places/inn.places",
+        r#"{"places": [{"id": "hall", "name": "the hall", "kind": "room", "at": [5, 2.5, 5], "radius": 6}]}"#,
+    );
+    folder.write("quests/errand.quest", REPORT_QUEST);
+    let mut app = app_in(&folder.0);
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::from_xyz(5.0, 3.4, 5.0),
+            engine_world::Interactor,
+            engine_world::physics::CharacterController::default(),
+        ))
+        .id();
+    app.world.spawn((
+        Name::new("Wenna"),
+        Transform::from_xyz(7.0, 2.5, 5.0),
+        crate::quest_world::Talk::default(),
+    ));
+    app.update_n(4);
+    let dir = folder.0.join("reports");
+    call_api(
+        &mut app.world,
+        "story.report",
+        json!({"dir": dir.to_string_lossy()}),
+    )
+    .unwrap();
+    (folder, app, player)
+}
+
+/// A bug report says where the player stood (feet on the hall's floor), who was near, the quests
+/// and the conversations, and carries the story's state: loaded back, the quest is at the stage it
+/// was and the player where they stood.
+#[test]
+fn a_bug_report_says_where_and_loads_the_story_back() {
+    let (_folder, mut app, player) = report_world();
+    console(&mut app, "startquest errand");
+    app.update_n(2);
+    let r = call_api(
+        &mut app.world,
+        "story.report",
+        json!({"note": "Wenna looks the wrong way"}),
+    )
+    .unwrap();
+    let id = r["queued"].as_str().unwrap().to_string();
+    assert!(id.ends_with("-wenna-looks-the-wrong-way"), "{id}");
+    app.update_n(1);
+    let rep = call_api(&mut app.world, "story.report", json!({"read": id})).unwrap();
+    assert_eq!(rep["version"], 1, "{rep:#}");
+    assert_eq!(rep["note"], "Wenna looks the wrong way");
+    let feet = rep["where"]["feet"].as_array().unwrap();
+    assert!((feet[1].as_f64().unwrap() - 2.5).abs() < 1e-3, "{rep:#}");
+    assert_eq!(rep["where"]["places"], json!(["hall"]), "{rep:#}");
+    assert_eq!(rep["people"][0]["name"], "Wenna", "{rep:#}");
+    assert!((rep["people"][0]["m"].as_f64().unwrap() - 2.0).abs() < 1e-3);
+    assert!(rep["quests"].to_string().contains("errand"), "{rep:#}");
+    assert!(rep["game_save"].is_null(), "no game save without game.save");
+    let list = call_api(&mut app.world, "story.report", json!({"list": true})).unwrap();
+    assert_eq!(list["reports"][0]["id"], json!(id), "{list:#}");
+    // The story moves on and the player walks off; the report puts both back.
+    console(&mut app, "set went true");
+    app.update_n(4);
+    assert_eq!(quest(&mut app, "errand")["state"], "completed");
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(40.0, 0.9, 0.0);
+    call_api(
+        &mut app.world,
+        "story.report",
+        json!({"load": id, "game": false}),
+    )
+    .unwrap();
+    app.update_n(2);
+    assert_eq!(quest(&mut app, "errand")["state"], "active");
+    let at = app.world.get::<Transform>(player).unwrap().translation;
+    assert!((at - DVec3::new(5.0, 3.4, 5.0)).length() < 1e-6, "{at}");
+}
+
+/// With `auto` on, a live run that fails files its report (with its moves, log and the move it
+/// failed on); the same failure again is counted in it, not filed twice; and the failed move
+/// played again from the story as it was when it began fails the same way each time.
+#[test]
+fn a_failed_live_run_files_a_report_and_its_move_fails_again() {
+    let (_folder, mut app, _player) = report_world();
+    call_api(&mut app.world, "story.report", json!({"auto": true})).unwrap();
+    let play = |app: &mut App| {
+        call_api(
+            &mut app.world,
+            "story.live",
+            json!({"quest": "errand", "moves": ["a ➡ nowhere"], "speed": 1}),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        for _ in 0..300 {
+            app.update_n(1);
+            let s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+            if s["playing"] != json!(true) {
+                return s;
+            }
+        }
+        panic!("the live run never stopped");
+    };
+    let s = play(&mut app);
+    assert!(s["failure"].is_object(), "{s:#}");
+    app.update_n(1);
+    let list = call_api(&mut app.world, "story.report", json!({"list": true})).unwrap();
+    let reports = list["reports"].as_array().unwrap();
+    assert_eq!(reports.len(), 1, "{list:#}");
+    let id = reports[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(reports[0]["move"], "a ➡ nowhere", "{list:#}");
+    let rep = call_api(&mut app.world, "story.report", json!({"read": id})).unwrap();
+    assert_eq!(rep["by"], "live");
+    assert_eq!(rep["live"]["failure"]["kind"], "story", "{rep:#}");
+    assert!(
+        rep["live"]["log"].to_string().contains("isn't open now"),
+        "{rep:#}"
+    );
+    // Again: the same report, seen twice.
+    play(&mut app);
+    app.update_n(1);
+    let list = call_api(&mut app.world, "story.report", json!({"list": true})).unwrap();
+    assert_eq!(list["reports"].as_array().unwrap().len(), 1, "{list:#}");
+    assert_eq!(list["reports"][0]["seen"], 2, "{list:#}");
+    // Its failed move, twice more: it fails the same way both times.
+    call_api(
+        &mut app.world,
+        "story.report",
+        json!({"replay": id, "times": 2}),
+    )
+    .unwrap();
+    for _ in 0..900 {
+        app.update_n(1);
+        let s = call_api(&mut app.world, "story.report", json!({})).unwrap();
+        if s["finished"].is_object() {
+            assert_eq!(s["finished"]["reproduced"], 2, "{s:#}");
+            assert_eq!(s["finished"]["of"], 2, "{s:#}");
+            assert!(s["said"].to_string().contains("reproduced 2 of 2"), "{s:#}");
+            // Replays don't file reports of their own.
+            let list = call_api(&mut app.world, "story.report", json!({"list": true})).unwrap();
+            assert_eq!(list["reports"][0]["seen"], 2, "{list:#}");
+            return;
+        }
+    }
+    panic!("the replay never finished");
+}
+
 /// Put somewhere, people stand there: a body with a character controller (the game's player)
 /// is centred on its position, so its feet go on the place's floor, not its middle (the RPG's
 /// film fell through the tavern's upper floor); someone moved beside a person stands on the
@@ -8377,6 +8530,75 @@ fn a_quest_plays_live_walking_talking_and_picking_what_it_needs() {
             .contains("\"paid ➡ done (objectives done)\" isn't open now"),
         "{s:#}"
     );
+}
+
+/// A game that stops its world's time while a conversation is on screen (the RPG's is modal,
+/// and it stops time under a modal screen): the live run still reads the lines and picks the
+/// options, as a player does in real time, instead of waiting on a clock that stands still.
+#[test]
+fn a_live_run_talks_on_while_the_game_stops_time_for_the_conversation() {
+    let folder = Folder::new();
+    folder.write("quests/chores.quest", CHORES_QUEST);
+    folder.write("dialogue/shared/talk.yarn", CHORES_TALK);
+    let mut app = app_in(&folder.0);
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.world.spawn((
+        Name::new("Keeper"),
+        Transform::from_xyz(6.0, 0.0, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+    ));
+    app.world
+        .spawn((Name::new("Lantern"), Transform::from_xyz(6.0, 0.0, 8.0)));
+    app.world
+        .spawn((Name::new("Rat"), Transform::from_xyz(-4.0, 0.0, 8.0)));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.live",
+        json!({"quest": "chores", "way": 0}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let mut stopped_frames = 0;
+    for frame in 0.. {
+        // As the RPG's menu pause: no world time while a talk is open.
+        let talking = app
+            .world
+            .resource::<crate::story::StoryRuns>()
+            .runs
+            .iter()
+            .any(|r| !r.done && !r.bark && !r.scene);
+        app.world
+            .resource_mut::<Time>()
+            .set_base_scale(if talking { 0.0 } else { 1.0 });
+        if talking {
+            stopped_frames += 1;
+        }
+        app.update_n(1);
+        let s = call_api(&mut app.world, "story.live", json!({})).unwrap();
+        if s["playing"] != json!(true) {
+            assert!(s["failure"].is_null(), "{s:#}");
+            assert_eq!(s["ended"], "completed", "{s:#}");
+            break;
+        }
+        assert!(frame < 30 * 240, "{s:#}");
+    }
+    assert!(
+        stopped_frames > 30,
+        "the talks stopped time for {stopped_frames} frames"
+    );
+    assert_eq!(quest(&mut app, "chores")["state"], "completed");
+    let log = live_log(&mut app);
+    let has = |want: &str| log.iter().any(|l| l.contains(want));
+    assert!(has("pick “I'll see to it.”"), "{log:#?}");
+    assert!(has("pick “The rat's dead.”"), "{log:#?}");
+    assert!(!has("stood still"), "{log:#?}");
 }
 
 /// A body whose health something owns (NPC AI's animals and people): the live player kills it

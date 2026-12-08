@@ -180,6 +180,11 @@ pub struct StoryTab {
     pub new_lang: String,
     strings: Option<(String, Value, HashMap<String, Value>, f64)>,
     language: Option<(Value, f64)>,
+    /// 🐞 Bug reports: the list (story.report's, newest first) and when it was read, the note
+    /// being typed, and the report opened (its report.json).
+    pub reports: (Vec<Value>, f64),
+    pub report_note: String,
+    pub report_open: Option<(String, Value)>,
     /// 🎬 Films: how fast a film plays, whether the scene view watches through its camera,
     /// and the film files (read again every few seconds).
     pub film_speed: f64,
@@ -238,6 +243,9 @@ impl Default for StoryTab {
             new_lang: String::new(),
             strings: None,
             language: None,
+            reports: (Vec::new(), 0.0),
+            report_note: String::new(),
+            report_open: None,
             film_speed: 1.0,
             film_watch: true,
             films: (Vec::new(), 0.0),
@@ -2616,6 +2624,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     if !swept {
         sweep_panel(ui, world, tab, playing);
     }
+    reports_panel(ui, world, tab, playing);
     quests(ui, world, tab, playing);
     ui.add_space(8.0);
     story_console(ui, world, tab, playing);
@@ -3699,6 +3708,327 @@ fn sweep_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing
 /// §37): its quests live one after the other as they chain, the shot being taken and why, the
 /// shot list as a strip coloured by idiom (hover for each shot), its cues and log. 🎥 Watch
 /// keeps the scene view on the film's camera while it plays.
+/// 🐞 Bug reports (story.report): file one with a note (where the player is, who is near, the
+/// clock, quests, conversations, a live run's log, a screenshot, the game's save and the
+/// story's), or have a live run that fails file one; the reports filed, newest first: open one
+/// (where it was, who was near, the run's last steps), load it (the game as it was), and play its
+/// failed move again three times to see how often it fails.
+fn reports_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: bool) {
+    let now = editor::now(world);
+    if now >= tab.reports.1 {
+        let list = call_api(world, "story.report", json!({"list": true}))
+            .ok()
+            .and_then(|r| r["reports"].as_array().cloned())
+            .unwrap_or_default();
+        tab.reports = (list, now + 1.0);
+    }
+    let status = call_api(world, "story.report", json!({})).unwrap_or_default();
+    heading(ui, "🐞 Bug reports");
+    let mut ask: Option<Value> = None;
+    let replaying = status["replay"].is_object();
+    let finished = status["finished"].clone();
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1e, 0x18, 0x18))
+        .stroke(egui::Stroke::new(
+            1.0,
+            if replaying {
+                NOW
+            } else {
+                Color32::from_rgb(0x46, 0x34, 0x34)
+            },
+        ))
+        .corner_radius(4.0)
+        .inner_margin(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let w = (ui.available_width() - 120.0).max(80.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut tab.report_note)
+                        .hint_text("What went wrong?")
+                        .desired_width(w),
+                );
+                let b = ui
+                    .add_enabled(
+                        playing,
+                        egui::Button::new(RichText::new("🐞 File a report").small()),
+                    )
+                    .on_hover_text(
+                        "Where you stand and look, who is near, the clock, the quests, the \
+                         conversations, the last events and errors, a live run's log, a \
+                         screenshot, the game's save and the story's",
+                    )
+                    .on_disabled_hover_text("Press ▶ Play first: a report is of the game");
+                if b.clicked() {
+                    let note = if tab.report_note.trim().is_empty() {
+                        "A bug".to_string()
+                    } else {
+                        tab.report_note.trim().to_string()
+                    };
+                    ask = Some(json!({"note": note}));
+                    tab.report_note.clear();
+                    tab.reports.1 = 0.0;
+                }
+            });
+            let mut auto = status["auto"] == json!(true);
+            if ui
+                .checkbox(
+                    &mut auto,
+                    RichText::new("File one when a live run fails").small(),
+                )
+                .on_hover_text(
+                    "A sweep's failing way or a film's stuck part files its own report (each \
+                     failure once; again: seen again)",
+                )
+                .changed()
+            {
+                ask = Some(json!({"auto": auto}));
+            }
+            ui.label(theme::dim(format!(
+                "Into {}/<when>-<what>/",
+                status["dir"].as_str().unwrap_or("reports")
+            )));
+            if let Some(r) = status["replay"].as_object() {
+                let n = r.get("tries").and_then(Value::as_array).map_or(0, Vec::len);
+                ui.label(
+                    RichText::new(format!(
+                        "🔁 {}: try {} of {}, the move \"{}\"",
+                        r.get("id").and_then(Value::as_str).unwrap_or(""),
+                        n + 1,
+                        r.get("times").and_then(Value::as_u64).unwrap_or(0),
+                        r.get("move").and_then(Value::as_str).unwrap_or("")
+                    ))
+                    .small()
+                    .color(NOW),
+                );
+            } else if finished.is_object() {
+                let (k, of) = (
+                    finished["reproduced"].as_u64().unwrap_or(0),
+                    finished["of"].as_u64().unwrap_or(0),
+                );
+                ui.label(
+                    RichText::new(format!(
+                        "🔁 {}: failed again the same way {k} of {of} times",
+                        finished["id"].as_str().unwrap_or("")
+                    ))
+                    .small()
+                    .strong()
+                    .color(if k > 0 { ERROR } else { ODDS_GOOD }),
+                )
+                .on_hover_text(if k == of {
+                    "It fails every time: a bug to fix, not chance"
+                } else if k > 0 {
+                    "It fails some of the time: something in the world decides it"
+                } else {
+                    "It didn't fail again from the move's start"
+                });
+            }
+            if tab.reports.0.is_empty() {
+                ui.label(theme::dim("No reports yet."));
+            }
+            let open_id = tab.report_open.as_ref().map(|o| o.0.clone());
+            let shown: Vec<Value> = tab.reports.0.iter().take(8).cloned().collect();
+            for r in &shown {
+                let id = r["id"].as_str().unwrap_or("").to_string();
+                let failed = r["failure"].is_object();
+                let open = open_id.as_deref() == Some(id.as_str());
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(0x26, 0x1e, 0x1e))
+                    .stroke(egui::Stroke::new(
+                        1.0,
+                        if open {
+                            PICKED
+                        } else if failed {
+                            CARD_FAIL
+                        } else {
+                            Color32::from_rgb(0x3a, 0x30, 0x30)
+                        },
+                    ))
+                    .corner_radius(3.0)
+                    .inner_margin(4.0)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let title = ui.add(
+                            egui::Label::new(
+                                RichText::new(r["note"].as_str().unwrap_or("A bug"))
+                                    .small()
+                                    .strong()
+                                    .color(if failed { ERROR } else { theme::TEXT }),
+                            )
+                            .sense(egui::Sense::click()),
+                        );
+                        if title
+                            .on_hover_text("Open: where it was, who was near, the last steps")
+                            .clicked()
+                        {
+                            tab.report_open = if open {
+                                None
+                            } else {
+                                call_api(world, "story.report", json!({"read": id}))
+                                    .ok()
+                                    .map(|j| (id.clone(), j))
+                            };
+                        }
+                        let mut bits = vec![id.clone()];
+                        if let Some(p) = r["where"].as_array().filter(|p| !p.is_empty()) {
+                            bits.push(format!(
+                                "in {}",
+                                p.iter()
+                                    .filter_map(Value::as_str)
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            ));
+                        }
+                        if let Some(n) = r["seen"].as_u64().filter(|n| *n > 1) {
+                            bits.push(format!("seen {n}×"));
+                        }
+                        if r["game_save"].is_string() {
+                            bits.push("💾 the game's save".into());
+                        }
+                        if r["screenshot"].is_string() {
+                            bits.push("📷".into());
+                        }
+                        ui.label(theme::dim(bits.join(" · ")));
+                        ui.horizontal_wrapped(|ui| {
+                            let b = ui
+                                .add_enabled(
+                                    playing,
+                                    egui::Button::new(RichText::new("⏮ Load").small()),
+                                )
+                                .on_hover_text(
+                                    "Put the game back as it was: its save (else the story's), \
+                                     you where you stood",
+                                )
+                                .on_disabled_hover_text("Press ▶ Play first");
+                            if b.clicked() {
+                                ask = Some(json!({"load": id}));
+                            }
+                            if r["quest"].is_string() {
+                                let b = ui
+                                    .add_enabled(
+                                        playing && !replaying,
+                                        egui::Button::new(RichText::new("🔁 Again ×3").small()),
+                                    )
+                                    .on_hover_text(format!(
+                                        "Play the move \"{}\" of {} again three times from the \
+                                         story as it was when it began: how often it fails",
+                                        r["move"].as_str().unwrap_or(""),
+                                        r["quest"].as_str().unwrap_or("")
+                                    ))
+                                    .on_disabled_hover_text("Press ▶ Play first");
+                                if b.clicked() {
+                                    ask = Some(json!({"replay": id, "times": 3}));
+                                }
+                            }
+                        });
+                        if open && let Some((_, rep)) = &tab.report_open {
+                            report_details(ui, rep);
+                        }
+                    });
+            }
+        });
+    if tab.scroll_to.as_deref() == Some("reports panel") {
+        panel.response.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    if let Some(a) = ask {
+        let _ = call_api(world, "story.report", a);
+        tab.reports.1 = 0.0;
+    }
+}
+
+/// An opened report: where the player stood and looked, who was near, the clock, the live
+/// run's failure and last steps, the last events.
+fn report_details(ui: &mut egui::Ui, rep: &Value) {
+    let w = &rep["where"];
+    let xyz = |v: &Value| -> String {
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|x| format!("{:.1}", x.as_f64().unwrap_or(0.0)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_else(|| "?".into())
+    };
+    ui.add_space(2.0);
+    ui.label(
+        RichText::new(format!(
+            "📍 feet ({}){}",
+            xyz(&w["feet"]),
+            rep["clock"]["hour"]
+                .as_f64()
+                .map(|h| format!(
+                    " · {:02}:{:02} day {}",
+                    h.floor() as u32,
+                    ((h - h.floor()) * 60.0) as u32,
+                    rep["clock"]["day"]
+                ))
+                .unwrap_or_default()
+        ))
+        .small()
+        .color(theme::TEXT),
+    );
+    if w["camera"].is_object() {
+        ui.label(theme::dim(format!(
+            "🎥 camera ({}) looking ({})",
+            xyz(&w["camera"]["at"]),
+            xyz(&w["camera"]["looking"])
+        )));
+    }
+    if let Some(people) = rep["people"].as_array().filter(|p| !p.is_empty()) {
+        let list: Vec<String> = people
+            .iter()
+            .take(6)
+            .map(|p| {
+                format!(
+                    "{} {:.1} m (y {:.1})",
+                    p["name"].as_str().unwrap_or("?"),
+                    p["m"].as_f64().unwrap_or(0.0),
+                    p["feet"][1].as_f64().unwrap_or(0.0)
+                )
+            })
+            .collect();
+        ui.label(theme::dim(format!("👥 {}", list.join(" · "))));
+    }
+    let live = &rep["live"];
+    if live.is_object() {
+        if let Some(why) = live["failure"]["why"].as_str() {
+            ui.label(
+                RichText::new(format!(
+                    "✖ {} on \"{}\": {why}",
+                    live["failure"]["kind"].as_str().unwrap_or(""),
+                    live["failed_move"].as_str().unwrap_or("")
+                ))
+                .small()
+                .color(ERROR),
+            );
+        }
+        if let Some(log) = live["log"].as_array() {
+            let n = log.len().saturating_sub(6);
+            for l in &log[n..] {
+                ui.label(
+                    RichText::new(format!(
+                        "{:>6.1}  {}: {}",
+                        l["t"].as_f64().unwrap_or(0.0),
+                        l["kind"].as_str().unwrap_or(""),
+                        l["text"].as_str().unwrap_or("")
+                    ))
+                    .small()
+                    .monospace()
+                    .color(COMMENT),
+                );
+            }
+        }
+    }
+    if let Some(ev) = rep["events"].as_array().filter(|e| !e.is_empty()) {
+        let n = ev.len().saturating_sub(3);
+        for e in &ev[n..] {
+            ui.label(theme::dim(format!("· {}", e.as_str().unwrap_or(""))));
+        }
+    }
+}
+
 fn film_panel(
     ui: &mut egui::Ui,
     world: &mut World,

@@ -368,6 +368,7 @@ pub mod quest_errands;
 pub mod quest_play;
 pub mod quest_sight;
 pub mod quest_world;
+pub mod report;
 pub mod rewind;
 mod runtime;
 pub mod scenes;
@@ -709,6 +710,7 @@ impl Plugin for ScriptPlugin {
         film::register(app);
         sweep::register(app);
         translate::register(app);
+        report::register(app);
         loose_ends::register(app);
     }
 }

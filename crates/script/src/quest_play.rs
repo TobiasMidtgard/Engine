@@ -1098,7 +1098,8 @@ places, visit <place>, talk <entity>, events. Talk: walk <file> [node] (every wa
 lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends). \
 Language: lang [code|qps|written] (the language the game shows: a table's, the pseudo-language, \
 or as written), strings [lang] [write] (how far a language's table is; write: as it should be \
-now).";
+now). Bugs: report <note> (a report with the game's save), reports, report load <id> [story], \
+report replay <id> [times] (its failed move again: how often it fails), report auto [off].";
 
 /// story.live's status, for the console.
 fn live_text(s: &Json) -> String {
@@ -1664,6 +1665,7 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
             );
             out
         }
+        "report" | "reports" => crate::report::console(world, &cmd, args)?,
         "strings" => match args.first().copied() {
             None => {
                 let r = call_api(world, "story.strings", json!({}))?;

@@ -178,6 +178,10 @@ pub struct LiveRun {
     pub log: Vec<LiveLog>,
     /// Game seconds since it began.
     pub clock: f64,
+    /// Real seconds since it began: reading and picking in a conversation go by these, as a
+    /// player's do, since a game may stop its world's time while a conversation is on screen
+    /// (the RPG's is modal, and it stops time under a modal screen).
+    pub talk_clock: f64,
     /// What stopped it: (the story, the world or the player; why).
     pub failure: Option<(String, String)>,
     /// How the quest ended ("completed", "failed") or "the way is done".
@@ -214,6 +218,11 @@ pub struct LiveRun {
     /// What a conversation the player is in shows, since when, and whether it was pushed on
     /// (to see one stand still: [`STALL_SECS`]).
     stalls: HashMap<u64, (String, f64, bool)>,
+    /// The story as the move being made began, and where the player stood (a bug report's
+    /// replay starts there).
+    pub move_start: Option<(Json, Option<DVec3>)>,
+    /// The bug report its failure was filed in (crate::report).
+    pub filed: Option<String>,
     /// Who sets which fact, read once when the run begins.
     setters: BTreeMap<String, Vec<(String, u32)>>,
     /// The `.yarn` files read so far.
@@ -517,12 +526,13 @@ pub(crate) fn step(world: &mut World) {
     }
     if run.playing {
         world.insert_resource(LiveDrive::default());
-        let dt = world
+        let (dt, real) = world
             .get_resource::<Time>()
-            .map(|t| t.delta_secs_f64())
-            .unwrap_or(1.0 / 60.0)
-            .min(0.5);
+            .map(|t| (t.delta_secs_f64(), f64::from(t.real_delta_secs())))
+            .unwrap_or((1.0 / 60.0, 1.0 / 60.0));
+        let dt = dt.min(0.5);
         run.clock += dt;
+        run.talk_clock += real.min(0.5);
         frame(world, &mut run, dt);
     }
     world.insert_resource(run);
@@ -700,6 +710,12 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
                 return;
             }
             // Stages with nothing to do pass on by themselves (a frame or two): wait a moment.
+            // The story as the move was to begin, for a bug report's replay of it.
+            if run.unopen_since.is_none() {
+                let at =
+                    player(world).and_then(|p| world.get::<Transform>(p).map(|t| t.translation));
+                run.move_start = Some((crate::quest_play::save_state(world), at));
+            }
             let since = *run.unopen_since.get_or_insert(run.clock);
             if run.clock - since < 3.0 {
                 return;
@@ -715,6 +731,8 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
         };
         run.unopen_since = None;
         run.note("move", label.clone());
+        let at = player(world).and_then(|p| world.get::<Transform>(p).map(|t| t.translation));
+        run.move_start = Some((crate::quest_play::save_state(world), at));
         let before = where_now(world, &quest);
         let steps = plan(world, run, &m.acts);
         run.steps = steps.into();
@@ -836,7 +854,7 @@ fn stalled_talk(world: &mut World, run: &mut LiveRun) -> Option<String> {
         .unwrap_or_default();
     let live: HashSet<u64> = runs.iter().map(|x| x.id).collect();
     run.stalls.retain(|id, _| live.contains(id));
-    let now = run.clock;
+    let now = run.talk_clock;
     let limit = (STALL_SECS / run.speed.max(1.0)).max(10.0);
     for r in runs {
         let key = format!(
@@ -2149,7 +2167,7 @@ fn claim_talk(run: &mut LiveRun, id: u64) {
 
 /// Seconds conversation `id` has waited on `key` (a new key starts the count again).
 fn waited(run: &mut LiveRun, id: u64, key: &str) -> f64 {
-    let now = run.clock;
+    let now = run.talk_clock;
     let e = run
         .timers
         .entry(id)
@@ -2242,9 +2260,9 @@ mod tests {
         };
         let mut ended = None;
         for i in 0..400 {
-            run.clock = f64::from(i) * 0.5;
+            run.talk_clock = f64::from(i) * 0.5;
             if let Some(why) = stalled_talk(&mut world, &mut run) {
-                ended = Some((run.clock, why));
+                ended = Some((run.talk_clock, why));
                 break;
             }
         }
@@ -2273,7 +2291,7 @@ mod tests {
             ..Default::default()
         };
         for i in 0..400 {
-            run.clock = f64::from(i) * 0.5;
+            run.talk_clock = f64::from(i) * 0.5;
             if i % 40 == 0
                 && let Some(r) = world
                     .resource_mut::<StoryRuns>()
