@@ -1,7 +1,7 @@
 // Forest soil and mud: dark humus in clods and crumbs, half-buried pebbles, fallen twigs and
-// decaying leaves, with rain water standing in the low hollows (flat, mirror-smooth, clear over
-// soaked soil) and wet, darker soil around it, drying away from the shore. 1.5 m tile, 6 cm
-// of relief; the refine pass finds the water's edge.
+// decaying leaves, and low hollows where rain water stands once the ground is soaked, with the
+// soil round them wetter the nearer the shore (`Pbr.hollow`; the renderer wets them by the
+// weather). 1.5 m tile, 6 cm of relief; the refine pass finds the water's edge.
 
 const WATER_LEVEL: f32 = 0.016;
 
@@ -174,27 +174,17 @@ fn preset_surface(uv: vec2<f32>, l: Layers, d: Derived) -> Pbr {
         rough = 0.75;
     }
     c *= mix(0.6, 1.0, d.ao);
-    // Wet ground round the water. Soaked soil darkens to about half and loses only a fifth of
-    // its roughness while the water stays in its pores (Lagarde 2013, "Water drop 3b"); only next
-    // to the shore does a film of water stand on it, filling the small bumps, so it turns
-    // smoother and flatter together, toward the water's own mirror. Glossy soil that kept its
-    // bumps caught every lamp and the sky in glints while the water beside it mirrored the
-    // dark: a bright ring round every puddle at night.
-    let film = wet * wet;
-    c *= mix(1.0, 0.5, wet);
-    rough = mix(rough, rough * 0.8, wet);
-    // Standing water: mirror-smooth and flat on top, and clear: its bed is the same soaked
-    // soil, a little darker for the light the water's surface turns back on the way in and
-    // out (Lekner and Dorf 1988). A bed painted near black read as a hole wherever the water
-    // mirrored the dark.
-    c *= mix(1.0, 0.8, water);
-    rough = mix(rough, 0.03, water);
+    // The water and the wet soil round it are the weather's to show (mesh.wgsl, where the
+    // material takes the ground's wetness): the maps hold the soil dry, with the hollows' bed
+    // of settled silt flat and a little smoother, and say in `hollow` where water gathers.
+    rough = mix(rough, 0.8, water);
 
     var s: Pbr;
     s.albedo = c;
     s.roughness = rough;
     s.metallic = 0.0;
     s.ao = 1.0;
-    s.normal = normalize(mix(d.normal, vec3<f32>(0.0, 0.0, 1.0), max(water, film * 0.85)));
+    s.normal = normalize(mix(d.normal, vec3<f32>(0.0, 0.0, 1.0), water * 0.7));
+    s.hollow = max(water, wet * 0.9);
     return s;
 }

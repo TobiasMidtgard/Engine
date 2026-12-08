@@ -37,6 +37,10 @@ struct Pbr {
     metallic: f32,
     ao: f32,             // multiplied with the height-field occlusion
     normal: vec3<f32>,   // tangent-space normal (starts as the derived one)
+    // Where water gathers when the ground is wet: 0 nowhere, up to 0.9 on the soil round a
+    // puddle (nearer is more), 1 the puddle itself. Stored as 1 - hollow in the ORM map's alpha,
+    // which the renderer reads with the ground's wetness (mesh.wgsl); left at 0 by most presets.
+    hollow: f32,
 };
 
 @group(0) @binding(0) var<uniform> gen: GenParams;
@@ -231,7 +235,7 @@ fn cs_surface(@builtin(global_invocation_id) id: vec3<u32>) {
     var s = preset_surface(texel_uv(id.xy), l, d);
     let height = l.a.x / gen.dims.y;
     let ok = finite4(vec4<f32>(s.albedo, s.roughness)) && finite4(vec4<f32>(s.normal, s.metallic))
-        && finite(s.ao) && finite(height) && finite4(l.a) && finite4(l.b) && finite4(da) && finite4(db);
+        && finite(s.ao) && finite(s.hollow) && finite(height) && finite4(l.a) && finite4(l.b) && finite4(da) && finite4(db);
     if (!ok) {
         atomicAdd(&stats[0], 1u);
     }
@@ -241,7 +245,7 @@ fn cs_surface(@builtin(global_invocation_id) id: vec3<u32>) {
     let n = normalize(select(vec3<f32>(0.0, 0.0, 1.0), s.normal, length(s.normal) > 1e-6));
     textureStore(out_albedo, p, vec4<f32>(linear_to_srgb(s.albedo), 1.0));
     textureStore(out_normal, p, vec4<f32>(n * 0.5 + 0.5, 1.0));
-    textureStore(out_orm, p, vec4<f32>(saturate(s.ao * d.ao), clamp(s.roughness, 0.02, 1.0), saturate(s.metallic), 1.0));
+    textureStore(out_orm, p, vec4<f32>(saturate(s.ao * d.ao), clamp(s.roughness, 0.02, 1.0), saturate(s.metallic), 1.0 - saturate(s.hollow)));
     let h01 = saturate(height);
     textureStore(out_height, p, vec4<f32>(h01, h01, h01, 1.0));
 }

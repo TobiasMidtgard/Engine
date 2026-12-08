@@ -851,6 +851,40 @@ fn material_is_thin(flags: u32) -> bool {
     return (flags & MATERIAL_DOUBLE_SIDED) != 0u || (flags & 15u) == 1u;
 }
 
+// Wets a surface: `rain` the rain's wetness on it (0 dry .. 1 soaked), `hollow` where its
+// maps gather water (`Pbr.hollow` in material_gen_main.wgsl: up to 0.9 on the soil round a
+// puddle, 1 the puddle), `soak` the ground's wetness there.
+//
+// Rough, porous surfaces (soil, grass, unsealed stone and wood) soak the water up: they darken
+// to about half and lose only a fifth of their roughness. Smooth, sealed ones (paint, metal,
+// glazed tile, polished stone) take none in and hardly darken, but carry a film of water that
+// makes them nearly mirror-like. Porosity follows roughness (Lagarde 2013, "Water drop 3b:
+// physically based wet surfaces").
+//
+// The soil round a hollow stays damp in dry weather and is the first to soak; next to the
+// water a film fills its small bumps, flattening it toward the water's mirror; and once the
+// ground is soaked water stands in the hollow, mirror-smooth and clear over the soaked bed, a
+// little darker for the light its surface turns back on the way in and out (Lekner and Dorf
+// 1988). A shore of middling roughness takes the lamps' highlights where neither the water nor
+// the soil does, so the shore is the hollow's sharp edge (forest_soil.wgsl).
+fn wet_surface(s: ptr<function, MaterialSample>, rain: f32, hollow: f32, soak: f32) {
+    let band = saturate(min(hollow, 0.9) / 0.9);
+    let soaking = saturate(soak * 2.0);
+    let wet = max(rain, band * mix(0.3, 1.0, soaking));
+    let porosity = smoothstep(0.35, 0.8, (*s).roughness) * (1.0 - (*s).metallic);
+    let darken = mix(mix(0.92, 0.5, porosity), 1.0, (*s).metallic);
+    (*s).albedo *= mix(1.0, darken, wet);
+    let soaked = (*s).roughness * (1.0 - 0.2 * wet * porosity);
+    (*s).roughness = mix(soaked, min(soaked, 0.1), wet * (1.0 - porosity));
+    let standing = smoothstep(0.93, 0.97, hollow) * smoothstep(0.55, 0.85, soak);
+    let film = max(band * band * soaking * 0.85, standing);
+    if (film > 0.0) {
+        (*s).normal = normalize(mix((*s).normal, (*s).smooth_normal, film));
+        (*s).albedo *= mix(1.0, 0.8, standing);
+        (*s).roughness = mix((*s).roughness, 0.045, standing);
+    }
+}
+
 fn evaluate_material(si: SurfaceIn, shadows: bool) -> MaterialSample {
     return evaluate_material_with(si, shadows, false);
 }
@@ -1010,18 +1044,9 @@ fn evaluate_material_with(si: SurfaceIn, shadows: bool, base_only: bool) -> Mate
             out.metallic *= 1.0 - scorch;
             out.subsurface *= 1.0 - scorch;
         }
-        // Rain. Rough, porous surfaces (soil, grass, unsealed stone and wood) soak the water up:
-        // they darken to about half and lose only a fifth of their roughness. Smooth, sealed ones
-        // (paint, metal, glazed tile, polished stone) take none in and hardly darken, but carry
-        // a film of water that makes them nearly mirror-like. Porosity follows roughness
-        // (Lagarde 2013, "Water drop 3b: physically based wet surfaces"); puddles are the
-        // weather's own pass.
-        let wet = ground.x * saturate(n_up * 0.7 + 0.5);
-        let porosity = smoothstep(0.35, 0.8, out.roughness) * (1.0 - out.metallic);
-        let darken = mix(mix(0.92, 0.5, porosity), 1.0, out.metallic);
-        out.albedo *= mix(1.0, darken, wet);
-        let soaked = out.roughness * (1.0 - 0.2 * wet * porosity);
-        out.roughness = mix(soaked, min(soaked, 0.1), wet * (1.0 - porosity));
+        // Rain (`wet_surface`); puddles on open ground are the weather's own pass, those in a
+        // material's hollows fill here as the ground soaks.
+        wet_surface(&out, ground.x * saturate(n_up * 0.7 + 0.5), 1.0 - mr.a, ground.x);
         // Snow settles on top faces.
         let fallen = saturate(ground.z * SURFACE_SNOW_SCALE_M * 10.0);
         let snow_cover = fallen * smoothstep(0.35, 0.8, n_up);
@@ -1070,6 +1095,10 @@ fn evaluate_material_with(si: SurfaceIn, shadows: bool, base_only: bool) -> Mate
         out.albedo = mix(out.albedo, vec3<f32>(0.9, 0.92, 0.95), snow);
         out.roughness = mix(out.roughness, 0.75, snow);
         out.subsurface = mix(out.subsurface, 0.3, snow);
+    } else if (mr.a < 1.0) {
+        // Without the weather, a material's hollows show as its maps were made for: soaked,
+        // with water standing in them.
+        wet_surface(&out, 0.0, 1.0 - mr.a, 1.0);
     }
     return out;
 }

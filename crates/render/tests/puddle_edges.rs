@@ -4,8 +4,9 @@
 //! roughness takes a lamp's highlight at angles where neither the mirror nor the rough soil
 //! shows one, so each puddle near a lamp wore a thin white ring (the RPG's West End lane at
 //! night). The test finds the water with the roughness debug view and compares the brightest
-//! of the shore with the brightest of the soil beyond it. Needs a GPU or lavapipe; passes with
-//! a note when neither is available.
+//! of the shore with the brightest of the soil beyond it. The hollows also fill and dry with
+//! the ground's wetness (`SurfaceLayers`). Needs a GPU or lavapipe; passes with a note when
+//! neither is available.
 
 use std::path::Path;
 
@@ -34,8 +35,8 @@ fn luma(p: &image::Rgba<u8>) -> f32 {
 
 /// A lane of forest soil at night, seen from head height: a lantern carried at hip height
 /// ahead of the camera, a street lamp by a whitewashed house across the lane, and a faint blue
-/// sky fill.
-fn render(name: &str) -> Option<(App, RgbaImage)> {
+/// sky fill. The ground's wetness is `wetness` (0 dry .. 1 soaked).
+fn render(name: &str, wetness: f32) -> Option<(App, RgbaImage)> {
     engine_core::log::init("error");
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
@@ -59,6 +60,17 @@ fn render(name: &str) -> Option<(App, RgbaImage)> {
         s.screen_space_gi = false;
         s.material_texture_size = MAP;
     }
+    app.world.insert_resource(engine_world::SurfaceLayers {
+        grid: engine_world::Grid2::centered(
+            DVec2::ZERO,
+            64.0,
+            1.0,
+            engine_world::SurfaceCell {
+                wetness,
+                ..Default::default()
+            },
+        ),
+    });
     app.world.resource_mut::<FogSettings>().density = 0.0;
     app.world.resource_mut::<Atmosphere>().enabled = false;
     {
@@ -131,6 +143,21 @@ fn capture(app: &mut App, name: &str) -> RgbaImage {
         );
     }
     image::open(&path).expect("png").to_rgba8()
+}
+
+/// The same view in the roughness debug view.
+fn roughness_view(app: &mut App, name: &str) -> RgbaImage {
+    app.world.resource_mut::<RenderSettings>().debug_view = DebugView::Roughness;
+    app.update_n(2);
+    capture(app, &format!("{name}_roughness"))
+}
+
+/// Pixels of the near ground (the lower half) at most `roughness` rough.
+fn smooth_pixels(rough: &RgbaImage, roughness: f32) -> usize {
+    rough
+        .enumerate_pixels()
+        .filter(|(_, y, p)| *y >= H / 2 && linear(p[1]) < roughness)
+        .count()
 }
 
 /// `mask` grown by `r` pixels (a square).
@@ -221,12 +248,10 @@ fn shore(img: &RgbaImage, rough: &RgbaImage, name: &str) -> Shore {
 
 #[test]
 fn puddles_wear_no_bright_ring_under_a_street_lamp() {
-    let Some((mut app, img)) = render("lantern") else {
+    let Some((mut app, img)) = render("lantern", 1.0) else {
         return;
     };
-    app.world.resource_mut::<RenderSettings>().debug_view = DebugView::Roughness;
-    app.update_n(2);
-    let rough = capture(&mut app, "lantern_roughness");
+    let rough = roughness_view(&mut app, "lantern");
     let s = shore(&img, &rough, "lantern");
     eprintln!(
         "{} water px: water mean {:.4}; shore mean {:.4}, 98% {:.4}; beyond mean {:.4}, 98% {:.4}",
@@ -246,4 +271,24 @@ fn puddles_wear_no_bright_ring_under_a_street_lamp() {
         s.water,
         s.beyond
     );
+}
+
+/// The soil's hollows hold water only while the ground is wet: on dry ground they are damp
+/// silt, rough, with no mirror anywhere; soaked, they stand full.
+#[test]
+fn the_soils_puddles_dry_up_with_the_ground() {
+    let Some((mut app, _)) = render("dry", 0.0) else {
+        return;
+    };
+    let dry = smooth_pixels(&roughness_view(&mut app, "dry"), 0.1);
+    let Some((mut app, _)) = render("soaked", 1.0) else {
+        return;
+    };
+    let soaked = smooth_pixels(&roughness_view(&mut app, "soaked"), 0.1);
+    eprintln!("mirror-smooth pixels: dry {dry}, soaked {soaked}");
+    assert!(
+        soaked > 1500,
+        "no water stands on soaked ground ({soaked} pixels)"
+    );
+    assert!(dry < 50, "water stands on dry ground ({dry} pixels)");
 }
