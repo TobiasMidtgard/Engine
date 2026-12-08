@@ -1469,7 +1469,11 @@ const CURL_LIP_FROM: f32 = 0.2;
 const CURL_LIP_FULL: f32 = 0.42;
 const CURL_THROW: f32 = 1.3;
 const CURL_HOLLOW: f32 = 0.25;
-const CURL_TIP: f32 = 0.85;
+const CURL_FALLS: f32 = 0.85;
+// How far the i-th look along a front's line is from the point, m (the last at `CURL_REACH_M`).
+fn curl_look(i: i32) -> f32 {
+    return f32(i) * (0.19 + 0.05 * f32(i));
+}
 fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> Curl {
     var out = Curl(vec3<f32>(0.0), 0.0, 0.0);
     if (sw.w <= 0.0 || sw.depth < TUMBLE_FROM_M) { return out; }
@@ -1484,73 +1488,92 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let sure = length(heading);
     if (sure < 0.5) { return out; }
     let dir = heading / sure;
-    let level = (2.0 * sw.level + xp.level + xm.level + zp.level + zm.level) / 6.0;
-    // Ahead: the foot (the lowest water within reach) and how deep it is there; behind: the
-    // crest. The steepest stretch between two looks is the front's slope.
+    // The water's level along the line the front faces, five looks ahead and five behind:
+    // the foot is the lowest ahead, the crest the highest behind. (Everything below is
+    // worked out from where along this line the point stands, which is the same for every
+    // point of one cut through the front: a slope taken at each point by itself differed
+    // from one point of the mesh to the next and drew the lip as a row of teeth.)
+    var ahead: array<f32, 6>;
+    var back: array<f32, 6>;
+    ahead[0] = sw.level;
+    back[0] = sw.level;
     var low = sw.level;
     var low_depth = sw.depth;
-    var drop = 0.0;
-    var slope = length(grad);
-    var prev = sw.level;
-    var at = 0.0;
-    for (var i = 1; i <= 4; i++) {
-        let d = f32(i) * (0.21 + 0.085 * f32(i));
-        let t = swash_at(rest + dir * d);
-        if (t.w > 0.0) {
-            slope = max(slope, (prev - t.level) / (d - at));
-            prev = t.level;
-            at = d;
-            if (t.level < low) { low = t.level; low_depth = t.depth; }
-            drop += max(sw.level - t.level, 0.0);
-        }
-    }
-    let over = max(level - low - 0.03, 0.0);
-    if (over <= 0.0) { return out; }
     var high = sw.level;
     var high_depth = sw.depth;
-    var white_near = sw.foam;
-    var white_far = 0.0;
-    prev = sw.level;
-    at = 0.0;
-    for (var i = 1; i <= 4; i++) {
-        let d = f32(i) * (0.21 + 0.085 * f32(i));
-        let t = swash_at(rest - dir * d);
-        if (t.w > 0.0) {
-            slope = max(slope, (t.level - prev) / (d - at));
-            prev = t.level;
-            at = d;
-            if (t.level > high) { high = t.level; high_depth = t.depth; }
-            if (i == 1) { white_near = max(white_near, t.foam); }
-            if (i == 2 || i == 3) { white_far += 0.5 * t.foam; }
+    for (var i = 1; i <= 5; i++) {
+        let d = curl_look(i);
+        let f = swash_at(rest + dir * d);
+        ahead[i] = select(ahead[i - 1], f.level, f.w > 0.0);
+        if (f.w > 0.0 && f.level < low) { low = f.level; low_depth = f.depth; }
+        let r = swash_at(rest - dir * d);
+        back[i] = select(back[i - 1], r.level, r.w > 0.0);
+        if (r.w > 0.0 && r.level > high) { high = r.level; high_depth = r.depth; }
+    }
+    let whole = high - low;
+    let tall = smoothstep(TUMBLE_TALL_FROM_M, TUMBLE_TALL_FULL_M, min(whole, (high_depth - low_depth) * 1.2));
+    if (tall <= 0.0) { return out; }
+    // Where along the line the face ends at the foot (`to_foot`), where it begins under the
+    // crest if the point is behind that (`to_edge`), and how far behind the point the crest
+    // is if the point is on the face (`to_crest`): the face is what lies between an eighth
+    // of the front's height over the foot and an eighth under the crest.
+    let foot = low + 0.12 * whole;
+    let top = high - 0.12 * whole;
+    var to_foot = select(CURL_REACH_M, 0.0, sw.level <= foot);
+    var to_edge = 0.0;
+    var to_crest = select(CURL_REACH_M, 0.0, sw.level >= top);
+    var found = vec3<bool>((sw.level <= foot), (sw.level < top), (sw.level >= top));
+    for (var i = 1; i <= 5; i++) {
+        let d0 = curl_look(i - 1);
+        let d1 = curl_look(i);
+        if (!found.x && ahead[i] <= foot) {
+            to_foot = mix(d0, d1, saturate((ahead[i - 1] - foot) / max(ahead[i - 1] - ahead[i], 1e-4)));
+            found.x = true;
+        }
+        if (!found.y && ahead[i] < top) {
+            to_edge = mix(d0, d1, saturate((ahead[i - 1] - top) / max(ahead[i - 1] - ahead[i], 1e-4)));
+            found.y = true;
+        }
+        if (!found.z && back[i] >= top) {
+            to_crest = mix(d0, d1, saturate((top - back[i - 1]) / max(back[i] - back[i - 1], 1e-4)));
+            found.z = true;
         }
     }
-    let whole = max(high - low, over);
-    let tall = smoothstep(TUMBLE_TALL_FROM_M, TUMBLE_TALL_FULL_M, min(whole, (high_depth - low_depth) * 1.2));
-    let unbroken = 1.0 - smoothstep(0.3, 0.7, 1.2 * white_far);
+    if (!found.x) { return out; }
+    let long = max(to_foot - to_edge, 0.0) + to_crest;
+    let slope = 0.76 * whole / max(long, 0.08);
     let stand = smoothstep(CURL_FROM_SLOPE, CURL_FULL_SLOPE, slope);
-    let live = tall * unbroken * stand;
-    if (live <= 0.0) { return out; }
-    let s = saturate(over / whole);
-    let front = saturate(drop / (4.0 * max(sw.level - low, 1e-3)) * 1.6);
+    if (stand <= 0.0) { return out; }
+    // How long ago it broke: the white the cells have left half a meter and a meter behind
+    // the crest (it stays about where it was made, and the front runs on from it).
+    let crest_at = rest + dir * (to_edge - to_crest);
+    let wa = swash_at(crest_at - dir * 0.45);
+    let wb = swash_at(crest_at - dir * 0.9);
+    let age = 0.6 * (wa.foam * wa.w + wb.foam * wb.w);
     // The lip goes over here sooner, there later (sections of a crest a few strides long).
     let t = time_s();
     let uneven = value_noise2(wp * 0.45 + vec2<f32>(t * 0.2, 7.3)) - 0.5;
     let thrown = smoothstep(CURL_LIP_FROM, CURL_LIP_FULL, slope + 0.1 * uneven);
-    let fallen = smoothstep(0.08, 0.5, white_near * 1.2 + froth_at(rest).y + 0.15 * uneven) * thrown;
-    // The face stood up: each point moved toward the foot by a share of how far behind it
-    // the cells have it (its height over the foot, over the front's slope).
-    let behind = min(whole / max(slope, 0.05), CURL_REACH_M) * pow(s, 1.2);
-    var along = CURL_STANDS * stand * behind * far;
-    var lift = CURL_PEAK * stand * whole * s * s * s * far;
-    // The lip: thrown from just under the crest, the face under it drawn back.
-    let tip = smoothstep(0.4, CURL_TIP, s) * (1.0 - 0.5 * smoothstep(CURL_TIP, 1.0, s));
+    let fallen = smoothstep(0.05, 0.45, age + 0.1 * uneven) * thrown;
+    let live = tall * stand * (1.0 - smoothstep(0.45, 0.75, age + 0.1 * uneven));
+    if (live <= 0.0) { return out; }
+    let s = saturate((sw.level - low) / max(whole, 1e-3));
+    // Behind the crest the back is drawn out to meet what is pushed: the stood-up face
+    // over a meter and a half, the lip's top over a stride.
+    let eased = 1.0 - smoothstep(0.0, 1.5, to_edge);
+    let near = 1.0 - smoothstep(0.0, 0.6, to_edge);
+    // The face stood up: each point moved a share of the way to the foot.
+    var along = CURL_STANDS * stand * max(to_foot - to_edge, 0.0) * eased * far;
+    var lift = CURL_PEAK * stand * whole * s * s * s * near * far;
+    // The lip: the crest thrown out ahead, the face under it drawn back, and once it has
+    // broken the crest falling to the foot.
+    let tip = smoothstep(0.35, 1.0, s) * near;
     let belly = smoothstep(0.05, 0.35, s) * (1.0 - smoothstep(0.35, 0.7, s));
     along += (CURL_THROW * (0.5 * thrown + 0.5 * fallen) * tip - CURL_HOLLOW * thrown * belly) * whole * holds;
-    let falls = smoothstep(0.5, CURL_TIP, s) * (1.0 - 0.75 * smoothstep(CURL_TIP, 1.0, s));
-    lift -= fallen * fallen * falls * over * holds;
-    out.push = vec3<f32>(dir.x * along, lift, dir.y * along) * front * live;
-    out.glass = saturate(stand * 2.0) * tall * unbroken * front * smoothstep(0.0, 0.2, s) * far;
-    out.lip = out.glass * smoothstep(0.6, CURL_TIP, s) * (1.0 - smoothstep(0.92, 1.0, s)) * smoothstep(0.2, 0.7, fallen) * holds;
+    lift -= CURL_FALLS * fallen * fallen * tip * (sw.level - low) * holds;
+    out.push = vec3<f32>(dir.x * along, lift, dir.y * along) * live;
+    out.glass = saturate(stand * 2.0) * live / max(stand, 1e-3) * max(smoothstep(0.0, 0.2, s) * (1.0 - smoothstep(0.3, 0.9, to_edge)), 0.0) * far;
+    out.lip = out.glass * smoothstep(0.75, 0.97, s) * (1.0 - smoothstep(0.0, 0.3, to_edge)) * (0.5 * smoothstep(0.3, 1.0, thrown) + 0.5 * fallen) * holds;
     return out;
 }
 
