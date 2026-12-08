@@ -3449,9 +3449,15 @@ fn idiom_name(idiom: &str) -> &'static str {
 
 /// A film as the panel shows it (read once a frame).
 struct FilmState {
+    /// The film file's name ("" an inline film).
+    name: String,
     title: String,
     parts: Vec<(String, String)>,
     part: usize,
+    /// The part it began at.
+    began_at: usize,
+    /// Those before it brought through at once (else left as the story was).
+    caught_up: bool,
     playing: bool,
     ended: bool,
     failure: Option<String>,
@@ -3465,6 +3471,7 @@ struct FilmState {
 impl FilmState {
     fn of(f: &Filming) -> Self {
         Self {
+            name: f.name.clone(),
             title: if f.film.title.is_empty() {
                 f.name.clone()
             } else {
@@ -3477,6 +3484,8 @@ impl FilmState {
                 .map(|p| (p.quest.clone(), p.title.clone()))
                 .collect(),
             part: f.part,
+            began_at: f.began_at,
+            caught_up: f.caught_up,
             playing: f.playing,
             ended: f.ended,
             failure: f.failure.clone(),
@@ -4493,7 +4502,7 @@ fn film_panel(
         return;
     }
     heading(ui, "🎬 Films");
-    let mut start: Option<String> = None;
+    let mut start: Option<(String, usize)> = None;
     let mut stop = false;
     let r = egui::Frame::new()
         .fill(Color32::from_rgb(0x1a, 0x18, 0x22))
@@ -4522,7 +4531,7 @@ fn film_panel(
                         )
                         .on_disabled_hover_text("Press ▶ Play first: a film plays in the game");
                     if b.clicked() {
-                        start = Some(name.clone());
+                        start = Some((name.clone(), 0));
                     }
                 }
                 ui.separator();
@@ -4574,7 +4583,11 @@ fn film_panel(
                 });
             });
             for (i, (quest, title)) in v.parts.iter().enumerate() {
-                let (mark, color) = if i < v.part || v.ended {
+                let (mark, color) = if i < v.began_at && v.caught_up {
+                    ("⏩", theme::TEXT_DIM)
+                } else if i < v.began_at {
+                    ("–", theme::TEXT_DIM)
+                } else if i < v.part || v.ended {
                     ("✔", NOW)
                 } else if i == v.part && v.playing {
                     ("▶", PICKED)
@@ -4584,11 +4597,42 @@ fn film_panel(
                     ("○", theme::TEXT_DIM)
                 };
                 let name = if title.is_empty() { quest } else { title };
-                ui.label(
-                    RichText::new(format!("{mark} {name}  ({quest})"))
-                        .small()
-                        .color(color),
-                );
+                ui.horizontal(|ui| {
+                    let l = ui.label(
+                        RichText::new(format!("{mark} {name}  ({quest})"))
+                            .small()
+                            .color(color),
+                    );
+                    if i < v.began_at && v.caught_up {
+                        l.on_hover_text(
+                            "Brought through at once before filming began, its film way \
+                             played as the planner plays it (what came of it kept)",
+                        );
+                    } else if i < v.began_at {
+                        l.on_hover_text("Not filmed, and left as the story had it");
+                    }
+                    if i > 0 && !v.name.is_empty() {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let b = ui
+                                .add_enabled(
+                                    playing,
+                                    egui::Button::new(RichText::new("⏩ from here").small())
+                                        .small(),
+                                )
+                                .on_hover_text(
+                                    "Film from this part: the parts before it are brought \
+                                     through their ways at once first, so it plays as they \
+                                     leave the story",
+                                )
+                                .on_disabled_hover_text(
+                                    "Press ▶ Play first: a film plays in the game",
+                                );
+                            if b.clicked() {
+                                start = Some((v.name.clone(), i));
+                            }
+                        });
+                    }
+                });
             }
             if let Some(s) = &v.shot {
                 ui.label(
@@ -4729,12 +4773,19 @@ fn film_panel(
         r.response.scroll_to_me(Some(egui::Align::TOP));
         tab.scroll_to = None;
     }
-    if let Some(name) = start {
+    if let Some((name, from)) = start {
         match call_api(
             world,
             "story.film",
-            json!({"film": name, "speed": tab.film_speed}),
+            json!({"film": name, "speed": tab.film_speed, "from": from}),
         ) {
+            Ok(_) if from > 0 => {
+                tab.toast = Some((
+                    format!("🎬 Filming {name} from part {}", from + 1),
+                    now + 4.0,
+                    false,
+                ))
+            }
             Ok(_) => tab.toast = Some((format!("🎬 Filming {name}"), now + 4.0, false)),
             Err(e) => tab.toast = Some((e, now + 6.0, true)),
         }

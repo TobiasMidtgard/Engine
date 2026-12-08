@@ -12965,6 +12965,151 @@ fn film_valley(world: &mut World, editor: &mut Editor) {
 /// after the other in a miniature valley round the courtyard, and the director picks the
 /// shots; the scene view looks through its camera (🎥 Watch). Shots are taken as the director
 /// takes each kind of shot, and the editor quits after the last, on the film's shot list.
+/// The film's miniature valley round the courtyard, the player at the farm where the wolves
+/// come at dawn (`--script film`, `--script film_from`).
+fn film_scene(world: &mut World, editor: &mut Editor, root: &std::path::Path) {
+    story_courtyard(world, editor, root, &FILM_PLACES);
+    film_valley(world, editor);
+    // The courtyard's lamp post stands in the common room the conversations are filmed in:
+    // over by the wall instead.
+    let lamp: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| n.as_str() == "Lamp post")
+        .map(|(e, _)| e)
+        .collect();
+    for e in lamp {
+        if let Some(mut t) = world.get_mut::<Transform>(e) {
+            t.translation = DVec3::new(6.4, 0.0, -5.2);
+        }
+    }
+    let me = live_player_at(world);
+    let player = engine_script::quest_world::player(world);
+    if let (Some(_), Some(p)) = (me, player)
+        && let Some(mut t) = world.get_mut::<Transform>(p)
+    {
+        t.translation = DVec3::new(-30.0, 0.88, 24.0);
+    }
+}
+
+/// Films the opening at 2× from part `from` (the parts before brought through first when
+/// `catch_up`), on a June evening's clock standing still past the hour the courier comes
+/// (18:00; a clock that doesn't move can't be waited on).
+fn film_go(world: &mut World, from: usize, catch_up: bool) {
+    let sky = world
+        .resource::<TypeRegistry>()
+        .resource("Sky")
+        .map(|r| r.patch);
+    if let Some(patch) = sky {
+        let _ = patch(
+            world,
+            json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
+        );
+    }
+    world.insert_resource(engine::world::GameClock {
+        timescale: 0.0,
+        first_day_of_year: 165.0,
+        ..engine::world::GameClock::at(0, 18.4)
+    });
+    *FILM_FIRST_OTS.lock().unwrap() = None;
+    world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
+        tab.film_watch = true;
+        tab.film_speed = 2.0;
+        tab.scroll_to = Some("film panel".into());
+        let args = json!({"film": "opening", "speed": 2, "from": from, "catch_up": catch_up});
+        if let Err(e) = call_api(world, "story.film", args) {
+            engine::core::log::warn!("film shots: {e}");
+        }
+    });
+}
+
+/// Round 39: the Valley opening filmed from the Bell Road (`--film-from 2` in the RPG). The
+/// rat in the cellar and the wolves at dawn are brought through at once first (`catch_up`), so
+/// the Bell Road plays as the rat leaves the story; without (`catch_up` false, as before) it
+/// plays on a story where the cellar never happened.
+pub fn film_from_shots(dir: String, catch_up: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| film_scene(world, editor, &root)
+    };
+    let go = move |world: &mut World, _: &mut Editor| film_go(world, 2, catch_up);
+    let mut moments = vec![LiveMoment {
+        name: if catch_up {
+            "r39_01_the_parts_before_brought_through"
+        } else {
+            "r39_00_before_the_cellar_never_happened"
+        },
+        // A moment after the Bell Road begins (by itself, or started for the film).
+        when: |w| {
+            w.get_resource::<engine_script::film::Filming>()
+                .is_some_and(|f| {
+                    f.playing
+                        && f.log.iter().any(|(t, l)| {
+                            l.starts_with("part 3: the_bell_road (") && f.clock > t + 1.5
+                        })
+                })
+                && film_shot(w).is_some()
+        },
+        camera: film_pose,
+        layout: story_layout,
+    }];
+    if catch_up {
+        moments.extend([
+            LiveMoment {
+                name: "r39_02_on_the_bell_road",
+                when: |w| {
+                    film_held(w, &["establish"], 1.5)
+                        && film_shot(w).is_some_and(|s| s.who == "halfbell")
+                },
+                camera: film_pose,
+                layout: scene_layout,
+            },
+            LiveMoment {
+                name: "r39_03_at_the_burnt_mill",
+                when: |w| {
+                    film_held(w, &["talk", "scene", "fight", "moment"], 1.2)
+                        && live_player_at(w).is_some_and(|p| p.z < -78.0)
+                },
+                camera: film_pose,
+                layout: scene_layout,
+            },
+            LiveMoment {
+                name: "r39_04_the_shot_list",
+                when: |w| {
+                    w.get_resource::<engine_script::film::Filming>()
+                        .is_some_and(|f| f.ended || f.failure.is_some())
+                },
+                camera: film_pose,
+                layout: story_layout,
+            },
+        ]);
+    }
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "film panel"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(-20.0, 16.0, 46.0), DVec3::new(-38.0, 0.9, 28.0)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+    ];
+    for _ in 0..2400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
 pub fn film_shots(dir: String) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
     let root = std::fs::canonicalize(&dir)
@@ -12972,60 +13117,9 @@ pub fn film_shots(dir: String) -> ShotScript {
         .join("scripts");
     let setup = {
         let root = root.clone();
-        move |world: &mut World, editor: &mut Editor| {
-            story_courtyard(world, editor, &root, &FILM_PLACES);
-            film_valley(world, editor);
-            // The courtyard's lamp post stands in the common room the conversations are
-            // filmed in: over by the wall instead.
-            let lamp: Vec<Entity> = world
-                .query::<(Entity, &Name)>()
-                .iter(world)
-                .filter(|(_, n)| n.as_str() == "Lamp post")
-                .map(|(e, _)| e)
-                .collect();
-            for e in lamp {
-                if let Some(mut t) = world.get_mut::<Transform>(e) {
-                    t.translation = DVec3::new(6.4, 0.0, -5.2);
-                }
-            }
-            // The player starts at the farm, where the wolves come at dawn.
-            let me = live_player_at(world);
-            let player = engine_script::quest_world::player(world);
-            if let (Some(_), Some(p)) = (me, player)
-                && let Some(mut t) = world.get_mut::<Transform>(p)
-            {
-                t.translation = DVec3::new(-30.0, 0.88, 24.0);
-            }
-        }
+        move |world: &mut World, editor: &mut Editor| film_scene(world, editor, &root)
     };
-    let go = |world: &mut World, _: &mut Editor| {
-        let sky = world
-            .resource::<TypeRegistry>()
-            .resource("Sky")
-            .map(|r| r.patch);
-        if let Some(patch) = sky {
-            let _ = patch(
-                world,
-                json!({"hour": 18.4, "day_of_year": 165.0, "hours_per_second": 0.0}),
-            );
-        }
-        // A clock standing still on a June evening, past the hour the courier comes (18:00;
-        // a clock that doesn't move can't be waited on).
-        world.insert_resource(engine::world::GameClock {
-            timescale: 0.0,
-            first_day_of_year: 165.0,
-            ..engine::world::GameClock::at(0, 18.4)
-        });
-        *FILM_FIRST_OTS.lock().unwrap() = None;
-        world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
-            tab.film_watch = true;
-            tab.film_speed = 2.0;
-            tab.scroll_to = Some("film panel".into());
-            if let Err(e) = call_api(world, "story.film", json!({"film": "opening", "speed": 2})) {
-                engine::core::log::warn!("film shots: {e}");
-            }
-        });
-    };
+    let go = |world: &mut World, _: &mut Editor| film_go(world, 0, true);
     let moments = vec![
         LiveMoment {
             name: "r32_01_going_for_a_wolf",
