@@ -666,6 +666,32 @@ pub enum DebugView {
     /// `ClusterLevels`, with tile edges darkened; reddish where a coarser tile stands in for one
     /// still loading. Surfaces without virtual textures are gray.
     VirtualTextures,
+    /// The light alone: meshes and grass shaded as plain mid-gray, not metal, so what color
+    /// and how much light falls where shows without the materials' own (a hearth's warmth
+    /// against an albedo's). Bounce light keeps the scene's real colors; terrain, water and
+    /// foliage keep theirs. `ENGINE_DEBUG_VIEW=lighting` in any game.
+    LightingOnly,
+}
+
+impl DebugView {
+    /// The view named `name` (as `ENGINE_DEBUG_VIEW` takes it): none, normals, cascades, sky,
+    /// ao, reflections, gi, clusters, cluster_levels, virtual_textures or lighting.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name.to_ascii_lowercase().as_str() {
+            "none" | "off" => Self::None,
+            "normals" => Self::Normals,
+            "cascades" => Self::Cascades,
+            "sky" => Self::SkyVisibility,
+            "ao" => Self::AmbientOcclusion,
+            "reflections" => Self::Reflections,
+            "gi" => Self::IndirectLight,
+            "clusters" => Self::Clusters,
+            "cluster_levels" => Self::ClusterLevels,
+            "virtual_textures" => Self::VirtualTextures,
+            "lighting" => Self::LightingOnly,
+            _ => return None,
+        })
+    }
 }
 
 /// Renderer-wide quality and look settings.
@@ -1350,6 +1376,18 @@ pub(crate) fn effective(world: &World) -> RenderSettings {
             (1.0, 1.0)
         };
     }
+    static DEBUG_VIEW: std::sync::OnceLock<Option<DebugView>> = std::sync::OnceLock::new();
+    let view = *DEBUG_VIEW.get_or_init(|| {
+        let name = std::env::var("ENGINE_DEBUG_VIEW").ok()?;
+        let view = DebugView::from_name(&name);
+        if view.is_none() {
+            tracing::warn!("ENGINE_DEBUG_VIEW={name} names no debug view");
+        }
+        view
+    });
+    if let Some(view) = view {
+        s.debug_view = view;
+    }
     static ROOM_DUST: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     if let Some(on) = switch_from_env("ENGINE_ROOM_DUST", &ROOM_DUST) {
         s.room_dust = if on { s.room_dust.max(0.012) } else { 0.0 };
@@ -2022,6 +2060,17 @@ mod pacing_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_views_are_named_as_the_environment_names_them() {
+        assert_eq!(
+            DebugView::from_name("lighting"),
+            Some(DebugView::LightingOnly)
+        );
+        assert_eq!(DebugView::from_name("GI"), Some(DebugView::IndirectLight));
+        assert_eq!(DebugView::from_name("off"), Some(DebugView::None));
+        assert_eq!(DebugView::from_name("albedo"), None);
+    }
 
     #[test]
     fn reflections_take_coarser_detail_and_cheaper_shadows() {

@@ -1134,6 +1134,11 @@ fn scene_fragment(in: VertexOut, front: bool) -> vec4<f32> {
     s.occlusion = m.occlusion;
     s.subsurface = m.subsurface;
     s.smooth_normal = m.smooth_normal;
+    // The light alone (`DebugView::LightingOnly`): a plain mid-gray, not metal.
+    if (frame.counts.z == 10u) {
+        s.albedo = vec3<f32>(0.5);
+        s.metallic = 0.0;
+    }
 
     // Debug views (RenderSettings.debug_view).
     let n = m.normal;

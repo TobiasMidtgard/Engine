@@ -159,8 +159,9 @@ fn fs_main_old(in: GrassOut, @builtin(front_facing) front: bool) -> @location(0)
 }
 
 fn grass_fragment(in: GrassOut, front: bool, own_sun: bool) -> vec4<f32> {
-    let s = grass_surface(in, front);
+    var s = grass_surface(in, front);
     // Debug views (RenderSettings.debug_view), as for meshes.
+    if (frame.counts.z == 10u) { s.albedo = vec3<f32>(0.5); }
     switch frame.counts.z {
         case 1u: { return vec4<f32>(s.normal * 0.5 + 0.5, 1.0); }
         case 3u: { return vec4<f32>(vec3(sky_visibility(in.rel, s.normal)), 1.0); }
