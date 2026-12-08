@@ -4,7 +4,8 @@
 //! `story.play` finds (`through: ["cellar ➡ barrel"]`), or by the n-th way. Each part is played
 //! live ([`crate::live`]), one after the other, the way the quests chain (`start_when`): when a
 //! part's quest is over, the next one is waited for until it starts by itself, and started by
-//! hand if it doesn't.
+//! hand if it doesn't. A part's `from_hour` moves the game's clock on to that hour first when
+//! it is earlier, as a player waiting would (the tavern's people up and about).
 //!
 //! A director picks the shots as it goes, the way the Virtual Cinematographer's idioms do (He,
 //! Cohen and Salesin 1996):
@@ -52,6 +53,8 @@ pub const VIEW_ORDER: i32 = 99;
 const PLAYER: &str = "@player";
 /// Seconds a part waits for its quest to start by itself before it is started.
 const WAIT_START_SECS: f64 = 3.0;
+/// Seconds a part waits after its `from_hour` moved the clock on, for the world to catch up.
+const HOUR_SETTLE_SECS: f64 = 1.0;
 /// A conversation's two-shot, before it goes over the shoulder.
 const OPEN_SECS: f64 = 2.5;
 /// People leaving are watched this long, then let go.
@@ -123,6 +126,11 @@ pub struct PartDef {
     pub way: Option<usize>,
     /// This part's speed (else the film's).
     pub speed: Option<f64>,
+    /// The hour of the day it begins at the earliest (9.5 is half past nine): earlier, the
+    /// game's clock is moved on to it first, as a player waiting, so the people are where
+    /// their day puts them then (the innkeeper up and in the hall, not still in bed). Only
+    /// for up to 12 hours ahead; without a game clock, nothing.
+    pub from_hour: Option<f64>,
 }
 
 /// How the director films.
@@ -262,7 +270,7 @@ pub struct ShotLog {
 #[derive(Clone, Debug, Serialize)]
 pub struct Cue {
     pub t: f64,
-    /// part, stage, moment or end.
+    /// part, stage, moment, time (the clock moved on for a part's `from_hour`) or end.
     pub kind: &'static str,
     pub name: String,
     pub quest: String,
@@ -295,6 +303,9 @@ pub struct Filming {
     pub watching: bool,
     /// Since when the part waits for its quest to start (none once it plays).
     waiting: Option<f64>,
+    /// The part whose `from_hour` the clock was moved on for, and when (the jump and the
+    /// people catching up take a frame or two).
+    hour_for: Option<(usize, f64)>,
     /// When it ended, to hold the last shot.
     ended_at: Option<f64>,
     dir: Director,
@@ -716,6 +727,9 @@ fn parts(world: &mut World, f: &mut Filming) {
         return;
     };
     if let Some(since) = f.waiting {
+        if !hour_come(world, f, &part) {
+            return;
+        }
         let state = world
             .get_resource::<QuestBook>()
             .map_or(QuestState::Inactive, |b| b.state(&part.quest));
@@ -754,6 +768,37 @@ fn parts(world: &mut World, f: &mut Filming) {
             None => f.fail(format!("{}: the live run was stopped", part.quest)),
         }
     }
+}
+
+/// Whether the part's `from_hour` has come: earlier, the clock is moved on to it once (a cue
+/// says so, for a title) and the part waits [`HOUR_SETTLE_SECS`] for the world to catch up.
+fn hour_come(world: &mut World, f: &mut Filming, part: &PartDef) -> bool {
+    let Some(from) = part.from_hour else {
+        return true;
+    };
+    if let Some((p, at)) = f.hour_for
+        && p == f.part
+    {
+        return f.clock - at >= HOUR_SETTLE_SECS;
+    }
+    let Some(ahead) = world
+        .get_resource::<engine_world::GameClock>()
+        .map(|c| c.hours_until(from))
+    else {
+        return true;
+    };
+    f.hour_for = Some((f.part, f.clock));
+    if ahead < 0.02 || ahead > 12.0 {
+        return true;
+    }
+    crate::quest_world::wait_hours(world, ahead);
+    let (h, m) = (from.floor(), ((from - from.floor()) * 60.0).round());
+    f.note(format!(
+        "part {}: the clock moved on {ahead:.1} h to {h:02}:{m:02} (from_hour)",
+        f.part + 1
+    ));
+    f.cue("time", &format!("{h:02}:{m:02}"), &part.quest);
+    false
 }
 
 fn next_part(f: &mut Filming) {

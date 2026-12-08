@@ -9392,6 +9392,67 @@ fn the_planner_waits_for_the_hour_without_moving_the_game_clock() {
     assert!((hour - 8.0).abs() < 0.01, "{hour}");
 }
 
+/// A film part with `from_hour` begins at that hour at the earliest: earlier, the game's clock is
+/// moved on to it first (a wait, so the people are where their day puts them then) and a
+/// "time" cue says so; the quest then plays at that hour.
+#[test]
+fn a_film_part_waits_for_its_hour() {
+    let folder = Folder::new();
+    folder.write(
+        "quests/late.quest",
+        r#"{"id": "late", "title": "Late", "stages": [
+            {"id": "a", "next": [{"to": "b", "when": "hour() >= 10"}]},
+            {"id": "b", "complete": true}
+        ]}"#,
+    );
+    let mut app = app_in(&folder.0);
+    app.add_message::<engine_world::WaitRequest>();
+    app.world
+        .insert_resource(engine_world::GameClock::default());
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"inline": {"title": "Late", "parts": [{"quest": "late", "from_hour": 10.5}]}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    app.update_n(2);
+    let waits: Vec<f64> = app
+        .world
+        .resource_mut::<Messages<engine_world::WaitRequest>>()
+        .drain()
+        .map(|w| w.hours)
+        .collect();
+    assert_eq!(waits.len(), 1, "{waits:?}");
+    assert!((waits[0] - 2.5).abs() < 0.01, "8:00 to 10:30: {waits:?}");
+    // The game's clock jumps (engine_world's, which this test world hasn't).
+    app.world.resource_mut::<engine_world::GameClock>().seconds += waits[0] * 3600.0;
+    let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    assert!(
+        s["cues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["kind"] == "time" && c["name"] == "10:30"),
+        "{s:#}"
+    );
+    for _ in 0..600 {
+        app.update_n(1);
+        let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+        if s["ended"] == json!(true) {
+            break;
+        }
+    }
+    let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    assert_eq!(s["ended"], json!(true), "{}", crate::film::text(&s));
+    assert!(s["failure"].is_null(), "{}", crate::film::text(&s));
+}
+
 /// Out the back while they wait at the door: the watch begins once the player is round the
 /// back, and seeing them then takes the quest another way.
 const SLIP_QUEST: &str = r#"{

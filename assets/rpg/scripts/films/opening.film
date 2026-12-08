@@ -1,13 +1,14 @@
 // The Valley opening as one film: each quest played live, the way they chain, filmed by the
 // director (story.film, scripting-research.md §37). The ways and moments here are the Scripting
-// thread's picks to show the opening off; change them freely.
+// thread's picks to show the opening off; change them freely. The rat part begins at 9 in the
+// morning at the earliest (`from_hour`): at dawn the innkeeper is still in bed upstairs.
 {
   "title": "The Valley opening",
   "stand_in": "ways and moments picked by the Scripting thread",
   "speed": 1,
   "parts": [
     { "quest": "valley_dawn", "title": "Wolves at dawn" },
-    { "quest": "a_rat_in_the_cellar", "title": "A rat in the cellar",
+    { "quest": "a_rat_in_the_cellar", "title": "A rat in the cellar", "from_hour": 9,
       "through": ["cellar ➡ killed", "door ➡ talked"] },
     { "quest": "the_bell_road", "title": "The Bell Road",
       "through": ["catch_up ➡ ambush", "bandits ➡ surrender"] }
