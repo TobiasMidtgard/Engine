@@ -1453,29 +1453,48 @@ fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
 // `tumble_at` draws. Only a front as tall as one that tumbles, and only water that is deeper
 // behind the front than ahead of it (a sheet draining down the beach slopes too, with the
 // sand under it). `push`: x, lift, z, m; `glass`: how much of the face is still clear water;
-// `lip`: how white the falling lip's edge is.
+// `lip`: how white the falling lip's edge is; `thin`: how thin the water is there (the upper
+// face and the lip let the sun through).
 struct Curl {
     push: vec3<f32>,
     glass: f32,
     lip: f32,
+    thin: f32,
 };
 const CURL_LOOK_M: f32 = 0.5;
-const CURL_REACH_M: f32 = 2.2;
-const CURL_FROM_SLOPE: f32 = 0.07;
-const CURL_FULL_SLOPE: f32 = 0.24;
-const CURL_STANDS: f32 = 0.8;
+const CURL_REACH_M: f32 = 3.18;
+const CURL_FROM_SLOPE: f32 = 0.05;
+const CURL_FULL_SLOPE: f32 = 0.14;
+const CURL_STANDS: f32 = 0.85;
 const CURL_PEAK: f32 = 0.25;
-const CURL_LIP_FROM: f32 = 0.2;
-const CURL_LIP_FULL: f32 = 0.42;
+const CURL_LIP_FROM: f32 = 0.14;
+const CURL_LIP_FULL: f32 = 0.26;
 const CURL_THROW: f32 = 1.3;
 const CURL_HOLLOW: f32 = 0.25;
 const CURL_FALLS: f32 = 0.85;
+// How much more of the sun comes through a curling wave's lip than through a sea wave's crest.
+const CURL_GLOW: f32 = 4.0;
 // How far the i-th look along a front's line is from the point, m (the last at `CURL_REACH_M`).
 fn curl_look(i: i32) -> f32 {
-    return f32(i) * (0.19 + 0.05 * f32(i));
+    return f32(i) * (0.2 + 0.055 * f32(i));
+}
+// Where between `d0` and `d1` along a front's line (from `rest`, toward `dir`) the water's
+// level crosses `want`, to a few centimeters: the level is `l0` at `d0` and `l1` at `d1`.
+// (Taken off a straight line between two looks most of a meter apart, the crossing wandered
+// by a hand from one point of the mesh to the next, and the face stood in creases.)
+fn curl_cross(rest: vec2<f32>, dir: vec2<f32>, d0: f32, d1: f32, l0: f32, l1: f32, want: f32) -> f32 {
+    var a = vec2<f32>(d0, l0);
+    var b = vec2<f32>(d1, l1);
+    for (var k = 0; k < 3; k++) {
+        let m = 0.5 * (a.x + b.x);
+        let t = swash_at(rest + dir * m);
+        if (t.w <= 0.0) { break; }
+        if ((t.level - want) * (a.y - want) > 0.0) { a = vec2<f32>(m, t.level); } else { b = vec2<f32>(m, t.level); }
+    }
+    return mix(a.x, b.x, saturate((a.y - want) / select(a.y - b.y, 1e-4, abs(a.y - b.y) < 1e-4)));
 }
 fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> Curl {
-    var out = Curl(vec3<f32>(0.0), 0.0, 0.0);
+    var out = Curl(vec3<f32>(0.0), 0.0, 0.0, 0.0);
     if (sw.w <= 0.0 || sw.depth < TUMBLE_FROM_M) { return out; }
     let e = CURL_LOOK_M;
     let xp = swash_at(rest + vec2<f32>(e, 0.0));
@@ -1488,20 +1507,20 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     let sure = length(heading);
     if (sure < 0.5) { return out; }
     let dir = heading / sure;
-    // The water's level along the line the front faces, five looks ahead and five behind:
+    // The water's level along the line the front faces, six looks ahead and six behind:
     // the foot is the lowest ahead, the crest the highest behind. (Everything below is
     // worked out from where along this line the point stands, which is the same for every
     // point of one cut through the front: a slope taken at each point by itself differed
     // from one point of the mesh to the next and drew the lip as a row of teeth.)
-    var ahead: array<f32, 6>;
-    var back: array<f32, 6>;
+    var ahead: array<f32, 7>;
+    var back: array<f32, 7>;
     ahead[0] = sw.level;
     back[0] = sw.level;
     var low = sw.level;
     var low_depth = sw.depth;
     var high = sw.level;
     var high_depth = sw.depth;
-    for (var i = 1; i <= 5; i++) {
+    for (var i = 1; i <= 6; i++) {
         let d = curl_look(i);
         let f = swash_at(rest + dir * d);
         ahead[i] = select(ahead[i - 1], f.level, f.w > 0.0);
@@ -1523,19 +1542,19 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     var to_edge = 0.0;
     var to_crest = select(CURL_REACH_M, 0.0, sw.level >= top);
     var found = vec3<bool>((sw.level <= foot), (sw.level < top), (sw.level >= top));
-    for (var i = 1; i <= 5; i++) {
+    for (var i = 1; i <= 6; i++) {
         let d0 = curl_look(i - 1);
         let d1 = curl_look(i);
         if (!found.x && ahead[i] <= foot) {
-            to_foot = mix(d0, d1, saturate((ahead[i - 1] - foot) / max(ahead[i - 1] - ahead[i], 1e-4)));
+            to_foot = curl_cross(rest, dir, d0, d1, ahead[i - 1], ahead[i], foot);
             found.x = true;
         }
         if (!found.y && ahead[i] < top) {
-            to_edge = mix(d0, d1, saturate((ahead[i - 1] - top) / max(ahead[i - 1] - ahead[i], 1e-4)));
+            to_edge = curl_cross(rest, dir, d0, d1, ahead[i - 1], ahead[i], top);
             found.y = true;
         }
         if (!found.z && back[i] >= top) {
-            to_crest = mix(d0, d1, saturate((top - back[i - 1]) / max(back[i] - back[i - 1], 1e-4)));
+            to_crest = -curl_cross(rest, dir, -d0, -d1, back[i - 1], back[i], top);
             found.z = true;
         }
     }
@@ -1573,6 +1592,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
     lift -= CURL_FALLS * fallen * fallen * tip * (sw.level - low) * holds;
     out.push = vec3<f32>(dir.x * along, lift, dir.y * along) * live;
     out.glass = saturate(stand * 2.0) * live / max(stand, 1e-3) * max(smoothstep(0.0, 0.2, s) * (1.0 - smoothstep(0.3, 0.9, to_edge)), 0.0) * far;
+    out.thin = out.glass * smoothstep(0.3, 1.0, s) * (0.4 + 0.6 * thrown);
     out.lip = out.glass * smoothstep(0.75, 0.97, s) * (1.0 - smoothstep(0.0, 0.3, to_edge)) * (0.5 * smoothstep(0.3, 1.0, thrown) + 0.5 * fallen) * holds;
     return out;
 }
@@ -1581,12 +1601,12 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> C
 // takes over as the curl goes): `xyz` push, `w` height over the foot where the froth is whole.
 struct Front {
     push: vec4<f32>,
-    curl: vec2<f32>,
+    curl: vec3<f32>,
 };
 fn front_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32) -> Front {
     let c = curl_at(rest, wp, sw, holds, far);
     let roll = tumble_at(rest, wp, sw) * vec4<f32>(holds, holds, holds, far) * (1.0 - c.glass);
-    return Front(roll + vec4<f32>(c.push, 0.0), vec2<f32>(c.glass, c.lip));
+    return Front(roll + vec4<f32>(c.push, 0.0), vec3<f32>(c.glass, c.lip, c.thin));
 }
 
 // Froth's big bubbles: the cell one stands in (m; it is 0.4 to 0.9 of that wide), how steep
@@ -2468,8 +2488,8 @@ struct BodyOut {
     // The pushed front's own facing there (zero where nothing is pushed).
     @location(11) faces: vec3<f32>,
     // A wave curling over (`curl_at`): how much of its face is still clear water, and how
-    // white its falling lip's edge is.
-    @location(12) curl: vec2<f32>,
+    // white its falling lip's edge is, and how thin the water is (the sun comes through).
+    @location(12) curl: vec3<f32>,
 };
 
 @vertex
@@ -2501,7 +2521,7 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
     var free = 0.0;
     var steep = 0.0;
     var tumble = vec4<f32>(0.0);
-    var curl = vec2<f32>(0.0);
+    var curl = vec3<f32>(0.0);
     var faces = vec3<f32>(0.0);
     if (water.bodies[bi].look.w > 0.5) {
         y += ripple_at(rest).x;
@@ -2780,7 +2800,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         color = shade_underside(in.rel, n, look, in.clip);
     } else {
         // Where the swash runs, the shore's procedural lapping gives way to it.
-        color = shade_water(in.rel, n, look, foam, in.crest, in.clip, wind, 0.05, 0.3 * (1.0 - sw.w), vel, slope_var, bubbles, press);
+        color = shade_water(in.rel, n, look, foam, max(in.crest, in.curl.z * CURL_GLOW), in.clip, wind, 0.05, 0.3 * (1.0 - sw.w), vel, slope_var, bubbles, press);
     }
     return vec4<f32>(color, 1.0);
 }
