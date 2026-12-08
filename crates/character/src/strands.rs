@@ -50,6 +50,15 @@ const BUNCHED_RADIUS: f32 = 0.00032;
 /// at first, and its last sixth feathers out to half of that again.
 const BUNCHED_TIP: f32 = 0.26;
 const BUNCHED_TAPER: f32 = 1.32;
+/// And near the end of a strand cut `blunt` (long hair that waves, cut to a hem): the hairs
+/// of a strand cut at one length end together, so it keeps its width nearly to its end and
+/// draws to a point over its last tenth. (Thinning to a quarter as hair that grew out does,
+/// the hair of a head covered a third as much a hand above its hem as two hands above it,
+/// and a fifth at the hem: its lower part was a veil of thin strings with the back showing
+/// through, where the hair of the GTA VI stills is as dark and solid at its hem as above
+/// it. As wide as that to its very end, every strand ended in a blunt stick, a hem of
+/// chopped straw.)
+const BLUNT_TIP: f32 = 0.55;
 /// No two strands are as wide: each this share either side of the mean.
 const BUNCHED_VARIES: f32 = 0.22;
 /// The share of hanging hairs that stray from their lock: they gather into it a fifth as
@@ -88,6 +97,12 @@ const STRING_CELL: f32 = 0.006;
 /// strings of the locks beside it. (Not on hair that ends at the jaw: a centimetre either way
 /// on hair a hand long, its strings stood out of it all round and its curls fell flat.)
 const STRING_WAVES: f32 = 1.0;
+/// On long hair that waves, cut to a hem, the waves of a hair or a string about its lock die
+/// down by this share over the last third of the hair: the strings of a hank meet at their
+/// ends in a point, a tooth of the hem. (Waving a centimetre either way to their very ends,
+/// they hung apart below the hem as a fringe of single strings a hand deep, where the hem
+/// of the GTA VI stills is teeth two or three centimetres long.)
+const STRINGS_MEET: f32 = 0.75;
 /// How much shorter than the longest a hanging lock can end (a share of its length).
 const LAYERED: f32 = 0.25;
 /// How far out of step neighboring hanks of wavy hair wave (rad, end to end of the range).
@@ -282,13 +297,22 @@ impl StrandSet {
 
     /// A strand that stands for a few hairs lying together ([`BUNCHED_RADIUS`]): it thins
     /// all the way down as its hairs end, and feathers out over its last sixth.
-    fn push_bunched(&mut self, pts: &[Vec3], root_radius: f32, random: f32) {
-        self.push_bunched_from(pts, root_radius, random, true);
+    fn push_bunched(&mut self, pts: &[Vec3], root_radius: f32, random: f32, blunt: f32) {
+        self.push_bunched_from(pts, root_radius, random, true, blunt);
     }
 
     /// [`Self::push_bunched`], `rooted` or leaving a tie at its full width (a ponytail's tail:
     /// thin over their first centimetres, its strands were a comb of dashes above the band).
-    fn push_bunched_from(&mut self, pts: &[Vec3], root_radius: f32, random: f32, rooted: bool) {
+    /// `blunt` (0..1): how much it is cut at its end ([`BLUNT_TIP`]).
+    fn push_bunched_from(
+        &mut self,
+        pts: &[Vec3],
+        root_radius: f32,
+        random: f32,
+        rooted: bool,
+        blunt: f32,
+    ) {
+        let tip = BUNCHED_TIP + (BLUNT_TIP - BUNCHED_TIP) * blunt;
         debug_assert_eq!(pts.len(), self.points_per as usize);
         let n = pts.len().max(2) - 1;
         for (i, p) in pts.iter().enumerate() {
@@ -303,8 +327,8 @@ impl StrandSet {
             };
             let r = root_radius
                 * gathered
-                * (1.0 + (BUNCHED_TIP - 1.0) * t.powf(BUNCHED_TAPER))
-                * (1.0 - 0.52 * smoothstep(0.84, 1.0, t));
+                * (1.0 + (tip - 1.0) * t.powf(BUNCHED_TAPER))
+                * (1.0 - (0.52 + 0.33 * blunt) * smoothstep(0.84 + 0.06 * blunt, 1.0, t));
             self.points.push([p.x, p.y, p.z, r]);
             self.attrs.push([1.0, random, t, 0.0]);
         }
@@ -1322,7 +1346,11 @@ fn grow_scalp_as(
         let fine = ((d.y - line) / 0.01).clamp(0.0, 1.0);
         // Hairs grow for different spans, so lengths vary (by a third on short hair, where it
         // breaks up the even pile of a fur hat; less on long hair, whose tips thin out).
-        let spread = shortest(g.gravity > 0.5, fullness(curl));
+        let spread = shortest(
+            g.gravity > 0.5,
+            fullness(curl),
+            fullness(curl) * long_cut(g.length),
+        );
         let mut scale = r.range(spread, 1.08) * (0.3 + 0.7 * fine);
         // Hanging hair from the sideburn in front of the ear would fall across the cheek: there
         // it stays short, as a real sideburn's fine hairs do under the long hair over them.
@@ -1598,7 +1626,10 @@ fn grow_scalp_as(
                     let alone = dir * (amp * (phase + t * waves * std::f32::consts::TAU).sin());
                     let with_string =
                         string_dir * (string_amp * (string_phase + t * own * string_turns).sin());
-                    *p += (alone + (with_string - alone) * as_one) * env;
+                    // (The strings of a hank cut to a hem meet again at their ends.)
+                    let meet =
+                        1.0 - STRINGS_MEET * full * long_cut(g.length) * smoothstep(0.7, 1.0, t);
+                    *p += (alone + (with_string - alone) * as_one) * (env * meet);
                 }
             }
         }
@@ -1816,7 +1847,18 @@ fn grow_scalp_as(
                 r.range(1.0 - BUNCHED_VARIES, 1.0 + BUNCHED_VARIES)
             };
             let short = if broken { 0.6 } else { 1.0 };
-            set.push_bunched(&pts, g.root_radius * HAIR_WIDTH * thin * wide * short, tone);
+            // (Long hair that waves is cut to its hem; loose hairs and short ones are not.)
+            let blunt = if loose || flyaway || broken {
+                0.0
+            } else {
+                fullness(curl) * long_cut(g.length)
+            };
+            set.push_bunched(
+                &pts,
+                g.root_radius * HAIR_WIDTH * thin * wide * short,
+                tone,
+                blunt,
+            );
         } else {
             set.push_cut(
                 &pts,
@@ -2109,8 +2151,11 @@ const FULL_ROOT: f32 = 0.08;
 /// hair ends in pointed pieces with gaps between, a toothed hem, where straight hair's ends
 /// spread into a fringe. (The GTA VI stills' hem is teeth two or three centimetres apart;
 /// ours, loosening to its ends like straight hair, was the soft edge of a fur.)
+/// (Over four centimetres, not ten: drawing together a hand's width above the hem, the hanks
+/// stood apart from there down, teeth eight centimetres long with the back showing between
+/// them, where the stills' hair is closed down to teeth two or three centimetres long.)
 const HANK_POINTS: f32 = 0.5;
-const HANK_POINTS_OVER: f32 = 0.1;
+const HANK_POINTS_OVER: f32 = 0.04;
 const LOCK_POINTS: f32 = 0.7;
 
 /// How far out of step with its hank a lock of hair that waves waves, rad either way at full
@@ -2306,9 +2351,19 @@ const HANKS_END_TOGETHER: f32 = 0.7;
 /// lock ending anywhere in its last fifth, ten centimetres of long hair, its hem was a haze
 /// of single hairs with the back showing through, where the hair of the GTA VI stills is
 /// as thick at its hem as above it and ends in solid points.)
-fn shortest(hanging: bool, full: f32) -> f32 {
-    if hanging { 0.78 + 0.11 * full } else { 0.7 }
+/// And less again by [`SHORTEST_CUT`] on hair `cut` to a hem (long hair that waves): the hairs
+/// of a lock cut at one length end within a finger's width of each other. (Ending anywhere
+/// in the lock's last eighth, five centimetres of long hair, on top of its layers, hair
+/// ended at every height over a hand's width at any place along the hem: a fringe that deep,
+/// where the hem of the GTA VI stills is solid down to teeth two or three centimetres long.)
+fn shortest(hanging: bool, full: f32, cut: f32) -> f32 {
+    if hanging {
+        0.78 + 0.11 * full + SHORTEST_CUT * cut
+    } else {
+        0.7
+    }
 }
+const SHORTEST_CUT: f32 = 0.08;
 
 /// How far along a lock (0 root .. 1 tip, as [`along`] counts) it first hangs below `level`.
 fn reach_to(pts: &[Vec3], level: f32) -> f32 {
@@ -3227,7 +3282,13 @@ fn grow_tail(set: &mut StrandSet, a: &Appearance, tie: &Tie, collider: &SkinColl
         } else {
             r.range(1.0 - BUNCHED_VARIES, 1.0 + BUNCHED_VARIES)
         };
-        set.push_bunched_from(&pts, BUNCHED_RADIUS * HAIR_WIDTH * wide, r.f32(), false);
+        set.push_bunched_from(
+            &pts,
+            BUNCHED_RADIUS * HAIR_WIDTH * wide,
+            r.f32(),
+            false,
+            0.0,
+        );
         let at = set.attrs.len();
         for attr in &mut set.attrs[at - n..] {
             // (No scalp at its start to sit in the shadow of.)
@@ -3720,8 +3781,9 @@ mod tests {
         // A hank of it draws together the more the nearer the hem, and not above it.
         let full = fullness(0.35);
         assert_eq!(hank_end(0.5, Some(HANK_POINTS_OVER + 0.05), full), 1.0);
-        assert!(hank_end(0.9, Some(0.05), full) > 1.1);
-        assert!(hank_end(1.0, Some(0.0), full) > hank_end(0.9, Some(0.05), full));
+        let near = Some(0.5 * HANK_POINTS_OVER);
+        assert!(hank_end(0.9, near, full) > 1.1);
+        assert!(hank_end(1.0, Some(0.0), full) > hank_end(0.9, near, full));
         assert!(hank_end(1.0, Some(-0.03), full) > 1.3);
         // Hair with a hem that doesn't wave holds as along its length; hair without one
         // loosens by its end.
@@ -3811,12 +3873,35 @@ mod tests {
     }
 
     #[test]
+    fn a_strand_cut_to_a_hem_keeps_its_width_and_ends_in_a_point() {
+        let pts: Vec<Vec3> = (0..=40)
+            .map(|k| Vec3::new(0.0, -0.01 * k as f32, 0.0))
+            .collect();
+        let width = |blunt: f32, k: usize| {
+            let mut s = StrandSet::new(StrandKind::Scalp, 41);
+            s.push_bunched(&pts, 1e-4, 0.5, blunt);
+            s.points[k][3] / 1e-4
+        };
+        // Grown out, it thins all the way down: under half its width four fifths down.
+        assert!(width(0.0, 32) < 0.5, "{}", width(0.0, 32));
+        // Cut, it is two thirds as wide there, and a point at its end, no blunt stick.
+        assert!(width(1.0, 32) > 0.62, "{}", width(1.0, 32));
+        assert!(width(1.0, 40) < 0.12, "{}", width(1.0, 40));
+        assert!(width(1.0, 40) < width(0.0, 40) + 0.01);
+        // Much the same by the root.
+        assert!((width(1.0, 4) - width(0.0, 4)).abs() < 0.03);
+    }
+
+    #[test]
     fn the_hairs_of_hair_that_waves_end_nearer_their_locks_end() {
-        assert_eq!(shortest(false, 0.0), 0.7);
-        assert_eq!(shortest(false, 1.0), 0.7);
-        assert_eq!(shortest(true, 0.0), 0.78);
-        let wavy = shortest(true, fullness(0.35));
+        assert_eq!(shortest(false, 0.0, 0.0), 0.7);
+        assert_eq!(shortest(false, 1.0, 1.0), 0.7);
+        assert_eq!(shortest(true, 0.0, 0.0), 0.78);
+        let wavy = shortest(true, fullness(0.35), 0.0);
         assert!(wavy > 0.85 && wavy < 0.89, "{wavy}");
+        // Cut to a hem, they end nearer still.
+        let cut = shortest(true, fullness(0.35), fullness(0.35));
+        assert!(cut > 0.92 && cut < 0.96, "{cut}");
     }
 
     #[test]

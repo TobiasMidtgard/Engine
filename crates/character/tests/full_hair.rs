@@ -236,3 +236,37 @@ fn wavy_hair_hangs_in_strings_of_hairs_that_lie_side_by_side() {
     // Straight hair is combed and stays a smooth sheet of single hairs (2.9 mm).
     assert!(straight > 0.0022, "straight hair {straight} m apart");
 }
+
+/// How much of the hair behind the head is left `above` (m) the level where the middle one
+/// of its hairs ends, against 0.16 m above it: the summed widths of the hairs that cross
+/// each level.
+fn cover(set: &StrandSet, above: f32) -> f32 {
+    let back: Vec<&[[f32; 4]]> = hanging(set).filter(|h| h[h.len() - 1][2] < 0.0).collect();
+    let mut ends: Vec<f32> = back.iter().map(|h| h[h.len() - 1][1]).collect();
+    ends.sort_by(f32::total_cmp);
+    let hem = ends[ends.len() / 2];
+    let at = |level: f32| -> f32 {
+        back.iter()
+            .filter_map(|h| h.windows(2).find(|w| w[0][1] >= level && w[1][1] < level))
+            .map(|w| 2.0 * w[0][3])
+            .sum()
+    };
+    at(hem + above) / at(hem + 0.16)
+}
+
+#[test]
+fn long_wavy_hair_is_nearly_as_thick_a_hand_above_its_hem_as_higher_up() {
+    let Some(pack) = pack() else {
+        return;
+    };
+    let wavy = cover(&scalp(&pack, "halfup", 0.35), 0.04);
+    let long = cover(&scalp(&pack, "long", 0.35), 0.04);
+    let straight = cover(&scalp(&pack, "long", 0.0), 0.04);
+    eprintln!("cover: wavy under a knot {wavy}, long wavy {long}, long straight {straight}");
+    // (Every strand thinning to a quarter by its end: 0.48, a veil of thin strings. Now
+    // 0.61.)
+    assert!(wavy > 0.55, "{wavy} of the hair under a knot is left");
+    assert!(long > 0.55, "{long} of long hair is left");
+    // Straight hair thins to its ends as it did (0.45).
+    assert!(straight < 0.5, "{straight} of straight hair is left");
+}
