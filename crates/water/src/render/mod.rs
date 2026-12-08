@@ -53,7 +53,7 @@ const PLUNGE_REACH: f64 = 400.0;
 /// Grid points around each ring: a point every 0.7° (25 pixels of a picture 2560 wide), so
 /// a ridge or a steep front of swash a few meters from the eye is held by points 10 cm apart,
 /// not 20 (twice as many as before 2026-12-02, when such a ridge showed saw teeth).
-const SEGMENTS: u32 = 512;
+const SEGMENTS: u32 = 1024;
 /// The rings are drawn in sectors of this many segments, and only the sectors a view can see
 /// ([`sector_bands`]): a view along the water sees a third of the circle, so it shades no
 /// more points than the whole circle of half as many did.
@@ -64,7 +64,7 @@ const SECTORS: u32 = SEGMENTS / SECTOR_SEGMENTS;
 /// points round, so the far water takes no more rings than it did.
 const FINE_SPACING_M: f64 = 0.75;
 /// Most rings a body can use (30 km and more from the finest inner spacing).
-const MAX_RINGS: u32 = 600;
+const MAX_RINGS: u32 = 1200;
 /// Puddle window, cells per side (of the ground-surface grid).
 const PUDDLE_N: u32 = 128;
 /// How far an ocean is drawn, meters.

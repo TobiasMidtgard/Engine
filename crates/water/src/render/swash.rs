@@ -169,7 +169,7 @@ impl Grid {
             view_d: tex("water swash flow"),
             fronts: buffer(
                 "water swash fronts",
-                cells * 32,
+                cells * 48,
                 wgpu::BufferUsages::STORAGE,
             ),
             view_e: tex("water swash fronts"),

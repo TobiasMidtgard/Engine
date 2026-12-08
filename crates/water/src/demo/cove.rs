@@ -47,8 +47,8 @@ const HI: Vec2 = Vec2::new(-30.0, 38.0);
 const FOOT: f32 = -1.5;
 
 /// The swell that runs into the cove: its height, m, and period, s.
-pub const SWELL_M: f32 = 0.6;
-pub const SWELL_S: f32 = 4.2;
+pub const SWELL_M: f32 = 1.0;
+pub const SWELL_S: f32 = 5.5;
 
 /// The wrack line: how high over the still water the swell's run-up leaves its seaweed, m
 /// (Hunt's run-up for [`SWELL_M`] at [`SWELL_S`] on this beach is 0.45 m).

@@ -45,7 +45,7 @@ struct Params {
 @group(0) @binding(17) var<storage, read_write> froth: array<vec4<f32>>; // air under the surface, breaking now, sand stirred up, unused
 @group(0) @binding(18) var out_c: texture_storage_2d<rgba16float, write>; // the same, for the water shader
 @group(0) @binding(19) var out_d: texture_storage_2d<rgba16float, write>; // how the sheet moves: velocity x, z (m/s), two waves closing on each other (m/s), the still level there (m over the datum; NONE: no lake's)
-@group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, two: a front about to break as the cell finds it (`front_find`): (the white it left 1.3 and 1.9 m behind its crest 0..1, its height, its face's length in m, the white it left 0.45 and 0.9 m behind its crest), (the way it faces x, z; how far behind its foot the cell lies, m; how much it counts)
+@group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, three (the third: how long the front has been breaking, s, as `front_find` leaves it, and as `front_spread` keeps it for the next frame); the first two: a front about to break as the cell finds it (`front_find`): (the white it left 1.3 and 1.9 m behind its crest 0..1, its height, its face's length in m, the white it left 0.45 and 0.9 m behind its crest), (the way it faces x, z; how far behind its foot the cell lies, m; how much it counts)
 @group(0) @binding(21) var out_e: texture_storage_2d<rgba16float, write>; // the same spread over the cells round each (`front_spread`), each times how much it counts, for the water shader
 @group(0) @binding(22) var out_f: texture_storage_2d<rgba16float, write>;
 
@@ -882,6 +882,14 @@ const FRONT_TALL_FROM_M: f32 = 0.25;
 const FRONT_TALL_FULL_M: f32 = 0.38;
 // Behind the crest a cell still belongs to the front for this far, m.
 const FRONT_BACK_M: f32 = 1.5;
+// A front's clock (s since it began to break) starts when its face slopes this much; found
+// already steeper than the second, it is a bore and starts at `CLOCK_BORE_S`. A cell reads
+// the clock from this far behind it, m; no clock runs past `CLOCK_MOST_S`.
+const CLOCK_FROM_SLOPE: f32 = 0.14;
+const CLOCK_BORE_SLOPE: f32 = 0.6;
+const CLOCK_BORE_S: f32 = 4.0;
+const CLOCK_LOOK_M: f32 = 0.75;
+const CLOCK_MOST_S: f32 = 30.0;
 
 // The water at a place between cells (`p` in cells): its level, depth and foam (0..1), over
 // the wet cells round it; `w` 0 where there is none.
@@ -909,8 +917,10 @@ fn front_water(p: vec2<f32>) -> vec4<f32> {
 fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let w = work(wg.x, l.xy);
     let k = w.k;
-    fronts[2u * k] = vec4<f32>(0.0);
-    fronts[2u * k + 1u] = vec4<f32>(0.0);
+    fronts[3u * k] = vec4<f32>(0.0);
+    fronts[3u * k + 1u] = vec4<f32>(0.0);
+    // (Its clock as the last frame left it stays for the cells ahead to read.)
+    fronts[3u * k + 2u] = vec4<f32>(0.0, fronts[3u * k + 2u].y, 0.0, 0.0);
     if (!w.band) { return; }
     let c = water[k];
     let g = ground[k];
@@ -999,15 +1009,29 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     let slope = 0.76 * whole / max(long, 0.08);
     let counts = tall * smoothstep(FRONT_FROM_SLOPE, FRONT_FULL_SLOPE, slope) * step(to_edge * cell, FRONT_BACK_M);
     if (counts <= 0.0) { return; }
-    let crest_at = here + dir * (to_edge - to_crest);
-    let wa = front_water(crest_at - dir * (0.45 / cell));
-    let wb = front_water(crest_at - dir * (0.9 / cell));
-    let age = 0.6 * (wa.z * wa.w + wb.z * wb.w);
-    let wc = front_water(crest_at - dir * (1.3 / cell));
-    let wd = front_water(crest_at - dir * (1.9 / cell));
-    let old = 0.6 * (wc.z * wc.w + wd.z * wd.w);
-    fronts[2u * k] = vec4<f32>(old, whole, long, age);
-    fronts[2u * k + 1u] = vec4<f32>(dir, to_foot * cell, counts);
+    // How long it has been breaking, s: the clock the front carries with it. Each cell takes
+    // the most the cells just behind it along the front's way held a frame ago (the front
+    // has come on since, by less than that), never from the cells beside it: the break runs
+    // along a crest, and each stretch of it throws its lip in its own time. It starts when
+    // the face stands steep; a front found already a bore (lost for a moment in the wash,
+    // or come round a rock) is not a wave about to break, and starts as a roller.
+    var clock = 0.0;
+    let look = i32(ceil(CLOCK_LOOK_M / cell));
+    for (var i = 0; i <= look; i++) {
+        let q = vec2<i32>(round(here - dir * f32(i))) + params.shift.xy;
+        if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(i32(gn())))) { continue; }
+        clock = max(clock, fronts[3u * at(q.x, q.y) + 2u].y);
+    }
+    if (clock > 0.0) {
+        clock += params.grid.w;
+    } else if (slope > CLOCK_BORE_SLOPE) {
+        clock = CLOCK_BORE_S;
+    } else if (slope > CLOCK_FROM_SLOPE) {
+        clock = params.grid.w;
+    }
+    fronts[3u * k] = vec4<f32>(low, whole, long, min(clock, CLOCK_MOST_S));
+    fronts[3u * k + 1u] = vec4<f32>(dir, to_foot * cell, counts);
+    fronts[3u * k + 2u].x = min(clock, CLOCK_MOST_S);
 }
 
 @compute @workgroup_size(16, 16)
@@ -1025,9 +1049,9 @@ fn front_spread(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_
                 let k = at(q.x, q.y);
                 // (A tile out of the band is not looked over: what it held when it left stays.)
                 if ((u32(ground[k].w) & 1u) == 0u) { continue; }
-                let fb = fronts[2u * k + 1u];
+                let fb = fronts[3u * k + 1u];
                 if (fb.w <= 0.0) { continue; }
-                a += fronts[2u * k] * fb.w;
+                a += fronts[3u * k] * fb.w;
                 // (How far behind the foot THIS cell lies, by that one's reckoning.)
                 let behind = fb.z + dot(vec2<f32>(f32(di), f32(dj)), fb.xy) * params.grid.y;
                 b += vec4<f32>(fb.xy, behind, 1.0) * fb.w;
@@ -1036,4 +1060,7 @@ fn front_spread(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_
     }
     textureStore(out_e, p, a / 25.0);
     textureStore(out_f, p, b / 25.0);
+    // The clock, kept for the next frame.
+    let own = 3u * w.k + 2u;
+    fronts[own].y = fronts[own].x;
 }
