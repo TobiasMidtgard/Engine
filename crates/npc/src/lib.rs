@@ -44,6 +44,7 @@ pub mod smoke;
 pub mod squad;
 pub mod tactics;
 pub mod training;
+pub mod vigilance;
 pub mod visuals;
 pub mod wildlife;
 pub mod world_model;

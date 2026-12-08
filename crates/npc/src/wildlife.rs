@@ -931,6 +931,15 @@ pub struct AnimalMind {
     /// Out of rough weather or the heat: the lee or the shade its herd makes for (none found,
     /// if `None`), and when it was found (animal clock).
     pub shelter: Option<(Option<DVec3>, f64)>,
+    /// Head up from eating to look round ([`crate::vigilance`]).
+    pub head_up: bool,
+    /// The look round it is in: head up until then, and when it began (animal clock).
+    pub(crate) scan_until: f64,
+    pub(crate) scan_from: f64,
+    /// When it last thought about looking up (animal clock).
+    pub(crate) scan_checked: f64,
+    /// How shut in its view is by cover close by (0..1), and when it last looked.
+    pub(crate) cover_view: Option<(f32, f64)>,
     /// Loudest noise heard since the last think: (where, how loud relative to distance).
     pub heard: Option<(DVec3, f32)>,
     /// A gunshot heard since the last think, too far off to bolt from: where.
@@ -1391,6 +1400,9 @@ struct Snap {
     /// A bird: the carrion it is down to, and what it is mobbing.
     carcass: Option<Entity>,
     mob: Option<Entity>,
+    /// Head up from eating to look round, and seconds since it lifted it.
+    head_up: bool,
+    scan_age: f64,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1611,6 +1623,8 @@ pub(crate) fn animal_think(
                 raptor: animal.soars,
                 carcass: bird.and_then(|b| b.carcass),
                 mob: bird.and_then(|b| b.mob.map(|m| m.0)),
+                head_up: mind.head_up,
+                scan_age: clock.now - mind.scan_from,
             },
         );
         if let Some(h) = herd {
@@ -1781,6 +1795,10 @@ pub(crate) fn animal_think(
             }
             let asleep = mind.state == AnimalState::Rest;
             let eye = pos + DVec3::Y * species.body_height() as f64;
+            // Head down at grass it sees less far than looking round (though it hears
+            // something running at it).
+            let head_down =
+                crate::vigilance::watches(species) && feeding(species, mind.state) && !mind.head_up;
             let sight = traits.sight * (0.45 + 0.55 * daylight) * if asleep { 0.5 } else { 1.0 };
             let wind = w
                 .wind
@@ -1893,7 +1911,15 @@ pub(crate) fn animal_think(
                 let mut sensed = false;
                 if d < 4.0 {
                     sensed = true;
-                } else if d < sight * f.max(0.6) && !(lying_low && d > AMBUSH_RANGE) {
+                } else if d < sight
+                    * f.max(0.6)
+                    * if head_down && f < crate::vigilance::HEARD_RUNNING {
+                        crate::vigilance::HEAD_DOWN_SIGHT
+                    } else {
+                        1.0
+                    }
+                    && !(lying_low && d > AMBUSH_RANGE)
+                {
                     let target = p.position + DVec3::Y * (p.height * 0.7) as f64;
                     // Not through a wall, nor through thick smoke or grass.
                     sensed = w.world.raycast(eye, target).is_none()
@@ -2117,6 +2143,26 @@ pub(crate) fn animal_think(
                     mind.heeded = Some(now);
                     mind.danger = danger;
                 }
+            }
+            // At grass it lifts its head now and then to look round: less often in a bigger
+            // group, more at its edge, by cover, at water, after a fright, with young at its
+            // side, and when its neighbours have just looked up.
+            if crate::vigilance::watches(species) {
+                let since = (now - mind.scan_checked).clamp(0.0, 0.5) as f32;
+                mind.scan_checked = now;
+                if !feeding(species, mind.state) || danger >= 0.5 {
+                    mind.scan_until = 0.0;
+                } else if now >= mind.scan_until {
+                    let watch = watch_round(&mut mind, e, animal, pos, mates, snaps, now, &w);
+                    let r = crate::vigilance::rate(species, &watch);
+                    // (Its own dice, so its other choices run as they did.)
+                    if crate::vigilance::roll(pos, now, 0) < 1.0 - (-r * since).exp() {
+                        mind.scan_from = now;
+                        mind.scan_until = now
+                            + crate::vigilance::bout(species, crate::vigilance::roll(pos, now, 1));
+                    }
+                }
+                mind.head_up = now < mind.scan_until;
             }
             // A deer keeps track of the wolf running it down.
             if species == Species::Deer {
@@ -2434,13 +2480,21 @@ pub(crate) fn animal_think(
                 };
                 a.set(
                     "peck",
-                    if perched && !alert && !hunched && feeding {
+                    if perched && !alert && !hunched && feeding && !mind.head_up {
                         1.0
                     } else {
                         0.0
                     },
                 );
-                a.set("alert", if alert && !tight { 1.0 } else { 0.0 });
+                let looking = perched && mind.head_up && !hunched;
+                a.set(
+                    "alert",
+                    if (alert || looking) && !tight {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                );
                 a.set("lie", if tight { 1.0 } else { 0.0 });
                 a.set("swim", if perched && b.afloat { 1.0 } else { 0.0 });
             }
@@ -2817,7 +2871,8 @@ pub(crate) fn animal_think(
             let head_down = matches!(
                 mind.state,
                 AnimalState::Graze | AnimalState::Drink | AnimalState::Feed
-            ) && intent.direction.length_squared() < 1e-4;
+            ) && intent.direction.length_squared() < 1e-4
+                && !mind.head_up;
             a.set("graze", if head_down { 1.0 } else { 0.0 });
             let lying = if mind.state == AnimalState::Rest {
                 1.0
@@ -3901,6 +3956,81 @@ const WOUND_SECS: f64 = 15.0;
 /// How long a boar hurt by something it can't find stands looking for it (s).
 const SEARCH_SECS: f64 = 4.0;
 
+/// Eating, head down, between looks round: at grass, at water, or a bird feeding on the
+/// ground.
+fn feeding(species: Species, state: AnimalState) -> bool {
+    matches!(
+        state,
+        AnimalState::Graze | AnimalState::Drink | AnimalState::Feed
+    ) || species == Species::Bird && state == AnimalState::Perched
+}
+
+/// Who is round it and where it stands, for how often it looks up.
+#[allow(clippy::too_many_arguments)]
+fn watch_round(
+    mind: &mut AnimalMind,
+    e: Entity,
+    animal: &Animal,
+    pos: DVec3,
+    mates: &[Entity],
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+    w: &AnimalWorld,
+) -> crate::vigilance::Watch {
+    use crate::vigilance as v;
+    let mut watch = v::Watch {
+        group: 1,
+        drinking: mind.state == AnimalState::Drink,
+        scared: (mind.last_danger > 0.0 && now - mind.last_danger < v::WARY_S)
+            || mind.heeded.is_some_and(|at| now - at < v::WARY_S),
+        ..Default::default()
+    };
+    let mut toward = DVec2::ZERO;
+    for &m in mates {
+        if m == e {
+            continue;
+        }
+        let Some(s) = snaps.get(&m) else { continue };
+        if s.dead {
+            continue;
+        }
+        let off = DVec2::new(s.pos.x - pos.x, s.pos.z - pos.z);
+        let d = off.length();
+        if d < v::GROUP_M {
+            watch.group += 1;
+            if d > 0.05 {
+                toward += off / d;
+            }
+            watch.young_by |= s.young && !animal.young && d < 15.0;
+        }
+        if d < v::IMITATE_M {
+            watch.near += 1;
+            watch.looked_up += usize::from(s.head_up && s.scan_age < v::IMITATE_S);
+        }
+    }
+    if watch.group >= 4 {
+        let side = (toward / (watch.group - 1) as f64).length() as f32;
+        watch.edge = ((side - v::EDGE_FROM) / (v::EDGE_TO - v::EDGE_FROM)).clamp(0.0, 1.0);
+    }
+    // How shut in it is: rays out round it at eye height, now and then.
+    if mind
+        .cover_view
+        .is_none_or(|(_, at)| now - at > v::COVER_EVERY_S || at > now)
+    {
+        let eye = pos + DVec3::Y * (animal.species.body_height() as f64 * 0.8).max(0.3);
+        let shut = (0..8)
+            .filter(|k| {
+                let a = *k as f64 / 8.0 * std::f64::consts::TAU;
+                let to = eye + DVec3::new(a.cos(), 0.0, a.sin()) * v::COVER_M;
+                w.world.raycast(eye, to).is_some()
+            })
+            .count();
+        mind.cover_view = Some((shut as f32 / 8.0, now));
+    }
+    watch.cover = mind.cover_view.map_or(0.0, |c| c.0);
+    watch
+}
+
 /// What a boar turns on: whoever hurt it in the last [`WOUND_SECS`] (where they are now),
 /// else a threat it sensed in the last second (where it is now); hurt by something it can't
 /// find and sensing nothing, where the blow came from (with no one to strike). The entity to
@@ -4661,8 +4791,12 @@ fn fly(
                     mind.contagion_at = Some(now);
                 }
             }
-            // A soaring bird sits a while, then goes up on its own.
-            if soars && now - mind.since > SOAR_SIT_S.0 + spread(seed, 1) as f64 * SOAR_SIT_S.1 {
+            // A soaring bird sits a while, then goes up on its own (not from carrion it is
+            // feeding on).
+            if soars
+                && b.carcass.is_none()
+                && now - mind.since > SOAR_SIT_S.0 + spread(seed, 1) as f64 * SOAR_SIT_S.1
+            {
                 mind.set(AnimalState::Flying, now);
             }
             if mind.contagion_at.is_some_and(|at| now >= at) {
@@ -5066,6 +5200,8 @@ mod tests {
             raptor: false,
             carcass: None,
             mob: None,
+            head_up: false,
+            scan_age: 99.0,
         }
     }
 
