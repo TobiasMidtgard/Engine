@@ -679,6 +679,25 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: None,
         },
+        Step {
+            name: "50_fold_dog_morning",
+            // Eight in the morning: the farm dog lets the flock out through the field gate in
+            // the fold's south wall and onto the grass, seen from the pasture.
+            enter: |w| {
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                to_hour(w, 8.02);
+                at_place_pitched(
+                    w,
+                    crate::sheepfold::FOLD,
+                    [9.0, 0.0, 13.0],
+                    [-0.68, 0.0, -0.73],
+                    5.5,
+                    -0.28,
+                );
+            },
+            frames: 160,
+            check: None,
+        },
         // The farm's page again, on the West End: the lane, its houses, the smithy and the
         // shrine by name.
         Step {
