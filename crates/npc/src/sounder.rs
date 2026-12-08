@@ -27,6 +27,8 @@ pub fn lies_up(day: Option<DayPart>) -> bool {
 }
 
 /// How far (m) from where it lives a sounder looks for its bed, on rings this far out.
+/// It lies up deep in a wood: the canopy it counts is the thinnest within this far (m).
+pub const DEEP_M: f64 = 35.0;
 pub const LAIR_RINGS_M: [f64; 8] = [0.0, 25.0, 50.0, 75.0, 100.0, 125.0, 150.0, 175.0];
 /// Spots looked at on each ring; then round the best of them, this far (m) out, closer each
 /// time.

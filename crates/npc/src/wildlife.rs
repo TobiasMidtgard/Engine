@@ -1019,6 +1019,9 @@ pub struct AnimalMind {
     /// A wolf's life in its pack between hunts: travelling, marking, howling, greeting
     /// ([`crate::pack`]).
     pub(crate) pack: crate::pack::PackLife,
+    /// A red deer herd: the open grass it goes out to for the night, and the night it chose
+    /// it ([`crate::deer`]; its cover by day is its `lair`).
+    pub(crate) field: Option<(DVec3, i64)>,
     /// A horse: its grooming bout with its partner; a stallion, the other band's stallion he is
     /// driving his own from.
     pub(crate) groom: Option<Groom>,
@@ -1193,7 +1196,12 @@ impl AnimalMind {
         self.pack.bout.map(|b| b.0)
     }
 
-    /// A boar: where its sounder lies up by day.
+    /// A red deer herd: the open grass it goes out to at dusk.
+    pub fn night_field(&self) -> Option<DVec3> {
+        self.field.map(|f| f.0)
+    }
+
+    /// A boar: where its sounder lies up by day (a red deer herd: its cover by day).
     pub fn lair(&self) -> Option<DVec3> {
         self.lair.map(|l| l.0)
     }
@@ -1642,6 +1650,8 @@ struct Snap {
     pack_mark: Option<crate::pack::MarkAct>,
     greeting: Option<Entity>,
     lone: bool,
+    /// A red deer herd's open grass for the night.
+    field: Option<DVec3>,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1913,6 +1923,7 @@ pub(crate) fn animal_think(
                 pack_mark: mind.pack.mark.map(|m| m.0),
                 greeting: mind.pack.greet.map(|g| g.0),
                 lone: mind.pack.lone,
+                field: mind.field.map(|f| f.0),
             },
         );
         if let Some(h) = herd {
@@ -3699,6 +3710,16 @@ fn decide(
             return;
         }
     }
+    // Red deer: in cover by day, out on open grass from dusk, walking between them in file.
+    let home = if species == Species::Deer {
+        let (anchor, going) = deer_round(mind, animal, me, pos, home, leader, mates, snaps, now, w);
+        if going {
+            return;
+        }
+        anchor.unwrap_or(home)
+    } else {
+        home
+    };
     // A wolf pack between hunts: out at night in single file, marking, howling, greeting.
     if species == Species::Wolf
         && pack_life(mind, animal, me, pos, home, mates, snaps, now, bed_time, w)
@@ -6068,6 +6089,177 @@ fn pack_life(
     true
 }
 
+/// A red deer herd's day ([`crate::deer`]): where it means to be now (its cover by day, its
+/// open grass from dusk), and whether it is walking there (in file behind its leader). `None`
+/// where the land has no woods to know, for other deer (roe and chamois keep their old ways),
+/// and for a stag in the rut.
+#[allow(clippy::too_many_arguments)]
+fn deer_round(
+    mind: &mut AnimalMind,
+    animal: &Animal,
+    me: Entity,
+    pos: DVec3,
+    home: DVec3,
+    leader: Option<Entity>,
+    mates: &[Entity],
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+    w: &AnimalWorld,
+) -> (Option<DVec3>, bool) {
+    use crate::deer as d;
+    if animal.breed.is_some()
+        || mind.contest.is_some()
+        || mind.herding.is_some()
+        || snaps.get(&me).is_none_or(|s| s.rut >= 0.3)
+    {
+        return (None, false);
+    }
+    let Some(part) = mind.day else {
+        return (None, false);
+    };
+    // (Only where it knows the woods round it.)
+    let woods = |p: DVec3| w.forest.as_deref().and_then(|f| f.sample(p)).is_some();
+    let r = d::WOODS_LOOK_M;
+    if ![
+        home,
+        home + DVec3::X * r,
+        home - DVec3::X * r,
+        home + DVec3::Z * r,
+        home - DVec3::Z * r,
+    ]
+    .into_iter()
+    .any(woods)
+    {
+        return (None, false);
+    }
+    choose_lair(mind, home, pos, leader, snaps, w);
+    let Some((cover, _)) = mind.lair else {
+        return (None, false);
+    };
+    let anchor = if d::out(part) {
+        choose_field(mind, animal, cover, leader, snaps, w);
+        mind.field.map_or(cover, |f| f.0)
+    } else {
+        cover
+    };
+    let off = f64::from(flat(anchor - pos).length());
+    let far = f64::from(animal.range) + d::COMMUTE_M;
+    // (Thirsty, it goes down to water first, if it knows any.)
+    let to_water = mind.thirst > 0.75 && matches!(mind.water, Some(Some(_)));
+    // (Out in the open by day, or still in the wood at night, it is on the wrong side however
+    // near.)
+    let canopy = |p: DVec3| {
+        w.forest
+            .as_deref()
+            .and_then(|f| f.sample(p))
+            .map_or(0.0, |f| f.density)
+    };
+    let open = |p: DVec3| canopy(p) <= d::OPEN_MAX;
+    let wrong_side = open(pos) != open(anchor) && off > 6.0;
+    if (off < far && !wrong_side) || to_water || mind.state == AnimalState::Rest {
+        return (Some(anchor), false);
+    }
+    // On its way: behind the one ahead of it, if that one is on its way too and near.
+    let alive = |m: &Entity| snaps.get(m).is_some_and(|s| !s.dead);
+    let mut ahead = None;
+    for &m in mates {
+        if m == me {
+            break;
+        }
+        if alive(&m) {
+            ahead = Some(m);
+        }
+    }
+    let pred = ahead.and_then(|a| snaps.get(&a)).filter(|s| {
+        s.pos.distance(pos) < 60.0
+            && f64::from(flat(anchor - s.pos).length()) > f64::from(animal.range)
+    });
+    let to = if let Some(s) = pred {
+        let mut spot = s.pos - s.facing.as_dvec3() * d::FILE_M;
+        if flat(spot - pos).length() > flat(s.pos - pos).length() {
+            spot = s.pos + flat(pos - s.pos).normalize_or(Vec3::X).as_dvec3() * d::FILE_M;
+        }
+        spot
+    } else {
+        leg_toward(pos, anchor)
+    };
+    if flat(to - pos).length() > 0.9 {
+        go(mind, now, to, 0.0);
+    }
+    (Some(anchor), true)
+}
+
+/// A red deer herd's open grass for the night: its leader picks the most open ground near its
+/// cover (stags keep theirs well away from any hinds'), once a night; the rest go where it
+/// does.
+fn choose_field(
+    mind: &mut AnimalMind,
+    animal: &Animal,
+    cover: DVec3,
+    leader: Option<Entity>,
+    snaps: &HashMap<Entity, Snap>,
+    w: &AnimalWorld,
+) {
+    use crate::deer as d;
+    if let Some(l) = leader.and_then(|l| snaps.get(&l)) {
+        if let Some(f) = l.field {
+            mind.field = Some((f, 0));
+        }
+        return;
+    }
+    let (doy, hour) = w
+        .weather
+        .as_ref()
+        .map_or((172.0, 22.0), |s| (s.day_of_year, s.time_of_day_h));
+    let night = crate::sounder::night_of(doy, hour);
+    if mind.field.is_some_and(|f| f.1 == night) {
+        return;
+    }
+    let stags = animal.male && !animal.young;
+    // (Where the hinds are, and where they go out to.)
+    let near_hinds = |p: DVec3| {
+        snaps.values().any(|s| {
+            s.species == Species::Deer
+                && !s.male
+                && !s.young
+                && !s.dead
+                && (s.pos.distance(p) < d::STAGS_APART_M
+                    || s.field.is_some_and(|f| f.distance(p) < d::STAGS_APART_M))
+        })
+    };
+    let turn = f64::from(crate::vigilance::roll(cover, night as f64, 98)) * TAU as f64;
+    let mut best: Option<(DVec3, f32)> = None;
+    for &r in &d::FIELD_RINGS_M {
+        for k in 0..d::FIELD_LOOKS {
+            let a = turn + k as f64 / d::FIELD_LOOKS as f64 * std::f64::consts::TAU;
+            let mut p = cover + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+            p.y = w.ground.height(p).unwrap_or(cover.y);
+            if w.water
+                .sample(p)
+                .is_some_and(|s| s.surface_height > p.y + 0.1)
+            {
+                continue;
+            }
+            let canopy = w
+                .forest
+                .as_deref()
+                .and_then(|f| f.sample(p))
+                .map_or(0.0, |f| f.density);
+            if canopy > d::OPEN_MAX {
+                continue;
+            }
+            let mut score = 1.0 - canopy - d::FIELD_PER_100M * (r / 100.0) as f32;
+            if stags && near_hinds(p) {
+                score -= 1.0;
+            }
+            if best.is_none_or(|b| score > b.1) {
+                best = Some((p, score));
+            }
+        }
+    }
+    mind.field = Some((best.map_or(cover, |b| b.0), night));
+}
+
 /// Where a pack's leader heads next on its night's travel: on along the road or track it is
 /// on (or the one near it, most of the time), turning back at a road's end or its territory's
 /// edge; off the roads, on through the woods, bending back toward home near its edge.
@@ -6178,11 +6370,22 @@ fn choose_lair(
         {
             return (p, f32::MIN);
         }
-        let canopy = w
-            .forest
-            .as_deref()
-            .and_then(|f| f.sample(p))
-            .map_or(0.0, |f| f.density);
+        // (Deep in the wood, not at its edge: the thinnest of here and round about.)
+        let canopy = [
+            DVec3::ZERO,
+            DVec3::X * so::DEEP_M,
+            -DVec3::X * so::DEEP_M,
+            DVec3::Z * so::DEEP_M,
+            -DVec3::Z * so::DEEP_M,
+        ]
+        .into_iter()
+        .map(|o| {
+            w.forest
+                .as_deref()
+                .and_then(|f| f.sample(p + o))
+                .map_or(0.0, |f| f.density)
+        })
+        .fold(f32::MAX, f32::min);
         let stand = so::stand_at(&w.world, p, &mut trunks);
         let growth = instinct::grass_at(p, 0.9, &w.obscurance);
         let s =
@@ -7904,6 +8107,7 @@ mod tests {
             pack_mark: None,
             greeting: None,
             lone: false,
+            field: None,
         }
     }
 

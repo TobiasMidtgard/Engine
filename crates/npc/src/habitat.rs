@@ -172,6 +172,8 @@ pub struct Life {
     pub range: f32,
     /// The first of the group is a male (a stag with his hinds, a tusker).
     pub male_first: bool,
+    /// All the group are grown males (red deer stags outside the rut, in a bachelor group).
+    pub stags: bool,
     /// Months it has young with it (some of the group are young).
     pub young: u16,
     /// Livestock: kept in in snow.
@@ -228,6 +230,7 @@ const fn life(
         months: ALL_YEAR,
         range: 30.0,
         male_first: false,
+        stags: false,
         young: 0,
         stock: false,
         scale: 1.0,
@@ -813,6 +816,21 @@ pub const LIFE: &[Life] = &[
             Hours::Any,
         )
     },
+    // Red deer stags outside the rut, in bachelor groups of their own, apart from the hinds
+    // and on the rougher ground ([`crate::deer`]).
+    Life {
+        range: 50.0,
+        stags: true,
+        months: months(12, 8),
+        biomes: biomes(&[B::Foothills, B::OldForest, B::Moorland, B::Alpine]),
+        ..life(
+            Species::Deer,
+            &[Heath, Conifer, Broadleaf],
+            (2, 6),
+            0.06,
+            Hours::Dark,
+        )
+    },
 ];
 
 /// Where it is: what the published fields say about a spot.
@@ -1202,7 +1220,7 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                 if let Some(y) = w.ground.height(p) {
                     p.y = y;
                 }
-                let male = row.male_first && m == 0;
+                let male = row.male_first && m == 0 || row.stags;
                 let young = young_now && m > 0 && !male && r(3) < 0.4;
                 let mut one = commands.spawn((
                     Transform::from_translation(p).with_rotation(Quat::from_rotation_y(

@@ -15,6 +15,7 @@ pub mod combat;
 pub mod companion;
 pub mod crowd;
 pub mod days;
+pub mod deer;
 pub mod demo;
 pub mod den;
 pub mod difficulty;
