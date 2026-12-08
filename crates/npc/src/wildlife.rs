@@ -1003,6 +1003,13 @@ pub struct AnimalMind {
     pub(crate) shove: f32,
     /// Its own die for how it deals with others (0..1; drawn once).
     pub(crate) seed: Option<f32>,
+    /// A rabbit: down its hole until when (animal clock), and bolting for one.
+    pub(crate) below: Option<f64>,
+    pub(crate) bolting: bool,
+    /// A fox: creeping up on what it is after; leaving a warren alone after a miss (its
+    /// middle, until when).
+    pub(crate) creep: bool,
+    pub(crate) missed: Option<(DVec3, f64)>,
     /// Loudest noise heard since the last think: (where, how loud relative to distance).
     pub heard: Option<(DVec3, f32)>,
     /// A gunshot heard since the last think, too far off to bolt from: where.
@@ -1094,6 +1101,16 @@ impl AnimalMind {
     /// A stallion: driving his band off from another band's stallion (where he is).
     pub fn driving(&self) -> Option<DVec3> {
         self.driving
+    }
+
+    /// A rabbit: down a hole ([`crate::warren`]).
+    pub fn below(&self) -> bool {
+        self.below.is_some()
+    }
+
+    /// A fox: creeping up on a rabbit.
+    pub fn creeping(&self) -> bool {
+        self.creep
     }
 
     fn random(&mut self) -> f32 {
@@ -1507,6 +1524,14 @@ struct Snap {
     seed: f32,
     groom: Option<(Entity, bool)>,
     driving: Option<DVec3>,
+    /// A rabbit: its warren's middle; down a hole; bolting; thumping its alarm (in the last
+    /// second).
+    warren: Option<DVec3>,
+    below: bool,
+    bolting: bool,
+    thumped: bool,
+    /// A fox creeping up on a rabbit.
+    creep: bool,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1754,6 +1779,15 @@ pub(crate) fn animal_think(
                 seed: mind.seed.unwrap_or(0.5),
                 groom: mind.groom.map(|g| (g.with, g.lead)),
                 driving: mind.driving,
+                warren: (animal.species == Species::Rabbit)
+                    .then_some(animal.home)
+                    .flatten(),
+                below: mind.below.is_some(),
+                bolting: mind.bolting,
+                thumped: animal.species == Species::Rabbit
+                    && mind.bolting
+                    && clock.now - mind.called < 1.0,
+                creep: mind.creep,
             },
         );
         if let Some(h) = herd {
@@ -1980,6 +2014,11 @@ pub(crate) fn animal_think(
                         (p.faction != Faction::PREY && p.faction != Faction::PREDATOR)
                             || (charging && !baying)
                     }
+                    // A rabbit runs from a fox too.
+                    Species::Rabbit => {
+                        p.faction != Faction::PREY
+                            || other.is_some_and(|o| o.species == Species::Fox)
+                    }
                     _ => p.faction != Faction::PREY,
                 };
                 if !threat || other.is_some_and(|o| o.dead) {
@@ -2011,6 +2050,10 @@ pub(crate) fn animal_think(
                         AnimalState::Feed | AnimalState::Rest => 0.6,
                         _ => 0.8,
                     };
+                }
+                // A fox stalking belly-low is hard to make out.
+                if other.is_some_and(|o| o.creep) {
+                    f *= crate::warren::STALKING_SEEN;
                 }
                 if p.attacking {
                     f *= 1.5;
@@ -2743,11 +2786,16 @@ pub(crate) fn animal_think(
             AnimalState::Wander => {
                 if let Some(dest) = mind.destination {
                     // Briskly, moving off from a gunshot.
-                    let speed = if species == Species::Wolf || mind.wary.is_some() {
+                    let speed = if mind.creep {
+                        // A fox creeping up on a rabbit, belly-low.
+                        walk * crate::warren::CREEP
+                    } else if species == Species::Wolf || mind.wary.is_some() {
                         walk * 2.0
                     } else {
                         walk.max(mind.pace.min(1.0))
                     };
+                    // Flat out (a rabbit bolting for its hole, a fox rushing it).
+                    intent.sprint = mind.pace > 1.0 && mind.stamina > 0.15;
                     if walk_to(
                         pos,
                         dest,
@@ -2969,7 +3017,7 @@ pub(crate) fn animal_think(
         }
         // A fox nosing about the meadow listens, then leaps on what it heard (every minute or
         // two).
-        if species == Species::Fox && mind.state == AnimalState::Graze {
+        if species == Species::Fox && mind.state == AnimalState::Graze && mind.prey.is_none() {
             if mind.pounce_at <= 0.0 {
                 mind.pounce_at = now + 20.0 + 100.0 * mind.random() as f64;
             } else if now >= mind.pounce_at {
@@ -3009,6 +3057,17 @@ pub(crate) fn animal_think(
             }
         } else if matches!(species, Species::Fox | Species::Rat) {
             mind.pounce_at = 0.0;
+        }
+        // A rabbit down its hole is out of sight.
+        if species == Species::Rabbit {
+            let size = if mind.below.is_some() {
+                Vec3::splat(crate::warren::BELOW_SCALE)
+            } else {
+                Vec3::ONE
+            };
+            if t.scale != size {
+                t.scale = size;
+            }
         }
         if let Some(mut a) = anim {
             // Antlers locked, head down; standing to a rival, head up; grooming, neither.
@@ -3101,6 +3160,17 @@ fn decide(
         if mind.state == AnimalState::Perched && crate::birds::flushes(&ways, danger, close) {
             mind.set(AnimalState::Flying, now);
         }
+        return;
+    }
+    // Rabbits live by their warren; a fox hunts them.
+    mind.creep = false;
+    if species == Species::Rabbit
+        && animal.home.is_some()
+        && warren_life(mind, me, pos, home, mates, snaps, now)
+    {
+        return;
+    }
+    if species == Species::Fox && danger < 0.55 && fox_hunt(mind, pos, snaps, now, w) {
         return;
     }
     // ---------------------------------------------------------------- boars turn and fight
@@ -3392,7 +3462,8 @@ fn decide(
         // A stag in the rut hardly lies up.
         mind.day.is_some_and(DayPart::bed_time) && snaps.get(&me).is_none_or(|s| s.rut < 0.3)
     } else {
-        night && species == Species::Rabbit
+        // (Rabbits at a warren lie up below.)
+        night && species == Species::Rabbit && animal.home.is_none()
     };
     if mind.water.is_none() && species != Species::Wolf {
         mind.water = Some(find_water(home, animal.range * 3.0, &w.ground, &w.water));
@@ -4995,6 +5066,260 @@ fn go(mind: &mut AnimalMind, now: f64, to: DVec3, pace: f32) {
     mind.pace = pace;
 }
 
+/// A rabbit at its warren: below by day and after a fright, up to feed close to the holes
+/// toward dusk and through the night; it thumps and bolts for a hole at danger, and goes down
+/// when one near it does. True when it has its orders.
+fn warren_life(
+    mind: &mut AnimalMind,
+    me: Entity,
+    pos: DVec3,
+    home: DVec3,
+    mates: &[Entity],
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+) -> bool {
+    use crate::warren as wr;
+    let (hole, d_hole) = wr::nearest_hole(home, pos);
+    let die = |k: u64| crate::vigilance::roll(pos, now, k) as f64;
+    let span = |(lo, hi): (f64, f64), k: u64| lo + (hi - lo) * die(k);
+    // Its own die for the hour (in ten-minute spells): up by day or not.
+    let own = crate::vigilance::roll(
+        DVec3::splat(f64::from(mind.seed.unwrap_or(0.5))),
+        (now / 600.0).floor(),
+        81,
+    );
+    let up = wr::out(mind.day, own);
+    let alarm = snaps.iter().any(|(&e, s)| {
+        e != me
+            && s.species == Species::Rabbit
+            && s.thumped
+            && !s.below
+            && s.pos.distance(pos) < wr::THUMP_M
+    });
+    // Below: it stays down a while after a fright, and through the day.
+    if let Some(until) = mind.below {
+        if alarm {
+            mind.below = Some(until.max(now + wr::BELOW_S.0 * 0.5));
+        }
+        if mind.state != AnimalState::Hide {
+            mind.set(AnimalState::Hide, now);
+        }
+        mind.destination = None;
+        if now < until {
+            return true;
+        }
+        if !up {
+            mind.below = Some(now + span(wr::LIE_UP_S, 82));
+            return true;
+        }
+        // Up again: it sits up at the hole and looks round before it feeds.
+        mind.below = None;
+        mind.bolting = false;
+        mind.danger = 0.0;
+        mind.threat_pos = None;
+        mind.set(AnimalState::Alert, now);
+        mind.wait_until = now + span(wr::SIT_UP_S, 83);
+        return true;
+    }
+    // Danger, or one near it thumping: it bolts for the nearest hole, thumping itself if it
+    // saw the danger.
+    let fright = mind.danger >= 0.55 || mind.state == AnimalState::Flee || alarm;
+    if fright || mind.bolting {
+        if !mind.bolting {
+            mind.bolting = true;
+            if mind.danger >= 0.55 || mind.state == AnimalState::Flee {
+                mind.say = Some(("thump", 0.7));
+                mind.called = now;
+            }
+        }
+        if d_hole < crate::warren::AT_HOLE_M {
+            mind.below = Some(now + span(wr::BELOW_S, 84));
+            mind.set(AnimalState::Hide, now);
+            mind.destination = None;
+        } else {
+            go(mind, now, hole, 2.0);
+        }
+        return true;
+    }
+    // Not its time to be up: down a hole.
+    if !up {
+        if d_hole < crate::warren::AT_HOLE_M {
+            mind.below = Some(now + span(wr::LIE_UP_S, 85));
+            mind.set(AnimalState::Hide, now);
+            mind.destination = None;
+        } else if mind.state != AnimalState::Wander || mind.destination != Some(hole) {
+            go(mind, now, hole, 0.0);
+        }
+        return true;
+    }
+    // Sitting up at the hole, come up from below.
+    if mind.state == AnimalState::Alert && now < mind.wait_until {
+        return true;
+    }
+    // It feeds close to the holes (closer alone): too far out, it hops back toward them.
+    let near = mates
+        .iter()
+        .filter(|&&m| m != me)
+        .filter_map(|m| snaps.get(m))
+        .filter(|s| !s.below && !s.dead && s.pos.distance(pos) < 20.0)
+        .count();
+    let reach = if near >= 2 {
+        wr::FEED_M
+    } else {
+        wr::FEED_ALONE_M
+    };
+    if d_hole > reach && mind.state != AnimalState::Wander {
+        let back = flat(pos - hole).normalize_or(Vec3::X).as_dvec3();
+        go(mind, now, hole + back * reach * (0.3 + 0.4 * die(86)), 0.0);
+        return true;
+    }
+    // Done here: it hops on a step or two, out from the holes or back in toward them, so it
+    // feeds mostly close in and now and then well out (the further, the rarer).
+    if mind.state == AnimalState::Graze && now >= mind.wait_until && mind.destination.is_none() {
+        let wish = reach * die(91).powf(1.6);
+        let out = flat(pos - hole).normalize_or(Vec3::X);
+        let way = if d_hole < wish { out } else { -out };
+        let turn = Quat::from_rotation_y(((die(89) - 0.5) * 2.2) as f32);
+        let step = wr::HOP_M.0 + (wr::HOP_M.1 - wr::HOP_M.0) * die(88);
+        go(mind, now, pos + (turn * way).as_dvec3() * step, 0.0);
+        return true;
+    }
+    // A hop that can't quite get there (another rabbit sits on the spot): it feeds where it is.
+    if mind.state == AnimalState::Wander
+        && now - mind.since > 3.0
+        && mind
+            .destination
+            .is_some_and(|d| flat(d - pos).length() < 1.6)
+    {
+        mind.set(AnimalState::Graze, now);
+        mind.wait_until = now + 6.0 + 9.0 * die(87);
+        return true;
+    }
+    false
+}
+
+/// A fox after a rabbit: it creeps up on the one furthest out from its holes, freezing each
+/// time that one lifts its head, and rushes it from close in; it eats what it catches. True
+/// when it has its orders.
+fn fox_hunt(
+    mind: &mut AnimalMind,
+    pos: DVec3,
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+    w: &AnimalWorld,
+) -> bool {
+    use crate::warren as wr;
+    let die = |k: u64| crate::vigilance::roll(pos, now, k) as f64;
+    // Eating what it caught.
+    if mind.state == AnimalState::Feed && mind.prey.is_some() {
+        if now < mind.wait_until {
+            if let Some(p) = mind.prey.and_then(|p| snaps.get(&p)) {
+                mind.look = Some(flat(p.pos - pos).normalize_or(Vec3::NEG_Z));
+            }
+            return true;
+        }
+        mind.prey = None;
+        mind.set(AnimalState::Graze, now);
+        return false;
+    }
+    if !matches!(
+        mind.day,
+        Some(DayPart::Dusk | DayPart::Night | DayPart::Dawn) | None
+    ) && mind.prey.is_none()
+    {
+        return false;
+    }
+    let missed = |at: DVec3| {
+        mind.missed
+            .is_some_and(|(m, until)| now < until && m.distance(at) < 30.0)
+    };
+    // What it is after, or one to go after: up, not below, the furthest out from its holes.
+    let target = mind
+        .prey
+        .and_then(|p| snaps.get(&p).map(|s| (p, s)))
+        .filter(|(_, s)| s.species == Species::Rabbit && !s.dead && !s.below);
+    let target = match target {
+        Some(t) => Some(t),
+        None => {
+            mind.prey = None;
+            mind.chase_from = None;
+            if mind.hunger < 0.25 {
+                return false;
+            }
+            let eye = pos + DVec3::Y * 0.35;
+            snaps
+                .iter()
+                .filter(|(_, s)| {
+                    s.species == Species::Rabbit
+                        && !s.dead
+                        && !s.below
+                        && s.pos.distance(pos) < wr::FOX_SEES_M
+                        && s.warren.is_none_or(|h| !missed(h))
+                })
+                .filter(|(_, s)| w.world.raycast(eye, s.pos + DVec3::Y * 0.2).is_none())
+                .map(|(&e, s)| {
+                    let out = s.warren.map_or(0.0, |h| wr::nearest_hole(h, s.pos).1);
+                    (e, s, s.pos.distance(pos) - 2.5 * out)
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(e, s, _)| (e, s))
+        }
+    };
+    let Some((prey, s)) = target else {
+        // Its rabbit went down a hole: it leaves that warren a while.
+        if mind.chase_from.take().is_some() || mind.state == AnimalState::Wander && mind.creep {
+            mind.missed = Some((pos, now + wr::MISSED_S));
+        }
+        return false;
+    };
+    mind.prey = Some(prey);
+    let to = flat(s.pos - pos);
+    let d = to.length() as f64;
+    let toward = to.normalize_or(Vec3::NEG_Z);
+    // The rush: flat out at it, leading it a little.
+    let rushing = mind.chase_from.is_some();
+    let hole = s.warren.map_or(s.pos + DVec3::X * wr::FEED_M, |h| {
+        wr::nearest_hole(h, s.pos).0
+    });
+    let worth = wr::worth_a_rush(pos, s.pos, hole);
+    // Lying close in, it waits for the rabbit to hop out further; but not for ever.
+    let close = d < wr::CLOSE_M + 0.5;
+    let impatient = close && mind.state == AnimalState::Graze && now - mind.since > wr::WAIT_S;
+    if rushing || d < wr::RUSH_M && worth || impatient || s.bolting && d < wr::RUSH_BOLTED_M {
+        let from = *mind.chase_from.get_or_insert(now);
+        if d < wr::CATCH_M {
+            mind.bite = Some(prey);
+            mind.bite_with = 500.0;
+            mind.chase_from = None;
+            mind.hunger = 0.0;
+            mind.set(AnimalState::Feed, now);
+            mind.destination = None;
+            mind.wait_until =
+                now + wr::FOX_FEEDS_S.0 + (wr::FOX_FEEDS_S.1 - wr::FOX_FEEDS_S.0) * die(90);
+            return true;
+        }
+        if now - from > wr::RUSH_S || d > wr::LOST_M {
+            mind.chase_from = None;
+            mind.prey = None;
+            mind.missed = s.warren.map(|h| (h, now + wr::MISSED_S));
+            return false;
+        }
+        let lead = s.vel.as_dvec3() * (d / 12.0).min(0.6);
+        go(mind, now, s.pos + lead, 2.0);
+        return true;
+    }
+    // The stalk: it freezes while the rabbit has its head up (or it is as close as it dares),
+    // and creeps on while it feeds.
+    mind.creep = true;
+    if s.head_up || s.state == AnimalState::Alert || close {
+        stand(mind, now, toward);
+        return true;
+    }
+    go(mind, now, s.pos - toward.as_dvec3() * wr::CLOSE_M, 0.0);
+    mind.creep = true;
+    true
+}
+
 /// A young one's own die, the same each time it asks (from when its mother's visits come
 /// round, which differs from one to the next).
 fn own(mind: &AnimalMind, k: u64) -> f32 {
@@ -5087,6 +5412,9 @@ fn watch_round(
         mind.cover_view = Some((shut as f32 / 8.0, now));
     }
     watch.cover = mind.cover_view.map_or(0.0, |c| c.0);
+    if let Some(home) = animal.home.filter(|_| animal.species == Species::Rabbit) {
+        watch.far = crate::warren::far(crate::warren::nearest_hole(home, pos).1);
+    }
     watch
 }
 
@@ -6274,6 +6602,11 @@ mod tests {
             seed: 0.5,
             groom: None,
             driving: None,
+            warren: None,
+            below: false,
+            bolting: false,
+            thumped: false,
+            creep: false,
         }
     }
 

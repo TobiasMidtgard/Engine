@@ -10,6 +10,8 @@
 //! - Close cover, where something could come on it unseen, and water, where predators wait,
 //!   make it warier (Valeix et al. 2009, Ecology 90, at African waterholes); so does a fright
 //!   in the last minute or so, and a fawn or lamb at its side.
+//! - A rabbit out from its holes looks up more the further out it is (Dekker 2007, in rabbits
+//!   foraging 2 to 20 m from their refuge).
 //! - Heads go up together: one looking up makes its neighbours more likely to (imitation;
 //!   Pays et al. 2007, Anim. Behav. 73, in eastern grey kangaroos; Pays et al. 2011, PLoS ONE 6,
 //!   e18631), so a herd at grass shows waves of heads rather than one at a time.
@@ -54,6 +56,8 @@ pub const IMITATE_M: f64 = 18.0;
 pub const IMITATE_S: f64 = 1.5;
 /// How strongly it follows them, per second, shared out among its neighbours.
 pub const IMITATE: f32 = 0.5;
+/// How much more often a rabbit looks up well out from its holes than at them.
+pub const FAR_MORE: f32 = 2.0;
 /// It stays warier this long (s) after a fright.
 pub const WARY_S: f64 = 90.0;
 /// How far (m) it looks round for cover that could hide something, and how often (s) it
@@ -77,6 +81,9 @@ pub struct Watch {
     /// Neighbours within [`IMITATE_M`], and how many of them have just looked up.
     pub near: usize,
     pub looked_up: usize,
+    /// A rabbit: how far out from its holes (0 at a hole .. 1 well out:
+    /// [`crate::warren::far`]).
+    pub far: f32,
 }
 
 /// How often (per second) it lifts its head to look round, head down.
@@ -103,6 +110,8 @@ pub fn rate(species: Species, w: &Watch) -> f32 {
     if w.drinking {
         r *= 1.8;
     }
+    // Far out from its holes, a rabbit looks up far more (Dekker 2007).
+    r *= 1.0 + FAR_MORE * w.far.clamp(0.0, 1.0);
     if w.near > 0 {
         r += IMITATE * w.looked_up as f32 / w.near as f32;
     }

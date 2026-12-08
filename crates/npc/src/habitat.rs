@@ -193,6 +193,9 @@ pub struct Life {
     /// A drove: the flock is put on a road with a working dog and a shepherd, walking it on
     /// to new grass ([`crate::drove`]).
     pub drove: bool,
+    /// Rabbits at a warren: they live round its holes where they were placed
+    /// ([`crate::warren`]).
+    pub warren: bool,
 }
 
 /// Biomes as bits, for [`Life::biomes`].
@@ -234,6 +237,7 @@ const fn life(
         crosses: false,
         breed: None,
         drove: false,
+        warren: false,
     }
 }
 
@@ -796,6 +800,19 @@ pub const LIFE: &[Life] = &[
             Hours::Dark,
         )
     },
+    // A rabbit warren on short grass by a hedge or a wood's edge: up at dusk, below by day.
+    Life {
+        range: 14.0,
+        warren: true,
+        biomes: biomes(&[B::Temperate, B::Moorland, B::Foothills, B::Mediterranean]),
+        ..life(
+            Species::Rabbit,
+            &[Pasture, Meadow, Edge, Heath],
+            (4, 7),
+            0.10,
+            Hours::Any,
+        )
+    },
 ];
 
 /// Where it is: what the published fields say about a spot.
@@ -1163,7 +1180,7 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                     let y = w.ground.height(home).unwrap_or(home.y);
                     (start, Some(DVec3::new(home.x, y, home.z)))
                 }
-                None => (at, None),
+                None => (at, row.warren.then_some(at)),
             };
             let young_now = row.young & (1 << (month - 1)) != 0;
             // Rooks, gulls and starlings sleep at a roost out of the woods or by the water,
@@ -1193,7 +1210,7 @@ pub(crate) fn keep_ambient_life(mut commands: Commands, mut w: LifeWorld) {
                     )),
                     Animal {
                         home,
-                        range: if home.is_some() {
+                        range: if crossing.is_some() {
                             CROSS_RANGE_M
                         } else {
                             row.range

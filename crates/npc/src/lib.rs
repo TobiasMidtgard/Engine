@@ -47,6 +47,7 @@ pub mod tactics;
 pub mod training;
 pub mod vigilance;
 pub mod visuals;
+pub mod warren;
 pub mod wildlife;
 pub mod world_model;
 pub mod wounds;
