@@ -292,8 +292,10 @@ impl Spray {
             }
             // The hardest breaking leaves a haze of fine drops over the water.
             let hazy = (s.energy - 0.7).max(0.0) + 0.6 * wall * s.energy;
-            // (Where a wave's lip lands it is a cloud of them.)
-            let puffs = (hazy * 2.2 * gap * thin).min(3.0);
+            // (Where a wave's lip lands it is a cloud of them; off a bore's front or a boat's
+            // stern at most one a step, as before there were landings.)
+            let landing = ((s.energy - 4.0) / 3.6).clamp(0.0, 1.0);
+            let puffs = (hazy * 2.2 * gap * thin).min(1.0 + 2.0 * landing);
             let puffs = puffs.floor() as usize + usize::from(self.rng.f32() < puffs.fract());
             for _ in 0..puffs {
                 let r = &mut self.rng;
@@ -306,7 +308,7 @@ impl Spray {
                     seed: r.range(0.0, 97.0),
                     floor: s.at.y,
                     // (Denser where a wave's lip came down than off a bore's front.)
-                    mist: r.range(0.1, 0.2) * (1.0 + 0.3 * (s.energy - 1.5).clamp(0.0, 6.0)),
+                    mist: r.range(0.1, 0.2) * (1.0 + 1.8 * landing),
                     falls: false,
                     fine: 0.0,
                 });

@@ -1513,6 +1513,12 @@ const CURL_ROLL_BACK: f32 = 1.5;
 const CURL_CREST_S: f32 = 0.9;
 const CURL_BURSTS_S: f32 = 0.3;
 const CURL_ROLL_LUMPS: f32 = 0.36;
+// All of that is for a wave at least `CURL_BIG_M` tall. A smaller one (a boat's wake on a
+// sand bank) is thrown up and rolls on lower for its height, more evenly and smoother, down
+// to `CURL_SMALL_M`: drawn as the cove's breaker in small, a knee-high wake ran up the
+// tarn's beach as banks of white as tall as the boat.
+const CURL_SMALL_M: f32 = 0.3;
+const CURL_BIG_M: f32 = 0.55;
 // What is thrown up stands this much taller and lower along the crest (of its height, each
 // way), in jets.
 const CURL_JETS: f32 = 0.6;
@@ -1612,13 +1618,13 @@ struct Splash {
     // 0 while it is thrown up, 1 once it is the roll.
     fall: f32,
 };
-fn splash(b: Breaker, a: f32, whole: f32, uneven: f32, scallop: f32) -> Splash {
+fn splash(b: Breaker, a: f32, whole: f32, big: f32, uneven: f32, scallop: f32) -> Splash {
     var s: Splash;
     let hh = b.hh;
     let land = b.k.x + b.v.x * b.a_land;
     let rise = smoothstep(0.0, CURL_UP_S, a);
     let fall = smoothstep(CURL_UP_S, CURL_DOWN_S, a);
-    let tall = mix(mix(0.05 * hh, CURL_UP * hh, rise), CURL_ROLL * whole, fall) * uneven;
+    let tall = mix(mix(0.05 * hh, mix(0.6, 1.0, big) * CURL_UP * hh, rise), mix(0.9, CURL_ROLL, big) * whole, fall) * uneven;
     // (Its foot runs ahead as it is thrown; then the front the cells have catches it up.)
     let on = 1.0 - saturate(a / (CURL_UP_S * 1.6));
     // (The roll's front is not a straight line: it runs ahead in lobes and hangs back
@@ -1679,10 +1685,10 @@ fn front_point(b: Breaker, s: Splash, q: f32, a: f32) -> vec4<f32> {
 }
 // How much taller than its measure the white water stands at a place along the crest (m
 // along it), `jets` more uneven while it is being thrown up.
-fn splash_uneven(crest_way: f32, t: f32, jets: f32) -> f32 {
+fn splash_uneven(crest_way: f32, t: f32, jets: f32, big: f32) -> f32 {
     let heave = fbm2(vec2<f32>(crest_way * 0.6, t * 0.8), 2) / 0.75 - 0.5;
     let jet = value_noise2(vec2<f32>(crest_way * 1.5, t * 1.6 + 5.0)) - 0.5;
-    return 1.0 + 0.5 * heave + jets * jet;
+    return 1.0 + (0.5 * heave + jets * jet) * mix(0.3, 1.0, big);
 }
 // The lumps of froth on it, -0.5..0.5, at a place along the crest and round the
 // cross-section (both m): round billows two hands across, packed like a cauliflower's, that
@@ -1718,6 +1724,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     let whole = max(e.y, 1e-3);
     let long = clamp(e.z, 0.1, CURL_MOST_M);
     let hh = whole * mix(1.0, CURL_PEAK, far);
+    let big = smoothstep(CURL_SMALL_M, CURL_BIG_M, whole);
     let d_end = max(CURL_BACK * hh, long + CURL_BACK_M);
     if (d <= -CURL_TOE_M || d >= d_end) { return out; }
     let slope = 0.76 * whole / long;
@@ -1753,10 +1760,10 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     // goes up in jets, some twice as high as others.)
     let jets = CURL_JETS * smoothstep(0.0, CURL_UP_S * 0.5, landed) * (1.0 - smoothstep(CURL_UP_S, CURL_DOWN_S, landed));
     let dc = 0.06;
-    let uneven_here = splash_uneven(crest_way, t, jets);
-    let uneven_next = splash_uneven(crest_way + dc, t, jets);
+    let uneven_here = splash_uneven(crest_way, t, jets, big);
+    let uneven_next = splash_uneven(crest_way + dc, t, jets, big);
     let scallop_here = roll_scallop(crest_way, t);
-    let sp = splash(b, landed, whole, uneven_here, scallop_here);
+    let sp = splash(b, landed, whole, big, uneven_here, scallop_here);
     let there = grid_fade(uv) * sw.w;
     let wall = saturate(f.w * 2.0) * stand * there;
     if (wall <= 0.0) { return out; }
@@ -1790,7 +1797,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     if (burst > 0.0 && at.z > 3.5) {
         // (Round the splash-up from its foot over its top to the dip, 0..1.)
         let round_it = select(select(0.55 * at.w, 0.55 + 0.45 * at.w, at.z > 4.5), 1.0 + at.w, at.z > 5.5);
-        let much = CURL_ROLL_LUMPS * sp.top.y * burst * select(sqrt(sin(saturate(round_it) * 3.14159)), 0.4 * sin(at.w * 3.14159), at.z > 5.5);
+        let much = CURL_ROLL_LUMPS * mix(0.4, 1.0, big) * sp.top.y * burst * select(sqrt(sin(saturate(round_it) * 3.14159)), 0.4 * sin(at.w * 3.14159), at.z > 5.5);
         // (In meters round it, so that the billows are as wide as they are long.)
         let girth = 3.2 * sp.top.y;
         let round_m = round_it * girth;
