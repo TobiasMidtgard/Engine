@@ -36,9 +36,9 @@ use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 use engine_world::locomotion::{LocomotionMode, LocomotionState, MoveIntent};
 use engine_world::{
-    AnimalCall, CombatDifficulty, DamageEvent, DamageKind, Died, DifficultyTier, Ground,
-    GroundWear, HeatField, NoiseEvent, Obscurance, ProjectileTrace, Water, WeatherState, WindField,
-    WorldImpulse,
+    AnimalCall, CombatDifficulty, DamageEvent, DamageKind, Died, DifficultyTier, ForestCover,
+    Ground, GroundWear, HeatField, NoiseEvent, Obscurance, ProjectileTrace, Water, WeatherState,
+    WindField, WorldImpulse,
 };
 
 use crate::agent::{NpcClock, NpcMotor, NpcVitals};
@@ -915,6 +915,24 @@ pub(crate) struct Groom {
     face: Vec3,
 }
 
+/// A boar's night at the wallow: where it lies in the mud, the stage, until when (animal
+/// clock), and the tree it rubs on after (where it stands to it, which way along the bark).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Wallow {
+    at: DVec3,
+    stage: WallowStage,
+    until: f64,
+    tree: Option<(DVec3, Vec3)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WallowStage {
+    Going,
+    In,
+    ToTree,
+    Rub,
+}
+
 /// An animal's mind. Read it to see what an animal is doing and why (`npc.inspect`).
 #[derive(Component, Debug, Clone, Default)]
 pub struct AnimalMind {
@@ -1010,6 +1028,11 @@ pub struct AnimalMind {
     /// middle, until when).
     pub(crate) creep: bool,
     pub(crate) missed: Option<(DVec3, f64)>,
+    /// A boar: where its sounder lies up by day (and the day it chose it), its night at the
+    /// wallow, and the last night it wallowed ([`crate::sounder`]).
+    pub(crate) lair: Option<(DVec3, i64)>,
+    pub(crate) wallow: Option<Wallow>,
+    pub(crate) wallowed: Option<i64>,
     /// Loudest noise heard since the last think: (where, how loud relative to distance).
     pub heard: Option<(DVec3, f32)>,
     /// A gunshot heard since the last think, too far off to bolt from: where.
@@ -1111,6 +1134,24 @@ impl AnimalMind {
     /// A fox: creeping up on a rabbit.
     pub fn creeping(&self) -> bool {
         self.creep
+    }
+
+    /// A boar: where its sounder lies up by day.
+    pub fn lair(&self) -> Option<DVec3> {
+        self.lair.map(|l| l.0)
+    }
+
+    /// A boar: lying in the mud of a wallow.
+    pub fn wallowing(&self) -> bool {
+        self.wallow.is_some_and(|w| w.stage == WallowStage::In)
+    }
+
+    /// A boar: rubbing the mud off on a tree after its wallow (the trunk's middle).
+    pub fn rubbing(&self) -> Option<DVec3> {
+        self.wallow
+            .filter(|w| w.stage == WallowStage::Rub)
+            .and_then(|w| w.tree)
+            .map(|t| t.0)
     }
 
     fn random(&mut self) -> f32 {
@@ -1532,6 +1573,9 @@ struct Snap {
     thumped: bool,
     /// A fox creeping up on a rabbit.
     creep: bool,
+    /// A boar: its sounder's bed, and the wallow it is on its way to or lying in.
+    lair: Option<DVec3>,
+    wallow_at: Option<DVec3>,
 }
 
 /// What animals know of each other this tick, kept from tick to tick so thinking allocates
@@ -1565,6 +1609,8 @@ pub(crate) struct AnimalWorld<'w> {
     difficulty: Res<'w, CombatDifficulty>,
     /// Tall grass and leaves to hide in, and smoke that blinds.
     obscurance: Res<'w, Obscurance>,
+    /// How wooded the land is (where boar lie up by day).
+    forest: Option<Res<'w, ForestCover>>,
     /// Howls, barks, bleats and growls for audio to voice.
     calls: MessageWriter<'w, AnimalCall>,
 }
@@ -1788,6 +1834,11 @@ pub(crate) fn animal_think(
                     && mind.bolting
                     && clock.now - mind.called < 1.0,
                 creep: mind.creep,
+                lair: mind.lair.map(|l| l.0),
+                wallow_at: mind
+                    .wallow
+                    .filter(|w| matches!(w.stage, WallowStage::Going | WallowStage::In))
+                    .map(|w| w.at),
             },
         );
         if let Some(h) = herd {
@@ -3463,6 +3514,9 @@ fn decide(
     // wolves are about at night.
     let bed_time = if species == Species::Fox {
         mind.day.is_some_and(|d| !fox_out(d))
+    } else if species == Species::Boar {
+        // Boar lie up by day, and are out from dusk till morning.
+        crate::sounder::lies_up(mind.day)
     } else if keeps_hours(species) {
         // A stag in the rut hardly lies up.
         mind.day.is_some_and(DayPart::bed_time) && snaps.get(&me).is_none_or(|s| s.rut < 0.3)
@@ -3500,6 +3554,15 @@ fn decide(
                 return;
             }
         } else if !animal.male && mother_life(mind, species, me, pos, mates, snaps, now) {
+            return;
+        }
+    }
+    // A sounder: where it lies up by day, and its wallow and rub at night.
+    if species == Species::Boar {
+        if bed_time {
+            mind.wallow = None;
+            choose_lair(mind, home, pos, leader, snaps, w);
+        } else if !animal.young && sounder_life(mind, pos, leader, snaps, now, w) {
             return;
         }
     }
@@ -3580,7 +3643,13 @@ fn decide(
     } else {
         8.0
     };
-    if should_rest && !busy && (pos.distance(herd_center) < lie_up || sheltered) {
+    // A sounder lies up at its bed.
+    let bed_at = mind
+        .lair
+        .map(|l| l.0)
+        .filter(|_| bed_time && species == Species::Boar)
+        .unwrap_or(herd_center);
+    if should_rest && !busy && (pos.distance(bed_at) < lie_up + 0.5 || sheltered) {
         mind.set(AnimalState::Rest, now);
         mind.wait_until = now + 30.0 + 30.0 * mind.random() as f64;
         return;
@@ -3591,7 +3660,7 @@ fn decide(
         let a = mind.random() * TAU;
         let (at, spread) = match shelter {
             Some(s) => (s, crate::shelter::BUNCH_M),
-            None => (herd_center, BED_SPREAD as f32),
+            None => (bed_at, BED_SPREAD as f32),
         };
         let r = spread * (0.3 + 0.5 * mind.random());
         mind.set(AnimalState::Wander, now);
@@ -5069,6 +5138,225 @@ fn go(mind: &mut AnimalMind, now: f64, to: DVec3, pace: f32) {
         mind.destination = Some(to);
     }
     mind.pace = pace;
+}
+
+/// Where a sounder lies up by day: its leader picks the snuggest spot round where it lives
+/// (thick wood, a stand of trunks, tall growth; a little snugger is worth going a little
+/// further for), and comes back to it day after day, now and then moving on; the rest lie up
+/// where their leader does.
+fn choose_lair(
+    mind: &mut AnimalMind,
+    home: DVec3,
+    pos: DVec3,
+    leader: Option<Entity>,
+    snaps: &HashMap<Entity, Snap>,
+    w: &AnimalWorld,
+) {
+    use crate::sounder as so;
+    if let Some(l) = leader.and_then(|l| snaps.get(&l)) {
+        if let Some(at) = l.lair {
+            mind.lair = Some((at, 0));
+        }
+        return;
+    }
+    let today = w
+        .weather
+        .as_ref()
+        .map_or(0, |ws| ws.day_of_year.floor() as i64);
+    if let Some((at, day)) = mind.lair {
+        let move_on = crate::vigilance::roll(at, today as f64, 96) < so::LAIR_MOVES;
+        if day == today || !move_on {
+            if let Some(l) = mind.lair.as_mut() {
+                l.1 = today;
+            }
+            return;
+        }
+    }
+    let mut trunks = Vec::new();
+    let mut score = |p: DVec3| {
+        let y = w.ground.height(p).unwrap_or(p.y);
+        let p = DVec3::new(p.x, y, p.z);
+        if w.water
+            .sample(p)
+            .is_some_and(|s| s.surface_height > p.y + 0.1)
+        {
+            return (p, f32::MIN);
+        }
+        let canopy = w
+            .forest
+            .as_deref()
+            .and_then(|f| f.sample(p))
+            .map_or(0.0, |f| f.density);
+        let stand = so::stand_at(&w.world, p, &mut trunks);
+        let growth = instinct::grass_at(p, 0.9, &w.obscurance);
+        let s =
+            so::snug(canopy, stand, growth) - so::SNUG_PER_100M * (flat(p - pos).length() / 100.0);
+        (p, s)
+    };
+    // Round about first, then closer in round the best found.
+    let turn = crate::vigilance::roll(home, today as f64, 97) as f64 * std::f64::consts::TAU;
+    let mut best = (pos, f32::MIN);
+    for (ring, &r) in so::LAIR_RINGS_M.iter().enumerate() {
+        let looks = if ring == 0 { 1 } else { so::LAIR_LOOKS };
+        for k in 0..looks {
+            let a = turn + k as f64 / looks as f64 * std::f64::consts::TAU;
+            let c = score(home + DVec3::new(a.cos() * r, 0.0, a.sin() * r));
+            if c.1 > best.1 {
+                best = c;
+            }
+        }
+    }
+    for step in so::LAIR_REFINE_M {
+        let around = best.0;
+        for k in 0..8 {
+            let a = turn + k as f64 / 8.0 * std::f64::consts::TAU;
+            let c = score(around + DVec3::new(a.cos() * step, 0.0, a.sin() * step));
+            if c.1 > best.1 {
+                best = c;
+            }
+        }
+    }
+    mind.lair = Some((best.0, today));
+}
+
+/// A sounder at night, between its feeding: now and then (more on a hot night) its leader
+/// takes it to the water's edge to wallow, each lies in the mud a while, then goes to the
+/// nearest tree and rubs the mud off along the bark. True when it has its orders.
+fn sounder_life(
+    mind: &mut AnimalMind,
+    pos: DVec3,
+    leader: Option<Entity>,
+    snaps: &HashMap<Entity, Snap>,
+    now: f64,
+    w: &AnimalWorld,
+) -> bool {
+    use crate::sounder as so;
+    if mind.danger >= 0.3 || matches!(mind.state, AnimalState::Flee | AnimalState::Charge) {
+        mind.wallow = None;
+        return false;
+    }
+    let die = |k: u64| crate::vigilance::roll(pos, now, k) as f64;
+    let span = |(lo, hi): (f64, f64), k: u64| lo + (hi - lo) * die(k);
+    let Some(ws) = w.weather.as_deref() else {
+        return false;
+    };
+    let night = so::night_of(ws.day_of_year, ws.time_of_day_h);
+    if mind.wallow.is_none() {
+        if mind.wallowed == Some(night) || !so::wallow_hours(ws.time_of_day_h) {
+            return false;
+        }
+        let spot = match leader.and_then(|l| snaps.get(&l)) {
+            // The rest go where their leader went, each to its own patch of mud.
+            Some(l) => {
+                let Some(at) = l.wallow_at else {
+                    return false;
+                };
+                let a = f64::from(mind.seed.unwrap_or(0.5)) * std::f64::consts::TAU;
+                let r = so::WALLOW_SPREAD_M * (0.4 + 0.6 * die(98));
+                at + DVec3::new(a.cos() * r, 0.0, a.sin() * r)
+            }
+            None => {
+                let chance = so::wallow_chance(ws.temperature_c, crate::shelter::heat(ws));
+                let home = mind.lair.map_or(pos, |l| l.0);
+                if crate::vigilance::roll(home, night as f64, 99) >= chance {
+                    mind.wallowed = Some(night);
+                    return false;
+                }
+                let Some(Some(at)) = mind.water else {
+                    mind.wallowed = Some(night);
+                    return false;
+                };
+                at
+            }
+        };
+        mind.wallow = Some(Wallow {
+            at: spot,
+            stage: WallowStage::Going,
+            until: now + 600.0,
+            tree: None,
+        });
+    }
+    let Some(mut wl) = mind.wallow else {
+        return false;
+    };
+    let done = |mind: &mut AnimalMind| {
+        mind.wallow = None;
+        mind.wallowed = Some(night);
+        mind.set(AnimalState::Graze, now);
+        mind.wait_until = now + 4.0;
+        false
+    };
+    // Morning coming on: it leaves the mud.
+    let late = !so::wallow_hours(ws.time_of_day_h);
+    match wl.stage {
+        WallowStage::Going => {
+            if now > wl.until || late {
+                return done(mind);
+            }
+            if flat(wl.at - pos).length() < 1.0 {
+                wl.stage = WallowStage::In;
+                wl.until = now + span(so::WALLOW_S, 100);
+                mind.set(AnimalState::Rest, now);
+                mind.destination = None;
+            } else {
+                go(mind, now, wl.at, 0.0);
+            }
+        }
+        WallowStage::In => {
+            if late {
+                wl.until = wl.until.min(now + 3.0);
+            }
+            if now < wl.until {
+                if mind.state != AnimalState::Rest {
+                    mind.set(AnimalState::Rest, now);
+                }
+                mind.wait_until = wl.until;
+            } else {
+                let mut scratch = Vec::new();
+                let Some((trunk, r)) =
+                    so::nearest_trunk(&w.world, pos, so::RUB_REACH_M, &mut scratch)
+                else {
+                    return done(mind);
+                };
+                let out = flat(pos - trunk).normalize_or(Vec3::X);
+                let stand = trunk + out.as_dvec3() * (r + so::RUB_OFF_M);
+                // Side on to the trunk: along the bark.
+                let along = Vec3::new(-out.z, 0.0, out.x);
+                wl.tree = Some((DVec3::new(stand.x, pos.y, stand.z), along));
+                wl.stage = WallowStage::ToTree;
+                wl.until = now + 120.0;
+                mind.set(AnimalState::Graze, now);
+            }
+        }
+        WallowStage::ToTree => {
+            let Some((stand, _)) = wl.tree else {
+                return done(mind);
+            };
+            if now > wl.until {
+                return done(mind);
+            }
+            if flat(stand - pos).length() < 1.0 {
+                wl.stage = WallowStage::Rub;
+                wl.until = now + span(so::RUB_S, 101);
+            } else {
+                go(mind, now, stand, 0.0);
+            }
+        }
+        WallowStage::Rub => {
+            let Some((_, along)) = wl.tree else {
+                return done(mind);
+            };
+            if now >= wl.until {
+                return done(mind);
+            }
+            // Back and forth along the bark.
+            stand(mind, now, along);
+            let stroke = (now / so::STROKE_S).floor() as i64;
+            mind.shove = if stroke % 2 == 0 { 0.35 } else { -0.35 };
+        }
+    }
+    mind.wallow = Some(wl);
+    true
 }
 
 /// A rabbit at its warren: below by day and after a fright, up to feed close to the holes
@@ -6612,6 +6900,8 @@ mod tests {
             bolting: false,
             thumped: false,
             creep: false,
+            lair: None,
+            wallow_at: None,
         }
     }
 

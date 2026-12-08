@@ -404,6 +404,8 @@ fn struck(app: &App, from: Entity, on: Entity) -> bool {
 #[test]
 fn boars_root_about_and_wander_with_the_sounder() {
     let mut app = app();
+    // At first light, while boar are still out (they lie up by day).
+    set_clock(&mut app, 6.5);
     let home = DVec3::ZERO;
     let sounder: Vec<Entity> = (0..3)
         .map(|k| {
@@ -1608,6 +1610,8 @@ fn birds_burst_up_at_a_gunshot() {
 #[test]
 fn deer_and_boar_look_up_at_a_far_gunshot_then_move_off() {
     let mut app = app();
+    // At first light, with deer and boar both up and about (boar lie up by day).
+    set_clock(&mut app, 6.5);
     let deer = herd(&mut app, Species::Deer, DVec3::ZERO, 4, 1);
     let sounder: Vec<Entity> = (0..3)
         .map(|k| {
@@ -1805,10 +1809,12 @@ fn the_day_turns_by_the_clock_and_the_sun() {
     }
 }
 
-/// A day for a herd of deer and a sounder of boar by a pond: grazing through the morning,
-/// bedded down together at midday, up again in the afternoon, down to the water at dusk to
-/// drink (each at its own place along the bank, facing the water, its muzzle at the edge),
-/// bedded down in the dark, and up and down to the water again at dawn.
+/// A day for a herd of deer and a sounder of boar by a pond: the deer grazing through the
+/// morning, bedded down together at midday, up again in the afternoon; the boar lying up
+/// together from the middle of the day through the afternoon. At dusk all go down to the water
+/// to drink (each at its own place along the bank, facing the water, its muzzle at the edge);
+/// in the dark the deer bed down and the boar are out; at dawn all are up and down to the
+/// water again.
 #[test]
 fn deer_and_boar_keep_the_days_hours() {
     let mut app = app();
@@ -1827,14 +1833,18 @@ fn deer_and_boar_keep_the_days_hours() {
     ];
     let all: Vec<Entity> = deer.iter().chain(&sounder).copied().collect();
     let count = |app: &App, s: AnimalState| all.iter().filter(|&&a| state(app, a) == s).count();
+    let deer_count =
+        |app: &App, s: AnimalState| deer.iter().filter(|&&a| state(app, a) == s).count();
+    let boar_count =
+        |app: &App, s: AnimalState| sounder.iter().filter(|&&a| state(app, a) == s).count();
     let day = |app: &App, a: Entity| mind(app, a).day;
 
-    // Morning: up and about, none bedded.
+    // Morning: the deer up and about, none bedded.
     app.update_n(60 * 20);
     assert_eq!(
-        count(&app, AnimalState::Rest),
+        deer_count(&app, AnimalState::Rest),
         0,
-        "nobody beds down in the morning"
+        "no deer beds down in the morning"
     );
     assert!(all.iter().all(|&a| day(&app, a) == Some(DayPart::Morning)));
 
@@ -1857,13 +1867,18 @@ fn deer_and_boar_keep_the_days_hours() {
         }
     }
 
-    // Afternoon: up again, grazing.
+    // Afternoon: the deer up again, grazing; the boar still lying up.
     set_clock(&mut app, 16.0);
     app.update_n(60 * 65);
     assert_eq!(
-        count(&app, AnimalState::Rest),
+        deer_count(&app, AnimalState::Rest),
         0,
-        "all up again in the afternoon"
+        "the deer up again in the afternoon"
+    );
+    assert_eq!(
+        boar_count(&app, AnimalState::Rest),
+        sounder.len(),
+        "the boar lie up through the afternoon"
     );
 
     // Dusk: they move out, down to the water, and drink.
@@ -1915,14 +1930,19 @@ fn deer_and_boar_keep_the_days_hours() {
         }
     }
 
-    // Dark: bedded down again, deer and boar alike.
+    // Dark: the deer bedded down again; the boar out (feeding, or lying in a wallow).
     set_clock(&mut app, 23.0);
     app.update_n(60 * 60);
     assert_eq!(
-        count(&app, AnimalState::Rest),
-        all.len(),
-        "all bedded down in the dark"
+        deer_count(&app, AnimalState::Rest),
+        deer.len(),
+        "the deer bedded down in the dark"
     );
+    let out = sounder
+        .iter()
+        .filter(|&&b| state(&app, b) != AnimalState::Rest || mind(&app, b).wallowing())
+        .count();
+    assert_eq!(out, sounder.len(), "the boar out in the dark");
 
     // Dawn: up, one by one within a few seconds, and down to the water again.
     set_clock(&mut app, 6.0);
