@@ -1759,7 +1759,10 @@ function Run:topics_menu()
 				end)
 			end
 		end
-		opts:add(tr("story:goodbye", D.goodbye or "Goodbye.", nil), true, nil, nil, 0, function()
+		-- `dialogue.goodbye = "Farewell."` changes it. Read raw: the UI module's namespace
+		-- raises on a name it doesn't have.
+		local bye = rawget(D, "goodbye")
+		opts:add(tr("story:goodbye", if type(bye) == "string" then bye else "Goodbye.", nil), true, nil, nil, 0, function()
 			return STOP
 		end)
 		self.topics_now = if #texts > 0 then texts else nil
@@ -2587,7 +2590,11 @@ function __story_tick(ids: { string }, quests_only: boolean?): any
 	local dt = dt_now()
 	for _, c in table.clone(ORDER) do
 		if not c.done then
-			c:step(dt)
+			-- One conversation's error ends it, not every conversation's frame.
+			local ok, err = pcall(c.step, c, dt)
+			if not ok then
+				c:failed(err)
+			end
 		end
 		c:report()
 	end

@@ -1033,15 +1033,11 @@ fn facing(world: &World, e: Entity) -> DVec3 {
     }
 }
 
-/// Where someone stands: their feet (a capsule stand-in is centred on its position, as the
-/// editor's are; anyone else stands on theirs).
+/// Where someone stands: their feet (a capsule stand-in, as the editor's are, and a body with
+/// a character controller, as the game's player is, are centred on their position; anyone
+/// else stands on theirs).
 fn stand(world: &World, e: Entity) -> Option<DVec3> {
-    let at = pos_of(world, e)?;
-    if let Some((radius, height)) = capsule(world, e) {
-        let scale = world.get::<Transform>(e).map_or(1.0, |t| t.scale.y as f64);
-        return Some(at - DVec3::Y * (height * 0.5 + radius) * scale);
-    }
-    Some(at)
+    crate::quest_world::feet_of(world, e)
 }
 
 /// A capsule stand-in's radius and height (between its caps).

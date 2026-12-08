@@ -422,6 +422,46 @@ pub fn pos_of(world: &World, e: Entity) -> Option<DVec3> {
     crate::cutscene::world_pose(world, e).map(|t| t.translation)
 }
 
+/// How far above their feet someone's position is: a character controller's body is centred on
+/// it (the physics backend's capsule: the movement module's player, people who walk with one),
+/// as is a capsule stand-in (the editor's); anyone else stands on theirs.
+pub fn lift_of(world: &World, e: Entity) -> f64 {
+    use engine_render::{MeshRef, MeshRenderer, Shape};
+    if let Some(c) = world.get::<engine_world::physics::CharacterController>(e) {
+        return f64::from(c.height) * 0.5;
+    }
+    if let Some(MeshRenderer {
+        mesh: MeshRef::Shape(Shape::Capsule { radius, height, .. }),
+        ..
+    }) = world.get::<MeshRenderer>(e)
+    {
+        let scale = world
+            .get::<engine_core::prelude::Transform>(e)
+            .map_or(1.0, |t| f64::from(t.scale.y));
+        return (f64::from(*height) * 0.5 + f64::from(*radius)) * scale;
+    }
+    0.0
+}
+
+/// Where someone's feet are (see [`lift_of`]).
+pub fn feet_of(world: &World, e: Entity) -> Option<DVec3> {
+    Some(pos_of(world, e)? - DVec3::Y * lift_of(world, e))
+}
+
+/// Puts someone with their feet at `feet`: a place's spot or a floor is where feet go, and a
+/// body centred on its position set there would stand half in the floor (the player fell
+/// through the tavern's upper floor that way). False when they have no Transform.
+pub fn put_feet(world: &mut World, e: Entity, feet: DVec3) -> bool {
+    let lift = lift_of(world, e);
+    match world.get_mut::<engine_core::prelude::Transform>(e) {
+        Some(mut t) => {
+            t.translation = feet + DVec3::Y * lift;
+            true
+        }
+        None => false,
+    }
+}
+
 fn flat(a: DVec3, b: DVec3) -> f64 {
     let d = b - a;
     (d.x * d.x + d.z * d.z).sqrt()

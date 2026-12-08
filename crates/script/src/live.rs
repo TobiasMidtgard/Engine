@@ -37,7 +37,7 @@ use engine_world::{DamageEvent, DamageKind, Interact};
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
-use crate::quest_play::{Act, act, moves_at, resolve, teleport_player, where_now};
+use crate::quest_play::{Act, act, moves_at, put_player, resolve, where_now};
 use crate::quest_world::{StoryEvent, StoryWorld, Talk, player, pos_of, push_event};
 use crate::story::{Compiled, QuestBook, QuestState, RunInfo, StoryFacts, StoryRuns, cast};
 
@@ -63,6 +63,10 @@ const STEP_SECS: f64 = 150.0;
 const PICK_SECS: f64 = 1.4;
 /// How long a killing blow may take to kill before the death is stood in for.
 const BLOW_SECS: f64 = 2.0;
+/// A conversation the player is in that shows the same thing this long (run seconds at speed one)
+/// is pushed on once (the line closed under it, the last option picked); this long again and it
+/// is ended and the move fails, instead of the run waiting on it for ever.
+const STALL_SECS: f64 = 45.0;
 
 /// One line of what a live run did.
 #[derive(Clone, Debug, Serialize)]
@@ -207,6 +211,9 @@ pub struct LiveRun {
     asked_seen: HashSet<String>,
     /// What a conversation waits on, and since when (to pace picks and reading).
     timers: HashMap<u64, (String, f64)>,
+    /// What a conversation the player is in shows, since when, and whether it was pushed on
+    /// (to see one stand still: [`STALL_SECS`]).
+    stalls: HashMap<u64, (String, f64, bool)>,
     /// Who sets which fact, read once when the run begins.
     setters: BTreeMap<String, Vec<(String, u32)>>,
     /// The `.yarn` files read so far.
@@ -558,6 +565,10 @@ fn frame(world: &mut World, run: &mut LiveRun, dt: f64) {
         return;
     }
     run.scene_mark = None;
+    if let Some(why) = stalled_talk(world, run) {
+        run.fail("story", why);
+        return;
+    }
     if talking(world) {
         return;
     }
@@ -805,6 +816,104 @@ fn talking(world: &World) -> bool {
     world
         .get_resource::<StoryRuns>()
         .is_some_and(|r| r.runs.iter().any(|x| !x.done && !x.bark && !x.scene))
+}
+
+/// A conversation the player is in that stood still: what it showed, waited on, and for how
+/// long, once it was ended (else None; pushed on the first time). A run waits while the player
+/// talks, past its steps' time limits, so a talk that never goes on (its line never closed, its
+/// pick never taken) would hold it for ever. Waits that end by themselves (`<<wait>>`, a line
+/// said aloud) aren't counted.
+fn stalled_talk(world: &mut World, run: &mut LiveRun) -> Option<String> {
+    let runs: Vec<RunInfo> = world
+        .get_resource::<StoryRuns>()
+        .map(|r| {
+            r.runs
+                .iter()
+                .filter(|x| !x.done && !x.bark && !x.scene)
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let live: HashSet<u64> = runs.iter().map(|x| x.id).collect();
+    run.stalls.retain(|id, _| live.contains(id));
+    let now = run.clock;
+    let limit = (STALL_SECS / run.speed.max(1.0)).max(10.0);
+    for r in runs {
+        let key = format!(
+            "{}|{}|{}|{}|{}",
+            r.waiting,
+            r.node,
+            r.lines.len(),
+            r.text,
+            r.options.join("|")
+        );
+        let e = run
+            .stalls
+            .entry(r.id)
+            .or_insert_with(|| (key.clone(), now, false));
+        if e.0 != key || matches!(r.waiting.as_str(), "time" | "real") {
+            *e = (key, now, false);
+            continue;
+        }
+        if now - e.1 < limit {
+            continue;
+        }
+        let shown = if r.text.is_empty() {
+            r.node.clone()
+        } else {
+            format!("“{}”", r.text)
+        };
+        let what = format!(
+            "the talk with {} stood still on {shown} (waiting on {}) for {:.0} s",
+            if r.owner.is_empty() {
+                "nobody"
+            } else {
+                &r.owner
+            },
+            if r.waiting.is_empty() {
+                "nothing"
+            } else {
+                &r.waiting
+            },
+            now - e.1
+        );
+        if !e.2 {
+            e.2 = true;
+            e.1 = now;
+            push_on(world, &r);
+            run.note("note", format!("{what}: pushed on"));
+            continue;
+        }
+        if let Some(mut s) = world.get_resource_mut::<StoryRuns>() {
+            s.stops.push(r.id);
+        }
+        let _ = call_api(world, "ui.hide", json!({"screen": "dialogue"}));
+        return Some(format!("{what}, pushed on and still: ended it"));
+    }
+    None
+}
+
+/// Pushes a conversation that stands still on, as a player would get out of it: options get
+/// their last (as the live run picks when it has no plan), a line is gone on from both ways
+/// (the conversation screen's next, the story's own), and the screen closed under it last.
+fn push_on(world: &mut World, r: &RunInfo) {
+    let ui = has_api(world, "dialogue.state");
+    match r.waiting.as_str() {
+        "options" | "spots" if !r.options.is_empty() => {
+            if let Some(mut runs) = world.get_resource_mut::<StoryRuns>() {
+                runs.choose_forced(r.id, r.options.len(), None);
+            }
+        }
+        _ => {
+            if ui {
+                let _ = call_api(world, "dialogue.next", json!({}));
+                let _ = call_api(world, "ui.hide", json!({"screen": "dialogue"}));
+            }
+            if let Some(mut runs) = world.get_resource_mut::<StoryRuns>() {
+                runs.choose(r.id, 0);
+            }
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------- planning
@@ -1703,7 +1812,7 @@ fn put_near(world: &mut World, to: DVec3, near: f64) {
     } else {
         DVec3::new(0.6, 0.0, 0.0)
     };
-    teleport_player(world, DVec3::new(to.x + back.x, to.y, to.z + back.z));
+    put_player(world, DVec3::new(to.x + back.x, to.y, to.z + back.z));
 }
 
 /// Where a step walks: from where the player is, to where, and how near is there.
@@ -2099,4 +2208,82 @@ pub(crate) fn register(app: &mut engine_core::App) {
             Ok(json!({"playing": true, "moves": moves}))
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A talk that shows the same line past [`STALL_SECS`] is pushed on once, then ended with
+    /// the move failed, instead of holding the run for ever; a `<<wait>>` isn't standing still.
+    #[test]
+    fn a_talk_that_stands_still_is_pushed_on_then_ended() {
+        let mut world = World::new();
+        world.insert_resource(ApiRegistry::default());
+        let mut runs = StoryRuns::default();
+        runs.runs.push(RunInfo {
+            id: 7,
+            owner: "Wenna Kell".into(),
+            text: "I might.".into(),
+            waiting: "reading".into(),
+            ..Default::default()
+        });
+        runs.runs.push(RunInfo {
+            id: 8,
+            owner: "Kit".into(),
+            waiting: "time".into(),
+            ..Default::default()
+        });
+        world.insert_resource(runs);
+        let mut run = LiveRun {
+            speed: 1.0,
+            playing: true,
+            ..Default::default()
+        };
+        let mut ended = None;
+        for i in 0..400 {
+            run.clock = f64::from(i) * 0.5;
+            if let Some(why) = stalled_talk(&mut world, &mut run) {
+                ended = Some((run.clock, why));
+                break;
+            }
+        }
+        let (at, why) = ended.expect("the talk was never ended");
+        assert!(
+            (2.0 * STALL_SECS..2.0 * STALL_SECS + 1.0).contains(&at),
+            "ended at {at} s"
+        );
+        assert!(
+            why.contains("Wenna Kell") && why.contains("“I might.”"),
+            "{why}"
+        );
+        let pushed: Vec<&LiveLog> = run
+            .log
+            .iter()
+            .filter(|l| l.text.ends_with("pushed on"))
+            .collect();
+        assert_eq!(pushed.len(), 1, "{:?}", run.log);
+        assert!(pushed[0].text.contains("Wenna Kell"), "{:?}", pushed[0]);
+        assert_eq!(world.resource::<StoryRuns>().stops, vec![7]);
+
+        // Going on resets it.
+        let mut run = LiveRun {
+            speed: 1.0,
+            playing: true,
+            ..Default::default()
+        };
+        for i in 0..400 {
+            run.clock = f64::from(i) * 0.5;
+            if i % 40 == 0
+                && let Some(r) = world
+                    .resource_mut::<StoryRuns>()
+                    .runs
+                    .iter_mut()
+                    .find(|r| r.id == 7)
+            {
+                r.text = format!("line {i}");
+            }
+            assert_eq!(stalled_talk(&mut world, &mut run), None, "at {i}");
+        }
+    }
 }

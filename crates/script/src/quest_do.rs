@@ -395,9 +395,22 @@ fn act(
             named(world, &who)
         }
         .ok_or_else(|| format!("move: there is no {who}"))?;
-        if let Some(mut t) = world.get_mut::<Transform>(e) {
-            t.translation = to;
-        }
+        // To someone: beside their feet (their position may be their body's middle).
+        let to = match a.get("to") {
+            Some(Json::String(n)) => {
+                let n = resolve_name(world, quest, n);
+                let there = if n.eq_ignore_ascii_case("player") {
+                    player(world)
+                } else {
+                    named(world, &n)
+                };
+                there
+                    .and_then(|x| crate::quest_world::feet_of(world, x))
+                    .unwrap_or(to)
+            }
+            _ => to,
+        };
+        crate::quest_world::put_feet(world, e, to);
         return Ok(());
     }
     if let Some(id) = s(a, "start") {

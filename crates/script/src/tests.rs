@@ -6435,6 +6435,63 @@ _: Depends on the favour.
 ===
 "#;
 
+/// With the UI module there, `dialogue` is its API namespace, which raises on a name it doesn't
+/// have: the topics' Goodbye (`dialogue.goodbye`, a setting the game may leave out) is read
+/// without asking it, so a talk with topics still lists them (the RPG's film died here).
+#[test]
+fn topics_list_under_a_dialogue_namespace_without_a_goodbye() {
+    let folder = Folder::new();
+    folder.write("dialogue/shared/talk.yarn", SHARED_TALK);
+    let mut app = app_in(&folder.0);
+    app.register_api(
+        "dialogue.log",
+        "Stub: makes `dialogue` an API namespace.",
+        "{}",
+        |_, _| Ok(json!({"open": false})),
+    );
+    app.register_api("rpg.facts", "Stub.", "{}", |_, _| {
+        Ok(json!({"version": 1, "facts": {"level": 12}}))
+    });
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.world.spawn((
+        Name::new("Ada"),
+        Transform::from_xyz(1.0, 0.0, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+    ));
+    app.update_n(12);
+    assert!(
+        eval(
+            &mut app,
+            "local ok = pcall(function() return dialogue.goodbye end) return ok"
+        ) == json!(false),
+        "the stub makes `dialogue` raise on names it doesn't have"
+    );
+    console(&mut app, "talk Ada");
+    app.update_n(2);
+    for _ in 0..10 {
+        let now = story_now(&mut app);
+        assert!(now["error"].is_null(), "{now}");
+        if now["waiting"] == "options" {
+            assert_eq!(
+                now["options"].as_array().and_then(|o| o.last()),
+                Some(&json!("Goodbye.")),
+                "{now}"
+            );
+            return;
+        }
+        call_api(&mut app.world, "story.choose", json!({"index": 0})).ok();
+        app.update_n(2);
+    }
+    panic!("no topics: {}", story_now(&mut app));
+}
+
 /// Talking through the shared files: anyone with a Talk component greets with the best
 /// greeting for the facts (the RPG's included), lists the topics that fit them (an
 /// innkeeper's room, not a merchant's trade), runs services through the RPG's API (ok()
@@ -6870,6 +6927,62 @@ fn the_shipped_quests_play_every_path_in_the_courtyard() {
         "{events}"
     );
     assert!(errors(&mut app).is_empty(), "{:?}", errors(&mut app));
+}
+
+/// Put somewhere, people stand there: a body with a character controller (the game's player)
+/// is centred on its position, so its feet go on the place's floor, not its middle (the RPG's
+/// film fell through the tavern's upper floor); someone moved beside a person stands on the
+/// floor that person stands on.
+#[test]
+fn people_put_somewhere_stand_on_its_floor() {
+    let folder = Folder::new();
+    folder.write(
+        "places/inn.places",
+        r#"{"places": [{"id": "hall", "name": "the hall", "kind": "room", "at": [5, 2.5, 5], "radius": 4}]}"#,
+    );
+    folder.write(
+        "quests/walk.quest",
+        r#"{"id": "walk", "title": "Walk", "stages": [
+            {"id": "a", "do": [{"move": "Wenna", "to": "player"}],
+             "objectives": [{"text": "Wait", "done_when": "false"}]}
+        ]}"#,
+    );
+    let mut app = app_in(&folder.0);
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::from_xyz(0.0, 0.9, 0.0),
+            engine_world::Interactor,
+            engine_world::physics::CharacterController::default(),
+        ))
+        .id();
+    let wenna = app
+        .world
+        .spawn((
+            Name::new("Wenna"),
+            Transform::from_xyz(-4.0, 0.9, 0.0),
+            engine_world::physics::CharacterController::default(),
+        ))
+        .id();
+    app.update_n(4);
+    let out = console(&mut app, "visit hall");
+    assert!(out.contains("moved to"), "{out}");
+    let y = |app: &App, e| app.world.get::<Transform>(e).unwrap().translation.y;
+    assert!(
+        (y(&app, player) - 3.4).abs() < 1e-4,
+        "the player's middle 0.9 m over the floor: {}",
+        y(&app, player)
+    );
+    let feet = crate::quest_world::feet_of(&app.world, player).unwrap();
+    assert!((feet.y - 2.5).abs() < 1e-4, "{feet}");
+    console(&mut app, "startquest walk");
+    app.update_n(4);
+    assert!(
+        (y(&app, wenna) - 3.4).abs() < 1e-4,
+        "Wenna on the hall's floor beside the player: {}",
+        y(&app, wenna)
+    );
 }
 
 /// A stage's steps: someone brought in at a place (a group spread round it, a talker with

@@ -542,6 +542,8 @@ pub(crate) fn resolve(world: &World, quest: &str, name: &str) -> Option<RoleFill
         .cloned()
 }
 
+/// Sets the player's position as it was (`to` is a position read from their Transform: the
+/// planner and sweeps putting them back).
 pub(crate) fn teleport_player(world: &mut World, to: DVec3) -> bool {
     let Some(p) = player(world) else {
         return false;
@@ -555,13 +557,27 @@ pub(crate) fn teleport_player(world: &mut World, to: DVec3) -> bool {
     }
 }
 
-/// Where a name the planner walks to is: a role, an entity, a place.
+/// Puts the player with their feet at `feet` (a place, beside someone's feet).
+pub(crate) fn put_player(world: &mut World, feet: DVec3) -> bool {
+    match player(world) {
+        Some(p) => crate::quest_world::put_feet(world, p, feet),
+        None => false,
+    }
+}
+
+/// Where a name the planner walks to is: a role, an entity, a place (where feet go: someone's
+/// feet, a place's spot on its floor).
 pub(crate) fn where_is(world: &mut World, quest: &str, name: &str) -> Option<DVec3> {
     if let Some(f) = resolve(world, quest, name) {
+        if f.kind == "entity"
+            && let Some(e) = named(world, &f.name)
+        {
+            return crate::quest_world::feet_of(world, e);
+        }
         return fill_pos(world, &f);
     }
     if let Some(e) = named(world, name) {
-        return crate::quest_world::pos_of(world, e);
+        return crate::quest_world::feet_of(world, e);
     }
     match world.get_resource::<StoryWorld>()?.place(name).cloned() {
         Some(p) => place_center(world, &p),
@@ -580,7 +596,7 @@ pub(crate) fn act(world: &mut World, quest: &str, a: &Act) -> Result<(), String>
         Act::Walk(n) => {
             let at =
                 where_is(world, quest, n).ok_or_else(|| format!("there is no {n} to walk to"))?;
-            if !teleport_player(world, at + DVec3::new(0.4, 0.0, 0.0)) {
+            if !put_player(world, at + DVec3::new(0.4, 0.0, 0.0)) {
                 return Err("there is no player (an Interactor) to walk".into());
             }
         }
@@ -646,9 +662,7 @@ pub(crate) fn act(world: &mut World, quest: &str, a: &Act) -> Result<(), String>
             let at = where_is(world, quest, place)
                 .ok_or_else(|| format!("there is no {place} to put {who} in"))?;
             let e = named(world, &who).ok_or_else(|| format!("there is no {who}"))?;
-            if let Some(mut t) = world.get_mut::<Transform>(e) {
-                t.translation = at;
-            }
+            crate::quest_world::put_feet(world, e, at);
         }
         Act::Hour(h) => {
             let now = crate::quest_world::game_hours(world);
@@ -1343,9 +1357,21 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
                     .map(|(_, o)| o.target_in(&run.roles))
                     .ok_or("no open objective has a place")?
             };
-            let at =
-                crate::story::target_pos(world, &target).ok_or("its target isn't in the world")?;
-            if !teleport_player(world, at + DVec3::new(1.0, 0.0, 0.0)) {
+            // Someone's feet (a place's spot already is where feet go).
+            let someone = match &target {
+                Json::String(n) => named(world, n),
+                Json::Array(a) => a
+                    .first()
+                    .and_then(Json::as_str)
+                    .and_then(|n| named(world, n)),
+                _ => None,
+            };
+            let at = match someone {
+                Some(e) => crate::quest_world::feet_of(world, e),
+                None => crate::story::target_pos(world, &target),
+            }
+            .ok_or("its target isn't in the world")?;
+            if !put_player(world, at + DVec3::new(1.0, 0.0, 0.0)) {
                 return Err("there is no player to move".into());
             }
             format!("moved to {target}")
@@ -1473,7 +1499,7 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
                 .and_then(|s| s.place(&id).cloned())
                 .ok_or_else(|| format!("there is no place '{id}'"))?;
             let at = place_center(world, &p).ok_or("it isn't in the world")?;
-            teleport_player(world, at);
+            put_player(world, at);
             format!("moved to {}", p.title())
         }
         "talk" => {
