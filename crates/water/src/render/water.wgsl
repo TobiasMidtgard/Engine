@@ -103,6 +103,13 @@ var<private> roller: f32 = 0.0;
 // How much of this pixel's water is the swash's, 0..1 (`fs_body` sets it): only its racing
 // froth heaves as a bore's does (a river's rapids are drawn their own way).
 var<private> surf: f32 = 0.0;
+// Where a pixel's froth is read from, off where it lies (x/z, m), and how much of a tumbling
+// front it is, 0..1 (`fs_body` sets both). Froth is drawn by where it lies on the ground, and
+// on the face of a tall bore a hand's breadth of ground is an arm's length of face: its lumps
+// came out as upright streaks. There the pattern is read as if the face were laid out flat
+// ahead of its crest, and from where the point was before `tumble_at` pushed it.
+var<private> froth_shift: vec2<f32> = vec2<f32>(0.0, 0.0);
+var<private> tumbling: f32 = 0.0;
 // What `shade_water` would otherwise work out per pixel, from the surface's vertices instead
 // (`WaterSettings::vertex_sky_and_fog`, lakes only): the open sky's share above the water, and
 // the fog between the eye and it. A negative sky share: work both out per pixel.
@@ -1288,6 +1295,128 @@ const ROLL_STANDS: f32 = 0.8;
 const ROLL_LUMP_M: f32 = 0.025;
 const ROLL_GRAIN_M: f32 = 0.006;
 
+// A tall bore's front tumbles: the water at its top runs faster than the front itself and
+// falls down its face, so the face stands steep and bulges forward in lobes, here past
+// upright, there held back (the solver's cells know it as a ramp ruled straight). Each point
+// of the mesh is pushed the way the water runs by `TUMBLE_PUSH` of how far it stands over the
+// foot of the front (the lowest water within `TUMBLE_REACH_M` ahead), more and less from lobe
+// to lobe, at most `TUMBLE_MOST_M` (the push swells in from nothing at the foot and is nearly
+// whole by mid-face: `TUMBLE_BELLY` under 1 brings the belly lower); and lifted by
+// `TUMBLE_HEAD` of that at the crest, give or take `TUMBLE_LIFT`, so the front has a roll's
+// head and its crest is not a ruled line.
+// Fronts under `TUMBLE_TALL_FROM_M` high from foot to crest stand as their bank alone (all
+// of this comes in up to `TUMBLE_TALL_FULL_M`); water that neither runs at
+// `TUMBLE_FROM_MS` nor slopes by `TUMBLE_FROM_SLOPE` (over twice `TUMBLE_LOOK_M`) has no
+// front; and a front tumbles only where it has broken (`swash_white` there or the foam
+// behind it from `TUMBLE_FROM_WHITE`, wholly at `TUMBLE_FULL_WHITE`). Its froth is whole
+// from the foot to a little behind the crest (where fewer than `TUMBLE_BACK_FROM` of the
+// looks ahead still find the foot it has thinned out). (x and z push, lift, height over the
+// foot where the froth is whole.)
+const TUMBLE_FROM_M: f32 = 0.1;
+const TUMBLE_REACH_M: f32 = 1.2;
+const TUMBLE_PUSH: f32 = 0.85;
+const TUMBLE_MOST_M: f32 = 0.6;
+const TUMBLE_LIFT: f32 = 0.3;
+const TUMBLE_HEAD: f32 = 0.35;
+const TUMBLE_BELLY: f32 = 0.75;
+const TUMBLE_FROM_MS: f32 = 0.5;
+const TUMBLE_FROM_SLOPE: f32 = 0.2;
+const TUMBLE_LOOK_M: f32 = 0.25;
+const TUMBLE_FROM_WHITE: f32 = 0.25;
+const TUMBLE_FULL_WHITE: f32 = 0.6;
+const TUMBLE_BACK_FROM: f32 = 0.6;
+const TUMBLE_TALL_FROM_M: f32 = 0.25;
+const TUMBLE_TALL_FULL_M: f32 = 0.38;
+// A front this far over its foot is all tumbling froth, and this far over it is lit as the
+// pushed mesh faces; and how much of its height over the foot its froth's pattern is laid
+// out ahead by (`froth_shift`: none at the foot, so the froth on the water ahead of it and
+// everywhere else in the swash lies where it did).
+const TUMBLE_FULL_M: f32 = 0.1;
+const TUMBLE_FACES_M: f32 = 0.3;
+// Its froth's lumps: how high, m, and how many times wider than `boil`'s clumps (as 1 over it).
+const TUMBLE_LUMP_M: f32 = 0.07;
+const TUMBLE_LUMP_WIDE: f32 = 0.5;
+const FACE_UNFOLD: f32 = 1.0;
+fn tumble_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash) -> vec4<f32> {
+    if (sw.w <= 0.0 || sw.depth < TUMBLE_FROM_M) { return vec4<f32>(0.0); }
+    // The way the front faces: down the water's slope taken over half a meter, and where
+    // it lies level (behind the crest) the way the water runs. (Not the flow alone: on the
+    // face itself the water is only gathering speed, and at its foot it stands still. A
+    // push that went by the flow left the face where it was and moved the water behind
+    // it: a saw's edge along the crest, 2026-12-07.)
+    let e = TUMBLE_LOOK_M;
+    let xp = swash_at(rest + vec2<f32>(e, 0.0));
+    let xm = swash_at(rest - vec2<f32>(e, 0.0));
+    let zp = swash_at(rest + vec2<f32>(0.0, e));
+    let zm = swash_at(rest - vec2<f32>(0.0, e));
+    var heading = swash_flow(rest).xy / TUMBLE_FROM_MS;
+    // (Its height is taken over the same half meter: the cells hold a front's whole face in
+    // two or three of them, and a push that went by the height at the point itself leapt
+    // out between one point of the mesh and the next, a row of teeth along the waterline.)
+    var level = sw.level;
+    if (xp.w * xm.w * zp.w * zm.w > 0.0) {
+        heading -= vec2<f32>(xp.level - xm.level, zp.level - zm.level) / (2.0 * e * TUMBLE_FROM_SLOPE);
+        level = (2.0 * sw.level + xp.level + xm.level + zp.level + zm.level) / 6.0;
+    }
+    let sure = length(heading);
+    if (sure < 0.5) { return vec4<f32>(0.0); }
+    let dir = heading / sure;
+    var low = sw.level;
+    var drop = 0.0;
+    for (var i = 1; i <= 4; i++) {
+        let t = swash_at(rest + dir * (TUMBLE_REACH_M * (0.16 + 0.021 * f32(i)) * f32(i)));
+        if (t.w > 0.0) {
+            low = min(low, t.level);
+            drop += max(sw.level - t.level, 0.0);
+        }
+    }
+    let over = max(level - low - TUMBLE_FROM_M, 0.0) * smoothstep(0.5, 1.0, sure);
+    if (over <= 0.0) { return vec4<f32>(0.0); }
+    // The front's whole height, from its crest (the highest water within reach behind): the
+    // push grows fastest a third of the way up the face, so the face bellies out like a
+    // roll, not a ramp, and starts from nothing at the foot (a push that leapt out at the
+    // foot left the roll standing on a ragged undercut, like a shelf of ice).
+    var high = sw.level;
+    var behind = vec2<f32>(0.0);
+    for (var i = 1; i <= 3; i++) {
+        let t = swash_at(rest - dir * (0.2 + 0.1 * f32(i)) * f32(i));
+        if (t.w > 0.0) {
+            high = max(high, t.level);
+            behind += vec2<f32>(t.foam, 1.0);
+        }
+    }
+    // Only a front that has broken tumbles: white here, or white behind it (a wave still
+    // running in green behind a line of foam at its toe keeps its face: a boat's wake on
+    // the tarn's beach came out a white slab two meters wide).
+    let white = max(sw.foam * 1.2 + froth_at(rest).y * 1.3, 1.2 * behind.x / max(behind.y, 1.0));
+    let whole = max(high - low - TUMBLE_FROM_M, over);
+    // And only a tall one: a bore a hand or two high keeps its bank of froth with its
+    // lumps and the torn rafts behind it (`roller_at`); tumbling, it was a smooth white
+    // bank at one's feet, like snow.
+    let broken = smoothstep(TUMBLE_FROM_WHITE, TUMBLE_FULL_WHITE, white)
+        * smoothstep(TUMBLE_TALL_FROM_M, TUMBLE_TALL_FULL_M, whole + TUMBLE_FROM_M);
+    if (broken <= 0.0) { return vec4<f32>(0.0); }
+    let share = pow(over / whole, TUMBLE_BELLY);
+    let up = share * share * (3.0 - 2.0 * share);
+    // How near the front this is: 1 on its face and at its crest, falling away over the
+    // reach behind it (the share of the looks ahead that find the foot).
+    let front = saturate(drop / (4.0 * max(sw.level - low, 1e-3)) * 1.6);
+    // Lobes a meter wide that swell and sink over seconds, and lumps a forearm wide on them
+    // that heave in a fraction of one.
+    let t = time_s();
+    let lobe = value_noise2(wp * 0.9 + vec2<f32>(t * 0.35, 3.1)) + value_noise2(wp.yx * 1.3 + vec2<f32>(11.7, -t * 0.3)) - 1.0;
+    let lump = value_noise2(wp * 1.9 + vec2<f32>(-t * 0.7, t * 0.4)) + value_noise2(wp.yx * 2.3 + vec2<f32>(5.3 + t * 0.6, 1.9)) - 1.0;
+    let far = min(TUMBLE_PUSH * max(1.0 + 0.9 * lobe + 0.4 * lump, 0.15) * whole * up * front, TUMBLE_MOST_M) * broken;
+    // The crest stands over the water behind it (a roll's head), higher and lower from
+    // lobe to lobe.
+    let lift = (TUMBLE_HEAD * front + TUMBLE_LIFT * (0.6 * lobe + 0.4 * lump)) * over * front * broken;
+    // The froth is whole on the face and the crest; behind the crest it thins out within
+    // half a meter to the torn rafts a bore leaves (white all the way back, a bore seen
+    // from across the cove was a slab of plaster).
+    let whole_froth = smoothstep(TUMBLE_BACK_FROM, 1.0, front);
+    return vec4<f32>(dir.x * far, lift, dir.y * far, over * front * whole_froth * broken);
+}
+
 // Froth's big bubbles: the cell one stands in (m; it is 0.4 to 0.9 of that wide), how steep
 // its dome is, how much brighter its rim is than the froth round it, how much of the froth
 // its clear dome takes away, and how bright the sun's glint in it, as a share of the sun.
@@ -1684,7 +1813,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     var pore = 0.0;
     var packed = 0.0;
     if (foam > 0.001) {
-        let wp = tiling_pos(rel).xz;
+        let wp = tiling_pos(rel).xz + froth_shift;
         var pattern = fbm2(wp * 2.3 + vec2<f32>(time_s() * 0.07, 0.0), 4);
         // Moving water draws its foam out into streaks along the current (blended in, so
         // a slowing current doesn't leave a seam where one pattern gives way to the other).
@@ -1714,7 +1843,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         pattern = mix(pattern, foam_cells(wp, rel), 0.6 * (1.0 - fresh));
         // Thick froth covers more of the pattern than its amount alone says, with soft edges.
         let theta = 1.0 - foam * (0.7 + 0.6 * broad) - 0.3 * fresh;
-        cover = smoothstep(theta, theta + mix(0.15, 0.3, fresh), pattern);
+        cover = mix(smoothstep(theta, theta + mix(0.15, 0.3, fresh), pattern), 1.0, tumbling);
         // Its bubbles: a fine fizz of brighter and darker clumps, gone where a pixel spans them.
         let fizz = value_noise2(wp * 19.0 + vec2<f32>(0.0, time_s() * 0.4)) * 0.6
             + value_noise2(wp * 41.0 + vec2<f32>(3.1, 8.7)) * 0.4;
@@ -1725,7 +1854,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // the size of its clumps, highest where the pattern is furthest over its edge and
         // where the water is being driven together (`press`); lace is a film a few bubbles
         // thick. Past where a pixel spans a mound the relief is left out.
-        body = smoothstep(theta - 0.05, theta + 0.6, pattern);
+        body = mix(smoothstep(theta - 0.05, theta + 0.6, pattern), 1.0, tumbling);
         let seen = 1.0 - smoothstep(0.05, 0.22, pixel);
         froth_m = body * (FROTH_FILM_M + fresh * (FROTH_BODY_M * (0.6 + 0.8 * broad) + FROTH_PRESS_M * press)
             + FROTH_FIZZ_M * (fizz - 0.5) * bubbly) * seen;
@@ -1739,7 +1868,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // over to pit them). Each is left out past where a pixel spans it. Between the
         // clumps on the back the water shows: froth is clumps of bubbles, not a skin.
         let back = fresh * racing * surf;
-        if (roller + back > 0.0) {
+        if (roller + back + tumbling > 0.0) {
             let lumps = boil(wp);
             let near = 1.0 - smoothstep(0.035, 0.12, pixel);
             let clumps = lumps.x * near;
@@ -1748,12 +1877,19 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
             let rough = max(saturate(roller / ROLL_LEAST_M), back) * (ROLL_LUMP_M * clumps + ROLL_GRAIN_M * grain);
             tall += roller;
             froth_m += (bank + rough) * smoothstep(0.0, 0.3, cover);
+            // A tumbling front's froth stands in lumps a hand high and two wide, on top of
+            // the bulges the mesh itself holds.
+            if (tumbling > 0.0) {
+                let big = boil(wp * TUMBLE_LUMP_WIDE).x * (1.0 - smoothstep(0.06, 0.2, pixel));
+                tall += tumbling * TUMBLE_LUMP_M;
+                froth_m += tumbling * TUMBLE_LUMP_M * big;
+            }
             // Behind the front the white is torn: rafts of froth with a film between them
             // that the water shows through, drawn out along the flow, and between the
             // clumps of a raft the water shows too. Froth is clumps of bubbles, not a skin.
             let thin = 1.0 - smoothstep(0.36, 0.56, pattern);
             let torn = mix(1.0, 0.3, thin) * mix(1.0, smoothstep(0.08, 0.4, lumps.x), 0.7 * near);
-            gaps = mix(1.0, torn, back * (1.0 - saturate(roller / ROLL_LEAST_M)));
+            gaps = mix(1.0, torn, back * (1.0 - saturate(roller / ROLL_LEAST_M)) * (1.0 - tumbling));
         }
         // Froth is bubbles. Most are too fine to tell apart (its grain), but here and
         // there one has grown as wide as a thumb, more of them as the froth ages into a
@@ -1815,16 +1951,23 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // The hollows between mounds see less of the sky; the mounds' sunward sides are
         // bright and their far sides in their own shade. Thin froth lets the water through.
         let stands = saturate(froth_m / tall);
-        let hollow = mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 0.7, stands)), saturate(steep * 4.0 + stands));
-        let up = sky_ambient(nf) * sky_vis * PI * hollow;
+        let hollow = mix(1.0, mix(mix(0.55, 0.8, tumbling), 1.0, smoothstep(0.0, 0.7, stands)), saturate(steep * 4.0 + stands));
+        // (A tumbling front's froth is deep enough that the light in it has lost its way:
+        // a face that leans over still takes most of its light from the sky, not from the
+        // dark water under it.)
+        let up = sky_ambient(normalize(mix(nf, vec3<f32>(0.0, 1.0, 0.0), 0.65 * tumbling))) * sky_vis * PI * hollow;
         // Foam is a dense froth: light gets through it, so it glows even with the sun behind.
         // Its albedo is well under snow's (whitecaps reflect at most about 55%, Whitlock 1982;
         // ours is brighter, fresh froth on fresh water), and thin lace lets the water through.
-        let wrap = max(dot(nf, l) * 0.68 + 0.32, 0.0);
+        // (A tumbling front is froth a hand deep and more: the sun comes through it, and
+        // its shaded face is not grey.)
+        let wrap = mix(max(dot(nf, l) * 0.68 + 0.32, 0.0), max(dot(nf, l) * 0.3 + 0.62, 0.0), tumbling);
         // (Measured: thick fresh foam reflects about half the light, thin lace under a
         // fifth, Dierssen 2019. Ours is a little over, fresh froth on clear water; any
         // brighter and the sunlit sheet clips to white and its relief with it.)
-        let albedo = mix(0.34, 0.66, body);
+        // (A tumbling front's froth is a hand deep and more: what light goes into it comes
+        // back out, as it does from the thickest foam measured.)
+        let albedo = mix(mix(0.34, 0.66, body), 0.78, tumbling);
         var foam_col = pre_expose(albedo * (sun * shadow * wrap + up) * INV_PI) * foam_tint(look);
         // A big bubble's rim is froth piled against it, brighter; its dome is a clear
         // skin (the water shows through); the glint is the sun itself, small (the skin
@@ -1833,7 +1976,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         gaps *= 1.0 - BUBBLE_CLEAR * window * (1.0 - glint);
         foam_col *= 1.0 - PORE_DARK * pore * packed * (1.0 - glint);
         gaps *= 1.0 - PORE_CLEAR * pore * (1.0 - packed) * (1.0 - glint);
-        let hides = cover * mix(0.8, 0.95, saturate(foam * 2.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.5, body)) * gaps;
+        let hides = mix(cover * mix(0.8, 0.95, saturate(foam * 2.0)) * mix(0.72, 1.0, smoothstep(0.0, 0.5, body)) * gaps, cover, tumbling);
         color = mix(color, foam_col * fizz_lit, hides);
     }
     var fogged: vec3<f32>;
@@ -2147,6 +2290,11 @@ struct BodyOut {
     @location(8) fog_t: vec3<f32>,
     // How steep the swash stands as the mesh holds it (`swash_mesh_level`), rise over run.
     @location(9) steep: f32,
+    // How far a tumbling front has pushed this point (x, z; `tumble_at`), and how high it
+    // stands over the front's foot, m.
+    @location(10) tumble: vec3<f32>,
+    // The pushed front's own facing there (zero where nothing is pushed).
+    @location(11) faces: vec3<f32>,
 };
 
 @vertex
@@ -2177,6 +2325,8 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
     var y = water.bodies[bi].origin.y + w.offset.y;
     var free = 0.0;
     var steep = 0.0;
+    var tumble = vec4<f32>(0.0);
+    var faces = vec3<f32>(0.0);
     if (water.bodies[bi].look.w > 0.5) {
         y += ripple_at(rest).x;
         // Up the beach the swash carries the water (and dives under the sand where it's dry).
@@ -2191,11 +2341,29 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
         if (free > 0.0 && holds > 0.0) {
             let toe = toe_reach(tiling_pos(vec3<f32>(rest.x, y, rest.y)).xz);
             y += roller_at(rest, toe, sw) * holds * ROLL_STANDS;
+            let wp = tiling_pos(vec3<f32>(rest.x, y, rest.y)).xz;
+            tumble = tumble_at(rest, wp, sw) * holds * free;
+            // Its facing, from where the points a step away each way are pushed to (the
+            // pixels can't tell it from the cells' slope: that is the ramp's).
+            if (tumble.w > 0.0) {
+                let e = max(spacing, water.g.swash2.y);
+                let sx = swash_at(rest + vec2<f32>(e, 0.0));
+                let sz = swash_at(rest + vec2<f32>(0.0, e));
+                if (sx.w > 0.0 && sz.w > 0.0) {
+                    let tx = tumble_at(rest + vec2<f32>(e, 0.0), wp + vec2<f32>(e, 0.0), sx) * holds * free;
+                    let tz = tumble_at(rest + vec2<f32>(0.0, e), wp + vec2<f32>(0.0, e), sz) * holds * free;
+                    let px = vec3<f32>(e + tx.x - tumble.x, sx.level + tx.y - sw.level - tumble.y, tx.z - tumble.z);
+                    let pz = vec3<f32>(tz.x - tumble.x, sz.level + tz.y - sw.level - tumble.y, e + tz.z - tumble.z);
+                    faces = normalize(cross(pz, px));
+                }
+            }
         }
     }
     var out: BodyOut;
     out.steep = steep;
-    out.rel = vec3<f32>(rest.x + w.offset.x, y, rest.y + w.offset.z);
+    out.tumble = tumble.xzw;
+    out.faces = faces;
+    out.rel = vec3<f32>(rest.x + w.offset.x + tumble.x, y + tumble.y, rest.y + w.offset.z + tumble.z);
     // The fine waves near the camera, where the grid is fine enough to hold them.
     let bd = water.bodies[bi].detail;
     out.rel.y += detail_height(tiling_pos(out.rel).xz, bd.x, bd.yz, spacing) * (1.0 - free);
@@ -2356,10 +2524,22 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // foam its bores and run-up tips make.
     if (sw.w > 0.0) {
         let ss = swash_slope(in.rest);
+        let flow = swash_flow(in.rest);
+        let run = length(flow.xy);
+        if (in.tumble.z > 0.0) { tumbling = saturate(in.tumble.z / TUMBLE_FULL_M); }
+        froth_shift = -in.tumble.xy - flow.xy / max(run, TUMBLE_FROM_MS) * FACE_UNFOLD * in.tumble.z;
         // The wind's fine ripples ride it too, flattening out only in the last few centimeters.
         let keep = mix(0.3, 1.0, saturate(sw.depth / 0.15));
         let n_swash = normalize(vec3<f32>(-ss.x - g.x * keep, 1.0, -ss.y - g.y * keep));
         n = normalize(mix(n, n_swash, sw.w));
+        // A front the mesh has pushed forward (`tumble_at`) faces as the mesh stands there,
+        // not as the cells' ramp does; and it is froth all over. (Its facing comes in over
+        // `TUMBLE_FACES_M` of height, slower than its white does: at the foot the push
+        // starts within one step of the mesh, and lit by their own facing those triangles
+        // stood as a row of teeth along the waterline.)
+        if (dot(in.faces, in.faces) > 0.25) {
+            n = normalize(mix(n, normalize(in.faces) + vec3<f32>(-g.x, 0.0, -g.y) * keep, smoothstep(0.0, TUMBLE_FACES_M, in.tumble.z)));
+        }
         // The swash's foam is a thin film riding sheets of water centimeters deep: lace
         // and streaks, never a white sheet, however much the bores have churned (a sheet
         // only where it is fresh and thick, which the lake's own breaking draws).
@@ -2377,7 +2557,6 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // The foam rides the sheet: its pattern is carried and drawn out by the swash's own
         // flow, not left standing while the white slides over it. Where two waves are closing
         // on each other the froth between them is squeezed up into a ridge.
-        let flow = swash_flow(in.rest);
         vel = mix(vel, flow.xy, sw.w);
         press = sw.w * smoothstep(CLASH_FROM_MS, CLASH_FULL_MS, flow.z);
         foam += press * 0.8;
@@ -2388,7 +2567,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // do, and its flanks fell on cells that lie flat. From its vertices, not from each
         // triangle's facing, which drew the mesh itself as a grid of white dots.)
         let steep = max(length(ss), in.steep);
-        foam += sw.w * smoothstep(STEEP_FROM, STEEP_FULL, steep) * 0.9;
+        foam += sw.w * smoothstep(STEEP_FROM, STEEP_FULL, steep) * 0.9 + tumbling;
     }
     var color: vec3<f32>;
     // Seen from below when the camera is under the water (at the waterline, where it is).
