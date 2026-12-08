@@ -48,6 +48,7 @@ pub mod social;
 pub mod sounder;
 pub mod squad;
 pub mod tactics;
+pub mod trades;
 pub mod training;
 pub mod vigilance;
 pub mod visuals;

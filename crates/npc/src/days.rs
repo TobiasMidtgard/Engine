@@ -114,6 +114,26 @@ impl Activity {
         }
     }
 
+    /// Words in the names of the rooms it goes out to when its block names no room: an inn
+    /// or a tavern, a church or a chapel.
+    pub fn public_rooms(self) -> Option<&'static [&'static str]> {
+        match self {
+            Activity::Inn => Some(&["inn", "tavern", "alehouse", "taproom", "pub"]),
+            Activity::Worship => Some(&[
+                "church",
+                "chapel",
+                "temple",
+                "shrine",
+                "kirk",
+                "abbey",
+                "priory",
+                "minster",
+                "cathedral",
+            ]),
+            _ => None,
+        }
+    }
+
     /// Only its own spots, or its household's or faction's (a bed, a workplace), never just
     /// anyone's.
     pub fn own_only(self) -> bool {
@@ -229,6 +249,12 @@ impl Schedule {
         self.blocks.iter().position(|b| b.runs(hour, weekday))
     }
 
+    /// A day for someone of `role` living in `home` and working in `work`
+    /// ([`crate::trades::day`]).
+    pub fn for_trade(role: &str, home: &str, work: &str) -> Self {
+        crate::trades::day(role, home, work)
+    }
+
     /// A working villager's day: sleep from 22 to 6, breakfast at home, work from 7 to 12 and
     /// from 13 to 18 (lunch at home between), the inn from 18 to 21, then home.
     pub fn villager(home: &str, inn: &str) -> Self {
@@ -269,6 +295,9 @@ pub struct Resident {
     /// Its home room, by [`engine_world::Room::name`] (where it shelters).
     pub home: String,
     pub schedule: Schedule,
+    /// Each day it keeps its schedule up to this many hours early or late (a hash of its id
+    /// and the day), so not everyone in a street goes out on the hour; 0 keeps it exactly.
+    pub stagger_h: f32,
 }
 
 impl Resident {
@@ -288,6 +317,35 @@ impl Resident {
     pub fn home(mut self, room: impl Into<String>) -> Self {
         self.home = room.into();
         self
+    }
+
+    /// Someone who lives in `home`, works in `work` and does what `role` says
+    /// ([`crate::trades`]): their day from their trade, kept a little early or late each day.
+    /// For a person record that names a home and work but no day (a town built in the
+    /// editor).
+    pub fn living(id: impl Into<String>, role: &str, home: &str, work: &str) -> Self {
+        Self {
+            id: id.into(),
+            home: home.to_string(),
+            schedule: Schedule::for_trade(role, home, work),
+            stagger_h: crate::trades::STAGGER_H,
+            ..Default::default()
+        }
+    }
+
+    /// The hour its day is at when the clock says `hour` on `day` (shifted by its
+    /// [`Resident::stagger_h`] for that day).
+    pub fn own_hour(&self, hour: f64, day: u64) -> f64 {
+        if self.stagger_h <= 0.0 {
+            return hour;
+        }
+        let u = (mix((&self.id, day, "stagger")) >> 11) as f64 / (1u64 << 53) as f64;
+        (hour + (u * 2.0 - 1.0) * self.stagger_h as f64).rem_euclid(24.0)
+    }
+
+    /// The block it keeps at `hour` of `day` (its [`Resident::own_hour`]).
+    pub fn block_for(&self, hour: f64, day: u64, weekday: u64) -> Option<usize> {
+        self.schedule.block_at(self.own_hour(hour, day), weekday)
     }
 }
 
@@ -699,8 +757,8 @@ fn want(
     spots: &[SpotInfo],
     claimed: &[Entity],
 ) -> Want {
-    let hour = clock.hour();
     let day = clock.day();
+    let hour = who.own_hour(clock.hour(), day);
     let weekday = clock.weekday(who.schedule.week.max(1) as u64);
     let block = who.schedule.block_at(hour, weekday);
     let b = block.map(|i| &who.schedule.blocks[i]);
@@ -716,18 +774,31 @@ fn want(
         ..Default::default()
     };
     let found = b.and_then(|b| {
-        choose_spot(
-            who,
-            me,
-            &b.kinds(),
-            &|room| b.room_matches(room),
-            activity.own_only(),
-            false,
-            hour,
-            day,
-            spots,
-            claimed,
-        )
+        let pick = |room: &dyn Fn(&str) -> bool| {
+            choose_spot(
+                who,
+                me,
+                &b.kinds(),
+                room,
+                activity.own_only(),
+                false,
+                hour,
+                day,
+                spots,
+                claimed,
+            )
+        };
+        // An evening out or a service with no room named: in a room that is an inn or a
+        // church by its name, if the town has one (not a chair at home or in the chapel).
+        let public = b.room.is_empty().then(|| activity.public_rooms()).flatten();
+        public
+            .and_then(|words| {
+                pick(&|room: &str| {
+                    let r = room.to_lowercase();
+                    words.iter().any(|w| r.contains(w))
+                })
+            })
+            .or_else(|| pick(&|room: &str| b.room_matches(room)))
     });
     let shelter = raining
         && b.is_none_or(|b| b.shelter_in_rain)
@@ -1737,7 +1808,7 @@ pub(crate) fn live_days(
             && let Some(s) = st.spot
         {
             let weekday = clock.weekday(who.schedule.week.max(1) as u64);
-            if skip && who.schedule.block_at(clock.hour(), weekday) != st.block {
+            if skip && who.block_for(clock.hour(), clock.day(), weekday) != st.block {
                 if let Some(i) = infos.iter_mut().find(|i| i.entity == s) {
                     i.taken_by = None;
                 }
