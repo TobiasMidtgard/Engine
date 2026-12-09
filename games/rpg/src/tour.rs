@@ -1051,7 +1051,137 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: Some(light_note),
         },
+        Step {
+            name: "70_reputation_start",
+            // The reputation screen (R) at Halfbell's gate before anything is known of you on
+            // the Bell Road: the Valley knows its own, no guild knows you, nobody talks.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                to_hour(w, 22.5);
+                guard_at_gate(w);
+                imke_by_gate(w);
+                at_gate(w);
+                open_standing(w);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "71_trade_before",
+            // Imke Dunmore's wares at the gate, at the prices a stranger pays.
+            enter: |w| {
+                close_menus(w);
+                trade_with(w, "Imke Dunmore");
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "72_caught",
+            // Crouched behind Hob Garrow at the gate, a hand in his purse, felt; Imke Dunmore,
+            // beside him, saw it. The toasts: felt, who thinks what now, the Bell Road, infamy.
+            enter: |w| {
+                close_menus(w);
+                guard_at_gate(w);
+                imke_by_gate(w);
+                crouch_soon(w);
+                at_gate(w);
+                if let Some(hob) = named(w, "Hob Garrow") {
+                    call(
+                        w,
+                        "rpg.pickpocket",
+                        json!({"victim": hob.to_bits(), "item": "chit", "behind": true,
+                               "aware": 0.2, "light": 0.3, "roll": 1.0}),
+                    );
+                }
+            },
+            frames: 45,
+            check: Some(reputation_note),
+        },
+        Step {
+            name: "73_trade_after",
+            // Imke Dunmore saw it: she asks more and gives less.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                trade_with(w, "Imke Dunmore");
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "74_reputation_after",
+            // The reputation screen after: the theft, who saw it, who thinks what.
+            enter: |w| {
+                close_menus(w);
+                open_standing(w);
+            },
+            frames: 30,
+            check: None,
+        },
     ]
+}
+
+/// Behind Hob Garrow at Halfbell's gate, looking out at the road over his shoulder.
+fn at_gate(w: &mut World) {
+    at_place_pitched(
+        w,
+        crate::halfbell::HALFBELL,
+        [-10.75, 0.0, 0.9],
+        [-1.0, 0.0, 0.05],
+        2.1,
+        -0.16,
+    );
+}
+
+/// Imke Dunmore beside the gate, a couple of steps from the player behind Hob, looking at them.
+fn imke_by_gate(w: &mut World) {
+    if named(w, "Imke Dunmore").is_none() {
+        call(w, "game.people", json!({"spawn": "imke_dunmore"}));
+    }
+    let Some(imke) = named(w, "Imke Dunmore") else {
+        tracing::warn!("tour: no Imke Dunmore");
+        return;
+    };
+    let at = w
+        .resource::<stage::Site>()
+        .at(crate::halfbell::HALFBELL + DVec3::new(-12.3, 0.0, 2.4));
+    let facing = Vec3::new(1.0, 0.0, -0.75).normalize();
+    call(
+        w,
+        "npc.errand",
+        json!({"who": imke.to_bits(), "task": "go_to", "at": [at.x, at.y, at.z],
+               "facing": [facing.x, facing.y, facing.z], "action": "watch"}),
+    );
+    let t = Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y((-facing.x).atan2(-facing.z)));
+    w.entity_mut(imke).insert((t, GlobalTransform::from(t)));
+}
+
+/// Opens trade with someone by name, as a talk's `<<trade>>` does.
+fn trade_with(w: &mut World, name: &str) {
+    if let Some(m) = named(w, name) {
+        call(w, "rpg.trade", json!({"merchant": m.to_bits()}));
+    }
+}
+
+fn open_standing(w: &mut World) {
+    if let Err(e) = engine_ui::screens::show(w, crate::standing::STANDING_SCREEN, &json!({})) {
+        tracing::warn!("tour: reputation screen: {e}");
+    }
+}
+
+/// The player's reputation and the people who know, in the log.
+fn reputation_note(w: &mut World) {
+    let rep = engine::core::registry::call_api(w, "rpg.reputation", json!({}));
+    tracing::info!("tour: reputation {rep:?}");
+    for who in ["Hob Garrow", "Imke Dunmore"] {
+        if let Some(e) = named(w, who) {
+            let o = engine::core::registry::call_api(w, "rpg.opinion", json!({"of": e.to_bits()}));
+            tracing::info!("tour: {who}: {o:?}");
+        }
+    }
 }
 
 /// Halfbell's cell shut and locked for the evening (the door and its lock), as the story locks

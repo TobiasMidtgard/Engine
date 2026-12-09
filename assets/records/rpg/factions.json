@@ -1,0 +1,423 @@
+{
+ "kind": "faction",
+ "records": [
+  {
+   "id": "accord_of_four_keys",
+   "name": "The Accord of Four Keys",
+   "group": "guild",
+   "type": "Spiritual order",
+   "base": "Orath, the Hollow Crown and the First Spring",
+   "leader": "The four Keybearers, one for each faith",
+   "joinable": true,
+   "outlook": "pious",
+   "summary": "The spiritualists who guard Orath's sacred places, keep the peace between its four faiths and verify every relic and miracle on the continent.",
+   "wiki": "factions/accord-of-four-keys.md",
+   "ranks": [
+    {
+     "name": "Lamp",
+     "text": "A novice who guides pilgrims and keeps watch at the shrines. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Warden",
+     "text": "A full member who guards sacred sites, escorts processions and may mediate small disputes.",
+     "standing": 30
+    },
+    {
+     "name": "Verifier",
+     "text": "Examines relics, miracles and holy sites, and may grant or refuse the Accord's seal.",
+     "standing": 60
+    },
+    {
+     "name": "Keybearer",
+     "text": "One of four, each holding a faith's key to the sanctuary.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "brass_circuit",
+   "name": "The Brass Circuit",
+   "group": "guild",
+   "type": "Fighters' guild",
+   "base": "Arena City",
+   "leader": "The Circuit Board of four",
+   "joinable": true,
+   "outlook": "fighters",
+   "summary": "Arena fighters and brawlers, who run the tournaments and prize fights of Arena City and fight on its floor every night.",
+   "wiki": "factions/brass-circuit.md",
+   "ranks": [
+    {
+     "name": "Sand",
+     "text": "Unranked. Fights in the open pits and the morning bouts for food and a bed. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Bronze",
+     "text": "A ranked fighter with a trainer, a share of the gate and a bed in the Undercroft.",
+     "standing": 22
+    },
+    {
+     "name": "Brass",
+     "text": "A full member who fights on the main floor at night and may take security contracts.",
+     "standing": 45
+    },
+    {
+     "name": "Gilt",
+     "text": "A star, with a balcony named after them, a share of the betting and the right to choose opponents.",
+     "standing": 68
+    },
+    {
+     "name": "Champion",
+     "text": "One of the four reigning champions, one for each gate of the arena.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "chartered_road",
+   "name": "The Chartered Road",
+   "group": "guild",
+   "type": "Merchants' guild",
+   "base": "The Gilded Ascent",
+   "leader": "The Sealkeeper",
+   "joinable": true,
+   "outlook": "merchants",
+   "summary": "The merchants and traders of the Gilded Ascent and its Five Seals, and probably the first great faction you meet.",
+   "wiki": "factions/chartered-road.md",
+   "ranks": [
+    {
+     "name": "Drover",
+     "text": "Works a caravan for wages: driving, guarding, loading. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Trader",
+     "text": "Trades on your own account under the charter, with a share in a caravan.",
+     "standing": 22
+    },
+    {
+     "name": "Factor",
+     "text": "Runs the guild's business in a city, with a bonded warehouse.",
+     "standing": 45
+    },
+    {
+     "name": "Charter Captain",
+     "text": "Leads a whole trade road, lends, insures and witnesses contracts.",
+     "standing": 68
+    },
+    {
+     "name": "Sealholder",
+     "text": "Sits on the Court of Seals.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "keepers_road",
+   "name": "The Keepers' Road",
+   "group": "guild",
+   "type": "Animal handlers' guild",
+   "base": "Keth Veyra, with travelling chapters",
+   "leader": "The Roadmasters",
+   "joinable": true,
+   "outlook": "keepers",
+   "summary": "The animal handlers: vets, trainers, breeders and keepers of working creatures, from oxen to Brinewings.",
+   "wiki": "factions/keepers-road.md",
+   "ranks": [
+    {
+     "name": "Groom",
+     "text": "Feeds, cleans and walks the animals; learns the signals. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Handler",
+     "text": "Works animals for hire; may take a working animal of their own.",
+     "standing": 30
+    },
+    {
+     "name": "Keeper",
+     "text": "A full member who may train, breed and treat animals and lead a team.",
+     "standing": 60
+    },
+    {
+     "name": "Roadmaster",
+     "text": "Leads a travelling chapter, or one of the keeper families in Keth Veyra.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "last_writ",
+   "name": "The Last Writ",
+   "group": "guild",
+   "type": "Assassins' guild",
+   "base": "The Second City",
+   "leader": "The Last Word, whom nobody has seen",
+   "joinable": true,
+   "outlook": "assassins",
+   "summary": "The assassins' guild, hidden in the upper criminal society of the Second City, who verify every licensed killing in the Eaves.",
+   "wiki": "factions/last-writ.md",
+   "ranks": [
+    {
+     "name": "Witness",
+     "text": "A trial member who watches, carries messages and keeps quiet. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Courier",
+     "text": "Carries writs between the Red Exchange, the Quiet Bell and clients, and guards witnesses.",
+     "standing": 18
+    },
+    {
+     "name": "Writ-bearer",
+     "text": "Investigates writs, finds the people named in them and may take bodyguard contracts.",
+     "standing": 36
+    },
+    {
+     "name": "Executor",
+     "text": "Carries out verified writs, and hunts rogue killers.",
+     "standing": 54
+    },
+    {
+     "name": "Hand",
+     "text": "One of the guild's few senior members, who choose which writs it accepts.",
+     "standing": 72
+    },
+    {
+     "name": "The Last Word",
+     "text": "The head of the guild, who has the final say on every writ.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "makers_compact",
+   "name": "The Makers' Compact",
+   "group": "guild",
+   "type": "Craft guild",
+   "base": "A council that moves between the great production cities",
+   "leader": "The Council of Lodges, chaired in turn",
+   "joinable": true,
+   "outlook": "crafters",
+   "summary": "The craftspeople's guild: smiths, enchanters, brewers, builders, cooks and every other trade, in one institution of lodges.",
+   "wiki": "factions/makers-compact.md",
+   "ranks": [
+    {
+     "name": "Apprentice",
+     "text": "Learns a trade under a master, for board and a small wage. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Journeyman",
+     "text": "Has passed the lodge's first test; may work for wages anywhere the Compact is.",
+     "standing": 22
+    },
+    {
+     "name": "Lodge member",
+     "text": "A full member with a vote in the lodge and the right to the Compact's mark.",
+     "standing": 45
+    },
+    {
+     "name": "Master",
+     "text": "Has made a masterpiece the lodge accepted; may take apprentices and open a workshop.",
+     "standing": 68
+    },
+    {
+     "name": "Lodge warden",
+     "text": "Leads a lodge in one city and sits on the Council of Lodges in turn.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "pattern_office",
+   "name": "The Pattern Office",
+   "group": "guild",
+   "type": "Engineers' guild",
+   "base": "Tessara",
+   "leader": "The Director of Patterns",
+   "joinable": true,
+   "outlook": "engineers",
+   "summary": "The engineers of Tessara, who keep its Patternwork carrying water, power, heat and information, and decide what the next machine will be.",
+   "wiki": "factions/pattern-office.md",
+   "ranks": [
+    {
+     "name": "Tiler",
+     "text": "Lays and replaces tiles from drawn patterns. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Pattern-reader",
+     "text": "May read, test and repair any public pattern, and sign repair logs.",
+     "standing": 22
+    },
+    {
+     "name": "Draughtsman",
+     "text": "Draws new patterns and submits them to the Certifiers.",
+     "standing": 45
+    },
+    {
+     "name": "Chief of a Colour",
+     "text": "Leads one of the six specialities across the whole city.",
+     "standing": 68
+    },
+    {
+     "name": "Director of Patterns",
+     "text": "Leads the Office and speaks for it to Ison.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "root_ledger",
+   "name": "The Root Ledger",
+   "group": "guild",
+   "type": "Herbalists' guild",
+   "base": "Rillvault, at the seed archive",
+   "leader": "The Elders of the Root",
+   "joinable": true,
+   "outlook": "herbalists",
+   "summary": "Herbalists and harvesters who map, preserve and regulate everything useful that grows, and decide which medicines and poisons are legal.",
+   "wiki": "factions/root-ledger.md",
+   "ranks": [
+    {
+     "name": "Gatherer",
+     "text": "Picks, carries and records for a chapter. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Sower",
+     "text": "A full member who may harvest under licence, brew under the guild's seal and keep seeds.",
+     "standing": 30
+    },
+    {
+     "name": "Ledger-keeper",
+     "text": "Keeps a chapter's ledger and decides its harvest calendar.",
+     "standing": 60
+    },
+    {
+     "name": "Elder of the Root",
+     "text": "One of the seven elders in Rillvault who keep the red pages.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "spillward",
+   "name": "The Spillward",
+   "group": "guild",
+   "type": "Mages' guild",
+   "base": "Veyrhold",
+   "leader": "The Spillmaster",
+   "joinable": true,
+   "outlook": "mages",
+   "summary": "The mages who contain magical accidents, repair broken enchantments and keep a city's wards working, and who argue about who should be allowed to cast at all.",
+   "wiki": "factions/spillward.md",
+   "ranks": [
+    {
+     "name": "Runner",
+     "text": "Carries messages, measures, sweeps up and learns. Everyone starts here, even famous mages.",
+     "standing": 0
+    },
+    {
+     "name": "Warden",
+     "text": "A licensed member who answers spill calls, inspects wards and certifies small enchantments.",
+     "standing": 30
+    },
+    {
+     "name": "Containment Lead",
+     "text": "Leads a team into a major spill, and may seal a building or a street.",
+     "standing": 60
+    },
+    {
+     "name": "Spillmaster",
+     "text": "The head of a city's Wardhouse; the Spillmaster of Veyrhold leads the whole guild.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "thieves_guild",
+   "name": "The Tangle",
+   "group": "guild",
+   "type": "Thieves' guild",
+   "base": "Vantress",
+   "leader": "The Mooring",
+   "joinable": true,
+   "outlook": "thieves",
+   "summary": "The thieves' guild of Vantress, named for both its rope bridges and its web of favours.",
+   "wiki": "factions/thieves-guild.md",
+   "ranks": [
+    {
+     "name": "Outside Hand",
+     "text": "A temporary hire with one contact and no guild protection. Everyone starts here.",
+     "standing": 0
+    },
+    {
+     "name": "Thread",
+     "text": "A sponsored member, with access to tools, dead drops and safehouses.",
+     "standing": 15
+    },
+    {
+     "name": "Knotted",
+     "text": "A full member who receives shares, can propose jobs and may use the Splice.",
+     "standing": 30
+    },
+    {
+     "name": "Knotkeeper",
+     "text": "Leads a local crew and answers for what it does.",
+     "standing": 45
+    },
+    {
+     "name": "Splicer",
+     "text": "Plans operations that involve several crews and specialists.",
+     "standing": 60
+    },
+    {
+     "name": "The Three Weights",
+     "text": "The senior leaders, who control Work, Names and Stores.",
+     "standing": 75
+    },
+    {
+     "name": "The Mooring",
+     "text": "The boss, and keeper of the master ledger.",
+     "standing": 90
+    }
+   ]
+  },
+  {
+   "id": "villager",
+   "name": "the villagers",
+   "group": "folk",
+   "outlook": "folk",
+   "joinable": false,
+   "note": "the people of a village or town; not in the wiki's faction pages"
+  },
+  {
+   "id": "village_watch",
+   "name": "the village watch",
+   "group": "watch",
+   "outlook": "watch",
+   "joinable": false,
+   "note": "a village's watchmen and the reeve; not in the wiki's faction pages"
+  },
+  {
+   "id": "seal_wardens",
+   "name": "the Seal Wardens",
+   "group": "watch",
+   "outlook": "watch",
+   "joinable": false,
+   "base": "The Gilded Ascent",
+   "note": "the Chartered Road's wardens of the seals (factions/chartered-road.md)"
+  },
+  {
+   "id": "bandit",
+   "name": "the Burnt Mill gang",
+   "group": "gang",
+   "outlook": "bandits",
+   "joinable": false,
+   "note": "Old Sorrel's gang at the Burnt Mill; not in the wiki's faction pages"
+  }
+ ]
+}

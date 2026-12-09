@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the RPG's base records (skills, items, origins, keepsakes, loot) from the player wiki.
+"""Builds the RPG's base records (skills, items, origins, keepsakes, loot, factions) from the player wiki.
 
 The wiki (wiki/src/play/*.md, wiki/src/items/*.md) is the design; this script turns its tables
 into the JSON the `engine_rpg` crate embeds, so the game and the wiki say the same numbers.
@@ -8,7 +8,7 @@ the item's `note`.
 
     python3 crates/rpg/data/from_wiki.py      # from the repository root
 
-Writes assets/records/rpg/{skills,items,origins,keepsakes,loot}.json, the engine's records
+Writes assets/records/rpg/{skills,items,origins,keepsakes,loot,factions,outlooks}.json, the engine's records
 format (`{"kind": "item", "records": [...]}`, engine_world::records), so mods override them
 field by field through the plugin load order.
 """
@@ -934,12 +934,137 @@ def loot():
     ]
 
 
+# ---------------------------------------------------------------- factions and outlooks
+
+# How each guild weighs what you do (an outlook id), by its wiki page; the wiki says what each
+# guild wants, and the outlooks below put numbers on it.
+GUILD_OUTLOOK = {
+    "accord-of-four-keys": "pious",
+    "brass-circuit": "fighters",
+    "chartered-road": "merchants",
+    "keepers-road": "keepers",
+    "last-writ": "assassins",
+    "makers-compact": "crafters",
+    "pattern-office": "engineers",
+    "root-ledger": "herbalists",
+    "spillward": "mages",
+    "thieves-guild": "thieves",
+}
+
+# Groups of the Valley opening's people (assets/records/rpg/people.json `faction` and
+# `faction.*` groups) that are not guilds: not in the wiki's faction pages.
+LOCAL_FACTIONS = [
+    {"id": "villager", "name": "the villagers", "group": "folk", "outlook": "folk",
+     "joinable": False, "note": "the people of a village or town; not in the wiki's faction pages"},
+    {"id": "village_watch", "name": "the village watch", "group": "watch", "outlook": "watch",
+     "joinable": False, "note": "a village's watchmen and the reeve; not in the wiki's faction pages"},
+    {"id": "seal_wardens", "name": "the Seal Wardens", "group": "watch", "outlook": "watch",
+     "joinable": False, "base": "The Gilded Ascent",
+     "note": "the Chartered Road's wardens of the seals (factions/chartered-road.md)"},
+    {"id": "bandit", "name": "the Burnt Mill gang", "group": "gang", "outlook": "bandits",
+     "joinable": False, "note": "Old Sorrel's gang at the Burnt Mill; not in the wiki's faction pages"},
+]
+
+
+def factions():
+    """The wiki's ten great guilds (wiki/src/factions/*.md) with their ranks, and the opening's
+    local groups. A rank needs standing with the guild: 0 to join, then evenly to 90 for the
+    top (the story can promote past it)."""
+    out = []
+    for path in sorted((WIKI / "factions").glob("*.md")):
+        key = path.stem
+        if key == "index":
+            continue
+        text = path.read_text()
+        name = re.search(r"^# (.+)$", text, re.M).group(1).strip()
+        info = {}
+        for line in text.splitlines():
+            m = re.match(r"^(Type|Base|Leader|Joinable): (.+)$", line)
+            if m:
+                info[m.group(1).lower()] = strip_md(m.group(2))
+        summary = re.search(r"^summary: (.+)$", text, re.M)
+        ranks, inside = [], False
+        for line in text.splitlines():
+            if line.startswith("## Ranks"):
+                inside = True
+                continue
+            if inside and line.startswith("## "):
+                break
+            if inside and line.startswith("| ") and not line.startswith("| Rank"):
+                cells = [strip_md(c) for c in line.strip().strip("|").split("|")]
+                ranks.append({"name": cells[0], "text": cells[-1].rstrip(".") + "."})
+        n = len(ranks)
+        for i, r in enumerate(ranks):
+            r["standing"] = round(90 * i / (n - 1)) if n > 1 else 0
+        out.append({
+            "id": slug(key.replace("-", " ")),
+            "name": name,
+            "group": "guild",
+            "type": info.get("type", ""),
+            "base": info.get("base", ""),
+            "leader": info.get("leader", ""),
+            "joinable": info.get("joinable", "").lower().startswith("yes"),
+            "outlook": GUILD_OUTLOOK[key],
+            "summary": strip_md(summary.group(1)) if summary else "",
+            "wiki": f"factions/{path.name}",
+            "ranks": ranks,
+        })
+    return out + LOCAL_FACTIONS
+
+
+# How a group weighs a deed: a multiplier on the deed's own weight (crimes count against you,
+# good deeds for you; a negative multiplier turns that round, as thieves admire a clean job).
+# A deed not named counts as itself (1). The kinds and their weights are engine_rpg::reputation's
+# (after Fallout: New Vegas's 1, 2, 4, 7, 12 steps): trespass 2, theft 4, assault 7, murder 12
+# against; trade 1, gift 2, paid 2, help 4, heal 4, slay 4, defend 7, rescue 12 for.
+OUTLOOKS = [
+    {"id": "folk", "name": "ordinary people",
+     "deeds": {"trade": 0.5, "paid": 0.5, "defend": 1.2, "slay": 0.8}},
+    {"id": "watch", "name": "the law",
+     "deeds": {"trespass": 1.5, "theft": 1.5, "assault": 1.5, "murder": 2.0, "jailbreak": 2.0,
+               "help": 0.7, "paid": 1.5, "trade": 0.2, "defend": 1.2, "slay": 1.0}},
+    {"id": "merchants", "name": "merchants",
+     "deeds": {"theft": 2.0, "murder": 1.5, "trade": 1.5, "paid": 1.0}},
+    {"id": "thieves", "name": "thieves",
+     "deeds": {"theft": -0.5, "trespass": -0.3, "assault": 0.5, "paid": -0.5, "trade": 0.5}},
+    {"id": "pious", "name": "the devout",
+     "deeds": {"murder": 2.0, "assault": 1.5, "heal": 2.0, "help": 1.2, "rescue": 1.5,
+               "gift": 1.2, "slay": 0.5}},
+    {"id": "fighters", "name": "fighters",
+     "deeds": {"assault": 0.3, "slay": 1.5, "defend": 1.5, "theft": 0.7, "trade": 0.3}},
+    {"id": "keepers", "name": "animal keepers",
+     "deeds": {"defend": 1.3, "heal": 1.3, "slay": 0.5}},
+    {"id": "assassins", "name": "killers for hire",
+     "deeds": {"murder": -0.2, "assault": 0.0, "theft": 0.3, "trespass": 0.0, "paid": 0.0}},
+    {"id": "crafters", "name": "craftspeople",
+     "deeds": {"trade": 1.3, "theft": 1.3, "gift": 1.2}},
+    {"id": "engineers", "name": "engineers",
+     "deeds": {"trade": 1.0, "help": 1.2}},
+    {"id": "herbalists", "name": "herbalists",
+     "deeds": {"heal": 1.5, "trade": 1.0}},
+    {"id": "mages", "name": "mages",
+     "deeds": {"help": 1.2, "rescue": 1.3}},
+    {"id": "bandits", "name": "outlaws",
+     "deeds": {"theft": -1.0, "trespass": 0.0, "assault": -0.3, "murder": 0.3, "slay": -1.0,
+               "paid": -1.0, "help": 0.5, "defend": 0.0, "trade": 0.5}},
+]
+
+
+def outlooks():
+    return OUTLOOKS
+
+
 def main():
     data = {"skill": skills(), "item": items()}
     ids = {i["id"] for i in data["item"]}
     data["origin"] = origins(ids)
     data["keepsake"] = keepsakes()
     data["loot"] = loot()
+    data["faction"] = factions()
+    data["outlook"] = outlooks()
+    outlook_ids = {o["id"] for o in data["outlook"]}
+    for f in data["faction"]:
+        assert f["outlook"] in outlook_ids, f
     for rec in data["keepsake"]:
         assert rec.get("item") is None or rec["item"] in ids, rec
     for lst in data["loot"]:

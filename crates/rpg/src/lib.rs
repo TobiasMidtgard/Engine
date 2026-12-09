@@ -42,6 +42,7 @@ pub mod items;
 pub mod loot;
 pub mod origins;
 pub mod records;
+pub mod reputation;
 pub mod skills;
 pub mod stats;
 pub mod thievery;
@@ -55,6 +56,7 @@ use thievery::lock_word;
 pub use items::{Belongings, CharacterStats, ItemDef, Slot, Stack};
 pub use origins::{Creation, NewCharacter};
 pub use records::RpgRecords;
+pub use reputation::{Opinion, Reputation};
 pub use skills::{Rank, SkillUse, Skills};
 pub use stats::{Attributes, Being, Progress, Vitals};
 pub use thievery::Lock;
@@ -206,6 +208,44 @@ pub enum RpgEvent {
         name: String,
         item: String,
     },
+    /// Standing in a region or with a faction reached another tier (`key` a region's name or a
+    /// faction id; `name` its name; `tier` the tier's name).
+    Standing {
+        who: Entity,
+        key: String,
+        name: String,
+        tier: String,
+        rose: bool,
+    },
+    /// One who saw what you did thinks otherwise of you now (`tier` in words: "distrusts you").
+    Regard {
+        who: Entity,
+        person: Entity,
+        name: String,
+        tier: String,
+        rose: bool,
+    },
+    /// A rank in a guild: joined (`index` 0) or promoted.
+    Rank {
+        who: Entity,
+        faction: String,
+        name: String,
+        rank: String,
+        index: u32,
+    },
+    /// A trader won't deal with you (they hate you, or turned you away).
+    Refused {
+        who: Entity,
+        merchant: Entity,
+        name: String,
+    },
+    /// Fame or infamy (`kind`) reached another level (`level` in words: "a little").
+    Fame {
+        who: Entity,
+        kind: String,
+        level: String,
+        rose: bool,
+    },
 }
 
 impl RpgEvent {
@@ -288,6 +328,26 @@ impl RpgEvent {
             RpgEvent::PickBroke { left: 0, .. } => "Your last lockpick snapped".into(),
             RpgEvent::PickBroke { left, .. } => format!("A lockpick snapped ({left} left)"),
             RpgEvent::Caught { name, .. } => format!("{name} felt your hand"),
+            RpgEvent::Standing { name, tier, .. } => format!("{}: {tier}", capital(name)),
+            RpgEvent::Regard { name, tier, .. } => format!("{name} {tier}"),
+            RpgEvent::Refused { name, .. } => format!("{name} won't deal with you"),
+            RpgEvent::Rank {
+                name,
+                rank,
+                index: 0,
+                ..
+            } => format!("Joined {name} as {rank}"),
+            RpgEvent::Rank { name, rank, .. } => format!("{rank} of {name}"),
+            RpgEvent::Fame {
+                kind,
+                level,
+                rose: true,
+                ..
+            } => format!("Word of you spreads: {level} {kind}"),
+            RpgEvent::Fame { kind, level, .. } if level == "none" => {
+                format!("Talk of your {kind} dies down")
+            }
+            RpgEvent::Fame { kind, level, .. } => format!("Talk of you dies down: {level} {kind}"),
         }
     }
 
@@ -310,9 +370,21 @@ impl RpgEvent {
             | RpgEvent::Read { who, .. }
             | RpgEvent::Unlocked { who, .. }
             | RpgEvent::PickBroke { who, .. }
-            | RpgEvent::Caught { who, .. } => *who,
+            | RpgEvent::Caught { who, .. }
+            | RpgEvent::Standing { who, .. }
+            | RpgEvent::Regard { who, .. }
+            | RpgEvent::Rank { who, .. }
+            | RpgEvent::Refused { who, .. }
+            | RpgEvent::Fame { who, .. } => *who,
         }
     }
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 fn perk_name(records: &RpgRecords, skill: &str, perk: &str) -> String {
@@ -377,6 +449,8 @@ impl Plugin for RpgPlugin {
         app.world.init_resource::<RpgEvents>();
         app.world.init_resource::<RpgLog>();
         app.world.init_resource::<FactsVersion>();
+        app.world.init_resource::<reputation::Regions>();
+        app.world.init_resource::<reputation::Heard>();
         app.add_message::<SkillUse>()
             .add_message::<RpgEvent>()
             .add_message::<engine_world::DamageEvent>()
@@ -385,6 +459,7 @@ impl Plugin for RpgPlugin {
             .add_message::<engine_world::Interact>()
             .add_message::<engine_world::StoryEvent>()
             .add_message::<engine_world::TimeSkipped>()
+            .add_message::<engine_world::GameLoaded>()
             .add_message::<engine_world::records::RecordsChanged>();
         app.register_resource::<RpgSettings>(
             "RPG rules: skill_rate, improve_mult, improve_offset, novelty_half_life_s, kill_xp, \
@@ -432,6 +507,14 @@ impl Plugin for RpgPlugin {
         .register_component::<Lock>(
             "A lock on a door or box: level 0..100 (2 to 6 pins), key (the item that opens it), \
              owner (picking it is a crime when seen).",
+        )
+        .register_component::<Reputation>(
+            "The player's reputation: deeds people know of (kind, weight, region, seen_by, \
+             told_to, answered), standing given by quests, guild ranks, tiers last told.",
+        )
+        .register_component::<Opinion>(
+            "What a person thinks of the player: outlook, faction, home place, beliefs (deed, \
+             saw/told/heard), trade dealt, shun_until_h.",
         );
         // Saves keep what a body is and has, and what lies and is kept in the world (on the
         // entities marked `Saved`; `CharacterStats` is derived again).
@@ -446,7 +529,9 @@ impl Plugin for RpgPlugin {
                 .save_component::<ItemContainer>()
                 .save_component::<Merchant>()
                 .save_component::<Trainer>()
-                .save_component::<Lock>();
+                .save_component::<Lock>()
+                .save_component::<Reputation>()
+                .save_component::<Opinion>();
         }
         app.add_systems(
             Update,
@@ -462,6 +547,7 @@ impl Plugin for RpgPlugin {
                 hooks::equipment,
                 hooks::vitals,
                 hooks::waited,
+                reputation::listen.pipe(engine_core::schedule::queue_when(reputation::hear)),
                 has_events.pipe(engine_core::schedule::queue_when(flush)),
             )
                 .chain()
@@ -469,6 +555,7 @@ impl Plugin for RpgPlugin {
         );
         api::register(app);
         thievery::register(app);
+        reputation::register(app);
     }
 }
 
@@ -642,6 +729,41 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             kind: "level_up".into(),
             actor: Some(*who),
             amount: f64::from(*level),
+            ..Default::default()
+        },
+        RpgEvent::Standing { who, key, tier, .. } => StoryEvent {
+            kind: "standing".into(),
+            actor: Some(*who),
+            item: format!("standing.{}", reputation::slug(key)),
+            amount: f64::from(
+                reputation::Tier::ALL
+                    .iter()
+                    .find(|t| t.name() == tier)
+                    .map_or(0, |t| t.index()),
+            ),
+            ..Default::default()
+        },
+        RpgEvent::Rank {
+            who,
+            faction,
+            index,
+            ..
+        } => StoryEvent {
+            kind: "rank".into(),
+            actor: Some(*who),
+            item: format!("faction.{faction}"),
+            amount: f64::from(*index + 1),
+            ..Default::default()
+        },
+        RpgEvent::Fame {
+            who, kind, level, ..
+        } => StoryEvent {
+            kind: kind.clone(),
+            actor: Some(*who),
+            amount: reputation::FAME_LEVELS
+                .iter()
+                .position(|(_, w)| w == level)
+                .unwrap_or(0) as f64,
             ..Default::default()
         },
         RpgEvent::Breakthrough {

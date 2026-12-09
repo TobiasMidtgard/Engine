@@ -242,6 +242,18 @@ pub fn spawn_as(
         ..def.look.clone()
     };
     let id = body_id(def, name);
+    // What they will think of the player: their faction, its outlook, their home's region.
+    let home = [&def.home, &def.work, &def.at]
+        .into_iter()
+        .find(|p| !p.is_empty())
+        .cloned()
+        .unwrap_or_default();
+    let opinion = crate::standing::opinion_for(
+        world.get_resource::<RpgRecords>(),
+        &def.faction,
+        &def.groups,
+        &home,
+    );
     let mut e = world.spawn((
         Name::new(
             name.filter(|n| !n.is_empty())
@@ -257,6 +269,7 @@ pub fn spawn_as(
         CharacterQuality::Crowd,
         Saved,
         stage_id(&id),
+        opinion,
     ));
     if let Some(mut r) = resident_of(def, &id) {
         if !def.household.is_empty() {

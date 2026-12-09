@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use crate::items::{Belongings, CharacterStats, Slot, money_text};
 use crate::loot::hash;
 use crate::origins::{Creation, create};
+use crate::reputation;
 use crate::skills::{self, Rank, SkillUse, Skills};
 use crate::stats::{self, Attributes, Being, Progress, Vitals, level_cost};
 use crate::world::{Merchant, Trainer, WorldItem};
@@ -261,6 +262,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     if let Some(st) = world.get::<CharacterStats>(e) {
         f.insert("carry_kg".into(), json!(st.carried_kg));
     }
+    reputation::facts(world, e, &mut f);
     f
 }
 
@@ -302,12 +304,18 @@ fn capital(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Price the body pays for one `item` from a merchant, and what it gets selling one.
+/// Price the body pays for one `item` from a merchant, and what it gets selling one: by their
+/// presence and trade skill, and the opinion of the trader they are dealing with
+/// ([`reputation::Dealing`]: up to 15% either way).
 pub fn prices(world: &World, e: Entity, value: u32) -> (u64, u64) {
     let presence = world.get::<Attributes>(e).map_or(4, |a| a.presence) as f32;
     let trade = world.get::<Skills>(e).map_or(0, |s| s.level("trade")) as f32;
-    let buy = (1.2 - 0.02 * (presence - 4.0) - 0.002 * trade).max(0.9);
-    let sell = (0.35 + 0.02 * (presence - 4.0) + 0.0025 * trade).min(0.85);
+    let (fb, fs) = world
+        .get::<reputation::Dealing>(e)
+        .and_then(|d| reputation::trade_terms(world, e, d.0))
+        .unwrap_or((1.0, 1.0));
+    let buy = (1.2 - 0.02 * (presence - 4.0) - 0.002 * trade).max(0.9) * fb;
+    let sell = ((0.35 + 0.02 * (presence - 4.0) + 0.0025 * trade).min(0.85) * fs).min(0.95);
     let v = value as f32;
     ((v * buy).ceil().max(1.0) as u64, (v * sell).floor() as u64)
 }
@@ -398,6 +406,7 @@ pub fn register(app: &mut App) {
                 made.progress,
                 belongings,
                 made.vitals,
+                reputation::Reputation::default(),
             ));
             bump(world);
             Ok(describe(world, e))
@@ -874,8 +883,9 @@ pub fn register(app: &mut App) {
     .register_api(
         "rpg.facts",
         "Flat facts for dialogue and quests: skill_<id>, attr_<name>, level, chits, marks, \
-         origin, keepsake, perk_<skill>_<perk>, has_<item>, health, carry_kg; version changes \
-         with them.",
+         origin, keepsake, perk_<skill>_<perk>, has_<item>, health, carry_kg, fame and infamy \
+         (0..4), standing_<region or faction> (-100..100), tier_<..> (-2..4), rank_<faction> \
+         (1 the first); version changes with them.",
         r#"{}"#,
         |world, args| {
             let e = who(world, &args)?;
@@ -1019,8 +1029,13 @@ pub fn register(app: &mut App) {
         |world, args| {
             let e = who(world, &args)?;
             let m = resolve_entity(world, args.get("merchant").ok_or("'merchant' is needed")?)?;
-            restock(world, m, e)?;
             let merchant = world.get::<Merchant>(m).cloned().ok_or("they don't trade")?;
+            world.entity_mut(e).insert(reputation::Dealing(m));
+            if reputation::trade_terms(world, e, m).is_none() {
+                return Ok(refused(world, e, m));
+            }
+            restock(world, m, e)?;
+            let merchant = world.get::<Merchant>(m).cloned().unwrap_or(merchant);
             let records = world.resource::<RpgRecords>().clone();
             let stock: Vec<Value> = merchant
                 .stock
@@ -1134,6 +1149,22 @@ fn restock(world: &mut World, m: Entity, buyer: Entity) -> Result<(), String> {
     Ok(())
 }
 
+/// A trader won't deal with `e`: told as a toast, and why.
+fn refused(world: &mut World, e: Entity, m: Entity) -> Value {
+    let name = world
+        .get::<Name>(m)
+        .map_or("They".to_string(), |n| n.as_str().to_string());
+    push_events(
+        world,
+        vec![RpgEvent::Refused {
+            who: e,
+            merchant: m,
+            name: name.clone(),
+        }],
+    );
+    fail(format!("{name} won't deal with you"))
+}
+
 fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String> {
     let e = who(world, args)?;
     let m = resolve_entity(world, args.get("merchant").ok_or("'merchant' is needed")?)?;
@@ -1147,6 +1178,10 @@ fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String>
         .cloned()
         .ok_or("they don't trade")?;
     let mut bag = world.get::<Belongings>(e).cloned().unwrap_or_default();
+    world.entity_mut(e).insert(reputation::Dealing(m));
+    if reputation::trade_terms(world, e, m).is_none() {
+        return Ok(refused(world, e, m));
+    }
     let (buy, sell) = prices(world, e, def.value_chits);
     let merchant_name = world
         .get::<Name>(m)
@@ -1247,6 +1282,7 @@ fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String>
         }
     };
     push_events(world, vec![ev]);
+    reputation::dealt(world, m);
     teach(
         world,
         e,

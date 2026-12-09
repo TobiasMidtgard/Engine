@@ -53,6 +53,7 @@ mod screens;
 mod sheepfold;
 mod sneak;
 mod stage;
+mod standing;
 mod tavern;
 mod thief;
 mod tour;
@@ -272,6 +273,7 @@ fn main() {
     notices::register(&mut app);
     thief::register(&mut app);
     sneak::register(&mut app);
+    standing::register(&mut app);
     app.add_systems(
         Startup,
         (

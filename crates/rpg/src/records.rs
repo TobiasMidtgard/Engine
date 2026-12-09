@@ -19,9 +19,10 @@ use serde_json::Value;
 use crate::items::ItemDef;
 use crate::loot::LootList;
 use crate::origins::{KeepsakeDef, OriginDef};
+use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 5] = [
+const BASE_FILES: [(&str, &str); 7] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -42,10 +43,20 @@ const BASE_FILES: [(&str, &str); 5] = [
         "records/rpg/loot.json",
         include_str!("../../../assets/records/rpg/loot.json"),
     ),
+    (
+        "records/rpg/factions.json",
+        include_str!("../../../assets/records/rpg/factions.json"),
+    ),
+    (
+        "records/rpg/outlooks.json",
+        include_str!("../../../assets/records/rpg/outlooks.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 5] = ["item", "skill", "origin", "keepsake", "loot"];
+pub const KINDS: [&str; 7] = [
+    "item", "skill", "origin", "keepsake", "loot", "faction", "outlook",
+];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
 #[derive(Resource, Debug, Clone, Default)]
@@ -55,6 +66,10 @@ pub struct RpgRecords {
     pub origins: BTreeMap<String, OriginDef>,
     pub keepsakes: BTreeMap<String, KeepsakeDef>,
     pub loot: BTreeMap<String, LootList>,
+    /// Guilds and local groups, with their ranks.
+    pub factions: BTreeMap<String, FactionDef>,
+    /// How kinds of people weigh deeds.
+    pub outlooks: BTreeMap<String, OutlookDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -85,6 +100,8 @@ impl RpgRecords {
         r.origins = typed(records, "origin", &mut r.problems);
         r.keepsakes = typed(records, "keepsake", &mut r.problems);
         r.loot = typed(records, "loot", &mut r.problems);
+        r.factions = typed(records, "faction", &mut r.problems);
+        r.outlooks = typed(records, "outlook", &mut r.problems);
         let mut order: Vec<(i64, String)> = records
             .of_kind("skill")
             .map(|rec| {
@@ -138,6 +155,11 @@ impl RpgRecords {
                     }
                     _ => {}
                 }
+            }
+        }
+        for f in self.factions.values() {
+            if !f.outlook.is_empty() && !self.outlooks.contains_key(&f.outlook) {
+                out.push(format!("faction '{}': no outlook '{}'", f.id, f.outlook));
             }
         }
         out
@@ -210,6 +232,13 @@ mod tests {
         assert_eq!(r.skill_order.last().unwrap(), "domination");
         assert_eq!(r.items["arming_sword"].id, "arming_sword");
         assert_eq!(r.items["arming_sword"].type_name, "One-handed blades");
+        assert_eq!(r.factions.len(), 14);
+        let tangle = &r.factions["thieves_guild"];
+        assert_eq!(tangle.outlook, "thieves");
+        assert_eq!(tangle.ranks.first().unwrap().standing, 0.0);
+        assert_eq!(tangle.ranks.last().unwrap().standing, 90.0);
+        assert!(r.outlooks["watch"].weigh("theft") > 1.0);
+        assert!(r.outlooks["thieves"].weigh("theft") < 0.0);
     }
 
     #[test]

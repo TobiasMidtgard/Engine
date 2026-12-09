@@ -551,6 +551,14 @@ fn capitalize(s: &str) -> String {
         .unwrap_or_default()
 }
 
+fn good_or_bad(good: bool) -> ToastKind {
+    if good {
+        ToastKind::Good
+    } else {
+        ToastKind::Bad
+    }
+}
+
 /// Toasts for what the rules say happened to the player (`Update`).
 pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
     let evs: Vec<RpgEvent> = match world.get_resource::<Messages<RpgEvent>>() {
@@ -590,6 +598,16 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             RpgEvent::Down { .. } => (ToastKind::Bad, "heart", "", 3.0),
             RpgEvent::Bought { .. } | RpgEvent::Sold { .. } => (ToastKind::Info, "coins", "", 2.4),
             RpgEvent::Trained { .. } => (ToastKind::Good, "spellbook", "Trained", 3.0),
+            RpgEvent::Standing { rose, .. } => {
+                (good_or_bad(*rose), "marker_npc", "Reputation", 4.5)
+            }
+            RpgEvent::Regard { rose, .. } => (good_or_bad(*rose), "marker_npc", "", 4.0),
+            RpgEvent::Rank { .. } => (ToastKind::Good, "shield", "Rank", 5.0),
+            RpgEvent::Fame { kind, rose, .. } if kind == "fame" => {
+                (good_or_bad(*rose), "star", "Fame", 4.5)
+            }
+            RpgEvent::Fame { rose, .. } => (good_or_bad(!*rose), "dagger", "Infamy", 4.5),
+            RpgEvent::Refused { .. } => (ToastKind::Bad, "coins", "", 3.5),
             RpgEvent::Used {
                 stopped_bleeding: true,
                 ..
