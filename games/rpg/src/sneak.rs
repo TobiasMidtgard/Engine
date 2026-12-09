@@ -8,14 +8,14 @@
 //! wide and gold in the light, a bar under it for the light itself. This is Thief's light gem,
 //! measured as Splinter Cell measured it, at the body rather than painted on the map.
 //!
-//! The guards will see by it through the `LightOnBody` contract (requested from the lead); until
-//! it lands the NPCs judge the light by the sun alone.
+//! The measure is written on the player's body as [`LightOnBody`], the engine's contract that
+//! the guards' eyes read: seen sooner in the light, later in the dark.
 
 use engine::prelude::*;
 use engine::render::{DirectionalLight, PointLight};
-use engine::world::MoveIntent;
 use engine::world::interior::Indoors;
 use engine::world::physics::{PhysicsQueries, QueryFilter};
+use engine::world::{LightOnBody, MoveIntent};
 use engine_ui::color::Color;
 use engine_ui::el::El;
 use engine_ui::icons::IconLibrary;
@@ -45,11 +45,12 @@ pub struct LightOnYou {
     next: f32,
 }
 
-/// Lux as visibility: a moonless night 0.1 lx is about nothing, a full moon (0.3) a little, a
-/// candle at arm's length (1 lx) a third, a lantern a pace off (5 lx) more than half, a lamp-lit
-/// room (60 lx) and anything brighter all of it. Eyes see light by its logarithm.
+/// Lux as visibility, as the guards judge it (the [`LightOnBody`] contract): a moonless night
+/// (0.1 lx) is nothing, a full moon (0.3) a little, a candle at arm's length (1 lx) a third, a
+/// lantern a pace off (10 lx) two thirds, a lamp-lit room (100 lx) and anything brighter all of
+/// it. Eyes see light by its logarithm.
 pub fn visibility(lux: f32) -> f32 {
-    (((lux.max(0.0) + 0.05).log10() + 1.1) / 2.9).clamp(0.0, 1.0)
+    LightOnBody { lux }.visibility()
 }
 
 /// The light on `who` as visibility (the measure, or the sun's height alone before one).
@@ -184,6 +185,11 @@ pub fn measure(world: &mut World) {
     now.lux = direct + sky + lamps;
     now.visibility = visibility(now.lux);
     world.insert_resource(now);
+    // For the guards' eyes.
+    let lit = LightOnBody { lux: now.lux };
+    if world.get::<LightOnBody>(h) != Some(&lit) {
+        world.entity_mut(h).insert(lit);
+    }
 }
 
 /// A light's fade toward its range (the renderer's windowing, so the measure agrees with what
@@ -383,16 +389,18 @@ mod tests {
 
     #[test]
     fn the_eye_reads_light_as_eyes_do() {
-        assert!(visibility(0.0) < 0.05, "{}", visibility(0.0));
+        assert_eq!(visibility(0.0), 0.0);
         assert!(visibility(0.3) < 0.3, "a full moon: {}", visibility(0.3));
         let candle = visibility(1.0);
         assert!(
-            (0.3..0.5).contains(&candle),
+            (0.3..0.4).contains(&candle),
             "a candle at arm's length: {candle}"
         );
-        assert!(visibility(5.0) > 0.55, "a lantern a pace off");
-        assert!(visibility(80.0) > 0.98, "a lamp-lit room");
-        assert_eq!(visibility(100_000.0), 1.0);
+        assert!(visibility(8.0) > 0.6, "a lantern a pace off: open");
+        assert_eq!(visibility(100.0), 1.0, "a lamp-lit room");
+        assert_eq!(eye_icon(visibility(0.15)), "ui_rpg_eye_shut");
+        assert_eq!(eye_icon(visibility(2.0)), "ui_rpg_eye_half");
+        assert_eq!(eye_icon(visibility(8.0)), "ui_rpg_eye_open");
         assert!(falloff(0.0, 10.0) == 1.0 && falloff(10.0, 10.0) == 0.0);
     }
 }

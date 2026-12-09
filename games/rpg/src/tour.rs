@@ -1076,8 +1076,12 @@ fn crouch(w: &mut World, on: bool) {
     }
 }
 
-/// Hob Garrow on watch just inside Halfbell's gate, looking out at the road.
+/// Hob Garrow on watch just inside Halfbell's gate, looking out at the road (brought in if the
+/// run has no people).
 fn guard_at_gate(w: &mut World) {
+    if named(w, "Hob Garrow").is_none() {
+        call(w, "game.people", json!({"spawn": "hob"}));
+    }
     let Some(hob) = named(w, "Hob Garrow") else {
         tracing::warn!("tour: no Hob Garrow");
         return;
