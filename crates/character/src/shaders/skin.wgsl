@@ -553,7 +553,8 @@ fn shade_skin(s: SkinLight, rel: vec3<f32>) -> SkinShade {
 
     // Sky and environment.
     let sky_vis = sky_visibility(rel, s.n_soft);
-    let fill = frame.ambient.rgb;
+    // The night fill comes into rooms through their openings (lib_frame `ambient_fill`).
+    let fill = ambient_fill(rel + s.n_soft * 0.2);
     let sky_r = (sky_ambient_covered(nr, sky_vis) - fill) * sky_vis + fill;
     let sky_b = (sky_ambient_covered(nb, sky_vis) - fill) * sky_vis + fill;
     let irradiance = mouth_light(mix(sky_b, sky_r, vec3<f32>(1.0, 0.5, 0.0)) * PI, s.inside);

@@ -283,8 +283,9 @@ fn strand_shade(in: StrandOut) -> vec3<f32> {
         color += hair_light(ts, v, pl, base, rough, glint, sheen, 1.0, depth, scatter) * light.color_radius.rgb * falloff * lit;
     }
     let sky_vis = sky_visibility(in.rel, nc);
-    let fill = frame.ambient.rgb;
-    let sky = (sky_ambient_covered(nc, sky_vis) - fill) * sky_vis + fill;
+    // The night fill comes into rooms through their openings (lib_frame `ambient_fill`).
+    let fill = ambient_fill(in.rel + nc * 0.2);
+    let sky =(sky_ambient_covered(nc, sky_vis) - fill) * sky_vis + fill;
     let ao = min(occ, screen_ao(in.rel)) * caps.y;
     color += base * sky * ao * sky_tint * (0.4 + 0.5 * scatter);
     // The sky's sheen along the fibers.
