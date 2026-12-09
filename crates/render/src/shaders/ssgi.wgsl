@@ -41,6 +41,16 @@ const HISTORY_WEIGHT: f32 = 0.9;
 // Samples brighter on screen than about 1 / FIREFLY_SCALE (1 = white) lose weight in the near
 // blur: bounce light itself rarely gets that bright, a ray that hit a lamp globe does.
 const FIREFLY_SCALE: f32 = 0.25;
+// The blur's falloff by tap, exp(-(x² + y²) / 6) for x and y in -2..=2 (row by row).
+const BLUR_FALLOFF = array<f32, 25>(
+    0.263597138, 0.434598209, 0.513417119, 0.434598209, 0.263597138,
+    0.434598209, 0.716531311, 0.846481725, 0.716531311, 0.434598209,
+    0.513417119, 0.846481725, 1.0, 0.846481725, 0.513417119,
+    0.434598209, 0.716531311, 0.846481725, 0.716531311, 0.434598209,
+    0.263597138, 0.434598209, 0.513417119, 0.434598209, 0.263597138,
+);
+
+fn square(x: f32) -> f32 { return x * x; }
 
 @vertex
 fn vs_gi(@builtin(vertex_index) i: u32) -> FullscreenOut {
@@ -211,8 +221,11 @@ fn fs_temporal_half(in: FullscreenOut) -> @location(0) vec4<f32> {
 fn blur(px: vec2<i32>, stride: i32, fireflies: bool, scale: i32) -> vec4<f32> {
     let center = textureLoad(gi_input, px, 0);
     if (center.a <= 0.0) { return vec4<f32>(0.0); }
-    let n = view_normal(px * scale);
+    // Normals compared as stored: the view's rotation keeps their angles (no matrix a tap).
+    let n = oct_decode(textureLoad(normal_input, px * scale, 0).xy);
     let last = vec2<i32>(textureDimensions(gi_input)) - 1;
+    // 1 / the depth weight's falloff, once.
+    let depth_scale = -1.0 / (0.02 * center.a + 0.01);
     var sum = vec3<f32>(0.0);
     var weight = 0.0;
     for (var y = -2; y <= 2; y++) {
@@ -220,9 +233,11 @@ fn blur(px: vec2<i32>, stride: i32, fireflies: bool, scale: i32) -> vec4<f32> {
             let q = clamp(px + vec2<i32>(x, y) * stride, vec2<i32>(0), last);
             let s = textureLoad(gi_input, q, 0);
             if (s.a <= 0.0) { continue; }
-            let wd = exp(-abs(s.a - center.a) / (0.02 * center.a + 0.01));
-            let wn = pow(saturate(dot(view_normal(q * scale), n)), 8.0);
-            var w = wd * wn * exp(-f32(x * x + y * y) / 6.0);
+            let wd = exp(abs(s.a - center.a) * depth_scale);
+            // The normals' cosine to the 8th power, by squaring.
+            let c2 = square(saturate(dot(oct_decode(textureLoad(normal_input, q * scale, 0).xy), n)));
+            let c4 = c2 * c2;
+            var w = wd * c4 * c4 * BLUR_FALLOFF[(y + 2) * 5 + x + 2];
             if (fireflies) {
                 w /= 1.0 + luminance(s.rgb) * frame.reflections.y * FIREFLY_SCALE;
             }
