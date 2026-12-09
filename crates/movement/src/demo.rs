@@ -49,7 +49,7 @@ use engine_world::locomotion::{Climbable, LocomotionMode, MoveIntent};
 use engine_world::physics::{
     CharacterController, Collider, PhysicsBackend, PhysicsQueries, QueryFilter, RigidBody, Velocity,
 };
-use engine_world::{AttackEvent, AttackKind};
+use engine_world::{AttackEvent, AttackKind, ContactKind, GroundContact, NoiseEvent};
 
 use crate::afterimage::Afterimages;
 use crate::combat::{AttackPhase, CombatState, Fighter};
@@ -2240,7 +2240,7 @@ fn think_attackers(
 // ------------------------------------------------------------------------ puppets
 
 /// Animate the fighters from their movement and combat state, on their own clocks (Update).
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn animate_puppets(
     time: Res<Time>,
     mut puppets: Query<(
@@ -2255,18 +2255,21 @@ fn animate_puppets(
         Option<&LocalTimeScale>,
         Option<(&mut SkeletonPose, &mut HandControls)>,
         Has<crate::play::Parked>,
+        Option<&MovementProfile>,
     )>,
     mut bones: Query<&mut Transform, (With<PuppetPart>, Without<Puppet>)>,
     queries: Res<PhysicsQueries>,
     mut filter: Local<QueryFilter>,
     mut impacts: MessageReader<crate::impact::Impact>,
+    mut steps: MessageWriter<GroundContact>,
+    mut noises: MessageWriter<NoiseEvent>,
 ) {
     for hit in impacts.read() {
         if let Ok((_, mut p, ..)) = puppets.get_mut(hit.entity) {
             p.anim.impact(hit.strength(), hit.hitstop());
         }
     }
-    for (entity, mut p, t, m, cc, cs, f, params, local, person, parked) in &mut puppets {
+    for (entity, mut p, t, m, cc, cs, f, params, local, person, parked, profile) in &mut puppets {
         let defeated = cs.is_some_and(|c| c.defeated);
         if p.was_defeated && !defeated {
             // Revived: stand straight up instead of getting up through the blend.
@@ -2281,9 +2284,27 @@ fn animate_puppets(
                 .ankles
                 .map(|a| ground_under_foot(&queries, &filter, t, cc, a));
         }
+        let phase = p.anim.phase;
         let pose = p.anim.update(&input);
         let solved = rig::solve(&pose);
         let lift = -cc.height * 0.5;
+        // Its footsteps, as its heels come down (whatever the frame rate).
+        if let Some(foot) = struck_foot(phase, &p.anim, m)
+            && profile.is_none_or(|p| p.stride_footsteps)
+        {
+            let step = foot_step(entity, t, m, cc, profile, solved[foot.bone().index()].pos);
+            let quiet = if m.mode == LocomotionMode::Crouch {
+                0.35
+            } else {
+                1.0
+            };
+            noises.write(NoiseEvent {
+                position: step.position,
+                radius: (2.0 + step.speed * 1.2) * quiet,
+                source: Some(entity),
+            });
+            steps.write(step);
+        }
         for (i, &e) in p.bones.iter().enumerate() {
             if let Ok(mut bt) = bones.get_mut(e) {
                 // A puppet standing still keeps its pose: no write, so the renderer and
@@ -2307,6 +2328,74 @@ fn animate_puppets(
             solved[Bone::FootL.index()].pos,
             solved[Bone::FootR.index()].pos,
         ];
+    }
+}
+
+/// A foot of the walking gait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Foot {
+    Left,
+    Right,
+}
+
+impl Foot {
+    fn bone(self) -> Bone {
+        match self {
+            Foot::Left => Bone::FootL,
+            Foot::Right => Bone::FootR,
+        }
+    }
+}
+
+/// Below this much of the walking gait in the pose (it eases in from about 0.3 m/s) its
+/// strikes are a shuffle on the spot, not steps.
+const STRIDING: f32 = 0.3;
+
+/// The foot that came down as the gait's phase went from `before` to where the animator has it
+/// now: the left as it passes 0, the right as it passes 0.5, when the pose shows that heel
+/// strike. None in the air, sliding, on a wall or standing.
+fn struck_foot(before: f32, anim: &Animator, m: &Mover) -> Option<Foot> {
+    use LocomotionMode as M;
+    if !m.grounded
+        || anim.striding() < STRIDING
+        || !matches!(m.mode, M::Idle | M::Walk | M::Run | M::Sprint | M::Crouch)
+    {
+        return None;
+    }
+    let now = anim.phase;
+    let now = if now < before { now + 1.0 } else { now };
+    if before < 0.5 && now >= 0.5 {
+        Some(Foot::Right)
+    } else if now >= 1.0 {
+        Some(Foot::Left)
+    } else {
+        None
+    }
+}
+
+/// The step of the foot whose ankle is at `ankle` (character space, the capsule's bottom at
+/// the origin): on the ground under it, as heavy as the body, as fast as it moves.
+fn foot_step(
+    entity: Entity,
+    t: &Transform,
+    m: &Mover,
+    cc: &CharacterController,
+    profile: Option<&MovementProfile>,
+    ankle: Vec3,
+) -> GroundContact {
+    let up = t.rotation * Vec3::Y;
+    let feet = t.translation - (up * (cc.height * 0.5)).as_dvec3();
+    let facing = flat(t.rotation * Vec3::NEG_Z, up).normalize_or(Vec3::NEG_Z);
+    GroundContact {
+        position: feet + (t.rotation * Vec3::new(ankle.x, 0.0, ankle.z)).as_dvec3(),
+        normal: up,
+        size: [0.11, 0.28],
+        yaw: GroundContact::yaw_of(facing),
+        load_kg: profile.map_or(80.0, |p| p.mass_kg),
+        speed: flat(m.velocity, up).length(),
+        kind: ContactKind::Foot,
+        surface: m.ground_surface,
+        entity: Some(entity),
     }
 }
 

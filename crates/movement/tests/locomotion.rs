@@ -2087,3 +2087,79 @@ fn feet_stand_on_the_ground_under_them_on_a_slope() {
         );
     }
 }
+
+/// A pilot's footsteps come down with its legs' heels, at any frame rate: a stride of its legs
+/// apart (not a step counted out by distance), left and right in turn, and in the same places
+/// at 30 frames a second as at 120 (Tobias, 12-09: the walking sound didn't match the walking).
+#[test]
+fn a_pilots_steps_land_with_its_heels_at_any_frame_rate() {
+    use engine_core::time::TimeSource;
+    use engine_movement::demo;
+    use engine_movement::look::fighter::Style;
+    let steps = |hz: f64| {
+        let mut app = app();
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / hz,
+            });
+        let mut pilot = Entity::PLACEHOLDER;
+        with_commands(&mut app, |c| {
+            pilot = demo::spawn_character(
+                c,
+                "Pilot",
+                DVec3::new(0.0, 0.9, 0.0),
+                Vec3::X,
+                Style::Pilot,
+                MovementProfile::pilot(),
+                (),
+            );
+        });
+        app.update();
+        intent(&mut app, pilot, |i| {
+            i.direction = Vec3::X;
+            i.sprint = true;
+        });
+        let mut cursor = app.world.resource::<Messages<GroundContact>>().get_cursor();
+        let mut out = Vec::new();
+        for _ in 0..(5.0 * hz) as usize {
+            app.update();
+            let contacts = app.world.resource::<Messages<GroundContact>>();
+            out.extend(
+                cursor
+                    .read(contacts)
+                    .filter(|g| {
+                        g.entity == Some(pilot) && g.kind == engine_world::ContactKind::Foot
+                    })
+                    .map(|g| (g.position.x, g.position.z)),
+            );
+        }
+        // At full speed (8.5 m/s), past the first 15 m.
+        out.retain(|s| s.0 > 15.0);
+        out
+    };
+    let (slow, fast) = (steps(30.0), steps(120.0));
+    assert!(slow.len() >= 8, "{} steps", slow.len());
+    // A stride of the legs apart: the rig's cycle at 8.5 m/s is 1.25 + 0.31 v = 3.9 m, two
+    // steps (a step counted out by distance came every 0.7 + 0.11 v = 1.6 m).
+    for s in [&slow, &fast] {
+        let gaps: Vec<f64> = s.windows(2).map(|w| w[1].0 - w[0].0).collect();
+        let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
+        assert!(
+            (mean - 1.94).abs() < 0.08,
+            "steps {mean:.2} m apart: {gaps:.2?}"
+        );
+        // Left and right in turn.
+        for w in s.windows(2) {
+            assert!(w[0].1 * w[1].1 < 0.0, "same foot twice: {w:.2?}");
+        }
+    }
+    // The same places at 30 FPS as at 120: within the 0.28 m a frame covers at 30.
+    let n = slow.len().min(fast.len());
+    for (a, b) in slow.iter().zip(&fast).take(n) {
+        assert!(
+            (a.0 - b.0).abs() < 0.32,
+            "{a:.2?} at 30 FPS, {b:.2?} at 120"
+        );
+    }
+}

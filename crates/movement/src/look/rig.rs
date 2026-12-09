@@ -1186,6 +1186,12 @@ impl Animator {
         self.squash_v -= 2.6 * strength.clamp(0.0, 1.0);
     }
 
+    /// How much of the pose is the walking gait (0 standing or off the ground, 1 striding):
+    /// its feet strike as [`Self::phase`] passes 0 (left) and 0.5 (right).
+    pub fn striding(&self) -> f32 {
+        self.w.moving
+    }
+
     /// Forget blends and events (after a teleport or a revive).
     pub fn reset(&mut self) {
         *self = Self::new(self.style);

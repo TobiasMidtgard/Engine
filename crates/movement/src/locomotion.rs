@@ -466,7 +466,7 @@ pub(crate) fn step_movers(
     ) in &mut q
     {
         // An animation module's body emits its own footsteps; a puppet (drawn as a person or
-        // not) is posed here, so its steps are this module's.
+        // not) steps as its rig's heels come down (`demo::animate_puppets`), but on a wall here.
         let animated = posed && !puppet;
         // Wounded legs: slower, no sprint (crate::wounds).
         let hobbled = injuries.and_then(|i| crate::wounds::hobble(intent, i));
@@ -605,7 +605,7 @@ pub(crate) fn step_movers(
             &probe,
             &body,
         );
-        feedback(&mut m, p, &body, v, dt, animated, &mut out);
+        feedback(&mut m, p, &body, v, dt, animated, puppet, &mut out);
 
         m.velocity = v;
         // The deck's motion: physics carries a character standing on it, movement one on a
@@ -2959,7 +2959,9 @@ fn resize_capsule(
     m.low_ceiling = to < want;
 }
 
-/// Footsteps, slide scrapes and wall-run steps (when no animation module emits them).
+/// Footsteps, slide scrapes and wall-run steps (when no animation module emits them; a
+/// puppet's steps on the ground come from its rig's heels, `demo::animate_puppets`).
+#[allow(clippy::too_many_arguments)]
 fn feedback(
     m: &mut Mover,
     p: &MovementProfile,
@@ -2967,6 +2969,7 @@ fn feedback(
     v: Vec3,
     dt: f32,
     animated: bool,
+    rigged: bool,
     out: &mut Outputs,
 ) {
     let up = b.up;
@@ -2987,7 +2990,7 @@ fn feedback(
             return;
         }
     };
-    if kind == ContactKind::Foot && (animated || !p.stride_footsteps) {
+    if kind == ContactKind::Foot && (animated || (rigged && !on_wall) || !p.stride_footsteps) {
         return;
     }
     m.stride += speed * dt;
