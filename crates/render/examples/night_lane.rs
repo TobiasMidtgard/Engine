@@ -9,8 +9,10 @@
 //! ```
 //!
 //! Variants (default `base`): `base`; names holding `no_probes`, `no_shadows`, `no_local`,
-//! `no_moon` or `no_lanterns` turn that part off; `dark_room` looks round the west cottage
-//! from inside with its fire out and its door shut, lit by the night through its window.
+//! `no_moon`, `no_lanterns` or `no_glare` turn that part off; `dark_room` looks round the west
+//! cottage from inside with its fire out and its door shut, lit by the night through its
+//! window; `windows` looks at the east cottage's lit window from the lane; `clear_panes` glazes
+//! the windows with clear glass instead of the game's dark pane.
 
 use engine_core::prelude::*;
 use engine_render::prelude::*;
@@ -44,6 +46,7 @@ fn cottage(
     z1: f64,
     seed: u32,
     lit: bool,
+    clear_panes: bool,
 ) {
     let plaster = StandardMaterial::preset(MaterialPreset::Plaster).with_triplanar_world();
     let stone = StandardMaterial::preset(MaterialPreset::Rock).with_triplanar_world();
@@ -65,16 +68,19 @@ fn cottage(
     block(w, d(fx0, 0.0, zw0), d(fx1, yw0, zw1), plaster);
     block(w, d(fx0, yw1, zw0), d(fx1, h, zw1), plaster);
     block(w, d(fx0, 0.0, zw1), d(fx1, h, z1 + t), plaster);
-    // The window's pane and mullions, as the game glazes them.
+    // The window's pane and mullions, as the game glazes them (or clear glass you see the
+    // room through).
     let mid = (fx0 + fx1) * 0.5;
-    block(
-        w,
-        d(mid - 0.015, yw0, zw0),
-        d(mid + 0.015, yw1, zw1),
+    let pane = if clear_panes {
+        StandardMaterial::color(0.03, 0.04, 0.04)
+            .with_roughness(0.05)
+            .with_alpha(0.12)
+    } else {
         StandardMaterial::hex(0x2a3a40)
             .with_roughness(0.06)
-            .with_metallic(0.5),
-    );
+            .with_metallic(0.5)
+    };
+    block(w, d(mid - 0.015, yw0, zw0), d(mid + 0.015, yw1, zw1), pane);
     block(
         w,
         d(mid - 0.04, yw0, (zw0 + zw1) * 0.5 - 0.025),
@@ -237,6 +243,9 @@ fn world(variant: &str, size: UVec2) -> App {
         if variant.contains("no_shadows") {
             s.lamp_shadows = 0;
         }
+        if variant.contains("no_glare") {
+            s.lamp_glare = 0.0;
+        }
         if variant.contains("no_local") {
             s.local_exposure_highlights = 1.0;
             s.local_exposure_shadows = 1.0;
@@ -253,7 +262,10 @@ fn world(variant: &str, size: UVec2) -> App {
             },
             ..Camera::perspective(65.0)
         },
-        if dark_room {
+        if variant.contains("windows") {
+            // On the lane, facing the east cottage's lit window.
+            Transform::from_xyz(0.6, 1.6, 12.2).looking_at(DVec3::new(3.5, 1.3, 14.4), Vec3::Y)
+        } else if dark_room {
             // Inside the west cottage, its fire out, toward its window.
             Transform::from_xyz(-7.8, 1.6, 5.0).looking_at(DVec3::new(-3.5, 0.9, 9.0), Vec3::Y)
         } else {
@@ -292,8 +304,9 @@ fn world(variant: &str, size: UVec2) -> App {
             StandardMaterial::preset(MaterialPreset::ForestSoil),
         ),
     ));
-    cottage(w, "lane.west", -3.0, 1.0, 4.0, 11.0, 1, !dark_room);
-    cottage(w, "lane.east", 3.5, -1.0, 9.0, 16.0, 2, true);
+    let clear = variant.contains("clear_panes");
+    cottage(w, "lane.west", -3.0, 1.0, 4.0, 11.0, 1, !dark_room, clear);
+    cottage(w, "lane.east", 3.5, -1.0, 9.0, 16.0, 2, true, clear);
     if !variant.contains("no_lanterns") {
         lantern(w, 2.0, 6.5, 3);
         lantern(w, -2.0, 18.0, 4);
