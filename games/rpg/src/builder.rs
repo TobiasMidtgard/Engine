@@ -270,7 +270,7 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
         (e, t)
     }
 
-    /// A glazed window: the pane (dark glass) and the portal.
+    /// A glazed window: the pane (clear glass) and the portal.
     #[allow(clippy::too_many_arguments)]
     pub fn window(
         &mut self,
@@ -297,9 +297,11 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
             Shape::Cuboid {
                 size: [half[0] * 2.0, half[1] * 2.0, 0.03],
             },
-            StandardMaterial::hex(0x2a3a40)
-                .with_roughness(0.06)
-                .with_metallic(0.5),
+            // Clear glass (blended): it mirrors the sky and lamps, a lit room shows through it
+            // at night, and it casts no shadow, so firelight goes out and lamplight comes in.
+            StandardMaterial::color(0.03, 0.04, 0.04)
+                .with_roughness(0.05)
+                .with_alpha(0.12),
         );
         // Mullions: a cross of dark timber.
         for (sx, sy) in [(0.05, half[1] * 2.0), (half[0] * 2.0, 0.05)] {
