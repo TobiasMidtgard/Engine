@@ -69,6 +69,9 @@ const REACH_EVERY: u32 = 3;
 const REACH_MAX: usize = MAX_N / 4;
 /// Floats per reach cell (`swash.wgsl`'s `reach_damp`).
 const REACH_FLOATS: usize = 16;
+/// The side of the texture that tells which square meters of the grid hold a front
+/// (`front_tiles` in swash.wgsl): no grid is wider than this many meters.
+const FRONT_TILES: u32 = 256;
 /// A rock shedding less than this (of 1, `reach_damp`) drops nothing worth drawing.
 const SHED_LEAST: f32 = 0.04;
 
@@ -115,6 +118,9 @@ struct Grid {
     fronts: wgpu::Buffer,
     view_e: wgpu::TextureView,
     view_f: wgpu::TextureView,
+    /// Which square meters of the grid hold such a front (`front_tiles`): what the water
+    /// shader's fine tiles ask, [`FRONT_TILES`] a side.
+    view_t: wgpu::TextureView,
 }
 
 impl Grid {
@@ -169,11 +175,28 @@ impl Grid {
             view_d: tex("water swash flow"),
             fronts: buffer(
                 "water swash fronts",
-                cells * 32,
+                cells * 48,
                 wgpu::BufferUsages::STORAGE,
             ),
             view_e: tex("water swash fronts"),
             view_f: tex("water swash fronts' facing"),
+            view_t: device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("water swash front tiles"),
+                    size: wgpu::Extent3d {
+                        width: FRONT_TILES,
+                        height: FRONT_TILES,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba16Float,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::STORAGE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default()),
         }
     }
 }
@@ -230,7 +253,7 @@ pub struct SwashGpu {
     /// The fronts about to break (`front_find`, `front_spread`): a layout of their own (the
     /// stepping's already holds four storage textures, as many as a device has to allow).
     front_layout: wgpu::BindGroupLayout,
-    front_pipelines: [wgpu::ComputePipeline; 2],
+    front_pipelines: [wgpu::ComputePipeline; 3],
     front_group: Option<wgpu::BindGroup>,
     /// `ENGINE_WATER_SWASH_DEBUG`: copies of the water, sand and targets read back now and
     /// then, and the frames since the last.
@@ -395,9 +418,11 @@ impl SwashGpu {
                 entry(1, storage(false)),
                 entry(3, storage(true)),
                 entry(6, storage(true)),
+                entry(16, storage(false)),
                 entry(20, storage(false)),
                 entry(21, storage_texture()),
                 entry(22, storage_texture()),
+                entry(23, storage_texture()),
             ],
         });
         let front_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -405,7 +430,7 @@ impl SwashGpu {
             bind_group_layouts: &[Some(&front_layout)],
             immediate_size: 0,
         });
-        let front_pipelines = ["front_find", "front_spread"].map(|name| {
+        let front_pipelines = ["front_find", "front_spread", "front_tiles"].map(|name| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(name),
                 layout: Some(&front_pl),
@@ -512,6 +537,12 @@ impl SwashGpu {
     /// The way such a front faces (x, z), how near its crest, how much of one is there.
     pub fn view_f(&self) -> &wgpu::TextureView {
         &self.grid.view_f
+    }
+
+    /// Which square meters of the grid hold such a front or have one within a hand of them
+    /// (1 or 0, a texel a meter from the grid's corner).
+    pub fn view_t(&self) -> &wgpu::TextureView {
+        &self.grid.view_t
     }
 
     /// Counts the times the textures were made again (the simulation's quality changed):
@@ -780,6 +811,7 @@ impl SwashGpu {
                 res(&self.grid.water, 1),
                 res(&self.grid.ground, 3),
                 res(&self.tiles, 6),
+                res(&self.reach, 16),
                 res(&self.grid.fronts, 20),
                 wgpu::BindGroupEntry {
                     binding: 21,
@@ -788,6 +820,10 @@ impl SwashGpu {
                 wgpu::BindGroupEntry {
                     binding: 22,
                     resource: wgpu::BindingResource::TextureView(&self.grid.view_f),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 23,
+                    resource: wgpu::BindingResource::TextureView(&self.grid.view_t),
                 },
             ],
         }));
@@ -842,6 +878,7 @@ impl SwashGpu {
                                 energy: c[1],
                                 wall: c[3],
                                 thrown: engine_core::math::Vec2::new(c[14], c[15]),
+                                landing: c[7],
                             });
                         }
                     }
@@ -1003,10 +1040,13 @@ impl SwashGpu {
         // The fronts about to break, from the water as this frame leaves it.
         if let Some(fronts) = &self.front_group {
             pass.set_bind_group(0, fronts, &[]);
-            for pipeline in &self.front_pipelines {
+            for pipeline in &self.front_pipelines[..2] {
                 pass.set_pipeline(pipeline);
                 pass.dispatch_workgroups(tiles.0, tiles.1, 1);
             }
+            // Which square meters hold one, for the fine tiles.
+            pass.set_pipeline(&self.front_pipelines[2]);
+            pass.dispatch_workgroups(FRONT_TILES / 8, FRONT_TILES / 8, 1);
         }
         drop(pass);
         if copy_reach && let Some(f) = self.frame {

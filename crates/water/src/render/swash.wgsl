@@ -45,9 +45,10 @@ struct Params {
 @group(0) @binding(17) var<storage, read_write> froth: array<vec4<f32>>; // air under the surface, breaking now, sand stirred up, unused
 @group(0) @binding(18) var out_c: texture_storage_2d<rgba16float, write>; // the same, for the water shader
 @group(0) @binding(19) var out_d: texture_storage_2d<rgba16float, write>; // how the sheet moves: velocity x, z (m/s), two waves closing on each other (m/s), the still level there (m over the datum; NONE: no lake's)
-@group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, two: a front about to break as the cell finds it (`front_find`): (the white it left 1.3 and 1.9 m behind its crest 0..1, its height, its face's length in m, the white it left 0.45 and 0.9 m behind its crest), (the way it faces x, z; how far behind its foot the cell lies, m; how much it counts)
+@group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, three (the third: how long the front has been breaking, s, as `front_find` leaves it, and as `front_spread` keeps it for the next frame); the first two: a front about to break as the cell finds it (`front_find`): (the white it left 1.3 and 1.9 m behind its crest 0..1, its height, its face's length in m, the white it left 0.45 and 0.9 m behind its crest), (the way it faces x, z; how far behind its foot the cell lies, m; how much it counts)
 @group(0) @binding(21) var out_e: texture_storage_2d<rgba16float, write>; // the same spread over the cells round each (`front_spread`), each times how much it counts, for the water shader
 @group(0) @binding(22) var out_f: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(23) var out_t: texture_storage_2d<rgba16float, write>; // a texel a square meter of the grid: 1 where a front is in it or just beside it (`front_tiles`)
 
 // Cells per side (256 to 1024 by the simulation quality: `crate::swash::cell_for`).
 fn gn() -> u32 {
@@ -860,10 +861,9 @@ fn shift_in(@builtin(global_invocation_id) id: vec3<u32>) {
 // cell looks along the line the front faces, cell by cell, for the front's foot (the lowest
 // water ahead) and crest (the highest behind), and writes what every point of that cut
 // through the front has in common: the front's height, the length of its face (between an
-// eighth of the height over the foot and an eighth under the crest), and how long ago it
-// broke, twice (the white the cells have left half a meter and a meter behind the crest, and
-// a meter and two behind: it stays about where it was made, and the front runs on from it);
-// and how far behind the foot the cell itself lies. `front_spread` then
+// eighth of the height over the foot and an eighth under the crest), the trough's level
+// ahead of it, and how long it has been breaking (the front's clock, below); and how far
+// behind the foot the cell itself lies. `front_spread` then
 // averages these over the cells round each: found by each point of the water's mesh for
 // itself, from a few looks, they differed from one point to the next by a hand, and the face
 // stood in terraces and teeth (2026-12-08).
@@ -875,13 +875,49 @@ const FRONT_STEPS: i32 = 40;
 // A front slopes at least this much over its face (rise over run), and counts in full from
 // the second; it is this tall from foot to crest (m, in full from the second), and the water
 // behind it that much deeper than ahead (a sheet draining down the beach slopes too, with
-// the sand under it).
+// the sand under it). Where the water at its foot runs on faster than the water at its top
+// by `FRONT_SPILL` times sqrt(g x height) it is no front at all but a spill.
 const FRONT_FROM_SLOPE: f32 = 0.05;
 const FRONT_FULL_SLOPE: f32 = 0.08;
 const FRONT_TALL_FROM_M: f32 = 0.25;
 const FRONT_TALL_FULL_M: f32 = 0.38;
+const FRONT_SPILL: f32 = 0.3;
 // Behind the crest a cell still belongs to the front for this far, m.
 const FRONT_BACK_M: f32 = 1.5;
+// A front's clock (s since it began to break) starts when its face slopes this much and it
+// stands `CLOCK_FROM_DEPTH` times as tall as the water it runs into is deep
+// (waves break at about 0.8 of the depth; these equations hold them lower than they are);
+// found already steeper than the second slope, it is a bore and starts at `CLOCK_BORE_S`.
+// A front counts from `CLOCK_STANDS` of that height for its depth: lower, it is a swell
+// passing over deep water and is left as the cells have it.
+// A cell reads the clock from this far behind it, m; no clock runs past `CLOCK_MOST_S`.
+const CLOCK_FROM_DEPTH: f32 = 0.45;
+const CLOCK_STANDS: f32 = 0.6;
+const CLOCK_BED_M: f32 = 0.4;
+const CLOCK_FROM_SLOPE: f32 = 0.14;
+const CLOCK_BORE_SLOPE: f32 = 0.6;
+const CLOCK_BORE_S: f32 = 4.0;
+const CLOCK_LOOK_M: f32 = 0.75;
+const CLOCK_MOST_S: f32 = 30.0;
+// Where and when a breaking front's lip lands, as the water's shader draws it (`curl_at` in
+// water.wgsl: keep the two alike): the front stands `LAND_PEAK` times its height as it goes
+// over, its lip lands `LAND_AFTER` times sqrt(height / g) after the clock starts and
+// `LAND_AHEAD` heights ahead of the foot. What it lands on is thrown up for `LAND_SPRAY_S`
+// seconds, as hard as `LAND_ENERGY` (many times a bore's own front) and half of it upright
+// as off a wall (`LAND_WALL`: the first splash-up rises to about the height of the crest),
+// from `LAND_TOP` heights over the trough and on at `LAND_ON` times the wave's speed.
+// Fronts lower than `LAND_FROM_M` throw nothing worth it, and in full from the second.
+const LAND_PEAK: f32 = 1.35;
+const LAND_AFTER: f32 = 2.35;
+const LAND_AHEAD: f32 = 0.75;
+const LAND_SPRAY_S: f32 = 0.2;
+const LAND_ENERGY: f32 = 8.0;
+const LAND_WALL: f32 = 0.15;
+const LAND_TOP: f32 = 0.6;
+const LAND_ON: f32 = 1.8;
+const LAND_FROM_M: f32 = 0.4;
+const LAND_FULL_M: f32 = 0.6;
+const LAND_FOOT_M: f32 = 0.35;
 
 // The water at a place between cells (`p` in cells): its level, depth and foam (0..1), over
 // the wet cells round it; `w` 0 where there is none.
@@ -909,8 +945,10 @@ fn front_water(p: vec2<f32>) -> vec4<f32> {
 fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let w = work(wg.x, l.xy);
     let k = w.k;
-    fronts[2u * k] = vec4<f32>(0.0);
-    fronts[2u * k + 1u] = vec4<f32>(0.0);
+    fronts[3u * k] = vec4<f32>(0.0);
+    fronts[3u * k + 1u] = vec4<f32>(0.0);
+    // (Its clock as the last frame left it stays for the cells ahead to read.)
+    fronts[3u * k + 2u] = vec4<f32>(0.0, fronts[3u * k + 2u].y, 0.0, 0.0);
     if (!w.band) { return; }
     let c = water[k];
     let g = ground[k];
@@ -953,17 +991,19 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     var high_depth = c.x;
     var n_ahead = steps;
     var n_back = steps_back;
+    var i_low = 0;
+    var i_high = 0;
     for (var i = 1; i <= steps; i++) {
         let f = front_water(here + dir * f32(i));
         if (f.w == 0.0) { n_ahead = i - 1; break; }
         ahead[i] = f.x;
-        if (f.x < low) { low = f.x; low_depth = f.y; }
+        if (f.x < low) { low = f.x; low_depth = f.y; i_low = i; }
     }
     for (var i = 1; i <= steps_back; i++) {
         let f = front_water(here - dir * f32(i));
         if (f.w == 0.0) { n_back = i - 1; break; }
         back[i] = f.x;
-        if (f.x > high) { high = f.x; high_depth = f.y; }
+        if (f.x > high) { high = f.x; high_depth = f.y; i_high = i; }
     }
     let whole = high - low;
     let tall = smoothstep(FRONT_TALL_FROM_M, FRONT_TALL_FULL_M, min(whole, (high_depth - low_depth) * 1.2));
@@ -997,17 +1037,83 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     }
     let long = (max(to_foot - to_edge, 0.0) + to_crest) * cell;
     let slope = 0.76 * whole / max(long, 0.08);
-    let counts = tall * smoothstep(FRONT_FROM_SLOPE, FRONT_FULL_SLOPE, slope) * step(to_edge * cell, FRONT_BACK_M);
+    // Water that runs away faster at the foot than at the top is drawn down, not piled up:
+    // a spill (a lake's outlet, the backwash), not a wave. In a wave or a bore the water
+    // behind runs into the water ahead.
+    let at_low = vec2<i32>(round(here + dir * f32(i_low)));
+    let at_high = vec2<i32>(round(here - dir * f32(i_high)));
+    let wl = water[at(at_low.x, at_low.y)];
+    let wh = water[at(at_high.x, at_high.y)];
+    let runs = dot(vec2<f32>(velocity(wl.x, wl.y), velocity(wl.x, wl.z)) - vec2<f32>(velocity(wh.x, wh.y), velocity(wh.x, wh.z)), dir);
+    let piles = 1.0 - smoothstep(0.0, FRONT_SPILL, runs / sqrt(G * whole));
+    var counts = tall * smoothstep(FRONT_FROM_SLOPE, FRONT_FULL_SLOPE, slope) * step(to_edge * cell, FRONT_BACK_M) * piles;
     if (counts <= 0.0) { return; }
-    let crest_at = here + dir * (to_edge - to_crest);
-    let wa = front_water(crest_at - dir * (0.45 / cell));
-    let wb = front_water(crest_at - dir * (0.9 / cell));
-    let age = 0.6 * (wa.z * wa.w + wb.z * wb.w);
-    let wc = front_water(crest_at - dir * (1.3 / cell));
-    let wd = front_water(crest_at - dir * (1.9 / cell));
-    let old = 0.6 * (wc.z * wc.w + wd.z * wd.w);
-    fronts[2u * k] = vec4<f32>(old, whole, long, age);
-    fronts[2u * k + 1u] = vec4<f32>(dir, to_foot * cell, counts);
+    // How long it has been breaking, s: the clock the front carries with it. Each cell takes
+    // the most the cells just behind it along the front's way held a frame ago (the front
+    // has come on since, by less than that), never from the cells beside it: the break runs
+    // along a crest, and each stretch of it throws its lip in its own time. It starts when
+    // the face stands steep; a front found already a bore (lost for a moment in the wash,
+    // or come round a rock) is not a wave about to break, and starts as a roller.
+    var clock = 0.0;
+    let look = i32(ceil(CLOCK_LOOK_M / cell));
+    for (var i = 0; i <= look; i++) {
+        let q = vec2<i32>(round(here - dir * f32(i))) + params.shift.xy;
+        if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(i32(gn())))) { continue; }
+        clock = max(clock, fronts[3u * at(q.x, q.y) + 2u].y);
+    }
+    // (Only a wave tall for the water it runs into stands up and breaks: a boat's wake
+    // crossing water deeper than itself stood as a wedge, went over and ran on as a roll of
+    // white water. The depth is the trough's, or the bed's under the crest where that lies
+    // more than `CLOCK_BED_M` lower still than a beach's slope has it: under a boat's hull
+    // the water is thin over a deep bed, and every wave the hull made started its clock
+    // there. And a front that runs out over deep water is a swell again, whatever its clock
+    // says: there the clock ends.)
+    let shoals = whole / max(max(low_depth, high_depth - whole - CLOCK_BED_M), 0.02);
+    counts *= smoothstep(CLOCK_STANDS * CLOCK_FROM_DEPTH, CLOCK_FROM_DEPTH, shoals);
+    if (counts <= 0.0) { return; }
+    if (clock > 0.0) {
+        clock += params.grid.w;
+    } else if (shoals > CLOCK_FROM_DEPTH) {
+        if (slope > CLOCK_BORE_SLOPE) {
+            clock = CLOCK_BORE_S;
+        } else if (slope > CLOCK_FROM_SLOPE) {
+            clock = params.grid.w;
+        }
+    }
+    fronts[3u * k] = vec4<f32>(low, whole, long, min(clock, CLOCK_MOST_S));
+    fronts[3u * k + 1u] = vec4<f32>(dir, to_foot * cell, counts);
+    fronts[3u * k + 2u].x = min(clock, CLOCK_MOST_S);
+    // The spray (`reach_damp` has just told where the water breaks hardest, meter by meter).
+    // A front that is going over throws nothing yet: its lip is in the air. Where the lip
+    // lands, the water under it is thrown up.
+    if (clock <= 0.0 || clock >= CLOCK_BORE_S) { return; }
+    let hh = whole * LAND_PEAK;
+    let unit_s = sqrt(hh / G);
+    let lands_s = LAND_AFTER * unit_s;
+    let block = u32(params.more.x);
+    let m = gn() / block;
+    if (clock < lands_s) {
+        reach[4u * ((u32(w.j) / block) * m + u32(w.i) / block)].y = 0.0;
+    }
+    if (to_foot * cell > LAND_FOOT_M) { return; }
+    let hard = counts * smoothstep(LAND_FROM_M, LAND_FULL_M, whole);
+    let since = clock - lands_s;
+    if (since < 0.0 || since > LAND_SPRAY_S) { return; }
+    let p = here + dir * (to_foot + LAND_AHEAD * hh / cell);
+    let q = vec2<i32>(round(p));
+    if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(i32(gn())))) { return; }
+    let kq = at(q.x, q.y);
+    if (water[kq].x < 0.05 || (u32(ground[kq].w) & 2u) != 0u) { return; }
+    let energy = LAND_ENERGY * hard;
+    let o = 4u * ((u32(q.y) / block) * m + u32(q.x) / block);
+    if (energy < reach[o].y) { return; }
+    let within = fract((p + 0.5) / f32(block)) - 0.5;
+    // (It leaves the top of the white water the landing heaves up, not the trough under
+    // it, and faster than the wave runs: slower, it fell back into the roll unseen.)
+    reach[o] = vec4<f32>(reach[o].x, energy, water[kq].x + ground[kq].x + LAND_TOP * hh, LAND_WALL);
+    // (The last of these tells the spray a landing from all other breaking.)
+    reach[o + 1u] = vec4<f32>(dir * LAND_ON * sqrt(G * hh), reach[o + 1u].z, hard);
+    reach[o + 3u] = vec4<f32>(within, vec2<f32>(0.0));
 }
 
 @compute @workgroup_size(16, 16)
@@ -1025,9 +1131,9 @@ fn front_spread(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_
                 let k = at(q.x, q.y);
                 // (A tile out of the band is not looked over: what it held when it left stays.)
                 if ((u32(ground[k].w) & 1u) == 0u) { continue; }
-                let fb = fronts[2u * k + 1u];
+                let fb = fronts[3u * k + 1u];
                 if (fb.w <= 0.0) { continue; }
-                a += fronts[2u * k] * fb.w;
+                a += fronts[3u * k] * fb.w;
                 // (How far behind the foot THIS cell lies, by that one's reckoning.)
                 let behind = fb.z + dot(vec2<f32>(f32(di), f32(dj)), fb.xy) * params.grid.y;
                 b += vec4<f32>(fb.xy, behind, 1.0) * fb.w;
@@ -1036,4 +1142,36 @@ fn front_spread(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_
     }
     textureStore(out_e, p, a / 25.0);
     textureStore(out_f, p, b / 25.0);
+    // The clock, kept for the next frame.
+    let own = 3u * w.k + 2u;
+    fronts[own].y = fronts[own].x;
+}
+
+// Which square meters of the grid hold a front, or have one within a quarter of a meter and
+// the cells `front_spread` spreads it over: the water shader draws its fine tiles (a meter
+// wide, `FINE_TILE_M` in water.wgsl) only there, and asks once a tile here, not nine times a
+// point of every tile.
+const FRONT_TILE_M: f32 = 1.0;
+@compute @workgroup_size(8, 8)
+fn front_tiles(@builtin(global_invocation_id) id: vec3<u32>) {
+    let cell = params.grid.y;
+    let n = i32(gn());
+    let at_tile = vec2<i32>(id.xy);
+    if (any(at_tile >= vec2<i32>(textureDimensions(out_t)))) { return; }
+    var live = 0.0;
+    if (f32(min(at_tile.x, at_tile.y)) * FRONT_TILE_M < f32(n) * cell) {
+        let margin = i32(ceil(0.25 * FRONT_TILE_M / cell)) + 3;
+        let lo = max(vec2<i32>(floor(vec2<f32>(at_tile) * FRONT_TILE_M / cell)) - margin, vec2<i32>(0));
+        let hi = min(vec2<i32>(ceil(vec2<f32>(at_tile + 1) * FRONT_TILE_M / cell)) + margin, vec2<i32>(n - 1));
+        for (var j = lo.y; j <= hi.y && live == 0.0; j++) {
+            for (var i = lo.x; i <= hi.x; i++) {
+                let k = at(i, j);
+                if ((u32(ground[k].w) & 1u) != 0u && fronts[3u * k + 1u].w > 0.0) {
+                    live = 1.0;
+                    break;
+                }
+            }
+        }
+    }
+    textureStore(out_t, at_tile, vec4<f32>(live, 0.0, 0.0, 0.0));
 }
