@@ -1692,7 +1692,8 @@ pub struct MeshFeature {
     /// their material where it is equal (`trial_cut::MESHES_DEPTH_FIRST`).
     depth_first_now: bool,
     /// With `depth_first_now`: batches without holes draw their depth step placing their
-    /// vertices only (`trial_cut_more::MESHES_LEAN_DEPTH`, `Draws::DepthSolid`).
+    /// vertices only, and those with holes without last frame's place
+    /// (`trial_cut_more::MESHES_LEAN_DEPTH`, `Draws::DepthSolid`, `Draws::DepthHoles`).
     lean_depth_now: bool,
     /// The opaque scene pipelines whose program runs after the depth test
     /// (`trial_cut::MESHES_EARLY_Z`, mesh.wgsl `fs_main_early`), indexed like `pipelines` and
@@ -1926,8 +1927,8 @@ const PIPELINE_VARIANTS: u8 = 8;
 const PIPE_MASKED: u8 = 8;
 /// On an opaque batch's key while `trial_cut::MESHES_HOLES_FIRST` sends alpha-tested batches
 /// through the depth step: its material is alpha-tested, so its depth step works out where the
-/// holes are (`Draws::Depth`); a batch without it places its vertices only
-/// (`Draws::DepthSolid`). Not a pipeline variant: [`variant_of`] drops it.
+/// holes are (`Draws::DepthHoles`, or `Draws::Depth` without the lean depth); a batch
+/// without it places its vertices only (`Draws::DepthSolid`). Not a pipeline variant: [`variant_of`] drops it.
 const PIPE_HOLES: u8 = 16;
 
 /// The index of a batch key's pipeline among the `PIPELINE_VARIANTS`.
@@ -2313,8 +2314,10 @@ impl MeshFeature {
             // material. With their holes found first, marked too: their depth step needs the
             // material; the others take the one that places the vertices only.)
             |p| {
-                let step = if p & PIPE_HOLES != 0 || !self.lean_depth_now {
+                let step = if !self.lean_depth_now {
                     &once.depth
+                } else if p & PIPE_HOLES != 0 {
+                    &once.depth_holes
                 } else {
                     &once.depth_solid
                 };
@@ -2368,10 +2371,14 @@ impl MeshFeature {
                 u.0 = true;
             }
         }
+        let lean = self.lean_depth_now;
         let missing = |once: &Option<crate::mesh_once::MeshOnce>, i: usize| {
             once.as_ref().is_none_or(|o| {
                 (used[i].0 && o.pipelines[i].is_none())
                     || (used[i].1 && (o.depth[i].is_none() || o.at_depth[i].is_none()))
+                    || (used[i].1
+                        && lean
+                        && (o.depth_solid[i].is_none() || o.depth_holes[i].is_none()))
             })
         };
         if self.once.is_none() || (0..used.len()).any(|i| missing(&self.once, i)) {
@@ -2398,6 +2405,14 @@ impl MeshFeature {
                         i as u8,
                         &shared,
                         Draws::DepthSolid,
+                    ));
+                }
+                if depth_first && self.lean_depth_now && once.depth_holes[i].is_none() {
+                    once.depth_holes[i] = Some(build_once_pipeline(
+                        &inputs,
+                        i as u8,
+                        &shared,
+                        Draws::DepthHoles,
                     ));
                 }
                 if depth_first && once.at_depth[i].is_none() {

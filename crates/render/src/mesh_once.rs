@@ -82,6 +82,8 @@ pub(crate) struct MeshOnce {
     pub(crate) depth: Vec<Option<wgpu::RenderPipeline>>,
     /// The depth step of the batches without holes ([`Draws::DepthSolid`]).
     pub(crate) depth_solid: Vec<Option<wgpu::RenderPipeline>>,
+    /// The depth step of the batches with holes ([`Draws::DepthHoles`]).
+    pub(crate) depth_holes: Vec<Option<wgpu::RenderPipeline>>,
     pub(crate) at_depth: Vec<Option<wgpu::RenderPipeline>>,
 }
 
@@ -216,6 +218,9 @@ pub(crate) enum Draws {
     /// [`Draws::Depth`] for a material without holes (not alpha-tested): the position alone
     /// (`vs_once_depth`, `fs_once_depth_solid`), the same depth for less vertex work.
     DepthSolid,
+    /// [`Draws::Depth`] for an alpha-tested material: what finds its holes, without last
+    /// frame's place or the motion (`vs_once_depth_holes`, `fs_once_depth`).
+    DepthHoles,
     /// The material where the depth drawn first is equal, tested before the program
     /// (`fs_once_early`).
     AtDepth,
@@ -225,7 +230,7 @@ impl Draws {
     pub(crate) fn fragment(self) -> &'static str {
         match self {
             Draws::Whole => "fs_once",
-            Draws::Depth => "fs_once_depth",
+            Draws::Depth | Draws::DepthHoles => "fs_once_depth",
             Draws::DepthSolid => "fs_once_depth_solid",
             Draws::AtDepth => "fs_once_early",
         }
@@ -235,6 +240,7 @@ impl Draws {
     pub(crate) fn vertex(self) -> &'static str {
         match self {
             Draws::DepthSolid => "vs_once_depth",
+            Draws::DepthHoles => "vs_once_depth_holes",
             // (Draws every instance unless `trial_cut_more::MESHES_SEEN_ONLY` marked them.)
             Draws::AtDepth => "vs_once_seen",
             Draws::Whole | Draws::Depth => "vs_once",
@@ -244,7 +250,7 @@ impl Draws {
     /// Whether it draws the depth step (no color written but the instance's mark,
     /// `slot_mark`, into the motion target).
     pub(crate) fn depth_only(self) -> bool {
-        matches!(self, Draws::Depth | Draws::DepthSolid)
+        matches!(self, Draws::Depth | Draws::DepthSolid | Draws::DepthHoles)
     }
 
     /// The pass's color targets as a pipeline of this kind writes them.
@@ -342,6 +348,7 @@ impl MeshOnce {
             pipelines: (0..variants).map(|_| None).collect(),
             depth: (0..variants).map(|_| None).collect(),
             depth_solid: (0..variants).map(|_| None).collect(),
+            depth_holes: (0..variants).map(|_| None).collect(),
             at_depth: (0..variants).map(|_| None).collect(),
         }
     }

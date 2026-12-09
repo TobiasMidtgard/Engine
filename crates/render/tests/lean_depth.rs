@@ -4,7 +4,8 @@
 //! must be the same to the bit, or the material pass, drawn where the depth is equal, leaves
 //! holes: so the picture with the bit is the picture without it (but for the level of noise two
 //! runs differ by), for a tree on wind bones, a mesh swaying in the wind and an alpha-tested
-//! card (which keeps the whole program) side by side. Needs a GPU or lavapipe; passes with a note when neither is available.
+//! card (whose depth step, `vs_once_depth_holes`, keeps what its holes need but not last
+//! frame's place) side by side. Needs a GPU or lavapipe; passes with a note when neither is available.
 
 use std::sync::Arc;
 
@@ -136,7 +137,7 @@ fn render(lean: bool) -> Option<RgbaImage> {
         Transform::from_xyz(0.5, 3.0, 0.0),
         MeshRenderer::new(ball, sway),
     ));
-    // An alpha-tested card, swaying too: its depth step keeps the whole program.
+    // An alpha-tested card, swaying too: its depth step keeps what the holes need.
     let mut leaf = StandardMaterial::color(0.2, 0.3, 0.9);
     leaf.alpha_mode = AlphaMode::Mask(0.5);
     leaf.double_sided = true;

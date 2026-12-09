@@ -622,9 +622,10 @@ pub mod trial_cut_more {
     /// `fs_once_depth_solid`): the vertex program of the material's pass worked the wind out
     /// twice (this frame's and last frame's, for the motion), the snow, the surface's axes and
     /// colour, none of which the depth needs, and the forest's depth step is vertex work. The
-    /// same depth to the bit (the position is one `@invariant` function); alpha-tested batches
-    /// keep the whole program, whose holes need the material. Cleared: every batch's depth step
-    /// runs the material pass's vertex program, as before 4 Dec 2026.
+    /// same depth to the bit (the position is one `@invariant` function). Alpha-tested batches
+    /// (`vs_once_depth_holes`) keep what their holes need (uv, colour, axes, snow) and drop
+    /// last frame's place and wind, which only the motion needs (9 Dec 2026). Cleared: every
+    /// batch's depth step runs the material pass's vertex program, as before 4 Dec 2026.
     pub const MESHES_LEAN_DEPTH: u32 = 4096;
     /// The meshes' material step (`trial_cut::MESHES_DEPTH_FIRST`, drawn where the depth is
     /// equal) works out the vertices only of the instances that ended up in view. Each

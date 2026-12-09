@@ -1550,8 +1550,8 @@ fn fs_once_depth(in: OnceVertexOut, @builtin(front_facing) front: bool) -> Depth
 // `vs_once` places, the same position to the bit (`vertex_placed`, `@invariant`), and nothing
 // else. `vs_once` works the wind out twice (this frame's and last frame's, for the motion),
 // and the snow, the surface's axes and its colour, which the depth needs none of: the forest's
-// depth step is vertex work (17 Nov 2026, PC). An alpha-tested batch keeps `vs_once` and
-// `fs_once_depth`, whose holes need the material.
+// depth step is vertex work (17 Nov 2026, PC). An alpha-tested batch takes
+// `vs_once_depth_holes` and `fs_once_depth`, whose holes need the material.
 struct DepthVertexOut {
     @builtin(position) @invariant clip: vec4<f32>,
     @location(0) rel: vec3<f32>,
@@ -1566,6 +1566,31 @@ fn vs_once_depth(in: VertexIn, @builtin(instance_index) instance: u32) -> DepthV
     out.clip = frame.view_proj * vec4<f32>(rel, 1.0);
     out.rel = rel;
     out.fade = in.n0.w;
+    out.slot = instance + 1u;
+    return out;
+}
+
+// The depth step of an alpha-tested batch: what `fs_once_depth` reads to find the holes, as
+// `vs_once` gives it (the same `vertex_placed`, the same surface inputs), and not last frame's
+// place nor the motion, which the depth step never writes. For a bone plant that is half its
+// wind (`vertex_plant` with last frame's air), and leaves are the forest's alpha-tested batches.
+@vertex
+fn vs_once_depth_holes(in: VertexIn, @builtin(instance_index) instance: u32) -> OnceVertexOut {
+    let placed = vertex_placed(in);
+    var out: OnceVertexOut;
+    out.clip = frame.view_proj * vec4<f32>(placed.rel, 1.0);
+    out.rel = placed.rel;
+    out.normal = placed.normal;
+    out.uv = in.uv;
+    out.color = placed.color;
+    out.material = in.extra.x;
+    out.local = vertex_local(in);
+    out.object_normal = vertex_object_normal(in);
+    out.axis_x = vertex_axis(in, 0u);
+    out.axis_y = vertex_axis(in, 1u);
+    out.axis_z = vertex_axis(in, 2u);
+    out.fade = in.n0.w;
+    out.snow = vertex_snow(in, placed.rel);
     out.slot = instance + 1u;
     return out;
 }
