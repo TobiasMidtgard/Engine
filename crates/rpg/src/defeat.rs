@@ -567,6 +567,10 @@ fn go_down(world: &mut World, w: WentDown) {
             cause: w.cause,
             point: w.point,
         });
+    } else {
+        // Done with you: they leave you lying (and stay calm as you wake, `wake`).
+        let foes: Vec<Entity> = fight.foes.iter().map(|f| f.who).collect();
+        calm(world, w.who, foes.into_iter().chain(by));
     }
     bump(world);
 }

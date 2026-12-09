@@ -121,6 +121,23 @@ pub struct Fallen {
     pub cause: String,
 }
 
+/// A guard or one of the watch: by their role, their groups, or a guard's post in their day
+/// (as the NPC minds' law knows them).
+pub fn is_the_law(def: &PersonDef) -> bool {
+    let role = def.role.to_lowercase();
+    role.contains("watch")
+        || role.contains("guard")
+        || def
+            .groups
+            .iter()
+            .any(|g| g.contains("guard") || g.contains("watch"))
+        || def.day.as_ref().is_some_and(|d| {
+            d.blocks
+                .iter()
+                .any(|b| b.activity == engine_npc::days::Activity::Guard)
+        })
+}
+
 /// The person records, by id.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct People(pub BTreeMap<String, PersonDef>);
@@ -291,6 +308,11 @@ pub fn spawn_as(
     }
     if def.faction == "bandit" {
         e.insert(Faction::ENEMY);
+    }
+    // The law here: who puts you down hands you to the cell, not the ditch
+    // (`engine_rpg::defeat`).
+    if is_the_law(def) {
+        e.insert(engine_rpg::Foe(engine_rpg::defeat::FoeKind::Watch));
     }
     if let Some(m) = &def.merchant {
         let mut m = m.clone();
@@ -729,6 +751,28 @@ mod tests {
         assert_eq!(o.npc_id(), "npc.ostrow", "his save id and spots' owner");
         assert_eq!(o.seed(), 0x05_7a0e, "the face he had");
         assert_eq!(o.day.as_ref(), Some(&crate::farmer::day()));
+    }
+
+    /// Who beats you down and hands you to the cell: the guards and the watch, nobody else.
+    #[test]
+    fn the_law_is_the_guards_and_the_watch() {
+        let people = base();
+        let law: Vec<&str> = people
+            .0
+            .values()
+            .filter(|p| is_the_law(p))
+            .map(|p| p.id.as_str())
+            .collect();
+        assert!(law.contains(&"hob"), "{law:?}");
+        assert!(!law.contains(&"ostrow"), "{law:?}");
+        assert!(
+            people
+                .0
+                .values()
+                .filter(|p| p.role.contains("watch"))
+                .all(|p| law.contains(&p.id.as_str())),
+            "{law:?}"
+        );
     }
 
     #[test]

@@ -1,17 +1,21 @@
 //! Going down, as the game shows it (the rules in `engine_rpg::defeat` decide what follows).
 //!
-//! The screen darkens over the player who went down: "You are down", and who did it. While it
-//! is dark the rules wake them (time passes, a robber takes their purse and the thing they
+//! The player who went down falls limp, their controls taken, and the screen darkens over them
+//! as the world goes on: "You are down", and who did it. While it is dark they get up unseen
+//! and the rules wake them (time passes, a robber takes their purse and the thing they
 //! carry worth most); a robbery leaves them by the nearest road away from the robbers, hurt;
 //! the watch hands them to the story's law, which jails them; a beast leaves them torn and
 //! bleeding. The dark holds a moment on the line that says where they woke and what was taken,
 //! then clears on it.
 //!
-//! A death stays dark: the death screen offers the last save (Enter), the saves (L) or the
-//! title (Esc). One life (Extreme's choice): the story ends there and its saves go.
+//! A death stays dim over the body where it fell: the death screen offers the last save
+//! (Enter), the saves (L) or the title (Esc). One life (Extreme's choice): the story ends there
+//! and its saves go.
 
 use engine::prelude::*;
+use engine::world::animation::Ragdoll;
 use engine::world::combat::BodyZone;
+use engine_movement::player::PlayerControlled;
 use engine_rpg::defeat::{self, Outcome};
 use engine_rpg::{Defeats, Progress};
 use engine_ui::color::Color;
@@ -28,7 +32,8 @@ use serde_json::json;
 use crate::flow::{self, hero};
 use crate::{Phase, roads, saves, stage};
 
-/// The black that falls over the world (modal: the world stops, the keys are the screen's).
+/// The black that falls over the world. While it darkens the world goes on (so the body falls)
+/// and only the death screen's is modal (the world stops, the keys are the screen's).
 pub const VEIL_SCREEN: &str = "rpg_down_veil";
 /// The words over it.
 pub const DOWN_SCREEN: &str = "rpg_down";
@@ -39,6 +44,8 @@ pub const DARKEN_S: f64 = 2.2;
 pub const HOLD_S: f64 = 3.4;
 /// How long it takes to clear, s.
 pub const CLEAR_S: f64 = 1.8;
+/// How dark the death screen is: your body still shows where it fell.
+pub const DEAD_VEIL: f32 = 0.8;
 /// A robber leaves you at least this far from where they stand, m.
 const AWAY_FROM_ROBBER_M: f64 = 30.0;
 /// The road must be this near to where you fell, m (else you wake where you fell).
@@ -124,7 +131,7 @@ pub fn sub_line(name: &str, outcome: Outcome) -> String {
     }
 }
 
-fn veil(world: &mut World, alpha: f32) -> Option<Entity> {
+fn veil(world: &mut World, alpha: f32, modal: bool) -> Option<Entity> {
     let el = El::new()
         .class("screen")
         .with_style(move |s| s.bg(Color::hex(0x050404)).opacity(alpha));
@@ -132,7 +139,7 @@ fn veil(world: &mut World, alpha: f32) -> Option<Entity> {
         world,
         Screen {
             key: VEIL_SCREEN.into(),
-            modal: true,
+            modal,
             layer: 40,
             closable: false,
             ..Default::default()
@@ -354,6 +361,39 @@ pub fn wake(world: &mut World, h: Entity) -> String {
     }
 }
 
+/// The hero's controls, taken while they are down (so they come back only if this took them).
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct ControlsTaken;
+
+/// Down: limp (the animation module's ragdoll) and the controls taken; up: neither.
+pub fn limp(world: &mut World, h: Entity, down: bool) {
+    let Ok(mut e) = world.get_entity_mut(h) else {
+        return;
+    };
+    if down {
+        e.insert(Ragdoll { weight: 1.0 });
+        if e.take::<PlayerControlled>().is_some() {
+            e.insert(ControlsTaken);
+        }
+        return;
+    }
+    if let Some(mut r) = e.get_mut::<Ragdoll>()
+        && r.weight > 0.0
+    {
+        r.weight = 0.0;
+    }
+}
+
+/// The controls back, if going down took them.
+pub fn give_back_controls(world: &mut World, h: Entity) {
+    let Ok(mut e) = world.get_entity_mut(h) else {
+        return;
+    };
+    if e.take::<ControlsTaken>().is_some() && !e.contains::<PlayerControlled>() {
+        e.insert(PlayerControlled::default());
+    }
+}
+
 /// The going-down sequence (`Update`, after the rules).
 pub fn show(world: &mut World) {
     if *world.resource::<Phase>() != Phase::Play {
@@ -362,6 +402,10 @@ pub fn show(world: &mut World) {
             close(world, show.veil.take(), true);
             close(world, show.words.take(), true);
             *world.resource_mut::<DownShow>() = DownShow::default();
+            if let Some(h) = hero(world) {
+                limp(world, h, false);
+                give_back_controls(world, h);
+            }
         }
         return;
     }
@@ -379,6 +423,8 @@ pub fn show(world: &mut World) {
             close(world, show.veil.take(), true);
             close(world, show.words.take(), true);
             show = DownShow::default();
+            limp(world, h, false);
+            give_back_controls(world, h);
         }
         (Stage::Up, Some(d)) if !d.woke => {
             show.stage = Stage::Darkening;
@@ -387,22 +433,33 @@ pub fn show(world: &mut World) {
             show.sub = sub_line(&d.name, d.outcome);
             show.line.clear();
             screens::hide_all(world, &["rpg_hud", "hud"], true);
-            show.veil = veil(world, 0.0);
+            limp(world, h, true);
+            show.veil = veil(world, 0.0, false);
             reword(world, &mut show, false, one_life);
         }
         (Stage::Darkening, Some(d)) => {
             let a = (t / DARKEN_S).clamp(0.0, 1.0) as f32;
-            set_alpha(world, show.veil, a * a * (3.0 - 2.0 * a));
+            let full = if d.outcome == Outcome::Death {
+                DEAD_VEIL
+            } else {
+                1.0
+            };
+            set_alpha(world, show.veil, full * a * a * (3.0 - 2.0 * a));
             if t >= DARKEN_S {
                 show.since = now;
                 if d.outcome == Outcome::Death {
                     show.stage = Stage::Dead;
+                    // The death screen stops the world and has the keys.
+                    close(world, show.veil.take(), true);
+                    show.veil = veil(world, DEAD_VEIL, true);
                     if one_life {
                         show.line = format!("Your story ends here.{}", life_summary(world, h));
                     }
                     reword(world, &mut show, true, one_life);
                 } else {
                     show.stage = Stage::Dark;
+                    // Up again unseen, before the wake moves you anywhere.
+                    limp(world, h, false);
                     show.line = wake(world, h);
                     reword(world, &mut show, false, one_life);
                 }
@@ -415,6 +472,7 @@ pub fn show(world: &mut World) {
             close(world, words, false);
             let outcome = down.as_ref().map_or(Outcome::Beaten, |d| d.outcome);
             engine_rpg::defeat::stand(world, h);
+            give_back_controls(world, h);
             // What the dark said stays a while as you see again.
             if !show.line.is_empty() {
                 let (kind, icon, title) = woke_toast(outcome);
@@ -433,10 +491,10 @@ pub fn show(world: &mut World) {
             let saves_open = screens::find_screen(world, "saves").is_some();
             if show.veil.is_none() && !saves_open {
                 // Back from the saves without loading: the death screen again.
-                show.veil = veil(world, 1.0);
+                show.veil = veil(world, DEAD_VEIL, true);
                 reword(world, &mut show, true, one_life);
             }
-            set_alpha(world, show.veil, 1.0);
+            set_alpha(world, show.veil, DEAD_VEIL);
             if !saves_open && dead_keys(world, one_life) {
                 // The saves list goes over the dark (it is drawn beneath it).
                 close(world, show.veil.take(), true);
@@ -558,6 +616,28 @@ mod tests {
         assert_eq!(sub_line("a wolf", Outcome::Death), "Killed by a wolf");
         assert_eq!(sub_line("a fall", Outcome::Death), "You fell to your death");
         assert_eq!(sub_line("a bear", Outcome::Mauled), "A bear mauled you");
+    }
+
+    #[test]
+    fn down_you_lie_limp_without_your_controls_and_get_both_back() {
+        let mut world = World::new();
+        let h = world.spawn(PlayerControlled::default()).id();
+        limp(&mut world, h, true);
+        assert_eq!(world.get::<Ragdoll>(h).map(|r| r.weight), Some(1.0));
+        assert!(world.get::<PlayerControlled>(h).is_none());
+        limp(&mut world, h, false);
+        assert_eq!(world.get::<Ragdoll>(h).map(|r| r.weight), Some(0.0));
+        assert!(
+            world.get::<PlayerControlled>(h).is_none(),
+            "not while it is dark"
+        );
+        give_back_controls(&mut world, h);
+        assert!(world.get::<PlayerControlled>(h).is_some());
+        // Someone who had no controls (a cutscene) gets none.
+        let other = world.spawn_empty().id();
+        limp(&mut world, other, true);
+        give_back_controls(&mut world, other);
+        assert!(world.get::<PlayerControlled>(other).is_none());
     }
 
     #[test]

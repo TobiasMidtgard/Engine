@@ -197,8 +197,21 @@ fn a_bandit_robs_you_and_you_lift_it_back() {
             "time passed while you were out"
         );
     }
+    // The clock's jump for the hours out (the clock module answers the wake's WaitRequest)
+    // heals nothing: those hours were spent knocked out.
+    app.world.write_message(engine_world::TimeSkipped {
+        hours: h,
+        from_s: 0.0,
+        to_s: h * 3600.0,
+    });
+    app.update();
     let v = app.world.get::<Vitals>(me).unwrap();
-    assert!(!v.down && v.health > 0.25 * v.max_health && v.health < 0.45 * v.max_health);
+    assert!(
+        !v.down && v.health > 0.25 * v.max_health && v.health < 0.45 * v.max_health,
+        "{} of {}",
+        v.health,
+        v.max_health
+    );
     let mine = app.world.get::<Belongings>(me).unwrap();
     assert_eq!(mine.chits, 0);
     assert_eq!(mine.count("brinewing_feather"), feathers - 1);

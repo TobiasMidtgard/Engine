@@ -672,10 +672,22 @@ pub fn derive(
     s
 }
 
+/// The bodies the hours act on: vitals, progress, skills, and whether they lay knocked out.
+type Waiters<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Vitals,
+        Option<&'static mut Progress>,
+        Option<&'static mut Skills>,
+        Option<&'static crate::defeat::Defeats>,
+    ),
+>;
+
 /// The clock jumped (a wait, a sleep, a ride): the hours heal, rest and cool as if lived.
 pub fn waited(
     mut skips: MessageReader<TimeSkipped>,
-    mut bodies: Query<(&mut Vitals, Option<&mut Progress>, Option<&mut Skills>)>,
+    mut bodies: Waiters,
     settings: Res<RpgSettings>,
 ) {
     let hours: f64 = skips.read().map(|s| s.hours.max(0.0)).sum();
@@ -683,8 +695,10 @@ pub fn waited(
         return;
     }
     let h = hours as f32;
-    for (mut v, progress, skills) in &mut bodies {
-        if !v.down {
+    for (mut v, progress, skills, defeats) in &mut bodies {
+        // Hours lying knocked out heal nothing: you wake as hurt as `defeat::wake` says.
+        let knocked_out = defeats.is_some_and(|d| d.down.is_some());
+        if !v.down && !knocked_out {
             // A night's sleep (8 hours) brings health all the way back.
             let heal = v.max_health * (h / 8.0).min(1.0);
             v.health = (v.health + heal).min(v.max_health);
