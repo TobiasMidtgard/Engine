@@ -315,6 +315,8 @@ pub(crate) fn take_in(
             Ok(mut item) => {
                 let st = &mut *item.2;
                 st.dead = true;
+                // Held at a spot no more: it lies where it fell.
+                st.hold = None;
                 st.hue = None;
                 st.fright = None;
                 st.chat = None;

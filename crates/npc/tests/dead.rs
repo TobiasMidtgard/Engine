@@ -70,6 +70,32 @@ fn one_killed_lies_still_out_of_her_day_and_gives_up_her_place() {
 }
 
 #[test]
+fn one_killed_at_her_place_lies_where_she_fell() {
+    // Someone at a spot (leaning at the market, at a stall) is held there each step by her
+    // day; killed there, nothing holds her any more and she does not slide back to it.
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let mut q = app.world.query::<(&Transform, &SpotTaken)>();
+    let (who_, spot) = q
+        .iter(&app.world)
+        .filter(|(_, t)| people.contains(&t.by))
+        .map(|(s, t)| (t.by, s.translation))
+        .find(|&(e, s)| flat(pos(&app, e), s) < 0.6)
+        .expect("nobody at a spot");
+    // She staggers a step from it as she dies.
+    let fell = spot + DVec3::new(1.6, 0.0, 1.2);
+    put(&mut app, who_, fell);
+    app.world.write_message(Died {
+        entity: who_,
+        killer: Some(player),
+        cause: DamageKind::Slash,
+        point: fell,
+    });
+    seconds(&mut app, 20.0);
+    let slid = flat(pos(&app, who_), fell);
+    assert!(slid < 0.05, "the dead slid {slid:.2} m back to her place");
+}
+
+#[test]
 fn a_body_in_the_market_is_found_the_town_rings_it_and_the_watch_views_it() {
     let (mut app, people, _, wife) = killing(None);
     let (smith, watchman, girl) = (
