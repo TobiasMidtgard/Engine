@@ -1017,15 +1017,15 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "68_eye_dark",
-            // Crouched in the yard's dark south-west corner: the eye shut.
+            // Crouched in the yard's dark south-east corner, looking in as at the gate: the eye shut.
             enter: |w| {
                 close_menus(w);
-                crouch(w, true);
+                crouch_soon(w);
                 at_place_pitched(
                     w,
                     crate::halfbell::HALFBELL,
                     [-12.9, 0.0, -9.9],
-                    [0.9, 0.0, 0.45],
+                    [1.0, 0.0, -0.3],
                     2.4,
                     -0.12,
                 );
@@ -1038,7 +1038,7 @@ fn steps() -> Vec<Step> {
             // Crouched under the gate's lantern: the eye wide and gold.
             enter: |w| {
                 close_menus(w);
-                crouch(w, true);
+                crouch_soon(w);
                 at_place_pitched(
                     w,
                     crate::halfbell::HALFBELL,
@@ -1066,6 +1066,16 @@ fn lock_the_cell(w: &mut World) {
 }
 
 /// Holds (or lets go of) the crouch key.
+/// Crouches a few frames from now, let go first: a crouch held through a menu stays swallowed
+/// by the UI until it is let go (as a held key would be).
+#[derive(Resource, Debug, Clone, Copy)]
+struct CrouchSoon(u32);
+
+fn crouch_soon(w: &mut World) {
+    crouch(w, false);
+    w.insert_resource(CrouchSoon(3));
+}
+
 fn crouch(w: &mut World, on: bool) {
     if let Some(mut a) = w.get_resource_mut::<engine::input::ActionState>() {
         if on {
@@ -1780,6 +1790,14 @@ fn run(world: &mut World) {
     // The Valley builds a step a frame after startup: the tour starts once it stands.
     if showcase::building(world) {
         return;
+    }
+    if let Some(CrouchSoon(n)) = world.get_resource::<CrouchSoon>().copied() {
+        if n == 0 {
+            world.remove_resource::<CrouchSoon>();
+            crouch(world, true);
+        } else {
+            world.insert_resource(CrouchSoon(n - 1));
+        }
     }
     let steps = steps();
     let mut tour = world.resource::<Tour>().clone();

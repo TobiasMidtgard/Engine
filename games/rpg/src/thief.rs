@@ -84,6 +84,15 @@ pub struct Picking {
     nodes: HashMap<String, Entity>,
 }
 
+/// A name as a title: its first letter capital ("halfbell cell door" reads "Halfbell cell door").
+fn first_up(name: String) -> String {
+    let mut c = name.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => name,
+    }
+}
+
 /// The pin centres across the stage.
 fn pin_x(pins: usize, i: usize) -> f32 {
     let spacing = if pins > 1 {
@@ -416,7 +425,7 @@ pub fn open_lock_screen(world: &mut World, target: Entity) -> Result<(), String>
     let session = thievery::session(world, h, target).ok_or("no lock there")?;
     world.insert_resource(Picking {
         target,
-        name: thievery::lock_name(world, target),
+        name: first_up(thievery::lock_name(world, target)),
         session,
         shake: 0.0,
         glow: 0.0,
@@ -452,15 +461,28 @@ fn px(v: f32) -> Option<Val> {
 }
 
 /// Moves the pins, springs and pick to the session, and the words.
+/// Where pin `i`'s key pin and driver tops are drawn. A set pin's driver rests on the plug's edge
+/// above the line and its key pin falls back to the keyway, unless the pick is still under it.
+fn pin_tops(s: &PickSession, i: usize) -> (f32, f32) {
+    let set = s.set[i];
+    let key_lift = if set && i != s.at { 0.0 } else { s.lift[i] };
+    let key_top = SHEAR_Y + (s.shear[i] - key_lift) * TRAVEL;
+    let driver_top = if set {
+        SHEAR_Y - DRIVER_LEN
+    } else {
+        key_top - DRIVER_LEN
+    };
+    (key_top, driver_top)
+}
+
 fn draw(world: &mut World, p: &mut Picking) {
     let s = &p.session;
     let n = s.pins();
     let nodes = p.nodes.clone();
     for i in 0..n {
         let x = pin_x(n, i);
-        let key_top = SHEAR_Y + (s.shear[i] - s.lift[i]) * TRAVEL;
-        let driver_top = key_top - DRIVER_LEN;
         let set = s.set[i];
+        let (key_top, driver_top) = pin_tops(s, i);
         set_box(world, &nodes, &format!("lock_key_{i}"), |nd| {
             nd.style.top = px(key_top);
         });
@@ -843,9 +865,11 @@ pub fn locked_events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent
 
 /// The one reach into someone's pockets: an entity at their waist, offered while the player is
 /// crouched behind them (or by them asleep).
-#[derive(Component, Debug, Clone, Copy)]
+#[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Pockets {
     pub victim: Option<Entity>,
+    /// The victim whose own use (talk) this reach hushed, to give back when it moves on.
+    pub hushed: Option<Entity>,
 }
 
 /// Someone's pockets on the screen.
@@ -858,6 +882,8 @@ pub struct Pocketing {
 
 /// How near, m, and how far round behind them the player must be.
 const POCKET_REACH: f64 = 1.5;
+/// How much further an offered reach holds (m), so it doesn't flicker at its edge.
+const POCKET_SLACK: f64 = 0.3;
 const BEHIND_DOT: f32 = -0.25;
 
 /// The player is crouched.
@@ -886,6 +912,11 @@ fn alert(world: &World, victim: Entity) -> f32 {
 
 /// The moment of a lift from `victim`, as it stands.
 pub fn moment(world: &World, h: Entity, victim: Entity) -> Moment {
+    moment_from(world, h, victim, 0.0)
+}
+
+/// [`moment`], counting the player behind `victim` up to `slack` further round their side.
+fn moment_from(world: &World, h: Entity, victim: Entity, slack: f32) -> Moment {
     let (Some(me), Some(them)) = (world.get::<Transform>(h), world.get::<Transform>(victim)) else {
         return Moment::default();
     };
@@ -897,7 +928,7 @@ pub fn moment(world: &World, h: Entity, victim: Entity) -> Moment {
     Moment {
         aware: alert(world, victim),
         asleep: sleeping,
-        behind: facing.dot(to_me) < BEHIND_DOT,
+        behind: facing.dot(to_me) < BEHIND_DOT + slack,
         light: crate::sneak::light_on(world, h),
     }
 }
@@ -910,6 +941,10 @@ pub fn pocket_prompt(world: &mut World) {
     let me = world
         .get::<Transform>(h)
         .map_or(DVec3::ZERO, |t| t.translation);
+    // The reach itself: made once, moved to the victim's waist.
+    let mut q = world.query::<(Entity, &Pockets)>();
+    let reach = q.iter(world).next().map(|(e, p)| (e, *p));
+    let offered = reach.and_then(|r| r.1.victim);
     let mut best: Option<(f64, Entity)> = None;
     if crouched(world, h) {
         let mut q = world
@@ -917,13 +952,19 @@ pub fn pocket_prompt(world: &mut World) {
         let near: Vec<(Entity, DVec3)> = q
             .iter(world)
             .map(|(e, t, _)| (e, t.translation))
-            .filter(|(_, at)| {
+            .filter(|(e, at)| {
+                // Whoever is offered keeps it a little further (no flicker at the edge).
+                let slack = if offered == Some(*e) {
+                    POCKET_SLACK
+                } else {
+                    0.0
+                };
                 let d = *at - me;
-                DVec2::new(d.x, d.z).length() < POCKET_REACH && d.y.abs() < 1.2
+                DVec2::new(d.x, d.z).length() < POCKET_REACH + slack && d.y.abs() < 1.2
             })
             .collect();
         for (e, at) in near {
-            let m = moment(world, h, e);
+            let m = moment_from(world, h, e, if offered == Some(e) { 0.2 } else { 0.0 });
             if !(m.behind || m.asleep)
                 || world
                     .get::<engine_rpg::Vitals>(e)
@@ -938,16 +979,13 @@ pub fn pocket_prompt(world: &mut World) {
         }
     }
     let victim = best.map(|b| b.1);
-    // The reach itself: made once, moved to the victim's waist.
-    let mut q = world.query::<(Entity, &Pockets)>();
-    let reach = q.iter(world).next().map(|(e, p)| (e, *p));
     let reach = match reach {
         Some(r) => r,
         None => {
             let e = world
                 .spawn((
                     Name::new("pockets"),
-                    Pockets { victim: None },
+                    Pockets::default(),
                     Transform::default(),
                     GlobalTransform::default(),
                     Interactable {
@@ -958,22 +996,34 @@ pub fn pocket_prompt(world: &mut World) {
                     },
                 ))
                 .id();
-            (e, Pockets { victim: None })
+            (e, Pockets::default())
         }
     };
     let (pe, was) = reach;
-    if was.victim != victim {
-        // The person's own use (talk) steps aside while their pockets are offered.
-        if let Some(old) = was.victim
-            && let Some(mut i) = world.get_mut::<Interactable>(old)
-        {
+    // The person's own use (talk) steps aside while their pockets are offered: hushed every frame
+    // (their talk may come after the offer), given back when the offer moves on.
+    let mut hushed = was.hushed;
+    if let Some(old) = was.hushed
+        && victim != Some(old)
+    {
+        if let Some(mut i) = world.get_mut::<Interactable>(old) {
             i.enabled = true;
         }
-        if let Some(v) = victim
-            && let Some(mut i) = world.get_mut::<Interactable>(v)
-        {
-            i.enabled = false;
-        }
+        hushed = None;
+    }
+    if let Some(v) = victim
+        && let Some(mut i) = world.get_mut::<Interactable>(v)
+        && i.enabled
+    {
+        i.enabled = false;
+        hushed = Some(v);
+    }
+    if hushed != was.hushed
+        && let Some(mut p) = world.get_mut::<Pockets>(pe)
+    {
+        p.hushed = hushed;
+    }
+    if was.victim != victim {
         let name = victim
             .and_then(|v| world.get::<Name>(v))
             .map(|n| n.as_str().to_string())
@@ -1043,6 +1093,30 @@ fn chance_look(c: f32) -> (Color, &'static str) {
     }
 }
 
+/// The line under a thing in someone's pockets: why it can't be taken, else its weight and worth
+/// (a purse's worth is in its name; a thing of no worth shows none).
+fn pocket_detail(p: &thievery::InPocket, records: &RpgRecords) -> String {
+    let weapon = records
+        .items
+        .get(&p.item)
+        .is_some_and(|d| d.category == "weapon");
+    if p.worn {
+        "worn: only the perk Strip takes that".into()
+    } else if p.chance <= 0.0 && weapon {
+        "a weapon: only the perk Lift weapons and components takes that".into()
+    } else if p.chance <= 0.0 {
+        "your hands can't take that yet".into()
+    } else if p.item == "chit" || p.value_chits == 0 {
+        format!("{:.2} kg", p.weight_kg)
+    } else {
+        format!(
+            "{:.2} kg  ·  {}",
+            p.weight_kg,
+            engine_rpg::items::money_text(p.value_chits)
+        )
+    }
+}
+
 fn pocket_row(world: &World, p: &thievery::InPocket, records: &RpgRecords) -> El {
     let (color, word) = chance_look(p.chance);
     let icon = if p.item == "chit" {
@@ -1060,17 +1134,7 @@ fn pocket_row(world: &World, p: &thievery::InPocket, records: &RpgRecords) -> El
     } else {
         p.name.clone()
     };
-    let detail = if p.worn {
-        "worn or in hand".to_string()
-    } else if p.chance <= 0.0 {
-        "your hands can't take that yet".to_string()
-    } else {
-        format!(
-            "{:.2} kg  ·  {}",
-            p.weight_kg,
-            engine_rpg::items::money_text(p.value_chits)
-        )
-    };
+    let detail = pocket_detail(p, records);
     let dim = p.chance <= 0.0;
     let pct = (p.chance * 100.0).round() as u32;
     let mut row = El::new()
@@ -1471,5 +1535,80 @@ mod tests {
             // Fully lifted, the spring still has room.
             assert!(SHEAR_Y + (shear - 1.0) * TRAVEL - DRIVER_LEN > CHAMBER_TOP + 8.0);
         }
+    }
+
+    #[test]
+    fn crouched_behind_someone_their_pockets_are_offered_in_place_of_their_talk() {
+        let mut world = World::new();
+        let hero = world
+            .spawn((
+                crate::Hero,
+                Transform::from_translation(DVec3::new(0.8, 0.0, 0.0)),
+                MoveIntent {
+                    crouch: true,
+                    ..Default::default()
+                },
+            ))
+            .id();
+        // Facing -X (forward is -Z turned a quarter), the player at +X behind him.
+        let guard = world
+            .spawn((
+                Person { id: "hob".into() },
+                Name::new("Hob Garrow"),
+                Belongings::default(),
+                Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+            ))
+            .id();
+        let offer = |world: &mut World| {
+            pocket_prompt(world);
+            let mut q = world.query::<(&Pockets, &Interactable)>();
+            q.iter(world)
+                .next()
+                .map(|(p, i)| (p.victim, i.enabled, i.verb.clone()))
+        };
+        assert_eq!(
+            offer(&mut world),
+            Some((Some(guard), true, "Pick Hob Garrow's pockets".into()))
+        );
+        // His talk comes a frame later (the story gives it): it steps aside too.
+        world.entity_mut(guard).insert(Interactable::new("Talk"));
+        offer(&mut world);
+        assert!(!world.get::<Interactable>(guard).unwrap().enabled);
+        // A step back past the reach holds the offer a little ...
+        world.get_mut::<Transform>(hero).unwrap().translation.x = 1.65;
+        assert_eq!(offer(&mut world).unwrap().0, Some(guard));
+        // ... and round in front of him it goes, and his talk comes back.
+        world.get_mut::<Transform>(hero).unwrap().translation = DVec3::new(-0.8, 0.0, 0.0);
+        assert_eq!(offer(&mut world).unwrap().0, None);
+        assert!(world.get::<Interactable>(guard).unwrap().enabled);
+        // Standing up, nobody's pockets are offered.
+        world.get_mut::<Transform>(hero).unwrap().translation.x = 0.8;
+        assert_eq!(offer(&mut world).unwrap().0, Some(guard));
+        world.get_mut::<MoveIntent>(hero).unwrap().crouch = false;
+        assert_eq!(offer(&mut world).unwrap().0, None);
+    }
+
+    #[test]
+    fn a_set_pin_holds_its_driver_above_the_line_and_drops_its_key_pin() {
+        let mut s = PickSession::new(55, 7, 0, false, 1.0);
+        let first = s.binding().unwrap();
+        s.set[first] = true;
+        s.lift[first] = s.shear[first];
+        // With the pick still under it, the key pin's top is on the line under its driver.
+        s.at = first;
+        let (key, driver) = pin_tops(&s, first);
+        assert!((key - SHEAR_Y).abs() < 1e-3 && (driver + DRIVER_LEN - SHEAR_Y).abs() < 1e-3);
+        // The pick gone, the key pin falls back to the keyway and the driver stays up.
+        s.at = (first + 1) % s.pins();
+        let (key, driver) = pin_tops(&s, first);
+        assert!(
+            (key + key_len(s.shear[first]) - KEYWAY_TOP).abs() < 1e-3,
+            "{key}"
+        );
+        assert!((driver + DRIVER_LEN - SHEAR_Y).abs() < 1e-3);
+        // A pin not set rides on its key pin.
+        let other = s.at;
+        let (key, driver) = pin_tops(&s, other);
+        assert!((key - DRIVER_LEN - driver).abs() < 1e-3);
     }
 }
