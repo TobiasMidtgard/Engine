@@ -195,8 +195,15 @@ compresses and stretches.
   legs meet), and the voxels only choose bones within that part, so a thigh never pulls
   belly skin. The tail's root is found where the rump thins behind the hind legs, and the
   kind's tail is moved there (and lengthened for a long tail, such as a horse's on the
-  deer's rig). `generated_shots` renders them (`animals`, `animal_probe`, `animal_film`,
-  and `animal_gaits`: one animal walking, trotting and turning).
+  deer's rig). Each hind hock goes where the model's own leg bends back (the height where
+  the leg's front edge lies furthest back), with the stifle kept forward in the hip, stifle
+  and hock triangle, so a horse's lower hock on the deer's rig bends where its leg does. A
+  hip set high in the template comes down to about two thirds of the withers, and skin
+  between the legs is the trunk's, so the croup and belly stay whole at the canter and
+  gallop. `generated_shots` renders them (`animals`, `animal_probe`, `animal_dump`,
+  `animal_film`, and `animal_gaits`: one animal walking, trotting and turning, or with
+  `GAIT_COURSE=fast` up through every gait to the gallop and back; `GAIT_SIDE` films it
+  side on).
 - **Robes and fingers on generated people.** A robe, skirt or long coat on an imported
   person (`autorig::skirt`: cloth standing out past the thighs in one piece round both
   legs) gets 8 chains of 3 bones of its own under the hips. The robe's vertices move to

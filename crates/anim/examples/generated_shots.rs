@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -22,6 +22,7 @@
 //!   (`fox_khronos.glb`, a rigged fox; `horse_unrigged/horse_unrigged.gltf`, a horse with no
 //!   bones on the deer's rig): standing, walking, grazing and lying, from the side.
 //! * `animal_probe`: rig each animal file and print where its landmarks are.
+//! * `animal_dump`: each animal file's fitted bones and some of its vertices, as JSON.
 //! * `hands`: each person's right hand close up, open and closed.
 //! * `animal_gaits`: one animal (`GAIT_ANIMAL`) walking, trotting and turning, followed.
 //! * `finger_probe`: rig the scans with their bones stripped and print how far each traced
@@ -207,6 +208,48 @@ fn probe(models: &std::path::Path) {
     }
 }
 
+/// `animal_dump <models> <out>`: each loaded animal's fitted bones (rest, model space) and
+/// every 5th vertex, as JSON, to check a fit by eye (scripts plot them side on).
+fn animal_dump(models: &std::path::Path, out: &std::path::Path) {
+    use engine_anim::build::wild;
+    std::fs::create_dir_all(out).expect("output directory");
+    for (i, (_, kind, path, withers)) in animal_list(models).into_iter().enumerate() {
+        let Some(path) = path else { continue };
+        let k = wild::Wild::of_kind(kind).expect("kind");
+        let scale = wild::scale_for_height(k, withers);
+        let Ok(a) = engine_anim::animal_model::load_animal(&path, k, scale) else {
+            continue;
+        };
+        let bones: Vec<String> = a
+            .skeleton
+            .names
+            .iter()
+            .zip(&a.skeleton.rest_model)
+            .map(|(n, t)| format!("[\"{n}\",{},{},{}]", t.t.x, t.t.y, t.t.z))
+            .collect();
+        let verts: Vec<String> = a
+            .mesh
+            .vertices
+            .iter()
+            .step_by(5)
+            .map(|v| {
+                format!(
+                    "[{},{},{},{:?},{:?}]",
+                    v.position[0], v.position[1], v.position[2], v.joints, v.weights
+                )
+            })
+            .collect();
+        let names: Vec<String> = a.mesh.joints.iter().map(|n| format!("\"{n}\"")).collect();
+        let json = format!(
+            "{{\"bones\":[{}],\"verts\":[{}],\"joints\":[{}]}}",
+            bones.join(","),
+            verts.join(","),
+            names.join(",")
+        );
+        std::fs::write(out.join(format!("animal_{i}.json")), json).expect("write");
+    }
+}
+
 /// Finger joints the auto-rig places on a boneless copy against the same model's own
 /// finger bones (mm, each joint from the hand bone): walker (Mixamo bones), athlete (own rig).
 fn finger_probe(models: &std::path::Path) {
@@ -288,6 +331,10 @@ fn main() {
     }
     if mode == "animal_probe" {
         animal_probe(&models);
+        return;
+    }
+    if mode == "animal_dump" {
+        animal_dump(&models, &out);
         return;
     }
     if mode == "animals" {
@@ -630,18 +677,62 @@ fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, hei
     // horse); (from s, speed, turn deg/s left).
     let k = (withers as f64 / 1.5).sqrt();
     let (walk, trot) = (1.3 * k, 2.6 * k);
-    let plan = [
-        (0.0, 0.0, 0.0),
-        (1.0, walk, 0.0),
-        (3.5, walk, 30.0),
-        (6.5, trot, 0.0),
-        (8.5, trot, -36.0),
-        (11.0, trot, 0.0),
-        (12.5, 0.0, 0.0),
-        (13.5, 0.0, 60.0),
-        (16.5, 0.0, 0.0),
-    ];
-    let frames = (18.0 / STEP) as usize;
+    // GAIT_COURSE=fast: up through every gait the kind has (each held between its own
+    // threshold and the next's), a wide turn at the gallop, and back down.
+    let fast = std::env::var("GAIT_COURSE").is_ok_and(|v| v == "fast");
+    let plan: Vec<(f64, f64, f64)> = if fast {
+        use engine_anim::build::wild;
+        let w = wild::Wild::of_kind(kind).expect("kind");
+        let g = wild::gait(w, wild::scale_for_height(w, withers));
+        let mins: Vec<f64> = g.stages.iter().map(|st| st.min_speed as f64).collect();
+        println!(
+            "stages {:?}",
+            g.stages
+                .iter()
+                .map(|st| (st.name.clone(), st.min_speed))
+                .collect::<Vec<_>>()
+        );
+        // Mid-band speed of each stage; the top one a quarter past its threshold.
+        let at = |i: usize| match mins.get(i + 1) {
+            Some(next) => 0.5 * (mins[i].max(0.4 * next) + next),
+            None => mins[i] * 1.25,
+        };
+        let n = mins.len();
+        let mut plan = vec![(0.0, 0.0, 0.0)];
+        let mut t = 0.5;
+        for i in 0..n {
+            plan.push((t, at(i), 0.0));
+            t += if i + 1 == n { 2.0 } else { 2.2 };
+        }
+        // A wide turn at the top speed, then back down through each.
+        plan.push((t, at(n - 1), -24.0));
+        t += 2.5;
+        for i in (0..n - 1).rev() {
+            plan.push((t, at(i), 0.0));
+            t += 1.6;
+        }
+        plan.push((t, 0.0, 0.0));
+        plan
+    } else {
+        vec![
+            (0.0, 0.0, 0.0),
+            (1.0, walk, 0.0),
+            (3.5, walk, 30.0),
+            (6.5, trot, 0.0),
+            (8.5, trot, -36.0),
+            (11.0, trot, 0.0),
+            (12.5, 0.0, 0.0),
+            (13.5, 0.0, 60.0),
+            (16.5, 0.0, 0.0),
+        ]
+    };
+    let follow = if fast { 0.1 } else { 0.04 };
+    let length: f64 = if fast {
+        plan.last().map_or(18.0, |p| p.0 + 1.5)
+    } else {
+        18.0
+    };
+    let frames = (length / STEP) as usize;
     let (mut heading, mut speed, mut view) = (0.0f64, 0.0f64, 0.0f64);
     let only: Option<Vec<usize>> = std::env::var("GAIT_ONLY")
         .ok()
@@ -650,6 +741,7 @@ fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, hei
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1.0);
+    let side = std::env::var("GAIT_SIDE").is_ok();
     let mut cam = s.at(e);
     let h = withers as f64;
     for f in 0..frames {
@@ -664,7 +756,7 @@ fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, hei
             tr.translation += DVec3::new(-heading.sin(), 0.0, -heading.cos()) * speed * STEP;
         }
         s.app.update();
-        cam += (s.at(e) - cam) * 0.04;
+        cam += (s.at(e) - cam) * follow;
         // The camera swings round after the animal's turns, slowly, to stay off its right.
         view += (heading - view) * 0.012;
         // GAIT_ONLY=110,215: only those frames; GAIT_ZOOM=0.5: the camera that much nearer.
@@ -675,11 +767,18 @@ fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, hei
                 let (sin, cos) = view.sin_cos();
                 DVec3::new(v.x * cos + v.z * sin, v.y, -v.x * sin + v.z * cos)
             };
-            s.shoot(
-                &out.join(format!("gait_{:03}.png", f / 2)),
-                cam + turn(DVec3::new(0.9 * d, 0.6 * h + 0.4, 0.25 * d)),
-                cam + turn(DVec3::new(0.0, 0.5 * h, -0.2 * h)),
-            );
+            // GAIT_SIDE: square to the animal's right, at its own height, to judge legs.
+            let (eye, look) = if side {
+                let (sin, cos) = heading.sin_cos();
+                let at = s.at(e) + DVec3::new(0.0, 0.5 * h, 0.0);
+                (at + DVec3::new(cos, 0.0, -sin) * (1.6 * h + 0.6) * zoom, at)
+            } else {
+                (
+                    cam + turn(DVec3::new(0.9 * d, 0.6 * h + 0.4, 0.25 * d)),
+                    cam + turn(DVec3::new(0.0, 0.5 * h, -0.2 * h)),
+                )
+            };
+            s.shoot(&out.join(format!("gait_{:03}.png", f / 2)), eye, look);
         }
     }
 }

@@ -17,7 +17,7 @@
 //!
 //! [`facing`] turns the model to face −Z first: generators export animals facing +X or +Z.
 
-use engine_core::math::Vec3;
+use engine_core::math::{Vec2, Vec3};
 
 #[cfg(test)]
 use super::bind;
@@ -35,6 +35,8 @@ pub struct Landmarks {
     pub feet: [Vec3; 4],
     /// Each leg's centre, from the foot up to where it joins the trunk.
     pub legs: [Vec<Vec3>; 4],
+    /// Each leg's depth (front to back) at the top of its centre line.
+    pub leg_depth: [f32; 4],
     /// The top of the back just behind the front legs and just in front of the hind legs.
     pub withers: Vec3,
     pub croup: Vec3,
@@ -43,6 +45,10 @@ pub struct Landmarks {
     pub rear: Vec3,
     /// Where the tail leaves the rump (the rump's hind end when there is no tail).
     pub tail_root: Vec3,
+    /// Each hind leg's hock, on the leg's centre (left, right): the height where the leg's
+    /// front edge lies furthest back, between the cannon sloping one way below it and the
+    /// gaskin sloping the other above.
+    pub hocks: [Option<Vec3>; 2],
     /// Half the trunk's width midway between the legs.
     pub flank: f32,
     /// The body's centre line (x).
@@ -142,6 +148,9 @@ fn landmarks_in(s: &Solid, positions: &[Vec3]) -> Result<Landmarks, String> {
     let feet: [Vec3; 4] = [feet[0], feet[1], feet[2], feet[3]];
     // Each leg followed up until it joins another or the trunk.
     let mut legs: [Vec<Vec3>; 4] = std::array::from_fn(|i| vec![feet[i]]);
+    // Each leg's front edge (z) at each of its points after the foot.
+    let mut fronts: [Vec<f32>; 4] = std::array::from_fn(|_| vec![f32::NAN]);
+    let mut leg_depth = [0.0f32; 4];
     let mut open = [true; 4];
     let start_depth: [f32; 4] = std::array::from_fn(|_| 0.0);
     let mut depth = start_depth;
@@ -189,6 +198,8 @@ fn landmarks_in(s: &Solid, positions: &[Vec3]) -> Result<Landmarks, String> {
             }
             let c = p.centroid();
             legs[i].push(Vec3::new(c.x, y, c.z));
+            fronts[i].push(p.lo.z);
+            leg_depth[i] = d;
         }
     }
     let front_z = 0.5 * (feet[0].z + feet[1].z);
@@ -287,15 +298,32 @@ fn landmarks_in(s: &Solid, positions: &[Vec3]) -> Result<Landmarks, String> {
     } else {
         0.1 * length
     };
+    // The hocks: the front edge furthest back (smoothed over three rows) between 15% and
+    // half of the withers' height.
+    let tall = withers.y - ground;
+    let hocks: [Option<Vec3>; 2] = std::array::from_fn(|side| {
+        let (track, front) = (&legs[2 + side], &fronts[2 + side]);
+        (1..track.len().saturating_sub(1))
+            .filter(|&k| {
+                let y = track[k].y - ground;
+                y >= 0.15 * tall && y <= 0.5 * tall
+            })
+            .map(|k| (k, (front[k - 1] + front[k] + front[k + 1]) / 3.0))
+            .filter(|(_, z)| z.is_finite())
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(k, _)| track[k])
+    });
     Ok(Landmarks {
         ground,
         feet: feet.map(|f| Vec3::new(f.x, ground, f.z)),
         legs,
+        leg_depth,
         withers,
         croup,
         nose,
         rear,
         tail_root,
+        hocks,
         flank,
         centre,
     })
@@ -403,7 +431,81 @@ pub fn fit(template: &Skeleton, t: &Landmarks, m: &Landmarks) -> Vec<Vec3> {
             }
         }
     }
+    hocks_to_model(template, t, m, &warp, &mut out);
     out
+}
+
+/// A template hip joint higher than this share of the withers' height is taken down to
+/// [`HIP_HEIGHT`] on a model (a horse's hip joint sits about there, below the point of hip).
+const HIGH_HIP: f32 = 0.84;
+const HIP_HEIGHT: f32 = 0.68;
+
+/// A hip set high in the template (our deer's sits at the top of the rump, which suits the
+/// deer's own body) comes down to where a hip joint sits on a model, so its croup stays with
+/// the loin when the thigh swings far at the canter and gallop instead of tearing with it.
+/// The stifle and hock keep their places.
+fn lower_high_hips(template: &Skeleton, m: &Landmarks, out: &mut [Vec3]) {
+    let tall = m.withers.y - m.ground;
+    for side in ["l", "r"] {
+        let Some(hip) = template.index_of(&format!("hind_upper_{side}")) else {
+            continue;
+        };
+        if out[hip].y - m.ground > HIGH_HIP * tall {
+            out[hip].y = m.ground + HIP_HEIGHT * tall;
+        }
+    }
+}
+
+/// Moves each hind hock to the model's own (a horse's sits lower on the leg than a deer's):
+/// the hock goes where the model's leg shows it, give or take what the finder misses on the
+/// template, and the stifle keeps its place in the hip, stifle and hock triangle. Kinds
+/// whose own hock the finder misses (a bear's heel on the ground) keep the plain fit.
+fn hocks_to_model(
+    template: &Skeleton,
+    t: &Landmarks,
+    m: &Landmarks,
+    warp: &dyn Fn(Vec3) -> Vec3,
+    out: &mut [Vec3],
+) {
+    let ky = (m.withers.y - m.ground) / (t.withers.y - t.ground).max(1e-4);
+    let w = (t.withers.y - t.ground).max(1e-4);
+    for (side, sfx) in ["l", "r"].into_iter().enumerate() {
+        let bone = |part: &str| template.index_of(&format!("hind_{part}_{sfx}"));
+        let (Some(hip), Some(stifle), Some(hock)) = (bone("upper"), bone("lower"), bone("cannon"))
+        else {
+            continue;
+        };
+        let (Some(found_t), Some(found_m)) = (t.hocks[side], m.hocks[side]) else {
+            continue;
+        };
+        let rest = |b: usize| template.rest_model[b].t;
+        let miss = rest(hock).y - found_t.y;
+        if miss.abs() > 0.12 * w {
+            continue;
+        }
+        let y = found_m.y + miss * ky;
+        let (Some(c), Some(tc)) = (m.leg_at(2 + side, y), t.leg_at(2 + side, rest(hock).y)) else {
+            continue;
+        };
+        // As far off the leg's centre as the template's hock is off its own (a heel).
+        let off = warp(rest(hock)) - warp(tc);
+        let to = Vec3::new(c.x + off.x, y, c.z + off.z);
+        // The stifle: the template's hip-to-stifle offset in the frame of hip-to-hock (as
+        // warped, before the leg's centre line moved them: up by the trunk the centre line
+        // is the thigh's, which would put the stifle under the hip), side on (x is kept),
+        // turned and scaled to the new hip-to-hock.
+        let (h, s0) = (out[hip], out[stifle]);
+        let side_on = |v: Vec3| Vec2::new(v.z, v.y);
+        let (a, b) = (side_on(warp(rest(hock)) - warp(rest(hip))), side_on(to - h));
+        let s0w = warp(rest(stifle)) - warp(rest(hip));
+        if a.length() < 1e-4 || b.length() < 1e-4 {
+            continue;
+        }
+        let rot = Vec2::from_angle(b.to_angle() - a.to_angle()) * (b.length() / a.length());
+        let st = rot.rotate(side_on(s0w));
+        out[stifle] = Vec3::new(s0.x, h.y + st.y, h.z + st.x);
+        out[hock] = to;
+    }
 }
 
 /// A skeleton like `template` (bones, names, identity rotations) with its bones at `at`.
@@ -495,7 +597,8 @@ pub fn rig(
     let t = landmarks(template_body.0, template_body.1)?;
     let solid = Solid::new(&positions, &model.mesh.indices, cell_size(&positions));
     let m = landmarks_in(&solid, &positions)?;
-    let at = fit(template, &t, &m);
+    let mut at = fit(template, &t, &m);
+    lower_high_hips(template, &m, &mut at);
     let skeleton = skeleton_at(template, name, &at)?;
     let bones = segments(&skeleton, &m);
     let size = (m.rear.z - m.nose.z).max(m.withers.y - m.ground);
@@ -508,6 +611,7 @@ pub fn rig(
         &bones,
         &mut dense,
     );
+    keep_legs_off_belly(&model.mesh, &m, &skeleton, &bones, &mut dense);
     let weights = bind_finish(&model.mesh, &bones, size, dense);
     let mut mesh = std::mem::take(&mut model.mesh);
     mesh.joints = skeleton.names.iter().cloned().collect();
@@ -661,6 +765,84 @@ fn file_parts(
 /// changed in place; nothing changes for a model without bones of its own (or whose rig
 /// doesn't show four legs). Each vertex shares its weight among its file bones' parts
 /// ([`file_parts`]), and within each part the voxels choose the bones.
+/// Takes the legs' hold off the trunk between them: skin further in than a leg's inner
+/// edge (behind a foreleg, in front of a hind leg), above the leg's lower part, goes over
+/// to the trunk within a tenth of the withers' height. Without it the belly follows the
+/// upper legs, and folds into a hard ridge at the canter and gallop as they swing far.
+fn keep_legs_off_belly(
+    mesh: &crate::skin::SkinnedMesh,
+    m: &Landmarks,
+    skeleton: &Skeleton,
+    bones: &[(usize, Vec3, Vec3)],
+    w: &mut [f32],
+) {
+    let nb = bones.len();
+    if nb == 0 {
+        return;
+    }
+    let tall = (m.withers.y - m.ground).max(1e-4);
+    let part: Vec<usize> = bones
+        .iter()
+        .map(|b| part_of(&skeleton.names[b.0]))
+        .collect();
+    let trunk: Vec<usize> = (0..nb).filter(|&b| part[b] == 4).collect();
+    if trunk.is_empty() {
+        return;
+    }
+    let tops: [Option<Vec3>; 4] = std::array::from_fn(|l| m.legs[l].last().copied());
+    for (i, v) in mesh.vertices.iter().enumerate() {
+        let p = v.position;
+        let row = &mut w[i * nb..(i + 1) * nb];
+        let mut freed = 0.0;
+        for (leg, top) in tops.iter().enumerate() {
+            let Some(top) = top else { continue };
+            if p.y < top.y - 0.15 * tall {
+                continue;
+            }
+            let r = 0.5 * m.leg_depth[leg];
+            let into = if leg < 2 {
+                p.z - (top.z + r)
+            } else {
+                (top.z - r) - p.z
+            };
+            if into <= 0.0 {
+                continue;
+            }
+            let t = (into / (0.1 * tall)).min(1.0);
+            let keep = 1.0 - t * t * (3.0 - 2.0 * t);
+            for b in (0..nb).filter(|&b| part[b] == leg) {
+                freed += row[b] * (1.0 - keep);
+                row[b] *= keep;
+            }
+        }
+        if freed <= 0.0 {
+            continue;
+        }
+        let held: f32 = trunk.iter().map(|&b| row[b]).sum();
+        if held > 1e-6 {
+            for &b in &trunk {
+                row[b] += freed * row[b] / held;
+            }
+        } else {
+            // The nearest trunk bone takes it all.
+            let near = trunk
+                .iter()
+                .copied()
+                .min_by(|&a, &b| {
+                    let d = |k: usize| {
+                        let (_, h, e) = bones[k];
+                        let ab = e - h;
+                        let t = ((p - h).dot(ab) / ab.length_squared().max(1e-8)).clamp(0.0, 1.0);
+                        (h + ab * t).distance(p)
+                    };
+                    d(a).total_cmp(&d(b))
+                })
+                .expect("trunk bone");
+            row[near] += freed;
+        }
+    }
+}
+
 fn follow_file_weights(
     mesh: &crate::skin::SkinnedMesh,
     file: &Skeleton,
@@ -959,6 +1141,112 @@ mod tests {
         assert!(
             wrong * 100 < whole,
             "{wrong} of {whole} vertices left their leg or the trunk"
+        );
+    }
+
+    #[test]
+    fn a_hock_lower_on_the_leg_is_found_there() {
+        // The deer with its hind legs' lower part squashed: the hock comes down to 75% of
+        // its height (a horse's sits lower than a deer's), the leg above stretched to meet
+        // the thigh, which stays.
+        let kind = Wild::Deer;
+        let (s, p, idx) = body_of(kind);
+        let t = landmarks(&p, &idx).expect("template landmarks");
+        let w = t.withers.y - t.ground;
+        let hock = s.rest_model[s.index_of("hind_cannon_l").expect("hock")].t;
+        let h = hock.y - t.ground;
+        let k = 0.75;
+        let mid = 0.5 * (t.front_z() + t.hind_z());
+        let q: Vec<Vec3> = p
+            .iter()
+            .map(|v| {
+                let y = v.y - t.ground;
+                if v.z < mid || y >= 2.0 * h {
+                    return *v;
+                }
+                let y2 = if y < h {
+                    y * k
+                } else {
+                    y - (1.0 - k) * h * (2.0 * h - y) / h
+                };
+                Vec3::new(v.x, t.ground + y2, v.z)
+            })
+            .collect();
+        let m = landmarks(&q, &idx).expect("model landmarks");
+        let fitted = fit(&s, &t, &m);
+        for side in ["l", "r"] {
+            let b = s.index_of(&format!("hind_cannon_{side}")).expect("hock");
+            let got = fitted[b].y - m.ground;
+            let want = k * h;
+            assert!(
+                (got - want).abs() < 0.05 * w,
+                "{side} hock fitted {got:.3} above the ground, the squashed leg's at {want:.3} (was {h:.3})"
+            );
+            // The stifle stays ahead of the hip and the hock (the leg bends forward there).
+            let st = fitted[s.index_of(&format!("hind_lower_{side}")).expect("stifle")];
+            let hip = fitted[s.index_of(&format!("hind_upper_{side}")).expect("hip")];
+            assert!(
+                st.z < hip.z && st.z < fitted[b].z,
+                "{side} stifle {st:.3?} not forward"
+            );
+        }
+    }
+
+    #[test]
+    fn the_belly_between_the_legs_stays_with_the_trunk() {
+        // The deer's body with no bones of its own, rigged: skin under the trunk between the
+        // fore and hind legs moves with the trunk, not with the legs.
+        let kind = Wild::Deer;
+        let (s, p, idx) = body_of(kind);
+        let look = wild::Look::of(kind, kind.name(), 1.0, 7);
+        let mut mesh = wild::mesh(kind, 1.0, look);
+        mesh.joints.clear();
+        mesh.inverse_bind.clear();
+        let mut model = ImportedModel {
+            skeleton: Skeleton::from_parts("file", Vec::new(), Vec::new(), Vec::new(), None),
+            mesh,
+            materials: Vec::new(),
+            images: Vec::new(),
+            clips: Vec::new(),
+            clip_info: Vec::new(),
+            unit_scale: 1.0,
+        };
+        let m = rig(&mut model, &s, (&p, &idx), "deer_bare").expect("rigged");
+        // From a tenth of the withers' height behind the forelegs' back edges to as far in
+        // front of the hind legs' front edges, up to just above where the legs join.
+        let w = m.withers.y - m.ground;
+        let edge = |l: usize, sign: f32| {
+            let top = m.legs[l].last().expect("leg top");
+            top.z + sign * 0.5 * m.leg_depth[l]
+        };
+        let front = edge(0, 1.0).max(edge(1, 1.0)) + 0.1 * w;
+        let hind = edge(2, -1.0).min(edge(3, -1.0)) - 0.1 * w;
+        let tops: Vec<f32> = m
+            .legs
+            .iter()
+            .filter_map(|l| l.last().map(|p| p.y))
+            .collect();
+        let top = tops.iter().copied().fold(f32::MIN, f32::max);
+        let mut n = 0;
+        let mut worst = 0.0f32;
+        for v in &model.mesh.vertices {
+            let p = v.position;
+            if p.z < front || p.z > hind || p.y > top + 0.08 * w {
+                continue;
+            }
+            let legs: f32 = (0..4)
+                .filter(|&k| v.weights[k] > 0.0)
+                .filter(|&k| leg_of(&model.skeleton.names[v.joints[k] as usize]).is_some())
+                .map(|k| v.weights[k])
+                .sum();
+            n += 1;
+            worst = worst.max(legs);
+        }
+        assert!(n > 50, "{n} belly vertices");
+        assert!(
+            worst < 0.1,
+            "a belly vertex is {:.0}% on a leg",
+            worst * 100.0
         );
     }
 
