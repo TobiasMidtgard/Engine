@@ -69,7 +69,7 @@ impl Landmarks {
     }
 
     /// The top and bottom of the [`Self::spine`] at `z` (the nearest end's beyond it).
-    fn spine_at(&self, z: f32) -> Option<(f32, f32)> {
+    pub fn spine_at(&self, z: f32) -> Option<(f32, f32)> {
         let t = &self.spine;
         let (first, last) = (t.first()?, t.last()?);
         if z <= first.0 {
@@ -924,17 +924,14 @@ fn keep_legs_off_belly(
         let mut freed = 0.0;
         for (leg, top) in tops.iter().enumerate() {
             let Some(top) = top else { continue };
-            // Over the hip: the trunk's from a little below the joint. Behind it, down to
-            // the gaskin: half the trunk's (the hamstrings run from the pelvis), so the
-            // buttock doesn't swing round with the thigh as one block.
+            // Over the hip: the trunk's from a little below the joint. Behind it: mostly the
+            // trunk's at the point of the buttock, less on down to the gaskin (the hamstrings
+            // run from the pelvis and stretch as the leg reaches), so the buttock doesn't
+            // swing round with the thigh as one block.
             let croup = hips[leg].map_or(1.0, |hip| {
                 let over = 1.0 - smooth((p.y - hip.y + 0.04 * tall) / (0.16 * tall));
-                let behind = if p.y > hip.y - 0.3 * tall {
-                    let fade = smooth((p.y - (hip.y - 0.3 * tall)) / (0.1 * tall));
-                    1.0 - 0.5 * fade * smooth((p.z - hip.z) / (0.15 * tall))
-                } else {
-                    1.0
-                };
+                let high = smooth((p.y - (hip.y - 0.36 * tall)) / (0.32 * tall));
+                let behind = 1.0 - 0.8 * high * smooth((p.z - hip.z) / (0.15 * tall));
                 over.min(behind)
             });
             let r = 0.5 * m.leg_depth[leg];

@@ -208,7 +208,13 @@ compresses and stretches.
   same autorig onto the horse's own skeleton (`horse_model::from_generated_horse`), so it
   walks, trots, canters and gallops with the horse's gait, hooves and timing, sized to
   `HorseModel::scale` times the paddock file's 1.9 m (or the request's height); it keeps its
-  own surfaces (no repaint, mane cards or fur coat). `generated_shots` renders them (`animals`, `animal_probe`, `animal_dump`,
+  own surfaces (no repaint or fur coat) and grows the paddock horse's mane, forelock and
+  tail hair: the crest follows the top of the model's neck, the hair drapes on skin sampled
+  across its triangles (a generator's few big triangles would let it fall through), and the
+  tail's bones are hung as the paddock horse's, clear of the rump (the model's own sculpted
+  tail rides the dock). Normals that point into the body, as some exporters write them, are
+  turned out on import. Behind each hip the buttock is mostly the trunk's, so it stretches
+  rather than rolling round with the thigh at full reach. `generated_shots` renders them (`animals`, `animal_probe`, `animal_dump`,
   `animal_film`, and `animal_gaits`: one animal walking, trotting and turning, or with
   `GAIT_COURSE=fast` up through every gait to the gallop and back; `GAIT_SIDE` films it
   side on).

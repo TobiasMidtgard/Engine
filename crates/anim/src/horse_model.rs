@@ -516,7 +516,7 @@ pub fn from_rigged_horse(
             .collect(),
         0.06 * s,
     );
-    let hair = grow_hair(&fitted, &logic, &skin);
+    let hair = grow_hair(&fitted, &logic, &skin, 1.0, false);
     append_surface(&mut mesh, hair, hair_surface);
     images.push(hair_card_image(HAIR_CUTOFF));
     materials.push(ImportedMaterial {
@@ -1396,7 +1396,16 @@ impl Cards {
 
 /// The mane along the crest (falling to the horse's right, a few locks to the left), the
 /// forelock over the forehead, and the tail hanging from the dock to below the hocks.
-fn grow_hair(f: &Fitted, logic: &Skeleton, skin: &Skin) -> (Vec<SkinVertex>, Vec<u32>) {
+/// `mane`: the mane's length as a multiple of the paddock horse's. `generated`: the tail's
+/// hair falls only back and sideways, never forward into the thighs (a generated model's
+/// buttocks can stand out behind the tail's root).
+fn grow_hair(
+    f: &Fitted,
+    logic: &Skeleton,
+    skin: &Skin,
+    mane: f32,
+    generated: bool,
+) -> (Vec<SkinVertex>, Vec<u32>) {
     let s = f.s;
     let b = |n: &str| logic.index_of(n).unwrap_or(0);
     let n = logic.names.len();
@@ -1438,8 +1447,10 @@ fn grow_hair(f: &Fitted, logic: &Skeleton, skin: &Skin) -> (Vec<SkinVertex>, Vec
                 (dorsal * 0.7 + lateral * (0.6 + 0.1 * layer as f32) - axis * 0.12).normalize();
             let fall = (Vec3::NEG_Y + lateral * 0.12 - axis * 0.12).normalize();
             let profile = (std::f32::consts::PI * t.powf(0.8)).sin();
-            let length =
-                s * (0.15 + 0.2 * profile) * (0.75 + 0.12 * layer as f32 + rng.range(0.0, 0.25));
+            let length = mane
+                * s
+                * (0.15 + 0.2 * profile)
+                * (0.75 + 0.12 * layer as f32 + rng.range(0.0, 0.25));
             // Each layer lies on the one under it, so the mane has body.
             let lift = (0.01 + 0.012 * layer as f32) * s;
             let points = strand(
@@ -1515,6 +1526,11 @@ fn grow_hair(f: &Fitted, logic: &Skeleton, skin: &Skin) -> (Vec<SkinVertex>, Vec
             let radial = Vec3::X * angle.cos() + across * angle.sin();
             let root = center + radial * 0.035 * s;
             let flat = radial.with_y(0.0).normalize_or(Vec3::Z);
+            let flat = if generated {
+                flat.with_z(flat.z.max(0.0))
+            } else {
+                flat
+            };
             let start = (radial * 0.5 + along * 0.5 + Vec3::Z * 0.25).normalize();
             let fall = (Vec3::NEG_Y + Vec3::Z * 0.06 + flat * rng.range(0.1, 0.22)).normalize();
             let tip = f.tail[4].y + rng.range(-0.06, 0.05) * s;
@@ -1770,19 +1786,31 @@ fn has_bones(file: &Skeleton, bones: &QuadrupedBones) -> bool {
 pub fn from_generated_horse(path: &str, withers: f32) -> Result<HorseCharacter, String> {
     let (template, body) = horse_template(withers)?;
     let body_at: Vec<Vec3> = body.vertices.iter().map(|v| v.position).collect();
-    let (model, _) = crate::animal_model::fit_model(
+    let (model, landmarks) = crate::animal_model::fit_model(
         path,
         &template,
         (&body_at, &body.indices),
         horse::SKELETON,
     )?;
-    horse_character(model, withers / template_withers()?)
+    horse_character(model, &landmarks, withers / template_withers()?)
 }
 
 /// A model rigged with the horse skeleton (at `s` times the procedural horse's size) as a
 /// horse: the horse's gait with hooves and steps sized to it, and its tail springs.
-fn horse_character(model: ImportedModel, s: f32) -> Result<HorseCharacter, String> {
-    let logic = model.skeleton;
+fn horse_character(
+    model: ImportedModel,
+    m: &crate::autorig::quadruped::Landmarks,
+    s: f32,
+) -> Result<HorseCharacter, String> {
+    let ImportedModel {
+        skeleton: mut logic,
+        mut mesh,
+        mut materials,
+        mut images,
+        ..
+    } = model;
+    hang_tail(&mut logic, &mut mesh, s)?;
+    let fitted = fitted_on(&logic, &mesh, m, s);
     let mut gait = horse::gait();
     for leg in &mut gait.legs {
         if let Some(hoof) = leg.bones.last().and_then(|b| logic.index_of(b)) {
@@ -1792,25 +1820,294 @@ fn horse_character(model: ImportedModel, s: f32) -> Result<HorseCharacter, Strin
     }
     gait.step_height *= s;
     gait.step_height_per_speed *= s;
-    let tip = ["tail_3", "tail_4"].map(|b| logic.index_of(b).map(|i| logic.rest_model[i].t));
     let tail = SpringChainDef {
-        tip_length: match tip {
-            [Some(a), Some(b)] => a.distance(b).max(0.05 * s),
-            _ => horse::tail().tip_length * s,
-        },
+        tip_length: fitted.tail[4].distance(fitted.tail[3]),
         ..horse::tail()
     };
-    let cards_from = model.mesh.indices.len() as u32;
+    // Mane, forelock and tail as hair cards, in the colour of the model's own crest.
+    let mane = mane_color(&mesh, &materials, &images, &fitted);
+    let cards_from = mesh.indices.len() as u32;
+    let skin = Skin::new(skin_samples(&mesh, 0.02 * s), 0.06 * s);
+    // A longer mane than the paddock horse's pulled one: a generated horse is most often
+    // a draft or wild type, its mane full.
+    let hair = grow_hair(&fitted, &logic, &skin, GENERATED_MANE, true);
+    let hair_surface = materials.len().max(1);
+    if materials.is_empty() {
+        materials.push(ImportedMaterial {
+            name: "body".into(),
+            base_color: [0.4, 0.25, 0.15, 1.0],
+            base_color_texture: None,
+            normal_texture: None,
+            metallic_roughness_texture: None,
+            roughness: 0.7,
+            metallic: 0.0,
+            alpha_cutoff: None,
+            double_sided: false,
+        });
+    }
+    append_surface(&mut mesh, hair, hair_surface);
+    images.push(hair_card_image(HAIR_CUTOFF));
+    materials.push(ImportedMaterial {
+        name: "mane and tail".into(),
+        base_color: mane.extend(1.0).to_array(),
+        base_color_texture: Some(images.len() - 1),
+        normal_texture: None,
+        metallic_roughness_texture: None,
+        roughness: 0.45,
+        metallic: 0.0,
+        alpha_cutoff: Some(HAIR_CUTOFF),
+        double_sided: true,
+    });
     Ok(HorseCharacter {
         logic,
-        mesh: model.mesh,
-        materials: model.materials,
-        images: model.images,
+        mesh,
+        materials,
+        images,
         gait,
         tail,
         coat: None,
         cards_from,
     })
+}
+
+/// Points on the mesh's surface no further apart than about `spacing` (with their
+/// normals), for the hair to rest on: a generator's mesh can have large triangles the hair
+/// would fall through between vertices.
+fn skin_samples(mesh: &SkinnedMesh, spacing: f32) -> Vec<(Vec3, Vec3)> {
+    skin_samples_where(mesh, spacing, |_| true)
+}
+
+/// [`skin_samples`] of the vertices `keep` takes and the triangles all of whose corners it
+/// takes.
+fn skin_samples_where(
+    mesh: &SkinnedMesh,
+    spacing: f32,
+    keep: impl Fn(&SkinVertex) -> bool,
+) -> Vec<(Vec3, Vec3)> {
+    let mut out: Vec<(Vec3, Vec3)> = mesh
+        .vertices
+        .iter()
+        .filter(|v| keep(v))
+        .map(|v| (v.position, v.normal))
+        .collect();
+    for t in mesh.indices.as_chunks::<3>().0 {
+        if !t.iter().all(|&i| keep(&mesh.vertices[i as usize])) {
+            continue;
+        }
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| &mesh.vertices[i as usize]);
+        let longest = a
+            .position
+            .distance(b.position)
+            .max(b.position.distance(c.position))
+            .max(c.position.distance(a.position));
+        let n = (longest / spacing.max(1e-4)).ceil().min(24.0) as usize;
+        if n < 2 {
+            continue;
+        }
+        for i in 0..=n {
+            for j in 0..=n - i {
+                let (u, v) = (i as f32 / n as f32, j as f32 / n as f32);
+                let w = 1.0 - u - v;
+                let p = a.position * w + b.position * u + c.position * v;
+                let normal = (a.normal * w + b.normal * u + c.normal * v).normalize_or(Vec3::Y);
+                out.push((p, normal));
+            }
+        }
+    }
+    out
+}
+
+/// A generated horse's tail as a horse's hangs: the dock from the fitted root, curving down
+/// to below the hocks, where a generator's tail is most often a stub or a solid lump the
+/// fit can't follow (the hair cards then hang from these bones). The model's own tail skin
+/// moves with the dock.
+fn hang_tail(logic: &mut Skeleton, mesh: &mut SkinnedMesh, s: f32) -> Result<(), String> {
+    let bones = ["tail_1", "tail_2", "tail_3", "tail_4"].map(|b| logic.index_of(b));
+    let [Some(root), Some(t2), Some(t3), Some(t4)] = bones else {
+        return Ok(());
+    };
+    let mut rest = logic.rest.clone();
+    // The same lie as the paddock horse's tail (see `from_rigged_horse`), kept clear of the
+    // rump and the buttocks behind it (on some models the rump ends further back than the
+    // tail root was found).
+    let steps = [
+        Vec3::new(0.0, -0.09, 0.07),
+        Vec3::new(0.0, -0.24, 0.05),
+        Vec3::new(0.0, -0.26, 0.02),
+    ];
+    // The body only: a model's own sculpted tail (skinned to the tail bones) is what the
+    // hair hangs round, not skin to keep clear of.
+    let tail = [root, t2, t3, t4].map(|b| b as u16);
+    let on_body = |v: &SkinVertex| {
+        let k = (0..4).fold(0, |b, k| if v.weights[k] > v.weights[b] { k } else { b });
+        !tail.contains(&v.joints[k])
+    };
+    let back: Vec<Vec3> = skin_samples_where(mesh, 0.02 * s, on_body)
+        .into_iter()
+        .map(|(p, _)| p)
+        .filter(|p| p.x.abs() < 0.08 * s)
+        .collect();
+    // The rearmost skin between two heights.
+    let rear = |hi: f32, lo: f32| {
+        back.iter()
+            .filter(|p| p.y <= hi + 0.03 * s && p.y >= lo - 0.03 * s)
+            .map(|p| p.z)
+            .fold(f32::MIN, f32::max)
+    };
+    let mut at = [logic.rest_model[root].t; 4];
+    for k in 1..4 {
+        at[k] = at[k - 1] + steps[k - 1] * s;
+    }
+    // Each joint clear of the skin down to the next one (the hair hangs past it).
+    let clear = 0.05 * s;
+    let below: Vec<f32> = (0..4)
+        .map(|k| at.get(k + 1).map_or(at[k].y - 0.2 * s, |q| q.y))
+        .collect();
+    for (p, lo) in at.iter_mut().zip(below) {
+        p.z = p.z.max(rear(p.y, lo) + clear);
+    }
+    rest[root].t.z += at[0].z - logic.rest_model[root].t.z;
+    for (k, b) in [t2, t3, t4].into_iter().enumerate() {
+        rest[b].t = at[k + 1] - at[k];
+        rest[b].r = Quat::IDENTITY;
+    }
+    let fresh = Skeleton::from_parts(
+        &logic.name,
+        logic.names.to_vec(),
+        logic.parents.to_vec(),
+        rest,
+        None,
+    );
+    // The model's tail rides on the dock.
+    let root = root as u16;
+    let moved = [t2, t3, t4].map(|b| b as u16);
+    for v in &mut mesh.vertices {
+        let mut acc: Vec<(u16, f32)> = Vec::with_capacity(4);
+        for k in 0..4 {
+            let (j, w) = (v.joints[k], v.weights[k]);
+            let j = if moved.contains(&j) { root } else { j };
+            match acc.iter_mut().find(|(a, _)| *a == j) {
+                Some(e) => e.1 += w,
+                None => acc.push((j, w)),
+            }
+        }
+        (v.joints, v.weights) = top4(acc.into_iter());
+    }
+    mesh.inverse_bind = fresh.inverse_bind.clone();
+    *logic = fresh;
+    Ok(())
+}
+
+/// Where the hair goes on a horse rigged by the auto-rig: the neck from its bones, the crest
+/// along the top of the neck down its middle (`m`'s spine: a model's vertices can be too
+/// sparse there to follow), the forelock at the top of the poll, the tail from its (hung)
+/// bones.
+fn fitted_on(
+    logic: &Skeleton,
+    mesh: &SkinnedMesh,
+    m: &crate::autorig::quadruped::Landmarks,
+    s: f32,
+) -> Fitted {
+    let at = |n: &str| {
+        logic
+            .index_of(n)
+            .map_or(Vec3::ZERO, |b| logic.rest_model[b].t)
+    };
+    let neck = [at("neck_1"), at("neck_2"), at("neck_3"), at("head")].map(|p| p.with_x(0.0));
+    let tail_bones = [at("tail_1"), at("tail_2"), at("tail_3"), at("tail_4")];
+    let tip = tail_bones[3] + Vec3::new(0.0, -0.24, 0.0) * s;
+    let tail = [
+        tail_bones[0],
+        tail_bones[1],
+        tail_bones[2],
+        tail_bones[3],
+        tip,
+    ];
+    let dominant = |v: &SkinVertex| {
+        let k = (0..4)
+            .max_by(|a, b| v.weights[*a].total_cmp(&v.weights[*b]))
+            .unwrap_or(0);
+        logic
+            .names
+            .get(v.joints[k] as usize)
+            .map_or("", String::as_str)
+    };
+    let head_points: Vec<Vec3> = mesh
+        .vertices
+        .iter()
+        .filter(|v| dominant(v) == "head")
+        .map(|v| v.position)
+        .collect();
+    let (withers, poll) = (neck[0], neck[3]);
+    let mut crest: Vec<Vec3> = (0..25)
+        .map(|i| {
+            let p = withers.lerp(poll, i as f32 / 24.0);
+            m.spine_at(p.z)
+                .map_or(p + Vec3::Y * 0.1 * s, |(top, _)| Vec3::new(0.0, top, p.z))
+        })
+        .collect();
+    for _ in 0..2 {
+        let prev = crest.clone();
+        for i in 1..crest.len() - 1 {
+            crest[i] = (prev[i - 1] + prev[i] * 2.0 + prev[i + 1]) / 4.0;
+        }
+    }
+    let muzzle = centroid(&head_points).unwrap_or(poll + Vec3::new(0.0, -0.3, -0.3) * s);
+    // The forelock just in front of the head bone, on the top of the head's middle (the
+    // ears stand off it).
+    let ahead = poll.z - 0.08 * s;
+    let forelock = m
+        .spine_at(ahead)
+        .map_or(poll + Vec3::Y * 0.05 * s, |(top, _)| {
+            Vec3::new(0.0, top, ahead)
+        });
+    Fitted {
+        s,
+        body: at("body"),
+        neck,
+        tail,
+        muzzle,
+        crest,
+        forelock,
+        legs: Vec::new(),
+    }
+}
+
+/// The mane's colour: the model's own skin along the crest, darker (so it reads as hair).
+fn mane_color(
+    mesh: &SkinnedMesh,
+    materials: &[ImportedMaterial],
+    images: &[Image],
+    f: &Fitted,
+) -> Vec3 {
+    let srgb = |c: u8| (c as f32 / 255.0).powf(2.2);
+    let surfaces = vertex_surfaces(mesh);
+    let near_crest = |p: Vec3| f.crest.iter().any(|c| c.distance(p) < 0.05 * f.s);
+    let mut sum = Vec3::ZERO;
+    let mut n = 0.0;
+    for (v, surface) in mesh.vertices.iter().zip(&surfaces) {
+        if !near_crest(v.position) {
+            continue;
+        }
+        let material = materials.get(*surface);
+        let base = material.map_or(Vec3::ONE, |m| Vec3::from_slice(&m.base_color[..3]));
+        let texel = material
+            .and_then(|m| m.base_color_texture)
+            .and_then(|t| images.get(t))
+            .filter(|img| img.width > 0 && img.height > 0 && !img.data.is_empty())
+            .map_or(Vec3::ONE, |img| {
+                let x = (v.uv.x.rem_euclid(1.0) * img.width as f32) as u32;
+                let y = (v.uv.y.rem_euclid(1.0) * img.height as f32) as u32;
+                let px = img.pixel(x, y);
+                Vec3::new(srgb(px[0]), srgb(px[1]), srgb(px[2]))
+            });
+        sum += texel * base;
+        n += 1.0;
+    }
+    if n < 1.0 {
+        return horse::Coat::Chestnut.mane();
+    }
+    sum / n * 0.5
 }
 
 /// Withers height of the procedural horse as the quadruped autorig finds it.
@@ -1825,6 +2122,9 @@ fn template_withers() -> Result<f32, String> {
         })
         .clone()
 }
+
+/// A generated horse's mane length as a multiple of the paddock horse's.
+const GENERATED_MANE: f32 = 1.7;
 
 /// Hip joint height of a generated horse's rig, as a share of its withers' height.
 const GENERATED_HIP: f32 = 0.68;
@@ -2249,12 +2549,17 @@ mod tests {
         };
         let m = crate::autorig::quadruped::rig(&mut model, &template, (&at, &body.indices), "t")
             .expect("rigged");
-        let c =
-            horse_character(model, withers / template_withers().expect("withers")).expect("horse");
+        let c = horse_character(model, &m, withers / template_withers().expect("withers"))
+            .expect("horse");
         let w = m.withers.y - m.ground;
         // On its own body the fit finds the horse's joints again: hooves, hocks, the neck
-        // and the head (held where its length from the nose puts it).
-        for name in template.names.iter() {
+        // and the head (held where its length from the nose puts it). The tail below the
+        // dock is hung as the paddock horse's.
+        for name in template
+            .names
+            .iter()
+            .filter(|n| !["tail_2", "tail_3", "tail_4"].contains(&n.as_str()))
+        {
             let want = template.rest_model[template.bone(name)].t;
             let got = c.logic.rest_model[c.logic.bone(name)].t;
             assert!(
@@ -2290,6 +2595,14 @@ mod tests {
             assert!(legs < 0.01, "croup at {:?} {legs} on the thigh", v.position);
         }
         assert!(n > 50, "{n} croup vertices");
+        // Mane, forelock and tail hair, on their own surface.
+        assert!(c.mesh.indices.len() as u32 > c.cards_from + 3000);
+        assert_eq!(c.mesh.submeshes.last().map(|m| m.surface), Some(1));
+        assert_eq!(c.materials.len(), 2);
+        // The tail hangs to below the hocks.
+        let tip = c.logic.rest_model[c.logic.bone("tail_4")].t;
+        let hock = c.logic.rest_model[c.logic.bone("hind_cannon_l")].t;
+        assert!(tip.y < hock.y + 0.3 * w, "tail end {tip:?}, hock {hock:?}");
     }
 
     #[test]

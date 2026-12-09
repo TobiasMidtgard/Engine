@@ -132,10 +132,35 @@ pub fn fit_model(
         model = import(glb_yaw + turn, Some(tall * k))?;
         autorig::stand_on_ground(&mut model);
     }
+    turn_normals_out(&mut model.mesh);
     let name = format!("{prefix}.{stem}");
     let landmarks =
         quadruped::rig(&mut model, template, body, &name).map_err(|e| format!("{path}: {e}"))?;
     Ok((model, landmarks))
+}
+
+/// Vertex normals that point into the body (against their triangles' winding, as some
+/// remeshing tools write them) turned out: they light the model from inside and let hair
+/// laid on the skin sink into it.
+pub(crate) fn turn_normals_out(mesh: &mut SkinnedMesh) {
+    let mut faces = vec![Vec3::ZERO; mesh.vertices.len()];
+    for t in mesh.indices.as_chunks::<3>().0 {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| i as usize);
+        let (pa, pb, pc) = (
+            mesh.vertices[a].position,
+            mesh.vertices[b].position,
+            mesh.vertices[c].position,
+        );
+        let n = (pb - pa).cross(pc - pa);
+        for k in [a, b, c] {
+            faces[k] += n;
+        }
+    }
+    for (v, f) in mesh.vertices.iter_mut().zip(faces) {
+        if v.normal.dot(f) < 0.0 {
+            v.normal = -v.normal;
+        }
+    }
 }
 
 /// A loaded animal model, shared by every animal wearing it.
@@ -322,4 +347,31 @@ pub(crate) fn load_animal_models(
 /// Wait until every requested [`AnimalModel`] is loaded and worn (tests, offline renders).
 pub fn finish_loading(world: &mut World) {
     update_models(world, true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::skin::SkinVertex;
+
+    #[test]
+    fn normals_pointing_into_the_body_are_turned_out() {
+        let at = |p: Vec3, n: Vec3| SkinVertex {
+            position: p,
+            normal: n,
+            ..Default::default()
+        };
+        // One counter-clockwise triangle facing +Z: one normal points in, one out.
+        let mut mesh = SkinnedMesh {
+            vertices: vec![
+                at(Vec3::ZERO, -Vec3::Z),
+                at(Vec3::X, Vec3::Z),
+                at(Vec3::Y, -Vec3::Z),
+            ],
+            indices: vec![0, 1, 2],
+            ..Default::default()
+        };
+        turn_normals_out(&mut mesh);
+        assert!(mesh.vertices.iter().all(|v| v.normal == Vec3::Z));
+    }
 }
