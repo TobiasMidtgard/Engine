@@ -419,6 +419,12 @@ fn variants() -> Vec<Variant> {
             json!({"trial_cuts_more": {"clear": 8192}}),
             "the meshes' material step works out the vertices of every instance the depth step drew (`trial_cut_more::MESHES_SEEN_ONLY` off), where it skips those the depth step left with no pixel in view: in the forest 62% of its triangles on lavapipe. Read pass `prepass` (`prepass: meshes stored` with the profiler) against the baseline: what the marks save net of their pass over the picture (`meshes seen`), the same picture; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
+        v(
+            "no_clusters_rest",
+            r,
+            json!({"trial_cuts_more": {"clear": 16384}}),
+            "every clustered caster (virtual geometry: rocks, cliffs, dense buildings) is culled and drawn into every shadow map every frame, the tiles under it put back first (`trial_cut_more::CLUSTERS_REST` off), where the still ones rest in the maps' static images. Read the shadow passes (`shadows`, `shadows: meshes` with the profiler) and `cluster culling` against the baseline, the same picture; under `--old-way` the bit is already 0 and the row is the baseline",
+        ),
         // Foliage's wild flora along the roads (e2783c75): what it costs where it grows. Changing
         // `WildFlora` drops and regrows every plant, so read these with `--settle 8` or more.
         v(

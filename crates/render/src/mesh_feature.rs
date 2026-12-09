@@ -74,7 +74,7 @@ use crate::texture::Image;
 use crate::virtual_geometry::{
     BuildCache, BuildJob, ClusterInstance, ClusterRenderer, DisplacedJob, Displacement,
     DisplacementSource, FAR_SHADOW_CLUSTERS, HeightField, HeightImage, MaterialHeightField,
-    SMALL_BUILD_TRIANGLES, StableHasher,
+    SHADOW_MOVING, SHADOW_STILL, SMALL_BUILD_TRIANGLES, StableHasher, with_shadow_mode,
 };
 use crate::virtual_texture::system::{
     ShaderFeatures, VirtualTextureSystem, feedback_writes, mesh_shadow_source, mesh_source,
@@ -900,6 +900,102 @@ fn static_redraw(view: &ViewData, map: usize) -> bool {
         c => view.cascades.static_redraw[c],
     }
 }
+
+/// What a shadow map takes this frame, as the shadow lists decide it for instanced casters,
+/// for the clustered ones (`cluster_shadow_modes`).
+#[derive(Clone, Copy)]
+struct MapPlan {
+    texel: f32,
+    redraw: bool,
+    /// Casters still since the image last took casters in join it this frame.
+    join: bool,
+    /// The frame the image holds the casters still by (this frame when it is drawn again).
+    image: u64,
+    tiles: crate::shadows::TileProjection,
+}
+
+/// This frame's plan of each shadow map that is on (`None`: off), for clustered casters.
+fn map_plans(
+    view: &ViewData,
+    frame: u64,
+    image_frame: &[u64; SHADOW_MAPS],
+) -> [Option<MapPlan>; SHADOW_MAPS] {
+    let cascades = if view.sun_shadows {
+        (view.cascades.count as usize).min(MAX_CASCADES)
+    } else {
+        0
+    };
+    std::array::from_fn(|c| {
+        let on = match c {
+            SKY_OCCLUSION_VIEW => view.sky_occlusion.enabled,
+            FAR_SHADOW_MAP => view.sun_shadows && view.far_shadow.enabled,
+            c => c < cascades,
+        };
+        if !on {
+            return None;
+        }
+        let redraw = static_redraw(view, c);
+        Some(MapPlan {
+            texel: map_texel(view, c),
+            redraw,
+            join: !redraw && !view.extra_view,
+            image: if redraw { frame } else { image_frame[c] },
+            tiles: crate::shadows::TileProjection::of(view, c)?,
+        })
+    })
+}
+
+/// Where a clustered caster goes in each shadow map (`ClusterInstance::shadow_modes`), by the
+/// rules the shadow lists follow for instanced casters: still since the map's static image
+/// last took casters in, it is in the image (left out, unless the image is drawn again); still
+/// since this frame, it joins the image (counted in `joins`); otherwise it is drawn with the
+/// moving casters every frame. `since`: the frame from which it may rest (`u64::MAX`: never);
+/// `(center, radius)`: its camera-relative sphere with its reach.
+fn cluster_shadow_modes(
+    view: &ViewData,
+    plans: &[Option<MapPlan>; SHADOW_MAPS],
+    frame: u64,
+    since: u64,
+    sways: bool,
+    (center, radius): (Vec3, f32),
+    joins: &mut [(u32, ShadowTiles); SHADOW_MAPS],
+) -> u16 {
+    let mut modes = 0;
+    for (c, plan) in plans.iter().enumerate() {
+        let Some(plan) = plan else { continue };
+        let can_rest = !(sways && crate::shadows::sway_moves(plan.texel));
+        let in_image = can_rest && since <= plan.image;
+        if in_image && !plan.redraw {
+            continue;
+        }
+        let joins_now = plan.join && can_rest && since <= frame;
+        let in_image = in_image || joins_now;
+        let inside = if in_image {
+            map_holds(view, c, center, radius)
+        } else {
+            map_shades(view, c, center, radius)
+        };
+        if !inside {
+            continue;
+        }
+        if !in_image && c == FAR_SHADOW_MAP && radius < FAR_MOVING_CASTER_TEXELS * plan.texel {
+            continue;
+        }
+        let mode = if in_image {
+            if !plan.redraw {
+                joins[c].0 += 1;
+                joins[c].1.add_projected(&plan.tiles, center, radius);
+            }
+            SHADOW_STILL
+        } else {
+            SHADOW_MOVING
+        };
+        // Shadow views are numbered as the maps (`FAR_SHADOW_CLUSTERS == FAR_SHADOW_MAP`).
+        modes = with_shadow_mode(modes, c, mode);
+    }
+    modes
+}
+const _: () = assert!(FAR_SHADOW_CLUSTERS == FAR_SHADOW_MAP);
 
 /// Whether a slot may take the cluster path (virtual geometry): opaque or alpha-masked, still
 /// or swaying. Not while it dithers out (`DitherFade`): the instanced path draws the dither.
@@ -1728,6 +1824,9 @@ pub struct MeshFeature {
     outlines: HashMap<u64, [u32; 3]>,
     /// Casters and triangles that joined each map's static image this frame.
     joined: [(u32, u64); SHADOW_MAPS],
+    /// Clustered casters that join each map's static image this frame, and their tiles
+    /// (`cluster_shadow_modes`), added to `joined` and `shadow_join_tiles` with the lists.
+    cluster_joins: [(u32, ShadowTiles); SHADOW_MAPS],
     /// Triangles in each map's static image when it was last drawn (for the report).
     static_triangles: [u64; SHADOW_MAPS],
     /// Slots changed or dropped since the main view last checked them against the static
@@ -1849,6 +1948,9 @@ pub(crate) const SPAWN_STILL_FRAMES: u64 = 2;
 /// Radius (far map texels) from which a caster that isn't still is drawn into the far map every
 /// frame; smaller ones (down to `FarShadowView::min_caster_radius`) cast from its static image.
 const FAR_MOVING_CASTER_TEXELS: f32 = 2.0;
+/// Marks a slot's `Hot::mesh_version` when its bounds are the cluster path's (`mesh.version`
+/// with this bit flipped), so the instanced path computes its own.
+const CLUSTER_BOUNDS: u64 = 1 << 63;
 /// Mesh level-of-detail builds running at once.
 const MAX_LOD_JOBS: usize = 2;
 /// Triangles one build takes on per second since builds were last started, and the least and
@@ -3459,24 +3561,26 @@ impl MeshFeature {
             .map(|s| &s.group)
     }
 
-    /// Draw a shadow view's batches and, with `with_clusters`, its clusters (`view`: a cascade,
-    /// `SKY_OCCLUSION_VIEW` or `FAR_SHADOW_CLUSTERS`). Clusters are culled on the GPU every
-    /// frame, so they are drawn with the moving casters, never into a static image.
+    /// Draw a shadow view's batches and, with `clusters`, its clusters (`view`: a cascade,
+    /// `SKY_OCCLUSION_VIEW` or `FAR_SHADOW_CLUSTERS`): `Some(false)` those drawn with the
+    /// moving casters, `Some(true)` those going into the view's static image this frame
+    /// (`cluster_shadow_modes`).
     fn draw_shadow_view(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         batches: &[Batch],
         view: usize,
         impostors: (u32, u32),
-        with_clusters: bool,
+        clusters: Option<bool>,
     ) {
         let (Some(group), Some(instances)) = (&self.material_group, &self.instances) else {
             return;
         };
+        let still = clusters.unwrap_or(false);
         let clusters = self
             .clusters
             .as_ref()
-            .filter(|c| with_clusters && c.is_active());
+            .filter(|c| clusters.is_some() && c.is_active());
         if batches.is_empty() && clusters.is_none() && impostors.1 == 0 {
             return;
         }
@@ -3491,7 +3595,7 @@ impl MeshFeature {
             i.draw_shadow(pass, impostors);
         }
         if let Some(clusters) = clusters {
-            clusters.draw_shadow(pass, view, |set| self.texture_group(set));
+            clusters.draw_shadow(pass, view, still, |set| self.texture_group(set));
         }
     }
 
@@ -4670,6 +4774,12 @@ impl RenderFeature for MeshFeature {
         self.cluster_slots.resize(scene.hot.len().div_ceil(64), 0);
 
         steps.step("meshes: clusters");
+        // Where clustered casters go in each shadow map (`cluster_shadow_modes`).
+        let plans = map_plans(view, frame, &self.image_frame);
+        // Off: every clustered caster with the moving ones, as before.
+        let clusters_rest =
+            settings.trial_cuts_more & crate::settings::trial_cut_more::CLUSTERS_REST != 0;
+        self.cluster_joins = Default::default();
         // 2. In turn: the cluster path (dense opaque meshes and displaced ones, culled and
         //    picked on the GPU once built; until then drawn as instances) and first uploads.
         for &slot in &deferred {
@@ -4796,6 +4906,48 @@ impl RenderFeature for MeshFeature {
                             });
                         let (reach, height_reach) =
                             cluster_wind_reach(view, &mesh, &mat, hot.scale, rest);
+                        let casts_shadows = shadows && hot.flags & mesh_scene::CASTS != 0;
+                        let (center, radius) = (rest.0, rest.1 + reach + height_reach);
+                        // Its bounds, for the static shadow images to see it change or go
+                        // (`MeshScene::note_change`); tagged, so the instanced path takes its
+                        // own if the slot goes back to it.
+                        if let Some(b) = clusters.bounds(cluster_key) {
+                            let h = &mut scene.hot[s];
+                            h.center = cold.transform.transform_point(b.center.as_dvec3());
+                            h.radius = b.radius * hot.scale + reach + height_reach;
+                            h.mesh_version = mesh.version ^ CLUSTER_BOUNDS;
+                        }
+                        let shadow_modes = if casts_shadows && !clusters_rest {
+                            (0..SHADOW_MAPS)
+                                .filter(|&c| plans[c].is_some())
+                                .fold(0, |m, c| with_shadow_mode(m, c, SHADOW_MOVING))
+                        } else if casts_shadows {
+                            // A cutout streamed tile by tile waits the full still time, as on
+                            // the instanced path.
+                            let streams = mat.masked
+                                && self
+                                    .material_data
+                                    .get(material_slot as usize)
+                                    .is_some_and(|m| m.flags[1] != 0);
+                            let since = if !radius.is_finite() {
+                                u64::MAX
+                            } else if streams {
+                                cold.still_from().saturating_add(STILL_FRAMES)
+                            } else {
+                                cold.still_from()
+                            };
+                            cluster_shadow_modes(
+                                view,
+                                &plans,
+                                frame,
+                                since,
+                                mesh.wind != 0 || mat.sways,
+                                (center, radius),
+                                &mut self.cluster_joins,
+                            )
+                        } else {
+                            0
+                        };
                         clusters.push_instance(ClusterInstance {
                             mesh: cluster_key,
                             model,
@@ -4803,11 +4955,12 @@ impl RenderFeature for MeshFeature {
                             material: material_slot,
                             textures,
                             double_sided: material.double_sided,
-                            casts_shadows: shadows && hot.flags & mesh_scene::CASTS != 0,
+                            casts_shadows,
                             masked: mat.masked,
                             plant_wind: mesh.wind,
                             reach,
                             height_reach,
+                            shadow_modes,
                         });
                     }
                     continue;
@@ -5314,6 +5467,10 @@ impl RenderFeature for MeshFeature {
                     self.joined[c] = (casters as u32, triangles);
                     self.static_triangles[c] += triangles;
                 }
+                // Clustered casters joining it (their triangles are counted on the GPU).
+                let (casters, tiles) = self.cluster_joins[c];
+                self.joined[c].0 += casters;
+                self.shadow_join_tiles[c].add(tiles);
             }
             self.shadow_scratch = lists;
         }
@@ -5928,7 +6085,7 @@ impl RenderFeature for MeshFeature {
             &self.shadow[cascade],
             cascade,
             self.impostor_shadow[cascade],
-            true,
+            Some(false),
         );
     }
 
@@ -5941,7 +6098,7 @@ impl RenderFeature for MeshFeature {
     ) {
         let layer = lamp * crate::lamp_shadows::LAMP_SHADOW_FACES + face;
         if let Some(batches) = self.lamp_lists.get(layer) {
-            self.draw_shadow_view(pass, batches, 0, (0, 0), false);
+            self.draw_shadow_view(pass, batches, 0, (0, 0), None);
         }
     }
 
@@ -5951,7 +6108,7 @@ impl RenderFeature for MeshFeature {
 
     fn shadow_moving(&self, map: usize, _ctx: &FrameContext) -> ShadowTiles {
         let mut tiles = self.shadow_tiles.get(map).copied().unwrap_or_default();
-        // Clusters are culled on the GPU and drawn every frame: wherever one may cast.
+        // Clustered casters drawn every frame (the still ones are in the static image).
         if let Some(clusters) = self.clusters.as_ref().filter(|c| c.is_active()) {
             tiles.add(clusters.shadow_tiles(map));
         }
@@ -5964,7 +6121,7 @@ impl RenderFeature for MeshFeature {
             &self.shadow[FAR_SHADOW_MAP],
             FAR_SHADOW_CLUSTERS,
             self.impostor_shadow[FAR_SHADOW_MAP],
-            true,
+            Some(false),
         );
     }
 
@@ -5979,7 +6136,7 @@ impl RenderFeature for MeshFeature {
             &self.shadow_static[map],
             view,
             self.impostor_shadow_static[map],
-            false,
+            Some(true),
         );
     }
 

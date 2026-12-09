@@ -104,6 +104,31 @@ const INSTANCE_MIRRORED: u32 = 1;
 /// Normal cones are valid: single-sided, rotated and scaled without shear.
 const INSTANCE_CONE_CULL: u32 = 2;
 const INSTANCE_CASTS_SHADOWS: u32 = 4;
+/// Where a clustered caster goes in each shadow view, two bits per view from this bit (shadow
+/// view `v` at `INSTANCE_SHADOW_SHIFT + 2 v`): [`SHADOW_NONE`], [`SHADOW_MOVING`] or
+/// [`SHADOW_STILL`] (`shadow_mode` in `cluster_types.wgsl`).
+const INSTANCE_SHADOW_SHIFT: u32 = 4;
+const _: () = assert!(INSTANCE_SHADOW_SHIFT + 2 * (VIEWS as u32 - 1) <= 16);
+
+/// Not drawn into the shadow view this frame: outside it, or already in its static image.
+pub const SHADOW_NONE: u16 = 0;
+/// Drawn into the shadow view every frame, with the moving casters
+/// ([`ClusterRenderer::draw_shadow`]).
+pub const SHADOW_MOVING: u16 = 1;
+/// Drawn into the view's static image this frame (`RenderFeature::draw_shadow_static`): the
+/// image is drawn again, or the caster joins it.
+pub const SHADOW_STILL: u16 = 2;
+
+/// `modes` with shadow view `view` set to `mode` ([`ClusterInstance::shadow_modes`]).
+pub fn with_shadow_mode(modes: u16, view: usize, mode: u16) -> u16 {
+    let shift = 2 * view as u32;
+    modes & !(3 << shift) | (mode & 3) << shift
+}
+
+/// Shadow view `view`'s mode in `modes`.
+pub fn shadow_mode(modes: u16, view: usize) -> u16 {
+    modes >> (2 * view as u32) & 3
+}
 
 /// `struct ClusterInstance` in `cluster_types.wgsl`.
 #[repr(C)]
@@ -233,6 +258,10 @@ pub struct ClusterInstance {
     /// How far the legacy sway (`StandardMaterial::wind_sway`) may move a point at the top of
     /// its mesh (m, world); a point at height share `h` moves at most this times `h²`.
     pub height_reach: f32,
+    /// Where it casts in each shadow view (cascade `c` at view `c`, then `SKY_OCCLUSION_VIEW`
+    /// and [`FAR_SHADOW_CLUSTERS`]): [`SHADOW_NONE`], [`SHADOW_MOVING`] or [`SHADOW_STILL`],
+    /// set with [`with_shadow_mode`]. Ignored unless `casts_shadows`.
+    pub shadow_modes: u16,
 }
 
 /// What the cluster path drew. Clusters and triangles are counted on the GPU and read back,
@@ -666,6 +695,10 @@ pub struct ClusterRenderer {
     /// First draw slot per shadow view (cascades, then the sky occlusion map), when it is on:
     /// one slot per shadow bucket.
     shadow_slots: [Option<u32>; VIEWS - 1],
+    /// The shadow views with casters to draw into their static image this frame
+    /// ([`SHADOW_STILL`]). Their draws use a second set of arguments, one per slot after the
+    /// slots' own (`self.slots + slot`), and fill the slot's list from its end.
+    still_views: [bool; VIEWS - 1],
     /// The tiles of each of those maps the instances that cast cover.
     shadow_tiles: [crate::shadows::ShadowTiles; VIEWS - 1],
     /// Something to cull and draw this frame.
@@ -1048,6 +1081,7 @@ impl ClusterRenderer {
             gpu_instances: Vec::new(),
             buckets: Vec::new(),
             shadow_slots: [None; VIEWS - 1],
+            still_views: [false; VIEWS - 1],
             shadow_tiles: Default::default(),
             active: false,
             slots: 0,
@@ -1327,6 +1361,7 @@ impl ClusterRenderer {
         self.buckets.clear();
         self.shadow_buckets.clear();
         self.shadow_slots = [None; VIEWS - 1];
+        self.still_views = [false; VIEWS - 1];
         self.shadow_tiles = Default::default();
         self.stats.instances = 0;
         self.stats.swaying = 0;
@@ -1412,12 +1447,23 @@ impl ClusterRenderer {
             if sways {
                 self.stats.swaying += 1;
             }
-            let views = 1 + if inst.casts_shadows {
-                flags |= INSTANCE_CASTS_SHADOWS;
-                shadow_count
+            // Only the shadow views that are on take it.
+            let modes = (0..VIEWS - 1)
+                .filter(|&v| shadow_views[v] && inst.casts_shadows)
+                .fold(0, |m, v| {
+                    with_shadow_mode(m, v, shadow_mode(inst.shadow_modes, v))
+                });
+            let views = 1 + if modes != 0 {
+                flags |= INSTANCE_CASTS_SHADOWS | (modes as u32) << INSTANCE_SHADOW_SHIFT;
+                (0..VIEWS - 1)
+                    .filter(|&v| shadow_mode(modes, v) != SHADOW_NONE)
+                    .count() as u64
             } else {
                 0
             };
+            for v in 0..VIEWS - 1 {
+                self.still_views[v] |= shadow_mode(modes, v) == SHADOW_STILL;
+            }
             let base = MeshInstance::new(model, inst.material, dag.min_y, dag.height)
                 .with_previous(inst.prev_model);
             let center = model.transform_point3(dag.bounds.center);
@@ -1472,8 +1518,10 @@ impl ClusterRenderer {
             if self.shadow_slots[map].is_none() {
                 continue;
             }
+            // Only the moving casters: the still ones are in the static image.
             for i in &self.gpu_instances {
-                if i.extra[1] & INSTANCE_CASTS_SHADOWS != 0 {
+                let modes = (i.extra[1] & 0xffff) >> INSTANCE_SHADOW_SHIFT;
+                if shadow_mode(modes as u16, map) == SHADOW_MOVING {
                     let [x, y, z, radius] = i.sphere;
                     tiles.add_sphere(view, map, Vec3::new(x, y, z), radius);
                 }
@@ -1544,8 +1592,9 @@ impl ClusterRenderer {
             });
             self.cull_group = None;
         }
-        if slots > self.draw_slot_capacity {
-            self.draw_slot_capacity = slots.next_power_of_two();
+        // Each slot's arguments, then its still casters' (`still_views`).
+        if 2 * slots > self.draw_slot_capacity {
+            self.draw_slot_capacity = (2 * slots).next_power_of_two();
             self.draws = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("cluster draws"),
                 size: HEADER_BYTES + ARGS_BYTES * self.draw_slot_capacity as u64,
@@ -1660,6 +1709,16 @@ impl ClusterRenderer {
         for slot in 0..slots {
             draws.extend([CLUSTER_VERTICES, 0, slot * per_slot * CLUSTER_VERTICES, 0]);
         }
+        // The still casters' draws: where each starts is known once they are counted
+        // (`cs_finish`).
+        for slot in 0..slots {
+            draws.extend([
+                CLUSTER_VERTICES,
+                0,
+                (slot + 1) * per_slot * CLUSTER_VERTICES,
+                0,
+            ]);
+        }
         gpu.queue
             .write_buffer(&self.draws, 0, bytemuck::cast_slice(&draws));
 
@@ -1728,9 +1787,11 @@ impl ClusterRenderer {
             ));
         }
         self.active = true;
-        // Prepass and scene per bucket, one per shadow view and shadow bucket.
+        // Prepass and scene per bucket, one per shadow view and shadow bucket, and one more
+        // per shadow bucket of a view whose static image takes clusters.
+        let still = self.still_views.iter().filter(|s| **s).count() as u32;
         self.stats.draw_calls = (2 + self.late as u32 * 2) * self.buckets.len() as u32
-            + shadow_count as u32 * shadow_buckets;
+            + (shadow_count as u32 + still) * shadow_buckets;
     }
 
     /// Cull every view and fill the draw slots (the mesh feature's compute).
@@ -2100,6 +2161,7 @@ impl ClusterRenderer {
         &'a self,
         pass: &mut wgpu::RenderPass<'_>,
         cascade: usize,
+        still: bool,
         textures: impl Fn(u32) -> Option<&'a wgpu::BindGroup>,
     ) {
         let Some(group) = self.draw_group.as_ref().filter(|_| self.active) else {
@@ -2108,6 +2170,11 @@ impl ClusterRenderer {
         let Some(Some(slot)) = self.shadow_slots.get(cascade) else {
             return;
         };
+        if still && !self.still_views[cascade] {
+            return;
+        }
+        // The still casters' arguments follow every slot's own.
+        let slot = &(slot + if still { self.slots } else { 0 });
         pass.set_pipeline(&self.shadow);
         pass.set_bind_group(3, group, &[]);
         pass.draw_indirect(&self.draws, HEADER_BYTES + ARGS_BYTES * *slot as u64);

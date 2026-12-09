@@ -25,6 +25,16 @@ const INSTANCE_MIRRORED: u32 = 1u;
 // (widened by the instance's stretch).
 const INSTANCE_CONE_CULL: u32 = 2u;
 const INSTANCE_CASTS_SHADOWS: u32 = 4u;
+// Where it casts in each shadow view, two bits per view from bit 4 (`INSTANCE_SHADOW_SHIFT`):
+// 0 not drawn, 1 with the moving casters every frame, 2 into the view's static image this
+// frame (`SHADOW_NONE`, `SHADOW_MOVING`, `SHADOW_STILL` in virtual_geometry/gpu.rs).
+const SHADOW_MOVING: u32 = 1u;
+const SHADOW_STILL: u32 = 2u;
+
+// Its mode in view `v` (1: the first shadow view).
+fn shadow_mode(inst: ClusterInstance, v: u32) -> u32 {
+    return (inst.extra.y >> (2u + 2u * v)) & 3u;
+}
 
 // One cluster: up to 128 triangles of one level of detail. Matches `GpuCluster`.
 struct Cluster {

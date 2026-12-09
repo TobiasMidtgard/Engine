@@ -440,7 +440,8 @@ pub mod trial_cut_more {
         | RAY_MIRROR_PICTURES
         | RAY_MIRROR_FAR
         | MESHES_LEAN_DEPTH
-        | MESHES_SEEN_ONLY;
+        | MESHES_SEEN_ONLY
+        | CLUSTERS_REST;
     /// The haze table (aerial.rs) carries the atmosphere on from depth slice to depth slice,
     /// one step across each slice, where it marched every slice's whole ray from the camera
     /// in 8 steps: 64 atmosphere steps a column, not 512. Both are estimates of the same
@@ -640,6 +641,15 @@ pub mod trial_cut_more {
     /// every instance the depth step drew has its vertices worked out again, as before
     /// 9 Dec 2026.
     pub const MESHES_SEEN_ONLY: u32 = 8192;
+    /// Clustered casters (virtual geometry) rest in the shadow maps' static images as
+    /// instanced ones do (mesh_feature.rs `cluster_shadow_modes`): one still since an image
+    /// last took casters in is drawn into it only when it is drawn again or the caster joins
+    /// it, and is culled for that map only then; the moving and swaying ones are drawn every
+    /// frame on top, with their own draw and list (virtual_geometry/gpu.rs `SHADOW_STILL`).
+    /// A still one that changes or goes draws the images that hold it again, as an instanced
+    /// one does. The same shadows. Cleared: every clustered caster is culled and drawn into
+    /// every map every frame and the tiles under it put back first, as before 9 Dec 2026.
+    pub const CLUSTERS_REST: u32 = 16384;
     /// Every bit of the ray-traced lighting round: [`RAY_WORLD`] and the parts that need it.
     /// A test about one part, or about the frame without the rays, clears these from the
     /// defaults and sets what it is about, so that it means the same when the round's bits

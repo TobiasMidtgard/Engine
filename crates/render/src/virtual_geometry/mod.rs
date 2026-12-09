@@ -67,7 +67,8 @@ pub use displace::{
 };
 pub use gpu::{
     BuildJob, BuildStats, ClusterInstance, ClusterRenderer, ClusterStats, DisplacedJob,
-    FAR_SHADOW_CLUSTERS, SMALL_BUILD_TRIANGLES, shader_sources, shader_sources_for,
+    FAR_SHADOW_CLUSTERS, SHADOW_MOVING, SHADOW_NONE, SHADOW_STILL, SMALL_BUILD_TRIANGLES,
+    shader_sources, shader_sources_for, shadow_mode, with_shadow_mode,
 };
 
 use engine_core::math::Vec3;

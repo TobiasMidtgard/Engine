@@ -185,7 +185,7 @@ fn cs_instances(@builtin(global_invocation_id) id: vec3<u32>) {
     let view = cull.views[v];
     if (view.slots.w == 0u) { return; }
     let inst = instances[i];
-    if (v != 0u && (inst.extra.y & INSTANCE_CASTS_SHADOWS) == 0u) { return; }
+    if (v != 0u && shadow_mode(inst, v) == 0u) { return; }
     let sphere = inst.sphere;
     if (sphere.w < view.lod.w || !in_view(view, sphere.xyz, sphere.w)) { return; }
 
@@ -277,6 +277,15 @@ fn cs_clusters(
     // k: masked texture set k - 1, alpha-tested).
     let bucket = select(inst.mesh.z, inst.mesh.w, view.slots.y != 0u);
     let slot = view.slots.x + bucket;
+    // Casters going into a static image: their own draw (after every slot's), its list from
+    // the end of the slot's.
+    if (v != 0u && shadow_mode(inst, v) == SHADOW_STILL) {
+        let k = atomicAdd(&draws.slots[cull.counts.z + slot].instance_count, 1u);
+        if (k >= view.slots.z) { return; }
+        visible[slot * view.slots.z + view.slots.z - 1u - k] = vec2<u32>(chunk.y, c);
+        atomicAdd(&draws.triangles[v], cluster.data.z >> 16u);
+        return;
+    }
     let index = atomicAdd(&draws.slots[slot].instance_count, 1u);
     if (index >= view.slots.z) { return; }  // the list is full (counted in cs_finish)
     visible[slot * view.slots.z + index] = vec2<u32>(chunk.y, c);
@@ -301,6 +310,16 @@ fn cs_finish(@builtin(global_invocation_id) id: vec3<u32>) {
     atomicStore(&draws.slots[slot].instance_count, kept);
     atomicAdd(&draws.clusters[v], kept);
     if (n > kept) { atomicAdd(&draws.overflow, n - kept); }
+    // The still casters' draw: what is left of the list, from its end (only overlapping the
+    // moving ones' when the list overflows).
+    let still = cull.counts.z + slot;
+    let m = atomicLoad(&draws.slots[still].instance_count);
+    let kept_still = min(m, capacity - kept);
+    atomicStore(&draws.slots[still].instance_count, kept_still);
+    draws.slots[still].first_vertex = draws.slots[slot].first_vertex
+        + (capacity - kept_still) * draws.slots[slot].vertex_count;
+    atomicAdd(&draws.clusters[v], kept_still);
+    if (m > kept_still) { atomicAdd(&draws.overflow, m - kept_still); }
 }
 
 @compute @workgroup_size(1)
