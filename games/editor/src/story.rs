@@ -3317,7 +3317,12 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
     let Some(law) = world.get_resource::<engine_script::bounty::Law>() else {
         return;
     };
-    if law.regions.is_empty() && law.stop.is_none() {
+    if law.regions.is_empty()
+        && law.stop.is_none()
+        && law.asked.is_none()
+        && law.escort.is_none()
+        && law.notes.is_empty()
+    {
         return;
     }
     let law = law.clone();
@@ -3357,6 +3362,43 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                         .color(SPOT_COOL),
                 );
             }
+            ui.add_space(4.0);
+        }
+        // Round 45: the night watch's question, and a night held till morning.
+        if let Some(a) = &law.asked {
+            ui.label(
+                RichText::new(format!(
+                    "Who goes there? {} asks, in {}",
+                    a.guard_name, a.region
+                ))
+                .strong()
+                .color(WHEN),
+            );
+            let how = match (a.passed, a.dark) {
+                (true, _) => "  answered: he lets them pass",
+                (false, true) => {
+                    "  out in the dark with no light but his lantern: harder to talk round"
+                }
+                (false, false) => "  a lodging here, a good word or a few chits lets them pass",
+            };
+            ui.label(RichText::new(how).color(theme::TEXT));
+            ui.add_space(4.0);
+        }
+        if let Some(e) = &law.escort {
+            let text = if e.night && e.leg == engine_script::bounty::Leg::Released {
+                format!(
+                    "Let out of {} at first light by {}: nothing owed",
+                    e.cell_title, e.guard_name
+                )
+            } else if e.night {
+                format!(
+                    "Held till morning by {} in {}: nothing owed, out at first light",
+                    e.guard_name, e.cell_title
+                )
+            } else {
+                format!("{} takes them to {}", e.guard_name, e.cell_title)
+            };
+            ui.label(RichText::new(text).strong().color(WHEN));
             ui.add_space(4.0);
         }
         for (name, r) in &law.regions {
@@ -3427,6 +3469,19 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             }
             if r.let_off {
                 ui.label(theme::dim("  let off here once: not again"));
+            }
+            if r.evaded > 0 {
+                ui.label(
+                    RichText::new(format!(
+                        "  walked off from the night watch {}: the next watchman has heard",
+                        if r.evaded == 1 {
+                            "once".to_string()
+                        } else {
+                            format!("{} times", r.evaded)
+                        }
+                    ))
+                    .color(WHEN),
+                );
             }
         }
         if !law.notes.is_empty() {
@@ -6005,6 +6060,9 @@ fn npc_bark_words(line: &str) -> Option<&'static str> {
         "fall_back" => "Fall back!",
         "flank" => "Get behind them!",
         "run" => "Run! Get inside!",
+        "hour" => "All's well!",
+        "challenge" => "Who goes there?",
+        "who_there" => "Who's there?",
         _ => return None,
     })
 }

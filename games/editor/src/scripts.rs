@@ -12146,6 +12146,11 @@ struct LawShot {
     at_shrine: Option<f64>,
     confessed: Option<f64>,
     leaving: Option<f64>,
+    /// Round 45: after dark the player crosses the yard toward the watch's post; when the
+    /// night watchman asked who goes there, and when they were let out at first light.
+    night: bool,
+    asked: Option<f64>,
+    morning: Option<f64>,
 }
 
 /// The cell door of the law shots: what the stand-in `game.door` was told, and how far open
@@ -12243,6 +12248,7 @@ fn law_escort_drive(world: &mut World) {
     let (kept_up, released, way_in, way_out) =
         (shot.kept_up, shot.released, shot.way_in, shot.way_out);
     let (sanctuary, stolen, leaving) = (shot.sanctuary, shot.stolen.is_some(), shot.leaving);
+    let night = shot.night;
     let Some(me) = engine_script::quest_world::player(world) else {
         return;
     };
@@ -12250,6 +12256,21 @@ fn law_escort_drive(world: &mut World) {
         return;
     };
     let flat = |a: DVec3, b: DVec3| DVec3::new(b.x - a.x, 0.0, b.z - a.z);
+    // Round 45: after dark they cross the yard toward the watch's post, until he asks.
+    if night && escort_leg(world).is_none() && released.is_none() {
+        if night_asked(world) || law_clock(world) < 1.0 {
+            return;
+        }
+        let d = flat(p, LAW_NIGHT_STOP);
+        let step = (1.1 * dt).min(d.length());
+        if step > 1e-6
+            && let Some(mut t) = world.get_mut::<Transform>(me)
+        {
+            t.translation += d.normalize() * step;
+            t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+        }
+        return;
+    }
     // Round 44: from the stall they run for the shrine, and once sworn to leave walk off.
     if sanctuary && stolen {
         let (goal, speed) = if leaving.is_some() {
@@ -12333,6 +12354,10 @@ const LAW_SHRINE: DVec3 = DVec3::new(4.0, 0.0, -4.95);
 const LAW_SHRINE_FEET: DVec3 = DVec3::new(4.0, 0.6, -3.55);
 /// Where the player walks off to once they have sworn to leave: out across the yard.
 const LAW_GONE: DVec3 = DVec3::new(8.5, 0.6, 9.0);
+/// The night shots (round 45): the hour, and where the player crossing the yard toward the
+/// watch's post stops (a few meters in front of it, where he makes them out in the dark).
+const LAW_NIGHT_HOUR: f64 = 23.0;
+const LAW_NIGHT_STOP: DVec3 = DVec3::new(7.0, 0.6, 4.4);
 /// The cell's barred door (`game.door`'s name for it), hung at the doorway's west side.
 const LAW_DOOR: &str = "village cell door";
 const LAW_HINGE: DVec3 = DVec3::new(-5.45, 0.0, -3.175);
@@ -12421,7 +12446,7 @@ const LAW_FOLK: [LawFolk; 6] = [
     ),
 ];
 
-fn law_market(world: &mut World, editor: &mut Editor, root: &Path, shrine: bool) {
+fn law_market(world: &mut World, editor: &mut Editor, root: &Path, shrine: bool, night: bool) {
     use engine::render::MaterialPreset;
     use engine::world::{SpotKind, UseSpot};
     // The courtyard's crates, barrel, ramp and stones stand where the market goes, and the
@@ -12605,6 +12630,11 @@ fn law_market(world: &mut World, editor: &mut Editor, root: &Path, shrine: bool)
     // The townsfolk: NPC AI's residents with their trades' days, stand-in capsules (a child
     // lifted so its feet are on the ground).
     for (name, id, role, home, work, hex, at) in LAW_FOLK {
+        // Round 45's night: the village abed (not shot), Aldo keeping the night watch.
+        if night && id != "npc.watchman" {
+            continue;
+        }
+        let role = if night { "night watchman" } else { role };
         let r = engine_npc::days::Resident::living(id, role, home, work);
         let feet = DVec3::new(at[0], 0.0, at[1]);
         let e = editor::spawn_with(
@@ -12632,6 +12662,38 @@ fn law_market(world: &mut World, editor: &mut Editor, root: &Path, shrine: bool)
     // it, two candles), the Valley's sanctuary.
     if shrine {
         law_shrine(world, editor);
+    }
+    // Round 45's night: the courtyard's lamp post is gone (a village with no street lamps:
+    // one crossing the yard has only the moon), a lantern on the watch house behind the post
+    // (about a lux where the player stops) and one over the lockup's door.
+    if night {
+        let lamp: Vec<Entity> = world
+            .query::<(Entity, &Name)>()
+            .iter(world)
+            .filter(|(_, n)| n.as_str() == "Lamp post")
+            .map(|(e, _)| e)
+            .collect();
+        for e in lamp {
+            if let Ok(ent) = world.get_entity_mut(e) {
+                ent.despawn();
+            }
+        }
+        for (name, at, lm) in [
+            ("Watch post lantern", DVec3::new(13.2, 2.4, 8.4), 700.0),
+            ("Lockup lantern", DVec3::new(-4.9, 2.3, -2.7), 600.0),
+        ] {
+            editor::spawn_with(
+                world,
+                editor,
+                name.into(),
+                vec![(
+                    "PointLight",
+                    json!({"color": [1.0, 0.7, 0.4], "intensity_lm": lm, "range": 8.0,
+                           "radius": 0.06}),
+                )],
+                Transform::from_translation(at),
+            );
+        }
     }
     // The lockup's cell, a place of the Valley's (the courtyard is in the village's ring), its
     // door, and the guard room in front of it where the watchman waits (round 43); the shrine.
@@ -12761,7 +12823,7 @@ fn law_options(world: &mut World) -> bool {
 /// lockup, and the Story tab's law panel. `law_before`: the same with the watch's conversation
 /// taken out of the scripts, as NPC AI's law played before this round (no game side).
 pub fn law_shots(dir: String, before: bool) -> ShotScript {
-    law_script(dir, before, false, false)
+    law_script(dir, before, false, false, false)
 }
 
 /// `editor --headless --size 2560x1440 --shots <dir> --script escort`: round 43's walk to the
@@ -12771,7 +12833,7 @@ pub fn law_shots(dir: String, before: bool) -> ShotScript {
 /// then the Story tab's law panel. The player is walked by the shot (SHOT-ONLY), the door is
 /// the shot's stand-in game.door.
 pub fn escort_shots(dir: String) -> ShotScript {
-    law_script(dir, false, true, false)
+    law_script(dir, false, true, false, false)
 }
 
 /// `editor --headless --size 2560x1440 --shots <dir> --script sanctuary`: round 44's sanctuary,
@@ -12783,7 +12845,35 @@ pub fn escort_shots(dir: String) -> ShotScript {
 /// stopped for the shots); then they walk off across the yard and nobody stops them. The
 /// player is walked by the shot.
 pub fn sanctuary_shots(dir: String) -> ShotScript {
-    law_script(dir, false, false, true)
+    law_script(dir, false, false, true, false)
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script night_watch`: round 45's night
+/// watch. At eleven at night (the yard dark, the village abed) the player crosses the yard
+/// toward the watch's post without a light (SHOT-ONLY: the light on them stands in for the
+/// RPG's measure); NPC AI's night watchman, lantern in hand, walks up and asks who goes there,
+/// and the law's talk opens (law.yarn `WhoGoesThere`, in the Story tab). "That's no business of
+/// yours": he holds them in the lockup till morning, and at first light lets them out with
+/// nothing against them; then the law panel. `night_watch_before`: the same with the law's
+/// lines taken out of the scripts (NPC AI's question with nobody to answer it, before this
+/// round). The player is walked by the shot.
+pub fn night_watch_shots(dir: String, before: bool) -> ShotScript {
+    law_script(dir, before, false, false, true)
+}
+
+/// Whether the night watchman has asked who goes there (the law's note of it).
+fn night_asked(world: &World) -> bool {
+    world
+        .get_resource::<engine_script::bounty::Law>()
+        .is_some_and(|l| {
+            l.asked.is_some() || l.notes.iter().any(|n| n.contains("asks who goes there"))
+        })
+}
+
+/// The dark yard from behind the market: the player crossing it, the watch's post and its
+/// lanterns beyond.
+fn law_night_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(-1.5, 2.8, 5.8), DVec3::new(9.5, 0.8, 5.2))
 }
 
 /// The sanctuary shots' shrine: a stone altar, a standing stone behind it, two candles.
@@ -12956,7 +13046,166 @@ fn law_bars_view(_: &mut World) -> (DVec3, DVec3) {
     (DVec3::new(-5.3, 2.4, 1.6), DVec3::new(-5.2, 0.7, -4.0))
 }
 
-fn law_script(dir: String, before: bool, escort: bool, sanctuary: bool) -> ShotScript {
+/// The night shots' moments (round 45): the dark yard, the question, the talk, held till
+/// morning, let out at first light, the law panel. `before`: the question with no answer.
+fn night_moments(before: bool) -> Vec<LiveMoment> {
+    let mut moments = vec![LiveMoment {
+        name: if before { "" } else { "r45_00_after_dark" },
+        when: |w| law_clock(w) > 4.6,
+        camera: law_night_view,
+        layout: film_view_layout,
+    }];
+    // "Who goes there?" over him (NPC AI's bark), the two face to face.
+    let asked = |w: &mut World| {
+        let now = law_now(w);
+        if w.resource::<LawShot>().asked.is_none() {
+            if night_asked(w) {
+                w.resource_mut::<LawShot>().asked = Some(now);
+            }
+            return law_clock(w) > 90.0;
+        }
+        let since = now - w.resource::<LawShot>().asked.unwrap_or(now);
+        (since > 0.7 && guard_barked_lately(w)) || since > 2.0
+    };
+    if before {
+        moments.extend([
+            LiveMoment {
+                name: "r45b_01_who_goes_there",
+                when: asked,
+                camera: law_guard_view,
+                layout: film_view_layout,
+            },
+            // The Story tab shown a moment before, as the after shots' panel.
+            LiveMoment {
+                name: "",
+                when: |w| {
+                    let now = law_now(w);
+                    w.resource_mut::<LawShot>().opened = Some(now);
+                    true
+                },
+                camera: law_guard_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "r45b_02_no_answer",
+                when: |w| {
+                    let now = law_now(w);
+                    now - w.resource::<LawShot>().opened.unwrap_or(now) > 1.5
+                },
+                camera: law_guard_view,
+                layout: story_layout,
+            },
+            // NPC AI's wait for an answer runs out and he lets them be.
+            LiveMoment {
+                name: "r45b_03_lets_them_be",
+                when: |w| {
+                    let now = law_now(w);
+                    let since = now - w.resource::<LawShot>().asked.unwrap_or(now);
+                    let back = law_guard_at(w).is_some_and(|g| {
+                        DVec3::new(g.x - LAW_POST.x, 0.0, g.z - LAW_POST.z).length() < 1.0
+                    });
+                    (since > 14.0 && back) || since > 40.0
+                },
+                camera: law_night_view,
+                layout: film_view_layout,
+            },
+        ]);
+        return moments;
+    }
+    moments.extend([
+        LiveMoment {
+            name: "r45_01_who_goes_there",
+            when: asked,
+            camera: law_guard_view,
+            layout: film_view_layout,
+        },
+        // The talk in the Story tab (law.yarn `WhoGoesThere`, its options up).
+        LiveMoment {
+            name: "r45_02_what_to_say",
+            when: |w| {
+                let now = law_now(w);
+                let Some(at) = w.resource::<LawShot>().opened else {
+                    crate::story::open(w, "dialogue/shared/law.yarn");
+                    w.resource_mut::<LawShot>().opened = Some(now);
+                    return false;
+                };
+                (now - at > 1.5 && law_options(w)) || now - at > 20.0
+            },
+            camera: law_guard_view,
+            layout: story_layout,
+        },
+        // "That's no business of yours." He holds them till morning: they follow him in.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let picked = choose_option(w, "That's no business");
+                let now = law_now(w);
+                if picked {
+                    let mut shot = w.resource_mut::<LawShot>();
+                    shot.kept_up = true;
+                    shot.escorted = Some(now);
+                }
+                picked || now - w.resource::<LawShot>().opened.unwrap_or(now) > 30.0
+            },
+            camera: law_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r45_03_till_morning",
+            when: |w| {
+                let shut = w.resource::<CellDoor>().swing < 0.05;
+                let locked = escort_leg(w) == Some(engine_script::bounty::Leg::Locked);
+                (locked && shut && said_over_head(w, "There."))
+                    || law_now(w) - w.resource::<LawShot>().escorted.unwrap_or(0.0) > 150.0
+            },
+            camera: law_bars_view,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r45_04_first_light",
+            when: |w| {
+                let now = law_now(w);
+                let out = escort_leg(w) == Some(engine_script::bounty::Leg::Released)
+                    || w.get_resource::<engine_script::bounty::Law>()
+                        .is_some_and(|l| l.notes.iter().any(|n| n.contains("first light")));
+                if out && w.resource::<LawShot>().morning.is_none() {
+                    w.resource_mut::<LawShot>().morning = Some(now);
+                    w.resource_mut::<LawShot>().released = Some(now);
+                }
+                let since = w.resource::<LawShot>().morning.map_or(0.0, |r| now - r);
+                (since > 0.9
+                    && w.resource::<CellDoor>().swing > 0.95
+                    && said_over_head(w, "Morning."))
+                    || since > 4.0
+                    || now - w.resource::<LawShot>().escorted.unwrap_or(0.0) > 180.0
+            },
+            camera: law_door_view,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |_| true,
+            camera: law_door_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r45_05_the_law_panel",
+            when: |w| {
+                let now = law_now(w);
+                let Some(at) = w.resource::<LawShot>().panel else {
+                    w.resource_mut::<LawShot>().panel = Some(now);
+                    return false;
+                };
+                now - at > 1.0
+            },
+            camera: law_door_view,
+            layout: story_layout,
+        },
+    ]);
+    moments
+}
+
+fn law_script(dir: String, before: bool, escort: bool, sanctuary: bool, night: bool) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
     let root = std::fs::canonicalize(&dir)
         .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
@@ -12968,11 +13217,12 @@ fn law_script(dir: String, before: bool, escort: bool, sanctuary: bool) -> ShotS
             if before {
                 let _ = std::fs::remove_file(root.join("dialogue/shared/law.yarn"));
             }
-            law_market(world, editor, &root, sanctuary);
+            law_market(world, editor, &root, sanctuary, night);
             stand_in_cell_door(world);
         }
     };
     let go = move |world: &mut World, _: &mut Editor| {
+        let hour = if night { LAW_NIGHT_HOUR } else { 9.5 };
         let sky = world
             .resource::<TypeRegistry>()
             .resource("Sky")
@@ -12980,18 +13230,40 @@ fn law_script(dir: String, before: bool, escort: bool, sanctuary: bool) -> ShotS
         if let Some(patch) = sky {
             let _ = patch(
                 world,
-                json!({"hour": 9.5, "day_of_year": 165.0, "hours_per_second": 0.0}),
+                json!({"hour": hour, "day_of_year": 165.0, "hours_per_second": 0.0}),
             );
         }
         world.insert_resource(engine::world::GameClock {
             timescale: 0.0,
             first_day_of_year: 165.0,
-            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, 9.5)
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
         });
+        if night {
+            // The light on them, as the RPG would measure it crossing a dark yard without a
+            // light (SHOT-ONLY: the editor has no RPG): half a lux, under the moon. And the
+            // player is who the world turns on, as in the game (NPC AI's watch asks its focus;
+            // the editor's camera is otherwise).
+            let cams: Vec<Entity> = world
+                .query_filtered::<Entity, With<engine::world::SimulationFocus>>()
+                .iter(world)
+                .collect();
+            for c in cams {
+                world
+                    .entity_mut(c)
+                    .remove::<engine::world::SimulationFocus>();
+            }
+            if let Some(me) = engine_script::quest_world::player(world) {
+                world.entity_mut(me).insert((
+                    engine::world::LightOnBody { lux: 0.5 },
+                    engine::world::SimulationFocus::default(),
+                ));
+            }
+        }
         let now = law_now(world);
         world.insert_resource(LawShot {
             began: Some(now),
             sanctuary,
+            night,
             ..Default::default()
         });
         world.resource_mut::<crate::story::StoryTab>().scroll_to = Some("conversation".into());
@@ -13050,7 +13322,9 @@ fn law_script(dir: String, before: bool, escort: bool, sanctuary: bool) -> ShotS
             layout: film_view_layout,
         },
     ];
-    if sanctuary {
+    if night {
+        moments = night_moments(before);
+    } else if sanctuary {
         // Round 42's market and theft aren't shot again; the stop is at the shrine.
         moments.truncate(2);
         for m in &mut moments {
@@ -13339,7 +13613,11 @@ fn law_script(dir: String, before: bool, escort: bool, sanctuary: bool) -> ShotS
         ]);
     }
     let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "law"));
-    let frames = if escort || sanctuary { 3200 } else { 2400 };
+    let frames = if escort || sanctuary || night {
+        3200
+    } else {
+        2400
+    };
     let mut steps = vec![
         Step::Do(Box::new(setup)),
         Step::Tool(crate::editor::Tool::Select),
@@ -13356,7 +13634,7 @@ fn law_script(dir: String, before: bool, escort: bool, sanctuary: bool) -> ShotS
     for _ in 0..frames {
         let d = director.clone();
         steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
-            if !before {
+            if !before || night {
                 law_escort_drive(w);
             }
             d(w, e)
