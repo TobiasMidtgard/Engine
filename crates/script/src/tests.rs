@@ -12424,7 +12424,7 @@ fn law_town(chits: u64) -> LawTown {
         "places/town.places",
         r#"[
   { "id": "market", "name": "the market", "kind": "town", "region": "Brookfield", "at": [0, 0, 0], "radius": 30 },
-  { "id": "market.lockup", "name": "the Brookfield lockup", "kind": "cell", "region": "Brookfield", "at": [20, 0, 0], "radius": 2 }
+  { "id": "market.lockup", "name": "the Brookfield lockup", "kind": "cell", "region": "Brookfield", "at": [20, 0, 0], "radius": 2, "door": "the lockup door" }
 ]"#,
     );
     let mut app = app_in(&folder.0);
@@ -12490,6 +12490,14 @@ fn law_town(chits: u64) -> LawTown {
             let days = args["days"].as_f64().unwrap_or(1.0);
             crate::quest_world::wait_hours(w, days * 24.0);
             Ok(json!({"ok": true, "days": days, "lost": [{"skill": "sword", "xp": 12}]}))
+        });
+    }
+    {
+        // The game's doors: what was asked, and the door as it then is.
+        let calls = calls.clone();
+        app.register_api("game.door", "test", "{}", move |_, args| {
+            calls.lock().unwrap().push(("door".into(), args.clone()));
+            Ok(json!({"open": args["open"], "locked": args["locked"]}))
         });
     }
     let player = app
@@ -12657,11 +12665,55 @@ fn a_theft_seen_is_charged_once_and_paying_the_watchman_settles_it() {
     assert_eq!(settled[0].amount, 25.0);
 }
 
-/// An assault the watchman stops the player for at once is charged then; going quietly puts
-/// the player in the region's lockup cell and passes the days on the clock, the stolen goods
-/// taken back; without the chits, paying isn't offered.
+/// The lines said over heads this frame ("speaker: text"), added to `heard` when new.
+fn hear(app: &App, heard: &mut Vec<String>) {
+    if let Some(b) = app.world.get_resource::<crate::story::StoryBarks>() {
+        for l in &b.lines {
+            let said = format!("{}: {}", l.speaker, l.text);
+            if !heard.contains(&said) {
+                heard.push(said);
+            }
+        }
+    }
+}
+
+/// Frames (at most `n`) until the law's walk to the lockup is on `leg`, moving the player with
+/// `walk` each frame and listening.
+fn until_leg(
+    app: &mut App,
+    leg: &str,
+    n: usize,
+    heard: &mut Vec<String>,
+    mut walk: impl FnMut(&mut App),
+) {
+    for _ in 0..n {
+        walk(app);
+        app.update_n(1);
+        hear(app, heard);
+        if law(app)["escort"]["leg"] == leg {
+            return;
+        }
+    }
+    panic!("never {leg}: {} heard {heard:?}", law(app));
+}
+
+fn doors(calls: &Arc<std::sync::Mutex<Vec<(String, Value)>>>) -> Vec<Value> {
+    calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.0 == "door")
+        .map(|c| c.1.clone())
+        .collect()
+}
+
+/// An assault the watchman stops the player for at once is charged then (without the chits,
+/// paying isn't offered). Going quietly, he walks them to the region's lockup: he waits and
+/// says "keep up" when they fall behind, opens the cell's door at it, shuts and locks it once
+/// they are in, and when the days have passed on the clock (the stolen goods taken back, the
+/// game's jail taking its toll) opens it again.
 #[test]
-fn going_quietly_puts_the_player_in_the_lockup_for_the_days() {
+fn going_quietly_the_watchman_walks_the_player_to_the_lockup_and_locks_them_in() {
     let LawTown {
         mut app,
         player,
@@ -12684,28 +12736,95 @@ fn going_quietly_puts_the_player_in_the_lockup_for_the_days() {
         story_now(&mut app)
     );
     call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let mut heard = Vec::new();
+    // He sets off; the player stands there, so he waits for them.
+    until_leg(&mut app, "waiting", 600, &mut heard, |_| {});
+    let l = law(&mut app);
+    assert_eq!(l["stop"], Value::Null, "{l}");
+    assert_eq!(l["escort"]["cell"], "the Brookfield lockup", "{l}");
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], 40, "not served yet");
+    assert!(
+        calls.lock().unwrap().iter().any(|c| c.0 == "confiscate"),
+        "the goods are taken when they are taken in"
+    );
+    let arrested = happened(&app, "settled");
+    assert_eq!(arrested.len(), 1, "{arrested:?}");
+    assert_eq!(arrested[0].item, "arrested", "the cry is called off");
+    let g = app.world.get::<Transform>(guard).unwrap().translation;
+    assert!(g.x > 6.0, "he set off toward the cell: {g:?}");
+    for _ in 0..60 {
+        app.update_n(1);
+        hear(&app, &mut heard);
+    }
+    assert!(
+        heard
+            .iter()
+            .any(|h| h.starts_with("Watchman Aldo: Keep up.")),
+        "{heard:?}"
+    );
+    // They follow two meters behind him; at the cell he opens it.
+    let follow = |app: &mut App| {
+        let g = app.world.get::<Transform>(guard).unwrap().translation;
+        app.world.get_mut::<Transform>(player).unwrap().translation = g - DVec3::X * 2.0;
+    };
+    until_leg(&mut app, "leading", 30, &mut heard, follow);
+    until_leg(&mut app, "atcell", 900, &mut heard, follow);
+    for _ in 0..60 {
+        app.update_n(1);
+        hear(&app, &mut heard);
+    }
+    assert_eq!(
+        doors(&calls),
+        vec![json!({"name": "the lockup door", "open": true, "locked": false})]
+    );
+    assert!(
+        heard.iter().any(|h| h == "Watchman Aldo: In you go."),
+        "{heard:?}"
+    );
+    // In: the door shuts and locks, and he says how long.
+    until_leg(&mut app, "locked", 30, &mut heard, |app| {
+        app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(20.0, 0.0, 0.0);
+    });
+    assert_eq!(
+        doors(&calls)[1],
+        json!({"name": "the lockup door", "open": false, "locked": true})
+    );
+    assert!(
+        crate::quest_world::game_hours(&app.world) - before < 1.0,
+        "the days haven't passed yet"
+    );
+    // Served: the door opens and he stands by it while he lets them out, then goes.
+    until_leg(&mut app, "released", 200, &mut heard, |_| {});
+    assert_eq!(
+        law(&mut app)["regions"]["Brookfield"]["bounty"],
+        0,
+        "served"
+    );
+    let g = app.world.get::<Transform>(guard).unwrap().translation;
+    assert!(
+        (g - DVec3::new(20.0, 0.0, 0.0)).length() < 4.0,
+        "still by the door: {g:?}"
+    );
     for _ in 0..300 {
         app.update_n(1);
-        if story_now(&mut app)["done"] == true || law(&mut app)["stop"].is_null() {
+        hear(&app, &mut heard);
+        if law(&mut app)["escort"].is_null() {
             break;
         }
     }
-    app.update_n(5);
+    for _ in 0..90 {
+        app.update_n(1);
+        hear(&app, &mut heard);
+    }
     let l = law(&mut app);
+    assert_eq!(l["escort"], Value::Null, "{l}");
     let h = &l["regions"]["Brookfield"]["history"][0];
     assert_eq!(h["how"], "jailed", "{l}");
     assert_eq!(h["days"], 1);
-    let at = app.world.get::<Transform>(player).unwrap().translation;
-    assert!(
-        (at.x - 20.0).abs() < 0.5 && at.z.abs() < 0.5,
-        "in the cell: {at:?}"
-    );
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], 0);
     let waited = crate::quest_world::game_hours(&app.world) - before;
     assert!(waited >= 24.0, "a day passed: {waited}");
-    assert!(
-        calls.lock().unwrap().iter().any(|c| c.0 == "confiscate"),
-        "the goods go back"
-    );
+    assert!(waited < 48.0, "the day passed once, not twice: {waited}");
     assert!(
         calls
             .lock()
@@ -12714,12 +12833,78 @@ fn going_quietly_puts_the_player_in_the_lockup_for_the_days() {
             .any(|c| c.0 == "jail" && c.1["days"] == 1),
         "the game's jail took its toll"
     );
-    assert!(waited < 48.0, "the day passed once, not twice: {waited}");
     assert!(l.to_string().contains("progress lost in sword"), "{l}");
-    assert_eq!(happened(&app, "settled")[0].item, "jailed");
+    assert_eq!(
+        doors(&calls)[2],
+        json!({"name": "the lockup door", "open": true, "locked": false}),
+        "let out"
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|h| h.starts_with("Watchman Aldo: That's a day for you")),
+        "{heard:?}"
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|h| h.starts_with("Watchman Aldo: Up. Your time's served")),
+        "{heard:?}"
+    );
+    let settled = happened(&app, "settled");
+    assert_eq!(settled.last().unwrap().item, "jailed", "{settled:?}");
+    let at = app.world.get::<Transform>(player).unwrap().translation;
+    assert!(
+        (at.x - 20.0).abs() < 0.5 && at.z.abs() < 0.5,
+        "in the cell: {at:?}"
+    );
     assert_eq!(crate::bounty::jail_days(40), 1);
     assert_eq!(crate::bounty::jail_days(51), 2);
     assert_eq!(crate::bounty::jail_days(5000), crate::bounty::MOST_DAYS);
+}
+
+/// Running off on the way to the lockup is running from the watch: more owed, the guards told
+/// and the player wanted, the watchman shouting after them; nothing is served.
+#[test]
+fn running_off_on_the_way_to_the_lockup_is_running_from_the_watch() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        calls,
+        _folder: _keep,
+        ..
+    } = law_town(10);
+    tell(&mut app, "accost", player, Some(guard), "assault", "market");
+    options_shown(&mut app);
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let mut heard = Vec::new();
+    until_leg(&mut app, "leading", 300, &mut heard, |_| {});
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(-30.0, 0.0, 0.0);
+    for _ in 0..90 {
+        app.update_n(1);
+        hear(&app, &mut heard);
+    }
+    let l = law(&mut app);
+    assert_eq!(l["escort"], Value::Null, "{l}");
+    assert_eq!(
+        l["regions"]["Brookfield"]["bounty"],
+        json!(crate::bounty::ASSAULT + crate::bounty::FLED),
+        "{l}"
+    );
+    assert_eq!(happened(&app, "resisted").len(), 1);
+    assert_eq!(happened(&app, "wanted").len(), 1);
+    assert!(
+        heard
+            .iter()
+            .any(|h| h == "Watchman Aldo: Stop! Stop, I said!"),
+        "{heard:?}"
+    );
+    assert!(
+        !calls.lock().unwrap().iter().any(|c| c.0 == "jail"),
+        "nothing served"
+    );
+    assert!(doors(&calls).is_empty(), "never got to the door");
 }
 
 /// A small bounty can be talked out of once in a region (a check); the next time the watchman

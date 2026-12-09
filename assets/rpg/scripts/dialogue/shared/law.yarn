@@ -3,7 +3,10 @@
 // what the player owes in the region, crime() what they were stopped for (trespass, theft,
 // assault, fled), stolen() how many stolen things they carry; <<pay_bounty>>, <<go_to_jail>>,
 // <<let_off>> and <<resist>> are the law's (story.law). `Settle` is a topic any watchman offers
-// while something is owed in their region.
+// while something is owed in their region. Going quietly, he walks the player to the lockup
+// (Round 43) and says the rest in the world as he goes, over his head: `KeepUp` when they fall
+// behind, `InYouGo` at the cell's open door, `Locked` once it is locked behind them,
+// `Released` when the time is served, `Ran` if they run off on the way.
 // STAND-IN LINES.
 #status:stand_in
 
@@ -59,7 +62,31 @@ title: Lockup
 ---
 _: Come on, then. You'll see the lockup for {jail_time()}. #line:83b6f1e0
 <<go_to_jail>>
+===
+
+title: KeepUp
+---
+_: Keep up. Don't make me come back for you. #line:70a9491d
+===
+
+title: InYouGo
+---
+_: In you go. #line:606127dd
+===
+
+title: Locked
+---
+_: That's {jail_time()} for you, and not an hour less. Get some sleep. #line:ed9c94fb
+===
+
+title: Released
+---
 _: Up. Your time's served and the door's open. Mind how you go. #line:182a3425
+===
+
+title: Ran
+---
+_: Stop! Stop, I said! #line:a8a5b24b
 ===
 
 title: Settle

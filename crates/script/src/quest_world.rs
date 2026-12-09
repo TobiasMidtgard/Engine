@@ -53,6 +53,8 @@ pub struct PlaceDef {
     /// How far above and below its middle it reaches, meters (0: any height). A cellar under
     /// a room, a floor above one: `"height": 1.5` keeps them apart.
     pub height: f32,
+    /// The door that shuts it, by the name `game.door` knows it: a lockup cell's barred door.
+    pub door: String,
 }
 
 impl PlaceDef {

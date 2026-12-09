@@ -23,8 +23,18 @@
 //!   the actor, the watchman as the target, how in `item`, the chits in `amount`): everyone
 //!   goes back to their day. A hue lost (`lost`: nobody saw them for a while) leaves the
 //!   bounty owed, and a watchman can be paid later (law.yarn's `Settle` topic).
+//! * **Taken in** (Round 43, research §48). Going quietly when the region has a lockup and the
+//!   watchman is there, he walks the player to it (NPC AI's `go_to` errand, which outranks the
+//!   hue; a stand-in glide without NPC AI) and the cry is called off (`settled`, item
+//!   `arrested`). Like Dragon's Dogma's guides he waits when they fall [`LAG_M`] behind and
+//!   says so (law.yarn `KeepUp`), and goes on once they are [`CATCH_M`] from him; [`RUN_M`]
+//!   off is running ([`FLED`] more, `resisted`, `wanted`, law.yarn `Ran`). At the cell he opens
+//!   its door (the place's `door`, by `game.door`) and says `InYouGo`; once they are in it
+//!   the door shuts and locks (`Locked`), the days pass ([`LOCKED_S`] later) and the door opens
+//!   again (`Released`); he stands by it while he says so ([`RELEASED_S`]), then goes back to
+//!   his day. Without a lockup, or with no watchman, the days pass where they stand.
 //! * The ledger is saved with the story (`"law"` in story.save); a hue in progress is not (NPC
-//!   AI's isn't either).
+//!   AI's isn't either), nor a walk to the lockup: after a load the bounty is still owed.
 //!
 //! `story.law` reads and moves it; the console's `bounty` shows it; the Story tab's Law panel
 //! draws it.
@@ -35,7 +45,7 @@ use bevy_ecs::message::{MessageCursor, Messages};
 use bevy_ecs::prelude::*;
 use engine_core::App;
 use engine_core::math::DVec3;
-use engine_core::prelude::Name;
+use engine_core::prelude::{Name, Time};
 use engine_core::registry::{ApiRegistry, call_api};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
@@ -58,6 +68,22 @@ pub const LET_OFF_MAX: u64 = 30;
 /// The watchman's conversation.
 pub const LAW_FILE: &str = "dialogue/shared/law";
 pub const HALT_NODE: &str = "Halt";
+/// Taken to the lockup: the watchman waits once they are this far behind him (meters)...
+pub const LAG_M: f64 = 6.0;
+/// ...and goes on once they are this near again.
+pub const CATCH_M: f64 = 3.5;
+/// This far from him (and from the cell) they have run.
+pub const RUN_M: f64 = 20.0;
+/// He is at the cell's door this near the spot he waits at.
+const ARRIVE_M: f64 = 1.3;
+/// "Keep up" at most this often (real seconds).
+const KEEP_UP_S: f64 = 8.0;
+/// Seconds behind the locked door before the days pass.
+pub const LOCKED_S: f64 = 2.5;
+/// Seconds he stands by the opened door after letting them out.
+pub const RELEASED_S: f64 = 4.0;
+/// The errand's name (the `item` of NPC AI's `arrive`).
+const ESCORT_ERRAND: &str = "law.escort";
 /// The settlements kept in a region's history.
 const HISTORY: usize = 8;
 /// Notes kept for the Story tab.
@@ -138,6 +164,44 @@ pub struct Stop {
     pub talk: Option<u64>,
 }
 
+/// Where the walk to the lockup has got to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leg {
+    /// He walks to the cell, the player behind him.
+    Leading,
+    /// He waits for them to catch up.
+    Waiting,
+    /// At the cell, its door open: he waits for them to go in.
+    AtCell,
+    /// Behind the locked door: the days pass.
+    Locked,
+    /// Served and let out: he stands by the open door a moment.
+    Released,
+}
+
+/// The watchman taking the player to the lockup.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Escort {
+    pub guard: Entity,
+    pub guard_name: String,
+    pub region: String,
+    /// What was owed when they went quietly (served once locked in).
+    pub owed: u64,
+    /// The cell (a place id), its name and middle, and its door (`game.door`'s name, "" none).
+    pub cell: String,
+    pub cell_title: String,
+    pub cell_at: DVec3,
+    pub door: String,
+    /// Where he waits while they go in.
+    pub wait_at: DVec3,
+    pub leg: Leg,
+    /// Real seconds: when this leg began, and when he last said "keep up".
+    pub since: f64,
+    pub keep_up_said: f64,
+    /// What was taken back when they were taken in.
+    pub goods: String,
+}
+
 /// The ledger: each region's bounty, the stop going on, what was stolen since the last charge.
 #[derive(Resource, Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -145,6 +209,9 @@ pub struct Law {
     pub regions: BTreeMap<String, Region>,
     #[serde(skip)]
     pub stop: Option<Stop>,
+    /// The watchman taking the player to the lockup.
+    #[serde(skip)]
+    pub escort: Option<Escort>,
     /// The RPG's thefts by the player not yet charged: (item record, count).
     #[serde(skip)]
     pub taken: Vec<(String, u32)>,
@@ -309,6 +376,8 @@ pub fn step(world: &mut World) {
             }
             "witnessed" | "hue" => charge(world, &ev, me),
             "recognised" => recognised(world, &ev, me),
+            // Being walked to the lockup, they are held already.
+            "accost" | "lost" if world.resource::<Law>().escort.is_some() => {}
             "accost" => stopped(world, &ev, me),
             "lost" => {
                 let mut law = world.resource_mut::<Law>();
@@ -338,6 +407,7 @@ pub fn step(world: &mut World) {
             law.note("the watchman's talk ended with nothing settled".into());
         }
     }
+    escort_step(world, me);
 }
 
 /// Seen again for a crime still owed (NPC AI's word gets round: a guard or a first-hand witness
@@ -553,6 +623,9 @@ pub fn current_region(world: &mut World) -> String {
     if let Some(s) = &world.resource::<Law>().stop {
         return s.region.clone();
     }
+    if let Some(e) = &world.resource::<Law>().escort {
+        return e.region.clone();
+    }
     let at = player(world).and_then(|p| pos_of(world, p));
     region_of(world, "", at)
 }
@@ -588,7 +661,13 @@ fn confiscate(world: &mut World) -> String {
 fn settle(world: &mut World, region: &str, how: &str, chits: u64, days: u64) {
     let me = player(world);
     let hours = game_hours(world);
-    let guard = world.resource::<Law>().stop.as_ref().map(|s| s.guard);
+    let guard = {
+        let law = world.resource::<Law>();
+        law.stop
+            .as_ref()
+            .map(|s| s.guard)
+            .or(law.escort.as_ref().map(|e| e.guard))
+    };
     {
         let mut law = world.resource_mut::<Law>();
         let r = law.regions.entry(region.to_string()).or_default();
@@ -640,52 +719,22 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
             Ok(json!({"ok": true, "paid": owed, "taken": goods}))
         }
         "jail" => {
-            let days = jail_days(owed);
             let goods = confiscate(world);
             let cell = lockup(world, &region);
-            if let Some((_, feet)) = &cell {
-                crate::quest_play::put_player(world, *feet);
-            }
-            // The game's jail moves its clock on the days itself and takes its toll (the RPG:
-            // a skill's progress a day); without one the story waits them out.
+            let stop = world.resource::<Law>().stop.clone();
             let planning = world.contains_resource::<crate::quest_play::Planning>();
-            let jailed = if has_api(world, "rpg.jail") && !planning {
-                call_api(world, "rpg.jail", json!({"days": days}))
-                    .ok()
-                    .filter(|r| r["ok"] != false)
-            } else {
-                None
-            };
-            if jailed.is_none() {
-                crate::quest_world::wait_hours(world, days as f64 * 24.0);
+            if let (Some(c), Some(stop), false) = (&cell, &stop, planning)
+                && let Some(out) = take_in(world, c, stop, &region, owed, &goods)
+            {
+                return Ok(out);
             }
-            let lost: Vec<String> = jailed
-                .as_ref()
-                .and_then(|r| r["lost"].as_array())
-                .map(|l| {
-                    l.iter()
-                        .filter_map(|x| x["skill"].as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-            settle(world, &region, "jailed", owed, days);
-            let at = cell.as_ref().map(|c| c.0.clone()).unwrap_or_default();
-            world.resource_mut::<Law>().note(format!(
-                "{} in {}{}{}",
-                days_words(days),
-                if at.is_empty() {
-                    "the lockup (none built: served where stopped)".to_string()
-                } else {
-                    at.clone()
-                },
-                taken_words(&goods),
-                if lost.is_empty() {
-                    String::new()
-                } else {
-                    format!("; progress lost in {}", lost.join(", "))
-                }
-            ));
-            Ok(json!({"ok": true, "days": days, "cell": at, "taken": goods, "lost": lost}))
+            if let Some(c) = &cell {
+                crate::quest_play::put_player(world, c.feet);
+            }
+            let guard = stop.as_ref().map(|s| s.guard_name.clone());
+            let out = serve(world, &region, owed, cell.as_ref(), &goods);
+            released(world, guard.as_deref());
+            Ok(out)
         }
         "let_off" => {
             let goods = confiscate(world);
@@ -700,38 +749,8 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
             Ok(json!({"ok": true, "forgiven": owed, "taken": goods}))
         }
         "resist" => {
-            let hours = game_hours(world);
-            let me = player(world);
             let guard = world.resource::<Law>().stop.as_ref().map(|s| s.guard);
-            {
-                let mut law = world.resource_mut::<Law>();
-                let r = law.regions.entry(region.clone()).or_default();
-                r.bounty += FLED;
-                r.charges.push(Charge {
-                    crime: "fled".into(),
-                    chits: FLED,
-                    hours,
-                    ..Default::default()
-                });
-                law.stop = None;
-                let total = law.bounty(&region);
-                law.note(format!(
-                    "ran from the watch: {FLED} chits more, {total} owed in {region}"
-                ));
-            }
-            if let Some(mut m) = world.get_resource_mut::<Messages<engine_world::StoryEvent>>() {
-                m.write(engine_world::StoryEvent {
-                    kind: "resisted".into(),
-                    actor: me,
-                    target: guard,
-                    item: "fled".into(),
-                    place: region.clone(),
-                    amount: FLED as f64,
-                });
-            }
-            if let Some(me) = me {
-                wanted(world, me);
-            }
+            fled(world, &region, guard, "ran from the watch");
             Ok(json!({"ok": true}))
         }
         other => Err(format!(
@@ -756,11 +775,26 @@ fn taken_words(goods: &str) -> String {
     }
 }
 
+/// A lockup's cell.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cell {
+    /// Its place id and name.
+    pub id: String,
+    pub title: String,
+    /// Where the player's feet go in it.
+    pub feet: DVec3,
+    /// Its door (`game.door`'s name; "" none).
+    pub door: String,
+    /// Where the watchman waits while they go in: the middle of the region's guard room (a
+    /// place of kind "lockup"), when it has one.
+    pub guard_room: Option<DVec3>,
+}
+
 /// The region's lockup: a place of kind "cell" in the region, else one of kind "lockup", else
 /// another region's cell (Halfbell's on the Bell Road holds the Valley's thieves too): its
-/// title and where the player's feet go (the middle of its room's floor, when the game built
-/// a room of that id).
-pub fn lockup(world: &mut World, region: &str) -> Option<(String, DVec3)> {
+/// name, where the player's feet go (the middle of its room's floor, when the game built a
+/// room of that id), its door and the guard's room by it.
+pub fn lockup(world: &mut World, region: &str) -> Option<Cell> {
     let sw = world.get_resource::<StoryWorld>().cloned()?;
     let pick = sw
         .places
@@ -777,7 +811,368 @@ pub fn lockup(world: &mut World, region: &str) -> Option<(String, DVec3)> {
         .or_else(|| sw.places.iter().find(|p| p.kind == "cell"))?
         .clone();
     let feet = crate::quest_world::place_center(world, &pick)?;
-    Some((pick.title(), feet))
+    // The guard room: the nearest "lockup" place of the cell's region (not the cell itself).
+    let mut rooms: Vec<(f64, DVec3)> = sw
+        .places
+        .iter()
+        .filter(|p| p.kind == "lockup" && p.id != pick.id && p.region == pick.region)
+        .filter_map(|p| crate::quest_world::place_center(world, p))
+        .map(|c| (flat(c, feet), c))
+        .collect();
+    rooms.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Some(Cell {
+        id: pick.id.clone(),
+        title: pick.title(),
+        feet,
+        door: pick.door.clone(),
+        guard_room: rooms.first().map(|r| r.1).filter(|_| pick.kind == "cell"),
+    })
+}
+
+fn flat(a: DVec3, b: DVec3) -> f64 {
+    DVec3::new(a.x - b.x, 0.0, a.z - b.z).length()
+}
+
+fn real_now(world: &World) -> f64 {
+    world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.elapsed_secs_f64())
+}
+
+/// The days served (the player already where they serve them): the game's jail moves its clock
+/// on and takes its toll (the RPG: a skill's progress a day), else the story waits them out;
+/// then the bounty is settled. What `story.law {act: "jail"}` answers.
+fn serve(world: &mut World, region: &str, owed: u64, cell: Option<&Cell>, goods: &str) -> Json {
+    let days = jail_days(owed);
+    let planning = world.contains_resource::<crate::quest_play::Planning>();
+    let jailed = if has_api(world, "rpg.jail") && !planning {
+        call_api(world, "rpg.jail", json!({"days": days}))
+            .ok()
+            .filter(|r| r["ok"] != false)
+    } else {
+        None
+    };
+    if jailed.is_none() {
+        crate::quest_world::wait_hours(world, days as f64 * 24.0);
+    }
+    let lost: Vec<String> = jailed
+        .as_ref()
+        .and_then(|r| r["lost"].as_array())
+        .map(|l| {
+            l.iter()
+                .filter_map(|x| x["skill"].as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    settle(world, region, "jailed", owed, days);
+    let at = cell.map(|c| c.title.clone()).unwrap_or_default();
+    world.resource_mut::<Law>().note(format!(
+        "{} in {}{}{}",
+        days_words(days),
+        if at.is_empty() {
+            "the lockup (none built: served where stopped)".to_string()
+        } else {
+            at.clone()
+        },
+        taken_words(goods),
+        if lost.is_empty() {
+            String::new()
+        } else {
+            format!("; progress lost in {}", lost.join(", "))
+        }
+    ));
+    json!({"ok": true, "days": days, "cell": at, "taken": goods, "lost": lost})
+}
+
+/// The watchman says one of law.yarn's lines in the world (a scene: over his head, the player
+/// walking about). A shout after a runaway doesn't wait for them to be in earshot.
+fn say(world: &mut World, guard_name: &str, node: &str) {
+    if guard_name.is_empty() {
+        return;
+    }
+    let earshot = if node == "Ran" { 0.0 } else { 14.0 };
+    if let Err(e) = call_api(
+        world,
+        "story.scene",
+        json!({"path": LAW_FILE, "node": node, "owner": guard_name, "actors": [guard_name],
+               "earshot": earshot}),
+    ) {
+        world
+            .resource_mut::<Law>()
+            .note(format!("law.yarn {node} wouldn't play: {e}"));
+    }
+}
+
+/// Let out: the cell's door opens and the watchman says so.
+fn released(world: &mut World, guard_name: Option<&str>) {
+    if let Some(g) = guard_name {
+        say(world, g, "Released");
+    }
+}
+
+/// The cell's door: open, shut and locked, or unlocked and open (`game.door`, the game's).
+fn door(world: &mut World, name: &str, open: bool) {
+    if name.is_empty() {
+        return;
+    }
+    let args = json!({"name": name, "open": open, "locked": !open});
+    let done = has_api(world, "game.door") && call_api(world, "game.door", args).is_ok();
+    world.resource_mut::<Law>().note(format!(
+        "the {name} {}{}",
+        if open { "opened" } else { "shut and locked" },
+        if done { "" } else { " (no game.door here)" }
+    ));
+}
+
+/// Sends the watchman walking (NPC AI's `go_to` errand, else a stand-in glide), or stops him
+/// where he stands.
+fn walk_guard(world: &mut World, e: &Escort, to: Option<DVec3>) {
+    let at = to.or_else(|| pos_of(world, e.guard));
+    let Some(at) = at else {
+        return;
+    };
+    if has_api(world, "npc.errand") {
+        let mut args = json!({
+            "who": e.guard.to_bits(),
+            "task": "go_to",
+            "at": [at.x, at.y, at.z],
+            "name": ESCORT_ERRAND,
+        });
+        if to.is_some() {
+            args["facing"] = json!([e.cell_at.x, e.cell_at.y, e.cell_at.z]);
+        } else if let Some(p) = player(world).and_then(|p| pos_of(world, p)) {
+            args["facing"] = json!([p.x, p.y, p.z]);
+        }
+        if call_api(world, "npc.errand", args).is_ok() {
+            return;
+        }
+    }
+    match to {
+        Some(to) => {
+            world
+                .entity_mut(e.guard)
+                .insert(crate::scenes::SceneWalk { to, speed: 1.4 });
+        }
+        None => {
+            world
+                .entity_mut(e.guard)
+                .remove::<crate::scenes::SceneWalk>();
+        }
+    }
+}
+
+/// His errand done: back to his day.
+fn let_guard_go(world: &mut World, e: &Escort) {
+    if has_api(world, "npc.errand") {
+        let _ = call_api(
+            world,
+            "npc.errand",
+            json!({"who": e.guard.to_bits(), "off": true}),
+        );
+    }
+    if let Ok(mut g) = world.get_entity_mut(e.guard) {
+        g.remove::<crate::scenes::SceneWalk>();
+    }
+}
+
+/// Going quietly with a lockup to go to: the watchman walks them there. `None` when he can't
+/// (gone, or the cell is where they stand already): the days pass at once.
+fn take_in(
+    world: &mut World,
+    cell: &Cell,
+    stop: &Stop,
+    region: &str,
+    owed: u64,
+    goods: &str,
+) -> Option<Json> {
+    let me = player(world)?;
+    let p = pos_of(world, me)?;
+    let g = pos_of(world, stop.guard)?;
+    if stop.guard_name.is_empty() || flat(p, cell.feet) < 2.0 {
+        return None;
+    }
+    // He waits in the guard room, else just outside the cell on the way they come.
+    let wait_at = cell.guard_room.unwrap_or_else(|| {
+        let mut out = DVec3::new(g.x - cell.feet.x, 0.0, g.z - cell.feet.z);
+        if out.length() < 1e-3 {
+            out = DVec3::Z;
+        }
+        cell.feet + out.normalize() * 2.2
+    });
+    let now = real_now(world);
+    let escort = Escort {
+        guard: stop.guard,
+        guard_name: stop.guard_name.clone(),
+        region: region.to_string(),
+        owed,
+        cell: cell.id.clone(),
+        cell_title: cell.title.clone(),
+        cell_at: cell.feet,
+        door: cell.door.clone(),
+        wait_at,
+        leg: Leg::Leading,
+        since: now,
+        keep_up_said: f64::NEG_INFINITY,
+        goods: goods.to_string(),
+    };
+    walk_guard(world, &escort, Some(wait_at));
+    // The cry is called off: he has them.
+    if let Some(mut m) = world.get_resource_mut::<Messages<engine_world::StoryEvent>>() {
+        m.write(engine_world::StoryEvent {
+            kind: "settled".into(),
+            actor: Some(me),
+            target: Some(stop.guard),
+            item: "arrested".into(),
+            place: region.into(),
+            amount: 0.0,
+        });
+    }
+    let mut law = world.resource_mut::<Law>();
+    law.stop = None;
+    law.note(format!(
+        "{} takes them to {} ({} to serve{})",
+        stop.guard_name,
+        cell.title,
+        days_words(jail_days(owed)),
+        taken_words(goods)
+    ));
+    law.escort = Some(escort);
+    Some(
+        json!({"ok": true, "escort": true, "cell": cell.title, "days": jail_days(owed), "taken": goods}),
+    )
+}
+
+/// Ran from the watch: [`FLED`] more owed, NPC AI told (`resisted`: the guards go for them)
+/// and they are wanted.
+fn fled(world: &mut World, region: &str, guard: Option<Entity>, how: &str) {
+    let hours = game_hours(world);
+    let me = player(world);
+    {
+        let mut law = world.resource_mut::<Law>();
+        let r = law.regions.entry(region.to_string()).or_default();
+        r.bounty += FLED;
+        r.charges.push(Charge {
+            crime: "fled".into(),
+            chits: FLED,
+            hours,
+            ..Default::default()
+        });
+        law.stop = None;
+        let total = law.bounty(region);
+        law.note(format!(
+            "{how}: {FLED} chits more, {total} owed in {region}"
+        ));
+    }
+    if let Some(mut m) = world.get_resource_mut::<Messages<engine_world::StoryEvent>>() {
+        m.write(engine_world::StoryEvent {
+            kind: "resisted".into(),
+            actor: me,
+            target: guard,
+            item: "fled".into(),
+            place: region.to_string(),
+            amount: FLED as f64,
+        });
+    }
+    if let Some(me) = me {
+        wanted(world, me);
+    }
+}
+
+/// The walk to the lockup, a frame at a time.
+fn escort_step(world: &mut World, me: Entity) {
+    let Some(mut e) = world.resource::<Law>().escort.clone() else {
+        return;
+    };
+    let now = real_now(world);
+    let (Some(p), Some(g)) = (pos_of(world, me), pos_of(world, e.guard)) else {
+        // He is gone (dead, or taken out of the world): nobody holds them.
+        let mut law = world.resource_mut::<Law>();
+        law.escort = None;
+        law.note("the watchman taking them in is gone: still owed".into());
+        return;
+    };
+    let gap = flat(p, g);
+    let ran = gap > RUN_M && flat(p, e.cell_at) > RUN_M * 0.5;
+    if ran && matches!(e.leg, Leg::Leading | Leg::Waiting | Leg::AtCell) {
+        let_guard_go(world, &e);
+        world.resource_mut::<Law>().escort = None;
+        say(world, &e.guard_name, "Ran");
+        fled(
+            world,
+            &e.region,
+            Some(e.guard),
+            "ran on the way to the lockup",
+        );
+        return;
+    }
+    let leg = e.leg;
+    match leg {
+        Leg::Leading => {
+            if flat(g, e.wait_at) < ARRIVE_M {
+                e.leg = Leg::AtCell;
+                e.since = now;
+                walk_guard(world, &e, None);
+                door(world, &e.door.clone(), true);
+                say(world, &e.guard_name, "InYouGo");
+            } else if gap > LAG_M {
+                e.leg = Leg::Waiting;
+                e.since = now;
+                walk_guard(world, &e, None);
+                if now - e.keep_up_said > KEEP_UP_S {
+                    e.keep_up_said = now;
+                    say(world, &e.guard_name, "KeepUp");
+                }
+            }
+        }
+        Leg::Waiting => {
+            if gap < CATCH_M {
+                e.leg = Leg::Leading;
+                e.since = now;
+                walk_guard(world, &e, Some(e.wait_at));
+            } else if now - e.keep_up_said > KEEP_UP_S {
+                e.keep_up_said = now;
+                say(world, &e.guard_name, "KeepUp");
+            }
+        }
+        Leg::AtCell => {
+            if crate::quest_world::at_place(world, "player", &e.cell) || flat(p, e.cell_at) < 0.8 {
+                e.leg = Leg::Locked;
+                e.since = now;
+                door(world, &e.door.clone(), false);
+                say(world, &e.guard_name, "Locked");
+            }
+        }
+        Leg::Locked => {
+            if now - e.since > LOCKED_S {
+                let cell = Cell {
+                    id: e.cell.clone(),
+                    title: e.cell_title.clone(),
+                    feet: e.cell_at,
+                    door: e.door.clone(),
+                    guard_room: None,
+                };
+                let goods = e.goods.clone();
+                serve(world, &e.region, e.owed, Some(&cell), &goods);
+                door(world, &e.door.clone(), true);
+                released(world, Some(&e.guard_name));
+                e.leg = Leg::Released;
+                e.since = now;
+            }
+        }
+        Leg::Released => {
+            if now - e.since > RELEASED_S {
+                let_guard_go(world, &e);
+                world.resource_mut::<Law>().escort = None;
+                return;
+            }
+        }
+    }
+    if e.leg != leg {
+        world.resource_mut::<Law>().version += 1;
+    }
+    if let Some(x) = world.resource_mut::<Law>().escort.as_mut() {
+        *x = e;
+    }
 }
 
 /// What a conversation asks of the law (`story_info("law", what)`).
@@ -819,7 +1214,7 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>) -> Json {
                     .get(&region)
                     .is_some_and(|r| r.let_off)
         ),
-        "lockup" => json!(lockup(world, &region).map(|l| l.0).unwrap_or_default()),
+        "lockup" => json!(lockup(world, &region).map(|l| l.title).unwrap_or_default()),
         "stopped" => json!(world.resource::<Law>().stop.is_some()),
         // Whether the speaker keeps the watch: a guard's or watchman's group (NPC AI's
         // Resident, read through the registry), or a "watch" / "guard" talk tag.
@@ -864,6 +1259,10 @@ pub fn describe(world: &mut World) -> Json {
         "here": region,
         "stop": law.stop.as_ref().map(|s| json!({
             "guard": s.guard_name, "region": s.region, "crime": s.crime, "talk": s.talk,
+        })),
+        "escort": law.escort.as_ref().map(|e| json!({
+            "guard": e.guard_name, "region": e.region, "cell": e.cell_title, "door": e.door,
+            "leg": format!("{:?}", e.leg).to_lowercase(), "owed": e.owed,
         })),
         "notes": law.notes,
         "fines": {"trespass": TRESPASS, "theft": THEFT, "assault": ASSAULT, "fled": FLED,
@@ -951,6 +1350,7 @@ pub fn after_load(world: &mut World) {
         law.cursor = c;
     }
     law.stop = None;
+    law.escort = None;
     law.taken.clear();
     for r in law.regions.values_mut() {
         r.open.clear();
