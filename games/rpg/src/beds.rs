@@ -11,6 +11,9 @@ use serde_json::json;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
 pub struct Bed {
     pub rent: u32,
+    /// The inn's place id (the story's places), where a night paid for here says you lodge: the
+    /// story's `lodging` fact, that the night watch's "who goes there?" can be answered with.
+    pub inn: &'static str,
 }
 
 /// Hours a night's sleep takes.
@@ -72,7 +75,12 @@ pub fn sleep(world: &mut World, bed: Bed) {
             ),
             "warn",
         ),
-        Ok(_) => ("You sleep the night through".to_string(), "good"),
+        Ok(_) => {
+            if bed.rent > 0 && !bed.inn.is_empty() {
+                let _ = call(world, "story.facts", json!({"set": {"lodging": bed.inn}}));
+            }
+            ("You sleep the night through".to_string(), "good")
+        }
         Err(e) => (format!("You can't sleep here: {e}"), "bad"),
     };
     let _ = call(world, "ui.notify", json!({"title": title, "kind": kind}));

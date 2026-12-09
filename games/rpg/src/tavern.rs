@@ -1232,7 +1232,10 @@ fn bedrooms(b: &mut Builder) {
         );
         // The two rooms to let are the player's for a night's rent.
         if k < 2 {
-            b.c.entity(bed).insert(crate::beds::Bed { rent: ROOM_RENT });
+            b.c.entity(bed).insert(crate::beds::Bed {
+                rent: ROOM_RENT,
+                inn: "tavern",
+            });
         }
         b.deco(
             "tavern bed blanket",

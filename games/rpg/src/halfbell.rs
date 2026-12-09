@@ -740,7 +740,10 @@ fn common_room(b: &mut Builder) {
             20.0,
             true,
         );
-        b.c.entity(bed).insert(crate::beds::Bed { rent: BED_RENT });
+        b.c.entity(bed).insert(crate::beds::Bed {
+            rent: BED_RENT,
+            inn: "halfbell",
+        });
         b.deco(
             "halfbell blanket",
             [x - 0.43, 0.3, z0],
