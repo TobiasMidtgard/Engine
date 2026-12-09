@@ -70,6 +70,12 @@ pub enum BarkLine {
     WhoDidThis,
     /// A witness to the watch: "It was them! I saw it!"
     SawIt,
+    /// One who honours you, coming up: "Well met! An honour!"
+    Hail,
+    /// A keeper to one it honours: "Welcome back! For you, the best."
+    Welcome,
+    /// The watch to one it thinks ill of: "I've my eye on you."
+    EyeOnYou,
 }
 
 impl BarkLine {
@@ -103,6 +109,9 @@ impl BarkLine {
             BarkLine::StandBack => "stand_back",
             BarkLine::WhoDidThis => "who_did_this",
             BarkLine::SawIt => "saw_it",
+            BarkLine::Hail => "hail",
+            BarkLine::Welcome => "welcome",
+            BarkLine::EyeOnYou => "eye_on_you",
         }
     }
 }

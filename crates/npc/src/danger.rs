@@ -66,6 +66,8 @@ pub const LOOK_S: f64 = 0.3;
 pub enum ThreatKind {
     Beast,
     Fight,
+    /// One they know for a killer ([`crate::regard`]): only those who know it run.
+    Killer,
 }
 
 impl ThreatKind {
@@ -73,6 +75,7 @@ impl ThreatKind {
         match self {
             ThreatKind::Beast => "beast",
             ThreatKind::Fight => "fight",
+            ThreatKind::Killer => "killer",
         }
     }
 }
@@ -220,6 +223,8 @@ pub(crate) fn sense_danger(
     fighters: &Query<(Entity, &Transform, &Npc, &NpcBrain), Without<Animal>>,
     blows: &[(Entity, DVec3)],
     arrests: &[(Entity, Entity)],
+    afraid: &[(Entity, Entity)],
+    feared: &[(Entity, DVec3)],
     indoors: Option<&Indoors>,
     sight: &Sight,
     now: f64,
@@ -261,6 +266,15 @@ pub(crate) fn sense_danger(
             });
         }
     }
+    for &(e, at) in feared {
+        if !d.threats.iter().any(|t| t.e == e) {
+            d.threats.push(Threat {
+                e,
+                at,
+                kind: ThreatKind::Killer,
+            });
+        }
+    }
     for &(at, e, _) in &d.blows {
         if !d.threats.iter().any(|t| t.e == e) {
             d.threats.push(Threat {
@@ -297,11 +311,16 @@ pub(crate) fn sense_danger(
     // The nearest danger to each, and whether it frightens them.
     let mut start: Vec<(Entity, Fright)> = Vec::new();
     let mut near_now: Vec<(Entity, DVec3)> = Vec::new();
+    // A killer frightens those who know them for one (and those they shout to), never the
+    // watch.
+    let minds = |p: &Person, t: &Threat| {
+        t.kind != ThreatKind::Killer || (!p.guard && afraid.contains(&(p.e, t.e)))
+    };
     for p in &people {
         let nearest = d
             .threats
             .iter()
-            .filter(|t| t.e != p.e)
+            .filter(|t| t.e != p.e && (t.kind != ThreatKind::Killer || !p.guard))
             .min_by(|a, b| a.at.distance(p.pos).total_cmp(&b.at.distance(p.pos)));
         if let Some(t) = nearest
             && t.at.distance(p.pos) <= NEAR_M
@@ -312,24 +331,29 @@ pub(crate) fn sense_danger(
             continue;
         }
         let eye = p.pos + DVec3::Y * 1.6;
-        let seen = d.threats.iter().filter(|t| t.e != p.e).find(|t| {
-            let flat = DVec2::new(t.at.x - p.pos.x, t.at.z - p.pos.z).length();
-            flat <= HEAR_M
-                || (p.outside || flat < 8.0)
-                    && crate::law::notices(
-                        sight,
-                        eye,
-                        p.facing,
-                        t.at + DVec3::Y * 0.6,
-                        SEE_M,
-                        false,
-                        &[p.e, t.e],
-                    )
-        });
-        let heard = d
-            .shouts
+        let seen = d
+            .threats
             .iter()
-            .find(|s| s.0.distance(p.pos) <= SHOUT_M && now - s.4 >= 0.3);
+            .filter(|t| t.e != p.e && minds(p, t))
+            .find(|t| {
+                let flat = DVec2::new(t.at.x - p.pos.x, t.at.z - p.pos.z).length();
+                flat <= HEAR_M
+                    || (p.outside || flat < 8.0)
+                        && crate::law::notices(
+                            sight,
+                            eye,
+                            p.facing,
+                            t.at + DVec3::Y * 0.6,
+                            SEE_M,
+                            false,
+                            &[p.e, t.e],
+                        )
+            });
+        let heard = d.shouts.iter().find(|s| {
+            s.0.distance(p.pos) <= SHOUT_M
+                && now - s.4 >= 0.3
+                && !(p.guard && s.2 == ThreatKind::Killer)
+        });
         let (from, kind, at) = match (seen, heard) {
             (Some(t), _) => (t.e, t.kind, t.at),
             (None, Some(s)) => (s.1, s.2, s.3),

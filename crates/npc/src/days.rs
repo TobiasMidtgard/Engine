@@ -83,10 +83,14 @@ pub enum Activity {
     Gather,
     /// Mourning one of its household at home ([`crate::dead`]).
     Mourn,
+    /// Come up to hail someone it honours ([`crate::regard`]).
+    Greet,
+    /// The watch following someone it thinks ill of ([`crate::regard`]).
+    Shadow,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 18] = [
+    pub const ALL: [Activity; 20] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -105,6 +109,8 @@ impl Activity {
         Activity::Challenge,
         Activity::Gather,
         Activity::Mourn,
+        Activity::Greet,
+        Activity::Shadow,
     ];
 
     pub fn name(self) -> &'static str {
@@ -127,6 +133,8 @@ impl Activity {
             Activity::Challenge => "challenge",
             Activity::Gather => "gather",
             Activity::Mourn => "mourn",
+            Activity::Greet => "greet",
+            Activity::Shadow => "shadow",
         }
     }
 
@@ -150,7 +158,9 @@ impl Activity {
             | Activity::Hide
             | Activity::Roused
             | Activity::Challenge
-            | Activity::Gather => Vec::new(),
+            | Activity::Gather
+            | Activity::Greet
+            | Activity::Shadow => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1791,6 +1801,8 @@ pub(crate) struct LawWorld<'w, 's> {
     deaths: ResMut<'w, crate::dead::Deaths>,
     died: MessageReader<'w, 's, engine_world::Died>,
     vitals: Query<'w, 's, (&'static crate::agent::NpcVitals, Has<crate::dead::Dead>)>,
+    regards: ResMut<'w, crate::regard::Regards>,
+    regard_of: Query<'w, 's, (Entity, &'static engine_world::Regard)>,
 }
 
 /// World resources the planner reads.
@@ -1990,6 +2002,10 @@ pub(crate) fn live_days(
             ground: &w.ground,
             obscurance: None,
         };
+        law.regards.of.clear();
+        law.regards
+            .of
+            .extend(law.regard_of.iter().map(|(e, r)| (e, *r)));
         law.crimes.lit.clear();
         law.crimes
             .lit
@@ -2017,6 +2033,7 @@ pub(crate) fn live_days(
             clock.day(),
             &law.word,
             &law.night,
+            &law.regards,
             &mut law.barks,
         );
         crate::word::tend_word(
@@ -2031,6 +2048,28 @@ pub(crate) fn live_days(
             &mut events,
             &mut law.barks,
         );
+        {
+            let night = &law.night;
+            crate::regard::tend_regard(
+                &mut law.regards,
+                &mut law.word,
+                &mut residents,
+                &bodies,
+                &focus,
+                &sight,
+                &|e| night.busy(e),
+                now,
+                clock.day(),
+                &mut events,
+                &mut law.barks,
+            );
+        }
+        // Those who know someone for a killer run from them.
+        let afraid = law.regards.afraid();
+        let feared: Vec<(Entity, DVec3)> = afraid
+            .iter()
+            .filter_map(|&(_, f)| Some((f, bodies.get(f).ok()?.translation)))
+            .collect();
         let blows: Vec<(Entity, DVec3)> = law
             .attacks
             .read()
@@ -2043,6 +2082,8 @@ pub(crate) fn live_days(
             &law.fighters,
             &blows,
             &law.crimes.fighting,
+            &afraid,
+            &feared,
             indoors,
             &sight,
             now,
@@ -2253,6 +2294,7 @@ pub(crate) fn live_days(
             || st.hue.is_some()
             || st.chat.is_some()
             || st.at_body.is_some()
+            || law.regards.busy(me)
             || law.word.wary_of(me).is_some();
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
@@ -2350,6 +2392,10 @@ pub(crate) fn live_days(
                 _ => None,
             };
             let by_law = by_law.or(by_body);
+            // Come up to hail one it honours; the watch following one it thinks ill of.
+            let by_law = by_law.or_else(|| {
+                crate::regard::regard_want(&mut law.regards, &around, &bodies, anim.as_deref_mut())
+            });
             let by_word = if by_law.is_none() {
                 let them = law
                     .word
@@ -2400,6 +2446,10 @@ pub(crate) fn live_days(
                 }
             }
         };
+        // Done hailing: the hand comes down.
+        if st.activity == Activity::Greet && wanted.activity != Activity::Greet {
+            crate::chat::hands(anim.as_deref_mut(), 0.0, 0);
+        }
         // Called off from a body by something more pressing: up off its knees.
         if st.at_body.is_some()
             && wanted.activity != Activity::Gather

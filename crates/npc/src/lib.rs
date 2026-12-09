@@ -41,6 +41,7 @@ pub mod pack;
 pub mod pair;
 pub mod perception;
 pub mod raid;
+pub mod regard;
 pub mod rest;
 pub mod roads;
 pub mod seed;
@@ -142,6 +143,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<danger::Dangers>()
             .init_resource::<watch::Night>()
             .init_resource::<dead::Deaths>()
+            .init_resource::<regard::Regards>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
             .init_resource::<squad::ShotTokens>()

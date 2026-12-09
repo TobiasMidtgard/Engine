@@ -24,7 +24,7 @@ use std::hash::Hash;
 use engine_core::prelude::*;
 use engine_world::animation::AnimationParams;
 
-use crate::bark::{BarkLine, Barks};
+use crate::bark::Barks;
 use crate::days::{Activity, Around, Phase, Want};
 use crate::world_model::Sight;
 
@@ -166,6 +166,7 @@ pub(crate) fn tend_chats(
     day: u64,
     word: &crate::word::Word,
     night: &crate::watch::Night,
+    regards: &crate::regard::Regards,
     barks: &mut Barks,
 ) {
     // Who can talk: not fighting, not far, not on an errand, in a fire or a hue, nor keeping
@@ -181,6 +182,7 @@ pub(crate) fn tend_chats(
                 || $item.2.at_body.is_some()
                 || $item.2.mourning.is_some()
                 || $item.2.dead
+                || regards.busy($item.0)
                 || night.busy($item.0)
                 || word.wary_of($item.0).is_some()
         };
@@ -497,12 +499,16 @@ pub(crate) fn tend_chats(
         };
         let at = ft.translation;
         for p in &people {
-            // (Nor does it greet one it knows for a thief.)
+            // (Nor does it greet one it knows for a thief, nor one it thinks ill of; the
+            // known and the honoured it greets from further off.)
+            let Some((greet_m, line)) = regards.greeting(p.e, f) else {
+                continue;
+            };
             if p.e == f
                 || p.chat.is_some()
                 || word.knows(p.e, f).is_some()
                 || !p.awake
-                || p.pos.distance(at) > GREET_M
+                || p.pos.distance(at) > greet_m
                 || c.greeted
                     .iter()
                     .any(|&(e, ff, d)| e == p.e && ff == f && d == day)
@@ -515,7 +521,7 @@ pub(crate) fn tend_chats(
                 eye(p),
                 p.facing,
                 at + DVec3::Y,
-                GREET_M,
+                greet_m,
                 false,
                 &[p.e, f],
             ) {
@@ -523,7 +529,7 @@ pub(crate) fn tend_chats(
             }
             c.greeted.retain(|&(_, _, d)| d + 1 >= day);
             c.greeted.push((p.e, f, day));
-            barks.say_quietly(now, p.e, BarkLine::Greet, p.pos);
+            barks.say_quietly(now, p.e, line, p.pos);
             c.hands.push((p.e, now + GREET_S));
             if let Ok(mut item) = residents.get_mut(p.e) {
                 hands(item.7.as_deref_mut(), 0.9, 1);

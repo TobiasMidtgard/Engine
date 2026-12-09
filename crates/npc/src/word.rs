@@ -220,7 +220,8 @@ pub(crate) fn tend_word(
         }
     }
     if word.known.is_empty() {
-        word.wary.clear();
+        // (Those keeping clear of someone they think ill of stay so a while: crate::regard.)
+        word.wary.retain(|(_, w)| now - w.seen.1 <= WATCH_S);
         word.turns.clear();
         return;
     }
