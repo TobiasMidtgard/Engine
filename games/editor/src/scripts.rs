@@ -13456,6 +13456,457 @@ fn fence_moments(before: bool) -> Vec<LiveMoment> {
     moments
 }
 
+// ---------------------------------------------------------------- round 47: the town's dead
+
+/// Where Hal the smith stands in the market yard when he is killed, and where the player stands.
+const DEAD_AT: DVec3 = DVec3::new(3.0, 0.0, 3.4);
+const DEAD_PLAYER: DVec3 = DVec3::new(2.2, 0.6, 4.1);
+const DEAD_NAME: &str = "Hal";
+
+/// The dead shots' times (seconds of the editor's clock) and mode.
+#[derive(Resource, Default)]
+struct DeadShot {
+    before: bool,
+    halted: Option<f64>,
+    paid: Option<f64>,
+    morning: Option<f64>,
+    words: Option<f64>,
+    talked: Option<f64>,
+}
+
+/// The player's purse as the RPG would hold it (SHOT-ONLY: the editor has no RPG).
+#[derive(Resource)]
+struct DeadPurse(u64);
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script dead`: round 47, the game's side
+/// of NPC AI's town finding its dead, in the law shots' market yard by day. Hal the smith, of
+/// Maud and Pip's home, lies dead at the player's hand (SHOT-ONLY: as a fight would end, the
+/// stand-in body laid on the cobbles); the villagers find the body and cry murder, the household
+/// kneels by it, the watch comes, views the body and stops the player for murder; the player
+/// pays Hal's kin the wergild before the watch. The next morning Hal is buried by the shrine, and
+/// Maud, mourning, has nothing to say to them. `dead_before`: the same morning as the law played
+/// it before this round (run with that build).
+pub fn dead_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, true, false);
+            stand_in_cell_door(world);
+            // Hal the smith, of Maud and Pip's home, and the parish priest by the shrine: NPC
+            // AI's residents, with stand-in bodies.
+            for (name, id, role, home, hex, at, face) in [
+                (
+                    DEAD_NAME,
+                    "npc.hal",
+                    "smith",
+                    "town.ward",
+                    0x7a5a3a,
+                    DEAD_AT,
+                    2.4,
+                ),
+                (
+                    "Father Anselm",
+                    "npc.priest",
+                    "parish priest",
+                    "town.manse",
+                    0x2e2a30,
+                    DVec3::new(5.4, 0.0, -2.4),
+                    0.6,
+                ),
+            ] {
+                let r = engine_npc::days::Resident::living(id, role, home, "");
+                let e = editor::spawn_with(
+                    world,
+                    editor,
+                    name.into(),
+                    vec![("Resident", serde_json::to_value(&r).unwrap_or_default())],
+                    Transform::from_translation(at).with_rotation(Quat::from_rotation_y(face)),
+                );
+                world.spawn((
+                    Name::new(format!("{name} (stand-in body)")),
+                    Transform::from_xyz(0.0, 0.6, 0.0),
+                    MeshRenderer::new(
+                        Shape::Capsule {
+                            radius: 0.3,
+                            height: 1.2,
+                            segments: 0,
+                        },
+                        StandardMaterial::hex(hex),
+                    ),
+                    ChildOf(e),
+                ));
+            }
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 9.0;
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": hour, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        dead_stand_in_rpg(world);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(DeadShot {
+            before,
+            ..Default::default()
+        });
+        // The killing (SHOT-ONLY: as a fight would end it): the player by Hal, the last blow
+        // (a hurt the villagers about can see, as NPC AI sees an assault) and Hal dead at their
+        // hand, the stand-in body laid on the cobbles across the camera's view.
+        fence_put_player(world, DEAD_PLAYER, DEAD_AT);
+        let hal = named_entity(world, DEAD_NAME);
+        if let Some(h) = hal
+            && let Some(mut t) = world.get_mut::<Transform>(h)
+        {
+            t.rotation = Quat::IDENTITY;
+        }
+        if let Some(body) = named_entity(world, &format!("{DEAD_NAME} (stand-in body)"))
+            && let Some(mut t) = world.get_mut::<Transform>(body)
+        {
+            *t = Transform::from_xyz(0.0, 0.3, 0.0).with_rotation(
+                Quat::from_rotation_y(std::f32::consts::FRAC_PI_4)
+                    * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+            );
+        }
+        let me = engine_script::quest_world::player(world);
+        if let Some(hal) = hal {
+            if let Some(mut m) = world.get_resource_mut::<Messages<engine::world::DamageEvent>>() {
+                m.write(engine::world::DamageEvent {
+                    target: hal,
+                    amount: 60.0,
+                    kind: engine::world::DamageKind::Slash,
+                    point: DEAD_AT + DVec3::Y,
+                    impulse: Vec3::ZERO,
+                    source: me,
+                });
+            }
+            if let Some(mut m) = world.get_resource_mut::<Messages<engine::world::Died>>() {
+                m.write(engine::world::Died {
+                    entity: hal,
+                    killer: me,
+                    cause: engine::world::DamageKind::Slash,
+                    point: DEAD_AT + DVec3::Y,
+                });
+            }
+        }
+        world.resource_mut::<crate::story::StoryTab>().scroll_to = Some("conversation".into());
+    };
+    // The conversation at the top of the Story tab, the law panel under it.
+    let director = std::sync::Arc::new(live_director_at(
+        dir.clone(),
+        dead_moments(before),
+        "conversation",
+    ));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(7.0, 2.6, 8.4), DEAD_AT + DVec3::Y * 0.5),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..3000 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The RPG's purse, stood in for the shot (SHOT-ONLY): what the player carries
+/// (`rpg.describe`, chits only) and paying someone (`rpg.pay`).
+fn dead_stand_in_rpg(world: &mut World) {
+    world.insert_resource(DeadPurse(260));
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.describe", "SHOT-ONLY stand-in", "{}", |w, _| {
+        Ok(json!({"belongings": {"chits": w.resource::<DeadPurse>().0, "stacks": []}}))
+    });
+    apis.register("rpg.pay", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let n = args["amount"].as_u64().unwrap_or(0);
+        let mut purse = w.resource_mut::<DeadPurse>();
+        if purse.0 < n {
+            return Ok(json!({"ok": false, "why": "Not enough chits."}));
+        }
+        purse.0 -= n;
+        Ok(json!({"ok": true}))
+    });
+}
+
+/// The body, the player by it and the villagers round it, from across the yard.
+fn dead_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        DEAD_AT + DVec3::new(3.4, 3.2, 4.2),
+        DEAD_AT + DVec3::new(-0.4, 0.3, 0.0),
+    )
+}
+
+/// Close on the body and those kneeling by it.
+fn dead_close_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        DEAD_AT + DVec3::new(2.3, 3.5, 2.9),
+        DEAD_AT + DVec3::new(0.0, 0.2, 0.0),
+    )
+}
+
+/// The shrine against the yard's back wall and the graves beside it.
+fn dead_shrine_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(10.8, 2.3, 1.6), DVec3::new(6.3, 0.6, -3.9))
+}
+
+/// The player and Maud, side on.
+fn dead_maud_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let m = crate::shots::find(world, "Maud")
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(DEAD_AT);
+    side_on(p, m, LAW_SHRINE)
+}
+
+/// Where the town's dead stand in the shot's log: NPC AI's bodies, the law's notes.
+fn dead_log(w: &World, at: &str) {
+    let bodies: Vec<String> = w
+        .get_resource::<engine_npc::dead::Deaths>()
+        .map(|d| {
+            d.bodies
+                .iter()
+                .map(|b| {
+                    format!(
+                        "{} {}: found {:?}, guard {:?}, viewed {:?}, gone {:?}",
+                        b.id,
+                        b.cause.name(),
+                        b.found.map(|f| f.1),
+                        b.guard,
+                        b.viewed,
+                        b.gone
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let notes = w
+        .get_resource::<engine_script::bounty::Law>()
+        .map(|l| l.notes.clone())
+        .unwrap_or_default();
+    engine::core::log::info!(
+        "dead shot, {at} ({:.1} s): bodies {bodies:?}; law {notes:?}",
+        law_clock(w)
+    );
+}
+
+/// Whether the law has noted something with `words` in it.
+fn law_noted(world: &World, words: &str) -> bool {
+    world
+        .get_resource::<engine_script::bounty::Law>()
+        .is_some_and(|l| l.notes.iter().any(|n| n.contains(words)))
+}
+
+/// The dead shots' moments (round 47).
+fn dead_moments(before: bool) -> Vec<LiveMoment> {
+    let mut moments = vec![
+        // Found: "Murder!", and the household running.
+        LiveMoment {
+            name: if before { "" } else { "r47_00_murder" },
+            when: |w| law_clock(w) > 6.0,
+            camera: dead_view,
+            layout: film_view_layout,
+        },
+        // The watch stops them: the Story tab on the watch's file.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let stopped = w
+                    .get_resource::<engine_script::bounty::Law>()
+                    .is_some_and(|l| l.stop.is_some());
+                let clock = law_clock(w);
+                if ((clock * 5.0).round() as u64).is_multiple_of(50) {
+                    dead_log(w, "waiting for the watch");
+                }
+                if !stopped && clock < 120.0 {
+                    return false;
+                }
+                dead_log(w, "halt");
+                crate::story::open(w, "dialogue/shared/law.yarn");
+                let now = law_now(w);
+                w.resource_mut::<DeadShot>().halted = Some(now);
+                true
+            },
+            camera: dead_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: if before {
+                "r47b_01_halt"
+            } else {
+                "r47_01_halt"
+            },
+            when: |w| {
+                let now = law_now(w);
+                let at = w.resource::<DeadShot>().halted.unwrap_or(now);
+                (law_options(w) && now - at > 1.5) || now - at > 30.0
+            },
+            camera: dead_view,
+            layout: story_layout,
+        },
+        // Paid: the wergild to Hal's kin (before this round, the watch's fine).
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let before = w.resource::<DeadShot>().before;
+                let now = law_now(w);
+                let at = w.resource::<DeadShot>().halted.unwrap_or(now);
+                let chose = choose_option(
+                    w,
+                    if before {
+                        "I'll pay."
+                    } else {
+                        "I'll pay the wergild"
+                    },
+                );
+                if !chose && now - at < 40.0 {
+                    return false;
+                }
+                w.resource_mut::<DeadShot>().paid = Some(now);
+                true
+            },
+            camera: dead_view,
+            layout: story_layout,
+        },
+    ];
+    if !before {
+        moments.extend([
+            LiveMoment {
+                name: "r47_02_wergild",
+                when: |w| {
+                    let now = law_now(w);
+                    let at = w.resource::<DeadShot>().paid.unwrap_or(now);
+                    (law_noted(w, "wergild") && now - at > 3.0) || now - at > 20.0
+                },
+                camera: dead_view,
+                layout: story_layout,
+            },
+            // The watchman views the body, the household kneeling by it, the ring round it.
+            LiveMoment {
+                name: "r47_03_the_view",
+                when: |w| {
+                    let now = law_now(w);
+                    let at = w.resource::<DeadShot>().paid.unwrap_or(now);
+                    (law_noted(w, "views the body") && now - at > 4.0) || now - at > 90.0
+                },
+                camera: dead_close_view,
+                layout: film_view_layout,
+            },
+        ]);
+    }
+    moments.extend([
+        // The next morning.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let h = engine_script::quest_world::game_hours(w);
+                let day = (h / 24.0).floor();
+                let next = (day + 1.0) * 24.0 + 10.5;
+                dead_log(w, "the next morning");
+                engine_script::quest_world::wait_hours(w, next - h);
+                let now = law_now(w);
+                w.resource_mut::<DeadShot>().morning = Some(now);
+                true
+            },
+            camera: if before { dead_view } else { dead_shrine_view },
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: if before {
+                "r47b_02_next_morning"
+            } else {
+                "r47_04_buried"
+            },
+            when: |w| {
+                let now = law_now(w);
+                let at = w.resource::<DeadShot>().morning.unwrap_or(now);
+                let grave = named_entity(w, &format!("Grave of {DEAD_NAME}")).is_some();
+                // The priest's words over the grave, said a moment ago.
+                let words = w
+                    .get_resource::<engine_script::story::StoryBarks>()
+                    .is_some_and(|b| {
+                        b.lines
+                            .iter()
+                            .any(|l| l.text.starts_with("We give you back"))
+                    });
+                if words && w.resource::<DeadShot>().words.is_none() {
+                    w.resource_mut::<DeadShot>().words = Some(now);
+                }
+                let said = w.resource::<DeadShot>().words;
+                (grave && said.is_some_and(|t| now - t > 1.5))
+                    || (grave && w.resource::<DeadShot>().before && now - at > 4.0)
+                    || now - at > 36.0
+            },
+            camera: if before { dead_view } else { dead_shrine_view },
+            layout: film_view_layout,
+        },
+    ]);
+    if before {
+        return moments;
+    }
+    moments.extend([
+        // To Maud's door: she mourns.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let m = crate::shots::find(w, "Maud")
+                    .and_then(|e| w.get::<Transform>(e).map(|t| t.translation))
+                    .unwrap_or(DEAD_AT);
+                let away = DVec3::new(m.x + 1.3, 0.6, m.z + 0.6);
+                fence_put_player(w, away, m);
+                dead_log(w, "to Maud");
+                // The shared talk open: her greeting is dead.yarn's, said through it.
+                fence_talk(w, "Maud", "dialogue/shared/talk.yarn");
+                let now = law_now(w);
+                w.resource_mut::<DeadShot>().talked = Some(now);
+                true
+            },
+            camera: dead_maud_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r47_05_mourning",
+            when: |w| {
+                let now = law_now(w);
+                let at = w.resource::<DeadShot>().talked.unwrap_or(now);
+                (!fence_said(w).is_empty() && now - at > 2.0) || now - at > 10.0
+            },
+            camera: dead_maud_view,
+            layout: story_layout,
+        },
+    ]);
+    moments
+}
+
 /// Whether the night watchman has asked who goes there (the law's note of it).
 fn night_asked(world: &World) -> bool {
     world
@@ -13581,6 +14032,7 @@ fn law_bell_road_charges(world: &mut World) {
             witness: "Old Bertil".into(),
             goods: "Copper pot".into(),
             hours: now - 52.0,
+            ..Default::default()
         },
     ];
     r.bounty = engine_script::bounty::TRESPASS + 14;

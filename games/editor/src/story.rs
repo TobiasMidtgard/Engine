@@ -3324,6 +3324,7 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         && law.notes.is_empty()
         && law.fences.is_empty()
         && law.lifted.is_empty()
+        && law.dead.is_empty()
     {
         return;
     }
@@ -3416,7 +3417,14 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             };
             ui.label(owed);
             for c in &r.charges {
-                let mut parts = vec![format!("{} {} chits", c.crime, c.chits)];
+                let mut parts = vec![if c.slain.is_empty() {
+                    format!("{} {} chits", c.crime, c.chits)
+                } else {
+                    format!(
+                        "{} of {} {} chits, owed to their household",
+                        c.crime, c.slain, c.chits
+                    )
+                }];
                 if !c.goods.is_empty() {
                     parts.push(c.goods.clone());
                 }
@@ -3447,6 +3455,12 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                     text += &format!(" ({})", s.crimes.join(", "));
                 }
                 ui.label(RichText::new(text).color(theme::TEXT_DIM));
+            }
+            if r.charges.iter().any(|c| c.crime == "murder") {
+                ui.label(
+                    RichText::new("  word of a murder never fades; the watch takes no coin for it")
+                        .color(ODDS_BAD),
+                );
             }
             if let Some(h) = about["fades_in_h"].as_f64() {
                 let when = hours_words(h);
@@ -3535,6 +3549,61 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             .collect();
         for h in hot {
             ui.label(RichText::new(h).color(WHEN));
+        }
+        // Round 47: the dead, as the town found them, and what became of them.
+        for d in told["dead"].as_array().into_iter().flatten() {
+            let text = |k: &str| d[k].as_str().unwrap_or_default().to_string();
+            let mine = d["by_player"] == json!(true);
+            ui.label(
+                RichText::new(format!(
+                    "{}: {}{}",
+                    text("who"),
+                    text("verdict"),
+                    if mine { ", at their hand" } else { "" }
+                ))
+                .strong()
+                .color(if mine { ODDS_BAD } else { theme::TEXT }),
+            );
+            let mut parts = Vec::new();
+            if !text("finder").is_empty() {
+                parts.push(format!("found by {}", text("finder")));
+            }
+            if !text("viewer").is_empty() {
+                parts.push(format!("viewed by {}", text("viewer")));
+            }
+            if !text("named_by").is_empty() {
+                parts.push(format!(
+                    "{} named {}",
+                    text("named_by"),
+                    if mine && d["killer"] != json!("") {
+                        "them".to_string()
+                    } else {
+                        text("killer")
+                    }
+                ));
+            }
+            if d["wergild"].as_u64().unwrap_or(0) > 0 {
+                parts.push(format!(
+                    "wergild {} chits paid to {}",
+                    d["wergild"],
+                    text("paid_to")
+                ));
+            }
+            if !text("grave").is_empty() {
+                parts.push(format!("buried at {}", text("grave")));
+            } else if let Some(h) = d["bury_in_h"].as_f64() {
+                parts.push(format!("to be buried in {}", hours_words(h)));
+            }
+            let mourned = d["mourned_h"].as_f64().unwrap_or(0.0);
+            if mourned > 0.0 {
+                parts.push(format!(
+                    "the household mourns {} more",
+                    hours_words(mourned)
+                ));
+            }
+            if !parts.is_empty() {
+                ui.label(RichText::new(format!("  {}", parts.join(" · "))).color(theme::TEXT));
+            }
         }
         if !law.notes.is_empty() {
             ui.add_space(4.0);
