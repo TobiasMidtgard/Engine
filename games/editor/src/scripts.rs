@@ -12906,7 +12906,6 @@ pub fn fence_shots(dir: String, before: bool) -> ShotScript {
     let setup = {
         let root = root.clone();
         move |world: &mut World, editor: &mut Editor| {
-            use engine::render::MaterialPreset;
             story_courtyard(world, editor, &root, &[]);
             if before {
                 let _ = std::fs::remove_file(root.join("dialogue/shared/fence.yarn"));
@@ -12923,50 +12922,7 @@ pub fn fence_shots(dir: String, before: bool) -> ShotScript {
             for e in bolt {
                 world.entity_mut(e).despawn();
             }
-            // Imke's wagon, and Imke (a stand-in body, standing by it: not one of NPC AI's).
-            let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
-            film_block(
-                world,
-                editor,
-                "Fence's wagon",
-                FENCE_SPOT + DVec3::new(1.5, 0.75, -0.7),
-                Vec3::new(1.4, 0.5, 2.6),
-                0.35,
-                preset(MaterialPreset::WoodPlanks),
-            );
-            film_block(
-                world,
-                editor,
-                "Fence's wagon load",
-                FENCE_SPOT + DVec3::new(1.5, 1.3, -0.9),
-                Vec3::new(1.2, 0.6, 1.6),
-                0.35,
-                StandardMaterial::hex(0x8a7a5a),
-            );
-            let imke = editor::spawn_with(
-                world,
-                editor,
-                FENCE_NAME.into(),
-                vec![(
-                    "Talk",
-                    json!({"path": "", "node": "", "tags": ["caravan_master", "merchant"],
-                           "verb": "Talk"}),
-                )],
-                Transform::from_translation(FENCE_SPOT).with_rotation(Quat::from_rotation_y(-0.9)),
-            );
-            world.spawn((
-                Name::new(format!("{FENCE_NAME} (stand-in body)")),
-                Transform::from_xyz(0.0, 0.6, 0.0),
-                MeshRenderer::new(
-                    Shape::Capsule {
-                        radius: 0.3,
-                        height: 1.2,
-                        segments: 0,
-                    },
-                    StandardMaterial::hex(0x6a4a7a),
-                ),
-                ChildOf(imke),
-            ));
+            fence_wagon(world, editor);
         }
     };
     let go = move |world: &mut World, _: &mut Editor| {
@@ -13044,6 +13000,54 @@ pub fn fence_shots(dir: String, before: bool) -> ShotScript {
         })));
     }
     ShotScript::new(dir, steps)
+}
+
+/// Imke's wagon, and Imke (a stand-in body, standing by it: not one of NPC AI's).
+fn fence_wagon(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    film_block(
+        world,
+        editor,
+        "Fence's wagon",
+        FENCE_SPOT + DVec3::new(1.5, 0.75, -0.7),
+        Vec3::new(1.4, 0.5, 2.6),
+        0.35,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    film_block(
+        world,
+        editor,
+        "Fence's wagon load",
+        FENCE_SPOT + DVec3::new(1.5, 1.3, -0.9),
+        Vec3::new(1.2, 0.6, 1.6),
+        0.35,
+        StandardMaterial::hex(0x8a7a5a),
+    );
+    let imke = editor::spawn_with(
+        world,
+        editor,
+        FENCE_NAME.into(),
+        vec![(
+            "Talk",
+            json!({"path": "", "node": "", "tags": ["caravan_master", "merchant"],
+                   "verb": "Talk"}),
+        )],
+        Transform::from_translation(FENCE_SPOT).with_rotation(Quat::from_rotation_y(-0.9)),
+    );
+    world.spawn((
+        Name::new(format!("{FENCE_NAME} (stand-in body)")),
+        Transform::from_xyz(0.0, 0.6, 0.0),
+        MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.3,
+                height: 1.2,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x6a4a7a),
+        ),
+        ChildOf(imke),
+    ));
 }
 
 /// The RPG's calls the fence's talk makes, stood in for the shot (SHOT-ONLY): the pack
@@ -17158,6 +17162,303 @@ fn copy_dir(from: &Path, to: &Path) {
             let _ = std::fs::copy(&path, &target);
         }
     }
+}
+
+// ------------------------------------------------- round 48: what the town thinks of you
+
+/// The standing shots' state: when the last talk began and the quest was done (seconds).
+#[derive(Resource, Default)]
+struct StandingShot {
+    talked: Option<f64>,
+    quest: Option<f64>,
+}
+
+/// What the RPG was asked to pay (SHOT-ONLY: the editor has no RPG).
+#[derive(Resource, Default)]
+struct StandingPaid(Vec<String>);
+
+/// What each of the market's people thinks of the player, as the RPG's reputation would write
+/// it (SHOT-ONLY: the editor has no RPG): Maud saw them lift something at her door, Watchman
+/// Aldo was told of it, and Ilse has had their custom and their help.
+fn standing_regard(world: &mut World) {
+    use engine::world::{Regard, RegardTier};
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return;
+    };
+    for (name, tier, value) in [
+        ("Maud", RegardTier::Distrusted, -24),
+        ("Watchman Aldo", RegardTier::Distrusted, -31),
+        ("Ilse", RegardTier::Honoured, 70),
+    ] {
+        if let Some(e) = named_entity(world, name) {
+            world.entity_mut(e).insert(Regard {
+                of: me,
+                value,
+                tier,
+                fears: false,
+            });
+        }
+    }
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script standing`: round 48, what the
+/// town thinks of the player, in the law shots' market yard by day. Maud, who distrusts them,
+/// greets them coldly; Ilse, who honours them, warmly; the watchman who distrusts them warns
+/// them; a quest finished pays its rewards (the Quests panel); and one of the Tangle is known to
+/// the fence at once. `standing_before`: the same people and the same talks as the story played
+/// them before this round (run with that build).
+pub fn standing_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            fence_wagon(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 10.0;
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": hour, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        standing_stand_in_rpg(world);
+        standing_regard(world);
+        // One of the Tangle, its first rank (SHOT-ONLY: as the RPG's `rank_thieves_guild`).
+        let _ = call_api(
+            world,
+            "story.facts",
+            json!({"set": {"rank_thieves_guild": 1}}),
+        );
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.resource_mut::<crate::story::StoryTab>().scroll_to = Some("conversation".into());
+    };
+    let director = std::sync::Arc::new(live_director_at(
+        dir.clone(),
+        standing_moments(before),
+        "conversation",
+    ));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(1.0, 2.4, 5.5), LAW_STALL + DVec3::Y * 0.8),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..2400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            // The quest's card in view while its moment lasts.
+            if w.get_resource::<StandingShot>()
+                .is_some_and(|s| s.quest.is_some())
+            {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to =
+                    Some("play valley_dawn".into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The RPG's purse and reputation, stood in for the shot (SHOT-ONLY): experience granted, a
+/// deed known, standing given, a guild joined, each noted and paid.
+fn standing_stand_in_rpg(world: &mut World) {
+    world.insert_resource(StandingPaid::default());
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    for api in [
+        "rpg.grant_xp",
+        "rpg.deed",
+        "rpg.standing",
+        "rpg.join",
+        "rpg.give",
+    ] {
+        apis.register(api, "SHOT-ONLY stand-in", "{}", move |w, args| {
+            w.resource_mut::<StandingPaid>()
+                .0
+                .push(format!("{api} {args}"));
+            Ok(json!({"ok": true}))
+        });
+    }
+}
+
+/// Puts the player before `who`, a step and a half off on the yard's side, and opens the
+/// shared talk with them (the Story tab on talk.yarn: its conversation is the one shown).
+fn standing_talk(world: &mut World, who: &str) -> bool {
+    let Some(e) = named_entity(world, who) else {
+        return false;
+    };
+    let Some(at) = world.get::<Transform>(e).map(|t| t.translation) else {
+        return false;
+    };
+    let toward_yard = DVec3::new(2.0 - at.x, 0.0, 4.0 - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let me = DVec3::new(at.x, 0.6, at.z) + toward_yard * 1.4;
+    fence_put_player(world, me, at);
+    fence_talk(world, who, "dialogue/shared/talk.yarn");
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    true
+}
+
+/// The talk has said its greeting (or waited long enough).
+fn standing_greeted(world: &mut World) -> bool {
+    let now = law_now(world);
+    let at = world.resource::<StandingShot>().talked.unwrap_or(now);
+    ((law_options(world) || !fence_said(world).is_empty()) && now - at > 2.5) || now - at > 25.0
+}
+
+/// The player and whoever they are talking to, side on.
+fn standing_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let who = call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["current"]["owner"].as_str().map(str::to_string))
+        .unwrap_or_default();
+    let q = named_entity(world, &who)
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(LAW_STALL);
+    let (from, at) = side_on(p, q, LAW_SHRINE);
+    (from + DVec3::Y * 0.3, at)
+}
+
+/// The yard from across it, the stall and the wagon.
+fn standing_yard_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.0, 4.0, 11.0), DVec3::new(2.5, 0.6, 1.0))
+}
+
+/// The standing shots' moments (round 48).
+fn standing_moments(before: bool) -> Vec<LiveMoment> {
+    let shot = |after: &'static str, b: &'static str| if before { b } else { after };
+    vec![
+        // Maud: she distrusts them.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && standing_talk(w, "Maud"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r48_00_distrusted", "r48b_00_distrusted"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Ilse at her stall: she honours them.
+        LiveMoment {
+            name: "",
+            when: |w| standing_talk(w, "Ilse"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r48_01_honoured", "r48b_01_honoured"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The watchman: he has heard, and has his eye on them.
+        LiveMoment {
+            name: "",
+            when: |w| standing_talk(w, "Watchman Aldo"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r48_02_the_watch", "r48b_02_the_watch"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // A quest done: what it pays (the Quests panel).
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let _ = call_api(w, "story.stop", json!({}));
+                // Done by hand (its wolves stay out of the market).
+                let _ = call_api(w, "story.quests", json!({"complete": "valley_dawn"}));
+                crate::story::open(w, "quests/valley_dawn.quest");
+                let now = law_now(w);
+                w.resource_mut::<StandingShot>().quest = Some(now);
+                true
+            },
+            camera: standing_yard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r48_03_quest_paid", "r48b_03_quest_paid"),
+            when: |w| {
+                let now = law_now(w);
+                let at = w.resource::<StandingShot>().quest.unwrap_or(now);
+                let paid = w
+                    .get_resource::<engine_script::story::QuestBook>()
+                    .and_then(|b| b.runs.get("valley_dawn"))
+                    .is_some_and(|r| r.state == engine_script::story::QuestState::Completed);
+                (paid && now - at > 3.0) || now - at > 12.0
+            },
+            camera: standing_yard_view,
+            layout: story_layout,
+        },
+        // Imke: one of the Tangle is known to her at once.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                w.resource_mut::<StandingShot>().quest = None;
+                let _ = call_api(w, "story.stop", json!({}));
+                fence_put_player(w, FENCE_STOP, FENCE_SPOT);
+                let _ = call_api(
+                    w,
+                    "story.start",
+                    json!({"path": "dialogue/shared/fence.yarn", "node": "FenceAsk",
+                           "owner": FENCE_NAME}),
+                );
+                crate::story::open(w, "dialogue/shared/fence.yarn");
+                let now = law_now(w);
+                w.resource_mut::<StandingShot>().talked = Some(now);
+                true
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r48_04_the_tangle", "r48b_04_the_tangle"),
+            when: |w| {
+                let now = law_now(w);
+                let at = w.resource::<StandingShot>().talked.unwrap_or(now);
+                (law_options(w) && now - at > 2.0) || now - at > 20.0
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+    ]
 }
 
 #[cfg(test)]

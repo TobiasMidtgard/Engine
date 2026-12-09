@@ -3047,6 +3047,33 @@ fn conversation(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playin
         RichText::new(format!("in {} · {}", run.node, waiting_text(&run.waiting))).color(NOW)
     };
     ui.label(state);
+    // What the one spoken to thinks of the player (Round 48: the game's reputation rules write
+    // it; their greeting and the checks go by it).
+    if !run.owner.is_empty()
+        && let Some(e) = find_named(world, &run.owner)
+        && let Some(r) = engine_script::standing::regard_of(world, e)
+    {
+        let color = if r.tier.ill() || r.fears {
+            ERROR
+        } else if r.tier >= engine::world::RegardTier::Respected {
+            NOW
+        } else {
+            theme::TEXT_DIM
+        };
+        ui.label(
+            RichText::new(format!(
+                "{} {} · {} {}{}",
+                run.owner,
+                engine_script::standing::person_words(r.tier),
+                engine_script::standing::tier_name(r.tier),
+                signed(f64::from(r.value)),
+                if r.fears { " · fears you" } else { "" }
+            ))
+            .small()
+            .strong()
+            .color(color),
+        );
+    }
     egui::Frame::new()
         .fill(Color32::from_rgb(0x18, 0x19, 0x1c))
         .corner_radius(6.0)
@@ -5406,6 +5433,21 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
                         ui.label(RichText::new(log).small().italics().color(theme::TEXT_DIM));
                     }
                 }
+                // What it promises, and once ended what it paid (Round 48: the RPG's
+                // experience, purse, reputation and guilds).
+                if !run.paid.is_empty() {
+                    ui.label(
+                        RichText::new(format!("✔ paid: {}", run.paid.join(" · ")))
+                            .small()
+                            .color(NOW),
+                    );
+                } else if let Some(words) = rewards_words(&d.rewards) {
+                    ui.label(
+                        RichText::new(format!("pays: {words}"))
+                            .small()
+                            .color(theme::TEXT_DIM),
+                    );
+                }
                 for (i, o) in &shown {
                     let (i, o) = (*i, o);
                     let done = run.done.get(i).copied().unwrap_or(false);
@@ -5769,6 +5811,66 @@ impl LiveView {
 
 /// ▶ Live: the way being played, move by move, what it is doing, and its log (✔ a move made,
 /// ✖ what stopped it and whose fault: the story's, the world's or the player's).
+/// A quest's rewards in words, as the Quests panel lists them (None: it pays nothing).
+fn rewards_words(r: &Value) -> Option<String> {
+    let mut out = Vec::new();
+    let n = |k: &str| r.get(k).and_then(Value::as_f64).filter(|x| *x > 0.0);
+    if let Some(x) = n("xp") {
+        out.push(format!("{} xp", num(x)));
+    }
+    if let Some(x) = n("chits") {
+        out.push(format!("{} chits", num(x)));
+    }
+    if let Some(Value::Object(m)) = r.get("items") {
+        for (k, v) in m {
+            out.push(format!("{k} ×{}", v.as_f64().map_or("1".into(), num)));
+        }
+    }
+    let deeds: Vec<&Value> = r
+        .get("deed")
+        .into_iter()
+        .chain(
+            r.get("deeds")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten(),
+        )
+        .collect();
+    for d in deeds {
+        let kind = d.get("kind").and_then(Value::as_str).unwrap_or("?");
+        match d.get("to").and_then(Value::as_str) {
+            Some(to) => out.push(format!("a deed: {kind}, for {to}")),
+            None => out.push(format!("a deed: {kind}")),
+        }
+    }
+    if let Some(Value::Object(m)) = r.get("standing") {
+        for (k, v) in m {
+            out.push(format!(
+                "{} standing with {k}",
+                signed(v.as_f64().unwrap_or(0.0))
+            ));
+        }
+    }
+    for (k, said) in [("join", "joins"), ("promote", "promoted in")] {
+        if let Some(f) = r.get(k).and_then(Value::as_str) {
+            out.push(format!("{said} {f}"));
+        }
+    }
+    if r.get("pardon")
+        .is_some_and(|p| !p.is_null() && *p != Value::Bool(false))
+    {
+        out.push("a pardon".into());
+    }
+    if out.is_empty() {
+        return None;
+    }
+    let mut s = out.join(" · ");
+    if let Some(what) = r.get("stand_in").and_then(Value::as_str) {
+        s.push_str(&format!(" (stand-in: {what})"));
+    }
+    Some(s)
+}
+
 fn live_panel(
     ui: &mut egui::Ui,
     drawn_at: &mut HashMap<String, Rect>,
