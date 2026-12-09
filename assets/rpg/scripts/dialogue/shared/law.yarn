@@ -10,6 +10,13 @@
 // (Round 44) he can't take them: `Sanctuary` instead of `Halt`, and they can come out, stay, or
 // confess and abjure the region (`Abjure`, <<abjure>>: the goods and forfeit() chits stay, a
 // day to be gone, then barred abjure_days() days; seen back there the crime is "returned").
+// After dark (Round 45) a night watchman asks who goes there: `WhoGoesThere`, he its owner.
+// lodging() names where they lodge in the region ("" nowhere), in_the_dark() whether no light
+// is on them but his lantern, walked_off() how often they walked off from the watch here;
+// <<answer_watch>> passes them, <<bribe_watch>> pays watch_bribe() chits to pass and
+// <<hold_till_morning>> holds them in the lockup till first light (`LockedTillMorning`), when
+// their pack is turned out: `Morning` they go free, `MorningFound` found_goods() is stolen and
+// owed. `PassAgain`: asked again by one who let them pass tonight.
 // STAND-IN LINES.
 #status:stand_in
 
@@ -126,4 +133,62 @@ when: speaker_is_watch() and bounty() > 0
 <<else>>
     _: {why()} Come back when you have it. #line:0653dba0
 <<endif>>
+===
+
+title: WhoGoesThere
+---
+<<if walked_off() > 0>>
+    _: You again. Word is you walked off from the watch in {law_region()}. Not tonight. #line:02ddd71a
+<<else>>
+    _: Who goes there? Stand still and show your face. #line:b3537da0
+<<endif>>
+<<if in_the_dark()>>
+    _: Abroad at this hour, and without a light. Honest folk carry one. #line:08b83b98
+<<endif>>
+-> A friend. I lodge at {lodging()}. <<if lodging() != "">> #line:b4ac1f40
+    _: {lodging()}, is it. Then get along there, and keep to the road. #line:bad5d60c
+    <<answer_watch>>
+-> Only me, out late. I mean no harm. <<if not in_the_dark() and walked_off() == 0>> #check:persuade:6 #line:19cb02ac
+    <<jump OutLate>>
+-> Only me, out late. I mean no harm. <<if in_the_dark() or walked_off() > 0>> #check:persuade:10 #line:f51aa308
+    <<jump OutLate>>
+-> Here, for your trouble. ({watch_bribe()} chits) <<if can_bribe_watch()>> #line:f555b95c
+    <<bribe_watch>>
+    _: I didn't see you, and you didn't see me. Go on, then. #line:46379aa8
+-> That's no business of yours. #line:3d67382f
+    _: Who walks about at night is the watch's business. You'll stay with us till morning, and we'll see who you are then. #line:8a386fd4
+    <<hold_till_morning>>
+===
+
+title: OutLate
+---
+<<if passed()>>
+    _: Hm. Get along home, then, and keep to the road. #line:2560d335
+    <<answer_watch>>
+<<else>>
+    _: I don't know your face, and honest folk are abed. You'll stay with the watch till morning. #line:efb49537
+    <<hold_till_morning>>
+<<endif>>
+===
+
+title: PassAgain
+---
+_: You again? Get along home, I said. #line:a704e401
+===
+
+title: LockedTillMorning
+---
+_: There. You're out at first light, if nobody has a word to say against you. #line:70a344b3
+===
+
+title: Morning
+---
+_: Morning. Nobody's had a word to say against you, so off you go. Keep to your bed at night. #line:3cf6edef
+===
+
+title: MorningFound
+---
+_: Morning. I turned out your pack while you slept, and {found_goods()} isn't yours. #line:22a31960
+_: That goes back where it came from, and it's {bounty()} chits owed to {law_region()}. #line:99666a3a
+<<jump Choose>>
 ===

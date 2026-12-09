@@ -28,7 +28,7 @@
       "next": [{ "to": "done" }],
       "position": [420, 0]
     },
-    { "id": "done", "complete": true, "position": [840, 0] }
+    { "id": "done", "complete": true, "set": { "lodging": "farm" }, "position": [840, 0] }
   ],
   "rewards": { "xp": 40 },
   "track": true

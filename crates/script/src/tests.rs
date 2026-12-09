@@ -12427,6 +12427,7 @@ fn law_town(chits: u64) -> LawTown {
   { "id": "market.lockup", "name": "the Brookfield lockup", "kind": "cell", "region": "Brookfield", "at": [20, 0, 0], "radius": 2, "door": "the lockup door" },
   { "id": "market.lockup.post", "name": "the lockup's guard post", "kind": "guard_post", "region": "Brookfield", "at": [17, 0, 2], "radius": 0.5 },
   { "id": "market.shrine", "name": "the market shrine", "kind": "shrine", "region": "Brookfield", "at": [-10, 0, 0], "radius": 2 },
+  { "id": "market.inn", "name": "the Wheel inn", "kind": "inn", "region": "Brookfield", "at": [-5, 0, 8], "radius": 3 },
   { "id": "hill", "name": "the hill farms", "kind": "farm", "region": "Hillside", "at": [200, 0, 0], "radius": 30 }
 ]"#,
     );
@@ -13201,6 +13202,406 @@ fn a_bar_on_a_region_runs_out() {
         "{l}"
     );
     assert_eq!(happened(&app, "settled").last().unwrap().item, "forgotten");
+}
+
+/// What the newest conversation has said so far.
+fn said(app: &mut App) -> Vec<String> {
+    let state = call_api(&mut app.world, "story.state", json!({})).unwrap();
+    state["all"]
+        .as_array()
+        .and_then(|a| a.last())
+        .and_then(|r| r["lines"].as_array())
+        .map(|ls| {
+            ls.iter()
+                .map(|l| l["text"].as_str().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The clock moved on to `hour` (game hours since midnight) today or tomorrow.
+fn night_at(app: &mut App, hour: f64) {
+    let h = crate::quest_world::game_hours(&app.world);
+    crate::quest_world::wait_hours(&mut app.world, (hour - h).rem_euclid(24.0));
+    app.update_n(2);
+}
+
+fn hour_of_day(app: &App) -> f64 {
+    crate::quest_world::game_hours(&app.world).rem_euclid(24.0)
+}
+
+/// After dark NPC AI's watchman asks who goes there (`challenge`): law.yarn's `WhoGoesThere`,
+/// and once NPC AI's own wait runs out the law holds him where he stands (his errand). Out
+/// without a light (his own lantern not counted) he says so; a word that passes the check lets
+/// them pass (`answered`, and he is let go), and he waves them on if he asks again tonight. Another watchman hears where they lodge
+/// in the region, and a third takes a few chits.
+#[test]
+fn the_night_watch_asks_who_goes_there_and_a_lodging_a_word_or_a_coin_lets_them_pass() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        calls,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    {
+        let calls = calls.clone();
+        app.register_api("npc.errand", "test", "{}", move |_, args| {
+            calls.lock().unwrap().push(("errand".into(), args.clone()));
+            Ok(json!({"ok": true}))
+        });
+    }
+    let errands = |calls: &Arc<std::sync::Mutex<Vec<(String, Value)>>>| -> Vec<Value> {
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.0 == "errand")
+            .map(|c| c.1.clone())
+            .collect()
+    };
+    night_at(&mut app, 22.0);
+    // His lantern, in his hand: about 10 lx on them a pace off, all of the light there is.
+    app.world.spawn((
+        Transform::from_xyz(0.28, 0.85, -0.25),
+        engine_render::PointLight {
+            color: [1.0, 0.62, 0.3],
+            intensity_lm: 220.0,
+            range: 9.0,
+            radius: 0.05,
+        },
+        ChildOf(guard),
+    ));
+    app.world
+        .entity_mut(player)
+        .insert(engine_world::LightOnBody { lux: 10.0 });
+    tell(&mut app, "challenge", player, Some(guard), "", "");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            "Only me, out late. I mean no harm.",
+            "Here, for your trouble. (5 chits)",
+            "That's no business of yours."
+        ],
+        "nowhere to lodge here: {}",
+        story_now(&mut app)
+    );
+    let lines = said(&mut app);
+    assert!(
+        lines.iter().any(|l| l.starts_with("Who goes there?")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("without a light")),
+        "his own lantern doesn't count: {lines:?}"
+    );
+    let l = law(&mut app);
+    assert_eq!(l["asked"]["guard"], "Watchman Aldo", "{l}");
+    assert_eq!(l["asked"]["dark"], true, "{l}");
+    assert!(
+        errands(&calls).is_empty(),
+        "NPC AI's own question holds him, lantern up"
+    );
+    // Its wait for an answer runs out while the talk goes on: the law holds him there.
+    tell(&mut app, "unanswered", player, Some(guard), "", "");
+    app.update_n(2);
+    let held = errands(&calls);
+    assert_eq!(held.len(), 1, "{held:?}");
+    assert_eq!(held[0]["task"], "go_to");
+    assert_eq!(held[0]["name"], crate::bounty::night::NIGHT_ERRAND);
+    assert!(law(&mut app)["asked"].is_object(), "still asking");
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": 1, "pass": true}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines.iter().any(|l| l.starts_with("Hm. Get along home")),
+        "{lines:?}"
+    );
+    app.update_n(3);
+    let answered = happened(&app, "answered");
+    assert_eq!(answered.len(), 1, "{answered:?}");
+    assert_eq!(answered[0].actor, "Player");
+    assert_eq!(answered[0].target, "Watchman Aldo");
+    let l = law(&mut app);
+    assert_eq!(l["asked"], Value::Null, "{l}");
+    assert_eq!(
+        errands(&calls).last().unwrap()["off"],
+        true,
+        "back to his round"
+    );
+    assert_eq!(l["regions"], json!({}), "nothing owed for a question");
+
+    // Asked again tonight by the same watchman: he waves them on, no talk.
+    let mut heard = Vec::new();
+    tell(&mut app, "challenge", player, Some(guard), "", "");
+    for _ in 0..30 {
+        app.update_n(1);
+        hear(&app, &mut heard);
+    }
+    assert_eq!(happened(&app, "answered").len(), 2);
+    assert!(
+        heard
+            .iter()
+            .any(|h| h == "Watchman Aldo: You again? Get along home, I said."),
+        "{heard:?}"
+    );
+    assert_eq!(law(&mut app)["asked"], Value::Null, "no talk");
+
+    // Another, by a lamp: where they lodge in Brookfield is answer enough.
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"lodging": "market.inn"}}),
+    )
+    .unwrap();
+    app.world
+        .entity_mut(player)
+        .insert(engine_world::LightOnBody { lux: 30.0 });
+    let bram = app
+        .world
+        .spawn((
+            Name::new("Watchman Bram"),
+            Transform::from_xyz(2.0, 0.0, 2.5),
+        ))
+        .id();
+    tell(&mut app, "challenge", player, Some(bram), "", "");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options[0], "A friend. I lodge at the Wheel inn.",
+        "{options:?}"
+    );
+    assert_eq!(law(&mut app)["asked"]["dark"], false);
+    assert!(
+        !said(&mut app).iter().any(|l| l.contains("without a light")),
+        "lit"
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines.iter().any(|l| l.starts_with("the Wheel inn, is it.")),
+        "{lines:?}"
+    );
+    app.update_n(3);
+    assert_eq!(happened(&app, "answered").len(), 3);
+
+    // A third, lodging out on the hill farms (not his region): a few chits.
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"lodging": "hill"}}),
+    )
+    .unwrap();
+    let cole = app
+        .world
+        .spawn((
+            Name::new("Watchman Cole"),
+            Transform::from_xyz(1.0, 0.0, 2.0),
+        ))
+        .id();
+    tell(&mut app, "challenge", player, Some(cole), "", "");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options[1], "Here, for your trouble. (5 chits)",
+        "{options:?}"
+    );
+    assert!(!options[0].starts_with("A friend"), "{options:?}");
+    call_api(&mut app.world, "story.choose", json!({"index": 2})).unwrap();
+    lines_until_done(&mut app, 300);
+    app.update_n(3);
+    assert!(
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.0 == "pay" && c.1 == json!({"amount": 5, "to": "Watchman Cole"})),
+        "{:?}",
+        calls.lock().unwrap()
+    );
+    assert_eq!(happened(&app, "answered").len(), 4);
+    assert_eq!(happened(&app, "settled").len(), 0, "no hue to settle");
+}
+
+/// Answered badly the night watchman holds them till morning: he walks them to the lockup as
+/// for the days, but nothing is owed and no hue called off, and the game's jail takes no toll.
+/// At first light their pack is turned out: the stolen cloth is taken back and charged as a
+/// theft he saw, and he asks for it there and then.
+#[test]
+fn held_till_morning_the_watch_turns_out_their_pack_and_asks_for_what_was_stolen() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        calls,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    night_at(&mut app, 22.0);
+    tell(&mut app, "challenge", player, Some(guard), "", "");
+    let options = options_shown(&mut app);
+    assert_eq!(options[2], "That's no business of yours.", "{options:?}");
+    call_api(&mut app.world, "story.choose", json!({"index": 3})).unwrap();
+    let mut heard = Vec::new();
+    let follow = |app: &mut App| {
+        let g = app.world.get::<Transform>(guard).unwrap().translation;
+        app.world.get_mut::<Transform>(player).unwrap().translation = g - DVec3::X * 2.0;
+    };
+    until_leg(&mut app, "leading", 300, &mut heard, follow);
+    let l = law(&mut app);
+    assert_eq!(l["escort"]["night"], true, "{l}");
+    assert_eq!(l["escort"]["owed"], 0, "{l}");
+    assert_eq!(l["asked"], Value::Null, "{l}");
+    assert!(happened(&app, "settled").is_empty(), "no hue to call off");
+    assert!(
+        !calls.lock().unwrap().iter().any(|c| c.0 == "confiscate"),
+        "nothing taken yet"
+    );
+    until_leg(&mut app, "atcell", 900, &mut heard, follow);
+    until_leg(&mut app, "locked", 60, &mut heard, |app| {
+        app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(20.0, 0.0, 0.0);
+    });
+    // First light: the cloth found, he asks for it.
+    let options = options_shown(&mut app);
+    for _ in 0..5 {
+        app.update_n(1);
+        hear(&app, &mut heard);
+    }
+    assert!(
+        heard
+            .iter()
+            .any(|h| h.starts_with("Watchman Aldo: There. You're out at first light")),
+        "{heard:?}"
+    );
+    let hour = hour_of_day(&app);
+    assert!(
+        (hour - crate::bounty::night::MORNING_H).abs() < 0.1,
+        "{hour}"
+    );
+    let lines = said(&mut app);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("and Bolt of cloth isn't yours")),
+        "{lines:?}"
+    );
+    assert_eq!(
+        options,
+        vec![
+            "I'll pay. (25 chits)",
+            "I'll come quietly. (a day)",
+            "It's a misunderstanding. Let me go, this once.",
+            "Run."
+        ]
+    );
+    let l = law(&mut app);
+    let c = &l["regions"]["Brookfield"]["charges"][0];
+    assert_eq!(c["crime"], "theft", "{l}");
+    assert_eq!(c["witness"], "Watchman Aldo");
+    assert_eq!(c["goods"], "Bolt of cloth");
+    assert_eq!(l["stop"]["crime"], "theft");
+    assert!(calls.lock().unwrap().iter().any(|c| c.0 == "confiscate"));
+    assert!(
+        !calls.lock().unwrap().iter().any(|c| c.0 == "jail"),
+        "a night's hold is no sentence"
+    );
+    assert_eq!(
+        doors(&calls),
+        vec![
+            json!({"name": "the lockup door", "open": true, "locked": false}),
+            json!({"name": "the lockup door", "open": false, "locked": true}),
+            json!({"name": "the lockup door", "open": true, "locked": false}),
+        ]
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    lines_until_done(&mut app, 300);
+    app.update_n(3);
+    let l = law(&mut app);
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], 0, "{l}");
+    assert_eq!(l["regions"]["Brookfield"]["history"][0]["how"], "paid");
+    assert_eq!(happened(&app, "settled").last().unwrap().item, "paid");
+}
+
+/// Walking off from the watch's question is remembered in the region ("You again", and the
+/// word is a harder check). Held where they are (already at the lockup), the night passes and,
+/// with nothing on them, they go free at first light with nothing owed.
+#[test]
+fn walking_off_from_the_watch_is_remembered_and_an_innocent_goes_free_at_first_light() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        calls,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    call_api(&mut app.world, "rpg.confiscate", json!({})).unwrap();
+    night_at(&mut app, 23.0);
+    tell(&mut app, "evaded", player, Some(guard), "", "");
+    app.update_n(3);
+    assert_eq!(law(&mut app)["regions"]["Brookfield"]["evaded"], 1);
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(19.5, 0.0, 0.0);
+    app.world.get_mut::<Transform>(guard).unwrap().translation = DVec3::new(18.0, 0.0, 0.5);
+    tell(&mut app, "challenge", player, Some(guard), "", "");
+    let options = options_shown(&mut app);
+    let lines = said(&mut app);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l
+                == "You again. Word is you walked off from the watch in Brookfield. Not tonight."),
+        "{lines:?}"
+    );
+    assert_eq!(options.len(), 3, "{options:?}");
+    let mut heard = Vec::new();
+    call_api(&mut app.world, "story.choose", json!({"index": 3})).unwrap();
+    for _ in 0..60 {
+        app.update_n(1);
+        hear(&app, &mut heard);
+    }
+    assert!(
+        heard
+            .iter()
+            .any(|h| h.starts_with("Watchman Aldo: Morning. Nobody's had a word")),
+        "{heard:?} {}",
+        law(&mut app)
+    );
+    let hour = hour_of_day(&app);
+    assert!(
+        (hour - crate::bounty::night::MORNING_H).abs() < 0.1,
+        "{hour}"
+    );
+    let l = law(&mut app);
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], 0, "{l}");
+    assert!(
+        l["regions"]["Brookfield"]["charges"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        l["regions"]["Brookfield"]["history"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "nothing to settle"
+    );
+    assert_eq!(l["stop"], Value::Null);
+    assert_eq!(l["escort"], Value::Null);
+    assert!(happened(&app, "settled").is_empty());
+    assert_eq!(
+        doors(&calls),
+        vec![
+            json!({"name": "the lockup door", "open": false, "locked": true}),
+            json!({"name": "the lockup door", "open": true, "locked": false}),
+        ]
+    );
+    let at = app.world.get::<Transform>(player).unwrap().translation;
+    assert!((at.x - 20.0).abs() < 0.5, "kept in the cell: {at:?}");
 }
 
 /// A small bounty can be talked out of once in a region (a check); the next time the watchman

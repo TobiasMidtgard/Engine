@@ -47,6 +47,11 @@
 //!   while no hue is up; when it does NPC AI is told to forget the face (`settled`, item
 //!   `forgotten`) and where they are still wanted. A quest's `<<pardon>>` (a lord's letter)
 //!   clears a region outright.
+//! * **The night watch** (Round 45, research §50, [`night`]). NPC AI's watchman asking who goes
+//!   there after dark (`challenge`) starts law.yarn's `WhoGoesThere` with him held where he
+//!   stands: a lodging in the region, a word that passes a check (harder in the dark or after
+//!   walking off from the watch there) or a few chits, and he lets them pass (`answered`);
+//!   else he holds them in the lockup till morning (no fine), when their pack is turned out.
 //! * The ledger is saved with the story (`"law"` in story.save); a hue in progress is not (NPC
 //!   AI's isn't either), nor a walk to the lockup: after a load the bounty is still owed.
 //!
@@ -65,6 +70,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
 use crate::quest_world::{StoryWorld, game_hours, place_around, player, pos_of};
+
+pub mod night;
 
 /// Fines in chits (10 a mark; a bed for the night is 10).
 pub const TRESPASS: u64 = 5;
@@ -167,6 +174,8 @@ pub struct Region {
     pub leave_by: f64,
     /// The start of the rooms their crimes were done in, for the bar's `wanted`.
     pub barred_rooms: String,
+    /// Times they walked off from the night watch's question here (NPC AI's `evaded`).
+    pub evaded: u32,
     /// The crimes charged while the hue now up is up (each counts once).
     #[serde(skip)]
     pub open: Vec<String>,
@@ -240,6 +249,8 @@ pub struct Escort {
     pub keep_up_said: f64,
     /// What was taken back when they were taken in.
     pub goods: String,
+    /// Held till morning by the night watch ([`night`]): nothing owed, out at first light.
+    pub night: bool,
 }
 
 /// The ledger: each region's bounty, the stop going on, what was stolen since the last charge.
@@ -252,6 +263,21 @@ pub struct Law {
     /// The watchman taking the player to the lockup.
     #[serde(skip)]
     pub escort: Option<Escort>,
+    /// A night watchman asking who they are ([`night`]).
+    #[serde(skip)]
+    pub asked: Option<night::Asked>,
+    /// The watchman the law holds where he stands (its errand), let go once nothing needs him.
+    #[serde(skip)]
+    pub holding: Option<Entity>,
+    /// Night watchmen who let them pass, and when (game hours).
+    #[serde(skip)]
+    pub passed_by: Vec<(String, f64)>,
+    /// A morning's find to ask about: the watchman, his name, the region.
+    #[serde(skip)]
+    pub found: Option<(Entity, String, String)>,
+    /// Lines the watch says in the world, played at the end of the step: (his name, node).
+    #[serde(skip)]
+    pub says: Vec<(String, String)>,
     /// Game hours of the last look at what has faded.
     #[serde(skip)]
     pub checked: f64,
@@ -434,7 +460,21 @@ pub fn step(world: &mut World) {
             "recognised" => recognised(world, &ev, me),
             // Being walked to the lockup, they are held already.
             "accost" | "lost" if world.resource::<Law>().escort.is_some() => {}
-            "accost" => stopped(world, &ev, me),
+            "accost" => {
+                // The hue outranks the night's question.
+                if let Some(id) = world
+                    .resource_mut::<Law>()
+                    .asked
+                    .take()
+                    .and_then(|a| a.talk)
+                {
+                    let _ = call_api(world, "story.stop", json!({"id": id}));
+                }
+                stopped(world, &ev, me)
+            }
+            "challenge" => night::challenged(world, &ev, me),
+            "evaded" => night::evaded(world, &ev, me),
+            "passed" | "unanswered" => night::ended(world, &ev),
             "lost" => {
                 let mut law = world.resource_mut::<Law>();
                 for r in law.regions.values_mut() {
@@ -453,18 +493,25 @@ pub fn step(world: &mut World) {
     // A stop whose conversation ended without a word on it (walked off, or the talk closed):
     // nothing settled, the hue goes on.
     let talk = world.resource::<Law>().stop.as_ref().and_then(|s| s.talk);
-    if let Some(id) = talk {
-        let done = world
-            .get_resource::<crate::story::StoryRuns>()
-            .is_none_or(|r| r.runs.iter().find(|x| x.id == id).is_none_or(|x| x.done));
-        if done {
-            let mut law = world.resource_mut::<Law>();
-            law.stop = None;
-            law.note("the watchman's talk ended with nothing settled".into());
-        }
+    if talk.is_some() && talk_over(world, talk) {
+        let mut law = world.resource_mut::<Law>();
+        law.stop = None;
+        law.note("the watchman's talk ended with nothing settled".into());
     }
+    night::step(world);
     fade_step(world, me);
     escort_step(world, me);
+    say_now(world);
+}
+
+/// Is the conversation `id` over (or was there none)?
+fn talk_over(world: &World, id: Option<u64>) -> bool {
+    let Some(id) = id else {
+        return true;
+    };
+    world
+        .get_resource::<crate::story::StoryRuns>()
+        .is_none_or(|r| r.runs.iter().find(|x| x.id == id).is_none_or(|x| x.done))
 }
 
 /// Seen again for a crime still owed (NPC AI's word gets round: a guard or a first-hand witness
@@ -710,6 +757,9 @@ pub fn current_region(world: &mut World) -> String {
     if let Some(e) = &world.resource::<Law>().escort {
         return e.region.clone();
     }
+    if let Some(a) = &world.resource::<Law>().asked {
+        return a.region.clone();
+    }
     let at = player(world).and_then(|p| pos_of(world, p));
     region_of(world, "", at)
 }
@@ -814,7 +864,7 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
             let stop = world.resource::<Law>().stop.clone();
             let planning = world.contains_resource::<crate::quest_play::Planning>();
             if let (Some(c), Some(stop), false) = (&cell, &stop, planning)
-                && let Some(out) = take_in(world, c, stop, &region, owed, &goods)
+                && let Some(out) = take_in(world, c, stop, &region, owed, &goods, false)
             {
                 return Ok(out);
             }
@@ -845,8 +895,12 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
         }
         "abjure" => Ok(abjure(world, &region, owed)),
         "pardon" => Ok(pardon(world, &region)),
+        "answer" => Ok(night::answer(world)),
+        "bribe" => Ok(night::bribe(world)),
+        "hold" => Ok(night::hold_till_morning(world)),
         other => Err(format!(
-            "story.law: act pay, jail, let_off, resist, abjure or pardon (not '{other}')"
+            "story.law: act pay, jail, let_off, resist, abjure, pardon, answer, bribe or hold \
+             (not '{other}')"
         )),
     }
 }
@@ -1154,11 +1208,27 @@ fn serve(world: &mut World, region: &str, owed: u64, cell: Option<&Cell>, goods:
 }
 
 /// The watchman says one of law.yarn's lines in the world (a scene: over his head, the player
-/// walking about). A shout after a runaway doesn't wait for them to be in earshot.
+/// walking about), at the end of the law's step (a scene can't start from inside the talk whose
+/// command asked for it). A shout after a runaway doesn't wait for them to be in earshot.
 fn say(world: &mut World, guard_name: &str, node: &str) {
     if guard_name.is_empty() {
         return;
     }
+    world
+        .resource_mut::<Law>()
+        .says
+        .push((guard_name.to_string(), node.to_string()));
+}
+
+/// Plays the lines [`say`] queued.
+fn say_now(world: &mut World) {
+    let says = std::mem::take(&mut world.resource_mut::<Law>().says);
+    for (guard_name, node) in says {
+        play(world, &guard_name, &node);
+    }
+}
+
+fn play(world: &mut World, guard_name: &str, node: &str) {
     let earshot = if node == "Ran" { 0.0 } else { 14.0 };
     if let Err(e) = call_api(
         world,
@@ -1232,20 +1302,26 @@ fn walk_guard(world: &mut World, e: &Escort, to: Option<DVec3>) {
 
 /// His errand done: back to his day.
 fn let_guard_go(world: &mut World, e: &Escort) {
+    let_go(world, e.guard);
+}
+
+/// The law's errand for `guard` is over (NPC AI's `off`), and any stand-in walk.
+fn let_go(world: &mut World, guard: Entity) {
     if has_api(world, "npc.errand") {
         let _ = call_api(
             world,
             "npc.errand",
-            json!({"who": e.guard.to_bits(), "off": true}),
+            json!({"who": guard.to_bits(), "off": true}),
         );
     }
-    if let Ok(mut g) = world.get_entity_mut(e.guard) {
+    if let Ok(mut g) = world.get_entity_mut(guard) {
         g.remove::<crate::scenes::SceneWalk>();
     }
 }
 
 /// Going quietly with a lockup to go to: the watchman walks them there. `None` when he can't
-/// (gone, or the cell is where they stand already): the days pass at once.
+/// (gone, or the cell is where they stand already): the days pass at once. `night`: held till
+/// morning by the night watch, nothing owed (no hue to call off).
 fn take_in(
     world: &mut World,
     cell: &Cell,
@@ -1253,6 +1329,7 @@ fn take_in(
     region: &str,
     owed: u64,
     goods: &str,
+    night: bool,
 ) -> Option<Json> {
     let me = player(world)?;
     let p = pos_of(world, me)?;
@@ -1283,8 +1360,20 @@ fn take_in(
         since: now,
         keep_up_said: f64::NEG_INFINITY,
         goods: goods.to_string(),
+        night,
     };
     walk_guard(world, &escort, Some(wait_at));
+    if night {
+        let mut law = world.resource_mut::<Law>();
+        law.stop = None;
+        law.holding = None;
+        law.note(format!(
+            "{} holds them in {} till morning",
+            stop.guard_name, cell.title
+        ));
+        law.escort = Some(escort);
+        return Some(json!({"ok": true, "escort": true, "cell": cell.title, "night": true}));
+    }
     // The cry is called off: he has them.
     if let Some(mut m) = world.get_resource_mut::<Messages<engine_world::StoryEvent>>() {
         m.write(engine_world::StoryEvent {
@@ -1409,7 +1498,28 @@ fn escort_step(world: &mut World, me: Entity) {
                 e.leg = Leg::Locked;
                 e.since = now;
                 door(world, &e.door.clone(), false);
-                say(world, &e.guard_name, "Locked");
+                let node = if e.night {
+                    "LockedTillMorning"
+                } else {
+                    "Locked"
+                };
+                say(world, &e.guard_name, node);
+            }
+        }
+        Leg::Locked if e.night => {
+            if now - e.since > LOCKED_S {
+                // The night passes; at first light the door opens and their pack is turned out.
+                night::until_morning(world);
+                door(world, &e.door.clone(), true);
+                let found = night::search(world, &e.region, &e.guard_name, &e.cell);
+                if !found.is_empty() {
+                    world.resource_mut::<Law>().escort = None;
+                    night::found_talk(world, e.guard, &e.guard_name, &e.region);
+                    return;
+                }
+                say(world, &e.guard_name, "Morning");
+                e.leg = Leg::Released;
+                e.since = now;
             }
         }
         Leg::Locked => {
@@ -1505,6 +1615,35 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>) -> Json {
         "forfeit" => json!(chits(world).unwrap_or(0).min(owed)),
         "abjure_days" => json!(ABJURE_DAYS),
         "stopped" => json!(world.resource::<Law>().stop.is_some()),
+        // The night watch (Round 45): out without a light, times they walked off from the watch
+        // in the region, where they lodge there ("" nowhere), the bribe and whether they have it,
+        // and what the morning's search found.
+        "dark" => json!(
+            world
+                .resource::<Law>()
+                .asked
+                .as_ref()
+                .is_some_and(|a| a.dark)
+        ),
+        "walked_off" => json!(
+            world
+                .resource::<Law>()
+                .regions
+                .get(&region)
+                .map_or(0, |r| r.evaded)
+        ),
+        "lodging" => json!(night::lodging(world, &region)),
+        "bribe" => json!(night::BRIBE),
+        "can_bribe" => json!(chits(world).is_none_or(|c| c >= night::BRIBE)),
+        "found" => json!(
+            world
+                .resource::<Law>()
+                .regions
+                .get(&region)
+                .and_then(|r| r.charges.iter().rev().find(|c| c.crime == "theft"))
+                .map(|c| c.goods.clone())
+                .unwrap_or_default()
+        ),
         // Whether the speaker keeps the watch: a guard's or watchman's group (NPC AI's
         // Resident, read through the registry), or a "watch" / "guard" talk tag.
         "watch" => json!(owner.is_some_and(|e| is_watch(world, e))),
@@ -1581,12 +1720,17 @@ pub fn describe(world: &mut World) -> Json {
         })),
         "escort": law.escort.as_ref().map(|e| json!({
             "guard": e.guard_name, "region": e.region, "cell": e.cell_title, "door": e.door,
-            "leg": format!("{:?}", e.leg).to_lowercase(), "owed": e.owed,
+            "leg": format!("{:?}", e.leg).to_lowercase(), "owed": e.owed, "night": e.night,
+        })),
+        "asked": law.asked.as_ref().map(|a| json!({
+            "guard": a.guard_name, "region": a.region, "talk": a.talk, "dark": a.dark,
+            "passed": a.passed,
         })),
         "notes": law.notes,
         "fines": {"trespass": TRESPASS, "theft": THEFT, "assault": ASSAULT, "fled": FLED,
                   "returned": RETURNED, "chits_a_day": CHITS_A_DAY, "most_days": MOST_DAYS,
-                  "let_off_max": LET_OFF_MAX, "abjure_days": ABJURE_DAYS},
+                  "let_off_max": LET_OFF_MAX, "abjure_days": ABJURE_DAYS,
+                  "bribe": night::BRIBE, "morning_hour": night::MORNING_H},
     })
 }
 
@@ -1691,6 +1835,10 @@ pub fn after_load(world: &mut World) {
     }
     law.stop = None;
     law.escort = None;
+    law.asked = None;
+    law.holding = None;
+    law.found = None;
+    law.passed_by.clear();
     law.taken.clear();
     for r in law.regions.values_mut() {
         r.open.clear();
@@ -1706,6 +1854,8 @@ pub fn register(app: &mut App) {
          of it fades, any bar, the watchman's stop going on, notes. {act: \"pay\" | \"jail\" | \
          \"let_off\" | \"resist\" | \"abjure\"} does what the watchman's conversation does (pay \
          the bounty, the lockup, let off, run, confess and leave the region from sanctuary); \
+         {act: \"answer\" | \"bribe\" | \"hold\"} answers the night watch's question (passed, \
+         a few chits to pass, held till morning); \
          {act: \"pardon\", region?} clears a region (the one the player is in by default).",
         r#"{"act": "pay"}"#,
         |world, args| {

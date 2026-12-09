@@ -338,6 +338,29 @@ local Funcs: { [string]: (...any) -> any } = {
 	barred_days = function(): number
 		return tonumber(story_info("law", nil, "barred")) or 0
 	end,
+	-- The night watch (Round 45): in_the_dark() whether no light is on them but the watchman's
+	-- lantern, walked_off() how often they walked off from the watch in the region, lodging()
+	-- where they lodge there ("" nowhere: the `lodging` fact, a place id), watch_bribe() the
+	-- chits a watchman takes to see nobody and can_bribe_watch() whether they have them,
+	-- found_goods() what the morning's search turned up.
+	in_the_dark = function(): boolean
+		return story_info("law", nil, "dark") == true
+	end,
+	walked_off = function(): number
+		return tonumber(story_info("law", nil, "walked_off")) or 0
+	end,
+	lodging = function(): string
+		return text_of(story_info("law", nil, "lodging"))
+	end,
+	watch_bribe = function(): number
+		return tonumber(story_info("law", nil, "bribe")) or 0
+	end,
+	can_bribe_watch = function(): boolean
+		return story_info("law", nil, "can_bribe") == true
+	end,
+	found_goods = function(): string
+		return text_of(story_info("law", nil, "found"))
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -1504,6 +1527,18 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 			return c:service("story.law", { act = "pardon" }, false)
 		end
 		return c:service("story.law", { act = "pardon", region = text_of(region) }, false)
+	end,
+	-- The night watch's question (Round 45): `<<answer_watch>>` he lets them pass,
+	-- `<<bribe_watch>>` a few chits and he saw nobody (ok() false without them),
+	-- `<<hold_till_morning>>` he holds them in the lockup till first light.
+	answer_watch = function(c): any
+		return c:service("story.law", { act = "answer" }, false)
+	end,
+	bribe_watch = function(c): any
+		return c:service("story.law", { act = "bribe" }, false)
+	end,
+	hold_till_morning = function(c): any
+		return c:service("story.law", { act = "hold" }, false)
 	end,
 	-- Stage directions (scenes.rs). `<<walk Kit "tavern.door">>`, `<<run Who Where>>`: by the
 	-- NPC module when it takes the order, else a stand-in glide; with `wait`, the
