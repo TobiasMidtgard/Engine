@@ -444,7 +444,7 @@ pub fn build(world: &mut World) {
                 o: site.at(WESTEND),
                 yaw: LANE_YAW,
             };
-            lane_and_green(&mut b);
+            lane_and_green(&mut b, !site.valley);
             gardens(&mut b);
         }
         for h in &HOUSES {
@@ -561,8 +561,51 @@ fn spot(
     );
 }
 
-/// The lane, the green's well, the lanterns, the watch's post at the lane's mouth.
-fn lane_and_green(b: &mut Builder) {
+/// The West End's trodden ways, farm frame: (course, width). In the Valley they are laid
+/// into the ground as worn dirt tracks (`showcase::Valley::roads`), grass up to their ragged
+/// verges: the lane, a path from each door to it, and the green's paths to the well and on to
+/// the shrine. Alone on the yard's grass they are earth slabs ([`lane_and_green`]).
+pub fn worn_ways() -> Vec<(Vec<[f64; 2]>, f64)> {
+    let at = |x: f64, z: f64| {
+        let p = lane(x, z);
+        [p.x, p.z]
+    };
+    let mut out = vec![(vec![at(LANE_X.0, 0.0), at(LANE_X.1, 0.0)], LANE_HALF * 2.0)];
+    let local = |p: DVec3| {
+        let v =
+            (Quat::from_rotation_y(-LANE_YAW.to_radians()) * (p - WESTEND).as_vec3()).as_dvec3();
+        [v.x, v.z]
+    };
+    for h in &HOUSES {
+        let (_, hz) = h.half();
+        let [x, z] = local(h.point(h.door_x(), 0.0, hz + WALL_T));
+        // Into the lane a little, so the two tracks join.
+        let end = if h.yaw == 90.0 {
+            at(LANE_X.0 + 1.0, z)
+        } else {
+            at(x, (LANE_HALF - 0.8).copysign(z))
+        };
+        out.push((vec![at(x, z), end], 1.2));
+    }
+    let [wx, wz] = WELL_AT;
+    let [sx, sz] = SHRINE_AT;
+    out.push((vec![at(wx, LANE_HALF - 0.8), at(wx, wz - 1.0)], 1.4));
+    out.push((vec![at(wx + 0.9, wz + 0.9), at(sx, sz - 0.9)], 1.0));
+    out
+}
+
+/// The lane, the green's well, the lanterns, the watch's post at the lane's mouth. `slabs`:
+/// the lane and the door paths as earth slabs (alone on the yard's grass; in the Valley they
+/// are [`worn_ways`] in the ground).
+fn lane_and_green(b: &mut Builder, slabs: bool) {
+    if slabs {
+        lane_slabs(b);
+    }
+    lane_furniture(b);
+}
+
+/// The lane and a path from each door to it, as earth slabs.
+fn lane_slabs(b: &mut Builder) {
     b.deco(
         "westend lane",
         [LANE_X.0, 0.0, -LANE_HALF],
@@ -592,6 +635,10 @@ fn lane_and_green(b: &mut Builder) {
             b.deco("westend door path", lo, hi, earth());
         }
     }
+}
+
+/// The well, the lanterns, the watch's post.
+fn lane_furniture(b: &mut Builder) {
     // The well: a stone ring under a little roof on two posts, a windlass.
     let [wx, wz] = WELL_AT;
     b.bx(
