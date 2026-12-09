@@ -103,7 +103,7 @@ type MindItem<'a> = (
 
 /// Those beaten down but not dead (the hero of the game's `defeated` story word): no fighter
 /// or beast sees them as a foe till they are up again (a [`MindEffect`] they send on waking,
-/// getting up and walking off [`UP_M`], or dying).
+/// getting up and walking off [`UP_M`], or dying; not the calm it sends as it goes down).
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Beaten {
     /// Who, where they went down, and when.
@@ -155,9 +155,10 @@ pub(crate) fn take_minds(
         })
     });
     for ev in effects.read() {
-        // The one down sends its calm to its foes on waking: it is up.
+        // The one down sends its calm to its foes on waking: it is up. (The calm it sends
+        // as it goes down doesn't get it up.)
         if let Some(src) = ev.source {
-            downed.down.retain(|x| x.0 != src);
+            downed.down.retain(|x| x.0 != src || now - x.2 < UP_AFTER_S);
         }
         let Ok((mut m, brain, clock, ..)) = q.get_mut(ev.target) else {
             continue;

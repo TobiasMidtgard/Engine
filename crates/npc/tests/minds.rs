@@ -348,7 +348,10 @@ fn a_hero_beaten_down_is_left_alone_until_up_again() {
             place: String::new(),
             amount: 0.0,
         });
+    // (Going down, the hero calms the fight's foes too: still down.)
+    cast(&mut app, foe, MindKind::Calm, 600.0, Some(hero));
     run(&mut app, 1.0);
+    assert!(app.world.resource::<minds::Beaten>().is_down(hero));
     let n = stats(&app, foe).attacks;
     run(&mut app, 10.0);
     assert_eq!(stats(&app, foe).attacks, n, "struck one who was down");
@@ -358,5 +361,19 @@ fn a_hero_beaten_down_is_left_alone_until_up_again() {
     app.world.get_mut::<Transform>(hero).unwrap().translation = DVec3::new(0.0, 0.0, -7.0);
     run(&mut app, 6.0);
     assert!(!app.world.resource::<minds::Beaten>().is_down(hero));
+    assert!(awareness(&app, foe, hero) > 0.5, "the hero unseen once up");
+    // (Calmed by the hero for the while: a blow from them starts the fight again.)
+    let point = pos(&app, foe) + DVec3::Y;
+    app.world
+        .resource_mut::<Messages<DamageEvent>>()
+        .write(DamageEvent {
+            target: foe,
+            amount: 5.0,
+            kind: DamageKind::Slash,
+            point,
+            impulse: Vec3::ZERO,
+            source: Some(hero),
+        });
+    run(&mut app, 6.0);
     assert!(stats(&app, foe).attacks > n, "never fought the hero again");
 }
