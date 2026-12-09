@@ -41,6 +41,9 @@ struct Maps {
     paint_up: vec4<f32>,     // the home spot's up
     deform_base: vec4<f32>,  // the deformation window's start in its texture: share, cells
     surface_base: vec4<f32>, // the surface layers grid's start in its texture (it wraps): share
+    track_origin: vec4<f32>, // roads' map (paint_tex layer 2): texel (0, 0) center relative to the camera, texel size
+    track_u: vec4<f32>,      // its column axis, texels per side
+    track_v: vec4<f32>,      // its row axis, 1 when there is a map
 };
 
 const C_LUSH: u32 = 0u;
@@ -1449,6 +1452,69 @@ fn bump(n: vec3<f32>, dp1: vec3<f32>, dp2: vec3<f32>, dh1: f32, dh2: f32) -> vec
 // A hand-made ground's tint that means snow (linear).
 const SNOW_TINT = vec3<f32>(0.8, 0.83, 0.88);
 
+// The nearest road at a camera-relative point, from the roads' map around the camera
+// (track_map.rs): the signed distance across it from its center line (m), its half width (m)
+// and how much of the point is on a road's ground (0 off the map or where none is near).
+struct TrackAt {
+    across: f32,
+    half_width: f32,
+    on: f32,
+};
+
+fn track_at(rel: vec3<f32>) -> TrackAt {
+    var out = TrackAt(0.0, 0.0, 0.0);
+    if (maps.track_v.w < 0.5) {
+        return out;
+    }
+    let d = rel - maps.track_origin.xyz;
+    let size = maps.track_u.w;
+    let f = vec2<f32>(dot(d, maps.track_u.xyz), dot(d, maps.track_v.xyz)) / maps.track_origin.w;
+    if (any(f < vec2(0.0)) || any(f > vec2(size - 1.0))) {
+        return out;
+    }
+    let i0 = vec2<i32>(floor(f));
+    let t = fract(f);
+    var across = 0.0;
+    var width = 0.0;
+    var on = 0.0;
+    for (var k = 0u; k < 4u; k++) {
+        let o = vec2<i32>(i32(k & 1u), i32(k >> 1u));
+        let wx = select(1.0 - t.x, t.x, o.x == 1);
+        let wy = select(1.0 - t.y, t.y, o.y == 1);
+        let p = textureLoad(paint_tex, i0 + o, 2, 0);
+        let b = wx * wy * step(0.5, p.a);
+        across += b * ((round(p.r * 255.0) * 256.0 + round(p.g * 255.0)) / 512.0 - 64.0);
+        width += b * p.b * 255.0 / 8.0;
+        on += b;
+    }
+    out.across = across / max(on, 1e-4);
+    out.half_width = width / max(on, 1e-4);
+    // Fade in from the map's rim (16 texels).
+    let rim = min(min(f.x, f.y), min(size - 1.0 - f.x, size - 1.0 - f.y));
+    out.on = on * smoothstep(0.0, 16.0, rim);
+    return out;
+}
+
+// A road's surface across it, at `a` meters from its center line, `hw` its half width: how
+// far the ground sits below the crown (m; ruts down, the crown up), and the share of wheel rut
+// (`.y`), of the strip between the ruts (`.z`) and of loose margin along the edges (`.w`).
+// Carts and wagons keep to one pair of ruts down the middle, a wagon's gauge apart (1.6 m),
+// wandering by a hand or two over tens of meters (`wander`, m); a 2 % crown sheds the rain.
+fn road_profile(a: f32, hw: f32, wander: f32, rut_depth: f32, rut_half: f32) -> vec4<f32> {
+    let x = a - wander;
+    let gauge = 0.8;
+    let r = min(abs(x - gauge), abs(x + gauge));
+    // A rut: a rounded trough (`rut_half` each side of the wheels' line), the earth it pushed
+    // aside a low bank along it.
+    let rut = 0.5 + 0.5 * cos(3.14159 * saturate(r / rut_half));
+    let lip = smoothstep(rut_half * 0.8, rut_half * 1.3, r) * (1.0 - smoothstep(rut_half * 1.3, rut_half * 2.4, r));
+    let crown = 0.02 * hw * (1.0 - saturate(a * a / max(hw * hw, 1e-3)));
+    let h = crown - rut_depth * rut + rut_depth * 0.12 * lip;
+    let middle = 1.0 - smoothstep(0.35, 0.55, abs(x));
+    let margin = smoothstep(hw - 1.4, hw - 0.4, abs(a)) * (1.0 - rut);
+    return vec4<f32>(h, rut, middle * (1.0 - rut), margin);
+}
+
 // Weight of each painted layer (index 0 = none) at a pixel.
 fn paint_weights(in: VertexOut) -> array<f32, 11> {
     return array<f32, 11>(
@@ -1695,7 +1761,12 @@ fn mat_fetch(i: u32, uv: vec2<f32>, gx_in: vec2<f32>, gy_in: vec2<f32>, period: 
     let b0 = textureSampleGrad(mat_albedo, mat_sampler, uv + ob, i, gx, gy);
     let a1 = textureSampleGrad(mat_normal, mat_sampler, uv + oa, i, gx, gy);
     let b1 = textureSampleGrad(mat_normal, mat_sampler, uv + ob, i, gx, gy);
-    let t = smoothstep(0.2, 0.8, f + (b0.a - a0.a) * 0.8);
+    // Leaves, needles and stones are whole things: a crossfade of two copies draws each one
+    // half see-through, ghost crescents that read as fish scales. There the higher copy wins
+    // outright, as a leaf lying on top would (forest floor and needles, gravel, scree, cobbles).
+    let pieces = i == 1u || i == 7u || i == 9u || i == 12u || i == 13u;
+    let half_w = select(0.3, 0.05, pieces);
+    let t = smoothstep(0.5 - half_w, 0.5 + half_w, f + (b0.a - a0.a) * select(0.8, 1.6, pieces));
     return Texels(mix(a0, b0, t), mix(a1, b1, t));
 }
 
@@ -2053,6 +2124,81 @@ fn wave_height(tp: vec3<f32>) -> f32 {
 // `st`: once a pixel in `fs_once` (the main view), or in `fs_main` for every triangle that
 // touches the pixel's 2x2 block (extra views, and the patches the night's lamps glow on).
 //
+// Grit on a beaten road: stones from a pea to a hen's egg pressed into the earth, a share
+// `density` of 14 cm cells holding one. Returns the stones' height above the earth (m) and
+// their cover (0..1), and in `.z` each stone's own shade (-1..1) for its color.
+fn road_grit(p: vec2<f32>, density: f32) -> vec3<f32> {
+    let cell = 0.14;
+    let g = floor(p / cell);
+    var best = vec3<f32>(0.0);
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            let c = g + vec2<f32>(f32(i), f32(j));
+            let h = hash12(c * 1.37 + 17.1);
+            if (h < density) {
+                let o = vec2<f32>(hash12(c + 3.7), hash12(c + 9.1));
+                let center = (c + 0.15 + 0.7 * o) * cell;
+                // Mostly small, now and then a larger one.
+                let s = hash12(c + 21.3);
+                let r = mix(0.008, 0.035, s * s * s) + 0.012 * h / max(density, 1e-3);
+                // Flattened and turned: an ellipse, its long axis anywhere.
+                let a = hash12(c + 5.9) * 6.2832;
+                let d = p - center;
+                let q = vec2<f32>(d.x * cos(a) + d.y * sin(a), -d.x * sin(a) + d.y * cos(a)) / vec2<f32>(r, r * 0.7);
+                let t = 1.0 - dot(q, q);
+                if (t > 0.0) {
+                    let top = sqrt(t) * r * 0.55;
+                    if (top > best.x) {
+                        best = vec3<f32>(top, smoothstep(0.0, 0.15, t), hash12(c + 13.3) * 2.0 - 1.0);
+                    }
+                }
+            }
+        }
+    }
+    return best;
+}
+
+// A grass sward is not a flat painted surface: its blades shade each other, so from any
+// distance it reflects about half of what one sunlit blade does (MODIS visible albedo of
+// grassland 0.09 against 0.10-0.13 for a blade), brightest looking down-sun (the hot spot,
+// where the shadows hide behind the blades) and darkest looking into the sun.
+const GRASS_SWARD_ALBEDO: f32 = 0.5;
+// Leaves soak up blue light (chlorophyll) and a sward's depth deepens the color with every
+// bounce between blades, so it is a greener, less gray green than one blade's texture.
+const SWARD_TONE = vec3<f32>(1.0, 1.0, 0.65);
+
+// The sward's reflectance against Lambert's, for the sun `l` and the eye `v` over ground `n`:
+// the Rahman-Pinty-Verstraete model with grassland's fit (k 0.78, Θ -0.1, ρc 0.18; Rahman et
+// al. 1993), divided by its value for sun and eye both 45° up and a quarter turn apart, so a
+// meadow seen across the light keeps its palette color. The model's brightening toward the
+// horizon is left out (views lower than 27° are taken as 27°): it grows without bound there,
+// and the foliage module's blades, which stand in front of the sward up close, don't show it.
+fn grass_sward(n: vec3<f32>, l: vec3<f32>, v: vec3<f32>) -> f32 {
+    let mu_i = max(dot(n, l), 0.02);
+    let mu_v = max(dot(n, v), 0.45);
+    let k = 0.78;
+    let theta = -0.1;
+    let rho_c = 0.18;
+    // (Nor its brightening under a low sun: the renderer lights with Lambert's cosine and
+    // the sky, and this factor scales both, so on a slope turned from the sun it lit the
+    // sky's share up.)
+    let mu_s = max(mu_i, 0.35);
+    let shape = pow(mu_s * mu_v * (mu_s + mu_v), k - 1.0);
+    let cos_g = clamp(dot(l, v), -1.0, 1.0);
+    let hg = (1.0 - theta * theta) / pow(1.0 + 2.0 * theta * cos_g + theta * theta, 1.5);
+    // Distance between the sun's and the eye's directions projected on the ground: 0 at the
+    // hot spot.
+    let t_i = sqrt(max(1.0 - mu_i * mu_i, 0.0)) / mu_i;
+    let t_v = sqrt(max(1.0 - mu_v * mu_v, 0.0)) / mu_v;
+    let li = l - n * dot(n, l);
+    let vi = v - n * dot(n, v);
+    let cos_phi = dot(li, vi) / max(length(li) * length(vi), 1e-5);
+    let big_g = sqrt(max(t_i * t_i + t_v * t_v - 2.0 * t_i * t_v * cos_phi, 0.0));
+    let hot = 1.0 + (1.0 - rho_c) / (1.0 + big_g);
+    // (1.649: the same for 45°, 45° and a quarter turn.)
+    return clamp(shape * hg * hot / 1.649, 0.45, 1.9);
+}
+
 // In the ground colour map (`ground_map_on`, `fs_ground_map`) it returns the albedo (linear,
 // alpha 1) as soon as it has it, and holds nothing that depends on the eye, the sun or the
 // time: the woods' canopy and the farmland go by the distance from the map's centre (which
@@ -2418,6 +2564,8 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     w[M_GRAVEL] += scree;
     for (var i = 0u; i < MAT_COUNT; i++) { w[i] *= 1.0 - rock; }
     w[M_ROCK] += rock;
+    // Past this a level's painted forest floor gives way to the woods' canopy.
+    let painted_far = smoothstep(250.0, 500.0, eye_dist);
     // Painted ground, each layer by its weight (snow and mud paint are overlays, below).
     let paint_base = saturate(paint_w - pw[1] - pw[2]);
     for (var i = 0u; i < MAT_COUNT; i++) { w[i] *= 1.0 - paint_base; }
@@ -2425,8 +2573,10 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         let p = pw[l];
         if (p > 0.0) {
             let m = paint_material(l);
-            // The layer's color for its share of the material.
-            col[m] = mix(col[m], paint_color(planet, l), p / max(w[m] + p, 1e-4));
+            // The layer's color for its share of the material. (Painted woods seen from past
+            // their near trees are canopy, as natural woods are: see `floor_kept`.)
+            let own = select(1.0, 1.0 - canopy * painted_far, l == 10u);
+            col[m] = mix(col[m], paint_color(planet, l), own * p / max(w[m] + p, 1e-4));
             w[m] += p;
         }
     }
@@ -2441,7 +2591,12 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let tint_a = tint.a * (1.0 - tint_white);
     if (tint_a > 0.001) {
         for (var i = 0u; i < MAT_COUNT; i++) {
-            if (i != M_SNOW && i != M_MUD) { col[i] = mix(col[i], tint_ground, tint_a); }
+            // (Not over painted woods' canopy, seen from afar. A region's tint is its grass's
+            // color, its season's: the floor of its natural woods, leaf litter in the trees'
+            // shade, takes only a little of it.)
+            let litter_own = mix(0.35, 1.0, saturate(pw[10] / max(w[M_FOREST], 1e-4)));
+            let own = select(1.0, (1.0 - canopy * painted_far) * litter_own, i == M_FOREST);
+            if (i != M_SNOW && i != M_MUD) { col[i] = mix(col[i], tint_ground, tint_a * own); }
         }
     }
     // ---- Worn paths. The edge of a path is ragged (turf holds on in tufts, bare earth bites
@@ -2607,7 +2762,10 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
 
     // ---- Parallax relief within a few meters (pixels under about 3–8 mm).
     let relief_k = (1.0 - smoothstep(0.003, 0.008, tex_pixel)) * (1.0 - far) * mats.flags.x
-        * select(1.0, 0.0, (TERRAIN_OFF & 4u) != 0u);
+        * select(1.0, 0.0, (TERRAIN_OFF & 4u) != 0u)
+        // (Not on painted earth, packed flat by wheels and feet: the soil scan's relief is
+        // its cracks, which the sun would pick out.)
+        * (1.0 - 0.9 * saturate(pw[4] * 1.5));
     var rel_shift = Relief(vec2<f32>(0.0), 0.0);
     if (relief_k > 0.0) {
         rel_shift = relief(w, tp, in.rel, dp1, dp2, relief_k);
@@ -2647,6 +2805,10 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         wt[i] *= wt_scale;
     }
     var ms: array<MatSample, 9>;
+    // Painted leaves are a level's forest floor and keep their litter, but only as far as its
+    // trees are drawn: the woods a continent paints run on to the horizon, and past the
+    // foliage module's near trees their floor drew the far hills brown.
+    let floor_kept = saturate(pw[10] / max(w[M_FOREST], 1e-4)) * (1.0 - painted_far);
     var bh: array<f32, 9>;
     var hmax = -10.0;
     for (var i = 0u; i < MAT_COUNT; i++) {
@@ -2667,7 +2829,7 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
             // Natural woods from a distance are canopy, not leaf litter: no litter texture
             // there (painted leaves are a level's forest floor and keep theirs).
             if (i == M_FOREST) {
-                let c = canopy * (1.0 - saturate(pw[10] / max(w[M_FOREST], 1e-4)));
+                let c = canopy * (1.0 - floor_kept);
                 // (A canopy is darker than the crowns' sunlit tops: shade between and inside them.)
                 // Stands of trees lighter and darker over tens of meters, and once crowns are too
                 // small to draw, their speckle.
@@ -2691,6 +2853,14 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
                     ms[i].height = mix(ms[i].height, 0.5 + 0.5 * crown.cover, k);
                 }
             }
+            // A sward past a few tens of meters: its blades' bumps are far below a pixel and
+            // shade each other (in `grass_sward`), so the texture's normals only add stripes
+            // and glints; it is matte.
+            if (i == M_GRASS) {
+                let k = smoothstep(0.02, 0.1, pixel);
+                ms[i].normal = normalize(mix(ms[i].normal, n_geo, 0.75 * k));
+                ms[i].roughness = mix(ms[i].roughness, 0.92, k);
+            }
             // Cliff faces: ribs and runnels down the fall line.
             if (i == M_ROCK && steep > 0.0) {
                 let g = rock_ribs(tp, pixel) * steep;
@@ -2705,6 +2875,17 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
             // stand in for it).
             // Beaten earth is smooth and fine: the cracks and clods of the soil texture are
             // trodden out of it.
+            // So is a road's or a yard's painted earth: packed by wheels and feet, not dried
+            // into plates (grit is pressed into it, below).
+            if (i == M_SOIL && pw[4] > 0.0) {
+                let k = 0.95 * saturate(2.0 * pw[4] / max(w[M_SOIL], 1e-4));
+                ms[i].normal = normalize(mix(ms[i].normal, n_geo, k));
+                ms[i].detail = mix(ms[i].detail, vec3<f32>(0.92 + 0.16 * detail_f) * mix(1.0, 0.94 + 0.12 * mid_v, clump_fade), k);
+                ms[i].height = mix(ms[i].height, 0.4, k);
+                // (The scan's ambient occlusion and roughness are its cracks too.)
+                ms[i].occlusion = mix(ms[i].occlusion, 0.92, k);
+                ms[i].roughness = mix(ms[i].roughness, 0.85, k);
+            }
             if (i == M_SOIL && path_bare > 0.0) {
                 let k = 0.7 * path_bare;
                 ms[i].normal = normalize(mix(ms[i].normal, n_geo, k));
@@ -2731,11 +2912,28 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     var occlusion = 0.0;
     var ground_h = 0.0;
     var bsum = 0.0;
+    // Swards of grass (and the forest's undergrowth and litter, as deep and as self-shaded) by
+    // the sun and the eye (`grass_sward`); in the map, where nothing goes by the eye, their
+    // mean. On worlds without plants the palette's "grass" is no sward.
+    var sward_k = GRASS_SWARD_ALBEDO;
+    if (!map) {
+        let shade = grass_sward(n_geo, frame.sun_dir.xyz, to_eye);
+        sward_k *= mix(1.0, shade, smoothstep(0.0, 0.08, dot(n_geo, frame.sun_dir.xyz)));
+    }
+    sward_k = mix(1.0, sward_k, saturate(vegetation * 4.0));
+    var sward_b = 0.0;
     for (var i = 0u; i < MAT_COUNT; i++) {
         if (wt[i] > 0.003) {
             // From afar a pixel covers a mix of grounds in proportion to their weights.
             let b = mix(max(bh[i] - hmax + 0.3, 0.0), wt[i], far);
-            albedo += col[i] * ms[i].detail * b;
+            var k = vec3<f32>(1.0);
+            if (i == M_GRASS) {
+                k = sward_k * SWARD_TONE;
+                sward_b += b;
+            } else if (i == M_FOREST) {
+                k = vec3<f32>(mix(sward_k, 1.0, canopy * (1.0 - floor_kept)));
+            }
+            albedo += col[i] * ms[i].detail * b * k;
             nsum += ms[i].normal * b;
             roughness += ms[i].roughness * b;
             occlusion += ms[i].occlusion * b;
@@ -2753,6 +2951,67 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     occlusion *= inv_b;
     ground_h *= inv_b;
     var n = normalize(select(n_geo, nsum, bsum > 1e-4));
+    // Grit in beaten earth: small stones pressed into the road, more of them loose along its
+    // edges where the wheels throw them. Up close only (a stone is a few centimeters).
+    let grit_k = saturate(pw[4]) * (1.0 - smoothstep(0.006, 0.03, pixel)) * (1.0 - ocean);
+    if (grit_k > 0.0) {
+        let density = 0.22 + 0.3 * (1.0 - smoothstep(0.55, 0.95, pw[4]));
+        let g0 = road_grit(tp.xz, density);
+        let g1 = road_grit((tp + dp1).xz, density);
+        let g2 = road_grit((tp + dp2).xz, density);
+        n = bump(n, dp1, dp2, (g1.x - g0.x) * grit_k, (g2.x - g0.x) * grit_k);
+        let stone = mix(vec3<f32>(0.19, 0.18, 0.165), albedo * 1.35, 0.55) * (1.0 + 0.3 * g0.z);
+        albedo = mix(albedo, stone, g0.y * grit_k);
+        roughness = mix(roughness, 0.62, g0.y * grit_k);
+        // The earth hugs each stone's foot.
+        occlusion *= 1.0 - 0.25 * grit_k * smoothstep(0.0, 0.006, g0.x) * (1.0 - g0.y);
+    }
+    // Roads laid out across: two wheel ruts, darker and packed smooth, the crown between them
+    // and the margins along the edges paler and loose, with more grit; ruts deeper on soft
+    // ground and on narrow tracks. Seen from up to a few hundred meters (a rut is a dozen
+    // pixels from 90 m up); never in the map.
+    var rut_low = 0.0;
+    let road_paint = saturate(paint_w - pw[2]);
+    if (road_paint > 0.05 && pixel < 0.25 && !map) {
+        let tk = track_at(in.rel);
+        let on_road = tk.on * road_paint * smoothstep(tk.half_width + 0.3, tk.half_width - 0.4, abs(tk.across))
+            * (1.0 - ocean) * (1.0 - smoothstep(0.12, 0.25, pixel));
+        if (on_road > 0.0) {
+            let soft = saturate(w[M_SOIL] + w[M_MUD] + w[M_SAND] + w[M_FOREST] + w[M_GRASS] + 0.4 * w[M_GRAVEL]);
+            // Deeper in places, worn away to nothing in others; wider where the wheels wandered.
+            let depth = (0.02 + 0.035 * soft) * mix(1.0, 1.4, 1.0 - smoothstep(1.5, 3.0, tk.half_width))
+                * (0.4 + 1.0 * tile_fbm(tp, 1.0 / 16.0, 2)) * mix(0.45, 1.0, smoothstep(0.3, 0.55, tile_fbm(tp + 91.0, 1.0 / 64.0, 2)));
+            let rut_half = 0.17 + 0.12 * tile_fbm(tp + 37.0, 1.0 / 8.0, 2);
+            let wander = (tile_fbm(tp, 1.0 / 64.0, 2) - 0.5) * 0.7 + (tile_fbm(tp + 13.0, 1.0 / 8.0, 2) - 0.5) * 0.12;
+            let pr = road_profile(tk.across, tk.half_width, wander, depth, rut_half);
+            // The road's slope across: the profile a pixel across and down.
+            let t1 = track_at(in.rel + dp1);
+            let t2 = track_at(in.rel + dp2);
+            let h1 = road_profile(t1.across, tk.half_width, wander, depth, rut_half).x;
+            let h2 = road_profile(t2.across, tk.half_width, wander, depth, rut_half).x;
+            let shown = on_road * step(0.5, t1.on) * step(0.5, t2.on);
+            n = bump(n, dp1, dp2, (h1 - pr.x) * shown, (h2 - pr.x) * shown);
+            // Packed, darker, a little damp in the ruts; the crown and margins paler, looser.
+            albedo *= mix(1.0, 0.78, pr.y * on_road) * mix(1.0, 1.08, (pr.z + pr.w) * on_road);
+            // Damp hollows and dusty humps a few meters across.
+            albedo *= mix(1.0, 0.86 + 0.28 * tile_fbm(tp + 5.0, 1.0 / 5.0, 3), on_road);
+            roughness = mix(roughness, roughness * 0.8, pr.y * on_road);
+            occlusion *= 1.0 - 0.15 * pr.y * on_road;
+            // Narrow tracks keep a strip of grass between the ruts.
+            let median = pr.z * on_road * (1.0 - smoothstep(2.0, 2.8, tk.half_width))
+                * smoothstep(0.35, 0.6, tile_fbm(tp, 1.0 / 6.0, 2) + (detail_n - 0.5) * 0.3 * fine_fade);
+            albedo = mix(albedo, col[M_GRASS] * sward_k * SWARD_TONE * (0.9 + 0.2 * detail_f), median * 0.85);
+            roughness = mix(roughness, 0.9, median);
+            // Stones thrown to the margins by the wheels.
+            let loose = pr.w * on_road * (1.0 - smoothstep(0.006, 0.03, pixel));
+            if (loose > 0.0) {
+                let gm = road_grit(tp.xz * 1.13 + 7.0, 0.45);
+                let stone = mix(vec3<f32>(0.19, 0.18, 0.165), albedo * 1.35, 0.5) * (1.0 + 0.3 * gm.z);
+                albedo = mix(albedo, stone, gm.y * loose);
+            }
+            rut_low = pr.y * on_road * smoothstep(0.015, 0.04, depth);
+        }
+    }
     if ((TERRAIN_OFF & 512u) != 0u) {
         return vec4<f32>(cost.x / 2048.0, min(cost.x / 256.0, 1.0), cost.y / 128.0, 1.0);
     }
@@ -2818,7 +3077,9 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     }
     var porosity = (1.0 - rock * 0.6) * (1.0 - paint_w);
     for (var l = 1u; l < 11u; l++) { porosity += pw[l] * paint_porosity(l); }
-    var reflectance = 0.5;
+    // A sward's sheen is hidden among its blades: seen low across a meadow, the sky it would
+    // mirror is blocked by the blades in front (it drew hillsides pale gray).
+    var reflectance = mix(0.5, 0.15, saturate(sward_b * inv_b) * smoothstep(0.01, 0.06, pixel) * saturate(vegetation * 4.0));
     var subsurface = 0.0;
 
     // ---- Footprints and tracks: normals from the print depth field, darker hollows.
@@ -3029,7 +3290,9 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let print_pool = smoothstep(0.015, 0.04, depth) * smoothstep(0.5, 0.85, rain_wet) * porosity;
     let water_line = smoothstep(0.7, 1.0, rain_wet) * 0.2 * max(soil_like * 0.5, mud) * porosity;
     let low_pool = smoothstep(water_line + 0.01, water_line - 0.04, ground_h) * step(0.01, water_line);
-    let puddle = saturate(max(max(smoothstep(0.0, 0.015, puddle_level), print_pool), low_pool)) * (1.0 - snow) * (1.0 - ocean);
+    // Ruts hold the rain in long pools after a wet spell, broken where the road rises.
+    let rut_pool = rut_low * smoothstep(0.45, 0.8, rain_wet) * smoothstep(0.45, 0.7, tile_fbm(tp, 1.0 / 12.0, 2) + (detail_n - 0.5) * 0.15);
+    let puddle = saturate(max(max(max(smoothstep(0.0, 0.015, puddle_level), print_pool), low_pool), rut_pool)) * (1.0 - snow) * (1.0 - ocean);
     // Rain's rings on standing water: their height's change to the next pixel across and down.
     let rings = saturate(frame.weather.w * 0.2) * (1.0 - smoothstep(0.02, 0.2, pixel));
     var dr1 = 0.0;

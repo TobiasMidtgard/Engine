@@ -22,6 +22,7 @@ pub mod render;
 pub mod rivers;
 pub mod rocks;
 pub mod shape;
+pub mod track_map;
 pub mod water;
 pub mod wear;
 pub mod worlds;
@@ -49,8 +50,10 @@ pub use paint_map::{PaintMap, paint_footprint};
 pub use palette::TerrainPalette;
 pub use shape::{
     Climate, FlatPad, HeightOverlay, OverlayLandmarks, OverlayLandmarksFn, OverlayPaintFn,
-    OverlayWater, OverlayWaterFn, PlanetShape, ShapeSample, dir_from_lat_lon, lat_lon_from_dir,
+    OverlayTrack, OverlayTracksFn, OverlayWater, OverlayWaterFn, PlanetShape, ShapeSample,
+    dir_from_lat_lon, lat_lon_from_dir,
 };
+pub use track_map::TrackMap;
 pub use wear::{PathWear, TrailWalk, WearSettings, WornGround};
 pub use worlds::{WorldKind, WorldRecipe};
 
@@ -300,6 +303,34 @@ impl PlanetTerrain {
             engine_core::log::warn!("with_overlay_water needs with_overlay first");
         }
         self.shape.overlay_water = Some(OverlayWaterFn(std::sync::Arc::new(water)));
+        self
+    }
+
+    /// Roads and tracks over the hand-made ground: at world `(x, z)` (the frame of
+    /// [`with_overlay`](Self::with_overlay)'s height), the nearest road's signed distance from
+    /// its center line and its half width, or `None` where no road is within a few meters of
+    /// its edge. The renderer bakes it into a map around the camera (a texel every 25 cm, part
+    /// of the overlay's paint map, so it needs [`with_overlay_paint`](Self::with_overlay_paint)
+    /// too) and lays the painted road surface out in it: two wheel ruts, the crown between,
+    /// loose stones and a ragged edge along the sides.
+    ///
+    /// ```ignore
+    /// let terrain = PlanetTerrain::earthlike(7)
+    ///     .with_overlay(20_000.0, 6_000.0, |x, z| valley_height(x, z))
+    ///     .with_overlay_paint(|x, z| road_paint(x, z))
+    ///     .with_overlay_tracks(|x, z| {
+    ///         let (across_m, half_width_m) = nearest_road(x, z)?;
+    ///         Some(OverlayTrack { across_m, half_width_m })
+    ///     });
+    /// ```
+    pub fn with_overlay_tracks(
+        mut self,
+        tracks: impl Fn(f64, f64) -> Option<OverlayTrack> + Send + Sync + 'static,
+    ) -> Self {
+        if self.shape.overlay.is_none() {
+            engine_core::log::warn!("with_overlay_tracks needs with_overlay first");
+        }
+        self.shape.overlay_tracks = Some(OverlayTracksFn(std::sync::Arc::new(tracks)));
         self
     }
 

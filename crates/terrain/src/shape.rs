@@ -191,6 +191,34 @@ impl PartialEq for OverlayWaterFn {
     }
 }
 
+/// Where a hand-made ground's road or track runs at one world point (see
+/// [`PlanetTerrain::with_overlay_tracks`](crate::PlanetTerrain::with_overlay_tracks)): the
+/// frame the shader lays wheel ruts, a crown and loose edges in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OverlayTrack {
+    /// Signed distance from the road's center line, meters (either side may be positive).
+    pub across_m: f32,
+    /// Half the road's width, meters (its surface's edge).
+    pub half_width_m: f32,
+}
+
+/// The nearest road of a hand-made ground at world `(x, z)`, `None` where none is within a
+/// few meters of its edge.
+#[derive(Clone)]
+pub struct OverlayTracksFn(pub Arc<dyn Fn(f64, f64) -> Option<OverlayTrack> + Send + Sync>);
+
+impl std::fmt::Debug for OverlayTracksFn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OverlayTracksFn")
+    }
+}
+
+impl PartialEq for OverlayTracksFn {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// Rock formations a hand-made ground allows at world `(x, z)` (see
 /// [`PlanetTerrain::with_overlay_landmarks`](crate::PlanetTerrain::with_overlay_landmarks)).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -494,6 +522,10 @@ pub struct PlanetShape {
     /// [`PlanetTerrain::with_overlay_landmarks`](crate::PlanetTerrain::with_overlay_landmarks)).
     #[serde(skip)]
     pub overlay_landmarks: Option<OverlayLandmarksFn>,
+    /// Roads and tracks of the hand-made ground (not saved; see
+    /// [`PlanetTerrain::with_overlay_tracks`](crate::PlanetTerrain::with_overlay_tracks)).
+    #[serde(skip)]
+    pub overlay_tracks: Option<OverlayTracksFn>,
 }
 
 impl Default for PlanetShape {
@@ -538,6 +570,7 @@ impl PlanetShape {
             overlay: None,
             overlay_water: None,
             overlay_landmarks: None,
+            overlay_tracks: None,
         }
     }
 
@@ -583,6 +616,7 @@ impl PlanetShape {
             overlay: None,
             overlay_water: None,
             overlay_landmarks: None,
+            overlay_tracks: None,
         }
     }
 
@@ -633,6 +667,7 @@ impl PlanetShape {
             overlay: None,
             overlay_water: None,
             overlay_landmarks: None,
+            overlay_tracks: None,
         }
     }
 

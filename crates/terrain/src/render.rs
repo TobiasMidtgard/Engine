@@ -34,6 +34,7 @@ use crate::lights::{CityLights, NO_PAGE, NightPages};
 use crate::lod::{Lod, SelectInput};
 use crate::materials::{self, BakedMaterials, MATERIAL_COUNT};
 use crate::paint_map::{PAINT_MAP_HALF_M, PAINT_MAP_TEXEL_M, PaintMap};
+use crate::track_map::{TRACK_TEXEL_M, TrackMap};
 use crate::wear::{PathWear, TILE, WearSettings};
 use crate::{TerrainRuntime, TerrainSettings, Terrains};
 
@@ -267,6 +268,13 @@ struct MapsGpu {
     /// Where the surface layers' grid starts in its texture (it wraps around,
     /// [`SurfaceUpload`]): as a share of the texture, unused.
     surface_base: [f32; 4],
+    /// The roads' map around the camera ([`TrackMap`], the paint map texture's third layer):
+    /// texel (0, 0)'s center relative to the camera, texel size.
+    track_origin: [f32; 4],
+    /// Its column axis (world), texels per side.
+    track_u: [f32; 4],
+    /// Its row axis (world), 1 when there is a map.
+    track_v: [f32; 4],
 }
 
 /// A print the shader draws sharp. Matches `Print` in terrain.wgsl.
@@ -365,18 +373,25 @@ struct Gpu {
     /// A baked paint map going up a band of rows a frame (32 MB at once was a hitch), and the
     /// next row; the shader uses it once all of it is up.
     paint_upload: Option<(PaintMap, u32)>,
+    /// The roads' map in the paint texture's third layer: its texel (0, 0) center in the
+    /// overlay's frame, texel size and texels per side; the tracks it was baked from (their
+    /// function's address) and the bake under way.
+    track_map: Option<([f64; 2], f64, u32)>,
+    track_key: Option<usize>,
+    track_bake: Option<std::thread::JoinHandle<TrackMap>>,
     group: Option<wgpu::BindGroup>,
 }
 
-/// A 2-layer RGBA8 array for a paint map's paint and tint, `size` texels a side (empty until
-/// [`write_paint_rows`] fills it; 1×1 without a map).
+/// A 3-layer RGBA8 array for a paint map's paint and tint, `size` texels a side (empty until
+/// [`write_paint_rows`] fills it; 1×1 without a map), and the roads' map around the camera
+/// ([`write_track_map`]).
 fn paint_texture(gpu: &GpuShared, size: u32) -> (wgpu::Texture, wgpu::TextureView) {
     let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("terrain paint map"),
         size: wgpu::Extent3d {
             width: size,
             height: size,
-            depth_or_array_layers: 2,
+            depth_or_array_layers: 3,
         },
         mip_level_count: 1,
         sample_count: 1,
@@ -1780,6 +1795,7 @@ impl TerrainFeature {
                         );
                         gpu.paint_tex = paint_texture(gpu_shared, map.size);
                         gpu.paint_map = None;
+                        gpu.track_map = None;
                         gpu.paint_key = Some(key);
                         gpu.paint_upload = Some((map, 0));
                         fresh = true;
@@ -1834,6 +1850,60 @@ impl TerrainFeature {
         maps.paint_u = [u.x as f32, u.y as f32, u.z as f32, size as f32];
         maps.paint_v = [v.x as f32, v.y as f32, v.z as f32, 1.0];
         maps.paint_up = [up.x as f32, up.y as f32, up.z as f32, 0.0];
+
+        // The roads' map: baked around the camera once the paint map is up (in its texture),
+        // and again when the camera has gone a quarter of the window from its middle.
+        let Some(tracks) = t.config.shape.overlay_tracks.clone() else {
+            return fresh;
+        };
+        let track_key = Arc::as_ptr(&tracks.0) as *const () as usize;
+        if gpu.track_key != Some(track_key) {
+            gpu.track_map = None;
+            gpu.track_key = Some(track_key);
+        }
+        // The camera in the overlay's frame.
+        let home = overlay.translation
+            + overlay.rotation * (t.rotation.inverse() * (view.origin - t.position));
+        let eye = [home.x, home.z];
+        let window = size as f64 * TRACK_TEXEL_M;
+        if let Some(job) = gpu.track_bake.take() {
+            if job.is_finished() {
+                if let Ok(map) = job.join()
+                    && map.size == size
+                {
+                    write_track_map(gpu_shared, &gpu.paint_tex.0, &map);
+                    gpu.track_map = Some((map.min, map.texel_m, map.size));
+                }
+            } else {
+                gpu.track_bake = Some(job);
+            }
+        }
+        let off_center = gpu.track_map.is_none_or(|(min, texel, n)| {
+            let half = (n as f64 - 1.0) * 0.5 * texel;
+            (eye[0] - min[0] - half)
+                .abs()
+                .max((eye[1] - min[1] - half).abs())
+                > window * 0.25
+        });
+        if off_center && gpu.track_bake.is_none() {
+            gpu.track_bake = Some(
+                std::thread::Builder::new()
+                    .name("terrain-track-map".into())
+                    .spawn(move || TrackMap::bake(&tracks, eye, size, TRACK_TEXEL_M))
+                    .expect("spawn the track map bake"),
+            );
+        }
+        if let Some((min, texel, n)) = gpu.track_map {
+            let corner = world_of(DVec3::new(min[0], 0.0, min[1])) - view.origin;
+            maps.track_origin = [
+                corner.x as f32,
+                corner.y as f32,
+                corner.z as f32,
+                texel as f32,
+            ];
+            maps.track_u = [u.x as f32, u.y as f32, u.z as f32, n as f32];
+            maps.track_v = [v.x as f32, v.y as f32, v.z as f32, 1.0];
+        }
         fresh
     }
 
@@ -2762,6 +2832,9 @@ impl RenderFeature for TerrainFeature {
             paint_key: None,
             paint_bake: None,
             paint_upload: None,
+            track_map: None,
+            track_key: None,
+            track_bake: None,
             group: None,
         });
     }
@@ -3767,10 +3840,15 @@ impl RenderFeature for TerrainFeature {
         if let Some(gpu) = &self.gpu {
             // The hand-made ground's paint map is still baking: until it lands, that ground
             // is painted from its patches' vertices only (a loading screen waits for it).
+            // (And so is the roads' map around the camera, the first time: its ruts would
+            // appear under the eye.)
+            let tracks_pending = gpu.track_key.is_some() && gpu.track_map.is_none();
             out.set(
                 "terrain.paint_map_baking",
-                (gpu.paint_bake.is_some() || gpu.paint_upload.is_some()) as u32 as f64,
+                (gpu.paint_bake.is_some() || gpu.paint_upload.is_some() || tracks_pending) as u32
+                    as f64,
             );
+            out.set("terrain.track_map_baking", tracks_pending as u32 as f64);
             out.set("terrain.night_pages", gpu.night.resident() as f64);
         }
         steps.mark("buffers");
@@ -4531,6 +4609,30 @@ fn write_paint_rows(
             },
         );
     }
+}
+
+/// Write a roads' map into the paint map texture's third layer (4 bytes a texel, 16 MB for a
+/// 2048² map: once per bake, every hundred meters or so the camera goes).
+fn write_track_map(gpu: &GpuShared, tex: &wgpu::Texture, map: &TrackMap) {
+    gpu.queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d { x: 0, y: 0, z: 2 },
+            aspect: wgpu::TextureAspect::All,
+        },
+        bytemuck::cast_slice(&map.texels),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(map.size * 4),
+            rows_per_image: Some(map.size),
+        },
+        wgpu::Extent3d {
+            width: map.size,
+            height: map.size,
+            depth_or_array_layers: 1,
+        },
+    );
 }
 
 /// How the air hides land at a distance, for the quadtree walk (`SelectInput::detail`): its
@@ -5759,7 +5861,7 @@ mod tests {
             std::mem::size_of::<PlanetGpu>(),
             16 * (3 + 1 + 10 + 7 + MAX_RAYED + MAX_YOUNG)
         );
-        assert_eq!(std::mem::size_of::<MapsGpu>(), 16 * 14);
+        assert_eq!(std::mem::size_of::<MapsGpu>(), 16 * 17);
         assert_eq!(
             std::mem::size_of::<CutsGpu>(),
             16 * (1 + 3 * MAX_DRAWN_CUTS)
