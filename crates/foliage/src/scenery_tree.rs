@@ -94,6 +94,13 @@ pub struct SceneryTreeVisual {
     shadows: bool,
 }
 
+/// A scenery tree that has died where it stands, this many years ago: drawn as a dead tree is
+/// (bare, in grey bark, its twigs gone after a couple of years, bracket fungi on it later).
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct SceneryDead {
+    pub years: f32,
+}
+
 /// Scenery trees are looked at in this many slices, one slice a frame.
 const SLICES: u32 = 8;
 
@@ -127,6 +134,7 @@ pub fn sync_scenery_trees(
             Option<&mut SceneryTreeVisual>,
             Has<crate::near_woods::NearWoodsTree>,
             Has<StreamedTree>,
+            Option<&SceneryDead>,
         ),
         Without<RetireTree>,
     >,
@@ -160,7 +168,7 @@ pub fn sync_scenery_trees(
     // Near woods trees planted while the camera moves on (a new cell coming into range) fade
     // in rather than appear; after a cut they are part of the new view.
     let fade_in = fades.settled();
-    for (entity, tree, global, visual, near, planted) in &mut trees {
+    for (entity, tree, global, visual, near, planted, dead) in &mut trees {
         let streamed = near || planted;
         let fresh = visual.is_none();
         if fresh {
@@ -185,7 +193,10 @@ pub fn sync_scenery_trees(
             continue;
         };
         let sp = library.get(tree.species);
-        let plant = tree.plant();
+        let mut plant = tree.plant();
+        if let Some(d) = dead {
+            plant.stage = crate::plant::PlantStage::Dead { years: d.years };
+        }
         let distance = cam.distance(global.translation()) as f32;
         let shadows = distance <= shadow_reach;
         let pick = |d: f32| {

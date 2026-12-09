@@ -171,6 +171,74 @@ pub fn regional_hem(biome: Biome) -> &'static [&'static str] {
     }
 }
 
+/// Whether a country's woods are old growth: trees of every age from saplings to giants,
+/// dead ones left standing and lying, and the road a track under the crowns rather than a
+/// ride cut through them.
+pub(crate) fn old_growth(biome: Biome) -> bool {
+    biome == Biome::OldForest
+}
+
+/// How near a road a country's trees stand, of [`crate::road_clearance_m`]: an old wood
+/// crowds its tracks, the crowns closing over them.
+pub(crate) fn road_crowding(biome: Biome) -> f32 {
+    if old_growth(biome) { 0.5 } else { 1.0 }
+}
+
+/// Side of a square of the giants' lattice, meters: an old wood's giants (trees of the wood's
+/// own kinds grown to twice a grown tree's size, centuries old) stand at most one to a
+/// square, each by its square's own spot, and the wood's other trees leave them room.
+pub(crate) const GIANT_STEP_M: f64 = 20.0;
+/// The tree nearest a giant's spot is the giant, if one stands within this of it. Meters.
+pub(crate) const GIANT_REACH_M: f64 = 9.0;
+/// The other trees this close to a giant's spot are not there: nothing grows to any size
+/// under it. Meters.
+pub(crate) const GIANT_ROOM_M: f64 = 5.5;
+
+/// Share of the lattice's spots that hold a giant in a country.
+pub(crate) fn giants_share(biome: Biome) -> f32 {
+    if old_growth(biome) { 0.85 } else { 0.0 }
+}
+
+/// A giant's spot: the lattice square it is of, where it is (world X/Z) and the giant's size,
+/// of a grown tree of its kind.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct GiantSpot {
+    pub square: (i64, i64),
+    pub at: (f64, f64),
+    pub size: f32,
+}
+
+/// A lattice square's spot, if a giant stands there in a country where `share` of them do.
+fn giant_spot(i: i64, j: i64, share: f32) -> Option<GiantSpot> {
+    let h = |k: i64| engine_core::math::hash01(i, j, k, 0x61a7_7e55);
+    (h(2) < share).then(|| GiantSpot {
+        square: (i, j),
+        at: (
+            (i as f64 + 0.15 + 0.7 * h(0) as f64) * GIANT_STEP_M,
+            (j as f64 + 0.15 + 0.7 * h(1) as f64) * GIANT_STEP_M,
+        ),
+        size: 1.7 + 0.5 * h(3),
+    })
+}
+
+/// The nearest giant's spot within [`GIANT_REACH_M`] of a place, and how far off it is,
+/// meters.
+pub(crate) fn by_a_giant(x: f64, z: f64, share: f32) -> Option<(GiantSpot, f64)> {
+    if share <= 0.0 {
+        return None;
+    }
+    let (i, j) = (
+        (x / GIANT_STEP_M).floor() as i64,
+        (z / GIANT_STEP_M).floor() as i64,
+    );
+    (-1..=1)
+        .flat_map(|dj| (-1..=1).map(move |di| (di, dj)))
+        .filter_map(|(di, dj)| giant_spot(i + di, j + dj, share))
+        .map(|s| (s, (s.at.0 - x).hypot(s.at.1 - z)))
+        .filter(|&(_, d)| d < GIANT_REACH_M)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// How far the grove noise is stretched over the shares: fbm2 spends most of its time
 /// within ±0.5, so this keeps the rarer trees' tails near their share.
 const SPREAD: f32 = 1.25;
@@ -179,6 +247,37 @@ const SPREAD: f32 = 1.25;
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn an_old_wood_has_a_giant_in_most_of_its_squares() {
+        let share = giants_share(Biome::OldForest);
+        assert_eq!(giants_share(Biome::Farmland), 0.0);
+        let mut found = 0;
+        for i in -20..20 {
+            for j in -20..20 {
+                let Some(spot) = giant_spot(i, j, share) else {
+                    continue;
+                };
+                found += 1;
+                assert!((1.7..=2.2).contains(&spot.size));
+                // The spot is inside its own square, and a tree by it finds it.
+                let (x, z) = spot.at;
+                assert_eq!((x / GIANT_STEP_M).floor() as i64, i);
+                assert_eq!((z / GIANT_STEP_M).floor() as i64, j);
+                let (by, d) = by_a_giant(x + 1.0, z - 1.0, share).expect("by its giant");
+                assert_eq!(by.square, (i, j));
+                assert!((d - 2f64.sqrt()).abs() < 1e-6);
+                assert!(
+                    by_a_giant(x + GIANT_REACH_M + 0.1, z, share).is_none_or(|(s, _)| s != spot)
+                );
+                assert!(by_a_giant(x, z, 0.0).is_none());
+            }
+        }
+        assert!(
+            (1280..1440).contains(&found),
+            "{found} giants in 1600 squares"
+        );
+    }
 
     #[test]
     fn every_stand_sums_to_one_and_names_real_species() {

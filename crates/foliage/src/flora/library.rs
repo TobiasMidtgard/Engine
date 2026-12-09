@@ -853,7 +853,73 @@ fn alien_trees() -> Vec<Species> {
 pub fn terrestrial() -> Vec<Species> {
     let mut all = small();
     all.extend(trees());
+    // New kinds go last: an alien world draws its counterpart of each kind by its place here.
+    all.extend(old_wood());
     all
+}
+
+/// The understory and the floor of an old wood.
+fn old_wood() -> Vec<Species> {
+    use Pattern::*;
+    let herb = |name: &str| Genome::of(Form::Herb, name);
+    vec![
+        sp(
+            // Ilex aquifolium: the old wood's evergreen understory, a dense dark cone of
+            // glossy spined leaves, red berries on it from autumn.
+            Genome {
+                habit: Habit::Spire,
+                height_m: 4.6,
+                count: 26,
+                trunk_m: 0.5,
+                spread: 0.55,
+                leaf_m: 0.065,
+                leaf_width: 0.55,
+                teeth: 7,
+                foliage: [0.02, 0.075, 0.025],
+                stem: [0.2, 0.22, 0.17],
+                inflorescence: Inflorescence::Umbel,
+                flowers: 3,
+                petals: 4,
+                petal_m: 0.004,
+                flower: [0.9, 0.9, 0.85],
+                blossom: 0.08,
+                fruit_m: 0.009,
+                fruit_width: 1.0,
+                fruit_color: [0.62, 0.03, 0.02],
+                in_fruit: 0.5,
+                ..Genome::of(Form::Tree, "holly")
+            },
+            &[OldForest],
+            Scattered,
+            1.0,
+            0.3,
+        ),
+        sp(
+            // Allium ursinum: broad soft leaves carpeting a damp old wood in spring, a white
+            // star-burst of flowers over each pair.
+            Genome {
+                height_m: 0.32,
+                count: 1,
+                leaf_m: 0.22,
+                leaf_width: 0.3,
+                arch: 0.9,
+                foliage: [0.07, 0.24, 0.05],
+                inflorescence: Inflorescence::Umbel,
+                flowers: 14,
+                petals: 6,
+                petal_m: 0.009,
+                petal_width: 0.35,
+                flower: [0.92, 0.93, 0.88],
+                accent: [0.5, 0.7, 0.3],
+                basal: 3,
+                ..herb("ramsons")
+            },
+            &[OldForest],
+            Clumps,
+            1.0,
+            7.0,
+        ),
+    ]
 }
 
 /// Earth's plants under the trees: ferns, fungi, climbers, flowering herbs, succulents,

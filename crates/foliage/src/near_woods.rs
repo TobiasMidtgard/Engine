@@ -20,8 +20,10 @@ use engine_world::{BiomeMap, ForestCover, ForestQuery, Ground, WorldShift};
 use crate::far_woods::{
     COVER_SETTLE_FRAMES, FarCard, FarWoods, FarWoodsState, KeepClear, Occupied, cell_cards,
 };
+use crate::felling::LogPose;
+use crate::plant::FelledLog;
 use crate::plant::Genes;
-use crate::scenery_tree::SceneryTree;
+use crate::scenery_tree::{SceneryDead, SceneryTree};
 use crate::species::PlantLibrary;
 use crate::visuals::camera_position;
 
@@ -123,9 +125,158 @@ impl CellJob {
         );
         if let Some(b) = &self.biomes {
             crate::far_woods::regionalize(&mut cards, self.corner, b);
+            old_wood(&mut cards, self.corner, self.cell_m, b, true);
             crate::far_woods::off_the_road(&mut cards, self.corner, b);
         }
         cards
+    }
+}
+
+/// An old wood's trees are of every age, some dead, and here and there a giant with nothing
+/// of any size under it: the cards of a cell (`corner`, `cell_m` wide) in old growth
+/// ([`crate::stands::old_growth`]) made so, in place. `logs`: keep the cards of the fallen
+/// (the near woods lay a log where one is; a far wood has none to show).
+pub(crate) fn old_wood(
+    cards: &mut Vec<FarCard>,
+    corner: DVec3,
+    cell_m: f32,
+    biomes: &BiomeMap,
+    logs: bool,
+) {
+    let giant_by = |c: &FarCard| {
+        let biome = c
+            .biome
+            .filter(|&b| !c.hem && crate::stands::old_growth(b))?;
+        let p = corner + c.foot.as_dvec3();
+        crate::stands::by_a_giant(p.x, p.z, crate::stands::giants_share(biome))
+    };
+    // A giant's spot is its cell's: of the cell's trees by it the nearest is the giant.
+    let mine = |at: (f64, f64)| {
+        let side = cell_m as f64;
+        (corner.x..corner.x + side).contains(&at.0) && (corner.z..corner.z + side).contains(&at.1)
+    };
+    let mut nearest: HashMap<(i64, i64), (f64, usize)> = HashMap::new();
+    for (k, c) in cards.iter().enumerate() {
+        if let Some((spot, d)) = giant_by(c).filter(|(s, _)| mine(s.at)) {
+            let best = nearest.entry(spot.square).or_insert((d, k));
+            if d < best.0 {
+                *best = (d, k);
+            }
+        }
+    }
+    let mut k = 0;
+    cards.retain_mut(|c| {
+        let n = k;
+        k += 1;
+        if !c.biome.is_some_and(crate::stands::old_growth) {
+            return true;
+        }
+        if let Some((spot, d)) = giant_by(c) {
+            if nearest
+                .get(&spot.square)
+                .is_some_and(|&(_, best)| best == n)
+            {
+                c.giant = spot.size;
+                c.height *= spot.size / GROWN;
+                c.width *= spot.size / GROWN;
+                return true;
+            }
+            if d < crate::stands::GIANT_ROOM_M {
+                return false;
+            }
+        }
+        if c.hem {
+            return true;
+        }
+        let p = corner + c.foot.as_dvec3();
+        match standing(p) {
+            Standing::Tree { size } | Standing::Snag { size, .. } => {
+                c.height *= size / GROWN;
+                c.width *= size / GROWN;
+                true
+            }
+            // A log lies as long as its tree stood: none where it could reach a road.
+            Standing::Log { .. } => logs && biomes.road_m(p) > c.height + LOG_OFF_ROAD_M,
+        }
+    });
+}
+
+/// The size the cards' heights are told for: what a wood's trees have mostly grown to.
+const GROWN: f32 = 0.85;
+/// A fallen log's tip comes no nearer a road than this, meters.
+const LOG_OFF_ROAD_M: f32 = 4.0;
+
+/// What stands at a tree's place in an old wood.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Standing {
+    /// A living tree grown to `size` (1: full grown; the oldest stand above it).
+    Tree { size: f32 },
+    /// A dead one still standing.
+    Snag { size: f32, years: f32 },
+    /// One that has come down: `yaw` is the way it fell.
+    Log {
+        size: f32,
+        years: f32,
+        yaw: f32,
+        uprooted: bool,
+    },
+}
+
+/// An old wood's make-up, decided from where the tree stands (world, to the centimeter): a
+/// few great old trees, the grown ones under them, poles reaching for the gaps, saplings
+/// waiting in the shade, and the dead, standing and fallen.
+fn standing(p: DVec3) -> Standing {
+    let h = |k: i64| {
+        engine_core::math::hash01(
+            (p.x * 100.0).round() as i64,
+            (p.z * 100.0).round() as i64,
+            k,
+            0x01d_f0e5,
+        )
+    };
+    let within = |lo: f32, hi: f32, k: i64| lo + (hi - lo) * h(k);
+    match h(0) {
+        r if r < 0.06 => Standing::Snag {
+            size: within(0.6, 1.1, 1),
+            years: within(2.0, 14.0, 2),
+        },
+        r if r < 0.17 => Standing::Log {
+            size: within(0.7, 1.15, 1),
+            years: within(1.5, 16.0, 2),
+            yaw: within(0.0, std::f32::consts::TAU, 3),
+            uprooted: h(4) < 0.6,
+        },
+        r if r < 0.52 => Standing::Tree {
+            size: within(1.1, 1.5, 1),
+        },
+        r if r < 0.78 => Standing::Tree {
+            size: within(0.8, 1.05, 1),
+        },
+        r if r < 0.91 => Standing::Tree {
+            size: within(0.45, 0.7, 1),
+        },
+        _ => Standing::Tree {
+            size: within(0.16, 0.38, 1),
+        },
+    }
+}
+
+/// A log the near woods laid, and the cell it belongs to: dropped with it.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct NearWoodsLog {
+    cell: Entity,
+}
+
+/// Drop the logs of cells that are gone.
+pub fn drop_near_woods_logs(
+    mut commands: Commands,
+    logs: Query<(Entity, &NearWoodsLog)>,
+    cells: Query<(), With<NearWoodsCell>>,
+) {
+    for (e, log) in &logs {
+        if !cells.contains(log.cell) {
+            commands.entity(e).despawn();
+        }
     }
 }
 
@@ -300,6 +451,7 @@ pub fn stream_near_woods(
             // Its region's season.
             genes.season_zone = card.zone;
             let mut size = rng.range(0.7, 1.0);
+            let mut dead = None;
             let name = if card.hem {
                 let (name, s) = hem_plant(card, &mut rng);
                 size = s;
@@ -310,6 +462,43 @@ pub fn stream_near_woods(
             let Some(species) = library.id(name) else {
                 continue;
             };
+            let at = p.corner + card.foot.as_dvec3();
+            if card.giant > 0.0 {
+                size = card.giant;
+            } else if !card.hem && card.biome.is_some_and(crate::stands::old_growth) {
+                match standing(at) {
+                    Standing::Tree { size: s } => size = s,
+                    Standing::Snag { size: s, years } => {
+                        size = s;
+                        dead = Some(SceneryDead { years });
+                    }
+                    Standing::Log {
+                        size,
+                        years,
+                        yaw,
+                        uprooted,
+                    } => {
+                        commands.spawn((
+                            Transform::from_translation(p.corner + card.foot.as_dvec3()),
+                            FelledLog {
+                                species,
+                                years,
+                                rot_years: 8.0 + 10.0 * size,
+                                size: size.min(1.0),
+                                uprooted,
+                            },
+                            LogPose {
+                                yaw,
+                                genes,
+                                charred: false,
+                                open: false,
+                            },
+                            NearWoodsLog { cell: e },
+                        ));
+                        continue;
+                    }
+                }
+            }
             // Chopped by the player (now a plant or a stump of its own).
             if chopped
                 .as_ref()
@@ -317,17 +506,22 @@ pub fn stream_near_woods(
             {
                 continue;
             }
-            commands.spawn((
-                Transform::from_translation(card.foot.as_dvec3())
-                    .with_rotation(Quat::from_rotation_y(card.yaw * 2.0)),
-                SceneryTree {
-                    species,
-                    size,
-                    genes,
-                },
-                NearWoodsTree,
-                ChildOf(e),
-            ));
+            let tree = commands
+                .spawn((
+                    Transform::from_translation(card.foot.as_dvec3())
+                        .with_rotation(Quat::from_rotation_y(card.yaw * 2.0)),
+                    SceneryTree {
+                        species,
+                        size,
+                        genes,
+                    },
+                    NearWoodsTree,
+                    ChildOf(e),
+                ))
+                .id();
+            if let Some(dead) = dead {
+                commands.entity(tree).insert(dead);
+            }
         }
         state.cells.insert(key, e);
     }
@@ -385,6 +579,43 @@ mod tests {
     use engine_assets::Assets;
     use engine_render::{Mesh, StandardMaterial};
 
+    #[test]
+    fn an_old_wood_stands_at_every_age_with_its_dead_among_the_living() {
+        let (mut big, mut young, mut snags, mut logs) = (0, 0, 0, 0);
+        let n = 4000;
+        for k in 0..n {
+            let p = DVec3::new(k as f64 * 3.17 - 900.0, 0.0, (k % 61) as f64 * 4.3 + 12.0);
+            // The same place holds the same tree, whichever cell asks.
+            assert_eq!(standing(p), standing(p + DVec3::new(0.0, 5.0, 0.0)));
+            match standing(p) {
+                Standing::Tree { size } if size >= 1.1 => big += 1,
+                Standing::Tree { size } if size < 0.7 => young += 1,
+                Standing::Tree { .. } => {}
+                Standing::Snag { size, years } => {
+                    assert!(size > 0.5 && years >= 2.0);
+                    snags += 1;
+                }
+                Standing::Log { size, years, .. } => {
+                    assert!(size > 0.5 && years >= 1.5);
+                    logs += 1;
+                }
+            }
+        }
+        let share = |c: i32| c as f32 / n as f32;
+        assert!((0.32..0.42).contains(&share(big)), "big {}", share(big));
+        assert!(
+            (0.19..0.29).contains(&share(young)),
+            "young {}",
+            share(young)
+        );
+        assert!(
+            (0.04..0.08).contains(&share(snags)),
+            "snags {}",
+            share(snags)
+        );
+        assert!((0.09..0.13).contains(&share(logs)), "logs {}", share(logs));
+    }
+
     struct Everywhere;
     impl engine_world::ForestQuery for Everywhere {
         fn sample(&self, _p: DVec3) -> Option<engine_world::ForestSample> {
@@ -437,6 +668,68 @@ mod tests {
             .world
             .query_filtered::<&GlobalTransform, With<NearWoodsTree>>();
         q.iter(&app.world).map(|t| t.translation()).collect()
+    }
+
+    #[test]
+    fn an_old_wood_gets_giants_snags_and_fallen_logs() {
+        struct Old;
+        impl engine_world::BiomeQuery for Old {
+            fn sample(&self, _: f64, _: f64) -> Option<engine_world::BiomeSample> {
+                Some(engine_world::BiomeSample {
+                    biome: engine_world::Biome::OldForest,
+                    road_m: 1000.0,
+                    ..Default::default()
+                })
+            }
+        }
+        struct Broadleaf;
+        impl engine_world::ForestQuery for Broadleaf {
+            fn sample(&self, _p: DVec3) -> Option<engine_world::ForestSample> {
+                Some(engine_world::ForestSample {
+                    density: 1.0,
+                    conifer: 0.0,
+                })
+            }
+        }
+        let (mut app, _) = app();
+        let all = PlantLibrary::default();
+        let keep = ["beech", "oak", "spruce", "birch"].map(|n| all.get(all.id(n).unwrap()).clone());
+        app.world.insert_resource(PlantLibrary {
+            species: keep.to_vec(),
+        });
+        app.world
+            .insert_resource(BiomeMap::new(std::sync::Arc::new(Old)));
+        app.world
+            .insert_resource(ForestCover(std::sync::Arc::new(Broadleaf)));
+        app.update_n(COVER_SETTLE_FRAMES as usize + 4);
+        let mut trees = app.world.query::<(&SceneryTree, Option<&SceneryDead>)>();
+        let sizes: Vec<(f32, bool)> = trees
+            .iter(&app.world)
+            .map(|(t, dead)| (t.size, dead.is_some()))
+            .collect();
+        let n = sizes.len();
+        let giants = sizes.iter().filter(|(s, _)| *s >= 1.7).count();
+        let young = sizes.iter().filter(|(s, _)| *s < 0.7).count();
+        let snags = sizes.iter().filter(|(_, dead)| *dead).count();
+        let logs = app
+            .world
+            .query_filtered::<(), (With<FelledLog>, With<NearWoodsLog>)>()
+            .iter(&app.world)
+            .count();
+        // π·100² m² of wood: a giant to most 20 m squares, the dead among the living.
+        assert!((n / 20..n / 4).contains(&giants), "{giants} giants of {n}");
+        assert!(young > n / 8, "{young} young of {n}");
+        assert!((n / 50..n / 8).contains(&snags), "{snags} snags of {n}");
+        assert!((n / 40..n / 6).contains(&logs), "{logs} logs by {n} trees");
+        // The logs go with their cells.
+        app.world.insert_resource(ForestCover::default());
+        app.update_n(COVER_SETTLE_FRAMES as usize + 4);
+        let left = app
+            .world
+            .query_filtered::<(), With<NearWoodsLog>>()
+            .iter(&app.world)
+            .count();
+        assert_eq!(left, 0);
     }
 
     #[test]

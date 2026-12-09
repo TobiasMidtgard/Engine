@@ -42,6 +42,8 @@ struct View {
     up: f64,
     ahead: f64,
     turn: f64,
+    /// Meters on along the road from where `along` puts it (back, if negative).
+    shift: f64,
 }
 
 const fn view(name: &'static str, road: &'static str, along: f64) -> View {
@@ -53,6 +55,7 @@ const fn view(name: &'static str, road: &'static str, along: f64) -> View {
         up: 1.7,
         ahead: 120.0,
         turn: 14.0,
+        shift: 0.0,
     }
 }
 
@@ -69,6 +72,22 @@ const VIEWS: &[View] = &[
     view("glass_pilgrim", "glass_road", 0.0),
     view("basin_desert", "basin_road", 0.0),
     view("quarry_hush", "quarry_road", 0.0),
+    // Off the road and in among the trees of the Canopy Marches' old wood.
+    View {
+        side: 24.0,
+        ahead: 60.0,
+        turn: 30.0,
+        ..view("marches_wood", "tree_road", 0.0)
+    },
+    // The same wood's deadwood: a fallen trunk from a few steps off.
+    View {
+        side: 30.0,
+        up: 1.5,
+        ahead: 10.0,
+        turn: 20.0,
+        shift: -26.0,
+        ..view("marches_deadwood", "tree_road", 0.0)
+    },
     // No road runs to the delta's river: from a boat on it, looking downstream at a bank.
     View {
         side: 5.0,
@@ -83,7 +102,7 @@ const VIEWS: &[View] = &[
 fn default_share(name: &str) -> f64 {
     match name {
         "crown_pass" => 0.85,
-        "tree_marches" => 0.95,
+        "tree_marches" | "marches_wood" | "marches_deadwood" => 0.95,
         "coast_moor" => 0.75,
         "mire_fen" => 0.85,
         "downs_turf" => 0.7,
@@ -384,7 +403,7 @@ fn camera_of(c: &Continent, v: &View) -> (DVec3, DVec3, String) {
     } else {
         road.length_m * default_share(v.name)
     };
-    let (p, way) = on_road(road, along);
+    let (p, way) = on_road(road, along + v.shift);
     let right = DVec2::new(way.y, -way.x);
     let foot = p + right * v.side;
     let turn = v.turn.to_radians();
@@ -519,6 +538,32 @@ fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
         "{}: {fields} wild grass fields, {grown} points growing, nearest {lowest:.0} m",
         v.name
     );
+    // An old wood's deadwood: the fallen logs round the eye and where the nearest lie.
+    let mut logs = app
+        .world
+        .query::<(&engine_foliage::FelledLog, &GlobalTransform)>();
+    let look = DVec2::new(target.x - eye.x, target.z - eye.z).normalize_or_zero();
+    let mut lying: Vec<(f64, f64)> = logs
+        .iter(&app.world)
+        .map(|(_, t)| {
+            let d = t.translation() - eye;
+            (d.x * look.x + d.z * look.y, d.x * look.y - d.z * look.x)
+        })
+        .collect();
+    lying.sort_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1)));
+    if !lying.is_empty() {
+        let near: Vec<String> = lying
+            .iter()
+            .take(6)
+            .map(|(a, s)| format!("{a:.0} ahead {s:.0} right"))
+            .collect();
+        eprintln!(
+            "{}: {} fallen logs; nearest (m): {}",
+            v.name,
+            lying.len(),
+            near.join(", ")
+        );
+    }
     let path = out.join(format!("{}.png", v.name));
     match capture_now(&mut app.world, &path) {
         Ok(_) => println!(

@@ -577,6 +577,16 @@ fn wild_kind(biome: Biome, p: &Point, x: f64, z: f64, seed: u64) -> GrassKind {
             out = alt;
         }
     }
+    // Under an old wood's crowns ferns hold the floor in drifts tens of meters across, the
+    // litter bare between them.
+    if crate::stands::old_growth(biome)
+        && site.shade > 0.5
+        && site.water < 0.75
+        && site.wear < 0.3
+        && brush(0xfe54, 34.0) > -0.12
+    {
+        out = Bracken;
+    }
     if kind_bias(biome, out) < 0.3 && out != host {
         out = Meadow;
     } else if kind_bias(biome, out) < 0.3 {
@@ -726,7 +736,13 @@ impl ChunkJob {
                 }
                 // Steep rock faces carry none; deep shade little.
                 density *= 1.0 - smoothstep(0.35, 0.6, slope);
-                density *= 1.0 - 0.6 * smoothstep(0.55, 0.95, shade);
+                // (An old wood's floor is ferns in its shade: thinned little.)
+                let shy = if crate::stands::old_growth(biome) {
+                    0.2
+                } else {
+                    0.6
+                };
+                density *= 1.0 - shy * smoothstep(0.55, 0.95, shade);
                 // Bare patches in dry country, more of them the drier. (Only there: a meadow, a
                 // down or a moor is one sward, and the ground showing through it in patches
                 // reads as sand.)

@@ -533,8 +533,10 @@ impl CellJob {
                     let p = DVec3::new(x, gs.height, z);
                     // Off the road by its height: low things at the trodden edge, trees
                     // meters back (`road_clearance_m`).
-                    let clear = (0.6 + 0.5 * reach.min(3.0))
-                        .max(crate::road_clearance_m(size_of(g), crate::road_roll(x, z)));
+                    let clear = (0.6 + 0.5 * reach.min(3.0)).max(
+                        crate::road_clearance_m(size_of(g), crate::road_roll(x, z))
+                            * crate::stands::road_crowding(here.biome),
+                    );
                     if self.biomes.road_m(p) < clear {
                         continue;
                     }

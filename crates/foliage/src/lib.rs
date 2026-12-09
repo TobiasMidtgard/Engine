@@ -46,7 +46,7 @@ pub use ecology::{InRegion, RegionState, RegionStats};
 pub use far_woods::{FarWoods, KeepClear};
 pub use felling::{ChopResult, FallingTree, FoliageCollider, LogPose, chop, fell_tree};
 pub use loading::FoliageLoading;
-pub use near_woods::{NearWoods, NearWoodsTree};
+pub use near_woods::{NearWoods, NearWoodsLog, NearWoodsTree};
 pub use plant::{
     Disturbance, EcologyRegion, EcologySettings, FelledLog, Genes, Plant, PlantStage,
     RegionHistory, ResourceSource,
@@ -350,7 +350,11 @@ impl Plugin for FoliagePlugin {
                         scenery_tree::retire_scenery_trees,
                         far_woods::stream_far_woods,
                         far_woods::fade_far_cells,
-                        near_woods::stream_near_woods,
+                        (
+                            near_woods::stream_near_woods,
+                            near_woods::drop_near_woods_logs,
+                        )
+                            .chain(),
                         visuals::sync_log_visuals,
                         squash::press_fallen_crowns,
                         shadow_standin::sync_shadow_standins,

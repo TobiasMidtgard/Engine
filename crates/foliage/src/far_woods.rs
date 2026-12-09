@@ -237,6 +237,9 @@ pub(crate) struct FarCard {
     pub biome: Option<Biome>,
     /// Its region's season zone ([`crate::assets::SEASON_ZONE_DAYS`]).
     pub zone: u8,
+    /// An old wood's giant ([`crate::near_woods::old_wood`]): its size, of a grown tree of
+    /// its kind. 0: not one.
+    pub giant: f32,
 }
 
 /// Drop the trees and hem plants too near a road for their height
@@ -247,7 +250,9 @@ pub(crate) fn off_the_road(cards: &mut Vec<FarCard>, corner: DVec3, biomes: &Bio
         let p = corner + c.foot.as_dvec3();
         let road = biomes.road_m(p);
         // Most trees stand nowhere near one: the roll is only thrown beside a road.
-        road >= 15.0 || road >= crate::road_clearance_m(c.height, crate::road_roll(p.x, p.z))
+        let crowding = c.biome.map_or(1.0, crate::stands::road_crowding);
+        road >= 15.0
+            || road >= crate::road_clearance_m(c.height, crate::road_roll(p.x, p.z)) * crowding
     });
 }
 
@@ -503,6 +508,7 @@ pub(crate) fn cell_cards(
                     hem: true,
                     biome: None,
                     zone: 0,
+                    giant: 0.0,
                 }
             } else {
                 let rim = least < RIM_OPEN;
@@ -517,6 +523,7 @@ pub(crate) fn cell_cards(
                     hem: false,
                     biome: None,
                     zone: 0,
+                    giant: 0.0,
                 }
             };
             cards.push(card);
@@ -818,6 +825,7 @@ impl CellJob {
         );
         if let Some(b) = &self.biomes {
             regionalize(&mut cards, self.origin, b);
+            crate::near_woods::old_wood(&mut cards, self.origin, self.cell_m, b, false);
             off_the_road(&mut cards, self.origin, b);
         }
         cell_meshes(&cards)
@@ -1473,6 +1481,7 @@ mod tests {
             hem: false,
             biome: None,
             zone: 0,
+            giant: 0.0,
         };
         let meshes = cell_meshes(&[card]);
         let ys = meshes[0].1.vertices.iter().map(|v| v.position[1]);
