@@ -519,7 +519,12 @@ struct CrimpWave {
     turns: f32,
 };
 
-fn strand_wave(inst: StrandInst, t: vec3<f32>, follow: vec4<u32>, along: f32, random: f32) -> CrimpWave {
+// How much of its fine waves soaked hair loses: the water's weight pulls a wet fibre straight,
+// and wet hair hangs in smooth strings.
+const CRIMP_WET_SMOOTHS: f32 = 0.8;
+
+// (`wet`: how wet the point is, 0 dry .. 1 soaked.)
+fn strand_wave(inst: StrandInst, t: vec3<f32>, follow: vec4<u32>, along: f32, random: f32, wet: f32) -> CrimpWave {
     let lock = follow.x;
     let crimp = strand_crimp(inst);
     if (crimp.x <= 0.0 || lock == NONE) {
@@ -538,12 +543,13 @@ fn strand_wave(inst: StrandInst, t: vec3<f32>, follow: vec4<u32>, along: f32, ra
     let axis = strand_model_dir(inst, normalize(h.yzw - 0.5 + vec3<f32>(1e-3, 0.0, 0.0)));
     let side = normalize(cross(t, axis) + vec3<f32>(0.0, 1e-6, 0.0));
     let begins = f32(follow.w >> 24u) / 255.0;
-    let deep = crimp.x * (0.7 + 0.6 * own.y) * smoothstep(begins, begins + 0.15, along);
+    let deep = crimp.x * (0.7 + 0.6 * own.y) * smoothstep(begins, begins + 0.15, along)
+        * (1.0 - CRIMP_WET_SMOOTHS * wet);
     return CrimpWave(side, deep, phase, TAU * waves * reach);
 }
 
-fn strand_tilt(inst: StrandInst, t: vec3<f32>, v: vec3<f32>, follow: vec4<u32>, along: f32, random: f32) -> Crimp {
-    let wave = strand_wave(inst, t, follow, along, random);
+fn strand_tilt(inst: StrandInst, t: vec3<f32>, v: vec3<f32>, follow: vec4<u32>, along: f32, random: f32, wet: f32) -> Crimp {
+    let wave = strand_wave(inst, t, follow, along, random, wet);
     // (The fibre lies to the side its direction last leaned from: a quarter wave behind.)
     let hollow = saturate(dot(wave.side, v) * cos(wave.phase) * wave.deep / 0.3);
     return Crimp(wave.side * (wave.deep * sin(wave.phase)), hollow, wave.deep / 0.3);
@@ -590,7 +596,7 @@ fn cs_project(@builtin(global_invocation_id) id: vec3<u32>) {
             let strand = info[inst.first.y + i / per];
             let random = unpack2x16float(strand.color.y).y;
             let along = f32(j) / f32(max(per - 1u, 1u));
-            let wave = strand_wave(inst, d / len, strand.follow, along, random);
+            let wave = strand_wave(inst, d / len, strand.follow, along, random, strand_wet(inst, p.w));
             if (wave.deep > 0.0 && wave.turns > 1.0) {
                 // (Its length, were every segment as long as those at this point.)
                 let length_here = len / f32(back + on) * f32(per - 1u);
@@ -669,8 +675,9 @@ fn cs_shade(@builtin(global_invocation_id) id: vec3<u32>) {
     let base = max(mix(root.rgb, tip.rgb, along) * inst.tint.rgb, vec3<f32>(1e-4));
     var color = pre_expose(base * frame.ambient.rgb);
     if (!shade_skip(SKIP_STRAND_LIGHT)) {
-        let tilt = strand_tilt(inst, t, normalize(-rel), info[inst.first.y + s].follow, along, root.w);
-        color = strand_shade(inst, m, rel, t, tilt, base, root.w, tip.w, along, bend, strand_wet(inst, posed[slot].w));
+        let wet = strand_wet(inst, posed[slot].w);
+        let tilt = strand_tilt(inst, t, normalize(-rel), info[inst.first.y + s].follow, along, root.w, wet);
+        color = strand_shade(inst, m, rel, t, tilt, base, root.w, tip.w, along, bend, wet);
     }
     let opacity = select(params.screen.z, params.screen.w, inst.more.y == 1u);
     lit[slot].shade.x = pack2x16float(color.rg);

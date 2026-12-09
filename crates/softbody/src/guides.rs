@@ -1094,6 +1094,10 @@ pub fn write_posed_guides(
                 let level = frame.map_or(Quat::IDENTITY, |f| about(up, f.to_rot));
                 let lain = groomed.lain[strand];
                 let mut down_lock = 0.0f32;
+                // (The lock's grown length.)
+                let grown_long: f32 = (start + 1..start + *count as usize)
+                    .map(|i| groomed.grown[i].distance(groomed.grown[i - 1]))
+                    .sum();
                 (start..start + *count as usize).map(move |i| {
                     let Some(f) = frame else {
                         return Vec3::ZERO;
@@ -1124,11 +1128,21 @@ pub fn write_posed_guides(
                     // (A lock that lies somewhere else keeps only its waves: [`LIES`].)
                     let off = grown - rest - groomed.stands[i] * lain;
                     // (Soaked, the lock hangs as its strand does: straighter than it was
-                    // grown, and longer by the waves the water's weight pulled out.)
+                    // grown, and longer by the waves the water's weight pulled out. So each
+                    // point goes toward the place as far down the strand as it is down its
+                    // lock, where dry it rides the place nearest it: [`rides`].)
                     let straight = crate::tress::WET_STRAIGHTENS
                         * hangs
                         * wet.get(k).copied().unwrap_or(0.0).clamp(0.0, 1.0);
-                    carried.lerp(now + turn * off * (*kept * (1.0 - straight)), w)
+                    let shown = if straight > 0.0 && cut.at == 0 && run.1 > run.0 {
+                        let place = down_lock / grown_long.max(1e-6) * (run.1 - run.0) as f32;
+                        let k = (place as usize).min(run.1 - run.0 - 1);
+                        let hung = on_strand(&sim.pos, run, run.0 + k, place - k as f32).0;
+                        (now + turn * off * *kept).lerp(hung, straight)
+                    } else {
+                        now + turn * off * (*kept * (1.0 - straight))
+                    };
+                    carried.lerp(shown, w)
                 })
             })
             .map(|at| {
