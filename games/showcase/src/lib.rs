@@ -200,6 +200,7 @@ impl Plugin for Valley {
             add_modules(app);
         }
         zones::set_game_footprints(self.footprints.clone());
+        zones::set_demo_zones(self.zones.clone());
         zones::set_game_roads(self.roads.clone());
         if self.continent && self.planet {
             app.add_plugins(engine_continent::ContinentPlugin);

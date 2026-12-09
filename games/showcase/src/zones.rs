@@ -319,6 +319,33 @@ pub(crate) fn set_game_footprints(footprints: Vec<Footprint>) {
     *GAME_FOOTPRINTS.write().unwrap_or_else(|e| e.into_inner()) = footprints;
 }
 
+/// The zones whose demos can spawn (`None`: all of them), set from [`crate::Valley::zones`]
+/// before the world builds: a zone's [`BARE_FOOTPRINTS`] keep their grass off only when its
+/// demo lays its own ground there. A game that leaves the paddock's demo out (the RPG's West
+/// End stands on the paddock) gets the meadow's grass there like anywhere else.
+static DEMO_ZONE_KEYS: std::sync::RwLock<Option<Vec<String>>> = std::sync::RwLock::new(None);
+
+/// Set which zones' demos can spawn (the Valley plugin does).
+pub(crate) fn set_demo_zones(zones: Option<Vec<String>>) {
+    *DEMO_ZONE_KEYS.write().unwrap_or_else(|e| e.into_inner()) = zones;
+}
+
+/// Is (x, z) within `reach` of the bare footprint of a zone whose demo spawns?
+pub fn on_bare_footprint(x: f64, z: f64, reach: f64) -> bool {
+    let keys = DEMO_ZONE_KEYS.read().unwrap_or_else(|e| e.into_inner());
+    on_bare_footprint_of(keys.as_deref(), x, z, reach)
+}
+
+/// [`on_bare_footprint`] for the demos of `keys` (`None`: every zone's).
+fn on_bare_footprint_of(keys: Option<&[String]>, x: f64, z: f64, reach: f64) -> bool {
+    BARE_FOOTPRINTS.iter().any(|&(key, rx, rz)| {
+        let c = zone(key).center;
+        keys.is_none_or(|keys| keys.iter().any(|k| k == key))
+            && (rx[0] - reach..rx[1] + reach).contains(&(x - c.x))
+            && (rz[0] - reach..rz[1] + reach).contains(&(z - c.z))
+    })
+}
+
 /// Is (x, z) within `reach` of a footprint the game builds on?
 pub fn on_game_footprint(x: f64, z: f64, reach: f64) -> bool {
     GAME_FOOTPRINTS
@@ -1983,6 +2010,17 @@ pub fn moon_position() -> DVec3 {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn bare_footprints_stay_bare_only_where_their_demo_spawns() {
+        let paddock = zone("paddock").center;
+        let (x, z) = (paddock.x + 10.0, paddock.z - 5.0);
+        assert!(on_bare_footprint_of(None, x, z, 0.0));
+        let plaza_only = ["plaza".to_string()];
+        assert!(!on_bare_footprint_of(Some(&plaza_only), x, z, 0.0));
+        let with_paddock = ["plaza".to_string(), "paddock".to_string()];
+        assert!(on_bare_footprint_of(Some(&with_paddock), x, z, 0.0));
+    }
     use super::*;
 
     #[test]

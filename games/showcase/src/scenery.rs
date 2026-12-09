@@ -748,11 +748,8 @@ fn in_hard_zone(x: f64, z: f64, reach: f64) -> bool {
     ZONES.iter().any(|zn| {
         let d = DVec2::new(x - zn.center.x, z - zn.center.z).length();
         d < zn.radius - 2.0 && !crate::zones::GRASSY_ZONES.contains(&zn.key)
-    }) || crate::zones::BARE_FOOTPRINTS.iter().any(|&(key, rx, rz)| {
-        let c = crate::zones::zone(key).center;
-        (rx[0] - reach..rx[1] + reach).contains(&(x - c.x))
-            && (rz[0] - reach..rz[1] + reach).contains(&(z - c.z))
-    }) || crate::zones::on_game_footprint(x, z, reach)
+    }) || crate::zones::on_bare_footprint(x, z, reach)
+        || crate::zones::on_game_footprint(x, z, reach)
 }
 
 /// Woods on the hills and lone trees in the meadows.
