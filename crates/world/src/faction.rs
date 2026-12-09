@@ -97,3 +97,44 @@ mod tests {
         assert!(f.hostile(Faction::RIVAL, Faction::ENEMY));
     }
 }
+
+/// What a person thinks of someone (the player): written by the rules module (engine_rpg's
+/// reputation) when it changes, read by minds to greet, shun, pull children away or flee. Not
+/// saved: the writer derives it again after a load.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Regard {
+    /// Who this is about.
+    pub of: Entity,
+    /// -100 hates .. 100 reveres.
+    pub value: i8,
+    pub tier: RegardTier,
+    /// They know `of` killed someone.
+    pub fears: bool,
+}
+
+/// How far a [`Regard`] goes, worst to best (ordered, so `tier >= RegardTier::Respected`).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+pub enum RegardTier {
+    Hated,
+    Distrusted,
+    #[default]
+    Unknown,
+    Known,
+    Respected,
+    Honoured,
+    Revered,
+}
+
+impl RegardTier {
+    /// -2 (Hated) .. 4 (Revered); 0 is Unknown.
+    pub fn index(self) -> i32 {
+        self as i32 - 2
+    }
+
+    /// Thinks ill of them (Distrusted or Hated).
+    pub fn ill(self) -> bool {
+        self < RegardTier::Unknown
+    }
+}

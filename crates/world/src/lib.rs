@@ -91,7 +91,7 @@ pub use combat::{
 pub use cover::{CoverCell, CoverKind, GroundCover};
 pub use environment::*;
 pub use events::*;
-pub use faction::{Faction, Factions, Squad};
+pub use faction::{Faction, Factions, Regard, RegardTier, Squad};
 pub use grid::{Blend, Grid2, Grid3};
 pub use gusts::{GUST_WAVES_WGSL, GustWave, GustWaves};
 pub use interact::{Interact, InteractTarget, Interactable, Interactor, Readouts, Using};
