@@ -2729,10 +2729,15 @@ fn soak(b: &mut SoftBodySim, dt: f32, rain_mm_h: f32, warmth: f32) {
 }
 
 /// Whether something has changed for a sleeping body: it was hit or pushed (moving
-/// particles), torn, loaded, carried, rained on or reached by water, the wind changed, or
-/// a collider near it moves.
+/// particles), torn, loaded, carried, rained on or reached by water, the wind changed, its
+/// person got wetter than it is (`wet_floor`: hair at rest on someone standing still stayed
+/// dry when they were soaked), or a collider near it moves.
 fn disturbed(b: &SoftBodySim, ctx: &StepContext, wind: Vec3) -> bool {
+    let floor = b.wet_floor.clamp(0.0, 1.0);
     if b.carried
+        || (floor > 0.0
+            && b.settings.soak > 0.0
+            && (b.wet.len() < b.sim.len() || b.wet.iter().any(|w| *w < floor)))
         || b.topology_version != b.sleep_topology
         || (wind - b.sleep_wind).length() > SLEEP_WIND
         || b.cloth.as_ref().is_some_and(|c| c.burning > 0)

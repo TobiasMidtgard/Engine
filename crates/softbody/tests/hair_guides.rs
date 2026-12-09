@@ -866,6 +866,65 @@ fn wavy_hair_lying_on_the_back_is_handed_back_as_grown() {
 }
 
 #[test]
+fn soaked_wavy_hair_is_handed_back_straighter_and_longer_than_it_was_grown() {
+    let mut app = app();
+    let grown = wavy_locks_down_the_back();
+    let person = app
+        .world
+        .spawn((
+            Transform::default(),
+            pose(),
+            grown.clone(),
+            measured_with_trunk(1),
+            engine_world::character::Appearance::default(),
+        ))
+        .id();
+    steps(&mut app, 60);
+    until_rested(&mut app);
+    steps(&mut app, 60);
+    // How far the locks wave to either side of where each hangs (m, root mean square, below
+    // the nape), and how low the lowest point is.
+    let shape = |points: &[Vec3]| {
+        let mut waves = 0.0f32;
+        let mut n = 0usize;
+        let mut first = 0usize;
+        for g in &grown.guides {
+            let lock = &points[first..first + g.points.len()];
+            first += g.points.len();
+            let hanging: Vec<f32> = lock.iter().filter(|p| p.y < 1.5).map(|p| p.x).collect();
+            let mean = hanging.iter().sum::<f32>() / hanging.len() as f32;
+            waves += hanging.iter().map(|x| (x - mean) * (x - mean)).sum::<f32>();
+            n += hanging.len();
+        }
+        let lowest = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        ((waves / n as f32).sqrt(), lowest)
+    };
+    let (dry_waves, dry_lowest) = shape(&app.world.get::<HairGuidesPosed>(person).unwrap().points);
+    // Out of the water, standing still: the hair, at rest, wakes to be soaked. (Shown as
+    // grown still, soaked hair kept every wave and its length: the strands hung straighter
+    // in the simulation, and their waves were added back.)
+    app.world
+        .get_mut::<engine_world::character::Appearance>(person)
+        .unwrap()
+        .wear
+        .wet = 1.0;
+    steps(&mut app, 240);
+    let (wet_waves, wet_lowest) = shape(&app.world.get::<HairGuidesPosed>(person).unwrap().points);
+    eprintln!(
+        "waves {dry_waves:.4} m dry, {wet_waves:.4} soaked; lowest {dry_lowest:.3} m dry, {wet_lowest:.3} soaked"
+    );
+    assert!(dry_waves > 0.012, "the grown waves: {dry_waves} m");
+    assert!(
+        wet_waves < 0.6 * dry_waves,
+        "soaked waves {wet_waves} m against {dry_waves} dry"
+    );
+    assert!(
+        wet_lowest < dry_lowest - 0.015,
+        "soaked hair reaches {wet_lowest} m, dry {dry_lowest}"
+    );
+}
+
+#[test]
 fn hanging_hair_keeps_its_grown_shape_upright_when_the_head_tips() {
     let mut app = app();
     let grown = wavy_locks_down_the_back();
