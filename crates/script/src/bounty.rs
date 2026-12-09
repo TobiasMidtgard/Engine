@@ -33,6 +33,20 @@
 //!   the door shuts and locks (`Locked`), the days pass ([`LOCKED_S`] later) and the door opens
 //!   again (`Released`); he stands by it while he says so ([`RELEASED_S`]), then goes back to
 //!   his day. Without a lockup, or with no watchman, the days pass where they stand.
+//! * **Fading, sanctuary, pardons** (Round 44, research §49). Word of a crime fades when the
+//!   player stays out of the region and unseen (Kingdom Come 2's wanted status runs out in a few
+//!   days): each charge is forgotten [`fade_days`] after the later of when it was charged and
+//!   when the player was last in the region (trespass 2 days, a small theft 3, the rest 7).
+//!   A shrine is sanctuary (a place of kind `shrine`, `church`, `chapel` or `sanctuary`): a
+//!   watchman who comes for them there can't take them (law.yarn `Sanctuary`), and they can
+//!   confess and abjure the region as a medieval fugitive did: the stolen goods and their chits
+//!   up to the bounty are forfeit, the bounty is gone, the watch lets them go for [`LEAVE_H`]
+//!   (the abjurer's road to the port), and once they are out they are banished until
+//!   [`ABJURE_DAYS`] after the oath (`wanted`, item `returned`: seen back there it is
+//!   [`RETURNED`] more, and the watch stops them; settling that lifts the bar). Word fades only
+//!   while no hue is up; when it does NPC AI is told to forget the face (`settled`, item
+//!   `forgotten`) and where they are still wanted. A quest's `<<pardon>>` (a lord's letter)
+//!   clears a region outright.
 //! * The ledger is saved with the story (`"law"` in story.save); a hue in progress is not (NPC
 //!   AI's isn't either), nor a walk to the lockup: after a load the bounty is still owed.
 //!
@@ -68,6 +82,19 @@ pub const LET_OFF_MAX: u64 = 30;
 /// The watchman's conversation.
 pub const LAW_FILE: &str = "dialogue/shared/law";
 pub const HALT_NODE: &str = "Halt";
+/// Where a watchman who finds them in sanctuary starts.
+pub const SANCTUARY_NODE: &str = "Sanctuary";
+/// The kinds of place that are sanctuary.
+pub const SANCTUARY_KINDS: [&str; 4] = ["sanctuary", "shrine", "church", "chapel"];
+/// Days a region is barred to someone who abjured it...
+pub const ABJURE_DAYS: f64 = 7.0;
+/// ...and what being seen back there before then costs.
+pub const RETURNED: u64 = 60;
+/// Game hours between looks at what has faded.
+const FADE_CHECK_H: f64 = 0.25;
+/// Game hours an abjurer has to get out of the region before the bar holds (the medieval
+/// abjurer's safe road to the port).
+pub const LEAVE_H: f64 = 24.0;
 /// Taken to the lockup: the watchman waits once they are this far behind him (meters)...
 pub const LAG_M: f64 = 6.0;
 /// ...and goes on once they are this near again.
@@ -130,6 +157,16 @@ pub struct Region {
     pub history: Vec<Settled>,
     /// A watchman here has let them off once.
     pub let_off: bool,
+    /// Game hours: when the player was last in the region while something stood here (word
+    /// fades from the later of this and the charge).
+    pub last_seen: f64,
+    /// Game hours: abjured, they are barred from the region until then (0: not barred).
+    pub banned_until: f64,
+    /// Game hours: abjured, they have until then to be gone, and the watch lets them go (0:
+    /// gone, or not abjured). The bar is told to NPC AI once they are out or the time is up.
+    pub leave_by: f64,
+    /// The start of the rooms their crimes were done in, for the bar's `wanted`.
+    pub barred_rooms: String,
     /// The crimes charged while the hue now up is up (each counts once).
     #[serde(skip)]
     pub open: Vec<String>,
@@ -139,6 +176,7 @@ impl Region {
     /// The worst crime owed ("" with none).
     pub fn worst(&self) -> &str {
         let rank = |c: &str| match c {
+            "returned" => 4,
             "assault" => 3,
             "theft" => 2,
             "fled" => 1,
@@ -162,6 +200,8 @@ pub struct Stop {
     pub crime: String,
     /// The conversation's id.
     pub talk: Option<u64>,
+    /// Found in sanctuary: he can't take them there.
+    pub sanctuary: bool,
 }
 
 /// Where the walk to the lockup has got to.
@@ -212,6 +252,9 @@ pub struct Law {
     /// The watchman taking the player to the lockup.
     #[serde(skip)]
     pub escort: Option<Escort>,
+    /// Game hours of the last look at what has faded.
+    #[serde(skip)]
+    pub checked: f64,
     /// The RPG's thefts by the player not yet charged: (item record, count).
     #[serde(skip)]
     pub taken: Vec<(String, u32)>,
@@ -252,7 +295,20 @@ pub fn fine_for(crime: &str) -> u64 {
         "assault" => ASSAULT,
         "theft" => THEFT,
         "fled" => FLED,
+        "returned" => RETURNED,
         _ => TRESPASS,
+    }
+}
+
+/// Game days away from the region (and unseen there) before word of a charge fades: trespass
+/// 2, a theft of 30 chits or less 3, a bigger theft, an assault or running from the watch 7,
+/// coming back from abjuring 14.
+pub fn fade_days(crime: &str, chits: u64) -> f64 {
+    match crime {
+        "trespass" => 2.0,
+        "theft" if chits <= 30 => 3.0,
+        "returned" => 14.0,
+        _ => 7.0,
     }
 }
 
@@ -407,6 +463,7 @@ pub fn step(world: &mut World) {
             law.note("the watchman's talk ended with nothing settled".into());
         }
     }
+    fade_step(world, me);
     escort_step(world, me);
 }
 
@@ -422,6 +479,20 @@ fn recognised(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
     let at = pos_of(world, me);
     let here = region_of(world, &ev.place, at);
     let who = ev.target.map(|e| name_of(world, e)).unwrap_or_default();
+    // Back in a region they abjured, before their time: that is a crime of its own.
+    let now = game_hours(world);
+    let barred = world.resource::<Law>().regions.get(&here).is_some_and(|r| {
+        r.banned_until > now
+            && r.leave_by == 0.0
+            && !r.charges.iter().any(|c| c.crime == "returned")
+    });
+    if barred {
+        let mut seen = ev.clone();
+        seen.kind = "witnessed".into();
+        seen.item = "returned".into();
+        charge(world, &seen, me);
+        return;
+    }
     let mut law = world.resource_mut::<Law>();
     let mut owed = Vec::new();
     for (name, r) in law.regions.iter_mut() {
@@ -455,23 +526,24 @@ fn recognised(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
     ));
 }
 
-/// Tells NPC AI the player is wanted wherever a bounty stands, so that region's guards know the
-/// face on sight (`wanted` {actor, item: the worst crime, place: the start of the rooms the
+/// Tells NPC AI the player is wanted wherever a bounty or a bar stands, so that region's guards
+/// know the face on sight (`wanted` {actor, item: the worst crime, place: the start of the rooms the
 /// crime was done in, "" for every guard}).
 fn wanted(world: &mut World, me: Entity) {
     let list: Vec<(String, String, u64)> = world
         .resource::<Law>()
         .regions
         .values()
-        .filter(|r| r.bounty > 0)
-        .map(|r| {
-            let rooms = r
-                .charges
-                .iter()
-                .rev()
-                .find_map(|c| c.place.split_once('.').map(|(a, _)| a.to_string()))
-                .unwrap_or_default();
-            (r.worst().to_string(), rooms, r.bounty)
+        .flat_map(|r| {
+            let mut out = Vec::new();
+            if r.bounty > 0 {
+                out.push((r.worst().to_string(), rooms_of(r), r.bounty));
+            }
+            // Barred (abjured and gone): known on sight if they come back.
+            if r.banned_until > 0.0 && r.leave_by == 0.0 && r.worst() != "returned" {
+                out.push(("returned".to_string(), r.barred_rooms.clone(), RETURNED));
+            }
+            out
         })
         .collect();
     let Some(mut m) = world.get_resource_mut::<Messages<engine_world::StoryEvent>>() else {
@@ -582,22 +654,34 @@ fn stopped(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
         charge(world, &seen, me);
     }
     let guard_name = name_of(world, guard);
+    let sanctuary = sanctuary_at(world, at);
     let mut stop = Stop {
         guard,
         guard_name: guard_name.clone(),
         region: region.clone(),
         crime,
         talk: None,
+        sanctuary: sanctuary.is_some(),
     };
+    if let Some(s) = &sanctuary {
+        world.resource_mut::<Law>().note(format!(
+            "in sanctuary at {s}: the watch can't take them there"
+        ));
+    }
     if guard_name.is_empty() {
         world
             .resource_mut::<Law>()
             .note("stopped by a watchman with no name: no talk".into());
     } else {
+        let node = if sanctuary.is_some() {
+            SANCTUARY_NODE
+        } else {
+            HALT_NODE
+        };
         match call_api(
             world,
             "story.start",
-            json!({"path": LAW_FILE, "node": HALT_NODE, "owner": guard_name}),
+            json!({"path": LAW_FILE, "node": node, "owner": guard_name}),
         ) {
             Ok(r) => stop.talk = r["id"].as_u64(),
             Err(e) => world
@@ -674,6 +758,12 @@ fn settle(world: &mut World, region: &str, how: &str, chits: u64, days: u64) {
         let crimes: Vec<String> = r.charges.drain(..).map(|c| c.crime).collect();
         r.bounty = 0;
         r.open.clear();
+        // Paying for coming back (or the lockup, or a pardon) lifts the bar.
+        if how != "abjured" {
+            r.banned_until = 0.0;
+            r.leave_by = 0.0;
+            r.barred_rooms.clear();
+        }
         r.history.push(Settled {
             how: how.into(),
             chits,
@@ -753,8 +843,10 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
             fled(world, &region, guard, "ran from the watch");
             Ok(json!({"ok": true}))
         }
+        "abjure" => Ok(abjure(world, &region, owed)),
+        "pardon" => Ok(pardon(world, &region)),
         other => Err(format!(
-            "story.law: act pay, jail, let_off or resist (not '{other}')"
+            "story.law: act pay, jail, let_off, resist, abjure or pardon (not '{other}')"
         )),
     }
 }
@@ -772,6 +864,177 @@ fn taken_words(goods: &str) -> String {
         String::new()
     } else {
         format!("; taken back: {goods}")
+    }
+}
+
+/// The sanctuary (a shrine, church or chapel place) holding `at`: its name.
+pub fn sanctuary_at(world: &mut World, at: Option<DVec3>) -> Option<String> {
+    let at = at?;
+    let sw = world.get_resource::<StoryWorld>().cloned()?;
+    sw.places
+        .iter()
+        .filter(|p| SANCTUARY_KINDS.contains(&p.kind.as_str()))
+        .find(|p| {
+            if let Some(room) = world
+                .get_resource::<engine_world::Indoors>()
+                .and_then(|i| i.room(&p.id))
+            {
+                return room.contains(at);
+            }
+            crate::quest_world::place_center(world, p).is_some_and(|c| p.holds(c, at))
+        })
+        .map(|p| p.title())
+}
+
+/// The first part of the rooms a region's crimes were done in ("" for every guard): what NPC
+/// AI's `wanted` keys its guards by.
+fn rooms_of(r: &Region) -> String {
+    r.charges
+        .iter()
+        .rev()
+        .find_map(|c| c.place.split_once('.').map(|(a, _)| a.to_string()))
+        .unwrap_or_default()
+}
+
+/// Confess and abjure the region (sanctuary's way out, as a medieval fugitive swore to leave
+/// the realm): the stolen goods and their chits up to the bounty are forfeit, the bounty is
+/// gone, and they have [`LEAVE_H`] to get out, the watch letting them go. Then they are barred
+/// for [`ABJURE_DAYS`] from the day they swore: NPC AI is told they are wanted there
+/// (`returned`), so its guards know them if they come back.
+fn abjure(world: &mut World, region: &str, owed: u64) -> Json {
+    let goods = confiscate(world);
+    let have = chits(world).unwrap_or(0);
+    let forfeit = have.min(owed);
+    if forfeit > 0 && has_api(world, "rpg.pay") {
+        let _ = call_api(world, "rpg.pay", json!({"amount": forfeit}));
+    }
+    let rooms = world
+        .resource::<Law>()
+        .regions
+        .get(region)
+        .map(rooms_of)
+        .unwrap_or_default();
+    settle(world, region, "abjured", forfeit, 0);
+    let now = game_hours(world);
+    let mut law = world.resource_mut::<Law>();
+    if let Some(r) = law.regions.get_mut(region) {
+        r.banned_until = now + ABJURE_DAYS * 24.0;
+        r.leave_by = now + LEAVE_H;
+        r.barred_rooms = rooms;
+    }
+    let lost = if forfeit > 0 {
+        format!(": {forfeit} chits forfeit")
+    } else {
+        String::new()
+    };
+    law.note(format!(
+        "abjured {region}{lost}{}; gone within a day, barred for {} days",
+        taken_words(&goods),
+        ABJURE_DAYS
+    ));
+    json!({"ok": true, "forfeit": forfeit, "taken": goods, "barred_days": ABJURE_DAYS,
+           "leave_hours": LEAVE_H})
+}
+
+/// A pardon (a lord's letter, a quest's reward): the region's bounty and any bar are gone.
+pub fn pardon(world: &mut World, region: &str) -> Json {
+    world.get_resource_or_insert_with(Law::default);
+    let owed = world.resource::<Law>().bounty(region);
+    settle(world, region, "pardoned", 0, 0);
+    world
+        .resource_mut::<Law>()
+        .note(format!("pardoned in {region} ({owed} chits owed)"));
+    json!({"ok": true, "pardoned": owed, "region": region})
+}
+
+/// Word fades: each charge is forgotten [`fade_days`] after the later of its hour and the last
+/// time the player was in its region; an abjurer's day to get out ends (once they are out, or
+/// the day is up), and a bar runs out. Not while a hue is up anywhere, a watchman is talking
+/// to them or taking them in. When anything is forgotten NPC AI is told to forget the face
+/// (`settled`, item `forgotten`, place "") and then where they are still wanted (`wanted`).
+fn fade_step(world: &mut World, me: Entity) {
+    let now = game_hours(world);
+    if (now - world.resource::<Law>().checked).abs() < FADE_CHECK_H {
+        return;
+    }
+    world.resource_mut::<Law>().checked = now;
+    let at = pos_of(world, me);
+    let here = region_of(world, "", at);
+    let mut law = world.resource_mut::<Law>();
+    for (name, r) in law.regions.iter_mut() {
+        if *name == here && (r.bounty > 0 || r.banned_until > 0.0) {
+            r.last_seen = now;
+        }
+    }
+    let hue = law.stop.is_some()
+        || law.escort.is_some()
+        || law.regions.values().any(|r| !r.open.is_empty());
+    if hue {
+        return;
+    }
+    let mut said = Vec::new();
+    let (mut forgot, mut gone_out) = (false, false);
+    for (name, r) in law.regions.iter_mut() {
+        if r.leave_by > 0.0 && (*name != here || now >= r.leave_by) {
+            r.leave_by = 0.0;
+            gone_out = true;
+            said.push(if *name == here {
+                format!("still in {name} past the day given: the bar holds")
+            } else {
+                format!("gone from {name}: the bar holds")
+            });
+        }
+        if r.banned_until > 0.0 && now >= r.banned_until {
+            r.banned_until = 0.0;
+            r.leave_by = 0.0;
+            r.barred_rooms.clear();
+            forgot = true;
+            said.push(format!("the bar on {name} has run out"));
+        }
+        let from = r.last_seen;
+        let (gone, kept): (Vec<Charge>, Vec<Charge>) = r
+            .charges
+            .drain(..)
+            .partition(|c| now - c.hours.max(from) >= fade_days(&c.crime, c.chits) * 24.0);
+        r.charges = kept;
+        if gone.is_empty() {
+            continue;
+        }
+        let chits: u64 = gone.iter().map(|c| c.chits).sum();
+        r.bounty = r.bounty.saturating_sub(chits);
+        let crimes: Vec<String> = gone.into_iter().map(|c| c.crime).collect();
+        said.push(format!(
+            "word of the {} in {name} has faded: {chits} chits forgotten, {} owed",
+            crimes.join(", "),
+            r.bounty
+        ));
+        r.history.push(Settled {
+            how: "forgotten".into(),
+            chits,
+            days: 0,
+            hours: now,
+            crimes,
+        });
+        if r.history.len() > HISTORY {
+            r.history.remove(0);
+        }
+        forgot = true;
+    }
+    for n in said {
+        law.note(n);
+    }
+    if forgot && let Some(mut m) = world.get_resource_mut::<Messages<engine_world::StoryEvent>>() {
+        m.write(engine_world::StoryEvent {
+            kind: "settled".into(),
+            actor: Some(me),
+            target: None,
+            item: "forgotten".into(),
+            place: String::new(),
+            amount: 0.0,
+        });
+    }
+    if forgot || gone_out {
+        wanted(world, me);
     }
 }
 
@@ -1222,6 +1485,25 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>) -> Json {
                     .is_some_and(|r| r.let_off)
         ),
         "lockup" => json!(lockup(world, &region).map(|l| l.title).unwrap_or_default()),
+        "sanctuary" => {
+            if let Some(s) = &world.resource::<Law>().stop {
+                return json!(s.sanctuary);
+            }
+            let at = player(world).and_then(|p| pos_of(world, p));
+            json!(sanctuary_at(world, at).is_some())
+        }
+        // Days left of the bar on the region (0: not barred).
+        "barred" => {
+            let now = game_hours(world);
+            let until = world
+                .resource::<Law>()
+                .regions
+                .get(&region)
+                .map_or(0.0, |r| r.banned_until);
+            json!(((until - now) / 24.0).max(0.0).ceil() as u64)
+        }
+        "forfeit" => json!(chits(world).unwrap_or(0).min(owed)),
+        "abjure_days" => json!(ABJURE_DAYS),
         "stopped" => json!(world.resource::<Law>().stop.is_some()),
         // Whether the speaker keeps the watch: a guard's or watchman's group (NPC AI's
         // Resident, read through the registry), or a "watch" / "guard" talk tag.
@@ -1261,11 +1543,41 @@ pub fn describe(world: &mut World) -> Json {
     world.get_resource_or_insert_with(Law::default);
     let region = current_region(world);
     let law = world.resource::<Law>().clone();
+    let now = game_hours(world);
+    // Each region as saved, and when word of it fades (hours, if they stay away), how long the
+    // bar has to run and how long an abjurer has left to get out.
+    let regions: serde_json::Map<String, Json> = law
+        .regions
+        .iter()
+        .map(|(name, r)| {
+            let mut j = serde_json::to_value(r).unwrap_or_default();
+            let from = if *name == region { now } else { r.last_seen };
+            let fade = r
+                .charges
+                .iter()
+                .map(|c| c.hours.max(from) + fade_days(&c.crime, c.chits) * 24.0 - now)
+                .fold(f64::INFINITY, f64::min);
+            j["fades_in_h"] = if fade.is_finite() {
+                json!(fade.max(0.0))
+            } else {
+                Json::Null
+            };
+            j["barred_h"] = json!((r.banned_until - now).max(0.0));
+            j["leave_h"] = json!(if r.leave_by > 0.0 {
+                (r.leave_by - now).max(0.0)
+            } else {
+                0.0
+            });
+            (name.clone(), j)
+        })
+        .collect();
     json!({
-        "regions": law.regions,
+        "regions": regions,
         "here": region,
+        "hours": now,
         "stop": law.stop.as_ref().map(|s| json!({
             "guard": s.guard_name, "region": s.region, "crime": s.crime, "talk": s.talk,
+            "sanctuary": s.sanctuary,
         })),
         "escort": law.escort.as_ref().map(|e| json!({
             "guard": e.guard_name, "region": e.region, "cell": e.cell_title, "door": e.door,
@@ -1273,13 +1585,23 @@ pub fn describe(world: &mut World) -> Json {
         })),
         "notes": law.notes,
         "fines": {"trespass": TRESPASS, "theft": THEFT, "assault": ASSAULT, "fled": FLED,
-                  "chits_a_day": CHITS_A_DAY, "most_days": MOST_DAYS, "let_off_max": LET_OFF_MAX},
+                  "returned": RETURNED, "chits_a_day": CHITS_A_DAY, "most_days": MOST_DAYS,
+                  "let_off_max": LET_OFF_MAX, "abjure_days": ABJURE_DAYS},
     })
 }
 
 /// The console's `bounty`: each region's bounty and charges.
 pub fn console(world: &mut World, args: &[&str]) -> Result<String, String> {
     world.get_resource_or_insert_with(Law::default);
+    if let ["pardon", region @ ..] = args {
+        let region = if region.is_empty() {
+            current_region(world)
+        } else {
+            region.join(" ")
+        };
+        let r = pardon(world, &region);
+        return Ok(format!("{region}: pardoned ({} chits owed)", r["pardoned"]));
+    }
     if let [region @ .., n] = args
         && let Ok(n) = n.parse::<u64>()
     {
@@ -1331,6 +1653,17 @@ pub fn console(world: &mut World, args: &[&str]) -> Result<String, String> {
                 }
             ));
         }
+        if r.banned_until > 0.0 {
+            out.push(format!(
+                "  barred until hour {:.0}{}",
+                r.banned_until,
+                if r.leave_by > 0.0 {
+                    format!(" (to be gone by hour {:.0})", r.leave_by)
+                } else {
+                    String::new()
+                }
+            ));
+        }
         for s in &r.history {
             out.push(format!(
                 "  settled: {} ({} chits{})",
@@ -1369,13 +1702,22 @@ pub fn register(app: &mut App) {
     app.init_resource::<Law>();
     app.register_api(
         "story.law",
-        "The law's ledger: each region's bounty, its charges and how it was settled, the \
-         watchman's stop going on, notes. {act: \"pay\" | \"jail\" | \"let_off\" | \"resist\"} \
-         does what the watchman's conversation does (pay the bounty, the lockup, let off, run).",
+        "The law's ledger: each region's bounty, its charges and how it was settled, when word \
+         of it fades, any bar, the watchman's stop going on, notes. {act: \"pay\" | \"jail\" | \
+         \"let_off\" | \"resist\" | \"abjure\"} does what the watchman's conversation does (pay \
+         the bounty, the lockup, let off, run, confess and leave the region from sanctuary); \
+         {act: \"pardon\", region?} clears a region (the one the player is in by default).",
         r#"{"act": "pay"}"#,
-        |world, args| match args.get("act").and_then(Json::as_str) {
-            Some(what) => act(world, what),
-            None => Ok(describe(world)),
+        |world, args| {
+            let region = args
+                .get("region")
+                .and_then(Json::as_str)
+                .map(str::to_string);
+            match (args.get("act").and_then(Json::as_str), region) {
+                (Some("pardon"), Some(r)) => Ok(pardon(world, &r)),
+                (Some(what), _) => act(world, what),
+                (None, _) => Ok(describe(world)),
+            }
         },
     );
 }

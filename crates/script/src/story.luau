@@ -291,7 +291,10 @@ local Funcs: { [string]: (...any) -> any } = {
 	-- carry and stolen_goods() what, jail_days() the days the lockup would be (jail_time() in
 	-- words), can_pay()
 	-- whether they have the chits, can_let_off() whether the bounty is small enough to be
-	-- talked out of (and they haven't been here yet), lockup() the lockup's name ("" with none).
+	-- talked out of (and they haven't been here yet), lockup() the lockup's name ("" with none),
+	-- in_sanctuary() whether the watchman found them in a shrine (Round 44), forfeit() the
+	-- chits confessing would cost them, abjure_days() how long they'd be barred, barred_days()
+	-- what is left of a bar on the region (0: none).
 	bounty = function(): number
 		return tonumber(story_info("law", nil, "bounty")) or 0
 	end,
@@ -322,6 +325,18 @@ local Funcs: { [string]: (...any) -> any } = {
 	end,
 	lockup = function(): string
 		return text_of(story_info("law", nil, "lockup"))
+	end,
+	in_sanctuary = function(): boolean
+		return story_info("law", nil, "sanctuary") == true
+	end,
+	forfeit = function(): number
+		return tonumber(story_info("law", nil, "forfeit")) or 0
+	end,
+	abjure_days = function(): number
+		return tonumber(story_info("law", nil, "abjure_days")) or 0
+	end,
+	barred_days = function(): number
+		return tonumber(story_info("law", nil, "barred")) or 0
 	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
@@ -1465,7 +1480,10 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	-- The law (bounty.rs): `<<pay_bounty>>` pays what is owed in the region (the stolen goods
 	-- go back; ok() false without the chits), `<<go_to_jail>>` the lockup (the days pass),
 	-- `<<let_off>>` the watchman lets it go, `<<resist>>` the player runs (more owed, and the
-	-- hue goes on). All but resist settle it with the villagers.
+	-- hue goes on). All but resist settle it with the villagers. From sanctuary (Round 44)
+	-- `<<abjure>>` confesses and leaves the region: the goods and chits forfeit, a day to be
+	-- gone, barred after. `<<pardon>>` (a quest's reward, a lord's letter) clears the bounty
+	-- and any bar, in the region they are in or `<<pardon "Halfbell">>`.
 	pay_bounty = function(c): any
 		return c:service("story.law", { act = "pay" }, false)
 	end,
@@ -1477,6 +1495,15 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	resist = function(c): any
 		return c:service("story.law", { act = "resist" }, false)
+	end,
+	abjure = function(c): any
+		return c:service("story.law", { act = "abjure" }, false)
+	end,
+	pardon = function(c, region: any): any
+		if region == nil then
+			return c:service("story.law", { act = "pardon" }, false)
+		end
+		return c:service("story.law", { act = "pardon", region = text_of(region) }, false)
 	end,
 	-- Stage directions (scenes.rs). `<<walk Kit "tavern.door">>`, `<<run Who Where>>`: by the
 	-- NPC module when it takes the order, else a stand-in glide; with `wait`, the

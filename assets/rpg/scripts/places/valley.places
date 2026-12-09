@@ -14,7 +14,8 @@
 // whose id is also a room's name (engine_world's interiors: "tavern.cellar") is that room once
 // the room exists; its `at` and radius only count until then. "tavern.back" is the yard behind
 // the tavern: where you land climbing out of the common room's back window (onto the woodshed
-// roof, then down) and the coal store's back door.
+// roof, then down) and the coal store's back door. The shrine on the green (the RPG's altar and
+// standing stone) is sanctuary from the watch (kind "shrine", bounty.rs Round 44).
 {
   "places": [
     { "id": "farm", "name": "the Ostrow farm", "kind": "farm", "region": "the Valley", "at": [125, 0, -35], "radius": 30 },
@@ -24,6 +25,7 @@
     { "id": "village_well", "name": "the village well", "kind": "well", "region": "the Valley", "at": [4, 0, -3], "radius": 3 },
     { "id": "westend", "name": "the West End", "kind": "lane", "region": "the Valley", "at": [-75, 0, 70], "radius": 38 },
     { "id": "westend.green", "name": "the West End green", "kind": "green", "region": "the Valley", "at": [-71.1, 0, 75.2], "radius": 6 },
+    { "id": "westend.shrine", "name": "the shrine on the green", "kind": "shrine", "region": "the Valley", "at": [-65.0, 0, 78.5], "radius": 3 },
     { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "the Valley", "at": [-62.4, 0, 52.4], "radius": 5, "height": 1.5 },
     { "id": "westend.gardens", "name": "the gardens", "kind": "gardens", "region": "the Valley", "at": [-84.8, 0, 58.7], "radius": 10 },
     { "id": "westend.holm", "name": "the Holm house", "kind": "house", "region": "the Valley", "at": [-72.2, 0, 55.7], "radius": 4, "height": 1.5 },

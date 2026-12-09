@@ -6,7 +6,10 @@
 // while something is owed in their region. Going quietly, he walks the player to the lockup
 // (Round 43) and says the rest in the world as he goes, over his head: `KeepUp` when they fall
 // behind, `InYouGo` at the cell's open door, `Locked` once it is locked behind them,
-// `Released` when the time is served, `Ran` if they run off on the way.
+// `Released` when the time is served, `Ran` if they run off on the way. Found in a shrine
+// (Round 44) he can't take them: `Sanctuary` instead of `Halt`, and they can come out, stay, or
+// confess and abjure the region (`Abjure`, <<abjure>>: the goods and forfeit() chits stay, a
+// day to be gone, then barred abjure_days() days; seen back there the crime is "returned").
 // STAND-IN LINES.
 #status:stand_in
 
@@ -18,6 +21,8 @@ title: Halt
     _: Stand still. You struck one of ours, and there were eyes on you. #line:9fd5a74d
 <<elseif crime() == "fled">>
     _: There you are. You ran from the watch once. Not twice. #line:2da4ab34
+<<elseif crime() == "returned">>
+    _: You swore to leave {law_region()} and not come back. You came back. #line:999c3521
 <<else>>
     _: You were told to get out of a house that isn't yours, and you stayed. #line:5fdcdff0
 <<endif>>
@@ -26,6 +31,28 @@ title: Halt
 <<endif>>
 _: That's {bounty()} chits owed to {law_region()}. Pay it, or it's {jail_time()} in the lockup. #line:49de53a3
 <<jump Choose>>
+===
+
+title: Sanctuary
+---
+_: You can't stay in there forever. {law_region()} wants {bounty()} chits of you, and it'll have them. #line:9f5e467a
+-> I'll come out. #line:6895c064
+    <<jump Choose>>
+-> I confess. I'll leave {law_region()} and not come back. #line:2902928f
+    <<jump Abjure>>
+-> I'm staying where I am. #line:24d3c280
+    _: Then I'll be out here. You'll get hungry before I get bored. #line:342a223f
+===
+
+title: Abjure
+---
+<<if forfeit() > 0>>
+    _: Then you go with less than you came with. {forfeit()} chits stay here, and whatever you took. #line:d151f7d3
+<<elseif stolen() > 0>>
+    _: Then you go with nothing of ours. What you took stays here. #line:adc547a6
+<<endif>>
+<<abjure>>
+_: You've a day to be out of {law_region()}. Come back inside {abjure_days()} days and the watch will know you. #line:b2bee050
 ===
 
 title: Choose

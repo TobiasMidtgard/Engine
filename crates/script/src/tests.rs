@@ -12425,7 +12425,9 @@ fn law_town(chits: u64) -> LawTown {
         r#"[
   { "id": "market", "name": "the market", "kind": "town", "region": "Brookfield", "at": [0, 0, 0], "radius": 30 },
   { "id": "market.lockup", "name": "the Brookfield lockup", "kind": "cell", "region": "Brookfield", "at": [20, 0, 0], "radius": 2, "door": "the lockup door" },
-  { "id": "market.lockup.post", "name": "the lockup's guard post", "kind": "guard_post", "region": "Brookfield", "at": [17, 0, 2], "radius": 0.5 }
+  { "id": "market.lockup.post", "name": "the lockup's guard post", "kind": "guard_post", "region": "Brookfield", "at": [17, 0, 2], "radius": 0.5 },
+  { "id": "market.shrine", "name": "the market shrine", "kind": "shrine", "region": "Brookfield", "at": [-10, 0, 0], "radius": 2 },
+  { "id": "hill", "name": "the hill farms", "kind": "farm", "region": "Hillside", "at": [200, 0, 0], "radius": 30 }
 ]"#,
     );
     let mut app = app_in(&folder.0);
@@ -12911,6 +12913,294 @@ fn running_off_on_the_way_to_the_lockup_is_running_from_the_watch() {
         "nothing served"
     );
     assert!(doors(&calls).is_empty(), "never got to the door");
+}
+
+/// The player stands at `at` (metres) and the clock moves on `hours`.
+fn stay(app: &mut App, player: Entity, at: DVec3, hours: f64) {
+    app.world.get_mut::<Transform>(player).unwrap().translation = at;
+    app.update_n(2);
+    crate::quest_world::wait_hours(&mut app.world, hours);
+    app.update_n(3);
+}
+
+/// What the newest conversation said, once it is done (at most `n` frames).
+fn lines_until_done(app: &mut App, n: usize) -> Vec<String> {
+    for _ in 0..n {
+        app.update_n(1);
+        if story_now(app).is_null() {
+            break;
+        }
+    }
+    app.update_n(2);
+    let state = call_api(&mut app.world, "story.state", json!({})).unwrap();
+    let all = state["all"].as_array().unwrap();
+    all.last().unwrap()["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["text"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+/// Word of a crime fades (Kingdom Come 2's wanted status): not while the player stays in the
+/// region, however long, but once they have been away its days (trespass 2) it is forgotten,
+/// and NPC AI is told to forget the face. A pardon clears a region outright.
+#[test]
+fn word_of_a_crime_fades_while_the_player_stays_away_and_a_pardon_clears_a_region() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    tell(&mut app, "hue", player, Some(guard), "trespass", "market");
+    app.update_n(2);
+    tell(&mut app, "lost", player, None, "", "");
+    app.update_n(3);
+    let town = DVec3::new(2.0, 0.0, 1.0);
+    let hill = DVec3::new(200.0, 0.0, 0.0);
+    stay(&mut app, player, town, 72.0);
+    let l = law(&mut app);
+    assert_eq!(
+        l["regions"]["Brookfield"]["bounty"],
+        json!(crate::bounty::TRESPASS),
+        "three days in the town: still owed: {l}"
+    );
+    stay(&mut app, player, hill, 24.0);
+    let l = law(&mut app);
+    assert_eq!(
+        l["regions"]["Brookfield"]["bounty"],
+        json!(crate::bounty::TRESPASS),
+        "a day away: still owed: {l}"
+    );
+    let fades = l["regions"]["Brookfield"]["fades_in_h"].as_f64().unwrap();
+    assert!((20.0..=25.0).contains(&fades), "a day to go: {l}");
+    assert!(happened(&app, "settled").is_empty());
+    stay(&mut app, player, hill, 30.0);
+    let l = law(&mut app);
+    let town_law = &l["regions"]["Brookfield"];
+    assert_eq!(town_law["bounty"], 0, "faded: {l}");
+    assert_eq!(town_law["charges"], json!([]));
+    assert_eq!(town_law["history"][0]["how"], "forgotten");
+    assert_eq!(town_law["history"][0]["crimes"], json!(["trespass"]));
+    let settled = happened(&app, "settled");
+    assert_eq!(settled.len(), 1, "{settled:?}");
+    assert_eq!(settled[0].item, "forgotten");
+    assert!(
+        l["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n.as_str().unwrap().contains("has faded")),
+        "{l}"
+    );
+
+    // A pardon: the bounty is gone at once, wherever the player is.
+    tell(
+        &mut app,
+        "witnessed",
+        player,
+        Some(guard),
+        "assault",
+        "market",
+    );
+    app.update_n(2);
+    assert_eq!(
+        law(&mut app)["regions"]["Brookfield"]["bounty"],
+        json!(crate::bounty::ASSAULT)
+    );
+    let r = call_api(
+        &mut app.world,
+        "story.law",
+        json!({"act": "pardon", "region": "Brookfield"}),
+    )
+    .unwrap();
+    assert_eq!(r["pardoned"], json!(crate::bounty::ASSAULT));
+    app.update_n(2);
+    let l = law(&mut app);
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], 0, "{l}");
+    assert_eq!(
+        l["regions"]["Brookfield"]["history"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["how"],
+        "pardoned"
+    );
+    assert_eq!(happened(&app, "settled").last().unwrap().item, "pardoned");
+}
+
+/// A watchman who finds the player at a shrine can't take them: he says so (law.yarn
+/// `Sanctuary`), and they can confess and abjure the region: the stolen goods and the chits
+/// owed are forfeit and the bounty is gone, they have a day to get out, and once out they are
+/// barred: NPC AI is told they are wanted there for coming back. Seen back, that is a crime
+/// of its own (`returned`), and settling it lifts the bar.
+#[test]
+fn a_watchman_cannot_take_them_from_a_shrine_and_confessing_bars_them_from_the_region() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        merchant,
+        calls,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    let shrine = DVec3::new(-10.0, 0.0, 0.5);
+    app.world.get_mut::<Transform>(player).unwrap().translation = shrine;
+    app.update_n(2);
+    tell(
+        &mut app,
+        "witnessed",
+        player,
+        Some(merchant),
+        "theft",
+        "market",
+    );
+    tell(&mut app, "accost", player, Some(guard), "theft", "market");
+    let options = options_shown(&mut app);
+    let now = story_now(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            "I'll come out.",
+            "I confess. I'll leave Brookfield and not come back.",
+            "I'm staying where I am."
+        ],
+        "{now}"
+    );
+    let l = law(&mut app);
+    assert_eq!(l["stop"]["sanctuary"], true, "{l}");
+    assert!(
+        l["notes"].as_array().unwrap().iter().any(|n| n
+            .as_str()
+            .unwrap()
+            .contains("in sanctuary at the market shrine")),
+        "{l}"
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 2})).unwrap();
+    let said = lines_until_done(&mut app, 900);
+    assert!(
+        said.iter().any(|t| t
+            == "Then you go with less than you came with. 10 chits stay here, and whatever you took."),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|t| t
+            == "You've a day to be out of Brookfield. Come back inside 7 days and the watch will know you."),
+        "{said:?}"
+    );
+    let asked = calls.lock().unwrap().clone();
+    assert!(asked.iter().any(|c| c.0 == "confiscate"), "{asked:?}");
+    assert!(
+        asked.contains(&("pay".to_string(), json!({"amount": crate::bounty::THEFT}))),
+        "{asked:?}"
+    );
+    let l = law(&mut app);
+    let town = &l["regions"]["Brookfield"];
+    assert_eq!(town["bounty"], 0, "{l}");
+    assert_eq!(town["history"][0]["how"], "abjured");
+    assert_eq!(town["history"][0]["chits"], json!(crate::bounty::THEFT));
+    assert!(town["barred_h"].as_f64().unwrap() > 24.0 * 6.0, "{l}");
+    assert!(town["leave_h"].as_f64().unwrap() > 20.0, "{l}");
+    assert_eq!(happened(&app, "settled").last().unwrap().item, "abjured");
+    let returned = |app: &App| {
+        happened(app, "wanted")
+            .iter()
+            .filter(|w| w.item == "returned")
+            .count()
+    };
+    assert_eq!(returned(&app), 0, "the watch lets them go on their way out");
+
+    // Out of the region, the bar holds: NPC AI's guards will know them.
+    stay(&mut app, player, DVec3::new(200.0, 0.0, 0.0), 2.0);
+    assert_eq!(returned(&app), 1, "{}", law(&mut app));
+    assert_eq!(law(&mut app)["regions"]["Brookfield"]["leave_h"], 0.0);
+
+    // Back before their time, a guard knows them: a crime of its own.
+    stay(&mut app, player, DVec3::new(2.0, 0.0, 1.0), 1.0);
+    tell(
+        &mut app,
+        "recognised",
+        player,
+        Some(guard),
+        "returned",
+        "market",
+    );
+    app.update_n(2);
+    let l = law(&mut app);
+    assert_eq!(
+        l["regions"]["Brookfield"]["bounty"],
+        json!(crate::bounty::RETURNED),
+        "{l}"
+    );
+    tell(
+        &mut app,
+        "accost",
+        player,
+        Some(guard),
+        "returned",
+        "market",
+    );
+    let options = options_shown(&mut app);
+    let now = story_now(&mut app);
+    assert_eq!(options[0], "I'll pay. (60 chits)", "{now}");
+    assert_eq!(
+        law(&mut app)["regions"]["Brookfield"]["bounty"],
+        json!(crate::bounty::RETURNED),
+        "charged once"
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    app.update_n(10);
+    let l = law(&mut app);
+    let town = &l["regions"]["Brookfield"];
+    assert_eq!(town["bounty"], 0, "{l}");
+    assert_eq!(
+        town["banned_until"], 0.0,
+        "paying for coming back lifts the bar: {l}"
+    );
+}
+
+/// A bar runs out after its days, and the watch forgets the face.
+#[test]
+fn a_bar_on_a_region_runs_out() {
+    let LawTown {
+        mut app,
+        player,
+        merchant,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    tell(
+        &mut app,
+        "witnessed",
+        player,
+        Some(merchant),
+        "assault",
+        "market",
+    );
+    tell(&mut app, "lost", player, None, "", "");
+    app.update_n(3);
+    let r = call_api(&mut app.world, "story.law", json!({"act": "abjure"})).unwrap();
+    assert_eq!(r["forfeit"], json!(crate::bounty::ASSAULT), "{r}");
+    stay(&mut app, player, DVec3::new(200.0, 0.0, 0.0), 2.0);
+    let l = law(&mut app);
+    assert!(
+        l["regions"]["Brookfield"]["banned_until"].as_f64().unwrap() > 0.0,
+        "{l}"
+    );
+    stay(&mut app, player, DVec3::new(200.0, 0.0, 0.0), 24.0 * 7.0);
+    let l = law(&mut app);
+    assert_eq!(l["regions"]["Brookfield"]["banned_until"], 0.0, "{l}");
+    assert!(
+        l["notes"].as_array().unwrap().iter().any(|n| n
+            .as_str()
+            .unwrap()
+            .contains("the bar on Brookfield has run out")),
+        "{l}"
+    );
+    assert_eq!(happened(&app, "settled").last().unwrap().item, "forgotten");
 }
 
 /// A small bounty can be talked out of once in a region (a check); the next time the watchman

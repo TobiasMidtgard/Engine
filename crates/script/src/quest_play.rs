@@ -1163,7 +1163,7 @@ before it brought through first; film: how it goes; film stop; film list), sweep
 move; sweep: how it goes; sweep stop). Facts: set \
 <fact> <value>, get <fact>, facts [prefix]. World: event <kind> [key=value...], wait <hours>, \
 places, visit <place>, talk <entity>, events. Law: bounty (what is owed in each region), \
-bounty [region] <chits> (set it). Talk: walk <file> [node] (every way through), \
+bounty [region] <chits> (set it), bounty pardon [region]. Talk: walk <file> [node] (every way through), \
 lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends). \
 Language: lang [code|qps|written] (the language the game shows: a table's, the pseudo-language, \
 or as written), strings [lang] [write] (how far a language's table is; write: as it should be \
