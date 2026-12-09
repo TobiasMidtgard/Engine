@@ -52,7 +52,7 @@
     { "id": "jetty", "name": "the jetty", "kind": "jetty", "region": "the Valley", "at": [228, 0, -160], "radius": 6 },
     { "id": "beach", "name": "the beach", "kind": "beach", "region": "the Valley", "at": [255, 0, -150], "radius": 10 },
     { "id": "woodline", "name": "the woodline", "kind": "woods", "keywords": ["wolves"], "region": "the Valley", "at": [-230, 0, -140], "radius": 25 },
-    { "id": "bear_den", "name": "the bear's den", "kind": "den", "keywords": ["bear"], "region": "the Valley", "at": [-280, 0, -200], "radius": 8 },
+    { "id": "bear_den", "name": "the bear's den", "kind": "den", "keywords": ["bear"], "region": "the Valley", "at": [-420, 0, -299], "radius": 8 },
 
     { "id": "ditch", "name": "a ditch by the road", "kind": "ditch", "region": "the Bell Road", "at": [45, 0, -210], "radius": 5 },
     { "id": "halfbell", "name": "Halfbell", "kind": "town", "region": "the Bell Road", "at": [48, 0, -250], "radius": 22 },
