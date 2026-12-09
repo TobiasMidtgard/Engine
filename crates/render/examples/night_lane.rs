@@ -12,7 +12,8 @@
 //! `no_moon`, `no_lanterns` or `no_glare` turn that part off; `dark_room` looks round the west
 //! cottage from inside with its fire out and its door shut, lit by the night through its
 //! window; `windows` looks at the east cottage's lit window from the lane; `clear_panes` glazes
-//! the windows with clear glass instead of the game's dark pane.
+//! the windows with clear glass instead of the game's dark pane; `wet` soaks the ground as after
+//! rain, with standing water in its hollows.
 
 use engine_core::prelude::*;
 use engine_render::prelude::*;
@@ -273,6 +274,21 @@ fn world(variant: &str, size: UVec2) -> App {
         },
     ));
     // A full moon 52° up, as the game's 21:30 has it.
+    // After rain: the ground soaked, water standing in its hollows.
+    if variant.contains("wet") {
+        w.insert_resource(engine_world::SurfaceLayers {
+            grid: engine_world::Grid2::centered(
+                DVec2::new(0.0, 20.0),
+                128.0,
+                1.0,
+                engine_world::SurfaceCell {
+                    wetness: 1.0,
+                    puddle_m: 0.012,
+                    ..Default::default()
+                },
+            ),
+        });
+    }
     if !variant.contains("no_moon") {
         w.spawn((
             DirectionalLight {
