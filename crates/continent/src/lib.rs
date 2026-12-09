@@ -961,6 +961,31 @@ impl Continent {
             .fold(f64::INFINITY, f64::min)
     }
 
+    /// The nearest road at world X/Z within `margin_m` of its edge: the signed distance from
+    /// its center line (positive on its right, looking from its first point) and its half
+    /// width, meters. For the terrain to lay out wheel ruts and loose edges across the road.
+    pub fn track(&self, x: f64, z: f64, margin_m: f64) -> Option<(f64, f64)> {
+        let p = DVec2::new(x, z);
+        let mut best: Option<(f64, f64, f64)> = None;
+        for &(li, si) in self.road_index.near(p) {
+            let r = &self.roads[li as usize];
+            let (a, b) = (r.points[si as usize], r.points[si as usize + 1]);
+            let half = r.widths[si as usize] * 0.5;
+            if half <= 0.0 {
+                continue;
+            }
+            let (q, _) = closest_on_segment(p, a, b);
+            let d = q.distance(p);
+            if d > half + margin_m || best.is_some_and(|(bd, ..)| bd <= d) {
+                continue;
+            }
+            let way = (b - a).normalize_or_zero();
+            let side = if way.perp_dot(p - a) < 0.0 { 1.0 } else { -1.0 };
+            best = Some((d, d * side, half));
+        }
+        best.map(|(_, across, half)| (across, half))
+    }
+
     /// The kind of country at world X/Z (`engine_world::BiomeMap`), `None` at sea. Regions'
     /// borders interleave over about a kilometer and their seasons ease into each other over
     /// a few.

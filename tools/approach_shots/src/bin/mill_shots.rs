@@ -21,7 +21,8 @@ use engine_render::capture_now;
 use engine_render::prelude::*;
 use engine_render::{MaterialPreset, MeshRenderer, RenderDisabled, Shape, StandardMaterial};
 use engine_terrain::{
-    FlatPad, OverlayLandmarks, OverlayPaint, OverlayWater, PlanetTerrain, TerrainPlugin,
+    FlatPad, OverlayLandmarks, OverlayPaint, OverlayTrack, OverlayWater, PlanetTerrain,
+    TerrainPlugin,
 };
 use engine_world::{SimulationFocus, WeatherState};
 
@@ -228,7 +229,7 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
         heading_deg: 180.0,
         ..FlatPad::default()
     };
-    let (c1, c2, c3, c4) = (c.clone(), c.clone(), c.clone(), c.clone());
+    let (c1, c2, c3, c4, c5) = (c.clone(), c.clone(), c.clone(), c.clone(), c.clone());
     let planet = PlanetTerrain::earthlike(7)
         .with_radius(RADIUS)
         .with_pad(pad)
@@ -250,6 +251,13 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
                 level: world_y(&c3, w.level_m, x, z),
                 reach: w.reach,
                 flow: w.flow,
+            })
+        })
+        .with_overlay_tracks(move |x, z| {
+            let (across, half) = c5.track(x, z, 3.0)?;
+            Some(OverlayTrack {
+                across_m: across as f32,
+                half_width_m: half as f32,
             })
         });
     let tf = planet.home_transform(pad);
@@ -401,6 +409,7 @@ fn shoot(c: &Arc<Continent>, view: &View, size: (u32, u32), out: &Path) {
             .resource::<engine_core::diagnostics::Diagnostics>();
         let built = d.get("terrain.patches_built").unwrap_or(0.0);
         let pending = d.get("terrain.patches_building").unwrap_or(0.0)
+            + d.get("terrain.paint_map_baking").unwrap_or(0.0)
             + d.get("terrain.patches_missing").unwrap_or(0.0)
             + d.get("terrain.rock_builds").unwrap_or(0.0);
         if built == 0.0 && pending == 0.0 {
