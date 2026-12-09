@@ -43,6 +43,10 @@
     },
     { "id": "done", "complete": true, "set": { "owns_boat": true }, "position": [1680, 0] }
   ],
-  "rewards": { "xp": 70 },
+  "rewards": {
+    "xp": 70,
+    "deed": { "kind": "help", "to": "@fisherman", "text": "Found the letter in the empty boat" },
+    "stand_in": "the deed"
+  },
   "track": true
 }

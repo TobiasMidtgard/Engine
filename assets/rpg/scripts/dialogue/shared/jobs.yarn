@@ -1,10 +1,11 @@
 // The Valley's side jobs as topics: First Blood (the arena's trainer), Wolves at the Woodline
-// (the shepherd), The Boat on the Lake (the fisherman). STAND-IN LINES.
+// (the shepherd), The Boat on the Lake (the fisherman). None is offered by one who thinks ill
+// of the player (regard() below 0: standing.yarn's `NoWork` instead). STAND-IN LINES.
 #status:stand_in
 
 title: Bouts
 topic: I want to fight in the arena.
-when: quest_state("first_blood") == "inactive" and speaker_tag("trainer")
+when: quest_state("first_blood") == "inactive" and speaker_tag("trainer") and regard() >= 0
 ---
 _: Three bouts. Fists, then blades, then anything goes. First blood wins. #line:ab20ed07
 -> Sign me up. #line:7a20f3e9
@@ -25,7 +26,7 @@ _: So it is. Five marks, and I'll show you what you did wrong, free. #line:00bb6
 
 title: Woodline
 topic: You look worried.
-when: quest_state("wolves_at_the_woodline") == "inactive" and speaker_tag("shepherd")
+when: quest_state("wolves_at_the_woodline") == "inactive" and speaker_tag("shepherd") and regard() >= 0
 ---
 _: Wolves took two of mine at the woodline. Wolves don't come this low for nothing. #line:c7568f7d
 -> I'll see to them. #line:2184a4bd
@@ -50,7 +51,7 @@ when: quest_stage("wolves_at_the_woodline") == "report" and speaker_tag("shepher
 
 title: Boat
 topic: Whose boat is that on the beach?
-when: quest_state("boat_on_the_lake") == "inactive" and speaker_tag("fisherman")
+when: quest_state("boat_on_the_lake") == "inactive" and speaker_tag("fisherman") and regard() >= 0
 ---
 _: Comes ashore every morning, dry as a bone, nobody in it. #line:ac8a597d
 _: Belonged to a man who went to the Gilded Ascent a year back. Never wrote. #line:5bbdc0d7

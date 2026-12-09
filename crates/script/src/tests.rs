@@ -14518,3 +14518,551 @@ fn the_dead_are_mourned_and_buried_the_morning_after_beside_the_shrine() {
         "{lines:?}"
     );
 }
+
+// ------------------------------------------------- what the town thinks of you (standing.rs)
+
+/// The RPG faked for the reward tests: each call it is asked, and what it gives back (a
+/// standing call the standing now; the Brass Circuit takes no members).
+type Calls = Arc<std::sync::Mutex<Vec<(String, Value)>>>;
+
+fn rpg_rewards(app: &mut App) -> Calls {
+    let calls: Calls = Default::default();
+    for api in [
+        "rpg.grant_xp",
+        "rpg.give",
+        "rpg.deed",
+        "rpg.standing",
+        "rpg.join",
+    ] {
+        let calls = calls.clone();
+        app.register_api(api, "test", "{}", move |_, args| {
+            calls.lock().unwrap().push((api.to_string(), args.clone()));
+            Ok(match api {
+                "rpg.standing" => json!({"key": args["key"], "points": 15, "tier": "Known"}),
+                "rpg.join" if args["faction"] == "brass_circuit" => {
+                    json!({"ok": false, "why": "The Brass Circuit takes no members"})
+                }
+                _ => json!({"ok": true}),
+            })
+        });
+    }
+    calls
+}
+
+const CELLAR_QUEST: &str = r#"{
+  "id": "cellar",
+  "title": "The Cellar",
+  "roles": [{ "id": "keeper", "tag": "innkeeper", "optional": true }],
+  "start": "down",
+  "stages": [
+    {
+      "id": "down",
+      "do": [{ "reward": { "standing": { "the Valley": 2 } } }],
+      "objectives": [{ "text": "Go down", "done_when": "$down" }],
+      "next": [{ "to": "fled", "when": "$ran" }, { "to": "done", "when": "$down" }]
+    },
+    { "id": "done", "complete": true },
+    { "id": "fled", "fail": true, "rewards": { "deed": { "kind": "trespass", "to": "@keeper" } } }
+  ],
+  "rewards": {
+    "xp": 50, "chits": 10, "items": { "rope": 2 },
+    "deed": { "kind": "help", "to": "@keeper", "text": "Cleared the cellar" },
+    "standing": { "thieves_guild": 5 },
+    "join": "thieves_guild"
+  }
+}"#;
+
+/// A quest pays what it promises when it ends (Round 48): its `rewards` (experience, chits,
+/// items, a good deed for the one it was done for, standing, a guild), once; a stage's
+/// `reward` step pays as the stage starts; an ending stage's own rewards replace the quest's,
+/// and a quest failed pays only those. What was paid is kept on the run (and saved) and told
+/// as `rewarded`. A part the RPG refuses says why, and `<<reward>>` pays from a conversation.
+#[test]
+fn a_quest_pays_its_rewards_once_when_it_ends() {
+    let folder = Folder::new();
+    folder.write("quests/cellar.quest", CELLAR_QUEST);
+    folder.write(
+        "dialogue/guild.yarn",
+        "title: Start\n---\nAda: The Circuit, then?\n<<reward join brass_circuit>>\n\
+         <<if ok()>>\nAda: Welcome.\n<<else>>\nAda: {why()}\n<<endif>>\n===\n",
+    );
+    let mut app = app_in(&folder.0);
+    let calls = rpg_rewards(&mut app);
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    app.world.spawn((
+        Name::new("Ada"),
+        Transform::from_xyz(3.0, 0.0, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+    ));
+    app.update_n(2);
+    console(&mut app, "startquest cellar");
+    app.update_n(3);
+    // The first stage's own step.
+    assert_eq!(
+        calls_of(&calls, "rpg.standing"),
+        vec![json!({"key": "the Valley", "add": 2.0})]
+    );
+    assert_eq!(
+        quest(&mut app, "cellar")["paid"],
+        json!(["+2 standing with the Valley (now Known)"])
+    );
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"down": true}}),
+    )
+    .unwrap();
+    app.update_n(5);
+    let q = quest(&mut app, "cellar");
+    assert_eq!(q["state"], "completed", "{q}");
+    assert_eq!(
+        q["paid"],
+        json!([
+            "+2 standing with the Valley (now Known)",
+            "50 xp",
+            "10 chits",
+            "rope \u{d7}2",
+            "a deed: help, for Ada",
+            "+5 standing with thieves_guild (now Known)",
+            "joined thieves_guild"
+        ]),
+        "{q}"
+    );
+    assert_eq!(
+        calls_of(&calls, "rpg.grant_xp"),
+        vec![json!({"amount": 50, "why": "The Cellar"})]
+    );
+    assert_eq!(
+        calls_of(&calls, "rpg.give"),
+        vec![
+            json!({"item": "chit", "count": 10}),
+            json!({"item": "rope", "count": 2})
+        ]
+    );
+    assert_eq!(
+        calls_of(&calls, "rpg.deed"),
+        vec![json!({"kind": "help", "to": "Ada", "text": "Cleared the cellar"})]
+    );
+    assert_eq!(
+        calls_of(&calls, "rpg.join"),
+        vec![json!({"faction": "thieves_guild"})]
+    );
+    let told = happened(&app, "rewarded");
+    assert_eq!(told.len(), 2, "the stage's step and the ending");
+    assert_eq!(told[1].target, "cellar");
+    assert!(told[1].item.contains("50 xp"), "{}", told[1].item);
+    // Paid once: more frames, a save and a load pay nothing again.
+    let n = calls.lock().unwrap().len();
+    app.update_n(10);
+    let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+    call_api(&mut app.world, "story.load", json!({"state": saved})).unwrap();
+    app.update_n(10);
+    assert_eq!(calls.lock().unwrap().len(), n);
+    assert_eq!(
+        quest(&mut app, "cellar")["paid"].as_array().unwrap().len(),
+        7
+    );
+
+    // Failed: only the fail stage's own (a trespass on Ada), not the quest's.
+    console(&mut app, "resetquest cellar");
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"ran": true, "down": null}}),
+    )
+    .unwrap();
+    calls.lock().unwrap().clear();
+    console(&mut app, "startquest cellar");
+    app.update_n(6);
+    let q = quest(&mut app, "cellar");
+    assert_eq!(q["state"], "failed", "{q}");
+    assert_eq!(
+        calls_of(&calls, "rpg.deed"),
+        vec![json!({"kind": "trespass", "to": "Ada"})]
+    );
+    assert!(calls_of(&calls, "rpg.grant_xp").is_empty());
+    assert_eq!(
+        q["paid"],
+        json!([
+            "+2 standing with the Valley (now Known)",
+            "a deed: trespass, for Ada"
+        ])
+    );
+
+    // From a conversation: a part refused says why.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/guild.yarn", "node": "Start", "owner": "Ada"}),
+    )
+    .unwrap();
+    assert_eq!(
+        lines_until_done(&mut app, 60),
+        vec![
+            "The Circuit, then?",
+            "joined brass_circuit (not paid: The Brass Circuit takes no members)"
+        ]
+    );
+}
+
+/// A test town where people think of the player as the RPG's reputation would have them:
+/// standing.yarn, talk.yarn and jobs.yarn, a shepherd, and the watchman a watchman by tag.
+fn regard_town() -> (LawTown, Entity) {
+    let mut t = law_town(100);
+    for f in ["standing", "talk", "jobs"] {
+        let src = match f {
+            "standing" => include_str!("../../../assets/rpg/scripts/dialogue/shared/standing.yarn"),
+            "talk" => include_str!("../../../assets/rpg/scripts/dialogue/shared/talk.yarn"),
+            _ => include_str!("../../../assets/rpg/scripts/dialogue/shared/jobs.yarn"),
+        };
+        t._folder.write(&format!("dialogue/shared/{f}.yarn"), src);
+    }
+    t._folder.write(
+        "dialogue/ask.yarn",
+        "title: Ask\n---\n_: Yes?\n-> Lend me a hand. #check:persuade:8\n    _: Fine.\n===\n",
+    );
+    let guard = t.guard;
+    t.app
+        .world
+        .entity_mut(guard)
+        .insert(crate::quest_world::Talk {
+            tags: vec!["watch".into()],
+            ..Default::default()
+        });
+    let shepherd = t
+        .app
+        .world
+        .spawn((
+            Name::new("Shepherd"),
+            Transform::from_xyz(1.0, 0.0, 2.0),
+            crate::quest_world::Talk {
+                tags: vec!["shepherd".into()],
+                ..Default::default()
+            },
+        ))
+        .id();
+    t.app.update_n(2);
+    (t, shepherd)
+}
+
+fn think(app: &mut App, who: Entity, of: Entity, tier: engine_world::RegardTier, fears: bool) {
+    let value = match tier.index() {
+        -2 => -60,
+        -1 => -24,
+        0 => 0,
+        1 => 15,
+        2 => 40,
+        3 => 70,
+        _ => 95,
+    };
+    app.world.entity_mut(who).insert(engine_world::Regard {
+        of,
+        value,
+        tier,
+        fears,
+    });
+}
+
+/// The greeting someone gives the player (talk.yarn's Talk: the best Greeting, then topics).
+fn greeting(app: &mut App, owner: &str) -> (String, Vec<String>) {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/talk.yarn", "node": "Talk", "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..120 {
+        app.update_n(1);
+        let now = story_now(app);
+        if now.is_null() || now["waiting"] == "options" {
+            break;
+        }
+    }
+    let lines = said(app);
+    let topics = story_now(app)["options"]
+        .as_array()
+        .map(|o| {
+            o.iter()
+                .map(|x| x.as_str().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    // Goodbye, so the next talk starts clean.
+    if !story_now(app).is_null() {
+        let n = story_now(app)["options"].as_array().map_or(1, Vec::len);
+        call_api(&mut app.world, "story.choose", json!({"index": n})).unwrap();
+        app.update_n(3);
+    }
+    (lines.first().cloned().unwrap_or_default(), topics)
+}
+
+/// People greet the player by what they think of them (the RPG's Regard, Round 48): a stranger
+/// plainly, the distrusted and hated curtly, the watch with a warning, the respected and above
+/// warmly, and one who knows they killed sends them off. Jobs aren't offered by one who thinks
+/// ill of them; a skill check counts the regard; a watchman who respects them lets a small
+/// matter go on their word.
+#[test]
+fn people_greet_and_deal_with_the_player_by_what_they_think_of_them() {
+    use engine_world::RegardTier as T;
+    let (
+        LawTown {
+            mut app,
+            player,
+            guard,
+            merchant,
+            _folder: _keep,
+            ..
+        },
+        shepherd,
+    ) = regard_town();
+    // By day (the night's own greeting is as specific as the cold ones).
+    night_at(&mut app, 10.0);
+    let plain = [
+        "Morning.",
+        "You're Ostrow's hand, aren't you?",
+        "Something you need?",
+    ];
+    let (first, _) = greeting(&mut app, "Merchant Ilse");
+    assert!(plain.contains(&first.as_str()), "a stranger: {first}");
+    for (tier, fears, want) in [
+        (
+            T::Distrusted,
+            false,
+            &["What do you want?", "Make it quick. I've work."][..],
+        ),
+        (
+            T::Hated,
+            false,
+            &[
+                "You. Say what you want and get out of my sight.",
+                "I know what you are. Be quick about it.",
+            ][..],
+        ),
+        (
+            T::Unknown,
+            true,
+            &[
+                "Stay back! I've done nothing to you!",
+                "Don't. Please. Just go.",
+            ][..],
+        ),
+        (
+            T::Respected,
+            false,
+            &["Good to see you.", "Ah, it's you. What can I do for you?"][..],
+        ),
+        (
+            T::Honoured,
+            false,
+            &[
+                "Well met! It's good to have you back.",
+                "There's a face I'm glad of. What do you need?",
+            ][..],
+        ),
+        (
+            T::Revered,
+            false,
+            &["Well met, friend! The Valley owes you, and I don't forget it."][..],
+        ),
+    ] {
+        think(&mut app, merchant, player, tier, fears);
+        let (first, topics) = greeting(&mut app, "Merchant Ilse");
+        assert!(want.contains(&first.as_str()), "{tier:?}: {first}");
+        if fears {
+            assert!(topics.is_empty(), "sent off: {topics:?}");
+        }
+        if tier.ill() {
+            assert!(
+                topics.contains(&"What would it take to set things right between us?".into()),
+                "{topics:?}"
+            );
+        }
+    }
+    // One who thinks of someone else: not them.
+    think(&mut app, merchant, shepherd, T::Hated, false);
+    let (first, _) = greeting(&mut app, "Merchant Ilse");
+    assert!(plain.contains(&first.as_str()), "{first}");
+
+    // The watch.
+    think(&mut app, guard, player, T::Distrusted, false);
+    let (first, _) = greeting(&mut app, "Watchman Aldo");
+    assert_eq!(
+        first,
+        "I've my eye on you. Walk on, and keep your hands to yourself."
+    );
+
+    // Work: not for one they think ill of.
+    let (_, topics) = greeting(&mut app, "Shepherd");
+    assert!(topics.contains(&"You look worried.".into()), "{topics:?}");
+    think(&mut app, shepherd, player, T::Distrusted, false);
+    let (first, topics) = greeting(&mut app, "Shepherd");
+    assert!(first == "What do you want?" || first.starts_with("Make it quick"));
+    assert!(!topics.contains(&"You look worried.".into()), "{topics:?}");
+    assert!(topics.contains(&"Any work going?".into()), "{topics:?}");
+
+    // A check counts it.
+    think(&mut app, merchant, player, T::Distrusted, false);
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/ask.yarn", "node": "Ask", "owner": "Merchant Ilse"}),
+    )
+    .unwrap();
+    options_shown(&mut app);
+    let checks = story_now(&mut app)["checks"].clone();
+    assert_eq!(
+        checks[0]["bonuses"],
+        json!([[-1.0, "Merchant Ilse distrusts you"]]),
+        "{checks}"
+    );
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": 1, "pass": true}),
+    )
+    .unwrap();
+    app.update_n(5);
+
+    // A watchman who thinks well of them lets a trespass go on their word.
+    think(&mut app, guard, player, T::Respected, false);
+    tell(&mut app, "hue", player, Some(guard), "trespass", "market");
+    tell(
+        &mut app,
+        "accost",
+        player,
+        Some(guard),
+        "trespass",
+        "market",
+    );
+    let options = options_shown(&mut app);
+    assert_eq!(options[2], "You know me, Watchman Aldo.", "{options:?}");
+    call_api(&mut app.world, "story.choose", json!({"index": 3})).unwrap();
+    app.update_n(20);
+    let l = law(&mut app);
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], 0, "{l}");
+    assert_eq!(l["regions"]["Brookfield"]["history"][0]["how"], "let off");
+    assert!(
+        said(&mut app).contains(
+            &"I do. That's the only reason you're walking away. Give it back and go.".into()
+        ),
+        "{:?}",
+        said(&mut app)
+    );
+}
+
+/// The Tangle (Round 48): one of the thieves' guild is known to the fence at once ("The Tangle
+/// sent me"), and from its second rank she takes their hot goods too; a fence who trusts a
+/// thief can put a word in (`<<reward join thieves_guild>>`). Goods given back asking nothing
+/// are a good deed the owner knows of.
+#[test]
+fn the_tangle_opens_the_fence_and_goods_given_back_are_a_good_deed() {
+    let (
+        LawTown {
+            mut app,
+            _folder: _keep,
+            ..
+        },
+        _imke,
+        _bertil,
+        sheet,
+    ) = fence_town(json!([]));
+    let calls = rpg_rewards(&mut app);
+    // Not of the Tangle: no such word.
+    talk_to(&mut app, "FenceAsk", "Imke Dunmore");
+    let options = options_shown(&mut app);
+    assert!(
+        !options.iter().any(|o| o.starts_with("The Tangle")),
+        "{options:?}"
+    );
+    call_api(&mut app.world, "story.stop", json!({})).ok();
+    app.update_n(3);
+    // An Outside Hand: known at once, but not trusted with hot goods yet.
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"rank_thieves_guild": 1}}),
+    )
+    .unwrap();
+    talk_to(&mut app, "FenceAsk", "Imke Dunmore");
+    let options = options_shown(&mut app);
+    let k = options
+        .iter()
+        .position(|o| o == "The Tangle sent me.")
+        .unwrap_or_else(|| panic!("{options:?}"));
+    call_api(&mut app.world, "story.choose", json!({"index": k + 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert!(
+        lines.contains(&"Did it now. Then you're one of ours, and I'll not ask again.".into()),
+        "{lines:?}"
+    );
+    let l = law(&mut app);
+    assert_eq!(l["fences"][0]["known"], true, "{l}");
+    let trusted = |app: &mut App| {
+        let o = crate::story::named(&mut app.world, "Imke Dunmore");
+        crate::bounty::info(&mut app.world, "fence_trusted", o)
+    };
+    assert_eq!(trusted(&mut app), json!(false));
+    // A Thread: trusted.
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"rank_thieves_guild": 2}}),
+    )
+    .unwrap();
+    assert_eq!(trusted(&mut app), json!(true));
+
+    // Not of the Tangle, but trusted: she puts a word in.
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"rank_thieves_guild": null}}),
+    )
+    .unwrap();
+    app.world
+        .resource_mut::<crate::bounty::Law>()
+        .fences
+        .entry("Imke Dunmore".into())
+        .or_default()
+        .worth = crate::bounty::fence::TRUSTED;
+    talk_to(&mut app, "TangleAsk", "Imke Dunmore");
+    let options = options_shown(&mut app);
+    assert_eq!(options, vec!["Put the word in.", "Not for me."]);
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "Done. You're an Outside Hand now. Don't make me sorry for it."
+    );
+    assert_eq!(
+        calls_of(&calls, "rpg.join"),
+        vec![json!({"faction": "thieves_guild"})]
+    );
+
+    // Old Bertil's pot given back, asking nothing: a good deed he knows of.
+    sheet.lock().unwrap()["belongings"]["stacks"] = json!([
+        {"item": "copper_pot", "name": "Copper pot", "count": 1, "value_chits": 40,
+         "stolen_from": "Old Bertil"}
+    ]);
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/fence.yarn", "node": "GiveBack", "owner": "Old Bertil"}),
+    )
+    .unwrap();
+    let options = options_shown(&mut app);
+    assert!(options[1].starts_with("In the wrong hands"), "{options:?}");
+    call_api(&mut app.world, "story.choose", json!({"index": 2})).unwrap();
+    lines_until_done(&mut app, 120);
+    let deeds = calls_of(&calls, "rpg.deed");
+    assert_eq!(deeds.len(), 1, "{deeds:?}");
+    assert_eq!(deeds[0]["kind"], "gift");
+    assert_eq!(deeds[0]["to"], "Old Bertil");
+    assert_eq!(deeds[0]["known_by"], 1);
+}

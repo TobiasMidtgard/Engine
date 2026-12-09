@@ -250,7 +250,7 @@ pub(super) fn info(world: &mut World, what: &str, owner: Option<Entity>) -> Json
         .unwrap_or_default();
     match what {
         "fence_known" => json!(fence.known),
-        "fence_trusted" => json!(fence.trusted()),
+        "fence_trusted" => json!(fence.trusted() || guild_trusted(world)),
         "fence_wary" => json!(fence.wary_until > game_hours(world)),
         "fence_worth" => json!(fence.worth),
         "hot" | "hot_days" => {
@@ -343,7 +343,8 @@ fn open(world: &mut World, e: Entity, name: &str) -> Json {
         .resource::<Law>()
         .fences
         .get(name)
-        .is_some_and(Fence::trusted);
+        .is_some_and(Fence::trusted)
+        || guild_trusted(world);
     let hot = hot(world, &region);
     if !hot.is_empty() && !trusted {
         let goods = hot
@@ -421,6 +422,26 @@ fn close(world: &mut World) -> Json {
     json!({"ok": true, "fenced": fenced, "trusted": now_trusted, "newly_trusted": now_trusted && !was})
 }
 
+/// The thieves' guild the RPG keeps ranks of (the Tangle, `assets/records/rpg/factions.json`),
+/// and the rank (1 the first) from which a fence takes hot goods from one of its own: the
+/// Tangle's Thread, a rank above an Outside Hand (Oblivion's fences serve the guild by rank).
+pub const GUILD: &str = "thieves_guild";
+pub const GUILD_TRUSTED_RANK: i64 = 2;
+
+/// The player's rank in the thieves' guild (the RPG's `rank_thieves_guild` fact; 0 not a
+/// member).
+pub fn guild_rank(world: &World) -> i64 {
+    world
+        .get_resource::<crate::story::StoryFacts>()
+        .and_then(|f| f.get(&format!("rank_{GUILD}")).and_then(Json::as_f64))
+        .map_or(0, |r| r as i64)
+}
+
+/// A fence trusts one of the guild's who has risen far enough in it.
+fn guild_trusted(world: &World) -> bool {
+    guild_rank(world) >= GUILD_TRUSTED_RANK
+}
+
 /// Gives `owner` back what was stolen from them; a reward if asked.
 fn give_back(world: &mut World, owner: Entity, name: &str, reward: bool) -> Json {
     let goods = returnable(world, owner);
@@ -477,5 +498,15 @@ fn give_back(world: &mut World, owner: Entity, name: &str, reward: bool) -> Json
             }
         ));
     }
-    json!({"ok": true, "goods": what, "reward": pay, "dropped": dropped})
+    // Asking nothing is a good deed the owner knows of (the RPG's reputation, Round 48).
+    let deed = pay == 0
+        && has_api(world, "rpg.deed")
+        && call_api(
+            world,
+            "rpg.deed",
+            json!({"kind": "gift", "to": name, "known_by": 1,
+                   "text": format!("Gave {what} back to {name}, asking nothing")}),
+        )
+        .is_ok();
+    json!({"ok": true, "goods": what, "reward": pay, "dropped": dropped, "deed": deed})
 }

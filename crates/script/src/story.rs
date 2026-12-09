@@ -1904,6 +1904,10 @@ pub struct StageDef {
     /// wait to an hour, start a quest. See [`crate::quest_do`].
     #[serde(rename = "do", skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<Json>,
+    /// What ending the quest here pays, instead of the quest's `rewards` (a fail stage pays
+    /// only these): see [`crate::standing`].
+    #[serde(skip_serializing_if = "Json::is_null")]
+    pub rewards: Json,
     /// Where the editor draws its card, `[x, y]`.
     pub position: Option<(f32, f32)>,
 }
@@ -2072,6 +2076,8 @@ pub struct QuestRun {
     pub ended_at: Option<f64>,
     /// How its earlier runs ended (completed or failed), oldest first.
     pub history: Vec<String>,
+    /// What its rewards paid, in words ([`crate::standing`]).
+    pub paid: Vec<String>,
     /// The last error evaluating its conditions.
     #[serde(skip)]
     pub error: Option<String>,
@@ -2433,6 +2439,8 @@ impl QuestBook {
         if !failed && !def.staged() {
             run.done = vec![true; def.objectives.len()];
         }
+        // The stage it ended in: its own rewards, else the quest's (when it was done).
+        let end = run.passed.last().cloned().unwrap_or_default();
         run.passed.append(&mut run.active);
         run.ended_at = Some(self.hours);
         run.history.push(run.state.name().to_string());
@@ -2447,6 +2455,22 @@ impl QuestBook {
         ev.target = id.to_string();
         ev.at = self.hours;
         self.events_out.push(ev);
+        // Paid as the stages' steps are done (the planner pays nothing).
+        let own = def
+            .stage_list()
+            .iter()
+            .find(|s| s.id == end)
+            .map(|s| s.rewards.clone())
+            .filter(|r| !r.is_null());
+        let rewards = match own {
+            Some(r) => Some(r),
+            None if !failed && !def.rewards.is_null() => Some(def.rewards.clone()),
+            None => None,
+        };
+        if let Some(r) = rewards {
+            self.actions
+                .push((id.to_string(), end, vec![json!({ "reward": r })]));
+        }
         self.mirror.push((
             "quest.complete".into(),
             json!({ "id": id, "failed": failed }),
@@ -3768,6 +3792,11 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     }
                     // The law (bounty.rs): story_info("law", owner, "bounty").
                     "law" => crate::bounty::info(w, b.as_deref().unwrap_or_default(), ent),
+                    // What someone thinks of the player (standing.rs): story_info("regard",
+                    // owner or name, "tier").
+                    "regard" => {
+                        crate::standing::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     _ => Json::Null,
                 })
             })?;
@@ -4521,6 +4550,9 @@ pub(crate) fn describe_quests(world: &World) -> Json {
                 "pool": d.pool,
                 "start_on": d.start_on.as_ref().map(|e| json!({"event": e.event, "when": e.when})),
                 "repeat_hours": d.repeat.as_ref().map(|r| r.after_hours),
+                // What it promises and what it paid (standing.rs).
+                "rewards": d.rewards,
+                "paid": run.paid,
             });
             if d.staged() {
                 q["stages"] = d
@@ -4538,6 +4570,7 @@ pub(crate) fn describe_quests(world: &World) -> Json {
                             "complete": st.complete,
                             "fail": st.fail,
                             "cutscene": st.cutscene,
+                            "rewards": st.rewards,
                             "position": st.position.map(|(x, y)| [x, y]),
                         })
                     })

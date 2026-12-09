@@ -52,6 +52,10 @@
     },
     { "id": "done", "complete": true, "position": [2100, 200] }
   ],
-  "rewards": { "xp": 90 },
+  "rewards": {
+    "xp": 90,
+    "deed": { "kind": "defend", "to": "@shepherd", "text": "Saw off what was taking the shepherd's sheep" },
+    "stand_in": "the deed"
+  },
   "track": true
 }

@@ -1,0 +1,86 @@
+// What the town thinks of you (standing.rs, Round 48). The game's reputation rules give each
+// person a regard for the player (engine_world's Regard, which engine_rpg writes from what they
+// saw, were told and heard said of you): regard() of the speaker, -2 hated, -1 distrusted, 0
+// unknown, 1 known, 2 respected, 3 honoured, 4 revered; regard_word() its name, regard_of("Name")
+// someone else's, fears_me() whether they know the player killed someone. NPC AI's villagers
+// act on the same regard as you pass (hailing the honoured, keeping clear of the distrusted, the
+// watch following you); these are the words when you speak to them. The most specific greeting
+// wins (the one whose when: tests the most), so the cold ones outrank the plain ones in
+// talk.yarn, and a household in mourning (dead.yarn) outranks them all.
+// `NoWork`: the Valley's jobs (jobs.yarn) aren't offered to one they think ill of; `Amends` says
+// what it would take. STAND-IN LINES.
+#status:stand_in
+
+title: Greeting
+when: fears_me() and not speaker_is_watch() and not mourning()
+---
+=> _: Stay back! I've done nothing to you! #line:ca1d7157
+=> _: Don't. Please. Just go. #line:0fb3eff7
+<<stop>>
+===
+
+title: Greeting
+when: regard() <= -2 and not fears_me() and not speaker_is_watch() and not mourning()
+---
+=> _: You. Say what you want and get out of my sight. #line:f40b7a06
+=> _: I know what you are. Be quick about it. #line:d8e05779
+===
+
+title: Greeting
+when: regard() == -1 and not fears_me() and not speaker_is_watch() and not mourning()
+---
+=> _: What do you want? #line:d5e33ae1
+=> _: Make it quick. I've work. #line:c1961cff
+===
+
+title: Greeting
+when: regard() < 0 and speaker_is_watch() and not fears_me() and not mourning()
+---
+_: I've my eye on you. Walk on, and keep your hands to yourself. #line:2721bc41
+===
+
+title: Greeting
+when: regard() == 2
+---
+=> _: Good to see you. #line:f8601f70
+=> _: Ah, it's you. What can I do for you? #line:8a866d64
+===
+
+title: Greeting
+when: regard() == 3
+---
+=> _: Well met! It's good to have you back. #line:fb35f3e4
+=> _: There's a face I'm glad of. What do you need? #line:4ccfccc7
+===
+
+title: Greeting
+when: regard() >= 4
+---
+_: Well met, friend! The Valley owes you, and I don't forget it. #line:6ba22f2f
+===
+
+title: Greeting
+when: regard() >= 3 and speaker_has("Merchant")
+---
+_: For you, my best prices. Don't tell the others. #line:e4738bb5
+===
+
+title: NoWork
+topic: Any work going?
+when: regard() < 0 and (speaker_tag("trainer") or speaker_tag("shepherd") or speaker_tag("fisherman"))
+---
+_: Not for you. Not after what I've heard. #line:ee723925
+===
+
+title: Amends
+topic: What would it take to set things right between us?
+when: regard() < 0 and not fears_me() and not speaker_is_watch()
+---
+<<if returnable() != "">>
+    _: You could start by giving back what's mine. #line:a15e566c
+<<elseif bounty() > 0>>
+    _: Pay the watch what you owe. Then we'll see. #line:ab50d13f
+<<else>>
+    _: Time. And deeds, not words. #line:661ca42c
+<<endif>>
+===

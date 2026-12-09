@@ -36,6 +36,8 @@
 //!   (or a line saying what was missed) goes to the log, and the quest goes on.
 //! * `scene` starts a scene: a conversation said in the world (see `dialogue.scene`).
 //! * `give` (`count`) gives the player an item (`rpg.give`).
+//! * `reward` pays as a quest's `rewards` are paid (xp, chits, items, deeds, standing, guild
+//!   ranks, a pardon: [`crate::standing`]); the quest's own are paid this way as it ends.
 //! * `wait_until` passes game time to the next time it is that hour.
 //! * `move` puts someone (or `"player"`) at a place, `event` sends a story event, `start`
 //!   starts a quest.
@@ -417,6 +419,22 @@ fn act(
         return crate::story::start_quest(world, id, None);
     }
     if planning {
+        return Ok(());
+    }
+    if let Some(r) = a.get("reward") {
+        // What a quest pays (standing.rs): as it ends, or a stage's own step.
+        let paid = crate::standing::pay_and_keep(world, quest, r);
+        note(
+            world,
+            format!(
+                "{quest}, stage {stage}: paid {}",
+                if paid.is_empty() {
+                    "nothing".to_string()
+                } else {
+                    paid.join(", ")
+                }
+            ),
+        );
         return Ok(());
     }
     if let Some(ev) = a.get("event") {

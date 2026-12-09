@@ -31,9 +31,25 @@ use crate::story::{
 
 /// The facts engine_rpg's `rpg.facts` gives (a `*` ends a prefix), for a check made without
 /// the game running: what `story.loose_ends` uses when `rpg.facts` isn't there.
-pub const GAME_FACTS: [&str; 13] = [
-    "attr_*", "skill_*", "perk_*", "has_*", "level", "origin", "keepsake", "being", "rested",
-    "chits", "marks", "health", "carry_kg",
+pub const GAME_FACTS: [&str; 18] = [
+    "attr_*",
+    "skill_*",
+    "perk_*",
+    "has_*",
+    "level",
+    "origin",
+    "keepsake",
+    "being",
+    "rested",
+    "chits",
+    "marks",
+    "health",
+    "carry_kg",
+    "fame",
+    "infamy",
+    "standing_*",
+    "tier_*",
+    "rank_*",
 ];
 
 /// One loose end.

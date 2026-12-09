@@ -377,6 +377,7 @@ mod runtime;
 pub mod scenes;
 pub mod sneak;
 pub mod spots;
+pub mod standing;
 pub mod state_board;
 pub mod states;
 pub mod story;
@@ -717,6 +718,7 @@ impl Plugin for ScriptPlugin {
         mods::register(app);
         loose_ends::register(app);
         bounty::register(app);
+        standing::register(app);
     }
 }
 

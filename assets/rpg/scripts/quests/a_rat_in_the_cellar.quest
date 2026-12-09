@@ -196,6 +196,10 @@
     { "id": "done", "complete": true, "position": [4200, 400] }
   ],
   "on_done": { "known_in_valley": true },
-  "rewards": { "xp": 150 },
+  "rewards": {
+    "xp": 150,
+    "deed": { "kind": "help", "to": "@innkeeper", "text": "Saw to the rat in the inn's cellar" },
+    "stand_in": "the deed"
+  },
   "track": true
 }

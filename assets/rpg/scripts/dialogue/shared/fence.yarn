@@ -11,7 +11,13 @@
 // and <<fence_close>> ends it.
 // `GiveBack`: anyone the player carries stolen goods of (returnable(); not offered to one who
 // saw it taken) can have them back, for a reward (return_reward(), a quarter of their worth,
-// <<return_goods "reward">>) or for nothing (<<return_goods>>). Jonathan Wild's trade.
+// <<return_goods "reward">>) or for nothing (<<return_goods>>, a good deed the owner knows of).
+// Jonathan Wild's trade.
+// The Tangle (Round 48): $rank_thieves_guild is the player's rank in the thieves' guild (the
+// RPG's; 1 an Outside Hand). One of the Tangle is known to her at once, and from its second rank
+// (a Thread) she takes their hot goods too. `TangleAsk`: once she knows and trusts them, she can
+// put a word in, <<reward join thieves_guild>> (STAND-IN: the story hasn't said who brings a
+// thief into the Tangle).
 // STAND-IN LINES.
 #status:stand_in
 
@@ -22,6 +28,10 @@ when: (speaker_tag("fence") or speaker_tag("caravan_master")) and not fence_know
 _: Who told you that? #line:d28aaaa8
 -> A thief knows a fence the way a dog knows a butcher. <<if $skill_pickpocket >= 25>> #line:d5ac49a1
     _: Hm. You've the hands for it, I'll give you that. #line:18ad3734
+    <<fence_known>>
+    <<jump FenceTerms>>
+-> The Tangle sent me. <<if $rank_thieves_guild >= 1>> #line:1da17ce6
+    _: Did it now. Then you're one of ours, and I'll not ask again. #line:7d678c52
     <<fence_known>>
     <<jump FenceTerms>>
 -> Nobody. I've eyes. #check:persuade:8 #line:21a6bcd7
@@ -85,4 +95,22 @@ _: {returnable()}! That's mine. Where did you find it? #line:1fed988f
     <<return_goods>>
     _: There's not many would do that. Thank you. #line:255d4125
 -> Never mind. I'll hold on to it. #line:86a0decc
+===
+
+title: TangleAsk
+topic: Who do you answer to?
+when: (speaker_tag("fence") or speaker_tag("caravan_master")) and fence_known() and $rank_thieves_guild < 1
+---
+_: The Tangle. Not that you heard it from me. #line:78a2c149
+<<if fence_trusted()>>
+    _: You've been steady. If you've the stomach for it, I can put a word in. #line:e480f45b
+    -> Put the word in. #line:7da258be
+        <<reward join thieves_guild>>
+        <<if ok()>>
+            _: Done. You're an Outside Hand now. Don't make me sorry for it. #line:90050f94
+        <<else>>
+            _: {why()} #line:c069bc4f
+        <<endif>>
+    -> Not for me. #line:e6a1f7c2
+<<endif>>
 ===

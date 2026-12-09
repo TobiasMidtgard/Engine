@@ -131,7 +131,9 @@
     }
   ],
   "rewards": {
-    "xp": 60
+    "xp": 60,
+    "deed": { "kind": "defend", "to": "Ostrow", "text": "Stood with Ostrow against the wolves at dawn" },
+    "stand_in": "the deed"
   },
   "track": true
 }

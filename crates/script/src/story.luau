@@ -498,6 +498,23 @@ function Ops:call(name: string, ...: any): any
 		-- "watch" / "guard" talk tag).
 		local o = rawget(self, "owner")
 		return o ~= nil and story_info("law", o, "watch") == true
+	elseif name == "regard" or name == "regard_word" or name == "fears_me" then
+		-- What the speaker thinks of the player (Round 48, standing.rs; the game's reputation
+		-- rules write it): regard() -2 hated, -1 distrusted, 0 unknown, 1 known, 2 respected,
+		-- 3 honoured, 4 revered; regard_word() its name; fears_me() whether they know the
+		-- player killed someone.
+		local o = rawget(self, "owner")
+		local what = if name == "regard" then "tier" elseif name == "regard_word" then "word" else "fears"
+		local v = if o ~= nil then story_info("regard", o, what) else nil
+		if name == "regard" then
+			return tonumber(v) or 0
+		elseif name == "regard_word" then
+			return if v == nil then "Unknown" else text_of(v)
+		end
+		return v == true
+	elseif name == "regard_of" then
+		-- What someone else (by name) thinks of the player: regard_of("Maud").
+		return tonumber(story_info("regard", text_of((...)), "tier")) or 0
 	elseif FENCE_ASKS[name] ~= nil then
 		-- The fence (Round 46), of the speaker: fence_known() whether she knows them as one of
 		-- the trade, fence_trusted() whether she takes hot goods too, fence_wary() whether a
@@ -1169,6 +1186,13 @@ function Run:check_of(it: any): any
 		local r = tonumber(F[`regard_{fact_name(who)}`])
 		if r and r ~= 0 then
 			table.insert(bonuses, { n = r * scale, why = `{who}'s regard for you` })
+		else
+			-- What the game's reputation says they think of you (Round 48, standing.rs), as
+			-- Kingdom Come counts reputation in speech: "Maud distrusts you -1".
+			local t = tonumber(story_info("regard", who, "tier")) or 0
+			if t ~= 0 then
+				table.insert(bonuses, { n = t * scale, why = `{who} {text_of(story_info("regard", who, "words"))}` })
+			end
 		end
 	end
 	if st.luck then
@@ -1615,6 +1639,31 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	-- if one of it; else the nearest of them, as at the watch's stop).
 	pay_wergild = function(c): any
 		return c:service("story.law", { act = "pay_wergild", kin = c.owner and c.owner.name }, false)
+	end,
+	-- `<<reward join thieves_guild>>`, `<<reward promote thieves_guild>>`, `<<reward xp 20>>`,
+	-- `<<reward chits 10>>`, `<<reward item rope 2>>`, `<<reward standing "the Valley" 5>>`,
+	-- `<<reward deed help "Mended the fence">>` (for the speaker), `<<reward pardon>>` (Round 48,
+	-- standing.rs): paid as a quest's rewards are; ok() is false if a part wasn't paid.
+	reward = function(c, kind: any, a: any, b: any): any
+		local k = text_of(kind)
+		local args: { [string]: any } = {}
+		if k == "join" or k == "promote" then
+			args[k] = text_of(a)
+		elseif k == "pardon" then
+			args.pardon = if a == nil then true else text_of(a)
+		elseif k == "xp" or k == "chits" then
+			args[k] = tonumber(a) or 0
+		elseif k == "item" then
+			args.items = { [text_of(a)] = tonumber(b) or 1 }
+		elseif k == "standing" then
+			args.standing = { [text_of(a)] = tonumber(b) or 0 }
+		elseif k == "deed" then
+			args.deed = { kind = text_of(a), text = if b ~= nil then text_of(b) else nil, to = c.owner and c.owner.name }
+		else
+			warn_log(`<<reward {k}>>: no such reward (xp, chits, item, deed, standing, join, promote, pardon)`)
+			return nil
+		end
+		return c:service("story.reward", args, false)
 	end,
 	return_goods = function(c, how: any): any
 		return c:service(

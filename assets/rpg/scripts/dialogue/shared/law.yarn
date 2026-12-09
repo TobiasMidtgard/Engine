@@ -21,6 +21,9 @@
 // watch takes no coin for a life and nobody talks their way out of one: <<pay_wergild>> pays
 // the wergild, wergild() chits, to the slain's household before him (can_pay_wergild()), else
 // it's the longest the lockup has (dead.yarn has the household's side).
+// Regard (Round 48): a watchman who thinks well of the player (regard() of 2, respected, or
+// more) lets a small matter go on their word, once in a region, as Kingdom Come's guards go
+// easier on a good name; the persuade check counts his regard either way.
 // STAND-IN LINES.
 #status:stand_in
 
@@ -97,6 +100,9 @@ title: Choose
     <<endif>>
 -> I'll come quietly. ({jail_time()}) #line:c89b8003
     <<jump Lockup>>
+-> You know me, {speaker()}. <<if can_let_off() and regard() >= 2 and not visited("LetOff")>> #line:3f9c62d4
+    _: I do. That's the only reason you're walking away. Give it back and go. #line:b71e0a58
+    <<let_off>>
 -> It's a misunderstanding. Let me go, this once. <<if can_let_off() and not visited("LetOff")>> #check:persuade:10 #line:352b7585
     <<jump LetOff>>
 -> Run. #line:f1345504
