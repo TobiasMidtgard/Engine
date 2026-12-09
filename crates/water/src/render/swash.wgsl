@@ -48,6 +48,7 @@ struct Params {
 @group(0) @binding(20) var<storage, read_write> fronts: array<vec4<f32>>; // per cell, three (the third: how long the front has been breaking, s, as `front_find` leaves it, and as `front_spread` keeps it for the next frame); the first two: a front about to break as the cell finds it (`front_find`): (the white it left 1.3 and 1.9 m behind its crest 0..1, its height, its face's length in m, the white it left 0.45 and 0.9 m behind its crest), (the way it faces x, z; how far behind its foot the cell lies, m; how much it counts)
 @group(0) @binding(21) var out_e: texture_storage_2d<rgba16float, write>; // the same spread over the cells round each (`front_spread`), each times how much it counts, for the water shader
 @group(0) @binding(22) var out_f: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(23) var out_t: texture_storage_2d<rgba16float, write>; // a texel a square meter of the grid: 1 where a front is in it or just beside it (`front_tiles`)
 
 // Cells per side (256 to 1024 by the simulation quality: `crate::swash::cell_for`).
 fn gn() -> u32 {
@@ -1144,4 +1145,33 @@ fn front_spread(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_
     // The clock, kept for the next frame.
     let own = 3u * w.k + 2u;
     fronts[own].y = fronts[own].x;
+}
+
+// Which square meters of the grid hold a front, or have one within a quarter of a meter and
+// the cells `front_spread` spreads it over: the water shader draws its fine tiles (a meter
+// wide, `FINE_TILE_M` in water.wgsl) only there, and asks once a tile here, not nine times a
+// point of every tile.
+const FRONT_TILE_M: f32 = 1.0;
+@compute @workgroup_size(8, 8)
+fn front_tiles(@builtin(global_invocation_id) id: vec3<u32>) {
+    let cell = params.grid.y;
+    let n = i32(gn());
+    let at_tile = vec2<i32>(id.xy);
+    if (any(at_tile >= vec2<i32>(textureDimensions(out_t)))) { return; }
+    var live = 0.0;
+    if (f32(min(at_tile.x, at_tile.y)) * FRONT_TILE_M < f32(n) * cell) {
+        let margin = i32(ceil(0.25 * FRONT_TILE_M / cell)) + 3;
+        let lo = max(vec2<i32>(floor(vec2<f32>(at_tile) * FRONT_TILE_M / cell)) - margin, vec2<i32>(0));
+        let hi = min(vec2<i32>(ceil(vec2<f32>(at_tile + 1) * FRONT_TILE_M / cell)) + margin, vec2<i32>(n - 1));
+        for (var j = lo.y; j <= hi.y && live == 0.0; j++) {
+            for (var i = lo.x; i <= hi.x; i++) {
+                let k = at(i, j);
+                if ((u32(ground[k].w) & 1u) != 0u && fronts[3u * k + 1u].w > 0.0) {
+                    live = 1.0;
+                    break;
+                }
+            }
+        }
+    }
+    textureStore(out_t, at_tile, vec4<f32>(live, 0.0, 0.0, 0.0));
 }

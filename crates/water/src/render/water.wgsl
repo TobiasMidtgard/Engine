@@ -86,6 +86,7 @@ struct WaterUniform {
 @group(1) @binding(15) var swash_c: texture_2d<f32>;        // what breaking leaves: air under the surface, breaking now, sand stirred up, the wall's share
 @group(1) @binding(16) var swash_d: texture_2d<f32>;        // how the swash moves: velocity x, z (m/s), two waves closing on each other (m/s)
 @group(1) @binding(17) var swash_e: texture_2d<f32>;        // a front about to break or breaking (`front_find` in swash.wgsl): the trough's level ahead of it (m over the swash's datum), its height, its face's length (m), how long it has been breaking (s), each times `swash_f.w`
+@group(1) @binding(19) var swash_t: texture_2d<f32>;        // a texel a square meter of the swash's window: 1 where a front is in it or just beside it (`front_tiles` in swash.wgsl)
 @group(1) @binding(18) var swash_f: texture_2d<f32>;        // the way it faces (x, z) and how far behind its foot the place lies (m), each times w; w: how much of one is there
 @group(1) @binding(14) var trail_tex: texture_2d<f32>;       // foam and bubbles the ripple grid's wakes left, 4 times wider        // what its sand remembers: sheen, damp, mark, bed (m over the datum)
 
@@ -2781,7 +2782,7 @@ fn vs_body(@builtin(vertex_index) vid: u32, @builtin(instance_index) bi: u32) ->
 // it from more than a few strides off (its cross-section stretches the mesh to two or three
 // times its length round the tube and the lip), so the swash's window is also laid out in
 // tiles `FINE_TILE_M` wide of `FINE_N` steps a side, and those with a front in them
-// (`swash_f.w`) within `FINE_TO_M` of the eye are drawn over the rings, which dive under the
+// (`swash_t`) within `FINE_TO_M` of the eye are drawn over the rings, which dive under the
 // wave there (`curl_at`'s `under`). The rest fold away to nothing. An instance is a tile of
 // a body (`bi << 16 | tile`, row by row from the window's corner).
 const FINE_TILE_M: f32 = 1.0;
@@ -2800,15 +2801,23 @@ fn vs_fine(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) 
     let side = u32(ceil(water.g.swash.z / FINE_TILE_M));
     let at = vec2<f32>(f32(tile % side), f32(tile / side));
     let corner = water.g.swash.xy + at * FINE_TILE_M;
-    var live = false;
-    if (water.g.swash.w > 1.5 && length(corner + vec2<f32>(0.5 * FINE_TILE_M)) < FINE_TO_M) {
-        // A front in it or within a quarter of a tile of it.
-        for (var k = 0; k < 9; k++) {
-            let p = (at + vec2<f32>(f32(k % 3), f32(k / 3)) * 0.75 - 0.25) * FINE_TILE_M / water.g.swash.z;
-            if (textureSampleLevel(swash_f, linear_clamp, p, 0.0).w > 0.01) { live = true; }
+    // A front in it or within a quarter of a tile of it, as the swash found once for the
+    // whole tile (asked of `swash_f` nine times by every point of every tile of every lake,
+    // this was a third of the frame on a machine without a graphics card).
+    let live = water.bodies[bi].look.w > 0.5 && water.g.swash.w > 1.5
+        && length(corner + vec2<f32>(0.5 * FINE_TILE_M)) < FINE_TO_M
+        && textureLoad(swash_t, vec2<i32>(at), 0).x > 0.5;
+    // And only for the lake whose water lies there (every lake with a swash drew every
+    // tile, each its own still water a finger under the other's wave): at its corners or
+    // its middle.
+    var own = false;
+    if (live) {
+        for (var k = 0; k < 5; k++) {
+            let o = select(vec2<f32>(f32(k % 2), f32(k / 2)), vec2<f32>(0.5), k == 4);
+            if (swash_of(bi, corner + o * FINE_TILE_M).w > 0.0) { own = true; }
         }
     }
-    if (!live) {
+    if (!own) {
         var none: BodyOut;
         none.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return none;

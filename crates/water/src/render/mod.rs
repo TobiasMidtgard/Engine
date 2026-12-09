@@ -750,6 +750,8 @@ struct BodyDraw {
     /// Its waves are as low as the lake mirror takes ([`crate::mirror::MAX_WAVES_M`]): it may
     /// reflect through the frame's rays (`trial_cut_more::RAY_WATER`, fs_body's `use_rays`).
     calm: bool,
+    /// The swash runs up its beaches: the fine tiles over curling waves are drawn for it.
+    swash: bool,
 }
 
 impl BodyDraw {
@@ -1478,6 +1480,7 @@ impl WaterFeature {
                 tex(16, wgpu::TextureSampleType::Float { filterable: true }),
                 tex(17, wgpu::TextureSampleType::Float { filterable: true }),
                 tex(18, wgpu::TextureSampleType::Float { filterable: true }),
+                tex(19, wgpu::TextureSampleType::Float { filterable: true }),
             ],
         });
         let group2_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -2154,6 +2157,7 @@ impl WaterFeature {
                 last_band: last,
                 sectors,
                 calm: b.waves.max_height() <= crate::mirror::MAX_WAVES_M,
+                swash: b.body.interactive,
             },
         ))
     }
@@ -3373,6 +3377,10 @@ impl RenderFeature for WaterFeature {
                         binding: 18,
                         resource: wgpu::BindingResource::TextureView(gpu.swash.view_f()),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 19,
+                        resource: wgpu::BindingResource::TextureView(gpu.swash.view_t()),
+                    },
                 ],
             });
         // A few views at most (the main one, a mirror's, a portal's): drop the oldest.
@@ -3463,7 +3471,12 @@ impl RenderFeature for WaterFeature {
                     None => pass.set_pipeline(&gpu.fine),
                 }
                 pass.set_index_buffer(gpu.fine_index.slice(..), wgpu::IndexFormat::Uint32);
-                for i in 0..self.bodies.len() as u32 {
+                for (i, b) in self.bodies.iter().enumerate() {
+                    // (Not for a lake without a swash, nor for one out of sight.)
+                    if !b.swash || b.draws() == 0 {
+                        continue;
+                    }
+                    let i = i as u32;
                     pass.draw_indexed(
                         0..FINE_N * FINE_N * 6,
                         0,
