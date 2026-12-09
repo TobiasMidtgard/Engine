@@ -11891,6 +11891,13 @@ fn film_talk_shots(world: &World) -> usize {
         })
 }
 
+/// Seconds since the film began.
+fn film_clock(world: &World) -> f64 {
+    world
+        .get_resource::<engine_script::film::Filming>()
+        .map_or(0.0, |f| f.clock)
+}
+
 /// `editor --headless --size 2560x1440 --shots <dir> --script film_room`: a conversation
 /// filmed in a small walled room (round 38, research §43). The innkeeper's common room is
 /// built round her in the courtyard, walls, ceiling, slate roof and bar all solid, and A Rat in
@@ -11898,6 +11905,119 @@ fn film_talk_shots(world: &World) -> usize {
 /// shoulder onto her and onto the player, through the film's camera; then the room from above
 /// with its roof off and a ball where each of the director's cameras stood.
 pub fn film_room_shots(dir: String) -> ShotScript {
+    let moments = vec![
+        LiveMoment {
+            name: "r38_01_the_conversation_opens",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.2)
+                    && film_shot(w).is_some_and(|s| s.who.is_empty())
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r38_02_over_her_shoulder_onto_the_player",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| s.who == "@player")
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r38_03_the_film_panel_says_where_the_camera_is",
+            when: |w| {
+                film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| !s.who.is_empty())
+            },
+            camera: film_pose,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r38_04_where_each_camera_stood",
+            when: |w| {
+                let clock = w
+                    .get_resource::<engine_script::film::Filming>()
+                    .map_or(0.0, |f| f.clock);
+                (film_talk_shots(w) >= 3
+                    && film_shot(w).is_some_and(|s| !matches!(s.idiom, "talk" | "scene")))
+                    || clock > 90.0
+            },
+            camera: film_room_overview,
+            layout: film_view_layout,
+        },
+    ];
+    film_room_script(dir, moments, "r38_00_the_common_room", false)
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script film_compose`: how the film's
+/// shots are composed (round 41, research §46). The conversation of [`film_room_shots`], watched
+/// with Thirds on (the frame's thirds, a ring on everyone's eyes): the two-shot, over the
+/// shoulder onto the player, the walk to the cellar, the innkeeper speaking in Kit Fenn's
+/// scene, and the film panel.
+pub fn film_compose_shots(dir: String) -> ShotScript {
+    // In the order the film takes them (a moment not come by its time is taken anyway, so a
+    // run can't hang on it): the job's two-shot and the player picking what to say, the walk
+    // to the cellar, then Kit Fenn's scene.
+    let moments = vec![
+        LiveMoment {
+            name: "r41_01_the_two_shot",
+            when: |w| {
+                (film_held(w, &["talk", "scene"], 1.2)
+                    && film_shot(w).is_some_and(|s| s.who.is_empty()))
+                    || film_clock(w) > 20.0
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r41_02_onto_the_player",
+            when: |w| {
+                (film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| s.who == "@player"))
+                    || film_clock(w) > 30.0
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r41_03_walking",
+            when: |w| film_held(w, &["travel"], 1.0) || film_clock(w) > 40.0,
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r41_04_the_innkeeper_speaks",
+            when: |w| {
+                (film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| s.who == "Innkeeper"))
+                    || film_clock(w) > 60.0
+            },
+            camera: film_pose,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r41_05_the_film_panel",
+            when: |w| {
+                (film_held(w, &["talk", "scene"], 1.0)
+                    && film_shot(w).is_some_and(|s| !s.who.is_empty() && s.who != "Innkeeper"))
+                    || film_clock(w) > 80.0
+            },
+            camera: film_pose,
+            layout: story_layout,
+        },
+    ];
+    film_room_script(dir, moments, "r41_00_the_common_room", true)
+}
+
+/// The film room's conversation filmed live (rounds 38 and 41), `moments` taken as they come,
+/// with Thirds over the film when `thirds`.
+fn film_room_script(
+    dir: String,
+    moments: Vec<LiveMoment>,
+    first: &'static str,
+    thirds: bool,
+) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
     let root = std::fs::canonicalize(&dir)
         .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
@@ -11942,7 +12062,7 @@ pub fn film_room_shots(dir: String) -> ShotScript {
             }
         }
     };
-    let go = |world: &mut World, _: &mut Editor| {
+    let go = move |world: &mut World, _: &mut Editor| {
         let sky = world
             .resource::<TypeRegistry>()
             .resource("Sky")
@@ -11960,6 +12080,7 @@ pub fn film_room_shots(dir: String) -> ShotScript {
         });
         world.resource_scope(|world, mut tab: Mut<crate::story::StoryTab>| {
             tab.film_watch = true;
+            tab.film_thirds = thirds;
             tab.film_speed = 1.0;
             tab.scroll_to = Some("film panel".into());
             let film = json!({"inline": {
@@ -11974,48 +12095,6 @@ pub fn film_room_shots(dir: String) -> ShotScript {
             }
         });
     };
-    let moments = vec![
-        LiveMoment {
-            name: "r38_01_the_conversation_opens",
-            when: |w| {
-                film_held(w, &["talk", "scene"], 1.2)
-                    && film_shot(w).is_some_and(|s| s.who.is_empty())
-            },
-            camera: film_pose,
-            layout: film_view_layout,
-        },
-        LiveMoment {
-            name: "r38_02_over_her_shoulder_onto_the_player",
-            when: |w| {
-                film_held(w, &["talk", "scene"], 1.0)
-                    && film_shot(w).is_some_and(|s| s.who == "@player")
-            },
-            camera: film_pose,
-            layout: film_view_layout,
-        },
-        LiveMoment {
-            name: "r38_03_the_film_panel_says_where_the_camera_is",
-            when: |w| {
-                film_held(w, &["talk", "scene"], 1.0)
-                    && film_shot(w).is_some_and(|s| !s.who.is_empty())
-            },
-            camera: film_pose,
-            layout: story_layout,
-        },
-        LiveMoment {
-            name: "r38_04_where_each_camera_stood",
-            when: |w| {
-                let clock = w
-                    .get_resource::<engine_script::film::Filming>()
-                    .map_or(0.0, |f| f.clock);
-                (film_talk_shots(w) >= 3
-                    && film_shot(w).is_some_and(|s| !matches!(s.idiom, "talk" | "scene")))
-                    || clock > 90.0
-            },
-            camera: film_room_overview,
-            layout: film_view_layout,
-        },
-    ];
     let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "film panel"));
     let mut steps = vec![
         Step::Do(Box::new(setup)),
@@ -12029,7 +12108,7 @@ pub fn film_room_shots(dir: String) -> ShotScript {
         Step::Wait(6),
         Step::Do(Box::new(go)),
         Step::Wait(10),
-        Step::Shot("r38_00_the_common_room"),
+        Step::Shot(first),
     ];
     for _ in 0..2400 {
         let d = director.clone();

@@ -195,6 +195,9 @@ pub struct StoryTab {
     /// and the film files (read again every few seconds).
     pub film_speed: f64,
     pub film_watch: bool,
+    /// Thirds: the frame's thirds and everyone's eyes over the watched film, to judge
+    /// how a shot is composed.
+    pub film_thirds: bool,
     films: (Vec<String>, f64),
     /// The scene view's own lens while it looks through the film's.
     film_lens_was: Option<f32>,
@@ -259,6 +262,7 @@ impl Default for StoryTab {
             report_open: None,
             film_speed: 1.0,
             film_watch: true,
+            film_thirds: false,
             films: (Vec::new(), 0.0),
             film_lens_was: None,
             sweep_speed: engine_script::sweep::SPEED,
@@ -3445,7 +3449,47 @@ fn camera_place(s: &engine_script::film::ShotLog, fov: f64) -> String {
     if !s.fits {
         add("no place fitted: the nearest one".into());
     }
+    let framed: Vec<String> = s
+        .placed
+        .iter()
+        .take(2)
+        .map(|p| format!("{} {}", p.what, frame_spot(p.got)))
+        .collect();
+    if !framed.is_empty() {
+        add(format!("framed: {}", framed.join(", ")));
+    }
+    if let Some([turned, size]) = s.recut {
+        add(
+            if turned < engine_script::film::JUMP_TURN_DEG && size < engine_script::film::JUMP_SIZE
+            {
+                format!("a jump cut: only {turned:.0}° round them from the last shot")
+            } else if turned >= engine_script::film::JUMP_TURN_DEG {
+                format!("{turned:.0}° round them from the last shot (no jump cut)")
+            } else {
+                format!("{size:.1}× the size of the last shot of them (no jump cut)")
+            },
+        );
+    }
     out
+}
+
+/// Where in the frame a point landed, in words (the frame from -1 to 1 across and up).
+fn frame_spot([x, y]: [f64; 2]) -> String {
+    let across = match x {
+        x if x < -0.6 => "at the left edge",
+        x if x < -0.2 => "on the left third",
+        x if x <= 0.2 => "in the middle",
+        x if x <= 0.6 => "on the right third",
+        _ => "at the right edge",
+    };
+    let up = match y {
+        y if y > 0.5 => "high",
+        y if y >= 0.2 => "on the upper third",
+        y if y >= -0.2 => "half way up",
+        y if y >= -0.5 => "on the lower third",
+        _ => "low",
+    };
+    format!("{across}, {up}")
 }
 
 /// The room a film's camera was kept in, and how far it was moved in.
@@ -4585,6 +4629,11 @@ fn film_panel(
                 }
                 ui.checkbox(&mut tab.film_watch, RichText::new("🎥 Watch").small())
                     .on_hover_text("The scene view looks through the film's camera while it plays");
+                ui.checkbox(&mut tab.film_thirds, RichText::new("# Thirds").small())
+                    .on_hover_text(
+                        "Over the watched film: the frame in thirds and a ring on everyone's \
+                         eyes, to see where the director put them",
+                    );
             });
             let Some(v) = &state else {
                 ui.label(theme::dim(
@@ -4841,6 +4890,13 @@ fn film_panel(
         && f.own_view == watch
     {
         f.own_view = !watch;
+    }
+    // Shots composed for the frame they are watched in (the scene view's shape).
+    let aspect = watch.then_some(f64::from(tab.view_aspect));
+    if let Some(mut f) = world.get_resource_mut::<Filming>()
+        && f.aspect != aspect
+    {
+        f.aspect = aspect;
     }
     let shot = world
         .get_resource::<Filming>()
@@ -5636,6 +5692,7 @@ pub fn overlay(ui: &egui::Ui, world: &mut World, editor: &Editor, view: &ViewInf
         choice_rings(&p, view, yaw, c);
         prompt_bubble(&p, world, view, c, bounds, &mut taken);
     }
+    film_thirds(&p, world, view);
     bark_bubbles(&p, world, view, bounds, &mut taken);
     roll_labels(&p, world, view, bounds, &mut taken);
     quest_markers(&p, world, editor, view, bounds, &mut taken);
@@ -5778,6 +5835,46 @@ fn bark_bubbles(
         let who = engine_script::translate::name(world, &l.speaker);
         let r = bubble(p, at, &who, &l.text, 13.0, bounds, taken);
         taken.push(r);
+    }
+}
+
+/// The Thirds toggle over a watched film: the frame's thirds (where a camera operator puts eyes and
+/// people) and a ring on the eyes of the player and of everyone who talks near the camera.
+fn film_thirds(p: &egui::Painter, world: &mut World, view: &ViewInfo) {
+    let on = world
+        .get_resource::<StoryTab>()
+        .is_some_and(|t| t.film_thirds && t.film_watch);
+    let filming = world
+        .get_resource::<Filming>()
+        .is_some_and(|f| f.showing() && !f.own_view);
+    if !on || !filming {
+        return;
+    }
+    let r = view.screen;
+    let line = Stroke::new(1.5, Color32::from_white_alpha(120));
+    for k in [1.0 / 3.0, 2.0 / 3.0] {
+        let x = r.left() + r.width() * k;
+        let y = r.top() + r.height() * k;
+        p.line_segment([Pos2::new(x, r.top()), Pos2::new(x, r.bottom())], line);
+        p.line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], line);
+    }
+    let mut people: Vec<Entity> = world
+        .query_filtered::<Entity, With<engine_script::quest_world::Talk>>()
+        .iter(world)
+        .collect();
+    people.extend(engine_script::quest_world::player(world));
+    let eye = DVec3::Y * engine_script::quest_sight::EYE_M;
+    for e in people {
+        let Some(at) = engine_script::quest_world::feet_of(world, e).map(|f| f + eye) else {
+            continue;
+        };
+        if at.distance(view.origin) > 15.0 {
+            continue;
+        }
+        if let Some(q) = view.project(at).filter(|q| r.contains(*q)) {
+            p.circle_stroke(q, 9.0, Stroke::new(3.5, Color32::from_black_alpha(140)));
+            p.circle_stroke(q, 9.0, Stroke::new(2.0, SPOT_WARM));
+        }
     }
 }
 
