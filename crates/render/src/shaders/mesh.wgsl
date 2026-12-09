@@ -1402,13 +1402,69 @@ struct OnceVertexOut {
     @location(12) @interpolate(flat) fade: f32,
     // Snow a bone plant holds here (`vertex_snow`), as the scene pass's vertices carry it.
     @location(13) snow: f32,
+    // The instance's number in its draw plus one (`instance_index`; 0 for the clusters), which
+    // the depth step writes into the motion target (`slot_mark`).
+    @location(14) @interpolate(flat) slot: u32,
 };
 
 @vertex
-fn vs_once(in: VertexIn, @builtin(vertex_index) vertex: u32) -> OnceVertexOut {
-    let p = prepass_vertex(in, vertex);
-    return once_vertex(p, vertex_snow(in, p.rel));
+fn vs_once(
+    in: VertexIn,
+    @builtin(vertex_index) vertex: u32,
+    @builtin(instance_index) instance: u32,
+) -> OnceVertexOut {
+    return once_main(in, vertex, instance);
 }
+
+fn once_main(in: VertexIn, vertex: u32, instance: u32) -> OnceVertexOut {
+    let p = prepass_vertex(in, vertex);
+    var out = once_vertex(p, vertex_snow(in, p.rel));
+    out.slot = instance + 1u;
+    return out;
+}
+
+// `trial_cut_more::MESHES_SEEN_ONLY`: the instances found in the picture after the depth step,
+// by their number plus one (mesh_seen.wgsl); the first word is 1 when the marks are this
+// frame's (0: draw every instance).
+@group(1) @binding(3) var<storage, read> seen_slots: array<u32>;
+
+// Instances numbered from here on are not written into the motion target (`slot_mark`): its
+// two half floats hold whole numbers below 2048 exactly, 22 bits.
+const SLOT_LIMIT: u32 = 4194304u;
+
+// The material step's vertex program (`fs_once_early`): an instance the depth step drew but
+// that has no pixel in view is placed off screen with nothing worked out. Its triangles would
+// have found no pixel of equal depth.
+@vertex
+fn vs_once_seen(
+    in: VertexIn,
+    @builtin(vertex_index) vertex: u32,
+    @builtin(instance_index) instance: u32,
+) -> OnceVertexOut {
+    let slot = instance + 1u;
+    if (seen_slots[0] != 0u && slot < SLOT_LIMIT && slot < arrayLength(&seen_slots)
+        && seen_slots[slot] == 0u) {
+        var out: OnceVertexOut;
+        out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
+    return once_main(in, vertex, instance);
+}
+
+// What the depth step writes into the motion target at the pixels it draws: the instance's
+// number plus one in two half floats, 11 bits each (0: none). The material step writes the
+// real motion over it wherever the instance stays in view, and whatever is drawn nearer
+// writes its own.
+fn slot_mark(slot: u32) -> vec2<f32> {
+    if (slot >= SLOT_LIMIT) {
+        return vec2<f32>(0.0);
+    }
+    return vec2<f32>(f32(slot & 2047u), f32(slot >> 11u));
+}
+
+struct DepthMark {
+    @location(1) motion: vec2<f32>,
+};
 
 // The prepass's vertex with the snow it holds (shared with the virtual geometry path,
 // cluster.wgsl).
@@ -1470,7 +1526,7 @@ fn fs_once_early(in: OnceVertexOut, @builtin(front_facing) front: bool) -> OnceO
 // they come here with `trial_cut::MESHES_HOLES_FIRST`, so that leaves and other cut-outs,
 // too, get their whole material for the layer in view only.
 @fragment
-fn fs_once_depth(in: OnceVertexOut, @builtin(front_facing) front: bool) {
+fn fs_once_depth(in: OnceVertexOut, @builtin(front_facing) front: bool) -> DepthMark {
     if (clip_plane_distance(in.rel) < 0.0) {
         discard;
     }
@@ -1487,6 +1543,7 @@ fn fs_once_depth(in: OnceVertexOut, @builtin(front_facing) front: bool) {
     if (!kept || hole) {
         discard;
     }
+    return DepthMark(slot_mark(in.slot));
 }
 
 // The depth step of a batch whose material has no holes (not alpha-tested): what
@@ -1499,27 +1556,30 @@ struct DepthVertexOut {
     @builtin(position) @invariant clip: vec4<f32>,
     @location(0) rel: vec3<f32>,
     @location(1) @interpolate(flat) fade: f32,
+    @location(2) @interpolate(flat) slot: u32,
 };
 
 @vertex
-fn vs_once_depth(in: VertexIn) -> DepthVertexOut {
+fn vs_once_depth(in: VertexIn, @builtin(instance_index) instance: u32) -> DepthVertexOut {
     let rel = vertex_placed(in).rel;
     var out: DepthVertexOut;
     out.clip = frame.view_proj * vec4<f32>(rel, 1.0);
     out.rel = rel;
     out.fade = in.n0.w;
+    out.slot = instance + 1u;
     return out;
 }
 
 // `fs_once_depth` for a material without holes: the mirror's clip plane and the dither.
 @fragment
-fn fs_once_depth_solid(in: DepthVertexOut) {
+fn fs_once_depth_solid(in: DepthVertexOut) -> DepthMark {
     if (clip_plane_distance(in.rel) < 0.0) {
         discard;
     }
     if (!dither_keeps(in.fade, in.clip.xy)) {
         discard;
     }
+    return DepthMark(slot_mark(in.slot));
 }
 
 // `holes`: alpha-tested materials are tested here (not when a depth step has done it).

@@ -625,6 +625,11 @@ mod tests {
                 include_str!("shaders/mesh_once.wgsl").into(),
                 true,
             ),
+            (
+                "mesh_seen",
+                include_str!("shaders/mesh_seen.wgsl").into(),
+                false,
+            ),
             ("taa", include_str!("shaders/taa.wgsl").into(), true),
             ("ssr", include_str!("shaders/ssr.wgsl").into(), true),
             (

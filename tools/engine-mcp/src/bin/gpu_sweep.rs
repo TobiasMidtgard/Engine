@@ -413,6 +413,12 @@ fn variants() -> Vec<Variant> {
             json!({"trial_cuts_more": {"clear": 4096}}),
             "every opaque batch's depth step runs the material pass's whole vertex program again (`trial_cut_more::MESHES_LEAN_DEPTH` off), where one without holes places its vertices only (`vs_once_depth`): this frame's and last frame's wind, the snow, the surface's axes and colour worked out for a depth that needs none of them. Read pass `prepass` (`prepass: meshes` with the profiler) against the baseline: what the lean step saves, the same picture; under `--old-way` the bit is already 0 and the row is the baseline",
         ),
+        v(
+            "no_seen_only",
+            r,
+            json!({"trial_cuts_more": {"clear": 8192}}),
+            "the meshes' material step works out the vertices of every instance the depth step drew (`trial_cut_more::MESHES_SEEN_ONLY` off), where it skips those the depth step left with no pixel in view: in the forest 62% of its triangles on lavapipe. Read pass `prepass` (`prepass: meshes stored` with the profiler) against the baseline: what the marks save net of their pass over the picture (`meshes seen`), the same picture; under `--old-way` the bit is already 0 and the row is the baseline",
+        ),
         // Foliage's wild flora along the roads (e2783c75): what it costs where it grows. Changing
         // `WildFlora` drops and regrows every plant, so read these with `--settle 8` or more.
         v(

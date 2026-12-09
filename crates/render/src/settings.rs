@@ -439,7 +439,8 @@ pub mod trial_cut_more {
         | RAY_GROUND_MAP
         | RAY_MIRROR_PICTURES
         | RAY_MIRROR_FAR
-        | MESHES_LEAN_DEPTH;
+        | MESHES_LEAN_DEPTH
+        | MESHES_SEEN_ONLY;
     /// The haze table (aerial.rs) carries the atmosphere on from depth slice to depth slice,
     /// one step across each slice, where it marched every slice's whole ray from the camera
     /// in 8 steps: 64 atmosphere steps a column, not 512. Both are estimates of the same
@@ -624,6 +625,21 @@ pub mod trial_cut_more {
     /// keep the whole program, whose holes need the material. Cleared: every batch's depth step
     /// runs the material pass's vertex program, as before 4 Dec 2026.
     pub const MESHES_LEAN_DEPTH: u32 = 4096;
+    /// The meshes' material step (`trial_cut::MESHES_DEPTH_FIRST`, drawn where the depth is
+    /// equal) works out the vertices only of the instances that ended up in view. Each
+    /// instance's depth step writes its number into the motion target at the pixels it
+    /// draws (mesh.wgsl `slot_mark`; the material step writes the real motion over every one
+    /// of them, and what is drawn after it over the rest); a pass over the picture marks the
+    /// instances found there (mesh_seen.wgsl), and the material step's vertex program
+    /// (`vs_once_seen`) places an instance not marked off screen without working anything
+    /// out. The depth step drew it, so where it would have been equal it was not: the same
+    /// picture, for less vertex work. In the forest 62% of the triangles the material step
+    /// drew were of instances with no pixel in view (lavapipe, 9 Dec 2026: 6.6 M drawn, 2.5 M
+    /// in view), the occlusion culling's test of bounding spheres letting them through.
+    /// Main view only; up to 4,194,302 instances (the rest are drawn as before). Cleared:
+    /// every instance the depth step drew has its vertices worked out again, as before
+    /// 9 Dec 2026.
+    pub const MESHES_SEEN_ONLY: u32 = 8192;
     /// Every bit of the ray-traced lighting round: [`RAY_WORLD`] and the parts that need it.
     /// A test about one part, or about the frame without the rays, clears these from the
     /// defaults and sets what it is about, so that it means the same when the round's bits

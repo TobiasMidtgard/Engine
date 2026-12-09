@@ -85,6 +85,127 @@ pub(crate) struct MeshOnce {
     pub(crate) at_depth: Vec<Option<wgpu::RenderPipeline>>,
 }
 
+/// The motion target's place among the prepass's color targets (`GpuShared::prepass_targets`),
+/// where the depth step marks its instances (mesh.wgsl `slot_mark`).
+const MOTION_TARGET: usize = 1;
+
+/// The instances' marks (`trial_cut_more::MESHES_SEEN_ONLY`): a word for each instance number
+/// plus one the motion target can hold (mesh.wgsl `SLOT_LIMIT`), the first the frame's switch.
+pub(crate) const SEEN_BYTES: u64 = 4 * 4_194_304;
+
+/// The pass over the picture that marks the instances the depth step left in view
+/// (mesh_seen.wgsl).
+pub(crate) struct SeenMarks {
+    pipeline: wgpu::ComputePipeline,
+    layout: wgpu::BindGroupLayout,
+    /// The words (group 1 binding 3 of the meshes' programs).
+    pub(crate) buffer: wgpu::Buffer,
+}
+
+impl SeenMarks {
+    pub(crate) fn new(gpu: &GpuShared) -> Self {
+        let device = &gpu.device;
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("meshes seen"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: false },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let shader = gpu.shader("meshes seen", include_str!("shaders/mesh_seen.wgsl"), false);
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("meshes seen"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("meshes seen"),
+            layout: Some(&pipeline_layout),
+            module: &shader,
+            entry_point: Some("mark"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("meshes seen"),
+            size: SEEN_BYTES,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        Self {
+            pipeline,
+            layout,
+            buffer,
+        }
+    }
+
+    /// Before the meshes' material step: with `on`, mark the instances whose numbers the
+    /// depth step left in `motion` (from a cleared slate unless `late`); without, clear the
+    /// switch so that the material step draws every instance.
+    pub(crate) fn encode(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        motion: &wgpu::TextureView,
+        size: (u32, u32),
+        on: bool,
+        late: bool,
+    ) {
+        if !on {
+            if !late {
+                encoder.clear_buffer(&self.buffer, 0, Some(4));
+            }
+            return;
+        }
+        if !late {
+            encoder.clear_buffer(&self.buffer, 0, None);
+        }
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("meshes seen"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(motion),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: self.buffer.as_entire_binding(),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some(if late {
+                "meshes seen (late)"
+            } else {
+                "meshes seen"
+            }),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups(size.0.div_ceil(8).max(1), size.1.div_ceil(8).max(1), 1);
+    }
+}
+
 /// What a pipeline of the pass draws.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Draws {
@@ -114,11 +235,14 @@ impl Draws {
     pub(crate) fn vertex(self) -> &'static str {
         match self {
             Draws::DepthSolid => "vs_once_depth",
-            _ => "vs_once",
+            // (Draws every instance unless `trial_cut_more::MESHES_SEEN_ONLY` marked them.)
+            Draws::AtDepth => "vs_once_seen",
+            Draws::Whole | Draws::Depth => "vs_once",
         }
     }
 
-    /// Whether it draws the depth step (no color written).
+    /// Whether it draws the depth step (no color written but the instance's mark,
+    /// `slot_mark`, into the motion target).
     pub(crate) fn depth_only(self) -> bool {
         matches!(self, Draws::Depth | Draws::DepthSolid)
     }
@@ -130,8 +254,12 @@ impl Draws {
     ) -> Vec<Option<wgpu::ColorTargetState>> {
         let mut targets = targets.to_vec();
         if self.depth_only() {
-            for t in targets.iter_mut().flatten() {
-                t.write_mask = wgpu::ColorWrites::empty();
+            for (i, t) in targets.iter_mut().enumerate() {
+                if let Some(t) = t
+                    && i != MOTION_TARGET
+                {
+                    t.write_mask = wgpu::ColorWrites::empty();
+                }
             }
         }
         targets

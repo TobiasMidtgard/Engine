@@ -1648,6 +1648,9 @@ pub struct MeshFeature {
     /// Alpha-tested shadow pipeline (masked casters).
     shadow_masked_pipeline: Option<wgpu::RenderPipeline>,
     material_layout: Option<wgpu::BindGroupLayout>,
+    /// The instances the depth step left in view (`trial_cut_more::MESHES_SEEN_ONLY`, group 1
+    /// binding 3).
+    seen: Option<crate::mesh_once::SeenMarks>,
     texture_layout: Option<wgpu::BindGroupLayout>,
     sampler: Option<wgpu::Sampler>,
     default_textures: Vec<(wgpu::Texture, wgpu::TextureView)>,
@@ -4020,6 +4023,8 @@ impl RenderFeature for MeshFeature {
                 storage(1, wgpu::ShaderStages::VERTEX),
                 // Skinned vertices' places last frame (`Skins::motion`, `vs_prepass`).
                 storage(2, wgpu::ShaderStages::VERTEX),
+                // The instances in view (`SeenMarks`, `vs_once_seen`).
+                storage(3, wgpu::ShaderStages::VERTEX),
             ],
         });
         let mut texture_entries: Vec<wgpu::BindGroupLayoutEntry> = (0..TEXTURE_SLOTS as u32)
@@ -4133,6 +4138,7 @@ impl RenderFeature for MeshFeature {
             1024 * std::mem::size_of::<MeshInstance>() as u64,
         ));
         self.culling = Some(crate::mesh_cull::MeshCulling::new(gpu));
+        self.seen = Some(crate::mesh_once::SeenMarks::new(gpu));
 
         self.shader_features = ShaderFeatures::default();
         self.shader = Some(shader);
@@ -5469,11 +5475,12 @@ impl RenderFeature for MeshFeature {
         }
         grown |= self.skins.take_motion_replaced();
         if (grown || self.material_group.is_none())
-            && let (Some(layout), Some(materials), Some(plants), Some(motion)) = (
+            && let (Some(layout), Some(materials), Some(plants), Some(motion), Some(seen)) = (
                 &self.material_layout,
                 &self.materials,
                 &self.plant_wind_buffer,
                 &self.skins.motion,
+                &self.seen,
             )
         {
             self.material_group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -5491,6 +5498,10 @@ impl RenderFeature for MeshFeature {
                     wgpu::BindGroupEntry {
                         binding: 2,
                         resource: motion.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: seen.buffer.as_entire_binding(),
                     },
                 ],
             }));
@@ -5840,6 +5851,21 @@ impl RenderFeature for MeshFeature {
             || self.instances.is_none()
         {
             return;
+        }
+        if self.depth_first_now
+            && let Some(seen) = &self.seen
+        {
+            let on = ctx.settings.trial_cuts_more
+                & crate::settings::trial_cut_more::MESHES_SEEN_ONLY
+                != 0;
+            seen.encode(
+                &ctx.gpu.device,
+                encoder,
+                targets.motion,
+                targets.size,
+                on,
+                late,
+            );
         }
         let mut pass = {
             let Some(once) = &mut self.once else {
