@@ -24,8 +24,8 @@ use engine_space::look::{FarGround, GroundDrawn, GroundPoint};
 use engine_space::nearby::WorldClass;
 use engine_terrain::far_look::FAR_LOOK_WIDTH;
 use engine_terrain::{
-    FarLook, FarLookMap, FlatPad, OverlayLandmarks, OverlayPaint, OverlayWater, PlanetTerrain,
-    WorldKind, WorldRecipe,
+    FarLook, FarLookMap, FlatPad, OverlayLandmarks, OverlayPaint, OverlayTrack, OverlayWater,
+    PlanetTerrain, WorldKind, WorldRecipe,
 };
 use std::sync::Arc;
 
@@ -77,7 +77,7 @@ pub fn spawn(
         // The valley set into the traced continent at its pin: the continent's ground out to
         // the map's farthest corner, the landscape's within the valley's mountains.
         Some(c) => {
-            let (h, c2, c3, c4) = (height.clone(), c.clone(), c.clone(), c.clone());
+            let (h, c2, c3, c4, c5) = (height.clone(), c.clone(), c.clone(), c.clone(), c.clone());
             let passes = Passes::new(&c);
             let cache = crate::paint_cache::PaintCache::new(land, paint);
             earth
@@ -86,6 +86,17 @@ pub fn spawn(
                 })
                 .with_overlay_paint(move |x, z| Some(continent_paint(&cache, &c, x, z)))
                 .with_overlay_water(move |x, z| continent_water(&c3, x, z))
+                // Its roads' wheel ruts and loose edges (the Valley's own paths have none).
+                .with_overlay_tracks(move |x, z| {
+                    if x.hypot(z) < CONTINENT_LINES.0 {
+                        return None;
+                    }
+                    let (across, half) = c5.track(x, z, 3.0)?;
+                    Some(OverlayTrack {
+                        across_m: across as f32,
+                        half_width_m: half as f32,
+                    })
+                })
                 // Each region's rock formations by its roads (tors on the moors, hoodoos and
                 // arches in the pilgrim hills, ice spires on the Whitecrowns), out past the
                 // valley and its mountains.
