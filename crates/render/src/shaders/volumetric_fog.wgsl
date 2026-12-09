@@ -432,11 +432,14 @@ fn cs_scatter(
             let y1 = mix(mix(block_sky[4], block_sky[5], f.x), mix(block_sky[6], block_sky[7], f.x), f.y);
             sky_vis = mix(y0, y1, f.z) * sky_volume_factor(lit_at);
         }
-        incoming += block_sky_light * sky_vis + frame.ambient.rgb;
+        // The ambient fill: in a room's air, what its openings let in (`ambient_fill`).
+        let here = sky_volume_at(rel);
+        var fill = frame.ambient.rgb;
+        if (here > 0u) { fill *= mix(INDOOR_FILL, 1.0, saturate(sky_vis)); }
+        incoming += block_sky_light * sky_vis + fill;
         // Point lights, with the falloff surfaces get (`shade_surface`), shadowed by their maps
         // (`lamp_shadow_point`: a lamp's light falls in shafts past the table and the beams); a
         // lamp's glow stays in its room but for the openings (`lamp_reach`).
-        let here = sky_volume_at(rel);
         for (var word = 0u; word < 8u; word++) {
             var bits = atomicLoad(&light_mask[word]);
             while (bits != 0u) {

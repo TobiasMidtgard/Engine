@@ -464,7 +464,7 @@ fn strand_shade(inst: StrandInst, m: vec3<f32>, rel: vec3<f32>, t: vec3<f32>, cr
         color += hair_light(ts, v, pl, base, rough, glint, sheen, body, depth, scatter) * light.color_radius.rgb * falloff * lit;
     }
     let sky_vis = sky_visibility(rel, nc);
-    let fill = frame.ambient.rgb;
+    let fill = ambient_fill(rel + nc * 0.2);
     var sky = (sky_ambient_covered(nc, sky_vis) - fill) * sky_vis + fill;
     // Where the probes cover, their light instead, as the surfaces take it (`shade_surface`):
     // indoors the sky through the openings and the light bounced off the room. With the

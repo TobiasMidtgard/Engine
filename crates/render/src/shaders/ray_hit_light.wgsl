@@ -83,7 +83,7 @@ fn reflected_hit_light(origin: vec3<f32>, dir: vec3<f32>, t: f32, s: RaySurface,
     if (indirect.a < 1.0 || in_fog.y > 0.0) {
         let sky_vis = sky_visibility(p, s.n);
         if (indirect.a < 1.0) {
-            bounced += reflected_sky_guess(s.n, sky_vis) * (1.0 - indirect.a);
+            bounced += reflected_sky_guess(s.n, sky_vis, ambient_fill(p + s.n * 0.2)) * (1.0 - indirect.a);
         }
         // (Its share of the sunlight above, from the sky above the point: as `shade_surface`
         // adds it whether the probes cover the point or not, which see the sky without it.)
@@ -95,9 +95,8 @@ fn reflected_hit_light(origin: vec3<f32>, dir: vec3<f32>, t: f32, s: RaySurface,
 // The light `shade_surface` guesses bounced onto a point with normal `n` where the probes
 // don't cover it (irradiance, lux-like): the sky's around `n`, less what the cover over the
 // point hides (`sky_vis`, `sky_visibility`: the top-down maps and the indoor volumes), and the
-// ambient fill.
-fn reflected_sky_guess(n: vec3<f32>, sky_vis: f32) -> vec3<f32> {
-    let fill = frame.ambient.rgb;
+// ambient fill there (`ambient_fill`).
+fn reflected_sky_guess(n: vec3<f32>, sky_vis: f32, fill: vec3<f32>) -> vec3<f32> {
     return ((sky_ambient_covered(n, sky_vis) - fill) * sky_vis + fill) * PI;
 }
 
@@ -178,7 +177,7 @@ fn reflected_hit_lit(p: vec3<f32>, dir: vec3<f32>, t: f32, s: RaySurface, lights
     var out = s.albedo * INV_PI * (light + bounced) + s.emissive;
     if (shine) {
         let r = reflect(dir, n);
-        let open = luminance(reflected_sky_guess(n, 1.0) + fog_open);
+        let open = luminance(reflected_sky_guess(n, 1.0, frame.ambient.rgb) + fog_open);
         let sky_share = saturate(luminance(bounced) / max(open, 1e-4));
         out += spec + sample_env_rough(r, rough) * env_brdf_approx(f0, rough, n_dot_v) * sky_share
             * specular_horizon_fade(r, s.face);

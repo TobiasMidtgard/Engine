@@ -1342,6 +1342,18 @@ fn sky_ambient(n: vec3<f32>) -> vec3<f32> {
     return textureSampleLevel(env_irradiance, env_sampler, dir_to_equirect(n), 0.0).rgb + frame.ambient.rgb;
 }
 
+// How much of the ambient fill (`frame.ambient`: starlight and airglow, a game's night fill)
+// stays in a shut room: the fill is light from the sky, so indoors it comes in through the
+// openings with the sky's own light (`sky_volume_factor`), and this much is left everywhere.
+// Before, it lit a shut room at night evenly all through, a flat blue-gray brighter than the
+// moonlit lane outside its window.
+const INDOOR_FILL: f32 = 0.1;
+
+// The ambient fill reaching camera-relative point `rel` (in the air in front of a surface).
+fn ambient_fill(rel: vec3<f32>) -> vec3<f32> {
+    return frame.ambient.rgb * mix(INDOOR_FILL, 1.0, sky_volume_factor(rel));
+}
+
 // `sky_ambient(n)` at a point that sees `sky_vis` of the open sky (`sky_visibility`; multiply
 // by it as usual): as in the open where nothing covers it, and arriving more and more evenly
 // from all around as cover closes in. Sky light reaching a covered point came in through
@@ -2399,7 +2411,7 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
     } else {
         sky_vis = sky_visibility(rel, smooth_n);
     }
-    let fill = frame.ambient.rgb;
+    let fill = ambient_fill(rel + smooth_n * 0.2);
     var sky_light = sky_ambient_covered(n, sky_vis);
     // Far below the camera (seen from orbit or a high aircraft) the environment map's sky is
     // the camera's, not the surface's: take the surface's own from the atmosphere.

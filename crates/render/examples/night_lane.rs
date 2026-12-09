@@ -9,7 +9,8 @@
 //! ```
 //!
 //! Variants (default `base`): `base`; names holding `no_probes`, `no_shadows`, `no_local`,
-//! `no_moon` or `no_lanterns` turn that part off.
+//! `no_moon` or `no_lanterns` turn that part off; `dark_room` looks round the west cottage
+//! from inside with its fire out and its door shut, lit by the night through its window.
 
 use engine_core::prelude::*;
 use engine_render::prelude::*;
@@ -33,7 +34,17 @@ fn block(w: &mut World, min: DVec3, max: DVec3, material: StandardMaterial) {
 /// A cottage whose lane-side wall stands at `x = face` (`side`, ±1 along x, from the house to the lane),
 /// `z0..z1` long, its inside 5 m deep and 2.6 m high: an open door and a glazed window in that
 /// wall, a hearth burning at the back.
-fn cottage(w: &mut World, name: &str, face: f64, side: f64, z0: f64, z1: f64, seed: u32) {
+#[allow(clippy::too_many_arguments)]
+fn cottage(
+    w: &mut World,
+    name: &str,
+    face: f64,
+    side: f64,
+    z0: f64,
+    z1: f64,
+    seed: u32,
+    lit: bool,
+) {
     let plaster = StandardMaterial::preset(MaterialPreset::Plaster).with_triplanar_world();
     let stone = StandardMaterial::preset(MaterialPreset::Rock).with_triplanar_world();
     let planks = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
@@ -105,28 +116,34 @@ fn cottage(w: &mut World, name: &str, face: f64, side: f64, z0: f64, z1: f64, se
     );
     let tx = inner - side * 1.2;
     block(w, d(tx - 0.4, 0.72, zw0), d(tx + 0.4, 0.78, zw1), planks);
-    let fire = d(hx, 0.75, zc);
-    w.spawn((
-        Transform::from_translation(fire),
-        MeshRenderer::new(
-            Shape::Sphere {
-                radius: 0.12,
-                segments: 12,
+    if lit {
+        let fire = d(hx, 0.75, zc);
+        w.spawn((
+            Transform::from_translation(fire),
+            MeshRenderer::new(
+                Shape::Sphere {
+                    radius: 0.12,
+                    segments: 12,
+                },
+                StandardMaterial::color(1.0, 0.6, 0.25).with_emissive([1.0, 0.5, 0.18], 4000.0),
+            )
+            .without_shadows(),
+        ));
+        w.spawn((
+            Transform::from_translation(fire + d(side * 0.2, 0.2, 0.0)),
+            PointLight {
+                color: [1.0, 0.55, 0.25],
+                intensity_lm: 2500.0,
+                range: 12.0,
+                radius: 0.25,
             },
-            StandardMaterial::color(1.0, 0.6, 0.25).with_emissive([1.0, 0.5, 0.18], 4000.0),
-        )
-        .without_shadows(),
-    ));
-    w.spawn((
-        Transform::from_translation(fire + d(side * 0.2, 0.2, 0.0)),
-        PointLight {
-            color: [1.0, 0.55, 0.25],
-            intensity_lm: 2500.0,
-            range: 12.0,
-            radius: 0.25,
-        },
-        LampFlicker::hearth().with_seed(seed),
-    ));
+            LampFlicker::hearth().with_seed(seed),
+        ));
+    } else {
+        // Its fire out and its door shut.
+        let (fx0, fx1) = wall_x(inner);
+        block(w, d(fx0 + 0.05, 0.0, zd0), d(fx1 - 0.05, 2.0, zd1), planks);
+    }
     // The room and its openings, as the game's builder places them.
     let (x_mid, half_x) = ((xa + xb) * 0.5, (xb - xa) * 0.5);
     w.spawn((
@@ -143,7 +160,7 @@ fn cottage(w: &mut World, name: &str, face: f64, side: f64, z0: f64, z1: f64, se
         engine_world::Portal {
             kind: engine_world::PortalKind::Door,
             half_size: Vec2::new(0.5, 1.0),
-            open: 1.0,
+            open: if lit { 1.0 } else { 0.0 },
             back: name.into(),
             ..Default::default()
         },
@@ -203,6 +220,7 @@ fn lantern(w: &mut World, x: f64, z: f64, seed: u32) {
 }
 
 fn world(variant: &str, size: UVec2) -> App {
+    let dark_room = variant.contains("dark_room");
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
     {
@@ -210,6 +228,7 @@ fn world(variant: &str, size: UVec2) -> App {
         w.width = size.x;
         w.height = size.y;
     }
+    app.add_plugins(engine_world::WorldPlugin);
     app.add_plugins(RenderPlugin);
     {
         let mut s = app.world.resource_mut::<RenderSettings>();
@@ -234,7 +253,12 @@ fn world(variant: &str, size: UVec2) -> App {
             },
             ..Camera::perspective(65.0)
         },
-        Transform::from_xyz(0.4, 1.7, -3.0).looking_at(DVec3::new(-0.6, 1.1, 14.0), Vec3::Y),
+        if dark_room {
+            // Inside the west cottage, its fire out, toward its window.
+            Transform::from_xyz(-7.8, 1.6, 5.0).looking_at(DVec3::new(-3.5, 0.9, 9.0), Vec3::Y)
+        } else {
+            Transform::from_xyz(0.4, 1.7, -3.0).looking_at(DVec3::new(-0.6, 1.1, 14.0), Vec3::Y)
+        },
     ));
     // A full moon 52° up, as the game's 21:30 has it.
     if !variant.contains("no_moon") {
@@ -268,8 +292,8 @@ fn world(variant: &str, size: UVec2) -> App {
             StandardMaterial::preset(MaterialPreset::ForestSoil),
         ),
     ));
-    cottage(w, "lane.west", -3.0, 1.0, 4.0, 11.0, 1);
-    cottage(w, "lane.east", 3.5, -1.0, 9.0, 16.0, 2);
+    cottage(w, "lane.west", -3.0, 1.0, 4.0, 11.0, 1, !dark_room);
+    cottage(w, "lane.east", 3.5, -1.0, 9.0, 16.0, 2, true);
     if !variant.contains("no_lanterns") {
         lantern(w, 2.0, 6.5, 3);
         lantern(w, -2.0, 18.0, 4);
