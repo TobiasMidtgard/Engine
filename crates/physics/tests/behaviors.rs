@@ -2243,3 +2243,44 @@ fn a_pushed_row_keeps_its_contacts_when_bodies_change_without_leaving_the_active
         row.len()
     );
 }
+
+/// Gameplay moving a character or a body by its `Transform` between frames wins over a step
+/// that was already running beside the frame (`overlap_frame`): a teleport (a load, a cut, a
+/// story putting someone somewhere) is never undone by the step that started before it.
+#[test]
+fn a_teleport_while_the_step_runs_beside_the_frame_holds() {
+    for overlap in [false, true] {
+        let mut app = app();
+        {
+            let mut s = app.world.resource_mut::<PhysicsSettings>();
+            s.overlap_frame = overlap;
+            s.overlap_min_ms = 0.0;
+        }
+        ground(&mut app, DVec3::ZERO, 60.0);
+        ground(&mut app, DVec3::new(150.0, 0.0, 0.0), 20.0);
+        let ch = app
+            .world
+            .spawn((
+                Transform::from_xyz(0.0, 0.95, 0.0),
+                CharacterController::default(),
+                CharacterMove::default(),
+            ))
+            .id();
+        let crate_ = cube(&mut app, DVec3::new(3.0, 0.5, 0.0), 0.5);
+        app.update_n(60);
+        // Between two frames, as a tour, a load or a scene does it.
+        app.world.get_mut::<Transform>(ch).unwrap().translation = DVec3::new(150.0, 0.95, 0.0);
+        app.world.get_mut::<Transform>(crate_).unwrap().translation = DVec3::new(152.0, 0.5, 0.0);
+        app.update_n(30);
+        let at = pos(&app, ch);
+        assert!(
+            (at.x - 150.0).abs() < 0.5 && at.y > 0.5,
+            "the character stays where it was put (overlap {overlap}): {at}"
+        );
+        let at = pos(&app, crate_);
+        assert!(
+            (at.x - 152.0).abs() < 0.5 && at.y > 0.2,
+            "the crate stays where it was put (overlap {overlap}): {at}"
+        );
+    }
+}
