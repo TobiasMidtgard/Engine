@@ -2,10 +2,12 @@
 //! keep time with the feet, or to hear a step told twice).
 //!
 //! ```sh
-//! cargo run -p engine_audio --release --example footstep_times -- steps.txt out.wav [--ground grass] [--guard]
+//! cargo run -p engine_audio --release --example footstep_times -- steps.txt out.wav [--ground grass] [--guard] [--synth]
 //! ```
 //!
-//! `steps.txt` has one step a line: its time (s) and the walker's speed (m/s). Each is played as
+//! `steps.txt` has one step a line: its time (s), the walker's speed (m/s) and, optionally, who
+//! walks (a number: each walker in its own shoes; 0 or none, nobody in particular). With
+//! `--synth` the recordings are left out (as when they are not fetched). Each is played as
 //! the game's footsteps play a contact of a 75 kg walker on `--ground` (with the
 //! fetched recorded takes when there are any, as in the game). With `--guard` a step closer than
 //! [`MIN_STEP_GAP_S`] after the last one is dropped, as the game's footsteps drop the same step
@@ -41,12 +43,14 @@ fn main() {
     };
     let ground = value("--ground").unwrap_or_else(|| "grass".into());
     let guard = args.iter().any(|a| a == "--guard");
+    let synth = args.iter().any(|a| a == "--synth");
     let text = std::fs::read_to_string(input).expect("read the steps");
-    let steps: Vec<(f64, f32)> = text
+    let steps: Vec<(f64, f32, u64)> = text
         .lines()
         .filter_map(|l| {
             let mut w = l.split_whitespace();
-            Some((w.next()?.parse().ok()?, w.next()?.parse().ok()?))
+            let (t, speed) = (w.next()?.parse().ok()?, w.next()?.parse().ok()?);
+            Some((t, speed, w.next().and_then(|v| v.parse().ok()).unwrap_or(0)))
         })
         .collect();
     let mats = SurfaceMaterials::default();
@@ -62,19 +66,28 @@ fn main() {
         0.0,
         &worn.snow,
     );
-    let bank = SampleBank::load_all(&PathBuf::from("assets").join(AUDIO_DIR));
+    let bank = if synth {
+        SampleBank::default()
+    } else {
+        SampleBank::load_all(&PathBuf::from("assets").join(AUDIO_DIR))
+    };
     let mut samples = FootstepSamples::from_bank(bank);
     let end = steps.iter().map(|s| s.0).fold(0.0, f64::max) + 1.0;
     let mut track = vec![0.0f32; (end * FS as f64) as usize];
-    let mut last: Option<f64> = None;
+    let mut last: std::collections::HashMap<u64, f64> = Default::default();
     let mut heard = 0;
-    for (k, &(t, speed)) in steps.iter().enumerate() {
-        if guard && last.is_some_and(|l| t > l && t - l < MIN_STEP_GAP_S) {
+    for (k, &(t, speed, walker)) in steps.iter().enumerate() {
+        if guard
+            && last
+                .get(&walker)
+                .is_some_and(|l| t > *l && t - l < MIN_STEP_GAP_S)
+        {
             continue;
         }
-        last = Some(t);
+        last.insert(walker, t);
         heard += 1;
-        let step = Step::from_contact(sound, ContactKind::Foot, 75.0, speed, 9_000 + k as u64 * 17);
+        let step = Step::from_contact(sound, ContactKind::Foot, 75.0, speed, 9_000 + k as u64 * 17)
+            .by(walker);
         let recorded = samples.recorded(
             &material.name,
             &dry,

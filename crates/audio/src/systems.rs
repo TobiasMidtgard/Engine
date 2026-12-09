@@ -10,7 +10,7 @@ use engine_world::animation::AnimationParams;
 use engine_world::physics::{Collider, ContactEvent, ContactPhase, PhysicsQueries, QueryFilter};
 use engine_world::{
     AttackEvent, AttackKind, ContactKind, Env, GroundContact, GroundWear, PrecipitationKind,
-    ProjectileTrace, SurfaceCell, WorldImpulse,
+    ProjectileTrace, SurfaceCell, SurfaceId, WorldImpulse,
 };
 
 use crate::ambience::{RainSound, WindSound};
@@ -209,6 +209,27 @@ impl LastSteps {
     }
 }
 
+/// A collider nobody gave a surface (the default one) this close to the terrain is taken
+/// for ground laid on the ground (a yard, a road, a plinth), m.
+pub const UNTAGGED_ON_GROUND_M: f64 = 0.35;
+
+/// The surface a step on `surface` at height `y` is heard on: the contact's own, or the
+/// terrain's where the contact has none or lands on an untagged collider lying on the terrain
+/// (so a village yard sounds like its earth, not like a generic thud).
+pub fn heard_surface(
+    surface: Option<SurfaceId>,
+    y: f64,
+    ground: impl FnOnce() -> Option<engine_world::GroundSample>,
+) -> SurfaceId {
+    match surface {
+        Some(id) if id != SurfaceId::DEFAULT => id,
+        Some(id) => ground()
+            .filter(|g| (y - g.height).abs() < UNTAGGED_ON_GROUND_M)
+            .map_or(id, |g| g.surface),
+        None => ground().map(|g| g.surface).unwrap_or_default(),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn play_footsteps(
     mut contacts: MessageReader<GroundContact>,
@@ -242,10 +263,7 @@ pub(crate) fn play_footsteps(
         {
             continue;
         }
-        let id = c
-            .surface
-            .or_else(|| env.ground(c.position).map(|g| g.surface))
-            .unwrap_or_default();
+        let id = heard_surface(c.surface, c.position.y, || env.ground(c.position));
         let material = env.material(id);
         let cell = env.surface_state(c.position);
         let temperature = env.temperature(c.position);
@@ -276,7 +294,8 @@ pub(crate) fn play_footsteps(
             Some(params) if c.speed <= 0.0 => params.get("speed").max(0.0),
             _ => c.speed,
         };
-        let step = Step::from_contact(sound, c.kind, c.load_kg, speed, audio.next_seed());
+        let step = Step::from_contact(sound, c.kind, c.load_kg, speed, audio.next_seed())
+            .by(c.entity.map_or(0, |e| e.to_bits()));
         let fs = audio.sample_rate();
         let opts = PlayOptions::at(c.position)
             .range(1.5, max)
@@ -1016,6 +1035,38 @@ mod step_tests {
 
     /// The same step told twice (two modules each stepping one body) is heard once; the next
     /// real step, both feet of a landing, and another walker's step are all heard.
+    #[test]
+    fn an_untagged_floor_on_the_ground_sounds_like_the_ground() {
+        use engine_world::GroundSample;
+        let earth = SurfaceId(4);
+        let ground = |h: f64| {
+            move || {
+                Some(GroundSample {
+                    height: h,
+                    normal: Vec3::Y,
+                    surface: earth,
+                })
+            }
+        };
+        // Laid on the terrain: the terrain's earth.
+        assert_eq!(
+            heard_surface(Some(SurfaceId::DEFAULT), 10.1, ground(10.0)),
+            earth
+        );
+        // A floor up in a house: still untagged.
+        assert_eq!(
+            heard_surface(Some(SurfaceId::DEFAULT), 13.0, ground(10.0)),
+            SurfaceId::DEFAULT
+        );
+        // Tagged colliders keep their own, and no collider at all is the terrain.
+        assert_eq!(
+            heard_surface(Some(SurfaceId(2)), 10.0, ground(10.0)),
+            SurfaceId(2)
+        );
+        assert_eq!(heard_surface(None, 10.0, ground(9.0)), earth);
+        assert_eq!(heard_surface(None, 10.0, || None), SurfaceId::DEFAULT);
+    }
+
     #[test]
     fn the_same_step_told_twice_is_heard_once() {
         let mut last = LastSteps::default();

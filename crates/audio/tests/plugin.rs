@@ -868,6 +868,17 @@ fn tone_level(samples: &[f32], hz: f32, fs: f32) -> f32 {
     (re * re + im * im).sqrt() / (samples.len() / 2).max(1) as f32
 }
 
+/// [`tone_level`] summed over `lo..hi` Hz (a take may play a little higher or lower).
+fn band_level(samples: &[f32], lo: f32, hi: f32, fs: f32) -> f32 {
+    let mut sum = 0.0;
+    let mut hz = lo;
+    while hz <= hi {
+        sum += tone_level(samples, hz, fs).powi(2);
+        hz += 4.0;
+    }
+    sum.sqrt()
+}
+
 #[test]
 fn recorded_takes_play_where_there_are_some_and_the_synthesis_everywhere_else() {
     use engine_audio::samples::{Gait, SampleBank, Take, TakeSet};
@@ -962,7 +973,8 @@ fn recorded_takes_play_where_there_are_some_and_the_synthesis_everywhere_else() 
         // measures 4 dB louder than its RMS), of the left channel.
         let left: Vec<f32> = x.chunks(2).map(|f| f[0]).collect();
         (
-            tone_level(&x, hz, fs),
+            // Each walker's shoes and each step move a take up to a few semitones.
+            band_level(&x, hz * 0.8, hz * 1.25, fs),
             engine_audio::samples::loudness(&left, fs),
         )
     };

@@ -638,6 +638,9 @@ fn alias(surface: &str) -> Option<&'static str> {
         "asphalt" | "tile" => "concrete",
         "stone" => "rock",
         "planks" => "wood",
+        // Loose earth plays the bare-earth takes (the synthesized dirt beside them is the
+        // same thud and grit, a little looser).
+        "dirt" | "soil" => "path",
         _ => return None,
     })
 }
@@ -2191,15 +2194,23 @@ impl FootstepSamples {
         let i = step.intensity.max(0.05);
         // The synthesized level law (gain ∝ i^0.8, strikes ∝ √i up to 2) from its loudness at
         // the reference step (the walker the recordings are of: a 75 kg person, one paw of a
-        // 22 kg dog, one hoof of a 500 kg horse), plus ±1.5 dB per step.
+        // 22 kg dog, one hoof of a 500 kg horse), plus ±2 dB per step.
         let law = |i: f32| i.powf(0.8) * i.min(2.0).sqrt();
         let i0 = feet.recorded_intensity();
-        let gain = reference * law(i) / law(i0) * db(rng.range(-1.5, 1.5));
+        let gain = reference * law(i) / law(i0) * db(rng.range(-2.0, 2.0));
+        // Each walker in its own shoes (people only: an animal's foot is its foot), and each
+        // take up to a semitone higher or lower, so a dozen takes make many more steps.
+        let shoe = if feet == Feet::Shoes {
+            crate::footstep::Shoe::of(step.walker)
+        } else {
+            crate::footstep::Shoe::PLAIN
+        };
         // Tone follows how hard the step is against that walker's.
         let i_rel = i / i0;
         let pitch = (state.pitch / tone_of.pitch.max(0.05)).clamp(0.7, 1.4);
-        let speed = pitch * 2f32.powf(rng.range(-0.6, 0.6) / 12.0);
-        let tone = state.brightness / tone_of.brightness.max(0.05);
+        // (Half the shoe's pitch: a recording shifted far sounds shifted.)
+        let speed = pitch * shoe.pitch.sqrt() * 2f32.powf(rng.range(-1.0, 1.0) / 12.0);
+        let tone = state.brightness * shoe.brightness / tone_of.brightness.max(0.05);
         let shelf_db = (4.5 * i_rel.log2()).clamp(-6.0, 4.0) + (8.0 * tone.log2()).clamp(-9.0, 3.0);
         let mut lowpass_hz = if tone < 1.0 {
             (20_000.0 * tone.powf(2.5)).max(1_200.0)
@@ -2562,6 +2573,13 @@ mod tests {
             SR,
             true,
         )
+    }
+
+    #[test]
+    fn loose_dirt_plays_the_bare_earth_takes() {
+        let mut s = FootstepSamples::from_bank(bank_of(&[("path", 400.0)]));
+        let dry = SurfaceCell::default();
+        assert!(step_on(&mut s, "dirt", &dry, ContactKind::Foot, 75.0, 1.4, 15.0).is_some());
     }
 
     #[test]

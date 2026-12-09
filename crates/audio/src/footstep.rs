@@ -678,6 +678,45 @@ pub struct Step {
     /// Seconds from heel strike to toe strike (shorter when running).
     pub roll: f32,
     pub seed: u64,
+    /// Who steps (a hash of the walker, 0 for nobody in particular): each walker keeps its
+    /// own [`Shoe`] step after step.
+    pub walker: u64,
+}
+
+/// What a walker's footwear and gait do to every one of its steps: a little higher or lower,
+/// brighter or duller, heavier on the heel or lighter. Two people walking side by side sound
+/// like two people, and each like themselves step after step (games give each character its
+/// own footwear for the same reason).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shoe {
+    /// Pitch factor (about 0.9 to 1.1).
+    pub pitch: f32,
+    /// Brightness factor (about 0.85 to 1.15).
+    pub brightness: f32,
+    /// Heel weight factor (about 0.8 to 1.2).
+    pub heel: f32,
+}
+
+impl Shoe {
+    /// Nobody in particular.
+    pub const PLAIN: Self = Self {
+        pitch: 1.0,
+        brightness: 1.0,
+        heel: 1.0,
+    };
+
+    /// The shoe of `walker` (0: [`Self::PLAIN`]).
+    pub fn of(walker: u64) -> Self {
+        if walker == 0 {
+            return Self::PLAIN;
+        }
+        let mut rng = Noise::new(walker ^ 0x540E_5EED_0F0F_EE70);
+        Self {
+            pitch: rng.range(0.9, 1.1),
+            brightness: rng.range(0.85, 1.15),
+            heel: rng.range(0.8, 1.2),
+        }
+    }
 }
 
 impl Step {
@@ -699,7 +738,14 @@ impl Step {
             intensity,
             roll: 0.11 - 0.06 * run,
             seed,
+            walker: 0,
         }
+    }
+
+    /// The same step, taken by `walker` (see [`Shoe`]).
+    pub fn by(mut self, walker: u64) -> Self {
+        self.walker = walker;
+        self
     }
 
     /// A single hit of `strength` (≈ 1 a dropped crate, 3 a heavy slam).
@@ -710,6 +756,7 @@ impl Step {
             intensity: strength.clamp(0.05, 4.0),
             roll: 0.0,
             seed,
+            walker: 0,
         }
     }
 }
@@ -759,6 +806,8 @@ struct Thump {
     noise_env: Env,
     lp: Biquad,
     t60: f32,
+    /// Seconds to the heel's peak.
+    attack: f32,
 }
 
 impl Thump {
@@ -771,12 +820,23 @@ impl Thump {
             env: Env::default(),
             noise_env: Env::default(),
             lp: Biquad::lowpass(fs, 180.0 + 260.0 * s.brightness, 0.8),
-            t60: (0.16 - 0.08 * s.brightness) * if kind == ContactKind::Body { 1.8 } else { 1.0 },
+            t60: (0.16 - 0.08 * s.brightness)
+                * match kind {
+                    ContactKind::Body => 1.8,
+                    // A foot plants flatter or sharper, the ground takes it a little
+                    // differently each time.
+                    ContactKind::Foot | ContactKind::Paw => rng.range(0.7, 1.35),
+                    _ => 1.0,
+                },
+            attack: match kind {
+                ContactKind::Foot | ContactKind::Paw => rng.range(0.0015, 0.007),
+                _ => 0.002,
+            },
         }
     }
 
     fn strike(&mut self, fs: f32, s: f32) {
-        self.env.trigger(fs, s, 0.002, self.t60);
+        self.env.trigger(fs, s, self.attack, self.t60);
         self.noise_env.trigger(fs, s * 0.8, 0.001, self.t60 * 0.6);
         self.f = self.f0 * 1.7;
     }
@@ -1369,6 +1429,10 @@ pub struct FootstepSound {
     s: SurfaceSound,
     kind: ContactKind,
     intensity: f32,
+    /// The foot drags as it lands: the scuff starts at the heel, not the toe.
+    dragged: bool,
+    /// How long leaves and grass keep rustling after this step (× the surface's own).
+    linger: f32,
     gain: f32,
     strikes: [(u32, Strike, f32); 4],
     strike_count: usize,
@@ -1460,16 +1524,41 @@ impl FootstepSound {
             // A recorded step has its own crunch: the squeak stays under it.
             s.squeak *= 0.4;
         }
+        // No two steps alike (a foot lands a little harder or flatter, on a different patch
+        // of ground each time), and each walker in its own shoes.
+        let mut dragged = false;
+        if matches!(kind, ContactKind::Foot | ContactKind::Paw) {
+            let shoe = Shoe::of(step.walker);
+            s.pitch *= shoe.pitch * rng.range(0.93, 1.07);
+            s.brightness *= shoe.brightness * rng.range(0.78, 1.25);
+            s.thump *= shoe.heel * rng.range(0.8, 1.2);
+            s.click *= rng.range(0.7, 1.3);
+            s.scuff *= rng.range(0.7, 1.3);
+            for grain in [&mut s.grit, &mut s.crunch, &mut s.crackle, &mut s.rustle] {
+                *grain *= rng.range(0.75, 1.25);
+            }
+            // Now and then the foot drags as it lands.
+            if kind == ContactKind::Foot && rng.chance(SCUFFED_STEPS) {
+                s.scuff = s.scuff.max(0.15) * 2.2;
+                dragged = true;
+            }
+        }
         let b = s.brightness;
         let bright = 0.7 + 0.6 * b;
         let i = step.intensity.max(0.05);
-        let roll = (step.roll * rng.range(0.85, 1.15) * fs) as u32;
+        // Some steps land flat (heel and toe nearly as one), most roll heel to toe.
+        let flat = if kind == ContactKind::Foot && rng.chance(FLAT_STEPS) {
+            0.45
+        } else {
+            1.0
+        };
+        let roll = (step.roll * flat * rng.range(0.75, 1.3) * fs) as u32;
         let mut strikes = [(0u32, Strike::Heel, 0.0f32); 4];
         let count;
         match kind {
             ContactKind::Foot => {
                 strikes[0] = (0, Strike::Heel, 1.0);
-                strikes[1] = (roll, Strike::Toe, rng.range(0.45, 0.65));
+                strikes[1] = (roll, Strike::Toe, rng.range(0.2, 0.9));
                 strikes[2] = (roll + (rng.range(0.12, 0.2) * fs) as u32, Strike::Lift, 1.0);
                 count = 3;
             }
@@ -1585,7 +1674,7 @@ impl FootstepSound {
             sample: None,
             splash_bubbles: 1.0,
             fs,
-            gain: db(s.gain_db) * 0.42 * i.powf(0.8) * rng.range(0.85, 1.15),
+            gain: db(s.gain_db) * 0.42 * i.powf(0.8) * db(rng.range(-1.5, 1.5)),
             ceiling: 0.0,
             limit_env: 0.0,
             limit_release: decay_coef(fs, HOOF_LIMIT_RELEASE_S),
@@ -1593,6 +1682,8 @@ impl FootstepSound {
             s,
             kind,
             intensity: i,
+            dragged,
+            linger: 1.0,
             strikes,
             strike_count: count,
             t: 0,
@@ -1608,6 +1699,16 @@ impl FootstepSound {
             me.crunch.dur *= 1.0 - 0.55 * f;
             me.crunch.rate *= 1.0 + 0.8 * f;
             me.grit.dur *= 1.0 - 0.4 * f;
+        }
+        if matches!(kind, ContactKind::Foot | ContactKind::Paw) {
+            // How long and how thickly the ground gives way under the foot changes from step
+            // to step (the envelope, not only the level).
+            let rng = &mut me.rng;
+            for g in [&mut me.grit, &mut me.crunch, &mut me.crackle, &mut me.hiss] {
+                g.dur *= rng.range(0.65, 1.5);
+                g.rate *= rng.range(0.75, 1.3);
+            }
+            me.linger = rng.range(0.6, 1.6);
         }
         me
     }
@@ -1649,7 +1750,7 @@ impl FootstepSound {
         if s.click > 0.0 {
             self.click.strike(fs, k);
         }
-        if s.scuff > 0.0 && (toe || self.kind != ContactKind::Foot) {
+        if s.scuff > 0.0 && (toe || self.dragged || self.kind != ContactKind::Foot) {
             self.scuff.strike(fs, k);
         }
         let grain_scale = if heel { 1.0 } else { 0.7 };
@@ -1669,7 +1770,8 @@ impl FootstepSound {
             self.hiss.strike(fs, k, grain_scale);
         }
         if s.rustle > 0.0 {
-            self.rustle.strike(fs, k, if heel { 0.2 } else { 0.16 });
+            self.rustle
+                .strike(fs, k, self.linger * if heel { 0.2 } else { 0.16 });
         }
         if s.squelch > 0.0 {
             self.squelch.strike(fs, k);
@@ -1804,6 +1906,12 @@ impl Sound for FootstepSound {
 /// up to 5x full scale at 1 m for the trail's 500 kg horse at a walk, and drove the mixer's
 /// limiter whenever a horse walked by within about 5 m. Limited, it peaks at most 0.75 at
 /// 1 m, 16-20 dB over its loudness, and is still 5-9 dB louder than a person's step.
+/// Share of steps where the foot drags as it lands (a scuff under the heel too).
+const SCUFFED_STEPS: f32 = 0.15;
+
+/// Share of steps that land flat-footed (the toe right after the heel).
+const FLAT_STEPS: f32 = 0.2;
+
 const HOOF_CEILING: f32 = 0.9;
 
 /// Release of that limiter, s: it lets go before the hoof's ring, so only the clack's first
@@ -1911,6 +2019,84 @@ mod tests {
         assert!(diff > 1.0);
         // …and are reproducible.
         assert_eq!(step("gravel", 1), a);
+    }
+
+    /// 5 ms RMS envelope of `x`, `n` frames long.
+    fn envelope(x: &[f32], n: usize) -> Vec<f32> {
+        let h = (0.005 * FS) as usize;
+        (0..n)
+            .map(|k| {
+                let c = x.get(k * h..((k + 1) * h).min(x.len())).unwrap_or(&[]);
+                (c.iter().map(|v| v * v).sum::<f32>() / h as f32).sqrt()
+            })
+            .collect()
+    }
+
+    fn correlation(a: &[f32], b: &[f32]) -> f32 {
+        let mean = |x: &[f32]| x.iter().sum::<f32>() / x.len() as f32;
+        let (ma, mb) = (mean(a), mean(b));
+        let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
+        for (x, y) in a.iter().zip(b) {
+            ab += (x - ma) * (y - mb);
+            aa += (x - ma) * (x - ma);
+            bb += (y - mb) * (y - mb);
+        }
+        ab / (aa * bb).sqrt().max(1e-12)
+    }
+
+    #[test]
+    fn a_walk_is_no_machine_gun() {
+        // Twelve steps of one walker: each step's envelope differs from the last, and the
+        // levels spread over a few dB (synthesized grass used to be 0.94 alike step to step
+        // with levels within 0.7 dB, a machine gun; recorded takes are 0.4 to 0.6 alike).
+        for name in ["grass", "sand", "leaves", "dirt", "default"] {
+            let s = SurfaceSound::preset(name).unwrap();
+            let steps: Vec<Vec<f32>> = (0..12)
+                .map(|k| {
+                    let st = Step::from_contact(s, ContactKind::Foot, 75.0, 1.4, 100 + k).by(7);
+                    render_mono(&mut FootstepSound::new(FS, &st), 1.0, FS)
+                })
+                .collect();
+            let envs: Vec<Vec<f32>> = steps.iter().map(|x| envelope(x, 60)).collect();
+            let alike = envs
+                .windows(2)
+                .map(|w| correlation(&w[0], &w[1]))
+                .sum::<f32>()
+                / 11.0;
+            let levels: Vec<f32> = steps
+                .iter()
+                .map(|x| 10.0 * (x.iter().map(|v| v * v).sum::<f32>()).log10())
+                .collect();
+            let mean = levels.iter().sum::<f32>() / 12.0;
+            let sd = (levels.iter().map(|l| (l - mean).powi(2)).sum::<f32>() / 12.0).sqrt();
+            assert!(alike < 0.92, "{name}: envelopes {alike} alike");
+            assert!(sd > 1.2, "{name}: levels sd {sd} dB");
+        }
+    }
+
+    #[test]
+    fn each_walker_keeps_its_own_shoes() {
+        assert_eq!(Shoe::of(0), Shoe::PLAIN);
+        assert_eq!(Shoe::of(42), Shoe::of(42));
+        let shoes: Vec<Shoe> = (1..=20u64).map(Shoe::of).collect();
+        // Twenty walkers, twenty pairs of shoes, all within their ranges.
+        for (i, a) in shoes.iter().enumerate() {
+            assert!((0.9..=1.1).contains(&a.pitch), "{a:?}");
+            assert!((0.85..=1.15).contains(&a.brightness), "{a:?}");
+            assert!((0.8..=1.2).contains(&a.heel), "{a:?}");
+            for b in &shoes[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+        let spread = shoes.iter().map(|s| s.pitch).fold(f32::NAN, f32::max)
+            - shoes.iter().map(|s| s.pitch).fold(f32::NAN, f32::min);
+        assert!(spread > 0.1, "pitches spread {spread}");
+        // Same step, two walkers: two different sounds.
+        let s = SurfaceSound::preset("wood").unwrap();
+        let st = Step::from_contact(s, ContactKind::Foot, 75.0, 1.4, 5);
+        let a = render_mono(&mut FootstepSound::new(FS, &st.by(1)), 1.0, FS);
+        let b = render_mono(&mut FootstepSound::new(FS, &st.by(2)), 1.0, FS);
+        assert_ne!(a, b);
     }
 
     #[test]
