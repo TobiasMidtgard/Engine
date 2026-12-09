@@ -5960,6 +5960,7 @@ fn npc_bark_words(line: &str) -> Option<&'static str> {
         "lob" => "Arrow over!",
         "fall_back" => "Fall back!",
         "flank" => "Get behind them!",
+        "run" => "Run! Get inside!",
         _ => return None,
     })
 }

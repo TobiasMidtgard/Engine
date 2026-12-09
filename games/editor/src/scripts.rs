@@ -12131,6 +12131,161 @@ struct LawShot {
     /// When the Story tab's side was sent to the law panel.
     panel: Option<f64>,
     chose: bool,
+    /// Round 43: when the watchman set off with them, whether "keep up" was shot (then they
+    /// follow), when they were let out, and how far along their way in and out they are.
+    escorted: Option<f64>,
+    /// Where the watchman was when he set off.
+    guard_from: Option<DVec3>,
+    kept_up: bool,
+    released: Option<f64>,
+    way_in: usize,
+    way_out: usize,
+}
+
+/// The cell door of the law shots: what the stand-in `game.door` was told, and how far open
+/// it has swung (0 shut, 1 open).
+#[derive(Resource, Default)]
+struct CellDoor {
+    open: bool,
+    locked: bool,
+    swing: f64,
+}
+
+/// The game's doors as the law shots stand them in (the editor has no RPG): only the cell's,
+/// swung by [`law_escort_drive`]. SHOT-ONLY.
+fn stand_in_cell_door(world: &mut World) {
+    world.insert_resource(CellDoor::default());
+    let registry = world.resource::<engine::core::registry::ApiRegistry>();
+    if registry.get("game.door").is_some() {
+        return;
+    }
+    world
+        .resource_mut::<engine::core::registry::ApiRegistry>()
+        .register(
+            "game.door",
+            "SHOT-ONLY stand-in: the law shots' cell door {name, open, locked} -> {open, locked}.",
+            r#"{"name": "village cell door", "open": true}"#,
+            |w, args| {
+                let name = args["name"].as_str().unwrap_or_default();
+                if !name.eq_ignore_ascii_case(LAW_DOOR) {
+                    return Err(format!("no door called '{name}'"));
+                }
+                let mut d = w.resource_mut::<CellDoor>();
+                if let Some(open) = args["open"].as_bool() {
+                    d.open = open;
+                }
+                if let Some(locked) = args["locked"].as_bool() {
+                    d.locked = locked;
+                }
+                Ok(json!({"open": d.open, "locked": d.locked}))
+            },
+        );
+}
+
+/// Whether the watchman shouted something (NPC AI's bark: his "Stop right there!" while the
+/// cry was up) in the last 3 s, so it is still drawn over him.
+fn guard_barked_lately(world: &mut World) -> bool {
+    let now = law_now(world);
+    let Some(g) = crate::shots::find(world, "Watchman Aldo") else {
+        return false;
+    };
+    world
+        .get_resource::<engine_npc::bark::Barks>()
+        .is_some_and(|b| b.said.iter().any(|s| s.speaker == g && now - s.time < 3.2))
+}
+
+/// Where the walk to the lockup has got to (None: no walk).
+fn escort_leg(world: &World) -> Option<engine_script::bounty::Leg> {
+    world
+        .get_resource::<engine_script::bounty::Law>()
+        .and_then(|l| l.escort.as_ref().map(|e| e.leg))
+}
+
+/// Whether a line beginning `start` has been over someone's head a moment.
+fn said_over_head(world: &World, start: &str) -> bool {
+    world
+        .get_resource::<engine_script::story::StoryBarks>()
+        .is_some_and(|b| {
+            b.lines
+                .iter()
+                .any(|l| l.text.starts_with(start) && l.age > 0.4)
+        })
+}
+
+/// The escort shots' player (round 43), a frame at a time: stands there when the watchman
+/// sets off (so he waits and says "keep up"), then follows two meters behind him; at the cell
+/// walks in at its door, and once let out walks back out. The cell door swings as it was
+/// told. SHOT-ONLY: in the game the player walks.
+fn law_escort_drive(world: &mut World) {
+    use engine_script::bounty::Leg;
+    let dt = world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.delta_secs_f64());
+    if let Some(mut d) = world.get_resource_mut::<CellDoor>() {
+        let goal = if d.open { 1.0 } else { 0.0 };
+        let step = 1.6 * dt;
+        d.swing += (goal - d.swing).clamp(-step, step);
+        let swing = d.swing;
+        let door = crate::shots::find(world, LAW_DOOR);
+        if let Some(mut t) = door.and_then(|e| world.get_mut::<Transform>(e)) {
+            t.rotation = Quat::from_rotation_y(-(swing * 1.55) as f32);
+        }
+    }
+    let Some(shot) = world.get_resource::<LawShot>() else {
+        return;
+    };
+    let (kept_up, released, way_in, way_out) =
+        (shot.kept_up, shot.released, shot.way_in, shot.way_out);
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return;
+    };
+    let Some(p) = world.get::<Transform>(me).map(|t| t.translation) else {
+        return;
+    };
+    let flat = |a: DVec3, b: DVec3| DVec3::new(b.x - a.x, 0.0, b.z - a.z);
+    let (goal, speed) = match escort_leg(world) {
+        // Let out: back out of the cell.
+        _ if released.is_some() => {
+            let Some(&w) = LAW_WAY_OUT.get(way_out) else {
+                return;
+            };
+            if flat(p, w).length() < 0.12 {
+                world.resource_mut::<LawShot>().way_out += 1;
+            }
+            (w, 1.3)
+        }
+        // Hanging back by the market (so he waits for them), until "keep up" is shot.
+        Some(Leg::Leading | Leg::Waiting) if !kept_up => (LAW_DAWDLE, 0.5),
+        Some(Leg::Leading | Leg::Waiting) => {
+            let Some(g) = law_guard_at(world) else {
+                return;
+            };
+            let back = flat(g, p);
+            let back = if back.length() < 1e-3 {
+                DVec3::X
+            } else {
+                back.normalize()
+            };
+            (g + back * 2.0, 2.0)
+        }
+        Some(Leg::AtCell | Leg::Locked) => {
+            let Some(&w) = LAW_WAY_IN.get(way_in) else {
+                return;
+            };
+            if flat(p, w).length() < 0.12 {
+                world.resource_mut::<LawShot>().way_in += 1;
+            }
+            (w, 1.3)
+        }
+        _ => return,
+    };
+    let d = flat(p, goal);
+    let step = (speed * dt).min(d.length());
+    if step > 1e-6
+        && let Some(mut t) = world.get_mut::<Transform>(me)
+    {
+        t.translation += d.normalize() * step;
+    }
 }
 
 /// The law shots' market in the courtyard: its yard, the cloth stall and a bolt of cloth on it,
@@ -12141,6 +12296,25 @@ const LAW_POST: DVec3 = DVec3::new(10.5, 0.0, 6.0);
 const LAW_CELL: DVec3 = DVec3::new(-5.4, 0.0, -4.4);
 /// Where the player stands (the courtyard's 1.2 m capsule, its middle 0.6 m up, on the ground).
 const LAW_PLAYER: DVec3 = DVec3::new(1.3, 0.6, 2.25);
+/// Where the player hangs back to when the watchman sets off, away from the lockup.
+const LAW_DAWDLE: DVec3 = DVec3::new(4.3, 0.6, 2.7);
+/// The cell's barred door (`game.door`'s name for it), hung at the doorway's west side.
+const LAW_DOOR: &str = "village cell door";
+const LAW_HINGE: DVec3 = DVec3::new(-5.45, 0.0, -3.175);
+/// Where the watchman waits while the player goes in (the lockup's guard room).
+const LAW_GUARD_ROOM: DVec3 = DVec3::new(-3.6, 0.0, -2.4);
+/// The player's way into the cell (past the watchman, in at the door, to the cot) and out.
+const LAW_WAY_IN: [DVec3; 4] = [
+    DVec3::new(-4.0, 0.0, -1.2),
+    DVec3::new(-5.1, 0.0, -2.0),
+    DVec3::new(-5.1, 0.0, -3.7),
+    DVec3::new(-5.35, 0.0, -4.3),
+];
+const LAW_WAY_OUT: [DVec3; 3] = [
+    DVec3::new(-5.1, 0.0, -3.6),
+    DVec3::new(-5.1, 0.0, -2.0),
+    DVec3::new(-4.9, 0.0, -0.9),
+];
 
 /// One of the law shots' townsfolk: name, record id, role (their day: NPC AI's trades), home,
 /// work, stand-in colour, where they start.
@@ -12311,16 +12485,32 @@ fn law_market(world: &mut World, editor: &mut Editor, root: &Path) {
             preset(MaterialPreset::Rock),
         );
     }
-    for k in 0..5 {
-        film_block(
-            world,
-            editor,
-            &format!("Lockup bar {k}"),
-            DVec3::new(-5.15 + k as f64 * 0.17, 1.1, hi.z + t * 0.5),
-            Vec3::new(0.04, 2.2, 0.04),
-            0.0,
-            preset(MaterialPreset::PaintedMetal),
-        );
+    // The barred door (round 43: it swings, by the stand-in game.door), hung on the doorway's
+    // west side: bars and three rails, no collider (the player is walked through it).
+    let door = editor::spawn_with(
+        world,
+        editor,
+        LAW_DOOR.into(),
+        vec![],
+        Transform::from_translation(LAW_HINGE),
+    );
+    let bars = (0..5).map(|k| {
+        (
+            DVec3::new(0.07 + k as f64 * 0.14, 1.1, 0.0),
+            [0.04, 2.2, 0.04],
+        )
+    });
+    let rails = [0.12, 1.1, 2.12].map(|y| (DVec3::new(0.35, y, 0.0), [0.7, 0.06, 0.06]));
+    for (k, (at, size)) in bars.chain(rails).enumerate() {
+        world.spawn((
+            Name::new(format!("Lockup door bar {k}")),
+            Transform::from_translation(at),
+            MeshRenderer::new(
+                Shape::Cuboid { size },
+                StandardMaterial::preset(MaterialPreset::PaintedMetal),
+            ),
+            ChildOf(door),
+        ));
     }
     film_block(
         world,
@@ -12403,13 +12593,18 @@ fn law_market(world: &mut World, editor: &mut Editor, root: &Path) {
             ChildOf(e),
         ));
     }
-    // The lockup's cell, a place of the Valley's (the courtyard is in the village's ring).
+    // The lockup's cell, a place of the Valley's (the courtyard is in the village's ring), its
+    // door, and the guard room in front of it where the watchman waits (round 43).
     let _ = std::fs::write(
         root.join("places/law_shots.places"),
         format!(
-            "// The law shots' lockup (round 42), in the courtyard: SHOT-ONLY.\n[{}]\n",
-            json!({"id": "village.lockup", "name": "the village lockup", "kind": "cell",
-                   "region": "the Valley", "at": [LAW_CELL.x, 0.0, LAW_CELL.z], "radius": 1.0})
+            "// The law shots' lockup (rounds 42, 43), in the courtyard: SHOT-ONLY.\n[{},\n{}]\n",
+            json!({"id": "village.lockup.cell", "name": "the village lockup", "kind": "cell",
+                   "region": "the Valley", "at": [LAW_CELL.x, 0.0, LAW_CELL.z], "radius": 1.0,
+                   "door": LAW_DOOR}),
+            json!({"id": "village.lockup", "name": "the village lockup's guard room",
+                   "kind": "lockup", "region": "the Valley",
+                   "at": [LAW_GUARD_ROOM.x, 0.0, LAW_GUARD_ROOM.z], "radius": 1.2}),
         ),
     );
     let player = engine_script::quest_world::player(world);
@@ -12449,11 +12644,18 @@ fn law_hue_view(world: &mut World) -> (DVec3, DVec3) {
     )
 }
 
+/// Where the watchman stands (by his exact name: his stand-in body is a child of the same
+/// name and more, placed relative to him).
+fn law_guard_at(world: &mut World) -> Option<DVec3> {
+    let e = crate::shots::find(world, "Watchman Aldo")?;
+    world.get::<Transform>(e).map(|t| t.translation)
+}
+
 /// The player and the watchman side on, from the side away from the stall: both of them,
 /// facing each other.
 fn law_guard_view(world: &mut World) -> (DVec3, DVec3) {
     let mut p = live_player_at(world).unwrap_or(LAW_PLAYER);
-    let g = live_pos(world, "Watchman Aldo").unwrap_or(LAW_POST);
+    let g = law_guard_at(world).unwrap_or(LAW_POST);
     p.y = 0.0;
     let mut along = DVec3::new(g.x - p.x, 0.0, g.z - p.z);
     if along.length() < 1e-3 {
@@ -12491,6 +12693,72 @@ fn law_options(world: &mut World) -> bool {
 /// lockup, and the Story tab's law panel. `law_before`: the same with the watch's conversation
 /// taken out of the scripts, as NPC AI's law played before this round (no game side).
 pub fn law_shots(dir: String, before: bool) -> ShotScript {
+    law_script(dir, before, false)
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script escort`: round 43's walk to the
+/// lockup, after the law shots' theft and stop (not shot again): the player goes quietly, the
+/// watchman sets off for the lockup and waits when they lag ("keep up"), opens the cell's door
+/// at it ("in you go"), shuts and locks it on them, and opens it again when the day has passed;
+/// then the Story tab's law panel. The player is walked by the shot (SHOT-ONLY), the door is
+/// the shot's stand-in game.door.
+pub fn escort_shots(dir: String) -> ShotScript {
+    law_script(dir, false, true)
+}
+
+/// Picks "I'll come quietly" once the watchman's options show (true once picked).
+fn choose_quietly(w: &mut World) -> bool {
+    if w.resource::<LawShot>().chose {
+        return true;
+    }
+    if !law_options(w) {
+        return false;
+    }
+    let options = call_api(w, "story.state", json!({}))
+        .map(|s| s["current"]["options"].clone())
+        .unwrap_or_default();
+    let pick = options
+        .as_array()
+        .and_then(|o| {
+            o.iter().position(|t| {
+                t.as_str()
+                    .is_some_and(|t| t.starts_with("I'll come quietly"))
+            })
+        })
+        .unwrap_or(1);
+    let _ = call_api(w, "story.choose", json!({"index": pick + 1}));
+    w.resource_mut::<LawShot>().chose = true;
+    w.resource_mut::<LawShot>().stopped = Some(law_now(w));
+    false
+}
+
+/// Across the yard from the market toward the lockup: the player in front, the watchman on
+/// his way to the cell.
+fn law_taken_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(5.0, 4.6, 7.5), DVec3::new(-2.0, 0.6, -1.0))
+}
+
+/// The player and the watchman side on, far enough back for the gap between them.
+fn law_escort_view(world: &mut World) -> (DVec3, DVec3) {
+    let (from, at) = law_guard_view(world);
+    let p = live_player_at(world).unwrap_or(LAW_PLAYER);
+    let g = law_guard_at(world).unwrap_or(LAW_POST);
+    let gap = DVec3::new(g.x - p.x, 0.0, g.z - p.z).length();
+    let back = (from - at).normalize();
+    (at + back * (gap * 0.95).max(4.0), at)
+}
+
+/// The cell's front from the yard: its door, the watchman by it, the player coming.
+fn law_door_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(-2.2, 3.4, 3.4), DVec3::new(-4.4, 0.8, -2.4))
+}
+
+/// Through the barred door into the cell, the watchman to one side.
+fn law_bars_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(-5.3, 2.4, 1.6), DVec3::new(-5.2, 0.7, -4.0))
+}
+
+fn law_script(dir: String, before: bool, escort: bool) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
     let root = std::fs::canonicalize(&dir)
         .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
@@ -12503,6 +12771,7 @@ pub fn law_shots(dir: String, before: bool) -> ShotScript {
                 let _ = std::fs::remove_file(root.join("dialogue/shared/law.yarn"));
             }
             law_market(world, editor, &root);
+            stand_in_cell_door(world);
         }
     };
     let go = move |world: &mut World, _: &mut Editor| {
@@ -12594,7 +12863,130 @@ pub fn law_shots(dir: String, before: bool) -> ShotScript {
             layout: film_view_layout,
         },
     ];
-    if !before {
+    if escort {
+        // Round 42's shots aren't taken again: its moments only move the story on.
+        for m in &mut moments {
+            m.name = "";
+        }
+        moments.extend([
+            // "I'll come quietly."
+            LiveMoment {
+                name: "",
+                when: |w| choose_quietly(w) && escort_leg(w).is_some(),
+                camera: law_taken_view,
+                layout: film_view_layout,
+            },
+            LiveMoment {
+                name: "r43_00_taken_in",
+                when: |w| {
+                    let now = law_now(w);
+                    let g = law_guard_at(w);
+                    let Some(at) = w.resource::<LawShot>().escorted else {
+                        w.resource_mut::<LawShot>().escorted = Some(now);
+                        w.resource_mut::<LawShot>().guard_from = g;
+                        return false;
+                    };
+                    // He is on his way: a couple of meters from where he set off.
+                    let gone = match (g, w.resource::<LawShot>().guard_from) {
+                        (Some(g), Some(from)) => {
+                            DVec3::new(g.x - from.x, 0.0, g.z - from.z).length()
+                        }
+                        _ => 0.0,
+                    };
+                    // His last shout of the cry gone from over him, before he waits.
+                    let leading = escort_leg(w) == Some(engine_script::bounty::Leg::Leading);
+                    (gone > 1.8 && now - at > 1.0 && leading && !guard_barked_lately(w))
+                        || now - at > 12.0
+                },
+                camera: law_taken_view,
+                layout: film_view_layout,
+            },
+            LiveMoment {
+                name: "r43_01_keep_up",
+                when: |w| {
+                    let waiting = escort_leg(w) == Some(engine_script::bounty::Leg::Waiting);
+                    let since = law_now(w) - w.resource::<LawShot>().escorted.unwrap_or(0.0);
+                    (waiting && said_over_head(w, "Keep up")) || since > 40.0
+                },
+                camera: law_escort_view,
+                layout: film_view_layout,
+            },
+            LiveMoment {
+                name: "r43_02_in_you_go",
+                when: |w| {
+                    // They catch up and follow him from here.
+                    w.resource_mut::<LawShot>().kept_up = true;
+                    let open = w.resource::<CellDoor>().swing > 0.95;
+                    let at = escort_leg(w) == Some(engine_script::bounty::Leg::AtCell);
+                    (at && open && said_over_head(w, "In you go"))
+                        || law_now(w) - w.resource::<LawShot>().escorted.unwrap_or(0.0) > 120.0
+                },
+                camera: law_door_view,
+                layout: film_view_layout,
+            },
+            LiveMoment {
+                name: "r43_03_locked_in",
+                when: |w| {
+                    let shut = w.resource::<CellDoor>().swing < 0.05;
+                    let locked = escort_leg(w) == Some(engine_script::bounty::Leg::Locked);
+                    (locked && shut && said_over_head(w, "That's"))
+                        || law_now(w) - w.resource::<LawShot>().escorted.unwrap_or(0.0) > 150.0
+                },
+                camera: law_bars_view,
+                layout: film_view_layout,
+            },
+            LiveMoment {
+                name: "r43_04_let_out",
+                when: |w| {
+                    let now = law_now(w);
+                    let leg = escort_leg(w);
+                    let jailed = w
+                        .get_resource::<engine_script::bounty::Law>()
+                        .is_some_and(|l| {
+                            l.regions
+                                .values()
+                                .any(|r| r.history.iter().any(|h| h.how == "jailed"))
+                        });
+                    let out = leg == Some(engine_script::bounty::Leg::Released)
+                        || (leg.is_none() && jailed);
+                    if out && w.resource::<LawShot>().released.is_none() {
+                        w.resource_mut::<LawShot>().released = Some(now);
+                    }
+                    let since = w.resource::<LawShot>().released.map_or(0.0, |r| now - r);
+                    (since > 0.9
+                        && w.resource::<CellDoor>().swing > 0.95
+                        && said_over_head(w, "Up."))
+                        || since > 4.0
+                        || now - w.resource::<LawShot>().escorted.unwrap_or(0.0) > 180.0
+                },
+                camera: law_door_view,
+                layout: film_view_layout,
+            },
+            // The Story tab shown first (see round 42's panel shot), on the watch's script.
+            LiveMoment {
+                name: "",
+                when: |w| {
+                    crate::story::open(w, "dialogue/shared/law.yarn");
+                    true
+                },
+                camera: law_door_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "r43_05_the_law_panel",
+                when: |w| {
+                    let now = law_now(w);
+                    let Some(at) = w.resource::<LawShot>().panel else {
+                        w.resource_mut::<LawShot>().panel = Some(now);
+                        return false;
+                    };
+                    now - at > 1.0
+                },
+                camera: law_door_view,
+                layout: story_layout,
+            },
+        ]);
+    } else if !before {
         moments.extend([
             LiveMoment {
                 name: "r42_03_what_to_say",
@@ -12631,6 +13023,8 @@ pub fn law_shots(dir: String, before: bool) -> ShotScript {
                         let _ = call_api(w, "story.choose", json!({"index": pick + 1}));
                         w.resource_mut::<LawShot>().chose = true;
                         w.resource_mut::<LawShot>().stopped = Some(law_now(w));
+                        // Since round 43 he walks them there: they follow.
+                        w.resource_mut::<LawShot>().kept_up = true;
                         return false;
                     }
                     let jailed = w
@@ -12670,6 +13064,7 @@ pub fn law_shots(dir: String, before: bool) -> ShotScript {
         ]);
     }
     let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "law"));
+    let frames = if escort { 3200 } else { 2400 };
     let mut steps = vec![
         Step::Do(Box::new(setup)),
         Step::Tool(crate::editor::Tool::Select),
@@ -12683,9 +13078,12 @@ pub fn law_shots(dir: String, before: bool) -> ShotScript {
         Step::Do(Box::new(go)),
         Step::Wait(4),
     ];
-    for _ in 0..2400 {
+    for _ in 0..frames {
         let d = director.clone();
         steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            if !before {
+                law_escort_drive(w);
+            }
             d(w, e)
         })));
     }
