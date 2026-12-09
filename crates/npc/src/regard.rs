@@ -193,6 +193,7 @@ pub(crate) fn tend_regard(
     focus: &[Entity],
     sight: &Sight,
     busy: &dyn Fn(Entity) -> bool,
+    knows: &dyn Fn(Entity, Entity) -> bool,
     now: f64,
     day: u64,
     events: &mut Vec<StoryEvent>,
@@ -252,15 +253,16 @@ pub(crate) fn tend_regard(
                 facing
             };
             let sees = |far: f64| {
-                crate::law::notices(
-                    sight,
-                    pos + DVec3::Y * 1.6,
-                    look,
-                    fat + DVec3::Y,
-                    far,
-                    false,
-                    &[me, f],
-                )
+                knows(me, f)
+                    && crate::law::notices(
+                        sight,
+                        pos + DVec3::Y * 1.6,
+                        look,
+                        fat + DVec3::Y,
+                        far,
+                        false,
+                        &[me, f],
+                    )
             };
             let ill = reg.tier.ill() || reg.fears;
             // The watch follows one it thinks ill of.

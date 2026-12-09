@@ -227,6 +227,12 @@ fn a_witness_names_the_killer_to_the_watch_and_the_hue_is_raised_for_murder() {
     assert_eq!(h.map(|h| h.crime), Some(Crime::Murder), "no hue for murder");
     let hue = told(&app, "hue");
     assert!(hue.iter().any(|e| e.item == "murder"), "{hue:?}");
+    // A killer is cried as one: "Murder!", never "Stop, thief!".
+    seconds(&mut app, 6.0);
+    assert!(
+        people.iter().all(|&e| !said(&app, e, BarkLine::HueAndCry)),
+        "a murder cried as a theft"
+    );
 }
 
 #[test]

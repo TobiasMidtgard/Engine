@@ -162,6 +162,7 @@ pub(crate) fn tend_chats(
     focus: &[Entity],
     indoors: Option<&engine_world::Indoors>,
     sight: &Sight,
+    knows: &dyn Fn(Entity, Entity) -> bool,
     now: f64,
     day: u64,
     word: &crate::word::Word,
@@ -508,6 +509,7 @@ pub(crate) fn tend_chats(
                 || p.chat.is_some()
                 || word.knows(p.e, f).is_some()
                 || !p.awake
+                || !knows(p.e, f)
                 || p.pos.distance(at) > greet_m
                 || c.greeted
                     .iter()

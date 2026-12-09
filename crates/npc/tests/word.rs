@@ -142,7 +142,8 @@ fn a_watchman_who_only_heard_of_it_stops_the_thief_on_sight() {
         player,
         at + face.as_dvec3() * 9.0 + DVec3::Y * 0.05,
     );
-    seconds(&mut app, 1.0);
+    // Making someone out takes a moment at 9 m (notice.rs): about two seconds standing still.
+    seconds(&mut app, 3.5);
     let r = told(&app, "recognised");
     assert_eq!(r.len(), 1, "{r:?}");
     assert_eq!(r[0].target, Some(watchman));
@@ -159,7 +160,8 @@ fn one_who_heard_of_it_keeps_an_eye_on_the_thief_steps_back_and_wont_greet() {
     let at = pos(&app, wife);
     let face = (app.world.get::<Transform>(wife).unwrap().rotation * Vec3::NEG_Z).as_dvec3();
     put(&mut app, player, at + face * 7.0 + DVec3::Y * 0.05);
-    seconds(&mut app, 1.0);
+    // She makes them out first (notice.rs).
+    seconds(&mut app, 2.5);
     assert_eq!(told(&app, "wary").len(), 1);
     assert!(told(&app, "recognised").is_empty(), "only heard: no hue");
     assert_eq!(activity(&app, wife), Activity::Wary);
@@ -200,7 +202,7 @@ fn the_merchant_turns_a_known_thief_away_from_the_stall() {
     let at = pos(&app, merchant);
     let face = (app.world.get::<Transform>(merchant).unwrap().rotation * Vec3::NEG_Z).as_dvec3();
     put(&mut app, player, at + face * 2.5 + DVec3::Y * 0.05);
-    seconds(&mut app, 1.0);
+    seconds(&mut app, 2.0);
     let shun = told(&app, "shun");
     assert_eq!(shun.len(), 1, "{shun:?}");
     assert_eq!(shun[0].target, Some(merchant));

@@ -663,6 +663,7 @@ pub(crate) fn raise_hues(
     indoors: Option<&Indoors>,
     sight: &Sight,
     open: &[String],
+    knows: &dyn Fn(Entity, Entity) -> bool,
     now: f64,
     events: &mut Vec<StoryEvent>,
 ) {
@@ -796,7 +797,7 @@ pub(crate) fn raise_hues(
             let far = c.seen_far(f, WITNESS_M);
             let teller = people
                 .iter()
-                .filter(|p| p.e != f && in_home(&room, &p.home))
+                .filter(|p| p.e != f && in_home(&room, &p.home) && knows(p.e, f))
                 .filter(|p| {
                     notices(
                         sight,
@@ -976,7 +977,12 @@ pub(crate) fn hue_want(
     // Shouting what it sees, so the hue goes on.
     if sees && now >= hue.next_shout && hue.role != HueRole::Warn {
         hue.next_shout = now + SHOUT_EVERY_S;
-        barks.say(now, a.me, line_for(hue.role, false), a.pos, noise);
+        // (A killer is cried as one: "Murder!", not "Stop, thief!")
+        let line = match line_for(hue.role, false) {
+            BarkLine::HueAndCry if hue.crime == Crime::Murder => BarkLine::Murder,
+            line => line,
+        };
+        barks.say(now, a.me, line, a.pos, noise);
         if let Some(h) = c.hue_mut(culprit) {
             h.shouts.push((a.pos, now));
         }

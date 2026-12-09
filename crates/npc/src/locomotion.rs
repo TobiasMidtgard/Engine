@@ -15,7 +15,7 @@
 //! a blow's push (`Knockback`).
 
 use engine_core::prelude::*;
-use engine_world::animation::{AnimationEvent, AnimationParams};
+use engine_world::animation::{AnimationEvent, AnimationParams, BodyRequest, SkeletonPose};
 use engine_world::combat::{AttackWindow, BodyInjuries, Knockback};
 use engine_world::locomotion::{LocomotionBackend, LocomotionMode, LocomotionState, MoveIntent};
 use engine_world::physics::CharacterController;
@@ -114,6 +114,9 @@ type MoverItem<'a> = (
         Option<&'a BodyInjuries>,
         Option<&'a crate::days::ResidentState>,
         Has<crate::rest::Resting>,
+        Has<SkeletonPose>,
+        Has<BodyRequest>,
+        Option<&'a crate::intent_body::IntentBody>,
     ),
 );
 
@@ -182,7 +185,7 @@ pub(crate) fn fallback_move(
             skills,
             foot,
             controlled,
-            (window, knockback, injuries, resident, resting),
+            (window, knockback, injuries, resident, resting, posed, requested, intent_body),
         )| {
             if backend && controlled {
                 return;
@@ -383,8 +386,14 @@ pub(crate) fn fallback_move(
             // ---------------------------------------------------------------- footsteps
             let foot = foot.copied().unwrap_or_default();
             mover.phase = (mover.phase + horiz * dt / foot.stride.max(0.1) * PI) % TAU;
-            // The animation module plants an intent body's feet (and writes their contacts).
-            let posed_elsewhere = combat.is_some_and(|c| c.anim_strikes);
+            // The animation module plants an intent body's feet, and a posed body's (a
+            // `BodyRequest` answered with a `SkeletonPose`), and writes their contacts and
+            // footsteps in step with the legs: none from the stride counter too.
+            // (As `visuals::character::write_bodies` decides whose pose it is: a body this
+            // crate asked for is the animation module's once it has armed it.)
+            let ours_unanswered = intent_body.is_some_and(|b| b.asked) && window.is_none();
+            let posed_elsewhere =
+                (posed && requested && !ours_unanswered) || combat.is_some_and(|c| c.anim_strikes);
             if foot.kind == FootKind::None || !grounded || posed_elsewhere {
                 return;
             }

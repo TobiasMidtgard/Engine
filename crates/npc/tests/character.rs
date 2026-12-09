@@ -498,6 +498,53 @@ fn each_footstep_is_an_animation_event_on_its_foot() {
 }
 
 #[test]
+fn a_body_the_animation_module_poses_takes_no_stride_steps_of_ours() {
+    // Its clip writes its feet's contacts and footsteps in step with the legs; a second step
+    // from the stride counter would fall between them (Audio, footsteps-in-step.md).
+    // (As the game's villagers: a body asked of the animation module, not one this crate
+    // asked for, and answered with a pose.)
+    let mut app = app();
+    let e = held_still(&mut app);
+    app.world
+        .entity_mut(e)
+        .remove::<engine_npc::intent_body::IntentBody>()
+        .insert((
+            engine_world::animation::BodyRequest::new("human"),
+            engine_world::animation::SkeletonPose::default(),
+        ));
+    run(&mut app, 0.5);
+    let mut steps = app.world.resource::<Messages<GroundContact>>().get_cursor();
+    let mut events = app
+        .world
+        .resource::<Messages<AnimationEvent>>()
+        .get_cursor();
+    let (mut contacts, mut feet) = (0, 0);
+    let start = app.world.get::<Transform>(e).unwrap().translation;
+    for _ in 0..60 * 3 {
+        app.world.entity_mut(e).insert(MoveIntent {
+            direction: Vec3::NEG_Z * 0.5,
+            ..Default::default()
+        });
+        app.update();
+        let msgs = app.world.resource::<Messages<GroundContact>>();
+        contacts += steps.read(msgs).filter(|c| c.entity == Some(e)).count();
+        let msgs = app.world.resource::<Messages<AnimationEvent>>();
+        feet += events
+            .read(msgs)
+            .filter(|a| a.entity == e && a.name.starts_with("footstep"))
+            .count();
+    }
+    let walked = app
+        .world
+        .get::<Transform>(e)
+        .unwrap()
+        .translation
+        .distance(start);
+    assert!(walked > 2.0, "never walked: {walked:.1} m");
+    assert_eq!((contacts, feet), (0, 0));
+}
+
+#[test]
 fn fighters_ask_for_looks_by_default_and_keep_their_bodies_with_looks_off() {
     let fresh = || {
         let mut app = App::new();

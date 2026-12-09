@@ -180,6 +180,7 @@ pub(crate) fn tend_word(
     bodies: &Query<&Transform>,
     sight: &Sight,
     indoors: Option<&engine_world::Indoors>,
+    knows: &dyn Fn(Entity, Entity) -> bool,
     now: f64,
     events: &mut Vec<StoryEvent>,
     barks: &mut Barks,
@@ -358,7 +359,8 @@ pub(crate) fn tend_word(
                 crimes.seen_far(c, KNOW_M),
                 false,
                 &[me, c],
-            ) {
+            ) || !knows(me, c)
+            {
                 continue;
             }
             // (A trespass known again is only watched; a theft or a blow is called out.)

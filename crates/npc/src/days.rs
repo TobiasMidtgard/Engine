@@ -87,10 +87,14 @@ pub enum Activity {
     Greet,
     /// The watch following someone it thinks ill of ([`crate::regard`]).
     Shadow,
+    /// Stopped to look at something it half saw or heard ([`crate::notice`]).
+    Curious,
+    /// Gone to look where it half saw or heard something ([`crate::notice`]).
+    Search,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 20] = [
+    pub const ALL: [Activity; 22] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -111,6 +115,8 @@ impl Activity {
         Activity::Mourn,
         Activity::Greet,
         Activity::Shadow,
+        Activity::Curious,
+        Activity::Search,
     ];
 
     pub fn name(self) -> &'static str {
@@ -135,6 +141,8 @@ impl Activity {
             Activity::Mourn => "mourn",
             Activity::Greet => "greet",
             Activity::Shadow => "shadow",
+            Activity::Curious => "curious",
+            Activity::Search => "search",
         }
     }
 
@@ -160,7 +168,9 @@ impl Activity {
             | Activity::Challenge
             | Activity::Gather
             | Activity::Greet
-            | Activity::Shadow => Vec::new(),
+            | Activity::Shadow
+            | Activity::Curious
+            | Activity::Search => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1803,6 +1813,9 @@ pub(crate) struct LawWorld<'w, 's> {
     vitals: Query<'w, 's, (&'static crate::agent::NpcVitals, Has<crate::dead::Dead>)>,
     regards: ResMut<'w, crate::regard::Regards>,
     regard_of: Query<'w, 's, (Entity, &'static engine_world::Regard)>,
+    notices: ResMut<'w, crate::notice::Notices>,
+    /// How the player moves (crouched, still), for how soon they are made out.
+    focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
 }
 
 /// World resources the planner reads.
@@ -2011,6 +2024,29 @@ pub(crate) fn live_days(
             .lit
             .extend(law.lights.iter().map(|(e, l)| (e, l.visibility())));
         crate::word::forget_settled(&mut law.word, &law.crimes, &bodies);
+        // Who half sees or hears the player (or a noise), and who knows they are there.
+        // (Kept till the next look: villagers look about every few steps.)
+        law.notices.noises.extend_from_slice(&law.night.noises);
+        {
+            let (crimes, night, regards, word) = (&law.crimes, &law.night, &law.regards, &law.word);
+            let moves = &law.focus_moves;
+            crate::notice::tend_notice(
+                &mut law.notices,
+                &mut residents,
+                &bodies,
+                &|f| moves.get(f).ok().copied(),
+                &focus,
+                &|f, far| crimes.seen_far(f, far),
+                &|e| night.busy(e) || regards.busy(e) || word.wary_of(e).is_some(),
+                indoors,
+                &sight,
+                now,
+                &mut events,
+                &mut law.barks,
+            );
+        }
+        let notices = &law.notices;
+        let knows = |e: Entity, who: Entity| !focus.contains(&who) || notices.knows(e, who);
         crate::law::raise_hues(
             &mut law.crimes,
             &mut residents,
@@ -2019,6 +2055,7 @@ pub(crate) fn live_days(
             indoors,
             &sight,
             &open,
+            &knows,
             now,
             &mut events,
         );
@@ -2029,6 +2066,7 @@ pub(crate) fn live_days(
             &focus,
             indoors,
             &sight,
+            &knows,
             now,
             clock.day(),
             &law.word,
@@ -2044,6 +2082,7 @@ pub(crate) fn live_days(
             &bodies,
             &sight,
             indoors,
+            &knows,
             now,
             &mut events,
             &mut law.barks,
@@ -2058,6 +2097,7 @@ pub(crate) fn live_days(
                 &focus,
                 &sight,
                 &|e| night.busy(e),
+                &knows,
                 now,
                 clock.day(),
                 &mut events,
@@ -2118,6 +2158,7 @@ pub(crate) fn live_days(
             indoors,
             &sight,
             clock.hour(),
+            &knows,
             now,
             &mut events,
         );
@@ -2295,6 +2336,7 @@ pub(crate) fn live_days(
             || st.chat.is_some()
             || st.at_body.is_some()
             || law.regards.busy(me)
+            || law.notices.busy(me)
             || law.word.wary_of(me).is_some();
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
@@ -2392,6 +2434,8 @@ pub(crate) fn live_days(
                 _ => None,
             };
             let by_law = by_law.or(by_body);
+            // Stopped to look at something half seen or heard, or gone to look.
+            let by_law = by_law.or_else(|| crate::notice::notice_want(&mut law.notices, &around));
             // Come up to hail one it honours; the watch following one it thinks ill of.
             let by_law = by_law.or_else(|| {
                 crate::regard::regard_want(&mut law.regards, &around, &bodies, anim.as_deref_mut())
@@ -2463,12 +2507,14 @@ pub(crate) fn live_days(
         {
             let out = indoors.is_none_or(|i| !i.sheltered(pos));
             let lit = crate::watch::dark(clock.hour())
-                && (matches!(wanted.activity, Activity::Roused | Activity::Challenge)
-                    || (out
-                        && (matches!(
-                            wanted.activity,
-                            Activity::Guard | Activity::Errand | Activity::Gather
-                        ) || st.phase == Phase::Going)));
+                && (matches!(
+                    wanted.activity,
+                    Activity::Roused | Activity::Challenge | Activity::Search
+                ) || (out
+                    && (matches!(
+                        wanted.activity,
+                        Activity::Guard | Activity::Errand | Activity::Gather
+                    ) || st.phase == Phase::Going)));
             crate::watch::lantern(
                 &mut law.night,
                 &mut commands,

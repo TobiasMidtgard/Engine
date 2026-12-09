@@ -308,7 +308,8 @@ fn villagers_greet_you_once_a_day() {
         player,
         stall + DVec3::new(0.3, 0.0, -(GREET_M - 1.5)),
     );
-    seconds(&mut app, 0.5);
+    // A moment to make you out (notice.rs), then the greeting.
+    seconds(&mut app, 1.5);
     assert_eq!(greets(&app), 1, "the merchant didn't greet you");
     assert!(talking(&app, merchant), "no hand raised");
     let said = app.world.resource::<chat::Chats>().greeted.len();

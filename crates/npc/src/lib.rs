@@ -37,6 +37,7 @@ pub mod lob;
 pub mod locomotion;
 pub mod minds;
 pub mod nav;
+pub mod notice;
 pub mod pack;
 pub mod pair;
 pub mod perception;
@@ -144,6 +145,8 @@ impl Plugin for NpcPlugin {
             .init_resource::<watch::Night>()
             .init_resource::<dead::Deaths>()
             .init_resource::<regard::Regards>()
+            .init_resource::<notice::Notices>()
+            .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
             .init_resource::<squad::ShotTokens>()

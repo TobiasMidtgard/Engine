@@ -323,6 +323,7 @@ pub(crate) fn tick_clocks(time: Res<Time>, mut q: Query<(&mut NpcClock, Option<&
 pub(crate) fn collect_perceivables(
     mut out: ResMut<Perceivables>,
     q: Query<PerceivableItem>,
+    downed: Res<crate::minds::Beaten>,
     time: Res<Time>,
 ) {
     let world_now = time.elapsed_secs_f64();
@@ -349,7 +350,7 @@ pub(crate) fn collect_perceivables(
         companion,
     ) in &q
     {
-        if vitals.is_some_and(|v| v.downed) {
+        if vitals.is_some_and(|v| v.downed) || downed.is_down(e) {
             continue;
         }
         let now = clock.map(|c| c.now).unwrap_or(0.0);

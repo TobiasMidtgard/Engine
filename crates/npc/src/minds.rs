@@ -101,12 +101,35 @@ type MindItem<'a> = (
     Option<&'a mut AnimalMind>,
 );
 
+/// Those beaten down but not dead (the hero of the game's `defeated` story word): no fighter
+/// or beast sees them as a foe till they are up again (a [`MindEffect`] they send on waking,
+/// getting up and walking off [`UP_M`], or dying).
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Beaten {
+    /// Who, where they went down, and when.
+    pub down: Vec<(Entity, DVec3, f64)>,
+}
+
+/// One down who is [`UP_M`] from where they went down (after [`UP_AFTER_S`]) is up again.
+pub const UP_M: f64 = 3.0;
+pub const UP_AFTER_S: f64 = 5.0;
+
+impl Beaten {
+    pub fn is_down(&self, e: Entity) -> bool {
+        self.down.iter().any(|d| d.0 == e)
+    }
+}
+
 /// Takes in this step's [`MindEffect`]s, ends calm on a blow, and gives commanded and
 /// frenzied fighters their faction for the time (and back after). (Every fighter and animal
 /// carries a [`Spellbound`], so nothing is inserted or removed: no command sync point.)
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn take_minds(
     mut effects: MessageReader<MindEffect>,
     mut hurts: MessageReader<DamageEvent>,
+    mut story: MessageReader<engine_world::StoryEvent>,
+    mut died: MessageReader<engine_world::Died>,
+    mut downed: ResMut<Beaten>,
     mut q: Query<MindItem>,
     positions: Query<&GlobalTransform>,
     mut frenzies: Local<u32>,
@@ -114,7 +137,28 @@ pub(crate) fn take_minds(
 ) {
     let now = time.elapsed_secs_f64();
     let at = |e: Entity| positions.get(e).ok().map(|g| g.translation());
+    // Beaten down (not dead): out of every fight till up again.
+    for ev in story.read() {
+        if ev.kind == "defeated"
+            && let Some(t) = ev.target
+            && !downed.is_down(t)
+        {
+            downed.down.push((t, at(t).unwrap_or_default(), now));
+        }
+    }
+    for d in died.read() {
+        downed.down.retain(|x| x.0 != d.entity);
+    }
+    downed.down.retain(|&(e, lay, since)| {
+        at(e).is_some_and(|p| {
+            now - since < UP_AFTER_S || DVec2::new(p.x - lay.x, p.z - lay.z).length() < UP_M
+        })
+    });
     for ev in effects.read() {
+        // The one down sends its calm to its foes on waking: it is up.
+        if let Some(src) = ev.source {
+            downed.down.retain(|x| x.0 != src);
+        }
         let Ok((mut m, brain, clock, ..)) = q.get_mut(ev.target) else {
             continue;
         };

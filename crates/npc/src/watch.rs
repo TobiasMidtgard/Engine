@@ -164,6 +164,7 @@ pub(crate) fn tend_night(
     indoors: Option<&Indoors>,
     sight: &Sight,
     hour: f64,
+    knows: &dyn Fn(Entity, Entity) -> bool,
     now: f64,
     events: &mut Vec<StoryEvent>,
 ) {
@@ -283,6 +284,7 @@ pub(crate) fn tend_night(
             .filter(|(g, p, _)| {
                 flat(*p, at) <= CHALLENGE_M
                     && !n.challenges.iter().any(|c| c.guard == *g)
+                    && knows(*g, f)
                     && !n.asked.iter().any(|a| a.0 == *g && a.1 == f)
             })
             .filter(|(g, p, facing)| {

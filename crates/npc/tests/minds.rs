@@ -323,3 +323,40 @@ fn animals_bolt_from_fear_and_settle_when_calmed() {
         "still {s:?}"
     );
 }
+
+#[test]
+fn a_hero_beaten_down_is_left_alone_until_up_again() {
+    let mut app = app();
+    let foe = fighter(
+        &mut app,
+        DVec3::ZERO,
+        Vec3::NEG_Z,
+        Faction::ENEMY,
+        NpcWeapon::sword(),
+    );
+    let hero = dummy(&mut app, DVec3::new(0.0, 0.0, -3.0), Vec3::Z);
+    run(&mut app, 4.0);
+    assert!(stats(&app, foe).attacks >= 1, "never fought the hero");
+    // The hero goes down (the game's "defeated"; not dead).
+    app.world
+        .resource_mut::<Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "defeated".into(),
+            actor: Some(foe),
+            target: Some(hero),
+            item: "outcome.robbed".into(),
+            place: String::new(),
+            amount: 0.0,
+        });
+    run(&mut app, 1.0);
+    let n = stats(&app, foe).attacks;
+    run(&mut app, 10.0);
+    assert_eq!(stats(&app, foe).attacks, n, "struck one who was down");
+    assert_eq!(app.world.get::<NpcBrain>(foe).unwrap().target, None);
+    assert!(app.world.resource::<minds::Beaten>().is_down(hero));
+    // Up again and walking off: a foe once more.
+    app.world.get_mut::<Transform>(hero).unwrap().translation = DVec3::new(0.0, 0.0, -7.0);
+    run(&mut app, 6.0);
+    assert!(!app.world.resource::<minds::Beaten>().is_down(hero));
+    assert!(stats(&app, foe).attacks > n, "never fought the hero again");
+}

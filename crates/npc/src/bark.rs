@@ -76,6 +76,10 @@ pub enum BarkLine {
     Welcome,
     /// The watch to one it thinks ill of: "I've my eye on you."
     EyeOnYou,
+    /// Half seeing or hearing something: "Hm? What was that?"
+    Huh,
+    /// Gone to look and found nothing: "Must have been the wind."
+    Nothing,
 }
 
 impl BarkLine {
@@ -112,6 +116,8 @@ impl BarkLine {
             BarkLine::Hail => "hail",
             BarkLine::Welcome => "welcome",
             BarkLine::EyeOnYou => "eye_on_you",
+            BarkLine::Huh => "huh",
+            BarkLine::Nothing => "nothing",
         }
     }
 }
