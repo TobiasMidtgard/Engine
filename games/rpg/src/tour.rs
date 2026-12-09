@@ -902,6 +902,33 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: None,
         },
+        Step {
+            name: "63_halfbell_lockup",
+            // Evening in Halfbell's lockup, the lantern lit: from inside its door, the guard's
+            // stool and keys, and behind the bars the cell, its barred door shut and locked.
+            enter: |w| {
+                to_hour(w, 20.0);
+                if let Some(door) = named(w, crate::halfbell::CELL_DOOR) {
+                    if let Some(mut p) = w.get_mut::<engine::world::Portal>(door) {
+                        p.open = 0.0;
+                    }
+                    if let Some(mut h) = w.get_mut::<crate::doors::Hinged>(door) {
+                        h.locked = true;
+                    }
+                }
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-0.45, 0.0, -8.75],
+                    [0.6, 0.0, -0.8],
+                    0.6,
+                    -0.1,
+                );
+                shoulder(w, 0.35, -0.1);
+            },
+            frames: 60,
+            check: None,
+        },
     ]
 }
 
