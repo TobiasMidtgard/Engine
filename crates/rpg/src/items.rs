@@ -438,6 +438,22 @@ impl Belongings {
         Ok(())
     }
 
+    /// Takes away every stolen stack (worn ones too), or only those stolen from `owner`, and
+    /// returns them: what a guard takes back.
+    pub fn confiscate(&mut self, owner: Option<&str>) -> Vec<Stack> {
+        let taken = |s: &Stack| {
+            s.stolen_from
+                .as_deref()
+                .is_some_and(|from| owner.is_none_or(|o| o == from))
+        };
+        let (out, keep): (Vec<Stack>, Vec<Stack>) = self.stacks.drain(..).partition(taken);
+        self.stacks = keep;
+        if !out.is_empty() {
+            self.dirty = true;
+        }
+        out
+    }
+
     /// Takes `count` of `item` away, unworn stacks first. Fails (taking nothing) if there are
     /// fewer.
     pub fn remove(&mut self, item: &str, count: u32) -> Result<(), String> {

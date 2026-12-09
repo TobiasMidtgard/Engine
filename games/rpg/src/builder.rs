@@ -578,6 +578,34 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
         self.hung(name, at, yaw_deg, false, half, swing_deg, open, rooms)
     }
 
+    /// A cell's door of iron bars, hung as [`Builder::door`] is: the story locks it by name
+    /// (`game.door {name, locked: true}`). Its open or shut state is kept in saves.
+    #[allow(clippy::too_many_arguments)]
+    pub fn barred_door(
+        &mut self,
+        name: &str,
+        at: [f64; 3],
+        yaw_deg: f32,
+        half: [f32; 2],
+        swing_deg: f32,
+        open: bool,
+        rooms: (&str, &str),
+    ) -> Entity {
+        let (e, t) = self.portal(
+            name,
+            at,
+            yaw_deg,
+            false,
+            half,
+            PortalKind::Door,
+            if open { 1.0 } else { 0.0 },
+            rooms,
+        );
+        self.c.entity(e).insert((stage_id(name), Saved));
+        crate::doors::hang_bars(self.c, e, &t, Vec2::new(half[0], half[1]), swing_deg, open);
+        e
+    }
+
     /// A casement window: a glazed leaf in a window's opening, hinged on its left as seen from
     /// the front and swinging `swing_deg` toward the front when open, by the use key or the
     /// story's `game.door` by name. Shut, a board stands in the opening; open, it can be climbed

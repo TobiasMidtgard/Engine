@@ -689,3 +689,81 @@ fn a_book_teaches_once_and_is_kept() {
         }
     }
 }
+
+#[test]
+fn a_guard_takes_back_stolen_goods_and_jail_costs_progress_not_points() {
+    let mut app = app();
+    app.world
+        .insert_resource(engine_world::GameClock::at(0, 9.0));
+    let e = hero(&mut app);
+    let records = app.world.resource::<RpgRecords>().clone();
+    {
+        let mut bag = app.world.get_mut::<Belongings>(e).unwrap();
+        bag.add(&records, "arming_sword", 1, Some("Miller Ost"))
+            .unwrap();
+        bag.add(&records, "cheese_wedge", 3, Some("Wenna Kell"))
+            .unwrap();
+        bag.add(&records, "cheese_wedge", 2, None).unwrap();
+    }
+    let r = call_api(
+        &mut app.world,
+        "rpg.confiscate",
+        json!({"owner": "Miller Ost"}),
+    )
+    .unwrap();
+    assert_eq!(r["ok"], true);
+    let taken = r["taken"].as_array().unwrap();
+    assert_eq!(taken.len(), 1, "{r}");
+    assert_eq!(taken[0]["item"], "arming_sword");
+    assert_eq!(taken[0]["owner"], "Miller Ost");
+    assert!(taken[0]["value_chits"].as_u64().unwrap() > 0, "{r}");
+    let bag = app.world.get::<Belongings>(e).unwrap();
+    assert!(
+        bag.stacks
+            .iter()
+            .all(|s| s.item != "arming_sword" || s.stolen_from.is_none())
+    );
+    assert_eq!(
+        bag.count("cheese_wedge"),
+        5,
+        "Wenna's cheese is still carried"
+    );
+    let r = call_api(&mut app.world, "rpg.confiscate", json!({})).unwrap();
+    assert_eq!(r["taken"][0]["count"], 3, "{r}");
+    let bag = app.world.get::<Belongings>(e).unwrap();
+    assert_eq!(bag.count("cheese_wedge"), 2, "the cheese bought stays");
+    assert!(bag.stacks.iter().all(|s| s.stolen_from.is_none()));
+
+    // Two skills part-way to their next point.
+    let ids: Vec<String> = records.skills.keys().take(2).cloned().collect();
+    {
+        let mut skills = app.world.get_mut::<Skills>(e).unwrap();
+        for s in skills.skills.values_mut() {
+            s.xp = 0.0;
+        }
+        for (i, id) in ids.iter().enumerate() {
+            let s = skills.skills.entry(id.clone()).or_default();
+            s.level = 12 + i as u32;
+            s.xp = 4.0;
+        }
+    }
+    let before = app.world.get::<Skills>(e).unwrap().clone();
+    let r = call_api(&mut app.world, "rpg.jail", json!({"days": 3})).unwrap();
+    assert_eq!(r["ok"], true);
+    assert_eq!(r["days"], 3);
+    let lost = r["lost"].as_array().unwrap();
+    assert_eq!(lost.len(), 2, "one skill a day while any has progress: {r}");
+    app.update();
+    app.update();
+    let after = app.world.get::<Skills>(e).unwrap();
+    for (id, s) in &before.skills {
+        let now = &after.skills[id];
+        assert_eq!(now.level, s.level, "{id} keeps its points");
+        assert_eq!(now.xp, 0.0, "{id} lost its progress");
+    }
+    let hours = app
+        .world
+        .resource::<engine_world::GameClock>()
+        .total_hours();
+    assert!(hours >= 9.0 + 72.0, "three days served: {hours}");
+}

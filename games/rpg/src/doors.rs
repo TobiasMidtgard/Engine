@@ -59,6 +59,79 @@ pub fn hang(
             ),
         ))
         .id();
+    hinge(commands, portal, at, half, swing_deg, size, leaf, open);
+}
+
+/// Hangs a door of iron bars (a cell's) in `portal`, as [`hang`]: a rail across its middle,
+/// top and foot, and uprights a hand apart, so the cell is seen through it.
+pub fn hang_bars(
+    commands: &mut Commands,
+    portal: Entity,
+    at: &Transform,
+    half: Vec2,
+    swing_deg: f32,
+    open: bool,
+) {
+    let size = Vec3::new(half.x * 2.0 - 0.04, half.y * 2.0 - 0.03, 0.04);
+    let iron = || {
+        StandardMaterial::hex(0x2a2a2d)
+            .with_metallic(0.85)
+            .with_roughness(0.55)
+    };
+    let rail = Shape::Cuboid {
+        size: [size.x, 0.05, 0.04],
+    };
+    let leaf = commands
+        .spawn((
+            Name::new("door leaf"),
+            leaf_transform(at, size, if open { 1.0 } else { 0.0 }, swing_deg),
+            MeshRenderer::new(rail, iron()),
+        ))
+        .id();
+    let up = size.y * 0.5 - 0.025;
+    for y in [-up, up] {
+        commands.spawn((
+            Name::new("door bar"),
+            Transform::from_xyz(0.0, f64::from(y), 0.0),
+            MeshRenderer::new(rail, iron()),
+            ChildOf(leaf),
+        ));
+    }
+    let bars = ((size.x - 0.06) / BAR_GAP).floor().max(1.0) as usize;
+    for k in 0..=bars {
+        let x = -size.x * 0.5 + 0.03 + (size.x - 0.06) * k as f32 / bars as f32;
+        commands.spawn((
+            Name::new("door bar"),
+            Transform::from_xyz(f64::from(x), 0.0, 0.0),
+            MeshRenderer::new(
+                Shape::Cylinder {
+                    radius: 0.012,
+                    height: size.y,
+                    segments: 0,
+                },
+                iron(),
+            ),
+            ChildOf(leaf),
+        ));
+    }
+    hinge(commands, portal, at, half, swing_deg, size, leaf, open);
+}
+
+/// Bars a hand apart: no one gets through, everyone sees in.
+pub const BAR_GAP: f32 = 0.12;
+
+/// The board that shuts the doorway, and the hinge on the portal.
+#[allow(clippy::too_many_arguments)]
+fn hinge(
+    commands: &mut Commands,
+    portal: Entity,
+    at: &Transform,
+    half: Vec2,
+    swing_deg: f32,
+    size: Vec3,
+    leaf: Entity,
+    open: bool,
+) {
     let mut blocker = commands.spawn((Name::new("door board"), *at));
     if !open {
         blocker.insert((

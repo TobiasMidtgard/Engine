@@ -35,6 +35,14 @@ pub const NOTICE_BOARD: &str = "Halfbell notice board";
 pub const HOUSEHOLD: &str = "household.dunmore";
 /// A bed for the night, chits.
 pub const BED_RENT: u32 = 8;
+/// The lockup against the yard's south wall: the guard's room behind its door, and the cell
+/// behind the bars (where the story keeps a prisoner).
+pub const LOCKUP: &str = "halfbell.lockup";
+pub const CELL: &str = "halfbell.lockup.cell";
+/// The cell's barred door, by which the story locks it (`game.door`).
+pub const CELL_DOOR: &str = "halfbell cell door";
+/// The lockup's door onto the yard.
+pub const LOCKUP_DOOR: &str = "halfbell lockup door";
 
 /// The yard wall: inside half sizes, height, thickness.
 const YX: f64 = 14.0;
@@ -52,6 +60,11 @@ const ROOF_RISE: f64 = 2.6;
 fn chimney_top() -> f64 {
     HOUSE_H + ROOF_RISE + 1.0
 }
+/// The lockup inside: x from..to (between the wash copper and the bunkhouse door), its front
+/// wall's inner face (z), and the bars between the guard's room and the cell (x).
+const LOCKUP_X: (f64, f64) = (-0.8, 3.0);
+const LOCKUP_FRONT: f64 = -8.3;
+const BARS_X: f64 = 0.9;
 /// The stable along the north wall: x from..to, its open front's z.
 const STABLE_X: (f64, f64) = (-12.5, 3.5);
 const STABLE_FRONT: f64 = 6.8;
@@ -79,6 +92,7 @@ pub fn build(world: &mut World) {
         common_room(&mut b);
         stable(&mut b);
         bunkhouse(&mut b);
+        lockup(&mut b);
         work(&mut b);
         b.c.spawn((
             Name::new(HALFBELL_NAME),
@@ -1032,6 +1046,221 @@ fn bunkhouse(b: &mut Builder) {
     );
 }
 
+/// The lockup against the yard's south wall, a stone lean-to like the bunkhouse: a plank door
+/// onto the yard, the guard's room with his stool, a lantern and the keys on a peg, and behind
+/// iron bars the cell with a plank cot and a bucket. The cell's door is barred too, so the
+/// guard sees the prisoner and the prisoner the guard.
+fn lockup(b: &mut Builder) {
+    let (x0, x1) = LOCKUP_X;
+    let (z0, z1) = (-YZ, LOCKUP_FRONT);
+    let t = 0.45;
+    let h = 2.4;
+    let stone_room = || FireRoom {
+        lining: Lining::Stone,
+        lining_kg_m2: 0.0,
+        pace: 3.0,
+    };
+    b.room(
+        LOCKUP,
+        &[([x0, 0.0, z0], [BARS_X, h, z1])],
+        stone_room(),
+        -1.0,
+    );
+    b.room(
+        CELL,
+        &[([BARS_X, 0.0, z0], [x1, h, z1])],
+        stone_room(),
+        -1.5,
+    );
+    // Its own walls on three sides (the yard wall is its back), the door in the front.
+    for x in [x0 - t * 0.5, x1 + t * 0.5] {
+        b.wall(
+            "halfbell lockup wall",
+            0,
+            x,
+            (z0, z1 + t),
+            (0.0, 2.75),
+            t,
+            &[],
+            stone(),
+            None,
+        );
+    }
+    let door_x = (x0 + BARS_X) * 0.5;
+    b.wall(
+        "halfbell lockup wall",
+        2,
+        z1 + t * 0.5,
+        (x0, x1),
+        (0.0, 2.75),
+        t,
+        &[[door_x - 0.5, door_x + 0.5, 0.0, 2.0]],
+        stone(),
+        None,
+    );
+    b.door(
+        LOCKUP_DOOR,
+        [door_x, 1.0, z1 + t * 0.5],
+        0.0,
+        [0.5, 1.0],
+        100.0,
+        false,
+        ("", LOCKUP),
+    );
+    b.bx(
+        "halfbell lockup floor",
+        [x0, -0.05, z0],
+        [x1, 0.06, z1],
+        flags(),
+    );
+    b.deco(
+        "halfbell lockup ceiling",
+        [x0, h - 0.04, z0],
+        [x1, h, z1],
+        boards(),
+    );
+    // A lean-to roof from over the yard wall down to the front.
+    let (y_hi, y_lo) = (3.05, 2.8);
+    let run = z1 + t - (z0 - WALL_T);
+    let a = ((y_hi - y_lo) / run).atan() as f32;
+    prop(
+        b.c,
+        "halfbell lockup roof",
+        Transform::from_translation(b.p(
+            (x0 + x1) * 0.5,
+            (y_hi + y_lo) * 0.5 + 0.07,
+            (z1 + t + z0 - WALL_T) * 0.5,
+        ))
+        .with_rotation(b.turn() * Quat::from_rotation_x(-a)),
+        Shape::Cuboid {
+            size: [(x1 - x0 + 2.0 * t) as f32 + 0.3, 0.14, run as f32 + 0.3],
+        },
+        roof_tiles(),
+    );
+    // The bars from wall to wall, with the cell's barred door among them.
+    let iron = || {
+        StandardMaterial::hex(0x2a2a2d)
+            .with_metallic(0.85)
+            .with_roughness(0.55)
+    };
+    // Hinged at its south end, it swings out into the guard's room and lies along the stool.
+    let (dz0, dz1) = (z1 - 1.5, z1 - 0.5);
+    for (lo, hi) in [
+        ([BARS_X - 0.03, 0.0, z0], [BARS_X + 0.03, 0.06, z1]),
+        ([BARS_X - 0.03, 2.02, z0], [BARS_X + 0.03, 2.1, z1]),
+    ] {
+        b.bx("halfbell cell bars", lo, hi, iron());
+    }
+    let gap = f64::from(crate::doors::BAR_GAP);
+    let mut z = z0 + gap * 0.5;
+    while z < z1 {
+        if !(dz0 - 0.03..=dz1 + 0.03).contains(&z) {
+            b.bx(
+                "halfbell cell bars",
+                [BARS_X - 0.012, 0.06, z - 0.012],
+                [BARS_X + 0.012, 2.02, z + 0.012],
+                iron(),
+            );
+        }
+        z += gap;
+    }
+    // The bars over the door, up to the ceiling.
+    b.bx(
+        "halfbell cell bars",
+        [BARS_X - 0.03, 2.1, z0],
+        [BARS_X + 0.03, h, z1],
+        iron(),
+    );
+    b.barred_door(
+        CELL_DOOR,
+        [BARS_X, 1.01, (dz0 + dz1) * 0.5],
+        -90.0,
+        [((dz1 - dz0) * 0.5) as f32, 0.98],
+        95.0,
+        true,
+        (LOCKUP, CELL),
+    );
+    // The cell: a plank cot along the east wall, a blanket, a bucket.
+    b.furniture(
+        "halfbell cell cot",
+        [x1 - 0.75, 0.0, z0 + 0.05],
+        [x1 - 0.02, 0.4, z0 + 1.95],
+        12.0,
+        true,
+    );
+    b.deco(
+        "halfbell cell blanket",
+        [x1 - 0.72, 0.4, z0 + 0.6],
+        [x1 - 0.05, 0.45, z0 + 1.9],
+        StandardMaterial::hex(0x4a4234).with_roughness(0.97),
+    );
+    b.spot(
+        "halfbell cell cot",
+        [x1 - 0.4, 0.0, z0 + 1.0],
+        Vec3::NEG_X,
+        UseSpot {
+            kind: SpotKind::Bed,
+            // Nobody's: no villager takes the cell for a bed.
+            owner: "prisoner".into(),
+            action: "sleep".into(),
+            room: CELL.into(),
+            hours: [0.0, 0.0],
+        },
+    );
+    prop(
+        b.c,
+        "halfbell cell bucket",
+        Transform::from_translation(b.p(BARS_X + 0.35, 0.17, z0 + 0.35)),
+        Shape::Cylinder {
+            radius: 0.15,
+            height: 0.34,
+            segments: 0,
+        },
+        timber(),
+    );
+    // The guard's room: his stool by the cell door, the keys on a peg, a lantern.
+    let (sx, sz) = (BARS_X - 0.55, dz0 - 0.45);
+    b.furniture(
+        "halfbell guard stool",
+        [sx - 0.18, 0.0, sz - 0.18],
+        [sx + 0.18, 0.45, sz + 0.18],
+        3.0,
+        true,
+    );
+    b.spot(
+        "halfbell lockup stool",
+        [sx, 0.0, sz],
+        Vec3::X,
+        UseSpot {
+            kind: SpotKind::Post,
+            owner: HOUSEHOLD.into(),
+            action: "watch".into(),
+            room: LOCKUP.into(),
+            hours: [0.0, 0.0],
+        },
+    );
+    b.deco(
+        "halfbell lockup key peg",
+        [x0 + 0.02, 1.5, z0 + 1.1],
+        [x0 + 0.1, 1.54, z0 + 1.2],
+        timber(),
+    );
+    b.deco(
+        "halfbell lockup keys",
+        [x0 + 0.04, 1.32, z0 + 1.08],
+        [x0 + 0.08, 1.5, z0 + 1.22],
+        iron(),
+    );
+    b.hung_lantern(
+        "halfbell lockup lantern",
+        [(x0 + BARS_X) * 0.5, 2.1, z0 + 0.6],
+        Hook::Chain(h),
+        lantern(ROOM_LANTERN_LM),
+        1.0,
+        LitHours::household(),
+    );
+}
+
 /// The hands' places: a second place to serve in the common room, the farrier's anvil in the
 /// yard's north-east corner, mucking out in the stable, the carter's cart, the wash copper,
 /// the guards' posts inside the gate.
@@ -1135,7 +1364,7 @@ fn work(b: &mut Builder) {
         YARD,
     );
     // The wash copper on its fire.
-    let (wx, wz) = (-1.5, -9.3);
+    let (wx, wz) = (-2.8, -9.3);
     b.bx(
         "halfbell copper hearth",
         [wx - 0.55, 0.0, wz - 0.55],
@@ -1257,5 +1486,54 @@ mod tests {
         let local = t.translation - Site::VALLEY.at(HALFBELL);
         assert!(local.x < -YX - WALL_T, "outside the wall: {local:?}");
         assert!(!crate::notices::on_board(&app.world, &board.0).is_empty());
+    }
+
+    #[test]
+    fn the_lockup_keeps_a_cell_behind_bars_that_the_story_can_lock() {
+        let mut app = app();
+        let at = |x: f64, z: f64| Site::VALLEY.at(HALFBELL + DVec3::new(x, 1.0, z));
+        let indoors = app.world.resource::<Indoors>();
+        for (p, room) in [
+            (at(0.0, -10.0), Some(LOCKUP)),
+            (at(2.2, -10.0), Some(CELL)),
+            (at(0.0, -7.2), None),
+            // The way to the bunkhouse door stays open beside it.
+            (at(4.1, -8.0), None),
+            (at(6.0, -8.0), Some(BUNKS)),
+        ] {
+            assert_eq!(indoors.room_at(p).map(|r| r.name.as_str()), room, "{p:?}");
+        }
+        let door = |app: &mut App| {
+            let mut q = app.world.query::<(
+                &Name,
+                &engine::world::interior::Portal,
+                &crate::doors::Hinged,
+            )>();
+            q.iter(&app.world)
+                .find(|(n, ..)| n.as_str() == CELL_DOOR)
+                .map(|(_, p, h)| (p.clone(), *h))
+                .expect("the cell door")
+        };
+        let (p, h) = door(&mut app);
+        assert_eq!((p.front.as_str(), p.back.as_str()), (LOCKUP, CELL));
+        assert!(p.open > 0.5 && !h.locked, "open while nobody is held");
+        let r = engine::core::registry::call_api(
+            &mut app.world,
+            "game.door",
+            serde_json::json!({"name": CELL_DOOR, "open": false, "locked": true}),
+        )
+        .unwrap();
+        assert_eq!(r, serde_json::json!({"open": false, "locked": true}));
+        app.update_n(90);
+        let (p, h) = door(&mut app);
+        assert!(
+            p.open < 0.5 && h.locked && h.angle < 0.01,
+            "shut and locked"
+        );
+        let mut names = app.world.query::<&Name>();
+        let names: Vec<&str> = names.iter(&app.world).map(|n| n.as_str()).collect();
+        for n in [LOCKUP_DOOR, "halfbell guard stool", "halfbell cell cot"] {
+            assert!(names.contains(&n), "{n}");
+        }
     }
 }

@@ -631,6 +631,75 @@ pub fn register(app: &mut App) {
         },
     )
     .register_api(
+        "rpg.confiscate",
+        "Takes back what the player (or `who`) stole, worn or not: every stolen stack, or only \
+         those stolen from `owner`. Returns them: [{item, count, owner, value_chits}].",
+        r#"{"owner": "Miller Ost"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let owner = args.get("owner").and_then(Value::as_str);
+            let Some(mut bag) = world.get::<Belongings>(e).cloned() else {
+                return Ok(json!({"ok": true, "taken": []}));
+            };
+            let taken = bag.confiscate(owner);
+            world.entity_mut(e).insert(bag);
+            let records = world.resource::<RpgRecords>();
+            let taken: Vec<Value> = taken
+                .iter()
+                .map(|s| {
+                    let value = records.items.get(&s.item).map_or(0, |d| d.value_chits);
+                    json!({"item": s.item, "count": s.count, "owner": s.stolen_from,
+                           "value_chits": value * s.count})
+                })
+                .collect();
+            bump(world);
+            Ok(json!({"ok": true, "taken": taken}))
+        },
+    )
+    .register_api(
+        "rpg.jail",
+        "Serves time in jail: {days} (1 to 365). The game clock moves on that many days, and \
+         each day one skill loses its progress toward its next point (never a point already \
+         earned). Returns what was lost: {days, lost: [{skill, xp}]}.",
+        r#"{"days": 2}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let days = arg_u32(&args, "days", 1).clamp(1, 365);
+            let today = world
+                .get_resource::<engine_world::GameClock>()
+                .map_or(0, |c| c.day());
+            let mut rng = engine_core::math::Rng::new(
+                e.to_bits() ^ today.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+            );
+            let mut lost = Vec::new();
+            if let Some(mut skills) = world.get_mut::<Skills>(e) {
+                for _ in 0..days {
+                    let learning: Vec<String> = skills
+                        .skills
+                        .iter()
+                        .filter(|(_, s)| s.xp > 0.0)
+                        .map(|(id, _)| id.clone())
+                        .collect();
+                    if learning.is_empty() {
+                        break;
+                    }
+                    let id = &learning[rng.next_u32() as usize % learning.len()];
+                    if let Some(s) = skills.skills.get_mut(id) {
+                        lost.push(json!({"skill": id, "xp": s.xp}));
+                        s.xp = 0.0;
+                    }
+                }
+            }
+            if world.contains_resource::<engine_world::GameClock>() {
+                world.write_message(engine_world::WaitRequest {
+                    hours: f64::from(days) * 24.0,
+                });
+            }
+            bump(world);
+            Ok(json!({"ok": true, "days": days, "lost": lost}))
+        },
+    )
+    .register_api(
         "rpg.equip",
         "Wears or holds an item carried; takes off whatever shares its slots.",
         r#"{"item": "arming_sword"}"#,
