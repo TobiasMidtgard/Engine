@@ -103,6 +103,8 @@ pub struct WheelState {
     pub compression: f32,
     /// m/s, + compressing.
     pub compression_speed: f32,
+    /// How far the tire is squashed past full compression, m.
+    pub squash: f32,
     /// Where the tire touches the ground, world.
     pub contact_point: DVec3,
     pub contact_normal: Vec3,
@@ -514,8 +516,20 @@ pub fn wheels_system(
                         air_c,
                         dt,
                     );
-                    // Past full compression the tire itself squashes, hard.
+                    // Past full compression the tire itself squashes, hard, and soaks up
+                    // the blow (its carcass and the bump stop's damping) rather than
+                    // throwing the car back up.
                     let bottomed = (w.radius - h.distance).max(0.0);
+                    let squash_speed = if st.grounded {
+                        (bottomed - st.squash) / dt
+                    } else {
+                        0.0
+                    };
+                    let squash = if bottomed > 0.0 || st.squash > 0.0 {
+                        bottomed * s.stiffness * 20.0 + squash_speed * s.bump_damping * 6.0
+                    } else {
+                        0.0
+                    };
                     spring[i] = (spring_force(
                         s.stiffness,
                         s.preload_n,
@@ -523,8 +537,9 @@ pub fn wheels_system(
                         s.travel_m,
                         compression,
                     ) + damper
-                        + bottomed * s.stiffness * 20.0)
+                        + squash)
                         .max(0.0);
+                    st.squash = bottomed;
                     st.grounded = true;
                     st.spring_length = spring_length;
                     st.compression = compression;
@@ -538,6 +553,7 @@ pub fn wheels_system(
                     st.grounded = false;
                     st.spring_length = s.travel_m;
                     st.compression = 0.0;
+                    st.squash = 0.0;
                     st.compression_speed = 0.0;
                     st.contact_entity = None;
                     st.surface = None;
@@ -665,6 +681,8 @@ pub fn wheels_system(
         let mut fx_sum = [0.0f32; MAX_WHEELS];
         let mut fy_sum = [0.0f32; MAX_WHEELS];
         let mut used_max = [0.0f32; MAX_WHEELS];
+        // Spin gained by each wheel in the air: its reaction turns the body.
+        let mut air_spin = [0.0f32; MAX_WHEELS];
         let mut esc = [0.0f32; MAX_WHEELS];
         // ---- stability control: brake the outside front wheel while the tail swings
         // out, turning the nose back toward the direction of travel (as a car's ESC
@@ -740,8 +758,14 @@ pub fn wheels_system(
             if let Some(d) = drivetrain.as_deref_mut() {
                 // Traction control: no more drive torque than the driven tires can turn
                 // into thrust (what's left after cornering, by the friction circle),
-                // and less as soon as a wheel slips past the peak.
-                let limit = wheels.assists.traction_control.then(|| {
+                // and less as soon as a wheel slips past the peak. With every driven wheel
+                // in the air there is no slip to judge, and the engine revs them freely.
+                let driven_down = d.axles.iter().any(|a| {
+                    [a.left, a.right]
+                        .iter()
+                        .any(|&i| matches!(patches.get(i), Some(Some(_))))
+                });
+                let limit = (wheels.assists.traction_control && driven_down).then(|| {
                     let mut sum = 0.0;
                     let mut over: f32 = 0.0;
                     for a in &d.axles {
@@ -801,11 +825,13 @@ pub fn wheels_system(
                         // slowly slow them down.
                         let free = omega[i] + h * drive[i] / i_w;
                         let stop = (brake_torque[i] + 2.0) * h / i_w;
+                        let before = omega[i];
                         omega[i] = if free.abs() <= stop {
                             0.0
                         } else {
                             free - free.signum() * stop
                         };
+                        air_spin[i] += omega[i] - before;
                     }
                 }
             }
@@ -857,6 +883,11 @@ pub fn wheels_system(
                 st.grip_used = 0.0;
                 st.skidding = false;
                 st.reaction = Vec3::ZERO;
+                // In the air nothing else holds the wheel: the torque that spins it up or
+                // brakes it turns the body the other way. A wheel rolling forward spins
+                // about the body's −X, so throttle lifts the nose and braking drops it.
+                let axle = frame.rotation * Vec3::X;
+                forces.torque += axle * (w.inertia.max(0.05) * air_spin[i] / dt);
                 continue;
             };
             grounded += 1;

@@ -120,6 +120,8 @@ pub struct Context {
     pub waterline: Option<f32>,
     /// Drawn by itself on a stand (an engine opened up in the engine designer).
     pub bench: bool,
+    /// Livery decals on a car body: stripe pattern and race number.
+    pub decals: (u8, u16),
 }
 
 fn piece(mat: Mat, mesh: Mesh) -> Piece {
@@ -162,7 +164,10 @@ pub fn draw(kind: PartKind, p: &Params, paint: Paint, ctx: Context) -> Drawn {
         PartKind::Wheel => wheel(&mut d, p),
         PartKind::Gear => gear(&mut d, p, paint),
         PartKind::Leg => leg(&mut d, p, paint),
-        PartKind::CarBody => super::car_body::draw(&mut d, p, paint),
+        PartKind::CarBody => {
+            super::car_body::draw(&mut d, p, paint);
+            super::decal::car_livery(&mut d, p, paint, ctx.decals.0, ctx.decals.1);
+        }
         PartKind::Motor => motor(&mut d, p, paint, ctx),
         PartKind::Hull => hull(&mut d, p, paint, ctx),
         PartKind::Gondola => gondola(&mut d, p, paint),

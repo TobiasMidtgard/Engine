@@ -114,6 +114,8 @@ pub fn coupe() -> CraftDesign {
         secondary: 0x16181c,
         accent: 0xd8d8d8,
         trim: 0x2b2d31,
+        stripes: 1,
+        ..Livery::default()
     };
     let body = d.add(
         part(
@@ -184,6 +186,7 @@ pub fn saloon() -> CraftDesign {
         secondary: 0x16181c,
         accent: 0xcfd2d6,
         trim: 0x2b2d31,
+        ..Livery::default()
     };
     let body = d.add(
         part(
@@ -254,6 +257,7 @@ pub fn van() -> CraftDesign {
         secondary: 0x1b1d20,
         accent: 0x2f6db3,
         trim: 0x2a2c30,
+        ..Livery::default()
     };
     let body = d.add(
         part(
@@ -326,6 +330,8 @@ pub fn buggy() -> CraftDesign {
         secondary: 0x1b1d20,
         accent: 0xf2c230,
         trim: 0x26282b,
+        stripes: 3,
+        number: 23,
     };
     let body = d.add(
         part(
@@ -356,6 +362,8 @@ pub fn buggy() -> CraftDesign {
                 ("compound", 4.0),
                 ("ride_hz", 1.2),
                 ("damping", 0.5),
+                ("progression", 0.8),
+                ("rebound", 2.0),
                 ("camber", 0.0),
                 ("camber_gain", -6.0),
             ],
@@ -399,6 +407,7 @@ pub fn pickup() -> CraftDesign {
         secondary: 0x1b1d20,
         accent: 0xc9a227,
         trim: 0x3a3d42,
+        ..Livery::default()
     };
     let body = d.add(
         part(
@@ -468,6 +477,7 @@ pub fn speedboat() -> CraftDesign {
         secondary: 0x1d3557,
         accent: 0xb1262e,
         trim: 0x9aa0a6,
+        ..Livery::default()
     };
     let hull = d.add(
         part(
@@ -540,6 +550,7 @@ pub fn airship() -> CraftDesign {
         secondary: 0x2b3a55,
         accent: 0xb5482a,
         trim: 0x6b7078,
+        ..Livery::default()
     };
     let env = d.add(
         on(
@@ -621,6 +632,7 @@ pub fn prop_plane() -> CraftDesign {
         secondary: 0x1f4e8c,
         accent: 0xc8452c,
         trim: 0x2e3238,
+        ..Livery::default()
     };
     // One shaped fuselage, nose forward (its +Y along the craft's −Z): engine cowl, a
     // glazed cabin and a tail cone rising to the empennage.
@@ -782,6 +794,7 @@ pub fn jet_fighter() -> CraftDesign {
         secondary: 0x4b535b,
         accent: 0xd2a326,
         trim: 0x2a2e33,
+        ..Livery::default()
     };
     let body = d.add(
         Part {
@@ -947,6 +960,7 @@ pub fn twin_jet() -> CraftDesign {
         secondary: 0x0f3057,
         accent: 0xd7a21e,
         trim: 0x8e949b,
+        ..Livery::default()
     };
     let body = d.add(
         on(
@@ -1105,6 +1119,7 @@ pub fn heavy_launcher() -> CraftDesign {
         secondary: 0x202227,
         accent: 0xb0302a,
         trim: 0x8a8f96,
+        ..Livery::default()
     };
     let capsule = d.add(
         part(
@@ -1285,6 +1300,7 @@ pub fn reusable_launcher() -> CraftDesign {
         secondary: 0x17191d,
         accent: 0x2a6fb8,
         trim: 0x8a8f96,
+        ..Livery::default()
     };
     // The upper stage's avionics ring is the payload deck (and the craft's root).
     let deck = d.add(
@@ -1509,6 +1525,7 @@ pub fn missile() -> CraftDesign {
         secondary: 0x3b3f45,
         accent: 0xc9a227,
         trim: 0x6d7278,
+        ..Livery::default()
     };
     let seeker = d.add(
         part(

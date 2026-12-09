@@ -60,6 +60,9 @@ pub struct Flight {
     pub road: usize,
     /// A crash test instead of laps: straight into a concrete barrier at [`CRASH_KMH`].
     pub crash: bool,
+    /// A jump test instead of laps: straight over a dirt kicker at [`JUMP_KMH`].
+    pub jump: bool,
+    /// The crash barrier or the kicker, removed when the flight ends.
     barrier: Option<Entity>,
     /// Live car systems for the panel: tyres, brakes, suspension, engine and damage.
     pub car: Vec<String>,
@@ -79,6 +82,14 @@ pub const ROADS: [(&str, f32, f32, f32, f32); 5] = [
 /// Crash test speed, km/h, and the barrier's distance ahead of the start, m.
 pub const CRASH_KMH: f32 = 56.0;
 const BARRIER_M: f32 = 32.0;
+
+/// Jump test: approach speed, km/h; the kicker's distance ahead of the start, its length
+/// along the ground and its lip angle (m, m, degrees): a long transition (well under 1 g
+/// more at 50 km/h) so the springs are not bottomed at the lip, about 1.4 m high.
+pub const JUMP_KMH: f32 = 50.0;
+const KICKER_M: f32 = 30.0;
+const KICKER_LEN: f32 = 10.8;
+const KICKER_DEG: f32 = 13.0;
 
 /// Air-start heights above the runway, m (0 = take off from the runway).
 pub const AIR_STARTS: [f32; 4] = [0.0, 150.0, 600.0, 2000.0];
@@ -107,9 +118,9 @@ pub fn toggle(world: &mut World) {
 }
 
 pub fn start(world: &mut World) {
-    let (manual, air_start, air_speed, road, crash) = {
+    let (manual, air_start, air_speed, road, crash, jump) = {
         let f = world.resource::<Flight>();
-        (f.manual, f.air_start, f.air_speed, f.road, f.crash)
+        (f.manual, f.air_start, f.air_speed, f.road, f.crash, f.jump)
     };
     let (design, lift, stall) = {
         let e = world.resource::<Editor>();
@@ -180,6 +191,19 @@ pub fn start(world: &mut World) {
             });
         engine_vehicles::wheels::set_rolling(world, body, v);
     }
+    // A jump test: a compacted-dirt kicker across the straight, the car already rolling.
+    let jump = jump && !crash && design.kind == CraftKind::Car;
+    if jump {
+        barrier = Some(spawn_kicker(world, site - DVec3::Y * (lift as f64 + 0.02)));
+        let v = JUMP_KMH / 3.6;
+        world
+            .entity_mut(body)
+            .insert(engine::world::physics::Velocity {
+                linear: Vec3::NEG_Z * v,
+                angular: Vec3::ZERO,
+            });
+        engine_vehicles::wheels::set_rolling(world, body, v);
+    }
     *world.resource_mut::<Flight>() = Flight {
         body: Some(body),
         t: 0.0,
@@ -203,12 +227,15 @@ pub fn start(world: &mut World) {
         air_v,
         road,
         crash,
+        jump,
         barrier,
         car: Vec::new(),
         report: Vec::new(),
     };
     let what = if crash {
         "crash test into a concrete barrier"
+    } else if jump {
+        "jump test over a dirt kicker"
     } else if manual {
         match design.kind {
             CraftKind::Car => "you drive: W throttle, S brake, A/D steer, Space handbrake",
@@ -239,6 +266,8 @@ pub fn start(world: &mut World) {
     };
     let speed_note = if crash {
         format!(" at {CRASH_KMH:.0} km/h")
+    } else if jump {
+        format!(" at {JUMP_KMH:.0} km/h")
     } else {
         String::new()
     };
@@ -246,6 +275,148 @@ pub fn start(world: &mut World) {
         "At {}{air_note}{road_note}: {what}{speed_note}.",
         ground::site_name(design.kind)
     );
+}
+
+/// The jump test driver: straight over the kicker holding [`JUMP_KMH`] and, in the air,
+/// as a driver does: on the throttle to hold the nose up (the rear wheels' spin-up turns
+/// the body back), a touch of brake if it rises too high; then brake to a stop well past the
+/// landing. Steer, throttle, brake.
+pub fn drive_jump(tf: &Transform, speed: f32, airborne: bool, site: DVec3) -> (f32, f32, f32) {
+    let steer = steer_to(tf, Vec2::new(site.x as f32, site.z as f32 - 400.0)).0;
+    let gone = site.z as f32 - tf.translation.z as f32;
+    let pitch = (tf.rotation * Vec3::NEG_Z).y.asin();
+    let (throttle, brake) = if airborne {
+        if pitch > 0.3 { (0.0, 0.4) } else { (1.0, 0.0) }
+    } else if gone > KICKER_M + 45.0 {
+        (0.0, 0.6)
+    } else if speed < JUMP_KMH / 3.6 {
+        (0.6, 0.0)
+    } else {
+        (0.0, 0.0)
+    };
+    (steer, throttle, brake)
+}
+
+/// The jump kicker's profile along the run-up: (distance from the foot, height), every
+/// 25 cm. A transition curving up from flat to [`KICKER_DEG`] (so the springs load
+/// gradually), then a straight lip one wheelbase long that both axles leave from at the
+/// same angle; the back drops straight to the ground.
+fn kicker_profile() -> Vec<(f32, f32)> {
+    let top = KICKER_DEG.to_radians();
+    let curve = KICKER_LEN - 2.8;
+    let step = 0.25;
+    let n = (KICKER_LEN / step).round() as usize;
+    let mut out = vec![(0.0, 0.0)];
+    let mut y = 0.0;
+    for k in 1..=n {
+        let s = k as f32 * step;
+        let mid = s - step * 0.5;
+        let a = top * (mid / curve).min(1.0);
+        y += step * a.tan();
+        out.push((s, y));
+    }
+    out
+}
+
+/// The jump test's kicker: compacted dirt across the straight, its foot [`KICKER_M`] ahead
+/// of `site` (ground level), rising toward −Z ([`kicker_profile`]).
+pub(crate) fn spawn_kicker(world: &mut World, site: DVec3) -> Entity {
+    use engine::render::{Mesh, Vertex};
+    let prof = kicker_profile();
+    let hw = 2.8f32;
+    let at = |s: f32, y: f32, x: f32| Vec3::new(x, y, -KICKER_M - s);
+    let mut verts: Vec<Vertex> = Vec::new();
+    let mut idx: Vec<u32> = Vec::new();
+    let mut quad = |verts: &mut Vec<Vertex>, p: [Vec3; 4], n: Vec3, uv: [Vec2; 4]| {
+        let b = verts.len() as u32;
+        for k in 0..4 {
+            verts.push(Vertex::new(p[k], n, uv[k]));
+        }
+        let face = (p[1] - p[0]).cross(p[2] - p[0]);
+        if face.dot(n) >= 0.0 {
+            idx.extend([b, b + 1, b + 2, b, b + 2, b + 3]);
+        } else {
+            idx.extend([b, b + 2, b + 1, b, b + 3, b + 2]);
+        }
+    };
+    for w in prof.windows(2) {
+        let ((s0, y0), (s1, y1)) = (w[0], w[1]);
+        let n = Vec3::new(0.0, s1 - s0, y1 - y0).normalize();
+        let uv = |s: f32, x: f32| Vec2::new(x, s);
+        quad(
+            &mut verts,
+            [
+                at(s0, y0, -hw),
+                at(s0, y0, hw),
+                at(s1, y1, hw),
+                at(s1, y1, -hw),
+            ],
+            n,
+            [uv(s0, -hw), uv(s0, hw), uv(s1, hw), uv(s1, -hw)],
+        );
+        for x in [-hw, hw] {
+            quad(
+                &mut verts,
+                [at(s0, 0.0, x), at(s1, 0.0, x), at(s1, y1, x), at(s0, y0, x)],
+                Vec3::X * x.signum(),
+                [
+                    Vec2::new(s0, 0.0),
+                    Vec2::new(s1, 0.0),
+                    Vec2::new(s1, y1),
+                    Vec2::new(s0, y0),
+                ],
+            );
+        }
+    }
+    let (sl, yl) = *prof.last().unwrap_or(&(0.0, 0.0));
+    quad(
+        &mut verts,
+        [
+            at(sl, 0.0, -hw),
+            at(sl, 0.0, hw),
+            at(sl, yl, hw),
+            at(sl, yl, -hw),
+        ],
+        Vec3::NEG_Z,
+        [
+            Vec2::new(-hw, 0.0),
+            Vec2::new(hw, 0.0),
+            Vec2::new(hw, yl),
+            Vec2::new(-hw, yl),
+        ],
+    );
+    let points: Vec<Vec3> = verts.iter().map(|v| Vec3::from(v.position)).collect();
+    let tris: Vec<[u32; 3]> = idx.as_chunks::<3>().0.to_vec();
+    let surface = world
+        .get_resource::<engine::world::SurfaceMaterials>()
+        .map(|s| s.id_or_default("gravel"))
+        .unwrap_or_default();
+    let mut dirt = StandardMaterial::preset(MaterialPreset::Gravel);
+    dirt.mapping = TextureMapping::TriplanarWorld;
+    dirt.texture_scale = 1.5;
+    dirt.base_color = [0.6, 0.48, 0.36, 1.0];
+    let mesh = Mesh::new(verts, idx);
+    let collider = engine::world::physics::Collider {
+        shape: engine::world::physics::ColliderShape::TriMesh {
+            vertices: points.into(),
+            indices: tris.into(),
+        },
+        ..Default::default()
+    }
+    .with_surface(surface);
+    let kicker = world
+        .spawn((
+            Name::new("jump kicker"),
+            Transform::from_translation(site),
+            engine::world::physics::RigidBody::fixed(),
+            collider,
+        ))
+        .id();
+    if let Some(mut meshes) = world.get_resource_mut::<Assets<Mesh>>() {
+        let h = meshes.add(mesh);
+        world.entity_mut(kicker).insert(MeshRenderer::new(h, dirt));
+    }
+    kicker
 }
 
 pub fn stop(world: &mut World) {
@@ -277,9 +448,9 @@ pub fn stop(world: &mut World) {
             em.despawn();
         }
     }
-    let (manual, air_start, air_speed, road, crash) = {
+    let (manual, air_start, air_speed, road, crash, jump) = {
         let f = world.resource::<Flight>();
-        (f.manual, f.air_start, f.air_speed, f.road, f.crash)
+        (f.manual, f.air_start, f.air_speed, f.road, f.crash, f.jump)
     };
     *world.resource_mut::<Flight>() = Flight {
         manual,
@@ -287,6 +458,7 @@ pub fn stop(world: &mut World) {
         air_speed,
         road,
         crash,
+        jump,
         report,
         ..Flight::default()
     };
@@ -498,6 +670,10 @@ pub fn pilot(
                     0.0
                 };
                 c.brake = if hit { 1.0 } else { 0.0 };
+            }
+            CraftKind::Car if flight.jump => {
+                let airborne = wheels.is_some_and(|w| w.wheels.iter().all(|w| !w.state.grounded));
+                (c.steer, c.throttle, c.brake) = drive_jump(tf, speed, airborne, flight.site);
             }
             CraftKind::Car => {
                 let (steer, throttle, brake) = drive_lap(tf, speed);
@@ -1050,6 +1226,55 @@ mod tests {
         assert!(travelled > 1_500.0, "only {travelled:.0} m");
         // Inside the white lines all the way round.
         assert!(worst < 4.0, "ran {worst:.1} m off the centre line");
+    }
+
+    #[test]
+    fn the_buggy_clears_the_kicker_and_lands_on_its_wheels() {
+        let mut app = app();
+        let car = spawn(&mut app, "buggy");
+        let site = pose(&app, car).0.translation;
+        spawn_kicker(&mut app.world, DVec3::new(site.x, 0.0, site.z));
+        let v = JUMP_KMH / 3.6;
+        app.world.entity_mut(car).insert(Velocity {
+            linear: Vec3::NEG_Z * v,
+            angular: Vec3::ZERO,
+        });
+        engine_vehicles::wheels::set_rolling(&mut app.world, car, v);
+        let (mut air, mut top, mut worst_pitch, mut worst_roll) = (0.0f32, 0.0f64, 0.0f32, 0.0f32);
+        step(&mut app, 8.0, |app| {
+            let (tf, v) = pose(app, car);
+            let w = app.world.get::<engine_vehicles::Wheels>(car).unwrap();
+            let airborne = w.wheels.iter().all(|w| !w.state.grounded);
+            let (steer, throttle, brake) = drive_jump(&tf, v, airborne, site);
+            if airborne {
+                air += 1.0 / 60.0;
+            }
+            top = top.max(tf.translation.y - site.y);
+            let pitch = (tf.rotation * Vec3::NEG_Z).y.asin();
+            let roll = (tf.rotation * Vec3::X).y.asin();
+            worst_pitch = worst_pitch.max(pitch.abs());
+            worst_roll = worst_roll.max(roll.abs());
+            let mut c = app.world.get_mut::<VehicleControls>(car).unwrap();
+            c.steer = steer;
+            c.throttle = throttle;
+            c.brake = brake;
+        });
+        let (tf, _) = pose(&app, car);
+        let up = (tf.rotation * Vec3::Y).y;
+        println!(
+            "buggy jump: {air:.2} s in the air, {top:.2} m up, pitch at most {:.0}°, roll {:.0}°, \
+             ends {:.0} m on, upright {up:.2}",
+            worst_pitch.to_degrees(),
+            worst_roll.to_degrees(),
+            site.z - tf.translation.z
+        );
+        assert!(air > 0.6, "only {air:.2} s in the air");
+        assert!(
+            worst_pitch < 0.6,
+            "pitched {:.0}°",
+            worst_pitch.to_degrees()
+        );
+        assert!(up > 0.95, "not back on its wheels");
     }
 
     #[test]

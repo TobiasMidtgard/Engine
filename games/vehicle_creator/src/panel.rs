@@ -23,6 +23,9 @@ use crate::tunnel::{self, TunnelLab};
 
 const TABS: [&str; 4] = ["Parts", "Part", "Craft", "Tunnel"];
 
+/// Race numbers offered in the Craft tab (0 = none).
+const RACE_NUMBERS: [u16; 9] = [0, 3, 7, 11, 23, 42, 55, 88, 99];
+
 /// Livery swatches (sRGB hex).
 const SWATCHES: [u32; 16] = [
     0xe9e7e2, 0xf4f1ea, 0x22252b, 0x3a3f47, 0x9aa0a6, 0xc8452c, 0xb3261e, 0xe0a21b, 0x2f6fb3,
@@ -97,6 +100,7 @@ pub fn setup(world: &mut World) {
         .child(button_row(&[
             ("{vc_road}", "vc.road"),
             ("{vc_crash}", "vc.crash"),
+            ("{vc_jump}", "vc.jump"),
         ]))
         .children(preset_rows)
         .child(
@@ -501,6 +505,34 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
                 .map(|(n, root)| (n.to_string(), format!("vc.new:{n}:{root}"), false)),
             ));
             let l = ed.design.livery;
+            // Livery first: the colour lists below are long.
+            if ed.design.kind == engine_vehicles::craft::CraftKind::Car {
+                out.push(heading("Stripes (accent colour)"));
+                out.extend(chips(
+                    engine_vehicles::craft::STRIPES
+                        .iter()
+                        .enumerate()
+                        .map(|(i, n)| {
+                            (
+                                n.to_string(),
+                                format!("vc.stripes:{i}"),
+                                l.stripes as usize == i,
+                            )
+                        }),
+                ));
+                out.push(heading("Race number"));
+                out.extend(chips(RACE_NUMBERS.iter().map(|&n| {
+                    (
+                        if n == 0 {
+                            "None".to_string()
+                        } else {
+                            n.to_string()
+                        },
+                        format!("vc.number:{n}"),
+                        l.number == n,
+                    )
+                })));
+            }
             for (slot, name, now) in [
                 (0, "Primary", l.primary),
                 (1, "Secondary", l.secondary),
@@ -1022,6 +1054,13 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
         if verb == "crash" {
             let mut f = world.resource_mut::<crate::flight::Flight>();
             f.crash = !f.crash;
+            f.jump &= !f.crash;
+            continue;
+        }
+        if verb == "jump" {
+            let mut f = world.resource_mut::<crate::flight::Flight>();
+            f.jump = !f.jump;
+            f.crash &= !f.jump;
             continue;
         }
         if verb == "airstart" || verb == "airspeed" {
@@ -1242,6 +1281,14 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                     });
                 }
             }
+            "stripes" => {
+                let i: u8 = arg.parse().unwrap_or(0);
+                ed.edit(|d| d.livery.stripes = i.min(3));
+            }
+            "number" => {
+                let n: u16 = arg.parse().unwrap_or(0);
+                ed.edit(|d| d.livery.number = n.min(999));
+            }
             "kind" => {
                 let k = match arg {
                     "Missile" => CraftKind::Missile,
@@ -1308,7 +1355,7 @@ pub fn sync(world: &mut World) {
         }
         .to_string();
         let tunnel_line = world.resource::<TunnelLab>().line.clone();
-        let (road, crash, car) = {
+        let (road, crash, jump, car) = {
             let f = world.resource::<crate::flight::Flight>();
             (
                 format!(
@@ -1319,6 +1366,11 @@ pub fn sync(world: &mut World) {
                     format!("Crash test {:.0} km/h: on", crate::flight::CRASH_KMH)
                 } else {
                     "Crash test: off".to_string()
+                },
+                if f.jump {
+                    format!("Jump test {:.0} km/h: on", crate::flight::JUMP_KMH)
+                } else {
+                    "Jump test: off".to_string()
                 },
                 if f.active() {
                     f.car.clone()
@@ -1339,6 +1391,7 @@ pub fn sync(world: &mut World) {
             ("vc_tunnel", tunnel_line),
             ("vc_road", road),
             ("vc_crash", crash),
+            ("vc_jump", jump),
             ("vc_car0", car.first().cloned().unwrap_or_default()),
             ("vc_car1", car.get(1).cloned().unwrap_or_default()),
             ("vc_car2", car.get(2).cloned().unwrap_or_default()),

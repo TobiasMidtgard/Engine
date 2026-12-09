@@ -10,6 +10,7 @@
 pub mod car_body;
 pub mod car_buggy;
 pub mod car_sculpt;
+pub mod decal;
 pub mod engines;
 pub mod fuselage;
 pub mod launcher;
@@ -223,13 +224,15 @@ fn mirror_mesh(m: &Mesh) -> Mesh {
 fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
     let wl = ctx.waterline.map_or(-1, |w| (w * 100.0).round() as i32);
     let key = format!(
-        "{}/{}/{:016x}/{}/{}{}",
+        "{}/{}/{:016x}/{}/{}{}/{}-{}",
         materials::PREFIX,
         p.kind.id(),
         p.params.hash(),
         if p.mirrored { "m" } else { "r" },
         wl,
-        if ctx.bench { "/bench" } else { "" }
+        if ctx.bench { "/bench" } else { "" },
+        ctx.decals.0,
+        ctx.decals.1
     );
     if let Some(c) = world
         .get_resource::<DrawCache>()
@@ -557,6 +560,11 @@ pub fn spawn_anchored(
                 None
             },
             bench,
+            decals: if p.kind == PartKind::CarBody {
+                (liv.stripes, liv.number)
+            } else {
+                (0, 0)
+            },
         };
         let drawn = cached(world, p, ctx);
         let paint = Paint {

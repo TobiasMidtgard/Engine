@@ -1820,6 +1820,7 @@ mod tests {
                         Context {
                             waterline: None,
                             bench,
+                            ..Context::default()
                         },
                     );
                     let verts: usize = d.fixed.iter().map(|pc| pc.mesh.vertices.len()).sum();

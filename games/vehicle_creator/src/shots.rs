@@ -99,6 +99,15 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             zoom: 1.25,
             ..o
         },
+        // A jump test (`--jump`) from abeam and low, the kicker behind the car.
+        "jump" => Orbit {
+            yaw: std::f32::consts::FRAC_PI_2,
+            pitch: 0.06,
+            zoom: 2.5,
+            // A little behind the car, so the kicker it left stays at the edge of the picture.
+            pan: Vec3::new(0.0, 0.4, 1.2),
+            ..o
+        },
         // The whole test ground from the air, south-east of the hangar.
         "ground" => Orbit {
             yaw: 0.55,
@@ -203,23 +212,24 @@ impl ShotPlan {
                     if v == "fly" && d.kind == CraftKind::Missile {
                         orbit.zoom *= 1.7;
                     }
-                    let fly_s = matches!(v.as_str(), "fly" | "crash" | "brakes").then(|| {
-                        arg("--fly-s")
-                            .and_then(|a| a.parse().ok())
-                            .unwrap_or(match d.kind {
-                                CraftKind::Car => 20.0,
-                                CraftKind::Boat => 16.0,
-                                // Long enough to be well clear of the ground: heavier
-                                // planes rotate later.
-                                CraftKind::Plane => {
-                                    let stall = craft_stall(&d).unwrap_or(25.0);
-                                    (stall * 0.55).clamp(24.0, 40.0)
-                                }
-                                CraftKind::Airship => 10.0,
-                                CraftKind::Missile => 1.2,
-                                _ => 7.0,
-                            })
-                    });
+                    let fly_s =
+                        matches!(v.as_str(), "fly" | "crash" | "brakes" | "jump").then(|| {
+                            arg("--fly-s")
+                                .and_then(|a| a.parse().ok())
+                                .unwrap_or(match d.kind {
+                                    CraftKind::Car => 20.0,
+                                    CraftKind::Boat => 16.0,
+                                    // Long enough to be well clear of the ground: heavier
+                                    // planes rotate later.
+                                    CraftKind::Plane => {
+                                        let stall = craft_stall(&d).unwrap_or(25.0);
+                                        (stall * 0.55).clamp(24.0, 40.0)
+                                    }
+                                    CraftKind::Airship => 10.0,
+                                    CraftKind::Missile => 1.2,
+                                    _ => 7.0,
+                                })
+                        });
                     shots.push(Shot {
                         file: format!("{name}_{v}.png"),
                         design: d.clone(),
@@ -361,6 +371,9 @@ pub fn fly_shots(world: &mut World) {
             }
             if std::env::args().any(|a| a == "--crash") {
                 world.resource_mut::<crate::flight::Flight>().crash = true;
+            }
+            if std::env::args().any(|a| a == "--jump") {
+                world.resource_mut::<crate::flight::Flight>().jump = true;
             }
             crate::flight::start(world);
             let secs = fly_s.unwrap_or(5.0) as f64;

@@ -107,7 +107,14 @@ pub struct Livery {
     pub secondary: u32,
     pub accent: u32,
     pub trim: u32,
+    /// Stripes painted over the body in the accent colour ([`STRIPES`]; 0 = none).
+    pub stripes: u8,
+    /// A race number in white roundels on the doors and bonnet (0 = none).
+    pub number: u16,
 }
+
+/// Livery stripe patterns, by `Livery::stripes`.
+pub const STRIPES: [&str; 4] = ["None", "Twin stripes", "Side stripe", "Both"];
 
 impl Default for Livery {
     fn default() -> Self {
@@ -116,6 +123,8 @@ impl Default for Livery {
             secondary: 0x22252b,
             accent: 0xc8452c,
             trim: 0x9aa0a6,
+            stripes: 0,
+            number: 0,
         }
     }
 }
