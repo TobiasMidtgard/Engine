@@ -19,6 +19,8 @@
 //!   making a character and starting play (less in memory for the later places).
 //! - `--yard`: the farm alone, without the Valley.
 //! - `--lean`: a lighter Valley (no planet, trees only near, no kitchen gardens).
+//! - `--no-people`: no villagers at the start (with `--lean`, the Valley's places shot on the
+//!   cloud machine, which hasn't the memory for everyone).
 //! - `--origin <id>`: skip the title and start as that origin (`valley_hand`, `lamplighter`, ...).
 //! - `--load <slot>`: skip the title and load a save (`quicksave`, `autosave`, `save_1`, ...).
 //! - Play from here (the editor): `--quest <id> [--stage <stage>]` starts that quest there,
@@ -92,6 +94,9 @@ pub struct GameArgs {
     pub yard: bool,
     /// A lighter Valley (no planet, trees only near, no kitchen gardens).
     pub lean: bool,
+    /// No villagers at the start (the story still brings its people): shots of places on a
+    /// machine without the memory for everyone (the cloud VM).
+    pub no_people: bool,
     pub origin: Option<String>,
     pub load: Option<String>,
     /// Where saves go (None: the platform's save folder).
@@ -130,6 +135,7 @@ impl GameArgs {
             tour: value("--tour").map(PathBuf::from),
             yard: args.iter().any(|a| a == "--yard"),
             lean: args.iter().any(|a| a == "--lean"),
+            no_people: args.iter().any(|a| a == "--no-people"),
             load: value("--load"),
             saves: value("--saves").map(PathBuf::from),
             quest: value("--quest"),

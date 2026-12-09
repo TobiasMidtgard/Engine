@@ -323,7 +323,10 @@ pub fn spawn_as(
 pub fn spawn_all(world: &mut World) {
     let people = records(world);
     let site = world.get_resource::<Site>().copied().unwrap_or_default();
-    for def in people.0.values() {
+    let nobody = world
+        .get_resource::<crate::GameArgs>()
+        .is_some_and(|a| a.no_people);
+    for def in people.0.values().filter(|_| !nobody) {
         if !def.at_start() || place(&site, &def.at).is_none() {
             continue;
         }

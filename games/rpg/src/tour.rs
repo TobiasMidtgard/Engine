@@ -866,6 +866,42 @@ fn steps() -> Vec<Step> {
             frames: 200,
             check: None,
         },
+        Step {
+            name: "61_river_road",
+            // Mid-morning on the river road, halfway from the farm: the road running south
+            // across the Valley to Halfbell's walls.
+            enter: |w| {
+                to_hour(w, 10.0);
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    [-63.0, 0.0, -113.0],
+                    [-0.3, 0.0, -1.0],
+                    6.0,
+                    -0.08,
+                );
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "62_bell_road",
+            // The Bell Road along the flats south of the lake, the Burnt Mill at its end under
+            // the falls.
+            enter: |w| {
+                to_hour(w, 10.0);
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    [25.0, 2.3, -245.0],
+                    [1.0, 0.0, -0.12],
+                    6.0,
+                    0.04,
+                );
+            },
+            frames: 60,
+            check: None,
+        },
     ]
 }
 
