@@ -347,7 +347,7 @@ fn standing_bones() -> engine_world::animation::SkeletonPose {
 #[test]
 fn a_person_in_the_meadow_shades_the_blades_at_their_feet() {
     // The screen light maps hold the sun people's capsules leave apart from the shadow maps'
-    // (`light_b.a`; light through a blade takes the maps alone). The shade at a person's feet
+    // (`light_b.a`), and light through a blade takes both. The shade at a person's feet
     // must be there, and as deep as when every pixel works its light out itself
     // (`trial_cut::SCREEN_LIGHT` off): a channel nobody reads would leave the meadow sunlit
     // under them.
@@ -365,6 +365,16 @@ fn a_person_in_the_meadow_shades_the_blades_at_their_feet() {
             .set_source(engine_core::time::TimeSource::Manual { step_secs: 0.1 });
         app.world
             .spawn((Transform::from_xyz(0.0, 0.0, 4.5), standing_bones()));
+        // The sun behind the camera, so the shade falls away from it onto blades in view and
+        // lit from the front: with the sun ahead, the meadow's shade lay toward the camera,
+        // half below the picture, on blades lit mostly through them, where thatch and fans
+        // hid most of it.
+        let mut suns = app
+            .world
+            .query_filtered::<&mut Transform, With<DirectionalLight>>();
+        for mut t in suns.iter_mut(&mut app.world) {
+            *t = Transform::default().looking_at(DVec3::new(0.3, -0.6, -0.75), Vec3::Y);
+        }
         render(&mut app, name, 8)
     };
     // How many pixels the capsules darken by more than the output's dither, and by how much

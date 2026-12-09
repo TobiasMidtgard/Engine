@@ -222,17 +222,27 @@ fn grass_fragment(in: GrassOut, front: bool, own_sun: bool) -> vec4<f32> {
         default: {}
     }
     var color = shade_surface(s, in.rel);
-    // The shadow maps from the blade's sunlit side: the screen light pass's answer for this
-    // pixel, which `shade_surface` has just loaded (-1 where there is none: read here).
-    let maps = select(shade_sun_maps, -1.0, own_sun);
+    // The shadow maps from the blade's sunlit side and people's capsules: the screen light
+    // pass's answer for this pixel, which `shade_surface` has just loaded (-1 where there is
+    // none: read here).
+    let maps = select(shade_sun_people, -1.0, own_sun);
     color += grass_translucency(s, in.rel, in.glow, maps);
     return vec4<f32>(apply_fog(color, in.rel), 1.0);
 }
 
 // Sunlight through the blades. A blade is thin, so lit from behind it glows a deeper, yellower
 // green, strongest looking toward the sun and toward the tips (the lower parts sit in the
-// shade of the meadow). `maps`: the shadow maps' answer from the blade's sunlit side where it
-// is known already (0..1), or below 0 to read them here.
+// shade of the meadow). `maps`: the sun the shadow maps (from the blade's sunlit side) and
+// people's capsules leave it where it is known already (0..1), or below 0 to read them here.
+// A person's shade darkens the light through the blades at their feet as much as the light on
+// them: through the maps alone, a meadow of translucent fans lit from behind kept most of its
+// glow under a person standing in it.
+//
+// In a penumbra the pass's answer, read at the depth's point and the stored normal, can come
+// out a few levels off this pixel's own (its interpolated point and normal), and the light
+// through the blades, as strong as the light on them, shows it: there the maps are read here,
+// as everywhere before the pass held them (`fs_main_old`), so the picture is the same either
+// way. Fully lit or fully shaded, the two agree.
 fn grass_translucency(s: Surface, rel: vec3<f32>, glow: f32, maps: f32) -> vec3<f32> {
     let l = frame.sun_dir.xyz;
     let v = normalize(-rel);
@@ -243,7 +253,9 @@ fn grass_translucency(s: Surface, rel: vec3<f32>, glow: f32, maps: f32) -> vec3<
     let amount = (through * 0.55 + toward_sun * 0.9) * glow;
     if (amount <= 0.0) { return vec3<f32>(0.0); }
     var shadow = maps;
-    if (shadow < 0.0) { shadow = shadow_factor(rel, sunlit_side(s.normal)); }
+    if (shadow < 0.0 || (shadow > 0.0 && shadow < 1.0)) {
+        shadow = min(shadow_factor(rel, sunlit_side(s.normal)), capsule_occlusion(rel, s.normal).x);
+    }
     let sun = frame.sun_color.rgb * sun_transmittance(rel) * cloud_shadow(rel) * shadow;
     let tint = s.albedo * (0.3 + 0.7 * saturate3(s.albedo * 4.0));
     return pre_expose(sun * tint * amount * INV_PI);

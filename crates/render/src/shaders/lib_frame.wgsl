@@ -66,8 +66,7 @@
 // a: the sun through the shadow maps, its contact shadow, its far march, the sky the cover
 //    overhead leaves.
 // b: the sky people's capsules leave, the sky through the leaves, the sky a reflection sees,
-//    the sun people's capsules leave (apart from the maps': light through a blade of grass
-//    takes the maps alone).
+//    the sun people's capsules leave (apart from the maps', `ScreenLight::maps`).
 // gi: the probes' irradiance and how much they cover the point (`probe_gi`).
 @group(0) @binding(28) var light_a: texture_2d<f32>;
 @group(0) @binding(29) var light_b: texture_2d<f32>;
@@ -2183,6 +2182,9 @@ var<private> shade_specular: vec3<f32>;
 // shader that adds sunlight of its own to the same point (light through a blade of grass) and
 // would read the maps a second time for it.
 var<private> shade_sun_maps: f32 = -1.0;
+// `shade_sun_maps` with people's capsules (`ScreenLight::sun`): what the sun through a blade of
+// grass takes.
+var<private> shade_sun_people: f32 = -1.0;
 
 // Returns pre-exposed radiance for a lit surface at camera-relative position `rel`.
 fn shade_surface(s: Surface, rel: vec3<f32>) -> vec3<f32> {
@@ -2246,6 +2248,7 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
     if (shade_skip(SKIP_LIGHTING)) {
         shade_specular = vec3<f32>(0.0);
         shade_sun_maps = -1.0;
+        shade_sun_people = -1.0;
         return pre_expose(s.albedo * 3000.0 + s.emissive);
     }
     let v = normalize(-rel);
@@ -2270,6 +2273,7 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
     // The terms the screen light pass has worked out for this pixel, if it has.
     let lit = screen_light(rel);
     shade_sun_maps = select(-1.0, lit.maps, lit.on);
+    shade_sun_people = select(-1.0, lit.sun, lit.on);
     // People's capsules: their shadow just above the point and the sky they hide.
     var capsules = vec2<f32>(1.0, lit.people_sky);
     // (A thin sheet's sun from the pass, or read here: `CUT_THIN_OWN_SUN`.)

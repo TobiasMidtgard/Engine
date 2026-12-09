@@ -84,8 +84,8 @@ fn fs_light(in: FullscreenOut) -> LightOut {
     }
     if (!trial_cut(CUT_SCREEN_LIGHT)) { return out; }
 
-    // The sun: the shadow maps as seen from the side it is on, people's capsules (kept apart:
-    // light through a blade of grass takes the maps alone, `ScreenLight::maps`), and the two
+    // The sun: the shadow maps as seen from the side it is on, people's capsules (kept apart,
+    // `ScreenLight::maps` and `ScreenLight::sun`), and the two
     // marches through the depth where anything of it is left.
     let capsules = capsule_occlusion(rel, n);
     if (dot(frame.sun_color.rgb, frame.sun_color.rgb) > 0.0) {
