@@ -510,7 +510,9 @@ compresses and stretches.
   glances away as a line starts and back at its listener, nods on stressed words and talks
   with its free hands through longer phrases (open palms, an offered hand, a hand on the
   chest, a shrug, hands together, pointing: `talk_gesture`, `talk_gesture_kind`); the
-  listener turns to the speaker and nods at phrase ends. `ConversationCamera` (or the
+  listener turns to the speaker and nods at phrase ends. `wave` (0..1, `WAVE`, left alone by
+  talk) raises the right hand beside the head, palm out, and swings it slowly side to side,
+  over standing or walking: an upper-body layer the game ramps up for a greeting. `ConversationCamera` (or the
   `anim.talk_camera` API) frames whoever speaks over the other's shoulder, keeping to one
   side of the line and cutting on each new line. Each mood is strong enough to read across
   a room: a smile with raised cheeks, anger's lowered knitted brows and lifted lip, fear's
@@ -556,7 +558,10 @@ compresses and stretches.
   chops on a bench `BENCH_HEIGHT` high and `BENCH_AHEAD` ahead (a `chop` event each cut),
   `serve` polishes a tankard over a counter `COUNTER_HEIGHT` high and holds it to the light,
   `sell` leans on a stall's front edge (`STALL_EDGE`), offers, calls and beckons, `pray`
-  kneels with the hands together and the head bowed and gets up when it drops, `watch` stands
+  kneels with the hands together and the head bowed and gets up when it drops, `mourn` goes
+  down on the right knee by a body lying ahead, leans over it with the right hand laid on it
+  at `MOURN_HAND` (stroking it now and then), the left forearm on the left knee and the head
+  bowed low, and gets up when it drops, `watch` stands
   with a staff, the weight shifting, looking about.
 - **A house on fire** (`build/humanoid/fire.rs`): `smoke` holds the left forearm across the
   mouth and nose and bows the head over walking and running; `cough` bends the person over a
@@ -620,7 +625,7 @@ API: `anim.list`, `anim.state` (graph state, curves, events, muscles, gait), `an
 `anim.set_param`, `anim.trigger`, `anim.add_graph`, `anim.set_graph`, `anim.spawn`,
 `anim.demo`, `anim.demo_restart` (start the paddock's test cases over), `anim.pose` (a
 scene's `<<pose "Kit Fenn" slumped>>`: `{"who": name or id, "pose": ..., "now": bool}` with the
-poses in `build::humanoid::POSES`, slumped, dying, kneel, pray, surrender, sit, sleep, lean,
+poses in `build::humanoid::POSES`, slumped, dying, kneel, pray, mourn, surrender, sit, sleep, lean,
 cower, lookout, aghast, watch, or `stand`; one at a time; `now` settles straight into it).
 
 ## The paddock (showcase test cases)

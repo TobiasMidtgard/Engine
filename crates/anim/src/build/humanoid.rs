@@ -43,10 +43,11 @@ pub use fire::{
     AGHAST, AGHAST_WATCHING, COUGH, COUGHING, COUGHS, DRAW_WATER, DRAWING_WATER, SMOKE,
 };
 pub use fright::{AFRAID, COWER, COWERING, LOOKING_OUT, LOOKOUT};
-pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND};
+pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND, WAVE};
 pub use trades::{
-    BENCH_AHEAD, BENCH_HEIGHT, CHOP, CHOPPING, COOK, COOKING, COUNTER_HEIGHT, KNEEL_TO_PRAY, POT,
-    PRAY, PRAYING, RISE_FROM_PRAYER, SELL, SELLING, SERVE, SERVING, STALL_EDGE, WATCH, WATCHING,
+    BENCH_AHEAD, BENCH_HEIGHT, CHOP, CHOPPING, COOK, COOKING, COUNTER_HEIGHT, KNEEL_TO_MOURN,
+    KNEEL_TO_PRAY, MOURN, MOURN_HAND, MOURNING, POT, PRAY, PRAYING, RISE_FROM_MOURNING,
+    RISE_FROM_PRAYER, SELL, SELLING, SERVE, SERVING, STALL_EDGE, WATCH, WATCHING,
 };
 pub use wounded::{
     BANDAGE, BANDAGE_SECS, BANDAGE_TIED, BANDAGING, CLUTCH, DEAD_SLUMPED, DYING, DYING_SECS,
@@ -61,6 +62,7 @@ pub const POSES: &[(&str, &str)] = &[
     ("dying", DYING),
     ("kneel", PRAY),
     ("pray", PRAY),
+    ("mourn", MOURN),
     ("surrender", SURRENDER),
     ("sit", chores::SIT),
     ("sleep", chores::SLEEP),
@@ -3371,7 +3373,9 @@ fn get_up_back_keys() -> [Key; 8] {
             Some(Vec3::new(0.18, 0.1, hz - 0.88)),
         ],
         knee: [Vec3::Y; 2],
-        elbow: Key::ELBOWS_BACK,
+        // Out to the sides: lying on the back, the chest's back is the floor, and elbows
+        // bent back would go through it.
+        elbow: [Vec3::new(-1.0, 0.0, -0.3), Vec3::new(1.0, 0.0, -0.3)],
         effort: 0.0,
     };
     let sitting = Key {
@@ -3397,6 +3401,7 @@ fn get_up_back_keys() -> [Key; 8] {
             Some(Vec3::new(-0.15, 0.08, hz - 0.62)),
             Some(Vec3::new(0.15, 0.08, hz - 0.62)),
         ],
+        elbow: Key::ELBOWS_BACK,
         effort: 0.7,
         ..lying
     };
@@ -4729,6 +4734,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     // crawling.
     // Talking with the hands over standing about.
     let leaning = talk::layer(leaning);
+    // A greeting wave over that (standing, walking or talking).
+    let leaning = talk::wave_layer(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'
@@ -5007,6 +5014,9 @@ fn down_and_kneel() -> Vec<TransitionDef> {
             KNEEL_TO_PRAY,
             PRAYING,
             RISE_FROM_PRAYER,
+            KNEEL_TO_MOURN,
+            MOURNING,
+            RISE_FROM_MOURNING,
         ])
         .map(|from| TransitionDef::new(from, COLLAPSE, downed(), 0.2))
         .collect();

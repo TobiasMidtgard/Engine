@@ -3,14 +3,15 @@
 //! in a sling, a lame leg), people in lamplight, NPC acts (giving up, a bucket carried
 //! and thrown at a fire, a war cry, a leap from hiding), and villagers at work (a cook at the
 //! hearth, chopping at a bench, a tankard polished behind a counter, a stall-keeper calling,
-//! prayer at an altar, a watchman at his post), and Kit Fenn's death (in with a bolt in his
+//! prayer at an altar, a watchman at his post), a greeting wave, kneeling by the dead with a
+//! hand on the body, and Kit Fenn's death (in with a bolt in his
 //! side, holding it, then dying slumped by the fire), and the tavern burning (out through
 //! the smoke coughing, watching aghast, hauling water up the well), and the Burnt Mill's gang breaking
 //! (a lookout keeping watch, bandits running scared, one cowering), and a wolf bite bound
 //! with a bandage.
 //!
 //! ```text
-//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|acts|trades|kit|fire|mill|moods|hands|bandage> [out_dir] [width] [height] [off]
+//! cargo run -p engine_anim --example talk_shots --release -- <talk|fp|cast|hurt|lamp|limp_film|wave|mourn|acts|trades|kit|fire|mill|moods|hands|bandage> [out_dir] [width] [height] [off]
 //! ```
 //!
 //! `off` takes the same shots with the new behaviour left out (no line said, no first
@@ -22,9 +23,9 @@ use engine_anim::build::humanoid::{
     AFRAID, AGHAST, AGHAST_WATCHING, BANDAGE, BANDAGE_TIED, BENCH_AHEAD, BENCH_HEIGHT, CARRY,
     CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNELING_PARAM, CHOP, CLUTCH, COOK, COUGH,
     COUGHS, COUNTER_HEIGHT, COWER, DRAW_WATER, DRAWING_WATER, DYING, DYING_SLUMPED, LAME,
-    LAST_BREATH, LOOKOUT, POT, PRAY, SELL, SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SMOKE, SPRING,
-    STALL_EDGE, SURRENDER, TALK_GESTURE, TALK_GESTURE_KIND, THROW, THROW_RELEASE, WATCH,
-    WEAPON_DROP,
+    LAST_BREATH, LOOKOUT, MOURN, POT, PRAY, SELL, SERVE, SHOUT, SLING, SLUMP_BACK, SLUMPED, SMOKE,
+    SPRING, STALL_EDGE, SURRENDER, TALK_GESTURE, TALK_GESTURE_KIND, THROW, THROW_RELEASE, WATCH,
+    WAVE, WEAPON_DROP,
 };
 use engine_anim::first_person::FirstPersonView;
 use engine_anim::talk::ConversationCamera;
@@ -836,6 +837,65 @@ fn main() {
                 DVec3::new(-3.4, 1.5, 3.2),
                 DVec3::new(-0.4, 1.1, -0.9),
             );
+        }
+        "wave" => {
+            // A greeting: one villager standing and one walking up toward the camera, each
+            // raising a hand and waving (`off`: not asked to). Frames for a film.
+            let stands = s.person(DVec3::new(-0.8, 0.0, -1.2), 0.25, 61);
+            let walks = s.person(DVec3::new(0.7, 0.0, 1.6), 0.0, 62);
+            s.ready();
+            s.run(0.6);
+            for frame in 0..120 {
+                // The hand comes up over a third of a second (as a game would raise it), and
+                // the one standing lowers it again near the end.
+                if !off {
+                    let up = (frame as f32 / 10.0).min(1.0);
+                    let down = ((110 - frame) as f32 / 10.0).clamp(0.0, 1.0);
+                    s.set(stands, WAVE, up.min(down));
+                    s.set(walks, WAVE, up);
+                }
+                s.go(&[(walks, 1.1)], 2.0 * STEP);
+                s.shoot(
+                    &out.join(format!("wave_{frame:03}_{when}.png")),
+                    DVec3::new(0.3, 1.45, -5.2),
+                    DVec3::new(0.0, 1.05, 0.0),
+                );
+            }
+        }
+        "mourn" => {
+            // Kneeling by the dead: someone lies on their back across the ground ahead; a
+            // villager walks up, kneels on one knee, lays a hand on them and bows, then rises.
+            // `off`: the prayer kneel the game used for it before.
+            let dead = s.person(
+                DVec3::new(1.15, 0.0, -0.66),
+                -std::f32::consts::FRAC_PI_2,
+                63,
+            );
+            // MOURN_SHOTS=a,b,..: only those frames.
+            let only: Vec<usize> = std::env::var("MOURN_SHOTS")
+                .map(|v| v.split(',').filter_map(|f| f.parse().ok()).collect())
+                .unwrap_or_default();
+            let mourner = s.person(DVec3::new(0.0, 0.0, 1.1), 0.0, 64);
+            s.ready();
+            s.set(dead, "downed", 1.0);
+            s.run(2.5);
+            for frame in 0..300 {
+                if frame < 33 {
+                    s.go(&[(mourner, 1.0)], 2.0 * STEP);
+                } else {
+                    s.run(2.0 * STEP);
+                }
+                let kneel = if (36..240).contains(&frame) { 1.0 } else { 0.0 };
+                s.set(mourner, if off { PRAY } else { MOURN }, kneel);
+                if !only.is_empty() && !only.contains(&frame) {
+                    continue;
+                }
+                s.shoot(
+                    &out.join(format!("mourn_{frame:03}_{when}.png")),
+                    DVec3::new(2.4, 1.6, 1.0),
+                    DVec3::new(-0.1, 0.4, -0.5),
+                );
+            }
         }
         "limp_film" => {
             // Old Sorrel, lame in the left leg, beside someone sound, walking toward the camera

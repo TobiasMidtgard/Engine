@@ -27,6 +27,9 @@ pub const SERVE: &str = "serve";
 pub const SELL: &str = "sell";
 pub const PRAY: &str = "pray";
 pub const WATCH: &str = "watch";
+/// Kneeling by the dead: down on one knee beside a body, leaning over it, the right hand
+/// laid on it at [`MOURN_HAND`], the left forearm on the left knee, the head bowed low.
+pub const MOURN: &str = "mourn";
 
 /// The clips (and graph states of the same names).
 pub const COOKING: &str = "cooking";
@@ -37,6 +40,9 @@ pub const KNEEL_TO_PRAY: &str = "kneel_to_pray";
 pub const PRAYING: &str = "praying";
 pub const RISE_FROM_PRAYER: &str = "rise_from_prayer";
 pub const WATCHING: &str = "watching";
+pub const KNEEL_TO_MOURN: &str = "kneel_to_mourn";
+pub const MOURNING: &str = "mourning";
+pub const RISE_FROM_MOURNING: &str = "rise_from_mourning";
 
 /// The middle of the pot a cook stirs, from the spot, meters.
 pub const POT: Vec3 = Vec3::new(0.06, 0.9, -0.44);
@@ -46,6 +52,9 @@ pub const COUNTER_HEIGHT: f32 = 1.0;
 pub const BENCH_AHEAD: f32 = 0.3;
 /// Where a stall's front edge is (height, ahead), meters.
 pub const STALL_EDGE: Vec2 = Vec2::new(0.9, 0.42);
+/// Where [`MOURN`] lays the right hand (the wrist), from the spot: on the near side of a
+/// body lying on the ground ahead.
+pub const MOURN_HAND: Vec3 = Vec3::new(0.04, 0.24, -0.52);
 
 const COOK_SECS: f32 = 6.0;
 const CHOP_SECS: f32 = 2.4;
@@ -55,6 +64,7 @@ const SELL_SECS: f32 = 8.0;
 const PRAY_SECS: f32 = 5.0;
 const KNEEL_SECS: f32 = 2.0;
 const WATCH_SECS: f32 = 10.0;
+const MOURN_SECS: f32 = 8.0;
 
 /// The pose of `k`, with the neck and head turned `look` degrees to the left.
 pub(super) fn pose(s: &Skeleton, k: Key, look: f32) -> Vec<(&'static str, Xf)> {
@@ -379,6 +389,130 @@ fn praying(s: &Skeleton) -> Vec<AnimationClip> {
     vec![down, hold, up]
 }
 
+/// Down on the right knee by a body, leaning over it: the right hand laid on it (moved
+/// `stroke` along it, m), the left forearm across the left knee, the head bowed low; `breath`
+/// −1..1, `bow` more degrees of the head.
+fn by_the_dead(at: f32, breath: f32, stroke: f32, bow: f32) -> Key {
+    let hips = Vec3::new(0.0, 0.5 + 0.004 * breath, 0.06);
+    Key {
+        at,
+        hips,
+        pitch: -38.0,
+        spine: [-10.0 + breath, -8.0 + 1.5 * breath, -2.0, -22.0 - bow],
+        arm: [
+            Arm {
+                flex: 40.0,
+                twist: 10.0,
+                abduct: -10.0,
+                elbow: 70.0,
+                wrist: 10.0,
+                protract: 8.0,
+                elevate: 0.0,
+            },
+            Arm {
+                flex: 70.0,
+                twist: 0.0,
+                abduct: -4.0,
+                elbow: 10.0,
+                wrist: -20.0,
+                protract: 12.0,
+                elevate: 0.0,
+            },
+        ],
+        leg: [[90.0, 6.0, 90.0, 2.0], [-4.0, 4.0, 96.0, -40.0]],
+        plant: [
+            Some(Vec3::new(-0.11, 0.58, -0.24)),
+            Some(MOURN_HAND + Vec3::new(stroke, 0.004 * breath, 0.3 * stroke)),
+            Some(Vec3::new(-0.14, 0.08, -0.3)),
+            Some(Vec3::new(0.13, 0.1, 0.56)),
+        ],
+        knee: [Vec3::NEG_Z, Vec3::new(0.0, -1.0, -0.4)],
+        effort: 0.15,
+        ..Key::STAND
+    }
+}
+
+/// Lunging down onto the right knee, the left foot out ahead.
+fn lunging(at: f32) -> Key {
+    Key {
+        at,
+        hips: Vec3::new(0.0, 0.62, 0.12),
+        pitch: -14.0,
+        spine: [-6.0, -4.0, -2.0, -14.0],
+        arm: [RELAXED; 2],
+        plant: [
+            None,
+            None,
+            Some(Vec3::new(-0.14, 0.08, -0.3)),
+            Some(Vec3::new(0.13, 0.1, 0.5)),
+        ],
+        effort: 0.6,
+        ..one_knee(at)
+    }
+}
+
+fn mourning(s: &Skeleton) -> Vec<AnimationClip> {
+    let still = |at| by_the_dead(at, 0.0, 0.0, 0.0);
+    let down = through(
+        s,
+        KNEEL_TO_MOURN,
+        vec![stand(0.0), lunging(0.42), still(0.82), still(1.0)],
+        [(0.0, 0.0), (0.3, 0.0), (0.42, 1.0)],
+    );
+    let up = through(
+        s,
+        RISE_FROM_MOURNING,
+        vec![
+            still(0.0),
+            Key {
+                at: 0.3,
+                ..lunging(0.0)
+            },
+            Key {
+                at: 0.66,
+                hips: Vec3::new(0.0, 0.84, 0.04),
+                pitch: -10.0,
+                spine: [-6.0, -4.0, 0.0, -10.0],
+                arm: [RELAXED; 2],
+                leg: [[50.0, 4.0, 64.0, 8.0], [30.0, 4.0, 80.0, 14.0]],
+                plant: [
+                    None,
+                    None,
+                    Some(Vec3::new(-0.13, 0.08, -0.2)),
+                    Some(Vec3::new(0.13, 0.08, 0.14)),
+                ],
+                knee: [Vec3::NEG_Z; 2],
+                effort: 0.7,
+                ..Key::STAND
+            },
+            stand(1.0),
+        ],
+        [(0.0, 1.0), (0.4, 1.0), (0.66, 0.0)],
+    );
+    // Slow breaths; the hand strokes the body twice and rests, and the head sinks lower
+    // between.
+    let hold = AnimationClip::from_fn(MOURNING, MOURN_SECS, 121, true, move |ph| {
+        let t = ph * MOURN_SECS;
+        let stroke = keyed(
+            t,
+            &[
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.8, 0.05),
+                (2.6, 0.0),
+                (3.4, 0.05),
+                (4.2, 0.0),
+            ],
+        );
+        let bow = keyed(t, &[(4.4, 0.0), (5.4, 12.0), (7.2, 12.0), (8.0, 0.0)]);
+        let k = by_the_dead(0.0, cycle_sin(ph * 2.0), stroke, bow);
+        pose(s, k, 0.0)
+    })
+    .with_curve("effort", 2, |_| 0.15)
+    .with_curve("floor", 2, |_| 1.0);
+    vec![down, hold, up]
+}
+
 /// Keeping watch with a staff: the right hand high on it, planted at the side, the left
 /// thumb in the belt, weight shifting, the head turning slowly to look about.
 fn watching(s: &Skeleton) -> AnimationClip {
@@ -439,6 +573,7 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     [cooking(s), chopping(s), serving(s), selling(s), watching(s)]
         .into_iter()
         .chain(praying(s))
+        .chain(mourning(s))
         .collect()
 }
 
@@ -458,6 +593,9 @@ pub(super) fn states() -> Vec<StateDef> {
         state(KNEEL_TO_PRAY, NodeDef::one_shot(KNEEL_TO_PRAY)),
         state(PRAYING, NodeDef::clip(PRAYING)),
         state(RISE_FROM_PRAYER, NodeDef::one_shot(RISE_FROM_PRAYER)),
+        state(KNEEL_TO_MOURN, NodeDef::one_shot(KNEEL_TO_MOURN)),
+        state(MOURNING, NodeDef::clip(MOURNING)),
+        state(RISE_FROM_MOURNING, NodeDef::one_shot(RISE_FROM_MOURNING)),
     ]
 }
 
@@ -471,6 +609,11 @@ pub(super) fn transitions() -> Vec<TransitionDef> {
         TransitionDef::new(KNEEL_TO_PRAY, RISE_FROM_PRAYER, down(PRAY), 0.4),
         TransitionDef::new(PRAYING, RISE_FROM_PRAYER, down(PRAY), 0.4),
         TransitionDef::new(RISE_FROM_PRAYER, "move", Condition::Finished, 0.35).inertialize(),
+        TransitionDef::new("move", KNEEL_TO_MOURN, up(MOURN), 0.35),
+        TransitionDef::new(KNEEL_TO_MOURN, MOURNING, Condition::Finished, 0.3),
+        TransitionDef::new(KNEEL_TO_MOURN, RISE_FROM_MOURNING, down(MOURN), 0.4),
+        TransitionDef::new(MOURNING, RISE_FROM_MOURNING, down(MOURN), 0.4),
+        TransitionDef::new(RISE_FROM_MOURNING, "move", Condition::Finished, 0.35).inertialize(),
     ];
     for (param, state) in [
         (COOK, COOKING),
@@ -556,6 +699,33 @@ mod tests {
         }
         assert!(at(&s, &m, "head").z < at(&s, &m, "neck").z, "bowed");
         let m = model_at(&s, RISE_FROM_PRAYER, KNEEL_SECS);
+        assert!(at(&s, &m, "hips").y > 0.9, "up again");
+    }
+
+    #[test]
+    fn a_mourner_kneels_on_one_knee_with_a_hand_on_the_body() {
+        let s = super::super::skeleton();
+        for t in [0.5, 2.2, 6.0] {
+            let m = model_at(&s, MOURNING, t);
+            let hand = at(&s, &m, "hand_r");
+            assert!(
+                hand.distance(MOURN_HAND) < 0.08,
+                "on the body at {t}: {hand}"
+            );
+            assert!(at(&s, &m, "lower_leg_r").y < 0.15, "right knee down");
+            assert!(at(&s, &m, "lower_leg_l").y > 0.3, "left knee up");
+            assert!(
+                at(&s, &m, "head").y < 1.0 && at(&s, &m, "head").z < -0.1,
+                "over the body: {}",
+                at(&s, &m, "head")
+            );
+        }
+        let m = model_at(&s, MOURNING, 0.5);
+        let l = at(&s, &m, "hand_l");
+        assert!(l.y > 0.45 && l.z < -0.1, "on the left knee: {l}");
+        let m = model_at(&s, KNEEL_TO_MOURN, KNEEL_SECS);
+        assert!(at(&s, &m, "hand_r").distance(MOURN_HAND) < 0.08, "down");
+        let m = model_at(&s, RISE_FROM_MOURNING, KNEEL_SECS);
         assert!(at(&s, &m, "hips").y > 0.9, "up again");
     }
 
