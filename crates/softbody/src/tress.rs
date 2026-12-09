@@ -92,8 +92,10 @@ const STILL_TURN: f32 = 0.999_986;
 const WET_LIMP: f32 = 0.5;
 /// How much of its waves the weight of the water pulls out of soaked hair where it hangs: its
 /// grown segments lean this far toward the lock's general run ([`WET_RUN`] points to either
-/// side), and it hangs that much longer. (Soaked, wavy hair hung in the same waves as dry.)
-const WET_STRAIGHTENS: f32 = 0.7;
+/// side), and it hangs that much longer; and that much less of the grown shape is handed on
+/// over the simulated strand (`guides::write_posed_guides`). (Soaked, wavy hair hung in the
+/// same waves as dry.)
+pub(crate) const WET_STRAIGHTENS: f32 = 0.7;
 const WET_RUN: usize = 3;
 const WET_HEAVY: f32 = 0.6;
 const WET_FLAT: f32 = 0.7;

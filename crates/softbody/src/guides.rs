@@ -1042,6 +1042,7 @@ pub fn write_posed_guides(
         let up = (-sim.params.gravity).try_normalize().unwrap_or(Vec3::Y);
         let cuts = sim.tress.as_ref().map_or(&[][..], |t| &t.cuts[..]);
         let verts = sim.tress.as_ref().map_or(&[][..], |t| &t.verts[..]);
+        let wet = sim.tress.as_ref().map_or(&[][..], |t| &t.wet[..]);
         // Which locks have come to rest away from their place ([`LIES`]).
         if groomed.lain.len() != strands.guides.len() {
             groomed.lain = vec![0.0; strands.guides.len()];
@@ -1122,7 +1123,12 @@ pub fn write_posed_guides(
                     };
                     // (A lock that lies somewhere else keeps only its waves: [`LIES`].)
                     let off = grown - rest - groomed.stands[i] * lain;
-                    carried.lerp(now + turn * off * *kept, w)
+                    // (Soaked, the lock hangs as its strand does: straighter than it was
+                    // grown, and longer by the waves the water's weight pulled out.)
+                    let straight = crate::tress::WET_STRAIGHTENS
+                        * hangs
+                        * wet.get(k).copied().unwrap_or(0.0).clamp(0.0, 1.0);
+                    carried.lerp(now + turn * off * (*kept * (1.0 - straight)), w)
                 })
             })
             .map(|at| {
