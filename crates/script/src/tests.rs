@@ -13710,3 +13710,426 @@ fn a_watchman_lets_a_trespasser_off_once_and_a_runaway_owes_more() {
     assert!(text.contains("Brookfield: 25 chits owed"), "{text}");
     assert!(text.contains("fled 20 chits"), "{text}");
 }
+
+// ------------------------------------------------------------------ the fence (bounty/fence.rs)
+
+/// The fence's tests: fence.yarn in the town, a fence (Imke) and a victim (Old Bertil) there,
+/// and the RPG faked over the law town's: the sheet's stacks as given; `rpg.confiscate` by
+/// owner; `rpg.give`; `rpg.trade` with a fence selling every stolen stack (a chit a worth of
+/// two, as a fence pays); `entity.set` noted.
+fn fence_town(stacks: Value) -> (LawTown, Entity, Entity, Arc<std::sync::Mutex<Value>>) {
+    let mut t = law_town(20);
+    t._folder.write(
+        "dialogue/shared/fence.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/fence.yarn"),
+    );
+    let sheet = Arc::new(std::sync::Mutex::new(
+        json!({"belongings": {"chits": 20, "stacks": stacks}}),
+    ));
+    let app = &mut t.app;
+    {
+        let sheet = sheet.clone();
+        app.register_api("rpg.describe", "test", "{}", move |_, _| {
+            Ok(sheet.lock().unwrap().clone())
+        });
+    }
+    {
+        let (sheet, calls) = (sheet.clone(), t.calls.clone());
+        app.register_api("rpg.confiscate", "test", "{}", move |_, args| {
+            calls
+                .lock()
+                .unwrap()
+                .push(("confiscate".into(), args.clone()));
+            let mut s = sheet.lock().unwrap();
+            let owner = args["owner"].clone();
+            let kept: Vec<Value> = s["belongings"]["stacks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|st| {
+                    st["stolen_from"].is_null() || (!owner.is_null() && st["stolen_from"] != owner)
+                })
+                .cloned()
+                .collect();
+            s["belongings"]["stacks"] = json!(kept);
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let (sheet, calls) = (sheet.clone(), t.calls.clone());
+        app.register_api("rpg.give", "test", "{}", move |_, args| {
+            calls.lock().unwrap().push(("give".into(), args.clone()));
+            let mut s = sheet.lock().unwrap();
+            let have = s["belongings"]["chits"].as_u64().unwrap_or(0);
+            s["belongings"]["chits"] = json!(have + args["count"].as_u64().unwrap_or(0));
+            Ok(json!({"ok": true}))
+        });
+    }
+    let fence_flag = Arc::new(std::sync::Mutex::new(false));
+    {
+        let (calls, flag) = (t.calls.clone(), fence_flag.clone());
+        app.register_api("entity.set", "test", "{}", move |_, args| {
+            calls.lock().unwrap().push(("set".into(), args.clone()));
+            if let Some(f) = args["components"]["Merchant"]["fence"].as_bool() {
+                *flag.lock().unwrap() = f;
+            }
+            Ok(json!({}))
+        });
+    }
+    {
+        let (sheet, calls, flag) = (sheet.clone(), t.calls.clone(), fence_flag.clone());
+        app.register_api("rpg.trade", "test", "{}", move |_, args| {
+            let fence = *flag.lock().unwrap();
+            calls.lock().unwrap().push((
+                "trade".into(),
+                json!({"merchant": args["merchant"], "fence": fence}),
+            ));
+            if fence {
+                let mut s = sheet.lock().unwrap();
+                let stacks = s["belongings"]["stacks"].as_array().unwrap().clone();
+                let paid: u64 = stacks
+                    .iter()
+                    .filter(|st| !st["stolen_from"].is_null())
+                    .map(|st| st["value_chits"].as_u64().unwrap_or(0) / 2)
+                    .sum();
+                let kept: Vec<Value> = stacks
+                    .into_iter()
+                    .filter(|st| st["stolen_from"].is_null())
+                    .collect();
+                s["belongings"]["stacks"] = json!(kept);
+                let have = s["belongings"]["chits"].as_u64().unwrap_or(0);
+                s["belongings"]["chits"] = json!(have + paid);
+            }
+            Ok(json!({"ok": true}))
+        });
+    }
+    let imke = app
+        .world
+        .spawn((
+            Name::new("Imke Dunmore"),
+            Transform::from_xyz(5.0, 0.0, -2.0),
+            crate::quest_world::Talk {
+                tags: vec!["caravan_master".into()],
+                ..Default::default()
+            },
+        ))
+        .id();
+    let bertil = app
+        .world
+        .spawn((
+            Name::new("Old Bertil"),
+            Transform::from_xyz(-3.0, 0.0, -4.0),
+        ))
+        .id();
+    app.update_n(2);
+    (t, imke, bertil, sheet)
+}
+
+fn talk_to(app: &mut App, node: &str, owner: &str) {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/fence.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+}
+
+fn calls_of(calls: &Arc<std::sync::Mutex<Vec<(String, Value)>>>, kind: &str) -> Vec<Value> {
+    calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.0 == kind)
+        .map(|c| c.1.clone())
+        .collect()
+}
+
+/// A fence denies it to a stranger, and a failed word makes her wary for a day; one of the
+/// trade she knows. She won't touch goods still hot where they were taken (a theft lifted in
+/// her region inside its fade days) until she trusts them, and says when they'll have cooled;
+/// once cool she is the RPG's fence for one trade, and what goes counts toward her trust. Then
+/// she takes hot goods too.
+#[test]
+fn a_fence_must_know_you_first_and_wont_touch_hot_goods_till_she_trusts_you() {
+    let (t, _imke, _bertil, sheet) = fence_town(json!([
+        {"item": "bread", "name": "Bread", "count": 2, "value_chits": 2, "stolen_from": null},
+        {"item": "bolt_of_cloth", "name": "Bolt of cloth", "count": 1, "value_chits": 30,
+         "stolen_from": "npc.merchant"},
+        {"item": "copper_pot", "name": "Copper pot", "count": 1, "value_chits": 40,
+         "stolen_from": "Old Bertil"}
+    ]));
+    let LawTown {
+        mut app,
+        player,
+        calls,
+        _folder: _keep,
+        ..
+    } = t;
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"skill_pickpocket": 10}}),
+    )
+    .unwrap();
+    // Lifted here in Brookfield, unseen: no charge, but hot for 3 days (worth 30).
+    tell(&mut app, "crime", player, None, "item.bolt_of_cloth", "");
+    app.update_n(2);
+    let l = law(&mut app);
+    assert_eq!(l["lifted"][0]["region"], "Brookfield", "{l}");
+    assert!(l["regions"]["Brookfield"].is_null() || l["regions"]["Brookfield"]["bounty"] == 0);
+
+    // A stranger: no thief's hands, and the word fails.
+    talk_to(&mut app, "FenceAsk", "Imke Dunmore");
+    assert_eq!(
+        options_shown(&mut app),
+        vec!["Nobody. I've eyes.", "Never mind."],
+        "no thief's skill to show"
+    );
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": 1, "pass": false}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines.iter().any(|l| l.contains("Honest freight")),
+        "{lines:?}"
+    );
+    let l = law(&mut app);
+    let f = &l["fences"][0];
+    assert_eq!(f["name"], "Imke Dunmore", "{l}");
+    assert_eq!(f["known"], false, "{l}");
+    assert!(f["wary_h"].as_f64().unwrap() > 23.0, "wary for a day: {l}");
+
+    // A day on, with a thief's hands: she knows them.
+    crate::quest_world::wait_hours(&mut app.world, 25.0);
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"skill_pickpocket": 30}}),
+    )
+    .unwrap();
+    app.update_n(2);
+    talk_to(&mut app, "FenceAsk", "Imke Dunmore");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options[0], "A thief knows a fence the way a dog knows a butcher.",
+        "{options:?}"
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("still hot where you took it")),
+        "her terms: {lines:?}"
+    );
+    assert_eq!(law(&mut app)["fences"][0]["known"], true);
+
+    // The cloth is still hot here (25 h of its 3 days): not in her house.
+    talk_to(&mut app, "FenceSell", "Imke Dunmore");
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Not with that on you. Bolt of cloth:")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("come back in 2 days")),
+        "{lines:?}"
+    );
+    assert!(calls_of(&calls, "trade").is_empty(), "no trade");
+    let l = law(&mut app);
+    assert!(
+        l["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n == "Imke Dunmore won't touch Bolt of cloth: hot in Brookfield"),
+        "{l}"
+    );
+
+    // Two days more and it has cooled: she buys, as the RPG's fence for that trade only.
+    crate::quest_world::wait_hours(&mut app.world, 48.0);
+    app.update_n(2);
+    assert_eq!(law(&mut app)["lifted"], json!([]), "forgotten once cold");
+    talk_to(&mut app, "FenceSell", "Imke Dunmore");
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines.iter().any(|l| l == "Let's see it, then."),
+        "{lines:?}"
+    );
+    let trades = calls_of(&calls, "trade");
+    assert_eq!(trades.len(), 1, "{trades:?}");
+    assert_eq!(trades[0]["merchant"], "Imke Dunmore");
+    assert_eq!(trades[0]["fence"], true, "a fence while trading");
+    let sets = calls_of(&calls, "set");
+    assert_eq!(
+        sets.last().unwrap()["components"]["Merchant"]["fence"],
+        false,
+        "an honest trader again after: {sets:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.starts_with("You're steady")),
+        "70 chits' worth fenced: trusted: {lines:?}"
+    );
+    let l = law(&mut app);
+    assert_eq!(l["fences"][0]["worth"], 70, "{l}");
+    assert_eq!(l["fences"][0]["trusted"], true, "{l}");
+    assert_eq!(sheet.lock().unwrap()["belongings"]["chits"], 55);
+
+    // Trusted, she takes a fresh theft too, and sits on it.
+    sheet.lock().unwrap()["belongings"]["stacks"]
+        .as_array_mut()
+        .unwrap()
+        .push(
+            json!({"item": "silver_cup", "name": "Silver cup", "count": 1,
+                     "value_chits": 24, "stolen_from": "Merchant Ilse"}),
+        );
+    tell(&mut app, "crime", player, None, "item.silver_cup", "");
+    app.update_n(2);
+    talk_to(&mut app, "FenceSell", "Imke Dunmore");
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "Silver cup. Still warm, that. I'll sit on it till they forget."),
+        "{lines:?}"
+    );
+    assert_eq!(calls_of(&calls, "trade").len(), 2);
+    assert!(
+        !lines.iter().any(|l| l.starts_with("You're steady")),
+        "said once"
+    );
+}
+
+/// Goods given back to their owner (Jonathan Wild's trade): a quarter of their worth as a
+/// reward, or nothing, and the theft still charged for them drops what they were worth. Not
+/// offered to an owner who saw them taken. NPC AI's watchman waiting at a shrine's door is
+/// noted.
+#[test]
+fn stolen_goods_given_back_to_their_owner_earn_a_reward_and_cut_the_charge() {
+    let (t, _imke, bertil, sheet) = fence_town(json!([
+        {"item": "copper_pot", "name": "Copper pot", "count": 1, "value_chits": 40,
+         "stolen_from": "Old Bertil"},
+        {"item": "bolt_of_cloth", "name": "Bolt of cloth", "count": 1, "value_chits": 30,
+         "stolen_from": "Merchant Ilse"}
+    ]));
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        merchant,
+        calls,
+        _folder: _keep,
+        ..
+    } = t;
+    // The pot, seen taken by Ilse: theft 10 and half of 40.
+    tell(&mut app, "crime", player, None, "item.copper_pot", "");
+    tell(
+        &mut app,
+        "witnessed",
+        player,
+        Some(merchant),
+        "theft",
+        "market",
+    );
+    app.update_n(2);
+    assert_eq!(law(&mut app)["regions"]["Brookfield"]["bounty"], 30);
+    // Settled for now; the cloth, seen taken by its owner, Ilse herself.
+    crate::bounty::act(&mut app.world, "let_off").ok();
+    sheet.lock().unwrap()["belongings"]["stacks"] = json!([
+        {"item": "copper_pot", "name": "Copper pot", "count": 1, "value_chits": 40,
+         "stolen_from": "Old Bertil"},
+        {"item": "bolt_of_cloth", "name": "Bolt of cloth", "count": 1, "value_chits": 30,
+         "stolen_from": "Merchant Ilse"}
+    ]);
+    {
+        let mut law = app.world.resource_mut::<crate::bounty::Law>();
+        let r = law.regions.get_mut("Brookfield").unwrap();
+        r.bounty = 30;
+        r.charges = vec![
+            crate::bounty::Charge {
+                crime: "theft".into(),
+                chits: 30,
+                place: "market".into(),
+                witness: "Merchant Ilse".into(),
+                goods: "Copper pot".into(),
+                hours: 0.0,
+            },
+            crate::bounty::Charge {
+                crime: "theft".into(),
+                chits: 25,
+                place: "market".into(),
+                witness: "Merchant Ilse".into(),
+                goods: "Bolt of cloth".into(),
+                hours: 0.0,
+            },
+        ];
+        r.bounty = 55;
+    }
+    let ilse = crate::bounty::fence::returnable(&mut app.world, merchant);
+    assert!(ilse.is_empty(), "she saw it taken: {ilse:?}");
+    let pot = crate::bounty::fence::returnable(&mut app.world, bertil);
+    assert_eq!(pot.len(), 1, "{pot:?}");
+
+    talk_to(&mut app, "GiveBack", "Old Bertil");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options[0],
+        "By the road. Someone must have dropped it. There's a reward, I hope. (10 chits)"
+    );
+    assert!(
+        said(&mut app)
+            .iter()
+            .any(|l| l == "Copper pot! That's mine. Where did you find it?")
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines.iter().any(|l| l.starts_with("There is. Here")),
+        "{lines:?}"
+    );
+    let taken = calls_of(&calls, "confiscate");
+    assert_eq!(taken.last().unwrap()["owner"], "Old Bertil", "{taken:?}");
+    let given = calls_of(&calls, "give");
+    assert_eq!(given, vec![json!({"item": "chit", "count": 10})]);
+    let l = law(&mut app);
+    assert_eq!(
+        l["regions"]["Brookfield"]["bounty"], 35,
+        "the pot's 20 dropped: {l}"
+    );
+    assert!(
+        l["notes"].as_array().unwrap().iter().any(|n| n
+            == "gave Copper pot back to Old Bertil for a reward of 10 chits; the theft owed drops 20 chits"),
+        "{l}"
+    );
+    let stacks = sheet.lock().unwrap()["belongings"]["stacks"].clone();
+    assert_eq!(
+        stacks.as_array().unwrap().len(),
+        1,
+        "the cloth kept: {stacks}"
+    );
+
+    // NPC AI's watchman waits outside the shrine.
+    tell(
+        &mut app,
+        "sanctuary",
+        player,
+        Some(guard),
+        "theft",
+        "market.shrine",
+    );
+    app.update_n(2);
+    let l = law(&mut app);
+    assert!(
+        l["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n == "Watchman Aldo waits outside the market shrine for them to come out"),
+        "{l}"
+    );
+}

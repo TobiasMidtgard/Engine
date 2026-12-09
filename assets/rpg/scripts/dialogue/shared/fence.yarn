@@ -1,0 +1,88 @@
+// The fence (bounty.rs `fence`, Round 46). A fence buys stolen goods, but not from a stranger,
+// and not goods still hot where they were taken. STAND-IN: Imke Dunmore, the caravan master at
+// Halfbell, is the fence (her wagons take things down the road, as history's fences moved goods
+// to other towns); any speaker with the talk tag "fence" is one too.
+// fence_known() whether she knows them as one of the trade, fence_wary() whether a failed
+// approach has her wary for a day, fence_trusted() whether she takes hot goods as well (once
+// enough has been fenced with her); hot_goods() what they carry that is hot in her region ("" if
+// nothing) and hot_days() how long till word of it fades; has_stolen() whether they carry
+// anything stolen. <<fence_known>> and <<fence_wary>> remember it; <<fence_open>> makes her the
+// RPG's fence for the <<trade>> that follows (ok() is false with hot goods she won't touch yet)
+// and <<fence_close>> ends it.
+// `GiveBack`: anyone the player carries stolen goods of (returnable(); not offered to one who
+// saw it taken) can have them back, for a reward (return_reward(), a quarter of their worth,
+// <<return_goods "reward">>) or for nothing (<<return_goods>>). Jonathan Wild's trade.
+// STAND-IN LINES.
+#status:stand_in
+
+title: FenceAsk
+topic: I hear you take things off a traveller's hands. No questions asked.
+when: (speaker_tag("fence") or speaker_tag("caravan_master")) and not fence_known() and not fence_wary()
+---
+_: Who told you that? #line:d28aaaa8
+-> A thief knows a fence the way a dog knows a butcher. <<if $skill_pickpocket >= 25>> #line:d5ac49a1
+    _: Hm. You've the hands for it, I'll give you that. #line:18ad3734
+    <<fence_known>>
+    <<jump FenceTerms>>
+-> Nobody. I've eyes. #check:persuade:8 #line:21a6bcd7
+    <<if passed()>>
+        _: Sharp ones. Keep them that way, and keep your mouth shut. #line:f13a05a7
+        <<fence_known>>
+        <<jump FenceTerms>>
+    <<else>>
+        _: Then your eyes are wrong. Honest freight, that's all I carry. Good day. #line:5740a555
+        <<fence_wary>>
+    <<endif>>
+-> Never mind. #line:939af1ab
+===
+
+title: FenceTerms
+---
+_: Bring me what you can't sell at a stall. I pay part of what it's worth, which is less than you'd like. #line:3d51119c
+_: And nothing that's still hot where you took it. If they're looking for it, I'm not holding it. #line:6e3539ff
+===
+
+title: FenceSell
+topic: I've something for you.
+when: (speaker_tag("fence") or speaker_tag("caravan_master")) and fence_known()
+---
+<<if not has_stolen()>>
+    _: Have you. Doesn't look like it from here. #line:9fdf8850
+<<else>>
+    <<if hot_goods() != "" and fence_trusted()>>
+        _: {hot_goods()}. Still warm, that. I'll sit on it till they forget. #line:e3b74ebc
+    <<elseif hot_goods() == "">>
+        _: Let's see it, then. #line:d2e3a0fb
+    <<endif>>
+    <<fence_open>>
+    <<if ok()>>
+        <<trade>>
+        <<fence_close>>
+        <<if fence_trusted() and not visited("FenceTrusts")>>
+            <<jump FenceTrusts>>
+        <<endif>>
+    <<else>>
+        _: Not with that on you. {hot_goods()}: everyone round here knows whose it is. #line:1a826d51
+        _: Get it out of my sight. Sell it further off, or come back in {hot_days()} days, when they've stopped looking. #line:1313eca0
+    <<endif>>
+<<endif>>
+===
+
+title: FenceTrusts
+---
+_: You're steady, I'll say that. Anything hot, bring it here. I'll sit on it till they forget. #line:d55ae4e3
+===
+
+title: GiveBack
+topic: I came by something of yours.
+when: returnable() != ""
+---
+_: {returnable()}! That's mine. Where did you find it? #line:1fed988f
+-> By the road. Someone must have dropped it. There's a reward, I hope. ({return_reward()} chits) #line:a06a64fd
+    <<return_goods "reward">>
+    _: There is. Here, and thank you. I'd given it up. #line:b6b7302b
+-> In the wrong hands. It's yours; I want nothing for it. #line:8cab775c
+    <<return_goods>>
+    _: There's not many would do that. Thank you. #line:255d4125
+-> Never mind. I'll hold on to it. #line:86a0decc
+===

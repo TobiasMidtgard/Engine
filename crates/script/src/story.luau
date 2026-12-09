@@ -361,6 +361,11 @@ local Funcs: { [string]: (...any) -> any } = {
 	found_goods = function(): string
 		return text_of(story_info("law", nil, "found"))
 	end,
+	-- has_stolen(): whether they carry anything stolen (Round 46; the fence's other questions
+	-- are of the speaker: fence_known() and the rest).
+	has_stolen = function(): boolean
+		return story_info("law", nil, "has_stolen") == true
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -447,6 +452,17 @@ function D.settings(t: any?): any
 	return settings_now()
 end
 
+-- The speaker-aware yarn functions of the fence, and what each asks the law.
+local FENCE_ASKS: { [string]: string } = {
+	fence_known = "fence_known",
+	fence_trusted = "fence_trusted",
+	fence_wary = "fence_wary",
+	hot_goods = "hot",
+	hot_days = "hot_days",
+	returnable = "returnable",
+	return_reward = "return_reward",
+}
+
 function Ops:call(name: string, ...: any): any
 	if name == "standing_at" then
 		-- Where the conversation's chooser (the player) stands: `<<if standing_at("ear")>>`.
@@ -472,6 +488,20 @@ function Ops:call(name: string, ...: any): any
 		-- "watch" / "guard" talk tag).
 		local o = rawget(self, "owner")
 		return o ~= nil and story_info("law", o, "watch") == true
+	elseif FENCE_ASKS[name] ~= nil then
+		-- The fence (Round 46), of the speaker: fence_known() whether she knows them as one of
+		-- the trade, fence_trusted() whether she takes hot goods too, fence_wary() whether a
+		-- failed approach still has her wary; hot_goods() the stolen goods hot in her region
+		-- ("" none) and hot_days() how long till word of them fades; returnable() what they
+		-- carry that was stolen from the speaker and return_reward() a quarter of its worth.
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("law", o, FENCE_ASKS[name]) else nil
+		if name == "hot_goods" or name == "returnable" then
+			return text_of(v)
+		elseif name == "hot_days" or name == "return_reward" then
+			return tonumber(v) or 0
+		end
+		return v == true
 	elseif name == "speaker_is" then
 		local o = rawget(self, "owner")
 		local n = if o then o.name else ""
@@ -1539,6 +1569,30 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	hold_till_morning = function(c): any
 		return c:service("story.law", { act = "hold" }, false)
+	end,
+	-- The fence (Round 46): `<<fence_known>>` she knows them now, `<<fence_wary>>` she won't
+	-- hear of it for a day, `<<fence_open>>` she is the RPG's fence for the `<<trade>>` that
+	-- follows (ok() false with hot goods on them she won't touch yet) and `<<fence_close>>`
+	-- after it; `<<return_goods "reward">>` gives the speaker back what was stolen from them
+	-- for a quarter of its worth, `<<return_goods>>` for nothing.
+	fence_known = function(c): any
+		return c:service("story.law", { act = "fence_known", fence = c.owner and c.owner.name }, false)
+	end,
+	fence_wary = function(c): any
+		return c:service("story.law", { act = "fence_wary", fence = c.owner and c.owner.name }, false)
+	end,
+	fence_open = function(c): any
+		return c:service("story.law", { act = "fence_open", fence = c.owner and c.owner.name }, false)
+	end,
+	fence_close = function(c): any
+		return c:service("story.law", { act = "fence_close" }, false)
+	end,
+	return_goods = function(c, how: any): any
+		return c:service(
+			"story.law",
+			{ act = "return_goods", fence = c.owner and c.owner.name, reward = text_of(how) == "reward" },
+			false
+		)
 	end,
 	-- Stage directions (scenes.rs). `<<walk Kit "tavern.door">>`, `<<run Who Where>>`: by the
 	-- NPC module when it takes the order, else a stand-in glide; with `wait`, the

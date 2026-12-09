@@ -48,10 +48,15 @@
 //!   `forgotten`) and where they are still wanted. A quest's `<<pardon>>` (a lord's letter)
 //!   clears a region outright.
 //! * **The night watch** (Round 45, research §50, [`night`]). NPC AI's watchman asking who goes
-//!   there after dark (`challenge`) starts law.yarn's `WhoGoesThere` with him held where he
-//!   stands: a lodging in the region, a word that passes a check (harder in the dark or after
-//!   walking off from the watch there) or a few chits, and he lets them pass (`answered`);
-//!   else he holds them in the lockup till morning (no fine), when their pack is turned out.
+//!   there after dark (`challenge`) starts law.yarn's `WhoGoesThere`, he its owner: a lodging
+//!   in the region, a word that passes a check (harder in the dark or after walking off from
+//!   the watch there) or a few chits, and he lets them pass (`answered`); else he holds them
+//!   in the lockup till morning (no fine), when their pack is turned out.
+//! * **The fence** (Round 46, research §51, [`fence`]). A fence who must know them first
+//!   (fence.yarn), the stolen goods hot in their own region while word of them is about
+//!   ([`Law::lifted`]), the speaker made the RPG's fence for one trade; goods given back to
+//!   their owner for a reward, or none. NPC AI's `sanctuary` (a watchman waiting at the
+//!   shrine's door) is noted.
 //! * The ledger is saved with the story (`"law"` in story.save); a hue in progress is not (NPC
 //!   AI's isn't either), nor a walk to the lockup: after a load the bounty is still owed.
 //!
@@ -71,6 +76,7 @@ use serde_json::{Value as Json, json};
 
 use crate::quest_world::{StoryWorld, game_hours, place_around, player, pos_of};
 
+pub mod fence;
 pub mod night;
 
 /// Fines in chits (10 a mark; a bed for the night is 10).
@@ -284,6 +290,13 @@ pub struct Law {
     /// The RPG's thefts by the player not yet charged: (item record, count).
     #[serde(skip)]
     pub taken: Vec<(String, u32)>,
+    /// The player's thefts, where and when, until word of them fades ([`fence`]: hot goods).
+    pub lifted: Vec<fence::Lifted>,
+    /// What each fence makes of the player, by the fence's name.
+    pub fences: fence::Fences,
+    /// A fence's trade open now.
+    #[serde(skip)]
+    pub fencing: Option<fence::Fencing>,
     /// What happened, newest last, for the Story tab.
     #[serde(skip)]
     pub notes: Vec<String>,
@@ -454,7 +467,29 @@ pub fn step(world: &mut World) {
                     .unwrap_or(&ev.item)
                     .to_string();
                 let n = ev.amount.max(1.0) as u32;
-                world.resource_mut::<Law>().taken.push((item, n));
+                world.resource_mut::<Law>().taken.push((item.clone(), n));
+                fence::lifted(world, &item, n, me);
+            }
+            // NPC AI's watchman waits at the door of the shrine they took sanctuary in.
+            "sanctuary" => {
+                let guard = ev.target.map(|e| name_of(world, e)).unwrap_or_default();
+                let room = world
+                    .get_resource::<StoryWorld>()
+                    .and_then(|sw| sw.place(&ev.place).map(|p| p.title()))
+                    .unwrap_or_else(|| ev.place.clone());
+                world.resource_mut::<Law>().note(format!(
+                    "{} waits outside {} for them to come out",
+                    if guard.is_empty() {
+                        "the watch"
+                    } else {
+                        guard.as_str()
+                    },
+                    if room.is_empty() {
+                        "the shrine"
+                    } else {
+                        room.as_str()
+                    }
+                ));
             }
             "witnessed" | "hue" => charge(world, &ev, me),
             "recognised" => recognised(world, &ev, me),
@@ -499,6 +534,7 @@ pub fn step(world: &mut World) {
         law.note("the watchman's talk ended with nothing settled".into());
     }
     night::step(world);
+    fence::step(world);
     fade_step(world, me);
     escort_step(world, me);
     say_now(world);
@@ -899,8 +935,8 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
         "bribe" => Ok(night::bribe(world)),
         "hold" => Ok(night::hold_till_morning(world)),
         other => Err(format!(
-            "story.law: act pay, jail, let_off, resist, abjure, pardon, answer, bribe or hold \
-             (not '{other}')"
+            "story.law: act pay, jail, let_off, resist, abjure, pardon, answer, bribe, hold, \
+             fence_known, fence_wary, fence_open, fence_close or return_goods (not '{other}')"
         )),
     }
 }
@@ -1647,6 +1683,9 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>) -> Json {
         // Whether the speaker keeps the watch: a guard's or watchman's group (NPC AI's
         // Resident, read through the registry), or a "watch" / "guard" talk tag.
         "watch" => json!(owner.is_some_and(|e| is_watch(world, e))),
+        // The fence (Round 46).
+        "fence_known" | "fence_trusted" | "fence_wary" | "fence_worth" | "hot" | "hot_days"
+        | "has_stolen" | "returnable" | "return_reward" => fence::info(world, what, owner),
         _ => Json::Null,
     }
 }
@@ -1683,6 +1722,11 @@ pub fn describe(world: &mut World) -> Json {
     let region = current_region(world);
     let law = world.resource::<Law>().clone();
     let now = game_hours(world);
+    let carried = if law.lifted.is_empty() {
+        Vec::new()
+    } else {
+        stolen_goods(world)
+    };
     // Each region as saved, and when word of it fades (hours, if they stay away), how long the
     // bar has to run and how long an abjurer has left to get out.
     let regions: serde_json::Map<String, Json> = law
@@ -1726,11 +1770,22 @@ pub fn describe(world: &mut World) -> Json {
             "guard": a.guard_name, "region": a.region, "talk": a.talk, "dark": a.dark,
             "passed": a.passed,
         })),
+        "fences": law.fences.iter().map(|(name, f)| json!({
+            "name": name, "known": f.known, "worth": f.worth, "trusted": f.trusted(),
+            "wary_h": (f.wary_until - now).max(0.0),
+        })).collect::<Vec<_>>(),
+        "lifted": law.lifted.iter().map(|l| json!({
+            "item": l.item, "name": l.name, "owner": l.owner, "region": l.region,
+            "hot_h": (l.hours + fade_days("theft", l.worth) * 24.0 - now).max(0.0),
+            "carried": carried.iter().any(|c| c.0 == l.item),
+        })).collect::<Vec<_>>(),
+        "fencing": law.fencing.as_ref().map(|f| f.name.clone()),
         "notes": law.notes,
         "fines": {"trespass": TRESPASS, "theft": THEFT, "assault": ASSAULT, "fled": FLED,
                   "returned": RETURNED, "chits_a_day": CHITS_A_DAY, "most_days": MOST_DAYS,
                   "let_off_max": LET_OFF_MAX, "abjure_days": ABJURE_DAYS,
-                  "bribe": night::BRIBE, "morning_hour": night::MORNING_H},
+                  "bribe": night::BRIBE, "morning_hour": night::MORNING_H,
+                  "fence_trusted": fence::TRUSTED, "reward_share": fence::REWARD_SHARE},
     })
 }
 
@@ -1838,6 +1893,7 @@ pub fn after_load(world: &mut World) {
     law.asked = None;
     law.holding = None;
     law.found = None;
+    law.fencing = None;
     law.passed_by.clear();
     law.taken.clear();
     for r in law.regions.values_mut() {
@@ -1855,7 +1911,9 @@ pub fn register(app: &mut App) {
          \"let_off\" | \"resist\" | \"abjure\"} does what the watchman's conversation does (pay \
          the bounty, the lockup, let off, run, confess and leave the region from sanctuary); \
          {act: \"answer\" | \"bribe\" | \"hold\"} answers the night watch's question (passed, \
-         a few chits to pass, held till morning); \
+         a few chits to pass, held till morning); {act: \"fence_known\" | \"fence_wary\" | \
+         \"fence_open\" | \"fence_close\" | \"return_goods\", fence, reward?} deals with a fence \
+         (the speaker's name) or gives an owner back their goods; \
          {act: \"pardon\", region?} clears a region (the one the player is in by default).",
         r#"{"act": "pay"}"#,
         |world, args| {
@@ -1865,6 +1923,9 @@ pub fn register(app: &mut App) {
                 .map(str::to_string);
             match (args.get("act").and_then(Json::as_str), region) {
                 (Some("pardon"), Some(r)) => Ok(pardon(world, &r)),
+                (Some(a), _) if a.starts_with("fence_") || a == "return_goods" => {
+                    fence::act(world, a, &args)
+                }
                 (Some(what), _) => act(world, what),
                 (None, _) => Ok(describe(world)),
             }
