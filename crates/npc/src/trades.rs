@@ -62,6 +62,8 @@ pub enum Trade {
     Priest,
     /// Keeps watch at a post.
     Guard,
+    /// Walks the town's rounds by night with a lantern and calls the hours; sleeps by day.
+    NightWatch,
     /// Works at a bench: carpenter, cooper, weaver, tailor, cobbler, potter, mason, miller.
     Crafter,
     /// Keeps the house: cooks at the hearth, spins and mends, goes to market.
@@ -73,7 +75,7 @@ pub enum Trade {
 }
 
 impl Trade {
-    pub const ALL: [Trade; 13] = [
+    pub const ALL: [Trade; 14] = [
         Trade::Farmer,
         Trade::Herder,
         Trade::Smith,
@@ -82,6 +84,7 @@ impl Trade {
         Trade::Merchant,
         Trade::Priest,
         Trade::Guard,
+        Trade::NightWatch,
         Trade::Crafter,
         Trade::Homemaker,
         Trade::Child,
@@ -119,6 +122,8 @@ impl Trade {
             "priest", "monk", "nun", "chaplain", "vicar", "friar", "parson", "abbot",
         ]) {
             Trade::Priest
+        } else if any(&["night watch", "nightwatch", "bellman", "night guard"]) {
+            Trade::NightWatch
         } else if any(&[
             "guard",
             "warden",
@@ -184,7 +189,7 @@ impl Trade {
             Trade::Innkeeper => vec![Counter, Hearth],
             Trade::Merchant => vec![Stall, Counter],
             Trade::Priest => vec![Altar],
-            Trade::Guard => vec![Post],
+            Trade::Guard | Trade::NightWatch => vec![Post],
             Trade::Crafter => vec![Workbench, Anvil],
             Trade::Homemaker => vec![Hearth, Workbench],
             Trade::Child | Trade::Elder => vec![Lean, Chair],
@@ -202,6 +207,7 @@ impl Trade {
             Trade::Merchant => "merchant",
             Trade::Priest => "priest",
             Trade::Guard => "guard",
+            Trade::NightWatch => "nightwatch",
             Trade::Crafter => "crafter",
             Trade::Homemaker => "homemaker",
             Trade::Child => "child",
@@ -340,6 +346,20 @@ pub fn day(role: &str, home: &str, work: &str) -> Schedule {
                 inn(19.75, 23.0),
             ]);
         }
+        // The night watch: its rounds from dusk to dawn, its bed by day.
+        Trade::NightWatch => {
+            blocks.extend([
+                Block::new(7.0, 14.0, Sleep),
+                at_home(14.0, 14.5, Eat),
+                about(14.5, 18.0),
+                at_home(18.0, 18.75, Eat),
+                inn(18.75, 20.5),
+                Block::new(20.5, 6.5, Guard)
+                    .at([SpotKind::Post])
+                    .in_room(work),
+                at_home(6.5, 7.0, Eat),
+            ]);
+        }
         // Up first to light the fire, at the hearth and the wheel all day, the market on
         // market day.
         Trade::Homemaker => {
@@ -410,6 +430,9 @@ mod tests {
             ("miller", Trade::Crafter),
             ("parish priest", Trade::Priest),
             ("seal warden", Trade::Guard),
+            ("night watchman", Trade::NightWatch),
+            ("the bellman", Trade::NightWatch),
+            ("knight", Trade::Labourer),
             ("fishmonger", Trade::Merchant),
             ("old widow", Trade::Elder),
             ("", Trade::Labourer),

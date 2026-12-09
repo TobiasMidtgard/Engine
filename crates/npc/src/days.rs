@@ -75,10 +75,14 @@ pub enum Activity {
     Wary,
     /// Running from a wolf, a bear or a fight, or in out of its way ([`crate::danger`]).
     Hide,
+    /// Woken in the night by a noise, looking out of its door ([`crate::watch`]).
+    Roused,
+    /// The watch asking someone abroad after dark who they are ([`crate::watch`]).
+    Challenge,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 14] = [
+    pub const ALL: [Activity; 16] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -93,6 +97,8 @@ impl Activity {
         Activity::Chat,
         Activity::Wary,
         Activity::Hide,
+        Activity::Roused,
+        Activity::Challenge,
     ];
 
     pub fn name(self) -> &'static str {
@@ -111,6 +117,8 @@ impl Activity {
             Activity::Chat => "chat",
             Activity::Wary => "wary",
             Activity::Hide => "hide",
+            Activity::Roused => "roused",
+            Activity::Challenge => "challenge",
         }
     }
 
@@ -131,7 +139,9 @@ impl Activity {
             | Activity::Hue
             | Activity::Chat
             | Activity::Wary
-            | Activity::Hide => Vec::new(),
+            | Activity::Hide
+            | Activity::Roused
+            | Activity::Challenge => Vec::new(),
         }
     }
 
@@ -1696,6 +1706,7 @@ pub(crate) struct LawWorld<'w, 's> {
     chats: ResMut<'w, crate::chat::Chats>,
     word: ResMut<'w, crate::word::Word>,
     dangers: ResMut<'w, crate::danger::Dangers>,
+    night: ResMut<'w, crate::watch::Night>,
     animals: Query<'w, 's, (Entity, &'static Transform, &'static crate::wildlife::Animal)>,
     fighters: Query<
         'w,
@@ -1895,6 +1906,7 @@ pub(crate) fn live_days(
             now,
             clock.day(),
             &law.word,
+            &law.night,
             &mut law.barks,
         );
         crate::word::tend_word(
@@ -1926,6 +1938,18 @@ pub(crate) fn live_days(
             now,
             &mut events,
             &mut law.barks,
+        );
+        crate::watch::tend_night(
+            &mut law.night,
+            &law.word,
+            &mut residents,
+            &bodies,
+            &focus,
+            indoors,
+            &sight,
+            clock.hour(),
+            now,
+            &mut events,
         );
     }
     // In the order of their ids, so the same residents get the same spots every time.
@@ -2096,6 +2120,7 @@ pub(crate) fn live_days(
         let emergency = st.alarm.is_some()
             || errand.is_some()
             || st.fright.is_some()
+            || law.night.busy(me)
             || st.hue.is_some()
             || st.chat.is_some()
             || law.word.wary_of(me).is_some();
@@ -2158,6 +2183,18 @@ pub(crate) fn live_days(
             }
             let keeping =
                 st.phase == Phase::Using && matches!(st.action.as_str(), "sell" | "serve");
+            let by_night = if by_law.is_none() {
+                crate::watch::night_want(
+                    &mut law.night,
+                    &around,
+                    &bodies,
+                    &mut events,
+                    &mut law.barks,
+                )
+            } else {
+                None
+            };
+            let by_law = by_law.or(by_night);
             let by_word = if by_law.is_none() {
                 let them = law
                     .word
@@ -2173,12 +2210,57 @@ pub(crate) fn live_days(
                     .and_then(|k| crate::chat::chat_want(k, &law.chats, &around, &bodies))
             }) {
                 Some(wn) => wn,
-                None => want(who, me, &clock, raining, indoors, &infos, &claimed),
+                None => {
+                    let day = want(who, me, &clock, raining, indoors, &infos, &claimed);
+                    // A watch with two posts or more walks them in a ring.
+                    let posts: Vec<(DVec3, Vec3)> = match day.block {
+                        Some(b) if day.activity == Activity::Guard && !day.sheltering => {
+                            let blk = &who.schedule.blocks[b];
+                            infos
+                                .iter()
+                                .filter(|s| {
+                                    s.spot.kind == SpotKind::Post
+                                        && blk.room_matches(&s.room)
+                                        && crate::watch::owns(who, &s.spot.owner)
+                                })
+                                .map(|s| (s.at, s.facing))
+                                .collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    crate::watch::round_want(
+                        &mut law.night,
+                        who,
+                        &around,
+                        &day,
+                        &posts,
+                        clock.hour(),
+                        &mut events,
+                        &mut law.barks,
+                    )
+                    .unwrap_or(day)
+                }
             }
         };
+        let on_round = law.night.round_of(me).is_some() && wanted.activity == Activity::Guard;
+        // After dark a lantern, out of doors on the move or on watch, at the door or asking.
+        {
+            let out = indoors.is_none_or(|i| !i.sheltered(pos));
+            let lit = crate::watch::dark(clock.hour())
+                && (matches!(wanted.activity, Activity::Roused | Activity::Challenge)
+                    || (out && (wanted.activity == Activity::Guard || st.phase == Phase::Going)));
+            crate::watch::lantern(
+                &mut law.night,
+                &mut commands,
+                me,
+                &who.id,
+                lit,
+                anim.as_deref_mut(),
+            );
+        }
         let changed = st.phase == Phase::New
             || wanted.activity != st.activity
-            || (emergency
+            || ((emergency || on_round)
                 && wanted
                     .at
                     .zip(st.target)

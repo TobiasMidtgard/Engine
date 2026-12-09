@@ -297,11 +297,20 @@ impl Crimes {
 pub(crate) fn hear_crimes(
     mut story: MessageReader<StoryEvent>,
     mut hurts: MessageReader<DamageEvent>,
+    mut noises: MessageReader<engine_world::NoiseEvent>,
     residents: Query<(), With<Resident>>,
     mut crimes: ResMut<Crimes>,
+    mut night: ResMut<crate::watch::Night>,
 ) {
+    // The night's noises and answers to the watch, for the villagers' step.
+    night.noises.clear();
+    night.answered.clear();
+    night
+        .noises
+        .extend(noises.read().map(|n| (n.position, n.radius, n.source)));
     for ev in story.read() {
         match ev.kind.as_str() {
+            "answered" => night.answered.extend(ev.actor),
             "crime" => {
                 if let Some(culprit) = ev.actor {
                     crimes.told.push(Told {

@@ -52,6 +52,12 @@ pub enum BarkLine {
     Wary,
     /// Fleeing danger, to those about: "Run! Get inside!"
     Run,
+    /// The watch on its round, on the hour: "Ten o'clock, and all's well!"
+    Hour,
+    /// The watch to someone abroad after dark: "Who goes there?"
+    Challenge,
+    /// Woken by a noise, at the door with a light: "Who's there?"
+    WhoThere,
 }
 
 impl BarkLine {
@@ -76,6 +82,9 @@ impl BarkLine {
             BarkLine::Gossip => "gossip",
             BarkLine::Wary => "wary",
             BarkLine::Run => "run",
+            BarkLine::Hour => "hour",
+            BarkLine::Challenge => "challenge",
+            BarkLine::WhoThere => "who_there",
         }
     }
 }

@@ -56,6 +56,7 @@ pub mod training;
 pub mod vigilance;
 pub mod visuals;
 pub mod warren;
+pub mod watch;
 pub mod wildlife;
 pub mod word;
 pub mod world_model;
@@ -138,6 +139,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<chat::Chats>()
             .init_resource::<word::Word>()
             .init_resource::<danger::Dangers>()
+            .init_resource::<watch::Night>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
             .init_resource::<squad::ShotTokens>()

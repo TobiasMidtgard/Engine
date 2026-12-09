@@ -165,6 +165,7 @@ pub(crate) fn tend_chats(
     now: f64,
     day: u64,
     word: &crate::word::Word,
+    night: &crate::watch::Night,
     barks: &mut Barks,
 ) {
     // Who can talk: not fighting, not far, not on an errand, in a fire or a hue, nor keeping
@@ -177,6 +178,7 @@ pub(crate) fn tend_chats(
                 || $item.2.alarm.is_some()
                 || $item.2.hue.is_some()
                 || $item.2.fright.is_some()
+                || night.busy($item.0)
                 || word.wary_of($item.0).is_some()
         };
     }
