@@ -950,12 +950,14 @@ pub(crate) fn body_want(
     if to != Vec3::ZERO {
         want.facing = Some(to);
     }
+    // The finder and the watch kneel until the body is viewed; the household and the priest
+    // keep their vigil on their knees.
     let kneel = there
-        && !viewed
-        && matches!(
-            at.role,
-            BodyRole::Kin | BodyRole::Finder | BodyRole::View | BodyRole::Priest
-        );
+        && match at.role {
+            BodyRole::Kin | BodyRole::Priest => true,
+            BodyRole::Finder | BodyRole::View => !viewed,
+            _ => false,
+        };
     let aghast = matches!(at.role, BodyRole::Gawk | BodyRole::Back) && far < 4.0;
     pose(anim, kneel, aghast);
     Some(want)

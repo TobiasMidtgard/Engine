@@ -103,6 +103,9 @@ fn a_body_in_the_market_is_found_the_town_rings_it_and_the_watch_views_it() {
         who(&people, "watchman"),
         who(&people, "girl"),
     );
+    app.world
+        .entity_mut(smith)
+        .insert(engine_world::animation::AnimationParams::default());
     seconds(&mut app, 5.0);
     let found = told(&app, "found_dead");
     eprintln!("found: {found:?}");
@@ -146,6 +149,13 @@ fn a_body_in_the_market_is_found_the_town_rings_it_and_the_watch_views_it() {
     assert_eq!(viewed[0].target, Some(watchman));
     assert!(said(&app, watchman, BarkLine::StandBack));
     assert!(flat(pos(&app, watchman), FELL) < dead::KEEP_M + 0.8);
+    // Her husband keeps his vigil on his knees after the view.
+    let kneels = |app: &App| {
+        app.world
+            .get::<engine_world::animation::AnimationParams>(smith)
+            .and_then(|a| a.values.get("pray").copied())
+    };
+    assert_eq!(kneels(&app), Some(1.0), "the smith got up from her side");
     // Nobody saw it: the watch asks, and no hue.
     assert!(said(&app, watchman, BarkLine::WhoDidThis));
     assert!(app.world.resource::<Crimes>().hues.is_empty());
