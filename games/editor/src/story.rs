@@ -3352,6 +3352,7 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         && law.fences.is_empty()
         && law.lifted.is_empty()
         && law.dead.is_empty()
+        && law.robbed.is_empty()
     {
         return;
     }
@@ -3631,6 +3632,35 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             if !parts.is_empty() {
                 ui.label(RichText::new(format!("  {}", parts.join(" · "))).color(theme::TEXT));
             }
+        }
+        // Round 49: robberies of the player, and what became of each.
+        if let Some(f) = told["fetching"].as_str() {
+            ui.label(RichText::new(f).strong().color(SPOT_COOL));
+        }
+        for r in told["robbed"].as_array().into_iter().flatten() {
+            let text = |k: &str| r[k].as_str().unwrap_or_default().to_string();
+            let open = r["how"] == json!("");
+            ui.label(
+                RichText::new(format!(
+                    "Robbed by {}{}: {}",
+                    text("by"),
+                    if text("place").is_empty() {
+                        String::new()
+                    } else {
+                        format!(" at {}", text("place"))
+                    },
+                    text("what")
+                ))
+                .strong()
+                .color(if open { ODDS_BAD } else { theme::TEXT }),
+            );
+            ui.label(
+                RichText::new(format!("  {}", text("state"))).color(if open {
+                    WHEN
+                } else {
+                    theme::TEXT
+                }),
+            );
         }
         if !law.notes.is_empty() {
             ui.add_space(4.0);
@@ -5428,7 +5458,8 @@ fn quests(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playing: boo
                         .chain(&run.active)
                         .filter_map(|id| d.stages.iter().find(|s| &s.id == id))
                         .rfind(|s| !s.log.is_empty())
-                        .map(|s| s.log.clone());
+                        // Its roles filled in, as the game's journal shows it (Round 49).
+                        .map(|s| engine_script::quest_world::fill_text(&s.log, &run.roles));
                     if let Some(log) = log {
                         ui.label(RichText::new(log).small().italics().color(theme::TEXT_DIM));
                     }
@@ -6286,6 +6317,17 @@ fn npc_bark_words(line: &str) -> Option<&'static str> {
         "hour" => "All's well!",
         "challenge" => "Who goes there?",
         "who_there" => "Who's there?",
+        "murder" => "Murder! Murder! Help, here!",
+        "found_dead" => "Help! Over here, quick!",
+        "keen" => "No... no...",
+        "stand_back" => "Stand back, all of you!",
+        "who_did_this" => "Who saw this?",
+        "saw_it" => "It was them! I saw it!",
+        "hail" => "Well met! An honour!",
+        "welcome" => "Welcome back! For you, the best.",
+        "eye_on_you" => "I've my eye on you.",
+        "huh" => "Hm? What was that?",
+        "nothing" => "Must have been the wind.",
         _ => return None,
     })
 }

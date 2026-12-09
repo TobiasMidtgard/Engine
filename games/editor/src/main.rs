@@ -264,6 +264,8 @@ fn main() {
             Some("dead_before") => scripts::dead_shots(dir, true),
             Some("standing") => scripts::standing_shots(dir, false),
             Some("standing_before") => scripts::standing_shots(dir, true),
+            Some("robbed") => scripts::robbed_shots(dir, false),
+            Some("robbed_before") => scripts::robbed_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),
             Some("film_from_before") => scripts::film_from_shots(dir, false),

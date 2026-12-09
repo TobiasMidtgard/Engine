@@ -17461,6 +17461,747 @@ fn standing_moments(before: bool) -> Vec<LiveMoment> {
     ]
 }
 
+// ------------------------------------------------------------ round 49: robbed on the road
+
+/// Wat, who put the player down and robbed them on the river road, idling at the market yard's
+/// far corner; Cutpurse Nell, who robbed them later, far off across the Valley (out of the
+/// watch's reach).
+const ROBBER: &str = "Wat";
+const ROBBER_AT: DVec3 = DVec3::new(-4.0, 0.0, 9.5);
+const CUTPURSE: &str = "Cutpurse Nell";
+const CUTPURSE_AT: DVec3 = DVec3::new(900.0, 0.0, 0.0);
+
+/// The robbed shots' state: when the last step was taken and when the line waited for was
+/// first heard (seconds), and the Story tab's side to keep in view (else the conversation).
+#[derive(Resource, Default)]
+struct RobbedShot {
+    at: Option<f64>,
+    heard: Option<f64>,
+    panel: Option<&'static str>,
+    /// Wat taken: the shot walks him in at the lockup's door once he is at it (how far along
+    /// [`LAW_WAY_IN`] he is).
+    walk_in: bool,
+    way_in: usize,
+}
+
+/// What each one carries, as the RPG's belongings would hold it (SHOT-ONLY: the editor has no
+/// RPG), by entity bits; 0 is the player.
+#[derive(Resource, Default)]
+struct RobbedPockets {
+    me: u64,
+    all: HashMap<u64, Value>,
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script robbed`: round 49, robbed on the
+/// road, in the law shots' market yard by day. Wat put the player down on the river road and
+/// took their purse and the pitchfork (told as the RPG tells it: the editor has no RPG); a
+/// quest starts to get it back. Wat, idling at the yard's corner, knows them ("That's twice
+/// I've put you on your back") and won't give it back; the player tells the watchman, who goes
+/// for Wat, takes him (his words over his head), turns out his pockets and walks him to the
+/// lockup; the player collects their things from the watch. Then Cutpurse Nell robs them far
+/// off, out of the watch's reach: the hue is raised, and three days on the Valley answers for
+/// the robbery. Then the law panel. `robbed_before`: the same robbery and talks as the story
+/// played them before this round (run with that build).
+pub fn robbed_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            robbed_robbers(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 10.0;
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": hour, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        robbed_stand_in_rpg(world);
+        // Wat has put them down twice (SHOT-ONLY: as the RPG's `beaten_by_<name>` count).
+        let _ = call_api(world, "story.facts", json!({"set": {"beaten_by_wat": 2}}));
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(RobbedShot::default());
+    };
+    let director = std::sync::Arc::new(live_director_at(
+        dir.clone(),
+        robbed_moments(before),
+        "conversation",
+    ));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(1.0, 2.4, 5.5), LAW_STALL + DVec3::Y * 0.8),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..3000 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            // The quest's card or the law panel in view while their moments last.
+            if let Some(p) = w.get_resource::<RobbedShot>().and_then(|s| s.panel) {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            robbed_walk_in(w);
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The lockup's doorway is too narrow for NPC AI's walkers (the escort shots walk the player
+/// in by hand too): once Wat, taken, is at it, the shot takes him off his errand and walks him
+/// in to the cot, and says he arrived there as NPC AI would (SHOT-ONLY).
+fn robbed_walk_in(world: &mut World) {
+    let Some((true, k)) = world
+        .get_resource::<RobbedShot>()
+        .map(|s| (s.walk_in, s.way_in))
+    else {
+        return;
+    };
+    let dt = world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.delta_secs_f64());
+    let Some(e) = named_entity(world, ROBBER) else {
+        return;
+    };
+    let Some(p) = world.get::<Transform>(e).map(|t| t.translation) else {
+        return;
+    };
+    let flat = |a: DVec3, b: DVec3| DVec3::new(b.x - a.x, 0.0, b.z - a.z);
+    if k == 0 {
+        if flat(p, LAW_WAY_IN[1]).length() < 2.0 {
+            world.resource_mut::<RobbedShot>().way_in = 1;
+            let _ = call_api(
+                world,
+                "npc.errand",
+                json!({"who": e.to_bits(), "off": true}),
+            );
+        }
+        return;
+    }
+    let Some(goal) = LAW_WAY_IN.get(k).copied() else {
+        world.resource_mut::<RobbedShot>().walk_in = false;
+        world.write_message(engine::world::StoryEvent {
+            kind: "arrive".into(),
+            actor: Some(e),
+            item: "law.robber_cell".into(),
+            place: "village.lockup.cell".into(),
+            ..Default::default()
+        });
+        return;
+    };
+    let d = flat(p, goal);
+    if d.length() < 0.05 {
+        world.resource_mut::<RobbedShot>().way_in = k + 1;
+        return;
+    }
+    let step = (1.1 * dt).min(d.length());
+    if let Some(mut t) = world.get_mut::<Transform>(e) {
+        t.translation += d.normalize() * step;
+        t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+    }
+}
+
+/// Wat at the yard's far corner (a stand-in body, someone to talk to; NPC AI walks him once
+/// the watch takes him), and Cutpurse Nell far off (no body: she is never seen).
+fn robbed_robbers(world: &mut World, editor: &mut Editor) {
+    let wat = editor::spawn_with(
+        world,
+        editor,
+        ROBBER.into(),
+        vec![(
+            "Talk",
+            json!({"path": "", "node": "", "tags": ["drifter"], "verb": "Talk"}),
+        )],
+        Transform::from_translation(ROBBER_AT).with_rotation(Quat::from_rotation_y(-2.4)),
+    );
+    world.spawn((
+        Name::new(format!("{ROBBER} (stand-in body)")),
+        Transform::from_xyz(0.0, 0.6, 0.0),
+        MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.3,
+                height: 1.2,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x7a5a3a),
+        ),
+        ChildOf(wat),
+    ));
+    editor::spawn_with(
+        world,
+        editor,
+        CUTPURSE.into(),
+        vec![],
+        Transform::from_translation(CUTPURSE_AT),
+    );
+}
+
+/// Whose pockets `args` asks after: its `who` (the player's bits, or none, are the player's).
+fn robbed_key(world: &World, args: &Value) -> u64 {
+    let me = world.resource::<RobbedPockets>().me;
+    match args["who"].as_u64() {
+        Some(w) if w != me => w,
+        _ => 0,
+    }
+}
+
+/// The RPG's belongings and purse, stood in for the shot (SHOT-ONLY): what each one carries
+/// (`rpg.describe`), chits paid out of a purse (`rpg.pay`), chits and things given
+/// (`rpg.give`), and what is marked someone's taken off another (`rpg.confiscate`). The player
+/// has 100 chits till they are robbed; Wat has their 40 and his own 6, their pitchfork and his
+/// knife.
+fn robbed_stand_in_rpg(world: &mut World) {
+    let me = engine_script::quest_world::player(world).map_or(0, Entity::to_bits);
+    let wat = named_entity(world, ROBBER).map_or(1, Entity::to_bits);
+    let nell = named_entity(world, CUTPURSE).map_or(2, Entity::to_bits);
+    let mut all = HashMap::new();
+    all.insert(0, json!({"chits": 100, "stacks": []}));
+    all.insert(
+        wat,
+        json!({"chits": 46, "stacks": [
+            {"item": "pitchfork", "name": "Pitchfork", "count": 1, "value_chits": 30,
+             "stolen_from": "Player"},
+            {"item": "knife", "name": "Knife", "count": 1, "value_chits": 8, "stolen_from": null}
+        ]}),
+    );
+    all.insert(nell, json!({"chits": 0, "stacks": []}));
+    world.insert_resource(RobbedPockets { me, all });
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register(
+        "rpg.describe",
+        "SHOT-ONLY stand-in: {who} -> {belongings: {chits, stacks}}",
+        "{}",
+        |w, args| {
+            let k = robbed_key(w, &args);
+            let b = w.resource::<RobbedPockets>().all.get(&k).cloned();
+            Ok(json!({"belongings": b.unwrap_or(json!({"chits": 0, "stacks": []}))}))
+        },
+    );
+    apis.register(
+        "rpg.pay",
+        "SHOT-ONLY stand-in: {who, amount}",
+        "{}",
+        |w, args| {
+            let k = robbed_key(w, &args);
+            let mut p = w.resource_mut::<RobbedPockets>();
+            let b = p.all.entry(k).or_insert(json!({"chits": 0, "stacks": []}));
+            let have = b["chits"].as_u64().unwrap_or(0);
+            let want = args["amount"].as_u64().unwrap_or(0);
+            if want > have {
+                return Ok(json!({"ok": false, "why": "You haven't the chits."}));
+            }
+            b["chits"] = json!(have - want);
+            Ok(json!({"ok": true}))
+        },
+    );
+    apis.register(
+        "rpg.give",
+        "SHOT-ONLY stand-in: {who, item, count}",
+        "{}",
+        |w, args| {
+            let k = robbed_key(w, &args);
+            let mut p = w.resource_mut::<RobbedPockets>();
+            let b = p.all.entry(k).or_insert(json!({"chits": 0, "stacks": []}));
+            let n = args["count"].as_u64().unwrap_or(1);
+            if args["item"] == "chit" {
+                b["chits"] = json!(b["chits"].as_u64().unwrap_or(0) + n);
+            } else if let Some(s) = b["stacks"].as_array_mut() {
+                s.push(
+                    json!({"item": args["item"], "name": args["item"], "count": n,
+                              "value_chits": 0, "stolen_from": null}),
+                );
+            }
+            Ok(json!({"ok": true}))
+        },
+    );
+    apis.register(
+        "rpg.confiscate",
+        "SHOT-ONLY stand-in: {who, owner} -> {taken}",
+        "{}",
+        |w, args| {
+            let k = robbed_key(w, &args);
+            let owner = args["owner"].clone();
+            let mut p = w.resource_mut::<RobbedPockets>();
+            let b = p.all.entry(k).or_insert(json!({"chits": 0, "stacks": []}));
+            let (taken, kept): (Vec<Value>, Vec<Value>) = b["stacks"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .partition(|s| s["stolen_from"] == owner);
+            b["stacks"] = json!(kept);
+            Ok(json!({"ok": true, "taken": taken}))
+        },
+    );
+}
+
+/// The RPG's word that `robber` put the player down and robbed them on the river road, taking
+/// `chits` and `item` (SHOT-ONLY: the editor has no RPG): its `defeated` and `robbed` story
+/// events, the goods moved to the robber's pockets marked the player's.
+fn robbed_rob(world: &mut World, robber: &str, item: (&str, &str, u64), chits: u64) -> bool {
+    let (Some(r), Some(me)) = (
+        named_entity(world, robber),
+        engine_script::quest_world::player(world),
+    ) else {
+        return false;
+    };
+    {
+        let mut p = world.resource_mut::<RobbedPockets>();
+        if let Some(b) = p.all.get_mut(&0) {
+            b["chits"] = json!(b["chits"].as_u64().unwrap_or(0).saturating_sub(chits));
+        }
+        let b = p
+            .all
+            .entry(r.to_bits())
+            .or_insert(json!({"chits": 0, "stacks": []}));
+        let (id, name, worth) = item;
+        if !b["stacks"]
+            .as_array()
+            .is_some_and(|s| s.iter().any(|s| s["item"] == id))
+        {
+            b["chits"] = json!(b["chits"].as_u64().unwrap_or(0) + chits);
+            if let Some(s) = b["stacks"].as_array_mut() {
+                s.push(
+                    json!({"item": id, "name": name, "count": 1, "value_chits": worth,
+                              "stolen_from": "Player"}),
+                );
+            }
+        }
+    }
+    for (kind, what, amount) in [
+        ("defeated", "outcome.robbed".to_string(), 0.0),
+        ("robbed", format!("item.{}", item.0), chits as f64),
+    ] {
+        world.write_message(engine::world::StoryEvent {
+            kind: kind.into(),
+            actor: Some(r),
+            target: Some(me),
+            item: what,
+            place: "river_road".into(),
+            amount,
+        });
+    }
+    robbed_mark(world);
+    true
+}
+
+/// Marks the time of the step just taken (and forgets the line last waited for).
+fn robbed_mark(world: &mut World) -> bool {
+    let now = law_now(world);
+    let mut s = world.resource_mut::<RobbedShot>();
+    s.at = Some(now);
+    s.heard = None;
+    true
+}
+
+/// Seconds since the last step.
+fn robbed_since(world: &World) -> f64 {
+    let now = law_now(world);
+    now - world
+        .get_resource::<RobbedShot>()
+        .and_then(|s| s.at)
+        .unwrap_or(now)
+}
+
+fn robbed_panel(world: &mut World, panel: Option<&'static str>) {
+    world.resource_mut::<RobbedShot>().panel = panel;
+}
+
+/// Whether any conversation or scene so far said a line with `needle` in it.
+fn robbed_said(world: &mut World, needle: &str) -> bool {
+    call_api(world, "story.state", json!({})).is_ok_and(|s| {
+        s["all"].as_array().into_iter().flatten().any(|r| {
+            r["lines"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|l| l["text"].as_str().is_some_and(|t| t.contains(needle)))
+        })
+    })
+}
+
+/// `min` seconds after a line with `needle` in it was first said, or `max` seconds after the
+/// last step.
+fn robbed_heard_for(world: &mut World, needle: &str, min: f64, max: f64) -> bool {
+    let now = law_now(world);
+    if world.resource::<RobbedShot>().heard.is_none() && robbed_said(world, needle) {
+        world.resource_mut::<RobbedShot>().heard = Some(now);
+    }
+    let done = robbed_since(world) > max
+        || world
+            .resource::<RobbedShot>()
+            .heard
+            .is_some_and(|h| now - h > min);
+    if done {
+        world.resource_mut::<RobbedShot>().heard = None;
+    }
+    done
+}
+
+/// Talks to `who` (the shared talk), the Story tab on `file` and its conversation.
+fn robbed_talk(world: &mut World, who: &str, file: &str) -> bool {
+    if robbed_since(world) < 2.0 || !standing_talk(world, who) {
+        return false;
+    }
+    crate::story::open(world, file);
+    robbed_panel(world, None);
+    robbed_mark(world)
+}
+
+/// Picks the option starting `start` once the conversation shows its options, and brings the
+/// card it goes to (`card`, if any) to the middle of the Story tab's map.
+fn robbed_choose(world: &mut World, start: &str, card: &str) -> bool {
+    if !choose_option(world, start) {
+        return false;
+    }
+    if !card.is_empty() {
+        crate::story::focus(world, card);
+    }
+    robbed_mark(world)
+}
+
+fn robbed_at(world: &mut World, name: &str, or: DVec3) -> DVec3 {
+    named_entity(world, name)
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(or)
+}
+
+/// The player and the watchman side on, from higher and further off than the law shots' view,
+/// over the villagers who gather round.
+fn robbed_guard_view(world: &mut World) -> (DVec3, DVec3) {
+    let (from, at) = law_guard_view(world);
+    let out = DVec3::new(from.x - at.x, 0.0, from.z - at.z);
+    (from + out * 0.35 + DVec3::Y * 1.6, at - DVec3::Y * 0.2)
+}
+
+/// The yard from its open side: the stall, the player, and Wat at the far corner.
+fn robbed_yard_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.0, 4.2, 13.5), DVec3::new(-1.0, 0.6, 5.0))
+}
+
+/// The watchman and Wat side on, as he takes him.
+fn robbed_pair_view(world: &mut World) -> (DVec3, DVec3) {
+    let g = law_guard_at(world).unwrap_or(LAW_POST);
+    let r = robbed_at(world, ROBBER, ROBBER_AT);
+    let (from, at) = side_on(g, r, LAW_STALL);
+    (from + DVec3::Y * 0.3, at)
+}
+
+/// Behind Wat and to his side as he is walked to the lockup, looking on toward it.
+fn robbed_walk_view(world: &mut World) -> (DVec3, DVec3) {
+    let r = robbed_at(world, ROBBER, ROBBER_AT);
+    let ahead = DVec3::new(LAW_CELL.x - r.x, 0.0, LAW_CELL.z - r.z)
+        .try_normalize()
+        .unwrap_or(DVec3::NEG_Z);
+    let side = DVec3::new(-ahead.z, 0.0, ahead.x);
+    (
+        DVec3::new(r.x, 0.0, r.z) - ahead * 5.0 + side * 3.0 + DVec3::Y * 3.4,
+        DVec3::new(r.x, 0.0, r.z) + ahead * 2.0 + DVec3::Y * 0.5,
+    )
+}
+
+/// The robbed shots' moments (round 49).
+fn robbed_moments(before: bool) -> Vec<LiveMoment> {
+    let shot = |after: &'static str, b: &'static str| if before { b } else { after };
+    let mut moments = vec![
+        // The RPG's word: Wat put the player down on the river road and robbed them.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if law_clock(w) < 3.0 || !robbed_rob(w, ROBBER, ("pitchfork", "Pitchfork", 30), 40)
+                {
+                    return false;
+                }
+                crate::story::open(w, "quests/robbed_on_the_road.quest");
+                robbed_panel(w, Some("play robbed_on_the_road"));
+                true
+            },
+            camera: robbed_yard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r49_00_robbed", "r49b_00_robbed"),
+            when: |w| robbed_since(w) > 4.0,
+            camera: robbed_yard_view,
+            layout: story_layout,
+        },
+        // Wat at the yard's corner: he knows them.
+        LiveMoment {
+            name: "",
+            when: |w| robbed_talk(w, ROBBER, "dialogue/shared/robbed.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r49_01_you_again", "r49b_01_you_again"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+    ];
+    if !before {
+        moments.extend([
+            // "Give back what you took."
+            LiveMoment {
+                name: "",
+                when: |w| robbed_choose(w, "Give back what you took.", "GiveItBack"),
+                camera: standing_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "r49_02_give_it_back",
+                when: |w| {
+                    (law_options(w) && robbed_heard_for(w, "Finders keepers", 1.0, 15.0))
+                        || robbed_since(w) > 15.0
+                },
+                camera: standing_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "",
+                when: |w| robbed_choose(w, "Never mind.", ""),
+                camera: standing_view,
+                layout: story_layout,
+            },
+        ]);
+    }
+    // The watchman at his post.
+    moments.extend([
+        LiveMoment {
+            name: "",
+            when: |w| robbed_talk(w, "Watchman Aldo", "dialogue/shared/law.yarn"),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r49_03_the_watch", "r49b_03_the_watch"),
+            when: |w| {
+                let greeted = standing_greeted(w);
+                if greeted {
+                    crate::story::focus(w, "Robbed");
+                }
+                greeted
+            },
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+    ]);
+    if before {
+        return moments;
+    }
+    moments.extend([
+        // "I've been robbed." "By whom?" "Wat. They took my purse (40 chits) and the
+        // pitchfork." He's near: the watchman goes for him.
+        LiveMoment {
+            name: "",
+            when: |w| robbed_choose(w, "I've been robbed.", "Robbed"),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| robbed_choose(w, "Wat.", ""),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r49_04_wait_here",
+            when: |w| robbed_heard_for(w, "Wait here.", 1.2, 15.0),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        // He reaches Wat and takes him, his words over his head.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                robbed_panel(w, Some("law"));
+                robbed_mark(w)
+            },
+            camera: robbed_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r49_05_taken",
+            when: |w| robbed_heard_for(w, "In the Seal's name", 1.0, 75.0),
+            camera: robbed_pair_view,
+            layout: story_layout,
+        },
+        // Wat walked to the lockup, the watchman behind (the cell's door open for him:
+        // SHOT-ONLY, as the escort shots' stand-in door).
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if let Some(mut t) =
+                    crate::shots::find(w, LAW_DOOR).and_then(|e| w.get_mut::<Transform>(e))
+                {
+                    t.rotation = Quat::from_rotation_y(-1.55);
+                }
+                w.resource_mut::<RobbedShot>().walk_in = true;
+                robbed_mark(w)
+            },
+            camera: robbed_walk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r49_06_to_the_lockup",
+            when: |w| robbed_since(w) > 5.0,
+            camera: robbed_walk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: robbed_mark,
+            camera: law_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r49_07_held",
+            when: |w| {
+                let held = call_api(w, "story.law", json!({}))
+                    .is_ok_and(|l| l["fetching"].is_null() && l["robbed"].is_array());
+                (held && robbed_since(w) > 1.5) || robbed_since(w) > 100.0
+            },
+            camera: law_cell_view,
+            layout: story_layout,
+        },
+        // Back to the watchman: "Did you get my things back?"
+        LiveMoment {
+            name: "",
+            when: |w| robbed_talk(w, "Watchman Aldo", "dialogue/shared/law.yarn"),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| robbed_choose(w, "Did you get my things back?", "Collect"),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r49_08_collected",
+            when: |w| robbed_heard_for(w, "Count them.", 1.5, 15.0),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        // Cutpurse Nell robs them far off: told to the watch, the hue is raised.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                robbed_since(w) > 3.0
+                    && robbed_rob(w, CUTPURSE, ("good_boots", "Good boots", 25), 20)
+            },
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| robbed_talk(w, "Watchman Aldo", "dialogue/shared/law.yarn"),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| robbed_choose(w, "I've been robbed.", "Robbed"),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| robbed_choose(w, "Cutpurse Nell.", ""),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r49_09_hue_raised",
+            when: |w| robbed_heard_for(w, "That's the law.", 1.5, 20.0),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        // Three days on, Nell not taken: the Valley answers for the robbery.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if robbed_since(w) < 2.0 {
+                    return false;
+                }
+                let _ = call_api(w, "story.stop", json!({}));
+                engine_script::quest_world::wait_hours(w, 73.0);
+                robbed_mark(w)
+            },
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| robbed_talk(w, "Watchman Aldo", "dialogue/shared/law.yarn"),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| robbed_choose(w, "The one who robbed me was never taken.", "Answers"),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r49_10_the_valley_answers",
+            when: |w| robbed_heard_for(w, "for what was taken.", 1.5, 20.0),
+            camera: robbed_guard_view,
+            layout: story_layout,
+        },
+        // The law panel: each robbery and what became of it.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if robbed_since(w) < 2.0 {
+                    return false;
+                }
+                let _ = call_api(w, "story.stop", json!({}));
+                robbed_panel(w, Some("law"));
+                robbed_mark(w)
+            },
+            camera: robbed_yard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r49_11_the_law_panel",
+            when: |w| robbed_since(w) > 2.0,
+            camera: robbed_yard_view,
+            layout: story_layout,
+        },
+    ]);
+    moments
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
