@@ -1810,19 +1810,12 @@ impl RenderFeature for StrandFeature {
             most_elements(POINT_BYTES, most) as u64,
             most_elements(STRAND_BYTES, most) as u64,
         );
-        // Points and strands of the grooms held that the frame draws, and of those it packs.
+        // Points and strands of the grooms the frame draws, counted nearest first: a groom the
+        // GPU already holds takes room only as its turn comes, so far coats held from before
+        // never keep the room from the hair on someone a step from the eye (a stable's ten
+        // horses left the hero bald, 9 Dec).
         let mut in_view = (0u64, 0u64);
         let mut counted: Vec<u32> = Vec::new();
-        for d in &draws {
-            let held = self.grooms.get(&d.groom).filter(|g| g.version == d.version);
-            if let Some(g) = held
-                && !counted.contains(&d.groom)
-            {
-                counted.push(d.groom);
-                in_view.0 += g.points() as u64;
-                in_view.1 += g.strands as u64;
-            }
-        }
         // In play a worker packs a groom from a copy and the instance is drawn once it has
         // come back (the frame after next at the earliest); where uploads are not paced
         // (headless, behind a loading screen) it is packed here and drawn this frame.
@@ -1849,6 +1842,13 @@ impl RenderFeature for StrandFeature {
         let mut no_room = None;
         draws.retain(|d| {
             let held = self.grooms.get(&d.groom).map(|g| g.version);
+            if counted.contains(&d.groom) {
+                // Its groom is drawn already (another instance wears it): no more room.
+                return true;
+            }
+            let groom = worn[&d.groom];
+            let (points, strands) = (groom.points.len() as u64, groom.strand_count() as u64);
+            let fits = in_view.0 + points <= most.0 && in_view.1 + strands <= most.1;
             if held == Some(d.version)
                 || here.iter().any(|p| p.0 == d.groom)
                 || self
@@ -1856,14 +1856,19 @@ impl RenderFeature for StrandFeature {
                     .iter()
                     .any(|i| (i.0, i.1) == (d.groom, d.version))
             {
+                if !fits {
+                    no_room.get_or_insert(strands);
+                    return false;
+                }
+                counted.push(d.groom);
+                in_view.0 += points;
+                in_view.1 += strands;
                 return true;
             }
             if self.facts[&d.groom].no_room_until > frames {
                 return false;
             }
-            let groom = worn[&d.groom];
-            let (points, strands) = (groom.points.len() as u64, groom.strand_count() as u64);
-            if in_view.0 + points > most.0 || in_view.1 + strands > most.1 {
+            if !fits {
                 no_room.get_or_insert(strands);
                 return false;
             }
@@ -1893,6 +1898,7 @@ impl RenderFeature for StrandFeature {
             if !gpu.uploads.take(key, bytes, held.is_some()) {
                 return false;
             }
+            counted.push(d.groom);
             in_view.0 += points;
             in_view.1 += strands;
             match arrived {
