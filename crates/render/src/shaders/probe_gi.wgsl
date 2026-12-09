@@ -84,6 +84,143 @@ fn ray_direction(r: u32, n: u32) -> vec3<f32> {
     return normalize(vec3<f32>(dot(pass_.rotation_x.xyz, d), dot(pass_.rotation_y.xyz, d), dot(pass_.rotation_z.xyz, d)));
 }
 
+// A room's openings to the outside, seen from a probe inside it (`probe_guide`): rays aimed
+// at them see the sky through them every turn. A cave's mouth, or a cottage's window, is a few
+// hundredths of the sphere from the far wall: of 64 rays spread evenly, a turn sent one through
+// or none, and the probes along the back of the mushroom cave lit its walls in bright blotches
+// that wandered from frame to frame and never settled (9 Dec). One ray in GUIDED_EVERY is
+// aimed at the openings instead (each point on them as likely), and the even rays that would
+// have gone through them leave that part of the sphere to them; each ray weighs the share of
+// the sphere it stands for, so the light comes out the same, without the noise.
+const GUIDED_EVERY: u32 = 4u;
+// Openings guided toward at most, the largest seen first.
+const GUIDE_MOST: u32 = 4u;
+// Openings that fill more of the sphere than this (sr) need no guiding: the even rays find them.
+const GUIDE_BELOW_SR: f32 = 2.0;
+
+struct Guide {
+    // The probe's indoor volume plus one (0: none, or nothing to guide toward), and how many
+    // openings are guided toward.
+    volume: u32,
+    count: u32,
+    // `frame.sky_openings` index and solid angle (sr) of each, largest first; their sum.
+    opening: array<u32, 4>,
+    omega: array<f32, 4>,
+    total: f32,
+};
+
+fn probe_guide(origin: vec3<f32>) -> Guide {
+    var g: Guide;
+    let at = sky_volume_at(origin);
+    if (at == 0u) { return g; }
+    let v = frame.sky_volumes[at - 1u];
+    let half = v.half_fade.xyz;
+    let p = vec4<f32>(origin, 1.0);
+    let q = clamp(vec3<f32>(dot(v.to_local[0], p), dot(v.to_local[1], p), dot(v.to_local[2], p)), -half, half);
+    let range = sky_volume_openings(v);
+    for (var k = range.x; k < range.y; k++) {
+        let o = frame.sky_openings[k];
+        let bits = u32(o.z);
+        if ((bits & SKY_OPENING_INNER) != 0u || sky_opening_light(o) <= 0.0) { continue; }
+        let face = bits & 7u;
+        let axis = face / 2u;
+        let s = select(1.0, -1.0, (face & 1u) == 1u);
+        let z = half[axis] - s * q[axis];
+        if (z < 0.05) { continue; }
+        let omega = rect_solid_angle(sky_volume_opening_rect(o) - sky_volume_face_point(q, axis).xyxy, z);
+        if (omega < 1e-5) { continue; }
+        // Kept largest first; a smaller one past GUIDE_MOST is left to the even rays.
+        if (g.count == GUIDE_MOST && omega <= g.omega[GUIDE_MOST - 1u]) { continue; }
+        var slot = min(g.count, GUIDE_MOST - 1u);
+        if (g.count < GUIDE_MOST) { g.count += 1u; }
+        while (slot > 0u && g.omega[slot - 1u] < omega) {
+            g.opening[slot] = g.opening[slot - 1u];
+            g.omega[slot] = g.omega[slot - 1u];
+            slot -= 1u;
+        }
+        g.opening[slot] = k;
+        g.omega[slot] = omega;
+    }
+    for (var i = 0u; i < g.count; i++) { g.total += g.omega[i]; }
+    if (g.count > 0u && g.total < GUIDE_BELOW_SR) { g.volume = at; }
+    return g;
+}
+
+// The point at face coordinates `uv` (`sky_volume_face_point`) on face `face` of volume `v`,
+// box-local.
+fn guide_face_local(v: SkyVolume, face: u32, uv: vec2<f32>) -> vec3<f32> {
+    let axis = face / 2u;
+    let plane = select(1.0, -1.0, (face & 1u) == 1u) * v.half_fade[axis];
+    if (axis == 0u) { return vec3<f32>(plane, uv.y, uv.x); }
+    if (axis == 1u) { return vec3<f32>(uv.x, plane, uv.y); }
+    return vec3<f32>(uv.x, uv.y, plane);
+}
+
+// Whether box-local direction `d` from box-local `q` goes out through one of `g`'s openings.
+fn guide_covers(g: Guide, v: SkyVolume, q: vec3<f32>, d: vec3<f32>) -> bool {
+    for (var i = 0u; i < g.count; i++) {
+        let o = frame.sky_openings[g.opening[i]];
+        let face = u32(o.z) & 7u;
+        let axis = face / 2u;
+        let s = select(1.0, -1.0, (face & 1u) == 1u);
+        let toward = s * d[axis];
+        if (toward <= 1e-6) { continue; }
+        let t = (v.half_fade[axis] - s * q[axis]) / toward;
+        let uv = sky_volume_face_point(q + d * t, axis);
+        let rect = sky_volume_opening_rect(o);
+        if (all(uv >= rect.xy) && all(uv <= rect.zw)) { return true; }
+    }
+    return false;
+}
+
+struct ProbeRay {
+    dir: vec3<f32>,
+    // The share of the sphere it stands for, in units of an even ray's (4 pi / even rays).
+    weight: f32,
+};
+
+// Ray `r` of `n` of the probe at camera-relative `origin` (world probe `world`), guided by `g`
+// (`probe_guide`): the same in the trace and the blend.
+fn probe_ray(origin: vec3<f32>, world: vec3<i32>, g: Guide, r: u32, n: u32) -> ProbeRay {
+    if (g.volume == 0u) { return ProbeRay(ray_direction(r, n), 1.0); }
+    let guided = max(n / GUIDED_EVERY, 1u);
+    let even = n - guided;
+    let v = frame.sky_volumes[g.volume - 1u];
+    let half = v.half_fade.xyz;
+    let p = vec4<f32>(origin, 1.0);
+    let q = clamp(vec3<f32>(dot(v.to_local[0], p), dot(v.to_local[1], p), dot(v.to_local[2], p)), -half, half);
+    if (r < even) {
+        let dir = ray_direction(r, even);
+        let d = vec3<f32>(dot(v.to_local[0].xyz, dir), dot(v.to_local[1].xyz, dir), dot(v.to_local[2].xyz, dir));
+        return ProbeRay(dir, select(1.0, 0.0, guide_covers(g, v, q, d)));
+    }
+    // Stratified over the openings by their solid angle, a fresh point on each every turn.
+    let j = r - even;
+    let seed = vec3<f32>(world) + pass_.rotation_x.xyz * 97.0 + pass_.rotation_y.xyz * 31.0;
+    let pick = (f32(j) + hash13(seed)) / f32(guided) * g.total;
+    var i = 0u;
+    var below = 0.0;
+    while (i + 1u < g.count && pick > below + g.omega[i]) {
+        below += g.omega[i];
+        i += 1u;
+    }
+    let o = frame.sky_openings[g.opening[i]];
+    let face = u32(o.z) & 7u;
+    let rect = sky_volume_opening_rect(o);
+    let jitter = vec2<f32>(hash13(seed + f32(j) * 1.618), hash13(seed.zxy + f32(j) * 2.718));
+    let to = guide_face_local(v, face, mix(rect.xy, rect.zw, jitter)) - q;
+    let dist2 = max(dot(to, to), 1e-6);
+    let d = to * inverseSqrt(dist2);
+    let area = (rect.z - rect.x) * (rect.w - rect.y);
+    // Picked with density P(i) dist^2 / (area cos) per steradian, P(i) = omega_i / total: it
+    // stands for 1 / (guided times that) of the sphere. (Capped where the opening is seen at a
+    // slant from up close, where one point can stand for more than it should.)
+    let stands_for = min(area * abs(d[face / 2u]) * g.total / (f32(guided) * dist2 * g.omega[i]),
+        4.0 * g.total / f32(guided));
+    let dir = normalize(d.x * v.to_local[0].xyz + d.y * v.to_local[1].xyz + d.z * v.to_local[2].xyz);
+    return ProbeRay(dir, stands_for / (4.0 * PI / f32(even)));
+}
+
 // The grid coordinate (0..size) of storage slot `slot`.
 fn slot_grid(slot: u32) -> vec3<u32> {
     let size = vec3<u32>(frame.gi_size.xyz);
@@ -119,7 +256,7 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
     let g = slot_grid(slot);
     if (sleeps_now(slot, pass_.world_origin.xyz + vec3<i32>(g))) { return; }
     let origin = probe_gi_position(vec3<f32>(g));
-    let dir = ray_direction(r, rays_per_probe);
+    let dir = probe_ray(origin, pass_.world_origin.xyz + vec3<i32>(g), probe_guide(origin), r, rays_per_probe).dir;
     let spacing = frame.gi_volume.w;
     let t_max = spacing * 64.0;
     let hit = trace_scene(origin, dir, t_max, false);
@@ -229,6 +366,7 @@ fn hit_radiance_with(p: vec3<f32>, n: vec3<f32>, t: f32, spacing: f32, albedo: v
 
 var<workgroup> shared_rays: array<vec4<f32>, MAX_RAYS>;
 var<workgroup> shared_dirs: array<vec3<f32>, MAX_RAYS>;
+var<workgroup> shared_weights: array<f32, MAX_RAYS>;
 
 // One probe per workgroup, one texel of its maps per thread: blend this frame's rays into them.
 // Store texel `t` (0..PROBE_GI_TEXELS) of the probe's maps at `map` (`probe_gi_slot_map`):
@@ -281,9 +419,13 @@ fn cs_update(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_
     let world = pass_.world_origin.xyz + vec3<i32>(g);
     let state = probe_state[slot];
     let sleeping = sleeps_now(slot, world);
+    let origin = probe_gi_position(vec3<f32>(g));
+    let guide = probe_guide(origin);
     for (var r = thread; r < rays_per_probe; r += 64u) {
         shared_rays[r] = rays[probe * pass_.counts.y + r];
-        shared_dirs[r] = ray_direction(r, pass_.counts.y);
+        let ray = probe_ray(origin, world, guide, r, pass_.counts.y);
+        shared_dirs[r] = ray.dir;
+        shared_weights[r] = ray.weight;
     }
     workgroupBarrier();
 
@@ -319,10 +461,12 @@ fn cs_update(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_
         nearest = min(nearest, abs(ray.w));
         if (ray.w < 0.0) { backfaces += 1u; }
         if (c <= 0.0) { continue; }
-        irradiance += ray.rgb * c;
-        irradiance_w += c;
+        // (Weighed by the share of the sphere it stands for: `probe_ray`.)
+        let share = shared_weights[r];
+        irradiance += ray.rgb * c * share;
+        irradiance_w += c * share;
         let d = min(abs(ray.w), reach);
-        let w = pow(c, sharpness);
+        let w = pow(c, sharpness) * share;
         moments += vec2<f32>(d, d * d) * w;
         moments_w += w;
     }
