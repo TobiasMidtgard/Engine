@@ -16,7 +16,7 @@
 //! * **At table.** Those sitting near each other in one room to eat or drink (a household at
 //!   dinner, a table in the inn) talk the same way, by turns, without getting up.
 //! * **Greeting you.** A resident who passes close to you ([`GREET_M`]) and sees you greets you
-//!   once a day ("Good day", [`BarkLine::Greet`], quietly: a greeting is no alarm), raising a
+//!   once a day ("Good day", [`BarkLine::Greet`], quietly: a greeting is no alarm), waving a
 //!   hand as they say it.
 
 use std::hash::Hash;
@@ -100,6 +100,8 @@ pub struct Chats {
     /// Residents who greeted a focus today (resident, focus, day), and the hands still up.
     pub greeted: Vec<(Entity, Entity, u64)>,
     hands: Vec<(Entity, f64)>,
+    /// When the waving hands were last moved (seconds).
+    waved: f64,
     next_look: f64,
     next_tables: f64,
 }
@@ -484,15 +486,14 @@ pub(crate) fn tend_chats(
             }
         }
     }
-    // Greeting you.
+    // Greeting you: the hand waves up, and down again after a moment.
+    let dt = (now - c.waved).clamp(0.0, 0.25) as f32;
+    c.waved = now;
     c.hands.retain(|&(e, until)| {
-        if now < until {
-            return true;
-        }
-        if let Ok(mut item) = residents.get_mut(e) {
-            hands(item.7.as_deref_mut(), 0.0, 0);
-        }
-        false
+        let Ok(mut item) = residents.get_mut(e) else {
+            return false;
+        };
+        wave(item.7.as_deref_mut(), now < until, dt) || now < until
     });
     for &f in focus.iter().filter(|_| !c.quiet) {
         let Ok(ft) = bodies.get(f) else {
@@ -533,11 +534,28 @@ pub(crate) fn tend_chats(
             c.greeted.push((p.e, f, day));
             barks.say_quietly(now, p.e, line, p.pos);
             c.hands.push((p.e, now + GREET_S));
-            if let Ok(mut item) = residents.get_mut(p.e) {
-                hands(item.7.as_deref_mut(), 0.9, 1);
-            }
         }
     }
+}
+
+/// The animation module's greeting wave (`wave`, 0 to 1, an upper-body layer over standing
+/// and walking) is eased in and out over this long (seconds).
+pub const WAVE_S: f32 = 0.3;
+
+/// Eases the greeting wave up (`up`) or down by a step `dt` long (set only when it changes:
+/// setting one allocates). Whether the hand is still up at all.
+pub(crate) fn wave(anim: Option<&mut AnimationParams>, up: bool, dt: f32) -> bool {
+    let Some(an) = anim else {
+        return false;
+    };
+    let was = an.values.get("wave").copied().unwrap_or(0.0);
+    let to = if up { 1.0 } else { 0.0 };
+    let step = dt / WAVE_S;
+    let v = was + (to - was).clamp(-step, step);
+    if v != was {
+        an.set("wave", v);
+    }
+    v > 0.0
 }
 
 /// The talking hands: how high, and which gesture (set only when they change: setting one

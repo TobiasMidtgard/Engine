@@ -55,8 +55,12 @@ pub const CRY_EVERY_S: f64 = 6.0;
 pub const CRY_FOR_S: f64 = 30.0;
 /// A passer-by sees the gathering from this far (meters).
 pub const DRAWN_M: f64 = 25.0;
-/// The household, the finder and the watch kneel this far from the body (meters).
-pub const KNEEL_M: f64 = 0.85;
+/// The household, the finder and the watch kneel this far from the body (meters): close
+/// enough that the hand of the animation module's `mourn` kneel (laid 0.52 m before the
+/// knees) rests on it.
+pub const KNEEL_M: f64 = 0.55;
+/// The priest kneels to pray this far off (meters).
+pub const PRIEST_M: f64 = 1.2;
 /// The watch stands over the body this far off once it has viewed it (meters).
 pub const KEEP_M: f64 = 1.7;
 /// The crowd's ring round the body (meters), and where the frail stand back (meters).
@@ -253,7 +257,7 @@ fn said(kind: &str, actor: Entity, target: Option<Entity>, item: &str, place: &s
 /// Off with the poses of the dead's crowd.
 pub(crate) fn calm(anim: Option<&mut AnimationParams>) {
     if let Some(an) = anim {
-        for p in ["pray", "aghast"] {
+        for p in ["pray", "mourn", "aghast"] {
             if an.values.get(p).copied().unwrap_or(0.0) != 0.0 {
                 an.set(p, 0.0);
             }
@@ -261,9 +265,13 @@ pub(crate) fn calm(anim: Option<&mut AnimationParams>) {
     }
 }
 
-fn pose(anim: Option<&mut AnimationParams>, kneel: bool, aghast: bool) {
+/// The pose at a body: the priest kneels to pray (`pray`); the household, the finder and the
+/// watch kneel over it with a hand laid on it, head bowed (`mourn`); the crowd is aghast.
+fn pose(anim: Option<&mut AnimationParams>, kneel: Option<BodyRole>, aghast: bool) {
     if let Some(an) = anim {
-        for (p, on) in [("pray", kneel), ("aghast", aghast)] {
+        let pray = kneel == Some(BodyRole::Priest);
+        let mourn = kneel.is_some() && !pray;
+        for (p, on) in [("pray", pray), ("mourn", mourn), ("aghast", aghast)] {
             let v = if on { 1.0 } else { 0.0 };
             if an.values.get(p).copied().unwrap_or(0.0) != v {
                 an.set(p, v);
@@ -867,7 +875,7 @@ fn stand_point(b: DVec3, me: DVec3, id: &str, role: BodyRole) -> DVec3 {
             BACK_M[0] + (BACK_M[1] - BACK_M[0]) * unit(h >> 32),
             base + turn * 0.6,
         ),
-        BodyRole::Priest => (KNEEL_M + 0.35, base + turn * 0.4),
+        BodyRole::Priest => (PRIEST_M, base + turn * 0.4),
         _ => (KNEEL_M, base + turn * 0.5),
     };
     b + DVec3::new(a.cos() * r, 0.0, a.sin() * r)
@@ -913,7 +921,7 @@ pub(crate) fn body_want(
                 ));
             }
         }
-        pose(anim, false, false);
+        pose(anim, None, false);
         return Some(want);
     }
     // Where it stands, while the body lies there.
@@ -925,7 +933,20 @@ pub(crate) fn body_want(
             g
         }
     };
-    let there = flat(a.pos, goal) < 0.6;
+    // Those who kneel over it walk in till they stop within reach (walkers stop short of
+    // where they aim).
+    let close = matches!(at.role, BodyRole::Kin | BodyRole::Finder | BodyRole::View);
+    let aim = if close {
+        let r = (KNEEL_M - crate::days::ARRIVE_M * 0.8).max(0.1) / KNEEL_M;
+        b.at + (goal - b.at) * r
+    } else {
+        goal
+    };
+    let there = if close {
+        flat(a.pos, b.at) <= KNEEL_M + 0.25
+    } else {
+        flat(a.pos, goal) < 0.6
+    };
     if there && at.arrived.is_none() {
         at.arrived = Some(now);
         match at.role {
@@ -938,8 +959,10 @@ pub(crate) fn body_want(
     let viewed = at.role == BodyRole::View && b.viewed.is_some();
     want.at = Some(if viewed {
         crate::errands::gap_point(goal + (goal - b.at), b.at, KEEP_M)
+    } else if there {
+        a.pos
     } else {
-        goal
+        aim
     });
     let far = flat(a.pos, goal);
     want.run = match at.role {
@@ -952,12 +975,13 @@ pub(crate) fn body_want(
     }
     // The finder and the watch kneel until the body is viewed; the household and the priest
     // keep their vigil on their knees.
-    let kneel = there
+    let kneel = (there
         && match at.role {
             BodyRole::Kin | BodyRole::Priest => true,
             BodyRole::Finder | BodyRole::View => !viewed,
             _ => false,
-        };
+        })
+    .then_some(at.role);
     let aghast = matches!(at.role, BodyRole::Gawk | BodyRole::Back) && far < 4.0;
     pose(anim, kneel, aghast);
     Some(want)

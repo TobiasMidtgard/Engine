@@ -89,6 +89,14 @@ fn talking(app: &App, e: Entity) -> bool {
         > 0.0
 }
 
+fn waving(app: &App, e: Entity) -> bool {
+    app.world
+        .get::<AnimationParams>(e)
+        .and_then(|a| a.values.get("wave").copied())
+        .unwrap_or(0.0)
+        > 0.0
+}
+
 fn facing(app: &App, e: Entity) -> Vec3 {
     let t = app.world.get::<Transform>(e).unwrap();
     (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or_zero()
@@ -311,12 +319,12 @@ fn villagers_greet_you_once_a_day() {
     // A moment to make you out (notice.rs), then the greeting.
     seconds(&mut app, 1.5);
     assert_eq!(greets(&app), 1, "the merchant didn't greet you");
-    assert!(talking(&app, merchant), "no hand raised");
+    assert!(waving(&app, merchant), "no hand raised");
     let said = app.world.resource::<chat::Chats>().greeted.len();
     // Away and back: once is enough today.
     put(&mut app, player, stall + DVec3::new(0.0, 0.0, -20.0));
     seconds(&mut app, 3.0);
-    assert!(!talking(&app, merchant));
+    assert!(!waving(&app, merchant));
     put(
         &mut app,
         player,

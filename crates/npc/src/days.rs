@@ -1862,7 +1862,7 @@ type SpotItem<'a> = (
 /// Seconds between path plans of a walking resident.
 const REPLAN_S: f64 = 1.0;
 /// Close enough to a spot to take it, meters.
-const ARRIVE_M: f64 = 0.45;
+pub(crate) const ARRIVE_M: f64 = 0.45;
 /// How near a shut door a resident stops to open it, meters.
 const DOOR_REACH_M: f64 = 1.1;
 /// Ladder pace, meters a second (the animation module's climb reads best at 0.3 to 0.45).
@@ -2490,17 +2490,20 @@ pub(crate) fn live_days(
                 }
             }
         };
-        // Done hailing: the hand comes down.
+        // Called off from hailing: the hand comes down.
         if st.activity == Activity::Greet && wanted.activity != Activity::Greet {
-            crate::chat::hands(anim.as_deref_mut(), 0.0, 0);
+            crate::chat::wave(anim.as_deref_mut(), false, crate::chat::WAVE_S);
         }
         // Called off from a body by something more pressing: up off its knees.
         if st.at_body.is_some()
             && wanted.activity != Activity::Gather
             && let Some(an) = anim.as_deref_mut()
-            && an.values.get("pray").copied().unwrap_or(0.0) != 0.0
         {
-            an.set("pray", 0.0);
+            for p in ["pray", "mourn"] {
+                if an.values.get(p).copied().unwrap_or(0.0) != 0.0 {
+                    an.set(p, 0.0);
+                }
+            }
         }
         let on_round = law.night.round_of(me).is_some() && wanted.activity == Activity::Guard;
         // After dark a lantern, out of doors on the move or on watch, at the door or asking.

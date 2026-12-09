@@ -153,9 +153,12 @@ fn a_body_in_the_market_is_found_the_town_rings_it_and_the_watch_views_it() {
     let kneels = |app: &App| {
         app.world
             .get::<engine_world::animation::AnimationParams>(smith)
-            .and_then(|a| a.values.get("pray").copied())
+            .and_then(|a| a.values.get("mourn").copied())
     };
     assert_eq!(kneels(&app), Some(1.0), "the smith got up from her side");
+    // Close enough that his hand rests on her (the `mourn` kneel lays it 0.52 m ahead).
+    let d = flat(pos(&app, smith), FELL);
+    assert!((0.3..0.8).contains(&d), "knelt {d:.2} m from her");
     // Nobody saw it: the watch asks, and no hue.
     assert!(said(&app, watchman, BarkLine::WhoDidThis));
     assert!(app.world.resource::<Crimes>().hues.is_empty());

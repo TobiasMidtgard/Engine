@@ -410,7 +410,7 @@ pub(crate) fn regard_want(
         // A hand up as it comes near, down after a moment.
         let up =
             flat <= ADMIRE_GAP_M + 2.5 && ad.arrived.is_none_or(|t| a.now - t <= ADMIRE_S - 2.0);
-        crate::chat::hands(anim, if up { 0.9 } else { 0.0 }, 1);
+        crate::chat::wave(anim, up, a.dt);
         return Some(Want {
             activity: Activity::Greet,
             at: Some(if there { a.pos } else { spot }),
