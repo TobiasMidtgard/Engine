@@ -726,7 +726,12 @@ fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, hei
             (16.5, 0.0, 0.0),
         ]
     };
-    let follow = if fast { 0.1 } else { 0.04 };
+    // At the gallop a small animal outruns a slow camera (it stands nearer).
+    let follow = if fast {
+        (0.15 / withers as f64).min(0.5)
+    } else {
+        0.04
+    };
     let length: f64 = if fast {
         plan.last().map_or(18.0, |p| p.0 + 1.5)
     } else {
