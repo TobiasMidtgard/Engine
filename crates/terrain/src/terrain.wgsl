@@ -2971,11 +2971,35 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         let g1 = road_grit((tp + dp1).xz, density);
         let g2 = road_grit((tp + dp2).xz, density);
         n = bump(n, dp1, dp2, (g1.x - g0.x) * grit_k, (g2.x - g0.x) * grit_k);
-        let stone = mix(vec3<f32>(0.19, 0.18, 0.165), albedo * 1.35, 0.55) * (1.0 + 0.3 * g0.z);
+        let stone = mix(vec3<f32>(0.16, 0.15, 0.135), albedo * 1.1, 0.35) * (1.0 + 0.4 * g0.z);
         albedo = mix(albedo, stone, g0.y * grit_k);
         roughness = mix(roughness, 0.62, g0.y * grit_k);
         // The earth hugs each stone's foot.
         occlusion *= 1.0 - 0.25 * grit_k * smoothstep(0.0, 0.006, g0.x) * (1.0 - g0.y);
+    }
+    // Trodden earth (the painted dirt of a road, a lane or a yard) is never one flat tone:
+    // mottled by damp and dust a meter or a few across, darker and richer where it meets the
+    // turf (humus, bruised grass), scuffed into shallow heel marks and hollows up close.
+    let earth_k = saturate(pw[4] * 1.5) * (1.0 - ocean);
+    if (earth_k > 0.0 && !map) {
+        let mottle = tile_fbm(tp + 211.0, 1.0 / 2.5, 3);
+        let damp = smoothstep(0.42, 0.72, tile_fbm(tp + 57.0, 1.0 / 9.0, 3));
+        // Packed earth is warmer and darker than the dust a dry tint paints it.
+        albedo = mix(albedo, albedo * vec3<f32>(0.86, 0.8, 0.72), earth_k);
+        albedo *= mix(1.0, (0.8 + 0.34 * mottle) * mix(1.0, 0.7, damp), earth_k);
+        roughness = mix(roughness, roughness * 0.82, damp * earth_k);
+        // Where the turf gives out: both grounds share the pixel.
+        let verge = saturate(3.0 * sqrt(saturate(w[M_GRASS] + w[M_FOREST]) * saturate(pw[4])));
+        albedo *= mix(vec3<f32>(1.0), vec3<f32>(0.72, 0.74, 0.66), verge * earth_k);
+        let fine = earth_k * (1.0 - smoothstep(0.004, 0.025, pixel));
+        if (fine > 0.0) {
+            let s0 = tile_fbm(tp, 1.0 / 0.35, 2);
+            let s1 = tile_fbm(tp + dp1, 1.0 / 0.35, 2);
+            let s2 = tile_fbm(tp + dp2, 1.0 / 0.35, 2);
+            n = bump(n, dp1, dp2, (s1 - s0) * 0.012 * fine, (s2 - s0) * 0.012 * fine);
+            // The hollows hold the shade and the damp.
+            albedo *= 1.0 - 0.12 * fine * (1.0 - s0);
+        }
     }
     // Roads laid out across: two wheel ruts, darker and packed smooth, the crown between them
     // and the margins along the edges paler and loose, with more grit; ruts deeper on soft
