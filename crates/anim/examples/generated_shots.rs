@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|greet|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|greet|jobs|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -19,6 +19,7 @@
 //!   walking, stopping, crouching, standing up and running, the camera alongside.
 //! * `greet`: frames at 30 fps of the wizard walking up waving, then kneeling by the dead
 //!   with a hand on them (`GREET_OFF`: no wave, kneeling in prayer).
+//! * `jobs`: the wizard at each villager's work (hammer, hoe, cook, ... mourn, surrender).
 //! * `probe`: load each file and print what the importer made of it.
 //! * `animals`: generated-style animals on the engine's rigs beside the engine's own
 //!   (`fox_khronos.glb`, a rigged fox; `horse_unrigged/horse_unrigged.gltf`, a horse with no
@@ -383,6 +384,10 @@ fn main() {
         greet(&models, &out, width, height);
         return;
     }
+    if mode == "jobs" {
+        jobs(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -557,6 +562,66 @@ fn greet(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 DVec3::new(0.0, 0.8, 0.0),
             );
         }
+    }
+}
+
+/// The first person (the wizard) at each villager's work, one copy each in a row
+/// (`job_{name}.png`, each from ahead and to its right after `JOB_SECS`, 4 by default).
+fn jobs(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid as hu;
+    std::fs::create_dir_all(out).expect("output directory");
+    let list = [
+        ("hammer", hu::HAMMER),
+        ("hoe", hu::HOE),
+        ("cook", hu::COOK),
+        ("chop", hu::CHOP),
+        ("serve", hu::SERVE),
+        ("sell", hu::SELL),
+        ("watch", hu::WATCH),
+        ("sit", hu::SIT),
+        ("sleep", hu::SLEEP),
+        ("lean", hu::LEAN),
+        ("pray", hu::PRAY),
+        ("mourn", hu::MOURN),
+        ("cower", hu::COWER),
+        ("aghast", hu::AGHAST),
+        ("lookout", hu::LOOKOUT),
+        ("surrender", hu::SURRENDER),
+    ];
+    let secs: f64 = std::env::var("JOB_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4.0);
+    let mut s = stage(width, height);
+    let (_, path, h) = people(models).remove(0);
+    let ids: Vec<Entity> = (0..list.len())
+        .map(|i| {
+            s.person(
+                DVec3::new(i as f64 * 3.0, 0.0, 0.0),
+                BodyRequest::human(31)
+                    .with_model(path.clone())
+                    .with_height(h),
+            )
+        })
+        .collect();
+    s.ready();
+    s.once = true;
+    s.run(0.5);
+    for (&e, (_, param)) in ids.iter().zip(&list) {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(param, 1.0);
+    }
+    s.run(secs);
+    for (&e, (name, _)) in ids.iter().zip(&list) {
+        let at = s.at(e);
+        s.shoot(
+            &out.join(format!("job_{name}.png")),
+            at + DVec3::new(1.6, 1.4, -3.1),
+            at + DVec3::new(0.0, 0.82, 0.0),
+        );
     }
 }
 
