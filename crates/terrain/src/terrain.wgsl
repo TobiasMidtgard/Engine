@@ -1477,13 +1477,20 @@ fn track_at(rel: vec3<f32>) -> TrackAt {
     var across = 0.0;
     var width = 0.0;
     var on = 0.0;
+    var lo = 1e9;
+    var hi = -1e9;
     for (var k = 0u; k < 4u; k++) {
         let o = vec2<i32>(i32(k & 1u), i32(k >> 1u));
         let wx = select(1.0 - t.x, t.x, o.x == 1);
         let wy = select(1.0 - t.y, t.y, o.y == 1);
         let p = textureLoad(paint_tex, i0 + o, 2, 0);
         let b = wx * wy * step(0.5, p.a);
-        across += b * ((round(p.r * 255.0) * 256.0 + round(p.g * 255.0)) / 512.0 - 64.0);
+        let ak = (round(p.r * 255.0) * 256.0 + round(p.g * 255.0)) / 512.0 - 64.0;
+        across += b * ak;
+        if (p.a > 0.5) {
+            lo = min(lo, ak);
+            hi = max(hi, ak);
+        }
         width += b * p.b * 255.0 / 8.0;
         on += b;
     }
@@ -1491,7 +1498,11 @@ fn track_at(rel: vec3<f32>) -> TrackAt {
     out.half_width = width / max(on, 1e-4);
     // Fade in from the map's rim (16 texels).
     let rim = min(min(f.x, f.y), min(size - 1.0 - f.x, size - 1.0 - f.y));
-    out.on = on * smoothstep(0.0, 16.0, rim);
+    // Where two roads meet, or a sharp bend hands over from one segment to the next, the
+    // nearest line changes and the distance across jumps between texels a quarter meter
+    // apart: no ruts across that seam (blended, they would run crosswise).
+    let seam = smoothstep(0.5, 0.8, hi - lo);
+    out.on = on * smoothstep(0.0, 16.0, rim) * (1.0 - seam);
     return out;
 }
 
