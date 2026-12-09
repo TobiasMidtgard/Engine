@@ -321,7 +321,9 @@ impl Targets {
                 output.x,
                 output.y,
                 formats.hdr,
-                U::TEXTURE_BINDING | U::COPY_DST,
+                // The lamp glare draws onto it (`lamp_glare.rs`), as onto `hdr` unscaled: at a
+                // render scale under 1 every picture came out black without it.
+                U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_DST,
             )
         });
         // Bloom reads the post-processing input (`post`).

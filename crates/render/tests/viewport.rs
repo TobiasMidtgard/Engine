@@ -282,3 +282,80 @@ fn temporal_upscaling_rebuilds_detail_finer_than_the_scene_pixels() {
         "temporal upscaling ({u:.2}) is no closer to full resolution than stretching ({s:.2})"
     );
 }
+
+/// A lamp at night seen through temporal upscaling (render scale 0.75): its glare draws onto
+/// the upscaled image as onto the scene's own. That image couldn't be drawn onto, and every
+/// picture at a render scale under 1 with a lamp in view came out black (9 Dec).
+#[test]
+fn a_lamp_seen_at_a_lower_render_scale_still_shows() {
+    let shot = |scale: f32, name: &str| -> Option<image::RgbImage> {
+        engine_core::log::init("error");
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        {
+            let mut w = app.world.resource_mut::<Window>();
+            w.width = 320;
+            w.height = 180;
+        }
+        app.add_plugins(RenderPlugin);
+        {
+            let mut s = app.world.resource_mut::<RenderSettings>();
+            s.anti_aliasing = AntiAliasing::Taa;
+            s.film_grain = 0.0;
+            s.render_scale = scale;
+            s.temporal_upscaling = true;
+        }
+        let w = &mut app.world;
+        w.spawn((
+            Camera {
+                exposure: Exposure::Manual { ev100: 2.0 },
+                ..Camera::perspective(60.0)
+            },
+            Transform::from_xyz(0.0, 1.5, 4.0).looking_at(DVec3::new(0.0, 1.0, 0.0), Vec3::Y),
+        ));
+        w.spawn((
+            Transform::default(),
+            MeshRenderer::new(
+                Shape::Plane {
+                    size: [40.0, 40.0],
+                    subdivisions: 1,
+                },
+                StandardMaterial::color(0.35, 0.3, 0.25),
+            ),
+        ));
+        w.spawn((
+            Transform::from_xyz(0.0, 1.2, 0.0),
+            PointLight {
+                intensity_lm: 800.0,
+                range: 12.0,
+                ..Default::default()
+            },
+        ));
+        app.update_n(8);
+        if let Some(d) = app.world.get_resource::<RenderDisabled>() {
+            eprintln!("skipping: no GPU ({})", d.0);
+            return None;
+        }
+        let dir = std::env::temp_dir().join("engine-viewport");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(name);
+        capture_now(&mut app.world, &path).expect("screenshot");
+        Some(image::open(&path).expect("read the shot").to_rgb8())
+    };
+    let Some(full) = shot(1.0, "lamp_scale_full.png") else {
+        return;
+    };
+    let Some(scaled) = shot(0.75, "lamp_scale_075.png") else {
+        return;
+    };
+    let mean = |im: &image::RgbImage| {
+        im.as_raw().iter().map(|&v| v as f64).sum::<f64>() / im.as_raw().len() as f64
+    };
+    let (a, b) = (mean(&full), mean(&scaled));
+    eprintln!("mean brightness: full scale {a:.1}, at 0.75 {b:.1} (of 255)");
+    assert!(a > 5.0, "the lamp lights the ground at full scale ({a:.1})");
+    assert!(
+        b > a * 0.7 && b < a * 1.3,
+        "at 0.75 the picture is as bright as at full scale: {b:.1} vs {a:.1}"
+    );
+}
