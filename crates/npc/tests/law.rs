@@ -432,3 +432,45 @@ fn one_whose_purse_is_picked_feels_it_and_raises_the_hue_in_the_dark() {
     assert!(w.iter().any(|e| e.target == Some(priest)), "{w:?}");
     assert!(hue_of(&app, priest).is_some(), "he never turned");
 }
+
+#[test]
+fn a_thief_who_takes_sanctuary_is_waited_for_at_the_church_door() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let watchman = who(&people, "watchman");
+    put(&mut app, player, DVec3::new(1.0, 0.05, 13.0));
+    seconds(&mut app, 1.0);
+    theft(&mut app, player);
+    seconds(&mut app, 20.0);
+    assert_eq!(told(&app, "accost").len(), 1, "the watch never came");
+    // Into the chapel (its door at x -32 on the lane side, z 4).
+    put(&mut app, player, DVec3::new(-32.0, 0.05, 0.0));
+    seconds(&mut app, 3.0);
+    let s = told(&app, "sanctuary");
+    assert_eq!(s.len(), 1, "{s:?}");
+    assert_eq!(s[0].actor, Some(player));
+    assert_eq!(s[0].place, "town.chapel");
+    seconds(&mut app, law::LOSE_S + 10.0);
+    assert!(told(&app, "lost").is_empty(), "they gave up on him");
+    let w = pos(&app, watchman);
+    eprintln!("the watchman waits at {w:.1}");
+    assert!(
+        flat(w, DVec3::new(-32.0, 0.0, 5.6)) < 1.2,
+        "not at the door"
+    );
+    let mut outside = 0;
+    for &e in &people {
+        if hue_of(&app, e).is_some_and(|h| h.role == HueRole::Chase) {
+            let p = pos(&app, e);
+            assert!(p.z > 4.0, "a chaser went in after him");
+            if flat(p, DVec3::new(-32.0, 0.0, 4.0)) < 8.0 {
+                outside += 1;
+            }
+        }
+    }
+    eprintln!("{outside} wait round the door");
+    assert!(outside >= 1);
+    // Out again: stopped again.
+    put(&mut app, player, DVec3::new(-32.0, 0.05, 7.0));
+    seconds(&mut app, 4.0);
+    assert_eq!(told(&app, "accost").len(), 2, "not stopped coming out");
+}

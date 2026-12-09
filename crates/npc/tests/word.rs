@@ -255,3 +255,19 @@ fn settling_with_the_thief_clears_what_the_town_knows() {
     seconds(&mut app, 2.0);
     assert!(told(&app, "wary").is_empty() && told(&app, "recognised").is_empty());
 }
+
+#[test]
+fn word_of_a_thief_who_kept_away_is_forgotten_everywhere() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let (wife, priest) = (who(&people, "wife"), who(&people, "priest"));
+    heard(&mut app, wife, player);
+    heard(&mut app, priest, player);
+    seconds(&mut app, 0.5);
+    app.world.write_message(StoryEvent {
+        kind: "forgotten".into(),
+        actor: Some(player),
+        ..Default::default()
+    });
+    seconds(&mut app, 0.5);
+    assert!(knows(&app, wife, player).is_none() && knows(&app, priest, player).is_none());
+}

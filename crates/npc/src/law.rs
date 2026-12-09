@@ -213,6 +213,9 @@ pub struct HueAndCry {
     /// The culprit resisted the guard (the game's `resisted`): the guards fight them and the
     /// rest close in to lay hands on them.
     pub resisted: bool,
+    /// The culprit has taken sanctuary (in a church, a chapel or a shrine) after being
+    /// stopped: the watch waits at the door ([`sanctuary`]).
+    pub sanctuary: bool,
 }
 
 /// A crime the game or a blow has told of, not yet looked at.
@@ -299,6 +302,7 @@ impl Crimes {
                 fetching: None,
                 accosted: false,
                 resisted: false,
+                sanctuary: false,
             }),
         }
     }
@@ -335,6 +339,9 @@ pub(crate) fn hear_crimes(
                 }
             }
             "settled" => crimes.settled.extend(ev.actor.into_iter().chain(ev.target)),
+            // Word of it faded while they kept away: forgotten, as if settled (the game tells
+            // again at once of whatever still stands).
+            "forgotten" => crimes.settled.extend(ev.actor),
             "resisted" => {
                 if let Some(culprit) = ev.actor {
                     crimes.resisted.push((culprit, ev.target));
@@ -508,6 +515,37 @@ pub fn is_guard(who: &Resident) -> bool {
             .blocks
             .iter()
             .any(|b| b.activity == crate::days::Activity::Guard)
+}
+
+/// Is a room a church, a chapel, a shrine (by the parts of its name), where one who has
+/// taken sanctuary may not be laid hands on?
+pub fn sanctuary(name: &str) -> bool {
+    let words = crate::days::Activity::Worship
+        .public_rooms()
+        .unwrap_or_default();
+    name.to_ascii_lowercase()
+        .split(['.', '_', '-', ' '])
+        .any(|part| {
+            words.iter().any(|w| part.starts_with(w))
+                || ["shrine", "abbey", "minster", "sanctuary"]
+                    .iter()
+                    .any(|w| part.starts_with(w))
+        })
+}
+
+/// Just outside the door of `room` nearest `near`, `out` meters out, and the door itself.
+fn outside_door(indoors: &Indoors, room: &str, near: DVec3, out: f64) -> Option<(DVec3, DVec3)> {
+    let r = indoors.room(room)?;
+    indoors
+        .portals_of(room)
+        .map(|p| {
+            let n = p.normal.as_dvec3().with_y(0.0).normalize_or_zero();
+            let a = p.center + n * out;
+            let b = p.center - n * out;
+            let o = if r.contains(a) { b } else { a };
+            (DVec3::new(o.x, near.y, o.z), p.center)
+        })
+        .min_by(|x, y| x.1.distance(near).total_cmp(&y.1.distance(near)))
 }
 
 /// Is a room open to anyone (an inn, a church, a market)?
@@ -886,6 +924,50 @@ pub(crate) fn hue_want(
         ..Default::default()
     };
     let flat = |p: DVec3| DVec2::new(p.x - a.pos.x, p.z - a.pos.z).length();
+    // Sanctuary: stopped once and gone into a church, they may not be taken there. The watch
+    // and the rest wait outside its door, where they would come out (as a medieval town
+    // kept watch on a church for the forty days); out again, the guard stops them again.
+    if let Some(ind) = a.indoors
+        && matches!(hue.role, HueRole::Guard | HueRole::Chase)
+    {
+        let room = room_name(Some(ind), at);
+        let inside = !room.is_empty() && sanctuary(&room);
+        if let Some(h) = c.hue_mut(culprit) {
+            if inside && h.accosted && !h.sanctuary {
+                h.sanctuary = true;
+                events.push(said("sanctuary", culprit, Some(a.me), h.crime, &room, 0.0));
+            } else if !inside && h.sanctuary {
+                // Out: stopped again.
+                h.sanctuary = false;
+                h.accosted = false;
+            }
+            if h.sanctuary {
+                // They are known to be in there.
+                h.last_seen = (at, now);
+                hue.seen = Some((at, now));
+                let out = if hue.role == HueRole::Guard {
+                    1.6
+                } else {
+                    3.0 + (crate::errands::mix(&who.id) % 100) as f64 / 50.0
+                };
+                if let Some((wait, door)) = outside_door(ind, &room, a.pos, out) {
+                    // The rest spread round the door, not in one heap.
+                    let wait = if hue.role == HueRole::Guard {
+                        wait
+                    } else {
+                        let k = (crate::errands::mix((&who.id, 1u8)) % 5) as f64 - 2.0;
+                        let along = (wait - door).with_y(0.0).normalize_or_zero();
+                        let side = DVec3::new(-along.z, 0.0, along.x);
+                        wait + side * k * 1.3
+                    };
+                    want.at = Some(wait);
+                    want.look = Some(door + DVec3::Y * 1.2);
+                    want.run = flat(wait) > 8.0;
+                    return Some(want);
+                }
+            }
+        }
+    }
     // Shouting what it sees, so the hue goes on.
     if sees && now >= hue.next_shout && hue.role != HueRole::Warn {
         hue.next_shout = now + SHOUT_EVERY_S;
