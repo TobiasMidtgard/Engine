@@ -227,6 +227,63 @@ pub fn guide_motion(
     }
 }
 
+/// Mean distance from its grown place (m) up to which hair still counts as lying where it
+/// grew, and the one from which all of it counts as thrown clear ([`hair_thrown`]).
+const THROWN_FROM: f32 = 0.06;
+const THROWN_CLEAR: f32 = 0.22;
+
+/// How far a person's simulated hair has been thrown from where it grew: 0 while it lies about
+/// there, 1 once it is well clear (a head bent right over, hair flung up by a flip). The shade
+/// the hair casts on the head and shoulders is that of the hair as grown
+/// ([`crate::strands::shadow_grid`]), so the skin shader lets go of it by this much; without
+/// it the nape and shoulders stayed dark under hair that had left them.
+///
+/// Measured over the lower two thirds of every guide, against where the chest alone would
+/// carry the grown hair (hair down the back stays on the back while the head turns, and its
+/// shade with it). 0 without a simulation of the guides of build `built`.
+pub fn hair_thrown(
+    guides: Option<&HairGuides>,
+    posed: Option<&HairGuidesPosed>,
+    pose: Option<&SkeletonPose>,
+    built: u32,
+) -> f32 {
+    let (Some(guides), Some(posed), Some(pose)) = (guides, posed, pose) else {
+        return 0.0;
+    };
+    if guides.version != built
+        || posed.version != guides.version
+        || posed.points.len() != guides.point_count()
+        || pose.bones.len() != guides.grown_on.len()
+    {
+        return 0.0;
+    }
+    let chest = pose
+        .names
+        .iter()
+        .position(|n| n == "chest")
+        .unwrap_or_default();
+    let (Some(now), Some(grown)) = (pose.bones.get(chest), guides.grown_on.get(chest)) else {
+        return 0.0;
+    };
+    let ride = Mat4::from_scale_rotation_translation(now.scale, now.rotation, now.translation)
+        * Mat4::from_scale_rotation_translation(grown.scale, grown.rotation, grown.translation)
+            .inverse();
+    let (mut sum, mut count, mut at) = (0.0, 0u32, 0);
+    for g in &guides.guides {
+        let n = g.points.len();
+        for (i, p) in g.points.iter().enumerate().skip(n / 3) {
+            sum += posed.points[at + i].distance(ride.transform_point3(*p));
+            count += 1;
+        }
+        at += n;
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    let t = ((sum / count as f32 - THROWN_FROM) / (THROWN_CLEAR - THROWN_FROM)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -293,5 +350,33 @@ mod tests {
         posed.version = 2;
         guide_motion(&g, Some(&posed), Some(&turned), &mut out);
         assert!(out.iter().all(|d| *d == [0.0; 4]));
+    }
+
+    #[test]
+    fn hair_thrown_clear_of_where_it_grew_lets_go_of_its_shade() {
+        let g = guides();
+        let still = pose(Quat::IDENTITY);
+        let grown = HairGuidesPosed {
+            version: 3,
+            points: g.guides[0].points.clone(),
+            ..Default::default()
+        };
+        let thrown = |p: &HairGuidesPosed| hair_thrown(Some(&g), Some(p), Some(&still), 3);
+        // Hair that lies as it grew, or has swayed a few centimeters, keeps its shade.
+        assert_eq!(thrown(&grown), 0.0);
+        let mut swayed = grown.clone();
+        swayed.points[1] += Vec3::X * 0.04;
+        assert_eq!(thrown(&swayed), 0.0);
+        // Flung up over the head: all of it is gone from where it grew.
+        let mut flung = grown.clone();
+        flung.points[1] += Vec3::new(0.0, 0.5, -0.4);
+        assert_eq!(thrown(&flung), 1.0);
+        // Half way there, partly.
+        let mut part = grown.clone();
+        part.points[1] += Vec3::X * 0.28;
+        assert!((0.3..0.7).contains(&thrown(&part)), "{}", thrown(&part));
+        // Hair simulated for another build says nothing about this one's.
+        assert_eq!(hair_thrown(Some(&g), Some(&flung), Some(&still), 4), 0.0);
+        assert_eq!(hair_thrown(Some(&g), None, Some(&still), 3), 0.0);
     }
 }

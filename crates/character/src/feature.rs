@@ -1851,6 +1851,9 @@ impl RenderFeature for CharacterFeature {
                 && FRINGE_HEAD_PIXELS * view.view_depth(rel).max(1e-3) <= 0.25 * pixels_per_meter;
             u.model = model.to_cols_array_2d();
             u.prev_model = prev_model.to_cols_array_2d();
+            // The grown hair's shade lets go of the body by as much as the hair was thrown.
+            u.hair_grid[1][3] =
+                crate::hair_motion::hair_thrown(guides, posed, skeleton, c.version as u32);
             gpu.queue
                 .write_buffer(&c.uniform, 0, bytemuck::bytes_of(&u));
             // The pose is the same in every view of a frame: written once.

@@ -414,7 +414,10 @@ fn hair_over_skin(s: SkinLight, l: vec3<f32>) -> f32 {
     }
     let axis_z = cross(s.axis_x, s.axis_y);
     let dir = vec3<f32>(dot(l, s.axis_x), dot(l, s.axis_y), dot(l, axis_z));
-    return exp(-0.6 * hair_shadow_depth(s.bind, dir, s.jitter, 0.0));
+    // The grid is the hair as grown: hair thrown clear of there (`hair_motion::hair_thrown`,
+    // in the grid's spare slot) no longer shades what lay under it.
+    let lies = 1.0 - character.hair_grid[1].w;
+    return exp(-0.6 * lies * hair_shadow_depth(s.bind, dir, s.jitter, 0.0));
 }
 
 // How much of the sky the hair over the skin hides: one march toward the sky the skin faces,
