@@ -323,6 +323,7 @@ pub(crate) fn hear_crimes(
     residents: Query<(), With<Resident>>,
     mut crimes: ResMut<Crimes>,
     mut night: ResMut<crate::watch::Night>,
+    mut disguises: ResMut<crate::disguise::Disguises>,
 ) {
     // The night's noises and answers to the watch, for the villagers' step.
     night.noises.clear();
@@ -333,8 +334,10 @@ pub(crate) fn hear_crimes(
     for ev in story.read() {
         match ev.kind.as_str() {
             "answered" => night.answered.extend(ev.actor),
+            "disguise" | "undisguise" => disguises.hear(ev),
             "crime" => {
                 if let Some(culprit) = ev.actor {
+                    disguises.blow(culprit);
                     crimes.told.push(Told {
                         culprit,
                         crime: Crime::Theft,
@@ -371,6 +374,7 @@ pub(crate) fn hear_crimes(
         let Some(culprit) = h.source.filter(|s| !residents.contains(*s)) else {
             continue;
         };
+        disguises.blow(culprit);
         if !crimes
             .told
             .iter()

@@ -1814,6 +1814,7 @@ pub(crate) struct LawWorld<'w, 's> {
     regards: ResMut<'w, crate::regard::Regards>,
     regard_of: Query<'w, 's, (Entity, &'static engine_world::Regard)>,
     notices: ResMut<'w, crate::notice::Notices>,
+    disguises: ResMut<'w, crate::disguise::Disguises>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
 }
@@ -2045,8 +2046,40 @@ pub(crate) fn live_days(
                 &mut law.barks,
             );
         }
+        // Those in disguise: known faces seen up close, the real thing growing suspicious.
+        {
+            let homes: Vec<String> = residents.iter().map(|i| i.1.home.clone()).collect();
+            let notices = &law.notices;
+            let moves = &law.focus_moves;
+            crate::disguise::tend_disguise(
+                &mut law.disguises,
+                &mut residents,
+                &bodies,
+                &|f| moves.get(f).ok().copied(),
+                &|e, who| !focus.contains(&who) || notices.knows(e, who),
+                &|at| {
+                    let room = indoors
+                        .and_then(|i| i.room_at(at))
+                        .map(|r| r.name.as_str())
+                        .unwrap_or_default();
+                    !room.is_empty()
+                        && !crate::law::public_room(room)
+                        && homes.iter().any(|h| crate::law::in_home(room, h))
+                },
+                now,
+                &mut events,
+                &mut law.barks,
+            );
+        }
         let notices = &law.notices;
+        let disguises = &law.disguises;
         let knows = |e: Entity, who: Entity| !focus.contains(&who) || notices.knows(e, who);
+        // Knows them for who they are: made out, and not hidden in another's clothes.
+        let recognises = |e: Entity, who: Entity| knows(e, who) && disguises.known(e, who);
+        // Asks "who goes there": not one it takes for one of the watch.
+        let asks = |e: Entity, who: Entity| {
+            knows(e, who) && !disguises.passes_as(e, who, &["guard", "watch"])
+        };
         crate::law::raise_hues(
             &mut law.crimes,
             &mut residents,
@@ -2082,7 +2115,7 @@ pub(crate) fn live_days(
             &bodies,
             &sight,
             indoors,
-            &knows,
+            &recognises,
             now,
             &mut events,
             &mut law.barks,
@@ -2097,7 +2130,7 @@ pub(crate) fn live_days(
                 &focus,
                 &sight,
                 &|e| night.busy(e),
-                &knows,
+                &recognises,
                 now,
                 clock.day(),
                 &mut events,
@@ -2158,7 +2191,7 @@ pub(crate) fn live_days(
             indoors,
             &sight,
             clock.hour(),
-            &knows,
+            &asks,
             now,
             &mut events,
         );
@@ -2436,6 +2469,8 @@ pub(crate) fn live_days(
             let by_law = by_law.or(by_body);
             // Stopped to look at something half seen or heard, or gone to look.
             let by_law = by_law.or_else(|| crate::notice::notice_want(&mut law.notices, &around));
+            // Half sure of a face in the watch's coat: comes up for a closer look.
+            let by_law = by_law.or_else(|| crate::disguise::disguise_want(&law.disguises, &around));
             // Come up to hail one it honours; the watch following one it thinks ill of.
             let by_law = by_law.or_else(|| {
                 crate::regard::regard_want(&mut law.regards, &around, &bodies, anim.as_deref_mut())

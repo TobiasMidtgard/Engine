@@ -80,6 +80,10 @@ pub enum BarkLine {
     Huh,
     /// Gone to look and found nothing: "Must have been the wind."
     Nothing,
+    /// One of the watch to a face it doesn't know in its coat: "Do I know you?"
+    DoIKnowYou,
+    /// Seen through: "You're not one of us!"
+    NotOneOfUs,
 }
 
 impl BarkLine {
@@ -118,6 +122,8 @@ impl BarkLine {
             BarkLine::EyeOnYou => "eye_on_you",
             BarkLine::Huh => "huh",
             BarkLine::Nothing => "nothing",
+            BarkLine::DoIKnowYou => "do_i_know_you",
+            BarkLine::NotOneOfUs => "not_one_of_us",
         }
     }
 }
