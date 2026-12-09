@@ -43,7 +43,8 @@ pub const WHEEL_BEAM: &str = "Wheel beam";
 /// The stone storey: outer half sizes, heights.
 const MX: f64 = 4.5;
 const MZ: f64 = 3.5;
-const CELLAR_TOP: f64 = 2.6;
+/// The cellar room reaches the floor above, so no band between them reads as open sky.
+const CELLAR_TOP: f64 = FLOOR_Y;
 const FLOOR_Y: f64 = 2.85;
 const FLOOR_TOP: f64 = 5.6;
 /// Footings go this far below the frame's ground, so the mill stands on a slope.

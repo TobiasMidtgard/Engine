@@ -37,13 +37,13 @@ pub fn regions(world: &mut World, mut last: Local<(u64, usize)>) {
         return;
     };
     let key = (sw.version, sw.places.len());
-    let here = sw
+    let inside = sw
         .inside
         .iter()
         .filter_map(|id| sw.place(id))
         .filter(|p| !p.region.is_empty())
-        .min_by(|a, b| a.radius_m().total_cmp(&b.radius_m()))
-        .map(|p| p.region.clone());
+        .min_by(|a, b| a.radius_m().total_cmp(&b.radius_m()));
+    let here = inside.map(|p| (p.region.clone(), p.id.clone()));
     let fill = (*last != key).then(|| {
         let mut of = BTreeMap::new();
         let mut names = BTreeMap::new();
@@ -61,10 +61,13 @@ pub fn regions(world: &mut World, mut last: Local<(u64, usize)>) {
         r.names = names;
         *last = key;
     }
-    if let Some(h) = here
-        && r.here != h
-    {
-        r.here = h;
+    if let Some((region, place)) = here {
+        if r.here != region {
+            r.here = region;
+        }
+        if r.here_place != place {
+            r.here_place = place;
+        }
     }
 }
 

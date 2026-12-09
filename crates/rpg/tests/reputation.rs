@@ -178,6 +178,11 @@ fn a_theft_seen_at_halfbell_goes_round_and_the_trader_asks_more_then_turns_you_a
         "{hob_op} {pim_op}"
     );
     assert_eq!(hob_op["tier"], "Distrusted");
+    // Minds read it as the engine's Regard.
+    let regard = *app.world.get::<engine_world::Regard>(hob).unwrap();
+    assert_eq!(regard.of, me);
+    assert_eq!(regard.tier, engine_world::RegardTier::Distrusted);
+    assert!(regard.tier.ill() && !regard.fears);
     // The ones who saw it are told of as they turn.
     let seen = app.world.resource::<Seen>();
     assert!(
@@ -279,7 +284,8 @@ fn a_theft_seen_at_halfbell_goes_round_and_the_trader_asks_more_then_turns_you_a
     ));
 
     // The fine paid: the crimes there count half.
-    say(&mut app, "settled", me, None, "theft", "halfbell.lockup");
+    // (The bounties name the region.)
+    say(&mut app, "settled", me, None, "paid", "the Bell Road");
     settle(&mut app);
     let rep = call_api(&mut app.world, "rpg.reputation", json!({})).unwrap();
     let after = standing(&rep, "regions", "the Bell Road")["points"]
@@ -335,6 +341,26 @@ fn a_blow_people_saw_becomes_a_murder_when_they_die_and_an_outlaw_slain_is_known
             .any(|p| p["why"] == "Killed Ewan at Halfbell (saw it)"),
         "{g}"
     );
+    // The town's own word of it (the NPC AI's `murder`) changes nothing more; Grete names you
+    // to the watch at the body, and the watchman, told, counts it as the murder it was.
+    let harl = person(&mut app, "Harl", "village_watch", "watch", "halfbell.yard");
+    say(&mut app, "murder", me, Some(ewan), "murder", "");
+    say(&mut app, "named", me, Some(harl), "murder", "npc.grete");
+    settle(&mut app);
+    let rep = app.world.get::<Reputation>(me).unwrap().clone();
+    assert_eq!(rep.deeds.iter().filter(|d| d.kind == "murder").count(), 1);
+    assert_eq!(
+        rep.deeds
+            .iter()
+            .find(|d| d.kind == "murder")
+            .unwrap()
+            .told_to,
+        1
+    );
+    let h = opinion(&mut app, harl);
+    assert_eq!(h["tier"], "Hated", "{h}");
+    let regard = app.world.get::<engine_world::Regard>(harl).unwrap();
+    assert!(regard.fears && regard.tier == engine_world::RegardTier::Hated);
     // The bandits think less of you; nobody saw anything of the slaying but the dead.
     let rep = call_api(&mut app.world, "rpg.reputation", json!({})).unwrap();
     assert!(rep["fame"].as_f64().unwrap() > 0.0);

@@ -5,11 +5,12 @@
 //!   ([`DEEDS`]) follows Fallout: New Vegas's steps (1, 2, 4, 7, 12): a trespass -2, a theft -4,
 //!   an assault -7, a murder -12; help +4, defending someone +7, a rescue +12. A crime nobody
 //!   saw is not a deed (Kingdom Come: Deliverance). The NPC AI's villagers are the eyes and the
-//!   tongues: `witnessed` (saw it, or felt it), `word` (told; first hand or hearsay), `report`
-//!   and `accost` (the guard told) each make that person believe the deed ([`Belief`]), and
-//!   `settled` (the fine paid, the time served) answers the crimes of that region (they count
-//!   half). Killing someone after striking them turns the assault into a murder; killing a
-//!   bandit is known where it was done (`slay`). Quests add their own (`rpg.deed`).
+//!   tongues: `witnessed` (saw it, or felt it), `word` (told; first hand or hearsay), `report`,
+//!   `accost` and `named` (the guard told) each make that person believe the deed
+//!   ([`Belief`]), and `settled` (the fine paid, the time served) answers the crimes of that
+//!   region (they count half). Killing someone after striking them turns the assault into a
+//!   murder (on the death, or the town's `murder`); killing a bandit is known where it was done
+//!   (`slay`). Quests add their own (`rpg.deed`).
 //! * **Each person's opinion** ([`Opinion`], on everyone the game makes a person): what is
 //!   said of you where they live (their region's standing, and their guild's), what they
 //!   themselves saw or were told ([`Evidence`]: saw 1, told 0.6, heard 0.35; half again for
@@ -33,13 +34,14 @@
 //!   turned you away (`shun`), won't trade. A change of tier is told ([`RpgEvent::Standing`],
 //!   [`RpgEvent::Regard`] for those who saw it, [`RpgEvent::Rank`], [`RpgEvent::Fame`]) as a
 //!   toast and a story event, and the facts (`fame`, `infamy`, `standing_<key>`,
-//!   `rank_<faction>`) are there for dialogue and quests.
+//!   `rank_<faction>`) are there for dialogue and quests. Each person's opinion is written as
+//!   [`Regard`] (engine_world) for minds: greet, shun, pull the children away, flee a murderer.
 
 use std::collections::BTreeMap;
 
 use engine_core::prelude::*;
 use engine_core::registry::resolve_entity;
-use engine_world::{Died, GameClock, GameLoaded, StoryEvent};
+use engine_world::{Died, GameClock, GameLoaded, Regard, RegardTier, StoryEvent};
 use serde_json::{Map, Value, json};
 
 use crate::api::{arg_str, bump, fail, push_events, who};
@@ -83,8 +85,10 @@ pub const DEALT_MAX: f32 = 10.0;
 /// A fellow member of someone's guild: this, and this per rank.
 pub const FELLOW: f32 = 10.0;
 pub const FELLOW_PER_RANK: f32 = 5.0;
-/// Witnesses within this many game hours of each other saw the same deed.
+/// Witnesses within this many game hours of each other saw the same deed (a killing, found
+/// and cried over for a while after, within [`JOIN_MURDER_H`]).
 pub const JOIN_H: f64 = 0.25;
+pub const JOIN_MURDER_H: f64 = 3.0;
 /// One who turns you away (`shun`) won't trade for this many game hours.
 pub const SHUN_H: f64 = 2.0;
 /// Fame and infamy levels: the points each starts at, and its words.
@@ -225,6 +229,19 @@ impl Tier {
             Tier::Respected => "thinks well of you",
             Tier::Honoured => "holds you in honour",
             Tier::Revered => "reveres you",
+        }
+    }
+
+    /// The engine's word for it ([`Regard`], for minds).
+    pub fn regard(self) -> RegardTier {
+        match self {
+            Tier::Hated => RegardTier::Hated,
+            Tier::Distrusted => RegardTier::Distrusted,
+            Tier::Unknown => RegardTier::Unknown,
+            Tier::Known => RegardTier::Known,
+            Tier::Respected => RegardTier::Respected,
+            Tier::Honoured => RegardTier::Honoured,
+            Tier::Revered => RegardTier::Revered,
         }
     }
 
@@ -455,8 +472,10 @@ pub struct Regions {
     pub of_place: BTreeMap<String, String>,
     /// Place id -> its name ("Halfbell"), for deeds in words.
     pub names: BTreeMap<String, String>,
-    /// The region the player is in now.
+    /// The region the player is in now, and the smallest place they are in (a deed seen
+    /// outdoors, where no room names it, was done there).
     pub here: String,
+    pub here_place: String,
 }
 
 impl Regions {
@@ -495,8 +514,10 @@ pub struct Heard {
 }
 
 /// The story words that move reputation.
-const WORDS: [&str; 7] = [
+const WORDS: [&str; 9] = [
     "witnessed",
+    "murder",
+    "named",
     "word",
     "report",
     "accost",
@@ -614,7 +635,17 @@ pub fn hear(world: &mut World) {
                     believe(world, me, t, k, &ev.place, ev_, now);
                 }
             }
-            "report" | "accost" if mine => {
+            // The town's word that a blow it knew of killed (the NPC AI's `murder`).
+            "murder" if mine => {
+                if let Some(t) = ev.target {
+                    let name = world
+                        .get::<Name>(t)
+                        .map(|n| n.as_str().to_string())
+                        .unwrap_or_default();
+                    murdered(world, me, &name, now);
+                }
+            }
+            "report" | "accost" | "named" if mine => {
                 if let (Some(t), Some(k)) = (ev.target, crime_kind(&ev.item)) {
                     believe(world, me, t, k, &ev.place, Evidence::Told, now);
                 }
@@ -626,7 +657,10 @@ pub fn hear(world: &mut World) {
                     op.shun_until_h = now + SHUN_H;
                 }
             }
-            "settled" if mine || ev.target == Some(me) => answer(world, me, &ev.place),
+            // Paid, served or pardoned (a bounty the law forgot is not answered for).
+            "settled" if (mine || ev.target == Some(me)) && ev.item != "forgotten" => {
+                answer(world, me, &ev.place)
+            }
             _ => {}
         }
     }
@@ -636,6 +670,38 @@ pub fn hear(world: &mut World) {
         }
     }
     tell(world, me, now, &saw);
+    write_regard(world, me, now);
+}
+
+/// Each person's [`Regard`] of the player, for minds (greet, shun, flee), written where it
+/// changed (after what they heard, and as it fades; again after a load, as it isn't saved).
+pub fn write_regard(world: &mut World, me: Entity, now: f64) {
+    let mut q = world.query::<(Entity, &Opinion, Option<&Name>, Option<&Regard>)>();
+    let world_ref: &World = world;
+    let Some(v) = View::of(world_ref, me, now) else {
+        return;
+    };
+    let changed: Vec<(Entity, Regard)> = q
+        .iter(world_ref)
+        .filter_map(|(e, op, name, old)| {
+            let name = name.map_or("", |n| n.as_str());
+            let points = v.opinion(op, name);
+            let fears = op
+                .beliefs
+                .iter()
+                .any(|b| v.rep.deed(b.deed).is_some_and(|d| d.kind == "murder"));
+            let r = Regard {
+                of: me,
+                value: points.round().clamp(-100.0, 100.0) as i8,
+                tier: Tier::of(points).regard(),
+                fears,
+            };
+            (old != Some(&r)).then_some((e, r))
+        })
+        .collect();
+    for (e, r) in changed {
+        world.entity_mut(e).insert(r);
+    }
 }
 
 /// `person` comes to know of your `kind` of deed at `place`, by `evidence`: the deed they saw
@@ -670,6 +736,11 @@ pub fn believe(
             Tier::of(v.opinion(&op, &name)).index()
         }
     };
+    let place = if place.is_empty() {
+        regions.here_place.as_str()
+    } else {
+        place
+    };
     let region = regions.of_or_here(place);
     let victim = world
         .resource::<Heard>()
@@ -683,7 +754,12 @@ pub fn believe(
         Evidence::Saw => rep.deeds.iter().rposition(|d| {
             same_crime(&d.kind, kind)
                 && d.region.eq_ignore_ascii_case(&region)
-                && (now - d.at_h).abs() <= JOIN_H
+                && (now - d.at_h).abs()
+                    <= if kind == "murder" {
+                        JOIN_MURDER_H
+                    } else {
+                        JOIN_H
+                    }
         }),
         _ => rep
             .deeds
@@ -781,11 +857,18 @@ fn capital(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The crimes of `place`'s region (all, when it names none) are answered for.
+/// The crimes of a region are answered for: `place` is the region (the bounties say it so) or a
+/// place in it; none, all of them.
 fn answer(world: &mut World, me: Entity, place: &str) {
-    let region = world
-        .get_resource::<Regions>()
-        .and_then(|r| r.of(place).map(str::to_string));
+    let region = world.get_resource::<Regions>().and_then(|r| {
+        r.of(place).map(str::to_string).or_else(|| {
+            r.of_place
+                .values()
+                .find(|v| v.eq_ignore_ascii_case(place))
+                .cloned()
+        })
+    });
+    let region = region.or_else(|| (!place.is_empty()).then(|| place.to_string()));
     if let Some(mut rep) = world.get_mut::<Reputation>(me) {
         for d in rep.deeds.iter_mut().filter(|d| d.weight < 0.0) {
             if region
@@ -808,11 +891,12 @@ fn slain(world: &mut World, me: Entity, victim: Entity, now: f64) {
         .get::<Name>(victim)
         .map(|n| n.as_str().to_string())
         .unwrap_or_default();
-    let regions = world.get_resource::<Regions>().cloned().unwrap_or_default();
-    let Some(mut rep) = world.get_mut::<Reputation>(me) else {
+    if op.outlook != "bandits" {
+        murdered(world, me, &name, now);
         return;
-    };
-    if op.outlook == "bandits" {
+    }
+    let regions = world.get_resource::<Regions>().cloned().unwrap_or_default();
+    if let Some(mut rep) = world.get_mut::<Reputation>(me) {
         let region = regions.of_or_here(&op.place);
         let text = deed_words("slay", &name, regions.place_name(&op.place));
         rep.add(Deed {
@@ -826,8 +910,15 @@ fn slain(world: &mut World, me: Entity, victim: Entity, now: f64) {
             public: true,
             ..Default::default()
         });
-        return;
     }
+}
+
+/// The blow people saw (on `name`, or on someone unnamed, within the hour) killed: a murder.
+fn murdered(world: &mut World, me: Entity, name: &str, now: f64) {
+    let regions = world.get_resource::<Regions>().cloned().unwrap_or_default();
+    let Some(mut rep) = world.get_mut::<Reputation>(me) else {
+        return;
+    };
     if let Some(d) =
         rep.deeds.iter_mut().rev().find(|d| {
             d.kind == "assault" && (d.to.is_empty() || d.to == name) && now - d.at_h <= 1.0
@@ -835,9 +926,9 @@ fn slain(world: &mut World, me: Entity, victim: Entity, now: f64) {
     {
         d.kind = "murder".into();
         d.weight = deed_weight("murder");
-        d.to = name.clone();
+        d.to = name.to_string();
         let place = regions.place_name(&d.place).map(str::to_string);
-        d.text = deed_words("murder", &name, place.as_deref());
+        d.text = deed_words("murder", name, place.as_deref());
     }
 }
 

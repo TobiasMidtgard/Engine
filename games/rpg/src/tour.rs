@@ -1062,9 +1062,9 @@ fn steps() -> Vec<Step> {
                 guard_at_gate(w);
                 imke_by_gate(w);
                 at_gate(w);
-                open_standing(w);
+                screen_soon(w, 60, crate::standing::STANDING_SCREEN);
             },
-            frames: 40,
+            frames: 90,
             check: None,
         },
         Step {
@@ -1116,6 +1116,25 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 close_menus(w);
                 open_standing(w);
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "75_tangle",
+            // The Tangle takes you in (as its quests will) and a fence's job done raises you a
+            // rank: the toasts, and the guild at the top of the screen with your rank and the
+            // next.
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.join", json!({"faction": "thieves_guild"}));
+                call(
+                    w,
+                    "rpg.standing",
+                    json!({"key": "thieves_guild", "add": 18}),
+                );
+                call(w, "rpg.promote", json!({"faction": "thieves_guild"}));
+                screen_soon(w, 4, crate::standing::STANDING_SCREEN);
             },
             frames: 30,
             check: None,
@@ -1200,6 +1219,15 @@ fn lock_the_cell(w: &mut World) {
 /// by the UI until it is let go (as a held key would be).
 #[derive(Resource, Debug, Clone, Copy)]
 struct CrouchSoon(u32);
+
+/// Opens a screen this many frames from now: a menu stops the world (and so the move to a
+/// step's place, and its hour) while it is open.
+#[derive(Resource, Debug, Clone)]
+struct ScreenSoon(u32, &'static str);
+
+fn screen_soon(w: &mut World, frames: u32, key: &'static str) {
+    w.insert_resource(ScreenSoon(frames, key));
+}
 
 fn crouch_soon(w: &mut World) {
     crouch(w, false);
@@ -1920,6 +1948,16 @@ fn run(world: &mut World) {
     // The Valley builds a step a frame after startup: the tour starts once it stands.
     if showcase::building(world) {
         return;
+    }
+    if let Some(ScreenSoon(n, key)) = world.get_resource::<ScreenSoon>().cloned() {
+        if n == 0 {
+            world.remove_resource::<ScreenSoon>();
+            if let Err(e) = engine_ui::screens::show(world, key, &json!({})) {
+                tracing::warn!("tour: {key}: {e}");
+            }
+        } else {
+            world.insert_resource(ScreenSoon(n - 1, key));
+        }
     }
     if let Some(CrouchSoon(n)) = world.get_resource::<CrouchSoon>().copied() {
         if n == 0 {
