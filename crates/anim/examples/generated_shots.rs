@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|greet|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -17,6 +17,8 @@
 //!   behind, the hand-rigged athlete first.
 //! * `film`: frames at 30 fps (`film_000.png`..) of the first person (the wizard) standing,
 //!   walking, stopping, crouching, standing up and running, the camera alongside.
+//! * `greet`: frames at 30 fps of the wizard walking up waving, then kneeling by the dead
+//!   with a hand on them (`GREET_OFF`: no wave, kneeling in prayer).
 //! * `probe`: load each file and print what the importer made of it.
 //! * `animals`: generated-style animals on the engine's rigs beside the engine's own
 //!   (`fox_khronos.glb`, a rigged fox; `horse_unrigged/horse_unrigged.gltf`, a horse with no
@@ -377,6 +379,10 @@ fn main() {
         film(&models, &out, width, height);
         return;
     }
+    if mode == "greet" {
+        greet(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -490,6 +496,65 @@ fn film(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                 &out.join(format!("film_{:03}.png", f / 2)),
                 cam + DVec3::new(3.0, 1.35, -4.4),
                 cam + DVec3::new(0.0, 0.9, 0.0),
+            );
+        }
+    }
+}
+
+/// Frames at 30 fps (`greet_000.png`..) of the first person (the wizard) walking up waving,
+/// then kneeling by someone lying dead ahead with a hand on them, and getting up
+/// (`GREET_OFF`: no wave, and kneeling in prayer, as villagers did before).
+fn greet(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{MOURN, PRAY, WAVE};
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("GREET_OFF").is_ok();
+    // GREET_ONLY=30,150: only those frames.
+    let only: Option<Vec<usize>> = std::env::var("GREET_ONLY")
+        .ok()
+        .map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect());
+    let mut s = stage(width, height);
+    let (_, path, h) = people(models).remove(0);
+    let e = s.person(
+        DVec3::new(0.0, 0.0, 2.2),
+        BodyRequest::human(31).with_model(path).with_height(h),
+    );
+    // Lying on their back across the way ahead, their chest under the kneeler's hand.
+    let dead = s.person(DVec3::new(1.15, 0.0, -0.66), BodyRequest::human(63));
+    s.app.world.get_mut::<Transform>(dead).unwrap().rotation =
+        Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    s.ready();
+    s.once = true;
+    s.app
+        .world
+        .get_mut::<AnimationParams>(dead)
+        .unwrap()
+        .set("downed", 1.0);
+    s.run(2.5);
+    let frames = (11.5 / STEP) as usize;
+    for f in 0..frames {
+        let t = f as f64 * STEP;
+        if t < 2.0 {
+            s.app.world.get_mut::<Transform>(e).unwrap().translation.z -= 1.1 * STEP;
+        }
+        let ramp =
+            |a: f64, b: f64| ((t - a) / 0.3).clamp(0.0, 1.0) * ((b - t) / 0.3).clamp(0.0, 1.0);
+        let mut params = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        let wave = if off { 0.0 } else { ramp(0.2, 1.9) as f32 };
+        if params.get(WAVE) != wave {
+            params.set(WAVE, wave);
+        }
+        let kneel = if (2.5..9.0).contains(&t) { 1.0 } else { 0.0 };
+        let pose = if off { PRAY } else { MOURN };
+        if params.get(pose) != kneel {
+            params.set(pose, kneel);
+        }
+        s.app.update();
+        let wanted = only.as_ref().is_none_or(|o| o.contains(&(f / 2)));
+        if f % 2 == 0 && wanted {
+            s.shoot(
+                &out.join(format!("greet_{:03}.png", f / 2)),
+                DVec3::new(3.6, 1.9, 2.9),
+                DVec3::new(0.0, 0.8, 0.0),
             );
         }
     }
