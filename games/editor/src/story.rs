@@ -3322,6 +3322,8 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         && law.asked.is_none()
         && law.escort.is_none()
         && law.notes.is_empty()
+        && law.fences.is_empty()
+        && law.lifted.is_empty()
     {
         return;
     }
@@ -3483,6 +3485,56 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                     .color(WHEN),
                 );
             }
+        }
+        // Round 46: the fences and what each makes of them, and the goods still hot.
+        for f in told["fences"].as_array().into_iter().flatten() {
+            let name = f["name"].as_str().unwrap_or_default();
+            let worth = f["worth"].as_u64().unwrap_or(0);
+            let wary = f["wary_h"].as_f64().unwrap_or(0.0);
+            let (text, color) = if f["known"] == json!(true) {
+                (
+                    format!(
+                        "{name}, a fence, knows them: {worth} chits' worth fenced{}",
+                        if f["trusted"] == json!(true) {
+                            ", trusted with hot goods"
+                        } else {
+                            ""
+                        }
+                    ),
+                    ODDS_GOOD,
+                )
+            } else if wary > 0.0 {
+                (
+                    format!(
+                        "{name}, a fence, won't hear of it for {}",
+                        hours_words(wary)
+                    ),
+                    ODDS_BAD,
+                )
+            } else {
+                (
+                    format!("{name}, a fence, doesn't know them"),
+                    theme::TEXT_DIM,
+                )
+            };
+            ui.label(RichText::new(text).strong().color(color));
+        }
+        let hot: Vec<String> = told["lifted"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|l| l["hot_h"].as_f64().unwrap_or(0.0) > 0.0 && l["carried"] == json!(true))
+            .map(|l| {
+                format!(
+                    "  hot in {}: {} (word of it fades in {})",
+                    l["region"].as_str().unwrap_or_default(),
+                    l["name"].as_str().unwrap_or_default(),
+                    hours_words(l["hot_h"].as_f64().unwrap_or(0.0))
+                )
+            })
+            .collect();
+        for h in hot {
+            ui.label(RichText::new(h).color(WHEN));
         }
         if !law.notes.is_empty() {
             ui.add_space(4.0);

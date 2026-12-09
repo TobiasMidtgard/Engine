@@ -258,6 +258,8 @@ fn main() {
             Some("sanctuary") => scripts::sanctuary_shots(dir),
             Some("night_watch") => scripts::night_watch_shots(dir, false),
             Some("night_watch_before") => scripts::night_watch_shots(dir, true),
+            Some("fence") => scripts::fence_shots(dir, false),
+            Some("fence_before") => scripts::fence_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),
             Some("film_from_before") => scripts::film_from_shots(dir, false),

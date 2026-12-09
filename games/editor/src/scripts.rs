@@ -12861,6 +12861,601 @@ pub fn night_watch_shots(dir: String, before: bool) -> ShotScript {
     law_script(dir, before, false, false, true)
 }
 
+// ------------------------------------------------------------- round 46: the fence's shots
+
+/// Where the fence stands by her wagon in the market yard, and where the player stops to talk
+/// to her.
+const FENCE_SPOT: DVec3 = DVec3::new(6.4, 0.0, -1.8);
+const FENCE_STOP: DVec3 = DVec3::new(5.0, 0.6, -0.9);
+const FENCE_NAME: &str = "Imke Dunmore";
+
+/// The fence shots' state: when each step was taken (law clock seconds).
+#[derive(Resource, Default)]
+struct FenceShot {
+    talking: Option<f64>,
+    asked: Option<f64>,
+    refused: Option<f64>,
+    at_stall: Option<f64>,
+    given: Option<f64>,
+    back: Option<f64>,
+    sold: Option<f64>,
+    panel: Option<f64>,
+    before: bool,
+}
+
+/// The player's pack as the RPG would hold it (SHOT-ONLY: the editor has no RPG): a bolt of
+/// cloth lifted from Ilse's stall this morning, a copper pot from Old Bertil on the Bell Road
+/// long ago, and bread.
+#[derive(Resource)]
+struct FenceSheet(Value);
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script fence`: round 46's fence, in the
+/// law shots' market yard by day. The player crosses the yard to Imke Dunmore's wagon (the
+/// fence, a stand-in body and wagon) and asks about the trade; a thief's hands, and she knows
+/// them. With the cloth they lifted from Ilse's stall this morning still hot in the Valley she
+/// won't trade. They give the cloth back to Ilse for a reward; then Imke buys the old copper
+/// pot, the RPG's fence for that one trade. Then the law panel. The RPG is stood in for
+/// (SHOT-ONLY): the pack, a fence's price (the RPG's: 0.6 of a sale) and its money.
+/// `fence_before`: the same talk with fence.yarn taken out of the scripts: Imke only trades,
+/// and nobody in the game buys stolen goods.
+pub fn fence_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            use engine::render::MaterialPreset;
+            story_courtyard(world, editor, &root, &[]);
+            if before {
+                let _ = std::fs::remove_file(root.join("dialogue/shared/fence.yarn"));
+            }
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            // The cloth is in the player's pack now.
+            let bolt: Vec<Entity> = world
+                .query::<(Entity, &Name)>()
+                .iter(world)
+                .filter(|(_, n)| n.as_str() == "Bolt of cloth")
+                .map(|(e, _)| e)
+                .collect();
+            for e in bolt {
+                world.entity_mut(e).despawn();
+            }
+            // Imke's wagon, and Imke (a stand-in body, standing by it: not one of NPC AI's).
+            let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+            film_block(
+                world,
+                editor,
+                "Fence's wagon",
+                FENCE_SPOT + DVec3::new(1.5, 0.75, -0.7),
+                Vec3::new(1.4, 0.5, 2.6),
+                0.35,
+                preset(MaterialPreset::WoodPlanks),
+            );
+            film_block(
+                world,
+                editor,
+                "Fence's wagon load",
+                FENCE_SPOT + DVec3::new(1.5, 1.3, -0.9),
+                Vec3::new(1.2, 0.6, 1.6),
+                0.35,
+                StandardMaterial::hex(0x8a7a5a),
+            );
+            let imke = editor::spawn_with(
+                world,
+                editor,
+                FENCE_NAME.into(),
+                vec![(
+                    "Talk",
+                    json!({"path": "", "node": "", "tags": ["caravan_master", "merchant"],
+                           "verb": "Talk"}),
+                )],
+                Transform::from_translation(FENCE_SPOT).with_rotation(Quat::from_rotation_y(-0.9)),
+            );
+            world.spawn((
+                Name::new(format!("{FENCE_NAME} (stand-in body)")),
+                Transform::from_xyz(0.0, 0.6, 0.0),
+                MeshRenderer::new(
+                    Shape::Capsule {
+                        radius: 0.3,
+                        height: 1.2,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x6a4a7a),
+                ),
+                ChildOf(imke),
+            ));
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 9.5;
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": hour, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        fence_stand_in_rpg(world);
+        let _ = call_api(
+            world,
+            "story.facts",
+            json!({"set": {"skill_pickpocket": 30}}),
+        );
+        // The cloth lifted from Ilse's stall two hours ago, unseen (SHOT-ONLY: as the RPG's
+        // theft would have told it).
+        let hours = engine_script::quest_world::game_hours(world);
+        world
+            .resource_mut::<engine_script::bounty::Law>()
+            .lifted
+            .push(engine_script::bounty::fence::Lifted {
+                item: "bolt_of_cloth".into(),
+                name: "Bolt of cloth".into(),
+                owner: "npc.merchant".into(),
+                region: "the Valley".into(),
+                hours: hours - 2.0,
+                worth: 30,
+            });
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(FenceShot {
+            before,
+            ..Default::default()
+        });
+        world.resource_mut::<crate::story::StoryTab>().scroll_to = Some("conversation".into());
+    };
+    // The conversation at the top of the Story tab, the law panel under it.
+    let director = std::sync::Arc::new(live_director_at(
+        dir.clone(),
+        fence_moments(before),
+        "conversation",
+    ));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(1.0, 2.4, 5.5), FENCE_SPOT + DVec3::Y * 0.8),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..2400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            fence_drive(w);
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The RPG's calls the fence's talk makes, stood in for the shot (SHOT-ONLY): the pack
+/// (`rpg.describe`), stolen goods taken back by owner (`rpg.confiscate`), chits given
+/// (`rpg.give`), and the trade (`rpg.trade`: no screen; with the law's fence trade open, the
+/// stolen goods sold at the RPG's fence price, 0.6 of its sale price of 0.35 of their worth).
+fn fence_stand_in_rpg(world: &mut World) {
+    world.insert_resource(FenceSheet(json!({"chits": 12, "stacks": [
+        {"item": "bread", "name": "Bread", "count": 2, "value_chits": 2, "stolen_from": null},
+        {"item": "bolt_of_cloth", "name": "Bolt of cloth", "count": 1, "value_chits": 30,
+         "stolen_from": "npc.merchant"},
+        {"item": "copper_pot", "name": "Copper pot", "count": 1, "value_chits": 40,
+         "stolen_from": "Old Bertil"}
+    ]})));
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.describe", "SHOT-ONLY stand-in", "{}", |w, _| {
+        Ok(json!({"belongings": w.resource::<FenceSheet>().0.clone()}))
+    });
+    apis.register("rpg.confiscate", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let owner = args["owner"].clone();
+        let mut sheet = w.resource_mut::<FenceSheet>();
+        let kept: Vec<Value> = sheet.0["stacks"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|s| {
+                s["stolen_from"].is_null() || (!owner.is_null() && s["stolen_from"] != owner)
+            })
+            .collect();
+        sheet.0["stacks"] = json!(kept);
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.give", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut sheet = w.resource_mut::<FenceSheet>();
+        let have = sheet.0["chits"].as_u64().unwrap_or(0);
+        sheet.0["chits"] = json!(have + args["count"].as_u64().unwrap_or(0));
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.trade", "SHOT-ONLY stand-in", "{}", |w, _| {
+        let fencing = w
+            .get_resource::<engine_script::bounty::Law>()
+            .is_some_and(|l| l.fencing.is_some());
+        if !fencing {
+            return Ok(json!({"ok": true}));
+        }
+        let mut sheet = w.resource_mut::<FenceSheet>();
+        let stacks = sheet.0["stacks"].as_array().cloned().unwrap_or_default();
+        let paid: u64 = stacks
+            .iter()
+            .filter(|s| !s["stolen_from"].is_null())
+            .map(|s| (s["value_chits"].as_f64().unwrap_or(0.0) * 0.35 * 0.6) as u64)
+            .sum();
+        let kept: Vec<Value> = stacks
+            .into_iter()
+            .filter(|s| s["stolen_from"].is_null())
+            .collect();
+        sheet.0["stacks"] = json!(kept);
+        let have = sheet.0["chits"].as_u64().unwrap_or(0);
+        sheet.0["chits"] = json!(have + paid);
+        Ok(json!({"ok": true, "paid": paid}))
+    });
+}
+
+/// The fence shots' player, a frame at a time: walks from the stall to Imke's wagon (SHOT-ONLY:
+/// in the game the player walks), and is put where each talk needs them.
+fn fence_drive(world: &mut World) {
+    let dt = world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.delta_secs_f64());
+    let Some(shot) = world.get_resource::<FenceShot>() else {
+        return;
+    };
+    if shot.talking.is_some() || law_clock(world) < 1.0 {
+        return;
+    }
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return;
+    };
+    let Some(p) = world.get::<Transform>(me).map(|t| t.translation) else {
+        return;
+    };
+    let d = DVec3::new(FENCE_STOP.x - p.x, 0.0, FENCE_STOP.z - p.z);
+    let step = (1.1 * dt).min(d.length());
+    if step > 1e-6
+        && let Some(mut t) = world.get_mut::<Transform>(me)
+    {
+        t.translation += d.normalize() * step;
+        t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+    }
+}
+
+/// Puts the player at `at`, facing `toward`.
+fn fence_put_player(world: &mut World, at: DVec3, toward: DVec3) {
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return;
+    };
+    let d = DVec3::new(toward.x - at.x, 0.0, toward.z - at.z);
+    if let Some(mut t) = world.get_mut::<Transform>(me) {
+        *t = Transform::from_translation(at)
+            .with_rotation(Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32));
+    }
+}
+
+fn fence_player_at(world: &mut World) -> DVec3 {
+    live_player_at(world).unwrap_or(FENCE_STOP)
+}
+
+fn ilse_at(world: &mut World) -> DVec3 {
+    crate::shots::find(world, "Ilse")
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(DVec3::new(1.0, 0.0, 0.2))
+}
+
+/// Two people side on, from the side away from the wagon (or the stall), a little high.
+fn side_on(p: DVec3, q: DVec3, away_from: DVec3) -> (DVec3, DVec3) {
+    let p = DVec3::new(p.x, 0.0, p.z);
+    let mut along = DVec3::new(q.x - p.x, 0.0, q.z - p.z);
+    if along.length() < 1e-3 {
+        along = DVec3::X;
+    }
+    let along = along.normalize();
+    let mid = (p + DVec3::new(q.x, 0.0, q.z)) * 0.5;
+    let mut side = DVec3::new(-along.z, 0.0, along.x);
+    if side.dot(DVec3::new(away_from.x - mid.x, 0.0, away_from.z - mid.z)) > 0.0 {
+        side = -side;
+    }
+    (mid + side * 3.4 + DVec3::Y * 1.6, mid + DVec3::Y * 0.8)
+}
+
+/// Over the player's shoulder to Imke, her wagon behind her.
+fn fence_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let back = DVec3::new(p.x - FENCE_SPOT.x, 0.0, p.z - FENCE_SPOT.z)
+        .try_normalize()
+        .unwrap_or(DVec3::NEG_X);
+    let side = DVec3::new(-back.z, 0.0, back.x);
+    let from = DVec3::new(p.x, 0.0, p.z) + back * 2.0 + side * 1.5 + DVec3::Y * 1.75;
+    (from, FENCE_SPOT + DVec3::new(0.5, 0.9, -0.3))
+}
+
+/// The player and Ilse across her stall.
+fn fence_stall_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let i = ilse_at(world);
+    let (from, at) = side_on(p, i, LAW_STALL + DVec3::new(0.0, 0.0, -3.0));
+    (from + DVec3::Y * 0.4, at)
+}
+
+/// Across the yard from the stall to Imke's wagon, the player on their way.
+fn fence_yard_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        DVec3::new(0.2, 2.3, 4.6),
+        FENCE_SPOT + DVec3::new(-0.6, 0.8, 0.2),
+    )
+}
+
+/// The conversation's lines so far (the newest run's).
+fn fence_said(world: &mut World) -> Vec<String> {
+    call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| {
+            s["all"].as_array().and_then(|a| a.last()).map(|r| {
+                r["lines"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|l| l["text"].as_str().unwrap_or_default().to_string())
+                    .collect()
+            })
+        })
+        .unwrap_or_default()
+}
+
+/// Opens the shared talk with `who`, and the Story tab on `file`.
+fn fence_talk(world: &mut World, who: &str, file: &str) {
+    let _ = call_api(world, "story.stop", json!({}));
+    let _ = call_api(
+        world,
+        "story.start",
+        json!({"path": "dialogue/shared/talk.yarn", "node": "Talk", "owner": who}),
+    );
+    crate::story::open(world, file);
+}
+
+/// The fence shots' moments (round 46).
+fn fence_moments(before: bool) -> Vec<LiveMoment> {
+    let mut moments = vec![
+        // Across the yard to the fence's wagon.
+        LiveMoment {
+            name: if before { "" } else { "r46_00_to_the_fence" },
+            when: |w| {
+                let p = fence_player_at(w);
+                DVec3::new(FENCE_STOP.x - p.x, 0.0, FENCE_STOP.z - p.z).length() < 1.6
+                    || law_clock(w) > 12.0
+            },
+            camera: fence_yard_view,
+            layout: film_view_layout,
+        },
+        // There: her talk, and the Story tab on the fence's file.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let p = fence_player_at(w);
+                let there = DVec3::new(FENCE_STOP.x - p.x, 0.0, FENCE_STOP.z - p.z).length() < 0.05;
+                if !there && law_clock(w) < 20.0 {
+                    return false;
+                }
+                fence_put_player(w, FENCE_STOP, FENCE_SPOT);
+                let file = if w.resource::<FenceShot>().before {
+                    "dialogue/shared/talk.yarn"
+                } else {
+                    "dialogue/shared/fence.yarn"
+                };
+                fence_talk(w, FENCE_NAME, file);
+                let now = law_now(w);
+                w.resource_mut::<FenceShot>().talking = Some(now);
+                true
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+    ];
+    if before {
+        moments.push(LiveMoment {
+            name: "r46b_01_her_talk",
+            when: |w| {
+                let now = law_now(w);
+                law_options(w) && now - w.resource::<FenceShot>().talking.unwrap_or(now) > 1.5
+            },
+            camera: fence_view,
+            layout: story_layout,
+        });
+        return moments;
+    }
+    moments.extend([
+        // "I hear you take things off a traveller's hands."
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if !choose_option(w, "I hear you take things") {
+                    return false;
+                }
+                let now = law_now(w);
+                w.resource_mut::<FenceShot>().asked = Some(now);
+                true
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r46_01_who_told_you",
+            when: |w| {
+                let now = law_now(w);
+                law_options(w) && now - w.resource::<FenceShot>().asked.unwrap_or(now) > 1.5
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        // A thief's word; her terms; then "I've something for you": the cloth is still hot.
+        LiveMoment {
+            name: "",
+            when: |w| choose_option(w, "A thief knows a fence"),
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if !choose_option(w, "I've something for you") {
+                    return false;
+                }
+                let now = law_now(w);
+                w.resource_mut::<FenceShot>().refused = Some(now);
+                true
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r46_02_too_hot",
+            when: |w| {
+                let now = law_now(w);
+                let said = fence_said(w)
+                    .iter()
+                    .any(|l| l.starts_with("Get it out of my sight"));
+                (said
+                    && law_options(w)
+                    && now - w.resource::<FenceShot>().refused.unwrap_or(now) > 1.0)
+                    || now - w.resource::<FenceShot>().refused.unwrap_or(now) > 20.0
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        // To Ilse's stall with her cloth: "I came by something of yours."
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let _ = choose_option(w, "Goodbye");
+                let i = ilse_at(w);
+                let at = DVec3::new(i.x + 0.2, 0.6, i.z + 2.0);
+                fence_put_player(w, at, i);
+                fence_talk(w, "Ilse", "dialogue/shared/fence.yarn");
+                let now = law_now(w);
+                w.resource_mut::<FenceShot>().at_stall = Some(now);
+                true
+            },
+            camera: fence_stall_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| choose_option(w, "I came by something of yours"),
+            camera: fence_stall_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r46_03_give_it_back",
+            when: |w| {
+                let now = law_now(w);
+                let at = w.resource::<FenceShot>().at_stall.unwrap_or(now);
+                (law_options(w)
+                    && fence_said(w).iter().any(|l| l.contains("That's mine"))
+                    && now - at > 1.5)
+                    || now - at > 20.0
+            },
+            camera: fence_stall_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if !choose_option(w, "By the road") {
+                    return false;
+                }
+                let now = law_now(w);
+                w.resource_mut::<FenceShot>().given = Some(now);
+                true
+            },
+            camera: fence_stall_view,
+            layout: story_layout,
+        },
+        // Back to Imke with only the old pot: she buys it.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let now = law_now(w);
+                if now - w.resource::<FenceShot>().given.unwrap_or(now) < 1.5 {
+                    return false;
+                }
+                let _ = choose_option(w, "Goodbye");
+                fence_put_player(w, FENCE_STOP, FENCE_SPOT);
+                fence_talk(w, FENCE_NAME, "dialogue/shared/fence.yarn");
+                w.resource_mut::<FenceShot>().back = Some(now);
+                true
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if !choose_option(w, "I've something for you") {
+                    return false;
+                }
+                let now = law_now(w);
+                w.resource_mut::<FenceShot>().sold = Some(now);
+                true
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r46_04_sold",
+            when: |w| {
+                let now = law_now(w);
+                let at = w.resource::<FenceShot>().sold.unwrap_or(now);
+                let done = w
+                    .get_resource::<engine_script::bounty::Law>()
+                    .is_some_and(|l| l.fencing.is_none() && l.fences.values().any(|f| f.worth > 0));
+                (done && law_options(w) && now - at > 1.0) || now - at > 20.0
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        // "Goodbye", and the law panel.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if !choose_option(w, "Goodbye") {
+                    return false;
+                }
+                let now = law_now(w);
+                w.resource_mut::<FenceShot>().panel = Some(now);
+                true
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r46_05_the_law_panel",
+            when: |w| {
+                let now = law_now(w);
+                now - w.resource::<FenceShot>().panel.unwrap_or(now) > 2.0
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+    ]);
+    moments
+}
+
 /// Whether the night watchman has asked who goes there (the law's note of it).
 fn night_asked(world: &World) -> bool {
     world
