@@ -1205,7 +1205,11 @@ pub fn spawn(commands: &mut Commands, lib: &Library, z: &Zone, part: usize, art:
             (16.0, cobbles(1.5, 0xfaf6f0)),
             (
                 8.0,
-                StandardMaterial::preset(MaterialPreset::Marble).with_texture_scale(1.6),
+                // Toned to an albedo of about 0.5: untinted (about 0.73) it read as a glowing
+                // white disc beside the grey granite.
+                StandardMaterial::preset(MaterialPreset::Marble)
+                    .with_texture_scale(1.6)
+                    .with_tint_hex(0xd8d5d0),
             ),
         ];
         for (i, (r, material)) in paving.into_iter().enumerate() {
