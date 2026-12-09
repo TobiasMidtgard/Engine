@@ -774,7 +774,8 @@ fn render_recorded_calls() {
                 .expect("fetched recording (cargo run -p fetch-assets -- audio)")
                 .into();
             let rec = Recording::from_bytes(bytes).unwrap();
-            let mut t = TakeSound::new(FS, &rec, cut, 1.0, level / cut.rms).unwrap();
+            let mut t =
+                TakeSound::filtered(FS, &rec, cut, 1.0, level / cut.rms, file.highpass_hz).unwrap();
             let mut buf = vec![0.0; (t.secs(FS) * FS) as usize + 10];
             let n = t.fill(&mut buf);
             buf.truncate(n);
@@ -1370,7 +1371,7 @@ fn render_hearth_clips() {
 }
 
 /// Six birds' alarm calls (rook, raven, mallard, gull, heron, red grouse), as they played
-/// before (every unknown call was a bark) and now.
+/// before (every unknown call was a bark) and now (recorded where the bird has cuts).
 #[test]
 #[ignore]
 fn render_bird_clips() {
@@ -1387,12 +1388,36 @@ fn render_bird_clips() {
         ("heron", "croak"),
         ("grouse", "go_back"),
     ];
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fetched");
     for after in [false, true] {
         let mut out: Vec<f32> = Vec::new();
         for (i, (species, call)) in birds.into_iter().enumerate() {
             let (sp, c) = if after { (species, call) } else { ("?", "?") };
-            let mut s = AnimalCallSound::new(FS, sp, c, 0.6, 1.0, 900 + i as u64);
-            let mut buf = vec![0.0; (s.secs() * FS) as usize + 1];
+            // Now: a recorded cut where the bird has them (as the game plays it), else the
+            // synthesis.
+            let cuts = crate::animal_takes::cuts_for(species, call);
+            let take = (after && !cuts.is_empty()).then(|| {
+                let (file, cut) = cuts[(i * 5 + 1) % cuts.len()];
+                let bytes: Arc<[u8]> = std::fs::read(root.join(&file.file))
+                    .expect("fetched recording (cargo run -p fetch-assets -- audio)")
+                    .into();
+                let rec = crate::recordings::Recording::from_bytes(bytes).unwrap();
+                let level = crate::animal::sounding_rms(FS, species, call);
+                crate::animal_takes::TakeSound::filtered(
+                    FS,
+                    &rec,
+                    cut,
+                    1.0,
+                    level / cut.rms,
+                    file.highpass_hz,
+                )
+                .unwrap()
+            });
+            let mut s: Box<dyn Sound> = match take {
+                Some(t) => Box::new(t),
+                None => Box::new(AnimalCallSound::new(FS, sp, c, 0.6, 1.0, 900 + i as u64)),
+            };
+            let mut buf = vec![0.0; (6.0 * FS) as usize];
             let n = s.fill(&mut buf);
             buf.truncate(n);
             // 20 m off.

@@ -856,3 +856,32 @@ sha256 = "6868d4e4aa1d7c888a8c5bfb956633a31a5945053cb3d8eb020c82cef0f4441c"
 license = "CC0-1.0"
 source = "https://freesound.org/people/nick121087/sounds/274471/"
 author = "nick121087"
+
+# Birds' calls (animals.json cuts).
+
+# Two ravens displaying in spring, Kitee, Finland (Yle archive).
+[[file]]
+path = "audio/animals/raven/yle_raven_264324.ogg"
+url = "https://cdn.freesound.org/previews/264/264324_4415905-hq.ogg"
+sha256 = "8ae4fe11ad62b707baab284486aa5ec7506146527585092fbc416922c8c0e2f5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/264324/"
+author = "YleArkisto"
+
+# A mallard calling as it circles close.
+[[file]]
+path = "audio/animals/mallard/dobroide_mallard_31835.ogg"
+url = "https://cdn.freesound.org/previews/31/31835_8043-hq.ogg"
+sha256 = "759434aaf0897f1be82b41f91b3f10cee910172a8d5802bc2ab8540b8face406"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/31835/"
+author = "dobroide"
+
+# Harsh cries of a grey heron, Donana.
+[[file]]
+path = "audio/animals/heron/dobroide_grey_heron_65264.ogg"
+url = "https://cdn.freesound.org/previews/65/65264_8043-hq.ogg"
+sha256 = "9bea443a1ac250f84224987d826e6967642071ef45378a9ee469952cb81612b7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/65264/"
+author = "dobroide"

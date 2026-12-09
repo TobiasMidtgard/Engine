@@ -116,7 +116,9 @@ the same grass sounds different wet, frozen, snowed on or burnt.
 - **Animals**: every `engine_world::AnimalCall` is voiced at the animal (howls, barks,
   growls, yelps, bleats, grunts, squeals, whinnies, snorts, huffs, and the birds' alarms:
   a rook's caw, a raven's kronk, a mallard's dying string of quacks, a gull's kek, a heron's
-  rasping croak, a red grouse's go-back). Wolf howls, dog barks,
+  rasping croak, a red grouse's go-back). Ravens, mallards and herons play field
+  recordings cut into single calls (through a high-pass where wind rumbles under them,
+  `highpass_hz` in `animals.json`). Wolf howls, dog barks,
   sheep bleats and a red deer's rut roar are field recordings cut into single calls
   (`assets/audio/animals.json`: file, calls, and each cut's start, end and RMS), played at
   the loudness the synthesized call has and never the same cut twice running; the rest, and

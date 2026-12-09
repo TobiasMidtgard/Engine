@@ -11,6 +11,7 @@ use std::sync::{Arc, OnceLock};
 
 use serde::Deserialize;
 
+use crate::dsp::Biquad;
 use crate::mixer::Sound;
 use crate::recordings::Recording;
 use crate::stream::{OggStream, Resampled};
@@ -23,6 +24,10 @@ pub struct TakeFile {
     pub calls: Vec<String>,
     /// Path under the asset root.
     pub file: String,
+    /// High-pass the cuts play through, Hz (0: none): wind or traffic rumble under the
+    /// animal. `rms` is measured through it.
+    #[serde(default)]
+    pub highpass_hz: f32,
     /// Utterances: start and end, seconds, and RMS over the utterance (linear, all channels).
     pub cuts: Vec<Cut>,
 }
@@ -82,6 +87,7 @@ pub struct TakeSound {
     ch: usize,
     buf: Vec<f32>,
     gain: f32,
+    highpass: Option<Biquad>,
     /// Output frames written, the cut's length and the fades', in output frames.
     at: u64,
     len: u64,
@@ -91,6 +97,19 @@ pub struct TakeSound {
 impl TakeSound {
     /// `cut` of `rec` at the mixer's rate `fs`. `None` if the file doesn't decode.
     pub fn new(fs: f32, rec: &Recording, cut: Cut, pitch: f32, gain: f32) -> Option<Self> {
+        Self::filtered(fs, rec, cut, pitch, gain, 0.0)
+    }
+
+    /// [`TakeSound::new`] through a high-pass at `highpass_hz` (0: none; it moves with the
+    /// pitch, as the recording does).
+    pub fn filtered(
+        fs: f32,
+        rec: &Recording,
+        cut: Cut,
+        pitch: f32,
+        gain: f32,
+        highpass_hz: f32,
+    ) -> Option<Self> {
         let pitch = pitch.clamp(0.5, 2.0);
         let stream = OggStream::new(Arc::clone(&rec.bytes))
             .ok()?
@@ -103,6 +122,8 @@ impl TakeSound {
             ch,
             buf: Vec::new(),
             gain,
+            highpass: (highpass_hz > 0.0)
+                .then(|| Biquad::highpass(fs, (highpass_hz * pitch).min(0.45 * fs), 0.7)),
             at: 0,
             len,
             edge: ((EDGE_S * fs) as u64).min(len / 2).max(1),
@@ -125,7 +146,10 @@ impl Sound for TakeSound {
         let got = self.inner.fill(&mut self.buf);
         let fold = 1.0 / self.ch as f32;
         for (i, o) in out.iter_mut().enumerate().take(got) {
-            let s: f32 = self.buf[i * self.ch..(i + 1) * self.ch].iter().sum::<f32>() * fold;
+            let mut s: f32 = self.buf[i * self.ch..(i + 1) * self.ch].iter().sum::<f32>() * fold;
+            if let Some(h) = &mut self.highpass {
+                s = h.process(s);
+            }
             let k = self.at + i as u64;
             let ramp = (k.min(self.len - 1 - k) as f32 / self.edge as f32).min(1.0);
             *o = s * self.gain * ramp;
@@ -193,7 +217,9 @@ mod tests {
             };
             let rec = Recording::from_bytes(bytes.into()).unwrap();
             for c in &f.cuts {
-                let mut t = TakeSound::new(48_000.0, &rec, *c, 1.0, 0.1 / c.rms).unwrap();
+                let mut t =
+                    TakeSound::filtered(48_000.0, &rec, *c, 1.0, 0.1 / c.rms, f.highpass_hz)
+                        .unwrap();
                 let mut out = vec![0.0; (t.secs(48_000.0) * 48_000.0) as usize];
                 let n = t.fill(&mut out);
                 assert!(n + 10 >= out.len(), "{} at {}: {n} frames", f.file, c.start);

@@ -776,7 +776,15 @@ fn recorded_call(
     // The recording's RMS was measured over all its channels; folded to mono, a stereo pair
     // that is mostly the same in both keeps it.
     let pitch = 1.0 + 0.06 * c.urgency.clamp(0.0, 1.0) + ((seed >> 8) % 100) as f32 * 0.0006;
-    crate::animal_takes::TakeSound::new(fs, rec, cut, pitch, level / cut.rms.max(1e-5))
+    let file = cuts[*i].0;
+    crate::animal_takes::TakeSound::filtered(
+        fs,
+        rec,
+        cut,
+        pitch,
+        level / cut.rms.max(1e-5),
+        file.highpass_hz,
+    )
 }
 
 /// Voice every [`AnimalCall`] within its reach, placed on the animal (or where it called
