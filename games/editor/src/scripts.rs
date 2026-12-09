@@ -12119,6 +12119,579 @@ fn film_room_script(
     ShotScript::new(dir, steps)
 }
 
+/// Where the law shots are (round 42): when the theft was told, when the watchman stopped the
+/// player, whether the conversation's pick was made.
+#[derive(Resource, Default)]
+struct LawShot {
+    began: Option<f64>,
+    stolen: Option<f64>,
+    stopped: Option<f64>,
+    /// When the Story tab was sent to the watch's script.
+    opened: Option<f64>,
+    /// When the Story tab's side was sent to the law panel.
+    panel: Option<f64>,
+    chose: bool,
+}
+
+/// The law shots' market in the courtyard: its yard, the cloth stall and a bolt of cloth on it,
+/// places to lean about it, the watchman's post across the yard, and the village lockup's cell
+/// against the courtyard's corner (open-topped, a barred door, a cot).
+const LAW_STALL: DVec3 = DVec3::new(1.0, 0.0, 1.0);
+const LAW_POST: DVec3 = DVec3::new(10.5, 0.0, 6.0);
+const LAW_CELL: DVec3 = DVec3::new(-5.4, 0.0, -4.4);
+/// Where the player stands (the courtyard's 1.2 m capsule, its middle 0.6 m up, on the ground).
+const LAW_PLAYER: DVec3 = DVec3::new(1.3, 0.6, 2.25);
+
+/// One of the law shots' townsfolk: name, record id, role (their day: NPC AI's trades), home,
+/// work, stand-in colour, where they start.
+type LawFolk = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    u32,
+    [f64; 2],
+);
+
+/// The townsfolk of the law shots.
+const LAW_FOLK: [LawFolk; 6] = [
+    (
+        "Ilse",
+        "npc.merchant",
+        "cloth merchant",
+        "town.inn",
+        "market",
+        0x8a5a9a,
+        [1.0, 0.2],
+    ),
+    (
+        "Maud",
+        "npc.maud",
+        "the smith's wife",
+        "town.ward",
+        "",
+        0xb07a4a,
+        [-2.5, 4.5],
+    ),
+    (
+        "Edda",
+        "npc.edda",
+        "the miller's wife",
+        "town.mill",
+        "",
+        0x6a8a5a,
+        [3.5, 6.5],
+    ),
+    (
+        "Pip",
+        "npc.pip",
+        "the smith's daughter",
+        "town.ward",
+        "",
+        0xd0b060,
+        [-0.5, 7.0],
+    ),
+    (
+        "Agnes",
+        "npc.agnes",
+        "old widow",
+        "town.cottage",
+        "",
+        0x9a9aa0,
+        [5.5, 3.0],
+    ),
+    (
+        "Watchman Aldo",
+        "npc.watchman",
+        "town guard",
+        "town.watch",
+        "town.watch",
+        0x4a4a5a,
+        [10.5, 6.0],
+    ),
+];
+
+fn law_market(world: &mut World, editor: &mut Editor, root: &Path) {
+    use engine::render::MaterialPreset;
+    use engine::world::{SpotKind, UseSpot};
+    // The courtyard's crates, barrel, ramp and stones stand where the market goes, and the
+    // innkeeper has no part in it.
+    let gone: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| {
+            let n = n.as_str();
+            n.starts_with("Crate")
+                || [
+                    "Barrel",
+                    "Ramp",
+                    "Marble ball",
+                    "Stone",
+                    "Boulder",
+                    "Innkeeper",
+                ]
+                .contains(&n)
+        })
+        .map(|(e, _)| e)
+        .collect();
+    for e in gone {
+        if let Ok(ent) = world.get_entity_mut(e) {
+            ent.despawn();
+        }
+    }
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    film_block(
+        world,
+        editor,
+        "Cloth stall",
+        LAW_STALL + DVec3::new(0.0, 0.5, 0.0),
+        Vec3::new(2.6, 1.0, 0.7),
+        0.0,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        "Bolt of cloth".into(),
+        vec![(
+            "MeshRenderer",
+            serde_json::to_value(MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [0.9, 0.22, 0.3],
+                },
+                StandardMaterial::hex(0xa83a3a),
+            ))
+            .unwrap_or_default(),
+        )],
+        Transform::from_translation(LAW_STALL + DVec3::new(0.6, 1.11, 0.0)),
+    );
+    // The cell: three stone walls and the courtyard's corner, a barred door in the front.
+    let (lo, hi, t, h) = (
+        DVec3::new(-6.5, 0.0, -5.5),
+        DVec3::new(-4.3, 0.0, -3.3),
+        0.25,
+        2.6,
+    );
+    let walls = [
+        (
+            "Lockup back wall",
+            DVec3::new((lo.x + hi.x) * 0.5, h * 0.5, lo.z - t * 0.5),
+            Vec3::new((hi.x - lo.x + 2.0 * t) as f32, h as f32, t as f32),
+        ),
+        (
+            "Lockup west wall",
+            DVec3::new(lo.x - t * 0.5, h * 0.5, (lo.z + hi.z) * 0.5),
+            Vec3::new(t as f32, h as f32, (hi.z - lo.z) as f32),
+        ),
+        (
+            "Lockup east wall",
+            DVec3::new(hi.x + t * 0.5, h * 0.5, (lo.z + hi.z) * 0.5),
+            Vec3::new(t as f32, h as f32, (hi.z - lo.z) as f32),
+        ),
+        (
+            "Lockup front wall",
+            DVec3::new(lo.x - t + 0.65, h * 0.5, hi.z + t * 0.5),
+            Vec3::new(1.3, h as f32, t as f32),
+        ),
+        (
+            "Lockup front wall east",
+            DVec3::new(hi.x + t - 0.35, h * 0.5, hi.z + t * 0.5),
+            Vec3::new(0.7, h as f32, t as f32),
+        ),
+    ];
+    for (name, at, size) in walls {
+        film_block(
+            world,
+            editor,
+            name,
+            at,
+            size,
+            0.0,
+            preset(MaterialPreset::Rock),
+        );
+    }
+    for k in 0..5 {
+        film_block(
+            world,
+            editor,
+            &format!("Lockup bar {k}"),
+            DVec3::new(-5.15 + k as f64 * 0.17, 1.1, hi.z + t * 0.5),
+            Vec3::new(0.04, 2.2, 0.04),
+            0.0,
+            preset(MaterialPreset::PaintedMetal),
+        );
+    }
+    film_block(
+        world,
+        editor,
+        "Lockup cot",
+        DVec3::new(-6.05, 0.22, -4.4),
+        Vec3::new(0.75, 0.44, 1.9),
+        0.0,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    // The yards NPC AI's days name, and the spots in them.
+    for (name, at, half) in [
+        ("market", DVec3::new(1.5, 1.5, 3.5), [5.5, 1.5, 4.5]),
+        (
+            "town.watch",
+            LAW_POST + DVec3::new(0.0, 1.5, 0.0),
+            [2.5, 1.5, 2.5],
+        ),
+    ] {
+        editor::spawn_with(
+            world,
+            editor,
+            format!("Room {name}"),
+            vec![(
+                "Room",
+                json!({"name": name, "indoor": false, "priority": 1,
+                       "boxes": [{"center": [0.0, 0.0, 0.0], "half_extents": half}]}),
+            )],
+            Transform::from_translation(at),
+        );
+    }
+    let spots = [
+        (
+            LAW_STALL + DVec3::new(0.0, 0.0, -0.8),
+            SpotKind::Stall,
+            "npc.merchant",
+            "market",
+        ),
+        (DVec3::new(-2.5, 0.0, 4.0), SpotKind::Lean, "", "market"),
+        (DVec3::new(-0.5, 0.0, 6.5), SpotKind::Lean, "", "market"),
+        (DVec3::new(3.5, 0.0, 6.0), SpotKind::Lean, "", "market"),
+        (DVec3::new(5.5, 0.0, 3.0), SpotKind::Lean, "", "market"),
+        (LAW_POST, SpotKind::Post, "npc.watchman", "town.watch"),
+    ];
+    for (at, kind, owner, room) in spots {
+        world.spawn((
+            Name::new(format!("{kind:?} spot")),
+            Transform::from_translation(at),
+            UseSpot {
+                kind,
+                owner: owner.into(),
+                room: room.into(),
+                ..Default::default()
+            },
+        ));
+    }
+    // The townsfolk: NPC AI's residents with their trades' days, stand-in capsules (a child
+    // lifted so its feet are on the ground).
+    for (name, id, role, home, work, hex, at) in LAW_FOLK {
+        let r = engine_npc::days::Resident::living(id, role, home, work);
+        let feet = DVec3::new(at[0], 0.0, at[1]);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Resident", serde_json::to_value(&r).unwrap_or_default())],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+    // The lockup's cell, a place of the Valley's (the courtyard is in the village's ring).
+    let _ = std::fs::write(
+        root.join("places/law_shots.places"),
+        format!(
+            "// The law shots' lockup (round 42), in the courtyard: SHOT-ONLY.\n[{}]\n",
+            json!({"id": "village.lockup", "name": "the village lockup", "kind": "cell",
+                   "region": "the Valley", "at": [LAW_CELL.x, 0.0, LAW_CELL.z], "radius": 1.0})
+        ),
+    );
+    let player = engine_script::quest_world::player(world);
+    if let Some(mut t) = player.and_then(|p| world.get_mut::<Transform>(p)) {
+        *t = Transform::from_translation(LAW_PLAYER).with_rotation(Quat::from_rotation_y(0.15));
+    }
+}
+
+/// Seconds since the law shots' clock was set going.
+fn law_clock(world: &World) -> f64 {
+    let now = world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.elapsed_secs_f64());
+    world
+        .get_resource::<LawShot>()
+        .and_then(|s| s.began)
+        .map_or(0.0, |b| now - b)
+}
+
+fn law_now(world: &World) -> f64 {
+    world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.elapsed_secs_f64())
+}
+
+/// The camera on the market from across the yard.
+fn law_market_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.0, 5.0, 13.5), DVec3::new(1.5, 0.6, 2.5))
+}
+
+/// Close on the player, the villagers round them.
+fn law_hue_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = live_player_at(world).unwrap_or(LAW_PLAYER);
+    (
+        p + DVec3::new(5.5, 3.6, 6.5),
+        p + DVec3::new(0.0, -0.3, 0.0),
+    )
+}
+
+/// The player and the watchman side on, from the side away from the stall: both of them,
+/// facing each other.
+fn law_guard_view(world: &mut World) -> (DVec3, DVec3) {
+    let mut p = live_player_at(world).unwrap_or(LAW_PLAYER);
+    let g = live_pos(world, "Watchman Aldo").unwrap_or(LAW_POST);
+    p.y = 0.0;
+    let mut along = DVec3::new(g.x - p.x, 0.0, g.z - p.z);
+    if along.length() < 1e-3 {
+        along = DVec3::X;
+    }
+    let along = along.normalize();
+    let mid = (p + DVec3::new(g.x, 0.0, g.z)) * 0.5;
+    let mut side = DVec3::new(-along.z, 0.0, along.x);
+    if side.dot(DVec3::new(LAW_STALL.x - mid.x, 0.0, LAW_STALL.z - mid.z)) > 0.0 {
+        side = -side;
+    }
+    (mid + side * 3.6 + DVec3::Y * 1.5, mid + DVec3::Y * 0.8)
+}
+
+/// The lockup's cell from high over its barred front, so its floor shows over the front wall.
+fn law_cell_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        LAW_CELL + DVec3::new(1.6, 6.2, 3.0),
+        LAW_CELL + DVec3::new(0.0, 0.4, -0.1),
+    )
+}
+
+/// Whether the watchman's conversation shows its options.
+fn law_options(world: &mut World) -> bool {
+    call_api(world, "story.state", json!({}))
+        .map(|s| s["current"]["waiting"] == "options")
+        .unwrap_or(false)
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script law`: NPC AI's hue and cry with
+/// the game's side of it (engine_script::bounty, round 42), in a market built in the courtyard
+/// on market day: the villagers at the cloth stall, the player takes a bolt of cloth (told as
+/// the RPG tells a theft: the editor has no RPG), the witnesses shout and close in, the
+/// watchman comes and stops them and says what they owe, the player goes quietly, a day in the
+/// lockup, and the Story tab's law panel. `law_before`: the same with the watch's conversation
+/// taken out of the scripts, as NPC AI's law played before this round (no game side).
+pub fn law_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            if before {
+                let _ = std::fs::remove_file(root.join("dialogue/shared/law.yarn"));
+            }
+            law_market(world, editor, &root);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 9.5, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, 9.5)
+        });
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.resource_mut::<crate::story::StoryTab>().scroll_to = Some("conversation".into());
+    };
+    let mut moments = vec![
+        LiveMoment {
+            name: "r42_00_the_market",
+            when: |w| law_clock(w) > 14.0,
+            camera: law_market_view,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r42_01_stop_thief",
+            when: |w| {
+                let now = law_now(w);
+                if w.resource::<LawShot>().stolen.is_none() {
+                    // The player takes the bolt of cloth off the stall: the RPG's theft.
+                    let me = engine_script::quest_world::player(w);
+                    let bolt: Vec<Entity> = w
+                        .query::<(Entity, &Name)>()
+                        .iter(w)
+                        .filter(|(_, n)| n.as_str() == "Bolt of cloth")
+                        .map(|(e, _)| e)
+                        .collect();
+                    for e in bolt {
+                        w.entity_mut(e).despawn();
+                    }
+                    w.write_message(engine::world::StoryEvent {
+                        kind: "crime".into(),
+                        actor: me,
+                        item: "item.bolt_of_cloth".into(),
+                        amount: 1.0,
+                        ..Default::default()
+                    });
+                    w.resource_mut::<LawShot>().stolen = Some(now);
+                    return false;
+                }
+                // A witness's "Thief! Stop, thief!" just shouted.
+                let since = now - w.resource::<LawShot>().stolen.unwrap_or(now);
+                let shout = w
+                    .get_resource::<engine_npc::bark::Barks>()
+                    .is_some_and(|b| {
+                        b.said.iter().any(|s| {
+                            s.line == engine_npc::bark::BarkLine::HueAndCry && now - s.time < 1.5
+                        })
+                    });
+                (shout && since > 0.6) || since > 4.0
+            },
+            camera: law_hue_view,
+            layout: film_view_layout,
+        },
+        LiveMoment {
+            name: "r42_02_the_watchman",
+            when: |w| {
+                let now = law_now(w);
+                let stopped = w
+                    .get_resource::<engine_script::bounty::Law>()
+                    .is_some_and(|l| l.stop.is_some());
+                if stopped && w.resource::<LawShot>().stopped.is_none() {
+                    w.resource_mut::<LawShot>().stopped = Some(now);
+                }
+                let since = w.resource::<LawShot>().stopped.map_or(0.0, |s| now - s);
+                // The guard's "Stop right there!" still over them (or, before this round, the
+                // guard just standing there).
+                (stopped && law_options(w) && since > 0.8) || since > 2.0 || law_clock(w) > 120.0
+            },
+            camera: law_guard_view,
+            layout: film_view_layout,
+        },
+    ];
+    if !before {
+        moments.extend([
+            LiveMoment {
+                name: "r42_03_what_to_say",
+                when: |w| {
+                    let now = law_now(w);
+                    let Some(at) = w.resource::<LawShot>().opened else {
+                        // The Story tab on the watch's script, its talk playing.
+                        crate::story::open(w, "dialogue/shared/law.yarn");
+                        w.resource_mut::<LawShot>().opened = Some(now);
+                        return false;
+                    };
+                    now - at > 1.5
+                },
+                camera: law_guard_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "r42_04_the_lockup",
+                when: |w| {
+                    if !w.resource::<LawShot>().chose {
+                        // "I'll come quietly."
+                        let options = call_api(w, "story.state", json!({}))
+                            .map(|s| s["current"]["options"].clone())
+                            .unwrap_or_default();
+                        let pick = options
+                            .as_array()
+                            .and_then(|o| {
+                                o.iter().position(|t| {
+                                    t.as_str()
+                                        .is_some_and(|t| t.starts_with("I'll come quietly"))
+                                })
+                            })
+                            .unwrap_or(1);
+                        let _ = call_api(w, "story.choose", json!({"index": pick + 1}));
+                        w.resource_mut::<LawShot>().chose = true;
+                        w.resource_mut::<LawShot>().stopped = Some(law_now(w));
+                        return false;
+                    }
+                    let jailed = w
+                        .get_resource::<engine_script::bounty::Law>()
+                        .is_some_and(|l| {
+                            l.regions
+                                .values()
+                                .any(|r| r.history.iter().any(|h| h.how == "jailed"))
+                        });
+                    let since = law_now(w) - w.resource::<LawShot>().stopped.unwrap_or(0.0);
+                    (jailed && since > 3.0) || since > 30.0
+                },
+                camera: law_cell_view,
+                layout: film_view_layout,
+            },
+            // The Story tab shown first, so the law panel is laid out where it will be when the
+            // shot scrolls to it (scrolled to in the frame the tab came back, it went too far).
+            LiveMoment {
+                name: "",
+                when: |_| true,
+                camera: law_cell_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "r42_05_the_law_panel",
+                when: |w| {
+                    let now = law_now(w);
+                    let Some(at) = w.resource::<LawShot>().panel else {
+                        w.resource_mut::<LawShot>().panel = Some(now);
+                        return false;
+                    };
+                    now - at > 1.0
+                },
+                camera: law_cell_view,
+                layout: story_layout,
+            },
+        ]);
+    }
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "law"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(9.0, 5.0, 13.5), DVec3::new(1.5, 0.6, 2.5)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..2400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
 /// The cellar under the common room of the floors shots (round 40): inside its walls, from its
 /// floor to the underside of the common room's floor.
 const CELLAR_LO: DVec3 = DVec3::new(-3.2, -2.7, -3.6);

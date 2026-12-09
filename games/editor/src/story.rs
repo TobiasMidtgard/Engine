@@ -2780,6 +2780,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     checks(ui, world, tab);
     walk_plan(ui, world, editor, tab);
     facts(ui, world, tab);
+    law_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -3307,6 +3308,104 @@ fn waiting_text(w: &str) -> &'static str {
         "real" => "a moment (the roll)",
         _ => "running",
     }
+}
+
+/// 🔒 The law (engine_script::bounty, Round 42): each region's bounty, the crimes it is for
+/// (who saw them, what was taken), how earlier ones were settled, the watchman's stop going on
+/// and the last things that happened. Shown once anything is owed or was settled.
+fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    let Some(law) = world.get_resource::<engine_script::bounty::Law>() else {
+        return;
+    };
+    if law.regions.is_empty() && law.stop.is_none() {
+        return;
+    }
+    let law = law.clone();
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "🔒 The law")).response;
+    if tab.scroll_to.as_deref() == Some("law") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1c, 0x1a, 0x16))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x5a, 0x4a, 0x2e)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if let Some(s) = &law.stop {
+            ui.label(
+                RichText::new(format!(
+                    "Stopped by {} for {} in {}",
+                    if s.guard_name.is_empty() {
+                        "the watch"
+                    } else {
+                        s.guard_name.as_str()
+                    },
+                    s.crime,
+                    s.region
+                ))
+                .strong()
+                .color(ODDS_BAD),
+            );
+            ui.add_space(4.0);
+        }
+        for (name, r) in &law.regions {
+            let owed = if r.bounty > 0 {
+                RichText::new(format!("{name}: {} chits owed", r.bounty))
+                    .strong()
+                    .color(ODDS_BAD)
+            } else {
+                RichText::new(format!("{name}: nothing owed"))
+                    .strong()
+                    .color(ODDS_GOOD)
+            };
+            ui.label(owed);
+            for c in &r.charges {
+                let mut parts = vec![format!("{} {} chits", c.crime, c.chits)];
+                if !c.goods.is_empty() {
+                    parts.push(c.goods.clone());
+                }
+                if !c.witness.is_empty() {
+                    parts.push(format!("seen by {}", c.witness));
+                }
+                if !c.place.is_empty() {
+                    parts.push(format!("at {}", c.place));
+                }
+                ui.label(RichText::new(format!("  • {}", parts.join(" · "))).color(theme::TEXT));
+            }
+            for s in &r.history {
+                let mut text = format!("  settled: {}", s.how);
+                if s.chits > 0 {
+                    text += &format!(", {} chits", s.chits);
+                }
+                if s.days > 0 {
+                    text += &format!(
+                        ", {} in the lockup",
+                        if s.days == 1 {
+                            "a day".to_string()
+                        } else {
+                            format!("{} days", s.days)
+                        }
+                    );
+                }
+                if !s.crimes.is_empty() {
+                    text += &format!(" ({})", s.crimes.join(", "));
+                }
+                ui.label(RichText::new(text).color(theme::TEXT_DIM));
+            }
+            if r.let_off {
+                ui.label(theme::dim("  let off here once: not again"));
+            }
+        }
+        if !law.notes.is_empty() {
+            ui.add_space(4.0);
+            for n in law.notes.iter().rev().take(5) {
+                ui.label(RichText::new(n).small().color(theme::TEXT_DIM));
+            }
+        }
+    });
 }
 
 fn facts(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
@@ -5694,6 +5793,7 @@ pub fn overlay(ui: &egui::Ui, world: &mut World, editor: &Editor, view: &ViewInf
     }
     film_thirds(&p, world, view);
     bark_bubbles(&p, world, view, bounds, &mut taken);
+    npc_bark_bubbles(&p, world, view, bounds, &mut taken);
     roll_labels(&p, world, view, bounds, &mut taken);
     quest_markers(&p, world, editor, view, bounds, &mut taken);
     if let Some(c) = choice.as_ref().filter(|c| c.is_open()) {
@@ -5834,6 +5934,70 @@ fn bark_bubbles(
         }
         let who = engine_script::translate::name(world, &l.speaker);
         let r = bubble(p, at, &who, &l.text, 13.0, bounds, taken);
+        taken.push(r);
+    }
+}
+
+/// The stand-in words of NPC AI's shouts (its barks carry none: the game voices and subtitles
+/// them; these are the words its docs give each line).
+fn npc_bark_words(line: &str) -> Option<&'static str> {
+    Some(match line {
+        "hue_and_cry" => "Thief! Stop, thief!",
+        "fetch_guard" => "Guard! Come quick!",
+        "halt" => "Stop right there!",
+        "get_out" => "Get out of my house!",
+        "greet" => "Good day.",
+        "gossip" => "Did you hear...?",
+        "wary" => "That's the one...",
+        "watch_it" => "Watch it!",
+        "with_you" => "Right behind you.",
+        "wait_here" => "I'll wait here.",
+        "on_it" => "On it.",
+        "parting" => "Fare you well.",
+        "flush" => "Flush them out!",
+        "going_round" => "Going round!",
+        "volley" => "On my mark... loose!",
+        "lob" => "Arrow over!",
+        "fall_back" => "Fall back!",
+        "flank" => "Get behind them!",
+        _ => return None,
+    })
+}
+
+/// What NPC AI's people shout (a witness's hue and cry, a guard's halt), over them for the
+/// 3 s after, the newest line of each: the editor's view has no UI markers to show them.
+fn npc_bark_bubbles(
+    p: &egui::Painter,
+    world: &World,
+    view: &ViewInfo,
+    bounds: Rect,
+    taken: &mut Vec<Rect>,
+) {
+    let Some(barks) = world.get_resource::<engine_npc::bark::Barks>() else {
+        return;
+    };
+    let now = world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.elapsed_secs_f64());
+    let mut shown: Vec<Entity> = Vec::new();
+    for b in barks.said.iter().rev() {
+        if now - b.time > 3.0 || shown.contains(&b.speaker) {
+            continue;
+        }
+        shown.push(b.speaker);
+        let Some(words) = npc_bark_words(b.line.name()) else {
+            continue;
+        };
+        let over = world_pos(world, b.speaker)
+            .map_or(b.at + DVec3::Y * 0.5, |q| q + DVec3::new(0.0, 2.1, 0.0));
+        let Some(at) = view.project(over) else {
+            continue;
+        };
+        let who = world
+            .get::<Name>(b.speaker)
+            .map(|n| n.as_str().to_string())
+            .unwrap_or_default();
+        let r = bubble(p, at, &who, words, 13.0, bounds, taken);
         taken.push(r);
     }
 }

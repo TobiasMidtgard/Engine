@@ -250,6 +250,8 @@ fn main() {
             Some("film") => scripts::film_shots(dir),
             Some("film_room") => scripts::film_room_shots(dir),
             Some("film_compose") => scripts::film_compose_shots(dir),
+            Some("law") => scripts::law_shots(dir, false),
+            Some("law_before") => scripts::law_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),
             Some("film_from_before") => scripts::film_from_shots(dir, false),
