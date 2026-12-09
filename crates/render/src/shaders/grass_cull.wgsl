@@ -402,7 +402,7 @@ fn grass_seed(instance: u32, shadow: bool) -> BladeSeed {
         // taller it stands (nearer some, further others, so no line shows where they
         // change). Past that it is one stroke as wide as its leaves together, widening as
         // the rest do, but never a plate.
-        let fan_width = clamp(height * 0.28, 0.025, 0.08) * (0.75 + 0.5 * r1.x);
+        let fan_width = clamp(height * 0.28, 0.045, 0.08) * (0.75 + 0.5 * r1.x);
         fanned_out = !shadow && d < GRASS_FAN_FAR_M * (0.62 + 0.38 * r3.w);
         out.width = select(min(fan_width * 0.55 * widen, 0.5 * height + 0.02), fan_width, fanned_out);
     }

@@ -313,7 +313,9 @@ fn grass_vertex(s: BladeShape, vertex: u32, t: f32, tip_dir: vec3<f32>) -> Blade
     // Lower parts of a meadow sit in the shade of the blades around them; a rosette's leaves
     // less so, and fallen leaves only a little. Sun shines through toward the tips, but not
     // through a leaf lying on the ground.
-    out.shade = mix(mix(0.3, 1.0, sqrt(u)), mix(0.55, 1.0, u), leaf);
+    // (Short turf stands in little shade of its own: the sun reaches its foot.)
+    let foot = mix(0.7, 0.3, smoothstep(0.08, 0.3, f.shape.x));
+    out.shade = mix(mix(foot, 1.0, sqrt(u)), mix(0.55, 1.0, u), leaf);
     out.shade = mix(out.shade, 0.85 + 0.15 * u, lying);
     out.shade = mix(out.shade, mix(0.5, 1.0, sqrt(u)), s.tuft);
     // (The thatch lies under all of it.)

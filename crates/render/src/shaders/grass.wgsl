@@ -70,9 +70,9 @@ fn grass_surface(in: GrassOut, front: bool) -> Surface {
         s.subsurface = 0.3;
         if (tb.x < 0.75) {
             // Between the leaves: the shade inside the tuft.
-            s.albedo *= 0.5;
-            s.occlusion *= 0.7;
-            s.subsurface = 0.0;
+            s.albedo *= 0.75;
+            s.occlusion *= 0.85;
+            s.subsurface = 0.2;
         }
     } else if (in.pinnae > 299.5) {
         // A raceme (`grass_raceme`): the open flowers its head's colour, paler at their middle
@@ -298,9 +298,10 @@ fn grass_tuft(along: f32, across: f32, code: f32) -> vec4<f32> {
     // Seen from a few meters the gaps between a fan's leaves are finer than a pixel, and cut
     // away they would take most of the leaves with them between the samples, and the sward
     // its cover. So with distance the gaps close up (x 0.5: the shade between the leaves,
-    // not a hole), and the fan becomes the one stroke the shoot is further out.
+    // not a hole), and the fan becomes the one stroke the shoot is further out. Low down
+    // only: the tips stay apart, or the fan would read as one broad leaf.
     let pixel = fwidth(x);
-    let fill = 0.8 * pixel * smoothstep(0.03, 0.1, pixel);
+    let fill = 0.8 * pixel * smoothstep(0.03, 0.1, pixel) * (1.0 - smoothstep(0.35, 0.75, along));
     var out = vec4<f32>(0.0);
     for (var k = 0; k < blades; k++) {
         let r = fract(sin(f32(k) * 12.9898 + own * 4.137) * 43758.5453);
@@ -311,7 +312,7 @@ fn grass_tuft(along: f32, across: f32, code: f32) -> vec4<f32> {
         let len = mix(0.5, 0.98, r) * mix(0.62, 1.0, 1.0 - abs(way));
         let u = along / len;
         let center = way * 0.86 * pow(along, mix(0.55, 1.7, r2));
-        let half = max(select(0.07, 0.05, thatch) * pow(max(1.0 - u, 0.0), 0.6), 0.3 * pixel);
+        let half = max(select(0.07, 0.05, thatch) * pow(max(1.0 - u, 0.0), 0.6), 0.42 * pixel);
         let dx = (x - center) / max(half, 1e-4);
         if (u < 1.0 && abs(dx) < 1.0) {
             out = vec4<f32>(1.0, dx, u, r);
