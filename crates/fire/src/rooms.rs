@@ -181,6 +181,9 @@ const VENT_W: f32 = 1.5e6;
 /// Mass a burning timber surface gives off at full involvement, kg/m²·s (about 11 g/m²s
 /// under a flashed-over room's 50 kW/m²).
 const LINING_KG_M2S: f32 = 0.011;
+/// Share of a burnt board left as embers, and how long they take to burn away, s.
+const EMBER_SHARE: f32 = 0.25;
+const EMBERS_S: f32 = 3600.0;
 /// Layer temperature at which a timber ceiling catches by itself, °C.
 const LINING_CATCHES_C: f32 = 480.0;
 /// Glass cracks out of its frame, °C of the gas against it.
@@ -263,7 +266,7 @@ pub struct RoomBlaze {
 }
 
 /// One room's fire state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct RoomFire {
     pub name: String,
     pub floor_y: f64,
@@ -292,6 +295,12 @@ pub struct RoomFire {
     /// Water thrown on its walls and floor, kg ([`crate::douse`]): the lining it covers
     /// doesn't burn until the heat has boiled it off.
     pub wet_kg: f32,
+    /// Embers of burnt boards in the room, kg: a quarter of the wood burns down to glowing
+    /// char that falls and smoulders for hours ([`crate::ruin`]).
+    pub embers_kg: f32,
+    /// Its ceiling has fallen and nothing roofed is over it: a ruin open to the sky (its
+    /// smoke goes straight out).
+    pub roofless: bool,
     /// Heat released in the room and outside its openings this step, W.
     pub hrr_w: f32,
     pub ejected_w: f32,
@@ -515,6 +524,7 @@ impl RoomFires {
         for s in 0..steps {
             self.substep(dt / steps as f32, blazes, s + 1 == steps);
         }
+        crate::ruin::roofless(self);
     }
 
     fn substep(&mut self, dt: f32, blazes: &[Vec<RoomBlaze>], last: bool) {
@@ -613,6 +623,16 @@ impl RoomFires {
             let lining_kg_s = (LINING_KG_M2S * r.lining_area() * r.lining_burning)
                 .min(r.lining_left_kg / dtp.max(1e-3));
             r.lining_left_kg = (r.lining_left_kg - lining_kg_s * dtp).max(0.0);
+            // A quarter of it chars to embers, which burn away over hours (an hour's time
+            // constant: strong glow for 1 to 3 h, embers under the ash for many more).
+            r.embers_kg = (r.embers_kg + EMBER_SHARE * lining_kg_s * dtp) * (-dtp / EMBERS_S).exp();
+            if r.roofless {
+                // Open to the sky: the smoke goes straight up out of it.
+                let k = (-dtp / 4.0).exp();
+                r.layer_kg *= k;
+                r.layer_j *= k;
+                r.soot_kg *= k;
+            }
             let lining_w = lining_kg_s * WOOD_J_KG;
             if r.wet_kg > 0.0 {
                 // The water on the walls and floor boils off in the heat of the lining's own
@@ -1053,6 +1073,7 @@ pub fn step_rooms(
         Without<crate::objects::ContainedFire>,
     >,
     mut portals: Query<&mut engine_world::Portal>,
+    unroofed: Query<(), With<crate::ruin::Unroofed>>,
     mut story: MessageWriter<StoryEvent>,
 ) {
     let dt = clock.stepped;
@@ -1068,7 +1089,8 @@ pub fn step_rooms(
         .collect();
     fires.by_name.clear();
     for entry in &indoors.rooms {
-        if !entry.indoor {
+        // A room fire unroofed is still followed (it smoulders), though no longer indoor.
+        if !entry.indoor && !unroofed.contains(entry.entity) {
             continue;
         }
         let (min, max, area, perimeter) = room_bounds(&entry.to_local, &entry.boxes);
@@ -1096,6 +1118,8 @@ pub fn step_rooms(
             lining0_kg: 0.0,
             lining_burning: 0.0,
             wet_kg: 0.0,
+            embers_kg: 0.0,
+            roofless: false,
             hrr_w: 0.0,
             ejected_w: 0.0,
             flashed_over: false,
@@ -1277,7 +1301,7 @@ pub fn char_linings(
         // boards are burning through, not while only their inner face is alight (the
         // room's flame sprites show that), or the whole outside of a house would glow. Then
         // it glows as long as the room is hot, and dies down over half a minute as it cools.
-        let target = r.fierce() * r.burnt_through();
+        let target = (r.fierce() * r.burnt_through()).max(0.12 * r.smoulder() * r.down());
         let glow = b.glow + (target - b.glow) * (clock.stepped / 30.0).min(1.0);
         let next = Burning {
             fuel0_kg: r.lining0_kg,
@@ -1555,6 +1579,8 @@ mod tests {
             lining0_kg: 0.0,
             lining_burning: 0.0,
             wet_kg: 0.0,
+            embers_kg: 0.0,
+            roofless: false,
             hrr_w: 0.0,
             ejected_w: 0.0,
             flashed_over: false,

@@ -475,6 +475,22 @@ impl FireFeature {
         if let Some(rooms) = world.get_resource::<crate::rooms::RoomFires>() {
             self.room_flames(rooms, view, max_d);
         }
+        // Little flames a gust fans on a ruin's smouldering heaps.
+        if let Some(ruin) = world.get_resource::<crate::ruin::RuinFlames>() {
+            for &(at, tall, fan, seed) in &ruin.0 {
+                let rel = (at - origin).as_vec3();
+                if rel.length() as f64 > max_d || !view.frustum.intersects_sphere(rel, tall + 0.5) {
+                    continue;
+                }
+                let h = |k: i64| engine_core::math::hash01(seed as i64, k, 0, 0xFB);
+                self.scratch.push(FlameInstance {
+                    hidden: [0.0; 4],
+                    pos_height: [rel.x, rel.y, rel.z, tall],
+                    shape: [0.12 + 0.12 * h(1), fan, h(2) * 113.0, 0.0],
+                    extra: [0.0, 0.0, fan, 0.3],
+                });
+            }
+        }
         if let Some(flashes) = world.get_resource::<crate::rooms::DustFlashes>() {
             for (n, f) in flashes.0.iter().enumerate() {
                 let rel_c = (f.center - origin).as_vec3();

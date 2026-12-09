@@ -136,6 +136,16 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   gone they read as black alligator char (`char_boards`, a 2 m tile of 12 boards) whose
   cracks and board joints glow in patches while the room is fierce, flames come out through
   its outside walls, and a top room's fire comes up through the roof (2 to 5 m flames).
+  Past 70% burnt, box linings (`Shape::Cuboid`) break down (`ruin`): walls to rows of ragged
+  charred stubs, ceilings and roofs fall through board by board (floors on the ground stay),
+  and what fell lies in heaps on the floor below (lower still where that floor fell too, as
+  do the room's furniture and anything else standing on it). A quarter of the burnt wood is
+  embers (`RoomFire::embers_kg`, burning away over about an hour at the room's pace): the
+  heaps glow, breathing with the wind, give off thin grey wisps and a small flame when a
+  gust fans them, and light the ruin dull red. A room with no roof left over it becomes a
+  roofless ruin: fire sets its `Room` to not indoor (`Unroofed`), so its smoke goes straight
+  out and rain and sky reach it; `fire.reset` and loads put the roof back. Stone walls and
+  chimneys, which are no linings, stand.
   Glass breaks at 350 °C, shutters and doors burn through. Checked against McCaffrey,
   Quintiere and Harkleroad's measured room temperatures (within 20%). `Timber` beams char
   (Butler, by the heat on them) and fall; `Flour` sacks flash into fireballs. Hot smoke at

@@ -38,6 +38,7 @@ const VIEWS: &[(&str, [f64; 3], [f64; 3])] = &[
     ("upstairs", [5.3, 4.5, -2.4], [-4.0, 4.4, 2.0]),
     ("cellar", [5.4, -1.2, -2.4], [3.4, -1.4, 2.4]),
     ("back", [8.0, 3.0, 12.0], [0.0, 3.5, 0.0]),
+    ("ruin", [-10.5, 2.6, 6.5], [-1.5, 0.8, 0.0]),
 ];
 
 /// A glass pane or a shutter in a portal: gone once the fire has opened it.
@@ -351,11 +352,12 @@ fn spawn_tavern(world: &mut World, pace: f32) {
         for k in 0..6 {
             let half = 3.3 * (1.0 - (k as f64 + 0.5) / 6.0);
             let y = 5.6 + k as f64 * 0.38;
-            block(
+            lining(
                 world,
                 [x - 0.1, y, -half],
                 [x + 0.1, y + 0.38, half],
                 plaster(),
+                UPSTAIRS,
             );
         }
     }
@@ -388,6 +390,9 @@ fn spawn_tavern(world: &mut World, pace: f32) {
         plaster(),
         KITCHEN,
     );
+    // The kitchen's chimney, a stone stack against the gable: what stands when the rest is gone.
+    block(world, [6.25, -0.3, -0.65], [7.05, 8.4, 0.65], stone());
+    block(world, [6.18, 8.4, -0.72], [7.12, 8.55, 0.72], stone());
     // The footing and the cellar's walls.
     block(world, [-6.3, -0.3, -3.3], [6.3, 0.0, -3.0], stone());
     block(world, [-6.3, -0.3, 3.0], [6.3, 0.0, 3.3], stone());
@@ -426,6 +431,15 @@ fn spawn_tavern(world: &mut World, pace: f32) {
                 },
                 dark_timber(),
             ),
+            RoomLining {
+                room: UPSTAIRS.into(),
+            },
+            Charring {
+                shrink: 0.0,
+                char_secs: 60.0,
+                ..Default::default()
+            },
+            Burning::default(),
         ));
     }
 

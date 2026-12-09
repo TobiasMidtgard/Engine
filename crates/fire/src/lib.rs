@@ -14,6 +14,7 @@ pub mod objects;
 pub mod props;
 pub mod render;
 pub mod rooms;
+pub mod ruin;
 pub mod save;
 pub mod settings;
 mod shift;
@@ -138,6 +139,8 @@ impl Plugin for FirePlugin {
             .init_resource::<rooms::RoomFires>()
             .init_resource::<rooms::BoardHeat>()
             .init_resource::<rooms::DustFlashes>()
+            .init_resource::<ruin::RuinFlames>()
+            .init_resource::<ruin::RuinLights>()
             .register_component::<rooms::FireRoom>(
                 "A room (engine_world Room) that burns as a whole: lining (Timber/Plaster/Stone \
                  walls and ceiling; timber catches and burns), lining_kg_m2 (wood in them), pace \
@@ -191,7 +194,15 @@ impl Plugin for FirePlugin {
             // systems (AGENTS.md "Let systems run side by side").
             .add_systems(
                 FixedUpdate,
-                (rooms::char_linings, rooms::char_timbers, rooms::flash_flour)
+                (
+                    rooms::char_linings,
+                    rooms::char_timbers,
+                    rooms::flash_flour,
+                    ruin::break_linings,
+                    ruin::unroof,
+                    ruin::smoulder,
+                    ruin::drop_contents,
+                )
                     .after(sim::step_objects)
                     .in_set(SimSet::Environment),
             )

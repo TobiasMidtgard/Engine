@@ -42,6 +42,8 @@ pub struct RoomSave {
     pub lining_burning: f32,
     pub flashed_over: bool,
     pub alight: bool,
+    /// Embers smouldering in it, kg.
+    pub embers_kg: f32,
 }
 
 /// Something that burns, burnt, charred or fell, as saved.
@@ -169,7 +171,14 @@ fn snapshot(
     let rooms = fires
         .rooms
         .iter()
-        .filter(|r| r.layer_kg > 1e-3 || r.alight || r.lining_burning > 0.0 || r.flashed_over)
+        .filter(|r| {
+            r.layer_kg > 1e-3
+                || r.alight
+                || r.lining_burning > 0.0
+                || r.flashed_over
+                || r.embers_kg > 1e-3
+                || r.used() > 0.0
+        })
         .map(|r| RoomSave {
             name: r.name.clone(),
             layer_kg: r.layer_kg,
@@ -181,6 +190,7 @@ fn snapshot(
             lining_burning: r.lining_burning,
             flashed_over: r.flashed_over,
             alight: r.alight,
+            embers_kg: r.embers_kg,
         })
         .collect();
     let things = things
@@ -267,6 +277,8 @@ fn reset(
         r.heated_s = 0.0;
         r.lining_left_kg = f32::NAN;
         r.lining_burning = 0.0;
+        r.embers_kg = 0.0;
+        r.roofless = false;
         r.hrr_w = 0.0;
         r.ejected_w = 0.0;
         r.flashed_over = false;
@@ -337,6 +349,7 @@ fn apply(
         r.lining_burning = s.lining_burning;
         r.flashed_over = s.flashed_over;
         r.alight = s.alight;
+        r.embers_kg = s.embers_kg;
     }
     let by_key: HashMap<&str, &ThingSave> =
         save.things.iter().map(|t| (t.key.as_str(), t)).collect();
