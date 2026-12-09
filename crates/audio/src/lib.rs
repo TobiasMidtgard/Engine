@@ -50,6 +50,7 @@ pub use mixer::{Bus, Clock, Meters, Sound, Spatial, VoiceId};
 pub use music::{MusicLibrary, MusicOverride, MusicState, MusicZone};
 pub use samples::{FootstepSamples, RecordedSteps};
 pub use speech::VoiceLibrary;
+pub use systems::MIN_STEP_GAP_S;
 
 use mixer::{Command, Mixer, MixerEvent, MixerSettings, Play};
 use output::Backend;

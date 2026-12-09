@@ -9,8 +9,8 @@ use engine_render::Camera;
 use engine_world::animation::AnimationParams;
 use engine_world::physics::{Collider, ContactEvent, ContactPhase, PhysicsQueries, QueryFilter};
 use engine_world::{
-    AttackEvent, AttackKind, Env, GroundContact, GroundWear, PrecipitationKind, ProjectileTrace,
-    SurfaceCell, WorldImpulse,
+    AttackEvent, AttackKind, ContactKind, Env, GroundContact, GroundWear, PrecipitationKind,
+    ProjectileTrace, SurfaceCell, WorldImpulse,
 };
 
 use crate::ambience::{RainSound, WindSound};
@@ -181,6 +181,34 @@ fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
 /// Most footsteps started per frame (a stampede still sounds like one).
 const MAX_STEPS_PER_FRAME: usize = 24;
 
+/// A walker's foot doesn't come down again this soon after the last (a sprint is about four
+/// steps a second), s: a second step from the same walker closer than this is the same step
+/// told twice (two modules each stepping the one body) and is not heard again. Both feet of a
+/// landing come in the same frame and are both heard.
+pub const MIN_STEP_GAP_S: f64 = 0.15;
+
+/// When each walker's last footstep was heard (world s), to drop the same step told twice.
+#[derive(Default)]
+pub(crate) struct LastSteps {
+    at: HashMap<Entity, f64>,
+}
+
+impl LastSteps {
+    /// Whether a foot of `walker` coming down at `now` is a new step (and note it if so).
+    pub(crate) fn fresh(&mut self, walker: Entity, now: f64) -> bool {
+        match self.at.get(&walker) {
+            Some(&t) if now > t && now - t < MIN_STEP_GAP_S => false,
+            _ => {
+                self.at.insert(walker, now);
+                if self.at.len() > 512 {
+                    self.at.retain(|_, t| now - *t < 2.0);
+                }
+                true
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn play_footsteps(
     mut contacts: MessageReader<GroundContact>,
@@ -193,6 +221,8 @@ pub(crate) fn play_footsteps(
     animated: Query<&AnimationParams>,
     switches: Query<&RecordedSteps>,
     wear: Option<Res<GroundWear>>,
+    time: Res<Time>,
+    mut last: Local<LastSteps>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     if !audio.is_running() {
@@ -200,9 +230,16 @@ pub(crate) fn play_footsteps(
         return;
     }
     let max = settings.footstep_distance_m;
+    let now = time.elapsed_secs_f64();
     let mut played = 0;
     for c in contacts.read() {
         if played >= MAX_STEPS_PER_FRAME || c.position.distance(audio.listener) > max as f64 {
+            continue;
+        }
+        if c.kind == ContactKind::Foot
+            && let Some(walker) = c.entity
+            && !last.fresh(walker, now)
+        {
             continue;
         }
         let id = c
@@ -970,5 +1007,27 @@ pub(crate) fn occlusion(
         if (amount - last).abs() > 0.02 {
             audio.send(Command::SetOcclusion { id, amount });
         }
+    }
+}
+
+#[cfg(test)]
+mod step_tests {
+    use super::*;
+
+    /// The same step told twice (two modules each stepping one body) is heard once; the next
+    /// real step, both feet of a landing, and another walker's step are all heard.
+    #[test]
+    fn the_same_step_told_twice_is_heard_once() {
+        let mut last = LastSteps::default();
+        let a = Entity::from_raw_u32(1).unwrap();
+        let b = Entity::from_raw_u32(2).unwrap();
+        assert!(last.fresh(a, 10.0));
+        assert!(last.fresh(a, 10.0), "both feet of a landing, same frame");
+        assert!(!last.fresh(a, 10.05), "a flam 50 ms later");
+        assert!(last.fresh(b, 10.05), "someone else");
+        // A sprint's next step (about 0.26 s) is heard, and so is the one after it.
+        assert!(last.fresh(a, 10.26));
+        assert!(!last.fresh(a, 10.33));
+        assert!(last.fresh(a, 10.52));
     }
 }

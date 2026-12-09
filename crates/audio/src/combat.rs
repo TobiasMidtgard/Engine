@@ -1024,12 +1024,19 @@ impl GearSound {
             let count = (4.0 + 10.0 * pace * mail) as usize;
             inner.rings(count, 0.12 + 0.05 * pace, 0.05 * mail * pace.sqrt());
         }
-        if scabbard && inner.rng.chance(0.5 * pace.min(1.0)) {
-            // Leather and wood knocking a thigh.
-            let f = inner.band(700.0, 1.2);
-            inner.burst(0.03, 0.002, 0.03, f, 0.12 * pace.sqrt());
-            let hilt = inner.rng.range(2_800.0, 3_600.0);
-            inner.mode(hilt, 0.06, 0.02, 0.03);
+        // A scabbard swings and knocks the thigh now and then, not on every other step: a
+        // tick at the walker's hip that keeps time with the feet soon grates (Tobias, 12-09).
+        if scabbard && inner.rng.chance(0.22 * pace.min(1.0)) {
+            // Leather and wood knocking a thigh: soft and low, never twice alike.
+            let hz = inner.rng.range(380.0, 640.0);
+            let f = inner.band(hz, 0.9);
+            let at = inner.rng.range(0.02, 0.09);
+            inner.burst(at, 0.004, 0.04, f, 0.07 * pace.sqrt());
+            // Seldom the chape or the hilt taps metal.
+            if inner.rng.chance(0.2) {
+                let hilt = inner.rng.range(2_300.0, 3_900.0);
+                inner.mode(hilt, 0.04, 0.008, at + 0.004);
+            }
         }
         inner.len = inner.len.max((0.05 * fs) as u32);
         Self { inner }
@@ -1512,6 +1519,30 @@ mod tests {
         assert!(peak(&swing) > 0.02 && peak(&swing) < peak(&hit));
         let gear = render(&mut GearSound::new(FS, 0.9, true, 1.0, 2), 1.0);
         assert!(peak(&gear) > 0.002 && peak(&gear) < 0.5 * peak(&hit));
+    }
+
+    /// A sword at the hip knocks on about one step in five of a walk, never alike, and taps
+    /// metal seldom: not a tick on every other step (Tobias, 12-09: "very annoying").
+    #[test]
+    fn a_scabbard_knocks_now_and_then_not_every_other_step() {
+        let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let steps = 400;
+        let mut knocks = Vec::new();
+        for seed in 0..steps {
+            let x = render(&mut GearSound::new(FS, 0.0, true, 1.0, seed), 0.5);
+            if peak(&x) > 1e-4 {
+                knocks.push(x);
+            }
+        }
+        let share = knocks.len() as f32 / steps as f32;
+        assert!((0.12..0.32).contains(&share), "{share}");
+        // Bright metal (above 2 kHz) in few of them.
+        let metal = knocks.iter().filter(|x| bright(x, 2_000.0) > 0.5).count();
+        assert!(metal * 3 < knocks.len(), "{metal} of {}", knocks.len());
+        // No two alike in loudness.
+        let mut levels: Vec<f32> = knocks.iter().map(|x| rms(x)).collect();
+        levels.sort_by(f32::total_cmp);
+        assert!(levels[levels.len() - 1] > levels[0] * 1.3);
     }
 }
 #[cfg(test)]
