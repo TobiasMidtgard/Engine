@@ -90,6 +90,11 @@ const STILL_TURN: f32 = 0.999_986;
 /// it loses, how much more it moves as one (cohesion, and the friction inside a lock, as
 /// factors on top of 1), and the friction it adds on what it lies on.
 const WET_LIMP: f32 = 0.5;
+/// How much of its waves the weight of the water pulls out of soaked hair where it hangs: its
+/// grown segments lean this far toward the lock's general run ([`WET_RUN`] points to either
+/// side), and it hangs that much longer. (Soaked, wavy hair hung in the same waves as dry.)
+const WET_STRAIGHTENS: f32 = 0.7;
+const WET_RUN: usize = 3;
 const WET_HEAVY: f32 = 0.6;
 const WET_FLAT: f32 = 0.7;
 const WET_GATHERS: f32 = 2.0;
@@ -2217,6 +2222,17 @@ impl Step<'_> {
             k.wet = wet;
             k.edge = rest[i] - rest[i - 1];
             k.dir = k.edge.try_normalize().unwrap_or(Vec3A::ZERO);
+            // (Soaked, the segment is grown along the lock's run more than along its waves.)
+            let straight = WET_STRAIGHTENS * wet * smoothstep(0.1, 0.3, v[i].t);
+            if straight > 0.0
+                && let Some(run) = (rest[(i + WET_RUN).min(n - 1)]
+                    - rest[(i - 1).saturating_sub(WET_RUN)])
+                .try_normalize()
+                && let Some(dir) = k.dir.lerp(run, straight).try_normalize()
+            {
+                k.edge = dir * k.edge.length();
+                k.dir = dir;
+            }
             let pw = v[i].pin.clamp(0.0, 1.0);
             if pw > 0.001 {
                 k.pin = (1.0 - (1.0 - (pw * 0.92).min(0.96)).powf(h * 60.0)).clamp(0.0, 0.85);
@@ -2236,6 +2252,13 @@ impl Step<'_> {
                 let skip = skip + 1;
                 if i >= skip && i + skip < n {
                     *chord = rest[i + skip].distance(rest[i - skip]);
+                    // (And as far end to end as its straighter segments reach.)
+                    if straight > 0.0 {
+                        let along: f32 = (i - skip..i + skip)
+                            .map(|j| rest[j + 1].distance(rest[j]))
+                            .sum();
+                        *chord += (along - *chord) * straight;
+                    }
                 }
             }
             k.damp = (-(cfg.damping * v[i].damping.max(0.1) * 60.0 + self.settle) * h).exp();
@@ -3417,6 +3440,55 @@ mod tests {
         // a second.)
         assert!(furthest < -4.0, "swung {furthest} degrees past plumb");
         assert!(stalled < 6, "stood off plumb for {stalled} frames");
+    }
+
+    #[test]
+    fn soaked_wavy_hair_hangs_straighter_and_longer_than_dry() {
+        // One wavy lock clear of the body: 2 cm segments swinging 1.2 cm to either side,
+        // a wave every 8 cm.
+        let points = 24;
+        let root = Vec3::new(0.5, 0.5, 0.0);
+        let hung = |wet: f32| {
+            let (mut sim, mut tress) = grown(1, points, |_, k| {
+                let side = 0.012 * (k as f32 * std::f32::consts::FRAC_PI_2).sin();
+                let down: f32 = (1..=k)
+                    .map(|j| {
+                        let step = 0.012
+                            * ((j as f32 * std::f32::consts::FRAC_PI_2).sin()
+                                - ((j - 1) as f32 * std::f32::consts::FRAC_PI_2).sin());
+                        (0.02f32 * 0.02 - step * step).sqrt()
+                    })
+                    .sum();
+                root + Vec3::new(side, -down, 0.0)
+            });
+            tress.wet = vec![wet; points];
+            for _ in 0..300 {
+                tress.step(&mut sim, 1.0 / 60.0);
+                sim.params.time += 1.0 / 60.0;
+            }
+            let tip = sim.pos[points - 1];
+            // How far its lower half strays to either side of the line from root to tip.
+            let line = (tip - root).normalize();
+            let waves = (points / 2..points)
+                .map(|k| {
+                    let d = sim.pos[k] - root;
+                    (d - line * d.dot(line)).length()
+                })
+                .sum::<f32>()
+                / (points - points / 2) as f32;
+            (root.y - tip.y, waves)
+        };
+        let (dry_reach, dry_waves) = hung(0.0);
+        let (wet_reach, wet_waves) = hung(1.0);
+        assert!(dry_waves > 0.004, "dry hair lost its waves: {dry_waves}");
+        assert!(
+            wet_waves < 0.6 * dry_waves,
+            "soaked waves {wet_waves} m against {dry_waves} dry"
+        );
+        assert!(
+            wet_reach > dry_reach + 0.015,
+            "soaked hangs {wet_reach} m, dry {dry_reach}"
+        );
     }
 
     /// One lock of `points` hanging clear of the head, let go from thirty degrees with
