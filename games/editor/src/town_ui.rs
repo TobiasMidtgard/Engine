@@ -286,14 +286,6 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
     if let Some(id) = out_id {
         town::move_out(world, editor, b, &id);
     }
-    if !residents.is_empty()
-        && ui
-            .button("Hand out beds, chairs and work places")
-            .on_hover_text("A free bed to each who has none, the free chairs and the hearth to the household, a free work spot to each whose day needs one")
-            .clicked()
-    {
-        town::furnish(world, editor, b);
-    }
     let mut chosen = None;
     ui.horizontal(|ui| {
         let tool = &mut editor.build;
@@ -363,6 +355,25 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
         town::hire(world, editor, Some(b), &id, &room.name);
         editor.build.hire.clear();
     }
+    if !residents.is_empty() || !workers.is_empty() {
+        let text = if residents.is_empty() {
+            "Hand out work places"
+        } else {
+            "Hand out beds, chairs and work places"
+        };
+        if ui
+            .button(text)
+            .on_hover_text(
+                "A free bed to each who lives here and has none, the free chairs and the hearth \
+                 to the household, a free work spot to each whose day needs one; then, hour by \
+                 hour, a free spot to whoever still waits for one (or to whoever holds the one \
+                 they need)",
+            )
+            .clicked()
+        {
+            town::furnish(world, editor, b);
+        }
+    }
     let waiting = town::drafts_waiting(world);
     if waiting > 0 {
         ui.label(
@@ -427,6 +438,10 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
         });
     if let Some((e, o)) = give {
         town::give(world, editor, e, &o);
+    }
+    if !here.is_empty() {
+        let mine: Vec<town::SpotAt> = here.iter().map(|s| (*s).clone()).collect();
+        who_where(ui, world, editor, &people, &mine);
     }
     ui.separator();
     ui.label(egui::RichText::new("Checks").strong())
@@ -559,4 +574,195 @@ pub fn labels(painter: &egui::Painter, world: &mut World, editor: &Editor, view:
         pill(painter, screen, text, color, true);
     }
     let _ = UseSpot::default;
+}
+
+/// The building's day as the game seats people: a row for each spot, a bar for each person who
+/// holds it (their colour, their name), and a red row for each who waits.
+fn who_where(
+    ui: &mut egui::Ui,
+    world: &World,
+    editor: &mut Editor,
+    people: &[Person],
+    spots: &[town::SpotAt],
+) {
+    use crate::town_days::{self as days, PER_HOUR, QUARTERS};
+    use engine_npc::trades::{MARKET_DAY, REST_DAY};
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Who's where").strong())
+            .on_hover_text(
+                "Everyone's day (their record's, or their trade's) run over these spots by the \
+                 NPC module's rules: beds and work places only their own or their household's, \
+                 one person to a spot",
+            );
+        let day = &mut editor.build.chart_day;
+        for (d, name) in [
+            (0u64, "Working day"),
+            (MARKET_DAY as u64, "Market day"),
+            (REST_DAY as u64, "Rest day"),
+        ] {
+            ui.selectable_value(day, d, name);
+        }
+    });
+    let day = days::day(people, spots, editor.build.chart_day);
+    // Rows: spots someone holds that day, then each person who waits.
+    let used: Vec<usize> = (0..spots.len())
+        .filter(|&i| day.quarters.iter().flatten().any(|h| h.spot == Some(i)))
+        .collect();
+    let waiting: Vec<usize> = {
+        let mut w: Vec<usize> = day
+            .quarters
+            .iter()
+            .flatten()
+            .filter(|h| h.spot.is_none())
+            .map(|h| h.person)
+            .collect();
+        w.sort();
+        w.dedup();
+        w
+    };
+    if used.is_empty() && waiting.is_empty() {
+        ui.label(theme::dim(
+            "Nobody's day brings them to these spots yet: give them a home or work here.",
+        ));
+        return;
+    }
+    let label_w = 150.0;
+    let row_h = 17.0;
+    let rows = used.len() + waiting.len();
+    let width = ui.available_width().max(260.0);
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, row_h * (rows as f32 + 1.0) + 4.0),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    let x0 = rect.left() + label_w;
+    let bar_w = rect.width() - label_w - 4.0;
+    let x_of = |q: f32| x0 + bar_w * q / QUARTERS as f32;
+    let font = egui::FontId::proportional(11.0);
+    for hour in (0..=24).step_by(3) {
+        let x = x_of((hour * PER_HOUR) as f32);
+        painter.line_segment(
+            [
+                egui::pos2(x, rect.top() + row_h),
+                egui::pos2(x, rect.bottom()),
+            ],
+            egui::Stroke::new(1.0, egui::Color32::from_gray(58)),
+        );
+        painter.text(
+            egui::pos2(x, rect.top() + 2.0),
+            egui::Align2::CENTER_TOP,
+            format!("{hour}"),
+            font.clone(),
+            theme::TEXT_DIM,
+        );
+    }
+    let color_of = |pi: usize| person_color(&people[pi].id);
+    let mut hover: Option<String> = None;
+    let pointer = response.hover_pos();
+    let row_top = |r: usize| rect.top() + row_h * (r as f32 + 1.0);
+    // Runs of quarters: (row, person, from, to).
+    let mut runs: Vec<(usize, usize, usize, usize, bool)> = Vec::new();
+    for (q, holds) in day.quarters.iter().enumerate() {
+        for h in holds {
+            let (row, waits) = match h.spot {
+                Some(s) => match used.iter().position(|&u| u == s) {
+                    Some(r) => (r, false),
+                    None => continue,
+                },
+                None => match waiting.iter().position(|&w| w == h.person) {
+                    Some(r) => (used.len() + r, true),
+                    None => continue,
+                },
+            };
+            match runs
+                .iter_mut()
+                .find(|r| r.0 == row && r.1 == h.person && r.3 == q)
+            {
+                Some(r) => r.3 = q + 1,
+                None => runs.push((row, h.person, q, q + 1, waits)),
+            }
+        }
+    }
+    let labels = painter.with_clip_rect(egui::Rect::from_min_max(
+        rect.left_top(),
+        egui::pos2(x0 - 4.0, rect.bottom()),
+    ));
+    for (r, &s) in used.iter().enumerate() {
+        let y = row_top(r);
+        let owner = owner_label(&spots[s].spot.owner, people);
+        labels.text(
+            egui::pos2(rect.left(), y + row_h * 0.5),
+            egui::Align2::LEFT_CENTER,
+            format!(
+                "{} {} · {}",
+                town::kind_icon(&spots[s].spot.kind),
+                crate::scene_ops::label(world, spots[s].entity),
+                owner
+            ),
+            font.clone(),
+            theme::TEXT,
+        );
+    }
+    for (r, &p) in waiting.iter().enumerate() {
+        let y = row_top(used.len() + r);
+        labels.text(
+            egui::pos2(rect.left(), y + row_h * 0.5),
+            egui::Align2::LEFT_CENTER,
+            format!("⚠ {} waits", people[p].name),
+            font.clone(),
+            theme::WARN,
+        );
+    }
+    for &(row, pi, from, to, waits) in &runs {
+        let y = row_top(row);
+        let bar = egui::Rect::from_min_max(
+            egui::pos2(x_of(from as f32), y + 2.0),
+            egui::pos2(x_of(to as f32), y + row_h - 2.0),
+        );
+        let fill = if waits {
+            egui::Color32::from_rgb(0xc8, 0x4b, 0x3c)
+        } else {
+            color_of(pi)
+        };
+        painter.rect_filled(bar, 3.0, fill);
+        let name = people[pi].name.split(' ').next().unwrap_or_default();
+        let galley = painter.layout_no_wrap(name.to_string(), font.clone(), egui::Color32::BLACK);
+        if galley.size().x + 6.0 < bar.width() {
+            painter.galley(
+                egui::pos2(bar.left() + 3.0, bar.center().y - galley.size().y * 0.5),
+                galley,
+                egui::Color32::BLACK,
+            );
+        }
+        if pointer.is_some_and(|p| bar.contains(p)) {
+            let what = day.quarters[from]
+                .iter()
+                .find(|h| h.person == pi)
+                .map_or(String::new(), |h| days::activity_name(h.activity));
+            hover = Some(format!(
+                "{} · {what} · {}{}",
+                people[pi].name,
+                days::span(from, to),
+                if waits {
+                    " · waiting: every spot they may use is held"
+                } else {
+                    ""
+                }
+            ));
+        }
+    }
+    if let Some(text) = hover {
+        response.on_hover_text(text);
+    }
+}
+
+/// A steady colour for a person, from their id.
+fn person_color(id: &str) -> egui::Color32 {
+    let mut h: u32 = 0x811c9dc5;
+    for b in id.bytes() {
+        h = (h ^ b as u32).wrapping_mul(0x0100_0193);
+    }
+    let hue = (h % 360) as f32 / 360.0;
+    egui::ecolor::Hsva::new(hue, 0.45, 0.85, 1.0).into()
 }

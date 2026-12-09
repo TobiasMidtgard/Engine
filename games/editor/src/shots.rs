@@ -5039,6 +5039,121 @@ pub fn town_roofs(dir: impl Into<PathBuf>) -> ShotScript {
 /// name); one press renames it. The market square is the same for market day. Then the
 /// innkeeper and her boy, records with a home and a role but no day, show the day their
 /// trade gives them.
+/// Round 53: who waits for a spot, hour by hour. The Gilded Goose furnished the way the
+/// hand-out did before (beds to each, chairs and the hearth to the household): the innkeeper
+/// and her mother both work at the one hearth. Then the hand-out that seats everyone, and a
+/// market whose stallholders get a stall each.
+pub fn town_crowd(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::kit::Style::Timber;
+    use serde_json::json;
+    let v = DVec3::new;
+    let steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            editor.icons = false;
+            real_records_stage(
+                world,
+                &[(
+                    "goose_people.json",
+                    json!({"kind": "person", "records": [
+                        {"id": "hedda", "name": "Hedda Crane", "role": "Innkeeper",
+                         "home": "westend.inn", "work": "westend.inn",
+                         "household": "household.crane"},
+                        {"id": "tam_crane", "name": "Tam Crane", "role": "Innkeeper's boy",
+                         "home": "westend.inn", "household": "household.crane"},
+                        {"id": "nell_crane", "name": "Nell Crane", "role": "Innkeeper's mother",
+                         "home": "westend.inn", "household": "household.crane"},
+                    ]}),
+                )],
+            );
+            world.resource_mut::<crate::ui::EditorDock>().0 =
+                egui_dock::DockState::new(vec![Tab::Viewport]);
+            meadow(world, editor);
+            editor.tool = Tool::Build;
+            gilded_goose(world, editor);
+            if let Some(b) = building_named(world, "westend.goose") {
+                crate::town::rename_room(world, editor, b, "westend.inn");
+                crate::town::roof_building(world, editor, b);
+                beds_and_chairs_only(world, editor, b, "household.crane");
+                editor.build.building = Some(b);
+            }
+            for x in [2.0, 6.0, 10.0] {
+                for z in [-6.0, -10.0] {
+                    put(world, editor, "paving", Timber, 0, None, v(x, 0.0, z));
+                }
+            }
+            for x in [3.0, 6.4, 9.8] {
+                put(world, editor, "stall", Timber, 2, None, v(x, 0.08, -7.0));
+            }
+            put(world, editor, "well", Timber, 0, None, v(6.0, 0.08, -10.5));
+            if let Some(b) = building_named(world, "westend.square_1") {
+                crate::town::rename_room(world, editor, b, "market");
+            }
+            editor.build.piece = "lamp";
+            editor.build.building = building_named(world, "westend.inn");
+        })),
+        Step::Camera(v(-8.0, 9.0, -16.0), v(6.0, 2.0, 1.0)),
+        Step::Wait(45),
+        Step::Shot("294_before_two_work_at_one_hearth"),
+        Step::Do(Box::new(|world, editor| {
+            if let Some(b) = building_named(world, "westend.inn") {
+                crate::town::furnish(world, editor, b);
+                editor.build.building = Some(b);
+            }
+        })),
+        Step::Wait(40),
+        Step::Shot("295_hand_out_the_counter_goes_to_hedda"),
+        Step::Do(Box::new(|world, editor| {
+            editor.build.building = building_named(world, "market");
+        })),
+        Step::Camera(v(-4.0, 8.0, -20.0), v(6.0, 0.5, -8.0)),
+        Step::Wait(40),
+        Step::Shot("296_before_the_stalls_are_anyones"),
+        Step::Do(Box::new(|world, editor| {
+            if let Some(b) = building_named(world, "market") {
+                crate::town::furnish(world, editor, b);
+                editor.build.building = Some(b);
+            }
+        })),
+        Step::Wait(40),
+        Step::Shot("297_hand_out_a_stall_for_each_stallholder"),
+        Step::Do(Box::new(|_, editor| {
+            editor.build.chart_day = engine_npc::trades::MARKET_DAY as u64;
+        })),
+        Step::Wait(30),
+        Step::Shot("298_market_day_at_the_market"),
+    ];
+    ShotScript::new(dir, steps)
+}
+
+/// What "Hand out" did before round 53: a bed to each who lives in `b`, its chairs and hearth
+/// to the household. Work places stay as they are.
+fn beds_and_chairs_only(world: &mut World, editor: &mut Editor, b: Entity, household: &str) {
+    use engine::world::SpotKind;
+    let Some(room) = world.get::<engine::world::Room>(b).map(|r| r.name.clone()) else {
+        return;
+    };
+    let residents: Vec<String> = crate::town::people(world)
+        .iter()
+        .filter(|p| crate::town::in_room(&p.home, &room))
+        .map(|p| p.npc())
+        .collect();
+    let here: Vec<crate::town::SpotAt> = crate::town::spots(world)
+        .into_iter()
+        .filter(|s| s.building == Some(b))
+        .collect();
+    let mut beds = here.iter().filter(|s| s.spot.kind == SpotKind::Bed);
+    for r in &residents {
+        if let Some(bed) = beds.next() {
+            crate::town::give(world, editor, bed.entity, r);
+        }
+    }
+    for s in &here {
+        if matches!(s.spot.kind, SpotKind::Chair | SpotKind::Hearth) {
+            crate::town::give(world, editor, s.entity, household);
+        }
+    }
+}
+
 pub fn town_names(dir: impl Into<PathBuf>) -> ShotScript {
     use crate::kit::Style::Timber;
     use crate::records_ui::{Act, View};

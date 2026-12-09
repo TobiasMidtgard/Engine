@@ -89,6 +89,7 @@ mod story;
 mod theme;
 mod thumbs;
 mod town;
+mod town_days;
 mod town_file;
 mod town_lines;
 mod town_ui;
@@ -225,6 +226,7 @@ fn main() {
             Some("town_roads") => shots::town_roads(dir),
             Some("town_roofs") => shots::town_roofs(dir),
             Some("town_names") => shots::town_names(dir),
+            Some("town_crowd") => shots::town_crowd(dir),
             Some("play_stop") => shots::play_stop(dir),
             Some("play") => shots::play_in_editor(dir),
             Some("scripts") => scripts::shots(dir),

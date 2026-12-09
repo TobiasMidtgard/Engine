@@ -61,6 +61,8 @@ pub struct BuildTool {
     pub example: bool,
     /// The water bodies the water module was last shown in edit mode (a hash).
     pub(crate) water_seen: u64,
+    /// The weekday the building panel's "Who's where" chart shows.
+    pub chart_day: u64,
 }
 
 impl Default for BuildTool {
@@ -83,6 +85,7 @@ impl Default for BuildTool {
             lines: Default::default(),
             example: false,
             water_seen: 0,
+            chart_day: 0,
         }
     }
 }
@@ -868,6 +871,10 @@ pub struct Person {
     pub work_blocks: Vec<WorkBlock>,
     /// Rooms the day sends them to sleep in.
     pub sleeps_in: Vec<String>,
+    /// Their day as the game runs it: the record's, or the one their trade gives them.
+    pub schedule: Option<engine_npc::days::Schedule>,
+    /// The day is their trade's ("innkeeper"), not one written in the record.
+    pub trade: Option<String>,
 }
 
 impl Person {
@@ -902,8 +909,36 @@ fn person(id: &str, data: &Map<String, Value>) -> Person {
         work: str_field(data, "work"),
         ..Default::default()
     };
-    let blocks = data
-        .get("day")
+    // The record's day, or the one the game makes from their trade (people_ui::trade_day).
+    let day = match data.get("day") {
+        Some(d) => Some(d.clone()),
+        None => crate::people_ui::trade_day(data).map(|(d, trade)| {
+            p.trade = Some(trade);
+            d
+        }),
+    };
+    p.schedule = day
+        .as_ref()
+        .and_then(|d| serde_json::from_value::<engine_npc::days::Schedule>(d.clone()).ok());
+    if let Some(schedule) = &p.schedule {
+        use engine_npc::days::Activity;
+        for b in &schedule.blocks {
+            match b.activity {
+                Activity::Work => p.work_blocks.push(WorkBlock {
+                    kinds: b.kinds().iter().map(kind_name).collect(),
+                    from: b.from,
+                    to: b.to,
+                    room: b.room.clone(),
+                }),
+                Activity::Sleep if !b.room.is_empty() => p.sleeps_in.push(b.room.clone()),
+                _ => {}
+            }
+        }
+        return p;
+    }
+    // A day the NPC module can't read: what can be made out of it.
+    let blocks = day
+        .as_ref()
         .and_then(|d| d.get("blocks"))
         .and_then(Value::as_array)
         .cloned()
@@ -1382,6 +1417,11 @@ pub fn checks(world: &mut World, b: Entity, people: &[Person]) -> Vec<Check> {
             }
         }
     }
+    // Hour by hour, as the game seats them: who waits because others hold the spot.
+    let mine: Vec<SpotAt> = here.iter().map(|s| (*s).clone()).collect();
+    for (ok, text) in crate::town_days::check_lines(people, &mine) {
+        out.push(check(ok, text));
+    }
     let worked = residents
         .iter()
         .chain(workers.iter())
@@ -1498,34 +1538,40 @@ pub fn move_in(world: &mut World, editor: &mut Editor, b: Entity, id: &str) {
     );
 }
 
-/// Hand out what the people who live here need: a free bed to each who has none, free chairs
-/// and the hearth to the household, and a free spot of each kind their day works at (in the
-/// building, or outside any building) to each who has none open those hours. One undo step.
+/// Hand out what the people who live and work here need: a free bed to each who lives here
+/// and has none, free chairs and the hearth to the household, and a free spot of each kind their
+/// day works at (in the building, or outside any building) to each who has none open those
+/// hours. Then, hour by hour as the game seats them (town_days), whoever still waits for a bed
+/// or a work place gets a free one of their own, or whoever holds the spot they need moves to a
+/// free one of theirs. One undo step.
 pub fn furnish(world: &mut World, editor: &mut Editor, b: Entity) {
     let Some(room) = world.get::<Room>(b).map(|r| r.name.clone()) else {
         return;
     };
     let everyone = people(world);
     let residents: Vec<Person> = everyone
-        .into_iter()
+        .iter()
         .filter(|p| in_room(&p.home, &room))
+        .cloned()
         .collect();
-    let Some(household) = household(world, b).or_else(|| {
+    let workers: Vec<Person> = everyone
+        .iter()
+        .filter(|p| in_room(&p.work, &room) && !in_room(&p.home, &room))
+        .cloned()
+        .collect();
+    let household = household(world, b).or_else(|| {
         residents
             .iter()
             .find(|p| !p.household.is_empty())
             .map(|p| p.household.clone())
-    }) else {
-        return;
-    };
+    });
     let mut all = spots(world);
     let mut commands = Vec::new();
-    commands.extend(set_building(world, b, |x| {
-        if x.household.is_empty() {
-            x.household = household.clone();
-        }
-    }));
-    let mut set = |world: &mut World, all: &mut Vec<SpotAt>, i: usize, spot: UseSpot| {
+    let put = |world: &mut World,
+               all: &mut Vec<SpotAt>,
+               commands: &mut Vec<Command>,
+               i: usize,
+               spot: UseSpot| {
         commands.extend(set_component(
             world,
             all[i].entity,
@@ -1534,36 +1580,43 @@ pub fn furnish(world: &mut World, editor: &mut Editor, b: Entity) {
         ));
         all[i].spot = spot;
     };
-    for r in &residents {
-        let has_bed = all.iter().any(|s| {
-            s.building == Some(b) && s.spot.kind == SpotKind::Bed && s.spot.owner == r.npc()
-        });
-        if !has_bed
-            && let Some(i) = all.iter().position(|s| {
-                s.building == Some(b) && s.spot.kind == SpotKind::Bed && s.spot.owner.is_empty()
-            })
-        {
-            let spot = UseSpot {
-                owner: r.npc(),
-                ..all[i].spot.clone()
-            };
-            set(world, &mut all, i, spot);
+    if let Some(household) = household.as_ref().filter(|_| !residents.is_empty()) {
+        commands.extend(set_building(world, b, |x| {
+            if x.household.is_empty() {
+                x.household = household.clone();
+            }
+        }));
+        for r in &residents {
+            let has_bed = all.iter().any(|s| {
+                s.building == Some(b) && s.spot.kind == SpotKind::Bed && s.spot.owner == r.npc()
+            });
+            if !has_bed
+                && let Some(i) = all.iter().position(|s| {
+                    s.building == Some(b) && s.spot.kind == SpotKind::Bed && s.spot.owner.is_empty()
+                })
+            {
+                let spot = UseSpot {
+                    owner: r.npc(),
+                    ..all[i].spot.clone()
+                };
+                put(world, &mut all, &mut commands, i, spot);
+            }
+        }
+        for i in 0..all.len() {
+            let s = &all[i];
+            if s.building == Some(b)
+                && matches!(s.spot.kind, SpotKind::Chair | SpotKind::Hearth)
+                && s.spot.owner.is_empty()
+            {
+                let spot = UseSpot {
+                    owner: household.clone(),
+                    ..s.spot.clone()
+                };
+                put(world, &mut all, &mut commands, i, spot);
+            }
         }
     }
-    for i in 0..all.len() {
-        let s = &all[i];
-        if s.building == Some(b)
-            && matches!(s.spot.kind, SpotKind::Chair | SpotKind::Hearth)
-            && s.spot.owner.is_empty()
-        {
-            let spot = UseSpot {
-                owner: household.clone(),
-                ..s.spot.clone()
-            };
-            set(world, &mut all, i, spot);
-        }
-    }
-    // Work spots: kinds several people here work at go to the household.
+    // Work spots: kinds several people who live here work at go to the household.
     let needs = |kind: &str| {
         residents
             .iter()
@@ -1574,8 +1627,16 @@ pub fn furnish(world: &mut World, editor: &mut Editor, b: Entity) {
             })
             .count()
     };
-    for r in &residents {
+    for (r, lives_here) in residents
+        .iter()
+        .map(|r| (r, true))
+        .chain(workers.iter().map(|w| (w, false)))
+    {
         for w in &r.work_blocks {
+            // Only the blocks for this place (a worker's day may name other rooms too).
+            if !w.room.is_empty() && !in_room(&room, &w.room) && !in_room(&w.room, &room) {
+                continue;
+            }
             if all.iter().any(|s| w.served_by(r, &s.spot)) {
                 continue;
             }
@@ -1589,26 +1650,113 @@ pub fn furnish(world: &mut World, editor: &mut Editor, b: Entity) {
                     hours: widen(all[i].spot.hours, w.from, w.to),
                     ..all[i].spot.clone()
                 };
-                set(world, &mut all, i, spot);
+                put(world, &mut all, &mut commands, i, spot);
                 continue;
             }
             if let Some(i) = all
                 .iter()
                 .position(|s| usable(s) && s.spot.owner.is_empty())
             {
-                let shared = needs(&kind_name(&all[i].spot.kind)) > 1;
+                let shared = lives_here && needs(&kind_name(&all[i].spot.kind)) > 1;
+                let owner = match &household {
+                    Some(h) if shared => h.clone(),
+                    _ => r.npc(),
+                };
                 let spot = UseSpot {
-                    owner: if shared { household.clone() } else { r.npc() },
+                    owner,
                     hours: widen(all[i].spot.hours, w.from, w.to),
                     ..all[i].spot.clone()
                 };
-                set(world, &mut all, i, spot);
+                put(world, &mut all, &mut commands, i, spot);
             }
         }
     }
+    // Hour by hour: whoever still waits for a bed or a work place.
+    let mut tried: HashSet<(usize, usize)> = HashSet::new();
+    let mut short: Vec<String> = Vec::new();
+    for _ in 0..64 {
+        let mine: Vec<SpotAt> = all
+            .iter()
+            .filter(|s| s.building == Some(b))
+            .cloned()
+            .collect();
+        let next = (0..crate::town_days::WEEK).find_map(|d| {
+            let day = crate::town_days::day(&everyone, &mine, d);
+            crate::town_days::waits(&day)
+                .into_iter()
+                .find(|w| w.activity.own_only() && !tried.contains(&(w.person, w.block)))
+                .map(|w| (w, d))
+        });
+        let Some((w, weekday)) = next else {
+            break;
+        };
+        tried.insert((w.person, w.block));
+        let h = crate::town_days::hour_of(w.from % crate::town_days::QUARTERS);
+        let mut fixed = false;
+        for c in std::iter::once(w.person).chain(w.holders.iter().copied()) {
+            let p = &everyone[c];
+            let Some(block) = p
+                .schedule
+                .as_ref()
+                .and_then(|s| s.block_at(h, weekday).map(|i| &s.blocks[i]))
+            else {
+                continue;
+            };
+            if !block.activity.own_only() {
+                continue;
+            }
+            let kinds = block.kinds();
+            let Some(i) = all.iter().position(|s| {
+                s.building == Some(b)
+                    && s.spot.owner.is_empty()
+                    && kinds.contains(&s.spot.kind)
+                    && s.spot.room.starts_with(&block.room)
+            }) else {
+                continue;
+            };
+            // Open for every block of theirs that could use it (the counter all evening too).
+            let mut hours = all[i].spot.hours;
+            for o in p.schedule.iter().flat_map(|s| s.blocks.iter()) {
+                if o.activity == block.activity
+                    && o.kinds().contains(&all[i].spot.kind)
+                    && all[i].spot.room.starts_with(&o.room)
+                {
+                    hours = widen(hours, o.from, o.to);
+                }
+            }
+            let spot = UseSpot {
+                owner: p.npc(),
+                hours,
+                ..all[i].spot.clone()
+            };
+            put(world, &mut all, &mut commands, i, spot);
+            fixed = true;
+            break;
+        }
+        if !fixed
+            && let Some(block) = everyone[w.person]
+                .schedule
+                .as_ref()
+                .and_then(|s| s.blocks.get(w.block))
+        {
+            short.push(format!(
+                "{} for {}",
+                crate::town_days::kinds_text(block),
+                everyone[w.person].name
+            ));
+        }
+    }
     let t = editor::now(world);
+    let missing = if short.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "; nothing free: place {}",
+            crate::town_days::and_list(&short.iter().map(String::as_str).collect::<Vec<_>>())
+        )
+    };
     if commands.is_empty() {
-        editor.info(t, "Nothing free to hand out");
+        editor.info(t, format!("Nothing free to hand out{missing}"));
         return;
     }
     let n = commands.len();
@@ -1619,7 +1767,7 @@ pub fn furnish(world: &mut World, editor: &mut Editor, b: Entity) {
     );
     editor.info(
         t,
-        format!("Handed out {n} beds, chairs and work places in {room}"),
+        format!("Handed out {n} beds, chairs and work places in {room}{missing}"),
     );
 }
 
